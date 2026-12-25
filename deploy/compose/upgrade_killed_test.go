@@ -20,10 +20,18 @@ import (
 // The first version is one that was built as docs/install.md says, so its images don't say which it is.
 func TestAnUpgradeThatIsKilledAtAnyStep(t *testing.T) {
 	t.Parallel()
+	for _, downloads := range []bool{false, true} {
+		killedAtAnyStep(t, downloads)
+	}
+}
+
+// killedAtAnyStep does that with a registry that has the new version's images, or without one, so that they're built.
+func killedAtAnyStep(t *testing.T, downloads bool) {
+	t.Helper()
 	// up is the call that replaces the containers, by whether the first version's images say which it is.
 	up, steps := map[bool]int{}, 0
 	for _, labeled := range []bool{false, true} {
-		whole := newKilled(t, labeled)
+		whole := newKilledWith(t, labeled, downloads)
 		if said, err := whole.run(t, "", 0, ""); err != nil {
 			t.Fatalf("without being killed: %v\n%s", err, said)
 		}
@@ -54,9 +62,9 @@ func TestAnUpgradeThatIsKilledAtAnyStep(t *testing.T) {
 		}
 	}
 	for _, e := range ends {
-		t.Run(fmt.Sprintf("%s at %d %s labeled=%v", e.with, e.step, e.after, e.labeled), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s at %d %s labeled=%v downloads=%v", e.with, e.step, e.after, e.labeled, downloads), func(t *testing.T) {
 			t.Parallel()
-			c := newKilled(t, e.labeled)
+			c := newKilledWith(t, e.labeled, downloads)
 			if said, err := c.run(t, e.with, e.step, e.after); err == nil {
 				t.Fatalf("it wasn't killed:\n%s", said)
 			}
@@ -88,6 +96,12 @@ type killed struct{ checkout }
 
 func newKilled(t *testing.T, labeled bool) killed {
 	t.Helper()
+	return newKilledWith(t, labeled, false)
+}
+
+// newKilledWith is one whose registry may have the images of the new version.
+func newKilledWith(t *testing.T, labeled, downloads bool) killed {
+	t.Helper()
 	c := killed{newCheckout(t)}
 	c.fake = t.TempDir()
 	bin := t.TempDir()
@@ -100,6 +114,9 @@ func newKilled(t *testing.T, labeled bool) killed {
 	}
 	c.env = append(c.env, "FAKE="+c.fake, "PATH="+bin+":"+os.Getenv("PATH"))
 	c.write(t, "created", time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)+"\n") // after the source was fetched
+	if downloads {
+		c.write(t, "registry", c.new+"\n")
+	}
 	for _, dir := range []string{"names", "runs"} {
 		if err := os.Mkdir(filepath.Join(c.fake, dir), 0o755); err != nil {
 			t.Fatal(err)
@@ -202,7 +219,7 @@ func TestUpgradeAfterOneThatLostTheImages(t *testing.T) {
 		if got := c.runs(t, "panoptes"); got != "panoptes of "+c.new+" labeled" {
 			t.Errorf("it runs %q", got)
 		}
-		if said, err := c.run(t, "", 0, "", "--back"); err != nil || !strings.Contains(said, "built again") {
+		if said, err := c.run(t, "", 0, "", "--back"); err != nil || !strings.Contains(said, "takes them again") {
 			t.Errorf("going back: %v\n%s", err, said)
 		}
 		c.at(t, c.old)
@@ -231,7 +248,7 @@ func TestBackAfterBuildingByHand(t *testing.T) {
 		t.Fatalf("%v\n%s", err, said)
 	}
 	c.builtByHand(t, c.new)
-	if said, err := c.run(t, "", 0, "", "--back"); err != nil || strings.Contains(said, "built again") {
+	if said, err := c.run(t, "", 0, "", "--back"); err != nil || strings.Contains(said, "takes them again") {
 		t.Errorf("%v\n%s", err, said)
 	}
 	c.at(t, c.old)
@@ -283,7 +300,7 @@ func TestBackAfterCleaningUp(t *testing.T) {
 		if got := entries(t, filepath.Join(c.fake, "names")); (len(got) == 2) != all {
 			t.Fatalf("after cleaning up (all: %v), there's %q", all, got)
 		}
-		if said, err := c.run(t, "", 0, "", "--back"); err != nil || strings.Contains(said, "built again") != all {
+		if said, err := c.run(t, "", 0, "", "--back"); err != nil || strings.Contains(said, "takes them again") != all {
 			t.Errorf("after cleaning up (all: %v): %v\n%s", all, err, said)
 		}
 		c.at(t, c.old)

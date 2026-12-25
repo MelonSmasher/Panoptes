@@ -3,11 +3,11 @@
 # Any program under cmd/ can be named, to build only that:
 #   CMDS=panoptes docker buildx bake -f deploy/images/docker-bake.hcl
 #
-# hostguard isn't an image, because it runs on the host of an eye itself. This puts it into
-# dist/eye-host, with its installer and the Compose files of the eye and the worker:
+# hostguard runs on the host of an eye itself. So the image panoptes-eye-host only carries it there, with its installer and the
+# Compose files of the eye and the worker. This puts the same files into dist/eye-host:
 #   docker buildx bake -f deploy/images/docker-bake.hcl eye-host
 
-variable "CMDS" { default = "panoptes,panoptes-eye,panoptes-worker,panoptes-browser,panoptes-ocr" }
+variable "CMDS" { default = "panoptes,panoptes-eye,panoptes-worker,panoptes-browser,panoptes-ocr,panoptes-eye-host" }
 variable "PANOPTES_REGISTRY" { default = "ghcr.io/melonsmasher" }
 variable "PANOPTES_VERSION" { default = "dev" }
 # More tags for the same images, separated by commas.
@@ -24,10 +24,10 @@ target "image" {
   context    = "."
   # Two have a program of somebody else's in them, and an image of their own for that.
   dockerfile = cmd == "panoptes-browser" ? "deploy/images/chromium/Dockerfile" : cmd == "panoptes-ocr" ? "deploy/images/ocr/Dockerfile" : "deploy/images/Dockerfile"
-  target     = cmd == "panoptes-browser" || cmd == "panoptes-ocr" ? "image" : cmd == "panoptes" ? "panoptes" : "program" # panoptes has the web UI too
+  target     = cmd == "panoptes-browser" || cmd == "panoptes-ocr" ? "image" : cmd == "panoptes" ? "panoptes" : cmd == "panoptes-eye-host" ? "eye-host-image" : "program" # panoptes has the web UI too
   platforms  = ["linux/amd64"]
   args = {
-    CMD = cmd
+    CMD = cmd == "panoptes-eye-host" ? "panoptes-hostguard" : cmd
     # The eye captures and sends raw packets without being root.
     FILE_CAPS = cmd == "panoptes-eye" ? "cap_net_raw=ep" : ""
     # Has the images with Debian's packages look for newer ones.

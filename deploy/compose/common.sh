@@ -59,6 +59,18 @@ set_env() {
 # image: the image of the central services, which can also seal backups and open them.
 image() { compose config --images panoptes | grep -E '/panoptes(:|@)' | head -n 1; }
 
+# drop NAME: takes that name away from an image, if there is one.
+drop() { docker rmi "$1" >/dev/null 2>&1 || true; }
+
+# pulled NAME VERSION: downloads an image, if the registry has it and it says itself that it was made from that version.
+pulled() {
+	docker pull --quiet "$1" </dev/null >/dev/null 2>&1 || return 1
+	[[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1") == "$2" ]] || {
+		say "$1 isn't from this version, whatever its name says."
+		return 1
+	}
+}
+
 # program KEY COMMAND...: runs that image for one of its commands that needs nothing but its
 # input. KEY is a backup key, and stays out of the arguments, which others on the host can see.
 program() {

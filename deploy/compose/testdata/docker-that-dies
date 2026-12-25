@@ -25,6 +25,14 @@ cd "$FAKE"
 registry=registry.example.com
 case "$*" in
 "version "*) echo 29.1.3 ;;
+"buildx version") ;;
+# registry has the version that the images on the registry are from. Without it, there are none.
+"pull --quiet $registry/"*)
+	[[ -e registry ]] || exit 1
+	name=${3#"$registry/"}
+	echo "${name%:*} of $(<registry) labeled" >"names/$name"
+	;;
+"image inspect --format {{index "*) sed 's/.* of //; s/ .*//' "names/${!##"$registry/"}" ;;
 "buildx bake "*)
 	[[ ! -e broken ]] || { rm names/panoptes:dev && exit 1; }
 	for name in panoptes panoptes-worker; do echo "$name of $REVISION labeled" >"names/$name:dev"; done
@@ -56,6 +64,7 @@ case "$*" in
 "inspect --format {{.Image}} "*) for c in runs/*; do echo "$(tr ' ' _ <"$c") $registry/${c#runs/}"; done ;;
 *" ps "*) echo c1 ;;
 *" config --images panoptes") echo "$registry/panoptes:dev" ;;
+*" config --images") printf '%s\n' "$registry/panoptes:dev" "$registry/panoptes-worker:dev" postgres:18 ;;
 *" config") echo "name: fake" ;;
 "run "*" backup-key") echo AGE-SECRET-KEY-PQ-1FAKE ;;
 "run "*" seal" | "run "*" unseal") cat ;;

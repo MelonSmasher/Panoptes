@@ -3449,7 +3449,8 @@ func (*ListSnmpLoginsRequest) Descriptor() ([]byte, []int) {
 type ListSnmpLoginsResponse struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Logins []*SnmpLogin           `protobuf:"bytes,1,rep,name=logins,proto3" json:"logins,omitempty"`
-	// Devices that could share one, the most first. It's empty if the server can't open what it keeps.
+	// Devices that could share one, the most first. It's empty if the server can't open what it keeps, and unless the caller
+	// has just confirmed who they are.
 	Same          []*ListSnmpLoginsResponse_Same `protobuf:"bytes,2,rep,name=same,proto3" json:"same,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

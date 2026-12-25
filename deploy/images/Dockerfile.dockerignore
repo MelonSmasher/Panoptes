@@ -11,6 +11,7 @@
 !deploy/compose/eye.yaml
 !deploy/compose/enrichment.yaml
 !deploy/compose/seccomp
+!deploy/images/chromium/apparmor-panoptes-browser
 **/*_test.go
 **/testdata
 **/node_modules

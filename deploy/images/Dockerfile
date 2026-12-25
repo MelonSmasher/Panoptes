@@ -2,7 +2,7 @@
 # The production image of one program under cmd/: a static binary on a base with no shell
 # and no package manager, running as a user with no privileges. CMD picks the program, so a
 # new one needs nothing here. docker-bake.hcl next to this file passes the arguments, and
-# picks the target: "program", "panoptes" (which has the web UI too) or "eye-host".
+# picks the target: "program", "panoptes" (which has the web UI too), "eye-host" or "eye-host-image".
 # The bases are pinned by digest. Update a digest together with its tag.
 # Go's cache has a name of its own, so that the development tools can trim it (promote tend)
 # without touching what other projects keep in the same builder.
@@ -75,6 +75,11 @@ COPY --from=build /out/app /panoptes-hostguard
 COPY deploy/install/install.sh deploy/install/panoptes-hostguard.service deploy/install/hostguard.example.toml /
 COPY deploy/compose/eye.yaml deploy/compose/enrichment.yaml /
 COPY deploy/compose/seccomp /seccomp
+COPY deploy/images/chromium/apparmor-panoptes-browser /
+
+# The same for the registry. In a directory, or `docker cp` would bring along what Docker puts into every container.
+FROM scratch AS eye-host-image
+COPY --from=eye-host / /eye-host
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS program
 COPY --from=build /out/app /app

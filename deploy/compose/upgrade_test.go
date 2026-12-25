@@ -132,6 +132,157 @@ func TestUpgradeAndBack(t *testing.T) {
 	}
 }
 
+// If the registry has the images of the very version, nothing is built. If one of them is from another version, or somebody wants
+// to build them, they're built.
+func TestUpgradeDownloadsTheImages(t *testing.T) {
+	t.Parallel()
+	const pull, tag = "\npull --quiet registry.example.com/", "\ntag registry.example.com/"
+	for name, tt := range map[string]struct {
+		registry func(checkout) string
+		args     []string
+		pulls    bool
+		builds   bool
+		says     string
+	}{
+		"they're there":              {registry: func(c checkout) string { return c.new }, pulls: true, says: "downloading the images"},
+		"there are none":             {registry: func(checkout) string { return "" }, pulls: true, builds: true, says: "doesn't have all images"},
+		"they're of another version": {registry: func(c checkout) string { return c.old }, pulls: true, builds: true, says: "isn't from this version"},
+		"somebody wants to build":    {registry: func(c checkout) string { return c.new }, args: []string{"--build"}, builds: true, says: "building the images"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCheckout(t)
+			c.write(t, "registry", tt.registry(c))
+			said, err := c.upgrade(t, tt.args...)
+			if err != nil || !strings.Contains(said, tt.says) {
+				t.Fatalf("%v\n%s", err, said)
+			}
+			c.at(t, c.new)
+			log := read(t, c.fake, "log")
+			if got := strings.Contains(log, "\npull "); got != tt.pulls {
+				t.Errorf("it downloads: %v, want %v\n%s", got, tt.pulls, log)
+			}
+			if got := strings.Contains(log, "\nbuildx bake "); got != tt.builds {
+				t.Errorf("it builds: %v, want %v\n%s", got, tt.builds, log)
+			}
+			// Nothing gets its name before all of them are there and are the right ones.
+			first := strings.Index(log, tag+"panoptes:1.4.0 registry.example.com/panoptes:dev\n")
+			if tt.builds {
+				if first >= 0 || strings.Contains(log, tag+"panoptes-worker:sha-") {
+					t.Errorf("one that isn't the right one has its name:\n%s", log)
+				}
+			} else if worker := strings.Index(log, pull+"panoptes-worker:1.4.0\n"); worker < 0 || first < worker || !strings.Contains(log, tag+"panoptes-worker:1.4.0 registry.example.com/panoptes-worker:dev\n") {
+				t.Errorf("they don't get their names once all are there:\n%s", log)
+			}
+			if said, err := c.upgrade(t, "--back"); err != nil {
+				t.Errorf("going back: %v\n%s", err, said)
+			}
+			c.at(t, c.old)
+		})
+	}
+}
+
+// The line can go away while one of the images is on its way. What was running still is, under its own name, and trying again works.
+func TestUpgradeWhoseDownloadBreaksOff(t *testing.T) {
+	t.Parallel()
+	c := newCheckout(t)
+	c.write(t, "registry", c.new)
+	c.write(t, "no-buildx", "")
+	c.write(t, "broken", "^pull .*/panoptes:") // the worker's comes first
+	said, err := c.upgrade(t)
+	if err == nil || !strings.Contains(said, "Nothing has changed: the version that was running still is.") {
+		t.Errorf("%v\n%s", err, said)
+	}
+	c.at(t, c.old)
+	log := read(t, c.fake, "log")
+	if !strings.Contains(log, "\npull --quiet registry.example.com/panoptes-worker:1.4.0\n") {
+		t.Fatalf("the first one didn't arrive, so this tests nothing:\n%s", log)
+	}
+	for _, never := range []string{"\ntag registry.example.com/panoptes-worker:1.4.0 ", "\ntag registry.example.com/panoptes-worker:sha-", " up ", " pg_dump ", " stop "} {
+		if strings.Contains(log, never) {
+			t.Errorf("there's %q, although an image is missing:\n%s", never, log)
+		}
+	}
+	// What's running has its own name again, and nothing is left of the half that came.
+	for _, want := range []string{"\ntag registry.example.com/panoptes:dev-running registry.example.com/panoptes:dev\n", "\nrmi registry.example.com/panoptes-worker:1.4.0\n"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("there's no %q:\n%s", want, log)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(c.dir, ".previous")); err == nil {
+		t.Error("there's a way back to a version that was never left")
+	}
+	c.write(t, "broken", "")
+	if said, err := c.upgrade(t); err != nil {
+		t.Errorf("trying again: %v\n%s", err, said)
+	}
+	c.at(t, c.new)
+}
+
+// Whoever only downloads has no plugin that builds, and gets back all the same: with the images that were kept, or if somebody has removed
+// those, with the registry's.
+func TestBackWithoutBuildx(t *testing.T) {
+	t.Parallel()
+	upgraded := func() checkout {
+		c := newCheckout(t)
+		c.write(t, "registry", c.new)
+		c.write(t, "no-buildx", "")
+		if said, err := c.upgrade(t); err != nil {
+			t.Fatalf("%v\n%s", err, said)
+		}
+		return c
+	}
+	c := upgraded()
+	before := read(t, c.fake, "log")
+	if said, err := c.upgrade(t, "--back"); err != nil {
+		t.Errorf("%v\n%s", err, said)
+	}
+	c.at(t, c.old)
+	log := strings.TrimPrefix(read(t, c.fake, "log"), before)
+	if back := strings.Index(log, "\ntag registry.example.com/panoptes:dev-previous registry.example.com/panoptes:dev\n"); back < 0 || strings.Index(log, " up --detach --wait") < back || strings.Contains(log, "\npull ") {
+		t.Errorf("it doesn't start what it has kept:\n%s", log)
+	}
+
+	c = upgraded()
+	c.write(t, "pruned", "")
+	c.write(t, "registry", "")
+	if said, err := c.upgrade(t, "--back"); err == nil || !strings.Contains(said, "Nothing has changed") {
+		t.Errorf("no images anywhere: %v\n%s", err, said)
+	}
+	c.at(t, c.new)
+	c.write(t, "registry", c.old)
+	before = read(t, c.fake, "log")
+	if said, err := c.upgrade(t, "--back"); err != nil {
+		t.Errorf("with the registry's: %v\n%s", err, said)
+	}
+	c.at(t, c.old)
+	if log := strings.TrimPrefix(read(t, c.fake, "log"), before); !strings.Contains(log, "\npull --quiet registry.example.com/panoptes:sha-"+c.old[:12]+"\n") || strings.Contains(log, "\nbuildx bake") {
+		t.Errorf("it doesn't download the old version:\n%s", log)
+	}
+}
+
+// Any other version than a release goes by its commit, and without the plugin that builds, there's still a way.
+func TestUpgradeToACommit(t *testing.T) {
+	t.Parallel()
+	c := newCheckout(t)
+	origin := git(t, c.top, "remote", "get-url", "origin")
+	git(t, origin, "commit", "--quiet", "--allow-empty", "--message", "newer")
+	newer := git(t, origin, "rev-parse", "HEAD")
+	c.write(t, "no-buildx", "")
+	if said, err := c.upgrade(t); err == nil || !strings.Contains(said, "takes the plugin docker buildx") || !strings.Contains(said, "Nothing has changed") {
+		t.Errorf("neither downloaded nor built: %v\n%s", err, said)
+	}
+	c.at(t, c.old)
+	c.write(t, "registry", newer)
+	if said, err := c.upgrade(t); err != nil {
+		t.Errorf("%v\n%s", err, said)
+	}
+	c.at(t, newer)
+	if log := read(t, c.fake, "log"); !strings.Contains(log, "\ntag registry.example.com/panoptes:sha-"+newer[:12]+" registry.example.com/panoptes:dev\n") {
+		t.Errorf("it isn't the image of that commit:\n%s", log)
+	}
+}
+
 // Whoever removes the containers first, because the new version doesn't work, still gets back to the right one.
 func TestBackWithoutContainers(t *testing.T) {
 	t.Parallel()

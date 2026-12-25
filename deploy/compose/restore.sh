@@ -80,7 +80,18 @@ elif [[ -f $env_file ]]; then
 else
 	program_image=$(env_file=/dev/null PANOPTES_MGMT_ADDR=127.0.0.1 PANOPTES_MGMT_HOST=127.0.0.1 PANOPTES_SECRETS_DIR=/nonexistent image)
 fi
-docker image inspect "$program_image" >/dev/null 2>&1 || die "the image $program_image isn't there. Build the images first: docs/install.md, step 3."
+if ! docker image inspect "$program_image" >/dev/null 2>&1; then
+	say "downloading the image of the central services"
+	version=$(git -C "$here" rev-parse HEAD 2>/dev/null) || version=""
+	own=${program_image%:*}:sha-${version:0:12}
+	# The one that was made from this very source, or else the newest, which can read every backup.
+	if [[ -n $version ]] && pulled "$own" "$version"; then
+		docker tag "$own" "$program_image"
+		drop "$own"
+	else
+		docker pull --quiet "$program_image" </dev/null >/dev/null || die "the image $program_image isn't there, and can't be downloaded. docs/install.md, step 3, says how to build it."
+	fi
+fi
 
 part() { tar -xOf "$file" "$1" | program "$key" unseal; }
 

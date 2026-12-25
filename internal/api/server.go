@@ -85,7 +85,10 @@ type Config struct {
 	// SetupCode is what it takes to set up a new installation. Empty means that a new one is
 	// made up, which is only good for a single process.
 	SetupCode string
-	Log       *slog.Logger
+	// Proxies are the networks of the reverse proxies whose word counts for where a request comes from. Without any, that's
+	// whoever has connected.
+	Proxies proxies
+	Log     *slog.Logger
 
 	// NATS is for commands to eyes. Nil means that there's no way to reach them.
 	NATS *nats.Conn
@@ -301,7 +304,7 @@ func (s *Server) Handler() http.Handler {
 	// The cookie is SameSite=Strict, so this is the second line of defense, and the header above
 	// the third.
 	var origin http.CrossOriginProtection
-	return s.survive(headers(origin.Handler(mux)))
+	return s.cfg.Proxies.before(s.survive(headers(origin.Handler(mux))))
 }
 
 // options are for the UI's services.

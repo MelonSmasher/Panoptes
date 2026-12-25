@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brings an installation to another version: it gets the source, builds the images, makes a
+# Brings an installation to another version: it gets the source and its images, makes a
 # backup, and starts the new version, which brings the database up to date first. The old version
 # runs until everything is ready, so Panoptes is away for less than a minute. Eyes keep what they
 # find meanwhile, and send it afterwards.
@@ -11,12 +11,14 @@
 
 usage() {
 	cat <<'EOT'
-usage: upgrade.sh [<version>] [--to <directory>] [--no-backup] [--from <version>]
+usage: upgrade.sh [<version>] [--build] [--to <directory>] [--no-backup] [--from <version>]
                   [--dir <directory>]
-       upgrade.sh --back [--restore] [--dir <directory>]
+       upgrade.sh --back [--restore] [--build] [--dir <directory>]
 
   <version>    A tag, a branch or a commit. Default: the newest of the branch that's checked out,
                or of the main one if there's none.
+  --build      Build the images here. Without this, they're downloaded if the registry has them for this
+               very version, and only built if it doesn't.
   --back       Return to the version before the last upgrade. The data stays as it is.
   --restore    With --back: put back the data from the backup before the upgrade, too. What has
                been found since then is lost. Some versions can only be returned to like this, and
@@ -46,9 +48,6 @@ hold() {
 	$all
 }
 
-# drop NAME: takes that name away, if there is one.
-drop() { docker rmi "$1" >/dev/null 2>&1 || true; }
-
 # let_go: takes away the names that hold gave.
 let_go() {
 	local name
@@ -68,7 +67,7 @@ format_of() {
 # give_up: undoes what upgrade did before it started anything.
 give_up() {
 	local name
-	# Some of the images may have been built, and their names are the new ones' then.
+	# Some of the images may be there already, and their names are the new ones' then.
 	while read -r _ name; do docker tag "$name-running" "$name" 2>/dev/null || true; done < <(ours)
 	let_go
 	[[ $from == unknown ]] || source_to "$from"
@@ -86,6 +85,55 @@ build() {
 		# The nearest tag, for the programs to say which version they are.
 		PANOPTES_RELEASE=$(git describe --tags --always "$1") REVISION=$1 docker buildx bake -f deploy/images/docker-bake.hcl
 	)
+}
+
+# names: the images of Panoptes that this installation takes, with the version that's checked out.
+names() {
+	{
+		ours | awk '{ print $2 }'
+		compose config --images 2>/dev/null || true # something new in .env may still be missing
+	} | grep -E '/panoptes(-[a-z]+)?:[^/@]+$' | LC_ALL=C sort -u
+}
+
+# download VERSION: gets its images from the registry, and gives them the names that they have here. That's all of them, each
+# saying that it was made from this version, or none.
+download() {
+	local name tag i there=() mine=()
+	# A release has its number there, and any other version its commit.
+	for tag in $(git -C "$top" tag --points-at "$1" --list 'v*' | sed 's/^v//') "sha-${1:0:12}"; do
+		there=() mine=()
+		while read -r name; do
+			there+=("${name%:*}:$tag") mine+=("$name")
+			pulled "${name%:*}:$tag" "$1" || {
+				# None of those that are there already is of any use without the others.
+				for i in "${there[@]}"; do drop "$i"; done
+				continue 2
+			}
+		done < <(names)
+		((${#there[@]} > 0)) || return 1
+		for i in "${!there[@]}"; do
+			[[ ${there[i]} != "${mine[i]}" ]] || continue
+			docker tag "${there[i]}" "${mine[i]}" || return 1
+			drop "${there[i]}"
+		done
+		return 0
+	done
+	return 1
+}
+
+# get_images VERSION: downloads the images of the source that's checked out, which is that version, or builds them.
+get_images() {
+	if ! $building; then
+		say "downloading the images"
+		! download "$1" || return 0
+		say "The registry doesn't have all images of this version. If it's only minutes old, they may still be on their way."
+	fi
+	docker buildx version >/dev/null 2>&1 || {
+		say "Building them here takes the plugin docker buildx, which isn't installed."
+		return 1
+	}
+	say "building the images, which can take a few minutes"
+	build "$1"
 }
 
 # running: the version that's running, if there's a way to tell.
@@ -152,7 +200,7 @@ upgrade() {
 			die "that version is older, and can't use the data that's here. Only a backup from its time can return to it."
 		source_to "$version"
 		# From here on, it's the new version's script.
-		PANOPTES_FROM_IS_SURE=1 exec "$here/upgrade.sh" "$version" --continue --from "${from:-unknown}" --to "$to" --dir "$dir" $($backup || echo --no-backup)
+		PANOPTES_FROM_IS_SURE=1 exec "$here/upgrade.sh" "$version" --continue --from "${from:-unknown}" --to "$to" --dir "$dir" $($backup || echo --no-backup) $(! $building || echo --build)
 	fi
 
 	trap 'rc=$?; ((rc == 0)) || give_up' EXIT
@@ -177,14 +225,13 @@ upgrade() {
 		say "The version from before can't use the data as this one leaves it. So the way back is the backup that's about to be made, and what's found after it would be lost."
 		$backup || die "--no-backup isn't possible here"
 	fi
-	hold || say "An image of what's running is gone, because another one was built under its name. If you return to it with --back, that builds it again first."
-	say "building the images, which can take a few minutes"
-	build "$revision" || die "the images don't build"
+	hold || say "An image of what's running is gone, because another one has its name. If you return to it with --back, that gets it again first."
+	get_images "$revision" || die "there are no images of that version"
 	"$here/setup.sh" --dir "$dir" >&2
 	made=""
 	! $backup || made=$("$here/backup.sh" --dir "$dir" ${to:+--to "$to"}) || die "there's no backup, so there's no upgrade. --no-backup does without."
 	if ! $keep; then
-		# Only now, or a build that fails would leave the way back with the images of what's running. If the
+		# Only now, or images that can't be had would leave the way back with the images of what's running. If the
 		# last try got as far as this, some containers may be the new version's already.
 		[[ $from == "$before" ]] || while read -r _ name; do
 			# Without that image, there mustn't be one from an earlier upgrade in its place.
@@ -231,13 +278,13 @@ back() {
 	! $restore || docker image inspect "$unsealer" >/dev/null 2>&1 ||
 		die "the image ${unsealer%-running} is gone, and it takes that to open the backup. Build it first: docs/install.md, step 3."
 	if $missing; then
-		say "the images of that version are gone, so they're built again, which can take a few minutes"
+		say "the images of that version are gone, so it takes them again"
 		now=$(git -C "$top" rev-parse HEAD)
 		source_to "$from"
-		build "$from" || {
+		get_images "$from" || {
 			from=$now
 			give_up
-			die "the images of the version from before don't build"
+			die "there are no images of the version from before"
 		}
 		while read -r _ name; do
 			docker tag "$name" "$name-previous"
@@ -277,7 +324,7 @@ What has been found since then is lost:
 	exit 0
 }
 
-version="" from="" to="" backup=true back=false restore=false continue=""
+version="" from="" to="" backup=true back=false restore=false building=false continue=""
 while (($#)); do
 	case $1 in
 	--from | --to | --dir)
@@ -289,6 +336,7 @@ while (($#)); do
 		shift 2 || die "$1 needs a value"
 		;;
 	--no-backup) backup=false && shift ;;
+	--build) building=true && shift ;;
 	--back) back=true && shift ;;
 	--restore) restore=true && shift ;;
 	--continue) continue=1 && shift ;; # for itself

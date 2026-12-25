@@ -21,7 +21,7 @@ The examples use the address `192.0.2.10`. Put in your own.
 | Line | | 1 Mbit/s of upload to the central host, or [less](operations.md#eyes-behind-a-slow-line) |
 | Docker Engine | 28 or newer | 28 or newer |
 | Docker Compose | 2.24 or newer, as the plugin (`docker compose`) | the same |
-| Also | `git`, `openssl`, and the plugin `docker buildx` | `nft`, from the package `nftables` |
+| Also | `git` and `openssl` | `nft`, from the package `nftables` |
 
 Everything listens on one address of the central host, its **management address**. Browsers and
 eyes have to reach these ports there:
@@ -35,7 +35,7 @@ eyes have to reach these ports there:
 On Ubuntu Server 24.04, this installs all of it, on the central host and on an eye's:
 
 ```sh
-sudo apt install docker.io docker-compose-v2 docker-buildx git openssl nftables
+sudo apt install docker.io docker-compose-v2 git openssl nftables
 ```
 
 For other systems, see [Docker's instructions](https://docs.docker.com/engine/install/).
@@ -58,7 +58,7 @@ git clone https://github.com/MelonSmasher/Panoptes.git panoptes
 cd panoptes
 ```
 
-Run everything up to step 6 from this directory.
+Run everything up to step 5 from this directory.
 
 ## 2. Make the settings and secrets
 
@@ -85,7 +85,7 @@ which is most of what it's for. You can [turn it on later](operations.md#turning
 ## 3. Build the images, if you want to
 
 Step 4 downloads the newest ones, so there's nothing to do here. To build them from the source instead, which takes a few
-minutes the first time:
+minutes the first time and the plugin `docker buildx` (`docker-buildx` on Ubuntu):
 
 ```sh
 PANOPTES_RELEASE=$(git describe --tags --always) docker buildx bake -f deploy/images/docker-bake.hcl
@@ -126,25 +126,25 @@ deploy/compose/backup.sh
 Write the key down, and copy the file from `deploy/compose/backups/` to another machine. [Keeping
 Panoptes running](operations.md) has more about backups, and how to make one every night.
 
-## 6. Put together what an eye's host needs
+## 6. Get what an eye's host needs
+
+Run this on the eye's host, also if that's the central one, in any directory:
 
 ```sh
-docker buildx bake -f deploy/images/docker-bake.hcl eye-host
+docker create --pull always --name eye-host ghcr.io/melonsmasher/panoptes-eye-host:dev -
+docker cp eye-host:/eye-host .
+docker rm eye-host
+cd eye-host
 ```
 
-This makes the directory `dist/eye-host`, with the host firewall guard, its installer, and the
-Compose files of the eye and of a worker. Steps 7 and 8 run in there: `cd dist/eye-host`.
+That makes the directory `eye-host`, with the host firewall guard, its installer, and the Compose files of the eye and of a
+worker. Steps 7 and 8 run in there. Nothing has started yet: the image only carries these files.
 
-If the eye runs on another host, copy the directory there. It downloads its image itself:
-
-```sh
-scp -r dist/eye-host eye.example:
-```
-
-If you've built the images yourself, or that host doesn't get to the internet, bring the image along:
+If you've built the images yourself, or that host doesn't get to the internet, bring them along from the central host first, and
+leave out `--pull always`:
 
 ```sh
-docker save ghcr.io/melonsmasher/panoptes-eye:dev | ssh eye.example docker load
+docker save ghcr.io/melonsmasher/panoptes-eye-host:dev ghcr.io/melonsmasher/panoptes-eye:dev | ssh eye.example docker load
 ```
 
 ## 7. Prepare the eye's host
@@ -456,13 +456,15 @@ day, unless you press **Scan now**. Machines and medical devices get none.
 
 The browser opens pages of devices that nobody knows, so it's cut off from every network, and it only
 works if its sandbox does. Some systems, such as Ubuntu 24.04, restrict what that needs. There, load
-the AppArmor profile from the source once, and name it in `.env`:
+the AppArmor profile once, and name it in `.env`:
 
 ```sh
 sudo install -m 0644 deploy/images/chromium/apparmor-panoptes-browser /etc/apparmor.d/panoptes-browser
 sudo apparmor_parser -r /etc/apparmor.d/panoptes-browser
 echo PANOPTES_BROWSER_APPARMOR=panoptes-browser >>deploy/compose/.env
 ```
+
+On a worker's own host, both are in the directory `eye-host`: `apparmor-panoptes-browser`, and `.env`, which you make there.
 
 If the browser doesn't work, nothing else stops. There just are no screenshots, and you can see why:
 
@@ -503,7 +505,7 @@ so. **A picture can show a room with people in it,** so ask yourself whether the
 
 Cameras that send JPEG need nothing else. Most send H.264 or H.265, and for those it takes a decoder. Panoptes doesn't come with
 one, and [this is why](decisions/20261223-screenshots-cameras.md). You build it yourself, in the directory with the source. That
-takes a few minutes:
+takes a few minutes and the plugin `docker buildx`:
 
 ```sh
 docker build --pull --no-cache -f deploy/images/decoder/Dockerfile -t panoptes-decoder .
@@ -581,9 +583,17 @@ and what to look at when something's wrong.
 deploy/compose/upgrade.sh
 ```
 
-Then upgrade the eyes, and the workers last: repeat step 6, and on each host run `sudo ./install.sh`
-and the second command of step 8 or 9. Neither needs options or a token again. An eye's page says so if
-its version is too old for the central services to hear it.
+Then upgrade the eyes, and the workers last. On each host, repeat step 6 in the same directory as before, which keeps your settings,
+and run this in `eye-host`, without options or a token:
+
+```sh
+sudo ./install.sh                                              # an eye's host, or a worker's with VLAN interfaces
+docker compose -f eye.yaml --profile eye pull                  # leave this out if you build the images yourself
+docker compose -f eye.yaml --profile eye up -d
+```
+
+For a worker, it's `enrichment.yaml` and `--profile worker`, with its other profiles if it has any. An eye's page says so if its version
+is too old for the central services to hear it.
 
 **Change the address or the names.** Run `setup.sh` with the new ones, and then `docker compose -f
 deploy/compose/compose.yaml up -d --force-recreate`. After a new address, every eye and every worker has to
@@ -594,14 +604,14 @@ enroll again, because they know the old one. In the web UI, **Give it new keys**
 **Remove it.** The command for the central host deletes everything that Panoptes has collected.
 
 ```sh
-docker compose -f eye.yaml --profile eye down --volumes            # on an eye's host
-docker compose -f enrichment.yaml --profile worker down --volumes  # on a worker's host
-docker compose -f deploy/compose/compose.yaml down --volumes       # on the central host
-sudo ./install.sh uninstall --purge                                # on an eye's host
+docker compose -f eye.yaml --profile '*' down --volumes                     # on an eye's host
+docker compose -f enrichment.yaml --profile '*' down --volumes              # on a worker's host
+docker compose -f deploy/compose/compose.yaml --profile '*' down --volumes  # on the central host
+sudo ./install.sh uninstall --purge                                         # on an eye's host
 ```
 
-That leaves backups, the directory with the source, and up to 15 GB of images and what's left over from building
-them. In the source, `deploy/compose/.env` and `deploy/compose/secrets/` have the passwords and keys. This
+That leaves backups, the directory with the source, and several GB of images, or up to 15 GB with what's left over if you've
+built them. In the source, `deploy/compose/.env` and `deploy/compose/secrets/` have the passwords and keys. This
 removes Panoptes' own images, and what's left over from building, which includes that of other projects on the host:
 
 ```sh
@@ -623,6 +633,7 @@ VLAN interfaces, and the line for backups in the crontab.
 | `all predefined address pools have been fully subnetted` | Docker has no addresses left for new networks, because the host has so many. Remove those that nobody uses, or give Docker more with `default-address-pools` in `/etc/docker/daemon.json`. |
 | NATS isn't healthy, and its log says `permission denied` | The source was fetched with a `umask` that keeps other users out, and the containers run as users of their own. `chmod -R a+rX deploy/compose/nats` lets them read their settings. |
 | OpenSearch stops by itself | Check `vm.max_map_count` (step 2), and that there's enough memory. `OPENSEARCH_HEAP` in `.env` makes it use less. |
+| `bind source path does not exist: /var/lib/panoptes-hostguard` | hostguard isn't on that host yet. Do step 7 first. |
 | `upgrade.sh` stops with `No such image` | Run it again. It gets a version of itself that can go on from there. What was running still is. |
 | The setup code doesn't work | It's a new one after every restart. Look at the log again, and take the last one. |
 | The eye's container doesn't start, and names `/var/lib/panoptes-hostguard` | hostguard isn't installed on that host (step 7). |

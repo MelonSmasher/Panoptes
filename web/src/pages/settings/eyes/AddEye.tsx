@@ -154,7 +154,7 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
       {!eye && (
         <>
           <p>
-            The host needs the directory <code>eye-host</code> and the image <code>panoptes-eye</code>. Step 6 of the installation guide makes them and copies them there
+            The host needs the directory <code>eye-host</code>. Step 6 of the installation guide gets it there
             {interfaces && (
               <>
                 , and step 7 says what to look out for <strong>before you put up the guard</strong>

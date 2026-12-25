@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [panoptes, panoptes-eye, panoptes-worker, panoptes-browser, panoptes-ocr]
+        image: [panoptes, panoptes-eye, panoptes-worker, panoptes-browser, panoptes-ocr, panoptes-eye-host]
     env:
       CMDS: ${{ matrix.image }}
       REVISION: ${{ github.sha }}

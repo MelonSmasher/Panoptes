@@ -59,7 +59,7 @@ describe("adding an eye", () => {
     expect(await command("The command that installs the guard")).toBe("sudo ./install.sh --vlan vlan10 --vlan vlan20");
     const enroll = await command("The command that enrolls the eye");
     expect(screen.getByText(/^The host needs the directory/).textContent).toBe(
-      "The host needs the directory eye-host and the image panoptes-eye. Step 6 of the installation guide makes them and copies them there, and step 7 says what to look out for before you put up the guard. Then run these in that directory.",
+      "The host needs the directory eye-host. Step 6 of the installation guide gets it there, and step 7 says what to look out for before you put up the guard. Then run these in that directory.",
     );
     expect(enroll).toContain("--server https://panoptes.example:8444");
     expect(enroll).toMatch(/--token panoptes1_\S+/);

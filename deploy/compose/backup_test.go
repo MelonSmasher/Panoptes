@@ -289,6 +289,27 @@ func TestRestoreOnANewHost(t *testing.T) {
 	}
 }
 
+// A new host has the source and the backup, and nothing else.
+func TestRestoreDownloadsTheImage(t *testing.T) {
+	t.Parallel()
+	from, to := installed(t), newHost(t)
+	file, key := from.backup(t), keyOf(t, from)
+	to.write(t, "no-image", "")
+	if _, said, err := to.run(t, "restore.sh", file, "--key-file", key); err == nil || !strings.Contains(said, "can't be downloaded") {
+		t.Errorf("without a registry: %v\n%s", err, said)
+	}
+	if got := entries(t, to.dir); len(got) > 0 {
+		t.Errorf("it failed, and left %q", got)
+	}
+	to.write(t, "registry", "some version")
+	if _, said, err := to.run(t, "restore.sh", file, "--key-file", key); err != nil {
+		t.Errorf("%v\n%s", err, said)
+	}
+	if log := read(t, to.fake, "log"); !strings.Contains(log, "\npull --quiet registry.example.com/panoptes:dev\n") {
+		t.Errorf("it doesn't download the image:\n%s", log)
+	}
+}
+
 func TestRestoreAtAnotherAddress(t *testing.T) {
 	t.Parallel()
 	from, to := installed(t), newHost(t)

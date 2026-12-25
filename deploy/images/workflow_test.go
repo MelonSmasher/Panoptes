@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -60,5 +61,34 @@ func TestEveryImageIsPublished(t *testing.T) {
 	bake, github := list("docker-bake.hcl", `variable "CMDS" \{ default = "([^"]+)"`), list("github.yml", `\n\s+image: \[([^\]]+)\]`)
 	if bake != github {
 		t.Errorf("the bake file has the images %s, and GitHub builds %s", bake, github)
+	}
+}
+
+// The build only sees what Dockerfile.dockerignore lets through. A file that it copies and doesn't see only shows once somebody builds that image.
+func TestTheBuildSeesWhatItCopies(t *testing.T) {
+	t.Parallel()
+	read := func(name string) string {
+		t.Helper()
+		raw, err := os.ReadFile(name) //nolint:gosec // our own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	seen := regexp.MustCompile(`(?m)^!(.+)$`).FindAllStringSubmatch(read("Dockerfile.dockerignore"), -1)
+	copies := regexp.MustCompile(`(?m)^COPY ([^-].*)$`).FindAllStringSubmatch(read("Dockerfile"), -1)
+	if len(seen) == 0 || len(copies) == 0 {
+		t.Fatal("this test can't read these files any more")
+	}
+	for _, c := range copies {
+		sources := strings.Fields(c[1])
+		for _, source := range sources[:len(sources)-1] {
+			if !slices.ContainsFunc(seen, func(s []string) bool { return source == s[1] || strings.HasPrefix(source, s[1]+"/") }) {
+				t.Errorf("the Dockerfile copies %s, and Dockerfile.dockerignore keeps that out", source)
+			}
+			if _, err := os.Stat(filepath.Join("../..", source)); err != nil {
+				t.Errorf("the Dockerfile copies %s, which isn't there: %v", source, err)
+			}
+		}
 	}
 }

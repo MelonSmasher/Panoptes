@@ -36,6 +36,9 @@ import (
 //	PANOPTES_API_TLS_KEY         its key. Without the two, it speaks plain HTTP, for a proxy in
 //	                             front of it that has a certificate. Browsers only keep people
 //	                             signed in over HTTPS, except on localhost.
+//	PANOPTES_API_PROXIES         the networks of the proxies in front of it, separated by commas, such as
+//	                             192.0.2.0/24. Only for their connections, X-Forwarded-For says who it is.
+//	                             Without it, that header is ignored.
 //	PANOPTES_WEB_DIR             the web UI's files. Without it, there's only the API.
 //	PANOPTES_SETUP_CODE          what it takes to set up a new installation. Without it, the
 //	                             log has one that's new with every start.
@@ -110,6 +113,9 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 	if cfg.Configs, err = configsFromSettings(s); err != nil {
 		problems = append(problems, err)
 	}
+	if cfg.Proxies, err = proxiesFromSettings(s); err != nil {
+		problems = append(problems, err)
+	}
 	if caPEM != "" {
 		if cfg.CA, err = parseCertificate(caPEM); err != nil {
 			problems = append(problems, fmt.Errorf("%sENROLL_CA: %w", roles.EnvPrefix, err))
@@ -177,6 +183,9 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 			return err
 		}
 		env.Log.InfoContext(ctx, "the api is listening", "addr", ln.Addr().String(), "tls", tlsConfig != nil, "web", web != "", "search", cfg.Search != nil)
+		if len(srv.cfg.Proxies) > 0 {
+			env.Log.InfoContext(ctx, "these proxies say who their requests are from", "proxies", fmt.Sprint(srv.cfg.Proxies))
+		}
 		if p := srv.cfg.SignOn; p != nil {
 			env.Log.InfoContext(ctx, "people can sign in through a provider", "issuer", p.Issuer(), "return_address", p.ReturnURL())
 		}

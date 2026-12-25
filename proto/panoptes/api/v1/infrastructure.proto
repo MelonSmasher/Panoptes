@@ -720,7 +720,8 @@ message ListSnmpLoginsRequest {}
 
 message ListSnmpLoginsResponse {
   repeated SnmpLogin logins = 1;
-  // Devices that could share one, the most first. It's empty if the server can't open what it keeps.
+  // Devices that could share one, the most first. It's empty if the server can't open what it keeps, and unless the caller
+  // has just confirmed who they are.
   repeated Same same = 2;
 
   message Same {

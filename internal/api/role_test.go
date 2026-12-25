@@ -63,6 +63,8 @@ func TestRoleSettings(t *testing.T) {
 		"a bad authority":        {map[string]string{"PANOPTES_ENROLL_CA": "hunter2"}, "PANOPTES_ENROLL_CA"},
 		"half a certificate":     {map[string]string{"PANOPTES_API_TLS_CERT": "x"}, "PANOPTES_API_TLS_KEY"},
 		"a bad certificate":      {map[string]string{"PANOPTES_API_TLS_CERT": "x", "PANOPTES_API_TLS_KEY": "hunter2"}, "PANOPTES_API_TLS_CERT"},
+		"a proxy that isn't one": {map[string]string{"PANOPTES_API_PROXIES": "proxy.example.com"}, "PANOPTES_API_PROXIES"},
+		"everybody as a proxy":   {map[string]string{"PANOPTES_API_PROXIES": "0.0.0.0/0"}, "PANOPTES_API_PROXIES"},
 		"a guessable code":       {map[string]string{"PANOPTES_SETUP_CODE": "hunter2"}, "setup code"},
 		"no files for the UI":    {map[string]string{"PANOPTES_WEB_DIR": "/nowhere"}, "web UI"},
 		"a bad search address":   {map[string]string{"PANOPTES_OPENSEARCH_URL": "x"}, "opensearch"},

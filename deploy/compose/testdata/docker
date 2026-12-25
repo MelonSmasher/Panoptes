@@ -17,19 +17,25 @@ c5 registry.example.com/panoptes-worker:dev fake_worker fake_browser fake_ocr"
 touch "$FAKE/stopped" "$FAKE/removed"
 case "$*" in
 "version "*) if [[ -e $FAKE/version ]]; then cat "$FAKE/version"; else echo 29.1.3; fi ;;
+"buildx version") [[ ! -e $FAKE/no-buildx ]] ;;
+# registry has the version that the images on the registry say they're from. Without it, there are none.
+"pull "*) [[ -s $FAKE/registry ]] && echo "$3" >>"$FAKE/pulled" ;;
+"image inspect --format {{index "*) cat "$FAKE/registry" ;;
+"image inspect registry.example.com/panoptes:dev") [[ ! -e $FAKE/no-image || -e $FAKE/pulled ]] ;;
 "buildx bake "*) echo "$REVISION" >"$FAKE/built" && echo "$PANOPTES_RELEASE" >"$FAKE/release" ;;
 # A name that upgrade.sh gives to what's running only works while it's there.
 "tag "*-running) touch "$FAKE/held" ;;
 "tag "*-running" "* | "image inspect "*-running) [[ -e $FAKE/held ]] ;;
 "tag "*) ;;
 "rmi "*-running) rm "$FAKE/held" ;;
-"image inspect "*-previous) [[ -e $FAKE/built ]] ;;
+"image inspect "*-previous) [[ ! -e $FAKE/pruned && (-e $FAKE/built || -e $FAKE/pulled) ]] ;;
 "inspect --format {{.State.Health.Status}} "*) [[ -e $FAKE/unhealthy ]] && echo unhealthy || echo healthy ;;
 *" ps --status running --quiet panoptes" | *" ps --quiet panoptes" | *" ps --all --quiet") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
 "inspect --format {{index "*) [[ ! -e $FAKE/revision ]] || cat "$FAKE/revision" ;;
 "inspect --format {{.Image}} c1") echo sha256:1 ;;
 "inspect --format {{.Image}} "*) printf '%s\n' "sha256:1 registry.example.com/panoptes:dev" "sha256:2 postgres:18" ;;
 *" config --images panoptes") echo registry.example.com/panoptes:dev ;;
+*" config --images") printf '%s\n' registry.example.com/panoptes:dev registry.example.com/panoptes-worker:dev postgres:18 ;;
 *" config") echo "name: fake" ;;
 *" ps --status running --quiet postgres" | *" ps --all --quiet nats-auth") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
 "image inspect --format {{.Created}} "*) echo 2026-01-02T03:04:05.678Z ;; # before anything was checked out

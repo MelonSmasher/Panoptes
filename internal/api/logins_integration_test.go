@@ -265,3 +265,51 @@ func TestIntegrationSharingALoginTakesThePassword(t *testing.T) {
 		}
 	}
 }
+
+// Which devices could share a login is there for an administrator who has just confirmed who they are. Everything else
+// about the logins is there for each administrator.
+func TestIntegrationWhoSeesWhatCouldShareALogin(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withKey(t), keepsSecrets(t))
+	f.networks()
+	f.enrolled("acme", "east")
+	b := f.as("acme-admin")
+	s := b.infrastructure()
+	add := func(name, address string, a *apiv1.SnmpAccess) *apiv1.CreateInfrastructureDeviceResponse {
+		return call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", name, address), Access: a})
+	}
+	add("Core", "10.0.0.1", v3("reader"))
+	add("Attic", "10.0.0.2", v3("reader"))
+	add("Roof", "10.0.0.3", v2c(hush+" roof", nil))
+	call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Roofs", Access: v2c(hush+" roof", nil)})
+	list := func() *apiv1.ListSnmpLoginsResponse { return call(t, s.ListSnmpLogins, &apiv1.ListSnmpLoginsRequest{}) }
+	fresh := list()
+	if len(fresh.GetLogins()) != 1 || len(fresh.GetSame()) != 2 {
+		t.Errorf("right after signing in, there are %d logins and %d offers, want 1 and 2", len(fresh.GetLogins()), len(fresh.GetSame()))
+	}
+
+	f.clock.advance(confirmedFor)
+	later := list()
+	if len(later.GetSame()) != 0 {
+		t.Errorf("later, there are still the offers %v", later.GetSame())
+	}
+	if diff := cmp.Diff(fresh.GetLogins(), later.GetLogins(), protocmp.Transform()); diff != "" {
+		t.Errorf("later, the logins are others (-before +after):\n%s", diff)
+	}
+	// Neither does adding something say more than what was added.
+	made := add("Cellar", "10.0.0.4", v3("reader")).GetDevice()
+	if a := made.GetAccess(); a.GetLogin() != nil || a.GetUsername() != "reader" {
+		t.Errorf("a device with credentials of its own has the access %v", a)
+	}
+	one := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Readers", Access: v3("reader")}).GetLogin()
+	if len(one.GetDevices()) != 0 {
+		t.Errorf("a new login is taken by %v", one.GetDevices())
+	}
+	if again := list(); len(again.GetLogins()) != 2 || len(again.GetSame()) != 0 {
+		t.Errorf("after that, there are %d logins and the offers %v", len(again.GetLogins()), again.GetSame())
+	}
+	call(t, b.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+	if again := list(); len(again.GetSame()) != 2 {
+		t.Errorf("after confirming it again, there are the offers %v", again.GetSame())
+	}
+}

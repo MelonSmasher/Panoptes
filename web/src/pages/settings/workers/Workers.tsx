@@ -290,8 +290,8 @@ function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => v
             worker.
           </p>
           <p>
-            Any Linux host with Docker that reaches the devices will do, such as an eye's. It needs the directory <code>eye-host</code> and the image{" "}
-            <code>panoptes-worker</code>: steps 6 and 9 of the installation guide make them and copy them there. Then run these in that directory. On a host with VLAN interfaces, set up the section{" "}
+            Any Linux host with Docker that reaches the devices will do, such as an eye's. It needs the directory <code>eye-host</code>, which step 6 of the
+            installation guide gets there. Then run these in that directory. On a host with VLAN interfaces, set up the section{" "}
             <code>[worker]</code> of the firewall guard's settings first, which says what the worker may reach.
           </p>
           <ol className="addeye__steps">

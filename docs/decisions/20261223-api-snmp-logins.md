@@ -16,7 +16,8 @@ once for each of them.
   nothing is sent, and choosing an eye later asks.
 - **Switches with the same credentials are offered to share a login,** with their networks and eyes. It
   never happens by itself. The server compares the credentials, and never says what they are. Sharing
-  changes nothing about how the switches are read, and no eye is told anything.
+  changes nothing about how the switches are read, and no eye is told anything. The offer is there for whoever
+  has just confirmed who they are.
 - **Changing a login doesn't ask.** What's sent then is what somebody has just entered, and it goes where
   the old one went.
 - **A login has a revision,** which goes up when its credentials change. Which switches have accepted
@@ -28,6 +29,3 @@ once for each of them.
 
 - Deleting a login that a switch takes.
 - Limits on where a login may go. Those will belong to the networks that it's used in, not to the login.
-
-**Known.** An administrator can find out whether a guess is right: enter it for a switch, and see whether
-it's offered to share a login. They can do the same by having a switch tested.

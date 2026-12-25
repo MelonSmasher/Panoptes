@@ -123,7 +123,7 @@ func TestComposeIncludesItsAreas(t *testing.T) {
 var (
 	// The eye captures and sends raw packets. A new volume belongs to root, so something has
 	// to hand it over.
-	mayAdd = map[string][]string{"eye": {"NET_RAW"}, "nats-volume": {"CHOWN"}}
+	mayAdd    = map[string][]string{"eye": {"NET_RAW"}, "nats-volume": {"CHOWN"}}
 	mayBeRoot = []string{"nats-volume"}
 	// The host's interfaces are what the eye scans from, and the others have no network.
 	mayHaveNetworkMode = map[string]string{
@@ -724,6 +724,14 @@ func TestLimitsOfSearchesAndExportsAreSettings(t *testing.T) {
 		if want := "${" + name + ":-}"; env[name] != want {
 			t.Errorf("%s is %q in the service, want %q", name, env[name], want)
 		}
+	}
+}
+
+// Behind a reverse proxy, everybody would share one limit for wrong passwords without this.
+func TestProxiesAreASetting(t *testing.T) {
+	t.Parallel()
+	if got := services(t)["panoptes"].Environment["PANOPTES_API_PROXIES"]; got != "${PANOPTES_API_PROXIES:-}" {
+		t.Errorf("PANOPTES_API_PROXIES is %q in the service", got)
 	}
 }
 

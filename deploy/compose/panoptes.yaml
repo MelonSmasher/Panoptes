@@ -59,6 +59,8 @@ services:
       PANOPTES_API_ADDR: ":8080"
       PANOPTES_API_TLS_CERT_FILE: /run/secrets/panoptes_cert
       PANOPTES_API_TLS_KEY_FILE: /run/secrets/panoptes_key
+      # Empty means that there's no reverse proxy in front.
+      PANOPTES_API_PROXIES: ${PANOPTES_API_PROXIES:-}
       PANOPTES_DB_URL_FILE: /run/secrets/db_url
       PANOPTES_NATS_URL: tls://nats:4222
       PANOPTES_NATS_CA_FILE: /run/secrets/ca_cert

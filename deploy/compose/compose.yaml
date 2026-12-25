@@ -3,10 +3,9 @@
 # It needs Docker Engine 28 and Docker Compose 2.24, or newer. From the top of the repository:
 #
 #   deploy/compose/setup.sh --address 192.0.2.10    # this host's management address
-#   docker buildx bake -f deploy/images/docker-bake.hcl
 #   docker compose -f deploy/compose/compose.yaml up -d --wait
 #
-# Then open https://192.0.2.10:8443. docs/install.md has every step, up to the first eye.
+# Then open https://192.0.2.10:8443. docs/install.md has every step, up to the first eye, and how to build the images yourself.
 #
 # setup.sh writes the settings to .env and the secrets to secrets/, both next to this file.
 # Settings you can change in .env, or add:
@@ -24,6 +23,8 @@
 #   PANOPTES_LOG_LEVEL    debug, info, warn or error (default info)
 #   PANOPTES_PUBLIC_URL   where people open the web UI, for links in alerts (default: the
 #                         management address and the port above)
+#   PANOPTES_API_PROXIES  the networks of reverse proxies in front of the web UI, separated by commas, such
+#                         as 192.0.2.0/24. See "Behind a reverse proxy" in docs/operations.md.
 #   PANOPTES_NOTIFIER_ALLOW  where alerts may go although it's this host, such as a mail server
 #                         next to Panoptes: 192.0.2.10:465, or several, separated by commas
 #   PANOPTES_MATRIX_HOMESERVER  sends alerts to Matrix through this homeserver, such as

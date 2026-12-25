@@ -16,6 +16,7 @@ Run these commands from the top of the repository on the central host, unless it
 - [Guest networks](#guest-networks)
 - [Unknown DHCP servers](#unknown-dhcp-servers)
 - [Eyes behind a slow line](#eyes-behind-a-slow-line)
+- [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [Certificates](#certificates)
 - [Security](#security)
 - [What it leaves out](#what-it-leaves-out)
@@ -100,8 +101,9 @@ Not in a backup:
 
 ## Restoring
 
-On a new host, first do steps 1 and 3 of [Installing Panoptes](install.md): get the source, in the
-version that the backup is from or a newer one, and build the images. Don't run `setup.sh`. Then:
+On a new host, first do step 1 of [Installing Panoptes](install.md): get the source, the newest version. The images are
+downloaded. If you need an older one, it has to be the version that the backup is from at least, and step 3 builds its images.
+Don't run `setup.sh`. Then:
 
 ```sh
 deploy/compose/restore.sh /mnt/backups/panoptes-20260131T023000Z.backup
@@ -173,8 +175,9 @@ restored, and a few minutes later that the eyes are offline. So tell them, and r
 deploy/compose/upgrade.sh
 ```
 
-It gets the newest version, builds the images, makes a backup, and starts the new version, which
-brings the database up to date first. The old version runs until everything is ready, so Panoptes is
+It gets the newest version with its images, makes a backup, and starts the new version, which
+brings the database up to date first. The images come from GitHub's registry if it has them for this very version, and each has to
+say so itself. If not, or with `--build`, they're built here, which takes a few minutes and the plugin `docker buildx`. The old version runs until everything is ready, so Panoptes is
 away for less than a minute. Eyes keep what they find meanwhile, and send it afterwards. For a
 certain version, add its tag or commit. With a large database, the backup takes the longest: in our test, about a
 minute for 800 MB. It goes on the same disk, unless you add `--to`.
@@ -186,9 +189,8 @@ If anything goes wrong before the new version starts, the old one stays as it is
 
 **The central services go first.** After that, upgrade the eyes and then the workers, one at a time
 and in no hurry: those of the version before still work with the new central services. Don't upgrade
-them first, because the central services may not understand them. For each, repeat step 6 of
-[Installing Panoptes](install.md), and on its host run `sudo ./install.sh` and the command with
-`up` of step 8 or 9.
+them first, because the central services may not understand them. [Installing Panoptes](install.md#later) has the commands under
+"Upgrade".
 
 Now and then, the central services can't hear eyes and workers of the version before. Then upgrade
 them right after the central services. An eye's page says so, and the eye keeps what it finds until
@@ -215,8 +217,7 @@ If you return in another way, the version before may not look for vulnerabilitie
 leaves that to the newer one. The doctor says so, and what to run.
 
 Old images stay on the disk. `docker image prune --all` and `docker builder prune` remove them. If you
-return to the version before after that, `--back` builds its images again first. That takes a few minutes,
-and the internet.
+return to the version before after that, `--back` gets its images again first, or builds them. That takes the internet.
 
 ### What to know about single versions
 
@@ -715,6 +716,31 @@ eye's port 4222 in your router.
 
 How sure that is: the sizes are from a simulated workday, and the times from a line that we slowed down, with
 200 ms there and back, partly with 1% of the packets lost. The numbers for 125 switches are calculated.
+
+## Behind a reverse proxy
+
+If people reach the web UI through a reverse proxy, such as an ingress, every connection comes from the proxy. **Without
+`PANOPTES_API_PROXIES`, Panoptes takes everybody for the same person:** whoever enters too many wrong passwords locks everyone out for a while,
+and the logs have the proxy's address and not that of somebody's computer.
+
+- **`PANOPTES_API_PROXIES`** has the networks that the proxies connect from, as Panoptes sees them, separated by commas:
+  `192.0.2.0/24`, or `192.0.2.7/32` for a single address. Only from there does Panoptes believe the header `X-Forwarded-For`. If there are several
+  proxies in a row, enter all of them. Panoptes doesn't start with `0.0.0.0/0` or `::/0`, because then anybody could claim to be somebody else.
+- **The proxy has to add the address of whoever connects to it to `X-Forwarded-For`,** or replace the header with that address.
+- **The proxy has to keep the `Host` header.** Otherwise, some browsers' requests look as if another page had sent them, and are refused.
+- **`PANOPTES_PUBLIC_URL`** has to be the address where people open Panoptes, for links in alerts and for single sign-on.
+- **Between the proxy and Panoptes, there can be HTTPS or HTTP.** With `PANOPTES_API_TLS_CERT` and `PANOPTES_API_TLS_KEY`, it's HTTPS, as in
+  `deploy/compose`. If you leave out both, it's plain HTTP. People need HTTPS to the proxy in any case, or their browser doesn't keep them signed in.
+- **Let only the proxy reach the web UI's port then.** Over plain HTTP, passwords could be read on the way. And whoever else is in one of
+  the networks above could claim to be somebody else.
+- **If the proxy's traffic is translated on the way (NAT),** enter the address that Panoptes sees. Everything else behind that translation comes
+  from the same address, so it could claim to be somebody else as well.
+
+**To see whether it works,** change something small and look at the [log of changes](#the-log-of-changes): it has to show your computer's address.
+If it shows the proxy's, that address isn't in the setting yet. If it's another one that's the same for everybody, there's one more proxy or
+address translation in between.
+
+This is only for the web UI and its API. Eyes and workers enroll at a port of their own. Nothing in front of that one may end TLS.
 
 ## Certificates
 

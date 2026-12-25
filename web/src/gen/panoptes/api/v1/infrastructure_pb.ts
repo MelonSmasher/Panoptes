@@ -2120,7 +2120,8 @@ export type ListSnmpLoginsResponse = Message<"panoptes.api.v1.ListSnmpLoginsResp
   logins: SnmpLogin[];
 
   /**
-   * Devices that could share one, the most first. It's empty if the server can't open what it keeps.
+   * Devices that could share one, the most first. It's empty if the server can't open what it keeps, and unless the caller
+   * has just confirmed who they are.
    *
    * @generated from field: repeated panoptes.api.v1.ListSnmpLoginsResponse.Same same = 2;
    */

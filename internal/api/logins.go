@@ -265,7 +265,8 @@ func (s infrastructureService) sameCredentials(orgID string, logins []keptLogin,
 
 // ListSnmpLogins implements the service.
 func (s infrastructureService) ListSnmpLogins(ctx context.Context, _ *connect.Request[apiv1.ListSnmpLoginsRequest]) (*connect.Response[apiv1.ListSnmpLoginsResponse], error) {
-	orgID, resp := caller(ctx).orgID, &apiv1.ListSnmpLoginsResponse{}
+	who, resp := caller(ctx), &apiv1.ListSnmpLoginsResponse{}
+	orgID := who.orgID
 	// One moment for all of it, or a device that's being changed could be in both or in neither.
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		devices, err := loginDevices(ctx, tx, orgID)
@@ -279,7 +280,9 @@ func (s infrastructureService) ListSnmpLogins(ctx context.Context, _ *connect.Re
 		for _, l := range logins {
 			resp.Logins = append(resp.Logins, l.SnmpLogin)
 		}
-		resp.Same = s.sameCredentials(orgID, logins, devices)
+		if who.confirmed(s.now()) {
+			resp.Same = s.sameCredentials(orgID, logins, devices)
+		}
 		return nil
 	})
 	if err != nil {
