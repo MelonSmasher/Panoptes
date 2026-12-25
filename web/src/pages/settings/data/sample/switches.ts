@@ -252,7 +252,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
     if (!parseNetwork(given.cidr)) throw refuse(`"${given.cidr}" isn't a network, such as 192.0.2.0/24`);
     if (given.loginIds.length === 0) throw refuse("choose the login that gear there takes");
     if (given.eyeIds.length === 0) throw refuse("choose the eye that reads gear there");
-    if (managed.some((m) => m.id !== id && m.settings.cidr === given.cidr)) throw refuse(`${given.cidr} overlaps with the management network ${given.cidr}`, Code.AlreadyExists);
+    if (managed.some((m) => m.id !== id && m.settings.cidr === given.cidr)) throw refuse(`${given.cidr} overlaps with ${given.cidr}, which has been added already`, Code.AlreadyExists);
     const by = given.eyeIds.map((eye) => eyes.find((e) => e.id === eye)!);
     const site = network.sites.find((s) => s.id === given.siteId) ?? network.sites.find((s) => s.id === by[0]!.site.id)!;
     const space = network.spaces.find((s) => s.id === given.spaceId) ?? site.space;
@@ -271,7 +271,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
   }, full);
   const managedBy = (id: string) => {
     const one = managed.find((m) => m.id === id);
-    if (!one) throw refuse("there's no such management network", Code.NotFound);
+    if (!one) throw refuse("there's no such network with gear", Code.NotFound);
     return one;
   };
   return {
@@ -305,7 +305,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
       const was = find(id);
       const next = build(id, settings);
       if (!access && !was.access?.login && (was.settings.address !== settings.address || was.settings.port !== settings.port || was.space.id !== next.space.id)) {
-        throw refuse("the credentials have to be entered again when the address, its address space or the port changes");
+        throw refuse("the login has to be entered again when the address, its address space or the port changes");
       }
       if (access) read.set(id, access);
       return structuredClone(Object.assign(was, next, access && shown(access), !settings.eyeId && { state: "off", message: "", collectors: [] }));

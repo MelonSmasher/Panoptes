@@ -74,7 +74,7 @@ func TestIntegrationPutLoginsTogether(t *testing.T) {
 		}
 		return r
 	}
-	refused(t, "different ones", s.PutSnmpLoginsTogether, together("All", "", core, router), connect.CodeFailedPrecondition, "has other credentials than the rest")
+	refused(t, "different ones", s.PutSnmpLoginsTogether, together("All", "", core, router), connect.CodeFailedPrecondition, "has another login than the rest")
 	refused(t, "nobody", s.PutSnmpLoginsTogether, together("All", ""), connect.CodeInvalidArgument, "choose the devices")
 	refused(t, "without a name", s.PutSnmpLoginsTogether, together("", "", core, attic), connect.CodeInvalidArgument, "needs a name")
 	refused(t, "one that isn't there", s.PutSnmpLoginsTogether, together("All", "", core, "nobody"), connect.CodeNotFound, "")
@@ -89,7 +89,7 @@ func TestIntegrationPutLoginsTogether(t *testing.T) {
 	}
 	refused(t, "one that shares already", s.PutSnmpLoginsTogether, together("Again", "", core), connect.CodeFailedPrecondition, "takes a login already")
 	refused(t, "the same name", s.PutSnmpLoginsTogether, together("Everywhere", "", router), connect.CodeAlreadyExists, "there's already a login")
-	refused(t, "a login with other credentials", s.PutSnmpLoginsTogether, together("", all.GetLoginId(), router), connect.CodeFailedPrecondition, "other credentials")
+	refused(t, "a login with other credentials", s.PutSnmpLoginsTogether, together("", all.GetLoginId(), router), connect.CodeFailedPrecondition, "another login")
 
 	// The one that's left is offered to join them, and does.
 	offer = call(t, s.ListSnmpLogins, &apiv1.ListSnmpLoginsRequest{})

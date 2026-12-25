@@ -202,6 +202,8 @@ interface Blueprint {
   remembered?: number;
   /** Two eyes don't agree on who has its address. */
   disputed?: boolean;
+  /** Its vendor only made the network part. */
+  partOnly?: boolean;
   /** What it runs on. Its address says so, or a network card as well. */
   virtual?: [on: string, by: "address" | "card"];
 }
@@ -324,6 +326,7 @@ for (const [i, person] of ["alder", "birch", "cedar", "elm", "hazel", "juniper",
   const os = person === "maple" ? "Windows 10" : "Windows 11";
   blueprints.push({
     name: `ws-${person}`, vendor: "Corvid Systems", place: lab ? "lab" : "office", host: 100 + i, before: i % 3 === 0 ? 180 + i : undefined, v6: i % 2 === 0,
+    partOnly: person === "juniper",
     virtual: person === "oak" ? ["vmware", "card"] : person === "pine" ? ["proxmox", "address"] : undefined,
     tags: i % 5 === 0 ? ["approved", "finance"] : ["approved"], known: true, first: (60 + i * 13) * day, last: i === 7 ? 16 * day : (3 + i * 5) * minute, status: i === 7 ? "stale" : "active",
     dhcp: windows, heard: workstation(`ws-${person}`),
@@ -471,7 +474,7 @@ function build(plan: Blueprint, index: number, now: number): SampleDevice {
     automaticTags: given,
     kind: kindOf(services, plan.dhcp),
     facts: { ...(plan.says ? says(ago(plan.last), ...plan.says) : runs(services, plan.dhcp, ago(plan.last), plan.name === "ws-maple")), virtual: plan.virtual && virtualOn(...plan.virtual, ago(plan.last)) },
-    macs: status === "provisional" ? [] : [{ mac, vendor: plan.vendor, probably: plan.probably, randomized: plan.randomized ?? false, reports: [report("arp_sweep")] }],
+    macs: status === "provisional" ? [] : [{ mac, vendor: plan.vendor, partBy: plan.partOnly ? plan.vendor : undefined, probably: plan.probably, randomized: plan.randomized ?? false, reports: [report("arp_sweep")] }],
     bindings,
     hostnames,
     dhcp: plan.dhcp

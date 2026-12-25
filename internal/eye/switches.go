@@ -132,9 +132,9 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 	default:
 		switch {
 		case d.GetCredentialsWithheld():
-			leave("the server keeps the device's SNMP credentials back, because no administrator let in this eye's keys; make a token for the eye and enroll it again")
+			leave("the server doesn't send the device's login, because nobody has let in this eye; make a token for the eye and enroll it again")
 		case d.GetWithheldBecause() != "":
-			leave("the server keeps the device's SNMP credentials back for now: %s", d.GetWithheldBecause())
+			leave("the server doesn't send the device's login, because %s", d.GetWithheldBecause())
 		case d.GetCredentialsPending():
 			p.waiting = append(p.waiting, id) // that's nothing to fix
 		default:

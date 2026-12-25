@@ -96,8 +96,8 @@ func TestIntegrationGearInANetwork(t *testing.T) {
 		('acme', 'east', 'eno2', 'lldp', 'attic', '1', 'attic', '{bridge}', '{10.0.0.5}', $1, $1), ('acme', 'east', 'eno2', 'cdp', 'attic', '1', 'attic', '{bridge}', '{10.0.0.5}', $1, $1),
 		('acme', 'east', 'eno2', 'lldp', 'phone', '1', 'phone', '{bridge,telephone}', '{10.0.0.6}', $1, $1), ('acme', 'east', 'eno2', 'lldp', 'far', '1', 'far', '{bridge}', '{10.0.1.5}', $1, $1)`, f.clock.now().Add(-time.Hour))
 	const notAsked = "waits: nobody has asked it yet whether it answers over SNMPv3"
-	const noV3 = "waits: the network has no login for SNMPv3, and SNMPv2c isn't encrypted, so somebody has to say for each device that it may be read"
-	const tooOld = ": its eye is too old for management networks, and has to be upgraded"
+	const noV3 = "waits: SNMPv2c isn't encrypted, so somebody has to say that it may be read"
+	const tooOld = ": its eye is too old for networks with gear"
 	known := func(rest string) []string {
 		return []string{
 			`10.0.0.1 switch "Core" [classified] read as Core`, `10.0.0.2 switch "Away" [classified] out_of_service as Away`,
@@ -109,7 +109,7 @@ func TestIntegrationGearInANetwork(t *testing.T) {
 	f.exec(`INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'east', 'eth0', '10.0.0.250', 24, true, false, now())`)
 	is("once it could be read", known(notAsked)...)
 
-	// Each reason is the one that keeps the login back.
+	// Each reason is the one why the login isn't sent.
 	x := call(t, b.settings().CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "10.0.0.9/32", AddressSpaceId: "lan"}).GetExclusion().GetExclusionId()
 	f.exec(`UPDATE bindings SET contested = true WHERE ip = '10.0.0.20'`)
 	want := known(notAsked)
@@ -131,10 +131,10 @@ func TestIntegrationGearInANetwork(t *testing.T) {
 	update()
 	is("nobody can have that read by itself any more", known(noV3)...)
 	f.exec(`UPDATE eye_keys SET revoked_at = now()`)
-	is("without an eye", known("left_alone: no administrator has let in the keys of its eye")...)
+	is("without an eye", known("left_alone: nobody has let in its eye yet")...)
 	set.Cidr = "10.0.0.5/32"
 	update()
-	is("a network with one address", `10.0.0.5 switch "attic" [lldp cdp] left_alone: no administrator has let in the keys of its eye`)
+	is("a network with one address", `10.0.0.5 switch "attic" [lldp cdp] left_alone: nobody has let in its eye yet`)
 	refused(t, "a network that isn't there", s.ListGear, &apiv1.ListGearRequest{ManagementNetworkId: "nope"}, connect.CodeNotFound, "")
 }
 

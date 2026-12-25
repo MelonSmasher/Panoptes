@@ -115,6 +115,11 @@ var changesToTry = map[string]string{
 	"LookupKeyService/RevokeLookupKey": `{"keyId": "{key}"}`,
 
 	"NetworkSignInService/CreateSignInServer": `{"name":"East"}`,
+	"WhoseService/SetWhose":                   `{"deviceIds": ["dev"], "ownership": "OWNERSHIP_COMPANY", "person": "Room 12"}`,
+	"WhoseService/MarkPolicy":                 `{"serverId": "{nps}", "policy": "Own", "personal": true}`,
+	"WhoseService/DismissNames":               `{"deviceIds": ["dev"]}`,
+	"WhoseService/AnswerComputers":            `{"onlyCompany": true}`,
+	"WhoseService/MarkAccount":                `{"accountId": "S-1-5-21-1-2-3-9", "person": false}`,
 	"NetworkSignInService/DeleteSignInServer": `{"serverId":"{npsDelete}"}`,
 	"NetworkSignInService/RevokeSignInServer": `{"serverId":"{nps}"}`,
 	"ScriptKeyService/CreateScriptKey":        `{"name": "Report", "notes": true}`,
@@ -312,6 +317,12 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	s.ids["script"] = call(t, b.scripts().CreateScriptKey, &apiv1.CreateScriptKeyRequest{Name: "Backup"}).GetKey().GetKeyId()
 	s.ids["npsDelete"] = call(t, b.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "North"}).GetServerId()
 	s.ids["nps"] = call(t, b.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "West"}).GetServerId()
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '02:00:5e:00:53:77', 'dev')`)
+	f.exec(`INSERT INTO signin_seen (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies)
+		VALUES ('acme', $1, '02:00:5e:00:53:77', 'person', 'S-1-5-21-1-2-3-9', 'EXAMPLE\copier', now(), now(), true, '{"Own": "2026-12-22"}'),
+		       ('acme', $1, '02:00:5e:00:53:77', 'hint', '', 'PC-9$', now(), now(), true, '{}')`, s.ids["nps"])
+	f.exec(`INSERT INTO signin_days (org_id, server_id, mac, kind, identity_key, policy, day, first_at, last_at, total, number, ticks, account, nas, nas_address, port, authentication, provider)
+		VALUES ('acme', $1, '02:00:5e:00:53:77', 'person', 'S-1-5-21-1-2-3-9', 'Own', now(), now(), now(), 1, 1, 1, 'EXAMPLE\copier', '', '', '', '', '')`, s.ids["nps"])
 	s.ids["yearly"] = call(t, b.scripts().CreateScriptKey, &apiv1.CreateScriptKeyRequest{Name: "Yearly"}).GetKey().GetKeyId()
 	s.ids["token"] = call(t, b.eyes().CreateEnrollmentToken, &apiv1.CreateEnrollmentTokenRequest{For: &apiv1.CreateEnrollmentTokenRequest_SiteId{SiteId: "hq"}}).GetToken().GetTokenId()
 	s.ids["suppression"] = call(t, b.vulnerabilities().SuppressVulnerability, &apiv1.SuppressVulnerabilityRequest{

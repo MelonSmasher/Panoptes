@@ -84,7 +84,7 @@ var asksForNothing = map[string][]string{
 	"it says what eyes and workers do. Those are let in already, and what they find is only for accounts and lookup keys": {
 		"SettingsService/CreateSite", "SettingsService/UpdateSite", "SettingsService/CreateAddressSpace", "SettingsService/UpdateAddressSpace",
 		"SettingsService/CreateExclusion", "SettingsService/AddOwnedNetwork", "EyeService/UpdateEye", "EyeService/CollectNow", "WorkerService/UpdateWorker",
-		"ScanService/ScanNow", "ScanService/ScanAllPorts", "ScanService/AllowAllPorts", "ScanService/CancelScan", "ScanService/UpdateScanSettings", "SettingsService/SetWholeBlocks", "SettingsService/SetRangeEveryPort",
+		"ScanService/ScanNow", "ScanService/ScanAllPorts", "ScanService/AllowAllPorts", "WhoseService/SetWhose", "WhoseService/DismissNames", "WhoseService/MarkPolicy", "WhoseService/AnswerComputers", "WhoseService/MarkAccount", "ScanService/CancelScan", "ScanService/UpdateScanSettings", "SettingsService/SetWholeBlocks", "SettingsService/SetRangeEveryPort",
 	},
 	"it changes what people see, for everybody with an account. That stays, and the log of changes has it, but nobody gets in with it": {
 		"TagRuleService/CreateTagRule", "TagRuleService/UpdateTagRule", "TagRuleService/DeleteTagRule", "TagRuleService/SetTagRuleException",
@@ -273,11 +273,11 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 			_, err := b.keys().CreateLookupKey(ctx, connect.NewRequest(&apiv1.CreateLookupKeyRequest{Name: name(), AddressSpaceIds: []string{"lan"}}))
 			return err
 		},
-		"giving the credentials of a switch to another eye, after nobody had them": func(b *browser) error {
+		"giving the login of a switch to another eye, after nobody had them": func(b *browser) error {
 			s.exec(`UPDATE infrastructure_devices SET poller_eye_id = NULL WHERE infrastructure_device_id = $1`, s.ids["switch"])
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
 		},
-		"giving the credentials of a switch to another eye": func(b *browser) error {
+		"giving the login of a switch to another eye": func(b *browser) error {
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
 		},
 		"adding somebody, as a viewer":                              func(b *browser) error { return create(b, apiv1.Role_ROLE_VIEWER) },
@@ -356,7 +356,7 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		} {
 			asks[changingLogin+", "+kind.name+" to "+what] = enter(a)
 		}
-		asks["giving the credentials of a switch to another eye, a login of "+kind.name] = change(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
+		asks["giving the login of a switch to another eye, a login of "+kind.name] = change(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
 	}
 	// Somebody else can have the address by the time that a switch comes back. Without an eye, nothing is sent.
 	back := func(eye, address string) func(*browser) error {

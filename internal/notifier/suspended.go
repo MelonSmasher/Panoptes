@@ -104,13 +104,13 @@ func (n *Notifier) aboutWorker(state, id, name string, what *alert.Event) {
 	}
 }
 
-// aboutUnread describes a switch that nobody reads, because its login is kept back.
+// aboutUnread describes a switch that nobody reads, because its login isn't sent.
 func (n *Notifier) aboutUnread(ev *eventsv1.SwitchUnread, what *alert.Event) {
 	since := ev.GetSince().AsTime().UTC()
 	what.Title = alert.Say("Nobody reads it at the moment: ", alert.From(ev.GetName()))
 	what.Facts = append(what.Facts,
 		alert.Fact{Label: "Switch", Value: alert.Say(alert.From(ev.GetName()), ", read by the eye ", alert.From(ev.GetEyeName()), " until "+since.Format("2006-01-02 15:04 MST"))},
-		alert.Fact{Label: "Why", Value: alert.Say(ev.GetWhy() + ". So Panoptes keeps its login back")},
+		alert.Fact{Label: "Why", Value: alert.Say(ev.GetWhy() + ". So its login isn't sent")},
 		alert.Fact{Label: "What's at stake", Value: alert.Say("Panoptes doesn't notice what's plugged in there, or taken away")},
 		alert.Fact{Label: "What to do", Value: alert.Say(ev.GetHelp())},
 	)

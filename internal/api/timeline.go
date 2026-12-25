@@ -37,7 +37,8 @@ var timelineParts = []string{
 			CASE WHEN type='service.page_changed' THEN (SELECT jsonb_build_object('before',p.before_shot_id)
 				FROM web_pages p WHERE p.org_id=$1 AND p.before_event_id=events.event_id AND p.device_id IN (SELECT device_id FROM ids)) END AS detail, event
 		FROM events WHERE org_id = $1 AND device_id IN (SELECT device_id FROM ids)
-			AND (type IN ('device.ip_conflict', 'device.hostname_changed', 'device.classified', 'device.moved', 'device.vlan_changed', 'device.new_on_port', 'service.page_changed', 'vuln.new', 'vuln.kev', 'vuln.epss')
+			AND ($6 OR type <> 'device.whose_changed')
+			AND (type IN ('device.ip_conflict', 'device.hostname_changed', 'device.classified', 'device.whose_changed', 'device.moved', 'device.vlan_changed', 'device.new_on_port', 'service.page_changed', 'vuln.new', 'vuln.kev', 'vuln.epss')
 				OR device_id = $2 AND type IN ('device.new', 'device.stale', 'device.returned', 'device.merged', 'device.retired'))`,
 
 	bindingTimes(`opened_at`, `gained`, `bindings`, ``),
@@ -52,9 +53,11 @@ var timelineParts = []string{
 	portTimes(`since`, `started`, `active_service_history`, `false`, `AND end_reason NOT IN ('changed', 'stand_in')`),
 	portTimes(`ended_at`, `ended`, `active_service_history`, `end_reason = 'filtered'`, `AND end_reason NOT IN ('changed', 'stand_in')`),
 
-	`SELECT d.edited_at, 'u' || d.event_id, 'edited', jsonb_build_object('by', u.username, 'fields', d.fields,
+	// Whose it is and who has it is only for administrators, also that somebody has said something about it.
+	`SELECT d.edited_at, 'u' || d.event_id, 'edited', jsonb_build_object('by', u.username, 'fields', CASE WHEN $6 THEN d.fields ELSE array_remove(array_remove(d.fields, 'ownership'), 'person') END,
 			'what', coalesce(b.what, ''), 'name', coalesce(b.tag, ''), 'others', coalesce(b.devices - 1, 0), 'undone', b.undoes IS NOT NULL), NULL::bytea
-		FROM device_edits d JOIN users u USING (org_id, user_id) LEFT JOIN device_batches b USING (org_id, batch_id) WHERE org_id = $1 AND device_id IN (SELECT device_id FROM ids)`,
+		FROM device_edits d JOIN users u USING (org_id, user_id) LEFT JOIN device_batches b USING (org_id, batch_id) WHERE org_id = $1 AND device_id IN (SELECT device_id FROM ids)
+			AND ($6 OR NOT d.fields <@ ARRAY['ownership', 'person'])`,
 
 	decisionTimes(`decided`, `true`),
 	// If a split has undone a merge, the split says that. And taking that back is another merge.
@@ -92,8 +95,8 @@ func portTimes(at, kind, table, silent, also string) string {
 		FROM ` + table + ` WHERE org_id = $1 AND device_id IN (SELECT device_id FROM ids) ` + also
 }
 
-// timelineQuery takes the organization, the device, where to go on from, and how many entries
-// to return.
+// timelineQuery takes the organization, the device, where to go on from, how many entries to return, and whether the caller is
+// an administrator: only they get to see who signs in, so whose a device has become is only for them, too.
 var timelineQuery = timelineOf(timelineParts)
 
 // timelineWithRounds is the same where every port is tried. Whatever a round came across may have been open for long, so it says
@@ -180,7 +183,7 @@ func (s deviceService) ListTimeline(ctx context.Context, req *connect.Request[ap
 	if s.everyPort() {
 		query = timelineWithRounds
 	}
-	rows, err := s.pool.Query(ctx, query, orgID, id, from, key, timelinePage+1)
+	rows, err := s.pool.Query(ctx, query, orgID, id, from, key, timelinePage+1, caller(ctx).may(admins))
 	if err != nil {
 		return nil, fmt.Errorf("reading a timeline: %w", err)
 	}
@@ -377,6 +380,11 @@ func (t *timeline) event(id string, ev *eventsv1.Event) *apiv1.TimelineEntry {
 	case *eventsv1.Event_DeviceClassified:
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_Classified_{Classified: &apiv1.TimelineEntry_Classified{
 			From: d.DeviceClassified.GetOldType(), To: d.DeviceClassified.GetNewType(),
+		}}}
+	case *eventsv1.Event_DeviceWhoseChanged:
+		c := d.DeviceWhoseChanged
+		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_WhoseChanged_{WhoseChanged: &apiv1.TimelineEntry_WhoseChanged{
+			Ownership: c.GetOwnership(), OldOwnership: c.GetOldOwnership(), Account: c.GetAccount(), OldAccount: c.GetOldAccount(),
 		}}}
 	case *eventsv1.Event_DeviceMoved:
 		m := t.moved(ev, d.DeviceMoved.GetFrom(), d.DeviceMoved.GetTo())

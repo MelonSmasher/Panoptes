@@ -301,7 +301,19 @@ func TestCompaniesAreRegistered(t *testing.T) {
 			t.Errorf("%q is %+v, want %+v", registered, got, want)
 		}
 	}
-	for _, bad := range []string{"- {of: x, is: toaster, own: {A: }}", "- {of: x, own: {A: One, B: ONE}}", "- {of: x, mine: {A: }}"} {
+	for registered, want := range map[string]string{
+		"Murata Manufacturing": "Murata", "FN-LINK Technology": "Fn-Link", "Hon Hai Precision": "Foxconn", "Espressif Systems (Singapore)": "Espressif", "Intel": "Intel", // builds for others
+		"TP-Link Systems":    "TP-Link", // its cards are in anybody's computer
+		"Brother Industries": "", "Dell": "", "VMware": "", "Tokyo Electron Device": "", "": "",
+	} {
+		if got := PartBy(registered); got != want {
+			t.Errorf("a part by %q is by %q, want %q", registered, got, want)
+		}
+		if want != "" && want != "TP-Link" && c.of(registered).name != "" {
+			t.Errorf("%q is taken for the maker", registered)
+		}
+	}
+	for _, bad := range []string{"- {of: x, own: {A: }, others: {B: A}}", "- {of: x, is: toaster, own: {A: }}", "- {of: x, own: {A: One, B: ONE}}", "- {of: x, mine: {A: }}"} {
 		if _, err := loadCompanies([]byte(bad)); err == nil {
 			t.Errorf("%s is loaded", bad)
 		}

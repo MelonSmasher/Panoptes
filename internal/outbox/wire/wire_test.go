@@ -81,6 +81,7 @@ func TestEventTypes(t *testing.T) {
 		157: "worker.shut_out",
 		158: "range.rounds_stopped",
 		159: "device.rounds_off",
+		190: "device.whose_changed",
 		191: "gear.question",
 		140: "vuln.new",
 		141: "vuln.kev",

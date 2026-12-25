@@ -71,6 +71,8 @@ Who made what's known about companies is in [companies.yaml](../companies.yaml),
 fits those with that mark, and `$maker` is what people call the one that fits. `makes: webcam` fits those that make nothing
 but cameras. To add a company, add a line there.
 
+`others` there are companies that build for others. No rule sees them; the page says that nobody can tell the maker by them.
+
 A rule that looks for ordinary words, or for a name that people also give to other things, is `strong` at most. "BMC" is a
 management controller, and a company as well.
 

@@ -54,6 +54,8 @@ type Config struct {
 	MaxConns int32
 	// AppName shows up in pg_stat_activity.
 	AppName string
+	// Tracer observes queries on each connection, for integration tests.
+	Tracer pgx.QueryTracer
 }
 
 // Open makes a connection pool. It doesn't wait for the database to be reachable; use
@@ -69,6 +71,7 @@ func Open(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	if cfg.MaxConns > 0 {
 		pc.MaxConns = cfg.MaxConns
 	}
+	pc.ConnConfig.Tracer = cfg.Tracer
 	params := pc.ConnConfig.RuntimeParams
 	if cfg.AppName != "" {
 		params["application_name"] = cfg.AppName

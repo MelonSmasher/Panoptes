@@ -359,20 +359,22 @@ func (x *ListSignInServersResponse) GetServers() []*SignInServer {
 }
 
 type SignInServer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ServerId      string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Heard         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=heard,proto3" json:"heard,omitempty"`
-	Oldest        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=oldest,proto3" json:"oldest,omitempty"`
-	Received      int64                  `protobuf:"varint,5,opt,name=received,proto3" json:"received,omitempty"`
-	Stored        int64                  `protobuf:"varint,6,opt,name=stored,proto3" json:"stored,omitempty"`
-	Refused       int64                  `protobuf:"varint,7,opt,name=refused,proto3" json:"refused,omitempty"`
-	Waiting       int64                  `protobuf:"varint,8,opt,name=waiting,proto3" json:"waiting,omitempty"`
-	Gaps          []*SignInGap           `protobuf:"bytes,9,rep,name=gaps,proto3" json:"gaps,omitempty"`
-	Silent        bool                   `protobuf:"varint,10,opt,name=silent,proto3" json:"silent,omitempty"`
-	Revoked       bool                   `protobuf:"varint,11,opt,name=revoked,proto3" json:"revoked,omitempty"`
-	LimitedAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=limited_at,json=limitedAt,proto3" json:"limited_at,omitempty"`
-	ClockAheadAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=clock_ahead_at,json=clockAheadAt,proto3" json:"clock_ahead_at,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ServerId     string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	Name         string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Heard        *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=heard,proto3" json:"heard,omitempty"`
+	Oldest       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=oldest,proto3" json:"oldest,omitempty"`
+	Received     int64                  `protobuf:"varint,5,opt,name=received,proto3" json:"received,omitempty"`
+	Stored       int64                  `protobuf:"varint,6,opt,name=stored,proto3" json:"stored,omitempty"`
+	Refused      int64                  `protobuf:"varint,7,opt,name=refused,proto3" json:"refused,omitempty"`
+	Waiting      int64                  `protobuf:"varint,8,opt,name=waiting,proto3" json:"waiting,omitempty"`
+	Gaps         []*SignInGap           `protobuf:"bytes,9,rep,name=gaps,proto3" json:"gaps,omitempty"`
+	Silent       bool                   `protobuf:"varint,10,opt,name=silent,proto3" json:"silent,omitempty"`
+	Revoked      bool                   `protobuf:"varint,11,opt,name=revoked,proto3" json:"revoked,omitempty"`
+	LimitedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=limited_at,json=limitedAt,proto3" json:"limited_at,omitempty"`
+	ClockAheadAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=clock_ahead_at,json=clockAheadAt,proto3" json:"clock_ahead_at,omitempty"`
+	// On how many devices somebody or something has signed in through it. If it's deleted, whose those are is worked out anew.
+	Devices       uint32 `protobuf:"varint,14,opt,name=devices,proto3" json:"devices,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -496,6 +498,13 @@ func (x *SignInServer) GetClockAheadAt() *timestamppb.Timestamp {
 		return x.ClockAheadAt
 	}
 	return nil
+}
+
+func (x *SignInServer) GetDevices() uint32 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
 }
 
 type SignInGap struct {
@@ -743,7 +752,7 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\x1aDeleteSignInServerResponse\"\x1a\n" +
 	"\x18ListSignInServersRequest\"T\n" +
 	"\x19ListSignInServersResponse\x127\n" +
-	"\aservers\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInServerR\aservers\"\xec\x03\n" +
+	"\aservers\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInServerR\aservers\"\x86\x04\n" +
 	"\fSignInServer\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x120\n" +
@@ -759,7 +768,8 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\arevoked\x18\v \x01(\bR\arevoked\x129\n" +
 	"\n" +
 	"limited_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tlimitedAt\x12@\n" +
-	"\x0eclock_ahead_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fclockAheadAt\"o\n" +
+	"\x0eclock_ahead_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fclockAheadAt\x12\x18\n" +
+	"\adevices\x18\x0e \x01(\rR\adevices\"o\n" +
 	"\tSignInGap\x120\n" +
 	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
 	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"7\n" +

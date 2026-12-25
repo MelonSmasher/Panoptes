@@ -24,9 +24,9 @@ import { about, isBad, PortPlate, ServiceName } from "../results/ServiceLine";
 import { Belongs } from "./Belongs";
 import { ConnectedInShort } from "./Connected";
 import { Edits, ToNotes, useSaving } from "./Edits";
-import { NetworkSignIns } from "./NetworkSignIns";
 import { Provenance } from "./Provenance";
 import { cardsOf, WhatItIs } from "./WhatItIs";
+import { Whose } from "./Whose";
 
 /**
  * Where it is, how it's doing, what it is and at which addresses, who has signed in on it, and what answers. It's the same order
@@ -42,7 +42,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
           {device.accessPoint && <ConnectedInShort id={device.id} />}
           <Readings device={device} />
           <Facts device={device} title={title} />
-          <NetworkSignIns id={device.id} />
+          <Whose id={device.id} />
           <ToNotes device={device} />
         </div>
         <Answers device={device} title={title} exploited={exploited} />

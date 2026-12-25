@@ -120,7 +120,7 @@ func (d *DB) NATSAuth(t testing.TB) *pgxpool.Pool {
 
 func open(t testing.TB, url string) *pgxpool.Pool {
 	t.Helper()
-	pool, err := db.Open(context.Background(), db.Config{URL: url, MaxConns: maxConns, AppName: t.Name()})
+	pool, err := db.Open(context.Background(), db.Config{URL: url, MaxConns: maxConns, AppName: t.Name(), Tracer: lockChecks(t)})
 	if err != nil {
 		t.Fatalf("dbtest: %v", err)
 	}

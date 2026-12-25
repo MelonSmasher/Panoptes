@@ -469,20 +469,20 @@ func (s infrastructureService) judgeGear(ctx context.Context, tx pgx.Tx, orgID s
 	if err := n.handOver(ctx, tx, orgID, list); err != nil {
 		return err
 	}
-	// What's read, and whose login is kept back.
+	// What should be read, and whose login isn't sent, whoever has set it up.
 	for _, f := range list {
 		if f.GetState() != apiv1.GearState_GEAR_STATE_READ || f.withheld == mayuse.Yes {
 			continue
 		}
-		if f.withheld == mayuse.Excluded && f.withOther(n) {
+		if f.withheld == mayuse.Excluded && f.byHand == nil && f.withOther(n) {
 			continue
 		}
-		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_LEFT_ALONE, f.withheld.Words(), f.withheld.Help()
 		if excluded := n.excludedOf(f, n.choice(f)); f.withheld == mayuse.ExcludedOther && len(excluded) > 0 {
-			f.Why, f.Group = "its address "+excluded[0].String()+" is excluded, and that means the whole device", apiv1.GearGroup_GEAR_GROUP_MAYBE
+			f.Group, f.saying.Excluded, f.saying.At = apiv1.GearGroup_GEAR_GROUP_MAYBE, excluded[0], f.readAt
 			f.despite, f.target.ip = excluded, f.readAt
 			f.Key = n.key(f)
 		}
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_LEFT_ALONE, f.withheld.Because(f.saying), f.withheld.Help(f.saying)
 	}
 	var ips []netip.Addr
 	for _, f := range list {
@@ -522,7 +522,8 @@ func (f *find) withOther(n *gearNetwork) bool {
 	}
 	f.target, f.despite = f.answers[i], []netip.Addr{f.readAt}
 	f.State, f.Group = apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearGroup_GEAR_GROUP_MAYBE
-	f.Why, f.Help = "its address "+f.readAt.String()+" is excluded, and that means the whole device", "take the exclusion back, or tick it to have it read at "+f.target.ip.String()+" all the same"
+	about := mayuse.About{Excluded: f.readAt, At: f.target.ip}
+	f.Why, f.Help = mayuse.ExcludedOther.Because(about), mayuse.ExcludedOther.Help(about)
 	f.Key = n.key(f)
 	return true
 }
@@ -594,18 +595,20 @@ func (n *gearNetwork) judge(f *find, about map[netip.Addr]mayuse.Asked, v3, anyR
 		// One of its addresses is excluded, and it's found at another one. That means the whole device, until somebody who
 		// has seen this has it read all the same.
 		f.despite = excluded
-		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearGroup_GEAR_GROUP_MAYBE, "its address "+excluded[0].String()+" is excluded, and that means the whole device", "take the exclusion back, or tick it to have it read at "+f.target.ip.String()+" all the same")
+		about := mayuse.About{Excluded: excluded[0], At: f.target.ip}
+		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearGroup_GEAR_GROUP_MAYBE, mayuse.ExcludedOther.Because(about), mayuse.ExcludedOther.Help(about))
 	case why == mayuse.V2CWaits:
-		say(waits, notNow, "the network has no login for SNMPv3, and SNMPv2c isn't encrypted, so somebody has to say for each device that it may be read", "choose a login for SNMPv3 for the network")
+		say(waits, notNow, why.Because(mayuse.About{V2C: true}), why.Help(mayuse.About{V2C: true}))
 	case why != mayuse.Yes:
-		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, notNow, why.Words(), why.Help())
+		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, notNow, why.Because(mayuse.About{V2C: !v3}), why.Help(mayuse.About{V2C: !v3}))
 	case n.notAsked(f):
 		why, help := n.waitsForEyes()
 		say(waits, notNow, why, help)
 	case len(f.answers) == 0:
 		say(apiv1.GearState_GEAR_STATE_UNREACHABLE, notNow, "it hasn't answered over SNMPv3", "turn on SNMPv3 on the device, and let the eye's address in if it only answers certain ones")
 	case f.target.eye == "":
-		say(apiv1.GearState_GEAR_STATE_UNREACHABLE, notNow, "no eye that may read it gets there", mayuse.Unreachable.Help())
+		// It has answered, and no login may go there through the eye that it has answered. So nothing has failed.
+		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, notNow, "no eye that may read it gets there", mayuse.Unreachable.Help(mayuse.About{}))
 	default:
 		n.next(f, choice, last)
 	}
@@ -710,7 +713,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		f.Help, f.LooksLike = "tick it to have it read here", &apiv1.Named{Id: f.engineOf.id, Name: f.engineOf.name}
 		return
 	case !f.strong && !f.pressed:
-		f.Why, f.Help = mayuse.NotMarked.Words(), "tick it if it's a switch, a router or an access point"
+		f.Why, f.Help = mayuse.NotMarked.Because(mayuse.About{}), mayuse.NotMarked.Help(mayuse.About{})
 		return
 	}
 	if last != nil && last.state == "silent" && open {

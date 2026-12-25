@@ -124,10 +124,16 @@ func TestIntegrationSignInStore(t *testing.T) {
 		t.Fatal("clone")
 	}
 	exec("DELETE FROM device_macs WHERE address_space_id='other'; UPDATE devices SET visitor_since=now() WHERE device_id='a'")
+	exec("DELETE FROM signin_taken")
 	next.Number++
 	send("two", next)
 	if len(read("a")) != 0 {
 		t.Fatal("visitor")
+	}
+	// What a visitor does isn't stored, but that something is missing is.
+	var marks int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM signin_taken WHERE mac='02:00:5e:00:53:01' AND skipped_at IS NOT NULL AND taken_at IS NULL").Scan(&marks); err != nil || marks != 1 {
+		t.Fatal("a visitor's mark", marks, err)
 	}
 	exec("UPDATE devices SET visitor_since=NULL; DELETE FROM device_macs WHERE device_id='a'")
 	next.Number++
@@ -139,8 +145,13 @@ func TestIntegrationSignInStore(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT sum(total) FROM signin_days").Scan(&total); err != nil || total != 7 {
 		t.Fatal(total, err)
 	}
-	if err := Maintain(ctx, pool, now.Add(91*day)); err != nil || len(read("a")) != 0 {
+	if err := Maintain(ctx, pool, now.Add(91*day)); err != nil {
 		t.Fatal(err)
+	}
+	// People's days go by count, see package whose. Those of computers and refused names go by age.
+	var people, others int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FILTER (WHERE kind='person'), count(*) FILTER (WHERE kind<>'person') FROM signin_days").Scan(&people, &others); err != nil || people == 0 || others != 0 {
+		t.Fatal(people, others, err)
 	}
 }
 
@@ -515,8 +526,10 @@ func checkLimits(t *testing.T) {
 	r = sample(now)
 	r.Account = "EXAMPLE\\PC-042$"
 	r.Number = 500
+	count("SELECT count(*) FROM signin_taken", 0)
 	send(r)
 	count("SELECT count(*) FROM signin_days WHERE kind='computer'", 0)
+	count("SELECT count(*) FROM signin_taken WHERE skipped_at IS NOT NULL", 1) // above the limit
 	count("SELECT count(*) FROM signin_servers WHERE limited_at IS NOT NULL", 1)
 }
 

@@ -80,9 +80,9 @@ test("a passphrase of one's own gets a warning, and a short one takes a tick", a
   await user.selectOptions(await screen.findByLabelText("What are they?"), "Something else");
   await user.type(screen.getByLabelText("Passphrase for authentication"), "only-twelve1");
   await screen.findByText(/Better let Panoptes make them up/);
-  expect((screen.getByRole("checkbox", { name: /fewer than 16 characters/ }) as HTMLInputElement).required).toBe(true);
+  expect((screen.getByRole("checkbox", { name: /under 16 characters/ }) as HTMLInputElement).required).toBe(true);
   await user.type(screen.getByLabelText("Passphrase for authentication"), "-and-more");
-  expect(screen.queryByRole("checkbox", { name: /fewer than 16/ })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /under 16/ })).toBeNull();
   expect(screen.getByText(/Better let Panoptes make them up/)).toBeTruthy();
 });
 
@@ -155,7 +155,7 @@ test("afterwards, each state says what's the matter and what helps", async () =>
   const refused = await screen.findByRole("region", { name: "1 refused the login" });
   expect(refused.textContent).toContain("It answers, and doesn't know the login. Enter the login's user there with the same passphrases");
   expect(refused.textContent).toContain("doesn't try again by itself");
-  const unreachable = screen.getByRole("region", { name: "1 can't be reached" });
+  const unreachable = screen.getByRole("region", { name: "1 doesn't answer" });
   expect(unreachable.textContent).toMatch(/eye-office tried 192\.0\.2\.16 just now, and tries again in \d+ minutes/);
   const unclear = screen.getByRole("region", { name: "1 may be known already" });
   expect(within(unclear).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office");
@@ -302,7 +302,7 @@ test("a long list says first what the button starts, and a reason is there whene
   const sure = screen.getByRole("group", { name: "Switches, routers and access points, 206" });
   expect(starts.compareDocumentPosition(sure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(sure.textContent).toContain("It shows a MAC address of sw-lab.");
-  expect(screen.getByText("300 more don't fit in this list. Name smaller networks to see them.")).toBeTruthy();
+  expect(screen.getByText("300 more don't fit in this list. Add smaller networks to see them.")).toBeTruthy();
 }, 20_000);
 
 test("one that isn't as it was shown isn't read, and that's said", async () => {
@@ -322,7 +322,7 @@ test("a login that can be guessed takes a tick, wherever it's sent", async () =>
   const { api, at, login } = await later((l) => ({ ...l, shortLogins: l.goesOn.logins, all: l.all.map((g) => (g.key === "key_d2" ? { ...g, state: "refused" as const, ticked: false } : g)) }));
   const readGear = vi.fn(async (..._: Parameters<typeof api.readGear>) => ({ reading: 1, changed: [] }));
   renderSettings(at, { api: { ...api, readGear } });
-  const box = await screen.findByRole("checkbox", { name: "I know that it can be guessed" });
+  const box = await screen.findByRole("checkbox", { name: "I know that a passphrase under 16 characters can be guessed" });
   expect((box as HTMLInputElement).required).toBe(true);
   expect(box.closest("form")!.textContent).toContain(`The login ${login.name} has a passphrase under 16 characters.`);
   await user.click(box);
@@ -332,7 +332,7 @@ test("a login that can be guessed takes a tick, wherever it's sent", async () =>
   const refused = await screen.findByRole("region", { name: "1 refused the login" });
   await user.click(within(refused).getByRole("button", { name: "Try again sw-rack-2" }));
   expect(readGear).toHaveBeenCalledTimes(1);
-  await user.click(within(refused).getByRole("checkbox", { name: "I know that it can be guessed" }));
+  await user.click(within(refused).getByRole("checkbox", { name: "I know that a passphrase under 16 characters can be guessed" }));
   await user.click(within(refused).getByRole("button", { name: "Try again" }));
   expect(readGear.mock.calls[1]!.slice(2)).toEqual([[{ key: "key_d2", read: true }], [], true, []]);
 });
@@ -351,7 +351,7 @@ test("those that were set by hand are looked after with the same press", async (
   expect(readGear.mock.calls[0]![5]).toEqual(["hand_switch_office"]);
   const read = await screen.findByRole("region", { name: /are read$/ });
   expect(read.textContent).toContain("It goes on being read with its own login until the network's has worked.");
-  expect(screen.queryByRole("region", { name: "Set by hand" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Set up by hand" })).toBeNull();
 });
 
 test("a network where all was set by hand starts with that, and not with nothing", async () => {
@@ -360,14 +360,17 @@ test("a network where all was set by hand starts with that, and not with nothing
   const full = await api.gear(network.id);
   const [office] = full.all.filter((g) => g.state === "read");
   const six = Array.from({ length: 6 }, (_, i) => ({ ...office!, name: `sw-${i}`, addresses: [`192.0.2.${i + 1}`], record: { id: `r${i}`, name: `sw-${i}` }, handOverKey: `h${i}` }));
+  // Its login isn't sent now. It still has one place in the list, and not another one among those that can't be read.
+  Object.assign(six[5]!, { state: "alone", why: "two devices have its address" });
   const odd = { ...office!, name: "sw-odd", addresses: ["192.0.2.9"], record: { id: "odd", name: "sw-odd" }, handOverKey: "", handOverProblem: "it's read at port 1161" };
   const readGear = vi.fn(async (..._: Parameters<typeof api.readGear>) => ({ reading: 0, changed: [] }));
   const now = { ...api, readGear, gear: async () => ({ ...full, all: [...six, odd] }) };
   renderSettings(at, { api: now });
   await user.click(await screen.findByRole("checkbox", { name: /sw-3/ }));
   expect(screen.queryByText("Nothing was found yet")).toBeNull();
-  expect(screen.getByRole("region", { name: "Set by hand, and stays so" }).textContent).toContain("sw-odd192.0.2.9");
-  expect(screen.getByRole("region", { name: "Set by hand, and stays so" }).textContent).toContain("It's read at port 1161.");
+  expect(screen.getByRole("region", { name: "Set up by hand, and stays so" }).textContent).toContain("sw-odd192.0.2.9");
+  expect(screen.getByRole("region", { name: "Set up by hand, and stays so" }).textContent).toContain("It's read at port 1161.");
+  expect(screen.queryByRole("region", { name: "Can't be read now" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Let Panoptes look after these 5" }));
   expect(readGear.mock.calls[0]!.slice(2)).toEqual([[], [], false, ["h0", "h1", "h2", "h4", "h5"]]);
 });

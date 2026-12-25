@@ -129,6 +129,7 @@ func (s deviceService) DeleteDevice(ctx context.Context, req *connect.Request[ap
 	if err != nil {
 		return nil, err
 	}
+	s.whoseSoon() // of another one that had its MAC address, too
 	// Before anybody hears that it's done: a restore right after that mustn't bring it back. If this fails, the device is deleted
 	// all the same, and ingest tries it again every few minutes.
 	stays, err := deletion.Journal{Dir: s.cfg.Deletions}.Write(ctx, s.pool, who.orgID, id)

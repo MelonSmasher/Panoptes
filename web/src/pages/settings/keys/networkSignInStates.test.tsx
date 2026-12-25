@@ -24,18 +24,20 @@ test("setup, silence and reasons for skipped records are visible to administrato
   expect(await screen.findByText("Event Log Readers")).toBeTruthy();
 });
 
-test("warns on a device about missing reports", async () => {
+test("warns on a device about missing reports and counts days", async () => {
   sessionStorage.setItem("panoptes.sample-session", "full");
   renderSearch("/device/dev_02");
-  const block = await screen.findByRole("region", { name: "Who signed in" });
+  const block = await screen.findByRole("region", { name: "Whose it is" });
   expect(block.textContent).toContain("Newer sign-ins may be missing");
   expect(block.textContent).toContain("on 8 of the last 90 days");
 });
 
 test("only a refused host name is not a sign-in", async () => {
   renderSearch("/device/dev_03");
-  const block = await screen.findByRole("region", { name: "Who signed in" });
-  expect(block.textContent).toMatch(/^Who signed inCalls itself PC-043, but the server refused that 2 minutes ago\.Sign-ins from .+ may be missing, because there's a gap in a server's log\.$/);
+  const block = await screen.findByRole("region", { name: "Whose it is" });
+  expect(block.textContent).toContain("Calls itself PC-043, but the server refused that 2 minutes ago.");
+  expect(block.textContent).not.toContain("Last signed in");
+  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing, because there's a gap in a server's log\./);
 });
 
 test("stopping reports keeps the records and shows when a limit was reached", async () => {

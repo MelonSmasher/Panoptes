@@ -23,6 +23,6 @@ export const about: Record<string, { when: string; event: string }> = {
   kev_match: { when: "A device is likely affected by a vulnerability that's exploited elsewhere", event: "vuln.kev" },
   epss_alarm: { when: "A device is likely affected by a vulnerability that attackers are expected to use soon", event: "vuln.epss" },
   eye_offline: { when: "An eye went offline, so nobody is watching its networks, it got new keys without permission, too many new devices or addresses showed up at once, a device floods its network, an eye sends too much, the message bus is in trouble, a worker's host doesn't hold it back, or a disk is filling up", event: "eye.offline" },
-  network_gear: { when: "Something in a management network needs somebody: a login is paused, a switch refused it or waits for a press, or one has moved", event: "gear.question" },
+  network_gear: { when: "Something in a network with gear needs somebody: a login is paused, a switch refused it or waits for a press, or one has moved", event: "gear.question" },
   uncommon: { when: "A port answers that isn't among the common ones", event: "service.uncommon" },
 };

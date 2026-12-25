@@ -81,8 +81,8 @@ func TestDevicesInAPlan(t *testing.T) {
 		Version: 7,
 		InfrastructureDevices: []*enrollv1.InfrastructureDevice{
 			wrong("lost", "enter them again", func(d *enrollv1.InfrastructureDevice) { d.Credentials = nil }),
-			wrong("withheld", "no administrator let in", func(d *enrollv1.InfrastructureDevice) { d.Credentials, d.CredentialsWithheld = nil, true }),
-			wrong("contested", "back for now: two devices have its address", func(d *enrollv1.InfrastructureDevice) {
+			wrong("withheld", "nobody has let in this eye", func(d *enrollv1.InfrastructureDevice) { d.Credentials, d.CredentialsWithheld = nil, true }),
+			wrong("contested", "doesn't send the device's login, because two devices have its address", func(d *enrollv1.InfrastructureDevice) {
 				d.Credentials, d.WithheldBecause = nil, "two devices have its address"
 			}),
 			router, soon, old, infra("excluded", "198.51.100.7"), elsewhere,

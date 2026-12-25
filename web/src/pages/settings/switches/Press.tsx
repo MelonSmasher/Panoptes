@@ -27,6 +27,9 @@ export const Sentence = ({ text }: { text: string }) => text && <Untrusted text=
 /** What the list is about. Those that were tried already have a button of their own among the others. */
 const offered = (g: Gear) => g.state === "waits" || g.state === "left" || g.state === "alone" || neverTried(g);
 
+/** What somebody has set up by hand has a place of its own on the page, also while its login isn't sent. */
+const setUp = (g: Gear) => g.handOverKey !== "" || g.handOverProblem !== "";
+
 /** Something was tried on it, and came to nothing. */
 const didntWork = (g: Gear) => g.key !== "" && !neverTried(g) && (g.state === "refused" || g.state === "unreachable" || g.state === "unclear");
 
@@ -34,7 +37,7 @@ const didntWork = (g: Gear) => g.key !== "" && !neverTried(g) && (g.state === "r
  * What somebody chooses among. A first press says something about each that could be read. It can come after others, once the
  * network was changed, so what didn't work then has to be on the page: nobody leaves out what they haven't seen.
  */
-const toChoose = ({ all, goesOn }: GearList) => all.filter((g) => offered(g) || (goesOn.since === undefined && didntWork(g)));
+const toChoose = ({ all, goesOn }: GearList) => all.filter((g) => (offered(g) && !setUp(g)) || (goesOn.since === undefined && didntWork(g)));
 
 /** It hasn't answered when it was asked whether it takes SNMPv3. So no login went there, and nothing has failed. */
 export const neverTried = (g: Gear) => g.state === "unreachable" && g.triedAt === undefined && g.record === undefined;
@@ -201,8 +204,8 @@ function Chooser({ network, found, newer, fresh, renew, done }: ChooserProps) {
         {long && short}
         {own.length > 0 && <SetByHand of={own} stay={stay} setStay={setStay} found={found} alone={free.length === 0} />}
         {cannot.length > 0 && (
-          <section className="press__group" aria-label="Set by hand, and stays so">
-            <h3>Set by hand, and {cannot.length === 1 ? "stays" : "stay"} so, {cannot.length}</h3>
+          <section className="press__group" aria-label="Set up by hand, and stays so">
+            <h3>Set up by hand, and {cannot.length === 1 ? "stays" : "stay"} so, {cannot.length}</h3>
             <ul className="press__list press__list--fixed">
               {cannot.map((g) => (
                 <li key={g.addresses[0]}>
@@ -257,7 +260,7 @@ export const InOrder = ({ of }: { of: Named[] }) => (
 /** Any of the eyes of a network can be the one that sends it. */
 export const oneOf = (all: Named[]) => (all.length > 1 ? `${all.slice(0, -1).map((n) => n.name).join(", ")} or ${all.at(-1)!.name}` : (all[0]?.name ?? ""));
 
-export const DontFit = ({ n }: { n: number }) => n > 0 && <p>{n} more {n === 1 ? "doesn't" : "don't"} fit in this list. Name smaller networks to see {n === 1 ? "it" : "them"}.</p>;
+export const DontFit = ({ n }: { n: number }) => n > 0 && <p>{n} more {n === 1 ? "doesn't" : "don't"} fit in this list. Add smaller networks to see {n === 1 ? "it" : "them"}.</p>;
 
 /** Somebody has to know that before such a login goes out. The server asks for it as well. */
 export function ShortLogins({ of }: { of: Named[] }) {
@@ -271,7 +274,7 @@ export function ShortLogins({ of }: { of: Named[] }) {
         </strong>{" "}
         A device that only acts like a switch gets a message signed with it, and can try words on it for as long as it likes. A longer one, made up by Panoptes, can't be guessed.
       </p>
-      <CheckField label="I know that it can be guessed" name="short" required />
+      <CheckField label="I know that a passphrase under 16 characters can be guessed" name="short" required />
     </div>
   );
 }

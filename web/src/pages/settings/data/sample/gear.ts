@@ -23,7 +23,7 @@ const found = (): Gear[] => [
   one("cb", "192.0.2.14", { ...perhaps, marks: ["mac_maker"] }),
   one("d6", "192.0.2.18", { ...perhaps, name: "prn-copy-room", marks: ["mac_maker", "engine_maker"] }),
   one("d7", "192.0.2.19", { name: "sw-dock", ...notNow("it hasn't answered over SNMPv3", "turn on SNMPv3 on the device, and let the eye's address in if it only answers certain ones"), state: "unreachable" }),
-  one("cc", "192.0.2.15", { name: "ap-hall", kind: "access point", ...notNow("two devices have its address, and nobody knows which of them would get the login", "give one of them another address") }),
+  one("cc", "192.0.2.15", { name: "ap-hall", kind: "access point", ...notNow("two devices have its address, and nobody knows which of them would get the login", "find out which two have the address, and give one of them another") }),
   one("d8", "192.0.2.20", { name: "ap-stairs", kind: "access point", ...notNow("only the switch that it's plugged into knows it: it doesn't answer itself, as is usual with a controller", "") }),
 ];
 

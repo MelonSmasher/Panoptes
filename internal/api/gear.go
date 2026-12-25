@@ -54,9 +54,10 @@ type find struct {
 	target  engineAnswer
 	login   string
 	pressed bool
-	// For what has a record: where that says it's read, and why its login is kept back, if it is.
+	// For what has a record: where that says it's read, and why its login isn't sent, if it isn't, with what's to say about that.
 	readAt   netip.Addr
 	withheld mayuse.Reason
+	saying   mayuse.About
 	// despite are its excluded addresses, which somebody sees who ticks it now.
 	despite []netip.Addr
 	// byHand is for what an administrator has set by hand: when somebody has pressed to have it handed over to the network, or
@@ -211,17 +212,20 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 
 	// What's read, or was.
-	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, coalesce(d.device_id, ''), d.out_of_service_at IS NOT NULL, coalesce((SELECT s.withheld FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND d.by_network), ''),
+	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, coalesce(d.device_id, ''), d.out_of_service_at IS NOT NULL, coalesce((SELECT s.withheld FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
 			NOT d.by_network AND d.poller_eye_id IS NOT NULL, coalesce(d.hand_over_at, 'epoch'), coalesce((SELECT s.port FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), 0),
 			coalesce((SELECT s.version FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
-			coalesce((SELECT s.login_id FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), '')
+			coalesce((SELECT s.login_id FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
+			ARRAY(SELECT m::text FROM infrastructure_snmp s, unnest(s.approved_macs) m WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')
 		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND d.address <<= $3::cidr ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now())
 	var id, name, device string
 	var ip netip.Addr
 	var out, manual bool
 	var withheld mayuse.Reason
 	var hand byHand
-	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &ip, &device, &out, &withheld, &manual, &hand.pressed, &hand.port, &hand.version, &hand.login}, func() error {
+	var approved []string
+	var current string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &ip, &device, &out, &withheld, &manual, &hand.pressed, &hand.port, &hand.version, &hand.login, &approved, &current}, func() error {
 		ip = ip.Unmap()
 		if out && byAddress[ip] != nil {
 			return nil // another one is there now
@@ -229,6 +233,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		f := add(or(device, ip.String()), ip)
 		f.Record, f.Name, f.State = &apiv1.Named{Id: id, Name: name}, name, apiv1.GearState_GEAR_STATE_READ
 		f.readAt, f.withheld = ip, withheld
+		f.saying = mayuse.About{Record: true, V2C: hand.version == "v2c", Approved: approved, Current: current}
 		if manual {
 			is := hand
 			f.byHand = &is
@@ -434,7 +439,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			continue
 		}
 		for _, f := range finds {
-			if f.GetRecord().GetId() == is.GetId() && f.withheld != mayuse.Yes {
+			if f.GetRecord().GetId() == is.GetId() && f.withheld != mayuse.Yes && f.byHand == nil {
 				f.at, byAddress[ip] = append(f.at, ip), f
 			}
 		}

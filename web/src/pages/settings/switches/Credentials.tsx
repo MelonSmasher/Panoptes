@@ -251,7 +251,7 @@ function MadeUp({ protocols, onePassword, secrets, setSecrets }: MadeUpProps) {
           <strong>Better let Panoptes make {onePassword ? "it" : "them"} up.</strong> A device that only acts like a switch would get a message signed with this, and could try words on it for as long as it likes.
         </p>
       )}
-      {short && <CheckField key="short" label={`I know that fewer than ${longEnough} characters can be guessed`} name="short" required />}
+      {short && <CheckField key="short" label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" required />}
     </>
   );
 }

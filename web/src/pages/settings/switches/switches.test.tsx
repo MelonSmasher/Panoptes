@@ -62,7 +62,7 @@ describe("the list", () => {
     renderSettings("/settings/switches", { api: { switches: async () => [{ ...office!, poller: undefined, access: undefined, state: "off" }] } });
     const entry = await row("sw-office");
     expect(entry.textContent).toContain("Nobody reads it");
-    expect(entry.textContent).toContain("It has no credentials");
+    expect(entry.textContent).toContain("It has no login");
     expect(within(entry).queryByRole("button", { name: /^Test/ })).toBeNull();
   });
 });
@@ -522,13 +522,13 @@ describe("suggestions", () => {
     renderSettings("/settings/switches");
     await user.click(within(await row("sw-lab")).getByRole("button", { name: "Add sw-lab" }));
     const warning = await screen.findByText(/anybody could have made it up/);
-    expect(warning.textContent).toBe("sw-office heard about it on Gi1/0/23, where anybody could have made it up. Once you add it, its credentials go to 192.0.2.9, whoever that is.");
+    expect(warning.textContent).toBe("sw-office heard about it on Gi1/0/23, where anybody could have made it up. Once you add it, its login goes to 192.0.2.9, whoever that is.");
     // It's right above the button, and about what's in the form now.
     expect(warning.compareDocumentPosition(screen.getByRole("button", { name: "Add the gear" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.clear(screen.getByLabelText("Address"));
-    expect(warning.textContent).toContain("go to the address above, whoever that is");
+    expect(warning.textContent).toContain("goes to the address above, whoever that is");
     await user.type(screen.getByLabelText("Address"), "192.0.2.77");
-    expect(warning.textContent).toContain("go to 192.0.2.77, whoever");
+    expect(warning.textContent).toContain("goes to 192.0.2.77, whoever");
     // Nobody else suggested the one that somebody types in.
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Add a single one" }));
@@ -553,11 +553,11 @@ describe("suggestions", () => {
   test("can be dismissed, and restored", async () => {
     const user = userEvent.setup();
     renderSettings("/settings/switches");
-    await user.click(await screen.findByRole("button", { name: "Dismiss sw-lab" }));
-    await screen.findByText("Dismissed (1)");
-    await user.click(screen.getByText("Dismissed (1)"));
+    await user.click(await screen.findByRole("button", { name: "Leave out sw-lab" }));
+    await screen.findByText("Left out (1)");
+    await user.click(screen.getByText("Left out (1)"));
     await user.click(screen.getByRole("button", { name: "Restore sw-lab" }));
-    await waitFor(() => expect(screen.queryByText("Dismissed (1)")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Left out (1)")).toBeNull());
   });
 });
 
@@ -608,7 +608,7 @@ test("approving and removing MAC addresses on a v2c switch", async () => {
       ? {
           ...s,
           state: "error" as const,
-          message: "Panoptes keeps its login back, because another MAC address (00:00:5e:00:53:02) has its address now instead of the approved 00:00:5e:00:53:01. If the hardware was replaced, a stack master changed, or it's a virtual address, approve the new MAC address below.",
+          message: "Its login isn't sent, because another MAC address, 00:00:5e:00:53:02, has its address now instead of the approved 00:00:5e:00:53:01. If that's still the same device, for example with new hardware, approve the new MAC address under Settings, Network gear, at this device. If not, find out what has its address.",
           approvedMacs: ["00:00:5e:00:53:01"],
           currentMac: "00:00:5e:00:53:02",
           macMismatch: true,
@@ -642,9 +642,9 @@ test("approving and removing MAC addresses on a v2c switch", async () => {
   expect(warehouse.textContent).toContain("00:00:5e:00:53:01");
   // Cannot remove the only approved MAC before approving a replacement.
   expect(within(warehouse).queryByRole("button", { name: "Remove approved MAC 00:00:5e:00:53:01 from sw-warehouse" })).toBeNull();
-  await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC sw-warehouse" }));
+  await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC address sw-warehouse" }));
   expect(warehouse.textContent).toContain("SNMPv2c community string will be sent to 00:00:5e:00:53:02");
-  await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC" }));
+  await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC address" }));
   await waitFor(() => expect(approveSwitchMac).toHaveBeenCalledWith("switch_warehouse", "00:00:5e:00:53:02"));
   await screen.findByText("Approved 00:00:5e:00:53:02 for sw-warehouse.");
 
@@ -662,7 +662,7 @@ test("when two devices answer for the address at once, the page says so and not 
       ? {
           ...s,
           state: "error" as const,
-          message: "Two devices are answering for this address at once (00:00:5e:00:53:01, 00:00:5e:00:53:02), so nothing was sent. Check why two devices share this address before approving another MAC.",
+          message: "Two devices are answering for this address at once (00:00:5e:00:53:01, 00:00:5e:00:53:02), so nothing was sent. Check why two devices share this address before approving another MAC address.",
           approvedMacs: ["00:00:5e:00:53:01"],
           currentMac: undefined,
           macMismatch: true,
@@ -671,7 +671,17 @@ test("when two devices answer for the address at once, the page says so and not 
   );
   renderSettings("/settings/switches", { api: { ...sample, switches: async () => dual } });
   const warehouse = await row("sw-warehouse");
-  await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC sw-warehouse" }));
+  await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC address sw-warehouse" }));
   expect(warehouse.textContent).toContain("Two devices are answering");
   expect(warehouse.textContent?.toLowerCase()).not.toContain("replaced");
+});
+
+test("why a login isn't sent leads to where that can be changed", async () => {
+  const sample = createSampleSettings();
+  const list = await sample.switches();
+  const message = "Its login isn't sent, because nobody has let in its eye yet. Let the eye in under Settings, Eyes.";
+  renderSettings("/settings/switches", { api: { ...sample, switches: async () => list.map((s) => (s.id === "switch_warehouse" ? { ...s, state: "error" as const, message } : s)) } });
+  const warehouse = await row("sw-warehouse");
+  expect(warehouse.textContent).toContain(`Can't be read: ${message}`);
+  expect(within(warehouse).getByRole("link", { name: "Settings, Eyes" }).getAttribute("href")).toBe("/settings/eyes");
 });

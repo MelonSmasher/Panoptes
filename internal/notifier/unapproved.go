@@ -20,7 +20,7 @@ func (n *Notifier) aboutUnapproved(ctx context.Context, q db.Querier, orgID stri
 	what.Title = alert.Say("Eye enrolled again without permission: ", alert.From(ev.GetName()))
 	what.Facts = append(what.Facts,
 		alert.Fact{Label: "Eye", Value: alert.Say(alert.From(ev.GetName()), ", with new keys since "+at.Format("2006-01-02 15:04 MST"))},
-		alert.Fact{Label: "What happened", Value: alert.Say("nobody had made a token for that, so whoever has the keys gets no credentials of switches")},
+		alert.Fact{Label: "What happened", Value: alert.Say("nobody had made a token for that, so whoever has the keys gets no logins of switches")},
 		alert.Fact{Label: "What to do", Value: alert.Say("revoke the eye, find out who can write to the database, and then enroll it with a new token")},
 	)
 	what.Details["state"], what.Details["enrolled_at"] = "unapproved", at

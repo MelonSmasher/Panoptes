@@ -84,6 +84,7 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
                 {counts(data).length > 0 && `, with ${list(counts(data))}`}
               </li>
               <li>Its name, tags, notes, scan settings and picture decisions. Picture files go later.</li>
+              <li>Who signed in with it on the network, with the names of their accounts, if servers report that</li>
               {data.parts.map((id, i) => (
                 <li key={id}>Also <DeviceName text={data.partNames[i] || id} name /></li>
               ))}

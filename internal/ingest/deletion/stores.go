@@ -119,7 +119,14 @@ const (
 // Stores has every table, by name within each group.
 var Stores = append([]Store{
 	// A clone makes attribution unsafe even after one of the two devices goes.
+	// Also if another device has the MAC address: nobody can tell which of the two these sign-ins were on, so they mustn't say whose
+	// that one is. The mark in signin_taken stays with it.
 	goes("signin_days", "network sign-ins and refused computer names", "t.mac IN (SELECT mac FROM macs)", "mac"),
+	goes("signin_seen", "who and what has signed in on it", "t.mac IN (SELECT mac FROM macs)", "mac", "account", "policies"),
+	goes("signin_taken", "that something is missing of who signed in on it", mac("mac"), "mac"),
+	goes("signin_names_dismissed", "that somebody has looked at the computer's name that it gave", mac("mac"), "mac"),
+	goes("device_whose", "whose it is, and who mainly uses it", device("device_id"), "device_id", "computer", "policies"),
+	goes("device_whose_choices", "what people said about whose it is", device("device_id"), "device_id"),
 	goes("signin_waiting", "network sign-ins waiting for a device", "t.mac IN (SELECT mac FROM macs)", "mac", "record"),
 	// What a device is.
 	goes("single_alerts", "what reading rules remember", device("device_id"), "device_id", "states"),
@@ -133,7 +140,7 @@ var Stores = append([]Store{
 	changes("parted_devices", "that another one had something once that was this one's", device("other_device_id"), "other_device_id = '-' || md5(t.other_device_id)", "device_id", "other_device_id"),
 	goes("device_decisions", "that people made it one with another, or two", or(device("device_id"), device("other_device_id")), "device_id", "other_device_id", "had", "past", "said", "record", "shared"),
 	goes("device_edits", "who edited it", device("device_id"), "device_id"),
-	goes("device_batch_changes", "what was changed about it together with others", device("device_id"), "device_id", "parts"),
+	goes("device_batch_changes", "what was changed about it together with others", device("device_id"), "device_id", "parts", "said", "before"),
 	goes("device_tags", "its tags", device("device_id"), "device_id"),
 	goes("device_type_choices", "the type that somebody chose", device("device_id"), "device_id"),
 	goes("device_fact_choices", "what people said about its maker, model and system", device("device_id"), "device_id"),
@@ -347,6 +354,7 @@ var Stores = append([]Store{
 	apart("which networks were looked at, and when", "arp_coverage", "arp_sweeps", "collection_coverage", "collection_run_counts"),
 	apart("whom the last sweep of a management network has missed, by the ID of a binding. Without that, it's gone within a minute", "missed_bindings"),
 	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),
+	apart("what administrators have said about all sign-ins, and when they were last gone through", "signin_policies", "signin_accounts", "whose_settings", "whose_runs"),
 	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts"),
 	apart("how old devices are deleted", "device_stores", "deletion_settings"),
 	apart("on which days anybody was watching", "watched_days", "network_watches"),

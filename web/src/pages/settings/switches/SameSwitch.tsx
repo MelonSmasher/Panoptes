@@ -54,14 +54,14 @@ export function AskIfSame({ one, always = false }: { one: Switch; always?: boole
   if (other && !isPending) {
     return (
       <p>
-        <Untrusted text={other.settings.name} name /> {other.outSince ? "had" : "has"} the same {inCommon(one, other)}. <Link to={samePath(one, other)}>Is it the same switch?</Link>
+        <Untrusted text={other.settings.name} name /> {other.outSince ? "had" : "has"} the same {inCommon(one, other)}. <Link to={samePath(one, other)}>Is it the same device?</Link>
       </p>
     );
   }
   if (!always || !all.some((s) => canBeOne(one, s))) return null;
   return (
     <p>
-      <Link to={samePath(one)}>It's the same switch as another one<span className="visually-hidden">: {visible(one.settings.name)}</span></Link>
+      <Link to={samePath(one)}>It's the same device as another one<span className="visually-hidden">: {visible(one.settings.name)}</span></Link>
     </p>
   );
 }
@@ -116,7 +116,7 @@ export function SameSwitch() {
 
   return (
     <Section
-      title="Is it the same switch?"
+      title="Is it the same device?"
       intro={
         <>
           <p>When somebody adds a switch again, Panoptes has it twice, each time with a part of its history. If you say that they're one, the two parts come together.</p>
@@ -162,10 +162,10 @@ export function SameSwitch() {
               yes={() =>
                 void decide(async () => {
                   const { id: device, decision } = await api.joinSwitches(one.deviceId, other.deviceId);
-                  return { said: <><Untrusted text={one.settings.name} name /> and <Untrusted text={other.settings.name} name /> are <Link to={`/device/${encodeURIComponent(device)}`}>one switch</Link> now, with both histories.</>, undo: decision, joined: device, stopped: stops(one, other)?.settings.name };
+                  return { said: <><Untrusted text={one.settings.name} name /> and <Untrusted text={other.settings.name} name /> are <Link to={`/device/${encodeURIComponent(device)}`}>one device</Link> now, with both histories.</>, undo: decision, joined: device, stopped: stops(one, other)?.settings.name };
                 })
               }
-              no={() => void decide(async () => ({ said: "They're two switches. Panoptes won't ask about these two again.", undo: await api.keepSwitchesApart(one.deviceId, other.deviceId) }))}
+              no={() => void decide(async () => ({ said: "They're two devices. Panoptes won't ask about these two again.", undo: await api.keepSwitchesApart(one.deviceId, other.deviceId) }))}
             />
           )}
           {trouble}
@@ -242,7 +242,7 @@ function Compare({ one, other, busy, yes, no }: CompareProps) {
       </div>
       {error && (
         <p role="alert" className="form__error">
-          They can't be one switch. <Untrusted text={explainFailure(error).message} />
+          They can't be one device. <Untrusted text={explainFailure(error).message} />
         </p>
       )}
       {data && (
@@ -250,7 +250,7 @@ function Compare({ one, other, busy, yes, no }: CompareProps) {
           <div className="pair__think">
             {data.atOnce && <p className="entry__alarm">Both were seen at the same time, so they're most likely two. If you make them one, they stay one even while both answer, until you undo it.</p>}
             <p>
-              <strong>Only say yes if it's the same box.</strong> {shared ? `Having the same ${shared} doesn't prove it: a replacement mostly gets that from the switch before it.` : "They have neither the address nor the name in common."} A replacement is a switch of its own.
+              <strong>Only say yes if it's the same device.</strong> {shared ? `Having the same ${shared} doesn't prove it: a replacement mostly gets that from the one before it.` : "They have neither the address nor the name in common."} A replacement is a different device.
             </p>
           </div>
           <h2>If they're one</h2>
@@ -278,7 +278,7 @@ function Compare({ one, other, busy, yes, no }: CompareProps) {
           </ul>
           <div className="form__buttons">
             <button className="button pair__yes" type="button" disabled={busy} onClick={yes}>
-              Yes, make them one switch
+              Yes, make them one device
             </button>
             <button className="button button--quiet pair__no" type="button" disabled={busy} onClick={no}>
               No, they're two

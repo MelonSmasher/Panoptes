@@ -1,7 +1,8 @@
+import type { Ownership } from "../../../api/whose";
 import type { Named } from "./types";
 
 /** What can be done to many devices at once. */
-export type ManyChange = { addTag: string } | { removeTag: string } | { known: boolean };
+export type ManyChange = { addTag: string } | { removeTag: string } | { known: boolean } | { whose: Ownership };
 
 /** Why nothing was done to a device. */
 export type WhyAlone = "hidden" | "gone" | "merged" | "changed" | "again" | "full" | "other";

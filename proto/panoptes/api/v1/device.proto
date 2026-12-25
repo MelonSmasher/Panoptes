@@ -446,6 +446,9 @@ message Device {
     repeated Report reports = 4;
     // Unset if the vendor is certain, or if nothing speaks for anybody.
     ProbableMaker probable_maker = 5;
+    // What people call the vendor, if its address says nothing about who made the device: its network cards, boards or
+    // whole devices are sold under other names. Empty for any other.
+    string part_by = 6;
   }
 
   // ProbableMaker is who probably made a device with an address that nobody registered. Many routers and access
@@ -880,6 +883,7 @@ message TimelineEntry {
     Decided decided = 41;
     PageChanged page_changed = 42;
     PortsFound ports_found = 43;
+    WhoseChanged whose_changed = 44;
   }
 
   // A round over every TCP port came across open ones that nobody had looked at before. They may have been open for long.
@@ -978,6 +982,16 @@ message TimelineEntry {
     // Only for service_ended, and for a port that a worker had found: it wasn't closed, it just stopped
     // answering. The service is gone, or behind a firewall.
     bool silent = 5;
+  }
+
+  // It has another owner or main user, going by the sign-ins to the network.
+  message WhoseChanged {
+    // company, personal or unknown, and what it was before. That's empty if nobody knew anything of it.
+    string ownership = 1;
+    string old_ownership = 2;
+    // The owner of a personal device, or the main user of any other. Empty: nobody.
+    string account = 3;
+    string old_account = 4;
   }
 
   message Edited {

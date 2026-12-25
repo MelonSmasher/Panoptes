@@ -300,3 +300,32 @@ test("it says what has changed and what hasn't", () => {
     "5 stay as they are, because somebody has said the same of them again since: a, b, c and 2 more.",
   ]);
 });
+
+test("administrators can say whose they all are, leave that to the sign-ins, and take it back", async () => {
+  const user = userEvent.setup();
+  const changeMany = vi.fn(async (): Promise<ManyDone> => ({ batch: "b1", changed: 2, unchanged: 1, left: nobody }));
+  const undoMany = vi.fn(async () => ({ changed: 2, left: nobody }));
+  renderSearch("/?q=tank", many(3, { changeMany, undoMany }));
+  await user.click(await screen.findByRole("button", { name: "Choose" }));
+  await press(user, "All 3 on this page");
+  await press(user, "Personal");
+  expect(changeMany).toHaveBeenCalledWith(["d10", "d11", "d12"], { whose: "personal" });
+  await screen.findByText("2 devices are personal now.");
+  expect(bar().textContent).toContain("1 were said to be already.");
+  await press(user, "Undo");
+  expect(undoMany).toHaveBeenCalledWith("b1");
+  await screen.findByText("2 devices are as before.");
+  await press(user, "Close");
+  await press(user, "Choose");
+  await press(user, "All 3 on this page");
+  await press(user, "Leave whose it is to the sign-ins");
+  expect(changeMany).toHaveBeenLastCalledWith(["d10", "d11", "d12"], { whose: "unknown" });
+  await screen.findByText("Whose 2 devices are is up to the sign-ins again.");
+});
+
+test("nobody else is offered that", async () => {
+  const user = userEvent.setup();
+  renderSearch("/?q=tank", many(3), fakeAuth({ signedIn: { role: "member" } }));
+  await user.click(await screen.findByRole("button", { name: "Choose" }));
+  expect(screen.queryByRole("button", { name: "Personal" })).toBeNull();
+});

@@ -379,7 +379,9 @@ test("numbers never stay up under another name, or under other days", async () =
 test("types of devices go by the names that people have for them", async () => {
   renderTrends("/trends?of=type");
   expect(await screen.findByRole("figure", { name: /^camera: / })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "computer" }).getAttribute("href")).toBe("/?q=device.type%3A%22general+purpose%22");
+  // On some days, there's also one in the list of what changed.
+  const chart = screen.getByRole("figure", { name: /^computer: / });
+  expect(within(chart).getByRole("link", { name: "computer" }).getAttribute("href")).toBe("/?q=device.type%3A%22general+purpose%22");
   expect(screen.queryByText("webcam")).toBeNull();
 });
 

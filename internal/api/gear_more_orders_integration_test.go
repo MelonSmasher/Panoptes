@@ -1204,7 +1204,7 @@ func TestIntegrationByHandAndElsewhereIsAskedOnce(t *testing.T) {
 	if q := y.questions(); strings.Count(strings.Join(q, " "), "unclear") != 1 {
 		t.Errorf("people were asked %v", q)
 	}
-	y.state("somebody has to say", "10.0.0.9", apiv1.GearState_GEAR_STATE_UNCLEAR, "set by hand")
+	y.state("somebody has to say", "10.0.0.9", apiv1.GearState_GEAR_STATE_UNCLEAR, "set up by hand")
 }
 
 // With the switch off, whoever was displaced during a trial isn't looked for any more. So the settings don't say that it goes on

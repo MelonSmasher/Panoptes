@@ -108,7 +108,7 @@ function BringBack({ one, close }: { one: Switch; close: () => void }) {
         <ul className="ways">
           {one.deviceId && other.deviceId && (
             <li>
-              If they're the same switch, <Link to={samePath(one, other)}>make them one</Link>. Then there's nothing to bring back.
+              If they're the same device, <Link to={samePath(one, other)}>make them one</Link>. Then there's nothing to bring back.
             </li>
           )}
           <li>
@@ -140,7 +140,7 @@ function BringBack({ one, close }: { one: Switch; close: () => void }) {
             An eye sends its login to <span className="mono">{visible(address)}</span> again. Make sure that it's really {visible(name)} that has this address, and not something that came later.
           </>
         ) : (
-          "It has no credentials any more, so nobody can read it until you enter some."
+          "It has no login any more, so nobody can read it until you enter one."
         )}
       </p>
       <SelectField label="Read by" name="eye" defaultValue="">

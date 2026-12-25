@@ -543,9 +543,10 @@ function device(from?: ApiDevice): t.Device {
       reasons: reasons.map(reason),
     },
     facts: facts(from.facts ?? {}),
-    macs: from.macs.map(({ mac, vendor, probableMaker: maker, randomized, reports }) => ({
+    macs: from.macs.map(({ mac, vendor, partBy, probableMaker: maker, randomized, reports }) => ({
       mac,
       vendor: vendor || undefined,
+      partBy: partBy || undefined,
       probably: maker && { name: maker.name, sign: maker.sign, said: maker.said },
       randomized: randomized && !maker,
       reports: reports.map(report),
@@ -598,6 +599,8 @@ function entry({ at: when, what }: ApiEntry): t.TimelineEntry[] {
     }
     case "hostnameChanged":
       return [{ at, kind: "hostname_changed", from: what.value.from, to: what.value.to }];
+    case "whoseChanged":
+      return [{ at, kind: "whose", ownership: what.value.ownership, before: what.value.oldOwnership, account: what.value.account, accountBefore: what.value.oldAccount }];
     case "classified":
       return [{ at, kind: "classified", from: what.value.from, to: what.value.to }];
     case "serviceStarted":

@@ -49,6 +49,7 @@ func TestIntegrationAfterARestore(t *testing.T) {
 	}
 	w.want(t, "who gets it", `SELECT channel_id || ' ' || type FROM alert_deliveries JOIN alerts USING (org_id, alert_id) ORDER BY 1`, slices.Sorted(slices.Values([]string{one.ID + " alert", two.ID + " alert"}))...)
 	w.want(t, "what it says", `SELECT DISTINCT content -> 'title' -> 0 ->> 'text' FROM alerts`, "Restored from a backup of 2027-01-14 02:30 UTC. This channel works.")
+	w.want(t, "that revoked keys work again", `SELECT count(*) > 0 FROM alerts WHERE content::text LIKE '%people, channels and keys are back%'`, "true")
 	w.want(t, "what's left", `SELECT org_id FROM restores WHERE told_at IS NULL`)
 
 	// It isn't given up at the first try, unlike a test message: right after a start, not everything is

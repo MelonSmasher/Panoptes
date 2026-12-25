@@ -278,7 +278,7 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			event: w.event("", unapproved),
 			says: []string{
 				"Eye enrolled again without permission: East", "Eye: East, with new keys since 2027-01-14 22:05 UTC",
-				"What happened: nobody had made a token for that, so whoever has the keys gets no credentials of switches",
+				"What happened: nobody had made a token for that, so whoever has the keys gets no logins of switches",
 				"What to do: revoke the eye, find out who can write to the database, and then enroll it with a new token", "Site: Main Office",
 			},
 			details: `{"enrolled_at":"2027-01-14T22:05:00Z","eyes":[{"id":"east","name":"East"}],"state":"unapproved"}`,
@@ -629,7 +629,7 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 				}}
 			}),
 			says: []string{
-				"Nobody reads it at the moment: Core", "Switch: Core, read by the eye East until 2026-03-04 05:06 UTC", "Why: two devices have its address. So Panoptes keeps its login back",
+				"Nobody reads it at the moment: Core", "Switch: Core, read by the eye East until 2026-03-04 05:06 UTC", "Why: two devices have its address. So its login isn't sent",
 				"What's at stake: Panoptes doesn't notice what's plugged in there, or taken away", "What to do: give one of them another", "Site: Main Office",
 			},
 			details: `{"eyes":[{"id":"east","name":"East"}],"since":"2026-03-04T05:06:00Z","state":"switch_unread","switches":[{"id":"core","name":"Core"}],"why":"two devices have its address"}`,

@@ -1,3 +1,4 @@
+import { list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import type { Device, Fact, ProbableMaker } from "../data/types";
 import { isMaker } from "../parts/makers";
@@ -31,6 +32,21 @@ export function Maker({ macs, said }: Pick<Device, "macs"> & { said?: Fact }) {
       </details>
     </div>
   ));
+}
+
+/** Those of its addresses that say nothing about who made it, by what people call the company. */
+export const partsBy = (macs: Device["macs"]): string[] => [...new Set(macs.flatMap((m) => m.partBy ?? []))];
+
+/** Why nobody knows who made it, though somebody registered its address. */
+export function PartBy({ names }: { names: string[] }) {
+  return (
+    <>
+      Not known
+      <div className="facts__aside">
+        Its network {names.length > 1 ? "parts are" : "part is"} from <Untrusted text={list(names)} />, {names.length > 1 ? "and theirs are" : "whose parts are"} in devices of many brands.
+      </div>
+    </>
+  );
 }
 
 export const probableMakers = (macs: Device["macs"]): ProbableMaker[] =>

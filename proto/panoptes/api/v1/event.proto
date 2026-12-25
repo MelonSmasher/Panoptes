@@ -167,6 +167,8 @@ message Event {
     Gateway gateway = 42;
     // For device.classified.
     TimelineEntry.Classified classified = 40;
+    // For device.whose_changed. Only administrators get those.
+    TimelineEntry.WhoseChanged whose_changed = 100;
     // For device.new, if it had been a visitor.
     TimelineEntry.Appeared appeared = 43;
     // For service.page_changed.

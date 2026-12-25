@@ -174,7 +174,7 @@ test("a probed service says what it is, what it shows and until when its certifi
   );
   const certificate = within(web).getByRole("heading", { name: "Certificate" }).parentElement!;
   expect(certificate.textContent).toMatch(
-    /^CertificateFor tank\.example\.com, tank\. Signed by Fernwood Internal CA\. It expires in 11 days\. It was issued [A-Z]\w+ \d+.*\.$/,
+    /^CertificateFor tank\.example\.com, tank\. Signed by Fernwood Internal CA\. It expires in 12 days\. It was issued [A-Z]\w+ \d+.*\.$/,
   );
   expect(web.textContent).toMatch(/Probed 42 minutes ago, first \d+ months ago, at 192\.0\.2\.10/);
   // A filter with several values has them all under its name.

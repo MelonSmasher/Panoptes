@@ -363,3 +363,28 @@ strong.entry__alarm::before {
 .more summary {
   padding: var(--space-1) 0;
 }
+
+/* Devices to tick, each with what it calls itself first. */
+.introduced {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.introduced__one {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+}
+.introduced__one label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 14rem;
+}
+.introduced__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}

@@ -170,7 +170,7 @@ test.each([true, false])("that devices are asked sooner, and read by themselves,
   cleanup();
   // Nor where nothing is read yet, or an eye is replaced.
   renderSettings("/settings/switches", { api: { ...own, switches: async () => [] } });
-  const empty = await screen.findByText(/^Add the network they're managed in/);
+  const empty = await screen.findByText(/^Add the network that your switches are in/);
   await waitFor(() => expect(empty.textContent!.includes("then each device")).toBe(!reads));
   await user.click(await screen.findByRole("button", { name: "Edit 192.0.2.0/24" }));
   const by = await screen.findByLabelText("Read by");

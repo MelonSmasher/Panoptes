@@ -151,11 +151,6 @@ func TestNever(t *testing.T) {
 			}
 		}
 	}
-	for _, r := range Reasons {
-		if r.Words() == "" || r.Help() == "" {
-			t.Errorf("nobody can say %q in words", r)
-		}
-	}
 	for _, want := range append(slices.Clone(Reasons), Yes) {
 		if !seen[want] {
 			t.Errorf("no case came to %q", want)

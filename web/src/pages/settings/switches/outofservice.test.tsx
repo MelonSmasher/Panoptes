@@ -71,7 +71,7 @@ test("one that was never read has nothing to join", async () => {
   renderSettings(out);
   const attic = await row("sw-attic");
   expect(attic.textContent).toContain("It was never read");
-  expect(within(attic).queryByRole("link", { name: /same switch/ })).toBeNull();
+  expect(within(attic).queryByRole("link", { name: /same device/ })).toBeNull();
 });
 
 test("an empty list says how something gets there", async () => {
@@ -82,8 +82,8 @@ test("an empty list says how something gets there", async () => {
 test("the list of those in use asks about a second entry, and leads to the others", async () => {
   renderSettings("/settings/switches");
   const office = await row("sw-office");
-  expect((await within(office).findByRole("link", { name: "Is it the same switch?" })).getAttribute("href")).toBe("/settings/switches/same/switch_office?with=switch_office_before");
-  expect(within(await row("sw-warehouse")).queryByRole("link", { name: "Is it the same switch?" })).toBeNull();
+  expect((await within(office).findByRole("link", { name: "Is it the same device?" })).getAttribute("href")).toBe("/settings/switches/same/switch_office?with=switch_office_before");
+  expect(within(await row("sw-warehouse")).queryByRole("link", { name: "Is it the same device?" })).toBeNull();
   expect(screen.getByRole("link", { name: "2 more are out of service" }).getAttribute("href")).toBe(out);
 });
 
@@ -92,7 +92,7 @@ test("two entries become one, with what comes of it said before, and it can be u
   const api = createSampleSettings();
   renderSettings("/settings/switches/same/switch_office_before?with=switch_office", { api });
   const pair = await screen.findByRole("region", { name: "sw-office-old and sw-office" });
-  const yes = await within(pair).findByRole("button", { name: "Yes, make them one switch" });
+  const yes = await within(pair).findByRole("button", { name: "Yes, make them one device" });
   const [before, now] = within(pair).getAllByRole("article");
   expect(before!.textContent).toContain("00:00:5e:00:53:f3");
   expect(before!.textContent).toContain("Out of service for 12 days");
@@ -119,7 +119,7 @@ test("two that are two aren't asked about again, and that can be undone later", 
 
   renderSettings("/settings/switches", { api });
   await row("sw-office");
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Is it the same switch?" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Is it the same device?" })).toBeNull());
   cleanup();
 
   renderSettings("/settings/switches/same/switch_office", { api });
@@ -167,7 +167,7 @@ test("one at another site isn't offered, and a refusal is in the server's words"
   await screen.findByText("There's nothing it could be the same as");
   cleanup();
   renderSettings("/settings/switches/same/switch_office?with=switch_office_before", { api: { compareSwitches: () => Promise.reject(new ConnectError("one is somewhere else", Code.FailedPrecondition)) } });
-  expect((await screen.findByRole("alert")).textContent).toContain("They can't be one switch. One is somewhere else");
+  expect((await screen.findByRole("alert")).textContent).toContain("They can't be one device. One is somewhere else");
   expect(screen.queryByRole("button", { name: /^Yes/ })).toBeNull();
 });
 

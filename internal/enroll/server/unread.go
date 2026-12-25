@@ -18,7 +18,8 @@ const unreadAfter = 15 * time.Minute
 
 // tellUnread has people told when nobody reads a device because its login is kept back, and when it's read again. Its
 // eye doesn't even try, so no reading fails, and nobody would hear of it otherwise. If somebody has excluded the
-// address, they know, and an eye that nobody has let in is news of its own.
+// address, they know, and an eye that nobody has let in is news of its own. While it isn't clear whether a device is still
+// the one at its address, nobody waits for a login: that's looked at, and has its own news.
 func (f *Finisher) tellUnread(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) error {
 		// Several processes can look at the same time, and only one of them changes a row.
@@ -26,9 +27,10 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 			UPDATE infrastructure_snmp s SET withheld_told = NOT withheld_told
 			FROM infrastructure_devices d LEFT JOIN eyes e ON e.org_id = d.org_id AND e.eye_id = d.poller_eye_id
 			WHERE d.org_id = s.org_id AND d.infrastructure_device_id = s.infrastructure_device_id AND CASE WHEN withheld_told
-				THEN s.withheld = '' OR d.poller_eye_id IS NULL
-				ELSE s.withheld NOT IN ('', $2, $3) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL END
-			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told`,
+				THEN s.withheld = '' OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
+				ELSE s.withheld NOT IN ('', $2, $3) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL END
+			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told, d.displaced_at IS NOT NULL,
+				s.version = 'v2c', ARRAY(SELECT m::text FROM unnest(s.approved_macs) m), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')`,
 			unreadAfter, string(mayuse.Excluded), string(mayuse.NotLetIn))
 		if err != nil {
 			return fmt.Errorf("enroll: looking for devices that nobody reads: %w", err)
@@ -37,16 +39,17 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 		var org, id, name, eye, eyeName string
 		var why mayuse.Reason
 		var since *time.Time
-		var gone bool
-		if _, err := pgx.ForEachRow(rows, []any{&org, &id, &name, &eye, &eyeName, &why, &since, &gone}, func() error {
+		var gone, displaced bool
+		about := mayuse.About{Record: true}
+		if _, err := pgx.ForEachRow(rows, []any{&org, &id, &name, &eye, &eyeName, &why, &since, &gone, &displaced, &about.V2C, &about.Approved, &about.Current}, func() error {
 			ev := &eventsv1.Event{OrgId: org, OccurredAt: timestamppb.Now()}
 			switch {
 			case gone:
 				ev.Detail = &eventsv1.Event_SwitchUnread{SwitchUnread: &eventsv1.SwitchUnread{
-					InfrastructureDeviceId: id, Name: name, EyeId: eye, EyeName: eyeName, Why: why.Words(), Help: why.Help(), Since: timestamppb.New(*since),
+					InfrastructureDeviceId: id, Name: name, EyeId: eye, EyeName: eyeName, Why: why.Because(about), Help: why.Help(about), Since: timestamppb.New(*since),
 				}}
-			case eye == "":
-				return nil // somebody has taken it from its eye, so it isn't read again
+			case eye == "" || displaced:
+				return nil // somebody has taken it from its eye, or other hardware is there now, so it isn't read again
 			default:
 				ev.Detail = &eventsv1.Event_SwitchReadAgain{SwitchReadAgain: &eventsv1.SwitchReadAgain{InfrastructureDeviceId: id, Name: name}}
 			}

@@ -10,6 +10,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { gearQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Gear, GearList, GearState, ManagementNetwork, Named } from "../data/types";
+import { Places } from "./Places";
 import { byHand, calledGear, DontFit, neverTried, Sentence, ShortLogins } from "./Press";
 import { AddSwitch, blank } from "./SwitchForm";
 import "./managed.css";
@@ -17,7 +18,7 @@ import "./managed.css";
 /** What somebody can do something about comes first, and what's done last. */
 const groups: { state: GearState | "excluded"; title: (n: number) => string; alarm?: boolean; folded?: boolean }[] = [
   { state: "refused", title: (n) => `${n} refused the login`, alarm: true },
-  { state: "unreachable", title: (n) => `${n} can't be reached`, alarm: true },
+  { state: "unreachable", title: (n) => `${n} ${n === 1 ? "doesn't" : "don't"} answer`, alarm: true },
   { state: "unclear", title: (n) => `${n} may be known already` },
   { state: "trying", title: (n) => `${n} ${n === 1 ? "is" : "are"} being tried` },
   { state: "waits", title: (n) => `${n} ${n === 1 ? "isn't" : "aren't"} read yet` }, // some wait for a person, and some for their turn: each says so
@@ -56,9 +57,9 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
     <div className="gear">
       {/* On the page with everything, that's offered on top. */}
       {own > 0 && Heading === "h3" && (
-        <section className="gear__paused" aria-label="Set by hand">
+        <section className="gear__paused" aria-label="Set up by hand">
           <p>
-            <strong>{own === 1 ? "One is" : `${own} are`} read as you've set {own === 1 ? "it" : "them"} up by hand.</strong> Panoptes can look after {own === 1 ? "it" : "them"} like after the others here. Reading doesn't stop for it.
+            <strong>{own === 1 ? "One is" : `${own} are`} set up by hand.</strong> Panoptes can look after {own === 1 ? "it" : "them"} like after the others here. Reading doesn't stop for it.
           </p>
           <button className="button" type="button" onClick={choose}>
             Let Panoptes look after {own === 1 ? "it" : `these ${own}`}
@@ -70,7 +71,7 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
         <Paused key={paused.login.id} network={network} data={data} paused={paused} />
       ))}
       {data.all.length === 0 && (
-        <p>Panoptes doesn't know of a switch, router or access point there yet. It lists one as soon as it announces itself over LLDP, CDP or EDP, or looks like one. If you know one, add it by hand.</p>
+        <p>Panoptes doesn't know of a switch, router or access point there yet. It lists one as soon as it announces itself over LLDP, CDP or EDP, or looks like one. If you know one, <Link to="/settings/switches/add">add a single one</Link>.</p>
       )}
       {groups.map(({ state, title, alarm, folded }) => {
         const some = data.all.filter((g) => groupOf(g) === state);
@@ -181,7 +182,7 @@ function StateRow({ one, network, data }: { one: Gear; network: ManagementNetwor
       )}
       {(why || advice || problem) && (
         <p className="gear__why">
-          <Sentence text={why} /> <Sentence text={advice} /> <Sentence text={problem} />
+          <Sentence text={why} /> {advice && <Places text={`${capital(advice)}.`} />} <Sentence text={problem} />
         </p>
       )}
       {looksLike && one.bothAnswer && (

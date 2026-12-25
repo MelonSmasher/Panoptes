@@ -119,7 +119,7 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
         name="fresh"
         checked={fresh}
         onChange={(event) => setFresh(event.target.checked)}
-        hint={`It has some: ${describe(one.access)}. They can't be shown.`}
+        hint={`It has one: ${describe(one.access)}. It can't be shown.`}
       />
       {fresh && (
         <>
@@ -136,7 +136,7 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
           {credentials.whatItIs}
           {credentials.fields}
           {reads && byItself && short && credentials.version === "v3" && (
-            <CheckField label={`I know that fewer than ${longEnough} characters can be guessed`} name="short" hint="A network's new gear gets this login by itself, and so does a device that only acts like a switch." required />
+            <CheckField label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" hint="A network's new gear gets this login by itself, and so does a device that only acts like a switch." required />
           )}
         </>
       )}
@@ -165,7 +165,7 @@ function DeleteLogin({ one, close }: { one: Login; close: () => void }) {
           <Untrusted text={some(one.switches)} /> {one.switches.length === 1 ? "takes" : "take"} it. Choose another login there first.
         </p>
       ) : (
-        <p>Its credentials are deleted.</p>
+        <p>The login is deleted for good.</p>
       )}
     </Form>
   );

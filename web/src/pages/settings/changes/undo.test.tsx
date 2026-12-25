@@ -33,13 +33,17 @@ describe("a change to several devices", () => {
       { action: "devices.tagged", objectName: "voip", details: [{ name: "devices", kind: "is", value: "1" }] },
       { action: "devices.not_known", objectName: "", at: long },
       { action: "devices.change_undone", objectName: "", details: [{ name: "was", kind: "is", value: "known" }] },
+      { action: "devices.change_undone", objectName: "", details: [{ name: "was", kind: "is", value: "whose" }] },
+      { action: "devices.names_dismissed", objectName: "" },
       { action: "site.created" },
     ) });
     expect((await rows()).toSorted()).toEqual([
       "sam: Added the site Annex",
       "sam: Gave several devices the tag voip | 1 device | Can't be undone any more",
       "sam: Said that several devices don't belong here | Too long ago to undo",
+      "sam: Said that several devices' computer names mean nothing",
       "sam: Took back whether several devices belong here",
+      "sam: Took back whose several devices are",
     ]);
     expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });

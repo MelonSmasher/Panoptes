@@ -24,6 +24,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity/called"
 	"github.com/melonsmasher/panoptes/internal/identity/conventions"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/ingest/whose"
 	"github.com/melonsmasher/panoptes/internal/notifier/rules"
 	"github.com/melonsmasher/panoptes/internal/oui"
 	resultsdb "github.com/melonsmasher/panoptes/internal/results"
@@ -94,6 +95,8 @@ func (s *Server) preview(ctx context.Context, fn func(ctx context.Context, tx *i
 
 // decide is Server.write for changes of which device is which.
 func (s *Server) decide(ctx context.Context, fn func(ctx context.Context, tx *inventory.Tx) error) error {
+	// Whoever signed in on one of them has signed in on another one now.
+	defer s.whoseSoon()
 	return s.inventory.Update(ctx, identity.OrgID(caller(ctx).orgID), func(ctx context.Context, tx *inventory.Tx) error {
 		return writeIn(ctx, tx, lockCaller(ctx), func(pgx.Tx) error {
 			if err := server.LockSettings(ctx, tx, caller(ctx).orgID); err != nil {
@@ -1141,6 +1144,9 @@ func (s *Server) unmerge(ctx context.Context, tx *inventory.Tx, from string, d *
 		return nil, err
 	}
 	if err := devices.TakenApart(ctx, tx, identity.OrgID(orgID), identity.DeviceID(d.Other)); err != nil {
+		return nil, err
+	}
+	if err := whose.TakenApart(ctx, tx, identity.OrgID(orgID), identity.DeviceID(d.Other), d.At); err != nil {
 		return nil, err
 	}
 	is, err := outlineOf(ctx, tx, orgID, from)

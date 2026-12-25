@@ -171,8 +171,14 @@ type recipient struct {
 // the version, which is higher than any that's known, and than `above`.
 //
 // If no administrator has let in the eye's key, the config has no credentials in it, and the first
-// time, people are told.
+// time, people are told. Write does not clear config_incomplete_since while it still marks an
+// unfinished enrollment: only Finisher clears that, because Finisher also ensures the eye's NATS
+// config consumer exists.
 func (c Configs) Write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, above uint64) (uint64, error) {
+	return c.write(ctx, tx, orgID, eyeID, above, false)
+}
+
+func (c Configs) write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, above uint64, clearEnrollment bool) (uint64, error) {
 	if err := LockSettings(ctx, tx, orgID); err != nil {
 		return 0, err
 	}
@@ -205,8 +211,8 @@ func (c Configs) Write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, abov
 			return 0, err
 		}
 	}
-	return version, markIncomplete(ctx, tx, orgID, eyeID,
-		slices.ContainsFunc(config.GetInfrastructureDevices(), (*enrollv1.InfrastructureDevice).GetCredentialsPending))
+	pending := slices.ContainsFunc(config.GetInfrastructureDevices(), (*enrollv1.InfrastructureDevice).GetCredentialsPending)
+	return version, markIncomplete(ctx, tx, orgID, eyeID, pending, to.enrolledAt, clearEnrollment)
 }
 
 // decide notes whether an administrator has let in the key that a config is for. If nobody has, it

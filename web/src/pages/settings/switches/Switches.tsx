@@ -26,6 +26,7 @@ import { DeleteSwitch, OutOfService, OutOfServiceLink, TakeOut } from "./OutOfSe
 import { FindGear, findPath } from "./FindGear";
 import { useReadsGear } from "./GearStates";
 import { Front } from "./Front";
+import { Places } from "./Places";
 import { AskIfSame, SameSwitch } from "./SameSwitch";
 import { AddSwitch, EditSwitch } from "./SwitchForm";
 
@@ -70,7 +71,7 @@ function AllGear() {
               </Entries>
             ) : (
               <Notice title="No switch is read yet">
-                <p>Add the network they're managed in{reads ? "," : ", then each device that's found there,"} and you see which port each device is on. Routers and access points help too.</p>
+                <p>Add the network that your switches are in{reads ? "," : ", then each device that's found there,"} and you see which port each device is on. At home, that's mostly the one that everything is in. Routers and access points help too.</p>
               </Notice>
             )
           }
@@ -91,7 +92,7 @@ const looks: Record<SwitchState, { eye: EyeState; words: string }> = {
   waiting: { eye: "half", words: "Not read yet" },
   error: { eye: "closed", words: "Can't be read" },
   off: { eye: "closed", words: "Nobody reads it" },
-  excluded: { eye: "closed", words: "Left alone, because its address is excluded" },
+  excluded: { eye: "closed", words: "Its login isn't sent, because its address is excluded" },
 };
 
 function SwitchEntry({ one }: { one: Switch }) {
@@ -111,7 +112,7 @@ function SwitchEntry({ one }: { one: Switch }) {
       title={one.deviceId ? <Link to={`/device/${encodeURIComponent(one.deviceId)}`}><Untrusted text={settings.name} /></Link> : undefined}
       actions={[
         ...(one.access?.version === "v2c" && one.macMismatch
-          ? [{ name: one.approvedMacs.length > 0 ? "Approve new MAC" : "Approve MAC", panel: (close: () => void) => <ApproveMac one={one} close={close} /> }]
+          ? [{ name: one.approvedMacs.length > 0 ? "Approve new MAC address" : "Approve MAC address", panel: (close: () => void) => <ApproveMac one={one} close={close} /> }]
           : []),
         ...(poller
           ? [
@@ -134,7 +135,7 @@ function SwitchEntry({ one }: { one: Switch }) {
         {looks[state].words}
         {message && (
           <>
-            : <Untrusted text={message} />
+            : <Places text={message} />
           </>
         )}
       </p>
@@ -153,7 +154,7 @@ function SwitchEntry({ one }: { one: Switch }) {
           </>
         )}
       </p>
-      {!one.access && <p className="entry__alarm">It has no credentials, so it isn't read.</p>}
+      {!one.access && <p className="entry__alarm">It has no login, so it isn't read.</p>}
       {warnings.map((warning) => (
         <p key={warning}>
           <Untrusted text={warning} />
@@ -338,7 +339,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
   const hasApproved = one.approvedMacs.length > 0;
   return (
     <Form
-      action={hasApproved ? "Approve new MAC" : "Approve MAC"}
+      action={hasApproved ? "Approve new MAC address" : "Approve MAC address"}
       busyAction="Approving…"
       onCancel={close}
       submit={async (field) => {
@@ -357,7 +358,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
                 {" "}(approved: <span className="mono">{one.approvedMacs.join(", ")}</span>)
               </>
             )}
-            . Find out why two devices share this address before approving another MAC — only approve a second MAC if both belong to this stack or failover pair.
+            . Find out first why they do. Approve a second MAC address only if both belong to this stack or to a pair that shares it on purpose.
             The SNMPv2c community string will be sent to that MAC address.
           </p>
           <TextField label="MAC address" name="mac" required placeholder="00:00:5e:00:53:02" />
@@ -413,7 +414,7 @@ function Suggestions() {
       )}
       {data.dismissed.length > 0 && (
         <details className="more">
-          <summary>Dismissed ({data.dismissed.length})</summary>
+          <summary>Left out ({data.dismissed.length})</summary>
           <Entries>
             {data.dismissed.map((one) => (
               <SuggestionEntry key={one.id} one={one} dismissed />
@@ -442,7 +443,7 @@ function SuggestionEntry({ one, dismissed = false }: { one: SwitchSuggestion; di
         dismissed
           ? { name: "Restore", run: async () => void (await restore(one.id)) }
           : {
-              name: "Dismiss",
+              name: "Leave out",
               run: async () => {
                 await dismiss(one.id);
                 done(`${name} isn't suggested any more.`);

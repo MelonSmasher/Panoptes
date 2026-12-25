@@ -35,7 +35,7 @@ test("one press, from the offer to the one that turned the login down", whole, a
   await user.click(button);
   const question = await screen.findByRole("dialog", {}, slow);
   await user.type(within(question).getByLabelText(/password/i), "a long enough password{Enter}");
-  await user.click(await screen.findByRole("checkbox", { name: "I know that it can be guessed" }, slow));
+  await user.click(await screen.findByRole("checkbox", { name: "I know that a passphrase under 16 characters can be guessed" }, slow));
   await user.click(screen.getByRole("button", { name: "Let Panoptes look after them" }));
   await screen.findByRole("heading", { name: "Panoptes looks after them now" }, slow);
 
@@ -91,7 +91,7 @@ test("two windows at the same moment", whole, async () => {
   const isDone = (w: (typeof windows)[number]) => w.queryByText(/^(Panoptes looks after (them now|all of them)|6 are being tried)$/) !== null;
   await waitFor(async () => {
     for (const w of windows) {
-      const [accept, press] = [w.queryByRole("checkbox", { name: "I know that it can be guessed" }), w.queryByRole("button", { name: new RegExp(`^(${all}|Let Panoptes look after them)$`) })];
+      const [accept, press] = [w.queryByRole("checkbox", { name: "I know that a passphrase under 16 characters can be guessed" }), w.queryByRole("button", { name: new RegExp(`^(${all}|Let Panoptes look after them)$`) })];
       if (accept && !(accept as HTMLInputElement).checked) await user.click(accept);
       if (press && !(press as HTMLButtonElement).disabled) await user.click(press);
     }

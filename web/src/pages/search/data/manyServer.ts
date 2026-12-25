@@ -2,6 +2,8 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { DeviceService, LeftAlone_Why, type LeftAlone as ApiLeft, type TimelineEntry_Together, type UpdateDevicesRequestSchema } from "../../../gen/panoptes/api/v1/device_pb";
 import { SearchService } from "../../../gen/panoptes/api/v1/search_pb";
+import { WhoseService } from "../../../gen/panoptes/api/v1/whose_pb";
+import { wireOwnership } from "../../../api/whose";
 import type { Together } from "./types";
 import type { LeftAlone, ManyApi, ManyChange, WhyAlone } from "./many";
 
@@ -19,7 +21,7 @@ const left = (all: ApiLeft | undefined): LeftAlone => ({
   devices: (all?.devices ?? []).map(({ device, why }) => ({ device: { id: device?.id ?? "", name: device?.name ?? "" }, why: whys[why] ?? "other" })),
 });
 
-function changeOf(change: ManyChange): MessageInitShape<typeof UpdateDevicesRequestSchema>["change"] {
+function changeOf(change: Exclude<ManyChange, { whose: unknown }>): MessageInitShape<typeof UpdateDevicesRequestSchema>["change"] {
   if ("addTag" in change) return { case: "addTag", value: change.addTag };
   if ("removeTag" in change) return { case: "removeTag", value: change.removeTag };
   return { case: "known", value: change.known };
@@ -28,9 +30,14 @@ function changeOf(change: ManyChange): MessageInitShape<typeof UpdateDevicesRequ
 export function manyServer(transport: Transport): ManyApi {
   const search = createClient(SearchService, transport);
   const devices = createClient(DeviceService, transport);
+  const whose = createClient(WhoseService, transport);
   return {
     found: async (query) => (await search.listFound({ query })).deviceIds,
     async changeMany(deviceIds, change) {
+      if ("whose" in change) {
+        const done = await whose.setWhose({ deviceIds, ownership: wireOwnership[change.whose] });
+        return { batch: done.batchId, changed: done.changed, unchanged: done.unchanged, left: left(done.leftAlone) };
+      }
       const done = await devices.updateDevices({ deviceIds, change: changeOf(change) });
       return { batch: done.batchId, changed: done.changed, unchanged: done.unchanged, left: left(done.leftAlone) };
     },

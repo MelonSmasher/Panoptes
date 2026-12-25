@@ -218,7 +218,7 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		}
 		d.CredentialsPending, d.CredentialsWithheld = given && keys.Usable() != nil, withhold
 		if !given && !withhold {
-			d.WithheldBecause = why.Words()
+			d.WithheldBecause = why.Because(mayuse.About{}) // without MAC addresses, or each new one would be a new config
 		}
 		if !given {
 			sealed = nil

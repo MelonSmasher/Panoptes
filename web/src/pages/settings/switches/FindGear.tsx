@@ -35,7 +35,7 @@ export function FindGear() {
   const reads = useReadsGear();
   const intro = one
     ? reads ? "What Panoptes found there, and how reading it goes. Nothing gets the login before you say so." : "What Panoptes found there. Add each device from the list, and it's read."
-    : `The one that your switches, routers and access points are managed in. They know which device is plugged in where, and who has which address. ${reads ? "None of them gets a login before the last step." : "You see what's found there, and add each device from the list."}`;
+    : `The one that your switches, routers and access points are in. They know which device is plugged in where, and who has which address. ${reads ? "None of them gets a login before the last step." : "You see what's found there, and add each device from the list."}`;
   return (
     <Section
       title={one ? `Gear in ${one.settings.cidr}` : id ? "Network gear" : "Add a network"}
@@ -296,7 +296,7 @@ function WhichLogin({ where, network, eyes, logins }: { where: { cidr: string; s
         {eyes.length > 1 && <Checks label="Who may send it" name="eyes" options={eyes.map((eye) => ({ value: eye.id, label: `${visible(eye.name)} at ${visible(eye.site.name)}` }))} hint={`Choose an eye that reaches this network.${reads ? " It has the login from the last step on." : ""}`} value={eyeIds} onChange={setEyeIds} />}
         <input type="hidden" name="site" value={network.sites.length === 1 ? network.sites[0]!.id : ""} />
         <p>
-          The eye then asks every address in <span className="mono">{visible(where.cidr)}</span> once a day whether it takes SNMPv3. That's one packet each, without the login. {reads && askedSooner} What's excluded is left out.
+          The eye then asks every address in <span className="mono">{visible(where.cidr)}</span> once a day whether it takes SNMPv3. That's one packet each, without the login. {reads && askedSooner} Excluded addresses aren't asked.
         </p>
       </Form>
     </div>

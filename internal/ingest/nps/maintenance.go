@@ -21,7 +21,9 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		cut            any
 	}{
 		{"signin_waiting", "expires<=$1", now},
-		{"signin_days", "last_at<$1", now.Add(-90 * day)},
+		// People's days go by count: see package whose. So whatever this goes by, now or a clock that can be trusted, that condition stays:
+		// without it, all that people signed in with more than 90 days ago is gone.
+		{"signin_days", "last_at<$1 AND kind<>'person'", now.Add(-90 * day)},
 		{"signin_gaps", "until_at<$1", now.Add(-90 * day)},
 		{"signin_posts", "posted<=$1", now.Add(-time.Minute)},
 	} {

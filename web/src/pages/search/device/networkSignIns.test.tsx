@@ -10,14 +10,13 @@ vi.hoisted(() => vi.stubEnv("VITE_SAMPLE", "true"));
 test("the refused name stays separate from the people who signed in", async () => {
   const user = userEvent.setup();
   renderSearch("/device/dev_02");
-  const block = await screen.findByRole("region", { name: "Who signed in" });
-  expect(block.textContent).toMatch(/^Who signed inEXAMPLE\\sam, today, on 8 of the last 90 days/);
+  const block = await screen.findByRole("region", { name: "Whose it is" });
+  expect(block.textContent).toContain("Last signed in: EXAMPLE\\sam, today, on 8 of the last 90 days");
   expect(block.textContent).toContain("Calls itself PC-042, but the server refused that");
-  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing, because there's a gap in a server's log\.$/);
-  await user.click(within(block).getByText("1 more"));
+  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing, because there's a gap in a server's log\./);
+  await user.click(within(block).getByText("Who else signed in (1)"));
   expect(within(block).getByRole("listitem").textContent).toContain("EXAMPLE\\lee");
 });
-
 test("what's wrong comes right after the name, then what it is, and the overview has the same order for every device", async () => {
   const tank = await createSampleApi().device("dev_02");
   const at = new Date();
@@ -28,12 +27,13 @@ test("what's wrong comes right after the name, then what it is, and the overview
   expect(wrong.previousElementSibling!.contains(screen.getByRole("heading", { level: 1 }))).toBe(true);
   const order = [
     wrong,
-    screen.getByText("Tamarind TS-421, storage"),
+    await screen.findByText("Tamarind TS-421, storage"),
+    await screen.findByText(/^Mainly used by/),
     await screen.findByRole("heading", { name: "Plugged in at" }),
     screen.getByRole("heading", { name: "Disks" }),
     screen.getByText("Model", { selector: "dt" }),
     screen.getByText("MAC", { selector: "dt" }),
-    await screen.findByRole("heading", { name: "Who signed in" }),
+    await screen.findByRole("heading", { name: "Whose it is" }),
     screen.getByRole("heading", { name: "What answers" }),
     await screen.findByRole("heading", { name: "Notes on it" }),
   ];
@@ -43,19 +43,16 @@ test("what's wrong comes right after the name, then what it is, and the overview
 test("the line about what it is doesn't claim more than is known", async () => {
   const tank = await createSampleApi().device("dev_02");
   const show = (more: Partial<Device>) => renderSearch("/device/dev_02", { device: async () => ({ ...tank, ...more }) });
-  const line = () => document.querySelector(".device__is")?.textContent;
   const kind = (type: string, confidence: number) => ({ type, workedOut: type, confidence, reasons: [] });
   show({ facts: {}, kind: kind("printer", 0.7) });
-  await screen.findByRole("heading", { name: "What answers" });
-  expect(line()).toBe("Probably printer");
+  expect((await screen.findByText(/^Mainly used by/)).closest("p")!.textContent).toBe("Probably printer. Mainly used by EXAMPLE\\sam.");
   cleanup();
   show({ facts: {}, kind: kind("printer", 0.95) });
-  await screen.findByRole("heading", { name: "What answers" });
-  expect(line()).toBe("Printer");
+  expect((await screen.findByText(/^Mainly used by/)).closest("p")!.textContent).toBe("Printer. Mainly used by EXAMPLE\\sam.");
   cleanup();
   show({ facts: {}, kind: kind("", 0) });
-  await screen.findByRole("heading", { name: "What answers" });
-  expect(line()).toBeUndefined();
+  // Whose it is stands alone if nobody knows what it is.
+  expect((await screen.findByText(/^Mainly used by/)).closest("p")!.textContent).toBe("Mainly used by EXAMPLE\\sam.");
 });
 
 test("an access point begins with its port, too", async () => {

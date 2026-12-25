@@ -22,6 +22,7 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/enroll/enrolltest"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/eye/bus"
 	"github.com/melonsmasher/panoptes/internal/natsauth"
@@ -300,7 +301,7 @@ func TestIntegrationInfrastructureRefuses(t *testing.T) {
 	}{
 		`there's already a device called "Core"`: {connect.CodeAlreadyExists, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Settings.Address = "10.0.0.9" }},
 		"already a device at 10.0.0.1":           {connect.CodeAlreadyExists, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Settings.Name = "Edge" }},
-		"it needs credentials":                   {connect.CodeInvalidArgument, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Access = nil }},
+		"it needs a login":                       {connect.CodeInvalidArgument, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Access = nil }},
 		"no such eye":                            {connect.CodeNotFound, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "x" }},
 		"no such site":                           {connect.CodeNotFound, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Settings.SiteId = "x" }},
 		"no such address space":                  {connect.CodeNotFound, func(r *apiv1.CreateInfrastructureDeviceRequest) { r.Settings.AddressSpaceId = "x" }},
@@ -383,7 +384,7 @@ func TestIntegrationInfrastructureStatus(t *testing.T) {
 		got[d.GetInfrastructureDeviceId()] = fmt.Sprintf("%s: %s (%d)", strings.TrimPrefix(d.GetState().String(), "INFRASTRUCTURE_STATE_"), d.GetMessage(), len(d.GetCollectors()))
 	}
 	want := map[string]string{
-		good: "OK:  (2)", gone: "ERROR: it doesn't answer (2)", off: "OFF: Nobody reads it. Choose an eye for that. (0)", "bare": "OFF: There are no credentials for it yet. (0)",
+		good: "OK:  (2)", gone: "ERROR: it doesn't answer (2)", off: "OFF: Nobody reads it. Choose an eye for that. (0)", "bare": "OFF: There's no login for it yet. (0)",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("the devices are (-want +got):\n%s", diff)
@@ -393,7 +394,7 @@ func TestIntegrationInfrastructureStatus(t *testing.T) {
 		t.Errorf("the eye is %v", eye)
 	}
 	refused(t, "testing one that nobody reads", b.infrastructure().TestInfrastructureDevice, &apiv1.TestInfrastructureDeviceRequest{InfrastructureDeviceId: off}, connect.CodeFailedPrecondition, "choose an eye")
-	refused(t, "testing one without credentials", b.infrastructure().TestInfrastructureDevice, &apiv1.TestInfrastructureDeviceRequest{InfrastructureDeviceId: "bare"}, connect.CodeFailedPrecondition, "no credentials")
+	refused(t, "testing one without credentials", b.infrastructure().TestInfrastructureDevice, &apiv1.TestInfrastructureDeviceRequest{InfrastructureDeviceId: "bare"}, connect.CodeFailedPrecondition, "no login")
 	refused(t, "testing without a message bus", b.infrastructure().TestInfrastructureDevice, &apiv1.TestInfrastructureDeviceRequest{InfrastructureDeviceId: good}, connect.CodeUnavailable, "isn't connected")
 }
 
@@ -554,7 +555,7 @@ func TestIntegrationSwitchOutOfService(t *testing.T) {
 	refused(t, "an address that's excluded by now", s.BringInfrastructureDeviceBack, back, connect.CodeInvalidArgument, "is excluded")
 }
 
-// Whoever looks at a switch that isn't read because its login is kept back sees why, and what helps.
+// Whoever looks at a switch that isn't read because its login isn't sent sees why, and what helps.
 func TestIntegrationWhyALoginIsKeptBack(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, withKey(t), keepsSecrets(t))
@@ -571,10 +572,55 @@ func TestIntegrationWhyALoginIsKeptBack(t *testing.T) {
 		}
 	}
 	is("", apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "", false)
-	is("contested_address", apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "because two devices have its address, and nobody knows which of them would get the login. What helps: find out", false)
+	is("contested_address", apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "Its login isn't sent, because two devices have its address, and nobody knows which of them would get the login. Find out", false)
 	is("excluded", apiv1.InfrastructureState_INFRASTRUCTURE_STATE_EXCLUDED, "", false)
 	f.exec(`INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, engine_id) SELECT org_id, infrastructure_device_id, now(), now(), 'engine' FROM infrastructure_devices`)
 	is("", apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "", true)
+}
+
+// The page of the network gear says twice why a login isn't sent: at the device, and in the list of its network. Both say the same,
+// for every reason, whether somebody has set the device up by hand or its network looks after it.
+func TestIntegrationBothPlacesSayTheSame(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withKey(t), keepsSecrets(t))
+	f.networks()
+	f.enrolled("acme", "east")
+	s := f.as("acme-admin").infrastructure()
+	login := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Gear", Access: v3("gear")}).GetLogin().GetLoginId()
+	call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Core", "10.0.0.1"), Access: v3("reader")})
+	network := call(t, s.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
+		Cidr: "10.0.0.0/24", AddressSpaceId: "lan", LoginIds: []string{login}, EyeIds: []string{"east"},
+	}}).GetNetwork().GetManagementNetworkId()
+	for _, step := range []struct{ what, sql string }{
+		{"set up by hand", ""},
+		{"with a community string", `UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = ''`},
+		{"with an approved MAC address", `UPDATE infrastructure_snmp SET approved_macs = '{00:00:5e:00:53:01}'`},
+		{"looked after by its network", `UPDATE infrastructure_devices SET by_network = true`},
+	} {
+		if step.sql != "" {
+			f.exec(step.sql)
+		}
+		for _, r := range mayuse.Reasons {
+			f.exec(`UPDATE infrastructure_snmp SET withheld = $1`, string(r))
+			d := call(t, s.ListInfrastructureDevices, &apiv1.ListInfrastructureDevicesRequest{}).GetDevices()[0]
+			g := call(t, s.ListGear, &apiv1.ListGearRequest{ManagementNetworkId: network}).GetGear()[0]
+			if g.GetState() != apiv1.GearState_GEAR_STATE_LEFT_ALONE || g.GetWhy() == "" || g.GetHelp() == "" {
+				t.Errorf("%s, %q: in the list, it's %v: %q, %q", step.what, r, g.GetState(), g.GetWhy(), g.GetHelp())
+				continue
+			}
+			want := fmt.Sprintf("Its login isn't sent, because %s. %s.", g.GetWhy(), strings.ToUpper(g.GetHelp()[:1])+g.GetHelp()[1:])
+			if r == mayuse.Excluded { // the page has its own words for the state, and the way back is in the list
+				want = ""
+			}
+			if d.GetMessage() != want {
+				t.Errorf("%s, %q: the device says %q, and the list %q", step.what, r, d.GetMessage(), want)
+			}
+			// Where the words say that somebody should approve a MAC address, the page has to offer it.
+			if offers := d.GetMacMismatch(); d.GetAccess().GetVersion() == "v2c" && strings.Contains(strings.ToLower(want), "approve") && !offers {
+				t.Errorf("%s, %q: somebody should approve a MAC address, and can't: %q", step.what, r, d.GetMessage())
+			}
+		}
+	}
 }
 
 // With another address, another port or another login, nobody has proved yet that they're the device that the login is for.
@@ -886,7 +932,7 @@ func TestIntegrationV2CApprovedMacOrdersOfEvents(t *testing.T) {
 // - removing the last approved MAC is refused ("approve the new one first") so a routed switch cannot drop its guard without a password.
 // - failover pair with both contesting MACs approved keeps credentials; unapproved contest for v2c without approved MAC tells admin to approve its MAC and mentions pairs.
 // - routed v2c switch says in a warning that nobody sees its MAC address.
-// - attached eye sweeps, routed eye polls -> when switch goes offline (no current_mac), login is withheld with "not seen at the moment", and resumes automatically when back.
+// - attached eye sweeps, routed eye polls -> when switch goes offline (no current_mac), login is withheld with "isn't seen at the moment", and resumes automatically when back.
 // - deleting or changing an attached range to routed requires password when a polled v2c switch loses its attached range.
 func TestIntegrationV2CApprovedMacMoreOrdersOfEvents(t *testing.T) {
 	t.Parallel()
@@ -1005,7 +1051,7 @@ func TestIntegrationV2CApprovedMacMoreOrdersOfEvents(t *testing.T) {
 		Settings: readBy("east", "Pair-SW", "10.0.0.30"),
 		Access:   v2c("secret-pair", nil),
 	}).GetDevice()
-	if !strings.Contains(strings.ToLower(pairSW.GetMessage()), "pair") || !strings.Contains(strings.ToLower(pairSW.GetMessage()), "approve its mac address") {
+	if !strings.Contains(strings.ToLower(pairSW.GetMessage()), "pair") || !strings.Contains(strings.ToLower(pairSW.GetMessage()), "approve the mac address") {
 		t.Errorf("c1-3/5) contested v2c without approved MAC message = %q, want mention of pair and approving its MAC", pairSW.GetMessage())
 	}
 	// Approve BOTH pair MACs -> attached poller east gets credentials with both OnlyMacs!
@@ -1037,7 +1083,7 @@ func TestIntegrationV2CApprovedMacMoreOrdersOfEvents(t *testing.T) {
 	if eyeHasCreds(west, pairSW.GetInfrastructureDeviceId()) {
 		t.Errorf("routed poller received credentials for failover pair after contest ended with no open binding (NotSeenNow cleared)")
 	}
-	if msg := findDev(pairSW.GetInfrastructureDeviceId()).GetMessage(); !strings.Contains(strings.ToLower(msg), "not seen at the moment") || !strings.Contains(strings.ToLower(msg), "delete") {
+	if msg := findDev(pairSW.GetInfrastructureDeviceId()).GetMessage(); !strings.Contains(strings.ToLower(msg), "isn't seen at the moment") || !strings.Contains(strings.ToLower(msg), "delete") {
 		t.Errorf("NotSeenNow help text should mention deleting the attached range: %q", msg)
 	}
 	// Switch back to attached poller east with an unapproved open binding during a two-MAC contest -> withheld too.
@@ -1072,8 +1118,8 @@ func TestIntegrationV2CApprovedMacMoreOrdersOfEvents(t *testing.T) {
 	if eyeHasCreds(west, offSW.GetInfrastructureDeviceId()) {
 		t.Errorf("routed poller kept v2c credentials after attached-space switch went offline (no current_mac)")
 	}
-	if msg := findDev(offSW.GetInfrastructureDeviceId()).GetMessage(); !strings.Contains(strings.ToLower(msg), "not seen at the moment") {
-		t.Errorf("withheld message = %q, want 'not seen at the moment'", msg)
+	if msg := findDev(offSW.GetInfrastructureDeviceId()).GetMessage(); !strings.Contains(strings.ToLower(msg), "isn't seen at the moment") {
+		t.Errorf("withheld message = %q, want something with \"isn't seen at the moment\"", msg)
 	}
 	// Switch comes back -> east sees approved MAC -> west resumes automatically.
 	f.exec(`UPDATE bindings SET closed_at = NULL, close_reason = NULL, relevant_until = NULL WHERE binding_id = 'b-off'`)

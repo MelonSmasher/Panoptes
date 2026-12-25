@@ -138,6 +138,8 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
       return { kind: "hostname_changed", from: from.value.from, to: from.value.to };
     case "classified":
       return { kind: "classified", from: from.value.from, to: from.value.to };
+    case "whoseChanged":
+      return { kind: "whose", ownership: from.value.ownership, before: from.value.oldOwnership, account: from.value.account, accountBefore: from.value.oldAccount };
     case "gateway": {
       const { ip, addressSpace, eye, interface: iface, saidBy, pluggedIn } = from.value;
       if (!from.value.gateway) return undefined;

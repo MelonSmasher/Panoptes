@@ -23,6 +23,7 @@ test("says before what goes and what stays, and then it's gone", async () => {
   expect(form.textContent).toContain("Current defaults may allow camera pictures you refused");
   const goes = within(form).getByRole("region", { name: "What goes" }).textContent!;
   expect(goes).toMatch(/Its history since .*, with \d+ address(es)?, \d+ services, .* and \d+ events/);
+  expect(goes).toContain("Who signed in with it on the network, with the names of their accounts");
   const stays = within(form).getByRole("region", { name: "What stays" }).textContent!;
   for (const word of ["Your backups", "up to 90 days", "log of changes, for 2 years"]) expect(stays).toContain(word);
   expect(stays).not.toContain("timelines of others");

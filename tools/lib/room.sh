@@ -216,7 +216,10 @@ await() {
 # for all of it; each on its own had to wait for the others' pause.
 await_room() {
 	[[ -z ${ROOM_TAKEN:-} ]] || return 0
-	await "$1" "${2:-0}" take_room "${3:-$MEM_START}" || return 1
+	local need=${3:-$MEM_START}
+	# A run that has its turn has been let in with all that belongs to it. Its services are small, so it only takes what always stays free.
+	[[ -z ${TURN_CLASS:-} ]] || need=${MEM_FREE:-6}
+	await "$1" "${2:-0}" take_room "$need" || return 1
 	if ${THREAD_SET:-false}; then ROOM_TAKEN=1; fi
 }
 

@@ -730,22 +730,26 @@ p + .answer__said {
   border: 0;
 }
 
-.network-signins {
+.whose {
   overflow-wrap: anywhere;
 }
-
-.network-signins > * + * {
-  margin-top: var(--space-1);
+.whose__words {
+  display: grid;
+  gap: var(--space-2);
 }
-.network-signins summary {
+/* Lines up the words on the button with the text above. */
+.whose__buttons {
+  margin-left: calc(-1 * var(--space-2));
+}
+.whose summary {
   width: fit-content;
   cursor: pointer;
   font-weight: 600;
 }
-.network-signins summary:hover {
+.whose summary:hover {
   text-decoration: underline 2px;
 }
-.network-signins ul {
+.whose ul {
   padding-inline-start: 1.25rem;
 }
 

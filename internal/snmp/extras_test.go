@@ -7,7 +7,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
 
 	"github.com/melonsmasher/panoptes/internal/snmp/oid"
 	"github.com/melonsmasher/panoptes/internal/snmp/snmptest"
@@ -192,6 +194,100 @@ func TestExtrasAreCheap(t *testing.T) {
 					t.Errorf("it takes %d requests instead of %d", many, few)
 				}
 			})
+		})
+	}
+}
+
+// A device that had a hard time with its interfaces is asked for less. But a list without its modules would say that somebody has
+// taken them out. So it's all of them, or if that takes too long, none.
+func TestUnitsOfADeviceThatHasAHardTime(t *testing.T) {
+	t.Parallel()
+	const chassis, module = 3, 9
+	for name, test := range map[string]struct {
+		each time.Duration // for an answer
+		want string
+	}{
+		"it answers in time": {100 * time.Millisecond, "1 in 7, 7 in 0, 8 in 1, 9 in 1"},
+		"it takes too long":  {1900 * time.Millisecond, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				v := snmptest.NewView().Set("1.3.6.1.2.1.1.5.0", snmptest.Str("made up"))
+				// A chassis in a module of another one, as in some blade centers.
+				for i, part := range map[int][2]int64{1: {chassis, 7}, 7: {module, 0}, 8: {module, 1}, 9: {module, 1}} {
+					v.Row(entPhysicalTree.entry.String(), fmt.Sprint(i), snmptest.Columns{4: snmptest.Int(part[1]), 5: snmptest.Int(part[0]), 11: snmptest.Str(fmt.Sprint("EXAMPLE", i))})
+				}
+				a := testAgent(t, map[string]*snmptest.View{"": v})
+				a.SetFaults(snmptest.Slow(test.each))
+				s := open(t, testDevice(), a)
+				s.limits.tried, s.limits.strained = true, true
+				chunk, _ := s.read(t.Context(), systemInfo, standard{}, place{})
+				var got []string
+				for _, u := range chunk.GetSnmpSystem().GetUnits() {
+					got = append(got, fmt.Sprintf("%d in %d", u.Index, u.GetContainedIn()))
+				}
+				if !chunk.Header.Complete || strings.Join(got, ", ") != test.want {
+					t.Errorf("complete is %v, and it's made of %q, want %q", chunk.Header.Complete, got, test.want)
+				}
+			})
+		})
+	}
+}
+
+// Whichever single question gets no answer, or an error, once or whenever it's asked: a device is made of all of its units, or
+// nothing is said about them. It's never a part of the list, for a device that has a hard time as little as for any other.
+func TestUnitsWithoutOneAnswer(t *testing.T) {
+	t.Parallel()
+	for seed := range seeds(t, 6) {
+		synctest.Test(t, func(t *testing.T) {
+			d := makeUp(randomFor(seed))
+			read := func(strained bool, fault snmptest.Fault) (*envelopev1.SnapshotChunk, *snmptest.Agent) {
+				a := testAgent(t, map[string]*snmptest.View{"": d.view})
+				a.SetFaults(fault)
+				s := open(t, testDevice(), a)
+				defer s.close()
+				s.limits.tried, s.limits.strained = true, strained
+				chunk, _ := s.read(t.Context(), systemInfo, standard{}, place{})
+				return chunk, a
+			}
+			_, a := read(false, func(snmptest.Request, *snmptest.Reply) {})
+			asked := map[string]bool{}
+			for _, req := range a.Requests() {
+				if req.OIDs[0].HasPrefix(entPhysicalTree.entry) {
+					asked[fmt.Sprint(req.OIDs)] = true
+				}
+			}
+			all, none := 0, 0
+			for question := range asked {
+				for _, strained := range []bool{false, true} {
+					for _, times := range []int{1, 1000} {
+						for what, fault := range map[string]snmptest.Fault{"no answer": snmptest.Silence(), "an error": func(_ snmptest.Request, r *snmptest.Reply) {
+							r.ErrorStatus, r.ErrorIndex, r.Vars = snmptest.GenErr, 1, nil
+						}} {
+							n := 0
+							chunk, _ := read(strained, func(req snmptest.Request, r *snmptest.Reply) {
+								if fmt.Sprint(req.OIDs) == question && n < times {
+									n++
+									fault(req, r)
+								}
+							})
+							units := chunk.GetSnmpSystem().GetUnits()
+							if len(units) == 0 {
+								none++
+								continue
+							}
+							all++
+							if diff := cmp.Diff(d.system.Units, units, protocmp.Transform()); diff != "" {
+								t.Fatalf("seed %d, %s to %s %d times, a hard time is %v (-want +got):\n%s", seed, what, question, times, strained, diff)
+							}
+						}
+					}
+				}
+			}
+			if len(d.system.Units) > 0 && (all == 0 || none == 0) {
+				t.Errorf("seed %d: it was made of everything %d times, and of nothing %d times", seed, all, none)
+			}
 		})
 	}
 }

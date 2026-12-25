@@ -15,6 +15,11 @@ export function sampleMany(devices: SampleDevice[], ids: (query: string) => stri
       return all;
     },
     async changeMany(chosen, change) {
+      if ("whose" in change) {
+        const batch = `batch_${batches.size + 1}`;
+        batches.set(batch, { change, changed: devices.filter((d) => chosen.includes(d.id)).map((device) => ({ device, tags: device.edits.tags, known: device.edits.known })) });
+        return { batch, changed: chosen.length, unchanged: 0, left: nobody };
+      }
       const changed = devices
         .filter(({ id, edits: { tags, known } }) => {
           if (!chosen.includes(id)) return false;

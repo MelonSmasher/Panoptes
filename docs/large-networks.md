@@ -33,8 +33,8 @@ Do steps 6 to 8 of the installation, with these differences:
 - **Before the first start, set how gently it reads,** see below.
 - **Don't add a range.** An eye without one sweeps nothing, asks no device for its name and doesn't listen. Its page
   says that it's online, and lists nothing that it does.
-- **Don't name a network under Settings > Network gear, Where the gear is managed.** Its eyes ask every address in
-  there once a day whether it answers over SNMP. Leave that for later.
+- **Don't press Add a network under Settings > Network gear.** Its eyes ask every address in
+  there once a day whether it answers over SNMP. Leave that for later, and use **Add a single one**.
 
 If your switches have public addresses, add their network under **Settings > Ranges** as one that you own. That
 sends nothing.
@@ -75,11 +75,11 @@ device after 5 minutes, so with a longer interval, some of those are missed.
 - If an answer doesn't come, it asks up to five times, and for fewer rows from the third time on. It remembers what
   was too much.
 - A table that takes long is read more rarely: reading it takes at most a tenth of the time.
-- A switch that doesn't answer at all is left alone for a minute, then for two, and so on up to half an hour. If it turns down
+- A switch that doesn't answer at all is left alone for a minute, then for two, and so on up to half an hour. If it refuses
   the login, that's 5 minutes, and up to an hour.
 
-**One at a time has to be enough.** Add up the seconds that your switches take, under **How reading it goes** and by what you
-see. If one round of all of them takes longer than the shortest interval, readings come late. Then go to 2 at once, and on.
+**One at a time has to be enough.** Compare **Last finished** under a switch's **Reading details** with how often that table is
+read. If one round of all switches takes longer than the shortest interval, readings come late. Then go to 2 at once, and on.
 
 ## 4. One switch after the other
 
@@ -104,8 +104,8 @@ before you add them, so it's a good list of what's next.
 
 Look at the switch itself, with its own commands, and at its page in Pan at the same time:
 
-- [ ] **Under Settings > Network gear:** no error. **How reading it goes** has a time for each table. "The device doesn't have" some
-      table is normal.
+- [ ] **Under Settings > Network gear:** no error. **Reading details** says when each table was last
+      read. If **Test** says "The device doesn't have it" about some tables, that's normal.
 - [ ] **Ports:** all of them, with the same names, and the same ones up. With a stack, on the right member.
 - [ ] **VLANs:** on five ports, the same ones. Look at one port that has several, too.
 - [ ] **Neighbors:** the same as the switch's own list of LLDP neighbors, on the same ports.

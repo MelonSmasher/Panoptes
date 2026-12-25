@@ -33,6 +33,7 @@ type companies struct {
 		with string
 		company
 	}
+	others     map[string]string // what people call those that build for others, by registered name in lower case
 	registered []string          // as the file has them
 	names      map[string]string // what people call them, by the same without case and signs
 }
@@ -50,19 +51,20 @@ var knownCompanies = sync.OnceValue(func() *companies {
 func loadCompanies(raw []byte) (*companies, error) {
 	type table map[string]list
 	var groups []struct {
-		Of    string `yaml:"of"`
-		Is    string `yaml:"is"`
-		Own   table  `yaml:"own"`
-		Docks table  `yaml:"docks"`
-		Cards table  `yaml:"cards"`
-		Parts table  `yaml:"parts"`
+		Of     string `yaml:"of"`
+		Is     string `yaml:"is"`
+		Own    table  `yaml:"own"`
+		Docks  table  `yaml:"docks"`
+		Cards  table  `yaml:"cards"`
+		Parts  table  `yaml:"parts"`
+		Others table  `yaml:"others"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&groups); err != nil {
 		return nil, fmt.Errorf("classify: companies: %w", err)
 	}
-	c := &companies{whole: map[string]company{}, names: map[string]string{}}
+	c := &companies{whole: map[string]company{}, others: map[string]string{}, names: map[string]string{}}
 	var problems []error
 	for _, g := range groups {
 		if t, ok := ParseType(g.Is); g.Is != "" && (!ok || t != g.Is) {
@@ -93,6 +95,21 @@ func loadCompanies(raw []byte) (*companies, error) {
 			}
 		}
 	}
+	for _, g := range groups {
+		for name, registered := range g.Others {
+			if len(registered) == 0 || registered[0] == "" {
+				registered = list{name}
+			}
+			for _, r := range registered {
+				key := strings.ToLower(oui.Clean(r))
+				if c.of(key).name != "" || c.others[key] != "" {
+					problems = append(problems, fmt.Errorf("%q is in there twice, and builds for others as %s", r, name))
+				}
+				c.others[key] = name
+				c.registered = append(c.registered, r)
+			}
+		}
+	}
 	slices.SortFunc(c.start, func(a, b struct {
 		with string
 		company
@@ -115,6 +132,17 @@ func (c *companies) of(registered string) company {
 		}
 	}
 	return company{}
+}
+
+// PartBy returns what people call a company whose hardware address says nothing about who made a device, because its network
+// cards, boards or whole devices are sold under other names. It's empty for any other. The name is in the form that ingest
+// stores.
+func PartBy(registered string) string {
+	c := knownCompanies()
+	if x := c.of(registered); x.mark == "cards" {
+		return x.name
+	}
+	return c.others[strings.ToLower(registered)]
 }
 
 // called returns what people call a company that a device names in its own words: HP for "Hewlett-Packard" and Epson for

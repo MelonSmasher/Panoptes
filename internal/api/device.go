@@ -422,7 +422,7 @@ func (s *Server) macs(ctx context.Context, orgID string, d *apiv1.Device, allRan
 		}
 		sources = nil
 		d.Macs = append(d.Macs, &apiv1.Device_Mac{
-			Mac: mac, Vendor: vendor, Reports: reports[mac],
+			Mac: mac, Vendor: vendor, PartBy: classify.PartBy(vendor), Reports: reports[mac],
 			// Ingest has said what it makes of all of the device's together. After a change to the
 			// conventions, that's from before, until the device is seen again.
 			Randomized: allRandomized || vendor == "" && rules.Classify(parsed) == identity.MACRandomized,

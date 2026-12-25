@@ -154,6 +154,9 @@ type Server struct {
 	inventory *inventory.Store
 	engine    *identity.Engine
 
+	// whose gets a word when whose devices are is to be worked out right away.
+	whose chan struct{}
+
 	searches chan struct{} // one for each that's running
 	exports  chan struct{}
 	// Of these, how many are for scripts.
@@ -221,7 +224,8 @@ func New(cfg Config) (*Server, error) {
 		cfg.Configs = &configs
 	}
 	s := &Server{
-		cfg: cfg, pool: cfg.Pool, channels: channel.NewStore(cfg.Pool, cfg.Secrets, cfg.now), access: server.NewDeviceSecrets(cfg.Secrets),
+		whose: make(chan struct{}, 1),
+		cfg:   cfg, pool: cfg.Pool, channels: channel.NewStore(cfg.Pool, cfg.Secrets, cfg.now), access: server.NewDeviceSecrets(cfg.Secrets),
 		searches: make(chan struct{}, searching), exports: make(chan struct{}, exporting),
 		scriptSearches: make(chan struct{}, scriptsSearching), scriptReads: make(chan struct{}, scriptsReading),
 		scriptExports: make(chan struct{}, scriptsExporting), log: cfg.Log, now: cfg.now, started: cfg.now(),
@@ -273,6 +277,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(apiv1connect.NewLookupKeyServiceHandler(lookupKeyService{s}, opts...))
 	mux.Handle(apiv1connect.NewScriptKeyServiceHandler(scriptKeyService{s}, opts...))
 	mux.Handle(apiv1connect.NewNetworkSignInServiceHandler(networkSignInService{s}, opts...))
+	mux.Handle(apiv1connect.NewWhoseServiceHandler(whoseService{s}, opts...))
 	mux.Handle(apiv1connect.NewSettingsServiceHandler(settingsService{s}, opts...))
 	mux.Handle(apiv1connect.NewEyeServiceHandler(eyeService{s}, opts...))
 	mux.Handle(apiv1connect.NewInfrastructureServiceHandler(infrastructureService{s}, opts...))

@@ -273,7 +273,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           checked={asks}
           disabled={elsewhere}
           onChange={(event) => setFresh(event.target.checked)}
-          hint={elsewhere ? "They're needed again, because the address, its address space or the port changed." : `It has some: ${describe(saved.access)}. They can't be shown.`}
+          hint={elsewhere ? "It's needed again, because the address, its address space or the port changed." : `It has one: ${describe(saved.access)}. It can't be shown.`}
         />
       )}
       {saved && asks && credentials.whatItIs}
@@ -369,7 +369,7 @@ function Hearsay({ suggestion: { heard }, address }: { suggestion: SwitchSuggest
       ) : (
         "It announced itself, and anybody could have made it up."
       )}{" "}
-      Once you add it, its credentials go to {address ? <span className="mono"><Untrusted text={address} /></span> : "the address above"}, whoever that is.
+      Once you add it, its login goes to {address ? <span className="mono"><Untrusted text={address} /></span> : "the address above"}, whoever that is.
     </p>
   );
 }

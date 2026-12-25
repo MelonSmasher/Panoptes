@@ -74,14 +74,27 @@ func (s networkSignInService) DeleteSignInServer(ctx context.Context, req *conne
 		return s.record(ctx, tx, logged{"signin_server.deleted", id, name, nil})
 	})
 	if err != nil {
-		return nil, err
+		return nil, tooManySignIns(err)
 	}
+	s.whoseSoon() // what followed from its records goes with them
 	return connect.NewResponse(&apiv1.DeleteSignInServerResponse{}), nil
+}
+
+// tooManySignIns says what to do if deleting a server took too long. Then it's still there, with everything.
+func tooManySignIns(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return refuse(connect.CodeDeadlineExceeded, "this server has so many sign-ins that deleting them took too long, so nothing was deleted. Revoke its key instead, which keeps them, or try again when less is going on")
+	}
+	return err
 }
 
 func (s networkSignInService) ListSignInServers(ctx context.Context, _ *connect.Request[apiv1.ListSignInServersRequest]) (*connect.Response[apiv1.ListSignInServersResponse], error) {
 	rows, err := s.pool.Query(ctx, `SELECT s.server_id,s.name,s.silent,s.revoked,s.clock_ahead_at,s.limited_at,s.heard,s.oldest,s.received,s.stored,s.refused,
  (SELECT count(*) FROM signin_waiting w WHERE w.org_id=s.org_id AND w.server_id=s.server_id AND expires>now()),
+ -- Those since the last run aren't in signin_seen yet, and for a new server that's all of them.
+ (SELECT count(DISTINCT m.device_id) FROM (SELECT mac FROM signin_seen WHERE org_id=$1 AND server_id=s.server_id AND kind<>'hint'
+  UNION SELECT mac FROM signin_days WHERE org_id=$1 AND server_id=s.server_id AND kind<>'hint'
+   AND last_at>=coalesce((SELECT seen_at-interval '1 day' FROM whose_runs WHERE org_id=$1),'-infinity')) x JOIN device_macs m ON m.org_id=$1 AND m.mac=x.mac),
  g.since,g.until_at FROM (SELECT * FROM signin_status WHERE org_id=$1 ORDER BY name LIMIT 100) s LEFT JOIN LATERAL (
  SELECT since,until_at FROM signin_gaps WHERE org_id=s.org_id AND server_id=s.server_id
  ORDER BY since DESC,until_at DESC LIMIT 100
@@ -96,7 +109,7 @@ func (s networkSignInService) ListSignInServers(ctx context.Context, _ *connect.
 	for rows.Next() {
 		server := &apiv1.SignInServer{}
 		var ahead, limited, heard, oldest, since, until *time.Time
-		if err = rows.Scan(&server.ServerId, &server.Name, &server.Silent, &server.Revoked, &ahead, &limited, &heard, &oldest, &server.Received, &server.Stored, &server.Refused, &server.Waiting, &since, &until); err != nil {
+		if err = rows.Scan(&server.ServerId, &server.Name, &server.Silent, &server.Revoked, &ahead, &limited, &heard, &oldest, &server.Received, &server.Stored, &server.Refused, &server.Waiting, &server.Devices, &since, &until); err != nil {
 			return nil, err
 		}
 		if current == nil || current.ServerId != server.ServerId {

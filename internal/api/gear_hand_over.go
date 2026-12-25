@@ -37,7 +37,7 @@ func (n *gearNetwork) handOver(ctx context.Context, tx pgx.Tx, orgID string, lis
 			continue
 		}
 		if f.byHand.port != mayuse.Port {
-			f.HandOverProblem = fmt.Sprintf("in a management network, only port %d is asked, and it's read on port %d", mayuse.Port, f.byHand.port)
+			f.HandOverProblem = fmt.Sprintf("in a network with gear, only port %d is asked, and it's read on port %d", mayuse.Port, f.byHand.port)
 			continue
 		}
 		if f.byHand.version != "v3" {
@@ -114,7 +114,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		f.Why, f.Help = "it hasn't answered with the network's login"+asBefore, "check on the device whether that user may read it, with encryption, and have the network look after it again"
 		return true
 	case why != mayuse.Yes:
-		f.Why, f.Help = why.Words()+asBefore, why.Help()
+		f.Why, f.Help = why.Because(mayuse.About{})+asBefore, why.Help(mayuse.About{})
 		return true
 	case f.target.eye == "" && n.notAsked(f):
 		// The network was named a moment ago, say. That's no fault of the device.

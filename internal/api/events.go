@@ -25,9 +25,12 @@ const (
 	maxEventVulns = 10  // in one event, which can have a hundred
 )
 
+// whoseChanged is what only administrators get to see, as the sign-ins that it comes from.
+const whoseChanged = "device.whose_changed"
+
 // eventTypes are the types that something writes to the log, in the order to show them.
 var eventTypes = []string{
-	"device.new", "device.returned", "device.stale", "device.ip_changed", "device.ip_conflict", "device.hostname_changed", "device.classified",
+	"device.new", "device.returned", "device.stale", "device.ip_changed", "device.ip_conflict", "device.hostname_changed", "device.classified", whoseChanged,
 	"device.moved", "device.vlan_changed", "device.new_on_port",
 	"dhcp.rogue_server", "gateway.new", "service.opened", "service.closed", "service.uncommon", "service.database_open", "service.cert_changed",
 	"service.cert_expiring", "service.hostkey_changed", "service.page_changed", "vuln.new", "vuln.kev", "vuln.epss", "rule.matched", "device.conflict", "device.updated", "device.merged", "device.retired",
@@ -60,6 +63,8 @@ type eventsWanted struct {
 
 	// few says that the sites have few devices, and rare that there are few events of these types.
 	few, rare bool
+	// noPeople leaves out what only administrators get to see: whose a device has become.
+	noPeople bool
 }
 
 // newestFirst is the order of the list.
@@ -90,6 +95,9 @@ func (w eventsWanted) sql(limit int) (before, from string, args []any) {
 	}
 	if w.until != nil {
 		and("ev.occurred_at < " + arg(*w.until))
+	}
+	if w.noPeople {
+		and("ev.type <> '" + whoseChanged + "'")
 	}
 	if w.hideBaseline {
 		and("NOT ev.baseline")
@@ -203,6 +211,9 @@ func (s eventService) ListEvents(ctx context.Context, req *connect.Request[apiv1
 		return nil, fmt.Errorf("reading the events: %w", err)
 	}
 	resp := &apiv1.ListEventsResponse{Types: s.eventTypes()}
+	if want.noPeople {
+		resp.Types = slices.DeleteFunc(resp.Types, func(t string) bool { return t == whoseChanged })
+	}
 	if len(list) > size {
 		list = list[:size]
 		resp.NextCursor = position{list[size-1].at, list[size-1].id}.String()
@@ -258,7 +269,7 @@ func (s eventService) eventFilter(ctx context.Context, r interface {
 	GetSiteIds() []string
 	GetDeviceId() string
 }) (w eventsWanted, err error) {
-	w = eventsWanted{orgID: caller(ctx).orgID, types: slices.Compact(slices.Sorted(slices.Values(r.GetTypes()))), sites: r.GetSiteIds(), device: r.GetDeviceId()}
+	w = eventsWanted{orgID: caller(ctx).orgID, types: slices.Compact(slices.Sorted(slices.Values(r.GetTypes()))), sites: r.GetSiteIds(), device: r.GetDeviceId(), noPeople: !caller(ctx).may(admins)}
 	if len(r.GetTypes()) > maxEventIDs || len(w.sites) > maxEventIDs {
 		return w, refuse(connect.CodeInvalidArgument, "a filter takes up to %d values", maxEventIDs)
 	}
@@ -523,6 +534,8 @@ func (l *eventLog) describe(e *apiv1.Event, ev *eventsv1.Event) {
 			e.Detail = &apiv1.Event_HostnameChanged{HostnameChanged: w.HostnameChanged}
 		case *apiv1.TimelineEntry_Classified_:
 			e.Detail = &apiv1.Event_Classified{Classified: w.Classified}
+		case *apiv1.TimelineEntry_WhoseChanged_:
+			e.Detail = &apiv1.Event_WhoseChanged{WhoseChanged: w.WhoseChanged}
 		case *apiv1.TimelineEntry_Merged_:
 			e.Detail = &apiv1.Event_Merged{Merged: w.Merged}
 		case *apiv1.TimelineEntry_Moved_:

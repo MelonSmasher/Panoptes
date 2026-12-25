@@ -250,7 +250,8 @@ The rules hold without them too. `status` then says what a device on a VLAN can 
 
 ## 8. Add the eye
 
-In the web UI, open **Settings**, add a site, and then add an eye. That gives you the exact
+As long as nothing was found yet, the first page of the web UI leads you through this and the next steps: a site, an eye, what the
+eye looks at, and your switches. The same is under **Settings**: add a site, and then an eye. That gives you the exact
 commands, with a token that works once and for an hour. They look like this, and run in the
 directory `eye-host` on the eye's host:
 
@@ -273,8 +274,8 @@ form says what the eye does there and how often, and each part can be turned off
 makes it gentler: left empty, the eye sends up to 100 on an interface. The number is for everything that
 the eye does there by itself, all together: looking for devices, checking whether they're still there, and
 asking for their names. With less, that takes longer. If there are several ranges on an interface, each
-stays below its own number, and all of them together below the largest. Reading switches by SNMP and what a
-worker connects to aren't in it, and have limits of their own. The first devices show up in search within a
+stays below its own number, and all of them together below the largest. Reading switches by SNMP, looking for network
+gear, and what a worker connects to aren't in it, and have limits of their own. The first devices show up in search within a
 minute or two.
 
 **Your router knows your other networks.** Once you've added it under **Settings > Network gear**, those that no
@@ -283,9 +284,9 @@ add them. The network on the way to your internet provider isn't offered. If the
 that is, none is ticked, so look at each before you add it. IPv6 networks aren't listed.
 
 **New devices behind a router** are found by its ARP cache, which the eye reads every minute. That's for routers
-only: a device that has the anchor address of a range, or that knows several hosts in more than one of its
+only: a device that has the **address that always answers** in a range's form, or that knows several hosts in more than one of its
 networks. Switches and access points are read every five minutes, and so is a router with more than 1,000
-entries, or one that usually takes longer than a second. Its entry under **Settings > Network gear** says so then, under **How reading it goes**.
+entries, or one that usually takes longer than a second. Its entry under **Settings > Network gear** says so then, under **Reading details**.
 
 A reading every minute means more questions to the router. In a simulation, all tables together, a router
 with 250 entries got 1,600 of them an hour instead of 400, and one with 1,000 entries 5,200 instead of 1,100.

@@ -584,7 +584,7 @@ export interface Device {
   /** Who made it, which model it is and what it runs, as it says itself. */
   facts: Facts;
   /** Vendor and randomized belong to the address, because a merged device may have several. */
-  macs: { mac: string; vendor?: string; probably?: ProbableMaker; randomized: boolean; reports: Report[] }[];
+  macs: { mac: string; vendor?: string; /** What people call the vendor, if its parts are in others' devices. */ partBy?: string; probably?: ProbableMaker; randomized: boolean; reports: Report[] }[];
   /** Every address it has held, open ones first and then the latest. */
   bindings: Binding[];
   /** The primary one first. A name that a user set has no reports. */
@@ -794,6 +794,7 @@ export type TimelineEntry = { at: Date } & (
   | { kind: "hostname_changed"; from: string; to: string }
   /** From is empty if it wasn't known before. */
   | { kind: "classified"; from: string; to: string }
+  | { kind: "whose"; ownership: string; before: string; account: string; accountBefore: string }
   | { kind: "service_started"; protocol: string; port: number; transport: string; label?: string }
   /** A silent one didn't say that it's closed. It only stopped answering. */
   | { kind: "service_ended"; protocol: string; port: number; transport: string; label?: string; silent?: boolean }

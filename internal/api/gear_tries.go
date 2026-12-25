@@ -412,10 +412,10 @@ func (t *tender) whyNot(ctx context.Context, x mayuse.Try) (string, error) {
 		return "", err
 	}
 	if x.Stale {
-		return "somebody has entered other credentials for the login", nil
+		return "somebody has entered something else for the login", nil
 	}
 	x.Unreachable = p.unreadable(x.Eye, x.At, x.Space, "its address space")
-	return mayuse.MayTry(x).Words(), nil
+	return mayuse.MayTry(x).Because(mayuse.About{}), nil
 }
 
 // finish ends one.
@@ -928,7 +928,7 @@ func (t *tender) place(ctx context.Context, a answeredTry, devices []knownGear) 
 	case hardware.Moved:
 		if !is.byNetwork {
 			// Its address was set by hand, with the password. Nobody changes that by itself.
-			return doubt(fmt.Sprintf("it's %s, whose address was set by hand; change it in its settings", is.name))
+			return doubt(fmt.Sprintf("it's %s, whose address was set up by hand; change it in its settings", is.name))
 		}
 		return t.move(ctx, a, is)
 	}

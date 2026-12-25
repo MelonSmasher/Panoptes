@@ -153,7 +153,7 @@ function Hand({ care, done }: { care: Care & { taken: Named[] }; done(outcomes: 
               <span className="mono">{visible(x.cidr)}</span>
             </Fragment>
           ))}
-          . Once a day, {fresh.length > 1 ? "their eyes ask" : fresh[0]!.eyes.length > 1 ? "its eyes ask" : "its eye asks"} every address there, without a login, whether it takes SNMPv3. {askedSooner} What's excluded is left out.
+          . Once a day, {fresh.length > 1 ? "their eyes ask" : fresh[0]!.eyes.length > 1 ? "its eyes ask" : "its eye asks"} every address there, without a login, whether it takes SNMPv3. {askedSooner} Excluded addresses aren't asked.
         </li>
       )}
       <li>

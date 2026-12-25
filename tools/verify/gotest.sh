@@ -228,7 +228,9 @@ failures() {
 		  [ $ev | group_by(.Package)[] | . as $p
 		    | select(([ $p[] | select((has("Test") | not) and (.Action == "pass" or .Action == "fail")) ] | last | .Action) == "fail")
 		    | { package: $p[0].Package,
-		        stopped: any($p[]; .Action == "output" and (.Output | test("^panic: |^fatal error: |^signal: |cannot allocate memory"))),
+		        stopped: (any($p[]; .Action == "output" and (.Output | test("^panic: |^fatal error: |^signal: |cannot allocate memory")))
+		          # One that has begun and never ended has ended the program, and those after it never ran.
+		          or ([ $p[] | select(has("Test") and (.Action | IN("run", "pass", "fail", "skip"))) ] | group_by(.Test) | any(.[]; last | .Action == "run"))),
 		        tests: ([ $p[] | select(has("Test") and (.Test | contains("/") | not) and (.Action == "pass" or .Action == "fail")) ]
 		                | group_by(.Test) | map(last | select(.Action == "fail") | .Test)) } ]
 		  | if (map(.tests | length) | add // 0) > $many then empty else
@@ -248,7 +250,8 @@ for ((n = 1; n <= reruns; n++)); do
 		if jq -eRn '[inputs | fromjson? | select(.Action == "run")] == []' "$events.again" >/dev/null; then
 			echo "== error: nothing ran, although it did before"
 		else
-			cat "$events.again" >>"$events"
+			# Part: only some tests of the package. promote looks for a run of all of them.
+			jq -cR 'fromjson? | .Part = true' "$events.again" >>"$events"
 		fi
 		rm -f "$events.again"
 	done

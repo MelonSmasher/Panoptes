@@ -25,6 +25,12 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "export.made": ["Downloaded what a search found", "Downloaded"],
   "lookup_key.created": ["Made the lookup key {}", "Made"],
   "lookup_key.revoked": ["Revoked the lookup key {}", "Revoked"],
+  "device.whose_set": ["Said whose {} is, or who has it", "Said whose a device is"],
+  "devices.whose_set": ["Said whose several devices are", "Said whose several devices are"],
+  "devices.names_dismissed": ["Said that several devices' computer names mean nothing", "Dismissed computers' names"],
+  "signin_policy.marked": ["Said whether the policy {} is only for personal devices", "Marked a sign-in policy"],
+  "signin_account.marked": ["Said whether the account {} counts for whose a device is", "Marked a sign-in account"],
+  "domain_computers.answered": ["Said whether only the company's computers are in the domain", "Said whose the domain's computers are"],
   "signin_server.created": ["Added the sign-in server {}", "Added"],
   "signin_server.revoked": ["Revoked the key for {}", "Revoked"],
   "signin_server.deleted": ["Removed the sign-in server {}", "Removed"],
@@ -141,7 +147,7 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "snmp_login.created": ["Added the SNMP login {}", "Added"],
   "snmp_login.changed": ["Changed the SNMP login {}", "Changed"],
   "snmp_login.deleted": ["Deleted the SNMP login {}", "Deleted"],
-  "management_network.added": ["Named the management network {}", "Added"],
+  "management_network.added": ["Added the management network {}", "Added"],
   "management_network.asked": ["Had the addresses of the management network {} asked", "Asked"],
   "management_network.changed": ["Changed the management network {}", "Changed"],
   "management_network.gear_chosen": ["Chose which gear in the management network {} is read", "Chose what's read"],
@@ -163,6 +169,9 @@ const kinds: Record<string, string> = {
   lookup_key: "Lookup keys",
   script_key: "Script keys",
   signin_server: "Network sign-ins",
+  signin_policy: "Network sign-in policies",
+  signin_account: "Network sign-in accounts",
+  domain_computers: "Computers of the domain",
   device: "Devices",
   devices: "Several devices at once",
   search: "Searches",
@@ -212,7 +221,7 @@ export function sentenceOf({ action, objectName, details }: ChangeEntry): string
     ].filter(Boolean).join(". ");
   }
   if (action === "user.confirmation_failed" && detailOf(details, "more") > 0) return `Couldn't confirm being {} ${counted(detailOf(details, "more"), "more time")} within the hour`;
-  if (action === "devices.change_undone" && !objectName) return "Took back whether several devices belong here";
+  if (action === "devices.change_undone" && !objectName) return details.some((d) => d.name === "was" && d.kind === "is" && d.value === "whose") ? "Took back whose several devices are" : "Took back whether several devices belong here";
   const sentence = actions[action]?.[0] ?? `${capital(plain(kindOf(action)))} ${plain(action.slice(kindOf(action).length + 1))}: {}`;
   // The common ports of every site have no object.
   return objectName ? sentence : sentence.replace(/^Changed the common ports of \{\}$/, "Changed the common ports of every site").replace(/:? \{\}/, "");

@@ -109,6 +109,12 @@ function Remove({ server, close }: { server: Server; close(): void }) {
       await cache.invalidateQueries({ queryKey: ["network-signins"] });
     }}>
       <p>Permanently delete <Untrusted text={server.name} /> and all its sign-ins and computer names? Its key will no longer work.</p>
+      {server.devices > 0 && (
+        <p>
+          <strong>{server.devices === 1 ? "1 device has" : `${server.devices.toLocaleString("en")} devices have`} sign-ins from it.</strong> Whose {server.devices === 1 ? "it is, and who mainly uses it, is" : "they are, and who mainly uses them, is"} worked out anew from later sign-ins only. What somebody has said by hand stays.
+        </p>
+      )}
+      <p>{server.revoked ? "Its key is revoked already. If you leave it like that, everything stays." : "If the server has only retired, revoke its key instead. That keeps everything."}</p>
     </Form>
   );
 }

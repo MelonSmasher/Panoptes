@@ -37,7 +37,7 @@ test("entering other credentials for a login says where they go", async () => {
     service(InfrastructureService, {
       updateSnmpLogin() {
         if (confirmed) return {};
-        throw new ConnectError("changing the credentials of a login", Code.FailedPrecondition, undefined, [
+        throw new ConnectError("changing a login", Code.FailedPrecondition, undefined, [
           { desc: ConfirmationNeededSchema, value: create(ConfirmationNeededSchema, { with: ConfirmationNeeded_With.PASSWORD }) },
         ]);
       },

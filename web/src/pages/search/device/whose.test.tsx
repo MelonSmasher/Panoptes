@@ -1,0 +1,142 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { SignIn } from "../../../api/networkSignIns";
+import type { Whose } from "../../../api/whose";
+import { fakeAuth } from "../../../test/render";
+import { renderSearch, strayImages } from "../testing";
+
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+const none: Whose = { ownership: "unknown", person: "", use: "", personDays: 0, days: 0, computer: "", computers: 0, computersUnanswered: false, leftOut: [] };
+const api = vi.hoisted(() => ({ device: vi.fn(), set: vi.fn(async () => ({ changed: 1 })), people: vi.fn(async () => ["EXAMPLE\\alma", "EXAMPLE\\sam"]) }));
+const signIns = vi.hoisted(() => ({ device: vi.fn() }));
+vi.mock("../../../api/whose", async (real) => ({ ...(await real<object>()), useWhose: () => api }));
+vi.mock("../../../api/networkSignIns", async (real) => ({ ...(await real<object>()), useSignIns: () => signIns }));
+
+function show(whose: Partial<Whose>, people: SignIn[] = [], role: "admin" | "member" = "admin", reportsMissing = false) {
+  api.device.mockResolvedValue({ ...none, ...whose });
+  signIns.device.mockResolvedValue({ entries: people, reportsMissing });
+  renderSearch("/device/dev_02", {}, fakeAuth({ signedIn: { role } }));
+}
+const block = () => screen.findByRole("region", { name: "Whose it is" });
+
+beforeEach(() => vi.clearAllMocks());
+
+test.each<[string, Partial<Whose>, string, string]>([
+  ["a laptop", { ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 18, days: 20, computer: "EXAMPLE\\PC-042$", lastDay: ago(0) }, "The company's, mainly used by EXAMPLE\\sam.",
+    "The computer PC-042 signed in with its own account, and only the company's computers are in the domain. EXAMPLE\\sam signed in on 18 of the last 20 days with a sign-in."],
+  ["a phone", { ownership: "personal", person: "EXAMPLE\\sam", use: "early", personDays: 1, days: 1, lastDay: ago(0) }, "Personal, EXAMPLE\\sam's.", "Everybody who signed in on the last day with a sign-in came through a policy that's only for personal devices. EXAMPLE\\sam was the first to sign in on it. There is 1 day with a sign-in so far."],
+  ["one policy for everything", { person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0) }, "Mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam signed in on 6 of the last 6 days with a sign-in."],
+  ["a room", { ownership: "company", use: "shared", days: 20, computer: "PC-1$", lastDay: ago(0) }, "The company's, and several people use it.", "On the last 20 days with a sign-in, nobody was there much more than the others."],
+  ["too early", { use: "early", days: 3, lastDay: ago(0) }, "Nobody knows yet whose it is.", "It's too early to say who mainly uses it: there are 3 days with a sign-in so far, and it takes 5."],
+  ["a dock", { ownership: "company", use: "adapter", computers: 2 }, "The company's, an adapter that 2 computers use.", "2 computers sign in on it in turn, as on an adapter or a dock. So nobody can tell who had it when."],
+  ["set up again", { ownership: "company", use: "adapter", computers: 2, maybeSetUpAgain: true }, "The company's, set up again, or an adapter that 2 computers use.", "If the first one doesn't come back, it was only set up again."],
+  ["after a long break", { ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 0, days: 1, computer: "PC-1$", lastDay: ago(0) }, "The company's, mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam used it before a long break. Since then, there is 1 day with a sign-in."],
+  ["nobody has answered", { computer: "EXAMPLE\\PC-042$", computersUnanswered: true }, "Nobody knows yet whose it is.", "The computer PC-042 signed in with its own account. Whether that makes it the company's, nobody has said yet."],
+  ["after a server was deleted", { use: "early", days: 2, lastDay: ago(0), countsFrom: ago(3) }, "Nobody knows yet whose it is.", "are missing here, so they don't count. A sign-in server was deleted then, or another device had the same MAC address until then."],
+  ["some that weren't stored", { person: "EXAMPLE\\sam", use: "main", personDays: 7, days: 7, lastDay: ago(0), notStored: ago(3) }, "Mainly used by EXAMPLE\\sam.", "weren't stored, so it can't be said for sure that it's personal. EXAMPLE\\sam signed in on 7 of the last 7 days with a sign-in."],
+  ["the first run", { workingOut: true }, "Whose it is is being worked out.", "Panoptes is going through the sign-ins for the first time."],
+  ["by hand", { ownership: "company", ownershipByHand: { by: "alma", at: ago(3) }, person: "Room 12", personByHand: { by: "alma", at: ago(3) } }, "The company's, Room 12 has it.", "alma said 3 days ago whose it is."],
+  ["long ago", { ownership: "personal", person: "EXAMPLE\\sam", use: "main", personDays: 20, days: 20, lastDay: ago(60) }, "Personal, EXAMPLE\\sam's.", "That's from the last sign-in, on "],
+])("says whose it is at the top, and why further down: %s", async (_, whose, answer, why) => {
+  // Without a sign-in, there's nothing to work out, and the page says nothing.
+  show(whose, [{ kind: "person", account: "EXAMPLE\\sam", last: ago(0), days: 1 }]);
+  const below = (await block()).textContent;
+  expect(document.querySelector(".device__whose")!.textContent).toBe(answer);
+  expect(below).toContain(why);
+  expect(answer + below).not.toMatch(/ownership|policy_|undefined|NaN/);
+});
+
+test("says that sign-ins are missing, also if there are none at all any more", async () => {
+  show({ countsFrom: ago(3) });
+  const says = (await block()).textContent;
+  expect(says).toContain("It's too early to say who mainly uses it");
+  expect(says).toContain("are missing here, so they don't count.");
+  expect(document.querySelector(".device__whose")!.textContent).toBe("Nobody knows yet whose it is.");
+});
+
+test("doesn't say that on a dock, where days don't matter", async () => {
+  show({ ownership: "company", use: "adapter", computers: 2, countsFrom: ago(3) });
+  expect((await block()).textContent).not.toContain("are missing here");
+});
+
+test("who signed in stays apart from who it belongs to, and a refused name from both", async () => {
+  const user = userEvent.setup();
+  show({ use: "early", days: 2, lastDay: ago(0) }, [
+    { kind: "person", account: "EXAMPLE\\sam", last: ago(0), days: 2 },
+    { kind: "person", account: "EXAMPLE\\lee", last: ago(2), days: 1 },
+    { kind: "hint", account: "PC-042", last: ago(0), days: 1 },
+  ]);
+  const here = await block();
+  expect(here.textContent).toContain("Last signed in: EXAMPLE\\sam, today, on 2 of the last 90 days");
+  expect(here.textContent).toContain("Calls itself PC-042, but the server refused that");
+  await user.click(within(here).getByText("Who else signed in (1)"));
+  expect(within(here).getByRole("listitem").textContent).toContain("EXAMPLE\\lee");
+});
+
+test("an account that's left out doesn't count, and says so", async () => {
+  show({ person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0), leftOut: ["EXAMPLE\\help-desk"] }, [
+    { kind: "person", account: "EXAMPLE\\help-desk", last: ago(0), days: 2 },
+    { kind: "person", account: "EXAMPLE\\sam", last: ago(1), days: 6 },
+  ]);
+  const here = await block();
+  expect(here.textContent).toContain("Last signed in: EXAMPLE\\help-desk, today, on 2 of the last 90 days. It doesn't count: that account is left out.");
+  expect(within(here).getByRole("listitem", { hidden: true }).textContent).not.toContain("left out");
+});
+
+test("a name that may be a computer's isn't called refused", async () => {
+  show({}, [{ kind: "uncertain", account: "PC-050", last: ago(0), days: 1 }]);
+  const text = (await block()).textContent;
+  expect(text).toContain("It may be the computer PC-050");
+  expect(text).not.toContain("refused");
+});
+
+test("asks whether two are one, and what they're called is only text", async () => {
+  show({ namesake: { id: "dev_05", name: "<img src=x>\u202e" }, person: "<b>x</b>", use: "main", personDays: 5, days: 5, lastDay: ago(0) });
+  const here = await block();
+  expect(here.textContent).toContain("They may be one");
+  expect(within(here).getByRole("link", { name: /<img src=x>/ }).getAttribute("href")).toBe("/device/dev_05");
+  expect(strayImages()).toEqual([]);
+  expect(here.querySelector("b")).toBeNull();
+});
+
+test("both can be set by hand, and only what has changed is sent", async () => {
+  const user = userEvent.setup();
+  show({ person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0) });
+  await user.click(within(await block()).getByRole("button", { name: "Say whose it is" }));
+  await user.selectOptions(screen.getByLabelText("This device is"), "The company's");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "company" }));
+  await user.click(await screen.findByRole("button", { name: "Say whose it is" }));
+  await user.type(screen.getByLabelText("Who has it"), "Room 12");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.set).toHaveBeenLastCalledWith(["dev_02"], { person: "Room 12" }));
+});
+
+test("what was said can be taken back", async () => {
+  const user = userEvent.setup();
+  show({ ownership: "company", ownershipByHand: { by: "alma", at: ago(3) }, person: "Room 12", personByHand: { by: "alma", at: ago(3) } });
+  await user.click(within(await block()).getByRole("button", { name: "Change whose it is" }));
+  await user.selectOptions(screen.getByLabelText("This device is"), "Whatever the sign-ins say");
+  await user.clear(screen.getByLabelText("Who has it"));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "unknown", person: "" }));
+});
+
+test("a device on which nobody signs in only has the button", async () => {
+  show({});
+  expect((await block()).textContent).toBe("Whose it isSay whose it is ");
+  expect(document.querySelector(".device__whose")).toBeNull();
+});
+
+test("says if a server has stopped reporting, but not on a device that nobody signs in on", async () => {
+  show({ person: "EXAMPLE\\sam", use: "main", personDays: 5, days: 5, lastDay: ago(0) }, [], "admin", true);
+  expect((await block()).textContent).toContain("Newer sign-ins may be missing");
+});
+
+test("members don't see any of it", async () => {
+  show({ ownership: "company" }, [], "member");
+  await screen.findByRole("heading", { level: 1 });
+  expect(screen.queryByRole("region", { name: "Whose it is" })).toBeNull();
+  expect(api.device).not.toHaveBeenCalled();
+});

@@ -60,6 +60,7 @@ export const pages: [at: string, heading: string | RegExp][] = [
   ["/settings/keys", "Lookup keys"],
   ["/settings/script-keys", "Nightly report"],
   ["/settings/sign-in-servers", "East"],
+  ["/settings/whose", "Policies for personal devices"],
   ["/settings/changes", /^Log of changes/],
   ["/settings/account", "Your account"],
 ];

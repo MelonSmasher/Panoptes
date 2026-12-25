@@ -3,6 +3,8 @@ package nps
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -188,6 +190,13 @@ func (w *writer) batch(ctx context.Context, records []Record, queue bool) error 
 		total  int
 	}
 	byDay := make(map[dayKey]*group)
+	// missing are the MAC addresses of known devices with a sign-in that isn't stored, and when the last one was.
+	missing := map[string]time.Time{}
+	leave := func(r Record) {
+		if kind, _ := r.classify(); kind != "hint" && r.At.After(missing[r.MAC]) {
+			missing[r.MAC] = r.At
+		}
+	}
 	// Preserve arrival order for the new-account budget.
 	var groups []*group
 	for _, r := range records {
@@ -203,6 +212,7 @@ func (w *writer) batch(ctx context.Context, records []Record, queue bool) error 
 		owner, found := owners[r.MAC]
 		if found && owner == "" {
 			w.discarded++
+			leave(r)
 			continue
 		}
 		if !found {
@@ -259,32 +269,47 @@ func (w *writer) batch(ctx context.Context, records []Record, queue bool) error 
 		}
 	}
 	for _, g := range groups {
-		if err = w.apply(ctx, g.latest, g.first, g.total, g.exists); err != nil {
+		stored, err := w.apply(ctx, g.latest, g.first, g.total, g.exists)
+		if err != nil {
 			return err
 		}
+		if !stored {
+			leave(g.latest)
+		}
 	}
-	return nil
+	if len(missing) == 0 {
+		return nil
+	}
+	// Package whose has to know: it could have been the one that says whose the device is.
+	addresses := slices.Sorted(maps.Keys(missing))
+	times := make([]time.Time, len(addresses))
+	for i, mac := range addresses {
+		times[i] = missing[mac]
+	}
+	_, err = w.Exec(ctx, `INSERT INTO signin_taken AS t (org_id, mac, skipped_at) SELECT $1, x.mac, x.at FROM unnest($2::text[]::macaddr[], $3::timestamptz[]) x (mac, at) ORDER BY x.mac
+ ON CONFLICT (org_id, mac) DO UPDATE SET skipped_at=greatest(t.skipped_at, excluded.skipped_at)`, w.org, addresses, times)
+	return err
 }
 
-func (w *writer) apply(ctx context.Context, r Record, first time.Time, total int, exists bool) error {
-	var err error
+// apply stores what somebody did through one policy on one day, unless the server has reached a limit.
+func (w *writer) apply(ctx context.Context, r Record, first time.Time, total int, exists bool) (stored bool, err error) {
 	kind, key := r.classify()
 	// Charge new rows to the UTC day of ingestion, even for late events.
 	if !exists && (w.rows >= 50000 || kind == "hint" && w.hints >= 5000) {
 		w.discarded += total
 		w.limited = true
-		return nil
+		return false, nil
 	}
 	if !exists && kind == "person" {
 		var known bool
 		if err = w.QueryRow(ctx, `SELECT EXISTS(SELECT FROM signin_days WHERE org_id=$1 AND server_id=$2 AND identity_key=$3 AND kind='person')`, w.org, w.server, key).Scan(&known); err != nil {
-			return err
+			return false, err
 		}
 		if !known {
 			if w.people >= 2000 {
 				w.limited = true
 				w.discarded += total
-				return nil
+				return false, nil
 			}
 			w.people++
 		}
@@ -313,5 +338,5 @@ last_at=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN exclu
  authentication=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.authentication ELSE d.authentication END,
  provider=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.provider ELSE d.provider END`,
 		w.org, w.server, r.MAC, kind, key, r.Policy, r.At.UTC().Format(time.DateOnly), r.At, r.Number, ticks(r.At), r.Account, r.NAS, r.NASAddress, r.Port, r.Authentication, r.Provider, first, total, kind == "hint" && r.Event == 6272)
-	return err
+	return err == nil, err
 }

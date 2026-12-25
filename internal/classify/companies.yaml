@@ -11,9 +11,11 @@
 #
 # is: what kind of thing it probably is, where nearly everything that these companies connect to a network is one.
 #
-# Not in here on purpose: makers of chips (Espressif, Realtek, Intel, Texas Instruments) and of whole computers for others
-# (Quanta, Compal, Foxconn), Tuya, whose modules are in things of hundreds of others, Microsoft, Nutanix and Oracle, whose
-# addresses are on virtual machines too, and Xerox: it has the addresses that begin with zeros, which people make up.
+#   others It builds network cards, boards or whole devices that others sell under their names. It's never taken for the maker,
+#          and the page says why nobody knows who that is.
+#
+# Not in here on purpose: Microsoft, Nutanix and Oracle, whose addresses are on virtual machines too, and Xerox: it has the
+# addresses that begin with zeros, which people make up.
 
 - of: networks
   own:
@@ -825,3 +827,46 @@
     Winmate: Winmate Communication
     Cincoze:
     ARBOR: Arbor Technology
+
+- of: what's inside of others' devices
+  others:
+    # Chips
+    Intel:
+    Realtek: Realtek Semiconductor
+    Broadcom: [Broadcom, Broadcom Technologies]
+    Qualcomm:
+    Atheros: Atheros Communications
+    MediaTek:
+    Texas Instruments:
+    Espressif: [Espressif, "Espressif Systems (Singapore)"]
+    Silicon Labs: Silicon Laboratories
+    Nordic: Nordic Semiconductor
+    Microchip: [Microchip Technology, Microchip Technologies]
+    # Network cards and modules
+    LITE-ON: [Liteon Technology, LITE-ON Technology, Lite-On Technogy, LITE-ON Communications, "Lite-On Network Communication (Dongguan)", LITE-ON IT, "Liteon, Mobile Media Solution SBU", Liteon]
+    AzureWave: [AzureWave Technology, "AzureWave Technologies (Shanghai)"]
+    Gaoshengda: [Hui Zhou Gaoshengda Technology, GSD Viet Nam Technology]
+    AI-Link: Sichuan AI-Link Technology
+    Fn-Link: [FN-LINK Technology, Hunan FN-LINK Technology]
+    AMPAK: AMPAK Technology
+    Bilian: Shenzhen Bilian Electronic
+    Murata: Murata Manufacturing
+    LG Innotek:
+    Samsung Electro-Mechanics: ["Samsung Electro-Mechanics(Thailand)", Samsung Electro Mechanics]
+    Tuya: Tuya Smart
+    Quectel: Quectel Wireless Solutions
+    # Boards and whole devices
+    USI: Universal Global Scientific Industrial
+    Foxconn: [Hon Hai Precision Ind, Hon Hai Precision Industry, HON HAI-Ccpbg Precision, Foxconn Technology, "Foxconn(NanJing) Communication", Cloud Network Technology Singapore, "Cloud Network Technology (Samoa)", Foxconn]
+    Quanta: [Quanta, Quanta Computer, Quanta Microsystems, Quanta Network Systems]
+    Compal: ["Compal Information (Kunshan)", "Compal Information(Kunshan)", Compal Electronics, Compal Communications]
+    Wistron: [Wistron, "Wistron Infocomm (Zhongshan)", "Wistron InfoComm(Kunshan)", "Wistron InfoComm(Chongqing)", "Wistron (ChongQing)", "Wistron InfoComn (Kunshan)", "Wistron InforComm (Zhongshan)", Wistron Mexico, "Wistron Service(Kunshan)"]
+    WNC:
+    Pegatron:
+    Inventec: [Inventec, "Inventec(Chongqing)"]
+    ECS: Elitegroup Computer Systems
+    Clevo:
+    Celestica: [Celestica, Celestica Platform and Cloud Solution Malaysia]
+    Accton: [Accton Technology, Accton Technology Corporation USA]
+    Flex: [Flextronics, Flextronics International, "Flextronics Manufacturing(Zhuhai)", "Flextronics Tech.(Ind)", Flextronics Technologies India, "Flextronics Technologies (India)", Flextronics Technologies Mexico, "Flextronics Computing(Suzhou)", Flextronics Automotive USA]
+    CVTE: [Guangzhou Shiyuan Electronic Technology, Guangzhou Shiyuan Electronics]

@@ -21,6 +21,7 @@ const types = [
   "device.conflict",
   "device.hostname_changed",
   "device.classified",
+  "device.whose_changed",
   "device.moved",
   "device.vlan_changed",
   "device.new_on_port",
@@ -336,6 +337,7 @@ function sampleEvents(now: number, full: boolean): Event[] {
   const port = (name: string) => ({ device: { id: "dev_sw_office", name: "sw-office" }, port: name });
   happened(5 * hour, bench, "device.new_on_port", { kind: "moved", move: { to: port("Gi1/0/31"), toVlan: 10, roamed: false } });
   happened(6 * hour, camera, "device.classified", { kind: "classified", from: "", to: "webcam" });
+  happened(6.2 * hour, tank, "device.whose_changed", { kind: "whose", ownership: "unknown", before: "unknown", account: "EXAMPLE\\sam", accountBefore: "EXAMPLE\\lee" });
   happened(6.5 * hour, tank, "device.updated", { kind: "edited", by: "sam", fields: ["type"] });
   happened(6.5 * hour, tank, "device.classified", { kind: "classified", from: "general purpose", to: "storage-misc" });
   happened(8 * hour, tank, "vuln.new", {

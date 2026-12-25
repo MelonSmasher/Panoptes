@@ -19,6 +19,7 @@ import { few, gatewayName, interception, isRouters, twoCards } from "../parts/co
 import { moved } from "../parts/ports";
 import { protocolName } from "../parts/protocols";
 import { sumUp, type Roaming } from "../parts/roaming";
+import { WhoseNow } from "../parts/WhoseNow";
 
 /** What changed about the device, newest first. */
 export function Timeline({ id }: { id: string }) {
@@ -87,7 +88,7 @@ const clock = new Intl.DateTimeFormat("en", { timeStyle: "short" });
 /** These are red in the log of all devices too. */
 const urgent = new Set<TimelineEntry["kind"]>(["address_contested", "exploited"]);
 
-const editNames: Record<string, string> = { known: "whether it belongs here", type: "what kind of device it is" };
+const editNames: Record<string, string> = { known: "whether it belongs here", type: "what kind of device it is", ownership: "whose it is", person: "who has it" };
 
 /** What devices say by themselves. Everything else was found by probing their ports. */
 const announced = new Set(["mdns", "upnp", "netbios"]);
@@ -191,6 +192,8 @@ function sentence(entry: TimelineEntry): ReactNode {
           It's known now what kind of device it is: <Pivot filter="device.type" value={entry.to} />
         </>
       );
+    case "whose":
+      return <WhoseNow {...entry} />;
     case "edited":
       if (entry.together) return together(entry.by, entry.together);
       return (
@@ -265,6 +268,9 @@ function together(by: string | undefined, { others, change, undone }: Together):
       <>gave it the tag <Pivot filter="tag" value={change.addTag} />{undone && " again"}</>
     ) : "removeTag" in change ? (
       <>took the tag <Untrusted text={change.removeTag} /> off{undone && " again"}</>
+    ) : "whose" in change ? (
+      // Those aren't made together, as far as the timeline knows.
+      <>said whose it is</>
     ) : (
       // What's undone is the opposite of what it's like now.
       <>{undone ? "took back" : "said"} that it {change.known !== undone ? "belongs" : "doesn't belong"} here</>

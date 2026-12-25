@@ -114,59 +114,9 @@ const (
 	ExcludedOther   Reason = "other_address_excluded"
 )
 
-// Reasons are all of them, for those who have to say each in words.
+// Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
 	NotLetIn, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, NotSeen, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther,
-}
-
-// Words says it to people, in a sentence that ends without a period. Empty for Yes.
-func (r Reason) Words() string {
-	return map[Reason]string{
-		NotLetIn:        "no administrator has let in the keys of its eye",
-		Unreachable:     "its eye can't get there",
-		Excluded:        "its address is excluded",
-		Contested:       "two devices have its address, and nobody knows which of them would get the login",
-		ContestedSilent: "two devices had its address before the eye that sweeps its network went silent, and fewer than three sweeps have seen it settled since",
-		NoApprovedMAC:   "no MAC address has been approved for this device yet",
-		OtherMAC:        "another MAC address has its address now instead of an approved one",
-		NotSeen:         "not seen at the moment; read again as soon as it's back",
-		OurOwn:          "its address is that of a computer that an eye or a worker runs on",
-		Virtual:         "its address is a virtual gateway's, which moves from one router to another",
-		Unsettled:       "nobody knows yet which device has its address",
-		TookV3:          "it has taken SNMPv3 before, so it isn't asked over SNMPv2c",
-		NotNamed:        "its address isn't in a management network",
-		OtherLogin:      "its management network doesn't take this login",
-		OtherEye:        "its management network isn't read by this eye",
-		OtherPort:       "in a management network, only port 161 is asked",
-		OldEye:          "its eye is too old for management networks, and has to be upgraded",
-		NotEncrypted:    "in a management network, SNMPv3 has to be encrypted",
-		NotMarked:       "nothing says for sure that it's a switch, a router or an access point, so somebody has to say so",
-		ExcludedOther:   "another of its addresses is excluded, and that means the whole device",
-		V2CWaits:        "SNMPv2c isn't encrypted, so somebody has to say that it may be read",
-	}[r]
-}
-
-// Help is what somebody can do about it, as a request that ends without a period.
-func (r Reason) Help() string {
-	switch r {
-	case Yes:
-		return ""
-	case Contested:
-		return "find out which two devices have the address, and give one of them another — or if they are a failover pair that share the address on purpose, approve both MAC addresses on this page (a pair is only read by an eye in the same network). The login goes out again by itself after that. A device that has once been read over encrypted SNMPv3 is read all the while"
-	case ContestedSilent:
-		return "bring the silent eye back online so three ARP sweeps within 14 days see the address settled, or revoke that eye or change its range, or merge the two devices if they're one (with sweep intervals longer than 7 days, only a person can end the hold)"
-	case NoApprovedMAC:
-		return "approve the device's MAC address on its page once it is seen on the network"
-	case OtherMAC:
-		return "if the hardware was replaced, a stack master changed, or it's a failover pair, approve the new MAC address on its page"
-	case ExcludedOther:
-		return "take the exclusion back, or tick the device in the list of network gear to have it read at this address all the same"
-	case NotSeen:
-		return "wait until an eye attached to its network sees an approved MAC address at this address, check that the switch and that eye are online, or delete that eye's attached range (which asks for your password) if the eye is gone"
-	case Unreachable:
-		return "choose an eye that has a network there"
-	}
-	return "look at the device's settings"
 }
 
 // May says whether the login may be used, and if not, why.

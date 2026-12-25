@@ -49,7 +49,9 @@ name things that are still on their way, such as `search` and `NATS guard`. Then
 | `enrollment` | Whether eyes can get there to renew their access | An eye that can't is cut off within a day. |
 | `NATS access` | The central services' own access, which the role `nats-auth` renews | Look at the log of `nats-auth`. |
 | `eye` | Eyes that are silent, collect nothing, or go by old settings | Look at the log on the eye's host. |
+| `directory` | Whether each [directory](#signing-in-with-a-directory) that people sign in with answers. Without one, there's no such line. | Edit and test it under Settings, Signing in. The owner can sign in with a password meanwhile. |
 | `alerts` | Channels that alerts don't get through to | Test the channel in the web UI. |
+| `network sign-ins` | Servers that reached a limit in the last 24 hours, so that records of [sign-ins](network-signins.md) were skipped. Without that, there's no such line. | Look under Settings, Network sign-ins. |
 | `backup` | When the last backup was made. More than a week is too long. | If a nightly job should make them, look at what it says. See [Backups](#backups). |
 | `vulnerabilities` | Data that's more than 3 days old, or from the future | If it's from the future, a clock was wrong: this machine's, or the one where a bundle was made. |
 
@@ -138,8 +140,13 @@ After that:
 - Eyes and workers carry on by themselves. It can take up to 5 minutes until an eye has its settings
   again.
 - **An eye or a worker that you've removed since the backup is back.** Remove it again. One that you've
-  added since has to enroll again. The same goes for people, and for whoever gets alerts. If it was the
-  wrong backup, restore the right one: whatever is in that comes back by itself, eyes within an hour.
+  added since has to enroll again. The same goes for people, and for whoever gets alerts.
+- **A key that you've revoked since the backup works again**: for lookups, for scripts, and for a server that reports
+  [network sign-ins](network-signins.md). A server that you've deleted since is back too, with its records. So look through the
+  keys under Settings. One that you've made since is gone, and whatever uses it needs a new one.
+- **Network sign-ins from after the backup are missing**, because no server sends them again. The page of a device says so, and
+  so does Settings, with the times.
+- If it was the wrong backup, restore the right one: whatever is in that comes back by itself, eyes within an hour.
 - **Every channel for alerts sends a message**, "Restored from a backup of … This channel works." If one
   doesn't arrive, look at that channel: its password may have changed since the backup. Alerts that were
   on their way at the time of the backup are sent once more.
@@ -308,6 +315,8 @@ On top of that:
   from the limits in the program, and not from measurements.
 - the daily numbers of the trends: less than 0.1 GB, and up to 4 MB in two years for each search that
   you track there. That's worked out from how they're stored, and not measured.
+- who signs in to the network, if a [Windows server](network-signins.md) sends that: about 0.5 GB for 5,000 devices once each account
+  has its last 150 days. The days alone took 0.42 GB, measured with 1.1 million made-up ones.
 - the history of what workers find, which wasn't measured
 - up to 10 GB for the message bus, but only while something is down and messages pile up
 
@@ -321,6 +330,7 @@ Panoptes cleans up by itself:
 | Raw evidence: who was seen where, and when | 14 days |
 | Records of each sweep and each reading of a switch | 14 to 45 days, because they're deleted by the month |
 | On which days each device was there | 90 days |
+| [Who signed in](network-signins.md) on each device to the network | the last 150 days with a sign-in for each account, for as long as the device is there. Refused computer names and computers' own accounts: 90 days. See [whose a device is](whose-devices.md) |
 | When eyes were offline, or lost what they saw | 97 days, so that a day without an eye never looks like one without the device |
 | Events, and the history of addresses, names, services and places | 2 years. Set `PANOPTES_HISTORY_KEPT`. |
 | The list of sent alerts | 90 days. Set `PANOPTES_ALERTS_KEPT_DAYS`. |
@@ -378,7 +388,8 @@ six hours of that UTC day and an eye completed a sweep or a switch or router rea
 network. A skipped address doesn't count. Without a known site and network, the device stays. Check Settings,
 Old devices, before turning deletion on.
 
-`kept_days` and `randomized_days` in the same table say after how many days. They can't be less than 180 and 90.
+`kept_days` and `randomized_days` in the same table say after how many days. They can't be less than 180 and 90. A device also has to have been hidden for
+at least seven days. **Settings > Old devices** shows what would go today, in half a year and in two years, and changes nothing.
 A device stays if somebody has given it a name, notes, tags or a type, has marked it as
 known, has merged it or has set it up differently, and so does one that an alert is about.
 
@@ -496,7 +507,7 @@ OpenLDAP; a real Active Directory and FreeIPA are untested so far.
 4. **Turn it on.** It's on the sign-in page then.
 
 **Somebody who comes for the first time waits,** as with single sign-on, until an administrator gives them a role under
-Settings, People. Whoever has an account here already can switch under Settings, Account.
+Settings, People. Whoever has an account here already can switch under Settings, Your account.
 
 **Roles by group:** a draft can say which groups give which role. Whoever is in one comes in without waiting, and has the highest
 role that their groups give, also through groups in groups (up to five levels in OpenLDAP and FreeIPA). The test finds each group and
@@ -562,11 +573,12 @@ Rules for single people can be stricter, and the test may not see those: allow f
 ## Confirming who you are
 
 Some changes last for longer than a session: a new account, a new password for somebody, or more rights, a
-token for an eye or a worker, a lookup key, another eye for a switch, which gets its credentials, where
+token for an eye or a worker, a key for lookups or scripts, a server that reports [network sign-ins](network-signins.md), another eye for a switch, which gets its login, where
 alerts go, allowing pictures of screens or cameras, linking your own account to a provider, how people sign in, deleting a device,
-the credentials of a login for switches, and having eyes ask a whole network for switches. For these, it isn't enough to be signed in, because a session can be stolen or left open.
+a login for network gear and where it may go, and deciding which device has a switch's address. For these, it isn't enough to be signed in, because a session can be stolen or left open.
 If you haven't signed in within the last ten minutes, the page asks for your password first. Nobody is
-exempt, not even the owner. Whatever only takes something away, such as shutting somebody out, never asks.
+exempt, not even the owner. Whatever only takes something away, such as shutting somebody out, never asks. Deleting
+a server that reports sign-ins does, because all of its records go with it.
 It counts for the browser that you've done it in, and for no other one.
 
 Whoever signs in with a directory enters their password from there. Whoever signs in through a provider does that again there. If the page then says that the provider doesn't
@@ -588,7 +600,7 @@ else is with your account.
 
 Panoptes writes down who changed what, who signed in or tried to, who exported something, and what was
 done with its commands on this host. It's in the table `audit_log`, for two years, and Panoptes itself can't
-change or shorten it. Passwords, credentials and long texts aren't in it, and neither is what somebody
+change or shorten it. Passwords, logins of network gear and long texts aren't in it, and neither is what somebody
 typed who couldn't sign in. Lookups by programs have a log of their own.
 
 If the owner can't sign in any more, or somebody else is to be the owner, this asks for a new password:

@@ -104,10 +104,7 @@ var factsSQL = `
 			WHERE r.org_id = $1 AND r.eye_id = d.poller_eye_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address)) AS attached_poller,
 		-- OtherMAC goes by the address space's bindings regardless of what the polling eye says of itself,
 		-- ignoring bindings whose only source is the switch's own word (snmp_addresses).
-		(SELECT b.mac FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address
-			AND b.closed_at IS NULL AND NOT b.contested AND family(b.ip) = 4 AND b.mac IS NOT NULL
-			AND NOT (jsonb_array_length(b.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))
-			LIMIT 1) AS current_mac,
+		` + CurrentMAC("$1", "d.address_space_id", "d.address") + ` AS current_mac,
 		-- Failover pair: every MAC in the active contest (in addresses.contests and any open binding) is in approved_macs.
 		(s.version <> 'v3' AND cardinality(s.approved_macs) >= 2 AND EXISTS (
 			SELECT 1 FROM addresses n, jsonb_array_elements(n.contests) c, jsonb_array_elements_text(c -> 'macs') AS c_mac
@@ -127,6 +124,15 @@ var factsSQL = `
 	FROM infrastructure_devices d
 	JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
 	WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND ($2 = '' OR d.poller_eye_id = $2) ORDER BY d.infrastructure_device_id COLLATE "C"`
+
+// CurrentMAC is an SQL expression: the MAC address that has an IPv4 address, for SQL expressions of the organization, of its
+// address space and of itself. NULL if nobody has seen one, or several have it. What only a switch says of itself doesn't count.
+func CurrentMAC(org, space, ip string) string {
+	return `(SELECT b.mac FROM bindings b WHERE b.org_id = ` + org + ` AND b.address_space_id = ` + space + ` AND b.ip = ` + ip + `
+			AND b.closed_at IS NULL AND NOT b.contested AND family(b.ip) = 4 AND b.mac IS NOT NULL
+			AND NOT (jsonb_array_length(b.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))
+			LIMIT 1)`
+}
 
 // ExcludesOnly is an SQL condition: the exclusion x is of just this one address, for SQL expressions of its address space
 // and of itself. $1 is the organization. Somebody who excludes a whole network means whoever is in it, and not a router

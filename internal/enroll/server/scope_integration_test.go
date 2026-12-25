@@ -74,7 +74,11 @@ func TestIntegrationWhatConfigsAllow(t *testing.T) {
 	want(none+100, none)
 
 	// An eye from before this was noted down gets it afterwards, for the config that it has now.
+	// It finished enrolling before: only its scope is missing.
 	if _, err := i.DB.App.Exec(t.Context(), `DELETE FROM eye_config_scopes`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i.DB.App.Exec(t.Context(), `UPDATE eyes SET config_incomplete_since = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	f := &server.Finisher{Configs: i.Configs, Pool: i.DB.App, Log: slog.New(slog.DiscardHandler)}

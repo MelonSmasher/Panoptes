@@ -189,6 +189,7 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 		group.Go(func() error { return srv.Serve(ctx, ln) })
 		group.Go(func() error { srv.upkeep(ctx, keep); return nil })
 		group.Go(func() error { srv.maintainNetworkSignIns(ctx); return nil })
+		group.Go(func() error { srv.workOutWhose(ctx); return nil })
 		group.Go(func() error { srv.watchSignIns(ctx); return nil })
 		group.Go(func() error { srv.watchDirectories(ctx); return nil })
 		group.Go(func() error { return newHeartbeats(srv).run(ctx, cfg.NATS) })

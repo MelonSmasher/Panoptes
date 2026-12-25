@@ -293,7 +293,7 @@ var errNothingToScan = refuse(connect.CodeFailedPrecondition, "this device has n
 func (s scanService) ScanNow(ctx context.Context, req *connect.Request[apiv1.ScanNowRequest]) (*connect.Response[apiv1.ScanNowResponse], error) {
 	who, resp := caller(ctx), &apiv1.ScanNowResponse{}
 	var id string
-	err := s.write(ctx, func(tx pgx.Tx) (err error) {
+	err := s.writeAgain(ctx, func(tx pgx.Tx) (err error) {
 		if id, err = resolve(ctx, tx, who.orgID, req.Msg.GetDeviceId()); err != nil {
 			return err
 		}
@@ -331,7 +331,7 @@ func (s scanService) ScanNow(ctx context.Context, req *connect.Request[apiv1.Sca
 func (s scanService) ScanAllPorts(ctx context.Context, req *connect.Request[apiv1.ScanAllPortsRequest]) (*connect.Response[apiv1.ScanAllPortsResponse], error) {
 	who, resp := caller(ctx), &apiv1.ScanAllPortsResponse{}
 	var id string
-	err := s.write(ctx, func(tx pgx.Tx) (err error) {
+	err := s.writeAgain(ctx, func(tx pgx.Tx) (err error) {
 		if id, err = resolve(ctx, tx, who.orgID, req.Msg.GetDeviceId()); err != nil {
 			return err
 		}
@@ -376,7 +376,7 @@ func (s scanService) ScanAllPorts(ctx context.Context, req *connect.Request[apiv
 func (s scanService) AllowAllPorts(ctx context.Context, req *connect.Request[apiv1.AllowAllPortsRequest]) (*connect.Response[apiv1.AllowAllPortsResponse], error) {
 	who := caller(ctx)
 	var id string
-	err := s.write(ctx, func(tx pgx.Tx) (err error) {
+	err := s.writeAgain(ctx, func(tx pgx.Tx) (err error) {
 		if id, err = resolve(ctx, tx, who.orgID, req.Msg.GetDeviceId()); err != nil {
 			return err
 		}
@@ -407,7 +407,7 @@ func (s scanService) AllowAllPorts(ctx context.Context, req *connect.Request[api
 func (s scanService) CancelScan(ctx context.Context, req *connect.Request[apiv1.CancelScanRequest]) (*connect.Response[apiv1.CancelScanResponse], error) {
 	who, resp := caller(ctx), &apiv1.CancelScanResponse{}
 	var id string
-	err := s.write(ctx, func(tx pgx.Tx) (err error) {
+	err := s.writeAgain(ctx, func(tx pgx.Tx) (err error) {
 		if id, err = resolve(ctx, tx, who.orgID, req.Msg.GetDeviceId()); err != nil {
 			return err
 		}
@@ -442,7 +442,7 @@ func (s scanService) UpdateScanSettings(ctx context.Context, req *connect.Reques
 	}
 	settings := scanning.Settings{Off: r.GetOff(), Every: time.Duration(r.GetEveryHours()) * time.Hour, Full: r.GetAllPorts()}
 	var id string
-	err := s.write(ctx, func(tx pgx.Tx) (err error) {
+	err := s.writeAgain(ctx, func(tx pgx.Tx) (err error) {
 		if id, err = resolve(ctx, tx, who.orgID, req.Msg.GetDeviceId()); err != nil {
 			return err
 		}

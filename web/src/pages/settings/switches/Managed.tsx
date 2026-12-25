@@ -38,7 +38,7 @@ export function Managed() {
       intro={
         <>
           {reads && <p>Once you've said which of the gear in a network may be read, what hasn't answered yet or turns up there later is read by itself, if it says for sure what it is and takes SNMPv3. Everything else waits for you.</p>}
-          <p>Once a day, the eyes of a network send each address there one packet without a login, to find out what answers over SNMPv3. {reads && askedSooner} They leave out what's excluded.</p>
+          <p>Once a day, the eyes of a network send each address there one packet without a login, to find out what answers over SNMPv3. {reads && askedSooner} Excluded addresses aren't asked.</p>
         </>
       }
     >
@@ -146,7 +146,7 @@ function Silent({ one }: { one: ManagementNetwork }) {
   const { buttons, panel } = usePanels([{ name: "Start asking", panel: (close) => <StartAsking one={one} close={close} /> }], one.settings.cidr, null, "word");
   return (
     <div className="gear__silent">
-      <p>Nobody is asked there yet, because it was named before Panoptes did that.</p>
+      <p>Nobody is asked there yet, because it was added before Panoptes did that.</p>
       {buttons}
       {panel}
     </div>
@@ -170,7 +170,7 @@ function StartAsking({ one, close }: { one: ManagementNetwork; close: () => void
       }}
     >
       <p>
-        Once a day, {one.eyes.length > 1 ? "each of its eyes" : "its eye"} then sends every address in {one.settings.cidr} one packet without a login, to find out what answers over SNMPv3. {reads && askedSooner} What's excluded is left out.
+        Once a day, {one.eyes.length > 1 ? "each of its eyes" : "its eye"} then sends every address in {one.settings.cidr} one packet without a login, to find out what answers over SNMPv3. {reads && askedSooner} Excluded addresses aren't asked.
       </p>
     </Form>
   );
@@ -187,11 +187,11 @@ function DeleteNetwork({ one, close }: { one: ManagementNetwork; close: () => vo
       onCancel={close}
       submit={async () => {
         await remove();
-        done(`${one.settings.cidr} isn't named any more.`);
+        done(`${one.settings.cidr} isn't in the list any more.`);
         close();
       }}
     >
-      <p>What you've added by hand goes on being read. Everything that's read because of this network stays in the list with its history, and doesn't get the login any more.</p>
+      <p>What's set up by hand goes on being read. Everything that's read because of this network stays in the list with its history, and doesn't get the login any more.</p>
     </Form>
   );
 }

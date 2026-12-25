@@ -190,7 +190,9 @@ func (r *reading) units(rows *envelopev1.SnmpSystemRows) {
 			case isStack, isChassis:
 				chassis = append(chassis, i)
 			case isModule:
-				if l.firstLook || l.strained {
+				// A first look only wants to know which device it is. Later, a list without them would say that they're gone, also
+				// for a device that has a hard time: if there isn't enough of it for all of them, there's no list.
+				if l.firstLook {
 					continue
 				}
 				modules = append(modules, i)

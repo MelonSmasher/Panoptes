@@ -14,6 +14,7 @@ import { Eyes } from "./eyes/Eyes";
 import { Keys } from "./keys/Keys";
 import { ScriptKeys } from "./keys/ScriptKeys";
 import { SignInServers } from "./keys/SignInServers";
+import { WhoseSettings } from "./keys/WhoseSettings";
 import { Macs } from "./macs/Macs";
 import { OldDevices } from "./old/OldDevices";
 import { People } from "./people/People";
@@ -55,6 +56,7 @@ const forAdmins: AreaPart[][] = [
     tags,
     { path: "visitors", name: "Visitors", page: <Visitors /> },
     { path: "sign-in-servers", name: "Network sign-ins", page: <SignInServers /> },
+    { path: "whose", name: "Whose devices are", page: <WhoseSettings /> },
     { path: "old-devices", name: "Old devices", page: <OldDevices /> },
     dhcp,
     { path: "ports", name: "Common ports", page: <Ports /> },

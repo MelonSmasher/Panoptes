@@ -400,15 +400,29 @@ func TestPropertyRowsSurvive(t *testing.T) {
 			device := testDevice()
 			device.MaxRepetitions = 1 + r.IntN(50)
 			s := open(t, device, a)
-			for m, want := range map[envelopev1.Method]proto.Message{
-				envelopev1.Method_METHOD_SNMP_INTERFACES: d.interfaces, envelopev1.Method_METHOD_SNMP_FDB: d.fdb,
-				envelopev1.Method_METHOD_SNMP_NEIGHBORS: d.neighbors, envelopev1.Method_METHOD_SNMP_LLDP: d.lldp,
-				envelopev1.Method_METHOD_SNMP_SYSTEM: d.system,
-			} {
+			// How one went can decide what the next one asks for, so the order comes from the seed as well.
+			type run struct {
+				m    envelopev1.Method
+				want proto.Message
+			}
+			runs := []run{
+				{envelopev1.Method_METHOD_SNMP_INTERFACES, d.interfaces},
+				{envelopev1.Method_METHOD_SNMP_FDB, d.fdb},
+				{envelopev1.Method_METHOD_SNMP_NEIGHBORS, d.neighbors},
+				{envelopev1.Method_METHOD_SNMP_LLDP, d.lldp},
+				{envelopev1.Method_METHOD_SNMP_SYSTEM, d.system},
+			}
+			r.Shuffle(len(runs), func(i, j int) { runs[i], runs[j] = runs[j], runs[i] })
+			for _, x := range runs {
+				m, want := x.m, x.want
 				s.limits.tried = true
 				chunk, _ := s.read(t.Context(), m, standard{}, place{})
-				if len(chunk.Header.Errors) > 0 || !chunk.Header.Complete {
-					t.Errorf("seed %d: %v: complete is %v, with %v", seed, m, chunk.Header.Complete, chunk.Header.Errors)
+				// LLDP-MED only gets a little time. If that isn't enough for a difficult device, the reading says so.
+				errs := slices.DeleteFunc(slices.Clone(chunk.Header.Errors), func(e *envelopev1.SnapshotError) bool {
+					return len(faults) > 0 && e.GetSubject() == lldpXMedRemInventoryTable.name
+				})
+				if len(errs) > 0 || !chunk.Header.Complete {
+					t.Errorf("seed %d: %v: complete is %v, with %v", seed, m, chunk.Header.Complete, errs)
 				}
 				var got proto.Message
 				switch rows := chunk.Rows.(type) {

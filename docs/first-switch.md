@@ -48,12 +48,18 @@ enable lldp ports all
 
 ## 2. Add it to Panoptes
 
-In the web UI, open **Settings > Network gear** as an administrator. Under **Found on your networks** are
-the switches that an eye has heard over LLDP or CDP. Panoptes asks
-them nothing over SNMP until you add one, or name the network that they're managed in under **Where the
-gear is managed**. Then its eyes ask each address there once a day whether it answers, without a login.
-If yours is there, press **Add** next to it, and its name and address are filled in. Otherwise,
-press **Add gear**.
+In the web UI, open **Settings > Network gear** as an administrator. There are two ways, and no switch gets
+a login before you add it yourself:
+
+- **With a single switch, press Add a single one,** next to **In use**. If an eye has heard it over LLDP, CDP or EDP, it's under
+  **Found on your networks** already. Press **Add** there, and its name and address are filled in.
+- **With several, press Add a network.** Choose the network where you open their settings. At home, that's mostly the one that
+  everything is in. Then choose the login that they take, or enter a new one. It has to be SNMPv3 with encryption, and Panoptes can
+  make up the passphrases for you: keep a copy, because it never shows them again. Press **Look for gear there**. The eye
+  sends each address in that network one packet a day, without the login, and asks nothing that's excluded. After some minutes, what
+  it has found is in a list, with **Add** next to each. That fills in the name, the address and the login.
+
+The form has these fields:
 
 - **Address:** where the switch is managed. **Read by** is the eye that asks it, whose host has to
   reach that address.
@@ -62,7 +68,7 @@ press **Add gear**.
 - **SNMPv3** with the user from step 1, and the passphrases. They're kept encrypted, and nobody can read
   them again, not even you.
 - **Login:** the next switch can take the same one. Panoptes offers to share it once two have the same user
-  and passphrases, and under **Logins** you can add one that others take. Then a new passphrase is entered
+  and passphrases, and under **Logins**, at the bottom of the page, you can add one that others take. Then a new passphrase is entered
   once. It asks for your password before a login goes to an address, a port or an eye that's new for it.
 
 The rest is folded away, and the defaults are right for most switches.
@@ -74,14 +80,29 @@ it could read.
 
 - **It doesn't answer:** SNMP is off, the switch doesn't allow the eye's address, or something on the
   way blocks UDP port 161. The eye also needs a way there through an interface that hostguard lists.
-- **It turns down the credentials:** the user's name, a passphrase or a protocol is wrong. The
+- **It refuses the login:** the user's name, a passphrase or a protocol is wrong. The
   message says what to check. If the passphrase is right, try SHA-1 as the protocol for authentication.
 - **It can be read:** *Ports and VLANs*, *What's plugged in where* and *Neighbors that speak LLDP*
   should work on a switch. That the device doesn't have some of the others is normal.
 
-Within a minute, devices are on their ports. Switches that the first one hears over LLDP are now
-among the suggestions. For the first five minutes, a device that moves isn't news: it's in the
+Within a minute, devices are on their ports. Switches that the first one hears over LLDP, CDP or EDP are now
+under **Found on your networks**. For the first five minutes, a device that moves isn't news: it's in the
 events, and there's no alert.
+
+## If its login isn't sent
+
+A login goes to whoever has the address. So as long as it isn't clear that this is the right device, Panoptes
+doesn't send it. **Settings > Network gear** says why, and what helps. This is what's behind it:
+
+| It says | What Panoptes goes by |
+|---|---|
+| Two devices have its address | Two MAC addresses answer for it. Once a device has answered over encrypted SNMPv3, it's read all the while: another one can't answer in its place without the passphrase. For SNMPv2c, somebody can approve both MAC addresses of a pair, up to 8 for a stack. A pair is only read by an eye that's in the same network. |
+| Two devices had its address when an eye went silent | It's clear again after three sweeps within 14 days that find one device there. If an eye sweeps less than every 7 days, that never happens, and somebody has to decide. |
+| No MAC address has been approved, or another one is there | SNMPv2c sends its community string as it is, so it only goes to MAC addresses that somebody has approved. |
+| It isn't seen at the moment | An eye is in the device's network, and doesn't see an approved MAC address there. The eye that reads the device is in another network, and couldn't tell who answers. |
+| Its address is a virtual gateway's | It moves from one router to another, so nobody can say which one would get the login. |
+
+People are told once a login hasn't been sent for 15 minutes. They aren't if somebody has excluded the address.
 
 ## 4. Send us a walk
 

@@ -128,6 +128,9 @@ message Event {
     DiskFilling disk_filling = 138;
     DiskFreed disk_freed = 139;
     RuleMatched rule_matched = 122;
+
+    // From whoever works out whose devices are.
+    DeviceWhoseChanged device_whose_changed = 190;
   }
 }
 
@@ -958,4 +961,16 @@ message VulnEpss {
   uint32 total = 2;
   // From 0 to 1.
   float threshold = 3;
+}
+
+// A device has another owner or main user, or it's known now whose it is. It comes from the sign-ins to the network. What
+// somebody says by hand is a device.updated.
+message DeviceWhoseChanged {
+  // company, personal or unknown. Always set.
+  string ownership = 1;
+  // What it was before. Empty if nothing was known of it at all.
+  string old_ownership = 2;
+  // The account of the owner of a personal device, or of the main user of any other. Empty: nobody is.
+  string account = 3;
+  string old_account = 4;
 }

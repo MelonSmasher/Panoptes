@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { DeviceService, LeftAlone_Why, TimelineEntry_TogetherSchema, type UpdateDevicesRequest } from "../../../gen/panoptes/api/v1/device_pb";
+import { Ownership, WhoseService } from "../../../gen/panoptes/api/v1/whose_pb";
 import { SearchService } from "../../../gen/panoptes/api/v1/search_pb";
 import { manyServer, together } from "./manyServer";
 
@@ -27,6 +28,13 @@ test("asks for a change to many devices, and reads who was left out", async () =
   await api.changeMany(["a"], { known: false });
   expect(asked).toEqual([{ case: "addTag", value: "voip" }, { case: "removeTag", value: "voip" }, { case: "known", value: false }]);
   expect(await api.undoMany("b1")).toEqual({ changed: 2, left: { total: 0, devices: [] } });
+});
+
+test("whose devices are says nothing about who has them", async () => {
+  const asked: unknown[] = [];
+  const api = manyServer(createRouterTransport(({ service }) => service(WhoseService, { setWhose({ deviceIds, ownership, person }) { asked.push([deviceIds, ownership, person]); return { batchId: "b2", changed: 1 }; } })));
+  for (const whose of ["company", "unknown"] as const) await api.changeMany(["a"], { whose });
+  expect(asked).toEqual([[["a"], Ownership.COMPANY, undefined], [["a"], Ownership.UNSPECIFIED, undefined]]);
 });
 
 test("reads what was done to a device together with others", () => {

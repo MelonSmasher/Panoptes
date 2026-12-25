@@ -298,7 +298,7 @@ func (p *plan) unreadable(eyeID string, address netip.Addr, space, spaceName str
 	})
 	switch {
 	case elsewhere >= 0 && attached:
-		return fmt.Sprintf("the host of %s is attached to %s in another address space as well, so nobody can tell which of the two it would send the credentials for %s to", eye.Name, p.ranges[elsewhere].cidr, address)
+		return fmt.Sprintf("the host of %s is attached to %s in another address space as well, so nobody can tell which of the two it would send the login for %s to", eye.Name, p.ranges[elsewhere].cidr, address)
 	case elsewhere >= 0:
 		return fmt.Sprintf("the host of %s is attached to %s in another address space, so it can't reach %s in %s", eye.Name, p.ranges[elsewhere].cidr, address, spaceName)
 	case attached:
@@ -640,6 +640,19 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	return list, nil
 }
 
+// notSent says that a login isn't sent, with why and what helps. Each reason has both, and if one is without, nobody can read less because of that.
+func notSent(why, help string) string {
+	said := "Its login isn't sent"
+	if why != "" {
+		said += ", because " + why
+	}
+	said += "."
+	if help != "" {
+		said += " " + capitalized(help) + "."
+	}
+	return said
+}
+
 // judgeInfrastructure fills in how reading a device goes, by what its eye said last. If its eye isn't given the login, that
 // says more than what the eye makes of it. other says that other hardware has signed at its address.
 func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld mayuse.Reason, other bool) {
@@ -660,39 +673,16 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "Nobody reads it. Choose an eye for that.")
 		return
 	case d.GetAccess() == nil:
-		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "There are no credentials for it yet.")
+		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "There's no login for it yet.")
 		return
 	case withheld == mayuse.Excluded:
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_EXCLUDED, "")
 		return
-	case withheld == mayuse.NoApprovedMAC:
-		d.MacMismatch = true
-		if d.GetCurrentMac() != "" {
-			say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR,
-				"Panoptes keeps its login back until a MAC address is approved for this SNMPv2c device. %s holds its address now; approve it below if that's the device.",
-				d.GetCurrentMac())
-		} else {
-			say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR,
-				"Panoptes keeps its login back until a MAC address is approved for this SNMPv2c device. Nobody has been seen at its address yet; approve its MAC address below once you know it.")
-		}
-		return
-	case withheld == mayuse.OtherMAC:
-		d.MacMismatch = true
-		if len(d.GetApprovedMacs()) > 0 && d.GetCurrentMac() != "" {
-			say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR,
-				"Panoptes keeps its login back, because another MAC address (%s) has its address now instead of the approved %s. If the hardware was replaced, a stack master changed, or it's a virtual address, approve the new MAC address below.",
-				d.GetCurrentMac(), strings.Join(d.GetApprovedMacs(), ", "))
-		} else {
-			say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "Panoptes keeps its login back, because %s. What helps: %s.", withheld.Words(), withheld.Help())
-		}
-		return
-	case withheld == mayuse.Contested && d.GetAccess().GetVersion() == "v2c" && len(d.GetApprovedMacs()) == 0:
-		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR,
-			"Panoptes keeps its login back, because %s. What helps: find out which two devices have the address, and give one of them another — or if they are a failover pair that share the address on purpose, approve both MAC addresses on this page (a pair is only read by an eye in the same network). Then approve its MAC address. A device that has once been read over encrypted SNMPv3 is read all the while.",
-			withheld.Words())
-		return
 	case withheld != mayuse.Yes:
-		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "Panoptes keeps its login back, because %s. What helps: %s.", withheld.Words(), withheld.Help())
+		about := mayuse.About{Record: true, V2C: d.GetAccess().GetVersion() == "v2c", Approved: d.GetApprovedMacs(), Current: d.GetCurrentMac()}
+		// Then approving a MAC address can help, and the page offers that.
+		d.MacMismatch = withheld == mayuse.NoApprovedMAC || withheld == mayuse.OtherMAC || withheld == mayuse.Contested && about.V2C
+		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "%s", notSent(withheld.Because(about), withheld.Help(about)))
 		return
 	}
 	for _, c := range eye.reported.GetCollectors() {
@@ -748,7 +738,7 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 				if _, after, ok := strings.Cut(c.GetMessage(), "("); ok {
 					if raw, _, ok := strings.Cut(after, ")"); ok {
 						say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR,
-							"Two devices are answering for this address at once (%s), so nothing was sent. Check why two devices share this address before approving another MAC.", raw)
+							"Two devices are answering for this address at once (%s), so nothing was sent. Find out why two devices share this address before approving another MAC address.", raw)
 					}
 				}
 			} else if d.CurrentMac == "" || slices.Contains(d.ApprovedMacs, d.CurrentMac) {
@@ -809,7 +799,7 @@ func (s infrastructureService) CreateInfrastructureDevice(ctx context.Context, r
 		return nil, err
 	}
 	if a == nil {
-		return nil, refuse(connect.CodeInvalidArgument, "it needs credentials: a login, an SNMPv3 user, or a community string")
+		return nil, refuse(connect.CodeInvalidArgument, "it needs a login: a shared one, an SNMPv3 user, or a community string")
 	}
 	d.id = db.NewID()
 	resp := &apiv1.CreateInfrastructureDeviceResponse{}
@@ -880,7 +870,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 			return refuse(connect.CodeFailedPrecondition, "%s is out of service; bring it back first", old.GetSettings().GetName())
 		}
 		if a == nil && old.GetAccess() == nil {
-			return refuse(connect.CodeInvalidArgument, "it needs credentials: a login, an SNMPv3 user, or a community string")
+			return refuse(connect.CodeInvalidArgument, "it needs a login: a shared one, an SNMPv3 user, or a community string")
 		}
 		if err := d.place(ctx, tx, who.orgID); err != nil {
 			return err
@@ -904,11 +894,11 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 			return refuse(connect.CodeFailedPrecondition, "other hardware answers at %s now, and what it says would get into the history of %s; enter the address that it has now, or choose no eye for it until it's back", was.GetAddress(), was.GetName())
 		}
 		if a == nil && login == "" && elsewhere {
-			return refuse(connect.CodeInvalidArgument, "the credentials have to be entered again when the address, its address space or the port changes")
+			return refuse(connect.CodeInvalidArgument, "the login has to be entered again when the address, its address space or the port changes")
 		}
 		// Whichever eye reads it gets the credentials. Somebody could have enrolled one of their own. And they
 		// go to whoever is at the address. Without an eye, neither happens. Who enters them knows them already.
-		why := "giving the credentials of a switch to another eye"
+		why := "giving the login of a switch to another eye"
 		if elsewhere || a != nil {
 			why = sendingLogin
 		}
@@ -1197,7 +1187,7 @@ func (s infrastructureService) ApproveInfrastructureMac(ctx context.Context, req
 			return refuse(connect.CodeFailedPrecondition, "%s is out of service; bring it back first", old.GetSettings().GetName())
 		}
 		if old.GetAccess() == nil {
-			return refuse(connect.CodeFailedPrecondition, "there are no credentials for this device yet")
+			return refuse(connect.CodeFailedPrecondition, "there's no login for this device yet")
 		}
 		if slices.Contains(old.GetApprovedMacs(), norm) {
 			resp.Device = old
@@ -1242,7 +1232,7 @@ func (s infrastructureService) RemoveInfrastructureMac(ctx context.Context, req 
 			return refuse(connect.CodeFailedPrecondition, "%s is out of service; bring it back first", old.GetSettings().GetName())
 		}
 		if old.GetAccess() == nil {
-			return refuse(connect.CodeFailedPrecondition, "there are no credentials for this device yet")
+			return refuse(connect.CodeFailedPrecondition, "there's no login for this device yet")
 		}
 		if !slices.Contains(old.GetApprovedMacs(), norm) {
 			resp.Device = old
@@ -1282,7 +1272,7 @@ func (s infrastructureService) ask(ctx context.Context, id, action, wont string,
 	case d.GetPoller() == nil:
 		return nil, refuse(connect.CodeFailedPrecondition, "nobody reads this device; choose an eye for it first")
 	case d.GetAccess() == nil:
-		return nil, refuse(connect.CodeFailedPrecondition, "there are no credentials for this device yet")
+		return nil, refuse(connect.CodeFailedPrecondition, "there's no login for this device yet")
 	}
 	eye, err := s.getEye(ctx, s.pool, orgID, d.GetPoller().GetId())
 	if err != nil {

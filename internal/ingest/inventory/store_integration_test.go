@@ -695,10 +695,10 @@ func TestIntegrationEveryFieldIsStored(t *testing.T) {
 				t.Errorf("%s (-written +read):\n%s", what, diff)
 			}
 		}
-		devices, err := tx.Devices(ctx, org, []identity.MAC{dev.MACs[0].MAC}, []identity.DeviceID{other.ID, "nobody"})
-		same("devices", []identity.Device{dev, other}, devices, err)
 		addrs, err := tx.Addresses(ctx, identity.Keys{Org: org, Addrs: []identity.AddrKey{claimed.Key, key}})
 		same("addresses", []identity.Address{addr, claimed}, addrs, err)
+		devices, err := tx.Devices(ctx, org, []identity.MAC{dev.MACs[0].MAC}, []identity.DeviceID{other.ID, "nobody"})
+		same("devices", []identity.Device{dev, other}, devices, err)
 		long := []identity.AddrSince{{Addr: key, Since: start}}
 		bindings, err := tx.BindingsAt(ctx, long)
 		same("bindings", []identity.Binding{closed, open}, bindings, err)

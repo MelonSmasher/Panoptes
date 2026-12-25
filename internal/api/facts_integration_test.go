@@ -287,3 +287,23 @@ func TestIntegrationSupportEditOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An address of a company that builds for others doesn't say who made the device.
+func TestIntegrationPartBy(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	f.device("acme", "box", "active")
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id, vendor) VALUES ('acme', '00:00:5e:00:53:71', 'box', 'Murata Manufacturing'), ('acme', '00:00:5e:00:53:72', 'box', 'Example Networks')`)
+	d, err := f.as("acme-member").device("box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range d.GetMacs() {
+		got[m.GetVendor()] = m.GetPartBy()
+	}
+	if got["Murata Manufacturing"] != "Murata" || got["Example Networks"] != "" {
+		t.Errorf("the parts are by %v", got)
+	}
+}

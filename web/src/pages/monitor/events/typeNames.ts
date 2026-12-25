@@ -15,6 +15,7 @@ const names: Record<string, string> = {
   "service.opened": "Opened ports",
   "service.closed": "Ports that closed or went silent",
   "device.classified": "Recognized kinds of device",
+  "device.whose_changed": "Another owner or main user",
   "device.updated": "Edits",
   "device.merged": "Merged devices",
   "device.retired": "Devices that were hidden",

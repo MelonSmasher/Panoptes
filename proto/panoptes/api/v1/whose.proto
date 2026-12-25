@@ -1,0 +1,237 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/device.proto";
+import "panoptes/api/v1/search.proto";
+
+// WhoseService says whose a device is and who mainly uses it, going by the sign-ins to the network and by what people say. All
+// of it takes an administrator, as the sign-ins do.
+service WhoseService {
+  rpc GetDeviceWhose(GetDeviceWhoseRequest) returns (GetDeviceWhoseResponse);
+  // SetWhose says it by hand, for up to 1,000 devices: all of them or none. That counts over whatever the sign-ins say, until
+  // somebody takes it back.
+  rpc SetWhose(SetWhoseRequest) returns (SetWhoseResponse);
+  // ListPeople finds accounts that have signed in, for saying who has a device.
+  rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse);
+
+  // GetWhoseSettings has what administrators say about all sign-ins, and what they could look at.
+  rpc GetWhoseSettings(GetWhoseSettingsRequest) returns (GetWhoseSettingsResponse);
+  // MarkPolicy says whether a network policy is for personal devices only. The answers follow within a minute or so, like
+  // those to all of the calls below.
+  rpc MarkPolicy(MarkPolicyRequest) returns (MarkPolicyResponse);
+  // PreviewPolicy says what MarkPolicy would change, without doing it.
+  rpc PreviewPolicy(PreviewPolicyRequest) returns (PreviewPolicyResponse);
+  // AnswerComputers says whether only the company's computers are joined to the domain.
+  rpc AnswerComputers(AnswerComputersRequest) returns (AnswerComputersResponse);
+  // FindAccounts finds any account that has signed in, to leave it out or to have it count again.
+  rpc FindAccounts(FindAccountsRequest) returns (FindAccountsResponse);
+  // MarkAccount says whether an account counts like a person's. One that's left out only counts on devices that nobody else uses.
+  rpc MarkAccount(MarkAccountRequest) returns (MarkAccountResponse);
+  // DismissNames says that the computer's names that some devices gave mean nothing. They aren't offered again.
+  rpc DismissNames(DismissNamesRequest) returns (DismissNamesResponse);
+}
+
+enum Ownership {
+  // By hand, this takes back what was said.
+  OWNERSHIP_UNSPECIFIED = 0;
+  OWNERSHIP_COMPANY = 1;
+  OWNERSHIP_PERSONAL = 2;
+}
+
+message GetDeviceWhoseRequest {
+  string device_id = 1;
+}
+
+message GetDeviceWhoseResponse {
+  enum Use {
+    // Nobody has signed in.
+    USE_UNSPECIFIED = 0;
+    USE_MAIN = 1;
+    // At least 5 days, and nobody has most of them.
+    USE_SHARED = 2;
+    USE_TOO_EARLY = 3;
+    // Several computers sign in on it in turn, so nobody knows who had it when.
+    USE_ADAPTER = 4;
+  }
+  // Unspecified: nobody knows.
+  Ownership ownership = 1;
+  // Set if somebody has said so by hand.
+  ByHand ownership_by_hand = 2;
+  // Who has it, if it's personal, and who mainly uses it otherwise. Empty: nobody in particular, or nobody knows.
+  string person = 3;
+  ByHand person_by_hand = 4;
+  // From here on, it's what the sign-ins say, whatever somebody has said by hand.
+  Use use = 5;
+  // On how many of the last days with a sign-in it was the person that the sign-ins name.
+  uint32 person_days = 6;
+  // How many of those days there are. At most 20.
+  uint32 days = 7;
+  // The day of the last sign-in that counts. The answer is as of then.
+  google.protobuf.Timestamp last_day = 8;
+  // The computer that signed in with its own account last, and the day.
+  string computer = 9;
+  google.protobuf.Timestamp computer_day = 10;
+  // For USE_ADAPTER: how many computers have it in turn.
+  uint32 computers = 11;
+  // Nobody has said yet whether only the company's computers join the domain, so the computer proves nothing.
+  bool computers_unanswered = 12;
+  // Another device where the computer with this one's name has signed in with its own account. They may be one.
+  Named namesake = 13;
+  // For USE_ADAPTER: it may be one computer that was set up again within the last two weeks.
+  bool maybe_set_up_again = 14;
+  // Accounts that have signed in on it and don't count, because somebody has left them out.
+  repeated string left_out = 15;
+  // The sign-ins are being gone through for the first time, after an update. Until that's done, an empty answer means nothing.
+  bool working_out = 16;
+  // Set if something was taken away of who signed in on it: with a sign-in server that was deleted, or because another device had the same
+  // MAC address. Only sign-ins after that count.
+  google.protobuf.Timestamp counts_from = 17;
+  // Set if it would be personal, but for sign-ins that the import didn't store, as for visitors or above a limit. This is when the last one was.
+  google.protobuf.Timestamp not_stored = 18;
+}
+
+message ByHand {
+  // The user. Empty if they're gone.
+  string by = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
+message SetWhoseRequest {
+  // From 1 to 1,000.
+  repeated string device_ids = 1;
+  // Unset: that stays as it is.
+  optional Ownership ownership = 2;
+  // Any name, or an account from ListPeople as it's written there. Unset: that stays as it is. Empty: takes back what was said.
+  optional string person = 3;
+}
+
+message SetWhoseResponse {
+  uint32 changed = 1;
+  uint32 unchanged = 2;
+  LeftAlone left_alone = 3;
+  // For DeviceService.UndoUpdateDevices, if it was for more than one device. Empty if nothing has changed.
+  string batch_id = 4;
+}
+
+message ListPeopleRequest {
+  // A part of the account.
+  string search = 1;
+}
+
+message ListPeopleResponse {
+  // By name, 20 at most.
+  repeated string accounts = 1;
+}
+
+message GetWhoseSettingsRequest {}
+
+message GetWhoseSettingsResponse {
+  repeated SignInPolicy policies = 1;
+  // Whether only the company's computers are joined to the domain. Unset: nobody has answered yet.
+  optional bool only_company_computers = 2;
+  ByHand computers_answered = 3;
+  // How many computers have signed in with their own accounts.
+  uint32 computers = 4;
+  // Accounts that signed in on more than 10 devices within a week, or that somebody has decided about.
+  repeated SignInAccount accounts = 5;
+  // Devices that introduced themselves as a computer of the domain and were refused. Nobody has checked those names. Without
+  // those that somebody has said something about by hand, that are the company's anyway, or whose name was dismissed. 200 at most.
+  repeated Introduced introduced = 6;
+  uint32 introduced_total = 7;
+}
+
+message SignInPolicy {
+  string server_id = 1;
+  string server_name = 2;
+  // Empty if the server didn't say.
+  string policy = 3;
+  bool personal = 4;
+  ByHand marked = 5;
+  // On how many devices people signed in through it in the last 90 days, and how many people.
+  uint32 devices = 6;
+  uint32 people = 7;
+  // Unset if no device is left that somebody has used it on. It's only listed then if it's marked.
+  google.protobuf.Timestamp last_day = 8;
+}
+
+message SignInAccount {
+  // For MarkAccount.
+  string account_id = 1;
+  string account = 2;
+  // On how many devices in the last week.
+  uint32 devices = 3;
+  // A few of them.
+  repeated Named some = 4;
+  // What somebody has decided. Unset: nobody has.
+  optional bool person = 5;
+  ByHand decided = 6;
+}
+
+message Introduced {
+  Named device = 1;
+  // The name that it gave.
+  string computer = 2;
+  google.protobuf.Timestamp last = 3;
+}
+
+message MarkPolicyRequest {
+  string server_id = 1;
+  string policy = 2;
+  bool personal = 3;
+}
+
+message MarkPolicyResponse {}
+
+message PreviewPolicyRequest {
+  string server_id = 1;
+  string policy = 2;
+  bool personal = 3;
+}
+
+message PreviewPolicyResponse {
+  message Kind {
+    // As in Hit.type. Empty if nobody knows.
+    string type = 1;
+    uint32 devices = 2;
+  }
+  // How many devices would be personal, or wouldn't be any more.
+  uint32 devices = 1;
+  // The three kinds with the most of them, those first.
+  repeated Kind kinds = 2;
+}
+
+message FindAccountsRequest {
+  // A part of the account.
+  string search = 1;
+}
+
+message FindAccountsResponse {
+  // By name, 20 at most.
+  repeated SignInAccount accounts = 1;
+}
+
+message DismissNamesRequest {
+  // From 1 to 1,000.
+  repeated string device_ids = 1;
+}
+
+message DismissNamesResponse {
+  uint32 changed = 1;
+}
+
+message AnswerComputersRequest {
+  // Unset: takes the answer back.
+  optional bool only_company = 1;
+}
+
+message AnswerComputersResponse {}
+
+message MarkAccountRequest {
+  string account_id = 1;
+  // Unset: takes back what was decided.
+  optional bool person = 2;
+}
+
+message MarkAccountResponse {}

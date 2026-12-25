@@ -22,12 +22,12 @@ const worker = "Whoever has this token can run a worker, which connects to the d
 
 const login = "The eye that reads a switch gets its login, and sends it to whoever is at that address";
 
-const looking = "The login of a switch is kept back while two devices have its address, and goes out again once nobody looks there as before";
-const settling = "The eye that reads a switch keeps its login back while two devices have the address, and once they're one, it sends it there again";
+const looking = "The login of a switch isn't sent while two devices have its address, and is sent again once nobody looks there as before";
+const settling = "The login of a switch isn't sent while two devices have its address, and once they're one, its eye sends it there again";
 
 /** What can come of a call, which somebody has to know before they go on, and what it does then. */
 const calls: Record<string, [why: string, act: string, then: string]> = {
-  CreateEnrollmentToken: ["An eye that signs up with this token gets the credentials of the switches that it reads", "Make the token", "the token is made"],
+  CreateEnrollmentToken: ["An eye that signs up with this token gets the logins of the switches that it reads", "Make the token", "the token is made"],
   CreateWorker: [worker, "Add the worker", "the worker is added"],
   CreateWorkerToken: [worker, "Make the token", "the token is made"],
   CreateLookupKey: ["A lookup key goes on working after you've signed out, for anybody who has it", "Create the key", "the key is created"],

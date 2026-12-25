@@ -216,12 +216,14 @@ func TestEDPAnywayOrNever(t *testing.T) {
 	}
 }
 
-// Neighbors come and go between two questions. The switch isn't asked for one that it hasn't just listed.
+// Neighbors come and go between two questions. The switch isn't asked for one that it hasn't just listed, and the reader finds
+// out with a single question for each column that's left.
 func TestEDPNeighborsThatLeave(t *testing.T) {
 	t.Parallel()
-	for leavesAfter := range 14 {
+	const neighbors, columns, each = 3, 4, 3 + 1 // a row at a time, and what comes after the last one
+	for leaveAfter := range columns*each + 1 {   // which question of the first round, and with 0, they stay
 		synctest.Test(t, func(t *testing.T) {
-			b, d, a, v := edpBench(t, mends, 3)
+			b, d, a, v := edpBench(t, mends, neighbors)
 			n, listed := 0, map[string]bool{}
 			a.SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
 				if !req.OIDs[0].HasPrefix(allEDP) {
@@ -233,15 +235,25 @@ func TestEDPNeighborsThatLeave(t *testing.T) {
 				for _, one := range r.Vars {
 					listed[one.OID.String()] = true
 				}
-				if n++; n == leavesAfter {
-					go v.Delete(extremeEdpTable.entry.String())
+				if n++; n == leaveAfter { // this answer still has them, and the next one doesn't
+					v.Delete(extremeEdpTable.entry.String())
 				}
 			})
 			b.apply(1, d)
-			time.Sleep(time.Hour)
+			// The rounds begin every 15 minutes, so this is in the middle between the fourth and the fifth.
+			time.Sleep(52 * time.Minute)
 			a.SetFaults()
-			if n > 64 { // four rounds with three neighbors, and the end of each of the four columns
-				t.Errorf("it was asked %d times", n)
+			want := 4 * columns * each
+			if leaveAfter > 0 {
+				column := (leaveAfter + each - 1) / each
+				want = leaveAfter + columns - column
+				if leaveAfter%each != 0 {
+					want++ // it asks for more of this column
+				}
+				want++ // the second round, and after that, it's an hour until the next
+			}
+			if n != want {
+				t.Errorf("they leave after question %d, and it was asked %d times, want %d", leaveAfter, n, want)
 			}
 		})
 	}

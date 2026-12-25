@@ -195,7 +195,7 @@ func TestJudgeInfrastructure(t *testing.T) {
 		collectors int
 	}{
 		"nobody":          {nil, false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "Nobody reads it", 0},
-		"no credentials":  {eye(online, good), true, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "no credentials", 0},
+		"no credentials":  {eye(online, good), true, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "no login", 0},
 		"offline":         {eye(apiv1.EyeState_EYE_STATE_OFFLINE, good, onDevice(snmpSystem, "core", colOK, "")), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "East is offline", 1},
 		"shut out":        {eye(apiv1.EyeState_EYE_STATE_REVOKED, good), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "shut out", 0},
 		"no guard":        {eye(apiv1.EyeState_EYE_STATE_DEGRADED, eyev1.GuardState_GUARD_STATE_STALE, onDevice(snmpSystem, "core", colOK, "")), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "guard", 1},
@@ -224,6 +224,19 @@ func TestJudgeInfrastructure(t *testing.T) {
 		if d.GetState() != tt.want || !strings.Contains(d.GetMessage(), tt.says) || (tt.says == "") != (d.GetMessage() == "") || len(d.GetCollectors()) != tt.collectors {
 			t.Errorf("%s: %v, %q, %d collectors, want %v, something with %q, and %d", what, d.GetState(), d.GetMessage(), len(d.GetCollectors()), tt.want, tt.says, tt.collectors)
 		}
+	}
+}
+
+// A reason that nobody has put into words yet doesn't take the whole list with it.
+func TestAReasonWithoutWords(t *testing.T) {
+	t.Parallel()
+	d := &apiv1.InfrastructureDevice{InfrastructureDeviceId: "core", Access: &apiv1.InfrastructureDevice_Access{Version: "v3"}}
+	judgeInfrastructure(d, &eyeRow{eye: &apiv1.Eye{Name: "East"}, reported: &eyev1.Heartbeat{}}, "something new", false)
+	if d.GetState() != apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR || d.GetMessage() != "Its login isn't sent." {
+		t.Errorf("it's %v: %q", d.GetState(), d.GetMessage())
+	}
+	if got := notSent("its address is excluded", "take the exclusion back"); got != "Its login isn't sent, because its address is excluded. Take the exclusion back." {
+		t.Errorf("with words, it's %q", got)
 	}
 }
 

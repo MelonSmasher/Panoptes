@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useSession } from "../../../auth/SessionGate";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { mostAtOnce } from "../data/many";
@@ -151,6 +152,7 @@ function Further({ choosing: { busy, ids, count, whole, page, all }, hits, devic
 function Actions({ choosing, disabled, hidden, onTag }: { choosing: Choosing; disabled: boolean; hidden: boolean; onTag(what: "add" | "remove", button: HTMLButtonElement): void }) {
   // On a phone, there's only room for the first two.
   const [more, setMore] = useState(false);
+  const admin = useSession().session.role === "admin";
   // If there are more than anybody sees at once, the buttons say so.
   const many = choosing.count > pageSize ? choosing.count.toLocaleString("en") : "";
   return (
@@ -167,6 +169,19 @@ function Actions({ choosing, disabled, hidden, onTag }: { choosing: Choosing; di
       <button className="word choosing__later" type="button" disabled={disabled} onClick={() => void choosing.change({ known: false })}>
         {many ? `${many} don't belong here` : "Doesn't belong here"}
       </button>
+      {admin && (
+        <>
+          <button className="word choosing__later" type="button" disabled={disabled} onClick={() => void choosing.change({ whose: "company" })}>
+            {many ? `${many} are the company's` : "The company's"}
+          </button>
+          <button className="word choosing__later" type="button" disabled={disabled} onClick={() => void choosing.change({ whose: "personal" })}>
+            {many ? `${many} are personal` : "Personal"}
+          </button>
+          <button className="word choosing__later" type="button" disabled={disabled} onClick={() => void choosing.change({ whose: "unknown" })}>
+            {many ? `Leave whose ${many} are to the sign-ins` : "Leave whose it is to the sign-ins"}
+          </button>
+        </>
+      )}
       <button className="word choosing__later" type="button" disabled={disabled} onClick={choosing.clear}>
         Clear
       </button>

@@ -196,8 +196,16 @@ func TestIntegrationPeopleHearOfUnreadSwitches(t *testing.T) {
 	keeps("switch", "contested_address", 600)
 	keeps("router", "", 0)
 	told("the other one", "Router isn't read by East, Router is read, Switch isn't read by East")
+	const sofar = "Router isn't read by East, Router is read, Switch isn't read by East"
+	exec(`UPDATE infrastructure_devices SET displaced_at = now(), by_network = true WHERE infrastructure_device_id = 'switch'`)
+	told("other hardware is there now", sofar)
+	exec(`UPDATE infrastructure_devices SET displaced_at = NULL, by_network = false WHERE infrastructure_device_id = 'switch'`)
+	told("it's the old one again, and still waits", sofar+", Switch isn't read by East")
+	exec(`UPDATE infrastructure_devices SET displaced_at = now(), by_network = true WHERE infrastructure_device_id = 'router'`)
+	keeps("router", "contested_address", 600)
+	told("nobody waits for a login where other hardware is", sofar+", Switch isn't read by East")
 	exec(`UPDATE infrastructure_devices SET poller_eye_id = NULL WHERE infrastructure_device_id = 'switch'`)
-	told("somebody has taken it from its eye", "Router isn't read by East, Router is read, Switch isn't read by East")
+	told("somebody has taken it from its eye", sofar+", Switch isn't read by East")
 }
 
 // While two devices have a switch's address, its login is only for the engine that has signed there. A community string is

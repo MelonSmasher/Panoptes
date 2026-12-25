@@ -77,7 +77,7 @@ export function careOf({ switches, managed, lists, ranges, logins }: Known): Car
       else if (row?.handOverProblem) no(row.handOverProblem);
       // Then the server doesn't say about any of them whether it could be.
       else if (!there.canRead) no(there.cannotRead);
-      else if (!row && there.more > 0) no(`there's more in ${network.settings.cidr} than fits in its list. Name smaller networks`);
+      else if (!row && there.more > 0) no(`there's more in ${network.settings.cidr} than fits in its list. Add smaller networks`);
       else if (!row) no(`it isn't in the list of ${network.settings.cidr} now`);
       // One that the network looks after can say why as well, such as that its login is kept back. Then it isn't read.
       else if (row.state === "read" && row.why && !row.bothAnswer) trying.push({ one, why: row.why });

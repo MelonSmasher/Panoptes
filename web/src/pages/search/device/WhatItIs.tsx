@@ -10,7 +10,7 @@ import { Pivot } from "../parts/Pivot";
 import { allOf, saidOf } from "../parts/said";
 import { Symbol } from "../parts/Symbol";
 import { KindOfDevice, Reasons } from "./KindOfDevice";
-import { Maker, probableMakers, registeredTo } from "./Maker";
+import { Maker, PartBy, partsBy, probableMakers, registeredTo } from "./Maker";
 
 /** Who its MAC addresses are registered to, unless that's its maker. It's often who made its network card, so it goes with the address. */
 export const cardsOf = ({ macs, facts: { maker } }: Device): string[] => registeredTo(macs).filter((name) => !maker || !isMaker(name, maker.value));
@@ -27,6 +27,11 @@ export function WhatItIs({ device }: { device: Device }) {
       {!(maker && maker.value === model?.value) && (maker || probableMakers(device.macs).length > 0) && (
         <Row name="Made by">
           <Maker macs={device.macs} said={maker} />
+        </Row>
+      )}
+      {!maker && !model && probableMakers(device.macs).length === 0 && partsBy(device.macs).length > 0 && (
+        <Row name="Made by">
+          <PartBy names={partsBy(device.macs)} />
         </Row>
       )}
       {model && (

@@ -16,6 +16,7 @@ const actions = [
   "sign_in_draft.created", "sign_in_draft.changed", "sign_in_draft.deleted", "sign_in_draft.tested",
   "channel.created", "channel.changed", "channel.deleted", "channel.tested", "channel.retried", "trigger.changed", "site.created", "site.changed", "site.deleted", "site.common_ports_changed",
   "script_key.created", "script_key.revoked", "script_key.woken",
+  "device.whose_set", "devices.whose_set", "devices.names_dismissed", "signin_policy.marked", "signin_account.marked", "domain_computers.answered",
   "signin_server.created", "signin_server.revoked", "signin_server.deleted",
   "address_space.created", "address_space.changed", "address_space.deleted", "range.created", "range.changed", "range.deleted", "range.every_port_off", "range.every_port_on", "exclusion.created", "exclusion.changed", "exclusion.deleted",
   "dhcp_server.allowed", "dhcp_server.removed",

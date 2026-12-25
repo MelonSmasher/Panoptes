@@ -315,7 +315,7 @@ func TestIntegrationACloneKeepsItsPart(t *testing.T) {
 
 // keep says that a row in there keeps its device, so nothing of one that would go is ever in it.
 func keep(table string) bool {
-	return table == "single_alerts" || table == "single_approvals" || table == "single_values" || table == "device_tags" || table == "device_type_choices" || table == "device_fact_choices" || table == "enrichment_settings" || table == "own_ports" || table == "picture_choices"
+	return table == "single_alerts" || table == "single_approvals" || table == "single_values" || table == "device_tags" || table == "device_type_choices" || table == "device_fact_choices" || table == "device_whose_choices" || table == "enrichment_settings" || table == "own_ports" || table == "picture_choices"
 }
 
 // fill puts a row about a device into every table that has something about devices.
@@ -395,8 +395,9 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"dhcp_servers":             {"eye_id": "east-" + which, "named_by": mac},
 		"infrastructure_claims":    {"mac": mac},
 		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac},
-		"block_harm_events":        {"event_id": "harm-" + which, "device_id": id},
-		"round_finds":              {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
+		"signin_seen": {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
+		"block_harm_events": {"event_id": "harm-" + which, "device_id": id},
+		"round_finds":       {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
 	}
 	for _, s := range Stores {
 		given, ok := rows[s.Table]

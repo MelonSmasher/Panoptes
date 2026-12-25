@@ -25,7 +25,7 @@ const (
 	maxManagementEyes   = 50
 )
 
-var errNoManagementNetwork = refuse(connect.CodeNotFound, "there's no such management network")
+var errNoManagementNetwork = refuse(connect.CodeNotFound, "there's no such network with gear")
 
 // managementNetwork is one, as somebody has entered it.
 type managementNetwork struct {
@@ -45,9 +45,9 @@ func checkManagementNetwork(set *apiv1.ManagementNetworkSettings) (m managementN
 	case p != p.Masked():
 		return bad("%s isn't the start of a network; do you mean %s?", set.GetCidr(), p.Masked())
 	case !p.Addr().Is4():
-		return bad("a management network is an IPv4 network, for now")
+		return bad("a network with gear is an IPv4 one, for now")
 	case p.Bits() < largestManagement:
-		return bad("%s is too large: a management network is a /%d at most, because each of its addresses is asked", p, largestManagement)
+		return bad("%s is too large: a network with gear is a /%d at most, because each of its addresses is asked", p, largestManagement)
 	}
 	if special := neverSwept(p); special != "" {
 		return bad("%s has %s addresses, so no gear is managed there", p, special)
@@ -58,13 +58,13 @@ func checkManagementNetwork(set *apiv1.ManagementNetworkSettings) (m managementN
 	case len(m.logins) == 0:
 		return bad("choose the login that gear there takes")
 	case len(m.logins) > maxManagementLogins:
-		return bad("a management network has %d logins at most, because each of them can be tried on a device", maxManagementLogins)
+		return bad("a network with gear has %d logins at most, because each of them can be tried on a device", maxManagementLogins)
 	case len(slices.Compact(slices.Sorted(slices.Values(m.logins)))) != len(m.logins):
 		return bad("a login is there twice")
 	case len(m.eyes) == 0:
 		return bad("choose the eye that reads gear there")
 	case len(m.eyes) > maxManagementEyes:
-		return bad("a management network has %d eyes at most", maxManagementEyes)
+		return bad("a network with gear has %d eyes at most", maxManagementEyes)
 	case len(slices.Compact(slices.Clone(m.eyes))) != len(m.eyes):
 		return bad("an eye is there twice")
 	}
@@ -118,7 +118,7 @@ func (m *managementNetwork) place(ctx context.Context, tx pgx.Tx, orgID, id stri
 	err = tx.QueryRow(ctx, `SELECT cidr FROM management_networks WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3::cidr AND management_network_id <> $4 ORDER BY cidr LIMIT 1`, orgID, m.space, m.cidr, id).Scan(&other)
 	switch {
 	case err == nil:
-		return refuse(connect.CodeAlreadyExists, "%s overlaps with the management network %s", m.cidr, other)
+		return refuse(connect.CodeAlreadyExists, "%s overlaps with %s, which has been added already", m.cidr, other)
 	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("looking for other management networks: %w", err)
 	}

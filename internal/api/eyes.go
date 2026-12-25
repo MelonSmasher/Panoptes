@@ -124,7 +124,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 }
 
 // unapproved is what an eye's page says if it has keys that no administrator let in.
-const unapproved = "It enrolled again without permission: nobody made a token for the keys that it has now. It gets no credentials of switches. " +
+const unapproved = "It enrolled again without permission: nobody made a token for the keys that it has now. It gets no logins of switches. " +
 	"Revoke it, find out who can write to the database, and then enroll it with a new token."
 
 // tooOld is what an eye's page says if it's offline, and was last heard from before eyes had an account

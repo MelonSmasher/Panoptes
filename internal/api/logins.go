@@ -29,7 +29,7 @@ const sendingLogin = "sending a login where it didn't go before"
 
 // changingLogin is the same for whoever enters other credentials for a login. Whoever has a stolen session could enter some that
 // they know, and everything that takes the login from then on would be sent those.
-const changingLogin = "changing the credentials of a login"
+const changingLogin = "changing a login"
 
 var errNoSuchLogin = refuse(connect.CodeNotFound, "there's no such login")
 
@@ -58,7 +58,7 @@ func (s infrastructureService) lost(err error) error {
 	if s.access.Usable() != nil {
 		return s.noKey(err)
 	}
-	return refuse(connect.CodeFailedPrecondition, "the server can't open these credentials with its key any more; enter them again")
+	return refuse(connect.CodeFailedPrecondition, "the server can't open this login with its key any more; enter it again")
 }
 
 // checkLogin checks what somebody has entered for a login. It returns nil for nil.
@@ -421,7 +421,7 @@ func (s infrastructureService) DeleteSnmpLogin(ctx context.Context, req *connect
 			return fmt.Errorf("looking for networks that take a login: %w", err)
 		}
 		if network != nil {
-			return refuse(connect.CodeFailedPrecondition, "%s can't be deleted while the management network %s takes it; choose another login there first", old.GetName(), network)
+			return refuse(connect.CodeFailedPrecondition, "%s can't be deleted while the network %s takes it; choose another login there first", old.GetName(), network)
 		}
 		// A device that has got its own since, from a version that didn't know about logins, still points here.
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET login_id = NULL, login_copy = NULL WHERE org_id = $1 AND login_id = $2`, who.orgID, id); err != nil {
@@ -482,7 +482,7 @@ func (s infrastructureService) PutSnmpLoginsTogether(ctx context.Context, req *c
 			case shared == nil:
 				shared = &access{credentials: c, version: d.access.GetVersion(), username: d.access.GetUsername(), auth: d.access.GetAuthProtocol(), priv: d.access.GetPrivProtocol()}
 			case !proto.Equal(shared.credentials, c):
-				return refuse(connect.CodeFailedPrecondition, "%s has other credentials than the rest; nothing has been changed", d.GetName())
+				return refuse(connect.CodeFailedPrecondition, "%s has another login than the rest; nothing has been changed", d.GetName())
 			}
 		}
 		if id == "" {

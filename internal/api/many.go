@@ -43,14 +43,22 @@ const (
 	untagged = "untagged"
 	known    = "known"
 	notKnown = "not_known"
+	// saidWhose is about who has them. Its undo gives back what was said before, and isn't one of these.
+	saidWhose = "whose"
 )
 
 // opposite is what undoes a change.
-var opposite = map[string]string{tagged: untagged, untagged: tagged, known: notKnown, notKnown: known}
+var opposite = map[string]string{tagged: untagged, untagged: tagged, known: notKnown, notKnown: known, saidWhose: saidWhose}
 
 // many is a change to many devices.
 type many struct {
 	what, tag string
+	// said is what was said about whose they are, by fact. Undoing that has none.
+	said map[string]string
+	// facts are those that it was about, without what was said.
+	facts []string
+	// apply says it about one of them, or takes it back.
+	apply func(ctx context.Context, tx pgx.Tx, o one, now time.Time) error
 }
 
 func checkMany(r *apiv1.UpdateDevicesRequest) (many, error) {
@@ -60,9 +68,9 @@ func checkMany(r *apiv1.UpdateDevicesRequest) (many, error) {
 	m := many{}
 	switch c := r.GetChange().(type) {
 	case *apiv1.UpdateDevicesRequest_AddTag:
-		m = many{tagged, strings.TrimSpace(c.AddTag)}
+		m = many{what: tagged, tag: strings.TrimSpace(c.AddTag)}
 	case *apiv1.UpdateDevicesRequest_RemoveTag:
-		m = many{untagged, strings.TrimSpace(c.RemoveTag)}
+		m = many{what: untagged, tag: strings.TrimSpace(c.RemoveTag)}
 	case *apiv1.UpdateDevicesRequest_Known:
 		if m.what = notKnown; c.Known {
 			m.what = known
@@ -79,11 +87,14 @@ func checkMany(r *apiv1.UpdateDevicesRequest) (many, error) {
 
 // one is a device in the middle of a change, with its row locked.
 type one struct {
+	org        string
 	id, status string
 	known      bool
 	tags       []string
 	parts      []string // the IDs of what was merged into it, sorted
 	decisions  int      // how often people have said that it's one with another, or two, or took that back
+	fields     []string // what changes, if that isn't the same for all of them
+	before     []byte   // what people had said about whose it is, as JSON
 }
 
 func (o one) has(tag string) bool {
@@ -156,13 +167,14 @@ func (s deviceService) UpdateDevices(ctx context.Context, req *connect.Request[a
 func (s deviceService) UndoUpdateDevices(ctx context.Context, req *connect.Request[apiv1.UndoUpdateDevicesRequest]) (*connect.Response[apiv1.UndoUpdateDevicesResponse], error) {
 	who, id := caller(ctx), req.Msg.GetBatchId()
 	var resp *apiv1.UndoUpdateDevicesResponse
+	var whoseIDs []string
 	err := s.writeAgain(ctx, func(tx pgx.Tx) error {
-		resp = &apiv1.UndoUpdateDevicesResponse{}
+		resp, whoseIDs = &apiv1.UndoUpdateDevicesResponse{}, nil
 		var was many
 		var at time.Time
 		var isUndo, undone bool
-		err := tx.QueryRow(ctx, `SELECT what, tag, made_at, undoes IS NOT NULL FROM device_batches WHERE org_id = $1 AND batch_id = $2`, who.orgID, id).
-			Scan(&was.what, &was.tag, &at, &isUndo)
+		err := tx.QueryRow(ctx, `SELECT what, tag, facts, made_at, undoes IS NOT NULL FROM device_batches WHERE org_id = $1 AND batch_id = $2`, who.orgID, id).
+			Scan(&was.what, &was.tag, &was.facts, &at, &isUndo)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return refuse(connect.CodeNotFound, "there's no such change")
@@ -170,18 +182,21 @@ func (s deviceService) UndoUpdateDevices(ctx context.Context, req *connect.Reque
 			return fmt.Errorf("looking up a change to many devices: %w", err)
 		case isUndo:
 			return refuse(connect.CodeFailedPrecondition, "that took something back, and can't be taken back itself")
+		case was.what == saidWhose && !who.may(admins):
+			return refuse(connect.CodePermissionDenied, "whose devices are takes an administrator")
 		case s.now().Sub(at) > undoFor:
 			return refuse(connect.CodeFailedPrecondition, "that's more than %d days ago, so it can't be taken back any more", undoFor/(24*time.Hour))
 		}
 		type before struct {
 			tags, parts []string
 			decisions   int
+			choices     []byte
 		}
 		then := map[string]before{}
-		rows, _ := tx.Query(ctx, `SELECT device_id, tags, parts, decisions FROM device_batch_changes WHERE org_id = $1 AND batch_id = $2 AND NOT already`, who.orgID, id)
+		rows, _ := tx.Query(ctx, `SELECT device_id, tags, parts, decisions, before FROM device_batch_changes WHERE org_id = $1 AND batch_id = $2 AND NOT already`, who.orgID, id)
 		var device string
 		var b before
-		if _, err := pgx.ForEachRow(rows, []any{&device, &b.tags, &b.parts, &b.decisions}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&device, &b.tags, &b.parts, &b.decisions, &b.choices}, func() error {
 			then[device] = b
 			b = before{}
 			return nil
@@ -204,7 +219,10 @@ func (s deviceService) UndoUpdateDevices(ctx context.Context, req *connect.Reque
 		if err != nil {
 			return err
 		}
-		m := many{opposite[was.what], was.tag}
+		m := many{what: opposite[was.what], tag: was.tag}
+		if was.what == saidWhose {
+			m.apply = sayAgain
+		}
 		left := alone{}
 		for device := range then {
 			left[device] = apiv1.LeftAlone_WHY_GONE
@@ -226,6 +244,9 @@ func (s deviceService) UndoUpdateDevices(ctx context.Context, req *connect.Reque
 			case m.what == tagged && len(o.tags)+len(b.tags) > maxTags:
 				left[o.id] = apiv1.LeftAlone_WHY_TOO_MANY_TAGS
 			default:
+				if o.org, o.before = who.orgID, b.choices; was.what == saidWhose {
+					o.fields = was.facts
+				}
 				change = append(change, o)
 				if len(b.tags) > 0 {
 					tags[o.id] = b.tags
@@ -239,12 +260,18 @@ func (s deviceService) UndoUpdateDevices(ctx context.Context, req *connect.Reque
 		if len(change) == 0 {
 			return refuse(connect.CodeFailedPrecondition, "nothing was taken back: since then, all of these devices were changed, merged, split or hidden, or somebody has said the same of them again")
 		}
+		if was.what == saidWhose {
+			for _, o := range change {
+				whoseIDs = append(whoseIDs, o.id)
+			}
+		}
 		_, err = s.changeMany(ctx, tx, who, m, change, nil, tags, id)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.whoseNow(ctx, who.orgID, whoseIDs)
 	return connect.NewResponse(resp), nil
 }
 
@@ -253,19 +280,22 @@ func (s deviceService) UndoUpdateDevices(ctx context.Context, req *connect.Reque
 // it would be their word. If that was taken back, nobody has said it any more.
 func touchedSince(ctx context.Context, tx pgx.Tx, orgID, batch string, was many) (touched, again map[string]bool, err error) {
 	touched, again = map[string]bool{}, map[string]bool{}
-	about := []string{known, notKnown}
-	if was.tag != "" {
-		about = []string{tagged, untagged}
+	about, fields := []string{known, notKnown}, []string{"known"}
+	switch {
+	case was.tag != "":
+		about, fields = []string{tagged, untagged}, []string{"tags"}
+	case was.what == saidWhose:
+		about, fields = []string{saidWhose}, was.facts
 	}
 	rows, _ := tx.Query(ctx, `
 		SELECT e.device_id, false, '' FROM device_batch_changes c JOIN device_edits o USING (org_id, device_id) JOIN device_edits e USING (org_id, device_id)
 		WHERE c.org_id = $1 AND c.batch_id = $2 AND NOT c.already AND o.batch_id = $2 AND e.seq > o.seq
-			AND CASE WHEN $3 = '' THEN 'known' = ANY(e.fields) ELSE 'tags' = ANY(e.fields) AND coalesce($3 = ANY(e.tags), true) END
+			AND e.fields && $5 AND ($3 = '' OR coalesce($3 = ANY(e.tags), true))
 		UNION ALL
 		SELECT c.device_id, true, b.tag FROM device_batch_changes c JOIN device_batch_changes l USING (org_id, device_id) JOIN device_batches b ON b.org_id = l.org_id AND b.batch_id = l.batch_id
-		WHERE c.org_id = $1 AND c.batch_id = $2 AND NOT c.already AND l.already AND l.seq > c.seq AND b.what = ANY($4)
+		WHERE c.org_id = $1 AND c.batch_id = $2 AND NOT c.already AND l.already AND l.seq > c.seq AND b.what = ANY($4) AND l.said IS NOT DISTINCT FROM c.said
 			AND NOT EXISTS (SELECT 1 FROM device_batches u WHERE u.org_id = l.org_id AND u.undoes = l.batch_id)`,
-		orgID, batch, foldTag(was.tag), about)
+		orgID, batch, foldTag(was.tag), about, fields)
 	var id, tag string
 	var already bool
 	if _, err := pgx.ForEachRow(rows, []any{&id, &already, &tag}, func() error {
@@ -357,9 +387,17 @@ func (s *Server) changeMany(ctx context.Context, tx pgx.Tx, who user, m many, li
 	now, batch := s.now().UTC().Truncate(time.Microsecond), db.NewID() // that's as exact as the database is
 	var out outbox.Batch
 	var ids, events, tagOf, tag []string
-	var partOf, part []string
+	var partOf, part, fields []string
+	var before []*string
 	var decisions []int
+	field := map[string]string{known: "known", notKnown: "known", tagged: "tags", untagged: "tags"}[m.what]
 	for _, o := range list {
+		fields = append(fields, cmp.Or(strings.Join(o.fields, " "), field))
+		var was *string
+		if o.before != nil {
+			was = new(string(o.before))
+		}
+		before = append(before, was)
 		ids, events = append(ids, o.id), append(events, db.NewID())
 		decisions = append(decisions, o.decisions)
 		for _, p := range o.parts {
@@ -370,8 +408,12 @@ func (s *Server) changeMany(ctx context.Context, tx pgx.Tx, who user, m many, li
 		}
 		out.IndexDevice(who.orgID, o.id)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO device_batches (org_id, batch_id, user_id, made_at, what, tag, devices, undoes) VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''))`,
-		who.orgID, batch, who.id, now, m.what, m.tag, len(ids), undoes); err != nil {
+	var about []string
+	if m.said != nil {
+		about = slices.Sorted(maps.Keys(m.said))
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO device_batches (org_id, batch_id, user_id, made_at, what, tag, devices, undoes, facts) VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9)`,
+		who.orgID, batch, who.id, now, m.what, m.tag, len(ids), undoes, about); err != nil {
 		return "", fmt.Errorf("noting a change to many devices: %w", err)
 	}
 	if len(already) > 0 {
@@ -379,7 +421,7 @@ func (s *Server) changeMany(ctx context.Context, tx pgx.Tx, who user, m many, li
 		for _, o := range already {
 			same = append(same, o.id)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO device_batch_changes (org_id, batch_id, device_id, parts, decisions, already) SELECT $1, $2, id, '{}', 0, true FROM unnest($3::text[]) id`, who.orgID, batch, same); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO device_batch_changes (org_id, batch_id, device_id, parts, decisions, already, said) SELECT $1, $2, id, '{}', 0, true, $4 FROM unnest($3::text[]) id`, who.orgID, batch, same, m.said); err != nil {
 			return "", fmt.Errorf("noting what was like that already: %w", err)
 		}
 	}
@@ -387,12 +429,12 @@ func (s *Server) changeMany(ctx context.Context, tx pgx.Tx, who user, m many, li
 		leaveOut(ctx) // nothing is different
 		return "", s.mayChange(ctx, len(already))
 	}
-	field, change := "known", ""
+	change := ""
 	switch m.what {
 	case tagged:
-		field, change = "tags", `INSERT INTO device_tags (org_id, device_id, tag, created_at) SELECT $1, device_id, tag, $4 FROM unnest($2::text[], $3::text[]) AS x (device_id, tag)`
+		change = `INSERT INTO device_tags (org_id, device_id, tag, created_at) SELECT $1, device_id, tag, $4 FROM unnest($2::text[], $3::text[]) AS x (device_id, tag)`
 	case untagged:
-		field, change = "tags", `DELETE FROM device_tags t USING unnest($2::text[], $3::text[]) AS x (device_id, tag)
+		change = `DELETE FROM device_tags t USING unnest($2::text[], $3::text[]) AS x (device_id, tag)
 			WHERE t.org_id = $1 AND t.device_id = x.device_id AND t.tag = x.tag AND $4::timestamptz IS NOT NULL`
 	}
 	if change != "" {
@@ -400,25 +442,38 @@ func (s *Server) changeMany(ctx context.Context, tx pgx.Tx, who user, m many, li
 			return "", fmt.Errorf("changing the tags of devices: %w", err)
 		}
 	}
+	if m.apply != nil {
+		for _, o := range list {
+			if err := m.apply(ctx, tx, o, now); err != nil {
+				return "", err
+			}
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE devices SET version = version + 1, known = CASE $3 WHEN 'known' THEN true WHEN 'not_known' THEN false ELSE known END
 		WHERE org_id = $1 AND device_id = ANY($2)`, who.orgID, ids, m.what); err != nil {
 		return "", fmt.Errorf("changing devices: %w", err)
 	}
 	if undoes == "" {
-		if _, err := tx.Exec(ctx, `INSERT INTO device_batch_changes (org_id, batch_id, device_id, tags, parts, decisions)
+		if _, err := tx.Exec(ctx, `INSERT INTO device_batch_changes (org_id, batch_id, device_id, tags, parts, decisions, before, said)
 			SELECT $1, $2, x.device_id, ARRAY(SELECT t.tag FROM unnest($5::text[], $6::text[]) AS t (device_id, tag) WHERE t.device_id = x.device_id),
-				ARRAY(SELECT p.part FROM unnest($7::text[], $8::text[]) AS p (device_id, part) WHERE p.device_id = x.device_id ORDER BY p.part COLLATE "C"), x.decisions
-			FROM unnest($3::text[], $4::integer[]) AS x (device_id, decisions)`, who.orgID, batch, ids, decisions, tagOf, tag, partOf, part); err != nil {
+				ARRAY(SELECT p.part FROM unnest($7::text[], $8::text[]) AS p (device_id, part) WHERE p.device_id = x.device_id ORDER BY p.part COLLATE "C"), x.decisions, x.before, $10
+			FROM unnest($3::text[], $4::integer[], $9::jsonb[]) AS x (device_id, decisions, before)`, who.orgID, batch, ids, decisions, tagOf, tag, partOf, part, before, m.said); err != nil {
 			return "", fmt.Errorf("noting what was changed: %w", err)
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO device_edits (org_id, event_id, device_id, user_id, edited_at, fields, batch_id, tags)
-		SELECT $1, event_id, device_id, $4, $5, ARRAY[$6::text], $7, CASE WHEN $8 <> '' THEN ARRAY[$8] END FROM unnest($2::text[], $3::text[]) AS x (event_id, device_id)`,
-		who.orgID, events, ids, who.id, now, field, batch, foldTag(m.tag)); err != nil {
+		SELECT $1, event_id, device_id, $4, $5, string_to_array(fields, ' '), $7, CASE WHEN $8 <> '' THEN ARRAY[$8] END FROM unnest($2::text[], $3::text[], $6::text[]) AS x (event_id, device_id, fields)`,
+		who.orgID, events, ids, who.id, now, fields, batch, foldTag(m.tag)); err != nil {
 		return "", fmt.Errorf("recording an edit: %w", err)
 	}
 	action, object := "devices."+m.what, batch
 	details := facts{"devices": number(len(ids))}
+	if m.what == saidWhose {
+		action = "devices.whose_set"
+		for fact, value := range m.said {
+			details[fact] = value
+		}
+	}
 	if undoes != "" {
 		action, object = "devices.change_undone", undoes
 		details["was"] = opposite[m.what]

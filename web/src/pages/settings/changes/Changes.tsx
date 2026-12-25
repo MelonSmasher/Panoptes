@@ -161,7 +161,7 @@ function Row({ entry, onObject, onUndone }: { entry: ChangeEntry; onObject(): vo
       ) : (
         details.length > 0 && <p className="changes__details quiet">{list}</p>
       )}
-      {kindOf(entry.action) === "devices" && entry.action !== "devices.change_undone" && <Undo entry={entry} onUndone={onUndone} />}
+      {kindOf(entry.action) === "devices" && !["devices.change_undone", "devices.names_dismissed"].includes(entry.action) && <Undo entry={entry} onUndone={onUndone} />}
     </LogRow>
   );
 }

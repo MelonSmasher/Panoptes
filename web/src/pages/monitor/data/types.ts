@@ -5,6 +5,7 @@ import type { PageChange } from "../../search/parts/PageChange";
 import type { Move, PortRef } from "../../search/data/network";
 import type { Named } from "../../search/data/types";
 import type { Contest, VirtualGateway } from "../../search/parts/contest";
+import type { WhoseChange } from "../../search/parts/WhoseNow";
 
 export type { Named };
 
@@ -118,6 +119,8 @@ export type EventDetail =
    * so. The old one is empty if nobody had known, and the new one if nobody knows any more.
    */
   | { kind: "classified"; from: string; to: string }
+  /** Going by who signs in to the network. */
+  | ({ kind: "whose" } & WhoseChange)
   /** The network is empty if it's not known. */
   /** Allowed: somebody has said since that it belongs there. */
   | { kind: "rogue_dhcp"; server: string; eye: Named; interface: string; cidr: string; allowed: boolean }

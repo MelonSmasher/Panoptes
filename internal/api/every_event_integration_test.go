@@ -31,7 +31,7 @@ func TestIntegrationEveryTypeOfEvent(t *testing.T) {
 	f := newFixture(t)
 	f.networks()
 	f.device("acme", "dev", "active")
-	b := f.as("acme-member")
+	b := f.as("acme-admin") // nobody else gets all of them
 
 	inTimeline := map[int64]string{} // the types that the timeline has words for, by when they happened
 	fields := (&eventsv1.Event{}).ProtoReflect().Descriptor().Oneofs().ByName("detail").Fields()

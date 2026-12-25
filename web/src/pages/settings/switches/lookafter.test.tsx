@@ -150,7 +150,7 @@ test("if another window names the network at the same moment, that one is used",
   const readGear = vi.fn(sample.readGear);
   const createManagementNetwork = vi.fn(async (settings: Parameters<typeof sample.createManagementNetwork>[0]): Promise<never> => {
     await sample.createManagementNetwork(settings);
-    throw new ConnectError(`${settings.cidr} overlaps with the management network ${settings.cidr}`, Code.FailedPrecondition);
+    throw new ConnectError(`${settings.cidr} overlaps with ${settings.cidr}, which has been added already`, Code.FailedPrecondition);
   });
   renderSettings(at, { api: { ...sample, createManagementNetwork, readGear } });
   await user.click(await screen.findByRole("button", { name: "Let Panoptes look after these 6" }));
@@ -348,7 +348,7 @@ test("logins that can be guessed take a tick, once the server has said which", a
   await user.click(await screen.findByRole("button", { name: "Let Panoptes look after these 6" }));
   const office = await screen.findByRole("region", { name: "192.0.2.0/24" });
   expect(readGear).toHaveBeenCalledTimes(1);
-  await user.click(within(office).getByRole("checkbox", { name: "I know that it can be guessed" }));
+  await user.click(within(office).getByRole("checkbox", { name: "I know that a passphrase under 16 characters can be guessed" }));
   await user.click(within(office).getByRole("button", { name: "Let Panoptes look after them" }));
   await screen.findByRole("heading", { name: "Panoptes looks after them now" });
   await waitFor(() => expect(readGear).toHaveBeenCalledTimes(2));

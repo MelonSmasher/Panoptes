@@ -126,6 +126,11 @@ var rowsOfChanges = map[string]string{
 	"EyeService/RevokeEnrollmentToken":                      `enrollment_token.revoked enrollment_token {token} "" {}`,
 	"EyeService/RevokeEye":                                  `eye.revoked eye east "Orient" {}`,
 	"LookupKeyService/RevokeLookupKey":                      `lookup_key.revoked lookup_key {key} "DNS" {}`,
+	"WhoseService/SetWhose":                                 `device.whose_set device dev "Till" {"person": ["", "Room 12"], "ownership": ["", "company"]}`,
+	"WhoseService/MarkPolicy":                               `signin_policy.marked signin_policy {nps} "Own" {"server": ["", "West"], "personal": ["no", "yes"]}`,
+	"WhoseService/DismissNames":                             `devices.names_dismissed devices dev "" {"devices": "1"}`,
+	"WhoseService/AnswerComputers":                          `domain_computers.answered domain_computers acme "Computers of the domain" {"only_company": ["", "yes"]}`,
+	"WhoseService/MarkAccount":                              `signin_account.marked signin_account S-1-5-21-1-2-3-9 "EXAMPLE\copier" {"person": ["", "no"]}`,
 	"NetworkSignInService/CreateSignInServer":               `signin_server.created signin_server * "East" {}`,
 	"NetworkSignInService/DeleteSignInServer":               `signin_server.deleted signin_server {npsDelete} "North" {}`,
 	"NetworkSignInService/RevokeSignInServer":               `signin_server.revoked signin_server {nps} "West" {}`,
@@ -199,6 +204,7 @@ var inTheLog = []string{
 	"OidcSettings.issuer", "OidcSettings.client_id", "OidcSettings.hosts", "OidcSettings.scopes", "OidcSettings.groups_claim", "OidcSettings.domain", // where people come from, and none of it is a secret
 	"LdapGroup.name", // who is let in by which group
 	"CreateSignInServerRequest.name",
+	"SetWhoseRequest.person", "MarkPolicyRequest.policy",
 	"ManagementNetworkSettings.cidr",
 	"AddMacConventionRequest.prefix", "RemoveMacConventionRequest.prefix", // hexadecimal digits
 	"AddOwnedNetworkRequest.cidr", "RemoveOwnedNetworkRequest.cidr", "DismissRangeOfferRequest.cidr", "RestoreRangeOfferRequest.cidr", "AlertRuleSettings.name", "ChannelSettings.name", "CreateAddressSpaceRequest.name", "UpdateAddressSpaceRequest.name",

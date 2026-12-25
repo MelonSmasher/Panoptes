@@ -63,6 +63,7 @@ Early development. There are no releases yet, and things still change. `deploy/c
 - [Keeping it running](docs/operations.md): backups, upgrades, disk space
 - [Signing in with Entra ID, Google or Keycloak](docs/single-sign-on.md)
 - [Asking it from a script](docs/scripts.md)
+- [Who signed in with which device](docs/network-signins.md), from Windows servers with NPS
 - [Coming from NetDisco](docs/netdisco.md)
 
 ## Working on it

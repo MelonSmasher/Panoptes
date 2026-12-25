@@ -19,6 +19,7 @@ const maybeKept = `(
 	UNION ALL SELECT p.id FROM (
 		SELECT device_id FROM device_type_choices WHERE org_id = $1
 		UNION ALL SELECT device_id FROM device_fact_choices WHERE org_id = $1
+		UNION ALL SELECT device_id FROM device_whose_choices WHERE org_id = $1
 		UNION ALL SELECT device_id FROM enrichment_settings WHERE org_id = $1
 		UNION ALL SELECT device_id FROM own_ports WHERE org_id = $1
 		UNION ALL SELECT device_id FROM picture_choices WHERE org_id = $1

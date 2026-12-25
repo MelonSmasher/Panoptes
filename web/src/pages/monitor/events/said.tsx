@@ -11,6 +11,7 @@ import { kindName } from "../../search/parts/names";
 import { Pivot } from "../../search/parts/Pivot";
 import { contestOf, gatewayName, type Piece } from "../../search/parts/contest";
 import { moved, Port } from "../../search/parts/ports";
+import { WhoseNow } from "../../search/parts/WhoseNow";
 import type { EventDetail, Event, EyesDetail, Named, Overrun } from "../data/types";
 import { disk } from "./disks";
 import { certChanged, certExpiring, hostkeyChanged, ruleMatched, serviceSentence } from "./services";
@@ -40,6 +41,8 @@ const editNames: Record<string, string> = {
   notes: "its notes",
   known: "whether it's supposed to be there",
   type: "what kind of device it is",
+  ownership: "whose it is",
+  person: "who has it",
 };
 
 const eyeOf = (eye: Named) => <Pivots filter="eye" of={[eye]} />;
@@ -119,6 +122,8 @@ export function said({ type, device, site, detail }: Event): Said {
       };
     case "classified":
       return { who, what: classified(detail) };
+    case "whose":
+      return { who, what: <WhoseNow {...detail} /> };
     case "rogue_dhcp":
       return {
         who: <DhcpServerName server={detail.server} />,
@@ -295,7 +300,7 @@ export function said({ type, device, site, detail }: Event): Said {
     case "unread":
       return {
         who: <Untrusted text={detail.switch.name || detail.switch.id} />,
-        what: detail.why ? `Isn't read at the moment, because ${detail.why}` : "Is read again",
+        what: detail.why ? `Isn't read now, because ${detail.why}` : "Is read again",
       };
     case "suspended":
       return {
@@ -364,7 +369,7 @@ const plain: Record<string, string> = {
 };
 
 const copied = "Two machines use its keys: somebody has copied its machine, or stolen them. Only one of the two hears of each change";
-const unapproved = "Got new keys without an administrator's token. Nobody let it in, so it gets no credentials of switches";
+const unapproved = "Got new keys without an administrator's token. Nobody let it in, so it gets no logins of switches";
 
 /** Whether it was worked out or somebody said so isn't known here. That's an edit, with an entry of its own. */
 export function classified({ from, to }: { from: string; to: string }): ReactNode {

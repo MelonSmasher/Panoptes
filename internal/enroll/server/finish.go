@@ -26,11 +26,24 @@ const (
 )
 
 // markIncomplete notes whether an eye's newest config lacks credentials, in the transaction that
-// writes it. If it does, whoever listens hears of it once that's committed.
-func markIncomplete(ctx context.Context, tx pgx.Tx, orgID, eyeID string, incomplete bool) error {
-	if _, err := tx.Exec(ctx, `
-		UPDATE eyes SET config_incomplete_since = CASE WHEN $3 THEN now() END
-		WHERE org_id = $1 AND eye_id = $2 AND (config_incomplete_since IS NOT NULL) <> $3`, orgID, eyeID, incomplete); err != nil {
+// writes it. If it does, whoever listens hears of it once that's committed. When clearEnrollment is
+// false, an eye whose config_incomplete_since still marks its enrollment (equal to enrolledAt)
+// stays marked so Finisher still creates its NATS config consumer.
+func markIncomplete(ctx context.Context, tx pgx.Tx, orgID, eyeID string, incomplete bool, enrolledAt time.Time, clearEnrollment bool) error {
+	var err error
+	switch {
+	case incomplete:
+		if enrolledAt.IsZero() {
+			_, err = tx.Exec(ctx, `UPDATE eyes SET config_incomplete_since = now() WHERE org_id = $1 AND eye_id = $2 AND config_incomplete_since IS NULL`, orgID, eyeID)
+		} else {
+			_, err = tx.Exec(ctx, `UPDATE eyes SET config_incomplete_since = greatest(now(), $3::timestamptz + interval '1 microsecond') WHERE org_id = $1 AND eye_id = $2 AND config_incomplete_since IS NULL`, orgID, eyeID, enrolledAt)
+		}
+	case clearEnrollment || enrolledAt.IsZero():
+		_, err = tx.Exec(ctx, `UPDATE eyes SET config_incomplete_since = NULL WHERE org_id = $1 AND eye_id = $2 AND config_incomplete_since IS NOT NULL`, orgID, eyeID)
+	default:
+		_, err = tx.Exec(ctx, `UPDATE eyes SET config_incomplete_since = NULL WHERE org_id = $1 AND eye_id = $2 AND config_incomplete_since IS NOT NULL AND config_incomplete_since IS DISTINCT FROM $3`, orgID, eyeID, enrolledAt)
+	}
+	if err != nil {
 		return fmt.Errorf("enroll: noting whether the config of eye %s is complete: %w", eyeID, err)
 	}
 	if !incomplete {
@@ -185,11 +198,11 @@ func (f *Finisher) finish(ctx context.Context, orgID, eyeID string) (version uin
 		if !still {
 			return nil // somebody else was faster
 		}
-		version, err = f.Configs.Write(ctx, tx, orgID, eyeID, 0)
+		version, err = f.Configs.write(ctx, tx, orgID, eyeID, 0, true)
 		if errors.Is(err, ErrNotEnrolled) {
 			// It was shut out before anyone got to it. It gets a config when it enrolls again.
 			version = 0
-			return markIncomplete(ctx, tx, orgID, eyeID, false)
+			return markIncomplete(ctx, tx, orgID, eyeID, false, time.Time{}, true)
 		}
 		return err
 	})

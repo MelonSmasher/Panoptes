@@ -335,6 +335,60 @@ func TestIntegrationFinisherMakesTheConsumer(t *testing.T) {
 	}
 }
 
+// A setting change that writes a newly enrolled eye's first config before Finisher runs must not
+// prevent Finisher from creating the eye's NATS config consumer.
+func TestIntegrationSettingChangeBeforeFinishStillMakesConsumer(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	i.SetAPI(false)
+	eye, err := enrollWith(t, dial(t, i), newKeys(t).request(t, i.Token(t, server.TokenRequest{SiteID: "hq"}), "East"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eyeID := eye.GetEyeId()
+
+	// Setting changes (with or without Secrets) running Configs.Write before Finisher must not
+	// clear the enrollment mark, even when several happen back to back.
+	addDevices(t, i, server.NewDeviceSecrets(enrolltest.Secrets(t)), eyeID)
+	for _, cfg := range []server.Configs{i.Configs, {Key: i.Configs.Key}, i.Configs} {
+		i.Tx(t, func(tx pgx.Tx) error {
+			_, err := cfg.Write(t.Context(), tx, "acme", eyeID, 0)
+			return err
+		})
+		if !incomplete(t, i, eyeID) {
+			t.Fatal("Configs.Write cleared enrollment incompleteness before Finisher ran")
+		}
+	}
+
+	bus := natstest.Start(t)
+	owner, err := jetstream.New(bus.Service(t, permissions.Relay))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := relay.EnsureEyeConfigBucket(t.Context(), owner, 1); err != nil {
+		t.Fatal(err)
+	}
+	api, err := jetstream.New(bus.Service(t, permissions.API))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	f := &server.Finisher{Configs: i.Configs, Pool: i.DB.App, Log: log, Consumers: &server.Consumers{JS: api, Pool: i.DB.App, Log: log}}
+	if err := f.Finish(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if incomplete(t, i, eyeID) {
+		t.Errorf("eye still marked incomplete after Finisher.Finish")
+	}
+	admin, err := jetstream.New(bus.Admin(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Consumer(t.Context(), natsauth.EyeConfigStream, natsauth.EyeConfigConsumer("acme", eyeID)); err != nil {
+		t.Errorf("the eye can't read its config after a setting change raced Finisher: %v", err)
+	}
+}
+
 // People are told once about whoever is shut out for flooding the bus.
 func TestIntegrationSuspensionsAreTold(t *testing.T) {
 	t.Parallel()

@@ -59,7 +59,7 @@ func (n *Notifier) aboutRestore(r restored) *alert.Alert {
 		Title: alert.Say("Restored from a backup of " + from.Format("2006-01-02 15:04 MST") + ". This channel works."),
 		Facts: []alert.Fact{
 			{Label: "What's lost", Value: alert.Say("what was found since then, and every change to the settings")},
-			{Label: "What to do", Value: alert.Say("remove again what you've removed since then: eyes, workers, people and channels are back. And see whether this came through every channel")},
+			{Label: "What to do", Value: alert.Say("remove again what you've removed since then: eyes, workers, people, channels and keys are back. And see whether this came through every channel")},
 		},
 		Details: map[string]any{"state": "restored", "backup_from": from},
 	}

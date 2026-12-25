@@ -63,6 +63,10 @@ export function doneWords(change: ManyChange, changed: number, unchanged: number
       ? [`${now(changed, "has", "have")} the tag ${change.addTag} now.`, "had it already"]
       : "removeTag" in change
         ? [`${now(changed, "doesn't have", "don't have")} the tag ${change.removeTag} any more.`, "didn't have it"]
+        : "whose" in change
+          ? change.whose === "unknown"
+            ? [`Whose ${devices(changed)} ${verb(changed, "is", "are")} is up to the sign-ins again.`, "were already"]
+            : [`${now(changed, "is", "are")} ${change.whose === "company" ? "the company's" : "personal"} now.`, "were said to be already"]
         : change.known
           ? [`${now(changed, "belongs", "belong")} here now.`, "did already"]
           : [`${now(changed, "doesn't", "don't")} belong here now.`, "didn't before either"];
@@ -109,7 +113,7 @@ export function useChoosing(query: string) {
   }, [done, queries]);
 
   function refresh() {
-    const again = () => ["search", "count", "device", "timeline", "document"].forEach((key) => void queries.invalidateQueries({ queryKey: [key] }));
+    const again = () => ["search", "count", "device", "timeline", "document", "network-signins"].forEach((key) => void queries.invalidateQueries({ queryKey: [key] }));
     again();
     timers.current.push(setTimeout(again, indexed));
   }
@@ -185,7 +189,7 @@ export function useChoosing(query: string) {
       run(async (of) => {
         const mine = ++sent;
         const { batch, changed, unchanged, left } = await api.changeMany([...of.ids], change);
-        if (batch) refresh();
+        if (batch || changed > 0) refresh();
         if (mine === sent) setDone({ text: [...doneWords(change, changed, unchanged, left.total), ...leftWords(left)], batch: batch || undefined });
         return () => undefined;
       }),

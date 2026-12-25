@@ -19,6 +19,21 @@ test("a maker that isn't certain is only probable, says why, and has a filter of
   expect(screen.queryByText(/randomized by the device/)).toBeNull();
 });
 
+test("a company whose parts are in others' devices isn't the maker, and the page says so", async () => {
+  show([mac("01", { vendor: "Example Radio Technology", partBy: "Example Radio" })]);
+  expect((await madeBy()).textContent).toBe("Not knownIts network part is from Example Radio, whose parts are in devices of many brands.");
+});
+
+test("two such parts are named in one sentence", async () => {
+  show([mac("01", { vendor: "Example Radio Technology", partBy: "Example Radio" }), mac("02", { vendor: "Example Radio Technology", partBy: "Example Radio" }), mac("03", { vendor: "Sample Boards", partBy: "Sample Boards" })]);
+  expect((await madeBy()).textContent).toBe("Not knownIts network parts are from Example Radio and Sample Boards, and theirs are in devices of many brands.");
+});
+
+test("who made it goes before who made its network part", async () => {
+  renderSearch("/device/dev_02", { device: async () => ({ ...tank, macs: [mac("01", { vendor: "Example Radio Technology", partBy: "Example Radio" })], facts: { maker: { value: "Tamarind", several: [], probably: false, from: "itself", reasons: [] } } }) });
+  expect((await madeBy()).textContent).toBe("Tamarind");
+});
+
 test("who an address is registered to isn't who made the device", async () => {
   show([mac("01", { probably: theirs }), { ...mac("02", { vendor: "Tamarind Storage" }), mac: "00:00:5e:00:53:02" }]);
   expect((await screen.findByText("MAC", { selector: "dt" })).nextElementSibling!.textContent).toMatch(/Registered to Tamarind Storage$/);
