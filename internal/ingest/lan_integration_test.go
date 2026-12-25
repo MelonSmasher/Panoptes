@@ -413,7 +413,7 @@ func (n *lan) read(t testing.TB, w *world, at time.Time, names ...string) []*env
 		}
 		agent := snmptest.New(t, snmptest.Options{Community: community, Contexts: n.views(n.boxes[name])})
 		results := make(chan snmp.Result, 16)
-		p, err := snmp.NewPoller(snmp.Options{Guard: func() error { return nil }, Report: func(r snmp.Result) { results <- r }})
+		p, err := snmp.NewPoller(snmp.Options{Together: true, Guard: func() error { return nil }, Report: func(r snmp.Result) { results <- r }})
 		if err != nil {
 			t.Fatal(err)
 		}

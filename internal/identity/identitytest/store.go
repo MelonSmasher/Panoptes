@@ -42,13 +42,15 @@ type Store struct {
 	days      map[identity.DeviceDay]bool
 	polls     map[identity.Table][]time.Time
 	listings  map[identity.ListingID]identity.Listing
+	reached   map[place]reach
 	unsettled map[identity.AddrKey]identity.Unsettled
 }
 
 var (
-	_ identity.Loader       = (*Store)(nil)
-	_ identity.RouterLoader = (*Store)(nil)
-	_ identity.AgingLoader  = (*Store)(nil)
+	_ identity.Loader        = (*Store)(nil)
+	_ identity.RouterLoader  = (*Store)(nil)
+	_ identity.AgingLoader   = (*Store)(nil)
+	_ identity.GlimpseLoader = (*Store)(nil)
 )
 
 // New returns an empty store.
@@ -64,6 +66,7 @@ func New() *Store {
 		days:      map[identity.DeviceDay]bool{},
 		polls:     map[identity.Table][]time.Time{},
 		listings:  map[identity.ListingID]identity.Listing{},
+		reached:   map[place]reach{},
 		unsettled: map[identity.AddrKey]identity.Unsettled{},
 	}
 }
@@ -447,6 +450,62 @@ func (s *Store) Listings(_ context.Context, _ identity.OrgID, addrs []identity.A
 		out = append(out, l)
 	}
 	return out, nil
+}
+
+// place is an address in a router's table.
+type place struct {
+	table identity.Table
+	addr  identity.AddrKey
+}
+
+// reach is whom a router has reached at an address last, and at which poll.
+type reach struct {
+	mac identity.MAC
+	at  time.Time
+}
+
+// NoteReached writes down whom routers have reached. That's not for the engine but for the absence rules, so whoever hands in
+// the polls does this, as ingest does. Only the newest is kept.
+func (s *Store) NoteReached(polls ...identity.CachePoll) {
+	for _, p := range polls {
+		for _, x := range p.Entries {
+			k := place{p.Table, identity.AddrKey{Space: x.Space, IP: x.IP}}
+			if x.Reached && p.StartedAt.After(s.reached[k].at) {
+				s.reached[k] = reach{x.MAC, p.StartedAt.UTC()}
+			}
+		}
+	}
+}
+
+// SeenItself implements identity.GlimpseLoader.
+func (s *Store) SeenItself(_ context.Context, _ identity.OrgID, macs []identity.MAC, since time.Time) ([]identity.Glimpse, error) {
+	var out []identity.Glimpse
+	for _, b := range s.AllBindings() {
+		for _, x := range b.Sources {
+			switch x.Method {
+			case identity.MethodARPSweep, identity.MethodARPRefresh, identity.MethodARP, identity.MethodNeighborTable:
+				if slices.Contains(macs, b.MAC) && b.Addr.IP.Is4() && x.Last.After(since) {
+					out = append(out, identity.Glimpse{Space: b.Addr.Space, IP: b.Addr.IP, MAC: b.MAC, Reporter: x.Reporter, First: x.First, Last: x.Last})
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// ForgetRouter drops all that a router has said, as deleting it does.
+func (s *Store) ForgetRouter(id string) {
+	maps.DeleteFunc(s.listings, func(_ identity.ListingID, l identity.Listing) bool { return l.Table.Router == id })
+	maps.DeleteFunc(s.reached, func(p place, _ reach) bool { return p.table.Router == id })
+	maps.DeleteFunc(s.polls, func(t identity.Table, _ []time.Time) bool { return t.Router == id })
+}
+
+// LastReached returns when a router has reached a MAC at an address last, or zero.
+func (s *Store) LastReached(t identity.Table, k identity.AddrKey, m identity.MAC) time.Time {
+	if r := s.reached[place{t, k}]; r.mac == m {
+		return r.at
+	}
+	return time.Time{}
 }
 
 // Unsettled implements identity.RouterLoader.

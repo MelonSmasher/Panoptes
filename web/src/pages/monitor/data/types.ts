@@ -98,7 +98,7 @@ export interface Event {
 }
 
 /** The first look at a network, the first scan of a device, new data about vulnerabilities, and new rules for comparing versions. */
-export type QuietReason = "first_look" | "first_scan" | "new_data" | "new_rules" | "visitor";
+export type QuietReason = "first_look" | "first_scan" | "new_data" | "new_rules" | "visitor" | "update";
 
 export type EventDetail =
   /** The old one is empty if it had none in this address space before. */

@@ -223,6 +223,8 @@ type Coverage struct {
 	// last known to skip by itself, such as its own addresses.
 	Skipped  []netip.Prefix
 	Interval time.Duration
+	// Reporter is the eye that sweeps it now. Empty if that isn't known.
+	Reporter string
 	// Until is zero while it lasts. From must not be earlier than when it was stored.
 	From, Until time.Time
 }

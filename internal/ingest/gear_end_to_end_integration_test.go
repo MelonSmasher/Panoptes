@@ -174,7 +174,7 @@ func (l *lab) reads() {
 	l.t.Helper()
 	c := l.config()
 	found := make(chan snmp.Result, 1000)
-	p, err := snmp.NewPoller(snmp.Options{Guard: func() error { return nil }, Report: func(r snmp.Result) { found <- r }, Parallel: 8})
+	p, err := snmp.NewPoller(snmp.Options{Together: true, Guard: func() error { return nil }, Report: func(r snmp.Result) { found <- r }, Parallel: 8})
 	if err != nil {
 		l.t.Fatal(err)
 	}

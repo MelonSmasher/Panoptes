@@ -537,7 +537,7 @@ func TestPropertyRecentLogIsEnough(t *testing.T) {
 					err = w.operate(step{merge: merge})
 				}
 				if absent && err == nil && !w.store.Address(key(ip1)).Contested() {
-					err = w.absent(ip1)
+					err = w.absent(ip1, 0)
 				}
 				if err != nil {
 					t.Fatalf("seed %d, step %d: %v", seed, n, err)

@@ -44,6 +44,9 @@ type CacheEntry struct {
 	Link  LinkID
 	IP    netip.Addr
 	MAC   MAC
+	// Reached says that the host had answered the router just before the poll ("reachable"). False says nothing: the
+	// router has had nothing for the host, or it can't tell.
+	Reached bool
 }
 
 // PollTime says that a table was polled. They're kept to work out what a poll that arrives
@@ -72,8 +75,28 @@ type Listing struct {
 	// newest poll of the table still has the pair. Last is that poll then, so it doesn't have to
 	// be stored: the loader fills it in.
 	Last, End time.Time
+	// Back is the first poll of the run at which the router had just reached the host after nobody was found at the address,
+	// apart from those at which it was up to an eye's sweeps to find it.
+	// Zero if that hasn't happened. If nobody is found there again, it starts over with the next one.
+	Back time.Time
 	// Interval is how often the table was polled.
 	Interval time.Duration
+}
+
+// onlyWithin drops when the host was reached if that was in another part of a run that was split.
+func (l *Listing) onlyWithin() {
+	if l.Back.Before(l.First) || l.Back.After(l.Last) {
+		l.Back = time.Time{}
+	}
+}
+
+// back takes in that the router had reached the host at some polls. over is when nobody was found at the address last.
+func (l *Listing) back(over time.Time, at ...time.Time) {
+	for _, t := range append(at, l.Back) {
+		if !over.IsZero() && t.After(over) && (!l.Back.After(over) || t.Before(l.Back)) {
+			l.Back = t
+		}
+	}
 }
 
 // lists reports whether the table had the pair before and after a time, or at that time.
@@ -262,7 +285,7 @@ func (st *State) loadListings(ctx context.Context) error {
 	}
 	for i := range rows {
 		x := rows[i]
-		for _, t := range []*time.Time{&x.Floor, &x.First, &x.Last, &x.End} {
+		for _, t := range []*time.Time{&x.Floor, &x.First, &x.Last, &x.End, &x.Back} {
 			*t = stamp(*t)
 		}
 		base := x
@@ -432,7 +455,12 @@ func (r *run) record(p CachePoll, entries map[AddrKey]CacheEntry) (before, after
 				st.listings[k] = append(st.listings[k], &second)
 			}
 			if l == prev {
+				if l == next {
+					second := st.listings[k][len(st.listings[k])-1]
+					second.onlyWithin()
+				}
 				l.Last, l.End = before, at
+				l.onlyWithin()
 			} else {
 				l.Floor = at
 			}
@@ -441,23 +469,34 @@ func (r *run) record(p CachePoll, entries map[AddrKey]CacheEntry) (before, after
 			continue
 		}
 		same := func(l *Listing) bool { return l != nil && l.MAC == x.MAC }
+		over := st.emptied(k)
+		var reached time.Time
+		if x.Reached && !st.sought(k, x.MAC, at) {
+			reached = at
+		}
 		switch {
 		case same(prev) && prev == next:
+			prev.back(over, reached)
 		case same(prev) && same(next): // the missing link
 			turned()
 			prev.Last, prev.End, prev.Site = next.Last, next.End, next.Site
+			prev.back(over, next.Back, reached)
 			st.listings[k] = slices.DeleteFunc(st.listings[k], func(l *Listing) bool { return l == next })
 		case same(prev):
 			prev.Last, prev.Site = at, x.Site // its range can have moved to another one
+			prev.back(over, reached)
 		case same(next):
 			turned()
 			next.First = at
+			next.back(over, reached)
 		default:
 			turned()
-			st.listings[k] = append(st.listings[k], &Listing{
+			l := &Listing{
 				ID: ListingID(r.cfg.NewID()), Table: p.Table, Addr: k, MAC: x.MAC, Site: x.Site,
 				Floor: before, First: at, Last: at, End: after, Interval: p.Interval,
-			})
+			}
+			l.back(over, reached)
+			st.listings[k] = append(st.listings[k], l)
 		}
 	}
 	return before, after, true

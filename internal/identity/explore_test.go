@@ -91,6 +91,9 @@ func (it item) String() string {
 		s := fmt.Sprintf("poll of %s at %d:", it.poll.Table.Router, minute(it.poll.StartedAt))
 		for _, x := range it.poll.Entries {
 			s += fmt.Sprintf(" %s is %s", x.IP, x.MAC)
+			if x.Reached {
+				s += " (reached)"
+			}
 		}
 		return s
 	case it.look != nil:
@@ -110,6 +113,8 @@ type step struct {
 	// a user merges two MACs' devices, or what answers at an address into a MAC's, or splits a MAC off,
 	// everywhere or in one space, or takes the last of that back, or the expiry job runs.
 	absent string
+	// closed is the minute at which it closes, if it isn't to follow from when the address was last observed.
+	closed int
 	undo   bool
 	merge  [2]string
 	split  string
@@ -300,15 +305,19 @@ func (w *world) owner(hw string) identity.DeviceID {
 
 // absent closes an address the way the absence rules do, once whoever had it has been
 // silent for two sweeps, and marks the device stale if that was its last address.
-func (w *world) absent(ip string) error {
+func (w *world) absent(ip string, closed int) error {
 	b, ok := w.store.Holder(key(ip))
 	if !ok {
 		return nil
 	}
-	a := identity.Absence{Org: "org1", Closed: []identity.Closure{{Binding: b.ID, Addr: b.Addr, At: b.LastObserved.Add(2 * window)}}}
+	end := b.LastObserved.Add(2 * window)
+	if closed > 0 {
+		end = at(closed)
+	}
+	a := identity.Absence{Org: "org1", Closed: []identity.Closure{{Binding: b.ID, Addr: b.Addr, At: end}}}
 	elsewhere := func(o identity.Binding) bool { return o.Device == b.Device && o.Open() && o.ID != b.ID }
 	if b.Device != "" && !b.Contested && !slices.ContainsFunc(w.store.AllBindings(), elsewhere) {
-		a.Stale = []identity.Staleness{{Device: b.Device, At: b.LastObserved.Add(2 * window)}}
+		a.Stale = []identity.Staleness{{Device: b.Device, At: end}}
 	}
 	return w.applyAbsence(a)
 }
@@ -594,7 +603,7 @@ func (s schedule) deliver(ref, w *world, fresh, again []int) (used []int, err er
 func (w *world) other(s step) error {
 	switch {
 	case s.absent != "":
-		return w.absent(s.absent)
+		return w.absent(s.absent, s.closed)
 	case !s.expire:
 		return w.operate(s)
 	}

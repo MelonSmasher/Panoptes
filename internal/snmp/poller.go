@@ -54,6 +54,16 @@ const (
 
 	// guardInterval is how long a look at the host's guard is good for.
 	guardInterval = time.Second
+	// After a start, every table of every switch is due. So switches that begin together do that apart from each other, and the
+	// last of them within firstRound. Whoever has a few doesn't notice.
+	apart      = 2 * time.Second
+	firstRound = 5 * time.Minute
+	// Until a switch has been read once, it gets a rest after each table, for as long as that took, within these bounds. An old one
+	// takes twice as long for its forwarding table right after all of the others. The same goes for one that has just started
+	// itself, which has enough to do then, and for one that was away.
+	leastRest = 2 * time.Second
+	mostRest  = time.Minute
+
 	// relearn is how long to believe what was learned about how much a device can answer.
 	relearn = 24 * time.Hour
 )
@@ -92,6 +102,9 @@ type Options struct {
 	// and DefaultTimeout.
 	MaxRepetitions int
 	Timeout        time.Duration
+	// Together has everything read right away after a start, all devices and all tables, without a rest in between. It's for tests that
+	// read devices for real and are about something else.
+	Together bool
 	// StateFile is where it remembers, for the time after a restart, which runs were too much for
 	// the eye. Without one, it doesn't.
 	StateFile string
@@ -175,15 +188,30 @@ func (p *Poller) Apply(cfg Config) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.version, p.excluded = cfg.Version, excluded
-	for id, d := range want {
-		if p.devices[id] == nil {
-			p.devices[id] = p.start(d)
+	var fresh []string // in the order of the config
+	for _, d := range cfg.Devices {
+		if _, wanted := want[d.ID]; wanted && p.devices[d.ID] == nil {
+			fresh = append(fresh, d.ID)
 		}
+	}
+	now := time.Now()
+	for i, id := range fresh {
+		p.devices[id] = p.start(want[id], now.Add(p.after(i, len(fresh))))
+	}
+	for id := range want {
 		p.devices[id].mu.Lock()
 		p.devices[id].quick.scanned, p.devices[id].quick.anchors = cfg.Scanned[id], cfg.Anchors[id]
 		p.devices[id].mu.Unlock()
 	}
 	return nil
+}
+
+// after is how long the nth of some devices that begin together waits.
+func (p *Poller) after(n, of int) time.Duration {
+	if p.opts.Together {
+		return 0
+	}
+	return time.Duration(n) * min(apart, firstRound/time.Duration(of))
 }
 
 // Stop stops reading, and returns once nothing runs any more. Apply starts it again.
@@ -359,6 +387,8 @@ type polled struct {
 	failure       *envelopev1.SnapshotError
 	since         time.Time
 	retry         time.Time // nothing is sent before
+	begin         time.Time // nothing is due before, when it's new
+	rest          time.Time // no table is read for the first time before
 	aging         time.Duration
 	anew          bool            // whether somebody wants everything asked again
 	numbered      bool            // see fdbDue
@@ -383,6 +413,8 @@ type job struct {
 	// since is when the run in progress started, and again is whether a sweep has finished since.
 	since time.Time
 	again bool
+	// fresh is whether it runs in a first round, and gets a rest before. insisted is whether somebody wants it now.
+	fresh, insisted bool
 }
 
 // soonest is when it can run again because a sweep has finished, if that takes a gap between two
@@ -400,12 +432,12 @@ func (d *polled) gap() time.Duration {
 	return min(max(d.aging, minGap), maxSweepGap)
 }
 
-func (p *Poller) start(d Device) *polled {
+func (p *Poller) start(d Device, begin time.Time) *polled {
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &polled{
 		poller: p, device: d, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1),
 		sentry: newSentry(p.opts.Guard), turn: make(chan struct{}, 1),
-		profile: d.Profile, jobs: map[envelopev1.Method]*job{},
+		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{},
 	}
 	// What the device is comes first, because the rest depends on it.
 	out.jobs[envelopev1.Method_METHOD_SNMP_SYSTEM] = out.newJob(envelopev1.Method_METHOD_SNMP_SYSTEM)
@@ -416,9 +448,9 @@ func (p *Poller) start(d Device) *polled {
 	return out
 }
 
-// newJob makes a method due now, unless it has to wait.
+// newJob makes a method due now, or when it's the device's turn, unless it has to wait.
 func (d *polled) newJob(m envelopev1.Method) *job {
-	j := &job{due: time.Now()}
+	j := &job{due: latest(time.Now(), d.begin), fresh: true}
 	if held := d.poller.holds.of(d.device.ID, m); held.Until.After(j.due) {
 		j.due, j.hold = held.Until, held.Until
 		// Otherwise nobody would know why there's nothing about it.
@@ -495,7 +527,11 @@ func (d *polled) ask(insist bool, methods ...envelopev1.Method) (started, alread
 		if !insist && j.slower > 1 {
 			continue // it hasn't worked lately, and gets the time that it needs
 		}
+		if !insist && j.started.IsZero() {
+			continue // it's about to run for the first time, and has its place in the first round
+		}
 		started++
+		j.insisted = j.insisted || insist
 		at := now
 		if m == envelopev1.Method_METHOD_SNMP_EDP {
 			at = latest(at, j.hold) // the switch went quiet over it, and a press doesn't change that
@@ -508,7 +544,7 @@ func (d *polled) ask(insist bool, methods ...envelopev1.Method) (started, alread
 		}
 	}
 	if insist {
-		d.retry, d.anew = time.Time{}, true
+		d.retry, d.rest, d.anew = time.Time{}, time.Time{}, true
 		if j := d.jobs[envelopev1.Method_METHOD_SNMP_INTERFACES]; j != nil && !d.numbered && slices.Contains(methods, envelopev1.Method_METHOD_SNMP_FDB) && now.Before(j.due) {
 			j.due = now // or the forwarding tables would have to wait for them
 		}
@@ -606,6 +642,9 @@ func (d *polled) next() (envelopev1.Method, time.Duration) {
 		if m == envelopev1.Method_METHOD_SNMP_FDB {
 			due = d.fdbDue()
 		}
+		if d.rests(m, j) {
+			due = latest(due, d.rest)
+		}
 		wait := due.Sub(now)
 		if wait <= 0 {
 			return m, 0
@@ -615,6 +654,19 @@ func (d *polled) next() (envelopev1.Method, time.Duration) {
 		}
 	}
 	return 0, soonest
+}
+
+// rests is whether a method waits for the end of the device's rest: in a first round, unless somebody wants it now. What the device is
+// and its interfaces come without one, because the rest depends on them, and so does all of a first look. d.mu is held.
+func (d *polled) rests(m envelopev1.Method, j *job) bool {
+	return j.fresh && !j.insisted && !d.device.FirstLook && m != envelopev1.Method_METHOD_SNMP_SYSTEM && m != envelopev1.Method_METHOD_SNMP_INTERFACES
+}
+
+// anewRound has everything count as a first round again. d.mu is held.
+func (d *polled) anewRound() {
+	for _, j := range d.jobs {
+		j.fresh = true
+	}
 }
 
 // fdbDue is when the device's forwarding tables can be read. They're only of use with the names of its
@@ -913,6 +965,7 @@ func (d *polled) interfacesFirst(m envelopev1.Method) {
 	defer d.mu.Unlock()
 	d.jobs[m].since, d.jobs[m].again = time.Time{}, false
 	d.numbered, d.tries = false, 0
+	d.anewRound()            // it has enough to do right after a start
 	d.limits.forgetVersion() // so what it is comes first
 	due := time.Now()
 	if d.restarts++; d.restarts > 2 {
@@ -956,12 +1009,15 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Du
 	defer d.mu.Unlock()
 	j := d.jobs[m]
 	again := j.again
-	j.since, j.again = time.Time{}, false
+	j.since, j.again, j.fresh, j.insisted = time.Time{}, false, false, false
 	if errors.Is(err, context.Canceled) {
 		return // the eye stopped it, which says nothing about the device
 	}
 	now := time.Now()
 	j.started, j.took = started.Add(waited), now.Sub(started)-waited
+	if !d.poller.opts.Together {
+		d.rest = now.Add(min(max(j.took, leastRest), mostRest))
+	}
 	j.health = MethodHealth{Method: m, Started: started, Finished: now, Complete: true}
 	anyComplete, missing := false, len(chunks) > 0
 	for _, c := range chunks {
@@ -1044,6 +1100,7 @@ func (d *polled) interval(m envelopev1.Method) time.Duration {
 // failed gives a device that can't be read some time.
 func (d *polled) failed(err error, now time.Time) {
 	d.failure = snapshotError(err)
+	d.anewRound() // everything is due once it's back
 	if d.failures == 0 {
 		d.since = now
 	}

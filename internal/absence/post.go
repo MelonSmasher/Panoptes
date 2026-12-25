@@ -177,6 +177,11 @@ type ending struct {
 	// nobody is left to look.
 	silent    []identity.Silence
 	unwatched []string
+	// unreached says that only routers still listed it, and none of them had reached it any more. old says that there had been
+	// no sign of it for as long as that has been written down, so nobody knows when it really was over.
+	unreached, old bool
+	// seen is when there was a sign of it last, if that's not when it was last observed.
+	seen time.Time
 }
 
 // sooner takes in that somebody's silence would end it at a time, and that it had lasted until another.

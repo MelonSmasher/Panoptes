@@ -909,6 +909,23 @@ func TestIntegrationVisitors(t *testing.T) {
 	w.want(t, "since when it had been one", `SELECT f->'value'->0->>'text' FROM alerts, json_array_elements(content->'event'->'facts') f WHERE f->>'label' = 'Was a visitor since'`, "4 March 2026")
 }
 
+// Nobody is told what only turned out because of an update of Panoptes, not in a digest either.
+func TestIntegrationOnlyByAnUpdate(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	o := &outside{}
+	n := w.notifier(t, o)
+	w.subscribe(t, to(w.hook(t, "all")))
+	update, first := w.newDevice("printer"), w.newDevice("printer")
+	update.Baseline, update.Update, first.Baseline = true, true, true
+	handle(t, n, update, first)
+	w.step(t, n)
+	if got := o.got(); len(got) != 0 {
+		t.Errorf("told %q, want nothing", got)
+	}
+	w.want(t, "what waits for a digest", `SELECT reason FROM alert_digest_items`, "baseline")
+}
+
 func TestIntegrationBaselineDigest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

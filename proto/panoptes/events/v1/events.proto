@@ -56,6 +56,9 @@ message Event {
   // It's about a visitor: a device that has only been seen in networks that are marked as being for visitors.
   // Nobody is told of what those do, not in a digest either.
   bool visitor = 9;
+  // It only turns out because Panoptes has been judging by other rules since an update, and nobody knows when it really
+  // happened. Nobody is told, not in a digest either.
+  bool update = 10;
 
   // Which event it is. A reader that finds this unset has met an event newer than itself. It
   // treats that like any message of a type it doesn't know, and terminates it.

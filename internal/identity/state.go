@@ -115,8 +115,10 @@ type State struct {
 	coveredSince time.Time
 	// routers reads what routers said, if anything is kept of it. listings holds each loaded
 	// address's, and polled when each table that's being polled was polled around then.
-	routers   RouterLoader
-	listings  map[AddrKey][]*Listing
+	routers  RouterLoader
+	listings map[AddrKey][]*Listing
+	// glimpses are where eyes have seen the hosts themselves that a router reached after nobody was found.
+	glimpses  map[MAC][]Glimpse
 	polled    map[Table][]time.Time
 	unsettled map[AddrKey]*Unsettled
 	// aging holds the tables that are known to forget hosts, as far as that matters.
@@ -157,6 +159,7 @@ func newState(org OrgID) *State {
 		sightings:     map[AddrKey][]Sighting{},
 		logSince:      map[AddrKey]time.Time{},
 		listings:      map[AddrKey][]*Listing{},
+		glimpses:      map[MAC][]Glimpse{},
 		polled:        map[Table][]time.Time{},
 		unsettled:     map[AddrKey]*Unsettled{},
 		aging:         map[Table]bool{},
@@ -237,7 +240,21 @@ func (e *Engine) Keys(b Batch) Keys {
 
 // Load reads the rows a batch touches, and nothing else.
 func (e *Engine) Load(ctx context.Context, l Loader, b Batch) (*State, error) {
-	return load(ctx, l, e.Keys(b))
+	st, err := load(ctx, l, e.Keys(b))
+	if err != nil {
+		return nil, err
+	}
+	reached, earliestPoll := map[AddrKey][]CacheEntry{}, stamp(b.Now)
+	polls, _ := e.polls(b)
+	for _, p := range polls {
+		earliestPoll = earliest(earliestPoll, p.StartedAt)
+		for k, x := range e.entries(p) {
+			if x.Reached {
+				reached[k] = append(reached[k], x)
+			}
+		}
+	}
+	return st, st.loadGlimpses(ctx, reached, earliestPoll)
 }
 
 func load(ctx context.Context, l Loader, keys Keys) (*State, error) {

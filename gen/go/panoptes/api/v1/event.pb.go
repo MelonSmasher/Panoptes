@@ -37,6 +37,8 @@ const (
 	EventReason_EVENT_REASON_NEW_RULES EventReason = 4
 	// It only says what a visitor does.
 	EventReason_EVENT_REASON_VISITOR EventReason = 5
+	// It had been so for a while, and only turned out because of an update of Panoptes.
+	EventReason_EVENT_REASON_UPDATE EventReason = 6
 )
 
 // Enum value maps for EventReason.
@@ -48,6 +50,7 @@ var (
 		3: "EVENT_REASON_NEW_DATA",
 		4: "EVENT_REASON_NEW_RULES",
 		5: "EVENT_REASON_VISITOR",
+		6: "EVENT_REASON_UPDATE",
 	}
 	EventReason_value = map[string]int32{
 		"EVENT_REASON_UNSPECIFIED": 0,
@@ -56,6 +59,7 @@ var (
 		"EVENT_REASON_NEW_DATA":    3,
 		"EVENT_REASON_NEW_RULES":   4,
 		"EVENT_REASON_VISITOR":     5,
+		"EVENT_REASON_UPDATE":      6,
 	}
 )
 
@@ -3603,14 +3607,15 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"alert_rule\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\talertRule\x124\n" +
 	"\amatches\x18\x02 \x03(\v2\x1a.panoptes.api.v1.RuleMatchR\amatches\x12\x14\n" +
 	"\x05total\x18\x03 \x01(\rR\x05totalB\b\n" +
-	"\x06detail*\xb6\x01\n" +
+	"\x06detail*\xcf\x01\n" +
 	"\vEventReason\x12\x1c\n" +
 	"\x18EVENT_REASON_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17EVENT_REASON_FIRST_LOOK\x10\x01\x12\x1b\n" +
 	"\x17EVENT_REASON_FIRST_SCAN\x10\x02\x12\x19\n" +
 	"\x15EVENT_REASON_NEW_DATA\x10\x03\x12\x1a\n" +
 	"\x16EVENT_REASON_NEW_RULES\x10\x04\x12\x18\n" +
-	"\x14EVENT_REASON_VISITOR\x10\x052\xbf\x01\n" +
+	"\x14EVENT_REASON_VISITOR\x10\x05\x12\x17\n" +
+	"\x13EVENT_REASON_UPDATE\x10\x062\xbf\x01\n" +
 	"\fEventService\x12U\n" +
 	"\n" +
 	"ListEvents\x12\".panoptes.api.v1.ListEventsRequest\x1a#.panoptes.api.v1.ListEventsResponse\x12X\n" +

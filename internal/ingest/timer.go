@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/melonsmasher/panoptes/internal/absence"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/identity/conventions"
@@ -381,8 +382,15 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 		{"gateways that DHCP names", `DELETE FROM dhcp_gateways WHERE org_id = $1 AND named_on < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"answers to eyes", `DELETE FROM eye_answers WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"what routers knew", `DELETE FROM router_answers WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
-		{"whom routers reached", `DELETE FROM router_reached WHERE org_id = $1 AND last_at < $2`, now.Add(-24 * time.Hour)},
+		{"whom routers reached", `DELETE FROM router_reached r WHERE org_id = $1 AND last_at < $2 AND NOT EXISTS (SELECT 1 FROM router_listings l
+			WHERE l.org_id = r.org_id AND l.address_space_id = r.address_space_id AND l.ip = r.ip AND l.infrastructure_device_id = r.infrastructure_device_id
+				AND l.context = r.context AND l.mac = r.mac AND l.end_at IS NULL)`, now.Add(-absence.StillThere - 24*time.Hour)},
 		{"who was hidden from eyes", `DELETE FROM hidden_hosts WHERE org_id = $1 AND hidden_on < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
+		// Until routers that call every entry reachable weren't believed any more, whoever had left was hidden by their word. It takes a
+		// day to tell which those are. What was written down since then is right.
+		{"who only seemed to be hidden", `DELETE FROM hidden_hosts h WHERE h.org_id = $1 AND EXISTS (SELECT 1 FROM rules_since WHERE rule = 'reached' AND since < $2 AND h.hidden_on <= (since AT TIME ZONE 'UTC')::date)
+			AND (SELECT bool_or(s.reaches) AND NOT bool_or(s.shown) FROM router_listings l JOIN router_states s USING (org_id, infrastructure_device_id, context)
+				WHERE l.org_id = h.org_id AND l.address_space_id = h.address_space_id AND l.ip = h.ip AND l.mac = h.mac)`, now.Add(-24 * time.Hour)},
 		{"when devices started", `DELETE FROM infrastructure_starts WHERE org_id = $1 AND started_at < $2`, now.Add(-inventory.LookedKept)},
 		{"passive records", `DELETE FROM passive_records WHERE org_id = $1 AND expires_at < $2`, now},
 		{"watches", `DELETE FROM eye_watches WHERE org_id = $1 AND watched_until < $2`, now.Add(-inventory.EvidenceKept)},

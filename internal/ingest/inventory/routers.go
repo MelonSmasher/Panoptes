@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	_ identity.RouterLoader = (*Tx)(nil)
-	_ identity.AgingLoader  = (*Tx)(nil)
+	_ identity.RouterLoader  = (*Tx)(nil)
+	_ identity.AgingLoader   = (*Tx)(nil)
+	_ identity.GlimpseLoader = (*Tx)(nil)
 )
 
 // caches are tables in the form that a query takes a list of them.
@@ -59,17 +60,18 @@ func (t *Tx) Listings(ctx context.Context, org identity.OrgID, addrs []identity.
 				JOIN router_listings l ON l.org_id = $1 AND l.infrastructure_device_id = k.router AND l.context = k.context AND (l.end_at IS NULL OR l.end_at > k.since)),
 		newest AS MATERIALIZED (SELECT infrastructure_device_id, context, max(polled_at) AS at FROM router_polls WHERE org_id = $1 GROUP BY 1, 2)
 		SELECT l.listing_id, l.infrastructure_device_id, l.context, l.address_space_id, l.ip, l.mac, l.site_id, l.floor_at, l.first_at,
-			coalesce(l.last_at, n.at, l.first_at), l.end_at, l.poll_interval
+			coalesce(l.last_at, n.at, l.first_at), l.end_at, l.poll_interval, l.back_at
 		FROM wanted JOIN router_listings l ON l.org_id = $1 AND l.listing_id = wanted.listing_id
 		LEFT JOIN newest n USING (infrastructure_device_id, context)
 		ORDER BY l.listing_id COLLATE "C"`, org, a.spaces, a.ips, c.routers, c.contexts, c.since)
 	return collect(rows, err, "what routers list", func(row pgx.CollectableRow) (identity.Listing, error) {
 		var l identity.Listing
 		var mac net.HardwareAddr
-		var floor, end *time.Time
+		var floor, end, back *time.Time
 		err := row.Scan((*string)(&l.ID), &l.Table.Router, &l.Table.Context, (*string)(&l.Addr.Space), &l.Addr.IP, &mac, (*string)(&l.Site),
-			&floor, &l.First, &l.Last, &end, &l.Interval)
+			&floor, &l.First, &l.Last, &end, &l.Interval, &back)
 		l.MAC, l.Floor, l.First, l.Last, l.End = toMAC(mac), utc(floor), l.First.UTC(), l.Last.UTC(), utc(end)
+		l.Back = utc(back)
 		return l, err
 	})
 }
@@ -105,6 +107,9 @@ func (t *Tx) Aging(ctx context.Context, org identity.OrgID, tables []identity.Ta
 			WHERE l.org_id = $1 AND l.address_space_id = g.address_space_id AND l.ip = g.ip AND l.infrastructure_device_id = k.router AND l.context = k.context
 				AND l.mac = g.mac AND l.first_at <= g.closed_at AND (l.end_at IS NULL OR l.end_at > g.alive)
 			ORDER BY l.first_at DESC LIMIT 1) l
+		-- One that says whom it reaches gives a host back by that (see identity.Listing).
+		WHERE NOT EXISTS (SELECT 1 FROM router_states d WHERE d.org_id = $1 AND d.infrastructure_device_id = k.router AND d.context = k.context
+			AND d.told_from IS NOT NULL AND d.reached_at > $4::timestamptz - $5::interval)
 		GROUP BY 1, 2 HAVING count(DISTINCT l.end_at) FILTER (WHERE l.dropped) > count(*) FILTER (WHERE NOT l.dropped)
 		ORDER BY 1, 2`, org, routers, contexts, now, identity.Lasting, EvidenceKept)
 	return collect(rows, err, "which routers forget hosts", func(row pgx.CollectableRow) (x identity.Table, err error) {
@@ -130,6 +135,7 @@ type listingRow struct {
 	First    time.Time    `json:"first_at"`
 	Last     *time.Time   `json:"last_at"`
 	End      *time.Time   `json:"end_at"`
+	Back     *time.Time   `json:"back_at"`
 	Interval string       `json:"poll_interval"`
 }
 
@@ -165,7 +171,7 @@ func (t *Tx) writeRouters(ctx context.Context, ch *identity.Changes) error {
 		rows := each(ch.Listings, func(l identity.Listing) listingRow {
 			r := listingRow{
 				ID: string(l.ID), Router: l.Table.Router, Context: l.Table.Context, Space: string(l.Addr.Space), IP: l.Addr.IP.String(), MAC: l.MAC, Site: string(l.Site),
-				Floor: timeOrNull(l.Floor), First: l.First, End: timeOrNull(l.End), Interval: interval(l.Interval),
+				Floor: timeOrNull(l.Floor), First: l.First, End: timeOrNull(l.End), Back: timeOrNull(l.Back), Interval: interval(l.Interval),
 			}
 			if !l.End.IsZero() { // until then, it's the newest poll of the table
 				r.Last = &l.Last
@@ -173,11 +179,11 @@ func (t *Tx) writeRouters(ctx context.Context, ch *identity.Changes) error {
 			return r
 		})
 		if _, err := t.exec(ctx, "what routers list", `INSERT INTO router_listings (org_id, listing_id, infrastructure_device_id, context, address_space_id, ip, mac, site_id,
-				floor_at, first_at, last_at, end_at, poll_interval)
-			SELECT $1::text, listing_id, infrastructure_device_id, context, address_space_id, ip, mac, site_id, floor_at, first_at, last_at, end_at, poll_interval
+				floor_at, first_at, last_at, end_at, back_at, poll_interval)
+			SELECT $1::text, listing_id, infrastructure_device_id, context, address_space_id, ip, mac, site_id, floor_at, first_at, last_at, end_at, back_at, poll_interval
 			FROM jsonb_populate_recordset(NULL::router_listings, $2)
 			ON CONFLICT (org_id, listing_id) DO UPDATE SET floor_at = EXCLUDED.floor_at, first_at = EXCLUDED.first_at, last_at = EXCLUDED.last_at, end_at = EXCLUDED.end_at,
-				site_id = EXCLUDED.site_id, poll_interval = EXCLUDED.poll_interval`, rows); err != nil {
+				back_at = EXCLUDED.back_at, site_id = EXCLUDED.site_id, poll_interval = EXCLUDED.poll_interval`, rows); err != nil {
 			return err
 		}
 	}

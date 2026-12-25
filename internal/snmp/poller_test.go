@@ -49,7 +49,7 @@ func newBench(t *testing.T, parallel int) *bench {
 			defer b.mu.Unlock()
 			b.results = append(b.results, r)
 		},
-		dial: b.dial,
+		dial: b.dial, Together: true, // see TestFirstRound for how it is without that
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -320,6 +320,249 @@ func TestBackOffWhenRefused(t *testing.T) {
 		if h := b.health("switch"); h.Failure.GetCode() != envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH {
 			t.Errorf("health %+v", h)
 		}
+	})
+}
+
+// After a start, switches begin apart from each other, and each gets a rest between its tables.
+func TestFirstRound(t *testing.T) {
+	t.Parallel()
+	// starts returns when each method of each switch started, and what each switch did in order.
+	starts := func(t *testing.T, b *bench, results []Result) (map[string][]string, time.Duration) {
+		t.Helper()
+		all, last := map[string][]string{}, time.Duration(0)
+		for _, r := range results {
+			id := r.Snapshot.Header.Target.GetDevice().InfrastructureDeviceId
+			if slices.ContainsFunc(all[id], func(s string) bool { return strings.HasSuffix(s, " "+short(r.Snapshot.Header.Method)) }) {
+				continue // not the first one any more
+			}
+			at := r.Snapshot.Header.StartedAt.AsTime().Sub(b.started)
+			all[id] = append(all[id], fmt.Sprintf("%v %s", at.Truncate(time.Second), short(r.Snapshot.Header.Method)))
+			last = max(last, at)
+		}
+		return all, last
+	}
+	fill := func(b *bench, n int, delay time.Duration) (list []Device) {
+		for i := range n {
+			id := fmt.Sprintf("sw-%03d", i)
+			d := b.add(id, "access-switch")
+			if delay > 0 {
+				b.agents[id].SetFaults(func(_ snmptest.Request, r *snmptest.Reply) { r.Delay = delay })
+			}
+			list = append(list, d)
+		}
+		return list
+	}
+
+	t.Run("one", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			b.apply(1, fill(b, 1, 0)...)
+			time.Sleep(50 * time.Second)
+			all, _ := starts(t, b, b.taken())
+			same(t, all["sw-000"], "0s system", "0s interfaces", "2s addresses", "4s lldp", "6s fdb", "8s neighbors")
+		})
+	})
+	t.Run("a few are through within a minute", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			b.apply(1, fill(b, 6, 50*time.Millisecond)...)
+			time.Sleep(59 * time.Second)
+			all, last := starts(t, b, b.taken())
+			for id, got := range all {
+				if len(got) != 6 {
+					t.Errorf("%s has only done %v", id, got)
+				}
+			}
+			if len(all) != 6 || last > 45*time.Second {
+				t.Errorf("%d switches, and the last table began after %v", len(all), last)
+			}
+		})
+	})
+	t.Run("many begin within five minutes, and not together", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			b.apply(1, fill(b, 160, 0)...)
+			time.Sleep(6 * time.Minute)
+			all, _ := starts(t, b, b.taken())
+			first := map[string]int{}
+			for id, got := range all {
+				if len(got) != 6 {
+					t.Errorf("%s has only done %v", id, got)
+				}
+				at, _, _ := strings.Cut(got[0], " ")
+				first[at]++
+			}
+			for at, n := range first {
+				if n > 1 {
+					t.Errorf("%d switches began at %s", n, at)
+				}
+				if d, _ := time.ParseDuration(at); d >= firstRound {
+					t.Errorf("one only began at %s", at)
+				}
+			}
+			if len(all) != 160 {
+				t.Errorf("%d switches were read", len(all))
+			}
+		})
+	})
+	t.Run("a slow one rests as long as a table took", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			b.apply(1, fill(b, 1, 400*time.Millisecond)...)
+			time.Sleep(10 * time.Minute)
+			var before *envelopev1.SnapshotHeader
+			seen := map[envelopev1.Method]bool{}
+			longest := time.Duration(0)
+			for _, r := range b.taken() {
+				h := r.Snapshot.Header
+				if before != nil && !seen[h.Method] && h.Method != envelopev1.Method_METHOD_SNMP_INTERFACES {
+					took := before.CompletedAt.AsTime().Sub(before.StartedAt.AsTime())
+					longest = max(longest, took)
+					if rest := h.StartedAt.AsTime().Sub(before.CompletedAt.AsTime()); rest < min(max(took, leastRest), mostRest)-time.Second/10 {
+						t.Errorf("%s came %v after %s, which took %v", short(h.Method), rest, short(before.Method), took)
+					}
+				}
+				before = h
+				seen[h.Method] = true
+			}
+			if longest <= leastRest || len(seen) != 6 {
+				t.Errorf("no table took long (%v at most), or some are missing: %v", longest, seen)
+			}
+		})
+	})
+	t.Run("a sweep doesn't bring it forward, and a person does", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			b.apply(1, fill(b, 40, 0)...)
+			time.Sleep(time.Second)
+			b.AfterSweep(Sweep{VLAN: 30, Prefix: netip.MustParsePrefix("192.0.2.0/24")})
+			settle()
+			all, _ := starts(t, b, b.taken())
+			same(t, all["sw-000"], "0s system", "0s interfaces")
+			if len(all) != 1 {
+				t.Errorf("the sweep had %d switches read", len(all))
+			}
+			for _, id := range []string{"sw-000", "sw-039"} {
+				if _, _, err := b.PollNow(id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			settle()
+			all, _ = starts(t, b, b.taken())
+			if got := all["sw-000"]; !slices.Contains(got, "1s fdb") || !slices.Contains(got, "1s neighbors") {
+				t.Errorf("the one that's known did %v", got)
+			}
+			if got := all["sw-039"]; len(got) == 0 || got[0] != "1s system" {
+				t.Errorf("the last one did %v", got)
+			}
+		})
+	})
+	t.Run("a person lifts the rests in the middle of a round", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			b.apply(1, fill(b, 1, 500*time.Millisecond)...)
+			for range 600 {
+				if b.health("sw-000").Methods != nil && len(b.health("sw-000").Methods) >= 2 {
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			b.taken()
+			if _, _, err := b.PollNow("sw-000"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(3 * time.Minute)
+			var before *envelopev1.SnapshotHeader
+			seen := map[envelopev1.Method]bool{}
+			for _, r := range b.taken() {
+				h := r.Snapshot.Header
+				if before != nil && len(seen) < 6 {
+					if rest := h.StartedAt.AsTime().Sub(before.CompletedAt.AsTime()); rest > time.Second {
+						t.Errorf("somebody waits for %s, and it came %v after %s", short(h.Method), rest, short(before.Method))
+					}
+				}
+				before = h
+				seen[h.Method] = true
+			}
+			if len(seen) != 6 {
+				t.Errorf("only %v were read", seen)
+			}
+		})
+	})
+	t.Run("a switch that has just started, or was away, gets them again", func(t *testing.T) {
+		t.Parallel()
+		for name, happens := range map[string]func(b *bench){
+			"it has started": func(b *bench) {
+				b.agents["sw-000"].SetFaults(running(booted(time.Now().Add(-30 * time.Second))))
+			},
+			"it was away": func(b *bench) {
+				b.agents["sw-000"].SetFaults(snmptest.Silence())
+				time.Sleep(3 * time.Hour)
+				b.agents["sw-000"].SetFaults()
+				b.taken()
+			},
+		} {
+			synctest.Test(t, func(t *testing.T) {
+				b := newBench(t, 0)
+				b.opts.Together = false
+				b.apply(1, fill(b, 1, 0)...)
+				time.Sleep(61 * time.Minute)
+				b.taken()
+				happens(b)
+				time.Sleep(35 * time.Minute)
+				// From the first time that it's asked for its interfaces on, everything is due again.
+				var before *envelopev1.SnapshotHeader
+				rested := 0
+				for _, r := range b.taken() {
+					h := r.Snapshot.Header
+					if h.Method == envelopev1.Method_METHOD_SNMP_INTERFACES && before == nil {
+						before = h
+						continue
+					}
+					if before == nil {
+						continue
+					}
+					if h.Method != envelopev1.Method_METHOD_SNMP_SYSTEM && h.StartedAt.AsTime().Sub(before.CompletedAt.AsTime()) < leastRest-time.Millisecond {
+						t.Errorf("%s: %s came right after %s", name, short(h.Method), short(before.Method))
+					}
+					if before, rested = h, rested+1; rested == 3 {
+						break
+					}
+				}
+				if rested < 3 {
+					t.Errorf("%s: only %d tables came after its interfaces", name, rested)
+				}
+			})
+		}
+	})
+	t.Run("one that's added later begins at once", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := newBench(t, 0)
+			b.opts.Together = false
+			list := fill(b, 3, 0)
+			b.apply(1, list[:2]...)
+			time.Sleep(10 * time.Minute)
+			b.taken()
+			b.apply(2, list...)
+			time.Sleep(20 * time.Second)
+			all, _ := starts(t, b, b.taken())
+			if got := all["sw-002"]; len(got) != 6 || got[0] != "10m0s system" {
+				t.Errorf("it did %v", got)
+			}
+		})
 	})
 }
 

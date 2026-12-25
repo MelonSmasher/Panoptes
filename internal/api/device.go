@@ -154,7 +154,8 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 		return nil, err
 	}
 	var remembered *time.Time
-	if err := s.pool.QueryRow(ctx, `SELECT max(`+inventory.Remembered+`) FROM devices d JOIN bindings b USING (org_id, device_id) WHERE d.org_id = $1 AND d.device_id = $2 AND b.closed_at IS NULL`, orgID, id).Scan(&remembered); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce((SELECT max(`+inventory.Remembered+`) FROM bindings b WHERE b.org_id = d.org_id AND b.device_id = d.device_id AND b.closed_at IS NULL), `+inventory.GoneSince+`)
+		FROM devices d WHERE d.org_id = $1 AND d.device_id = $2`, orgID, id).Scan(&remembered); err != nil {
 		return nil, fmt.Errorf("asking whether only a router remembers a device: %w", err)
 	}
 	d.RememberedSince = timestamp(remembered)

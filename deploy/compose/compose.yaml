@@ -150,9 +150,14 @@ networks:
   search:
     internal: true
     driver_opts: *isolated
-  # NATS, for nats-auth, which has the keys of the message bus and nothing to do anywhere else.
+  # NATS, for the central services. nats-auth has the keys of the message bus, and nothing to do anywhere else.
   bus:
     internal: true
     driver_opts: *isolated
-  # The central services, and what they publish.
+  # What strangers may talk to: NATS and enrollment. Their ports are published from here, but whatever begins in here gets no
+  # answer from anywhere but this host: without masquerading, nobody outside knows the way back.
+  doors:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+  # The service panoptes, which sends alerts and asks who somebody is, and its web UI.
   central: {}

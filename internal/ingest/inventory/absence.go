@@ -44,8 +44,14 @@ func (l absenceLoader) Bindings(ctx context.Context, q absence.Query) ([]identit
 			OR $2::timestamptz IS NOT NULL AND family(b.ip) = 6 AND b.sources @> '[{"method": "snmp_neighbors"}]'
 				AND NOT EXISTS (SELECT 1 FROM bindings o WHERE o.org_id = $1 AND o.device_id = b.device_id AND o.mac = b.mac AND o.address_space_id = b.address_space_id
 					AND o.closed_at IS NULL AND family(o.ip) = 4)
-				AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $2))
-		ORDER BY b.binding_id COLLATE "C" FOR UPDATE OF b`, l.org, timeOrNull(q.QuietSince), spaces, nets, started)
+				AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $2)
+			OR $6::timestamptz IS NOT NULL AND family(b.ip) = 4 AND b.device_id IS NOT NULL AND b.sources @> '[{"method": "snmp_neighbors"}]'
+				AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $6)
+				AND NOT EXISTS (SELECT 1 FROM router_reached r WHERE r.org_id = $1 AND r.address_space_id = b.address_space_id AND r.ip = b.ip AND r.mac = b.mac AND r.last_at > $6)
+				AND EXISTS (SELECT 1 FROM router_listings t JOIN router_states d USING (org_id, infrastructure_device_id, context)
+					WHERE t.org_id = $1 AND t.address_space_id = b.address_space_id AND t.ip = b.ip AND t.mac = b.mac AND t.end_at IS NULL
+						AND d.told_from <= $6 AND t.stated_from <= $6 AND d.reached_at > $6))
+		ORDER BY b.binding_id COLLATE "C" FOR UPDATE OF b`, l.org, timeOrNull(q.QuietSince), spaces, nets, started, timeOrNull(q.ListedSince))
 	list, err := collect(rows, err, "bindings", scanBinding)
 	return slices.DeleteFunc(list, func(b identity.Binding) bool { return !q.Selects(b) }), err
 }
@@ -89,6 +95,88 @@ func (l absenceLoader) Glimpses(ctx context.Context, org identity.OrgID, ids []i
 		return nil
 	})
 	return out, err
+}
+
+// Reached implements absence.ReachLoader. It's only written down whom a router reaches for addresses in ranges, so stated_from
+// starts when the address is in one.
+func (l absenceLoader) Reached(ctx context.Context, org identity.OrgID, bindings []identity.Binding) (map[identity.BindingID]absence.Reach, error) {
+	var addrs []identity.AddrKey
+	var ids, macs []string
+	for _, b := range bindings {
+		addrs, ids, macs = append(addrs, b.Addr), append(ids, string(b.ID)), append(macs, b.MAC.String())
+	}
+	c := columnsOf(addrs)
+	const wanted = `unnest($2::text[], $3::text[], $4::inet[], $5::text[]) AS k (id, space, ip, mac)`
+	out := map[identity.BindingID]absence.Reach{}
+	var id identity.BindingID
+	rows, err := l.Query(ctx, `SELECT k.id, t.infrastructure_device_id, CASE WHEN t.stated_from IS NOT NULL AND s.told_from IS NOT NULL THEN greatest(s.told_from, t.stated_from) END, s.told_until, s.reached_at
+		FROM `+wanted+` JOIN router_listings t ON t.org_id = $1 AND t.address_space_id = k.space AND t.ip = k.ip AND t.mac = k.mac::macaddr AND t.end_at IS NULL
+			AND `+stillRead("t")+`
+		LEFT JOIN router_states s ON s.org_id = $1 AND s.infrastructure_device_id = t.infrastructure_device_id AND s.context = t.context
+		ORDER BY 1, 2, t.context`, org, ids, c.spaces, c.ips, macs)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: loading which routers list hosts: %w", err)
+	}
+	var router string
+	var from, until, anybody *time.Time
+	if _, err := pgx.ForEachRow(rows, []any{(*string)(&id), &router, &from, &until, &anybody}, func() error {
+		x := out[id]
+		x.Routers = append(x.Routers, absence.Telling{Router: router, From: utc(from), Until: utc(until), Reached: utc(anybody)})
+		out[id] = x
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("inventory: loading which routers list hosts: %w", err)
+	}
+	// A router that doesn't list a host any more, or isn't read any more, had kept it until then. Unless it could have said for long
+	// enough by then that it didn't reach it, that's a sign of it: some never say so, and forget a quiet host after hours, or all of
+	// them when they restart. Another router can have listed them for days without ever having to reach them.
+	signs := func(sql string, note func(*absence.Reach, time.Time)) error {
+		rows, err := l.Query(ctx, sql, org, ids, c.spaces, c.ips, macs)
+		if err != nil {
+			return err
+		}
+		var last time.Time
+		_, err = pgx.ForEachRow(rows, []any{(*string)(&id), &last}, func() error {
+			if x, listed := out[id]; listed {
+				note(&x, last.UTC())
+				out[id] = x
+			}
+			return nil
+		})
+		return err
+	}
+	if err := signs(`SELECT k.id, max(`+LastWord+`) FROM `+wanted+` JOIN router_listings l ON l.org_id = $1 AND l.address_space_id = k.space AND l.ip = k.ip AND l.mac = k.mac::macaddr
+		GROUP BY 1 HAVING max(`+LastWord+`) IS NOT NULL`, func(x *absence.Reach, at time.Time) { x.Forgotten = at }); err != nil {
+		return nil, fmt.Errorf("inventory: loading which routers listed hosts: %w", err)
+	}
+	// Whom they reached, also by a router that has forgotten it since. It's looked up for all of them at once: there's no index that starts with the
+	// address, because it would cost more with every reading of a router than it saves here. And it's a query of its own, because
+	// in one with the other, Postgres compares every host with every other.
+	if err := signs(`SELECT k.id, max(r.last_at) FROM `+wanted+` JOIN router_reached r ON r.org_id = $1 AND r.address_space_id = k.space AND r.ip = k.ip AND r.mac = k.mac::macaddr
+		GROUP BY 1`, func(x *absence.Reach, at time.Time) { x.Last = at }); err != nil {
+		return nil, fmt.Errorf("inventory: loading whom routers reach: %w", err)
+	}
+	return out, nil
+}
+
+// SeenItself implements identity.GlimpseLoader.
+func (t *Tx) SeenItself(ctx context.Context, org identity.OrgID, macs []identity.MAC, since time.Time) ([]identity.Glimpse, error) {
+	rows, err := t.Query(ctx, `
+		WITH whose AS MATERIALIZED (SELECT DISTINCT device_id FROM device_macs WHERE org_id = $1 AND mac = ANY($2::macaddr[]))
+		SELECT b.address_space_id, b.ip, b.mac, s ->> 'reporter', min((s ->> 'first')::timestamptz), max((s ->> 'last')::timestamptz)
+		FROM (SELECT b.address_space_id, b.ip, b.mac, b.sources FROM whose JOIN bindings b ON b.org_id = $1 AND b.device_id = whose.device_id
+			UNION ALL SELECT b.address_space_id, b.ip, b.mac, b.sources FROM whose JOIN binding_history b ON b.org_id = $1 AND b.device_id = whose.device_id AND b.closed_at > $3) b
+		CROSS JOIN jsonb_array_elements(b.sources) s
+		WHERE family(b.ip) = 4 AND b.mac = ANY($2::macaddr[]) AND s ->> 'method' IN ('arp_sweep', 'arp_refresh', 'arp', 'neighbor_table')
+			AND (s ->> 'last')::timestamptz > $3
+		GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, org, each(macs, identity.MAC.String), since)
+	return collect(rows, err, "where eyes have seen hosts", func(row pgx.CollectableRow) (identity.Glimpse, error) {
+		var g identity.Glimpse
+		var mac net.HardwareAddr
+		err := row.Scan((*string)(&g.Space), &g.IP, &mac, &g.Reporter, &g.First, &g.Last)
+		g.MAC, g.First, g.Last = toMAC(mac), g.First.UTC(), g.Last.UTC()
+		return g, err
+	})
 }
 
 // StillSwept is whether the range that a proxy ARP responder, s, was found in is still there, and still swept. Nothing

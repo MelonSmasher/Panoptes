@@ -861,7 +861,7 @@ func TestPropertyAsIfNeverMerged(t *testing.T) {
 					log = append(log, "nobody answers at "+ip)
 					// Evidence from before that would come too late for one that's gone, and not for one that's still
 					// there because of the other.
-					all(func(w *world) error { w.now = w.now.Add(2 * time.Hour); return w.absent(ip) })
+					all(func(w *world) error { w.now = w.now.Add(2 * time.Hour); return w.absent(ip, 0) })
 					continue
 				}
 				var batch []item

@@ -435,7 +435,7 @@ func (i *Ingest) correlate(ctx context.Context, tx *inventory.Tx, e *evidence, r
 	if err := e.noteSigns(ctx, tx); err != nil {
 		return err
 	}
-	for _, note := range []func(context.Context, pgx.Tx) error{e.noteAnswers, e.noteAskers, e.noteDHCPGateways, e.noteReached} {
+	for _, note := range []func(context.Context, pgx.Tx) error{e.noteAnswers, e.noteAskers, e.noteDHCPGateways, e.noteReached, e.noteStated} {
 		if err := note(ctx, tx); err != nil {
 			return err
 		}

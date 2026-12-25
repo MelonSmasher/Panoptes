@@ -207,7 +207,7 @@ func TestSwitchTables(t *testing.T) {
 	var mu sync.Mutex
 	at := map[string]uint32{} // the bridge port that a switch has the speaker on
 	complaints := []string{}
-	p, err := snmp.NewPoller(snmp.Options{Guard: func() error { return nil }, Report: func(r snmp.Result) {
+	p, err := snmp.NewPoller(snmp.Options{Together: true, Guard: func() error { return nil }, Report: func(r snmp.Result) {
 		mu.Lock()
 		defer mu.Unlock()
 		header := r.Snapshot.GetHeader()
@@ -284,7 +284,7 @@ func TestRouterTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := make(chan string, 100)
-	p, err := snmp.NewPoller(snmp.Options{Guard: func() error { return nil }, Report: func(r snmp.Result) {
+	p, err := snmp.NewPoller(snmp.Options{Together: true, Guard: func() error { return nil }, Report: func(r snmp.Result) {
 		for _, a := range r.Snapshot.GetSnmpAddresses().GetAddresses() {
 			ip, _ := netip.AddrFromSlice(a.GetIp())
 			found <- fmt.Sprintf("its own: %s/%d", ip, a.GetPrefixLength())

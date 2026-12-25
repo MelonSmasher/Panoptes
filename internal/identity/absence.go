@@ -51,6 +51,11 @@ type Staleness struct {
 	Unwatched []string
 	// Baseline says that it's no news: it has been so for long, and only turns out now.
 	Baseline bool
+	// Unannounced says that it's only because Panoptes counts by other rules since an update. Nobody is told, not in a
+	// digest either. Then it's Baseline too.
+	Unannounced bool
+	// LastSeen is when there was a sign of it last, if that's longer ago than it was observed: a router can go on listing it.
+	LastSeen time.Time
 }
 
 // ErrStillHeld means a device was to be marked stale while it has an open binding.
@@ -156,7 +161,11 @@ func (e *Engine) ApplyAbsence(st *State, a Absence, now time.Time) (*Changes, er
 			return nil, fmt.Errorf("%w: %s", ErrStillHeld, d.ID)
 		}
 		d.Status, d.StatusAt = StatusStale, latest(stamp(s.At), d.LastSeen)
-		r.emit(Event{Type: EventStale, At: d.StatusAt, LastSeen: d.LastSeen, Unwatched: slices.Clone(s.Unwatched), Baseline: s.Baseline}, d)
+		seen := d.LastSeen
+		if t := stamp(s.LastSeen); !t.IsZero() && t.Before(seen) {
+			seen = t
+		}
+		r.emit(Event{Type: EventStale, At: d.StatusAt, LastSeen: seen, Unwatched: slices.Clone(s.Unwatched), Baseline: s.Baseline || s.Unannounced, Unannounced: s.Unannounced}, d)
 	}
 	r.collect()
 	return &r.out, nil

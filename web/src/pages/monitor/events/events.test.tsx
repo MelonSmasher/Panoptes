@@ -445,6 +445,7 @@ test.each([
   ["new_data", "Nothing changed on the device: the vulnerability became known"],
   ["new_rules", "Nothing changed on the device: versions are compared by better rules now"],
   ["visitor", "It's a visitor"],
+  ["update", "This had been so for a while. It only turned out with an update of Panoptes"],
   [undefined, "It wasn't news"],
 ] as const)("what's no news says why: %s", async (quietBecause, why) => {
   const { api } = showing([{ device: tank, baseline: true, quietBecause }]);

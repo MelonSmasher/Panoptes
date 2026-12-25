@@ -282,7 +282,7 @@ anew() {
 }
 
 step "making the network of the message bus anew"
-anew bus # without it, everything but nats-auth works, and says that it's healthy
+anew bus # nats-auth and panoptes find NATS only there
 
 step "making the other networks anew"
 mapfile -t others < <(compose config --networks | grep -vx bus)

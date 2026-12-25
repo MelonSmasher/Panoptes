@@ -859,6 +859,13 @@ func forgetEngine(ctx context.Context, tx pgx.Tx, orgID string, another bool, id
 		WHERE s.org_id = $1 AND s.infrastructure_device_id = ANY ($2)`, orgID, ids, another); err != nil {
 		return fmt.Errorf("forgetting whom a login was for: %w", err)
 	}
+	if !another {
+		return nil
+	}
+	// It can be another router now. Whether that one says whom it reaches isn't known yet.
+	if _, err := tx.Exec(ctx, `DELETE FROM router_states WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)`, orgID, ids); err != nil {
+		return fmt.Errorf("forgetting whether a router says whom it reaches: %w", err)
+	}
 	return nil
 }
 
@@ -1031,9 +1038,19 @@ func (s infrastructureService) leaveAlone(ctx context.Context, tx pgx.Tx, orgID,
 func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, req *connect.Request[apiv1.DeleteInfrastructureDeviceRequest]) (*connect.Response[apiv1.DeleteInfrastructureDeviceResponse], error) {
 	who, id := caller(ctx), req.Msg.GetInfrastructureDeviceId()
 	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+		if err := lockSwitches(ctx, tx, who.orgID); err != nil {
+			return err
+		}
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
+		}
+		// What a router said of its hosts goes with it. Another one that lists them may not have reached them for long, because they
+		// went through this one. So it only counts from now on that it doesn't.
+		if _, err := tx.Exec(ctx, `UPDATE router_listings l SET stated_from = $3 FROM router_listings r WHERE r.org_id = $1 AND r.infrastructure_device_id = $2
+			AND l.org_id = $1 AND l.infrastructure_device_id <> $2 AND l.address_space_id = r.address_space_id AND l.ip = r.ip AND l.mac = r.mac
+			AND l.end_at IS NULL AND l.stated_from IS NOT NULL`, who.orgID, id, s.now()); err != nil {
+			return fmt.Errorf("starting over with whom the other routers reach: %w", err)
 		}
 		if err := s.leaveAlone(ctx, tx, who.orgID, id, who.id); err != nil {
 			return err

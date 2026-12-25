@@ -74,6 +74,8 @@ enum EventReason {
   EVENT_REASON_NEW_RULES = 4;
   // It only says what a visitor does.
   EVENT_REASON_VISITOR = 5;
+  // It had been so for a while, and only turned out because of an update of Panoptes.
+  EVENT_REASON_UPDATE = 6;
 }
 
 message Event {

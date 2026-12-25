@@ -184,14 +184,15 @@ func scanAddress(row pgx.CollectableRow) (identity.Address, error) {
 
 // Coverage implements identity.Loader.
 func (t *Tx) Coverage(ctx context.Context, org identity.OrgID, spaces []identity.SpaceID, since time.Time) ([]identity.Coverage, error) {
-	rows, err := t.Query(ctx, `SELECT address_space_id, cidr, skipped, sweep_interval, covered_from, covered_until FROM arp_coverage
-		WHERE org_id = $1 AND address_space_id = ANY($2) AND (covered_until IS NULL OR covered_until >= $3)
-		ORDER BY range_id, covered_from`, org, texts(spaces), since)
+	rows, err := t.Query(ctx, `SELECT c.address_space_id, c.cidr, c.skipped, c.sweep_interval, c.covered_from, c.covered_until, coalesce(r.eye_id, '')
+		FROM arp_coverage c LEFT JOIN ranges r USING (org_id, range_id)
+		WHERE c.org_id = $1 AND c.address_space_id = ANY($2) AND (c.covered_until IS NULL OR c.covered_until >= $3)
+		ORDER BY c.range_id, c.covered_from`, org, texts(spaces), since)
 	return collect(rows, err, "the coverage", func(row pgx.CollectableRow) (identity.Coverage, error) {
 		var c identity.Coverage
 		var from time.Time
 		var until *time.Time
-		err := row.Scan((*string)(&c.Space), &c.Prefix, &c.Skipped, &c.Interval, &from, &until)
+		err := row.Scan((*string)(&c.Space), &c.Prefix, &c.Skipped, &c.Interval, &from, &until, &c.Reporter)
 		c.From, c.Until = from.UTC(), utc(until)
 		return c, err
 	})

@@ -10,7 +10,7 @@ services:
       # It writes auth.conf before it's healthy.
       nats-auth: {condition: service_healthy}
     hostname: nats
-    networks: [bus, central]
+    networks: [bus, doors]
     ports:
       - target: 4222
         published: "${PANOPTES_NATS_PORT:-4222}"

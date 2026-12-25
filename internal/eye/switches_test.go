@@ -675,6 +675,7 @@ func TestHowGentlySwitchesAreRead(t *testing.T) {
 		// These two are about the host.
 		reading.Guard, reading.Way = func() error { return nil }, nil
 		reading.Report = func(snmp.Result) {}
+		reading.Together = true // or it takes a while
 		poller, err := snmp.NewPoller(reading)
 		if err != nil {
 			t.Fatal(err)

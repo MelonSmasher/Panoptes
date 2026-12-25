@@ -410,6 +410,9 @@ type Event struct {
 	// It's about a visitor: a device that has only been seen in networks that are marked as being for visitors.
 	// Nobody is told of what those do, not in a digest either.
 	Visitor bool `protobuf:"varint,9,opt,name=visitor,proto3" json:"visitor,omitempty"`
+	// It only turns out because Panoptes has been judging by other rules since an update, and nobody knows when it really
+	// happened. Nobody is told, not in a digest either.
+	Update bool `protobuf:"varint,10,opt,name=update,proto3" json:"update,omitempty"`
 	// Which event it is. A reader that finds this unset has met an event newer than itself. It
 	// treats that like any message of a type it doesn't know, and terminates it.
 	//
@@ -562,6 +565,13 @@ func (x *Event) GetNewRules() bool {
 func (x *Event) GetVisitor() bool {
 	if x != nil {
 		return x.Visitor
+	}
+	return false
+}
+
+func (x *Event) GetUpdate() bool {
+	if x != nil {
+		return x.Update
 	}
 	return false
 }
@@ -6284,7 +6294,7 @@ var File_panoptes_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1fpanoptes/events/v1/events.proto\x12\x12panoptes.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe5\"\n" +
+	"\x1fpanoptes/events/v1/events.proto\x12\x12panoptes.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfd\"\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12;\n" +
@@ -6296,7 +6306,9 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"first_scan\x18\x06 \x01(\bR\tfirstScan\x12\x19\n" +
 	"\bnew_data\x18\a \x01(\bR\anewData\x12\x1b\n" +
 	"\tnew_rules\x18\b \x01(\bR\bnewRules\x12\x18\n" +
-	"\avisitor\x18\t \x01(\bR\avisitor\x12>\n" +
+	"\avisitor\x18\t \x01(\bR\avisitor\x12\x16\n" +
+	"\x06update\x18\n" +
+	" \x01(\bR\x06update\x12>\n" +
 	"\n" +
 	"device_new\x18e \x01(\v2\x1d.panoptes.events.v1.DeviceNewH\x00R\tdeviceNew\x12M\n" +
 	"\x0fdevice_returned\x18f \x01(\v2\".panoptes.events.v1.DeviceReturnedH\x00R\x0edeviceReturned\x12D\n" +

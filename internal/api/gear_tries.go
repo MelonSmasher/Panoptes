@@ -1084,6 +1084,11 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 	if k.eye != "" {
 		t.eyes[k.eye] = true
 	}
+	// If it has another engine, it can say something else of its entries than before, such as "reachable" of all of them.
+	if err := t.exec(ctx, "forgetting whether a router says whom it reaches", `DELETE FROM router_states WHERE org_id = $1 AND infrastructure_device_id = $2 AND $3 IS DISTINCT FROM
+		(SELECT h.engine_id FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = $2 ORDER BY h.first_at DESC LIMIT 1)`, k.ID, a.engine); err != nil {
+		return err
+	}
 	// What its eye has read until now was at another address. Versions count up for each eye, and what another one has read isn't
 	// taken any more.
 	if err := t.exec(ctx, "forgetting whom a login was for", `UPDATE infrastructure_snmp s SET engine_after = greatest(0, (SELECT max(c.version) FROM eye_configs c WHERE c.org_id = $1 AND c.eye_id = $3),

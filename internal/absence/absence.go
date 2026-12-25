@@ -59,6 +59,9 @@ type Batch struct {
 	// RuleSince is when a router's cache stopped counting as a sign that somebody is there, or zero. Hosts seemed to be
 	// there until then that had left long before. That's no news.
 	RuleSince time.Time
+	// StatesSince is the same for hosts that only routers know, and since when it's written down whom routers reach. While
+	// it's zero, they stay for as long as a router lists them.
+	StatesSince time.Time
 }
 
 // Query says which bindings a batch is about.
@@ -68,13 +71,16 @@ type Query struct {
 	Runs []Run
 	// QuietSince is set for a timer's batch.
 	QuietSince time.Time
+	// ListedSince is set for one if hosts can be over that a router still lists.
+	ListedSince time.Time
 }
 
 // Selects reports whether a binding belongs in the result of Loader.Bindings: it's open and
 // not contested, and either it hasn't been observed since QuietSince, or it hasn't been confirmed
 // alive since a run that probed its address began. If it never has been, it takes an ARP sweep. For a timer's batch,
 // it's also an IPv6 one that nobody but a router has observed since QuietSince. That can be left out if the device still has
-// an IPv4 address in the same address space, because nothing comes of it then.
+// an IPv4 address in the same address space, because nothing comes of it then. And if ListedSince is set, it's an IPv4 one that
+// nobody but a router has observed since then. That can be left out if a router has reached the host since, or doesn't tell.
 func (q Query) Selects(b identity.Binding) bool {
 	if !b.Open() || b.Contested {
 		return false
@@ -83,6 +89,9 @@ func (q Query) Selects(b identity.Binding) bool {
 		return true
 	}
 	if !q.QuietSince.IsZero() && leftToRouters(b, q.QuietSince) {
+		return true
+	}
+	if !q.ListedSince.IsZero() && listedOnly(b, q.ListedSince) {
 		return true
 	}
 	never := b.LastConfirmedAlive.IsZero()
@@ -135,6 +144,9 @@ func (r *Rules) Decide(ctx context.Context, l Loader, b Batch) (identity.Absence
 	}
 	if len(b.Runs) == 0 {
 		q.QuietSince = now.Add(-r.cfg.Freshness)
+		if !b.StatesSince.IsZero() && !b.StatesSince.After(now.Add(-StillThere)) {
+			q.ListedSince = now.Add(-StillThere)
+		}
 	}
 	ended := map[identity.BindingID]ending{}
 	want, behind := map[identity.DeviceID]bool{}, map[identity.DeviceID]bool{}
@@ -147,6 +159,7 @@ func (r *Rules) Decide(ctx context.Context, l Loader, b Batch) (identity.Absence
 		if err != nil {
 			return out, err
 		}
+		unreached := 0
 		for i := range bindings {
 			x := &bindings[i]
 			if !x.Open() || x.Contested {
@@ -155,7 +168,13 @@ func (r *Rules) Decide(ctx context.Context, l Loader, b Batch) (identity.Absence
 			if x.Device != "" && !q.QuietSince.IsZero() && leftToRouters(*x, q.QuietSince) {
 				behind[x.Device] = true
 			}
+			if len(ev.reached) > 0 && unreached >= atOnce {
+				delete(ev.reached, x.ID)
+			}
 			if end, over := r.over(x, ev); over {
+				if end.unreached {
+					unreached++
+				}
 				ended[x.ID] = end
 				out.Closed = append(out.Closed, identity.Closure{Binding: x.ID, Addr: x.Addr, At: end.at, Unwatched: len(end.unwatched) > 0, Silent: end.inOrder()})
 				if x.Device != "" {
@@ -199,6 +218,10 @@ type evidence struct {
 	glimpses map[identity.DeviceID][]Glimpse
 	// heard is when eyes heard those devices last, for the binding at which each was seen last.
 	heard map[identity.BindingID]time.Time
+	// reached is what routers say of the hosts that only they know, and noticed when anybody else noticed those last.
+	reached     map[identity.BindingID]Reach
+	noticed     map[deviceMAC]time.Time
+	statesSince time.Time
 }
 
 func (r *Rules) load(ctx context.Context, l Loader, b Batch, bindings []identity.Binding) (evidence, error) {
@@ -211,6 +234,9 @@ func (r *Rules) load(ctx context.Context, l Loader, b Batch, bindings []identity
 		return ev, err
 	}
 	if err := ev.loadGlimpses(ctx, l, b.Org, bindings); err != nil {
+		return ev, err
+	}
+	if err := ev.loadReached(ctx, l, b, bindings); err != nil {
 		return ev, err
 	}
 	swept := map[identity.AddrKey]bool{}
@@ -353,9 +379,12 @@ func (r *Rules) over(b *identity.Binding, ev evidence) (ending, bool) {
 	if second && remembered {
 		end.at = latest(end.at, asked)
 	}
+	if !first && !second {
+		if end, second = r.unreached(b, ev); !second {
+			return ending{}, false
+		}
+	}
 	switch {
-	case !first && !second:
-		return ending{}, false
 	case first && (!second || !end.at.Before(missed.at)):
 		missed.join(end) // somebody looked
 		end = missed
@@ -485,6 +514,11 @@ func (r *Rules) stale(ctx context.Context, l Loader, b Batch, quietSince time.Ti
 	for _, x := range rows {
 		holds[x.Device] = append(holds[x.Device], x)
 	}
+	for _, d := range devices {
+		if slices.ContainsFunc(holds[d.ID], func(x identity.Binding) bool { return ended[x.ID].unreached }) {
+			since = earliest(since, exceptCaches(d)) // what routers said doesn't count for this one, so it's judged from further back
+		}
+	}
 	ls := listening{now: stamp(b.Now)}
 	if !since.IsZero() {
 		if err := r.listen(ctx, l, b, since, &ls); err != nil {
@@ -494,7 +528,8 @@ func (r *Rules) stale(ctx context.Context, l Loader, b Batch, quietSince time.Ti
 	var out []identity.Staleness
 	for _, d := range devices {
 		if end, gone := r.gone(d, holds[d.ID], ended, ls); gone {
-			out = append(out, identity.Staleness{Device: d.ID, At: end.at, Unwatched: end.unwatched, Baseline: before(b.RuleSince, holds[d.ID], lastHeard(d), r.cfg.Freshness)})
+			out = append(out, identity.Staleness{Device: d.ID, At: end.at, Unwatched: end.unwatched,
+				Baseline: end.old || before(b.RuleSince, holds[d.ID], lastHeard(d), r.cfg.Freshness), Unannounced: end.old, LastSeen: end.seen})
 		}
 	}
 	return out, nil
@@ -526,7 +561,18 @@ func (r *Rules) gone(d identity.Device, holds []identity.Binding, ended map[iden
 		}
 		interval = max(interval, b.Interval)
 	}
-	heard := lastHeard(d)
+	heard, unreached, old := lastHeard(d), false, false
+	var seen time.Time
+	for _, b := range holds {
+		e := ended[b.ID]
+		unreached, old, seen = unreached || e.unreached, old || e.old, latest(seen, e.seen)
+	}
+	if unreached {
+		// The routers still list it, but that's what has just been found to be no sign.
+		heard = exceptCaches(d)
+		seen = latest(seen, heard)
+	}
+	left.old, left.seen = old, seen
 	if heard.IsZero() {
 		return left, !left.at.IsZero() // no MAC to hear, so all there was is its address
 	}
@@ -534,13 +580,31 @@ func (r *Rules) gone(d identity.Device, holds []identity.Binding, ended map[iden
 	for _, m := range d.MACs {
 		for _, p := range m.Presence {
 			for _, s := range p.Sources {
+				if unreached && s.Method == identity.MethodSNMPNeighbors {
+					continue
+				}
 				all = testify(all, s, collector{reporter: s.Reporter, method: s.Method, space: p.Space, at: at[p.Space]})
 			}
 		}
 	}
 	end, over := r.quiet(ls, heard, r.freshness(interval), all, nil)
-	end.at = latest(end.at, left.at)
+	end.at, end.old, end.seen = latest(end.at, left.at), old, seen
 	return end, over
+}
+
+// exceptCaches returns when one of a device's MACs was last reported by anybody but a router.
+func exceptCaches(d identity.Device) time.Time {
+	var t time.Time
+	for _, m := range d.MACs {
+		for _, p := range m.Presence {
+			for _, s := range p.Sources {
+				if s.Method != identity.MethodSNMPNeighbors && s.Method != identity.MethodIPSweep {
+					t = latest(t, s.Last)
+				}
+			}
+		}
+	}
+	return t
 }
 
 // lastHeard returns when one of a device's MACs was last reported. An answer to an IP sweep

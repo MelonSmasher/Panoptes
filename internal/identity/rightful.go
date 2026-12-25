@@ -2,6 +2,10 @@ package identity
 
 import (
 	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"net/netip"
 	"slices"
 	"time"
 )
@@ -18,6 +22,8 @@ type holding struct {
 	since time.Time
 	// row is the listing it rests on, or nil if the host itself was seen.
 	row *Listing
+	// reached says that it was given the address because a router had reached it after nobody was found there.
+	reached bool
 }
 
 // handover is a change of an address's holder.
@@ -45,6 +51,7 @@ const (
 	gone            // nobody was
 	answered        // somebody was
 	lasted          // nobody had asked for the host itself for Lasting
+	reached         // a router had just reached somebody
 )
 
 // rightful works out who has an address, from everything known about it in the order it
@@ -64,6 +71,9 @@ const (
 //   - Nobody was there, and the routers that forget hosts have gone on listing one for a day: it
 //     may just have stopped answering. But where ARP sweeps ask for the host, it would have to
 //     answer those, so there it's gone.
+//   - Nobody was there, and a router has reached a host there since: it's back, or it was there all along. The
+//     router has to have had an answer for that, so an old entry doesn't do. If routers reach several, it's the first
+//     that was reached. Where ARP sweeps ask for a host that an eye has seen itself, their word counts instead.
 //   - A router that's polled for the first time can have learned what it lists long before the
 //     host was found gone. So that says nothing by itself. But if nobody was left to look there,
 //     nobody was found gone, and there's no reason to doubt it.
@@ -99,6 +109,9 @@ func (st *State) rightful(k AddrKey) (*holding, []handover) {
 				continue
 			}
 			l := st.agreed(k, seen, func(l *Listing) bool { return l.runs(m.at) && l.Last.After(over) })
+			if l != nil && h.reached && !st.freshSince(k, l.MAC, m.at, over) {
+				continue // that's from before nobody was found there, and h has been reached since
+			}
 			if l != nil && (h.row == nil || !h.row.beats(holding{row: l})) {
 				take(l, m.at)
 			}
@@ -119,9 +132,101 @@ func (st *State) rightful(k AddrKey) (*holding, []handover) {
 			if l != nil && st.agreed(k, seen, func(l *Listing) bool { return counts(l) && (l.lists(m.at) || l.awaits(m.at)) }) != nil {
 				take(l, m.at)
 			}
+		case reached:
+			if h != nil || !m.at.After(over) {
+				continue
+			}
+			take(m.row, m.at)
+			h.reached = true
 		}
 	}
 	return h, changes
+}
+
+// emptied returns when nobody was found at an address last, or zero.
+func (st *State) emptied(k AddrKey) time.Time {
+	var at time.Time
+	for _, b := range st.at[k] {
+		if emptiedBy(b) {
+			at = latest(at, b.ClosedAt)
+		}
+	}
+	return at
+}
+
+// emptiedBy reports whether a binding ended because nobody was found at its address.
+func emptiedBy(b *Binding) bool {
+	return b.CloseReason.absent() || !b.MAC.IsZero() && (b.CloseReason == CloseContestOver || b.CloseReason == CloseRetired)
+}
+
+// freshSince reports whether a router that lists a host at a time had learned it by then, or reached it, after another time.
+func (st *State) freshSince(k AddrKey, m MAC, at, since time.Time) bool {
+	between := func(t time.Time) bool { return t.After(since) && !t.After(at) }
+	return slices.ContainsFunc(st.listings[k], func(l *Listing) bool {
+		return l.runs(at) && st.who(l.MAC, k.Space) == st.who(m, k.Space) && (between(l.First) || between(l.Back))
+	})
+}
+
+// seenItself is for how long it counts that an eye has seen a host itself. It's as long as the absence rules count it.
+const seenItself = 30 * 24 * time.Hour
+
+// Glimpse is an address at which an eye has seen a MAC itself, from when to when.
+type Glimpse struct {
+	Space       SpaceID
+	IP          netip.Addr
+	MAC         MAC
+	Reporter    string
+	First, Last time.Time
+}
+
+// GlimpseLoader is what a RouterLoader implements too, if it knows where eyes have seen hosts. Without it, a host that a router
+// has reached is back, even if an eye that sweeps there would have found it.
+type GlimpseLoader interface {
+	// SeenItself returns where eyes have seen these MACs themselves since a time, at IPv4 addresses: by ARP, and not by what a
+	// host asked of a DHCP server.
+	SeenItself(ctx context.Context, org OrgID, macs []MAC, since time.Time) ([]Glimpse, error)
+}
+
+// loadGlimpses looks up where eyes have seen the hosts that a router has reached at an address where nobody was found.
+func (st *State) loadGlimpses(ctx context.Context, reached map[AddrKey][]CacheEntry, since time.Time) error {
+	from, ok := st.routers.(GlimpseLoader)
+	if !ok {
+		return nil
+	}
+	want := map[MAC]bool{}
+	for k := range st.addrs {
+		over := st.emptied(k)
+		if over.IsZero() || !slices.ContainsFunc(st.coverage, func(c Coverage) bool { return sweeps(c.Space, c.Prefix, c.Skipped, k) }) {
+			continue
+		}
+		for _, x := range reached[k] {
+			want[x.MAC] = true
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	rows, err := from.SeenItself(ctx, st.org, slices.SortedFunc(maps.Keys(want), MAC.Compare), since.Add(-seenItself))
+	if err != nil {
+		return fmt.Errorf("identity: load where eyes have seen hosts: %w", err)
+	}
+	for _, g := range rows {
+		g.First, g.Last = stamp(g.First), stamp(g.Last)
+		st.glimpses[g.MAC] = append(st.glimpses[g.MAC], g)
+	}
+	return nil
+}
+
+// sought reports whether an eye's ARP sweeps asked for a host when a router reached it, and the same eye had seen it itself
+// in the network that it sweeps. Then the absence rules go by the sweeps, and whatever a router opened would be closed again. That's
+// decided once, when it's reached: later, the sweeps can have stopped.
+func (st *State) sought(k AddrKey, m MAC, at time.Time) bool {
+	return slices.ContainsFunc(st.coverage, func(c Coverage) bool {
+		return c.includes(k, at) && slices.ContainsFunc(st.glimpses[m], func(g Glimpse) bool {
+			return g.Reporter == c.Reporter && !g.First.After(at) && g.Last.After(at.Add(-seenItself)) &&
+				sweeps(c.Space, c.Prefix, c.Skipped, AddrKey{Space: g.Space, IP: g.IP})
+		})
+	})
 }
 
 // runs reports whether the table's newest poll by a time had the pair.
@@ -197,6 +302,9 @@ func (st *State) moments(k AddrKey, seen *holding) []moment {
 		add(moment{at: l.First, kind: learned, row: l})
 		if !l.End.IsZero() {
 			add(moment{at: l.End, kind: dropped})
+		}
+		if !l.Back.IsZero() {
+			add(moment{at: l.Back, kind: reached, row: l})
 		}
 	}
 	for _, b := range st.at[k] {

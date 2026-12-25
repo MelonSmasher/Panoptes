@@ -12,7 +12,7 @@ services:
       postgres: {condition: service_healthy}
       nats-auth: {condition: service_healthy} # which makes its keys
     hostname: enrollment
-    networks: [data, central]
+    networks: [data, doors]
     ports:
       - target: 8443
         published: "${PANOPTES_ENROLL_PORT:-8444}"

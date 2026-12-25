@@ -253,6 +253,8 @@ func whyQuiet(ev *eventsv1.Event) apiv1.EventReason {
 		return apiv1.EventReason_EVENT_REASON_UNSPECIFIED
 	case ev.GetVisitor():
 		return apiv1.EventReason_EVENT_REASON_VISITOR
+	case ev.GetUpdate():
+		return apiv1.EventReason_EVENT_REASON_UPDATE
 	case ev.GetFirstScan():
 		return apiv1.EventReason_EVENT_REASON_FIRST_SCAN
 	case ev.GetNewData():

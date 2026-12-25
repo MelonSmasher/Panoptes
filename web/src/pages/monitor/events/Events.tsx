@@ -238,6 +238,7 @@ const quiet: Record<QuietReason, string> = {
   new_data: "Nothing changed on the device: the vulnerability became known",
   new_rules: "Nothing changed on the device: versions are compared by better rules now",
   visitor: "It's a visitor",
+  update: "This had been so for a while. It only turned out with an update of Panoptes",
 };
 
 interface RowProps {

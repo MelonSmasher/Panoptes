@@ -62,5 +62,25 @@ address until it's heard again. The device stays for as long as a switch has it.
 as a router lists them. And if a router learns an entry again within the hour, that looks like the old one, so it doesn't
 count as a sign.
 
+## Whom a router reaches
+
+Some routers say of each entry whether the host has just answered them ("reachable"). Only that is a sign of a host that only
+routers know. Everything else says nothing, because a quiet host looks the same as one that has left.
+
+- **It's gone** once no router that lists it has reached it for `absence.StillThere`, and nobody else has noticed it either, a
+  switch included. Every router that lists it has to have told for all of that time whom it reaches, and has to have reached
+  somebody since. `router_states` has since when each has. If a router can't be read for a while, or leaves that out, it starts
+  over. When it last reached a host is kept for as long as it lists the host.
+- **It's back** as soon as a router reaches it again, though the entry was there all along: the first one to be reached after the
+  closing (`router_listings.back_at`), whatever is reached later. Where an eye sweeps, and has seen the host itself in that
+  network in the last 30 days, its sweeps decide that.
+- **Who holds an address** doesn't depend on it otherwise.
+- It counts from the update on (`rules_since`, "reached"). Who has given no sign since then ends, and nobody is told of it, not in a digest
+  either (`Event.update`). The history has it.
+- It's only for IPv4, because `router_reached` only has that.
+
+A host that never talks to anybody through the router is never reached. Unless a switch has it on a port, it seems gone. RFC 4293
+has routers that don't check their neighbors say "unknown", which most do for IPv4. For those, nothing changes.
+
 `waiting_addresses` has the addresses that somebody answers at and that have no device yet, with
 the routers that would know whose they are. A page that lists hosts should show those too.

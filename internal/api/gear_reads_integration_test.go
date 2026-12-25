@@ -584,6 +584,45 @@ func TestIntegrationAccessPointsChangePlaces(t *testing.T) {
 	}
 }
 
+// Two routers have moved, and one of them has another engine since. What's known of how it told whom it reaches was the other one's.
+func TestIntegrationAnotherEngineTellsAnew(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	for n := 1; n <= 2; n++ {
+		ip := fmt.Sprintf("10.0.0.%d", n)
+		y.there(n, ip, true)
+		y.answers(ip, engineNo(n))
+	}
+	y.press(y.list())
+	for n := 1; n <= 2; n++ {
+		y.says(n, fmt.Sprintf("10.0.0.%d", n))
+	}
+	y.tend()
+	y.read("before", "ap-1 10.0.0.1", "ap-2 10.0.0.2")
+	y.exec(`INSERT INTO router_states (org_id, infrastructure_device_id, told_until, shown) SELECT org_id, infrastructure_device_id, $1, true FROM infrastructure_devices`, y.clock.now())
+
+	y.clock.advance(time.Hour)
+	for n, engine := range map[int]string{1: engineNo(11), 2: engineNo(2)} {
+		ip := fmt.Sprintf("10.0.0.1%d", n)
+		y.there(n, ip, true)
+		y.answers(ip, engine)
+	}
+	y.exec(`UPDATE infrastructure_devices SET displaced_at = $1, other_at = $1`, y.clock.now())
+	y.tend()
+	for n := 1; n <= 2; n++ {
+		y.says(n, fmt.Sprintf("10.0.0.1%d", n))
+	}
+	y.tend()
+	y.read("after", "ap-1 10.0.0.11", "ap-2 10.0.0.12")
+	var known string
+	if err := y.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(name, ', ' ORDER BY name), '') FROM router_states JOIN infrastructure_devices USING (org_id, infrastructure_device_id)`).Scan(&known); err != nil {
+		t.Fatal(err)
+	}
+	if known != "ap-2" {
+		t.Errorf("it's known how %q told whom they reach, want ap-2 only", known)
+	}
+}
+
 // A host that passes on our questions to a real switch, and one whose hardware is in doubt: a person has to say what it is.
 func TestIntegrationWhatIsInDoubtWaitsForAPerson(t *testing.T) {
 	t.Parallel()

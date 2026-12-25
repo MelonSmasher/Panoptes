@@ -19,6 +19,7 @@ func TestWhyQuiet(t *testing.T) {
 		{&eventsv1.Event{Baseline: true, Visitor: true}, apiv1.EventReason_EVENT_REASON_VISITOR},
 		{&eventsv1.Event{Baseline: true, FirstScan: true}, apiv1.EventReason_EVENT_REASON_FIRST_SCAN},
 		{&eventsv1.Event{Baseline: true, NewData: true}, apiv1.EventReason_EVENT_REASON_NEW_DATA},
+		{&eventsv1.Event{Baseline: true, Update: true}, apiv1.EventReason_EVENT_REASON_UPDATE},
 		{&eventsv1.Event{Baseline: true, NewRules: true}, apiv1.EventReason_EVENT_REASON_NEW_RULES},
 	} {
 		if got := whyQuiet(tt.event); got != tt.want {

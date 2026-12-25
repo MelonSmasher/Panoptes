@@ -610,9 +610,9 @@ export type Device = Message<"panoptes.api.v1.Device"> & {
   joinedAt?: Timestamp | undefined;
 
   /**
-   * Set if it only counts as here because a router still has one of its addresses in its cache: when anybody else
-   * noticed it for the last time. That's more than an hour ago. It may be there or not. Unset if only routers have ever
-   * known it.
+   * Set if it only counts as here, or did until it was gone, because a router had one of its addresses in its cache: when
+   * there was a sign of it for the last time. That's anybody else who noticed it, or a router that said that it had just
+   * reached it. It's more than an hour before last_seen_at. Unset if only routers have ever known it that don't say so.
    *
    * @generated from field: google.protobuf.Timestamp remembered_since = 38;
    */

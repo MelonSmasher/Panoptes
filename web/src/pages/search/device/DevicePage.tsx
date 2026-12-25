@@ -97,7 +97,9 @@ function Now({ device: { status, site, lastSeen, firstSeen, notWatched, notOurs,
       at <Pivot filter="site" value={site.name} />
     </>
   );
-  const seen = { status, lastSeen, notWatched };
+  // A router can go on listing it for a while after it's gone.
+  const last = (status === "stale" && remembered) || lastSeen;
+  const seen = { status, lastSeen: last, notWatched };
   return (
     <p className="device__now">
       {isHere(seen) && remembered ? (
@@ -118,7 +120,7 @@ function Now({ device: { status, site, lastSeen, firstSeen, notWatched, notOurs,
         <>
           <Absence of={seen} />
           <span className="quiet">
-            Last seen{at} {whenWords(lastSeen)}
+            Last seen{at} {whenWords(last)}
           </span>
         </>
       )}

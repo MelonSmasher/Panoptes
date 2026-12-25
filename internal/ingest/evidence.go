@@ -37,6 +37,7 @@ type evidence struct {
 	asked   map[question]string
 	reached []reached // hosts that a router has just reached
 	told    []stated
+	states  []statesRead // which entries routers say something of
 	routers map[named]string
 	// known says which MACs have a device, for the ones that were looked up.
 	known map[identity.MAC]bool

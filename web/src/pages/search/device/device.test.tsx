@@ -427,6 +427,7 @@ test("a device that only a router remembers isn't here, and isn't gone either", 
   // It has ended by now, so there's no doubt about it any more.
   await showing({ remembered: since, status: "stale" });
   expect(now()).toMatch(/^Not seen for/);
+  expect(now()).toMatch(/Last seen at \w+ on November 21/);
 });
 
 test("what Panoptes can't know for sure is said below the name", async () => {

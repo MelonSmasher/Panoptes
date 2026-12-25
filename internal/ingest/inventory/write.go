@@ -604,7 +604,7 @@ var gatewayProtocols = map[identity.GatewayProtocol]eventsv1.VirtualGateway_Prot
 
 // event converts an event of the engine's into the message that announces it.
 func event(e identity.Event) (*eventsv1.Event, error) {
-	ev := &eventsv1.Event{OccurredAt: timestamppb.New(e.At), Baseline: e.Baseline}
+	ev := &eventsv1.Event{OccurredAt: timestamppb.New(e.At), Baseline: e.Baseline, Update: e.Unannounced}
 	if e.Device != "" { // or it's only about virtual gateways
 		ev.DeviceId = proto.String(string(e.Device))
 	}

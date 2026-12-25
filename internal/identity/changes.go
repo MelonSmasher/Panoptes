@@ -204,6 +204,8 @@ type Event struct {
 	At time.Time
 	// Baseline marks events about devices found in new coverage's first cycle.
 	Baseline bool
+	// Unannounced marks those that nobody is told about, because they only come from an update (see Staleness).
+	Unannounced bool
 	// Randomized is set for devices with a randomized MAC, which have their own alert policy.
 	Randomized bool
 	// Visitor says that the device was a visitor then (see Device.VisitorSince).

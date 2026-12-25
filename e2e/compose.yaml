@@ -97,7 +97,7 @@ services:
     volumes: ["hostguard:/var/lib/panoptes-hostguard"]
     networks:
       cable: {interface_name: cable0}
-      central: {interface_name: mgmt0}
+      doors: {interface_name: mgmt0}
   eye:
     # It isn't healthy before the tests have enrolled it, so nothing may wait for it.
     profiles: !override [late]
@@ -120,7 +120,7 @@ services:
     networks:
       # Under its other name, the tests could end up on the interface that they turn off.
       control: {interface_name: control0, aliases: [barn-control]}
-      central: {interface_name: mgmt0}
+      doors: {interface_name: mgmt0}
   barn:
     extends: {file: eye.yaml, service: eye} # from deploy/compose, where the project is
     profiles: !override [late]
@@ -141,7 +141,7 @@ services:
     volumes: ["scanner-guard:/var/lib/panoptes-hostguard"]
     networks:
       cable: {interface_name: cable0}
-      central: {interface_name: mgmt0}
+      doors: {interface_name: mgmt0}
   worker:
     # Like the eye, it waits until the tests have enrolled it.
     profiles: !override [late]
@@ -159,7 +159,12 @@ services:
     profiles: !override [late]
 
   # ------------------------------------------------------------ the stack, for the lab
+  # Eyes and workers find both on "doors". The version before December 2026 has no such network, and e2e/lifecycle/upgrade.sh
+  # begins with that one, so it's said here too.
+  nats:
+    networks: [doors]
   enrollment:
+    networks: [doors]
     environment:
       PANOPTES_EYE_NATS_URLS: tls://nats:4222
   panoptes:
@@ -188,7 +193,7 @@ services:
     tmpfs: ["/tmp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [central, control, data]
+    networks: [central, doors, control, data]
     environment:
       E2E_URL: https://panoptes:8080
       E2E_CA_FILE: /run/secrets/ca_cert
@@ -214,9 +219,11 @@ services:
         volume: {subpath: api}
 
 networks:
-  # Nothing uses it here, and several of these stacks can run at once.
-  worker:
-    driver_opts: !reset null
+  # Nothing uses it here, and there can be eight.
+  worker: !reset null
+  doors:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
   cable:
     internal: true
     driver_opts: &isolated

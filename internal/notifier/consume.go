@@ -180,7 +180,7 @@ func deleted(ctx context.Context, tx pgx.Tx, orgID string, ids ...string) (map[s
 // event turns an event into alerts, or adds it to digests. Doing it again changes nothing.
 func (n *Notifier) event(ctx context.Context, ev *eventsv1.Event) error {
 	trigger := triggerOf(ev)
-	if trigger == "" || ev.GetVisitor() {
+	if trigger == "" || ev.GetVisitor() || ev.GetUpdate() {
 		return nil
 	}
 	orgID := ev.GetOrgId()

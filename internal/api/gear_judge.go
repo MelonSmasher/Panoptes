@@ -328,9 +328,19 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if _, err := pgx.ForEachRow(rows, []any{&unasked}, func() error { n.unasked[unasked.Unmap()] = true; return nil }); err != nil {
 		return nil, fmt.Errorf("reading who's about to be asked: %w", err)
 	}
-	rows, _ = tx.Query(ctx, `SELECT about, wanted, ip, engine_id, as_new, despite, chosen_at FROM gear_choices WHERE org_id = $1 AND management_network_id = $2`, orgID, id)
+	// What's to be left alone still is once it's in another network. What somebody has said here counts more, so that comes last. Where it was
+	// in the other one says nothing here.
+	rows, _ = tx.Query(ctx, `SELECT about, wanted, CASE WHEN management_network_id = $2 THEN ip ELSE '0.0.0.0' END, engine_id, as_new, despite, chosen_at FROM gear_choices
+		WHERE org_id = $1 AND (management_network_id = $2 OR wanted = 'leave' AND mac IS NOT NULL) ORDER BY management_network_id = $2, chosen_at, management_network_id COLLATE "C"`, orgID, id)
 	var c gearChoice
-	if _, err := pgx.ForEachRow(rows, []any{&c.about, &c.wanted, &c.ip, &c.engine, &c.asNew, &c.despite, &c.at}, func() error { n.choices[c.about] = c; c.engine, c.despite = nil, nil; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&c.about, &c.wanted, &c.ip, &c.engine, &c.asNew, &c.despite, &c.at}, func() error {
+		// A press that has lapsed, or that nobody has decided anything about it, doesn't undo that.
+		if n.choices[c.about].wanted != "leave" || c.wanted == "leave" || c.wanted == "read" && c.at.After(n.widened) {
+			n.choices[c.about] = c
+		}
+		c.engine, c.despite = nil, nil
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("reading what somebody has said about gear: %w", err)
 	}
 	rows, _ = tx.Query(ctx, `SELECT t.ip, t.try_id, t.login_id, t.eye_id, e.name, t.state, coalesce(t.mac::text, ''), t.why, t.login_entered_at, t.made_at, t.ended_at, coalesce(t.hand_over, ''), d.infrastructure_device_id, d.name, coalesce(`+inventory.InService("d")+`, false), t.answered_at IS NOT NULL, t.state = 'dropped' AND t.judged_as IS NOT NULL

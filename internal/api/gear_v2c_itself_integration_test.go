@@ -284,6 +284,88 @@ func TestIntegrationV2CGearMoves(t *testing.T) {
 	}
 }
 
+// Somebody deletes a switch that was found by itself, so it's to be left alone. It still is once it has another address, also one in another
+// network that has a community string too, until somebody says there that it's to be read.
+func TestIntegrationLeftAloneItStaysSoElsewhere(t *testing.T) {
+	t.Parallel()
+	for name, to := range map[string]string{"in the same network": "10.0.0.51", "in another network": "10.0.0.151"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newItself(t)
+			p.set.Cidr = "10.0.0.0/25"
+			p.save(true)
+			second := call(t, p.b.infrastructure().CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
+				Cidr: "10.0.0.128/25", AddressSpaceId: "lan", LoginIds: p.set.GetLoginIds(), EyeIds: []string{"east"}, ReadV2CByItself: true,
+			}}).GetNetwork()
+			p.there("31", extreme+"31", "", true)
+			p.is("it's found", "10.0.0.31")
+			d := call(t, p.b.infrastructure().ListInfrastructureDevices, &apiv1.ListInfrastructureDevicesRequest{}).GetDevices()[0]
+			call(t, p.b.infrastructure().DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: d.GetInfrastructureDeviceId()})
+			p.is("somebody has deleted it")
+
+			p.exec(`UPDATE bindings SET ip = $1::text::inet, last_observed = $2`, to, p.clock.now())
+			p.exec(`UPDATE eye_neighbors SET addresses = ARRAY[$1::text::inet], last_seen = $2`, to, p.clock.now())
+			for range 3 {
+				p.is("it has another address")
+				p.clock.advance(3 * time.Hour)
+			}
+			if to == "10.0.0.151" {
+				said := func(wanted string) {
+					p.exec(`INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) VALUES ('acme', $1, $2, $3::text::inet, $2::text::macaddr, $4, $5, 'ann')
+						ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET wanted = EXCLUDED.wanted, chosen_at = EXCLUDED.chosen_at`, second.GetManagementNetworkId(), extreme+"31", to, wanted, p.clock.now().Add(-time.Hour))
+				}
+				p.exec(`UPDATE management_networks SET widened_at = $1`, p.clock.now())
+				said("read")
+				p.is("somebody wanted it read there, before a login could go to more")
+				said("wait")
+				p.is("nobody has decided anything about it there")
+			}
+			p.there("52", extreme+"52", "", true)
+			p.there("152", extreme+"53", "", true)
+			p.is("others turn up in both networks", "10.0.0.152", "10.0.0.52")
+
+			network := p.network
+			if to == "10.0.0.151" {
+				network = second.GetManagementNetworkId()
+			}
+			p.exec(`UPDATE management_networks SET widened_at = NULL`)
+			p.exec(`INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) VALUES ('acme', $1, $2, $3::text::inet, $2::text::macaddr, 'read', $4, 'ann')
+				ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET wanted = 'read', chosen_at = EXCLUDED.chosen_at`, network, extreme+"31", to, p.clock.now())
+			want := []string{"10.0.0.152", "10.0.0.52", to}
+			slices.Sort(want)
+			p.is("somebody wants it read there", want...)
+		})
+	}
+}
+
+// A person has made two devices one, and each is in another network. One of them was left alone, so nothing goes to the other either, although
+// somebody wanted that one read before. A newer word there settles it.
+func TestIntegrationLeftAloneAsAWholeElsewhere(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.set.Cidr = "10.0.0.0/25"
+	p.save(true)
+	second := call(t, p.b.infrastructure().CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
+		Cidr: "10.0.0.128/25", AddressSpaceId: "lan", LoginIds: p.set.GetLoginIds(), EyeIds: []string{"east"}, ReadV2CByItself: true,
+	}}).GetNetwork().GetManagementNetworkId()
+	p.exec(`UPDATE management_networks SET widened_at = NULL`)
+	left := p.there("21", extreme+"21", "", true)
+	p.there("152", extreme+"52", "", true)
+	p.exec(`INSERT INTO device_macs (org_id, mac, device_id) SELECT org_id, mac, device_id FROM bindings ON CONFLICT DO NOTHING`)
+	read := func(at time.Time) {
+		p.exec(`INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) VALUES ('acme', $1, $2, '10.0.0.152', $2::text::macaddr, 'read', $3, 'ann')
+			ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET chosen_at = EXCLUDED.chosen_at`, second, extreme+"52", at)
+	}
+	read(p.clock.now().Add(-time.Hour))
+	call(t, p.b.infrastructure().ReadGearOverV2C, &apiv1.ReadGearOverV2CRequest{ManagementNetworkId: p.network, NetworkRevision: p.revision(), Leave: []*apiv1.ReadGearOverV2CRequest_Choice{{IpAddress: left, Mac: extreme + "21"}}})
+	call(t, p.as("acme-member").same().MergeDevices, &apiv1.MergeDevicesRequest{DeviceId: "there-152", OtherDeviceId: "there-21"})
+	p.exec(`DELETE FROM classify_queue`)
+	p.is("one of them was left alone in the other network")
+	p.clock.advance(time.Minute)
+	read(p.clock.now())
+	p.is("somebody wants the other one read since", "10.0.0.152")
+}
+
 // If nothing in a network answers its community string, it's probably the wrong one, and it isn't sent to everybody else there right away.
 // Once somebody enters another one, all of them are asked again.
 func TestIntegrationAWrongCommunityString(t *testing.T) {

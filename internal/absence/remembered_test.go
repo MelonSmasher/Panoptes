@@ -18,9 +18,17 @@ import (
 
 // poll reads the cache of a router that has these addresses, each with a MAC.
 func (w *world) poll(minute int, has map[string]string) error {
-	p := identity.CachePoll{Table: identity.Table{Router: "router"}, StartedAt: at(minute), ReceivedAt: at(minute), Interval: 5 * time.Minute}
+	return w.pollReaching("router", minute, has)
+}
+
+// pollReaching is a poll that finds that the router has just reached some of these addresses.
+func (w *world) pollReaching(router string, minute int, has map[string]string, reached ...string) error {
+	p := identity.CachePoll{Table: identity.Table{Router: router}, StartedAt: at(minute), ReceivedAt: at(minute), Interval: 5 * time.Minute}
 	for ip, hw := range has {
-		p.Entries = append(p.Entries, identity.CacheEntry{Space: "s1", Site: "site1", IP: netip.MustParseAddr(ip), MAC: mac(hw)})
+		p.Entries = append(p.Entries, identity.CacheEntry{Space: "s1", Site: "site1", IP: netip.MustParseAddr(ip), MAC: mac(hw), Reached: slices.Contains(reached, ip)})
+	}
+	for i := range p.Entries {
+		p.Entries[i].Reached = p.Entries[i].Reached && (!w.constant && w.says[router] == "" || w.telling[router].Shown)
 	}
 	b := identity.Batch{Org: "org1", Now: at(minute), CachePolls: []identity.CachePoll{p}}
 	st, err := w.eng.Load(context.Background(), w.Store, b)
@@ -30,6 +38,28 @@ func (w *world) poll(minute int, has map[string]string) error {
 	ch, err := w.eng.Apply(st, b)
 	if err != nil {
 		return err
+	}
+	if w.telling == nil {
+		w.telling, w.stated = map[string]absence.Telling{}, map[string]time.Time{}
+	}
+	// Besides those, there's always somebody that it hasn't just reached.
+	said := absence.Said{Told: !w.mute, Reached: !w.mute && len(reached) > 0, Otherwise: !w.mute && !w.constant}
+	switch w.says[router] {
+	case "mute":
+		said = absence.Said{}
+	case "constant":
+		said = absence.Said{Told: true, Reached: true}
+	}
+	w.telling[router] = w.telling[router].Read(at(minute), max(w.every, 5*time.Minute), said)
+	if !w.outside && w.telling[router].Shown {
+		w.NoteReached(p)
+	}
+	for ip := range has {
+		if k := router + ip; !said.Told || w.outside {
+			delete(w.stated, k)
+		} else if w.stated[k].IsZero() {
+			w.stated[k] = at(minute)
+		}
 	}
 	return w.commit(ch)
 }

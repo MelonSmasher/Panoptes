@@ -1265,9 +1265,9 @@ type Device struct {
 	VisitorSince *timestamppb.Timestamp `protobuf:"bytes,36,opt,name=visitor_since,json=visitorSince,proto3" json:"visitor_since,omitempty"`
 	// When a visitor was seen in another network for the first time, and became a device like the others.
 	JoinedAt *timestamppb.Timestamp `protobuf:"bytes,37,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
-	// Set if it only counts as here because a router still has one of its addresses in its cache: when anybody else
-	// noticed it for the last time. That's more than an hour ago. It may be there or not. Unset if only routers have ever
-	// known it.
+	// Set if it only counts as here, or did until it was gone, because a router had one of its addresses in its cache: when
+	// there was a sign of it for the last time. That's anybody else who noticed it, or a router that said that it had just
+	// reached it. It's more than an hour before last_seen_at. Unset if only routers have ever known it that don't say so.
 	RememberedSince *timestamppb.Timestamp `protobuf:"bytes,38,opt,name=remembered_since,json=rememberedSince,proto3" json:"remembered_since,omitempty"`
 	// Administrators can delete devices here: somebody has turned that on.
 	Deletable bool `protobuf:"varint,40,opt,name=deletable,proto3" json:"deletable,omitempty"`

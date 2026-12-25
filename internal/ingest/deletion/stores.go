@@ -296,6 +296,7 @@ var Stores = append([]Store{
 	stays("forwarding_polls", ofGear, "infrastructure_device_id"),
 	stays("router_polls", ofGear, "infrastructure_device_id"),
 	stays("router_days", ofGear, "infrastructure_device_id"),
+	stays("router_states", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_starts", ofGear, "infrastructure_device_id"),
 	stays("port_changes", ofGear, "infrastructure_device_id"),
 	stays("port_overrides", ofGear, "infrastructure_device_id"),

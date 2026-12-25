@@ -295,7 +295,7 @@ func addressesIn(p netip.Prefix) int { return 1 << (32 - p.Bits()) }
 
 // rangeSigns reads whatever says that somebody is at an address of the range, or was. $2 is the address space, $3 and $4 are
 // the first and the last address, and $5 is since when something of the network's own counts.
-const rangeSigns = `
+var rangeSigns = `
 	WITH held AS (
 		SELECT DISTINCT ON (b.ip) b.ip, b.binding_id, b.sources, coalesce(a.new_device_id, b.device_id) AS device_id, b.mac, b.closed_at IS NULL AS open, least(b.last_held, b.closed_at) AS last_held
 		FROM bindings b LEFT JOIN device_aliases a ON a.org_id = $1 AND a.old_device_id = b.device_id

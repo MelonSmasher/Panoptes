@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/go-cmp/cmp"
@@ -721,13 +722,50 @@ func TestIntegrationTheFirstConfigForgetsToo(t *testing.T) {
 			id := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Core", "10.0.0.1"), Access: &apiv1.SnmpAccess{Kind: &apiv1.SnmpAccess_LoginId{LoginId: login}}}).
 				GetDevice().GetInfrastructureDeviceId()
 			f.exec(`UPDATE infrastructure_snmp SET engine_id = 'engine'`)
+			f.exec(`INSERT INTO router_states (org_id, infrastructure_device_id, told_until, shown) VALUES ('acme', $1, $2, true)`, id, noon)
 			f.exec(`INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '10.0.0.1', 'infinity'), ('acme', 'lan', '10.0.0.2', 'infinity')`)
 			do(t, s, id, login)
 			d := east.config().GetInfrastructureDevices()
 			if len(d) != 1 || d[0].GetCredentials() != nil || d[0].GetWithheldBecause() == "" {
 				t.Errorf("the eye is told %v", d)
 			}
+			// Another router can be one that calls everybody reachable.
+			var states int
+			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM router_states`).Scan(&states); err != nil || states != 0 {
+				t.Errorf("what's known of how the router before it told whom it reaches: %d rows, %v", states, err)
+			}
 		})
+	}
+}
+
+// Two routers list a host, and only the first ever reached it. When somebody deleted that one, nobody knew of its last
+// sign any more, and the host was gone two minutes later by the word of the other.
+func TestIntegrationADeletedRouterTakesNobodyAlong(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withKey(t), keepsSecrets(t))
+	f.networks()
+	b := f.as("acme-admin")
+	site := ""
+	if err := f.pool.QueryRow(t.Context(), `SELECT site_id FROM sites WHERE org_id = 'acme' ORDER BY 1 LIMIT 1`).Scan(&site); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range []string{"old", "new"} {
+		f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES ('acme', $1, $1, ('203.0.113.' || $2::text)::inet, $3, 'lan')`, id, fmt.Sprint(i+1), site)
+	}
+	// Somebody that only the second one lists. Whom both do. And one of whom the second doesn't say how sure it is.
+	f.exec(`INSERT INTO router_listings (org_id, listing_id, infrastructure_device_id, address_space_id, ip, mac, first_at, poll_interval, stated_from)
+		SELECT 'acme', r || n, r, 'lan', ('192.0.2.' || n)::inet, ('00:00:5e:00:53:' || n)::macaddr, $1, '5 minutes', CASE WHEN n < 12 THEN $1::timestamptz END FROM unnest('{old,new}'::text[]) r, generate_series(10, 12) n WHERE r = 'new' OR n > 10`, daysAgo(3))
+	f.exec(`INSERT INTO router_reached (org_id, infrastructure_device_id, address_space_id, ip, mac, first_at, last_at) SELECT 'acme', 'old', 'lan', ('192.0.2.' || n)::inet, ('00:00:5e:00:53:' || n)::macaddr, $1, $1 FROM generate_series(11, 12) n`, noon.Add(-time.Hour))
+	if _, err := b.infrastructure().DeleteInfrastructureDevice(t.Context(), connect.NewRequest(&apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: "old"})); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(host(ip) || ' ' || CASE stated_from WHEN $1 THEN 'as before' WHEN $2 THEN 'from now on' ELSE coalesce(stated_from::text, 'never') END, ', ' ORDER BY ip)
+		FROM router_listings WHERE infrastructure_device_id = 'new'`, daysAgo(3), noon).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "192.0.2.10 as before, 192.0.2.11 from now on, 192.0.2.12 never"; got != want {
+		t.Errorf("since when the other router has told: %s, want %s", got, want)
 	}
 }
 

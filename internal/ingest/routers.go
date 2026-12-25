@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/absence"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 )
@@ -70,25 +71,9 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 	}
 	spaces := map[string]bool{own: true}
 	heldAt, _ := hold(at, received)
-	// Only a dynamic IPv4 REACHABLE entry proves this cache reports reachability for IPv4 hosts: IPv6 NUD, static/local
-	// entries, or STALE-only entries never feed router_reached/hidden_hosts. And it takes another one that it calls something
-	// else. Extreme's EXOS, for one, calls every entry reachable for as long as it has it, so that says nothing of the host.
-	reaches, differs := false, false
-	for _, row := range rows.GetEntries() {
-		switch row.GetType() {
-		case envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_INVALID,
-			envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_LOCAL,
-			envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_STATIC:
-			continue
-		}
-		if row.State != nil && ipOf(row.GetIp()).Unmap().Is4() {
-			is := row.GetState() == envelopev1.RouterNeighborState_ROUTER_NEIGHBOR_STATE_REACHABLE
-			reaches, differs = reaches || is, differs || !is
-		}
-	}
-	if reaches && differs {
-		s.evidence.told = append(s.evidence.told, stated{p.ID, instance, heldAt})
-	}
+	var entries []statedEntry
+	var said absence.Said
+	var hosts []reached
 	for _, row := range rows.GetEntries() {
 		switch row.GetType() {
 		case envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_INVALID, envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_LOCAL:
@@ -107,8 +92,8 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 			}
 			s.evidence.signBy(witness{router: p.ID, context: instance, how: how}, listed, space, ipOf(row.GetIp()), at, at, received)
 			// An entry by hand always counts as reachable. In the other states, the router isn't sure itself.
-			if differs && how == howLearned && row.GetState() == envelopev1.RouterNeighborState_ROUTER_NEIGHBOR_STATE_REACHABLE {
-				s.evidence.reach(reached{p.ID, instance, space, ipOf(row.GetIp()), macOf(row.GetMac()), heldAt})
+			if how == howLearned && row.GetState() == envelopev1.RouterNeighborState_ROUTER_NEIGHBOR_STATE_REACHABLE {
+				hosts = append(hosts, reached{p.ID, instance, space, ipOf(row.GetIp()), macOf(row.GetMac()), heldAt})
 			}
 		}
 		switch row.GetType() {
@@ -125,12 +110,38 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 			spaces[space] = true
 		}
 		x := identity.CacheEntry{Space: identity.SpaceID(space), IP: ipOf(row.GetIp()).Unmap(), MAC: macOf(row.GetMac())}
+		// Only for IPv4 is it written down whom a router reaches (see noteReached).
+		x.Reached = x.IP.Is4() && row.GetState() == envelopev1.RouterNeighborState_ROUTER_NEIGHBOR_STATE_REACHABLE
+		if x.IP.Is4() {
+			// Without a range, nobody writes down whom it reaches. If there's one some day, it starts then.
+			noted := !s.evidence.proxies[place{space, x.MAC}] && len(s.net.covering(space, x.IP)) > 0
+			entries, said = append(entries, statedEntry{space, x.IP, x.MAC, row.State != nil && noted}), says(said, row.State)
+		}
 		if s.evidence.proxies[place{space, x.MAC}] {
 			s.evidence.ignore("proxy_arp")
 			continue
 		}
 		x.Site = identity.SiteID(s.net.siteOf(space, x.IP, p.Site))
 		poll.Entries = append(poll.Entries, x)
+	}
+	means, err := s.noteStates(ctx, p.ID, instance, entries, said, heldAt, poll.Interval)
+	if err != nil {
+		return err
+	}
+	// Only a dynamic IPv4 REACHABLE entry proves this cache reports reachability for IPv4 hosts: IPv6 NUD, static/local
+	// entries, or STALE-only entries never feed router_reached/hidden_hosts. And the router has to have called some entry something
+	// else, if not in this reading, then in an earlier one: on a small network, everybody can be reachable for days. Extreme's EXOS,
+	// for one, calls every entry reachable for as long as it has it, so that says nothing of the host.
+	if means && said.Reached {
+		s.evidence.told = append(s.evidence.told, stated{p.ID, instance, heldAt})
+	}
+	for _, h := range hosts {
+		if means {
+			s.evidence.reach(h)
+		}
+	}
+	for i := range poll.Entries {
+		poll.Entries[i].Reached = poll.Entries[i].Reached && means
 	}
 	s.evidence.batch.CachePolls = append(s.evidence.batch.CachePolls, poll)
 	for _, space := range slices.Sorted(maps.Keys(spaces)) {

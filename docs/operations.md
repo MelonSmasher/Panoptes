@@ -194,6 +194,15 @@ somebody back in who's in none of the groups any more: as a viewer, and without 
 
 If anything goes wrong before the new version starts, the old one stays as it is.
 
+**If you give the networks fixed addresses** in an override file, each needs a subnet of its own there, a new one too. Otherwise Docker picks
+one, which can be where something of yours is. The central services have `data`, `search`, `bus`, `doors`, `central` and `internet`; `bus` and
+`doors` are new since December 2026. NATS and enrollment moved from `central` to `doors`, so what an override says about their
+addresses on `central` belongs to `doors` now. This shows what you'd get, and starts nothing:
+
+```sh
+docker compose -f deploy/compose/compose.yaml -f <your file> config
+```
+
 **The central services go first.** After that, upgrade the eyes and then the workers, one at a time
 and in no hurry: those of the version before still work with the new central services. Don't upgrade
 them first, because the central services may not understand them. [Installing Panoptes](install.md#later) has the commands under
@@ -205,6 +214,18 @@ then, as long as it has room. A worker's page says so too. What it finds gets lo
 again later.
 
 Don't skip far ahead with eyes: until there are releases, only the version before is tested.
+
+**Fewer devices on the second day.** From the version on that goes by whom a router reaches, a device that only
+routers know is gone after 24 hours without a sign. Before, it stayed for as long as a router remembered its address. So a
+day after that upgrade, the number of devices can drop once. Nobody gets an alert about those. Each device's history has it. A device behind a router that leaves after that is news like any
+other, for the first time. So there can be more alerts than before: up to 10 single ones per channel in five minutes, and then a digest.
+
+If two routers list a device, it's only gone once neither has reached it for 24 hours, and one that doesn't say whom it reaches
+speaks for the device until it forgets it. But if one of the two can't be read around the time when the other one forgets a quiet
+device, the device can be shown as gone after an hour or a day although it's there, until the router that it uses can be read and
+lists it again. The same goes if an eye was cut off for many hours and only then delivers what it had read from that router: then it can stay gone
+until the router forgets it and lists it anew. If you replace that router with a new entry in the settings, and it doesn't say whom it reaches, the device can stay
+gone for longer: until an eye sees it, or the new router forgets it and lists it anew.
 
 **To return to the version before:**
 
@@ -921,6 +942,9 @@ for example because somebody has seen it:
 The old key alone opens no file of `backup.sh`: that takes the key to your backups. But whoever has seen it can read these secrets in any other copy of the database from before, so delete the ones you don't need.
 
 If you take the old key out too early, nothing opens what it had encrypted. The page then says which directory or provider needs its secret again. If you still have the old key, put it back into the second line.
+
+**Whoever got into the message bus or into enrollment, which hosts talk to before they've proven who they are, couldn't connect from there to the
+internet or your other networks.** What remains: single packets can still get out, and services on this very host can be reached.
 
 **An eye or a worker that you've removed is out at once:** its connection is closed, and it can't make another one.
 There's one thing left. For a job that it had, a worker could still upload pictures, until 15 minutes after the

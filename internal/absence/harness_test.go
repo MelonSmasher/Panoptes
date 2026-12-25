@@ -61,8 +61,16 @@ type world struct {
 	events  []identity.Event
 
 	ruleSince time.Time
-	asked     time.Time         // the earliest time from which runs, watches or gaps were wanted
-	long      []absence.Glimpse // from before the test
+	states    time.Time                  // since when it counts whom the router reaches
+	mute      bool                       // the router doesn't tell
+	telling   map[string]absence.Telling // since when each router tells
+	every     time.Duration              // how often a router is read
+	constant  bool                       // the router calls everybody reachable
+	says      map[string]string          // the same for single routers, by reporter: "mute", "constant", or it tells
+	outside   bool                       // the addresses aren't in any range yet
+	stated    map[string]time.Time       // since when it's told of an entry, by router and address
+	asked     time.Time                  // the earliest time from which runs, watches or gaps were wanted
+	long      []absence.Glimpse          // from before the test
 }
 
 var (
@@ -70,6 +78,7 @@ var (
 	_ absence.PostLoader    = (*world)(nil)
 	_ absence.SpeakerLoader = (*world)(nil)
 	_ absence.GlimpseLoader = (*world)(nil)
+	_ absence.ReachLoader   = (*world)(nil)
 )
 
 func (w *world) Glimpses(_ context.Context, _ identity.OrgID, ids []identity.DeviceID, methods []identity.Method, since time.Time) (map[identity.DeviceID][]absence.Glimpse, error) {
@@ -84,6 +93,39 @@ func (w *world) Glimpses(_ context.Context, _ identity.OrgID, ids []identity.Dev
 	for _, g := range w.long {
 		if d, known := w.owner(g.MAC.String()); known && slices.Contains(ids, d.ID) {
 			out[d.ID] = append(out[d.ID], g)
+		}
+	}
+	return out, nil
+}
+
+func (w *world) Reached(_ context.Context, _ identity.OrgID, bindings []identity.Binding) (map[identity.BindingID]absence.Reach, error) {
+	out := map[identity.BindingID]absence.Reach{}
+	for _, b := range bindings {
+		var o absence.Reach
+		for _, l := range w.AllListings(b.Addr) {
+			if l.MAC != b.MAC {
+				continue
+			}
+			sign := w.LastReached(l.Table, b.Addr, b.MAC)
+			x := w.telling[l.Table.Router]
+			if from := w.stated[l.Table.Router+b.Addr.IP.String()]; from.IsZero() {
+				x.From = time.Time{}
+			} else if from.After(x.From) && !x.From.IsZero() {
+				x.From = from
+			}
+			if x.Router = l.Table.Router; l.End.IsZero() {
+				o.Routers = append(o.Routers, x)
+			} else if open := slices.ContainsFunc(w.AllListings(b.Addr), func(o identity.Listing) bool { return o.Table == l.Table && o.MAC == l.MAC && o.End.IsZero() }); open {
+				// it has it again
+			} else if before := l.End.Add(-absence.StillThere); x.From.IsZero() || x.From.After(before) || !x.Reached.After(before) {
+				o.Forgotten = later(o.Forgotten, l.End) // it had kept it until then
+			}
+			if sign.After(o.Last) {
+				o.Last = sign
+			}
+		}
+		if len(o.Routers) > 0 {
+			out[b.ID] = o
 		}
 	}
 	return out, nil
@@ -211,7 +253,7 @@ func (w *world) decide(now time.Time, runs ...absence.Run) (identity.Absence, er
 			w.runs = append(w.runs, r)
 		}
 	}
-	gone, err := w.rules.Decide(ctx, w, absence.Batch{Org: "org1", Now: now, Runs: runs, RuleSince: w.ruleSince})
+	gone, err := w.rules.Decide(ctx, w, absence.Batch{Org: "org1", Now: now, Runs: runs, RuleSince: w.ruleSince, StatesSince: w.states})
 	if err != nil {
 		return gone, err
 	}
@@ -426,4 +468,11 @@ func (l *lab) status(d identity.Device) string {
 		return fmt.Sprintf("stale at %d", minute(d.StatusAt))
 	}
 	return string(d.Status)
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }

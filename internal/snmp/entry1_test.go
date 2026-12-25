@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -328,6 +329,7 @@ func TestEntry1CDPOnCiscoNonIOSAndEmptyCacheSkip(t *testing.T) {
 		entry1Row(v, ifTable, "1", columns{2: snmptest.Str("Ethernet1/1"), 3: snmptest.Int(entry1Ethernet)})
 		entry1Row(v, cdpCacheTable, "1.1", columns{6: snmptest.Str("peer-nx"), 7: snmptest.Str("Ethernet1/2")})
 		agent := testAgent(t, map[string]*view{"": v})
+		agent.SetFaults(running(booted(time.Now().Add(-time.Second)))) // time passes between its tables
 		dev := testDevice()
 		dev.Profile = ProfileAuto
 
@@ -482,6 +484,8 @@ func TestEntry1EnterpriseReplacementAndRestartInvalidation(t *testing.T) {
 		entry1Row(sysView, dot1dBasePortTable, "1", columns{2: snmptest.Int(1)})
 		entry1Row(sysView, dot1qTpFdbTable, "10.0.0.94.0.83.1", columns{2: snmptest.Int(1), 3: snmptest.Int(3)})
 		ag2 := testAgent(t, map[string]*view{"": sysView})
+		// Its clock goes on. One that stands still looks like a restart once time passes between its tables.
+		ag2.SetFaults(running(booted(time.Now().Add(-time.Second))))
 		d2 := testDevice()
 		d2.Profile = ProfileAuto
 		// Poll SYSTEM every 5 minutes (less than rarely=1h) so the replacement happens on a normal
@@ -490,18 +494,18 @@ func TestEntry1EnterpriseReplacementAndRestartInvalidation(t *testing.T) {
 			envelopev1.Method_METHOD_SNMP_SYSTEM: 5 * time.Minute,
 		}
 
-		sysCount := 0
+		var replaced atomic.Bool
 		gotFirstCycle := make(chan struct{})
-		gotSecondSys := make(chan struct{})
-		sawFDB := false
+		gotNewSys := make(chan struct{}) // the first SYSTEM that began after the replacement
+		sawFDB, sawNewSys := false, false
 		poller, err := NewPoller(Options{
 			Guard: noGuard,
 			Report: func(r Result) {
 				switch r.Snapshot.GetHeader().GetMethod() {
 				case envelopev1.Method_METHOD_SNMP_SYSTEM:
-					sysCount++
-					if sysCount == 2 {
-						close(gotSecondSys)
+					if replaced.Load() && !sawNewSys {
+						sawNewSys = true
+						close(gotNewSys)
 					}
 				case envelopev1.Method_METHOD_SNMP_FDB:
 					if !sawFDB {
@@ -536,7 +540,8 @@ func TestEntry1EnterpriseReplacementAndRestartInvalidation(t *testing.T) {
 		// Replace device with a non-enterprise sysObjectID (enterprise = 0) and wait for scheduled SYSTEM poll.
 		sysView.Set("1.3.6.1.2.1.1.1.0", snmptest.Str("Generic Switch")).
 			Set("1.3.6.1.2.1.1.2.0", snmptest.OID("1.3.6.1.2.1.1"))
-		<-gotSecondSys
+		replaced.Store(true)
+		<-gotNewSys
 		synctest.Wait()
 		pd.mu.Lock()
 		afterCDP := pd.jobs[envelopev1.Method_METHOD_SNMP_CDP] != nil
@@ -669,6 +674,7 @@ func TestEntry1IEEEEmptyCol4KeepsVLANListOverThreeHours(t *testing.T) {
 		entry1Row(v, dot1qTpFdbTable, "10.0.0.94.0.83.1", columns{2: snmptest.Int(1), 3: snmptest.Int(3)})
 
 		agent := testAgent(t, map[string]*view{"": v})
+		agent.SetFaults(running(booted(time.Now().Add(-500 * time.Second))))
 		dev := testDevice()
 		dev.Profile = ProfileAuto
 

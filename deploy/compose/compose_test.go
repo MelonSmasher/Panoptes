@@ -320,7 +320,7 @@ func TestDatabasesHaveNetworksOfTheirOwn(t *testing.T) {
 		"data": {"postgres", "migrate", "panoptes", "nats-auth", "enrollment", "vulndata"},
 		// OpenSearch asks nobody for a password, and has the whole inventory.
 		"search": {"opensearch", "panoptes"},
-		"bus":    {"nats", "nats-auth"},
+		"bus":    {"nats", "nats-auth", "panoptes"},
 	} {
 		for name, s := range all {
 			if slices.Contains(s.Networks, network) && !slices.Contains(may, name) {
@@ -403,6 +403,53 @@ func TestTheKeysHaveNoWayOut(t *testing.T) {
 	for _, name := range services(t)["nats-auth"].Networks {
 		if n := networks[name]; n == nil || !n.Internal {
 			t.Errorf("nats-auth is on the network %s, which leads out", name)
+		}
+	}
+}
+
+// Whoever gets into NATS or enrollment, which anybody on the management network may talk to, can't talk to the internet from there.
+func TestStrangersGetNoFurther(t *testing.T) {
+	t.Parallel()
+	networks, all := load(t)["compose.yaml"].Networks, services(t)
+	for _, name := range []string{"nats", "enrollment"} {
+		if len(all[name].Ports) == 0 {
+			t.Errorf("%s publishes nothing, so this is about the wrong service", name)
+		}
+		for _, on := range all[name].Networks {
+			if n := networks[on]; n == nil || !n.Internal && n.DriverOpts["com.docker.network.bridge.enable_ip_masquerade"] != "false" {
+				t.Errorf("%s is on the network %s, which leads out", name, on)
+			}
+		}
+	}
+}
+
+// Whoever gives the networks fixed addresses goes by the list in the guide, and has to add those that are new.
+func TestTheGuideNamesEveryNetwork(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../docs/operations.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, found := strings.Cut(string(raw), "The central services have ")
+	list, _, _ = strings.Cut(list, ";")
+	if !found {
+		t.Fatal("the guide has no list of the networks")
+	}
+	all := map[string]bool{}
+	for _, file := range load(t)["compose.yaml"].Include {
+		if file == "eye.yaml" || file == "enrichment.yaml" {
+			continue // they can run by themselves, and have their own
+		}
+		for name := range load(t)[file].Networks {
+			all[name] = true
+		}
+	}
+	for name := range load(t)["compose.yaml"].Networks {
+		all[name] = true
+	}
+	for name := range all {
+		if !strings.Contains(list, "`"+name+"`") {
+			t.Errorf("the guide doesn't name the network %s in %q", name, list)
 		}
 	}
 }
@@ -722,7 +769,7 @@ func TestAlertsDontGoToOurselves(t *testing.T) {
 	env := all["panoptes"].Environment
 	denied := strings.Split(env["PANOPTES_NOTIFIER_DENY"], ",")
 	for name, s := range all {
-		if name == "panoptes" || !slices.Contains(s.Networks, "central") {
+		if name == "panoptes" || !slices.ContainsFunc(s.Networks, func(n string) bool { return n == "bus" || n == "central" || n == "doors" }) {
 			continue // it can't be reached, or is the notifier itself
 		}
 		known := slices.Contains(denied, name)
