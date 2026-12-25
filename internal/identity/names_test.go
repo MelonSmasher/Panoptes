@@ -179,3 +179,19 @@ func TestNamesThatBrowsersMakeUp(t *testing.T) {
 	l.names(named(identity.NameDHCP, 6, macA, "0b0f1c5e-5d3a-4c5f-9a57-1f6c2f1f0a11"))
 	l.want("over DHCP", l.device(macA).PrimaryName().Name, "0b0f1c5e-5d3a-4c5f-9a57-1f6c2f1f0a11")
 }
+
+// Whoever goes back to an older version finds names in the database from sources that it doesn't know.
+func TestNamesFromUnknownSourcesComeLast(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	unknown := identity.Name{Source: "from_later", Name: "unknown", Last: at.Add(time.Hour)}
+	for _, s := range []identity.NameSource{identity.NameUser, identity.NameDHCP, identity.NameMDNS, identity.NameNetBIOS, identity.NameRDNS} {
+		d := identity.Device{Names: []identity.Name{unknown, {Source: s, Name: "known", Last: at}}}
+		if got := d.PrimaryName(); got.Name != "known" {
+			t.Errorf("%q counts before a name by %s", got.Name, s)
+		}
+	}
+	if got := (identity.Device{Names: []identity.Name{unknown}}).PrimaryName(); got.Name != "unknown" {
+		t.Errorf("on its own, it's %q", got.Name)
+	}
+}

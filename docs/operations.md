@@ -136,6 +136,12 @@ After that:
   revoked. So look through the users.
 - **Old devices aren't deleted by themselves any more**, whatever the backup had. It doesn't know what you've tagged since, or whether
   you've turned that off. Look through Settings, Old devices, and [turn it on again](#deleting-devices).
+- **If new network gear is read by itself, that pauses**, whatever the backup had. It doesn't know which networks you've
+  made smaller since, which logins you've taken out, or what you've said to leave alone. Gear that's read already goes on. Look at the
+  list of each network under Settings, Network gear, and press again.
+- **No community string goes to new network gear by itself any more**, whatever the backup had. It doesn't know whether you've
+  turned that off since. Gear that's read already goes on. If you still want it, turn it on again for each network under Settings,
+  Network gear.
 - **Panoptes sends no password to a directory for half an hour.** Nobody knows how many wrong ones that one has got since the
   backup. Tests of directories have to be made again. **The keys of people who sign in with a directory pause** until it has said
   that they're still there, also if it's down. So do those of people who have their role by a group at a provider of single sign-on, until they sign in the next time.

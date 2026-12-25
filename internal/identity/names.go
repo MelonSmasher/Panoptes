@@ -25,6 +25,14 @@ var nameSources = []NameSource{NameUser, NameDHCP, NameMDNS, NameNetBIOS, NameRD
 
 func (s NameSource) rank() int { return slices.Index(nameSources, s) }
 
+// place is the rank, with sources that nobody knows after all others.
+func place(s NameSource) int {
+	if n := s.rank(); n >= 0 {
+		return n
+	}
+	return len(nameSources)
+}
+
 // method is how a binding's sources list a name that joined through it. That's how the
 // binding remembers which names it has passed on.
 func (s NameSource) method() Method { return Method(s + "_name") }
@@ -49,13 +57,14 @@ type Name struct {
 }
 
 // PrimaryName returns the name to show for a device, or the zero Name if it has none. If
-// the best source has names for several MACs, it's the newest.
+// the best source has names for several MACs, it's the newest. One from a source that this version doesn't know comes last: a
+// newer version has written it, and somebody has gone back since.
 func (d Device) PrimaryName() Name {
 	if len(d.Names) == 0 {
 		return Name{}
 	}
 	return slices.MinFunc(d.Names, func(a, b Name) int {
-		return cmp.Or(cmp.Compare(a.Source.rank(), b.Source.rank()), b.Last.Compare(a.Last), cmp.Compare(a.Name, b.Name))
+		return cmp.Or(cmp.Compare(place(a.Source), place(b.Source)), b.Last.Compare(a.Last), cmp.Compare(a.Name, b.Name))
 	})
 }
 

@@ -283,6 +283,10 @@ func TestRestoreOnANewHost(t *testing.T) {
 	if off := strings.Index(log, "UPDATE deletion_settings SET by_age = false"); off < data || start < off {
 		t.Errorf("old devices can be deleted by themselves before anybody has looked at what's back:\n%s", log)
 	}
+	// Somebody can have taken a login out of a management network since, or left something alone.
+	if pause := strings.Index(log, "UPDATE management_networks SET reads_since = NULL"); pause < data || start < pause {
+		t.Errorf("logins can go to new gear by themselves before anybody has looked at what's back:\n%s", log)
+	}
 	// This one-shot command includes the marker and finishes before any service starts.
 	if told := strings.LastIndex(log, "PANOPTES_RESTORE_FROM="); told < statistics || told >= start {
 		t.Errorf("nobody tells the notifier that this was a restore, or too early:\n%s", log)

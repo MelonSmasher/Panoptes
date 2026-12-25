@@ -45,6 +45,9 @@ type Found struct {
 	Before int
 	// Split is when somebody has first noticed that a stack has split of which this is a part. Zero: with this reading.
 	Split time.Time
+	// Waits is when the same one has first answered at this address, if that was in an earlier try. It only counts for how long a
+	// part of a stack has waited.
+	Waits time.Time
 	// Looked says that everything that a stack can have split into has been looked for: a full round of the discovery
 	// message has gone out since, and was waited for. Until then, no part gets the history.
 	Looked bool
@@ -210,7 +213,7 @@ func Who(f Found, all []Known, now time.Time) (place Place, who, why string) {
 				return Moved, k.ID, ""
 			}
 			return k.moved(f)
-		case now.Sub(f.Read) >= PartAlone:
+		case now.Sub(f.Since()) >= PartAlone:
 			// Nobody can look where the rest was. That may well be running, so this one has no claim to the history.
 			return New, "", ""
 		}
@@ -279,9 +282,17 @@ func (k *Known) shares(f Facts) bool {
 	return ports > 0 || slices.ContainsFunc(k.Serials, func(s string) bool { return slices.Contains(f.Serials, s) })
 }
 
+// Since is since when it has waited here, over all its tries.
+func (f Found) Since() time.Time {
+	if !f.Waits.IsZero() && f.Waits.Before(f.Read) {
+		return f.Waits
+	}
+	return f.Read
+}
+
 func (f Found) split() time.Time {
-	if f.Split.IsZero() || f.Read.Before(f.Split) {
-		return f.Read
+	if f.Split.IsZero() || f.Since().Before(f.Split) {
+		return f.Since()
 	}
 	return f.Split
 }

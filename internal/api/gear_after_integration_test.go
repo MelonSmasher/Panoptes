@@ -231,6 +231,9 @@ func TestIntegrationSwitchedOffAndDisplaced(t *testing.T) {
 	}
 	y.again()
 	refused(t, "to have the other one read as this one", y.s.UpdateInfrastructureDevice, save("ap-1", "10.0.0.1"), connect.CodeFailedPrecondition, "would get into the history")
+	port := save("ap-1", "10.0.0.1")
+	port.Settings.Port = 1161
+	refused(t, "the same on another port", y.s.UpdateInfrastructureDevice, port, connect.CodeFailedPrecondition, "would get into the history")
 	is("refused", "ap-1 10.0.0.1 true true")
 
 	// It isn't clear what's there. Another name doesn't say that it's still the same one.
@@ -444,4 +447,68 @@ func TestIntegrationWhatBecomesClearLate(t *testing.T) {
 	y.answers("10.0.0.9", engineNo(9))
 	y.tend()
 	y.tries("it's clear now", "10.0.0.9")
+}
+
+// The last switch of a stack waits at the stack's address until everybody else was asked. Meanwhile, somebody claims that address, so
+// its try is ended, and begins anew once that's over. Its day doesn't: it's the same switch, and nobody else has answered.
+func TestIntegrationAContestStartsNoNewDay(t *testing.T) {
+	t.Parallel()
+	for name, other := range map[string]bool{"nobody else has answered": false, "another one has": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			y := newStack(t)
+			y.clock.advance(time.Hour)
+			y.exec(`UPDATE infrastructure_devices SET displaced_at = $1`, y.clock.now())
+			y.there(11, "10.0.0.1", false)
+			y.answers("10.0.0.1", engineNo(11))
+			y.tend()
+			answers := func(n int) {
+				t.Helper()
+				y.tries("it's looked at", "10.0.0.1")
+				y.says(n, "10.0.0.1", "10.0.0.1")
+				y.tend()
+			}
+			claimed := func() {
+				t.Helper()
+				y.exec(`UPDATE bindings SET contested = true WHERE closed_at IS NULL AND ip = '10.0.0.1'`)
+				y.tend()
+				y.tries("two have the address")
+				y.exec(`UPDATE bindings SET contested = false`)
+				y.clock.advance(10 * time.Minute)
+				y.answers("10.0.0.1", engineNo(11))
+				y.tend()
+			}
+			answers(1)
+			y.clock.advance(20 * time.Hour)
+			claimed()
+			if other {
+				answers(2)
+				claimed()
+			}
+			answers(1)
+			y.round()
+			y.clock.advance(5 * time.Hour)
+			y.tend()
+			want := "ap-1 10.0.0.1"
+			if other {
+				want += " displaced"
+			}
+			y.read("a day after its first answer", want)
+		})
+	}
+}
+
+// Versions of configs count up for each eye. What's handed over from one eye to another goes by the new one's.
+func TestIntegrationAHandOverToAnotherEye(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	y.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'west', 'hq', 'West', 'lan')`)
+	y.handsOver(v3("reader"), 3, 3)
+	y.exec(`INSERT INTO eye_heartbeats (org_id, eye_id, received_at, eye_clock, applied_config_version, guard_state) VALUES ('acme', 'west', now(), now(), 900, 'ok')`)
+	y.exec(`UPDATE infrastructure_devices SET poller_eye_id = 'west'`)
+	y.says(3, "10.0.0.3")
+	y.tend()
+	if s := y.one(`SELECT d.poller_eye_id || ' ' || d.by_network || ' ' || (s.engine_after < 900) FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)`); s != "east true true" {
+		t.Errorf("who reads it, whether its network looks after it, and whether that eye's readings count: %s", s)
+	}
 }

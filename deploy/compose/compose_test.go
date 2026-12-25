@@ -578,6 +578,17 @@ func TestWorkerHasABridgeOfItsOwn(t *testing.T) {
 	}
 }
 
+// A setting in .env that doesn't reach the container is silently ignored.
+func TestTheWorkersSettingsReachIt(t *testing.T) {
+	t.Parallel()
+	worker := services(t)["worker"]
+	for _, name := range []string{"PANOPTES_WORKER_NEVER", "PANOPTES_WORKER_JOBS", "PANOPTES_WORKER_RATE"} {
+		if got, want := worker.Environment[name], "${"+name+":-}"; got != want {
+			t.Errorf("%s is %q in the worker, want %q", name, got, want)
+		}
+	}
+}
+
 // Hostile pages run in the browser, and what they draw goes to the text recognizer.
 func TestScreenshotsAreCutOff(t *testing.T) {
 	t.Parallel()
@@ -844,5 +855,30 @@ func TestWhereVulndataConnectsIsSaid(t *testing.T) {
 				t.Errorf("%s doesn't say that vulndata connects to %s", path, h[1])
 			}
 		}
+	}
+}
+
+// Docker hands whatever a container says to the log driver of the host, unless the container has one of its own. That can be a log server,
+// and what the scripts run by themselves says keys, and whole backups.
+func TestScriptsKeepKeysOutOfTheHostsLog(t *testing.T) {
+	t.Parallel()
+	runs := 0
+	for _, name := range []string{"backup.sh", "common.sh", "restore.sh", "setup.sh", "upgrade.sh"} {
+		script, err := os.ReadFile(name) //nolint:gosec // our own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(string(script)) {
+			if !strings.Contains(line, "docker run ") || strings.HasPrefix(strings.TrimSpace(line), "#") {
+				continue
+			}
+			runs++
+			if !strings.Contains(line, "--log-driver none") {
+				t.Errorf("%s has a container whose output goes to the host's log: %s", name, strings.TrimSpace(line))
+			}
+		}
+	}
+	if runs == 0 {
+		t.Error("no script starts a container by itself any more, so this test looks at nothing")
 	}
 }

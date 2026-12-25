@@ -898,8 +898,9 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 			return fmt.Errorf("reading whether a device is still at its address: %w", err)
 		}
 		// Whoever has one read on at the same address says that it's still that one. Another name for it doesn't say that.
-		stays := displaced && d.eye != "" && !elsewhere
-		says := stays && (a != nil || old.GetPoller().GetId() != d.eye || sameAs(was, req.Msg.GetSettings()))
+		// Another port of the same address is no other place.
+		stays := displaced && d.eye != "" && was.GetAddress() == d.address.String() && was.GetAddressSpaceId() == d.space
+		says := stays && (elsewhere || a != nil || old.GetPoller().GetId() != d.eye || sameAs(was, req.Msg.GetSettings()))
 		switch {
 		case s.cfg.ReadsGear && stays:
 			// What's there now would get into its history.

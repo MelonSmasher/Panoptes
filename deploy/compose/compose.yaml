@@ -87,6 +87,8 @@
 #   PANOPTES_ENRICH_NEVER  addresses and ranges that no worker is ever sent to, separated by
 #                         commas. Exclusions in the web UI do the same, and can be changed there.
 #   PANOPTES_WORKER_NEVER  the same for one worker, on its own host
+#   PANOPTES_WORKER_JOBS  how many devices a worker looks at, at a time (default 4), on its own host
+#   PANOPTES_WORKER_RATE  how many connections and probes it starts in a second (default 500), the same
 #   PANOPTES_BROWSER_APPARMOR  the AppArmor profile for the browser that takes screenshots. See step 9
 #                         in docs/install.md.
 #   PANOPTES_LOGOS_DIR    a folder with logos. See "Logos" in docs/operations.md.

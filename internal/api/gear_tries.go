@@ -464,14 +464,24 @@ type knownGear struct {
 // answeredTries returns what the tries have found that something has answered. which is an SQL condition for the row x.
 func (t *tender) answeredTries(ctx context.Context, which string) ([]answeredTry, error) {
 	rows, _ := t.tx.Query(ctx, `SELECT x.try_id, x.eye_id, x.login_id, x.system_name, x.management_network_id, m.site_id, x.address_space_id, x.as_new, coalesce(x.hand_over, ''), x.hand_over_at, coalesce(x.first_answered_at, x.answered_at), x.answered_at, x.interfaces_at, x.addresses_at, x.units_at,
-			x.ip, x.engine_id, coalesce(x.boots, 0), coalesce(x.started_at, 'epoch'), x.serial_numbers, x.port_macs, x.own_addresses
+			x.ip, x.engine_id, coalesce(x.boots, 0), coalesce(x.started_at, 'epoch'), x.serial_numbers, x.port_macs, x.own_addresses,
+			-- A try that we've ended ourselves, because of a contest, say, doesn't start its time anew, if it was the same one that
+			-- answered then, and nobody else has since.
+			(SELECT min(coalesce(e.first_answered_at, e.answered_at)) FROM gear_tries e WHERE e.org_id = $1 AND e.address_space_id = x.address_space_id AND e.ip = x.ip AND e.made_at < x.made_at
+				AND e.state = 'dropped' AND e.answered_at IS NOT NULL AND e.engine_id = x.engine_id AND e.serial_numbers = x.serial_numbers AND e.port_macs = x.port_macs AND cardinality(x.serial_numbers) > 0
+				AND NOT EXISTS (SELECT 1 FROM gear_tries o WHERE o.org_id = $1 AND o.address_space_id = x.address_space_id AND o.ip = x.ip AND o.made_at > e.made_at AND o.made_at < x.made_at
+					AND (o.state <> 'dropped' OR o.answered_at IS NOT NULL AND (o.engine_id, o.serial_numbers, o.port_macs) IS DISTINCT FROM (x.engine_id, x.serial_numbers, x.port_macs))))
 		FROM gear_tries x JOIN management_networks m USING (org_id, management_network_id) WHERE x.org_id = $1 AND x.answered_at IS NOT NULL AND `+which+` ORDER BY x.made_at, x.try_id`, t.org)
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a answeredTry, err error) {
 		var macs []net.HardwareAddr
 		var boots int64
+		var waits *time.Time
 		if err := row.Scan(&a.id, &a.eye, &a.login, &a.name, &a.network, &a.site, &a.space, &a.asNew, &a.handOver, &a.handOverAt, &a.first, &a.last, &a.interfaces, &a.addresses, &a.units,
-			&a.At, &a.engine, &boots, &a.Started, &a.Serials, &macs, &a.Own); err != nil {
+			&a.At, &a.engine, &boots, &a.Started, &a.Serials, &macs, &a.Own, &waits); err != nil {
 			return a, err
+		}
+		if waits != nil {
+			a.Waits = *waits
 		}
 		a.At, a.Engine, a.Boots, a.Read = a.At.Unmap(), string(a.engine), uint32(boots), a.first //nolint:gosec // it came from there
 		for i := range a.Own {
@@ -521,7 +531,7 @@ func (t *tender) decide(ctx context.Context) error {
 				}
 			}
 		}
-		a.Split = splitSince(a.first, a.Facts, devices)
+		a.Split = splitSince(a.Since(), a.Facts, devices)
 		if a.Looked, err = t.looked(ctx, a.Split); err != nil {
 			return err
 		}
@@ -1074,10 +1084,11 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 	if k.eye != "" {
 		t.eyes[k.eye] = true
 	}
-	// What its eyes have read until now was at another address.
-	if err := t.exec(ctx, "forgetting whom a login was for", `UPDATE infrastructure_snmp s SET engine_after = greatest(0, (SELECT max(c.version) FROM eye_configs c WHERE c.org_id = $1 AND c.eye_id IN ($3, $4)),
-			(SELECT max(b.applied_config_version) FROM eye_heartbeats b WHERE b.org_id = $1 AND b.eye_id IN ($3, $4)))
-		WHERE s.org_id = $1 AND s.infrastructure_device_id = $2`, k.ID, k.eye, a.eye); err != nil {
+	// What its eye has read until now was at another address. Versions count up for each eye, and what another one has read isn't
+	// taken any more.
+	if err := t.exec(ctx, "forgetting whom a login was for", `UPDATE infrastructure_snmp s SET engine_after = greatest(0, (SELECT max(c.version) FROM eye_configs c WHERE c.org_id = $1 AND c.eye_id = $3),
+			(SELECT b.applied_config_version FROM eye_heartbeats b WHERE b.org_id = $1 AND b.eye_id = $3))
+		WHERE s.org_id = $1 AND s.infrastructure_device_id = $2`, k.ID, a.eye); err != nil {
 		return err
 	}
 	if err := t.exec(ctx, "noting where a device has moved", `UPDATE infrastructure_devices SET address = $3, address_space_id = $4, poller_eye_id = $5, displaced_at = NULL, other_at = NULL, split_into = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`,

@@ -72,11 +72,13 @@ pulled() {
 }
 
 # program KEY COMMAND...: runs that image for one of its commands that needs nothing but its
-# input. KEY is a backup key, and stays out of the arguments, which others on the host can see.
+# input. KEY is a backup key, and stays out of the arguments, which others on the host can see. What the
+# command says, such as a new key, or a backup that's opened, is only for whoever asked. Without a log driver
+# of its own, Docker would also hand it to the host's, and that can be a log server.
 program() {
 	local key=$1
 	shift
-	PANOPTES_BACKUP_KEY=$key docker run --rm --interactive --network none --memory 256m --read-only --cap-drop ALL \
+	PANOPTES_BACKUP_KEY=$key docker run --rm --interactive --log-driver none --network none --memory 256m --read-only --cap-drop ALL \
 		--security-opt no-new-privileges --env PANOPTES_BACKUP_KEY "$program_image" "$@"
 }
 

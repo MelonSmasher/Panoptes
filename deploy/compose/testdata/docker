@@ -64,7 +64,7 @@ case "$*" in
 *" pg_restore "*) cat >"$FAKE/volume.postgres" ;;
 *" psql "*"goose_db_version"*) echo 20261222000000 ;;
 *" psql "*"INTO backups"*) ;;
-*" psql "*sign_on_trips* | *" psql "*signin_gaps* | *" psql "*replay_id* | *" psql "*ANALYZE* | *" psql "*"UPDATE deletion_settings"* | *" psql "*"INTO restores"*) ;;
+*" psql "*sign_on_trips* | *" psql "*signin_gaps* | *" psql "*replay_id* | *" psql "*ANALYZE* | *" psql "*"UPDATE deletion_settings"* | *" psql "*"UPDATE gear_tries"* | *" psql "*"INTO restores"*) ;;
 *" psql "*) cat >"$FAKE/roles" ;;
 "ps --all "*) [[ ! -e $FAKE/volume.postgres ]] || cut -d ' ' -f 1 <<<"$containers" | grep -vxFf "$FAKE/removed" || true ;;
 "inspect --format "*)

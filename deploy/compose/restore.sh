@@ -205,6 +205,11 @@ in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$d
 	IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = 'infrastructure_snmp' AND c.column_name = 'pressed_address_at') THEN
 		UPDATE public.infrastructure_snmp SET pressed_address_at = NULL;
 	END IF;
+	-- Somebody may have turned this off since the backup, and new gear would get the community string within minutes, for anybody to read.
+	-- What's read already goes on.
+	IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = 'management_networks' AND c.column_name = 'v2c_sent_by_itself_since') THEN
+		UPDATE public.management_networks SET v2c_sent_by_itself_since = NULL;
+	END IF;
 	IF to_regclass('public.sign_on_lower_roles') IS NOT NULL THEN
 		DELETE FROM public.sign_on_lower_roles;
 	END IF;
@@ -221,6 +226,10 @@ in_database psql -U panoptes_owner -d panoptes -qXc 'ANALYZE'
 # The backup can be from before somebody turned this off, or tagged what has to stay. What goes by itself is gone for good, and the
 # first run would be within minutes. A backup from an older version doesn't have the table yet.
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.deletion_settings') IS NOT NULL THEN UPDATE deletion_settings SET by_age = false; END IF; END \$\$"
+
+# The backup can also be from before somebody made a management network smaller, took a login out of it, or said to leave something
+# alone. So no login goes anywhere new by itself until somebody has looked at the list and pressed again. What's read already goes on.
+in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.gear_tries') IS NOT NULL THEN UPDATE gear_tries SET state = 'dropped', ended_at = statement_timestamp(), put_away = false, why = 'the database was restored from a backup' WHERE state = 'trying'; UPDATE management_networks SET reads_since = NULL, widened_at = statement_timestamp() WHERE reads_since IS NOT NULL; END IF; END \$\$"
 
 # Only Postgres is running. No listeners, workers or search rebuild until
 # migrations, the restore marker and deletion replay have all succeeded.

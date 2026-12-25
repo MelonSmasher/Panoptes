@@ -46,6 +46,10 @@ services:
     environment:
       GOMEMLIMIT: 800MiB
       PANOPTES_WORKER_NEVER: ${PANOPTES_WORKER_NEVER:-}
+      # How many devices at a time, and how many connections and probes it starts in a second. How many
+      # connections it has at once isn't here, because the memory above is for as many as it has now.
+      PANOPTES_WORKER_JOBS: ${PANOPTES_WORKER_JOBS:-}
+      PANOPTES_WORKER_RATE: ${PANOPTES_WORKER_RATE:-}
       # Some IPv6 addresses are only scanned if they're on a network of this host, because they could be a
       # stranger's on the internet. The host is the first hop from in here, and its networks the second.
       # A higher number would let packets out, and a lower one leaves those addresses unscanned.
