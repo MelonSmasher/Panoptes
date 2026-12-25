@@ -4,6 +4,7 @@ package mayuse
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -39,9 +40,25 @@ func TestIntegrationFacts(t *testing.T) {
 		VALUES ('acme', 'b', $1, $2::text::inet, '00:00:5e:00:53:01', $3, 1, now(), CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN 'absent' END, $5, now(), now(), '30 minutes', CASE WHEN $4 THEN now() END)`
 	const own = `INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', $1, $2, $3::text::inet, 24, $4, $5, now())`
 	const hardware = `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, engine_id, unclear_since) VALUES ('acme', 'core', now() - make_interval(hours => $1), now(), $2, CASE WHEN $3 THEN now() END)`
+	// It was read, it was tried without an answer, and somebody said that its login may go to the address, so many hours ago.
+	const silent = `WITH s AS (UPDATE infrastructure_snmp SET version = $1, username = CASE $1 WHEN 'v2c' THEN '' ELSE username END, auth_protocol = CASE $1 WHEN 'v2c' THEN '' ELSE auth_protocol END,
+		priv_protocol = CASE $1 WHEN 'v2c' THEN '' ELSE priv_protocol END, address_approved_at = now() - make_interval(hours => $4) WHERE infrastructure_device_id = 'core'),
+		n AS (UPDATE infrastructure_devices SET by_network = true),
+		t AS (INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', 'core', now() - make_interval(hours => $2))),
+		u AS (INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT 'acme', 'core', n::date, n FROM generate_series(now() - make_interval(hours => $3) - interval '6 days', now() - make_interval(hours => $3), interval '1 day') n)`
 	base := Asked{Login: V3, Port: 161, ByHand: true}
 	id := func(a Asked) []Device { return []Device{{ID: "core", Eye: "east", Asked: a}} }
 	is := func(change func(*Asked)) Asked { a := base; change(&a); return a }
+	pressed := func(change func(*Asked)) Asked {
+		a := Asked{Login: V2C, Port: 161, Marked: true}
+		change(&a)
+		return a
+	}
+	seen := func(ago string) string {
+		return `, b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+			VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:02', 'd', 1, now() - interval '` + ago + `', now() - interval '` + ago + `', now() - interval '` + ago + `', '30 minutes')) SELECT 1`
+	}
+	approved := strings.Replace(silent, "address_approved_at =", "approved_macs = '{00:00:5e:00:53:02}', address_approved_at =", 1)
 	for name, test := range map[string]struct {
 		sql  string
 		args []any
@@ -161,10 +178,24 @@ func TestIntegrationFacts(t *testing.T) {
 				INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'west', 'eth7', '192.0.2.1', 24, true, false, now())`, nil, base,
 		},
 
-		"it has signed":                         {`UPDATE infrastructure_snmp SET engine_id = 'engine'`, nil, is(func(a *Asked) { a.Proven = true })},
-		"it has signed, and is read by v2c now": {`UPDATE infrastructure_snmp SET engine_id = 'engine', version = 'v2c', username = '', auth_protocol = '', priv_protocol = ''`, nil, is(func(a *Asked) { a.Login = V2C })},
-		"it signed for another login":           {hardware, []any{1, []byte("engine"), false}, is(func(a *Asked) { a.TookV3 = true })},
-		"it was read without a signature":       {hardware, []any{1, nil, false}, base},
+		"a press, and a week of silence":        {silent + ` SELECT 1`, []any{"v2c", 200, 2, 200}, pressed(func(a *Asked) { a.AddressOver = true })},
+		"the same with SNMPv3":                  {silent + ` SELECT 1`, []any{"v3", 200, 2, 200}, pressed(func(a *Asked) { a.Login = V3 })},
+		"a press, and it was read since":        {silent + ` SELECT 1`, []any{"v2c", 0, 2, 200}, pressed(func(*Asked) {})},
+		"a press, and somebody pressed again":   {silent + ` SELECT 1`, []any{"v2c", 200, 2, 0}, pressed(func(*Asked) {})},
+		"a press, and six days of silence":      {silent + ` SELECT 1`, []any{"v2c", 200, 40, 200}, pressed(func(*Asked) {})},
+		"set by hand, and a week of silence":    {strings.Replace(silent, "by_network = true", "by_network = false", 1) + ` SELECT 1`, []any{"v2c", 200, 2, 200}, is(func(a *Asked) { a.Login = V2C })},
+		"a press, and it was asked on two days": {strings.Replace(silent, "interval '6 days'", "interval '1 day'", 1) + ` SELECT 1`, []any{"v2c", 200, 2, 200}, pressed(func(*Asked) {})},
+		"a press, a week of silence, and an eye is next to it": {silent + `, r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth7')) SELECT 1`,
+			[]any{"v2c", 200, 2, 200}, pressed(func(a *Asked) { a.NoApprovedMAC = true })},
+		"a press, a week of silence, and a router names somebody there":                  {silent + seen("0 days"), []any{"v2c", 200, 2, 200}, pressed(func(a *Asked) { a.NoApprovedMAC = true })},
+		"a press for a MAC address, a week of silence, and a router names it":            {approved + seen("0 days"), []any{"v2c", 200, 2, 200}, pressed(func(a *Asked) { a.Pressed = true })},
+		"a press for a MAC address, a week of silence, and the router isn't read either": {approved + seen("9 days"), []any{"v2c", 200, 2, 200}, pressed(func(a *Asked) { a.Pressed, a.AddressOver = true, true })},
+		"a press for a MAC address, a week of silence, and nobody sees it":               {approved + ` SELECT 1`, []any{"v2c", 200, 2, 200}, pressed(func(a *Asked) { a.Pressed, a.AddressOver, a.MACNotSeen = true, true, true })},
+		"a press, and other hardware answers":                                            {strings.Replace(silent, "by_network = true", "by_network = true, other_at = now()", 1) + ` SELECT 1`, []any{"v2c", 0, 2, 200}, pressed(func(a *Asked) { a.OtherHardware = true })},
+		"it has signed":                                                                  {`UPDATE infrastructure_snmp SET engine_id = 'engine'`, nil, is(func(a *Asked) { a.Proven = true })},
+		"it has signed, and is read by v2c now":                                          {`UPDATE infrastructure_snmp SET engine_id = 'engine', version = 'v2c', username = '', auth_protocol = '', priv_protocol = ''`, nil, is(func(a *Asked) { a.Login = V2C })},
+		"it signed for another login":                                                    {hardware, []any{1, []byte("engine"), false}, is(func(a *Asked) { a.TookV3 = true })},
+		"it was read without a signature":                                                {hardware, []any{1, nil, false}, base},
 		"what was there before has signed": {
 			`INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, engine_id) VALUES ('acme', 'core', now() - interval '2 days', now() - interval '1 day', 'engine'), ('acme', 'core', now(), now(), NULL)`,
 			nil, is(func(a *Asked) { a.TookV3 = true }),

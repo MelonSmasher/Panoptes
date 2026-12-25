@@ -108,6 +108,9 @@ const (
 	// InfrastructureServiceReadGearProcedure is the fully-qualified name of the InfrastructureService's
 	// ReadGear RPC.
 	InfrastructureServiceReadGearProcedure = "/panoptes.api.v1.InfrastructureService/ReadGear"
+	// InfrastructureServiceReadGearOverV2CProcedure is the fully-qualified name of the
+	// InfrastructureService's ReadGearOverV2C RPC.
+	InfrastructureServiceReadGearOverV2CProcedure = "/panoptes.api.v1.InfrastructureService/ReadGearOverV2C"
 )
 
 // InfrastructureServiceClient is a client for the panoptes.api.v1.InfrastructureService service.
@@ -191,6 +194,11 @@ type InfrastructureServiceClient interface {
 	// instead. At the first press, whatever is there and isn't among the choices waits, too. It's ABORTED if the network
 	// itself was changed since the list was made, and FAILED_PRECONDITION while ListGearResponse.can_read isn't set.
 	ReadGear(context.Context, *connect.Request[v1.ReadGearRequest]) (*connect.Response[v1.ReadGearResponse], error)
+	// ReadGearOverV2C is the press for devices that only have SNMPv2c: they're read with a community string of their network from
+	// then on. It asks for the password once. For each of them, it's for the device with one MAC address. Only where nobody
+	// sees MAC addresses, it's for whoever has the address, until an hour in which that doesn't answer. What has ever answered
+	// over SNMPv3 with a signature isn't read this way.
+	ReadGearOverV2C(context.Context, *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error)
 }
 
 // NewInfrastructureServiceClient constructs a client for the panoptes.api.v1.InfrastructureService
@@ -354,6 +362,12 @@ func NewInfrastructureServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithSchema(infrastructureServiceMethods.ByName("ReadGear")),
 			connect.WithClientOptions(opts...),
 		),
+		readGearOverV2C: connect.NewClient[v1.ReadGearOverV2CRequest, v1.ReadGearOverV2CResponse](
+			httpClient,
+			baseURL+InfrastructureServiceReadGearOverV2CProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("ReadGearOverV2C")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -384,6 +398,7 @@ type infrastructureServiceClient struct {
 	deleteManagementNetwork              *connect.Client[v1.DeleteManagementNetworkRequest, v1.DeleteManagementNetworkResponse]
 	listGear                             *connect.Client[v1.ListGearRequest, v1.ListGearResponse]
 	readGear                             *connect.Client[v1.ReadGearRequest, v1.ReadGearResponse]
+	readGearOverV2C                      *connect.Client[v1.ReadGearOverV2CRequest, v1.ReadGearOverV2CResponse]
 }
 
 // ListInfrastructureDevices calls panoptes.api.v1.InfrastructureService.ListInfrastructureDevices.
@@ -520,6 +535,11 @@ func (c *infrastructureServiceClient) ReadGear(ctx context.Context, req *connect
 	return c.readGear.CallUnary(ctx, req)
 }
 
+// ReadGearOverV2C calls panoptes.api.v1.InfrastructureService.ReadGearOverV2C.
+func (c *infrastructureServiceClient) ReadGearOverV2C(ctx context.Context, req *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error) {
+	return c.readGearOverV2C.CallUnary(ctx, req)
+}
+
 // InfrastructureServiceHandler is an implementation of the panoptes.api.v1.InfrastructureService
 // service.
 type InfrastructureServiceHandler interface {
@@ -602,6 +622,11 @@ type InfrastructureServiceHandler interface {
 	// instead. At the first press, whatever is there and isn't among the choices waits, too. It's ABORTED if the network
 	// itself was changed since the list was made, and FAILED_PRECONDITION while ListGearResponse.can_read isn't set.
 	ReadGear(context.Context, *connect.Request[v1.ReadGearRequest]) (*connect.Response[v1.ReadGearResponse], error)
+	// ReadGearOverV2C is the press for devices that only have SNMPv2c: they're read with a community string of their network from
+	// then on. It asks for the password once. For each of them, it's for the device with one MAC address. Only where nobody
+	// sees MAC addresses, it's for whoever has the address, until an hour in which that doesn't answer. What has ever answered
+	// over SNMPv3 with a signature isn't read this way.
+	ReadGearOverV2C(context.Context, *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error)
 }
 
 // NewInfrastructureServiceHandler builds an HTTP handler from the service implementation. It
@@ -761,6 +786,12 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 		connect.WithSchema(infrastructureServiceMethods.ByName("ReadGear")),
 		connect.WithHandlerOptions(opts...),
 	)
+	infrastructureServiceReadGearOverV2CHandler := connect.NewUnaryHandler(
+		InfrastructureServiceReadGearOverV2CProcedure,
+		svc.ReadGearOverV2C,
+		connect.WithSchema(infrastructureServiceMethods.ByName("ReadGearOverV2C")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.InfrastructureService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case InfrastructureServiceListInfrastructureDevicesProcedure:
@@ -813,6 +844,8 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 			infrastructureServiceListGearHandler.ServeHTTP(w, r)
 		case InfrastructureServiceReadGearProcedure:
 			infrastructureServiceReadGearHandler.ServeHTTP(w, r)
+		case InfrastructureServiceReadGearOverV2CProcedure:
+			infrastructureServiceReadGearOverV2CHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -920,4 +953,8 @@ func (UnimplementedInfrastructureServiceHandler) ListGear(context.Context, *conn
 
 func (UnimplementedInfrastructureServiceHandler) ReadGear(context.Context, *connect.Request[v1.ReadGearRequest]) (*connect.Response[v1.ReadGearResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ReadGear is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) ReadGearOverV2C(context.Context, *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ReadGearOverV2C is not implemented"))
 }

@@ -160,6 +160,30 @@ describe("adding one", () => {
 });
 
 describe("editing one", () => {
+  test("what could restart it is only asked if somebody says so, and only such a switch has that", async () => {
+    const user = userEvent.setup();
+    const { api, updateSwitch } = setUp();
+    const [office, warehouse] = await api.switches();
+    const why = "not asked, because version 16.9.3 of Cisco's software can restart the device when somebody reads its LLDP neighbors";
+    const cisco = { ...office!, collectors: office!.collectors.map((c) => (c.method === "snmp_lldp" ? { ...c, message: why } : c)) };
+    const extreme = { ...warehouse!, collectors: [...warehouse!.collectors, { ...warehouse!.collectors[0]!, method: "snmp_edp" }], settings: { ...warehouse!.settings, carefulNeighbors: "never" as const } };
+    const plain = { ...office!, id: "plain", settings: { ...office!.settings, name: "sw-plain" } };
+    renderSettings("/settings/switches", { api: { ...api, switches: async () => [cisco, extreme, plain] } });
+    await user.click(await screen.findByRole("button", { name: "Edit sw-plain" }));
+    expect(screen.queryByLabelText(/^Ask for its neighbors over/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Edit sw-warehouse" }));
+    expect((await screen.findByLabelText<HTMLSelectElement>("Ask for its neighbors over EDP")).value).toBe("never");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Edit sw-office" }));
+    const choice = await screen.findByLabelText<HTMLSelectElement>("Ask for its neighbors over LLDP");
+    expect(choice.value).toBe("");
+    await user.selectOptions(choice, "Anyway, even if it can restart the switch");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateSwitch).toHaveBeenCalled());
+    expect(updateSwitch.mock.calls[0]![1]).toMatchObject({ name: "sw-office", carefulNeighbors: "anyway" });
+  });
+
   test("keeps the credentials", async () => {
     const user = userEvent.setup();
     const { api, updateSwitch } = setUp();
@@ -283,7 +307,7 @@ describe("logins", () => {
       );
     /** Tab until something with this name has the focus. */
     const reach = async (name: string) => {
-      for (let i = 0; i < 80; i++) {
+      for (let i = 0; i < 120; i++) {
         await user.tab();
         const at = document.activeElement!;
         if ((at.getAttribute("aria-label") ?? at.textContent)?.trim() === name) return;

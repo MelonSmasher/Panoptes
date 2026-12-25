@@ -511,7 +511,8 @@ func TestVulndataKeepsToItself(t *testing.T) {
 func TestEyesAreSentToTheEndpoint(t *testing.T) {
 	t.Parallel()
 	all := services(t)
-	url, ok := strings.CutPrefix(all["panoptes"].Environment["PANOPTES_ENROLL_URL"], "https://${PANOPTES_MGMT_HOST:?run setup.sh first}:")
+	url, ok := strings.CutPrefix(all["panoptes"].Environment["PANOPTES_ENROLL_URL"], "${PANOPTES_ENROLL_URL:-https://${PANOPTES_MGMT_HOST:?run setup.sh first}:")
+	url = strings.TrimSuffix(url, "}")
 	if !ok {
 		t.Fatalf("eyes are sent to %s", all["panoptes"].Environment["PANOPTES_ENROLL_URL"])
 	}
@@ -782,11 +783,11 @@ func TestDecoderSeccomp(t *testing.T) {
 	}
 }
 
-// The installation switches for VNC and camera pictures reach panoptes, and stay off by default.
-func TestPictureSwitchesArePassedThrough(t *testing.T) {
+// The switches of an installation reach panoptes, and stay off by default.
+func TestSwitchesArePassedThrough(t *testing.T) {
 	t.Parallel()
 	env := services(t)["panoptes"].Environment
-	for _, name := range []string{"PANOPTES_VNC_PICTURES", "PANOPTES_CAMERA_PICTURES"} {
+	for _, name := range []string{"PANOPTES_VNC_PICTURES", "PANOPTES_CAMERA_PICTURES", "PANOPTES_GEAR_READS_ITSELF"} {
 		if want := "${" + name + ":-0}"; env[name] != want {
 			t.Errorf("%s is %q in panoptes, want %q", name, env[name], want)
 		}

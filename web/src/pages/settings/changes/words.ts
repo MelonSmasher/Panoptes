@@ -133,6 +133,7 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "switch.deleted": ["Deleted the switch {}", "Deleted"],
   "switch.out_of_service": ["Took the switch {} out of service", "Taken out of service"],
   "switch.brought_back": ["Brought the switch {} back into service", "Brought back into service"],
+  "switch.read_by_press": ["Had {} read over SNMPv2c", "Had gear read over SNMPv2c"],
   "switch.mac_approved": ["Approved a new MAC address for the switch {}", "Approved a new MAC"],
   "switch.mac_removed": ["Removed an approved MAC address from the switch {}", "Removed an approved MAC"],
   "switch.tested": ["Tested the switch {}", "Tested"],

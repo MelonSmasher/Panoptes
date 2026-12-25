@@ -130,7 +130,7 @@ type Configs struct {
 	// says that the credentials are on their way, and a Finisher sees to that.
 	Secrets *secrets.Keyring
 	// ReadsGear has eyes take first looks at gear in management networks, and ask single addresses there at once who they
-	// are. See GearReadsItself. While it's off, no config has any of that, whatever is in the database.
+	// are. See api.Config. While it's off, no config has any of that, whatever is in the database.
 	ReadsGear bool
 }
 
@@ -320,13 +320,17 @@ func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*en
 	return config, to, nil
 }
 
+// AsksV3 is an SQL condition for the row m of management_networks: its eyes ask there who answers over SNMPv3. Without a login for that,
+// the answer would be of no use to anybody.
+const AsksV3 = `(m.asks AND EXISTS (SELECT 1 FROM management_network_logins al JOIN snmp_logins av USING (org_id, login_id) WHERE al.org_id = m.org_id AND al.management_network_id = m.management_network_id AND av.version = 'v3'))`
+
 // addDiscoveries has the eye ask each address of the management networks that name it which SNMPv3 engine it has, once a
 // day. There's no login in that. An administrator has said so for each of them, with the password. Every eye of a network
 // asks, because only that tells which of them gets an answer.
 func addDiscoveries(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig) error {
 	rows, err := tx.Query(ctx, `SELECT m.management_network_id, m.site_id, m.address_space_id, m.cidr, `+leftAloneIn+`
 		FROM management_networks m JOIN management_network_eyes e USING (org_id, management_network_id)
-		WHERE m.org_id = $1 AND e.eye_id = $2 AND m.asks ORDER BY m.management_network_id COLLATE "C"`, config.GetOrgId(), config.GetEyeId())
+		WHERE m.org_id = $1 AND e.eye_id = $2 AND `+AsksV3+` ORDER BY m.management_network_id COLLATE "C"`, config.GetOrgId(), config.GetEyeId())
 	if err != nil {
 		return err
 	}

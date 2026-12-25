@@ -556,6 +556,14 @@ func (h *heartbeats) reconcile(ctx context.Context, orgID, eyeID string, now tim
 				return err
 			}
 		}
+		if todo == configForeign {
+			// The database is from before that config, so it doesn't know what has ended since. Nobody can tell any more who has an
+			// address that a community string goes to, so somebody has to say that again. See also restore.sh.
+			if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET pressed_address_at = NULL FROM infrastructure_devices d
+				WHERE s.org_id = $1 AND d.org_id = $1 AND d.infrastructure_device_id = s.infrastructure_device_id AND d.poller_eye_id = $2 AND s.pressed_address_at IS NOT NULL`, orgID, eyeID); err != nil {
+				return fmt.Errorf("ending presses for addresses: %w", err)
+			}
+		}
 		if h.cfg.Configs == nil {
 			return errors.New("the eye needs a new config, and this process has no key to seal it with")
 		}

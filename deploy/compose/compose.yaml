@@ -20,6 +20,10 @@
 #   PANOPTES_REGISTRY     where the images come from (default ghcr.io/melonsmasher)
 #   PANOPTES_NATS_PORT    the NATS port on the management address (default 4222)
 #   PANOPTES_ENROLL_PORT  where eyes enroll, on the management address (default 8444)
+#   PANOPTES_ENROLL_URL   where eyes and workers enroll, if that's through something in front, such as
+#                         https://enroll.panoptes.example.com (default: the management address and the port above)
+#   PANOPTES_EYE_NATS_URLS  where they find NATS then, always with the port: tls://bus.panoptes.example.com:443,
+#                         or several, separated by commas. See "Everything through one port" in docs/operations.md.
 #   PANOPTES_LOG_LEVEL    debug, info, warn or error (default info)
 #   PANOPTES_PUBLIC_URL   where people open the web UI, for links in alerts (default: the
 #                         management address and the port above)
@@ -44,6 +48,10 @@
 #   PANOPTES_EXPORT_DEVICES  how many devices an export has at most (default 50000)
 #   PANOPTES_VNC_PICTURES  1 turns on the per-device switch for pictures of VNC screens (default 0)
 #   PANOPTES_CAMERA_PICTURES  1 turns on the switches for pictures of cameras (default 0)
+#   PANOPTES_GEAR_READS_ITSELF  1 lets administrators have switches, routers and access points in a management
+#                         network read by itself, with the network's logins (default 0: they're only listed)
+#   PANOPTES_GEAR_FIRST_LOOKS  how many of them at once are sent a community string, until they've answered
+#                         (default 4)
 #   PANOPTES_INGEST_NEW_DEVICES  how many new devices one interface of an eye, or one switch or
 #                         router, may bring at once, on top of the addresses that its networks have
 #                         (default 500). An alert says when that isn't enough.

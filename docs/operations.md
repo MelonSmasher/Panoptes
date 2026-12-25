@@ -17,6 +17,7 @@ Run these commands from the top of the repository on the central host, unless it
 - [Unknown DHCP servers](#unknown-dhcp-servers)
 - [Eyes behind a slow line](#eyes-behind-a-slow-line)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
+- [Everything through one port](#everything-through-one-port)
 - [Certificates](#certificates)
 - [Security](#security)
 - [What it leaves out](#what-it-leaves-out)
@@ -740,7 +741,108 @@ and the logs have the proxy's address and not that of somebody's computer.
 If it shows the proxy's, that address isn't in the setting yet. If it's another one that's the same for everybody, there's one more proxy or
 address translation in between.
 
-This is only for the web UI and its API. Eyes and workers enroll at a port of their own. Nothing in front of that one may end TLS.
+This is only for the web UI and its API. Eyes and workers have ports of their own. They can go through the same proxy, but it must not end TLS for
+them: see [Everything through one port](#everything-through-one-port).
+
+## Everything through one port
+
+Eyes and workers usually need two ports of the central host, 8444 to enroll and 4222 for the message bus. Behind an ingress or another reverse
+proxy, port 443 is enough for these and for the web UI. **The proxy tells them apart by the name that a connection asks for when TLS begins,** so each
+needs one of its own. All three point to the proxy:
+
+| Name, for example | Goes to | Who ends TLS |
+|---|---|---|
+| `panoptes.example.com` | the web UI, port 8443 | the proxy |
+| `enroll.panoptes.example.com` | enrollment, port 8444 | Panoptes |
+| `bus.panoptes.example.com` | NATS, port 4222 | Panoptes |
+
+**The proxy must pass the last two on as they are, without ending TLS.** Eyes and workers only trust the certificate authority of your installation, so
+they refuse any other certificate, and nobody in between can read what they send.
+
+1. **Put the names into the certificates.** List all the names that you use, also those from before:
+
+   ```sh
+   deploy/compose/setup.sh --name panoptes.example.com --name enroll.panoptes.example.com --name bus.panoptes.example.com
+   ```
+
+2. **Tell Panoptes where eyes and workers find it,** in `deploy/compose/.env`. The port has to be there for the bus, also if it's 443:
+
+   ```sh
+   PANOPTES_ENROLL_URL='https://enroll.panoptes.example.com'
+   PANOPTES_EYE_NATS_URLS='tls://bus.panoptes.example.com:443'
+   ```
+
+3. **For the web UI, follow [Behind a reverse proxy](#behind-a-reverse-proxy),** so that Panoptes knows who is who.
+4. **Set up the proxy** as shown below, and start the central services again:
+   `docker compose -f deploy/compose/compose.yaml up -d --force-recreate`
+
+**With eyes or workers from before,** keep ports 8444 and 4222 open for now:
+
+- Older versions can't connect to the bus through a proxy like this. Until you've upgraded all of them, list both ways, and each takes the one that
+  works: `PANOPTES_EYE_NATS_URLS='tls://bus.panoptes.example.com:443,tls://192.0.2.10:4222'`.
+- Where the bus is, they learn by themselves within a day. Where to renew their access, they only know from when they enrolled. To change that,
+  enroll them again: **Give it new keys** next to each shows the commands.
+
+**On a host with [hostguard](install.md),** enter the proxy's address in `/etc/panoptes/hostguard.toml`, with port 443 for both `nats` and
+`agent_endpoint`. The worker can then open connections to the web UI as well, because that's the same address and port.
+
+**If you run a NATS server with a configuration of your own,** its section `tls` needs `handshake_first: "200ms"`, as in
+`deploy/compose/nats/nats-server.conf`. Without it, the server speaks first, in the clear. The proxy waits for a name meanwhile, and nobody gets
+through. An eye's log then says that it can't connect to NATS.
+
+**Traefik in Kubernetes:** the web UI gets an ordinary `Ingress`. The other two get this:
+
+```yaml
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: panoptes-eyes
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: HostSNI(`enroll.panoptes.example.com`)
+      services: [{name: panoptes-enrollment, port: 8443}]
+    - match: HostSNI(`bus.panoptes.example.com`)
+      services: [{name: panoptes-nats, port: 4222}]
+  tls:
+    passthrough: true
+```
+
+**nginx,** with its modules `stream` and `stream_ssl_preread`:
+
+```nginx
+stream {
+  map $ssl_preread_server_name $goes_to {
+    enroll.panoptes.example.com  127.0.0.1:9002;
+    bus.panoptes.example.com     127.0.0.1:9003;
+    default                      127.0.0.1:9001;  # the web UI, below
+  }
+  server {
+    listen 443;
+    ssl_preread on;
+    proxy_protocol on;  # so that the web UI's part knows who it is
+    proxy_pass $goes_to;
+  }
+  server { listen 127.0.0.1:9002 proxy_protocol; proxy_pass 192.0.2.10:8444; }
+  server { listen 127.0.0.1:9003 proxy_protocol; proxy_pass 192.0.2.10:4222; }
+}
+http {
+  server {
+    listen 127.0.0.1:9001 ssl proxy_protocol;
+    server_name panoptes.example.com;
+    ssl_certificate     /etc/nginx/panoptes.crt;
+    ssl_certificate_key /etc/nginx/panoptes.key;
+    location / {
+      proxy_pass https://192.0.2.10:8443;
+      proxy_set_header Host $http_host;
+      proxy_set_header X-Forwarded-For $proxy_protocol_addr;
+    }
+  }
+}
+```
+
+An eye or a worker sends something at least every 20 seconds, so a proxy that closes idle connections after a minute doesn't cut them off. If the
+proxy restarts, they connect again by themselves. An eye keeps what it finds until then.
 
 ## Certificates
 

@@ -135,6 +135,19 @@ func TestIntegrationInfrastructure(t *testing.T) {
 		t.Errorf("after another change, the eye has %d schedules, or has lost the VRF's community string", len(d.GetSchedules()))
 	}
 
+	// Whoever has read the warning can have it asked for all the same, or never, and the eye hears of it.
+	for careful, want := range map[string]enrollv1.CarefulNeighbors{
+		"anyway": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY, "never": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_NEVER, "": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED,
+	} {
+		set.CarefulNeighbors = careful
+		saved := call(t, s.UpdateInfrastructureDevice, update(func(*apiv1.UpdateInfrastructureDeviceRequest) {})).GetDevice()
+		if got := told(west)[0].GetCarefulNeighbors(); got != want || saved.GetSettings().GetCarefulNeighbors() != careful {
+			t.Errorf("with %q, the eye is told %v, and the page %q", careful, got, saved.GetSettings().GetCarefulNeighbors())
+		}
+	}
+	set.CarefulNeighbors = ""
+	refused(t, "something else about risky neighbors", s.UpdateInfrastructureDevice, update(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.CarefulNeighbors = "always" }), connect.CodeInvalidArgument, "anyway, never")
+
 	// An exclusion in the address space of a switch is news for whoever reads it.
 	before := west.config().GetVersion()
 	x := call(t, b.settings().CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "10.0.0.2", AddressSpaceId: "lan"}).GetExclusion()

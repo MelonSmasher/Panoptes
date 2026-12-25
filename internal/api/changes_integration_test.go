@@ -166,6 +166,7 @@ var changesToTry = map[string]string{
 	"InfrastructureService/TakeInfrastructureDeviceOutOfService": `{"infrastructureDeviceId": "{switch}"}`,
 	"InfrastructureService/BringInfrastructureDeviceBack":        `{"infrastructureDeviceId": "{switch}"}`,
 	"InfrastructureService/ApproveInfrastructureMac":             `{"infrastructureDeviceId": "{switch}", "mac": "00:00:5e:00:53:99"}`,
+	"InfrastructureService/ReadGearOverV2C":                      `{"managementNetworkId": "{oldgear}", "networkRevision": "{oldrevision}", "loginId": "{login3}", "choices": [{"ipAddress": "10.0.0.120", "mac": "00:00:5e:00:53:01", "eyeId": "east"}]}`,
 	"InfrastructureService/RemoveInfrastructureMac":              `{"infrastructureDeviceId": "{switch}", "mac": "00:00:5e:00:53:88"}`,
 	"InfrastructureService/TestInfrastructureDevice":             `{"infrastructureDeviceId": "{switch}"}`,
 	"InfrastructureService/PollInfrastructureDevice":             `{"infrastructureDeviceId": "{switch}"}`,
@@ -282,6 +283,12 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	s.ids["management"] = call(t, b.infrastructure().CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
 		Cidr: "10.0.0.192/27", AddressSpaceId: "lan", LoginIds: []string{s.ids["login2"]}, EyeIds: []string{"east"},
 	}}).GetNetwork().GetManagementNetworkId()
+	s.ids["login3"] = call(t, b.infrastructure().CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Old gear", Access: v2c("made-up", nil)}).GetLogin().GetLoginId()
+	s.ids["oldgear"] = call(t, b.infrastructure().CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
+		Cidr: "10.0.0.112/28", AddressSpaceId: "lan", LoginIds: []string{s.ids["login3"]}, EyeIds: []string{"east"},
+	}}).GetNetwork().GetManagementNetworkId()
+	s.oldGear("oldgear", "10.0.0.120")
+	s.ids["oldrevision"] = call(t, b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: s.ids["oldgear"]}).GetNetworkRevision()
 	s.ids["silent"] = call(t, b.infrastructure().CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
 		Cidr: "10.0.0.224/27", AddressSpaceId: "lan", LoginIds: []string{s.ids["login2"]}, EyeIds: []string{"east"},
 	}}).GetNetwork().GetManagementNetworkId()

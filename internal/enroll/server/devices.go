@@ -157,6 +157,10 @@ var (
 	neighborMethods = []envelopev1.Method{envelopev1.Method_METHOD_SNMP_NEIGHBORS}
 )
 
+var carefulNeighbors = map[string]enrollv1.CarefulNeighbors{
+	"": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED, "anyway": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY, "never": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_NEVER,
+}
+
 var snmpProfiles = map[string]enrollv1.SnmpProfile{
 	"auto":         enrollv1.SnmpProfile_SNMP_PROFILE_AUTO,
 	"standard":     enrollv1.SnmpProfile_SNMP_PROFILE_STANDARD,
@@ -187,7 +191,7 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		return err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every
+		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every, s.careful_neighbors
 		FROM infrastructure_devices d
 		JOIN infrastructure_snmp s ON s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id
 		WHERE d.org_id = $1 AND d.poller_eye_id = $2 ORDER BY d.infrastructure_device_id`, config.GetOrgId(), config.GetEyeId())
@@ -200,10 +204,11 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		var profile string
 		var sealed []byte
 		var topology, fdb, neighbors *time.Duration
-		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors); err != nil {
+		var careful string
+		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors, &careful); err != nil {
 			return nil, err
 		}
-		d.Ip = address.Unmap().AsSlice()
+		d.Ip, d.CarefulNeighbors = address.Unmap().AsSlice(), carefulNeighbors[careful]
 		d.Profile = max(snmpProfiles[profile], enrollv1.SnmpProfile_SNMP_PROFILE_AUTO)
 		// One that isn't among the facts can't be: they were read in the same transaction, under the same lock.
 		why, known := no[d.GetInfrastructureDeviceId()]
@@ -278,7 +283,7 @@ func noteTold(ctx context.Context, tx pgx.Tx, orgID string, devices []mayuse.Dev
 	var ids, reasons, macLists []string
 	var engines [][]byte
 	var macs []net.HardwareAddr
-	var contested []bool
+	var contested, over []bool
 	for _, d := range devices {
 		only := d.Only()
 		ids, reasons = append(ids, d.ID), append(reasons, string(mayuse.May(d.Asked)))
@@ -288,21 +293,22 @@ func noteTold(ctx context.Context, tx pgx.Tx, orgID string, devices []mayuse.Dev
 			parts[i] = m.String()
 		}
 		macLists = append(macLists, strings.Join(parts, ","))
-		contested = append(contested, d.Contested || d.ContestedSilent)
+		contested, over = append(contested, d.Contested || d.ContestedSilent), append(over, d.PressOver)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET withheld = n.why, told_engine = n.engine, told_mac = n.mac,
 			told_macs = CASE WHEN n.macs = '' THEN '{}'::macaddr[] ELSE string_to_array(n.macs, ',')::macaddr[] END,
+			pressed_address_at = CASE WHEN NOT n.over THEN s.pressed_address_at END,
 			withheld_since = CASE WHEN s.withheld = n.why THEN s.withheld_since WHEN n.why <> '' THEN now() END,
 			contest_held_at = CASE WHEN n.contested THEN coalesce(s.contest_held_at, least(now(), coalesce((
 				SELECT a.contest_until FROM infrastructure_devices d
 				JOIN addresses a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id AND a.ip = d.address
 				WHERE d.org_id = s.org_id AND d.infrastructure_device_id = s.infrastructure_device_id
 			), now()))) ELSE NULL END
-		FROM unnest($2::text[], $3::text[], $4::bytea[], $5::macaddr[], $6::text[], $7::boolean[]) AS n (id, why, engine, mac, macs, contested)
+		FROM unnest($2::text[], $3::text[], $4::bytea[], $5::macaddr[], $6::text[], $7::boolean[], $8::boolean[]) AS n (id, why, engine, mac, macs, contested, over)
 		WHERE s.org_id = $1 AND s.infrastructure_device_id = n.id
 			AND ((s.withheld, s.told_engine, s.told_mac, s.told_macs) IS DISTINCT FROM (n.why, n.engine, n.mac, CASE WHEN n.macs = '' THEN '{}'::macaddr[] ELSE string_to_array(n.macs, ',')::macaddr[] END)
-				OR (s.contest_held_at IS NOT NULL) IS DISTINCT FROM n.contested)`,
-		orgID, ids, reasons, engines, macs, macLists, contested); err != nil {
+				OR (s.contest_held_at IS NOT NULL) IS DISTINCT FROM n.contested OR n.over)`,
+		orgID, ids, reasons, engines, macs, macLists, contested, over); err != nil {
 		return fmt.Errorf("enroll: noting which logins are kept back: %w", err)
 	}
 	return nil

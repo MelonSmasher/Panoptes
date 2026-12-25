@@ -13,8 +13,10 @@ import (
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/hardware"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 )
 
@@ -170,6 +172,24 @@ func portsOf(ports *topology.Ports) (macs []identity.MAC) {
 	return macs[:min(len(macs), portsKept)]
 }
 
+// madeOfWhat is what a reading says about the hardware of a device, if it's one of those that do, and the column of
+// infrastructure_state that says when that table was last read.
+func madeOfWhat(r *run) (is hardware.Facts, table string) {
+	switch rows := r.rows.GetRows().(type) {
+	case *envelopev1.SnapshotChunk_SnmpInterfaces:
+		is.Ports = portsOf(topology.ReadPorts(rows.SnmpInterfaces))
+		return is, "interfaces_at"
+	case *envelopev1.SnapshotChunk_SnmpSystem:
+		for _, u := range rows.SnmpSystem.GetUnits() {
+			if serial := meaning(u.GetSerialNumber()); serial != "" && u.GetClass() == envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS {
+				is.Serials = append(is.Serials, serial)
+			}
+		}
+		return is, "system_at"
+	}
+	return is, ""
+}
+
 // sameLife is how far apart the start of an engine can seem at two readings of the same one, in between which the clock
 // of the eye's host may have been set.
 const sameLife = 5 * time.Minute
@@ -190,6 +210,8 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 		return true, nil
 	case p.displaced:
 		return false, nil
+	case p.V2C:
+		return s.stillPressed(ctx, p, r)
 	}
 	var first time.Time
 	var was hardware.Facts
@@ -218,19 +240,8 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 	// After another start, what was last taken from it counts, whichever table that was. Within the same one, its tables
 	// can overtake each other, and only a newer one of the same kind counts.
 	p.late = identityAt != nil && r.started.Before(*identityAt) || !goesOn && (answeredAt != nil && r.started.Before(*answeredAt) || r.started.Before(p.answered))
-	var is hardware.Facts
-	switch rows := r.rows.GetRows().(type) {
-	case *envelopev1.SnapshotChunk_SnmpInterfaces:
-		p.late = p.late || r.started.Before(p.readAt["interfaces_at"])
-		is.Ports = portsOf(topology.ReadPorts(rows.SnmpInterfaces))
-	case *envelopev1.SnapshotChunk_SnmpSystem:
-		p.late = p.late || r.started.Before(p.readAt["system_at"])
-		for _, u := range rows.SnmpSystem.GetUnits() {
-			if serial := meaning(u.GetSerialNumber()); serial != "" && u.GetClass() == envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS {
-				is.Serials = append(is.Serials, serial)
-			}
-		}
-	}
+	is, table := madeOfWhat(r)
+	p.late = p.late || r.started.Before(p.readAt[table])
 	if hardware.TellsNothing(is.Ports) && len(is.Serials) == 0 {
 		return goesOn, nil
 	}
@@ -286,4 +297,59 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 		return false, fmt.Errorf("ingest: noting which engine is at a device's address: %w", err)
 	}
 	return false, nil
+}
+
+// stillPressed is stillIt for what's read over SNMPv2c after a press. Nobody signs anything there, and whoever has the address
+// can know the community string, or take any. So its hardware has to say that it's the one that somebody has pressed for:
+//
+//   - Its first reading that says what it's made of is written down, see noteHardware. The same hardware goes on.
+//   - Other hardware ends the press, and nothing that it says is kept. People choose again whether that one is read.
+//   - What says too little, such as a table of neighbors, counts as long as the press stands: see mayuse.PressStands.
+func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, error) {
+	stands, err := mayuse.PressStands(ctx, s, s.org, p.ID)
+	if err != nil {
+		return false, err
+	}
+	var last time.Time
+	var was hardware.Facts
+	var macs []net.HardwareAddr
+	err = s.QueryRow(ctx, `SELECT last_at, serial_numbers, port_macs FROM infrastructure_hardware WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY first_at DESC LIMIT 1`, s.org, p.ID).Scan(&last, &was.Serials, &macs)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return stands, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("ingest: reading what a device was made of: %w", err)
+	}
+	for _, m := range macs {
+		was.Ports = append(was.Ports, macOf(m))
+	}
+	is, table := madeOfWhat(r)
+	if !hardware.Comparable(was, is) {
+		return stands, nil
+	}
+	switch hardware.CompareHere(was, is) {
+	case hardware.Same:
+		return true, nil
+	case hardware.Unclear:
+		return stands, nil
+	}
+	if r.started.Before(last) || r.started.Before(p.readAt[table]) {
+		return false, nil // who's there now is known from a newer one
+	}
+	return false, s.endPress(ctx, p, r.started)
+}
+
+// endPress has nobody ask any more what's at the address of a device, because it's other hardware than what somebody has pressed for.
+// If that's chosen again, it begins anew with what it's made of: an empty entry says that.
+func (s *switches) endPress(ctx context.Context, p *polled, at time.Time) error {
+	for _, sql := range []string{
+		`UPDATE infrastructure_devices SET other_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2 AND other_at IS NULL`,
+		`UPDATE infrastructure_snmp SET approved_macs = '{}', pressed_address_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2 AND $3::timestamptz IS NOT NULL`,
+		`INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`,
+	} {
+		if _, err := s.Exec(ctx, sql, s.org, p.ID, at); err != nil {
+			return fmt.Errorf("ingest: noting that other hardware answers a community string: %w", err)
+		}
+	}
+	return inventory.TellEye(ctx, s, s.org, p.ID)
 }

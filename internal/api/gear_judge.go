@@ -50,9 +50,11 @@ type gearNetwork struct {
 	asked   bool
 	unasked map[netip.Addr]bool
 	// atOnce says that eyes ask new addresses at once, and not only with all others once a day.
-	atOnce  bool
-	choices map[string]gearChoice // by what they're about
-	tries   map[netip.Addr][]gearTry
+	atOnce bool
+	// sendsV2C says that its community string is sent by itself to the gear that's found there.
+	sendsV2C bool
+	choices  map[string]gearChoice // by what they're about
+	tries    map[netip.Addr][]gearTry
 	// widened is when a login could last go somewhere new. Whoever has pressed for something before that hasn't seen it.
 	widened time.Time
 	// signed are the logins that each device of the inventory has signed with that's read, or was, because of a network.
@@ -222,10 +224,31 @@ type engineTry struct {
 // gearLogin is a login of the network, in the order in which they're tried.
 type gearLogin struct {
 	id, name                 string
-	v3, short                bool // short: with a passphrase that can be guessed
+	v3, v2c, short           bool // short: with a passphrase that can be guessed
 	entered                  time.Time
 	pausedSince, pausedUntil time.Time
 	refusedBy                uint32
+}
+
+// hasV2C says whether it has a login for gear that can't do better.
+func (n *gearNetwork) hasV2C() bool {
+	return n.atOnce && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.v2c })
+}
+
+// seesLittle says why gear with nothing but SNMPv2c may be missing in the list. It doesn't answer the question for its engine,
+// so only a scan or a neighbor shows that it's there.
+func (n *gearNetwork) seesLittle(ctx context.Context, tx pgx.Tx, orgID string) (string, error) {
+	if !n.hasV2C() {
+		return "", nil
+	}
+	var scanned bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ranges WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3::cidr)`, orgID, n.space, n.cidr).Scan(&scanned); err != nil {
+		return "", fmt.Errorf("reading who scans a management network: %w", err)
+	}
+	if scanned {
+		return "", nil
+	}
+	return "no eye scans this network, so gear with nothing but SNMPv2c is only listed if a neighbor names it. Add the network under Ranges to see all of it", nil
 }
 
 func (l *gearLogin) paused(now time.Time) bool { return now.Before(l.pausedUntil) }
@@ -258,19 +281,19 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if err != nil {
 		return nil, fmt.Errorf("reading a management network: %w", err)
 	}
-	n := &gearNetwork{round: round, ManagementNetwork: m, cidr: cidr, now: s.now(), space: m.GetSettings().GetAddressSpaceId(), letIn: map[string]bool{}, ready: map[string]bool{}, choices: map[string]gearChoice{}, tries: map[netip.Addr][]gearTry{}, unasked: map[netip.Addr]bool{}, atOnce: s.cfg.ReadsGear}
+	n := &gearNetwork{round: round, ManagementNetwork: m, cidr: cidr, now: s.now(), space: m.GetSettings().GetAddressSpaceId(), letIn: map[string]bool{}, ready: map[string]bool{}, choices: map[string]gearChoice{}, tries: map[netip.Addr][]gearTry{}, unasked: map[netip.Addr]bool{}, atOnce: s.cfg.ReadsGear, sendsV2C: m.GetSettings().GetReadV2CByItself()}
 	if n.plan, err = round.planOf(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT coalesce(widened_at, 'epoch') FROM management_networks WHERE org_id = $1 AND management_network_id = $2`, orgID, id).Scan(&n.widened); err != nil {
 		return nil, fmt.Errorf("reading when a management network was changed: %w", err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3' AND x.priv_protocol NOT IN ('', 'none'), x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.credentials
+	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3' AND x.priv_protocol NOT IN ('', 'none'), x.version = 'v2c', x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.credentials
 		FROM management_network_logins l JOIN snmp_logins x USING (org_id, login_id) LEFT JOIN gear_pauses p USING (org_id, management_network_id, login_id)
 		WHERE l.org_id = $1 AND l.management_network_id = $2 ORDER BY l.place`, orgID, id)
 	if n.logins, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (l gearLogin, err error) {
 		var sealed []byte
-		if err := row.Scan(&l.id, &l.name, &l.v3, &l.entered, &l.pausedSince, &l.pausedUntil, &l.refusedBy, &sealed); err != nil {
+		if err := row.Scan(&l.id, &l.name, &l.v3, &l.v2c, &l.entered, &l.pausedSince, &l.pausedUntil, &l.refusedBy, &sealed); err != nil {
 			return l, err
 		}
 		// If the server can't open it, it isn't sent anywhere either.
@@ -394,6 +417,15 @@ func gearMaker(mac string) string {
 		return v.Name
 	}
 	return ""
+}
+
+// registeredTo is whom a MAC address is registered to, whatever they make, or "".
+func registeredTo(mac string) string {
+	m, err := identity.ParseMAC(mac)
+	if err != nil {
+		return ""
+	}
+	return oui.Embedded().Lookup(m).Name
 }
 
 // engineMaker is the same for the ID of an SNMPv3 engine, which mostly begins with its maker's number (RFC 3411).

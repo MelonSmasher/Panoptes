@@ -92,6 +92,16 @@ message EngineLook {
   repeated bytes ips = 2;
 }
 
+// CarefulNeighbors is about EDP on Extreme's switches, and about LLDP on Cisco's with IOS. Some versions of both can crash or
+// restart when they're asked for that. It's about nothing else.
+enum CarefulNeighbors {
+  // As the eye sees fit: it asks where nothing speaks against it.
+  CAREFUL_NEIGHBORS_UNSPECIFIED = 0;
+  // Even where that can harm the device.
+  CAREFUL_NEIGHBORS_ANYWAY = 1;
+  CAREFUL_NEIGHBORS_NEVER = 2;
+}
+
 // Schedule is when the eye runs a method on a range or an interface.
 //
 // A method without an entry runs at its default interval, so a config from before a method
@@ -245,6 +255,8 @@ message InfrastructureDevice {
   // another engine answers, it isn't asked again. infrastructure_device_id is the ID of this try, and there's never been a
   // device with it.
   bool first_look = 15;
+  // What somebody has said about the neighbors that some devices can't be asked for safely.
+  CarefulNeighbors careful_neighbors = 16;
 }
 
 // SnmpProfile says in which tables a device keeps things.

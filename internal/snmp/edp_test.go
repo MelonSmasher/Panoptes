@@ -335,3 +335,39 @@ func TestEDPOfASwitchThatIsGone(t *testing.T) {
 		}
 	})
 }
+
+// Somebody goes back to an older version, or puts an older switch in its place, right after its version was read. It's only
+// read again an hour later. But no question for EDP goes to it: its uptime says that it's another one, whether that's shorter
+// or longer. Once its version is known, people are told, and one that's fine is asked again.
+func TestEDPOfAnotherSwitchAtTheSameAddress(t *testing.T) {
+	t.Parallel()
+	const old = "ExtremeXOS (X000-24t) version 16.2.5.99 16.2.5.99-patch1-21 by release-manager"
+	for name, up := range map[string]time.Duration{"it went back to an older version": 0, "an older switch that has been up for a year": 365 * 24 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				b, d, a, v := edpBench(t, mends, 2)
+				began := booted(time.Now().Add(-40 * 24 * time.Hour))
+				a.SetFaults(running(began))
+				b.apply(1, d)
+				time.Sleep(3*time.Hour + 5*time.Minute)
+				before := edpAsked(a)
+				if before == 0 {
+					t.Fatal("it's never asked")
+				}
+				v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str(old))
+				began.set(time.Now().Add(-up))
+				time.Sleep(26 * time.Hour)
+				if n := edpAsked(a) - before; n > 0 || !strings.Contains(edpHealth(b), "can crash when it's asked for this") {
+					t.Errorf("the older one was asked for EDP %d times, and people are told %q", n, edpHealth(b))
+				}
+				v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str(mends))
+				began.set(time.Now())
+				time.Sleep(3 * time.Hour)
+				if edpAsked(a) == before || edpHealth(b) != "" {
+					t.Errorf("after the update, it was asked %d times, and people are told %q", edpAsked(a)-before, edpHealth(b))
+				}
+			})
+		})
+	}
+}

@@ -86,7 +86,7 @@ func (s *Server) keepTending(ctx context.Context) {
 // TendGear looks once, in all organizations, what has come of the tries, and begins those that are due. If reading gear is
 // switched off, it only ends them: there can be some in a database that comes from where it was on.
 func (s *Server) TendGear(ctx context.Context) error {
-	rows, _ := s.pool.Query(ctx, `SELECT org_id FROM management_networks WHERE reads_since IS NOT NULL AND $1
+	rows, _ := s.pool.Query(ctx, `SELECT org_id FROM management_networks WHERE (reads_since IS NOT NULL OR v2c_sent_by_itself_since IS NOT NULL) AND $1
 		UNION SELECT org_id FROM gear_tries WHERE state = 'trying' OR NOT put_away UNION SELECT org_id FROM management_networks WHERE widened_at IS NOT NULL AND reads_since IS NULL AND $1
 		UNION SELECT org_id FROM infrastructure_devices WHERE by_network AND out_of_service_at IS NULL AND $1 ORDER BY 1`, s.cfg.ReadsGear)
 	orgs, err := pgx.CollectRows(rows, pgx.RowTo[string])
@@ -160,9 +160,9 @@ func (t *tender) tend(ctx context.Context) error {
 		first bool
 	}{
 		{"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false}, {"looking again at what wasn't clear", t.settle, false},
-		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false},
+		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false},
 	} {
-		if step.what == "starting tries" && !sure {
+		if (step.what == "starting tries" || step.what == "reading gear over SNMPv2c by itself") && !sure {
 			continue // in the next round, then
 		}
 		if worked, err := t.worked(ctx, step.what, "", step.do); err != nil {
@@ -249,7 +249,11 @@ func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 		FROM infrastructure_devices o, LATERAL (SELECT y.eye_id FROM management_networks m JOIN management_network_eyes y USING (org_id, management_network_id)
 			WHERE m.org_id = $1 AND m.address_space_id = o.address_space_id AND m.cidr >>= o.address
 				AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = y.eye_id AND k.revoked_at IS NULL AND k.approved)
-			ORDER BY y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id) DESC NULLS LAST, (SELECT max(a.answered_at) FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = o.address_space_id AND a.ip = o.address AND a.eye_id = y.eye_id) DESC NULLS LAST,
+			ORDER BY y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id) DESC NULLS LAST,
+				-- Whoever pressed for SNMPv2c where an eye checks who has the address hasn't agreed to one that can't. Such a login isn't
+				-- sent until somebody presses again: see pressed_attached.
+				EXISTS (SELECT 1 FROM infrastructure_snmp n WHERE n.org_id = $1 AND n.infrastructure_device_id = o.infrastructure_device_id AND n.pressed_attached)
+					AND EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.eye_id = y.eye_id AND r.address_space_id = o.address_space_id AND r.kind = 'attached' AND r.cidr >>= o.address) DESC, (SELECT max(a.answered_at) FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = o.address_space_id AND a.ip = o.address AND a.eye_id = y.eye_id) DESC NULLS LAST,
 				y.eye_id COLLATE "C" LIMIT 1) e
 		WHERE d.org_id = $1 AND o.org_id = $1 AND o.infrastructure_device_id = d.infrastructure_device_id AND d.by_network AND `+inventory.InService("d")+`
 			AND (d.poller_eye_id IS NULL OR NOT EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = o.poller_eye_id AND k.revoked_at IS NULL AND k.approved)
@@ -270,6 +274,8 @@ func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 		t.log.ErrorContext(ctx, "nobody read a switch that should be read, which is a mistake in Panoptes; it's read again", "infrastructure_device", d.ID, "eye", d.Eye)
 	}
 	rows, _ = t.tx.Query(ctx, `UPDATE infrastructure_devices d SET displaced_at = $2 WHERE d.org_id = $1 AND d.by_network AND d.poller_eye_id IS NOT NULL AND `+inventory.InService("d")+`
+			-- Nobody can look over SNMPv3 who that is. What's at its address is up to whoever presses for it.
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp n WHERE n.org_id = $1 AND n.infrastructure_device_id = d.infrastructure_device_id AND n.version <> 'v3')
 			AND EXISTS (SELECT 1 FROM infrastructure_state s WHERE s.org_id = $1 AND s.infrastructure_device_id = d.infrastructure_device_id AND s.answered_at < $3)
 			AND EXISTS (SELECT 1 FROM collection_coverage c WHERE c.org_id = $1 AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id AND c.eye_id = d.poller_eye_id AND c.last_ok AND c.last_ok_started_at > $3
 				AND c.last_ok_started_at > coalesce((SELECT max(h.identity_at) FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = d.infrastructure_device_id), 'epoch') -- it can have been looked at anew just now
@@ -330,12 +336,13 @@ func (t *tender) leaveDisplaced(ctx context.Context) error {
 }
 
 // readPart has the part of a split stack read on that answers at the old address, as a device of its own, by the same eye
-// and with the same login: that was approved there. Which part the history goes on with is decided later, see keepParts.
+// and with the same login: that was approved there. If somebody has said that it's never asked for what could restart it, that
+// goes for the part as well. That it's asked anyway doesn't: whoever said so meant another device. Which part the history goes on with is decided later, see keepParts.
 func (t *tender) readPart(ctx context.Context, id, name, eye string) error {
 	d := &infrastructure{id: db.NewID(), eye: eye, profile: "auto", port: mayuse.Port}
 	x := &access{}
-	if err := t.tx.QueryRow(ctx, `SELECT d.site_id, d.address_space_id, d.address, coalesce(s.login_id, '') FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-		WHERE d.org_id = $1 AND d.infrastructure_device_id = $2`, t.org, id).Scan(&d.site, &d.space, &d.address, &x.login); err != nil {
+	if err := t.tx.QueryRow(ctx, `SELECT d.site_id, d.address_space_id, d.address, coalesce(s.login_id, ''), CASE s.careful_neighbors WHEN 'never' THEN 'never' ELSE '' END FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND d.infrastructure_device_id = $2`, t.org, id).Scan(&d.site, &d.space, &d.address, &x.login, &d.careful); err != nil {
 		return fmt.Errorf("reading how a stack is read: %w", err)
 	}
 	d.address = d.address.Unmap()
@@ -634,11 +641,11 @@ func (t *tender) looked(ctx context.Context, since time.Time) (all bool, err err
 	if t.at.Sub(since) < hardware.SplitFor {
 		return false, nil // a round only finds what's switched on
 	}
-	if err := t.tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM management_networks m JOIN management_network_eyes e USING (org_id, management_network_id) WHERE m.org_id = $1 AND m.asks
+	if err := t.tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM management_networks m JOIN management_network_eyes e USING (org_id, management_network_id) WHERE m.org_id = $1 AND `+server.AsksV3+`
 				AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved)
 				AND NOT EXISTS (SELECT 1 FROM collection_coverage c WHERE c.org_id = $1 AND c.eye_id = e.eye_id AND c.method = 'engine_discovery' AND c.target = m.management_network_id AND c.cidr = m.cidr
 					AND c.last_ok_started_at > $2 AND c.last_ok_completed_at < $3))
-			AND NOT EXISTS (SELECT 1 FROM management_networks m JOIN bindings b ON b.org_id = m.org_id AND b.address_space_id = m.address_space_id AND b.ip <<= m.cidr AND b.closed_at IS NULL WHERE m.org_id = $1 AND m.asks
+			AND NOT EXISTS (SELECT 1 FROM management_networks m JOIN bindings b ON b.org_id = m.org_id AND b.address_space_id = m.address_space_id AND b.ip <<= m.cidr AND b.closed_at IS NULL WHERE m.org_id = $1 AND `+server.AsksV3+`
 				AND NOT EXISTS (SELECT 1 FROM exclusions x WHERE x.org_id = $1 AND (x.address_space_id IS NULL OR x.address_space_id = b.address_space_id) AND x.cidr >>= b.ip)
 				-- An installation can have readings from before the runs were kept. The coverage above speaks for those.
 				AND EXISTS (SELECT 1 FROM collection_runs r WHERE r.org_id = $1 AND r.method = 'engine_discovery' AND r.target_kind = 'range' AND r.target = m.management_network_id AND r.cidr = m.cidr AND r.complete AND r.started_at > $2)

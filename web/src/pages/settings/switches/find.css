@@ -255,8 +255,30 @@
   max-width: 47.5rem;
 }
 
+/* Two decisions, one after the other. */
+.press__both {
+  display: grid;
+  gap: var(--space-10);
+}
+
+.press__old {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 57.5rem;
+}
+
+.press__old > h3 {
+  font: var(--loud) var(--size-item) / var(--loud-height) var(--sans);
+  letter-spacing: var(--loud-spacing);
+}
+
+.press__old > p {
+  max-width: 47.5rem;
+}
+
 /* What's read already comes first, and it's the one thing that nobody has to think about twice. */
-.press__own > p {
+.press__own > p,
+.press__little {
   max-width: 47.5rem;
   font: var(--reading);
 }

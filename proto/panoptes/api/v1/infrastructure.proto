@@ -94,6 +94,11 @@ service InfrastructureService {
   // instead. At the first press, whatever is there and isn't among the choices waits, too. It's ABORTED if the network
   // itself was changed since the list was made, and FAILED_PRECONDITION while ListGearResponse.can_read isn't set.
   rpc ReadGear(ReadGearRequest) returns (ReadGearResponse);
+  // ReadGearOverV2C is the press for devices that only have SNMPv2c: they're read with a community string of their network from
+  // then on. It asks for the password once. For each of them, it's for the device with one MAC address. Only where nobody
+  // sees MAC addresses, it's for whoever has the address, until an hour in which that doesn't answer. What has ever answered
+  // over SNMPv3 with a signature isn't read this way.
+  rpc ReadGearOverV2C(ReadGearOverV2CRequest) returns (ReadGearOverV2CResponse);
 }
 
 message ManagementNetwork {
@@ -133,7 +138,9 @@ message ManagementNetworkSettings {
   repeated string login_ids = 4;
   // The eyes that may read gear there. At least one.
   repeated string eye_ids = 5;
-  // Has no effect any more: SNMPv2c is never read by itself. Each device with it takes a press for its MAC address.
+  // The first of its logins with SNMPv2c is sent by itself to the network gear that's found there: what says so over LLDP, CDP or
+  // EDP, and what has the MAC address of a maker of gear. It takes no press, and goes on with what turns up later. Whoever can listen in the network can read it, so turning it on asks for the
+  // password. Otherwise, each device with SNMPv2c takes a press: see ReadGearOverV2C. Turning it off stops nothing that's read already.
   bool read_v2c_by_itself = 6;
 }
 
@@ -198,6 +205,8 @@ message Gear {
   bool ticked = 14;
   // Who makes it, by its MAC address or by its SNMPv3 engine. Empty if nobody knows.
   string maker = 15;
+  // Since when it's known here. Unset if it isn't in the inventory.
+  google.protobuf.Timestamp first_seen_at = 25;
   // The eyes that got an answer from it, and when the last one did. Nobody has signed that answer.
   repeated Named answered = 16;
   google.protobuf.Timestamp answered_at = 17;
@@ -213,6 +222,28 @@ message Gear {
   // own address too. That stays so until somebody takes it back on the page of looks_like in the inventory. Only that one
   // is read.
   bool both_answer = 23;
+  // How it could be read over SNMPv2c. Unset if that's no question: it's read, or its network has no login for that.
+  V2c v2c = 24;
+
+  message V2c {
+    // The address and the MAC address that the press is for.
+    string ip_address = 1;
+    string mac = 2;
+    // The logins of the network that have SNMPv2c. Whoever presses chooses one.
+    repeated Named logins = 3;
+    // The eye that would read it, or that does if it has a record.
+    Named eye = 4;
+    // There's a router between them, so the eye can't check who has the address before it sends the community string.
+    // Whoever takes the address can get that.
+    bool routed = 5;
+    // It has answered the question that SNMPv3 begins with. Maybe it takes that, which would be better.
+    bool answers_v3 = 6;
+    // Nobody sees which MAC address it has, so mac is empty, and the press is for whoever has the address.
+    bool for_address = 9;
+    // Why it can't be read over SNMPv2c now, in words that end without a period, and what helps. Empty if it can.
+    string cannot = 7;
+    string help = 8;
+  }
   // For GEAR_STATE_READ: an administrator has set this one by hand, and it can be handed over to the network, see
   // ReadGearRequest.hand_over_keys. Until the network's login has worked on it, it's read as before, and why says how far
   // that is. Empty if the network looks after it already, or it can't be handed over.
@@ -233,6 +264,46 @@ enum GearGroup {
   GEAR_GROUP_NOT_NOW = 3;
 }
 
+message ReadGearOverV2CRequest {
+  string management_network_id = 1;
+  // A login of the network with SNMPv2c, for all of them.
+  string login_id = 2;
+  // Those to read. With leave, 2000 at most, and each address once.
+  repeated Choice choices = 3;
+  // Those to leave alone, until somebody chooses them. That's remembered by the MAC address if it's known, and otherwise by
+  // the address. They're GEAR_STATE_NOT_WANTED then, and v2c is still set.
+  repeated Choice leave = 4;
+  // ListGearResponse.network_revision of the list that somebody has seen. If somebody has changed the network, its logins, or
+  // what's left alone since, the call fails with ABORTED.
+  string network_revision = 5;
+
+  // Choice is a device as the list has it, in Gear.v2c: who was shown is who's read.
+  message Choice {
+    string ip_address = 1;
+    // Empty for V2c.for_address.
+    string mac = 2;
+    // V2c.eye and V2c.routed: which eye would read it, and whether that can check who's there. If either isn't so any more,
+    // nobody has agreed to it.
+    string eye_id = 3;
+    bool routed = 4;
+  }
+}
+
+message ReadGearOverV2CResponse {
+  // How many are read from now on.
+  uint32 reading = 1;
+  // Those of either that nothing was done about, because they're not as they were in the list any more, or can't be read now. The others don't wait
+  // for them.
+  repeated NotRead not_read = 2;
+
+  message NotRead {
+    string ip_address = 1;
+    // In words that end without a period, and what helps.
+    string why = 2;
+    string help = 3;
+  }
+}
+
 enum GearMark {
   GEAR_MARK_UNSPECIFIED = 0;
   // It has said so itself, over LLDP or CDP.
@@ -247,6 +318,9 @@ enum GearMark {
   // The maker of its MAC address, or of its SNMPv3 engine, makes gear. Many of them make other things too.
   GEAR_MARK_MAC_MAKER = 6;
   GEAR_MARK_ENGINE_MAKER = 7;
+  // Nothing says what it is. It's only listed because it's in a management network that has a login for SNMPv2c: such gear
+  // answers nobody before it's asked with the right community string, so it can't be told from anything else there.
+  GEAR_MARK_IN_NETWORK = 8;
 }
 
 enum GearState {
@@ -290,6 +364,9 @@ message ListGearResponse {
   // The logins of goes_on with a passphrase under 16 characters. Whoever gets one message that's signed with it can try
   // to guess it. ReadGear takes ReadGearRequest.short_passphrases_accepted for those.
   repeated Named short_logins = 8;
+  // What's in the way of seeing gear here at all, in a sentence that ends without a period, such as that no eye scans the
+  // network. Empty if there's nothing.
+  string sees_little = 9;
 
   // GoesOn is what goes on by itself after the press, for the text above the button.
   message GoesOn {
@@ -371,6 +448,9 @@ message InfrastructureSettings {
   // Ports where Panoptes gets it wrong whether hosts are plugged in there. The others are worked
   // out from who announces themselves on them.
   repeated Port ports = 12;
+  // Some versions of EXOS can crash when they're asked for neighbors over EDP, and some of Cisco IOS for those over LLDP.
+  // Empty: only the others are asked. anyway: this one is in any case. never: it isn't in any case.
+  string careful_neighbors = 13;
 
   message Port {
     // The interface's name on the device, such as Gi1/0/1.

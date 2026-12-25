@@ -19,6 +19,7 @@ const settings: SwitchSettings = {
   topologyMinutes: 15,
   fdbMinutes: 5,
   neighborsMinutes: 0,
+  carefulNeighbors: "never",
   ports: [{ name: "Gi1", treatAs: "uplink" }],
 };
 
@@ -156,4 +157,26 @@ test("the press sends what was chosen, and reads what the server says about each
   const { reading, changed } = await api.readGear("m", "r", [{ key: "k", read: true }, { key: "x", read: false }], ["l"], true, ["hand"]);
   expect([reading, changed.map((g) => g.name)]).toEqual([1, ["sw"]]);
   expect(seen).toEqual([["m", "r", [["k", true], ["x", false]], ["l"], true, ["hand"]]]);
+});
+
+test("the press for SNMPv2c sends exactly what was shown, and what was left out", async () => {
+  const seen: unknown[] = [];
+  const v2c = { ipAddress: "192.0.2.9", mac: "m", logins: [{ id: "l", name: "L" }], eye: { id: "e", name: "eye" }, routed: true, answersV3: true };
+  const api = switchesApi(
+    createRouterTransport(({ service }) => {
+      service(InfrastructureService, {
+        listGear: () => ({ gear: [{ ipAddresses: ["192.0.2.9"], marks: [GearMark.IN_NETWORK], v2c }], seesLittle: "little" }),
+        readGearOverV2C({ managementNetworkId, networkRevision, loginId, choices, leave }) {
+          const said = (all: typeof choices) => all.map((c) => [c.ipAddress, c.mac, c.eyeId, c.routed]);
+          seen.push([managementNetworkId, networkRevision, loginId, said(choices), said(leave)]);
+          return { reading: 1, notRead: [{ ipAddress: "192.0.2.10", why: "w", help: "h" }] };
+        },
+      });
+    }),
+  );
+  const list = await api.gear("m");
+  expect(list.seesLittle).toBe("little");
+  expect(list.all[0]).toMatchObject({ marks: ["in_network"], v2c: { address: "192.0.2.9", mac: "m", logins: [{ id: "l", name: "L" }], eye: { id: "e", name: "eye" }, routed: true, forAddress: false, answersV3: true, cannot: "", help: "" } });
+  expect(await api.readGearOverV2c("m", "r", "l", [{ address: "192.0.2.9", mac: "m", eyeId: "e", routed: true }], [{ address: "192.0.2.11", mac: "", eyeId: "e", routed: false }])).toEqual({ reading: 1, notRead: [{ address: "192.0.2.10", why: "w", help: "h" }] });
+  expect(seen).toEqual([["m", "r", "l", [["192.0.2.9", "m", "e", true]], [["192.0.2.11", "", "e", false]]]]);
 });

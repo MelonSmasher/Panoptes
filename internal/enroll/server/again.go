@@ -37,7 +37,7 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 			switch {
 			case mayuse.May(d.Asked) != d.Withheld || !d.Only().Equal(d.Told):
 				changed[d.Eye] = append(changed[d.Eye], d)
-			case (d.Contested || d.ContestedSilent) != d.ContestHeld:
+			case d.PressOver || (d.Contested || d.ContestedSilent) != d.ContestHeld:
 				holdOnly = append(holdOnly, d)
 			}
 		}
@@ -55,7 +55,7 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 	return errors.Join(problems...)
 }
 
-// syncHeld updates contest_held_at for devices whose withheld reason and Only are unchanged, taking
+// syncHeld ends presses for an address that are over, and updates contest_held_at for devices whose withheld reason and Only are unchanged, taking
 // LockSettings and re-reading Facts inside the transaction so a concurrent settings update cannot be
 // overwritten with stale pre-lock facts.
 func (f *Finisher) syncHeld(ctx context.Context, orgID string) error {
@@ -69,7 +69,7 @@ func (f *Finisher) syncHeld(ctx context.Context, orgID string) error {
 		}
 		var holdOnly []mayuse.Device
 		for _, d := range all {
-			if mayuse.May(d.Asked) == d.Withheld && d.Only().Equal(d.Told) && (d.Contested || d.ContestedSilent) != d.ContestHeld {
+			if mayuse.May(d.Asked) == d.Withheld && d.Only().Equal(d.Told) && (d.PressOver || (d.Contested || d.ContestedSilent) != d.ContestHeld) {
 				holdOnly = append(holdOnly, d)
 			}
 		}

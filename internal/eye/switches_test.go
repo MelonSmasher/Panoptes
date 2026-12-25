@@ -58,12 +58,14 @@ func infra(id, address string) *enrollv1.InfrastructureDevice {
 func TestDevicesInAPlan(t *testing.T) {
 	t.Parallel()
 	router := infra("router", "192.0.2.1")
-	router.Port, router.Profile = 1161, enrollv1.SnmpProfile_SNMP_PROFILE_CISCO_IOS
+	router.Port, router.Profile, router.CarefulNeighbors = 1161, enrollv1.SnmpProfile_SNMP_PROFILE_CISCO_IOS, enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY
 	router.Vrfs = []*enrollv1.SnmpVrf{{Name: "guests", Context: "vrf-guests", Community: hush + " guests"}}
 	router.Schedules = []*enrollv1.Schedule{every(snmpFDB, 10*time.Minute), off(envelopev1.Method_METHOD_SNMP_CDP), {Method: snmpInterfaces}}
 	old := infra("old", "2001:db8::2")
 	old.Credentials = &enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_Community{Community: &enrollv1.SnmpCommunity{Community: hush}}}
+	old.CarefulNeighbors = enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_NEVER
 	elsewhere := infra("elsewhere", "198.51.100.7")
+	elsewhere.CarefulNeighbors = 9
 	elsewhere.AddressSpaceId = "dmz"
 
 	// Its credentials come later, and that's no problem.
@@ -121,6 +123,11 @@ func TestDevicesInAPlan(t *testing.T) {
 	if u := r.Credentials.User; u == nil || u.Name != "reader" || u.Auth != snmp.AuthSHA256 || u.Priv != snmp.PrivAES128 ||
 		!reflect.DeepEqual(u.AuthPassphrase, snmp.NewSecret(hush+" auth")) || !reflect.DeepEqual(u.PrivPassphrase, snmp.NewSecret(hush+" priv")) {
 		t.Errorf("its user is %+v", u)
+	}
+	for n, want := range []snmp.Careful{snmp.CarefulAnyway, snmp.CarefulNever, snmp.CarefulAuto, snmp.CarefulNever, snmp.CarefulAuto} {
+		if d := p.snmp.Devices[n]; d.Careful != want {
+			t.Errorf("%s is asked for the neighbors that can harm it as %v, want %v", d.ID, d.Careful, want)
+		}
 	}
 	if o := p.snmp.Devices[1]; o.Credentials.User != nil || !reflect.DeepEqual(o.Credentials.Community, snmp.NewSecret(hush)) {
 		t.Errorf("the old one's credentials are %+v", o.Credentials)

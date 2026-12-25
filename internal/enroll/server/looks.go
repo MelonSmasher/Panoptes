@@ -60,7 +60,7 @@ const lookers = `SELECT m.management_network_id, m.address_space_id, m.cidr, e.e
 		(SELECT c.last_ok_started_at FROM collection_coverage c WHERE c.org_id = $1 AND c.eye_id = e.eye_id AND c.method = 'engine_discovery'
 			AND c.target_kind = 'range' AND c.target = m.management_network_id AND c.cidr = m.cidr) AS run_at
 	FROM management_networks m JOIN management_network_eyes e USING (org_id, management_network_id)
-	WHERE m.org_id = $1 AND m.asks AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved)`
+	WHERE m.org_id = $1 AND ` + AsksV3 + ` AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved)`
 
 // wholeRuns are the runs of whole networks that got to their end, for the CTE runs that wantedLooks takes. An eye that
 // doesn't say whom it has skipped has asked everybody, as far as anybody knows.
@@ -117,7 +117,7 @@ const noteMissed = `INSERT INTO missed_bindings AS o (org_id, binding_id, missed
 			AND (c.method = 'arp_sweep' OR c.method = 'ip_sweep' AND b.sources @> '[{"method": "ip_sweep"}]' AND EXISTS (
 				SELECT 1 FROM address_probes p WHERE p.org_id = $1 AND p.address_space_id = b.address_space_id AND p.ip = b.ip AND p.answered_at < c.last_ok_started_at
 					AND (p.tcp_port = 0 OR EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.range_id = c.target AND p.tcp_port = ANY (r.tcp_ports)))))
-	WHERE m.org_id = $1 AND m.asks GROUP BY b.binding_id
+	WHERE m.org_id = $1 AND ` + AsksV3 + ` GROUP BY b.binding_id
 	ON CONFLICT (org_id, binding_id) DO UPDATE SET missed_at = EXCLUDED.missed_at, back_at = NULL WHERE o.missed_at < EXCLUDED.missed_at`
 
 // leftAlone is an SQL condition, for expressions of an address space and an address there: it's excluded, or its device is.
@@ -255,7 +255,7 @@ func (c Configs) AskAtOnce(ctx context.Context, tx pgx.Tx, orgID string, now tim
 	}
 	// Whose addresses are whose changes by itself, and so does whom an exclusion means.
 	rows, _ = tx.Query(ctx, `SELECT DISTINCT e.eye_id FROM management_networks m JOIN management_network_eyes e USING (org_id, management_network_id)
-		WHERE m.org_id = $1 AND m.asks AND e.left_alone <> `+leftAloneIn+` AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved) ORDER BY 1`, orgID)
+		WHERE m.org_id = $1 AND `+AsksV3+` AND e.left_alone <> `+leftAloneIn+` AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved) ORDER BY 1`, orgID)
 	if eyes, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		return fmt.Errorf("enroll: looking for eyes that should leave somebody alone: %w", err)
 	}

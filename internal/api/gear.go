@@ -72,6 +72,10 @@ type find struct {
 	// open says that something has signed at its address, and it isn't settled which device that is. That stays so until
 	// somebody says it, or something signs there that says it, also if another MAC address is seen there meanwhile.
 	open bool
+	// other says that it's known to be something else than gear.
+	other bool
+	// classified says that it has been worked out what it is, as far as anybody can tell, or that it isn't in the inventory.
+	classified bool
 	// trace is the device that's read elsewhere whose MAC address was seen here. nil: none's.
 	trace *trace
 }
@@ -155,6 +159,9 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 	if err != nil {
 		return nil, err
 	}
+	if list, err = s.offerV2C(ctx, tx, orgID, n, list); err != nil {
+		return nil, err
+	}
 	resp := &apiv1.ListGearResponse{NetworkRevision: n.revision(), CanRead: true, GoesOn: &apiv1.ListGearResponse_GoesOn{Since: m.GetReadsByItselfSince(), Eyes: m.GetEyes()}}
 	for _, l := range n.logins {
 		if l.v3 {
@@ -171,7 +178,10 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 	case !s.cfg.ReadsGear:
 		resp.CanRead, resp.CannotRead = false, gearIsOnlyListed
 	case len(resp.GetGoesOn().GetLogins()) == 0:
-		resp.CanRead, resp.CannotRead = false, "none of the network's logins is for SNMPv3, and gear with SNMPv2c can't be read from here yet"
+		resp.CanRead, resp.CannotRead = false, "the network has no login for SNMPv3, so nothing is read there by itself. Gear with SNMPv2c is read once somebody has chosen it"
+	}
+	if resp.SeesLittle, err = n.seesLittle(ctx, tx, orgID); err != nil {
+		return nil, err
 	}
 	for _, f := range list {
 		if !resp.GetCanRead() {
@@ -182,10 +192,35 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 		}
 		resp.Gear = append(resp.Gear, f.Gear)
 	}
-	if n := len(resp.GetGear()); n > maxGear {
-		resp.Gear, resp.More = resp.GetGear()[:maxGear], uint32(n-maxGear) //nolint:gosec // a /16 at most
-	}
+	all := len(resp.GetGear())
+	resp.Gear = atMost(maxGear, resp.GetGear())
+	resp.More = uint32(all - len(resp.GetGear())) //nolint:gosec // a /16 at most
 	return resp, nil
+}
+
+// atMost cuts a list that's too long, and keeps its order. What's only there because it's in the network goes first: it must
+// not push out what somebody can do something about.
+func atMost(most int, list []*apiv1.Gear) []*apiv1.Gear {
+	if len(list) <= most {
+		return list
+	}
+	place := map[*apiv1.Gear]int{}
+	for i, g := range list {
+		place[g] = i
+	}
+	list = slices.Clone(list)
+	slices.SortStableFunc(list, func(a, b *apiv1.Gear) int { return cmp.Compare(onlyThere(a), onlyThere(b)) })
+	list = list[:most]
+	slices.SortFunc(list, func(a, b *apiv1.Gear) int { return cmp.Compare(place[a], place[b]) })
+	return list
+}
+
+// onlyThere is 1 for what's only listed because it's in the network, and 0 for the rest.
+func onlyThere(g *apiv1.Gear) int {
+	if len(g.GetMarks()) == 1 && g.GetMarks()[0] == apiv1.GearMark_GEAR_MARK_IN_NETWORK {
+		return 1
+	}
+	return 0
 }
 
 // gearIn finds the gear in a management network, by address.
@@ -258,13 +293,15 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	type recordAt struct {
 		id, name         string
 		away, own, alive bool
+		v2c              bool
 	}
 	records := map[netip.Addr]recordAt{}
-	rows, _ = tx.Query(ctx, `SELECT b.ip, x.infrastructure_device_id, x.name, `+lookedFor("x", "$4")+` AS away, `+inventory.Owns("x", "b.address_space_id", "b.ip", "$4")+`, `+inventory.AnswersNow("x", "$4")+`
+	rows, _ = tx.Query(ctx, `SELECT b.ip, x.infrastructure_device_id, x.name, `+lookedFor("x", "$4")+` AS away, `+inventory.Owns("x", "b.address_space_id", "b.ip", "$4")+`, `+inventory.AnswersNow("x", "$4")+`,
+			EXISTS (SELECT 1 FROM infrastructure_snmp xs WHERE xs.org_id = $1 AND xs.infrastructure_device_id = x.infrastructure_device_id AND xs.version <> 'v3')
 		FROM infrastructure_devices x JOIN bindings b ON b.org_id = x.org_id AND b.device_id = x.device_id AND b.closed_at IS NULL
 		WHERE x.org_id = $1 AND x.out_of_service_at IS NULL AND b.address_space_id = $2 AND b.ip <<= $3::cidr ORDER BY b.ip, away DESC, x.infrastructure_device_id COLLATE "C"`, orgID, space, cidr, s.now())
 	var at recordAt
-	if _, err := pgx.ForEachRow(rows, []any{&ip, &at.id, &at.name, &at.away, &at.own, &at.alive}, func() error { records[ip.Unmap()] = at; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &at.id, &at.name, &at.away, &at.own, &at.alive, &at.v2c}, func() error { records[ip.Unmap()] = at; return nil }); err != nil {
 		return nil, fmt.Errorf("reading which gear has an address here: %w", err)
 	}
 
@@ -282,18 +319,21 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 
 	// What the inventory says about who is there.
-	rows, _ = tx.Query(ctx, `SELECT b.ip, d.device_id, coalesce(`+calledName+`, ''), coalesce(b.mac::text, ''), b.last_observed, dt.device_id IS NOT NULL, dt.network_type
+	rows, _ = tx.Query(ctx, `SELECT b.ip, d.device_id, coalesce(`+calledName+`, ''), coalesce(b.mac::text, ''), b.last_observed, dt.device_id IS NOT NULL, dt.network_type, d.randomized, d.first_seen
 		FROM bindings b JOIN devices d USING (org_id, device_id) LEFT JOIN device_types dt ON dt.org_id = d.org_id AND dt.device_id = d.device_id
 		WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip <<= $3::cidr AND b.closed_at IS NULL ORDER BY b.ip`, orgID, space, cidr)
 	type there struct {
 		device, name, mac, maker string
-		seen                     time.Time
+		registered               string // whom the MAC address is registered to, also if they don't make gear
+		other                    bool   // it's known to be something else than gear
+		classified               bool
+		seen, first              time.Time
 	}
 	who := map[netip.Addr]there{}
 	var mac string
 	var netType *string
-	var seen time.Time
-	var hasType bool
+	var seen, first time.Time
+	var hasType, randomized bool
 	type pendingNetCheck struct {
 		ip         netip.Addr
 		device     string
@@ -301,7 +341,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		recordName string
 	}
 	var recheck []pendingNetCheck
-	if _, err := pgx.ForEachRow(rows, []any{&ip, &device, &name, &mac, &seen, &hasType, &netType}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &device, &name, &mac, &seen, &hasType, &netType, &randomized, &first}, func() error {
 		ip = ip.Unmap()
 		r, typ, chosen := records[ip], types[device].typ, types[device].chosen
 		id, record := r.id, r.name
@@ -309,6 +349,9 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			name = "" // it has none, so it goes by that. It may say one itself, see below
 		}
 		maker := gearMaker(mac)
+		if r.away && r.v2c {
+			id = "" // nobody can prove over SNMPv2c that it's that one, so it's read here as something new, and its hardware says it then
+		}
 		if id != "" && !r.own {
 			// It has the MAC address of a device that's read elsewhere, and that one doesn't say that it's here.
 			if t := traces[ip]; t == nil || t.at.Before(seen) {
@@ -322,7 +365,6 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		if t := traces[ip]; t != nil && t.mac != mac && t.at.Add(time.Hour).Before(seen) {
 			delete(traces, ip) // whoever has been seen there since is somebody else. It's known to the hour
 		}
-		who[ip] = there{device, name, mac, maker, seen}
 		var netKind string
 		if netType != nil {
 			netKind = gearTypes[*netType]
@@ -331,7 +373,14 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			recheck = append(recheck, pendingNetCheck{ip: ip, device: device, recordID: id, recordName: record})
 		}
 		kind := or(gearTypes[typ], netKind)
-		if kind == "" && maker == "" && byAddress[ip] == nil && finds[device] == nil {
+		// Whatever has nothing but SNMPv2c is silent until it's asked with the right community string. So if the network has
+		// a login for that, everything there is listed that isn't known to be something else.
+		// Many makers of gear make printers, phones and cameras too, so what's known to be one of those isn't listed for its maker.
+		other := kind == "" && typ != ""
+		who[ip] = there{device, name, mac, maker, registeredTo(mac), other, hasType, seen, first}
+		alone := byAddress[ip] == nil && finds[device] == nil // nothing else speaks for it
+		only := kind == "" && maker == "" && alone
+		if other && alone && (id == "" || only) || only && (randomized || !n.hasV2C()) { // gear doesn't make up its MAC addresses, phones do
 			return nil
 		}
 		f := byAddress[ip]
@@ -352,6 +401,9 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		}
 		if maker != "" {
 			f.marked(apiv1.GearMark_GEAR_MARK_MAC_MAKER)
+		}
+		if only {
+			f.marked(apiv1.GearMark_GEAR_MARK_IN_NETWORK)
 		}
 		return nil
 	}); err != nil {
@@ -400,9 +452,23 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		}
 		round.hasHeard = true
 	}
+	byMAC := map[string]netip.Addr{}
+	for ip, w := range who {
+		if w.mac != "" {
+			if was, ok := byMAC[w.mac]; !ok || ip.Less(was) {
+				byMAC[w.mac] = ip
+			}
+		}
+	}
 	for _, h := range round.heard {
+		in := h.GetSettings().GetAddressSpaceId()
 		at, err := netip.ParseAddr(h.GetSettings().GetAddress())
-		if err != nil || h.GetSettings().GetAddressSpaceId() != space || !cidr.Contains(at) {
+		if err != nil { // many don't say where they're managed, and an eye sees their MAC address somewhere
+			if ip, ok := byMAC[h.GetMac()]; ok && h.GetMac() != "" {
+				at, err, in = ip, nil, space
+			}
+		}
+		if err != nil || in != space || !cidr.Contains(at) {
 			continue // it hasn't said where it's managed, or it isn't clear in which address space that is
 		}
 		f := byAddress[at]
@@ -540,7 +606,12 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			f.IpAddresses = append(f.IpAddresses, at.String())
 			w := who[at]
 			f.Name, f.Mac, f.mac = or(f.GetName(), w.name), or(f.GetMac(), w.mac), or(f.mac, w.mac)
-			f.Maker = or(w.maker, f.GetMaker())
+			f.Maker = or(or(w.maker, f.GetMaker()), w.registered)
+			if f.FirstSeenAt == nil && !w.first.IsZero() {
+				f.FirstSeenAt = timestamp(&w.first)
+			}
+			f.other = f.other || w.other
+			f.classified = f.classified || w.classified || w.device == ""
 			if w.device != "" && f.Device == nil {
 				f.Device = &apiv1.Named{Id: w.device, Name: w.name}
 			}

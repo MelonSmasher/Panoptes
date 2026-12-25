@@ -82,22 +82,22 @@ export function useCredentials({ saved, isNew, suggestion, many = false, forNetw
   );
   const fields = about && (
     <>
-      {!forNetwork && <Choice
+      <Choice
         label="How it's asked"
         name="version"
         value={version}
         onChange={(next) => setVersion(next as "v3" | "v2c")}
         options={[
           { value: "v3", label: "SNMPv3", hint: "With a user, and encrypted" },
-          { value: "v2c", label: "SNMPv2c", hint: "With a community string that anyone on the way can read. For devices that can't do better" },
+          { value: "v2c", label: "SNMPv2c", hint: forNetwork ? "With a community string that anyone on the way can read. For gear that can't do better: nobody gets it before you've chosen them, and nothing new gets it by itself" : "With a community string that anyone on the way can read. For devices that can't do better" },
         ]}
-      />}
+      />
       {version === "v3" ? (
         <UserFields user={saved?.user} onePassword={about.onePassword} auth={auth} setAuth={setAuth} priv={priv} setPriv={setPriv} secrets={forNetwork ? secrets : undefined} setSecrets={setSecrets} />
       ) : (
         <NewSecretField label="Community string" name="community" hint="One that can only read." required />
       )}
-      {forNetwork && turnOn}
+      {forNetwork && version === "v3" && turnOn}
     </>
   );
   function read(field: Fields): SnmpCredentials {

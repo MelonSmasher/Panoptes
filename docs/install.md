@@ -32,6 +32,8 @@ eyes have to reach these ports there:
 | 8444 | enrollment, and renewing an eye's access | eyes |
 | 4222 | the message bus (NATS) | eyes |
 
+Behind an ingress or another reverse proxy, port 443 alone can do, for eyes too: [Everything through one port](operations.md#everything-through-one-port).
+
 On Ubuntu Server 24.04, this installs all of it, on the central host and on an eye's:
 
 ```sh

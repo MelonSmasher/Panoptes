@@ -45,7 +45,7 @@ func readEDP(p profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 		r.notes, r.session.left = append(r.notes, why), true
 		return
 	}
-	if r.scalars(system, sysUpTime); r.over() || len(r.broken) > 0 {
+	if !r.stillTheSame() {
 		return
 	}
 	tries := r.session.tries

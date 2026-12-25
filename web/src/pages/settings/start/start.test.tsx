@@ -78,7 +78,7 @@ test("the fourth step is later as long as there's nothing to look at, and done o
   expect((await step(/^Read your switches/)).textContent).toBe("4Read your switches (Later)");
   cleanup();
   renderStart(createSampleSettings());
-  await waitFor(async () => expect((await step(/^Read your switches \(Done\)/)).textContent).toContain("sw-office and sw-warehouse"));
+  await waitFor(async () => expect((await step(/^Read your switches \(Done\)/)).textContent).toContain("sw-office, sw-warehouse, and sw-west"));
 });
 
 test("asks which ports are tried, with nothing chosen beforehand, before anything is found", async () => {

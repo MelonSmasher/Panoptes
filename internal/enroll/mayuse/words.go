@@ -39,7 +39,12 @@ func (r Reason) Because(a About) string {
 		ContestedSilent: "two devices had its address when one of the eyes there went silent, and it hasn't been clear since which of them has it",
 		NoApprovedMAC:   "no MAC address has been approved for this SNMPv2c device yet",
 		OtherMAC:        "another MAC address has its address now instead of an approved one",
+		MACNotSeen:      "nobody sees its MAC address at its address now, and its eye is behind a router and can't look itself",
 		NotSeen:         "it isn't seen at the moment",
+		AddressOver:     "it hasn't answered over SNMPv2c for a week, and nobody can tell which device has its address by now",
+		OtherHardware:   "other hardware answers at its address than what was read there over SNMPv2c",
+		NoGear:          "it was read by itself, and it's no switch, router or access point",
+		NoAnswer:        "it hasn't answered the community string of its network",
 		OurOwn:          "its address is that of a computer that an eye or a worker runs on",
 		Virtual:         "its address is a virtual gateway's, which moves from one router to another",
 		Unsettled:       "nobody knows yet which device has its address",
@@ -61,7 +66,7 @@ func (r Reason) ByItself(a About) bool {
 	switch r {
 	case Contested: // without an approved MAC address, a community string still waits for that
 		return !a.V2C || len(a.Approved) > 0
-	case NotSeen, Unsettled:
+	case NotSeen, MACNotSeen, Unsettled:
 		return true
 	}
 	return false
@@ -110,6 +115,16 @@ func (r Reason) help(a About) string {
 		return "if that's still the same device, for example with new hardware, approve the new MAC address " + device + ". If not, find out what has its address"
 	case NotSeen:
 		return "check that the device is on, and that the eye in its network is online. If that eye is gone for good, delete its network under Settings, Ranges"
+	case MACNotSeen:
+		return "read the router of its network over SNMP too, or put an eye into that network"
+	case AddressOver:
+		return "read it again " + gear + ", if it's still the same device"
+	case OtherHardware:
+		return "read it again " + gear + ", if it was replaced. If not, take it out of service"
+	case NoGear:
+		return "read it all the same " + gear + ", if you want its ports"
+	case NoAnswer:
+		return "see whether SNMP is on there, and which community string it takes. Then read it again " + gear
 	case OurOwn:
 		return "check at which address the device should be read, or add it as a single one " + gear
 	case Virtual:

@@ -35,6 +35,8 @@ func TestIntegrationLooksAreHandedOut(t *testing.T) {
 	}
 	exec(`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'gear', 'home', '192.0.2.0/24', 'hq', true)`)
 	exec(`INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'gear', $1)`, id)
+	exec(`INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')`)
+	exec(`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'gear', 'l', 0)`) // without one for SNMPv3, nobody asks
 	exec(`INSERT INTO collection_coverage (org_id, eye_id, method, target_kind, target, address_space_id, cidr, since, last_started_at, last_completed_at, last_ok, last_error, first_ok_started_at, first_ok_completed_at, last_ok_started_at, last_ok_completed_at)
 		VALUES ('acme', $1, 'engine_discovery', 'range', 'gear', 'home', '192.0.2.0/24', now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour', true, '', now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour')`, id)
 	exec(`INSERT INTO collection_runs (org_id, eye_id, snapshot_id, started_at, completed_at, received_at, method, target_kind, target, address_space_id, cidr, config_version, complete, rows, counted_from, counted_until)

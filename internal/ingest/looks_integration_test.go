@@ -315,6 +315,7 @@ func TestIntegrationALotOfNewOnes(t *testing.T) {
 	y := newLookLab(t)
 	y.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'big', 'lan', '10.0.0.0/20', 'hq', true)`)
 	y.exec(t, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'big', 'east')`)
+	y.exec(t, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'big', 'l', 0)`)
 	many := func(at time.Time) {
 		y.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) SELECT 'acme', 'm' || n, 1, 'mac', 'active', $1, false, $1, $1, $1 FROM generate_series(1, 2000) n`, at)
 		y.exec(t, `INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
@@ -916,6 +917,7 @@ func TestIntegrationLooksAreTakenInOneOrder(t *testing.T) {
 	y := newLookLab(t)
 	y.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'yard', 'lan', '198.51.100.0/24', 'hq', true)`)
 	y.exec(t, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'yard', 'east')`)
+	y.exec(t, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'yard', 'l', 0)`)
 	y.writes(``)
 	y.ranIn("yard", "198.51.100.0", 24, y.version())
 	y.now = 1
@@ -1112,6 +1114,7 @@ func TestIntegrationWhoCanWaitWaitsAnHourAtTheMost(t *testing.T) {
 	y := newLookLab(t)
 	y.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'big', 'lan', '10.0.0.0/20', 'hq', true)`)
 	y.exec(t, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'big', 'east')`)
+	y.exec(t, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'big', 'l', 0)`)
 	y.exec(t, `UPDATE eyes SET routed_packets_per_second = 1 WHERE eye_id = 'east'`) // that's 20 in a look
 	y.writes(``)
 	y.ranIn("big", "10.0.0.0", 20, y.version())

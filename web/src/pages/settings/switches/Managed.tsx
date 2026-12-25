@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { Checks, CodeField, SelectField } from "../../../parts/fields";
+import { CheckField, Checks, CodeField, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { usePanels } from "../../../parts/Panels";
 import { Pivots } from "../../../parts/Pivots";
@@ -11,9 +11,10 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Pivot } from "../../search/parts/Pivot";
 import { eyesQuery, gearQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Eye, Login, ManagementNetwork, ManagementNetworkSettings, Named, Network } from "../data/types";
-import { findPath } from "./FindGear";
+import { findPath, isFirst } from "./FindGear";
 import { askedSooner, GearStates, useReadsGear } from "./GearStates";
-import { byHand } from "./Press";
+import { byHand, canChoose } from "./Press";
+import { v2cCandidates } from "./V2cPress";
 import "./managed.css";
 
 const useNetworks = () => useQuery(partQuery(useSettingsApi(), "managementNetworks")).data;
@@ -38,7 +39,7 @@ export function Managed() {
       intro={
         <>
           {reads && <p>Once you've said which of the gear in a network may be read, what hasn't answered yet or turns up there later is read by itself, if it says for sure what it is and takes SNMPv3. Everything else waits for you.</p>}
-          <p>Once a day, the eyes of a network send each address there one packet without a login, to find out what answers over SNMPv3. {reads && askedSooner} Excluded addresses aren't asked.</p>
+          <p>Once a day, the eyes of a network send each address there one packet without a login, to find out what answers over SNMPv3. {reads && askedSooner} A network without a login for SNMPv3 isn't asked. Excluded addresses aren't asked.</p>
         </>
       }
     >
@@ -68,6 +69,7 @@ function NetworkEntry({ one, spaces }: { one: ManagementNetwork; spaces: boolean
         The gear there takes the login {names(logins, "or")}. It's at <Pivot filter="site" value={site.name} />
         {spaces && <> in the address space <Untrusted text={space.name} name /></>}, and <Pivots filter="eye" of={eyes} /> can read it.
       </p>
+      {settings.sendsV2c && reads && <p>Its community string goes by itself to network gear that's found there, and anybody who can listen there can read it.</p>}
       {!asks && <Silent one={one} />}
       {asks && one.askedOnceADay && reads && <AskedAtOnce id={one.id} />}
       <Found network={one} />
@@ -80,8 +82,8 @@ function Found({ network }: { network: ManagementNetwork }) {
   const { data } = useQuery(gearQuery(useSettingsApi(), network.id));
   const navigate = useNavigate();
   if (!data) return null;
-  if (data.goesOn.since || !data.canRead) return <GearStates Heading="h4" network={network} choose={() => void navigate(`${findPath(network)}?choose`)} />;
-  const n = data.all.filter((g) => g.state === "waits").length;
+  if (!isFirst(data) || !canChoose(data)) return <GearStates Heading="h4" network={network} choose={() => void navigate(`${findPath(network)}?choose`)} />;
+  const n = new Set([...data.all.filter((g) => g.state === "waits"), ...v2cCandidates(data)]).size;
   // What was set up by hand is offered on top of the page.
   if (n === 0 && byHand(data).length > 0) return null;
   return (
@@ -230,6 +232,7 @@ function NetworkForm({ action, busyAction, network, eyes, logins, settings, onCa
   const [eyeIds, setEyeIds] = useState(settings.eyeIds.filter((id) => eyes.some((eye) => eye.id === id)));
   const reads = useReadsGear();
   const [several, setSeveral] = useState(eyeIds.length > 1);
+  const strings = loginIds.map((id) => logins.find((l) => l.id === id)).filter((l) => l?.access.version === "v2c");
   const eyeName = (eye: Eye) => `${visible(eye.name)} at ${visible(eye.site.name)}`;
   return (
     <Form
@@ -237,7 +240,7 @@ function NetworkForm({ action, busyAction, network, eyes, logins, settings, onCa
       busyAction={busyAction}
       onCancel={onCancel}
       submit={(field) =>
-        save({ cidr: field("cidr").trim(), spaceId: field("space"), siteId: field("site"), loginIds, eyeIds })
+        save({ cidr: field("cidr").trim(), spaceId: field("space"), siteId: field("site"), loginIds, eyeIds, sendsV2c: strings.length > 0 && field("by-itself") !== "" })
       }
     >
       <CodeField label="Network" name="cidr" defaultValue={settings.cidr} placeholder="192.0.2.0/24" hint="The one that you open their settings in." list="managed-ranges" autoFocus required />
@@ -253,6 +256,14 @@ function NetworkForm({ action, busyAction, network, eyes, logins, settings, onCa
           value={loginIds}
           onChange={setLoginIds}
         />
+      {reads && strings.length > 0 && (
+        <CheckField
+          name="by-itself"
+          label={strings.length === 1 ? "Send this community string by itself to network gear that's found here" : `Send the community string of ${visible(strings[0]!.name)} by itself to network gear that's found here`}
+          defaultChecked={settings.sendsV2c}
+          hint={`Anybody who can listen in this network can read it. It goes to what says over LLDP, CDP or EDP that it's a switch, a router or an access point, and to what has the MAC address of a maker of such gear, unless it's known to be something else. If the maker makes much else too, it has to look like one. What you've left out, what's excluded and visitors don't get it.${strings.length > 1 ? " The other community strings of this network aren't sent by themselves." : ""} Turning this off stops nothing that's read already.`}
+        />
+      )}
       {/* With one eye, choosing another is replacing it, in one save. In two, the network would wait for a press in between. */}
       {eyes.length > 1 && !several && (
         <>

@@ -144,6 +144,7 @@ var rowsOfChanges = map[string]string{
 	"InfrastructureService/TakeInfrastructureDeviceOutOfService": `switch.out_of_service switch {switch} "Center" {}`,
 	"InfrastructureService/BringInfrastructureDeviceBack":        `switch.brought_back switch {switch} "Center" {"eye": "Orient", "address": "10.0.0.1"}`,
 	"InfrastructureService/ApproveInfrastructureMac":             `switch.mac_approved switch {switch} "Center" {"mac": "00:00:5e:00:53:99"}`,
+	"InfrastructureService/ReadGearOverV2C":                      `switch.read_by_press switch * "10.0.0.120" {"eye": "acme East", "mac": "00:00:5e:00:53:01", "login": "Old gear", "address": "10.0.0.120", "network": "10.0.0.112/28"}`,
 	"InfrastructureService/RemoveInfrastructureMac":              `switch.mac_removed switch {switch} "Center" {"mac": "00:00:5e:00:53:88"}`,
 	"InfrastructureService/CreateManagementNetwork":              `management_network.added management_network * "10.0.0.128/26" {"eyes": {"added": 1, "removed": 0}, "site": "acme HQ", "logins": {"added": 1, "removed": 0}, "network": "10.0.0.128/26", "address_space": "acme LAN"}`,
 	"InfrastructureService/UpdateManagementNetwork":              `management_network.changed management_network {management} "10.0.0.192/27" {"logins": {"added": 1, "removed": 0}}`,
@@ -217,11 +218,11 @@ var inTheLog = []string{
 	"UpdateDeviceRequest.Disk.token",                                  // of a disk that the device has; anything else is refused
 	"AllowDhcpServerRequest.server", "RemoveDhcpServerRequest.server", // an address, or hexadecimal digits
 	"MarkVisitorNetworkRequest.cidr",
-	"InfrastructureSettings.profile", "InfrastructureSettings.Port.treat_as", "RangeSettings.Attached.listen", "SnmpAccess.User.auth_protocol", "SnmpAccess.User.priv_protocol",
+	"InfrastructureSettings.profile", "InfrastructureSettings.careful_neighbors", "InfrastructureSettings.Port.treat_as", "RangeSettings.Attached.listen", "SnmpAccess.User.auth_protocol", "SnmpAccess.User.priv_protocol",
 	"SetOwnPortRequest.transport", "SetSubscriptionsRequest.trigger", "TrackSearchRequest.filters", "TrackSearchRequest.remove_filters",
 	// These have to be there already. What they are is in what made them.
 	"ReserveAddressesRequest.first", "ReserveAddressesRequest.last", "AddressSpan.first", "AddressSpan.last", "LetGoOfAddressRequest.ip",
-	"ApproveInfrastructureMacRequest.mac", "RemoveInfrastructureMacRequest.mac",
+	"ApproveInfrastructureMacRequest.mac", "ReadGearOverV2CRequest.Choice.ip_address", "ReadGearOverV2CRequest.Choice.mac", "ReadGearOverV2CRequest.Choice.eye_id", "ReadGearOverV2CRequest.network_revision", "RemoveInfrastructureMacRequest.mac",
 	"AllowDhcpServerRequest.interface", "RemoveDhcpServerRequest.interface",
 	"ReadGearRequest.network_revision", "ReadGearRequest.Choice.key", "ReadGearRequest.hand_over_keys", // as the list has them; the log says how many
 	"RetryDeliveriesRequest.target", "IgnoredService.ip", "SubscriptionPort.port", "Named.name", "SplitOff.Mac.mac", "SplitOff.Address.ip", "CreateScriptKeyRequest.name",

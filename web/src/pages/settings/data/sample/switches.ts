@@ -11,7 +11,7 @@ type SwitchesApi = Pick<
   | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
   | "outOfService" | "takeOutOfService" | "bringBack" | "compareSwitches" | "joinSwitches" | "keepSwitchesApart" | "switchDecisions" | "undoSwitchDecision"
   | "logins" | "createLogin" | "updateLogin" | "deleteLogin" | "shareLogin"
-  | "managementNetworks" | "readsGear" | "createManagementNetwork" | "updateManagementNetwork" | "startAsking" | "deleteManagementNetwork" | "gear" | "readGear"
+  | "managementNetworks" | "readsGear" | "createManagementNetwork" | "updateManagementNetwork" | "startAsking" | "deleteManagementNetwork" | "gear" | "readGear" | "readGearOverV2c"
 >;
 
 export const newSwitch: SwitchSettings = {
@@ -26,8 +26,13 @@ export const newSwitch: SwitchSettings = {
   topologyMinutes: 0,
   fdbMinutes: 0,
   neighborsMinutes: 0,
+  carefulNeighbors: "",
   ports: [],
 };
+
+/** What an eye says about a switch of Extreme's with an old version. */
+const tooOldForEDP =
+  "not asked, because this version of EXOS can crash when it's asked for this (CFD-12951, CFD-14139); update the switch to 32.7.3 or newer to see neighbors that only speak EDP";
 
 /** Switches for the sample's networks, and one that nobody has added yet. */
 export function sampleSwitches({ now, empty, full = false, byHand = false, network, eyes }: { now: number; empty: boolean; full?: boolean; byHand?: boolean | "one"; network: Network; eyes: Eye[] }): SwitchesApi {
@@ -116,6 +121,18 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
           state: "error",
           message: "it hasn't answered for 2 hours",
           collectors: methods.map((m) => collector(m, { state: "error", message: "no answer", lastFinished: ago(130 * minute) })),
+        },
+        {
+          ...build("switch_west", { ...newSwitch, name: "sw-west", address: "198.51.100.7", eyeId: "eye_eye-warehouse" }),
+          ...shown({ version: "v2c", community: "of the west wing", byVrf: {} }),
+          deviceId: "",
+          added: ago(700 * day),
+          answeredV3: false,
+          approvedMacs: [],
+          macMismatch: false,
+          state: "ok",
+          message: "",
+          collectors: [...methods.filter((m) => m !== "snmp_cdp"), "snmp_edp"].map((m) => collector(m, m === "snmp_edp" ? { message: tooOldForEDP } : {})),
         },
       ];
   // One was added again under another name, and nobody has said yet that it's the same. The other one was never read.
@@ -252,6 +269,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
     if (!parseNetwork(given.cidr)) throw refuse(`"${given.cidr}" isn't a network, such as 192.0.2.0/24`);
     if (given.loginIds.length === 0) throw refuse("choose the login that gear there takes");
     if (given.eyeIds.length === 0) throw refuse("choose the eye that reads gear there");
+    if (given.sendsV2c && !given.loginIds.some((l) => findLogin(l).access.version === "v2c")) throw refuse("there's no login with SNMPv2c among those of the network that could be sent by itself");
     if (managed.some((m) => m.id !== id && m.settings.cidr === given.cidr)) throw refuse(`${given.cidr} overlaps with ${given.cidr}, which has been added already`, Code.AlreadyExists);
     const by = given.eyeIds.map((eye) => eyes.find((e) => e.id === eye)!);
     const site = network.sites.find((s) => s.id === given.siteId) ?? network.sites.find((s) => s.id === by[0]!.site.id)!;
@@ -260,9 +278,10 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
   }
   const gear = sampleGear({
     read: () => switches.map(({ id, deviceId, settings: { name, address, port } }) => ({ id, deviceId, name, address, port })),
-    async add(name, address, network) {
+    isV2c: (loginId) => findLogin(loginId).access.version === "v2c",
+    async add(name, address, network, loginId) {
       const settings = { ...newSwitch, name, address, siteId: network.site.id, spaceId: network.space.id, eyeId: network.eyes[0]!.id };
-      const access = { version: "login" as const, id: network.logins[0]!.id };
+      const access = { version: "login" as const, id: loginId };
       const added = { ...build(`switch_new-${++made}`, settings), ...shown(access), ...fresh(settings) };
       read.set(added.id, access);
       switches.push(added);
@@ -292,6 +311,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
       managed.splice(managed.findIndex((m) => m.id === id), 1);
     },
     gear: async (id) => gear.list(managedBy(id)),
+    readGearOverV2c: (id, revision, loginId, chosen, leave) => gear.pressV2c(managedBy(id), revision, loginId, chosen, leave),
     readGear: (id, revision, choices, tryAgain, _, handOver) => gear.press(managedBy(id), revision, choices, tryAgain, handOver),
     switches: async () => structuredClone(switches.toSorted((a, b) => a.settings.name.localeCompare(b.settings.name))),
     async createSwitch(settings, access) {

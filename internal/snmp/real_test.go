@@ -256,7 +256,8 @@ func TestVLANTablesAreReadOnce(t *testing.T) {
 	})
 }
 
-// After a restart, a switch can number its interfaces anew. The tables of its VLANs don't show that.
+// After a restart, a switch can number its interfaces anew. The tables of its VLANs don't show that. It can have another
+// version as well, so that comes before.
 func TestInterfacesComeFirstAfterARestart(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -270,7 +271,7 @@ func TestInterfacesComeFirstAfterARestart(t *testing.T) {
 		after[""].Set(sysUpTime.String(), snmptest.Ticks(6000))
 		b.agents["switch"].SetViews(after)
 		time.Sleep(10 * time.Minute)
-		same(t, slices.Compact(b.runs(b.taken(), "switch")), "10m0s interfaces", "10m0s fdb", "11m0s system", "15m0s fdb")
+		same(t, slices.Compact(b.runs(b.taken(), "switch")), "10m0s system", "10m0s interfaces", "10m0s fdb", "15m0s fdb")
 		for _, m := range b.health("switch").Methods {
 			if !m.Complete {
 				t.Errorf("health %+v", m)

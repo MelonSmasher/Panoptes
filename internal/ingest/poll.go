@@ -1164,6 +1164,9 @@ func (s *switches) enroll(ctx context.Context, p *polled) error {
 	if p.Device == "" && (p.ports == nil || p.readAt["addresses_at"].IsZero() && !p.again) {
 		return nil
 	}
+	if p.Device == "" && p.FirstLook {
+		return nil // it can be one that's read at another address, and a second device would stay in the inventory
+	}
 	poll := identity.Poll{
 		Address: identity.AddrKey{Space: identity.SpaceID(p.Space), IP: p.Address}, Org: identity.OrgID(s.org), Device: identity.DeviceID(p.Device), MACs: p.macs,
 		Space: identity.SpaceID(p.Space), Site: identity.SiteID(p.Site), At: p.answered, Reporter: p.ID, Baseline: p.baseline(p.answered),

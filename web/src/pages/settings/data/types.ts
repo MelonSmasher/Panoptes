@@ -218,6 +218,11 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
    * looks after from then on. Until its login has worked there, it's read as before.
    */
   readGear(managementNetworkId: string, revision: string, choices: GearChoice[], tryAgain: string[], shortAccepted: boolean, handOver: string[]): Promise<{ reading: number; changed: Gear[] }>;
+  /**
+   * The press for gear that has nothing better than SNMPv2c: each is read as long as it's the one that was shown. The others stay
+   * out until somebody chooses them. One that can't be read is in notRead, and holds nobody up.
+   */
+  readGearOverV2c(managementNetworkId: string, revision: string, loginId: string, read: V2cChoice[], leave: V2cChoice[]): Promise<{ reading: number; notRead: NotRead[] }>;
   /** For everyone in the organization. */
   dismissSuggestion(id: string): Promise<void>;
   restoreSuggestion(id: string): Promise<void>;
@@ -732,6 +737,11 @@ export interface SwitchSettings {
   topologyMinutes: number;
   fdbMinutes: number;
   neighborsMinutes: number;
+  /**
+   * Some versions of EXOS can crash when they're asked for neighbors over EDP, and some of Cisco IOS for those over LLDP.
+   * Empty: only the others are asked.
+   */
+  carefulNeighbors: "" | "anyway" | "never";
   /** Ports that Panoptes gets wrong. */
   ports: PortRole[];
 }
@@ -843,6 +853,8 @@ export interface ManagementNetworkSettings {
   /** In the order in which they're tried. */
   loginIds: string[];
   eyeIds: string[];
+  /** Its first community string goes by itself to the network gear that's found there. Otherwise, each device takes a press. */
+  sendsV2c?: boolean;
 }
 
 export interface ManagementNetwork {
@@ -864,8 +876,9 @@ export interface ManagementNetwork {
  */
 export type GearState = "read" | "away" | "waits" | "alone" | "trying" | "refused" | "unreachable" | "unclear" | "left";
 
-/** What says that it's gear. The last three are weak: that maker has other things too, and a person's word isn't the device's. */
-export type GearMark = "lldp" | "cdp" | "edp" | "classified" | "chosen" | "mac_maker" | "engine_maker";
+/** What says that it's gear. Those of makers and of a person are weak: that maker has other things too, and a person's word isn't
+ * the device's. in_network says nothing: it's only there, and gear with nothing but SNMPv2c is silent until it's asked. */
+export type GearMark = "lldp" | "cdp" | "edp" | "classified" | "chosen" | "mac_maker" | "engine_maker" | "in_network";
 
 export interface Gear {
   /** For choosing it, as it was shown. Empty if there's nothing to choose. */
@@ -880,6 +893,8 @@ export interface Gear {
   mac: string;
   /** Its page in the inventory. */
   deviceId: string;
+  /** Since when it's known here. */
+  firstSeen?: Date;
   /** What it's read as, or was. */
   record?: Named;
   state: GearState;
@@ -901,10 +916,39 @@ export interface Gear {
   looksLike?: Named;
   /** Somebody has made it one device with looksLike, which answers at its own address too. */
   bothAnswer: boolean;
+  /** How it could be read over SNMPv2c. Not set if that's no question. */
+  v2c?: GearV2c;
   /** For one that's read as somebody has set it by hand: for giving it to the network's care. Empty if that's no question. */
   handOverKey: string;
   /** Why that can't be, without a period at the end. */
   handOverProblem: string;
+}
+
+export interface GearV2c {
+  /** Whom a press is for. Without a MAC address, it's for whoever has the address. */
+  address: string;
+  mac: string;
+  /** The logins of its network for SNMPv2c. */
+  logins: Named[];
+  eye?: Named;
+  /** There's a router between them, so the eye can't check who's there. */
+  routed: boolean;
+  /** Nobody sees which MAC address it has. */
+  forAddress: boolean;
+  /** It has answered the first question of SNMPv3. Nobody has signed that. */
+  answersV3: boolean;
+  /** Why it can't be read that way, and what helps, without a period at the end. Empty if it can. */
+  cannot: string;
+  help: string;
+}
+
+/** Exactly as it was shown. */
+export type V2cChoice = Pick<GearV2c, "address" | "mac" | "routed"> & { eyeId: string };
+
+export interface NotRead {
+  address: string;
+  why: string;
+  help: string;
 }
 
 export interface GearList {
@@ -922,6 +966,8 @@ export interface GearList {
   paused: { login: Named; until: Date; refusedBy: number }[];
   /** Logins of goesOn whose passphrases are short enough to be guessed. */
   shortLogins: Named[];
+  /** What's in the way of seeing gear there at all, without a period at the end. Empty if there's nothing. */
+  seesLittle: string;
 }
 
 export interface GearChoice {

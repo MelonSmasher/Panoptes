@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { contains, parseAddress, parseNetwork } from "../../../search/data/sample/net";
-import type { Gear, GearChoice, GearList, ManagementNetwork, Named } from "../types";
+import type { Gear, GearChoice, GearList, ManagementNetwork, Named, NotRead, V2cChoice } from "../types";
 
 const minute = 60_000;
 
@@ -27,6 +27,30 @@ const found = (): Gear[] => [
   one("d8", "192.0.2.20", { name: "ap-stairs", kind: "access point", ...notNow("only the switch that it's plugged into knows it: it doesn't answer itself, as is usual with a controller", "") }),
 ];
 
+const old = notNow("it hasn't answered over SNMPv3", "turn on SNMPv3 on the device, and let the eye's address in if it only answers certain ones");
+const hex = (n: number) => n.toString(16).padStart(2, "0");
+
+/** As at many companies: a hundred switches, and none of them can do better than SNMPv2c. Some are behind a router. */
+const oldGear = (): Gear[] => [
+  ...Array.from({ length: 84 }, (_, i) => one(hex(20 + i), `198.51.100.${20 + i}`, { name: `sw-f${1 + Math.floor(i / 12)}-${String(1 + (i % 12)).padStart(2, "0")}`, ...old, state: "unreachable" })),
+  ...Array.from({ length: 12 }, (_, i) => one(hex(120 + i), `198.51.100.${120 + i}`, { name: `sw-yard-${String(1 + i).padStart(2, "0")}`, ...old, state: "unreachable" })),
+  ...Array.from({ length: 4 }, (_, i) => one(hex(140 + i), `198.51.100.${140 + i}`, { name: `ap-gate-${1 + i}`, kind: "access point", mac: "", maker: "", ...old, state: "unreachable" })),
+  one("a0", "198.51.100.160", { name: "cam-dock", ...old, kind: "", marks: ["mac_maker"], state: "unreachable" }),
+  one("a1", "198.51.100.161", { ...old, kind: "", marks: ["mac_maker"], state: "unreachable" }),
+  ...Array.from({ length: 5 }, (_, i) => one(hex(180 + i), `198.51.100.${180 + i}`, { name: `pc-dock-${1 + i}`, kind: "", maker: "Corvid Systems", firstSeen: new Date(Date.now() - (i + 1) * 90 * 24 * 60 * minute), ...old, marks: ["in_network"], state: "unreachable" })),
+  one("a2", "198.51.100.162", { name: "sw-taken", ...old, state: "unreachable" }),
+];
+
+/** What can be said about reading each of them over SNMPv2c. */
+function overV2c(g: Gear, logins: Named[], eye: Named): Gear["v2c"] {
+  const [address = ""] = g.addresses;
+  const there = { address, mac: g.mac, logins, eye, routed: false, forAddress: false, answersV3: g.key !== "", cannot: "", help: "" };
+  if (g.name === "ap-hall" || g.name === "ap-stairs") return { ...there, cannot: g.why, help: g.help || "look at the switch that it's plugged into" };
+  if (g.name === "sw-taken") return { ...there, cannot: "it has answered over SNMPv3 before, with a signature", help: "look at its settings" };
+  if (g.name.startsWith("sw-yard")) return { ...there, routed: true };
+  return g.mac === "" ? { ...there, routed: true, forAddress: true } : there;
+}
+
 /** What a press comes to for those that it doesn't go well for. */
 const trouble: Record<string, Partial<Gear>> = {
   key_d2: { state: "refused", why: "it answers, and doesn't know the login", help: "enter the login's user there with the same passphrases, or give it a login of its own" },
@@ -37,12 +61,13 @@ const trouble: Record<string, Partial<Gear>> = {
 interface World {
   /** Those that are read now. */
   read(): { id: string; deviceId: string; name: string; address: string; port: number }[];
-  add(name: string, address: string, network: ManagementNetwork): Promise<Named>;
+  add(name: string, address: string, network: ManagementNetwork, loginId: string): Promise<Named>;
+  isV2c(loginId: string): boolean;
 }
 
 /** The press for the sample's networks. What's read is among the switches from then on. */
-export function sampleGear({ read, add }: World, full = false) {
-  const all = full ? [...found(), ...many(192)] : found();
+export function sampleGear({ read, add, isV2c }: World, full = false) {
+  const all = [...found(), ...oldGear(), ...(full ? many(192) : [])];
   const since = new Map<string, Date>();
   const paused = new Map<string, Date>();
   /** Those that somebody has had Panoptes look after. */
@@ -54,6 +79,9 @@ export function sampleGear({ read, add }: World, full = false) {
     const known = read().filter((s) => inside(network, s.address));
     const here = all.filter((g) => inside(network, g.addresses[0]!));
     const inTrouble = (ip: string) => here.some((g) => g.addresses[0] === ip && ["refused", "unreachable", "unclear"].includes(g.state) && g.triedAt !== undefined);
+    const [encrypted, plain] = [network.logins.filter((l) => !isV2c(l.id)), network.logins.filter((l) => isV2c(l.id))];
+    // Without a login for SNMPv3, the other press has nothing to offer.
+    const v3 = encrypted.length > 0;
     return structuredClone({
       all: [
         ...known.filter((s) => !inTrouble(s.address)).map(({ id, deviceId, name, address, port }) => {
@@ -65,15 +93,23 @@ export function sampleGear({ read, add }: World, full = false) {
             why: handed.has(id) ? "it goes on being read with its own login until the network's has worked" : "",
           });
         }),
-        ...here.filter((g) => inTrouble(g.addresses[0]!) || !known.some((s) => s.address === g.addresses[0])),
+        ...here
+          // Nothing says what these are. With a community string, they could be gear that's silent until it's asked.
+          .filter((g) => plain.length > 0 || !g.marks.includes("in_network"))
+          .filter((g) => inTrouble(g.addresses[0]!) || !known.some((s) => s.address === g.addresses[0]))
+          .map((g): Gear => {
+            const v2c = plain.length > 0 && g.state !== "unclear" ? overV2c(g, plain, network.eyes[0]!) : undefined;
+            return v3 ? { ...g, v2c } : { ...g, v2c, key: "", ticked: false, group: "not_now" };
+          }),
       ],
       more: 0,
-      canRead: true,
-      cannotRead: "",
+      canRead: v3,
+      cannotRead: v3 ? "" : "None of the network's logins is for SNMPv3, so each device here takes a word from somebody",
       revision: network.settings.cidr,
-      goesOn: { since: since.get(network.id), logins: network.logins, eyes: network.eyes },
+      goesOn: { since: since.get(network.id), logins: encrypted, eyes: network.eyes },
       paused: network.logins.filter((l) => paused.has(`${network.id} ${l.id}`)).map((login) => ({ login, until: paused.get(`${network.id} ${login.id}`)!, refusedBy: 5 })),
       shortLogins: [],
+      seesLittle: "",
     });
   }
   return {
@@ -95,13 +131,30 @@ export function sampleGear({ read, add }: World, full = false) {
         const bad = g.state === "unclear" ? undefined : trouble[key];
         const name = g.name || g.addresses[0]!;
         if (!read().some((s) => s.address === g.addresses[0]) && bad?.state !== "unclear") {
-          g.record = await add(name, g.addresses[0]!, network);
+          g.record = await add(name, g.addresses[0]!, network, network.logins.find((l) => !isV2c(l.id))!.id);
           ours.add(g.record.id);
         }
         Object.assign(g, { state: "read", why: "", help: "", looksLike: undefined }, bad, bad && { triedBy: network.eyes[0], triedAddress: g.addresses[0], triedAt: new Date(), nextTry: bad.state === "unreachable" ? new Date(Date.now() + 10 * minute) : undefined });
         if (bad?.state === "refused") paused.set(`${network.id} ${network.logins[0]!.id}`, new Date(Date.now() + 47 * minute));
       }
       return { reading, changed: [] };
+    },
+    async pressV2c(network: ManagementNetwork, revision: string, loginId: string, choices: V2cChoice[], leave: V2cChoice[]) {
+      if (revision !== network.settings.cidr) throw new ConnectError("somebody has changed the network since; look at the list again", Code.Aborted);
+      const at = ({ address }: V2cChoice) => all.find((g) => g.addresses[0] === address);
+      const notRead: NotRead[] = [];
+      for (const one of leave) Object.assign(at(one) ?? {}, { state: "left", ticked: false, why: "somebody has left it out", help: "" });
+      for (const one of choices) {
+        const g = at(one);
+        // Somebody has swapped this one while the list was open.
+        if (!g || g.name === "sw-f3-07") notRead.push({ address: one.address, why: "another device has its address now, with the MAC address 00:00:5e:00:53:fe", help: "look at the list again, and choose it if it belongs there" });
+        else {
+          const record = await add(g.name || one.address, one.address, network, loginId);
+          ours.add(record.id);
+          Object.assign(g, { state: "read", record });
+        }
+      }
+      return { reading: choices.length - notRead.length, notRead };
     },
   };
 }

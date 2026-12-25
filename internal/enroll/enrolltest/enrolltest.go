@@ -15,11 +15,14 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -162,6 +165,9 @@ type Options struct {
 	JWTTTL time.Duration
 	// NoWorkers leaves out the key that signs for workers.
 	NoWorkers bool
+	// OnePort has eyes and workers reach everything through this, and under the names EnrollName and BusName. The NATS server
+	// has TLS then, as deploy/compose/nats has it.
+	OnePort *OnePort
 }
 
 // Start starts an installation, and stops it when the test ends.
@@ -177,6 +183,13 @@ func Start(t testing.TB, opts Options) *Installation {
 		if _, err := i.DB.App.Exec(t.Context(), stmt); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	natsURL := i.NATS.URL()
+	if opts.OnePort != nil {
+		i.secureNATS(t)
+		opts.OnePort.Route(BusName, strings.TrimPrefix(i.NATS.URL(), "nats://"))
+		natsURL = "tls://" + net.JoinHostPort(BusName, opts.OnePort.Port())
 	}
 
 	curveKey, err := nkeys.CreateCurveKeys()
@@ -212,12 +225,12 @@ func Start(t testing.TB, opts Options) *Installation {
 	endpoint, err := server.New(server.Config{
 		Inbox: inbox,
 		Pool:  i.DB.Enrollment(t), Issuer: issuer, WorkerIssuer: workerIssuer, APICurveKey: curvePublic,
-		NonceSecret: []byte("only for tests, and no secret"), NATSURLs: []string{i.NATS.URL()}, Log: log,
+		NonceSecret: []byte("only for tests, and no secret"), NATSURLs: []string{natsURL}, Log: log,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	certPEM, keyPEM := i.CA.Issue(t, i.CA.Cert.NotAfter, "127.0.0.1")
+	certPEM, keyPEM := i.CA.Issue(t, i.CA.Cert.NotAfter, "127.0.0.1", EnrollName)
 	cert, _, err := server.Certificate(certPEM, keyPEM, i.CA.PEM)
 	if err != nil {
 		t.Fatal(err)
@@ -229,6 +242,10 @@ func Start(t testing.TB, opts Options) *Installation {
 	}
 	i.ln = &listener{Listener: ln, conns: map[net.Conn]struct{}{}}
 	i.URL = "https://" + ln.Addr().String()
+	if opts.OnePort != nil {
+		opts.OnePort.Route(EnrollName, ln.Addr().String())
+		i.URL = "https://" + net.JoinHostPort(EnrollName, opts.OnePort.Port())
+	}
 
 	relayer, err := relay.New(i.DB.App, i.NATS.Service(t, permissions.Relay), relay.Config{Poll: 10 * time.Millisecond}, log)
 	if err != nil {
@@ -273,6 +290,25 @@ func Start(t testing.TB, opts Options) *Installation {
 	})
 	i.SetAPI(true)
 	return i
+}
+
+// secureNATS has the server do TLS, and restarts it. The central services of a test have no authority to trust, so they go without.
+func (i *Installation) secureNATS(t testing.TB) {
+	t.Helper()
+	dir := t.TempDir()
+	certPEM, keyPEM := i.CA.Issue(t, i.CA.Cert.NotAfter, BusName)
+	cert, key := filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key")
+	for path, content := range map[string]string{cert: certPEM, key: keyPEM} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := os.ReadFile(i.NATS.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i.NATS.Configure(t, fmt.Sprintf("%s\ntls { cert_file: %q, key_file: %q, handshake_first: \"200ms\" }\nallow_non_tls: true\n", config, cert, key))
+	i.NATS.Restart(t)
 }
 
 // SetAPI stops or starts what the api does by itself about eyes that enroll: it writes their

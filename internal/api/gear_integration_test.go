@@ -126,10 +126,12 @@ func TestIntegrationGearInANetwork(t *testing.T) {
 		call(t, s.UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: id, Settings: set})
 	}
 	update()
+	// Gear is only listed here, so nobody can press for what's only there because it's in the network. See
+	// TestIntegrationNoPressWhileGearIsOnlyListed.
 	is("with a community string alone", known(noV3)...)
 	set.ReadV2CByItself = true
 	update()
-	is("nobody can have that read by itself any more", known(noV3)...)
+	is("somebody has it sent by itself", known(noV3)...)
 	f.exec(`UPDATE eye_keys SET revoked_at = now()`)
 	is("without an eye", known("left_alone: nobody has let in its eye yet")...)
 	set.Cidr = "10.0.0.5/32"

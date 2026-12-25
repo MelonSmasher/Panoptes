@@ -332,16 +332,22 @@ func samePermissions(a, b string) bool {
 // disconnecting and reconnecting. Watch nc.StatusChanged instead.
 func (e *Eye) Connect(opts ...nats.Option) (*nats.Conn, error) {
 	urls := e.Identity().NATSURLs
-	secure := func(*nats.Options) error { return nil }
+	secure := []nats.Option{}
 	if slices.ContainsFunc(urls, func(u string) bool { return !strings.HasPrefix(u, "nats://") }) {
 		// Unless the enrollment endpoint has said to do without, which only tests do.
-		secure = nats.Secure(e.tls.Clone())
+		secure = append(secure, nats.Secure(e.tls.Clone()),
+			// The dialer needs the name, and not one of its addresses.
+			nats.SkipHostLookup(), nats.SetCustomDialer(&tlsFirst{config: e.tls, timeout: nats.DefaultTimeout}))
 	}
-	nc, err := nats.Connect(strings.Join(urls, ","), append([]nats.Option{
+	nc, err := nats.Connect(strings.Join(urls, ","), slices.Concat([]nats.Option{
 		nats.Name(connectionName(e.Identity())),
 		nats.CustomInboxPrefix(natsauth.InboxPrefix(e.nkey)),
 		nats.UserJWT(func() (string, error) { return e.Identity().JWT, nil }, e.user.Sign),
-		secure,
+		// Enrollment says where the servers are. What a server knows of itself is an address behind the ingress.
+		nats.IgnoreDiscoveredServers(),
+		// An ingress can close a connection on which nothing has been sent for a minute. It still takes six minutes without an
+		// answer to give one up, because on a slow line a large message holds everything up.
+		nats.PingInterval(20 * time.Second), nats.MaxPingsOutstanding(17),
 		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1),
 		// An expired JWT gets refused until Run has renewed it, which may take a while.
 		nats.IgnoreAuthErrorAbort(),
@@ -359,7 +365,7 @@ func (e *Eye) Connect(opts ...nats.Option) (*nats.Conn, error) {
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) { e.natsFailed("disconnected from NATS", err) }),
 		nats.ReconnectErrHandler(func(_ *nats.Conn, err error) { e.natsFailed("can't connect to NATS; still trying", err) }),
 		nats.ErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) { e.natsFailed("NATS reported an error", err) }),
-	}, opts...)...)
+	}, secure, opts)...)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to NATS: %w", err)
 	}

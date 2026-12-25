@@ -201,6 +201,10 @@ in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$d
 	IF to_regclass('public.sign_on_provider_drafts') IS NOT NULL THEN
 		UPDATE public.sign_on_provider_drafts SET tested_revision = NULL, tested_at = NULL, passed = false, proved_revision = NULL, test_id = NULL, last_test = NULL;
 	END IF;
+	-- Somebody has pressed for whoever has an address, and that can be over since the backup. Something else can be there now.
+	IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = 'infrastructure_snmp' AND c.column_name = 'pressed_address_at') THEN
+		UPDATE public.infrastructure_snmp SET pressed_address_at = NULL;
+	END IF;
 	IF to_regclass('public.sign_on_lower_roles') IS NOT NULL THEN
 		DELETE FROM public.sign_on_lower_roles;
 	END IF;
@@ -258,7 +262,7 @@ if [[ -n $rest ]]; then
 	for name in "${without_keys[@]}"; do
 		say "The backup doesn't have the keys of the $name that ran on that host, so the one here has to enroll again. In the web UI, under Settings, ${name^}s, \"Give it new keys\" makes a token. Then:
 
-  docker compose -f $here/compose.yaml run --rm $name enroll --server https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_ENROLL_PORT | grep . || echo 8444) --token <token>
+  docker compose -f $here/compose.yaml run --rm $name enroll --server $(get_env PANOPTES_ENROLL_URL | grep . || echo "https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_ENROLL_PORT | grep . || echo 8444)") --token <token>
   docker compose -f $here/compose.yaml up --detach"
 	done
 fi

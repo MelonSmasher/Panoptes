@@ -158,3 +158,40 @@ func TestIOSThatRestartsIsNotAskedForLLDP(t *testing.T) {
 		})
 	}
 }
+
+// Somebody goes back to a version that can restart from it, right after the version was read.
+func TestIOSThatWentBackIsNotAskedForLLDP(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b := newBench(t, 0)
+		d := b.add("switch", "cisco-switch")
+		views := recorded(t, "cisco-switch")
+		says := func(version string) {
+			for _, v := range views {
+				v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str(catalyst+version+", RELEASE SOFTWARE (fc2)")).Set("1.3.6.1.2.1.1.2.0", snmptest.OID("1.3.6.1.4.1.9.1.1208"))
+			}
+		}
+		says("17.12.4")
+		a := b.agents["switch"]
+		a.SetViews(views)
+		began := booted(time.Now().Add(-time.Hour))
+		a.SetFaults(running(began))
+		asked := func() (n int) {
+			for _, req := range a.Requests() {
+				if slices.ContainsFunc(req.OIDs, func(o oid.OID) bool { return o.HasPrefix(oid.MustParse("1.0.8802")) }) {
+					n++
+				}
+			}
+			return n
+		}
+		b.apply(1, d)
+		time.Sleep(3*time.Hour + 5*time.Minute)
+		before := asked()
+		says("16.9.3")
+		began.set(time.Now())
+		time.Sleep(26 * time.Hour)
+		if n := asked(); before == 0 || n > before {
+			t.Errorf("it was asked for LLDP %d times before, and %d times after", before, n-before)
+		}
+	})
+}

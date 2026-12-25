@@ -58,6 +58,11 @@ type deviceRow struct {
 	ByNetwork bool
 	// MovedAfter is the newest config that its eye had when it got this device, or another address for it, or 0.
 	MovedAfter int64
+	// V2C says that it's read over SNMPv2c, so nobody signs what it says.
+	V2C bool
+	// FirstLook says that Panoptes is only finding out what it is, over SNMPv2c. Until
+	// then, it gets no place in the inventory. See settleOne in internal/api/gear_v2c_itself.go.
+	FirstLook bool
 }
 
 // spaces are the address spaces that it's in.
@@ -131,7 +136,9 @@ func loadNetwork(ctx context.Context, q db.Querier, org string) (*network, error
 	rows, _ = q.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.site_id, d.address_space_id, coalesce(d.poller_eye_id, ''), d.address, coalesce(d.device_id, ''), d.created_at,
 			coalesce((SELECT jsonb_object_agg(v.vrf, v.address_space_id) FROM infrastructure_vrfs v
 				WHERE v.org_id = d.org_id AND v.infrastructure_device_id = d.infrastructure_device_id), '{}'),
-			coalesce((SELECT s.neighbors_every FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), '0'), d.by_network, d.moved_after
+			coalesce((SELECT s.neighbors_every FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), '0'), d.by_network, d.moved_after,
+			coalesce((SELECT s.version <> 'v3' FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), false),
+			coalesce((SELECT s.first_look FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), false)
 		FROM infrastructure_devices d WHERE d.org_id = $1 AND `+inventory.InService("d")+` ORDER BY d.infrastructure_device_id COLLATE "C"`, org)
 	if n.devices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[deviceRow]); err != nil {
 		return nil, wrap("polled devices", err)

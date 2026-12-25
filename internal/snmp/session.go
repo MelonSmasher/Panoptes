@@ -91,6 +91,9 @@ type limits struct {
 	exos exosVersion
 	// ios is which IOS a device of Cisco's has, or nil before it has said so. See lldpRestarts.
 	ios *iosVersion
+	// told is what its uptime was when it said its version, and later whenever that was checked. toldAt is when that was.
+	told   uint64
+	toldAt time.Time
 	// noIEEEVLANsAt and noIEEEFDBVLANsAt record when IEEE8021-Q-BRIDGE-MIB was confirmed absent,
 	// so devices without it aren't probed on every poll.
 	noIEEEVLANsAt    time.Time

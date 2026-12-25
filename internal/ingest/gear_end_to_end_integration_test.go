@@ -37,6 +37,8 @@ type lab struct {
 	opener  enroll.Opener
 	agents  map[string]*snmptest.Agent // by address
 	configs server.Configs
+	// community has gear only take SNMPv2c, with this community string. Empty: SNMPv3.
+	community string
 }
 
 const labAuth, labPriv = "made-up auth passphrase", "made-up priv passphrase"
@@ -94,6 +96,11 @@ func (l *lab) plugs(ip, name string, number int, engine, passphrase string, own 
 	}
 	for _, a := range own {
 		v.Row("1.3.6.1.2.1.4.20.1", a, snmptest.Columns{1: snmptest.IP(a), 2: snmptest.Int(1), 3: snmptest.IP("255.255.255.0")})
+	}
+	if l.community != "" {
+		a := snmptest.New(l.t, snmptest.Options{Community: l.community, Contexts: map[string]*snmptest.View{"": v}})
+		l.agents[ip] = a
+		return a
 	}
 	a := snmptest.New(l.t, snmptest.Options{EngineID: engineOfLab(engine), Contexts: map[string]*snmptest.View{"": v}, Users: []snmptest.User{{
 		Name: "reader", Auth: snmptest.SHA256, AuthPassphrase: passphrase, Priv: snmptest.AES128, PrivPassphrase: labPriv,
@@ -174,7 +181,11 @@ func (l *lab) reads() {
 	for _, d := range c.GetInfrastructureDevices() {
 		ip, _ := netip.AddrFromSlice(d.GetIp())
 		u, a := d.GetCredentials().GetUser(), l.agents[ip.String()]
-		if u == nil || a == nil {
+		if a == nil || d.GetCredentials() == nil {
+			continue
+		}
+		if c := d.GetCredentials().GetCommunity(); c != nil {
+			cfg.Devices = append(cfg.Devices, snmp.Device{ID: d.GetInfrastructureDeviceId(), Address: a.Serve(l.t), Timeout: 200 * time.Millisecond, Credentials: snmp.Credentials{Community: snmp.NewSecret(c.GetCommunity())}})
 			continue
 		}
 		cfg.Devices = append(cfg.Devices, snmp.Device{

@@ -1,0 +1,315 @@
+//go:build integration
+
+package api
+
+import (
+	"fmt"
+	"net"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+)
+
+// itself is a network whose gear only takes SNMPv2c, and what's found there, by the end of its address.
+type itself struct {
+	*pressing
+	set *apiv1.ManagementNetworkSettings
+}
+
+func newItself(t *testing.T) *itself {
+	t.Helper()
+	p := &itself{pressing: newPressing(t, false)}
+	p.exec(`DELETE FROM bindings`)
+	p.set = &apiv1.ManagementNetworkSettings{Cidr: "10.0.0.0/24", AddressSpaceId: "lan", LoginIds: []string{p.login}, EyeIds: []string{"east"}}
+	return p
+}
+
+// there puts a device at 10.0.0.x. says is whether it says over LLDP that it's a switch, and typ is what the network shows it to be.
+func (p *itself) there(x, mac, typ string, says bool) string {
+	p.t.Helper()
+	id, ip := "there-"+x, "10.0.0."+x
+	p.device("acme", id, "active")
+	p.bind("acme", id, "lan", ip, noon.Add(-time.Hour), "", time.Time{})
+	p.exec(`UPDATE bindings SET mac = $1 WHERE ip = $2`, mac, ip)
+	p.exec(`INSERT INTO device_types (org_id, device_id, type, network_type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', $1, $2, $2, 0.85, 'r', '[]', 1, $3)`, id, typ, noon)
+	if says {
+		p.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen)
+			VALUES ('acme', 'east', 'eno2', 'lldp', $1, '1', $1, '{bridge}', ARRAY[$2::inet], $3, $3)`, id, ip, p.clock.now().Add(-time.Hour))
+	}
+	return ip
+}
+
+func (p *itself) save(by bool) {
+	p.t.Helper()
+	p.set.ReadV2CByItself = by
+	call(p.t, p.b.infrastructure().UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: p.network, Settings: p.set})
+}
+
+const (
+	extreme = "00:04:96:00:53:" // makes little else than network gear
+	cisco   = "00:00:0c:00:53:" // makes phones and cameras too
+	unheard = "00:00:5e:00:54:"
+)
+
+// Without a word from an administrator, nobody gets a community string by itself. With it, network gear does without a press, and only
+// that.
+func TestIntegrationV2CByItself(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.srv.cfg.FirstLooks = 20
+	p.there("20", unheard+"20", "", true)
+	p.there("21", extreme+"21", "", false)
+	p.there("22", cisco+"22", "switch", false)
+	p.there("23", cisco+"23", "", false)         // its maker makes much else
+	p.there("24", unheard+"24", "switch", false) // only what it looks like
+	p.there("25", extreme+"25", "printer", true) // it says so, and is something else
+	left := p.there("26", extreme+"26", "", true)
+	p.there("27", extreme+"27", "", true)  // excluded
+	p.there("28", extreme+"28", "", true)  // in a network for visitors
+	p.there("29", unheard+"29", "", false) // only in the network
+	p.exec(`INSERT INTO exclusions (org_id, exclusion_id, address_space_id, cidr) VALUES ('acme', 'x', 'lan', '10.0.0.27/32')`)
+	p.exec(`INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, scan, ask_names, marked_at) VALUES ('acme', 'v', 'lan', '10.0.0.28/32', '{}', false, false, now())`)
+	p.save(false)
+	call(t, p.b.infrastructure().ReadGearOverV2C, &apiv1.ReadGearOverV2CRequest{ManagementNetworkId: p.network, NetworkRevision: p.revision(), Leave: []*apiv1.ReadGearOverV2CRequest_Choice{{IpAddress: left, Mac: extreme + "26"}}})
+
+	p.is("nobody has said so")
+	p.save(true)
+	p.is("somebody has", "10.0.0.20", "10.0.0.21", "10.0.0.22")
+	p.is("once more", "10.0.0.20", "10.0.0.21", "10.0.0.22")
+	if n := len(p.east.config().GetEngineDiscoveries()); n != 0 {
+		t.Error("the network has no login for SNMPv3, and its addresses are asked for that")
+	}
+	for _, d := range p.east.config().GetInfrastructureDevices() {
+		if len(d.GetOnlyMacs()) != 1 {
+			t.Errorf("the eye doesn't check who's there: %v", d)
+		}
+	}
+	if n := call(t, p.b.infrastructure().ListManagementNetworks, &apiv1.ListManagementNetworksRequest{}).GetNetworks()[0]; !n.GetSettings().GetReadV2CByItself() {
+		t.Errorf("the network is %v", n)
+	}
+	p.exec(`UPDATE infrastructure_snmp SET first_look = false`)
+	p.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) SELECT org_id, infrastructure_device_id, $1 FROM infrastructure_devices`, p.clock.now())
+	p.exec(`UPDATE device_types SET type = 'computer', network_type = 'computer' WHERE device_id = 'there-20'`)
+	p.is("one of them turns out later to be a computer", "10.0.0.21", "10.0.0.22")
+	p.there("40", extreme+"40", "", false)
+	p.there("42", extreme+"21", "", true) // another address of one that's read
+	p.there("43", unheard+"43", "", true) // nobody has worked out yet what it is
+	p.exec(`DELETE FROM device_types WHERE device_id = 'there-43'`)
+	p.is("something turns up later", "10.0.0.21", "10.0.0.22", "10.0.0.40")
+
+	// Turning it off stops nothing that's read, and nothing new begins.
+	p.save(false)
+	p.there("41", extreme+"41", "", false)
+	p.is("it's off again", "10.0.0.21", "10.0.0.22", "10.0.0.40")
+
+	p.set.LoginIds = []string{call(t, p.b.infrastructure().CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Signs", Access: v3("signs")}).GetLogin().GetLoginId()}
+	p.set.ReadV2CByItself = true
+	refused(t, "without a community string", p.b.infrastructure().UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: p.network, Settings: p.set}, connect.CodeInvalidArgument, "no login with SNMPv2c")
+}
+
+// answers has a device say what it is: its name, a serial number, and which addresses it has besides the one where it's read.
+func (p *itself) answers(x, name, serial string, own ...string) {
+	p.t.Helper()
+	ip := "10.0.0." + x
+	p.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at, system_name, system_at, interfaces_at, addresses_at) SELECT org_id, infrastructure_device_id, $2, $3, $2, $2, $2 FROM infrastructure_devices WHERE address = $1::text::inet`, ip, p.clock.now(), name)
+	p.exec(`INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, serial_numbers, port_macs) SELECT org_id, infrastructure_device_id, $2, $2, ARRAY[$3::text], ARRAY[$4::text::macaddr] FROM infrastructure_devices WHERE address = $1::text::inet`, ip, p.clock.now(), serial, "00:04:96:01:00:"+serial[1:])
+	for _, o := range append(own, ip) {
+		p.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index) SELECT org_id, infrastructure_device_id, address_space_id, $2::text::inet, 1 FROM infrastructure_devices WHERE address = $1::text::inet`, ip, o)
+	}
+}
+
+// silentNow has a device be asked in vain, now.
+func (p *itself) silentNow(x string) {
+	p.t.Helper()
+	p.exec(`INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT org_id, infrastructure_device_id, $2::timestamptz::date, $2 FROM infrastructure_devices WHERE address = $1::text::inet
+		ON CONFLICT (org_id, infrastructure_device_id, day) DO UPDATE SET at = EXCLUDED.at`, "10.0.0."+x, p.clock.now())
+}
+
+// Only so many are looked at at once. Each is read on, is one that's read at another address, is no gear, or doesn't answer. Only the
+// first is a device of its own then, and the next ones have their turn.
+func TestIntegrationFirstLooksOverV2C(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.srv.cfg.FirstLooks = 3
+	for _, x := range []string{"31", "32", "33", "34"} {
+		p.there(x, extreme+x, "", false)
+	}
+	p.save(true)
+	p.is("three at once", "10.0.0.31", "10.0.0.32", "10.0.0.33")
+	p.clock.advance(time.Minute)
+	p.answers("31", "sw-31", "S31", "192.0.2.31")
+	p.answers("33", "sw-31", "S31", "192.0.2.31")
+	p.silentNow("32")
+	p.is("one is at two addresses, and one is silent so far", "10.0.0.31", "10.0.0.32", "10.0.0.34")
+	p.clock.advance(5 * time.Minute)
+	p.silentNow("32")
+	p.answers("34", "copier", "S34")
+	p.exec(`UPDATE device_types SET type = 'printer', network_type = 'printer' WHERE device_id = 'there-34'`)
+	p.exec(`UPDATE infrastructure_devices SET device_id = 'there-34' WHERE address = '10.0.0.34'`)
+	p.is("one doesn't answer, and one is a printer", "10.0.0.31")
+	p.is("nothing begins again", "10.0.0.31")
+	var names string
+	if err := p.pool.QueryRow(t.Context(), `SELECT string_agg(name, ', ' ORDER BY name) FROM infrastructure_devices`).Scan(&names); err != nil || names != "copier, sw-31" {
+		t.Errorf("the devices are %q, %v", names, err)
+	}
+	says := map[string]*apiv1.Gear{}
+	for _, g := range call(t, p.b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: p.network}).GetGear() {
+		says[g.GetIpAddresses()[0]] = g
+	}
+	if g := says["10.0.0.32"]; g.GetState() != apiv1.GearState_GEAR_STATE_UNREACHABLE || !strings.Contains(g.GetWhy(), "hasn't answered the community string") || g.GetNextTryAt() == nil || g.GetRecord() != nil {
+		t.Errorf("of the silent one, the list says %v", g)
+	}
+	if g := says["10.0.0.33"]; g.GetState() != apiv1.GearState_GEAR_STATE_READ || g.GetRecord().GetName() != "sw-31" {
+		t.Errorf("of the other address of the first one, the list says %v", g)
+	}
+	if g := says["10.0.0.34"]; g.GetState() != apiv1.GearState_GEAR_STATE_WAITS || !strings.Contains(g.GetWhy(), "no switch") {
+		t.Errorf("of the printer, the list says %v", g)
+	}
+
+	// The silent one is asked again after a day, and then only once a week.
+	p.clock.advance(23 * time.Hour)
+	p.is("less than a day later", "10.0.0.31")
+	p.clock.advance(2 * time.Hour)
+	p.is("a day later", "10.0.0.31", "10.0.0.32")
+	p.clock.advance(6 * time.Minute)
+	p.silentNow("32")
+	p.is("it's silent again", "10.0.0.31")
+	p.clock.advance(6 * 24 * time.Hour)
+	p.is("less than a week later", "10.0.0.31")
+	p.clock.advance(25 * time.Hour)
+	p.is("a week later", "10.0.0.31", "10.0.0.32")
+
+	// Nobody has asked it, because its eye is off. That isn't silence, and it doesn't hold up the others for ever.
+	p.clock.advance(31 * time.Minute)
+	p.there("35", extreme+"35", "", false)
+	p.is("its eye hasn't asked it", "10.0.0.31", "10.0.0.32", "10.0.0.35")
+}
+
+// is tends the gear, and compares which addresses the eye has a community string for.
+func (p *itself) is(what string, want ...string) {
+	p.t.Helper()
+	if err := p.srv.TendGear(p.t.Context()); err != nil {
+		p.t.Fatal(err)
+	}
+	var got []string
+	for _, d := range p.east.config().GetInfrastructureDevices() {
+		if d.GetCredentials() != nil {
+			got = append(got, net.IP(d.GetIp()).String())
+		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		p.t.Errorf("%s: the eye has a community string for %v, want %v", what, got, want)
+	}
+}
+
+// A switch that was added by itself gets into trouble, and somebody leaves nobody to read it. Its eye forgets it at once, nobody gives it
+// another one, and it isn't found again: not at its address, not at another one of its own, and not by a MAC address of its ports.
+func TestIntegrationLeftWithoutAnEyeItStaysSo(t *testing.T) {
+	t.Parallel()
+	for name, settled := range map[string]bool{"once it's read": true, "during its first look": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newItself(t)
+			p.there("31", extreme+"31", "", true)
+			p.save(true)
+			p.is("it's found", "10.0.0.31")
+			if settled {
+				p.clock.advance(time.Minute)
+				p.answers("31", "sw-31", "S32", "10.0.0.33")
+				p.is("it's read", "10.0.0.31")
+			}
+			s := p.b.infrastructure()
+			d := call(t, s.ListInfrastructureDevices, &apiv1.ListInfrastructureDevicesRequest{}).GetDevices()[0]
+			set := d.GetSettings()
+			set.PollerEyeId = ""
+			call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: d.GetInfrastructureDeviceId(), Settings: set})
+			if d := p.east.config().GetInfrastructureDevices(); len(d) != 0 {
+				t.Errorf("its eye still has %v", d)
+			}
+			if settled { // that's what it has said about itself
+				p.there("32", "00:04:96:01:00:32", "", true)
+				p.there("33", unheard+"33", "", true)
+			}
+			for range 3 {
+				p.clock.advance(3 * time.Hour)
+				p.is("nobody reads it")
+			}
+			var records, eyes int
+			if err := p.pool.QueryRow(t.Context(), `SELECT count(*), count(poller_eye_id) FROM infrastructure_devices`).Scan(&records, &eyes); err != nil || records != 1 || eyes != 0 {
+				t.Errorf("there are %d records, %d with an eye, %v", records, eyes, err)
+			}
+			// Whoever wants it read again says so, with the password.
+			set.PollerEyeId = "east"
+			s = p.as("acme-admin").infrastructure()
+			call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: d.GetInfrastructureDeviceId(), Settings: set})
+			p.is("somebody wants it read again", "10.0.0.31")
+		})
+	}
+}
+
+// A switch that's read by itself gets another address. It's found there, its hardware says that it's that one, and it goes on with its
+// history.
+func TestIntegrationV2CGearMoves(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.there("31", extreme+"31", "switch", true)
+	p.save(true)
+	p.is("it's found", "10.0.0.31")
+	p.clock.advance(time.Minute)
+	p.answers("31", "sw-31", "S31")
+	p.exec(`UPDATE infrastructure_devices SET device_id = 'there-31'`)
+	p.is("it's read", "10.0.0.31")
+	var id string
+	if err := p.pool.QueryRow(t.Context(), `SELECT infrastructure_device_id FROM infrastructure_devices`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+
+	p.clock.advance(time.Hour)
+	p.silentNow("31")
+	p.exec(`UPDATE bindings SET ip = '10.0.0.51', last_observed = $1`, p.clock.now())
+	p.exec(`UPDATE eye_neighbors SET addresses = '{10.0.0.51}', last_seen = $1`, p.clock.now())
+	p.is("it's somewhere else", "10.0.0.31", "10.0.0.51")
+	p.clock.advance(time.Minute)
+	p.answers("51", "sw-31", "S31")
+	p.is("it's that one", "10.0.0.51")
+	var is string
+	if err := p.pool.QueryRow(t.Context(), `SELECT string_agg(infrastructure_device_id || ' ' || name || ' ' || host(address), ', ') FROM infrastructure_devices`).Scan(&is); err != nil || is != id+" there-31 10.0.0.51" {
+		t.Errorf("there's %q, %v, want %s", is, err, id)
+	}
+}
+
+// If nothing in a network answers its community string, it's probably the wrong one, and it isn't sent to everybody else there right away.
+// Once somebody enters another one, all of them are asked again.
+func TestIntegrationAWrongCommunityString(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.srv.cfg.FirstLooks = nobodyAnswers
+	var first []string
+	for x := 11; x < 11+nobodyAnswers+2; x++ {
+		at := p.there(fmt.Sprint(x), fmt.Sprintf("%s%02x", extreme, x), "", false)
+		if len(first) < nobodyAnswers {
+			first = append(first, at)
+		}
+	}
+	p.save(true)
+	p.is("the first ones", first...)
+	p.clock.advance(6 * time.Minute)
+	for x := 11; x < 11+nobodyAnswers; x++ {
+		p.silentNow(fmt.Sprint(x))
+	}
+	p.is("nobody has answered")
+	p.clock.advance(50 * time.Minute)
+	p.is("within the hour")
+	p.clock.advance(11 * time.Minute)
+	p.is("after an hour", "10.0.0.21", "10.0.0.22")
+	p.exec(`DELETE FROM infrastructure_devices`)
+	p.exec(`UPDATE snmp_logins SET entered_at = $1`, p.clock.now())
+	// Those that nobody has asked before come first.
+	p.is("somebody has entered another one", append(slices.Clone(first[:nobodyAnswers-2]), "10.0.0.21", "10.0.0.22")...)
+}

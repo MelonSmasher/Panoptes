@@ -26,7 +26,7 @@ type SwitchesApi = Pick<
   | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
   | "outOfService" | "takeOutOfService" | "bringBack" | "compareSwitches" | "joinSwitches" | "keepSwitchesApart" | "switchDecisions" | "undoSwitchDecision"
   | "logins" | "createLogin" | "updateLogin" | "deleteLogin" | "shareLogin"
-  | "managementNetworks" | "readsGear" | "createManagementNetwork" | "updateManagementNetwork" | "startAsking" | "deleteManagementNetwork" | "gear" | "readGear"
+  | "managementNetworks" | "readsGear" | "createManagementNetwork" | "updateManagementNetwork" | "startAsking" | "deleteManagementNetwork" | "gear" | "readGear" | "readGearOverV2c"
 >;
 
 /** Asks the server about switches, which its messages call infrastructure devices. */
@@ -105,7 +105,7 @@ export function switchesApi(transport: Transport): SwitchesApi {
       await api.deleteManagementNetwork({ managementNetworkId });
     },
     async gear(managementNetworkId, signal) {
-      const { gear: all, more, canRead, cannotRead, networkRevision, goesOn, paused, shortLogins } = await api.listGear({ managementNetworkId }, { signal });
+      const { gear: all, more, canRead, cannotRead, networkRevision, goesOn, paused, shortLogins, seesLittle } = await api.listGear({ managementNetworkId }, { signal });
       return {
         all: all.map(gear),
         more,
@@ -115,11 +115,17 @@ export function switchesApi(transport: Transport): SwitchesApi {
         goesOn: { since: goesOn?.since && timestampDate(goesOn.since), logins: goesOn?.logins.map(named) ?? [], eyes: goesOn?.eyes.map(named) ?? [] },
         paused: paused.map(({ login, until, refusedBy }) => ({ login: named(login), until: until ? timestampDate(until) : new Date(0), refusedBy })),
         shortLogins: shortLogins.map(named),
+        seesLittle,
       };
     },
     async readGear(managementNetworkId, networkRevision, choices, tryAgainLoginIds, shortPassphrasesAccepted, handOverKeys) {
       const { reading, changed } = await api.readGear({ managementNetworkId, networkRevision, choices, tryAgainLoginIds, shortPassphrasesAccepted, handOverKeys });
       return { reading, changed: changed.map(gear) };
+    },
+    async readGearOverV2c(managementNetworkId, networkRevision, loginId, read, leave) {
+      const choice = ({ address, mac, eyeId, routed }: t.V2cChoice) => ({ ipAddress: address, mac, eyeId, routed });
+      const { reading, notRead } = await api.readGearOverV2C({ managementNetworkId, networkRevision, loginId, choices: read.map(choice), leave: leave.map(choice) });
+      return { reading, notRead: notRead.map(({ ipAddress, why, help }) => ({ address: ipAddress, why, help })) };
     },
     async dismissSuggestion(suggestionId) {
       await api.dismissInfrastructureSuggestion({ suggestionId });
@@ -157,6 +163,7 @@ const gearMarks: Partial<Record<GearMark, t.GearMark>> = {
   [GearMark.CHOSEN]: "chosen",
   [GearMark.MAC_MAKER]: "mac_maker",
   [GearMark.ENGINE_MAKER]: "engine_maker",
+  [GearMark.IN_NETWORK]: "in_network",
 };
 
 const gear = (g: ApiGear): t.Gear => ({
@@ -167,6 +174,7 @@ const gear = (g: ApiGear): t.Gear => ({
   maker: g.maker,
   mac: g.mac,
   deviceId: g.device?.id ?? "",
+  firstSeen: g.firstSeenAt && timestampDate(g.firstSeenAt),
   record: g.record && named(g.record),
   // One that this app doesn't know isn't one to do something about.
   state: gearStates[g.state] ?? "alone",
@@ -181,16 +189,17 @@ const gear = (g: ApiGear): t.Gear => ({
   nextTry: g.nextTryAt && timestampDate(g.nextTryAt),
   looksLike: g.looksLike && named(g.looksLike),
   bothAnswer: g.bothAnswer,
+  v2c: g.v2c && { address: g.v2c.ipAddress, mac: g.v2c.mac, logins: g.v2c.logins.map(named), eye: g.v2c.eye && named(g.v2c.eye), routed: g.v2c.routed, forAddress: g.v2c.forAddress, answersV3: g.v2c.answersV3, cannot: g.v2c.cannot, help: g.v2c.help },
   handOverKey: g.handOverKey,
   handOverProblem: g.handOverProblem,
 });
 
 function managementNetwork(from?: ManagementNetwork): t.ManagementNetwork {
   if (!from) throw new Error("the server's answer is missing what it's about");
-  const { cidr = "", addressSpaceId = "", siteId = "", loginIds = [], eyeIds = [] } = from.settings ?? {};
+  const { cidr = "", addressSpaceId = "", siteId = "", loginIds = [], eyeIds = [], readV2cByItself = false } = from.settings ?? {};
   return {
     id: from.managementNetworkId,
-    settings: { cidr, spaceId: addressSpaceId, siteId, loginIds, eyeIds },
+    settings: { cidr, spaceId: addressSpaceId, siteId, loginIds, eyeIds, sendsV2c: readV2cByItself },
     space: named(from.addressSpace),
     site: named(from.site),
     logins: from.logins.map(named),
@@ -200,12 +209,13 @@ function managementNetwork(from?: ManagementNetwork): t.ManagementNetwork {
   };
 }
 
-const writeNetwork = ({ cidr, spaceId, siteId, loginIds, eyeIds }: t.ManagementNetworkSettings) => ({
+const writeNetwork = ({ cidr, spaceId, siteId, loginIds, eyeIds, sendsV2c = false }: t.ManagementNetworkSettings) => ({
   cidr,
   addressSpaceId: spaceId,
   siteId,
   loginIds,
   eyeIds,
+  readV2cByItself: sendsV2c,
 });
 
 const checkStates = ["ok", "empty", "missing", "failed", "skipped"] as const;
@@ -279,6 +289,7 @@ const settings = (from?: InfrastructureSettings): t.SwitchSettings => ({
   topologyMinutes: from?.topologyMinutes ?? 0,
   fdbMinutes: from?.fdbMinutes ?? 0,
   neighborsMinutes: from?.neighborsMinutes ?? 0,
+  carefulNeighbors: from?.carefulNeighbors === "anyway" || from?.carefulNeighbors === "never" ? from.carefulNeighbors : "",
   ports: (from?.ports ?? []).map(({ name, treatAs }) => ({ name, treatAs: treatAs === "uplink" ? "uplink" : "edge" })),
 });
 

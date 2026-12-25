@@ -36,6 +36,15 @@ type Asked struct {
 
 	// EyeLetIn says that an administrator has let the eye's key in, and hasn't shut it out since.
 	EyeLetIn bool
+	// AddressOver says that a community string's device hasn't answered for a week since somebody said that it may be
+	// asked, and that nobody can tell who has its address: no approved MAC address is seen there, and the eye can't ask for
+	// it. Somebody else can have the address by now.
+	AddressOver bool
+	// OtherHardware says that something else has answered a community string at the address than what somebody has pressed
+	// for, by its serial numbers or its ports. Whoever wants that one read says so again.
+	OtherHardware bool
+	// NoGear says of a community string that was sent by itself that Panoptes has stopped, because the device is no network gear.
+	NoGear bool
 	// EyeSaysWhere says that the eye tells which addresses its own computer has. Older ones don't.
 	EyeSaysWhere bool
 	// Unreachable is why the eye can't or mustn't reach the address in that address space, or "".
@@ -52,7 +61,11 @@ type Asked struct {
 	Contested, ContestedSilent, Unsettled bool
 	// NoApprovedMAC says that an SNMPv2c device on an attached IPv4 network has no approved MAC address yet.
 	NoApprovedMAC bool
-	// OtherMAC says that a different MAC address holds the address now than any approved MAC for SNMPv2c on an attached IPv4 network.
+	// MACNotSeen says that nobody sees an approved MAC address at the address of an SNMPv2c device in a management network, and
+	// that its eye can't look itself, because there's a router in between.
+	MACNotSeen bool
+	// OtherMAC says that a different MAC address holds the address now than any approved MAC for SNMPv2c on an attached IPv4 network, or
+	// anywhere if the device is read after a press.
 	OtherMAC bool
 	// NotSeenNow says that an eye is attached to the device's IPv4 network, the polling eye isn't attached,
 	// and nobody sees an approved MAC at the address right now.
@@ -98,25 +111,31 @@ const (
 	ContestedSilent Reason = "contested_silent_eye"
 	NoApprovedMAC   Reason = "no_approved_mac"
 	OtherMAC        Reason = "other_mac"
+	MACNotSeen      Reason = "mac_not_seen"
 	NotSeen         Reason = "not_seen_now"
-	OurOwn          Reason = "our_own_address"
-	Virtual         Reason = "virtual_address"
-	Unsettled       Reason = "unsettled_address"
-	TookV3          Reason = "took_v3_before"
-	NotNamed        Reason = "not_in_a_management_network"
-	OtherLogin      Reason = "login_not_for_this_network"
-	OtherEye        Reason = "eye_not_for_this_network"
-	OtherPort       Reason = "other_port"
-	OldEye          Reason = "eye_too_old"
-	NotEncrypted    Reason = "not_encrypted"
-	NotMarked       Reason = "waits_for_a_press"
-	V2CWaits        Reason = "v2c_waits_for_a_press"
-	ExcludedOther   Reason = "other_address_excluded"
+	AddressOver     Reason = "address_needs_another_press"
+	OtherHardware   Reason = "other_hardware"
+	NoGear          Reason = "no_gear"
+	// NoAnswer is only for what's listed. See the api.
+	NoAnswer      Reason = "never_answered"
+	OurOwn        Reason = "our_own_address"
+	Virtual       Reason = "virtual_address"
+	Unsettled     Reason = "unsettled_address"
+	TookV3        Reason = "took_v3_before"
+	NotNamed      Reason = "not_in_a_management_network"
+	OtherLogin    Reason = "login_not_for_this_network"
+	OtherEye      Reason = "eye_not_for_this_network"
+	OtherPort     Reason = "other_port"
+	OldEye        Reason = "eye_too_old"
+	NotEncrypted  Reason = "not_encrypted"
+	NotMarked     Reason = "waits_for_a_press"
+	V2CWaits      Reason = "v2c_waits_for_a_press"
+	ExcludedOther Reason = "other_address_excluded"
 )
 
 // Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
-	NotLetIn, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, NotSeen, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther,
+	NotLetIn, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther,
 }
 
 // May says whether the login may be used, and if not, why.
@@ -137,14 +156,22 @@ func May(a Asked) Reason {
 		return Contested
 	case a.ContestedSilent && !provenV3 && !approvedPair:
 		return ContestedSilent
+	case a.OtherHardware && a.Login == V2C && !a.ByHand:
+		return OtherHardware
+	case a.NoGear && a.Login == V2C && !a.ByHand:
+		return NoGear
 	case a.NoApprovedMAC && a.Login == V2C:
 		return NoApprovedMAC
 	case a.OtherMAC && a.Login == V2C:
 		return OtherMAC
 	case a.NotSeenNow && a.Login == V2C:
 		return NotSeen
+	case a.Login == V2C && a.AddressOver:
+		return AddressOver
 	case a.ByHand:
 		return Yes
+	case a.MACNotSeen && a.Login == V2C:
+		return MACNotSeen
 	case a.ExcludedOther:
 		return ExcludedOther
 	case a.OurOwn && !provenV3:
@@ -169,10 +196,10 @@ func May(a Asked) Reason {
 		return NotEncrypted
 	case a.Pressed, provenV3: // what has been read with a signature needs no neighbor to go on saying what it is
 		return Yes
+	case a.Login == V2C: // whatever says that it's gear
+		return V2CWaits
 	case !a.Marked:
 		return NotMarked
-	case a.Login == V2C:
-		return V2CWaits
 	}
 	return Yes
 }

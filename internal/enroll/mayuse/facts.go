@@ -31,6 +31,8 @@ type Device struct {
 	Told Only
 	// ContestHeld reports whether infrastructure_snmp.contest_held_at is currently recorded.
 	ContestHeld bool
+	// PressOver says that a press for its address is over, because somebody has seen a MAC address there.
+	PressOver bool
 }
 
 // Claimed says that somebody else says they have the address of a device that goes on being read, because it has proved
@@ -91,11 +93,23 @@ var factsSQL = `
 	SELECT d.infrastructure_device_id, d.poller_eye_id, s.withheld, s.port, s.version, s.priv_protocol,
 		EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = d.poller_eye_id AND k.revoked_at IS NULL AND k.approved) AS let_in,
 		EXISTS (SELECT 1 FROM eye_addresses a WHERE a.org_id = $1 AND a.eye_id = d.poller_eye_id) AS says_where,
+		-- Only days count on which it was asked. While its eye is off, nobody else has the address because of that.
+		s.version <> 'v3' AND coalesce((SELECT count(*) >= 7 AND max(u.at) >= max(l.since) + interval '7 days'
+			FROM (SELECT greatest(s.address_approved_at, (SELECT t.answered_at FROM infrastructure_state t WHERE t.org_id = $1 AND t.infrastructure_device_id = d.infrastructure_device_id)) AS since) l
+			JOIN infrastructure_unanswered_days u ON u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id AND u.at > l.since), false) AS silent,
 		` + aboutAddressHeld("d.address_space_id", "d.address", endedSilently("d.address_space_id", "d.address", `((s.contest_held_at IS NOT NULL AND c.covered_until >= s.contest_held_at)
 			OR EXISTS (SELECT 1 FROM addresses n WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address
 				AND n.contest_until IS NOT NULL AND n.contest_until <> 'infinity' AND c.covered_until = n.contest_until))`)) + `,
 		s.contest_held_at IS NOT NULL AS contest_held,
-		s.engine_id, s.told_engine, s.told_macs, s.approved_macs,
+		s.engine_id, s.told_engine, s.told_macs, s.approved_macs, s.pressed_address_at IS NOT NULL AS pressed_address, s.pressed_attached,
+		-- A press for an address is over for good once somebody has seen a MAC address there, also if that one is gone again.
+		s.pressed_address_at IS NOT NULL AND EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.mac IS NOT NULL AND NOT ` + itsOwn("b.mac") + `
+			AND (b.closed_at IS NULL OR b.last_observed > s.pressed_address_at) AND ` + seenByOthers("b") + `) AS press_over,
+		d.other_at IS NOT NULL AS other_hardware, s.stopped_by_itself = 'no_gear',
+		-- Whether somebody else has named an approved MAC address there in the week before it last didn't answer. If a router isn't read
+		-- any more, what it said last stays open, whoever has the address by now.
+		EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested AND b.mac = ANY (s.approved_macs)
+			AND b.last_observed > (SELECT max(u.at) FROM infrastructure_unanswered_days u WHERE u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id) - interval '7 days' AND ` + seenByOthers("b") + `) AS named,
 		-- Attached IPv4 ranges come from configured ranges, never from volatile eye_addresses, so a re-enrolled
 		-- eye before its first heartbeat or a link flap never strips OnlyMacs from the config.
 		(family(d.address) = 4 AND EXISTS (SELECT 1 FROM ranges r
@@ -105,6 +119,8 @@ var factsSQL = `
 		-- OtherMAC goes by the address space's bindings regardless of what the polling eye says of itself,
 		-- ignoring bindings whose only source is the switch's own word (snmp_addresses).
 		` + CurrentMAC("$1", "d.address_space_id", "d.address") + ` AS current_mac,
+		-- A press for an address is for whoever says that a MAC address that turns up there is one of its own.
+		s.pressed_address_at IS NOT NULL AND EXISTS (SELECT 1 ` + bound + ` AND ` + itsOwn("b.mac") + `) AS own_mac,
 		-- Failover pair: every MAC in the active contest (in addresses.contests and any open binding) is in approved_macs.
 		(s.version <> 'v3' AND cardinality(s.approved_macs) >= 2 AND EXISTS (
 			SELECT 1 FROM addresses n, jsonb_array_elements(n.contests) c, jsonb_array_elements_text(c -> 'macs') AS c_mac
@@ -117,7 +133,10 @@ var factsSQL = `
 			WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address AND n.contest_until IS NOT NULL
 				AND NOT (c_mac::macaddr = ANY (s.approved_macs))
 		)) AS approved_pair,
-		EXISTS (SELECT 1 FROM infrastructure_hardware o WHERE o.org_id = $1 AND o.infrastructure_device_id = d.infrastructure_device_id AND o.engine_id IS NOT NULL) AS took_v3,
+		-- A record that was just made isn't tied to its device yet, but it's known who has the address.
+		(` + tookV3("d.infrastructure_device_id", `coalesce(d.device_id, (SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address
+			AND b.closed_at IS NULL AND NOT b.contested LIMIT 1))`, "s.approved_macs") + `
+			OR ` + signedThere("d.address_space_id", "d.address") + `) AS took_v3,
 		d.by_network AND EXISTS (SELECT 1 FROM infrastructure_addresses ia JOIN exclusions x ON ` + ExcludesOnly("x", "ia.address_space_id", "ia.ip") + ` WHERE ia.org_id = $1 AND ia.infrastructure_device_id = d.infrastructure_device_id AND ia.ip <> d.address
 			AND NOT EXISTS (SELECT 1 FROM gear_choices g JOIN management_networks w USING (org_id, management_network_id) WHERE g.org_id = $1 AND g.wanted = 'read' AND w.address_space_id = d.address_space_id AND g.ip = d.address AND ia.ip = ANY (g.despite))) AS excluded_other,
 		d.by_network, ` + inNetwork("d.address_space_id", "d.address", "d.poller_eye_id", "CASE WHEN s.login_copy = s.credentials THEN s.login_id END") + `
@@ -130,8 +149,47 @@ var factsSQL = `
 func CurrentMAC(org, space, ip string) string {
 	return `(SELECT b.mac FROM bindings b WHERE b.org_id = ` + org + ` AND b.address_space_id = ` + space + ` AND b.ip = ` + ip + `
 			AND b.closed_at IS NULL AND NOT b.contested AND family(b.ip) = 4 AND b.mac IS NOT NULL
-			AND NOT (jsonb_array_length(b.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))
+			AND ` + seenByOthers("b") + `
 			LIMIT 1)`
+}
+
+// seenByOthers is an SQL condition: a binding doesn't only come from what the device says about itself.
+func seenByOthers(b string) string {
+	return `NOT (jsonb_array_length(` + b + `.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(` + b + `.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))`
+}
+
+// PressStands says of a device that's read over SNMPv2c because of a press whether who has its
+// address now is who that was for, as far as anybody can tell: the MAC address that was shown is there, or if the press was for
+// the address, nobody sees one there.
+func PressStands(ctx context.Context, q db.Querier, orgID, id string) (is bool, err error) {
+	if err := q.QueryRow(ctx, `SELECT d.other_at IS NULL AND CASE WHEN s.approved_macs <> '{}' THEN EXISTS (SELECT 1 `+bound+` AND b.mac = ANY (s.approved_macs))
+			ELSE s.pressed_address_at IS NOT NULL AND NOT EXISTS (SELECT 1 `+bound+` AND b.mac IS NOT NULL AND NOT `+itsOwn("b.mac")+`) END
+		FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) WHERE s.org_id = $1 AND s.infrastructure_device_id = $2`, orgID, id).Scan(&is); err != nil {
+		return false, fmt.Errorf("mayuse: reading whom a press was for: %w", err)
+	}
+	return is, nil
+}
+
+// itsOwn is an SQL condition: a MAC address is of one of the ports or interfaces that the device d lists.
+func itsOwn(mac string) string {
+	return `EXISTS (SELECT 1 FROM infrastructure_interfaces oi WHERE oi.org_id = d.org_id AND oi.infrastructure_device_id = d.infrastructure_device_id AND oi.mac = ` + mac + `)`
+}
+
+// bound are the open bindings b of the address of the device d, apart from what only the device itself says.
+var bound = `FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND ` + seenByOthers("b")
+
+// tookV3 is an SQL expression: whether a device has ever answered with a signature, under any record that it has or had. It's
+// known by the record, by the device in the inventory, and by the MAC addresses of its ports. A first look counts too, whatever
+// became of it.
+func tookV3(record, device, macs string) string {
+	return `EXISTS (SELECT 1 FROM infrastructure_hardware o JOIN infrastructure_devices g USING (org_id, infrastructure_device_id)
+			WHERE o.org_id = $1 AND o.engine_id IS NOT NULL AND (g.infrastructure_device_id = ` + record + ` OR g.same_as = ` + record + ` OR g.device_id = ` + device + ` OR o.port_macs && ` + macs + `))
+		OR EXISTS (SELECT 1 FROM gear_tries q WHERE q.org_id = $1 AND q.answered_at IS NOT NULL AND (q.mac = ANY (` + macs + `) OR q.port_macs && ` + macs + `))`
+}
+
+// signedThere is an SQL condition: something whose MAC address nobody has seen has signed at an address, at a first look.
+func signedThere(space, ip string) string {
+	return `EXISTS (SELECT 1 FROM gear_tries q WHERE q.org_id = $1 AND q.address_space_id = ` + space + ` AND q.ip = ` + ip + ` AND q.mac IS NULL AND q.answered_at IS NOT NULL)`
 }
 
 // ExcludesOnly is an SQL condition: the exclusion x is of just this one address, for SQL expressions of its address space
@@ -228,12 +286,12 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 	var all []Device
 	var version, encryption string
 	var approvedMACs []net.HardwareAddr
-	var attachedSpace, attachedPoller, byNetwork, inNetwork bool
+	var pressedAddress, pressedAttached, ownMAC, named, attachedSpace, attachedPoller, byNetwork, inNetwork, silent bool
 	var network Network
 	var currentMAC net.HardwareAddr
 	var a Device
 	if _, err := pgx.ForEachRow(rows, []any{
-		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &attachedSpace, &attachedPoller, &currentMAC, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
+		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere, &silent, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
 	}, func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in
@@ -259,15 +317,56 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 		}
 		a.Strange = len(approvedMACs) > 0 && !slices.ContainsFunc(approvedMACs, func(m net.HardwareAddr) bool { return bytes.Equal(m, currentMAC) })
 		a.ApprovedPair = a.ApprovedPair && attachedPoller
-		a.NoApprovedMAC = a.Login == V2C && attachedSpace && len(approvedMACs) == 0
-		a.OtherMAC = a.Login == V2C && attachedSpace && len(approvedMACs) > 0 && len(currentMAC) > 0 && !slices.ContainsFunc(approvedMACs, func(m net.HardwareAddr) bool {
+		a.NoApprovedMAC = a.Login == V2C && (attachedSpace || byNetwork && len(currentMAC) > 0 && !ownMAC) && len(approvedMACs) == 0
+		// The press for SNMPv2c is for a MAC address, and that's what it's written down as. Only where nobody sees those,
+		// it's for the address, and if somebody sees one there later, that has to be approved.
+		// One for an eye that checks who's there isn't for one that can't.
+		a.Pressed = byNetwork && a.Login == V2C && (!pressedAttached || attachedPoller) && (len(approvedMACs) > 0 || pressedAddress && !a.PressOver && !attachedSpace && (len(currentMAC) == 0 || ownMAC))
+		a.MACNotSeen = byNetwork && a.Login == V2C && len(approvedMACs) > 0 && !attachedSpace && len(currentMAC) == 0
+		a.OtherMAC = a.Login == V2C && (attachedSpace || byNetwork) && len(approvedMACs) > 0 && len(currentMAC) > 0 && !slices.ContainsFunc(approvedMACs, func(m net.HardwareAddr) bool {
 			return bytes.Equal(m, currentMAC)
 		})
 		a.NotSeenNow = a.Login == V2C && attachedSpace && !attachedPoller && len(approvedMACs) > 0 && len(currentMAC) == 0
+		// Somebody vouches for who has the address if the eye asks for the MAC address itself, or if somebody has named an approved one there lately.
+		a.AddressOver = byNetwork && silent && !a.NoApprovedMAC && (len(approvedMACs) == 0 || !attachedPoller && (!named || a.OtherMAC))
 		all = append(all, a)
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("mayuse: reading what speaks for the logins of eye %s: %w", eyeID, err)
+	}
+	return all, nil
+}
+
+// Seen is what's known about who has an address, for a press.
+type Seen struct {
+	// MAC is the one that has it without dispute, or nil.
+	MAC net.HardwareAddr
+	// TookV3 is whether that device has ever answered with a signature.
+	TookV3 bool
+	// AnswersV3 is whether something at the address has answered the question that SNMPv3 begins with, in the last 30 days.
+	// Nobody has signed that, and some devices that only have SNMPv2c answer it too.
+	AnswersV3 bool
+	// Attached is whether an eye is in the network of the address, and so sees who has it.
+	Attached bool
+}
+
+// WhoIsAt returns who has each of some addresses in an address space.
+func WhoIsAt(ctx context.Context, q db.Querier, orgID, space string, ips []netip.Addr) (map[netip.Addr]Seen, error) {
+	rows, _ := q.Query(ctx, `SELECT wanted.ip, b.mac, coalesce(`+tookV3("NULL", "b.device_id", "array_remove(ARRAY[b.mac], NULL)")+` OR `+signedThere("$2", "wanted.ip")+`, false),
+			EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip = wanted.ip),
+			EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.address_space_id = $2 AND r.kind = 'attached' AND r.cidr >>= wanted.ip)
+		FROM unnest($3::inet[]) wanted (ip) LEFT JOIN LATERAL (SELECT b.mac, b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = wanted.ip
+			AND b.closed_at IS NULL AND NOT b.contested
+			-- What only the device itself says doesn't count, as in factsSQL.
+			AND `+seenByOthers("b")+` ORDER BY b.mac IS NULL LIMIT 1) b ON true`, orgID, space, ips)
+	all := map[netip.Addr]Seen{}
+	var ip netip.Addr
+	var s Seen
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &s.MAC, &s.TookV3, &s.AnswersV3, &s.Attached}, func() error {
+		all[ip.Unmap()] = s
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("mayuse: reading who has some addresses: %w", err)
 	}
 	return all, nil
 }

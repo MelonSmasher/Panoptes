@@ -91,6 +91,13 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 		leave("the server wants a first look at a device without saying which SNMPv3 engine it is")
 		return
 	}
+	switch d.GetCarefulNeighbors() {
+	case enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED:
+	case enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY:
+		out.Careful = snmp.CarefulAnyway
+	default:
+		out.Careful = snmp.CarefulNever // or something newer, and not asking can't harm anybody
+	}
 	if macs := d.GetOnlyMacs(); len(macs) > 0 {
 		out.MAC = macs[0]
 		for _, m := range macs {

@@ -26,6 +26,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// CarefulNeighbors is about EDP on Extreme's switches, and about LLDP on Cisco's with IOS. Some versions of both can crash or
+// restart when they're asked for that. It's about nothing else.
+type CarefulNeighbors int32
+
+const (
+	// As the eye sees fit: it asks where nothing speaks against it.
+	CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED CarefulNeighbors = 0
+	// Even where that can harm the device.
+	CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY CarefulNeighbors = 1
+	CarefulNeighbors_CAREFUL_NEIGHBORS_NEVER  CarefulNeighbors = 2
+)
+
+// Enum value maps for CarefulNeighbors.
+var (
+	CarefulNeighbors_name = map[int32]string{
+		0: "CAREFUL_NEIGHBORS_UNSPECIFIED",
+		1: "CAREFUL_NEIGHBORS_ANYWAY",
+		2: "CAREFUL_NEIGHBORS_NEVER",
+	}
+	CarefulNeighbors_value = map[string]int32{
+		"CAREFUL_NEIGHBORS_UNSPECIFIED": 0,
+		"CAREFUL_NEIGHBORS_ANYWAY":      1,
+		"CAREFUL_NEIGHBORS_NEVER":       2,
+	}
+)
+
+func (x CarefulNeighbors) Enum() *CarefulNeighbors {
+	p := new(CarefulNeighbors)
+	*p = x
+	return p
+}
+
+func (x CarefulNeighbors) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CarefulNeighbors) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_enroll_v1_config_proto_enumTypes[0].Descriptor()
+}
+
+func (CarefulNeighbors) Type() protoreflect.EnumType {
+	return &file_panoptes_enroll_v1_config_proto_enumTypes[0]
+}
+
+func (x CarefulNeighbors) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CarefulNeighbors.Descriptor instead.
+func (CarefulNeighbors) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{0}
+}
+
 // SnmpProfile says in which tables a device keeps things.
 type SnmpProfile int32
 
@@ -70,11 +123,11 @@ func (x SnmpProfile) String() string {
 }
 
 func (SnmpProfile) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_enroll_v1_config_proto_enumTypes[0].Descriptor()
+	return file_panoptes_enroll_v1_config_proto_enumTypes[1].Descriptor()
 }
 
 func (SnmpProfile) Type() protoreflect.EnumType {
-	return &file_panoptes_enroll_v1_config_proto_enumTypes[0]
+	return &file_panoptes_enroll_v1_config_proto_enumTypes[1]
 }
 
 func (x SnmpProfile) Number() protoreflect.EnumNumber {
@@ -83,7 +136,7 @@ func (x SnmpProfile) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SnmpProfile.Descriptor instead.
 func (SnmpProfile) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{0}
+	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{1}
 }
 
 type SnmpAuthProtocol int32
@@ -131,11 +184,11 @@ func (x SnmpAuthProtocol) String() string {
 }
 
 func (SnmpAuthProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_enroll_v1_config_proto_enumTypes[1].Descriptor()
+	return file_panoptes_enroll_v1_config_proto_enumTypes[2].Descriptor()
 }
 
 func (SnmpAuthProtocol) Type() protoreflect.EnumType {
-	return &file_panoptes_enroll_v1_config_proto_enumTypes[1]
+	return &file_panoptes_enroll_v1_config_proto_enumTypes[2]
 }
 
 func (x SnmpAuthProtocol) Number() protoreflect.EnumNumber {
@@ -144,7 +197,7 @@ func (x SnmpAuthProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SnmpAuthProtocol.Descriptor instead.
 func (SnmpAuthProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{1}
+	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{2}
 }
 
 // No standard says how to make the longer AES keys from a passphrase. The ones that end in
@@ -198,11 +251,11 @@ func (x SnmpPrivProtocol) String() string {
 }
 
 func (SnmpPrivProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_enroll_v1_config_proto_enumTypes[2].Descriptor()
+	return file_panoptes_enroll_v1_config_proto_enumTypes[3].Descriptor()
 }
 
 func (SnmpPrivProtocol) Type() protoreflect.EnumType {
-	return &file_panoptes_enroll_v1_config_proto_enumTypes[2]
+	return &file_panoptes_enroll_v1_config_proto_enumTypes[3]
 }
 
 func (x SnmpPrivProtocol) Number() protoreflect.EnumNumber {
@@ -211,7 +264,7 @@ func (x SnmpPrivProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SnmpPrivProtocol.Descriptor instead.
 func (SnmpPrivProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{2}
+	return file_panoptes_enroll_v1_config_proto_rawDescGZIP(), []int{3}
 }
 
 type SingleDevice_Kind int32
@@ -250,11 +303,11 @@ func (x SingleDevice_Kind) String() string {
 }
 
 func (SingleDevice_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_enroll_v1_config_proto_enumTypes[3].Descriptor()
+	return file_panoptes_enroll_v1_config_proto_enumTypes[4].Descriptor()
 }
 
 func (SingleDevice_Kind) Type() protoreflect.EnumType {
-	return &file_panoptes_enroll_v1_config_proto_enumTypes[3]
+	return &file_panoptes_enroll_v1_config_proto_enumTypes[4]
 }
 
 func (x SingleDevice_Kind) Number() protoreflect.EnumNumber {
@@ -1275,9 +1328,11 @@ type InfrastructureDevice struct {
 	// and its addresses once, and then leaves it alone until a config has it otherwise. If it refuses the credentials or
 	// another engine answers, it isn't asked again. infrastructure_device_id is the ID of this try, and there's never been a
 	// device with it.
-	FirstLook     bool `protobuf:"varint,15,opt,name=first_look,json=firstLook,proto3" json:"first_look,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FirstLook bool `protobuf:"varint,15,opt,name=first_look,json=firstLook,proto3" json:"first_look,omitempty"`
+	// What somebody has said about the neighbors that some devices can't be asked for safely.
+	CarefulNeighbors CarefulNeighbors `protobuf:"varint,16,opt,name=careful_neighbors,json=carefulNeighbors,proto3,enum=panoptes.enroll.v1.CarefulNeighbors" json:"careful_neighbors,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *InfrastructureDevice) Reset() {
@@ -1413,6 +1468,13 @@ func (x *InfrastructureDevice) GetFirstLook() bool {
 		return x.FirstLook
 	}
 	return false
+}
+
+func (x *InfrastructureDevice) GetCarefulNeighbors() CarefulNeighbors {
+	if x != nil {
+		return x.CarefulNeighbors
+	}
+	return CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED
 }
 
 // SnmpCredentials are secrets. They're sealed along with the rest of the config, and nothing
@@ -1849,7 +1911,7 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\x11_address_space_id\"D\n" +
 	"\x10AppliedEyeConfig\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12\x16\n" +
-	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\x90\x05\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\xe3\x05\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12\x12\n" +
@@ -1867,7 +1929,8 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\x10withheld_because\x18\r \x01(\tR\x0fwithheldBecause\x12\x1b\n" +
 	"\tonly_macs\x18\x0e \x03(\fR\bonlyMacs\x12\x1d\n" +
 	"\n" +
-	"first_look\x18\x0f \x01(\bR\tfirstLook\"\x90\x01\n" +
+	"first_look\x18\x0f \x01(\bR\tfirstLook\x12Q\n" +
+	"\x11careful_neighbors\x18\x10 \x01(\x0e2$.panoptes.enroll.v1.CarefulNeighborsR\x10carefulNeighbors\"\x90\x01\n" +
 	"\x0fSnmpCredentials\x122\n" +
 	"\x04user\x18\x01 \x01(\v2\x1c.panoptes.enroll.v1.SnmpUserH\x00R\x04user\x12A\n" +
 	"\tcommunity\x18\x02 \x01(\v2!.panoptes.enroll.v1.SnmpCommunityH\x00R\tcommunityB\x06\n" +
@@ -1895,7 +1958,11 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fKIND_PRINTER\x10\x01\x12\f\n" +
 	"\bKIND_UPS\x10\x02\x12\x10\n" +
-	"\fKIND_STORAGE\x10\x03*\x98\x01\n" +
+	"\fKIND_STORAGE\x10\x03*p\n" +
+	"\x10CarefulNeighbors\x12!\n" +
+	"\x1dCAREFUL_NEIGHBORS_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18CAREFUL_NEIGHBORS_ANYWAY\x10\x01\x12\x1b\n" +
+	"\x17CAREFUL_NEIGHBORS_NEVER\x10\x02*\x98\x01\n" +
 	"\vSnmpProfile\x12\x1c\n" +
 	"\x18SNMP_PROFILE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11SNMP_PROFILE_AUTO\x10\x01\x12\x19\n" +
@@ -1933,75 +2000,77 @@ func file_panoptes_enroll_v1_config_proto_rawDescGZIP() []byte {
 	return file_panoptes_enroll_v1_config_proto_rawDescData
 }
 
-var file_panoptes_enroll_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_panoptes_enroll_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_panoptes_enroll_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_panoptes_enroll_v1_config_proto_goTypes = []any{
-	(SnmpProfile)(0),             // 0: panoptes.enroll.v1.SnmpProfile
-	(SnmpAuthProtocol)(0),        // 1: panoptes.enroll.v1.SnmpAuthProtocol
-	(SnmpPrivProtocol)(0),        // 2: panoptes.enroll.v1.SnmpPrivProtocol
-	(SingleDevice_Kind)(0),       // 3: panoptes.enroll.v1.SingleDevice.Kind
-	(*SealedEyeConfig)(nil),      // 4: panoptes.enroll.v1.SealedEyeConfig
-	(*EyeConfig)(nil),            // 5: panoptes.enroll.v1.EyeConfig
-	(*EngineDiscovery)(nil),      // 6: panoptes.enroll.v1.EngineDiscovery
-	(*EngineLook)(nil),           // 7: panoptes.enroll.v1.EngineLook
-	(*Schedule)(nil),             // 8: panoptes.enroll.v1.Schedule
-	(*Interface)(nil),            // 9: panoptes.enroll.v1.Interface
-	(*Listening)(nil),            // 10: panoptes.enroll.v1.Listening
-	(*Range)(nil),                // 11: panoptes.enroll.v1.Range
-	(*AttachedRange)(nil),        // 12: panoptes.enroll.v1.AttachedRange
-	(*RoutedRange)(nil),          // 13: panoptes.enroll.v1.RoutedRange
-	(*Exclusion)(nil),            // 14: panoptes.enroll.v1.Exclusion
-	(*AppliedEyeConfig)(nil),     // 15: panoptes.enroll.v1.AppliedEyeConfig
-	(*InfrastructureDevice)(nil), // 16: panoptes.enroll.v1.InfrastructureDevice
-	(*SnmpCredentials)(nil),      // 17: panoptes.enroll.v1.SnmpCredentials
-	(*SnmpUser)(nil),             // 18: panoptes.enroll.v1.SnmpUser
-	(*SnmpCommunity)(nil),        // 19: panoptes.enroll.v1.SnmpCommunity
-	(*SnmpVrf)(nil),              // 20: panoptes.enroll.v1.SnmpVrf
-	(*SingleDevice)(nil),         // 21: panoptes.enroll.v1.SingleDevice
-	(*v1.IpPrefix)(nil),          // 22: panoptes.envelope.v1.IpPrefix
-	(*durationpb.Duration)(nil),  // 23: google.protobuf.Duration
-	(v1.Method)(0),               // 24: panoptes.envelope.v1.Method
-	(v1.PassiveProtocol)(0),      // 25: panoptes.envelope.v1.PassiveProtocol
-	(*v1.SingleTarget)(nil),      // 26: panoptes.envelope.v1.SingleTarget
+	(CarefulNeighbors)(0),        // 0: panoptes.enroll.v1.CarefulNeighbors
+	(SnmpProfile)(0),             // 1: panoptes.enroll.v1.SnmpProfile
+	(SnmpAuthProtocol)(0),        // 2: panoptes.enroll.v1.SnmpAuthProtocol
+	(SnmpPrivProtocol)(0),        // 3: panoptes.enroll.v1.SnmpPrivProtocol
+	(SingleDevice_Kind)(0),       // 4: panoptes.enroll.v1.SingleDevice.Kind
+	(*SealedEyeConfig)(nil),      // 5: panoptes.enroll.v1.SealedEyeConfig
+	(*EyeConfig)(nil),            // 6: panoptes.enroll.v1.EyeConfig
+	(*EngineDiscovery)(nil),      // 7: panoptes.enroll.v1.EngineDiscovery
+	(*EngineLook)(nil),           // 8: panoptes.enroll.v1.EngineLook
+	(*Schedule)(nil),             // 9: panoptes.enroll.v1.Schedule
+	(*Interface)(nil),            // 10: panoptes.enroll.v1.Interface
+	(*Listening)(nil),            // 11: panoptes.enroll.v1.Listening
+	(*Range)(nil),                // 12: panoptes.enroll.v1.Range
+	(*AttachedRange)(nil),        // 13: panoptes.enroll.v1.AttachedRange
+	(*RoutedRange)(nil),          // 14: panoptes.enroll.v1.RoutedRange
+	(*Exclusion)(nil),            // 15: panoptes.enroll.v1.Exclusion
+	(*AppliedEyeConfig)(nil),     // 16: panoptes.enroll.v1.AppliedEyeConfig
+	(*InfrastructureDevice)(nil), // 17: panoptes.enroll.v1.InfrastructureDevice
+	(*SnmpCredentials)(nil),      // 18: panoptes.enroll.v1.SnmpCredentials
+	(*SnmpUser)(nil),             // 19: panoptes.enroll.v1.SnmpUser
+	(*SnmpCommunity)(nil),        // 20: panoptes.enroll.v1.SnmpCommunity
+	(*SnmpVrf)(nil),              // 21: panoptes.enroll.v1.SnmpVrf
+	(*SingleDevice)(nil),         // 22: panoptes.enroll.v1.SingleDevice
+	(*v1.IpPrefix)(nil),          // 23: panoptes.envelope.v1.IpPrefix
+	(*durationpb.Duration)(nil),  // 24: google.protobuf.Duration
+	(v1.Method)(0),               // 25: panoptes.envelope.v1.Method
+	(v1.PassiveProtocol)(0),      // 26: panoptes.envelope.v1.PassiveProtocol
+	(*v1.SingleTarget)(nil),      // 27: panoptes.envelope.v1.SingleTarget
 }
 var file_panoptes_enroll_v1_config_proto_depIdxs = []int32{
-	11, // 0: panoptes.enroll.v1.EyeConfig.ranges:type_name -> panoptes.enroll.v1.Range
-	14, // 1: panoptes.enroll.v1.EyeConfig.exclusions:type_name -> panoptes.enroll.v1.Exclusion
-	9,  // 2: panoptes.enroll.v1.EyeConfig.interfaces:type_name -> panoptes.enroll.v1.Interface
-	22, // 3: panoptes.enroll.v1.EyeConfig.owned_space:type_name -> panoptes.envelope.v1.IpPrefix
-	16, // 4: panoptes.enroll.v1.EyeConfig.infrastructure_devices:type_name -> panoptes.enroll.v1.InfrastructureDevice
-	6,  // 5: panoptes.enroll.v1.EyeConfig.engine_discoveries:type_name -> panoptes.enroll.v1.EngineDiscovery
-	21, // 6: panoptes.enroll.v1.EyeConfig.single_devices:type_name -> panoptes.enroll.v1.SingleDevice
-	22, // 7: panoptes.enroll.v1.EngineDiscovery.prefix:type_name -> panoptes.envelope.v1.IpPrefix
-	23, // 8: panoptes.enroll.v1.EngineDiscovery.interval:type_name -> google.protobuf.Duration
-	7,  // 9: panoptes.enroll.v1.EngineDiscovery.look:type_name -> panoptes.enroll.v1.EngineLook
-	24, // 10: panoptes.enroll.v1.Schedule.method:type_name -> panoptes.envelope.v1.Method
-	23, // 11: panoptes.enroll.v1.Schedule.interval:type_name -> google.protobuf.Duration
-	8,  // 12: panoptes.enroll.v1.Interface.schedules:type_name -> panoptes.enroll.v1.Schedule
-	10, // 13: panoptes.enroll.v1.Interface.listening:type_name -> panoptes.enroll.v1.Listening
-	25, // 14: panoptes.enroll.v1.Listening.protocols:type_name -> panoptes.envelope.v1.PassiveProtocol
-	23, // 15: panoptes.enroll.v1.Listening.ask_interval:type_name -> google.protobuf.Duration
-	22, // 16: panoptes.enroll.v1.Range.prefix:type_name -> panoptes.envelope.v1.IpPrefix
-	12, // 17: panoptes.enroll.v1.Range.attached:type_name -> panoptes.enroll.v1.AttachedRange
-	13, // 18: panoptes.enroll.v1.Range.routed:type_name -> panoptes.enroll.v1.RoutedRange
-	8,  // 19: panoptes.enroll.v1.Range.schedules:type_name -> panoptes.enroll.v1.Schedule
-	22, // 20: panoptes.enroll.v1.Exclusion.prefix:type_name -> panoptes.envelope.v1.IpPrefix
-	17, // 21: panoptes.enroll.v1.InfrastructureDevice.credentials:type_name -> panoptes.enroll.v1.SnmpCredentials
-	0,  // 22: panoptes.enroll.v1.InfrastructureDevice.profile:type_name -> panoptes.enroll.v1.SnmpProfile
-	20, // 23: panoptes.enroll.v1.InfrastructureDevice.vrfs:type_name -> panoptes.enroll.v1.SnmpVrf
-	8,  // 24: panoptes.enroll.v1.InfrastructureDevice.schedules:type_name -> panoptes.enroll.v1.Schedule
-	18, // 25: panoptes.enroll.v1.SnmpCredentials.user:type_name -> panoptes.enroll.v1.SnmpUser
-	19, // 26: panoptes.enroll.v1.SnmpCredentials.community:type_name -> panoptes.enroll.v1.SnmpCommunity
-	1,  // 27: panoptes.enroll.v1.SnmpUser.auth_protocol:type_name -> panoptes.enroll.v1.SnmpAuthProtocol
-	2,  // 28: panoptes.enroll.v1.SnmpUser.priv_protocol:type_name -> panoptes.enroll.v1.SnmpPrivProtocol
-	26, // 29: panoptes.enroll.v1.SingleDevice.target:type_name -> panoptes.envelope.v1.SingleTarget
-	3,  // 30: panoptes.enroll.v1.SingleDevice.kind:type_name -> panoptes.enroll.v1.SingleDevice.Kind
-	17, // 31: panoptes.enroll.v1.SingleDevice.credentials:type_name -> panoptes.enroll.v1.SnmpCredentials
-	32, // [32:32] is the sub-list for method output_type
-	32, // [32:32] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	12, // 0: panoptes.enroll.v1.EyeConfig.ranges:type_name -> panoptes.enroll.v1.Range
+	15, // 1: panoptes.enroll.v1.EyeConfig.exclusions:type_name -> panoptes.enroll.v1.Exclusion
+	10, // 2: panoptes.enroll.v1.EyeConfig.interfaces:type_name -> panoptes.enroll.v1.Interface
+	23, // 3: panoptes.enroll.v1.EyeConfig.owned_space:type_name -> panoptes.envelope.v1.IpPrefix
+	17, // 4: panoptes.enroll.v1.EyeConfig.infrastructure_devices:type_name -> panoptes.enroll.v1.InfrastructureDevice
+	7,  // 5: panoptes.enroll.v1.EyeConfig.engine_discoveries:type_name -> panoptes.enroll.v1.EngineDiscovery
+	22, // 6: panoptes.enroll.v1.EyeConfig.single_devices:type_name -> panoptes.enroll.v1.SingleDevice
+	23, // 7: panoptes.enroll.v1.EngineDiscovery.prefix:type_name -> panoptes.envelope.v1.IpPrefix
+	24, // 8: panoptes.enroll.v1.EngineDiscovery.interval:type_name -> google.protobuf.Duration
+	8,  // 9: panoptes.enroll.v1.EngineDiscovery.look:type_name -> panoptes.enroll.v1.EngineLook
+	25, // 10: panoptes.enroll.v1.Schedule.method:type_name -> panoptes.envelope.v1.Method
+	24, // 11: panoptes.enroll.v1.Schedule.interval:type_name -> google.protobuf.Duration
+	9,  // 12: panoptes.enroll.v1.Interface.schedules:type_name -> panoptes.enroll.v1.Schedule
+	11, // 13: panoptes.enroll.v1.Interface.listening:type_name -> panoptes.enroll.v1.Listening
+	26, // 14: panoptes.enroll.v1.Listening.protocols:type_name -> panoptes.envelope.v1.PassiveProtocol
+	24, // 15: panoptes.enroll.v1.Listening.ask_interval:type_name -> google.protobuf.Duration
+	23, // 16: panoptes.enroll.v1.Range.prefix:type_name -> panoptes.envelope.v1.IpPrefix
+	13, // 17: panoptes.enroll.v1.Range.attached:type_name -> panoptes.enroll.v1.AttachedRange
+	14, // 18: panoptes.enroll.v1.Range.routed:type_name -> panoptes.enroll.v1.RoutedRange
+	9,  // 19: panoptes.enroll.v1.Range.schedules:type_name -> panoptes.enroll.v1.Schedule
+	23, // 20: panoptes.enroll.v1.Exclusion.prefix:type_name -> panoptes.envelope.v1.IpPrefix
+	18, // 21: panoptes.enroll.v1.InfrastructureDevice.credentials:type_name -> panoptes.enroll.v1.SnmpCredentials
+	1,  // 22: panoptes.enroll.v1.InfrastructureDevice.profile:type_name -> panoptes.enroll.v1.SnmpProfile
+	21, // 23: panoptes.enroll.v1.InfrastructureDevice.vrfs:type_name -> panoptes.enroll.v1.SnmpVrf
+	9,  // 24: panoptes.enroll.v1.InfrastructureDevice.schedules:type_name -> panoptes.enroll.v1.Schedule
+	0,  // 25: panoptes.enroll.v1.InfrastructureDevice.careful_neighbors:type_name -> panoptes.enroll.v1.CarefulNeighbors
+	19, // 26: panoptes.enroll.v1.SnmpCredentials.user:type_name -> panoptes.enroll.v1.SnmpUser
+	20, // 27: panoptes.enroll.v1.SnmpCredentials.community:type_name -> panoptes.enroll.v1.SnmpCommunity
+	2,  // 28: panoptes.enroll.v1.SnmpUser.auth_protocol:type_name -> panoptes.enroll.v1.SnmpAuthProtocol
+	3,  // 29: panoptes.enroll.v1.SnmpUser.priv_protocol:type_name -> panoptes.enroll.v1.SnmpPrivProtocol
+	27, // 30: panoptes.enroll.v1.SingleDevice.target:type_name -> panoptes.envelope.v1.SingleTarget
+	4,  // 31: panoptes.enroll.v1.SingleDevice.kind:type_name -> panoptes.enroll.v1.SingleDevice.Kind
+	18, // 32: panoptes.enroll.v1.SingleDevice.credentials:type_name -> panoptes.enroll.v1.SnmpCredentials
+	33, // [33:33] is the sub-list for method output_type
+	33, // [33:33] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_enroll_v1_config_proto_init() }
@@ -2023,7 +2092,7 @@ func file_panoptes_enroll_v1_config_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_enroll_v1_config_proto_rawDesc), len(file_panoptes_enroll_v1_config_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,

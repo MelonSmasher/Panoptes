@@ -68,7 +68,7 @@ services:
       # What it takes to give eyes their configs, and to let new ones in.
       PANOPTES_CURVE_KEY_FILE: /run/panoptes/api/curve.seed
       PANOPTES_ENROLL_CA_FILE: /run/secrets/ca_cert
-      PANOPTES_ENROLL_URL: https://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_ENROLL_PORT:-8444}
+      PANOPTES_ENROLL_URL: ${PANOPTES_ENROLL_URL:-https://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_ENROLL_PORT:-8444}}
       # The same service from in here, for the doctor: a firewall may not let a container go to its host.
       PANOPTES_ENROLL_SERVICE: enrollment:8443
       # What encrypts the passwords in the database that notifications need.
@@ -111,6 +111,9 @@ services:
       # 1 makes the switches for pictures of VNC screens and cameras appear on the pages (default 0).
       PANOPTES_VNC_PICTURES: ${PANOPTES_VNC_PICTURES:-0}
       PANOPTES_CAMERA_PICTURES: ${PANOPTES_CAMERA_PICTURES:-0}
+      # 1 has gear in management networks read by itself (default 0). Empty means 4 at once.
+      PANOPTES_GEAR_READS_ITSELF: ${PANOPTES_GEAR_READS_ITSELF:-0}
+      PANOPTES_GEAR_FIRST_LOOKS: ${PANOPTES_GEAR_FIRST_LOOKS:-}
       # Empty means the defaults: 2 years, 90 days, and 2 years.
       PANOPTES_HISTORY_KEPT: ${PANOPTES_HISTORY_KEPT:-}
       PANOPTES_ALERTS_KEPT_DAYS: ${PANOPTES_ALERTS_KEPT_DAYS:-}

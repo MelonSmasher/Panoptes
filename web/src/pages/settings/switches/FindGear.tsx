@@ -10,12 +10,12 @@ import { Notice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { eyesQuery, gearQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { Eye, Login, ManagementNetwork, ManagementNetworkSettings, Network, SnmpCredentials } from "../data/types";
+import type { Eye, GearList, Login, ManagementNetwork, ManagementNetworkSettings, Network, SnmpCredentials } from "../data/types";
 import { Step, Steps } from "../start/Step";
 import { inNetwork, isAddress } from "./addresses";
 import { useCredentials } from "./Credentials";
 import { askedSooner, GearStates, useReadsGear } from "./GearStates";
-import { Press } from "./Press";
+import { canChoose, Press } from "./Press";
 import "./find.css";
 
 export const findPath = (network?: ManagementNetwork) => `/settings/switches/find${network ? `/${encodeURIComponent(network.id)}` : ""}`;
@@ -89,6 +89,9 @@ function useNextStep(at: string, moved = false) {
   return steps;
 }
 
+/** Nobody has said yet what may be read there. With SNMPv2c only, nothing ever goes on by itself, so that's so until somebody has left something out. */
+export const isFirst = ({ canRead, goesOn, all }: GearList) => (canRead ? goesOn.since === undefined : !all.some((g) => g.state === "left"));
+
 /** The last step, for a network that has a name. */
 function Named({ one }: { one: ManagementNetwork }) {
   const { data, error, isFetching } = useQuery(gearQuery(useSettingsApi(), one.id));
@@ -96,7 +99,7 @@ function Named({ one }: { one: ManagementNetwork }) {
   // Once the list is open, it stays until somebody is done with it: it may have to say that something wasn't read.
   const [choosing, setChoosing] = useState<boolean>();
   // What's remembered can be from before the press that led here.
-  if (choosing === undefined && data && !isFetching) setChoosing(data.canRead && (search.has("choose") || data.goesOn.since === undefined));
+  if (choosing === undefined && data && !isFetching) setChoosing(canChoose(data) && (search.has("choose") || isFirst(data)));
   const [moved] = useState((useLocation().state as { moved?: boolean } | null)?.moved === true);
   const steps = useNextStep(choosing === false ? "list" : "choose", moved);
   const done = useDone();
@@ -248,8 +251,7 @@ function Where({ network, managed, next }: { network: Network; managed: Manageme
 const fresh = "fresh";
 
 function WhichLogin({ where, network, eyes, logins }: { where: { cidr: string; spaceId: string }; network: Network; eyes: Eye[]; logins: Login[] }) {
-  // SNMPv2c takes a word for each device, so a network's login is always the encrypted one.
-  const usable = logins.filter((l) => l.access.version === "v3" && l.access.priv !== "none");
+  const usable = logins.filter((l) => l.access.version === "v2c" || l.access.priv !== "none");
   const [loginId, setLoginId] = useState(usable.length === 0 ? fresh : usable.length === 1 ? usable[0]!.id : "");
   const [eyeIds, setEyeIds] = useState(eyes.length === 1 ? [eyes[0]!.id] : []);
   const credentials = useCredentials({ isNew: true, many: true, forNetwork: true });
@@ -277,11 +279,11 @@ function WhichLogin({ where, network, eyes, logins }: { where: { cidr: string; s
         {usable.length > 0 && (
           <fieldset className="field choices">
             <legend>Login</legend>
-            {[...usable.map((l) => ({ value: l.id, name: <Untrusted text={l.name} name />, hint: l.switches.length > 0 ? `${counted(l.switches.length, "device")} ${l.switches.length === 1 ? "takes" : "take"} it` : "Not used yet" })), { value: fresh, name: "A new one", hint: "You enter the same one on each device" }].map(({ value, name, hint }) => (
+            {[...usable.map((l) => ({ value: l.id, name: <Untrusted text={l.name} name />, hint: l.switches.length > 0 ? `${counted(l.switches.length, "device")} ${l.switches.length === 1 ? "takes" : "take"} it` : "Not used yet", old: l.access.version === "v2c" })), { value: fresh, name: "A new one", hint: "You enter the same one on each device", old: false }].map(({ value, name, hint, old }) => (
               <div className="choices__option" key={value}>
                 <input id={`${id}-${value}`} type="radio" name="which" value={value} checked={loginId === value} onChange={() => setLoginId(value)} aria-describedby={`${id}-${value}-hint`} required />
                 <label htmlFor={`${id}-${value}`}>{name}</label>
-                <small id={`${id}-${value}-hint`}>{hint}</small>
+                <small id={`${id}-${value}-hint`}>{hint}{old && ". SNMPv2c, which isn't encrypted"}</small>
               </div>
             ))}
           </fieldset>

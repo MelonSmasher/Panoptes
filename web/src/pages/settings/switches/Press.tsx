@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { CheckField } from "../../../parts/fields";
+import { CheckField, NewSecretField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { usePanels } from "../../../parts/Panels";
 import { capital, counted, list } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { gearQuery, useChange, useSettingsApi } from "../data/source";
 import type { Gear, GearChoice, GearList, GearMark, ManagementNetwork, Named } from "../data/types";
+import { v2cCandidates, V2cPress } from "./V2cPress";
 
 const markWords: Record<GearMark, string> = {
   lldp: "it says so over LLDP",
@@ -17,6 +19,7 @@ const markWords: Record<GearMark, string> = {
   chosen: "somebody has said so",
   mac_maker: "its maker also makes network gear",
   engine_maker: "its SNMPv3 answer names such a maker",
+  in_network: "it's in this network, and nothing says what it is",
 };
 
 export const calledGear = (g: Gear) => g.name || g.addresses[0]!;
@@ -46,29 +49,117 @@ export const neverTried = (g: Gear) => g.state === "unreachable" && g.triedAt ==
 export const byHand = ({ all, canRead }: GearList) => (canRead ? all.filter((g) => g.handOverKey !== "") : []);
 
 /** What somebody has read before they press. If somebody else leaves one out meanwhile, that isn't the same list any more. */
-const keys = (found: GearList) => [found.revision, found.goesOn.since?.getTime(), ...toChoose(found).map((g) => `${g.key || g.addresses[0]!} ${g.state}`).toSorted(), ...byHand(found).map((g) => g.handOverKey).toSorted()].join(" ");
+const keys = (found: GearList) => {
+  const v2c = new Set<Gear>(v2cCandidates(found));
+  const about = (g: Gear) => (v2c.has(g) ? `${g.v2c!.address} ${g.v2c!.mac} ${g.state}` : `${g.key || g.addresses[0]!} ${g.state}`);
+  return [found.revision, found.goesOn.since?.getTime(), ...[...new Set([...toChoose(found), ...v2c])].map(about).toSorted(), ...byHand(found).map((g) => g.handOverKey).toSorted()].join(" ");
+};
+
+/** Whether there's something that a press for SNMPv3 is about. The first one is, even if nothing was found yet. */
+const forV3 = (found: GearList) => found.canRead && (found.goesOn.since === undefined || byHand(found).length > 0 || found.all.some((g) => g.key !== "" && (g.state === "waits" || g.state === "left" || g.state === "alone")));
+
+/** Whether anything can be chosen here at all. */
+export const canChoose = (found: GearList) => found.canRead || v2cCandidates(found).length > 0;
 
 /**
  * Which devices get the login. What's sent is what was on the page: a device that turns up while somebody reads the list
- * isn't slipped in, and neither is one that has changed.
+ * isn't slipped in, and neither is one that has changed. SNMPv2c is a press of its own, because it's another decision.
  */
 export function Press({ network, done }: { network: ManagementNetwork; done(): void }) {
   const { data, error, refetch } = useQuery(gearQuery(useSettingsApi(), network.id));
   const [shown, setShown] = useState<GearList>();
+  const [finished, setFinished] = useState<("v3" | "v2c")[]>([]);
+  // Whoever has pressed has changed the list, so that's no news while they read what came of it.
+  const [pressed, setPressed] = useState(false);
   if (!data) return error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : <p role="status">Loading what was found…</p>;
   // The first answer stays until somebody asks for the newer one.
   if (!shown) setShown(data);
   const found = shown ?? data;
-  const fresh = toChoose(data).filter((g) => !found.all.some((s) => s.addresses[0] === g.addresses[0])).length;
-  return <Chooser network={network} found={found} newer={keys(data) !== keys(found)} fresh={fresh} renew={() => setShown(data)} done={done} />;
+  const fresh = [...new Set([...toChoose(data), ...v2cCandidates(data)])].filter((g) => !found.all.some((s) => s.addresses[0] === g.addresses[0])).length;
+  const newer = !pressed && keys(data) !== keys(found) && (
+    <div className="press__newer" role="status">
+      <p>{fresh > 0 ? `${counted(fresh, "more device")} turned up since you opened this.` : "Something has changed since you opened this."} What you've ticked or unticked stays so, except on a device that has changed.</p>
+      <button className="word" type="button" onClick={() => setShown(data)}>
+        Show the list as it is now
+      </button>
+    </div>
+  );
+  const [v3, v2c] = [!finished.includes("v3") && forV3(found), !finished.includes("v2c") && v2cCandidates(found).length > 0];
+  // Somebody has just added a community string, or something has fallen silent. Nothing gets into a list that somebody is reading.
+  const more = v2c || pressed || finished.includes("v2c") ? 0 : v2cCandidates(data).length;
+  const finish = (one: "v3" | "v2c", other: boolean) => {
+    if (!other) return done();
+    // The other one stays, about what's there by now.
+    setFinished([...finished, one]);
+    setPressed(false);
+    setShown(undefined);
+  };
+  return (
+    <div className="press__both">
+      {found.seesLittle && (
+        <p className="press__little">
+          <strong className="entry__alarm">Something may be missing here.</strong> <Sentence text={found.seesLittle} />
+        </p>
+      )}
+      {(v3 || !v2c) && <Chooser network={network} found={found} newer={newer} renew={() => { setPressed(false); setShown(data); }} pressing={setPressed} done={() => finish("v3", v2c)} />}
+      {v2c ? <V2cPress network={network} found={found} newer={!v3 && newer} pressing={setPressed} done={() => finish("v2c", v3)} /> : <OnlyV2c network={network} found={found} />}
+      {more > 0 && (
+        <section className="press__old" aria-labelledby="press-more">
+          <h3 id="press-more">{more === 1 ? "One device can be read over SNMPv2c" : `${more.toLocaleString("en")} devices can be read over SNMPv2c`}</h3>
+          <p>The list above is from before that. What you've ticked or unticked stays so.</p>
+          <div>
+            <button className="button" type="button" onClick={() => setShown(data)}>
+              {more === 1 ? "Look at it" : "Choose which to read"}
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Many can't do better than SNMPv2c. Without a login for that, there'd be nothing to do about them here. */
+function OnlyV2c({ network, found }: { network: ManagementNetwork; found: GearList }) {
+  const silent = found.all.filter(neverTried).length;
+  const { buttons, panel } = usePanels([{ name: "Add a community string", panel: (close) => <AddString network={network} close={close} /> }], "", null, "button");
+  if (silent === 0 || network.logins.length > found.goesOn.logins.length) return null;
+  return (
+    <section className="press__old" aria-labelledby="press-old">
+      <h3 id="press-old">{silent === 1 ? "One hasn't answered" : `${silent} haven't answered`} over SNMPv3</h3>
+      <p>Maybe SNMP is off there. But if {silent === 1 ? "it's older and only takes" : "they're older and only take"} SNMPv2c, give this network the community string, and choose here which of them get it.</p>
+      <div>{buttons}</div>
+      {panel}
+    </section>
+  );
+}
+
+function AddString({ network, close }: { network: ManagementNetwork; close: () => void }) {
+  const createLogin = useChange((api, name: string, community: string) => api.createLogin(name, { version: "v2c", community, byVrf: {} }));
+  const update = useChange((api, loginId: string) => api.updateManagementNetwork(network.id, { ...network.settings, loginIds: [...network.settings.loginIds, loginId] }));
+  return (
+    <Form
+      action="Add the community string"
+      busyAction="Adding it…"
+      onCancel={close}
+      submit={async (field) => {
+        await update((await createLogin(field("name").trim(), field("community"))).id);
+        close();
+      }}
+    >
+      <TextField label="What to call it here" name="name" placeholder="Older switches" maxLength={100} autoFocus required />
+      <NewSecretField label="Community string" name="community" hint="One that can only read. Nobody gets it before you've chosen them." required />
+    </Form>
+  );
 }
 
 interface ChooserProps {
   network: ManagementNetwork;
   found: GearList;
-  newer: boolean;
-  fresh: number;
+  /** Says that there's a newer list, if there is one. */
+  newer: ReactNode;
   renew(): void;
+  /** Says whether it was pressed, before the list changes because of it. */
+  pressing(pressed: boolean): void;
   done(): void;
 }
 
@@ -89,10 +180,12 @@ interface Said {
   state: Gear["state"];
 }
 
-function Chooser({ network, found, newer, fresh, renew, done }: ChooserProps) {
+function Chooser({ network, found, newer, renew, pressing, done }: ChooserProps) {
   const queries = useQueryClient();
   const read = useChange((api, choices: GearChoice[], accepted: boolean, handOver: string[]) => api.readGear(network.id, found.revision, choices, [], accepted, handOver));
-  const all = toChoose(found);
+  // What an encrypted login didn't work on can have another try with one, and be read over SNMPv2c below.
+  const v2c = new Set<Gear>(v2cCandidates(found));
+  const all = toChoose(found).filter((g) => !v2c.has(g) || didntWork(g));
   const free = all.filter((g) => g.key !== "" && (g.group === "sure" || g.group === "maybe"));
   // Somebody has excluded one of its addresses, and so the whole device. Whoever ticks it takes that back for reading it.
   const excluded = free.filter((g) => g.state === "alone");
@@ -175,14 +268,7 @@ function Chooser({ network, found, newer, fresh, renew, done }: ChooserProps) {
         {free.length === 1 ? "This one was found" : free.length > 1 ? `These ${free.length} were found` : own.length > 0 ? `Let Panoptes look after ${own.length === 1 ? "this one" : `these ${own.length}`}` : first ? "Nothing was found yet" : "There's nothing to choose"}
       </p>
       {free.length === 0 && own.length === 0 && <p>The eye asks every address, and that takes a few minutes. In a large network, that can take half an hour. What announces itself over LLDP, CDP or EDP shows up here as well.</p>}
-      {newer && (
-        <div className="press__newer" role="status">
-          <p>{fresh > 0 ? `${counted(fresh, "more device")} turned up since you opened this.` : "Something has changed since you opened this."} What you've ticked or unticked stays so, except on a device that has changed.</p>
-          <button className="word" type="button" onClick={renew}>
-            Show the list as it is now
-          </button>
-        </div>
-      )}
+      {newer}
       {long && starts}
       <Form
         action={action}
@@ -190,11 +276,13 @@ function Chooser({ network, found, newer, fresh, renew, done }: ChooserProps) {
         disabled={!first && choices.length === 0 && h === 0}
         onCancel={first ? undefined : done}
         submit={async (field) => {
+          pressing(true);
           try {
             const answer = await read(choices, field("short") !== "", handing.map((g) => g.handOverKey));
             if (answer.changed.length > 0) setChanged(answer.changed);
             else done();
           } catch (err) {
+            pressing(false);
             // If somebody has changed the network, there's a newer list to look at.
             void queries.invalidateQueries({ queryKey: ["settings", "gear", network.id] });
             throw err;
@@ -385,6 +473,7 @@ function Row({ one }: { one: Gear }) {
       <span className="found__why">
         {marks.length > 0 && (why === "" || group === "sure") && state !== "alone" && `${capital(list(marks.map((m) => markWords[m])))}. `}
         <Sentence text={why} /> <Sentence text={help} />
+        {one.v2c?.cannot && state !== "waits" && <> Over SNMPv2c, it can't be read either: <Untrusted text={`${one.v2c.cannot}.`} /></>}
         {state === "left" && why === "" && "You left it out before."}
       </span>
     </span>

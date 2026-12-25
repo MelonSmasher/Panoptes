@@ -34,7 +34,7 @@ services:
       PANOPTES_ENROLL_TLS_KEY_FILE: /run/secrets/enrollment_key
       PANOPTES_ENROLL_CA_FILE: /run/secrets/ca_cert
       # What eyes are told. They reach NATS where the host publishes it.
-      PANOPTES_EYE_NATS_URLS: tls://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_NATS_PORT:-4222}
+      PANOPTES_EYE_NATS_URLS: ${PANOPTES_EYE_NATS_URLS:-tls://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_NATS_PORT:-4222}}
       PANOPTES_NATS_ACCOUNT_FILE: /run/panoptes/issuer/account
       PANOPTES_NATS_EYE_KEYS_FILE: /run/panoptes/issuer/eye.keys
       PANOPTES_NATS_WORKER_KEYS_FILE: /run/panoptes/issuer/worker.keys

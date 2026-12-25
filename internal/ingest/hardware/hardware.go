@@ -163,3 +163,10 @@ func Together(a, b Answer) (v Verdict, listed bool) {
 	}
 	return Another, false
 }
+
+// OneSwitch reports whether what's read at two addresses is one switch, where nobody has signed anything: by its hardware, or because each
+// lists the address of the other. Two VLANs are like that, and a management port. All that follows is that one of the addresses isn't asked.
+func OneSwitch(a, b Answer) bool {
+	v, listed := Together(a, b)
+	return v == Same || listed && a.Space == b.Space || Compare(a.Facts, b.Facts) == Same
+}

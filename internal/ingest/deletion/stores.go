@@ -281,6 +281,7 @@ var Stores = append([]Store{
 	stays("eye_addresses", "the addresses of an eye's own host", "ip"),
 	stays("alert_rule_ignored", "an address and a port that people told a rule to ignore", "ip"),
 	stays("infrastructure_devices", ofGear, "device_id", "infrastructure_device_id", "address"),
+	stays("infrastructure_unanswered_days", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_addresses", ofGear, "infrastructure_device_id", "ip"),
 	stays("infrastructure_default_routes", ofGear, "infrastructure_device_id", "next_hop"),
 	stays("infrastructure_former_addresses", ofGear, "infrastructure_device_id", "ip"),

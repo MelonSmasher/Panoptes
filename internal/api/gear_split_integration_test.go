@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 )
 
 // stackOf makes the device ap-1 a stack of these units, and part is what ingest writes down when only some are left.
@@ -283,5 +285,24 @@ func TestIntegrationAMACAloneHoldsNothingUpForGood(t *testing.T) {
 		y.shows("10.0.0.9")
 		y.tend()
 		y.read(test.what, "ap-1 10.0.0.1", "ap-1 (part) 10.0.0.1 by nobody")
+	}
+}
+
+// Whoever never wants a stack asked for what could restart it doesn't want that of a part either. That it's asked anyway was
+// about the whole stack, and took a password, so the part begins without it.
+func TestIntegrationAPartIsAskedAsCarefullyAsItsStack(t *testing.T) {
+	t.Parallel()
+	for said, want := range map[string]enrollv1.CarefulNeighbors{
+		"never": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_NEVER, "anyway": enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED,
+	} {
+		y := newStack(t)
+		y.exec(`UPDATE infrastructure_snmp SET careful_neighbors = $1`, said)
+		y.clock.advance(time.Hour)
+		y.leaves(1)
+		y.tend()
+		y.read("the part is read on", "ap-1 10.0.0.1 displaced", "ap-1 (part) 10.0.0.1")
+		if d := y.east.config().GetInfrastructureDevices(); len(d) != 1 || d[0].GetCarefulNeighbors() != want {
+			t.Errorf("the stack was asked %s, and the eye reads %v, want %v", said, d, want)
+		}
 	}
 }

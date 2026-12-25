@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -85,5 +86,18 @@ echo "/dev/sda1 9999999999 1 `+strconv.Itoa(tt.free)+` 99% /data"`)
 				}
 			}
 		})
+	}
+}
+
+// Eyes and workers begin with TLS, so that an ingress can tell who a connection is for. If NATS doesn't expect that, they still get in on
+// a port of its own, but not behind an ingress. The central services and older eyes wait for this long at each connection.
+func TestNATSLetsClientsBeginWithTLS(t *testing.T) {
+	t.Parallel()
+	found := regexp.MustCompile(`(?m)^  handshake_first: "([0-9a-z]+)"$`).FindStringSubmatch(read(t, "nats/nats-server.conf"))
+	if found == nil {
+		t.Fatal("nats-server.conf doesn't have it")
+	}
+	if wait, err := time.ParseDuration(found[1]); err != nil || wait < 50*time.Millisecond || wait > 500*time.Millisecond {
+		t.Errorf("it waits for %s, %v", found[1], err)
 	}
 }

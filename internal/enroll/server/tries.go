@@ -10,11 +10,6 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 )
 
-// GearReadsItself says whether gear in management networks can be read by itself, after a press. It's off for now, because
-// from there on, logins go out without anybody choosing the device. While it's off, nobody can press,
-// nothing is tried, and gear is only listed.
-const GearReadsItself = false
-
 // notInAFirstLook are the methods that a first look at a device leaves out. An eye that knows about first looks does that
 // anyway. An older one at least reads no more than this. Some of it can crash or restart a switch with an old version, and
 // nobody knows yet which one this has. Older eyes turn off EDP along with LLDP, and it's here so that it doesn't hang on that.

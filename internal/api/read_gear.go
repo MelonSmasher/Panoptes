@@ -87,25 +87,8 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 					return fmt.Errorf("ending a try: %w", err)
 				}
 			}
-			at, mac := f.at[0], f.mac
-			if f.trace != nil {
-				mac = "" // that's another one's, see about
-			}
-			if f.target.ip.IsValid() {
-				at = f.target.ip
-			}
-			// Whatever was said about its address when nobody knew its MAC address is over with this.
-			addresses := []string{}
-			for _, at := range f.at {
-				addresses = append(addresses, at.String())
-			}
-			if _, err := tx.Exec(ctx, `DELETE FROM gear_choices WHERE org_id = $1 AND management_network_id = $2 AND about = ANY ($3)`, who.orgID, id, addresses); err != nil {
-				return fmt.Errorf("saving what somebody wants read: %w", err)
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, engine_id, wanted, as_new, chosen_at, chosen_by, despite) VALUES ($1, $2, $3, $4, nullif($5, '')::macaddr, $6, $7, $8, $9, $10, $11)
-				ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET ip = EXCLUDED.ip, engine_id = EXCLUDED.engine_id, wanted = EXCLUDED.wanted, as_new = EXCLUDED.as_new, chosen_at = EXCLUDED.chosen_at, chosen_by = EXCLUDED.chosen_by, despite = EXCLUDED.despite`,
-				who.orgID, id, f.about(), at, mac, f.target.engine, wanted, asNew, s.now(), who.id, append([]netip.Addr{}, f.despite...)); err != nil {
-				return fmt.Errorf("saving what somebody wants read: %w", err)
+			if err := s.remember(ctx, tx, who.orgID, id, f, wanted, asNew, who.id); err != nil {
+				return err
 			}
 			return nil
 		}
@@ -201,4 +184,36 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 	}
 	s.log.InfoContext(ctx, "somebody has chosen which gear is read", "management_network", id, "read", resp.GetReading(), "by", who.id)
 	return connect.NewResponse(resp), nil
+}
+
+// remember saves what somebody has said about something in the list of a management network. Without wanted, it forgets what
+// was said before.
+func (s infrastructureService) remember(ctx context.Context, tx pgx.Tx, orgID, network string, f *find, wanted string, asNew bool, by string) error {
+	at, mac := f.at[0], f.mac
+	if f.trace != nil {
+		mac = "" // that's another one's, see about
+	}
+	if f.target.ip.IsValid() {
+		at = f.target.ip
+	}
+	// Whatever was said about its address when nobody knew its MAC address is over with this.
+	about := []string{}
+	for _, at := range f.at {
+		about = append(about, at.String())
+	}
+	if wanted == "" {
+		about = append(about, f.about())
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM gear_choices WHERE org_id = $1 AND management_network_id = $2 AND about = ANY ($3)`, orgID, network, about); err != nil {
+		return fmt.Errorf("saving what somebody wants read: %w", err)
+	}
+	if wanted == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, engine_id, wanted, as_new, chosen_at, chosen_by, despite) VALUES ($1, $2, $3, $4, nullif($5, '')::macaddr, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET ip = EXCLUDED.ip, engine_id = EXCLUDED.engine_id, wanted = EXCLUDED.wanted, as_new = EXCLUDED.as_new, chosen_at = EXCLUDED.chosen_at, chosen_by = EXCLUDED.chosen_by, despite = EXCLUDED.despite`,
+		orgID, network, f.about(), at, mac, f.target.engine, wanted, asNew, s.now(), by, append([]netip.Addr{}, f.despite...)); err != nil {
+		return fmt.Errorf("saving what somebody wants read: %w", err)
+	}
+	return nil
 }

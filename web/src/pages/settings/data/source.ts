@@ -68,7 +68,12 @@ export const gearQuery = (api: SettingsApi, id: string) =>
     queryKey: ["settings", "gear", id],
     queryFn: ({ signal }) => api.gear(id, signal),
     // Somebody who has just pressed wants to see how it goes, and somebody who's about to waits for the first ones.
-    refetchInterval: ({ state: { data } }) => (data?.canRead && (!data.goesOn.since || data.all.some((g) => g.state === "trying")) ? eyesRefresh : 60_000),
+    // With SNMPv2c only, that's until somebody has left something out, because nothing goes on by itself there.
+    refetchInterval: ({ state: { data } }) => {
+      if (!data) return 60_000;
+      const soon = data.canRead ? !data.goesOn.since || data.all.some((g) => g.state === "trying") : data.all.some((g) => g.v2c) && !data.all.some((g) => g.state === "left");
+      return soon ? eyesRefresh : 60_000;
+    },
   });
 
 export const workersQuery = (api: SettingsApi) => ({ ...partQuery(api, "workers"), refetchInterval: eyesRefresh });

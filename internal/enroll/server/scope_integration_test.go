@@ -164,7 +164,11 @@ func TestIntegrationWhereEyesAskForEngines(t *testing.T) {
 	if len(got.GetEngineDiscoveries()) != 0 {
 		t.Errorf("whoever named it was told that nothing is sent, and it's told to ask in %v", got.GetEngineDiscoveries())
 	}
-	got = told(`UPDATE management_networks SET asks = true`)
+	if got = told(`UPDATE management_networks SET asks = true`); len(got.GetEngineDiscoveries()) != 0 {
+		t.Errorf("it has no login for SNMPv3, and the eye is told to ask in %v", got.GetEngineDiscoveries())
+	}
+	told(`INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')`)
+	got = told(`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'mine', 'l', 0), ('acme', 'not-mine', 'l', 0)`)
 	want := []*enrollv1.EngineDiscovery{{DiscoveryId: "mine", SiteId: "lab", AddressSpaceId: "dmz", Prefix: &envelopev1.IpPrefix{NetworkIp: []byte{192, 0, 2, 0}, Length: 24}}}
 	if diff := cmp.Diff(want, got.GetEngineDiscoveries(), protocmp.Transform()); diff != "" {
 		t.Errorf("where it asks (-want +got):\n%s", diff)

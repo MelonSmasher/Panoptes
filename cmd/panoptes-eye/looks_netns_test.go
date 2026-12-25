@@ -53,6 +53,13 @@ func TestNetnsTwoEyesAskSomebodyNew(t *testing.T) {
 		if _, err := tx.Exec(t.Context(), `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'gear', $1), ('acme', 'gear', $2)`, east, west); err != nil {
 			return err
 		}
+		// Without a login for SNMPv3, nobody asks.
+		if _, err := tx.Exec(t.Context(), `INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'gear', 'l', 0)`); err != nil {
+			return err
+		}
 		for _, eye := range []string{east, west} {
 			if _, err := l.Configs.Write(t.Context(), tx, "acme", eye, 0); err != nil {
 				return err

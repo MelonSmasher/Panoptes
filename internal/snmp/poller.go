@@ -644,7 +644,7 @@ func (d *polled) readDue(ctx context.Context) {
 		fresh := newLimits(d.device.MaxRepetitions)
 		fresh.enterprise, fresh.enterpriseSet = d.enterprise, d.enterpriseSet
 		if l := d.limits; l != nil {
-			fresh.exos, fresh.ios = l.exos, l.ios
+			fresh.exos, fresh.ios, fresh.told, fresh.toldAt = l.exos, l.ios, l.told, l.toldAt
 			fresh.uptime, fresh.uptimeAt, fresh.repeated, fresh.numbered = l.uptime, l.uptimeAt, l.repeated, l.numbered
 			if l.most < fresh.most {
 				more, fresh.repetitions, fresh.most = fresh.most, l.repetitions, l.most
@@ -913,12 +913,13 @@ func (d *polled) interfacesFirst(m envelopev1.Method) {
 	defer d.mu.Unlock()
 	d.jobs[m].since, d.jobs[m].again = time.Time{}, false
 	d.numbered, d.tries = false, 0
+	d.limits.forgetVersion() // so what it is comes first
 	due := time.Now()
 	if d.restarts++; d.restarts > 2 {
 		due = due.Add(min(firstRetry<<min(d.restarts-3, 10), maxFDBInterval))
 		d.jobs[m].due = due
 	}
-	for _, m := range []envelopev1.Method{envelopev1.Method_METHOD_SNMP_INTERFACES, envelopev1.Method_METHOD_SNMP_LLDP, envelopev1.Method_METHOD_SNMP_CDP, envelopev1.Method_METHOD_SNMP_EDP} {
+	for _, m := range []envelopev1.Method{envelopev1.Method_METHOD_SNMP_SYSTEM, envelopev1.Method_METHOD_SNMP_INTERFACES, envelopev1.Method_METHOD_SNMP_LLDP, envelopev1.Method_METHOD_SNMP_CDP, envelopev1.Method_METHOD_SNMP_EDP} {
 		if j := d.jobs[m]; j != nil {
 			j.due = latest(due, j.hold)
 		}

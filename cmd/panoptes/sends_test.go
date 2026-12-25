@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -133,6 +134,10 @@ func TestTheCentralServicesSendNothingIntoTheNetwork(t *testing.T) {
 	t.Parallel()
 	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", `{{if not .Standard}}{{.ImportPath}}|{{.Dir}}|{{join .GoFiles " "}}{{end}}`, ".").Output()
 	if err != nil {
+		var ended *exec.ExitError
+		if errors.As(err, &ended) {
+			t.Fatalf("listing what the program is built from: %v: %s", err, ended.Stderr)
+		}
 		t.Fatalf("listing what the program is built from: %v", err)
 	}
 	ours, able := 0, map[string]bool{}

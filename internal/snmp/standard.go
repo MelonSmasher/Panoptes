@@ -192,6 +192,12 @@ func readSystem(_ profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	if r.session != nil && r.session.limits != nil && rows.SysDescr != nil {
 		r.session.limits.exos = exosVersionOf(r.enterprise(), rows.GetSysDescr())
 		r.session.limits.ios = iosVersionOf(r.enterprise(), rows.GetSysDescr())
+		r.session.limits.toldAt = time.Time{}
+		if r.session.limits.exos != nil || r.session.limits.ios.is {
+			// By this, it's known later whether it's still the one that has said so. It isn't in the question above, because
+			// some devices can't answer more at once than that.
+			r.minor(func() { r.session.limits.isAnother(r.scalars(system, sysUpTime)[0]) })
+		}
 	}
 	if missing == len(got) && !r.over() && len(r.broken) == 0 {
 		r.unsupported(system)

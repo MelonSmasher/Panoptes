@@ -44,6 +44,9 @@ func readLLDP(p profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 		r.notes, r.session.left = append(r.notes, why), true
 		return
 	}
+	if v := r.session.limits.ios; v != nil && v.is && r.session.device.Careful != CarefulAnyway && !r.stillTheSame() {
+		return
+	}
 
 	order, ok := r.lldpNeighbors()
 	unswapCapabilities(order)

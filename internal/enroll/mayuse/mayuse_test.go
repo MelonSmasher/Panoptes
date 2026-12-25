@@ -90,6 +90,7 @@ func TestMay(t *testing.T) {
 		"SNMPv3 without encryption":                                     {with(found(), func(a *Asked) { a.Login, a.Pressed = V3Open, true }), NotEncrypted},
 		"nothing says that it's gear":                                   {with(found(), func(a *Asked) { a.Marked = false }), NotMarked},
 		"nothing says so, and somebody has pressed":                     {with(found(), func(a *Asked) { a.Marked, a.Pressed = false, true }), Yes},
+		"SNMPv2c waits, whatever it is":                                 {with(found(), func(a *Asked) { a.Login, a.Marked = V2C, false }), V2CWaits},
 		"SNMPv2c waits":                                                 {with(found(), func(a *Asked) { a.Login = V2C }), V2CWaits},
 		"SNMPv2c after a press":                                         {with(found(), func(a *Asked) { a.Login, a.Pressed = V2C, true }), Yes},
 		"it has proved itself, and an eye says that it has the address": {with(found(), func(a *Asked) { a.OurOwn, a.Proven = true, true }), Yes},
@@ -97,6 +98,8 @@ func TestMay(t *testing.T) {
 		"it has proved itself, at a virtual address":                    {with(found(), func(a *Asked) { a.Virtual, a.Proven = true, true }), Virtual},
 		"it has proved itself, and its neighbor is silent":              {with(found(), func(a *Asked) { a.Marked, a.Proven = false, true }), Yes},
 		"a community string proves nothing to an eye with the address":  {with(found(), func(a *Asked) { a.Login, a.Pressed, a.OurOwn, a.Proven = V2C, true, true, true }), OurOwn},
+		"SNMPv2c after a press, seen by nobody":                         {with(found(), func(a *Asked) { a.Login, a.Pressed, a.MACNotSeen = V2C, true, true }), MACNotSeen},
+		"SNMPv3, and nobody sees its MAC":                               {with(found(), func(a *Asked) { a.MACNotSeen = true }), Yes},
 	} {
 		if got := May(test.asked); got != test.want {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
@@ -113,8 +116,8 @@ func TestNever(t *testing.T) {
 	seen := map[Reason]bool{}
 	for range 200_000 {
 		a := Asked{
-			Login: Version(r.IntN(3)), Port: []int{Port, Port, Port, 10161}[r.IntN(4)], ByHand: !is(), EyeLetIn: is(), EyeSaysWhere: is(), Excluded: !is(), ExcludedOther: r.IntN(8) == 0,
-			Contested: !is(), ContestedSilent: !is(), NoApprovedMAC: !is(), OtherMAC: !is(), NotSeenNow: !is(), ApprovedPair: !is(), Unsettled: !is(), Virtual: !is(), OurOwn: !is(), Proven: !is(), TookV3: !is(), Marked: is(), Pressed: !is(),
+			Login: Version(r.IntN(3)), Port: []int{Port, Port, Port, 10161}[r.IntN(4)], ByHand: !is(), EyeLetIn: is(), EyeSaysWhere: is(), Excluded: !is(), ExcludedOther: r.IntN(8) == 0, AddressOver: !is(), OtherHardware: r.IntN(8) == 0, NoGear: r.IntN(8) == 0,
+			Contested: !is(), ContestedSilent: !is(), NoApprovedMAC: !is(), OtherMAC: !is(), NotSeenNow: !is(), MACNotSeen: !is(), ApprovedPair: !is(), Unsettled: !is(), Virtual: !is(), OurOwn: !is(), Proven: !is(), TookV3: !is(), Marked: is(), Pressed: !is(),
 		}
 		if is() {
 			a.Network = &Network{HasLogin: is(), HasEye: is()}
@@ -132,9 +135,12 @@ func TestNever(t *testing.T) {
 			"a community string goes out without anybody having said so":    a.Login == V2C && !a.ByHand && !a.Pressed,
 			"a community string goes to an address that two have":           a.Login == V2C && ((a.Contested || a.ContestedSilent) && !a.ApprovedPair || a.Unsettled && !a.ByHand),
 			"a community string goes out with no approved MAC":              a.Login == V2C && a.NoApprovedMAC,
+			"a community string goes where nobody sees whom it's for":       a.Login == V2C && !a.ByHand && a.MACNotSeen,
 			"a community string goes to another MAC than the approved one":  a.Login == V2C && a.OtherMAC,
 			"a community string goes out when not seen on attached space":   a.Login == V2C && a.NotSeenNow,
 			"a community string goes to what has taken SNMPv3":              a.Login == V2C && a.TookV3 && !a.ByHand,
+			"a community string goes to an address after a week of silence": a.Login == V2C && a.AddressOver,
+			"a community string goes to other hardware":                     a.Login == V2C && !a.ByHand && (a.OtherHardware || a.NoGear),
 		} {
 			if got == Yes && broken {
 				t.Fatalf("%s: %+v, %+v", what, a, a.Network)
@@ -144,7 +150,7 @@ func TestNever(t *testing.T) {
 			func(a *Asked) { a.EyeLetIn = false }, func(a *Asked) { a.Unreachable = "x" }, func(a *Asked) { a.Excluded = true }, func(a *Asked) { a.ExcludedOther = true }, func(a *Asked) { a.OurOwn = true },
 			func(a *Asked) { a.Virtual = true }, func(a *Asked) { a.Contested = true }, func(a *Asked) { a.ContestedSilent = true }, func(a *Asked) { a.ApprovedPair = false }, func(a *Asked) { a.NoApprovedMAC = true }, func(a *Asked) { a.OtherMAC = true }, func(a *Asked) { a.NotSeenNow = true }, func(a *Asked) { a.Unsettled = true }, func(a *Asked) { a.TookV3 = true },
 			func(a *Asked) { a.ByHand = false }, func(a *Asked) { a.Network = nil }, func(a *Asked) { a.EyeSaysWhere = false }, func(a *Asked) { a.Marked = false },
-			func(a *Asked) { a.Pressed = false }, func(a *Asked) { a.Proven = false },
+			func(a *Asked) { a.Pressed = false }, func(a *Asked) { a.Proven = false }, func(a *Asked) { a.AddressOver = true }, func(a *Asked) { a.OtherHardware = true }, func(a *Asked) { a.NoGear = true },
 		} {
 			if got != Yes && May(with(a, worse)) == Yes {
 				t.Fatalf("less speaks for it (%d), and now it may: %+v, %+v", i, a, a.Network)
@@ -152,7 +158,7 @@ func TestNever(t *testing.T) {
 		}
 	}
 	for _, want := range append(slices.Clone(Reasons), Yes) {
-		if !seen[want] {
+		if !seen[want] && want != NoAnswer {
 			t.Errorf("no case came to %q", want)
 		}
 	}

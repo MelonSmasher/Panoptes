@@ -119,9 +119,11 @@ type Config struct {
 	// Outbound is what connections to a directory go through, and to a provider from the page. Without it, there are none.
 	Outbound *outbound.Guard
 
-	// ReadsGear lets administrators have gear in a management network read, and from then on by itself. See
-	// server.GearReadsItself, which is what it is outside of tests.
+	// ReadsGear lets administrators have gear in a management network read, and from then on by itself. While it's off, nobody can
+	// press, nothing is tried, and gear is only listed.
 	ReadsGear bool
+	// FirstLooks is how many devices at once are sent a community string that a network sends by itself, before they've answered. Default 4.
+	FirstLooks int
 
 	// Version is what this version of Panoptes is called, and Revision its commit, if that's known.
 	Version, Revision string
@@ -213,6 +215,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.WindowDays <= 0 {
 		cfg.WindowDays = 30
+	}
+	if cfg.FirstLooks <= 0 {
+		cfg.FirstLooks = defaultFirstLooks
 	}
 	if cfg.WaitingAfter <= 0 {
 		cfg.WaitingAfter = defaultWaitingAfter

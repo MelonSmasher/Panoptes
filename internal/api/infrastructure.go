@@ -61,11 +61,18 @@ var (
 // uniqueLocal is IPv6's private address space (RFC 4193).
 var uniqueLocal = netip.MustParsePrefix("fc00::/7")
 
+// carefulAnyway is for neighbors that are asked for even where that can harm the device. See internal/snmp/careful.go.
+const (
+	carefulAnyway = "anyway"
+	askingAnyway  = "asking a switch for something that can restart it"
+)
+
 type infrastructureService struct{ *Server }
 
 // infrastructure is a switch or router as the database has it, without its credentials.
 type infrastructure struct {
 	id, name, site, space, eye, profile string
+	careful                             string // "", anyway or never
 	address                             netip.Addr
 	port                                int
 	vrfs                                []*apiv1.InfrastructureSettings_Vrf
@@ -97,6 +104,9 @@ func checkInfrastructure(s *apiv1.InfrastructureSettings) (d infrastructure, err
 	d.site, d.space, d.eye, d.profile = s.GetSiteId(), s.GetAddressSpaceId(), s.GetPollerEyeId(), or(s.GetProfile(), "auto")
 	if snmpProfiles[d.profile] == 0 {
 		return bad("there's no profile %q, only %s", d.profile, names(snmpProfiles))
+	}
+	if d.careful = s.GetCarefulNeighbors(); d.careful != "" && d.careful != carefulAnyway && d.careful != "never" {
+		return bad("neighbors that it can be risky to ask for are asked for %s, never, or if it's empty, where that's safe", carefulAnyway)
 	}
 	if len(s.GetVrfs()) > maxVRFs {
 		return bad("a router can have up to %d VRFs here", maxVRFs)
@@ -405,9 +415,9 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 
 	if a == nil {
 		_, err = tx.Exec(ctx, `
-			UPDATE infrastructure_snmp SET port = $3, profile = $4, topology_every = $5, fdb_every = $6, neighbors_every = $7
+			UPDATE infrastructure_snmp SET port = $3, profile = $4, topology_every = $5, fdb_every = $6, neighbors_every = $7, careful_neighbors = $8
 			WHERE org_id = $1 AND infrastructure_device_id = $2`,
-			orgID, d.id, d.port, d.profile, orNull(d.topology), orNull(d.fdb), orNull(d.neighbors))
+			orgID, d.id, d.port, d.profile, orNull(d.topology), orNull(d.fdb), orNull(d.neighbors), d.careful)
 	} else {
 		var sealed, copied []byte
 		if sealed, err = s.access.SealCredentials(a.credentials, orgID, d.id); err != nil {
@@ -424,8 +434,8 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, port, profile, topology_every, fdb_every, neighbors_every,
-				credentials, version, username, auth_protocol, priv_protocol, login_id, login_copy, approved_macs)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''), $14, coalesce($15::macaddr[], '{}'::macaddr[]))
+				credentials, version, username, auth_protocol, priv_protocol, login_id, login_copy, approved_macs, careful_neighbors)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''), $14, coalesce($15::macaddr[], '{}'::macaddr[]), $16)
 			ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET port = EXCLUDED.port, profile = EXCLUDED.profile,
 				topology_every = EXCLUDED.topology_every, fdb_every = EXCLUDED.fdb_every, neighbors_every = EXCLUDED.neighbors_every,
 				credentials = EXCLUDED.credentials, version = EXCLUDED.version, username = EXCLUDED.username,
@@ -434,8 +444,9 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 					WHEN EXCLUDED.version <> 'v2c' THEN '{}'::macaddr[]
 					WHEN infrastructure_snmp.version <> 'v2c' AND cardinality(infrastructure_snmp.approved_macs) = 0 THEN EXCLUDED.approved_macs
 					ELSE infrastructure_snmp.approved_macs
-				END`,
-			orgID, d.id, d.port, d.profile, orNull(d.topology), orNull(d.fdb), orNull(d.neighbors), sealed, a.version, a.username, a.auth, a.priv, a.login, copied, approved)
+				END,
+				careful_neighbors = EXCLUDED.careful_neighbors`,
+			orgID, d.id, d.port, d.profile, orNull(d.topology), orNull(d.fdb), orNull(d.neighbors), sealed, a.version, a.username, a.auth, a.priv, a.login, copied, approved, d.careful)
 	}
 	if err != nil {
 		return fmt.Errorf("saving how to read a device: %w", err)
@@ -517,7 +528,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 			(family(d.address) = 4 AND EXISTS (SELECT 1 FROM ranges r
 				WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address)),
 			i.version, coalesce(i.username, ''), coalesce(i.auth_protocol, ''), coalesce(i.priv_protocol, ''), l.login_id, l.name,
-			coalesce(i.port, $3), coalesce(i.profile, 'auto'), `+minutes(`topology_every`)+`, `+minutes(`fdb_every`)+`, `+minutes(`neighbors_every`)+`
+			coalesce(i.port, $3), coalesce(i.profile, 'auto'), `+minutes(`topology_every`)+`, `+minutes(`fdb_every`)+`, `+minutes(`neighbors_every`)+`, coalesce(i.careful_neighbors, '')
 		FROM infrastructure_devices d
 		JOIN sites s ON s.org_id = d.org_id AND s.site_id = d.site_id
 		JOIN address_spaces a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id
@@ -544,7 +555,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		a := &apiv1.InfrastructureDevice_Access{}
 		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &displacedAt, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
-			&version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes); err != nil {
+			&version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors); err != nil {
 			return nil, err
 		}
 		d.OutOfServiceAt = timestamp(outAt)
@@ -810,6 +821,9 @@ func (s infrastructureService) CreateInfrastructureDevice(ctx context.Context, r
 		if err := s.asksIf(ctx, a.login != "" && d.eye != "", sendingLogin); err != nil {
 			return err
 		}
+		if err := s.asksIf(ctx, d.careful == carefulAnyway, askingAnyway); err != nil {
+			return err
+		}
 		if err := s.useLogin(ctx, tx, who.orgID, a); err != nil {
 			return err
 		}
@@ -906,7 +920,11 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 			why = sayingItsTheSame
 		}
 		stored := a == nil || a.login != ""
-		if err := s.asksIf(ctx, says || stored && d.eye != "" && (old.GetPoller().GetId() != d.eye || elsewhere || a != nil && a.login != login), why); err != nil {
+		another := old.GetPoller().GetId() != d.eye || elsewhere || a != nil && a.login != login
+		if err := s.asksIf(ctx, says || stored && d.eye != "" && another, why); err != nil {
+			return err
+		}
+		if err := s.asksIf(ctx, d.careful == carefulAnyway && was.GetCarefulNeighbors() != carefulAnyway, askingAnyway); err != nil {
 			return err
 		}
 		if err := s.useLogin(ctx, tx, who.orgID, a); err != nil {
@@ -939,8 +957,8 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 				return fmt.Errorf("resetting the approved MACs of a device: %w", err)
 			}
 		}
-		if elsewhere || a != nil || says || old.GetPoller().GetId() != d.eye {
-			// Somebody has set just this, so it isn't up to its management network any more, and it's where they say.
+		if another || says || !stored {
+			// Somebody has set just this, with the password or with credentials that they know, so it isn't up to its management network any more, and it's where they say.
 			if err := d.setByHand(ctx, tx, who.orgID); err != nil {
 				return err
 			}
@@ -987,6 +1005,10 @@ func (d *infrastructure) setByHand(ctx context.Context, tx pgx.Tx, orgID string)
 	// network's login for that from the eye.
 	if _, err := tx.Exec(ctx, `UPDATE gear_tries SET state = 'dropped', why = 'somebody has changed how it''s read meanwhile', ended_at = greatest(now(), made_at) WHERE org_id = $1 AND hand_over = $2 AND state = 'trying'`, orgID, d.id); err != nil {
 		return fmt.Errorf("ending a hand-over: %w", err)
+	}
+	// Nor does anybody settle any more what it is.
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET first_look = false, sent_by_itself = false, stopped_by_itself = '' WHERE org_id = $1 AND infrastructure_device_id = $2 AND sent_by_itself`, orgID, d.id); err != nil {
+		return fmt.Errorf("ending a first look: %w", err)
 	}
 	return nil
 }
@@ -1197,8 +1219,14 @@ func (s infrastructureService) ApproveInfrastructureMac(ctx context.Context, req
 		if len(old.GetApprovedMacs()) >= maxApprovedMACs {
 			return refuse(connect.CodeFailedPrecondition, "a switch can have at most %d approved MAC addresses; remove an old one first", maxApprovedMACs)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = array_append(approved_macs, $3::macaddr) WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id, norm); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = array_append(approved_macs, $3::macaddr), stopped_by_itself = '',
+				pressed_attached = EXISTS (SELECT 1 FROM infrastructure_devices d JOIN ranges r ON r.org_id = d.org_id AND r.eye_id = d.poller_eye_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address
+					WHERE d.org_id = $1 AND d.infrastructure_device_id = $2)
+			WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id, norm); err != nil {
 			return fmt.Errorf("approving a device's MAC address: %w", err)
+		}
+		if err := otherIsWanted(ctx, tx, who.orgID, id); err != nil {
+			return err
 		}
 		if err := s.tellPollers(ctx, tx, who.orgID, old.GetPoller().GetId()); err != nil {
 			return err

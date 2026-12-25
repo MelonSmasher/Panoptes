@@ -40,8 +40,7 @@ test("three steps lead to the list, no network is chosen beforehand, and nothing
 
   const login = await step(/^Which login do they take/);
   await user.selectOptions(within(login).getByLabelText("What are they?"), "Cisco, with IOS or IOS-XE");
-  // An encrypted login only: SNMPv2c takes a word for each device.
-  expect(within(login).queryByRole("radio", { name: /SNMPv2c/ })).toBeNull();
+  expect((within(login).getByRole("radio", { name: "SNMPv3" }) as HTMLInputElement).checked).toBe(true);
   await user.type(within(login).getByLabelText("What to call it here"), "Office switches");
   await user.clear(within(login).getByLabelText("User"));
   await user.type(within(login).getByLabelText("User"), "reader");

@@ -520,6 +520,9 @@ func (r *run) record(ctx context.Context, tx pgx.Tx, n *network) error {
 		r.header.GetComplete(), problem, okStarted, okFinished, r.skipped(), r.header.GetIpSweepRun().GetBlanketResponder()); err != nil {
 		return fmt.Errorf("ingest: recording the coverage: %w", err)
 	}
+	if kind == "device" {
+		return r.noteUnanswered(ctx, tx, target)
+	}
 	return nil
 }
 

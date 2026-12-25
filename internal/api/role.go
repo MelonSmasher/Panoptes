@@ -96,7 +96,7 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 	addr := s.String("API_ADDR", ":8080")
 	certPEM, keyPEM := s.String("API_TLS_CERT", ""), s.String("API_TLS_KEY", "")
 	web := s.String("WEB_DIR", "")
-	cfg := Config{ReadsGear: server.GearReadsItself, Version: version, Revision: revision, SetupCode: s.String("SETUP_CODE", ""), WindowDays: s.Int("SEARCH_WINDOW_DAYS", 30), ExportLimit: s.Int("EXPORT_DEVICES", defaultExportLimit), TrendsKeptDays: s.Int("TRENDS_KEPT_DAYS", defaultTrendsKept), VNCPictures: s.On("VNC_PICTURES"), CameraPictures: s.On("CAMERA_PICTURES"), Log: env.Log}
+	cfg := Config{ReadsGear: s.On("GEAR_READS_ITSELF"), FirstLooks: s.Int("GEAR_FIRST_LOOKS", defaultFirstLooks), Version: version, Revision: revision, SetupCode: s.String("SETUP_CODE", ""), WindowDays: s.Int("SEARCH_WINDOW_DAYS", 30), ExportLimit: s.Int("EXPORT_DEVICES", defaultExportLimit), TrendsKeptDays: s.Int("TRENDS_KEPT_DAYS", defaultTrendsKept), VNCPictures: s.On("VNC_PICTURES"), CameraPictures: s.On("CAMERA_PICTURES"), Log: env.Log}
 	caPEM := s.String("ENROLL_CA", "")
 	cfg.EnrollURL = s.String("ENROLL_URL", "")
 	cfg.WaitingAfter = s.Duration("WAITING_AFTER", defaultWaitingAfter)

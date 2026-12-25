@@ -11,8 +11,9 @@ import { Ago } from "../../search/parts/Ago";
 import { gearQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Gear, GearList, GearState, ManagementNetwork, Named } from "../data/types";
 import { Places } from "./Places";
-import { byHand, calledGear, DontFit, neverTried, Sentence, ShortLogins } from "./Press";
+import { byHand, calledGear, canChoose, DontFit, neverTried, Sentence, ShortLogins } from "./Press";
 import { AddSwitch, blank } from "./SwitchForm";
+import { v2cCandidates } from "./V2cPress";
 import "./managed.css";
 
 /** What somebody can do something about comes first, and what's done last. */
@@ -35,11 +36,19 @@ export const useReadsGear = () => useQuery(partQuery(useSettingsApi(), "readsGea
 /** Besides once a day. It's only so where gear is read. */
 export const askedSooner = "Devices that are new or come back, and switches that haven't been read for an hour, are asked sooner: at most six more times a day by each eye.";
 
-/** One that somebody could have read all the same is left alone because of an exclusion. */
-const groupOf = (g: Gear) => (neverTried(g) ? "alone" : g.state === "alone" && g.key !== "" ? "excluded" : g.state);
+/** What hasn't answered over SNMPv3 hasn't failed. If it could be read over SNMPv2c, it waits for somebody to say so. */
+function groupOf(g: Gear, v2c: Set<Gear>): GearState | "excluded" {
+  if (!neverTried(g) && g.state !== "alone") return g.state;
+  if (v2c.has(g)) return "waits";
+  // One that somebody could have read all the same is left alone because of an exclusion.
+  return g.state === "alone" && g.key !== "" ? "excluded" : "alone";
+}
 
 /** Of what's done, more than these are folded away. */
 const mostShown = 6;
+
+/** The same for what waits, if some of it can only be read over SNMPv2c: that can be a hundred, and they're chosen elsewhere. */
+const mostWaiting = 12;
 
 interface Props {
   network: ManagementNetwork;
@@ -52,6 +61,7 @@ interface Props {
 export function GearStates({ network, choose, Heading = "h3" }: Props) {
   const { data } = useQuery(gearQuery(useSettingsApi(), network.id));
   if (!data) return null;
+  const v2c = new Set<Gear>(v2cCandidates(data));
   const own = byHand(data).length;
   return (
     <div className="gear">
@@ -67,6 +77,7 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
         </section>
       )}
       {!data.canRead && data.cannotRead && <p><Sentence text={data.cannotRead} /></p>}
+      {data.seesLittle && <p><Sentence text={data.seesLittle} /></p>}
       {data.paused.map((paused) => (
         <Paused key={paused.login.id} network={network} data={data} paused={paused} />
       ))}
@@ -74,8 +85,13 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
         <p>Panoptes doesn't know of a switch, router or access point there yet. It lists one as soon as it announces itself over LLDP, CDP or EDP, or looks like one. If you know one, <Link to="/settings/switches/add">add a single one</Link>.</p>
       )}
       {groups.map(({ state, title, alarm, folded }) => {
-        const some = data.all.filter((g) => groupOf(g) === state);
+        const some = data.all.filter((g) => groupOf(g, v2c) === state);
         if (some.length === 0) return null;
+        const choice = (state === "waits" ? canChoose(data) : some.some((g) => v2c.has(g))) && (
+          <button className="word" type="button" onClick={choose}>
+            Choose which to read
+          </button>
+        );
         const rows = (
           <ul className="gear__list">
             {some.map((g) => (
@@ -83,23 +99,20 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
             ))}
           </ul>
         );
-        if (folded && some.length > mostShown) {
-          return (
+        if (some.length > (folded ? mostShown : state === "waits" && v2c.size > 0 ? mostWaiting : Infinity)) {
+          const all = (
             <details key={state} className="more">
               <summary>{title(some.length)}</summary>
               {rows}
             </details>
           );
+          return choice ? <div key={state} className="gear__head">{all}{choice}</div> : all;
         }
         return (
           <section key={state} aria-label={title(some.length)}>
             <div className="gear__head">
               <Heading className={alarm ? "gear__title entry__alarm" : "gear__title"}>{title(some.length)}</Heading>
-              {state === "waits" && data.canRead && (
-                <button className="word" type="button" onClick={choose}>
-                  Choose which to read
-                </button>
-              )}
+              {choice}
             </div>
             {rows}
           </section>
@@ -150,14 +163,14 @@ function sending(name: string, short: Named[], send: (accepted: boolean) => Prom
 const again: Partial<Record<GearState, string>> = { refused: "Try again", unreachable: "Try again", unclear: "It's a different device: read it", left: "Read it", alone: "Read it all the same" };
 
 function StateRow({ one, network, data }: { one: Gear; network: ManagementNetwork; data: GearList }) {
-  const { key, name, kind, addresses, deviceId, state, why, help, looksLike, triedBy, triedAddress, triedAt, nextTry } = one;
+  const { key, name, kind, addresses, deviceId, record, state, why, help, looksLike, triedBy, triedAddress, triedAt, nextTry } = one;
   const called = calledGear(one);
   const read = useChange((api, accepted: boolean) => api.readGear(network.id, data.revision, [{ key, read: true }], [], accepted, []));
   const problem = one.handOverProblem && `Panoptes can't look after it: ${one.handOverProblem}`;
   // Where the network's logins aren't sent, there's nothing to tick or to try again.
   const advice = data.canRead || one.record ? help : "";
   const actions: Action[] = [];
-  if (state === "waits" && !data.canRead) actions.push({ name: "Add", panel: (close) => <AddFound one={one} network={network} close={close} /> });
+  if (state === "waits" && !data.canRead && !record && !one.v2c) actions.push({ name: "Add", panel: (close) => <AddFound one={one} network={network} close={close} /> });
   const word = again[state];
   if (word && data.canRead && key !== "") {
     actions.push(

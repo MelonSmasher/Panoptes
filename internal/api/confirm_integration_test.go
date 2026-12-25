@@ -59,7 +59,7 @@ var asksForConfirmation = []string{
 	"SettingsService/CreateRange", "SettingsService/UpdateRange", "SettingsService/DeleteRange", "EyeService/RevokeEye",
 	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion",
 	"InfrastructureService/BringInfrastructureDeviceBack", "InfrastructureService/ApproveInfrastructureMac", "InfrastructureService/CreateManagementNetwork", "InfrastructureService/UpdateManagementNetwork",
-	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear",
+	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C",
 	"ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/UpdatePictureSettings",
 }
 
@@ -356,6 +356,7 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		} {
 			asks[changingLogin+", "+kind.name+" to "+what] = enter(a)
 		}
+		asks[askingAnyway+", with "+kind.name] = change(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.CarefulNeighbors = carefulAnyway })
 		asks["giving the login of a switch to another eye, a login of "+kind.name] = change(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
 	}
 	// Somebody else can have the address by the time that a switch comes back. Without an eye, nothing is sent.
@@ -370,6 +371,16 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 	asks[sendingLogin+", bringing a switch back"] = back("east", "10.0.0.30")
 	asks[sendingLogin+", approving a new MAC"] = func(b *browser) error {
 		_, err := b.infrastructure().ApproveInfrastructureMac(ctx, connect.NewRequest(&apiv1.ApproveInfrastructureMacRequest{InfrastructureDeviceId: s.ids["switch"], Mac: "00:00:5e:00:53:99"}))
+		return err
+	}
+	asks[openingManagement+", sending a community string by itself"] = func(b *browser) error {
+		_, err := b.infrastructure().UpdateManagementNetwork(ctx, connect.NewRequest(&apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: s.ids["oldgear"], Settings: &apiv1.ManagementNetworkSettings{
+			Cidr: "10.0.0.112/28", AddressSpaceId: "lan", LoginIds: []string{s.ids["login3"]}, EyeIds: []string{"east"}, ReadV2CByItself: true,
+		}}))
+		return err
+	}
+	asks[sendingLogin+", reading gear over SNMPv2c"] = func(b *browser) error {
+		_, err := b.infrastructure().ReadGearOverV2C(ctx, connect.NewRequest(&apiv1.ReadGearOverV2CRequest{ManagementNetworkId: s.ids["oldgear"], NetworkRevision: s.ids["oldrevision"], LoginId: s.ids["login3"], Choices: []*apiv1.ReadGearOverV2CRequest_Choice{{IpAddress: "10.0.0.120", Mac: "00:00:5e:00:53:01", EyeId: "east"}}}))
 		return err
 	}
 	notRead := back("", "10.0.0.31")
@@ -415,6 +426,9 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		},
 		"a switch that nobody reads any more": func(b *browser) error {
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "" })
+		},
+		"never asking a switch for something that can restart it": func(b *browser) error {
+			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.CarefulNeighbors = "never" })
 		},
 		"a switch for another eye, with its credentials": func(b *browser) error {
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) {

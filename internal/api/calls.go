@@ -339,6 +339,7 @@ var calls = map[string]rule{
 	apiv1connect.InfrastructureServiceTakeInfrastructureDeviceOutOfServiceProcedure: {least: admins, changes: true},
 	apiv1connect.InfrastructureServiceBringInfrastructureDeviceBackProcedure:        {least: admins, changes: true, mayAsk: true},
 	apiv1connect.InfrastructureServiceApproveInfrastructureMacProcedure:             {least: admins, changes: true, asks: sendingLogin},
+	apiv1connect.InfrastructureServiceReadGearOverV2CProcedure:                      {least: admins, changes: true, asks: sendingLogin},
 	apiv1connect.InfrastructureServiceRemoveInfrastructureMacProcedure:              {least: admins, changes: true},
 	apiv1connect.InfrastructureServiceListGearProcedure:                             {least: admins},
 	apiv1connect.InfrastructureServiceListManagementNetworksProcedure:               {least: admins},

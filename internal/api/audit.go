@@ -214,7 +214,7 @@ var auditActions = []string{
 	"dhcp_server.allowed", "dhcp_server.removed",
 	"address.reserved", "address.reservation_canceled", "address.dhcp_part_set", "address.let_go", "address.all_reachable_said", "address.all_reachable_taken_back",
 	"eye.changed", "eye.revoked", "eye.asked_to_collect", "enrollment_token.created", "enrollment_token.revoked",
-	"switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back", "switch.mac_approved", "switch.mac_removed", "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "suggestion.dismissed", "suggestion.restored",
+	"switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back", "switch.mac_approved", "switch.read_by_press", "switch.mac_removed", "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "suggestion.dismissed", "suggestion.restored",
 	"snmp_login.created", "snmp_login.changed", "snmp_login.deleted", "snmp_login.put_together",
 	"management_network.added", "management_network.asked", "management_network.changed", "management_network.gear_chosen", "management_network.deleted",
 	"script_key.created", "script_key.revoked", "script_key.woken",
@@ -377,6 +377,7 @@ func switchFacts(d *apiv1.InfrastructureDevice) facts {
 		"name": set.GetName(), "address": set.GetAddress(), "port": number(set.GetPort()), "site": d.GetSite().GetName(), "address_space": d.GetAddressSpace().GetName(),
 		"eye": d.GetPoller().GetName(), "profile": set.GetProfile(), "snmp": d.GetAccess().GetVersion(), "login": d.GetAccess().GetLogin().GetName(),
 		"topology_minutes": number(set.GetTopologyMinutes()), "forwarding_minutes": number(set.GetFdbMinutes()), "neighbors_minutes": number(set.GetNeighborsMinutes()),
+		"careful_neighbors": set.GetCarefulNeighbors(),
 	}
 	var vrfs, ports listOf
 	for _, v := range set.GetVrfs() {

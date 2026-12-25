@@ -10,7 +10,7 @@ import { renderSettings } from "../testing";
 const entry = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
 const v3: SnmpAccess = { version: "v3", user: "panoptes", auth: "sha256", authPassphrase: "first secret", priv: "aes128", privPassphrase: "second secret" };
 
-const list = (all: Gear[], more = 0): GearList => ({ all, more, canRead: false, cannotRead: "", revision: "1", goesOn: { logins: [], eyes: [] }, paused: [], shortLogins: [] });
+const list = (all: Gear[], more = 0): GearList => ({ all, more, canRead: false, cannotRead: "", revision: "1", goesOn: { logins: [], eyes: [] }, paused: [], shortLogins: [], seesLittle: "" });
 
 /** A network that's named already, with a login of its own. */
 async function named(change: Partial<SettingsApi> = {}) {
@@ -259,4 +259,33 @@ test("one that something else has replaced, and that still has its eye, keeps th
   const office = await entry("sw-office");
   await user.click(within(office).getByRole("button", { name: "Edit sw-office" }));
   expect((await within(office).findByLabelText<HTMLSelectElement>("Read by")).value).toBe("eye_eye-office");
+});
+
+test("a community string is only sent by itself if somebody ticks that, and the page says who can read it", async () => {
+  const user = userEvent.setup();
+  const { sample } = await named();
+  const old = await sample.createLogin("Old switches", { version: "v2c", community: "a secret", byVrf: {} });
+  const updateManagementNetwork = vi.fn(sample.updateManagementNetwork);
+  renderSettings("/settings/switches", { api: { ...sample, updateManagementNetwork } });
+  const one = await entry("192.0.2.0/24");
+  await user.click(within(one).getByRole("button", { name: "Edit 192.0.2.0/24" }));
+  // It's no question for a login that's encrypted.
+  await within(one).findByRole("checkbox", { name: /^Old switches/ });
+  expect(within(one).queryByRole("checkbox", { name: /by itself/ })).toBeNull();
+  await user.click(within(one).getByRole("checkbox", { name: /^Old switches/ }));
+  const tick = within(one).getByRole<HTMLInputElement>("checkbox", { name: "Send this community string by itself to network gear that's found here" });
+  expect(tick.checked).toBe(false);
+  expect(one.textContent).toContain("Anybody who can listen in this network can read it.");
+  expect(one.textContent).toContain("Turning this off stops nothing that's read already.");
+  expect(one.textContent).not.toContain("The other community strings");
+  await user.click(tick);
+  await user.click(within(one).getByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sendsV2c: true })));
+  await within(one).findByText(/Its community string goes by itself to network gear/);
+  // Without such a login, there's nothing to send.
+  await user.click(await within(one).findByRole("button", { name: "Edit 192.0.2.0/24" }));
+  await user.click(await within(one).findByRole("checkbox", { name: /^Old switches/ }));
+  await user.click(within(one).getByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sendsV2c: false })));
+  expect(old.id).not.toBe("");
 });

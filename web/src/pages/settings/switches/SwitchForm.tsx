@@ -26,6 +26,7 @@ export const blank: SwitchSettings = {
   topologyMinutes: 0,
   fdbMinutes: 0,
   neighborsMinutes: 0,
+  carefulNeighbors: "",
   ports: [],
 };
 
@@ -167,6 +168,10 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
   const routedV4 = !!eyeId && !ipv6 && isAddress(address) && !near;
   const unguardedV6 = !!eyeId && ipv6;
 
+  // Only Extreme's switches speak EDP, and only some of Cisco's can restart over LLDP. Nobody else has to read about it.
+  const says = (method: string) => saved?.collectors.find((c) => c.method === method)?.message.startsWith("not asked, because ");
+  const careful = says("snmp_lldp") ? "LLDP" : saved?.collectors.some((c) => c.method === "snmp_edp") || settings.profile === "extreme-exos" ? "EDP" : settings.carefulNeighbors && "LLDP";
+
   function read(field: Fields): SwitchSettings {
     return {
       name: field("name").trim(),
@@ -180,6 +185,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
       topologyMinutes: Number(field("topology")),
       fdbMinutes: Number(field("fdb")),
       neighborsMinutes: Number(field("neighbors")),
+      carefulNeighbors: (field("careful") as SwitchSettings["carefulNeighbors"]) || "",
       ports: ports.map(({ key: _, name, treatAs }) => ({ name: name.trim(), treatAs })),
     };
   }
@@ -285,6 +291,23 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
       )}
       {willBe === "v2c" && routedV4 && <p>Nobody sees this device's MAC address, so the login goes to whoever has this address.</p>}
       {willBe === "v2c" && unguardedV6 && <p>Nobody checks the MAC address for IPv6, so the login goes to whoever has this address.</p>}
+
+      {careful && (
+        <SelectField
+          label={`Ask for its neighbors over ${careful}`}
+          name="careful"
+          defaultValue={settings.carefulNeighbors}
+          hint={
+            careful === "EDP"
+              ? "Older versions of EXOS can crash when somebody asks for them, so Panoptes only asks newer ones. Asking anyway can restart the switch."
+              : "Some versions of Cisco IOS can restart when somebody asks for them, so Panoptes only asks the others. Asking anyway can restart the switch."
+          }
+        >
+          <option value="">Where that's safe</option>
+          <option value="anyway">Anyway, even if it can restart the switch</option>
+          <option value="never">Never</option>
+        </SelectField>
+      )}
 
       <details className="more switchform__more">
         <summary>Site, intervals, VRFs and ports</summary>
