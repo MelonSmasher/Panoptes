@@ -1,0 +1,358 @@
+//go:build integration
+
+package ingest
+
+import (
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nkeys"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/api"
+	"github.com/melonsmasher/panoptes/internal/db/secrets"
+	"github.com/melonsmasher/panoptes/internal/enroll"
+	"github.com/melonsmasher/panoptes/internal/enroll/server"
+	"github.com/melonsmasher/panoptes/internal/snmp"
+	"github.com/melonsmasher/panoptes/internal/snmp/snmptest"
+)
+
+// lab is gear that's simulated, read as the real one is: the server writes and seals the eye's config, the eye's own
+// poller reads agents over UDP by it, and ingest and the server make of that what they do. Only the bus between them is
+// left out, and the eye's address is replaced by that of the agent that plays the device there. What the eye hears and
+// asks besides that is made up: LLDP, ARP, and the discovery message.
+type lab struct {
+	*world
+	t       *testing.T
+	ingests *Ingest
+	server  *api.Server
+	opener  enroll.Opener
+	agents  map[string]*snmptest.Agent // by address
+	configs server.Configs
+}
+
+const labAuth, labPriv = "made-up auth passphrase", "made-up priv passphrase"
+
+func newLab(t *testing.T) *lab {
+	t.Helper()
+	w := newWorld(t)
+	keys, err := secrets.Parse(strings.Repeat("a1", secrets.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiKey, err := nkeys.CreateCurveKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	eyeKey, err := nkeys.CreateCurveKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiPublic, _ := apiKey.PublicKey()
+	eyePublic, _ := eyeKey.PublicKey()
+	l := &lab{world: w, t: t, ingests: w.ingest(t, Config{}), agents: map[string]*snmptest.Agent{}, opener: enroll.Opener{OrgID: "acme", EyeID: "east", Key: eyeKey, API: apiPublic}, configs: server.Configs{Key: apiKey, Secrets: keys, ReadsGear: true}}
+	if l.server, err = api.New(api.Config{Pool: w.pool, Log: slog.New(slog.DiscardHandler), Configs: &server.Configs{Key: apiKey}, Secrets: keys, ReadsGear: true}); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := server.NewDeviceSecrets(keys).SealLogin(&enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_User{User: &enrollv1.SnmpUser{
+		Name: "reader", AuthProtocol: enrollv1.SnmpAuthProtocol_SNMP_AUTH_PROTOCOL_SHA256, AuthPassphrase: labAuth, PrivProtocol: enrollv1.SnmpPrivProtocol_SNMP_PRIV_PROTOCOL_AES128, PrivPassphrase: labPriv,
+	}}}, "acme", "l")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, `INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved) VALUES ('acme', 'east', 'U' || repeat('A', 55), $1, true)`, eyePublic)
+	w.exec(t, `INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'east', 'vlan30', '192.0.2.250', 24, true, false, now())`)
+	w.exec(t, `INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', $1, 'v3', 'reader', 'sha256', 'aes128')`, sealed)
+	w.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'gear', 'lan', '192.0.2.0/24', 'hq')`)
+	w.exec(t, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'gear', 'l', 0)`)
+	w.exec(t, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'gear', 'east')`)
+	return l
+}
+
+func engineOfLab(name string) []byte { return []byte("\x80\x00\x7e\xd9\x04" + name) }
+
+// plugs has a device answer at an address from now on: its name and its number, by which its ports and its chassis go. It
+// lists the addresses that it says are its own. Nobody notices that by itself.
+func (l *lab) plugs(ip, name string, number int, engine, passphrase string, own ...string) *snmptest.Agent {
+	l.t.Helper()
+	v := snmptest.NewView()
+	v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str("Example Switch 8, version 1.0")).Set("1.3.6.1.2.1.1.2.0", snmptest.OID("1.3.6.1.4.1.32473.1.8")).Set("1.3.6.1.2.1.1.5.0", snmptest.Str(name))
+	for port := 1; port <= 3; port++ {
+		mac := []byte{0, 0, 0x5e, 0, byte(0x10 + number), byte(port)} // those with 1 and 2 are for virtual gateways
+		v.Row("1.3.6.1.2.1.2.2.1", fmt.Sprint(port), snmptest.Columns{
+			1: snmptest.Int(int64(port)), 2: snmptest.Str(fmt.Sprintf("Port %d", port)), 3: snmptest.Int(6), 4: snmptest.Int(1500), 5: snmptest.Gauge(1_000_000_000), 6: snmptest.Bytes(mac...), 7: snmptest.Int(1), 8: snmptest.Int(1),
+		})
+		v.Row("1.3.6.1.2.1.31.1.1.1", fmt.Sprint(port), snmptest.Columns{1: snmptest.Str(fmt.Sprintf("0/%d", port)), 15: snmptest.Gauge(1000), 18: snmptest.Str("")})
+	}
+	for _, a := range own {
+		v.Row("1.3.6.1.2.1.4.20.1", a, snmptest.Columns{1: snmptest.IP(a), 2: snmptest.Int(1), 3: snmptest.IP("255.255.255.0")})
+	}
+	a := snmptest.New(l.t, snmptest.Options{EngineID: engineOfLab(engine), Contexts: map[string]*snmptest.View{"": v}, Users: []snmptest.User{{
+		Name: "reader", Auth: snmptest.SHA256, AuthPassphrase: passphrase, Priv: snmptest.AES128, PrivPassphrase: labPriv,
+	}}})
+	l.agents[ip] = a
+	return a
+}
+
+// puts does the same, and it's noticed: it announces itself, answers the question of the day, and the eye hears it.
+func (l *lab) puts(ip, name string, number int, engine, passphrase string, own ...string) *snmptest.Agent {
+	l.t.Helper()
+	a := l.plugs(ip, name, number, engine, passphrase, own...)
+	// It announces itself under one ID, wherever it is.
+	l.exec(l.t, `DELETE FROM eye_neighbors WHERE neighbor = $1`, name)
+	l.exec(l.t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', $1, '1', $1, '{bridge}', ARRAY[$2::inet], now(), now())`, name, ip)
+	l.answers(ip, engine)
+	l.hears(ip, number)
+	return a
+}
+
+// hears has the eye hear how a device asks for others over ARP.
+func (l *lab) hears(ip string, number int) {
+	l.t.Helper()
+	arp := l.arp(time.Now().Add(-2*time.Second), fmt.Sprintf("00:00:5e:00:%02x:01", 0x10+number), ip)
+	arp.ConfigVersion = nil
+	l.one(l.t, l.ingests, arp)
+}
+
+// answers is the discovery message of the day, as the eye reports it.
+func (l *lab) answers(ip, engine string) {
+	l.t.Helper()
+	now := time.Now()
+	target := &envelopev1.Target{Target: &envelopev1.Target_Range{Range: &envelopev1.RangeTarget{RangeId: "gear", AddressSpaceId: "lan", Prefix: &envelopev1.IpPrefix{NetworkIp: addr("192.0.2.0"), Length: 24}}}}
+	env := l.run("east", now, envelopev1.Method_METHOD_ENGINE_DISCOVERY, target, func(c *envelopev1.SnapshotChunk) {
+		c.Header.CompletedAt = timestamppb.New(now)
+		c.Rows = &envelopev1.SnapshotChunk_EngineDiscovery{EngineDiscovery: &envelopev1.EngineDiscoveryRows{Rows: []*envelopev1.EngineDiscoveryRow{{
+			Ip: addr(ip), Engine: &envelopev1.SnmpEngine{Id: engineOfLab(engine), Boots: 3, Seconds: 3600}, AnsweredAt: timestamppb.New(now),
+		}}}}
+	})
+	env.CreatedAt, env.ConfigVersion = timestamppb.New(now), nil
+	l.one(l.t, l.ingests, env)
+}
+
+func (l *lab) tend() {
+	l.t.Helper()
+	if err := l.server.TendGear(l.t.Context()); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *lab) config() *enrollv1.EyeConfig {
+	l.t.Helper()
+	var payload []byte
+	if err := l.seen.QueryRow(l.t.Context(), `SELECT payload FROM eye_configs WHERE eye_id = 'east' ORDER BY version DESC LIMIT 1`).Scan(&payload); err != nil {
+		l.t.Fatal(err)
+	}
+	sealed := &enrollv1.SealedEyeConfig{}
+	if err := proto.Unmarshal(payload, sealed); err != nil {
+		l.t.Fatal(err)
+	}
+	c, err := l.opener.Open(sealed)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return c
+}
+
+// reads has an eye that has just started read all that's in its config, once, and delivers what it finds.
+func (l *lab) reads() {
+	l.t.Helper()
+	c := l.config()
+	found := make(chan snmp.Result, 1000)
+	p, err := snmp.NewPoller(snmp.Options{Guard: func() error { return nil }, Report: func(r snmp.Result) { found <- r }, Parallel: 8})
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	cfg := snmp.Config{Version: c.GetVersion()}
+	for _, d := range c.GetInfrastructureDevices() {
+		ip, _ := netip.AddrFromSlice(d.GetIp())
+		u, a := d.GetCredentials().GetUser(), l.agents[ip.String()]
+		if u == nil || a == nil {
+			continue
+		}
+		cfg.Devices = append(cfg.Devices, snmp.Device{
+			ID: d.GetInfrastructureDeviceId(), Address: a.Serve(l.t), EngineID: d.GetEngineId(), FirstLook: d.GetFirstLook(), Timeout: 200 * time.Millisecond,
+			Credentials: snmp.Credentials{User: &snmp.User{Name: u.GetName(), Auth: snmp.AuthSHA256, AuthPassphrase: snmp.NewSecret(u.GetAuthPassphrase()), Priv: snmp.PrivAES128, PrivPassphrase: snmp.NewSecret(u.GetPrivPassphrase())}},
+		})
+	}
+	if err := p.Apply(cfg); err != nil {
+		l.t.Fatal(err)
+	}
+	// Until each has been through its addresses, or can't be read.
+	done := func() bool {
+		return !slices.ContainsFunc(p.Health(), func(h snmp.DeviceHealth) bool {
+			return h.Failure == nil && (h.Running || !slices.ContainsFunc(h.Methods, func(m snmp.MethodHealth) bool { return m.Method == envelopev1.Method_METHOD_SNMP_ADDRESSES }))
+		})
+	}
+	for until := time.Now().Add(20 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(until) {
+			l.t.Fatalf("the eye isn't done: %+v", p.Health())
+		}
+	}
+	p.Stop()
+	close(found)
+	for r := range found {
+		l.ids++
+		got := l.deliver(l.t, l.ingests, &envelopev1.Envelope{
+			SchemaVersion: envelopev1.SchemaVersion_SCHEMA_VERSION_1, MessageId: fmt.Sprintf("m%05d", l.ids), Kind: envelopev1.Kind_KIND_SNAPSHOT, CreatedAt: timestamppb.New(time.Now()), ConfigVersion: proto.Uint64(r.ConfigVersion),
+			Producer: &envelopev1.Producer{Type: envelopev1.ProducerType_PRODUCER_TYPE_EYE, OrgId: "acme", SiteId: proto.String("hq"), ProducerId: "east"},
+			Payload:  &envelopev1.Envelope_Snapshot{Snapshot: r.Snapshot},
+		})[0].refused
+		// Once it's clear that something else is there, nothing more is taken from it.
+		if got != nil && reasonOf(got) != ReasonUnassigned {
+			l.t.Fatalf("%v was refused: %v", r.Snapshot.GetHeader(), got)
+		}
+	}
+	// None of these says what it's made of, and nobody waits minutes for that here.
+	l.exec(l.t, `UPDATE gear_tries SET interfaces_at = interfaces_at - interval '6 minutes' WHERE state = 'trying'`)
+}
+
+func (l *lab) is(what string, want ...string) {
+	l.t.Helper()
+	defer func() {
+		if l.t.Failed() {
+			l.t.Logf("%s: the tries:\n  %s\nthe addresses:\n  %s\nwho has them:\n  %s", what,
+				strings.Join(l.query(l.t, `SELECT host(ip) AS a, state AS b, why AS c, convert_from(substr(engine_id, 6), 'UTF8') AS d, coalesce(looks_like, '') AS e FROM gear_tries ORDER BY ip, made_at`), "\n  "),
+				strings.Join(l.query(l.t, `SELECT host(ip) AS a, claim_since AS b, contest_until AS c, router_device_id AS d FROM addresses ORDER BY ip`), "\n  "),
+				strings.Join(l.query(l.t, `SELECT host(ip) AS a, mac AS b, device_id AS c, contested AS d FROM bindings WHERE closed_at IS NULL ORDER BY ip`), "\n  "))
+		}
+	}()
+	l.want(l.t, what, `SELECT d.name AS a, host(d.address) AS b, coalesce(s.system_name, 'unread') AS c, CASE WHEN d.displaced_at IS NOT NULL THEN 'displaced' ELSE 'there' END AS d
+		FROM infrastructure_devices d LEFT JOIN infrastructure_state s USING (org_id, infrastructure_device_id) ORDER BY d.name`, want...)
+}
+
+// From the press to the history, with simulated agents: gear is found, tried and read, a host that only acts like a switch
+// gets nothing it can use, and after a power cut each device keeps its own history.
+func TestIntegrationGearFromThePressToItsHistory(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	attic := l.puts("192.0.2.11", "attic", 1, "attic", labAuth, "192.0.2.11")
+	l.puts("192.0.2.12", "cellar", 2, "cellar", labAuth, "192.0.2.12")
+	fake := l.puts("192.0.2.13", "fake", 3, "fake", "it only guesses this one", "192.0.2.13")
+	l.tend()
+	l.is("before the press")
+	if n := l.query(t, `SELECT count(*) AS a FROM gear_tries`); n[0] != "0" {
+		t.Fatalf("%s are tried before the press", n[0])
+	}
+
+	l.exec(t, `UPDATE management_networks SET reads_since = now()`)
+	l.tend()
+	if n := len(l.config().GetInfrastructureDevices()); n != 3 {
+		t.Fatalf("the eye is to try %d", n)
+	}
+	l.reads()
+	l.is("nothing has a history before it's known what it is")
+	l.tend()
+	l.is("two have shown who they are", "attic 192.0.2.11 unread there", "cellar 192.0.2.12 unread there")
+	l.want(t, "the one that only acts like a switch", `SELECT state AS a FROM gear_tries WHERE ip = '192.0.2.13'`, "refused")
+	if n := len(fake.Requests()); n != 0 {
+		t.Errorf("it could read %d of our questions", n)
+	}
+	if len(attic.Requests()) == 0 {
+		t.Error("nobody has asked the attic anything")
+	}
+	l.reads()
+	l.is("they're read", "attic 192.0.2.11 attic there", "cellar 192.0.2.12 cellar there")
+	for range 3 {
+		l.tend()
+	}
+	l.want(t, "the fake one isn't tried again", `SELECT count(*) AS a FROM gear_tries WHERE ip = '192.0.2.13'`, "1")
+
+	// A power cut: each has the other's address, and has made up another engine.
+	ids := l.query(t, `SELECT name AS a, infrastructure_device_id AS b FROM infrastructure_devices ORDER BY name`)
+	l.puts("192.0.2.11", "cellar", 2, "cellar again", labAuth, "192.0.2.11")
+	l.puts("192.0.2.12", "attic", 1, "attic again", labAuth, "192.0.2.12")
+	l.reads()
+	l.is("what the other one says is in nobody's history", "attic 192.0.2.11 attic displaced", "cellar 192.0.2.12 cellar displaced")
+	l.tend()
+	l.reads()
+	l.tend()
+	l.is("each is found again", "attic 192.0.2.12 attic there", "cellar 192.0.2.11 cellar there")
+	l.reads()
+	l.is("and read on", "attic 192.0.2.12 attic there", "cellar 192.0.2.11 cellar there")
+	l.want(t, "they're the same", `SELECT name AS a, infrastructure_device_id AS b FROM infrastructure_devices ORDER BY name`, ids...)
+	l.want(t, "whose ports are whose", `SELECT DISTINCT d.name AS a, substr(i.mac::text, 13, 2) AS b FROM infrastructure_interfaces i JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) ORDER BY 1`, "attic 11", "cellar 12")
+
+	// They change places again. No eye asks who's there before tomorrow, no neighbor says anything, and ingest makes no device
+	// of their MAC addresses. What has signed there says which engine it is, and an eye has seen whose MAC address is where.
+	l.exec(t, `DELETE FROM eye_neighbors`)
+	l.hears("192.0.2.12", 2)
+	l.hears("192.0.2.11", 1)
+	l.plugs("192.0.2.12", "cellar", 2, "cellar the third", labAuth, "192.0.2.12")
+	l.plugs("192.0.2.11", "attic", 1, "attic the third", labAuth, "192.0.2.11")
+	l.reads()
+	l.is("each has the other's address again", "attic 192.0.2.12 attic displaced", "cellar 192.0.2.11 cellar displaced")
+	// Where a MAC address was seen is only known to the hour, and each of them was at both addresses within this one. So both
+	// can be taken for the attic's, and those are looked at one after the other.
+	for range 4 {
+		l.tend()
+		l.reads()
+	}
+	l.is("nobody had to wait for a day", "attic 192.0.2.11 attic there", "cellar 192.0.2.12 cellar there")
+
+	// The attic gets another address, and tells no neighbor. The eye sees its MAC address there, of which ingest makes no
+	// device, and it answers the question of the day.
+	l.puts("192.0.2.21", "attic", 1, "attic the third", labAuth, "192.0.2.21")
+	delete(l.agents, "192.0.2.11")
+	l.exec(t, `DELETE FROM eye_neighbors WHERE neighbor = 'attic'`)
+	l.want(t, "devices at the new address", `SELECT count(*) AS a FROM bindings WHERE ip = '192.0.2.21'`, "0")
+	l.exec(t, `UPDATE infrastructure_state SET answered_at = now() - interval '2 hours' WHERE system_name = 'attic'`)
+	l.exec(t, `UPDATE collection_coverage SET last_ok = false, last_error = 'timeout: nobody', last_started_at = now() WHERE target_kind = 'device' AND target IN (SELECT infrastructure_device_id FROM infrastructure_devices WHERE name = 'attic')`)
+	l.tend()
+	l.reads()
+	l.tend()
+	l.reads()
+	l.is("it's found by its MAC address", "attic 192.0.2.21 attic there", "cellar 192.0.2.12 cellar there")
+	l.want(t, "they're still the same", `SELECT name AS a, infrastructure_device_id AS b FROM infrastructure_devices ORDER BY name`, ids...)
+}
+
+// All gear that there is changes its address in a power cut: six devices, as in a house. First, each says what it is at the
+// address of another one, so all of them are looked for, and none is in service. After that, an eye hears where they are. No
+// neighbor says anything, nobody waits for the daily question, and all of it goes through ingest. Everything is back by itself.
+func TestIntegrationAllAtOnce(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	const n = 6
+	at := func(i int) string { return fmt.Sprintf("192.0.2.%d", 30+i%n) }
+	name := func(i int) string { return fmt.Sprintf("gear %d", i+1) }
+	for i := range n {
+		l.puts(at(i), name(i), i+3, name(i), labAuth, at(i))
+	}
+	l.exec(t, `UPDATE management_networks SET reads_since = now(), asks = true`)
+	for range 4 {
+		l.tend()
+		l.reads()
+	}
+	const all = `SELECT name AS a, host(address) AS b, displaced_at IS NULL AS c FROM infrastructure_devices ORDER BY name`
+	var before, after []string
+	for i := range n {
+		before, after = append(before, fmt.Sprintf("%s %s true", name(i), at(i))), append(after, fmt.Sprintf("%s %s true", name(i), at(i+1)))
+	}
+	l.want(t, "before the power cut", all, before...)
+	ids := l.query(t, `SELECT name AS a, infrastructure_device_id AS b FROM infrastructure_devices ORDER BY name`)
+
+	l.exec(t, `DELETE FROM eye_neighbors`)
+	l.exec(t, `DELETE FROM interface_sightings`)
+	for i := range n {
+		l.plugs(at(i+1), name(i), i+3, name(i)+" again", labAuth, at(i+1))
+	}
+	l.reads()
+	l.want(t, "all of them are looked for", `SELECT count(*) AS a FROM infrastructure_devices WHERE displaced_at IS NOT NULL`, fmt.Sprint(n))
+	for i := range n {
+		l.hears(at(i+1), i+3)
+	}
+	l.want(t, "where an eye has seen them", `SELECT count(DISTINCT mac) AS a FROM interface_sightings`, fmt.Sprint(n))
+	for range 4 {
+		l.tend()
+		l.reads()
+	}
+	l.want(t, "everything is back", all, after...)
+	l.want(t, "they're still the same", `SELECT name AS a, infrastructure_device_id AS b FROM infrastructure_devices ORDER BY name`, ids...)
+}

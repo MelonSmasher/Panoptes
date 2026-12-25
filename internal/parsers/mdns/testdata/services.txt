@@ -1,0 +1,60 @@
+== bad_records.hex from 192.0.2.30
+hosts: camera-1.local. [192.0.2.42]
+relayed: camera-1.local. [192.0.2.42]
+
+== binary_txt.hex from 192.0.2.30
+hosts: br-1.local. [fe80::200:5eff:fe00:1]
+instance: border\ router._meshcop._udp.local.
+  label "Border Router", service _meshcop._udp, transport udp, addresses [fe80::200:5eff:fe00:1]
+  | Border Router
+  | Service: _meshcop._udp
+  | Host: br-1.local
+  | Port: 49191
+  | at=0x0000000000010000
+  | k�=1
+  | rv=1
+  | xp=0x0200000000005e01
+
+== dual_stack.hex from fe80::200:5eff:fe00:12
+hosts: desk-12.local. [192.0.2.12 2001:db8::12 fe80::200:5eff:fe00:12]
+
+== edns.hex from 192.0.2.30
+
+== goodbye.hex from 192.0.2.30
+withdrawn: front\ desk._ipp._tcp.local.
+
+== probe.hex from 192.0.2.30
+
+== query.hex from 192.0.2.30
+
+== reflected.hex from 192.0.2.1
+hosts: nas-1.local. [198.51.100.7]
+relayed: nas-1.local. [198.51.100.7]
+instance: archive._http._tcp.local.
+  label "Archive", service _http._tcp, transport tcp, addresses [198.51.100.7]
+  | Archive
+  | Service: _http._tcp
+  | Host: nas-1.local
+  | Port: 5000
+
+== response.hex from 192.0.2.30
+hosts: printer-1.local. [192.0.2.30]
+instance: front\ desk._ipp._tcp.local.
+  label "Front Desk", service _ipp._tcp, transport tcp, addresses [192.0.2.30]
+  | Front Desk
+  | Service: _ipp._tcp
+  | Host: printer-1.local
+  | Port: 631
+  | Duplex
+  | note=
+  | ty=Example Printer
+
+== utf8_name.hex from 192.0.2.41
+hosts: tv.local. [192.0.2.41]
+instance: zo\195\171\'s\ \"2\.0\"\ \240\159\147\186._airplay._tcp.local.
+  label "Zoë's \"2.0\" 📺", service _airplay._tcp, transport tcp, addresses [192.0.2.41]
+  | Zoë's "2.0" 📺
+  | Service: _airplay._tcp
+  | Host: tv.local
+  | Port: 7000
+

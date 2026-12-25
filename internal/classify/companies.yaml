@@ -1,0 +1,827 @@
+# What it says about a device that a company has its hardware address: who made it, and at times what it is. The names are
+# those in the IEEE's public registry, without "Inc" and the like, and have to be the whole name. A * at the end stands
+# for anything after it. In front is what people call it: what's written on the device, and not who owns the company.
+#
+#   own    Its addresses are only on what it sells itself, so it made the device.
+#   docks  The same, but its docks and network cards for USB are on other computers as well. It's only probably the maker
+#          unless something else speaks for it.
+#   cards  It also sells network cards or parts for others. It's only probably the maker unless something else speaks for
+#          it, and not at all on a computer.
+#   parts  It builds devices for others as well, or sells modules. It's only probably the maker.
+#
+# is: what kind of thing it probably is, where nearly everything that these companies connect to a network is one.
+#
+# Not in here on purpose: makers of chips (Espressif, Realtek, Intel, Texas Instruments) and of whole computers for others
+# (Quanta, Compal, Foxconn), Tuya, whose modules are in things of hundreds of others, Microsoft, Nutanix and Oracle, whose
+# addresses are on virtual machines too, and Xerox: it has the addresses that begin with zeros, which people make up.
+
+- of: networks
+  own:
+    Cisco: [Cisco Systems, Cisco SPVTG]
+    Meraki: Cisco Meraki
+    Extreme Networks:
+    Juniper: Juniper Networks
+    Juniper Mist: Mist Systems
+    Arista: [Arista Networks, Arista Network]
+    Ruckus: Ruckus Wireless
+    Fortinet:
+    Palo Alto Networks:
+    SonicWall:
+    WatchGuard: WatchGuard Technologies
+    Sophos:
+    Check Point: Check Point Software Technologies
+    Barracuda: Barracuda Networks
+    F5:
+    Citrix: Citrix Systems
+    A10 Networks:
+    Riverbed: Riverbed Technology
+    Alcatel-Lucent Enterprise:
+    H3C: [New H3C Technologies, Hangzhou H3C Technologies, New H3C Intelligence Terminal]
+    Ruijie: Ruijie Networks
+    MikroTik: Routerboard.com
+    Ubiquiti:
+    eero:
+    Peplink: Peplink International
+    Cradlepoint:
+    Teltonika: [Teltonika Networks, UAB Teltonika Networks]
+    Moxa: [Moxa, MOXA Technologies]
+    Hirschmann: [Hirschmann Automation and Control, Hirschmann Automation]
+    Westermo: Westermo Network Technologies
+    Perle: Perle Systems
+    Black Box:
+    Cambium: Cambium Networks
+    Mimosa: Mimosa Networks
+    Adtran:
+    Ciena:
+    Infinera:
+    Calix: [Calix, Calix Networks]
+    CommScope:
+    Arris: [Arris, Cadant]
+    Keenetic:
+    Technicolor: Technicolor*
+    Vantiva: Vantiva*
+    Starlink: Space Exploration Technologies
+    Sagemcom: Sagemcom Broadband
+    devolo:
+    Plume: Plume Design
+    Hitron: [Hitron Technologies, Hitron Technology]
+    Motorola Solutions: Motorola Solutions*
+    Silver Peak: Silver Peak Systems
+    Versa Networks:
+    DrayTek:
+    Freebox:
+    Nokia: [Nokia, Nokia Danmark, Nokia Solutions*, Nokia Shanghai Bell, Nokia Siemens Networks]
+  cards:
+    NETGEAR:
+    TP-Link: [TP-LINK Technologies, TP-Link Systems]
+    D-Link: D-Link*
+    Linksys: [Cisco-Linksys, The Linksys Group, Linksys USA]
+    Zyxel: Zyxel Communications
+    EnGenius: EnGenius Technologies
+    TRENDnet:
+    Edimax: Edimax Technology
+    Buffalo:
+    Belkin: Belkin*
+    Tenda: [SHEN ZHEN Tenda Technology, Tenda Technology*]
+    Mercusys: Mercusys Technologies
+    Totolink: Totolink*
+    Actiontec: Actiontec Electronics
+    AVM: [AVM, AVM Audiovisuelles*]
+    Allied Telesis: [Allied Telesis, Allied Telesis International, Allied Telesis (Hong Kong)]
+    Brocade: Brocade Communications Systems
+    Huawei: Huawei Technologies
+    ZTE:
+    Ericsson:
+  parts:
+    HPE: Hewlett Packard Enterprise
+    Sierra Wireless:
+    Advantech: Advantech*
+    Lantronix:
+    NetBurner:
+    Sercomm: Sercomm*
+    Askey: Askey Computer
+    Arcadyan:
+    Gemtek: Gemtek Technology
+
+- of: telephones and tablets
+  own:
+    Motorola: [Motorola Mobility, Motorola (Wuhan) Mobility*, Motorola(Wuhan) Mobility*]
+    OnePlus: OnePlus*
+    OPPO: Guangdong OPPO Mobile Telecommunications
+    vivo: vivo Mobile Communication
+    Realme: Realme*
+    Honor: Honor Device
+    Huawei: Huawei Device
+    Nothing: Nothing Technology
+    Fairphone:
+    HMD Global:
+    HTC:
+    BlackBerry: BlackBerry RTS
+    Meizu: MEIZU Technology
+    Tecno: Tecno Mobile
+    Infinix: Infinix mobility
+    itel: ITEL Mobile
+    Micromax:
+    Lava: LAVA International*
+    Wiko: WIKO Terminal Technology*
+    Doogee: Shenzhen DOOGEE Hengtong Technology
+    Doro:
+    Palm: [Palm, Palm Wireless, Palm Solutions Group]
+    Essential: Essential Products
+    Punkt: Punkt Tronics
+  parts:
+    Xiaomi: [Xiaomi*, Beijing Xiaomi*]
+
+- of: computers
+  docks:
+    Dell: [Dell, Dell EMC, Dell Technologies]
+    HP: [HP, Hewlett Packard]
+    Lenovo: [Lenovo*, LCFC*]
+    Razer:
+    Framework: Framework Computer
+  own:
+    Fujitsu: [Fujitsu Technology Solutions, Fujitsu Siemens Computers]
+    Dynabook: Dynabook*
+    Medion:
+    VAIO:
+    Inspur: Inspur*
+    Cray: Cray
+    Shuttle:
+    Acer: [Acer, Acer Computer*, Acer Connect]
+    NEC: [NEC, NEC Platforms, NEC Personal*, NEC America, NEC CASIO Mobile Communications, NEC Unified Solutions*]
+  cards:
+    # Their boards are in computers that people build.
+    ASUS: ASUSTek COMPUTER
+    MSI: [MSI, MSI Technology, Micro-Star*]
+    Gigabyte: GIGA-BYTE*
+    ASRock: ASRock*
+    Tyan: Tyan Computer
+    Supermicro: Super Micro*
+    Toshiba:
+    Fujitsu:
+    Panasonic: Panasonic*
+    Sharp:
+    Arduino:
+  parts:
+    Kontron: Kontron*
+    congatec:
+    Eurotech:
+
+- of: thin clients
+  is: terminal
+  own:
+    Wyse: WYSE Technology
+    NComputing:
+
+- of: storage
+  is: storage-misc
+  own:
+    Synology:
+    NetApp:
+    Asustor:
+    Nimble Storage:
+    Promise: Promise Technology
+    Overland: Overland Storage
+    Infortrend: Infortrend Technology
+    Thecus: Thecus Technology
+    Tandberg Data:
+    Cohesity:
+    Drobo: Data Robotics
+    Western Digital: [Western Digital, Western Digital Technologies]
+    Seagate: Seagate Technology
+  cards:
+    QNAP: QNAP Systems
+    Ugreen: Ugreen Group
+  parts:
+    Seagate: Seagate Cloud Systems
+
+- of: printers
+  is: printer
+  own:
+    Brother: Brother Industries
+    Lexmark: Lexmark International
+    Ricoh:
+    Konica Minolta: Konica Minolta Holdings
+    OKI: Oki Electric Industry
+    Kyocera: KYOCERA Document Solutions
+    Toshiba: [Toshiba TEC, Tokyo Electric] # its name until 1994
+    Fujifilm: FUJIFILM Business Innovation
+    Pantum: Zhuhai Pantum Electronics
+    Star Micronics:
+    Bixolon:
+    SATO:
+    Datamax:
+    Printronix:
+    Riso: RISO Kagaku
+    Mimaki: Mimaki Engineering
+    Roland DG:
+    Mutoh: Mutoh Industries
+    Primera: Primera Technology
+    Fargo: Fargo Electronics
+    Evolis:
+    Godex: Godex International
+  parts:
+    Rongta: Xiamen Rongta Technology
+
+- of: pictures and labels
+  own:
+    Canon:
+    Epson: Seiko Epson
+    Zebra: Zebra Technologies
+    Kodak: Eastman Kodak
+    Fujifilm:
+    Citizen: Citizen Watch
+    Intermec:
+    Avision:
+    Plustek:
+  cards:
+    Kyocera:
+
+- of: 3D printers
+  is: 3D printer
+  own:
+    Prusa: Prusa Research
+    Ultimaker:
+    MakerBot: MakerBot Industries
+    Formlabs:
+    FlashForge:
+    Qidi: Qidi Technology*
+
+- of: televisions and players
+  is: media device
+  own:
+    Vizio:
+    Loewe: Loewe Opta
+    Bang & Olufsen:
+    Grundig:
+    Metz: Metz-Werke
+    TiVo:
+    DirecTV:
+    SiliconDust: Silicondust Engineering
+    Slingbox: Sling Media
+    Dish: Dish Technologies
+    Zidoo: Shenzhen Zidoo Technology
+    BenQ:
+    ViewSonic: ViewSonic*
+    Barco: Barco*
+    Christie: Christie Digital Systems
+    InFocus:
+    Planar:
+    BrightSign:
+    Crestron: Crestron Electronics
+    Extron: Extron Electronics
+    Kramer: Kramer Electronics
+    Atlona:
+    Airtame:
+    ScreenBeam:
+    WolfVision:
+    Lightware: Lightware Visual Engineering
+    WyreStorm: WyreStorm Technologies
+    Blackmagic Design:
+    ClearOne:
+    EIZO: [EIZO, EIZO Rugged Solutions, EIZO Technologies]
+    iiyama:
+    Daktronics:
+  parts:
+    TCL: [TCL*, Shenzhen TCL*]
+    Hisense: [Hisense*, Qingdao Hisense*]
+    Skyworth: [Skyworth*, Shenzhen Skyworth*]
+    Roku:
+    Changhong: [Sichuan Changhong*, Changhong*]
+    Konka: [Konka Group, ShenZhen Konka*]
+    Vestel: Vestel Elektronik
+
+- of: sound
+  is: media device
+  own:
+    Sonos:
+    Bose:
+    Yamaha:
+    Onkyo: Onkyo Technology
+    Pioneer:
+    JBL: [JBL, JBL Professional]
+    Bowers & Wilkins:
+    Naim: Naim Audio
+    Linn: Linn Products
+    Devialet:
+    Klipsch: Klipsch Group
+    Focal: FOCAL-JMLab
+    Sennheiser: Sennheiser*
+    Shure:
+    Audio-Technica:
+    Beats: Beats Electronics
+    Libratone:
+    Russound:
+    Sonance:
+    Edifier: Edifier International
+    Biamp: [Biamp, Biamp Systems]
+    Behringer: BEHRINGER Spezielle Studiotechnik
+    Focusrite: Focusrite Audio Engineering
+    Roberts: Roberts Radio
+    Raumfeld:
+
+- of: many kinds
+  docks:
+    Apple:
+    Corsair: Corsair Memory
+    LAVA Computer: Lava Computer Mfg
+  own:
+    Google:
+    Amazon: [Amazon Technologies, Amazon.com]
+    Sony: [Sony, Sony Home Entertainment*, SONY Visual Products, Sony Video & Sound Products, Sony Imaging Products*]
+    LG: LG Electronics*
+    Samsung: [Samsung Electronics, "Samsung Electronics Co.,Ltd.(LED Division)"]
+    Philips: [Philips, Philips Personal Health Solutions, Philips Oral Healthcare, Philips Patient Monitoring, Philips Medical Systems*, Philips Healthcare*, Philips Lifeline, Philips Consumer Communications]
+    JVC: JVC Kenwood
+    Humax: [Humax, Humax Networks]
+    Sky: SKY UK
+    Comcast: Comcast*
+    Logitech: [Logitech*, Audio BU - Logitech]
+  parts:
+    Anker: Fantasia Trading
+    D&M: D&M Holdings # Denon and Marantz
+    Harman: Harman Consumer Group # Harman Kardon, JBL and others
+    Haier: [Haier*, Qingdao Haier*, QING DAO Haier Telecom]
+    Midea: [Midea Group, GD Midea*]
+    Gree: GREE Electric Appliances*
+    Funai: Funai Electric
+    AmTRAN: AmTRAN Video
+
+- of: cameras
+  is: webcam
+  own:
+    Axis: Axis Communications
+    Hanwha Vision: Hanwha Vision*
+    Reolink: Reolink Innovation
+    Amcrest: Amcrest Technologies
+    Arlo: Arlo Technology
+    Lorex: Lorex Technology
+    Swann: Swann communications
+    Vivotek:
+    Mobotix:
+    Avigilon: Avigilon Alta
+    GeoVision:
+    ACTi:
+    Ezviz: Hangzhou Ezviz Software
+    Canary: Canary Connect
+    FLIR: FLIR Systems
+    Basler:
+    Night Owl: Night Owl SP
+    Zmodo: Zmodo Technology
+    SkyBell: [SkyBell Technologies, Skybell]
+    GoPro:
+    Blink: Blink by Amazon
+    Arecont Vision:
+  parts:
+    Hikvision: Hangzhou Hikvision Digital Technology
+    Dahua: Zhejiang Dahua*
+    Uniview: Zhejiang Uniview Technologies
+
+- of: doors and alarms
+  own:
+    Ring:
+    Wyze: Wyze Labs
+    Verkada:
+    Milesight: [Xiamen Milesight IoT, Milesight Taiwan]
+    SimpliSafe:
+    ADT: ADT Technology
+    Vivint: Vivint*
+    Abode: Abode Systems
+    Ajax: [Ajax Systems, Ajax Systems DMCC]
+    Brivo: Brivo Systems
+    Gallagher: Gallagher Group
+    Paxton: Paxton Access
+    HID: Crossmatch Technologies/HID Global
+    Salto: Salto Systems
+    dormakaba: dormakaba*
+    Assa Abloy: [ASSA Abloy, ASSA ABLOY(GuangZhou)*, "ASSA ABLOY Korea*"]
+    Yale: Assa Abloy AB - Yale
+    Kwikset:
+    August: August Home
+    Nuki: Nuki Home Solutions
+    2N: 2N Telekomunikace
+    Akuvox: Akuvox*
+
+- of: cameras and recorders
+  own:
+    March Networks:
+    Digital Watchdog:
+    Speco: Speco Technologies
+  parts:
+    Tiandy: Tiandy Technologies
+
+- of: access control and alarm panels
+  is: specialized
+  own:
+    Keri Systems:
+    Hirsch: Hirsch Electronics
+    Suprema:
+    Anviz: Anviz Biometric Tech
+    Nedap:
+    DSX: DSX Access Systems
+    LenelS2: S2 Security
+    SimonsVoss: SimonsVoss Technologies
+    CDVI: [CDVI, CDVI Americas, CDVI Wireless]
+    Aiphone:
+    DoorKing:
+    DMP: Digital Monitoring Products
+    Napco: Napco Security Technologies
+    RISCO: [RISCO Group, RISCO]
+    Paradox: Paradox Security Systems
+    Qolsys:
+    2GIG: 2GIG Technologies
+    Sur-Gard: Sur-Gard Security
+    ISONAS:
+    Vanderbilt: Vanderbilt International*
+    Inner Range:
+    Impro: Impro Technologies
+    Sielox:
+    STid: SYSTEMES ET TECHNOLOGIES IDENTIFICATION*
+    SECO-LARM: SECO-LARM USA
+  parts:
+    ZKTeco: ZKTeco Europe
+    Mercury Security: # its boards are in the panels of many brands
+    PCSC:
+
+- of: intercoms, nurse calls and loudspeakers
+  is: specialized
+  own:
+    Rauland: Rauland-Borg
+    Bogen: Bogen Communications
+    Telecor:
+    CareHawk:
+    Commend: Commend International
+    Zenitel: [Zenitel Norway, Zenitel GB]
+    Tunstall: [Tunstall, Tunstall Healthcare, Tunstall Nordic]
+
+- of: smart homes
+  is: specialized
+  own:
+    Nest: Nest Labs
+    IKEA: IKEA of Sweden
+    Nanoleaf:
+    WiZ: [WiZ, WiZ IoT, WiZ Connected Lighting]
+    GE Lighting:
+    Lutron: Lutron Electronics
+    Leviton: Leviton Manufacturing
+    Legrand: Legrand*
+    Busch-Jaeger: Busch-Jaeger Elektro
+    Gira: Fa. GIRA
+    Jung: Albrecht Jung
+    Eve: Eve Systems
+    Meross: Chengdu Meross Technology
+    Shelly: Shelly Europe
+    SmartThings:
+    Hubitat:
+    Athom:
+    Nabu Casa:
+    Control4:
+    Savant: Savant Systems
+    Loxone: Loxone Electronics
+    eQ-3: eQ-3 Entwicklung
+    tado:
+    ecobee:
+    Netatmo:
+    Resideo:
+    Govee: Shenzhen Intellirocks Tech
+    LIFX: LIFI LABS Management
+    Yeelight: Yeelink
+    Sengled: Zhejiang shenghui lighting
+    SwitchBot: Woan Technology (Shenzhen)
+    Flic: Shortcut Labs
+    Fibaro: Fibar Group
+    Insteon: Smartlabs
+    Awair: Bitfinder
+    Danfoss:
+    Viessmann: Viessmann Elektronik
+    Vaillant:
+    Daikin: Daikin*
+    Trane: [Trane, The Trane, Trane Technologies]
+    Carrier:
+    Lennox: Lennox International
+    Rheem: Rheem*
+    Rain Bird:
+    Orbit: Orbit Irrigation
+    Airthings:
+    Dyson:
+    Molekule:
+    Chamberlain: The Chamberlain Group
+    Somfy:
+    Velux:
+    Hunter Douglas:
+  parts:
+    Aqara: Lumi United Technology
+    Particle: Particle Industries
+    BroadLink: [Hangzhou BroadLink Technology, BroadLink (Hangzhou) Technology]
+
+- of: appliances and robots
+  is: specialized
+  own:
+    Whirlpool:
+    GE Appliances:
+    Miele: Miele & Cie
+    Electrolux: Electrolux*
+    Liebherr: Liebherr - Elektronik
+    Smeg:
+    Sub-Zero: SUB-ZERO Group
+    Fisher & Paykel: Fisher & Paykel*
+    Weber: Weber-Stephen Products
+    Anova: Anova Applied Electronics
+    SharkNinja: SharkNinja*
+    June: June Life
+    iRobot:
+    Roborock: Beijing Roborock Technology
+    Dreame: Dreame*
+    Bissell: BISSELL Homecare
+    Husqvarna:
+    Eight Sleep:
+    Sleep Number:
+    DJI: [SZ DJI*, DJI*]
+    Parrot:
+    Autel: Autel Robotics USA
+    Skydio:
+    Yuneec: Yuneec*
+  parts:
+    Arcelik:
+    BSH: BSH*
+
+- of: games
+  is: game console
+  own:
+    Nintendo:
+    Sega: SEGA Enterprises
+    Atari:
+    Ouya:
+
+- of: virtual reality
+  own:
+    Meta: Meta Platforms
+    Oculus: Oculus VR
+    Valve:
+
+- of: sport and health
+  is: specialized
+  own:
+    Garmin: Garmin International
+    Fitbit:
+    Oura: OURA Health
+    Polar: Polar Electro
+    Suunto:
+    COROS: Guangdong COROS Sports Technology
+    Withings:
+    Peloton: Peloton Interactive
+    Wahoo: Wahoo Fitness
+    Tonal:
+    Concept2:
+    Life Fitness: Life Fitness*
+    ResMed:
+    Philips Respironics: Respironics
+    Tanita:
+    Nanit: Udisense DBA Nanit
+    GE Healthcare:
+    Dräger: [Draeger Medical, Draeger Medical Systems]
+    Medtronic: Medtronic*
+    Baxter: Baxter International
+    B. Braun: B.Braun Melsungen
+    Fresenius: Fresenius*
+    Mindray: [Mindray*, Shenzhen Mindray*]
+    Welch Allyn:
+    Stryker:
+    Masimo:
+    Nihon Kohden: Nihon Kohden*
+    Carestream: Carestream*
+    Becton Dickinson: [Becton Dickinson, "Becton, Dickinson and"]
+    ICU Medical:
+    ZOLL: ZOLL Lifecor
+    Abbott: Abbott*
+    Roche: Roche Diagnostics*
+    Vocera: Vocera Communications
+
+- of: desk telephones
+  is: VoIP phone
+  own:
+    Yealink: [Yealink*, Xiamen Yealink*]
+    Snom: snom technology
+    Fanvil: Fanvil Technology
+    Grandstream: Grandstream Networks
+    Mitel: [Mitel, Mitel Networks]
+    Aastra: Aastra Telecom
+    ShoreTel:
+    Spectralink:
+    Gigaset: Gigaset*
+    VTech: VTech Telecommunications
+    # They show what the other side says as text.
+    Ultratec:
+    CaptionCall:
+    ClearCaptions:
+
+- of: telephony and conferences
+  own:
+    Polycom:
+    Avaya: [Avaya, Avaya ECS]
+    Unify: Unify Software and Solutions
+    Sangoma: Sangoma Technologies
+    Digium:
+    Obihai: Obihai Technology
+    AudioCodes: Audiocodes*
+    Patton: Patton Electronics
+    Plantronics:
+    Owl Labs:
+    Huddly:
+    Lifesize: LifeSize Communications
+    StarLeaf:
+    Algo: Algo Communication Products
+    CyberData:
+    Jabra: [GN Audio, GN Netcom]
+    Valcom:
+    Ascom: [Ascom Tateco, Ascom Danmark]
+
+- of: power
+  is: power-device
+  own:
+    APC: [American Power Conversion, APC by Schneider Electric]
+    Eaton:
+    CyberPower: CyberPower Systems
+    Tripp Lite:
+    Vertiv: Vertiv*
+    Raritan: Raritan Computer
+    Server Technology:
+    Socomec:
+    Enphase: Enphase Energy
+    SolarEdge: Solaredge*
+    SMA: SMA Solar Technology
+    Fronius: Fronius*
+    GoodWe: GoodWe Technologies
+    Growatt: Growatt Technology
+    Sungrow: Sungrow Power Supply
+    Victron: Victron*
+    Kostal: KOSTAL Industrie Elektrik
+
+- of: consoles, racks and what's in them
+  docks:
+    ATEN: ATEN International
+    IOGEAR:
+  own:
+    Adder: Adder Technology
+    Opengear:
+    Panduit:
+    AKCP:
+
+- of: chargers and meters
+  own:
+    Tesla:
+    Zaptec:
+    ChargePoint: Coulomb Technologies
+    Wallbox: Wall Box Chargers
+    go-e:
+    Webasto:
+    Emporia: Emporia Renewable Energy
+    Sense: Sense Labs
+    Neurio: Neurio Technology
+    Itron: [Itron, Itron UK]
+    Landis+Gyr: Landis+Gyr*
+    Kamstrup:
+
+- of: cars
+  is: specialized
+  own:
+    Ford: Ford Motor
+    General Motors:
+    BMW:
+    Mercedes-Benz: Mercedes-Benz*
+    Audi:
+    Volkswagen: Volkswagen*
+    Porsche: [Porsche*, Dr. Ing. h.c. F. Porsche]
+    Honda: Honda Motor
+    Volvo: Volvo Car
+    Polestar:
+    Rivian: Rivian Automotive
+    Lucid: Lucid Motors
+    Nio:
+    Harley-Davidson: Harley-Davidson Motor
+
+- of: industry, buildings and measuring
+  is: specialized
+  own:
+    Bosch: [Robert Bosch*, Bosch Security Systems, Bosch Thermotechnik, Bosch Building Automation, Bosch Sicherheitssysteme, Bosch (zhuhai) Security Systems, Bosch Access Systems]
+    Bosch Rexroth: Bosch Rexroth*
+    Honeywell: Honeywell*
+    Emerson: Emerson*
+    Rockwell Automation:
+    Schneider Electric: [Schneider Electric*, Schneider-Electric*]
+    ABB: ABB*
+    Mitsubishi Electric: Mitsubishi Electric*
+    Omron: Omron*
+    Beckhoff: Beckhoff Automation
+    WAGO: WAGO Kontakttechnik
+    Phoenix Contact:
+    Endress+Hauser: Endress & Hauser
+    Festo:
+    SEW-Eurodrive: SEW Eurodrive
+    B&R: B&R Industrial Automation
+    KUKA: KUKA*
+    FANUC: Fanuc*
+    Yaskawa: Yaskawa Electric
+    Universal Robots:
+    Turck:
+    Balluff: Balluff*
+    Pepperl+Fuchs:
+    SICK:
+    ifm: ifm electronic
+    Banner: Banner Engineering
+    Keyence:
+    National Instruments:
+    Keysight: Keysight Technologies
+    Tektronix:
+    Rohde & Schwarz: [Rohde & Schwarz*, Rohde&Schwarz*]
+    Rigol: Rigol Technologies
+    Siglent: [Siglent*, Shenzhen Siglent Technology]
+    Johnson Controls: Johnson Controls*
+    Tridium:
+    Delta Controls:
+    Distech Controls:
+    Sauter: [Fr. Sauter, Fr.Sauter]
+    Belimo: BELIMO Automation
+    Kieback&Peter: Kieback & Peter
+    Alerton: Alerton Technologies
+    Reliable Controls:
+    LOYTEC: LOYTEC electronics
+    Red Lion: Red Lion Controls
+    Opto 22: OPTO-22
+    Haas: Haas Automation
+    Trumpf: TRUMPF*
+    Hach: Hach*
+    Vaisala:
+    Davis: Davis Instruments
+    Leica Geosystems:
+    Metrohm:
+    Mettler Toledo: [Mettler Toledo, Mettler-Toledo*]
+    Sartorius: Sartorius*
+    Zeiss: Carl Zeiss
+    Nikon: Nikon*
+    Thermo Fisher: Thermo Fisher Scientific*
+    Agilent: [Agilent, Agilent Technologies]
+    Cognex:
+    Rittal: Rittal*
+  parts:
+    Siemens: Siemens*
+    Automated Logic: AutomatedLogic
+    KMC Controls:
+    Invensys: [Invensys, Invensys Controls*]
+    Carel:
+
+- of: tills and payments
+  is: specialized
+  own:
+    Ingenico: Ingenico*
+    Verifone: VeriFone*
+    PAX: [Pax, PAX Computer Technology*]
+    Square:
+    Clover: Clover Network
+    Toast:
+    NCR:
+    Diebold Nixdorf:
+    Datalogic: Datalogic*
+    Elo: Elo touch solutions
+    Posiflex:
+    SUNMI: Shanghai Sunmi Technology
+    NEXGO: Shenzhen Xinguodu Technology
+    Spectra Technologies: [Spectra Technologies Holding, Spectra Technologies Holdings]
+    Miura: Miura Systems
+    Castles: Castles Technology
+    Newland: [Fujian Newland Auto-ID Tech, Fujian Newland Payment Technology]
+    Bluebird: Bluebird Soft
+    Unitech: Unitech electronics
+  parts:
+    XAC: XAC Automation
+    BBPOS:
+
+- of: price labels on shelves
+  is: specialized
+  own:
+    Displaydata: ZBD Displays # its name until 2014
+    VusionGroup: [VusionGroup, SES-imagotag Deutschland]
+    Pricer:
+    Hanshow: [Hanshow Technology, hanshow America, Zhejiang Hanshow Technology]
+  parts:
+    SOLUM:
+
+- of: industrial computers
+  own:
+    OnLogic: [OnLogic, Logic Supply]
+  parts:
+    Avalue: Avalue Technology
+    SECO:
+    AAEON: AAEON Technology
+    IEI: IEI Integration
+    NEXCOM: Nexcom International
+    AOPEN:
+    IBASE: IBASE Technology
+    DFI:
+    Portwell:
+    Lanner: Lanner Electronics
+    Vecow:
+    Neousys: Neousys Technology
+    Winmate: Winmate Communication
+    Cincoze:
+    ARBOR: Arbor Technology

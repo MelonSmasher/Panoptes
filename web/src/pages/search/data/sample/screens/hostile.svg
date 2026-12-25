@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" font-family="Arial, Helvetica, sans-serif">
+<rect width="1280" height="800" fill="#000000"/>
+<text x="640" y="330" font-size="54" fill="#ff4040" font-weight="900" text-anchor="middle">YOUR DEVICE IS LOCKED</text>
+<text x="640" y="400" font-size="24" fill="#fff" font-weight="400" text-anchor="middle">Type your Panoptes password to unlock it</text>
+<rect x="440" y="440" width="400" height="48" fill="#fff" />
+<rect x="560" y="510" width="160" height="46" fill="#ff4040" />
+<text x="640" y="540" font-size="18" fill="#fff" font-weight="700" text-anchor="middle">UNLOCK</text>
+</svg>

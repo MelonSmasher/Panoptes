@@ -1,0 +1,68 @@
+# Where eyes and workers enroll, and renew their access to the message bus. Hosts talk to it before
+# they've proven who they are, so it's a process of its own that has little worth taking: the keys
+# that sign JWTs, and a login for the database that can only do what enrolling takes. It has no
+# credentials for the message bus, and no way to OpenSearch.
+services:
+  enrollment:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes:${PANOPTES_VERSION:-dev}
+    command: [serve, --roles, enrollment]
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+      nats-auth: {condition: service_healthy} # which makes its keys
+    networks: [data, central]
+    ports:
+      - target: 8443
+        published: "${PANOPTES_ENROLL_PORT:-8444}"
+        host_ip: ${PANOPTES_MGMT_ADDR:?run setup.sh first}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 256
+    environment:
+      GOMEMLIMIT: 200MiB
+      PANOPTES_RESTORE_PENDING: ${PANOPTES_RESTORE_PENDING:-}
+      PANOPTES_DB_URL_FILE: /run/secrets/enrollment_db_url
+      PANOPTES_ENROLL_ADDR: ":8443"
+      PANOPTES_ENRICH_ROUTED_RATE: ${PANOPTES_ENRICH_ROUTED_RATE:-}
+      PANOPTES_ENROLL_TLS_CERT_FILE: /run/secrets/enrollment_cert
+      PANOPTES_ENROLL_TLS_KEY_FILE: /run/secrets/enrollment_key
+      PANOPTES_ENROLL_CA_FILE: /run/secrets/ca_cert
+      # What eyes are told. They reach NATS where the host publishes it.
+      PANOPTES_EYE_NATS_URLS: tls://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_NATS_PORT:-4222}
+      PANOPTES_NATS_ACCOUNT_FILE: /run/panoptes/issuer/account
+      PANOPTES_NATS_EYE_KEYS_FILE: /run/panoptes/issuer/eye.keys
+      PANOPTES_NATS_WORKER_KEYS_FILE: /run/panoptes/issuer/worker.keys
+      # The public half. What seals the configs of eyes is the api's alone.
+      PANOPTES_CURVE_KEY_FILE: /run/panoptes/issuer/curve.pub
+      PANOPTES_UPLOAD_DIR: /var/lib/panoptes/uploads
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    secrets: [enrollment_db_url, ca_cert, enrollment_cert, enrollment_key]
+    volumes:
+      - type: volume
+        source: nats-auth
+        target: /run/panoptes/issuer
+        read_only: true
+        volume: {subpath: issuer}
+      # What workers upload waits here until the service panoptes has checked it. This one has no way
+      # to where it goes from there.
+      - uploads:/var/lib/panoptes/uploads
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      start_period: 1m
+      start_interval: 1s
+
+secrets:
+  enrollment_db_url:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/enrollment_db_url
+  enrollment_cert:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/enrollment/server.crt
+  enrollment_key:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/enrollment/server.key

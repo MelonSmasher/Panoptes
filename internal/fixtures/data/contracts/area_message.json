@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ0800000000000000001",
+  "producer": {
+    "type": "PRODUCER_TYPE_WORKER",
+    "orgId": "org-example",
+    "producerId": "worker-1"
+  },
+  "createdAt": "2026-01-15T10:00:00Z",
+  "kind": "KIND_AREA_MESSAGE",
+  "areaMessage": {
+    "@type": "type.googleapis.com/google.protobuf.StringValue",
+    "value": "stands in for another area's message"
+  }
+}

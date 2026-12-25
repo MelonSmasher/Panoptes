@@ -1,0 +1,24 @@
+/* What was changed. It's a button, because it narrows the log down. */
+.changes__object {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--strong);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.changes__object:hover {
+  text-decoration: var(--pointed);
+}
+
+.changes__details {
+  font: var(--text);
+}
+
+/* The word begins where the ones above it do. */
+.changes__undo {
+  margin-left: calc(-1 * var(--space-2));
+}

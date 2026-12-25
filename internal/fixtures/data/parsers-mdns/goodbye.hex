@@ -1,0 +1,9 @@
+# The printer withdraws its service: a TTL of zero.
+
+# 0: header
+00 00 84 00 00 00 00 01 00 00 00 00
+
+# 12: _ipp._tcp.local. PTR
+04 5f 69 70 70 04 5f 74 63 70 05 6c 6f 63 61 6c
+00 00 0c 00 01 00 00 00 00 00 0d 0a 46 72 6f 6e
+74 20 44 65 73 6b c0 0c

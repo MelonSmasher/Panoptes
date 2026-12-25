@@ -1,0 +1,2 @@
+# The panoptes-vm image the VM tests boot. Built from deploy/vm/Dockerfile.
+panoptes-vm@sha256:c1ac7ae1719f4adda2c5aa3004ea0212b84f6356d097c63c25850f32bd7b48c5

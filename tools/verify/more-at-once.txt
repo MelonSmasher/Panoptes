@@ -1,0 +1,4 @@
+# Packages that run more of their tests at once than there are CPUs, because their tests mostly wait: for Postgres, and for
+# each other. Go gives each package as many places as there are CPUs. <directory> <places> [<why>]
+
+internal/ingest 24 it decides how long tier 2 takes. On 8 CPUs, 143 s instead of 190, with as much CPU time

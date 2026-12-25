@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// OccupancyService says how full the ranges are, address by address.
+service OccupancyService {
+  // ListOccupancy returns the ranges with the most addresses in use, those first.
+  rpc ListOccupancy(ListOccupancyRequest) returns (ListOccupancyResponse);
+}
+
+message ListOccupancyRequest {}
+
+message ListOccupancyResponse {
+  // Up to 50. A range that several eyes look at is here once.
+  repeated RangeOccupancy ranges = 1;
+  // How many others there are.
+  uint32 more_ranges = 2;
+  // The eyes that should be running and haven't been heard from for 2 minutes, the longest first. The server
+  // stops after a hundred. Everybody may know this, unlike what EyeService says.
+  repeated OfflineEye offline_eyes = 3;
+}
+
+// OfflineEye is an eye that has stopped to answer.
+message OfflineEye {
+  Named eye = 1;
+  Named site = 2;
+  google.protobuf.Timestamp last_heard_at = 3;
+}
+
+// RangeOccupancy is what's at the addresses of a range. Each address counts once.
+//
+// It's in use if a device that isn't stale has it now, and new if that device was first seen in the
+// last 24 hours. It's gone if a stale device has it, or if nobody does and somebody did in the last
+// 30 days. The address of a virtual gateway isn't any device's, so it's neither.
+//
+// It's wrong if it's in use, and one of these is true:
+//   - A service there has a vulnerability that's known to be exploited. It's likely that it has it,
+//     and nobody has suppressed that.
+//   - A database there answers without a login.
+//   - Several devices are using the address.
+message RangeOccupancy {
+  string range_id = 1;
+  string cidr = 2;
+  Named site = 3;
+  Named address_space = 4;
+  // New and wrong ones are in use as well, and an address can be both.
+  uint32 in_use = 5;
+  uint32 new_today = 6;
+  uint32 gone = 7;
+  uint32 wrong = 15;
+
+  // The range in equal parts, in order, by the length of their prefix: single addresses up to a /24,
+  // /24s up to a /16, and 256 parts of anything larger. The network and broadcast addresses are in
+  // there like any other. The lists have an entry for each part. For IPv6 there are no parts, and all
+  // of this is empty.
+  uint32 part_prefix = 8;
+  repeated uint32 parts_in_use = 9;
+  repeated uint32 parts_new = 10;
+  repeated uint32 parts_gone = 11;
+  // How many open ports workers have found at the addresses in use. What devices only announce isn't
+  // in there, and neither is what's at an address that several devices are using: it could be
+  // anyone's.
+  repeated uint32 parts_open_ports = 12;
+  repeated uint32 parts_wrong = 13;
+
+  // Up to 12 addresses that are wrong or new: the wrong ones first, and then those whose device was
+  // first seen last.
+  repeated OccupancyMark marks = 14;
+
+  // Set if nobody is looking at the range right now. Then all of this is how things were, and not how they are.
+  NotWatched not_watched = 16;
+}
+
+// OccupancyMark is an address that's wrong or new.
+message OccupancyMark {
+  // Its place in the lists of parts.
+  uint32 part = 1;
+  string ip = 2;
+  // The name is empty if it has none.
+  Named device = 3;
+  bool wrong = 4;
+  bool new_today = 5;
+}

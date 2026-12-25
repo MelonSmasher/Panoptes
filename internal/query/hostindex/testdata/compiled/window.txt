@@ -1,0 +1,155 @@
+# By default a search only covers recently seen devices.
+
+> 
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> vendor:acme
+  {0: +vendor has "acme" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> port:22 -tag:approved
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +services#0.service.0[services.port is 22] -tag is "approved"}
+
+> vendor:acme OR vendor:example
+  {0: +vendor has "acme" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+  {1: +vendor has "example" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> first_seen:<7d
+  {0: +first_seen {"gt": "2026-12-03T12:00:00.000Z"} +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+# Saying anything about status or last_seen lifts that.
+
+> status:stale
+  {0: +status is "stale"}
+
+> -status:active
+  {0: -status is "active"}
+
+> last_seen:>90d
+  {0: +last_seen {"lt": "2026-09-11T12:00:00.000Z"}}
+
+> last_seen:<7d
+  {0: +last_seen {"gt": "2026-12-03T12:00:00.000Z"}}
+
+> before:2026-01-01
+  {0: +last_seen {"lt": "2026-01-01T00:00:00.000Z"}}
+
+> status:stale net:192.0.2.0/24
+  {0: +status is "stale" +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
+
+# Each alternative is limited on its own.
+
+> status:stale OR vendor:acme
+  {0: +status is "stale"}
+  {1: +vendor has "acme" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> vendor:acme (status:stale OR tag:a)
+  {0: +vendor has "acme" +status is "stale"}
+  {1: +vendor has "acme" +tag is "a" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> (status:stale OR vendor:acme) (tag:a OR last_seen:<1d) port:22
+  {0: +status is "stale" +tag is "a" +services#0.service.0[services.port is 22]}
+  {1: +status is "stale" +last_seen {"gt": "2026-12-09T12:00:00.000Z"} +services#1.service.0[services.port is 22]}
+  {2: +vendor has "acme" +last_seen {"gt": "2026-12-09T12:00:00.000Z"} +services#2.service.0[services.port is 22]}
+  {3: +vendor has "acme" +tag is "a" +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +services#3.service.0[services.port is 22]}
+
+> (status:stale vendor:acme) OR (tag:a tag:b) OR last_seen:>1w
+  {0: +status is "stale" +vendor has "acme"}
+  {1: +last_seen {"lt": "2026-12-03T12:00:00.000Z"}}
+  {2: +tag is "a" +tag is "b" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+# Asking for an address reaches devices that went away long ago. So does a list of them.
+
+> ip:192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> mac:00:00:5e:00:53:01
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> 00:00:5e:00:53:01
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> ip:192.0.2.1,192.0.2.2
+  {0: +bindings#0.binding.0[bindings.ip in ["192.0.2.1", "192.0.2.2"]]}
+
+> 192.0.2.1,192.0.2.2
+  {0: +bindings#0.binding.0[bindings.ip in ["192.0.2.1", "192.0.2.2"]]}
+
+> ip:192.0.2.1 net:192.0.2.0/24
+  {0: +bindings#0.binding.0[{+bindings.ip is "192.0.2.1" +bindings.ip is "192.0.2.0/24"}]}
+
+> ip:192.0.2.1 -ip:192.0.2.2
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"] -bindings[bindings.ip is "192.0.2.2"]}
+
+> port:22 vendor:acme mac:00:00:5e:00:53:01
+  {0: +vendor has "acme" +mac is "00:00:5e:00:53:01" +services#0.service.0[services.port is 22]}
+
+# A range doesn't, and neither does excluding an address.
+
+> net:192.0.2.0/24
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
+
+> net:192.0.2.1
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +bindings#0.binding.0[bindings.ip is "192.0.2.1/32"]}
+
+> 192.0.2.1,198.51.100.0/24
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +bindings#0.binding.0[bindings.ip in ["192.0.2.1/32", "198.51.100.0/24"]]}
+
+> -ip:192.0.2.1
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} -bindings[bindings.ip is "192.0.2.1"]}
+
+> -mac:00:00:5e:00:53:01
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} -mac is "00:00:5e:00:53:01"}
+
+> mac:53:01
+  {0: +mac.part begins with "53:01" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> mac:00:00:5e:00:53:01,53:02
+  {0: +(mac.part begins with "53:02" OR mac is "00:00:5e:00:53:01") +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> -ip:192.0.2.1 port:22
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +services#0.service.0[services.port is 22] -bindings[bindings.ip is "192.0.2.1"]}
+
+# It's decided for each alternative.
+
+> 192.0.2.1 OR vendor:acme
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+  {1: +vendor has "acme" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+> (ip:192.0.2.1 OR vendor:acme) port:22
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"] +services#0.service.1[services.port is 22]}
+  {1: +vendor has "acme" +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +services#1.service.0[services.port is 22]}
+
+> port:22 (net:192.0.2.0/24 OR ip:198.51.100.1 OR -mac:00:00:5e:00:53:01)
+  {0: +services#0.service.0[services.port is 22] +bindings#0.binding.1[bindings.ip is "198.51.100.1"]}
+  {1: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +services#1.service.0[services.port is 22] +bindings#1.binding.1[bindings.ip is "192.0.2.0/24"]}
+  {2: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +services#2.service.0[services.port is 22] -mac is "00:00:5e:00:53:01"}
+
+> (ip:192.0.2.1 OR tag:a) (status:stale OR tag:b)
+  {0: +status is "stale" +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+  {1: +tag is "b" +bindings#1.binding.0[bindings.ip is "192.0.2.1"]}
+  {2: +tag is "a" +status is "stale"}
+  {3: +tag is "a" +tag is "b" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}
+
+# A bare address opens the device that has it.
+
+> 192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> 2001:db8::1
+  {0: +bindings#0.binding.0[bindings.ip is "2001:db8::1"]}
+
+> (192.0.2.1)
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> ip:192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> -192.0.2.1
+  {0: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} -bindings[bindings.ip is "192.0.2.1"]}
+
+> 192.0.2.1 port:22
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"] +services#0.service.1[services.port is 22]}
+
+> 192.0.2.1,192.0.2.2
+  {0: +bindings#0.binding.0[bindings.ip in ["192.0.2.1", "192.0.2.2"]]}
+

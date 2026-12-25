@@ -1,0 +1,452 @@
+import { PageChanged } from "../../search/parts/PageChange";
+import { DeviceName } from "../../../parts/DeviceName";
+import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router";
+import { Pivots } from "../../../parts/Pivots";
+import { called, capital, counted, list } from "../../../parts/words";
+import { Untrusted } from "../../../text/Untrusted";
+import { Ago, At } from "../../search/parts/Ago";
+import { DhcpServerName } from "../../search/parts/dhcp";
+import { kindName } from "../../search/parts/names";
+import { Pivot } from "../../search/parts/Pivot";
+import { contestOf, gatewayName, type Piece } from "../../search/parts/contest";
+import { moved, Port } from "../../search/parts/ports";
+import type { EventDetail, Event, EyesDetail, Named, Overrun } from "../data/types";
+import { disk } from "./disks";
+import { certChanged, certExpiring, hostkeyChanged, ruleMatched, serviceSentence } from "./services";
+import { typeName } from "./typeNames";
+import { vulnerabilities } from "./vulnerabilities";
+
+/** What an event says: who it's about, and what they did, which goes on from there. */
+export interface Said {
+  who?: ReactNode;
+  what: ReactNode;
+}
+
+export function Device({ of: device }: { of: Named }) {
+  return (
+    <Link className="events__device" to={`/device/${encodeURIComponent(device.id)}`}>
+      <DeviceName text={called(device)} />
+    </Link>
+  );
+}
+
+/** A sentence whose devices are links. */
+const Pieces = ({ of }: { of: Piece[] }) => of.map((piece, i) => (typeof piece === "string" ? <Fragment key={i}>{piece}</Fragment> : <Device key={i} of={piece} />));
+
+const editNames: Record<string, string> = {
+  name: "its name",
+  tags: "its tags",
+  notes: "its notes",
+  known: "whether it's supposed to be there",
+  type: "what kind of device it is",
+};
+
+const eyeOf = (eye: Named) => <Pivots filter="eye" of={[eye]} />;
+const eyesOf = (eyes: Named[]) => <Pivots filter="eye" of={eyes} />;
+
+export function said({ type, device, site, detail }: Event): Said {
+  const who = device && <Device of={device} />;
+  switch (detail?.kind) {
+    case "ip_changed":
+      return {
+        who,
+        what: detail.from ? (
+          <>
+            Went from <Pivot filter="ip" value={detail.from} /> to <Pivot filter="ip" value={detail.to} />
+          </>
+        ) : (
+          <>
+            Got the address <Pivot filter="ip" value={detail.to} />
+          </>
+        ),
+      };
+    case "ip_conflict":
+      return { who: <Pivot filter="ip" value={detail.ip} />, what: <Pieces of={contestOf(device, detail)} /> };
+    case "gateway": {
+      const { ip, gateway, eye, interface: iface, saidBy, pluggedIn } = detail;
+      return {
+        who: <Pivot filter="ip" value={ip} />,
+        what: (
+          <>
+            Is a virtual gateway that nobody had seen before, {gatewayName(gateway)}. {iface ? <>Heard on <Untrusted text={iface} /> of {eyeOf(eye)}</> : <>Seen by {eyeOf(eye)}</>}
+            {saidBy && <>, announced by {device ? <Device of={device} /> : <Pivot filter="mac" value={saidBy} />}</>}
+            {pluggedIn && <> on <Port at={pluggedIn} /></>}. That's fine if somebody has set up routers that share this address
+          </>
+        ),
+      };
+    }
+    case "last_watch":
+      return {
+        who: eyeOf(detail.eye),
+        what: `${{ revoked: "Was shut out", silent: "Hasn't been heard for too long", unassigned: "Lost its ranges there", other: "Is gone for good" }[detail.reason]}, and nothing else watches there${detail.devices > 0 ? `. Nobody looks for ${counted(detail.devices, "device")} any more because of that, and ${detail.devices === 1 ? "it" : "they"} may still be there` : ""}`,
+      };
+    case "disagreement": {
+      const { eyes, addresses, names, ip, devices } = detail;
+      const about = list([addresses > 0 && counted(addresses, "address", "addresses"), names > 0 && `the ${names === 1 ? "name" : "names"} of ${counted(names, "device")}`].filter((s) => s !== false));
+      return {
+        who: eyesOf(eyes),
+        what: (
+          <>
+            Contradict each other about {about}
+            {devices.length > 0 && <>, such as {ip && <><Pivot filter="ip" value={ip} />, where they see </>}<Pieces of={devices.flatMap((d, i) => (i === 0 ? [d] : [" and ", d]))} /></>}. Everything stays with the device that had it
+          </>
+        ),
+      };
+    }
+    case "claimed_host":
+      return {
+        who,
+        what: (
+          <>
+            Says that the MAC address of <Device of={detail.device} /> is its own, <Pivot filter="mac" value={detail.mac} />{detail.interface && <> on <Untrusted text={detail.interface} /></>}
+            {detail.pluggedIn && <>. That device is on <Port at={detail.pluggedIn} /></>}. It stays a device of its own
+          </>
+        ),
+      };
+    case "hostname_changed":
+      return {
+        who,
+        what: detail.to ? (
+          <>
+            Changed its name from <Untrusted text={detail.from} /> to <Pivot filter="hostname" value={detail.to} />
+          </>
+        ) : (
+          <>
+            Lost its name, <Untrusted text={detail.from} />
+          </>
+        ),
+      };
+    case "classified":
+      return { who, what: classified(detail) };
+    case "rogue_dhcp":
+      return {
+        who: <DhcpServerName server={detail.server} />,
+        what: (
+          <>
+            Hands out addresses
+            {detail.cidr && (
+              <>
+                {" "}
+                on <Pivot filter="net" value={detail.cidr} />
+              </>
+            )}
+            , and nobody {detail.allowed ? "knew this DHCP server then. Somebody has said since that it belongs there" : "knows this DHCP server"}. Heard on <Untrusted text={detail.interface} /> of {eyeOf(detail.eye)}
+          </>
+        ),
+      };
+    case "joined":
+      return {
+        who,
+        what: (
+          <>
+            Is in a network that isn't for visitors, for the first time. It had been a visitor since <At date={detail.visitorSince} />
+          </>
+        ),
+      };
+    case "returned":
+      return {
+        who,
+        what: (
+          <>
+            Is back, after being away since <At date={detail.since} />
+          </>
+        ),
+      };
+    case "stale":
+      return {
+        who,
+        what: detail.unwatchedBy.length > 0 ? (
+          <>
+            Nobody looks for it any more since {eyesOf(detail.unwatchedBy)} left, so nobody knows whether it's there. Last seen <Ago date={detail.lastSeen} />
+          </>
+        ) : (
+          <>
+            Isn't seen any more, though somebody is looking. Last seen <Ago date={detail.lastSeen} />
+          </>
+        ),
+      };
+    case "mac_conflict":
+      return {
+        who,
+        what: (
+          <>
+            Has a MAC address that's in several networks: <Pivot filter="mac" value={detail.mac} /> is in{" "}
+            <Pivots filter="aspace" of={detail.spaces} />
+          </>
+        ),
+      };
+    case "edited":
+      return {
+        who,
+        what: (
+          <>
+            <Untrusted text={detail.by ?? "Somebody"} /> edited {detail.fields.length > 0 ? list(detail.fields.map((f) => editNames[f] ?? f)) : "it"}
+          </>
+        ),
+      };
+    case "merged":
+      return {
+        who,
+        what: (
+          <>
+            Turned out to be the same device as <Untrusted text={detail.other} />
+          </>
+        ),
+      };
+    case "notification_failed":
+      return {
+        who: <Untrusted text={called(detail.channel, "channel")} />,
+        what: (
+          <>
+            Didn't get an alert
+            {detail.error && (
+              <>
+                : <Untrusted text={detail.error} />
+              </>
+            )}
+          </>
+        ),
+      };
+    case "eyes":
+      return { who: eyesOf(detail.eyes), what: type === "eye.unapproved" ? unapproved : type === "eye.copied" ? copied : type === "eye.online" ? <Back {...detail} /> : <Offline {...detail} site={site} /> };
+    case "overrun":
+      return { who: eyeOf(detail.eye), what: <TooMuch {...detail} /> };
+    case "bus":
+      return {
+        who: `Stream ${detail.stream}`,
+        what:
+          type === "bus.set_aside" ? (
+            <>
+              Put a message aside, because work on it failed {counted(detail.attempts, "time")} without an end: <Untrusted text={detail.subject} />. What it was about is
+              missing
+            </>
+          ) : (
+            `Is filling up: it's ${detail.percent}% full, because its reader can't keep up or has stopped`
+          ),
+      };
+    case "guard":
+      return {
+        who: bus,
+        what: (
+          <>
+            Nobody looks for floods, so one stolen eye or worker could stop all of Panoptes.{" "}
+            {detail.lastLooked ? (
+              <>
+                The last look was <Ago date={detail.lastLooked} />
+              </>
+            ) : (
+              "Nobody ever has"
+            )}
+          </>
+        ),
+      };
+    case "worker_guard":
+      return {
+        who: <Untrusted text={detail.worker.name || detail.worker.id} />,
+        what: detail.problem ? (
+          <>
+            May reach every network that its host does, because <Untrusted text={detail.problem} />
+          </>
+        ) : (
+          "Is held back by its host's firewall guard again"
+        ),
+      };
+    case "gear": {
+      const [first] = detail.gear;
+      const why = detail.why || first?.why;
+      return {
+        who: first ? <Untrusted text={first.name || first.address} /> : <>Network gear in {detail.network}</>,
+        what: (
+          <>
+            {detail.total > 1 && first ? `And ${detail.total - 1} more in ${detail.network}: ` : ""}
+            <Untrusted text={detail.total > 1 && first ? why || "it needs somebody to look at it" : capital(why || "it needs somebody to look at it")} />
+          </>
+        ),
+      };
+    }
+    case "shut_out":
+      return {
+        who: <Untrusted text={detail.worker.name || detail.worker.id} />,
+        what: (
+          <>
+            Seems to be shut out: every port that was open on {counted(detail.devices, "device")} has refused it since <At date={detail.since} />. Look for its address in your firewall or security system. Until a port answers again, those
+            count as open
+          </>
+        ),
+      };
+    case "rounds_stopped":
+      return {
+        who: detail.cidr ? <Pivot filter="net" value={detail.cidr} /> : "Several networks",
+        what: !detail.until ? (
+          <>
+            {counted(detail.devices, "device")} stopped answering while <Untrusted text={detail.worker.name || "a worker"} /> scanned all of their ports, so only the usual ones are scanned until an administrator allows it again. With so many, it's mostly
+            a firewall or a security system that shuts the worker out
+          </>
+        ) : (
+          <>
+            {counted(detail.devices, "device")} stopped answering within a day while <Untrusted text={detail.worker.name || "a worker"} /> scanned all of their ports, so that stops there until <At date={detail.until} />. Check that they
+            work. The usual scans go on
+          </>
+        ),
+      };
+    case "rounds_off":
+      return { who, what: <RoundsOff {...detail} /> };
+    case "unread":
+      return {
+        who: <Untrusted text={detail.switch.name || detail.switch.id} />,
+        what: detail.why ? `Isn't read at the moment, because ${detail.why}` : "Is read again",
+      };
+    case "suspended":
+      return {
+        who: detail.eye ? eyeOf(detail.eye) : <Untrusted text={detail.worker?.name || detail.worker?.id || "A worker"} />,
+        what: `Was shut out for ${
+          detail.otherName
+            ? "logging in to the message bus under another name, which an honest one never does"
+            : `flooding the message bus. It sent ${
+                detail.heartbeats
+                  ? `${detail.messages.toLocaleString("en")} heartbeats a second`
+                  : `${detail.messages.toLocaleString("en")} messages and ${Math.floor(detail.bytes / 1e6)} MB a second, was cut off, and did it again`
+              }`
+        }. It's let in again after a while`,
+      };
+    case "disk":
+      return disk(type, detail);
+    case "service":
+      return { who, what: serviceSentence(type, detail) };
+    case "cert_changed":
+      return { who, what: certChanged(detail) };
+    case "cert_expiring":
+      return { who, what: certExpiring(detail) };
+    case "page_changed":
+      return { who, what: <PageChanged {...detail} /> };
+    case "hostkey_changed":
+      return { who, what: hostkeyChanged(detail) };
+    case "moved":
+      return { who, what: moved(type === "device.vlan_changed" ? "vlan_changed" : type === "device.new_on_port" ? "new_on_port" : "moved", detail.move) };
+    case "vulnerabilities":
+      return { who, what: vulnerabilities(type, detail) };
+    case "rule_matched":
+      return ruleMatched(detail);
+  }
+  return { who: type === "bus.guarded" ? bus : who, what: plain[type] ?? typeName(type) };
+}
+
+const often = (times: number) => (times < 2 ? "" : times === 2 ? "twice now " : `${times} times now `);
+
+/** A device that isn't tried on every port any more, for a while or until somebody allows it. */
+function RoundsOff({ usualScans, times, until }: Extract<EventDetail, { kind: "rounds_off" }>) {
+  if (usualScans) return "Stopped answering in three usual scans in a row, so only the usual ports are scanned until an administrator allows the others again. Check that it works";
+  return (
+    <>
+      Stopped answering {often(times)}while all of its ports were being scanned
+      {until ? (
+        <>
+          . Check that it works. The other ports are left alone until <At date={until} />, and then it goes on more slowly
+        </>
+      ) : (
+        `${times < 3 ? ", and was still silent in the next usual scan" : ""}. Check that it works. Only the usual ports are scanned until an administrator allows the others again`
+      )}
+    </>
+  );
+}
+
+const bus = "The message bus";
+
+/** What there's nothing more to say about. */
+const plain: Record<string, string> = {
+  "bus.guarded": "Somebody looks for floods again",
+  "device.new": "Was seen for the first time",
+  "device.returned": "Is back",
+  "device.stale": "Isn't seen any more",
+  "device.retired": "Hidden, because nobody had seen it for a while",
+  "device.updated": "What's known about it was put right",
+};
+
+const copied = "Two machines use its keys: somebody has copied its machine, or stolen them. Only one of the two hears of each change";
+const unapproved = "Got new keys without an administrator's token. Nobody let it in, so it gets no credentials of switches";
+
+/** Whether it was worked out or somebody said so isn't known here. That's an edit, with an entry of its own. */
+export function classified({ from, to }: { from: string; to: string }): ReactNode {
+  const before = <Untrusted text={kindName(from)} />;
+  if (!to) return <>It isn't known any more what kind of device it is{from && <>. It was this kind: {before}</>}</>;
+  const now = <Pivot filter="device.type" value={to} />;
+  return from ? <>Is a different kind of device now: {now}, and not {before}</> : <>It's known now what kind of device it is: {now}</>;
+}
+
+function TooMuch({ of, interface: iface, everywhere, device, refused, early, loudest, changes }: Overrun) {
+  switch (of) {
+    case "overheard":
+      return (
+        <>
+          Hears {early ? "unusually much" : "far too much"} on {iface ? <Untrusted text={iface} /> : everywhere ? "all of its networks together" : "one of its networks"}
+          {loudest && (
+            <>
+              , about {loudest.percent}% of it from <Pivot filter="mac" value={loudest.mac} />
+            </>
+          )}
+          . {early ? "Nothing is ignored so far" : "What it overhears there is ignored for a while"}
+        </>
+      );
+    case "new_addresses":
+      return (
+        <>
+          Reports more new addresses of known devices on <Untrusted text={iface} /> than there's room for, so {counted(refused, "was", "were")} left out by then
+          {loudest && loudest.percent > 50 && (
+            <>
+              , about {loudest.percent}% of them from <Pivot filter="mac" value={loudest.mac} />
+            </>
+          )}
+          . Each turns up when it's seen again
+        </>
+      );
+    case "changes":
+      return `Reports far more changes than its hosts can account for: ${changes?.count.toLocaleString("en")} in a day, for about ${changes?.hosts.toLocaleString("en")} hosts with IPv4`;
+    case "sent":
+      return early ? "Sends unusually much. Nothing is ignored so far" : "Sends far too much. What it sends is ignored for a while";
+  }
+  if (early) {
+    const where = device ? called(device, "switch") : iface;
+    return (
+      <>
+        Reports more new devices than usual on {where ? <Untrusted text={where} /> : "one of its networks"}. None is left out, but the next ones wait their turn for a first scan
+      </>
+    );
+  }
+  return (
+    <>
+      Reports too many new devices on <Untrusted text={device ? called(device, "switch") : iface} />, so {counted(refused, "was", "were")} left out by then
+    </>
+  );
+}
+
+function Offline({ lastHeard, wholeSite, site }: EyesDetail & { site?: Named }) {
+  return (
+    <>
+      Went offline{wholeSite && <>, so nothing is watching {site ? <Untrusted text={called(site, "site")} /> : "a site"} any more</>}
+      {lastHeard && (
+        <>
+          . The last sign of life was <Ago date={lastHeard} />
+        </>
+      )}
+    </>
+  );
+}
+
+function Back({ lastHeard, stillOffline }: EyesDetail) {
+  return (
+    <>
+      Came back
+      {lastHeard && (
+        <>
+          , after being offline since <At date={lastHeard} />
+        </>
+      )}
+      {stillOffline.length > 0 && (
+        <>
+          . {eyesOf(stillOffline)} {stillOffline.length === 1 ? "is" : "are"} still offline
+        </>
+      )}
+    </>
+  );
+}

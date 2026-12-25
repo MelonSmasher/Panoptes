@@ -1,0 +1,39 @@
+.vulnerabilities {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.vulnerabilities .section--part {
+  margin-top: var(--space-2);
+}
+
+/* The start of it, until somebody wants to know more. */
+.vulnerabilities__description {
+  display: -webkit-box;
+  max-width: 48rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.entry__facts:has(details[open]) .vulnerabilities__description {
+  display: block;
+}
+
+/* Where a link led to. It's easy to miss in a long list. */
+.vulnerabilities__asked {
+  justify-self: start;
+  padding: 0 0.375rem;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: var(--strong);
+}
+
+.vulnerabilities__more {
+  justify-self: start;
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.vulnerabilities .more .stack {
+  padding: var(--space-1) 0 var(--space-2);
+}

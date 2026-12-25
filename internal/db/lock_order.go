@@ -1,0 +1,27 @@
+package db
+
+// Lock order for a transaction (including its helpers, triggers and FK checks).
+// Skip what you don't need. Take the strongest mode you'll need the first time.
+//
+//  1. Pictures (exclusive for the installation default, shared for inventory).
+//  2. Users, including the caller, in user_id order. Then sessions. Take the
+//     people lock after users when admitting or linking an identity.
+//  3. Organization settings, catalog, support, deleting, switches, job issuer
+//     (advisory). Take the relevant gate before reading the state it protects.
+//  4. Existing enrichment_jobs by job_id, addresses by (address_space_id, ip),
+//     devices by device_id. Use COLLATE "C" for inventory text keys.
+//  5. Device MACs by (mac, address_space_id), bindings by binding_id,
+//     infrastructure_devices before their children, enrichment_schedule by
+//     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
+//
+// Order the whole set, not each loop iteration. Lock with SELECT ... ORDER BY
+// before a bulk write (ANY doesn't impose order). If discovery needs a later
+// row, read without locking, lock in order and recheck, or abort and restart.
+// SKIP LOCKED and NOWAIT don't wait but successful locks still count. An insert
+// of a fresh ID doesn't wait on that ID, but an upsert may. FK KEY SHARE blocks
+// deletion and FOR UPDATE, even when compatible with NO KEY UPDATE.
+//
+// Existing exceptions include absence decisions (bindings first), polled
+// inventory and late version bumps in inventory.Tx.finish. Keep retries at
+// the outer transaction boundary until those paths can prelock their sets.
+// See dbtest's lock tracer for the subset checked during integration tests.

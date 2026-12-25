@@ -1,0 +1,104 @@
+.rounds {
+  display: grid;
+  gap: var(--space-5);
+  font: var(--reading);
+}
+
+.rounds p {
+  max-width: 44rem;
+  text-wrap: pretty;
+}
+
+.rounds__space {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.rounds__space + .rounds__space {
+  padding-top: var(--space-5);
+  border-top: var(--rule);
+}
+
+.rounds__space h2 {
+  font: var(--loud) var(--size-item) / var(--loud-height) var(--sans);
+}
+
+/* How long it takes is what decides, so it has a line of its own. */
+.rounds__what b {
+  display: block;
+  margin-bottom: var(--space-2);
+  font: var(--loud) var(--size-title) / var(--loud-height) var(--sans);
+  letter-spacing: 0;
+}
+
+.rounds__aside,
+.rounds__state {
+  color: var(--quiet);
+}
+
+/* A week, or however long it takes, as seven plates that are as wide as the ports are many. */
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  max-width: 60rem;
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.week li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-1);
+  align-content: start;
+  min-width: 0;
+}
+
+.week__plate {
+  height: 1.75rem;
+  margin-bottom: var(--space-2);
+  box-shadow: var(--hollow);
+}
+
+.week--on .week__plate {
+  background: var(--solid);
+}
+
+.week b {
+  font: var(--control);
+}
+
+@media (max-width: 43.75rem) {
+  .week b {
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+}
+
+/* Forced colors take the backgrounds and the shadows away. */
+@media (forced-colors: active) {
+  .week__plate {
+    border: 2px solid CanvasText;
+  }
+
+  .week--on .week__plate {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+/* It changes what everything below means, so it's a plate. */
+.rounds__trial {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 60rem;
+  padding: var(--space-3) var(--space-4);
+  background: var(--solid);
+  color: var(--on-solid);
+  font: var(--reading);
+}
+
+.rounds__trial a {
+  color: inherit;
+}

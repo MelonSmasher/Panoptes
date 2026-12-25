@@ -1,0 +1,297 @@
+/* A bracket under both says what they have in common, as under neighbors on a strip. */
+.twins {
+  display: grid;
+  gap: var(--space-1);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.twins__joint {
+  width: 0;
+  min-width: 100%;
+  font: 500 0.75rem / 1.25rem var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.twins__joint::before {
+  content: "";
+  display: block;
+  height: 0.375rem;
+  margin-bottom: var(--space-1);
+  border: 2px solid var(--ink);
+  border-top: 0;
+}
+
+/* Two plates with a gap are two devices. The answer that the pointer is on closes the gap, or opens it. */
+.twin {
+  --gap: 0.5rem;
+  display: flex;
+  gap: var(--gap);
+  transition: gap 160ms ease-out;
+}
+
+.same:has(.same__yes:is(:hover, :focus-visible):not(:disabled)) .twin {
+  --gap: 0rem;
+}
+
+.same:has(.same__no:is(:hover, :focus-visible):not(:disabled)) .twin {
+  --gap: 1rem;
+}
+
+.twin__one {
+  display: grid;
+  align-content: center;
+  width: 10rem;
+  min-height: 4.5rem;
+  padding: var(--space-2) var(--space-3);
+  background: var(--solid);
+  color: var(--on-solid);
+  overflow-wrap: anywhere;
+}
+
+.twin__one .mono {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.twin__one--gone {
+  background: none;
+  box-shadow: var(--hollow);
+  color: var(--ink);
+}
+
+.same {
+  display: grid;
+  grid-template-columns: 21rem minmax(0, 1fr);
+  gap: var(--space-4) var(--space-8);
+  align-items: start;
+}
+
+.same__why {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 47.5rem;
+}
+
+.same__lead {
+  font: 700 1.125rem / 1.5rem var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.same__lead .mono {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.same .form__buttons {
+  margin-top: var(--space-1);
+}
+
+.same__news {
+  max-width: 47.5rem;
+  font-weight: var(--strong);
+}
+
+.same__news .word,
+.same__do .word {
+  font-size: inherit;
+}
+
+/* In a list, right below the device that it's about. */
+.same--brief {
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+  padding: 0.375rem 0;
+}
+
+.same--brief .twin {
+  --gap: 3px;
+  align-self: center;
+  justify-content: center;
+}
+
+.same--brief:has(.same__no:is(:hover, :focus-visible):not(:disabled)) .twin {
+  --gap: 0.5rem;
+}
+
+.same--brief .twin__one {
+  width: 0.375rem;
+  min-height: 0.875rem;
+  padding: 0;
+}
+
+.same--brief .form__error {
+  grid-column: 1 / -1;
+}
+
+.same--brief strong {
+  font-weight: var(--strong);
+}
+
+.same--brief p {
+  overflow-wrap: anywhere;
+}
+
+.same__do {
+  display: flex;
+  gap: var(--space-4);
+  white-space: nowrap;
+}
+
+@media (max-width: 62.5rem) {
+  .same:not(.same--brief) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .twins {
+    width: auto;
+  }
+
+  .same:not(.same--brief) .twin__one {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .same--brief {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+  }
+
+  .same--brief .twin {
+    align-self: start;
+    margin-top: 0.1875rem;
+  }
+
+  .same__do {
+    grid-column: 2;
+  }
+
+  .same__do .word {
+    min-height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twin {
+    transition: none;
+  }
+}
+
+/* --- What people have decided, on the device's page --- */
+
+.belongs {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0.875rem 0;
+  border-top: var(--rule);
+}
+
+.overview .belongs > h2 {
+  margin: 0;
+  font-size: var(--size-label);
+}
+
+.belongs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.belongs li + li {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--thin) solid var(--dim);
+}
+
+.belongs li p > .quiet {
+  display: block;
+}
+
+.belongs li .button {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.belongs__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.belongs__do .button {
+  min-height: var(--control-height);
+  padding: 0 0.875rem;
+  box-shadow: var(--hollow);
+}
+
+.belongs__form {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: var(--frame-open);
+}
+
+.belongs__form h3 {
+  font: 700 1.125rem / 1.5rem var(--sans);
+  letter-spacing: 0;
+}
+
+.belongs__found {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.belongs__found legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--quiet);
+}
+
+.belongs__found label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.belongs__found label > span > .quiet {
+  display: block;
+  font-weight: 400;
+}
+
+.belongs__then {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.belongs__then dl {
+  display: grid;
+  grid-template-columns: 5.75rem minmax(0, 1fr);
+  row-gap: var(--space-1);
+}
+
+.belongs__then dt {
+  color: var(--quiet);
+}
+
+@media (max-width: 43.75rem) {
+  .belongs .button,
+  .belongs__found label {
+    min-height: 2.75rem;
+  }
+
+  .belongs__found label {
+    align-items: center;
+  }
+}

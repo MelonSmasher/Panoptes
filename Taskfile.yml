@@ -1,0 +1,42 @@
+# Runs inside the panoptes-dev container, with the worktree at /src.
+# Each area adds its own taskfiles/<lane>.yml; every known lane is listed here as an
+# optional include, so adding one never touches this file.
+version: "3"
+
+includes:
+  verify: {taskfile: taskfiles/verify.yml}
+  tooling: {taskfile: taskfiles/tooling.yml, optional: true}
+  contracts: {taskfile: taskfiles/contracts.yml, optional: true}
+  nats-auth: {taskfile: taskfiles/nats-auth.yml, optional: true}
+  enrollment: {taskfile: taskfiles/enrollment.yml, optional: true}
+  eye-runtime: {taskfile: taskfiles/eye-runtime.yml, optional: true}
+  central-plumbing: {taskfile: taskfiles/central-plumbing.yml, optional: true}
+  hostguard: {taskfile: taskfiles/hostguard.yml, optional: true}
+  deploy: {taskfile: taskfiles/deploy.yml, optional: true}
+  web-shell: {taskfile: taskfiles/web-shell.yml, optional: true}
+  walking-skeleton: {taskfile: taskfiles/walking-skeleton.yml, optional: true}
+  query-language: {taskfile: taskfiles/query-language.yml, optional: true}
+  snmp-decoders: {taskfile: taskfiles/snmp-decoders.yml, optional: true}
+  collectors: {taskfile: taskfiles/collectors.yml, optional: true}
+  ingest: {taskfile: taskfiles/ingest.yml, optional: true}
+  indexer: {taskfile: taskfiles/indexer.yml, optional: true}
+  api: {taskfile: taskfiles/api.yml, optional: true}
+  notifier: {taskfile: taskfiles/notifier.yml, optional: true}
+  enrichment: {taskfile: taskfiles/enrichment.yml, optional: true}
+  results: {taskfile: taskfiles/results.yml, optional: true}
+  vulns: {taskfile: taskfiles/vulns.yml, optional: true}
+  trends: {taskfile: taskfiles/trends.yml, optional: true}
+  classify: {taskfile: taskfiles/classify.yml, optional: true}
+  screenshots: {taskfile: taskfiles/screenshots.yml, optional: true}
+  netdisco: {taskfile: taskfiles/netdisco.yml, optional: true}
+
+tasks:
+  generate:
+    desc: Regenerate protobuf code (Go and TypeScript)
+    cmds: [buf generate]
+
+  fmt:
+    desc: Format Go and protobuf sources
+    cmds:
+      - find . -name "*.go" -not -path "./gen/*" -not -path "*/node_modules/*" -print0 | xargs -0 -r gofmt -w
+      - buf format -w

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006Z",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_MDNS",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "mdns": {
+      "unanswered": {
+        "name": "Front\\ Desk._ipp._tcp.local.",
+        "type": "DNS_RECORD_TYPE_SRV",
+        "lastHeardAt": "2026-01-15T09:58:01Z",
+        "ttlSeconds": 120,
+        "queriedAt": [
+          "2026-01-15T09:59:37Z",
+          "2026-01-15T09:59:43Z",
+          "2026-01-15T09:59:49Z",
+          "2026-01-15T09:59:55Z"
+        ]
+      }
+    }
+  }
+}

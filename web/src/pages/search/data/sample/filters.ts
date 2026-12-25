@@ -1,0 +1,186 @@
+import type { Filter, FilterType, Subject } from "../types";
+import { systems } from "../../parts/systems";
+import { hypervisors } from "../../parts/virtual";
+
+/** A filter as package query's registry has it, for the phase that brings the search. */
+export interface SampleFilter extends Filter {
+  /** Set when one object has at most one value, so that asking for two means two objects. */
+  single: boolean;
+  /** Set on filters that lift the limit to recently seen devices. */
+  anyAge: boolean;
+  /** Set on a time that's mostly still to come. An age is then how far ahead it is. */
+  ahead: boolean;
+}
+
+type Options = Partial<Omit<SampleFilter, "name" | "type" | "subject" | "example" | "doc">>;
+
+function filter(
+  subject: Subject,
+  name: string,
+  type: FilterType,
+  example: string,
+  doc: string,
+  options: Options = {},
+): SampleFilter {
+  return {
+    name,
+    type,
+    subject,
+    doc,
+    example,
+    aliases: [],
+    values: type === "bool" ? ["true", "false"] : [],
+    comparable: type === "int" || type === "time",
+    facet: type !== "net" && type !== "everything" && type !== "part" && name !== "service.text",
+    single: false,
+    anyAge: false,
+    ahead: false,
+    ...options,
+  };
+}
+
+const one = { single: true };
+
+/** The server's, as package classify has them. */
+const deviceTypes = [
+  "3D printer",
+  "bridge", "broadband router", "firewall", "game console", "general purpose", "hub", "load balancer", "media device", "PBX", "PDA", "phone", "power-device", "print server",
+  "printer", "proxy server", "remote management", "router", "security-misc", "specialized", "storage-misc", "switch", "telecom-misc", "terminal", "terminal server", "VoIP adapter",
+  "VoIP phone", "WAP", "webcam",
+];
+
+export const filters: SampleFilter[] = [
+  filter("device", "all", "everything", "printer", "Words anywhere in the device's text: names, vendor, tags, banners and the rest"),
+  filter("device", "mac", "mac", "00:00:5e:00:53:01", "A MAC address or a part of one, with or without separators. Four or five digits without any are its last ones"),
+  filter("device", "vendor", "words", "apple", "Words in the name of the company that registered the MAC address"),
+  filter("device", "vendor.probably", "words", "apple", "Words in the name of the company that probably made the device, if nobody registered its MAC address. Many routers and access points change theirs by one bit. vendor: leaves these out"),
+  filter("device", "hostname", "name", "nas", "The first label of any of the device's names, or a domain it's in", { aliases: ["domain"] }),
+  filter("device", "name", "part", "finance", "Part of any of the device's names: what a word in it begins with, or four characters or more from anywhere in one. In quotes, whole words. Bare words search it too"),
+  filter("device", "note", "part", "spare", "What words in the notes about the device begin with, from three characters. In quotes, whole words. Bare words search it too"),
+  filter("device", "site", "ref", "office", "The site the device was found at", one),
+  filter("device", "tag", "keyword", "approved", "A tag on the device, from a user or from Panoptes"),
+  filter("device", "randomized", "bool", "true", "Whether the MAC address is a randomized one", one),
+  filter("device", "status", "keyword", "stale", "Whether the device is active, stale (not seen lately) or provisional (known only by an address)", {
+    single: true, anyAge: true, values: ["active", "stale", "provisional"],
+  }),
+  filter("device", "visitor", "bool", "true", "Whether the device is a visitor: it has only been seen in networks that are marked as being for visitors. Searches leave those out, unless they say visitor: or ask for one address", one),
+  filter("device", "new", "bool", "true", "Whether the device arrived in the last 24 hours. One that was already there when its network was first looked at isn't new", { single: true, facet: false }),
+  filter("device", "arrived", "time", "<7d", "When the device arrived: a date, or an age. That's when it was first seen, but one that was already there when its network was first looked at never arrived", one),
+  filter("device", "first_seen", "time", "<7d", "When the device was first seen: a date, or an age", one),
+  filter("device", "last_seen", "time", "<24h", "When the device was last seen: a date, or an age", { single: true, anyAge: true }),
+  filter("device", "eye", "ref", "eye-1", "An eye that has seen the device"),
+  filter("device", "device.type", "keyword", "printer", "What kind of device it is", { single: true, aliases: ["device"], values: deviceTypes }),
+  filter("device", "support", "keyword", "ended", "Support has ended, regular support ends in the next six months, or regular support has ended and paid updates for businesses remain. Includes older devices", { single: true, facet: false, anyAge: true, values: ["ended", "ending", "paid"] }),
+  filter("device", "os", "keyword", "linux", "What the device runs, or a family of systems that it belongs to: linux finds Debian too. service.os: is what one of its services says", { values: Object.keys(systems).toSorted() }),
+  filter("device", "os.probably", "keyword", "windows", "What the device probably runs. os: leaves these out", { values: Object.keys(systems).toSorted() }),
+  filter("device", "virtual", "keyword", "yes", "Whether the device is a virtual machine: yes, no, or what it runs on, such as vmware. It finds those that only probably are one too, because often only their MAC address says so", { values: ["yes", "no", ...Object.keys(hypervisors)] }),
+  filter("device", "maker", "words", "synology", "Words in who made the device. vendor: is who has its MAC address, which can be the maker of its network card. Bare words search it too"),
+  filter("device", "maker.probably", "words", "synology", "Words in who probably made the device. maker: leaves these out"),
+  filter("device", "model", "words", "raspberry", "Words in the device's model. Bare words search it too"),
+  filter("device", "model.probably", "words", "raspberry", "Words in what's probably the device's model. model: leaves these out"),
+  filter("device", "device.serial", "keyword", "00005E005301", "The serial number that the device tells the switch it's plugged into, over LLDP-MED. serial: is what one of its services says", one),
+  filter("device", "device.asset", "keyword", "IT-0042", "What its owner calls the device, such as the number on a sticker, as it tells the switch it's plugged into over LLDP-MED", one),
+  filter("device", "has_ipv6", "bool", "true", "Whether the device has an IPv6 address", one),
+  filter("device", "has_vuln", "bool", "true", "Whether a service's version has a known vulnerability that nobody has suppressed", one),
+  filter("device", "dhcp.hostname", "name", "laptop", "The name the device gave when it asked for an address"),
+  filter("device", "dhcp.vendor_class", "words", "MSFT", "Words in the device's DHCP vendor class"),
+  filter("device", "dhcp.fingerprint", "exact", "1,3,6,15", "The DHCP options the device asked for, in order"),
+
+  filter("binding", "ip", "ip", "192.0.2.10", "An address the device holds, or last held if it's stale", one),
+  filter("binding", "net", "net", "192.0.2.0/24", "A range that one of the device's addresses is in", one),
+  filter("binding", "aspace", "ref", "main", "The address space the address belongs to", one),
+
+  filter("service", "port", "int", "22", "The port the service is on", one),
+  filter("service", "transport", "keyword", "udp", "The transport the service uses", { single: true, values: ["tcp", "udp"] }),
+  filter("service", "protocol", "keyword", "ssh", "The application protocol the service speaks", { single: true, aliases: ["shodan.module"] }),
+  filter("service", "source", "keyword", "passive", "Whether the service was overheard (passive) or probed (active)", { single: true, values: ["passive", "active"] }),
+  filter("service", "data", "text", "OpenSSH", "Words in the service's banner. Bare words search it too."),
+  filter("service", "service.text", "text", "OpenSSH", "Words in what the service says: in its banner, or in the text on its screenshot. Bare words search it too"),
+  filter("service", "mdns.service", "keyword", "_ipp._tcp", "The service type announced over mDNS", one),
+  filter("service", "mdns.name", "words", "Front Desk Printer", "Words in the instance name announced over mDNS", one),
+  filter("service", "netbios.name", "keyword", "DESK-12", "The NetBIOS computer name", one),
+  filter("service", "netbios.workgroup", "keyword", "WORKGROUP", "The NetBIOS workgroup or domain", one),
+  filter("service", "upnp.nt", "words", "MediaRenderer", "Words in the type of thing announced over SSDP", { single: true, aliases: ["upnp.st"] }),
+  filter("service", "upnp.usn", "words", "uuid:00000000-0000-0000-0000-000000000001", "Words in the unique service name announced over SSDP", one),
+  filter("service", "upnp.server", "words", "MiniUPnPd", "Words in the software named by an SSDP announcement", one),
+  filter("service", "upnp.location", "words", "rootDesc.xml", "Words in the description address announced over SSDP", one),
+
+  filter("service", "product", "words", "nginx", "Words in the name of the software behind the service", one),
+  filter("service", "version", "keyword", "1.24.0", "The software's version", one),
+  filter("service", "cpe", "words", "openbsd:openssh", "Words in one of the software's CPE identifiers"),
+  filter("service", "service.os", "words", "windows", "Words in the operating system the service reports, which can be that of a container. os: is what the device runs", one),
+  filter("service", "app", "words", "nextcloud", "Words in the name of the application that the web page belongs to", one),
+  filter("service", "app.version", "keyword", "35.0.4", "The application's version", one),
+  filter("service", "self.maker", "words", "signify", "Words in who made the device, by what it says when it's asked", one),
+  filter("service", "self.model", "words", "bsb002", "Words in the model that the device says it is", one),
+  filter("service", "self.serial", "keyword", "00005EFFFE005301", "The serial number that the device says it has", { ...one, aliases: ["serial"] }),
+  filter("service", "self.firmware", "keyword", "1978827000", "The firmware that the device says it runs", one),
+  filter("service", "hash", "int", "1201100143", "The hash of the banner, for finding identical ones", one),
+  filter("service", "http.title", "text", "login", "Words in the web page's title", { aliases: ["title"] }),
+  filter("service", "http.html", "text", "powered by", "Words in the web page's HTML", { aliases: ["html"] }),
+  filter("service", "http.status", "int", "200", "The HTTP status code", one),
+  filter("service", "http.component", "keyword", "bootstrap", "A web technology the page uses"),
+  filter("service", "http.component_category", "keyword", "cms", "The category of a web technology the page uses"),
+  filter("service", "http.favicon.hash", "int", "1201100143", "The hash of the favicon, the same as Shodan's", one),
+  filter("service", "http.title_hash", "int", "1201100143", "The hash of the page title", one),
+  filter("service", "http.html_hash", "int", "1201100143", "The hash of the page's HTML", one),
+  filter("service", "http.headers_hash", "int", "1201100143", "The hash of the HTTP headers", one),
+  filter("service", "has_ssl", "bool", "true", "Whether the service uses TLS", one),
+  filter("service", "ssl.cert.subject.cn", "name", "example.com", "A name the certificate is for, or a domain one of them is in"),
+  filter("service", "ssl.cert.issuer.cn", "words", "Example Root CA", "Words in the name of the certificate's issuer", one),
+  filter("service", "ssl.cert.expired", "bool", "true", "Whether the certificate has expired", one),
+  filter("service", "ssl.cert.expires", "time", "<30d", "When the certificate expires: a date, or how far ahead that is", { single: true, ahead: true }),
+  filter("service", "ssl.cert.fingerprint", "exact", "da39a3ee5e6b4b0d3255bfef95601890afd80709", "The certificate's SHA-1 or SHA-256 fingerprint, in lower-case hexadecimal"),
+  filter("service", "ssl.cert.serial", "exact", "1234567890", "The certificate's serial number", one),
+  filter("service", "ssl.cert.alg", "keyword", "sha256WithRSAEncryption", "The certificate's signature algorithm", one),
+  filter("service", "ssl.cert.pubkey.bits", "int", "<2048", "The size of the certificate's key", one),
+  filter("service", "ssl.cert.pubkey.type", "keyword", "rsa", "The type of the certificate's key", one),
+  filter("service", "ssl.cert.extension", "keyword", "subjectAltName", "An extension the certificate has"),
+  filter("service", "ssl.chain_count", "int", "1", "How many certificates the server sent", one),
+  filter("service", "ssl.version", "keyword", "tlsv1.2", "A TLS version the server supports"),
+  filter("service", "ssl.cipher.name", "keyword", "TLS_AES_128_GCM_SHA256", "The cipher that was negotiated", one),
+  filter("service", "ssl.cipher.bits", "int", "<128", "The strength of the cipher that was negotiated", one),
+  filter("service", "ssl.cipher.version", "keyword", "tlsv1.3", "The TLS version that was negotiated", one),
+  filter("service", "ssl.jarm", "exact", "0".repeat(62), "The server's JARM fingerprint", one),
+  filter("service", "ssh.type", "keyword", "ssh-ed25519", "The type of the SSH host key", one),
+  filter("service", "ssh.fingerprint", "exact", "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU", "The fingerprint of the SSH host key", one),
+  filter("service", "ssh.hassh", "exact", "d41d8cd98f00b204e9800998ecf8427e", "The fingerprint of the SSH server's algorithms", one),
+
+  filter("service", "ssh.weak", "keyword", "3des-cbc", "An outdated algorithm the SSH server still offers"),
+  filter("service", "smb.version", "keyword", "1", "A version of Windows file sharing the service takes"),
+  filter("service", "smb.signing", "keyword", "optional", "Whether file sharing insists on signed messages", { single: true, values: ["required", "optional", "off"] }),
+
+  filter("service", "has_screenshot", "bool", "true", "Whether there's a screenshot of the service", one),
+  filter("service", "screenshot.hash", "int", "1201100143", "The hash of the screenshot, for finding identical ones", one),
+  filter("service", "screenshot.label", "keyword", "login", "What the screenshot shows"),
+  filter("service", "screenshot.ocr_text", "text", "password", "Words read from the screenshot. Bare words search it too."),
+
+  filter("location", "switch", "ref", "core-1", "The switch the device is connected to", one),
+  filter("location", "switch.port", "keyword", "Gi1/0/12", "The switch port the device is connected to", one),
+  filter("location", "vlan", "int", "30", "The VLAN the device was seen in on that port", one),
+  filter("location", "ap", "ref", "ap-lobby", "The access point the device is connected through, over Wi-Fi or by a cable", one),
+  filter("location", "lldp.name", "name", "ap-3", "The system name announced over LLDP or CDP on that port"),
+  filter("location", "lldp.capabilities", "keyword", "telephone", "A capability announced over LLDP or CDP on that port"),
+  filter("vulnerability", "vuln", "keyword", "CVE-2999-10001", "The CVE ID of a vulnerability that the service's version has", one),
+  filter("vulnerability", "vuln.kev", "bool", "true", "Whether the vulnerability is known to be exploited", one),
+  filter("vulnerability", "vuln.severity", "keyword", "critical", "The vulnerability's severity", { single: true, values: ["critical", "high", "medium", "low", "unknown"] }),
+  filter("vulnerability", "vuln.confidence", "keyword", "likely", "Whether the version has the vulnerability (likely), or something about the version isn't known (possible)", { single: true, values: ["likely", "possible"] }),
+  filter("service", "vuln.unchecked", "bool", "true", "Whether the service names its software but not the version, so nobody can say whether it's vulnerable", one),
+];
+
+/** A bare word: what the device is called, or what one of its services says. The other two are its halves. */
+export const freeText = filter("device", "", "plain", "", "");
+export const called = filter("device", "", "plain", "", "");
+export const says = filter("service", "", "text", "", "");
+
+const byName = new Map(filters.flatMap((f) => [f.name, ...f.aliases].map((name) => [name, f] as const)));
+
+export function lookup(name: string): SampleFilter | undefined {
+  return byName.get(name.toLowerCase());
+}
+
+/** Filters that later phases bring, and what they are waiting for. */
+export const later: Record<string, string> = {};
+
+/** Shodan's filters that mean nothing on a private network. */
+export const dropped = ["org", "country", "asn", "isp", "city", "region", "state", "postal", "geo"];

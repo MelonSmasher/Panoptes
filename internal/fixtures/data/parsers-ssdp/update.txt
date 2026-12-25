@@ -1,0 +1,9 @@
+NOTIFY * HTTP/1.1
+HOST: 239.255.255.250:1900
+LOCATION: http://192.0.2.40:49152/description.xml
+NT: upnp:rootdevice
+NTS: ssdp:update
+USN: uuid:00000000-0000-4000-8000-000000000001::upnp:rootdevice
+BOOTID.UPNP.ORG: 1
+NEXTBOOTID.UPNP.ORG: 2
+

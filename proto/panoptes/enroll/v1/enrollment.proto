@@ -1,0 +1,194 @@
+syntax = "proto3";
+
+package panoptes.enroll.v1;
+
+import "panoptes/envelope/v1/network.proto";
+
+// EnrollmentService is how an eye or a worker joins an installation and keeps its access to the
+// message bus. It has an HTTPS listener of its own, apart from the user interface.
+//
+// It answers whoever asks, so every request has to prove itself: with a one-time token the
+// first time, and from then on with the eye's own key. Everything else an eye says and hears
+// goes over the bus.
+service EnrollmentService {
+  // Enroll trades a one-time token for an identity. Asking again with the same token and the
+  // same keys gives the same answer, in case the first one got lost.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  // StartRenewal returns something for the eye to sign.
+  rpc StartRenewal(StartRenewalRequest) returns (StartRenewalResponse);
+  // Renew returns a new JWT for a signature. It doesn't matter how long the last one has been
+  // expired, only that the eye's key hasn't been revoked. If it has, the error is
+  // PERMISSION_DENIED.
+  rpc Renew(RenewRequest) returns (RenewResponse);
+
+  // EnrollWorker and RenewWorker are the same for workers. StartRenewal is for both.
+  rpc EnrollWorker(EnrollWorkerRequest) returns (EnrollWorkerResponse);
+  rpc RenewWorker(RenewWorkerRequest) returns (RenewWorkerResponse);
+
+  // CheckWorker tells a worker what it must leave alone as of now. A worker asks several times a
+  // minute, and connects to nothing unless it has had an answer lately: people exclude a device
+  // because connecting to it does harm. StartRenewal has the nonce for it. If the key has been
+  // revoked, the error is PERMISSION_DENIED.
+  rpc CheckWorker(CheckWorkerRequest) returns (CheckWorkerResponse);
+}
+
+message CheckWorkerRequest {
+  string nkey = 1;
+  bytes nonce = 2;
+  // By the nkey, over the nonce. What exactly is signed is in internal/enroll.
+  bytes signature = 3;
+  // The digest of the answer that the worker has. Empty if it has none.
+  bytes known_digest = 4;
+  // What the worker is running, and how many jobs it's doing.
+  string version = 5;
+  uint32 jobs = 6;
+  // Which names it uses for its subjects on the message bus. 1: those of the account that workers have to
+  // themselves. A worker from before that says 0, and what it finds gets lost.
+  uint32 bus_names = 7;
+  // Why the host's firewall guard doesn't limit which networks this worker reaches, although there is one.
+  // Empty if it does, and if the host has none.
+  string guard_problem = 8;
+  // Which networks that guard lets the worker into. Unset if nothing limits it, if the guard didn't say, and
+  // from a worker that doesn't know this yet.
+  GuardReach guard_reach = 9;
+  // How many jobs it does at a time when there are enough. Zero from a worker that doesn't know this yet.
+  uint32 places = 10;
+  // How many connections a minute it goes by for what goes through routers, by address space. That's from the last answer
+  // that arrived. Empty from a worker that hasn't had any, or doesn't know this yet.
+  map<string, uint32> routed_per_minute = 11;
+  // True if this worker supports whole-block port scanning (Job.block). Older workers say false, so the server never
+  // sends them blocks.
+  bool whole_blocks = 12;
+}
+
+// GuardReach is what the firewall guard on a worker's host lets through. It's for people to see. Only the
+// configuration on that host changes it, and never this server.
+message GuardReach {
+  // The host's name.
+  string host = 1;
+  // Nothing is let through but open. Otherwise it's everything but closed.
+  bool only = 2;
+  repeated GuardNetwork open = 3;
+  repeated GuardNetwork closed = 4;
+}
+
+message GuardNetwork {
+  panoptes.envelope.v1.IpPrefix network = 1;
+  // The host's interface that leads there.
+  string interface = 2;
+}
+
+message CheckWorkerResponse {
+  // Nothing has changed since the answer with the digest that the worker has. Nothing else is
+  // set then.
+  bool unchanged = 1;
+  // The address spaces that the worker is assigned to. It connects to nothing in any other.
+  repeated AddressSpaceLimits address_spaces = 2;
+  bytes digest = 3;
+}
+
+message AddressSpaceLimits {
+  string address_space_id = 1;
+  // Every address that nothing may be sent to: what's excluded, and the devices that scanning has
+  // been switched off for.
+  repeated panoptes.envelope.v1.IpPrefix exclusions = 2;
+  // How many connections this worker may start in a minute, in all of its jobs together, that go through a router:
+  // its share of what all workers of the address space may. Zero from a server that doesn't know this yet.
+  uint32 routed_per_minute = 3;
+  // The jobs that somebody has cancelled and that haven't ended yet. The worker ends the ones that it's doing, and
+  // doesn't start the others.
+  repeated string cancelled_job_ids = 4;
+  // True if whole-block scanning is switched off for this address space (installation off, or a stop for the worker's
+  // space). Running blocks end within 75 seconds; ordinary scans go on as usual.
+  bool blocks_off = 5;
+  // Addresses and ranges that must not receive whole blocks right now (stopped devices, paused ranges), even while
+  // ordinary scans still reach them.
+  repeated panoptes.envelope.v1.IpPrefix block_exclusions = 6;
+}
+
+message EnrollWorkerRequest {
+  // The secret part of the token. It's for one worker, which an admin has created.
+  bytes token_secret = 1;
+  // The public nkey that the worker has made for itself. This is its identity.
+  string nkey = 2;
+  // By the nkey, over everything above. What exactly is signed is in internal/enroll.
+  bytes signature = 3;
+}
+
+message EnrollWorkerResponse {
+  string org_id = 1;
+  string worker_id = 2;
+  // The address spaces that it's assigned to, and gets jobs for.
+  repeated string address_space_ids = 3;
+  Access access = 4;
+}
+
+message RenewWorkerRequest {
+  string nkey = 1;
+  bytes nonce = 2;
+  // By the nkey, over the nonce. What exactly is signed is in internal/enroll.
+  bytes signature = 3;
+}
+
+message RenewWorkerResponse {
+  // They may have changed, and with them what the JWT allows.
+  repeated string address_space_ids = 1;
+  Access access = 2;
+}
+
+message EnrollRequest {
+  // The secret part of the token.
+  bytes token_secret = 1;
+  // The public nkey that the eye has made for itself. This is its identity.
+  string nkey = 2;
+  // The public curve key that its config is to be sealed to.
+  string curve_key = 3;
+  // By the nkey, over everything above. What exactly is signed is in internal/enroll.
+  bytes signature = 4;
+  // What to call the eye. It's only used if the token is for a new eye.
+  string name = 5;
+  // The version of the config that the eye still has from before, if any. Its first config
+  // will have a higher one.
+  optional uint64 config_version = 6;
+}
+
+message EnrollResponse {
+  string org_id = 1;
+  string site_id = 2;
+  string eye_id = 3;
+  Access access = 4;
+  // The api's public curve key. The eye keeps it, and from then on takes configs from nobody
+  // else.
+  string api_curve_key = 5;
+}
+
+message StartRenewalRequest {
+  string nkey = 1;
+}
+
+message StartRenewalResponse {
+  // Good for a minute, and only for the nkey that asked.
+  bytes nonce = 1;
+}
+
+message RenewRequest {
+  string nkey = 1;
+  bytes nonce = 2;
+  // By the nkey, over the nonce. What exactly is signed is in internal/enroll.
+  bytes signature = 3;
+}
+
+message RenewResponse {
+  // The site may have changed since the eye enrolled, and with it the subjects that the JWT
+  // lets it publish on.
+  string site_id = 1;
+  Access access = 2;
+}
+
+// Access is what it takes to get onto the message bus, along with the nkey.
+message Access {
+  // A NATS user JWT.
+  string jwt = 1;
+  // Where the NATS servers are. Never empty.
+  repeated string nats_urls = 2;
+}

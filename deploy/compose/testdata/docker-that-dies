@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Stands in for Docker in upgrade_killed_test.go. Unlike testdata/docker, it knows which image has which name,
+# and which image a container runs: $FAKE/names/<name> and $FAKE/runs/<name> have the image, which is called
+# after the version that it was built from. One that upgrade.sh has built says which that is ("labeled"). One that
+# somebody has built by hand doesn't. An image is gone once it has no name, whatever runs it, as in containerd.
+#
+# With $DIE_AT, whoever has called it dies at that call: with KILL, as if the host had lost power, or with INT,
+# as by Ctrl-C. AFTER=1 does what was asked first, and AFTER=<image> has only that one's containers replaced.
+set -euo pipefail
+# Two of them can run at once, with a pipe between them.
+exec 9>>"$FAKE/calls"
+flock 9
+echo "${*//$'\n'/ }" >&9
+call=$(wc -l <"$FAKE/calls")
+exec 9>&-
+if [[ $call == "${DIE_AT:-}" ]]; then
+	die() {
+		echo "$*" >"$FAKE/died"
+		kill "-$DIE_WITH" 0
+		sleep 5
+	}
+	if [[ -z ${AFTER:-} ]]; then die "$@"; else trap 'die "$@"' EXIT; fi
+fi
+cd "$FAKE"
+registry=registry.example.com
+case "$*" in
+"version "*) echo 29.1.3 ;;
+"buildx bake "*)
+	[[ ! -e broken ]] || { rm names/panoptes:dev && exit 1; }
+	for name in panoptes panoptes-worker; do echo "$name of $REVISION labeled" >"names/$name:dev"; done
+	;;
+"tag "*)
+	from=${2#"$registry/"}
+	if [[ $2 == "$registry/"* ]]; then
+		[[ -e names/$from ]] || exit 1
+		cat "names/$from" >"names/.new"
+	elif grep -hqxF -- "${2//_/ }" names/*:*; then
+		echo "${2//_/ }" >"names/.new"
+	else
+		echo "Error response from daemon: No such image: $2" >&2
+		exit 1
+	fi
+	mv "names/.new" "names/${3#"$registry/"}"
+	;;
+"rmi $registry/"*) rm "names/${2#"$registry/"}" ;;
+"image inspect $registry/"*) [[ -e names/${3#"$registry/"} ]] ;;
+"inspect --format {{.State.Health.Status}} "*) echo healthy ;;
+"inspect --format {{index "*) if grep -q labeled runs/panoptes:dev; then sed 's/.* of //; s/ .*//' runs/panoptes:dev; else echo; fi ;;
+# What containers were made from, as `ID name`. An ID can't have spaces.
+"image inspect --format {{.Created}} "*)
+	grep -hqxF -- "${5//_/ }" names/*:* || exit 1
+	cat created
+	;;
+"inspect --format {{.Created}} c1") cat created ;;
+"inspect --format {{.Image}} c1") tr ' ' _ <runs/panoptes:dev ;;
+"inspect --format {{.Image}} "*) for c in runs/*; do echo "$(tr ' ' _ <"$c") $registry/${c#runs/}"; done ;;
+*" ps "*) echo c1 ;;
+*" config --images panoptes") echo "$registry/panoptes:dev" ;;
+*" config") echo "name: fake" ;;
+"run "*" backup-key") echo AGE-SECRET-KEY-PQ-1FAKE ;;
+"run "*" seal" | "run "*" unseal") cat ;;
+*" cp nats-auth:"*) echo "the bus's keys" ;;
+*" pg_dumpall "* | *" pg_dump "* | *" psql "* | *" stop vulndata") echo 1 ;;
+*" up --detach --wait")
+	for name in panoptes panoptes-worker; do
+		[[ $call == "${DIE_AT:-}" && ${AFTER:-1} != 1 && $AFTER != "$name" ]] || cat "names/$name:dev" >"runs/$name:dev"
+	done
+	;;
+*)
+	echo "fake docker: what's $*" >&2
+	exit 1
+	;;
+esac

@@ -1,0 +1,276 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// SameDeviceService is for what only people can tell: that two devices are one, such as the two network
+// cards of a server, or that one is two. What they decide stays, whatever is seen of the devices later, and
+// can be undone.
+//
+// Two devices can only be merged if they're at the same site. A switch or a router that's read stays, and
+// so does a device with a MAC address if the other one has none. Two that are read, or were, can only be one if at
+// least one of them is out of service: then somebody has added the same switch again. The one in service goes on as it
+// is, and has the history of both. All of these are FAILED_PRECONDITION if they aren't so, and the message says why.
+service SameDeviceService {
+  // ListLikelySame returns which devices are probably the same as some others at the same site, and why. There are
+  // three reasons, and none of them is a proof. So it's only a hint for a person who can tell:
+  //
+  //   - An eye says that both are network cards of the computer that it runs on. An eye can be in the wrong hands, so
+  //     it only counts in the eye's own surroundings: at least one of them has to be in one of its ranges.
+  //   - Both answer for the same two addresses or more, as a computer does that's connected twice to one network. But
+  //     somebody who wants to take over an address can make it look like that. Until a person says that they're one,
+  //     such an address counts as a conflict, and isn't scanned.
+  //   - Both call themselves the same. A laptop's network cards do, and so does a phone that has changed its MAC
+  //     address. But anybody can call themselves anything.
+  //
+  // What somebody has said to be two isn't among them, whatever speaks for it.
+  rpc ListLikelySame(ListLikelySameRequest) returns (ListLikelySameResponse);
+
+  // PreviewMerge returns what would come of MergeDevices, and changes nothing.
+  rpc PreviewMerge(PreviewMergeRequest) returns (PreviewMergeResponse);
+  // MergeDevices makes one device of two. Links to either of them lead there. It asks for the password if one of them is
+  // among those that say they have the address of a device that's read with a login: the login may be kept back until
+  // it's clear who has it, and goes out again then. So does UndoDecision if that makes one device of two.
+  rpc MergeDevices(MergeDevicesRequest) returns (MergeDevicesResponse);
+  // KeepApart remembers that two devices really are two, so that ListLikelySame doesn't ask again.
+  rpc KeepApart(KeepApartRequest) returns (KeepApartResponse);
+
+  // PreviewSplit returns what would come of SplitDevice, and changes nothing.
+  rpc PreviewSplit(PreviewSplitRequest) returns (PreviewSplitResponse);
+  // SplitDevice makes a device of its own out of some of a device's MAC addresses, with what's known by
+  // them, or out of an address that it has without a MAC address. If that's just what the last merge brought, it's
+  // that device again, with its ID and what people had said about it. It's FAILED_PRECONDITION for a MAC address in
+  // an address space where nobody has seen it.
+  rpc SplitDevice(SplitDeviceRequest) returns (SplitDeviceResponse);
+
+  // ListDecisions returns what people have decided about a device, the newest first.
+  rpc ListDecisions(ListDecisionsRequest) returns (ListDecisionsResponse);
+  // UndoDecision takes one back. It's FAILED_PRECONDITION if there's a newer one about one of its devices:
+  // that has to be undone first.
+  rpc UndoDecision(UndoDecisionRequest) returns (UndoDecisionResponse);
+}
+
+// DeviceOutline is a device in short, to compare it with another one.
+message DeviceOutline {
+  // Its name is what a person called it, or else what it calls itself, or else an address.
+  Named device = 1;
+  Named site = 2;
+  Status status = 3;
+  // All of its names, the best first.
+  repeated string names = 4;
+  repeated MacAddress mac_addresses = 5;
+  // The addresses that it has now.
+  repeated IpAddress ip_addresses = 6;
+  repeated string tags = 7;
+  string notes = 8;
+  bool known = 9;
+  // Empty if nobody has said so.
+  string type = 10;
+  google.protobuf.Timestamp first_seen_at = 11;
+  google.protobuf.Timestamp last_seen_at = 12;
+  // It's a switch, a router or an access point that's read.
+  bool polled = 13;
+
+  message MacAddress {
+    string mac = 1;
+    string vendor = 2;
+    bool randomized = 3;
+    // Set if the device has it only in this address space, and another one everywhere else.
+    Named address_space = 4;
+  }
+
+  message IpAddress {
+    string ip = 1;
+    Named address_space = 2;
+    // The MAC address that it's used with. Empty if nobody knows.
+    string mac = 3;
+  }
+}
+
+message ListLikelySameRequest {
+  // Up to 100, such as those on a page of a list.
+  repeated string device_ids = 1;
+}
+
+message ListLikelySameResponse {
+  // By the devices that were asked for, in that order, with up to 5 for each: those that an eye speaks for first, then
+  // those with addresses in common, then those that a switch or a router lists, and of each kind those seen last.
+  repeated LikelySame pairs = 1;
+}
+
+// LikelySame is why two devices are probably one: at least one of name, shared_ips, eye and
+// listed.
+message LikelySame {
+  // The one that was asked for.
+  string device_id = 1;
+  Named other = 2;
+  // What both call themselves, without a domain, and how they've said so: dhcp, mdns or netbios. Empty if they don't
+  // go by the same name.
+  string name = 3;
+  repeated string sources = 4;
+  // They've been seen at the same time. That's what two cards of a computer do, and not what one phone does.
+  bool both_at_once = 5;
+  // What tells the other one from this one, as they can go by the same name: an address that it has now, a MAC
+  // address, and who made that. Each is empty if nobody knows.
+  string other_ip = 6;
+  string other_mac = 7;
+  string other_vendor = 8;
+  // The addresses that both answer for. There are at least two, or none.
+  repeated string shared_ips = 9;
+  // The eye that says that both are network cards of its own computer. Unset if none does.
+  Named eye = 10;
+  // One of the two is a switch or a router that Panoptes reads, and it lists the other one as an interface of its own.
+  // Unset if neither does.
+  ListedInterface listed = 11;
+}
+
+// ListedInterface is a MAC address that a switch or a router lists as one of its interfaces', though it's another
+// device's in the inventory. It also lists the address at which an eye has seen that MAC address. Only it says that the
+// interface is its own, and one that somebody has broken into can list any host.
+message ListedInterface {
+  // Which of the two lists it: the other one, or the one that was asked for.
+  bool by_other = 1;
+  // What it calls the interface, such as "ge-0/0/1". Empty if it doesn't say.
+  string interface = 2;
+  string mac = 3;
+  string ip = 4;
+}
+
+message KeepApartRequest {
+  string device_id = 1;
+  string other_device_id = 2;
+}
+
+message KeepApartResponse {
+  string decision_id = 1;
+}
+
+message PreviewMergeRequest {
+  // The one that stays, with its name if both have one from a person.
+  string device_id = 1;
+  string other_device_id = 2;
+}
+
+message PreviewMergeResponse {
+  DeviceOutline device = 1;
+  DeviceOutline other = 2;
+  // What there would be. Its device is one of the two.
+  DeviceOutline merged = 3;
+  // Only the other way round is possible, so device and other have been swapped.
+  bool swapped = 4;
+  bool both_at_once = 5;
+}
+
+message MergeDevicesRequest {
+  // The one that stays, unless only the other way round is possible.
+  string device_id = 1;
+  string other_device_id = 2;
+}
+
+message MergeDevicesResponse {
+  // The one that stayed.
+  string device_id = 1;
+  string decision_id = 2;
+}
+
+// SplitOff is what becomes a device of its own.
+message SplitOff {
+  repeated Mac macs = 1;
+  // Addresses that the device has without a MAC address. It's FAILED_PRECONDITION for others: the ones that
+  // are used with a MAC address go where that goes.
+  repeated Address addresses = 2;
+
+  message Mac {
+    string mac = 1;
+    // Only in this address space, for one that two machines have. Empty: everywhere.
+    string address_space_id = 2;
+  }
+
+  message Address {
+    string ip = 1;
+    string address_space_id = 2;
+  }
+}
+
+// SharedTime is an address that both of two devices used while they were one, and when that was. Nobody can say which of
+// them it was at what time.
+message SharedTime {
+  string ip = 1;
+  Named address_space = 2;
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+}
+
+message PreviewSplitRequest {
+  string device_id = 1;
+  SplitOff off = 2;
+}
+
+message PreviewSplitResponse {
+  DeviceOutline device = 1;
+  // What would be left of it, and the new one. That has no ID yet.
+  DeviceOutline left = 2;
+  DeviceOutline off = 3;
+  // Empty unless both have used the same address.
+  repeated SharedTime shared = 4;
+}
+
+message SplitDeviceRequest {
+  string device_id = 1;
+  SplitOff off = 2;
+}
+
+message SplitDeviceResponse {
+  string new_device_id = 1;
+  string decision_id = 2;
+  // As in PreviewSplitResponse.
+  repeated SharedTime shared = 3;
+}
+
+message ListDecisionsRequest {
+  string device_id = 1;
+}
+
+message ListDecisionsResponse {
+  repeated Decision decisions = 1;
+  // The device as it is now. Its MAC addresses, and the IP addresses without one, are what can be split off.
+  DeviceOutline device = 2;
+}
+
+// Decision is that two devices are one, that one is two, or that two really are two.
+message Decision {
+  string decision_id = 1;
+  google.protobuf.Timestamp decided_at = 2;
+  // The user who decided. Empty if they don't exist any more.
+  string decided_by = 3;
+  oneof what {
+    // This one became part of the device. Its name is what it was called then.
+    Named merged = 4;
+    // This one was split off from the device.
+    Named split_off = 5;
+    // The device was split off from this one.
+    Named split_from = 6;
+    // This one and the device are two.
+    Named kept_apart = 9;
+  }
+  // The MAC addresses that it was about, and the addresses without one.
+  repeated string macs = 7;
+  repeated string ips = 10;
+  // Nothing newer is in the way of undoing it.
+  bool can_undo = 8;
+}
+
+message UndoDecisionRequest {
+  string decision_id = 1;
+}
+
+message UndoDecisionResponse {
+  // The devices that it was about, as they are now: one after a split was undone, or else two.
+  repeated string device_ids = 1;
+  // As in PreviewSplitResponse, if they're two again.
+  repeated SharedTime shared = 2;
+  // If it has merged them again: the decision to do so. That can be undone in turn.
+  string decision_id = 3;
+}

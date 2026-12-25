@@ -1,0 +1,9 @@
+# Only what the build reads.
+*
+!go.mod
+!go.sum
+!cmd
+!gen
+!internal
+!e2e
+**/.vmtest*

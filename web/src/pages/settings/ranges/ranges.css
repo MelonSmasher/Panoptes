@@ -1,0 +1,48 @@
+.ranges__more[open] summary {
+  margin-bottom: 0.75rem;
+}
+
+.ranges__details {
+  display: grid;
+  gap: 1rem;
+}
+
+.ranges__check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+
+.ranges__check input {
+  accent-color: var(--ink);
+}
+
+.ranges__check-result {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ranges__guard {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 46rem;
+}
+
+/* More to do than to read, so it's as loud as what's been done. */
+.ranges__more-networks {
+  font: var(--reading);
+  font-weight: var(--strong);
+}
+
+.ranges__doubt {
+  font-weight: var(--strong);
+}
+
+.ranges__add-known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding-top: var(--space-4);
+  border-top: var(--rule);
+}

@@ -1,0 +1,49 @@
+{
+  "fixtures": [
+    {
+      "path": "registration.pcap",
+      "source": "synthetic",
+      "note": "a host takes its workstation name"
+    },
+    {
+      "path": "registration_group.pcap",
+      "source": "synthetic",
+      "note": "a host joins its workgroup, in a frame with a VLAN tag"
+    },
+    {
+      "path": "refresh.pcap",
+      "source": "synthetic",
+      "note": "a host keeps its name"
+    },
+    {
+      "path": "release.pcap",
+      "source": "synthetic",
+      "note": "a host gives up its name"
+    },
+    {
+      "path": "query.pcap",
+      "source": "synthetic",
+      "note": "a host looks for a file server; the end of the frame is Ethernet padding"
+    },
+    {
+      "path": "query_response.pcap",
+      "source": "synthetic",
+      "note": "a file server with two addresses answers a query"
+    },
+    {
+      "path": "node_status.pcap",
+      "source": "synthetic",
+      "note": "every name of a host, in answer to the eye; one is the master browser's, with its control characters"
+    },
+    {
+      "path": "node_status_odd.pcap",
+      "source": "synthetic",
+      "note": "a file server that doesn't know its MAC address, with a name in an old code page and one it lost to another host"
+    },
+    {
+      "path": "node_status_cut_short.pcap",
+      "source": "synthetic",
+      "note": "a capture that stops inside the third of four names"
+    }
+  ]
+}

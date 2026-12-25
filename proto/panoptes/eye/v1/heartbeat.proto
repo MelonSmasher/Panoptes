@@ -1,0 +1,209 @@
+syntax = "proto3";
+
+// What an eye says about itself, and what it can be asked to do. The conventions for
+// addresses, optional fields and enums are those of panoptes/envelope/v1/envelope.proto.
+package panoptes.eye.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "panoptes/enroll/v1/config.proto";
+import "panoptes/envelope/v1/passive.proto";
+import "panoptes/envelope/v1/snapshot.proto";
+
+// Heartbeat is how an eye is doing. It's sent on hb.<org>.<eye> every 30 seconds, and right
+// away when something in it that matters has changed. It travels as the area_message of an
+// Envelope, whose created_at is the eye's clock.
+//
+// Heartbeats aren't kept anywhere on the way. One that can't be sent is lost, and the next one
+// says everything again.
+message Heartbeat {
+  // The version of the program.
+  string version = 1;
+  // When the program started. Always set.
+  google.protobuf.Timestamp started_at = 2;
+
+  // The config that the eye goes by. Unset if it never had one.
+  panoptes.enroll.v1.AppliedEyeConfig applied_config = 3;
+  // What's wrong with that config, or doesn't fit this host. Everything else in it runs.
+  repeated ConfigProblem config_problems = 4;
+
+  Activity activity = 5;
+  // Always set.
+  GuardStatus guard = 6;
+  // One for each method on each range, interface or infrastructure device, and one for each
+  // protocol on each interface that the eye listens on.
+  repeated CollectorStatus collectors = 7;
+  // Always set.
+  OutboxStatus outbox = 8;
+  // The connection tracking table of the eye's host. Unset if it can't be read, and then the
+  // eye sweeps no routed ranges.
+  ConntrackStatus conntrack = 9;
+  // Which names the eye uses for its subjects on the message bus. 1: those of the account that eyes have
+  // to themselves. An eye from before that says 0, and can't be heard any more.
+  uint32 bus_names = 10;
+
+  // The default gateways of the eye's host, as its kernel has them. The eye sends nothing to find out. Empty if there
+  // are none, if they couldn't be read, or if the eye is too old to say.
+  //
+  // This is the eye's word about its own network, and nobody else's. Whoever can answer for the gateway's address
+  // there can be the one that's named here, so it's no proof of who a device is.
+  repeated DefaultGateway default_gateways = 11;
+
+  // The MAC addresses of the eye's own machine: those of its network cards, and of the bridges and the like that
+  // these are part of, in order. In the inventory, a machine with several cards in different networks is several
+  // devices, and only the machine itself knows that it's one. Empty if they couldn't be read, or if the eye is too old
+  // to say.
+  //
+  // It's the eye's word, and an eye can be in the wrong hands. So it's a reason to ask a person whether these devices
+  // are one, and none to merge them.
+  repeated bytes own_macs = 12;
+
+  // The addresses that the eye's own machine has, without those that are only good on the machine or on one link.
+  // Every machine has one. So if there are none, they couldn't be read, or the eye is too old to say: that means
+  // "not known", and never "none".
+  //
+  // It's the eye's word. It can be a reason to keep something from an address, or to ask a person, and never one to
+  // give this eye anything.
+  repeated HostAddress host_addresses = 13;
+}
+
+// HostAddress is an address of an eye's own machine, and the network that it's in.
+message HostAddress {
+  // The interface that has it.
+  string interface = 1;
+  bytes ip = 2;
+  // How long the network's prefix is. The address itself has its host bits.
+  uint32 prefix_length = 3;
+  // Whether the interface is switched on and has a carrier.
+  bool up = 4;
+  // Whether it leads to containers on that machine, and to no network.
+  bool containers = 5;
+}
+
+// DefaultGateway is where the host sends what isn't for its own networks.
+message DefaultGateway {
+  // The host's interface that leads there.
+  string interface = 1;
+  // Can be link-local for IPv6, and is then unique only on the interface.
+  bytes ip = 2;
+  // The MAC address that the host's ARP cache has for it, or its cache of IPv6 neighbors. Unset if there's none right
+  // now, or if the kernel is just checking it.
+  optional bytes mac = 3;
+}
+
+// Activity is what the eye as a whole is doing.
+enum Activity {
+  ACTIVITY_UNSPECIFIED = 0;
+  // It runs its config.
+  ACTIVITY_COLLECTING = 1;
+  // It has never had a config, or it has just started, and is asking whether the one that it has is
+  // still the newest.
+  ACTIVITY_WAITING_FOR_CONFIG = 2;
+  // It collects nothing, because the host's firewall guard isn't in place.
+  ACTIVITY_WAITING_FOR_GUARD = 3;
+  // It can't put the config into effect, and collects nothing. config_problems says why.
+  ACTIVITY_CONFIG_REFUSED = 4;
+}
+
+message ConfigProblem {
+  // The range that the eye leaves out because of it. Unset if it's about something else.
+  optional string range_id = 1;
+  // The interface that it's about, if it's about one.
+  optional string interface = 2;
+  // One line for a person to read.
+  string message = 3;
+  // The infrastructure device that it's about, if it's about one.
+  optional string infrastructure_device_id = 4;
+}
+
+// GuardStatus is what the host's firewall guard says, going by its status file.
+message GuardStatus {
+  GuardState state = 1;
+  // What's wrong, for a person to read. Empty if the state is OK.
+  string problem = 2;
+  // When the guard checked last, by the host's clock. Unset if there's no telling.
+  google.protobuf.Timestamp checked_at = 3;
+  // The SHA-256 of the rules that it keeps in place, in hexadecimal. Empty if there's no
+  // telling.
+  string rule_set = 4;
+  // The VLAN interfaces that it guards.
+  repeated string vlan_interfaces = 5;
+  // The interfaces that the eye takes for the host's management interfaces. It collects only on
+  // these and on the ones above.
+  repeated string management_interfaces = 6;
+}
+
+enum GuardState {
+  GUARD_STATE_UNSPECIFIED = 0;
+  GUARD_STATE_OK = 1;
+  // There's no status, or none that makes sense.
+  GUARD_STATE_MISSING = 2;
+  // The last check was too long ago.
+  GUARD_STATE_STALE = 3;
+  // The last check found that the rules weren't in place.
+  GUARD_STATE_FAILED = 4;
+}
+
+// CollectorStatus is how one way of collecting does on one target.
+message CollectorStatus {
+  oneof collector {
+    panoptes.envelope.v1.Method method = 1;
+    // Listening for a protocol, and asking for it if that's something the eye does.
+    panoptes.envelope.v1.PassiveProtocol protocol = 2;
+  }
+  // The ID of the range or of the infrastructure device, or the name of the interface.
+  string target = 3;
+  // Whether target is a range. If it's neither that nor on_device, it's an interface.
+  bool on_range = 4;
+
+  CollectorState state = 5;
+  // One line for a person to read. It says what to fix, or what to know. It can be empty.
+  string message = 6;
+  // When it got into this state, as far as the program has been running. Always set.
+  google.protobuf.Timestamp since = 7;
+
+  // The rest is only set for methods.
+  //
+  // When the last run that has finished started and stopped. Unset before there's one.
+  google.protobuf.Timestamp last_started_at = 8;
+  google.protobuf.Timestamp last_finished_at = 9;
+  // A run is in progress.
+  bool running = 10;
+  // How often it runs, from start to start. Unset if it's off.
+  google.protobuf.Duration interval = 11;
+  // The interface that the host reaches a routed range through.
+  optional string egress_interface = 12;
+  // Whether target is an infrastructure device.
+  bool on_device = 13;
+}
+
+enum CollectorState {
+  COLLECTOR_STATE_UNSPECIFIED = 0;
+  // It works, or hasn't had its first run yet.
+  COLLECTOR_STATE_OK = 1;
+  // It works, but the message says something that a person should know.
+  COLLECTOR_STATE_WARNING = 2;
+  // The last run failed or didn't cover all of its target, or the eye can't listen.
+  COLLECTOR_STATE_ERROR = 3;
+  // The config turns it off.
+  COLLECTOR_STATE_DISABLED = 4;
+}
+
+// OutboxStatus is how much the eye has collected and not delivered yet.
+message OutboxStatus {
+  uint64 messages = 1;
+  uint64 bytes = 2;
+  // How much it may hold before it drops the oldest.
+  uint64 max_bytes = 3;
+  // When the oldest message was made. Unset if there's none.
+  google.protobuf.Timestamp oldest_at = 4;
+  // How many messages it has had to drop since the program started.
+  uint64 dropped = 5;
+  // Why it can't store or deliver anything right now. Empty if it can.
+  string problem = 6;
+}
+
+message ConntrackStatus {
+  uint64 entries = 1;
+  uint64 max = 2;
+}

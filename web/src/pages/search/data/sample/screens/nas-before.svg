@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" font-family="Arial, Helvetica, sans-serif">
+<rect width="1280" height="800" fill="#d9e4e8"/>
+<rect x="0" y="0" width="1280" height="800" fill="#d9e4e8" />
+<rect x="0" y="560" width="1280" height="240" fill="#b7cbd1" />
+<text x="640" y="200" font-size="44" fill="#24434c" font-weight="300" text-anchor="middle">Tamarind Station</text>
+<text x="640" y="240" font-size="20" fill="#24434c" font-weight="400" text-anchor="middle">tank</text>
+<rect x="340" y="300" width="600" height="160" rx="6" fill="#fff"/>
+<text x="380" y="360" font-size="24" fill="#24434c">Storage</text>
+<rect x="380" y="390" width="520" height="18" fill="#d9e4e8"/>
+<rect x="380" y="390" width="340" height="18" fill="#2b8a78"/>
+</svg>

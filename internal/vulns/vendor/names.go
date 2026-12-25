@@ -1,0 +1,92 @@
+package vendor
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
+)
+
+//go:embed names.txt
+var list string
+
+type name struct{ vendor, product string }
+
+var names = func() map[name]cpe.Product {
+	m, err := parse(list)
+	if err != nil {
+		panic(err) // the tests read the same list
+	}
+	return m
+}()
+
+// rules goes up when Read makes something else out of the same statements.
+const rules = "4"
+
+// Edition stands for what Read makes of a statement. Statements that were read with another one
+// have to be fetched again, because only what came out of them is kept.
+var Edition = func() string {
+	sum := sha256.Sum256([]byte(rules + "\n" + list))
+	return "vendors-" + hex.EncodeToString(sum[:6])
+}()
+
+// nobody are ways to not name the vendor.
+var nobody = []string{"", "n a", "na", "none", "unknown", "unspecified"}
+
+// general are words that say what kind of thing a product is, and not which one.
+var general = strings.Fields(`a and api app application bind browser client cloud cms community core database db dns driver edition
+	enterprise firmware for framework ftp gateway http https imap ip kernel library mail manager module mqtt node of open os
+	platform plugin portal product project proxy server service smtp snmp software source sql ssh ssl system the tls tool ui
+	version web webmail website`)
+
+// parse reads the list. A line is "vendor:product = vendors ; products", with several of each
+// separated by "|". Every vendor goes with every product. One with a "!" also counts if nobody has
+// named the vendor.
+func parse(list string) (map[name]cpe.Product, error) {
+	m := map[name]cpe.Product{}
+	for n, line := range strings.Split(list, "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		key, rest, ok := strings.Cut(line, " = ")
+		vendors, products, ok2 := strings.Cut(rest, " ; ")
+		v, p, ok3 := strings.Cut(key, ":")
+		if !ok || !ok2 || !ok3 {
+			return nil, fmt.Errorf("vendor: line %d of the names isn't one", n+1)
+		}
+		to := cpe.Product{Vendor: strings.TrimSpace(v), Name: strings.TrimSpace(p)}
+		for product := range strings.SplitSeq(products, "|") {
+			product, alone := strings.CutSuffix(strings.TrimSpace(product), "!")
+			product = clean(product)
+			if product == "" {
+				return nil, fmt.Errorf("vendor: line %d of the names has an empty product", n+1)
+			}
+			by := []string{}
+			for vendor := range strings.SplitSeq(vendors, "|") {
+				if vendor = clean(vendor); slices.Contains(nobody, vendor) {
+					return nil, fmt.Errorf("vendor: line %d of the names has a vendor that's nobody", n+1)
+				}
+				by = append(by, vendor)
+			}
+			if alone {
+				if !slices.ContainsFunc(strings.Fields(product), func(w string) bool { return !slices.Contains(general, w) }) {
+					return nil, fmt.Errorf("vendor: line %d of the names: %q could be anything, if nobody says whose it is", n+1, product)
+				}
+				by = append(by, nobody...)
+			}
+			for _, vendor := range by {
+				from := name{vendor, product}
+				if other, there := m[from]; there && other != to {
+					return nil, fmt.Errorf("vendor: line %d of the names has %q again, for another product", n+1, from)
+				}
+				m[from] = to
+			}
+		}
+	}
+	return m, nil
+}

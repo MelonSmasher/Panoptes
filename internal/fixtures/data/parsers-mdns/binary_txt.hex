@@ -1,0 +1,20 @@
+# A service with binary attributes, one attribute with no key, and invalid UTF-8 in a key.
+
+# 0: header
+00 00 84 00 00 00 00 03 00 00 00 00
+
+# 12: the instance SRV
+0d 42 6f 72 64 65 72 20 52 6f 75 74 65 72 08 5f
+6d 65 73 68 63 6f 70 04 5f 75 64 70 05 6c 6f 63
+61 6c 00 00 21 80 01 00 00 00 78 00 0d 00 00 00
+00 c0 27 04 62 72 2d 31 c0 28
+
+# 70: the instance TXT
+c0 0c 00 10 80 01 00 00 11 94 00 2c 04 72 76 3d
+31 0b 78 70 3d 02 00 00 00 00 00 5e 01 07 3d 6e
+6f 20 6b 65 79 00 05 6b ff fe 3d 31 0b 61 74 3d
+00 00 00 00 00 01 00 00
+
+# 126: br-1.local. AAAA, link-local
+c0 3f 00 1c 80 01 00 00 00 78 00 10 fe 80 00 00
+00 00 00 00 02 00 5e ff fe 00 00 01

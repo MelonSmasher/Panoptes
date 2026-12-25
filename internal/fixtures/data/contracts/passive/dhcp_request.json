@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006J",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_DHCP",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAK",
+      "ip": "AAAAAA=="
+    },
+    "dhcp": {
+      "type": "DHCP_MESSAGE_TYPE_REQUEST",
+      "transactionId": 439041101,
+      "clientMac": "AgBeAAAK",
+      "serverIp": "wAACAQ==",
+      "requestedIp": "wAACCg==",
+      "hostname": "desk-12",
+      "fqdn": "desk-12.example.com",
+      "vendorClass": "example-dhcp-1.0",
+      "clientId": "AQIAXgAACg==",
+      "parameterRequestList": [
+        1,
+        3,
+        6,
+        15,
+        119,
+        252
+      ]
+    }
+  }
+}

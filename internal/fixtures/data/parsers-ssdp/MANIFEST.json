@@ -1,0 +1,49 @@
+{
+  "fixtures": [
+    {
+      "path": "alive.txt",
+      "source": "synthetic",
+      "note": "a media player's announcement, as it is in the UDP payload"
+    },
+    {
+      "path": "byebye.txt",
+      "source": "synthetic",
+      "note": "the player of alive.txt says goodbye"
+    },
+    {
+      "path": "update.txt",
+      "source": "synthetic",
+      "note": "the player says that its boot number changes"
+    },
+    {
+      "path": "search.txt",
+      "source": "synthetic",
+      "note": "a host looks for everything"
+    },
+    {
+      "path": "response.txt",
+      "source": "synthetic",
+      "note": "the player of alive.txt answers a search"
+    },
+    {
+      "path": "sloppy_response.txt",
+      "source": "synthetic",
+      "note": "a response with bare line feeds, odd spacing, a repeated header, a server name that isn't UTF-8, and no blank line at the end"
+    },
+    {
+      "path": "no_subtype.txt",
+      "source": "synthetic",
+      "note": "a NOTIFY that doesn't say what happened"
+    },
+    {
+      "path": "not_found.txt",
+      "source": "synthetic",
+      "note": "an error, which isn't an answer"
+    },
+    {
+      "path": "reflected.txt",
+      "source": "synthetic",
+      "note": "an announcement from 198.51.100.0/24, repeated into 192.0.2.0/24 by a gateway"
+    }
+  ]
+}

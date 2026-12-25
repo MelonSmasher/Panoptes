@@ -1,0 +1,12 @@
+# The header promises two records, and the packet ends in the second.
+
+# 0: header
+00 00 84 00 00 00 00 02 00 00 00 00
+
+# 12: laptop-7.local. A 192.0.2.10
+08 6c 61 70 74 6f 70 2d 37 05 6c 6f 63 61 6c 00
+00 01 80 01 00 00 00 78 00 04 c0 00 02 0a
+
+# 42: AAAA, cut short
+c0 0c 00 1c 80 01 00 00 00 78 00 10 20 01 0d b8
+00 00 00 00 00

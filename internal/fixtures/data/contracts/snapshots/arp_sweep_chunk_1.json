@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000B",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000034",
+      "method": "METHOD_ARP_SWEEP",
+      "target": {
+        "range": {
+          "rangeId": "range-lab",
+          "addressSpaceId": "as-example",
+          "prefix": {
+            "networkIp": "wAACAA==",
+            "length": 24
+          },
+          "interfaceName": "vlan30",
+          "skipped": [
+            {
+              "networkIp": "wAACAg==",
+              "length": 32
+            },
+            {
+              "networkIp": "wAAC8A==",
+              "length": 28
+            }
+          ],
+          "vlanId": 30
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkIndex": 1,
+    "chunkCount": 2,
+    "arpSweep": {
+      "rows": [
+        {
+          "ip": "wAACyA==",
+          "mac": "AgBeAADI",
+          "repliedAt": "2026-01-15T10:00:01.900Z"
+        }
+      ]
+    }
+  }
+}

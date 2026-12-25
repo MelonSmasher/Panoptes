@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000Z",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000041",
+      "method": "METHOD_SNMP_ADDRESSES",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "router-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpAddresses": {
+      "addresses": [
+        {
+          "ip": "wAACAQ==",
+          "ifIndex": 30,
+          "prefixLength": 24,
+          "type": "INTERFACE_ADDRESS_TYPE_UNICAST"
+        },
+        {
+          "ip": "IAENuAAAADAAAAAAAAAAAQ==",
+          "ifIndex": 30,
+          "prefixLength": 64,
+          "type": "INTERFACE_ADDRESS_TYPE_UNICAST"
+        },
+        {
+          "ip": "ywBxAQ==",
+          "ifIndex": 90,
+          "vrf": "guest"
+        }
+      ],
+      "defaultRoutes": [
+        {
+          "ifIndex": 2,
+          "nextHopIp": "xjNkAQ==",
+          "vrf": "guest"
+        }
+      ]
+    }
+  }
+}

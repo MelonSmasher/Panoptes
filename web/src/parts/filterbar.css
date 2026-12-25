@@ -1,0 +1,28 @@
+.filterbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  max-width: 60rem;
+}
+
+.filterbar__check {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--space-3);
+  align-items: start;
+  width: fit-content;
+}
+
+.filterbar__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.filterbar__clear:hover {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}

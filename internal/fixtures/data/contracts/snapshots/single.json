@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ08000000000000000WF",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ08000000000000000WE",
+      "method": "METHOD_SINGLE",
+      "target": {
+        "single": {
+          "deviceId": "storage",
+          "addressSpaceId": "office",
+          "ip": "wAACSQ==",
+          "port": 161,
+          "approvalGeneration": "01KF0HJ08000000000000000WG"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "single": {
+      "sequence": "1",
+      "groups": [
+        {
+          "mibObject": "hrStorageTable",
+          "sequence": "1",
+          "observedAt": "2026-01-15T10:00:01Z",
+          "complete": true,
+          "cells": [
+            {
+              "index": [
+                1
+              ],
+              "column": "hrStorageType",
+              "oid": "1.3.6.1.2.1.25.2.1.4"
+            },
+            {
+              "index": [
+                1
+              ],
+              "column": "hrStorageDescr",
+              "text": "Volume 1"
+            },
+            {
+              "index": [
+                1
+              ],
+              "column": "hrStorageAllocationUnits",
+              "number": "4096"
+            },
+            {
+              "index": [
+                1
+              ],
+              "column": "hrStorageSize",
+              "number": "10000000"
+            },
+            {
+              "index": [
+                1
+              ],
+              "column": "hrStorageUsed",
+              "number": "9100000"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

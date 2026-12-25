@@ -1,0 +1,214 @@
+# Music, television, and the like
+- what: Chromecast
+  type: media device
+  vendor: Google, Inc.
+  dhcp: {name: Chromecast, options: "1,33,3,6,15,28,51,58,59"}
+  mdns:
+    - {service: _googlecast._tcp, name: Chromecast-0123456789abcdef, port: 8009, txt: {md: Chromecast, fn: Living Room, ca: "201221", ve: "05"}}
+  services:
+    - {port: 8008, protocol: http}
+    - {port: 8009}
+- what: smart display
+  type: media device
+  vendor: Google, Inc.
+  mdns:
+    - {service: _googlecast._tcp, name: Google-Nest-Hub-0123, port: 8009, txt: {md: Google Nest Hub, fn: Kitchen}}
+    - {service: _googlezone._tcp, name: 0123, port: 10001}
+- what: Apple TV
+  type: media device
+  vendor: Apple, Inc.
+  dhcp: {name: Living-Room, options: "1,121,3,6,15,108,114,119,252"}
+  mdns:
+    - {service: _airplay._tcp, name: Living Room, port: 7000, txt: {model: "AppleTV11,1", srcvers: "715.2", deviceid: "02:00:5E:00:11:55"}}
+    - {service: _raop._tcp, name: 02005E001155@Living Room, port: 7000, txt: {am: "AppleTV11,1"}}
+    - {service: _companion-link._tcp, name: Living Room, port: 49153, txt: {rpMd: "AppleTV11,1"}}
+    - {service: _mediaremotetv._tcp, name: Living Room, port: 49152}
+- what: HomePod
+  type: media device
+  vendor: Apple, Inc.
+  mdns:
+    - {service: _airplay._tcp, name: Bedroom, port: 7000, txt: {model: "AudioAccessory5,1"}}
+    - {service: _raop._tcp, name: 02005E001156@Bedroom, port: 7000, txt: {am: "AudioAccessory5,1"}}
+    - {service: _hap._tcp, name: Bedroom, port: 5000, txt: {ci: "1", md: HomePod}}
+- what: Sonos speaker
+  type: media device
+  vendor: Sonos, Inc.
+  dhcp: {name: SonosZP}
+  mdns:
+    - {service: _sonos._tcp, name: Sonos-02005E001157@Kitchen, port: 1443, txt: {info: /api/v1/players/RINCON_02005E00115701400/info}}
+    - {service: _spotify-connect._tcp, name: sonos02005E001157, port: 1400}
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:ZonePlayer:1", server: "Linux UPnP/1.0 Sonos/70.3-35220 (ZPS9)"}
+- what: Samsung television
+  type: media device
+  vendor: Samsung Electronics Co.,Ltd
+  dhcp: {name: Samsung}
+  upnp:
+    - {type: "urn:samsung.com:device:RemoteControlReceiver:1", server: "Samsung/1.0 UPnP/1.0"}
+    - {type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: "SHP, UPnP/1.0, Samsung UPnP SDK/1.0"}
+  services:
+    - {port: 8001, protocol: http}
+    - {port: 8002}
+- what: LG television
+  type: media device
+  vendor: LG Electronics
+  dhcp: {name: LGwebOSTV}
+  upnp:
+    - {type: "urn:lge-com:service:webos-second-screen:1", server: "WebOS/4.1.0 UPnP/1.0"}
+    - {type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: "Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9"}
+  mdns:
+    - {service: _airplay._tcp, name: "[LG] webOS TV", port: 7000, txt: {model: OLED55CXPUA, manufacturer: LG}}
+- what: Roku
+  type: media device
+  vendor: Roku, Inc.
+  upnp:
+    - {type: "roku:ecp", server: "Roku/9.2.0 UPnP/1.0 Roku/9.2.0"}
+  services:
+    - {port: 8060, protocol: http}
+- what: Fire TV
+  type: media device
+  vendor: Amazon Technologies Inc.
+  dhcp: {name: amazon-0123456789, class: dhcpcd-6.8.2:Linux-4.9.113:armv8l:mt8695, options: "1,3,6,15,26,28,51,58,59,43"}
+  mdns:
+    - {service: _amzn-wplay._tcp, name: amzn.dmgr:0123, port: 40315, txt: {n: Living Room Fire TV}}
+  upnp:
+    - {type: "urn:dial-multiscreen-org:service:dial:1", server: "Linux/3.14.29 UPnP/1.0 Cling/2.0"}
+- what: Echo, which hardly says a word
+  type: media device
+  vendor: Amazon Technologies Inc.
+  dhcp: {class: "dhcpcd-5.2.10:Linux-3.10.54+:armv7l:MT8163", options: "1,33,3,6,28,51,58,59"}
+- what: Echo that does Spotify
+  type: media device
+  vendor: Amazon Technologies Inc.
+  mdns:
+    - {service: _spotify-connect._tcp, name: amzn.echo-0123, port: 4070}
+  services:
+    - {port: 1080}
+    - {port: 8888}
+- what: receiver with HEOS
+  type: media device
+  vendor: "D&M Holdings Inc."
+  dhcp: {name: Denon-AVR-X2700H}
+  mdns:
+    - {service: _heos-audio._tcp, name: AVR-X2700H, port: 10101}
+    - {service: _airplay._tcp, name: AVR-X2700H, port: 7000, txt: {model: AVR-X2700H}}
+  upnp:
+    - {type: "urn:schemas-denon-com:device:ACT-Denon:1", server: "LINUX UPnP/1.0 Denon-Heos/149200"}
+- what: Yamaha receiver
+  type: media device
+  vendor: YAMAHA CORPORATION
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: "Network_Module/1.0 (RX-V685)"}
+  services:
+    - {port: 80, protocol: http, server: AV_Receiver/3.1 (RX-V685)}
+    - {port: 49154}
+- what: Android television
+  type: media device
+  vendor: Sony Corporation
+  dhcp: {name: BRAVIA-4K-GB, class: android-dhcp-9}
+  mdns:
+    - {service: _androidtvremote2._tcp, name: BRAVIA 4K GB, port: 6466}
+    - {service: _googlecast._tcp, name: BRAVIA-4K-GB-0123, port: 8009, txt: {md: BRAVIA 4K GB}}
+- what: projector
+  type: media device
+  vendor: Seiko Epson Corporation
+  dhcp: {name: EB5E0077}
+  services:
+    - {port: 80, protocol: http, title: EPSON Projector Control}
+    - {port: 3629}
+- what: Bose speaker
+  type: media device
+  vendor: Bose Corporation
+  dhcp: {name: Bose-SoundTouch-10}
+  mdns:
+    - {service: _soundtouch._tcp, name: Office, port: 8090, txt: {MODEL: SoundTouch, MANUFACTURER: Bose Corporation}}
+- what: media player that only shows its network chip
+  type: media device
+  vendor: AzureWave Technology Inc.
+  dhcp: {name: VIZIOCastDisplay}
+- what: Vizio television
+  type: media device
+  vendor: Vizio, Inc
+  mdns:
+    - {service: _viziocast._tcp, name: Den TV, port: 7345, txt: {mdl: M55-F0}}
+    - {service: _airplay._tcp, name: Den TV, port: 7000, txt: {model: "M55-F0", manufacturer: VIZIO}}
+- what: network streamer built on Linux
+  type: media device
+  vendor: Raspberry Pi Trading Ltd
+  dhcp: {name: volumio}
+  mdns:
+    - {service: _Volumio._tcp, name: volumio, port: 3000, txt: {volumioName: volumio}}
+    - {service: _spotify-connect._tcp, name: volumio, port: 4381}
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Raspbian}
+    - {port: 80, protocol: http, title: Volumio}
+- what: Kodi box
+  type: media device
+  vendor: Raspberry Pi Trading Ltd
+  dhcp: {name: LibreELEC}
+  mdns:
+    - {service: _xbmc-jsonrpc-h._tcp, name: Kodi (LibreELEC), port: 8080}
+    - {service: _airplay._tcp, name: Kodi (LibreELEC), port: 36667, txt: {model: "Xbmc,1"}}
+    - {service: _workstation._tcp, name: "libreelec [02:00:5e:00:11:58]", port: 9}
+- what: set-top box
+  type: media device
+  vendor: Arris
+  dhcp: {class: "STB:ANDROID:TV", name: VIP5662}
+  services:
+    - {port: 7000}
+- what: conference room system
+  type: media device
+  vendor: Polycom
+  services:
+    - {port: 80, protocol: http, title: Poly Studio X30}
+    - {port: 1720}
+    - {port: 5060, udp: true, protocol: sip}
+- what: digital signage player
+  type: media device
+  vendor: BrightSign LLC
+  dhcp: {name: brightsign-D7E900001234, class: "BrightSign:D7E900001234:XT1144"}
+- what: soundbar with a Chromecast inside
+  type: media device
+  vendor: LG Innotek
+  mdns:
+    - {service: _googlecast._tcp, name: LG-SN9-Soundbar-0123, port: 8009, txt: {md: LG SN9, fn: Soundbar}}
+    - {service: _spotify-connect._tcp, name: LG_Speaker_SN9, port: 5353}
+
+# Game consoles
+- what: PlayStation 5
+  type: game console
+  vendor: Sony Interactive Entertainment Inc.
+  dhcp: {name: PS5-012345, class: PS5}
+- what: PlayStation 4, a quiet one
+  type: game console
+  vendor: Sony Interactive Entertainment Inc.
+  dhcp: {options: "1,3,15,6"}
+- what: Xbox
+  type: game console
+  vendor: Microsoft Corporation
+  dhcp: {name: XBOX, class: MSFT 5.0 XBOX, options: "1,3,6,15,31,33,43,44,46,47,119,121,249,252"}
+- what: Xbox that streams
+  type: game console
+  vendor: Microsoft Corporation
+  dhcp: {name: XboxOne}
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: "Microsoft-Windows/10.0 UPnP/1.0 UPnP-Device-Host/1.0"}
+- what: Nintendo Switch
+  type: game console
+  vendor: Nintendo Co.,Ltd
+  dhcp: {options: "1,3,6,15,28"}
+- what: Steam Deck
+  type: game console
+  vendor: Valve Corporation
+  dhcp: {name: steamdeck}
+- what: PlayStation with a made-up address and a name that somebody gave it
+  type: game console
+  vendor: Hon Hai Precision Ind. Co.,Ltd.
+  given: Kids' PlayStation
+  dhcp: {class: PS4, name: PS4-0123456}
+- what: PlayStation 3
+  type: game console
+  vendor: Sony Interactive Entertainment Inc.
+  dhcp: {class: PS3, options: "1,3,15,6"}
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: "UPnP/1.0 DLNADOC/1.50"}

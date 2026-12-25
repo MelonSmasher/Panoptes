@@ -1,0 +1,178 @@
+- id: googlecast
+  type: media device
+  strength: strong
+  why: Chromecasts, speakers, displays and televisions with Google Cast announce it.
+  if:
+    mdns: {service: [_googlecast._tcp, _googlezone._tcp]}
+  yes:
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast Ultra}}]
+- id: apple-media
+  type: media device
+  strength: certain
+  over: [specialized]
+  why: Apple's model names for the HomePod.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: AudioAccessory*}}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AudioAccessory5,1"}}]
+  no:
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "Mac14,2"}}]
+- id: apple-tv-by-airplay
+  type: media device
+  strength: strong
+  over: [specialized]
+  why: Apple's model names for the Apple TV. Software that takes AirPlay on a computer says that it's one, too.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: AppleTV*}}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AppleTV6,2"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: files, txt: {model: "AppleTV6,2"}}]
+- id: apple-media-ports
+  type: media device
+  strength: strong
+  over: [phone, PDA]
+  why: Apple TVs and HomePods take AirPlay on these ports, and have the port for syncing open as iPhones and iPads do. Those take no AirPlay, and Macs don't have that port.
+  if:
+    ports: 62078
+    service: {port: [5000, 7000], server: AirTunes}
+  yes:
+    - services: [{port: 7000, protocol: http, server: AirTunes/1.2.3}, {port: 62078}]
+  no:
+    - services: [{port: 7000, protocol: http, server: AirTunes/1.2.3}]
+    - services: [{port: 62078}]
+- id: apple-media-peer
+  type: media device
+  strength: certain
+  over: [specialized]
+  why: As above, in the records of other services.
+  if:
+    mdns: {text: {rpmd: [AppleTV*, AudioAccessory*]}}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: Den, txt: {rpmd: "AudioAccessory1,1"}}]
+- id: airplay-receiver
+  type: media device
+  strength: likely
+  why: Whatever takes AirPlay plays music or video. Macs do too, and say which Mac they are.
+  if:
+    mdns: {service: [_airplay._tcp, _raop._tcp]}
+  unless:
+    mdns: {service: _airplay._tcp, text: {model: [MacBook*, Macmini*, iMac*, MacPro*, Mac1*, Mac2*]}}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Amp, txt: {model: Example AVR}}]
+    - mdns: [{service: _airplay._tcp, name: Amp, txt: {model: Example AVR}}, {service: _device-info._tcp, name: Amp, txt: {model: MacSamba}}]
+  no:
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "MacBookAir10,1"}}]
+- id: player-announced
+  type: media device
+  strength: strong
+  why: Services of particular players, speakers and televisions.
+  if:
+    mdns: {service: [_sonos._tcp, _spotify-connect._tcp, _amzn-wplay._tcp, _heos-audio._tcp, _androidtvremote._tcp, _androidtvremote2._tcp, _soundtouch._tcp, _viziocast._tcp, _volumio._tcp, _xbmc-jsonrpc._tcp, _xbmc-jsonrpc-h._tcp, _roku-rcp._tcp, _mediaremotetv._tcp, _musc._tcp, _linkplay._tcp, _bluos._tcp, _musicast._tcp, _beoremote._tcp, _nvstream_dbd._tcp, _philipstv_rpc._tcp]}
+  yes:
+    - mdns: [{service: _bluos._tcp, name: Attic}]
+- id: media-renderer
+  type: media device
+  strength: likely
+  why: UPnP's type for players, and those of manufacturers. Windows and consoles can play too, so it's only likely.
+  if:
+    upnp: {type: ["device:MediaRenderer", "device:ZonePlayer", "roku:ecp", "service:dial", "RemoteControlReceiver", "webos-second-screen", "device:ACT-Denon", "service:AVTransport", "device:tvdevice"]}
+  unless:
+    upnp: {server: Microsoft-Windows}
+  yes:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: Linux UPnP/1.0}]
+  no:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: Microsoft-Windows/10.0 UPnP/1.0}]
+- id: media-vendor
+  type: media device
+  strength: likely
+  why: These companies make speakers, televisions, players and projectors.
+  if:
+    vendor: [Sonos Inc, "Sonos, Inc", Roku, Vizio, Bose Corporation, D&M Holdings, Denon, Yamaha Corporation, Onkyo, Pioneer Corporation, Harman, Bang & Olufsen, Lenbrook, Linkplay, BrightSign, Barco, BenQ, TiVo, TCL King, Hisense, Skyworth, Funai Electric, Loewe, Naim Audio, Crestron, Extron, Sonance]
+  yes:
+    - vendor: Bose Corporation
+- id: media-name
+  type: media device
+  strength: likely
+  why: Names that players and televisions have from the factory.
+  if:
+    name: [Chromecast*, AppleTV, Apple-TV, SonosZP, Roku*, LGwebOSTV, BRAVIA*, FireTV, Fire-TV, Google-Home*, Google-Nest-Mini, Google-Nest-Hub, HomePod*, VIZIO*, volumio, LibreELEC, OSMC, kodi, Bose*, brightsign*, HEOS, SoundTouch, shield, television, TV, speaker, projector, soundbar]
+  yes:
+    - dhcp: {name: LGwebOSTV}
+    - given: Bedroom TV
+- id: media-page
+  type: media device
+  strength: strong
+  why: What the pages of players, projectors and conference systems are called.
+  if:
+    service: {title: [Volumio, moOde, Projector, Poly Studio, HDX, RealPresence, Cisco Webex Room, Logitech Rally, Lifesize, AV Receiver, Kodi]}
+  yes:
+    - services: [{port: 80, title: Projector Control}]
+- id: media-web-server
+  type: media device
+  strength: strong
+  why: Web servers in receivers and televisions.
+  if:
+    service: {server: [AV_Receiver, Roku, WebOS, Sonos]}
+  yes:
+    - services: [{port: 80, server: AV_Receiver/3.1 (RX-V583)}]
+- id: media-class
+  type: media device
+  strength: strong
+  why: What set-top boxes and signage players call themselves in DHCP.
+  if:
+    dhcp: {class: [STB, BrightSign*, Roku*, SAMSUNG-TV]}
+  yes:
+    - dhcp: {class: "STB:EXAMPLE"}
+- id: music-player-daemon
+  type: media device
+  strength: hint
+  why: MPD plays music, on a computer or on something made for it.
+  if:
+    service: {protocol: mpd}
+  yes:
+    - services: [{port: 6600, protocol: mpd}]
+- id: amazon-device
+  type: media device
+  strength: hint
+  why: Echos, Fire TVs, Kindles and Fire tablets are from Amazon. The first two are the most common.
+  if:
+    vendor: Amazon Technologies
+  yes:
+    - vendor: Amazon Technologies Inc.
+- id: amazon-media-chip
+  type: media device
+  strength: hint
+  why: Amazon's speakers and players run Linux on MediaTek chips, which their DHCP client names.
+  if:
+    vendor: Amazon Technologies
+    dhcp: {class: [mt8*, dhcpcd*]}
+  yes:
+    - {vendor: Amazon Technologies Inc., dhcp: {class: "dhcpcd-6.8.2:Linux-4.4:armv8l:mt8516"}}
+- id: console-vendor
+  type: game console
+  strength: strong
+  why: What these companies connect to a network is a console.
+  if:
+    vendor: [Sony Interactive Entertainment, Sony Computer Entertainment, Nintendo, Valve Corporation]
+  over: [media device]
+  yes:
+    - vendor: Nintendo Co., Ltd.
+- id: console-class
+  type: game console
+  strength: certain
+  over: [media device, general purpose]
+  why: What consoles call themselves in DHCP.
+  if:
+    dhcp: {class: [PS3, PS4, PS5, PS Vita, XBOX, Xbox One]}
+  yes:
+    - dhcp: {class: PS4}
+- id: console-name
+  type: game console
+  strength: strong
+  over: [media device]
+  why: Names that consoles have from the factory.
+  if:
+    name: [XBOX, XboxOne, Xbox-SystemOS, PS4-*, PS5-*, PlayStation, steamdeck, Nintendo Switch]
+  yes:
+    - dhcp: {name: Xbox-SystemOS}

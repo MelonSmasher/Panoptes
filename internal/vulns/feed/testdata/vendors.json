@@ -1,0 +1,944 @@
+{
+ "resultsPerPage": 12,
+ "startIndex": 0,
+ "totalResults": 12,
+ "format": "NVD_CVE",
+ "version": "2.0",
+ "timestamp": "2026-12-22T12:56:29.916",
+ "vulnerabilities": [
+  {
+   "cve": {
+    "id": "CVE-2017-12151",
+    "sourceIdentifier": "secalert@redhat.com",
+    "published": "2018-07-27T12:29:00.223",
+    "lastModified": "2026-06-17T01:02:46.957",
+    "vulnStatus": "Modified",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:samba:samba:*:*:*:*:*:*:*:*",
+          "versionEndExcluding": "4.4.16"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:samba:samba:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "4.5.0",
+          "versionEndExcluding": "4.5.14"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:samba:samba:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "4.6.0",
+          "versionEndExcluding": "4.6.8"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:debian:debian_linux:8.0:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:debian:debian_linux:9.0:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:redhat:enterprise_linux:7.0:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:redhat:enterprise_linux_desktop:7.0:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:redhat:enterprise_linux_server_aus:7.4:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:redhat:enterprise_linux_server_eus:7.4:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:redhat:enterprise_linux_server_eus:7.5:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:redhat:enterprise_linux_workstation:7.0:*:*:*:*:*:*:*"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:hp:cifs_server:b.04.05.11.00:*:*:*:*:*:*:*"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "affected": [
+     {
+      "source": "secalert@redhat.com",
+      "affectedData": [
+       {
+        "vendor": "Samba",
+        "product": "samba",
+        "versions": [
+         {
+          "version": "4.4.16",
+          "status": "affected"
+         },
+         {
+          "version": "4.5.14",
+          "status": "affected"
+         },
+         {
+          "version": "4.6.8",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2020-13354",
+    "sourceIdentifier": "cve@gitlab.com",
+    "published": "2020-11-17T01:15:13.420",
+    "lastModified": "2026-06-17T02:53:00.917",
+    "vulnStatus": "Modified",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:gitlab:gitlab:*:*:*:*:community:*:*:*",
+          "versionStartIncluding": "12.6.0",
+          "versionEndExcluding": "13.3.9"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:gitlab:gitlab:*:*:*:*:enterprise:*:*:*",
+          "versionStartIncluding": "12.6.0",
+          "versionEndExcluding": "13.3.9"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "affected": [
+     {
+      "source": "cve@gitlab.com",
+      "affectedData": [
+       {
+        "vendor": "GitLab",
+        "product": "GitLab CE/EE",
+        "versions": [
+         {
+          "version": ">=12.6",
+          "status": "affected"
+         },
+         {
+          "version": "<13.3.9",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2024-6387",
+    "sourceIdentifier": "secalert@redhat.com",
+    "published": "2024-07-01T13:15:06.467",
+    "lastModified": "2026-11-23T15:17:12.687",
+    "vulnStatus": "Modified",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "configurations": [],
+    "affected": [
+     {
+      "source": "secalert@redhat.com",
+      "affectedData": [
+       {
+        "defaultStatus": "unaffected",
+        "collectionURL": "https://www.openssh.com/",
+        "packageName": "OpenSSH",
+        "repo": "https://anongit.mindrot.org/openssh.git",
+        "versions": [
+         {
+          "version": "8.5p1",
+          "lessThanOrEqual": "9.7p1",
+          "versionType": "custom",
+          "status": "affected"
+         }
+        ]
+       },
+       {
+        "vendor": "Red Hat",
+        "product": "Red Hat Enterprise Linux 9",
+        "defaultStatus": "affected",
+        "collectionURL": "https://access.redhat.com/downloads/content/package-browser/",
+        "packageName": "openssh",
+        "cpes": [
+         "cpe:/a:redhat:enterprise_linux:9::appstream",
+         "cpe:/o:redhat:enterprise_linux:9::baseos"
+        ],
+        "versions": [
+         {
+          "version": "0:8.7p1-38.el9_4.1",
+          "lessThan": "*",
+          "versionType": "rpm",
+          "status": "unaffected"
+         }
+        ]
+       },
+       {
+        "vendor": "Red Hat",
+        "product": "Red Hat Enterprise Linux 9",
+        "defaultStatus": "affected",
+        "collectionURL": "https://access.redhat.com/downloads/content/package-browser/",
+        "packageName": "openssh",
+        "cpes": [
+         "cpe:/a:redhat:enterprise_linux:9::appstream",
+         "cpe:/o:redhat:enterprise_linux:9::baseos"
+        ],
+        "versions": [
+         {
+          "version": "0:8.7p1-38.el9_4.1",
+          "lessThan": "*",
+          "versionType": "rpm",
+          "status": "unaffected"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "source": "0b142b55-0307-4c5a-b3c9-f314f3fb7c5e",
+      "affectedData": [
+       {
+        "vendor": "Siemens",
+        "product": "Industrial Edge Management OS (IEM-OS)",
+        "defaultStatus": "unknown",
+        "versions": [
+         {
+          "version": "0",
+          "lessThan": "*",
+          "versionType": "custom",
+          "status": "affected"
+         }
+        ]
+       },
+       {
+        "vendor": "Siemens",
+        "product": "SIMATIC S7-1500 CPU 1518-4 PN/DP MFP",
+        "defaultStatus": "unknown",
+        "versions": [
+         {
+          "version": "V3.1.5",
+          "lessThan": "*",
+          "versionType": "custom",
+          "status": "affected"
+         }
+        ]
+       },
+       {
+        "vendor": "Siemens",
+        "product": "SIMATIC S7-1500 CPU 1518-4 PN/DP MFP",
+        "defaultStatus": "unknown",
+        "versions": [
+         {
+          "version": "V3.1.5",
+          "lessThan": "*",
+          "versionType": "custom",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2024-7347",
+    "sourceIdentifier": "f5sirt@f5.com",
+    "published": "2024-08-14T15:15:31.870",
+    "lastModified": "2026-06-17T08:19:54.837",
+    "vulnStatus": "Modified",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_open_source:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "1.5.13",
+          "versionEndExcluding": "1.26.2"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_open_source:1.27.0:*:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "r27",
+          "versionEndExcluding": "r31"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r31:-:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r31:p1:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r32:-:*:*:*:*:*:*"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "affected": [
+     {
+      "source": "f5sirt@f5.com",
+      "affectedData": [
+       {
+        "vendor": "F5",
+        "product": "NGINX Open Source",
+        "defaultStatus": "unknown",
+        "modules": [
+         "ngx_http_mp4_module"
+        ],
+        "versions": [
+         {
+          "version": "1.5.13",
+          "lessThan": "*",
+          "versionType": "semver",
+          "status": "affected",
+          "changes": [
+           {
+            "at": "1.26.2",
+            "status": "unaffected"
+           },
+           {
+            "at": "1.27.1",
+            "status": "unaffected"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "vendor": "F5",
+        "product": "NGINX Plus",
+        "defaultStatus": "unknown",
+        "modules": [
+         "ngx_http_m4_module"
+        ],
+        "versions": [
+         {
+          "version": "R4",
+          "lessThan": "*",
+          "versionType": "custom",
+          "status": "affected",
+          "changes": [
+           {
+            "at": "R31 P3",
+            "status": "unaffected"
+           },
+           {
+            "at": "R32 P1",
+            "status": "unaffected"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2025-23419",
+    "sourceIdentifier": "f5sirt@f5.com",
+    "published": "2025-02-05T18:15:33.347",
+    "lastModified": "2026-06-17T08:54:13.083",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "1.11.4",
+          "versionEndExcluding": "1.26.3"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "1.27.0",
+          "versionEndExcluding": "1.27.4"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "r28",
+          "versionEndExcluding": "r32"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r32:-:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r32:p1:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r33:-:*:*:*:*:*:*"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:f5:nginx_plus:r33:p1:*:*:*:*:*:*"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:debian:debian_linux:11.0:*:*:*:*:*:*:*"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "affected": [
+     {
+      "source": "f5sirt@f5.com",
+      "affectedData": [
+       {
+        "vendor": "F5",
+        "product": "NGINX Open Source",
+        "defaultStatus": "unknown",
+        "versions": [
+         {
+          "version": "1.11.4",
+          "lessThan": "*",
+          "versionType": "semver",
+          "status": "affected",
+          "changes": [
+           {
+            "at": "1.27.4",
+            "status": "unaffected"
+           },
+           {
+            "at": "1.26.3",
+            "status": "unaffected"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "vendor": "F5",
+        "product": "NGINX Plus",
+        "defaultStatus": "unaffected",
+        "versions": [
+         {
+          "version": "R17",
+          "lessThan": "*",
+          "versionType": "custom",
+          "status": "affected",
+          "changes": [
+           {
+            "at": "R32 P2",
+            "status": "unaffected"
+           },
+           {
+            "at": "R33 P2",
+            "status": "unaffected"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2025-46819",
+    "sourceIdentifier": "security-advisories@github.com",
+    "published": "2025-10-03T19:15:43.490",
+    "lastModified": "2026-10-19T17:10:00.173",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*",
+          "versionEndExcluding": "6.2.20"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "7.0",
+          "versionEndExcluding": "7.2.11"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "7.4.0",
+          "versionEndExcluding": "7.4.6"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "8.0.0",
+          "versionEndExcluding": "8.0.4"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*",
+          "versionStartIncluding": "8.2.0",
+          "versionEndExcluding": "8.2.2"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "affected": [
+     {
+      "source": "security-advisories@github.com",
+      "affectedData": [
+       {
+        "vendor": "redis",
+        "product": "redis",
+        "versions": [
+         {
+          "version": "< 8.2.2",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-85400",
+    "sourceIdentifier": "f4fb688c-4412-4426-b4b8-421ecf27b14a",
+    "published": "2026-09-08T10:17:14.060",
+    "lastModified": "2026-09-08T19:15:18.627",
+    "vulnStatus": "Deferred",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "f4fb688c-4412-4426-b4b8-421ecf27b14a",
+      "affectedData": [
+       {
+        "vendor": "TYPO3",
+        "product": "TYPO3 CMS",
+        "defaultStatus": "unaffected",
+        "collectionURL": "https://packagist.org",
+        "packageName": "typo3/cms-lowlevel",
+        "modules": [
+         "System Configuration"
+        ],
+        "repo": "https://github.com/TYPO3/typo3",
+        "versions": [
+         {
+          "version": "14.2.0",
+          "lessThan": "14.3.7",
+          "versionType": "semver",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-126813",
+    "sourceIdentifier": "disclosure@vulncheck.com",
+    "published": "2026-11-11T21:16:45.883",
+    "lastModified": "2026-11-16T19:17:34.223",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "disclosure@vulncheck.com",
+      "affectedData": [
+       {
+        "vendor": "Roundcube",
+        "product": "Webmail",
+        "defaultStatus": "unaffected",
+        "packageURL": "pkg:composer/roundcube/roundcubemail",
+        "versions": [
+         {
+          "version": "0",
+          "lessThan": "1.6.21",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "1.7.0",
+          "lessThan": "1.7.6",
+          "versionType": "semver",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-126708",
+    "sourceIdentifier": "emo@eclipse.org",
+    "published": "2026-11-18T10:16:54.320",
+    "lastModified": "2026-11-24T19:10:01.980",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "emo@eclipse.org",
+      "affectedData": [
+       {
+        "vendor": "Eclipse Foundation",
+        "product": "Eclipse Mosquitto",
+        "defaultStatus": "unaffected",
+        "versions": [
+         {
+          "version": "2.0.0",
+          "lessThanOrEqual": "2.0.22",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "2.1.0",
+          "lessThanOrEqual": "2.1.2",
+          "versionType": "semver",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-135107",
+    "sourceIdentifier": "secalert@redhat.com",
+    "published": "2026-11-26T23:17:01.237",
+    "lastModified": "2026-12-01T21:16:57.770",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "secalert@redhat.com",
+      "affectedData": [
+       {
+        "vendor": "Samba",
+        "product": "Samba",
+        "defaultStatus": "unaffected",
+        "collectionURL": "https://gitlab.com/samba-team/samba",
+        "packageName": "samba",
+        "versions": [
+         {
+          "version": "3.5.0",
+          "lessThan": "*",
+          "versionType": "semver",
+          "status": "affected"
+         }
+        ]
+       },
+       {
+        "vendor": "Red Hat",
+        "product": "Red Hat Enterprise Linux 10",
+        "defaultStatus": "affected",
+        "collectionURL": "https://access.redhat.com/downloads/content/package-browser/",
+        "packageName": "samba",
+        "cpes": [
+         "cpe:/o:redhat:enterprise_linux:10"
+        ]
+       },
+       {
+        "vendor": "Red Hat",
+        "product": "Red Hat Enterprise Linux 6",
+        "defaultStatus": "affected",
+        "collectionURL": "https://access.redhat.com/downloads/content/package-browser/",
+        "packageName": "samba",
+        "cpes": [
+         "cpe:/o:redhat:rhel_els:6"
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-137111",
+    "sourceIdentifier": "cve@gitlab.com",
+    "published": "2026-12-09T23:17:10.990",
+    "lastModified": "2026-12-10T21:17:27.557",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "cve@gitlab.com",
+      "affectedData": [
+       {
+        "vendor": "GitLab",
+        "product": "GitLab",
+        "defaultStatus": "unaffected",
+        "cpes": [
+         "cpe:2.3:a:gitlab:gitlab:*:*:*:*:*:*:*:*"
+        ],
+        "repo": "https://gitlab.com/gitlab-org/gitlab",
+        "versions": [
+         {
+          "version": "18.4",
+          "lessThan": "19.4.12",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "19.5",
+          "lessThan": "19.5.10",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "19.6",
+          "lessThan": "19.6.3",
+          "versionType": "semver",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-137599",
+    "sourceIdentifier": "security@apache.org",
+    "published": "2026-12-15T18:17:52.840",
+    "lastModified": "2026-12-17T16:35:38.090",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "security@apache.org",
+      "affectedData": [
+       {
+        "vendor": "Apache Software Foundation",
+        "product": "Apache Tomcat",
+        "defaultStatus": "unaffected",
+        "versions": [
+         {
+          "version": "11.0.0-M1",
+          "lessThanOrEqual": "11.0.29",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "10.1.0-M1",
+          "lessThanOrEqual": "10.1.62",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "9.0.0.M1",
+          "lessThanOrEqual": "9.0.124",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "8.5.0",
+          "lessThanOrEqual": "8.5.100",
+          "versionType": "semver",
+          "status": "affected"
+         },
+         {
+          "version": "7.0.58",
+          "lessThanOrEqual": "7.0.109",
+          "versionType": "semver",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  }
+ ]
+}

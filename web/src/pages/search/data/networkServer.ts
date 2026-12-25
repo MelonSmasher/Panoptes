@@ -1,0 +1,134 @@
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
+import {
+  GetSwitchResponse_Role as Role,
+  type Device_Location,
+  type GetSwitchResponse,
+  type ListConnectedResponse,
+  type ListConnectedResponse_Connected,
+  type ListWaitingAddressesResponse,
+  type Neighbor as ApiNeighbor,
+  type PortRef as ApiPort,
+  type TimelineEntry_Moved,
+} from "../../../gen/panoptes/api/v1/device_pb";
+import type { Behind as ApiBehind, Named as ApiNamed } from "../../../gen/panoptes/api/v1/search_pb";
+import type * as t from "./network";
+import type { Named } from "./types";
+
+const date = (at?: Timestamp): Date => (at ? timestampDate(at) : new Date(0));
+const maybeDate = (at?: Timestamp): Date | undefined => at && timestampDate(at);
+const named = (from?: ApiNamed): Named => ({ id: from?.id ?? "", name: from?.name ?? "" });
+export const portRef = (from?: ApiPort): t.PortRef | undefined => from && { device: named(from.device), port: from.port };
+
+const neighbor = ({ protocol, name, description, capabilities, port: theirs, mac, ips, device, known, med }: ApiNeighbor): t.Neighbor => ({
+  protocol,
+  name,
+  description,
+  capabilities,
+  port: theirs,
+  mac,
+  ips,
+  device: portRef(device),
+  known: known && named(known),
+  med: med && { itsOwn: med.itsOwn, phone: med.deviceClass === 3, maker: med.maker, model: med.model, hardware: med.hardwareRevision, firmware: med.firmwareRevision, software: med.softwareRevision, serial: med.serialNumber, asset: med.assetId },
+});
+
+export const location = (from: Device_Location): t.Location => ({
+  at: portRef(from.port) ?? { device: named(), port: "" },
+  vlan: from.vlan,
+  vlanName: from.vlanName,
+  mac: from.mac,
+  from: date(from.from),
+  to: maybeDate(from.to),
+  lastSeen: date(from.lastSeenAt),
+  current: from.current,
+  neighbors: from.neighbors.map(neighbor),
+  behind: behind(from.behind),
+  several: from.severalOnPort,
+  onAccessPoint: from.onAccessPoint,
+  onRadio: from.onRadio,
+  wifiNames: from.wifiNames,
+});
+
+export const behind = (from?: ApiBehind): t.Behind | undefined =>
+  from && { device: named(from.device), type: from.type || undefined, silent: from.tellsNobody, accessPoint: from.accessPoint, notRead: from.notRead, others: from.otherAccessPoints.map(named) };
+
+export const move = ({ from, fromVlan, to, toVlan, roamed, fromAccessPoint, toAccessPoint }: TimelineEntry_Moved): t.Move => ({
+  from: portRef(from),
+  fromVlan,
+  to: portRef(to),
+  toVlan,
+  roamed,
+  fromPoint: fromAccessPoint && named(fromAccessPoint),
+  toPoint: toAccessPoint && named(toAccessPoint),
+});
+
+const connectedDevice = (from: ListConnectedResponse_Connected): t.ConnectedDevice => ({
+  device: named(from.device),
+  mac: from.mac,
+  vlan: from.vlan,
+  vlanName: from.vlanName,
+  at: portRef(from.port) ?? { device: named(), port: "" },
+  onRadio: from.onRadio,
+  wifiNames: from.wifiNames,
+  since: date(from.since),
+  lastSeen: date(from.lastSeenAt),
+  nowAt: portRef(from.nowOn),
+  nowBehind: behind(from.nowBehind),
+});
+
+export const connected = (from: ListConnectedResponse): t.Connected => ({
+  places: from.places.map((p) => ({ at: portRef(p.port) ?? { device: named(), port: "" }, read: maybeDate(p.readAt), own: p.itsOwn, others: p.otherAccessPoints.map(named) })),
+  now: from.now.map(connectedDevice),
+  nowCount: from.nowCount,
+  lately: from.lately.map(connectedDevice),
+  latelyCount: from.latelyCount,
+});
+
+export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
+  name: from.systemName,
+  description: from.description,
+  location: from.location,
+  contact: from.contact,
+  portsRead: maybeDate(from.portsReadAt),
+  hostsRead: maybeDate(from.hostsReadAt),
+  vlans: from.vlans.map(({ id, name }) => ({ id, name })),
+  ports: from.ports.map((p) => ({
+    name: p.name,
+    description: p.description,
+    alias: p.alias,
+    physical: p.physical,
+    lag: p.lag,
+    admin: p.adminStatus,
+    status: p.status,
+    bitsPerSecond: Number(p.speedBps),
+    pvid: p.pvid,
+    tagged: p.taggedVlans,
+    untagged: p.untaggedVlans,
+    role: p.role === Role.EDGE ? "edge" : p.role === Role.UPLINK ? "uplink" : undefined,
+    roleReason: p.roleReason,
+    leadsTo: p.leadsTo && named(p.leadsTo),
+    neighbors: p.neighbors.map(neighbor),
+    attached: p.attached.map(({ device, mac, vlan, current, lastSeenAt }) => ({ device: named(device), mac, vlan, current, lastSeen: date(lastSeenAt) })),
+    attachedCount: p.attachedCount,
+  })),
+});
+
+export const waiting = (from: ListWaitingAddressesResponse): t.Waiting => ({
+  total: from.total,
+  ranges: from.ranges.map(({ range, count, routers }) => ({ id: range?.id ?? "", count, routers: routers.map(named) })),
+  routers: from.routers.map(({ router, infrastructureDeviceId, count, lastReadAt }) => ({
+    router: named(router),
+    switchId: infrastructureDeviceId,
+    count,
+    lastRead: maybeDate(lastReadAt),
+  })),
+  addresses: from.addresses.map(({ ip, addressSpace, since, lastAnsweredAt, until, routers }) => ({
+    ip,
+    space: named(addressSpace),
+    since: date(since),
+    lastAnswered: maybeDate(lastAnsweredAt),
+    until: date(until),
+    routers: routers.map(named),
+  })),
+});

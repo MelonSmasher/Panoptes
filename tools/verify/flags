@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Prints the flags of `go test` for a tier, or with "build" only those that count for building,
+# as tools/verify/tiers.json has them. None of them has a space in it.
+#
+#   go test $(tools/verify/flags tier1) ./...
+set -euo pipefail
+jq -r --arg tier "$1" '.build + (if $tier == "build" then [] else .[$tier] end) | join(" ")' "$(dirname "$0")/tiers.json"

@@ -1,0 +1,7 @@
+/.env
+
+# Build outputs.
+/.verify
+node_modules/
+/web/dist
+/dist

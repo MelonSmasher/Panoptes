@@ -1,0 +1,27 @@
+/* What a machine is told, so it looks like what machines say. */
+.copytext {
+  --focus: var(--on-slab);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  background: var(--slab);
+  color: var(--on-slab);
+}
+
+.copytext pre {
+  padding: var(--space-3) var(--space-4);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.copytext .button {
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  color: inherit;
+}
+
+.copytext__help {
+  grid-column: 1 / -1;
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--on-slab-quiet);
+}

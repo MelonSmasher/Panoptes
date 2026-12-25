@@ -1,0 +1,365 @@
+.section {
+  display: grid;
+  gap: var(--space-5) 3.125rem;
+  align-content: start;
+  min-width: 0;
+}
+
+/* The menu is beside what the page has. */
+.section:has(> .menu) {
+  grid-template-columns: 10.625rem minmax(0, 1fr);
+  row-gap: 0;
+}
+
+.section > *,
+.section__body > * {
+  min-width: 0;
+}
+
+.menu ~ .section__body {
+  padding-top: var(--space-2);
+}
+
+.section__body {
+  max-width: 72rem;
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  min-width: 0;
+}
+
+.section > .section__head {
+  grid-column: 1 / -1;
+}
+
+@media (width > 62.5rem) {
+  .section > .menu + .section__head {
+    grid-row: 1;
+  }
+}
+
+.section > .section__head.bleed {
+  margin-top: calc(-1 * var(--page-top));
+  padding-top: var(--page-top);
+}
+
+.section__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-8);
+  align-items: end;
+  padding-bottom: var(--space-5);
+  border-bottom: var(--rule-thick);
+}
+
+.section__head h1 {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.section__head .eye {
+  width: 2rem;
+  height: 1.4rem;
+}
+
+.section__intro {
+  grid-column: 1;
+  max-width: 44rem;
+  font: var(--reading);
+  text-wrap: pretty;
+}
+
+/* The one thing to do on a page with a list. */
+.section__add {
+  align-self: end;
+}
+
+.section__add .button--quiet:not([aria-expanded="true"]) {
+  min-height: var(--control-height);
+  padding: 0 1.125rem;
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.section__add .button--quiet:hover {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}
+
+/* Once it's open, the button takes the panel away again. */
+.section__add .button--quiet[aria-expanded="true"] {
+  min-height: var(--control-height);
+  padding: 0 1.125rem;
+  background: none;
+  box-shadow: var(--hollow);
+  color: var(--ink);
+}
+
+.section__done:empty,
+.section__done:has(> .untrusted:empty) {
+  display: none;
+}
+
+.section__done {
+  padding: var(--space-2) var(--space-3);
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: var(--strong);
+}
+
+.section--part {
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+}
+
+.section--part > .section__head {
+  padding-bottom: var(--space-3);
+  border-bottom: 0;
+}
+
+/* Whatever comes first begins where the menu next to it does. */
+.menu ~ .section__body > .section__done:first-child + :is(p, .section--part) {
+  margin-top: var(--space-2);
+}
+
+/* The first line of a list is the one below the heading. */
+.section--part > .section__head + :is(.entries, .table) {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+/* What opens in place, such as a form. */
+.panel {
+  container-type: inline-size;
+  max-width: 57.5rem;
+  margin-block: var(--space-2);
+  padding: var(--space-6);
+  border: var(--frame-open);
+}
+
+.panel h2 {
+  margin-bottom: var(--space-4);
+}
+
+/* A line for each thing in a list. */
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-8);
+  align-items: baseline;
+  padding: var(--row) 0;
+  border-top: var(--rule);
+  font: var(--reading);
+}
+
+.section__done:first-child + .entries > .entry:first-child {
+  border-top: 0;
+}
+
+.entry__name {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  font: var(--loud) 1.0625rem / 1.375rem var(--sans);
+  letter-spacing: var(--loud-spacing);
+}
+
+.entry__ticked {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.entry__ticked input {
+  flex: none;
+  align-self: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.entry__facts > .face {
+  max-width: 100%;
+  height: auto;
+  margin-block: var(--space-1) var(--space-2);
+}
+
+.entry__name a {
+  text-decoration: none;
+}
+
+.entry__name .mono {
+  font-size: inherit;
+}
+
+.entry__name .eye {
+  align-self: center;
+}
+
+.entry__name > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A mark that shows how something is doing. */
+.eyemark {
+  display: inline-flex;
+  align-self: center;
+}
+
+.eyemark--alarm .eye {
+  color: var(--look);
+}
+
+.entry__facts {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.entry__aside {
+  color: var(--quiet);
+}
+
+/* Something that isn't as it should be. The square is what's red, because small red letters are hard to read on black. */
+.entry__alarm {
+  font-weight: var(--strong);
+}
+
+.entry__alarm::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: var(--space-2);
+  background: var(--look);
+}
+
+/* Within a sentence, it's the words themselves. */
+strong.entry__alarm {
+  padding: 0 0.375rem;
+  background: var(--look);
+  color: var(--on-look);
+  font-weight: 700;
+}
+
+strong.entry__alarm::before {
+  content: none;
+}
+
+.entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: end;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.entry > .panel,
+.entry > .form__error {
+  grid-column: 1 / -1;
+}
+
+.entry--past {
+  color: var(--quiet);
+}
+
+@media (max-width: 62.5rem) {
+  .section:has(> .menu) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The menu is above it, and not beside it. */
+  .menu ~ .section__body > .section__done:first-child + :is(p, .section--part) {
+    margin-top: var(--space-5);
+  }
+
+  .menu ~ .section__body > .section__done:first-child + .problems {
+    margin-top: var(--space-3);
+  }
+
+  .section > .menu {
+    margin-top: calc(-1 * var(--page-top));
+  }
+
+  .section > .menu + .section__head.bleed {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 64rem) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .entry__facts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* The menu takes room, too. */
+@media (max-width: 80rem) {
+  .menu ~ .section__body .entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .menu ~ .section__body .entry__facts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .panel {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .section__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section__add {
+    grid-row: 3;
+    justify-self: start;
+    margin-top: var(--space-2);
+  }
+
+  .section__head:not(:has(.section__intro)) .section__add {
+    grid-row: auto;
+  }
+
+  /* The actions follow the facts, even for a single button. */
+  .menu ~ .section__body .entry__actions,
+  .entry__actions:has(> :nth-child(3)) {
+    grid-column: 1 / -1;
+    justify-content: start;
+    margin: 0 0 0 calc(-1 * var(--space-2));
+  }
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.stack > * {
+  min-width: 0;
+}
+
+/* What went wrong, in words, on red. */
+.problems {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--look);
+  color: var(--on-look);
+}
+
+/* Things that are seldom wanted, folded away. */
+.more summary {
+  padding: var(--space-1) 0;
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" font-family="Arial, Helvetica, sans-serif">
+<rect width="1280" height="800" fill="#22313f"/>
+<rect x="440" y="190" width="400" height="420" fill="#fff" rx="8"/>
+<text x="640" y="250" font-size="26" fill="#1c2b39" font-weight="700" text-anchor="middle">Northgate Gateway</text>
+<text x="480" y="300" font-size="15" fill="#555" font-weight="400" text-anchor="start">Username</text>
+<rect x="480" y="310" width="320" height="42" fill="#fff" stroke="#b5bcc4" rx="3"/>
+<text x="480" y="385" font-size="15" fill="#555" font-weight="400" text-anchor="start">Password</text>
+<rect x="480" y="395" width="320" height="42" fill="#fff" stroke="#b5bcc4" rx="3"/>
+<rect x="480" y="480" width="320" height="46" fill="#1f6fd1" rx="4"/>
+<text x="640" y="510" font-size="17" fill="#fff" font-weight="700" text-anchor="middle">Sign in</text>
+<text x="640" y="575" font-size="14" fill="#1f6fd1" font-weight="400" text-anchor="middle">Forgot the password?</text>
+</svg>

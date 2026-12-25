@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// The rows of the methods that look for hosts from the eye's own host.
+//
+// Sweeps list answers, not questions: an address that was probed and stayed silent has no
+// row. arp_refresh is the exception, because it only probes some addresses.
+
+// ArpSweepRows are the replies to a broadcast ARP sweep of an attached range.
+message ArpSweepRows {
+  repeated ArpSweepRow rows = 1;
+}
+
+// ArpSweepRow is one reply. If several MACs answer for an IP, each has a row, and one MAC
+// answering for many IPs has a row for each. Neither is filtered out by the eye.
+message ArpSweepRow {
+  // The sender addresses inside the ARP reply, not the Ethernet header's.
+  bytes ip = 1;
+  bytes mac = 2;
+  // When the reply arrived. A sweep takes a while, so this is the row's observation time.
+  // Always set.
+  google.protobuf.Timestamp replied_at = 3;
+}
+
+// ArpRefreshRows are the known pairs that a run probed.
+message ArpRefreshRows {
+  repeated ArpRefreshRow rows = 1;
+}
+
+// ArpRefreshRow is one pair that was probed, whether or not it answered. In a complete run,
+// a row without an answer is a miss. A pair without a row wasn't probed, which says nothing.
+message ArpRefreshRow {
+  // The pair the eye asked about.
+  bytes ip = 1;
+  bytes mac = 2;
+  // When this MAC replied for this IP. Unset if it didn't. A reply from another MAC isn't
+  // an answer from this pair: it's reported as a passive ARP event.
+  google.protobuf.Timestamp replied_at = 3;
+}
+
+// IpSweepRows are the answers to an IP sweep of a routed range.
+message IpSweepRows {
+  repeated IpSweepRow rows = 1;
+}
+
+// IpSweepRun is what a reader needs to know about an IP sweep as a whole before it can
+// trust the answers, or the silences. It's in the snapshot's header.
+message IpSweepRun {
+  // The TCP ports the run was set to try, in order, after an ICMP echo got no reply. A
+  // silent address is a miss only if the probe it last answered is still in use, so the
+  // list travels with the run. Empty if the run was ICMP only.
+  repeated uint32 tcp_ports = 1;
+
+  // The checks that the path to the range works. Always set.
+  PathCheck path_check = 2;
+
+  // Whether the answers look like a firewall or proxy speaking for the whole range. If so,
+  // answers over TCP don't show that a host exists or is alive.
+  bool blanket_responder = 3;
+}
+
+// IpSweepRow is one address that answered. Only answers that count as the target's own are
+// here: an ICMP error from any other address is not an answer.
+message IpSweepRow {
+  bytes ip = 1;
+  IpSweepAnswer answer = 2;
+  // The TCP port that answered. Unset for an ICMP echo reply.
+  optional uint32 tcp_port = 3;
+  // When the answer arrived. A large sweep takes minutes, so this is the row's observation
+  // time. Always set.
+  google.protobuf.Timestamp answered_at = 4;
+  // From sending the probe that was answered to its answer. Always set.
+  google.protobuf.Duration round_trip = 5;
+}
+
+// IpSweepAnswer is the first answer an address gave. The sweep stops probing it there.
+enum IpSweepAnswer {
+  IP_SWEEP_ANSWER_UNSPECIFIED = 0;
+  IP_SWEEP_ANSWER_ICMP_ECHO_REPLY = 1;
+  // The TCP connection was accepted.
+  IP_SWEEP_ANSWER_TCP_CONNECTED = 2;
+  // The TCP connection was refused with a reset.
+  IP_SWEEP_ANSWER_TCP_RESET = 3;
+  // The TCP connection was refused with an ICMP port unreachable, sent by the target itself.
+  IP_SWEEP_ANSWER_TCP_PORT_UNREACHABLE = 4;
+}
+
+// PathCheck is whether a known address behind the path answered. If it didn't, silence from
+// the range means nothing: the run isn't complete, and its first error is
+// SNAPSHOT_ERROR_CODE_PATH.
+message PathCheck {
+  // The range's gateway, or another host that is expected to answer.
+  bytes anchor_ip = 1;
+  bool answered_at_start = 2;
+  // False too when the run stopped before its end.
+  bool answered_at_end = 3;
+}
+
+// Ipv6ProbeRows are the replies to IPv6 probes on one interface. An IPv6 link can't be
+// swept, so an address without a row says nothing, even in a complete run.
+message Ipv6ProbeRows {
+  repeated Ipv6ProbeRow rows = 1;
+}
+
+// Ipv6ProbeRow is one reply. An address that answers both probes has two rows.
+message Ipv6ProbeRow {
+  // May be link-local, and is then unique only on the target interface.
+  bytes ip = 1;
+  // From the Ethernet header of an echo reply, or the target link-layer address of a
+  // neighbor advertisement.
+  bytes mac = 2;
+  Ipv6Probe probe = 3;
+  // When the reply arrived. Always set.
+  google.protobuf.Timestamp replied_at = 4;
+}
+
+// Ipv6Probe is the probe that a reply answered.
+enum Ipv6Probe {
+  IPV6_PROBE_UNSPECIFIED = 0;
+  // An ICMPv6 echo to all nodes on the link, ff02::1.
+  IPV6_PROBE_MULTICAST_ECHO = 1;
+  // A unicast neighbor solicitation to an address that was already known.
+  IPV6_PROBE_NEIGHBOR_SOLICITATION = 2;
+}
+
+// NeighborTableRows are the kernel's neighbor entries for one interface of the eye host.
+message NeighborTableRows {
+  repeated NeighborTableRow rows = 1;
+}
+
+// NeighborTableRow is one entry. The kernel can keep an entry long after the host has left,
+// so the row is as old as confirmed_at, not as the snapshot.
+message NeighborTableRow {
+  bytes ip = 1;
+  // Unset when the kernel hasn't resolved the address.
+  optional bytes mac = 2;
+  NeighborState state = 3;
+  // When the kernel last had proof that the neighbor was reachable. This is the row's
+  // observation time. Unset if it never had any, and then the row isn't evidence.
+  google.protobuf.Timestamp confirmed_at = 4;
+}
+
+// NeighborState is the kernel's state for an entry. The kernel numbers these as bit flags;
+// these numbers are our own.
+enum NeighborState {
+  NEIGHBOR_STATE_UNSPECIFIED = 0;
+  NEIGHBOR_STATE_INCOMPLETE = 1;
+  NEIGHBOR_STATE_REACHABLE = 2;
+  NEIGHBOR_STATE_STALE = 3;
+  NEIGHBOR_STATE_DELAY = 4;
+  NEIGHBOR_STATE_PROBE = 5;
+  NEIGHBOR_STATE_FAILED = 6;
+  // The interface doesn't use ARP or neighbor discovery.
+  NEIGHBOR_STATE_NOARP = 7;
+  // Added by hand on the host, so it's never proof of anything.
+  NEIGHBOR_STATE_PERMANENT = 8;
+}

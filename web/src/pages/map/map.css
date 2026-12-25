@@ -1,0 +1,566 @@
+.map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.map__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  justify-content: space-between;
+  align-items: end;
+  margin-top: calc(-1 * var(--page-top));
+  padding-block: 1.625rem 1.125rem;
+}
+
+.map__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) 2.75rem;
+  align-items: end;
+}
+
+.map__choices .field {
+  min-width: 14rem;
+}
+
+.map__about {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  font: var(--reading);
+}
+
+.map__about:empty {
+  display: none;
+}
+
+/* The head has a line of its own if nothing is chosen. With something, the black bar is there. */
+.map__head:not(:has(+ .chosen)) {
+  border-bottom: var(--rule-thick);
+}
+
+/* --- The chosen cable or port, on black --- */
+
+.chosen {
+  --focus: var(--white);
+  --focus-gap: var(--black);
+  --face: var(--on-slab-line);
+  --face-chosen: var(--white);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-8);
+  align-items: center;
+  padding-block: var(--space-4);
+  background: var(--slab);
+  color: var(--on-slab);
+  scroll-margin-top: calc(2 * var(--header));
+}
+
+.chosen__end {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.chosen__end--right {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.chosen__end p {
+  display: grid;
+}
+
+.chosen__end .loud {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+
+.chosen__words {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 46rem;
+  margin-inline: auto;
+  font: var(--reading);
+}
+
+.chosen__more {
+  color: var(--on-slab-quiet);
+  font: var(--text);
+}
+
+.chosen__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+/* --- The switch at the top, and what's connected to it --- */
+
+.map__board {
+  padding-top: var(--space-6);
+}
+
+.map__top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  align-items: baseline;
+}
+
+.map__top h2 {
+  font-size: 1.375rem;
+}
+
+.map__top .quiet {
+  margin-left: auto;
+}
+
+.map__missing {
+  flex-basis: 100%;
+  font-weight: var(--strong);
+}
+
+.map__missing::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: var(--space-2);
+  background: var(--look);
+}
+
+/* The switch doesn't answer. All of this is from when it did, so it steps back. */
+.map__board--was {
+  --solid: var(--dim);
+  --on-solid: var(--ink);
+  --face: var(--dim);
+}
+
+.map__board--was .wire:not(.wire--chosen) path:not(.wire__hit) {
+  stroke: var(--cable);
+}
+
+/* Only a site that's larger than any window needs it. */
+.map__scroll {
+  margin-right: calc(-1 * var(--gutter));
+  overflow-x: auto;
+}
+
+.board {
+  position: relative;
+}
+
+.board > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.wire path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.wire--rest path {
+  stroke: var(--cable);
+}
+
+.wire--one path {
+  stroke-dasharray: 7 5;
+}
+
+.wire--guess path {
+  stroke-dasharray: 2 5;
+}
+
+.wire--many path:not(.wire__stem) {
+  stroke-width: 6;
+}
+
+.wire--many:is(.wire--one, .wire--old) path:not(.wire__stem) {
+  stroke-dasharray: 16 8;
+}
+
+.wire--old path {
+  stroke: var(--look);
+  stroke-dasharray: 7 5;
+}
+
+.wire .wire__hit {
+  stroke: transparent;
+  stroke-width: 12;
+  stroke-dasharray: none;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.wire:hover path:not(.wire__hit) {
+  stroke-width: 4;
+}
+
+.wire__end {
+  fill: var(--ink);
+}
+
+.board__name {
+  position: absolute;
+  background: var(--paper);
+  font: 700 0.8125rem / 0.9375rem var(--sans);
+  white-space: nowrap;
+}
+
+/* Which one of a stack it is. */
+.board__unit {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-size: var(--size-heading);
+}
+
+/* A port on the switch at the top. */
+.socket {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: var(--solid);
+  color: var(--on-solid);
+  font: 600 0.75rem / 1 var(--sans);
+  font-stretch: 90%;
+}
+
+button.socket {
+  cursor: pointer;
+}
+
+button.socket:hover {
+  text-decoration: var(--pointed);
+}
+
+.socket--free,
+.board__unknown {
+  background: none;
+  box-shadow: var(--hollow);
+  color: var(--ink);
+}
+
+.socket--dim {
+  background: var(--dim);
+  color: var(--ink);
+}
+
+.socket--dim.socket--free {
+  background: none;
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+  color: var(--quiet);
+}
+
+.map__board--was .socket--free {
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+  color: var(--quiet);
+}
+
+.socket--bad {
+  background: linear-gradient(225deg, var(--paper) var(--corner), var(--look) calc(var(--corner) + 0.5px));
+  color: var(--on-look);
+}
+
+/* What was there isn't any more, so it's only an outline, and crossed out. */
+.socket--gone {
+  box-shadow: inset 0 0 0 3px var(--look);
+}
+
+.socket--gone::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--look) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+.socket[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.board__unknown {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font: 600 0.75rem / 1 var(--sans);
+}
+
+.neighbor {
+  position: absolute;
+}
+
+.neighbor__button {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0 0.625rem;
+  border: 0;
+  background: var(--solid);
+  color: var(--on-solid);
+  text-align: left;
+  cursor: pointer;
+}
+
+.neighbor__button--gone {
+  background: var(--paper);
+  box-shadow: var(--hollow);
+  color: var(--ink);
+}
+
+.neighbor__button--face {
+  padding: 0;
+  background: none;
+  color: var(--ink);
+}
+
+.neighbor__button--face svg {
+  margin-bottom: 0.375rem;
+}
+
+.neighbor__name,
+.neighbor__about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.neighbor__name {
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+.neighbor__about {
+  font: 600 0.8125rem / 1.125rem var(--sans);
+}
+
+.neighbor__button--face .neighbor__about {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.neighbor__button:hover .neighbor__name {
+  text-decoration: var(--pointed);
+}
+
+.neighbor__button[aria-pressed="true"]:not(.neighbor__button--face) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.neighbor--dim .neighbor__button:not(.neighbor__button--face) {
+  background: var(--dim);
+  color: var(--ink);
+}
+
+.neighbor--dim .neighbor__button--face {
+  color: var(--quiet);
+  --ink: var(--dim);
+}
+
+.neighbor__wrong {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0 0.75rem;
+  background: var(--look);
+  color: var(--on-look);
+  font: 700 0.8125rem / 1.5rem var(--sans);
+}
+
+.map__folded {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: baseline;
+  padding-block: var(--space-4);
+}
+
+.map__folded .map__cut {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--hollow);
+}
+
+.map__folded .button + span {
+  margin-left: var(--space-2);
+}
+
+.map__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) 1.625rem;
+  padding-top: var(--space-3);
+}
+
+.map__legend .socket {
+  position: relative;
+  display: inline-block;
+  width: 1.25rem;
+  height: 1rem;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+}
+
+.map__legend .socket--gone {
+  background: none;
+}
+
+.map__legend svg {
+  margin-right: var(--space-2);
+}
+
+/* --- Without room for cables --- */
+
+.map__list {
+  padding-top: var(--space-2);
+}
+
+.map__list .face {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-bottom: var(--space-2);
+}
+
+.map__list ul {
+  margin-top: var(--space-4);
+}
+
+.map__list button {
+  display: grid;
+  grid-template-columns: 4.625rem minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  align-items: center;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  border-top: var(--rule);
+  background: none;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map__who {
+  display: grid;
+  min-width: 0;
+  padding-block: 0.375rem;
+}
+
+.map__who > span {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.map__flags {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+
+.map__others {
+  padding-block: var(--space-3);
+  border-top: var(--rule);
+}
+
+.map__list button:hover strong {
+  text-decoration: var(--pointed);
+}
+
+.map__list button[aria-pressed="true"] strong {
+  text-decoration: underline 4px;
+}
+
+.map__list :is(strong, .plate) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- What the switch at the top isn't connected to --- */
+
+.map__rest {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-10);
+}
+
+.map__switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+
+.map__links li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding-block: var(--space-2);
+  border-top: var(--rule);
+  font: var(--reading);
+}
+
+@media (max-width: 75rem) {
+  .chosen {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .chosen__words {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .chosen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chosen__words {
+    grid-row: auto;
+    order: 3;
+  }
+
+  .chosen__end--right {
+    flex-direction: row;
+    text-align: left;
+  }
+
+  .chosen__do .word {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+  }
+
+  .map__top .quiet {
+    margin-left: 0;
+  }
+
+  .map__links li {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+  }
+}
+
+/* At phone widths the warning can take most of the space beside a port.
+   Keep it under the neighbor it describes. */
+@media (max-width: 25rem) {
+  .map__list button:has(.map__flags) {
+    grid-template-columns: 4.625rem minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .map__flags {
+    grid-column: 2;
+    justify-items: start;
+    padding-bottom: var(--space-2);
+  }
+}

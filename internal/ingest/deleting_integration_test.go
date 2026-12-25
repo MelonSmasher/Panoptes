@@ -1,0 +1,327 @@
+//go:build integration
+
+package ingest
+
+import (
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
+)
+
+// Old devices go by themselves once somebody has set how long they're kept, and not before.
+func TestIntegrationOldDevicesGoByThemselves(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	for id, days := range map[string]int{"old": 731, "older": 900, "young": 700, "tagged": 900} {
+		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen)
+			SELECT 'acme', $1, 1, 'mac', 'retired', at, false, at, at, at FROM (SELECT now() - $2::integer * interval '1 day' AS at) x`, id, days)
+	}
+	w.exec(t, `INSERT INTO device_tags (org_id, device_id, tag) VALUES ('acme', 'tagged', 'spare')`)
+	w.exec(t, `INSERT INTO watched_days (org_id, site_id, day, hours) SELECT 'acme', 'hq', (now() AT TIME ZONE 'UTC')::date - n, 63 FROM generate_series(0, 1500) n`)
+	w.exec(t, `UPDATE devices SET site_id='hq',site_at=last_seen WHERE org_id='acme' AND site_id IS NULL`)
+	w.exec(t, `INSERT INTO network_watches(org_id,site_id,day,address_space_id,network)
+ SELECT org_id,site_id,day,'lan','192.0.2.0/24' FROM watched_days ON CONFLICT DO NOTHING`)
+	w.exec(t, `INSERT INTO bindings(org_id,binding_id,address_space_id,ip,device_id,generation,opened_at,closed_at,close_reason,last_observed,source_interval,relevant_until)
+ SELECT org_id,'old-'||device_id,'lan','192.0.2.90',device_id,1,last_seen,last_seen,'absent',last_seen,'5 minutes',last_seen FROM devices WHERE org_id='acme'`)
+	left := func(what string, want ...string) {
+		t.Helper()
+		if err := i.deleteOld(t.Context(), "acme", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		w.want(t, what, `SELECT device_id AS a FROM devices ORDER BY 1`, want...)
+	}
+	left("before it's set", "old", "older", "tagged", "young")
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_hand, set_at) VALUES ('acme', true, now())`)
+	left("when only administrators can", "old", "older", "tagged", "young")
+	w.exec(t, `UPDATE deletion_settings SET by_age = true, by_hand = false, kept_days = 800`)
+	left("after 800 days", "old", "tagged", "young")
+	w.exec(t, `UPDATE deletion_settings SET kept_days = 730`)
+	left("after 2 years", "tagged", "young")
+	w.want(t, "how", `SELECT how, deleted_by FROM deleted_devices GROUP BY 1, 2`, "age -")
+}
+
+// What people have deleted stays deleted, also after a restore of a backup from before that. Their IDs are in a directory that
+// the restore doesn't touch.
+func TestIntegrationARestoreBringsNobodyBack(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w, dir := newWorldOn(t, d), t.TempDir()
+	i := w.ingest(t, Config{Deletions: dir})
+	w.exec(t, `INSERT INTO users (org_id, user_id, username, role, password_hash) VALUES ('acme', 'u1', 'someone', 'admin', '$argon2id$x')`)
+	device := func(id string) {
+		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', $1, 1, 'mac', 'active', now(), false, now(), now(), now())`, id)
+	}
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_hand, set_at) VALUES ('acme', true, now())`)
+	device("bad")
+	device("good")
+	if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+		_, err := deletion.Delete(t.Context(), tx, deletion.Order{Org: "acme", Device: "bad", How: deletion.ByHand, By: "u1"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	look := func(what string, want ...string) {
+		t.Helper()
+		if err := i.deleteAgain(t.Context(), "acme", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		w.want(t, what, `SELECT device_id AS a FROM devices ORDER BY 1`, want...)
+	}
+	look("on the day itself", "good")
+	text, err := os.ReadFile(filepath.Join(dir, "acme"))
+	if err != nil || strings.Count(string(text), "\n") != 3 || !strings.HasPrefix(string(text), "\n@key ") || !strings.Contains(string(text), "\nbad 20") {
+		t.Fatalf("the journal says %q (%v)", text, err)
+	}
+
+	// A disk that was full can leave half a line, and that line says nothing.
+	if err := os.WriteFile(filepath.Join(dir, "acme"), append(text, "good 20"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// It doesn't matter for that whether administrators can still delete devices: this one was.
+	w.exec(t, `DELETE FROM deletion_settings`)
+	// The restore: the database is as it was before.
+	owner := d.Owner(t)
+	for _, sql := range []string{`DELETE FROM deleted_devices`, `DELETE FROM deleted_macs`, `INSERT INTO restores (org_id, restored_at, backup_from) VALUES ('acme', now() + interval '1 minute', now() - interval '1 day')`} {
+		if _, err := owner.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	device("bad")
+	look("after the restore", "good")
+	w.want(t, "how", `SELECT device_id, how FROM deleted_devices`, "again bad")
+}
+
+// A backup can be from when another device was a part of the deleted one. Somebody has undone that since, and nobody has ever
+// deleted that other one. So after the restore, neither is deleted by itself, and the log says so, once.
+func TestIntegrationARestoreWithAnotherPart(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		// merged are pairs of a part and its whole, as the backup has them.
+		merged [][2]string
+		// parted are pairs of which one had something that's the other's now, as the backup has them.
+		parted [][2]string
+		// journal has what was deleted.
+		journal, want []string
+		says          int
+	}{
+		{"it's the same", [][2]string{{"part", "whole"}}, nil, []string{"whole", "part"}, []string{"other"}, 0},
+		{"the part was set free later", [][2]string{{"part", "whole"}}, nil, []string{"whole"}, []string{"other", "part", "whole"}, 1},
+		{"it became a part later", nil, nil, []string{"whole", "part"}, []string{"other"}, 0},
+		{"it was a part of another one", [][2]string{{"whole", "other"}}, nil, []string{"whole", "part"}, []string{"other", "whole"}, 1},
+		// Somebody had restored an older backup, deleted the device there, and restores the newer one now.
+		{"it had got something from another one", nil, [][2]string{{"whole", "other"}}, []string{"whole", "part"}, []string{"other", "whole"}, 1},
+		{"it had got something from one that's deleted too", nil, [][2]string{{"whole", "part"}}, []string{"whole", "part"}, []string{"other"}, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := dbtest.New(t)
+			w, dir := newWorldOn(t, d), t.TempDir()
+			i := w.ingest(t, Config{Deletions: dir})
+			var log strings.Builder
+			i.log = slog.New(slog.NewTextHandler(&log, nil))
+			var lines strings.Builder
+			for _, id := range c.journal {
+				lines.WriteString(id + " " + time.Now().UTC().Format(time.RFC3339Nano) + "\n")
+			}
+			if err := os.WriteFile(filepath.Join(dir, "acme"), []byte(lines.String()), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []string{"whole", "part", "other"} {
+				w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', $1, 1, 'mac', 'active', now(), false, now(), now(), now())`, id)
+			}
+			for _, m := range c.merged {
+				w.exec(t, `UPDATE devices SET status = 'merged', merged_into = $2 WHERE device_id = $1`, m[0], m[1])
+				w.exec(t, `INSERT INTO device_aliases (org_id, old_device_id, new_device_id, merged_at) VALUES ('acme', $1, $2, now())`, m[0], m[1])
+			}
+			for _, m := range c.parted {
+				w.exec(t, `INSERT INTO parted_devices (org_id, device_id, other_device_id) VALUES ('acme', $1, $2), ('acme', $2, $1)`, m[0], m[1])
+			}
+			if _, err := d.Owner(t).Exec(t.Context(), `INSERT INTO restores (org_id, restored_at, backup_from) VALUES ('acme', now() + interval '1 minute', now() - interval '1 day')`); err != nil {
+				t.Fatal(err)
+			}
+			for range 3 {
+				if err := i.deleteAgain(t.Context(), "acme", time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			w.want(t, "who's left", `SELECT device_id AS a FROM devices ORDER BY 1`, c.want...)
+			if n := strings.Count(log.String(), "a restore has brought back"); n != c.says {
+				t.Errorf("the log says it %d times, want %d:\n%s", n, c.says, log.String())
+			}
+			// People have been told that it stays, so it also does once what kept it is over.
+			w.exec(t, `DELETE FROM device_aliases`)
+			w.exec(t, `UPDATE devices SET status = 'active', merged_into = NULL`)
+			if err := i.deleteAgain(t.Context(), "acme", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			w.want(t, "who's left once nobody is a part of anybody", `SELECT device_id AS a FROM devices ORDER BY 1`, c.want...)
+		})
+	}
+}
+
+// Each hour in which all eyes at a site are heard of is noted down for that site. One that was revoked doesn't matter any more.
+func TestIntegrationWhoWasWatching(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	w.exec(t, `INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'barn', 'Barn', 'lan')`)
+	w.exec(t, `INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'north', 'barn', 'North', 'lan')`)
+	at := time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC)
+	heard := func(eye string, until time.Time) {
+		w.exec(t, `INSERT INTO eye_reception (org_id, eye_id, last_received, heard_since, heard_until) VALUES ('acme', $1, $2, $2, $2) ON CONFLICT (org_id, eye_id) DO UPDATE SET heard_until = $2`, eye, until)
+	}
+	note := func(at time.Time) {
+		t.Helper()
+		if err := i.noteWatched(t.Context(), "acme", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := func(eye, letter string, revoked any) {
+		w.exec(t, `INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at, revoked_at) VALUES ('acme', $1, 'U' || repeat($2, 55), 'X' || repeat($2, 55), $3, $4)`, eye, letter, at.AddDate(0, 0, -9), revoked)
+	}
+	key("east", "A", nil)
+	key("west", "B", at.AddDate(0, 0, -1)) // it's at the same site
+	key("north", "C", nil)
+	heard("east", at.Add(-time.Minute))
+	heard("north", at.Add(-2*time.Hour)) // it's offline
+	note(at)
+	note(at.Add(time.Minute)) // twice in an hour is once
+	heard("east", at.Add(5*time.Hour))
+	note(at.Add(5 * time.Hour))
+	// A second eye there is broken. It can have had a network that the first one doesn't see.
+	w.exec(t, `UPDATE eye_keys SET revoked_at = NULL WHERE eye_id = 'west'`)
+	heard("east", at.Add(7*time.Hour))
+	heard("west", at.Add(5*time.Hour))
+	note(at.Add(7 * time.Hour))
+	w.want(t, "the hours", `SELECT site_id AS a, day::text AS b, hours::bit(24)::text AS c FROM watched_days`, "hq 2026-12-01 "+strings.Repeat("0", 15)+"100001000")
+}
+
+func TestIntegrationMaintenanceReplay(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
+	owner := d.Owner(t)
+	ctx := t.Context()
+	dir := t.TempDir()
+	log := slog.Default()
+	run := func() error {
+		return Restore(ctx, owner, dir, time.Now().Add(-24*time.Hour), "00000000-0000-4000-9000-000000000001", log)
+	}
+	root := func(sql string) {
+		t.Helper()
+		if _, err := owner.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root(`CREATE FUNCTION skip_marker() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+ CREATE TRIGGER skip_marker BEFORE INSERT ON restores FOR EACH ROW EXECUTE FUNCTION skip_marker()`)
+	if err := run(); err == nil {
+		t.Fatal("missing restore marker was accepted")
+	}
+	root("DROP TRIGGER skip_marker ON restores")
+	w.exec(t, `INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
+ VALUES('acme','a',1,'mac','active',now(),false,now(),now(),now())`)
+	name := filepath.Join(dir, "acme")
+	if err := os.WriteFile(name+".required", []byte("journal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil {
+		t.Fatal("missing journal was accepted")
+	}
+	w.want(t, "failed replay", `SELECT count(*) FROM restores WHERE replayed_at IS NOT NULL`, "0")
+	if err := os.WriteFile(name, []byte("a "+time.Now().UTC().Format(time.RFC3339Nano)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root(`CREATE FUNCTION block_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced failure'; END $$;
+ CREATE TRIGGER block_delete BEFORE DELETE ON devices FOR EACH ROW EXECUTE FUNCTION block_delete()`)
+	if err := run(); err == nil {
+		t.Fatal("failed deletion accepted")
+	}
+	root("DROP TRIGGER block_delete ON devices")
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	w.want(t, "one completed replay", `SELECT count(*) FROM restores WHERE replayed_at IS NOT NULL`, "1")
+	w.want(t, "gone before admission", `SELECT count(*) FROM devices`, "0")
+}
+
+// The clock of the server was a year ahead for an hour. The eye was heard of then, so what's noted of it is from a year that hasn't
+// come. If it breaks after that, nobody is watching, and those days mustn't count.
+func TestIntegrationABrokenEyeAfterTheClockJumped(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	at := time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC)
+	w.exec(t, `INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), $1)`, at.AddDate(0, 0, -9))
+	hear := func(at time.Time) {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+			return recordReception(t.Context(), tx, origin{org: "acme", site: "hq", eye: "east"}, at, at, 0)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note := func(at time.Time) {
+		t.Helper()
+		if err := i.noteWatched(t.Context(), "acme", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const days = `SELECT day::text AS a FROM watched_days ORDER BY 1`
+	hear(at.Add(30 * time.Second)) // the bus's clock can be a little ahead of this one
+	note(at)
+	w.want(t, "before", days, "2026-12-01")
+	hear(at.AddDate(1, 0, 0))
+	for n := range 30 { // the clock is right again, and the eye is broken
+		note(at.AddDate(0, 0, 1+n))
+	}
+	w.want(t, "after", days, "2026-12-01")
+}
+
+func TestIntegrationRestoreKeepsOutOfInterval(t *testing.T) {
+	h := newHistory(t, 18)
+	h.exec(t, `INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
+ VALUES('acme','held',1,'mac','active',now(),false,now(),now(),now())`)
+	if err := os.WriteFile(filepath.Join(h.dir, "acme"), []byte("held 2001-01-01T00:00:00Z\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000003", h.ingest.log); err != nil {
+		t.Fatal(err)
+	}
+	h.want(t, "kept", `SELECT device_id FROM devices`, "held")
+	if !strings.Contains(h.log.String(), "acme/held") {
+		t.Fatalf("restore summary: %s", h.log.String())
+	}
+}
+
+func TestIntegrationRestoreMissingJournalCount(t *testing.T) {
+	h := newHistory(t, 19)
+	h.root(t, `INSERT INTO deleted_devices(org_id,device_id,version,seen_from,seen_until,was_gear,how,deleted_at,recorded_at,returns,parted)
+		SELECT 'acme','old-'||n,1,now(),now(),false,'hand',now(),now(),false,false FROM generate_series(1,2) n`)
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000004", h.ingest.log); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.log.String(), "recorded_deletions=2") {
+		t.Fatalf("no count for missing journal: %s", h.log.String())
+	}
+}
+
+func TestIntegrationRestoreEmptyVolumeBeforeDeletion(t *testing.T) {
+	h := newHistory(t, 20)
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000005", h.ingest.log); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.log.String(), "check the deletions volume") || !strings.Contains(h.log.String(), "recorded_deletions=0") {
+		t.Fatalf("no warning for an empty volume: %s", h.log.String())
+	}
+}

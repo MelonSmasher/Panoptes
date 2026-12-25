@@ -1,0 +1,27 @@
+# A response in which three records have malformed data of their own: an address of three
+# bytes, an IPv4 address in an AAAA record, and a string that runs past the data's end. The
+# NSEC record is malformed too, but nobody reads it. The other two records are good.
+
+# 0: header
+00 00 84 00 00 00 00 06 00 00 00 00
+
+# 12: camera-1.local. A, 3 bytes
+08 63 61 6d 65 72 61 2d 31 05 6c 6f 63 61 6c 00
+00 01 80 01 00 00 00 78 00 03 c0 00 02
+
+# 41: AAAA ::ffff:192.0.2.42
+c0 0c 00 1c 80 01 00 00 00 78 00 10 00 00 00 00
+00 00 00 00 00 00 ff ff c0 00 02 2a
+
+# 69: TXT
+c0 0c 00 10 80 01 00 00 00 78 00 04 09 61 3d 31
+
+# 85: NSEC
+c0 0c 00 2f 80 01 00 00 00 78 00 01 c0
+
+# 98: A 192.0.2.42
+c0 0c 00 01 80 01 00 00 00 78 00 04 c0 00 02 2a
+
+# 114: HINFO, whose data is never sent
+c0 0c 00 0d 80 01 00 00 00 78 00 0d 06 58 38 36
+2d 36 34 05 4c 49 4e 55 58

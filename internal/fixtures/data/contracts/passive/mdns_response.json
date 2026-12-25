@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006W",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_MDNS",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAe",
+      "ip": "wAACHg=="
+    },
+    "mdns": {
+      "message": {
+        "response": true,
+        "records": [
+          {
+            "name": "_ipp._tcp.local.",
+            "type": "DNS_RECORD_TYPE_PTR",
+            "section": "MDNS_SECTION_ANSWER",
+            "ttlSeconds": 4500,
+            "ptr": "Front\\ Desk._ipp._tcp.local."
+          },
+          {
+            "name": "Front\\ Desk._ipp._tcp.local.",
+            "type": "DNS_RECORD_TYPE_SRV",
+            "section": "MDNS_SECTION_ADDITIONAL",
+            "ttlSeconds": 120,
+            "cacheFlush": true,
+            "srv": {
+              "priority": 1,
+              "weight": 2,
+              "port": 631,
+              "target": "printer-1.local."
+            }
+          },
+          {
+            "name": "Front\\ Desk._ipp._tcp.local.",
+            "type": "DNS_RECORD_TYPE_TXT",
+            "section": "MDNS_SECTION_ADDITIONAL",
+            "ttlSeconds": 4500,
+            "cacheFlush": true,
+            "txt": {
+              "entries": [
+                {
+                  "key": "ty",
+                  "value": "RXhhbXBsZSBQcmludGVy"
+                },
+                {
+                  "key": "note",
+                  "value": ""
+                },
+                {
+                  "key": "Duplex"
+                }
+              ]
+            }
+          },
+          {
+            "name": "printer-1.local.",
+            "type": "DNS_RECORD_TYPE_A",
+            "section": "MDNS_SECTION_ADDITIONAL",
+            "ttlSeconds": 120,
+            "cacheFlush": true,
+            "ip": "wAACHg=="
+          },
+          {
+            "name": "printer-1.local.",
+            "type": "DNS_RECORD_TYPE_NSEC",
+            "section": "MDNS_SECTION_ADDITIONAL",
+            "ttlSeconds": 120,
+            "cacheFlush": true
+          }
+        ]
+      }
+    }
+  }
+}

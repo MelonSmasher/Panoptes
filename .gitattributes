@@ -1,0 +1,4 @@
+/gen/** linguist-generated=true
+/web/src/gen/** linguist-generated=true
+*.pcap                   binary
+*.pcapng                 binary

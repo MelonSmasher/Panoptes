@@ -1,0 +1,57 @@
+# OpenSearch, the search index. It's optional: the profile "search" turns it on. The host
+# needs vm.max_map_count at 262144 or more. For the central services to use it, set
+# PANOPTES_OPENSEARCH_URL in .env too.
+#
+# It asks nobody for a password, so it does what anybody says who can reach it. A network of its own is
+# what protects it: only the service panoptes is on that, too.
+#
+# The image brings 26 plugins, such as those for machine learning and SQL. Panoptes uses none, and most of what's known against the
+# image is in them. So there's an empty directory in their place.
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
+    profiles: [search]
+    restart: unless-stopped
+    networks: [search]
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    # Java needs almost as much again besides the heap.
+    mem_limit: ${OPENSEARCH_MEMORY:-2560m}
+    memswap_limit: ${OPENSEARCH_MEMORY:-2560m}
+    # Java has hundreds of threads, and more on a host with more CPUs.
+    pids_limit: 4096
+    # It writes a keystore next to its settings when it starts, so those are copied to where it may. The image's own script would
+    # use them where they are, and does nothing else that's of use without plugins.
+    entrypoint: [bash, -euc]
+    command:
+      - |
+        mkdir -p /tmp/config
+        cp config/opensearch.yml config/jvm.options config/log4j2.properties config/fips_java.security /tmp/config/
+        export OPENSEARCH_PATH_CONF=/tmp/config
+        exec bin/opensearch -Ediscovery.type=single-node
+    environment:
+      # The rest is for what Java would write into logs/ about its memory, up to 2 GB, and for the image's own reason to say where
+      # the limits of the container are.
+      OPENSEARCH_JAVA_OPTS: >-
+        -Xms${OPENSEARCH_HEAP:-1g} -Xmx${OPENSEARCH_HEAP:-1g} -Xlog:disable -Xlog:all=warning:stderr -Dopensearch.cgroups.hierarchy.override=/
+    tmpfs:
+      # Programs may run from here: Java's libraries unpack theirs. One of them has the kernel refuse to start any other program.
+      - /tmp:size=64m,mode=1777,exec
+      - /usr/share/opensearch/plugins:size=64k,mode=0555
+      - /usr/share/opensearch/logs:size=16m,uid=1000,gid=1000,mode=0700
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    volumes: ["opensearch:/usr/share/opensearch/data"]
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s'"]
+      interval: 15s
+      timeout: 10s
+      start_period: 3m
+      start_interval: 3s
+
+volumes:
+  opensearch:

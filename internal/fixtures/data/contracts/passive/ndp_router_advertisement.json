@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006A",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_NDP",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAEB",
+      "ip": "/oAAAAAAAAAAAF7//gABAQ=="
+    },
+    "ndp": {
+      "routerAdvertisement": {
+        "routerLifetimeSeconds": 1800,
+        "managed": true,
+        "otherConfig": true,
+        "sourceLinkMac": "AgBeAAEB",
+        "mtu": 1500,
+        "prefixes": [
+          {
+            "prefix": {
+              "networkIp": "IAENuAAAADAAAAAAAAAAAA==",
+              "length": 64
+            },
+            "onLink": true,
+            "autonomous": true,
+            "validLifetimeSeconds": 86400,
+            "preferredLifetimeSeconds": 14400
+          }
+        ],
+        "dnsServerIps": [
+          "IAENuAAAADAAAAAAAAAAAQ=="
+        ]
+      }
+    }
+  }
+}

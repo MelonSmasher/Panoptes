@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006F",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_CDP",
+    "interface": {
+      "name": "eno1"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAU"
+    },
+    "cdp": {
+      "ttlSeconds": 180,
+      "system": {
+        "deviceId": "phone-20",
+        "portId": "Port 1",
+        "platform": "Example IP Phone",
+        "version": "phone-1.2.3",
+        "capabilities": {
+          "capabilities": [
+            "CDP_CAPABILITY_HOST",
+            "CDP_CAPABILITY_PHONE"
+          ]
+        },
+        "ips": [
+          "wAACFA=="
+        ],
+        "managementIps": [
+          "wAACFA=="
+        ],
+        "nativeVlanId": 30
+      }
+    }
+  }
+}

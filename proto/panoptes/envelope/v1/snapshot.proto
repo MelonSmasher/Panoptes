@@ -1,0 +1,306 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/envelope/v1/network.proto";
+import "panoptes/envelope/v1/reverse_dns.proto";
+import "panoptes/envelope/v1/snmp.proto";
+import "panoptes/envelope/v1/sweep.proto";
+
+// SnapshotChunk is one part of a snapshot, and a snapshot is everything one collection run
+// found: the raw rows, and enough about the run to tell "gone" from "not looked at".
+//
+// An eye splits a finished snapshot so that each encoded envelope fits its payload limit.
+// Chunks arrive in any order, and more than once. A snapshot counts only once all of its
+// chunks have arrived and are valid, and until then it's worth nothing: no rows, and no
+// coverage.
+//
+// To put a snapshot back together, check that every chunk has the same header and
+// chunk_count, then merge the rows messages in chunk_index order. Protobuf's own merge
+// (proto.Merge in Go) is enough: it appends each list to the one before. So the chunks
+// divide every list in a rows message between them, and never repeat one. A single value
+// in a rows message is the same in every chunk. A list about the run as a whole can't work
+// either way, so it goes in the header.
+//
+// A run that found nothing still sends one chunk, with its rows field set to an empty
+// message.
+message SnapshotChunk {
+  // The same in every chunk of a snapshot. Always set.
+  SnapshotHeader header = 1;
+  // From 0 to chunk_count - 1.
+  uint32 chunk_index = 2;
+  // At least 1.
+  uint32 chunk_count = 3;
+
+  // The rows for header.method: the field's number is 100 + the method's number.
+  oneof rows {
+    ArpSweepRows arp_sweep = 101;
+    ArpRefreshRows arp_refresh = 102;
+    IpSweepRows ip_sweep = 103;
+    Ipv6ProbeRows ipv6_probe = 104;
+    NeighborTableRows neighbor_table = 105;
+    ReverseDnsRows reverse_dns = 106;
+    EngineDiscoveryRows engine_discovery = 107;
+    SnmpSystemRows snmp_system = 120;
+    SnmpInterfacesRows snmp_interfaces = 121;
+    SnmpFdbRows snmp_fdb = 122;
+    SnmpNeighborsRows snmp_neighbors = 123;
+    SnmpLldpRows snmp_lldp = 124;
+    SnmpCdpRows snmp_cdp = 125;
+    SnmpAddressesRows snmp_addresses = 126;
+    SnmpEdpRows snmp_edp = 127;
+    SingleRows single = 150;
+  }
+}
+
+// SnapshotHeader describes a collection run. The config version it ran under is in the
+// envelope.
+message SnapshotHeader {
+  // A ULID that names the run. Never empty.
+  string snapshot_id = 1;
+  Method method = 2;
+  // What the run looked at. Always set.
+  Target target = 3;
+
+  // When the run started and stopped, by the eye's clock. A run that was cut short stopped
+  // too, so both are always set.
+  //
+  // A row without a time of its own was read at some point between the two. Its
+  // observation time is started_at: nothing proves the row was still true any later, and a
+  // later time could overwrite newer evidence from another source.
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp completed_at = 5;
+
+  // Whether the run covered all of its target, apart from RangeTarget.skipped. This is
+  // about the run, not about which chunks have arrived. Only a complete run says anything
+  // about what's missing from its rows; the rows of an incomplete run are still good
+  // evidence of what is there. It's false unless the eye says otherwise, so a mistake
+  // costs coverage and never invents an absence.
+  bool complete = 6;
+
+  // What went wrong. When complete is false, there's at least one error, and the first says
+  // why. A complete run can have errors too, and they're for information only.
+  repeated SnapshotError errors = 7;
+
+  // Set for ip_sweep, and unset for every other method.
+  IpSweepRun ip_sweep_run = 8;
+
+  // The engine that answered a run over SNMPv3: its ID, how often it has started, and for how many seconds it had been
+  // up at the first answer. The answers were signed with the user's key for it, so it's what whoever knows that key
+  // says. Unset over SNMPv2c, if nothing was answered, and for other methods.
+  //
+  // An engine ID isn't proof of which device it is: two that got the same configuration can have the same one, and
+  // some make up a new one whenever they start.
+  SnmpEngine snmp_engine = 9;
+}
+
+// Method is how a snapshot was collected. Its name in lower case, without the prefix, is
+// the method's name everywhere else.
+//
+// 1 to 19 are for collection from the eye's own host, and 20 to 49 are for tables read from
+// infrastructure devices over SNMP.
+enum Method {
+  METHOD_UNSPECIFIED = 0;
+  // Broadcast ARP requests for every address in an attached range.
+  METHOD_ARP_SWEEP = 1;
+  // Unicast ARP requests to known (IP, MAC) pairs.
+  METHOD_ARP_REFRESH = 2;
+  // ICMP echo, then TCP connects, to every address in a routed range.
+  METHOD_IP_SWEEP = 3;
+  // ICMPv6 echo to all nodes on a link, and neighbor solicitations to known addresses.
+  METHOD_IPV6_PROBE = 4;
+  // The neighbor table of the eye host's kernel.
+  METHOD_NEIGHBOR_TABLE = 5;
+  // Reverse DNS lookups of addresses that the eye found by any method.
+  METHOD_REVERSE_DNS = 6;
+  // Which addresses of a network answer in SNMPv3, and with which engine. The question has no user, no signature and
+  // no secret in it. It never runs by default, like the others do: only where the config has a discovery for it, and
+  // the target's range_id is that discovery's ID. If the target is an AddressesTarget, only those were asked.
+  METHOD_ENGINE_DISCOVERY = 7;
+
+  // What the device is.
+  METHOD_SNMP_SYSTEM = 20;
+  // Interfaces, how they stack, LAGs, and the VLANs on each port.
+  METHOD_SNMP_INTERFACES = 21;
+  // The forwarding table of a switch.
+  METHOD_SNMP_FDB = 22;
+  // The ARP and IPv6 neighbor caches of a router.
+  METHOD_SNMP_NEIGHBORS = 23;
+  METHOD_SNMP_LLDP = 24;
+  METHOD_SNMP_CDP = 25;
+  // The addresses on the device's own interfaces.
+  METHOD_SNMP_ADDRESSES = 26;
+  // Neighbors that speak the Extreme Discovery Protocol. The center never sends a schedule for it, because older eyes
+  // leave out a device with a method that they don't know. It runs as often as METHOD_SNMP_LLDP.
+  METHOD_SNMP_EDP = 27;
+  // One explicitly approved printer, UPS or storage device.
+  METHOD_SINGLE = 50;
+}
+
+// Target is what a run looked at.
+message Target {
+  oneof target {
+    // arp_sweep, arp_refresh and ip_sweep, and reverse_dns for the addresses in a range. engine_discovery for a
+    // network of its own, under the ID that the config has for it.
+    RangeTarget range = 1;
+    // ipv6_probe and neighbor_table, and reverse_dns for the addresses found on an interface
+    // that are in no range, such as most IPv6 addresses.
+    EyeInterface interface = 2;
+    // Every snmp_* method.
+    DeviceTarget device = 3;
+    // Only METHOD_SINGLE. Never infrastructure.
+    SingleTarget single = 4;
+
+    // engine_discovery, when only some addresses of its network were asked. That never says anything about the others,
+    // so it's no run of the network: a reader that doesn't know this kind of target refuses it.
+    AddressesTarget addresses = 5;
+  }
+}
+
+// RangeTarget is a range of addresses that an eye is assigned to scan.
+message RangeTarget {
+  // The range's ID in the eye's config. Never empty.
+  string range_id = 1;
+  // The address space of the range, and so of every address in the rows. The reader checks
+  // it against the eye's assignment. Never empty.
+  string address_space_id = 2;
+  // Always set.
+  IpPrefix prefix = 3;
+  // The interface that an attached range is on, as the eye's config spells it. Unset for a
+  // routed range, which is reached through the host's routing table.
+  optional string interface_name = 4;
+
+  // The parts of the range that the run left out on purpose: configured exclusions, and the
+  // ones each eye works out for itself, such as its own addresses. Central services can't
+  // work those out, so without this list the eye's own addresses would look like hosts that
+  // never answer. An address in here is never a miss. The network and broadcast addresses
+  // are left out of every sweep and aren't listed.
+  //
+  // For engine_discovery, it's everything that wasn't asked, for whichever reason: also what the host had no way to, or
+  // couldn't send to. If that's in very many pieces, it's rounded up to larger ones, so an address in here can have been
+  // asked, but none that's missing here wasn't. An eye from before that lists nothing.
+  repeated IpPrefix skipped = 5;
+
+  // The VLAN of the interface that an attached range is on, as the eye's host numbers it. The
+  // switches there have the MACs of whoever answered in that VLAN's forwarding table. Unset if
+  // the interface isn't a VLAN interface, or the eye is too old to say.
+  optional uint32 vlan_id = 6;
+
+  // For engine_discovery: whether everybody was asked who could be. Those who are excluded or left alone, and the eye's own
+  // host, don't count. Somebody who was asked in the hour before, and so isn't again, was asked. It's false if the run
+  // isn't complete, if there was no way to somebody or sending failed, and if nobody knows whether somebody was asked,
+  // because the eye ended in the middle. Unset by an eye from before that.
+  optional bool asked_all = 7;
+}
+
+// AddressesTarget are single addresses of a network that an eye was told to ask at once.
+message AddressesTarget {
+  // The IDs that the eye's config has for the network and for this look. Never empty.
+  string discovery_id = 1;
+  string look_id = 2;
+  // The address space of the network, and so of every address in here. Never empty.
+  string address_space_id = 3;
+  // Those that were asked, and had the time to answer. If one of them has no row, it was silent. The others of the look
+  // weren't asked, or it isn't known what they'd have said: they're excluded, the host has no way there or couldn't send,
+  // or the run was cut short. If it was, complete is false, and the eye asks the rest later under the same look_id.
+  // Otherwise the look is over.
+  repeated bytes asked_ips = 4;
+  // Those that were asked right before the run was cut short, so they had no time to answer. They're neither silent nor
+  // have they answered, and the eye doesn't ask them again in this look. None of them is in asked_ips.
+  repeated bytes unsettled_ips = 5;
+}
+
+// DeviceTarget is an infrastructure device polled over SNMP. It has no address space: the
+// rows' VRFs and interfaces decide that, and only central services know the mapping.
+message DeviceTarget {
+  // The device's ID in the eye's config. Never empty.
+  string infrastructure_device_id = 1;
+  // Unset for the device's default context.
+  SnmpContext context = 2;
+}
+
+// SnmpContext is the part of a device that a walk was limited to. Some devices keep a
+// separate instance of a table for each VLAN or VRF, and each instance is its own snapshot.
+//
+// It says which instance, never how the eye asked for it. An SNMP community string can
+// carry a VLAN, and community strings are secrets.
+message SnmpContext {
+  oneof context {
+    uint32 vlan_id = 1;
+    // The VRF's name on the device.
+    string vrf = 2;
+  }
+}
+
+message SnapshotError {
+  SnapshotErrorCode code = 1;
+  // One line for a person to read. It never contains a credential.
+  string message = 2;
+  // What the error is about, when that's narrower than the target: a table, or an address.
+  optional string subject = 3;
+}
+
+enum SnapshotErrorCode {
+  SNAPSHOT_ERROR_CODE_UNSPECIFIED = 0;
+  // The path to a routed range didn't hold up: its anchor didn't answer, or far fewer hosts
+  // answered than last time.
+  SNAPSHOT_ERROR_CODE_PATH = 1;
+  // The interface was missing or down.
+  SNAPSHOT_ERROR_CODE_INTERFACE = 2;
+  // The host has no route to the target.
+  SNAPSHOT_ERROR_CODE_NO_ROUTE = 3;
+  // The host's firewall guard was missing, stale or failed, so the eye stopped.
+  SNAPSHOT_ERROR_CODE_GUARD = 4;
+  // The device stopped answering, or the run reached its time limit.
+  SNAPSHOT_ERROR_CODE_TIMEOUT = 5;
+  // The device rejected the credentials.
+  SNAPSHOT_ERROR_CODE_AUTH = 6;
+  // The device doesn't have a table that the method needs.
+  SNAPSHOT_ERROR_CODE_UNSUPPORTED = 7;
+  // The eye stopped the run, to shut down or to apply a new config.
+  SNAPSHOT_ERROR_CODE_CANCELED = 8;
+  // The eye couldn't send or receive, or failed in some other way of its own.
+  SNAPSHOT_ERROR_CODE_INTERNAL = 9;
+  // The device answered, and what it said can't be used: it reported an error of its own, or
+  // sent something that makes no sense.
+  SNAPSHOT_ERROR_CODE_BAD_ANSWER = 10;
+  // Something else is at the device's address than what the credentials are for, so they weren't sent. For SNMPv3,
+  // it's another engine, and the subject is its ID in hexadecimal. Otherwise it's another MAC address.
+  SNAPSHOT_ERROR_CODE_OTHER_DEVICE = 11;
+}
+
+// The approved endpoint, without its login.
+message SingleTarget {
+  string device_id = 1;
+  string address_space_id = 2;
+  bytes ip = 3;
+  uint32 port = 4;
+  string approval_generation = 5;
+}
+
+// Sequence starts at one within the approval and is the same in every chunk.
+message SingleRows {
+  uint64 sequence = 1;
+  repeated Group groups = 2;
+}
+
+// One standard MIB table or scalar. Complete with no cells means absent.
+message Group {
+  string mib_object = 1;
+  uint64 sequence = 2;
+  google.protobuf.Timestamp observed_at = 3;
+  bool complete = 4;
+  repeated Cell cells = 5;
+}
+
+message Cell {
+  // The whole row index, empty for a scalar.
+  repeated uint32 index = 1;
+  string column = 2;
+  oneof value {
+    sint64 number = 3;
+    string text = 4;
+    string oid = 5;
+  }
+}

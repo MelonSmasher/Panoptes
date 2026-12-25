@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Stands in for Docker in backup_test.go. $FAKE is a directory: `log` gets every command line,
+# files called volume.<name> are the volumes, and `broken` has a pattern of commands that fail. As with
+# the real one, a container has to be stopped before it's removed, and removed before its volumes are.
+set -euo pipefail
+echo "${COMPOSE_PROFILES+profiles=$COMPOSE_PROFILES }$*" >>"$FAKE/log"
+if [[ -s $FAKE/broken && "$*" =~ $(<"$FAKE/broken") ]]; then
+	echo "fake docker: broken on purpose" >&2
+	exit 1
+fi
+# Each container, its image and its volumes.
+containers="c1 registry.example.com/panoptes:dev fake_nats-auth fake_postgres fake_nats fake_uploads fake_blobs
+c2 registry.example.com/panoptes-eye:dev fake_eye
+c3 postgres:18 fake_postgres
+c4 registry.example.com/panoptes:dev fake_nats-auth fake_uploads
+c5 registry.example.com/panoptes-worker:dev fake_worker fake_browser fake_ocr"
+touch "$FAKE/stopped" "$FAKE/removed"
+case "$*" in
+"version "*) if [[ -e $FAKE/version ]]; then cat "$FAKE/version"; else echo 29.1.3; fi ;;
+"buildx bake "*) echo "$REVISION" >"$FAKE/built" && echo "$PANOPTES_RELEASE" >"$FAKE/release" ;;
+# A name that upgrade.sh gives to what's running only works while it's there.
+"tag "*-running) touch "$FAKE/held" ;;
+"tag "*-running" "* | "image inspect "*-running) [[ -e $FAKE/held ]] ;;
+"tag "*) ;;
+"rmi "*-running) rm "$FAKE/held" ;;
+"image inspect "*-previous) [[ -e $FAKE/built ]] ;;
+"inspect --format {{.State.Health.Status}} "*) [[ -e $FAKE/unhealthy ]] && echo unhealthy || echo healthy ;;
+*" ps --status running --quiet panoptes" | *" ps --quiet panoptes" | *" ps --all --quiet") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
+"inspect --format {{index "*) [[ ! -e $FAKE/revision ]] || cat "$FAKE/revision" ;;
+"inspect --format {{.Image}} c1") echo sha256:1 ;;
+"inspect --format {{.Image}} "*) printf '%s\n' "sha256:1 registry.example.com/panoptes:dev" "sha256:2 postgres:18" ;;
+*" config --images panoptes") echo registry.example.com/panoptes:dev ;;
+*" config") echo "name: fake" ;;
+*" ps --status running --quiet postgres" | *" ps --all --quiet nats-auth") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
+"image inspect --format {{.Created}} "*) echo 2026-01-02T03:04:05.678Z ;; # before anything was checked out
+"image inspect "*) ;;
+"run "*" backup-key") echo AGE-SECRET-KEY-PQ-1FAKE ;;
+# "Encrypted" is the key and then base64, so that a wrong key and a cut are noticed.
+"run "*" seal")
+	echo "$PANOPTES_BACKUP_KEY"
+	base64 -w0
+	echo .
+	;;
+"run "*" unseal")
+	[[ "$*" != *-running* || -e $FAKE/held ]] || { echo "no such image" >&2 && exit 1; }
+	read -r key
+	[[ $key == "$PANOPTES_BACKUP_KEY" ]] || { echo "sealed with another key" >&2 && exit 1; }
+	data=$(cat)
+	[[ $data == *. ]] || { echo "cut short" >&2 && exit 1; }
+	base64 -d <<<"${data%.}"
+	;;
+*" cp nats-auth:"*) echo "the bus's keys" ;;
+*" cp --archive - nats-auth:"*) cat >"$FAKE/volume.nats-auth" ;;
+*" psql "*"UPDATE vuln_rules"* | *" stop vulndata") ;;
+*" pg_dumpall "*) printf '%s\n' "CREATE ROLE panoptes_owner;" "ALTER ROLE panoptes_owner WITH SUPERUSER;" "CREATE ROLE panoptes_app;" ;;
+*" pg_dump "*) echo "the devices" ;;
+*" PANOPTES_RESTORE_FROM="*" migrate") touch "$FAKE/volume.deletions" ;;
+*" pg_restore "*) cat >"$FAKE/volume.postgres" ;;
+*" psql "*"goose_db_version"*) echo 20261222000000 ;;
+*" psql "*"INTO backups"*) ;;
+*" psql "*sign_on_trips* | *" psql "*signin_gaps* | *" psql "*replay_id* | *" psql "*ANALYZE* | *" psql "*"UPDATE deletion_settings"* | *" psql "*"INTO restores"*) ;;
+*" psql "*) cat >"$FAKE/roles" ;;
+"ps --all "*) [[ ! -e $FAKE/volume.postgres ]] || cut -d ' ' -f 1 <<<"$containers" | grep -vxFf "$FAKE/removed" || true ;;
+"inspect --format "*)
+	shift 3
+	for id in "$@"; do grep "^$id " <<<"$containers"; done
+	;;
+"volume create "*) touch "$FAKE/volume.deletions" ;;
+"volume ls "*)
+	name=${!#} # the last argument
+	name=${name##*volume=}
+	[[ ! -e $FAKE/volume.$name ]] || echo "fake_$name"
+	;;
+"volume rm "*)
+	shift 2
+	for name in "$@"; do
+		while read -r id _ used; do
+			[[ " $used " != *" $name "* ]] || grep -qx "$id" "$FAKE/removed" || { echo "volume $name is in use by $id" >&2 && exit 1; }
+		done <<<"$containers"
+		rm "$FAKE/volume.${name#fake_}"
+	done
+	;;
+"stop "*) printf '%s\n' "${@:2}" >>"$FAKE/stopped" ;;
+"rm "*)
+	for id in "${@:2}"; do
+		grep -qx "$id" "$FAKE/stopped" || { echo "container $id is running" >&2 && exit 1; }
+		echo "$id" >>"$FAKE/removed"
+	done
+	;;
+*" up --detach --wait") rm "$FAKE/stopped" "$FAKE/removed" ;;
+*" up "*) ;;
+*)
+	echo "fake docker: what's $*" >&2
+	exit 1
+	;;
+esac

@@ -1,0 +1,60 @@
+# The eye, which collects from the networks its host is attached to. The profile "eye" turns
+# it on. On a host of its own, this file works without the others:
+#
+#   docker compose -f eye.yaml run --rm eye enroll --server ... --token ...
+#   docker compose -f eye.yaml --profile eye up -d
+#
+# The web UI makes the token, and shows both commands.
+#
+# hostguard has to be installed on the host first. Without it the container doesn't start,
+# and with it stopped the eye doesn't collect.
+name: panoptes-eye
+
+services:
+  eye:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes-eye:${PANOPTES_VERSION:-dev}
+    command: [run]
+    profiles: [eye]
+    restart: unless-stopped
+    # The host's own interfaces are what it scans from.
+    network_mode: host
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 512
+    environment:
+      GOMEMLIMIT: 400MiB
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+      # 0 has it read the ARP caches of routers every five minutes, and not every minute.
+      PANOPTES_ROUTERS_EVERY_MINUTE: ${PANOPTES_ROUTERS_EVERY_MINUTE:-}
+      # How gently it reads switches: rows for each request (25), how long to wait for an answer (2s),
+      # and how many switches at the same time (16).
+      PANOPTES_SWITCH_ROWS: ${PANOPTES_SWITCH_ROWS:-}
+      PANOPTES_SWITCH_TIMEOUT: ${PANOPTES_SWITCH_TIMEOUT:-}
+      PANOPTES_SWITCHES_AT_ONCE: ${PANOPTES_SWITCHES_AT_ONCE:-}
+    volumes:
+      # Its keys, its last config and its outbox.
+      - eye:/var/lib/panoptes
+      # The directory, not the status file: hostguard replaces the file by renaming a new
+      # one over it, and a mounted file would stay the old one. The path is
+      # the same in here, so that internal/hostguard/status has one default for both sides.
+      - type: bind
+        source: ${PANOPTES_HOSTGUARD_DIR:-/var/lib/panoptes-hostguard}
+        target: /var/lib/panoptes-hostguard
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      # Healthy means that it collects, so it isn't before it has enrolled.
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      start_period: 1m
+      start_interval: 1s
+
+volumes:
+  eye:

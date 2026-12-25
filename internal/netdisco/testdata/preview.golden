@@ -1,0 +1,38 @@
+Credentials in the configuration
+  #1  SNMPv3, user reader, sha1 and aes128 (core)             for 1 of the devices to add
+  #2  SNMPv3, user lab-reader, md5 without encryption (labs)  for 2 of the devices to add
+  #3  SNMPv2c, a community string (writer)                    left out: it's for writing, and Panoptes only reads
+  #4  SNMPv2c, a community string                             for 1 of the devices to add
+  #5  SNMPv3, user nobody (noauth)                            left out: it has no authentication, so anybody could answer in place of the switch
+  #6  SNMPv2c, a community string (old switches)              for 1 of the devices to add
+  #7  a login (shell)                                         left out: it isn't for SNMP, and Panoptes reads switches over nothing else
+  #8  SNMPv2c, a community string                             left out: it's for writing, and Panoptes only reads
+  #9  SNMPv2c, a community string                             left out: it's for writing, and Panoptes only reads
+
+To add: 5
+  core-1                192.0.2.1               read by East  with #1
+  edge-2.example.net    192.0.2.2               read by East  with #4
+  switch (192.0.2.205)  192.0.2.205             read by East  with #6
+  lab, first floor      198.51.100.5 port 1161  read by East  with #2
+  lab-6                 2001:db8:1::1           read by East  with #2
+
+NetDisco may have been told to leave some of them alone, by rules of devices_no, discover_no and the
+like that this can't check. If you don't want one, delete its line in the list of devices. It's about
+  core-1, edge-2.example.net, switch (192.0.2.205), lab, first floor, lab-6
+
+There already, and they stay as they are: 1
+  Second floor  198.51.100.6
+
+Can't be taken over: 7
+  Switch (192.0.2.30)  192.0.2.30     no eye reaches it
+  lab-quiet            198.51.100.77  the configuration tells NetDisco to leave it alone
+  open-1               203.0.113.9    its credential is #5, and it has no authentication, so anybody could answer in place of the switch
+  panel                203.0.113.10   NetDisco doesn't see a switch or a router in it
+  made-up              203.0.113.11   it's a pseudo device, so there's nothing to read
+  ancient              203.0.113.12   NetDisco reads it with SNMPv1, and Panoptes takes SNMPv2c or SNMPv3
+  renamed              203.0.113.13   the configuration doesn't have the credential that's in the list; put its number, such as 1, into the column number
+
+This is only a preview, and nothing has changed. To add these 5 devices, run the same command again
+with this at its end:
+
+  --apply 2ZOCG4JCMOSIBXZJUSBV7R2RII

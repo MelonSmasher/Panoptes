@@ -1,0 +1,34 @@
+.face {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+}
+
+.face__used {
+  fill: var(--face, var(--ink));
+}
+
+.face__free {
+  fill: none;
+  stroke: var(--face, var(--ink));
+}
+
+.face__chosen {
+  fill: var(--face-chosen, var(--ink));
+}
+
+.face__marked {
+  fill: var(--look);
+}
+
+/* From when somebody could still read it. */
+.face--was {
+  --face: var(--dim);
+}
+
+/* The switch steps back behind the port that is meant. */
+.face--small,
+.face:has(path:not(.face__marked)) {
+  --face: var(--dim);
+}

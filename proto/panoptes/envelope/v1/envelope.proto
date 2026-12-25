@@ -1,0 +1,157 @@
+syntax = "proto3";
+
+// The shared message contracts: the envelope that eyes and workers put their messages in, and
+// the observations that eyes send.
+//
+// These conventions hold in every file of this package.
+//
+// ADDRESSES are bytes, not strings. An IP address is 4 bytes (IPv4) or 16 bytes (IPv6) in
+// network order, and an IPv4 address never uses its IPv4-mapped IPv6 form. A MAC address
+// is 6 bytes. Each address then has exactly one encoding, so equal addresses are equal
+// bytes, and checking one is a length check. Text has many spellings of the same address.
+// The fields that hold addresses are named `ip` or `mac`, or end in `_ip` or `_mac`, and
+// lists of them add an `s`; any other length in them is malformed. A bytes field with any
+// other name is opaque. protojson shows bytes as base64.
+//
+// NOT REPORTED is different from zero, false and empty.
+//   - An `optional` field is unset when the source didn't report it. When it's set, even to
+//     zero or an empty string, that's what the source said.
+//   - A message field, such as a Timestamp, works the same way. Its comment says what unset
+//     means, or that it's always set.
+//   - A field without `optional` is one the producer always knows, so its zero is an
+//     ordinary value, unless its comment rules zero out. protojson leaves it out when it's
+//     zero, which means the same.
+//   - An empty repeated field means there were none. Where "none" and "couldn't tell" need
+//     telling apart, the list sits in a message that can be unset.
+//
+// ENUMS start at UNSPECIFIED = 0, which no producer sends on purpose: in a field without
+// `optional` it's a bug. When a protocol or MIB has its own "unknown" or "other", that gets
+// a number of its own. Enums that mirror a protocol or MIB keep its numbers wherever it
+// doesn't use 0. An enum number a reader doesn't know survives decoding as that number.
+//
+// TEXT from the network can hold any bytes, but a protobuf string must be valid UTF-8, or
+// the whole message fails to encode. Producers replace each invalid sequence with U+FFFD
+// before they fill in a string field. Values that are compared exactly and may be binary
+// are bytes fields instead.
+//
+// FIELD NUMBERS. Envelope, SnapshotChunk and PassiveEvent each carry an enum and a oneof
+// that must agree. In those three, 1 to 99 are for ordinary fields, and the oneof field for
+// enum value N has number 100 + N and the enum value's name. So a number that a reader
+// can't place still says which method or protocol it belongs to. Everywhere else, use the
+// next free number. In rows, which repeat many times, 1 to 15 take one byte less than the
+// rest, so they go to the fields that are nearly always set. Once eyes are deployed, a
+// retired number or name goes into a `reserved` statement and is never used again.
+// `reserved` isn't used to hold room for growth, because taking a number back out of it
+// counts as a breaking change.
+//
+// OLDER READERS. New methods, protocols, kinds and fields arrive without a new schema
+// version, so every reader meets ones it doesn't know. The enum then holds a number the
+// reader has no name for, and the oneof reads as unset. A reader:
+//   - terminates the message, and counts and logs it. It never sends a negative
+//     acknowledgement, because redelivery can't help.
+//   - treats it as "no coverage", never as a run that found nothing
+//   - keeps the original bytes if it stores the message at all: decoding and re-encoding
+//     keeps unknown fields in the binary format, but protojson drops them
+// A KNOWN enum value with its oneof unset, or with a different field set, is a bug in the
+// producer, and the message is malformed.
+package panoptes.envelope.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+import "panoptes/envelope/v1/gap.proto";
+import "panoptes/envelope/v1/passive.proto";
+import "panoptes/envelope/v1/snapshot.proto";
+
+// SchemaVersion is an enum so that every language gets the constants.
+//
+// It goes up only when an older reader would decode a message and misunderstand it, for
+// example when a field changes meaning. Additions never change it. A reader that gets a
+// version above the newest it knows must not interpret the payload, and handles the message
+// as it would an unknown kind.
+enum SchemaVersion {
+  SCHEMA_VERSION_UNSPECIFIED = 0;
+  SCHEMA_VERSION_1 = 1;
+}
+
+// Envelope wraps every message that comes in from an eye or a worker: observations,
+// heartbeats, enrichment results, and replies to commands.
+//
+// Nothing that the central services send has an envelope. Events, jobs, index triggers,
+// commands and eye config are bare messages of their own packages.
+message Envelope {
+  // Always set. Read it before anything else.
+  SchemaVersion schema_version = 1;
+
+  // A ULID that names this message, made once when the message is created. Eyes and
+  // workers also send it as the Nats-Msg-Id header, so a retry has to reuse it: keep it in
+  // the outbox with the message. Never empty.
+  string message_id = 2;
+
+  // Who made the message. Always set.
+  Producer producer = 3;
+
+  // When the producer made the message, by its own clock. This can be long before it's
+  // delivered, and it isn't when anything was observed: each payload has its own times.
+  // Always set.
+  google.protobuf.Timestamp created_at = 4;
+
+  // The version of the producer's desired config that the payload was collected under. For
+  // a snapshot, that's the version in force when the run started, on every chunk. For a
+  // gap, it's the version when the marker was made. Unset for producers that have no desired
+  // config.
+  optional uint64 config_version = 5;
+
+  // Which payload this is. Always set, and always agrees with the payload field.
+  Kind kind = 6;
+
+  oneof payload {
+    SnapshotChunk snapshot = 101;
+    PassiveEvent passive = 102;
+    GapMarker gap = 103;
+
+    // A message from another area's package: a heartbeat, an enrichment result, or a reply to
+    // a command. This package can't name those types without depending on every area, so the
+    // type URL does. Each area versions its own messages through its package name.
+    google.protobuf.Any area_message = 150;
+  }
+}
+
+// Kind names the payload of an envelope.
+//
+// On obs.<org>.<site>.<eye>.<kind>, the last subject token is the kind's name in lower case
+// without the prefix, such as `snapshot`. The method or protocol isn't in the subject. A
+// reader rejects a message whose subject and kind disagree.
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  // One chunk of a collection run.
+  KIND_SNAPSHOT = 1;
+  // One thing an eye heard.
+  KIND_PASSIVE = 2;
+  // An eye lost some of what it collected.
+  KIND_GAP = 3;
+  // A message defined in another package. It never appears on obs.*.
+  KIND_AREA_MESSAGE = 50;
+}
+
+// Producer says who made a message: an eye or a worker. It's a claim: the authority is the
+// subject the message arrived on, which the publisher's NATS permissions restrict. A reply
+// to a command arrives on the asker's inbox, so there it's the subject the command was sent
+// to. Readers take the identity from that subject and reject the message if this disagrees.
+// It's here so that a stored message still says where it came from.
+//
+// The IDs appear as subject tokens, so they never contain spaces, dots, `*` or `>`.
+message Producer {
+  ProducerType type = 1;
+  // Never empty.
+  string org_id = 2;
+  // Set for eyes. Unset for workers, which don't belong to one site.
+  optional string site_id = 3;
+  // The eye's or worker's ID. Never empty.
+  string producer_id = 4;
+}
+
+enum ProducerType {
+  PRODUCER_TYPE_UNSPECIFIED = 0;
+  PRODUCER_TYPE_EYE = 1;
+  PRODUCER_TYPE_WORKER = 2;
+}

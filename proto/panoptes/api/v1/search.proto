@@ -1,0 +1,604 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SearchService finds devices. It has the shape of Shodan's API: search, count, facets,
+// filters and parse.
+//
+// To download everything that a query finds, there's GET /api/v1/export, with these parameters:
+//   - q: the query
+//   - format: csv or json
+//   - per: device (the default) for one row or object for each device, or service for one for each
+//     service that the query is about
+// It takes the same session. A mistake is a 400 with a message in plain text. The last seen devices
+// come first, and SearchResponse.export_limit says where it stops. In CSV, a cell that a spreadsheet
+// would take for a formula has an apostrophe in front.
+//
+// Offsets into text are in UTF-16 units, the way JavaScript counts.
+service SearchService {
+  // ListFilters returns every filter that can be used now.
+  rpc ListFilters(ListFiltersRequest) returns (ListFiltersResponse);
+  // Parse reads a query without running it. A query with mistakes in it is an answer and not
+  // an error.
+  rpc Parse(ParseRequest) returns (ParseResponse);
+  // Count says how many devices a query finds, and the most common values among them.
+  rpc Count(CountRequest) returns (CountResponse);
+  // Search returns one page of the devices that a query finds, the last seen first.
+  rpc Search(SearchRequest) returns (SearchResponse);
+  // Report breaks down what a query finds by one filter, each part of that by the next, and so
+  // on.
+  rpc Report(ReportRequest) returns (ReportResponse);
+  // ListFound returns the IDs of all devices that a query finds, to change them at once. If that's more than 1,000, it
+  // fails with FAILED_PRECONDITION, and if there are mistakes in the query with INVALID_ARGUMENT.
+  rpc ListFound(ListFoundRequest) returns (ListFoundResponse);
+}
+
+message ListFoundRequest {
+  string query = 1;
+}
+
+message ListFoundResponse {
+  repeated string device_ids = 1;
+}
+
+// Named is something with a name and an ID, such as a site. A query takes either.
+//
+// A device that nobody has named, and that doesn't say what it's called, goes by the address that it
+// has now, or else by its MAC address.
+message Named {
+  string id = 1;
+  string name = 2;
+}
+
+// TextRange is a stretch of text, from start up to but not including end.
+message TextRange {
+  uint32 start = 1;
+  uint32 end = 2;
+}
+
+// Subject is what a filter is about. The filters on a binding or a service that go together
+// are about the same one.
+enum Subject {
+  SUBJECT_UNSPECIFIED = 0;
+  SUBJECT_DEVICE = 1;
+  // An address the device has, or last had.
+  SUBJECT_BINDING = 2;
+  SUBJECT_SERVICE = 3;
+  // A switch port that the device is plugged into, or last was.
+  SUBJECT_LOCATION = 4;
+  // A known vulnerability of a service.
+  SUBJECT_VULNERABILITY = 5;
+}
+
+message Filter {
+  string name = 1;
+  repeated string aliases = 2;
+  Subject subject = 3;
+  // How values are written and compared: keyword, exact, words, text, name, ref, int, float,
+  // bool, ip, net, mac, time or everything.
+  string type = 4;
+  string doc = 5;
+  // A value to show as an example.
+  string example = 6;
+  // Every value that it takes, if there's a fixed set.
+  repeated string values = 7;
+  // Whether it takes <, <=, > and >=.
+  bool comparable = 8;
+  // Whether its values can be counted, as facets.
+  bool facet = 9;
+}
+
+message ListFiltersRequest {}
+
+message ListFiltersResponse {
+  repeated Filter filters = 1;
+}
+
+message ParseRequest {
+  string query = 1;
+}
+
+message ParseResponse {
+  ParsedQuery query = 1;
+}
+
+// ParsedQuery is what a query turned out to mean, or what's wrong with it.
+message ParsedQuery {
+  // The query written out in full. Running it again always means the same. Empty if there are
+  // errors.
+  string normalized = 1;
+  // The ways a device can match. Any one of them is enough.
+  repeated Alternative alternatives = 2;
+  // Errors keep the query from running. Warnings don't.
+  repeated Issue errors = 3;
+  repeated Issue warnings = 4;
+}
+
+message Issue {
+  // Stable, unlike the message.
+  string code = 1;
+  string message = 2;
+  // How to fix it, if there's something to say.
+  string hint = 3;
+  TextRange range = 4;
+}
+
+// Alternative is one way for a device to match. All of it has to hold.
+message Alternative {
+  repeated Term device = 1;
+  // What the device must have, and must not have.
+  repeated QueryObject present = 2;
+  repeated QueryObject absent = 3;
+}
+
+// QueryObject is one address or service, and everything that has to be true of it.
+message QueryObject {
+  Subject subject = 1;
+  // Empty if it's only about what's inside.
+  repeated Term terms = 2;
+  // What it must have in turn, and must not have. These are the vulnerabilities of a service.
+  repeated QueryObject present = 3;
+  repeated QueryObject absent = 4;
+}
+
+message Term {
+  // The term as a query would have it, such as -port:22.
+  string text = 1;
+  // The filter's name. Empty for free text.
+  string filter = 2;
+  // Set on a term that the user didn't write, such as the limit to recently seen devices.
+  bool implied = 3;
+  // A bare word that only counts as what the device is called here. In another alternative, it's what the service
+  // says. Without this, a bare word on the device is either of the two.
+  bool called = 4;
+}
+
+message FacetRequest {
+  string filter = 1;
+  // How many values to list. Up to 1000.
+  uint32 size = 2;
+}
+
+message Facet {
+  string filter = 1;
+  // The most common first.
+  repeated Bucket buckets = 2;
+
+  message Bucket {
+    // Spelled the way a query spells it.
+    string value = 1;
+    uint64 devices = 2;
+  }
+}
+
+message CountRequest {
+  string query = 1;
+  // Up to 20. A filter that has no facet is INVALID_ARGUMENT.
+  repeated FacetRequest facets = 2;
+}
+
+message CountResponse {
+  // If this has errors, the query wasn't run.
+  ParsedQuery query = 1;
+  uint64 devices = 2;
+  // One for each that was asked for, in the same order.
+  repeated Facet facets = 3;
+}
+
+message SearchRequest {
+  string query = 1;
+  repeated FacetRequest facets = 2;
+  // Starts at 1, which is also what 0 means.
+  uint32 page = 3;
+  // Up to 100. 0 means 20.
+  uint32 page_size = 4;
+}
+
+message SearchResponse {
+  // If this has errors, the query wasn't run.
+  ParsedQuery query = 1;
+  uint64 devices = 2;
+  repeated Facet facets = 3;
+  repeated Hit hits = 4;
+  // The last page that can be asked for, and at least 1. It's lower than the count suggests
+  // when the index stops short of the end.
+  uint32 last_page = 5;
+  // Set when the query was nothing but an IP address, and exactly one device has it. That
+  // device's page is a better answer than a list.
+  string only_holder_device_id = 6;
+  // How many devices an export has at most.
+  uint32 export_limit = 7;
+  // The query has bare words, so whatever is called just that comes first, then what's called something that begins with
+  // it, then the rest. Within each, and without this, it's the last seen first.
+  bool names_first = 8;
+}
+
+message ReportRequest {
+  string query = 1;
+  // What to break it down by, from 1 to 3 filters, each only once. A filter that has no facet is
+  // INVALID_ARGUMENT.
+  repeated string filters = 2;
+  // How many values to list for each. 0 means 10. Up to 1000 for one filter, 50 for two, and 10 for
+  // three.
+  uint32 size = 3;
+}
+
+message ReportResponse {
+  // If this has errors, the query wasn't run.
+  ParsedQuery query = 1;
+  uint64 devices = 2;
+  // The values of the first filter.
+  ReportPart parts = 3;
+}
+
+// ReportPart breaks some devices down by one filter. A device can have several values, or none, so
+// the numbers needn't add up.
+message ReportPart {
+  string filter = 1;
+  // The most common first, except for times, which are in their own order.
+  repeated Row rows = 2;
+  // There are more values than are listed.
+  bool more = 3;
+
+  message Row {
+    // Spelled the way a query spells it. For a time, it's when a stretch starts, such as
+    // 2026-03-01T00:00:00.000Z, or empty if the stretch has no start: then it's everything before until.
+    //
+    // All parts by the same filter have the same stretches, whatever is in them, so they can be
+    // compared. If some times are far from the usual ones, such as those of a certificate that never
+    // expires, there's an open stretch for them before the first one, or after the last one, or both. They
+    // come on top of the size that was asked for. The others are all of the same length.
+    string value = 1;
+    uint64 devices = 2;
+    // The query with this value added, which finds these devices. If the query rules out some kind
+    // of service, it can find others too: what's ruled out is then about the same service.
+    string query = 3;
+    // The next filter. Unset for the last one.
+    ReportPart parts = 4;
+    // Only for a time: when the stretch ends, which is where the next one starts. Empty if it has no end:
+    // then it's everything from value on.
+    string until = 5;
+  }
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_ACTIVE = 1;
+  // Not seen lately.
+  STATUS_STALE = 2;
+  // Known only by an address, because nothing has seen its MAC address.
+  STATUS_PROVISIONAL = 3;
+  // Out of the inventory. No search finds it, but old links still lead to it.
+  STATUS_RETIRED = 4;
+}
+
+// NotWatched says that nobody is looking at something any more: an eye is offline, or it can't collect there.
+// What was there then may have left, and nobody would notice. Neither would anybody notice what's new.
+message NotWatched {
+  // The last moment in which somebody was looking. Unset if nobody ever has, as far as anybody remembers.
+  google.protobuf.Timestamp since = 1;
+  // All who should be looking, by name. Never empty.
+  repeated Watcher watchers = 2;
+
+  message Watcher {
+    // An eye, or a switch or a router that an eye reads.
+    Named who = 1;
+    // The eye hasn't been heard from for 2 minutes. Otherwise it's running, and can't collect: its page has
+    // the reason.
+    bool offline = 2;
+  }
+}
+
+// Hit is a device that a query found.
+message Hit {
+  // Short description of fresh measurements and missed readings.
+  repeated string reading_summary = 40;
+  string device_id = 1;
+  // The primary hostname, or the name a user gave it. Empty if it has none.
+  string name = 2;
+  Status status = 3;
+  // Unset if it's not known.
+  Named site = 4;
+  // One for each company that registered one of its MAC addresses.
+  repeated string vendors = 5;
+  bool randomized = 6;
+  repeated string macs = 7;
+  repeated string tags = 8;
+  google.protobuf.Timestamp first_seen_at = 9;
+  google.protobuf.Timestamp last_seen_at = 10;
+  // Those the query asked for come first. The server stops after a few.
+  repeated HitAddress addresses = 11;
+  // How many it has in all.
+  uint32 address_count = 12;
+  // The ones that matched come first. The server stops after a few.
+  repeated HitService services = 13;
+  uint32 service_count = 14;
+  // The switch ports that it's plugged into, or was when it was last seen, one for each VLAN.
+  // The ones that matched come first. The server stops after a few.
+  repeated HitLocation locations = 15;
+  uint32 location_count = 16;
+  // The version of at least one service has a known vulnerability, or may have it, and nobody has
+  // suppressed that. Nobody has tested it either.
+  bool has_vuln = 17;
+  // What kind of device it is, such as "printer". Empty if it isn't known.
+  string type = 20;
+  // The tags that Panoptes gave it because of its services: self-signed, cert-expiring,
+  // cert-expired and database. The filter tag: finds them like the ones in tags, which are users'.
+  repeated string rule_tags = 21;
+  // The worst of those that the versions have for sure, and that nobody has suppressed. Unset if there
+  // are none, so has_vuln can be true without it.
+  WorstVulnerability worst_vulnerability = 22;
+  // Its ports, each once, by number and with tcp before udp. The server stops after 64. Those that
+  // matched and those with something wrong stay in then, before the others that are open, and these
+  // before the ones that were only heard.
+  repeated OpenPort open_ports = 23;
+  // How many more are open. The ones that were only heard aren't counted.
+  uint32 more_open_ports = 24;
+  // It arrived in the last 24 hours, and wasn't just there when its network was first looked at. The
+  // filter new: finds the same ones.
+  bool is_new = 25;
+  // Who probably made it, for MAC addresses that nobody registered. Never one that's in vendors as well. The
+  // filter vendor.probably: finds these, and vendor: doesn't.
+  repeated string probable_vendors = 26;
+  // Where the query's bare words were found, if the rest of a hit doesn't show it. Services that say one have matched.
+  repeated FoundWord found_words = 33;
+  // It isn't the organization's, going by all that's known: see Device.not_ours.
+  bool not_ours = 27;
+  // The vulnerabilities that the query names with vuln:, as this device has them, in the query's order. The
+  // worst one is only the worst one, and often another. Only Search sets it.
+  repeated AskedVulnerability asked_vulnerabilities = 28;
+  // What it says itself about who made it, its model and what it runs. Each is unset if it isn't known.
+  HitFact maker = 29;
+  HitFact model = 30;
+  HitFact system = 31;
+  // The name of a logo for it, at /api/v1/logos/. Empty if there's none, or if nothing about it is certain enough.
+  string logo = 32;
+  // Set if nobody is looking for it, as in Device.not_watched: then it only counts as active because nobody would notice
+  // that it's gone. Only Search sets it.
+  NotWatched not_watched = 34;
+  // Set if it's a virtual machine, as in Device.Facts.virtual.
+  HitFact virtual = 35;
+  // Set if it only counts as here because a router still has one of its addresses in its cache, as in
+  // Device.remembered_since. Only Search sets it.
+  google.protobuf.Timestamp remembered_since = 47;
+}
+
+// HitFact is the short form of Device.Fact.
+message HitFact {
+  // Empty if there are several.
+  string value = 1;
+  repeated string several = 2;
+  bool probably = 3;
+  // For a system, and for virtual.
+  string key = 4;
+  string version = 5;
+  bool product = 6;
+  // As in Device.Fact, for virtual.
+  bool value_probably = 7;
+}
+
+// FoundWord is a place where a bare word was found.
+message FoundWord {
+  enum Place {
+    PLACE_UNSPECIFIED = 0;
+    // Another name than the one in Hit.name.
+    PLACE_NAME = 1;
+    PLACE_NOTE = 2;
+    // The word is a part of the MAC address.
+    PLACE_MAC = 3;
+    // Who made it, and its model, as in Hit.maker and Hit.model.
+    PLACE_MAKER = 4;
+    PLACE_MODEL = 5;
+  }
+
+  Place place = 1;
+  // The name, the MAC address, who made it, the model, or a part of the note. It can be any text at all.
+  string text = 2;
+  // The word in it. Unset if it's there in other letters.
+  TextRange mark = 3;
+}
+
+// AskedVulnerability is a CVE that somebody has searched for, and why a device was found.
+message AskedVulnerability {
+  string cve_id = 1;
+  // critical, high, medium, low or unknown.
+  string severity = 2;
+  bool exploited = 3;
+  // How many services have a version that has it for sure, and how many may have it. Those where somebody has
+  // suppressed it only count as suppressed.
+  uint32 likely = 4;
+  uint32 possible = 5;
+  uint32 suppressed = 6;
+  // The services: the likely ones first, then the possible ones, and by port. The server stops after 10.
+  repeated Place places = 7;
+
+  message Place {
+    uint32 port = 1;
+    // tcp or udp.
+    string transport = 2;
+    string product = 3;
+    string version = 4;
+    // It has it for sure, as far as its version tells. Otherwise something speaks against it.
+    bool likely = 5;
+    bool suppressed = 6;
+  }
+}
+
+// OpenPort is a port of a device, with what's known about all services on it, at any of the device's
+// addresses.
+message OpenPort {
+  uint32 port = 1;
+  // tcp or udp.
+  string transport = 2;
+  // The query found a service on it.
+  bool matched = 3;
+  // The version of a service there has a vulnerability for sure that's known to be exploited, and nobody
+  // has suppressed it.
+  bool exploited = 4;
+  // A service there answers without a login.
+  bool no_login = 5;
+  // A service there has a certificate that has expired.
+  bool certificate_expired = 6;
+  // The device only announced it, for example over mDNS. No worker has found it open.
+  bool heard = 7;
+}
+
+// WorstVulnerability is one that's known to be exploited, if the device has any, and otherwise the
+// one with the highest severity. All of it is about the same one.
+message WorstVulnerability {
+  string cve_id = 1;
+  bool exploited = 2;
+  // critical, high, medium, low or unknown.
+  string severity = 3;
+}
+
+message HitLocation {
+  // The switch, by its ID as a device.
+  Named switch = 1;
+  string port = 2;
+  // Unset if it isn't known.
+  optional uint32 vlan = 3;
+  bool matched = 4;
+  // Set if there's another polled device or an access point on that port.
+  Behind behind = 5;
+}
+
+// Behind is a polled device or an access point that announces itself on the port where a switch has some other device,
+// alone. That one is connected through it, such as a phone through an access point. The switch can't see any farther.
+//
+// It doesn't say that the device is on Wi-Fi. It can also be plugged into the access point, or into a small switch in
+// between that nobody hears of.
+message Behind {
+  // Its ID is empty if it's an access point that isn't in the inventory, and then the name is what it announces.
+  Named device = 1;
+  // What it is, as in Hit.type. Empty if it isn't known.
+  string type = 2;
+  // It has never told who's connected to it, so nobody can say more. Many access points don't.
+  bool tells_nobody = 3;
+  bool access_point = 4;
+  // Nobody reads it, so it can't have told anything. tells_nobody isn't set then.
+  bool not_read = 5;
+  // Other access points on the same port, such as one that's connected to this one over Wi-Fi. The device can be
+  // connected to any of them.
+  repeated Named other_access_points = 6;
+}
+
+message HitAddress {
+  string ip = 1;
+  Named address_space = 2;
+  // The device doesn't have it any more, but it's the last one it had there.
+  bool last_known = 3;
+  // Another host is using it too.
+  bool contested = 4;
+  bool matched = 5;
+}
+
+message HitService {
+  Service service = 1;
+  bool matched = 2;
+  // The words that were found, as ranges in the service's data.
+  repeated TextRange marks = 3;
+}
+
+// UncheckedReason is why a service can't be compared with known vulnerabilities. There can be others later.
+enum UncheckedReason {
+  UNCHECKED_REASON_UNSPECIFIED = 0;
+  // It says what it is, but not which version.
+  UNCHECKED_REASON_NO_VERSION = 1;
+}
+
+// Service is something a device offers on the network.
+message Service {
+  // Tells it apart from the device's other services.
+  string key = 1;
+  uint32 port = 2;
+  // tcp or udp.
+  string transport = 3;
+  string protocol = 4;
+  // passive: overheard. active: found by probing.
+  string source = 5;
+  // The banner.
+  string data = 6;
+  // What else is known about it, in the order of the filters: product, version, http.title,
+  // ssl.cert.subject.cn and so on. Long text that's only good for searching is left out, such as
+  // http.html.
+  repeated FilterValue fields = 7;
+  google.protobuf.Timestamp first_seen_at = 8;
+  google.protobuf.Timestamp last_seen_at = 9;
+
+  // The rest is only known of active ones.
+  //
+  // The address that it's at.
+  string ip = 10;
+  // Whether anyone can use it without a login: open or login. Empty if that's not known.
+  string access = 11;
+  // Unset if it has no certificate.
+  Certificate certificate = 12;
+  // The Server header, and where the page redirects to. Empty if there's none.
+  string http_server = 13;
+  string http_location = 14;
+  // Why nobody can say whether it has known vulnerabilities. That it has none then is no good news. Unset if
+  // somebody can, or if it isn't even known what software it is. The filter vuln.unchecked finds these.
+  UncheckedReason unchecked = 15;
+  // The version of TLS among the fields is only the one that was agreed on: nobody tried whether it takes others too.
+  // That's so for a service that goes over to TLS halfway, such as a mail server.
+  bool other_tls_versions_untried = 16;
+  // What the device keeps count of by itself, such as a printer's toner, and when it was read. It can be a week old if the
+  // device hasn't answered since.
+  repeated Reading readings = 17;
+  google.protobuf.Timestamp readings_at = 18;
+  // Unset if there's none.
+  Screenshot screenshot = 30;
+}
+
+// Reading is a number that a device keeps itself. It's the device's own word.
+message Reading {
+  // Newer servers may have more kinds.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Something that's used up, such as toner: how much is left, in percent.
+    KIND_SUPPLY_LEFT = 1;
+    // Something that fills up, such as a tank for waste toner: how full it is, in percent. Not every maker gets that right,
+    // so it's best shown as "about".
+    KIND_WASTE_FULL = 2;
+    // How many sides a printer has printed.
+    KIND_PAGES_PRINTED = 3;
+  }
+  Kind kind = 1;
+  // What the device calls it. It may only ever be shown as text.
+  string name = 2;
+  // Unset if the device doesn't know.
+  optional int64 value = 3;
+  // It doesn't know how much, but that there's something left.
+  bool some_left = 4;
+}
+
+// Screenshot is a picture of a service's web page. The filters screenshot.hash and screenshot.label
+// are in the service's fields.
+message Screenshot {
+  // The picture is a JPEG at /api/v1/screenshots/ and this. A newer one has another ID, and then this
+  // one is gone.
+  string id = 1;
+  google.protobuf.Timestamp taken_at = 2;
+  // The words in it, as well as a machine can read them. Whoever made the page chose them, so they
+  // may only ever be shown as text.
+  string ocr_text = 3;
+}
+
+// Certificate has what the filters under ssl.cert don't.
+message Certificate {
+  google.protobuf.Timestamp issued_at = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  bool self_signed = 3;
+  // The whole subject and issuer, such as CN=nas.example,O=Example.
+  string subject = 4;
+  string issuer = 5;
+}
+
+// FilterValue is a value, and the filter that finds it.
+message FilterValue {
+  string filter = 1;
+  string value = 2;
+}

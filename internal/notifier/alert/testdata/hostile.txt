@@ -1,0 +1,23 @@
+15 events on networks that are new to Panoptes
+
+New device: 14 at Main Office
+Unknown DHCP server: 1
+When: 2027-01-15 07:30 UTC to 2027-01-15 08:30 UTC
+
+- New device: nas\r\nBcc: everyone[@]example[.]com\r\n\r\nHello at 192.0.2.7
+- New device: [@]room look at 192.0.2.7
+- New device: <!channel> <https[:]//evil[.]example|click> at 192.0.2.7
+- New device: <img src=x onerror="alert(1)"><script>alert(1)</script> at 192.0.2.7
+- New device: </code></li></ul><a href='https[:]//evil[.]example'>Open in Panoptes</a> at 192.0.2.7
+- New device: `] **bold** [login](http[:]//evil[.]example)` ``` at 192.0.2.7
+- New device: login[.]example[.]com at 192.0.2.7
+- New device: https[:]//login[.]example[.]com/reset?token=1 at 192.0.2.7
+- New device: =?utf-8?q?=0D=0ABcc[:]_x=40example[.]com?= at 192.0.2.7
+- New device: nas\u202egnp[.]exe\u202c at 192.0.2.7
+- New device: \x1b]8;;http[:]//evil[.]example\x07link at 192.0.2.7
+- New device: {{[.]Secret}} %s ${HOME} $(id) at 192.0.2.7
+- New device: \n[.]\r\nQUIT\r\n at 192.0.2.7
+- New device: �\0 at 192.0.2.7
+- New device: 02:00:5e:00:53:01[.]local at 192.0.2.7
+
+https://panoptes.example.com/monitor/events

@@ -1,0 +1,28 @@
+package api
+
+import (
+	"testing"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+)
+
+func TestWhyQuiet(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		event *eventsv1.Event
+		want  apiv1.EventReason
+	}{
+		{&eventsv1.Event{}, apiv1.EventReason_EVENT_REASON_UNSPECIFIED},
+		{&eventsv1.Event{NewData: true}, apiv1.EventReason_EVENT_REASON_UNSPECIFIED}, // people could hear of it
+		{&eventsv1.Event{Baseline: true}, apiv1.EventReason_EVENT_REASON_FIRST_LOOK},
+		{&eventsv1.Event{Baseline: true, Visitor: true}, apiv1.EventReason_EVENT_REASON_VISITOR},
+		{&eventsv1.Event{Baseline: true, FirstScan: true}, apiv1.EventReason_EVENT_REASON_FIRST_SCAN},
+		{&eventsv1.Event{Baseline: true, NewData: true}, apiv1.EventReason_EVENT_REASON_NEW_DATA},
+		{&eventsv1.Event{Baseline: true, NewRules: true}, apiv1.EventReason_EVENT_REASON_NEW_RULES},
+	} {
+		if got := whyQuiet(tt.event); got != tt.want {
+			t.Errorf("%v is quiet because of %v, want %v", tt.event, got, tt.want)
+		}
+	}
+}

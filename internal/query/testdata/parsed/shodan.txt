@@ -1,0 +1,147 @@
+# The kinds of query Shodan publishes as examples, as far as they mean something on a LAN.
+
+> HTTP Strict-Transport-Security
+  = HTTP Strict-Transport-Security
+  device[HTTP Strict-Transport-Security]
+
+> Apache
+  = Apache
+  device[Apache]
+
+> hostname:example.com,example.net
+  = hostname:example.com,example.net
+  device[hostname:example.com,example.net]
+
+> ssh port:22,3333
+  = ssh port:22,3333
+  device[ssh] service[port:22,3333]
+  service[ssh port:22,3333]
+
+> ssh -port:22
+  = ssh -port:22
+  device[ssh] no service[port:22]
+  service[ssh -port:22]
+
+> tag:ics
+  = tag:ics
+  device[tag:ics]
+
+# With what probing finds.
+
+> product:Apache
+  = product:Apache
+  service[product:Apache]
+
+> product:nginx OR http.title:"Welcome to nginx"
+  = product:nginx OR http.title:"Welcome to nginx"
+  service[product:nginx]
+  service[http.title:"Welcome to nginx"]
+
+> http.html:Apache
+  = http.html:Apache
+  service[http.html:Apache]
+
+> http.component:bootstrap
+  = http.component:bootstrap
+  service[http.component:bootstrap]
+
+> ssl.version:tlsv1.3 HTTP
+  = ssl.version:tlsv1.3 HTTP
+  device[HTTP] service[ssl.version:tlsv1.3]
+  service[ssl.version:tlsv1.3 HTTP]
+
+> ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+  = ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+  service[ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3]
+
+> ssl.cert.subject.cn:example.com -HTTP
+  = ssl.cert.subject.cn:example.com -HTTP
+  service[ssl.cert.subject.cn:example.com -HTTP]
+
+> ssl.cert.subject.cn:example.com
+  = ssl.cert.subject.cn:example.com
+  service[ssl.cert.subject.cn:example.com]
+
+> ssl.alpn:h2
+  = ssl.alpn:h2
+  service[ssl.alpn:h2]
+
+# With vulnerabilities.
+
+> vuln:CVE-2014-0160
+  = vuln:CVE-2014-0160 vuln.suppressed:false
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> vuln:CVE-2019-19781 site:lab,office
+  = vuln:CVE-2019-19781 site:lab,office vuln.suppressed:false
+  device[site:lab,office] service[vulnerability[vuln:CVE-2019-19781 vuln.suppressed:false*]]
+
+# With screenshots.
+
+> (site:lab has_screenshot:true) OR (site:office tag:ics)
+  = (site:lab has_screenshot:true) OR (site:office tag:ics)
+  device[site:lab] service[has_screenshot:true]
+  device[site:office tag:ics]
+
+> has_screenshot:true rfb disabled port:80,443
+  = has_screenshot:true rfb disabled port:80,443
+  device[rfb disabled] service[has_screenshot:true port:80,443]
+  device[disabled] service[has_screenshot:true rfb port:80,443]
+  device[rfb] service[has_screenshot:true disabled port:80,443]
+  service[has_screenshot:true rfb disabled port:80,443]
+
+> screenshot.label:ics
+  = screenshot.label:ics
+  service[screenshot.label:ics]
+
+> has_screenshot:true encrypted attention
+  = has_screenshot:true encrypted attention
+  device[encrypted attention] service[has_screenshot:true]
+  device[attention] service[has_screenshot:true encrypted]
+  device[encrypted] service[has_screenshot:true attention]
+  service[has_screenshot:true encrypted attention]
+
+# Queries that use the filters Shodan doesn't have.
+
+> vendor:acme -port:62078
+  = vendor:acme -port:62078
+  device[vendor:acme] no service[port:62078]
+
+> port:22,2222 net:192.0.2.0/24
+  = port:22,2222 net:192.0.2.0/24
+  service[port:22,2222] binding[net:192.0.2.0/24]
+
+> port:>1024,<6000 protocol:ssh
+  = port:>1024,<6000 protocol:ssh
+  service[port:>1024,<6000 protocol:ssh]
+
+> http.title:"login" has_screenshot:true
+  = http.title:login has_screenshot:true
+  service[http.title:login has_screenshot:true]
+
+> device.type:printer site:office first_seen:<7d
+  = device.type:printer site:office first_seen:<7d
+  device[device.type:printer site:office first_seen:<7d]
+
+> ssl.cert.expired:true OR (port:23 -tag:approved)
+  = ssl.cert.expired:true OR (port:23 -tag:approved)
+  service[ssl.cert.expired:true]
+  device[-tag:approved] service[port:23]
+
+> port:22 port:3389
+  = port:22 port:3389
+  service[port:22] service[port:3389]
+
+> port:443 product:nginx OR product:apache
+  = port:443 (product:nginx OR product:apache)
+  service[port:443 product:nginx]
+  service[port:443 product:apache]
+
+> port:443 -http.title:"login"
+  = port:443 -http.title:login
+  service[port:443 -http.title:login]
+
+> mdns.service:_ipp._tcp vlan:30
+  = mdns.service:_ipp._tcp vlan:30
+  service[mdns.service:_ipp._tcp] location[vlan:30]
+

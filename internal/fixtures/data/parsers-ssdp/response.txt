@@ -1,0 +1,9 @@
+HTTP/1.1 200 OK
+CACHE-CONTROL: max-age=1800
+DATE: Thu, 15 Jan 2026 10:00:00 GMT
+EXT:
+LOCATION: http://192.0.2.40:49152/description.xml
+SERVER: ExampleOS/1.0 UPnP/1.1 ExamplePlayer/2.0
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+USN: uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1
+

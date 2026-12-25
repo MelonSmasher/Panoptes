@@ -1,0 +1,64 @@
+{
+  "fixtures": [
+    {
+      "path": "v4_request.pcap",
+      "source": "synthetic",
+      "note": "a client takes an offer; the end of the frame is Ethernet padding"
+    },
+    {
+      "path": "v4_ack_relayed.pcap",
+      "source": "synthetic",
+      "note": "a server's answer through a relay, with the zero byte some servers put after a domain name"
+    },
+    {
+      "path": "v4_vlan_tags.pcap",
+      "source": "synthetic",
+      "note": "a request inside two VLAN tags"
+    },
+    {
+      "path": "v4_overload.pcap",
+      "source": "synthetic",
+      "note": "a server ran out of room, and its options go on in the file field and then in the server name field"
+    },
+    {
+      "path": "v4_split_option.pcap",
+      "source": "synthetic",
+      "note": "a vendor class of 301 bytes in two pieces, with another option in between"
+    },
+    {
+      "path": "v4_invalid_text.pcap",
+      "source": "synthetic",
+      "note": "a host name in Latin-1, which isn't valid UTF-8"
+    },
+    {
+      "path": "v4_cut_short.pcap",
+      "source": "synthetic",
+      "note": "a capture that stops inside the last option"
+    },
+    {
+      "path": "v6_request.pcap",
+      "source": "synthetic",
+      "note": "a client asks for an address and a prefix"
+    },
+    {
+      "path": "v6_renew.pcap",
+      "source": "synthetic",
+      "note": "a client asks to keep its address, heard straight from the client"
+    },
+    {
+      "path": "v6_renew_relayed.pcap",
+      "source": "synthetic",
+      "note": "the same message from the relay"
+    },
+    {
+      "path": "v6_reply_two_relays.pcap",
+      "source": "synthetic",
+      "note": "a server's answer inside two relays' messages; the inner one is the client's relay"
+    },
+    {
+      "path": "v6_cut_short.pcap",
+      "source": "synthetic",
+      "note": "a capture that stops inside the client's address"
+    }
+  ]
+}

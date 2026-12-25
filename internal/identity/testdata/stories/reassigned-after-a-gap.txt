@@ -1,0 +1,20 @@
+00:00  a host answers where no MAC can be known
+         device.new d1 at 192.0.2.1
+         enrich d1 in s1 (new_device): 192.0.2.1 gen 1
+00:30  and again
+01:30  the absence rules mark it stale
+05:00  much later, the address answers again
+         device.returned d1 at 192.0.2.1, last seen 00:30
+05:10  and an eye on the segment sees whose it is now
+         device.new d2 at 192.0.2.1
+         device.retired d1
+         enrich d2 in s1 (new_device): 192.0.2.1 gen 3
+
+Devices
+  d1  retired provisional  seen 00:00 to 05:00, alive 05:00  [] 
+  d2  active mac  seen 05:00 to 05:10, alive 05:10  [00:00:5e:00:53:0b] 
+Addresses
+  s1 192.0.2.1, generation 3, unclaimed answers: [0 30]
+    00:00 to 01:30 absent  d1   gen 1
+    05:00 to 05:10 retired  d1   gen 2
+    05:10 to -   d2 00:00:5e:00:53:0b  gen 3

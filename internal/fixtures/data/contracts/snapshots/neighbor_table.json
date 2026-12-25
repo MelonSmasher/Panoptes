@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000J",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003B",
+      "method": "METHOD_NEIGHBOR_TABLE",
+      "target": {
+        "interface": {
+          "name": "vlan30",
+          "addressSpaceId": "as-example"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "neighborTable": {
+      "rows": [
+        {
+          "ip": "wAACCg==",
+          "mac": "AgBeAAAK",
+          "state": "NEIGHBOR_STATE_REACHABLE",
+          "confirmedAt": "2026-01-15T09:59:50Z"
+        },
+        {
+          "ip": "wAACDA==",
+          "mac": "AgBeAAAM",
+          "state": "NEIGHBOR_STATE_STALE",
+          "confirmedAt": "2026-01-15T09:00:00Z"
+        },
+        {
+          "ip": "wAACDQ==",
+          "state": "NEIGHBOR_STATE_INCOMPLETE"
+        }
+      ]
+    }
+  }
+}

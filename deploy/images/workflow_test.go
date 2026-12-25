@@ -1,0 +1,64 @@
+package images_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var (
+	action    = regexp.MustCompile(`(?m)^\s*(?:- )?uses:\s*(\S+)(.*)$`)
+	pinned    = regexp.MustCompile(`^[\w.-]+/[\w./-]+@[0-9a-f]{40}$`)
+	workflows = "github*.yml"
+)
+
+// Actions run with a token that can put images on the registry, so a tag that somebody else can move isn't enough. And code from
+// elsewhere never runs with such a token, which is what pull_request_target would do.
+func TestActionsArePinned(t *testing.T) {
+	t.Parallel()
+	found, err := filepath.Glob(workflows)
+	if err != nil || len(found) == 0 {
+		t.Fatalf("found %q, %v", found, err)
+	}
+	for _, name := range found {
+		raw, err := os.ReadFile(name) //nolint:gosec // our own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := action.FindAllStringSubmatch(string(raw), -1)
+		if len(all) == 0 {
+			t.Errorf("%s uses no action, or this test can't read it any more", name)
+		}
+		for _, a := range all {
+			if !pinned.MatchString(a[1]) || !strings.Contains(a[2], "# v") {
+				t.Errorf("%s: %s has to be pinned by its commit, with its version in a comment", name, a[1])
+			}
+		}
+		if strings.Contains(string(raw), "pull_request_target") || !strings.Contains(string(raw), "\npermissions:\n  contents: read\n") {
+			t.Errorf("%s gives too much away by default", name)
+		}
+	}
+}
+
+// Each image of the bake file is built on GitHub too.
+func TestEveryImageIsPublished(t *testing.T) {
+	t.Parallel()
+	list := func(name, expr string) string {
+		t.Helper()
+		raw, err := os.ReadFile(name) //nolint:gosec // our own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := regexp.MustCompile(expr).FindStringSubmatch(string(raw))
+		if m == nil {
+			t.Fatalf("%s doesn't list the images", name)
+		}
+		return strings.ReplaceAll(m[1], " ", "")
+	}
+	bake, github := list("docker-bake.hcl", `variable "CMDS" \{ default = "([^"]+)"`), list("github.yml", `\n\s+image: \[([^\]]+)\]`)
+	if bake != github {
+		t.Errorf("the bake file has the images %s, and GitHub builds %s", bake, github)
+	}
+}

@@ -1,0 +1,77 @@
+{
+ "defaultAction": "SCMP_ACT_ERRNO",
+ "defaultErrnoRet": 1,
+ "archMap": [{"architecture": "SCMP_ARCH_X86_64", "subArchitectures": []}],
+ "syscalls": [
+  {
+   "names": [
+    "_llseek", "_newselect", "access", "alarm", "brk", "cachestat", "capget", "chdir", "clock_getres",
+    "clock_getres_time64", "clock_gettime", "clock_gettime64", "clock_nanosleep", "clock_nanosleep_time64",
+    "close", "close_range", "creat", "dup", "dup2", "dup3", "epoll_create", "epoll_create1", "epoll_ctl",
+    "epoll_pwait", "epoll_pwait2", "epoll_wait", "eventfd", "eventfd2", "execve", "execveat", "exit",
+    "exit_group", "faccessat", "faccessat2", "fadvise64", "fadvise64_64", "fchdir", "fcntl", "fcntl64",
+    "fdatasync", "fgetxattr", "flistxattr", "fork", "fstat", "fstat64", "fstatat64", "fstatfs", "fstatfs64",
+    "fsync", "ftruncate", "ftruncate64", "futex", "futex_requeue", "futex_time64", "futex_wait",
+    "futex_waitv", "futex_wake", "get_robust_list", "get_thread_area", "getcpu", "getcwd", "getdents",
+    "getdents64", "getegid", "getegid32", "geteuid", "geteuid32", "getgid", "getgid32", "getgroups",
+    "getgroups32", "getitimer", "getpgid", "getpgrp", "getpid", "getppid", "getpriority", "getrandom",
+    "getresgid", "getresgid32", "getresuid", "getresuid32", "getrlimit", "getrusage", "getsid", "gettid",
+    "gettimeofday", "getuid", "getuid32", "getxattr", "getxattrat", "ioctl", "ioprio_get", "kill",
+    "lgetxattr", "listxattr", "listxattrat", "llistxattr", "lseek", "lstat", "lstat64", "madvise",
+    "map_shadow_stack", "membarrier", "mincore", "mlock", "mlock2", "mprotect", "mremap",
+    "mseal", "msync", "munlock", "munlockall", "munmap", "nanosleep", "newfstatat", "open", "openat",
+    "openat2", "pause", "pidfd_open", "pidfd_send_signal", "pipe", "pipe2", "poll", "ppoll", "ppoll_time64",
+    "prctl", "pread64", "preadv", "preadv2", "pselect6", "pselect6_time64", "pwrite64",
+    "pwritev", "pwritev2", "read", "readahead", "readlink", "readlinkat", "readv", "recv", "rename",
+    "renameat", "renameat2", "restart_syscall", "rseq", "rt_sigaction", "rt_sigpending", "rt_sigprocmask",
+    "rt_sigqueueinfo", "rt_sigreturn", "rt_sigsuspend", "rt_sigtimedwait", "rt_sigtimedwait_time64",
+    "rt_tgsigqueueinfo", "sched_get_priority_max", "sched_get_priority_min", "sched_getaffinity",
+    "sched_getattr", "sched_getparam", "sched_getscheduler", "sched_rr_get_interval",
+    "sched_rr_get_interval_time64", "sched_setaffinity", "sched_yield", "select", "set_robust_list",
+    "set_thread_area", "set_tid_address", "setitimer", "setpriority", "setrlimit",
+    "sigaltstack", "sigprocmask", "sigreturn", "stat", "stat64", "statfs", "statfs64", "statx",
+    "sync_file_range", "sysinfo", "tgkill", "time", "timer_create", "timer_delete", "timer_getoverrun",
+    "timer_gettime", "timer_gettime64", "timer_settime", "timer_settime64", "times", "tkill", "ugetrlimit",
+    "umask", "uname", "unlink", "unlinkat", "vfork", "wait4", "waitid", "waitpid", "write", "writev"
+   ],
+   "action": "SCMP_ACT_ALLOW"
+  },
+  {
+   "names": [
+    "arch_prctl"
+   ],
+   "action": "SCMP_ACT_ALLOW"
+  },
+  {
+   "names": [
+    "prlimit64"
+   ],
+   "action": "SCMP_ACT_ALLOW",
+   "comment": "only its own limits, and not those of the reader, which reads the next picture too",
+   "args": [{"index": 0, "value": 0, "valueTwo": 0, "op": "SCMP_CMP_EQ"}]
+  },
+  {
+   "names": [
+    "mmap"
+   ],
+   "action": "SCMP_ACT_ALLOW",
+   "comment": "nothing shared: that's a way to write to files that the limit on their size doesn't cover",
+   "args": [{"index": 3, "value": 1, "valueTwo": 0, "op": "SCMP_CMP_MASKED_EQ"}]
+  },
+  {
+   "names": [
+    "clone3"
+   ],
+   "action": "SCMP_ACT_ERRNO",
+   "errnoRet": 38
+  },
+  {
+   "names": [
+    "clone"
+   ],
+   "action": "SCMP_ACT_ALLOW",
+   "comment": "processes and threads, and no namespaces",
+   "args": [{"index": 0, "value": 2114060288, "valueTwo": 0, "op": "SCMP_CMP_MASKED_EQ"}]
+  }
+ ]
+}

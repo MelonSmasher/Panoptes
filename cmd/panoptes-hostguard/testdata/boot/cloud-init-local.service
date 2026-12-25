@@ -1,0 +1,13 @@
+[Unit]
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target sysinit.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+
+[Install]
+WantedBy=multi-user.target

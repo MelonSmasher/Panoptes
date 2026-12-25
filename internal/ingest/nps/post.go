@@ -1,0 +1,201 @@
+// Package nps imports network authentication events independently of device sightings.
+package nps
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Post struct {
+	Oldest  time.Time
+	Gap     *Gap
+	Records []json.RawMessage
+}
+type Gap struct{ Since, Until time.Time }
+type Record struct {
+	Event                    int
+	Computer, HostSyntax     bool
+	Number                   int64
+	At                       time.Time
+	MAC, Port                string
+	SID, Account, Host       string
+	Policy, NAS, NASAddress  string
+	Authentication, Provider string
+}
+type Answer struct {
+	Accepted int `json:"accepted"`
+	Refused  int `json:"refused"`
+}
+
+var (
+	sid     = regexp.MustCompile(`^S-1-[0-9]{1,15}(-[0-9]{1,10}){1,15}$`)
+	mac     = regexp.MustCompile(`^[0-9a-fA-F]{12}$`)
+	host    = regexp.MustCompile(`(?i)^host/([a-z0-9_-]{1,63})(\.[a-z0-9_-]{1,63})*\.?$`)
+	compact = strings.NewReplacer(":", "", "-", "", ".", "")
+)
+
+func (r *Record) classify() (kind, key string) {
+	for _, s := range []string{r.Account, r.Host, r.Policy, r.NAS, r.NASAddress, r.Authentication, r.Provider, r.SID} {
+		if len(s) > 512 || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+			return "", ""
+		}
+	}
+	m := strings.ToLower(compact.Replace(r.MAC))
+	if !mac.MatchString(m) || m == "000000000000" || strings.ContainsRune("13579bdf", rune(m[1])) || (r.Port != "Ethernet" && r.Port != "Wi-Fi") {
+		return "", ""
+	}
+	r.MAC = m[0:2] + ":" + m[2:4] + ":" + m[4:6] + ":" + m[6:8] + ":" + m[8:10] + ":" + m[10:12]
+	if r.Event == 6273 {
+		match := host.FindStringSubmatch(r.Host)
+		if match == nil {
+			return "", ""
+		}
+		r.Account = match[1]
+		r.SID = ""
+		r.Policy = ""
+		return "hint", ""
+	}
+	if policy := []rune(r.Policy); len(policy) > 100 {
+		r.Policy = otherPolicy
+	}
+	r.Host = ""
+	r.Account = strings.TrimSpace(r.Account)
+	if r.Event != 6272 || !sid.MatchString(r.SID) || r.SID == "S-1-0-0" || strings.Contains(strings.ToLower(r.Provider), "radius") || strings.Contains(strings.ToLower(r.Provider), "proxy") || strings.HasPrefix(strings.ToLower(r.Account), "host/") {
+		return "", ""
+	}
+	local := r.Account[strings.LastIndexAny(r.Account, "\\/")+1:]
+	local, _, _ = strings.Cut(local, "@")
+	if local == "" || local == "-" || strings.EqualFold(local, "anonymous") || mac.MatchString(compact.Replace(local)) {
+		return "", ""
+	}
+	// Only a directory path needs the syntax of the outer name. Never
+	// let a supplied host name override a resolved domain account or UPN.
+	domain, name, qualified := strings.Cut(r.Account, "\\")
+	if strings.Contains(r.Account, "/") {
+		if qualified || strings.HasPrefix(r.Account, "/") || strings.Contains(r.Account, "//") || strings.Count(r.Account, "/") < 2 {
+			return "", ""
+		}
+		if r.Computer {
+			return "computer", r.SID
+		}
+		if r.HostSyntax {
+			r.Policy = ""
+			return "hint", ""
+		}
+		return "person", r.SID
+	} else if qualified {
+		if domain == "" || name == "" || strings.ContainsAny(name, "@\\") {
+			return "", ""
+		}
+	} else if user, realm, ok := strings.Cut(r.Account, "@"); !ok || user == "" || realm == "" || strings.Contains(realm, "@") {
+		return "", ""
+	}
+	if strings.HasSuffix(local, "$") {
+		return "computer", r.SID
+	}
+	return "person", r.SID
+}
+
+func Hash(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
+}
+
+var errBusy = errors.New("busy")
+var errSpan = errors.New("invalid log coverage")
+
+// CheckKey reserves an attempt before opening a transaction. It returns
+// nil to throttle a client, or a callback to record whether its key worked.
+type CheckKey func(hash, remote string) func(result error)
+
+var clock = time.Now
+
+func Handler(pool *pgxpool.Pool, check CheckKey, log *slog.Logger) http.HandlerFunc {
+	var mu sync.Mutex
+	seen := map[string]time.Time{}
+	refuse := func(r *http.Request, w http.ResponseWriter, status int, reason string) {
+		w.WriteHeader(status)
+		if log == nil {
+			return
+		}
+		t, from := clock().UTC(), r.RemoteAddr
+		if ap, err := netip.ParseAddrPort(from); err == nil {
+			from = ap.Addr().String()
+		}
+		if a, err := netip.ParseAddr(from); err == nil {
+			from = a.Unmap().String()
+			if a.Unmap().Is6() {
+				from = netip.PrefixFrom(a, 64).Masked().String()
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		maps.DeleteFunc(seen, func(_ string, v time.Time) bool { return t.Sub(v) >= time.Minute })
+		key := from
+		if seen[key].IsZero() && len(seen) >= 20 {
+			key = "*"
+		}
+		if !seen[key].IsZero() {
+			return
+		}
+		seen[key] = t
+		log.WarnContext(r.Context(), "network sign-in post refused", "reason", reason, "status", status, "from", from)
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || !strings.HasPrefix(token, "nps_") {
+			refuse(r, w, 401, "unknown key")
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			refuse(r, w, 413, "bad JSON")
+			return
+		}
+		var p Post
+		if json.Unmarshal(body, &p) != nil || len(p.Records) > 100 {
+			refuse(r, w, 400, "bad JSON")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
+		defer cancel()
+		hash := Hash(token)
+		report := check(hash, r.RemoteAddr)
+		if report == nil {
+			refuse(r, w, http.StatusTooManyRequests, "throttled")
+			return
+		}
+		a, err := Import(ctx, pool, hash, p, clock().UTC())
+		report(err)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			refuse(r, w, 401, "unknown key")
+		case errors.Is(err, errSpan):
+			refuse(r, w, 400, "coverage")
+		case errors.Is(err, errBusy):
+			refuse(r, w, 429, "throttled")
+		case err != nil:
+			refuse(r, w, 503, "database")
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(a)
+		}
+	}
+}

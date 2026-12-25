@@ -1,0 +1,640 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/query"
+	"github.com/melonsmasher/panoptes/internal/vulns"
+	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
+	"github.com/melonsmasher/panoptes/internal/vulns/feed"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
+)
+
+// maxAbout is how much of a CVE's description goes into a list, in characters.
+const maxAbout = 1000
+
+type vulnerabilityService struct{ *Server }
+
+// GetVulnerabilityOverview implements the service.
+func (s vulnerabilityService) GetVulnerabilityOverview(ctx context.Context, _ *connect.Request[apiv1.GetVulnerabilityOverviewRequest]) (*connect.Response[apiv1.GetVulnerabilityOverviewResponse], error) {
+	resp := &apiv1.GetVulnerabilityOverviewResponse{Attributions: feed.Attributions}
+	// The devices and services are those that a search finds: package indexer reads the same view.
+	err := s.pool.QueryRow(ctx, `
+		WITH bad AS (
+			SELECT DISTINCT h.device_id, m.cve_id, m.port, k.cve_id IS NOT NULL AS kev, c.severity = 'critical' AS critical
+			FROM vuln_matches m JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
+			JOIN active_services s USING (org_id, address_space_id, ip, transport, port)
+			JOIN service_holders h USING (org_id, address_space_id, ip, generation)
+			WHERE m.org_id = $1 AND m.confidence = 'likely' AND (c.severity = 'critical' OR k.cve_id IS NOT NULL)),
+		open AS (SELECT bad.* FROM bad JOIN devices d ON d.org_id = $1 AND d.device_id = bad.device_id AND d.status NOT IN ('retired', 'merged')
+			AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))
+			WHERE NOT `+vulns.Suppressed("$1", "bad.device_id", "bad.cve_id", "bad.port", "$2::timestamptz")+`)
+		SELECT (SELECT count(DISTINCT device_id) FROM open WHERE kev), (SELECT count(DISTINCT device_id) FROM open WHERE critical),
+			(SELECT count(*) FROM vuln_kev k WHERE NOT EXISTS (SELECT 1 FROM vuln_cve_products p WHERE p.cve_id = k.cve_id))`,
+		caller(ctx).orgID, s.now()).Scan(&resp.DevicesWithKev, &resp.DevicesWithCritical, &resp.KevWithoutCriteria)
+	if err != nil {
+		return nil, fmt.Errorf("counting vulnerabilities: %w", err)
+	}
+	today, until := query.SupportWindow(s.now())
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE ends < $2::text::date),
+			count(*) FILTER (WHERE regular BETWEEN $2::text::date AND $3::text::date),
+ count(*) FILTER (WHERE regular < $2::text::date AND ends >= $2::text::date)
+		FROM device_support s JOIN devices d USING (org_id, device_id)
+		WHERE s.org_id = $1 AND NOT s.probable AND d.status NOT IN ('retired', 'merged')
+			AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))`, caller(ctx).orgID, today, until).Scan(&resp.DevicesSupportEnded, &resp.DevicesSupportEnding, &resp.DevicesSupportPaid)
+	if err != nil {
+		return nil, fmt.Errorf("counting support dates: %w", err)
+	}
+	sources, err := catalog.Sources(ctx, s.pool)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range []string{catalog.NVD, catalog.Exploited, catalog.Scores, catalog.Support} {
+		if name == catalog.Support && sources[name].TriedAt.IsZero() && sources[name].AsOf.IsZero() {
+			continue
+		}
+		o := sources[name]
+		resp.Sources = append(resp.Sources, &apiv1.VulnerabilitySource{
+			Name: name, Version: o.Version, AsOf: timestamp(&o.AsOf), Records: uint32(o.Records), TriedAt: timestamp(&o.TriedAt), Problem: o.Error, //nolint:gosec // it's a count
+			Unread: uint32(len(o.Unread)), //nolint:gosec // it's a count
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ListDeviceVulnerabilities implements the service.
+func (s vulnerabilityService) ListDeviceVulnerabilities(ctx context.Context, req *connect.Request[apiv1.ListDeviceVulnerabilitiesRequest]) (*connect.Response[apiv1.ListDeviceVulnerabilitiesResponse], error) {
+	orgID := caller(ctx).orgID
+	id, err := resolve(ctx, s.pool, orgID, req.Msg.GetDeviceId())
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListDeviceVulnerabilitiesResponse{Attributions: feed.Attributions}
+	if resp.Suppressions, err = listSuppressions(ctx, s.pool, orgID, id, "", s.now()); err != nil {
+		return nil, err
+	}
+	var after *standing
+	if c := req.Msg.GetCursor(); c != "" {
+		if after, err = parseStanding(c); err != nil {
+			return nil, err
+		}
+	}
+	all, exploited, err := s.standings(ctx, orgID, id, resp.GetSuppressions())
+	if err != nil {
+		return nil, err
+	}
+	resp.Counts, resp.ExploitedPorts = &apiv1.VulnerabilityCounts{}, exploited
+	for _, v := range all {
+		switch {
+		case v.Likely > 0:
+			resp.Counts.Likely++
+		case v.Possible > 0:
+			resp.Counts.Possible++
+		default:
+			resp.Counts.Suppressed++
+		}
+	}
+	matches := maxMatches
+	if one := req.Msg.GetCveId(); one != "" {
+		all, matches = slices.DeleteFunc(all, func(v *standing) bool { return v.ID != one }), math.MaxInt32
+	} else {
+		all, resp.NextCursor = page(all, after)
+	}
+	if resp.Vulnerabilities, err = s.described(ctx, orgID, id, all, matches, resp.GetSuppressions()); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+const (
+	// maxVulnerabilities is how many a device's list has in one answer, and maxMatches how many matches of each.
+	maxVulnerabilities = 100
+	maxMatches         = 10
+)
+
+// standing is what decides where a vulnerability comes in a device's list.
+type standing struct {
+	ID       string  `json:"id"`
+	Severity string  `json:"severity"`
+	KEV      bool    `json:"kev"`
+	CVSS     float32 `json:"cvss"`
+	EPSS     float32 `json:"epss"`
+	// Likely, Possible and Suppressed are how many matches there are of each kind.
+	Likely     uint32 `json:"likely"`
+	Possible   uint32 `json:"possible"`
+	Suppressed uint32 `json:"suppressed"`
+	// open are the ports where nobody has suppressed it.
+	open []uint32
+}
+
+// urgent reports whether it's one that has to be in the first answer.
+func (v *standing) urgent() bool { return v.KEV && v.Likely+v.Possible > 0 }
+
+// mattersMore sorts a device's list.
+func mattersMore(a, b *standing) int {
+	part := func(v *standing) int {
+		switch {
+		case v.urgent():
+			return 0
+		case v.Likely > 0:
+			return 1
+		case v.Possible > 0:
+			return 2
+		}
+		return 3
+	}
+	first := func(yes bool) int {
+		if yes {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(cmp.Compare(part(a), part(b)), cmp.Compare(first(a.KEV), first(b.KEV)), cmp.Compare(first(a.Likely > 0), first(b.Likely > 0)),
+		cmp.Compare(slices.Index(severities, a.Severity), slices.Index(severities, b.Severity)),
+		cmp.Compare(b.CVSS, a.CVSS), cmp.Compare(b.EPSS, a.EPSS), cmp.Compare(b.ID, a.ID))
+}
+
+// page returns what goes into one answer of a sorted list, and the cursor for the next one. after is the last one
+// of the answer before. The list can have changed since, so it needn't be there any more.
+func page(all []*standing, after *standing) (some []*standing, next string) {
+	if after != nil {
+		at, found := slices.BinarySearchFunc(all, after, mattersMore)
+		if found {
+			at++
+		}
+		all = all[at:]
+	}
+	n := min(len(all), maxVulnerabilities)
+	for n < len(all) && all[n].urgent() {
+		n++
+	}
+	if n < len(all) {
+		next = all[n-1].cursor()
+	}
+	return all[:n], next
+}
+
+func (v *standing) cursor() string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "" // the database has no such numbers
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func parseStanding(cursor string) (*standing, error) {
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	v := &standing{}
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	if err != nil || v.ID == "" {
+		return nil, refuse(connect.CodeInvalidArgument, "the cursor isn't one from an answer before")
+	}
+	return v, nil
+}
+
+// matchesOf returns a query for a device's matches that also fit a condition about m. It has the parameters $1 to
+// $4: the organization, the device, and the CVEs that somebody has suppressed, with the ports, or 0 for every
+// port. hidden says that one of these is.
+// There can be hundreds of thousands, so it only has what tells them apart and what decides about their order, and
+// compares the CVEs by their bytes. By the rules of a language, that takes many times as long.
+func matchesOf(condition string) string {
+	return `
+	SELECT m.address_space_id, m.ip, m.transport, m.port, m.cve_id COLLATE "C" AS cve_id, m.confidence, m.cve_id IN (SELECT cve FROM unnest($3::text[], $4::integer[]) AS x (cve, port) WHERE port = 0)
+		OR (m.cve_id, m.port) IN (SELECT cve, port FROM unnest($3::text[], $4::integer[]) AS x (cve, port)) AS hidden
+	FROM (` + vulns.ServicesOf + `) o JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (o.address_space_id, o.ip, o.transport, o.port) AND ` + condition
+}
+
+// suppressedOf returns the last two of these.
+func suppressedOf(suppressions []*apiv1.Suppression) (cves []string, ports []int32) {
+	cves, ports = []string{}, []int32{}
+	for _, x := range suppressions {
+		cves, ports = append(cves, x.GetCveId()), append(ports, int32(x.GetPort())) //nolint:gosec // a port
+	}
+	return cves, ports
+}
+
+// standings returns all of a device's vulnerabilities in order, and the ports with a likely one that's exploited.
+func (s vulnerabilityService) standings(ctx context.Context, orgID, id string, suppressions []*apiv1.Suppression) (all []*standing, exploited []uint32, err error) {
+	cves, ports := suppressedOf(suppressions)
+	rows, _ := s.pool.Query(ctx, `
+		SELECT c.cve_id, c.severity, k.cve_id IS NOT NULL, coalesce(c.cvss, 0)::real, coalesce(e.score, 0)::real, g.likely, g.possible, g.suppressed, g.open, g.sure
+		FROM (SELECT cve_id, count(*) FILTER (WHERE NOT hidden AND confidence = 'likely') AS likely, count(*) FILTER (WHERE NOT hidden AND confidence <> 'likely') AS possible,
+				count(*) FILTER (WHERE hidden) AS suppressed, coalesce(array_agg(port) FILTER (WHERE NOT hidden), '{}') AS open,
+				coalesce(array_agg(port) FILTER (WHERE NOT hidden AND confidence = 'likely'), '{}') AS sure
+			FROM (`+matchesOf("true")+`) m GROUP BY cve_id) g
+		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)`, orgID, id, cves, ports)
+	all, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*standing, error) {
+		v := &standing{}
+		var sure []uint32
+		err := row.Scan(&v.ID, &v.Severity, &v.KEV, &v.CVSS, &v.EPSS, &v.Likely, &v.Possible, &v.Suppressed, &v.open, &sure)
+		slices.Sort(v.open)
+		if v.open = slices.Compact(v.open); v.KEV { // two addresses can have the same port
+			exploited = append(exploited, sure...)
+		}
+		return v, err
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("counting vulnerabilities: %w", err)
+	}
+	slices.SortFunc(all, mattersMore)
+	slices.Sort(exploited)
+	return all, slices.Compact(exploited), nil
+}
+
+// described returns what there is to say about some of a device's vulnerabilities, in the same order, with this many
+// matches of each at most.
+func (s vulnerabilityService) described(ctx context.Context, orgID, id string, some []*standing, most int, suppressions []*apiv1.Suppression) ([]*apiv1.DeviceVulnerability, error) {
+	ids := make([]string, len(some))
+	for i, v := range some {
+		ids[i] = v.ID
+	}
+	rows, _ := s.pool.Query(ctx, `
+		SELECT c.cve_id, c.severity, c.cvss_version, c.cvss, c.cvss_vector, e.score, e.percentile, k.name, k.added_on, k.due_on, k.action, k.ransomware,
+			left(c.description, $2), c.links, c.cwes, c.published_at, c.modified_at, c.configurations, c.vendor_configurations
+		FROM vuln_cves c LEFT JOIN vuln_epss e USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id) WHERE c.cve_id = ANY ($1)`, ids, maxAbout)
+	type said struct{ nvd, vendor []match.Configuration }
+	about := map[string]said{} // by CVE
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.DeviceVulnerability, error) {
+		v := &apiv1.DeviceVulnerability{}
+		var nvd, vendor []byte
+		var what said
+		var version, vector, name, action *string
+		var score *float32
+		var added, due *time.Time
+		var ransomware *bool
+		var published, modified time.Time
+		if err := row.Scan(&v.CveId, &v.Severity, &version, &score, &vector, &v.Epss, &v.EpssPercentile, &name, &added, &due, &action, &ransomware,
+			&v.Description, &v.Links, &v.Cwes, &published, &modified, &nvd, &vendor); err != nil {
+			return nil, err
+		}
+		if err := errors.Join(json.Unmarshal(nvd, &what.nvd), json.Unmarshal(vendor, &what.vendor)); err != nil {
+			return nil, err
+		}
+		about[v.GetCveId()] = what
+		if score != nil {
+			v.Cvss = &apiv1.Cvss{Version: *version, Score: *score, Vector: *vector}
+		}
+		if name != nil {
+			v.Exploited = &apiv1.Exploited{Name: *name, AddedOn: added.Format(time.DateOnly), Action: *action, Ransomware: *ransomware}
+			if due != nil {
+				v.Exploited.DueOn = due.Format(time.DateOnly)
+			}
+		}
+		v.PublishedAt, v.ModifiedAt = timestamp(&published), timestamp(&modified)
+		return v, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing vulnerabilities: %w", err)
+	}
+	byID := map[string]*apiv1.DeviceVulnerability{}
+	for _, v := range list {
+		byID[v.GetCveId()] = v
+	}
+
+	banners, err := s.bannersOf(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	cves, ports := suppressedOf(suppressions)
+	rows, _ = s.pool.Query(ctx, `
+		SELECT m.cve_id, a.address_space_id, a.name, host(m.ip), m.transport, m.port, s.product, s.version, m.confidence, m.caveats, m.platform,
+			m.cpe, m.criterion, m.first_matched_at, m.source
+		FROM (SELECT *, row_number() OVER (PARTITION BY cve_id ORDER BY hidden, confidence, ip, port, transport, address_space_id) AS n
+			FROM (`+matchesOf("m.cve_id = ANY ($5)")+`) m) w
+		JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port, m.cve_id) = (w.address_space_id, w.ip, w.transport, w.port, w.cve_id)
+		JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
+		JOIN address_spaces a ON a.org_id = m.org_id AND a.address_space_id = m.address_space_id
+		WHERE w.n <= $6 ORDER BY a.name, m.ip, m.port, m.transport`, orgID, id, cves, ports, ids, most) // likely comes before possible
+	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+		m := &apiv1.VulnerabilityMatch{AddressSpace: &apiv1.Named{}}
+		var cve, confidence, platform, source string
+		var caveats []string
+		var raw []byte
+		var first time.Time
+		if err := row.Scan(&cve, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Ip, &m.Transport, &m.Port, &m.Product, &m.Version, &confidence, &caveats, &platform,
+			&m.Cpe, &raw, &first, &source); err != nil {
+			return struct{}{}, err
+		}
+		var c match.Criterion
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return struct{}{}, err
+		}
+		m.Criterion, m.FirstMatchedAt = criterionText(c), timestamp(&first)
+		m.Evidence = vulns.Evidence(m.GetProduct(), m.GetVersion(), banners[bannerOf{m.GetAddressSpace().GetId(), m.GetIp(), m.GetTransport(), m.GetPort()}], m.GetCpe())
+		m.Confidence = apiv1.VulnerabilityConfidence_VULNERABILITY_CONFIDENCE_LIKELY
+		if confidence == string(match.Possible) {
+			m.Confidence = apiv1.VulnerabilityConfidence_VULNERABILITY_CONFIDENCE_POSSIBLE
+		}
+		m.Witness = witnesses[match.Source(source)]
+		m.NvdVersions = versionsOf(match.About(m.GetCpe(), about[cve].nvd))
+		m.VendorVersions = versionsOf(match.About(m.GetCpe(), about[cve].vendor))
+		for _, c := range caveats {
+			m.Caveats = append(m.Caveats, caveatText(match.Caveat(c)))
+		}
+		switch match.Platform(platform) {
+		case match.Confirmed:
+			m.Platform = apiv1.VulnerabilityPlatform_VULNERABILITY_PLATFORM_CONFIRMED
+		case match.Unconfirmed:
+			m.Platform = apiv1.VulnerabilityPlatform_VULNERABILITY_PLATFORM_UNCONFIRMED
+		}
+		for _, x := range suppressions {
+			if x.GetCveId() == cve && (x.GetPort() == 0 || x.GetPort() == m.GetPort()) {
+				m.SuppressionId = x.GetSuppressionId()
+				break
+			}
+		}
+		if v := byID[cve]; v != nil { // it's there unless it has just come in
+			v.Matches = append(v.Matches, m)
+		}
+		return struct{}{}, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing matches: %w", err)
+	}
+	list = list[:0]
+	for _, x := range some {
+		if v := byID[x.ID]; v != nil && len(v.GetMatches()) > 0 { // it's there unless it has just gone
+			v.MatchCounts = &apiv1.VulnerabilityCounts{Likely: x.Likely, Possible: x.Possible, Suppressed: x.Suppressed}
+			v.OpenPorts = x.open
+			list = append(list, v)
+		}
+	}
+	return list, nil
+}
+
+// bannerOf is the service that a banner is of.
+type bannerOf struct {
+	space, ip, transport string
+	port                 uint32
+}
+
+// bannersOf returns what each of a device's services says now.
+func (s vulnerabilityService) bannersOf(ctx context.Context, orgID, id string) (map[bannerOf]string, error) {
+	rows, _ := s.pool.Query(ctx, `
+		SELECT o.address_space_id, host(o.ip), o.transport, o.port, s.data FROM (`+vulns.ServicesOf+`) o
+		JOIN active_services s ON s.org_id = $1 AND (s.address_space_id, s.ip, s.transport, s.port) = (o.address_space_id, o.ip, o.transport, o.port)`, orgID, id)
+	banners := map[bannerOf]string{}
+	var p bannerOf
+	var data string
+	if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &data}, func() error {
+		banners[p] = data
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("listing banners: %w", err)
+	}
+	return banners, nil
+}
+
+var severities = []string{"critical", "high", "medium", "low", "unknown"}
+
+var witnesses = map[match.Source]apiv1.VulnerabilityWitness{
+	match.NVD: apiv1.VulnerabilityWitness_VULNERABILITY_WITNESS_NVD, match.Vendor: apiv1.VulnerabilityWitness_VULNERABILITY_WITNESS_VENDOR,
+	match.Both: apiv1.VulnerabilityWitness_VULNERABILITY_WITNESS_BOTH,
+}
+
+// maxVersions is how many ranges of versions a match lists. Some CVEs have one for each update.
+const maxVersions = 10
+
+func versionsOf(list []match.Criterion) []string {
+	var out []string
+	for _, c := range list {
+		if s := criterionText(c); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	if more := len(out) - maxVersions; more > 0 {
+		out = append(out[:maxVersions], fmt.Sprintf("%d more", more))
+	}
+	return out
+}
+
+// criterionText says which versions a criterion means.
+func criterionText(c match.Criterion) string {
+	var bounds []string
+	for _, b := range [][2]string{{"from ", c.StartIncluding}, {"after ", c.StartExcluding}, {"up to ", c.EndIncluding}, {"before ", c.EndExcluding}} {
+		if b[1] != "" {
+			bounds = append(bounds, b[0]+b[1])
+		}
+	}
+	name, err := cpe.Parse(c.Criteria)
+	switch {
+	case c.StartIncluding != "" && c.StartIncluding == c.EndIncluding:
+		return c.StartIncluding
+	case len(bounds) > 0:
+		return strings.Join(bounds, " ")
+	case err != nil:
+		return c.Criteria
+	case !name.HasVersion():
+		return "every version"
+	}
+	if start, ok := name.VersionPrefix(); ok {
+		return start + ".x"
+	}
+	if name.Update != cpe.Any && name.Update != cpe.NA {
+		return name.Version + " " + name.Update
+	}
+	return name.Version
+}
+
+func caveatText(c match.Caveat) string {
+	switch c {
+	case match.Packaged:
+		return "It comes with the system, and whoever makes that may have repaired it without changing the version."
+	case match.PartOfVersion:
+		return "The service only gives a part of its version, and not every version like that has it."
+	case match.Update:
+		return "It depends on an update or a service pack, which the version doesn't tell."
+	case match.Edition:
+		return "Only some editions have it."
+	case match.Unspecific:
+		return "The NVD doesn't say which versions have it."
+	case match.EveryVersion:
+		return "The NVD says that every version has it, so nobody has named one that repairs it."
+	case match.Conditional:
+		return "Only a part of the software has it, or only on some systems."
+	case match.Branches:
+		return "Only the newest repair is known. Older branches may have been repaired too."
+	case match.Unrepaired:
+		return "The vendor hasn't named a version that repairs it, and may not have said so if there's one now."
+	case match.Disputed:
+		return "The NVD and the vendor don't agree on whether this version has it."
+	case match.OtherNumbers:
+		return "Only a version of Apple's own package is named, and those have other numbers than CUPS itself."
+	}
+	return string(c)
+}
+
+// listSuppressions returns those of a device that count now: one, or all of them if one is empty.
+func listSuppressions(ctx context.Context, q db.Querier, orgID, deviceID, one string, now time.Time) ([]*apiv1.Suppression, error) {
+	rows, _ := q.Query(ctx, `
+		SELECT x.suppression_id, x.cve_id, coalesce(x.port, 0), x.reason, x.note, u.user_id, u.username, x.created_at, x.expires_at
+		FROM vuln_suppressions x JOIN users u ON u.org_id = x.org_id AND u.user_id = x.created_by
+		WHERE x.org_id = $1 AND x.ended_at IS NULL AND (x.expires_at IS NULL OR x.expires_at > $4) AND ($3 = '' OR x.suppression_id = $3)
+			AND (x.device_id = $2 OR x.device_id IN (SELECT old_device_id FROM device_aliases WHERE org_id = $1 AND new_device_id = $2))
+		ORDER BY x.cve_id, x.port NULLS FIRST, x.suppression_id`, orgID, deviceID, one, now)
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.Suppression, error) {
+		x := &apiv1.Suppression{By: &apiv1.Named{}, Reason: apiv1.SuppressionReason_SUPPRESSION_REASON_ACCEPTED}
+		var reason string
+		var created time.Time
+		var expires *time.Time
+		err := row.Scan(&x.SuppressionId, &x.CveId, &x.Port, &reason, &x.Note, &x.By.Id, &x.By.Name, &created, &expires)
+		if reason == vulns.FalsePositive {
+			x.Reason = apiv1.SuppressionReason_SUPPRESSION_REASON_FALSE_POSITIVE
+		}
+		x.CreatedAt, x.ExpiresAt = timestamp(&created), timestamp(expires)
+		return x, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing suppressions: %w", err)
+	}
+	return list, nil
+}
+
+// SuppressVulnerability implements the service.
+func (s vulnerabilityService) SuppressVulnerability(ctx context.Context, req *connect.Request[apiv1.SuppressVulnerabilityRequest]) (*connect.Response[apiv1.SuppressVulnerabilityResponse], error) {
+	r, who, now := req.Msg, caller(ctx), s.now()
+	reason := map[apiv1.SuppressionReason]string{
+		apiv1.SuppressionReason_SUPPRESSION_REASON_ACCEPTED: vulns.Accepted, apiv1.SuppressionReason_SUPPRESSION_REASON_FALSE_POSITIVE: vulns.FalsePositive,
+	}[r.GetReason()]
+	if reason == "" {
+		return nil, refuse(connect.CodeInvalidArgument, "say whether it's accepted or a false positive")
+	}
+	x := vulns.Suppression{OrgID: who.orgID, CVE: r.GetCveId(), Port: int(r.GetPort()), Reason: reason, Note: strings.ReplaceAll(r.GetNote(), "\r\n", "\n"), By: who.id}
+	if r.GetExpiresAt() != nil {
+		if r.GetExpiresAt().CheckValid() != nil {
+			return nil, refuse(connect.CodeInvalidArgument, "that's no time for it to expire")
+		}
+		x.Expires = r.GetExpiresAt().AsTime()
+	}
+	resp := &apiv1.SuppressVulnerabilityResponse{}
+	err := s.write(ctx, func(tx pgx.Tx) error {
+		device, err := resolve(ctx, tx, who.orgID, r.GetDeviceId())
+		if err != nil {
+			return err
+		}
+		x.DeviceID = device
+		id, err := vulns.Suppress(ctx, tx, x, now)
+		if err != nil {
+			return err
+		}
+		list, err := listSuppressions(ctx, tx, who.orgID, device, id, now)
+		if err != nil {
+			return err
+		}
+		if len(list) == 1 {
+			resp.Suppression = list[0]
+		}
+		name, err := deviceNamed(ctx, tx, who.orgID, device)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, logged{"device.vulnerability_suppressed", device, name, compare(nil, suppressionFacts(resp.GetSuppression()))})
+	})
+	var invalid *vulns.InvalidError
+	switch {
+	case errors.As(err, &invalid):
+		return nil, refuse(connect.CodeInvalidArgument, "%s", invalid.Problem)
+	case errors.Is(err, vulns.ErrNotFound):
+		return nil, refuse(connect.CodeNotFound, "there's no such device, or no such vulnerability")
+	case errors.Is(err, vulns.ErrSuppressed):
+		return nil, refuse(connect.CodeAlreadyExists, "%s is suppressed there already", x.CVE)
+	case err != nil:
+		return nil, err
+	}
+	s.log.InfoContext(ctx, "suppressed a vulnerability", "device", x.DeviceID, "cve", x.CVE, "port", x.Port, "reason", x.Reason, "by", who.id)
+	return connect.NewResponse(resp), nil
+}
+
+// UnsuppressVulnerability implements the service.
+func (s vulnerabilityService) UnsuppressVulnerability(ctx context.Context, req *connect.Request[apiv1.UnsuppressVulnerabilityRequest]) (*connect.Response[apiv1.UnsuppressVulnerabilityResponse], error) {
+	who, id := caller(ctx), req.Msg.GetSuppressionId()
+	err := s.write(ctx, func(tx pgx.Tx) error {
+		if err := vulns.Unsuppress(ctx, tx, who.orgID, id, s.now()); err != nil {
+			return err
+		}
+		var device, cve string
+		if err := tx.QueryRow(ctx, `SELECT coalesce(a.new_device_id, x.device_id), x.cve_id FROM vuln_suppressions x
+			LEFT JOIN device_aliases a ON a.org_id = x.org_id AND a.old_device_id = x.device_id WHERE x.org_id = $1 AND x.suppression_id = $2`, who.orgID, id).Scan(&device, &cve); err != nil {
+			return fmt.Errorf("looking up a suppression: %w", err)
+		}
+		name, err := deviceNamed(ctx, tx, who.orgID, device)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, logged{"device.vulnerability_unsuppressed", device, name, compare(nil, facts{"vulnerability": cve})})
+	})
+	if errors.Is(err, vulns.ErrNotFound) {
+		return nil, refuse(connect.CodeNotFound, "there's no such suppression, or it's over")
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.log.InfoContext(ctx, "took back a suppression", "suppression", id, "by", who.id)
+	return connect.NewResponse(&apiv1.UnsuppressVulnerabilityResponse{}), nil
+}
+
+// foundVuln is a vulnerability in an answer of the lookup API.
+type foundVuln struct {
+	ID string `json:"id"`
+	// KEV is whether it's known to be exploited.
+	KEV      bool   `json:"kev"`
+	Severity string `json:"severity"`
+	// Confidence is likely or possible.
+	Confidence string `json:"confidence"`
+	Ports      []int  `json:"ports"`
+}
+
+// addressVulns returns what the services at each holder's address have, without what's suppressed.
+// It's about the address as its holder has it, so nothing of an earlier holder is in there.
+func (s *Server) addressVulns(ctx context.Context, orgID string, holders []holder, ips []string) ([][]foundVuln, error) {
+	n := len(holders)
+	spaces, addresses, devices, generations := make([]string, n), make([]string, n), make([]string, n), make([]int64, n)
+	for i, h := range holders {
+		spaces[i], addresses[i], devices[i], generations[i] = h.space.ID, ips[h.request], h.deviceID, h.generation
+	}
+	rows, _ := s.pool.Query(ctx, `
+		SELECT w.n - 1, m.cve_id, k.cve_id IS NOT NULL, c.severity, min(m.confidence), array_agg(DISTINCT m.port ORDER BY m.port)
+		FROM unnest($2::text[], $3::text[], $4::text[], $5::bigint[]) WITH ORDINALITY w (space, ip, device, generation, n)
+		JOIN active_services s ON s.org_id = $1 AND s.address_space_id = w.space AND s.ip = w.ip::inet AND s.generation = w.generation
+		JOIN vuln_matches m ON (m.org_id, m.address_space_id, m.ip, m.transport, m.port) = (s.org_id, s.address_space_id, s.ip, s.transport, s.port)
+		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
+		WHERE NOT `+vulns.Suppressed("$1", "w.device", "m.cve_id", "m.port", "$6::timestamptz")+`
+		GROUP BY w.n, m.cve_id, k.cve_id, c.severity
+		ORDER BY w.n, k.cve_id IS NULL, array_position($7::text[], c.severity), c.severity, m.cve_id DESC`, // likely comes before possible
+		orgID, spaces, addresses, devices, generations, s.now(), severities)
+	out := make([][]foundVuln, n)
+	for i := range out {
+		out[i] = []foundVuln{}
+	}
+	_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+		var i int
+		var v foundVuln
+		if err := row.Scan(&i, &v.ID, &v.KEV, &v.Severity, &v.Confidence, &v.Ports); err != nil {
+			return struct{}{}, err
+		}
+		out[i] = append(out[i], v)
+		return struct{}{}, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("looking up vulnerabilities: %w", err)
+	}
+	return out, nil
+}

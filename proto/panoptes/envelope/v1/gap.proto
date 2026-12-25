@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/envelope/v1/passive.proto";
+import "panoptes/envelope/v1/snapshot.proto";
+
+// GapMarker says that an eye collected something that nobody will ever get, mostly because its
+// outbox was full and it had to throw it away. It's only about observations. A lost heartbeat or reply leaves no gap.
+//
+// Between lost_from and lost_to, silence from this eye means nothing: it's neither a miss
+// nor an expiry, for anything the eye watches. What did arrive from that time is still good
+// evidence of what was there.
+//
+// The eye puts the marker in the outbox in the same step that drops the data, and the
+// outbox's limits never drop a marker. Markers can overlap, because reporting a loss twice
+// does no harm and leaving one out does.
+message GapMarker {
+  GapReason reason = 1;
+
+  // The span of the lost data, by the times it was collected: from the earliest started_at
+  // or observed_at to the latest completed_at or observed_at. Both always set.
+  google.protobuf.Timestamp lost_from = 2;
+  google.protobuf.Timestamp lost_to = 3;
+
+  // What was lost, with one entry for each method or protocol. Never empty.
+  repeated GapLoss losses = 4;
+
+  // Snapshots that lost some chunks after others were already sent. They'll never be whole,
+  // so the reader can stop waiting for them. A snapshot that was lost entirely isn't here,
+  // because the reader never heard of it.
+  repeated string broken_snapshot_ids = 5;
+}
+
+enum GapReason {
+  GAP_REASON_UNSPECIFIED = 0;
+  // The outbox reached its size limit, and dropped its oldest data.
+  GAP_REASON_OUTBOX_SIZE = 1;
+  // Data waited in the outbox for longer than its age limit.
+  GAP_REASON_OUTBOX_AGE = 2;
+  // The eye doesn't know what it has lost, or whether it's anything. It was killed, or the power went, or
+  // it had to stop while its disk was full, or its outbox was damaged. So the marker is about everything
+  // that it can collect, from when it last knew that nothing was missing until it was started again, and
+  // the numbers of messages are zero.
+  GAP_REASON_INTERRUPTED = 3;
+}
+
+message GapLoss {
+  oneof source {
+    Method method = 1;
+    PassiveProtocol protocol = 2;
+  }
+  // How many messages were lost. For a method, that's chunks.
+  uint64 messages = 3;
+}

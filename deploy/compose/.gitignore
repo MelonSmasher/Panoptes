@@ -1,0 +1,8 @@
+# What setup.sh, backup.sh and restore.sh write for one installation. None of it belongs in the
+# repository.
+/.env
+/secrets
+/backups
+/replaced-*
+/.previous
+/.backup-mounts

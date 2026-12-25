@@ -1,0 +1,14 @@
+[Unit]
+DefaultDependencies=no
+Wants=cloud-init-local.service systemd-networkd-wait-online.service
+After=cloud-init-local.service systemd-networkd-wait-online.service
+Before=network-online.target systemd-user-sessions.service sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+
+[Install]
+WantedBy=multi-user.target

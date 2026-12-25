@@ -1,0 +1,814 @@
+# Numbers.
+
+> port:22
+  = port:22
+  service[port:22]
+
+> port:22,2222,22
+  = port:22,2222
+  service[port:22,2222]
+
+> port:0,65535
+  = port:0,65535
+  service[port:0,65535]
+
+> port:+22
+  = port:22
+  service[port:22]
+
+> port:"22"
+  = port:22
+  service[port:22]
+
+> port:65536
+  error 5-10 bad_value: port: takes a number from 0 to 65535, not "65536"
+
+> port:-1
+  error 5-7 bad_value: port: takes a number from 0 to 65535, not "-1"
+
+> port:ssh
+  error 5-8 bad_value: port: takes a number from 0 to 65535, not "ssh"
+
+> port:22-80
+  error 5-10 bad_value: port: takes a number from 0 to 65535, not "22-80"
+
+> port:22,ssh,telnet
+  error 8-11 bad_value: port: takes a number from 0 to 65535, not "ssh"
+  error 12-18 bad_value: port: takes a number from 0 to 65535, not "telnet"
+
+> port:99999999999999999999
+  error 5-25 bad_value: port: takes a number from 0 to 65535, not "99999999999999999999"
+
+# Comparisons.
+
+> port:>1024
+  = port:>1024
+  service[port:>1024]
+
+> port:>=1024,<=6000
+  = port:>=1024,<=6000
+  service[port:>=1024,<=6000]
+
+> port:>1024,>1024
+  = port:>1024
+  service[port:>1024]
+
+> port:>"1024"
+  = port:>1024
+  service[port:>1024]
+
+> port:>65536
+  error 5-11 bad_value: port: takes a number from 0 to 65535, not "65536"
+
+> port:>
+  error 0-6 bad_value: port: is missing a value
+
+> port:22,>8000
+  error 0-13 mixed_list: port: can't mix values and comparisons in one list (commas between values mean any of them, and between comparisons all of them)
+
+> port:>8000,22
+  error 0-13 mixed_list: port: can't mix values and comparisons in one list (commas between values mean any of them, and between comparisons all of them)
+
+> port:=22
+  error 5-8 bad_value: port: takes a number from 0 to 65535, not "=22"
+
+> vendor:>acme
+  error 0-12 no_comparison: vendor: can't be compared with < or > (if the value really starts with < or >, put it in quotes)
+
+> vendor:">acme"
+  = vendor:">acme"
+  device[vendor:">acme"]
+
+> ip:>192.0.2.1
+  error 0-13 no_comparison: ip: can't be compared with < or > (if the value really starts with < or >, put it in quotes)
+
+# Missing values.
+
+> port:
+  error 0-5 bad_value: port: is missing a value
+
+> port: 22
+  error 0-5 bad_value: port: is missing a value (leave out the space, or put the value in quotes)
+
+> port:22,
+  error 0-8 bad_value: port: is missing a value
+
+> port:22, 80
+  error 0-8 bad_value: port: is missing a value (leave out the space, or put the value in quotes)
+
+> port:,22
+  error 0-8 bad_value: port: is missing a value
+
+> port:""
+  error 5-7 bad_value: port: has an empty value
+
+> port:(22 OR 23)
+  error 0-5 bad_value: port: is missing a value (list the values with commas, like port:a,b)
+
+> (port:)
+  error 1-6 bad_value: port: is missing a value
+
+> tag:"" tag:" "
+  error 4-6 bad_value: tag: has an empty value
+  error 11-14 bad_value: tag: has an empty value
+
+# Fixed sets.
+
+> status:active,Stale
+  = status:active,stale
+  device[status:active,stale]
+
+> status:gone
+  error 7-11 bad_value: status: is one of active, stale, provisional, not "gone"
+
+> transport:sctp
+  error 10-14 bad_value: transport: is one of tcp, udp, not "sctp"
+
+> source:passive
+  = source:passive
+  service[source:passive]
+
+# Yes or no.
+
+> has_ipv6:true
+  = has_ipv6:true
+  device[has_ipv6:true]
+
+> has_ipv6:yes
+  error 9-12 bad_value: has_ipv6: takes true or false, not "yes"
+
+> new:true
+  = new:true
+  device[new:true]
+
+> -new:TRUE
+  = -new:true
+  device[-new:true]
+
+> new:false
+  = new:false
+  device[new:false]
+
+> new:true,false
+  = new:true,false
+  device[new:true,false]
+
+> new:<7d
+  error 0-7 no_comparison: new: can't be compared with < or > (if the value really starts with < or >, put it in quotes)
+
+> arrived:<24h
+  = arrived:<24h
+  device[arrived:<24h]
+
+> arrived:>=2026-12-04,<2026-12-05
+  = arrived:>=2026-12-04,<2026-12-05
+  device[arrived:>=2026-12-04,<2026-12-05]
+
+> -arrived:<7d
+  = -arrived:<7d
+  device[-arrived:<7d]
+
+> arrived:true
+  error 8-12 bad_value: arrived: takes a date such as >2026-12-01 or an age such as <7d, not "true"
+
+# Who made it, for sure or probably.
+
+> vendor.probably:"Corvid Networks"
+  = vendor.probably:"Corvid Networks"
+  device[vendor.probably:"Corvid Networks"]
+
+> vendor:corvid -vendor.probably:corvid
+  = vendor:corvid -vendor.probably:corvid
+  device[vendor:corvid -vendor.probably:corvid]
+
+> vendor.probably:<7d
+  error 0-19 no_comparison: vendor.probably: can't be compared with < or > (if the value really starts with < or >, put it in quotes)
+
+# Addresses.
+
+> ip:192.0.2.1
+  = ip:192.0.2.1
+  binding[ip:192.0.2.1]
+
+> ip:2001:db8::1,2001:DB8:0:0::2
+  = ip:2001:db8::1,2001:db8::2
+  binding[ip:2001:db8::1,2001:db8::2]
+
+> ip:::ffff:192.0.2.1
+  = ip:192.0.2.1
+  binding[ip:192.0.2.1]
+
+> ip:fe80::1%eth0
+  error 3-15 bad_value: ip: takes an address without an interface name; leave out "%eth0"
+
+> ip:192.0.2
+  error 3-10 bad_value: ip: takes an IP address, not "192.0.2"
+
+> ip:192.0.2.0/24
+  error 3-15 bad_value: ip: takes one address; for a range, use net:192.0.2.0/24
+
+> net:192.0.2.0/24
+  = net:192.0.2.0/24
+  binding[net:192.0.2.0/24]
+
+> net:192.0.2.77/24
+  = net:192.0.2.0/24
+  binding[net:192.0.2.0/24]
+
+> net:192.0.2.1
+  = net:192.0.2.1/32
+  binding[net:192.0.2.1/32]
+
+> net:2001:db8::/32
+  = net:2001:db8::/32
+  binding[net:2001:db8::/32]
+
+> net:::ffff:192.0.2.0/120
+  = net:192.0.2.0/24
+  binding[net:192.0.2.0/24]
+
+> net:192.0.2.0/33
+  error 4-16 bad_value: net: takes a range such as 192.0.2.0/24, not "192.0.2.0/33"
+
+> net:lan
+  error 4-7 bad_value: net: takes a range such as 192.0.2.0/24, not "lan"
+
+> mac:00:00:5e:00:53:01
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> mac:00-00-5E-00-53-01
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> mac:0000.5e00.5301
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> mac:00005E005301
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> mac:00:00:5e:00:53:01:02:03
+  error 4-27 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "00:00:5e:00:53:01:02:03"
+
+# Parts of hardware addresses. Without anything between the digits, four or five are the last ones.
+
+> mac:00:00:5e
+  = mac:00:00:5e
+  device[mac:00:00:5e]
+
+> mac:53:01
+  = mac:53:01
+  device[mac:53:01]
+
+> mac:53-01
+  = mac:53:01
+  device[mac:53:01]
+
+> mac:0000.5E
+  = mac:00:00:5e
+  device[mac:00:00:5e]
+
+> mac:5e00.5301
+  = mac:5e:00:53:01
+  device[mac:5e:00:53:01]
+
+> mac:5301
+  = mac:·53:01
+  device[mac:·53:01]
+
+> mac:05301
+  = mac:·0:53:01
+  device[mac:·0:53:01]
+
+> mac:00005e
+  = mac:00:00:5e
+  device[mac:00:00:5e]
+
+> mac:00005e0
+  = mac:00:00:5e:0
+  device[mac:00:00:5e:0]
+
+> mac:·00:53:01
+  = mac:·00:53:01
+  device[mac:·00:53:01]
+
+> mac:·0:53:01
+  = mac:·0:53:01
+  device[mac:·0:53:01]
+
+> mac:00:00:5e:0
+  = mac:00:00:5e:0
+  device[mac:00:00:5e:0]
+
+> mac:·005301
+  = mac:·00:53:01
+  device[mac:·00:53:01]
+
+> mac:·00:00:5e:00:53:01
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> mac:"53:01"
+  = mac:53:01
+  device[mac:53:01]
+
+> mac:53:01,00:53,00:00:5e:00:53:01
+  = mac:53:01,00:53,00:00:5e:00:53:01
+  device[mac:53:01,00:53,00:00:5e:00:53:01]
+
+> mac:53
+  error 4-6 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "53"
+
+> mac:530
+  error 4-7 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "530"
+
+> mac:5:01
+  error 4-8 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "5:01"
+
+> mac:0:53:01
+  error 4-11 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "0:53:01"
+
+> mac:5e00.530
+  error 4-12 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "5e00.530"
+
+> mac:53:0g
+  error 4-9 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "53:0g"
+
+> mac:00:00:5e:00:53:01 -mac:53:01
+  warning 22-32 never_matches: Nothing can match both mac:00:00:5e:00:53:01 and -mac:53:01, because they're about the same device
+  = mac:00:00:5e:00:53:01 -mac:53:01
+  device[mac:00:00:5e:00:53:01 -mac:53:01]
+
+> mac:00:00:5e:00:53:01 -mac:·53:01
+  warning 22-34 never_matches: Nothing can match both mac:00:00:5e:00:53:01 and -mac:·53:01, because they're about the same device
+  = mac:00:00:5e:00:53:01 -mac:·53:01
+  device[mac:00:00:5e:00:53:01 -mac:·53:01]
+
+> mac:00:00:5e:00:53:01 -mac:3:01
+  error 27-31 bad_value: mac: takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01, not "3:01"
+
+> mac:53:01 -mac:·53:01
+  = mac:53:01 -mac:·53:01
+  device[mac:53:01 -mac:·53:01]
+
+# Bare addresses become filters. A list of them has to be of one kind.
+
+> 192.0.2.1
+  = ip:192.0.2.1
+  the device at 192.0.2.1, if there's only one
+  binding[ip:192.0.2.1]
+
+> -192.0.2.1
+  = -ip:192.0.2.1
+  no binding[ip:192.0.2.1]
+
+> 2001:db8::1
+  = ip:2001:db8::1
+  the device at 2001:db8::1, if there's only one
+  binding[ip:2001:db8::1]
+
+> fe80::1%eth0
+  error 0-12 bad_value: ip: takes an address without an interface name; leave out "%eth0"
+
+> 198.51.100.0/24
+  = net:198.51.100.0/24
+  binding[net:198.51.100.0/24]
+
+> 2001:db8::/48
+  = net:2001:db8::/48
+  binding[net:2001:db8::/48]
+
+> 00:00:5E:00:53:01
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> 0000.5e00.5301
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> 00005e005301
+  = 00005e005301
+  device[00005e005301]
+
+> 192.0.2.1,192.0.2.2
+  = ip:192.0.2.1,192.0.2.2
+  binding[ip:192.0.2.1,192.0.2.2]
+
+> 192.0.2.1,198.51.100.0/24
+  = net:192.0.2.1/32,198.51.100.0/24
+  binding[net:192.0.2.1/32,198.51.100.0/24]
+
+> 192.0.2.1,00:00:5e:00:53:01
+  error 0-12 unknown_filter: There's no filter called "192.0.2.1,00" (to search for text with a colon in it, put it in quotes)
+
+> 192.0.2.1:8443
+  error 0-9 unknown_filter: There's no filter called "192.0.2.1" (for an address and a port, write ip:192.0.2.1 port:8443)
+
+> 192.0.2.1 OR 00:00:5e:00:53:01
+  = ip:192.0.2.1 OR mac:00:00:5e:00:53:01
+  binding[ip:192.0.2.1]
+  device[mac:00:00:5e:00:53:01]
+
+# A part of a hardware address needs a colon, or else it's a word.
+
+> 53:01
+  = mac:53:01
+  device[mac:53:01]
+
+> CA:FE
+  = mac:ca:fe
+  device[mac:ca:fe]
+
+> ·00:53:01
+  = mac:·00:53:01
+  device[mac:·00:53:01]
+
+> -53:01
+  = -mac:53:01
+  device[-mac:53:01]
+
+> "53:01"
+  = "53:01"
+  device["53:01"]
+
+> 53:01,00:5e
+  = mac:53:01,00:5e
+  device[mac:53:01,00:5e]
+
+> 53-01
+  = 53-01
+  device[53-01]
+
+> 53-01-02
+  = 53-01-02
+  device[53-01-02]
+
+> 5e00.5301
+  = 5e00.5301
+  device[5e00.5301]
+
+> cafe
+  = cafe
+  device[cafe]
+
+> ·5301
+  = ·5301
+  device[·5301]
+
+> 53:1
+  error 0-2 unknown_filter: There's no filter called "53" (to search for text with a colon in it, put it in quotes)
+
+> 53:01:0
+  = mac:53:01:0
+  device[mac:53:01:0]
+
+> 192.0.2.1,53:01
+  error 0-12 unknown_filter: There's no filter called "192.0.2.1,53" (to search for text with a colon in it, put it in quotes)
+
+# Names lose the dots around them.
+
+> hostname:nas
+  = hostname:nas
+  device[hostname:nas]
+
+> hostname:nas.example.com.
+  = hostname:nas.example.com
+  device[hostname:nas.example.com]
+
+> hostname:.example.com
+  = hostname:example.com
+  device[hostname:example.com]
+
+> hostname:.
+  error 9-10 bad_value: hostname: takes a name, not "."
+
+> domain:example.com
+  = hostname:example.com
+  device[hostname:example.com]
+
+# Parts of what people call a device. Quotes make them whole words, and have to stay.
+
+> name:fin
+  = name:fin
+  device[name:fin]
+
+> name:"fin"
+  = name:"fin"
+  device[name:"fin"]
+
+> name:Fin,"core 1",nb-fin
+  = name:Fin,"core 1",nb-fin
+  device[name:Fin,"core 1",nb-fin]
+
+> name:AT&T
+  = name:AT&T
+  device[name:AT&T]
+
+> name:"AT&T"
+  = name:"AT&T"
+  device[name:"AT&T"]
+
+> name:n
+  = name:n
+  device[name:n]
+
+> name:ance
+  = name:ance
+  device[name:ance]
+
+> name:web*
+  warning 5-9 wildcard: * isn't a wildcard, so it's taken as it is (words and domains already match without one)
+  = name:web*
+  device[name:web*]
+
+> name:***
+  error 5-8 bad_value: "***" has no letters or digits to search for
+
+> name:""
+  error 5-7 bad_value: name: has an empty value
+
+> name:<3
+  error 0-7 no_comparison: name: can't be compared with < or > (if the value really starts with < or >, put it in quotes)
+
+> name:fin name:042
+  = name:fin name:042
+  device[name:fin name:042]
+
+> name:fin -name:"fin"
+  = name:fin -name:"fin"
+  device[name:fin -name:"fin"]
+
+> hostname:nas -name:nas
+  = hostname:nas -name:nas
+  device[hostname:nas -name:nas]
+
+> name:nas.example.com
+  = name:nas.example.com
+  device[name:nas.example.com]
+
+> note:spare
+  = note:spare
+  device[note:spare]
+
+> note:sp
+  = note:sp
+  device[note:sp]
+
+> note:"spare parts"
+  = note:"spare parts"
+  device[note:"spare parts"]
+
+> -note:broken
+  = -note:broken
+  device[-note:broken]
+
+> service.text:openssh -port:22
+  = service.text:openssh -port:22
+  service[service.text:openssh -port:22]
+
+> service.text:"remote desktop"
+  = service.text:"remote desktop"
+  service[service.text:"remote desktop"]
+
+> -service.text:ssh
+  = -service.text:ssh
+  no service[service.text:ssh]
+
+# Lists of text.
+
+> vendor:acme,"Example, Inc","acme"
+  = vendor:acme,"Example, Inc"
+  device[vendor:acme,"Example, Inc"]
+
+> vendor:"***"
+  error 7-12 bad_value: "***" has no letters or digits to search for
+
+> tag:***
+  warning 4-7 wildcard: * isn't a wildcard, so it's taken as it is (words and domains already match without one)
+  = tag:"***"
+  device[tag:"***"]
+
+> http.title:x
+  error 0-10 not_available: http.title: isn't available yet; it comes with service probing (phase 5)
+
+# A value with commas of its own isn't split unless part of it is quoted.
+
+> dhcp.fingerprint:1,3,6,15
+  = dhcp.fingerprint:"1,3,6,15"
+  device[dhcp.fingerprint:"1,3,6,15"]
+
+> dhcp.fingerprint:"1,3,6","1,3"
+  = dhcp.fingerprint:"1,3,6","1,3"
+  device[dhcp.fingerprint:"1,3,6","1,3"]
+
+> dhcp.fingerprint:"1","3"
+  = dhcp.fingerprint:"1","3"
+  device[dhcp.fingerprint:"1","3"]
+
+# Times.
+
+> last_seen:>2026-12-01
+  = last_seen:>2026-12-01
+  device[last_seen:>2026-12-01]
+
+> last_seen:2026-12-01
+  = last_seen:2026-12-01
+  device[last_seen:2026-12-01]
+
+> first_seen:<24h
+  = first_seen:<24h
+  device[first_seen:<24h]
+
+> first_seen:>7d,<=4w
+  = first_seen:>7d,<=4w
+  device[first_seen:>7d,<=4w]
+
+> first_seen:<90m
+  = first_seen:<90m
+  device[first_seen:<90m]
+
+> first_seen:2026-12-01T08:30
+  = first_seen:2026-12-01T08:30Z
+  device[first_seen:2026-12-01T08:30Z]
+
+> first_seen:>=2026-12-01T08:30:15+02:00
+  = first_seen:>=2026-12-01T06:30:15Z
+  device[first_seen:>=2026-12-01T06:30:15Z]
+
+> first_seen:<2026-12-01t08:30:15.250z
+  = first_seen:<2026-12-01T08:30:15.250Z
+  device[first_seen:<2026-12-01T08:30:15.250Z]
+
+> first_seen:<2026-12-01T08:30:15.0004Z
+  = first_seen:<2026-12-01T08:30:15Z
+  device[first_seen:<2026-12-01T08:30:15Z]
+
+> first_seen:7d
+  error 11-13 bad_value: first_seen: needs < or > before an age, such as <7d
+
+> first_seen:<7D
+  error 11-14 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "7D"
+
+> first_seen:<7
+  error 11-13 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "7"
+
+> first_seen:<-7d
+  error 11-15 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "-7d"
+
+> first_seen:<36500d
+  = first_seen:<36500d
+  device[first_seen:<36500d]
+
+> first_seen:<36501d
+  error 11-18 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "36501d"
+
+> first_seen:>2026-13-01
+  error 11-22 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "2026-13-01"
+
+> first_seen:>1969-12-31
+  error 11-22 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "1969-12-31"
+
+> first_seen:01/12/2026
+  error 11-21 bad_value: first_seen: takes a date such as >2026-12-01 or an age such as <7d, not "01/12/2026"
+
+> before:2026-12-01
+  = last_seen:<2026-12-01
+  device[last_seen:<2026-12-01]
+
+> after:2026-12-01
+  = last_seen:>2026-12-01
+  device[last_seen:>2026-12-01]
+
+> after:01/12/2026
+  = last_seen:>2026-12-01
+  device[last_seen:>2026-12-01]
+
+> -after:2026-12-01
+  = -last_seen:>2026-12-01
+  device[-last_seen:>2026-12-01]
+
+> before:7d
+  error 0-9 bad_value: before: takes one date, such as before:2026-12-01 (for an age, use last_seen:<7d)
+
+> before:>2026-12-01
+  error 0-18 bad_value: before: takes one date, such as before:2026-12-01 (for an age, use last_seen:<7d)
+
+> before:2026-12-01,2026-12-02
+  error 0-28 bad_value: before: takes one date, such as before:2026-12-01 (for an age, use last_seen:<7d)
+
+# Other names for filters.
+
+> shodan.module:ssh
+  = protocol:ssh
+  service[protocol:ssh]
+
+> upnp.st:MediaRenderer
+  = upnp.nt:MediaRenderer
+  service[upnp.nt:MediaRenderer]
+
+# Times that are still to come. An age is how far ahead they are.
+
+> ssl.cert.expires:<30d
+  = ssl.cert.expires:<30d
+  service[ssl.cert.expires:<30d]
+
+> ssl.cert.expires:<=30d
+  = ssl.cert.expires:<=30d
+  service[ssl.cert.expires:<=30d]
+
+> ssl.cert.expires:>0d,<=2w
+  = ssl.cert.expires:>0d,<=2w
+  service[ssl.cert.expires:>0d,<=2w]
+
+> ssl.cert.expires:>=1w
+  = ssl.cert.expires:>=1w
+  service[ssl.cert.expires:>=1w]
+
+> -ssl.cert.expires:<30d
+  = -ssl.cert.expires:<30d
+  no service[ssl.cert.expires:<30d]
+
+> ssl.cert.expires:>2027-01-01
+  = ssl.cert.expires:>2027-01-01
+  service[ssl.cert.expires:>2027-01-01]
+
+> ssl.cert.expires:30d
+  error 17-20 bad_value: ssl.cert.expires: needs < or > before an age, such as <30d
+
+> service.first_seen:<7d
+  = service.first_seen:<7d
+  service[service.first_seen:<7d]
+
+> port:443 service.first_seen:>=2026-12-01,<2026-12-08
+  = port:443 service.first_seen:>=2026-12-01,<2026-12-08
+  service[port:443 service.first_seen:>=2026-12-01,<2026-12-08]
+
+# Old encryption. A server can take several versions, and does one thing about signing.
+
+> ssh.weak:3des-cbc
+  = ssh.weak:3des-cbc
+  service[ssh.weak:3des-cbc]
+
+> ssh.weak:"ssh-dss" product:openssh
+  = ssh.weak:ssh-dss product:openssh
+  service[ssh.weak:ssh-dss product:openssh]
+
+> smb.version:1 -smb.version:3.0.2
+  = smb.version:1 -smb.version:3.0.2
+  service[smb.version:1 -smb.version:3.0.2]
+
+> smb.signing:optional,off
+  = smb.signing:optional,off
+  service[smb.signing:optional,off]
+
+> smb.signing:sometimes
+  error 12-21 bad_value: smb.signing: is one of required, optional, off, not "sometimes"
+
+# The application behind a web server.
+
+> app:nextcloud
+  = app:nextcloud
+  service[app:nextcloud]
+
+> app:"proxmox ve" product:nginx
+  = app:"proxmox ve" product:nginx
+  service[app:"proxmox ve" product:nginx]
+
+> app:grafana -app.version:13.4.1
+  = app:grafana -app.version:13.4.1
+  service[app:grafana -app.version:13.4.1]
+
+# What a device says of itself.
+
+> self.model:"play:3" self.maker:sonos
+  = self.model:play:3 self.maker:sonos
+  service[self.model:play:3 self.maker:sonos]
+
+> serial:00005EFFFE005301
+  = self.serial:00005EFFFE005301
+  service[self.serial:00005EFFFE005301]
+
+> self.firmware:7.5.*
+  warning 14-19 wildcard: * isn't a wildcard, so it's taken as it is (words and domains already match without one)
+  = self.firmware:"7.5.*"
+  service[self.firmware:"7.5.*"]
+
+# Virtual machines.
+
+> virtual:yes
+  = virtual:yes
+  device[virtual:yes]
+
+> virtual:vmware,proxmox os:linux
+  = virtual:vmware,proxmox os:linux
+  device[virtual:vmware,proxmox os:linux]
+
+> -virtual:yes
+  = -virtual:yes
+  device[-virtual:yes]
+
+> virtual:toaster
+  error 8-15 bad_value: virtual: is one of yes, no, bhyve, hyper-v, kvm, nutanix, parallels, proxmox, virtualbox, vmware, xen, not "toaster"
+

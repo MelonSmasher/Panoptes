@@ -1,0 +1,476 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/envelope/v1/link.proto";
+
+// The rows of the snmp_* methods: the tables of an infrastructure device, decoded but not
+// interpreted. The eye doesn't decide which ports are uplinks, or which MACs matter.
+//
+// Every snapshot stands on its own, so a table that's needed to read another one, such as
+// the map from bridge ports to interfaces, is sent in each snapshot that needs it.
+//
+// When a device doesn't have a table, its list is empty and the header has an error with
+// SNAPSHOT_ERROR_CODE_UNSUPPORTED and the table's MIB name as its subject. That's how "it
+// has no LAGs" differs from "it can't say". If another table held the same rows, there's no
+// error. A snapshot can be complete with such errors in it.
+//
+// These rows cover the standard MIBs. Devices that keep the same facts in vendor tables
+// should fill in the same rows; what those tables add takes new fields and enum values.
+//
+// "ifIndex" is the device's own interface number. It can change when the device restarts, so
+// only use it to match rows from the same device and around the same time.
+
+// SnmpSystemRows is the system group. It has one row, so its columns are fields here.
+message SnmpSystemRows {
+  optional string sys_descr = 1;
+  // Dotted numbers with no leading dot, such as 1.3.6.1.4.1.32473.1.
+  optional string sys_object_id = 2;
+  optional string sys_name = 3;
+  // Where the device is and who looks after it, as its administrator typed them in.
+  optional string sys_location = 4;
+  optional string sys_contact = 5;
+  // What the device is made of. That hardly ever changes, so the eye only asks about once a day. If
+  // there are none, it hasn't asked this time, or the device can't say. It doesn't mean that what was
+  // there before is gone.
+  repeated PhysicalUnitRow units = 6;
+}
+
+// SnmpEngine is the part of a device that speaks SNMPv3.
+message SnmpEngine {
+  // 5 to 32 bytes.
+  bytes id = 1;
+  uint32 boots = 2;
+  uint32 seconds = 3;
+}
+
+// EngineDiscoveryRows are the addresses of a range that answered in SNMPv3.
+message EngineDiscoveryRows {
+  repeated EngineDiscoveryRow rows = 1;
+}
+
+// EngineDiscoveryRow is an answer that nobody has signed: whoever is at the address can say anything. It's a reason to
+// look closer, and none to believe that a device is one or another.
+message EngineDiscoveryRow {
+  bytes ip = 1;
+  SnmpEngine engine = 2;
+  google.protobuf.Timestamp answered_at = 3;
+}
+
+// PhysicalUnitRow is a part of a device that can have a serial number, from entPhysicalTable: the
+// chassis of each switch in a stack, or a line card. What has no number, such as a fan or a slot, is
+// left out, and so are parts beyond the first few hundred.
+//
+// The texts are as the device has them. Many leave some out, or have words such as "N/A" there.
+message PhysicalUnitRow {
+  // The device's own number for it, which can change when the device restarts.
+  uint32 index = 1;
+  PhysicalClass class = 2;
+  // The unit that it's in, by index, if that's in the list. The slots in between aren't.
+  optional uint32 contained_in = 3;
+  optional string name = 4;
+  optional string description = 5;
+  optional string model = 6;
+  optional string serial_number = 7;
+  // The versions of what runs on it, and of what starts that.
+  optional string software_version = 8;
+  optional string firmware_version = 9;
+}
+
+// The numbers are those of IANAPhysicalClass. It has some more, for parts that aren't in the list.
+enum PhysicalClass {
+  PHYSICAL_CLASS_UNSPECIFIED = 0;
+  // What holds everything else. Each switch of a stack has one.
+  PHYSICAL_CLASS_CHASSIS = 3;
+  // A line card, a supervisor, a transceiver, and with some devices the only thing there is.
+  PHYSICAL_CLASS_MODULE = 9;
+  // Several chassis that work as one device.
+  PHYSICAL_CLASS_STACK = 11;
+}
+
+// SnmpInterfacesRows are a device's interfaces, how they stack, and the VLANs on its ports.
+//
+// A snapshot of them is complete if hosts can be placed on ports with it. Some things needn't be
+// there for that: aliases, speeds, MTUs, states, VLANs and MLAGs. If the device couldn't be asked for
+// those, the header has an error about the table, other than SNAPSHOT_ERROR_CODE_UNSUPPORTED. Then
+// it isn't known what's missing, which doesn't mean that it's gone.
+//
+// The clock, the last changes and the duplex modes are only read if the device has time for that.
+// There's no error if they're missing.
+message SnmpInterfacesRows {
+  repeated InterfaceRow interfaces = 1;
+  repeated InterfaceStackRow stack = 2;
+  repeated LagMemberRow lag_members = 3;
+  // Most devices list the ports of a VLAN by bridge port, so this map is needed to place them.
+  repeated BridgePortRow bridge_ports = 4;
+  repeated VlanRow vlans = 5;
+  // Two switches can share a LAG, so that the device on it has a link to each of them. They
+  // then both have its addresses in their forwarding tables, on the ports listed here.
+  //
+  // Both are empty for a device without such ports, and for one that can't say. Few devices
+  // have them, so there's no error that tells the two apart.
+  repeated MlagPortRow mlag_ports = 6;
+  repeated MlagPeerRow mlag_peers = 7;
+  // The device's own clock, which InterfaceRow.last_change goes by.
+  //
+  // up_time is sysUpTime: hundredths of a second since the part of the device started that answers SNMP.
+  // That's when the device did, or later. It starts over after 497 days.
+  optional uint32 up_time = 8;
+  // How long after the start of the run the device said so, in milliseconds.
+  optional uint32 up_time_read_after = 9;
+  // snmpEngineTime: the same in seconds, without starting over. Some devices count it from another
+  // moment, so it's only good for telling how often up_time has started over, if the two agree.
+  optional uint32 engine_time = 10;
+  // The bridge's own address, dot1dBaseBridgeAddress. Some switches say no address of any port, and then it's all that
+  // tells one from another. Unset if the device doesn't say.
+  optional bytes base_mac = 11;
+}
+
+// InterfaceRow is a row of ifTable, joined with the same interface's row of ifXTable.
+message InterfaceRow {
+  uint32 if_index = 1;
+  optional string if_name = 2;
+  optional string if_descr = 3;
+  // Set by the device's administrator.
+  optional string if_alias = 4;
+  // An IANAifType number, such as 6 for Ethernet and 161 for a LAG.
+  optional uint32 if_type = 5;
+  // Unset for an interface without a 6-byte address.
+  optional bytes mac = 6;
+  optional InterfaceAdminStatus admin_status = 7;
+  optional InterfaceOperStatus oper_status = 8;
+  // Bits per second, from ifHighSpeed where the device has it.
+  optional uint64 speed_bps = 9;
+  optional uint32 mtu = 10;
+  // ifLastChange: what up_time was when the interface came into the state that it's in. 0
+  // means that it was in it from the start, or that the device doesn't keep track: some have 0 for
+  // every interface.
+  optional uint32 last_change = 11;
+  // Unset if the device doesn't have it. Most say UNKNOWN for a port that's down.
+  optional InterfaceDuplex duplex = 12;
+}
+
+// The numbers are those of dot3StatsDuplexStatus in EtherLike-MIB.
+enum InterfaceDuplex {
+  INTERFACE_DUPLEX_UNSPECIFIED = 0;
+  INTERFACE_DUPLEX_UNKNOWN = 1;
+  INTERFACE_DUPLEX_HALF = 2;
+  INTERFACE_DUPLEX_FULL = 3;
+}
+
+// The numbers are IF-MIB's.
+enum InterfaceAdminStatus {
+  INTERFACE_ADMIN_STATUS_UNSPECIFIED = 0;
+  INTERFACE_ADMIN_STATUS_UP = 1;
+  INTERFACE_ADMIN_STATUS_DOWN = 2;
+  INTERFACE_ADMIN_STATUS_TESTING = 3;
+}
+
+// The numbers are IF-MIB's.
+enum InterfaceOperStatus {
+  INTERFACE_OPER_STATUS_UNSPECIFIED = 0;
+  INTERFACE_OPER_STATUS_UP = 1;
+  INTERFACE_OPER_STATUS_DOWN = 2;
+  INTERFACE_OPER_STATUS_TESTING = 3;
+  INTERFACE_OPER_STATUS_UNKNOWN = 4;
+  INTERFACE_OPER_STATUS_DORMANT = 5;
+  INTERFACE_OPER_STATUS_NOT_PRESENT = 6;
+  INTERFACE_OPER_STATUS_LOWER_LAYER_DOWN = 7;
+}
+
+// InterfaceStackRow says that one interface runs on top of another, from ifStackTable. The
+// table marks the top and bottom of a stack with ifIndex 0; those rows are left out.
+message InterfaceStackRow {
+  uint32 higher_if_index = 1;
+  uint32 lower_if_index = 2;
+}
+
+// LagMemberRow is a port that is attached to a LAG. A port that isn't has no row.
+message LagMemberRow {
+  uint32 port_if_index = 1;
+  uint32 lag_if_index = 2;
+}
+
+// BridgePortRow maps a bridge port number, which forwarding and VLAN tables use, to an
+// interface. The two numbers are often the same, and that can't be relied on.
+message BridgePortRow {
+  uint32 bridge_port = 1;
+  uint32 if_index = 2;
+  // The VLAN that untagged frames arriving on the port join. Only snmp_interfaces reads it,
+  // so it's always unset in snmp_fdb.
+  optional uint32 pvid = 3;
+}
+
+message VlanRow {
+  uint32 vlan_id = 1;
+  optional string name = 2;
+  // Unset when the device didn't say which ports carry the VLAN. Set and empty when none do.
+  VlanPorts ports = 3;
+}
+
+// VlanPorts are the ports that send a VLAN's frames. The standard tables list them by bridge
+// port, and some vendors' by ifIndex. A port is in one kind of list or the other, never in
+// both, so a reader needs all of them.
+message VlanPorts {
+  // Every port that carries the VLAN, tagged or not.
+  repeated uint32 egress_bridge_ports = 1;
+  // The ones among them that send it untagged.
+  repeated uint32 untagged_bridge_ports = 2;
+  // The same two lists, for ports that the device lists by ifIndex.
+  repeated uint32 egress_if_indexes = 3;
+  repeated uint32 untagged_if_indexes = 4;
+}
+
+// MlagPortRow is a port, or a LAG, that belongs to an MLAG: a LAG across two switches.
+message MlagPortRow {
+  // For a LAG, the same ifIndex as LagMemberRow.lag_if_index.
+  uint32 if_index = 1;
+  // The other switch has the same number on its side.
+  uint32 mlag_id = 2;
+  // Which of the device's MLAG peers has the other side, by MlagPeerRow.name.
+  optional string peer_name = 3;
+}
+
+// MlagPeerRow is a switch that shares MLAGs with the device.
+message MlagPeerRow {
+  // What the device calls it. That needn't be its own name.
+  string name = 1;
+  // Its address on the link between the two.
+  optional bytes ip = 2;
+}
+
+// SnmpFdbRows is a switch's forwarding table: which port it last saw each MAC on.
+message SnmpFdbRows {
+  repeated FdbRow entries = 1;
+  // Which VLANs use each FDB ID. Empty when the table has no FDB IDs.
+  repeated FdbVlanRow vlans = 2;
+  repeated BridgePortRow bridge_ports = 3;
+  // Where the entries came from.
+  FdbTable table = 4;
+  // How long the switch keeps an entry it hasn't seen traffic for.
+  optional uint32 aging_time_seconds = 5;
+}
+
+// FdbRow is one entry. Entries of every status are sent; the reader drops the ones it
+// doesn't want.
+message FdbRow {
+  bytes mac = 1;
+  // The switch's number for the set of addresses this entry belongs to. Look it up in
+  // SnmpFdbRows.vlans. If several VLANs share it, the entry's VLAN can't be known.
+  optional uint32 fdb_id = 2;
+  // Set only when the walk itself says which VLAN it is: the target's context is a VLAN, or
+  // the table is keyed by VLAN, as FDB_TABLE_EXTREME is.
+  optional uint32 vlan_id = 3;
+  // 0 is the switch saying that it knows the address and not the port.
+  optional uint32 bridge_port = 4;
+  // Many switches leave it out.
+  optional FdbStatus status = 5;
+}
+
+// The numbers are BRIDGE-MIB's.
+enum FdbStatus {
+  FDB_STATUS_UNSPECIFIED = 0;
+  FDB_STATUS_OTHER = 1;
+  // Aged out, and about to be removed.
+  FDB_STATUS_INVALID = 2;
+  FDB_STATUS_LEARNED = 3;
+  // One of the switch's own addresses.
+  FDB_STATUS_SELF = 4;
+  // Configured by an administrator.
+  FDB_STATUS_MGMT = 5;
+}
+
+// FdbVlanRow says that a VLAN uses an FDB ID. Several VLANs can use the same one.
+message FdbVlanRow {
+  uint32 fdb_id = 1;
+  uint32 vlan_id = 2;
+}
+
+// FdbTable is the table that forwarding entries were read from.
+enum FdbTable {
+  FDB_TABLE_UNSPECIFIED = 0;
+  // Q-BRIDGE-MIB dot1qTpFdbTable. Entries have an FDB ID.
+  FDB_TABLE_Q_BRIDGE = 1;
+  // BRIDGE-MIB dot1dTpFdbTable. Entries have no FDB ID, so they have a VLAN only when the
+  // context gives one.
+  FDB_TABLE_BRIDGE = 2;
+  // EXTREME-FDB-MIB extremeFdbMacFdbTable. Entries have a VLAN, and no FDB ID.
+  FDB_TABLE_EXTREME = 3;
+}
+
+// SnmpNeighborsRows are a router's ARP and IPv6 neighbor caches.
+message SnmpNeighborsRows {
+  repeated RouterNeighborRow entries = 1;
+}
+
+// RouterNeighborRow is one cache entry. It shows that the pair existed at some point in the
+// cache's lifetime, not that the host is up. An entry without a 6-byte MAC address, such as
+// one the router is still resolving, is left out.
+message RouterNeighborRow {
+  // May be link-local, and is then unique only on the router's interface.
+  bytes ip = 1;
+  bytes mac = 2;
+  // The router's interface. Together with vrf, it decides the address space.
+  uint32 if_index = 3;
+  // The VRF's name on the router. Unset for the router's global table. When the target's
+  // context is a VRF, every row has that VRF's name.
+  optional string vrf = 4;
+  optional RouterNeighborType type = 5;
+  RouterNeighborTable table = 6;
+  // How sure the router is that the host is still there. Unset if it doesn't say, which most of the
+  // tables can't, or if it says that it doesn't know. An IPv4 entry has it from IP-MIB's newer table,
+  // if that has the same pair on the same interface.
+  //
+  // A static entry is reachable at all times, at least to net-snmp, whether or not there's a host.
+  optional RouterNeighborState state = 7;
+}
+
+// The numbers are IP-MIB's.
+enum RouterNeighborType {
+  ROUTER_NEIGHBOR_TYPE_UNSPECIFIED = 0;
+  ROUTER_NEIGHBOR_TYPE_OTHER = 1;
+  // No longer in use, and about to be removed.
+  ROUTER_NEIGHBOR_TYPE_INVALID = 2;
+  ROUTER_NEIGHBOR_TYPE_DYNAMIC = 3;
+  ROUTER_NEIGHBOR_TYPE_STATIC = 4;
+  // One of the router's own addresses.
+  ROUTER_NEIGHBOR_TYPE_LOCAL = 5;
+}
+
+// The numbers are those of ipNetToPhysicalState in IP-MIB. It has some more, for entries that aren't
+// here: invalid and incomplete ones, and those that the router says nothing about.
+enum RouterNeighborState {
+  ROUTER_NEIGHBOR_STATE_UNSPECIFIED = 0;
+  // The host has answered the router lately. On Linux, that's within about half a minute.
+  ROUTER_NEIGHBOR_STATE_REACHABLE = 1;
+  // It hasn't, and nothing has been sent to it since. Most entries of a quiet network are like this,
+  // so it doesn't mean that the host is gone.
+  ROUTER_NEIGHBOR_STATE_STALE = 2;
+  // Something has been sent to it, and the router waits a moment for signs of life.
+  ROUTER_NEIGHBOR_STATE_DELAY = 3;
+  // The router is asking it.
+  ROUTER_NEIGHBOR_STATE_PROBE = 4;
+}
+
+// RouterNeighborTable is the table that an entry was read from. One snapshot can use several,
+// because IPv4 and IPv6 entries often live in different ones.
+enum RouterNeighborTable {
+  ROUTER_NEIGHBOR_TABLE_UNSPECIFIED = 0;
+  // IP-MIB ipNetToPhysicalTable.
+  ROUTER_NEIGHBOR_TABLE_IP_NET_TO_PHYSICAL = 1;
+  // IP-MIB ipNetToMediaTable.
+  ROUTER_NEIGHBOR_TABLE_IP_NET_TO_MEDIA = 2;
+  // RFC1213-MIB atTable.
+  ROUTER_NEIGHBOR_TABLE_AT = 3;
+  // CISCO-IETF-IP-MIB cInetNetToMediaTable.
+  ROUTER_NEIGHBOR_TABLE_C_INET_NET_TO_MEDIA = 4;
+  // IPV6-MIB ipv6NetToMediaTable.
+  ROUTER_NEIGHBOR_TABLE_IPV6_NET_TO_MEDIA = 5;
+}
+
+// SnmpLldpRows are the neighbors a device hears over LLDP.
+message SnmpLldpRows {
+  repeated LldpNeighborRow neighbors = 1;
+  repeated LldpLocalPortRow local_ports = 2;
+}
+
+message LldpNeighborRow {
+  // The device's LLDP number for its own port. It's often not an ifIndex: look it up in
+  // SnmpLldpRows.local_ports.
+  uint32 local_port_num = 1;
+  // Tells apart several neighbors on one port.
+  uint32 remote_index = 2;
+  // Always set.
+  LldpSystem system = 3;
+}
+
+// LldpLocalPortRow describes one of the device's own ports the way the device announces it.
+// The port ID and description are what ties the number to an interface.
+message LldpLocalPortRow {
+  uint32 local_port_num = 1;
+  // Unset if the device left it out.
+  LldpPortId port_id = 2;
+  optional string port_description = 3;
+}
+
+// SnmpCdpRows are the neighbors a device hears over CDP.
+message SnmpCdpRows {
+  repeated CdpNeighborRow neighbors = 1;
+  repeated CdpLocalPortRow local_ports = 2;
+}
+
+message CdpNeighborRow {
+  // Meant to be the ifIndex of the device's own port. Where a device numbers its ports some
+  // other way, SnmpCdpRows.local_ports has their names.
+  uint32 local_if_index = 1;
+  // Tells apart several neighbors on one port.
+  uint32 device_index = 2;
+  // Always set.
+  CdpSystem system = 3;
+}
+
+message CdpLocalPortRow {
+  uint32 local_if_index = 1;
+  // The port's name, from cdpInterfaceName.
+  optional string name = 2;
+}
+
+// SnmpEdpRows are the neighbors a switch of Extreme's hears over EDP, from extremeEdpTable. Most of them are there over LLDP
+// as well.
+message SnmpEdpRows {
+  repeated EdpNeighborRow neighbors = 1;
+}
+
+message EdpNeighborRow {
+  // The device's own port.
+  uint32 local_if_index = 1;
+  // What the neighbor goes by: eight bytes, of which the first two are zero and the others its MAC address.
+  bytes device_id = 2;
+  // Its system name.
+  optional string name = 3;
+  // The version of its software.
+  optional string version = 4;
+  // The neighbor's port. A switch that isn't in a stack is slot 1, or 0 if it doesn't count slots.
+  optional uint32 slot = 5;
+  optional uint32 port = 6;
+}
+
+// SnmpAddressesRows are the addresses of a device's own interfaces. They give the subnets
+// it's connected to.
+message SnmpAddressesRows {
+  repeated InterfaceAddressRow addresses = 1;
+  // Where the device sends what isn't for its own networks, for IPv4. Empty doesn't mean that it has no such route:
+  // it may not say, or the eye may be too old to ask. Several mean that it uses all of them.
+  repeated DefaultRouteRow default_routes = 2;
+}
+
+// DefaultRouteRow is a route to 0.0.0.0/0.
+message DefaultRouteRow {
+  // The interface that it leaves through. 0 if the device doesn't say.
+  uint32 if_index = 1;
+  // The next router. Unset if there's none, as with a line to a single other end, or if the device doesn't say.
+  optional bytes next_hop_ip = 2;
+  // As in RouterNeighborRow.
+  optional string vrf = 3;
+}
+
+message InterfaceAddressRow {
+  // May be link-local, and is then unique only on the interface.
+  bytes ip = 1;
+  uint32 if_index = 2;
+  // Unset when the device doesn't say, and then there's no subnet to learn from the row.
+  optional uint32 prefix_length = 3;
+  // As in RouterNeighborRow.
+  optional string vrf = 4;
+  // Unset for tables that only hold unicast addresses.
+  optional InterfaceAddressType type = 5;
+}
+
+// The numbers are IP-MIB's.
+enum InterfaceAddressType {
+  INTERFACE_ADDRESS_TYPE_UNSPECIFIED = 0;
+  INTERFACE_ADDRESS_TYPE_UNICAST = 1;
+  INTERFACE_ADDRESS_TYPE_ANYCAST = 2;
+  INTERFACE_ADDRESS_TYPE_BROADCAST = 3;
+}

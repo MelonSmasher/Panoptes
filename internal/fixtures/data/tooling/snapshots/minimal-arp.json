@@ -1,0 +1,8 @@
+{
+  "comment": "Synthetic neighbor snapshot: two hosts on a documentation range.",
+  "complete": true,
+  "neighbors": [
+    {"ip": "192.0.2.10", "mac": "02:00:5e:00:00:0a", "state": "REACHABLE"},
+    {"ip": "192.0.2.11", "mac": "02:00:5e:00:00:0b", "state": "STALE"}
+  ]
+}

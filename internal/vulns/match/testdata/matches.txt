@@ -1,0 +1,239 @@
+OpenSSH that says p1, so it is from Debian or Ubuntu, and nothing else
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH from Ubuntu
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+OpenSSH from Debian, repaired in the version itself
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: update, caveat: packaged
+OpenSSH, the version that the range ends with
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: update, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH 9.3, whose updates are listed one by one
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:*, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH 9.3p2, which isn't among them
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH on Windows
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.6:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2021-41617 possible: cpe:2.3:a:openbsd:openssh:8.6:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 6.2 before 8.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.6:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:8.6:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+OpenSSH that's old
+  CVE-2016-0777 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:7.1:*:*:*:*:*:*:*, caveat: packaged
+  CVE-2021-41617 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 6.2 before 8.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH without a version
+  nothing
+OpenSSL 1.1.1k
+  CVE-2021-3711 likely: cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.1.1 before 1.1.1l
+  CVE-2022-0778 likely: cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.1.0 before 1.1.1n
+OpenSSL 1.1.1l
+  CVE-2022-0778 likely: cpe:2.3:a:openssl:openssl:1.1.1l:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.1.0 before 1.1.1n
+OpenSSL 1.1.1n
+  nothing
+OpenSSL 1.0.2zc
+  CVE-2022-0778 likely: cpe:2.3:a:openssl:openssl:1.0.2zc:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.0.2 before 1.0.2zd
+OpenSSL 1.0.2zd
+  nothing
+OpenSSL 1.0.1f
+  CVE-2014-0160 likely: cpe:2.3:a:openssl:openssl:1.0.1f:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.0.1 before 1.0.1g
+OpenSSL 1.0.1g
+  nothing
+OpenSSL 1.0.1 beta
+  nothing
+OpenSSL from Red Hat
+  CVE-2014-0160 possible: cpe:2.3:a:openssl:openssl:1.0.1e:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.0.1 before 1.0.1g, caveat: packaged
+Apache with OpenSSL
+  CVE-2021-3711 likely: cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.1.1 before 1.1.1l
+  CVE-2022-0778 likely: cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:* fits cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:* from 1.1.0 before 1.1.1n
+  CVE-2021-41773 likely: cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*
+  CVE-2021-42013 likely: cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*
+Apache httpd 2.4.49
+  CVE-2021-41773 likely: cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*
+  CVE-2021-42013 likely: cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*
+Apache httpd 2.4.50
+  CVE-2021-42013 likely: cpe:2.3:a:apache:http_server:2.4.50:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.50:*:*:*:*:*:*:*
+Apache httpd 2.4.51
+  nothing
+Apache httpd that says only 2.4
+  CVE-2021-41773 possible: cpe:2.3:a:apache:http_server:2.4:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: part_of_version
+  CVE-2021-42013 possible: cpe:2.3:a:apache:http_server:2.4:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: part_of_version
+Apache httpd that says only 2
+  CVE-2021-41773 possible: cpe:2.3:a:apache:http_server:2:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: part_of_version
+  CVE-2021-42013 possible: cpe:2.3:a:apache:http_server:2:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: part_of_version
+Apache httpd without a version
+  nothing
+nginx under its newer name
+  CVE-2021-23017 likely: cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:* fits cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:* from 0.6.18 before 1.20.1
+nginx under its older name
+  CVE-2021-23017 likely: cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:* fits cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:* from 0.6.18 before 1.20.1
+nginx from Ubuntu
+  CVE-2021-23017 possible: cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:* fits cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:* from 0.6.18 before 1.20.1, caveat: packaged
+nginx, repaired
+  nothing
+nginx before 1.17.7
+  CVE-2019-20372 likely: cpe:2.3:a:f5:nginx:1.16.1:*:*:*:*:*:*:* fits cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:* before 1.17.7
+  CVE-2021-23017 likely: cpe:2.3:a:f5:nginx:1.16.1:*:*:*:*:*:*:* fits cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:* from 0.6.18 before 1.20.1
+OpenResty
+  CVE-2021-23017 likely: cpe:2.3:a:openresty:openresty:1.19.3.1:*:*:*:*:*:*:* fits cpe:2.3:a:openresty:openresty:*:*:*:*:*:*:*:* before 1.19.3.2
+OpenResty, repaired
+  nothing
+IIS 6
+  CVE-2017-7269 likely: cpe:2.3:a:microsoft:internet_information_services:6.0:*:*:*:*:*:*:* fits cpe:2.3:a:microsoft:internet_information_services:6.0:*:*:*:*:*:*:*, platform unconfirmed
+IIS 10
+  nothing
+PHP on Windows
+  CVE-2024-4577 likely: cpe:2.3:a:php:php:8.1.10:*:*:*:*:*:*:* fits cpe:2.3:a:php:php:*:*:*:*:*:*:*:* from 8.1.0 before 8.1.29, platform confirmed
+PHP on a system that nobody knows
+  CVE-2024-4577 likely: cpe:2.3:a:php:php:8.1.10:*:*:*:*:*:*:* fits cpe:2.3:a:php:php:*:*:*:*:*:*:*:* from 8.1.0 before 8.1.29, platform unconfirmed
+PHP on Debian
+  nothing
+PHP on some Linux
+  nothing
+PHP 8.1.29 on Windows
+  nothing
+Samba 4.6.3
+  CVE-2017-7494 likely: cpe:2.3:a:samba:samba:4.6.3:*:*:*:*:*:*:* fits cpe:2.3:a:samba:samba:*:*:*:*:*:*:*:* from 4.6.0 before 4.6.4
+Samba 4.6.4
+  nothing
+Samba from Ubuntu
+  CVE-2017-7494 possible: cpe:2.3:a:samba:samba:4.3.11:*:*:*:*:*:*:* fits cpe:2.3:a:samba:samba:*:*:*:*:*:*:*:* from 3.5.0 before 4.4.0, caveat: packaged
+vsftpd 2.3.4
+  CVE-2011-2523 likely: cpe:2.3:a:vsftpd_project:vsftpd:2.3.4:*:*:*:*:*:*:* fits cpe:2.3:a:vsftpd_project:vsftpd:2.3.4:*:*:*:*:*:*:*
+vsftpd 2.3.5
+  nothing
+ProFTPD 1.3.5
+  CVE-2015-3306 likely: cpe:2.3:a:proftpd:proftpd:1.3.5:*:*:*:*:*:*:* fits cpe:2.3:a:proftpd:proftpd:1.3.5:*:*:*:*:*:*:*
+  CVE-2023-48795 likely: cpe:2.3:a:proftpd:proftpd:1.3.5:*:*:*:*:*:*:* fits cpe:2.3:a:proftpd:proftpd:*:*:*:*:*:*:*:* up to 1.3.8b
+ProFTPD 1.3.5a
+  CVE-2023-48795 likely: cpe:2.3:a:proftpd:proftpd:1.3.5a:*:*:*:*:*:*:* fits cpe:2.3:a:proftpd:proftpd:*:*:*:*:*:*:*:* up to 1.3.8b
+ProFTPD 1.3.5 before its release
+  CVE-2015-3306 likely: cpe:2.3:a:proftpd:proftpd:1.3.5:rc3:*:*:*:*:*:* fits cpe:2.3:a:proftpd:proftpd:1.3.5:*:*:*:*:*:*:*
+  CVE-2023-48795 likely: cpe:2.3:a:proftpd:proftpd:1.3.5:rc3:*:*:*:*:*:* fits cpe:2.3:a:proftpd:proftpd:*:*:*:*:*:*:*:* up to 1.3.8b
+Exim 4.91
+  CVE-2019-10149 likely: cpe:2.3:a:exim:exim:4.91:*:*:*:*:*:*:* fits cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:* from 4.87 up to 4.91
+Exim 4.92
+  nothing
+Exim 4.92 before its release
+  nothing
+Dropbear 2016.73
+  CVE-2016-7406 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:2016.73:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* up to 2016.73
+  CVE-2023-48795 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:2016.73:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* before 2022.83
+Dropbear 2016.74
+  CVE-2023-48795 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:2016.74:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* before 2022.83
+Dropbear 0.52
+  CVE-2016-7406 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:0.52:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* up to 2016.73
+  CVE-2023-48795 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:0.52:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* before 2022.83
+Tomcat 9.0.30
+  CVE-2020-1938 likely: cpe:2.3:a:apache:tomcat:9.0.30:*:*:*:*:*:*:* fits cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:* from 9.0.0 before 9.0.31
+Tomcat 9.0.31
+  nothing
+Tomcat 9.0.0, the first milestone
+  nothing
+Elasticsearch 1.4.2
+  CVE-2015-1427 likely: cpe:2.3:a:elastic:elasticsearch:1.4.2:*:*:*:*:*:*:* fits cpe:2.3:a:elastic:elasticsearch:*:*:*:*:*:*:*:* from 1.4.0 before 1.4.3
+Elasticsearch 1.4.3
+  nothing
+BIND 9.11.3
+  CVE-2020-8625 likely: cpe:2.3:a:isc:bind:9.11.3:*:*:*:*:*:*:* fits cpe:2.3:a:isc:bind:*:*:*:*:*:*:*:* from 9.5.0 up to 9.11.27
+BIND 9.16.12
+  nothing
+BIND from Ubuntu
+  CVE-2020-8625 possible: cpe:2.3:a:isc:bind:9.16.1:*:*:*:*:*:*:* fits cpe:2.3:a:isc:bind:*:*:*:*:*:*:*:* from 9.12.0 up to 9.16.11, caveat: packaged
+BIND, a preview for customers
+  CVE-2020-8625 likely: cpe:2.3:a:isc:bind:9.11.5-s3:*:*:*:*:*:*:* fits cpe:2.3:a:isc:bind:*:*:*:*:*:*:*:* from 9.5.0 up to 9.11.27
+dnsmasq 2.76
+  CVE-2017-14491 likely: cpe:2.3:a:thekelleys:dnsmasq:2.76:*:*:*:*:*:*:* fits cpe:2.3:a:thekelleys:dnsmasq:*:*:*:*:*:*:*:* up to 2.77
+dnsmasq 2.78
+  nothing
+FileZilla Server, which has OpenSSL in it
+  CVE-2014-0160 likely: cpe:2.3:a:filezilla-project:filezilla_server:0.9.41:*:*:*:*:*:*:* fits cpe:2.3:a:filezilla-project:filezilla_server:*:*:*:*:*:*:*:* before 0.9.44
+MariaDB, which has too
+  CVE-2022-0778 likely: cpe:2.3:a:mariadb:mariadb:10.6.5:*:*:*:*:*:*:* fits cpe:2.3:a:mariadb:mariadb:*:*:*:*:*:*:*:* from 10.6.0 before 10.6.6
+MariaDB as it introduces itself
+  CVE-2022-0778 likely: cpe:2.3:a:mariadb:mariadb:10.6.5:*:*:*:*:*:*:* fits cpe:2.3:a:mariadb:mariadb:*:*:*:*:*:*:*:* from 10.6.0 before 10.6.6
+Something nobody has heard of
+  nothing
+Not a CPE name
+  nothing
+Apache that only says 2.0
+  nothing
+Apache that only says 2.4
+  CVE-2021-41773 possible: cpe:2.3:a:apache:http_server:2.4:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: part_of_version
+  CVE-2021-42013 possible: cpe:2.3:a:apache:http_server:2.4:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: part_of_version
+OpenSSH from Ubuntu, on a system that nobody knows
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH from Debian, with an epoch, on some Linux
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
+  CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+OpenSSH 9.3 from its makers, who never say p1 or p2
+  CVE-2024-6387 likely: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8
+  CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:9.3:-:*:*:*:*:*:*, caveat: part_of_version
+  CVE-2023-48795 likely: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6
+  CVE-2026-123158 likely: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, platform unconfirmed
+OpenSSH 8.5 from its makers
+  CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:8.5:p1:*:*:*:*:*:*, caveat: part_of_version
+  CVE-2021-41617 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 6.2 before 8.8
+  CVE-2023-38408 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3
+  CVE-2023-48795 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6
+  CVE-2026-123158 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, platform unconfirmed
+OpenSSH 9.7 from its makers
+  CVE-2024-6387 likely: cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8
+  CVE-2026-123158 likely: cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, platform unconfirmed
+OpenSSH on Alpine Linux, but nobody knows which
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.9:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+Jetty 9.4.42 with the day
+  CVE-2021-34429 likely: cpe:2.3:a:eclipse:jetty:9.4.42:*:*:*:*:*:*:* fits cpe:2.3:a:eclipse:jetty:*:*:*:*:*:*:*:* from 9.4.37 before 9.4.43
+Jetty 9.4.43 with the day, repaired
+  nothing
+Jetty 10.0.5
+  CVE-2021-34429 likely: cpe:2.3:a:eclipse:jetty:10.0.5:*:*:*:*:*:*:* fits cpe:2.3:a:eclipse:jetty:*:*:*:*:*:*:*:* from 10.0.1 before 10.0.6
+Jenkins 2.426.2, long-term
+  CVE-2024-23897 likely: cpe:2.3:a:jenkins:jenkins:2.426.2:*:*:*:*:*:*:* fits cpe:2.3:a:jenkins:jenkins:*:*:*:*:lts:*:*:* before 2.426.3
+Jenkins 2.426.3, long-term and repaired
+  nothing
+Jenkins 2.441, weekly
+  CVE-2024-23897 likely: cpe:2.3:a:jenkins:jenkins:2.441:*:*:*:*:*:*:* fits cpe:2.3:a:jenkins:jenkins:*:*:*:*:-:*:*:* before 2.442
+Jenkins 2.442, weekly and repaired
+  nothing
+MySQL 8.4.12
+  CVE-2026-101803 likely: cpe:2.3:a:oracle:mysql:8.4.12:*:*:*:*:*:*:* fits cpe:2.3:a:oracle:mysql_server:*:*:*:*:*:*:*:* from 8.4.0 up to 8.4.12
+MySQL 8.4.13, repaired
+  nothing
+SQL Server 2019
+  CVE-2026-67640 likely: cpe:2.3:a:microsoft:sql_server:15.0.4500:*:*:*:*:*:*:* fits cpe:2.3:a:microsoft:sql_server_2019:*:*:*:*:*:*:x64:* from 15.0.4003.23 before 15.0.4520.7
+SQL Server 2019, repaired
+  nothing
+SQL Server 2019, repaired in the line without other changes
+  nothing
+SQL Server 2012
+  nothing
+CUPS, which only says 2.4
+  CVE-2026-55480 possible: cpe:2.3:a:openprinting:cups:2.4:*:*:*:*:*:*:* fits cpe:2.3:a:openprinting:cups:*:*:*:*:*:*:*:* before 2.4.20, caveat: part_of_version
+CUPS, which only says 2.3
+  CVE-2026-55480 likely: cpe:2.3:a:openprinting:cups:2.3:*:*:*:*:*:*:* fits cpe:2.3:a:openprinting:cups:*:*:*:*:*:*:*:* before 2.4.20
+gSOAP, which only says 2.8
+  CVE-2021-21783 possible: cpe:2.3:a:genivia:gsoap:2.8:*:*:*:*:*:*:* fits cpe:2.3:a:genivia:gsoap:2.8.107:*:*:*:*:*:*:*, caveat: part_of_version
+nginx 1.18.0 next to something from Ubuntu
+  CVE-2021-23017 likely: cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:* fits cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:* from 0.6.18 before 1.20.1
+Apache httpd 2.4.49, which only says Linux, so it's a distribution's
+  CVE-2021-41773 possible: cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: packaged
+  CVE-2021-42013 possible: cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:* fits cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*, caveat: packaged
+Dropbear 2016.73 on some Linux
+  CVE-2016-7406 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:2016.73:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* up to 2016.73
+  CVE-2023-48795 likely: cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:2016.73:*:*:*:*:*:*:* fits cpe:2.3:a:dropbear_ssh_project:dropbear_ssh:*:*:*:*:*:*:*:* before 2022.83

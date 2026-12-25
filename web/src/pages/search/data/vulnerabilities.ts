@@ -1,0 +1,106 @@
+// What the pages need to know about vulnerabilities. They all come from versions: nobody has
+// tested any.
+
+import type { Named } from "./types";
+
+export interface VulnerabilityApi {
+  /** How old the data is, and what goes with it wherever it's shown. */
+  vulnerabilityData(signal?: AbortSignal): Promise<VulnerabilityData>;
+  /** The device's, the worst first. */
+  vulnerabilities(deviceId: string, signal?: AbortSignal): Promise<DeviceVulnerabilities>;
+  /** Keeps one out of searches, counts and alerts. */
+  suppress(suppression: NewSuppression): Promise<void>;
+  unsuppress(id: string): Promise<void>;
+}
+
+export interface VulnerabilityData {
+  supportEnded?: number;
+  supportEnding?: number;
+  supportPaid?: number;
+  /** The NVD, CISA's catalog and the EPSS scores. */
+  sources: DataSource[];
+  /** How many are known to be exploited, but nobody has said yet which software has them. */
+  exploitedWithoutSoftware: number;
+  attributions: string[];
+}
+
+export interface DataSource {
+  name: string;
+  /** Not set if there's no data yet. */
+  asOf?: Date;
+  /** What went wrong the last time that somebody asked. The data is as it was before. */
+  problem?: string;
+  /** How many of its records can't be read. Not set if all of them can. */
+  unread?: number;
+}
+
+export interface DeviceVulnerabilities {
+  found: Vulnerability[];
+  /** Those that count now, also for what the device hasn't got at the moment. */
+  suppressions: Suppression[];
+  /** Every port with a likely one that's being exploited. Not set if the matches have all of them. */
+  exploitedPorts?: number[];
+}
+
+export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
+
+export interface Vulnerability {
+  /** Its CVE ID. */
+  id: string;
+  severity: Severity;
+  /** How bad it would be, from 0 to 10. Not set if nobody has said. */
+  score?: number;
+  /** How likely it is to be exploited in the next 30 days, from 0 to 1. */
+  epss?: number;
+  /** Set if it's known to be exploited. */
+  exploited?: { since: string; action: string; ransomware: boolean };
+  /** Somebody else's words. */
+  description: string;
+  published?: Date;
+  /** Those that matter most, if there are many. */
+  matches: VulnerableService[];
+  /** How many other matches there are, and how many of those are likely and not suppressed. Not set: none. */
+  more?: { matches: number; likely: number };
+  /** Every port where nobody has suppressed it. Not set if the matches have all of them. */
+  openPorts?: number[];
+}
+
+/** Why a service is thought to have a vulnerability. */
+export interface VulnerableService {
+  ip: string;
+  port: number;
+  transport: string;
+  product: string;
+  version: string;
+  /** The version is one that has it. Otherwise, the caveats say what isn't known. */
+  likely: boolean;
+  caveats: string[];
+  /** It only matters on some systems, and nobody knows whether this is one. */
+  platformUnknown: boolean;
+  /** Which versions have it, in words, as the NVD has it and as the vendor does. They may not agree. */
+  nvdVersions: string[];
+  vendorVersions: string[];
+  /** What the service said. */
+  evidence: string;
+  /** The suppression that covers it. */
+  suppressedBy?: string;
+}
+
+export type SuppressionReason = "accepted" | "false_positive";
+
+export interface NewSuppression {
+  deviceId: string;
+  vulnerability: string;
+  /** Not set: every port. */
+  port?: number;
+  reason: SuppressionReason;
+  note: string;
+  /** Not set: never. */
+  expires?: Date;
+}
+
+export interface Suppression extends Omit<NewSuppression, "deviceId"> {
+  id: string;
+  by: Named;
+  since: Date;
+}

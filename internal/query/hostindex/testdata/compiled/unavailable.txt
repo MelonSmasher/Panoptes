@@ -1,0 +1,6 @@
+# Filters whose data comes in a later phase.
+
+# Shodan's filters that have no meaning here.
+
+# Filters that don't exist.
+

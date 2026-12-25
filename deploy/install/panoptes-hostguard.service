@@ -1,0 +1,64 @@
+# Installed by install.sh as /etc/systemd/system/panoptes-hostguard.service.
+[Unit]
+Description=Panoptes host firewall guard
+# In place before any interface comes up, and before Docker starts the eye. Other firewalls
+# go first, because loading them can flush the whole rule set. firewalld isn't one of those: it has
+# tables of its own, and it starts after what the next lines are about.
+Wants=network-pre.target
+Before=network-pre.target docker.service
+After=nftables.service ufw.service netfilter-persistent.service
+# By default, a service starts after the basics of the system. On some hosts these need the network
+# themselves, such as those with cloud-init, which is on every Ubuntu Server. That's a circle, and
+# systemd gets out of it by leaving out other services, even the SSH server. So this only needs the
+# disk.
+DefaultDependencies=no
+After=local-fs.target
+Conflicts=shutdown.target
+Before=shutdown.target
+# Never give up. Until it's in place, the eye doesn't collect.
+StartLimitIntervalSec=0
+
+[Service]
+# The service counts as started once the table is in place.
+Type=notify
+ExecStart=/usr/local/sbin/panoptes-hostguard run
+# It raises limits that hold for the whole host. They go back to what they were when it's stopped, but not
+# for a restart.
+ExecStopPost=-/usr/local/sbin/panoptes-hostguard restore-limits --if-stopping
+Restart=always
+RestartSec=5
+# When the host starts, its network and Docker wait for this, and it takes well under a second.
+# They mustn't wait for long if it hangs: then they go on without it, and the eye doesn't collect.
+TimeoutStartSec=20
+TimeoutStopSec=5
+
+# The status goes to /var/lib/panoptes-hostguard. The eye has this directory mounted, so it
+# has to stay the same one across restarts. A RuntimeDirectory wouldn't.
+StateDirectory=panoptes-hostguard
+StateDirectoryMode=0755
+
+# It needs the right to change the network, and to make a network namespace, where it tries
+# the rules out first. It writes the ARP settings under /proc/sys, so there's no
+# ProtectKernelTunables.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN
+RestrictNamespaces=net
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

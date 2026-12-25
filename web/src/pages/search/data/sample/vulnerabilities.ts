@@ -1,0 +1,152 @@
+// Made-up vulnerabilities of made-up versions. No CVE has a number like these.
+
+import { Code, ConnectError } from "@connectrpc/connect";
+import type { Hit, Service } from "../types";
+import type { DeviceVulnerabilities, Severity, Suppression, Vulnerability, VulnerabilityApi } from "../vulnerabilities";
+import type { SampleDevice } from "./devices";
+
+export interface Known {
+  id: string;
+  /** What has it: the product, and the versions from the first up to but not including the second. */
+  product: string;
+  before: string;
+  versions: string[];
+  severity: Severity;
+  score?: number;
+  epss?: number;
+  exploited?: Vulnerability["exploited"];
+  description: string;
+  caveat?: string;
+  /** What the vendor says instead, if it doesn't agree with the NVD. Or else, the vendor is all there is. */
+  vendor?: string[];
+}
+
+const packaged = "It comes from a distribution, which may have repaired it without changing the version.";
+
+const all: Known[] = [
+  {
+    id: "CVE-2999-10001", product: "nginx", before: "1.25.3", versions: ["1.24.0"], severity: "critical", score: 9.8, epss: 0.94,
+    exploited: { since: "2026-11-30", action: "Install the update, or stop using the product.", ransomware: true },
+    description: "A made-up flaw in how requests are read lets somebody on the network run their own programs on the server, without signing in.",
+  },
+  {
+    id: "CVE-2999-10002", product: "Grafana", before: "11.2.2", versions: ["11.2.0"], severity: "critical", score: 9.4, epss: 0.31,
+    description: "A made-up mistake in an experimental feature lets anyone who can sign in read files on the server.",
+  },
+  {
+    id: "CVE-2999-10003", product: "nginx", before: "1.26.0", versions: ["1.24.0"], severity: "high", score: 7.5, epss: 0.02,
+    description: "A made-up request makes the server use all of its memory until it stops answering.",
+  },
+  {
+    id: "CVE-2999-10004", product: "OpenSSH", before: "9.3", versions: ["9.2p1", "8.4p1"], severity: "high", score: 8.1, epss: 0.006, caveat: packaged,
+    description: "A made-up race between two connections, which somebody patient could win.",
+  },
+  {
+    id: "CVE-2999-10005", product: "lighttpd", before: "1.4.67", versions: ["1.4.59"], severity: "medium", score: 5.3,
+    description: "A made-up header shows a few bytes of the server's memory. <b>This isn't bold</b>, and \u202ethis isn't backwards\u202c.",
+  },
+  {
+    id: "CVE-2999-10007", product: "OpenSSH", before: "9.8", versions: ["9.2p1"], severity: "medium", score: 5.9, vendor: ["from 9.4 before 9.8"],
+    caveat: "The NVD and the vendor don't agree on whether this version has it.",
+    description: "A made-up way to tell which users there are, by how long it takes to refuse them.",
+  },
+  {
+    id: "CVE-2999-10006", product: "nginx", before: "1.24.1", versions: ["1.24.0"], severity: "unknown",
+    description: "A made-up flaw that nobody has rated yet.",
+  },
+];
+
+/** The ones that a service has, as far as its version tells. */
+export const vulnerabilitiesOf = ({ product, version }: Service): Known[] =>
+  all.filter((v) => v.product === product && version !== undefined && v.versions.includes(version));
+
+const order: Severity[] = ["critical", "high", "medium", "low", "unknown"];
+
+/** The worst one that some services have for sure. */
+export function worstOf(services: Service[]): Hit["worstVulnerability"] {
+  const [worst] = services
+    .flatMap(vulnerabilitiesOf)
+    .filter((v) => !v.caveat)
+    .sort((a, b) => Number(b.exploited !== undefined) - Number(a.exploited !== undefined) || order.indexOf(a.severity) - order.indexOf(b.severity));
+  return worst && { id: worst.id, severity: worst.severity, exploited: worst.exploited !== undefined };
+}
+
+/** The ones that somebody searched for, as some services have them. */
+export const askedOf = (services: Service[], cves: string[]): Hit["asked"] =>
+  cves.flatMap((id) => {
+    const places = services.flatMap((s) => vulnerabilitiesOf(s).filter((v) => v.id === id).map((v) => ({ v, port: s.port, product: s.product ?? "", version: s.version ?? "", likely: v.caveat === undefined })));
+    const [first] = places;
+    if (!first) return [];
+    const likely = places.filter((p) => p.likely).length;
+    return [{ id, exploited: first.v.exploited !== undefined, likely, possible: places.length - likely, places: places.map(({ port, product, version, likely }) => ({ port, product, version, likely })) }];
+  });
+
+/** What a vulnerability has for a filter. */
+export function vulnerabilityValues(filter: string, v: Known): string[] {
+  switch (filter) {
+    case "vuln":
+      return [v.id];
+    case "vuln.kev":
+      return [String(v.exploited !== undefined)];
+    case "vuln.severity":
+      return [v.severity];
+    case "vuln.confidence":
+      return [v.caveat ? "possible" : "likely"];
+    default:
+      return [];
+  }
+}
+
+export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: number, empty: boolean): VulnerabilityApi {
+  const suppressions = new Map<string, Suppression[]>();
+  let last = 0;
+  return {
+    async vulnerabilityData() {
+      return {
+        sources: ["nvd", "kev", "epss"].map((name) => ({ name, asOf: empty ? undefined : new Date(now - 90 * 60_000) })),
+        exploitedWithoutSoftware: 31,
+        attributions: [
+          "This product uses the NVD API but is not endorsed or certified by the NVD.",
+          "Known exploited vulnerabilities are from CISA's KEV catalog, which is in the public domain (CC0 1.0). CISA and DHS don't endorse this product.",
+          "EPSS scores are from FIRST: https://www.first.org/epss",
+          "CVE is a registered trademark of The MITRE Corporation.",
+        ],
+      };
+    },
+    async vulnerabilities(id): Promise<DeviceVulnerabilities> {
+      const device = find(id);
+      const chosen = suppressions.get(id) ?? [];
+      const found = all.flatMap((v): Vulnerability[] => {
+        const services = device.services.filter((s) => vulnerabilitiesOf(s).includes(v));
+        if (services.length === 0) return [];
+        const { id, severity, score, epss, exploited, description, caveat, before, vendor } = v;
+        const matches = services.map((s) => ({
+          ip: s.ip ?? "",
+          port: s.port,
+          transport: s.transport,
+          product: s.product ?? "",
+          version: s.version ?? "",
+          likely: caveat === undefined,
+          caveats: caveat ? [caveat] : [],
+          platformUnknown: id === "CVE-2999-10003",
+          nvdVersions: severity === "unknown" ? [] : [`before ${before}`],
+          vendorVersions: vendor ?? [`before ${before}`],
+          evidence: s.data.split("\n").find((line) => line.includes(s.version ?? "")) ?.trim() ?? "",
+          suppressedBy: chosen.find((x) => x.vulnerability === id && (x.port === undefined || x.port === s.port))?.id,
+        }));
+        return [{ id, severity, score, epss, exploited, description, published: new Date(now - 40 * 86_400_000), matches }];
+      });
+      return { found, suppressions: structuredClone(chosen) };
+    },
+    async suppress({ deviceId, ...suppression }) {
+      const chosen = suppressions.get(find(deviceId).id) ?? [];
+      if (chosen.some((x) => x.vulnerability === suppression.vulnerability && x.port === suppression.port)) {
+        throw new ConnectError(`${suppression.vulnerability} is suppressed there already`, Code.AlreadyExists);
+      }
+      suppressions.set(deviceId, [...chosen, { ...suppression, id: `suppression_${++last}`, by: { id: "u", name: "you" }, since: new Date() }]);
+    },
+    async unsuppress(id) {
+      for (const [device, chosen] of suppressions) suppressions.set(device, chosen.filter((x) => x.id !== id));
+    },
+  };
+}

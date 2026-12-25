@@ -1,0 +1,81 @@
+# Nothing typed matches everything.
+
+# Bare words, quoted text and punctuation inside words.
+Apache
+"Welcome to the jungle"
+HTTP Strict-Transport-Security
+HTTP/1.1
+"say \"hi\"" "C:\Windows" "back\\slash"
+"OR" "AND" "not" "192.0.2.1" "a:b"
+
+# Precedence: OR binds tighter than a space, and AND is a space.
+port:443 vendor:acme OR vendor:example
+vendor:acme AND port:443 OR port:80 AND tag:web
+vendor:acme port:22 OR vendor:example port:80
+vendor:acme OR vendor:example OR vendor:other
+
+# Parentheses only group.
+(vendor:acme port:22) OR (vendor:example port:80)
+((vendor:acme)) ((port:22 port:80))
+vendor:acme (port:22 (tag:a OR (tag:b OR tag:c)))
+port:22(tag:a)(tag:b)
+
+# Filter names and values ignore case where the field does.
+PORT:22 Status:Stale randomized:TRUE
+
+# Minus.
+-ssh -port:22 -"two words"
+some-host-name
+
+# Lower-case operators are words, with a warning.
+ssh or telnet
+ssh and telnet
+not ssh
+NOT ssh
+nas*
+hostname:*.example.com
+tag:"*"
+
+# Mistakes with operators.
+OR ssh
+ssh OR
+ssh AND
+AND ssh
+ssh OR OR telnet
+ssh OR AND telnet
+ssh AND AND telnet
+(ssh OR) telnet
+(OR)
+
+# Mistakes with parentheses.
+(ssh
+ssh)
+()
+ssh () telnet
+-(ssh telnet)
+-()
+((((((((((((((((ssh))))))))))))))))
+(((((((((((((((((ssh)))))))))))))))))
+
+# Mistakes with minus.
+-
+- ssh
+(-)
+--ssh
+--
+
+# Mistakes with quotes.
+"ssh
+vendor:"acme
+ssh"d"
+"ssh"d
+vendor:ac"me"
+vendor:"ac"me tag:a
+
+# Nothing to search for.
+***
+"" ssh
+a && b
+
+# Several mistakes are all reported.
+prot:22 port:abc (ssh

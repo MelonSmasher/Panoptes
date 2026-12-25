@@ -1,0 +1,49 @@
+{
+  "fixtures": [
+    {
+      "path": "lldp_router.pcap",
+      "source": "synthetic",
+      "note": "a router's LLDP frame, with a management address of each kind"
+    },
+    {
+      "path": "lldp_vlan_tag.pcap",
+      "source": "synthetic",
+      "note": "the same frame with a priority tag, which some switches add"
+    },
+    {
+      "path": "lldp_smallest.pcap",
+      "source": "synthetic",
+      "note": "only the values that are required, and Ethernet padding in place of an end"
+    },
+    {
+      "path": "lldp_goodbye.pcap",
+      "source": "synthetic",
+      "note": "a port that's going away; the name after its time to live means nothing"
+    },
+    {
+      "path": "lldp_cut_short.pcap",
+      "source": "synthetic",
+      "note": "a capture that stops inside the system's name"
+    },
+    {
+      "path": "cdp_phone.pcap",
+      "source": "synthetic",
+      "note": "a phone's CDP frame, with addresses of three protocols"
+    },
+    {
+      "path": "cdp_padding.pcap",
+      "source": "synthetic",
+      "note": "a CDP message smaller than an Ethernet frame can be, with bytes after it that aren't zero"
+    },
+    {
+      "path": "cdp_vlan_tag.pcap",
+      "source": "synthetic",
+      "note": "a CDP frame inside a VLAN tag"
+    },
+    {
+      "path": "cdp_cut_short.pcap",
+      "source": "synthetic",
+      "note": "a capture that stops inside the management addresses"
+    }
+  ]
+}

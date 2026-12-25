@@ -1,0 +1,101 @@
+# Checks that everything builds and that the tests without a database pass. Then it builds the images and puts them on GitHub's
+# registry, ghcr.io. On GitHub, this is .github/workflows/images.yml.
+#
+# - A push to main makes the tag "dev", which the Compose files use unless they're told otherwise, and one named after its commit.
+# - A tag such as v1.2.3 makes "1.2.3" and "latest".
+# - A pull request is only checked and built. Nothing leaves, and code from elsewhere never gets a token that can write.
+#
+# Actions are pinned by commit. Update a commit together with its version.
+name: images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm exec vitest run
+
+  image:
+    needs: [go, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write # to put the image there; a pull request from elsewhere never gets that
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [panoptes, panoptes-eye, panoptes-worker, panoptes-browser, panoptes-ocr]
+    env:
+      CMDS: ${{ matrix.image }}
+      REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Which tags
+        run: |
+          case $GITHUB_REF in
+            refs/tags/v*) version=${GITHUB_REF_NAME#v} also=latest release=$version ;;
+            *) version=dev also=sha-${GITHUB_SHA::12} release=dev-${GITHUB_SHA::12} ;;
+          esac
+          printf 'PANOPTES_VERSION=%s\nPANOPTES_ALSO=%s\nPANOPTES_RELEASE=%s\n' "$version" "$also" "$release" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: deploy/images/docker-bake.hcl
+          targets: image
+          push: ${{ github.event_name == 'push' }}
+          set: |
+            *.cache-from=type=gha,scope=${{ matrix.image }}
+            *.cache-to=type=gha,scope=${{ matrix.image }},mode=max,ignore-error=true

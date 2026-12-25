@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ0800000000000000078",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_SSDP",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAo",
+      "ip": "wAACKA=="
+    },
+    "ssdp": {
+      "type": "SSDP_MESSAGE_TYPE_SEARCH_RESPONSE",
+      "searchTarget": "urn:schemas-upnp-org:device:MediaRenderer:1",
+      "usn": "uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1",
+      "server": "ExampleOS/1.0 UPnP/1.1 ExamplePlayer/2.0",
+      "location": "http://192.0.2.40:49152/description.xml",
+      "maxAgeSeconds": 1800
+    }
+  }
+}

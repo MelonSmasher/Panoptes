@@ -1,0 +1,61 @@
+import { CompletionContext } from "@codemirror/autocomplete";
+import { EditorState } from "@codemirror/state";
+import { expect, test, vi } from "vitest";
+import { filters } from "../data/sample/filters";
+import { completions, openEditor, queryEditor, setFilters } from "./editor";
+
+const vendors = async () => ["Osprey Vision", "Corvid Systems", "nas\u202egnp"];
+
+async function suggest(query: string, { valuesOf = vendors, explicit = false } = {}) {
+  const options = { hint: "", onChange() {}, onSubmit() {}, valuesOf };
+  const empty = EditorState.create({ doc: query, extensions: queryEditor(options) });
+  const state = empty.update({ effects: setFilters.of(filters) }).state;
+  const found = await completions(valuesOf)(new CompletionContext(state, query.length, explicit));
+  return found?.options.map((o) => o.displayLabel ?? o.label);
+}
+
+test("suggests filters by the start of their name, or of its last part", async () => {
+  expect(await suggest("ven")).toEqual(["vendor:", "vendor.probably:", "dhcp.vendor_class:"]);
+  expect(await suggest("port:22 -mdns")).toEqual(["mdns.service:", "mdns.name:"]);
+  expect(await suggest("name")).toEqual(["name:", "mdns.name:", "netbios.name:", "ssl.cipher.name:", "lldp.name:"]);
+  expect(await suggest("zzz")).toBeUndefined();
+});
+
+test("waits to be asked before it suggests anything for nothing", async () => {
+  expect(await suggest("port:22 ")).toBeUndefined();
+  expect((await suggest("port:22 ", { explicit: true }))?.[0]).toBe("all:");
+});
+
+test("suggests a filter's own values without asking the server", async () => {
+  const valuesOf = vi.fn(vendors);
+  expect(await suggest("status:s", { valuesOf })).toEqual(["stale", "provisional"]);
+  expect(await suggest("randomized:", { valuesOf })).toEqual(["true", "false"]);
+  expect(valuesOf).not.toHaveBeenCalled();
+});
+
+test("suggests a type by the word that pages have for it", async () => {
+  expect(await suggest("device.type:camera")).toEqual(["webcam"]);
+  expect(await suggest("device.type:phone")).toEqual(["PBX", "VoIP adapter", "telecom-misc", "VoIP phone"]);
+});
+
+test("suggests values that devices have, with those that start alike first", async () => {
+  expect(await suggest("vendor:")).toEqual(["Osprey Vision", "Corvid Systems", "nas\\u202egnp"]);
+  expect(await suggest('vendor:"corvid s')).toEqual(["Corvid Systems"]);
+  expect(await suggest("vendor:vi")).toEqual(["Osprey Vision", "Corvid Systems"]);
+});
+
+test("doesn't suggest values for times, addresses or unknown filters", async () => {
+  expect(await suggest("last_seen:")).toBeUndefined();
+  expect(await suggest("ip:")).toBeUndefined();
+  expect(await suggest("nope:")).toBeUndefined();
+});
+
+test("suggestions are right below the text, however large that is", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const editor = openEditor(host, { query: "", selection: [0, 0], hint: "", onChange() {}, onSubmit() {}, valuesOf: vendors });
+  const rules = [...host.shadowRoot!.adoptedStyleSheets].flatMap((sheet) => [...sheet.cssRules]) as CSSStyleRule[];
+  const gaps = rules.filter((r) => r.selectorText?.endsWith(".cm-tooltip-autocomplete")).map((r) => r.style.marginTop).filter(Boolean);
+  expect(gaps).toEqual(["0.375rem"]); // in em, it would be of the letters that are as large as a headline
+  editor.close();
+});

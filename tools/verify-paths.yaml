@@ -1,0 +1,122 @@
+# Tier 3 path rules, part of the verification set: a train runs the end-to-end tests or the
+# VM tests only when an input changed a matching path.
+
+# These tests need a program in a container of its own, and scripts on the host start them. A
+# train doesn't run scripts of a tree that isn't in main yet, so they follow once it is.
+image_tests:
+  deploy/images/chromium/test.sh:
+    - deploy/images/chromium/**
+    - cmd/panoptes-browser/**
+    - internal/screenshot/**
+    - go.mod
+  deploy/images/ocr/test.sh:
+    - deploy/images/ocr/**
+    - cmd/panoptes-ocr/**
+    - internal/screenshot/**
+    - go.mod
+  deploy/images/decoder/test.sh:
+    - deploy/images/decoder/**
+    - cmd/panoptes-decoder/**
+    - internal/screenshot/**
+    - go.mod
+  internal/api/testdata/providers/test.sh:
+    - internal/api/testdata/providers/**
+    - internal/api/provider*.go
+    - internal/api/session*.go
+    - internal/api/signon/**
+    - internal/notifier/outbound/**
+    - go.mod
+  internal/api/testdata/directories/test.sh:
+    - internal/api/testdata/directories/**
+    - internal/api/directory/**
+    - internal/notifier/outbound/**
+    - go.mod
+e2e:
+  - cmd/**
+  - internal/**
+  - proto/**
+  - gen/**
+  - deploy/**
+  - web/**
+  - e2e/**
+  - tools/e2e/**
+# With one of these, the end-to-end tests that take minutes run too.
+e2e_slow:
+  - e2e/**
+  - internal/absence/**
+  - internal/ingest/absence*
+  - internal/ingest/timer.go
+  - internal/notifier/**
+  # An exclusion in the middle of a scan.
+  - cmd/panoptes-worker/**
+  - internal/enrich/**
+  - internal/enroll/server/worker*
+vm:
+  - cmd/panoptes-hostguard/**
+  - internal/hostguard/**
+  - cmd/panoptes-eye/**
+  - internal/eye/**
+  - internal/collect/**
+  - cmd/panoptes-worker/**
+  - internal/enrich/**
+  - internal/netnstest/**
+  - internal/vmtest/**
+  - deploy/**
+# `ws ready` runs these tests itself when a change touches one of the paths, or only when it adds a line
+# like `adds` to one, if there is such a pattern. They say what a new table, call or field still needs,
+# and that's better heard before a train. `except` takes paths out again. Those of Go have a package and a
+# pattern for the names, and those of the web a file below web/.
+ready_tests:
+  - package: ./internal/api
+    run: '^(TestEvery(Read|Change)IsTried|TestIntegrationNothing(OfAnother|ChangesInAnother)Organization)$'
+    adds: 'CREATE TABLE|^\s*rpc |Procedure:|Pattern:'
+    paths:
+      - internal/db/migrations/**
+      - proto/panoptes/api/**
+      - internal/api/calls.go
+  - package: ./proto/panoptes/envelope/v1
+    run: '^TestEveryFieldHasAnExample$'
+    paths: ['proto/panoptes/envelope/**']
+  - package: ./internal/db
+    run: '^TestIntegrationSchemaConventions$'
+    paths: ['internal/db/migrations/**']
+  # What becomes of the rows of each table when a device is deleted.
+  - package: ./internal/ingest/deletion
+    run: '^TestIntegrationEveryTableIsAssigned$'
+    paths: ['internal/db/migrations/**', 'internal/ingest/deletion/**']
+  # What a migration takes away that the version before still needs, and what it replaces without having started from the newest.
+  - package: ./internal/db
+    run: '^(TestTheVersionBeforeCanUseTheDatabase|TestAReplacementStartsFromTheNewest)$'
+    paths: ['internal/db/migrations/**']
+  # Every example of a message is one that ingest takes.
+  - package: ./internal/ingest
+    run: '^TestOpenTakesEveryExample$'
+    paths: ['proto/panoptes/envelope/**', 'internal/fixtures/data/contracts/**']
+  # What a key for scripts may filter by.
+  - package: ./internal/query
+    run: '^TestWhatKeysMayUse$'
+    paths: ['internal/query/**']
+  # The central services never send anything to devices: whom each package may talk to.
+  - package: ./cmd/panoptes
+    run: '^(TestTheCentralServicesSendNothingIntoTheNetwork)$'
+    adds: '"net|\bnet\.|\bhttp\.|\btls\.'
+    paths: ['internal/**', 'cmd/panoptes/**']
+    except: ['**/*_test.go']
+  # What the login of a process that strangers can talk to may do.
+  - package: ./internal/enroll/server
+    run: '^TestIntegrationAttackerInTheDatabase$'
+    adds: 'FUNCTION|GRANT|DEFINER'
+    paths: ['internal/db/migrations/**']
+  - package: ./internal/api
+    run: '^TestIntegrationEveryTypeOfEvent$'
+    paths: ['proto/panoptes/events/**']
+  # Every page, with hostile text in every field.
+  - web: src/test/hostile.test.tsx
+    paths:
+      - web/src/pages/**
+      - web/src/parts/**
+      - web/src/shell/**
+    except:
+      - web/src/**.test.ts
+      - web/src/**.test.tsx
+      - web/src/**.css

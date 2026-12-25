@@ -1,0 +1,289 @@
+//go:build integration
+
+package mayuse
+
+import (
+	"net/netip"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+)
+
+// Each fact is noticed, and what's only close to it isn't.
+func TestIntegrationFacts(t *testing.T) {
+	t.Parallel()
+	app := dbtest.New(t).App
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := app.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, sql := range []string{
+		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme'), ('other', 'Other')`,
+		`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN'), ('acme', 'lab', 'Lab'), ('other', 'lan', 'LAN')`,
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan'), ('other', 'hq', 'HQ', 'lan')`,
+		`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'east', 'hq', 'East', 'lan'), ('acme', 'west', 'hq', 'West', 'lan'), ('other', 'east', 'hq', 'East', 'lan')`,
+		`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id) VALUES
+			('acme', 'core', 'Core', '192.0.2.1', 'hq', 'lan', 'east'), ('acme', 'theirs', 'Read by another', '192.0.2.2', 'hq', 'lan', 'west'), ('acme', 'nobodys', 'Read by nobody', '192.0.2.3', 'hq', 'lan', NULL)`,
+		`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username, auth_protocol, priv_protocol)
+			SELECT org_id, infrastructure_device_id, 'x', 'v3', 'reader', 'sha256', 'aes128' FROM infrastructure_devices`,
+		`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'd', 1, 'infrastructure', 'active', now(), false, now(), now(), now())`,
+	} {
+		exec(sql)
+	}
+	const binding = `INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, closed_at, close_reason, contested, last_bound, last_observed, source_interval, relevant_until)
+		VALUES ('acme', 'b', $1, $2::text::inet, '00:00:5e:00:53:01', $3, 1, now(), CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN 'absent' END, $5, now(), now(), '30 minutes', CASE WHEN $4 THEN now() END)`
+	const own = `INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', $1, $2, $3::text::inet, 24, $4, $5, now())`
+	const hardware = `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, engine_id, unclear_since) VALUES ('acme', 'core', now() - make_interval(hours => $1), now(), $2, CASE WHEN $3 THEN now() END)`
+	base := Asked{Login: V3, Port: 161, ByHand: true}
+	id := func(a Asked) []Device { return []Device{{ID: "core", Eye: "east", Asked: a}} }
+	is := func(change func(*Asked)) Asked { a := base; change(&a); return a }
+	for name, test := range map[string]struct {
+		sql  string
+		args []any
+		want Asked
+	}{
+		"nothing speaks against it":           {`SELECT 1`, nil, base},
+		"a community string":                  {`UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = ''`, nil, is(func(a *Asked) { a.Login = V2C })},
+		"no encryption":                       {`UPDATE infrastructure_snmp SET priv_protocol = 'none'`, nil, is(func(a *Asked) { a.Login = V3Open })},
+		"nobody knows whether it's encrypted": {`UPDATE infrastructure_snmp SET priv_protocol = ''`, nil, is(func(a *Asked) { a.Login = V3Open })},
+		"its key was let in":                  {`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), true)`, nil, is(func(a *Asked) { a.EyeLetIn = true })},
+		"its key wasn't let in":               {`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), false)`, nil, base},
+		"it was shut out":                     {`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved, revoked_at) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), true, now())`, nil, base},
+		"another port":                        {`UPDATE infrastructure_snmp SET port = 10161`, nil, is(func(a *Asked) { a.Port = 10161 })},
+
+		"excluded":                      {`INSERT INTO exclusions (org_id, exclusion_id, address_space_id, cidr) VALUES ('acme', 'x', 'lan', '192.0.2.0/29')`, nil, is(func(a *Asked) { a.Excluded = true })},
+		"excluded everywhere":           {`INSERT INTO exclusions (org_id, exclusion_id, cidr) VALUES ('acme', 'x', '192.0.2.1/32')`, nil, is(func(a *Asked) { a.Excluded = true })},
+		"excluded somewhere else":       {`INSERT INTO exclusions (org_id, exclusion_id, address_space_id, cidr) VALUES ('acme', 'x', 'lab', '192.0.2.0/24')`, nil, base},
+		"excluded by somebody else":     {`INSERT INTO exclusions (org_id, exclusion_id, cidr) VALUES ('other', 'x', '192.0.2.0/24')`, nil, base},
+		"the address next to it is":     {`INSERT INTO exclusions (org_id, exclusion_id, cidr) VALUES ('acme', 'x', '192.0.2.2/32')`, nil, base},
+		"two have it":                   {binding, []any{"lan", "192.0.2.1", "d", false, true}, is(func(a *Asked) { a.Contested = true })},
+		"one has it":                    {binding, []any{"lan", "192.0.2.1", "d", false, false}, base},
+		"two have the one next to it":   {binding, []any{"lan", "192.0.2.2", "d", false, true}, base},
+		"two have it in the lab":        {binding, []any{"lab", "192.0.2.1", "d", false, true}, base},
+		"two took turns, still":         {`INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', 'infinity')`, nil, is(func(a *Asked) { a.Contested = true })},
+		"two took turns, and it's over": {`INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now())`, nil, base},
+		"two took turns, silent eye ended coverage": {
+			`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+				VALUES ('acme', 'r', now() - interval '2 days', now() - interval '1 day', 'lan', '192.0.2.0/24', '30 minutes', true))
+			INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now() - interval '1 day')`,
+			nil, is(func(a *Asked) { a.ContestedSilent = true }),
+		},
+		"two took turns, silent eye ended coverage, 2 sweeps since": {
+			`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+				VALUES ('acme', 'r', now() - interval '2 days', now() - interval '1 day', 'lan', '192.0.2.0/24', '30 minutes', true)),
+			sw AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES
+				('acme', 's1', 'r', 'lan', '192.0.2.0/24', now() - interval '23 hours', now() - interval '23 hours' + interval '1 minute'),
+				('acme', 's2', 'r', 'lan', '192.0.2.0/24', now() - interval '22 hours', now() - interval '22 hours' + interval '1 minute'))
+			INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now() - interval '1 day')`,
+			nil, is(func(a *Asked) { a.ContestedSilent = true }),
+		},
+		"two took turns, silent eye ended coverage, 3 sweeps since": {
+			`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+				VALUES ('acme', 'r', now() - interval '2 days', now() - interval '1 day', 'lan', '192.0.2.0/24', '30 minutes', true)),
+			sw AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES
+				('acme', 's1', 'r', 'lan', '192.0.2.0/24', now() - interval '23 hours', now() - interval '23 hours' + interval '1 minute'),
+				('acme', 's2', 'r', 'lan', '192.0.2.0/24', now() - interval '22 hours', now() - interval '22 hours' + interval '1 minute'),
+				('acme', 's3', 'r', 'lan', '192.0.2.0/24', now() - interval '21 hours', now() - interval '21 hours' + interval '1 minute'))
+			INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now() - interval '1 day')`,
+			nil, base,
+		},
+		"two took turns, silent eye ended coverage, 3 sweeps saw two devices": {
+			`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+				VALUES ('acme', 'r', now() - interval '2 days', now() - interval '1 day', 'lan', '192.0.2.0/24', '30 minutes', true)),
+			sw AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES
+				('acme', 's1', 'r', 'lan', '192.0.2.0/24', now() - interval '23 hours', now() - interval '23 hours' + interval '1 minute'),
+				('acme', 's2', 'r', 'lan', '192.0.2.0/24', now() - interval '22 hours', now() - interval '22 hours' + interval '1 minute'),
+				('acme', 's3', 'r', 'lan', '192.0.2.0/24', now() - interval '21 hours', now() - interval '21 hours' + interval '1 minute')),
+			sg AS (INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES
+				('acme', 'lan', '192.0.2.1', now() - interval '23 hours' + interval '30 seconds', '00:00:5e:00:53:01'),
+				('acme', 'lan', '192.0.2.1', now() - interval '22 hours' + interval '30 seconds', '00:00:5e:00:53:02'),
+				('acme', 'lan', '192.0.2.1', now() - interval '21 hours' + interval '30 seconds', '00:00:5e:00:53:02'))
+			INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now() - interval '1 day')`,
+			nil, is(func(a *Asked) { a.ContestedSilent = true }),
+		},
+		"two took turns, silent eye ended coverage, 4th sweep settles last 3": {
+			`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+				VALUES ('acme', 'r', now() - interval '2 days', now() - interval '1 day', 'lan', '192.0.2.0/24', '30 minutes', true)),
+			sw AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES
+				('acme', 's1', 'r', 'lan', '192.0.2.0/24', now() - interval '23 hours', now() - interval '23 hours' + interval '1 minute'),
+				('acme', 's2', 'r', 'lan', '192.0.2.0/24', now() - interval '22 hours', now() - interval '22 hours' + interval '1 minute'),
+				('acme', 's3', 'r', 'lan', '192.0.2.0/24', now() - interval '21 hours', now() - interval '21 hours' + interval '1 minute'),
+				('acme', 's4', 'r', 'lan', '192.0.2.0/24', now() - interval '20 hours', now() - interval '20 hours' + interval '1 minute')),
+			sg AS (INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES
+				('acme', 'lan', '192.0.2.1', now() - interval '23 hours' + interval '30 seconds', '00:00:5e:00:53:01'),
+				('acme', 'lan', '192.0.2.1', now() - interval '22 hours' + interval '30 seconds', '00:00:5e:00:53:02'),
+				('acme', 'lan', '192.0.2.1', now() - interval '21 hours' + interval '30 seconds', '00:00:5e:00:53:02'),
+				('acme', 'lan', '192.0.2.1', now() - interval '20 hours' + interval '30 seconds', '00:00:5e:00:53:02'))
+			INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now() - interval '1 day')`,
+			nil, base,
+		},
+		"a virtual gateway":        {binding, []any{"lan", "192.0.2.1", nil, false, false}, is(func(a *Asked) { a.Virtual = true })},
+		"it was a virtual gateway": {binding, []any{"lan", "192.0.2.1", nil, true, false}, base},
+		"nobody knows who answers": {
+			`INSERT INTO addresses (org_id, address_space_id, ip, claim_since, claim_last, claim_hold_until) VALUES ('acme', 'lan', '192.0.2.1', now(), now(), now())`, nil, is(func(a *Asked) { a.Unsettled = true }),
+		},
+		"it says itself that it's the one": {
+			`INSERT INTO addresses (org_id, address_space_id, ip, claim_since, claim_last, claim_hold_until, router_device_id) VALUES ('acme', 'lan', '192.0.2.1', now(), now(), now(), 'd')`, nil, base,
+		},
+
+		"the eye says where it is": {own, []any{"east", "eth0", "192.0.2.9", true, false}, is(func(a *Asked) { a.EyeSaysWhere = true })},
+		"another eye does":         {own, []any{"west", "eth0", "192.0.2.9", true, false}, base},
+		"another eye has the address": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0'))
+				INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'west', 'eth0', '192.0.2.1', 24, true, false, now())`, nil, is(func(a *Asked) { a.OurOwn = true }),
+		},
+		"another eye says so of a network that isn't one of its own": {own, []any{"west", "eth0", "192.0.2.1", true, false}, base},
+		"it's read because of a network that nobody has named":       {`UPDATE infrastructure_devices SET by_network = true`, nil, is(func(a *Asked) { a.ByHand, a.Marked = false, true })},
+		"it's read because of a network": {
+			`WITH d AS (UPDATE infrastructure_devices SET by_network = true),
+				l AS (INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')),
+				s AS (UPDATE infrastructure_snmp SET login_id = 'l', login_copy = credentials),
+				m AS (INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'm', 'lan', '192.0.2.0/24', 'hq')),
+				n AS (INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'm', 'l', 0))
+			INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'm', 'east')`,
+			nil, is(func(a *Asked) { a.ByHand, a.Marked, a.Network = false, true, &Network{HasLogin: true, HasEye: true} }),
+		},
+		"it has another login than its network, and another eye": {
+			`WITH d AS (UPDATE infrastructure_devices SET by_network = true),
+				m AS (INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'm', 'lan', '192.0.2.0/24', 'hq'))
+			INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'm', 'west')`,
+			nil, is(func(a *Asked) { a.ByHand, a.Marked, a.Network = false, true, &Network{} }),
+		},
+		"its interface is down":        {own, []any{"west", "eth0", "192.0.2.1", false, false}, base},
+		"it's only for its containers": {own, []any{"west", "docker0", "192.0.2.1", true, true}, base},
+		"it has it in the lab": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lab', 'attached', '192.0.2.0/24', 'eth7'))
+				INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'west', 'eth7', '192.0.2.1', 24, true, false, now())`, nil, base,
+		},
+
+		"it has signed":                         {`UPDATE infrastructure_snmp SET engine_id = 'engine'`, nil, is(func(a *Asked) { a.Proven = true })},
+		"it has signed, and is read by v2c now": {`UPDATE infrastructure_snmp SET engine_id = 'engine', version = 'v2c', username = '', auth_protocol = '', priv_protocol = ''`, nil, is(func(a *Asked) { a.Login = V2C })},
+		"it signed for another login":           {hardware, []any{1, []byte("engine"), false}, is(func(a *Asked) { a.TookV3 = true })},
+		"it was read without a signature":       {hardware, []any{1, nil, false}, base},
+		"what was there before has signed": {
+			`INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, engine_id) VALUES ('acme', 'core', now() - interval '2 days', now() - interval '1 day', 'engine'), ('acme', 'core', now(), now(), NULL)`,
+			nil, is(func(a *Asked) { a.TookV3 = true }),
+		},
+		"approved MAC matches current MAC on attached network": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				ea AS (INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'east', 'eth0', '192.0.2.9', 24, true, false, now())),
+				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+					VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '30 minutes'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.EyeSaysWhere = V2C, true }),
+		},
+		"second approved MAC matches current MAC (stack/pair)": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+					VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:02', 'd', 1, now(), now(), now(), '30 minutes'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login = V2C }),
+		},
+		"v2c switch on attached network with no approved MAC yet": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '' WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.NoApprovedMAC = V2C, true }),
+		},
+		"another MAC takes over IP of v2c switch (attached space, even without eye_addresses)": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+					VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:02', 'd', 1, now(), now(), now(), '30 minutes'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.OtherMAC = V2C, true }),
+		},
+		"routed v2c switch with router ARP binding for another MAC (no attached range)": {
+			`WITH b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, sources)
+					VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:02', 'd', 1, now(), now(), now(), '30 minutes', '[{"method":"snmp_neighbors","reporter":"core-router"}]'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login = V2C }),
+		},
+		"routed v2c switch ignores snmp_addresses-only binding": {
+			`WITH b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, sources)
+					VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:02', 'd', 1, now(), now(), now(), '30 minutes', '[{"method":"snmp_addresses","reporter":"core"}]'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login = V2C }),
+		},
+		"attached space, routed poller, switch offline (no current_mac)": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true }),
+		},
+		"failover pair read by attached poller with both contesting MACs approved": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, contested) VALUES
+					('acme', 'b1', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '30 minutes', true)),
+				a AS (INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests)
+					VALUES ('acme', 'lan', '192.0.2.1', 'infinity', '[{"macs":["00:00:5e:00:53:01","00:00:5e:00:53:02"]}]'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.Contested, a.ApprovedPair = V2C, true, true }),
+		},
+		"failover pair read by routed poller stays withheld during two-MAC contest": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, contested) VALUES
+					('acme', 'b1', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '30 minutes', true)),
+				a AS (INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests)
+					VALUES ('acme', 'lan', '192.0.2.1', 'infinity', '[{"macs":["00:00:5e:00:53:01","00:00:5e:00:53:02"]}]'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.Contested, a.NotSeenNow = V2C, true, true }),
+		},
+		"failover pair read by routed poller stays NotSeenNow after two-MAC contest ends": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				a AS (INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests)
+					VALUES ('acme', 'lan', '192.0.2.1', now(), '[{"macs":["00:00:5e:00:53:01","00:00:5e:00:53:02"]}]'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true }),
+		},
+		"failover pair with an unapproved open binding during two-MAC contest": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, contested) VALUES
+					('acme', 'b1', 'lan', '192.0.2.1', '00:00:5e:00:53:09', 'd', 1, now(), now(), now(), '30 minutes', true)),
+				a AS (INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests)
+					VALUES ('acme', 'lan', '192.0.2.1', 'infinity', '[{"macs":["00:00:5e:00:53:01","00:00:5e:00:53:02"]}]'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login, a.Contested = V2C, true }),
+		},
+		"two took turns, silent eye ended coverage, 3 sweeps span over 14 days (old sightings deleted)": {
+			`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+					VALUES ('acme', 'r', now() - interval '40 days', now() - interval '25 days', 'lan', '192.0.2.0/24', '10 days', true)),
+				sw AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES
+					('acme', 's1', 'r', 'lan', '192.0.2.0/24', now() - interval '20 days', now() - interval '20 days' + interval '1 minute'),
+					('acme', 's2', 'r', 'lan', '192.0.2.0/24', now() - interval '10 days', now() - interval '10 days' + interval '1 minute'),
+					('acme', 's3', 'r', 'lan', '192.0.2.0/24', now() - interval '1 day', now() - interval '1 day' + interval '1 minute')),
+				sg AS (INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES
+					-- s1's sighting (20 days ago) was archived/deleted after 14 days; only s2 and s3 remain
+					('acme', 'lan', '192.0.2.1', now() - interval '10 days' + interval '30 seconds', '00:00:5e:00:53:02'),
+					('acme', 'lan', '192.0.2.1', now() - interval '1 day' + interval '30 seconds', '00:00:5e:00:53:02'))
+				INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.1', now() - interval '25 days')`,
+			nil, is(func(a *Asked) { a.ContestedSilent = true }),
+		},
+	} {
+		tx, err := app.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), test.sql, test.args...); err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if got, err := Facts(t.Context(), tx, "acme", "east"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if diff := cmp.Diff(id(test.want), got, cmpopts.IgnoreFields(Device{}, "Engine", "MACs", "Strange")); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", name, diff)
+		} else {
+			// The address says the same without the device.
+			ip := netip.MustParseAddr("192.0.2.1")
+			want := Asked{Excluded: test.want.Excluded, Contested: test.want.Contested, ContestedSilent: test.want.ContestedSilent, Unsettled: test.want.Unsettled, Virtual: test.want.Virtual, OurOwn: test.want.OurOwn}
+			if at, err := AtAddresses(t.Context(), tx, "acme", "lan", []netip.Addr{ip}); err != nil || at[ip] != want {
+				t.Errorf("%s: of the address, it says %+v, want %+v: %v", name, at[ip], want, err)
+			}
+		}
+		_ = tx.Rollback(t.Context())
+	}
+	all, err := Facts(t.Context(), app, "acme", "")
+	if err != nil || len(all) != 2 || all[0].ID != "core" || all[1].ID != "theirs" || all[1].Eye != "west" {
+		t.Errorf("all eyes read %+v: %v", all, err)
+	}
+}

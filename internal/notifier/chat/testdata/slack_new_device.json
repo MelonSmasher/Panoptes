@@ -1,0 +1,34 @@
+{
+  "text": "New device: Front Desk Printer at 192.0.2.7",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "New device: Front Desk Printer at 192.0.2.7",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Name:* `Front Desk Printer`\n*IP address:* `192.0.2.7`\n*When:* 2027-01-15 08:30 UTC",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://panoptes.example.com/device/d1|Open in Panoptes>",
+        "verbatim": true
+      }
+    }
+  ],
+  "mrkdwn": false,
+  "parse": "none",
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false
+}

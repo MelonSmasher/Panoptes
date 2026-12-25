@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000S",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003V",
+      "method": "METHOD_SNMP_FDB",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-3",
+          "context": {
+            "vlanId": 30
+          }
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpFdb": {
+      "entries": [
+        {
+          "mac": "AgBeAAAN",
+          "vlanId": 30,
+          "bridgePort": 7,
+          "status": "FDB_STATUS_LEARNED"
+        }
+      ],
+      "bridgePorts": [
+        {
+          "bridgePort": 7,
+          "ifIndex": 10107
+        }
+      ],
+      "table": "FDB_TABLE_BRIDGE"
+    }
+  }
+}

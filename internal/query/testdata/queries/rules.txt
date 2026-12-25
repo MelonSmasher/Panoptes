@@ -1,0 +1,130 @@
+# One object per group: position doesn't matter.
+ssh port:22
+port:22 ssh
+ssh -port:22
+-port:22 ssh
+net:192.0.2.0/24 aspace:main port:22 vendor:acme
+@phase 4
+switch:core-1 vlan:30
+ap:"Front Desk AP" vlan:30
+vlan:30 port:22 switch:core-1 switch.port:"Gi1/0/12"
+
+# Asking for a second value of a single-valued field is about another object.
+@phase 3
+port:22 port:3389
+port:22 port:22
+port:22 protocol:ssh port:3389 protocol:rdp
+port:22 port:3389 protocol:rdp -transport:udp
+protocol:ssh protocol:http port:22 port:80
+net:192.0.2.0/24 net:198.51.100.0/24
+ip:192.0.2.1 ip:192.0.2.2
+ip:192.0.2.1 net:192.0.2.0/24
+aspace:main aspace:guest net:192.0.2.0/24
+mdns.service:_ipp._tcp mdns.service:_http._tcp
+status:active vendor:acme site:office
+@phase 5
+product:nginx version:1.24.0 product:openssh version:9.6
+port:22 port:3389 "remote desktop"
+
+# Text and lists of values repeat within one object.
+http.title:welcome http.title:nginx
+Moxa Nport
+ssl.version:tlsv1.2 ssl.version:tlsv1.3
+cpe:nginx cpe:openssl
+hostname:nas hostname:example.com tag:a tag:b
+
+# Repeated comparisons are one range, and don't open an object.
+port:>1024 port:<6000
+port:>1024,<6000
+port:>1024 port:>2000 port:<=6000 port:<6000
+port:22 port:3389 port:>1000
+port:>1024 port:22
+http.status:>=400 http.status:<500 port:80
+first_seen:<7d first_seen:>1d
+before:2026-12-01 after:2026-11-01
+
+# The comma: any of the values, all of the comparisons.
+port:22,2222
+port:22,2222 port:80,443
+product:nginx,apache
+
+# A negated term is about the current object.
+port:443 -http.title:login
+-http.title:login port:443
+port:22 -protocol:ssh port:80 -protocol:http
+-protocol:http port:22 port:80
+port:22 port:80 -protocol:http
+ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+
+# Excluding what the object already rules out is about every object, in any order.
+port:3389 -port:22
+-port:22 port:3389
+port:3389 -port:22,23
+port:22,2222 -port:22
+port:22,2222 -port:22,80
+port:>1024 -port:22
+port:>1024 -port:3389
+port:22 -port:>1024
+port:22,8080 -port:>1024
+port:>1024,<6000 -port:>5000
+port:>1024,<6000 -port:>7000
+port:22 port:3389 -port:80
+port:22 port:3389 -port:22
+product:nginx -product:apache
+product:apache -product:"Apache Tomcat"
+product:"Apache Tomcat" -product:nginx,tomcat
+source:passive -source:active
+ip:192.0.2.1 -ip:192.0.2.2
+net:192.0.2.0/24 -net:192.0.2.128/25
+net:192.0.2.0/24 -net:198.51.100.0/24
+net:192.0.2.0/24 -ip:192.0.2.1
+ip:192.0.2.1 -net:198.51.100.0/24
+aspace:main -aspace:guest
+@phase 4
+switch:core-1 -switch:core-2
+
+# Without anything positive about the group, no object may match, term by term.
+@phase 5
+-port:22
+-port:22 -product:openssh
+-port:22,23
+-port:>1024
+-telnet
+-net:192.0.2.0/24 port:22
+vendor:acme -port:22 -net:192.0.2.0/24
+-vendor:acme -tag:approved
+
+# Free text is a term on a service. all: is about the whole device.
+"remote desktop" port:3389
+all:printer
+all:printer all:lobby -all:broken
+all:printer port:631
+@phase 7
+password port:5900
+
+# OR multiplies out, and the rules apply to each alternative.
+@phase 5
+port:443 product:nginx OR product:apache
+port:443 (product:nginx OR product:apache)
+port:22 OR port:80 port:443 OR port:8443
+ssl.cert.expired:true OR (port:23 -tag:approved)
+-port:22 OR port:3389
+(port:22 OR vendor:acme) -port:3389
+
+# Terms that can't all be true of one object.
+port:22 -port:22
+port:22 port:>1024
+port:>6000,<1024
+port:>5,<6
+status:active status:stale
+status:active,stale status:stale
+site:office site:lab
+tag:a -tag:a
+tag:a,b -tag:a
+hostname:nas.example.com -hostname:example.com
+ip:192.0.2.1 net:198.51.100.0/24
+(port:22 -port:22) OR (port:22 -port:22)
+@phase 6
+vuln.epss:>0.5,<0.5
+vuln.cvss:>=9,<=9
+vuln.cvss:>9,<=9

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006E",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_LLDP",
+    "interface": {
+      "name": "eno1"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAEB"
+    },
+    "lldp": {
+      "ttlSeconds": 120,
+      "system": {
+        "chassisId": {
+          "subtype": "LLDP_CHASSIS_ID_SUBTYPE_MAC_ADDRESS",
+          "value": "AgBeAAEB"
+        },
+        "portId": {
+          "subtype": "LLDP_PORT_ID_SUBTYPE_INTERFACE_NAME",
+          "value": "bGFnMQ=="
+        },
+        "portDescription": "to switch-1",
+        "systemName": "router-1",
+        "systemDescription": "Example Router OS 1.0",
+        "capabilities": {
+          "supported": [
+            "LLDP_CAPABILITY_BRIDGE",
+            "LLDP_CAPABILITY_ROUTER"
+          ],
+          "enabled": [
+            "LLDP_CAPABILITY_ROUTER"
+          ]
+        },
+        "managementAddresses": [
+          {
+            "ip": "wAACAQ==",
+            "ifIndex": 1
+          },
+          {
+            "ip": "IAENuAAAADAAAAAAAAAAAQ=="
+          }
+        ]
+      }
+    }
+  }
+}

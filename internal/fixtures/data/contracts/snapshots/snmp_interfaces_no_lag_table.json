@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000Q",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003S",
+      "method": "METHOD_SNMP_INTERFACES",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-2"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true,
+      "errors": [
+        {
+          "code": "SNAPSHOT_ERROR_CODE_UNSUPPORTED",
+          "message": "the device has no LAG table",
+          "subject": "dot3adAggPortTable"
+        }
+      ]
+    },
+    "chunkCount": 1,
+    "snmpInterfaces": {
+      "interfaces": [
+        {
+          "ifIndex": 1,
+          "ifDescr": "port 1"
+        }
+      ],
+      "bridgePorts": [
+        {
+          "bridgePort": 1,
+          "ifIndex": 1
+        }
+      ],
+      "vlans": [
+        {
+          "vlanId": 1
+        }
+      ]
+    }
+  }
+}

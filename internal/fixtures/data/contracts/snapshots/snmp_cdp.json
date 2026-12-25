@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000Y",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000040",
+      "method": "METHOD_SNMP_CDP",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpCdp": {
+      "neighbors": [
+        {
+          "localIfIndex": 101,
+          "deviceIndex": 4,
+          "system": {
+            "deviceId": "phone-20",
+            "portId": "Port 1",
+            "platform": "Example IP Phone",
+            "version": "phone-1.2.3",
+            "capabilities": {
+              "capabilities": [
+                "CDP_CAPABILITY_HOST",
+                "CDP_CAPABILITY_PHONE"
+              ]
+            },
+            "ips": [
+              "wAACFA=="
+            ],
+            "managementIps": [
+              "wAACFA=="
+            ],
+            "nativeVlanId": 30
+          }
+        }
+      ],
+      "localPorts": [
+        {
+          "localIfIndex": 101,
+          "name": "1/1"
+        }
+      ]
+    }
+  }
+}

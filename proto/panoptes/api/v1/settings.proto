@@ -1,0 +1,925 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// SettingsService says where the organization's networks are, and how eyes collect there. All
+// of it takes an administrator, and is PERMISSION_DENIED for anyone else.
+//
+// A change that eyes need to know about reaches them within seconds.
+//
+// These hold for every call:
+//   - Something that isn't right is INVALID_ARGUMENT, a name or network that's taken is
+//     ALREADY_EXISTS, and something that's still in use can't be deleted, which is
+//     FAILED_PRECONDITION. The message says what to do, in words for the person who asked.
+//   - A change after which an eye couldn't read one of its switches any more is refused in the
+//     same way. See InfrastructureService.
+//   - An update replaces everything that can be set. What's left out is empty afterwards, not
+//     unchanged.
+//   - Names are up to 100 characters, and unique within their kind.
+service SettingsService {
+  // GetSettings returns everything at once: there's little of it, and it refers to each other.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+
+  rpc CreateSite(CreateSiteRequest) returns (CreateSiteResponse);
+  rpc UpdateSite(UpdateSiteRequest) returns (UpdateSiteResponse);
+  // DeleteSite deletes a site that has no eyes and no ranges. Devices found there stay, without
+  // a site.
+  rpc DeleteSite(DeleteSiteRequest) returns (DeleteSiteResponse);
+
+  rpc CreateAddressSpace(CreateAddressSpaceRequest) returns (CreateAddressSpaceResponse);
+  rpc UpdateAddressSpace(UpdateAddressSpaceRequest) returns (UpdateAddressSpaceResponse);
+  // DeleteAddressSpace deletes one that nothing has ever been found in.
+  rpc DeleteAddressSpace(DeleteAddressSpaceRequest) returns (DeleteAddressSpaceResponse);
+
+  // While several devices have the address of one that's read with a login, the login may be kept back. That ends once
+  // sweeps find only one of them, or once nobody sweeps the address. So creating, moving, shrinking and deleting a range
+  // asks for the password if it has such an address and is on an interface, and so does no longer sweeping it.
+  rpc CreateRange(CreateRangeRequest) returns (CreateRangeResponse);
+  rpc UpdateRange(UpdateRangeRequest) returns (UpdateRangeResponse);
+  // DeleteRange stops collecting there. What was found stays, and goes stale.
+  rpc DeleteRange(DeleteRangeRequest) returns (DeleteRangeResponse);
+  // CheckRange says whether a range could be saved like this, and how long a sweep would take. If
+  // it couldn't, it fails like CreateRange or UpdateRange would.
+  rpc CheckRange(CheckRangeRequest) returns (CheckRangeResponse);
+
+  // ListRangeOffers says which networks the routers that are read know, and no range has. Nothing is added by
+  // itself. To add one, send its settings to CreateRange, as they are: it checks them again, and what's added is
+  // what was shown.
+  rpc ListRangeOffers(ListRangeOffersRequest) returns (ListRangeOffersResponse);
+  // DismissRangeOffer says that nobody wants a network. It's still in the list, with the time.
+  // RestoreRangeOffer takes that back.
+  rpc DismissRangeOffer(DismissRangeOfferRequest) returns (DismissRangeOfferResponse);
+  rpc RestoreRangeOffer(RestoreRangeOfferRequest) returns (RestoreRangeOfferResponse);
+
+  rpc CreateExclusion(CreateExclusionRequest) returns (CreateExclusionResponse);
+  // PreviewExclusion says which switches, routers and access points an exclusion stops from being read, before somebody
+  // adds it. It changes nothing.
+  rpc PreviewExclusion(PreviewExclusionRequest) returns (PreviewExclusionResponse);
+  rpc UpdateExclusion(UpdateExclusionRequest) returns (UpdateExclusionResponse);
+  rpc DeleteExclusion(DeleteExclusionRequest) returns (DeleteExclusionResponse);
+
+  // AddOwnedNetwork declares address space on the internet, or that of providers (100.64.0.0/10), as the
+  // organization's own. Only then can a routed range be in it, unless it's the provider's, and only then
+  // are devices scanned there that aren't in any range.
+  rpc AddOwnedNetwork(AddOwnedNetworkRequest) returns (AddOwnedNetworkResponse);
+  // RemoveOwnedNetwork fails while there's a routed range that needs it, or a switch that's read
+  // there.
+  rpc RemoveOwnedNetwork(RemoveOwnedNetworkRequest) returns (RemoveOwnedNetworkResponse);
+
+  // AddMacConvention says that a block of locally administered MAC addresses isn't made up by phones, but
+  // given out by something of the organization's own, such as a hypervisor, a cluster or a router. Then
+  // devices with such an address aren't randomized. It counts from the next time that each of them is seen.
+  // It's ALREADY_EXISTS for one that's there or built in.
+  rpc AddMacConvention(AddMacConventionRequest) returns (AddMacConventionResponse);
+  rpc RemoveMacConvention(RemoveMacConventionRequest) returns (RemoveMacConventionResponse);
+
+  // AddWifiName says what the Wi-Fi of a VLAN at a site is called. A switch only knows the VLAN, so this is for devices
+  // that are connected through an access point. A VLAN can have several, and then all of them are named. It's
+  // ALREADY_EXISTS for one that's there.
+  rpc AddWifiName(AddWifiNameRequest) returns (AddWifiNameResponse);
+  rpc RemoveWifiName(RemoveWifiNameRequest) returns (RemoveWifiNameResponse);
+
+  // ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
+  // and there's no call that turns it on.
+  rpc ForecastDeletion(ForecastDeletionRequest) returns (ForecastDeletionResponse);
+
+  // ListVisitorNetworks lists the networks that are marked as being for visitors, with how many of them there are.
+  rpc ListVisitorNetworks(ListVisitorNetworksRequest) returns (ListVisitorNetworksResponse);
+  // CheckVisitorNetwork says what marking a network would do, and what's there that may be no visitor. If it couldn't be
+  // marked, it fails like MarkVisitorNetwork would.
+  rpc CheckVisitorNetwork(CheckVisitorNetworkRequest) returns (CheckVisitorNetworkResponse);
+  // MarkVisitorNetwork says that a network is for visitors, for all eyes. Whoever has only been seen in such
+  // networks is a visitor from then on: searches leave them out, nobody is told of them, nothing scans them, and
+  // they're hidden a day after they were last seen. The first time that one is seen in any other network, it's
+  // announced as a new device. What somebody has named, tagged, noted or marked as known is never one, and neither are
+  // the organization's switches, routers and access points.
+  rpc MarkVisitorNetwork(MarkVisitorNetworkRequest) returns (MarkVisitorNetworkResponse);
+  rpc UpdateVisitorNetwork(UpdateVisitorNetworkRequest) returns (UpdateVisitorNetworkResponse);
+  // UnmarkVisitorNetwork makes ordinary devices of the visitors there. Nobody is told of them.
+  rpc UnmarkVisitorNetwork(UnmarkVisitorNetworkRequest) returns (UnmarkVisitorNetworkResponse);
+
+  // ListDhcpServers says which DHCP servers have been heard where, and which of them belong there.
+  rpc ListDhcpServers(ListDhcpServersRequest) returns (ListDhcpServersResponse);
+  // AllowDhcpServer says that a server belongs on a segment, so that there's no more
+  // dhcp.rogue_server about it. It can be one that nobody has heard yet. From then on, there's an event about
+  // any other that isn't on the list, even if the segment was still learning. Saying it again changes nothing.
+  rpc AllowDhcpServer(AllowDhcpServerRequest) returns (AllowDhcpServerResponse);
+  // RemoveDhcpServer says that one doesn't belong there after all. The next time it's heard, there's an
+  // event, if the segment has any other that does.
+  rpc RemoveDhcpServer(RemoveDhcpServerRequest) returns (RemoveDhcpServerResponse);
+
+  // SetCommonPorts says which open ports are nothing special. Any other one sets off the trigger
+  // uncommon.
+  rpc SetCommonPorts(SetCommonPortsRequest) returns (SetCommonPortsResponse);
+
+  // SetWholeBlocks switches installation-wide whole-block port scanning on or off. Off by default.
+  // It's FAILED_PRECONDITION to switch it on if this version doesn't have it yet: see GetEveryPort. Either answer counts as
+  // the answer to the question in the first steps.
+  rpc SetWholeBlocks(SetWholeBlocksRequest) returns (SetWholeBlocksResponse);
+  // GetEveryPort says whether every TCP port of the devices is tried, a seventh a day, what it takes, and what's left out.
+  rpc GetEveryPort(GetEveryPortRequest) returns (GetEveryPortResponse);
+  // SetRangeEveryPort leaves a range out of that, or takes it in again. What's running there ends within 75 seconds.
+  rpc SetRangeEveryPort(SetRangeEveryPortRequest) returns (SetRangeEveryPortResponse);
+}
+
+message GetEveryPortRequest {
+  // Only say whether it's available, on and answered. The rest takes a while with thousands of devices.
+  bool brief = 1;
+}
+
+message GetEveryPortResponse {
+  // This version has it. If not, nothing else is set, and there's nothing to show.
+  bool available = 1;
+  bool enabled = 2;
+  // Somebody has decided, either way.
+  bool answered = 3;
+  // What it takes, for each address space with devices that would take part or that has a problem, by name.
+  repeated EveryPortEstimate estimates = 4;
+  // By network.
+  repeated EveryPortRange ranges = 5;
+  // Devices that are left out by themselves.
+  EveryPortLeftOut machines = 6;
+  EveryPortLeftOut printers = 7;
+  // Those that share a range with a machine or a medical device.
+  uint32 neighbors = 8;
+  // Those that stopped answering too often, or take every connection. They wait for somebody to allow them again.
+  EveryPortLeftOut troubled = 9;
+  // Set if it's only on trial, with the devices that PANOPTES_EVERY_PORT_ONLY names. Up to 50 of them are listed, and all of the above except for
+  // the ranges is only about those.
+  EveryPortLeftOut trial = 10;
+  // How many of the IDs in that setting are no device's.
+  uint32 trial_unknown = 11;
+  // Those that others in their range have waited for in vain, because their usual scans don't get to the end. They could be machines.
+  EveryPortLeftOut unscanned = 12;
+  // IDs that have to be in that setting, too, before a device takes part, because it was merged from several. The name is the device's.
+  repeated Named trial_missing = 13;
+  // The service that sends the scans goes by another PANOPTES_EVERY_PORT_ONLY than the API, because somebody has changed it and hasn't restarted
+  // all of Panoptes. All of the above is about its devices, unless it has none. It can't be switched on until both have the same.
+  bool setting_differs = 14;
+}
+
+message EveryPortEstimate {
+  Named address_space = 1;
+  // How many take part.
+  uint32 devices = 2;
+  // About how long a round over all of them takes, at least 7. 0 if there's no time for it at all, or if there's a problem.
+  uint32 days = 3;
+  // What keeps it from being 7.
+  Limit limit = 4;
+  // How many workers there are, and how many it takes for 7 days. That's 0 if more of them don't help, or aren't needed.
+  uint32 workers = 5;
+  uint32 workers_needed = 6;
+  // About how many connections an hour go through routers for it on average, if all of may_be_routed are behind one. It comes on top of
+  // the usual scans.
+  uint32 connections_per_hour = 7;
+  // All scans together never start more than this through routers.
+  uint32 most_per_hour = 8;
+  Problem problem = 9;
+  // It goes by how long scans have really taken here. Otherwise none has ended yet, and it's how long they usually take.
+  bool measured = 10;
+  // How many of the devices may be behind a router, as seen from a worker. That's every one of which nobody knows better.
+  uint32 may_be_routed = 11;
+  // Devices that answer nobody but their eye. They aren't among devices: they get 250 ports a day, which takes months.
+  uint32 silent = 12;
+
+  enum Limit {
+    LIMIT_UNSPECIFIED = 0;
+    LIMIT_WORKERS = 1;
+    LIMIT_ROUTERS = 2;
+  }
+
+  enum Problem {
+    PROBLEM_UNSPECIFIED = 0;
+    // No worker is there now.
+    PROBLEM_NO_WORKER = 1;
+    // One of them is too old for it. That's only known once it's on.
+    PROBLEM_OLD_WORKER = 2;
+  }
+}
+
+message EveryPortRange {
+  // Its name is the network.
+  Named range = 1;
+  Named address_space = 2;
+  // Somebody has left it out.
+  bool off = 3;
+  // The machine or medical device because of which it's left out by itself. Unset if there's none.
+  Named because = 4;
+}
+
+message EveryPortLeftOut {
+  uint32 total = 1;
+  // The first few, by name.
+  repeated Named devices = 2;
+}
+
+message SetRangeEveryPortRequest {
+  string range_id = 1;
+  bool off = 2;
+}
+
+message SetRangeEveryPortResponse {
+  EveryPortRange range = 1;
+}
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  // All by name, and networks by address.
+  repeated Site sites = 1;
+  repeated AddressSpace address_spaces = 2;
+  repeated Range ranges = 3;
+  repeated Exclusion exclusions = 4;
+  repeated OwnedNetwork owned_networks = 5;
+  // What to fill in for a new range of either kind. Only how it's collected is set.
+  RangeSettings attached_defaults = 6;
+  RangeSettings routed_defaults = 7;
+  // The one for every site first, and then those of sites that have a list of their own.
+  repeated CommonPorts common_ports = 8;
+  // The built-in ones first, and then by prefix.
+  repeated MacConvention mac_conventions = 9;
+  // By site, VLAN and name.
+  repeated WifiName wifi_names = 10;
+  // Whether whole-block port scanning is enabled for this installation (off by default).
+  bool whole_blocks = 11;
+}
+
+message SetWholeBlocksRequest {
+  bool enabled = 1;
+}
+
+message SetWholeBlocksResponse {
+  bool enabled = 1;
+}
+
+// CommonPorts are the open ports that are nothing special at a site.
+message CommonPorts {
+  // Unset for the list that counts at every site without one of its own.
+  Named site = 1;
+  // In order.
+  repeated uint32 tcp = 2;
+  repeated uint32 udp = 3;
+  // Nobody has changed it. Only the list for every site can be like that.
+  bool built_in = 4;
+}
+
+message SetCommonPortsRequest {
+  // Empty means every site that has no list of its own.
+  string site_id = 1;
+  // Up to 1000 of each. They replace what was there.
+  repeated uint32 tcp = 2;
+  repeated uint32 udp = 3;
+  // Instead of setting a list, takes it away: the site goes by the one for every site again, and
+  // that one goes back to what's built in.
+  bool reset = 4;
+}
+
+message SetCommonPortsResponse {}
+
+message ListDhcpServersRequest {}
+
+message ListDhcpServersResponse {
+  // By the eye's name, and then by interface. There's one for each interface with an attached range,
+  // and for each on which a server was heard.
+  repeated DhcpSegment segments = 1;
+}
+
+// DhcpSegment is a network, as an eye hears it on one of its interfaces. Each has an allowlist of its own.
+message DhcpSegment {
+  Named eye = 1;
+  Named site = 2;
+  string interface = 3;
+  // Those of the attached ranges there. It can be empty.
+  repeated string cidrs = 4;
+  // Every server that's heard still gets on the list by itself, and there are no events. That ends once one
+  // of them has been heard a few times, or once somebody allows one.
+  bool learning = 5;
+  // First those that belong there, and then the others, the newest first. Without any that belongs there,
+  // there are no events about the others.
+  repeated DhcpServer servers = 6;
+  // How many more there are that don't belong there, and were heard longer ago than those in servers.
+  uint32 more = 7;
+  // How often a new server was named there after there was no more room for new ones that day, and when that
+  // was the last time. A device makes them up then. After 90 days without any it's 0 again.
+  uint64 refused = 8;
+  google.protobuf.Timestamp last_refused_at = 9;
+}
+
+message DhcpServer {
+  // Its address, or for DHCPv6, its DUID in hexadecimal. It's what the server says it is.
+  string server = 1;
+  bool allowed = 2;
+  // Unset if it was never heard: somebody has entered it.
+  google.protobuf.Timestamp first_heard_at = 3;
+  google.protobuf.Timestamp last_heard_at = 4;
+}
+
+message AllowDhcpServerRequest {
+  string eye_id = 1;
+  // One that has a segment, as in ListDhcpServers.
+  string interface = 2;
+  // An IPv4 address, or a DUID in hexadecimal. That can have colons, dashes or spaces in it.
+  string server = 3;
+}
+
+message AllowDhcpServerResponse {
+  DhcpServer server = 1;
+}
+
+message RemoveDhcpServerRequest {
+  string eye_id = 1;
+  string interface = 2;
+  string server = 3;
+}
+
+message RemoveDhcpServerResponse {
+  // No other belongs there now, so there are no events about DHCP servers any more.
+  bool was_last = 1;
+}
+
+message Site {
+  string site_id = 1;
+  string name = 2;
+  // The one that its networks are in, unless a range says otherwise.
+  Named address_space = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message CreateSiteRequest {
+  string name = 1;
+  // Which address space the site is in: one that it shares with others because they route to
+  // each other. Empty makes one of its own, with the site's name.
+  string address_space_id = 2;
+}
+
+message CreateSiteResponse {
+  Site site = 1;
+}
+
+message UpdateSiteRequest {
+  string site_id = 1;
+  string name = 2;
+  // Only counts for ranges and eyes that are added from now on.
+  string address_space_id = 3;
+}
+
+message UpdateSiteResponse {
+  Site site = 1;
+}
+
+message DeleteSiteRequest {
+  string site_id = 1;
+}
+
+message DeleteSiteResponse {}
+
+// AddressSpace is a network in which each IP address stands for one host.
+message AddressSpace {
+  string address_space_id = 1;
+  string name = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message CreateAddressSpaceRequest {
+  string name = 1;
+}
+
+message CreateAddressSpaceResponse {
+  AddressSpace address_space = 1;
+}
+
+message UpdateAddressSpaceRequest {
+  string address_space_id = 1;
+  string name = 2;
+}
+
+message UpdateAddressSpaceResponse {
+  AddressSpace address_space = 1;
+}
+
+message DeleteAddressSpaceRequest {
+  string address_space_id = 1;
+}
+
+message DeleteAddressSpaceResponse {}
+
+// Range is a network that an eye collects from.
+message Range {
+  string range_id = 1;
+  RangeSettings settings = 2;
+  // The names that go with the IDs in the settings.
+  Named eye = 3;
+  Named site = 4;
+  Named address_space = 5;
+  google.protobuf.Timestamp created_at = 6;
+
+  // About how long one sweep takes if nothing answers, which is the slowest case. 0 if it's
+  // never swept.
+  uint32 sweep_seconds = 7;
+  // The last sweep that has arrived. Unset before there's one.
+  Sweep last_sweep = 8;
+  // Whether workers connect to the devices there.
+  PortScan port_scan = 9;
+  // The eye can't collect there until this is in the configuration of the firewall guard on its host. Unset if
+  // nothing is missing, or if the eye hasn't said.
+  GuardChange eye_guard = 10;
+
+  message Sweep {
+    google.protobuf.Timestamp finished_at = 1;
+    // It covered the whole range.
+    bool ok = 2;
+    // Why it didn't. Empty if it did.
+    string problem = 3;
+    // When one last covered it all. Unset if none has yet.
+    google.protobuf.Timestamp last_ok_at = 4;
+    // A firewall or a proxy seems to answer for the whole range, so what answers over TCP isn't
+    // taken for a device.
+    bool blanket_responder = 5;
+  }
+}
+
+// RangeSettings is what can be chosen about a range. Every "minutes" is from the start of one
+// run to the start of the next, and 0 means never.
+message RangeSettings {
+  string eye_id = 1;
+  // The network, such as 192.0.2.0/24. It can't overlap another range in the same address
+  // space, with one exception: two eyes can both cover exactly the same network.
+  string cidr = 2;
+  // Which site the devices found there belong to. Empty means the eye's.
+  string site_id = 3;
+  // Empty means the site's for an attached range, and the eye's routed one for a routed range,
+  // which can't be in any other.
+  string address_space_id = 4;
+
+  // How the eye gets there. Always set.
+  oneof reach {
+    Attached attached = 5;
+    Routed routed = 6;
+  }
+
+  // Look up the names of addresses: new ones after each sweep, and known ones once a day.
+  bool reverse_dns = 7;
+  // The DNS servers that know them, as addresses. Empty means the eye host's own.
+  repeated string resolvers = 8;
+  // The most packets a second that one sweep sends. 0 means that only the eye's own limits
+  // count: 100 on an interface, and for routed ranges what the eye's settings say.
+  uint32 packets_per_second = 9;
+  // Workers don't connect to the devices there. If another eye has the same network, it's enough if one of the
+  // two ranges says so.
+  bool skip_port_scan = 10;
+
+  // Attached is for a network that the eye's host has an interface on. Everything that lives
+  // there answers to ARP, whatever its firewall does.
+  message Attached {
+    // The interface's name on the host, such as eth0.30. All ranges on one interface are in the
+    // same address space.
+    string interface = 1;
+    // ARP requests to every address. Only for IPv4.
+    uint32 sweep_minutes = 2;
+    // ARP requests to the hosts that are known already. Only for IPv4.
+    uint32 refresh_minutes = 3;
+
+    // The rest is about the interface. If it has several ranges, the eye does what any of them
+    // asks for, as often as the most frequent one.
+    //
+    // Asks all IPv6 hosts at once to answer.
+    uint32 ipv6_probe_minutes = 4;
+    // Reads who the host itself has talked to.
+    uint32 neighbor_table_minutes = 5;
+    // The protocols to listen for: arp, dhcp, dhcpv6, mdns, ssdp, netbios, ndp, lldp and cdp.
+    repeated string listen = 6;
+    // Asks hosts for their mDNS services, UPnP devices and NetBIOS names.
+    uint32 ask_minutes = 7;
+  }
+
+  // Routed is for a network that the eye's host reaches through a router. It's always IPv4, and
+  // in private address space (RFC 1918), shared address space (100.64.0.0/10) or one of the
+  // owned networks.
+  message Routed {
+    // An address that always answers, in the range or on the way there: its gateway, mostly. A
+    // sweep only counts if it does.
+    string anchor = 1;
+    // Echo requests to every address, and connects to the ports below if there's no answer.
+    uint32 sweep_minutes = 2;
+    // The TCP ports to try, in this order. Up to 32.
+    repeated uint32 tcp_ports = 3;
+  }
+}
+
+// PortScan says whether workers connect to the devices of a range to find out what they run.
+message PortScan {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // As far as anybody knows, they do. A firewall in between can still be in the way.
+    STATE_SCANNED = 1;
+    // It's switched off for this range, or for the same network at another eye.
+    STATE_OFF = 2;
+    // No worker is for the address space.
+    STATE_NO_WORKER = 3;
+    // The one that is hasn't been heard from.
+    STATE_WORKER_OFFLINE = 4;
+    // The firewall guard on the worker's host doesn't let it there.
+    STATE_GUARDED = 5;
+    // It only lets it into a part of the network.
+    STATE_PARTLY = 6;
+    // All of it is excluded.
+    STATE_EXCLUDED = 7;
+  }
+  State state = 1;
+  // The worker that this is about, if it's about one.
+  Named worker = 2;
+  // What would let it in. Only if the guard is in the way.
+  GuardChange change = 3;
+}
+
+// GuardChange is something that's missing in the configuration of the firewall guard on a host. Only root on that
+// host can add it, and this server can't: it's what limits the damage if the server is in the wrong hands.
+message GuardChange {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // The interface belongs into vlan_interfaces of the section [worker].
+    KIND_WORKER_VLAN = 1;
+    // The network needs a section [[worker.routed]].
+    KIND_WORKER_ROUTED = 2;
+    // The interface belongs into vlan_interfaces at the top.
+    KIND_EYE_VLAN = 3;
+  }
+  Kind kind = 1;
+  // The host's name, as it says itself. Empty if that isn't known.
+  string host = 2;
+  string interface = 3;
+  string network = 4;
+  // The configuration has no section [worker] at all yet.
+  bool no_worker_section = 5;
+}
+
+message CreateRangeRequest {
+  RangeSettings settings = 1;
+}
+
+message CreateRangeResponse {
+  Range range = 1;
+}
+
+message UpdateRangeRequest {
+  string range_id = 1;
+  RangeSettings settings = 2;
+}
+
+message UpdateRangeResponse {
+  Range range = 1;
+}
+
+message DeleteRangeRequest {
+  string range_id = 1;
+}
+
+message DeleteRangeResponse {}
+
+message CheckRangeRequest {
+  // The range that would change. Empty for a new one.
+  string range_id = 1;
+  RangeSettings settings = 2;
+}
+
+message CheckRangeResponse {
+  // About how long one sweep would take if nothing answered. 0 if it would never be swept.
+  uint32 sweep_seconds = 1;
+  // As in Range, for the range as it would be.
+  PortScan port_scan = 2;
+  GuardChange eye_guard = 3;
+  // The network for visitors that it's in, if there is one. Then all new devices in it are visitors, and nobody hears
+  // of them.
+  string visitor_network = 4;
+}
+
+message ListRangeOffersRequest {}
+
+message ListRangeOffersResponse {
+  // By address. At most 100.
+  repeated RangeOffer offers = 1;
+  // Networks that aren't offered, because a router reaches the internet through them.
+  repeated string provider_networks = 2;
+}
+
+// RangeOffer is a network that a router has an address in. Its names are the router's own words, and can be anything.
+message RangeOffer {
+  // Why somebody should think about it before they add it.
+  enum Doubt {
+    DOUBT_UNSPECIFIED = 0;
+    // It may lead to the internet provider: the router doesn't say where that is, or the interface is called like it.
+    DOUBT_PROVIDER = 1;
+    // It has more than 1024 addresses, or 16 and fewer, which is often a line to somebody else.
+    DOUBT_SIZE = 2;
+    // A part of it is excluded.
+    DOUBT_EXCLUSION = 3;
+    // The eye's host is in a network with the same addresses, and it isn't known whether it's this one: the eye
+    // hasn't met the router there.
+    DOUBT_SAME_NETWORK = 4;
+    // The eye's host uses some of these addresses for something else, such as containers.
+    DOUBT_HOST = 5;
+    // Together with the ones before it, it's more than the eye can sweep in time.
+    DOUBT_TOO_MUCH = 6;
+  }
+  // What CreateRange takes. The eye and how it gets there are filled in.
+  RangeSettings settings = 1;
+  Named router = 2;
+  // What the router calls its interface there, and what somebody has written next to it.
+  string interface = 3;
+  string alias = 4;
+  // 0 if it isn't known.
+  uint32 vlan = 5;
+  string vlan_name = 6;
+  uint32 addresses = 7;
+  Named eye = 8;
+  Named address_space = 9;
+  // Whether it's chosen to begin with. Without any doubts, it is.
+  bool chosen = 10;
+  repeated Doubt doubts = 11;
+  // As they'd be for the range.
+  PortScan port_scan = 12;
+  GuardChange eye_guard = 13;
+  // Set if somebody has said that nobody wants it.
+  google.protobuf.Timestamp dismissed_at = 14;
+}
+
+message DismissRangeOfferRequest {
+  string address_space_id = 1;
+  string cidr = 2;
+}
+
+message DismissRangeOfferResponse {}
+
+message RestoreRangeOfferRequest {
+  string address_space_id = 1;
+  string cidr = 2;
+}
+
+message RestoreRangeOfferResponse {}
+
+// Exclusion is a network that nothing is ever sent to, whatever the ranges say.
+message Exclusion {
+  string exclusion_id = 1;
+  string cidr = 2;
+  // Unset if it's excluded in every address space.
+  Named address_space = 3;
+  // Why, for whoever wonders later.
+  string reason = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message CreateExclusionRequest {
+  // A network, or a single address.
+  string cidr = 1;
+  // Empty means every address space.
+  string address_space_id = 2;
+  // Up to 500 characters. It can be empty.
+  string reason = 3;
+}
+
+message PreviewExclusionRequest {
+  // As in CreateExclusionRequest.
+  string cidr = 1;
+  string address_space_id = 2;
+}
+
+message PreviewExclusionResponse {
+  // By name, and 100 at most.
+  repeated Stopped stopped = 1;
+  // How many more there are.
+  uint32 more = 2;
+
+  message Stopped {
+    // Its record among the infrastructure devices.
+    Named switch = 1;
+    // Where it's read now, and which of its addresses the exclusion is about. Those aren't the same if it's read because
+    // of a management network, and somebody excludes another address of it: that means the whole switch.
+    string address = 2;
+    string excluded = 3;
+  }
+}
+
+message CreateExclusionResponse {
+  Exclusion exclusion = 1;
+}
+
+message UpdateExclusionRequest {
+  string exclusion_id = 1;
+  string cidr = 2;
+  string address_space_id = 3;
+  string reason = 4;
+}
+
+message UpdateExclusionResponse {
+  Exclusion exclusion = 1;
+}
+
+message DeleteExclusionRequest {
+  string exclusion_id = 1;
+}
+
+message DeleteExclusionResponse {}
+
+// MacConvention is a block of locally administered MAC addresses that aren't randomized.
+message MacConvention {
+  // Whole bytes, such as 52:54:00, or a full address with a length in bits, such as 02:00:5e:10:00:00/28.
+  string prefix = 1;
+  string note = 2;
+  // Unset for a built-in one.
+  google.protobuf.Timestamp created_at = 3;
+  // It's always there, and can't be removed. The note says whose it is.
+  bool built_in = 4;
+}
+
+message AddMacConventionRequest {
+  // At least two bytes. It can also be written with dashes, or in capitals.
+  string prefix = 1;
+  // Up to 500 characters. It can be empty.
+  string note = 2;
+}
+
+message AddMacConventionResponse {
+  MacConvention mac_convention = 1;
+}
+
+message RemoveMacConventionRequest {
+  string prefix = 1;
+}
+
+message RemoveMacConventionResponse {}
+
+// WifiName is what the Wi-Fi of a VLAN is called, in the words of a person. Nobody has checked it.
+message WifiName {
+  Named site = 1;
+  uint32 vlan = 2;
+  string name = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message AddWifiNameRequest {
+  string site_id = 1;
+  // From 1 to 4094.
+  uint32 vlan = 2;
+  // Up to 32 bytes.
+  string name = 3;
+}
+
+message AddWifiNameResponse {
+  WifiName wifi_name = 1;
+}
+
+message RemoveWifiNameRequest {
+  string site_id = 1;
+  uint32 vlan = 2;
+  string name = 3;
+}
+
+message RemoveWifiNameResponse {}
+
+// VisitorNetwork is a network for visitors. The mark goes for everything in it.
+message VisitorNetwork {
+  string visitor_network_id = 1;
+  Named address_space = 2;
+  string cidr = 3;
+  // Its VLANs, in order. A switch reports a visitor by VLAN, before anybody knows an address of theirs.
+  repeated uint32 vlans = 4;
+  // Visitors there are scanned like other devices. Otherwise only its own switches, routers and access points are, and
+  // what somebody has marked as known.
+  bool scan = 5;
+  // The eyes ask there what devices are called. Otherwise they only hear what those say by themselves.
+  bool ask_names = 6;
+  google.protobuf.Timestamp marked_at = 7;
+  // The devices that were there before have been gone through. Until then, the numbers are too low.
+  bool reviewed = 8;
+  // The ranges in it, by the names of their eyes. There can be none, if somebody has deleted them since.
+  repeated Named eyes = 9;
+  // How many visitors have an address there now, and how many had one in the last seven days. That's by hardware address,
+  // and phones make up another one now and then. So it isn't how many people there were.
+  uint32 now = 10;
+  uint32 this_week = 11;
+  // How many of its visitors were seen for the first time while it was marked, also of those that are hidden by now.
+  // Nobody was told of any. If it was marked by mistake, somebody should look at them before the mark is taken off.
+  uint32 came_since = 12;
+}
+
+message ListVisitorNetworksRequest {}
+
+message ListVisitorNetworksResponse {
+  // By address space and address.
+  repeated VisitorNetwork networks = 1;
+  // Whether this server supports MarkVisitorNetwork.
+  bool can_mark = 2;
+}
+
+message CheckVisitorNetworkRequest {
+  string address_space_id = 1;
+  string cidr = 2;
+}
+
+message CheckVisitorNetworkResponse {
+  // How many devices would be visitors, and how many are there now but have been elsewhere too, and stay as they are.
+  uint32 visitors = 1;
+  uint32 ordinary = 2;
+  // Its VLANs, as far as switches tell. Nobody has to agree.
+  repeated uint32 vlans = 3;
+  // Which of the devices there may be no visitors, the most likely first. The server stops after a hundred.
+  repeated Resident residents = 4;
+  repeated Named eyes = 5;
+
+  // Resident is a device that has been there for over 30 days, or that could be the network's gateway.
+  message Resident {
+    Named device = 1;
+    string ip = 2;
+    string vendor = 3;
+    // Empty if nobody knows.
+    string type = 4;
+    google.protobuf.Timestamp first_seen_at = 5;
+    // It has the first or the last address of the network, or hands out addresses there.
+    bool perhaps_gateway = 6;
+  }
+}
+
+message MarkVisitorNetworkRequest {
+  string address_space_id = 1;
+  // At least a part of it has to be in a range.
+  string cidr = 2;
+  repeated uint32 vlans = 3;
+  bool scan = 4;
+  bool ask_names = 5;
+  // Devices there that are no visitors. They're marked as known, up to 100 at once.
+  repeated string known_device_ids = 6;
+}
+
+message MarkVisitorNetworkResponse {
+  VisitorNetwork network = 1;
+}
+
+message UpdateVisitorNetworkRequest {
+  string visitor_network_id = 1;
+  repeated uint32 vlans = 2;
+  bool scan = 3;
+  bool ask_names = 4;
+}
+
+message UpdateVisitorNetworkResponse {
+  VisitorNetwork network = 1;
+}
+
+message UnmarkVisitorNetworkRequest {
+  string visitor_network_id = 1;
+}
+
+message UnmarkVisitorNetworkResponse {}
+
+message OwnedNetwork {
+  string cidr = 1;
+  string note = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message AddOwnedNetworkRequest {
+  string cidr = 1;
+  // Up to 500 characters. It can be empty.
+  string note = 2;
+}
+
+message AddOwnedNetworkResponse {
+  OwnedNetwork owned_network = 1;
+}
+
+message RemoveOwnedNetworkRequest {
+  string cidr = 1;
+}
+
+message RemoveOwnedNetworkResponse {}
+
+message ForecastDeletionRequest {}
+
+message ForecastDeletionResponse {
+  // Whether devices are deleted by themselves, and whether administrators can delete them.
+  bool by_age = 1;
+  bool by_hand = 2;
+  // After how many days that nobody has seen one, and after how many if it makes up its MAC address.
+  uint32 kept_days = 3;
+  uint32 randomized_days = 4;
+  // How many devices there are, with those that are hidden.
+  uint64 devices = 5;
+  // Now, in half a year and in two years, in this order.
+  repeated Forecast forecasts = 6;
+
+  // Forecast goes by the devices that aren't here now, as if none of them came back. Those that are here could leave
+  // too, and nobody can say which.
+  message Forecast {
+    google.protobuf.Timestamp at = 1;
+    // How many would be gone by then.
+    uint64 goes = 2;
+    // Some of them, those first that nobody has seen for longest.
+    repeated Named first = 3;
+    // How many are as old and stay: because people have done something with them, or because an alert is about them.
+    uint64 kept = 4;
+    uint64 alerted = 5;
+  }
+}

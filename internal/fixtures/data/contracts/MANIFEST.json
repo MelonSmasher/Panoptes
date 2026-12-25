@@ -1,0 +1,294 @@
+{
+  "fixtures": [
+    {
+      "path": "area_message.json",
+      "source": "synthetic",
+      "note": "a worker's message from another area's package, which a StringValue stands in for"
+    },
+    {
+      "path": "snapshots/arp_sweep_chunk_0.json",
+      "source": "synthetic",
+      "note": "first of the two chunks of one sweep, with two MACs answering for 192.0.2.11"
+    },
+    {
+      "path": "snapshots/arp_sweep_chunk_1.json",
+      "source": "synthetic",
+      "note": "second of the two chunks of one sweep"
+    },
+    {
+      "path": "snapshots/arp_sweep_empty.json",
+      "source": "synthetic",
+      "note": "a complete sweep that found nothing: the rows field is set and empty"
+    },
+    {
+      "path": "snapshots/arp_refresh.json",
+      "source": "synthetic",
+      "note": "192.0.2.10 replied and 192.0.2.11 is a miss"
+    },
+    {
+      "path": "snapshots/ip_sweep.json",
+      "source": "synthetic",
+      "note": "one row for each kind of answer"
+    },
+    {
+      "path": "snapshots/engine_discovery.json",
+      "source": "synthetic",
+      "note": "one that names no maker, and one whose ID was made up at its last start"
+    },
+    {
+      "path": "snapshots/engine_discovery_addresses.json",
+      "source": "synthetic",
+      "note": "a look at single addresses that was cut short: one has answered, one is silent, and one had no time to answer"
+    },
+    {
+      "path": "snapshots/ip_sweep_path_lost.json",
+      "source": "synthetic",
+      "note": "an incomplete sweep: its rows are evidence, and its silences aren't misses"
+    },
+    {
+      "path": "snapshots/ip_sweep_blanket.json",
+      "source": "synthetic",
+      "note": "something on the path answers for the whole range"
+    },
+    {
+      "path": "snapshots/ipv6_probe.json",
+      "source": "synthetic",
+      "note": "a link-local answer to the multicast echo, and a solicited global address"
+    },
+    {
+      "path": "snapshots/neighbor_table.json",
+      "source": "synthetic",
+      "note": "a stale entry that is an hour old, and one the kernel never resolved"
+    },
+    {
+      "path": "snapshots/reverse_dns.json",
+      "source": "synthetic",
+      "note": "one row for each outcome, for addresses in a range"
+    },
+    {
+      "path": "snapshots/reverse_dns_interface.json",
+      "source": "synthetic",
+      "note": "an IPv6 address that is in no range, found on an interface"
+    },
+    {
+      "path": "snapshots/snmp_system.json",
+      "source": "synthetic",
+      "note": "a device that leaves out sysName"
+    },
+    {
+      "path": "snapshots/snmp_system_named.json",
+      "source": "synthetic",
+      "note": "every column of the system group, and a stack of two switches with a line card"
+    },
+    {
+      "path": "snapshots/snmp_interfaces.json",
+      "source": "synthetic",
+      "note": "two access ports and a two-port LAG that carries VLAN 30 tagged, on a switch that started 100 days before"
+    },
+    {
+      "path": "snapshots/snmp_interfaces_no_lag_table.json",
+      "source": "synthetic",
+      "note": "a complete walk of a device that can't say whether it has LAGs, or which ports carry its VLAN"
+    },
+    {
+      "path": "snapshots/snmp_interfaces_mlag.json",
+      "source": "synthetic",
+      "note": "a device that lists a VLAN's ports by ifIndex, with a LAG that it shares with another switch, and a table that it can't read"
+    },
+    {
+      "path": "snapshots/snmp_fdb_extreme.json",
+      "source": "synthetic",
+      "note": "Extreme's own forwarding table, where every entry has its VLAN"
+    },
+    {
+      "path": "snapshots/snmp_fdb.json",
+      "source": "synthetic",
+      "note": "Q-BRIDGE entries whose FDB ID isn't the VLAN ID, one with no status, and one with no known port"
+    },
+    {
+      "path": "snapshots/snmp_fdb_vlan_context.json",
+      "source": "synthetic",
+      "note": "a device that keeps one BRIDGE-MIB table for each VLAN"
+    },
+    {
+      "path": "snapshots/snmp_fdb_timed_out.json",
+      "source": "synthetic",
+      "note": "an incomplete walk: the entries are missing, not gone"
+    },
+    {
+      "path": "snapshots/snmp_neighbors.json",
+      "source": "synthetic",
+      "note": "IPv4 and IPv6 entries from different tables, and one of the router's own addresses"
+    },
+    {
+      "path": "snapshots/snmp_neighbors_vrf.json",
+      "source": "synthetic",
+      "note": "the same address as snmp_neighbors.json in another VRF, which is another host"
+    },
+    {
+      "path": "snapshots/snmp_lldp.json",
+      "source": "synthetic",
+      "note": "a neighbor on local port number 23, which isn't an ifIndex, and a phone with LLDP-MED"
+    },
+    {
+      "path": "snapshots/snmp_cdp.json",
+      "source": "synthetic",
+      "note": "a phone on an access port"
+    },
+    {
+      "path": "snapshots/snmp_edp.json",
+      "source": "synthetic",
+      "note": "another switch of Extreme's at the end of a cable"
+    },
+    {
+      "path": "snapshots/snmp_addresses.json",
+      "source": "synthetic",
+      "note": "a router's addresses in two VRFs, one without a prefix length"
+    },
+    {
+      "path": "snapshots/single.json",
+      "source": "synthetic",
+      "note": "one approved storage device reports a volume"
+    },
+    {
+      "path": "passive/arp_request.json",
+      "source": "synthetic",
+      "note": "a host looks for its router, and gives its own address and MAC"
+    },
+    {
+      "path": "passive/arp_announcement.json",
+      "source": "synthetic",
+      "note": "a host announces its own address"
+    },
+    {
+      "path": "passive/arp_probe.json",
+      "source": "synthetic",
+      "note": "a host asks whether 192.0.2.14 is free; it doesn't have the address yet"
+    },
+    {
+      "path": "passive/ndp_router_advertisement.json",
+      "source": "synthetic",
+      "note": "a router that hands out one prefix, and leaves the rest to DHCPv6"
+    },
+    {
+      "path": "passive/ndp_neighbor_solicitation.json",
+      "source": "synthetic",
+      "note": "a host looks for its router, and gives its own address and MAC"
+    },
+    {
+      "path": "passive/ndp_duplicate_address_detection.json",
+      "source": "synthetic",
+      "note": "a host asks whether an address is free; it doesn't have the address yet"
+    },
+    {
+      "path": "passive/ndp_neighbor_advertisement.json",
+      "source": "synthetic",
+      "note": "a router answers for its own address"
+    },
+    {
+      "path": "passive/lldp.json",
+      "source": "synthetic",
+      "note": "the device at the other end of the eye host's cable, on an interface with no address space"
+    },
+    {
+      "path": "passive/cdp.json",
+      "source": "synthetic",
+      "note": "a phone's advertisement"
+    },
+    {
+      "path": "passive/dhcp_request.json",
+      "source": "synthetic",
+      "note": "a client takes an offer, and so names the server that made it; it doesn't have the address yet"
+    },
+    {
+      "path": "passive/dhcp_rebind.json",
+      "source": "synthetic",
+      "note": "a client asks to keep the address it already uses"
+    },
+    {
+      "path": "passive/dhcp_release.json",
+      "source": "synthetic",
+      "note": "a client gives up the address it used"
+    },
+    {
+      "path": "passive/dhcp_ack_relayed.json",
+      "source": "synthetic",
+      "note": "a server's answer that came through a relay: the packet's source isn't the server"
+    },
+    {
+      "path": "passive/dhcpv6_request.json",
+      "source": "synthetic",
+      "note": "a client asks for an address and a prefix"
+    },
+    {
+      "path": "passive/dhcpv6_renew.json",
+      "source": "synthetic",
+      "note": "a client asks to keep the address it already uses, heard straight from the client"
+    },
+    {
+      "path": "passive/dhcpv6_renew_relayed.json",
+      "source": "synthetic",
+      "note": "the same message as a relay passes it on: the packet's source is the relay, not the client"
+    },
+    {
+      "path": "passive/dhcpv6_reply_relayed.json",
+      "source": "synthetic",
+      "note": "a server's answer from inside a relay's message"
+    },
+    {
+      "path": "passive/mdns_response.json",
+      "source": "synthetic",
+      "note": "a printer's service, with the records that say where it is"
+    },
+    {
+      "path": "passive/mdns_query.json",
+      "source": "synthetic",
+      "note": "a host looks for printers; the answer it lists is one it already knows, not its own"
+    },
+    {
+      "path": "passive/mdns_goodbye.json",
+      "source": "synthetic",
+      "note": "the printer withdraws its service"
+    },
+    {
+      "path": "passive/mdns_unanswered.json",
+      "source": "synthetic",
+      "note": "the printer left without a goodbye, and four queries went unanswered"
+    },
+    {
+      "path": "passive/ssdp_alive.json",
+      "source": "synthetic",
+      "note": "an announcement"
+    },
+    {
+      "path": "passive/ssdp_byebye.json",
+      "source": "synthetic",
+      "note": "the end of the announcement in ssdp_alive.json, which only the USN ties to it"
+    },
+    {
+      "path": "passive/ssdp_search_response.json",
+      "source": "synthetic",
+      "note": "an answer to the eye's own search"
+    },
+    {
+      "path": "passive/netbios_registration.json",
+      "source": "synthetic",
+      "note": "a host takes its workstation name"
+    },
+    {
+      "path": "passive/netbios_query.json",
+      "source": "synthetic",
+      "note": "a host looks for a file server; the name isn't its own"
+    },
+    {
+      "path": "passive/netbios_node_status.json",
+      "source": "synthetic",
+      "note": "every name of a host, in answer to the eye"
+    },
+    {
+      "path": "gap.json",
+      "source": "synthetic",
+      "note": "an hour of data dropped by a full outbox, which broke one snapshot in the middle"
+    }
+  ]
+}

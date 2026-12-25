@@ -1,0 +1,87 @@
+# Who makes routers, switches and access points, and what their devices call themselves. makers.go says what for.
+#
+# registered: words in the names under which a company has its blocks of MAC addresses, as the IEEE's public registry has them.
+# says: words that only its devices use of themselves. Like the ones in rules/, they're general knowledge.
+# registered can be left out for a brand whose company has the addresses. It comes before that company then.
+# enterprise: its numbers in IANA's public registry, which SNMP object IDs begin with.
+# phones: it makes telephones too, so its name alone doesn't tell the two apart.
+# broad: it makes much else that's no network gear, such as cameras, plugs, printers or parts for others.
+# name: what people call it, if that isn't the first of the words in says.
+- {registered: [Cisco Systems, Cisco SPVTG], says: [Cisco, IOS XE, NX-OS, Catalyst], enterprise: [9, 14179], broad: true}
+- {registered: Cisco Meraki, says: Meraki, enterprise: 29671, name: Meraki, broad: true}
+- {registered: [Cisco-Linksys, Linksys Group, Linksys USA, Belkin International], says: [Linksys, Velop, Belkin], enterprise: 3955, broad: true}
+- {registered: Ubiquiti, says: [Ubiquiti, UniFi, EdgeOS, EdgeRouter, EdgeSwitch, airOS, AmpliFi, "UAP*", "USW*"], enterprise: 41112, broad: true}
+- {registered: TP-Link, says: [TP-Link, "TL-*", Archer, Omada, Deco], enterprise: 11863, broad: true}
+- {registered: NETGEAR, says: [NETGEAR, ProSafe, Orbi, Nighthawk], enterprise: 4526, broad: true}
+- {says: [Aruba, ArubaOS], enterprise: [14823, 47196]}
+- {registered: Hewlett Packard Enterprise, says: [Aruba, ArubaOS, Hewlett Packard Enterprise, HPE, ProCurve, OfficeConnect], enterprise: [11, 14823, 47196], name: HP, broad: true}
+- {registered: Juniper Networks, says: [Juniper, JUNOS], enterprise: 2636}
+- {registered: Mist Systems, says: [Mist Systems, Juniper], enterprise: 2636, name: Juniper Mist}
+- {registered: Routerboard, says: [MikroTik, RouterOS, RouterBOARD, SwOS], enterprise: 14988}
+- {registered: Zyxel Communications, says: [ZyXEL, ZyWALL], enterprise: 890}
+- {registered: D-Link, says: [D-Link, "DIR-*", "DGS-*", "DAP-*"], enterprise: 171, broad: true}
+- {registered: Fortinet, says: [Fortinet, "FortiGate*", "FortiWiFi*", "FortiAP*", "FortiSwitch*"], enterprise: 12356}
+- {registered: Palo Alto Networks, says: Palo Alto Networks, enterprise: 25461}
+- {registered: [Ruckus Wireless, Commscope, Arris], says: [Ruckus, Commscope, ARRIS, Touchstone], enterprise: 25053}
+- {registered: Extreme Networks, says: [Extreme Networks, ExtremeXOS, Aerohive], enterprise: [1916, 26928]}
+- {registered: Enterasys, says: Enterasys, enterprise: [52, 5624]}
+- {registered: [Arista Network, Arista Networks], says: [Arista, vEOS], enterprise: 30065}
+- {registered: HUAWEI TECHNOLOGIES, says: [Huawei, Versatile Routing Platform], enterprise: 2011, phones: true}
+- {registered: H3C, says: [H3C, Comware], enterprise: 25506}
+- {registered: zte, says: [ZTE, ZXHN], enterprise: 3902, phones: true}
+- {says: [Alcatel-Lucent Enterprise, OmniSwitch, OmniAccess], enterprise: [800, 6486]}
+- {registered: [Nokia, Alcatel-Lucent], says: [Nokia, Alcatel-Lucent, OmniSwitch, OmniAccess], enterprise: [6527, 7483], phones: true, broad: true}
+- {registered: Brocade Communications, says: [Brocade, ICX*, FastIron], enterprise: [1588, 1991]}
+- {registered: [Avaya, Nortel], says: [Avaya, Nortel], enterprise: [45, 2272, 6889]}
+- {registered: Allied Teles*, says: [Allied Telesis, Allied Telesyn, AlliedWare], enterprise: 207}
+- {registered: [Edgecore, Accton], says: [Edgecore, Edge-Core, Accton], enterprise: 259}
+- {registered: Ruijie Networks, says: [Ruijie, Reyee], enterprise: 4881}
+- {registered: [AVM GmbH, AVM Audiovisuelles], says: [AVM, FRITZ], enterprise: 872, broad: true}
+- {registered: Sagemcom Broadband, says: [Sagemcom, "F@st"]}
+- {registered: [Technicolor, Vantiva], says: [Technicolor, Vantiva, THOMSON]}
+- {registered: ASUSTek, says: [ASUSTeK, ASUS Wireless Router, AsusWRT, ZenWiFi, "RT-A*"], name: ASUS, phones: true}
+- {registered: DrayTek, says: [DrayTek, Vigor], enterprise: 7367}
+- {registered: [Peplink, Pepwave], says: [Peplink, Pepwave], enterprise: [23695, 27662]}
+- {registered: CradlePoint, says: Cradlepoint, enterprise: 20992}
+- {registered: [Teltonika Networks, Teltonika], says: Teltonika, enterprise: 48690}
+- {registered: Cambium Networks, says: [Cambium, cnPilot], enterprise: 17713}
+- {registered: [EnGenius, Senao Networks, Senao International], says: [EnGenius, Senao], enterprise: 14125, broad: true}
+- {registered: eero, says: eero}
+- {registered: Google, says: [Google Wifi, Nest Wifi, Google Nest Wifi], name: Google, phones: true}
+- {registered: Sophos, says: Sophos, enterprise: 2604}
+- {registered: SonicWall, says: SonicWall, enterprise: 8741}
+- {registered: WatchGuard Technologies, says: [WatchGuard, Fireware], enterprise: 3097}
+- {registered: Check Point Software, says: [Check Point, Gaia], enterprise: 2620}
+- {registered: Stormshield, says: Stormshield}
+- {registered: Deciso, says: [Deciso, OPNsense]}
+- {registered: Barracuda Networks, says: Barracuda, enterprise: 20632}
+- {registered: Tenda Technology, says: Tenda}
+- {registered: MERCURY COMMUNICATION, says: [MERCURY, MERCUSYS], name: Mercusys}
+- {registered: FiberHome, says: FiberHome}
+- {registered: Sercomm, says: Sercomm}
+- {registered: Arcadyan, says: [Arcadyan, Speedport]}
+- {registered: Actiontec, says: Actiontec}
+- {registered: Calix, says: [Calix, GigaSpire], enterprise: 6321}
+- {registered: Adtran, says: [ADTRAN, NetVanta], enterprise: 664, name: Adtran}
+- {registered: [Hitron Technologies, Hitron Technology], says: Hitron}
+- {registered: Ubee Interactive, says: Ubee}
+- {registered: Compal Broadband, says: Compal Broadband}
+- {registered: [Zhone, DASAN Network*], says: [Zhone, DZS, DASAN]}
+- {registered: Altice Labs, says: Altice}
+- {registered: Freebox, says: [Freebox, Free SAS]}
+- {registered: AirTies, says: AirTies}
+- {registered: Xiaomi, says: [MiWiFi, Xiaomi Router, Mi Router], phones: true}
+- {registered: Keenetic, says: Keenetic}
+- {registered: [GL Technologies, "GL TECH"], says: ["GL-*", "GL.iNet"], name: GL.iNet}
+- {registered: Cudy, says: Cudy}
+- {registered: [Zioncom, TOTOLINK], says: TOTOLINK}
+- {registered: Edimax, says: Edimax, broad: true}
+- {registered: TRENDnet, says: [TRENDnet, "TEW-*"], broad: true}
+- {registered: BUFFALO, says: [BUFFALO, AirStation], name: Buffalo, broad: true}
+- {registered: PLANET Technology, says: PLANET Technology, enterprise: 10456}
+- {registered: devolo, says: devolo}
+- {registered: Sierra Wireless, says: [Sierra Wireless, AirLink], enterprise: 20542}
+- {registered: Plume Design, says: Plume}
+- {registered: Mimosa Networks, says: Mimosa, enterprise: 43356}
+- {registered: Xirrus, says: Xirrus, enterprise: 21013}
+- {registered: Open Mesh, says: Open Mesh}

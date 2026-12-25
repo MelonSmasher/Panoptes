@@ -1,0 +1,545 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import { createSampleApi } from "../data/sample";
+import type { Device, TimelineEntry, Together } from "../data/types";
+import { renderSearch, strayImages } from "../testing";
+import { unsure } from "./KindOfDevice";
+
+const tank = "/device/dev_02";
+const hostile = "/device/dev_13";
+
+test("the first tab has every address with its history, and who reported it", async () => {
+  renderSearch(tank);
+  await screen.findByRole("heading", { level: 1, name: "tank" });
+  const addresses = screen.getByRole("table", { name: "Addresses" });
+  const rows = within(addresses).getAllByRole("row").slice(1);
+  expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["192.0.2.10", "2001:db8:10::a", "192.0.2.48"]);
+  expect(rows[0]!.textContent).toContain("Since ");
+  expect(rows[0]!.textContent).toContain("eye-office by ARP sweep");
+  expect(rows[2]!.textContent).toMatch(/ to /);
+  expect(within(screen.getByRole("table", { name: "Names" })).getByText("tank.local")).toBeTruthy();
+});
+
+test("there are tabs only for what there is data for", async () => {
+  renderSearch(tank);
+  const tabs = await screen.findByRole("navigation", { name: "About this device" });
+  await within(tabs).findByRole("link", { name: "Vulnerabilities 5" });
+  expect(within(tabs).getAllByRole("link").map((a) => a.textContent)).toEqual(["Overview", "Services 10", "Vulnerabilities 5", "Network", "Timeline", "Raw data"]);
+});
+
+test("a device known only by address says why", async () => {
+  renderSearch("/device/dev_10");
+  await screen.findByRole("heading", { level: 1, name: "198.51.100.200" });
+  expect(screen.getByText(/only its IP address is known/)).toBeTruthy();
+});
+
+test("renaming it changes the heading", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByRole("button", { name: "Edit name" }));
+  const field = screen.getByLabelText("Name");
+  expect(document.activeElement).toBe(field);
+  await user.keyboard("vault{Enter}");
+  await screen.findByRole("heading", { level: 1, name: "vault" });
+  expect(screen.queryByLabelText("Name")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit name" }));
+});
+
+test("a user can say what kind of device it is, and leave it to the rules again", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByText("Correct what it is"));
+  const choice = await screen.findByLabelText("Type", { selector: "select" });
+  const section = screen.getByText("Type", { selector: "dt" }).nextElementSibling as HTMLElement;
+  expect(section.textContent).toContain("Probably storage");
+  expect(section.textContent).toContain('mdns.service "_smb._tcp"');
+  await user.selectOptions(choice, "webcam");
+  await waitFor(() => expect(section.textContent).toContain("camera set by hand. Panoptes takes it for probably storage"));
+  expect(within(section).getByRole("link", { name: "camera" }).getAttribute("href")).toBe("/?q=device.type%3Awebcam");
+  await user.selectOptions(choice, "What Panoptes finds");
+  await waitFor(() => expect(section.textContent).toContain("Probably storage"));
+});
+
+test("a user can say who made it and what it runs, and take it back", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByText("Correct what it is"));
+  await user.click(await screen.findByRole("button", { name: "Edit made by" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Made by", { selector: "input" }).maxLength).toBe(64); // the server takes no more
+  await user.type(screen.getByLabelText("Made by", { selector: "input" }), "Example{Enter}");
+  const made = await screen.findByText("Made by", { selector: "dt" });
+  expect(made.nextElementSibling!.textContent).toBe("Example");
+  const choice = screen.getByLabelText("System", { selector: "select" });
+  await user.selectOptions(choice, "Debian");
+  await waitFor(() => expect(screen.getByText("System", { selector: "dt" }).nextElementSibling!.textContent).toBe("Debian"));
+  expect(screen.getByText("Somebody here has said that.")).toBeTruthy();
+  await user.selectOptions(choice, "What Panoptes finds");
+  await waitFor(() => expect(screen.queryByText("System", { selector: "dt" })).toBeNull());
+});
+
+test("a user can say that it's a virtual machine, or that it's none", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByText("Correct what it is"));
+  const choice = await screen.findByLabelText("Virtual machine", { selector: "select" });
+  expect([...choice.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["What Panoptes finds", "No", "On bhyve", "On Hyper-V", "On KVM", "On Nutanix", "On Parallels", "On Proxmox", "On VirtualBox", "On VMware", "On Xen", "Yes, but not known on what"]);
+  const type = screen.getByText("Type", { selector: "dt" }).nextElementSibling as HTMLElement;
+  await user.selectOptions(choice, "On VMware");
+  await waitFor(() => expect(type.textContent).toContain("Virtual machine on VMware"));
+  await user.selectOptions(choice, "What Panoptes finds");
+  await waitFor(() => expect(type.textContent).not.toContain("irtual machine"));
+});
+
+test.each([
+  [1, false],
+  [0.9, false],
+  [Math.fround(0.9), false],
+  [0.89, true],
+  [0, true],
+])("a kind that the rules give %d is probable: %s", (confidence, probable) => {
+  expect(unsure(confidence)).toBe(probable);
+});
+
+test("escape leaves the name as it was", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByRole("button", { name: "Edit name" }));
+  await user.keyboard("vault{Escape}");
+  expect(screen.queryByLabelText("Name")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit name" }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("tank");
+});
+
+test("cancelling a model correction returns focus to its own Edit button", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByText("Correct what it is"));
+  await user.click(await screen.findByRole("button", { name: "Edit model" }));
+  expect(screen.getByLabelText("Model", { selector: "input" })).toHaveProperty("maxLength", 64);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit model" }));
+});
+
+test("notes that couldn't be saved aren't lost", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank, { update: () => Promise.reject(new ConnectError("the database is read-only", Code.Internal)) });
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+  await user.keyboard(" Really.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/the database is read-only/i);
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Notes").value).toContain("Really.");
+});
+
+test("tags can be added and removed", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.type(await screen.findByLabelText("New tag"), "rack 4{Enter}");
+  await screen.findByRole("link", { name: "rack 4" });
+  await user.click(await screen.findByRole("button", { name: "Remove the tag critical" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Remove the tag critical" })).toBeNull());
+  expect(screen.getByRole("link", { name: "rack 4" }).getAttribute("href")).toBe("/?q=tag%3A%22rack+4%22");
+});
+
+test("what Panoptes tagged it with is shown, and never saved as the user's", async () => {
+  const user = userEvent.setup();
+  const update = vi.fn(createSampleApi().update);
+  renderSearch(tank, { update });
+  const ours = await screen.findByRole("list", { name: "Tags by Panoptes" });
+  expect(ours.textContent).toBe("cert-expiringdatabase");
+  expect(within(ours).getByRole("link", { name: "database" }).getAttribute("href")).toBe("/?q=tag%3Adatabase");
+  expect(within(ours).queryByRole("button")).toBeNull();
+  await user.type(screen.getByLabelText("New tag"), "rack 4{Enter}");
+  await waitFor(() => expect(update).toHaveBeenCalledWith("dev_02", { tags: ["storage", "critical", "rack 4"] }));
+});
+
+test("services list the ports once each, in order, with the whole banner", async () => {
+  renderSearch(`${tank}/services`);
+  const ports = await screen.findByRole("navigation", { name: "Ports" });
+  const [open, announced] = within(ports).getAllByRole("list").map((list) => within(list).getAllByRole("link").map((a) => a.textContent));
+  expect(open).toEqual(["22/tcp", "80/tcp", "443/tcp", "445/tcp", "5432/tcp"]);
+  expect(announced).toEqual(["9/tcp", "22/tcp", "137/udp", "445/tcp", "1900/udp"]);
+  const upnp = screen.getByRole("region", { name: "Port 1900, upnp, announced" });
+  expect(upnp.querySelector("pre")?.textContent).toMatch(/^NOTIFY \* HTTP\/1\.1\nHOST: [^]*USN: uuid:/);
+});
+
+test("a probed service says what it is, what it shows and until when its certificate is good", async () => {
+  renderSearch(`${tank}/services`);
+  const web = await screen.findByRole("region", { name: "Port 443, http" });
+  expect(within(web).getByRole("heading", { level: 2 }).textContent).toBe("443nginx 1.24.0 Web over TLS");
+  expect(within(web).getByRole("link", { name: "TLS" }).getAttribute("href")).toBe("/?q=has_ssl%3Atrue");
+  expect(within(web).getByRole("link", { name: "Tamarind Station – Sign in" }).getAttribute("href")).toBe(
+    `/?${new URLSearchParams({ q: 'http.title:"Tamarind Station – Sign in"' })}`,
+  );
+  const certificate = within(web).getByRole("heading", { name: "Certificate" }).parentElement!;
+  expect(certificate.textContent).toMatch(
+    /^CertificateFor tank\.example\.com, tank\. Signed by Fernwood Internal CA\. It expires in 11 days\. It was issued [A-Z]\w+ \d+.*\.$/,
+  );
+  expect(web.textContent).toMatch(/Probed 42 minutes ago, first \d+ months ago, at 192\.0\.2\.10/);
+  // A filter with several values has them all under its name.
+  expect(within(web).getByText("Web technology").closest("div")!.textContent).toBe("Web technologyReactTamarind Station");
+});
+
+test("fingerprints find other devices with the same thing", async () => {
+  const user = userEvent.setup();
+  renderSearch(`${tank}/services`);
+  const web = await screen.findByRole("region", { name: "Port 443, http" });
+  await user.click(within(web).getByText("Encryption and fingerprints"));
+  const term = within(web).getByText("Favicon hash").closest("div")!;
+  expect(within(term).getByRole("link").getAttribute("href")).toMatch(/^\/\?q=http\.favicon\.hash%3A/);
+  // These are in the sentence about the certificate already.
+  expect(within(web).queryByText("ssl.cert.issuer.cn")).toBeNull();
+});
+
+test("a web page says what it belongs to, apart from the server that serves it", async () => {
+  renderSearch(`${tank}/services`);
+  const web = await screen.findByRole("region", { name: "Port 443, http" });
+  expect(within(web).getByRole("heading", { level: 2 }).textContent).toBe("443nginx 1.24.0 Web over TLS");
+  expect(web.textContent).toContain("The page belongs to Tamarind Station 7.2.");
+  expect(within(web).getByRole("link", { name: "7.2" }).getAttribute("href")).toBe("/?q=app.version%3A7.2");
+  // It's in the sentence, so it isn't among the fields again.
+  expect(within(web).queryByText("app")).toBeNull();
+  expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("belongs to");
+});
+
+test("what a device says of itself stands with the port that said it, and leads to others that say the same", async () => {
+  renderSearch("/device/dev_20/services");
+  await screen.findByRole("heading", { level: 1, name: "phone-201" });
+  const web = await screen.findByRole("region", { name: "Port 80, http" });
+  expect(web.textContent).toContain("The device says of itself: made by Meridian, model M7, serial number MRD7-0042-1187, firmware 5.9.2.");
+  expect(within(web).getByRole("link", { name: "MRD7-0042-1187" }).getAttribute("href")).toBe("/?q=self.serial%3AMRD7-0042-1187");
+  expect(within(web).queryByText("self.serial")).toBeNull();
+});
+
+test("a printer's toner and pages are one line, with when they were read", async () => {
+  renderSearch("/device/dev_03/services");
+  await screen.findByRole("heading", { level: 1, name: "prn-front-desk" });
+  const ipp = screen.getByRole("region", { name: "Port 631, ipp" });
+  expect(ipp.textContent).toMatch(/Black toner 40%, Drum not empty, Waste container about 75% full, 12,408 pages printed, read (at|yesterday at|on) [^.]+\./);
+  expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("toner");
+});
+
+test("outdated encryption is said in words, with a way to all that have it", async () => {
+  renderSearch(`${tank}/services`);
+  const shares = await screen.findByRole("region", { name: "Port 445, smb" });
+  expect(shares.textContent).toContain("It still takes SMB 1, which is outdated.");
+  expect(shares.textContent).toContain("It doesn't insist on signed messages, so somebody in between could change them.");
+  expect(within(shares).getByRole("link", { name: "SMB 1" }).getAttribute("href")).toBe("/?q=smb.version%3A1");
+  // Only the newest version was tried here, so nothing is said to be fine.
+  const database = screen.getByRole("region", { name: "Port 5432, postgresql" });
+  expect(database.textContent).toContain("It agreed on TLS 1.3. Whether it takes older versions too wasn't tried.");
+  const web = screen.getByRole("region", { name: "Port 443, http" });
+  expect(web.textContent).not.toMatch(/outdated|wasn't tried/);
+});
+
+test.each([
+  [[["ssl.version", "tlsv1"], ["ssl.version", "tlsv1.1"], ["ssl.version", "tlsv1.2"]], "It still takes TLS 1.0 and TLS 1.1, which are outdated."],
+  [[["ssl.version", "tlsv1"]], "It only takes TLS 1.0, which is outdated."],
+  [[["ssh.weak", "3des-cbc"], ["ssh.weak", "hmac-md5"], ["ssh.weak", "ssh-dss"]], "It still offers outdated algorithms: 3des-cbc, hmac-md5 and ssh-dss."],
+  [[["smb.version", "1"], ["smb.signing", "off"]], "It only takes SMB 1, which is outdated.It can't sign messages, so somebody in between could change them."],
+])("%j", async (fields, says) => {
+  const sample = createSampleApi();
+  renderSearch(`${tank}/services`, {
+    async device(id) {
+      const device = await sample.device(id);
+      return { ...device, services: [{ ...device.services[0]!, otherTlsUntried: true, fields: fields.map(([filter, value]) => ({ filter: filter!, value: value! })) }] };
+    },
+  });
+  const [service] = await screen.findAllByRole("region", { name: /^Port/ });
+  expect(service!.textContent).toContain(says);
+  expect(service!.textContent).not.toContain("wasn't tried");
+});
+
+test("a database that asks for no login is pointed out", async () => {
+  renderSearch("/device/dev_0e/services");
+  const redis = await screen.findByRole("region", { name: "Port 6379, redis" });
+  expect(redis.textContent).toContain("it asks for no login");
+});
+
+test("a port that answers without saying what it is", async () => {
+  renderSearch("/device/dev_03/services");
+  const port = await screen.findByRole("region", { name: "Port 9100, unknown protocol" });
+  expect(port.querySelector("pre")).toBeNull();
+});
+
+test("a very long banner starts out cut short", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  renderSearch(`${tank}/services`, {
+    async device(id) {
+      const device = await sample.device(id);
+      return { ...device, services: [{ ...device.services[0]!, data: "x".repeat(20_000) }] };
+    },
+  });
+  const all = await screen.findByRole("button", { name: "Show all 20,000 characters" });
+  expect(document.querySelector("pre")?.textContent).toHaveLength(8_000);
+  await user.click(all);
+  expect(document.querySelector("pre")?.textContent).toHaveLength(20_000);
+});
+
+test.each(["", "/services", "/raw", "/timeline"])("hostile text is only text on %s", async (tab) => {
+  renderSearch(hostile + tab);
+  const heading = await screen.findByRole("heading", { level: 1 });
+  await waitFor(() => expect(screen.queryByText(/^Loading/)).toBeNull());
+  expect(heading.textContent).toBe("Free Wi-Fi \\u202egnp.tesni\\u202c");
+  expect(document.title).toContain("\\u202e");
+  expect(document.querySelector("main script")).toBeNull();
+  expect(strayImages()).toEqual([]);
+  expect(document.body.textContent).not.toMatch(/[\u202a-\u202e\u2066-\u2069\u200b\x1b]/);
+});
+
+test("the timeline goes back to the beginning", async () => {
+  const user = userEvent.setup();
+  renderSearch(`${tank}/timeline`);
+  await user.click(await screen.findByRole("button", { name: "Show earlier changes" }));
+  await user.click(await screen.findByRole("button", { name: "Show earlier changes" }));
+  const first = await screen.findByText("Seen for the first time");
+  expect(first.closest("li")?.nextElementSibling).toBeNull();
+  expect(screen.getByText(/changed tags and notes/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show earlier changes" })).toBeNull();
+});
+
+test("a merged device's old address leads to the one it became", async () => {
+  const sample = createSampleApi();
+  const app = renderSearch("/device/dev_old/timeline", { device: () => sample.device("dev_02"), timeline: () => sample.timeline("dev_02") });
+  await waitFor(() => expect(app.location()).toBe("/device/dev_02/timeline"));
+});
+
+test("an ID that isn't there says so", async () => {
+  renderSearch("/device/nope");
+  expect(await screen.findByRole("heading", { name: "There's no such device" })).toBeTruthy();
+  expect(document.querySelector("main")!.textContent).not.toContain("nope");
+});
+
+test("the timeline tells a port that closed from one that only went silent", async () => {
+  const at = new Date();
+  const port = { port: 443, transport: "tcp" };
+  const entries: TimelineEntry[] = [
+    { at, ip: "192.0.2.10", kind: "page_changed", before: "/api/v1/screenshots/old", port: 443, from: { title: "Tamarind Station", app: "Tamarind Station", login: false }, to: { title: "Tamarind Station – Sign in", app: "Tamarind Station", login: true } },
+    { at, kind: "service_started", protocol: "http", ...port, label: "nginx" },
+    { at, kind: "service_ended", protocol: "http", ...port },
+    { at, kind: "service_ended", protocol: "http", ...port, label: "nginx", silent: true },
+    { at, kind: "service_ended", protocol: "mdns", ...port },
+  ];
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  await screen.findByText(/maybe filtered/);
+  const before = screen.getByRole("button", { name: "Enlarge the previous screenshot of port 443" });
+  expect(before.querySelector("img")?.getAttribute("src")).toBe("/api/v1/screenshots/old");
+  expect([...document.querySelectorAll(".log__what")].map((s) => s.textContent)).toEqual([
+    "The page at 192.0.2.10 on port 443 changed from “Tamarind Station” to “Tamarind Station – Sign in”. It now asks for a passwordBefore",
+    "Opened port 443/tcp: nginx",
+    "Closed port 443/tcp: Web",
+    "Stopped answering on port 443/tcp: nginx, maybe filtered",
+    "Stopped announcing mDNS on port 443/tcp",
+  ]);
+});
+
+test("the timeline says what trying every port was good for", async () => {
+  const some = Array.from({ length: 10 }, (_, i) => ({ port: 40_001 + i, protocol: "", label: "" }));
+  const entries: TimelineEntry[] = [
+    { at: new Date(), kind: "ports_found", ports: [{ port: 41_235, protocol: "http", label: "Fern\u202e <b>" }, { port: 50_022, protocol: "ssh", label: "" }], total: 2 },
+    { at: new Date(), kind: "ports_found", ports: [{ port: 41_236, protocol: "", label: "" }], total: 1 },
+    { at: new Date(), kind: "ports_found", ports: some, total: 60 },
+  ];
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  await screen.findByText(/found 1 open one/);
+  const [first, second, third] = [...document.querySelectorAll(".log__what")].map((s) => s.textContent);
+  expect(first).toMatch(/^Scanning every port found 2 open ones that nobody had looked at before: 41235 \(Fern.* <b>\), 50022 \(SSH\)$/);
+  expect(first).not.toContain("\u202e");
+  expect(second).toBe("Scanning every port found 1 open one that nobody had looked at before: 41236");
+  expect(third).toMatch(/40008 and 52 more$/);
+});
+
+test("the timeline says what was done to it together with others", async () => {
+  const change = (n: number, together: Together): TimelineEntry => ({ at: new Date(Date.now() - n * 60_000), kind: "edited", by: "sam", fields: ["tags"], together });
+  const entries = [
+    change(1, { others: 14, change: { addTag: "voip" }, undone: false }),
+    change(2, { others: 1, change: { removeTag: "voip" }, undone: true }),
+    change(3, { others: 0, change: { known: true }, undone: false }),
+    change(4, { others: 1200, change: { known: false }, undone: true }),
+  ];
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  for (const words of [
+    "sam gave it the tag voip, together with 14 other devices", "sam took the tag voip off again, together with 1 other device", "sam said that it belongs here", "sam took back that it belongs here, together with 1,200 other devices",
+  ]) await waitFor(() => expect(document.querySelector("main")!.textContent).toContain(words));
+});
+
+test("the timeline says what kind of device it is now, and was", async () => {
+  const at = new Date();
+  const entries: TimelineEntry[] = [
+    { at, kind: "classified", from: "printer", to: "print server" },
+    { at, kind: "classified", from: "", to: "printer" },
+    { at, kind: "classified", from: "<img src=x>", to: "<b>x</b>" },
+  ];
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  const link = await screen.findByRole("link", { name: "print server" });
+  expect(new URL(link.getAttribute("href")!, "http://x").searchParams.get("q")).toBe('device.type:"print server"');
+  expect([...document.querySelectorAll(".log__what")].map((s) => s.textContent)).toEqual([
+    "Is a different kind of device now: print server, and not printer",
+    "It's known now what kind of device it is: printer",
+    "Is a different kind of device now: <b>x</b>, and not <img src=x>",
+  ]);
+  expect(document.querySelector("main img, main b")).toBeNull();
+});
+
+test("a list of services that was cut off says so", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const many = (n: number, source: "passive" | "active") => Array.from({ length: n }, (_, i) => ({ key: `${source}${i}`, port: i + 1, transport: "udp", protocol: "", source, data: "", fields: [], noLogin: false, firstSeen: device.firstSeen, lastSeen: device.lastSeen }));
+  const showing = (announced: number, found: number) => renderSearch(`${tank}/services`, { device: async () => ({ ...device, services: [...many(announced, "passive"), ...many(found, "active")] }) });
+  showing(512, 3);
+  expect((await screen.findByText("There may be more.")).closest("p")!.textContent).toContain("keeps 512 announced services of a device");
+  expect(screen.getByRole("link", { name: "Services 515+" })).toBeTruthy();
+  cleanup();
+  // What workers found on ports isn't cut off.
+  showing(511, 3);
+  await screen.findByRole("link", { name: "Services 514" });
+  expect(screen.queryByText("There may be more.")).toBeNull();
+});
+
+test("the timeline says when somebody took a router's address, and when it can be a second card", async () => {
+  const at = new Date();
+  const contested = { at, kind: "address_contested" as const, ip: "192.0.2.254", space: { id: "a", name: "main" } };
+  const vrrp = { protocol: "vrrp", group: 10, mac: "00:00:5e:00:01:0a" };
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries: [{ ...contested, others: [], gateways: [vrrp] }, { ...contested, others: [{ id: "x", name: "printer" }], gateways: [], polled: { id: "c", name: "core-1" } }, { ...contested, others: [{ id: "y", name: "tv" }], gateways: [], also: ["192.0.2.8"] }] }) });
+  await screen.findByText(/Uses the address of a router/);
+  const said = [...document.querySelectorAll(".log__what")].map((e) => e.textContent);
+  expect(said).toEqual([
+    "Uses the address of a router: 192.0.2.254. It belongs to a virtual gateway, VRRP group 10. If that's no mistake, somebody may be reading everybody's traffic",
+    "Another device started using 192.0.2.254: printer. It belongs to a switch or router. If that's no mistake, somebody may be reading everybody's traffic",
+    "Another device started using 192.0.2.254: tv. They share 192.0.2.8 too. That's mostly one machine with two network cards, but somebody who answers for both looks the same",
+  ]);
+});
+
+test("a device that only a router remembers isn't here, and isn't gone either", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const now = () => document.querySelector(".device__now")!.textContent;
+  const since = new Date(2026, 10, 21, 14, 18);
+  const showing = async (more: Partial<Device>) => {
+    cleanup();
+    renderSearch(tank, { device: async () => ({ ...device, status: "active", lastSeen: new Date(), notWatched: undefined, ...more }) });
+    await screen.findByText(/^First seen/);
+  };
+  await showing({ remembered: since });
+  expect(now()).toMatch(/^The router still has its address at OfficeNobody has seen the device itself since November 21/);
+  await showing({});
+  expect(now()).toMatch(/^Here now/);
+  // It has ended by now, so there's no doubt about it any more.
+  await showing({ remembered: since, status: "stale" });
+  expect(now()).toMatch(/^Not seen for/);
+});
+
+test("what Panoptes can't know for sure is said below the name", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const showing = (more: Partial<Device>) => renderSearch(tank, { device: async () => ({ ...device, ...more }) });
+  const known = () => [...document.querySelectorAll(".device__know")].map((p) => p.textContent);
+  const [north, west] = [{ id: "n", name: "eye-north" }, { id: "w", name: "eye-west" }];
+
+  showing({ status: "stale", unwatchedBy: [north] });
+  await screen.findByText(/that eye doesn't look there any more/);
+  expect(document.querySelector(".device__now")!.textContent).not.toMatch(/nobody looks/); // once is enough
+  expect(known()).toEqual(["It may still be there. Only eye-north saw it, and that eye doesn't look there any more."]);
+  cleanup();
+
+  const by = (...names: string[]) => ({ ...device.bindings[0]!, reports: names.map((name) => ({ method: "snmp_neighbors", eye: { id: name, name }, firstSeen: new Date(), lastSeen: new Date() })) });
+  showing({ notOurs: true, bindings: [by("gw-office"), { ...by("gw-office", "gw-lab"), ip: "198.51.100.7" }] });
+  expect((await screen.findByRole("link", { name: "add its network" })).getAttribute("href")).toBe("/settings/ranges");
+  expect(document.querySelector(".device__now")!.textContent).toMatch(/^Here now, seen /); // and not at one of our sites
+  expect(known()).toEqual([
+    "It's probably not yours. Only gw-lab and gw-office know it, at an address on the internet that's in none of your networks. It's most likely your internet provider's router. It isn't scanned, and nobody gets an alert when it comes or goes. If it's yours, add its network.",
+  ]);
+  cleanup();
+
+  const dispute = { ip: "192.0.2.9", space: { id: "a", name: "main" }, hasIt: true, other: { id: "p", name: "printer" }, gateway: false, eye: north, otherEye: west, since: new Date() };
+  showing({ disputes: [dispute, dispute] });
+  expect((await screen.findByRole("link", { name: "printer" })).getAttribute("href")).toBe("/device/p");
+  expect(known()).toEqual(["Two eyes contradict each other. eye-north sees it at 192.0.2.9, and eye-west sees printer there. The address stays with this device until they agree. It's the same with 1 more address."]);
+  cleanup();
+
+  showing({ disputes: [{ ...dispute, hasIt: false, other: undefined }] });
+  await screen.findByText(/contradict each other/);
+  expect(known()[0]).toContain("eye-west says that nothing is there. The address stays with the other device until they agree.");
+  cleanup();
+
+  showing({ disputes: [{ ...dispute, otherEye: north }] });
+  await screen.findByText(/^Two switches or routers/);
+  expect(known()).toEqual(["Two switches or routers contradict each other. eye-north reads both. One has it at 192.0.2.9, and the other one sees printer there. The address stays with this device until they agree."]);
+  cleanup();
+
+  showing({ disputes: [{ ...dispute, hasIt: false, other: undefined, gateway: true }] });
+  await screen.findByText(/virtual gateway/);
+  expect(known()[0]).toContain("eye-west sees a virtual gateway there, which several routers share. The address stays with the gateway until they agree.");
+  cleanup();
+
+  const other = { mac: "00:00:5e:00:53:01", eye: north, addresses: 0, last: new Date() };
+  const answers = { ...other, how: "answers", where: "192.0.2.0/24", addresses: 40 } as const;
+  const repeats = { ...other, how: "repeats", where: "vlan20" } as const;
+  showing({ speaksForOthers: [repeats, answers, { ...answers, where: "" }] });
+  await screen.findByText("It answers for others.");
+  expect(known()).toEqual([
+    expect.stringMatching(/^It answers for others\. In a sweep .+, it answered for 40 addresses in 192\.0\.2\.0\/24, as some routers .* isn't in the inventory\. It does the same in 1 more place\.$/),
+    expect.stringMatching(/^It repeats what others announce\. eye-north last heard that on vlan20 .+\. .* aren't taken for its own\.$/),
+  ]);
+  cleanup();
+
+  showing({ searchGap: "details" });
+  await screen.findByText(/only has the outline of this device/);
+  expect(known()[0]).toContain("That's a mistake in Panoptes");
+  cleanup();
+
+  // Usually there's nothing to say.
+  showing({});
+  await screen.findByRole("heading", { level: 1, name: "tank" });
+  expect(known()).toEqual([]);
+});
+
+test("the timeline says how a device went from one access point to another", async () => {
+  const user = userEvent.setup();
+  const hours = (n: number) => new Date(new Date().setHours(20, 0, 0, 0) - 2 * 86_400_000 - n * 3_600_000); // on one day
+  const [hall, attic] = [{ id: "a", name: "ap-hall" }, { id: "b", name: "ap-attic" }];
+  const port = (name: string) => ({ device: { id: "sw", name: "sw-1" }, port: name });
+  const move = { from: port("0/1"), fromVlan: 50, to: port("0/2"), toVlan: 50, roamed: true, fromPoint: hall, toPoint: attic };
+  const show = async (moves: Partial<typeof move>[], next?: string) => {
+    const entries = moves.map((more, i) => ({ kind: "moved" as const, at: hours(i), move: { ...move, ...more } }));
+    renderSearch(`${tank}/timeline`, { timeline: async (_, cursor) => (cursor ? { entries: [] } : { entries, next }) });
+    const day = (await screen.findAllByText(/Moved|Went along/))[0]!.closest("ol")!;
+    return [...day.children].map((li) => li.lastChild!.textContent);
+  };
+  expect(await show([{}])).toEqual(["Moved from ap-hall to ap-attic"]);
+  expect(screen.getByRole("link", { name: "ap-hall" }).getAttribute("href")).toBe("/device/a");
+  cleanup();
+  expect(await show([{ toVlan: 30 }])).toEqual(["Moved from ap-hall to ap-attic, in VLAN 30"]);
+  cleanup();
+  expect(await show([{ toPoint: hall }])).toEqual(["Went along with ap-hall, which was plugged in somewhere else: on 0/2 of sw-1 instead of 0/1 of sw-1"]);
+  cleanup();
+  expect(await show([{ roamed: false, toPoint: undefined }])).toEqual(["Moved from ap-hall to 0/2 of sw-1, in VLAN 50"]);
+  cleanup();
+  expect(await show([{ roamed: false, fromPoint: undefined, toPoint: undefined }])).toEqual(["Moved from 0/1 of sw-1 to 0/2 of sw-1, in VLAN 50"]);
+  cleanup();
+  expect(await show([{ toPoint: undefined }])).toEqual(["Moved from ap-hall to 0/2 of sw-1, in VLAN 50, most likely from one access point to another"]);
+  cleanup();
+
+  await show([{}, { fromPoint: attic, toPoint: hall }, {}]);
+  const row = screen.getByText(/Moved between/);
+  expect(row.textContent).toMatch(/^Moved between ap-hall and ap-attic 3 times, and ended up on ap-attic/);
+  await user.click(screen.getByText("When"));
+  expect(row.querySelectorAll("details li")).toHaveLength(3);
+  cleanup();
+  await show([{}, { fromPoint: attic, toPoint: hall }], "more");
+  expect(screen.getByText(/Moved between/).textContent).toContain("at least twice");
+});
+
+test("the timeline only names the change a person can see past counters and dates", async () => {
+  const entries: TimelineEntry[] = [
+    ["Inbox", "(12) Inbox"], ["11:50 AM", "1:10 PM"], ["Dec 24", "Jan 1"],
+    ["May", "June"], ["Router (2)", "Login"],
+  ].map(([from, to]) => ({
+    at: new Date(), ip: "192.0.2.10", kind: "page_changed", port: 80,
+    from: { title: from!, app: "", login: false }, to: { title: to!, app: "", login: true },
+  }));
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  await screen.findByText(/Router \(2\)/);
+  const lines = [...document.querySelectorAll(".log__what")].map((line) => line.textContent);
+  expect(lines.filter((line) => line?.includes("changed from"))).toHaveLength(2);
+  expect(lines[3]).toContain("“May” to “June”");
+});

@@ -1,0 +1,45 @@
+# The kinds of query Shodan publishes as examples, as far as they mean something on a LAN.
+@phase 3
+HTTP Strict-Transport-Security
+Apache
+hostname:example.com,example.net
+ssh port:22,3333
+ssh -port:22
+tag:ics
+
+# With what probing finds.
+@phase 5
+product:Apache
+product:nginx OR http.title:"Welcome to nginx"
+http.html:Apache
+http.component:bootstrap
+ssl.version:tlsv1.3 HTTP
+ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+ssl.cert.subject.cn:example.com -HTTP
+ssl.cert.subject.cn:example.com
+ssl.alpn:h2
+
+# With vulnerabilities.
+@phase 6
+vuln:CVE-2014-0160
+vuln:CVE-2019-19781 site:lab,office
+
+# With screenshots.
+@phase 7
+(site:lab has_screenshot:true) OR (site:office tag:ics)
+has_screenshot:true rfb disabled port:80,443
+screenshot.label:ics
+has_screenshot:true encrypted attention
+
+# Queries that use the filters Shodan doesn't have.
+@phase 7
+vendor:acme -port:62078
+port:22,2222 net:192.0.2.0/24
+port:>1024,<6000 protocol:ssh
+http.title:"login" has_screenshot:true
+device.type:printer site:office first_seen:<7d
+ssl.cert.expired:true OR (port:23 -tag:approved)
+port:22 port:3389
+port:443 product:nginx OR product:apache
+port:443 -http.title:"login"
+mdns.service:_ipp._tcp vlan:30

@@ -1,0 +1,6 @@
+/* It's what the decision is about, so it stands between the fields and the button. */
+.excludes {
+  max-width: 47.5rem;
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--thick) solid var(--ink);
+}

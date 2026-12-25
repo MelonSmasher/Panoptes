@@ -1,0 +1,5 @@
+{
+  "fixtures": [
+    {"path": "snapshots/minimal-arp.json", "source": "synthetic", "note": "bootstrap example"}
+  ]
+}

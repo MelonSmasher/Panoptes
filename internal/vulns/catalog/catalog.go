@@ -1,0 +1,918 @@
+// Package catalog keeps what's known about vulnerabilities in Postgres, and finds out which
+// devices a change matters for.
+//
+// New data is checked as a whole before any of it counts, and then replaces the old in one
+// transaction. If something is wrong with it, everything stays as it was.
+//
+// Changes that decide who has a vulnerability are told apart from those that only say more about
+// it, such as a new score. The first kind puts devices in the queue to be compared again, and
+// the second only to be shown again.
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/vulns/feed"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
+	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
+)
+
+// Config says how it works. Zero values mean the defaults.
+type Config struct {
+	// Bulk is how many changed CVEs that matter for some device make a change a bulk one.
+	// Whatever comes out of it goes into a digest. Default 50.
+	Bulk int
+	// Alarm is the EPSS score from which on people get told. Default 0.5.
+	Alarm float32
+	// Least is how many records the whole list of a source has to have, by its name. With fewer,
+	// something is missing, and on a new installation there's nothing else that would tell. Default:
+	// a bit more than half of what there was at the end of 2026. The lists only grow.
+	Least map[string]int
+	// Now is the clock. Default time.Now.
+	Now func() time.Time
+}
+
+// database is a pool, or a transaction.
+type database interface {
+	db.Querier
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// Catalog is the data in a database.
+type Catalog struct {
+	db  database
+	cfg Config
+	// older allows data that's older than what's there.
+	older bool
+}
+
+// New returns the catalog of this database.
+func New(pool *pgxpool.Pool, cfg Config) *Catalog {
+	if cfg.Bulk <= 0 {
+		cfg.Bulk = 50
+	}
+	if cfg.Alarm <= 0 {
+		cfg.Alarm = 0.5
+	}
+	if cfg.Least == nil {
+		cfg.Least = map[string]int{Support: 800, NVD: 250_000, Exploited: 1000, Scores: 250_000}
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Catalog{db: pool, cfg: cfg}
+}
+
+// Within returns the same catalog, which does everything in a transaction. If older is set, it
+// takes data that's older than what's there.
+func (c *Catalog) Within(tx pgx.Tx, older bool) *Catalog {
+	return &Catalog{db: tx, cfg: c.cfg, older: older}
+}
+
+// The sources, as they're called in vuln_sources.
+const (
+	NVD       = "nvd"
+	Support   = "endoflife"
+	Exploited = "kev"
+	Scores    = "epss"
+)
+
+// shrink is how much smaller data can be than what it replaces. More than that is no change, but
+// something missing.
+const shrink = 0.1
+
+// noise is how far a score has to move to be written.
+const noise = 0.01
+
+// ErrRefused means that something is wrong with the data, and that it wasn't applied.
+var ErrRefused = errors.New("the data was refused")
+
+// enough checks that a whole list of a source has as many records as it has to.
+func (c *Catalog) enough(source string, records int) error {
+	if least := c.cfg.Least[source]; records < least {
+		return refuse("it has only %d records, and a whole list has %d at the very least", records, least)
+	}
+	return nil
+}
+
+func refuse(format string, args ...any) error {
+	return fmt.Errorf("catalog: %w: "+format, append([]any{ErrRefused}, args...)...)
+}
+
+// lockID is the advisory lock that keeps the data still. Whoever changes it holds the lock alone,
+// and whoever compares a device with it shares it. Otherwise a device could be compared with the
+// old data while it's not yet known to be one that the new data is about.
+const lockID int64 = 0x70616e6f_00000601
+
+// Lock keeps others from changing the data until the transaction ends, and waits for those who are.
+func Lock(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockID); err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+	return nil
+}
+
+// Hold keeps the data as it is until the transaction ends.
+func Hold(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, lockID); err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+	return nil
+}
+
+// Support dates can change independently of a vulnerability import. Take this
+// lock before any device row that replacement may need to queue for indexing.
+const supportLockID int64 = 0x70616e6f_00000603
+
+// LockSupport serializes replacements of the support snapshot.
+func LockSupport(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, supportLockID)
+	return err
+}
+
+// HoldSupport keeps the snapshot stable during classification and system edits.
+func HoldSupport(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, supportLockID)
+	return err
+}
+
+// Source says how new the data of one source is.
+type Source struct {
+	Name    string
+	Version string
+	// AsOf is up to when it's complete. Zero: there's none yet.
+	AsOf      time.Time
+	Records   int
+	AppliedAt time.Time
+	TriedAt   time.Time
+	Error     string // of the last try
+	// Unread are the CVEs of the last whole load, and of those since, that nobody here can read.
+	Unread []string
+}
+
+// Sources returns what's there, by name.
+func Sources(ctx context.Context, q db.Querier) (map[string]Source, error) {
+	rows, _ := q.Query(ctx, `SELECT source, version, as_of, records, applied_at, tried_at, error, unread FROM vuln_sources`)
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s Source, err error) {
+		var asOf, applied, tried *time.Time
+		err = row.Scan(&s.Name, &s.Version, &asOf, &s.Records, &applied, &tried, &s.Error, &s.Unread)
+		s.AsOf, s.AppliedAt, s.TriedAt = orZero(asOf), orZero(applied), orZero(tried)
+		return s, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: %w", err)
+	}
+	out := map[string]Source{}
+	for _, s := range list {
+		out[s.Name] = s
+	}
+	return out, nil
+}
+
+func orZero(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
+func orNull(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+// Sources returns what's there, by name.
+func (c *Catalog) Sources(ctx context.Context) (map[string]Source, error) {
+	return Sources(ctx, c.db)
+}
+
+// Tried records that a source was asked, and what went wrong. nil: nothing did.
+func (c *Catalog) Tried(ctx context.Context, source string, problem error) error {
+	text := ""
+	if problem != nil {
+		text = strings.ToValidUTF8(strings.ReplaceAll(problem.Error(), "\x00", ""), "")
+		text = text[:min(len(text), 500)]
+		text = strings.ToValidUTF8(text, "")
+	}
+	if _, err := c.db.Exec(ctx, `UPDATE vuln_sources SET tried_at = $2, error = $3 WHERE source = $1`, source, c.cfg.Now(), text); err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+	return nil
+}
+
+// applied writes down how new a source's data is now.
+func (c *Catalog) applied(ctx context.Context, tx pgx.Tx, source, version string, asOf time.Time, records int) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE vuln_sources SET version = $2, as_of = $3, records = $4, applied_at = $5, tried_at = $5, error = '' WHERE source = $1`,
+		source, version, asOf, records, c.cfg.Now()); err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+	return nil
+}
+
+// Load is a load of CVEs that isn't complete yet.
+type Load struct {
+	// number is another one for each load. The data can be replaced while pages are being fetched, by a
+	// bundle for example, and then the load counts for nothing any more.
+	number int64
+	// Window is the time that it's about, or nil for every CVE there is.
+	Window *feed.Window
+	// To is when it was started, and CompleteTo up to when the data is complete once it's done. The NVD's
+	// clock decides if it's behind this one, because then it hasn't got the changes until To yet.
+	// CompleteTo is zero before anything has been fetched.
+	To, CompleteTo time.Time
+	// Next is the position of the next record to fetch, and Total how many there are. Total is -1
+	// before anybody knows.
+	Next, Total int
+}
+
+// Behind reports whether there's more to fetch after this, as of now.
+func (l *Load) Behind(now time.Time, by time.Duration) bool {
+	return !l.CompleteTo.Before(l.To) && now.Sub(l.To) > by
+}
+
+// Done reports whether everything has been fetched.
+func (l *Load) Done() bool { return l.Total >= 0 && l.Next >= l.Total }
+
+// overlap is how much earlier than the end of the last load the next one starts. The NVD's clock
+// needn't agree with this one.
+const overlap = time.Hour
+
+// Ahead is how far in the future data can be. Its source's clock, or this one, may be off by a bit, and
+// some only give a day. Whatever is from later can't be right, and would keep out all that comes before.
+const Ahead = 24 * time.Hour
+
+// NextLoad returns the load to go on with. If there's none, it starts one with what has changed
+// since the last, or with everything the first time, and whenever vendors are read in another way.
+func (c *Catalog) NextLoad(ctx context.Context) (*Load, error) {
+	var load *Load
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		if err := Lock(ctx, tx); err != nil {
+			return err
+		}
+		l := &Load{Total: -1}
+		// What was read by other rules is of no use any more, and has to be fetched again.
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_load WHERE edition <> $1`, vendor.Edition); err != nil {
+			return err
+		}
+		var from, complete *time.Time
+		var total *int
+		err := tx.QueryRow(ctx, `SELECT number, changed_from, changed_to, complete_to, next_index, total FROM vuln_nvd_load`).
+			Scan(&l.number, &from, &l.To, &complete, &l.Next, &total)
+		if err == nil {
+			l.To, l.CompleteTo = l.To.UTC(), orZero(complete)
+			if from != nil {
+				l.Window = &feed.Window{From: *from, To: l.To}
+			}
+			if total != nil {
+				l.Total = *total
+			}
+			load = l
+			return nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var asOf *time.Time
+		if err := tx.QueryRow(ctx, `SELECT as_of FROM vuln_sources WHERE source = 'nvd' AND version = $1
+			UNION ALL SELECT NULL ORDER BY 1 NULLS LAST LIMIT 1`, vendor.Edition).Scan(&asOf); err != nil {
+			return err
+		}
+		l.To = c.cfg.Now().UTC().Truncate(time.Millisecond)
+		if asOf != nil && !asOf.Before(l.To.Add(overlap)) {
+			// The clock was wrong then, or it is now. Nobody knows which changes are missing.
+			asOf = nil
+		}
+		if asOf != nil {
+			start := asOf.Add(-overlap)
+			if l.To.Sub(start) > feed.MaxWindow {
+				l.To = start.Add(feed.MaxWindow) // the rest comes after it
+			}
+			l.Window = &feed.Window{From: start, To: l.To}
+			from = &start
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_incoming`); err != nil {
+			return err
+		}
+		load = l
+		return tx.QueryRow(ctx, `INSERT INTO vuln_nvd_load (changed_from, changed_to, edition) VALUES ($1, $2, $3) RETURNING number`, from, l.To, vendor.Edition).Scan(&l.number)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: starting a load: %w", err)
+	}
+	return load, nil
+}
+
+// Drop forgets a load, and what it has fetched. If it's gone already, whatever is there is somebody
+// else's, and stays.
+func (c *Catalog) Drop(ctx context.Context, l *Load) error {
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		if err := Lock(ctx, tx); err != nil {
+			return err
+		}
+		done, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_load WHERE number = $1`, l.number)
+		if err != nil || done.RowsAffected() == 0 {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM vuln_nvd_incoming`)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("catalog: dropping a load: %w", err)
+	}
+	return nil
+}
+
+// ErrMoved means that the list of CVEs has changed while it was being fetched, so that some may
+// have been missed. The load has to start again.
+var ErrMoved = errors.New("catalog: the list has changed while it was being fetched")
+
+// ErrGone means that a load isn't there any more, because a bundle has replaced the data, or somebody
+// else has gone on with it. What it has fetched counts for nothing.
+var ErrGone = errors.New("catalog: the load isn't there any more")
+
+// Add keeps a page of a load, and returns how far the load is with it.
+func (c *Catalog) Add(ctx context.Context, l *Load, page *feed.Page) (*Load, error) {
+	if page.Start != l.Next {
+		return nil, fmt.Errorf("catalog: got the page from %d on, not from %d", page.Start, l.Next)
+	}
+	if l.Window == nil {
+		if err := c.enough(NVD, page.Total); err != nil {
+			return nil, err
+		}
+	}
+	// Records leave a window when they change again, and those after them move up. New CVEs only
+	// ever come after all the others.
+	if l.Total >= 0 && (page.Total < l.Total || l.Window != nil && page.Total != l.Total) {
+		return nil, ErrMoved
+	}
+	got := len(page.CVEs) + len(page.Skipped)
+	if got == 0 && page.Start < page.Total {
+		return nil, refuse("a page in the middle of the list is empty")
+	}
+	next := &Load{number: l.number, Window: l.Window, To: l.To, CompleteTo: l.CompleteTo, Next: l.Next + got, Total: page.Total}
+	if next.CompleteTo.IsZero() {
+		if next.CompleteTo = l.To; !page.At.IsZero() && page.At.Before(l.To) {
+			next.CompleteTo = page.At
+		}
+	}
+	unread := []string{}
+	for _, s := range page.Skipped {
+		unread = append(unread, s.ID)
+	}
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		// This doesn't need the lock, and with it, no device could be looked at while pages are written:
+		// whoever wants to take the load away waits for this row, and if they were first, it's gone here.
+		done, err := tx.Exec(ctx, `UPDATE vuln_nvd_load SET next_index = $2, total = $3, complete_to = $4, unread = unread || $5::text[] WHERE next_index = $1 AND number = $6`,
+			l.Next, next.Next, next.Total, next.CompleteTo, unread, l.number)
+		if err != nil {
+			return err
+		}
+		if done.RowsAffected() != 1 {
+			return ErrGone
+		}
+		return addIncoming(ctx, tx, page.CVEs)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: keeping a page: %w", err)
+	}
+	return next, nil
+}
+
+var incomingColumns = []string{"cve_id", "published_at", "modified_at", "status", "description", "cvss_version", "cvss", "cvss_vector",
+	"severity", "cwes", "links", "configurations", "vendor_configurations", "match_hash", "vendors", "products"}
+
+// addIncoming adds records to those that are waiting. One that's there already is replaced.
+func addIncoming(ctx context.Context, tx pgx.Tx, cves []feed.CVE) error {
+	last := map[string]int{}
+	ids := make([]string, len(cves))
+	for i, c := range cves {
+		last[c.ID], ids[i] = i, c.ID
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_incoming WHERE cve_id = ANY($1)`, ids); err != nil {
+		return err
+	}
+	var rows [][]any
+	for i, c := range cves {
+		if last[c.ID] != i {
+			continue
+		}
+		raw, err := json.Marshal(append([]match.Configuration{}, c.Configurations...)) // [] and not null
+		if err != nil {
+			return err
+		}
+		vendors, err := json.Marshal(append([]match.Configuration{}, c.Vendor...))
+		if err != nil {
+			return err
+		}
+		hash, err := c.MatchHash()
+		if err != nil {
+			return err
+		}
+		var version, vector *string
+		var score *float32
+		if s := c.Score; s != nil {
+			v := float32(s.Value)
+			version, vector, score = &s.Version, &s.Vector, &v
+		}
+		makers, products := []string{}, []string{}
+		for _, p := range c.Products() {
+			makers, products = append(makers, p.Vendor), append(products, p.Name)
+		}
+		rows = append(rows, []any{c.ID, c.Published, c.Modified, c.Status, c.Description, version, score, vector,
+			c.Severity(), append([]string{}, c.CWEs...), append([]string{}, c.Links...), json.RawMessage(raw), json.RawMessage(vendors), hash, makers, products})
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"vuln_nvd_incoming"}, incomingColumns, pgx.CopyFromRows(rows))
+	return err
+}
+
+// Outcome says what came of new data.
+type Outcome struct {
+	Records int // in the new data
+	// Changed is how many CVEs changed in a way that decides who has them, and matter for some
+	// device.
+	Changed int
+	// Devices is how many devices will be looked at again.
+	Devices int
+	// Bulk says that it's too much to tell people about one by one.
+	Bulk bool
+}
+
+// Finish applies a load that's complete.
+func (c *Catalog) Finish(ctx context.Context, l *Load) (*Outcome, error) {
+	if !l.Done() {
+		return nil, errors.New("catalog: the load isn't complete")
+	}
+	var out *Outcome
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		if err := Lock(ctx, tx); err != nil {
+			return err
+		}
+		var there bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vuln_nvd_load WHERE number = $1 AND next_index = $2)`, l.number, l.Next).Scan(&there); err != nil {
+			return err
+		}
+		if !there {
+			return ErrGone
+		}
+		// What can be read now isn't in there any more, and a whole load starts from nothing.
+		if _, err := tx.Exec(ctx, `
+			UPDATE vuln_sources SET unread = ARRAY(
+				SELECT unnest(l.unread) UNION SELECT u FROM unnest(vuln_sources.unread) AS u
+				WHERE l.changed_from IS NOT NULL AND u NOT IN (SELECT cve_id FROM vuln_nvd_incoming) ORDER BY 1)
+			FROM vuln_nvd_load l WHERE source = 'nvd'`); err != nil {
+			return err
+		}
+		var err error
+		if out, err = c.applyIncoming(ctx, tx, l.Window == nil, l.Window == nil, vendor.Edition, l.CompleteTo, l.Total); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM vuln_nvd_load`)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: applying a load: %w", err)
+	}
+	return out, nil
+}
+
+// ApplyAll replaces every CVE with those that next returns, until it returns none. version is the
+// one that the source has where they're from, and unread are those that nobody could read there.
+func (c *Catalog) ApplyAll(ctx context.Context, version string, asOf time.Time, expected int, unread []string, next func() ([]feed.CVE, error)) (*Outcome, error) {
+	var out *Outcome
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		first, err := c.replaceable(ctx, tx, NVD, expected, asOf)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_load`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_incoming`); err != nil {
+			return err
+		}
+		for {
+			cves, err := next()
+			if err != nil {
+				return err
+			}
+			if len(cves) == 0 {
+				break
+			}
+			if err := addIncoming(ctx, tx, cves); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE vuln_sources SET unread = $1 WHERE source = 'nvd'`, append([]string{}, unread...)); err != nil {
+			return err
+		}
+		out, err = c.applyIncoming(ctx, tx, true, first, version, asOf, expected)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: applying CVEs: %w", err)
+	}
+	return out, nil
+}
+
+// applyIncoming puts the waiting records in place. everything says that there should be all CVEs
+// among them, and first that there were none before. expected is how many the source said there are.
+func (c *Catalog) applyIncoming(ctx context.Context, tx pgx.Tx, everything, first bool, version string, asOf time.Time, expected int) (*Outcome, error) {
+	out := &Outcome{}
+	var have int
+	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM vuln_nvd_incoming), (SELECT count(*) FROM vuln_cves)`).Scan(&out.Records, &have); err != nil {
+		return nil, err
+	}
+	// Some can't be read, and some are there twice, if the list has grown meanwhile. But not many.
+	if float64(out.Records) < float64(expected)*(1-feed.MaxSkipped)-1 {
+		return nil, refuse("there are %d CVEs, and there should be %d", out.Records, expected)
+	}
+	if everything {
+		// It has to be promised, and to be there.
+		if err := c.enough(NVD, min(expected, out.Records)); err != nil {
+			return nil, err
+		}
+	}
+	if everything && float64(out.Records) < float64(have)*(1-shrink) {
+		return nil, refuse("there are only %d CVEs, after %d", out.Records, have)
+	}
+	if !c.older {
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_nvd_incoming i USING vuln_cves c WHERE c.cve_id = i.cve_id AND c.modified_at > i.modified_at`); err != nil {
+			return nil, err
+		}
+	}
+
+	// Whom it's about has to be known before the old products are gone.
+	if err := tx.QueryRow(ctx, `
+		WITH changed AS (
+			SELECT i.cve_id FROM vuln_nvd_incoming i LEFT JOIN vuln_cves c USING (cve_id) WHERE c.match_hash IS DISTINCT FROM i.match_hash
+		), about AS (
+			SELECT i.cve_id, p.vendor, p.product FROM vuln_nvd_incoming i JOIN changed USING (cve_id), unnest(i.vendors, i.products) AS p (vendor, product)
+			UNION SELECT cve_id, vendor, product FROM vuln_cve_products JOIN changed USING (cve_id)
+		)
+		SELECT count(DISTINCT cve_id) FROM about WHERE EXISTS (
+			SELECT 1 FROM vuln_device_products d WHERE d.vendor = about.vendor AND d.product = about.product)`).Scan(&out.Changed); err != nil {
+		return nil, err
+	}
+	out.Bulk = first || out.Changed > c.cfg.Bulk
+	// Which CVEs they are only matters if there are few. Leaving them out makes the first load much faster.
+	rematch, err := devicesOf(ctx, tx, `
+		WITH changed AS (
+			SELECT i.cve_id FROM vuln_nvd_incoming i LEFT JOIN vuln_cves c USING (cve_id) WHERE c.match_hash IS DISTINCT FROM i.match_hash
+		), about AS (
+			SELECT CASE WHEN NOT $1::boolean THEN cve_id END AS cve_id, p.vendor, p.product
+				FROM vuln_nvd_incoming i JOIN changed USING (cve_id), unnest(i.vendors, i.products) AS p (vendor, product)
+			UNION SELECT CASE WHEN NOT $1::boolean THEN cve_id END, vendor, product FROM vuln_cve_products JOIN changed USING (cve_id)
+		)
+		SELECT d.org_id, d.device_id, coalesce(array_agg(DISTINCT about.cve_id) FILTER (WHERE about.cve_id IS NOT NULL), '{}')
+		FROM vuln_device_products d JOIN about USING (vendor, product) GROUP BY 1, 2`, out.Bulk)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := devicesOf(ctx, tx, `
+		WITH changed AS (
+			SELECT i.cve_id FROM vuln_nvd_incoming i JOIN vuln_cves c USING (cve_id)
+			WHERE (c.cvss, c.severity) IS DISTINCT FROM (i.cvss, i.severity)
+		)
+		`+devicesWith)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, sql := range []string{
+		`DELETE FROM vuln_cve_products p USING vuln_nvd_incoming i, vuln_cves c
+			WHERE p.cve_id = i.cve_id AND c.cve_id = i.cve_id AND c.match_hash <> i.match_hash`,
+		`INSERT INTO vuln_cves (` + cveColumns + `) SELECT ` + cveColumns + ` FROM vuln_nvd_incoming
+			ON CONFLICT (cve_id) DO UPDATE SET ` + cveUpdates,
+		`INSERT INTO vuln_cve_products (vendor, product, cve_id)
+			SELECT p.vendor, p.product, i.cve_id FROM vuln_nvd_incoming i, unnest(i.vendors, i.products) AS p (vendor, product) ON CONFLICT DO NOTHING`,
+		`DELETE FROM vuln_nvd_incoming`,
+	} {
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			return nil, err
+		}
+	}
+	var total int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM vuln_cves`).Scan(&total); err != nil {
+		return nil, err
+	}
+	if err := c.applied(ctx, tx, NVD, version, asOf, total); err != nil {
+		return nil, err
+	}
+	about := map[[2]string]bool{}
+	for _, list := range []struct {
+		devices          []device
+		rematch, reindex bool
+	}{{rematch, true, false}, {shown, false, true}} {
+		for _, d := range list.devices {
+			about[[2]string{d.org, d.id}] = true
+		}
+		if err := enqueue(ctx, tx, list.devices, list.rematch, list.reindex, out.Bulk); err != nil {
+			return nil, err
+		}
+	}
+	out.Devices = len(about)
+	return out, nil
+}
+
+var cveColumns, cveUpdates = func() (string, string) {
+	columns := slices.DeleteFunc(slices.Clone(incomingColumns), func(c string) bool { return c == "vendors" || c == "products" })
+	var updates []string
+	for _, c := range columns[1:] {
+		updates = append(updates, c+" = EXCLUDED."+c)
+	}
+	return strings.Join(columns, ", "), strings.Join(updates, ", ")
+}()
+
+// device is one of an organization's, and the CVEs that it's about.
+type device struct {
+	org, id string
+	cves    []string
+}
+
+// devicesWith selects the devices with a match for one of the CVEs in "changed".
+const devicesWith = `SELECT h.org_id, h.device_id, array_agg(DISTINCT m.cve_id) FROM changed JOIN vuln_matches m USING (cve_id)
+	JOIN active_services s USING (org_id, address_space_id, ip, transport, port)
+	JOIN service_holders h USING (org_id, address_space_id, ip, generation) GROUP BY 1, 2`
+
+func devicesOf(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]device, error) {
+	rows, _ := tx.Query(ctx, sql, args...)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (d device, err error) { return d, row.Scan(&d.org, &d.id, &d.cves) })
+}
+
+// enqueue puts devices in the queue. rematch says to compare them again, and reindex that something else has
+// changed that shows. bulk says that they're there because of a bulk change. Otherwise, the CVEs are news.
+//
+// It has to come last in a transaction. Whoever changes one of these devices' services waits until it
+// ends, and the first load takes a minute to write.
+func enqueue(ctx context.Context, tx pgx.Tx, devices []device, rematch, reindex, bulk bool) error {
+	orgs, ids := make([]string, len(devices)), make([]string, len(devices))
+	var newsOrgs, newsIDs, cves []string
+	for i, d := range devices {
+		orgs[i], ids[i] = d.org, d.id
+		for _, cve := range d.cves {
+			newsOrgs, newsIDs, cves = append(newsOrgs, d.org), append(newsIDs, d.id), append(cves, cve)
+		}
+	}
+	if !bulk {
+		if err := Announce(ctx, tx, newsOrgs, newsIDs, cves); err != nil {
+			return err
+		}
+	}
+	// A merged device's products and matches are still there until somebody looks at the other one.
+	_, err := tx.Exec(ctx, `
+		INSERT INTO vuln_queue AS q (org_id, device_id, rematch, reindex, baseline)
+		SELECT DISTINCT d.org_id, coalesce(a.new_device_id, d.id), $3::boolean, $4::boolean, $5::boolean FROM unnest($1::text[], $2::text[]) AS d (org_id, id)
+		LEFT JOIN device_aliases a ON a.org_id = d.org_id AND a.old_device_id = d.id ORDER BY 1, 2
+		ON CONFLICT (org_id, device_id) DO UPDATE SET rematch = q.rematch OR EXCLUDED.rematch, reindex = q.reindex OR EXCLUDED.reindex,
+			baseline = q.baseline OR EXCLUDED.baseline, stamp = EXCLUDED.stamp`, orgs, ids, rematch, reindex, bulk)
+	return err
+}
+
+// Announce notes that something has happened to a CVE that matters for a device, one of each at a time. So it
+// stays news even if the device is in the queue for a bulk change as well. The device has to be put in the
+// queue after that.
+func Announce(ctx context.Context, tx pgx.Tx, orgs, devices, cves []string) error {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO vuln_news AS n (org_id, device_id, what)
+		SELECT DISTINCT d.org_id, coalesce(a.new_device_id, d.id), d.cve_id FROM unnest($1::text[], $2::text[], $3::text[]) AS d (org_id, id, cve_id)
+		LEFT JOIN device_aliases a ON a.org_id = d.org_id AND a.old_device_id = d.id ORDER BY 1, 2, 3
+		ON CONFLICT (org_id, device_id, what) DO UPDATE SET stamp = EXCLUDED.stamp`, orgs, devices, cves); err != nil {
+		return fmt.Errorf("noting what's news: %w", err)
+	}
+	return nil
+}
+
+// ApplyKEV replaces the catalog of exploited vulnerabilities.
+func (c *Catalog) ApplyKEV(ctx context.Context, k *feed.KEV) (*Outcome, error) {
+	if err := k.Check(); err != nil {
+		return nil, refuse("%v", err)
+	}
+	n := len(k.Entries)
+	ids, names, actions := make([]string, n), make([]string, n), make([]string, n)
+	added, due, ransomware := make([]time.Time, n), make([]*time.Time, n), make([]bool, n)
+	for i, e := range k.Entries {
+		ids[i], names[i], actions[i], added[i], due[i], ransomware[i] = e.ID, e.Name, e.Action, e.Added, orNull(e.Due), e.Ransomware
+	}
+	var out *Outcome
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		out = &Outcome{Records: n}
+		first, err := c.replaceable(ctx, tx, Exploited, n, k.Released)
+		if err != nil {
+			return err
+		}
+		// Only whether a CVE is in it shows anywhere but on its own page.
+		rows, _ := tx.Query(ctx, `
+			SELECT n.cve_id FROM unnest($1::text[]) AS n (cve_id) WHERE NOT EXISTS (SELECT 1 FROM vuln_kev k WHERE k.cve_id = n.cve_id)
+			UNION ALL SELECT cve_id FROM vuln_kev WHERE cve_id <> ALL ($1)`, ids)
+		changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_kev WHERE cve_id <> ALL ($1)`, ids); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO vuln_kev (cve_id, name, added_on, due_on, action, ransomware)
+			SELECT * FROM unnest($1::text[], $2::text[], $3::date[], $4::date[], $5::text[], $6::boolean[])
+			ON CONFLICT (cve_id) DO UPDATE SET name = EXCLUDED.name, added_on = EXCLUDED.added_on, due_on = EXCLUDED.due_on,
+				action = EXCLUDED.action, ransomware = EXCLUDED.ransomware`, ids, names, added, due, actions, ransomware); err != nil {
+			return err
+		}
+		if err := c.applied(ctx, tx, Exploited, k.Version, k.Released, n); err != nil {
+			return err
+		}
+		// Those that nobody has repaired are likely once they're in the catalog, and only possible before that.
+		return c.enqueueChanged(ctx, tx, changed, true, first, out)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: applying the KEV catalog: %w", err)
+	}
+	return out, nil
+}
+
+// replaceable takes the lock, and checks new data of a source against what's there. first says
+// that there's nothing yet.
+func (c *Catalog) replaceable(ctx context.Context, tx pgx.Tx, source string, records int, asOf time.Time) (first bool, err error) {
+	lock := Lock
+	if source == Support {
+		lock = LockSupport
+	}
+	if err := lock(ctx, tx); err != nil {
+		return false, err
+	}
+	var had int
+	var before *time.Time
+	if err := tx.QueryRow(ctx, `SELECT records, as_of FROM vuln_sources WHERE source = $1`, source).Scan(&had, &before); err != nil {
+		return false, err
+	}
+	if err := c.enough(source, records); err != nil {
+		return false, err
+	}
+	latest := c.cfg.Now().Add(Ahead)
+	if asOf.After(latest) {
+		return false, refuse("it's from %s, which is in the future; is this machine's clock right?", asOf.Format(time.DateOnly))
+	}
+	switch {
+	case before == nil:
+		return true, nil
+	case asOf.Before(*before) && !c.older && !before.After(latest): // or else somebody's clock was wrong
+		return false, refuse("it's from %s, and there's data from %s", asOf.Format(time.DateOnly), before.UTC().Format(time.DateOnly))
+	case float64(records) < float64(had)*(1-shrink):
+		return false, refuse("it has only %d records, after %d", records, had)
+	}
+	return false, nil
+}
+
+// enqueueChanged has the devices shown again that have one of these CVEs, and maybe compared again.
+func (c *Catalog) enqueueChanged(ctx context.Context, tx pgx.Tx, cves []string, rematch, bulk bool, out *Outcome) error {
+	if len(cves) == 0 {
+		return nil
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT cve_id) FROM vuln_matches WHERE cve_id = ANY ($1)`, cves).Scan(&out.Changed); err != nil {
+		return err
+	}
+	out.Bulk = bulk || out.Changed > c.cfg.Bulk
+	devices, err := devicesOf(ctx, tx, `WITH changed AS (SELECT unnest($1::text[]) AS cve_id) `+devicesWith, cves)
+	if err != nil {
+		return err
+	}
+	out.Devices = len(devices)
+	return enqueue(ctx, tx, devices, rematch, true, out.Bulk)
+}
+
+// ApplyEPSS brings the scores up to date. It writes only those that have moved by at least a
+// hundredth, or across the alarm threshold. Otherwise nearly every device would have to be indexed
+// again every day.
+func (c *Catalog) ApplyEPSS(ctx context.Context, e *feed.EPSS) (*Outcome, error) {
+	if err := e.Check(); err != nil {
+		return nil, refuse("%v", err)
+	}
+	n := len(e.Scores)
+	ids, scores, percentiles := make([]string, n), make([]float32, n), make([]float32, n)
+	for i, s := range e.Scores {
+		ids[i], scores[i], percentiles[i] = s.ID, s.Score, s.Percentile
+	}
+	var out *Outcome
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		out = &Outcome{Records: n}
+		first, err := c.replaceable(ctx, tx, Scores, n, e.Day)
+		if err != nil {
+			return err
+		}
+		var model string
+		if err := tx.QueryRow(ctx, `SELECT version FROM vuln_sources WHERE source = 'epss'`).Scan(&model); err != nil {
+			return err
+		}
+		rows, _ := tx.Query(ctx, `
+			WITH new AS (SELECT * FROM unnest($1::text[], $2::real[], $3::real[]) AS n (cve_id, score, percentile)),
+			gone AS (DELETE FROM vuln_epss o WHERE NOT EXISTS (SELECT 1 FROM new WHERE new.cve_id = o.cve_id) RETURNING cve_id),
+			written AS (
+				INSERT INTO vuln_epss AS o (cve_id, score, percentile) SELECT * FROM new
+				ON CONFLICT (cve_id) DO UPDATE SET score = EXCLUDED.score, percentile = EXCLUDED.percentile
+				WHERE abs(o.score - EXCLUDED.score) >= $4::real OR (o.score >= $5::real) <> (EXCLUDED.score >= $5::real)
+				RETURNING cve_id)
+			SELECT cve_id FROM gone UNION ALL SELECT cve_id FROM written`, ids, scores, percentiles, float32(noise), c.cfg.Alarm)
+		changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		if err := c.applied(ctx, tx, Scores, e.Model, e.Day, n); err != nil {
+			return err
+		}
+		return c.enqueueChanged(ctx, tx, changed, false, first || model != e.Model, out)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: applying the EPSS scores: %w", err)
+	}
+	return out, nil
+}
+
+// ApplySupport replaces one complete snapshot. A date correction, including a
+// withdrawn date, only needs a fresh search document. It never creates news.
+func (c *Catalog) ApplySupport(ctx context.Context, s *feed.Support) (*Outcome, error) {
+	if err := s.Check(); err != nil {
+		return nil, refuse("%v", err)
+	}
+	out := &Outcome{Records: len(s.Cycles)}
+	data, err := json.Marshal(s.Cycles)
+	if err != nil {
+		return nil, err
+	}
+	err = pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		if _, err := c.replaceable(ctx, tx, Support, out.Records, s.Generated); err != nil {
+			return err
+		}
+		before, err := indexedDates(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM vuln_support"); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO vuln_support SELECT x->>'Product',x->>'Name',x FROM jsonb_array_elements($1) x`, data); err != nil {
+			return err
+		}
+		after, err := indexedDates(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for key, date := range after {
+			if before[key] == date {
+				delete(before, key)
+			} else {
+				before[key] = date
+			}
+		}
+		// What remains is new, changed or withdrawn. Lock live devices in queue order.
+		orgs, ids := make([]string, 0, len(before)), make([]string, 0, len(before))
+		for key := range before {
+			orgs = append(orgs, key.org)
+			ids = append(ids, key.id)
+		}
+		queued, err := tx.Exec(ctx, `
+        WITH live AS (
+            SELECT d.org_id,d.device_id FROM unnest($1::text[],$2::text[]) k(org_id,device_id)
+            JOIN devices d USING(org_id,device_id)
+            WHERE d.status NOT IN ('merged','retired') ORDER BY 1,2 FOR KEY SHARE OF d
+        )
+        INSERT INTO vuln_queue (org_id,device_id,rematch,reindex,baseline)
+        SELECT org_id,device_id,false,true,false FROM live ORDER BY 1,2
+        ON CONFLICT (org_id,device_id) DO UPDATE SET reindex=true,stamp=excluded.stamp`, orgs, ids)
+		if err != nil {
+			return err
+		}
+		out.Devices = int(queued.RowsAffected())
+		return c.applied(ctx, tx, Support, s.Version, s.Generated, out.Records)
+	})
+	return out, err
+}
+
+type supportKey struct{ org, id string }
+type dates struct{ regular, end string }
+
+// Only certain dates are indexed. A changed flag or an earlier edition's
+// date that leaves the last deadline unchanged requires no new document.
+func indexedDates(ctx context.Context, tx pgx.Tx) (map[supportKey]dates, error) {
+	rows, err := tx.Query(ctx, `SELECT org_id, device_id, coalesce(regular::text,''), ends::text FROM device_support WHERE NOT probable`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[supportKey]dates{}
+	var k supportKey
+	var d dates
+	_, err = pgx.ForEachRow(rows, []any{&k.org, &k.id, &d.regular, &d.end}, func() error { out[k] = d; return nil })
+	return out, err
+}

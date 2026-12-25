@@ -1,0 +1,354 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// AddressService is about IP addresses, whoever has them.
+service AddressService {
+  // ListAddressHolders returns who has an address and who had it before, the newest first, for as long as
+  // history is kept: two years, unless the settings say otherwise. It's INVALID_ARGUMENT if that isn't an
+  // address, or if the time is still to come, and NOT_FOUND if there's no such address space.
+  rpc ListAddressHolders(ListAddressHoldersRequest) returns (ListAddressHoldersResponse);
+  // ListRangeAddresses says of every address of a range who has it, who had it last, or since when nobody has answered
+  // there. It's INVALID_ARGUMENT for a range that's larger than a /16 or IPv6. There's a file with all of them at
+  // /api/v1/export/addresses?range_id=...
+  rpc ListRangeAddresses(ListRangeAddressesRequest) returns (ListRangeAddressesResponse);
+
+  // ReserveAddresses keeps up to 256 addresses in a row for something. It looks at them once more and is
+  // FAILED_PRECONDITION if one of them is in use, and ALREADY_EXISTS if one is reserved. No DHCP server hears of it.
+  rpc ReserveAddresses(ReserveAddressesRequest) returns (ReserveAddressesResponse);
+  rpc CancelReservation(CancelReservationRequest) returns (CancelReservationResponse);
+  // SetDhcpPart says which addresses of a range DHCP gives out, or that there's no DHCP. It replaces what was said before.
+  rpc SetDhcpPart(SetDhcpPartRequest) returns (SetDhcpPartResponse);
+  // SetAllReachable says that all devices in the network of a range can reach each other, so none is kept from the eye. It
+  // holds for 90 days, and is only needed if no router can tell.
+  rpc SetAllReachable(SetAllReachableRequest) returns (SetAllReachableResponse);
+  // LetGoOfAddress says that the device that had an address before is gone for good. It's FAILED_PRECONDITION unless
+  // the address is HAD.
+  rpc LetGoOfAddress(LetGoOfAddressRequest) returns (LetGoOfAddressResponse);
+  // LookUpNames asks the DNS server that Panoptes' own server is set up with what one address is called. A name is a sign
+  // that somebody uses it, or did.
+  rpc LookUpNames(LookUpNamesRequest) returns (LookUpNamesResponse);
+}
+
+message ReserveAddressesRequest {
+  string range_id = 1;
+  string first = 2;
+  // Empty for only one.
+  string last = 3;
+  // What for, up to 200 characters.
+  string purpose = 4;
+}
+
+message ReserveAddressesResponse {
+  Reservation reservation = 1;
+}
+
+message CancelReservationRequest {
+  string reservation_id = 1;
+}
+
+message CancelReservationResponse {}
+
+message SetDhcpPartRequest {
+  string range_id = 1;
+  // None if there's no DHCP there.
+  repeated AddressSpan spans = 2;
+  // Forgets what was said, so that nobody has said anything.
+  bool unknown = 3;
+}
+
+message SetDhcpPartResponse {}
+
+message SetAllReachableRequest {
+  string range_id = 1;
+  // False takes it back.
+  bool reachable = 2;
+}
+
+message SetAllReachableResponse {}
+
+// AllReachable is that somebody has said that all devices there can reach each other.
+message AllReachable {
+  Named by = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
+message LetGoOfAddressRequest {
+  string range_id = 1;
+  string ip = 2;
+}
+
+message LetGoOfAddressResponse {}
+
+message LookUpNamesRequest {
+  string range_id = 1;
+  string ip = 2;
+}
+
+message LookUpNamesResponse {
+  repeated string names = 1;
+  // DNS didn't answer, so that there's no name says nothing.
+  bool unanswered = 2;
+  // The server isn't set up with any DNS server.
+  bool nobody_to_ask = 3;
+}
+
+// Reservation is addresses that somebody keeps for something.
+message Reservation {
+  string reservation_id = 1;
+  string first = 2;
+  string last = 3;
+  string purpose = 4;
+  // Who made it. The name is a user name.
+  Named by = 5;
+  google.protobuf.Timestamp at = 6;
+}
+
+message AddressSpan {
+  string first = 1;
+  string last = 2;
+}
+
+// DhcpPart is which addresses of a range DHCP gives out, as somebody has said.
+message DhcpPart {
+  // None if there's no DHCP there.
+  repeated AddressSpan spans = 1;
+  Named by = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+message ListRangeAddressesRequest {
+  string range_id = 1;
+  // Which 256 addresses to list, such as 192.0.2.0/24. Empty for the first ones.
+  string block = 2;
+}
+
+message ListRangeAddressesResponse {
+  string cidr = 1;
+  Named site = 2;
+  Named address_space = 3;
+  // How many days without a sign of a device it takes until it only had its address.
+  uint32 window_days = 4;
+  // Each 256 addresses of the range, in order. There's only one if it isn't larger than that.
+  repeated AddressBlock blocks = 5;
+  // What's in the block that was asked for, in order. Every address is in one of them.
+  string block = 6;
+  repeated AddressStretch stretches = 7;
+  // Unset if nobody has said it.
+  DhcpPart dhcp_part = 8;
+  // The first and the last address that DHCP was heard giving out within the window, or that somebody asked it for. That's
+  // only a hint: there can be more. Unset if there was none.
+  AddressSpan dhcp_heard = 9;
+
+  // Why no address in the block can look free, if that's so for all of them. LACK_TOO_FEW_DAYS comes with days_left.
+  repeated Lack lacks = 10;
+  // How many more days have to count, if nothing else happens.
+  uint32 days_left = 11;
+  // Unset if nobody has said it.
+  AllReachable all_reachable = 12;
+  // True if "looks free" relied on all_reachable rather than a router saying whom it reaches.
+  bool relied_on_reach = 13;
+  // True if an eye reaches this range through a router, so DHCP isn't overheard here.
+  bool routed = 14;
+
+  // Lack is something that has to be known before an address can look free.
+  enum Lack {
+    LACK_UNSPECIFIED = 0;
+    // No eye or router has an interface in a network there.
+    LACK_NO_NETWORK = 1;
+    // Nobody has said which part DHCP gives out.
+    LACK_DHCP_UNKNOWN = 2;
+    // Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network.
+    LACK_DHCP_OUTDATED = 3;
+    // A router there isn't read.
+    LACK_ROUTER_UNREAD = 4;
+    // A router doesn't say when it started, so nobody knows whether it has forgotten somebody.
+    LACK_ROUTER_STARTLESS = 5;
+    // The routers know too few of those that answer, so there's another one.
+    LACK_ROUTER_OTHER = 6;
+    // Too few answer to tell whether the routers know everybody.
+    LACK_ROUTER_UNTESTED = 7;
+    // The eye doesn't get through to others who are there.
+    LACK_KEPT_APART = 8;
+    // No router can tell whether that's so, and nobody has said that it isn't.
+    LACK_NOBODY_SAYS_REACH = 9;
+    // No eye has gone through it since yesterday.
+    LACK_NOT_LOOKED_AT = 10;
+    LACK_TOO_FEW_DAYS = 11;
+  }
+}
+
+// AddressBlock is how many of 256 addresses are in each state.
+message AddressBlock {
+  string cidr = 1;
+  uint32 in_use = 2;
+  uint32 had = 3;
+  uint32 unsure = 4;
+  uint32 silent = 5;
+  uint32 reserved = 6;
+  uint32 dhcp = 7;
+}
+
+// AddressStretch is addresses in a row about which the same can be said. Days are in UTC, such as 2026-11-03.
+message AddressStretch {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // A device has it or had it within the window, or something of the network's own has it.
+    STATE_IN_USE = 1;
+    // A device had it before that, and nobody since.
+    STATE_HAD = 2;
+    // Nobody was seen there, but that says nothing: see doubt.
+    STATE_UNSURE = 3;
+    // Nobody has answered there on any of the days since. What's switched off or doesn't answer can't be seen.
+    STATE_SILENT = 4;
+    // Nobody has it, and somebody has reserved it.
+    STATE_RESERVED = 5;
+    // Nobody has it, and it's in the part that DHCP gives out.
+    STATE_DHCP = 6;
+  }
+  // Whose it is if it's in use.
+  enum Holder {
+    HOLDER_UNSPECIFIED = 0;
+    HOLDER_DEVICE = 1;
+    HOLDER_EYE = 2;
+    HOLDER_ROUTER = 3;
+    HOLDER_VIRTUAL_GATEWAY = 4;
+    // Somebody answered, and nobody knows who.
+    HOLDER_SOMEBODY = 5;
+  }
+  // Why it's unsure.
+  enum Doubt {
+    DOUBT_UNSPECIFIED = 0;
+    // A router has it in its cache.
+    DOUBT_LISTED = 1;
+    // Somebody has entered it in a router by hand.
+    DOUBT_ENTERED = 2;
+    // DHCP gave it to somebody, or somebody asked DHCP for it.
+    DOUBT_LEASED = 3;
+    // Others still ask for whoever has it.
+    DOUBT_ASKED_FOR = 4;
+    // Something answers there that answers for others as well.
+    DOUBT_SPOKEN_FOR = 5;
+    // It's left out when the range is looked at.
+    DOUBT_LEFT_OUT = 6;
+    // No eye has looked at it, or not lately.
+    DOUBT_NOT_LOOKED_AT = 7;
+  }
+
+  string first = 1;
+  string last = 2;
+  State state = 3;
+  Holder holder = 4;
+  Doubt doubt = 5;
+  // The device that has or had it, the eye, the router, or who still asks for it. The ID is empty for one that isn't
+  // a device, and the name if it has none.
+  Named who = 6;
+  // The MAC address of a device that has or had it, of whoever still asks for it, or that somebody entered by hand.
+  string mac = 7;
+  // When it was last seen there. Only for a device.
+  google.protobuf.Timestamp last_seen_at = 8;
+  // The last day of what speaks against it if it's unsure, on which somebody answered if nobody knows who, or on which an
+  // eye looked if none does any more. Empty if there's no such day.
+  string on = 9;
+  // Silent since this day. Before that, there was a sign of somebody, or nobody looked.
+  string since = 10;
+  // On how many days since then an eye went through all of these addresses, and the most days in a row on which none
+  // did.
+  uint32 days_looked = 11;
+  uint32 longest_gap = 12;
+  // Whatever the state is: somebody can have an address that's reserved for something else.
+  Reservation reservation = 13;
+  // More than that nobody has answered: for a month that counts, everybody who could know of somebody was asked. It can
+  // still be somebody's who's switched off. Only for STATE_SILENT.
+  bool looks_free = 14;
+  // The first of the days that count.
+  string free_since = 15;
+  // It's the first or the last address of a network, so no host can have it.
+  bool no_host = 16;
+  // Set if a device only counts as having it because a router still has that in its cache. The same as a Device's.
+  google.protobuf.Timestamp remembered_since = 17;
+}
+
+message ListAddressHoldersRequest {
+  string ip = 1;
+  // Empty for all of them. The same address can be somebody else's in another one.
+  string address_space_id = 2;
+  // Only who had it at that time.
+  google.protobuf.Timestamp at = 3;
+  // From the response before, for older ones. Empty for the newest.
+  string cursor = 4;
+}
+
+message ListAddressHoldersResponse {
+  repeated AddressHolder holders = 1;
+  // Asks for older ones. Empty if there are none.
+  string next_cursor = 2;
+
+  // The rest is only there if there was a time.
+
+  // Who else it could have been, in each address space: whoever used the address too, around that time (then
+  // ended_because is contested), and if nobody surely had it, the next one that was seen with it. If nobody
+  // had it, also the last one before that.
+  repeated AddressHolder others = 3;
+  // Where no eye was looking at the address at that time. Nobody would have noticed another device there.
+  repeated UnwatchedAddress unwatched = 4;
+  // That was so long ago that nobody knows any more whether an eye was looking. It's known for 97 days.
+  bool watching_forgotten = 5;
+
+  // Who else uses an address right now that has a holder: hosts that share it in turns. from and last_seen_at say when
+  // each was seen with it, the last time around. Those that nobody can tell apart aren't here, so a holder can be
+  // contested without any. Only there if there was neither a time nor a cursor.
+  repeated AddressHolder also_using = 6;
+}
+
+// UnwatchedAddress is a time in which no eye was looking at an address: they were all offline, had lost what they
+// saw, or weren't meant to look there.
+message UnwatchedAddress {
+  Named address_space = 1;
+  // Unset if nobody knows, or if it's still so.
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  // The ones that should have looked. Empty if none was meant to.
+  repeated Named eyes = 4;
+}
+
+message AddressHolder {
+  // The device as it's known now, also if nobody has seen it for long. If it has no name, that's an
+  // address.
+  Named device = 1;
+  // It isn't in the inventory any more, because nobody has seen it for long.
+  bool retired = 2;
+  Named address_space = 3;
+  // The MAC address that it had it with. Empty if nobody knows.
+  string mac = 4;
+  // The first time that it was seen with it, and the last.
+  google.protobuf.Timestamp from = 5;
+  google.protobuf.Timestamp last_seen_at = 6;
+  // When it was over. That's later than it was last seen: only after a while, it's clear that it's gone.
+  // Unset if it still has it.
+  google.protobuf.Timestamp to = 7;
+  // Why it was over:
+  //   taken, claimed: another device had it from then on
+  //   absent: it didn't answer there any more
+  //   unwatched: nobody could look any more
+  //   contest_over: several devices had it, and then another one did
+  //   retired: nobody has seen the device for long
+  //   late: it only turned out later that it had had it
+  // A reader that finds another one can leave it out.
+  string ended_because = 8;
+  // Another device uses the address too, right now.
+  bool contested = 9;
+  // Whether it surely had it at the time that was asked for: it was seen with it around then, an eye was looking,
+  // and nobody else used the address. If that was too long ago to know when it was seen, it's enough that it
+  // had it before and afterwards. Only set if there was a time.
+  bool certain = 10;
+  // The last time that it was seen with it until the time that was asked for, and the first time from then on. Only
+  // known for IPv4, and for 14 days. Unset otherwise, or if it wasn't.
+  google.protobuf.Timestamp seen_before = 11;
+  google.protobuf.Timestamp seen_after = 12;
+  // Set if it only counts as having it because a router still has that in its cache. The same as a Device's.
+  google.protobuf.Timestamp remembered_since = 13;
+}

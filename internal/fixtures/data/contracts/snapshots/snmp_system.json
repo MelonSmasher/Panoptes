@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000M",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003Q",
+      "method": "METHOD_SNMP_SYSTEM",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-2"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpSystem": {
+      "sysDescr": "Example Switch OS 4.5",
+      "sysObjectId": "1.3.6.1.4.1.32473.1.7"
+    }
+  }
+}

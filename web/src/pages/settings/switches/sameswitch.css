@@ -1,0 +1,150 @@
+/* Two switches as they'd stand side by side. The answer that the pointer is on closes the gap, or opens it. */
+.pair {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.pair__two {
+  --apart: var(--space-8);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--apart);
+  transition: gap 160ms ease-out;
+}
+
+.pair:has(.pair__yes:is(:hover, :focus-visible):not(:disabled)) .pair__two {
+  --apart: 0rem;
+}
+
+.pair:has(.pair__no:is(:hover, :focus-visible):not(:disabled)) .pair__two {
+  --apart: var(--space-14);
+}
+
+.pair__one {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+  padding-top: var(--space-4);
+  border-top: var(--rule);
+}
+
+.pair__one h2 {
+  font-size: var(--size-heading);
+  overflow-wrap: anywhere;
+}
+
+.pair__one h2 a {
+  text-decoration: none;
+}
+
+.pair__one h2 a:hover {
+  text-decoration: var(--pointed);
+}
+
+.pair__face .face {
+  max-width: 100%;
+  height: auto;
+}
+
+.pair__one dl {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-content: start;
+  margin: 0;
+  font: var(--reading);
+}
+
+.pair__one dt {
+  color: var(--quiet);
+}
+
+.pair__one dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pair__think {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 47.5rem;
+  font: var(--reading);
+}
+
+.pair__then {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 47.5rem;
+  margin: calc(-1 * var(--space-3)) 0 0;
+  padding-left: 1.25rem;
+  font: var(--reading);
+  list-style: square;
+}
+
+.pair > h2,
+.pair__decided h2 {
+  font-size: var(--size-item);
+}
+
+.pair__news {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  background: var(--solid);
+  color: var(--on-solid);
+  font: var(--reading);
+}
+
+.pair__news a {
+  color: inherit;
+}
+
+.pair__news .button {
+  background: var(--on-solid);
+  color: var(--solid);
+}
+
+.pair__decided ul {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pair__decided li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  border-top: var(--rule);
+}
+
+@media (max-width: 43.75rem) {
+  .pair__two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pair__two {
+    transition: none;
+  }
+}
+
+.pair__choose {
+  max-width: 26rem;
+}
+
+.pair__joined {
+  grid-template-rows: none;
+  grid-row: auto;
+}

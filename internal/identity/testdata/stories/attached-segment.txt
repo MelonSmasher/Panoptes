@@ -1,0 +1,30 @@
+00:02  an ARP sweep in new coverage finds two hosts and the gateway
+         device.new d1 at 192.0.2.2 [baseline]
+         device.new d2 at 192.0.2.3 [baseline]
+         enrich d1 in s1 (new_device): 192.0.2.2 gen 1
+         enrich d2 in s1 (new_device): 192.0.2.3 gen 1
+00:03  they get names
+00:05  one of them uses IPv6 too
+00:06  DHCP says what it calls itself
+         device.hostname_changed d1 from "host-2.example.com" to "workstation"
+00:31  the hosts swap addresses
+         device.ip_changed d1 from 192.0.2.2 to 192.0.2.3
+         device.ip_changed d2 from 192.0.2.3 to 192.0.2.2
+         enrich d1 in s1 (ipv4_changed): 192.0.2.3 gen 2, 2001:db8::a gen 1
+         enrich d2 in s1 (ipv4_changed): 192.0.2.2 gen 2
+00:40  an old row arrives from an eye's outbox
+
+Devices
+  d1  active mac  seen 00:01 to 00:30, alive 00:30  [00:00:5e:00:53:0a] workstation
+  d2  active mac  seen 00:02 to 00:31, alive 00:31  [da:a1:19:00:00:01] phone
+Addresses
+  s1 192.0.2.1, generation 1, unclaimed answers: []
+    00:00 to -   nobody 00:00:5e:00:01:07  gen 1
+  s1 192.0.2.2, generation 2, unclaimed answers: []
+    00:01 to 00:31 taken  d1 00:00:5e:00:53:0a  gen 1
+    00:31 to -   d2 da:a1:19:00:00:01  gen 2
+  s1 192.0.2.3, generation 2, unclaimed answers: []
+    00:02 to 00:30 taken  d2 da:a1:19:00:00:01  gen 1
+    00:30 to -   d1 00:00:5e:00:53:0a  gen 2
+  s1 2001:db8::a, generation 1, unclaimed answers: []
+    00:05 to -   d1 00:00:5e:00:53:0a  gen 1

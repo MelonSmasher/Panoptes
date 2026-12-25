@@ -1,0 +1,22 @@
+00:00  a MAC in one address space
+         device.new d1 at 192.0.2.1
+         enrich d1 in s1 (new_device): 192.0.2.1 gen 1
+00:10  and in another
+         enrich d1 in s2 (ipv4_changed): 192.0.2.1 gen 1
+00:20  a MAC in one address space
+         device.conflict d1, 00:00:5e:00:53:0a in [s1 s2]
+00:30  and in another
+00:40  a user splits the device
+         device.updated d1 (split)
+         device.updated d2 (split)
+         enrich d2 in s2 (new_device): 192.0.2.1 gen 2
+00:51  both go on
+
+Devices
+  d1  active mac  seen 00:00 to 00:50, alive 00:50  [00:00:5e:00:53:0a] 
+  d2  active mac  seen 00:10 to 00:51, alive 00:51  [00:00:5e:00:53:0a] 
+Addresses
+  s1 192.0.2.1, generation 1, unclaimed answers: []
+    00:00 to -   d1 00:00:5e:00:53:0a  gen 1
+  s2 192.0.2.1, generation 2, unclaimed answers: []
+    00:10 to -   d2 00:00:5e:00:53:0a  gen 2

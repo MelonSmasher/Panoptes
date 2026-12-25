@@ -1,0 +1,466 @@
+# Numbers.
+
+> port:22
+  {0: +services#0.service.0[services.port is 22]}
+
+> port:22,2222,22
+  {0: +services#0.service.0[services.port in [22, 2222]]}
+
+> port:0,65535
+  {0: +services#0.service.0[services.port in [0, 65535]]}
+
+> port:+22
+  {0: +services#0.service.0[services.port is 22]}
+
+> port:"22"
+  {0: +services#0.service.0[services.port is 22]}
+
+# Comparisons.
+
+> port:>1024
+  {0: +services#0.service.0[services.port {"gt": 1024}]}
+
+> port:>=1024,<=6000
+  {0: +services#0.service.0[services.port {"gte": 1024, "lte": 6000}]}
+
+> port:>1024,>1024
+  {0: +services#0.service.0[services.port {"gt": 1024}]}
+
+> port:>"1024"
+  {0: +services#0.service.0[services.port {"gt": 1024}]}
+
+> vendor:">acme"
+  {0: +vendor has ">acme"}
+
+# Missing values.
+
+# Fixed sets.
+
+> status:active,Stale
+  {0: +status in ["active", "stale"]}
+
+> source:passive
+  {0: +services#0.service.0[services.source is "passive"]}
+
+# Yes or no.
+
+> has_ipv6:true
+  {0: +has_ipv6 is true}
+
+> new:true
+  {0: +arrived_at {"gt": "2026-12-09T12:00:00.000Z"}}
+
+> -new:TRUE
+  {0: -arrived_at {"gt": "2026-12-09T12:00:00.000Z"}}
+
+> new:false
+  {0: -arrived_at {"gt": "2026-12-09T12:00:00.000Z"}}
+
+> new:true,false
+  {0: |arrived_at {"gt": "2026-12-09T12:00:00.000Z"} |{-arrived_at {"gt": "2026-12-09T12:00:00.000Z"}}}
+
+> arrived:<24h
+  {0: +arrived_at {"gt": "2026-12-09T12:00:00.000Z"}}
+
+> arrived:>=2026-12-04,<2026-12-05
+  {0: +arrived_at {"gte": "2026-12-04T00:00:00.000Z"} +arrived_at {"lt": "2026-12-05T00:00:00.000Z"}}
+
+> -arrived:<7d
+  {0: -arrived_at {"gt": "2026-12-03T12:00:00.000Z"}}
+
+# Who made it, for sure or probably.
+
+> vendor.probably:"Corvid Networks"
+  {0: +probable_vendor has "Corvid Networks"}
+
+> vendor:corvid -vendor.probably:corvid
+  {0: +vendor has "corvid" -probable_vendor has "corvid"}
+
+# Addresses.
+
+> ip:192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> ip:2001:db8::1,2001:DB8:0:0::2
+  {0: +bindings#0.binding.0[bindings.ip in ["2001:db8::1", "2001:db8::2"]]}
+
+> ip:::ffff:192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> net:192.0.2.0/24
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
+
+> net:192.0.2.77/24
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
+
+> net:192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1/32"]}
+
+> net:2001:db8::/32
+  {0: +bindings#0.binding.0[bindings.ip is "2001:db8::/32"]}
+
+> net:::ffff:192.0.2.0/120
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
+
+> mac:00:00:5e:00:53:01
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> mac:00-00-5E-00-53-01
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> mac:0000.5e00.5301
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> mac:00005E005301
+  {0: +mac is "00:00:5e:00:53:01"}
+
+# Parts of hardware addresses. Without anything between the digits, four or five are the last ones.
+
+> mac:00:00:5e
+  {0: +mac.part begins with "00:00:5e"}
+
+> mac:53:01
+  {0: +mac.part begins with "53:01"}
+
+> mac:53-01
+  {0: +mac.part begins with "53:01"}
+
+> mac:0000.5E
+  {0: +mac.part begins with "00:00:5e"}
+
+> mac:5e00.5301
+  {0: +mac.part begins with "5e:00:53:01"}
+
+> mac:5301
+  {0: +mac.part in ["53:01"]}
+
+> mac:05301
+  {0: +mac.part in ["00:53:01", "10:53:01", "20:53:01", "30:53:01", "40:53:01", "50:53:01", "60:53:01", "70:53:01", "80:53:01", "90:53:01", "a0:53:01", "b0:53:01", "c0:53:01", "d0:53:01", "e0:53:01", "f0:53:01"]}
+
+> mac:00005e
+  {0: +mac.part begins with "00:00:5e"}
+
+> mac:00005e0
+  {0: +mac.part begins with "00:00:5e:0"}
+
+> mac:·00:53:01
+  {0: +mac.part in ["00:53:01"]}
+
+> mac:·0:53:01
+  {0: +mac.part in ["00:53:01", "10:53:01", "20:53:01", "30:53:01", "40:53:01", "50:53:01", "60:53:01", "70:53:01", "80:53:01", "90:53:01", "a0:53:01", "b0:53:01", "c0:53:01", "d0:53:01", "e0:53:01", "f0:53:01"]}
+
+> mac:00:00:5e:0
+  {0: +mac.part begins with "00:00:5e:0"}
+
+> mac:·005301
+  {0: +mac.part in ["00:53:01"]}
+
+> mac:·00:00:5e:00:53:01
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> mac:"53:01"
+  {0: +mac.part begins with "53:01"}
+
+> mac:53:01,00:53,00:00:5e:00:53:01
+  {0: |mac.part begins with "53:01" |mac.part begins with "00:53" |mac is "00:00:5e:00:53:01"}
+
+> mac:00:00:5e:00:53:01 -mac:53:01
+  {0: +mac is "00:00:5e:00:53:01" -mac.part begins with "53:01"}
+
+> mac:00:00:5e:00:53:01 -mac:·53:01
+  {0: +mac is "00:00:5e:00:53:01" -mac.part in ["53:01"]}
+
+> mac:53:01 -mac:·53:01
+  {0: +mac.part begins with "53:01" -mac.part in ["53:01"]}
+
+# Bare addresses become filters. A list of them has to be of one kind.
+
+> 192.0.2.1
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> -192.0.2.1
+  {0: -bindings[bindings.ip is "192.0.2.1"]}
+
+> 2001:db8::1
+  {0: +bindings#0.binding.0[bindings.ip is "2001:db8::1"]}
+
+> 198.51.100.0/24
+  {0: +bindings#0.binding.0[bindings.ip is "198.51.100.0/24"]}
+
+> 2001:db8::/48
+  {0: +bindings#0.binding.0[bindings.ip is "2001:db8::/48"]}
+
+> 00:00:5E:00:53:01
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> 0000.5e00.5301
+  {0: +mac is "00:00:5e:00:53:01"}
+
+> 00005e005301
+  {0: |mac is "00:00:5e:00:53:01" |(hostname.words has "00005e005301" OR hostname.starts begins with "00005e005301" OR hostname.inside begins with "00005e005301") |(note has "00005e005301" OR note begins with "00005e005301") |(tag_words has "00005e005301" OR tag_words begins with "00005e005301") |services#0.word0.service.0[services.data has "00005e005301"]}
+
+> 192.0.2.1,192.0.2.2
+  {0: +bindings#0.binding.0[bindings.ip in ["192.0.2.1", "192.0.2.2"]]}
+
+> 192.0.2.1,198.51.100.0/24
+  {0: +bindings#0.binding.0[bindings.ip in ["192.0.2.1/32", "198.51.100.0/24"]]}
+
+> 192.0.2.1 OR 00:00:5e:00:53:01
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+  {1: +mac is "00:00:5e:00:53:01"}
+
+# A part of a hardware address needs a colon, or else it's a word.
+
+> 53:01
+  {0: +mac.part begins with "53:01"}
+
+> CA:FE
+  {0: +mac.part begins with "ca:fe"}
+
+> ·00:53:01
+  {0: +mac.part in ["00:53:01"]}
+
+> -53:01
+  {0: -mac.part begins with "53:01"}
+
+> "53:01"
+  {0: |hostname.words has "53:01" |note has "53:01" |tag_words has "53:01" |services#0.word0.service.0[services.data has "53:01"]}
+
+> 53:01,00:5e
+  {0: |mac.part begins with "53:01" |mac.part begins with "00:5e"}
+
+> 53-01
+  {0: |(hostname.words has "53-01" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "53-01"}) |(note has "53-01" OR note has words that begin with {"max_expansions": 10000, "query": "53-01"}) |(tag_words has "53-01" OR tag_words has words that begin with {"max_expansions": 10000, "query": "53-01"}) |services#0.word0.service.0[services.data has "53-01"]}
+
+> 53-01-02
+  {0: |mac.part begins with "53:01:02" |(hostname.words has "53-01-02" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "53-01-02"}) |(note has "53-01-02" OR note has words that begin with {"max_expansions": 10000, "query": "53-01-02"}) |(tag_words has "53-01-02" OR tag_words has words that begin with {"max_expansions": 10000, "query": "53-01-02"}) |services#0.word0.service.0[services.data has "53-01-02"]}
+
+> 5e00.5301
+  {0: |mac.part begins with "5e:00:53:01" |(hostname.words has "5e00.5301" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "5e00.5301"}) |(note has "5e00.5301" OR note has words that begin with {"max_expansions": 10000, "query": "5e00.5301"}) |(tag_words has "5e00.5301" OR tag_words has words that begin with {"max_expansions": 10000, "query": "5e00.5301"}) |services#0.word0.service.0[services.data has "5e00.5301"]}
+
+> cafe
+  {0: |mac.part in ["ca:fe"] |(hostname.words has "cafe" OR hostname.starts begins with "cafe" OR hostname.inside begins with "cafe") |(note has "cafe" OR note begins with "cafe") |(tag_words has "cafe" OR tag_words begins with "cafe") |services#0.word0.service.0[services.data has "cafe"]}
+
+> ·5301
+  {0: |mac.part in ["53:01"] |(hostname.words has "·5301" OR hostname.starts begins with "5301" OR hostname.inside begins with "5301") |(note has "·5301" OR note begins with "5301") |(tag_words has "·5301" OR tag_words begins with "5301") |services#0.word0.service.0[services.data has "·5301"]}
+
+> 53:01:0
+  {0: +mac.part begins with "53:01:0"}
+
+# Names lose the dots around them.
+
+> hostname:nas
+  {0: |hostname matches "nas" |hostname.label matches "nas"}
+
+> hostname:nas.example.com.
+  {0: +hostname matches "nas.example.com"}
+
+> hostname:.example.com
+  {0: +hostname matches "example.com"}
+
+> domain:example.com
+  {0: +hostname matches "example.com"}
+
+# Parts of what people call a device. Quotes make them whole words, and have to stay.
+
+> name:fin
+  {0: |hostname.words has "fin" |hostname.starts begins with "fin"}
+
+> name:"fin"
+  {0: +hostname.words has "fin"}
+
+> name:Fin,"core 1",nb-fin
+  {0: |hostname.words has "Fin" |hostname.words has "core 1" |hostname.words has "nb-fin" |hostname.starts begins with "fin" |hostname.starts has words that begin with {"max_expansions": 10000, "query": "nb-fin"}}
+
+> name:AT&T
+  {0: |hostname.words has "AT&T" |hostname.starts has words that begin with {"max_expansions": 10000, "query": "AT&T"}}
+
+> name:"AT&T"
+  {0: +hostname.words has "AT&T"}
+
+> name:n
+  {0: +hostname.words has "n"}
+
+> name:ance
+  {0: |hostname.words has "ance" |hostname.starts begins with "ance" |hostname.inside begins with "ance"}
+
+> name:web*
+  {0: |hostname.words has "web*" |hostname.starts begins with "web"}
+
+> name:fin name:042
+  {0: +(hostname.words has "fin" OR hostname.starts begins with "fin") +(hostname.words has "042" OR hostname.starts begins with "042")}
+
+> name:fin -name:"fin"
+  {0: +(hostname.words has "fin" OR hostname.starts begins with "fin") -hostname.words has "fin"}
+
+> hostname:nas -name:nas
+  {0: +(hostname matches "nas" OR hostname.label matches "nas") -(hostname.words has "nas" OR hostname.starts begins with "nas")}
+
+> name:nas.example.com
+  {0: |hostname.words has "nas.example.com" |hostname.starts has words that begin with {"max_expansions": 10000, "query": "nas.example.com"}}
+
+> note:spare
+  {0: |note has "spare" |note begins with "spare"}
+
+> note:sp
+  {0: +note has "sp"}
+
+> note:"spare parts"
+  {0: +note has "spare parts"}
+
+> -note:broken
+  {0: -(note has "broken" OR note begins with "broken")}
+
+> service.text:openssh -port:22
+  {0: +services#0.service.0[{+services.data has "openssh" -services.port is 22}]}
+
+> service.text:"remote desktop"
+  {0: +services#0.service.0[services.data has "remote desktop"]}
+
+> -service.text:ssh
+  {0: -services[services.data has "ssh"]}
+
+# Lists of text.
+
+> vendor:acme,"Example, Inc","acme"
+  {0: |vendor has "acme" |vendor has "Example, Inc"}
+
+> tag:***
+  {0: +tag is "***"}
+
+# A value with commas of its own isn't split unless part of it is quoted.
+
+> dhcp.fingerprint:1,3,6,15
+  {0: +dhcp.fingerprint is "1,3,6,15"}
+
+> dhcp.fingerprint:"1,3,6","1,3"
+  {0: +dhcp.fingerprint in ["1,3,6", "1,3"]}
+
+> dhcp.fingerprint:"1","3"
+  {0: +dhcp.fingerprint in ["1", "3"]}
+
+# Times.
+
+> last_seen:>2026-12-01
+  {0: +last_seen {"gte": "2026-12-02T00:00:00.000Z"}}
+
+> last_seen:2026-12-01
+  {0: +last_seen {"gte": "2026-12-01T00:00:00.000Z", "lt": "2026-12-02T00:00:00.000Z"}}
+
+> first_seen:<24h
+  {0: +first_seen {"gt": "2026-12-09T12:00:00.000Z"}}
+
+> first_seen:>7d,<=4w
+  {0: +first_seen {"lt": "2026-12-03T12:00:00.000Z"} +first_seen {"gte": "2026-11-12T12:00:00.000Z"}}
+
+> first_seen:<90m
+  {0: +first_seen {"gt": "2026-12-10T10:30:00.000Z"}}
+
+> first_seen:2026-12-01T08:30
+  {0: +first_seen {"gte": "2026-12-01T08:30:00.000Z", "lt": "2026-12-01T08:31:00.000Z"}}
+
+> first_seen:>=2026-12-01T08:30:15+02:00
+  {0: +first_seen {"gte": "2026-12-01T06:30:15.000Z"}}
+
+> first_seen:<2026-12-01t08:30:15.250z
+  {0: +first_seen {"lt": "2026-12-01T08:30:15.250Z"}}
+
+> first_seen:<2026-12-01T08:30:15.0004Z
+  {0: +first_seen {"lt": "2026-12-01T08:30:15.000Z"}}
+
+> first_seen:<36500d
+  {0: +first_seen {"gt": "1927-01-04T12:00:00.000Z"}}
+
+> before:2026-12-01
+  {0: +last_seen {"lt": "2026-12-01T00:00:00.000Z"}}
+
+> after:2026-12-01
+  {0: +last_seen {"gte": "2026-12-02T00:00:00.000Z"}}
+
+> after:01/12/2026
+  {0: +last_seen {"gte": "2026-12-02T00:00:00.000Z"}}
+
+> -after:2026-12-01
+  {0: -last_seen {"gte": "2026-12-02T00:00:00.000Z"}}
+
+# Other names for filters.
+
+> shodan.module:ssh
+  {0: +services#0.service.0[services.protocol is "ssh"]}
+
+> upnp.st:MediaRenderer
+  {0: +services#0.service.0[services.upnp.nt has "MediaRenderer"]}
+
+# Times that are still to come. An age is how far ahead they are.
+
+> ssl.cert.expires:<30d
+  {0: +services#0.service.0[services.ssl.cert.expires {"lt": "2027-01-09T12:00:00.000Z"}]}
+
+> ssl.cert.expires:<=30d
+  {0: +services#0.service.0[services.ssl.cert.expires {"lte": "2027-01-09T12:00:00.000Z"}]}
+
+> ssl.cert.expires:>0d,<=2w
+  {0: +services#0.service.0[{+services.ssl.cert.expires {"gt": "2026-12-10T12:00:00.000Z"} +services.ssl.cert.expires {"lte": "2026-12-24T12:00:00.000Z"}}]}
+
+> ssl.cert.expires:>=1w
+  {0: +services#0.service.0[services.ssl.cert.expires {"gte": "2026-12-17T12:00:00.000Z"}]}
+
+> -ssl.cert.expires:<30d
+  {0: -services[services.ssl.cert.expires {"lt": "2027-01-09T12:00:00.000Z"}]}
+
+> ssl.cert.expires:>2027-01-01
+  {0: +services#0.service.0[services.ssl.cert.expires {"gte": "2027-01-02T00:00:00.000Z"}]}
+
+> service.first_seen:<7d
+  {0: +services#0.service.0[services.first_seen {"gt": "2026-12-03T12:00:00.000Z"}]}
+
+> port:443 service.first_seen:>=2026-12-01,<2026-12-08
+  {0: +services#0.service.0[{+services.port is 443 +{+services.first_seen {"gte": "2026-12-01T00:00:00.000Z"} +services.first_seen {"lt": "2026-12-08T00:00:00.000Z"}}}]}
+
+# Old encryption. A server can take several versions, and does one thing about signing.
+
+> ssh.weak:3des-cbc
+  {0: +services#0.service.0[services.ssh.weak is "3des-cbc"]}
+
+> ssh.weak:"ssh-dss" product:openssh
+  {0: +services#0.service.0[{+services.ssh.weak is "ssh-dss" +services.product has "openssh"}]}
+
+> smb.version:1 -smb.version:3.0.2
+  {0: +services#0.service.0[{+services.smb.version is "1" -services.smb.version is "3.0.2"}]}
+
+> smb.signing:optional,off
+  {0: +services#0.service.0[services.smb.signing in ["optional", "off"]]}
+
+# The application behind a web server.
+
+> app:nextcloud
+  {0: +services#0.service.0[services.app.name has "nextcloud"]}
+
+> app:"proxmox ve" product:nginx
+  {0: +services#0.service.0[{+services.app.name has "proxmox ve" +services.product has "nginx"}]}
+
+> app:grafana -app.version:13.4.1
+  {0: +services#0.service.0[{+services.app.name has "grafana" -services.app.version is "13.4.1"}]}
+
+# What a device says of itself.
+
+> self.model:"play:3" self.maker:sonos
+  {0: +services#0.service.0[{+services.self.model has "play:3" +services.self.maker has "sonos"}]}
+
+> serial:00005EFFFE005301
+  {0: +services#0.service.0[services.self.serial is "00005EFFFE005301"]}
+
+> self.firmware:7.5.*
+  {0: +services#0.service.0[services.self.firmware is "7.5.*"]}
+
+# Virtual machines.
+
+> virtual:yes
+  {0: +virtual is "yes"}
+
+> virtual:vmware,proxmox os:linux
+  {0: +virtual in ["vmware", "proxmox"] +os is "linux"}
+
+> -virtual:yes
+  {0: -virtual is "yes"}
+

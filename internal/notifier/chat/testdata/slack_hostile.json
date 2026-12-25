@@ -1,0 +1,42 @@
+{
+  "text": "15 events on networks that are new to Panoptes",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "15 events on networks that are new to Panoptes",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*New device:* 14 at `Main Office`\n*Unknown DHCP server:* 1\n*When:* 2027-01-15 07:30 UTC to 2027-01-15 08:30 UTC",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "• New device: `nas\\r\\nBcc: everyone[@]example[.]com\\r\\n\\r\\nHello` at `192.0.2.7`\n• New device: `[@]room look` at `192.0.2.7`\n• New device: `&lt;!channel&gt; &lt;https[:]//evil[.]example|click&gt;` at `192.0.2.7`\n• New device: `&lt;img src=x onerror=\"alert(1)\"&gt;&lt;script&gt;alert(1)&lt;/script&gt;` at `192.0.2.7`\n• New device: `&lt;/code&gt;&lt;/li&gt;&lt;/ul&gt;&lt;a href='https[:]//evil[.]example'&gt;Open in Panoptes&lt;/a&gt;` at `192.0.2.7`\n• New device: `ˋ] **bold** [login](http[:]//evil[.]example)ˋ ˋˋˋ` at `192.0.2.7`\n• New device: `login[.]example[.]com` at `192.0.2.7`\n• New device: `https[:]//login[.]example[.]com/reset?token=1` at `192.0.2.7`\n• New device: `=?utf-8?q?=0D=0ABcc[:]_x=40example[.]com?=` at `192.0.2.7`\n• New device: `nas\\u202egnp[.]exe\\u202c` at `192.0.2.7`\n• New device: `\\x1b]8;;http[:]//evil[.]example\\x07link` at `192.0.2.7`\n• New device: `{{[.]Secret}} %s ${HOME} $(id)` at `192.0.2.7`\n• New device: `\\n[.]\\r\\nQUIT\\r\\n` at `192.0.2.7`\n• New device: `�\\0` at `192.0.2.7`\n• New device: `02:00:5e:00:53:01[.]local` at `192.0.2.7`",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://panoptes.example.com/monitor/events|Open in Panoptes>",
+        "verbatim": true
+      }
+    }
+  ],
+  "mrkdwn": false,
+  "parse": "none",
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false
+}

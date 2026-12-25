@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// TagRuleService manages the tags that devices get by themselves: everything that a rule's search finds has its tag.
+// They're in Device.rule_tags and never among those that people give, so they don't keep a device from being hidden.
+//
+// The server runs each search every ten minutes. A device keeps a tag for 7 days in which it was looked for and not
+// found. If somebody changes a rule, switches it off or deletes it, that goes at once.
+//
+// Everybody can see the rules. Changing them takes an administrator, and SetTagRuleException an editor.
+service TagRuleService {
+  // ListTagRules returns all of them, by tag.
+  rpc ListTagRules(ListTagRulesRequest) returns (ListTagRulesResponse);
+  // ListTagRuleDevices returns the devices that have a rule's tag because of it, or those that never get it.
+  rpc ListTagRuleDevices(ListTagRuleDevicesRequest) returns (ListTagRuleDevicesResponse);
+  // PreviewTagRule says who would get a tag right now, and who would lose one, without changing anything.
+  rpc PreviewTagRule(PreviewTagRuleRequest) returns (PreviewTagRuleResponse);
+  // CreateTagRule fails with FAILED_PRECONDITION if an alert rule that's on leaves out devices with the tag: they could
+  // get it by opening a port, and nobody would hear of them any more. AlertRuleService and SavedSearchService refuse
+  // it the other way round.
+  rpc CreateTagRule(CreateTagRuleRequest) returns (CreateTagRuleResponse);
+  // UpdateTagRule returns a rule with another ID if the tag is another one. The old one isn't there any more.
+  rpc UpdateTagRule(UpdateTagRuleRequest) returns (UpdateTagRuleResponse);
+  rpc DeleteTagRule(DeleteTagRuleRequest) returns (DeleteTagRuleResponse);
+  // SetTagRuleException says that a device never gets a rule's tag, or that it can again. If the device is merged with
+  // another one, that goes for what they are together.
+  rpc SetTagRuleException(SetTagRuleExceptionRequest) returns (SetTagRuleExceptionResponse);
+}
+
+message TagRuleSettings {
+  // Up to 100 characters. self-signed, cert-expiring, cert-expired and database are the server's own.
+  string tag = 1;
+  // It can't use tag: or all:, or one rule could bring about another. As everywhere, it only finds devices that were
+  // seen lately, unless it says something else.
+  string query = 2;
+  bool enabled = 3;
+}
+
+message TagRule {
+  string tag_rule_id = 1;
+  TagRuleSettings settings = 2;
+  // How many have the tag because of this rule, and how many never get it.
+  uint32 devices = 3;
+  uint32 exceptions = 4;
+  // When the search last ran. Unset before the first time.
+  google.protobuf.Timestamp checked_at = 5;
+  // Why it doesn't work. Empty if it does.
+  string problem = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // It was changed, and not every device has or has lost the tag yet.
+  bool underway = 8;
+}
+
+message ListTagRulesRequest {}
+
+message ListTagRulesResponse {
+  repeated TagRule rules = 1;
+}
+
+message ListTagRuleDevicesRequest {
+  string tag_rule_id = 1;
+  // Those that never get it.
+  bool exceptions = 2;
+  // The first one is 1. Default 1.
+  uint32 page = 3;
+}
+
+message ListTagRuleDevicesResponse {
+  // 50 on a page. The last ones to get the tag come first.
+  repeated TaggedDevice devices = 1;
+  uint32 total = 2;
+}
+
+message TaggedDevice {
+  Named device = 1;
+  // Since when it has the tag, or never gets it.
+  google.protobuf.Timestamp since = 2;
+}
+
+message PreviewTagRuleRequest {
+  // Unset for a new one.
+  string tag_rule_id = 1;
+  // What it would be. Unset if it would be deleted.
+  TagRuleSettings settings = 2;
+}
+
+message PreviewTagRuleResponse {
+  message Devices {
+    uint32 total = 1;
+    // The first 50.
+    repeated Named devices = 2;
+  }
+  // How many the search finds, without the exceptions.
+  uint32 finds = 1;
+  // Those that don't have the new tag by themselves yet.
+  Devices gain = 2;
+  // Those that wouldn't have the old one by themselves any more, because no other rule gives it.
+  Devices lose = 3;
+  // Which keys for scripts can't search for the tag any more, because they can't search by what the rule does. It only says
+  // so if there are any such keys, or if people have given the same tag.
+  repeated ShutOut shut_out = 4;
+}
+
+// Some keys for scripts.
+enum ShutOut {
+  SHUT_OUT_UNSPECIFIED = 0;
+  // Those that don't get to see vulnerabilities, or notes.
+  SHUT_OUT_WITHOUT_VULNERABILITIES = 1;
+  SHUT_OUT_WITHOUT_NOTES = 2;
+  // All of them: there are filters that no key can use.
+  SHUT_OUT_EVERY_KEY = 3;
+}
+
+message CreateTagRuleRequest {
+  TagRuleSettings settings = 1;
+}
+
+message CreateTagRuleResponse {
+  TagRule rule = 1;
+}
+
+message UpdateTagRuleRequest {
+  string tag_rule_id = 1;
+  TagRuleSettings settings = 2;
+}
+
+message UpdateTagRuleResponse {
+  TagRule rule = 1;
+}
+
+message DeleteTagRuleRequest {
+  string tag_rule_id = 1;
+}
+
+message DeleteTagRuleResponse {}
+
+message SetTagRuleExceptionRequest {
+  string tag_rule_id = 1;
+  string device_id = 2;
+  // It never gets the tag.
+  bool excepted = 3;
+}
+
+message SetTagRuleExceptionResponse {}

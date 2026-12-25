@@ -1,0 +1,190 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
+)
+
+// deleteOld deletes the devices that nobody has seen for as long as the organization keeps them. It does nothing where nobody
+// has set how long that is.
+func (i *Ingest) deleteOld(ctx context.Context, org string, now time.Time) error {
+	orders, err := deletion.Old(ctx, i.pool, org, now, deletion.BatchLimit)
+	if err != nil {
+		return err
+	}
+	return i.delete(ctx, org, orders)
+}
+
+// Restore runs only in maintenance mode, as the owner. Finished restores
+// never authorize more replay from the live timer.
+func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time, replay string, log *slog.Logger) error {
+	if dir == "" {
+		return errors.New("missing deletion directory")
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return fmt.Errorf("cannot open deletion directory %q", dir)
+	}
+	rows, err := pool.Query(ctx, `INSERT INTO restores(org_id,restored_at,backup_from,replay_id)
+		SELECT org_id,statement_timestamp(),$1,$2::text::uuid FROM organizations RETURNING org_id,restored_at`, made, replay)
+	if err != nil {
+		return err
+	}
+	type marker struct {
+		org string
+		at  time.Time
+	}
+	markers, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (m marker, err error) { err = r.Scan(&m.org, &m.at); return })
+	if err != nil {
+		return err
+	}
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM organizations").Scan(&count); err != nil {
+		return err
+	}
+	if len(markers) != count {
+		return errors.New("missing restore marker")
+	}
+	i := &Ingest{pool: pool, log: log, cfg: Config{Deletions: dir}}
+	for _, m := range markers {
+		missing, err := (deletion.Journal{Dir: dir}).Missing(m.org)
+		if err != nil {
+			return err
+		}
+		if missing {
+			var recorded int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM deleted_devices WHERE org_id=$1 AND recorded_at IS NOT NULL`, m.org).Scan(&recorded); err != nil {
+				return err
+			}
+			log.Warn("No local deletion journal was found. If this host was used before, check the deletions volume. This backup can bring devices back.", "org", m.org, "recorded_deletions", recorded)
+		}
+		if err := i.deleteAgain(ctx, m.org, m.at); err != nil {
+			return err
+		}
+		tag, err := pool.Exec(ctx, `UPDATE restores SET replayed_at=clock_timestamp() WHERE org_id=$1 AND restored_at=$2 AND replayed_at IS NULL`, m.org, m.at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return errors.New("restore marker disappeared")
+		}
+	}
+	if len(i.restoreKept) > 0 {
+		log.Warn("Restore finished with devices kept. Review them before deleting them again.", "devices", i.restoreKept)
+	}
+	return nil
+}
+
+func (i *Ingest) recordDeletions(ctx context.Context, org string, _ time.Time) error {
+	return (deletion.Journal{Dir: i.cfg.Deletions}).CatchUp(ctx, i.pool, org)
+}
+
+// deleteAgain deletes what people had deleted before, and what a restore has brought back.
+func (i *Ingest) deleteAgain(ctx context.Context, org string, _ time.Time) error {
+	if i.cfg.Deletions == "" {
+		return nil
+	}
+	journal := deletion.Journal{Dir: i.cfg.Deletions}
+	err := journal.CatchUp(ctx, i.pool, org)
+	var restored bool
+	if qerr := i.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM restores WHERE org_id = $1)`, org).Scan(&restored); qerr != nil {
+		return errors.Join(err, fmt.Errorf("ingest: %w", qerr))
+	}
+	if !restored {
+		return err
+	}
+	orders, left, aerr := journal.Again(ctx, i.pool, org)
+	if err = errors.Join(err, aerr); err != nil {
+		return err
+	}
+	for _, l := range left {
+		err = errors.Join(err, i.keptBack(ctx, org, l.Device, l.Why))
+	}
+	if err != nil {
+		return err
+	}
+	return i.delete(ctx, org, orders)
+}
+
+// keptBack says that a device which people had deleted is back after a restore, and stays. The journal forgets it, so that it
+// doesn't go later without anybody being asked, and so this is only said once.
+func (i *Ingest) keptBack(ctx context.Context, org, device, why string) error {
+	if err := (deletion.Journal{Dir: i.cfg.Deletions}).Forget(ctx, i.pool, org, device); err != nil {
+		return err
+	}
+	i.restoreKept = append(i.restoreKept, org+"/"+device+" ("+why+")")
+	i.log.Warn("a restore has brought back a device that was deleted, and it isn't deleted again by itself. If it should go, delete it once more", "org", org, "device", device, "why", why)
+	return nil
+}
+
+func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order) error {
+	n := map[deletion.Refusal]int{}
+	var errs []error
+	for _, o := range orders {
+		var why deletion.Refusal
+		var err error
+		for range deletion.Attempts {
+			if err = pgx.BeginFunc(ctx, i.pool, func(tx pgx.Tx) (err error) {
+				why, err = deletion.Delete(ctx, tx, o)
+				return err
+			}); !deletion.Retry(err) {
+				break
+			}
+		}
+		if err != nil {
+			errs = append(errs, err)
+			// One device that can't be deleted keeps nobody from deleting the others, unless it's the same for all.
+			if errors.Is(err, deletion.ErrLists) || ctx.Err() != nil || len(errs) == 3 {
+				break
+			}
+			continue
+		}
+		n[why]++
+		if o.How == deletion.Again && why != "" {
+			reason := map[deletion.Refusal]string{deletion.InSettings: "it is a network device in the settings", deletion.InUse: "devices still count as plugged into this switch", deletion.NotBefore: "the deletion time is outside this restore interval", deletion.Changed: "the owners have changed"}[why]
+			if reason == "" {
+				return fmt.Errorf("restore refused deletion of %s: %s", o.Device, why)
+			}
+			if err := i.keptBack(ctx, org, o.Device, reason); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	if n[""] > 0 || len(orders) > 0 && orders[0].How == deletion.ByAge {
+		i.log.InfoContext(ctx, "deleted devices", "org", org, "how", orders[0].How, "devices", n[""], "refused", len(orders)-n[""])
+	}
+	return errors.Join(errs...)
+}
+
+// noteWatched notes down for each site in which hours all eyes there were heard of. Deletion by age only counts days that somebody
+// was watching, and each eye can have networks that no other one sees.
+//
+// An eye that was heard of in the future says nothing about now: the clock was ahead then, and has been set back. Until that time comes,
+// nobody can tell whether the eye is still there.
+func (i *Ingest) noteWatched(ctx context.Context, org string, now time.Time) error {
+	if _, err := i.pool.Exec(ctx, `INSERT INTO watched_days AS w (org_id, site_id, day, hours)
+		SELECT $1, e.site_id, ($2::timestamptz AT TIME ZONE 'UTC')::date, 1 << extract(hour FROM $2::timestamptz AT TIME ZONE 'UTC')::integer
+		FROM eyes e JOIN eye_keys k ON k.org_id = e.org_id AND k.eye_id = e.eye_id AND k.revoked_at IS NULL LEFT JOIN eye_reception r ON r.org_id = e.org_id AND r.eye_id = e.eye_id
+		WHERE e.org_id = $1 GROUP BY e.site_id HAVING bool_and(coalesce(r.heard_until > $2::timestamptz - interval '1 hour' AND r.heard_until <= $2::timestamptz + $3::interval, false))
+		ON CONFLICT (org_id, site_id, day) DO UPDATE SET hours = w.hours | EXCLUDED.hours WHERE w.hours & EXCLUDED.hours = 0`, org, now, clockTolerance); err != nil {
+		return fmt.Errorf("ingest: noting who was watching: %w", err)
+	}
+	return nil
+}
+
+// sweepDeleted removes what others had still been writing about a device when it was deleted.
+func (i *Ingest) sweepDeleted(ctx context.Context, org string, _ time.Time) error {
+	n, err := deletion.Leftovers(ctx, i.pool, org)
+	if n > 0 {
+		i.log.InfoContext(ctx, "removed what came about devices after they were deleted", "org", org, "devices", n)
+	}
+	return err
+}

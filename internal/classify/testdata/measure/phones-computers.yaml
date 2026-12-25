@@ -1,0 +1,288 @@
+# Phones and handhelds
+- what: iPhone with a private address
+  type: phone
+  randomized: true
+  dhcp: {name: iPhone, options: "1,121,3,6,15,108,114,119,252"}
+  services:
+    - {port: 62078}
+- what: iPhone with an owner's name
+  type: phone
+  randomized: true
+  dhcp: {name: Kims-iPhone, options: "1,121,3,6,15,108,114,119,252"}
+- what: iPhone that hides its name
+  type: phone
+  randomized: true
+  dhcp: {options: "1,121,3,6,15,108,114,119,252"}
+- what: Pixel
+  type: phone
+  randomized: true
+  dhcp: {name: Pixel-8, class: android-dhcp-14, options: "1,3,6,15,26,28,51,58,59,43,114,108"}
+- what: Galaxy phone
+  type: phone
+  vendor: Samsung Electronics Co.,Ltd
+  dhcp: {name: Galaxy-S21-5G, class: android-dhcp-12, options: "1,3,6,15,26,28,51,58,59,43,114,108"}
+- what: Android phone that says only that
+  type: phone
+  randomized: true
+  dhcp: {class: android-dhcp-13, options: "1,3,6,15,26,28,51,58,59,43,114,108"}
+- what: older Android phone
+  type: phone
+  vendor: Motorola Mobility LLC, a Lenovo Company
+  dhcp: {name: android-0123456789abcdef, class: android-dhcp-9, options: "1,3,6,15,26,28,51,58,59,43"}
+- what: OnePlus
+  type: phone
+  vendor: "OnePlus Technology (Shenzhen) Co., Ltd"
+  dhcp: {name: OnePlus-9, class: android-dhcp-11}
+- what: iPhone with syncing on
+  type: phone
+  vendor: Apple, Inc.
+  mdns:
+    - {service: _apple-mobdev2._tcp, name: "02:00:5e:00:11:60@fe80::1", port: 32498}
+    - {service: _remotepairing._tcp, name: 0123, port: 49152}
+  dhcp: {options: "1,121,3,6,15,119,252"}
+- what: Huawei phone
+  type: phone
+  vendor: "HUAWEI TECHNOLOGIES CO.,LTD"
+  dhcp: {name: HUAWEI_P30_lite-0123, class: HUAWEI:android:MAR}
+- what: Xiaomi phone
+  type: phone
+  vendor: Xiaomi Communications Co Ltd
+  dhcp: {name: Redmi-Note-10-Pro, class: android-dhcp-11}
+- what: phone that shares a file
+  type: phone
+  randomized: true
+  dhcp: {name: S22-von-Kim, class: android-dhcp-13}
+  mdns:
+    - {service: _FC9F5ED42C8A._tcp, name: IzRlZGVUaGlu, port: 40009}
+- what: old iPhone
+  type: phone
+  vendor: Apple, Inc.
+  dhcp: {name: Kims-iPhone, options: "1,3,6,15,119,252"}
+  services:
+    - {port: 62078}
+- what: made-up address and nothing else
+  type: phone
+  randomized: true
+- what: iPad
+  type: PDA
+  vendor: Apple, Inc.
+  dhcp: {name: iPad, options: "1,121,3,6,15,108,114,119,252"}
+  services:
+    - {port: 62078}
+- what: iPad with a private address and an owner's name
+  type: PDA
+  randomized: true
+  dhcp: {name: Kims-iPad, options: "1,121,3,6,15,108,114,119,252"}
+- what: Android tablet
+  type: PDA
+  vendor: Samsung Electronics Co.,Ltd
+  dhcp: {name: Galaxy-Tab-S8, class: android-dhcp-13}
+- what: Kindle
+  type: PDA
+  vendor: Amazon Technologies Inc.
+  dhcp: {name: kindle-0123456789, class: "udhcp 1.17.1"}
+- what: warehouse scanner
+  type: PDA
+  vendor: Zebra Technologies Inc.
+  dhcp: {name: TC52-0123, class: android-dhcp-10}
+
+# Computers
+- what: Windows laptop, only overheard
+  type: general purpose
+  vendor: Intel Corporate
+  dhcp: {name: LAPTOP-7K2M9QXA, class: MSFT 5.0, options: "1,3,6,15,31,33,43,44,46,47,119,121,249,252"}
+  netbios: {name: LAPTOP-7K2M9QXA, workgroup: WORKGROUP}
+- what: Windows desktop, scanned
+  type: general purpose
+  vendor: ASUSTek COMPUTER INC.
+  dhcp: {name: DESKTOP-3FJ82KD, class: MSFT 5.0, options: "1,3,6,15,31,33,43,44,46,47,119,121,249,252"}
+  services:
+    - {port: 135, protocol: msrpc}
+    - {port: 139}
+    - {port: 445, protocol: smb, os: Windows 10}
+    - {port: 5357, protocol: http, title: Service Unavailable, server: Microsoft-HTTPAPI/2.0}
+- what: Windows server behind a router
+  type: general purpose
+  services:
+    - {port: 53, protocol: dns}
+    - {port: 88}
+    - {port: 135, protocol: msrpc}
+    - {port: 389, protocol: ldap}
+    - {port: 445, protocol: smb, os: Windows Server 2019}
+    - {port: 3389, protocol: rdp, os: Windows Server 2019}
+- what: MacBook
+  type: general purpose
+  vendor: Apple, Inc.
+  dhcp: {name: Kims-MBP, options: "1,121,3,6,15,108,114,119,252,95,44,46"}
+  mdns:
+    - {service: _companion-link._tcp, name: Kim's MacBook Pro, port: 49200, txt: {rpMd: "MacBookPro18,3"}}
+    - {service: _airplay._tcp, name: Kim's MacBook Pro, port: 7000, txt: {model: "MacBookPro18,3"}}
+    - {service: _raop._tcp, name: 02005E001161@Kim's MacBook Pro, port: 7000, txt: {am: "MacBookPro18,3"}}
+- what: MacBook with a private address
+  type: general purpose
+  randomized: true
+  dhcp: {name: MacBook-Air, options: "1,121,3,6,15,108,114,119,252,95,44,46"}
+- what: Mac mini that shares files and its screen
+  type: general purpose
+  vendor: Apple, Inc.
+  mdns:
+    - {service: _smb._tcp, name: Studio, port: 445}
+    - {service: _ssh._tcp, name: Studio, port: 22}
+    - {service: _sftp-ssh._tcp, name: Studio, port: 22}
+    - {service: _rfb._tcp, name: Studio, port: 5900}
+    - {service: _airplay._tcp, name: Studio, port: 7000, txt: {model: "Macmini9,1"}}
+- what: Ubuntu desktop
+  type: general purpose
+  vendor: Dell Inc.
+  dhcp: {name: precision, options: "1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17"}
+  mdns:
+    - {service: _workstation._tcp, name: "precision [02:00:5e:00:11:62]", port: 9}
+- what: Linux desktop that shares its printer
+  type: general purpose
+  vendor: Micro-Star INTL CO., LTD.
+  mdns:
+    - {service: _ipp._tcp, name: Office Laser @ tower, port: 631, txt: {rp: printers/Office_Laser, ty: "Example LaserJet, driverless", printer-type: "0x1046", printer-state: "3"}}
+    - {service: _ipps._tcp, name: Office Laser @ tower, port: 631, txt: {rp: printers/Office_Laser}}
+    - {service: _workstation._tcp, name: "tower [02:00:5e:00:11:63]", port: 9}
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Ubuntu}
+    - {port: 631, protocol: http, product: CUPS, title: Home - CUPS 2.4.1}
+- what: Mac that shares its printer
+  type: general purpose
+  vendor: Apple, Inc.
+  mdns:
+    - {service: _ipp._tcp, name: Example DeskJet @ iMac, port: 631, txt: {rp: printers/Example_DeskJet, ty: Example DeskJet 2700 series}}
+    - {service: _companion-link._tcp, name: iMac, port: 49201, txt: {rpMd: "iMac21,1"}}
+- what: Linux server
+  type: general purpose
+  vendor: Super Micro Computer, Inc.
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Debian}
+    - {port: 80, protocol: http, product: nginx, server: nginx/1.22.1, title: Welcome to nginx!}
+    - {port: 5432, protocol: postgresql, product: PostgreSQL}
+- what: hypervisor
+  type: general purpose
+  vendor: Dell Inc.
+  services:
+    - {port: 80, protocol: http, title: '" + ID_EESX_Welcome + "'}
+    - {port: 443, protocol: http, title: '" + ID_EESX_Welcome + "', cert: "VMware, Inc."}
+    - {port: 902, data: "220 VMware Authentication Daemon Version 1.10: SSL Required"}
+    - {port: 5989}
+- what: Proxmox
+  type: general purpose
+  vendor: Intel Corporate
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Debian}
+    - {port: 8006, protocol: http, title: pve1 - Proxmox Virtual Environment, server: pve-api-daemon/3.0}
+    - {port: 3128, protocol: http}
+- what: virtual machine
+  type: general purpose
+  vendor: VMware, Inc.
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Ubuntu}
+    - {port: 9200, protocol: http, product: Elasticsearch}
+- what: container host with a web page
+  type: general purpose
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Ubuntu}
+    - {port: 9443, protocol: http, title: Portainer}
+    - {port: 8080, protocol: http, title: Traefik}
+- what: Raspberry Pi
+  type: general purpose
+  vendor: Raspberry Pi Trading Ltd
+  dhcp: {name: raspberrypi, class: "dhcpcd-8.1.2:Linux-5.10.103-v7l+:armv7l:BCM2711", options: "1,121,33,3,6,12,15,26,28,42,51,54,58,59,119"}
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Raspbian}
+- what: Raspberry Pi with Pi-hole
+  type: general purpose
+  vendor: Raspberry Pi (Trading) Ltd
+  dhcp: {name: pihole}
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Raspbian}
+    - {port: 53, protocol: dns, product: dnsmasq}
+    - {port: 80, protocol: http, title: Pi-hole, server: lighttpd/1.4.59}
+- what: Chromebook
+  type: general purpose
+  vendor: Intel Corporate
+  dhcp: {class: "Chrome OS", name: chromebook, options: "1,121,33,3,6,12,15,26,28,51,54,58,59,119,252"}
+- what: Windows desktop that streams its music
+  type: general purpose
+  vendor: "GIGA-BYTE TECHNOLOGY CO.,LTD."
+  dhcp: {name: GAMINGRIG, class: MSFT 5.0}
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:MediaServer:1", server: "Microsoft-Windows/10.0 UPnP/1.0 UPnP-Device-Host/1.0"}
+  netbios: {name: GAMINGRIG, workgroup: WORKGROUP}
+- what: Linux box with Plex
+  type: general purpose
+  vendor: ASRock Incorporation
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Ubuntu}
+    - {port: 32400, protocol: http, product: Plex Media Server}
+    - {port: 445, protocol: smb, product: Samba}
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:MediaServer:1", server: "Linux/5.4 UPnP/1.0 DLNADOC/1.50 Platinum/1.0.5.13"}
+- what: laptop with nothing but a network card
+  type: general purpose
+  vendor: Intel Corporate
+- what: Windows laptop with a random address
+  type: general purpose
+  randomized: true
+  dhcp: {name: SURFACE-PRO, class: MSFT 5.0}
+- what: FreeBSD server
+  type: general purpose
+  vendor: Intel Corporate
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: FreeBSD}
+    - {port: 25, protocol: smtp, product: Postfix smtpd}
+    - {port: 993, protocol: imap}
+- what: Home Assistant on a small computer
+  type: general purpose
+  vendor: Raspberry Pi Trading Ltd
+  dhcp: {name: homeassistant}
+  mdns:
+    - {service: _home-assistant._tcp, name: Home, port: 8123, txt: {version: 2026.11.1}}
+  services:
+    - {port: 8123, protocol: http, title: Home Assistant}
+- what: workstation with remote desktop
+  type: general purpose
+  vendor: HP Inc.
+  dhcp: {name: FIN-WS-014, class: MSFT 5.0}
+  services:
+    - {port: 135, protocol: msrpc}
+    - {port: 445, protocol: smb}
+    - {port: 3389, protocol: rdp, os: Windows 11}
+- what: Docker host's own address
+  type: general purpose
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH, os: Debian}
+    - {port: 2376}
+    - {port: 6443, protocol: http, product: Kubernetes}
+    - {port: 10250}
+- what: Solaris machine
+  type: general purpose
+  vendor: Oracle Corporation
+  services:
+    - {port: 22, protocol: ssh, product: SunSSH}
+    - {port: 111, protocol: rpcbind}
+    - {port: 6000}
+- what: macOS over a wired adapter
+  type: general purpose
+  vendor: Realtek Semiconductor Corp.
+  dhcp: {name: iMac-Pro, options: "1,121,3,6,15,108,114,119,252,95,44,46"}
+- what: Windows machine that only answers a scan
+  type: general purpose
+  services:
+    - {port: 135, protocol: msrpc}
+    - {port: 139}
+    - {port: 445, protocol: smb}
+- what: Linux laptop
+  type: general purpose
+  randomized: true
+  dhcp: {name: fedora, options: "1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17"}
+- what: database server
+  type: general purpose
+  vendor: Hewlett Packard Enterprise
+  services:
+    - {port: 22, protocol: ssh, product: OpenSSH}
+    - {port: 1521, protocol: oracle}
+    - {port: 3306, protocol: mysql, product: MySQL}

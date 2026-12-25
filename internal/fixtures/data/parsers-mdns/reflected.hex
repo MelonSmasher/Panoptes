@@ -1,0 +1,19 @@
+# A gateway repeats what it heard in another network: the host's address isn't the gateway's.
+
+# 0: header
+00 00 84 00 00 00 00 01 00 00 00 03
+
+# 12: _http._tcp.local. PTR
+05 5f 68 74 74 70 04 5f 74 63 70 05 6c 6f 63 61
+6c 00 00 0c 00 01 00 00 11 94 00 0a 07 41 72 63
+68 69 76 65 c0 0c
+
+# 50: the instance SRV
+c0 28 00 21 80 01 00 00 00 78 00 0e 00 00 00 00
+13 88 05 6e 61 73 2d 31 c0 17
+
+# 76: the instance TXT: one empty string
+c0 28 00 10 80 01 00 00 11 94 00 01 00
+
+# 89: nas-1.local. A 198.51.100.7
+c0 44 00 01 80 01 00 00 00 78 00 04 c6 33 64 07

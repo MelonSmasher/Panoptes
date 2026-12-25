@@ -1,0 +1,144 @@
+# Panoptes for a home or a single site, on one x86-64 Linux host.
+#
+# It needs Docker Engine 28 and Docker Compose 2.24, or newer. From the top of the repository:
+#
+#   deploy/compose/setup.sh --address 192.0.2.10    # this host's management address
+#   docker buildx bake -f deploy/images/docker-bake.hcl
+#   docker compose -f deploy/compose/compose.yaml up -d --wait
+#
+# Then open https://192.0.2.10:8443. docs/install.md has every step, up to the first eye.
+#
+# setup.sh writes the settings to .env and the secrets to secrets/, both next to this file.
+# Settings you can change in .env, or add:
+#
+#   COMPOSE_PROFILES      optional parts, separated by commas: search (OpenSearch), eye, worker,
+#                         which finds out what devices run, and screenshots, with which the worker
+#                         takes pictures of their web pages. setup.sh starts with search.
+#   PANOPTES_OPENSEARCH_URL  where OpenSearch is. Empty turns search off. setup.sh starts with
+#                         http://opensearch:9200, which is what the profile search runs.
+#   PANOPTES_UI_PORT      the web UI's port, on the management address (default 8443)
+#   PANOPTES_VERSION      the image tag to run (default dev)
+#   PANOPTES_REGISTRY     where the images come from (default ghcr.io/melonsmasher)
+#   PANOPTES_NATS_PORT    the NATS port on the management address (default 4222)
+#   PANOPTES_ENROLL_PORT  where eyes enroll, on the management address (default 8444)
+#   PANOPTES_LOG_LEVEL    debug, info, warn or error (default info)
+#   PANOPTES_PUBLIC_URL   where people open the web UI, for links in alerts (default: the
+#                         management address and the port above)
+#   PANOPTES_NOTIFIER_ALLOW  where alerts may go although it's this host, such as a mail server
+#                         next to Panoptes: 192.0.2.10:465, or several, separated by commas
+#   PANOPTES_MATRIX_HOMESERVER  sends alerts to Matrix through this homeserver, such as
+#                         https://matrix.example.com. See below.
+#   PANOPTES_OIDC_ISSUER  lets people sign in through this provider of single sign-on, together with
+#   PANOPTES_OIDC_CLIENT_ID  and the client's secret in secrets/oidc_client_secret. See "Single
+#                         sign-on" in docs/operations.md.
+#   PANOPTES_OIDC_NAME    what to write on the button for that (default: the provider's host)
+#   PANOPTES_OIDC_HOSTS   other hosts that the provider has addresses on, separated by commas
+#   PANOPTES_HISTORY_KEPT how long events and the history of devices stay, in hours: 8760h is a year
+#                         (default 17520h, 2 years; at least 168h)
+#   PANOPTES_ALERTS_KEPT_DAYS  how long the list of sent alerts goes back (default 90)
+#   PANOPTES_TRENDS_KEPT_DAYS  how long the daily numbers of the trends stay (default 732, 2 years)
+#   PANOPTES_TRENDS_EVERY how often today's numbers are counted, such as 30m (default 1h; at least 1m)
+#   PANOPTES_SEARCH_WINDOW_DAYS  searches leave out devices that nobody has seen for this many days, unless they
+#                         ask for them (default 30)
+#   PANOPTES_EXPORT_DEVICES  how many devices an export has at most (default 50000)
+#   PANOPTES_VNC_PICTURES  1 turns on the per-device switch for pictures of VNC screens (default 0)
+#   PANOPTES_CAMERA_PICTURES  1 turns on the switches for pictures of cameras (default 0)
+#   PANOPTES_INGEST_NEW_DEVICES  how many new devices one interface of an eye, or one switch or
+#                         router, may bring at once, on top of the addresses that its networks have
+#                         (default 500). An alert says when that isn't enough.
+#   PANOPTES_INGEST_NEW_DEVICES_PER_HOUR  how many more it may bring every hour after that
+#                         (default 200)
+#   PANOPTES_INGEST_EYE_BYTES_PER_HOUR  how much an eye may send every hour, in bytes, if an alert says that
+#                         yours sends unusually much and that's how it should be
+#                         (default 209715200, plus 50331648 for each switch that it reads)
+#   PANOPTES_ROUTERS_EVERY_MINUTE  0 has an eye read routers every five minutes, and not every minute
+#                         (default 1). On another host, it goes into the .env next to eye.yaml.
+#   PANOPTES_SWITCH_ROWS, PANOPTES_SWITCH_TIMEOUT and PANOPTES_SWITCHES_AT_ONCE  how gently an eye reads
+#                         switches: rows for each request (default 25, at most 100), how long it waits for an
+#                         answer (default 2s, at most 30s), and how many switches at the same time (default 16,
+#                         at most 64). On another host, they go into the .env next to eye.yaml.
+#   PANOPTES_ENRICH_ROUTED_RATE  how many connections a second all workers of an address space start
+#                         together that go through routers (default 30). A router keeps an entry for each,
+#                         and a small one has room for a few thousand.
+#   PANOPTES_EVERY_PORT_ONLY  scanning every TCP port of a device, a seventh a day, is on trial. These devices can
+#                         take part once somebody switches it on in the settings: their IDs, separated by
+#                         commas, as in the address of a device's page. Empty: no device. If you
+#                         change it, somebody has to switch it on again.
+#   PANOPTES_VULNDATA_FETCH  on or off: whether data about known vulnerabilities is fetched from the
+#                         internet (default off). setup.sh --vulnerabilities turns it on. A key for the
+#                         NVD's API makes it faster; put it into secrets/nvd_key.
+#   PANOPTES_VULNDATA_PROXY  a proxy for that, such as http://192.0.2.20:3128
+#   PANOPTES_VULNDATA_ALARM  from which EPSS score on you're told that a vulnerability is likely to be
+#                         exploited, between 0 and 1 (default 0.5)
+#   PANOPTES_VULNDATA_PUBLIC_KEY  whose signature a file with that data has to have
+#   OPENSEARCH_HEAP       OpenSearch's Java heap (default 1g)
+#   OPENSEARCH_MEMORY     the most memory that OpenSearch gets in all (default 2560m). Make it at
+#                         least 2.5 times the heap.
+#   POSTGRES_MEMORY       the same for Postgres (default 1g), most of it for its cache
+#   PANOPTES_ENRICH_NEVER  addresses and ranges that no worker is ever sent to, separated by
+#                         commas. Exclusions in the web UI do the same, and can be changed there.
+#   PANOPTES_WORKER_NEVER  the same for one worker, on its own host
+#   PANOPTES_BROWSER_APPARMOR  the AppArmor profile for the browser that takes screenshots. See step 9
+#                         in docs/install.md.
+#   PANOPTES_LOGOS_DIR    a folder with logos. See "Logos" in docs/operations.md.
+#   PANOPTES_HOSTGUARD_DIR  where hostguard writes its status, on the host of an eye or a worker
+#                         (default /var/lib/panoptes-hostguard)
+#
+# The volume nats-auth has keys that every eye depends on. Once it's up, copy them, and keep
+# them as safe as secrets/:
+#
+#   docker compose -f deploy/compose/compose.yaml cp nats-auth:/var/lib/panoptes nats-keys
+#
+# For Matrix, make an account for the bot on your homeserver, and sign in as the bot once, for
+# Panoptes alone:
+#
+#   curl https://matrix.example.com/_matrix/client/v3/login -d '{"type": "m.login.password",
+#     "identifier": {"type": "m.id.user", "user": "panoptes"}, "password": "...",
+#     "initial_device_display_name": "Panoptes"}'
+#
+# Put the access_token of the answer into secrets/matrix_access_token, and set the homeserver
+# above. After "up", give the bot an identity that people can verify, and keep the recovery key
+# that this shows somewhere else:
+#
+#   docker compose -f deploy/compose/compose.yaml exec panoptes /app matrix-setup --new
+#
+# If a webhook, a mail server or the provider of single sign-on has a certificate from an authority of
+# your own, put that authority's certificate into secrets/extra_ca, in PEM.
+#
+# Every container has a memory limit, so that none of them can take the host down with it. Docker
+# restarts one that goes over.
+#
+# To upgrade, run upgrade.sh. It makes a backup first, and can return to the version before.
+name: panoptes
+
+# One file per area. A service belongs to the area that runs it, and a port is published
+# only on the management address.
+include:
+  - postgres.yaml
+  - nats.yaml
+  - nats-auth.yaml
+  - panoptes.yaml
+  - enrollment.yaml
+  - vulndata.yaml
+  - opensearch.yaml
+  - eye.yaml
+  - enrichment.yaml
+
+networks:
+  # Postgres. Nothing here can reach the outside, and with isolated gateways not even the host
+  # has an address on it. That keeps it away from the eye, which shares the host's network.
+  data:
+    internal: true
+    driver_opts: &isolated
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
+  # OpenSearch, which asks nobody for a password. So it's only for whoever may see everything.
+  search:
+    internal: true
+    driver_opts: *isolated
+  # NATS, for nats-auth, which has the keys of the message bus and nothing to do anywhere else.
+  bus:
+    internal: true
+    driver_opts: *isolated
+  # The central services, and what they publish.
+  central: {}

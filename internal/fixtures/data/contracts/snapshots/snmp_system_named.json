@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000N",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003P",
+      "method": "METHOD_SNMP_SYSTEM",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true,
+      "snmpEngine": {
+        "id": "gAB+2QRzd2l0Y2gtMQ==",
+        "boots": 3,
+        "seconds": 86400
+      }
+    },
+    "chunkCount": 1,
+    "snmpSystem": {
+      "sysDescr": "Example Switch OS 4.5",
+      "sysObjectId": "1.3.6.1.4.1.32473.1.1",
+      "sysName": "switch-1",
+      "sysLocation": "Lab, rack 2",
+      "sysContact": "network team",
+      "units": [
+        {
+          "index": 1,
+          "class": "PHYSICAL_CLASS_STACK",
+          "name": "Stack"
+        },
+        {
+          "index": 1000,
+          "class": "PHYSICAL_CLASS_CHASSIS",
+          "containedIn": 1,
+          "name": "Switch 1",
+          "description": "Example 24-port switch",
+          "model": "EX-24",
+          "serialNumber": "EXAMPLE0001",
+          "softwareVersion": "4.5",
+          "firmwareVersion": "1.0"
+        },
+        {
+          "index": 2000,
+          "class": "PHYSICAL_CLASS_CHASSIS",
+          "containedIn": 1,
+          "name": "Switch 2",
+          "model": "EX-24",
+          "serialNumber": "EXAMPLE0002"
+        },
+        {
+          "index": 2010,
+          "class": "PHYSICAL_CLASS_MODULE",
+          "containedIn": 2000,
+          "name": "Uplink module",
+          "model": "EX-UP-2",
+          "serialNumber": "EXAMPLE0003"
+        }
+      ]
+    }
+  }
+}

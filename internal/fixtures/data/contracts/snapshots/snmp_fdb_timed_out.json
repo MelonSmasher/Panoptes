@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000T",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003W",
+      "method": "METHOD_SNMP_FDB",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "errors": [
+        {
+          "code": "SNAPSHOT_ERROR_CODE_TIMEOUT",
+          "message": "the device stopped answering after 1 of its tables"
+        }
+      ]
+    },
+    "chunkCount": 1,
+    "snmpFdb": {
+      "bridgePorts": [
+        {
+          "bridgePort": 1,
+          "ifIndex": 101
+        },
+        {
+          "bridgePort": 2,
+          "ifIndex": 102
+        },
+        {
+          "bridgePort": 65,
+          "ifIndex": 501
+        }
+      ],
+      "table": "FDB_TABLE_Q_BRIDGE"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+.bars-of {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.bars-of__day {
+  fill: var(--ink);
+}
+
+/* There may have been more than that. */
+.bars-of__part {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.bars-of__day.bars-of__rest {
+  fill: var(--dim);
+}
+
+.bars-of__part.bars-of__rest {
+  stroke: var(--dim);
+}
+
+.bars-of :is(.bars-of__ground, .bars-of__before, .bars-of__change) {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+/* It's seen on the bars and above them. */
+.bars-of .bars-of__before {
+  stroke: var(--cable);
+  stroke-width: 3;
+}
+
+.bars-of .bars-of__change {
+  stroke-dasharray: 7 5;
+}
+
+.bars-of__outage {
+  fill: var(--quiet);
+}

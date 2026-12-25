@@ -1,0 +1,32 @@
+/* It's read in a second or two, so the lines are short. */
+.dialog:has(.confirming) {
+  width: 27.5rem;
+}
+
+.confirming {
+  font: var(--reading);
+}
+
+.confirming__how {
+  margin-top: var(--space-2);
+}
+
+.confirming__how .form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.confirming__how .form > * {
+  grid-column: 1;
+}
+
+.confirming__there {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.confirming__there li {
+  margin-top: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: var(--rule);
+}

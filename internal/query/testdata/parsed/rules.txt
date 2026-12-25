@@ -1,0 +1,457 @@
+# One object per group: position doesn't matter.
+
+> ssh port:22
+  = ssh port:22
+  device[ssh] service[port:22]
+  service[ssh port:22]
+
+> port:22 ssh
+  = port:22 ssh
+  device[ssh] service[port:22]
+  service[port:22 ssh]
+
+> ssh -port:22
+  = ssh -port:22
+  device[ssh] no service[port:22]
+  service[ssh -port:22]
+
+> -port:22 ssh
+  = -port:22 ssh
+  device[ssh] no service[port:22]
+  service[-port:22 ssh]
+
+> net:192.0.2.0/24 aspace:main port:22 vendor:acme
+  = net:192.0.2.0/24 aspace:main port:22 vendor:acme
+  device[vendor:acme] binding[net:192.0.2.0/24 aspace:main] service[port:22]
+
+> switch:core-1 vlan:30
+  = switch:core-1 vlan:30
+  location[switch:core-1 vlan:30]
+
+> ap:"Front Desk AP" vlan:30
+  = ap:"Front Desk AP" vlan:30
+  location[ap:"Front Desk AP" vlan:30]
+
+> vlan:30 port:22 switch:core-1 switch.port:"Gi1/0/12"
+  = vlan:30 port:22 switch:core-1 switch.port:Gi1/0/12
+  location[vlan:30 switch:core-1 switch.port:Gi1/0/12] service[port:22]
+
+# Asking for a second value of a single-valued field is about another object.
+
+> port:22 port:3389
+  = port:22 port:3389
+  service[port:22] service[port:3389]
+
+> port:22 port:22
+  = port:22 port:22
+  service[port:22] service[port:22]
+
+> port:22 protocol:ssh port:3389 protocol:rdp
+  = port:22 protocol:ssh port:3389 protocol:rdp
+  service[port:22 protocol:ssh] service[port:3389 protocol:rdp]
+
+> port:22 port:3389 protocol:rdp -transport:udp
+  = port:22 port:3389 protocol:rdp -transport:udp
+  service[port:22] service[port:3389 protocol:rdp -transport:udp]
+
+> protocol:ssh protocol:http port:22 port:80
+  = protocol:ssh protocol:http port:22 port:80
+  service[protocol:ssh] service[protocol:http port:22] service[port:80]
+
+> net:192.0.2.0/24 net:198.51.100.0/24
+  = net:192.0.2.0/24 net:198.51.100.0/24
+  binding[net:192.0.2.0/24] binding[net:198.51.100.0/24]
+
+> ip:192.0.2.1 ip:192.0.2.2
+  = ip:192.0.2.1 ip:192.0.2.2
+  binding[ip:192.0.2.1] binding[ip:192.0.2.2]
+
+> ip:192.0.2.1 net:192.0.2.0/24
+  = ip:192.0.2.1 net:192.0.2.0/24
+  binding[ip:192.0.2.1 net:192.0.2.0/24]
+
+> aspace:main aspace:guest net:192.0.2.0/24
+  = aspace:main aspace:guest net:192.0.2.0/24
+  binding[aspace:main] binding[aspace:guest net:192.0.2.0/24]
+
+> mdns.service:_ipp._tcp mdns.service:_http._tcp
+  = mdns.service:_ipp._tcp mdns.service:_http._tcp
+  service[mdns.service:_ipp._tcp] service[mdns.service:_http._tcp]
+
+> status:active vendor:acme site:office
+  = status:active vendor:acme site:office
+  device[status:active vendor:acme site:office]
+
+> product:nginx version:1.24.0 product:openssh version:9.6
+  = product:nginx version:1.24.0 product:openssh version:9.6
+  service[product:nginx version:1.24.0] service[product:openssh version:9.6]
+
+> port:22 port:3389 "remote desktop"
+  = port:22 port:3389 "remote desktop"
+  device["remote desktop"] service[port:22] service[port:3389]
+  service[port:22] service[port:3389 "remote desktop"]
+
+# Text and lists of values repeat within one object.
+
+> http.title:welcome http.title:nginx
+  = http.title:welcome http.title:nginx
+  service[http.title:welcome http.title:nginx]
+
+> Moxa Nport
+  = Moxa Nport
+  device[Moxa Nport]
+
+> ssl.version:tlsv1.2 ssl.version:tlsv1.3
+  = ssl.version:tlsv1.2 ssl.version:tlsv1.3
+  service[ssl.version:tlsv1.2 ssl.version:tlsv1.3]
+
+> cpe:nginx cpe:openssl
+  = cpe:nginx cpe:openssl
+  service[cpe:nginx cpe:openssl]
+
+> hostname:nas hostname:example.com tag:a tag:b
+  = hostname:nas hostname:example.com tag:a tag:b
+  device[hostname:nas hostname:example.com tag:a tag:b]
+
+# Repeated comparisons are one range, and don't open an object.
+
+> port:>1024 port:<6000
+  = port:>1024 port:<6000
+  service[port:>1024,<6000]
+
+> port:>1024,<6000
+  = port:>1024,<6000
+  service[port:>1024,<6000]
+
+> port:>1024 port:>2000 port:<=6000 port:<6000
+  = port:>1024 port:>2000 port:<=6000 port:<6000
+  service[port:>2000,<6000]
+
+> port:22 port:3389 port:>1000
+  = port:22 port:3389 port:>1000
+  service[port:22] service[port:3389 port:>1000]
+
+> port:>1024 port:22
+  warning 11-18 never_matches: Nothing can match both port:>1024 and port:22, because they're about the same service
+  = port:>1024 port:22
+  service[port:>1024 port:22]
+
+> http.status:>=400 http.status:<500 port:80
+  = http.status:>=400 http.status:<500 port:80
+  service[http.status:>=400,<500 port:80]
+
+> first_seen:<7d first_seen:>1d
+  = first_seen:<7d first_seen:>1d
+  device[first_seen:<7d,>1d]
+
+> before:2026-12-01 after:2026-11-01
+  = last_seen:<2026-12-01 last_seen:>2026-11-01
+  device[last_seen:<2026-12-01,>2026-11-01]
+
+# The comma: any of the values, all of the comparisons.
+
+> port:22,2222
+  = port:22,2222
+  service[port:22,2222]
+
+> port:22,2222 port:80,443
+  = port:22,2222 port:80,443
+  service[port:22,2222] service[port:80,443]
+
+> product:nginx,apache
+  = product:nginx,apache
+  service[product:nginx,apache]
+
+# A negated term is about the current object.
+
+> port:443 -http.title:login
+  = port:443 -http.title:login
+  service[port:443 -http.title:login]
+
+> -http.title:login port:443
+  = -http.title:login port:443
+  service[-http.title:login port:443]
+
+> port:22 -protocol:ssh port:80 -protocol:http
+  = port:22 -protocol:ssh port:80 -protocol:http
+  service[port:22 -protocol:ssh] service[port:80 -protocol:http]
+
+> -protocol:http port:22 port:80
+  = -protocol:http port:22 port:80
+  service[-protocol:http port:22] service[port:80]
+
+> port:22 port:80 -protocol:http
+  = port:22 port:80 -protocol:http
+  service[port:22] service[port:80 -protocol:http]
+
+> ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+  = ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+  service[ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3]
+
+# Excluding what the object already rules out is about every object, in any order.
+
+> port:3389 -port:22
+  = port:3389 -port:22
+  service[port:3389] no service[port:22]
+
+> -port:22 port:3389
+  = -port:22 port:3389
+  service[port:3389] no service[port:22]
+
+> port:3389 -port:22,23
+  = port:3389 -port:22,23
+  service[port:3389] no service[port:22,23]
+
+> port:22,2222 -port:22
+  = port:22,2222 -port:22
+  service[port:22,2222 -port:22]
+
+> port:22,2222 -port:22,80
+  = port:22,2222 -port:22,80
+  service[port:22,2222 -port:22] no service[port:80]
+
+> port:>1024 -port:22
+  = port:>1024 -port:22
+  service[port:>1024] no service[port:22]
+
+> port:>1024 -port:3389
+  = port:>1024 -port:3389
+  service[port:>1024 -port:3389]
+
+> port:22 -port:>1024
+  = port:22 -port:>1024
+  service[port:22] no service[port:>1024]
+
+> port:22,8080 -port:>1024
+  = port:22,8080 -port:>1024
+  service[port:22,8080 -port:>1024]
+
+> port:>1024,<6000 -port:>5000
+  = port:>1024,<6000 -port:>5000
+  service[port:>1024,<6000 -port:>5000]
+
+> port:>1024,<6000 -port:>7000
+  = port:>1024,<6000 -port:>7000
+  service[port:>1024,<6000] no service[port:>7000]
+
+> port:22 port:3389 -port:80
+  = port:22 port:3389 -port:80
+  service[port:22] service[port:3389] no service[port:80]
+
+> port:22 port:3389 -port:22
+  warning 18-26 never_matches: Nothing can match both port:22 and -port:22, because this -port:22 means that no service has it
+  = port:22 port:3389 -port:22
+  service[port:22] service[port:3389] no service[port:22]
+
+> product:nginx -product:apache
+  = product:nginx -product:apache
+  service[product:nginx] no service[product:apache]
+
+> product:apache -product:"Apache Tomcat"
+  = product:apache -product:"Apache Tomcat"
+  service[product:apache -product:"Apache Tomcat"]
+
+> product:"Apache Tomcat" -product:nginx,tomcat
+  warning 24-45 never_matches: Nothing can match both product:"Apache Tomcat" and -product:tomcat, because they're about the same service
+  = product:"Apache Tomcat" -product:nginx,tomcat
+  service[product:"Apache Tomcat" -product:tomcat] no service[product:nginx]
+
+> source:passive -source:active
+  = source:passive -source:active
+  service[source:passive] no service[source:active]
+
+> ip:192.0.2.1 -ip:192.0.2.2
+  = ip:192.0.2.1 -ip:192.0.2.2
+  binding[ip:192.0.2.1] no binding[ip:192.0.2.2]
+
+> net:192.0.2.0/24 -net:192.0.2.128/25
+  = net:192.0.2.0/24 -net:192.0.2.128/25
+  binding[net:192.0.2.0/24 -net:192.0.2.128/25]
+
+> net:192.0.2.0/24 -net:198.51.100.0/24
+  = net:192.0.2.0/24 -net:198.51.100.0/24
+  binding[net:192.0.2.0/24] no binding[net:198.51.100.0/24]
+
+> net:192.0.2.0/24 -ip:192.0.2.1
+  = net:192.0.2.0/24 -ip:192.0.2.1
+  binding[net:192.0.2.0/24 -ip:192.0.2.1]
+
+> ip:192.0.2.1 -net:198.51.100.0/24
+  = ip:192.0.2.1 -net:198.51.100.0/24
+  binding[ip:192.0.2.1] no binding[net:198.51.100.0/24]
+
+> aspace:main -aspace:guest
+  = aspace:main -aspace:guest
+  binding[aspace:main] no binding[aspace:guest]
+
+> switch:core-1 -switch:core-2
+  = switch:core-1 -switch:core-2
+  location[switch:core-1] no location[switch:core-2]
+
+# Without anything positive about the group, no object may match, term by term.
+
+> -port:22
+  = -port:22
+  no service[port:22]
+
+> -port:22 -product:openssh
+  = -port:22 -product:openssh
+  no service[port:22] no service[product:openssh]
+
+> -port:22,23
+  = -port:22,23
+  no service[port:22,23]
+
+> -port:>1024
+  = -port:>1024
+  no service[port:>1024]
+
+> -telnet
+  = -telnet
+  device[-telnet]
+
+> -net:192.0.2.0/24 port:22
+  = -net:192.0.2.0/24 port:22
+  service[port:22] no binding[net:192.0.2.0/24]
+
+> vendor:acme -port:22 -net:192.0.2.0/24
+  = vendor:acme -port:22 -net:192.0.2.0/24
+  device[vendor:acme] no service[port:22] no binding[net:192.0.2.0/24]
+
+> -vendor:acme -tag:approved
+  = -vendor:acme -tag:approved
+  device[-vendor:acme -tag:approved]
+
+# Free text is a term on a service. all: is about the whole device.
+
+> "remote desktop" port:3389
+  = "remote desktop" port:3389
+  device["remote desktop"] service[port:3389]
+  service["remote desktop" port:3389]
+
+> all:printer
+  = all:printer
+  device[all:printer]
+
+> all:printer all:lobby -all:broken
+  = all:printer all:lobby -all:broken
+  device[all:printer all:lobby -all:broken]
+
+> all:printer port:631
+  = all:printer port:631
+  device[all:printer] service[port:631]
+
+> password port:5900
+  = password port:5900
+  device[password] service[port:5900]
+  service[password port:5900]
+
+# OR multiplies out, and the rules apply to each alternative.
+
+> port:443 product:nginx OR product:apache
+  = port:443 (product:nginx OR product:apache)
+  service[port:443 product:nginx]
+  service[port:443 product:apache]
+
+> port:443 (product:nginx OR product:apache)
+  = port:443 (product:nginx OR product:apache)
+  service[port:443 product:nginx]
+  service[port:443 product:apache]
+
+> port:22 OR port:80 port:443 OR port:8443
+  = (port:22 OR port:80) (port:443 OR port:8443)
+  service[port:22] service[port:443]
+  service[port:22] service[port:8443]
+  service[port:80] service[port:443]
+  service[port:80] service[port:8443]
+
+> ssl.cert.expired:true OR (port:23 -tag:approved)
+  = ssl.cert.expired:true OR (port:23 -tag:approved)
+  service[ssl.cert.expired:true]
+  device[-tag:approved] service[port:23]
+
+> -port:22 OR port:3389
+  = -port:22 OR port:3389
+  no service[port:22]
+  service[port:3389]
+
+> (port:22 OR vendor:acme) -port:3389
+  = (port:22 OR vendor:acme) -port:3389
+  service[port:22] no service[port:3389]
+  device[vendor:acme] no service[port:3389]
+
+# Terms that can't all be true of one object.
+
+> port:22 -port:22
+  warning 8-16 never_matches: Nothing can match both port:22 and -port:22, because they're about the same service
+  = port:22 -port:22
+  service[port:22 -port:22]
+
+> port:22 port:>1024
+  warning 8-18 never_matches: Nothing can match both port:22 and port:>1024, because they're about the same service
+  = port:22 port:>1024
+  service[port:22 port:>1024]
+
+> port:>6000,<1024
+  warning 0-16 never_matches: Nothing can match port:>6000,<1024, because no number is in that range
+  = port:>6000,<1024
+  service[port:>6000,<1024]
+
+> port:>5,<6
+  warning 0-10 never_matches: Nothing can match port:>5,<6, because no number is in that range
+  = port:>5,<6
+  service[port:>5,<6]
+
+> status:active status:stale
+  warning 14-26 never_matches: Nothing can match both status:active and status:stale, because they're about the same device
+  = status:active status:stale
+  device[status:active status:stale]
+
+> status:active,stale status:stale
+  = status:active,stale status:stale
+  device[status:active,stale status:stale]
+
+> site:office site:lab
+  = site:office site:lab
+  device[site:office site:lab]
+
+> tag:a -tag:a
+  warning 6-12 never_matches: Nothing can match both tag:a and -tag:a, because they're about the same device
+  = tag:a -tag:a
+  device[tag:a -tag:a]
+
+> tag:a,b -tag:a
+  = tag:a,b -tag:a
+  device[tag:a,b -tag:a]
+
+> hostname:nas.example.com -hostname:example.com
+  warning 25-46 never_matches: Nothing can match both hostname:nas.example.com and -hostname:example.com, because they're about the same device
+  = hostname:nas.example.com -hostname:example.com
+  device[hostname:nas.example.com -hostname:example.com]
+
+> ip:192.0.2.1 net:198.51.100.0/24
+  warning 13-32 never_matches: Nothing can match both ip:192.0.2.1 and net:198.51.100.0/24, because they're about the same binding
+  = ip:192.0.2.1 net:198.51.100.0/24
+  binding[ip:192.0.2.1 net:198.51.100.0/24]
+
+> (port:22 -port:22) OR (port:22 -port:22)
+  warning 9-17 never_matches: Nothing can match both port:22 and -port:22, because they're about the same service
+  warning 31-39 never_matches: Nothing can match both port:22 and -port:22, because they're about the same service
+  = (port:22 -port:22) OR (port:22 -port:22)
+  service[port:22 -port:22]
+  service[port:22 -port:22]
+
+> vuln.epss:>0.5,<0.5
+  warning 0-19 never_matches: Nothing can match vuln.epss:>0.5,<0.5, because no number is in that range
+  = vuln.epss:>0.5,<0.5 vuln.suppressed:false
+  service[vulnerability[vuln.epss:>0.5,<0.5 vuln.suppressed:false*]]
+
+> vuln.cvss:>=9,<=9
+  = vuln.cvss:>=9,<=9 vuln.suppressed:false
+  service[vulnerability[vuln.cvss:>=9,<=9 vuln.suppressed:false*]]
+
+> vuln.cvss:>9,<=9
+  warning 0-16 never_matches: Nothing can match vuln.cvss:>9,<=9, because no number is in that range
+  = vuln.cvss:>9,<=9 vuln.suppressed:false
+  service[vulnerability[vuln.cvss:>9,<=9 vuln.suppressed:false*]]
+

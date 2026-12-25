@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" font-family="Arial, Helvetica, sans-serif">
+<rect width="1280" height="800" fill="#d9e4e8"/>
+<rect x="0" y="0" width="1280" height="800" fill="#d9e4e8" />
+<rect x="0" y="560" width="1280" height="240" fill="#b7cbd1" />
+<text x="640" y="200" font-size="44" fill="#24434c" font-weight="300" text-anchor="middle">Tamarind Station</text>
+<text x="640" y="240" font-size="20" fill="#24434c" font-weight="400" text-anchor="middle">tank</text>
+<rect x="460" y="290" width="360" height="240" fill="#ffffff" rx="6" opacity="0.92"/>
+<text x="490" y="325" font-size="15" fill="#555" font-weight="400" text-anchor="start">Account</text>
+<rect x="490" y="335" width="300" height="42" fill="#fff" stroke="#b5bcc4" rx="3"/>
+<text x="490" y="405" font-size="15" fill="#555" font-weight="400" text-anchor="start">Password</text>
+<rect x="490" y="415" width="300" height="42" fill="#fff" stroke="#b5bcc4" rx="3"/>
+<rect x="490" y="475" width="300" height="38" fill="#2b8a78" rx="19"/>
+<text x="640" y="500" font-size="16" fill="#fff" font-weight="700" text-anchor="middle">Sign in</text>
+</svg>

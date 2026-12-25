@@ -1,0 +1,61 @@
+# AppArmor profile for Panoptes train containers that run network-namespace tests.
+# Docker's docker-default template (github.com/moby/profiles, Apache-2.0), plus:
+#   - userns, so tests can create user namespaces on hosts that restrict them
+#     (kernel.apparmor_restrict_unprivileged_userns=1)
+#   - mounts of proc, sysfs and tmpfs, which the kernel only allows inside a user
+#     namespace the test owns
+# Load with: sudo apparmor_parser -r -W deploy/dev/apparmor-panoptes-netns
+abi <abi/4.0>,
+include <tunables/global>
+
+profile panoptes-netns flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+
+  userns,
+
+  network,
+  deny network ax25,
+  deny network ipx,
+  deny network appletalk,
+  deny network netrom,
+  deny network rose,
+  deny network econet,
+  deny network atmsvc,
+  deny network irda,
+  deny network wanpipe,
+  deny network isdn,
+  deny network caif,
+  deny network alg,
+  deny network vsock,
+  capability,
+  file,
+  umount,
+
+  deny @{PROC}/* w,
+  deny @{PROC}/{[^1-9/],[^1-9/][^0-9/],[^1-9s/][^0-9y/][^0-9s/],[^1-9/][^0-9/][^0-9/][^0-9/]*}/** w,
+  deny @{PROC}/sys/[^kn]** w,
+  deny @{PROC}/sys/kernel/{?,??,[^s][^h][^m]**} w,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+
+  mount fstype=proc,
+  mount fstype=sysfs,
+  mount fstype=tmpfs,
+
+  deny /sys/[^fc]*/** wklx,
+  deny /sys/f[^s]*/** wklx,
+  deny /sys/fs/[^c]*/** wklx,
+  deny /sys/fs/c[^g]*/** wklx,
+  deny /sys/fs/cg[^r]*/** wklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/devices/virtual/powercap/** rwklx,
+  deny /sys/kernel/security/** rwklx,
+
+  signal (receive) peer=unconfined,
+  signal (receive) peer=runc,
+  signal (receive) peer=crun,
+  signal (send,receive) peer=panoptes-netns,
+  signal (send,receive) peer=panoptes-netns//&unconfined,
+  ptrace (trace,tracedby,read,readby) peer=panoptes-netns,
+  ptrace (trace,tracedby,read,readby) peer=panoptes-netns//&unconfined,
+}

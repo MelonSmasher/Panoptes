@@ -1,0 +1,178 @@
+# Whether a device is a virtual machine, and on what. That's no type: a virtual firewall is a firewall. virtual is one of the
+# hypervisors in virtual.go, other if nobody knows which, or no for a computer that runs virtual machines itself.
+- id: address-of-a-guest
+  strength: likely
+  yields: true
+  why: Hypervisors give their guests addresses from a block of their own, and none of its addresses belongs to a network card. Containers can have such an address too.
+  if: {guest: "*"}
+  unless: {guest: hyper-v}
+  says: {virtual: $virtual}
+  yes:
+    - guest: vmware
+    - guest: proxmox
+  no:
+    - guest: hyper-v
+- id: address-of-a-hyper-v-guest
+  strength: likely
+  yields: true
+  why: Hyper-V gives its guests addresses from this block. But a Windows server that runs Hyper-V itself can have only such addresses as well, if its network cards are teamed.
+  if: {guest: hyper-v}
+  says: {virtual: $virtual}
+  yes:
+    - guest: hyper-v
+  no:
+    - guest: vmware
+- id: vmware-network-card
+  strength: certain
+  why: Only virtual machines on VMware have this network card.
+  if:
+    snmp: {interface: ["vmxnet*", "VMware PCI Ethernet Adapter", "VMware Accelerated AMD PCNet Adapter"]}
+  says: {virtual: vmware}
+  yes:
+    - snmp: {description: "Hardware: Intel64 - Software: Windows Version 10.0", interfaces: [Software Loopback Interface 1, vmxnet3 Ethernet Adapter]}
+    - snmp: {description: Linux attic 6.1.0-18-amd64 x86_64, interfaces: [lo, "VMware VMXNET3 Ethernet Controller"]}
+    - snmp: {interfaces: ["vmxnet3 Ethernet Adapter-QoS Packet Scheduler-0000"]}
+    - snmp: {interfaces: ["Device eth0 at 03:00.0 VMware - VMXNET3 Ethernet Controller"]}
+  no:
+    - snmp: {interfaces: ["VMware Virtual Ethernet Adapter for VMnet1", "Intel(R) Ethernet Connection I219-LM"]}
+- id: hyper-v-network-card
+  strength: certain
+  why: Only virtual machines on Hyper-V have this network card. The computer that they run on calls its own ones something else.
+  if:
+    snmp: {interface: Microsoft Hyper-V Network Adapter}
+  says: {virtual: hyper-v}
+  yes:
+    - snmp: {interfaces: [Microsoft Hyper-V Network Adapter]}
+  no:
+    - snmp: {interfaces: [Hyper-V Virtual Ethernet Adapter, Hyper-V Virtual Switch Extension Adapter]}
+- id: xen-network-card
+  strength: certain
+  why: Only virtual machines on Xen have this network card.
+  if:
+    snmp: {interface: [XenServer PV Network Device, Citrix PV Network Adapter, XCP-ng PV Network Device, Xen Net Device Driver]}
+  says: {virtual: xen}
+  yes:
+    - snmp: {interfaces: ["XenServer PV Network Device #0"]}
+- id: virtio-network-card
+  strength: certain
+  why: Only virtual machines have this network card, but several hypervisors offer it.
+  if:
+    snmp: {interface: [VirtIO Ethernet Adapter, Virtio network device, Virtio 1.0 network device, "Red Hat, Inc Device 0001", "Red Hat, Inc. Device 0001"]}
+  says: {virtual: other}
+  yes:
+    - snmp: {interfaces: [Red Hat VirtIO Ethernet Adapter]}
+    - snmp: {interfaces: ["Red Hat, Inc. Virtio network device"]}
+    - snmp: {interfaces: ["Red Hat, Inc Device 0001"]}
+- id: kernel-for-guests
+  strength: strong
+  why: This kernel of a Linux distribution is only made for virtual machines, and lacks the drivers for real hardware.
+  if:
+    snmp: {description: ["Linux {_:*} {_:*.*-kvm} #", "Linux {_:*} {_:*.*-cloud-amd64} #", "Linux {_:*} {_:*.*-cloud-arm64} #"]}
+  says: {virtual: other}
+  yes:
+    - snmp: {description: "Linux attic 5.15.0-1034-kvm #39-Ubuntu SMP Wed May 10 12:00:00 UTC 2028 x86_64"}
+    - snmp: {description: "Linux attic 6.1.0-18-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64"}
+  no:
+    - snmp: {description: "Linux web-kvm 5.15.0-91-generic #101-Ubuntu SMP x86_64"}
+    - snmp: {description: "Linux cloud-amd64 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64"}
+- id: appliance-for-guests
+  strength: certain
+  why: Its maker sells this as a virtual machine only.
+  if:
+    snmp: {description: [RouterOS CHR, CSR1000V, C8000V, vEOS, vEOS-lab, Adaptive Security Virtual Appliance]}
+  says: {virtual: other}
+  yes:
+    - snmp: {description: RouterOS CHR}
+    - snmp: {description: "Cisco IOS Software, CSR1000V Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 16.9.1"}
+  no:
+    - snmp: {description: RouterOS x86}
+- id: appliance-for-guests-by-model
+  strength: certain
+  why: Its maker sells this model as a virtual machine only.
+  if:
+    snmp: {model: [vEOS, vEOS-lab, CSR1000V, C8000V, "ASAv*", vSRX, vMX, PA-VM, "FortiGate-VM*"]}
+  says: {virtual: other}
+  yes:
+    - units: [{model: FortiGate-VM64}]
+    - units: [{model: CSR1000V}]
+  no:
+    - units: [{model: FortiGate-60F}]
+- id: mac-in-a-virtual-machine
+  strength: certain
+  why: macOS says this model in a virtual machine. Servers pretend to be a Mac there, but never such a one.
+  if:
+    mdns: {service: _device-info._tcp, text: {model: ["VMware*"]}}
+  says: {virtual: vmware}
+  yes:
+    - mdns: [{service: _device-info._tcp, name: Attic, txt: {model: "VMware7,1"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: Attic, txt: {model: MacSamba}}]
+- id: mac-in-parallels
+  strength: certain
+  why: macOS says this model in a virtual machine of Parallels.
+  if:
+    mdns: {service: _device-info._tcp, text: {model: "Parallels*"}}
+  says: {virtual: parallels}
+  yes:
+    - mdns: [{service: _device-info._tcp, name: Attic, txt: {model: "Parallels18,1"}}]
+- id: mac-in-another-virtual-machine
+  strength: certain
+  why: macOS says this model in a virtual machine, with a version. Without one, somebody has given a server that name.
+  if:
+    mdns: {service: _device-info._tcp, text: {model: "VirtualMac*,*"}}
+  says: {virtual: other}
+  yes:
+    - mdns: [{service: _device-info._tcp, name: Attic, txt: {model: "VirtualMac2,1"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: Attic, txt: {model: VirtualMac}}]
+# What says that a device runs virtual machines itself. ESXi's and Proxmox VE's own words over SNMP are in gear.yaml, and
+# virtual.go goes by the system.
+- id: runs-virtual-machines-page
+  strength: strong
+  why: The page of a hypervisor, on its own port and from its own server. A page that another server passes on is somebody else's.
+  if:
+    service: {port: [443, 8006], title: [Proxmox Virtual Environment, ID_EESX_Welcome, VMware ESXi]}
+  unless:
+    service: {title: [Proxmox Virtual Environment, ID_EESX_Welcome, VMware ESXi], server: [nginx, openresty, Caddy, Apache, Traefik, HAProxy, envoy, Microsoft-IIS, lighttpd, cloudflare]}
+  says: {virtual: "no"}
+  yes:
+    - services: [{port: 8006, title: pve - Proxmox Virtual Environment, server: pve-api-daemon/3.0}]
+    - services: [{port: 443, title: '" + ID_EESX_Welcome + "'}]
+  no:
+    - services: [{port: 8007, title: Proxmox Backup Server}]
+    - services: [{port: 443, title: pve - Proxmox Virtual Environment, server: nginx/1.24.0}]
+    - services: [{port: 3001, title: VMware ESXi is down}]
+- id: runs-virtual-machines-service
+  strength: strong
+  why: ESXi's console service, which VMware Workstation has as well.
+  if:
+    service: {text: VMware Authentication Daemon}
+  says: {virtual: "no"}
+  yes:
+    - services: [{port: 902, data: 220 VMware Authentication Daemon Version 1.10}]
+- id: runs-hyper-v
+  strength: strong
+  why: Windows has these network cards if it runs Hyper-V itself. A virtual machine can do that too, but then it has the network card of one as well.
+  if:
+    snmp: {interface: [Hyper-V Virtual Ethernet Adapter, Hyper-V Virtual Switch Extension Adapter]}
+  says: {virtual: "no"}
+  yes:
+    - snmp: {interfaces: ["Hyper-V Virtual Ethernet Adapter #2"]}
+  no:
+    - snmp: {interfaces: [Microsoft Hyper-V Network Adapter]}
+- id: kernel-of-proxmox
+  strength: certain
+  why: The kernel of Proxmox VE. A container there has it too, and that's no virtual machine either.
+  if:
+    snmp: {description: "Linux {_:*} {_:*.*-pve} #"}
+  says: {virtual: "no"}
+  yes:
+    - snmp: {description: "Linux attic 6.8.12-4-pve #1 SMP PREEMPT_DYNAMIC PMX 6.8.12-4 x86_64"}
+- id: runs-virtual-machines-neighbor
+  strength: certain
+  why: ESXi introduces itself like this to the switch that it's plugged into.
+  if:
+    lldp: {description: ["VMware ESX", "VMware ESXi"]}
+  says: {virtual: "no"}
+  yes:
+    - lldp: {description: VMware ESX Releasebuild-12345678}

@@ -1,0 +1,338 @@
+syntax = "proto3";
+
+// What an eye should do, and how it gets to know it. The conventions for addresses, optional
+// fields and enums are those of panoptes/envelope/v1/envelope.proto.
+package panoptes.enroll.v1;
+
+import "google/protobuf/duration.proto";
+import "panoptes/envelope/v1/network.proto";
+import "panoptes/envelope/v1/passive.proto";
+import "panoptes/envelope/v1/snapshot.proto";
+
+// SealedEyeConfig is an eye's config as the bucket eye-config holds it, under the key
+// <org>.<eye>.
+//
+// The version is in the open so that everyone can tell which of two is newer. Nothing vouches
+// for it, though. An eye goes by the version inside, and rejects a message where they differ.
+message SealedEyeConfig {
+  // Goes up with every config that's written for this eye. Never zero.
+  uint64 version = 1;
+  // An EyeConfig in two layers, each with a label in front of what it holds. The outer one is
+  // sealed with the api's curve key to the eye's (xkv1, the format of the nkeys library), and
+  // proves who wrote it. The inner one is NaCl's anonymous sealed box to the eye's curve key, and
+  // only the eye can open that.
+  bytes sealed = 2;
+}
+
+// EyeConfig is everything that an eye has been told to do.
+//
+// An eye that finds a field here which it doesn't know ignores it, so a new kind of work does
+// nothing until the eye has been upgraded.
+message EyeConfig {
+  // The same as outside.
+  uint64 version = 1;
+  // Who it's for. An eye rejects a config for anyone else.
+  string org_id = 2;
+  string eye_id = 3;
+  // Where the eye is. It's part of the subject that observations are published on.
+  string site_id = 4;
+  // What to scan. Empty means nothing.
+  repeated Range ranges = 5;
+  // What to leave alone, whatever the ranges say. It's checked before every action.
+  repeated Exclusion exclusions = 6;
+  // How to collect on the interfaces that attached ranges are on. An interface without an entry
+  // gets the defaults of everything in it.
+  repeated Interface interfaces = 7;
+  // Public address space that belongs to the organization. Routed ranges can be in it, as well
+  // as in private and shared address space.
+  repeated panoptes.envelope.v1.IpPrefix owned_space = 8;
+  // The most packets a second that the IP sweeps of all routed ranges send together. Zero means
+  // the eye's default, 1000.
+  uint32 routed_packets_per_second = 9;
+  // The switches, routers and access points that this eye reads over SNMP. No other eye has
+  // them.
+  repeated InfrastructureDevice infrastructure_devices = 10;
+  // Where to ask who answers in SNMPv3, by METHOD_ENGINE_DISCOVERY. Unlike the other methods, it never runs by
+  // itself: only in these networks. Empty means nowhere.
+  repeated EngineDiscovery engine_discoveries = 11;
+  // Only for an approved eye, separate from infrastructure devices.
+  repeated SingleDevice single_devices = 12;
+}
+
+// EngineDiscovery is a network in which every address may be asked for its SNMPv3 engine. Nobody's credentials are
+// in the question. The exclusions hold for it, like for everything else.
+message EngineDiscovery {
+  // What snapshots call it, as their target's range_id. Never empty, and never a range's.
+  string discovery_id = 1;
+  string site_id = 2;
+  string address_space_id = 3;
+  // IPv4, and no larger than a /16.
+  panoptes.envelope.v1.IpPrefix prefix = 4;
+  // From the start of one run to the start of the next. Unset means a day.
+  google.protobuf.Duration interval = 5;
+  // Single addresses in it that are asked right away, besides the runs. Unset: none. An eye from before this ignores it,
+  // and asks them on its next run.
+  EngineLook look = 6;
+  // Addresses in it that are never asked, neither in a run nor in a look, like those in the exclusions: another address
+  // of the same device is excluded, and that means the device. Other methods go there as before. An eye from before this
+  // ignores it, and goes on asking them.
+  repeated bytes left_alone_ips = 7;
+}
+
+// EngineLook has some addresses of a network asked at once for their SNMPv3 engine: somebody new, or gear that hasn't
+// been read for a while. It's the same question as in a run of the whole network, at the same pace for both together,
+// and with the same exclusions. The eye reports it with an AddressesTarget.
+//
+// The eye does each look once, also over a restart, and however many configs still have it. If it's cut short, it asks
+// the rest later. The server decides whether an address is asked again, and that's another look.
+message EngineLook {
+  // Never empty, and never used twice.
+  string look_id = 1;
+  // IPv4, and in the network. The eye leaves out any others.
+  repeated bytes ips = 2;
+}
+
+// Schedule is when the eye runs a method on a range or an interface.
+//
+// A method without an entry runs at its default interval, so a config from before a method
+// existed doesn't turn it off. These are the defaults:
+//   - 30 minutes for METHOD_ARP_SWEEP, METHOD_IP_SWEEP and METHOD_IPV6_PROBE
+//   - 5 minutes for METHOD_ARP_REFRESH and METHOD_NEIGHBOR_TABLE
+//   - a day for METHOD_REVERSE_DNS
+//   - 5 minutes for METHOD_SNMP_FDB and METHOD_SNMP_NEIGHBORS, 15 minutes for
+//     METHOD_SNMP_INTERFACES, METHOD_SNMP_LLDP and METHOD_SNMP_CDP, and an hour for
+//     METHOD_SNMP_SYSTEM and METHOD_SNMP_ADDRESSES. The eye runs them less often on a device
+//     that's slow, and METHOD_SNMP_FDB on one that remembers for longer. METHOD_SNMP_EDP runs as often as
+//     METHOD_SNMP_LLDP, is off where that's off, and never has a schedule of its own.
+message Schedule {
+  panoptes.envelope.v1.Method method = 1;
+  // From the start of one run to the start of the next. If a run takes longer, the next one
+  // starts when it's over. Unset means the default.
+  //
+  // For METHOD_REVERSE_DNS, it's how long a name is good for. Addresses that are new are looked
+  // up after every sweep, whatever this says.
+  google.protobuf.Duration interval = 2;
+  // The method doesn't run here at all.
+  bool off = 3;
+}
+
+// Interface is one of the interfaces of the eye's host.
+message Interface {
+  // Never empty.
+  string name = 1;
+  // The address space of every range that's on it. Never empty.
+  string address_space_id = 2;
+  // For METHOD_IPV6_PROBE, METHOD_NEIGHBOR_TABLE and METHOD_REVERSE_DNS. The last one is about
+  // the addresses found here that are in no range.
+  repeated Schedule schedules = 3;
+  // What to listen for. Unset means everything that the eye can, at the default interval.
+  Listening listening = 4;
+}
+
+// Listening is what an eye hears on an interface, and the light queries that make hosts talk.
+message Listening {
+  // Empty means nothing. LLDP and CDP frames have no VLAN tag, so on a VLAN interface, the eye
+  // listens for those on the port below it.
+  repeated panoptes.envelope.v1.PassiveProtocol protocols = 1;
+  // How often to ask for mDNS services, UPnP devices and NetBIOS names, for those of them that
+  // it listens for. Unset means the default, 15 minutes.
+  google.protobuf.Duration ask_interval = 2;
+  // It never asks, and only listens.
+  bool quiet = 3;
+}
+
+// Range is a network that the eye scans.
+message Range {
+  string range_id = 1;
+  // Devices found here belong to this site and this address space, which needn't be the
+  // eye's own.
+  string site_id = 2;
+  string address_space_id = 3;
+  panoptes.envelope.v1.IpPrefix prefix = 4;
+
+  // How the eye gets there. An eye skips a range if this is unset, which is how a kind it
+  // doesn't know looks, and reports that.
+  oneof reach {
+    // On one of the host's own interfaces, so it's swept with ARP.
+    AttachedRange attached = 5;
+    // Through the host's routing table, so it's swept with IP probes. Always IPv4.
+    RoutedRange routed = 6;
+  }
+
+  // For METHOD_ARP_SWEEP and METHOD_ARP_REFRESH if it's attached, METHOD_IP_SWEEP if it's
+  // routed, and METHOD_REVERSE_DNS.
+  repeated Schedule schedules = 7;
+  // The most packets a second that one run sends to this range. Zero means that only the limit
+  // that it shares with others counts.
+  uint32 packets_per_second = 8;
+  // The DNS servers that know the names of its addresses. Empty means the host's own.
+  repeated bytes resolver_ips = 9;
+}
+
+message AttachedRange {
+  // The name of the interface on the host. Never empty.
+  string interface = 1;
+}
+
+message RoutedRange {
+  // A known host in or before the range. A sweep only counts if it answers. Always set.
+  bytes anchor_ip = 1;
+  // The TCP ports to try, in this order, on an address that doesn't answer an echo request.
+  // Empty means the eye's default list, unless no_tcp is set.
+  repeated uint32 tcp_ports = 2;
+  // Echo requests are all that it sends.
+  bool no_tcp = 3;
+}
+
+// Exclusion is a network that nobody may touch.
+message Exclusion {
+  // Unset: in every address space.
+  optional string address_space_id = 1;
+  panoptes.envelope.v1.IpPrefix prefix = 2;
+}
+
+// AppliedEyeConfig is how an eye says, in its heartbeats, which config it runs. The api
+// compares it with the newest one it wrote.
+message AppliedEyeConfig {
+  // Never zero. An eye that has no config yet doesn't send this message.
+  uint64 version = 1;
+  // SHA-256 of the SealedEyeConfig exactly as it came out of the bucket. The same version with
+  // another hash means that the database has been restored since.
+  bytes sha256 = 2;
+}
+
+// InfrastructureDevice is a switch, a router or an access point that the eye reads over SNMP.
+// It only ever reads.
+message InfrastructureDevice {
+  // What snapshots call it, in DeviceTarget. Never empty.
+  string infrastructure_device_id = 1;
+  // Where its SNMP agent is. Always set. The exclusions hold for it too.
+  bytes ip = 2;
+  // Zero means 161.
+  uint32 port = 3;
+  // Unset if they're pending or withheld, or if the server has lost them, for example because its key for
+  // secrets has changed. An eye doesn't read the device then, and says so in its heartbeats.
+  SnmpCredentials credentials = 4;
+  SnmpProfile profile = 5;
+  // The routing tables that it keeps apart from its global one, for METHOD_SNMP_NEIGHBORS and
+  // METHOD_SNMP_ADDRESSES.
+  repeated SnmpVrf vrfs = 6;
+  // For the METHOD_SNMP_* methods. The least interval is a minute.
+  repeated Schedule schedules = 7;
+  // The address space that ip is in, which decides about exclusions. Never empty.
+  string address_space_id = 8;
+  // The credentials come with a later config, once the server has its key for them again.
+  bool credentials_pending = 9;
+  // The server keeps the credentials back, because no administrator has let in the key that this
+  // config is for. That lasts until the eye enrolls with a token that was made for it.
+  bool credentials_withheld = 10;
+  // The SNMPv3 engine that the credentials are for. If another one answers, nothing that's signed goes there, and
+  // the eye reports SNAPSHOT_ERROR_CODE_OTHER_DEVICE. Unset: whichever engine answers first in a session.
+  bytes engine_id = 11;
+  // The device that may have the credentials, for SNMPv2c, where whoever is at the address can read them. The eye
+  // asks on the device's network who has the address right before it sends, and sends nothing if anybody else does,
+  // or nobody. So it doesn't read a device that its host isn't attached to a network with. Unset: it doesn't ask.
+  bytes only_mac = 12;
+  // Why the server keeps the credentials back for now, in a sentence for people without a period at the end, such as
+  // that two devices have the address. They come with a later config once that's over. Empty: it doesn't, or it's
+  // credentials_withheld.
+  string withheld_because = 13;
+  // All approved MAC addresses for SNMPv2c (up to 8, for stacks and failover pairs). When non-empty, only_mac holds
+  // the first one for older eyes, and the eye checks that every answering MAC at the address is in this list.
+  repeated bytes only_macs = 14;
+  // Nobody knows yet which device this is, or whether it takes the credentials. The eye reads what it is, its interfaces
+  // and its addresses once, and then leaves it alone until a config has it otherwise. If it refuses the credentials or
+  // another engine answers, it isn't asked again. infrastructure_device_id is the ID of this try, and there's never been a
+  // device with it.
+  bool first_look = 15;
+}
+
+// SnmpProfile says in which tables a device keeps things.
+enum SnmpProfile {
+  SNMP_PROFILE_UNSPECIFIED = 0;
+  // The eye finds out by itself. It does the same with a profile that it doesn't know.
+  SNMP_PROFILE_AUTO = 1;
+  // Only the standard MIBs.
+  SNMP_PROFILE_STANDARD = 2;
+  // Cisco Catalyst switches, with IOS or IOS-XE.
+  SNMP_PROFILE_CISCO_IOS = 3;
+  // Extreme switches with EXOS, or Switch Engine.
+  SNMP_PROFILE_EXTREME_EXOS = 4;
+}
+
+// SnmpCredentials are secrets. They're sealed along with the rest of the config, and nothing
+// may log a config or put it into an error.
+message SnmpCredentials {
+  // An eye that finds this unset doesn't know the kind, and has to be upgraded.
+  oneof kind {
+    // SNMPv3.
+    SnmpUser user = 1;
+    // SNMPv2c. Anyone who can see the traffic can read it.
+    SnmpCommunity community = 2;
+  }
+}
+
+message SnmpUser {
+  // Never empty.
+  string name = 1;
+  SnmpAuthProtocol auth_protocol = 2;
+  string auth_passphrase = 3 [debug_redact = true];
+  SnmpPrivProtocol priv_protocol = 4;
+  // Empty for SNMP_PRIV_PROTOCOL_NONE.
+  string priv_passphrase = 5 [debug_redact = true];
+}
+
+message SnmpCommunity {
+  string community = 1 [debug_redact = true];
+}
+
+enum SnmpAuthProtocol {
+  SNMP_AUTH_PROTOCOL_UNSPECIFIED = 0;
+  SNMP_AUTH_PROTOCOL_MD5 = 1;
+  SNMP_AUTH_PROTOCOL_SHA1 = 2;
+  SNMP_AUTH_PROTOCOL_SHA224 = 3;
+  SNMP_AUTH_PROTOCOL_SHA256 = 4;
+  SNMP_AUTH_PROTOCOL_SHA384 = 5;
+  SNMP_AUTH_PROTOCOL_SHA512 = 6;
+}
+
+// No standard says how to make the longer AES keys from a passphrase. The ones that end in
+// CISCO do it like Cisco's devices, and most others do too.
+enum SnmpPrivProtocol {
+  SNMP_PRIV_PROTOCOL_UNSPECIFIED = 0;
+  // Messages aren't encrypted. They're still authenticated.
+  SNMP_PRIV_PROTOCOL_NONE = 1;
+  SNMP_PRIV_PROTOCOL_DES = 2;
+  SNMP_PRIV_PROTOCOL_AES128 = 3;
+  SNMP_PRIV_PROTOCOL_AES192 = 4;
+  SNMP_PRIV_PROTOCOL_AES256 = 5;
+  SNMP_PRIV_PROTOCOL_AES192_CISCO = 6;
+  SNMP_PRIV_PROTOCOL_AES256_CISCO = 7;
+}
+
+// SnmpVrf is a routing table that a device shows in an SNMP context of its own.
+message SnmpVrf {
+  // Its name on the device, as snapshots have it. Never empty.
+  string name = 1;
+  // The context's name. Empty means the same as the VRF's.
+  string context = 2;
+  // For SNMPv2c, the community string that the device ties to the context. Empty means the
+  // device's own, with @ and the context's name after it.
+  string community = 3 [debug_redact = true];
+}
+
+message SingleDevice {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PRINTER = 1;
+    KIND_UPS = 2;
+    KIND_STORAGE = 3;
+  }
+
+  panoptes.envelope.v1.SingleTarget target = 1;
+  Kind kind = 2;
+  SnmpCredentials credentials = 3;
+  bytes engine_id = 4;
+  bytes only_mac = 5;
+  uint32 interval_seconds = 6;
+}

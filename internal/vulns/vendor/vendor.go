@@ -1,0 +1,502 @@
+// Package vendor reads what the makers of software, and others who give out CVE IDs, say about
+// the versions that a CVE affects. The NVD passes that on, long before it has looked into the CVE
+// itself, and for most of the new ones that's all there is.
+//
+// Nobody checks these statements. Names are whatever somebody typed, and so are many versions. So
+// this only takes what can't mean anything else, and leaves out the rest: a vulnerability that's
+// missed is no worse than before, and one that's made up is. What it takes comes out in the form of
+// the NVD's own criteria, for package match.
+package vendor
+
+import (
+	"cmp"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
+)
+
+// Statement is what somebody says about one product. The names of the fields are those of the CVE
+// program's records.
+type Statement struct {
+	Vendor  string `json:"vendor"`
+	Product string `json:"product"`
+	// Package is what some give instead of a product.
+	Package       string    `json:"packageName"`
+	DefaultStatus string    `json:"defaultStatus"`
+	Platforms     []string  `json:"platforms"`
+	Modules       []string  `json:"modules"`
+	Versions      []Version `json:"versions"`
+}
+
+// Version is one version, or a range that starts with it.
+type Version struct {
+	Version         string `json:"version"`
+	Status          string `json:"status"`
+	Type            string `json:"versionType"`
+	LessThan        string `json:"lessThan"`
+	LessThanOrEqual string `json:"lessThanOrEqual"`
+	Changes         []struct {
+		At     string `json:"at"`
+		Status string `json:"status"`
+	} `json:"changes"`
+}
+
+const (
+	// maxVersions is how many versions a statement can list. Longer ones are about builds.
+	maxVersions = 200
+	maxLength   = 60 // of a version
+)
+
+// Read returns the criteria that the statements come to. The first ones about a product count if
+// several say the same.
+func Read(statements []Statement) []match.Configuration {
+	var out []match.Configuration
+	about := []cpe.Product{} // each of out
+	unclear := map[cpe.Product]bool{}
+	for _, s := range statements {
+		if s.Product == "" && s.Vendor == "" {
+			s.Vendor, s.Product = "n/a", s.Package
+		}
+		p, ok := Product(s.Vendor, s.Product)
+		if !ok {
+			continue
+		}
+		if len(s.Versions) == 0 || len(s.Versions) > maxVersions {
+			unclear[p] = unclear[p] || len(s.Versions) > 0 || strings.EqualFold(s.DefaultStatus, "affected")
+			continue
+		}
+		criteria, clear, closed := s.criteria(p)
+		unclear[p] = unclear[p] || !clear
+		if len(criteria) == 0 {
+			continue
+		}
+		c := match.Configuration{Nodes: []match.Node{{Operator: "OR", Criteria: criteria}}, Closed: closed}
+		if on := s.systems(); len(on) > 0 {
+			c.Operator = "AND"
+			c.Nodes = append(c.Nodes, match.Node{Operator: "OR", Criteria: on})
+		}
+		out, about = append(out, c), append(about, p)
+	}
+	for i, p := range about {
+		// One statement says that no others are affected. Another one may be about just those.
+		out[i].Closed = out[i].Closed && !unclear[p]
+	}
+	return out
+}
+
+// span is a range of versions. A bound that's empty doesn't limit anything.
+type span struct {
+	from, to string
+	toOpen   bool // to isn't in it
+	fromOpen bool
+	// unclear says that a branch in there was repaired earlier.
+	unclear bool
+	// whole says that it's a whole branch.
+	whole bool
+	// edition is the NVD's word for the line of versions that it's about, if there are several.
+	edition string
+}
+
+// criteria returns the versions that are affected, or nothing if it isn't clear which. clear says that
+// these are all that the statement names, and closed that no others are affected.
+func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, closed bool) {
+	clear, closed = true, strings.EqualFold(s.DefaultStatus, "unaffected")
+	var affected, fine []span
+	for _, v := range s.Versions {
+		spans, ok := v.spans(p)
+		if ok && !s.structured() && v.Type == "" && len(spans) == 1 && spans[0].from == spans[0].to && strings.EqualFold(v.Status, "affected") {
+			// Many who only list versions list those that repaired it.
+			spans, ok = nil, false
+		}
+		switch {
+		case strings.EqualFold(v.Status, "affected"):
+			// If it can't be read, the others still say something.
+			affected = append(affected, spans...)
+			clear = clear && ok
+		case strings.EqualFold(v.Status, "unaffected"):
+			if !ok {
+				return nil, false, false // it might be an exception to one of the others
+			}
+			fine = append(fine, spans...)
+		default:
+			closed = false
+		}
+	}
+	if len(affected) == 0 && strings.EqualFold(s.DefaultStatus, "affected") && len(fine) == 1 && fine[0].from != "" && fine[0].to == "" && !fine[0].fromOpen {
+		// Everything is, up to the version that repaired it.
+		affected = []span{{to: fine[0].from, toOpen: true}}
+		fine = nil
+	}
+	for _, a := range affected {
+		if a.to == "" && a.from == "" || slices.ContainsFunc(fine, func(f span) bool { return overlap(p, a, f) }) {
+			return nil, false, false
+		}
+	}
+
+	for _, a := range lines(p, affected) {
+		c := match.Criterion{Vulnerable: true, Criteria: cpe.Name{Part: "a", Vendor: p.Vendor, Product: p.Name, SoftwareEdition: a.edition}.String()}
+		if a.fromOpen {
+			c.StartExcluding = a.from
+		} else {
+			c.StartIncluding = a.from
+		}
+		if a.toOpen {
+			c.EndExcluding = a.to
+		} else {
+			c.EndIncluding = a.to
+		}
+		switch {
+		case a.to == "":
+			c.Caveat = match.Unrepaired
+		case a.unclear:
+			c.Caveat = match.Branches
+		}
+		if s.oddModule() || s.oddPlatform() {
+			c.Caveat = match.Conditional
+		}
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out, clear, clear && closed && len(out) > 0
+}
+
+// structured reports whether somebody has filled in the statement with care. Only the newer form of
+// the records asks for this, and what's older was often typed in as one text.
+func (s *Statement) structured() bool { return strings.EqualFold(s.DefaultStatus, "unaffected") }
+
+// lines takes ranges apart that others end in, or that cover several branches. Jenkins has two lines that
+// have nothing to do with each other: one with a new version each week, such as 2.441, and one that's
+// supported for longer, such as 2.426.2. BIND has versions for customers, such as 9.18.50-S1.
+func lines(p cpe.Product, list []span) []span {
+	var special func(version string) bool
+	var edition string
+	switch p {
+	case jenkins:
+		edition, special = "lts", func(version string) bool { return strings.Count(version, ".") > 1 }
+	case bind:
+		edition, special = "supported_preview", preview.MatchString
+	default:
+		return split(p, list, p.OneLine())
+	}
+	var ordinary, others []span
+	for _, a := range list {
+		if special(cmp.Or(a.to, a.from)) {
+			a.edition = edition
+			others = append(others, a)
+		} else {
+			a.edition = cpe.NA
+			ordinary = append(ordinary, a)
+		}
+	}
+	return append(split(p, ordinary, p == jenkins), split(p, others, false)...)
+}
+
+var (
+	jenkins = cpe.Product{Vendor: "jenkins", Name: "jenkins"}
+	bind    = cpe.Product{Vendor: "isc", Name: "bind"}
+	preview = regexp.MustCompile(`-s\d`)
+)
+
+// split takes ranges apart that others end in. "Before 2.5.14" and "before 2.6.11" are about two
+// branches: what's between them may be in the second one, or a repaired version of the first.
+func split(p cpe.Product, list []span, oneLine bool) []span {
+	at := func(s string) cpe.Version { return cpe.ParseVersion(p, s) }
+	var out []span
+	for _, a := range list {
+		first := "" // the earliest end of another range that's within this one
+		for _, b := range list {
+			if b.to == "" || a.from != "" && at(b.to).Compare(at(a.from)) <= 0 || a.to != "" && at(b.to).Compare(at(a.to)) >= 0 {
+				continue
+			}
+			if first == "" || at(b.to).Compare(at(first)) < 0 {
+				first = b.to
+			}
+		}
+		if first == "" {
+			out = append(out, a)
+			continue
+		}
+		out = append(out, span{from: a.from, fromOpen: a.fromOpen, to: first, toOpen: true, edition: a.edition})
+		if a.to != "" { // without an end, it only says where all of it began
+			// The first version of the rest is the one that repaired the other. In one line, that's no repair of this.
+			out = append(out, span{from: first, fromOpen: !oneLine, to: a.to, toOpen: a.toOpen, unclear: true, edition: a.edition})
+		}
+	}
+	if oneLine {
+		for i := range out {
+			out[i].unclear = false
+		}
+		return out
+	}
+	// The end of a range is a repair in its own branch. Whoever gives no start, or only one range, or one that
+	// others end in, may not know that older branches were repaired as well.
+	var clear []span
+	for _, a := range out {
+		if a.to == "" || a.from == a.to || a.whole || a.from != "" && !a.unclear && len(out) > 1 {
+			clear = append(clear, a)
+			continue
+		}
+		branch := p.Branch(a.to)
+		switch {
+		case branch != "" && a.from != "" && at(a.from).Compare(at(branch)) >= 0 && !a.unclear:
+			clear = append(clear, a) // all of it is in one branch
+		case branch == "" || at(branch).Compare(at(a.to)) >= 0 || a.from != "" && at(a.from).Compare(at(branch)) >= 0:
+			a.unclear = true // the repair started a new one, or came after an earlier one
+			clear = append(clear, a)
+		default:
+			clear = append(clear, span{from: a.from, fromOpen: a.fromOpen, to: branch, toOpen: true, unclear: true, edition: a.edition}, span{from: branch, to: a.to, toOpen: a.toOpen, edition: a.edition})
+		}
+	}
+	return clear
+}
+
+func overlap(p cpe.Product, a, b span) bool {
+	ends := func(a, b span) bool { // a ends before b starts
+		if a.to == "" || b.from == "" {
+			return false
+		}
+		c := cpe.ParseVersion(p, a.to).Compare(cpe.ParseVersion(p, b.from))
+		return c < 0 || c == 0 && (a.toOpen || b.fromOpen)
+	}
+	return !ends(a, b) && !ends(b, a)
+}
+
+var (
+	// number is a version that can be compared with others.
+	number = regexp.MustCompile(`^\d{1,9}(\.\d{1,9}){0,5}([-_.]?(p|rc|beta|alpha|b|a|pre|m|cr|sp|s)[-_.]?\d{0,4}|[a-z]{1,2})?$`)
+	// branch is every version that starts like that.
+	branch = regexp.MustCompile(`^(\d{1,9}(?:\.\d{1,9}){0,3})\.[x*]$`)
+	// limit is one end of a range in words of its own.
+	limit = regexp.MustCompile(`^(<=|>=|<|>|=)\s*(\S+)$`)
+)
+
+// plain returns a version that's nothing but one.
+func plain(s string) (string, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if len(s) > 1 && s[0] == 'v' {
+		s = s[1:]
+	}
+	return s, len(s) <= maxLength && number.MatchString(s)
+}
+
+// nothing are ways to say that a range has no start.
+func nothing(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "0", "0.0", "0.0.0", "*", "-", "unspecified", "n/a", "all", "any":
+		return true
+	}
+	return false
+}
+
+// spans returns the versions that one entry is about. ok is false if that isn't clear.
+func (v *Version) spans(p cpe.Product) (list []span, ok bool) {
+	switch strings.ToLower(v.Type) {
+	case "git", "date", "commit", "original_commit_for_fix":
+		return nil, false // those aren't what software calls its versions. Packages aren't either, but "rpm" often only means the way to sort them.
+	}
+	if v.LessThan == "" && v.LessThanOrEqual == "" {
+		return v.words(p)
+	}
+	if v.LessThan != "" && v.LessThanOrEqual != "" {
+		return nil, false
+	}
+	s := span{toOpen: v.LessThan != ""}
+	if !nothing(v.Version) {
+		if s.from, ok = plain(v.Version); !ok {
+			return nil, false
+		}
+	}
+	if to := v.LessThan + v.LessThanOrEqual; strings.TrimSpace(to) != "*" {
+		if s.to, ok = plain(to); !ok {
+			return nil, false
+		}
+	}
+	if len(v.Changes) > 0 {
+		return v.repairs(p, s)
+	}
+	return s.sane(p)
+}
+
+// repairs reads a range that changes on the way. If every change is a repair, each is for a branch of
+// its own: "repaired in 1.26.2 and in 1.27.1" means up to 1.26.2, and from 1.27 up to 1.27.1.
+func (v *Version) repairs(p cpe.Product, s span) ([]span, bool) {
+	at := func(s string) cpe.Version { return cpe.ParseVersion(p, s) }
+	var fixes []string
+	for _, c := range v.Changes {
+		fix, ok := plain(c.At)
+		if !ok || !strings.EqualFold(v.Status, "affected") || !strings.EqualFold(c.Status, "unaffected") ||
+			s.to != "" && at(fix).Compare(at(s.to)) > 0 {
+			return nil, false
+		}
+		fixes = append(fixes, fix)
+	}
+	slices.SortFunc(fixes, func(a, b string) int { return at(a).Compare(at(b)) })
+	var list []span
+	for i, fix := range fixes {
+		one := span{from: s.from, to: fix, toOpen: true}
+		if i > 0 {
+			one.from = p.Branch(fix)
+			if one.from == "" || at(one.from).Compare(at(fixes[i-1])) <= 0 {
+				return nil, false // two repairs in one branch
+			}
+			if at(one.from).Compare(at(fix)) >= 0 {
+				continue // it came with the first version of the branch
+			}
+		}
+		more, ok := one.sane(p)
+		if !ok {
+			return nil, false
+		}
+		list = append(list, more...)
+	}
+	return list, true
+}
+
+// words reads an entry that has all of it in one text: a version, a branch such as 2.4.x, or
+// limits such as ">= 1.2, < 1.3.5".
+func (v *Version) words(p cpe.Product) ([]span, bool) {
+	if len(v.Changes) > 0 || len(v.Version) > maxLength {
+		return nil, false
+	}
+	if one, ok := plain(v.Version); ok && !nothing(one) {
+		return []span{{from: one, to: one}}, true
+	}
+	if m := branch.FindStringSubmatch(strings.ToLower(strings.TrimSpace(v.Version))); m != nil {
+		return []span{{from: m[1], to: after(m[1]), toOpen: true, whole: true}}, true
+	}
+	var s span
+	for _, part := range strings.Split(v.Version, ",") {
+		m := limit.FindStringSubmatch(strings.TrimSpace(part))
+		if m == nil {
+			return nil, false
+		}
+		n, ok := plain(m[2])
+		if !ok {
+			return nil, false
+		}
+		switch {
+		case m[1] == "=" && s == span{}:
+			s = span{from: n, to: n}
+		case m[1][0] == '<' && s.to == "":
+			s.to, s.toOpen = n, m[1] == "<"
+		case m[1][0] == '>' && s.from == "":
+			s.from, s.fromOpen = n, m[1] == ">"
+		default:
+			return nil, false
+		}
+	}
+	if s.to == "" {
+		return nil, false // the end is most likely in an entry of its own
+	}
+	return s.sane(p)
+}
+
+// after returns the first version that isn't in a branch any more.
+func after(branch string) string {
+	parts := strings.Split(branch, ".")
+	last := []byte(parts[len(parts)-1])
+	i := len(last) - 1
+	for ; i >= 0 && last[i] == '9'; i-- {
+		last[i] = '0'
+	}
+	if i < 0 {
+		last = append([]byte{'1'}, last...)
+	} else {
+		last[i]++
+	}
+	parts[len(parts)-1] = string(last)
+	return strings.Join(parts, ".")
+}
+
+// sane returns the range, if it has something in it.
+func (s span) sane(p cpe.Product) ([]span, bool) {
+	if s.from != "" && s.to != "" {
+		if c := cpe.ParseVersion(p, s.from).Compare(cpe.ParseVersion(p, s.to)); c > 0 || c == 0 && (s.toOpen || s.fromOpen) {
+			return nil, false
+		}
+	}
+	return []span{s}, true
+}
+
+// systems are the names of operating systems that the matcher can check.
+var systems = map[string][]string{
+	"windows": {"microsoft:windows"},
+	"linux":   {"linux:linux_kernel"},
+	"macos":   {"apple:macos"},
+	"freebsd": {"freebsd:freebsd"},
+	"netbsd":  {"netbsd:netbsd"},
+	"openbsd": {"openbsd:openbsd"},
+	"unix":    {"linux:linux_kernel", "freebsd:freebsd", "netbsd:netbsd", "openbsd:openbsd", "apple:macos"},
+}
+
+var (
+	// anywhere are platforms that don't narrow anything down.
+	anywhere = []string{"", "all", "any", "n/a"}
+	// machines are kinds of processors. Nobody can tell from outside.
+	machines = []string{"x86", "x64", "x86_64", "64 bit", "32 bit", "arm", "arm64", "aarch64"}
+)
+
+// systems returns the operating systems that the statement is for, if it's only for some.
+func (s *Statement) systems() []match.Criterion {
+	var list []match.Criterion
+	for _, p := range s.Platforms {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if slices.Contains(machines, p) {
+			continue
+		}
+		on := systems[p]
+		if len(on) == 0 {
+			return nil
+		}
+		for _, name := range on {
+			c := match.Criterion{Criteria: "cpe:2.3:o:" + name + ":-:*:*:*:*:*:*:*"}
+			if !slices.Contains(list, c) {
+				list = append(list, c)
+			}
+		}
+	}
+	return list
+}
+
+// oddPlatform reports whether the statement is for something that can't be checked.
+func (s *Statement) oddPlatform() bool {
+	return slices.ContainsFunc(s.Platforms, func(p string) bool {
+		p = strings.ToLower(strings.TrimSpace(p))
+		return len(systems[p]) == 0 && !slices.Contains(anywhere, p) && !slices.Contains(machines, p)
+	})
+}
+
+// oddModule reports whether the statement is for a part that the software needn't have.
+func (s *Statement) oddModule() bool {
+	return slices.ContainsFunc(s.Modules, func(m string) bool { return !strings.HasSuffix(strings.ToLower(strings.TrimSpace(m)), "core_module") })
+}
+
+// clean is how names are compared: in lower case, without punctuation.
+func clean(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }), " ")
+}
+
+// Product returns the name that the NVD has for a product, if it's one of those that somebody has
+// looked at. See names.txt.
+func Product(vendor, product string) (cpe.Product, bool) {
+	p, ok := names[name{clean(vendor), clean(product)}]
+	return p, ok
+}
+
+// Products lists the products that there can be statements about.
+func Products() []cpe.Product {
+	var list []cpe.Product
+	for _, p := range names {
+		if !slices.Contains(list, p) {
+			list = append(list, p)
+		}
+	}
+	slices.SortFunc(list, func(a, b cpe.Product) int {
+		return cmp.Or(cmp.Compare(a.Vendor, b.Vendor), cmp.Compare(a.Name, b.Name))
+	})
+	return list
+}

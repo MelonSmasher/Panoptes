@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000G",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000039",
+      "method": "METHOD_IP_SWEEP",
+      "target": {
+        "range": {
+          "rangeId": "range-annex",
+          "addressSpaceId": "as-example",
+          "prefix": {
+            "networkIp": "xjNkAA==",
+            "length": 24
+          }
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true,
+      "ipSweepRun": {
+        "tcpPorts": [
+          22,
+          80,
+          443
+        ],
+        "pathCheck": {
+          "anchorIp": "xjNkAQ==",
+          "answeredAtStart": true,
+          "answeredAtEnd": true
+        },
+        "blanketResponder": true
+      }
+    },
+    "chunkCount": 1,
+    "ipSweep": {
+      "rows": [
+        {
+          "ip": "xjNkFA==",
+          "answer": "IP_SWEEP_ANSWER_TCP_CONNECTED",
+          "tcpPort": 80,
+          "answeredAt": "2026-01-15T10:00:01.200Z",
+          "roundTrip": "0.001s"
+        },
+        {
+          "ip": "xjNkFQ==",
+          "answer": "IP_SWEEP_ANSWER_TCP_CONNECTED",
+          "tcpPort": 80,
+          "answeredAt": "2026-01-15T10:00:01.201Z",
+          "roundTrip": "0.001s"
+        }
+      ]
+    }
+  }
+}

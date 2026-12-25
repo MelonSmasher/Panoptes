@@ -1,0 +1,8 @@
+# The kind of a device is one of a fixed list, in any case.
+@phase 6
+device.type:printer
+device:WEBCAM
+device.type:"voip phone"
+device.type:printer,"print server"
+-device.type:phone vendor:apple
+device.type:toaster

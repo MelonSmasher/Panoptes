@@ -1,0 +1,82 @@
+# NATS with JetStream, the message bus. The central services reach it on their own networks,
+# and eyes and workers through the management address. It only speaks TLS.
+services:
+  nats:
+    image: &image nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+    restart: unless-stopped
+    depends_on:
+      nats-volume: {condition: service_completed_successfully}
+      nats-disk: {condition: service_completed_successfully}
+      # It writes auth.conf before it's healthy.
+      nats-auth: {condition: service_healthy}
+    networks: [bus, central]
+    ports:
+      - target: 4222
+        published: "${PANOPTES_NATS_PORT:-4222}"
+        host_ip: ${PANOPTES_MGMT_ADDR:?run setup.sh first}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    # It takes less than 50 MB as a rule. But whoever is connected can send faster than it stores, and
+    # then what's waiting took up to 1 GB. With too little, it's killed, and everybody loses it.
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 512
+    environment:
+      GOMEMLIMIT: 1600MiB
+    volumes:
+      - nats:/data
+      - ./nats/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - ./nats/healthcheck.sh:/etc/nats/healthcheck.sh:ro
+      - ${PANOPTES_SECRETS_DIR:?run setup.sh first}/nats:/etc/nats/private:ro
+      - type: volume
+        source: nats-auth
+        target: /etc/nats/auth
+        read_only: true
+        volume: {subpath: server}
+    stop_grace_period: 30s
+    healthcheck:
+      # It also restarts NATS when that's what it takes: once there's room again on a full disk.
+      test: ["CMD", "sh", "/etc/nats/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 1s
+
+  # A new volume belongs to root, because the image has no /data to copy the owner from.
+  nats-volume:
+    image: *image
+    command: ["chown", "65532:65532", "/data"]
+    network_mode: none
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    volumes: ["nats:/data"]
+
+  # An empty directory next to the data, for the same reason as postgres-disk in postgres.yaml.
+  nats-disk:
+    image: *image
+    command: ["mkdir", "-p", "/data/.panoptes-disk"]
+    depends_on:
+      nats-volume: {condition: service_completed_successfully}
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    volumes: ["nats:/data"]
+
+volumes:
+  nats:

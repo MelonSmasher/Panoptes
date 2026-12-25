@@ -1,0 +1,587 @@
+# Applications that give themselves away on the page that a worker fetches from a web server anyway. Nothing is asked for
+# them. The first rule that fits a page counts, so one that's based on another comes before it.
+#
+# A rule:
+#   id, revision  the revision goes up when the rule reads something else than before
+#   name          what people call it
+#   about         application, component or device: whose version it is. An application's is never the device's.
+#   signs         one of them is enough, and everything in it has to fit. Prefer what somebody can't change in the
+#                 settings: many titles can be, and people write names of applications on pages of their own.
+#   version       where it is: the first place that has one. Without it, the page doesn't say.
+#   source        where the signs are from: the application's own page and in which versions, its source code, or its maker's documentation.
+#   yes, no       examples. All of them are tried whenever the rules are loaded.
+#
+# Places: title, html, generator, script (the address of a script, a style sheet or an icon), header, and icon (the number
+# that the filter http.favicon.hash has). All but icon are regular expressions in Go's syntax. A sign is looked for in the
+# first 64 KB of the page, and the version in the first 512 KB.
+format: 2
+rules:
+  - id: proxmox-ve
+    revision: 1
+    name: Proxmox VE
+    about: application
+    signs:
+      - script: '^/pve2/js/pvemanagerlib\.js'
+    version:
+      - script: '^/pve2/js/pvemanagerlib\.js\?ver=(\d+\.\d+(?:\.\d+)?)'
+    source: pve-manager, www/index.html.tpl
+    yes:
+      - title: pve - Proxmox Virtual Environment
+        html: <script type="text/javascript" src="/pve2/js/pvemanagerlib.js?ver=8.2.4-1719234567"></script>
+        version: 8.2.4
+    no:
+      - title: Proxmox Virtual Environment, how we installed it
+
+  - id: home-assistant
+    revision: 1
+    name: Home Assistant
+    about: application
+    signs:
+      - title: '^Home Assistant$'
+        script: '^/(static/icons/favicon|frontend_(latest|es5)/)'
+    source: its own page, 2026.12
+    yes:
+      - title: Home Assistant
+        html: <link rel="manifest" href="/manifest.json"><link rel="icon" href="/static/icons/favicon.ico"><link rel="modulepreload" href="/frontend_latest/onboarding.b059cb870cf22316.js">
+    no:
+      - title: Home Assistant
+        html: <p>My notes about it</p>
+
+  - id: jellyfin
+    revision: 1
+    name: Jellyfin
+    about: application
+    signs:
+      - html: '<meta [^>]{0,100}name="?application-name"?[^>]{0,100}content="?Jellyfin["/ >]'
+    source: its own page, 10.8 and 12.4
+    yes:
+      - title: Jellyfin
+        html: <html dir="ltr"><meta name="application-name" content="Jellyfin">
+    no:
+      - title: Jellyfin
+        html: <meta name="description" content="Jellyfin at home">
+
+  # Its title is the server's name, which its owner chooses.
+  - id: emby
+    revision: 1
+    name: Emby
+    about: application
+    signs:
+      - html: '<meta [^>]{0,100}property="?og:description"?[^>]{0,100}content="Energize your media\.'
+    version:
+      - html: '<html\b[^>]{0,200}\sdata-appversion="(\d+(?:\.\d+){2,3})"'
+    source: its own page, 4.7 and 4.10
+    yes:
+      - title: tank
+        html: <html lang="en" data-appversion="4.10.3.0"><meta property="og:description" content="Energize your media.">
+        version: 4.10.3.0
+      - title: tank
+        html: <html data-appversion="4.7.14.0" data-culture="en-us" lang="en" class="preload"><meta property="og:description" content="Energize your media.">
+        version: 4.7.14.0
+    no:
+      - title: tank
+        html: <html data-appversion="1.0.0"><p>Another one that counts its versions</p>
+
+  - id: plex
+    revision: 1
+    name: Plex Media Server
+    about: application
+    signs:
+      - header: {X-Plex-Protocol: '^\d'}
+    source: the same header that product goes by
+    yes:
+      - header: {X-Plex-Protocol: "1.0"}
+    no:
+      - title: Plex
+
+  # Once it's in use, its page is only called "Login". The icon is the same while it's being set up. 0.107 has another one
+  # than 1.0.
+  - id: adguard-home
+    revision: 1
+    name: AdGuard Home
+    about: application
+    signs:
+      - icon: [990409182, -635881733]
+        script: '(^|/)assets/favicon\.(ico|svg|png)$'
+    source: its own page, 0.107 and 1.0, both while it's being set up and after that
+    yes:
+      - title: Login
+        icon: 990409182
+        html: <link rel="icon" type="image/svg+xml" href="assets/favicon.svg"/><link rel="icon" type="image/x-icon" href="assets/favicon.ico"/><script src="login.a3afb635b103c9b81e11.js"></script>
+      - title: Login
+        icon: -635881733
+        html: <link rel="icon" type="image/png" href="assets/favicon.png"><script src="login.4e50026defbd40fa7e62.js"></script>
+    no:
+      - title: AdGuard Home
+        html: <a href="http://192.0.2.7/">The real one is here</a>
+      - title: Login
+        html: <link rel="icon" href="assets/favicon.ico">
+
+  - id: grafana
+    revision: 1
+    name: Grafana
+    about: application
+    signs:
+      - html: '\bgrafanaBootData\s*='
+    version:
+      - html: '"buildInfo":\{[^{}]{0,400}?"version":"(\d+\.\d+\.\d+[^"\s]{0,20})'
+    source: its own page, 9.5, 11.2 and 13.4
+    yes:
+      - title: Grafana
+        html: '<script>window.grafanaBootData = {"settings":{"buildInfo":{"hideVersion":false,"version":"13.4.1","versionString":"Grafana v13.4.1 (25306c3ca1)"}}}</script>'
+        version: 13.4.1
+      # Its owner can have it hidden.
+      - title: Weather
+        html: '<script>window.grafanaBootData = {"settings":{"buildInfo":{"hideVersion":true,"version":"","versionString":""}}}</script>'
+    no:
+      - title: Grafana
+        html: <p>Dashboards for beginners</p>
+
+  # Its title can be changed, with --web.page-title.
+  - id: prometheus
+    revision: 1
+    name: Prometheus
+    about: application
+    signs:
+      - html: '\bGLOBAL_CONSOLES_LINK\s*=[\s\S]{0,300}\bGLOBAL_AGENT_MODE\s*='
+    source: its own page, 2.53 and 3
+    yes:
+      - title: Lab metrics
+        html: "<script>\n  const GLOBAL_CONSOLES_LINK='';\n  const GLOBAL_AGENT_MODE='false';\n  const GLOBAL_READY='true';\n</script>"
+    no:
+      - title: Prometheus Time Series Collection and Processing Server
+
+  - id: portainer
+    revision: 1
+    name: Portainer
+    about: application
+    signs:
+      - html: '<meta [^>]{0,100}name="?author"?[^>]{0,100}content="?Portainer\.io["/ >]'
+    source: its own page, 2.19 and later
+    yes:
+      - title: Portainer
+        html: <html lang="en"><meta name="author" content="Portainer.io"/>
+    no:
+      - title: Portainer
+
+  - id: traefik
+    revision: 1
+    name: Traefik
+    about: application
+    signs:
+      - title: '^Traefik Proxy$'
+        html: '\bwindow\.APIUrl\s*='
+      - title: '^Traefik$'
+        script: '^(\./|/dashboard/)?app-logo-128x128\.png$'
+    source: its own page, 2.11 and 3.8
+    yes:
+      - title: Traefik Proxy
+        html: <script>window.APIUrl = "\/api\/"</script><meta name="description" content="Traefik Proxy" />
+      - title: Traefik
+        html: <meta name=description content="Traefik UI"><link rel=icon type=image/png href=./app-logo-128x128.png>
+    no:
+      - title: Traefik
+        html: <meta name="description" content="Traefik Proxy, a mirror of its documentation">
+
+  - id: uptime-kuma
+    revision: 1
+    name: Uptime Kuma
+    about: application
+    signs:
+      - html: '<meta [^>]{0,100}name="?description"?[^>]{0,100}content="?Uptime Kuma monitoring tool'
+        script: '^/assets/index-[^/]+\.js$'
+    source: its own page, 1.23 and 2
+    yes:
+      - title: Uptime Kuma
+        html: <meta name="description" content="Uptime Kuma monitoring tool" /><script type="module" src="/assets/index-BBxTfFCS.js"></script>
+    no:
+      - title: Uptime Kuma
+        html: <meta name="description" content="Uptime Kuma monitoring tool, a review">
+
+  # Both begin with the same page. Forgejo's version has Gitea's in it, so it comes before.
+  - id: forgejo
+    revision: 1
+    name: Forgejo
+    about: application
+    signs:
+      - html: "\\bassetVersionEncoded: encodeURIComponent\\('\\d[^']{0,40}~gitea-"
+    version:
+      - html: "\\bassetVersionEncoded: encodeURIComponent\\('(\\d+\\.\\d+\\.\\d+)"
+    source: its own page, 7.0 and 12.0
+    yes:
+      - title: "Forgejo: Beyond coding. We forge."
+        html: "<script>window.config = {assetVersionEncoded: encodeURIComponent('12.0.4~gitea-1.22.0'),}</script>"
+        version: 12.0.4
+    no:
+      - title: Forgejo
+        html: <a href="https://forgejo.org">Powered by Forgejo</a>
+      - title: Gitea
+        html: "<script>window.config = {assetVersionEncoded: encodeURIComponent('1.22.6'),}</script>"
+
+  - id: gitea
+    revision: 1
+    name: Gitea
+    about: application
+    signs:
+      - html: "\\bassetVersionEncoded: encodeURIComponent\\('\\d[^']{0,60}'\\)"
+      - html: ' id="global-window-config">\{"appSubUrl":'
+    version:
+      - html: "\\bassetVersionEncoded: encodeURIComponent\\('(\\d+\\.\\d+\\.\\d+[0-9A-Za-z.+-]{0,20})"
+      # Newer ones only say it at the end of the page, if their owner lets them.
+      - html: '>Powered by Gitea</a>\s*<span>\s*Version:\s*(?:<a[^>]{0,200}>)?\s*(\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,20})'
+    source: its own page, 1.19, 1.22, 28.5 and a development build of 29.0
+    yes:
+      - title: "Gitea: Git with a cup of tea"
+        html: "<script>window.config = {assetVersionEncoded: encodeURIComponent('1.22.6'),}</script>"
+        version: 1.22.6
+      - title: Code
+        html: "<script type=\"application/json\" id=\"global-window-config\">{\"appSubUrl\":\"\",\"appUrl\":\"http://192.0.2.9:3000/\"}</script><a target=\"_blank\" href=\"https://about.gitea.com\">Powered by Gitea</a>\n\t\t<span>\n\t\t\tVersion:\n\t\t\t\t28.5.0\n\t\t</span>"
+        version: 28.5.0
+      - title: Code
+        html: "<script type=\"application/json\" id=\"global-window-config\">{\"appSubUrl\":\"\"}</script>"
+    no:
+      - title: Our projects
+        html: <a href="https://about.gitea.com">Powered by Gitea</a>
+
+  - id: nextcloud
+    revision: 1
+    name: Nextcloud
+    about: application
+    signs:
+      - html: '/apps/theming/'
+        script: '/dist/core-common\.js\?v='
+      # Asked by an address that it hasn't been told to trust, which is what a scan does, it only has this page. The
+      # number is that of its app for iPhones.
+      - html: '<meta [^>]{0,100}name="?apple-itunes-app"?[^>]{0,100}content="?app-id=1125420102'
+        script: '/core/css/guest\.css'
+    version:
+      - html: '"versionstring":"(\d+\.\d+\.\d+[^"\s]{0,20})"'
+    source: |
+      its own page, 28 and 35, and 28 by an address that it doesn't trust. Only the newer one says its version there. Its
+      /status.php would, but not to somebody who asks by such an address either.
+    yes:
+      - title: Login – Nextcloud
+        html: '<link rel="icon" href="/apps/theming/favicon?v=57827ae1"><script src="/dist/core-common.js?v=02fe5cc3-0"></script><script>var _oc_config={"version":"35.0.4.3","versionstring":"35.0.4","enable_non-accessible_features":true}</script>'
+        version: 35.0.4
+      - title: Login – Our files
+        html: <link rel="icon" href="/cloud/apps/theming/favicon?v=fc2e1247"><script src="/cloud/dist/core-common.js?v=4a3cad07-0"></script>
+      - title: Nextcloud
+        html: <meta name="apple-itunes-app" content="app-id=1125420102"><link rel="stylesheet" href="/core/css/guest.css?v=4a3cad07-0"><p>Access through untrusted domain</p>
+    no:
+      - title: Nextcloud
+
+  - id: phpmyadmin
+    revision: 1
+    name: phpMyAdmin
+    about: application
+    signs:
+      - title: '^phpMyAdmin$'
+        script: '^js/vendor/codemirror/lib/codemirror\.css'
+      - header: {Set-Cookie: '^phpMyAdmin(_https)?='}
+    version:
+      - script: '^js/vendor/codemirror/lib/codemirror\.css\?v=(\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,20})'
+    source: its own page, 5.1 and 5.2
+    yes:
+      - title: phpMyAdmin
+        html: <link rel="stylesheet" href="js/vendor/codemirror/lib/codemirror.css?v=5.2.3">
+        version: 5.2.3
+      - title: Database
+        header: {Set-Cookie: "phpMyAdmin=0; path=/; HttpOnly"}
+    no:
+      - title: phpMyAdmin
+        html: <p>It was here until last year</p>
+
+  - id: sonarr
+    revision: 1
+    name: Sonarr
+    about: application
+    signs:
+      - html: '<meta [^>]{0,100}name="?description"?[^>]{0,100}content="?Sonarr["/ >]'
+        script: '/Content/Images/Icons/'
+    source: its own page, 4.0
+    yes:
+      - title: Sonarr
+        html: <meta name="description" content="Sonarr"/><link rel="icon" href="/Content/Images/Icons/favicon-32x32.png?h=s64FHSxrh1sgZCiBBIVikQ">
+    no:
+      - title: Sonarr
+        html: <meta name="description" content="Sonarr"/>
+
+  - id: radarr
+    revision: 1
+    name: Radarr
+    about: application
+    signs:
+      - html: '<meta [^>]{0,100}name="?description"?[^>]{0,100}content="?Radarr["/ >]'
+        script: '/Content/Images/Icons/'
+    source: its own page, 7.0
+    yes:
+      - title: Radarr
+        html: <meta name="description" content="Radarr"/><link rel="icon" href="/Content/Images/Icons/favicon-32x32.png?h=bl6dXPciun3Kb">
+    no:
+      - title: Radarr
+        html: <meta name="description" content="Radarr"/>
+
+  - id: qbittorrent
+    revision: 1
+    name: qBittorrent
+    about: application
+    signs:
+      - title: '^qBittorrent Web ?UI$'
+        script: '(^|/)images/qbittorrent'
+    source: its own page, 4.6 and 5.3
+    yes:
+      - title: qBittorrent WebUI
+        html: <link rel="icon" type="image/png" href="images/qbittorrent32.png">
+    no:
+      - title: qBittorrent WebUI
+
+  - id: node-red
+    revision: 1
+    name: Node-RED
+    about: application
+    signs:
+      - script: '(^|/)red/red\.min\.js'
+        html: '(^|/|")red/images/node-red'
+    source: its own page, 3.1 and 4
+    yes:
+      - title: Our flows
+        html: <link rel="mask-icon" href="red/images/node-red-icon-black.svg"><script src="red/red.min.js?v=35c04f2b8a9e"></script>
+    no:
+      - title: Node-RED
+
+  - id: esphome
+    revision: 1
+    name: ESPHome
+    about: application
+    signs:
+      - html: '<esphome-app[ >]'
+      - title: '\bESPHome$'
+        script: '(^|/)static/js/esphome/index-'
+    source: its own page, 2024.12 and 2026.12
+    yes:
+      - title: ESPHome Device Builder
+        html: <body><esphome-app></esphome-app>
+      - title: Dashboard - ESPHome
+        html: <script type="module" src="./static/js/esphome/index-CjmNQrAE.js"></script>
+    no:
+      - title: ESPHome Device Builder
+
+  - id: octoprint
+    revision: 1
+    name: OctoPrint
+    about: application
+    signs:
+      - html: '<html\b[^>]{0,200}\sdata-octoprint-version="'
+      - title: '^OctoPrint'
+        script: '(^|/)static/img/tentacle-'
+    version:
+      - html: '\bvar DISPLAY_VERSION = "(\d+\.\d+\.\d+[^"\s]{0,20})'
+      - html: '\bdata-octoprint-version="(\d+\.\d+\.\d+[^"\s]{0,20})'
+    source: its own page, 1.10 and 2.0
+    yes:
+      - title: Printer
+        html: <html lang="en" data-octoprint-version="2.0.2">
+        version: 2.0.2
+      - title: OctoPrint
+        html: <html><link rel="shortcut icon" href="/static/img/tentacle-32x32.png"><script>var DISPLAY_VERSION = "1.10.3";</script>
+        version: 1.10.3
+    no:
+      - title: OctoPrint
+
+# Questions are a request of their own, one GET each unless there's code for it, for what a device or an application says about itself to anybody.
+# One is only here if its maker has documented it for reading, or if its own pages ask for it before a login, and nothing
+# happens on the device by it. It's only sent where a first sign fits, once a day at most, and never again to a
+# device that wanted a login for it. "Scan now" asks again on the same day.
+#
+# A question:
+#   when          the first signs, one of them is enough: a sign on the page at "/", or something that the device announces
+#                 over mDNS. Both with the ports to ask, the best first.
+#   path          what's asked for. Redirects aren't followed. With another path, it needs another id: a job only has ids, and
+#                 a worker from before would go on asking the old one.
+#   answer        json or xml
+#   is            values that have to be there, or else it's something else that has answered
+#   read          the places of what it says. An application has a version; a device a maker, a model, a serial number and a
+#                 firmware. A place is the names on the way there, with dots between them.
+#   maker         if it's always the same
+#
+# Nothing of an answer is kept but what's under read. There can be people's names in the rest.
+questions:
+  - id: hue-bridge
+    revision: 1
+    name: Hue Bridge
+    about: device
+    when:
+      - heard: _hue._tcp
+        ports: [443, 80]
+      - page: {title: '^hue personal wireless lighting$'}
+        ports: [443, 80]
+    path: /api/0/config
+    answer: json
+    is: {modelid: '^BSB\d', bridgeid: '^[0-9A-Fa-f]{16}$'}
+    maker: Signify
+    read: {model: modelid, serial: bridgeid, firmware: swversion}
+    source: Signify's guide "Configuration API" has it as what anybody gets who isn't on the bridge's list.
+    yes:
+      - answer: '{"name":"Hallway","datastoreversion":"199","swversion":"1234567890","apiversion":"1.98.0","mac":"00:00:5e:00:53:01","bridgeid":"00005EFFFE005301","factorynew":false,"replacesbridgeid":null,"modelid":"BSB002","starterkitid":""}'
+        maker: Signify
+        model: BSB002
+        serial: 00005EFFFE005301
+        firmware: "1234567890"
+    no:
+      - answer: '[{"error":{"type":1,"address":"/","description":"unauthorized user"}}]'
+      - answer: '{"name":"Something that talks like one","modelid":"BSB002"}'
+
+  # The only one that isn't documented. It's here because its own login page asks for it before anybody has signed in, it
+  # changes nothing, and it can answer without a login. The answer can also have a person's name and addresses, so only the
+  # model is read.
+  - id: unifi-console
+    revision: 1
+    name: UniFi console
+    about: device
+    when:
+      - page: {title: '^UniFi OS$'}
+        ports: [443]
+    path: /api/system
+    answer: json
+    is: {hardware.shortname: '^[A-Z][A-Za-z0-9 -]{1,30}$', deviceState: '^[a-z]'}
+    maker: Ubiquiti
+    read: {model: hardware.shortname}
+    source: not documented by Ubiquiti. Its login page asks for it.
+    yes:
+      - answer: '{"hardware":{"shortname":"UDM-Example"},"name":"Somebody''s console","mac":"00005E005302","deviceState":"setup","cloudConnected":true}'
+        maker: Ubiquiti
+        model: UDM-Example
+    no:
+      - answer: '{"error":{"code":401,"message":"Unauthorized"}}'
+
+  - id: roku
+    revision: 1
+    name: Roku
+    about: device
+    when:
+      - page: {header: {Server: '^Roku/'}}
+        ports: [8060]
+    path: /query/device-info
+    answer: xml
+    is: {device-info.model-number: '.', device-info.software-version: '^\d'}
+    read: {maker: device-info.vendor-name, model: device-info.model-name, serial: device-info.serial-number, firmware: device-info.software-version}
+    source: Roku's "External Control Protocol", query/device-info
+    yes:
+      - answer: '<?xml version="1.0" encoding="UTF-8" ?><device-info><udn>015e5108-9000-1046-8035-b0a737964dfb</udn><serial-number>1GU48T017973</serial-number><vendor-name>Roku</vendor-name><model-number>4200X</model-number><model-name>Roku 3</model-name><software-version>7.5.0</software-version><software-build>09021</software-build><user-device-name/></device-info>'
+        maker: Roku
+        model: Roku 3
+        serial: 1GU48T017973
+        firmware: 7.5.0
+    no:
+      - answer: '<html><body>404 Not Found</body></html>'
+
+  - id: sonos
+    revision: 1
+    name: Sonos player
+    about: device
+    when:
+      - heard: _sonos._tcp
+        ports: [1400]
+      - page: {header: {Server: '\bSonos/\d'}}
+        ports: [1400]
+    path: /xml/device_description.xml
+    answer: xml
+    is: {root.device.manufacturer: '^Sonos', root.device.deviceType: ':ZonePlayer:\d+$'}
+    maker: Sonos
+    read: {model: root.device.modelName, serial: root.device.serialNum, firmware: root.device.softwareVersion}
+    source: The description that every UPnP device has. The example follows one in the tests of SoCo (tests/test_core.py, https://github.com/SoCo/SoCo), which has the MIT licence.
+    yes:
+      - answer: '<?xml version="1.0" encoding="utf-8" ?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:ZonePlayer:1</deviceType><manufacturer>Sonos, Inc.</manufacturer><modelNumber>S3</modelNumber><modelName>Sonos Play:3</modelName><softwareVersion>49.2-64250</softwareVersion><serialNum>00-11-22-33-44-55:E</serialNum><roomName>Room</roomName></device></root>'
+        maker: Sonos
+        model: Sonos Play:3
+        serial: 00-11-22-33-44-55:E
+        firmware: 49.2-64250
+    no:
+      - answer: '<root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><manufacturer>Another</manufacturer></device></root>'
+
+  # The second generation and those after it. The first has other names for the same.
+  - id: shelly
+    revision: 1
+    name: Shelly
+    about: device
+    when:
+      - heard: _shelly._tcp
+        ports: [80]
+      - page: {header: {Server: '^ShellyHTTP/'}}
+        ports: [80]
+    path: /shelly
+    answer: json
+    is: {id: '^shelly', gen: '^\d$', model: '.'}
+    maker: Shelly
+    read: {model: model, serial: mac, firmware: ver}
+    source: Shelly's documentation of Gen2, "Shelly", GET /shelly
+    yes:
+      - answer: '{"id":"shellypro4pm-f008d1d8b8b8","mac":"F008D1D8B8B8","model":"SPSW-004PE16EU","gen":2,"fw_id":"20210720-153353/0.6.7-gc36674b","ver":"0.6.7","app":"FourPro","auth_en":true,"auth_domain":"shellypro4pm-f008d1d8b8b8"}'
+        maker: Shelly
+        model: SPSW-004PE16EU
+        serial: F008D1D8B8B8
+        firmware: 0.6.7
+    no:
+      - answer: '{"type":"SHSW-25","mac":"F008D1D8B8B8","auth":true,"fw":"20230913-112003/v1.14.0-gcb84623"}'
+
+  - id: wled
+    revision: 1
+    name: WLED
+    about: device
+    when:
+      - heard: _wled._tcp
+        ports: [80]
+      - page: {title: '^WLED$'}
+        ports: [80]
+    path: /json/info
+    answer: json
+    is: {ver: '^\d', brand: '^WLED$'}
+    read: {serial: mac, firmware: ver}
+    source: WLED's documentation, "JSON API", /json/info
+    yes:
+      - answer: '{"ver":"0.15.0","vid":1903252,"leds":{"count":120},"name":"WLED Light","arch":"esp8266","brand":"WLED","product":"DIY light","mac":"60019423b441"}'
+        serial: 60019423b441
+        firmware: 0.15.0
+    no:
+      - answer: '{"ver":"0.15.0","brand":"Another"}'
+
+  # Get-Printer-Attributes is for reading, every printer has to answer it, and nothing is printed. internal/enrich/ipp has
+  # what's asked and read. Port 631 is registered for it, and
+  # that's sign enough: what a printer announces over mDNS leads to the same port. A print server
+  # has no printer at the address that's asked for, and says so.
+  - id: ipp-printer
+    revision: 1
+    name: Printer
+    about: device
+    code: ipp
+    when:
+      - registered: true
+        ports: [631]
+    source: RFC 8011, 4.2.5, and PWG 5100.13. Tried with ippeveprinter, the sample printer of CUPS 2.4.
+
+  # GetDeviceInformation is read-only and sends no credentials. Cameras that enforce authentication answer with HTTP
+  # 401/403 or a SOAP NotAuthorized fault, and aren't asked again. internal/enrich/onvif builds the SOAP 1.2 request
+  # and reads SOAP 1.2 and 1.1 answers. Dedicated ONVIF HTTP ports come before 443 and 80 so cameras that keep ONVIF
+  # apart from their web UI (such as Reolink on 8000, XMeye on 8899) are asked on the right port. Port 2020 (Tapo)
+  # sits in dial's read-only Digi serial adapter range (2001-2032) and is intentionally left out.
+  - id: onvif-camera
+    revision: 1
+    name: ONVIF camera
+    about: device
+    code: onvif
+    when:
+      - heard: _onvif._tcp
+        ports: [8899, 8000, 443, 80, 8080, 8443, 8088, 8888, 5000]
+      - heard: _axis-video._tcp
+        ports: [443, 80]
+      - heard: _psia._tcp
+        ports: [443, 80, 8080]
+      - page: {header: {Server: '^(?:App-webs|DNVRS-Webs|Hikvision-Webs|DVRDVS-Webs|IPCamera|Network Camera|Netwave IP Camera)'}}
+        ports: [8899, 8000, 443, 80, 8080, 8443]
+      - page: {title: '^(?:IP ?Camera|IPCAM|Network Camera|Wisenet|WEB VIEWER)$'}
+        ports: [8899, 8000, 443, 80, 8080, 8443]
+      - heard: _rtsp._tcp
+        ports: [8899, 8000, 443, 80, 8080, 8443]
+      - beside: {protocol: rtsp, ports: [554, 8554, 10554]}
+        ports: [8899, 8000, 443, 80, 8080, 8443]
+    source: ONVIF Core Specification (devicemgmt.wsdl, GetDeviceInformation).

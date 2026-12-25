@@ -1,0 +1,177 @@
+# The verification set. `promote` runs these tiers on a train candidate's exact tree,
+# and `ws ready` runs `ready`. Everything runs inside panoptes-dev, at /src.
+version: "3"
+
+vars:
+  OUT: /src/.verify
+  ALL_TAGS: integration,netns,vm,e2e
+  # These come from the command line (`task verify:tier1 GOTEST_FLAGS=...`). A plain value
+  # here would override the command line, so each one is written as a default.
+  # Extra `go test` flags, e.g. "-p 2" when promote retries with lower parallelism.
+  GOTEST_FLAGS: '{{.GOTEST_FLAGS | default ""}}'
+  # Which packages to test. promote names only those that failed when it tries again.
+  PACKAGES: '{{.PACKAGES | default "./..."}}'
+  # "1" lets tier 2 reuse results too, and FRESH are the directories of packages that run
+  # anyway. promote knows when that's right.
+  CACHED: '{{.CACHED | default "0"}}'
+  FRESH: '{{.FRESH | default ""}}'
+  # Packages that get more time than the others; see tools/verify/gotest.sh.
+  LIMITS: '{{.LIMITS | default ""}}'
+  # "1" lets a tier stop as soon as a failure is sure. promote asks for that, and knows what it means.
+  STOP: '{{.STOP | default "0"}}'
+  # "0" leaves out the web tests, which have no cache of their own.
+  WEB_TESTS: '{{.WEB_TESTS | default "1"}}'
+  # Which ecosystems `ready` checks: ws sets each to "1" or "0" by what a change touches.
+  GO: '{{.GO | default "1"}}'
+  WEB: '{{.WEB | default "1"}}'
+  PROTO: '{{.PROTO | default "1"}}'
+
+tasks:
+  tier0:
+    desc: Build, vet, generation check, migration lint, web typecheck and build
+    cmds:
+      - mkdir -p {{.OUT}}
+      - go build -race ./...
+      - go vet -race ./...
+      - go vet -race -tags {{.ALL_TAGS}} ./...
+      - task: every-test
+      - task: test-networks
+      - task: gen-check
+      - task: breaking
+      - task: migration-lint
+      - task: web-install
+      - cd web && pnpm typecheck && pnpm build
+
+  test-networks:
+    desc: Every Docker network that a script makes names its range, so that Docker doesn't take one that's in use
+    cmds:
+      - |
+        bad=$(grep -rnE --include='*.sh' --include='*.go' --include='*.yml' --include='ws' --include='promote' --include='nightly' \
+          --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.verify 'docker network creat[e] ' . | grep -v -- '--subnet' || true)
+        [ -z "$bad" ] || { echo "these networks need a --subnet inside 198.18.0.0/15, or Docker may put them over a real one:"; echo "$bad"; exit 1; } >&2
+
+  tier1:
+    desc: All Go unit, golden and fuzz-corpus tests with -race, and all web unit tests
+    cmds:
+      - mkdir -p {{.OUT}}
+      - >-
+        FRESH="{{.FRESH}}" LIMITS="{{.LIMITS}}" STOP="{{.STOP}}" tools/verify/gotest.sh {{.OUT}}/tier1.json "{{.PACKAGES}}"
+        $(tools/verify/flags tier1) {{.GOTEST_FLAGS}}
+      - task: web-tests
+
+  web-tests:
+    desc: The web unit tests, twice if they fail, because a busy machine makes them time out
+    status: ['[ "{{.WEB_TESTS}}" != "1" ]']
+    cmds:
+      - cd web && pnpm test || { echo "== the web tests failed; once more"; pnpm test; }
+
+  tier2:
+    desc: Integration and network-namespace tests, against the shared services
+    cmds:
+      - mkdir -p {{.OUT}}
+      - >-
+        FRESH="{{.FRESH}}" LIMITS="{{.LIMITS}}" STOP="{{.STOP}}" tools/verify/gotest.sh {{.OUT}}/tier2.json "{{.PACKAGES}}"
+        $(tools/verify/flags tier2) {{if ne .CACHED "1"}}-count=1{{end}} {{.GOTEST_FLAGS}}
+
+  vm-binaries:
+    desc: Build one static test binary per package with VM tests, into .verify/vm
+    cmds:
+      - rm -rf {{.OUT}}/vm && mkdir -p {{.OUT}}/vm
+      - |
+        set -e
+        grep -rl --include='*_test.go' --exclude-dir=node_modules '^//go:build vm' . | xargs -r -n1 dirname | sort -u > {{.OUT}}/vm/dirs
+        module=$(go list -m)
+        while read -r dir; do
+          name=$(echo "$module/${dir#./}" | tr / _)
+          # Without build IDs. They change with any file of any package in it, also if the program stays the same.
+          CGO_ENABLED=0 go test -c -tags vm -ldflags '-buildid= -B none' -o {{.OUT}}/vm/$name.test "$dir"
+          echo "${dir#./}" > {{.OUT}}/vm/$name.dir
+        done < {{.OUT}}/vm/dirs
+
+  ready:
+    desc: The container half of `ws ready` (compile every test, vet, lint changed lines)
+    cmds:
+      - task: every-test
+      - task: ready-go
+      - task: ready-proto
+      - task: ready-web
+
+  ready-go:
+    status: ['[ "{{.GO}}" != "1" ]']
+    cmds:
+      - go vet -race -tags {{.ALL_TAGS}} ./...
+      # This compiles every test, and the cache keeps that for the train. It links none: with
+      # -race, that wrote over 10 GB for each branch, only to throw it away.
+      - go list $(tools/verify/flags build) -test -export ./... > /dev/null
+      - GOFLAGS="$GOFLAGS -race" golangci-lint run --new-from-patch=/src/.ws/lint.patch ./...
+      - task: migration-lint
+
+  ready-proto:
+    status: ['[ "{{.PROTO}}" != "1" ]']
+    cmds:
+      - task: gen-check
+      - task: breaking
+
+  every-test:
+    desc: Every test in the tree is one that some tier runs, or on tools/verify/not-in-trains.txt
+    cmds:
+      - go run -race ./tools/verify/everytest
+      # If this can't be read, no path needs a VM or the end-to-end tests, and nobody would notice.
+      - yq -e '(.vm | length) > 0 and (.e2e | length) > 0 and ([.ready_tests[] | select(.paths and ((.package and .run) or .web))] | length) == (.ready_tests | length)' tools/verify-paths.yaml > /dev/null
+
+  breaking:
+    desc: Say which contract changes break what main has. Only a warning, since nothing is released yet.
+    cmds:
+      - |
+        # ws and promote put main's protos here. Git isn't available in this container.
+        base=/src/.verify/proto-base
+        [ -f $base/buf.yaml ] || exit 0
+        if ! out=$(buf breaking --against $base 2>&1); then
+          echo "WARNING: this breaks whoever uses the contracts as main has them:"
+          echo "$out" | sed 's/^/  breaking: /'
+        fi
+
+  ready-web:
+    status: ['[ "{{.WEB}}" != "1" ]']
+    cmds:
+      - task: web-install
+      - cd web && pnpm typecheck
+
+  web-install:
+    dir: web
+    cmds:
+      - pnpm install --frozen-lockfile --prefer-offline --reporter=silent
+
+  gen-check:
+    desc: Protobuf lint, and generated code matches the protos
+    cmds:
+      - buf lint
+      - rm -rf /tmp/gencheck && mkdir -p /tmp/gencheck
+      - buf generate -o /tmp/gencheck
+      - diff -r gen /tmp/gencheck/gen
+      - diff -r web/src/gen /tmp/gencheck/web/src/gen
+
+  migration-lint:
+    desc: Migration names and goose annotations
+    cmds:
+      - |
+        set -e
+        seen=""
+        for f in internal/db/migrations/*.sql; do
+          [ -e "$f" ] || continue
+          b=$(basename "$f")
+          echo "$b" | grep -Eq '^[0-9]{14}_[a-z0-9-]+_[a-z0-9_]+\.sql$' || { echo "bad migration name: $b (want YYYYMMDDHHMMSS_<lane>_<slug>.sql)"; exit 1; }
+          ts=${b%%_*}
+          case $ts in
+          # From before this was checked.
+          20261222239000 | 20261222240000 | 20261222250000) ;;
+          *)
+            at=$(echo "$ts" | sed 's/^\(.\{8\}\)\(..\)\(..\)\(..\)$/\1 \2:\3:\4/')
+            date -u -d "$at" >/dev/null 2>&1 || { echo "bad migration name: $b ($ts isn't a time)"; exit 1; }
+            ;;
+          esac
+          grep -q '^-- +goose Up' "$f" || { echo "$b: missing '-- +goose Up'"; exit 1; }
+          ts=${b%%_*}
+          case " $seen " in *" $ts "*) echo "duplicate migration timestamp $ts"; exit 1;; esac
+          seen="$seen $ts"
+        done

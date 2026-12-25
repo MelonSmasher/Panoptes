@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000P",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003R",
+      "method": "METHOD_SNMP_INTERFACES",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpInterfaces": {
+      "interfaces": [
+        {
+          "ifIndex": 101,
+          "ifName": "1/1",
+          "ifDescr": "Port 1",
+          "ifAlias": "desk 12",
+          "ifType": 6,
+          "mac": "AgBeAAIB",
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_UP",
+          "speedBps": "1000000000",
+          "mtu": 1500,
+          "lastChange": 863640000,
+          "duplex": "INTERFACE_DUPLEX_FULL"
+        },
+        {
+          "ifIndex": 102,
+          "ifName": "1/2",
+          "ifDescr": "Port 2",
+          "ifAlias": "",
+          "ifType": 6,
+          "mac": "AgBeAAIC",
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_DOWN",
+          "speedBps": "0",
+          "mtu": 1500,
+          "lastChange": 0,
+          "duplex": "INTERFACE_DUPLEX_UNKNOWN"
+        },
+        {
+          "ifIndex": 123,
+          "ifName": "1/23",
+          "ifType": 6,
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_UP",
+          "speedBps": "10000000000"
+        },
+        {
+          "ifIndex": 124,
+          "ifName": "1/24",
+          "ifType": 6,
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_UP",
+          "speedBps": "10000000000"
+        },
+        {
+          "ifIndex": 501,
+          "ifName": "lag1",
+          "ifType": 161,
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_UP",
+          "speedBps": "20000000000"
+        }
+      ],
+      "stack": [
+        {
+          "higherIfIndex": 501,
+          "lowerIfIndex": 123
+        },
+        {
+          "higherIfIndex": 501,
+          "lowerIfIndex": 124
+        }
+      ],
+      "lagMembers": [
+        {
+          "portIfIndex": 123,
+          "lagIfIndex": 501
+        },
+        {
+          "portIfIndex": 124,
+          "lagIfIndex": 501
+        }
+      ],
+      "bridgePorts": [
+        {
+          "bridgePort": 1,
+          "ifIndex": 101,
+          "pvid": 30
+        },
+        {
+          "bridgePort": 2,
+          "ifIndex": 102,
+          "pvid": 30
+        },
+        {
+          "bridgePort": 65,
+          "ifIndex": 501
+        }
+      ],
+      "vlans": [
+        {
+          "vlanId": 30,
+          "name": "lab",
+          "ports": {
+            "egressBridgePorts": [
+              1,
+              2,
+              65
+            ],
+            "untaggedBridgePorts": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "vlanId": 40,
+          "name": "spare",
+          "ports": {}
+        }
+      ],
+      "upTime": 864000000,
+      "upTimeReadAfter": 1000,
+      "engineTime": 8640000,
+      "baseMac": "AgBeAAIA"
+    }
+  }
+}

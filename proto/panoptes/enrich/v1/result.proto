@@ -1,0 +1,219 @@
+syntax = "proto3";
+
+package panoptes.enrich.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/enrich/v1/job.proto";
+import "panoptes/enrich/v1/service.proto";
+
+// Result is what a worker found out for a job, or a part of it. It's published on
+// results.<org>.<aspace>.<worker>, as the area_message of an Envelope.
+//
+// A job has as many results as it takes to keep each of them small enough to send. Each makes
+// sense by itself, whichever arrive and in whatever order: what it says about a port, it says
+// completely.
+//
+// If the profile has first_tcp_ports, the first results only have the ones of those that are open, and
+// say of no other port that it was attempted. The last result about the target has them again, with their
+// screenshots, and with everything else.
+message Result {
+  // The job that it's for.
+  string job_id = 1;
+  // The job's device.
+  string device_id = 2;
+  // Counts the results of this run, from zero.
+  uint32 part = 3;
+  // Set on the last result of the run only. It says how the job ended. Results can arrive in any
+  // order, so the job hasn't ended for whoever reads this before all the parts before it are there.
+  JobOutcome outcome = 4;
+  repeated TargetResult targets = 5;
+  // Names this run of the job. A job is done a second time if its worker stops, or if it can't say
+  // that it's done, and each time the parts are other ones. Always set.
+  string run_id = 6;
+  // For JOB_OUTCOME_CUT_SHORT: the worker was stopped, and gave the job back to the message bus. So another run
+  // of it starts soon, and until then it takes up a place. Workers from before there was this don't say it.
+  bool given_back = 7;
+  // How often the bus had given the job to a worker when this run began, with this time. Two workers' clocks can differ,
+  // so this says which of two runs is the later one. 0: older workers don't say it.
+  uint32 delivery = 8;
+
+  // Set on results of the whole-block phase, which has a run_id of its own.
+  bool block = 9;
+  // Which of the 7 fixed blocks (0..6) this run is for.
+  uint32 block_number = 10;
+  // Highest port in the block confirmed by a sign of life. Zero if no piece was confirmed.
+  uint32 block_covered_to = 11;
+  // True when more than 32 wordless open ports were found in the block; no block services are stored.
+  bool block_takes_everything = 12;
+  // True when the block had no open port as its sign of life and relied on a refused port instead.
+  bool block_unchecked = 13;
+  // True when the block ended because of a block-only stop or stale check from CheckWorker.
+  bool block_stopped = 14;
+  // An open port of a machine, a medical device, a serial adapter or a raw printer, which ended the block. The service on
+  // it is in targets, even if its piece isn't confirmed. Zero if there was none.
+  uint32 block_ended_by_port = 15;
+  // The address that the block was for, on each of its results. Empty if it was refused before one was chosen.
+  bytes block_ip = 16;
+  // If an eye had seen the device, but it answers nothing at all, the block ends after one piece, and this is the last
+  // port of that. Nobody knows whether the device was there: it only counts as tried once an eye sees it again afterwards.
+  uint32 block_tried_to = 17;
+
+  // Set on the last result of a run, except in the whole-block phase: which looks the worker has begun, however they went. Without
+  // it, nobody knows, and all that the job allowed count as begun. Older workers don't say it.
+  Looks looks = 18;
+}
+
+// Looks are the TCP ports with a screen or a camera that the worker has connected to, or was just about to.
+message Looks {
+  repeated uint32 screens = 1;
+  repeated uint32 cameras = 2;
+}
+
+enum JobOutcome {
+  // There are more results to come.
+  JOB_OUTCOME_UNSPECIFIED = 0;
+  // Everything that the profile lists was attempted, on every target that wasn't refused. Workers from before
+  // 2026-12-24 also say it if every target was refused, and nothing was attempted at all.
+  JOB_OUTCOME_COMPLETE = 1;
+  // It ran out of time, or the worker was stopped. What was attempted still counts.
+  JOB_OUTCOME_CUT_SHORT = 2;
+  // The worker connected to nothing: the job was too old or not one it can do, or every target was
+  // refused. Then the results before this one say why.
+  JOB_OUTCOME_REFUSED = 3;
+}
+
+// TargetResult is about one of the job's targets.
+message TargetResult {
+  // The target, as the job has it.
+  bytes ip = 1;
+  int64 generation = 2;
+  // When the first of what's in here was attempted, and when the last was finished. Always
+  // set.
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp finished_at = 4;
+  // The host answered at least once during the job: it took a connection, refused one, or
+  // answered a probe. If it never did, there's no telling a closed port from a host that's
+  // asleep.
+  bool responded = 5;
+  Attempts tcp = 6;
+  Attempts udp = 7;
+  // The ports that are open, and what's there. Each is among the attempted ones, and there's
+  // one for each port and transport at most.
+  repeated Service services = 8;
+  // The target wasn't touched at all, and this is why. Nothing else is set then.
+  TargetRefusal refusal = 9;
+  // The ports that something else answered in place of the target. They're in nothing else here: not among the
+  // attempted ones, and they don't make `responded` true, because the target may be asleep.
+  repeated StandIn stand_ins = 10;
+  // A port that had answered before didn't any more, or refused, for more than a minute, so the scan ended there. Either
+  // the host can't cope with being scanned, or it went to sleep, or something shuts the worker out. What was tried after the
+  // last sign of life isn't among the attempted ports. Workers from before there was this never say it.
+  bool stopped_answering = 11;
+  // What came of looking at the screens that the job allows. One that isn't here wasn't looked at. The picture is the
+  // screenshot of its service.
+  repeated ScreenLook screens = 12;
+  // The same for the cameras that the job allows.
+  repeated CameraLook cameras = 13;
+}
+
+// CameraLook is what came of asking a camera for a picture.
+message CameraLook {
+  uint32 port = 1;
+  CameraOutcome outcome = 2;
+  // How it packs its pictures, such as "H.264". Empty if that isn't known.
+  string codec = 3;
+  // Always set.
+  google.protobuf.Timestamp looked_at = 4;
+}
+
+enum CameraOutcome {
+  CAMERA_OUTCOME_UNSPECIFIED = 0;
+  // There's a picture.
+  CAMERA_OUTCOME_SEEN = 1;
+  // It asks for a login. None is ever tried.
+  CAMERA_OUTCOME_LOGIN = 2;
+  // It has no stream at the address that was asked for.
+  CAMERA_OUTCOME_NO_STREAM = 3;
+  // It sends H.264 or H.265, and the worker has no decoder.
+  CAMERA_OUTCOME_NO_DECODER = 4;
+  // It has no pictures, or in a format that nobody here can read.
+  CAMERA_OUTCOME_UNKNOWN_FORMAT = 5;
+  // Something else went wrong, such as no room for one more viewer.
+  CAMERA_OUTCOME_FAILED = 6;
+}
+
+// ScreenLook is what came of looking at the screen of a VNC server.
+message ScreenLook {
+  uint32 port = 1;
+  ScreenOutcome outcome = 2;
+  // The server has heard that there's a viewer. From then on, it can have disconnected somebody, or end once the viewer
+  // is gone, whether or not there's a picture.
+  bool viewed = 3;
+  // For SCREEN_OUTCOME_TURNED_AWAY: what the server says about it. Often empty.
+  string reason = 4;
+  // The size of the whole screen. The picture only has the upper left part of a very big one. Zero if it isn't known.
+  uint32 width = 5;
+  uint32 height = 6;
+  // Always set.
+  google.protobuf.Timestamp looked_at = 7;
+}
+
+enum ScreenOutcome {
+  SCREEN_OUTCOME_UNSPECIFIED = 0;
+  // There's a picture.
+  SCREEN_OUTCOME_SEEN = 1;
+  // It asks for a password. None is ever tried.
+  SCREEN_OUTCOME_PASSWORD = 2;
+  // It lets nobody in right now, such as when somebody is watching and doesn't share.
+  SCREEN_OUTCOME_TURNED_AWAY = 3;
+  // Something else went wrong, on the way or with storing the picture.
+  SCREEN_OUTCOME_FAILED = 4;
+}
+
+// StandIn is a port that answered at the target, and just the same at addresses that nobody has.
+message StandIn {
+  Transport transport = 1;
+  // Zero for every TCP port that took the connection and said nothing, because one that nobody uses did so too.
+  uint32 port = 2;
+  // Always set.
+  google.protobuf.Timestamp observed_at = 3;
+  // It wasn't possible to compare this time, but the answer is one that the job remembers.
+  bool remembered = 4;
+  // A SHA-256 of the answer, without what's different each time or for each address. Always set.
+  bytes answer = 5;
+  // What it speaks there, such as "dns". Empty if that isn't known.
+  string protocol = 6;
+  // For port zero: the TCP ports that are open and that this isn't about, because they said something, or the job says
+  // that they're the target's own. The services on them can be in another part of the result.
+  repeated PortRange except = 7;
+}
+
+enum TargetRefusal {
+  // It wasn't refused.
+  TARGET_REFUSAL_UNSPECIFIED = 0;
+  // It's in one of the job's exclusions.
+  TARGET_REFUSAL_EXCLUDED = 1;
+  // It's an address that no worker ever connects to, such as loopback, or one of the worker's
+  // own.
+  TARGET_REFUSAL_FORBIDDEN = 2;
+  // The worker's host has no route to it, such as to an IPv6 address if it has no IPv6.
+  TARGET_REFUSAL_UNREACHABLE = 3;
+  // It's one of the job's near targets, and it isn't on a network of the worker's host: a router was in the
+  // way.
+  TARGET_REFUSAL_TOO_FAR = 4;
+  // The firewall guard on the worker's host doesn't let it through. The configuration on that host says what is.
+  TARGET_REFUSAL_GUARDED = 5;
+}
+
+// Attempts says exactly which ports were tried over one transport, and which of them turned
+// out to be closed. The ones in neither `closed` nor TargetResult.services didn't answer. That
+// says nothing: the packets may have been lost, or a firewall may have dropped them.
+//
+// A port that couldn't be tried, because of a problem on the worker's side or because time ran
+// out, isn't in here.
+message Attempts {
+  repeated PortRange attempted = 1;
+  // The host itself said that nothing is there: a TCP reset, or an ICMP message about the port
+  // that came from the target's own address. All of them are among the attempted ones.
+  repeated PortRange closed = 2;
+}

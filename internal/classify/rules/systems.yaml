@@ -1,0 +1,397 @@
+# What computers, phones and things run, and who made them, by what they say and what's found on them.
+#
+# Names of devices are never a reason: people call things whatever they like. And a port is one program on the machine, or
+# in a container, or behind it. So one alone is "probably" at most, and any but SSH only a hint.
+
+# --- Windows ---
+- id: windows-by-challenge
+  strength: certain
+  why: Windows says its version before a login over SMB, and Samba says one that no Windows has.
+  if:
+    service: {port: 445, os: "Windows {version:*}"}
+  says: {os: windows, version: $version}
+  yes:
+    - services: [{port: 445, protocol: smb, os: Windows 10.0.22631}]
+  no:
+    - services: [{port: 445, protocol: smb, product: Samba smbd}]
+- id: windows-by-challenge-over-rdp
+  strength: strong
+  why: Windows says its version before a login over RDP. Others can say one too, so the worker only passes on what fits a real one.
+  if:
+    service: {port: 3389, os: "Windows {version:*}"}
+  says: {os: windows, version: $version}
+  yes:
+    - services: [{port: 3389, protocol: rdp, os: Windows 10.0.22631}]
+  no:
+    - services: [{port: 3389, protocol: rdp, data: "version: 10.0.22631"}]
+- id: windows-by-dhcp
+  strength: strong
+  why: Windows says this in DHCP. The Xbox does too.
+  if:
+    dhcp: {class: MSFT 5.0}
+  says: {os: windows}
+  yes:
+    - dhcp: {class: MSFT 5.0}
+- id: windows-by-upnp
+  strength: likely
+  why: Windows names itself when it announces the media that it shares.
+  if:
+    upnp: {server: Microsoft-Windows}
+  says: {os: windows}
+  yes:
+    - upnp: [{type: "upnp:rootdevice", server: Microsoft-Windows/10.0 UPnP/1.0}]
+
+# --- Apple ---
+- id: mac-by-model
+  strength: certain
+  why: Macs say over AirPlay which model they are.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: ["{model:MacBook*}", "{model:Macmini*}", "{model:iMac*}", "{model:MacPro*}", "{model:Mac1*}", "{model:Mac2*}"]}}
+  says: {maker: Apple, model: $model, os: macos}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "Mac14,2"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: files, txt: {model: "MacPro7,1"}}]
+- id: mac-by-model-peer
+  strength: certain
+  why: As above, in the records of another service.
+  if:
+    mdns: {text: {rpmd: ["{model:MacBook*}", "{model:Macmini*}", "{model:iMac*}", "{model:MacPro*}", "{model:Mac1*}", "{model:Mac2*}"]}}
+  says: {maker: Apple, model: $model, os: macos}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: Desk, txt: {rpmd: "MacBookPro18,3"}}]
+- id: iphone-by-model
+  strength: certain
+  why: Apple's model names.
+  if:
+    mdns: {text: {rpmd: "{model:iPhone*}"}}
+  says: {maker: Apple, model: $model, os: ios}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: x, txt: {rpmd: "iPhone14,5"}}]
+- id: ipad-by-model
+  strength: certain
+  why: Apple's model names.
+  if:
+    mdns: {text: {rpmd: "{model:iPad*}"}}
+  says: {maker: Apple, model: $model, os: ipados}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: x, txt: {rpmd: "iPad13,4"}}]
+- id: apple-tv-by-model
+  strength: certain
+  why: Apple's model names.
+  if:
+    mdns: {text: {rpmd: "{model:AppleTV*}"}}
+  says: {maker: Apple, model: $model, os: tvos}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: Den, txt: {rpmd: "AppleTV11,1"}}]
+- id: apple-tv-by-airplay-model
+  strength: strong
+  why: Software that takes AirPlay on a computer says that it's an Apple TV, too.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: "{model:AppleTV*}"}}
+  says: {maker: Apple, model: $model, os: tvos}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AppleTV11,1"}}]
+- id: homepod-by-model
+  strength: certain
+  why: Apple's model names.
+  if:
+    mdns: {text: {rpmd: "{model:AudioAccessory*}"}}
+  says: {maker: Apple, model: $model, os: apple}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: Den, txt: {rpmd: "AudioAccessory5,1"}}]
+- id: apple-tv-by-ports
+  strength: likely
+  why: It takes AirPlay and has the port for syncing open. A HomePod does as well, and its system is much the same.
+  if:
+    ports: 62078
+    service: {port: [5000, 7000], server: AirTunes}
+  says: {maker: Apple, os: tvos}
+  yes:
+    - services: [{port: 7000, protocol: http, server: AirTunes/1.2.3}, {port: 62078}]
+- id: apple-services
+  strength: strong
+  why: Only Apple's devices talk to each other over these.
+  if:
+    mdns: {service: [_companion-link._tcp, _remotepairing._tcp, _rdlink._tcp, _apple-mobdev2._tcp, _asquic._udp, _sleep-proxy._udp]}
+  says: {maker: Apple, os: apple}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: Kim}]
+- id: apple-made-it-by-services
+  strength: certain
+  why: Only Apple's own devices offer these to each other.
+  if:
+    mdns: {service: [_remotepairing._tcp, _rdlink._tcp, _apple-mobdev2._tcp, _asquic._udp]}
+  says: {maker: Apple}
+  yes:
+    - mdns: [{service: _remotepairing._tcp, name: x}]
+- id: apple-made-it-by-dhcp
+  strength: certain
+  why: Only Apple's devices ask DHCP for these in this order.
+  if:
+    dhcp: {options: ["1,121,3,6,15,108,114,119,162,252", "1,121,3,6,15,108,114,119,252", "1,121,3,6,15,114,119,252"]}
+  says: {maker: Apple}
+  yes:
+    - dhcp: {options: "1,121,3,6,15,108,114,119,162,252"}
+- id: mac-with-remote-login
+  strength: strong
+  why: Of Apple's devices, only Macs offer to log in over SSH.
+  if:
+    announces: [_ssh._tcp, _companion-link._tcp]
+  says: {maker: Apple, os: macos}
+  yes:
+    - mdns: [{service: _ssh._tcp, name: Desk}, {service: _companion-link._tcp, name: Desk}]
+- id: mac-with-remote-login-by-vendor
+  strength: likely
+  why: The same for a Mac with an address of Apple's. Linux runs on Macs too.
+  if:
+    vendor: Apple
+    mdns: {service: _ssh._tcp}
+  says: {maker: Apple, os: macos}
+  yes:
+    - {vendor: "Apple, Inc.", mdns: [{service: _ssh._tcp, name: Desk}]}
+- id: mac-by-dhcp
+  strength: likely
+  why: macOS asks DHCP for NetBIOS and LDAP settings, which iOS doesn't.
+  if:
+    dhcp: {options: ["1,121,3,6,15,108,114,119,252,95,44,46", "1,121,3,6,15,114,119,252,95,44,46", "1,121,3,6,15,119,252,95,44,46"]}
+  says: {maker: Apple, os: macos}
+  yes:
+    - dhcp: {options: "1,121,3,6,15,119,252,95,44,46"}
+- id: ios-by-port
+  strength: likely
+  group: apple-mobile
+  why: iPhones and iPads that sync over Wi-Fi have this port open. Apple TVs do too, but they take AirPlay.
+  if:
+    ports: 62078
+  unless:
+    service: {port: [5000, 7000], server: AirTunes}
+  says: {maker: Apple, os: ios-or-ipados}
+  yes:
+    - services: [{port: 62078}]
+  no:
+    - services: [{port: 7000, protocol: http, server: AirTunes/1.2.3}, {port: 62078}]
+- id: ios-by-dhcp
+  strength: likely
+  group: apple-mobile
+  why: What iPhones and iPads ask DHCP for, with a made-up address. Watches ask for the same.
+  if:
+    randomized: true
+    dhcp: {options: ["1,121,3,6,15,108,114,119,162,252", "1,121,3,6,15,108,114,119,252", "1,121,3,6,15,114,119,252", "1,121,3,6,15,119,252"]}
+  unless:
+    name: [Watch, "*Watch"]
+  says: {maker: Apple, os: ios-or-ipados}
+  yes:
+    - {randomized: true, dhcp: {options: "1,121,3,6,15,108,114,119,162,252"}}
+  no:
+    - {randomized: true, dhcp: {name: Watch, options: "1,121,3,6,15,108,114,119,162,252"}}
+- id: apple-by-dhcp
+  strength: likely
+  group: apple-mobile
+  why: What iPhones, iPads, Apple TVs and watches ask DHCP for.
+  if:
+    dhcp: {options: ["1,121,3,6,15,108,114,119,162,252", "1,121,3,6,15,108,114,119,252", "1,121,3,6,15,114,119,252", "1,121,3,6,15,119,252"]}
+  says: {maker: Apple, os: apple}
+  yes:
+    - dhcp: {options: "1,121,3,6,15,119,252"}
+
+# --- Android and Chrome OS ---
+- id: android-by-dhcp
+  strength: certain
+  why: Android says its version in DHCP.
+  if:
+    dhcp: {class: "android-dhcp-{version:*}"}
+  says: {os: android, version: $version}
+  yes:
+    - dhcp: {class: android-dhcp-14}
+- id: android-tv
+  strength: certain
+  why: Televisions with Android announce their remote control.
+  if:
+    mdns: {service: [_androidtvremote2._tcp, _androidtvremote._tcp]}
+  says: {os: android}
+  yes:
+    - mdns: [{service: _androidtvremote2._tcp, name: Den}]
+- id: chrome-os-by-dhcp
+  strength: certain
+  why: Chromebooks say this in DHCP.
+  if:
+    dhcp: {class: [Chrome OS, ChromeOS]}
+  says: {os: chrome-os}
+  yes:
+    - dhcp: {class: Chrome OS}
+
+# --- Linux and others, by what the machine says ---
+- id: linux-by-dhcpcd
+  strength: certain
+  why: This DHCP client says which kernel it runs on.
+  if:
+    dhcp: {class: "dhcpcd{_:*}:Linux-{version:*}:"}
+  says: {os: linux, version: $version}
+  yes:
+    - dhcp: {class: "dhcpcd-6.8.2:Linux-4.4.0:armv8l:mt8516"}
+- id: linux-by-busybox
+  strength: likely
+  why: BusyBox's DHCP client is on small devices that run Linux.
+  if:
+    dhcp: {class: udhcp}
+  says: {os: linux}
+  yes:
+    - dhcp: {class: udhcp 1.36.1}
+- id: linux-by-networkmanager
+  strength: likely
+  why: What NetworkManager asks DHCP for.
+  if:
+    dhcp: {options: ["1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17", "1,28,2,121,15,6,12,40,41,42,26,119,3,121,249,33,252,42,17"]}
+  says: {os: linux}
+  yes:
+    - dhcp: {options: "1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17"}
+- id: linux-by-avahi
+  strength: likely
+  why: Avahi announces this on Linux.
+  if:
+    mdns: {service: _workstation._tcp}
+  says: {os: linux}
+  yes:
+    - mdns: [{service: _workstation._tcp, name: tower}]
+- id: linux-by-upnp
+  strength: likely
+  why: Programs for UPnP name the kernel that they run on.
+  if:
+    upnp: {server: ["Linux/{version:*}, ", "Linux/{version:*} "]}
+  says: {os: linux, version: $version}
+  yes:
+    - upnp: [{type: "upnp:rootdevice", server: Linux/5.15.0 UPnP/1.1 Example/1.0}]
+
+# --- What ports say ---
+- id: login-names-a-system
+  strength: likely
+  yields: true
+  why: The banner of SSH names the distribution. Mostly that's the machine's own, and at times a container's.
+  if:
+    service: {port: 22, os: "{os:*}"}
+  says: {os: $os}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Debian}]
+    - services: [{port: 22, protocol: ssh, os: Windows}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Something else}]
+- id: port-names-a-system
+  strength: hint
+  yields: true
+  why: Any program can be in a container with another distribution, so this only counts together with something else.
+  if:
+    service: {os: "{os:*}"}
+  says: {os: $os}
+  yes:
+    - services: [{port: 80, protocol: http, os: Ubuntu}, {port: 5432, os: Alpine Linux}]
+- id: proxmox-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: Proxmox Virtual Environment}
+  says: {os: proxmox}
+  yes:
+    - services: [{port: 8006, title: pve - Proxmox Virtual Environment}]
+- id: esxi-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: [ID_EESX_Welcome, VMware ESXi]}
+  says: {os: esxi}
+  yes:
+    - services: [{port: 443, title: '" + ID_EESX_Welcome + "'}]
+- id: dsm-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: [Synology DiskStation, "DiskStation Manager", Synology NAS, Synology RackStation]}
+  says: {maker: Synology, os: dsm}
+  yes:
+    - services: [{port: 5000, title: files - Synology DiskStation}]
+- id: truenas-page
+  strength: likely
+  why: A page of the product itself. It doesn't say which of its two systems it is.
+  if:
+    service: {title: TrueNAS SCALE}
+  says: {os: truenas-scale}
+  yes:
+    - services: [{port: 443, title: TrueNAS SCALE}]
+- id: pfsense-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: [pfSense, "pfSense - Login"]}
+  says: {os: pfsense}
+  yes:
+    - services: [{port: 443, title: pfSense - Login}]
+- id: opnsense-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: [OPNsense]}
+  says: {os: opnsense}
+  yes:
+    - services: [{port: 443, title: Login | OPNsense}]
+- id: routeros-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: RouterOS}
+  says: {maker: MikroTik, os: routeros}
+  yes:
+    - services: [{port: 80, title: RouterOS router configuration page}]
+- id: routeros-login
+  strength: likely
+  why: Its own SSH server says so.
+  if:
+    service: {port: 22, text: ROSSSH}
+  says: {maker: MikroTik, os: routeros}
+  yes:
+    - services: [{port: 22, protocol: ssh, data: SSH-2.0-ROSSSH}]
+- id: unifi-os-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: UniFi OS}
+  says: {maker: Ubiquiti, os: unifi}
+  yes:
+    - services: [{port: 443, title: UniFi OS}]
+- id: fritz-page
+  strength: likely
+  why: A page of the product itself.
+  if:
+    service: {title: "FRITZ!Box"}
+  says: {maker: AVM, os: fritz-os}
+  yes:
+    - services: [{port: 80, title: "FRITZ!Box"}]
+- id: openwrt-page
+  strength: likely
+  why: OpenWrt's own pages and web server.
+  if:
+    service: {title: [LuCI, OpenWrt]}
+  says: {os: openwrt}
+  yes:
+    - services: [{port: 80, title: OpenWrt - LuCI}]
+
+# --- Things that say who made them ---
+- id: named-over-upnp
+  strength: likely
+  why: What the description of a UPnP device says. Programs on a computer have one too, with their own maker in it.
+  if:
+    upnp: {manufacturer: "{maker:*}", model: "{model:*}"}
+  unless:
+    upnp: {manufacturer: [Microsoft, Plex, Emby, Jellyfin, Justin Maggard, XBMC, Kodi, Team Kodi, Universal Media Server, Serviio, Petr Nejedly, Linux, minidlna, "http*", GNOME, Rygel, OpenWrt, MiniUPnP]}
+  says: {maker: $maker, model: $model}
+  yes:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1", manufacturer: "Example Audio, Inc.", model: Example One}]
+  no:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaServer:1", manufacturer: "Plex, Inc.", model: Plex Media Server}]
+- id: hue-bridge
+  strength: strong
+  why: The bridge for Philips' lamps names itself. Some software for smart homes pretends to be one.
+  if:
+    service: {text: IpBridge}
+  says: {maker: Philips, model: Hue Bridge}
+  yes:
+    - services: [{port: 1900, udp: true, protocol: upnp, data: "SERVER: Hue/1.0 UPnP/1.0 IpBridge/1.2.0"}]

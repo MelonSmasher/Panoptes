@@ -1,0 +1,200 @@
+# By default a search only covers recently seen devices.
+
+> 
+  = last_seen:<30d
+  device[last_seen:<30d*]
+
+> vendor:acme
+  = vendor:acme last_seen:<30d
+  device[vendor:acme last_seen:<30d*]
+
+> port:22 -tag:approved
+  = port:22 -tag:approved last_seen:<30d
+  device[-tag:approved last_seen:<30d*] service[port:22]
+
+> vendor:acme OR vendor:example
+  = (vendor:acme OR vendor:example) last_seen:<30d
+  device[vendor:acme last_seen:<30d*]
+  device[vendor:example last_seen:<30d*]
+
+> first_seen:<7d
+  = first_seen:<7d last_seen:<30d
+  device[first_seen:<7d last_seen:<30d*]
+
+# Saying anything about status or last_seen lifts that.
+
+> status:stale
+  = status:stale
+  device[status:stale]
+
+> -status:active
+  = -status:active
+  device[-status:active]
+
+> last_seen:>90d
+  = last_seen:>90d
+  device[last_seen:>90d]
+
+> last_seen:<7d
+  = last_seen:<7d
+  device[last_seen:<7d]
+
+> before:2026-01-01
+  = last_seen:<2026-01-01
+  device[last_seen:<2026-01-01]
+
+> status:stale net:192.0.2.0/24
+  = status:stale net:192.0.2.0/24
+  device[status:stale] binding[net:192.0.2.0/24]
+
+# Each alternative is limited on its own.
+
+> status:stale OR vendor:acme
+  = status:stale OR (vendor:acme last_seen:<30d)
+  device[status:stale]
+  device[vendor:acme last_seen:<30d*]
+
+> vendor:acme (status:stale OR tag:a)
+  = (vendor:acme status:stale) OR (vendor:acme tag:a last_seen:<30d)
+  device[vendor:acme status:stale]
+  device[vendor:acme tag:a last_seen:<30d*]
+
+> (status:stale OR vendor:acme) (tag:a OR last_seen:<1d) port:22
+  = (status:stale (tag:a OR last_seen:<1d) port:22) OR (vendor:acme last_seen:<1d port:22) OR (vendor:acme tag:a port:22 last_seen:<30d)
+  device[status:stale tag:a] service[port:22]
+  device[status:stale last_seen:<1d] service[port:22]
+  device[vendor:acme last_seen:<1d] service[port:22]
+  device[vendor:acme tag:a last_seen:<30d*] service[port:22]
+
+> (status:stale vendor:acme) OR (tag:a tag:b) OR last_seen:>1w
+  = (status:stale vendor:acme) OR last_seen:>1w OR (tag:a tag:b last_seen:<30d)
+  device[status:stale vendor:acme]
+  device[last_seen:>1w]
+  device[tag:a tag:b last_seen:<30d*]
+
+# Asking for an address reaches devices that went away long ago. So does a list of them.
+
+> ip:192.0.2.1
+  = ip:192.0.2.1
+  binding[ip:192.0.2.1]
+
+> mac:00:00:5e:00:53:01
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> 00:00:5e:00:53:01
+  = mac:00:00:5e:00:53:01
+  device[mac:00:00:5e:00:53:01]
+
+> ip:192.0.2.1,192.0.2.2
+  = ip:192.0.2.1,192.0.2.2
+  binding[ip:192.0.2.1,192.0.2.2]
+
+> 192.0.2.1,192.0.2.2
+  = ip:192.0.2.1,192.0.2.2
+  binding[ip:192.0.2.1,192.0.2.2]
+
+> ip:192.0.2.1 net:192.0.2.0/24
+  = ip:192.0.2.1 net:192.0.2.0/24
+  binding[ip:192.0.2.1 net:192.0.2.0/24]
+
+> ip:192.0.2.1 -ip:192.0.2.2
+  = ip:192.0.2.1 -ip:192.0.2.2
+  binding[ip:192.0.2.1] no binding[ip:192.0.2.2]
+
+> port:22 vendor:acme mac:00:00:5e:00:53:01
+  = port:22 vendor:acme mac:00:00:5e:00:53:01
+  device[vendor:acme mac:00:00:5e:00:53:01] service[port:22]
+
+# A range doesn't, and neither does excluding an address.
+
+> net:192.0.2.0/24
+  = net:192.0.2.0/24 last_seen:<30d
+  device[last_seen:<30d*] binding[net:192.0.2.0/24]
+
+> net:192.0.2.1
+  = net:192.0.2.1/32 last_seen:<30d
+  device[last_seen:<30d*] binding[net:192.0.2.1/32]
+
+> 192.0.2.1,198.51.100.0/24
+  = net:192.0.2.1/32,198.51.100.0/24 last_seen:<30d
+  device[last_seen:<30d*] binding[net:192.0.2.1/32,198.51.100.0/24]
+
+> -ip:192.0.2.1
+  = -ip:192.0.2.1 last_seen:<30d
+  device[last_seen:<30d*] no binding[ip:192.0.2.1]
+
+> -mac:00:00:5e:00:53:01
+  = -mac:00:00:5e:00:53:01 last_seen:<30d
+  device[-mac:00:00:5e:00:53:01 last_seen:<30d*]
+
+> mac:53:01
+  = mac:53:01 last_seen:<30d
+  device[mac:53:01 last_seen:<30d*]
+
+> mac:00:00:5e:00:53:01,53:02
+  = mac:00:00:5e:00:53:01,53:02 last_seen:<30d
+  device[mac:00:00:5e:00:53:01,53:02 last_seen:<30d*]
+
+> -ip:192.0.2.1 port:22
+  = -ip:192.0.2.1 port:22 last_seen:<30d
+  device[last_seen:<30d*] service[port:22] no binding[ip:192.0.2.1]
+
+# It's decided for each alternative.
+
+> 192.0.2.1 OR vendor:acme
+  = ip:192.0.2.1 OR (vendor:acme last_seen:<30d)
+  binding[ip:192.0.2.1]
+  device[vendor:acme last_seen:<30d*]
+
+> (ip:192.0.2.1 OR vendor:acme) port:22
+  = (ip:192.0.2.1 port:22) OR (vendor:acme port:22 last_seen:<30d)
+  binding[ip:192.0.2.1] service[port:22]
+  device[vendor:acme last_seen:<30d*] service[port:22]
+
+> port:22 (net:192.0.2.0/24 OR ip:198.51.100.1 OR -mac:00:00:5e:00:53:01)
+  = (port:22 ip:198.51.100.1) OR (port:22 (net:192.0.2.0/24 OR -mac:00:00:5e:00:53:01) last_seen:<30d)
+  service[port:22] binding[ip:198.51.100.1]
+  device[last_seen:<30d*] service[port:22] binding[net:192.0.2.0/24]
+  device[-mac:00:00:5e:00:53:01 last_seen:<30d*] service[port:22]
+
+> (ip:192.0.2.1 OR tag:a) (status:stale OR tag:b)
+  = (ip:192.0.2.1 (status:stale OR tag:b)) OR (tag:a status:stale) OR (tag:a tag:b last_seen:<30d)
+  device[status:stale] binding[ip:192.0.2.1]
+  device[tag:b] binding[ip:192.0.2.1]
+  device[tag:a status:stale]
+  device[tag:a tag:b last_seen:<30d*]
+
+# A bare address opens the device that has it.
+
+> 192.0.2.1
+  = ip:192.0.2.1
+  the device at 192.0.2.1, if there's only one
+  binding[ip:192.0.2.1]
+
+> 2001:db8::1
+  = ip:2001:db8::1
+  the device at 2001:db8::1, if there's only one
+  binding[ip:2001:db8::1]
+
+> (192.0.2.1)
+  = ip:192.0.2.1
+  the device at 192.0.2.1, if there's only one
+  binding[ip:192.0.2.1]
+
+> ip:192.0.2.1
+  = ip:192.0.2.1
+  binding[ip:192.0.2.1]
+
+> -192.0.2.1
+  = -ip:192.0.2.1 last_seen:<30d
+  device[last_seen:<30d*] no binding[ip:192.0.2.1]
+
+> 192.0.2.1 port:22
+  = ip:192.0.2.1 port:22
+  binding[ip:192.0.2.1] service[port:22]
+
+> 192.0.2.1,192.0.2.2
+  = ip:192.0.2.1,192.0.2.2
+  binding[ip:192.0.2.1,192.0.2.2]
+

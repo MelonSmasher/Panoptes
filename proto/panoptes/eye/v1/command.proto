@@ -1,0 +1,126 @@
+syntax = "proto3";
+
+package panoptes.eye.v1;
+
+import "panoptes/enroll/v1/config.proto";
+import "panoptes/envelope/v1/network.proto";
+import "panoptes/envelope/v1/snapshot.proto";
+import "panoptes/envelope/v1/snmp.proto";
+
+// Command asks an eye to do something now. It's a request on cmd.<org>.<eye>, as a bare
+// message. The eye answers with a CommandReply, in the area_message of an Envelope, within
+// seconds: it doesn't wait until the work is done. Only a TestDevice takes longer. An eye that
+// isn't connected doesn't answer at all, and never gets to see the command.
+//
+// Commands aren't encrypted, and eyes log them. What's secret goes in the config.
+message Command {
+  // An eye that finds this unset has been sent a command that it's too old for.
+  oneof command {
+    CollectNow collect_now = 1;
+    Reload reload = 2;
+    TestDevice test_device = 3;
+    AfterSweep after_sweep = 4;
+  }
+}
+
+// CollectNow runs methods right away. The next scheduled run of each is an interval later.
+message CollectNow {
+  // Which ranges, interfaces and infrastructure devices to look at. Empty for all three means
+  // everything.
+  repeated string range_ids = 1;
+  repeated string interfaces = 2;
+  // Which methods to run. Empty means every one that the config has for those.
+  repeated panoptes.envelope.v1.Method methods = 3;
+  repeated string infrastructure_device_ids = 4;
+}
+
+// Reload stops everything and starts it again under the newest config that the eye has, and
+// sends a heartbeat.
+message Reload {}
+
+// TestDevice takes a short look at an infrastructure device in the eye's config, and says what
+// can be read from it and what's wrong. Nothing of it ends up in a snapshot. The answer takes
+// up to half a minute, and is in the reply's device_test.
+message TestDevice {
+  string infrastructure_device_id = 1;
+  // The version of the config that has the settings to test. The eye waits a few seconds for it
+  // if it isn't there yet. Zero means whatever the eye has.
+  uint64 config_version = 2;
+}
+
+// AfterSweep says that another eye has just swept a range. The switches there have seen every host
+// that answered, and the routers have looked up the MAC addresses of a routed one, so now is a
+// good time to read them. The eye does that when it's due to: a device that it has read a short
+// time ago has to wait. After its own sweeps, an eye does the same without being told.
+//
+// Nothing goes wrong if it gets lost. The devices are read on their schedules anyway.
+message AfterSweep {
+  // The infrastructure devices near that range that the eye polls. It leaves the others alone.
+  repeated string infrastructure_device_ids = 1;
+  // The range. Always set.
+  panoptes.envelope.v1.IpPrefix prefix = 2;
+  // The VLAN that the range is in. Unset if nobody knows, and always for a routed range.
+  optional uint32 vlan_id = 3;
+  // The range was reached through a router. Then only routers are read, and no switches.
+  bool routed = 4;
+}
+
+message CommandReply {
+  CommandOutcome outcome = 1;
+  // One line for a person to read. It can be empty.
+  string message = 2;
+  // For CollectNow, how many runs it has started, and how many of them were in progress
+  // already.
+  uint32 started = 3;
+  uint32 already_running = 4;
+  // For TestDevice, if the outcome is ACCEPTED.
+  DeviceTest device_test = 5;
+}
+
+message DeviceTest {
+  // Why the device can't be read at all: it doesn't answer, or it doesn't take the credentials.
+  // Unset if it can, and the rest is only set then.
+  panoptes.envelope.v1.SnapshotError failure = 1;
+  // What the device says it is.
+  panoptes.envelope.v1.SnmpSystemRows system = 2;
+  // What it's read as. Never AUTO.
+  panoptes.enroll.v1.SnmpProfile profile = 3;
+  // One for each method that the eye would run, and one more for each VRF.
+  repeated DeviceCheck checks = 4;
+}
+
+// DeviceCheck is whether a device has what a method reads.
+message DeviceCheck {
+  panoptes.envelope.v1.Method method = 1;
+  // The name of the VRF that it's about. Unset for the global one.
+  optional string vrf = 2;
+  DeviceCheckState state = 3;
+  // One line for a person to read. It says what to do about it, if that's known.
+  string message = 4;
+}
+
+enum DeviceCheckState {
+  DEVICE_CHECK_STATE_UNSPECIFIED = 0;
+  // There's something to read.
+  DEVICE_CHECK_STATE_OK = 1;
+  // The device has the tables, and there's nothing in them now.
+  DEVICE_CHECK_STATE_EMPTY = 2;
+  // The device doesn't show such tables. For many devices that's as it should be.
+  DEVICE_CHECK_STATE_MISSING = 3;
+  // Reading them doesn't work.
+  DEVICE_CHECK_STATE_FAILED = 4;
+  // There was no time left to look.
+  DEVICE_CHECK_STATE_SKIPPED = 5;
+}
+
+enum CommandOutcome {
+  COMMAND_OUTCOME_UNSPECIFIED = 0;
+  // The eye is doing it.
+  COMMAND_OUTCOME_ACCEPTED = 1;
+  // There's nothing in the eye's config that the command is about.
+  COMMAND_OUTCOME_NOT_IN_CONFIG = 2;
+  // The eye isn't collecting. The message says why.
+  COMMAND_OUTCOME_NOT_COLLECTING = 3;
+  // The eye doesn't know this command.
+  COMMAND_OUTCOME_UNKNOWN_COMMAND = 4;
+}

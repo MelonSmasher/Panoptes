@@ -1,0 +1,93 @@
+.filters {
+  display: grid;
+  gap: var(--space-10);
+}
+
+.filters > * {
+  min-width: 0;
+}
+
+.filters__group > p,
+.filters__aliases,
+.filters__takes {
+  color: var(--quiet);
+}
+
+.filters__rules {
+  margin-top: var(--space-3);
+}
+
+.filters__rules div,
+.filters__group li {
+  display: grid;
+  gap: 0.125rem var(--space-6);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-top: var(--rule);
+}
+
+.filters__rules div {
+  grid-template-columns: 21rem minmax(0, 1fr);
+  font: var(--reading);
+}
+
+.filters__group li {
+  grid-template-columns: 14rem minmax(0, 1fr) minmax(0, 19rem);
+  scroll-margin-top: calc(var(--header) + var(--space-4));
+}
+
+.filters__find {
+  max-width: 26rem;
+}
+
+.filters__group ul {
+  margin-top: var(--space-3);
+}
+
+/* Names of filters are what's typed, so they're in its type. */
+.filters__group h3 {
+  font: 700 condensed 0.875rem / 1.25rem var(--mono);
+  letter-spacing: 0;
+}
+
+.filters__group li > div {
+  font: var(--reading);
+}
+
+.filters__aliases {
+  display: block;
+  font: var(--text);
+}
+
+.filters__takes {
+  font: var(--text);
+}
+
+.filters__example {
+  text-decoration: none;
+}
+
+.filters__example:hover {
+  text-decoration: var(--pointed);
+}
+
+@media (max-width: 62.5rem) {
+  .filters__group li {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+
+  .filters__group li .filters__example {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .filters__rules div,
+  .filters__group li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters__group li .filters__example {
+    grid-column: 1;
+  }
+}

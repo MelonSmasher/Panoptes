@@ -1,0 +1,47 @@
+- {what: Dymo label printer, type: printer, vendor: DYMO, mdns: [{service: _pdl-datastream._tcp, name: DYMO LabelWriter Wireless, port: 9100}]}
+- {what: Sharp copier, type: printer, vendor: SHARP Corporation, services: [{port: 80, protocol: http, title: MX-3071}, {port: 515}, {port: 9100}, {port: 21, protocol: ftp}]}
+- {what: Kodak printer, type: printer, vendor: Eastman Kodak Company, dhcp: {name: EKPRINTER}}
+- {what: Eufy camera, type: webcam, vendor: Anker Innovations Limited, dhcp: {name: eufyCam-2C}}
+- {what: Tenda camera, type: webcam, vendor: "Tenda Technology Co.,Ltd.Dongguan branch", services: [{port: 554, protocol: rtsp}, {port: 80, protocol: http}]}
+- {what: Bosch dome, type: webcam, vendor: Bosch Security Systems BV, services: [{port: 443, protocol: http, title: AUTODOME IP}]}
+- {what: Sky box, type: media device, vendor: "SKY UK LIMITED", upnp: [{type: "urn:schemas-nds-com:device:SkyServe:2", server: "Linux/2.6.18 UPnP/1.0"}]}
+- {what: Panasonic television, type: media device, vendor: "Panasonic Corporation AVC Networks Company", upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1", server: "FreeBSD/12 UPnP/1.0 Panasonic-MIL-DLNA-SV/1.0"}]}
+- {what: WiiM streamer, type: media device, vendor: Linkplay Technology, mdns: [{service: _linkplay._tcp, name: WiiM Mini, port: 49152}, {service: _raop._tcp, name: x@WiiM Mini, port: 5000}]}
+- {what: Fire TV stick with ADB, type: media device, vendor: Amazon Technologies Inc., dhcp: {class: android-dhcp-9}, services: [{port: 5555}, {port: 8009}]}
+- {what: PlayStation Portal, type: game console, vendor: Sony Interactive Entertainment Inc., dhcp: {class: android-dhcp-13}}
+- {what: Ayaneo handheld with Windows, type: game console, vendor: Intel Corporate, dhcp: {name: AYANEO, class: MSFT 5.0}}
+- {what: Vivo phone, type: phone, randomized: true, dhcp: {name: V29-5G, class: android-dhcp-13}}
+- {what: Samsung phone with its own address, type: phone, vendor: "Samsung Electronics Co.,Ltd", dhcp: {class: android-dhcp-10}}
+- {what: iPhone that syncs, type: phone, randomized: true, mdns: [{service: _apple-mobdev2._tcp, name: x, port: 32498}]}
+- {what: iPad with a name of its own, type: PDA, randomized: true, dhcp: {name: kitchen, options: "1,121,3,6,15,108,114,119,252"}}
+- {what: Honeywell scanner, type: PDA, vendor: Honeywell, dhcp: {name: CT60, class: android-dhcp-11}}
+- {what: Windows on ARM laptop, type: general purpose, vendor: Liteon Technology Corporation, dhcp: {name: SURFACE-L7, class: MSFT 5.0}}
+- {what: Rocky Linux server, type: general purpose, services: [{port: 22, protocol: ssh, product: OpenSSH}, {port: 9090, protocol: http, title: Cockpit}]}
+- {what: domain controller, type: general purpose, services: [{port: 53, protocol: dns, product: Microsoft DNS, os: Windows}, {port: 88}, {port: 389, protocol: ldap}, {port: 445, protocol: smb}]}
+- {what: Kubernetes node, type: general purpose, vendor: "VMware, Inc.", services: [{port: 10250, protocol: http}, {port: 22, protocol: ssh, product: OpenSSH}]}
+- {what: Mac with sharing on, type: general purpose, vendor: "Apple, Inc.", mdns: [{service: _rfb._tcp, name: mini, port: 5900}, {service: _companion-link._tcp, name: mini, port: 5000, txt: {rpMd: "Mac14,3"}}]}
+- {what: EnGenius, type: WAP, vendor: Engenius Technologies Inc., services: [{port: 443, protocol: http, title: EWS377AP}]}
+- {what: Juniper Mist, type: WAP, vendor: Mist Systems Inc., lldp: {capabilities: [bridge, wlan_access_point], name: ap43, description: Mist Systems 802.11ax Access Point}}
+- {what: H3C switch, type: switch, vendor: "New H3C Technologies Co., Ltd", snmp: {name: h1, oid: 1.3.6.1.4.1.25506.11.1.232, description: H3C Comware Platform Software S5130}, acts: [forwards]}
+- {what: QNAP switch, type: switch, vendor: "QNAP Systems, Inc.", services: [{port: 443, protocol: http, title: QSW-M408-4C}], lldp: {capabilities: [bridge], name: QSW-M408}}
+- {what: Zyxel web switch, type: switch, vendor: Zyxel Communications Corporation, services: [{port: 80, protocol: http, title: XGS1210-12}]}
+- {what: Linux box that routes, type: router, services: [{port: 22, protocol: ssh, product: OpenSSH, os: Debian}, {port: 179, protocol: bgp}]}
+- {what: Digi cellular router, type: router, vendor: Digi International Inc., services: [{port: 443, protocol: http, title: WR21 Configuration and Management}]}
+- {what: Vodafone box, type: broadband router, vendor: Vantiva USA LLC, services: [{port: 53, protocol: dns}, {port: 80, protocol: http, title: Vodafone Station}]}
+- {what: GL.iNet, type: broadband router, vendor: "GL Technologies (Hong Kong) Limited", services: [{port: 53, protocol: dns, product: dnsmasq}, {port: 80, protocol: http, title: GL.iNet Admin Panel}, {port: 22, protocol: ssh, product: Dropbear sshd}]}
+- {what: Stormshield, type: firewall, vendor: Stormshield, services: [{port: 443, protocol: http, title: Stormshield Network Security}]}
+- {what: Cisco Firepower, type: firewall, vendor: "Cisco Systems, Inc", services: [{port: 443, protocol: http, title: Cisco Firepower Device Manager}]}
+- {what: Seagate NAS, type: storage-misc, vendor: Seagate Technology, mdns: [{service: _smb._tcp, name: PersonalCloud, port: 445}, {service: _adisk._tcp, name: PersonalCloud, port: 9}]}
+- {what: Dell EqualLogic, type: storage-misc, vendor: EqualLogic Inc, services: [{port: 3260}, {port: 80, protocol: http, title: PS Series Group}]}
+- {what: Spectralink handset, type: VoIP phone, vendor: "Spectralink, Inc", dhcp: {class: "Spectralink 8400"}}
+- {what: Cisco phone on a scan, type: VoIP phone, vendor: "Cisco Systems, Inc", services: [{port: 80, protocol: http, title: "Cisco IP Phone CP-7841"}]}
+- {what: Vertiv UPS, type: power-device, vendor: Vertiv Tech, services: [{port: 443, protocol: http, title: Liebert IntelliSlot}]}
+- {what: Huawei inverter, type: power-device, vendor: "HUAWEI TECHNOLOGIES CO.,LTD", dhcp: {name: SUN2000}, services: [{port: 502}]}
+- {what: Cisco CIMC, type: remote management, vendor: "Cisco Systems, Inc", services: [{port: 443, protocol: http, title: Cisco Integrated Management Controller Login}, {port: 623, udp: true}]}
+- {what: Raritan KVM, type: remote management, vendor: "Raritan Computer, Inc", services: [{port: 443, protocol: http, title: Dominion KX III}]}
+- {what: Perle, type: terminal server, vendor: PERLE SYSTEMS LIMITED, services: [{port: 80, protocol: http, title: IOLAN SDS}]}
+- {what: Sonoff switch, type: specialized, vendor: "Shenzhen Sonoff Technologies Co.,Ltd.", mdns: [{service: _ewelink._tcp, name: eWeLink_1000, port: 8081}]}
+- {what: Yale lock, type: specialized, vendor: Texas Instruments, mdns: [{service: _hap._tcp, name: Back door, port: 80, txt: {ci: "6"}}]}
+- {what: Allen-Bradley controller, type: specialized, vendor: Rockwell Automation, services: [{port: 44818}, {port: 80, protocol: http, title: 1769-L30ER}]}
+- {what: washing machine, type: specialized, vendor: LG Innotek, dhcp: {name: LG_Smart_Laundry2_open}}
+- {what: treadmill, type: specialized, vendor: "ICON Health & Fitness", dhcp: {class: android-dhcp-7}}

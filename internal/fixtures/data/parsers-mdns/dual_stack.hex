@@ -1,0 +1,16 @@
+# A host gives its name all of its addresses, which are more than the packet's source.
+
+# 0: header
+00 00 84 00 00 00 00 03 00 00 00 00
+
+# 12: desk-12.local. A 192.0.2.12
+07 64 65 73 6b 2d 31 32 05 6c 6f 63 61 6c 00 00
+01 80 01 00 00 00 78 00 04 c0 00 02 0c
+
+# 41: AAAA fe80::200:5eff:fe00:12
+c0 0c 00 1c 80 01 00 00 00 78 00 10 fe 80 00 00
+00 00 00 00 02 00 5e ff fe 00 00 12
+
+# 69: AAAA 2001:db8::12
+c0 0c 00 1c 80 01 00 00 00 78 00 10 20 01 0d b8
+00 00 00 00 00 00 00 00 00 00 00 12

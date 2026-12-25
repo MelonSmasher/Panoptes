@@ -1,0 +1,64 @@
+{
+  "fixtures": [
+    {
+      "path": "response.hex",
+      "source": "synthetic",
+      "note": "the UDP payload of a printer's announcement, in hexadecimal with comments, as in every file here"
+    },
+    {
+      "path": "query.hex",
+      "source": "synthetic",
+      "note": "a question, with an answer the sender already knows"
+    },
+    {
+      "path": "probe.hex",
+      "source": "synthetic",
+      "note": "a host checks whether a name is free before it takes it"
+    },
+    {
+      "path": "goodbye.hex",
+      "source": "synthetic",
+      "note": "the printer of response.hex withdraws its service"
+    },
+    {
+      "path": "utf8_name.hex",
+      "source": "synthetic",
+      "note": "a service name with a dot, quotes, an accent and an emoji in one label, and a TXT record with no data"
+    },
+    {
+      "path": "binary_txt.hex",
+      "source": "synthetic",
+      "note": "TXT attributes with binary values, with no key, and with a key that isn't UTF-8"
+    },
+    {
+      "path": "edns.hex",
+      "source": "synthetic",
+      "note": "an EDNS option, and a question and a record of another class"
+    },
+    {
+      "path": "bad_records.hex",
+      "source": "synthetic",
+      "note": "four records with malformed data between two good ones"
+    },
+    {
+      "path": "pointer_loop.hex",
+      "source": "synthetic",
+      "note": "a compressed name that points at itself"
+    },
+    {
+      "path": "cut_short.hex",
+      "source": "synthetic",
+      "note": "a packet that ends in the middle of its second record"
+    },
+    {
+      "path": "reflected.hex",
+      "source": "synthetic",
+      "note": "a service of a host in 198.51.100.0/24, repeated into 192.0.2.0/24 by a gateway"
+    },
+    {
+      "path": "dual_stack.hex",
+      "source": "synthetic",
+      "note": "one host name with an IPv4, a link-local and a global IPv6 address"
+    }
+  ]
+}

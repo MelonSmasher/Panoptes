@@ -1,0 +1,27 @@
+# The tests that the trains leave out, each with a reason. A test that no tier runs, or that skips
+# itself in the trains, has to be on it: <directory> <test> <reason>
+
+# Measurements, which somebody asks for.
+cmd/panoptes-eye TestSoakAnEye runs for hours: task eye-runtime:soak, and the nightly run
+internal/eye TestMeasureDrain measures how fast an outbox drains: task eye-runtime:drain
+internal/eye/bus TestMeasureHeartbeats measures what a flood of heartbeats does to honest eyes, and takes minutes
+internal/eye TestMeasureSlowLine measures how an outbox drains over a slow line: task eye-runtime:slow
+internal/api TestIntegrationSearchLoad takes minutes
+internal/api TestIntegrationResultsLoad takes minutes
+internal/api TestIntegrationMapLoad takes minutes
+internal/api TestIntegrationPullLoad measures a site with 9,600 devices, and takes minutes: ws soak runs it, as its comment says. TestIntegrationPullStaysBatched is its small version, and always runs
+internal/ingest TestIntegrationLoad takes hours
+internal/trends TestIntegrationCountingLoad takes minutes
+internal/api TestMeasureLooksFreePerformance only measures how long a /24 and a /16 take, and runs when it is asked for
+internal/ingest/deletion TestIntegrationDeletingAmongMany takes minutes with the 5,000 devices that it is for: ws soak runs it, as its comment says
+internal/results TestIntegrationEveryPortInALargeNetwork measures how soon the settings page answers with 5,000 devices, and takes over a minute to make them up: PANOPTES_MEASURE=1 runs it
+
+# They need a program in a container of its own. `promote` runs these after a train that changed
+# what they test.
+internal/screenshot TestHostilePages is run by deploy/images/chromium/test.sh
+internal/screenshot TestReadingAPage is run by deploy/images/ocr/test.sh
+internal/screenshot/decoder TestRealPictures is run by deploy/images/decoder/test.sh
+internal/screenshot TestStartingToRead needs the limits of that container: deploy/images/ocr/test.sh runs it too
+internal/api TestIntegrationRealProviders signs in through Keycloak and Dex: internal/api/testdata/providers/test.sh runs it
+internal/api/directory TestIntegrationRealDirectories asks a Samba domain and OpenLDAP: internal/api/testdata/directories/test.sh runs it
+internal/ingest TestIntegrationSingleHour measures WAL on a dedicated PostgreSQL instance with PANOPTES_SINGLE_HOUR=1 under ws soak

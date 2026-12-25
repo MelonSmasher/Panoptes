@@ -1,0 +1,1168 @@
+package snmp
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/melonsmasher/panoptes/internal/snmp/oid"
+
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+)
+
+const (
+	// DefaultParallel is how many devices are read at the same time.
+	DefaultParallel = 16
+
+	// maxRun is how long one method can take on one device.
+	maxRun = 15 * time.Minute
+	// share limits how much of a device's time goes into answering: a method that takes a
+	// minute runs at most every ten.
+	share = 10
+	// maxSlowdown is how much rarer a method gets when it keeps failing on a device that
+	// answers otherwise.
+	maxSlowdown = 8
+	// rarely is how often to look for a table that a device doesn't have. An upgrade can bring
+	// it, or someone can turn on what fills it.
+	rarely = time.Hour
+	// minGap is the least that an interval can be.
+	minGap = time.Minute
+	// maxSweepGap is the most time that a sweep has to wait for the next run of a method. See
+	// polled.gap.
+	maxSweepGap = 5 * time.Minute
+
+	// A device that doesn't answer is tried again after firstRetry, then after twice that, and
+	// so on up to lastRetry. One that turns down the credentials gets more time, because that
+	// takes a person to fix, and some devices lock out a user who keeps trying.
+	firstRetry        = time.Minute
+	lastRetry         = 30 * time.Minute
+	firstRetryRefused = 5 * time.Minute
+	lastRetryRefused  = time.Hour
+
+	// quickTries is how often the interfaces of a device that has just started are tried again soon, in
+	// the same steps as a device that doesn't answer.
+	quickTries = 5
+
+	// guardInterval is how long a look at the host's guard is good for.
+	guardInterval = time.Second
+	// relearn is how long to believe what was learned about how much a device can answer.
+	relearn = 24 * time.Hour
+)
+
+// Forwarding tables are read about as often as a switch forgets, within these bounds.
+const (
+	minFDBInterval = 5 * time.Minute
+	maxFDBInterval = 15 * time.Minute
+)
+
+var (
+	// ErrNoDevice means that the config doesn't have the device.
+	ErrNoDevice = errors.New("no such device")
+	// ErrNoMethod means that the method isn't one of the snmp_* methods.
+	ErrNoMethod = errors.New("not an SNMP method")
+)
+
+// Options are what a Poller needs from the eye's runtime.
+type Options struct {
+	// Guard returns an error unless the host's firewall guard is in place. Nothing is sent
+	// while it does. It's called about once a second and device. Required.
+	Guard func() error
+	// Report gets every snapshot. It can be called from several goroutines at the same time.
+	// The device isn't read any further until it returns. It mustn't call Apply or Stop, which
+	// wait for it. Required.
+	Report func(Result)
+	// WhoHas returns every MAC address that has an address right now, on a network that the host is attached
+	// to. Without it, a device with a MAC address isn't read. See collect.WhoHas.
+	WhoHas func(context.Context, netip.Addr) ([]net.HardwareAddr, error)
+	// Way returns the number of the interface that something for an address is sent through now, or an error if it mustn't
+	// be. It's called before each message. Without it, that's up to the host.
+	Way func(netip.Addr, Ways) (int, error)
+	// Parallel is how many devices to read at the same time. Zero means DefaultParallel.
+	Parallel int
+	// MaxRepetitions and Timeout are for devices that don't have their own. Zero means DefaultMaxRepetitions
+	// and DefaultTimeout.
+	MaxRepetitions int
+	Timeout        time.Duration
+	// StateFile is where it remembers, for the time after a restart, which runs were too much for
+	// the eye. Without one, it doesn't.
+	StateFile string
+
+	dial dialer
+	// budget is for tests, which don't want to wait for a large one to be used up.
+	budget func() *budget
+}
+
+// Result is what a run collected.
+type Result struct {
+	// ConfigVersion is the version of the config that was in force when the run started.
+	ConfigVersion uint64
+	// Snapshot is the whole snapshot as one chunk. Whoever sends it splits it up if it's too
+	// large for one message.
+	Snapshot *envelopev1.SnapshotChunk
+}
+
+// Poller reads devices, each on its own schedule, and reports snapshots. For each device
+// there's one run at a time. All of its methods can be called at the same time.
+type Poller struct {
+	opts  Options
+	slots chan struct{} // a token for each device that's being read
+	large chan struct{} // the token for a large run
+	holds *holds
+
+	applying sync.Mutex // held through Apply and Stop
+
+	mu       sync.Mutex
+	version  uint64
+	devices  map[string]*polled
+	excluded []string
+}
+
+// NewPoller returns a poller that does nothing until it gets a config.
+func NewPoller(opts Options) (*Poller, error) {
+	if opts.Guard == nil || opts.Report == nil {
+		return nil, errors.New("snmp: the poller needs a guard to check, and somewhere to report to")
+	}
+	if opts.Parallel < 0 {
+		return nil, errors.New("snmp: the number of devices to read at the same time is negative")
+	}
+	if opts.MaxRepetitions < 0 || opts.Timeout < 0 {
+		return nil, errors.New("snmp: the number of rows to ask for, or the timeout, is negative")
+	}
+	if opts.budget == nil {
+		opts.budget = newBudget
+	}
+	return &Poller{
+		opts:    opts,
+		slots:   make(chan struct{}, cmp.Or(opts.Parallel, DefaultParallel)),
+		large:   make(chan struct{}, 1),
+		holds:   openHolds(opts.StateFile),
+		devices: map[string]*polled{},
+	}, nil
+}
+
+// Apply puts a config in force. Devices that are the same as before go on undisturbed. If the
+// config is wrong, it returns an error and changes nothing.
+func (p *Poller) Apply(cfg Config) error {
+	if err := cfg.Validate(); err != nil {
+		return fmt.Errorf("snmp: config version %d: %w", cfg.Version, err)
+	}
+	p.applying.Lock()
+	defer p.applying.Unlock()
+
+	want := map[string]Device{}
+	var excluded []string
+	for _, d := range cfg.Devices {
+		if cfg.excludes(&d) {
+			excluded = append(excluded, d.ID)
+			continue
+		}
+		d.MaxRepetitions, d.Timeout = cmp.Or(d.MaxRepetitions, p.opts.MaxRepetitions), cmp.Or(d.Timeout, p.opts.Timeout)
+		want[d.ID] = d
+	}
+	p.stop(func(d *polled) bool {
+		next, ok := want[d.device.ID]
+		return !ok || !reflect.DeepEqual(next, d.device)
+	})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.version, p.excluded = cfg.Version, excluded
+	for id, d := range want {
+		if p.devices[id] == nil {
+			p.devices[id] = p.start(d)
+		}
+		p.devices[id].mu.Lock()
+		p.devices[id].quick.scanned, p.devices[id].quick.anchors = cfg.Scanned[id], cfg.Anchors[id]
+		p.devices[id].mu.Unlock()
+	}
+	return nil
+}
+
+// Stop stops reading, and returns once nothing runs any more. Apply starts it again.
+func (p *Poller) Stop() {
+	p.applying.Lock()
+	defer p.applying.Unlock()
+	p.stop(func(*polled) bool { return true })
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.excluded = nil
+}
+
+// stop stops the devices that which picks, and waits for them.
+func (p *Poller) stop(which func(*polled) bool) {
+	p.mu.Lock()
+	var stopped []*polled
+	for id, d := range p.devices {
+		if which(d) {
+			d.cancel()
+			stopped = append(stopped, d)
+			delete(p.devices, id)
+		}
+	}
+	p.mu.Unlock()
+	for _, d := range stopped {
+		<-d.done
+	}
+}
+
+// PollNow asks for some methods to run as soon as the device is free, or all of them if none
+// are named. It doesn't wait for them, and it doesn't care whether the device is known to be
+// down. It returns how many of them the device has now, and how many others were running
+// already.
+//
+// What a device has depends on its profile. As long as that isn't known, there's only
+// METHOD_SNMP_SYSTEM. The others follow by themselves.
+func (p *Poller) PollNow(device string, methods ...envelopev1.Method) (started, already int, err error) {
+	for _, m := range methods {
+		if collectors[m] == nil {
+			return 0, 0, fmt.Errorf("snmp: %v: %w", m, ErrNoMethod)
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d := p.devices[device]
+	if d == nil {
+		return 0, 0, fmt.Errorf("snmp: %q: %w", device, ErrNoDevice)
+	}
+	started, already = d.ask(true, methods...)
+	return started, already, nil
+}
+
+// Sweep is a sweep of a range that has just finished.
+type Sweep struct {
+	// VLAN is the VLAN that it was in. Zero means that it isn't known.
+	VLAN uint32
+	// Prefix is the range.
+	Prefix netip.Prefix
+	// Routed is whether the range was reached through a router, and not swept with ARP. Then only
+	// routers have learned something, and nobody knows which VLAN the hosts are in.
+	Routed bool
+}
+
+// AfterSweep reads what a sweep has just refreshed. Every host that answered has shown itself
+// to the switches on its way, so the forwarding tables of those that carry the VLAN are at
+// their best now, until they age. And to deliver a routed sweep, the routers of the range had
+// to look up every host's MAC address.
+//
+// A device that was read a short time ago is read again before it forgets what it has learned
+// since, and not at once.
+//
+// It only knows what the devices said in earlier runs, so a new device isn't read any sooner.
+func (p *Poller) AfterSweep(s Sweep) {
+	p.afterSweep(s, func(string) bool { return true })
+}
+
+// AfterSweepNear does the same for some of the devices only. It's for a sweep that someone else
+// has made. The same VLAN number can mean something else at another site, so they have to know
+// which devices are near it.
+func (p *Poller) AfterSweepNear(s Sweep, devices []string) {
+	p.afterSweep(s, func(id string) bool { return slices.Contains(devices, id) })
+}
+
+func (p *Poller) afterSweep(s Sweep, near func(device string) bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id, d := range p.devices {
+		if !near(id) {
+			continue
+		}
+		if !s.Routed && d.carries(s.VLAN) {
+			d.ask(false, envelopev1.Method_METHOD_SNMP_FDB)
+		}
+		if d.routes(s.Prefix) {
+			d.ask(false, envelopev1.Method_METHOD_SNMP_NEIGHBORS)
+		}
+	}
+}
+
+// DeviceHealth is how reading a device goes, for the eye's heartbeats.
+type DeviceHealth struct {
+	Device string
+	// Excluded is whether the config says to leave it alone. Then the rest is empty.
+	Excluded bool
+	// Profile is the one in use. It's empty until the device has said what it is.
+	Profile Profile
+	Running bool
+	// Failure is why the device can't be read at all, if that's so, since when, and when it's
+	// tried again.
+	Failure      *envelopev1.SnapshotError
+	FailingSince time.Time
+	NextTry      time.Time
+	// Methods are the ones that have run, in order.
+	Methods []MethodHealth
+}
+
+// MethodHealth is how a method's last run went.
+type MethodHealth struct {
+	Method   envelopev1.Method
+	Started  time.Time
+	Finished time.Time
+	// Complete is whether all of its snapshots were. There's more than one if the device has
+	// separate tables for each VLAN or VRF.
+	Complete bool
+	// Errors are what went wrong. They say what to fix.
+	Errors []*envelopev1.SnapshotError
+	// Every is how often it runs when all is well, and Note is why that's less often than it could be, if somebody may
+	// want to know.
+	Every time.Duration
+	Note  string
+	// Next is when it's due again.
+	Next time.Time
+}
+
+// Health returns how all devices are doing, in order of their IDs.
+func (p *Poller) Health() []DeviceHealth {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	all := make([]DeviceHealth, 0, len(p.devices)+len(p.excluded))
+	for _, d := range p.devices {
+		all = append(all, d.healthNow())
+	}
+	for _, id := range p.excluded {
+		all = append(all, DeviceHealth{Device: id, Excluded: true})
+	}
+	slices.SortFunc(all, func(a, b DeviceHealth) int { return cmp.Compare(a.Device, b.Device) })
+	return all
+}
+
+// polled is a device that's being read, by a goroutine of its own.
+type polled struct {
+	poller *Poller
+	device Device
+	cancel context.CancelFunc
+	done   chan struct{}
+	wake   chan struct{} // has room for one
+
+	// Only its goroutine uses these.
+	limits  *limits
+	learned time.Time
+	sentry  *sentry
+
+	// turn is what its sessions take turns by.
+	turn chan struct{}
+
+	mu            sync.Mutex
+	profile       Profile // empty until it's known
+	enterprise    uint32  // IANA Private Enterprise Number from sysObjectID, or 0
+	enterpriseSet bool
+	running       bool
+	jobs          map[envelopev1.Method]*job
+	failures      int // in a row
+	failure       *envelopev1.SnapshotError
+	since         time.Time
+	retry         time.Time // nothing is sent before
+	aging         time.Duration
+	anew          bool            // whether somebody wants everything asked again
+	numbered      bool            // see fdbDue
+	restarts      int             // how often in a row it seemed to have started before its forwarding table was read
+	tries         int             // how often reading its interfaces has failed since
+	over          bool            // a first look, and nothing more is asked
+	vlans         map[uint32]bool // that it carries, or nil if it hasn't said
+	subnets       []netip.Prefix
+	quick         quickCache
+}
+
+// A job is a method on a device.
+type job struct {
+	due time.Time
+	// hold is what only somebody who insists can have it run before, because the last run was too
+	// much for the eye.
+	hold    time.Time
+	started time.Time // of the last run
+	took    time.Duration
+	slower  int // how much rarer than usual it runs
+	health  MethodHealth
+	// since is when the run in progress started, and again is whether a sweep has finished since.
+	since time.Time
+	again bool
+}
+
+// soonest is when it can run again because a sweep has finished, if that takes a gap between two
+// runs.
+func (j *job) soonest(gap time.Duration) time.Time { return j.started.Add(max(gap, share/2*j.took)) }
+
+// gap is the least time between two runs if the second one is only for a sweep. Sweeps of many
+// ranges finish at any time, and reading a large switch after each of them would come to several
+// times as much traffic. Nothing is missed by waiting for as long as the switch remembers a host:
+// whoever has answered since a run is still there at the next one. d.mu is held.
+func (d *polled) gap() time.Duration {
+	if d.aging <= 0 {
+		return maxSweepGap // which is how long most of them remember
+	}
+	return min(max(d.aging, minGap), maxSweepGap)
+}
+
+func (p *Poller) start(d Device) *polled {
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &polled{
+		poller: p, device: d, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1),
+		sentry: newSentry(p.opts.Guard), turn: make(chan struct{}, 1),
+		profile: d.Profile, jobs: map[envelopev1.Method]*job{},
+	}
+	// What the device is comes first, because the rest depends on it.
+	out.jobs[envelopev1.Method_METHOD_SNMP_SYSTEM] = out.newJob(envelopev1.Method_METHOD_SNMP_SYSTEM)
+	if d.Profile != ProfileAuto {
+		out.addJobs()
+	}
+	go out.run(ctx)
+	return out
+}
+
+// newJob makes a method due now, unless it has to wait.
+func (d *polled) newJob(m envelopev1.Method) *job {
+	j := &job{due: time.Now()}
+	if held := d.poller.holds.of(d.device.ID, m); held.Until.After(j.due) {
+		j.due, j.hold = held.Until, held.Until
+		// Otherwise nobody would know why there's nothing about it.
+		why := errHeld
+		if held.Quiet > 0 {
+			why = errQuiet
+		}
+		j.health = MethodHealth{Method: m, Started: held.At, Finished: held.At, Errors: []*envelopev1.SnapshotError{snapshotError(why)}}
+	}
+	return j
+}
+
+// firstLook are the methods that say which device it is.
+var firstLook = []envelopev1.Method{envelopev1.Method_METHOD_SNMP_SYSTEM, envelopev1.Method_METHOD_SNMP_INTERFACES, envelopev1.Method_METHOD_SNMP_ADDRESSES}
+
+const (
+	// firstLookTries is how often in a row a first look is tried on something that doesn't answer.
+	firstLookTries = 3
+	// notAgain is longer than any config stays as it is.
+	notAgain = 10 * 365 * 24 * time.Hour
+)
+
+// methodsFor returns the methods to poll for a profile and IANA enterprise number.
+// Non-IOS Cisco systems (enterprise 9, such as NX-OS and Cisco SMB) run CDP in addition to the standard profile.
+func methodsFor(p Profile, enterprise uint32) []envelopev1.Method {
+	all := slices.Clone(profiles[p].methods())
+	if enterprise == penCisco && !slices.Contains(all, envelopev1.Method_METHOD_SNMP_CDP) {
+		lldp := slices.Index(all, envelopev1.Method_METHOD_SNMP_LLDP)
+		if lldp >= 0 {
+			all = slices.Insert(all, lldp+1, envelopev1.Method_METHOD_SNMP_CDP)
+		}
+	}
+	return all
+}
+
+// addJobs adds the methods of the profile that aren't there yet, and drops those that aren't
+// its own. d.mu is held, or nobody else has d yet.
+func (d *polled) addJobs() {
+	methods := slices.DeleteFunc(methodsFor(d.profile, d.enterprise), func(m envelopev1.Method) bool {
+		return m != envelopev1.Method_METHOD_SNMP_SYSTEM && slices.Contains(d.device.Off, m) || d.device.FirstLook && !slices.Contains(firstLook, m)
+	})
+	for m := range d.jobs {
+		if !slices.Contains(methods, m) {
+			delete(d.jobs, m)
+		}
+	}
+	for _, m := range methods {
+		if d.jobs[m] == nil {
+			d.jobs[m] = d.newJob(m)
+		}
+	}
+}
+
+// ask makes methods due. Someone who insists doesn't care that the device is down.
+func (d *polled) ask(insist bool, methods ...envelopev1.Method) (started, already int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.device.FirstLook {
+		return 0, 0 // it's read once, whoever asks
+	}
+	now := time.Now()
+	for m, j := range d.jobs {
+		if len(methods) > 0 && !slices.Contains(methods, m) {
+			continue
+		}
+		if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS {
+			d.quick.asked = now
+		}
+		if !j.since.IsZero() {
+			already++
+			j.again = j.again || !insist
+			continue
+		}
+		if !insist && j.slower > 1 {
+			continue // it hasn't worked lately, and gets the time that it needs
+		}
+		started++
+		at := now
+		if m == envelopev1.Method_METHOD_SNMP_EDP {
+			at = latest(at, j.hold) // the switch went quiet over it, and a press doesn't change that
+		}
+		if soonest := latest(j.soonest(d.gap()), j.hold); !insist && soonest.After(at) {
+			at = soonest
+		}
+		if at.Before(j.due) {
+			j.due = at
+		}
+	}
+	if insist {
+		d.retry, d.anew = time.Time{}, true
+		if j := d.jobs[envelopev1.Method_METHOD_SNMP_INTERFACES]; j != nil && !d.numbered && slices.Contains(methods, envelopev1.Method_METHOD_SNMP_FDB) && now.Before(j.due) {
+			j.due = now // or the forwarding tables would have to wait for them
+		}
+	}
+	select {
+	case d.wake <- struct{}{}:
+	default: // it's about to look anyway
+	}
+	return started, already
+}
+
+// carries is whether the device is a switch that has ports in a VLAN.
+func (d *polled) carries(vlan uint32) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.vlans != nil && (vlan == 0 || d.vlans[vlan])
+}
+
+// routes is whether the device has an address in a range.
+func (d *polled) routes(p netip.Prefix) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return p.IsValid() && slices.ContainsFunc(d.subnets, p.Overlaps)
+}
+
+func (d *polled) healthNow() DeviceHealth {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	h := DeviceHealth{Device: d.device.ID, Profile: d.profile, Running: d.running, Failure: d.failure, FailingSince: d.since}
+	if d.failure != nil {
+		h.NextTry = d.retry
+	}
+	for m, j := range d.jobs {
+		if !j.health.Finished.IsZero() {
+			j.health.Next, j.health.Every, j.health.Note = j.due, d.interval(m), ""
+			if _, set := d.device.Intervals[m]; m == envelopev1.Method_METHOD_SNMP_NEIGHBORS && !set {
+				j.health.Note = d.quick.why
+			}
+			if m == envelopev1.Method_METHOD_SNMP_FDB {
+				j.health.Next = d.fdbDue()
+			}
+			h.Methods = append(h.Methods, j.health)
+		}
+	}
+	slices.SortFunc(h.Methods, func(a, b MethodHealth) int { return cmp.Compare(a.Method, b.Method) })
+	return h
+}
+
+// run reads the device whenever something is due, until ctx ends.
+func (d *polled) run(ctx context.Context) {
+	defer close(d.done)
+	for ctx.Err() == nil {
+		if _, wait := d.next(); wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+			case <-timer.C:
+			case <-d.wake:
+			}
+			timer.Stop()
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case d.poller.slots <- struct{}{}:
+			d.readDue(ctx)
+			<-d.poller.slots
+		}
+	}
+}
+
+// next returns the first method that's due now, or how long until there is one.
+func (d *polled) next() (envelopev1.Method, time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.over {
+		return 0, notAgain
+	}
+	now := time.Now()
+	if wait := d.retry.Sub(now); wait > 0 {
+		return 0, wait
+	}
+	p := d.profile
+	if p == ProfileAuto {
+		p = ProfileStandard
+	}
+	methods := methodsFor(p, d.enterprise)
+	soonest := time.Duration(-1)
+	for _, m := range methods {
+		j := d.jobs[m]
+		if j == nil {
+			continue // it isn't known yet what else the device can do
+		}
+		due := j.due
+		if m == envelopev1.Method_METHOD_SNMP_FDB {
+			due = d.fdbDue()
+		}
+		wait := due.Sub(now)
+		if wait <= 0 {
+			return m, 0
+		}
+		if soonest < 0 || wait < soonest {
+			soonest = wait
+		}
+	}
+	return 0, soonest
+}
+
+// fdbDue is when the device's forwarding tables can be read. They're only of use with the names of its
+// interfaces, which can get other numbers whenever it restarts. So the interfaces have to have been
+// read completely first, since it did, or since the eye did, which can't know what happened before.
+// d.mu is held.
+func (d *polled) fdbDue() time.Time {
+	due := d.jobs[envelopev1.Method_METHOD_SNMP_FDB].due
+	if j := d.jobs[envelopev1.Method_METHOD_SNMP_INTERFACES]; j != nil && !d.numbered {
+		return latest(due, j.due)
+	}
+	return due
+}
+
+// readDue runs all methods that are due, in one session.
+func (d *polled) readDue(ctx context.Context) {
+	d.mu.Lock()
+	d.running = true
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		d.running = false
+		d.mu.Unlock()
+	}()
+	more := uint32(0) // how many rows to try once whether the device can send by now
+	if time.Since(d.learned) >= relearn {
+		fresh := newLimits(d.device.MaxRepetitions)
+		fresh.enterprise, fresh.enterpriseSet = d.enterprise, d.enterpriseSet
+		if l := d.limits; l != nil {
+			fresh.exos, fresh.ios = l.exos, l.ios
+			fresh.uptime, fresh.uptimeAt, fresh.repeated, fresh.numbered = l.uptime, l.uptimeAt, l.repeated, l.numbered
+			if l.most < fresh.most {
+				more, fresh.repetitions, fresh.most = fresh.most, l.repetitions, l.most
+			}
+		}
+		fresh.firstLook = d.device.FirstLook
+		d.limits, d.learned = fresh, time.Now()
+	}
+	var s *session
+	for ctx.Err() == nil {
+		m, wait := d.next()
+		if wait > 0 {
+			break
+		}
+		if s == nil {
+			var err error
+			if s, err = d.open(ctx, d.limits, d.sentry); err != nil {
+				d.couldNotOpen(m, err)
+				return
+			}
+			s.turn = d.turn
+			defer s.close()
+			if more > 0 {
+				s.tryMore(ctx, more)
+			}
+		}
+		if !d.runJob(ctx, s, m) {
+			return
+		}
+	}
+}
+
+// A sentry looks at the host's guard, about once a second. It's for one goroutine.
+type sentry struct {
+	guard  func() error
+	looked time.Time
+	unsafe error // what it saw
+}
+
+func newSentry(guard func() error) *sentry { return &sentry{guard: guard} }
+
+func guardFailure(err error) error {
+	return &failure{
+		code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_GUARD,
+		msg:  fmt.Sprintf("the host's guard isn't in place: %v", err), wholeDevice: true,
+	}
+}
+
+func (s *sentry) check() error {
+	if now := time.Now(); s.looked.IsZero() || now.Sub(s.looked) >= guardInterval {
+		s.looked, s.unsafe = now, nil
+		if err := s.guard(); err != nil {
+			s.unsafe = guardFailure(err)
+		}
+	}
+	return s.unsafe
+}
+
+// lookAgain is how long it's good for that the right device has the address.
+const lookAgain = 10 * time.Second
+
+// guarded returns what a session has to ask before each message: the host's guard, and who has the address, if the
+// credentials are only for one device.
+func (d *polled) guarded(ctx context.Context, s *sentry) func() error {
+	var looked time.Time
+	return func() error {
+		if err := s.check(); err != nil {
+			return err
+		}
+		if len(d.device.allowedMACs()) == 0 {
+			return nil
+		}
+		if !looked.IsZero() && time.Since(looked) < lookAgain {
+			return nil
+		}
+		if err := d.itsStillThere(ctx); err != nil {
+			return err
+		}
+		looked = time.Now()
+		return nil
+	}
+}
+
+// open begins a session with the device, which only sends through the interface that leads there now. If the way changes,
+// or nothing may be sent there any more, it's over.
+func (d *polled) open(ctx context.Context, l *limits, s *sentry) (*session, error) {
+	guard := d.guarded(ctx, s)
+	if d.poller.opts.Way == nil {
+		return openSession(ctx, &d.device, l, guard, 0, d.poller.opts.dial)
+	}
+	way := func() (int, error) {
+		index, err := d.poller.opts.Way(d.device.address().Addr(), d.device.Ways)
+		if err != nil {
+			if gErr := d.poller.opts.Guard(); gErr != nil {
+				return 0, guardFailure(gErr)
+			}
+			return 0, &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE, msg: fmt.Sprintf("nothing can be sent to the device now: %v", err), wholeDevice: true}
+		}
+		return index, nil
+	}
+	through, err := way()
+	if err != nil {
+		return nil, err
+	}
+	return openSession(ctx, &d.device, l, func() error {
+		if err := guard(); err != nil {
+			return err
+		}
+		switch now, err := way(); {
+		case err != nil:
+			return err
+		case now != through:
+			return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE, msg: "the way to the device has just changed", wholeDevice: true}
+		}
+		return nil
+	}, through, d.poller.opts.dial)
+}
+
+// itsStillThere returns an error unless the device's address is that of the approved device, and of nobody else.
+func (d *polled) itsStillThere(ctx context.Context) error {
+	no := func(code envelopev1.SnapshotErrorCode, msg string) error {
+		return &failure{code: code, msg: msg + ", so nothing was sent", wholeDevice: true}
+	}
+	if d.poller.opts.WhoHas == nil {
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_INTERNAL, "the eye can't see who has the address")
+	}
+	all, err := d.poller.opts.WhoHas(ctx, d.device.address().Addr())
+	allowed := d.device.allowedMACs()
+	isAllowed := func(m net.HardwareAddr) bool {
+		return slices.ContainsFunc(allowed, func(a net.HardwareAddr) bool { return bytes.Equal(m, a) })
+	}
+	var other []string
+	for _, m := range all {
+		if !isAllowed(m) {
+			other = append(other, m.String())
+		}
+	}
+	switch {
+	case ctx.Err() != nil:
+		return context.Cause(ctx)
+	case err != nil:
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE, "the eye's host can't see who has the address")
+	case len(all) == 0:
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT, "nobody has the device's address right now")
+	case len(other) > 0 && len(all) > 1:
+		allStr := make([]string, len(all))
+		for i, m := range all {
+			allStr[i] = m.String()
+		}
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now, or to two at once (%s)", strings.Join(allStr, ", ")))
+	case len(other) > 0:
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now (%s)", strings.Join(other, ", ")))
+	}
+	return nil
+}
+
+// couldNotOpen reports a run that never got to send anything.
+func (d *polled) couldNotOpen(m envelopev1.Method, err error) {
+	started := time.Now()
+	e := snapshotError(err)
+	chunk := &envelopev1.SnapshotChunk{ChunkCount: 1, Header: header(&d.device, m, place{}, started, []*envelopev1.SnapshotError{e}, false)}
+	emptyRows(chunk, m)
+	d.report(d.version(), chunk)
+	d.finished(m, started, 0, []*envelopev1.SnapshotChunk{chunk}, 0, err)
+}
+
+func (d *polled) version() uint64 {
+	d.poller.mu.Lock()
+	defer d.poller.mu.Unlock()
+	return d.poller.version
+}
+
+func (d *polled) report(version uint64, chunk *envelopev1.SnapshotChunk) {
+	d.poller.opts.Report(Result{ConfigVersion: version, Snapshot: chunk})
+}
+
+// runJob runs a method, and returns whether it makes sense to go on with the next.
+func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bool {
+	started := time.Now()
+	d.mu.Lock()
+	p := profiles[cmp.Or(d.profile, ProfileStandard)]
+	if d.anew {
+		d.anew = false
+		d.limits.forget()
+	}
+	d.jobs[m].since = started
+	d.mu.Unlock()
+	version := d.version()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	limit := time.AfterFunc(maxRun, func() { cancel(context.DeadlineExceeded) })
+	defer limit.Stop()
+	waited := time.Duration(0)
+	s.budget, s.waited = d.poller.opts.budget(), 0
+	s.budget.grow = func(ctx context.Context) error {
+		// A large run waits for those of other devices. That's none of this one's time: it neither
+		// makes it a slow device, nor uses up what the run may take. What it has taken so far does.
+		if ctx.Err() != nil || !limit.Stop() {
+			s.budget.large = false // it has no token, and is over
+			return cmp.Or(context.Cause(ctx), context.DeadlineExceeded)
+		}
+		began := time.Now()
+		defer func() {
+			waited = time.Since(began)
+			s.waited = waited
+			limit.Reset(maxRun - began.Sub(started))
+		}()
+		select {
+		case d.poller.large <- struct{}{}:
+			d.poller.holds.begin(d.device.ID, m)
+			return nil
+		case <-ctx.Done():
+			s.budget.large = false // it has no token
+			return context.Cause(ctx)
+		}
+	}
+	var chunks []*envelopev1.SnapshotChunk
+	before := s.again
+	s.quiet, s.wentQuiet, s.left = d.poller.holds.of(d.device.ID, m).Quiet, false, false
+	err := s.collect(ctx, m, p, func(chunk *envelopev1.SnapshotChunk) {
+		if m != envelopev1.Method_METHOD_SNMP_NEIGHBORS { // whether that's sent depends on when the next one is due
+			d.report(version, chunk)
+		}
+		chunks = append(chunks, chunk)
+	})
+	how := wentWell
+	switch {
+	case s.budget.over():
+		how = tooLarge
+	case s.wentQuiet:
+		how = wentQuiet
+	case err != nil:
+		how = brokeOff
+	case s.left:
+		how = notDone
+	}
+	hold := d.poller.holds.end(d.device.ID, m, how)
+	again := errors.Is(err, errRestarted)
+	if again {
+		d.interfacesFirst(m)
+	} else {
+		d.finished(m, started, waited, chunks, s.again-before, err)
+		d.wait(m, hold)
+	}
+	if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS {
+		for _, chunk := range chunks {
+			if again || d.sendCache(chunk) {
+				d.report(version, chunk)
+			}
+		}
+	}
+	if s.budget.large {
+		<-d.poller.large
+	}
+	return err == nil || again || errors.Is(err, context.DeadlineExceeded)
+}
+
+// interfacesFirst has a device's interfaces read next, because it has restarted. They can have other
+// numbers now, and nobody could tell its forwarding tables without them. What it hears from its neighbors
+// goes by the same numbers, so that's read again too.
+//
+// If it seems to have restarted each time that anybody looks, it's given some time in between: it's in
+// trouble, or its uptime isn't one.
+func (d *polled) interfacesFirst(m envelopev1.Method) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.jobs[m].since, d.jobs[m].again = time.Time{}, false
+	d.numbered, d.tries = false, 0
+	due := time.Now()
+	if d.restarts++; d.restarts > 2 {
+		due = due.Add(min(firstRetry<<min(d.restarts-3, 10), maxFDBInterval))
+		d.jobs[m].due = due
+	}
+	for _, m := range []envelopev1.Method{envelopev1.Method_METHOD_SNMP_INTERFACES, envelopev1.Method_METHOD_SNMP_LLDP, envelopev1.Method_METHOD_SNMP_CDP, envelopev1.Method_METHOD_SNMP_EDP} {
+		if j := d.jobs[m]; j != nil {
+			j.due = latest(due, j.hold)
+		}
+	}
+}
+
+// wait keeps a method from running before a time, if there's one.
+func (d *polled) wait(m envelopev1.Method, until time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if j := d.jobs[m]; j != nil {
+		j.hold, j.due = until, latest(j.due, until)
+	}
+}
+
+func latest(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// sendCache is whether a reading of the device's neighbor cache has to be sent.
+func (d *polled) sendCache(c *envelopev1.SnapshotChunk) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.quick.send(c)
+}
+
+// finished remembers how a run went, and works out when the method runs again. waited is how long the
+// run did nothing but wait for others, and repeated how many requests had to be sent again.
+func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Duration, chunks []*envelopev1.SnapshotChunk, repeated int, err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	j := d.jobs[m]
+	again := j.again
+	j.since, j.again = time.Time{}, false
+	if errors.Is(err, context.Canceled) {
+		return // the eye stopped it, which says nothing about the device
+	}
+	now := time.Now()
+	j.started, j.took = started.Add(waited), now.Sub(started)-waited
+	j.health = MethodHealth{Method: m, Started: started, Finished: now, Complete: true}
+	anyComplete, missing := false, len(chunks) > 0
+	for _, c := range chunks {
+		j.health.Complete = j.health.Complete && c.Header.Complete
+		anyComplete = anyComplete || c.Header.Complete
+		j.health.Errors = append(j.health.Errors, c.Header.Errors...)
+		missing = missing && c.Header.Complete && slices.ContainsFunc(c.Header.Errors, isMissing(m))
+		d.learn(c)
+	}
+	if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS {
+		d.quick.judge(j.took, j.health.Complete && err == nil, repeated, now)
+	}
+
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		d.failed(err, now)
+		return // it's still due
+	}
+	d.failures, d.failure, d.since = 0, nil, time.Time{}
+	if m == envelopev1.Method_METHOD_SNMP_FDB {
+		d.restarts = 0
+	}
+	if d.profile == ProfileAuto { // the device answers, but not what it is
+		d.profile = ProfileStandard
+		d.addJobs()
+	}
+	if anyComplete {
+		j.slower = 1
+	} else {
+		j.slower = min(max(j.slower, 1)*2, maxSlowdown)
+	}
+	every := max(d.interval(m), share*j.took) * time.Duration(j.slower)
+	if missing {
+		every = max(every, rarely)
+	}
+	if d.device.FirstLook {
+		every = notAgain
+	}
+	j.due = j.started.Add(every)
+	if m == envelopev1.Method_METHOD_SNMP_INTERFACES {
+		switch {
+		case j.health.Complete:
+			d.numbered, d.tries, d.limits.numbered = true, 0, started
+		case !d.numbered && d.tries < quickTries:
+			// Nobody finds out who's on its ports until this works. It may just not be done starting.
+			if soon := started.Add(firstRetry << d.tries); soon.Before(j.due) {
+				j.due = soon
+			}
+			d.tries++
+		}
+		// Now it can be asked what it's made of. Everything else comes first.
+		if j := d.jobs[envelopev1.Method_METHOD_SNMP_SYSTEM]; j != nil && err == nil && d.limits != nil && d.limits.tried && d.limits.extras[unitsExtra] == nil {
+			wait := firstRetry
+			if d.device.FirstLook {
+				wait = 0 // that's what it's for
+			}
+			if soon := latest(now.Add(wait), j.hold); soon.Before(j.due) {
+				j.due = soon
+			}
+		}
+	}
+	if soonest := j.soonest(d.gap()); again && j.slower <= 1 && soonest.Before(j.due) {
+		j.due = soonest
+	}
+}
+
+// interval is how often a method runs when all is well.
+func (d *polled) interval(m envelopev1.Method) time.Duration {
+	if every, ok := d.device.Intervals[m]; ok {
+		return every
+	}
+	if m == envelopev1.Method_METHOD_SNMP_FDB && d.aging > 0 {
+		return min(max(d.aging, minFDBInterval), maxFDBInterval)
+	}
+	if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS && d.quick.on {
+		return quickEvery
+	}
+	return DefaultInterval(m)
+}
+
+// failed gives a device that can't be read some time.
+func (d *polled) failed(err error, now time.Time) {
+	d.failure = snapshotError(err)
+	if d.failures == 0 {
+		d.since = now
+	}
+	first, last := firstRetry, lastRetry
+	switch d.failure.Code {
+	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_GUARD:
+		last = firstRetry // it's not the device's fault, and can be over any moment
+	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE:
+		first, last = firstRetryRefused, lastRetryRefused
+	}
+	wait := first
+	for range d.failures {
+		if wait *= 2; wait >= last {
+			break
+		}
+	}
+	d.failures++
+	d.retry = now.Add(min(wait, last))
+	if !d.device.FirstLook {
+		return
+	}
+	switch d.failure.Code {
+	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_GUARD, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE:
+		// Nothing was sent.
+	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE:
+		d.over = true
+	default:
+		d.over = d.failures >= firstLookTries
+	}
+}
+
+// mainTables is what's missing when a device has nothing at all for a method.
+var mainTables = map[envelopev1.Method]string{
+	envelopev1.Method_METHOD_SNMP_ADDRESSES: ipAddrTable.name,
+	envelopev1.Method_METHOD_SNMP_LLDP:      lldpRemTable.name,
+	envelopev1.Method_METHOD_SNMP_CDP:       cdpCacheTable.name,
+	envelopev1.Method_METHOD_SNMP_EDP:       extremeEdpTable.name,
+	envelopev1.Method_METHOD_SNMP_FDB:       dot1dTpFdbTable.name,
+	envelopev1.Method_METHOD_SNMP_NEIGHBORS: ipNetToMediaTable.name,
+}
+
+func isMissing(m envelopev1.Method) func(*envelopev1.SnapshotError) bool {
+	return func(e *envelopev1.SnapshotError) bool {
+		return e.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_UNSUPPORTED && e.GetSubject() == mainTables[m]
+	}
+}
+
+// learn takes from a snapshot what decides how the device is read from now on.
+func (d *polled) learn(c *envelopev1.SnapshotChunk) {
+	switch rows := c.Rows.(type) {
+	case *envelopev1.SnapshotChunk_SnmpSystem:
+		if !c.Header.Complete {
+			return
+		}
+		changed := false
+		pen := uint32(0)
+		validID := false
+		if s := rows.SnmpSystem.GetSysObjectId(); s == "" {
+			validID = true
+		} else if id, err := oid.Parse(s); err == nil {
+			pen = enterpriseOf(id)
+			validID = true
+		}
+		if validID && (!d.enterpriseSet || pen != d.enterprise) {
+			if d.enterpriseSet && d.limits != nil {
+				d.limits.forget()
+			}
+			d.enterprise, d.enterpriseSet = pen, true
+			if d.limits != nil {
+				d.limits.enterprise, d.limits.enterpriseSet = pen, true
+			}
+			changed = true
+		}
+		if d.device.Profile == ProfileAuto {
+			if found := detect(rows.SnmpSystem); found != d.profile {
+				if d.profile != "" && d.limits != nil {
+					d.limits.forget()
+				}
+				d.profile = found
+				changed = true
+			}
+		}
+		if changed && d.profile != "" {
+			d.addJobs()
+		}
+	case *envelopev1.SnapshotChunk_SnmpInterfaces:
+		if !c.Header.Complete && len(rows.SnmpInterfaces.Vlans) == 0 {
+			return
+		}
+		if len(rows.SnmpInterfaces.BridgePorts) == 0 && len(rows.SnmpInterfaces.Vlans) == 0 {
+			d.vlans = nil // it isn't a switch
+			return
+		}
+		d.vlans = map[uint32]bool{}
+		for _, v := range rows.SnmpInterfaces.Vlans {
+			if v.Ports == nil || len(v.Ports.EgressBridgePorts)+len(v.Ports.EgressIfIndexes) > 0 {
+				d.vlans[v.VlanId] = true
+			}
+		}
+	case *envelopev1.SnapshotChunk_SnmpFdb:
+		if s := rows.SnmpFdb.AgingTimeSeconds; s != nil {
+			d.aging = time.Duration(*s) * time.Second
+		}
+	case *envelopev1.SnapshotChunk_SnmpNeighbors:
+		d.quick.see(d.subnets, c)
+	case *envelopev1.SnapshotChunk_SnmpAddresses:
+		if !c.Header.Complete {
+			return
+		}
+		if c.Header.Target.GetDevice().Context == nil {
+			d.subnets, d.quick.own = nil, map[netip.Addr]bool{} // the first of the run's snapshots
+		}
+		for _, a := range rows.SnmpAddresses.Addresses {
+			ip, ok := netip.AddrFromSlice(a.Ip)
+			d.quick.own[ip.Unmap()] = true
+			if ok && a.PrefixLength != nil && !ip.IsLoopback() {
+				if p, err := ip.Prefix(int(*a.PrefixLength)); err == nil {
+					d.subnets = append(d.subnets, p)
+				}
+			}
+		}
+	}
+}

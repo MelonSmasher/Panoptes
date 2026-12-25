@@ -1,0 +1,158 @@
+package api
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+)
+
+func pngOf(t *testing.T, side int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, side, side))
+	img.Set(0, 0, color.NRGBA{R: 200, A: 128})
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestReadLogos(t *testing.T) {
+	t.Parallel()
+	dir, outside := t.TempDir(), filepath.Join(t.TempDir(), "secret.png")
+	good := pngOf(t, 16)
+	for name, content := range map[string][]byte{
+		outside:                              good,
+		filepath.Join(dir, "macos.png"):      append(slices.Clone(good), "<script>something behind the picture</script>"...),
+		filepath.Join(dir, "large.png"):      pngOf(t, maxLogoSide+1),
+		filepath.Join(dir, "heavy.png"):      append(slices.Clone(good), make([]byte, maxLogoBytes)...),
+		filepath.Join(dir, "vector.png"):     []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
+		filepath.Join(dir, "Big Name.png"):   good,
+		filepath.Join(dir, "where-from.txt"): []byte("a note"),
+		filepath.Join(dir, ".hidden.png"):    good,
+	} {
+		if err := os.WriteFile(name, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link.png")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "folder.png"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	got, err := readLogos(dir, slog.New(slog.NewTextHandler(&log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := slices.Sorted(maps.Keys(got.names)); !slices.Equal(names, []string{"macos"}) {
+		t.Errorf("read %q, and only macos is fine", names)
+	}
+	if x, ok := got.get("macos"); !ok || bytes.Contains(x.png, []byte("script")) {
+		t.Error("what was behind the picture is still there")
+	}
+	for _, name := range []string{"large", "heavy", "vector", "Big Name", "link", "folder"} {
+		if !strings.Contains(log.String(), name+".png") {
+			t.Errorf("the log doesn't say why %s.png is left out", name)
+		}
+	}
+	for _, name := range []string{"where-from", ".hidden"} {
+		if strings.Contains(log.String(), name) {
+			t.Errorf("the log complains about %s", name)
+		}
+	}
+	if _, err := readLogos(filepath.Join(dir, "nothing"), slog.New(slog.DiscardHandler)); err == nil {
+		t.Error("a folder that isn't there is no problem")
+	}
+}
+
+// However many there are, only so much is kept of them. All of them can be had, and one that's gone meanwhile can't.
+func TestLogosInMemory(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, name := range []string{"one", "two", "gone"} {
+		if err := os.WriteFile(filepath.Join(dir, name+".png"), pngOf(t, 16), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, err := readLogos(dir, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.free = len(pngOf(t, 16)) + 1
+	for range 2 {
+		for _, name := range []string{"one", "two"} {
+			if x, ok := l.get(name); !ok || !bytes.Equal(x.png, pngOf(t, 16)) || x.tag == "" {
+				t.Errorf("%s: %t, %d bytes, tag %q", name, ok, len(x.png), x.tag)
+			}
+		}
+	}
+	if len(l.kept) != 1 {
+		t.Errorf("%d are kept, and there's only room for one", len(l.kept))
+	}
+	if err := os.Remove(filepath.Join(dir, "gone.png")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := l.get("gone"); ok {
+		t.Error("one that's gone is still there")
+	}
+	if _, ok := l.get("three"); ok {
+		t.Error("one that never was is there")
+	}
+	if _, ok := (*logos)(nil).get("one"); ok {
+		t.Error("there's one without a folder")
+	}
+}
+
+func TestWhichLogo(t *testing.T) {
+	t.Parallel()
+	fact := func(value, key string) *apiv1.HitFact { return &apiv1.HitFact{Value: value, Key: key} }
+	probably := func(f *apiv1.HitFact) *apiv1.HitFact { f.Probably = true; return f }
+	folder := func(names ...string) *logos {
+		l := &logos{names: map[string]bool{}}
+		for _, n := range names {
+			l.names[n] = true
+		}
+		return l
+	}
+	for name, tc := range map[string]struct {
+		have                 *logos
+		maker, model, system *apiv1.HitFact
+		want                 string
+	}{
+		"no folder":                                             {nil, fact("Apple", ""), nil, fact("macOS", "macos"), ""},
+		"nothing is known":                                      {folder("apple"), nil, nil, nil, ""},
+		"the system before the maker":                           {folder("apple", "macos"), fact("Apple", ""), nil, fact("macOS", "macos"), "macos"},
+		"the maker, without the system's":                       {folder("apple"), fact("Apple", ""), nil, fact("tvOS", "tvos"), "apple"},
+		"the family, without either":                            {folder("linux"), nil, nil, fact("Debian", "debian"), "linux"},
+		"the family before a claimed maker":                     {folder("linux", "ubiquiti"), fact("Ubiquiti", ""), nil, fact("Linux", "linux"), "linux"},
+		"a switch isn't what it's built on":                     {folder("linux"), fact("Ubiquiti", ""), nil, fact("UniFi", "unifi"), ""},
+		"matching Apple claims on Windows":                      {folder("apple", "windows"), fact("Apple", ""), fact("Apple", ""), fact("Windows", "windows"), "windows"},
+		"matching Cisco claims on Debian":                       {folder("cisco", "debian"), fact("Cisco", ""), fact("Cisco", ""), fact("Debian", "debian"), "debian"},
+		"a claimed board on Debian":                             {folder("debian", "raspberry-pi"), fact("Raspberry Pi", ""), fact("Raspberry Pi", ""), fact("Debian", "debian"), "debian"},
+		"only what's certain":                                   {folder("windows", "apple"), probably(fact("Apple", "")), nil, probably(fact("Windows", "windows")), ""},
+		"the maker if only that's certain":                      {folder("debian", "raspberry-pi"), fact("Raspberry Pi", ""), nil, probably(fact("Debian", "debian")), "raspberry-pi"},
+		"it says two things":                                    {folder("windows", "macos"), nil, nil, &apiv1.HitFact{Several: []string{"macOS", "Windows"}}, ""},
+		"a maker can't pick a system's logo":                    {folder("macos", "windows", "linux"), fact("macOS", ""), nil, nil, ""},
+		"a maker can't beat the real system with another's":     {folder("macos", "linux"), fact("macOS", ""), fact("macOS", ""), fact("Linux", "linux"), "linux"},
+		"Apple's own logo still works without a certain system": {folder("apple"), fact("Apple", ""), nil, probably(fact("iOS or iPadOS", "ios-or-ipados")), "apple"},
+	} {
+		if got := tc.have.of(tc.maker, tc.model, tc.system); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+	if got := logoName("  AVM GmbH & Co. "); got != "avm-gmbh-co" {
+		t.Errorf("a maker's logo is called %q", got)
+	}
+}

@@ -1,0 +1,308 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/session.proto";
+
+// SignInSettingsService says how people can sign in, apart from their passwords. All of it takes an
+// administrator, and is PERMISSION_DENIED for anyone else.
+//
+// Whatever changes is a draft at first. Nobody can sign in through a draft: it can only be tested.
+//
+// These hold for every call:
+//   - Something that isn't right is INVALID_ARGUMENT, and a name that's taken is ALREADY_EXISTS. The message
+//     says what to do, in words for the person who asked.
+//   - Passwords can be set, and never be read.
+//   - Every call that changes or tests something takes a fresh confirmation: see SessionService.Confirm.
+service SignInSettingsService {
+  // GetSignInSettings returns the provider from the files on the host, and the drafts.
+  rpc GetSignInSettings(GetSignInSettingsRequest) returns (GetSignInSettingsResponse);
+
+  // CreateSignInDraft is FAILED_PRECONDITION if the server has no key to encrypt secrets with.
+  rpc CreateSignInDraft(CreateSignInDraftRequest) returns (CreateSignInDraftResponse);
+  // UpdateSignInDraft replaces all settings. It's ABORTED if somebody else has changed the draft since the
+  // revision that it's about. Whatever a test has shown doesn't count any more after it.
+  rpc UpdateSignInDraft(UpdateSignInDraftRequest) returns (UpdateSignInDraftResponse);
+  // DeleteSignInDraft is ABORTED if somebody else has changed the draft since that revision.
+  rpc DeleteSignInDraft(DeleteSignInDraftRequest) returns (DeleteSignInDraftResponse);
+
+  // TestSignInDraft connects to the servers of a draft, signs its service account in, and looks what that gets
+  // to see. It takes up to 20 seconds. It's ABORTED if the draft isn't at that revision any more, also if
+  // somebody changes it meanwhile, and RESOURCE_EXHAUSTED after ten tests in ten minutes, whoever makes them.
+  //
+  // With a name and a password, it also signs that person in, without a session. That takes one of their tries.
+  rpc TestSignInDraft(TestSignInDraftRequest) returns (TestSignInDraftResponse);
+  // StartSignInTest is the second half of a test for OpenID Connect: it returns where to send a window, so that whoever asks
+  // signs in at the provider. They get no session by that. The window comes back to the page for signing in with the result
+  // "tested", and SignInDraft.last_test says what came of it. It's FAILED_PRECONDITION unless TestSignInDraft has just passed.
+  rpc StartSignInTest(StartSignInTestRequest) returns (StartSignInTestResponse);
+
+  // TurnOnDirectory has people sign in as the draft says, which is gone after that. It's FAILED_PRECONDITION unless
+  // just this revision has passed its test within the hour, with somebody who signed in, and ABORTED if somebody has
+  // changed what it takes the place of.
+  rpc TurnOnDirectory(TurnOnDirectoryRequest) returns (TurnOnDirectoryResponse);
+  // EditDirectory makes a draft of a directory as it is. People go on signing in as before meanwhile.
+  rpc EditDirectory(EditDirectoryRequest) returns (EditDirectoryResponse);
+  // TurnOffDirectory ends the sessions of everybody who's linked to it. They stay linked. Their keys go on,
+  // unless the request says otherwise: nobody asks the directory about them while it's off.
+  rpc TurnOffDirectory(TurnOffDirectoryRequest) returns (TurnOffDirectoryResponse);
+  // RemoveDirectory is FAILED_PRECONDITION while it's on, or while anybody is linked to it.
+  rpc RemoveDirectory(RemoveDirectoryRequest) returns (RemoveDirectoryResponse);
+}
+
+message GetSignInSettingsRequest {}
+
+message GetSignInSettingsResponse {
+  // Unset if there's none.
+  SignInFromFiles from_files = 1;
+  // By name.
+  repeated SignInDraft drafts = 2;
+  // By name, also those that are off.
+  repeated Directory directories = 3;
+}
+
+// Directory is one that people sign in with, or did.
+message Directory {
+  string directory_id = 1;
+  SignInDraftSettings settings = 2;
+  bool on = 3;
+  // How many people are linked to it.
+  uint32 people = 4;
+  // When it was last asked about them. Unset if it never was.
+  google.protobuf.Timestamp asked_at = 5;
+  // Since when it couldn't be asked about everybody. Whoever leaves there isn't shut out here meanwhile.
+  google.protobuf.Timestamp unasked_since = 6;
+  // Its service account was refused. It isn't used again until then, so that it isn't locked.
+  google.protobuf.Timestamp waits_until = 7;
+  // How many keys and open enrollment tokens its people have made that work.
+  uint32 keys = 8;
+  // For OpenID Connect: see SignInDraft.
+  string return_address = 9;
+  // No key of the server opens the password of its service account, or the client's secret. So nobody can sign in through it until
+  // somebody has entered that again, in a draft of it.
+  bool secret_lost = 10;
+}
+
+message TurnOnDirectoryRequest {
+  string draft_id = 1;
+  int64 revision = 2;
+}
+
+message TurnOnDirectoryResponse {
+  Directory directory = 1;
+}
+
+message EditDirectoryRequest {
+  string directory_id = 1;
+}
+
+message EditDirectoryResponse {
+  SignInDraft draft = 1;
+}
+
+message TurnOffDirectoryRequest {
+  string directory_id = 1;
+  // Has the keys and tokens of its people pause too. They go on when it's on again and says that whoever made them is
+  // still there.
+  bool pause_keys = 2;
+}
+
+message TurnOffDirectoryResponse {}
+
+message RemoveDirectoryRequest {
+  string directory_id = 1;
+}
+
+message RemoveDirectoryResponse {}
+
+// SignInFromFiles is the provider of single sign-on whose settings are in files on the host. Only there can they
+// be changed.
+message SignInFromFiles {
+  string name = 1;
+  string issuer = 2;
+  // Where the provider has to send people back to.
+  string return_address = 3;
+}
+
+message SignInDraft {
+  string draft_id = 1;
+  // It goes up with every change.
+  int64 revision = 2;
+  SignInDraftSettings settings = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  // When this revision was tested last. Unset if it wasn't.
+  google.protobuf.Timestamp tested_at = 5;
+  // Whether nothing was wrong then. There can have been warnings.
+  bool passed = 6;
+  // Whether somebody has signed in as a test since, too. With both, it can be turned on for an hour.
+  bool signed_in = 7;
+  // The directory that it would take the place of. Empty for a new one.
+  string directory_id = 8;
+  // How many people have their role by a group of that directory now, how many of them stop being administrators right away
+  // once this is turned on, because the group that made them one doesn't any more, and whether whoever asks is one of those.
+  uint32 by_group = 9;
+  uint32 lose_admin = 10;
+  bool you_lose_admin = 11;
+  // For OpenID Connect: where the provider has to send people back to. Enter it there before the first test.
+  string return_address = 12;
+  // What the last test of this revision has shown, also what came of signing in as a part of it.
+  repeated SignInTestStep last_test = 13;
+  // For OpenID Connect: how many people sign in there with another client ID than this one. Some providers, such as Entra ID, call
+  // everybody something else for each client. Then nobody here would know these people any more.
+  uint32 other_client = 14;
+  // See Directory. UpdateSignInDraft takes the secret again then.
+  bool secret_lost = 15;
+}
+
+message SignInDraftSettings {
+  // What to write on the button, up to 40 characters.
+  string name = 1;
+  oneof kind {
+    LdapSettings ldap = 2;
+    OidcSettings oidc = 3;
+  }
+}
+
+message LdapSettings {
+  Kind directory = 1;
+  // Names or addresses, up to five, in the order to try them. One with another port than the usual one, 636 or 389,
+  // is written like dc1.example.com:3269, and takes a setting on the host.
+  repeated string servers = 2;
+  // Begin without encryption on port 389, and ask for it before anything else. Otherwise it's there from the start.
+  bool start_tls = 3;
+  // The certificates of one's own authority, in PEM, and nothing else: a private key in it is refused. Empty means the usual ones, and those from the host's settings.
+  string ca = 4;
+  // The account that looks people up, as a distinguished name. It only has to read.
+  string service_account = 5;
+  // Below where people are, such as ou=people,dc=example,dc=com.
+  string base = 6;
+  // For Active Directory: what people may type before a backslash. It can be empty.
+  string domain = 7;
+  // How many wrong passwords an account can have here, from 1 to 3, and how many minutes it then has to be quiet, 31 at
+  // least. 0 stands for the usual, 3 and 31. The directory has to allow more, and to forget sooner.
+  uint32 tries = 8;
+  uint32 quiet_minutes = 9;
+  // Groups that give a role. Whoever is in one comes in without waiting, and has the highest role of all of theirs for as
+  // long as they're in them. An administrator's word about somebody wins over that. Up to 30.
+  repeated LdapGroup groups = 10;
+
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ACTIVE_DIRECTORY = 1;
+    KIND_OPENLDAP = 2;
+    KIND_FREEIPA = 3;
+  }
+}
+
+// OidcSettings are for a provider of single sign-on that speaks OpenID Connect. The secret that goes with them is the client's.
+message OidcSettings {
+  Preset preset = 1;
+  // The provider's address, exactly as it says it itself, such as https://login.example.com/realms/example.
+  string issuer = 2;
+  string client_id = 3;
+  // Hosts that the provider has some of its addresses on, apart from the issuer's own. Up to five.
+  repeated string hosts = 4;
+  // What to ask for besides openid, profile and email. Up to five.
+  repeated string scopes = 5;
+  // The claim of the ID token that has somebody's groups or roles. Empty means that the provider says nothing about them.
+  string groups_claim = 6;
+  // Only people from this domain come in. Google needs it, because anybody has an account there.
+  string domain = 7;
+  // As in LdapSettings, with what's in that claim as the name. Nobody asks the provider in between: a role changes when somebody
+  // signs in the next time, which is after 12 hours at the latest.
+  repeated LdapGroup groups = 8;
+
+  // Which provider it is. It decides what a missing claim means, and whether somebody can confirm there who they are.
+  enum Preset {
+    PRESET_UNSPECIFIED = 0;
+    PRESET_OTHER = 1;
+    PRESET_ENTRA = 2;
+    PRESET_GOOGLE = 3;
+    PRESET_OKTA = 4;
+    PRESET_KEYCLOAK = 5;
+    PRESET_AUTHENTIK = 6;
+    PRESET_ADFS = 7;
+  }
+}
+
+message LdapGroup {
+  // Its name, or its distinguished name if there are several with that name.
+  string name = 1;
+  // The directory's permanent ID of it. A test finds that out. Send it back as long as the same group is meant: it's found
+  // by that then, whatever it's called by now.
+  string group_id = 2;
+  Role role = 3;
+  // Whether whoever manages this group may decide who's an administrator here. Without it, one with that role gives none.
+  bool administrators = 4;
+}
+
+message CreateSignInDraftRequest {
+  SignInDraftSettings settings = 1;
+  // The password of the service account.
+  string secret = 2 [debug_redact = true];
+}
+
+message CreateSignInDraftResponse {
+  SignInDraft draft = 1;
+}
+
+message UpdateSignInDraftRequest {
+  string draft_id = 1;
+  int64 revision = 2;
+  SignInDraftSettings settings = 3;
+  // Unset leaves it as it is. That's INVALID_ARGUMENT if the servers, the encryption, the authority or the service
+  // account have changed: otherwise somebody could have the password sent to a server of theirs.
+  optional string secret = 4 [debug_redact = true];
+}
+
+message UpdateSignInDraftResponse {
+  SignInDraft draft = 1;
+}
+
+message DeleteSignInDraftRequest {
+  string draft_id = 1;
+  int64 revision = 2;
+}
+
+message DeleteSignInDraftResponse {}
+
+message TestSignInDraftRequest {
+  string draft_id = 1;
+  int64 revision = 2;
+  // Somebody's name and password in the directory. Both can be empty.
+  string username = 3;
+  string password = 4 [debug_redact = true];
+}
+
+message TestSignInDraftResponse {
+  // In the order that they're done. The first that fails is the last one.
+  repeated SignInTestStep steps = 1;
+  SignInDraft draft = 2;
+}
+
+message StartSignInTestRequest {
+  string draft_id = 1;
+  int64 revision = 2;
+}
+
+message StartSignInTestResponse {
+  // Whoever knows it could finish the test in the place of whoever began it, if they also had their browser's cookie.
+  string url = 1 [debug_redact = true];
+}
+
+message SignInTestStep {
+  // What was tried, such as "Connect to dc1.example.com".
+  string name = 1;
+  Outcome outcome = 2;
+  // What came of it, and what to do if that wasn't good. It's never what the server has said.
+  string text = 3;
+
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    OUTCOME_GOOD = 1;
+    // It works, but somebody should know this.
+    OUTCOME_WARNING = 2;
+    OUTCOME_FAILED = 3;
+  }
+}

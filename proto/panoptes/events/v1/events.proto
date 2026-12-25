@@ -1,0 +1,961 @@
+syntax = "proto3";
+
+// What the relay publishes on evt.* and idx.*, out of the outbox.
+//
+// Addresses, optional fields, enums and text follow the conventions written down in
+// panoptes/envelope/v1/envelope.proto.
+package panoptes.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Event is something that happened to a device or on a network. It's published on
+// evt.<org>.<object>.<what>.
+//
+// The event's type, "<object>.<what>", is the name of the field set in `detail`, with its
+// first underscore as a dot: device_ip_changed is "device.ip_changed". A new event needs
+// nothing but a new field, whose name starts with a one-word object.
+//
+// An event says what changed. For everything else about the device, readers look in
+// Postgres, so details carry mostly what's no longer there: the old value next to the new.
+//
+// Events can arrive more than once and in any order. event_id tells repeats apart.
+message Event {
+  // A ULID, unique to this event. It's also the outbox row's ID and the Nats-Msg-Id.
+  // Never empty.
+  string event_id = 1;
+
+  // Never empty.
+  string org_id = 2;
+
+  // When it happened, by the time of the observation behind it, not when the correlator
+  // got to it. Always set.
+  google.protobuf.Timestamp occurred_at = 3;
+
+  // Found in the first complete cycle of new coverage: a new site, eye, range or router
+  // poller. The notifier sends these as one digest.
+  bool baseline = 4;
+
+  // The device this is about. For device.ip_conflict, that's the one that holds the address. If a virtual
+  // gateway does, it's the first other one, and unset if there's none.
+  // Unset only for dhcp.rogue_server, whose server needn't be a known device, sometimes for gateway.new, for
+  // notification.failed, the eye.*, bus.*, worker.* and range.* events, and for a rule.matched about several.
+  optional string device_id = 5;
+
+  // Why it's baseline, if that isn't because of new coverage. At most one of these is set, and only
+  // together with baseline, so whoever doesn't know them still keeps quiet about the event.
+  //
+  // Found by the first scan of a device whose arrival was news by itself. A new device would
+  // otherwise come with an event for each of its ports. What needs looking into right away, such as
+  // a database that's open to anyone, isn't baseline then.
+  bool first_scan = 6;
+  // Found because there's new data about vulnerabilities. Nothing has happened to the device.
+  bool new_data = 7;
+  // Found because Panoptes compares versions by other rules than before. Nothing has happened to the
+  // device, and there's no new data either.
+  bool new_rules = 8;
+  // It's about a visitor: a device that has only been seen in networks that are marked as being for visitors.
+  // Nobody is told of what those do, not in a digest either.
+  bool visitor = 9;
+
+  // Which event it is. A reader that finds this unset has met an event newer than itself. It
+  // treats that like any message of a type it doesn't know, and terminates it.
+  oneof detail {
+    // From ingest.
+    DeviceNew device_new = 101;
+    DeviceReturned device_returned = 102;
+    DeviceMoved device_moved = 103;
+    DeviceIpChanged device_ip_changed = 104;
+    DeviceStale device_stale = 105;
+    DeviceConflict device_conflict = 106;
+    DeviceHostnameChanged device_hostname_changed = 107;
+    DhcpRogueServer dhcp_rogue_server = 108;
+    DeviceIpConflict device_ip_conflict = 115;
+    DeviceVlanChanged device_vlan_changed = 123;
+    DeviceNewOnPort device_new_on_port = 124;
+
+    // From results.
+    ServiceOpened service_opened = 109;
+    ServiceClosed service_closed = 110;
+    DeviceClassified device_classified = 111;
+    ServiceCertChanged service_cert_changed = 117;
+    ServiceHostkeyChanged service_hostkey_changed = 118;
+    ServiceCertExpiring service_cert_expiring = 119;
+    ServiceDatabaseOpen service_database_open = 120;
+    ServiceUncommon service_uncommon = 121;
+    ServicePageChanged service_page_changed = 125;
+
+    // From the api and ingest.
+    DeviceUpdated device_updated = 112;
+    DeviceMerged device_merged = 113;
+    DeviceRetired device_retired = 114;
+
+    // From vulndata.
+    VulnNew vuln_new = 140;
+    VulnKev vuln_kev = 141;
+    VulnEpss vuln_epss = 142;
+
+    // From the notifier.
+    NotificationFailed notification_failed = 116;
+    EyeOffline eye_offline = 130;
+    EyeOnline eye_online = 131;
+    // From the api.
+    EyeUnapproved eye_unapproved = 132;
+    EyeCopied eye_copied = 146;
+    // From ingest.
+    EyeOverrun eye_overrun = 133;
+    EyeLastWatch eye_last_watch = 136;
+    EyeDisagreement eye_disagreement = 143;
+    SwitchClaimsHost switch_claims_host = 144;
+    GatewayNew gateway_new = 145;
+    // From the relay.
+    BusFilling bus_filling = 134;
+    // From whoever reads the message bus.
+    BusSetAside bus_set_aside = 135;
+    // From the api.
+    BusSuspended bus_suspended = 150;
+    BusUnguarded bus_unguarded = 151;
+    BusGuarded bus_guarded = 152;
+    WorkerUnguarded worker_unguarded = 153;
+    WorkerGuarded worker_guarded = 154;
+    SwitchUnread switch_unread = 155;
+    SwitchReadAgain switch_read_again = 156;
+    GearQuestion gear_question = 191;
+    // From the notifier, about trying every TCP port.
+    WorkerShutOut worker_shut_out = 157;
+    RangeRoundsStopped range_rounds_stopped = 158;
+    DeviceRoundsOff device_rounds_off = 159;
+    // From the role disk.
+    DiskFilling disk_filling = 138;
+    DiskFreed disk_freed = 139;
+    RuleMatched rule_matched = 122;
+  }
+}
+
+// A device entered the inventory.
+message DeviceNew {
+  // Set if it has been seen before, as a visitor, and this is the first time that it's in a network that isn't for
+  // visitors. Then it's when it was first seen as one. Nobody was told of it at that time.
+  google.protobuf.Timestamp visitor_since = 1;
+}
+
+// A stale device was seen again.
+message DeviceReturned {
+  // When it was last seen before that. Always set.
+  google.protobuf.Timestamp last_seen_at = 1;
+}
+
+// A device's MAC address showed up on another switch port.
+message DeviceMoved {
+  // Unset if it had no known location before.
+  Location from = 1;
+  // Always set.
+  Location to = 2;
+  // Access points announce themselves on both ports, so it's most likely a wireless device that
+  // went from one to the other. That's nothing special for a phone.
+  bool roamed = 3;
+}
+
+// A device's MAC address showed up in another VLAN, and not in the old one any more. If it's on
+// another port too, there's a device.moved as well.
+message DeviceVlanChanged {
+  // Both are always set, and so are their VLANs.
+  Location from = 1;
+  Location to = 2;
+}
+
+// A device was found on a switch port that it hasn't been on before, as far as the history goes
+// back. Most devices that move or are new cause one of these too: it's for keeping an eye on
+// some ports.
+message DeviceNewOnPort {
+  // Always set.
+  Location location = 1;
+}
+
+// Where a device is plugged in.
+message Location {
+  // The switch's device ID. Never empty.
+  string switch_device_id = 1;
+  // The port's name, as the switch reports it.
+  string port = 2;
+  // Unset if the VLAN isn't known.
+  optional uint32 vlan = 3;
+}
+
+// An IPv4 binding changed. IPv6 addresses change without an event.
+message DeviceIpChanged {
+  // Never empty.
+  string address_space_id = 1;
+  // Unset if the device had no address in this address space before.
+  optional bytes old_ip = 2;
+  // Always set.
+  bytes new_ip = 3;
+}
+
+// None of a device's bindings is open, and nothing else has seen it lately.
+message DeviceStale {
+  // Always set.
+  google.protobuf.Timestamp last_seen_at = 1;
+  // Set if nobody is left to look for the device: the eyes that had seen it last, or that read the
+  // switches that had, have stopped looking there for good. It may well still be there. All of them
+  // together are in one eye.last_watch, so nobody has to be told about this device.
+  repeated string unwatched_by_eye_ids = 2;
+}
+
+// One MAC address is in several address spaces at the same time.
+message DeviceConflict {
+  // Always set.
+  bytes mac = 1;
+  // At least two.
+  repeated string address_space_ids = 2;
+}
+
+// Two hosts are using one IPv4 address.
+message DeviceIpConflict {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  // Everyone seen using the address, the holder included: one entry for each MAC address, so
+  // a device with several can be here more than once. At least two.
+  repeated Host hosts = 3;
+  // Nobody has seen more than one of them: it's two eyes that report different devices. Those are in
+  // one eye.disagreement for all their addresses, so nobody has to be told about this one.
+  bool disputed = 4;
+  // The polled device whose own address it is, by its ID as a device. It's among the hosts. Empty if it's
+  // no such address.
+  string polled_device_id = 5;
+  // Other IPv4 addresses that the same two devices use in turns. That's mostly one host with two network cards
+  // in one network, such as by cable and over Wi-Fi: each card answers for the other's address too. But somebody
+  // who makes up both answers looks the same. Empty if there are more than two hosts, or if it's a router's address.
+  repeated bytes also_ips = 6;
+
+  message Host {
+    // Empty for a virtual gateway: no device has that.
+    string device_id = 1;
+    // Always set.
+    bytes mac = 2;
+    // Set if it's a virtual gateway.
+    VirtualGateway gateway = 3;
+  }
+}
+
+// A device's primary hostname changed. Its first name isn't a change.
+message DeviceHostnameChanged {
+  // Never empty.
+  string old_hostname = 1;
+  // Empty if the device has no name any more.
+  string new_hostname = 2;
+}
+
+// A DHCP server that isn't on its segment's allowlist was seen.
+message DhcpRogueServer {
+  // The eye that saw it, and on which of its interfaces. Never empty.
+  string eye_id = 1;
+  string interface = 2;
+  // Unset if the interface has no attached range.
+  optional string range_id = 3;
+  // Who the server says it is. A relay forwards replies under its own MAC address, so
+  // that wouldn't identify the server.
+  oneof server {
+    // DHCP option 54, the server identifier.
+    bytes server_ip = 4;
+    // The DHCPv6 server DUID.
+    bytes server_duid = 5;
+  }
+}
+
+enum Transport {
+  TRANSPORT_UNSPECIFIED = 0;
+  TRANSPORT_TCP = 1;
+  TRANSPORT_UDP = 2;
+}
+
+// A port on a device started answering.
+message ServiceOpened {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+}
+
+// A port on a device stopped answering, while the device itself still does.
+message ServiceClosed {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // The device didn't refuse a connection. The port just stayed silent in several complete scans in a
+  // row, so the service may still be there, behind a firewall that drops what the worker sends.
+  bool silent = 5;
+}
+
+// A certificate, as far as it helps to recognize it.
+message CertificateSummary {
+  // The common name that it's for. It can be empty.
+  string name = 1;
+  // Always set.
+  bytes sha256 = 2;
+  // When it expires. Always set.
+  google.protobuf.Timestamp not_after = 3;
+}
+
+// A service has another certificate than before.
+message ServiceCertChanged {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // Always set.
+  CertificateSummary old = 5;
+  CertificateSummary new = 6;
+}
+
+// An SSH server has another host key than before.
+message ServiceHostkeyChanged {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // Such as "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU". Never empty.
+  string old_fingerprint = 5;
+  string new_fingerprint = 6;
+}
+
+// A service's certificate expires soon. There's one of these for each certificate in each place.
+message ServiceCertExpiring {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // Always set.
+  CertificateSummary certificate = 5;
+}
+
+// A database answers anyone, without a login. It either started to, or was just found.
+message ServiceDatabaseOpen {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // Such as "redis". Never empty.
+  string protocol = 5;
+}
+
+// A web page isn't what it was: it has another title, belongs to another application, or asks for a password now, or no
+// longer. Two scans in a row have seen it.
+message ServicePageChanged {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // Both are always set.
+  PageSummary old = 5;
+  PageSummary new = 6;
+}
+
+message PageSummary {
+  // Empty if it has none.
+  string title = 1;
+  // The application that it belongs to, such as "Grafana". Empty if that's not known.
+  string app = 2;
+  // It has a field for a password.
+  bool login = 3;
+}
+
+// A port started answering that isn't one of the usual ones at that site.
+message ServiceUncommon {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // Empty if it's not known.
+  string protocol = 5;
+}
+
+// An alert rule's search found something to tell about. What was found at the same time at one site
+// is in one event.
+message RuleMatched {
+  // Never empty.
+  string rule_id = 1;
+  // What it was called at the time. Never empty.
+  string rule_name = 2;
+  // Where the devices are. Unset if that isn't known.
+  optional string site_id = 3;
+  // The first few. At least one.
+  repeated Match matches = 4;
+  // How many there are in all.
+  uint32 total = 5;
+
+  // A device, or if the rule is about services, one of its services.
+  message Match {
+    // Never empty.
+    string device_id = 1;
+    // Unset if the rule is about devices, or it's not known at which address the service is.
+    optional bytes ip = 2;
+    // The rest is only set for a service.
+    Transport transport = 3;
+    uint32 port = 4;
+    string protocol = 5;
+    // Only for alerts about readings. The observation may predate delivery.
+    string reading_label = 6;
+    string reading_value = 7;
+    google.protobuf.Timestamp observed_at = 8;
+    google.protobuf.Timestamp restored_at = 9;
+  }
+}
+
+// The classifier decided what kind of device this is.
+message DeviceClassified {
+  // Unset if it hadn't been classified before.
+  optional string old_type = 1;
+  // Never empty.
+  string new_type = 2;
+}
+
+// A device's record changed, other than through what it does on the network.
+message DeviceUpdated {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // Someone edited it.
+    REASON_USER_EDIT = 1;
+    // A MAC address turned up for a provisional device, which keeps its ID.
+    REASON_PROMOTED = 2;
+    // A MAC address was split off into a device of its own. Both devices get this event.
+    REASON_SPLIT = 3;
+  }
+  Reason reason = 1;
+  // The names of the fields that changed, such as "tags".
+  repeated string fields = 2;
+}
+
+// Another device was merged into this one.
+message DeviceMerged {
+  // The device that's gone. Its ID redirects to this one. Never empty.
+  string merged_device_id = 1;
+}
+
+// A device left the inventory.
+message DeviceRetired {}
+
+// The notifier gave up on delivering an alert through one of its channels.
+message NotificationFailed {
+  // Never empty.
+  string channel_id = 1;
+  // What the channel was called at the time. Never empty.
+  string channel_name = 2;
+  // The alert. For one that an event caused, that's the event's ID. Never empty.
+  string alert_id = 3;
+  // What went wrong, for people to read. Never empty.
+  string error = 4;
+}
+
+// Eyes at one site stopped sending heartbeats. Those that stopped at about the same time are in
+// one event. An eye that was shut out is in none.
+message EyeOffline {
+  // Never empty.
+  string site_id = 1;
+  // At least one.
+  repeated SilentEye eyes = 2;
+  // No other eye at the site is running either.
+  bool whole_site = 3;
+}
+
+// Eyes that had been in an eye.offline event are heard again.
+message EyeOnline {
+  // Never empty.
+  string site_id = 1;
+  // At least one. The times are from before they went offline.
+  repeated SilentEye eyes = 2;
+  // The others at the site that are still offline.
+  repeated string still_offline_eye_ids = 3;
+}
+
+// An eye got new keys, and no administrator had made a token for that. Whoever has the keys gets no
+// credentials of switches. Either somebody changed the database by hand, or an attacker did.
+message EyeUnapproved {
+  // Never empty.
+  string site_id = 1;
+  string eye_id = 2;
+  // What it was called at the time. Never empty.
+  string name = 3;
+  // When it got them. Always set.
+  google.protobuf.Timestamp enrolled_at = 4;
+}
+
+// Two machines have the keys of one eye, and both use them. Somebody has copied the machine, or stolen the
+// keys. Only one of the two hears of each change, so the other goes on with old settings, and may send
+// something to a device that's been excluded since. It's told at most once a day.
+message EyeCopied {
+  // Never empty.
+  string site_id = 1;
+  string eye_id = 2;
+  // What it was called at the time. Never empty.
+  string name = 3;
+  // When the program on each of them started, by its own clock, the later one first. Always two.
+  repeated google.protobuf.Timestamp started_at = 4;
+}
+
+// What there's too much of. Unset means new devices: older events don't say.
+enum EyeOverrunKind {
+  EYE_OVERRUN_KIND_UNSPECIFIED = 0;
+  // More new devices than one place has room for. Those that there was no room for aren't in the
+  // inventory.
+  EYE_OVERRUN_KIND_NEW_DEVICES = 1;
+  // The eye overhears more on an interface than it may send. That's hardly ever the eye's fault:
+  // some device on that network says far too much, or makes others do so.
+  EYE_OVERRUN_KIND_OVERHEARD = 2;
+  // The eye sends more about what it looks up by itself than it may. An eye that works as it should
+  // never does.
+  EYE_OVERRUN_KIND_SENT = 3;
+  // More new addresses of devices that are known than one place has room for, or one device has too many
+  // in a day. The devices are in the inventory, and those addresses aren't, until they're seen again when
+  // there's room. Mostly many phones that make up new addresses each time they connect.
+  EYE_OVERRUN_KIND_NEW_ADDRESSES = 4;
+  // What the eye says has changed far more in a day than its networks can account for: many times over, each
+  // of its hosts has got another address, or each address another host. Nothing is dropped because of that.
+  // Either something is broken there, or somebody else has the eye's keys and makes it up.
+  EYE_OVERRUN_KIND_CHANGES = 5;
+}
+
+// There's too much of something from one eye, and what's over the limit is dropped. It's sent once,
+// until there has been room again for a while.
+message EyeOverrun {
+  // Never empty.
+  string site_id = 1;
+  // The eye that it came from, and what it was called at the time. Never empty.
+  string eye_id = 2;
+  string eye_name = 3;
+  // Where. Unset for EYE_OVERRUN_KIND_SENT, and if the eye doesn't say.
+  oneof place {
+    // One of the eye's interfaces.
+    string interface = 4;
+    // A switch that the eye polls: they're in its forwarding table.
+    string infrastructure_device_id = 5;
+  }
+  // How many new devices, or addresses, there was no room for by then. It goes on from there.
+  uint64 refused = 6;
+  EyeOverrunKind kind = 7;
+  // It's a notice ahead of time, and nothing has been dropped yet: over a day, the eye has sent more
+  // than a quarter of what it may.
+  bool early = 8;
+  // For EYE_OVERRUN_KIND_OVERHEARD and EYE_OVERRUN_KIND_NEW_ADDRESSES: the hardware address that most of it came from lately, and how
+  // much of it, in percent. Unset if that isn't known.
+  optional bytes loudest_mac = 9;
+  uint32 loudest_percent = 10;
+  // For EYE_OVERRUN_KIND_OVERHEARD: it's about all of the eye's interfaces together, and no single one has
+  // most of it. There's no place then.
+  bool all_interfaces = 11;
+  // For EYE_OVERRUN_KIND_CHANGES: how many changes that were in 24 hours, and how many hosts there are at
+  // most, going by the addresses in the eye's ranges that somebody has had lately.
+  uint64 changes = 12;
+  uint32 hosts = 13;
+}
+
+// An eye has stopped looking somewhere for good, and nobody else looks there. So nobody can tell any
+// more whether the devices are there that it had seen last. They've become stale, each with a
+// device.stale of its own.
+message EyeLastWatch {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // An administrator shut it out.
+    REASON_REVOKED = 1;
+    // It hasn't been heard for longer than it keeps what it can't deliver.
+    REASON_SILENT = 2;
+    // It's running, but its ranges there, or the switches that it read, have been taken from it.
+    REASON_UNASSIGNED = 3;
+  }
+  // Never empty.
+  string site_id = 1;
+  // The eye, and what it was called at the time. Never empty.
+  string eye_id = 2;
+  string eye_name = 3;
+  Reason reason = 4;
+  // When it stopped. Always set.
+  google.protobuf.Timestamp left_at = 5;
+  // How many devices. At least one.
+  uint32 devices = 6;
+}
+
+// Two eyes contradict each other: about who has some addresses, whether a device is there at all, or
+// what it's called. Mostly, they're on two networks with the same addresses that are in one address
+// space by mistake. One of them may also be wrong, or have been taken over. Each address stays with the
+// device that had it, and each name stays. It's sent once for two eyes, until they've agreed for a day.
+message EyeDisagreement {
+  // The two, by ID. What a switch says is put down to the eye that reads it.
+  repeated Side eyes = 1;
+  // About how many addresses they had disagreed by then, and about the names of how many devices. Not
+  // both are zero.
+  uint32 addresses = 2;
+  uint32 names = 3;
+  // One of the addresses. Unset if there are only names.
+  string address_space_id = 4;
+  bytes ip = 5;
+  // The devices that they see there. The first one has the address. For a name, it's only that device,
+  // and also if one of the eyes says that nobody is there.
+  repeated string device_ids = 6;
+  // When it started. Always set.
+  google.protobuf.Timestamp since = 7;
+
+  message Side {
+    // Never empty. The name is what it was called at the time.
+    string site_id = 1;
+    string eye_id = 2;
+    string eye_name = 3;
+  }
+}
+
+// A polled device lists the MAC address of another device as one of its own interfaces'. It isn't
+// believed. That can be a host with virtual machines, or a switch that somebody has broken into. The
+// event is about the polled device, and it's sent once for each address.
+message SwitchClaimsHost {
+  // Never empty. The name is what it was called at the time.
+  string infrastructure_device_id = 1;
+  string name = 2;
+  // The interface that has it, by the device's own word.
+  string interface = 3;
+  // Always set.
+  bytes mac = 4;
+  // Whose address it is. Never empty.
+  string claimed_device_id = 5;
+  // Where that device is plugged in, or was last. Unset if no switch has seen it.
+  Location plugged_in = 6;
+}
+
+// A virtual gateway was seen for the first time: an address that several routers can have, one at a
+// time, over VRRP, HSRP or GLBP. It has a MAC address of its own that says so, and no device has that.
+// Usually, somebody has set up such routers. It can also be somebody who wants to be the gateway.
+message GatewayNew {
+  // Never empty.
+  string address_space_id = 1;
+  // All of these are always set. The address can be a link-local one.
+  bytes ip = 2;
+  bytes mac = 3;
+  VirtualGateway gateway = 4;
+  // The eye that saw it. Never empty. The interface is where that was, if the eye overheard it.
+  string eye_id = 5;
+  string interface = 6;
+  // Whose word it is, if the eye overheard it from another MAC address than the gateway's: that of a
+  // router in the group, or of somebody who makes it up. If that's a known device, it's the one that the
+  // event is about.
+  optional bytes said_by = 7;
+  // Where that MAC address is plugged in. Unset if it's not known.
+  Location plugged_in = 8;
+}
+
+// VirtualGateway is a group of routers that share an address. Its MAC address says which one it is.
+message VirtualGateway {
+  enum Protocol {
+    PROTOCOL_UNSPECIFIED = 0;
+    PROTOCOL_VRRP4 = 1;
+    PROTOCOL_VRRP6 = 2;
+    PROTOCOL_HSRP1 = 3;
+    PROTOCOL_HSRP2 = 4;
+    PROTOCOL_GLBP = 5;
+  }
+  Protocol protocol = 1;
+  // The number of the group. Routers with the same one share the address.
+  uint32 group = 2;
+}
+
+// One of the message bus's streams is filling up, because whoever reads it can't keep up or has
+// stopped. This is sent well before it's full.
+message BusFilling {
+  // Such as OBS. Never empty.
+  string stream = 1;
+  // How much is in it, and how much fits.
+  uint64 bytes = 2;
+  uint64 max_bytes = 3;
+}
+
+// A message kept bringing down the process that read it, or can't be dealt with because of what's in
+// it. So it was put aside, and nobody works on it any more. What it was about is missing: an observation, a result, an index trigger or an alert.
+message BusSetAside {
+  // Such as OBS. Never empty.
+  string stream = 1;
+  // Whose message it is, such as obs.acme.hq.east.snapshot. Or it's in words what it is, if it was made of
+  // several messages, such as "what was seen at 192.0.2.7 in LAN". Never empty.
+  string subject = 2;
+  // How often somebody tried.
+  uint32 attempts = 3;
+}
+
+// Nobody has looked for floods on the message bus for a while. Everything goes on, but a stolen eye or
+// worker could stop all of it. BusGuarded ends it.
+message BusUnguarded {
+  // When somebody looked last. Unset if nobody ever has.
+  google.protobuf.Timestamp last_looked_at = 1;
+}
+
+// Somebody looks for floods on the message bus again.
+message BusGuarded {}
+
+// The firewall guard on a worker's host hasn't held the worker back for a while, so it may reach every network
+// that its host does. It goes on, because what's excluded still holds. WorkerGuarded ends it.
+message WorkerUnguarded {
+  string worker_id = 1;
+  // What it's called. Never empty.
+  string name = 2;
+  // What's wrong, in the worker's words.
+  string problem = 3;
+  // Always set.
+  google.protobuf.Timestamp since = 4;
+}
+
+// The firewall guard on a worker's host holds the worker back again.
+message WorkerGuarded {
+  string worker_id = 1;
+  string name = 2;
+}
+
+// Nobody has read a switch, a router or an access point for a while, because its login is kept back: it isn't sure who
+// would get it. SwitchReadAgain ends it.
+message SwitchUnread {
+  string infrastructure_device_id = 1;
+  // What it's called. Never empty.
+  string name = 2;
+  // The eye that is to read it.
+  string eye_id = 3;
+  string eye_name = 4;
+  // Why, and what somebody can do about it, each in words that end without a period.
+  string why = 5;
+  string help = 6;
+  // Always set.
+  google.protobuf.Timestamp since = 7;
+}
+
+// Gear in a management network needs a person: it isn't read by itself, or it's read and something is odd about it.
+message GearQuestion {
+  string management_network_id = 1;
+  // Such as 192.0.2.0/24. Never empty.
+  string network = 2;
+  // waits: it's surely gear, and somebody has to say that it may be read. refused: it has turned down the network's logins,
+  // or doesn't answer once it gets one, as a host does that only acts like a switch. unclear: it may be a device that's
+  // known already. address: it doesn't say itself that it has the address where it answers. merged: somebody has said that
+  // two are one, and both answer. claimed: something else says that it has the address of gear that's read. moved: it's read at
+  // another address from now on. paused: too
+  // many devices have turned down a login, so it isn't tried on new ones for now. displaced: for an hour, other hardware has
+  // answered where gear was read, and it hasn't turned up elsewhere. changed: somebody has changed the network so that a login
+  // can go somewhere new, so nothing new is read there before somebody has pressed again. A reader takes another one like waits.
+  string cause = 3;
+  // The first 10 that it's about, and how many there are. None for paused.
+  repeated Gear gear = 4;
+  uint32 total = 5;
+  // Why, and what somebody can do about it, each in words that end without a period. why is empty if each has its own.
+  string why = 6;
+  string help = 7;
+
+  message Gear {
+    string address = 1;
+    // What it calls itself, or what it's called. Empty if nobody knows.
+    string name = 2;
+    string why = 3;
+  }
+}
+
+// A switch, a router or an access point is read again.
+message SwitchReadAgain {
+  string infrastructure_device_id = 1;
+  string name = 2;
+}
+
+// Everything that a worker finds has been refused for a day on devices that had open ports, and nothing there has answered
+// since. Something in between probably shuts it out. What was found stays until a port answers again.
+message WorkerShutOut {
+  string worker_id = 1;
+  // What it was called then.
+  string name = 2;
+  // On how many devices.
+  uint32 devices = 3;
+  // When that began. Always set.
+  google.protobuf.Timestamp since = 4;
+}
+
+// Several devices stopped answering within a day while a worker tried all of their ports, so it does that no more there
+// for a while. The usual scans go on.
+message RangeRoundsStopped {
+  string address_space_id = 1;
+  // The network. Empty if they were in several, and then it's all networks that the worker does there.
+  string cidr = 2;
+  string worker_id = 3;
+  // What it was called then.
+  string worker_name = 4;
+  // How many devices stopped answering.
+  uint32 devices = 5;
+  // Until when. Set unless it's for good.
+  google.protobuf.Timestamp until = 6;
+  // The eye whose range that is, and the range's site. Empty if there's none, or for several networks.
+  string eye_id = 7;
+  string site_id = 8;
+  // The devices are left alone until somebody allows them again, however long that takes. Then `until` isn't set. That it's so many
+  // mostly means that something shuts the worker out.
+  bool for_good = 9;
+}
+
+// A device isn't tried on every port any more, for a while or until somebody allows it again.
+message DeviceRoundsOff {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // It stopped answering while its ports were being tried.
+    REASON_ROUNDS = 1;
+    // It stopped answering in three usual scans in a row.
+    REASON_SCANS = 2;
+  }
+  string address_space_id = 1;
+  Reason reason = 2;
+  // How often it has done that, for REASON_ROUNDS, since a round last went well.
+  uint32 times = 3;
+  // When it goes on by itself, at a quarter of the pace. Unset if it takes somebody to allow it. If that's after fewer than three times,
+  // the device was still silent in the next usual scan.
+  google.protobuf.Timestamp until = 4;
+}
+
+// An eye or a worker flooded the message bus, was cut off, and did it again, or it logged in there under
+// another name than its own. So it's shut out for a while. Then it can come back by itself. An honest one
+// does neither, so somebody else may have taken it over.
+message BusSuspended {
+  // One of the two.
+  oneof who {
+    string eye_id = 1;
+    string worker_id = 2;
+  }
+  // What it was called at the time. Never empty.
+  string name = 3;
+  // Where the eye is. Empty for a worker.
+  string site_id = 4;
+  // Always set.
+  google.protobuf.Timestamp until = 5;
+  // What it sent. Either can have been the reason.
+  uint32 messages_per_second = 6;
+  uint64 bytes_per_second = 7;
+  // It was far too many heartbeats, and messages_per_second is how many of those. bytes_per_second says
+  // nothing then.
+  bool heartbeats = 8;
+  // It logged in under another name. Then it's not about what it sent, and neither number says anything.
+  bool other_name = 9;
+}
+
+// A disk that Panoptes keeps its data on is nearly full, or will be soon. It's sent once, and once
+// more if it becomes urgent. DiskFreed ends it.
+message DiskFilling {
+  // What's on that disk: database, messages, search or pictures. Never empty.
+  repeated string holds = 1;
+  uint64 total_bytes = 2;
+  uint64 free_bytes = 3;
+  // There are only days left, or less than a tenth of the space.
+  bool urgent = 4;
+  // When it's full, at the pace of the last few days. Unset if it isn't filling up, or if it's too
+  // early to tell.
+  optional uint32 days_left = 5;
+  // The part of Panoptes that grew the most in those days, and by how much a day: history,
+  // database, messages, search or pictures. Empty if none did, and then it's something else.
+  string fastest = 6;
+  uint64 fastest_bytes_per_day = 7;
+  // The eyes that have sent far more than eyes usually do. Something may be wrong with them.
+  repeated LoudEye loud_eyes = 8;
+}
+
+// There's room again on a disk that DiskFilling was about.
+message DiskFreed {
+  // As in DiskFilling.
+  repeated string holds = 1;
+  uint64 total_bytes = 2;
+  uint64 free_bytes = 3;
+}
+
+message LoudEye {
+  // Never empty.
+  string eye_id = 1;
+  // What it was called at the time. Never empty.
+  string name = 2;
+}
+
+message SilentEye {
+  // Never empty.
+  string eye_id = 1;
+  // What it was called at the time. Never empty.
+  string name = 2;
+  // The last heartbeat. Always set.
+  google.protobuf.Timestamp last_heard_at = 3;
+}
+
+// IndexTrigger asks the indexer to project one device from Postgres into the search index
+// again. It's published on idx.<org>.<device>, where only the newest one is kept. It says
+// nothing about what changed, because the indexer reads the device as it is by then.
+message IndexTrigger {
+  // Never empty.
+  string org_id = 1;
+  // Never empty.
+  string device_id = 2;
+}
+
+// A known vulnerability, as it was when the event was made.
+message Vulnerability {
+  // Never empty, such as "CVE-2014-0160".
+  string cve_id = 1;
+  // critical, high, medium, low or unknown.
+  string severity = 2;
+  // The CVSS score, from 0 to 10. Unset if it has none.
+  optional float cvss = 3;
+  // How likely it is to be exploited, from 0 to 1. Unset if nobody has said.
+  optional float epss = 4;
+  // Whether it's known to be exploited.
+  bool kev = 5;
+  // The services that have it, or some of them if there are many. At least one.
+  repeated VulnerableService services = 6;
+  // Whether nobody has named a version that repairs it. People who are told of it can't just update.
+  bool unrepaired = 7;
+}
+
+message VulnerableService {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // The software, such as "OpenSSH", and its version. That's the device's own word for it.
+  string product = 5;
+  string version = 6;
+}
+
+// Vulnerabilities were found on a device that it wasn't known to have. Each one is reported once
+// for a device, however many services have it, and whether or not they come and go. Only the ones
+// that the software's version speaks for are, and none that somebody has suppressed.
+message VulnNew {
+  // The worst ones first. At least one, and at most 100.
+  repeated Vulnerability vulnerabilities = 1;
+  // How many there are altogether.
+  uint32 total = 2;
+}
+
+// A device has vulnerabilities that are known to be exploited (CISA's KEV catalog). Each one is
+// reported once for a device: when it's found, or when it gets into the catalog.
+message VulnKev {
+  repeated Vulnerability vulnerabilities = 1; // as in VulnNew
+  uint32 total = 2;
+}
+
+// The scores of a device's vulnerabilities have crossed the threshold for alarm: it's become likely
+// that they get exploited (EPSS). One is reported again only after its score was well below that.
+message VulnEpss {
+  repeated Vulnerability vulnerabilities = 1; // as in VulnNew
+  uint32 total = 2;
+  // From 0 to 1.
+  float threshold = 3;
+}

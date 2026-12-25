@@ -1,0 +1,41 @@
+table inet panoptes_hostguard {
+	# Traffic passing through this host, including to and from containers.
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+
+		# Nothing comes out of a VLAN, and nothing goes into one.
+		iifname { "vlan10", "vlan20" } counter drop
+		oifname { "vlan10", "vlan20" } counter drop
+	}
+
+	# Traffic to this host's own addresses.
+	chain input {
+		type filter hook input priority filter - 10; policy accept;
+
+		iifname { "vlan10", "vlan20" } goto vlan_input
+	}
+
+	# From a VLAN to this host.
+	chain vlan_input {
+		# Answers to connections this host opened, and errors about them.
+		ct direction reply ct state established,related accept
+		# IPv6 neighbor discovery, but not router advertisements or redirects.
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+		# Multicast membership (IGMP and MLD), so that switches keep delivering the eye's groups.
+		ip protocol igmp accept
+		icmpv6 type { mld-listener-query, mld-listener-report, mld-listener-done, mld2-listener-report } accept
+		counter drop
+	}
+
+	# Unused: no worker is configured.
+	chain worker_forward {
+	}
+
+	# Unused: no worker is configured.
+	chain worker_input {
+	}
+
+	# Unused: no worker is configured.
+	chain worker_services {
+	}
+}

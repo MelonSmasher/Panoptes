@@ -1,0 +1,15 @@
+.spark {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--quiet);
+  text-decoration: none;
+}
+
+.spark:hover .spark__days {
+  text-decoration: var(--pointed);
+}
+
+.spark .bars-of {
+  width: 100%;
+}

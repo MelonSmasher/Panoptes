@@ -1,0 +1,21 @@
+# Generated code is committed. Trains regenerate it inside every merge; never hand-merge it.
+# Plugins are local, pinned in the panoptes-dev image (deploy/dev/Dockerfile).
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/melonsmasher/panoptes/gen/go
+plugins:
+  - local: protoc-gen-go
+    out: gen/go
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen/go
+    opt: paths=source_relative
+  - local: protoc-gen-es
+    out: web/src/gen
+    opt: target=ts
+inputs:
+  - directory: proto

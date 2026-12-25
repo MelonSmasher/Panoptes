@@ -1,0 +1,3 @@
+# The panoptes-dev image every container in this commit runs. Built from
+# deploy/dev/Dockerfile; changing the Dockerfile means rebuilding and updating this line.
+panoptes-dev@sha256:9a1b58fe504d47f46fdb013d2a9a642edaba9503b75e40b3bc3d6711f871ad93

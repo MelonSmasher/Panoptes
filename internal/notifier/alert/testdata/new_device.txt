@@ -1,0 +1,7 @@
+New device: Front Desk Printer at 192.0.2.7
+
+Name: Front Desk Printer
+IP address: 192.0.2.7
+When: 2027-01-15 08:30 UTC
+
+https://panoptes.example.com/device/d1

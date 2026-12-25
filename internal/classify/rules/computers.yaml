@@ -1,0 +1,217 @@
+- id: windows-class
+  type: general purpose
+  strength: strong
+  why: Windows says this in DHCP, and so does nothing else but the Xbox.
+  if:
+    dhcp: {class: MSFT 5.0}
+  yes:
+    - dhcp: {class: MSFT 5.0}
+- id: windows-services
+  type: general purpose
+  strength: likely
+  why: Windows has the RPC endpoint mapper and file sharing next to each other.
+  if:
+    ports: [135, 445]
+  yes:
+    - services: [{port: 135}, {port: 445}]
+- id: remote-desktop
+  type: general purpose
+  strength: strong
+  why: Remote desktop is a computer's.
+  if:
+    service: {protocol: rdp}
+  yes:
+    - services: [{port: 3389, protocol: rdp}]
+- id: computer-system
+  type: general purpose
+  strength: likely
+  why: These are operating systems for computers. Appliances are often built on them, and then something else says what they are.
+  if:
+    service: {port: [22, 135, 139, 445, 3389, 5985], os: [Windows, Ubuntu, Debian, Raspbian, Alpine Linux, CentOS, Red Hat, Fedora, FreeBSD, OpenBSD, macOS]}
+  yes:
+    - services: [{port: 22, os: Debian}]
+- id: windows-upnp
+  type: general purpose
+  strength: likely
+  why: Windows announces the media that it shares.
+  if:
+    upnp: {server: Microsoft-Windows}
+  yes:
+    - upnp: [{type: "upnp:rootdevice", server: Microsoft-Windows/10.0 UPnP/1.0}]
+# Samba calls itself MacSamba, and people have a NAS call itself a TimeCapsule, an Xserve or a RackMac, so that Macs show
+# it with a nice icon. That says nothing about what it is. So these are the models that Macs have, and not Mac*. Since 2022,
+# they're called Mac13,1 and so on.
+- id: mac-model
+  type: general purpose
+  strength: certain
+  over: [media device, phone, printer]
+  why: Apple's model names for its computers. They take AirPlay too. NAS and Linux servers announce a Mac's model as well, for Time Machine or a nice icon, but as _device-info._tcp, which never counts.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: [MacBook*, Macmini*, iMac*, MacPro*, Mac1*, Mac2*]}}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "iMac20,1"}}]
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "Mac14,3"}}]
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "MacBookPro18,3"}}]
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "MacPro7,1"}}]
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "Macmini9,1"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: Attic NAS, txt: {model: MacSamba}}]
+    - mdns: [{service: _device-info._tcp, name: Attic NAS, txt: {model: "MacPro7,1@ECOLOR=226,226,224"}}, {service: _airplay._tcp, name: Den, txt: {model: Example AVR}}]
+    - mdns: [{service: _airplay._tcp, name: Attic NAS, txt: {model: MacSamba}}]
+    - mdns: [{service: _airplay._tcp, name: Attic NAS, txt: {model: "TimeCapsule8,119"}}]
+    - mdns: [{service: _airplay._tcp, name: Attic NAS, txt: {model: Xserve}}]
+    - mdns: [{service: _airplay._tcp, name: Attic NAS, txt: {model: RackMac}}]
+- id: mac-model-peer
+  type: general purpose
+  strength: certain
+  over: [media device, phone, printer]
+  why: As above, in the records of another service.
+  if:
+    mdns: {text: {rpmd: [MacBook*, Macmini*, iMac*, MacPro*, Mac1*, Mac2*]}}
+  yes:
+    - mdns: [{service: _companion-link._tcp, name: Desk, txt: {rpmd: "Mac15,3"}}]
+  no:
+    - mdns: [{service: _companion-link._tcp, name: Attic NAS, txt: {rpmd: MacSamba}}]
+- id: mac-remote-login
+  type: general purpose
+  strength: strong
+  over: [phone, PDA, media device]
+  why: Of Apple's devices, only Macs offer to log in over SSH.
+  if:
+    announces: [_ssh._tcp, _companion-link._tcp]
+  yes:
+    - mdns: [{service: _ssh._tcp, name: Desk}, {service: _companion-link._tcp, name: Desk}]
+  no:
+    - mdns: [{service: _companion-link._tcp, name: Desk}]
+- id: mac-name
+  type: general purpose
+  strength: strong
+  over: [phone]
+  why: Names of Macs, from the factory.
+  if:
+    name: [MacBook*, iMac*, Mac-mini*, Macmini, Mac-Studio*, Mac-Pro*, MBP, MBA]
+  yes:
+    - dhcp: {name: Kims-MBP}
+- id: mac-options
+  type: general purpose
+  strength: likely
+  why: macOS asks DHCP for NetBIOS and LDAP settings, which iOS doesn't.
+  if:
+    dhcp: {options: ["1,121,3,6,15,108,114,119,252,95,44,46", "1,121,3,6,15,114,119,252,95,44,46", "1,121,3,6,15,119,252,95,44,46"]}
+  over: [phone]
+  yes:
+    - dhcp: {options: "1,121,3,6,15,119,252,95,44,46"}
+- id: linux-desktop-options
+  type: general purpose
+  strength: likely
+  why: What NetworkManager asks DHCP for. It's on Linux computers with a desktop.
+  if:
+    dhcp: {options: ["1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17", "1,28,2,121,15,6,12,40,41,42,26,119,3,121,249,33,252,42,17"]}
+  yes:
+    - dhcp: {options: "1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17"}
+- id: chrome-os
+  type: general purpose
+  strength: strong
+  why: Chromebooks say this in DHCP.
+  if:
+    dhcp: {class: [Chrome OS, ChromeOS]}
+  yes:
+    - dhcp: {class: Chrome OS}
+- id: workstation-announced
+  type: general purpose
+  strength: likely
+  why: Avahi announces this on Linux computers, and also on small ones made into something else.
+  if:
+    mdns: {service: _workstation._tcp}
+  yes:
+    - mdns: [{service: _workstation._tcp, name: tower}]
+- id: shared-printer
+  type: general purpose
+  strength: strong
+  over: [printer]
+  why: A queue under printers/ is CUPS, on a computer that shares its printer.
+  if:
+    mdns: {service: [_ipp._tcp, _ipps._tcp], text: {rp: printers/}}
+  yes:
+    - mdns: [{service: _ipp._tcp, name: Office @ tower, txt: {rp: printers/Office}}]
+- id: computer-name
+  type: general purpose
+  strength: likely
+  why: Names that Windows and others make up, and what people call computers.
+  if:
+    name: [DESKTOP-*, LAPTOP-*, WIN-*, raspberrypi, chromebook, laptop, workstation, server, PC]
+  yes:
+    - dhcp: {name: DESKTOP-ABC1234}
+    - given: Kim's laptop
+- id: remote-login-announced
+  type: general purpose
+  strength: hint
+  why: Computers announce remote login and screen sharing.
+  if:
+    mdns: {service: [_ssh._tcp, _sftp-ssh._tcp, _rfb._tcp]}
+  yes:
+    - mdns: [{service: _ssh._tcp, name: tower}]
+- id: openssh
+  type: general purpose
+  strength: hint
+  why: OpenSSH is on most servers, and on many other things.
+  if:
+    service: {product: OpenSSH}
+  yes:
+    - services: [{port: 22, product: OpenSSH}]
+- id: server-software
+  type: general purpose
+  strength: likely
+  why: Databases, directories and container software run on servers.
+  if:
+    service: {protocol: [mysql, postgresql, mssql, mongodb, redis, oracle, ldap, memcached, msrpc]}
+  yes:
+    - services: [{port: 5432, protocol: postgresql}]
+- id: hypervisor
+  type: general purpose
+  strength: strong
+  why: A computer that runs others.
+  if:
+    service: {title: [Proxmox, ID_EESX_Welcome, VMware ESXi, XCP-ng, Citrix Hypervisor, oVirt, vSphere]}
+  yes:
+    - services: [{port: 8006, title: pve - Proxmox Virtual Environment}]
+- id: hypervisor-agent
+  type: general purpose
+  strength: strong
+  why: ESXi's console service.
+  if:
+    service: {text: VMware Authentication Daemon}
+  yes:
+    - services: [{port: 902, data: 220 VMware Authentication Daemon Version 1.10}]
+- id: server-page
+  type: general purpose
+  strength: likely
+  why: Things that people run on a computer of their own.
+  if:
+    service: {title: [Portainer, Traefik, Pi-hole, Home Assistant, Grafana, Jenkins, GitLab, Webmin, Cockpit, "Welcome to nginx", "Apache2 * Default Page", IIS Windows, Nextcloud, Jellyfin]}
+  yes:
+    - services: [{port: 3000, title: Grafana}]
+- id: virtual-machine
+  type: general purpose
+  strength: hint
+  why: Addresses of virtual machines. Appliances come as those too.
+  if:
+    vendor: [VMware, Xensource, Parallels, PCS Systemtechnik, Proxmox Server Solutions]
+  yes:
+    - vendor: VMware, Inc.
+- id: computer-vendor
+  type: general purpose
+  strength: hint
+  why: These companies mostly make computers, and parts for them.
+  if:
+    vendor: [Dell Inc, ASRock, GIGA-BYTE, Micro-Star, Super Micro, Lenovo, LCFC, COMPAL, Quanta Computer, WISTRON, Intel Corporate, Raspberry Pi, Framework Computer, ASUSTek, Elitegroup, Pegatron, Fujitsu Technology Solutions, HP Inc]
+  yes:
+    - vendor: Micro-Star INTL CO., LTD.
+- id: snmp-on-a-computer
+  type: general purpose
+  strength: likely
+  why: Net-SNMP and Windows have object IDs of their own.
+  if:
+    snmp: {under: [1.3.6.1.4.1.8072.3.2, 1.3.6.1.4.1.311.1.1.3]}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.8072.3.2.10}

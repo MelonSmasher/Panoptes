@@ -1,0 +1,73 @@
+/* Pictures side by side, each with its words on the same black block. */
+.images {
+  --focus: var(--white);
+  --focus-gap: var(--black);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--thin);
+  margin-right: calc(-1 * var(--gutter));
+}
+
+.images li {
+  display: grid;
+  gap: var(--space-1) 0;
+  align-content: start;
+  min-width: 0;
+  padding-bottom: var(--space-3);
+  background: var(--slab);
+  color: var(--on-slab);
+}
+
+.images li > p,
+.images .shot__when,
+.images .shot--gone {
+  padding-inline: var(--space-3);
+}
+
+.images .shot__when,
+.images .shot--gone {
+  color: var(--on-slab-quiet);
+}
+
+.images .shot > button:hover {
+  outline-color: var(--white);
+  outline-offset: -3px;
+}
+
+.images__name {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: start;
+}
+
+.images__name .loud {
+  min-width: 0;
+  font-size: var(--size-label);
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.images__name .loud:hover {
+  text-decoration: var(--pointed);
+}
+
+.images .plate {
+  flex: none;
+  background: var(--white);
+  color: var(--black);
+}
+
+.images .images__more {
+  align-content: center;
+  padding: var(--space-4) var(--space-3);
+  font-weight: var(--strong);
+}
+
+/* Without the filters beside them, they go from one edge of the window to the other. */
+@media (max-width: 62.5rem) {
+  .images {
+    margin-left: calc(-1 * var(--gutter));
+  }
+}

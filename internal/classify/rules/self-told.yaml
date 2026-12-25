@@ -1,0 +1,106 @@
+# What a device says when a worker asks who it is. The questions are in internal/enrich/about/rules.yaml.
+- id: asked-for-its-maker
+  strength: certain
+  why: It said so when it was asked, at a place that its maker has for that.
+  if:
+    answer: {maker: "{maker:*}"}
+  says: {maker: $maker}
+  yes:
+    - answers: [{maker: Example Home}]
+  no:
+    - answers: [{maker: Example Home, proxied: true}]
+- id: asked-for-its-maker-through-a-proxy
+  strength: likely
+  yields: true
+  why: Something said so when it was asked, but through a program that can pass on what another device says.
+  if:
+    answer: {maker: "{maker:*}", proxied: true}
+  says: {maker: $maker}
+  yes:
+    - answers: [{maker: Example Home, proxied: true}]
+  no:
+    - answers: [{maker: Example Home}]
+- id: asked-for-its-model
+  strength: certain
+  why: It said so when it was asked, at a place that its maker has for that.
+  if:
+    answer: {model: "{model:*}"}
+  says: {model: $model}
+  yes:
+    - answers: [{model: EX-1}]
+  no:
+    - answers: [{model: EX-1, proxied: true}]
+- id: asked-for-its-model-through-a-proxy
+  strength: likely
+  yields: true
+  why: Something said so when it was asked, but through a program that can pass on what another device says.
+  if:
+    answer: {model: "{model:*}", proxied: true}
+  says: {model: $model}
+  yes:
+    - answers: [{model: EX-1, proxied: true}]
+  no:
+    - answers: [{model: EX-1}]
+- id: asked-for-its-firmware
+  strength: certain
+  why: It said so when it was asked, at a place that its maker has for that.
+  if:
+    answer: {firmware: "{firmware:*}"}
+  says: {firmware: $firmware}
+  yes:
+    - answers: [{firmware: 1.2.3}]
+  no:
+    - answers: [{firmware: 1.2.3, proxied: true}]
+- id: asked-for-its-firmware-through-a-proxy
+  strength: likely
+  yields: true
+  why: Something said so when it was asked, but through a program that can pass on what another device says.
+  if:
+    answer: {firmware: "{firmware:*}", proxied: true}
+  says: {firmware: $firmware}
+  yes:
+    - answers: [{firmware: 1.2.3, proxied: true}]
+  no:
+    - answers: [{firmware: 1.2.3}]
+
+# What a telephone, an access point or a dock tells the switch that it's plugged into, over LLDP-MED. Nothing is asked for it.
+- id: tells-its-switch-its-maker
+  strength: certain
+  why: It says so to the switch that it's plugged into, in LLDP-MED's field for who made it.
+  if:
+    med: {maker: "{maker:*}"}
+  says: {maker: $maker}
+  yes:
+    - med: {maker: Example Phones}
+- id: tells-its-switch-its-model
+  strength: certain
+  why: It says so to the switch that it's plugged into, in LLDP-MED's field for its model.
+  if:
+    med: {model: "{model:*}"}
+  says: {model: $model}
+  yes:
+    - med: {model: EX 411}
+- id: tells-its-switch-its-firmware
+  strength: certain
+  why: It says so to the switch that it's plugged into, in LLDP-MED's field for its software.
+  if:
+    med: {firmware: "{firmware:*}"}
+  says: {firmware: $firmware}
+  yes:
+    - med: {firmware: 5.9.7}
+- id: tells-its-switch-its-serial-number
+  strength: certain
+  why: It says so to the switch that it's plugged into, in LLDP-MED's field for its serial number.
+  if:
+    med: {serial: "{serial:*}"}
+  says: {serial: $serial}
+  yes:
+    - med: {serial: 02005E005301}
+- id: tells-its-switch-its-asset-id
+  strength: certain
+  why: It says so to the switch that it's plugged into, in LLDP-MED's field for what its owner calls it.
+  if:
+    med: {asset: "{asset:*}"}
+  says: {asset: $asset}
+  yes:
+    - med: {asset: IT-0042}

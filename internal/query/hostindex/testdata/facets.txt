@@ -1,0 +1,593 @@
+> 
+  by vendor,site:3,status,hostname,first_seen:12,randomized
+{
+  "first_seen": {"auto_date_histogram": {"buckets": 12, "field": "first_seen"}},
+  "hostname": {
+    "aggs": {"spelled": {"terms": {"field": "hostname.raw", "size": 100}}},
+    "terms": {"field": "hostname.folded", "order": [{"_count": "desc"}, {"_key": "asc"}], "size": 5}
+  },
+  "randomized": {"terms": {"field": "randomized", "order": [{"_count": "desc"}, {"_key": "asc"}], "size": 5}},
+  "site": {
+    "aggs": {"spelled": {"terms": {"field": "site.name.raw", "size": 1}}},
+    "terms": {"field": "site.name.folded", "order": [{"_count": "desc"}, {"_key": "asc"}], "size": 3}
+  },
+  "status": {"terms": {"field": "status", "order": [{"_count": "desc"}, {"_key": "asc"}], "size": 5}},
+  "vendor": {
+    "aggs": {"spelled": {"terms": {"field": "vendor.raw", "size": 100}}},
+    "terms": {"field": "vendor.folded", "order": [{"_count": "desc"}, {"_key": "asc"}], "size": 5}
+  }
+}
+
+> 
+  by port,ip,aspace,netbios.name
+{
+  "aspace": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {
+              "devices": {"reverse_nested": {}},
+              "spelled": {"terms": {"field": "bindings.aspace.name.raw", "size": 1}}
+            },
+            "terms": {
+              "field": "bindings.aspace.name.folded",
+              "order": [{"devices": "desc"}, {"_key": "asc"}],
+              "size": 5
+            }
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "bindings"}
+  },
+  "ip": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "terms": {"field": "bindings.ip", "order": [{"devices": "desc"}, {"_key": "asc"}], "size": 5}
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "bindings"}
+  },
+  "netbios.name": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {
+              "devices": {"reverse_nested": {}},
+              "spelled": {"terms": {"field": "services.netbios.name.raw", "size": 1}}
+            },
+            "terms": {
+              "field": "services.netbios.name.folded",
+              "order": [{"devices": "desc"}, {"_key": "asc"}],
+              "size": 5
+            }
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "services"}
+  },
+  "port": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "terms": {"field": "services.port", "order": [{"devices": "desc"}, {"_key": "asc"}], "size": 5}
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> product:nginx
+  by port:5
+{
+  "port": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "terms": {"field": "services.port", "order": [{"devices": "desc"}, {"_key": "asc"}], "size": 5}
+          }
+        },
+        "filter": {"match_phrase": {"services.product": "nginx"}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:22 port:80 vendor:acme -transport:udp
+  by product:5,vendor:5
+{
+  "product": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {
+              "devices": {"reverse_nested": {}},
+              "spelled": {"terms": {"field": "services.product.raw", "size": 1}}
+            },
+            "terms": {
+              "field": "services.product.folded",
+              "order": [{"devices": "desc"}, {"_key": "asc"}],
+              "size": 5
+            }
+          }
+        },
+        "filter": {
+          "bool": {
+            "filter": [{"term": {"services.port": 80}}],
+            "must_not": [{"term": {"services.transport": "udp"}}]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  },
+  "vendor": {
+    "aggs": {"spelled": {"terms": {"field": "vendor.raw", "size": 100}}},
+    "terms": {"field": "vendor.folded", "order": [{"_count": "desc"}, {"_key": "asc"}], "size": 5}
+  }
+}
+
+> port:22 OR (port:80 product:nginx)
+  by product:5
+{
+  "product": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {
+              "devices": {"reverse_nested": {}},
+              "spelled": {"terms": {"field": "services.product.raw", "size": 1}}
+            },
+            "terms": {
+              "field": "services.product.folded",
+              "order": [{"devices": "desc"}, {"_key": "asc"}],
+              "size": 5
+            }
+          }
+        },
+        "filter": {
+          "bool": {
+            "minimum_should_match": 1,
+            "should": [
+              {"term": {"services.port": 22}},
+              {
+                "bool": {
+                  "filter": [{"term": {"services.port": 80}}, {"match_phrase": {"services.product": "nginx"}}]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:22 OR vendor:acme
+  by port:5
+{
+  "port": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "terms": {"field": "services.port", "order": [{"devices": "desc"}, {"_key": "asc"}], "size": 5}
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> -port:22
+  by port:5
+{
+  "port": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "terms": {"field": "services.port", "order": [{"devices": "desc"}, {"_key": "asc"}], "size": 5}
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:443
+  by vuln:5
+{
+  "vuln": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "inner": {
+            "aggs": {
+              "matched": {
+                "aggs": {
+                  "values": {
+                    "aggs": {
+                      "devices": {"reverse_nested": {}},
+                      "spelled": {"terms": {"field": "services.vulns.id.raw", "size": 1}}
+                    },
+                    "terms": {
+                      "field": "services.vulns.id.folded",
+                      "order": [{"devices": "desc"}, {"_key": "asc"}],
+                      "size": 5
+                    }
+                  }
+                },
+                "filter": {"term": {"services.vulns.suppressed": false}}
+              }
+            },
+            "nested": {"path": "services.vulns"}
+          }
+        },
+        "filter": {"term": {"services.port": 443}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:443 vuln.kev:true
+  by vuln.severity:5
+{
+  "vuln.severity": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "inner": {
+            "aggs": {
+              "matched": {
+                "aggs": {
+                  "values": {
+                    "aggs": {"devices": {"reverse_nested": {}}},
+                    "terms": {
+                      "field": "services.vulns.severity",
+                      "order": [{"devices": "desc"}, {"_key": "asc"}],
+                      "size": 5
+                    }
+                  }
+                },
+                "filter": {
+                  "bool": {
+                    "filter": [
+                      {"term": {"services.vulns.kev": true}},
+                      {"term": {"services.vulns.suppressed": false}}
+                    ]
+                  }
+                }
+              }
+            },
+            "nested": {"path": "services.vulns"}
+          }
+        },
+        "filter": {
+          "bool": {
+            "filter": [
+              {"term": {"services.port": 443}},
+              {
+                "nested": {
+                  "path": "services.vulns",
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        {"term": {"services.vulns.kev": true}},
+                        {"term": {"services.vulns.suppressed": false}}
+                      ]
+                    }
+                  },
+                  "score_mode": "none"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:443 vuln.kev:true vuln.suppressed:true
+  by vuln:5,port:5
+{
+  "port": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "terms": {"field": "services.port", "order": [{"devices": "desc"}, {"_key": "asc"}], "size": 5}
+          }
+        },
+        "filter": {
+          "bool": {
+            "filter": [
+              {"term": {"services.port": 443}},
+              {
+                "nested": {
+                  "path": "services.vulns",
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        {"term": {"services.vulns.kev": true}},
+                        {"term": {"services.vulns.suppressed": true}}
+                      ]
+                    }
+                  },
+                  "score_mode": "none"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  },
+  "vuln": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "inner": {
+            "aggs": {
+              "matched": {
+                "aggs": {
+                  "values": {
+                    "aggs": {
+                      "devices": {"reverse_nested": {}},
+                      "spelled": {"terms": {"field": "services.vulns.id.raw", "size": 1}}
+                    },
+                    "terms": {
+                      "field": "services.vulns.id.folded",
+                      "order": [{"devices": "desc"}, {"_key": "asc"}],
+                      "size": 5
+                    }
+                  }
+                },
+                "filter": {
+                  "bool": {
+                    "filter": [
+                      {"term": {"services.vulns.kev": true}},
+                      {"term": {"services.vulns.suppressed": true}}
+                    ]
+                  }
+                }
+              }
+            },
+            "nested": {"path": "services.vulns"}
+          }
+        },
+        "filter": {
+          "bool": {
+            "filter": [
+              {"term": {"services.port": 443}},
+              {
+                "nested": {
+                  "path": "services.vulns",
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        {"term": {"services.vulns.kev": true}},
+                        {"term": {"services.vulns.suppressed": true}}
+                      ]
+                    }
+                  },
+                  "score_mode": "none"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:443 -vuln.kev:true
+  by vuln:5
+{
+  "vuln": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "inner": {
+            "aggs": {
+              "matched": {
+                "aggs": {
+                  "values": {
+                    "aggs": {
+                      "devices": {"reverse_nested": {}},
+                      "spelled": {"terms": {"field": "services.vulns.id.raw", "size": 1}}
+                    },
+                    "terms": {
+                      "field": "services.vulns.id.folded",
+                      "order": [{"devices": "desc"}, {"_key": "asc"}],
+                      "size": 5
+                    }
+                  }
+                },
+                "filter": {"term": {"services.vulns.suppressed": false}}
+              }
+            },
+            "nested": {"path": "services.vulns"}
+          }
+        },
+        "filter": {
+          "bool": {
+            "filter": [{"term": {"services.port": 443}}],
+            "must_not": [
+              {
+                "nested": {
+                  "path": "services.vulns",
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        {"term": {"services.vulns.kev": true}},
+                        {"term": {"services.vulns.suppressed": false}}
+                      ]
+                    }
+                  },
+                  "score_mode": "none"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:443 -vuln.kev:true vuln.suppressed:true
+  by vuln:5
+{
+  "vuln": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "inner": {
+            "aggs": {
+              "matched": {
+                "aggs": {
+                  "values": {
+                    "aggs": {
+                      "devices": {"reverse_nested": {}},
+                      "spelled": {"terms": {"field": "services.vulns.id.raw", "size": 1}}
+                    },
+                    "terms": {
+                      "field": "services.vulns.id.folded",
+                      "order": [{"devices": "desc"}, {"_key": "asc"}],
+                      "size": 5
+                    }
+                  }
+                },
+                "filter": {"term": {"services.vulns.suppressed": true}}
+              }
+            },
+            "nested": {"path": "services.vulns"}
+          }
+        },
+        "filter": {
+          "bool": {
+            "filter": [{"term": {"services.port": 443}}],
+            "must_not": [
+              {
+                "nested": {
+                  "path": "services.vulns",
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        {"term": {"services.vulns.kev": true}},
+                        {"term": {"services.vulns.suppressed": true}}
+                      ]
+                    }
+                  },
+                  "score_mode": "none"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> -vuln.kev:true vuln.suppressed:true,false OR port:22 OR vuln.epss:>0.9
+  by vuln:5
+{
+  "vuln": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "inner": {
+            "aggs": {
+              "matched": {
+                "aggs": {
+                  "values": {
+                    "aggs": {
+                      "devices": {"reverse_nested": {}},
+                      "spelled": {"terms": {"field": "services.vulns.id.raw", "size": 1}}
+                    },
+                    "terms": {
+                      "field": "services.vulns.id.folded",
+                      "order": [{"devices": "desc"}, {"_key": "asc"}],
+                      "size": 5
+                    }
+                  }
+                },
+                "filter": {
+                  "bool": {
+                    "minimum_should_match": 1,
+                    "should": [
+                      {"terms": {"services.vulns.suppressed": [true, false]}},
+                      {"term": {"services.vulns.suppressed": false}}
+                    ]
+                  }
+                }
+              }
+            },
+            "nested": {"path": "services.vulns"}
+          }
+        },
+        "filter": {"match_all": {}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+
+> port:443
+  by ssl.cert.expires:5
+{
+  "ssl.cert.expires": {
+    "aggs": {
+      "matched": {
+        "aggs": {
+          "values": {
+            "aggs": {"devices": {"reverse_nested": {}}},
+            "auto_date_histogram": {"buckets": 5, "field": "services.ssl.cert.expires"}
+          }
+        },
+        "filter": {"term": {"services.port": 443}}
+      }
+    },
+    "nested": {"path": "services"}
+  }
+}
+

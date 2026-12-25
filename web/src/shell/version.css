@@ -1,0 +1,51 @@
+.version {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.version :is(strong, a) {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.menu .version {
+  margin-top: var(--space-4);
+}
+
+/* Both are black in either theme. */
+.header__account .version {
+  max-width: 16rem;
+  margin-top: 0.625rem;
+  padding: 0 var(--gutter) 0 1.125rem;
+  color: var(--on-slab-quiet);
+}
+
+.header__account .version :is(strong, a) {
+  color: var(--on-bar);
+}
+
+.header__account .version a,
+.menu .version a {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+}
+
+@media (max-width: 62.5rem) {
+  .menu .version {
+    padding: 0 var(--gutter);
+    color: var(--on-slab-quiet);
+  }
+
+  .menu .version :is(strong, a) {
+    color: var(--on-slab);
+  }
+
+  .header__account .version {
+    max-width: none;
+    padding-left: var(--gutter);
+  }
+}

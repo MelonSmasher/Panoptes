@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Only a signed-in administrator can manage sources. The server's bearer key
+// only works on POST /api/v1/network-signins.
+service NetworkSignInService {
+  rpc CreateSignInServer(CreateSignInServerRequest) returns (CreateSignInServerResponse);
+  rpc RevokeSignInServer(RevokeSignInServerRequest) returns (RevokeSignInServerResponse);
+  rpc DeleteSignInServer(DeleteSignInServerRequest) returns (DeleteSignInServerResponse);
+  rpc ListSignInServers(ListSignInServersRequest) returns (ListSignInServersResponse);
+  rpc ListDeviceSignIns(ListDeviceSignInsRequest) returns (ListDeviceSignInsResponse);
+}
+
+message CreateSignInServerRequest {
+  string name = 1;
+}
+message CreateSignInServerResponse {
+  string server_id = 1;
+  string secret = 2 [debug_redact = true];
+}
+message RevokeSignInServerRequest {
+  string server_id = 1;
+}
+message RevokeSignInServerResponse {}
+message DeleteSignInServerRequest {
+  string server_id = 1;
+}
+message DeleteSignInServerResponse {}
+message ListSignInServersRequest {}
+message ListSignInServersResponse {
+  repeated SignInServer servers = 1;
+}
+message SignInServer {
+  string server_id = 1;
+  string name = 2;
+  google.protobuf.Timestamp heard = 3;
+  google.protobuf.Timestamp oldest = 4;
+  int64 received = 5;
+  int64 stored = 6;
+  int64 refused = 7;
+  int64 waiting = 8;
+  repeated SignInGap gaps = 9;
+  bool silent = 10;
+  bool revoked = 11;
+  google.protobuf.Timestamp limited_at = 12;
+  google.protobuf.Timestamp clock_ahead_at = 13;
+}
+message SignInGap {
+  google.protobuf.Timestamp since = 1;
+  google.protobuf.Timestamp until = 2;
+}
+message ListDeviceSignInsRequest {
+  string device_id = 1;
+}
+message ListDeviceSignInsResponse {
+  repeated NetworkSignIn entries = 1;
+  bool reports_missing = 2;
+  // The latest gap in any server's log. Sign-ins of this device may be missing from then. Not set if there's none, or
+  // if the device has no entries.
+  SignInGap gap = 3;
+}
+message NetworkSignIn {
+  // person, computer, hint or uncertain. A hint is only a refused, unverified host name.
+  string kind = 1;
+  string account = 2;
+  google.protobuf.Timestamp last = 3;
+  int32 days = 4;
+}

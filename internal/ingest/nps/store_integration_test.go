@@ -1,0 +1,578 @@
+//go:build integration
+
+package nps
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+)
+
+const testMAC = "02:00:5e:00:53:01"
+
+func setup(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := dbtest.New(t).App
+	_, err := pool.Exec(t.Context(), `INSERT INTO organizations(org_id,name) VALUES('acme','Example');
+ INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
+ SELECT 'acme',id,1,'mac','active',now(),false,now(),now(),now() FROM unnest(ARRAY['a','b']) id;
+ INSERT INTO device_macs(org_id,mac,device_id) VALUES('acme','02:00:5e:00:53:01','a'),('acme','02:00:5e:00:53:02','b');
+ INSERT INTO signin_servers(org_id,server_id,name,key_hash) VALUES('acme','one','One','one'),('acme','two','Two','two')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+func sample(at time.Time) Record {
+	return Record{Event: 6272, At: at, Number: 1, MAC: testMAC, Port: "Wi-Fi", Account: `EXAMPLE\sam`, SID: "S-1-5-21-1-2-3-4", NASAddress: "192.0.2.1"}
+}
+func post(t *testing.T, records ...Record) Post {
+	p := Post{Oldest: time.Now().Add(-day)}
+	for _, r := range records {
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Records = append(p.Records, b)
+	}
+	return p
+}
+
+func TestIntegrationSignInStore(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(id string) []SignIn {
+		t.Helper()
+		a, err := Device(ctx, pool, "acme", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	send := func(key string, records ...Record) {
+		t.Helper()
+		if a, err := Import(ctx, pool, key, post(t, records...), now); err != nil || a.Accepted != len(records) {
+			t.Fatalf("%+v %v", a, err)
+		}
+	}
+	first := sample(now.Add(-3 * day))
+	next := sample(now) // Same number after clearing the log.
+	other := next
+	other.Number = 2
+	other.Account = `EXAMPLE\lee`
+	other.SID += "2"
+	other.MAC = "02:00:5e:00:53:02"
+	computer := next
+	computer.Account = `EXAMPLE\PC-042$`
+	computer.Number = 3
+	computer.SID += "3"
+	hint := next
+	hint.Event = 6273
+	hint.Host = "host/PC-042.example.net"
+	hint.Number = 4
+	old := next
+	old.At = now.Add(100 * time.Nanosecond)
+	old.Account = `EXAMPLE\sam2`
+	records := []Record{first, next, other, computer, hint, old}
+	send("one", records...)
+	send("one", records...)
+	want := read("a")
+	if len(want) != 3 || want[0].Account != old.Account || want[0].Days != 2 {
+		t.Fatalf("%+v", want)
+	}
+	var total int
+	if err := pool.QueryRow(ctx, "SELECT sum(total) FROM signin_days").Scan(&total); err != nil || total != 6 {
+		t.Fatal(total, err)
+	}
+	slices.Reverse(records)
+	send("two", records...)
+	exec("DELETE FROM signin_servers WHERE server_id='one'")
+	if got := read("a"); !reflect.DeepEqual(got, want) {
+		t.Fatal(got, want)
+	}
+	exec("UPDATE device_macs SET device_id='a' WHERE device_id='b'")
+	if len(read("a")) != 4 || len(read("b")) != 0 {
+		t.Fatal("merge")
+	}
+	exec("UPDATE device_macs SET device_id='b' WHERE mac='02:00:5e:00:53:02'")
+	if len(read("a")) != 3 || len(read("b")) != 1 {
+		t.Fatal("undo")
+	}
+	exec("INSERT INTO device_macs(org_id,mac,device_id,address_space_id) VALUES('acme','02:00:5e:00:53:01','b','other')")
+	next.Number = 10
+	send("two", next)
+	if len(read("a")) != 0 || len(read("b")) != 1 {
+		t.Fatal("clone")
+	}
+	exec("DELETE FROM device_macs WHERE address_space_id='other'; UPDATE devices SET visitor_since=now() WHERE device_id='a'")
+	next.Number++
+	send("two", next)
+	if len(read("a")) != 0 {
+		t.Fatal("visitor")
+	}
+	exec("UPDATE devices SET visitor_since=NULL; DELETE FROM device_macs WHERE device_id='a'")
+	next.Number++
+	send("two", next)
+	exec("INSERT INTO device_macs(org_id,mac,device_id) VALUES('acme','02:00:5e:00:53:01','a')")
+	if err := Maintain(ctx, pool, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT sum(total) FROM signin_days").Scan(&total); err != nil || total != 7 {
+		t.Fatal(total, err)
+	}
+	if err := Maintain(ctx, pool, now.Add(91*day)); err != nil || len(read("a")) != 0 {
+		t.Fatal(err)
+	}
+}
+
+func TestIntegrationSignInRate(t *testing.T) {
+	pool := setup(t)
+	now := time.Now().UTC()
+	var records []Record
+	for i := range 100 {
+		r := sample(now)
+		r.Number = int64(i + 1)
+		records = append(records, r)
+	}
+	for range 50 {
+		if _, err := Import(t.Context(), pool, "one", post(t, records...), now); err != nil {
+			t.Fatal(err)
+		}
+		for i := range records {
+			records[i].Number += 100
+		}
+	}
+	records[0].Number = 1
+	if _, err := Import(t.Context(), pool, "one", post(t, records[0]), now); err != nil {
+		t.Errorf("duplicate charged at limit: %v", err)
+	}
+	records[0].Number = 5001
+	for _, c := range []struct {
+		key  string
+		at   time.Time
+		want error
+	}{{"one", now.Add(59 * time.Second), errBusy}, {"two", now, nil}, {"one", now.Add(time.Minute), nil}} {
+		if _, err := Import(t.Context(), pool, c.key, post(t, records[0]), c.at); !errors.Is(err, c.want) {
+			t.Fatal(err, c.want)
+		}
+	}
+}
+
+func TestIntegrationSignInPost(t *testing.T) {
+	pool := setup(t)
+	now := time.Now().UTC()
+	if _, err := pool.Exec(t.Context(), "UPDATE signin_servers SET key_hash=$1 WHERE server_id='one'", Hash("nps_example")); err != nil {
+		t.Fatal(err)
+	}
+	send := func(body []byte, want int) string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer nps_example")
+		w := httptest.NewRecorder()
+		Handler(pool, func(string, string) func(error) { return func(error) {} }, nil)(w, req)
+		if w.Code != want {
+			t.Fatal(w.Code, want)
+		}
+		return w.Body.String()
+	}
+	send(make([]byte, 65537), 413)
+	b, _ := json.Marshal(post(t, make([]Record, 101)...))
+	send(b, 400)
+	vpn := sample(now)
+	vpn.Port = "Virtual"
+	bad := sample(now)
+	bad.Account = "02005e005301"
+	refused := sample(now)
+	refused.Event = 6273
+	refused.Host = "sam"
+	p := post(t, sample(now), vpn, bad, refused, sample(now.Add(-8*day)), sample(now.Add(2*time.Hour)))
+	p.Records = append(p.Records, json.RawMessage("false"))
+	p.Gap = &Gap{now.Add(-3 * day), now.Add(-day)}
+	b, _ = json.Marshal(p)
+	if got := send(b, 200); got != "{\"accepted\":1,\"refused\":6}\n" {
+		t.Fatal(got)
+	}
+	clock = func() time.Time { return now }
+	t.Cleanup(func() { clock = time.Now })
+	var logs bytes.Buffer
+	okKey := map[string]func(error){Hash("nps_example"): func(error) {}, Hash("nps_unknown"): func(error) {}}
+	h := Handler(pool, func(k, _ string) func(error) { return okKey[k] }, slog.New(slog.NewTextHandler(&logs, nil)))
+	run := func(tok, ip, body string, want int) {
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewBufferString(body))
+		r.RemoteAddr, r.Header = ip, map[string][]string{"Authorization": {"Bearer " + tok}}
+		w := httptest.NewRecorder()
+		if h(w, r); w.Code != want {
+			t.Fatalf("%d != %d (%s)", w.Code, want, logs.String())
+		}
+	}
+	ps51 := fmt.Sprintf(`{"Records":[],"Gap":{},"Oldest":%q}`, now.Add(-time.Hour).Format(time.RFC3339Nano))
+	run("nps_example", "192.0.2.50:1", ps51, 200)
+	for i := range 100 {
+		run(fmt.Sprintf("nps_fake_%d", i), "192.0.2.50:2", `{bad`, 400)
+	}
+	run("nps_example", "[2001:db8:1:2::1]:1", fmt.Sprintf(`{"Records":[{"Account":"EXAMPLE\\sam"}],"Gap":{"Since":%q},"Oldest":%q}`, now.Add(-time.Hour).Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339)), 400)
+	run("nps_example", "[2001:db8:1:2::2]:2", `{bad`, 400)
+	run("nps_other", "192.0.2.51:1", ps51, 429)
+	for i := range 23 {
+		run("nps_unknown", fmt.Sprintf("192.0.2.%d:1", 100+i), ps51, 401)
+	}
+	var gaps int
+	err := pool.QueryRow(t.Context(), "SELECT count(*) FROM signin_gaps").Scan(&gaps)
+	now = now.Add(time.Minute)
+	pool.Close()
+	run("nps_example", "192.0.2.50:5", ps51, 503)
+	if out := logs.Bytes(); err != nil || gaps != 1 || bytes.Count(out, []byte("\n")) != 22 || !bytes.Contains(out, []byte("reason=coverage")) || !bytes.Contains(out, []byte("reason=throttled")) || !bytes.Contains(out, []byte(`reason="bad JSON"`)) || !bytes.Contains(out, []byte(`reason="unknown key"`)) || !bytes.Contains(out, []byte("reason=database")) || !bytes.Contains(out, []byte("2001:db8:1:2::/64")) || bytes.Contains(out, []byte("nps_")) || bytes.Contains(out, []byte("sam")) {
+		t.Fatalf("gaps=%d err=%v logs(%d)=%s", gaps, err, bytes.Count(out, []byte("\n")), out)
+	}
+}
+
+func TestIntegrationSignInLimits(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day=(now() AT TIME ZONE 'UTC')::date,new_people=1999 WHERE server_id='one';
+ INSERT INTO signin_waiting SELECT 'acme','one','02:00:5e:00:53:03',now()+interval '1 day',n,n,'{}' FROM generate_series(1,19999) n`); err != nil {
+		t.Fatal(err)
+	}
+	a := sample(now)
+	b := a
+	b.Number++
+	b.SID += "1"
+	c := a
+	c.MAC = "02:00:5e:00:53:04"
+	c.Number = 3
+	d := c
+	d.Number++
+	if result, err := Import(ctx, pool, "one", post(t, a, b, c, d), now); err != nil || result.Accepted != 4 {
+		t.Fatal(result, err)
+	}
+	var waiting, stored int
+	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM signin_waiting),(SELECT count(*) FROM signin_days)").Scan(&waiting, &stored); err != nil || waiting != 20000 || stored != 1 {
+		t.Fatal(waiting, stored, err)
+	}
+	if err := Maintain(ctx, pool, now.Add(25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM signin_waiting").Scan(&waiting); err != nil || waiting != 0 {
+		t.Fatal(waiting, err)
+	}
+}
+
+func TestIntegrationSignInLostReply(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "UPDATE signin_servers SET key_hash=$1 WHERE server_id='one'", Hash("nps_example")); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(post(t, sample(time.Now().UTC())))
+	for attempt := range 2 {
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer nps_example")
+		w := httptest.NewRecorder()
+		Handler(pool, func(string, string) func(error) { return func(error) {} }, nil)(w, req)
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		if attempt == 0 {
+			// A proxy loses the upstream answer after commit and sends 503 instead.
+			w = httptest.NewRecorder()
+			w.WriteHeader(503)
+		}
+		if w.Code == 200 {
+			break
+		}
+	}
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT sum(total) FROM signin_days").Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestIntegrationSignInReview(t *testing.T) {
+	t.Run("limits", checkLimits)
+	pool := setup(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(sql string, want int) {
+		t.Helper()
+		var got int
+		if err := pool.QueryRow(ctx, sql).Scan(&got); err != nil || got != want {
+			t.Errorf("%s = %d, want %d (%v)", sql, got, want, err)
+		}
+	}
+	exec("INSERT INTO signin_posts VALUES ('acme','one',$1,4999)", now)
+	if _, err := Import(ctx, pool, "one", post(t), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, pool, "one", post(t), now); !errors.Is(err, errBusy) {
+		t.Errorf("empty post did not cost one: %v", err)
+	}
+	exec(`INSERT INTO signin_gaps SELECT 'acme','two',now()-n*interval '1 hour',now()-n*interval '1 hour'+interval '1 minute' FROM generate_series(1,200) n`)
+	p := post(t)
+	p.Gap = &Gap{now.Add(-2 * time.Minute), now.Add(-time.Minute)}
+	if _, err := Import(ctx, pool, "two", p, now); err != nil {
+		t.Fatal(err)
+	}
+	count("SELECT count(*) FROM signin_gaps", 100)
+	for _, invalid := range []Post{
+		{Oldest: now, Gap: &Gap{now, now.Add(11 * time.Minute)}},
+		{Oldest: now, Gap: &Gap{now.Add(-91 * day), now}},
+		{Oldest: now.Add(11 * time.Minute)},
+		{Oldest: now.Add(-91 * day)},
+	} {
+		if _, err := Import(ctx, pool, "two", invalid, now); err == nil {
+			t.Errorf("took invalid span %+v", invalid)
+		}
+	}
+	exec("UPDATE devices SET visitor_since=now(),known=true WHERE device_id='a'")
+	if _, err := Import(ctx, pool, "two", post(t, sample(now)), now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Device(ctx, pool, "acme", "a")
+	if err != nil || len(got) != 1 {
+		t.Errorf("kept device lost its sign-ins: %v %v", got, err)
+	}
+	count("SELECT count(*) FROM pg_views WHERE viewname='signin_latest'", 0)
+}
+
+func TestSignInAccountForms(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		computer bool
+		want     string
+	}{
+		{`EXAMPLE\sam`, false, "person"}, {"sam@example.net", false, "person"},
+		{"EXAMPLE/People/sam", false, "person"}, {"example.net/People/sam", false, "person"}, {"example.net/Computers/PC-042", true, "computer"},
+		{`EXAMPLE\sam`, true, "person"}, {"sam@example.net", true, "person"}, {`EXAMPLE\PC-042$`, false, "computer"},
+		{"sam", false, ""}, {"host/PC-042", false, ""}, {`EXAMPLE\02005e005301`, true, ""},
+	} {
+		r := sample(time.Now())
+		r.Account = c.name
+		if c.computer {
+			if err := json.Unmarshal([]byte(`{"Computer":true}`), &r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, _ := r.classify(); got != c.want {
+			t.Errorf("%s computer=%v got %q want %q", c.name, c.computer, got, c.want)
+		}
+	}
+}
+
+func TestIntegrationSignInSilence(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	check := func(want bool) {
+		t.Helper()
+		var got bool
+		if err := pool.QueryRow(ctx, "SELECT silent FROM signin_status WHERE server_id='one'").Scan(&got); err != nil || got != want {
+			t.Errorf("silent = %v, want %v (%v)", got, want, err)
+		}
+	}
+	check(false)
+	for _, q := range []string{"UPDATE signin_servers SET created_at=now()-interval '11 minutes'", "UPDATE signin_servers SET heard=now()-interval '10 minutes'"} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Error(err)
+		}
+		check(true)
+	}
+	if _, err := Import(ctx, pool, "one", post(t), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
+
+func TestIntegrationSignInDailyWrites(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := t.Context()
+	_, err := db.Owner(t).Exec(ctx, `
+ INSERT INTO organizations(org_id,name) VALUES('acme','Example');
+ INSERT INTO signin_servers(org_id,server_id,name,key_hash) VALUES('acme','one','One','one');
+ INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
+ VALUES('acme','a',1,'mac','active',now(),false,now(),now(),now());
+ INSERT INTO device_macs(org_id,mac,device_id) VALUES('acme','02:00:5e:00:53:01','a');
+ CREATE SEQUENCE public.day_writes;
+ GRANT USAGE,SELECT ON SEQUENCE public.day_writes TO panoptes_app;
+ CREATE FUNCTION public.count_writes() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN PERFORM nextval('public.day_writes'); RETURN NEW; END $$;
+ CREATE TRIGGER count_writes AFTER INSERT OR UPDATE ON public.signin_days FOR EACH ROW EXECUTE FUNCTION public.count_writes()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	start := now.Truncate(day).Add(-day)
+	var records []Record
+	for i := range 20 {
+		r := sample(start.Add(time.Duration(19-i) * time.Minute))
+		r.Number = int64(i + 1)
+		records = append(records, r)
+	}
+	for range 2 {
+		if _, err = Import(ctx, db.App, "one", post(t, records...), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var writes, total, number int
+	var first, last time.Time
+	err = db.App.QueryRow(ctx, "SELECT (SELECT last_value FROM public.day_writes),total,number,first_at,last_at FROM signin_days").Scan(&writes, &total, &number, &first, &last)
+	if err != nil || writes != 1 || total != 20 || number != 1 || !first.Equal(start) || !last.Equal(records[0].At) {
+		t.Fatal(writes, total, number, first, last, err)
+	}
+}
+
+func TestIntegrationSignInReceiptDays(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	start := now.Truncate(day).Add(-8 * day)
+	old := "signin_receipts_p" + start.Format("20060102")
+	_, err := db.Owner(t).Exec(ctx, fmt.Sprintf(`CREATE TABLE public.%s PARTITION OF public.signin_receipts FOR VALUES FROM (%d) TO (%d)`, old, ticks(start), ticks(start.Add(day))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.App.Exec(ctx, `INSERT INTO organizations(org_id,name) VALUES('acme','Example');
+ INSERT INTO signin_servers(org_id,server_id,name,key_hash) VALUES('acme','one','One','one')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.App.Exec(ctx, "INSERT INTO signin_receipts VALUES('acme','one',1,$1),('acme','one',2,$2)", ticks(start), ticks(now.Add(-7*day))); err != nil {
+		t.Fatal(err)
+	}
+	if err = Maintain(ctx, db.App, now); err != nil {
+		t.Fatal(err)
+	}
+	var gone bool
+	var count int
+	if err = db.App.QueryRow(ctx, "SELECT to_regclass($1) IS NULL,count(*) FROM signin_receipts", old).Scan(&gone, &count); err != nil || !gone || count != 1 {
+		t.Fatal(gone, count, err)
+	}
+}
+
+func checkLimits(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	send := func(records ...Record) {
+		t.Helper()
+		if _, err := Import(ctx, pool, "one", post(t, records...), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(q string, want int) {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, q).Scan(&n); err != nil || n != want {
+			t.Errorf("%s = %d, want %d: %v", q, n, want, err)
+		}
+	}
+	r := sample(now)
+	r.Event = 6273
+	for i := range 6 {
+		r.Number = int64(20 - i)
+		r.Host = fmt.Sprintf("host/PC-%03d", 20-i)
+		send(r)
+	}
+	count("SELECT count(*) FROM signin_days WHERE kind='hint'", 1)
+	count("SELECT count(*) FROM signin_days WHERE account='PC-020'", 1)
+	count("SELECT sum(records) FROM signin_posts", 6)
+	r = sample(now)
+	for i := range 7 {
+		r.Number = int64(100 + i)
+		r.Policy = fmt.Sprintf("%d%099d", i, i)
+		send(r)
+	}
+	count("SELECT count(*) FROM signin_days WHERE kind='person'", 5)
+	count("SELECT sum(total) FROM signin_days WHERE policy='(other)'", 3)
+	count("SELECT max(length(policy)) FROM signin_days", 100)
+	if _, err := pool.Exec(ctx, "UPDATE signin_servers SET day_rows=50000, hint_rows=5000 WHERE server_id='one'"); err != nil {
+		t.Fatal(err)
+	}
+	r = sample(now)
+	r.Account = "EXAMPLE\\PC-042$"
+	r.Number = 500
+	send(r)
+	count("SELECT count(*) FROM signin_days WHERE kind='computer'", 0)
+	count("SELECT count(*) FROM signin_servers WHERE limited_at IS NOT NULL", 1)
+}
+
+func TestIntegrationSignInRoundTwo(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	r := sample(now.Add(time.Hour))
+	r.Account = "example.net/People/sam"
+	for i := range 2 {
+		if _, err := Import(ctx, pool, "one", post(t, r), now.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Device(ctx, pool, "acme", "a")
+	if err != nil || len(got) != 1 || got[0].Account != "sam" || !got[0].Last.Equal(now) {
+		t.Errorf("clock adjustment: %v %v", got, err)
+	}
+	var skew bool
+	if err := pool.QueryRow(ctx, "SELECT clock_ahead_at IS NOT NULL FROM signin_servers WHERE server_id='one'").Scan(&skew); err != nil || !skew {
+		t.Error("no clock warning", err)
+	}
+	r = sample(now)
+	r.Account = "example.net/Devices/PC-042"
+	if err := json.Unmarshal([]byte(`{"HostSyntax":true}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if kind, _ := r.classify(); kind != "hint" {
+		t.Errorf("outer host became %q", kind)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO signin_posts VALUES('acme','two',$1,0,5000)", now); err != nil {
+		t.Fatal(err)
+	}
+	r.Event = 6273
+	r.Host = "host/PC-042"
+	p := post(t, r)
+	p.Gap = &Gap{now.Add(-day), now.Add(10 * time.Minute)}
+	if _, err := Import(ctx, pool, "two", p, now); err != nil {
+		t.Error("clock tolerance", err)
+	}
+	var cost, gaps int
+	if err := pool.QueryRow(ctx, "SELECT sum(records),(SELECT count(*) FROM signin_gaps) FROM signin_posts WHERE server_id='two'").Scan(&cost, &gaps); err != nil || cost != 1 || gaps != 1 {
+		t.Error("over-budget hint lost gap", cost, gaps, err)
+	}
+}
+
+func TestIntegrationSignInTemporaryFailure(t *testing.T) {
+	pool := setup(t)
+	pool.Close()
+	raw, _ := json.Marshal(post(t))
+	req := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewReader(raw))
+	req.Header.Set("Authorization", "Bearer nps_example")
+	response := httptest.NewRecorder()
+	bad := false
+	Handler(pool, func(string, string) func(error) { return func(result error) { bad = errors.Is(result, pgx.ErrNoRows) } }, nil)(response, req)
+	if response.Code != 503 || bad {
+		t.Fatal(response.Code, bad)
+	}
+}

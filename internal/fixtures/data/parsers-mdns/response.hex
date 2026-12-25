@@ -1,0 +1,28 @@
+# A printer announces its service, with the records that say where it is. Names are
+# compressed: c00c points at offset 12.
+
+# 0: header
+00 00 84 00 00 00 00 01 00 00 00 04
+
+# 12: _ipp._tcp.local. PTR
+04 5f 69 70 70 04 5f 74 63 70 05 6c 6f 63 61 6c
+00 00 0c 00 01 00 00 11 94 00 0d 0a 46 72 6f 6e
+74 20 44 65 73 6b c0 0c
+
+# 52: the instance SRV
+c0 27 00 21 80 01 00 00 00 78 00 12 00 01 00 02
+02 77 09 70 72 69 6e 74 65 72 2d 31 c0 16
+
+# 82: the instance TXT
+c0 27 00 10 80 01 00 00 11 94 00 3c 12 74 79 3d
+45 78 61 6d 70 6c 65 20 50 72 69 6e 74 65 72 05
+6e 6f 74 65 3d 06 44 75 70 6c 65 78 1b 54 59 3d
+69 67 6e 6f 72 65 64 2c 20 74 68 65 20 6b 65 79
+20 72 65 70 65 61 74 73
+
+# 154: printer-1.local. A 192.0.2.30
+c0 46 00 01 80 01 00 00 00 78 00 04 c0 00 02 1e
+
+# 170: printer-1.local. NSEC: only an A record exists
+c0 46 00 2f 80 01 00 00 00 78 00 05 c0 46 00 01
+40

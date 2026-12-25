@@ -1,0 +1,194 @@
+.network {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.network__aside {
+  max-width: 48rem;
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.network__here {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--row) 0;
+  border-top: var(--rule);
+  font: var(--reading);
+}
+
+/* The front of a switch, with numbers: odd ports above even ones, and the uplinks at the end. */
+.faceplates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
+  align-items: end;
+  padding: var(--space-3) 0;
+}
+
+.faceplate {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.faceplate__prefix {
+  color: var(--quiet);
+  font: var(--machine);
+}
+
+.faceplate__blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-3);
+}
+
+.faceplate ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  gap: 3px;
+}
+
+/* Solid if something is plugged in, and hollow if not. */
+.port {
+  width: 2.125rem;
+  height: 1.875rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: var(--hollow);
+  color: var(--ink);
+  font: 700 0.8125rem / 1 var(--sans);
+  font-stretch: 90%;
+  cursor: pointer;
+}
+
+.port--up {
+  background: var(--solid);
+  box-shadow: none;
+  color: var(--on-solid);
+}
+
+.port--off,
+.port--unknown {
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+  color: var(--quiet);
+}
+
+/* As on the map. */
+.port--bad {
+  background: linear-gradient(225deg, var(--paper) var(--corner), var(--look) calc(var(--corner) + 0.5px));
+  box-shadow: none;
+  color: var(--on-look);
+}
+
+.faceplate__trouble {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.port--wide {
+  width: 3.1875rem;
+}
+
+/* An arrow after its number. */
+.port--leads::after {
+  content: "";
+  display: inline-block;
+  margin-left: 0.25rem;
+  border: 4px solid transparent;
+  border-left-color: currentColor;
+  border-right: 0;
+  vertical-align: 0.0625rem;
+}
+
+.port[aria-expanded="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.faceplate__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  color: var(--quiet);
+}
+
+.faceplate__legend .port {
+  display: inline-block;
+  margin-right: 0.25rem;
+  vertical-align: -0.1875rem;
+  width: 0.75rem;
+  height: 1rem;
+  cursor: default;
+}
+
+.faceplate__legend .port--leads {
+  width: auto;
+  height: auto;
+  vertical-align: baseline;
+  box-shadow: none;
+}
+
+.faceplate__name {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.on-ports {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.faceplate__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+.faceplate__details {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-2);
+  padding: var(--space-6);
+  border: var(--frame-open);
+  scroll-margin-top: calc(var(--header) + var(--space-3));
+  scroll-margin-bottom: var(--space-3);
+}
+
+.faceplate__details .pulled__bar {
+  margin-inline: calc(-1 * var(--space-6));
+  padding-inline: var(--space-6);
+}
+
+@media (max-width: 43.75rem) {
+  .port {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .faceplate__legend .port {
+    width: 0.75rem;
+    height: 1rem;
+  }
+
+  .faceplate__details {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .faceplate__details .pulled__bar {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+  }
+}

@@ -1,0 +1,349 @@
+> 
+{"bool": {"_name": "0", "filter": [{"match_all": {}}]}}
+
+> vendor:acme
+{"bool": {"_name": "0", "filter": [{"match_phrase": {"vendor": "acme"}}]}}
+
+> hostname:nas
+{
+  "bool": {
+    "_name": "0",
+    "minimum_should_match": 1,
+    "should": [{"match": {"hostname": "nas"}}, {"match": {"hostname.label": "nas"}}]
+  }
+}
+
+> port:22
+{
+  "bool": {
+    "_name": "0",
+    "filter": [
+      {
+        "nested": {
+          "inner_hits": {"_source": false, "name": "0.service.0", "size": 100},
+          "path": "services",
+          "query": {"term": {"services.port": 22}},
+          "score_mode": "none"
+        }
+      }
+    ]
+  }
+}
+
+> port:22 port:3389 -port:80 vendor:acme -tag:approved last_seen:<7d
+{
+  "bool": {
+    "_name": "0",
+    "filter": [
+      {"match_phrase": {"vendor": "acme"}},
+      {"range": {"last_seen": {"gt": "2026-12-03T12:00:00.000Z"}}},
+      {
+        "nested": {
+          "inner_hits": {"_source": false, "name": "0.service.0", "size": 100},
+          "path": "services",
+          "query": {"term": {"services.port": 22}},
+          "score_mode": "none"
+        }
+      },
+      {
+        "nested": {
+          "inner_hits": {"_source": false, "name": "0.service.1", "size": 100},
+          "path": "services",
+          "query": {"term": {"services.port": 3389}},
+          "score_mode": "none"
+        }
+      }
+    ],
+    "must_not": [
+      {"term": {"tag": "approved"}},
+      {
+        "nested": {"path": "services", "query": {"term": {"services.port": 80}}, "score_mode": "none"}
+      }
+    ]
+  }
+}
+
+> port:443 product:nginx OR product:apache
+{
+  "bool": {
+    "minimum_should_match": 1,
+    "should": [
+      {
+        "bool": {
+          "_name": "0",
+          "filter": [
+            {
+              "nested": {
+                "inner_hits": {"_source": false, "name": "0.service.0", "size": 100},
+                "path": "services",
+                "query": {
+                  "bool": {
+                    "filter": [
+                      {"term": {"services.port": 443}},
+                      {"match_phrase": {"services.product": "nginx"}}
+                    ]
+                  }
+                },
+                "score_mode": "none"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "bool": {
+          "_name": "1",
+          "filter": [
+            {
+              "nested": {
+                "inner_hits": {"_source": false, "name": "1.service.0", "size": 100},
+                "path": "services",
+                "query": {
+                  "bool": {
+                    "filter": [
+                      {"term": {"services.port": 443}},
+                      {"match_phrase": {"services.product": "apache"}}
+                    ]
+                  }
+                },
+                "score_mode": "none"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+
+> port:443 vuln.kev:true -vuln:CVE-2014-0160
+{
+  "bool": {
+    "_name": "0",
+    "filter": [
+      {
+        "nested": {
+          "inner_hits": {"_source": false, "name": "0.service.0", "size": 100},
+          "path": "services",
+          "query": {
+            "bool": {
+              "filter": [
+                {"term": {"services.port": 443}},
+                {
+                  "nested": {
+                    "inner_hits": {"_source": false, "name": "0.service.0.vulnerability.0", "size": 100},
+                    "path": "services.vulns",
+                    "query": {
+                      "bool": {
+                        "filter": [
+                          {"term": {"services.vulns.kev": true}},
+                          {"term": {"services.vulns.suppressed": false}}
+                        ],
+                        "must_not": [{"term": {"services.vulns.id": "CVE-2014-0160"}}]
+                      }
+                    },
+                    "score_mode": "none"
+                  }
+                }
+              ]
+            }
+          },
+          "score_mode": "none"
+        }
+      }
+    ]
+  }
+}
+
+> "\"}}],\"must_not\":[{" -tag:"<script>"
+{
+  "bool": {
+    "_name": "0",
+    "filter": [
+      {
+        "bool": {
+          "minimum_should_match": 1,
+          "should": [
+            {"match_phrase": {"hostname.words": "\"}}],\"must_not\":[{"}},
+            {"match_phrase": {"note": "\"}}],\"must_not\":[{"}},
+            {"match_phrase": {"tag_words": "\"}}],\"must_not\":[{"}},
+            {"match_phrase": {"maker": "\"}}],\"must_not\":[{"}},
+            {"match_phrase": {"model": "\"}}],\"must_not\":[{"}},
+            {
+              "nested": {
+                "inner_hits": {"_source": false, "name": "0.word0.service.0", "size": 100},
+                "path": "services",
+                "query": {
+                  "bool": {
+                    "minimum_should_match": 1,
+                    "should": [
+                      {"match_phrase": {"services.data": "\"}}],\"must_not\":[{"}},
+                      {"match_phrase": {"services.screenshot.ocr_text": "\"}}],\"must_not\":[{"}}
+                    ]
+                  }
+                },
+                "score_mode": "none"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "must_not": [{"term": {"tag": "<script>"}}]
+  }
+}
+
+> ssh port:22
+{
+  "bool": {
+    "minimum_should_match": 1,
+    "should": [
+      {
+        "bool": {
+          "_name": "0",
+          "filter": [
+            {
+              "bool": {
+                "minimum_should_match": 1,
+                "should": [
+                  {
+                    "bool": {
+                      "minimum_should_match": 1,
+                      "should": [
+                        {"match_phrase": {"hostname.words": "ssh"}},
+                        {"prefix": {"hostname.starts": "ssh"}}
+                      ]
+                    }
+                  },
+                  {
+                    "bool": {
+                      "minimum_should_match": 1,
+                      "should": [{"match_phrase": {"note": "ssh"}}, {"prefix": {"note": "ssh"}}]
+                    }
+                  },
+                  {
+                    "bool": {
+                      "minimum_should_match": 1,
+                      "should": [{"match_phrase": {"tag_words": "ssh"}}, {"prefix": {"tag_words": "ssh"}}]
+                    }
+                  },
+                  {
+                    "bool": {
+                      "minimum_should_match": 1,
+                      "should": [{"match_phrase": {"maker": "ssh"}}, {"prefix": {"maker": "ssh"}}]
+                    }
+                  },
+                  {
+                    "bool": {
+                      "minimum_should_match": 1,
+                      "should": [{"match_phrase": {"model": "ssh"}}, {"prefix": {"model": "ssh"}}]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "nested": {
+                "inner_hits": {"_source": false, "name": "0.service.0", "size": 100},
+                "path": "services",
+                "query": {"term": {"services.port": 22}},
+                "score_mode": "none"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "bool": {
+          "_name": "1",
+          "filter": [
+            {
+              "nested": {
+                "inner_hits": {
+                  "_source": false,
+                  "highlight": {
+                    "fields": {"services.data": {}, "services.screenshot.ocr_text": {}},
+                    "number_of_fragments": 0,
+                    "post_tags": ["]]"],
+                    "pre_tags": ["[["]
+                  },
+                  "name": "1.service.0",
+                  "size": 100
+                },
+                "path": "services",
+                "query": {
+                  "bool": {
+                    "filter": [
+                      {
+                        "bool": {
+                          "minimum_should_match": 1,
+                          "should": [
+                            {"match_phrase": {"services.data": "ssh"}},
+                            {"match_phrase": {"services.screenshot.ocr_text": "ssh"}}
+                          ]
+                        }
+                      },
+                      {"term": {"services.port": 22}}
+                    ]
+                  }
+                },
+                "score_mode": "none"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+
+> product:nginx -http.title:login
+{
+  "bool": {
+    "_name": "0",
+    "filter": [
+      {
+        "nested": {
+          "inner_hits": {
+            "_source": false,
+            "highlight": {
+              "fields": {"services.product": {}},
+              "number_of_fragments": 0,
+              "post_tags": ["]]"],
+              "pre_tags": ["[["]
+            },
+            "name": "0.service.0",
+            "size": 100
+          },
+          "path": "services",
+          "query": {
+            "bool": {
+              "filter": [{"match_phrase": {"services.product": "nginx"}}],
+              "must_not": [{"match_phrase": {"services.http.title": "login"}}]
+            }
+          },
+          "score_mode": "none"
+        }
+      }
+    ]
+  }
+}
+
+> port:22 vendor:acme
+{
+  "bool": {
+    "_name": "0",
+    "filter": [
+      {"match_phrase": {"vendor": "acme"}},
+      {
+        "nested": {
+          "inner_hits": {"_source": false, "name": "0.service.0", "size": 100},
+          "path": "services",
+          "query": {"term": {"services.port": 22}},
+          "score_mode": "none"
+        }
+      }
+    ]
+  }
+}
+

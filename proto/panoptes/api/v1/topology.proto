@@ -1,0 +1,372 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// TopologyService says how the switches, routers and access points of a site are wired, and how
+// many devices are on each of their ports.
+//
+// Names, descriptions and whatever else a device says about itself is text from the network. Anyone
+// there can say anything, so it's never markup.
+//
+// The numbers are devices of the inventory that are there now. A query also finds those that were
+// last seen there and are gone, because that's what the filters switch and vlan mean.
+service TopologyService {
+  // ListTopologySites returns every site, by name, with how much there is to draw.
+  rpc ListTopologySites(ListTopologySitesRequest) returns (ListTopologySitesResponse);
+  // GetTopology returns the map of one site. It has limits, and says so when it leaves something
+  // out. GetSwitch has everything about one switch, and a port's query finds all devices on it.
+  rpc GetTopology(GetTopologyRequest) returns (GetTopologyResponse);
+  // WhatIfPulled works out who would have no way to their gateway any more without a switch, a cable
+  // or a port. It only calculates: nothing is changed, and nobody is asked anything. It goes by the
+  // links of the map, before anything is left out, and by those of every other site that they lead to.
+  rpc WhatIfPulled(WhatIfPulledRequest) returns (WhatIfPulledResponse);
+}
+
+message ListTopologySitesRequest {}
+
+message ListTopologySitesResponse {
+  repeated TopologySite sites = 1;
+}
+
+message TopologySite {
+  Named site = 1;
+  // Switches, routers and access points that are read over SNMP.
+  uint32 polled = 2;
+  // The devices that are plugged into them now.
+  uint32 devices = 3;
+}
+
+message GetTopologyRequest {
+  string site_id = 1;
+}
+
+message GetTopologyResponse {
+  Named site = 1;
+  // The polled ones come first, those with the most links before others. Up to 500.
+  repeated TopologyNode nodes = 2;
+  // Up to 2000. Both ends are always among the nodes.
+  repeated TopologyLink links = 3;
+  // Every VLAN that a device is in, by number, up to 500.
+  repeated TopologyVlan vlans = 4;
+  // How many of each were left out.
+  uint32 more_nodes = 5;
+  uint32 more_links = 6;
+  uint32 more_vlans = 7;
+}
+
+message TopologyNode {
+  // Only good within this answer.
+  string node_id = 1;
+  string name = 2;
+  Kind kind = 3;
+  // It's read over SNMP. If not, all that's known is what others hear from it, and there can be more
+  // behind it than the map shows. An eye isn't read either.
+  bool polled = 4;
+  // Its page in the inventory. Unset if it's not known which device it is.
+  Named device = 5;
+  // Set if it's at another site, and only here because of a link. Then it has no ports.
+  Named other_site = 6;
+  // When it last answered, or was last heard from.
+  google.protobuf.Timestamp last_seen_at = 7;
+  // It hasn't been for a while. Then this is how things were.
+  bool stale = 8;
+  // The rest of what it says about itself.
+  string description = 9;
+  repeated string capabilities = 10;
+  repeated string addresses = 11;
+  string mac = 12;
+
+  // How many devices are plugged into it now, on all of its ports.
+  uint32 devices = 13;
+  // Finds them. Empty unless it's polled and in the inventory.
+  string query = 14;
+  // The ports that have devices on them, in the order that the switch has them in. Up to 5000 for all
+  // nodes together. If that isn't enough, each node has its share, and its busiest are here.
+  repeated TopologyPort ports = 15;
+  uint32 more_ports = 16;
+  // Every VLAN that a device is in here, by number, whatever is left out below on its ports. Up to
+  // 20,000 for all nodes together. A query finds the devices of a VLAN on this switch.
+  repeated TopologyVlan vlans = 17;
+  uint32 more_vlans = 18;
+
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_SWITCH = 1;
+    KIND_ROUTER = 2;
+    KIND_ACCESS_POINT = 3;
+    // One of ours. It's there because of what it hears on its own ports.
+    KIND_EYE = 4;
+  }
+}
+
+// TopologyPort is a port, or a LAG, with devices on it.
+message TopologyPort {
+  // By its name on the switch, such as Gi1/0/12.
+  string port = 1;
+  // What an administrator wrote on it.
+  string alias = 2;
+  // The devices that are on it now. A device counts once, however many VLANs it's in there.
+  uint32 devices = 3;
+  // Finds them. Empty if the switch isn't in the inventory: then no query can.
+  string query = 4;
+  // The VLANs that they're in, by number, up to 20, and fewer on a map with very
+  // many. A device can be in several.
+  repeated TopologyVlan vlans = 5;
+  // Who announces themselves there and isn't on the map, such as a phone. Up to 5.
+  repeated string neighbors = 6;
+  // How many VLANs were left out. Those with the most devices are here.
+  uint32 more_vlans = 7;
+}
+
+message TopologyVlan {
+  // Unset if the switch doesn't say.
+  optional uint32 vlan = 1;
+  // What the switches call it. If they don't agree, what most of them do.
+  string name = 2;
+  uint32 devices = 3;
+  // Finds them, on this port, on this switch or at this site.
+  string query = 4;
+}
+
+message TopologyLink {
+  // The one that's polled comes first. If both are, it's the first of the nodes.
+  End a = 1;
+  End b = 2;
+  // Who says so. If only one end does, the other isn't polled, or doesn't hear the first one. That
+  // can be a cable with a fault, or something in between that passes on what it shouldn't. It's never
+  // both ends if it's only known from forwarding tables.
+  Seen seen = 3;
+  // How it's known: lldp, cdp, or forwarding if it's only from where the switches have each other's
+  // addresses. Then there can be something in between that nobody polls. There's no such link if the
+  // tables show that another polled one is between the two, or hangs off the way from one to the other.
+  repeated string sources = 4;
+  // How many cables there are, if they make up one link: a LAG.
+  uint32 cables = 5;
+  google.protobuf.Timestamp first_seen_at = 6;
+  google.protobuf.Timestamp last_seen_at = 7;
+  // It was there the last time that anyone looked. If not, it's how things were, and it goes away
+  // after a while. What a switch said before it went quiet doesn't count if the other end is still
+  // read and doesn't agree.
+  bool current = 8;
+
+  message End {
+    string node_id = 1;
+    // The port, or the LAG if it's one. Empty if it's not known.
+    string port = 2;
+    // The members of the LAG that are a part of this.
+    repeated string members = 3;
+    // Of one cable. 0 if it's not known.
+    uint64 speed_bps = 4;
+  }
+
+  enum Seen {
+    SEEN_UNSPECIFIED = 0;
+    SEEN_BOTH_ENDS = 1;
+    SEEN_ONE_END = 2;
+  }
+}
+
+// WhatIfPulledRequest picks a switch or anything else on the map, one of its ports, or a cable.
+message WhatIfPulledRequest {
+  // Where the map is that it was picked on. Not needed with device_id.
+  string site_id = 1;
+  // One of the two: a node of that map, or the device in the inventory that a polled one is.
+  string node_id = 2;
+  string device_id = 3;
+  // Empty: all of it. The name of a LAG stands for all of its cables, and that of a member for one.
+  string port = 4;
+  // For a cable: what's on the other end of it.
+  string other_node_id = 5;
+  string other_port = 6;
+}
+
+// WhatIfPulledResponse says what's known, and what isn't. Nothing in it is certain: cables that nobody
+// reports, and small switches that say nothing, can't be seen.
+message WhatIfPulledResponse {
+  // The devices of the inventory that have a way to a gateway of their network now, and none without
+  // what was picked. Each counts once. Switches, routers and eyes aren't among them.
+  uint32 devices = 1;
+  // There can be more: something that isn't read or has stopped answering plays a part, nobody is heard behind an
+  // access point, some depend on another way or another gateway, or it can't be said of some.
+  bool at_least = 2;
+  // How many of them have the tag "critical", and how many somebody has marked as known.
+  uint32 critical = 3;
+  uint32 known = 4;
+  // They're listed by the switch that they're on, up to 1000 of them.
+  repeated Group groups = 5;
+  // The gateways that this was measured against.
+  repeated Gateway gateways = 6;
+  // What else on the map has no way to any gateway then.
+  repeated Machine behind = 7;
+  // Devices that have another way, as far as is known. Whether it takes over depends on spanning tree,
+  // which isn't read. For maybe_another_way, it needs a link that's only worked out from forwarding tables.
+  uint32 another_way = 8;
+  uint32 maybe_another_way = 9;
+  repeated Way ways = 10;
+  // Cables that would be another way if a VLAN were on them, and it isn't. Up to 5.
+  repeated MissingVlan missing_vlans = 11;
+  // Devices that lose one of the gateways of their network, and another one is left. Which one they use
+  // isn't known.
+  uint32 another_gateway = 12;
+  // Devices on a LAG that two switches share. They aren't in devices: they're on the other switch too.
+  uint32 also_on_another_switch = 13;
+  // Devices that keep another connection: on another port, or in another network. They aren't in devices either.
+  uint32 also_elsewhere = 14;
+  // The devices of which it can't be said, and why.
+  repeated Unknown unknown = 15;
+  repeated Eye eyes = 16;
+  // If it's a LAG or a part of one: how many cables it has, how many are up, and how many are left.
+  optional Lag lag = 17;
+  // How many switches the picked one is made of. Without it, all of them are gone. 0 if it's just one,
+  // or not known.
+  uint32 stack = 18;
+  // It's down or switched off, so nothing goes through it now.
+  bool down = 19;
+  // Of devices: how many still have a way to something in their network that says that it routes, though
+  // nobody names it as a gateway.
+  uint32 still_has_router = 20;
+  // Of devices: how many haven't said anything lately. A switch forgets where they are after some minutes. This goes
+  // by where they were last heard, for as long as they count as being at their address.
+  uint32 quiet = 21;
+  // Of another_way, maybe_another_way and another_gateway: for how many it isn't known whether their VLAN is on all of that way.
+  uint32 another_way_vlans_unknown = 22;
+  // Switches that aren't cut off, but have the picked port or some of the devices, and don't say who's on their ports
+  // or have stopped answering. There can be more on them.
+  repeated Machine goes_by = 23;
+  // Devices that were last heard on what's cut off, that their switch doesn't have any more, and that only a router
+  // still has the address of. A router remembers for hours who has left. They aren't in devices. If nobody else looks
+  // for them there, they can still be there.
+  uint32 only_router_knows = 24;
+
+  message Device {
+    Named device = 1;
+    bool critical = 2;
+    bool known = 3;
+    string port = 4;
+  }
+
+  message Group {
+    // The switch that has them on its ports.
+    string node_id = 1;
+    string name = 2;
+    // Set if something is in between that doesn't say who's on it.
+    string through = 3;
+    uint32 devices = 4;
+    // Critical ones first, then known ones.
+    repeated Device list = 5;
+    uint32 more = 6;
+    // Finds them, and those that were last seen there and have left. Empty if no query can.
+    string query = 7;
+    // The ports that they're on.
+    repeated string ports = 8;
+  }
+
+  message Gateway {
+    string name = 1;
+    string address = 2;
+    // Where it is on the map, or whose port it's on. Empty if that isn't known.
+    string node_id = 3;
+    string port = 4;
+    // For which networks.
+    repeated string networks = 5;
+    // Devices lose it: that's how many.
+    uint32 lost_by = 6;
+    // Of the networks, those that have no other known gateway then.
+    repeated string only_for = 7;
+    // Several routers share the address, so another one may take over.
+    bool virtual = 8;
+    // Nobody names it as a gateway. It only says that it routes.
+    bool only_says_so = 9;
+    // It's gone itself then, or what it's plugged into.
+    bool pulled = 10;
+    // The devices of some network were measured against it. Others only say that they route.
+    bool measured = 11;
+    // The networks for which it's only taken for the gateway: nobody names one there, and it says that it routes
+    // and has addresses in several networks.
+    repeated string guessed_for = 12;
+  }
+
+  message Machine {
+    string node_id = 1;
+    string name = 2;
+    TopologyNode.Kind kind = 3;
+    // It says who's on its ports. If not, only those that others hear behind it are known.
+    bool read = 4;
+    // Set if it has stopped answering, or was never read: then this is how things were.
+    bool stale = 5;
+    google.protobuf.Timestamp last_seen_at = 6;
+    // How many of the devices are on it, or behind it if it doesn't say so itself. Each is counted for one machine.
+    uint32 devices = 7;
+    // It's what was picked.
+    bool picked = 8;
+    // It has the tag "critical". It isn't among the devices, so it isn't in that number.
+    bool critical = 9;
+  }
+
+  message Way {
+    string node_id = 1;
+    string name = 2;
+    string port = 3;
+    // What it leads to.
+    string to = 4;
+    // It's only worked out from forwarding tables.
+    bool worked_out = 5;
+    // Which VLANs are on it isn't known.
+    bool vlans_unknown = 6;
+  }
+
+  message MissingVlan {
+    string name = 1;
+    string port = 2;
+    uint32 vlan = 3;
+  }
+
+  message Unknown {
+    Reason reason = 1;
+    // The network, if that's known.
+    string network = 2;
+    uint32 devices = 3;
+
+    enum Reason {
+      REASON_UNSPECIFIED = 0;
+      // Which network they're in.
+      REASON_NO_NETWORK = 1;
+      // No gateway is known for their network.
+      REASON_NO_GATEWAY = 2;
+      // It's known, and where it's plugged in isn't.
+      REASON_GATEWAY_NOT_PLACED = 3;
+      // No way from them to their gateway is known, even now.
+      REASON_NO_WAY = 4;
+      // They're on a port with several machines behind it, and it isn't known behind which.
+      REASON_BEHIND_WHICH = 5;
+      // They have an address in a network where others are cut off, and nobody knows where they're plugged in.
+      REASON_NO_PLACE = 6;
+      // They're in several VLANs. One of them is cut off, and it isn't known whether that's their gateway's.
+      REASON_WHICH_VLAN = 7;
+      // They're on a LAG that two switches share, and it isn't known which the other one is.
+      REASON_OTHER_SWITCH = 8;
+      // They aren't the organization's, as in Device.not_ours: only a router knows them, at an address on the
+      // internet. That's mostly the internet provider's router, on the far side of the organization's.
+      REASON_NOT_OURS = 9;
+    }
+  }
+
+  message Eye {
+    string name = 1;
+    // Where it's plugged in, or its way to a gateway, isn't known. So it can't be said whether it's cut off.
+    bool unknown = 2;
+    // The networks that no other eye is known to hear.
+    repeated string networks = 3;
+    // The switches that it reads.
+    repeated string switches = 4;
+  }
+
+  message Lag {
+    uint32 cables = 1;
+    uint32 up = 2;
+    uint32 left = 3;
+  }
+}

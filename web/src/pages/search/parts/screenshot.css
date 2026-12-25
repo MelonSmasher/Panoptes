@@ -1,0 +1,57 @@
+.shot {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+/* The picture itself, and not a button in what it opens. No frame: the picture ends where the page did. The line is for white pages on white paper. */
+.shot > button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--slab);
+  cursor: zoom-in;
+}
+
+.shot > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px var(--dim);
+}
+
+.shot > button:hover {
+  outline: 3px solid var(--ink);
+}
+
+.shot > button img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.shot__when,
+.shot__about,
+.shot--gone,
+.shot__line {
+  color: var(--quiet);
+}
+
+.shot__large {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.shot__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shot--before {
+  width: min(8rem, 100%);
+  margin-top: var(--space-2);
+}

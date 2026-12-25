@@ -1,0 +1,17 @@
+# What the volumes and the database of an installation look like, as one number. It goes up when a
+# change to them keeps the version before from starting or from working. upgrade.sh compares it, so
+# that nobody returns to a version that can't use what's here now. Whatever the version before can
+# live with, such as a new column, leaves it alone.
+#
+#  1  every version without this file
+#  2  the api's curve key is in api/ of the volume nats-auth, and not in issuer/
+#  3  the keys that sign for eyes and workers have templates on the account
+#  4  there can be viewers, whom the version before would let change things
+#  5  columns are gone that the version before needs to take in what eyes and workers send
+#  6  eyes and workers have accounts of their own on the message bus. Those from before that can't be
+#     heard until they're upgraded too
+#  7  webhooks' addresses are encrypted, and the version before would send alerts to the part that isn't
+#
+# Every change that needs one gets a number of its own, and a line here and in TestDataFormat. If somebody
+# else has taken yours in the meantime, take the next one.
+7

@@ -1,0 +1,5 @@
+[Unit]
+DefaultDependencies=no
+Wants=local-fs.target
+After=local-fs.target
+Conflicts=shutdown.target

@@ -1,0 +1,112 @@
+# Nothing typed matches everything.
+
+> 
+  {0: +anything}
+
+# Bare words, quoted text and punctuation inside words.
+
+> Apache
+  {0: +services#0.service.0[services.data has "Apache"]}
+
+> "Welcome to the jungle"
+  {0: +services#0.service.0[services.data has "Welcome to the jungle"]}
+
+> HTTP Strict-Transport-Security
+  {0: +services#0.service.0[{+services.data has "HTTP" +services.data has "Strict-Transport-Security"}]}
+
+> HTTP/1.1
+  {0: +services#0.service.0[services.data has "HTTP/1.1"]}
+
+> "say \"hi\"" "C:\Windows" "back\\slash"
+  {0: +services#0.service.0[{+services.data has "say \"hi\"" +services.data has "C:\\Windows" +services.data has "back\\slash"}]}
+
+> "OR" "AND" "not" "192.0.2.1" "a:b"
+  {0: +services#0.service.0[{+services.data has "OR" +services.data has "AND" +services.data has "not" +services.data has "192.0.2.1" +services.data has "a:b"}]}
+
+# Precedence: OR binds tighter than a space, and AND is a space.
+
+> port:443 vendor:acme OR vendor:example
+  {0: +vendor has "acme" +services#0.service.0[services.port is 443]}
+  {1: +vendor has "example" +services#1.service.0[services.port is 443]}
+
+> vendor:acme AND port:443 OR port:80 AND tag:web
+  {0: +vendor has "acme" +tag is "web" +services#0.service.0[services.port is 443]}
+  {1: +vendor has "acme" +tag is "web" +services#1.service.0[services.port is 80]}
+
+> vendor:acme port:22 OR vendor:example port:80
+  {0: +vendor has "acme" +services#0.service.0[services.port is 22] +services#0.service.1[services.port is 80]}
+  {1: +vendor has "acme" +vendor has "example" +services#1.service.0[services.port is 80]}
+
+> vendor:acme OR vendor:example OR vendor:other
+  {0: +vendor has "acme"}
+  {1: +vendor has "example"}
+  {2: +vendor has "other"}
+
+# Parentheses only group.
+
+> (vendor:acme port:22) OR (vendor:example port:80)
+  {0: +vendor has "acme" +services#0.service.0[services.port is 22]}
+  {1: +vendor has "example" +services#1.service.0[services.port is 80]}
+
+> ((vendor:acme)) ((port:22 port:80))
+  {0: +vendor has "acme" +services#0.service.0[services.port is 22] +services#0.service.1[services.port is 80]}
+
+> vendor:acme (port:22 (tag:a OR (tag:b OR tag:c)))
+  {0: +vendor has "acme" +tag is "a" +services#0.service.0[services.port is 22]}
+  {1: +vendor has "acme" +tag is "b" +services#1.service.0[services.port is 22]}
+  {2: +vendor has "acme" +tag is "c" +services#2.service.0[services.port is 22]}
+
+> port:22(tag:a)(tag:b)
+  {0: +tag is "a" +tag is "b" +services#0.service.0[services.port is 22]}
+
+# Filter names and values ignore case where the field does.
+
+> PORT:22 Status:Stale randomized:TRUE
+  {0: +status is "stale" +randomized is true +services#0.service.0[services.port is 22]}
+
+# Minus.
+
+> -ssh -port:22 -"two words"
+  {0: -services[services.data has "ssh"] -services[services.port is 22] -services[services.data has "two words"]}
+
+> some-host-name
+  {0: +services#0.service.0[services.data has "some-host-name"]}
+
+# Lower-case operators are words, with a warning.
+
+> ssh or telnet
+  {0: +services#0.service.0[{+services.data has "ssh" +services.data has "or" +services.data has "telnet"}]}
+
+> ssh and telnet
+  {0: +services#0.service.0[{+services.data has "ssh" +services.data has "and" +services.data has "telnet"}]}
+
+> not ssh
+  {0: +services#0.service.0[{+services.data has "not" +services.data has "ssh"}]}
+
+> NOT ssh
+  {0: +services#0.service.0[{+services.data has "NOT" +services.data has "ssh"}]}
+
+> nas*
+  {0: +services#0.service.0[services.data has "nas*"]}
+
+> hostname:*.example.com
+  {0: +hostname matches "*.example.com"}
+
+> tag:"*"
+  {0: +tag is "*"}
+
+# Mistakes with operators.
+
+# Mistakes with parentheses.
+
+> ((((((((((((((((ssh))))))))))))))))
+  {0: +services#0.service.0[services.data has "ssh"]}
+
+# Mistakes with minus.
+
+# Mistakes with quotes.
+
+# Nothing to search for.
+
+# Several mistakes are all reported.
+

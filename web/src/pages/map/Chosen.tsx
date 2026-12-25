@@ -1,0 +1,236 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { Face, type Front } from "../../parts/Face";
+import { QueryLink } from "../../parts/QueryLink";
+import { counted, speed } from "../../parts/words";
+import { visible } from "../../text/untrusted";
+import { Untrusted } from "../../text/Untrusted";
+import { Pivots } from "../../parts/Pivots";
+import { useArrival } from "../../parts/useShown";
+import type { SwitchPort } from "../search/data/network";
+import { Ago } from "../search/parts/Ago";
+import { namesOf, type Trouble } from "../search/parts/trouble";
+import type { LinkEnd, MapNode } from "./data/types";
+import { endQuery, workedOut } from "./links";
+import { PullButton, type usePull } from "./Pulled";
+import { kinds, nameOf, type Connection } from "./view";
+
+interface CableProps {
+  root: MapNode;
+  front?: Front;
+  otherFront?: Front;
+  connection: Connection;
+  /** What's new or wrong there, or behind it. */
+  trouble?: Trouble;
+  /** Puts the other end at the top. */
+  onTop(node: MapNode): void;
+  /** Works out who'd be cut off without it. Not set if it isn't there any more. */
+  pull?: ReturnType<typeof usePull>;
+  close(): void;
+}
+
+/** The chosen cable: both of its ends, what it is, and who says so. */
+export function ChosenCable({ root, front, otherFront, connection, trouble, onTop, pull, close }: CableProps) {
+  const { here, there, node, link } = connection;
+  return (
+    <section {...useArrival(close)} className="chosen bleed" aria-label={`The cable between ${visible(nameOf(root))} and ${visible(nameOf(node))}`}>
+      <End node={root} end={here} front={front} />
+      <div className="chosen__words">
+        <p>
+          <How connection={connection} bothRead={root.polled && node.polled} />
+        </p>
+        {trouble && (
+          <p>
+            {trouble.names[0] !== nameOf(node) && "Behind it, "}
+            <Untrusted text={namesOf(trouble)} />: <strong>{trouble.why}</strong>
+          </p>
+        )}
+        <p className="chosen__more">
+          {kinds[node.kind].one}
+          {node.description && (
+            <>
+              , <Untrusted text={node.description} />
+            </>
+          )}
+          {node.addresses.length > 0 && (
+            <>
+              , <Pivots filter="ip" of={node.addresses} />
+            </>
+          )}
+          {node.lastSeen && (
+            <>
+              , {node.polled ? "last answered" : "last heard"} <Ago date={node.lastSeen} />
+              {node.polled && node.stale && ", so it doesn't answer now"}
+            </>
+          )}
+          .{!node.polled && node.kind !== "eye" && " Nobody reads it, so there can be more behind it."}
+        </p>
+        <p className="chosen__do">
+          {pull && <PullButton pull={pull} />}
+          {node.polled && (
+            <button className="word" type="button" onClick={() => onTop(node)}>
+              See its cables
+            </button>
+          )}
+          {node.device && (
+            <Link className="word" to={`/device/${encodeURIComponent(node.device.id)}${node.polled ? "/network" : ""}`}>
+              {node.polled ? "All of its ports" : "The device"}
+            </Link>
+          )}
+          <button className="word" type="button" onClick={close}>
+            Close
+          </button>
+        </p>
+      </div>
+      <End node={node} end={there} front={otherFront} right />
+    </section>
+  );
+}
+
+function End({ node, end, front, right = false }: { node: MapNode; end: LinkEnd; front?: Front; right?: boolean }) {
+  const query = endQuery(end, node);
+  return (
+    <div className={right ? "chosen__end chosen__end--right" : "chosen__end"}>
+      {front && <Face front={front} chosen={end.members[0] ?? end.port} />}
+      <p>
+        <strong className="loud">
+          <Untrusted text={nameOf(node)} />
+        </strong>
+        <span>
+          {end.port ? (
+            <QueryLink query={query} label={`${visible(end.port)} of ${visible(nameOf(node))}`}>
+              <Untrusted text={end.port} />
+            </QueryLink>
+          ) : (
+            "A port that isn't known"
+          )}
+          {end.members.length > 0 && <Untrusted text={` (${new Intl.ListFormat("en").format(end.members)})`} />}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/** What a cable is made of, and who says so. */
+export function How({ connection: { link, node }, bothRead }: { connection: Connection; bothRead: boolean }) {
+  const heard = new Intl.ListFormat("en").format(link.sources.filter((s) => s !== "forwarding").map((s) => s.toUpperCase()));
+  const speeds = link.a.bitsPerSecond || link.b.bitsPerSecond;
+  const about: ReactNode[] = [
+    link.cables > 1 && `${link.cables} cables that work as one`,
+    speeds > 0 && `${speed(speeds)}${link.cables > 1 ? " each" : ""}`,
+    node.polled && node.devices > 0 && `${counted(node.devices, "device")} ${node.devices === 1 ? "is" : "are"} on the other end`,
+  ].filter(Boolean);
+  return (
+    <>
+      {about.map((part, i) => (
+        <span key={i}>{part}. </span>
+      ))}
+      {!link.current ? (
+        <>
+          It isn't there any more{link.lastSeen && <>. It was last seen <Ago date={link.lastSeen} /></>}.
+        </>
+      ) : workedOut(link) ? (
+        "Nobody says so. It's worked out from where addresses are seen, so something else can be in between."
+      ) : link.bothEnds ? (
+        `Both ends say so over ${heard}.`
+      ) : (
+        `Only one end says so over ${heard}.${bothRead ? " Both are read, so the cable or something in between may be at fault." : ""}`
+      )}
+    </>
+  );
+}
+
+interface PortProps {
+  root: MapNode;
+  front?: Front;
+  port: string;
+  /** What the switch says about it. Not set if its ports couldn't be read. */
+  details?: SwitchPort;
+  trouble?: Trouble;
+  pull: ReturnType<typeof usePull>;
+  close(): void;
+}
+
+const mostNames = 5;
+
+/** The chosen port, if nothing on the map is connected there: who's plugged in. */
+export function ChosenPort({ root, front, port, details, trouble, pull, close }: PortProps) {
+  const known = root.ports.find((p) => p.name === port);
+  const here = [...new Map((details?.attached ?? []).filter((a) => a.current).map((a) => [a.device.id || a.mac, a])).values()];
+  const count = details?.attachedCount ?? known?.devices ?? 0;
+  const query = endQuery({ node: root.id, port, members: [], bitsPerSecond: 0 }, root);
+  return (
+    <section {...useArrival(close)} className="chosen bleed" aria-label={`Port ${visible(port)} of ${visible(nameOf(root))}`}>
+      <End node={root} end={{ node: root.id, port, members: [], bitsPerSecond: 0 }} front={front} />
+      <div className="chosen__words">
+        <p>
+          {here.length > 0 ? (
+            <>
+              {here.slice(0, mostNames).map((a, i) => (
+                <span key={a.mac}>
+                  {i > 0 && ", "}
+                  {a.device.id ? (
+                    <Link to={`/device/${encodeURIComponent(a.device.id)}`}>
+                      <Untrusted text={a.device.name || a.mac} />
+                    </Link>
+                  ) : (
+                    <Untrusted text={a.mac} />
+                  )}
+                </span>
+              ))}
+              {count > mostNames && ` and ${(count - mostNames).toLocaleString("en")} more`}
+            </>
+          ) : count > 0 ? (
+            counted(count, "device")
+          ) : (
+            "Nothing is known to be on it"
+          )}
+          {/* If it's the only one there, its name was said right before. */}
+          {trouble && (
+            <>
+              {count > 1 && (
+                <>
+                  . <Untrusted text={trouble.names[0]!} />
+                </>
+              )}
+              : <strong>{trouble.why}</strong>
+            </>
+          )}
+        </p>
+        <p className="chosen__more">
+          {[
+            details && (details.status === "up" ? `Up${details.bitsPerSecond > 0 ? `, at ${speed(details.bitsPerSecond)}` : ""}` : "Down"),
+            details?.alias && `Labelled ${visible(details.alias)}`,
+            known && known.neighbors.length > 0 && `Behind ${visible(new Intl.ListFormat("en").format(known.neighbors))}`,
+          ]
+            .filter(Boolean)
+            .map((part, i) => (
+              <span key={i}>{part}. </span>
+            ))}
+          {known && known.vlans.length > 0 && (
+            <>
+              VLAN{" "}
+              {known.vlans.map((v, i) => (
+                <span key={v.id ?? "none"}>
+                  {i > 0 && ", "}
+                  <QueryLink query={v.query} label={`${v.id} on ${visible(port)}`}>
+                    {v.id ?? "not known"}
+                  </QueryLink>
+                  {known.vlans.length > 1 && ` (${v.devices.toLocaleString("en")})`}
+                </span>
+              ))}
+              {known.moreVlans > 0 && `, and ${known.moreVlans.toLocaleString("en")} more`}
+            </>
+          )}
+        </p>
+        <p className="chosen__do">
+          <PullButton pull={pull} />
+          {query && <QueryLink className="word" query={query}>Search for what's on it</QueryLink>}
+          <button className="word" type="button" onClick={close}>
+            Close
+          </button>
+        </p>
+      </div>
+    </section>
+  );
+}

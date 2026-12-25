@@ -1,0 +1,11 @@
+30 events on networks that are new to Panoptes
+
+New device: 29 at Main Office
+Unknown DHCP server: 1
+When: 2027-01-15 07:30 UTC to 2027-01-15 08:30 UTC
+
+- New device: Front Desk Printer at 192.0.2.7
+- New device: nas-2 at 192.0.2.7
+and 28 more
+
+https://panoptes.example.com/monitor/events

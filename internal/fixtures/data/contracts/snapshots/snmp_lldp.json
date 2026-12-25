@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000X",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003Z",
+      "method": "METHOD_SNMP_LLDP",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpLldp": {
+      "neighbors": [
+        {
+          "localPortNum": 23,
+          "remoteIndex": 1,
+          "system": {
+            "chassisId": {
+              "subtype": "LLDP_CHASSIS_ID_SUBTYPE_MAC_ADDRESS",
+              "value": "AgBeAAEB"
+            },
+            "portId": {
+              "subtype": "LLDP_PORT_ID_SUBTYPE_INTERFACE_NAME",
+              "value": "bGFnMQ=="
+            },
+            "portDescription": "to switch-1",
+            "systemName": "router-1",
+            "systemDescription": "Example Router OS 1.0",
+            "capabilities": {
+              "supported": [
+                "LLDP_CAPABILITY_BRIDGE",
+                "LLDP_CAPABILITY_ROUTER"
+              ],
+              "enabled": [
+                "LLDP_CAPABILITY_ROUTER"
+              ]
+            },
+            "managementAddresses": [
+              {
+                "ip": "wAACAQ==",
+                "ifIndex": 1
+              },
+              {
+                "ip": "IAENuAAAADAAAAAAAAAAAQ=="
+              }
+            ]
+          }
+        },
+        {
+          "localPortNum": 24,
+          "remoteIndex": 2,
+          "system": {
+            "chassisId": {
+              "subtype": "LLDP_CHASSIS_ID_SUBTYPE_NETWORK_ADDRESS",
+              "value": "AcAAAhQ="
+            },
+            "portId": {
+              "subtype": "LLDP_PORT_ID_SUBTYPE_MAC_ADDRESS",
+              "value": "AgBeAAAg"
+            },
+            "capabilities": {
+              "enabled": [
+                "LLDP_CAPABILITY_TELEPHONE"
+              ]
+            },
+            "med": {
+              "deviceClass": "LLDP_MED_DEVICE_CLASS_ENDPOINT_3",
+              "manufacturer": "Example Phones",
+              "model": "EX 411",
+              "hardwareRevision": "3111-1",
+              "firmwareRevision": "5.9.0",
+              "softwareRevision": "5.9.7",
+              "serialNumber": "02005E000020",
+              "assetId": "A-20"
+            }
+          }
+        }
+      ],
+      "localPorts": [
+        {
+          "localPortNum": 23,
+          "portId": {
+            "subtype": "LLDP_PORT_ID_SUBTYPE_INTERFACE_NAME",
+            "value": "MS8yMw=="
+          },
+          "portDescription": "Port 23"
+        }
+      ]
+    }
+  }
+}

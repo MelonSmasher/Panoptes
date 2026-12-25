@@ -1,0 +1,6 @@
+{
+  "about": "How the Go tests are built and picked. Everything that runs them takes it from here: the tiers and ws ready (through tools/verify/flags), promote when it repeats a test (from the candidate), the nightly run, and everytest. They're all built one way, whichever tests then run, because Go's cache keeps each variant of each package: with four of them, it grew by 20 GB an hour. Tier 1 leaves out tier 2's tests, and measurements that only run by hand.",
+  "build": ["-race", "-tags", "integration,netns"],
+  "tier1": ["-skip", "^Test(Integration|Netns|Measure|Soak)"],
+  "tier2": ["-run", "^Test(Integration|Netns)"]
+}

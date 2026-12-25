@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// SavedSearchService keeps searches that are worth running again.
+//
+// A saved search is its owner's alone, or shared with everybody. A shared one can be changed by
+// its owner and by administrators. One that the caller may not see is NOT_FOUND, and one that they
+// may only see is PERMISSION_DENIED to change.
+//
+// Something that isn't right is INVALID_ARGUMENT, and a name that's taken is ALREADY_EXISTS. The
+// message is in words for the person who asked.
+service SavedSearchService {
+  // ListSavedSearches returns the shared ones and the caller's own, by name.
+  rpc ListSavedSearches(ListSavedSearchesRequest) returns (ListSavedSearchesResponse);
+  rpc CreateSavedSearch(CreateSavedSearchRequest) returns (CreateSavedSearchResponse);
+  // UpdateSavedSearch replaces everything that can be set.
+  rpc UpdateSavedSearch(UpdateSavedSearchRequest) returns (UpdateSavedSearchResponse);
+  // DeleteSavedSearch is FAILED_PRECONDITION while an alert rule uses the search.
+  rpc DeleteSavedSearch(DeleteSavedSearchRequest) returns (DeleteSavedSearchResponse);
+}
+
+message SavedSearch {
+  string saved_search_id = 1;
+  SavedSearchSettings settings = 2;
+  // What to run: the query written out in full, with the defaults that it had when it was saved.
+  // So it goes on meaning the same when those change.
+  string normalized = 3;
+  // Unset if it came with the installation.
+  Named owner = 4;
+  // Whether the caller may change it.
+  bool editable = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  // How many alert rules use it.
+  uint32 alert_rules = 8;
+  // What's wrong with it now, though it was fine once: a filter may be gone. Empty if it runs.
+  string problem = 9;
+}
+
+message SavedSearchSettings {
+  // Up to 100 characters, and unique among the shared ones and among each owner's private ones.
+  string name = 1;
+  // Up to 500 characters. It can be empty.
+  string description = 2;
+  // As it was typed. It can't have errors.
+  string query = 3;
+  // Everybody can see it.
+  bool shared = 4;
+  // Show it as a tile on the home page: on everybody's if it's shared, and on the owner's if it
+  // isn't.
+  bool tile = 5;
+}
+
+message ListSavedSearchesRequest {}
+
+message ListSavedSearchesResponse {
+  repeated SavedSearch searches = 1;
+}
+
+message CreateSavedSearchRequest {
+  SavedSearchSettings settings = 1;
+}
+
+message CreateSavedSearchResponse {
+  SavedSearch search = 1;
+}
+
+message UpdateSavedSearchRequest {
+  string saved_search_id = 1;
+  SavedSearchSettings settings = 2;
+}
+
+message UpdateSavedSearchResponse {
+  SavedSearch search = 1;
+}
+
+message DeleteSavedSearchRequest {
+  string saved_search_id = 1;
+}
+
+message DeleteSavedSearchResponse {}

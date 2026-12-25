@@ -1,0 +1,378 @@
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test } from "vitest";
+import { fakeAuth } from "../../../test/render";
+import { createSampleApi } from "../data/sample";
+import type { Behind, Connected, ConnectedDevice, Location, SwitchPort } from "../data/network";
+import type { TimelineEntry } from "../data/types";
+import { renderSearch } from "../testing";
+import { groups } from "./Faceplate";
+
+const port = (name: string, more: Partial<SwitchPort> = {}): SwitchPort => ({
+  name, description: "", alias: "", physical: true, lag: "", admin: "up", status: "up", bitsPerSecond: 0, tagged: [], untagged: [], roleReason: "", neighbors: [], attached: [], attachedCount: 0, ...more,
+});
+
+describe("a device that's plugged in", () => {
+  test("says on which port, and where it was before", async () => {
+    renderSearch("/device/dev_02/network");
+    const here = (await screen.findByRole("heading", { name: "Where it's plugged in" })).closest("section")!;
+    expect(here.textContent).toMatch(/On port Gi1\/0\/2 of sw-office, in VLAN 10 \(clients\), with 00:00:5e:00:53:02/);
+    expect(within(here).getByRole("link", { name: "Gi1/0/2" }).getAttribute("href")).toBe("/?q=switch%3Adev_sw_office+switch.port%3AGi1%2F0%2F2");
+    expect(within(here).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office/network");
+    expect(within(screen.getByRole("table", { name: "Where it was before" })).getByRole("link", { name: "Gi1/0/40" })).toBeTruthy();
+  });
+
+  test("says who announces themselves there, and not that a phone is a switch", async () => {
+    const sample = createSampleApi();
+    const device = await sample.device("dev_02");
+    const neighbors = [{ protocol: "lldp", name: "desk phone", description: "", capabilities: ["bridge", "telephone"], port: "1", mac: "", ips: [] }];
+    renderSearch("/device/dev_02/network", { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, neighbors }] }) });
+    await screen.findByText("desk phone");
+    expect(screen.getByRole("list", { name: "Who announces themselves there" }).textContent).toBe("desk phone announces itself there over LLDP as a phone, from its port 1");
+  });
+
+  test("says what a telephone told the switch over LLDP-MED, and nothing of it if there's none", async () => {
+    const sample = createSampleApi();
+    const device = await sample.device("dev_02");
+    const neighbor = { protocol: "lldp", name: "desk", description: "", capabilities: [], port: "", mac: "", ips: [] };
+    const med = { maker: "Example", model: "EX 411", hardware: "1", firmware: "5.9.0", software: "5.9.7", serial: "X-77", asset: "A-1" };
+    const none = { maker: "", model: "", hardware: "", firmware: "", software: "", serial: "", asset: "" };
+    const neighbors = [{ ...neighbor, med }, { ...neighbor, med: { ...none, maker: "Example", model: "Example EX 411", firmware: "5.9.7", software: "5.9.7" } }, { ...neighbor, med: none }, neighbor, { ...neighbor, med: { ...med, itsOwn: true }, known: { id: "d9", name: "desk" } }, { ...neighbor, med: { ...none, maker: "Example", model: "Dock 1" }, known: { id: "d9", name: "desk" } }, { ...neighbor, capabilities: ["bridge"], med: { ...none, phone: true } }];
+    renderSearch("/device/dev_02/network", { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, neighbors }] }) });
+    const all = within(await screen.findByRole("list", { name: "Who announces themselves there" }));
+    const plain = "desk announces itself there over LLDP";
+    expect(all.getAllByRole("listitem").map((l) => l.textContent)).toEqual([
+      `${plain}. It told the switch: Example EX 411, software 5.9.7, firmware 5.9.0, hardware 1, serial number X-77, asset ID A-1`,
+      `${plain}. It told the switch: Example EX 411, software 5.9.7`,
+      plain,
+      plain,
+      `${plain}. It told the switch: hardware 1, asset ID A-1`, // the rest is on its own page
+      `${plain}. Something at this port, such as a dock, told the switch: Example Dock 1`,
+      `${plain} as a phone`,
+    ]);
+  });
+
+  test("leads to the one that announces itself, if that's a known device", async () => {
+    const sample = createSampleApi();
+    const device = await sample.device("dev_02");
+    const neighbor = { protocol: "lldp", name: "EP-2041", description: "", capabilities: ["telephone"], port: "", mac: "00:00:5e:00:53:09", ips: [], known: { id: "dev 9", name: "reception" } };
+    renderSearch("/device/dev_02/network", { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, neighbors: [neighbor, { ...neighbor, name: "reception" }] }] }) });
+    const all = within(await screen.findByRole("list", { name: "Who announces themselves there" }));
+    expect(all.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/device/dev%209", "/device/dev%209"]);
+    expect(all.getAllByRole("listitem").map((l) => l.textContent)).toEqual(["reception (EP-2041) announces itself there over LLDP as a phone", "reception announces itself there over LLDP as a phone"]);
+  });
+
+  test("behind something that's read, it isn't plugged into the switch, and the page says how far that's known", async () => {
+    const sample = createSampleApi();
+    const device = await sample.device("dev_02");
+    const behind: Behind = { device: { id: "ap", name: "ap-hall" }, type: "WAP", silent: true, accessPoint: true };
+    const show = (path: string, more: Partial<Location> = {}) => renderSearch(`/device/dev_02${path}`, { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, behind, ...more }] }) });
+    show("/network");
+    const here = (await screen.findByRole("heading", { name: "Where it's connected" })).closest("section")!;
+    expect(here.textContent).toMatch(/Connected through ap-hall, which is on port Gi1\/0\/2 of sw-office, in VLAN 10 \(clients\), with 00:00:5e:00:53:02/);
+    expect(here.textContent).toMatch(/The switch saw it there \d+ minutes? ago\. ap-hall doesn't tell who's connected to it, so this can be Wi-Fi or a cable\./);
+    cleanup();
+
+    show("");
+    const overview = (await screen.findByRole("heading", { name: "Connected through" })).closest("section")!;
+    expect(within(overview).getByRole("link", { name: "ap-hall" }).getAttribute("href")).toBe("/device/ap");
+    expect(overview.textContent).toContain("On sw-office Gi1/0/2, VLAN 10 clients, since");
+    expect(overview.textContent).not.toContain("Gbit/s"); // that's how fast the access point's cable is
+    cleanup();
+
+    const sure = async (heading: string, more: Partial<Location>) => {
+      show("", more);
+      const { textContent } = (await screen.findByRole("heading", { name: heading })).closest("section")!;
+      cleanup();
+      return textContent;
+    };
+    const others = [{ id: "b", name: "ap-barn" }, { id: "c", name: "ap-shed" }, { id: "d", name: "ap-loft" }];
+    expect(await sure("Connected through", { behind: { ...behind, silent: false, notRead: true } })).toContain("No eye reads ap-hall, so this can be Wi-Fi or a cable.");
+    expect(await sure("Connected through", { behind: { ...behind, others: others.slice(0, 1) } })).toContain("ap-barn is behind it too, so this one can be connected to either of them, on Wi-Fi or by a cable.");
+    expect(await sure("Connected through", { behind: { ...behind, others } })).toContain("ap-barn and 2 others are behind it too, so this one can be connected to any of them");
+    expect(await sure("Connected through", { behind: { ...behind, accessPoint: false } })).toContain("ap-hall doesn't tell who's connected to it, so nobody knows more than that.");
+    expect(await sure("Connected somewhere behind", { behind: undefined, several: true })).toMatch(/sw-office Gi1\/0\/2.*Several devices announce themselves on that port, an access point among them/);
+    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true })).toMatch(/The access point saw it there .* ago\. The access point has it on a radio, so it's on Wi-Fi\./);
+    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true })).toContain("doesn't say that this port is a radio, so it can be on Wi-Fi or on a cable.");
+    expect(await sure("Last connected through", { current: false })).toContain("ap-hall");
+    // The name of the Wi-Fi is a person's word, and with two of them nobody claims either.
+    expect(await sure("Connected through", { vlan: 50, wifiNames: ["Guests"] })).toMatch(/so this can be Wi-Fi or a cable\. If it's on Wi-Fi, that's Guests, by the name that somebody entered for VLAN 50\./);
+    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true, vlan: 50, wifiNames: ["Guests"] })).toContain("so it's on Wi-Fi. That's Guests, by the name");
+    expect(await sure("Connected through", { vlan: 50, wifiNames: ["Guests", "Lab"] })).toContain("Somebody entered 2 names for the Wi-Fi of VLAN 50, Guests and Lab, so nobody knows which one that would be.");
+    // On a port with nothing else, there's nothing to doubt.
+    expect(await sure("Plugged in at", { behind: undefined })).not.toMatch(/Wi-Fi|saw it there/);
+  });
+
+  test("an access point that isn't in the inventory has no page, but a search finds who's on it", async () => {
+    const sample = createSampleApi();
+    const device = await sample.device("dev_02");
+    const behind = { device: { id: "", name: "ap-loft" }, silent: false, accessPoint: true, notRead: true };
+    renderSearch("/device/dev_02", { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, behind }] }) });
+    expect((await screen.findByRole("link", { name: "ap-loft" })).getAttribute("href")).toBe("/?q=ap%3Aap-loft");
+  });
+
+  test("without a switch that's read, there's no tab for it", async () => {
+    const sample = createSampleApi();
+    renderSearch("/device/dev_02", { device: async (id) => ({ ...(await sample.device(id)), locations: [] }) });
+    await screen.findByRole("heading", { level: 1, name: "tank" });
+    expect(screen.queryByRole("link", { name: "Network" })).toBeNull();
+  });
+});
+
+describe("a switch", () => {
+  test("has the ports red that are red on the map, and says with whom something is new or wrong", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network");
+    const tank = await screen.findByRole("button", { name: "Gi1/0/2, up, 1 device, storage rack, tank: Likely affected" });
+    expect(tank.className).toContain("port--bad");
+    expect((await screen.findByRole("button", { name: /^Gi1\/0\/3, up/ })).className).not.toContain("port--bad");
+    const table = screen.getByRole("table", { name: "What's plugged in" });
+    const row = within(table).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
+    expect(row.textContent).toContain("Likely affected");
+
+    // The details are above the table, so the focus goes there, and comes back.
+    await user.click(within(row).getByRole("button", { name: "Gi1/0/2" }));
+    const details = screen.getByRole("region", { name: "Port Gi1/0/2" });
+    expect(document.activeElement).toBe(details);
+    expect(details.textContent).toContain("Likely affectedtank");
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "Gi1/0/2" }));
+    expect(screen.queryByRole("region", { name: "Port Gi1/0/2" })).toBeNull();
+  });
+
+  test("says so if nobody could look what's new or wrong", async () => {
+    renderSearch("/device/dev_sw_office/network", { search: () => Promise.reject(new Error("no")) });
+    expect(await screen.findByText(/^What's new or wrong isn't marked, because the search doesn't answer/)).toBeTruthy();
+  });
+
+  test("has a button for each port, which says how it is and shows what's on it", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network");
+    const button = await screen.findByRole("button", { name: /^Gi1\/0\/2, up, 1 device, storage rack/ });
+    expect(screen.getByRole("button", { name: "Te1/1/1, up, leads to sw-warehouse" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /, switched off/ }).length).toBeGreaterThan(0);
+
+    await user.click(button);
+    const details = screen.getByRole("region", { name: "Port Gi1/0/2" });
+    expect(details.textContent).toContain("Up, at 1 Gbit/s");
+    expect(details.textContent).toContain("10 (clients)");
+    expect(within(details).getByRole("link", { name: "tank" }).getAttribute("href")).toBe("/device/dev_02");
+    await user.click(button);
+    expect(screen.queryByRole("region", { name: "Port Gi1/0/2" })).toBeNull();
+  });
+
+  test("names who's plugged in, and leads to the others if there are many on one port", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network");
+    const table = await screen.findByRole("table", { name: "What's plugged in" });
+    await within(table).findAllByText("Likely affected");
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows.find(([port]) => port === "Gi1/0/2")).toEqual(["Gi1/0/2", "1", "tankLikely affected"]);
+    // An access point, with the phones that go through it.
+    const [lobby, count, who] = rows.find((row) => row[2]!.startsWith("ap-lobby"))!;
+    expect(Number(count)).toBeGreaterThan(4);
+    expect(who).toMatch(new RegExp(`^ap-lobby, [^,]+, [^,]+ and ${Number(count) - 3} moreNew in 24 hours`));
+    const more = within(table).getByRole("link", { name: `${Number(count) - 3} more on ${lobby}` });
+    const query = new URL(more.getAttribute("href")!, "http://x").searchParams.get("q")!;
+    expect(query).toBe(`switch:dev_sw_office switch.port:${lobby}`);
+    // The phones are visitors. A search leaves those out, says so, and shows them if it's asked to.
+    expect((await createSampleApi().count({ query: `${query} visitor:true,false`, facets: [] })).devices).toBe(Number(count));
+    // An uplink has everybody behind it, which says nothing about it.
+    expect(rows.some(([port]) => port!.startsWith("Te"))).toBe(false);
+
+    await user.click(within(table).getByRole("button", { name: lobby }));
+    expect(within(screen.getByRole("region", { name: `Port ${lobby}` })).getAllByRole("row")).toHaveLength(Number(count) + 1);
+  });
+
+  test("a device in several VLANs has its name there once, and unknown hardware its address", async () => {
+    const on = (id: string, mac: string, vlan: number, current = true) => ({ device: { id, name: id && `<i>${id}</i>` }, mac, vlan, current, lastSeen: new Date() });
+    const sample = createSampleApi();
+    const front = await sample.switchPorts("dev_sw_office");
+    const attached = [on("dev_7", "00:00:5e:00:53:07", 10), on("dev_7", "00:00:5e:00:53:07", 20), on("", "00:00:5e:00:53:08", 10), on("dev_9", "00:00:5e:00:53:09", 10, false)];
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports: [port("Gi1", { attached, attachedCount: 2 })] }) });
+    const table = await screen.findByRole("table", { name: "What's plugged in" });
+    expect(within(table).getAllByRole("row")[1]!.textContent).toBe("Gi12<i>dev_7</i>, 00:00:5e:00:53:08");
+    expect(table.querySelector("i")).toBeNull();
+  });
+
+  test("an uplink says where it leads, and why", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network");
+    await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1/ }));
+    const details = screen.getByRole("region", { name: "Port Te1/1/1" });
+    expect(details.textContent).toContain("Leads to sw-warehouse, going by who announces themselves there.");
+    expect(details.textContent).toContain("sw-warehouse announces itself there over LLDP as a switch, from its port Te1/1/2");
+    expect(within(details).getByRole("link", { name: "Set it by hand" }).getAttribute("href")).toBe("/settings/switches");
+  });
+
+  test("only an administrator can set a port by hand", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network", {}, fakeAuth({ signedIn: { role: "member" } }));
+    await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1/ }));
+    expect(screen.queryByRole("link", { name: "Set it by hand" })).toBeNull();
+  });
+
+  test("what it says about itself is only text", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleApi();
+    const evil = "<img src=x onerror=alert(1)>\u202e";
+    const ports = async (id: string) => ({
+      ...(await sample.switchPorts(id)),
+      description: evil,
+      contact: evil,
+      vlans: [{ id: 5, name: evil }],
+      ports: [port("<b>1</b>", { alias: evil, untagged: [5], neighbors: [{ protocol: "lldp", name: evil, description: evil, capabilities: [evil], port: evil, mac: "", ips: [] }] })],
+    });
+    renderSearch("/device/dev_sw_office/network", { switchPorts: ports });
+    await user.click(await screen.findByRole("button", { name: /^<b>1<\/b>/ }));
+    expect(document.querySelector("main img, main b")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("\u202e");
+  });
+});
+
+describe("addresses that wait for a router", () => {
+  const router = { id: "dev_sw_office", name: "<b>gw</b>" };
+  const address = (ip: string, routers = [router]) => ({ ip, space: { id: "a", name: "main" }, since: new Date(Date.now() - 3 * 3_600_000), until: new Date(2030, 0, 5, 12), routers });
+
+  test("are listed when somebody asks, with what they wait for", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network", {
+      waiting: async ({ deviceId }) => ({ total: 1002, ranges: [], routers: [{ router, switchId: "s", count: 1002, lastRead: new Date(Date.now() - 4 * 3_600_000) }], addresses: deviceId === "dev_sw_office" ? [address("192.0.2.77"), address("192.0.2.78", [])] : [] }),
+    });
+    await user.click(await screen.findByText("1,002 addresses are waiting for this router"));
+    const rows = within(await screen.findByRole("table", { name: "Addresses that are waiting" })).getAllByRole("row").slice(1);
+    expect(rows[0]!.textContent).toMatch(/^192\.0\.2\.77<b>gw<\/b>3 hours agoJanuary 5, 2030/);
+    expect(rows[1]!.textContent).toContain("Nothing any more");
+    expect(screen.getByText(/only the router knows who/).textContent).toContain("<b>gw</b> was last read 4 hours ago. Once it answers again, they become devices.");
+    expect(screen.getByText("And 1,000 more, which haven't waited as long.")).toBeTruthy();
+    expect(document.querySelector("main b")).toBeNull();
+  });
+
+  test("don't each repeat the router if it's the same one for all", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network", {
+      waiting: async () => ({ total: 2, ranges: [], routers: [{ router, switchId: "s", count: 2 }], addresses: [address("192.0.2.77"), address("192.0.2.78")] }),
+    });
+    await user.click(await screen.findByText("2 addresses are waiting for this router"));
+    const table = await screen.findByRole("table", { name: "Addresses that are waiting" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Address", "Since", "A device anyway on"]);
+    expect(screen.getByText(/only the router knows who/).textContent).toContain("<b>gw</b> has never been read.");
+  });
+
+  test("that no router knows are only waiting for time to pass", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network", { waiting: async () => ({ total: 1, ranges: [], routers: [], addresses: [address("192.0.2.77", [])] }) });
+    await user.click(await screen.findByText("1 address is waiting for this router"));
+    expect((await screen.findByText(/no router that has been read since knows who/)).textContent).toContain("It becomes a device without a MAC address after a day.");
+    expect(screen.queryByText(/Once it answers/)).toBeNull();
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(expect.arrayContaining(["Address", "Since", "A device anyway on"]));
+    expect(screen.queryByRole("columnheader", { name: "Waiting for" })).toBeNull();
+  });
+
+  test("aren't mentioned if there are none", async () => {
+    renderSearch("/device/dev_sw_office/network", { waiting: async () => ({ total: 0, ranges: [], routers: [], addresses: [] }) });
+    await screen.findByRole("heading", { name: "Its ports" });
+    expect(screen.queryByText(/waiting for/)).toBeNull();
+  });
+});
+
+test("the timeline says how a device moved", async () => {
+  const [a, b] = ["sw-1", "sw-2"].map((name, i) => ({ device: { id: `d${i}`, name }, port: `Gi${i}` })) as [{ device: { id: string; name: string }; port: string }, { device: { id: string; name: string }; port: string }];
+  const at = new Date();
+  const entries: TimelineEntry[] = [
+    { at, kind: "moved", move: { from: a, fromVlan: 1, to: b, toVlan: 30, roamed: false } },
+    { at, kind: "moved", move: { from: a, to: b, roamed: true } },
+    { at, kind: "moved", move: { to: b, roamed: false } },
+    { at, kind: "vlan_changed", move: { from: b, fromVlan: 1, to: b, toVlan: 30, roamed: false } },
+    { at, kind: "new_on_port", move: { to: b, toVlan: 30, roamed: false } },
+  ];
+  renderSearch("/device/dev_02/timeline", { timeline: async () => ({ entries }) });
+  await screen.findAllByText(/Moved from/);
+  expect([...document.querySelectorAll(".log__what")].map((s) => s.textContent)).toEqual([
+    "Moved from Gi0 of sw-1 to Gi1 of sw-2, in VLAN 30",
+    "Moved from Gi0 of sw-1 to Gi1 of sw-2, most likely from one access point to another",
+    "Was plugged into Gi1 of sw-2",
+    "Changed from VLAN 1 to VLAN 30 on Gi1 of sw-2",
+    "Showed up for the first time on Gi1 of sw-2, in VLAN 30",
+  ]);
+});
+
+test("ports go together by the start of their names", () => {
+  expect(groups(["Gi1/0/1", "Gi1/0/2", "Gi2/0/1", "mgmt"].map((n) => port(n))).map(([prefix, ports]) => [prefix, ports.length])).toEqual([["Gi1/0/", 2], ["Gi2/0/", 1], ["", 1]]);
+});
+
+describe("an access point", () => {
+  const minutes = (n: number) => new Date(Date.now() - n * 60_000);
+  const at = { device: { id: "sw", name: "sw-1" }, port: "0/2" };
+  const one = (name: string, more: Partial<ConnectedDevice> = {}): ConnectedDevice => ({ device: { id: name, name }, mac: "02:00:5e:00:53:01", vlan: 50, vlanName: "guests", at, onRadio: false, since: minutes(70), lastSeen: minutes(3), ...more });
+  const show = async (path: string, more: Partial<Connected>, locations: Location[] = []) => {
+    const device = await createSampleApi().device("dev_02");
+    const connected: Connected = { places: [{ at, read: minutes(3), own: false, others: [] }], now: [], nowCount: 0, lately: [], latelyCount: 0, ...more };
+    return renderSearch(`/device/dev_02${path}`, { device: async () => ({ ...device, accessPoint: true, locations }), connected: async () => connected });
+  };
+
+  test("lists who's connected through it, and who was, with where they went", async () => {
+    await show("/network", {
+      now: [one("phone"), one("", { device: { id: "", name: "" }, mac: "02:00:5e:00:53:02", vlan: undefined, vlanName: "" })], nowCount: 2,
+      lately: [
+        one("tablet", { mac: "02:00:5e:00:53:03", lastSeen: minutes(120), nowAt: { ...at, port: "0/5" }, nowBehind: { device: { id: "east", name: "ap-east" }, silent: true, accessPoint: true } }),
+        one("laptop", { mac: "02:00:5e:00:53:04", lastSeen: minutes(180), nowAt: { ...at, port: "0/7" } }), one("watch", { mac: "02:00:5e:00:53:05", lastSeen: minutes(200) }),
+      ], latelyCount: 3,
+    });
+    const now = (await screen.findByRole("heading", { name: "2 devices connected through it" })).closest("section")!;
+    expect(now.textContent).toMatch(/On port 0\/2 of sw-1, read 3 minutes ago\. A device stays in the switch's table for some minutes after it has left\. The switch can't tell Wi-Fi from a cable\./);
+    const [, phone, unknown] = within(now).getAllByRole("row");
+    expect(phone!.textContent).toMatch(/^phone50 guests02:00:5e:00:53:01/);
+    expect(unknown!.textContent).toMatch(/^Not in the inventory yetNot known02:00:5e:00:53:02/);
+    const lately = screen.getByRole("table", { name: "Connected through it in the last 7 days" });
+    expect(within(lately).getAllByRole("row").slice(1).map((r) => r.lastChild!.textContent)).toEqual(["Through ap-east", "On 0/7 of sw-1", "On no port that anybody reads"]);
+    expect(screen.queryByText(/aren't listed/)).toBeNull();
+  });
+
+  test("says how many aren't listed, and finds them", async () => {
+    await show("/network", { now: [one("phone")], nowCount: 501 });
+    expect((await screen.findByText(/500 more aren't listed/)).textContent).toContain("Find all of them");
+    expect(screen.getByRole("link", { name: "Find all of them" }).getAttribute("href")).toBe("/?q=switch%3Asw+switch.port%3A0%2F2");
+  });
+
+  test("has them in its own table, or others behind it", async () => {
+    await show("/network", { places: [{ at, read: minutes(1), own: true, others: [] }], now: [one("phone", { onRadio: true })], nowCount: 1 });
+    const now = (await screen.findByRole("heading", { name: "1 device connected through it" })).closest("section")!;
+    expect(now.textContent).toContain("The access point has them in its own table, read 1 minute ago. A device stays in that table");
+    expect(now.textContent).toContain(", on Wi-Fi");
+    expect(now.textContent).not.toContain("can't tell");
+    cleanup();
+    await show("/network", { places: [{ at, read: minutes(1), own: false, others: [{ id: "b", name: "ap-barn" }] }], now: [one("phone")], nowCount: 1 });
+    expect((await screen.findByText(/^On port/)).textContent).toContain("ap-barn is on that port too, so some of these can be connected to that one.");
+    cleanup();
+    await show("/network", { now: [one("phone", { wifiNames: ["Guests", "Lab"] }), one("desk", { vlan: 10, wifiNames: ["Staff"] }), one("printer", { vlan: 7 })], nowCount: 3 });
+    expect((await screen.findByText(/^On port/)).textContent).toMatch(/By the names that somebody entered, the Wi-Fi is Staff in VLAN 10, Guests and Lab in VLAN 50\.$/);
+  });
+
+  test("says that nobody knows, if no switch hears it or it's behind another one", async () => {
+    await show("/network", { places: [] });
+    await screen.findByRole("heading", { name: "Nobody knows who's connected through it" });
+    cleanup();
+    await show("", { places: [] });
+    expect((await screen.findByRole("heading", { name: "Connected through it" })).closest("section")!.textContent).toBe("Connected through itNobody knowsNo switch that's read hears it");
+    cleanup();
+    const { locations } = await createSampleApi().device("dev_02");
+    await show("/network", { places: [] }, [{ ...locations[0]!, behind: { device: { id: "ap", name: "ap-hall" }, silent: true, accessPoint: true } }]);
+    expect((await screen.findByRole("heading", { name: "Its devices show up on another access point" })).closest("section")!.textContent).toContain("connected through ap-hall");
+  });
+
+  test("says in short how many there are, on its first page", async () => {
+    await show("", { now: [one("phone")], nowCount: 1, latelyCount: 4 });
+    const short = (await screen.findByRole("heading", { name: "Connected through it" })).closest("section")!;
+    expect(short.textContent).toBe("Connected through it1 deviceRead 3 minutes ago, and 4 more devices in the last 7 days");
+    expect(within(short).getByRole("link", { name: "1 device" }).getAttribute("href")).toBe("/device/dev_02/network");
+  });
+
+  test("the sample's have the devices that roam", async () => {
+    const sample = createSampleApi();
+    const [lobby, east] = await Promise.all(["ap-lobby", "ap-east"].map(async (name) => (await sample.search({ query: `hostname:${name}`, page: 1, pageSize: 1, facets: [] })).hits[0]!));
+    expect(await sample.connected(lobby!.id)).toMatchObject({ nowCount: 13 });
+    expect((await sample.connected(east!.id)).lately[0]!.nowBehind!.device.name).toBe("ap-lobby");
+    expect((await sample.count({ query: "ap:ap-lobby visitor:true,false", facets: [{ filter: "ap", size: 5 }] })).facets[0]!.buckets).toEqual([{ value: "ap-lobby", devices: 13 }]);
+  });
+});

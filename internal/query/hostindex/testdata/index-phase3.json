@@ -1,0 +1,402 @@
+{
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "all": {"analyzer": "words", "norms": false, "type": "text"},
+      "arrived_at": {"type": "date"},
+      "bindings": {
+        "properties": {
+          "aspace": {
+            "properties": {
+              "id": {"ignore_above": 1024, "normalizer": "lowercase", "type": "keyword"},
+              "name": {
+                "copy_to": "all",
+                "doc_values": false,
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "ignore_above": 1024,
+                "normalizer": "lowercase",
+                "type": "keyword"
+              }
+            }
+          },
+          "ip": {"type": "ip"},
+          "state": {"type": "keyword"}
+        },
+        "type": "nested"
+      },
+      "dhcp": {
+        "properties": {
+          "fingerprint": {"copy_to": "all", "ignore_above": 1024, "type": "keyword"},
+          "hostname": {
+            "analyzer": "domains",
+            "copy_to": "all",
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "label": {
+                "analyzer": "first_label",
+                "norms": false,
+                "search_analyzer": "whole",
+                "type": "text"
+              },
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "norms": false,
+            "search_analyzer": "whole",
+            "type": "text"
+          },
+          "vendor_class": {
+            "analyzer": "words",
+            "copy_to": "all",
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "norms": false,
+            "type": "text"
+          }
+        }
+      },
+      "eye": {
+        "properties": {
+          "id": {"ignore_above": 1024, "normalizer": "lowercase", "type": "keyword"},
+          "name": {
+            "copy_to": "all",
+            "doc_values": false,
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "ignore_above": 1024,
+            "normalizer": "lowercase",
+            "type": "keyword"
+          }
+        }
+      },
+      "first_seen": {"type": "date"},
+      "has_ipv6": {"type": "boolean"},
+      "hostname": {
+        "analyzer": "domains",
+        "copy_to": "all",
+        "fields": {
+          "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+          "inside": {
+            "analyzer": "inside",
+            "index_options": "docs",
+            "norms": false,
+            "search_analyzer": "whole",
+            "type": "text"
+          },
+          "label": {"analyzer": "first_label", "norms": false, "search_analyzer": "whole", "type": "text"},
+          "raw": {"ignore_above": 256, "index": false, "type": "keyword"},
+          "starts": {"analyzer": "starts", "norms": false, "search_analyzer": "starts_asked", "type": "text"},
+          "words": {"analyzer": "called", "norms": false, "type": "text"}
+        },
+        "norms": false,
+        "search_analyzer": "whole",
+        "type": "text"
+      },
+      "last_seen": {"type": "date"},
+      "mac": {
+        "copy_to": "all",
+        "fields": {"part": {"analyzer": "mac_ends", "index_options": "docs", "norms": false, "type": "text"}},
+        "ignore_above": 1024,
+        "type": "keyword"
+      },
+      "note": {"analyzer": "words", "norms": false, "type": "text"},
+      "org_id": {"type": "keyword"},
+      "probable_vendor": {
+        "analyzer": "words",
+        "copy_to": "all",
+        "fields": {
+          "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+          "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+        },
+        "norms": false,
+        "type": "text"
+      },
+      "randomized": {"type": "boolean"},
+      "rule_tags": {"copy_to": ["tag", "all"], "doc_values": false, "index": false, "type": "keyword"},
+      "services": {
+        "properties": {
+          "data": {
+            "analyzer": "words",
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "norms": false,
+            "type": "text"
+          },
+          "mdns": {
+            "properties": {
+              "name": {
+                "analyzer": "words",
+                "copy_to": "all",
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "norms": false,
+                "type": "text"
+              },
+              "service": {
+                "copy_to": "all",
+                "doc_values": false,
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "ignore_above": 1024,
+                "normalizer": "lowercase",
+                "type": "keyword"
+              }
+            }
+          },
+          "netbios": {
+            "properties": {
+              "name": {
+                "copy_to": "all",
+                "doc_values": false,
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "ignore_above": 1024,
+                "normalizer": "lowercase",
+                "type": "keyword"
+              },
+              "workgroup": {
+                "copy_to": "all",
+                "doc_values": false,
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "ignore_above": 1024,
+                "normalizer": "lowercase",
+                "type": "keyword"
+              }
+            }
+          },
+          "port": {"type": "integer"},
+          "protocol": {
+            "copy_to": "all",
+            "doc_values": false,
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "ignore_above": 1024,
+            "normalizer": "lowercase",
+            "type": "keyword"
+          },
+          "source": {"type": "keyword"},
+          "transport": {"type": "keyword"},
+          "upnp": {
+            "properties": {
+              "location": {
+                "analyzer": "words",
+                "copy_to": "all",
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "norms": false,
+                "type": "text"
+              },
+              "nt": {
+                "analyzer": "words",
+                "copy_to": "all",
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "norms": false,
+                "type": "text"
+              },
+              "server": {
+                "analyzer": "words",
+                "copy_to": "all",
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "norms": false,
+                "type": "text"
+              },
+              "usn": {
+                "analyzer": "words",
+                "copy_to": "all",
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "norms": false,
+                "type": "text"
+              }
+            }
+          }
+        },
+        "type": "nested"
+      },
+      "site": {
+        "properties": {
+          "id": {"ignore_above": 1024, "normalizer": "lowercase", "type": "keyword"},
+          "name": {
+            "copy_to": "all",
+            "doc_values": false,
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "ignore_above": 1024,
+            "normalizer": "lowercase",
+            "type": "keyword"
+          }
+        }
+      },
+      "status": {"type": "keyword"},
+      "tag": {
+        "copy_to": ["all", "tag_words"],
+        "doc_values": false,
+        "fields": {
+          "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+          "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+        },
+        "ignore_above": 1024,
+        "normalizer": "lowercase",
+        "type": "keyword"
+      },
+      "tag_words": {"analyzer": "words", "norms": false, "type": "text"},
+      "vendor": {
+        "analyzer": "words",
+        "copy_to": "all",
+        "fields": {
+          "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+          "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+        },
+        "norms": false,
+        "type": "text"
+      },
+      "visitor": {"type": "boolean"}
+    }
+  },
+  "settings": {
+    "analysis": {
+      "analyzer": {
+        "called": {
+          "char_filter": ["home_domains", "separators"],
+          "filter": ["lowercase"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "domains": {
+          "char_filter": ["final_dots"],
+          "filter": ["most_labels", "dns_length", "lowercase"],
+          "tokenizer": "domains",
+          "type": "custom"
+        },
+        "first_label": {"filter": ["dns_length", "lowercase"], "tokenizer": "first_label", "type": "custom"},
+        "inside": {
+          "char_filter": ["any_domain", "separators"],
+          "filter": ["lowercase", "reverse", "beginnings", "reverse"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "mac_ends": {"filter": ["lowercase"], "tokenizer": "mac_ends", "type": "custom"},
+        "starts": {
+          "char_filter": ["any_domain", "separators"],
+          "filter": ["split_and_keep", "flatten_graph", "lowercase"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "starts_asked": {
+          "char_filter": ["separators"],
+          "filter": ["split", "lowercase"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "whole": {"filter": ["lowercase"], "tokenizer": "keyword", "type": "custom"},
+        "words": {
+          "char_filter": ["separators"],
+          "filter": ["lowercase"],
+          "tokenizer": "standard",
+          "type": "custom"
+        }
+      },
+      "char_filter": {
+        "any_domain": {"pattern": "^([^\\s.]+)\\.\\S*$", "replacement": "$1", "type": "pattern_replace"},
+        "final_dots": {"pattern": "(?<!\\.)\\.+$", "replacement": "", "type": "pattern_replace"},
+        "home_domains": {
+          "pattern": "(?i)(?<=.)\\.(local|localdomain|lan|home|internal|home\\.arpa)\\.?$",
+          "replacement": "",
+          "type": "pattern_replace"
+        },
+        "separators": {"pattern": "[^\\p{L}\\p{Nd}\\p{M}]+", "replacement": " ", "type": "pattern_replace"}
+      },
+      "filter": {
+        "beginnings": {"max_gram": 64, "min_gram": 3, "type": "edge_ngram"},
+        "dns_length": {"max": 255, "min": 1, "type": "length"},
+        "most_labels": {"max_token_count": 128, "type": "limit"},
+        "split": {"preserve_original": false, "type": "word_delimiter_graph"},
+        "split_and_keep": {"preserve_original": true, "type": "word_delimiter_graph"}
+      },
+      "normalizer": {"lowercase": {"filter": ["lowercase"], "type": "custom"}},
+      "tokenizer": {
+        "domains": {"delimiter": ".", "reverse": true, "type": "path_hierarchy"},
+        "first_label": {"group": 1, "pattern": "^([^.]+)", "type": "pattern"},
+        "mac_ends": {"delimiter": ":", "reverse": true, "type": "path_hierarchy"}
+      }
+    },
+    "index.mapping.nested_objects.limit": 10000,
+    "index.max_inner_result_window": 4000
+  }
+}

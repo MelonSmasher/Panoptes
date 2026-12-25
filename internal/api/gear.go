@@ -1,0 +1,577 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/classify/devices"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+)
+
+// maxGear is how many switches, routers and access points of one network are listed.
+const maxGear = 2000
+
+// gearTypes are the types of devices that know something about others, and what they're called here.
+var gearTypes = map[string]string{
+	"switch": "switch", "router": "router", "WAP": "access point", "firewall": "firewall", "broadband router": "router", "bridge": "bridge", "load balancer": "load balancer",
+}
+
+// gearKinds are the same for what a device says of itself over LLDP or CDP, with what says most first.
+var gearKinds = []struct{ capability, kind string }{{"router", "router"}, {"wlan_access_point", "access point"}, {"bridge", "switch"}}
+
+// lookedFor is an SQL condition: a device that's read because of a management network, and isn't where it was. Something
+// else is there, or it has been silent for a while and an eye sees its MAC address somewhere else. So it isn't in the list
+// at its old address, and wherever it is now, it's something that nobody reads yet.
+func lookedFor(d, now string) string {
+	return `(` + d + `.displaced_at IS NOT NULL OR ` + d + `.by_network AND ` + d + `.out_of_service_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM infrastructure_state st WHERE st.org_id = ` + d + `.org_id AND st.infrastructure_device_id = ` + d + `.infrastructure_device_id AND st.answered_at > ` + now + `::timestamptz - interval '20 minutes')
+		AND EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = ` + d + `.org_id AND lb.device_id = ` + d + `.device_id AND lb.closed_at IS NULL AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip <> ` + d + `.address)
+		AND NOT EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = ` + d + `.org_id AND lb.device_id = ` + d + `.device_id AND lb.closed_at IS NULL AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip = ` + d + `.address))`
+}
+
+// find is a device in a management network that something says is gear.
+type find struct {
+	*apiv1.Gear
+	at []netip.Addr
+	// strong says that the network itself says so, and not only its maker or a person.
+	strong bool
+	// mac is who has its address, if that's known, and answers are what it has said to the question for its engine.
+	mac     string
+	answers []engineAnswer
+	// What follows from all that, for whoever tries it: where, by which eyes, the first one first, and with which login.
+	// Without a login, there's nothing to try now.
+	target  engineAnswer
+	login   string
+	pressed bool
+	// For what has a record: where that says it's read, and why its login is kept back, if it is.
+	readAt   netip.Addr
+	withheld mayuse.Reason
+	// despite are its excluded addresses, which somebody sees who ticks it now.
+	despite []netip.Addr
+	// byHand is for what an administrator has set by hand: when somebody has pressed to have it handed over to the network, or
+	// zero, and which port it's read on. nil: the network looks after it. handOver says that login is tried for that.
+	byHand   *byHand
+	handOver bool
+	// home says that a device was read here, and is looked at anew, because it isn't clear whether it's still the same.
+	home bool
+	// engineOf is the device that has signed with the engine ID that answers here, if no eye sees who that is. Engine IDs
+	// come along with a configuration, and nobody has signed this, so it only puts it into the list.
+	engineOf *engineOwner
+	// open says that something has signed at its address, and it isn't settled which device that is. That stays so until
+	// somebody says it, or something signs there that says it, also if another MAC address is seen there meanwhile.
+	open bool
+	// trace is the device that's read elsewhere whose MAC address was seen here. nil: none's.
+	trace *trace
+}
+
+type byHand struct {
+	pressed time.Time
+	port    int
+	version string // v2c or v3
+	login   string // the login that it's read with, or "" if it has credentials of its own
+}
+
+// trace says that an eye has seen a MAC address of a device that's read at an address that isn't its own, by its own
+// word. Nothing says more surely that gear is there, and it can be that one, which has moved. But anybody can show a MAC
+// address. So it's a mark and nothing more: only what a device lists itself, over a session that's signed, makes an
+// address its own, and only its hardware makes something that device.
+type trace struct {
+	id, name, mac string
+	// alive says that the device still answers at its own address.
+	alive bool
+	at    time.Time
+}
+
+// traces are the MAC addresses of known devices that eyes have seen at addresses in a network that aren't theirs.
+func (n *gearNetwork) traces(ctx context.Context, tx pgx.Tx, orgID string) (map[netip.Addr]*trace, error) {
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (k.ip) k.ip, k.mac::text, k.infrastructure_device_id, k.name, k.alive, k.last_at FROM (`+inventory.Traces("$2::text", "$3::cidr", "$4::timestamptz")+`) k
+		ORDER BY k.ip, k.last_at DESC, k.alive, k.infrastructure_device_id COLLATE "C"`, orgID, n.space, n.cidr, n.now)
+	all := map[netip.Addr]*trace{}
+	var ip netip.Addr
+	var t trace
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &t.mac, &t.id, &t.name, &t.alive, &t.at}, func() error {
+		is := t
+		all[ip.Unmap()] = &is
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading where the MAC addresses of gear were seen: %w", err)
+	}
+	return all, nil
+}
+
+// engineAnswer is what an eye got when it asked an address for its SNMPv3 engine. Nobody has signed it.
+type engineAnswer struct {
+	ip           netip.Addr
+	eye, eyeName string
+	engine       []byte
+	boots        int64
+	started, at  time.Time
+	attached     bool // the eye's host is in its network
+	reads        int  // how many devices the eye reads
+}
+
+// bothAnswer says that a person has made two devices one, and both answer.
+func bothAnswer(name string) (why, help string) {
+	return "somebody has said that this is " + name + ", and both answer", "if they're two after all, undo that on the page of " + name + " in the inventory"
+}
+
+// ListGear implements the service.
+func (s infrastructureService) ListGear(ctx context.Context, req *connect.Request[apiv1.ListGearRequest]) (*connect.Response[apiv1.ListGearResponse], error) {
+	orgID, resp := caller(ctx).orgID, &apiv1.ListGearResponse{}
+	// One moment for all of it, or a device that's being added could be in it twice.
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		m, err := getManagementNetwork(ctx, tx, orgID, req.Msg.GetManagementNetworkId())
+		if err != nil {
+			return err
+		}
+		resp, err = s.gearList(ctx, tx, orgID, m)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// gearList is what ListGear answers.
+func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork) (*apiv1.ListGearResponse, error) {
+	n, err := s.loadGearNetwork(ctx, tx, orgID, m, &gearRound{})
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.gearIn(ctx, tx, orgID, n)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListGearResponse{NetworkRevision: n.revision(), CanRead: true, GoesOn: &apiv1.ListGearResponse_GoesOn{Since: m.GetReadsByItselfSince(), Eyes: m.GetEyes()}}
+	for _, l := range n.logins {
+		if l.v3 {
+			resp.GoesOn.Logins = append(resp.GoesOn.Logins, &apiv1.Named{Id: l.id, Name: l.name})
+			if l.short {
+				resp.ShortLogins = append(resp.ShortLogins, &apiv1.Named{Id: l.id, Name: l.name})
+			}
+		}
+		if l.paused(s.now()) {
+			resp.Paused = append(resp.Paused, &apiv1.ListGearResponse_PausedLogin{Login: &apiv1.Named{Id: l.id, Name: l.name}, Since: timestamp(&l.pausedSince), Until: timestamp(&l.pausedUntil), RefusedBy: l.refusedBy})
+		}
+	}
+	switch {
+	case !s.cfg.ReadsGear:
+		resp.CanRead, resp.CannotRead = false, gearIsOnlyListed
+	case len(resp.GetGoesOn().GetLogins()) == 0:
+		resp.CanRead, resp.CannotRead = false, "none of the network's logins is for SNMPv3, and gear with SNMPv2c can't be read from here yet"
+	}
+	for _, f := range list {
+		if !resp.GetCanRead() {
+			if s.cfg.ReadsGear && f.GetHandOverKey() != "" {
+				f.HandOverProblem = "none of the network's logins is for SNMPv3, and only that can take it over"
+			}
+			f.Key, f.Ticked, f.HandOverKey = "", false, ""
+		}
+		resp.Gear = append(resp.Gear, f.Gear)
+	}
+	if n := len(resp.GetGear()); n > maxGear {
+		resp.Gear, resp.More = resp.GetGear()[:maxGear], uint32(n-maxGear) //nolint:gosec // a /16 at most
+	}
+	return resp, nil
+}
+
+// gearIn finds the gear in a management network, by address.
+func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID string, n *gearNetwork) ([]*find, error) {
+	m, round := n.ManagementNetwork, n.round
+	cidr, err := netip.ParsePrefix(m.GetSettings().GetCidr())
+	if err != nil {
+		return nil, fmt.Errorf("reading a management network: %w", err)
+	}
+	space := m.GetSettings().GetAddressSpaceId()
+	finds := map[string]*find{} // by device, or by address if that isn't in the inventory
+	byAddress := map[netip.Addr]*find{}
+	add := func(key string, ip netip.Addr) *find {
+		f := finds[key]
+		if f == nil {
+			f = &find{Gear: &apiv1.Gear{}}
+			finds[key] = f
+		}
+		if !slices.Contains(f.at, ip) {
+			f.at = append(f.at, ip)
+		}
+		byAddress[ip] = f
+		return f
+	}
+
+	// What's read, or was.
+	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, coalesce(d.device_id, ''), d.out_of_service_at IS NOT NULL, coalesce((SELECT s.withheld FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND d.by_network), ''),
+			NOT d.by_network AND d.poller_eye_id IS NOT NULL, coalesce(d.hand_over_at, 'epoch'), coalesce((SELECT s.port FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), 0),
+			coalesce((SELECT s.version FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
+			coalesce((SELECT s.login_id FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), '')
+		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND d.address <<= $3::cidr ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now())
+	var id, name, device string
+	var ip netip.Addr
+	var out, manual bool
+	var withheld mayuse.Reason
+	var hand byHand
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &ip, &device, &out, &withheld, &manual, &hand.pressed, &hand.port, &hand.version, &hand.login}, func() error {
+		ip = ip.Unmap()
+		if out && byAddress[ip] != nil {
+			return nil // another one is there now
+		}
+		f := add(or(device, ip.String()), ip)
+		f.Record, f.Name, f.State = &apiv1.Named{Id: id, Name: name}, name, apiv1.GearState_GEAR_STATE_READ
+		f.readAt, f.withheld = ip, withheld
+		if manual {
+			is := hand
+			f.byHand = &is
+		}
+		if out {
+			f.State = apiv1.GearState_GEAR_STATE_OUT_OF_SERVICE
+		}
+		if device != "" {
+			f.Device = &apiv1.Named{Id: device, Name: name}
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading which gear is known: %w", err)
+	}
+
+	traces, err := n.traces(ctx, tx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	// Which of those that have an address here are read, and where. It's a query of its own: with all of it in one, the
+	// database takes minutes for a few hundred devices.
+	type recordAt struct {
+		id, name         string
+		away, own, alive bool
+	}
+	records := map[netip.Addr]recordAt{}
+	rows, _ = tx.Query(ctx, `SELECT b.ip, x.infrastructure_device_id, x.name, `+lookedFor("x", "$4")+` AS away, `+inventory.Owns("x", "b.address_space_id", "b.ip", "$4")+`, `+inventory.AnswersNow("x", "$4")+`
+		FROM infrastructure_devices x JOIN bindings b ON b.org_id = x.org_id AND b.device_id = x.device_id AND b.closed_at IS NULL
+		WHERE x.org_id = $1 AND x.out_of_service_at IS NULL AND b.address_space_id = $2 AND b.ip <<= $3::cidr ORDER BY b.ip, away DESC, x.infrastructure_device_id COLLATE "C"`, orgID, space, cidr, s.now())
+	var at recordAt
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &at.id, &at.name, &at.away, &at.own, &at.alive}, func() error { records[ip.Unmap()] = at; return nil }); err != nil {
+		return nil, fmt.Errorf("reading which gear has an address here: %w", err)
+	}
+
+	// Of which type everything is that has an address here, by device. This is one more query of its own, for the same reason.
+	type typed struct {
+		typ    string
+		chosen bool
+	}
+	types := map[string]typed{}
+	rows, _ = tx.Query(ctx, `SELECT t.device_id, coalesce(t.type, ''), coalesce(t.chosen, false) FROM device_types_now t
+		WHERE t.org_id = $1 AND t.device_id = ANY (ARRAY(SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip <<= $3::cidr AND b.closed_at IS NULL AND b.device_id IS NOT NULL))`, orgID, space, cidr)
+	var kindOf typed
+	if _, err := pgx.ForEachRow(rows, []any{&device, &kindOf.typ, &kindOf.chosen}, func() error { types[device] = kindOf; return nil }); err != nil {
+		return nil, fmt.Errorf("reading of which type gear is: %w", err)
+	}
+
+	// What the inventory says about who is there.
+	rows, _ = tx.Query(ctx, `SELECT b.ip, d.device_id, coalesce(`+calledName+`, ''), coalesce(b.mac::text, ''), b.last_observed, dt.device_id IS NOT NULL, dt.network_type
+		FROM bindings b JOIN devices d USING (org_id, device_id) LEFT JOIN device_types dt ON dt.org_id = d.org_id AND dt.device_id = d.device_id
+		WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip <<= $3::cidr AND b.closed_at IS NULL ORDER BY b.ip`, orgID, space, cidr)
+	type there struct {
+		device, name, mac, maker string
+		seen                     time.Time
+	}
+	who := map[netip.Addr]there{}
+	var mac string
+	var netType *string
+	var seen time.Time
+	var hasType bool
+	type pendingNetCheck struct {
+		ip         netip.Addr
+		device     string
+		recordID   string
+		recordName string
+	}
+	var recheck []pendingNetCheck
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &device, &name, &mac, &seen, &hasType, &netType}, func() error {
+		ip = ip.Unmap()
+		r, typ, chosen := records[ip], types[device].typ, types[device].chosen
+		id, record := r.id, r.name
+		if _, err := netip.ParseAddr(name); err == nil || name == mac {
+			name = "" // it has none, so it goes by that. It may say one itself, see below
+		}
+		maker := gearMaker(mac)
+		if id != "" && !r.own {
+			// It has the MAC address of a device that's read elsewhere, and that one doesn't say that it's here.
+			if t := traces[ip]; t == nil || t.at.Before(seen) {
+				traces[ip] = &trace{id: id, name: record, mac: mac, alive: r.alive, at: seen}
+			}
+			return nil
+		}
+		if r.away {
+			id = "" // it's nowhere at the moment, so it can be read here as something new
+		}
+		if t := traces[ip]; t != nil && t.mac != mac && t.at.Add(time.Hour).Before(seen) {
+			delete(traces, ip) // whoever has been seen there since is somebody else. It's known to the hour
+		}
+		who[ip] = there{device, name, mac, maker, seen}
+		var netKind string
+		if netType != nil {
+			netKind = gearTypes[*netType]
+		} else if hasType {
+			// Pre-upgrade row with no stored network_type yet: recompute without user names/facts after closing rows.
+			recheck = append(recheck, pendingNetCheck{ip: ip, device: device, recordID: id, recordName: record})
+		}
+		kind := or(gearTypes[typ], netKind)
+		if kind == "" && maker == "" && byAddress[ip] == nil && finds[device] == nil {
+			return nil
+		}
+		f := byAddress[ip]
+		if f == nil {
+			f = add(device, ip)
+		}
+		if id != "" && f.Record == nil { // it's read at an address somewhere else
+			f.Record, f.Name, f.State = &apiv1.Named{Id: id, Name: record}, record, apiv1.GearState_GEAR_STATE_READ
+		}
+		if kind != "" {
+			f.Kind = kind
+			if netKind != "" {
+				f.marked(apiv1.GearMark_GEAR_MARK_CLASSIFIED)
+			}
+			if chosen && gearTypes[typ] != "" {
+				f.marked(apiv1.GearMark_GEAR_MARK_CHOSEN)
+			}
+		}
+		if maker != "" {
+			f.marked(apiv1.GearMark_GEAR_MARK_MAC_MAKER)
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("looking for gear in the inventory: %w", err)
+	}
+	checked := map[string]string{}
+	for _, p := range recheck {
+		nt, ok := checked[p.device]
+		if !ok {
+			var err error
+			nt, err = devices.NetworkType(ctx, tx, identity.OrgID(orgID), identity.DeviceID(p.device), s.now())
+			if err != nil {
+				return nil, fmt.Errorf("checking network classification for %s: %w", p.device, err)
+			}
+			checked[p.device] = nt
+		}
+		if netKind := gearTypes[nt]; netKind != "" {
+			f := byAddress[p.ip]
+			if f == nil {
+				f = add(p.device, p.ip)
+			}
+			if p.recordID != "" && f.Record == nil {
+				f.Record, f.Name, f.State = &apiv1.Named{Id: p.recordID, Name: p.recordName}, p.recordName, apiv1.GearState_GEAR_STATE_READ
+			}
+			f.Kind = or(f.GetKind(), netKind)
+			f.marked(apiv1.GearMark_GEAR_MARK_CLASSIFIED)
+		}
+	}
+
+	// Where the MAC address of a device was seen that's read elsewhere.
+	for at, t := range traces {
+		if f := byAddress[at]; f != nil && f.Record != nil {
+			continue // something is read there
+		} else if f == nil {
+			f = add(at.String(), at)
+			f.trace, f.mac, f.Mac, f.LastSeenAt = t, t.mac, t.mac, timestamp(&t.at)
+		} else {
+			f.trace = t
+		}
+	}
+
+	// What says so itself, to a switch that's read or to an eye.
+	if !round.hasHeard {
+		if round.heard, _, err = s.suggestions(ctx, tx, orgID); err != nil {
+			return nil, err
+		}
+		round.hasHeard = true
+	}
+	for _, h := range round.heard {
+		at, err := netip.ParseAddr(h.GetSettings().GetAddress())
+		if err != nil || h.GetSettings().GetAddressSpaceId() != space || !cidr.Contains(at) {
+			continue // it hasn't said where it's managed, or it isn't clear in which address space that is
+		}
+		f := byAddress[at]
+		if f == nil {
+			f = add(or(who[at].device, at.String()), at)
+		}
+		f.Name = or(f.GetName(), h.GetName())
+		f.Mac = or(f.GetMac(), h.GetMac())
+		for _, k := range gearKinds {
+			if f.GetKind() == "" && slices.Contains(h.GetCapabilities(), k.capability) {
+				f.Kind = k.kind
+			}
+		}
+		f.LastSeenAt = h.GetLastSeen()
+		for _, by := range h.GetHeard() {
+			f.marked(gearMarks[by.GetProtocol()])
+		}
+	}
+
+	// Who answers over SNMPv3, and what's an address of something that's read already, by its own word.
+	answers, err := n.answers(ctx, tx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	reads := map[netip.Addr]*apiv1.Named{}
+	rows, _ = tx.Query(ctx, `SELECT DISTINCT ON (a.ip) a.ip, d.infrastructure_device_id, d.name FROM infrastructure_addresses a JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip <<= $3::cidr AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL ORDER BY a.ip, d.created_at`, orgID, space, cidr)
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &id, &name}, func() error { reads[ip.Unmap()] = &apiv1.Named{Id: id, Name: name}; return nil }); err != nil {
+		return nil, fmt.Errorf("reading which addresses gear says are its own: %w", err)
+	}
+	// It's one device with all of its addresses, whether the inventory knows them already or not.
+	for ip, is := range reads {
+		if byAddress[ip] != nil {
+			continue
+		}
+		for _, f := range finds {
+			if f.GetRecord().GetId() == is.GetId() && f.withheld != mayuse.Yes {
+				f.at, byAddress[ip] = append(f.at, ip), f
+			}
+		}
+	}
+	engines, err := round.enginesIn(ctx, tx, orgID, s.now())
+	if err != nil {
+		return nil, err
+	}
+	elsewhere := map[string]netip.Addr{} // where the engine of something answers that doesn't answer where it's read
+	for ip, list := range answers {
+		f := byAddress[ip]
+		if o, ok := engines[string(list[0].engine)]; ok && who[ip].mac == "" && reads[ip] == nil && (f == nil || f.Record == nil && f.trace == nil) && (o.space != space || o.at != ip) && !list[0].at.Before(o.since) {
+			if f == nil {
+				f = add(or(who[ip].device, ip.String()), ip)
+			}
+			f.engineOf = &o
+			if !o.alive {
+				elsewhere[o.id] = ip
+			}
+		}
+		maker := engineMaker(list[0].engine)
+		if f == nil && (maker != "" || n.isOpen(ip)) && reads[ip] == nil {
+			f = add(or(who[ip].device, ip.String()), ip)
+		}
+		if f == nil {
+			continue
+		}
+		f.answers = append(f.answers, list...)
+		if maker != "" {
+			f.marked(apiv1.GearMark_GEAR_MARK_ENGINE_MAKER)
+			f.Maker = or(f.GetMaker(), maker)
+		}
+	}
+	rows, _ = tx.Query(ctx, `SELECT address FROM infrastructure_devices WHERE org_id = $1 AND address_space_id = $2 AND address <<= $3::cidr AND by_network AND displaced_at IS NOT NULL AND other_at IS NULL AND out_of_service_at IS NULL`, orgID, space, cidr)
+	if _, err := pgx.ForEachRow(rows, []any{&ip}, func() error {
+		ip = ip.Unmap()
+		f := byAddress[ip]
+		if f == nil && len(answers[ip]) > 0 {
+			f = add(or(who[ip].device, ip.String()), ip)
+			f.answers = append(f.answers, answers[ip]...)
+		}
+		if f != nil {
+			f.home = f.Record == nil
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading what's looked at anew: %w", err)
+	}
+	for _, f := range finds {
+		if ip, ok := elsewhere[f.GetRecord().GetId()]; ok && f.readAt.IsValid() && f.byHand == nil && f.GetState() == apiv1.GearState_GEAR_STATE_READ {
+			f.Why, f.Help = "it doesn't answer, and something answers with its SNMPv3 engine ID at "+ip.String()+". It can have moved there", "if it has, tick that one in this list"
+		}
+	}
+	// The part of a split stack that answers at its address, while the other parts are looked for.
+	rows, _ = tx.Query(ctx, `SELECT split_into, name FROM infrastructure_devices WHERE org_id = $1 AND split_into IS NOT NULL AND displaced_at IS NOT NULL`, orgID)
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+		for _, f := range finds {
+			if f.GetRecord().GetId() == id {
+				f.Why = "it's a part of " + name + ", whose other parts are being looked for"
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading which stacks have split: %w", err)
+	}
+	for ip, is := range reads {
+		if f := byAddress[ip]; f != nil && f.Record == nil {
+			f.Record, f.Name, f.State = is, is.GetName(), apiv1.GearState_GEAR_STATE_READ
+		}
+	}
+
+	// What a person has made one with a device that's read, and what answers there all the same. If the device says itself
+	// that it has that address, it's just that.
+	rows, _ = tx.Query(ctx, `SELECT p.address, k.infrastructure_device_id, k.name FROM infrastructure_devices p JOIN infrastructure_devices k ON k.org_id = p.org_id AND k.infrastructure_device_id = p.same_as
+		WHERE p.org_id = $1 AND p.address_space_id = $2 AND p.address <<= $3::cidr AND p.address <> k.address AND k.poller_eye_id IS NOT NULL AND `+inventory.InService("k")+`
+			AND EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip = p.address AND a.answered_at > p.out_of_service_at AND a.answered_at > $4)
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = k.infrastructure_device_id AND a.address_space_id = $2 AND a.ip = p.address)`, orgID, space, cidr, s.now().Add(-answersCount))
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &id, &name}, func() error {
+		f := byAddress[ip.Unmap()]
+		if f == nil {
+			f = add(ip.Unmap().String(), ip.Unmap())
+		}
+		if f.Record != nil && f.GetRecord().GetId() != id {
+			return nil // it's read as something else by now
+		}
+		k := &apiv1.Named{Id: id, Name: name}
+		f.Record, f.LooksLike, f.BothAnswer, f.State = k, k, true, apiv1.GearState_GEAR_STATE_READ
+		f.Why, f.Help = bothAnswer(name)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading what somebody has made one: %w", err)
+	}
+
+	list := make([]*find, 0, len(finds))
+	for _, f := range finds {
+		slices.SortFunc(f.at, netip.Addr.Compare)
+		for _, at := range f.at {
+			f.IpAddresses = append(f.IpAddresses, at.String())
+			w := who[at]
+			f.Name, f.Mac, f.mac = or(f.GetName(), w.name), or(f.GetMac(), w.mac), or(f.mac, w.mac)
+			f.Maker = or(w.maker, f.GetMaker())
+			if w.device != "" && f.Device == nil {
+				f.Device = &apiv1.Named{Id: w.device, Name: w.name}
+			}
+			if !w.seen.IsZero() && w.seen.After(f.GetLastSeenAt().AsTime()) {
+				f.LastSeenAt = timestamp(&w.seen)
+			}
+		}
+		list = append(list, f)
+	}
+	slices.SortFunc(list, func(a, b *find) int {
+		return cmp.Or(a.at[0].Compare(b.at[0]), strings.Compare(a.GetName(), b.GetName()))
+	})
+	for _, f := range list {
+		f.strong = slices.ContainsFunc(f.Marks, networkMarked) || f.trace != nil || f.home
+		f.open = f.Record == nil && slices.ContainsFunc(f.at, n.isOpen)
+		f.strong = f.strong || f.open
+	}
+	if err := s.judgeGear(ctx, tx, orgID, n, list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// gearMarks are how somebody has said that they're a switch, by the protocol.
+var gearMarks = map[string]apiv1.GearMark{"lldp": apiv1.GearMark_GEAR_MARK_LLDP, "cdp": apiv1.GearMark_GEAR_MARK_CDP, "edp": apiv1.GearMark_GEAR_MARK_EDP}
+
+func (f *find) marked(by apiv1.GearMark) {
+	if !slices.Contains(f.Marks, by) {
+		f.Marks = append(f.Marks, by)
+		slices.Sort(f.Marks)
+	}
+}
+
+// networkMarked reports whether a mark comes from the network itself (LLDP, CDP, EDP, or automatic
+// classification), rather than an editor's manual type choice (GEAR_MARK_CHOSEN). An editor's
+// choice takes no password, so it is no reason to send an SNMP login.
+func networkMarked(m apiv1.GearMark) bool {
+	return m == apiv1.GearMark_GEAR_MARK_LLDP || m == apiv1.GearMark_GEAR_MARK_CDP || m == apiv1.GearMark_GEAR_MARK_EDP || m == apiv1.GearMark_GEAR_MARK_CLASSIFIED
+}

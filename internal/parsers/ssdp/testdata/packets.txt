@@ -1,0 +1,85 @@
+== alive.txt
+NOTIFY ALIVE
+NT "urn:schemas-upnp-org:device:MediaRenderer:1"
+USN "uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1"
+SERVER "ExampleOS/1.0 UPnP/1.1 ExamplePlayer/2.0"
+LOCATION "http://192.0.2.40:49152/description.xml"
+max-age 1800
+address: 192.0.2.40
+  | MediaRenderer
+  | Type: urn:schemas-upnp-org:device:MediaRenderer:1
+  | USN: uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1
+  | Server: ExampleOS/1.0 UPnP/1.1 ExamplePlayer/2.0
+  | Description: /description.xml
+
+== byebye.txt
+NOTIFY BYEBYE
+NT "urn:schemas-upnp-org:device:MediaRenderer:1"
+USN "uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1"
+  | MediaRenderer
+  | Type: urn:schemas-upnp-org:device:MediaRenderer:1
+  | USN: uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1
+
+== no_subtype.txt
+error: ssdp: a NOTIFY without an NTS header
+
+== not_found.txt
+error: ssdp: a response that isn't a success
+
+== reflected.txt
+NOTIFY ALIVE
+NT "upnp:rootdevice"
+USN "uuid:00000000-0000-4000-8000-000000000003::upnp:rootdevice"
+SERVER "ExampleOS/3.1 UPnP/1.0 ExampleNAS/7"
+LOCATION "http://198.51.100.7:5000/ssdp/desc.xml?if=eth0"
+max-age 100
+address: 198.51.100.7
+relayed: 198.51.100.7
+  | Type: upnp:rootdevice
+  | USN: uuid:00000000-0000-4000-8000-000000000003::upnp:rootdevice
+  | Server: ExampleOS/3.1 UPnP/1.0 ExampleNAS/7
+  | Description: /ssdp/desc.xml
+
+== response.txt
+SEARCH_RESPONSE
+ST "urn:schemas-upnp-org:device:MediaRenderer:1"
+USN "uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1"
+SERVER "ExampleOS/1.0 UPnP/1.1 ExamplePlayer/2.0"
+LOCATION "http://192.0.2.40:49152/description.xml"
+max-age 1800
+address: 192.0.2.40
+  | MediaRenderer
+  | Type: urn:schemas-upnp-org:device:MediaRenderer:1
+  | USN: uuid:00000000-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:MediaRenderer:1
+  | Server: ExampleOS/1.0 UPnP/1.1 ExamplePlayer/2.0
+  | Description: /description.xml
+
+== search.txt
+SEARCH
+ST "ssdp:all"
+  | Type: ssdp:all
+
+== sloppy_response.txt
+SEARCH_RESPONSE
+ST "ssdp:all"
+USN "uuid:00000000-0000-4000-8000-000000000002::urn:example-com:service:Coffee:3"
+SERVER "Caf�  1.0"
+LOCATION "http://[fe80::200:5eff:fe00:28%25eth0]/"
+max-age 120
+address: fe80::200:5eff:fe00:28
+  | Coffee
+  | Type: urn:example-com:service:Coffee:3
+  | USN: uuid:00000000-0000-4000-8000-000000000002::urn:example-com:service:Coffee:3
+  | Server: Caf�  1.0
+  | Description: /
+
+== update.txt
+NOTIFY UPDATE
+NT "upnp:rootdevice"
+USN "uuid:00000000-0000-4000-8000-000000000001::upnp:rootdevice"
+LOCATION "http://192.0.2.40:49152/description.xml"
+address: 192.0.2.40
+  | Type: upnp:rootdevice
+  | USN: uuid:00000000-0000-4000-8000-000000000001::upnp:rootdevice
+  | Description: /description.xml
+

@@ -1,0 +1,797 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"maps"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/oui"
+)
+
+const (
+	// answersCount is how long an answer to the question for an engine says that something is there. Eyes ask once a day.
+	answersCount = 50 * time.Hour
+	// longPassphrase is how many characters a passphrase needs that can't be found by trying.
+	longPassphrase = 16
+	// maxSilent is how often in a row something is tried that doesn't answer once it gets a login. After that, somebody
+	// has to press.
+	maxSilent = 3
+	// betweenTries is the least time between two tries at one address.
+	betweenTries = 5 * time.Minute
+)
+
+// gearNetwork is a management network, with what it takes to say what can be read there.
+type gearNetwork struct {
+	round *gearRound
+	*apiv1.ManagementNetwork
+	cidr   netip.Prefix
+	space  string
+	logins []gearLogin
+	plan   *plan
+	now    time.Time
+	// letIn are its eyes that an administrator has let in, and ready those of them that say where they are.
+	letIn, ready map[string]bool
+	// asked says that an eye has asked all of it who's there, and unasked are the addresses that eyes are about to ask at once
+	// for the first time. Gear that's only back, or silent, was asked before.
+	asked   bool
+	unasked map[netip.Addr]bool
+	// atOnce says that eyes ask new addresses at once, and not only with all others once a day.
+	atOnce  bool
+	choices map[string]gearChoice // by what they're about
+	tries   map[netip.Addr][]gearTry
+	// widened is when a login could last go somewhere new. Whoever has pressed for something before that hasn't seen it.
+	widened time.Time
+	// signed are the logins that each device of the inventory has signed with that's read, or was, because of a network.
+	signed  map[string][]string
+	running *runningTries
+	// excluded are the addresses that somebody has excluded by themselves, of each device by its ID, and of what has
+	// answered a first look, by where that was.
+	excluded map[string][]netip.Addr
+}
+
+// gearRound is what's the same for all networks of an organization. A round goes through all of them, and reads it once.
+type gearRound struct {
+	// excluded are the addresses that somebody has excluded by themselves, by address space, and by whose they are.
+	excluded map[string]map[string][]netip.Addr
+	plan     *plan
+	signed   map[string][]string
+	running  *runningTries
+	heard    []candidate
+	hasHeard bool
+	engines  map[string]engineOwner
+}
+
+// engineOwner is a device in service whose engine has signed, and where it's read.
+type engineOwner struct {
+	id, name, space string
+	at              netip.Addr
+	// since is when it last said which one it is, there where it's read. An answer from before that was its own, perhaps, from
+	// where it was then. alive says that it still answers.
+	since time.Time
+	alive bool
+}
+
+// enginesIn returns who has signed with each engine ID. If several have, that says nothing.
+func (e *gearRound) enginesIn(ctx context.Context, tx pgx.Tx, orgID string, now time.Time) (map[string]engineOwner, error) {
+	if e.engines != nil {
+		return e.engines, nil
+	}
+	is := map[string]engineOwner{}
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT h.engine_id, d.infrastructure_device_id, d.name, d.address_space_id, d.address,
+			coalesce((SELECT max(l.identity_at) FROM infrastructure_hardware l WHERE l.org_id = $1 AND l.infrastructure_device_id = d.infrastructure_device_id), 'epoch'), `+inventory.AnswersNow("d", "$2")+`
+		FROM infrastructure_hardware h JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+		WHERE h.org_id = $1 AND h.engine_id IS NOT NULL AND d.out_of_service_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_hardware o JOIN infrastructure_devices x USING (org_id, infrastructure_device_id) WHERE o.org_id = $1 AND o.engine_id = h.engine_id AND o.infrastructure_device_id <> h.infrastructure_device_id AND x.out_of_service_at IS NULL)`, orgID, now)
+	var engine []byte
+	var o engineOwner
+	if _, err := pgx.ForEachRow(rows, []any{&engine, &o.id, &o.name, &o.space, &o.at, &o.since, &o.alive}, func() error { o.at = o.at.Unmap(); is[string(engine)] = o; return nil }); err != nil {
+		return nil, fmt.Errorf("reading which engines have signed: %w", err)
+	}
+	e.engines = is
+	return is, nil
+}
+
+// runningTries are the tries that are being made now, in all networks.
+type runningTries struct {
+	// engines are those that are being looked at, with the last try of each.
+	engines map[string]engineTry
+	// traces are the devices that are read elsewhere, by when something with a MAC address of theirs was last tried that
+	// hasn't answered yet.
+	traces map[string]time.Time
+	// all is how many there are, and in how many in each network, without those that have answered.
+	all int
+	in  map[string]int
+}
+
+func (e *gearRound) excludedIn(ctx context.Context, tx pgx.Tx, orgID, space string) (map[string][]netip.Addr, error) {
+	if known, ok := e.excluded[space]; ok {
+		return known, nil
+	}
+	whose := map[string][]netip.Addr{}
+	rows, _ := tx.Query(ctx, `SELECT host(cidr)::inet FROM exclusions WHERE org_id = $1 AND (address_space_id IS NULL OR address_space_id = $2) AND masklen(cidr) = CASE family(cidr) WHEN 4 THEN 32 ELSE 128 END`, orgID, space)
+	excluded, err := pgx.CollectRows(rows, pgx.RowTo[netip.Addr])
+	if err != nil {
+		return nil, fmt.Errorf("reading which addresses are excluded: %w", err)
+	}
+	if len(excluded) > 0 {
+		rows, _ = tx.Query(ctx, `SELECT b.device_id, b.ip FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = ANY ($3::inet[]) AND b.device_id IS NOT NULL AND b.closed_at IS NULL
+			UNION SELECT d.device_id, a.ip FROM infrastructure_addresses a JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip = ANY ($3::inet[]) AND d.device_id IS NOT NULL
+			UNION SELECT host(t.ip), o.ip FROM gear_tries t, unnest(t.own_addresses) o (ip) WHERE t.org_id = $1 AND t.address_space_id = $2 AND t.own_addresses && $3::inet[] AND o.ip = ANY ($3::inet[]) ORDER BY 1, 2`, orgID, space, excluded)
+		var who string
+		var ip netip.Addr
+		if _, err := pgx.ForEachRow(rows, []any{&who, &ip}, func() error { whose[who] = append(whose[who], ip.Unmap()); return nil }); err != nil {
+			return nil, fmt.Errorf("reading which gear somebody has excluded: %w", err)
+		}
+	}
+	if e.excluded == nil {
+		e.excluded = map[string]map[string][]netip.Addr{}
+	}
+	e.excluded[space] = whose
+	return whose, nil
+}
+
+func (e *gearRound) planOf(ctx context.Context, tx pgx.Tx, orgID string) (_ *plan, err error) {
+	if e.plan == nil {
+		e.plan, err = loadPlan(ctx, tx, orgID)
+	}
+	return e.plan, err
+}
+
+func (e *gearRound) runningIn(ctx context.Context, tx pgx.Tx, orgID string) (*runningTries, error) {
+	if e.running != nil {
+		return e.running, nil
+	}
+	is := &runningTries{engines: map[string]engineTry{}, traces: map[string]time.Time{}, in: map[string]int{}}
+	rows, _ := tx.Query(ctx, `SELECT engine_id, ip, made_at, management_network_id, answered_at IS NOT NULL, coalesce(trace_of, '') FROM gear_tries WHERE org_id = $1 AND state = 'trying' ORDER BY made_at`, orgID)
+	var engine []byte
+	var r engineTry
+	var network, trace string
+	var hasSigned bool
+	if _, err := pgx.ForEachRow(rows, []any{&engine, &r.ip, &r.made, &network, &hasSigned, &trace}, func() error {
+		is.engines[string(engine)] = engineTry{r.ip.Unmap(), r.made}
+		if !hasSigned { // what's left to find out about one that has holds up nobody
+			is.count(network, trace, r.made)
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading what's being tried: %w", err)
+	}
+	e.running = is
+	return is, nil
+}
+
+func (r *runningTries) count(network, trace string, made time.Time) {
+	r.all++
+	r.in[network]++
+	if trace != "" {
+		r.traces[trace] = made
+	}
+}
+
+func (e *gearRound) signedIn(ctx context.Context, tx pgx.Tx, orgID string) (map[string][]string, error) {
+	if e.signed != nil {
+		return e.signed, nil
+	}
+	is := map[string][]string{}
+	rows, _ := tx.Query(ctx, `SELECT d.device_id, s.login_id FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND d.by_network AND d.device_id IS NOT NULL AND s.engine_id IS NOT NULL AND s.login_id IS NOT NULL AND s.login_copy = s.credentials AND d.out_of_service_at IS NULL`, orgID)
+	var device, login string
+	if _, err := pgx.ForEachRow(rows, []any{&device, &login}, func() error { is[device] = append(is[device], login); return nil }); err != nil {
+		return nil, fmt.Errorf("reading which gear has signed: %w", err)
+	}
+	e.signed = is
+	return is, nil
+}
+
+// excludedOf returns the addresses of a device that somebody has excluded, and that it isn't read despite of.
+func (n *gearNetwork) excludedOf(f *find, choice gearChoice) (list []netip.Addr) {
+	keys := []string{f.GetDevice().GetId()}
+	for _, ip := range f.at {
+		keys = append(keys, ip.String())
+	}
+	for _, k := range keys {
+		for _, ip := range n.excluded[k] {
+			if k != "" && !slices.Contains(list, ip) && (choice.wanted != "read" || !slices.Contains(choice.despite, ip)) {
+				list = append(list, ip)
+			}
+		}
+	}
+	slices.SortFunc(list, netip.Addr.Compare)
+	return list
+}
+
+type engineTry struct {
+	ip   netip.Addr
+	made time.Time
+}
+
+// gearLogin is a login of the network, in the order in which they're tried.
+type gearLogin struct {
+	id, name                 string
+	v3, short                bool // short: with a passphrase that can be guessed
+	entered                  time.Time
+	pausedSince, pausedUntil time.Time
+	refusedBy                uint32
+}
+
+func (l *gearLogin) paused(now time.Time) bool { return now.Before(l.pausedUntil) }
+
+// gearChoice is what somebody has said about something in the list.
+type gearChoice struct {
+	about, wanted string
+	ip            netip.Addr // where it was then
+	engine        []byte
+	asNew         bool
+	despite       []netip.Addr
+	at            time.Time
+}
+
+// gearTry is a login that was tried on something, or is now.
+type gearTry struct {
+	id, login, eye, eyeName, state, mac, why string
+	handOver                                 string // the device that it's about, if that's to be handed over
+	entered, made                            time.Time
+	ended                                    *time.Time
+	looksLike                                *apiv1.Named
+	inUse                                    bool // and that's in service, and at its address
+	signed                                   bool // it has answered with this login
+	settled                                  bool // it wasn't clear what it is, and that may have changed. See tender.settle
+}
+
+func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork, round *gearRound) (*gearNetwork, error) {
+	id := m.GetManagementNetworkId()
+	cidr, err := netip.ParsePrefix(m.GetSettings().GetCidr())
+	if err != nil {
+		return nil, fmt.Errorf("reading a management network: %w", err)
+	}
+	n := &gearNetwork{round: round, ManagementNetwork: m, cidr: cidr, now: s.now(), space: m.GetSettings().GetAddressSpaceId(), letIn: map[string]bool{}, ready: map[string]bool{}, choices: map[string]gearChoice{}, tries: map[netip.Addr][]gearTry{}, unasked: map[netip.Addr]bool{}, atOnce: s.cfg.ReadsGear}
+	if n.plan, err = round.planOf(ctx, tx, orgID); err != nil {
+		return nil, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT coalesce(widened_at, 'epoch') FROM management_networks WHERE org_id = $1 AND management_network_id = $2`, orgID, id).Scan(&n.widened); err != nil {
+		return nil, fmt.Errorf("reading when a management network was changed: %w", err)
+	}
+	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3' AND x.priv_protocol NOT IN ('', 'none'), x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.credentials
+		FROM management_network_logins l JOIN snmp_logins x USING (org_id, login_id) LEFT JOIN gear_pauses p USING (org_id, management_network_id, login_id)
+		WHERE l.org_id = $1 AND l.management_network_id = $2 ORDER BY l.place`, orgID, id)
+	if n.logins, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (l gearLogin, err error) {
+		var sealed []byte
+		if err := row.Scan(&l.id, &l.name, &l.v3, &l.entered, &l.pausedSince, &l.pausedUntil, &l.refusedBy, &sealed); err != nil {
+			return l, err
+		}
+		// If the server can't open it, it isn't sent anywhere either.
+		if c, err := s.access.OpenLogin(sealed, orgID, l.id); err == nil && l.v3 {
+			l.short = canBeGuessed(c)
+		}
+		return l, nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading the logins of a management network: %w", err)
+	}
+	rows, _ = tx.Query(ctx, `SELECT e.eye_id, EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved),
+			EXISTS (SELECT 1 FROM eye_addresses a WHERE a.org_id = $1 AND a.eye_id = e.eye_id)
+		FROM management_network_eyes e WHERE e.org_id = $1 AND e.management_network_id = $2`, orgID, id)
+	var eye string
+	var letIn, saysWhere bool
+	if _, err := pgx.ForEachRow(rows, []any{&eye, &letIn, &saysWhere}, func() error {
+		n.letIn[eye], n.ready[eye] = letIn, letIn && saysWhere
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading who could read gear: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM collection_coverage WHERE org_id = $1 AND method = 'engine_discovery' AND target = $2 AND cidr = $3 AND last_ok_started_at IS NOT NULL)`, orgID, id, cidr).Scan(&n.asked); err != nil {
+		return nil, fmt.Errorf("reading whether a network was asked: %w", err)
+	}
+	rows, _ = tx.Query(ctx, `SELECT ip FROM engine_looks WHERE org_id = $1 AND management_network_id = $2 AND kind IN ('new', 'freed') GROUP BY ip HAVING max(times) = 0`, orgID, id)
+	var unasked netip.Addr
+	if _, err := pgx.ForEachRow(rows, []any{&unasked}, func() error { n.unasked[unasked.Unmap()] = true; return nil }); err != nil {
+		return nil, fmt.Errorf("reading who's about to be asked: %w", err)
+	}
+	rows, _ = tx.Query(ctx, `SELECT about, wanted, ip, engine_id, as_new, despite, chosen_at FROM gear_choices WHERE org_id = $1 AND management_network_id = $2`, orgID, id)
+	var c gearChoice
+	if _, err := pgx.ForEachRow(rows, []any{&c.about, &c.wanted, &c.ip, &c.engine, &c.asNew, &c.despite, &c.at}, func() error { n.choices[c.about] = c; c.engine, c.despite = nil, nil; return nil }); err != nil {
+		return nil, fmt.Errorf("reading what somebody has said about gear: %w", err)
+	}
+	rows, _ = tx.Query(ctx, `SELECT t.ip, t.try_id, t.login_id, t.eye_id, e.name, t.state, coalesce(t.mac::text, ''), t.why, t.login_entered_at, t.made_at, t.ended_at, coalesce(t.hand_over, ''), d.infrastructure_device_id, d.name, coalesce(`+inventory.InService("d")+`, false), t.answered_at IS NOT NULL, t.state = 'dropped' AND t.judged_as IS NOT NULL
+		FROM gear_tries t JOIN eyes e USING (org_id, eye_id) LEFT JOIN infrastructure_devices d ON d.org_id = t.org_id AND d.infrastructure_device_id = t.looks_like
+		WHERE t.org_id = $1 AND t.management_network_id = $2 ORDER BY t.made_at DESC, t.try_id`, orgID, id)
+	var ip netip.Addr
+	var t gearTry
+	var likeID, likeName *string
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &t.id, &t.login, &t.eye, &t.eyeName, &t.state, &t.mac, &t.why, &t.entered, &t.made, &t.ended, &t.handOver, &likeID, &likeName, &t.inUse, &t.signed, &t.settled}, func() error {
+		if t.looksLike = nil; likeID != nil {
+			t.looksLike = &apiv1.Named{Id: *likeID, Name: *likeName}
+		}
+		n.tries[ip.Unmap()] = append(n.tries[ip.Unmap()], t)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading what was tried on gear: %w", err)
+	}
+	if n.running, err = round.runningIn(ctx, tx, orgID); err != nil {
+		return nil, err
+	}
+	if n.signed, err = round.signedIn(ctx, tx, orgID); err != nil {
+		return nil, err
+	}
+	if n.excluded, err = round.excludedIn(ctx, tx, orgID, n.space); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
+// revision says which network somebody has looked at: where its logins go, by whom, which credentials those are, and what
+// has been said about its gear. Otherwise somebody with an older list would undo without a word what another one has said.
+func (n *gearNetwork) revision() string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%s|%s|%s", n.GetManagementNetworkId(), n.space, n.cidr)
+	for _, l := range n.logins {
+		_, _ = fmt.Fprintf(h, "|%s %d", l.id, l.entered.UnixMicro())
+	}
+	for _, e := range n.GetSettings().GetEyeIds() {
+		_, _ = fmt.Fprintf(h, "|%s", e)
+	}
+	for _, about := range slices.Sorted(maps.Keys(n.choices)) {
+		_, _ = fmt.Fprintf(h, "|%q %s %d", about, n.choices[about].wanted, n.choices[about].at.UnixMicro())
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// answers returns who has answered in the network lately when an eye of it asked for the engine, by address: first the eye
+// that reads gear there best. It has got an answer in any case. Being attached to the network comes next, and then who
+// has the least to read.
+func (n *gearNetwork) answers(ctx context.Context, tx pgx.Tx, orgID string) (map[netip.Addr][]engineAnswer, error) {
+	rows, _ := tx.Query(ctx, `SELECT a.ip, a.eye_id, y.name, a.engine_id, a.boots, a.started_at, a.answered_at,
+			EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.eye_id = a.eye_id AND r.address_space_id = $2 AND r.kind = 'attached' AND r.cidr >>= a.ip),
+			(SELECT count(*) FROM infrastructure_devices d WHERE d.org_id = $1 AND d.poller_eye_id = a.eye_id)
+		FROM engine_answers a JOIN eyes y USING (org_id, eye_id) JOIN management_network_eyes e ON e.org_id = $1 AND e.management_network_id = $4 AND e.eye_id = a.eye_id
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip <<= $3::cidr AND a.answered_at > $5`, orgID, n.space, n.cidr, n.GetManagementNetworkId(), n.now.Add(-answersCount))
+	all := map[netip.Addr][]engineAnswer{}
+	var a engineAnswer
+	if _, err := pgx.ForEachRow(rows, []any{&a.ip, &a.eye, &a.eyeName, &a.engine, &a.boots, &a.started, &a.at, &a.attached, &a.reads}, func() error {
+		a.ip = a.ip.Unmap()
+		all[a.ip] = append(all[a.ip], a)
+		a.engine = nil
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading who answers over SNMPv3: %w", err)
+	}
+	for _, list := range all {
+		slices.SortFunc(list, n.better)
+	}
+	return all, nil
+}
+
+func (n *gearNetwork) better(a, b engineAnswer) int {
+	first := func(x bool) int {
+		if x {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(first(n.ready[a.eye])-first(n.ready[b.eye]), first(a.attached)-first(b.attached), a.reads-b.reads, a.ip.Compare(b.ip), strings.Compare(a.eye, b.eye))
+}
+
+// gearMaker is who makes the device with a MAC address, if they make switches, routers or access points, or "".
+func gearMaker(mac string) string {
+	m, err := identity.ParseMAC(mac)
+	if err != nil {
+		return ""
+	}
+	if v := oui.Embedded().Lookup(m); classify.MakesNetworkGear(v.Registered) {
+		return v.Name
+	}
+	return ""
+}
+
+// engineMaker is the same for the ID of an SNMPv3 engine, which mostly begins with its maker's number (RFC 3411).
+func engineMaker(id []byte) string {
+	if len(id) < 5 || id[0]&0x80 == 0 {
+		return ""
+	}
+	return classify.GearMakerByNumber(int(id[0]&0x7f)<<24 | int(id[1])<<16 | int(id[2])<<8 | int(id[3]))
+}
+
+// openMarks is for how long an address stays marked where nobody could tell who has signed. Somebody else can have it after
+// that.
+const openMarks = 7 * 24 * time.Hour
+
+// isOpen says that whoever was tried last at an address has signed and isn't known, because it may be a device that's known.
+func (n *gearNetwork) isOpen(ip netip.Addr) bool {
+	// The last one that has come to anything counts, whatever that was. If somebody else has been there since, or a person has
+	// said that it's to be left alone, there's nothing open any more. That nobody has answered, or that we've ended a try
+	// before anybody has, says nothing about who's there.
+	i := slices.IndexFunc(n.tries[ip], func(t gearTry) bool {
+		return t.handOver == "" && (t.signed || t.state != "trying" && t.state != "silent" && t.state != "dropped")
+	})
+	if i < 0 {
+		return false
+	}
+	t := n.tries[ip][i]
+	for _, c := range n.choices {
+		// It can have been said at another address of the same device.
+		if c.wanted == "leave" && (c.ip.Unmap() == ip || t.mac != "" && c.about == t.mac) && c.at.After(t.made) {
+			return false
+		}
+	}
+	return t.looksLike != nil && (t.ended == nil || n.now.Sub(*t.ended) < openMarks) && (t.state == "unclear" || t.state == "trying" || t.state == "dropped")
+}
+
+// about is what a choice about it is remembered by: its MAC address if that's known, otherwise its address. The MAC
+// address of a device that's read elsewhere is that one's, and so is what somebody says about it.
+func (f *find) about() string {
+	if f.trace != nil {
+		return f.at[0].String()
+	}
+	return or(f.mac, f.at[0].String())
+}
+
+// choice is what somebody has said about it, or nothing. If a login can go somewhere now that it couldn't go when
+// somebody pressed for it, they haven't said that it may. What's to be left alone still is.
+func (n *gearNetwork) choice(f *find) gearChoice {
+	c := n.chosen(f)
+	if c.wanted == "read" && !c.at.After(n.widened) {
+		return gearChoice{}
+	}
+	return c
+}
+
+func (n *gearNetwork) chosen(f *find) gearChoice {
+	if c, ok := n.choices[f.mac]; ok && f.trace != nil && c.wanted == "leave" {
+		return c
+	}
+	if c, ok := n.choices[f.mac]; ok && f.mac != "" && f.trace == nil {
+		return c
+	}
+	for _, at := range f.at {
+		// Its MAC address wasn't known then. The choice stays with the address until somebody says otherwise.
+		if c, ok := n.choices[at.String()]; ok {
+			return c
+		}
+	}
+	return gearChoice{}
+}
+
+// judgeGear says of what isn't read whether it could be, what has been tried, and what comes next.
+func (s infrastructureService) judgeGear(ctx context.Context, tx pgx.Tx, orgID string, n *gearNetwork, list []*find) error {
+	if err := n.handOver(ctx, tx, orgID, list); err != nil {
+		return err
+	}
+	// What's read, and whose login is kept back.
+	for _, f := range list {
+		if f.GetState() != apiv1.GearState_GEAR_STATE_READ || f.withheld == mayuse.Yes {
+			continue
+		}
+		if f.withheld == mayuse.Excluded && f.withOther(n) {
+			continue
+		}
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_LEFT_ALONE, f.withheld.Words(), f.withheld.Help()
+		if excluded := n.excludedOf(f, n.choice(f)); f.withheld == mayuse.ExcludedOther && len(excluded) > 0 {
+			f.Why, f.Group = "its address "+excluded[0].String()+" is excluded, and that means the whole device", apiv1.GearGroup_GEAR_GROUP_MAYBE
+			f.despite, f.target.ip = excluded, f.readAt
+			f.Key = n.key(f)
+		}
+	}
+	var ips []netip.Addr
+	for _, f := range list {
+		ips = append(ips, f.at...)
+	}
+	about, err := mayuse.AtAddresses(ctx, tx, orgID, n.space, ips)
+	if err != nil {
+		return err
+	}
+	anyReady, anyLetIn := false, false
+	for eye, in := range n.letIn {
+		anyLetIn, anyReady = anyLetIn || in, anyReady || n.ready[eye]
+	}
+	v3 := slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.v3 })
+	for _, f := range list {
+		if f.GetState() == apiv1.GearState_GEAR_STATE_UNSPECIFIED {
+			n.judge(f, about, v3, anyReady, anyLetIn)
+		}
+	}
+	return nil
+}
+
+// withOther is for gear that's excluded at the address where it's read, and has another one here where an eye gets an
+// answer. That one is offered, with a press. Once somebody has pressed, it's tried there like something new, and it's true
+// that nobody knows its state yet; when it has answered, it's the same device at another address. See tender.place.
+func (f *find) withOther(n *gearNetwork) bool {
+	i := slices.IndexFunc(f.answers, func(a engineAnswer) bool {
+		return a.ip != f.readAt && n.ready[a.eye] && !slices.ContainsFunc(n.excluded[f.GetDevice().GetId()], func(x netip.Addr) bool { return x == a.ip })
+	})
+	if i < 0 {
+		return false
+	}
+	choice := n.choice(f)
+	if choice.wanted == "read" && slices.Contains(choice.despite, f.readAt) {
+		f.State = apiv1.GearState_GEAR_STATE_UNSPECIFIED
+		return true
+	}
+	f.target, f.despite = f.answers[i], []netip.Addr{f.readAt}
+	f.State, f.Group = apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearGroup_GEAR_GROUP_MAYBE
+	f.Why, f.Help = "its address "+f.readAt.String()+" is excluded, and that means the whole device", "take the exclusion back, or tick it to have it read at "+f.target.ip.String()+" all the same"
+	f.Key = n.key(f)
+	return true
+}
+
+func (n *gearNetwork) judge(f *find, about map[netip.Addr]mayuse.Asked, v3, anyReady, anyLetIn bool) {
+	// Where could it be read, if somebody wanted that? One address is enough. If there's none, the first one's reason is
+	// as good as any.
+	may := func(ip netip.Addr, eye string) mayuse.Reason {
+		a := about[ip]
+		a.Login, a.Port, a.Marked = mayuse.V2C, mayuse.Port, true
+		if v3 {
+			a.Login = mayuse.V3
+		}
+		if a.EyeLetIn, a.EyeSaysWhere = anyLetIn, anyReady; eye != "" {
+			a.EyeLetIn, a.EyeSaysWhere = n.letIn[eye], n.ready[eye]
+			a.Unreachable = n.plan.unreadable(eye, ip, n.space, n.GetAddressSpace().GetName())
+		}
+		a.Network = &mayuse.Network{HasLogin: true, HasEye: true}
+		return mayuse.May(a)
+	}
+	slices.SortStableFunc(f.answers, n.better)
+	for _, a := range f.answers {
+		if !slices.ContainsFunc(f.Answered, func(e *apiv1.Named) bool { return e.GetId() == a.eye }) {
+			f.Answered = append(f.Answered, &apiv1.Named{Id: a.eye, Name: a.eyeName})
+		}
+		if a.at.After(f.GetAnsweredAt().AsTime()) {
+			f.AnsweredAt = timestamp(&a.at)
+		}
+		if f.target.eye == "" && may(a.ip, a.eye) == mayuse.Yes {
+			f.target = a
+		}
+	}
+	why := mayuse.Yes
+	for i, ip := range f.at {
+		if is := may(ip, ""); i == 0 || is == mayuse.Yes || is == mayuse.V2CWaits {
+			why = is
+		}
+		if why == mayuse.Yes || why == mayuse.V2CWaits {
+			break
+		}
+	}
+
+	choice, last := n.choice(f), n.lastTry(f)
+	excluded := n.excludedOf(f, choice)
+	if last != nil {
+		f.TriedBy, f.TriedAddress, f.TriedAt = &apiv1.Named{Id: last.eye, Name: last.eyeName}, last.ip.String(), timestamp(&last.made)
+	}
+	// What came of a try holds until somebody presses for it again: gear that's excluded where it's read is had at another
+	// address that way, and its first try is long done.
+	pressedSince := last != nil && choice.wanted == "read" && last.made.Before(choice.at)
+	if last != nil && !pressedSince && (last.state == "done" || last.state == "joined") && last.looksLike != nil && last.inUse {
+		// It's an address of a device that's read at another one, by its own word or by a person's.
+		f.State, f.Record = apiv1.GearState_GEAR_STATE_READ, last.looksLike
+		if f.BothAnswer = last.state == "joined"; f.BothAnswer {
+			f.LooksLike = last.looksLike
+			f.Why, f.Help = bothAnswer(last.looksLike.GetName())
+		}
+		return
+	}
+	say := func(state apiv1.GearState, group apiv1.GearGroup, why, help string) {
+		f.State, f.Group, f.Why, f.Help = state, group, why, help
+	}
+	const waits, notNow = apiv1.GearState_GEAR_STATE_WAITS, apiv1.GearGroup_GEAR_GROUP_NOT_NOW
+	switch {
+	case last != nil && last.state == "trying" && last.looksLike == nil:
+		say(apiv1.GearState_GEAR_STATE_TRYING, apiv1.GearGroup_GEAR_GROUP_UNSPECIFIED, last.why, "")
+		return
+	case len(excluded) > 0 && why == mayuse.Yes && f.target.eye != "":
+		// One of its addresses is excluded, and it's found at another one. That means the whole device, until somebody who
+		// has seen this has it read all the same.
+		f.despite = excluded
+		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearGroup_GEAR_GROUP_MAYBE, "its address "+excluded[0].String()+" is excluded, and that means the whole device", "take the exclusion back, or tick it to have it read at "+f.target.ip.String()+" all the same")
+	case why == mayuse.V2CWaits:
+		say(waits, notNow, "the network has no login for SNMPv3, and SNMPv2c isn't encrypted, so somebody has to say for each device that it may be read", "choose a login for SNMPv3 for the network")
+	case why != mayuse.Yes:
+		say(apiv1.GearState_GEAR_STATE_LEFT_ALONE, notNow, why.Words(), why.Help())
+	case n.notAsked(f):
+		why, help := n.waitsForEyes()
+		say(waits, notNow, why, help)
+	case len(f.answers) == 0:
+		say(apiv1.GearState_GEAR_STATE_UNREACHABLE, notNow, "it hasn't answered over SNMPv3", "turn on SNMPv3 on the device, and let the eye's address in if it only answers certain ones")
+	case f.target.eye == "":
+		say(apiv1.GearState_GEAR_STATE_UNREACHABLE, notNow, "no eye that may read it gets there", mayuse.Unreachable.Help())
+	default:
+		n.next(f, choice, last)
+	}
+	if choice.wanted == "leave" {
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has said that it isn't to be read", "tick it to have it read after all"
+		f.login = ""
+	}
+	if f.GetGroup() != notNow {
+		f.Key = n.key(f)
+		f.Ticked = f.GetGroup() == apiv1.GearGroup_GEAR_GROUP_SURE && f.GetState() == waits
+	}
+}
+
+// notAsked says that nobody knows yet whether it answers, because no eye has asked it.
+func (n *gearNetwork) notAsked(f *find) bool {
+	return len(f.answers) == 0 && (!n.asked || slices.ContainsFunc(f.at, func(ip netip.Addr) bool { return n.unasked[ip] }))
+}
+
+// waitsForEyes says so of something that no eye has asked yet.
+func (n *gearNetwork) waitsForEyes() (why, help string) {
+	help = "wait for the eyes of the network, which ask all of its addresses once a day"
+	if n.atOnce {
+		help = "wait for the eyes of the network, which ask each new address within minutes, and all of them once a day"
+	}
+	return "nobody has asked it yet whether it answers over SNMPv3", help
+}
+
+// next says what comes next for something that could be read: which login is tried on it, or what it waits for.
+func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
+	const waits, sure = apiv1.GearState_GEAR_STATE_WAITS, apiv1.GearGroup_GEAR_GROUP_SURE
+	f.Group, f.State, f.pressed = sure, waits, choice.wanted == "read"
+	if !f.strong {
+		f.Group = apiv1.GearGroup_GEAR_GROUP_MAYBE
+	}
+	// What was tried counts from the last press on, and only for the device that was there.
+	refused, silent, inVain := map[string]bool{}, 0, 0
+	// A pause is for what nobody knows yet. Whoever has signed with a login has it.
+	signed := map[string]bool{}
+	for _, l := range n.signed[f.GetDevice().GetId()] {
+		signed[l] = true
+	}
+	for _, t := range n.triesOf(f) {
+		signed[t.login] = signed[t.login] || t.signed
+	}
+	for _, t := range n.triesOf(f) {
+		if t.made.Before(choice.at) && choice.wanted == "read" {
+			continue
+		}
+		switch t.state {
+		case "refused", "silent", "other":
+			inVain++
+		}
+		switch t.state {
+		case "refused":
+			for _, l := range n.logins {
+				refused[l.id] = refused[l.id] || l.id == t.login && l.entered.Equal(t.entered)
+			}
+		case "silent":
+			silent++
+		}
+	}
+	var login *gearLogin
+	allPaused := false
+	for i := range n.logins {
+		l := &n.logins[i]
+		if !l.v3 || refused[l.id] {
+			continue
+		}
+		if l.paused(n.now) && !f.pressed && !signed[l.id] {
+			allPaused = true
+			continue
+		}
+		login = l
+		break
+	}
+	open := last != nil && (!f.pressed || !last.made.Before(choice.at)) // what came of it still stands
+	switch {
+	case open && (last.state == "unclear" || last.state == "trying"):
+		f.State, f.Why, f.LooksLike = apiv1.GearState_GEAR_STATE_UNCLEAR, last.why, last.looksLike
+		f.Help = "if it's a device of its own, have it read. Otherwise, look at the settings of the one that it looks like"
+		return
+	case f.trace != nil && f.trace.alive && inVain > 0:
+		// Anybody can show a MAC address. That's worth one try, as long as the real one answers where it is.
+		f.Group = apiv1.GearGroup_GEAR_GROUP_MAYBE
+		f.Why = "it shows a MAC address of " + f.trace.name + ", which still answers at its own address, and it hasn't proved with the network's login that it's that one"
+		f.Help = "find out what's there, or have it tried again"
+		return
+	case login == nil && allPaused:
+		f.Why, f.Help = "too many devices have turned down the network's login lately, so it isn't tried on anything new for now", "check the login, and have it tried again"
+		return
+	case login == nil:
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it has turned down every login of the network"+f.said(last), "check the user name and the passphrases on the device, and have it tried again"
+		return
+	case silent >= maxSilent:
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it answers when it's asked who it is, and not once it gets the login", "check on the device whether that user may read it, with encryption, and have it tried again"
+		return
+	case choice.wanted == "wait":
+		f.Why, f.Help = "it was there when somebody chose what to read, and wasn't in the list like this", "tick it to have it read"
+		return
+	case !f.strong && !f.pressed && f.engineOf != nil:
+		f.Why = "it answers with the SNMPv3 engine ID of " + f.engineOf.name + ", and no eye sees its MAC address. It can be that one, or have a copy of its configuration"
+		f.Help, f.LooksLike = "tick it to have it read here", &apiv1.Named{Id: f.engineOf.id, Name: f.engineOf.name}
+		return
+	case !f.strong && !f.pressed:
+		f.Why, f.Help = mayuse.NotMarked.Words(), "tick it if it's a switch, a router or an access point"
+		return
+	}
+	if last != nil && last.state == "silent" && open {
+		f.State, f.Why = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it hasn't answered with the network's login"
+		f.Help = "check on the device whether that user may read it, with encryption"
+	}
+	f.login = login.id
+	// The next answer to the question for its engine shows that it's still there, and which engine it has now.
+	// What has become clear doesn't have to wait.
+	if last != nil && open && last.ended != nil && !last.settled {
+		if next := last.ended.Add(betweenTries); n.now.Before(next) {
+			f.login, f.NextTryAt = "", timestamp(&next)
+		} else if (last.state == "silent" || last.state == "other") && !f.target.at.After(*last.ended) {
+			f.login = ""
+			next = f.target.at.Add(24 * time.Hour)
+			f.NextTryAt = timestamp(&next)
+		}
+	}
+	if n.GetReadsByItselfSince() == nil && !f.pressed {
+		f.login = ""
+		if f.trace != nil && f.GetWhy() == "" {
+			f.Why = "it shows a MAC address of " + f.trace.name + ", which is read at another address, so it can be that one"
+		}
+	}
+	if f.login == "" || f.GetState() != waits {
+		return
+	}
+	// It's its turn, and it says so. Whatever isn't read says why.
+	id := n.GetManagementNetworkId()
+	switch first, same := n.running.engines[string(f.target.engine)]; {
+	case f.trace != nil && n.now.Sub(n.running.traces[f.trace.id]) < oneAtATime:
+		f.Why = "something else with a MAC address of " + f.trace.name + " is being looked at first"
+	case same && first.ip != f.target.ip && n.now.Sub(first.made) < oneAtATime:
+		f.Why = fmt.Sprintf("%s has the same SNMPv3 engine ID and is being looked at first. It can be the same device, or a copy of its configuration", first.ip)
+		next := first.made.Add(oneAtATime)
+		f.NextTryAt = timestamp(&next)
+	case n.running.in[id] >= triesInNetwork:
+		f.Why = fmt.Sprintf("%d others in this network are being looked at first", n.running.in[id])
+	case n.running.all >= triesAtOnce:
+		f.Why = fmt.Sprintf("%d others are being looked at first", n.running.all)
+	default:
+		f.Why = "it's looked at within a minute"
+	}
+}
+
+// said is what a device answered that has turned down a login, as the eye puts it.
+func (f *find) said(last *triedAt) string {
+	if last == nil || last.state != "refused" || last.why == "" {
+		return ""
+	}
+	return ": " + last.why
+}
+
+type triedAt struct {
+	gearTry
+	ip netip.Addr
+}
+
+// triesOf returns what was tried on it, the last one first. Another device had the address if it had another MAC.
+func (n *gearNetwork) triesOf(f *find) (all []triedAt) {
+	for _, ip := range f.at {
+		for _, t := range n.tries[ip] {
+			if t.handOver == "" && (t.mac == "" || f.mac == "" || t.mac == f.mac) {
+				all = append(all, triedAt{t, ip})
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b triedAt) int { return b.made.Compare(a.made) })
+	return all
+}
+
+func (n *gearNetwork) lastTry(f *find) *triedAt {
+	if all := n.triesOf(f); len(all) > 0 {
+		return &all[0]
+	}
+	return nil
+}
+
+// key is what somebody has looked at who ticks it: who has the address, which engine answers there, and how sure it is.
+func (n *gearNetwork) key(f *find) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%s|%s|%s|%x|%v|%v|%v", n.GetManagementNetworkId(), f.target.ip, f.mac, f.target.engine, f.GetGroup(), f.GetState() == apiv1.GearState_GEAR_STATE_UNCLEAR, f.despite)
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}

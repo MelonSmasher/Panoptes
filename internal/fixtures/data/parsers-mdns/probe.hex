@@ -1,0 +1,16 @@
+# A host checks whether a name is free. What it wants to use is in the authority section, and
+# isn't its yet.
+
+# 0: header
+00 00 00 00 00 01 00 00 00 02 00 00
+
+# 12: question: laptop-7.local. ANY, with the unicast bit
+08 6c 61 70 74 6f 70 2d 37 05 6c 6f 63 61 6c 00
+00 ff 80 01
+
+# 32: A 192.0.2.10
+c0 0c 00 01 00 01 00 00 00 78 00 04 c0 00 02 0a
+
+# 48: AAAA 2001:db8::10
+c0 0c 00 1c 00 01 00 00 00 78 00 10 20 01 0d b8
+00 00 00 00 00 00 00 00 00 00 00 10

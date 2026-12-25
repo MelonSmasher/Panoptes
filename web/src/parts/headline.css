@@ -1,0 +1,83 @@
+/* How many there are, what that means, and where they are. */
+.found {
+  display: grid;
+  /* The words keep some room, however much can be done with it. */
+  grid-template-columns: auto minmax(14rem, 1fr) minmax(0, auto);
+  gap: 0 1.125rem;
+  align-items: center;
+  padding-block: 1.125rem 0.875rem;
+  border-bottom: var(--rule-thick);
+}
+
+/* The number is as tall as the two lines next to it. */
+.found h1 {
+  display: contents;
+}
+
+.found__count {
+  grid-row: 1 / 3;
+  font-size: var(--size-count);
+  line-height: 0.8;
+}
+
+.found__what {
+  align-self: end;
+  font: 600 1.25rem / 1.5rem var(--sans);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.found__limits {
+  align-self: start;
+  grid-column: 2;
+}
+
+.found:not(:has(.found__limits)) .found__what {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+
+.found .found__do {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+.found__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  align-items: center;
+}
+
+.found__do .word[aria-expanded="true"] {
+  text-decoration-thickness: 4px;
+}
+
+@media (max-width: 43.75rem) {
+  .found {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 0.75rem;
+  }
+
+  /* What's next to it can be many lines here, and the number belongs to the first. */
+  .found:has(.found__limits) .found__count {
+    align-self: start;
+    padding-top: 0.25rem;
+  }
+
+  .found__what {
+    font-size: 1.125rem;
+    line-height: 1.375rem;
+  }
+
+  .found .found__do {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-top: var(--space-1);
+  }
+
+  .found__do .word {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+  }
+}

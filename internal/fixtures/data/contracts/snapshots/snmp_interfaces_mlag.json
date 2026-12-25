@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ0800000000000000011",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000043",
+      "method": "METHOD_SNMP_INTERFACES",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-4"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "errors": [
+        {
+          "code": "SNAPSHOT_ERROR_CODE_BAD_ANSWER",
+          "message": "the device answered with the error GenErr",
+          "subject": "ifStackTable"
+        }
+      ]
+    },
+    "chunkCount": 1,
+    "snmpInterfaces": {
+      "interfaces": [
+        {
+          "ifIndex": 1001,
+          "ifName": "1:1"
+        },
+        {
+          "ifIndex": 1003,
+          "ifName": "1:3"
+        }
+      ],
+      "vlans": [
+        {
+          "vlanId": 30,
+          "ports": {
+            "egressIfIndexes": [
+              1001,
+              1003
+            ],
+            "untaggedIfIndexes": [
+              1001
+            ]
+          }
+        }
+      ],
+      "mlagPorts": [
+        {
+          "ifIndex": 1003,
+          "mlagId": 7,
+          "peerName": "closet-2"
+        }
+      ],
+      "mlagPeers": [
+        {
+          "name": "closet-2",
+          "ip": "wAACgg=="
+        }
+      ]
+    }
+  }
+}

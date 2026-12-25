@@ -1,0 +1,189 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
+)
+
+// rangeScans is what decides whether the devices of a range are scanned: the workers, and what their hosts let them
+// do.
+type rangeScans struct {
+	workers []scanWorker
+	// guards are what the eyes say about the firewall guards on their hosts, by the eye's ID.
+	guards     map[string]*eyev1.GuardStatus
+	exclusions []leftAlone
+	// off are the ranges whose devices aren't to be scanned.
+	off []leftAlone
+}
+
+type scanWorker struct {
+	named  *apiv1.Named
+	spaces []string
+	online bool
+	reach  *guardReach
+}
+
+// guardReach is what a worker says about the firewall guard on its host. See note_guard_reach in the database.
+type guardReach struct {
+	Host   string         `json:"host"`
+	Only   bool           `json:"only"`
+	Open   []guardNetwork `json:"open"`
+	Closed []guardNetwork `json:"closed"`
+}
+
+type guardNetwork struct {
+	Network   netip.Prefix `json:"network"`
+	Interface string       `json:"interface"`
+}
+
+// lets says how much of a network a worker gets into.
+func (g *guardReach) lets(n netip.Prefix) (all, some bool) {
+	if g == nil {
+		return true, true
+	}
+	covered := func(list []guardNetwork) (all, some bool) {
+		for _, o := range list {
+			if o.Network.Overlaps(n) {
+				some = true
+				all = all || o.Network.Bits() <= n.Bits()
+			}
+		}
+		return all, some
+	}
+	if g.Only {
+		return covered(g.Open)
+	}
+	allClosed, someClosed := covered(g.Closed)
+	return !someClosed, !allClosed
+}
+
+// change is what somebody would have to add to the guard's configuration to let the worker into a network. The
+// worker's own words are only good for the name of an interface that the network is on.
+func (g *guardReach) change(n netip.Prefix) *apiv1.GuardChange {
+	c := &apiv1.GuardChange{Host: g.Host, Kind: apiv1.GuardChange_KIND_WORKER_ROUTED, Network: n.String()}
+	for _, closed := range g.Closed {
+		if closed.Network.Overlaps(n) {
+			c.Kind, c.Interface = apiv1.GuardChange_KIND_WORKER_VLAN, closed.Interface
+		}
+	}
+	c.NoWorkerSection = !g.Only
+	return c
+}
+
+func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time) (*rangeScans, error) {
+	s := &rangeScans{guards: map[string]*eyev1.GuardStatus{}}
+	fail := func(err error) (*rangeScans, error) {
+		return nil, fmt.Errorf("finding out which ranges are scanned: %w", err)
+	}
+	rows, _ := q.Query(ctx, `
+		SELECT w.worker_id, w.name, w.checked_at, k.enrolled_at, w.guard_reach,
+			ARRAY(SELECT a.address_space_id FROM worker_address_spaces a WHERE a.org_id = w.org_id AND a.worker_id = w.worker_id)
+		FROM workers w JOIN worker_keys k ON k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL
+		WHERE w.org_id = $1 ORDER BY lower(w.name), w.worker_id`, orgID)
+	var err error
+	if s.workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (scanWorker, error) {
+		w := scanWorker{named: &apiv1.Named{}}
+		var heard, enrolled *time.Time
+		var reach []byte
+		if err := row.Scan(&w.named.Id, &w.named.Name, &heard, &enrolled, &reach, &w.spaces); err != nil {
+			return w, err
+		}
+		w.online = workerState(now, heard, enrolled, nil) == apiv1.WorkerState_WORKER_STATE_ONLINE
+		if reach != nil {
+			w.reach = &guardReach{}
+			return w, json.Unmarshal(reach, w.reach)
+		}
+		return w, nil
+	}); err != nil {
+		return fail(err)
+	}
+	rows, _ = q.Query(ctx, `SELECT eye_id, heartbeat FROM eye_heartbeats WHERE org_id = $1 AND heartbeat IS NOT NULL`, orgID)
+	var eye string
+	var raw []byte
+	if _, err := pgx.ForEachRow(rows, []any{&eye, &raw}, func() error {
+		h := &eyev1.Heartbeat{}
+		if err := proto.Unmarshal(raw, h); err != nil {
+			return fmt.Errorf("the heartbeat of eye %s: %w", eye, err)
+		}
+		s.guards[eye] = h.GetGuard()
+		return nil
+	}); err != nil {
+		return fail(err)
+	}
+	rows, _ = q.Query(ctx, `SELECT true, address_space_id, cidr FROM exclusions WHERE org_id = $1
+		UNION ALL SELECT false, address_space_id, cidr FROM ranges WHERE org_id = $1 AND NOT port_scan`, orgID)
+	var excluded bool
+	var space *string // nil: all of them
+	var cidr netip.Prefix
+	if _, err := pgx.ForEachRow(rows, []any{&excluded, &space, &cidr}, func() error {
+		if excluded {
+			s.exclusions = append(s.exclusions, leftAlone{space, cidr})
+		} else {
+			s.off = append(s.off, leftAlone{space, cidr})
+		}
+		return nil
+	}); err != nil {
+		return fail(err)
+	}
+	return s, nil
+}
+
+// of says whether the devices of a range are scanned, and if they aren't, why.
+func (s *rangeScans) of(space string, n netip.Prefix, off bool) *apiv1.PortScan {
+	covers := func(list []leftAlone) bool {
+		return slices.ContainsFunc(list, func(x leftAlone) bool {
+			return (x.space == nil || *x.space == space) && x.cidr.Bits() <= n.Bits() && x.cidr.Overlaps(n)
+		})
+	}
+	switch {
+	case off || covers(s.off):
+		return &apiv1.PortScan{State: apiv1.PortScan_STATE_OFF}
+	case covers(s.exclusions):
+		return &apiv1.PortScan{State: apiv1.PortScan_STATE_EXCLUDED}
+	}
+	out := &apiv1.PortScan{State: apiv1.PortScan_STATE_NO_WORKER}
+	// The best that any of the workers can do.
+	rank := map[apiv1.PortScan_State]int{apiv1.PortScan_STATE_NO_WORKER: 0, apiv1.PortScan_STATE_WORKER_OFFLINE: 1, apiv1.PortScan_STATE_GUARDED: 2, apiv1.PortScan_STATE_PARTLY: 3, apiv1.PortScan_STATE_SCANNED: 4}
+	for _, w := range s.workers {
+		if !slices.Contains(w.spaces, space) {
+			continue
+		}
+		p := &apiv1.PortScan{Worker: w.named}
+		all, some := w.reach.lets(n)
+		switch {
+		case !w.online:
+			p.State = apiv1.PortScan_STATE_WORKER_OFFLINE
+		case all:
+			p.State = apiv1.PortScan_STATE_SCANNED
+		case some:
+			p.State, p.Change = apiv1.PortScan_STATE_PARTLY, w.reach.change(n)
+		default:
+			p.State, p.Change = apiv1.PortScan_STATE_GUARDED, w.reach.change(n)
+		}
+		if rank[p.GetState()] > rank[out.GetState()] {
+			out = p
+		}
+	}
+	return out
+}
+
+// eyeChange is what's missing in the firewall guard's configuration on an eye's host before the eye can collect on an
+// interface, or nil if nothing is, or if nobody knows.
+func (s *rangeScans) eyeChange(eye, iface string) *apiv1.GuardChange {
+	g := s.guards[eye]
+	if iface == "" || g.GetState() != eyev1.GuardState_GUARD_STATE_OK || slices.Contains(g.GetVlanInterfaces(), iface) || slices.Contains(g.GetManagementInterfaces(), iface) {
+		return nil
+	}
+	return &apiv1.GuardChange{Kind: apiv1.GuardChange_KIND_EYE_VLAN, Interface: iface}
+}

@@ -1,0 +1,54 @@
+{
+  "fixtures": [
+    {
+      "path": "access-switch/default.walk",
+      "source": "synthetic",
+      "note": "an access switch that follows the standard MIBs, with a LAG to a router and a phone"
+    },
+    {
+      "path": "router/default.walk",
+      "source": "synthetic",
+      "note": "a router with ARP entries in two tables and IPv6 neighbors in one"
+    },
+    {
+      "path": "old-switch/default.walk",
+      "source": "synthetic",
+      "note": "a switch with the oldest tables only, which says neither the status of its entries nor its LAGs"
+    },
+    {
+      "path": "cisco-switch/default.walk",
+      "source": "synthetic",
+      "note": "a Cisco switch with trunks, voice VLANs, a LAG and CDP; one access port is down"
+    },
+    {
+      "path": "cisco-switch/vlan-1.walk",
+      "source": "synthetic",
+      "note": "the same switch in the context of VLAN 1"
+    },
+    {
+      "path": "cisco-switch/vlan-10.walk",
+      "source": "synthetic",
+      "note": "the same switch in the context of VLAN 10"
+    },
+    {
+      "path": "cisco-switch/vlan-20.walk",
+      "source": "synthetic",
+      "note": "the same switch in the context of VLAN 20"
+    },
+    {
+      "path": "cisco-switch/guest.walk",
+      "source": "synthetic",
+      "note": "the same switch in the context of a VRF"
+    },
+    {
+      "path": "exos-stack/default.walk",
+      "source": "synthetic",
+      "note": "a stack of EXOS switches, with a LAG across them that goes on in another switch. It keeps VLAN membership in Extreme's table and leaves out LLDP's local ports"
+    },
+    {
+      "path": "exos-old/default.walk",
+      "source": "synthetic",
+      "note": "an older EXOS switch without any of the standard bridge tables"
+    }
+  ]
+}

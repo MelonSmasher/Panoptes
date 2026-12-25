@@ -1,0 +1,60 @@
+# Postgres, the source of truth. Only the data network reaches it.
+services:
+  postgres:
+    image: &image postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    restart: unless-stopped
+    depends_on:
+      postgres-disk: {condition: service_completed_successfully}
+    networks: [data]
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    # Dumping and restoring 20,000 devices works in a third of this. The rest is for its cache, so
+    # give it more if there's a lot of history.
+    mem_limit: ${POSTGRES_MEMORY:-1g}
+    memswap_limit: ${POSTGRES_MEMORY:-1g}
+    # A process for each connection, of which there are 100 at most, and what they start.
+    pids_limit: 512
+    environment:
+      POSTGRES_USER: panoptes_owner
+      POSTGRES_DB: panoptes
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_owner_password
+    secrets: [postgres_owner_password]
+    volumes: ["postgres:/var/lib/postgresql"]
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+    shm_size: 256m
+    stop_grace_period: 1m
+    healthcheck:
+      # Over TCP, because while it sets up a new database it only answers on its socket.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "panoptes_owner", "-d", "panoptes"]
+      interval: 10s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 1s
+
+  # An empty directory next to the data. The service panoptes gets to see that and nothing else of
+  # this volume, which is enough to tell how full its disk is.
+  postgres-disk:
+    image: *image
+    command: ["mkdir", "-p", "/var/lib/postgresql/.panoptes-disk"]
+    network_mode: none
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    volumes: ["postgres:/var/lib/postgresql"]
+
+volumes:
+  postgres:
+
+secrets:
+  postgres_owner_password:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/postgres_owner_password

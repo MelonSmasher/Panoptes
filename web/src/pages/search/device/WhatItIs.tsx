@@ -1,0 +1,178 @@
+import type { ReactNode } from "react";
+import { capital, counted, list } from "../../../parts/words";
+import { Untrusted } from "../../../text/Untrusted";
+import type { Device, Fact, Facts, System } from "../data/types";
+import { Ago } from "../parts/Ago";
+import { isMaker } from "../parts/makers";
+import { lineOf } from "../parts/line";
+import { Logo } from "../parts/Logo";
+import { Pivot } from "../parts/Pivot";
+import { allOf, saidOf } from "../parts/said";
+import { Symbol } from "../parts/Symbol";
+import { KindOfDevice, Reasons } from "./KindOfDevice";
+import { Maker, probableMakers, registeredTo } from "./Maker";
+
+/** Who its MAC addresses are registered to, unless that's its maker. It's often who made its network card, so it goes with the address. */
+export const cardsOf = ({ macs, facts: { maker } }: Device): string[] => registeredTo(macs).filter((name) => !maker || !isMaker(name, maker.value));
+
+/** Who made it, which model it is, what kind of device, and what it runs. What it says itself is a claim. */
+export function WhatItIs({ device }: { device: Device }) {
+  const { maker, model, firmware, serial, asset, system } = device.facts;
+  const onPorts = [...new Set(device.services.flatMap((s) => s.fields.filter((f) => f.filter === "service.os").map((f) => f.value)))];
+  // A system that's called like the product line isn't one that people know. What it's built on is.
+  const named = system && !system.product ? system : undefined;
+  return (
+    <dl className="facts">
+      {/* A board is called like the company, and once is enough. */}
+      {!(maker && maker.value === model?.value) && (maker || probableMakers(device.macs).length > 0) && (
+        <Row name="Made by">
+          <Maker macs={device.macs} said={maker} />
+        </Row>
+      )}
+      {model && (
+        <Row name={model.several.length > 1 ? "Models" : "Model"}>
+          <Value of={model} />
+        </Row>
+      )}
+      {/* Whoever calls the maker needs both, and the company's own sticker has the other. */}
+      {serial && (
+        <Row name="Serial">
+          <Pivot filter="device.serial" value={serial.value} />
+        </Row>
+      )}
+      {asset && (
+        <Row name="Asset ID">
+          <Pivot filter="device.asset" value={asset.value} />
+        </Row>
+      )}
+      <Row name="Type">
+        <div className="facts__kind">
+          <Symbol type={device.kind.type} facts={device.facts} here label={lineOf({ type: device.kind.type, facts: device.facts })} />
+          <Logo of={device.facts} />
+          <div>
+            <KindOfDevice kind={device.kind} chosen={device.edits.type !== ""} line={saidOf(device.facts).line} virtual={device.facts.virtual} />
+          </div>
+        </div>
+      </Row>
+      {firmware && (
+        <Row name="Firmware">
+          <Value of={firmware} />
+          {system?.support && !system.version && <Support date={system.support} />}
+          {system?.product && <BuiltOn system={system} />}
+        </Row>
+      )}
+      {named && (
+        <Row name="System">
+          {named.several.length > 0 ? <TwoThings of={named.several} /> : <Value of={named} />}
+          {named.version && <Untrusted text={` ${named.version}`} />}
+          <BuiltOn system={named} />
+          {named.version && named.support && <Support date={named.support} />}
+        </Row>
+      )}
+      <Said of={device.facts} />
+      {onPorts.length > 0 && (
+        <Row name="On its ports">
+          {onPorts.map((name, i) => (
+            <span key={name}>
+              {i > 0 && ", "}
+              <Pivot filter="service.os" value={name} />
+            </span>
+          ))}
+        </Row>
+      )}
+      {/* The line beside its name has the site, unless it's probably not theirs. */}
+      {device.site && device.notOurs && (
+        <Row name="Site">
+          <Pivot filter="site" value={device.site.name} />
+        </Row>
+      )}
+    </dl>
+  );
+}
+
+function Row({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+/** What it says, or all that the units of a stack say. */
+function Value({ of: { value, several, probably } }: { of: Fact }) {
+  return (
+    <>
+      {probably && <span className="facts__plain">Probably </span>}
+      <Untrusted text={several.length > 0 ? allOf(several) : value} />
+      {several.length > 0 && <span className="facts__aside"> in one stack</span>}
+    </>
+  );
+}
+
+/** Two systems with one address: a virtual machine, a dock that two laptops share, or a computer with another system since last week. */
+function TwoThings({ of }: { of: string[] }) {
+  return (
+    <>
+      <Untrusted text={list(of)} />
+      <span className="facts__aside">. It shows signs of both: it has two, or it was changed in the last week</span>
+    </>
+  );
+}
+
+function BuiltOn({ system: { builtOn, builtOnVersion } }: { system: System }) {
+  if (!builtOn) return null;
+  return (
+    <span className="facts__aside">
+      , on <Untrusted text={`${builtOn} ${builtOnVersion}`.trim()} />
+    </span>
+  );
+}
+
+/** Whose word it is, how old, and what makes the rules think so. */
+function Said({ of: { maker, model, firmware, serial, asset, system } }: { of: Facts }) {
+  const names = new Map([[maker, "maker"], [model, "model"], [firmware, "firmware"], [serial, "serial number"], [asset, "asset ID"], [system, "system"]].filter((x): x is [Fact, string] => x[0] !== undefined));
+  const facts = [...names.keys()];
+  if (facts.length === 0) return null;
+  const reasons = facts.flatMap((f) => f.reasons);
+  // Mostly one rule says all of it.
+  const once = [...Map.groupBy(reasons, (r) => `${r.rule} ${r.because.join()} ${r.overruled}`).values()].map((same) => ({ ...same[0]!, type: [...new Set(same.map((r) => r.type))].join(", ") }));
+  return (
+    <dd className="facts__said">
+      {(["person", "itself", "ports", "address"] as const).map((from) => {
+        const those = facts.filter((f) => f.from === from);
+        const read = those.flatMap((f) => f.readAt ?? []).toSorted((a, b) => a.getTime() - b.getTime())[0];
+        if (those.length === 0) return null;
+        const what = those.length < facts.length ? `the ${list(those.map((f) => names.get(f)!))}` : "that";
+        const is = those.length < facts.length ? `${what} ${those.length > 1 ? "are" : "is"}` : "that's";
+        return (
+          <div key={from} className="facts__aside">
+            {from === "person" ? `Somebody here has said ${what}` : from === "ports" ? `Its open ports show ${what}` : capital(`${is} ${from === "itself" ? "what it says itself" : "known by its MAC address"}`)}
+            {read && <>, last <Ago date={read} /></>}.
+          </div>
+        );
+      })}
+      {once.length > 0 && (
+        <details>
+          <summary>{once.length > 1 ? counted(once.length, "sign") : "Why"}</summary>
+          <Reasons reasons={once} />
+        </details>
+      )}
+    </dd>
+  );
+}
+
+const monthOf = (date: string) => new Date(date).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
+
+function Support({ date }: { date: NonNullable<System["support"]> }) {
+  const end = monthOf(date.end);
+  let words = `support ${date.ended ? "ended" : "ends"} in ${end}`;
+  if (date.allEditions) {
+    words = `support has ended for every edition, the last one in ${end}`;
+  } else if (date.paidUntil) {
+    const paid = monthOf(date.paidUntil);
+    words = `regular support ${date.regularEnded ? "ended" : "ends"} in ${end}`;
+    words += date.ended ? `, and paid updates for businesses in ${paid}` : `. Paid updates for businesses run until ${paid}`;
+  }
+  return <div>{date.probable ? `If this is the release, ${words}` : capital(words)}, according to endoflife.date.</div>;
+}

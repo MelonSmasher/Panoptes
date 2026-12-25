@@ -1,0 +1,56 @@
+# By default a search only covers recently seen devices.
+@window 30
+
+vendor:acme
+port:22 -tag:approved
+vendor:acme OR vendor:example
+first_seen:<7d
+
+# Saying anything about status or last_seen lifts that.
+status:stale
+-status:active
+last_seen:>90d
+last_seen:<7d
+before:2026-01-01
+status:stale net:192.0.2.0/24
+
+# Each alternative is limited on its own.
+status:stale OR vendor:acme
+vendor:acme (status:stale OR tag:a)
+(status:stale OR vendor:acme) (tag:a OR last_seen:<1d) port:22
+(status:stale vendor:acme) OR (tag:a tag:b) OR last_seen:>1w
+
+# Asking for an address reaches devices that went away long ago. So does a list of them.
+ip:192.0.2.1
+mac:00:00:5e:00:53:01
+00:00:5e:00:53:01
+ip:192.0.2.1,192.0.2.2
+192.0.2.1,192.0.2.2
+ip:192.0.2.1 net:192.0.2.0/24
+ip:192.0.2.1 -ip:192.0.2.2
+port:22 vendor:acme mac:00:00:5e:00:53:01
+
+# A range doesn't, and neither does excluding an address.
+net:192.0.2.0/24
+net:192.0.2.1
+192.0.2.1,198.51.100.0/24
+-ip:192.0.2.1
+-mac:00:00:5e:00:53:01
+mac:53:01
+mac:00:00:5e:00:53:01,53:02
+-ip:192.0.2.1 port:22
+
+# It's decided for each alternative.
+192.0.2.1 OR vendor:acme
+(ip:192.0.2.1 OR vendor:acme) port:22
+port:22 (net:192.0.2.0/24 OR ip:198.51.100.1 OR -mac:00:00:5e:00:53:01)
+(ip:192.0.2.1 OR tag:a) (status:stale OR tag:b)
+
+# A bare address opens the device that has it.
+192.0.2.1
+2001:db8::1
+(192.0.2.1)
+ip:192.0.2.1
+-192.0.2.1
+192.0.2.1 port:22
+192.0.2.1,192.0.2.2

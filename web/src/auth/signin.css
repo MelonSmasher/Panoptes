@@ -1,0 +1,90 @@
+/*
+ * The red of the search, before anybody can search: whoever isn't signed in sees one large eye, and the way in.
+ * The mark in the bar is the same eye. Its pupil is a drawing without words, and nothing ever stands on it.
+ */
+.signin {
+  /* The same in both themes, like the search field on the first page. */
+  color-scheme: light;
+  --ink: var(--black);
+  --paper: var(--white);
+  --quiet: var(--white);
+  --solid: var(--black);
+  --on-solid: var(--white);
+  --frame: var(--thin) solid var(--black);
+  --hollow: inset 0 0 0 var(--thin) var(--white);
+  --focus: var(--white);
+  --focus-gap: var(--black);
+  --pupil: 27vw;
+  min-height: calc(100dvh - var(--header));
+  background: radial-gradient(circle at calc(100% - 13vw) calc(100% - 6vw), var(--black) var(--pupil), transparent calc(var(--pupil) + 1px)) var(--look);
+  color: var(--on-look);
+}
+
+.signin__head {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-6) 0;
+}
+
+.signin__head h1 {
+  margin-left: -0.04em;
+  font-size: clamp(3rem, 12vw, var(--size-name));
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.signin__head p {
+  max-width: 36rem;
+  font: var(--reading);
+}
+
+/* Most people come in here, so it's before the password. */
+.signin__through {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-8);
+}
+
+.signin__through h2 {
+  margin-top: var(--space-8);
+}
+
+.signin__through + .form {
+  padding-top: var(--space-3);
+}
+
+.signin .form {
+  padding-top: var(--space-8);
+}
+
+.signin .button {
+  min-height: 2.75rem;
+}
+
+.signin .button--quiet {
+  color: var(--white);
+}
+
+.signin .button:disabled {
+  background: var(--white);
+  color: var(--black);
+}
+
+/* What's wrong would be red on red. */
+.signin :is(.form__error, .field small.field__wrong) {
+  background: var(--black);
+}
+
+.signin .field--wrong .input {
+  border-color: var(--black);
+}
+
+/* Below that, the form takes the width, and the eye looks in from below it. */
+@media (max-width: 62.5rem) {
+  .signin {
+    --pupil: 9rem;
+    padding-bottom: 11rem;
+    background-image: radial-gradient(circle at calc(100% - 4.5rem) calc(100% - 1.5rem), var(--black) var(--pupil), transparent calc(var(--pupil) + 1px));
+  }
+}

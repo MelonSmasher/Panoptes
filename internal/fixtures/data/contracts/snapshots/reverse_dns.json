@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000K",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003C",
+      "method": "METHOD_REVERSE_DNS",
+      "target": {
+        "range": {
+          "rangeId": "range-lab",
+          "addressSpaceId": "as-example",
+          "prefix": {
+            "networkIp": "wAACAA==",
+            "length": 24
+          },
+          "interfaceName": "vlan30",
+          "skipped": [
+            {
+              "networkIp": "wAACAg==",
+              "length": 32
+            },
+            {
+              "networkIp": "wAAC8A==",
+              "length": 28
+            }
+          ],
+          "vlanId": 30
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "reverseDns": {
+      "rows": [
+        {
+          "ip": "wAACCg==",
+          "lookedUpAt": "2026-01-15T10:00:00.010Z",
+          "outcome": "REVERSE_DNS_OUTCOME_NAMES",
+          "names": [
+            "desk-12.example.com.",
+            "Desk-12.lab.example.com."
+          ]
+        },
+        {
+          "ip": "wAACCw==",
+          "lookedUpAt": "2026-01-15T10:00:00.020Z",
+          "outcome": "REVERSE_DNS_OUTCOME_NO_NAME"
+        },
+        {
+          "ip": "wAACDA==",
+          "lookedUpAt": "2026-01-15T10:00:01.500Z",
+          "outcome": "REVERSE_DNS_OUTCOME_FAILED"
+        }
+      ]
+    }
+  }
+}

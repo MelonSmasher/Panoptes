@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+// NetbiosEvent is a packet of the NetBIOS name service. Refusals and errors aren't sent.
+message NetbiosEvent {
+  NetbiosMessageType type = 1;
+  repeated NetbiosName names = 2;
+  // The MAC address in a node status response, which some hosts fill with zeros. Unset for
+  // other messages.
+  optional bytes unit_mac = 3;
+}
+
+// NetbiosMessageType says whose names the event has.
+enum NetbiosMessageType {
+  NETBIOS_MESSAGE_TYPE_UNSPECIFIED = 0;
+  // The name the sender is looking for, which isn't its own.
+  NETBIOS_MESSAGE_TYPE_QUERY = 1;
+  // The name that was asked for, and who has it.
+  NETBIOS_MESSAGE_TYPE_QUERY_RESPONSE = 2;
+  // A name the sender is taking.
+  NETBIOS_MESSAGE_TYPE_REGISTRATION = 3;
+  // A name the sender is keeping.
+  NETBIOS_MESSAGE_TYPE_REFRESH = 4;
+  // A name the sender is giving up.
+  NETBIOS_MESSAGE_TYPE_RELEASE = 5;
+  // Every name the sender has.
+  NETBIOS_MESSAGE_TYPE_NODE_STATUS_RESPONSE = 6;
+}
+
+message NetbiosName {
+  // Up to 15 characters, without the spaces that pad it.
+  string name = 1;
+  // The 16th byte of the name, which says what it's for, such as 0x00 for a workstation or
+  // its workgroup, and 0x20 for a file server.
+  uint32 suffix = 2;
+  // Whether many hosts share the name, as a workgroup does. Unset in a query, which doesn't
+  // say.
+  optional bool group = 3;
+  // The address the packet gives for the name. Unset when it gives none, as in a query or a
+  // node status response.
+  optional bytes ip = 4;
+}

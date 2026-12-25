@@ -1,0 +1,53 @@
+# The host firewall guard's configuration: /etc/panoptes/hostguard.toml
+#
+# After a change, check it and then apply it:
+#   sudo panoptes-hostguard check
+#   sudo systemctl restart panoptes-hostguard
+
+# How you and central services reach this host. The guard never filters what comes in on
+# these, and refuses to start if one of them is also listed as a VLAN interface.
+management_interfaces = ["eno1"]
+
+# The interfaces with an address on a collected VLAN. Devices on them can't open connections
+# to this host, and nothing is forwarded into or out of them. Use [] if this host only
+# collects its management subnet.
+vlan_interfaces = ["vlan10", "vlan20"]
+
+# The kernel remembers its neighbors in one table, for the whole host and its containers. A device on
+# a VLAN can use up the usual room for 1,024 of them with addresses that it makes up, and then this host
+# and its containers can't reach anybody new, on any network. So hostguard makes room for 65,536, by
+# raising gc_thresh2 and gc_thresh3 for the whole host. A full table takes up to 50 MB of memory for
+# IPv4 and as much for IPv6. With false, it leaves them alone, and puts back what it has raised.
+raise_neighbor_limits = true
+
+# What the worker container may reach. Everything else is closed to it. Leave this whole
+# section out on a host without a worker.
+[worker]
+# The Docker bridge that only the worker is connected to.
+bridge = "panoptes-worker"
+
+# NATS and the api's agent endpoint, as the worker dials them. On a single-box installation
+# that's this host's management address and the published ports.
+nats = ["192.0.2.10:4222"]
+agent_endpoint = ["192.0.2.10:8444"]
+
+# The DNS servers in the worker's container. Leave out a local stub such as 127.0.0.53:
+# Docker asks that one from the host.
+resolvers = ["192.0.2.1"]
+
+# Other addresses of central services, such as a separate database server. The worker reaches
+# nothing on these, or on the two above, except NATS and the agent endpoint.
+central_addresses = []
+
+# The VLAN interfaces from the list above that the worker may open connections to.
+vlan_interfaces = ["vlan10"]
+
+# Ranges the worker may reach through other interfaces, one section each. The management
+# subnet is one of these if you collect it too.
+[[worker.routed]]
+cidr = "192.0.2.0/24"
+interface = "eno1"
+
+[[worker.routed]]
+cidr = "198.51.100.0/24"
+interface = "eno1"

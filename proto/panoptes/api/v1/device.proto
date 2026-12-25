@@ -1,0 +1,1166 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// DeviceService has everything about one device.
+//
+// The ID of a device that was merged into another finds the other one. An ID that doesn't
+// exist is NOT_FOUND.
+service DeviceService {
+  rpc GetDevice(GetDeviceRequest) returns (GetDeviceResponse);
+  // GetDocument returns the device as the search index has it.
+  rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse);
+  // GetSwitch returns the ports of a switch, a router or an access point that's polled, with
+  // what's on them. It fails with FAILED_PRECONDITION for any other device.
+  rpc GetSwitch(GetSwitchRequest) returns (GetSwitchResponse);
+  // ListConnected returns who is connected through an access point, and who was in the last seven days. It
+  // fails with FAILED_PRECONDITION for anything else.
+  rpc ListConnected(ListConnectedRequest) returns (ListConnectedResponse);
+  // ListWaitingAddresses returns the addresses behind routers where somebody answers, and nobody can
+  // say yet who it is. Only the ARP cache of the router knows that. While the router can't be read,
+  // there's no device for them, for up to a day. Those that have waited for less than 15 minutes
+  // aren't in there: that happens to every new host.
+  rpc ListWaitingAddresses(ListWaitingAddressesRequest) returns (ListWaitingAddressesResponse);
+  // GetDeviceDays says on which of the last 90 days the device was there. Days are in UTC.
+  rpc GetDeviceDays(GetDeviceDaysRequest) returns (GetDeviceDaysResponse);
+  // ListSystems returns the systems that a device can run, by name, for whoever corrects one.
+  rpc ListSystems(ListSystemsRequest) returns (ListSystemsResponse);
+  // ListTimeline returns what changed, the newest first.
+  rpc ListTimeline(ListTimelineRequest) returns (ListTimelineResponse);
+  // ListHiddenDevices returns the devices that the lists and the search leave out, because nobody has seen them for
+  // long: 90 days, 30 for one with a randomized MAC address, or one if nothing has ever vouched for it. Nothing of
+  // theirs is deleted. As soon as somebody sees one, it's back with its history. The last one hidden is the first.
+  rpc ListHiddenDevices(ListHiddenDevicesRequest) returns (ListHiddenDevicesResponse);
+  // PreviewDeletion says what would go if somebody deleted a device, and changes nothing.
+  rpc PreviewDeletion(PreviewDeletionRequest) returns (PreviewDeletionResponse);
+  // DeleteDevice deletes a device for good, with everything that's known about it. Nothing brings that back. If the device is
+  // still on the network, it comes back as a new one. A network device has to be removed in the settings first.
+  rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
+  // UpdateDevice changes what users say about a device.
+  rpc UpdateDevice(UpdateDeviceRequest) returns (UpdateDeviceResponse);
+  // UpdateDevices changes one thing about up to 1,000 devices: all of them or none.
+  rpc UpdateDevices(UpdateDevicesRequest) returns (UpdateDevicesResponse);
+  // UndoUpdateDevices takes back what UpdateDevices changed, for up to 30 days and once. It leaves alone what somebody
+  // has changed since, and says so.
+  rpc UndoUpdateDevices(UndoUpdateDevicesRequest) returns (UndoUpdateDevicesResponse);
+}
+
+message GetDeviceRequest {
+  string device_id = 1;
+}
+
+message ListHiddenDevicesRequest {
+  // Words, and a device has to have all of them: a part of a name, a MAC address or at least four digits of one, or
+  // an IP address that it had, or its first two or three numbers. Empty: all of them.
+  string search = 1;
+  // The first one is 1. Default 1.
+  uint32 page = 2;
+  // At most 100. Default 20.
+  uint32 page_size = 3;
+  // Only visitors, or only the others. Those are hidden a day after they've left, so there can be very many. Unset: all.
+  optional bool visitors = 4;
+}
+
+message ListHiddenDevicesResponse {
+  repeated HiddenDevice devices = 1;
+  // How many there are on all pages.
+  uint64 total = 2;
+  uint32 last_page = 3;
+  // How many of those that have all the words are visitors, whether or not they were asked for.
+  uint64 visitors = 4;
+}
+
+message HiddenDevice {
+  Named device = 1;
+  // The one that tells it apart, the same as in its name. Empty if nobody has seen one.
+  string mac = 2;
+  string vendor = 3;
+  bool randomized = 4;
+  // The last address that it had, as far as anybody remembers.
+  string last_ip = 5;
+  Named address_space = 6;
+  google.protobuf.Timestamp last_seen_at = 7;
+  google.protobuf.Timestamp hidden_at = 8;
+  // See Device.visitor_since.
+  bool visitor = 9;
+}
+
+message PreviewDeletionRequest {
+  string device_id = 1;
+}
+
+message PreviewDeletionResponse {
+  // The device as it is now. If the one asked for became a part of another one, this is that one.
+  Named device = 1;
+  google.protobuf.Timestamp first_seen_at = 2;
+  google.protobuf.Timestamp last_seen_at = 3;
+  // The devices that were made one with it. They all go.
+  repeated string part_ids = 4;
+  // It's a network device in the settings, so it can't be deleted.
+  bool in_settings = 5;
+  // Somebody has seen it within the last day, so it will probably be back as a new device.
+  bool here_lately = 6;
+  // A restore of an older backup can bring it back, because it's one there with a device that stays: somebody has split the two
+  // since or undone a merge, or a MAC address of one is the other's now.
+  bool returns = 7;
+
+  // What goes, in numbers. These are for people, and rows has everything.
+  uint64 addresses = 10;
+  uint64 services = 11;
+  uint64 screenshots = 12;
+  uint64 events = 13;
+  uint64 alerts = 14;
+  // All of the rows that go with it, in all tables.
+  uint64 rows = 15;
+  // How many times the timelines of others mention it. They keep the time and the address, and lose who it was.
+  uint64 mentions = 16;
+  // Opaque revision of the parts and the addresses they own.
+  string ownership_revision = 17;
+  repeated Named parts = 18;
+  bool in_use = 19;
+  // Addresses with their space, for comparing two previews after a refusal.
+  repeated string owned_addresses = 20;
+}
+
+message DeleteDeviceRequest {
+  string device_id = 1;
+  // The devices that were made one with it, as PreviewDeletion has them. If there are others by now, nothing is deleted.
+  repeated string part_ids = 2;
+  // Required, from the same preview as part_ids.
+  string ownership_revision = 3;
+}
+
+message DeleteDeviceResponse {
+  // It stays deleted if somebody restores an older backup on this host. False: the note about that couldn't be written yet,
+  // there's no place for it, or PreviewDeletion has said that it returns.
+  bool stays_deleted = 1;
+  // The deletion committed but writing the local restore journal failed.
+  bool journal_failed = 2;
+}
+
+message ListSystemsRequest {}
+
+message ListSystemsResponse {
+  repeated System systems = 1;
+
+  message System {
+    // Never changes, unlike the name: cisco-ios.
+    string key = 1;
+    string name = 2;
+  }
+}
+
+message GetDeviceDaysRequest {
+  string device_id = 1;
+}
+
+message GetDeviceDaysResponse {
+  // The first of the days, such as 2026-09-24. The last one is today.
+  string from = 1;
+  // One for each of the 90 days, in order.
+  repeated DayState days = 2;
+}
+
+enum DayState {
+  DAY_STATE_UNSPECIFIED = 0;
+  // It was seen at some time that day.
+  DAY_STATE_SEEN = 1;
+  // An eye at the site where the device is now was at work that day, but for an hour at most, and nobody
+  // saw the device. It can still have been there: behind a router that didn't list it, for one.
+  DAY_STATE_NOT_SEEN = 2;
+  // Nobody knows. The day isn't over, it's from before the device was first seen or before these days
+  // were written down, or no eye at its site was at work.
+  DAY_STATE_UNKNOWN = 3;
+}
+
+message GetDeviceResponse {
+  Device device = 1;
+}
+
+message Device {
+  message Reading {
+    string label = 1;
+    string value = 2;
+    google.protobuf.Timestamp observed_at = 3;
+    bool stale = 4;
+    bool other_disk = 5;
+    // printer, ups or storage.
+    string kind = 6;
+    // Standard table or scalar name. Only readings from the same sequence belong together.
+    string mib_object = 7;
+    uint64 sequence = 8;
+    optional double percent = 9;
+    bool on_battery = 10;
+    // Set only on fixed disks, invalidated on row replacement or restart.
+    string disk_token = 11;
+    bool hidden = 12;
+  }
+  repeated Reading readings = 41;
+  string device_id = 1;
+  // The primary hostname, or the name a user gave it. Empty if it has none.
+  string name = 2;
+  Status status = 3;
+  // Unset if it's not known.
+  Named site = 4;
+  google.protobuf.Timestamp first_seen_at = 5;
+  google.protobuf.Timestamp last_seen_at = 6;
+  Edits edits = 7;
+  repeated Mac macs = 8;
+  // The addresses it has, and then the ones it had, the latest first. The server stops after
+  // a few hundred.
+  repeated Binding bindings = 9;
+  // The primary one first.
+  repeated Hostname hostnames = 10;
+  // The filters under "dhcp.", with their values.
+  repeated FilterValue dhcp = 11;
+  repeated Service services = 12;
+  // Where it's plugged in, or was when it was last seen, and then where it was before that, the
+  // latest first. The server stops after a few hundred.
+  repeated Location locations = 13;
+  // It's a device that's polled, so GetSwitch has its ports.
+  bool polled = 14;
+  // It's an access point, so ListConnected has who's connected through it.
+  bool access_point = 30;
+  // Since when lists and the search leave it out, if its status is STATUS_RETIRED. Unset otherwise.
+  google.protobuf.Timestamp hidden_at = 32;
+  // Since when it's a visitor: it has only been seen in networks that are marked as being for visitors, and nobody has
+  // decided anything about it. Unset for all others.
+  google.protobuf.Timestamp visitor_since = 36;
+  // When a visitor was seen in another network for the first time, and became a device like the others.
+  google.protobuf.Timestamp joined_at = 37;
+  // Set if it only counts as here because a router still has one of its addresses in its cache: when anybody else
+  // noticed it for the last time. That's more than an hour ago. It may be there or not. Unset if only routers have ever
+  // known it.
+  google.protobuf.Timestamp remembered_since = 38;
+  // Administrators can delete devices here: somebody has turned that on.
+  bool deletable = 40;
+  // What kind of device it is. Unset if nothing says anything about that.
+  Kind kind = 20;
+  // Who made it, its model, its firmware and what it runs, as far as that's known from what it says itself. Each
+  // is unset if it isn't. Who registered its MAC addresses is in macs, and can be somebody else: often it's who
+  // made its network card.
+  Facts facts = 31;
+  // The same as a Hit's. Those of users are in edits, and only they can be changed.
+  repeated string rule_tags = 21;
+  // Those of rule_tags that are from a rule that somebody has made, with the rule.
+  repeated AutomaticTag automatic_tags = 33;
+  // Set if it's only stale because nobody looks for it any more: the eyes that had seen it last. It may
+  // well still be there.
+  repeated Named unwatched_by = 22;
+  // The addresses at which one eye sees this device, and another eye a different one, the newest first. The
+  // server stops after a hundred.
+  repeated Dispute disputes = 23;
+
+  // Dispute is an address about which two eyes contradict each other, or two switches or routers that one
+  // eye reads. It stays with the device that had it.
+  message Dispute {
+    string ip = 1;
+    Named address_space = 2;
+    // This device has the address. Otherwise, it's the one that was seen there and didn't get it.
+    bool has_it = 3;
+    // The other device. Unset if the other eye only says that this one isn't there, or if a virtual gateway
+    // has the address.
+    Named other = 4;
+    // Who sees this device there, and who the other one. It's the same eye for two switches that it reads.
+    Named eye = 5;
+    Named other_eye = 6;
+    google.protobuf.Timestamp since = 7;
+    // Never set so far.
+    google.protobuf.Timestamp last_at = 8;
+    // The address belongs to a virtual gateway, which several routers share, and not to a device.
+    bool gateway_has_it = 9;
+  }
+
+  // It answers or speaks for others, the latest first. Unset for nearly all devices.
+  repeated SpeaksForOthers speaks_for_others = 25;
+  // It isn't the organization's, going by all that's known: only routers have said that it's there, at
+  // addresses on the internet that are in no range and in no owned network. It's mostly the internet provider's
+  // router. Nothing scans it, and nobody gets an alert when it comes or goes. The routers are the reporters of
+  // its addresses.
+  bool not_ours = 26;
+  // The addresses that this device and another one use in turns right now, in order. The server stops after a
+  // hundred.
+  repeated SharedAddress shared_addresses = 27;
+
+  // SharedAddress is an address that two devices use in turns. If the same two share several, that's mostly one
+  // machine with two network cards in one network. But somebody who answers for both looks the same.
+  message SharedAddress {
+    string ip = 1;
+    Named address_space = 2;
+    Named other = 3;
+    // This device keeps the address, and it's among its bindings. Otherwise, the other one does.
+    bool has_it = 4;
+    google.protobuf.Timestamp since = 5;
+  }
+
+  // Set if it only counts as here because none of those who saw it last is looking any more. It isn't set for a
+  // device that's stale: see unwatched_by.
+  NotWatched not_watched = 28;
+  // It arrived in the last 24 hours, and wasn't just there when its network was first looked at. The same as a
+  // Hit's.
+  bool is_new = 29;
+
+  // What searches, reports and alert rules don't have of it, though this answer does. Unset if they have
+  // everything.
+  SearchGap search_gap = 24;
+
+  message SearchGap {
+    enum Lacks {
+      LACKS_UNSPECIFIED = 0;
+      // There's more than the search index holds for one device, and the rest was left out.
+      LACKS_SOME = 1;
+      // The index refused it as it is, and only has it without its services and names.
+      LACKS_DETAILS = 2;
+      // The index refused that too. It has the device as it was before, or not at all.
+      LACKS_ALL = 3;
+    }
+    Lacks lacks = 1;
+    google.protobuf.Timestamp since = 2;
+  }
+
+  message Kind {
+    // One of the values of the filter device.type, such as "printer". Empty if it isn't known.
+    string type = 1;
+    // A user said so. It counts over what the rules say, until somebody takes it back.
+    bool chosen = 2;
+    // What the rules say, and how sure they are, from 0 to 1. Empty if they don't know: then the
+    // confidence is that of their best guess, and still worth showing.
+    string worked_out = 3;
+    float confidence = 4;
+    // The rules that fitted, the strongest first.
+    repeated Reason reasons = 5;
+  }
+
+  // Reason is a rule that says what kind of device it is.
+  message Reason {
+    // The rule's name, such as "airprint".
+    string rule = 1;
+    string type = 2;
+    // The evidence, such as `mdns.service "_ipp._tcp"`. It has text from the device in it.
+    repeated string because = 3;
+    // Another rule knew better.
+    bool overruled = 4;
+    // Why the rule is right, in a sentence. Empty if the rule doesn't exist any more.
+    string why = 5;
+  }
+
+  message Facts {
+    Fact maker = 1;
+    Fact model = 2;
+    Fact firmware = 3;
+    Fact system = 4;
+    // As in Hit.
+    string logo = 5;
+    // What it tells the switch that it's plugged into. "device.serial:" finds it. It's never why two devices are thought to be one.
+    Fact serial_number = 6;
+    // The same for what its owner calls it, such as the number on a sticker: "device.asset:" finds it.
+    Fact asset_id = 7;
+    // Set if it's a virtual machine, or if somebody says that it's none. The value is what it runs on, such as VMware, and
+    // empty if nobody knows. probably says that it's not certain that it's one, whatever it runs on.
+    Fact virtual = 8;
+  }
+
+  // Fact is what a device said about itself, so it can be anything, and may only be shown as text.
+  message Fact {
+    // For system, its name, such as "Cisco IOS". Empty if there are several.
+    string value = 1;
+    // The units of a stack aren't all the same. These are the values that they have. For system, the device says two
+    // different things, both for good reason: it has two, or got another one in the last week.
+    repeated string several = 2;
+    // It isn't certain, and people should hear that.
+    bool probably = 3;
+    // When it last said so, or showed it. Unset if that isn't known. For an announcement, it can be a day behind.
+    google.protobuf.Timestamp read_at = 4;
+    // What speaks for it, and for something else, the strongest first. type is what it says there, and why is empty for what
+    // takes no rule.
+    repeated Reason reasons = 5;
+
+    // The rest is only for system. The key never changes, unlike the name: cisco-ios. virtual has one too: a value of the filter
+    // virtual, "other" if nobody knows on what, or "no" if somebody says that it's no virtual machine.
+    string key = 6;
+    // Such as 12 for Debian. Some builds of Windows are two releases, and then it has both: "11 24H2 or Server 2025".
+    string version = 7;
+    // What it's built on, as a name, and its version: Linux and 3.9.8.
+    string built_on = 8;
+    string built_on_version = 9;
+    // It's a product line, and goes before the type: "UniFi switch". Nobody calls the system that.
+    bool product = 10;
+
+    // How it's known: user if somebody said so, snmp or units if it said so when it was polled, port for what a scan found,
+    // announcement for what it said without being asked, and neighbor for what it told the switch that it's plugged into. Empty if it's by its MAC address. There can be more of them later.
+    string source = 11;
+    string support_end = 12;
+    string paid_until = 13;
+    bool support_probable = 14;
+    bool support_ended = 15;
+    bool regular_ended = 16;
+    bool all_editions = 17;
+    // For virtual: it's certain that it's a virtual machine, and only probable on what. If probably is set, this isn't.
+    bool value_probably = 18;
+  }
+
+  // Location is a switch port that one of its MAC addresses was on, in one VLAN.
+  message Location {
+    PortRef port = 1;
+    // Unset if it isn't known.
+    optional uint32 vlan = 2;
+    // The switch's name for the VLAN. Empty if it has none.
+    string vlan_name = 3;
+    string mac = 4;
+    google.protobuf.Timestamp from = 5;
+    // Unset for where it is, or was when it was last seen.
+    google.protobuf.Timestamp to = 6;
+    // When the switch had it there for the last time.
+    google.protobuf.Timestamp last_seen_at = 7;
+    // The switch had it there the last time that it was read.
+    bool current = 8;
+    // Who announces themselves on the port now. That can be the device itself, or a phone or an
+    // access point that it's connected through. Empty for where it was before.
+    repeated Neighbor neighbors = 9;
+    // Set if another polled device or an access point is on that port, so this one is connected through it. Unset for
+    // where it was before.
+    Behind behind = 10;
+    // There's an access point on the port, but it isn't the only one that announces itself there. So something is in
+    // between, and nobody knows what this device is connected through. Then behind is unset.
+    bool several_on_port = 11;
+    // The port is one of an access point itself, which has the device in its own table.
+    bool on_access_point = 12;
+    // And that port is a radio, so the device is on Wi-Fi. If this isn't set, that says nothing: many access points
+    // list their radios as if they were ordinary ports.
+    bool on_radio = 13;
+    // What people call the Wi-Fi of the VLAN at that site, if there's an access point on the port. It's their word, and
+    // it only means something if the device is on Wi-Fi. If there are several, nobody knows which one it's on.
+    repeated string wifi_names = 14;
+  }
+
+  message Mac {
+    string mac = 1;
+    // Who registered it. Empty if nobody did.
+    string vendor = 2;
+    // Made up by the device, as phones do. It's also set if there's a probable maker, because both look the same.
+    bool randomized = 3;
+    repeated Report reports = 4;
+    // Unset if the vendor is certain, or if nothing speaks for anybody.
+    ProbableMaker probable_maker = 5;
+  }
+
+  // ProbableMaker is who probably made a device with an address that nobody registered. Many routers and access
+  // points use a block of their maker's with one bit changed. By chance, 1 in 540 of the addresses that phones
+  // make up looks like that, so it takes something else that speaks for it.
+  message ProbableMaker {
+    string name = 1;
+    // What that is: vendor (another of its addresses is registered to them), upnp.manufacturer, upnp.model, upnp.type,
+    // lldp.description, snmp.object_id, snmp.description, title, cert, gateway (an eye's host has it for its default
+    // gateway), or routes. There can be more of them later.
+    string sign = 2;
+    // What the device said there. Empty for gateway and routes.
+    string said = 3;
+  }
+
+  message Binding {
+    string ip = 1;
+    Named address_space = 2;
+    google.protobuf.Timestamp from = 3;
+    // Unset while the device has the address.
+    google.protobuf.Timestamp to = 4;
+    // Another host is using it too, right now.
+    bool contested = 5;
+    repeated Report reports = 6;
+  }
+
+  message Hostname {
+    string name = 1;
+    bool primary = 2;
+    // Empty for a name that a user set.
+    repeated Report reports = 3;
+  }
+}
+
+// SpeaksForOthers is a machine whose word about others isn't taken for theirs. Routers, VPN gateways and
+// wireless controllers can honestly do either of these.
+message SpeaksForOthers {
+  enum How {
+    HOW_UNSPECIFIED = 0;
+    // It answers ARP for many addresses (proxy ARP). Its answers aren't proof that anybody has these
+    // addresses, so whoever only it answers for isn't in the inventory.
+    HOW_ANSWERS_ARP = 1;
+    // It repeats what others announce over mDNS or SSDP, mostly from other networks. Names that arrive
+    // like that don't count, and the services aren't taken for its own.
+    HOW_REPEATS = 2;
+  }
+  How how = 1;
+  // The device, by its name or one of its addresses. Unset if there's none with this MAC.
+  Named device = 2;
+  string mac = 3;
+  Named address_space = 4;
+  // Which eye noticed it, the last time.
+  Named eye = 5;
+  // Where: the range, such as 192.0.2.0/24, for an answer to a sweep, or else the eye's interface. The
+  // range is empty if it's gone by now.
+  string range = 6;
+  string interface = 7;
+  // How many addresses it answered for in that sweep.
+  uint32 addresses = 8;
+  google.protobuf.Timestamp since = 9;
+  // The last sweep in which it answered for that many, or the last time that it repeated something.
+  google.protobuf.Timestamp last_at = 10;
+}
+
+// VirtualGateway is a group of routers that share an address, and take turns having it.
+message VirtualGateway {
+  // vrrp, hsrp or glbp, and the number of the group.
+  string protocol = 1;
+  uint32 group = 2;
+  // The group's own.
+  string mac = 3;
+}
+
+// PortRef is a port of a switch.
+message PortRef {
+  // The switch, by its ID as a device. That's what "switch:" takes, too.
+  Named device = 1;
+  // The port's name, for "switch.port:".
+  string port = 2;
+}
+
+// Neighbor is a machine that announces itself on a port, over LLDP or CDP. Everything in here is
+// its own word for it.
+message Neighbor {
+  // lldp, cdp or edp.
+  string protocol = 1;
+  // Its system name. Empty if it doesn't say.
+  string name = 2;
+  string description = 3;
+  // Such as bridge, router, telephone or wlan_access_point.
+  repeated string capabilities = 4;
+  // The port at its end.
+  string port = 5;
+  string port_description = 6;
+  // Empty if it goes by something else than a MAC address.
+  string mac = 7;
+  // Where to manage it.
+  repeated string ips = 8;
+  // Set if it's a polled device. Its port is empty if it's not known which one it is.
+  PortRef device = 9;
+  google.protobuf.Timestamp last_seen_at = 10;
+  // The device in the inventory that it is, if it isn't polled: a phone or an access point, for most. Only set if the
+  // switch also has the MAC that it announces in its own table, on the same port. Anybody can announce any MAC.
+  Named known = 11;
+  // What it adds over LLDP-MED, as telephones, access points and docks do. Unset if it doesn't.
+  Med med = 12;
+
+  // All of it can be empty.
+  message Med {
+    // 1 to 3 for an endpoint, where 3 is one that people talk with, 4 for a switch or an access point, 0 if it doesn't say.
+    uint32 device_class = 1;
+    string maker = 2;
+    string model = 3;
+    string hardware_revision = 4;
+    // What starts it, for many telephones. The software is what they run.
+    string firmware_revision = 5;
+    string software_revision = 6;
+    string serial_number = 7;
+    // What its owner calls it, if anybody has entered that.
+    string asset_id = 8;
+    // The device that's known has this as its own facts, so its page has the most of it. If it doesn't, it may be somebody else's
+    // word: a laptop has the address of the dock that it's on.
+    bool its_own = 9;
+  }
+}
+
+message ListConnectedRequest {
+  string device_id = 1;
+}
+
+// All of this is what switches say, or the access point itself. They're read every few minutes, and have a device in
+// their tables for some minutes after they last heard it.
+message ListConnectedResponse {
+  // The ports that have the devices: those that the access point is plugged into, or its own. Empty if no switch
+  // that's read hears it, and it doesn't tell who's connected to it either.
+  repeated Place places = 1;
+  // Who's there, those that came last first. The server stops after 300.
+  repeated Connected now = 2;
+  uint32 now_count = 3;
+  // Who was there in the last seven days and isn't now, those that left last first. The server stops after 300.
+  repeated Connected lately = 4;
+  uint32 lately_count = 5;
+
+  message Place {
+    PortRef port = 1;
+    // When the switch was last asked who's there. Unset if it never was.
+    google.protobuf.Timestamp read_at = 2;
+    // The port is one of the access point itself.
+    bool its_own = 3;
+    // As in Behind.
+    repeated Named other_access_points = 4;
+  }
+
+  message Connected {
+    // The ID is empty if it isn't in the inventory yet.
+    Named device = 1;
+    string mac = 2;
+    // Unset if it isn't known.
+    optional uint32 vlan = 3;
+    // The switch's name for the VLAN. Empty if it has none.
+    string vlan_name = 4;
+    PortRef port = 5;
+    // As in Device.Location.
+    bool on_radio = 6;
+    google.protobuf.Timestamp since = 7;
+    google.protobuf.Timestamp last_seen_at = 8;
+    // Where it is now, for one that left. Unset if nobody has seen it since. behind is set if that's another
+    // access point.
+    PortRef now_on = 9;
+    Behind now_behind = 10;
+    // As in Device.Location.
+    repeated string wifi_names = 11;
+  }
+}
+
+message GetSwitchRequest {
+  string device_id = 1;
+}
+
+// Since is when something came into its state: after one moment, and by another. A switch is only read
+// now and then, so that can be "between 14:05 and 14:20". If the two are seconds apart, the switch has
+// said when it was.
+message Since {
+  // Unset if it's not known. Then it has been like that at least since the other one.
+  google.protobuf.Timestamp after = 1;
+  google.protobuf.Timestamp by = 2;
+  // Why it's not known, if that's known.
+  Basis basis = 3;
+
+  enum Basis {
+    BASIS_UNSPECIFIED = 0;
+    // It was like that when the switch started. What was before that, it can't say.
+    BASIS_SWITCH_STARTED = 1;
+    // It was like that when the switch was first read.
+    BASIS_FIRST_READ = 2;
+  }
+}
+
+message GetSwitchResponse {
+  // The device, by the name that an administrator gave it.
+  Named device = 1;
+  // What it says about itself.
+  string system_name = 2;
+  string description = 3;
+  string location = 4;
+  string contact = 5;
+  // When it last answered, and when its ports and its forwarding table were read. Unset if they
+  // never were.
+  google.protobuf.Timestamp answered_at = 6;
+  google.protobuf.Timestamp ports_read_at = 7;
+  google.protobuf.Timestamp hosts_read_at = 8;
+  // In the order that the device has them in.
+  repeated Port ports = 9;
+  // The VLANs that it has a name for.
+  repeated Vlan vlans = 10;
+  // When it started, or the part of it that answers SNMP. Unset if it doesn't say.
+  google.protobuf.Timestamp started_at = 11;
+  // What it's made of, by its own numbers. Empty if it doesn't say.
+  repeated Unit units = 12;
+
+  // Unit is a switch of a stack, or a module in one. Any of the texts can be empty.
+  message Unit {
+    // stack, chassis or module. Each switch of a stack has a chassis, and so has one on its own. Only
+    // with a few devices, there's nothing but modules.
+    string kind = 1;
+    // Which one it is, and the number of the one that it's in, or 0. It's only good within the list.
+    uint32 number = 2;
+    uint32 within = 3;
+    string name = 4;
+    string description = 5;
+    string model = 6;
+    string serial_number = 7;
+    string software_version = 8;
+    string firmware_version = 9;
+  }
+
+  message Vlan {
+    uint32 id = 1;
+    string name = 2;
+  }
+
+  message Port {
+    string name = 1;
+    string description = 2;
+    // What an administrator wrote on it.
+    string alias = 3;
+    // A cable goes in here. The others are LAGs, VLAN interfaces and the like.
+    bool physical = 4;
+    // The LAG that it's part of, by name. Empty if it's none.
+    string lag = 5;
+    // up, down, testing, or empty if it doesn't say. The second one can also be dormant,
+    // not_present, lower_layer_down or unknown.
+    string admin_status = 6;
+    string status = 7;
+    uint64 speed_bps = 8;
+    // The VLAN that untagged frames join. Unset if it's not known.
+    optional uint32 pvid = 9;
+    repeated uint32 tagged_vlans = 10;
+    repeated uint32 untagged_vlans = 11;
+
+    Role role = 12;
+    // Why it has that role: override, neighbor, address or waiting. Empty for an edge port that
+    // nothing speaks against.
+    string role_reason = 13;
+    // The polled device that it leads to, if it's known.
+    Named leads_to = 14;
+    repeated Neighbor neighbors = 15;
+    // What's plugged in there. The ones that are there now come first, and the server stops after
+    // a few. For the members of a LAG, it's on the LAG.
+    repeated Attached attached = 16;
+    // How many devices there are now. One that's in several VLANs is in the list once for each, and
+    // counts once.
+    uint32 attached_count = 17;
+    // full, half, unknown, which most switches say of a port that's down, or empty if it doesn't say.
+    string duplex = 18;
+    // Since when it's been up or down. Unset for an interface where no cable goes in. A port that's
+    // dormant counts as up, and any state in which it can't be up as down.
+    Since link_since = 19;
+    // Since when it's been switched on or off. Unset if the switch doesn't say whether it is.
+    Since admin_status_since = 20;
+  }
+
+  enum Role {
+    // It can't be told yet.
+    ROLE_UNSPECIFIED = 0;
+    // Hosts are plugged in here.
+    ROLE_EDGE = 1;
+    // It leads to another switch.
+    ROLE_UPLINK = 2;
+  }
+
+  // Attached is a device on a port.
+  message Attached {
+    // Its ID is empty if it isn't in the inventory yet.
+    Named device = 1;
+    string mac = 2;
+    optional uint32 vlan = 3;
+    bool current = 4;
+    google.protobuf.Timestamp last_seen_at = 5;
+  }
+}
+
+// Both narrow it down, and an address has to fit both. Without any, it's about all of them.
+message ListWaitingAddressesRequest {
+  // Those in this routed range. NOT_FOUND if there's none.
+  string range_id = 1;
+  // Those that wait for this router, by its ID as a device. FAILED_PRECONDITION if it isn't polled.
+  string device_id = 2;
+}
+
+message ListWaitingAddressesResponse {
+  // How many there are, which can be more than the list has.
+  uint32 total = 1;
+  // How many of them are in each range, and wait for each router. By network, and by name. An
+  // address can be in several ranges, and wait for several routers.
+  repeated WaitingRange ranges = 2;
+  repeated WaitingRouter routers = 3;
+  // Those that have waited longest come first, and the server stops after 1000.
+  repeated WaitingAddress addresses = 4;
+}
+
+message WaitingRange {
+  // Its name is the network.
+  Named range = 1;
+  Named address_space = 2;
+  uint32 count = 3;
+  // The routers that at least one of them waits for, by name.
+  repeated Named routers = 4;
+}
+
+message WaitingRouter {
+  // By its ID as a device, for GetSwitch, and the name that an administrator gave it.
+  Named router = 1;
+  // For InfrastructureService.
+  string infrastructure_device_id = 2;
+  uint32 count = 3;
+  // When its ARP cache was last read in full. If it has several, for VRFs, that's the one that was
+  // read the longest time ago. Unset if one of them never was.
+  google.protobuf.Timestamp last_read_at = 4;
+}
+
+message WaitingAddress {
+  string ip = 1;
+  Named address_space = 2;
+  // Since when somebody has answered there without anyone knowing who.
+  google.protobuf.Timestamp since = 3;
+  google.protobuf.Timestamp last_answered_at = 4;
+  // It becomes a device without a MAC address then, if the router still hasn't said who it is.
+  google.protobuf.Timestamp until = 5;
+  repeated string range_ids = 6;
+  // The routers that would know, and haven't been read since it answered. By name. It can be empty
+  // for a moment, until what they've said is made sense of.
+  repeated Named routers = 7;
+}
+
+// Report says how something is known.
+message Report {
+  // Such as arp_sweep, dhcp or mdns.
+  string method = 1;
+  // Who reported it: an eye, or a switch that's polled. The name is its ID if it's neither.
+  Named reporter = 2;
+  google.protobuf.Timestamp first_seen_at = 3;
+  google.protobuf.Timestamp last_seen_at = 4;
+}
+
+// Edits is what users say about a device.
+message Edits {
+  // Goes before every other name. Empty for none.
+  string name = 1;
+  repeated string tags = 2;
+  string notes = 3;
+  // The device is supposed to be there.
+  bool known = 4;
+  // What kind of device it is, if a user said so. Empty if it's left to the rules.
+  string type = 5;
+  // The same for who made it, its model and the key of its system.
+  string maker = 6;
+  string model = 7;
+  string system = 8;
+  // What it runs on, as in Facts.virtual.key.
+  string virtual = 9;
+}
+
+message GetDocumentRequest {
+  string device_id = 1;
+}
+
+message GetDocumentResponse {
+  // The document as JSON.
+  string json = 1;
+}
+
+message ListTimelineRequest {
+  string device_id = 1;
+  // From the response before, for older entries. Empty for the newest.
+  string cursor = 2;
+}
+
+message ListTimelineResponse {
+  repeated TimelineEntry entries = 1;
+  // Asks for older entries. Empty if there are none.
+  string next_cursor = 2;
+}
+
+message TimelineEntry {
+  google.protobuf.Timestamp at = 1;
+
+  // What happened. A reader that finds this unset has met something newer than itself, and
+  // leaves it out.
+  oneof what {
+    Appeared appeared = 2;
+    WentStale went_stale = 3;
+    Returned returned = 4;
+    AddressChange address_gained = 5;
+    AddressChange address_lost = 6;
+    AddressContested address_contested = 7;
+    HostnameChanged hostname_changed = 8;
+    ServiceChange service_started = 9;
+    ServiceChange service_ended = 10;
+    Edited edited = 11;
+    Merged merged = 12;
+    Retired retired = 13;
+    Moved moved = 20;
+    Moved vlan_changed = 21;
+    Moved new_on_port = 22;
+    // Its versions turned out to have these, they were found to be exploited, or they've become
+    // likely to be.
+    Vulnerabilities vulnerable = 30;
+    Vulnerabilities exploited = 31;
+    Vulnerabilities likely_exploited = 32;
+    Classified classified = 40;
+    Decided decided = 41;
+    PageChanged page_changed = 42;
+    PortsFound ports_found = 43;
+  }
+
+  // A round over every TCP port came across open ones that nobody had looked at before. They may have been open for long.
+  message PortsFound {
+    // By number, 50 at most.
+    repeated Port ports = 1;
+    // How many there are, which can be more than that.
+    uint32 total = 2;
+
+    message Port {
+      uint32 port = 1;
+      // Such as http. Empty if the service doesn't say, or if it's closed by now.
+      string protocol = 2;
+      // The product, as the service calls it. Empty likewise. It may only ever be shown as text.
+      string label = 3;
+    }
+  }
+
+  // A web page of its isn't what it was. Whoever makes a page chooses its title, so it may only ever be shown as text.
+  message PageChanged {
+    string ip = 1;
+    Named address_space = 2;
+    // Over TCP.
+    uint32 port = 3;
+    Page old = 4;
+    Page new = 5;
+    // Only while the picture before this particular change is still available.
+    string before_screenshot_id = 6;
+
+    message Page {
+      // Empty if it has none.
+      string title = 1;
+      // The application that it belongs to. Empty if that's not known.
+      string app = 2;
+      // It asks for a password.
+      bool login = 3;
+    }
+  }
+
+  // The device was first seen.
+  message Appeared {
+    // Set if it had been seen before, as a visitor, and this is the first time that it was in another network: since when
+    // it had been one.
+    google.protobuf.Timestamp visitor_since = 1;
+  }
+
+  // It turned out to be another kind of device, or a user said so.
+  message Classified {
+    // Empty if it wasn't known before.
+    string from = 1;
+    string to = 2;
+  }
+
+  // Nothing had seen it for too long.
+  message WentStale {
+    // Set if that's only because nobody looks for it any more: the eyes that had seen it last.
+    repeated Named unwatched_by = 1;
+  }
+
+  message Returned {
+    // When it was last seen before that.
+    google.protobuf.Timestamp last_seen_at = 1;
+  }
+
+  message AddressChange {
+    string ip = 1;
+    Named address_space = 2;
+  }
+
+  message AddressContested {
+    string ip = 1;
+    Named address_space = 2;
+    // The IDs of the other devices that use it. The names are theirs now.
+    repeated Named others = 3;
+    // The virtual gateways that use it. No device has those.
+    repeated VirtualGateway gateways = 4;
+    // The polled device whose own address it is. It's usually the gateway of a network. Unset if it's no
+    // such address.
+    Named polled = 5;
+    // Other addresses that the same two devices share. See Device.SharedAddress.
+    repeated string also_ips = 6;
+  }
+
+  message HostnameChanged {
+    string from = 1;
+    // Empty if it has no name any more.
+    string to = 2;
+  }
+
+  message ServiceChange {
+    string protocol = 1;
+    uint32 port = 2;
+    string transport = 3;
+    // What it calls itself, if it does.
+    string label = 4;
+    // Only for service_ended, and for a port that a worker had found: it wasn't closed, it just stopped
+    // answering. The service is gone, or behind a firewall.
+    bool silent = 5;
+  }
+
+  message Edited {
+    // The user's name. Empty if it's not known.
+    string by = 1;
+    // name, tags, notes or known.
+    repeated string fields = 2;
+    // Set if it was done to many devices at once.
+    Together together = 3;
+  }
+  message Together {
+    // How many others there were.
+    uint32 others = 1;
+    oneof what {
+      string tag_added = 2;
+      string tag_removed = 3;
+      bool known = 4;
+    }
+    // It took back what somebody had done before.
+    bool undone = 5;
+  }
+
+  // Another device turned out to be this one. If it was a person who said so, that's Decided.
+  message Merged {
+    string device_id = 1;
+  }
+
+  // Somebody said which devices are one and which are two, or took that back. See SameDeviceService.
+  message Decided {
+    // The user's name. Empty if it's not known.
+    string by = 1;
+    // It's about taking it back.
+    bool undone = 2;
+    // The other device, by its name now. Its ID is empty if it's a part of this one, and then the name is what
+    // it was called.
+    oneof what {
+      Named merged = 3;
+      // This device was the one that became a part of the other. Only there once that was undone.
+      Named merged_into = 4;
+      Named split_off = 5;
+      Named split_from = 6;
+      Named kept_apart = 7;
+    }
+  }
+
+  // It was hidden, because nobody had seen it for long.
+  message Retired {}
+
+  // It's on another switch port, in another VLAN, or on a port for the first time.
+  message Moved {
+    // Unset for a port that's new to it.
+    PortRef from = 1;
+    optional uint32 from_vlan = 2;
+    PortRef to = 3;
+    optional uint32 to_vlan = 4;
+    // It most likely went from one access point to another. If those two are the same one, it stayed with it, and the
+    // access point was plugged in somewhere else.
+    bool roamed = 5;
+    // The access points that were on the two ports back then, by their names now. The ID is empty if it isn't in the
+    // inventory. Unset if there was none, or if nobody can tell any more.
+    Named from_access_point = 6;
+    Named to_access_point = 7;
+  }
+
+  // As far as its versions told at the time. Nobody has tested them.
+  message Vulnerabilities {
+    // The first few, the worst first.
+    repeated Vulnerability vulnerabilities = 1;
+    uint32 total = 2;
+  }
+
+  message Vulnerability {
+    string cve_id = 1;
+    // critical, high, medium, low or unknown.
+    string severity = 2;
+    // How likely it was to be exploited within 30 days, from 0 to 1.
+    optional float epss = 3;
+    // What has it, such as "nginx 1.24.0", each once.
+    repeated string software = 4;
+  }
+}
+
+message UpdateDeviceRequest {
+  string device_id = 1;
+  // What isn't set stays as it is.
+  optional string name = 2;
+  optional string notes = 3;
+  optional bool known = 4;
+  // Replaces all of the tags.
+  Tags tags = 5;
+  // One of the values of the filter device.type. Empty leaves it to the rules again.
+  optional string type = 6;
+  // What people know better than the rules. Empty leaves it to the rules again, which have worked it out within seconds.
+  // Who made it, and its model: one line of up to 64 characters.
+  optional string maker = 7;
+  optional string model = 8;
+  // The key of one of ListSystems.
+  optional string system = 9;
+  message Disk {
+    string token = 1;
+    bool hidden = 2;
+  }
+  Disk disk = 10;
+  // A value of the filter virtual, "other" for a virtual machine on something else, or "no" if it's none. Not "yes".
+  optional string virtual = 11;
+
+  message Tags {
+    repeated string tags = 1;
+  }
+}
+
+message UpdateDeviceResponse {
+  Device device = 1;
+}
+
+// AutomaticTag is one that a device has because a rule's search finds it. See TagRuleService.
+message AutomaticTag {
+  string tag = 1;
+  string tag_rule_id = 2;
+  // The rule's search.
+  string query = 3;
+  google.protobuf.Timestamp since = 4;
+  // It doesn't have the tag, because somebody has said so.
+  bool declined = 5;
+  // For how long the search has looked for it and not found it. It has the tag until that's 7 days. If somebody has changed
+  // the search, and nobody can tell yet whether that finds it, it's 7 days already.
+  google.protobuf.Duration missed = 6;
+}
+
+message UpdateDevicesRequest {
+  // From 1 to 1,000. It's always about these and no others, however a search goes on.
+  repeated string device_ids = 1;
+  oneof change {
+    // Tags aren't told apart by case. A device that has it already keeps it as it is.
+    string add_tag = 2;
+    string remove_tag = 3;
+    // Whether they're supposed to be there.
+    bool known = 4;
+  }
+}
+
+message UpdateDevicesResponse {
+  // For UndoUpdateDevices. Empty if nothing was different before.
+  string batch_id = 1;
+  uint32 changed = 2;
+  // They were like that already.
+  uint32 unchanged = 3;
+  LeftAlone left_alone = 4;
+}
+
+message UndoUpdateDevicesRequest {
+  string batch_id = 1;
+}
+
+message UndoUpdateDevicesResponse {
+  // They're as they were before.
+  uint32 changed = 1;
+  LeftAlone left_alone = 2;
+}
+
+// LeftAlone are the devices that a change of many wasn't made to.
+message LeftAlone {
+  enum Why {
+    WHY_UNSPECIFIED = 0;
+    // It's hidden, because nobody has seen it for long.
+    WHY_HIDDEN = 1;
+    // It isn't there any more.
+    WHY_GONE = 2;
+    // It was merged with another one, or split, since the change that's taken back.
+    WHY_MERGED_OR_SPLIT = 3;
+    // Somebody has changed the same thing since.
+    WHY_CHANGED_SINCE = 4;
+    // It has as many tags as a device can have.
+    WHY_TOO_MANY_TAGS = 5;
+    // Somebody has said the same about it again since.
+    WHY_SAID_AGAIN = 6;
+  }
+  message One {
+    Named device = 1;
+    Why why = 2;
+  }
+  // The first 20.
+  repeated One devices = 1;
+  // All of them.
+  uint32 total = 2;
+}

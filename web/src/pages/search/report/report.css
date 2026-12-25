@@ -1,0 +1,322 @@
+.report {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.report > .found:first-child {
+  margin-top: calc(-1 * var(--page-top));
+}
+
+.report > *,
+.report__body > * {
+  min-width: 0;
+}
+
+.report__by {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 14rem));
+  gap: var(--space-3) var(--space-4);
+}
+
+.report__body {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.report__body--stale {
+  opacity: 0.6;
+}
+
+.report__note,
+.report__of {
+  color: var(--quiet);
+}
+
+.report__part {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.report__part h2 {
+  font-size: var(--size-item);
+}
+
+.report__part h2 a,
+.ranking a,
+.matrix a {
+  text-decoration: none;
+}
+
+.report__part h2 a:hover,
+.ranking a:hover,
+.matrix a:hover {
+  text-decoration: var(--pointed);
+}
+
+/* --- A ranking --- */
+
+.ranking {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ranking th,
+.ranking td {
+  padding: var(--space-2) var(--space-5) var(--space-2) 0;
+  border-top: var(--rule);
+  font: var(--reading);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ranking thead th,
+.ranking thead td {
+  padding-block: 0 var(--space-1);
+  border: 0;
+  color: var(--quiet);
+  font: var(--text);
+}
+
+.ranking tbody th {
+  max-width: 20rem;
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.ranking .ranking__number {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ranking__share {
+  color: var(--quiet);
+}
+
+.ranking .ranking__track {
+  width: 60%;
+  padding-right: 0;
+}
+
+.ranking__bar {
+  display: block;
+  width: max(2px, var(--length));
+  height: var(--space-4);
+  background: var(--ink);
+}
+
+/* --- Over time --- */
+
+.columns {
+  margin: 0;
+}
+
+.columns__plot {
+  position: relative;
+  height: 17rem;
+  margin: var(--space-3) 0 var(--space-10) 2.75rem;
+}
+
+.columns__line {
+  position: absolute;
+  inset: auto 0 var(--at);
+  border-top: 1px solid var(--dim);
+}
+
+.columns__line:first-child {
+  border-top: var(--rule);
+}
+
+.columns__line span {
+  position: absolute;
+  right: 100%;
+  padding-right: 0.625rem;
+  color: var(--quiet);
+  transform: translateY(-50%);
+}
+
+.columns__bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.columns__bars li {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* It stands for any length, so it's apart from those that are all as long as each other. */
+.columns__open:not(:last-child) {
+  margin-right: var(--space-8);
+}
+
+.columns__open:last-child {
+  margin-left: var(--space-8);
+}
+
+/* The whole height is there to be pointed at, however low the column. */
+.columns__column {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  height: 100%;
+}
+
+.columns__bar {
+  width: 100%;
+  height: var(--height);
+  background: var(--ink);
+}
+
+.columns__bars:has(a:hover) a:not(:hover) .columns__bar {
+  background: var(--dim);
+}
+
+.columns__tip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  display: none;
+  padding: var(--space-2) var(--space-3);
+  background: var(--ink);
+  color: var(--paper);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.columns__tip--left {
+  right: 50%;
+  left: auto;
+}
+
+.columns__tip strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.columns__bars a:hover .columns__tip,
+.columns__bars a:focus-visible .columns__tip {
+  display: block;
+}
+
+.columns__label {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  padding-top: var(--space-1);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+/* --- One filter against another --- */
+
+.matrix {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.matrix > * {
+  min-width: 0;
+}
+
+.matrix__scroll {
+  overflow-x: auto;
+}
+
+.matrix table {
+  border-collapse: collapse;
+}
+
+.matrix th {
+  padding: 0;
+  text-align: left;
+}
+
+.matrix thead th {
+  max-width: 7rem;
+  padding: 0 var(--space-3) var(--space-1) 0;
+  font-weight: var(--strong);
+  vertical-align: bottom;
+  overflow-wrap: break-word;
+}
+
+.matrix thead th:first-child {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.matrix tbody th {
+  min-width: 7rem;
+  max-width: 16rem;
+  padding-right: var(--space-5);
+  font: var(--strong) 1rem / 1.375rem var(--sans);
+  overflow-wrap: break-word;
+}
+
+/* A column is as wide as its longest word. */
+.matrix th .untrusted {
+  overflow-wrap: inherit;
+}
+
+.matrix tbody tr {
+  border-top: var(--rule);
+}
+
+.matrix td {
+  min-width: 4.5rem;
+  height: 2.75rem;
+  padding: 0 var(--space-3) 0 0;
+}
+
+/* The bar below a number is as long as its share of the highest one, as beside the results. */
+.matrix__cell {
+  display: block;
+  padding-bottom: 0.375rem;
+  background: linear-gradient(var(--ink), var(--ink)) 0 100% / var(--share) 4px no-repeat;
+}
+
+.matrix td a {
+  display: block;
+  font-size: 1rem;
+}
+
+@media (max-width: 62.5rem) {
+  .report__by {
+    grid-template-columns: repeat(4, minmax(0, 14rem));
+  }
+}
+
+@media (max-width: 43.75rem) {
+  /* Only every other label has room. */
+  .columns__label--extra {
+    display: none;
+  }
+
+  /* It's wider than its column, and ends where the plot does. */
+  .columns__open:last-child .columns__label {
+    right: 0;
+    left: auto;
+  }
+
+  .report__by {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ranking .ranking__track {
+    width: 30%;
+  }
+
+  .ranking__share,
+  .ranking thead th:nth-child(3) {
+    display: none;
+  }
+
+  .columns__plot {
+    margin-left: var(--space-8);
+  }
+}

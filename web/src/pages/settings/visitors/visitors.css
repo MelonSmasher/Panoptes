@@ -1,0 +1,8 @@
+.visitors__count {
+  font-weight: 600;
+}
+
+/* A till or a TV each, with where it is and since when: they're read one by one. */
+.visitors__residents .choices__option + .choices__option {
+  margin-block-start: 8px;
+}

@@ -1,0 +1,112 @@
+# Nothing typed matches everything.
+
+> 
+  {0: +anything}
+
+# Bare words, quoted text and punctuation inside words.
+
+> Apache
+  {0: |(hostname.words has "Apache" OR hostname.starts begins with "apache" OR hostname.inside begins with "apache") |(note has "Apache" OR note begins with "apache") |(tag_words has "Apache" OR tag_words begins with "apache") |services#0.word0.service.0[services.data has "Apache"]}
+
+> "Welcome to the jungle"
+  {0: |hostname.words has "Welcome to the jungle" |note has "Welcome to the jungle" |tag_words has "Welcome to the jungle" |services#0.word0.service.0[services.data has "Welcome to the jungle"]}
+
+> HTTP Strict-Transport-Security
+  {0: +((hostname.words has "HTTP" OR hostname.starts begins with "http" OR hostname.inside begins with "http") OR (note has "HTTP" OR note begins with "http") OR (tag_words has "HTTP" OR tag_words begins with "http") OR services#0.word0.service.0[services.data has "HTTP"]) +((hostname.words has "Strict-Transport-Security" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "Strict-Transport-Security"}) OR (note has "Strict-Transport-Security" OR note has words that begin with {"max_expansions": 10000, "query": "Strict-Transport-Security"}) OR (tag_words has "Strict-Transport-Security" OR tag_words has words that begin with {"max_expansions": 10000, "query": "Strict-Transport-Security"}) OR services#0.word1.service.0[services.data has "Strict-Transport-Security"])}
+
+> HTTP/1.1
+  {0: |(hostname.words has "HTTP/1.1" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "HTTP/1.1"}) |(note has "HTTP/1.1" OR note has words that begin with {"max_expansions": 10000, "query": "HTTP/1.1"}) |(tag_words has "HTTP/1.1" OR tag_words has words that begin with {"max_expansions": 10000, "query": "HTTP/1.1"}) |services#0.word0.service.0[services.data has "HTTP/1.1"]}
+
+> "say \"hi\"" "C:\Windows" "back\\slash"
+  {0: +(hostname.words has "say \"hi\"" OR note has "say \"hi\"" OR tag_words has "say \"hi\"" OR services#0.word0.service.0[services.data has "say \"hi\""]) +(hostname.words has "C:\\Windows" OR note has "C:\\Windows" OR tag_words has "C:\\Windows" OR services#0.word1.service.0[services.data has "C:\\Windows"]) +(hostname.words has "back\\slash" OR note has "back\\slash" OR tag_words has "back\\slash" OR services#0.word2.service.0[services.data has "back\\slash"])}
+
+> "OR" "AND" "not" "192.0.2.1" "a:b"
+  {0: +(hostname.words has "OR" OR note has "OR" OR tag_words has "OR" OR services#0.word0.service.0[services.data has "OR"]) +(hostname.words has "AND" OR note has "AND" OR tag_words has "AND" OR services#0.word1.service.0[services.data has "AND"]) +(hostname.words has "not" OR note has "not" OR tag_words has "not" OR services#0.word2.service.0[services.data has "not"]) +(hostname.words has "192.0.2.1" OR note has "192.0.2.1" OR tag_words has "192.0.2.1" OR services#0.word3.service.0[services.data has "192.0.2.1"]) +(hostname.words has "a:b" OR note has "a:b" OR tag_words has "a:b" OR services#0.word4.service.0[services.data has "a:b"])}
+
+# Precedence: OR binds tighter than a space, and AND is a space.
+
+> port:443 vendor:acme OR vendor:example
+  {0: +vendor has "acme" +services#0.service.0[services.port is 443]}
+  {1: +vendor has "example" +services#1.service.0[services.port is 443]}
+
+> vendor:acme AND port:443 OR port:80 AND tag:web
+  {0: +vendor has "acme" +tag is "web" +services#0.service.0[services.port is 443]}
+  {1: +vendor has "acme" +tag is "web" +services#1.service.0[services.port is 80]}
+
+> vendor:acme port:22 OR vendor:example port:80
+  {0: +vendor has "acme" +services#0.service.0[services.port is 22] +services#0.service.1[services.port is 80]}
+  {1: +vendor has "acme" +vendor has "example" +services#1.service.0[services.port is 80]}
+
+> vendor:acme OR vendor:example OR vendor:other
+  {0: +vendor has "acme"}
+  {1: +vendor has "example"}
+  {2: +vendor has "other"}
+
+# Parentheses only group.
+
+> (vendor:acme port:22) OR (vendor:example port:80)
+  {0: +vendor has "acme" +services#0.service.0[services.port is 22]}
+  {1: +vendor has "example" +services#1.service.0[services.port is 80]}
+
+> ((vendor:acme)) ((port:22 port:80))
+  {0: +vendor has "acme" +services#0.service.0[services.port is 22] +services#0.service.1[services.port is 80]}
+
+> vendor:acme (port:22 (tag:a OR (tag:b OR tag:c)))
+  {0: +vendor has "acme" +tag is "a" +services#0.service.0[services.port is 22]}
+  {1: +vendor has "acme" +tag is "b" +services#1.service.0[services.port is 22]}
+  {2: +vendor has "acme" +tag is "c" +services#2.service.0[services.port is 22]}
+
+> port:22(tag:a)(tag:b)
+  {0: +tag is "a" +tag is "b" +services#0.service.0[services.port is 22]}
+
+# Filter names and values ignore case where the field does.
+
+> PORT:22 Status:Stale randomized:TRUE
+  {0: +status is "stale" +randomized is true +services#0.service.0[services.port is 22]}
+
+# Minus.
+
+> -ssh -port:22 -"two words"
+  {0: -services[services.data has "ssh"] -services[services.port is 22] -services[services.data has "two words"]}
+
+> some-host-name
+  {0: |(hostname.words has "some-host-name" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "some-host-name"}) |(note has "some-host-name" OR note has words that begin with {"max_expansions": 10000, "query": "some-host-name"}) |(tag_words has "some-host-name" OR tag_words has words that begin with {"max_expansions": 10000, "query": "some-host-name"}) |services#0.word0.service.0[services.data has "some-host-name"]}
+
+# Lower-case operators are words, with a warning.
+
+> ssh or telnet
+  {0: +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services#0.word0.service.0[services.data has "ssh"]) +((hostname.words has "or" OR hostname.starts begins with "or") OR note has "or" OR tag_words has "or" OR services#0.word1.service.0[services.data has "or"]) +((hostname.words has "telnet" OR hostname.starts begins with "telnet" OR hostname.inside begins with "telnet") OR (note has "telnet" OR note begins with "telnet") OR (tag_words has "telnet" OR tag_words begins with "telnet") OR services#0.word2.service.0[services.data has "telnet"])}
+
+> ssh and telnet
+  {0: +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services#0.word0.service.0[services.data has "ssh"]) +((hostname.words has "and" OR hostname.starts begins with "and") OR (note has "and" OR note begins with "and") OR (tag_words has "and" OR tag_words begins with "and") OR services#0.word1.service.0[services.data has "and"]) +((hostname.words has "telnet" OR hostname.starts begins with "telnet" OR hostname.inside begins with "telnet") OR (note has "telnet" OR note begins with "telnet") OR (tag_words has "telnet" OR tag_words begins with "telnet") OR services#0.word2.service.0[services.data has "telnet"])}
+
+> not ssh
+  {0: +((hostname.words has "not" OR hostname.starts begins with "not") OR (note has "not" OR note begins with "not") OR (tag_words has "not" OR tag_words begins with "not") OR services#0.word0.service.0[services.data has "not"]) +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services#0.word1.service.0[services.data has "ssh"])}
+
+> NOT ssh
+  {0: +((hostname.words has "NOT" OR hostname.starts begins with "not") OR (note has "NOT" OR note begins with "not") OR (tag_words has "NOT" OR tag_words begins with "not") OR services#0.word0.service.0[services.data has "NOT"]) +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services#0.word1.service.0[services.data has "ssh"])}
+
+> nas*
+  {0: |(hostname.words has "nas*" OR hostname.starts begins with "nas") |(note has "nas*" OR note begins with "nas") |(tag_words has "nas*" OR tag_words begins with "nas") |services#0.word0.service.0[services.data has "nas*"]}
+
+> hostname:*.example.com
+  {0: +hostname matches "*.example.com"}
+
+> tag:"*"
+  {0: +tag is "*"}
+
+# Mistakes with operators.
+
+# Mistakes with parentheses.
+
+> ((((((((((((((((ssh))))))))))))))))
+  {0: |(hostname.words has "ssh" OR hostname.starts begins with "ssh") |(note has "ssh" OR note begins with "ssh") |(tag_words has "ssh" OR tag_words begins with "ssh") |services#0.word0.service.0[services.data has "ssh"]}
+
+# Mistakes with minus.
+
+# Mistakes with quotes.
+
+# Nothing to search for.
+
+# Several mistakes are all reported.
+

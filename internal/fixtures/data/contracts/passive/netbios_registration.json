@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000007G",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_NETBIOS",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAK",
+      "ip": "wAACCg=="
+    },
+    "netbios": {
+      "type": "NETBIOS_MESSAGE_TYPE_REGISTRATION",
+      "names": [
+        {
+          "name": "DESK-12",
+          "group": false,
+          "ip": "wAACCg=="
+        }
+      ]
+    }
+  }
+}

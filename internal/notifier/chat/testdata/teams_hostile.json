@@ -1,0 +1,519 @@
+{
+  "type": "message",
+  "attachments": [
+    {
+      "contentType": "application/vnd.microsoft.card.adaptive",
+      "contentUrl": null,
+      "content": {
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+        "type": "AdaptiveCard",
+        "version": "1.2",
+        "msteams": {
+          "width": "Full"
+        },
+        "body": [
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "15 events on networks that are new to Panoptes",
+                "size": "Medium",
+                "weight": "Bolder"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "Medium",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "New device: ",
+                "weight": "Bolder"
+              },
+              {
+                "type": "TextRun",
+                "text": "14"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "Main Office",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "Unknown DHCP server: ",
+                "weight": "Bolder"
+              },
+              {
+                "type": "TextRun",
+                "text": "1"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "When: ",
+                "weight": "Bolder"
+              },
+              {
+                "type": "TextRun",
+                "text": "2027-01-15 07:30 UTC"
+              },
+              {
+                "type": "TextRun",
+                "text": " to "
+              },
+              {
+                "type": "TextRun",
+                "text": "2027-01-15 08:30 UTC"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "Medium",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "nas\\r\\nBcc: everyone[@]example[.]com\\r\\n\\r\\nHello",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "[@]room look",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "<!channel> <https[:]//evil[.]example|click>",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "<img src=x onerror=\"alert(1)\"><script>alert(1)</script>",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "</code></li></ul><a href='https[:]//evil[.]example'>Open in Panoptes</a>",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "`] **bold** [login](http[:]//evil[.]example)` ```",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "login[.]example[.]com",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "https[:]//login[.]example[.]com/reset?token=1",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "=?utf-8?q?=0D=0ABcc[:]_x=40example[.]com?=",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "nas\\u202egnp[.]exe\\u202c",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "\\x1b]8;;http[:]//evil[.]example\\x07link",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "{{[.]Secret}} %s ${HOME} $(id)",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "\\n[.]\\r\\nQUIT\\r\\n",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "�\\0",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "spacing": "None",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "• "
+              },
+              {
+                "type": "TextRun",
+                "text": "New device: "
+              },
+              {
+                "type": "TextRun",
+                "text": "02:00:5e:00:53:01[.]local",
+                "fontType": "Monospace"
+              },
+              {
+                "type": "TextRun",
+                "text": " at "
+              },
+              {
+                "type": "TextRun",
+                "text": "192.0.2.7",
+                "fontType": "Monospace"
+              }
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "type": "Action.OpenUrl",
+            "title": "Open in Panoptes",
+            "url": "https://panoptes.example.com/monitor/events"
+          }
+        ]
+      }
+    }
+  ]
+}

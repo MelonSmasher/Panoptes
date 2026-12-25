@@ -1,0 +1,238 @@
+# Printers
+- what: laser printer in an office, only overheard
+  type: printer
+  vendor: Brother Industries, LTD.
+  dhcp: {name: BRW02005E001122, options: "1,3,6,15,44,46,47"}
+  mdns:
+    - {service: _ipp._tcp, name: Example HL-L2350DW, port: 631, txt: {txtvers: "1", rp: ipp/print, ty: Example HL-L2350DW series, product: (Example HL-L2350DW series), pdl: "application/octet-stream,image/urf,image/pwg-raster", Color: F, Duplex: T}}
+    - {service: _pdl-datastream._tcp, name: Example HL-L2350DW, port: 9100}
+    - {service: _printer._tcp, name: Example HL-L2350DW, port: 515}
+- what: laser printer behind a router, only scanned
+  type: printer
+  services:
+    - {port: 80, protocol: http, title: HP LaserJet MFP M428fdw, server: "HP HTTP Server; HP LaserJet MFP M428fdw - W1A30A"}
+    - {port: 443, protocol: http, title: HP LaserJet MFP M428fdw}
+    - {port: 515}
+    - {port: 631, protocol: http}
+    - {port: 9100}
+- what: old JetDirect card
+  type: printer
+  vendor: Hewlett Packard
+  dhcp: {name: NPI1A2B3C, class: Hewlett-Packard JetDirect, options: "6,3,1,15,66,67,13,44,12,81"}
+- what: ink jet at home
+  type: printer
+  vendor: Seiko Epson Corporation
+  dhcp: {name: EPSON5E0011}
+  mdns:
+    - {service: _ipps._tcp, name: EPSON ET-2850 Series, port: 631, txt: {ty: EPSON ET-2850 Series, usb_MFG: EPSON, usb_MDL: ET-2850 Series, Scan: T}}
+    - {service: _uscan._tcp, name: EPSON ET-2850 Series, port: 80}
+    - {service: _http._tcp, name: EPSON ET-2850 Series, port: 80}
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:Printer:1", server: "EPSON_Linux UPnP/1.0 Epson UPnP SDK/1.0"}
+- what: photo printer, only what it asks DHCP for
+  type: printer
+  vendor: CANON INC.
+  dhcp: {name: D4E5F6000000}
+- what: Canon with its services
+  type: printer
+  vendor: CANON INC.
+  mdns:
+    - {service: _ipp._tcp, name: Canon TS5300 series, port: 631, txt: {ty: Canon TS5300 series}}
+    - {service: _scanner._tcp, name: Canon TS5300 series, port: 8611}
+- what: big office machine
+  type: printer
+  vendor: KYOCERA Document Solutions Inc.
+  services:
+    - {port: 80, protocol: http, server: KM-MFP-http/V0.0.1}
+    - {port: 139}
+    - {port: 445}
+    - {port: 515}
+    - {port: 9100}
+    - {port: 9090}
+- what: Ricoh with telnet and FTP on
+  type: printer
+  vendor: RICOH COMPANY, LTD.
+  services:
+    - {port: 21, protocol: ftp, data: 220 RICOH MP C3004 FTP server (12.70) ready.}
+    - {port: 23, protocol: telnet}
+    - {port: 80, protocol: http, title: Web Image Monitor, server: Web-Server/3.0}
+    - {port: 514}
+    - {port: 515}
+    - {port: 9100}
+- what: label printer
+  type: printer
+  vendor: Zebra Technologies Inc.
+  dhcp: {name: ZBR1234567}
+  services:
+    - {port: 80, protocol: http, title: ZTC ZD420-203dpi ZPL}
+    - {port: 9100}
+- what: Xerox
+  type: printer
+  vendor: Xerox Corporation
+  services:
+    - {port: 80, protocol: http, title: XEROX WORKCENTRE - WorkCentre 6515, server: Apache}
+    - {port: 631, protocol: http}
+    - {port: 9100}
+  mdns:
+    - {service: _privet._tcp, name: Example WorkCentre, port: 80, txt: {ty: Example WorkCentre 6515, type: printer}}
+- what: Lexmark that a worker could only find by SNMP
+  type: printer
+  vendor: LEXMARK INTERNATIONAL, INC.
+  services:
+    - {port: 161, udp: true, protocol: snmp}
+    - {port: 9100}
+- what: Konica Minolta at reception
+  type: printer
+  vendor: "KONICA MINOLTA HOLDINGS, INC."
+  dhcp: {name: KMBT1A2B3C}
+  mdns:
+    - {service: _printer._tcp, name: bizhub C258, port: 515}
+    - {service: _ipp._tcp, name: bizhub C258, port: 631, txt: {ty: Example bizhub C258}}
+- what: receipt printer
+  type: printer
+  vendor: Seiko Epson Corporation
+  services:
+    - {port: 9100}
+    - {port: 80, protocol: http, title: TM-T88VI}
+- what: printer with an unhelpful network chip
+  type: printer
+  vendor: Hon Hai Precision Ind. Co.,Ltd.
+  dhcp: {name: HP5E0099, options: "1,3,6,15,12,44,81"}
+  mdns:
+    - {service: _ipp._tcp, name: HP OfficeJet Pro 8020 series, port: 631, txt: {ty: HP OfficeJet Pro 8020 series, pdl: "application/vnd.hp-PCL,image/jpeg"}}
+    - {service: _uscans._tcp, name: HP OfficeJet Pro 8020 series, port: 443}
+- what: printer that a person named
+  type: printer
+  vendor: Realtek Semiconductor Corp.
+  given: Label printer warehouse
+  services:
+    - {port: 9100}
+- what: Samsung printer
+  type: printer
+  vendor: Samsung Electronics Co.,Ltd
+  dhcp: {name: SEC30CDA7000000}
+  services:
+    - {port: 80, protocol: http, title: SyncThru Web Service}
+    - {port: 515}
+    - {port: 9100}
+- what: printer over SSDP only
+  type: printer
+  vendor: OKI ELECTRIC INDUSTRY CO., LTD
+  upnp:
+    - {type: "urn:schemas-upnp-org:service:PrintBasic:1", server: "OKI UPnP/1.0"}
+- what: large format printer
+  type: printer
+  services:
+    - {port: 80, protocol: http, title: HP DesignJet T650, server: Virata-EmWeb/R6_2_1}
+    - {port: 9100}
+
+# Print servers
+- what: little box that makes a USB printer a network one
+  type: print server
+  vendor: SILEX TECHNOLOGY, INC.
+  services:
+    - {port: 80, protocol: http, title: SX-DS-3000U1}
+    - {port: 515}
+    - {port: 9100}
+- what: TP-Link print server
+  type: print server
+  vendor: TP-LINK TECHNOLOGIES CO.,LTD.
+  services:
+    - {port: 80, protocol: http, title: TL-PS110U Print Server}
+    - {port: 515}
+    - {port: 9100}
+- what: D-Link print server
+  type: print server
+  vendor: D-Link Corporation
+  dhcp: {name: DP-301U}
+  services:
+    - {port: 80, protocol: http, title: DP-301U}
+    - {port: 23, protocol: telnet, data: D-Link Print Server DP-301U}
+    - {port: 9100}
+
+# Cameras
+- what: Hikvision camera
+  type: webcam
+  vendor: "Hangzhou Hikvision Digital Technology Co.,Ltd."
+  services:
+    - {port: 80, protocol: http, server: App-webs/}
+    - {port: 554, protocol: rtsp}
+    - {port: 8000}
+- what: Dahua camera
+  type: webcam
+  vendor: "Zhejiang Dahua Technology Co., Ltd."
+  services:
+    - {port: 80, protocol: http, title: WEB SERVICE}
+    - {port: 554, protocol: rtsp}
+    - {port: 37777}
+- what: Axis camera that announces itself
+  type: webcam
+  vendor: Axis Communications AB
+  mdns:
+    - {service: _axis-video._tcp, name: AXIS P3245-V - 02005E001133, port: 80, txt: {macaddress: 02005E001133}}
+    - {service: _http._tcp, name: AXIS P3245-V - 02005E001133, port: 80}
+    - {service: _rtsp._tcp, name: AXIS P3245-V - 02005E001133, port: 554}
+  upnp:
+    - {type: "urn:axis-com:service:BasicService:1", server: "Linux/4.9.206, UPnP/1.0, Portable SDK for UPnP devices/1.6.18"}
+- what: Reolink camera
+  type: webcam
+  vendor: Reolink Innovation Limited
+  dhcp: {name: Reolink}
+  services:
+    - {port: 80, protocol: http, title: Reolink}
+    - {port: 554, protocol: rtsp}
+    - {port: 9000}
+- what: doorbell with only a cloud
+  type: webcam
+  vendor: Ring LLC
+  dhcp: {name: Ring-5e0011}
+- what: camera with a no-name chip and an open stream
+  type: webcam
+  vendor: Shenzhen Bilian Electronic Co.,Ltd
+  services:
+    - {port: 554, protocol: rtsp, data: "RTSP/1.0 200 OK\nServer: Hipcam RealServer/V1.0"}
+    - {port: 80, protocol: http, title: IPCAM}
+- what: UniFi camera
+  type: webcam
+  vendor: Ubiquiti Inc
+  dhcp: {name: G4-Bullet-Garage, class: ubnt}
+  services:
+    - {port: 22, protocol: ssh, product: Dropbear sshd}
+    - {port: 80, protocol: http, title: UniFi Video}
+- what: HomeKit camera
+  type: webcam
+  vendor: Chengdu Meross Technology Co., Ltd.
+  mdns:
+    - {service: _hap._tcp, name: Garden Camera, port: 51826, txt: {ci: "17", md: Cam One, pv: "1.1", sf: "0"}}
+- what: Vivotek
+  type: webcam
+  vendor: Vivotek, Inc.
+  services:
+    - {port: 21, protocol: ftp}
+    - {port: 80, protocol: http, server: Vivotek Network Camera}
+    - {port: 554, protocol: rtsp}
+- what: Amcrest over SSDP
+  type: webcam
+  vendor: Amcrest Technologies
+  upnp:
+    - {type: "urn:schemas-upnp-org:device:Basic:1", server: "Linux/3.10 UPnP/1.0 IPCamera/1.0"}
+  services:
+    - {port: 554, protocol: rtsp}
+- what: Mobotix
+  type: webcam
+  vendor: Mobotix AG
+  services:
+    - {port: 80, protocol: http, title: mx10-5-0-17 Live}
+- what: cheap camera, nothing but its network chip's maker
+  type: webcam
+  vendor: Tuya Smart Inc.
+- what: Wyze camera
+  type: webcam
+  vendor: Wyze Labs Inc
+  dhcp: {name: WYZECP1_JEF-02005E001144, class: "udhcp 1.24.1"}
+- what: Hanwha
+  type: webcam
+  vendor: Hanwha Vision Co.,Ltd.
+  services:
+    - {port: 80, protocol: http, title: Wisenet WEBVIEWER}
+    - {port: 554, protocol: rtsp}

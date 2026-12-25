@@ -1,0 +1,253 @@
+# Numbers.
+port:22
+port:22,2222,22
+port:0,65535
+port:+22
+port:"22"
+port:65536
+port:-1
+port:ssh
+port:22-80
+port:22,ssh,telnet
+port:99999999999999999999
+
+# Comparisons.
+port:>1024
+port:>=1024,<=6000
+port:>1024,>1024
+port:>"1024"
+port:>65536
+port:>
+port:22,>8000
+port:>8000,22
+port:=22
+vendor:>acme
+vendor:">acme"
+ip:>192.0.2.1
+
+# Missing values.
+port:
+port: 22
+port:22,
+port:22, 80
+port:,22
+port:""
+port:(22 OR 23)
+(port:)
+tag:"" tag:" "
+
+# Fixed sets.
+status:active,Stale
+status:gone
+transport:sctp
+source:passive
+
+# Yes or no.
+has_ipv6:true
+has_ipv6:yes
+new:true
+-new:TRUE
+new:false
+new:true,false
+new:<7d
+arrived:<24h
+arrived:>=2026-12-04,<2026-12-05
+-arrived:<7d
+arrived:true
+
+# Who made it, for sure or probably.
+vendor.probably:"Corvid Networks"
+vendor:corvid -vendor.probably:corvid
+vendor.probably:<7d
+
+# Addresses.
+ip:192.0.2.1
+ip:2001:db8::1,2001:DB8:0:0::2
+ip:::ffff:192.0.2.1
+ip:fe80::1%eth0
+ip:192.0.2
+ip:192.0.2.0/24
+net:192.0.2.0/24
+net:192.0.2.77/24
+net:192.0.2.1
+net:2001:db8::/32
+net:::ffff:192.0.2.0/120
+net:192.0.2.0/33
+net:lan
+mac:00:00:5e:00:53:01
+mac:00-00-5E-00-53-01
+mac:0000.5e00.5301
+mac:00005E005301
+mac:00:00:5e:00:53:01:02:03
+
+# Parts of hardware addresses. Without anything between the digits, four or five are the last ones.
+mac:00:00:5e
+mac:53:01
+mac:53-01
+mac:0000.5E
+mac:5e00.5301
+mac:5301
+mac:05301
+mac:00005e
+mac:00005e0
+mac:·00:53:01
+mac:·0:53:01
+mac:00:00:5e:0
+mac:·005301
+mac:·00:00:5e:00:53:01
+mac:"53:01"
+mac:53:01,00:53,00:00:5e:00:53:01
+mac:53
+mac:530
+mac:5:01
+mac:0:53:01
+mac:5e00.530
+mac:53:0g
+mac:00:00:5e:00:53:01 -mac:53:01
+mac:00:00:5e:00:53:01 -mac:·53:01
+mac:00:00:5e:00:53:01 -mac:3:01
+mac:53:01 -mac:·53:01
+
+# Bare addresses become filters. A list of them has to be of one kind.
+192.0.2.1
+-192.0.2.1
+2001:db8::1
+fe80::1%eth0
+198.51.100.0/24
+2001:db8::/48
+00:00:5E:00:53:01
+0000.5e00.5301
+00005e005301
+192.0.2.1,192.0.2.2
+192.0.2.1,198.51.100.0/24
+192.0.2.1,00:00:5e:00:53:01
+192.0.2.1:8443
+192.0.2.1 OR 00:00:5e:00:53:01
+
+# A part of a hardware address needs a colon, or else it's a word.
+53:01
+CA:FE
+·00:53:01
+-53:01
+"53:01"
+53:01,00:5e
+53-01
+53-01-02
+5e00.5301
+cafe
+·5301
+53:1
+53:01:0
+192.0.2.1,53:01
+
+# Names lose the dots around them.
+hostname:nas
+hostname:nas.example.com.
+hostname:.example.com
+hostname:.
+domain:example.com
+
+# Parts of what people call a device. Quotes make them whole words, and have to stay.
+name:fin
+name:"fin"
+name:Fin,"core 1",nb-fin
+name:AT&T
+name:"AT&T"
+name:n
+name:ance
+name:web*
+name:***
+name:""
+name:<3
+name:fin name:042
+name:fin -name:"fin"
+hostname:nas -name:nas
+name:nas.example.com
+note:spare
+note:sp
+note:"spare parts"
+-note:broken
+service.text:openssh -port:22
+service.text:"remote desktop"
+-service.text:ssh
+
+# Lists of text.
+vendor:acme,"Example, Inc","acme"
+vendor:"***"
+tag:***
+http.title:x
+
+# A value with commas of its own isn't split unless part of it is quoted.
+dhcp.fingerprint:1,3,6,15
+dhcp.fingerprint:"1,3,6","1,3"
+dhcp.fingerprint:"1","3"
+
+# Times.
+last_seen:>2026-12-01
+last_seen:2026-12-01
+first_seen:<24h
+first_seen:>7d,<=4w
+first_seen:<90m
+first_seen:2026-12-01T08:30
+first_seen:>=2026-12-01T08:30:15+02:00
+first_seen:<2026-12-01t08:30:15.250z
+first_seen:<2026-12-01T08:30:15.0004Z
+first_seen:7d
+first_seen:<7D
+first_seen:<7
+first_seen:<-7d
+first_seen:<36500d
+first_seen:<36501d
+first_seen:>2026-13-01
+first_seen:>1969-12-31
+first_seen:01/12/2026
+before:2026-12-01
+after:2026-12-01
+after:01/12/2026
+-after:2026-12-01
+before:7d
+before:>2026-12-01
+before:2026-12-01,2026-12-02
+
+# Other names for filters.
+shodan.module:ssh
+upnp.st:MediaRenderer
+
+# Times that are still to come. An age is how far ahead they are.
+@phase 5
+ssl.cert.expires:<30d
+ssl.cert.expires:<=30d
+ssl.cert.expires:>0d,<=2w
+ssl.cert.expires:>=1w
+-ssl.cert.expires:<30d
+ssl.cert.expires:>2027-01-01
+ssl.cert.expires:30d
+service.first_seen:<7d
+port:443 service.first_seen:>=2026-12-01,<2026-12-08
+
+# Old encryption. A server can take several versions, and does one thing about signing.
+@phase 5
+ssh.weak:3des-cbc
+ssh.weak:"ssh-dss" product:openssh
+smb.version:1 -smb.version:3.0.2
+smb.signing:optional,off
+smb.signing:sometimes
+
+# The application behind a web server.
+@phase 5
+app:nextcloud
+app:"proxmox ve" product:nginx
+app:grafana -app.version:13.4.1
+
+# What a device says of itself.
+@phase 5
+self.model:"play:3" self.maker:sonos
+serial:00005EFFFE005301
+self.firmware:7.5.*
+
+# Virtual machines.
+@phase 6
+virtual:yes
+virtual:vmware,proxmox os:linux
+-virtual:yes
+virtual:toaster

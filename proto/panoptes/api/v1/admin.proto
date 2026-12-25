@@ -1,0 +1,355 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+import "panoptes/api/v1/session.proto";
+
+// UserService manages who can sign in. All of it takes an administrator, and is
+// PERMISSION_DENIED for anyone else.
+service UserService {
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+  // ListUserAccess returns what a user has made that still opens something, whether they can sign in or not:
+  // lookup keys and enrollment tokens. These belong to the installation, and work until somebody revokes
+  // them. Show it before somebody is disabled, or isn't an administrator any more.
+  rpc ListUserAccess(ListUserAccessRequest) returns (ListUserAccessResponse);
+  // SetUserRole gives a user another role, which counts from the next thing that they do. It's
+  // FAILED_PRECONDITION for the owner, and for the last administrator.
+  rpc SetUserRole(SetUserRoleRequest) returns (SetUserRoleResponse);
+  // GetRoleByGroup asks the directory which role somebody's groups give them right now. It's FAILED_PRECONDITION unless
+  // User.groups_there, and UNAVAILABLE if the directory doesn't say.
+  rpc GetRoleByGroup(GetRoleByGroupRequest) returns (GetRoleByGroupResponse);
+  // ResetPassword sets another password, and ends the user's sessions. It's FAILED_PRECONDITION for the
+  // owner, and for somebody without a password: see User.link.
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  // RemoveLink has somebody sign in with a password again, instead of through a provider of single sign-on.
+  // It ends their sessions. It's FAILED_PRECONDITION if they have no link.
+  rpc RemoveLink(RemoveLinkRequest) returns (RemoveLinkResponse);
+  // DisableUser ends the user's sessions, and keeps them from signing in. The owner and the last
+  // administrator can't be disabled.
+  rpc DisableUser(DisableUserRequest) returns (DisableUserResponse);
+  // LetIn makes a user of somebody who's waiting: see ListUsersResponse. It's NOT_FOUND if they aren't any
+  // more.
+  rpc LetIn(LetInRequest) returns (LetInResponse);
+  // TurnAway forgets somebody who's waiting. If they try again, they wait again.
+  rpc TurnAway(TurnAwayRequest) returns (TurnAwayResponse);
+  // EnableUser lets a disabled user sign in again, the way that they did before. It's
+  // ALREADY_EXISTS if somebody else has the name by now.
+  rpc EnableUser(EnableUserRequest) returns (EnableUserResponse);
+}
+
+message User {
+  string user_id = 1;
+  string username = 2;
+  Role role = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // Unset if they never did.
+  google.protobuf.Timestamp last_signed_in_at = 5;
+  bool disabled = 6;
+  // They're the administrator whom no other one can disable, or give another role or password. There's
+  // one at most. Only the command "panoptes owner-password" on the server makes somebody else the owner.
+  bool owner = 7;
+  // How they sign in, if it isn't with a password. The owner always has one.
+  Link link = 8;
+  // They're disabled because the directory that they're linked to has shut them out, and come back when it lets them
+  // sign in again. DisableUser makes it an administrator's decision.
+  bool shut_out = 9;
+  // How many of the keys and tokens that they've made pause. RemoveLink has these go on, unless they're disabled, and so
+  // does EnableUser if they aren't linked to a directory. Say so before.
+  uint32 paused = 10;
+  // Their role comes from the directory's groups. SetUserRole makes it an administrator's decision.
+  bool role_by_group = 11;
+  // They sign in through a directory where groups give roles, so that their role can be left to those.
+  bool groups_there = 12;
+  // How many of the keys and tokens that they've made pause until they're an administrator again: a group had made them one.
+  // SetUserRole has these go on with that role. Say so before.
+  uint32 take_admin = 13;
+}
+
+message ListUsersRequest {}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  // People who have signed in with the provider of single sign-on, and aren't users. The newest first. At
+  // most 50, and each for 14 days after their last try.
+  repeated WaitingPerson waiting = 2;
+}
+
+message WaitingPerson {
+  string waiting_id = 1;
+  Identity identity = 2;
+  // What they'd be called here: what the provider calls them, with a number if somebody has or had that
+  // name. Look twice at such a number: somebody could have chosen the name on purpose.
+  string username = 3;
+  google.protobuf.Timestamp first_seen_at = 4;
+  google.protobuf.Timestamp last_seen_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message LetInRequest {
+  string waiting_id = 1;
+  Role role = 2;
+}
+
+message LetInResponse {
+  User user = 1;
+}
+
+message TurnAwayRequest {
+  string waiting_id = 1;
+}
+
+message TurnAwayResponse {}
+
+message CreateUserRequest {
+  string username = 1;
+  // At least 12 characters.
+  string password = 2 [debug_redact = true];
+  Role role = 3;
+}
+
+message CreateUserResponse {
+  User user = 1;
+}
+
+message ListUserAccessRequest {
+  string user_id = 1;
+}
+
+message ListUserAccessResponse {
+  // By kind, the newest first.
+  repeated UserAccess access = 1;
+}
+
+// UserAccess is something that a user has made, and that whoever has it can still use.
+message UserAccess {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_LOOKUP_KEY = 1;
+    // A token that lets an eye enroll, or a worker.
+    KIND_EYE_TOKEN = 2;
+    KIND_WORKER_TOKEN = 3;
+    KIND_SCRIPT_KEY = 4;
+  }
+
+  Kind kind = 1;
+  // Unique among all kinds.
+  string id = 2;
+  // The key's own name, or what the token is for: the eye or the worker, or the site of a new eye.
+  string name = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // Only for a key. Unset if it never was. Good to a few minutes.
+  google.protobuf.Timestamp last_used_at = 5;
+  // Only for a token.
+  google.protobuf.Timestamp expires_at = 6;
+  // It doesn't work for now, because the directory hasn't said that whoever made it is still there.
+  bool paused = 7;
+  // It only goes on once whoever made it is an administrator again.
+  bool takes_admin = 8;
+}
+
+message SetUserRoleRequest {
+  string user_id = 1;
+  Role role = 2;
+  // As in DisableUserRequest.
+  repeated string revoke_ids = 3;
+  // Leaves their role to the directory's groups from now on. It's FAILED_PRECONDITION unless User.groups_there. The role in this
+  // request doesn't count then: they keep the one that they have until they sign in the next time, or until the directory was
+  // asked about them twice. Say before what GetRoleByGroup says: in none of the groups, they're out.
+  bool by_group = 4;
+}
+
+message GetRoleByGroupRequest {
+  string user_id = 1;
+}
+
+message GetRoleByGroupResponse {
+  // Unspecified if none of their groups gives them one. Then they couldn't sign in.
+  Role role = 1;
+  // The group that gives it.
+  string group = 2;
+  // They come from a provider that can't be asked. Only their next sign-in says.
+  bool at_sign_in = 3;
+}
+
+message SetUserRoleResponse {
+  User user = 1;
+  // As in DisableUserResponse.
+  repeated UserAccess left = 2;
+}
+
+message ResetPasswordRequest {
+  string user_id = 1;
+  string new_password = 2 [debug_redact = true];
+}
+
+message ResetPasswordResponse {}
+
+message RemoveLinkRequest {
+  string user_id = 1;
+  // At least 12 characters.
+  string new_password = 2 [debug_redact = true];
+  // Which role they have from then on, if theirs came from a group. It has to be there then, and otherwise not.
+  Role role = 3;
+}
+
+message RemoveLinkResponse {
+  User user = 1;
+}
+
+message DisableUserRequest {
+  string user_id = 1;
+  // Which keys and tokens from ListUserAccess to revoke at the same time, for good. It's NOT_FOUND, and
+  // nothing changes, if one of them isn't this user's. Up to 1000.
+  repeated string revoke_ids = 2;
+}
+
+message DisableUserResponse {
+  // What the user has made that still works: whatever wasn't to be revoked, and what they made after
+  // somebody looked.
+  repeated UserAccess left = 1;
+}
+
+message EnableUserRequest {
+  string user_id = 1;
+}
+
+message EnableUserResponse {
+  User user = 1;
+}
+
+// LookupKeyService manages the keys that programs ask the lookup API with, at
+// /api/v1/lookup. All of it takes an administrator.
+service LookupKeyService {
+  rpc ListLookupKeys(ListLookupKeysRequest) returns (ListLookupKeysResponse);
+  rpc CreateLookupKey(CreateLookupKeyRequest) returns (CreateLookupKeyResponse);
+  // RevokeLookupKey takes effect right away, and for good.
+  rpc RevokeLookupKey(RevokeLookupKeyRequest) returns (RevokeLookupKeyResponse);
+}
+
+message LookupKey {
+  string key_id = 1;
+  string name = 2;
+  // The address spaces it can look in. The first one is where it looks if a request doesn't
+  // say.
+  repeated Named address_spaces = 3;
+  // How many addresses it can look up in a minute.
+  uint32 per_minute = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset if it never was. Good to a few minutes.
+  google.protobuf.Timestamp last_used_at = 6;
+  google.protobuf.Timestamp revoked_at = 7;
+  // What it gets to see on top of who has an address.
+  repeated LookupGroup groups = 8;
+  // It doesn't work for now, because the directory has shut out whoever made it, or hasn't been asked since a restore.
+  bool paused = 9;
+}
+
+// LookupGroup is something that a lookup key only gets to see if it's switched on for it.
+enum LookupGroup {
+  LOOKUP_GROUP_UNSPECIFIED = 0;
+  // The open ports at an address that a worker has found, with their protocols and the CPEs of
+  // the software behind them. Never banners, or anything else that a service says.
+  LOOKUP_GROUP_SERVICES = 1;
+  // The vulnerabilities of the services at an address, without the suppressed ones.
+  LOOKUP_GROUP_VULNERABILITIES = 2;
+}
+
+message ListLookupKeysRequest {}
+
+message ListLookupKeysResponse {
+  repeated LookupKey keys = 1;
+}
+
+message CreateLookupKeyRequest {
+  // What it's for.
+  string name = 1;
+  // At least one. The first one is the default.
+  repeated string address_space_ids = 2;
+  // 0 means 6000.
+  uint32 per_minute = 3;
+  // None by default.
+  repeated LookupGroup groups = 4;
+}
+
+message CreateLookupKeyResponse {
+  LookupKey key = 1;
+  // What to send as "Authorization: Bearer <secret>". It can't be shown again.
+  string secret = 2 [debug_redact = true];
+}
+
+message RevokeLookupKeyRequest {
+  string key_id = 1;
+}
+
+message RevokeLookupKeyResponse {}
+
+// ScriptKeyService manages the keys that scripts search and export with, at /api/v1/search, /api/v1/count,
+// /api/v1/devices/{id} and /api/v1/search/export. All of it takes an administrator.
+service ScriptKeyService {
+  rpc ListScriptKeys(ListScriptKeysRequest) returns (ListScriptKeysResponse);
+  rpc CreateScriptKey(CreateScriptKeyRequest) returns (CreateScriptKeyResponse);
+  // RevokeScriptKey takes effect right away, also for an export that's running, and for good.
+  rpc RevokeScriptKey(RevokeScriptKeyRequest) returns (RevokeScriptKeyResponse);
+  // WakeScriptKey lets a key that's asleep be used again, and keeps one that isn't from falling asleep for as long
+  // as if it had just been used. It's FAILED_PRECONDITION if it's revoked, or over.
+  rpc WakeScriptKey(WakeScriptKeyRequest) returns (WakeScriptKeyResponse);
+}
+
+// ScriptKey is a key that reads what a viewer can search, in all address spaces, and can't change anything. It never
+// gets screenshots, or text and labels from them.
+message ScriptKey {
+  string key_id = 1;
+  string name = 2;
+  // What it gets to see on top of that. Without it, a query about it is refused too.
+  bool vulnerabilities = 3;
+  bool notes = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset if it never was. Good to a few minutes. The address is the reverse proxy's if there's one.
+  google.protobuf.Timestamp last_used_at = 6;
+  string last_used_from = 7;
+  google.protobuf.Timestamp revoked_at = 8;
+  // When it stops working. Unset if it doesn't.
+  google.protobuf.Timestamp expires_at = 9;
+  // When it falls asleep if nobody uses it until then. If that's over, it's asleep.
+  google.protobuf.Timestamp sleeps_at = 10;
+  // As in LookupKey.
+  bool paused = 11;
+}
+
+message ListScriptKeysRequest {}
+
+message ListScriptKeysResponse {
+  repeated ScriptKey keys = 1;
+}
+
+message CreateScriptKeyRequest {
+  // What it's for.
+  string name = 1;
+  bool vulnerabilities = 2;
+  bool notes = 3;
+  // Unset: it works until somebody revokes it.
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message CreateScriptKeyResponse {
+  ScriptKey key = 1;
+  // What to send as "Authorization: Bearer <secret>". It can't be shown again.
+  string secret = 2 [debug_redact = true];
+}
+
+message RevokeScriptKeyRequest {
+  string key_id = 1;
+}
+
+message RevokeScriptKeyResponse {}
+
+message WakeScriptKeyRequest {
+  string key_id = 1;
+}
+
+message WakeScriptKeyResponse {
+  ScriptKey key = 1;
+}

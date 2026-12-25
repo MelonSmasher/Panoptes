@@ -1,0 +1,147 @@
+- id: nas-vendor
+  type: storage-misc
+  strength: likely
+  why: These companies make network storage.
+  if:
+    vendor: [Synology, QNAP, NetApp, Western Digital Technologies, Data Robotics, Asustor, Nimble Storage, Isilon, Quantum Corp, Overland Storage]
+  yes:
+    - vendor: Synology Incorporated
+- id: nas-page
+  type: storage-misc
+  strength: certain
+  why: What the web pages of storage are called. Synology also makes SRM routers and QNAP makes QSW switches and QHora routers, so their bare names aren't here.
+  if:
+    service: {title: [DiskStation, RackStation, QTS, QuTS, "QNAP NAS", TrueNAS, FreeNAS, Unraid, LinkStation, TeraStation, ReadyNAS, OpenMediaVault, openmediavault, ONTAP, PowerVault, Scalar i*, Pure Storage, "Dell EMC Unity", StoreEasy, MSA Storage]}
+  yes:
+    - services: [{port: 80, title: TrueNAS}]
+  no:
+    - services: [{port: 80, title: Synology Router SRM}]
+    - services: [{port: 443, title: QNAP QHora-301W}]
+- id: nas-word-page
+  type: storage-misc
+  strength: strong
+  why: Storage with such a name has it in its web pages. But the words are ordinary ones, and others use them too.
+  if:
+    service: {title: [My Cloud, Nimble]}
+  yes:
+    - services: [{port: 80, title: My Cloud}]
+- id: nas-banner
+  type: storage-misc
+  strength: strong
+  why: Unraid and others only name themselves in the page.
+  if:
+    service: {text: [Unraid, TrueNAS, Synology, QNAP, OpenMediaVault]}
+  yes:
+    - services: [{port: 80, data: Unraid webGui}]
+- id: nas-announced
+  type: storage-misc
+  strength: strong
+  why: Services of particular makes of storage.
+  if:
+    mdns: {service: [_qdiscover._tcp, _readynas._tcp, _wd-2go._tcp, _netgear-nas._tcp]}
+  yes:
+    - mdns: [{service: _readynas._tcp, name: x}]
+- id: nas-text
+  type: storage-misc
+  strength: strong
+  why: Synology names itself in the record of its web page.
+  if:
+    mdns: {text: {vendor: [Synology, QNAP, Asustor]}}
+  yes:
+    - mdns: [{service: _http._tcp, name: files, txt: {vendor: Synology}}]
+- id: time-machine
+  type: storage-misc
+  strength: likely
+  why: Whoever announces a disk for Time Machine stores data for others. A Mac can, but it says that it's a Mac.
+  if:
+    mdns: {service: _adisk._tcp}
+  yes:
+    - mdns: [{service: _adisk._tcp, name: x}]
+- id: file-servers
+  type: storage-misc
+  strength: hint
+  why: Windows' and Unix' file sharing next to each other are mostly on storage.
+  if:
+    ports: [445, 2049]
+  yes:
+    - services: [{port: 445}, {port: 2049}]
+- id: apple-file-server
+  type: storage-misc
+  strength: hint
+  why: Apple's old file sharing is only left on storage.
+  if:
+    ports: 548
+  yes:
+    - services: [{port: 548}]
+- id: nas-name
+  type: storage-misc
+  strength: likely
+  why: What people and manufacturers call storage.
+  if:
+    name: [nas, DiskStation, MyCloud*, WDMyCloud*, truenas, freenas, unraid, TERASTATION*, "LS2*", ReadyNAS]
+  yes:
+    - dhcp: {name: nas}
+- id: snmp-storage
+  type: storage-misc
+  strength: certain
+  why: The object IDs of storage, by manufacturer.
+  if:
+    snmp: {under: [1.3.6.1.4.1.789.2, 1.3.6.1.4.1.12124]}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.789.2.5}
+- id: snmp-storage-vendor
+  type: storage-misc
+  strength: likely
+  why: Enterprise numbers of companies that mostly make NAS devices, though Synology also makes routers and QNAP also makes switches and routers.
+  if:
+    snmp: {under: [1.3.6.1.4.1.24681, 1.3.6.1.4.1.6574]}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.6574.1}
+- id: power-vendor
+  type: power-device
+  strength: likely
+  why: These companies make UPSs, power strips, inverters and chargers.
+  if:
+    vendor: [American Power Conversion, CyberPower, Tripp Lite, Raritan, Enphase, SolarEdge, SMA Solar, Fronius, Server Technology, Liebert, Vertiv, Coulomb Technologies, Victron Energy, KEBA, Eltek]
+  yes:
+    - vendor: Fronius International GmbH
+- id: mixed-power-vendor
+  type: power-device
+  strength: likely
+  why: Eaton makes UPSs, and other electrical things.
+  if:
+    vendor: [Eaton Corporation, Delta Electronics]
+  yes:
+    - vendor: Eaton Corporation
+- id: power-page
+  type: power-device
+  strength: strong
+  why: What the web pages of power devices are called.
+  if:
+    service: {title: [UPS, PDU, "APC |", Network Management Card, PowerAlert, Remote Management Card, Inverter, Envoy, PowerPanel, Rack PDU, Intelligent Power]}
+  yes:
+    - services: [{port: 80, title: Example UPS Web Card}]
+- id: power-class
+  type: power-device
+  strength: strong
+  why: APC's cards look for their settings under this name.
+  if:
+    dhcp: {class: APC}
+  yes:
+    - dhcp: {class: APC}
+- id: power-announced
+  type: power-device
+  strength: strong
+  why: Services of solar systems, and of the tools that watch UPSs.
+  if:
+    mdns: {service: [_enphase-envoy._tcp, _nut._tcp, _fronius-se-inverter._tcp]}
+  yes:
+    - mdns: [{service: _enphase-envoy._tcp, name: x}]
+- id: snmp-power
+  type: power-device
+  strength: strong
+  why: The object IDs of UPSs and power strips, by manufacturer.
+  if:
+    snmp: {under: [1.3.6.1.4.1.318.1.3, 1.3.6.1.4.1.534, 1.3.6.1.4.1.3808, 1.3.6.1.4.1.13742, 1.3.6.1.4.1.850, 1.3.6.1.4.1.1718, 1.3.6.1.2.1.33]}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.318.1.3.27}

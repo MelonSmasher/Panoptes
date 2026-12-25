@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000006R",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_DHCPV6",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAK",
+      "ip": "/oAAAAAAAAAAAF7//gAACg=="
+    },
+    "dhcpv6": {
+      "type": "DHCPV6_MESSAGE_TYPE_RENEW",
+      "transactionId": 6160386,
+      "clientDuid": "AAMAAQIAXgAACg==",
+      "serverDuid": "AAMAAQIAXgABAQ==",
+      "addresses": [
+        {
+          "ip": "IAENuAAAADAAAAAAAAABCg=="
+        }
+      ]
+    }
+  }
+}

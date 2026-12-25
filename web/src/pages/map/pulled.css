@@ -1,0 +1,111 @@
+/* The answer to "What if I pull this?", between what was picked and the drawing that it turns hollow. */
+.pulled__bar {
+  position: sticky;
+  top: var(--header);
+  z-index: 1;
+  display: flex;
+  gap: var(--space-5);
+  justify-content: space-between;
+  align-items: baseline;
+  padding-block: var(--space-2);
+  background: var(--slab);
+  color: var(--on-slab);
+  font: var(--reading);
+  --focus: var(--white);
+  --focus-gap: var(--black);
+}
+
+.chosen + .pulled__bar {
+  border-top: 2px solid var(--on-slab);
+}
+
+.pulled__bar p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pulled {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 60rem;
+  padding-block: var(--space-6);
+  scroll-margin-top: calc(2 * var(--header));
+}
+
+.pulled__says {
+  font-size: var(--size-heading);
+  line-height: 1.2;
+}
+
+.pulled__name {
+  white-space: nowrap;
+}
+
+.pulled__details {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 46rem;
+  font: var(--reading);
+}
+
+.pulled__groups > li {
+  padding-block: var(--space-2);
+  border-top: var(--rule);
+}
+
+.pulled__groups summary {
+  font: var(--reading);
+}
+
+.pulled__groups details > ul {
+  columns: 18rem;
+  column-gap: var(--space-8);
+  padding-block: var(--space-2);
+}
+
+.pulled__groups details li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding-block: 0.125rem;
+  break-inside: avoid;
+}
+
+.pulled__groups details li a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.neighbor__measured {
+  display: block;
+  margin-top: 0.25rem;
+  font: 600 0.8125rem / 1.5rem var(--sans);
+}
+
+/* The search is in the header too, in a row below. */
+@media (max-width: 62.5rem) {
+  .pulled__bar {
+    top: calc(var(--header) + 3rem);
+  }
+
+  .pulled {
+    scroll-margin-top: calc(var(--header) + 8rem);
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .pulled__bar .word {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+  }
+
+  .pulled summary,
+  .pulled__groups details li {
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  .pulled summary {
+    padding-block: 0.625rem;
+  }
+}

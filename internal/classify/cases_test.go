@@ -1,0 +1,208 @@
+package classify
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// What a device has to come out as: its type, and then who made it, its model, its firmware and its system. A type that
+// isn't certain has a question mark too.
+func whole(d Decision) string {
+	t := d.Type
+	if t == "" {
+		t = "-"
+	} else if d.Confidence < Certainly {
+		t += "?"
+	}
+	return t + ": " + told(d)
+}
+
+const (
+	windowsAsks = "1,3,6,15,31,33,43,44,46,47,119,121,249,252"
+	appleAsks   = "1,121,3,6,15,108,114,119,162,252"
+	linuxAsks   = "1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17"
+)
+
+// The cases that the design was judged by, with devices that are made up.
+func TestCases(t *testing.T) {
+	t.Parallel()
+	ssh := func(os string) Service { return Service{Port: 22, Protocol: "ssh", Product: "OpenSSH", OS: os} }
+	page := func(port int, title, os string) Service {
+		return Service{Port: port, Protocol: "http", Title: title, OS: os}
+	}
+	smb := Service{Port: 445, Protocol: "smb", Product: "Microsoft Windows SMB", OS: "Windows 10.0.22631"}
+	asks := func(class, options string) []DHCP { return []DHCP{{Class: class, Options: options}} }
+	airplay := func(model string) MDNS {
+		return MDNS{Service: "_airplay._tcp", Name: "x", Text: map[string]string{"model": model}}
+	}
+	for name, tc := range map[string]struct {
+		e    Evidence
+		want string
+	}{
+		"1. a Mac with a Windows machine in it that has the same address": {
+			Evidence{Services: []Service{smb}, MDNS: []MDNS{airplay("Mac14,2")}},
+			"general purpose: -, -, -, [macos windows]",
+		},
+		"2. a Linux server with containers": {
+			Evidence{Services: []Service{ssh("Debian"), page(80, "", "Alpine Linux"), page(8080, "", "Ubuntu")}},
+			"general purpose?: -, -, -, linux?",
+		},
+		"2. the same without SSH": {
+			Evidence{DHCP: asks("", linuxAsks), Services: []Service{page(80, "", "Alpine Linux"), page(8080, "", "Ubuntu")}},
+			"general purpose?: -, -, -, linux?",
+		},
+		"3. a router that passes port 22 on": {
+			Evidence{UPnP: []UPnP{{Type: "urn:schemas-upnp-org:device:InternetGatewayDevice:1"}}, Services: []Service{ssh("Debian")}},
+			"broadband router?: -, -, -, -",
+		},
+		"3. one that only an eye knows as its gateway": {
+			Evidence{Gateway: true, Services: []Service{ssh("Debian")}},
+			"router?: -, -, -, -",
+		},
+		"4. a UniFi switch": {
+			Evidence{SNMP: SNMP{Description: "USW-Example-8, 1.2.3, Linux 3.9.8"}, Services: []Service{{Port: 22, Product: "Dropbear sshd"}}},
+			"switch: Ubiquiti, USW-Example-8?, 1.2.3, unifi on linux 3.9.8",
+		},
+		"5. a television with Android": {
+			Evidence{DHCP: asks("android-dhcp-12", "1,3,6"), MDNS: []MDNS{{Service: "_googlecast._tcp"}, {Service: "_androidtvremote2._tcp"}}},
+			"media device?: -, -, -, android 12",
+		},
+		"6. an iPad with nothing but Apple's clues": {
+			Evidence{Randomized: true, DHCP: asks("", appleAsks), Services: []Service{{Port: 62078}}},
+			"phone?: Apple, -, -, ios-or-ipados?",
+		},
+		"7. somebody's computer that's called iPhone": {
+			Evidence{Names: []string{"iPhone"}, Services: []Service{{Port: 22, Product: "Dropbear sshd"}}},
+			"phone?: -, -, -, -",
+		},
+		"9. a switch of an unknown maker": {
+			Evidence{SNMP: SNMP{Description: "Example 24-port Smart Switch", ObjectID: "1.3.6.1.4.1.32473.1"}},
+			"switch?: -, -, -, -",
+		},
+		"10. a NAS that calls itself a Mac": {
+			Evidence{Vendors: []string{"Synology"}, MDNS: []MDNS{{Service: "_adisk._tcp"}, {Service: "_device-info._tcp", Text: map[string]string{"model": "MacSamba"}}}, Services: []Service{page(5000, "files - Synology DiskStation", "")}},
+			"storage-misc: Synology, -, -, dsm?",
+		},
+		"11. a Windows computer with Linux in it": {
+			Evidence{DHCP: asks("MSFT 5.0", windowsAsks), Services: []Service{smb, ssh("Ubuntu"), page(80, "", "Debian")}},
+			"general purpose: -, -, -, windows 11 23H2",
+		},
+		"12. Proxmox": {
+			Evidence{Services: []Service{ssh("Debian"), page(8006, "pve - Proxmox Virtual Environment", "")}},
+			"general purpose?: -, -, -, proxmox? on debian",
+		},
+		"13. an Xbox": {
+			Evidence{Names: []string{"Xbox-SystemOS"}, DHCP: asks("MSFT 5.0", windowsAsks)},
+			"game console?: -, -, -, -",
+		},
+		"14. a stack of different switches": {
+			Evidence{SNMP: SNMP{Description: "Juniper Networks, Inc. ex3400-48p Ethernet Switch, kernel JUNOS 98.7R6-S5.4, Build date: 2021"}, Units: []Unit{{Model: "EX3400-48P"}, {Model: "EX3400-24T"}, {Model: "EX4300-48T"}}},
+			"switch?: Juniper, [EX3400-24T EX3400-48P EX4300-48T], 98.7R6-S5.4, junos",
+		},
+		"15. a plug with a card of Espressif's": {
+			Evidence{Vendors: []string{"Espressif"}},
+			"specialized?: -, -, -, -",
+		},
+		"16. a television that takes AirPlay": {
+			Evidence{MDNS: []MDNS{airplay("QE55Example")}, UPnP: []UPnP{{Type: "urn:schemas-upnp-org:device:MediaRenderer:1", Manufacturer: "Samsung Electronics", Model: "QE55Example"}}},
+			"media device: Samsung?, QE55Example?, -, -",
+		},
+		"17. a dock that a Mac and a Windows laptop share": {
+			Evidence{DHCP: []DHCP{{Options: "1,121,3,6,15,108,114,119,252,95,44,46"}, {Class: "MSFT 5.0", Options: windowsAsks}}, MDNS: []MDNS{airplay("Mac14,2")}},
+			"general purpose: -, -, -, [macos windows]",
+		},
+		"a build that's a server's too": {
+			Evidence{Services: []Service{{Port: 445, OS: "Windows 10.0.26100"}}},
+			"general purpose?: -, -, -, windows 11 24H2 or Server 2025",
+		},
+		"a Mac that offers to log in": {
+			Evidence{Randomized: true, MDNS: []MDNS{{Service: "_companion-link._tcp"}, {Service: "_ssh._tcp"}}},
+			"general purpose?: Apple?, -, -, macos?",
+		},
+		"an Apple TV that nobody hears": {
+			Evidence{Vendors: []string{"Apple"}, Services: []Service{{Port: 62078}, {Port: 7000, Server: "AirTunes/1.2.3"}}},
+			"media device?: Apple, -, -, tvos?",
+		},
+	} {
+		if got := whole(Default().Classify(tc.e)); got != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, tc.want)
+		}
+	}
+}
+
+// 8. A laptop gets another system. At first it says two things, and after a week only the new one, though nothing new has
+// come. Somebody has to look again then, so the answer says when.
+func TestCaseReinstalled(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	then := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	windows := []DHCP{{Class: "MSFT 5.0", Options: windowsAsks, Origin: Origin{"old", then}}}
+	smb := []Service{{Port: 445, OS: "Windows 10.0.19045", Origin: Origin{"smb", then}}}
+	linux := func(at time.Time) Evidence {
+		return Evidence{DHCP: append([]DHCP{{Class: "dhcpcd-9.4.1:Linux-6.1.0:x86_64:x", Origin: Origin{"new", at}}}, windows...), Services: smb}
+	}
+	for name, tc := range map[string]struct {
+		e     Evidence
+		after time.Duration
+		want  string
+		again time.Duration
+	}{
+		"before":                 {Evidence{DHCP: windows, Services: smb}, day, "windows 10 22H2", 0},
+		"long before":            {Evidence{DHCP: windows, Services: smb}, 60 * day, "windows 10 22H2", 0},
+		"the next day":           {linux(then.Add(day)), day, "[linux windows]", 7 * day},
+		"on the sixth":           {linux(then.Add(day)), 6 * day, "[linux windows]", 7 * day},
+		"after a week":           {linux(then.Add(day)), 7 * day, "linux 6.1.0", 0},
+		"and it goes back later": {Evidence{DHCP: []DHCP{{Class: "dhcpcd-9.4.1:Linux-6.1.0:x86_64:x", Origin: Origin{"new", then.Add(-9 * day)}}, windows[0]}, Services: smb}, day, "windows 10 22H2", 0},
+	} {
+		tc.e.Now = then.Add(tc.after)
+		d := Default().Classify(tc.e)
+		if got := strings.TrimPrefix(told(d), "-, -, -, "); got != tc.want {
+			t.Errorf("%s: got %s, want %s", name, got, tc.want)
+		}
+		var again time.Time
+		if tc.again > 0 {
+			again = then.Add(tc.again)
+		}
+		if !d.Again.Equal(again) {
+			t.Errorf("%s: looked at again on %v, want %v", name, d.Again, again)
+		}
+	}
+
+	// A hint is too little to push out what was certain, however new it is.
+	e := Evidence{Services: append([]Service{{Port: 80, OS: "Ubuntu", Origin: Origin{"hint", then.Add(20 * day)}}}, smb...), Now: then.Add(21 * day)}
+	if got := told(Default().Classify(e)); got != "-, -, -, windows 10 22H2" {
+		t.Errorf("after a hint: %s", got)
+	}
+}
+
+// A fact names the clue that says the most for it, so that its page can show how old that is.
+func TestClues(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	d := Default().Classify(Evidence{
+		DHCP:     []DHCP{{Class: "MSFT 5.0", Options: "1", Origin: Origin{"first", at}}, {Class: "MSFT 5.0", Options: "2", Origin: Origin{"second", at.Add(time.Hour)}}},
+		Services: []Service{{Port: 22, OS: "Windows", Origin: Origin{"ssh", at}}},
+	})
+	if f := d.Fact(OS); f == nil || f.Clue != "second" {
+		t.Errorf("got %+v", f)
+	}
+	d = Default().Classify(Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.41112", Description: "U7+ 1.2.3"}, PolledAt: at})
+	if f := d.Fact(Model); f == nil || f.Clue != ClueSNMP {
+		t.Errorf("got %+v", f)
+	}
+}
+
+func TestWindowsReleases(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]string{
+		"10.0.22631": "11 23H2", "10.0.26100": "11 24H2 or Server 2025", "10.0.20348": "Server 2022", "10.0.99999": "", "": "", "10": "", "10.0.x": "",
+	} {
+		if got := windowsRelease(v); got != want {
+			t.Errorf("%s: %q, want %q", v, got, want)
+		}
+	}
+	if OneVersion("11 24H2 or Server 2025") != "" || OneVersion("11 23H2") != "11 23H2" {
+		t.Error("only one version is one version")
+	}
+}

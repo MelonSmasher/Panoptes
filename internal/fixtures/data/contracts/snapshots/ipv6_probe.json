@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000H",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003A",
+      "method": "METHOD_IPV6_PROBE",
+      "target": {
+        "interface": {
+          "name": "vlan30",
+          "addressSpaceId": "as-example"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "ipv6Probe": {
+      "rows": [
+        {
+          "ip": "/oAAAAAAAAAAAF7//gAACg==",
+          "mac": "AgBeAAAK",
+          "probe": "IPV6_PROBE_MULTICAST_ECHO",
+          "repliedAt": "2026-01-15T10:00:00.020Z"
+        },
+        {
+          "ip": "IAENuAAAADAAAAAAAAAACg==",
+          "mac": "AgBeAAAK",
+          "probe": "IPV6_PROBE_NEIGHBOR_SOLICITATION",
+          "repliedAt": "2026-01-15T10:00:00.400Z"
+        }
+      ]
+    }
+  }
+}

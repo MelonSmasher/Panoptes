@@ -1,0 +1,48 @@
+import type { ReactNode } from "react";
+import { list } from "../../../parts/words";
+import { Untrusted } from "../../../text/Untrusted";
+import { elsewhere, elsewhereMany } from "../../search/parts/affected";
+import type { EventDetail, Vulnerability } from "../data/types";
+
+const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 0 });
+
+/** Says which vulnerabilities a device has, and why that's news: "Is likely affected by CVE-… (critical) in nginx 1.24.0". */
+export function vulnerabilities(type: string, { worst, total }: Extract<EventDetail, { kind: "vulnerabilities" }>): ReactNode {
+  const more = total - worst.length;
+  const several = total > 1;
+  return (
+    <>
+      {"Is likely affected by "}
+      {type === "vuln.kev" && `${several ? elsewhereMany : elsewhere}: `}
+      {type === "vuln.epss" && (several ? "vulnerabilities that attackers are expected to use soon: " : "a vulnerability that attackers are expected to use soon: ")}
+      {worst.map((one, i) => (
+        <span key={one.id}>
+          {i > 0 && (more <= 0 && i === worst.length - 1 ? " and " : ", ")}
+          <One of={one} likely={type === "vuln.epss"} />
+        </span>
+      ))}
+      {more > 0 && ` and ${more.toLocaleString("en")} more`}
+    </>
+  );
+}
+
+function One({ of: { id, severity, epss, software }, likely }: { of: Vulnerability; likely: boolean }) {
+  const how = likely && epss !== undefined ? `${percent.format(epss)} within 30 days` : severity;
+  return (
+    <>
+      <Untrusted text={id} />
+      {how && (
+        <>
+          {" "}
+          (<Untrusted text={how} />)
+        </>
+      )}
+      {software.length > 0 && (
+        <>
+          {" "}
+          in <Untrusted text={list(software)} />
+        </>
+      )}
+    </>
+  );
+}

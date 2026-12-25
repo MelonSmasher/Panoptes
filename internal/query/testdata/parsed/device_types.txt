@@ -1,0 +1,25 @@
+# The kind of a device is one of a fixed list, in any case.
+
+> device.type:printer
+  = device.type:printer
+  device[device.type:printer]
+
+> device:WEBCAM
+  = device.type:webcam
+  device[device.type:webcam]
+
+> device.type:"voip phone"
+  = device.type:"VoIP phone"
+  device[device.type:"VoIP phone"]
+
+> device.type:printer,"print server"
+  = device.type:printer,"print server"
+  device[device.type:printer,"print server"]
+
+> -device.type:phone vendor:apple
+  = -device.type:phone vendor:apple
+  device[-device.type:phone vendor:apple]
+
+> device.type:toaster
+  error 12-19 bad_value: device.type: is one of 3D printer, bridge, broadband router, firewall, game console, general purpose, hub, load balancer, media device, PBX, PDA, phone, power-device, print server, printer, proxy server, remote management, router, security-misc, specialized, storage-misc, switch, telecom-misc, terminal, terminal server, VoIP adapter, VoIP phone, WAP, webcam, not "toaster"
+

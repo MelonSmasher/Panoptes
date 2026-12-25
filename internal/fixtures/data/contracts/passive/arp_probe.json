@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ0800000000000000069",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_PASSIVE",
+  "passive": {
+    "protocol": "PASSIVE_PROTOCOL_ARP",
+    "interface": {
+      "name": "vlan30",
+      "addressSpaceId": "as-example"
+    },
+    "observedAt": "2026-01-15T10:00:01Z",
+    "source": {
+      "mac": "AgBeAAAO"
+    },
+    "arp": {
+      "operation": "ARP_OPERATION_REQUEST",
+      "senderMac": "AgBeAAAO",
+      "senderIp": "AAAAAA==",
+      "targetMac": "AAAAAAAA",
+      "targetIp": "wAACDg=="
+    }
+  }
+}

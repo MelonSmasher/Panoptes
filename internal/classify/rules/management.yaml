@@ -1,0 +1,112 @@
+- id: ipmi
+  type: remote management
+  strength: strong
+  over: [general purpose]
+  why: IPMI is how a server's management controller is reached.
+  if:
+    service: {port: udp/623}
+  yes:
+    - services: [{port: 623, udp: true}]
+- id: bmc-page
+  type: remote management
+  strength: certain
+  over: [printer]
+  why: What the web pages of management controllers and remote consoles are called.
+  if:
+    service: {title: [iDRAC*, "Integrated Dell Remote Access", iLO, Integrated Lights-Out, XClarity Controller, Integrated Management Module, iRMC, CIMC, Cisco Integrated Management Controller, MegaRAC, OpenBMC, PiKVM, KVM over IP, TinyPilot, "Remote KVM"]}
+  yes:
+    - services: [{port: 443, title: iLO 4}]
+  no:
+    - services: [{port: 443, title: BMC Helix}]
+- id: bmc-word-page
+  type: remote management
+  strength: strong
+  over: [printer]
+  why: Management controllers without a name of their own only say that. But it's also the name of a company, and tools for IPMI say it too.
+  if:
+    service: {title: [BMC, IPMI]}
+  yes:
+    - services: [{port: 443, title: BMC Web UI}]
+- id: bmc-web-server
+  type: remote management
+  strength: certain
+  over: [printer]
+  why: HPE's controllers name themselves in the header.
+  if:
+    service: {server: [HPE-iLO-Server, HP-iLO-Server]}
+  yes:
+    - services: [{port: 443, server: HP-iLO-Server/1.30}]
+- id: bmc-class
+  type: remote management
+  strength: certain
+  why: What Dell's and HPE's controllers call themselves in DHCP.
+  if:
+    dhcp: {class: [iDRAC, CPQRIB3, "HPE iLO"]}
+  yes:
+    - dhcp: {class: iDRAC}
+- id: bmc-name
+  type: remote management
+  strength: strong
+  over: [printer]
+  why: Names of management controllers from the factory, with the server's serial number. And names that people give them.
+  if:
+    name: [idrac*, "ILO*", ipmi, bmc, pikvm, "XCC-*"]
+  yes:
+    - dhcp: {name: ILOCZ1234}
+- id: redfish-announced
+  type: remote management
+  strength: strong
+  why: Redfish is the interface of management controllers, and this is how they announce it.
+  if:
+    upnp: {type: ["dmtf-org:service:redfish-rest"]}
+  yes:
+    - upnp: [{type: "urn:dmtf-org:service:redfish-rest:1"}]
+- id: serial-server-page
+  type: terminal server
+  strength: strong
+  why: What boxes that put serial ports on the network are called.
+  if:
+    service: {title: [NPort, Opengear, PortServer, Digi One, ConnectPort, Lantronix, Console Server, Terminal Server, Device Server, "ACS*", IOLAN, Cyclades]}
+  yes:
+    - services: [{port: 80, title: NPort Web Console}]
+- id: serial-server-vendor
+  type: terminal server
+  strength: likely
+  why: These companies make device servers and console servers.
+  if:
+    vendor: [Moxa, Lantronix, Opengear, Perle Systems, Cyclades]
+  yes:
+    - vendor: Lantronix
+- id: serial-server-setup
+  type: terminal server
+  strength: likely
+  why: Lantronix' setup, which is on many boxes with their module in them.
+  if:
+    service: {text: "Enter for Setup Mode"}
+  yes:
+    - services: [{port: 9999, data: Press Enter for Setup Mode}]
+- id: thin-client-vendor
+  type: terminal
+  strength: likely
+  why: These companies only make thin clients.
+  if:
+    vendor: [Wyse Technology, NComputing]
+  yes:
+    - vendor: WYSE TECHNOLOGY LLC
+- id: thin-client-class
+  type: terminal
+  strength: strong
+  over: [general purpose, printer]
+  why: What thin clients call themselves in DHCP, to find their settings.
+  if:
+    dhcp: {class: ["wyse-*", "igel-dhcp-*", HP ThinPro, "Dell ThinOS"]}
+  yes:
+    - dhcp: {class: wyse-1000}
+- id: thin-client-name
+  type: terminal
+  strength: likely
+  why: Names of thin clients from the factory, with their hardware address.
+  if:
+    name: ["ITC0*", "WT0*", "thinclient*"]
+  yes:
+    - dhcp: {name: ITC02005E005301}

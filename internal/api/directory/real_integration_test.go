@@ -1,0 +1,227 @@
+//go:build integration
+
+package directory
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Real servers. ../testdata/directories/test.sh starts them and runs this.
+func TestIntegrationRealDirectories(t *testing.T) {
+	file := os.Getenv("PANOPTES_TEST_DIRECTORIES")
+	if file == "" {
+		t.Skip("PANOPTES_TEST_DIRECTORIES isn't set. testdata/directories/test.sh starts two for this")
+	}
+	ca, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		settings Settings
+		blind    string // an account that may sign in, and sees nothing
+		people   People
+		lockout  Lockout
+		wrong    uint32
+	}{
+		{Settings{Kind: ActiveDirectory, Servers: []string{"samba"}, BindDN: "CN=reader,CN=Users,DC=example,DC=test", Base: "OU=Staff,DC=example,DC=test", Domain: "EXAMPLE"}, "",
+			People{Found: 5}, Lockout{true, 5, 15 * time.Minute}, 0x52e},
+		{Settings{Kind: OpenLDAP, Servers: []string{"openldap"}, BindDN: "cn=reader,dc=example,dc=test", Base: "ou=people,dc=example,dc=test"}, "cn=blind,dc=example,dc=test",
+			// Only Kim is locked for good. None of the passwords was changed since they were loaded.
+			People{Found: 4, WithoutState: 3, WithoutChange: 4}, Lockout{}, 0},
+	} {
+		t.Run(string(tt.settings.Kind), func(t *testing.T) {
+			tt.settings.CA = string(ca)
+			var root string
+			for _, start := range []bool{false, true} {
+				tt.settings.StartTLS = start
+				clean, err := tt.settings.Clean()
+				if err != nil {
+					t.Fatal(err)
+				}
+				d := New(clean, secret, guard(t))
+				var s *Session
+				for began := time.Now(); ; time.Sleep(time.Second) {
+					if s, err = d.Connect(t.Context(), ""); err == nil {
+						break
+					}
+					if time.Since(began) > 90*time.Second {
+						t.Fatalf("StartTLS %t: %v, %v", start, err, cause(err))
+					}
+				}
+				defer s.Close()
+				if err := s.SignIn(); err != nil {
+					t.Fatalf("StartTLS %t: %v, %v", start, err, cause(err))
+				}
+				id, err := s.Root(t.Context())
+				if err != nil || len(id) != 36 || root != "" && id != root {
+					t.Errorf("the directory is %q, and was %q, %v, %v", id, root, err, cause(err))
+				}
+				root = id
+				if p, err := s.Look(t.Context()); err != nil || p != tt.people {
+					t.Errorf("there are %+v, %v, want %+v", p, err, tt.people)
+				}
+				if l, err := s.Lockout(t.Context()); err != nil || l != tt.lockout {
+					t.Errorf("wrong passwords: %+v, %v, want %+v", l, err, tt.lockout)
+				}
+				t.Logf("StartTLS %t: the directory is %s", start, id)
+			}
+			ask := func(account, password string) *Session {
+				settings := tt.settings
+				settings.BindDN = account
+				s, err := New(settings, password, guard(t)).Connect(t.Context(), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(s.Close)
+				return s
+			}
+			reader := ask(tt.settings.BindDN, secret)
+			people(t, reader)
+			groups(t, reader)
+			err := ask(tt.settings.BindDN, "a wrong one").SignIn()
+			if e, ok := err.(*Error); !ok || e.Why != Refused || e.Code != tt.wrong { //nolint:errorlint // it's never wrapped
+				t.Errorf("a wrong password: %v, %v", err, cause(err))
+			}
+			// Nobody has signed in on this one.
+			if p, err := ask(tt.settings.BindDN, secret).Look(t.Context()); err == nil && p.Found > 0 {
+				t.Errorf("a stranger sees %+v", p)
+			}
+			if tt.blind != "" {
+				s := ask(tt.blind, secret)
+				if err := s.SignIn(); err != nil {
+					t.Fatal(err)
+				}
+				if p, err := s.Look(t.Context()); err == nil && p.Found > 0 {
+					t.Errorf("an account without rights sees %+v", p)
+				}
+			}
+		})
+	}
+}
+
+// groups asks who's in which.
+func groups(t *testing.T, s *Session) {
+	t.Helper()
+	ctx, ad := t.Context(), s.d.Kind == ActiveDirectory
+	ids, names := map[string]string{}, []string{"Inner", "Outer", "Other"}
+	if ad {
+		names = append(names, "Domain Users")
+	} else {
+		names = append(names, "Deep5", "Deep6")
+	}
+	var all []string
+	for _, name := range names {
+		g, err := s.FindGroup(ctx, strings.ToLower(name))
+		if err != nil || g.Name != name {
+			t.Fatalf("%s is %+v, %v, %v", name, g, err, cause(err))
+		}
+		ids[g.ID] = name
+		if again, err := s.GroupByID(ctx, g.ID); err != nil || *again != *g {
+			t.Errorf("%s by its ID is %+v, %v, %v", name, again, err, cause(err))
+		}
+		all = append(all, g.ID)
+	}
+	for typed, why := range map[string]Why{"nobody": NoEntry, "*": NoEntry, "In*": NoEntry, "": NoEntry, "sam": NoEntry, "cn=nobody,dc=example,dc=test": NoEntry} {
+		if g, err := s.FindGroup(ctx, typed); WhyOf(err) != why {
+			t.Errorf("%q finds the group %+v, %v", typed, g, err)
+		}
+	}
+	dn := "cn=Inner,dc=example,dc=test"
+	if ad {
+		dn = "CN=Inner,CN=Users,DC=example,DC=test"
+		if g, err := s.FindGroup(ctx, "Mail"); WhyOf(err) != OnlyMail {
+			t.Errorf("a group for mail is %+v, %v", g, err)
+		}
+	}
+	if g, err := s.FindGroup(ctx, dn); err != nil || ids[g.ID] != "Inner" {
+		t.Errorf("by its whole name, it's %+v, %v", g, err)
+	}
+	for name, want := range map[string][2]string{"sam": {"Domain Users Inner Outer", "Inner Outer"}, "robin": {"Domain Users Other", "Deep5 Other"}, "must": {"Domain Users", ""}} {
+		p, err := s.Find(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := s.In(ctx, p, all)
+		var got []string
+		for _, id := range in {
+			got = append(got, ids[id])
+		}
+		slices.Sort(got)
+		i := 1
+		if ad {
+			i = 0
+		}
+		if err != nil || strings.Join(got, " ") != want[i] {
+			t.Errorf("%s is in %q, %v, %v, want %q", name, got, err, cause(err), want[i])
+		}
+	}
+}
+
+// people signs people in, as the page does.
+func people(t *testing.T, s *Session) {
+	t.Helper()
+	ctx, ad := t.Context(), s.d.Kind == ActiveDirectory
+	if err := s.SignIn(); err != nil {
+		t.Fatal(err)
+	}
+	sam, err := s.Find(ctx, " SAM ")
+	if err != nil {
+		t.Fatalf("Sam: %v, %v", err, cause(err))
+	}
+	if sam.Username != "sam" || sam.Off || !sam.Known || len(sam.ID) != 36 {
+		t.Errorf("Sam is %+v", sam)
+	}
+	if again, err := s.ByID(ctx, sam.ID); err != nil || *again != *sam {
+		t.Errorf("by the ID, it's %+v, %v, %v", again, err, cause(err))
+	}
+	if err := s.Prove(ctx, sam, secret); err != nil {
+		t.Errorf("the right password: %v, %v", err, cause(err))
+	}
+	for _, wrong := range []string{"", "x", secret + " ", secret + "\x00", strings.Repeat("x", maxPassword+1)} {
+		if err := s.Prove(ctx, sam, wrong); WhyOf(err) != Refused {
+			t.Errorf("the password %.20q: %v", wrong, err)
+		}
+	}
+	for _, name := range []string{"", "nobody", "*", "sa*", "sam)(uid=*", `sam\2a`, "sam\x00", `OTHER\sam`, "reader", strings.Repeat("x", 5000)} {
+		if p, err := s.Find(ctx, name); WhyOf(err) != NoEntry {
+			t.Errorf("%.30q finds %+v, %v", name, p, err)
+		}
+	}
+	kim, err := s.Find(ctx, "kim")
+	if err != nil || !kim.Off {
+		t.Fatalf("Kim, who's disabled, is %+v, %v", kim, err)
+	}
+	if err := s.Prove(ctx, kim, secret); WhyOf(err) != Refused || ad && err.(*Error).Code != 0x533 { //nolint:errorlint,forcetypeassert // it's never wrapped
+		t.Errorf("Kim, with the right password: %v", err)
+	}
+	must, err := s.Find(ctx, "must")
+	if err != nil || must.Off {
+		t.Fatalf("somebody who has to change the password is %+v, %v", must, err)
+	}
+	if err := s.Prove(ctx, must, secret); err == nil || ad && err.(*Error).Code != 0x773 || !ad && WhyOf(err) != MustChange { //nolint:errorlint,forcetypeassert // the same
+		t.Errorf("a password that has to be changed: %v, %v", err, cause(err))
+	}
+	if _, err := s.ByID(ctx, "00000000-0000-0000-0000-000000000001"); WhyOf(err) != NoEntry {
+		t.Errorf("an ID of nobody's: %v", err)
+	}
+	if ok, err := s.AnybodyElse(ctx, sam.ID); err != nil || !ok {
+		t.Errorf("nobody but Sam: %v, %v", ok, err)
+	}
+	if ad {
+		for _, name := range []string{`example\sam`, "sam@example.test"} {
+			if p, err := s.Find(ctx, name); err != nil || p.ID != sam.ID {
+				t.Errorf("%s is %+v, %v", name, p, err)
+			}
+		}
+		if gone, err := s.Find(ctx, "expired"); err != nil || !gone.Off {
+			t.Errorf("somebody whose account has expired is %+v, %v", gone, err)
+		}
+		if sam.Changed.IsZero() || time.Since(sam.Changed) > time.Hour || time.Since(sam.Changed) < -time.Minute {
+			t.Errorf("Sam's password was changed %v", sam.Changed)
+		}
+	}
+}

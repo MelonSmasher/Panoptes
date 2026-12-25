@@ -1,0 +1,86 @@
+.old__rule {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 44rem;
+  font: var(--reading);
+  text-wrap: pretty;
+}
+
+.old {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.old__then {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-6);
+  border-top: var(--rule);
+}
+
+.old__then h2 {
+  font: var(--loud) var(--size-item) / var(--loud-height) var(--sans);
+}
+
+.old__date {
+  margin-inline-start: var(--space-3);
+  color: var(--quiet);
+  font: var(--text);
+  letter-spacing: 0;
+}
+
+.old__count {
+  font: var(--reading);
+}
+
+.old__count b {
+  margin-inline-end: var(--space-1);
+  font: var(--loud) var(--size-count) / 1 var(--sans);
+  letter-spacing: 0;
+}
+
+/* Every device there is, as one plate. All three are as wide, so what's hollow can be compared. */
+.old__plate {
+  display: flex;
+  gap: 3px;
+  height: 1.75rem;
+}
+
+.old__plate > * {
+  flex-basis: 0;
+}
+
+.old__plate span {
+  background: var(--solid);
+}
+
+/* One of thousands can still be seen. */
+.old__plate i {
+  min-width: 6px;
+  box-shadow: var(--hollow);
+}
+
+.old__names {
+  max-width: 60rem;
+}
+
+.old__stays,
+.old__note {
+  max-width: 44rem;
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+/* Forced colors take the backgrounds away. */
+@media (forced-colors: active) {
+  .old__plate span {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .old__plate i {
+    border: 2px solid CanvasText;
+  }
+}

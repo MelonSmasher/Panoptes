@@ -1,0 +1,26 @@
+/* From edge to edge on every page, because it's only there when nothing else can say it. It's on white, with a red
+   square: on red, it would be a part of the search. */
+.unheard {
+  padding: 0.625rem var(--gutter);
+  border-bottom: var(--rule);
+  background: var(--paper);
+}
+
+.unheard::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: var(--space-2);
+  background: var(--look);
+  vertical-align: -1px;
+}
+
+.unheard a {
+  font-weight: var(--strong);
+}
+
+/* It's the first thing in a list of what needs a look. */
+body:has(.look__unheard) .unheard {
+  display: none;
+}

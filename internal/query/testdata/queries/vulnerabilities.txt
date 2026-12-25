@@ -1,0 +1,53 @@
+# A vulnerability is inside a service. Suppressed ones are left out by default.
+@phase 6
+vuln:CVE-2014-0160
+-vuln:CVE-2014-0160
+vuln.kev:true vuln.severity:critical
+port:443 vuln.kev:true
+vuln.kev:true port:443
+port:443 -vuln:CVE-2014-0160
+-vuln:CVE-2014-0160 port:443
+port:443 vuln.kev:true -vuln:CVE-2014-0160
+-port:22 vuln.kev:true
+-port:22 -vuln.kev:true
+
+# Two IDs are two vulnerabilities of the same service.
+vuln:CVE-2014-0160 vuln:CVE-2014-0224
+vuln:CVE-2014-0160 -vuln:CVE-2014-0224
+vuln:CVE-2014-0160,CVE-2014-0224
+vuln:CVE-2014-0160 vuln.epss:>0.9 vuln:CVE-2014-0224 vuln.epss:>0.1
+
+# How sure it is belongs to the same vulnerability.
+vuln.kev:true vuln.confidence:likely
+vuln.confidence:possible -vuln:CVE-2014-0160
+vuln.confidence:maybe
+
+# Another service has vulnerabilities of its own.
+port:443 vuln:CVE-2014-0160 port:22 vuln:CVE-2016-0777
+port:443 vuln:CVE-2014-0160 port:22
+port:443 port:22 -vuln.kev:true
+
+# The setting for suppressed ones covers every vulnerability in its alternative.
+vuln:CVE-2014-0160 vuln.suppressed:true
+vuln.suppressed:true port:443 -vuln.kev:true port:22 vuln.kev:true
+vuln:CVE-2014-0160 vuln.suppressed:true,false
+vuln:CVE-2014-0160 -vuln.suppressed:true
+vuln:CVE-2014-0160 OR port:22
+vuln:CVE-2014-0160 OR (vuln.kev:true vuln.suppressed:true)
+vuln.suppressed:true (vuln:CVE-2014-0160 OR vuln.kev:true)
+vuln.suppressed:true (vuln.suppressed:true vuln.kev:true)
+vuln.suppressed:true vuln.suppressed:false vuln.kev:true
+vuln.suppressed:true
+vuln.suppressed:true (port:22 OR vuln.kev:true)
+has_vuln:true
+
+# Whether anybody can tell is about the service, and not about one of its vulnerabilities.
+vuln.unchecked:true
+product:samba vuln.unchecked:true
+vuln.kev:true vuln.unchecked:true
+port:443 vuln.kev:true port:445 vuln.unchecked:true
+-vuln.unchecked:true
+
+# Together with the default window.
+@window 30
+vuln:CVE-2014-0160 OR status:stale OR vendor:acme

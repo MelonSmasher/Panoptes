@@ -1,0 +1,104 @@
+- id: smart-home-announced
+  type: specialized
+  strength: strong
+  why: Services of lights, plugs, hubs and sensors.
+  if:
+    mdns: {service: [_hue._tcp, _shelly._tcp, _esphomelib._tcp, _nanoleafapi._tcp, _ecobee._tcp, _miio._udp, _wled._tcp, _homewizard._tcp, _hwenergy._tcp, _elg._tcp, _lutron._tcp, _dyson_mqtt._tcp, _axis-doorstation._tcp, _bond._tcp, _daikin._tcp, _tradfri._tcp]}
+  yes:
+    - mdns: [{service: _wled._tcp, name: Shelf}]
+- id: homekit
+  type: specialized
+  strength: strong
+  why: HomeKit accessories announce this. Software that only passes others on does too, and televisions, which have rules of their own.
+  if:
+    mdns: {service: [_hap._tcp, _hap._udp]}
+  unless:
+    mdns: {service: [_hap._tcp, _hap._udp], text: {ci: ["17", "18", "24", "25", "26", "31", "34", "35", "36"]}}
+  yes:
+    - mdns: [{service: _hap._tcp, name: Lamp, txt: {ci: "5"}}]
+- id: homekit-media
+  type: media device
+  strength: strong
+  why: HomeKit's categories for speakers, Apple TVs, televisions and set-top boxes.
+  if:
+    mdns: {service: [_hap._tcp, _hap._udp], text: {ci: ["24", "25", "26", "31", "34", "35", "36"]}}
+  yes:
+    - mdns: [{service: _hap._tcp, name: Den, txt: {ci: "31"}}]
+- id: matter
+  type: specialized
+  strength: likely
+  why: Matter is for smart home devices. Hubs and speakers announce it too.
+  if:
+    mdns: {service: [_matter._tcp, _matterc._udp, _meshcop._udp]}
+  yes:
+    - mdns: [{service: _matter._tcp, name: x}]
+- id: thing-made-from-a-small-computer
+  type: specialized
+  strength: strong
+  over: [printer]
+  why: Instruments, and controllers that people build.
+  if:
+    mdns: {service: [_lxi._tcp, _vxi-11._tcp, _scpi-raw._tcp, _arduino._tcp]}
+  yes:
+    - mdns: [{service: _lxi._tcp, name: x}]
+- id: embedded-chip
+  type: specialized
+  strength: likely
+  why: Chips that are in plugs, lights and sensors, and never in a computer or a phone.
+  if:
+    vendor: [Espressif, Tuya Smart, Shelly, Beken, High-Flying Electronics, "Hi-flying*"]
+  yes:
+    - vendor: Espressif Inc.
+- id: thing-vendor
+  type: specialized
+  strength: likely
+  why: These companies make lights, thermostats, appliances, cars, scales and instruments.
+  if:
+    vendor: [Signify, Philips Lighting, ecobee, Nest Labs, iRobot, Roborock, Dreame, Withings, Nanoleaf, Lutron Electronics, Leviton, Chamberlain Group, Lumi United, tado, Netatmo, LIFI LABS, Keysight, Tektronix, Rohde & Schwarz, FLUKE, Meinberg, AKCP, Peloton Interactive, Garmin International, VeriFone, Ingenico, PAX Computer, Whirlpool, "Daikin Industries", Airthings, RIGOL, "BSH Hausger*", Miele, Dyson, August Home, Yale, Particle Industries, HomeWizard, Belkin International, "Texas Instruments", Nordic Semiconductor, Silicon Laboratories]
+  yes:
+    - vendor: Netatmo
+- id: industry-vendor
+  type: specialized
+  strength: likely
+  why: Controllers for machines and buildings.
+  if:
+    vendor: [Siemens AG, Rockwell Automation, Schneider Electric, Beckhoff, WAGO, Phoenix Contact, Omron, Mitsubishi Electric, Tridium, Johnson Controls, Distech Controls, KMC Controls, Carel, Loxone, GE HealthCare, "GE Medical*", Philips Medical, Philips Healthcare, Draeger, FANUC, ABB, KUKA]
+  yes:
+    - vendor: WAGO Kontakttechnik GmbH & Co. KG
+- id: industry-protocol
+  type: specialized
+  strength: likely
+  why: Protocols of machines, buildings and medical devices.
+  if:
+    service: {port: [102, 502, 20000, 44818, udp/47808, 4840, 104, 11112, 1911, 4911]}
+  unless:
+    vendor: [SMA Solar, SolarEdge, Fronius, Enphase, Victron, American Power Conversion, Raritan]
+  yes:
+    - services: [{port: 502}]
+- id: thing-page
+  type: specialized
+  strength: strong
+  over: [printer]
+  why: What the web pages of such things are called.
+  if:
+    service: {title: [Tasmota, ESPHome, WLED, Shelly, OctoPrint, Mainsail, Fluidd, SIMATIC, Niagara, LANTIME, sensorProbe*, Thermostat, ESPEasy, Duet Web Control, NetBotz, Loxone, zigbee2mqtt, Weather Station]}
+  yes:
+    - services: [{port: 80, title: Example Thermostat}]
+- id: thing-name
+  type: specialized
+  strength: likely
+  over: [printer]
+  why: Names that such things have from the factory, and what people call them.
+  if:
+    name: ["ESP_*", "ESP-*", "esp32*", "tasmota*", "shelly*", wled, octopi, "Roomba*", "roborock*", thermostat, "HS1*", "KL1*", "KP1*", "Refrigerator", washer, dryer, dishwasher, vacuum, "MyQ-*", "Nest-Protect", scale, "wiz_*", "Hue-Bridge", sensor, "3dprinter"]
+  yes:
+    - dhcp: {name: tasmota-1234}
+    - given: Kitchen thermostat
+- id: upnp-hue
+  type: specialized
+  strength: strong
+  why: The Hue bridge names itself in the software that announces it.
+  if:
+    upnp: {server: [IpBridge, Belkin, "Unspecified, UPnP/1.0, Unspecified"]}
+  yes:
+    - upnp: [{type: "upnp:rootdevice", server: "Hue/1.0 UPnP/1.0 IpBridge/1.60.0"}]

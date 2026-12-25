@@ -1,0 +1,463 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// ScanService says when workers connect to a device to find out what it runs. What they found is
+// in DeviceService.
+//
+// The ID of a device that was merged into another finds the other one. An ID that doesn't exist is
+// NOT_FOUND. Everyone can see how it stands. The rest takes an administrator, or for SetOwnPort an
+// editor, and is PERMISSION_DENIED for anyone else.
+service ScanService {
+  rpc GetDeviceScans(GetDeviceScansRequest) returns (GetDeviceScansResponse);
+  // ScanNow has a device scanned as soon as a worker is free, in every address space where it has
+  // an address. If a scan is underway, there's another one after it, and never two at once. If
+  // there's nothing that could be scanned, or nobody to do it, it's FAILED_PRECONDITION, and the
+  // message says why.
+  rpc ScanNow(ScanNowRequest) returns (ScanNowResponse);
+  // ScanAllPorts queues a full 65,535-port scan across the 7 fixed blocks (skipping blocks covered
+  // within the last 7 days). Fails with FAILED_PRECONDITION if whole blocks are off or the device
+  // cannot receive blocks (e.g. controller, medical device, printer, or controller range).
+  rpc ScanAllPorts(ScanAllPortsRequest) returns (ScanAllPortsResponse);
+  // AllowAllPorts takes back that a device's ports aren't all tried any more because it stopped answering. The next time starts
+  // at the slower pace. If BlockCoverage.may_allow is false in every address space, it's FAILED_PRECONDITION.
+  rpc AllowAllPorts(AllowAllPortsRequest) returns (AllowAllPortsResponse);
+  // CancelScan ends the scan of a device that's underway, in every address space, and takes back what somebody has asked
+  // for. The worker stops within about a minute, and what it has found so far stays. The next scan is a whole interval
+  // later. If there's nothing to cancel, it's FAILED_PRECONDITION.
+  rpc CancelScan(CancelScanRequest) returns (CancelScanResponse);
+  // UpdateScanSettings replaces a device's settings. What's left out is as usual afterwards, not
+  // unchanged.
+  rpc UpdateScanSettings(UpdateScanSettingsRequest) returns (UpdateScanSettingsResponse);
+  // SetOwnPort says that a port in GetDeviceScansResponse.answered_in_place really is the device's, or takes that back. From
+  // the next scan on, it isn't compared.
+  rpc SetOwnPort(SetOwnPortRequest) returns (SetOwnPortResponse);
+  // AllowVncPictures says whether pictures of the device's VNC screens may be taken, once a day at most. No password
+  // is ever tried. Some VNC servers end when a viewer leaves, such as x11vnc without -forever, or disconnect whoever
+  // is watching, so it's off until somebody says yes. If the server was gone after the last look, it takes
+  // another yes. A no deletes the pictures. It's FAILED_PRECONDITION if this installation takes none.
+  rpc AllowVncPictures(AllowVncPicturesRequest) returns (AllowVncPicturesResponse);
+  // AllowCameraPictures says whether pictures of the device's cameras may be taken, once a day at most, whatever
+  // UpdatePictureSettings says for all of them. Panoptes never logs in. A camera that wanted a login isn't asked again until
+  // somebody says yes once more. A no deletes the pictures. It's FAILED_PRECONDITION if this installation takes none.
+  rpc AllowCameraPictures(AllowCameraPicturesRequest) returns (AllowCameraPicturesResponse);
+  rpc GetPictureSettings(GetPictureSettingsRequest) returns (GetPictureSettingsResponse);
+  // UpdatePictureSettings says the same for every camera that nobody has decided about. It's off at first, because a
+  // picture can show a room with people in it.
+  rpc UpdatePictureSettings(UpdatePictureSettingsRequest) returns (UpdatePictureSettingsResponse);
+}
+
+// ScanSettings are what someone has chosen for one device. Empty is what's usual.
+message ScanSettings {
+  // No worker connects to it. Scans that are underway stop within two minutes. To leave addresses
+  // alone whoever has them, use an exclusion instead.
+  bool off = 1;
+  // How often it's scanned, in hours. 0: as often as other devices, which is once a day unless the
+  // installation says otherwise. Up to 2160, which is 90 days.
+  uint32 every_hours = 2;
+  // Try all 65535 TCP ports, and not only the ones that services are usually on. That takes a lot
+  // longer.
+  bool all_ports = 3;
+}
+
+enum ScanState {
+  SCAN_STATE_UNSPECIFIED = 0;
+  // There will be one at due_at. If that's in the past, it's in the queue.
+  SCAN_STATE_PLANNED = 1;
+  // A worker is at it, or will be as soon as it's free.
+  SCAN_STATE_UNDERWAY = 2;
+  // It's off for this device.
+  SCAN_STATE_OFF = 3;
+  // The device has no address there right now, or only one that others are using too.
+  SCAN_STATE_NO_ADDRESS = 4;
+  // All of its addresses there are excluded.
+  SCAN_STATE_EXCLUDED = 5;
+  // There's no worker for the address space.
+  SCAN_STATE_NO_WORKER = 6;
+  // All of its addresses there keep changing hands between hosts, so nobody could tell whose
+  // services a scan would find. It's scanned once one of them has settled, which can take a day.
+  SCAN_STATE_UNSETTLED = 7;
+  // All of its addresses there are on the internet, and none is in a range or in an owned network. So it
+  // could be a stranger's device, such as the internet provider's router, and nothing connects to it.
+  SCAN_STATE_NOT_OURS = 8;
+  // As with SCAN_STATE_NOT_OURS, but an eye has met it on its network. A worker on the same network could
+  // scan it, and the one that tried is behind a router.
+  SCAN_STATE_TOO_FAR = 9;
+  // It's switched off for the ranges that its addresses there are in.
+  SCAN_STATE_RANGE_OFF = 10;
+  // Its addresses there are in networks for visitors, where nobody is scanned but switches, routers, access points
+  // and what somebody has marked as known.
+  SCAN_STATE_VISITING = 11;
+}
+
+enum ScanOutcome {
+  // There hasn't been one.
+  SCAN_OUTCOME_UNSPECIFIED = 0;
+  SCAN_OUTCOME_COMPLETE = 1;
+  // It didn't get to every port. What it did find counts.
+  SCAN_OUTCOME_CUT_SHORT = 2;
+  // The worker connected to nothing. If DeviceScan.last_refused has every address, that's why, and there's another
+  // try soon, and later each time. Otherwise the scan was too old by then.
+  SCAN_OUTCOME_REFUSED = 3;
+  // Somebody cancelled it before every port had been tried. What it did find counts.
+  SCAN_OUTCOME_CANCELLED = 4;
+}
+
+// ScanRefusal is why a worker left an address alone.
+enum ScanRefusal {
+  // It has another reason, which this server doesn't know.
+  SCAN_REFUSAL_UNSPECIFIED = 0;
+  // Somebody had just excluded it.
+  SCAN_REFUSAL_EXCLUDED = 1;
+  // The worker's own limits keep it away: it's an address of its host or of Panoptes, or in PANOPTES_WORKER_NEVER, or
+  // the worker isn't for the address space any more.
+  SCAN_REFUSAL_FORBIDDEN = 2;
+  // The worker's host has no route to it.
+  SCAN_REFUSAL_UNREACHABLE = 3;
+  // It's on the internet, so it could be somebody else's, and it isn't on the worker's own network.
+  SCAN_REFUSAL_TOO_FAR = 4;
+  // The firewall guard on the worker's host doesn't let it there. The page of the range says what to add.
+  SCAN_REFUSAL_GUARDED = 5;
+}
+
+message RefusedAddress {
+  string ip = 1;
+  ScanRefusal reason = 2;
+}
+
+// DeviceScan is how it stands with scanning a device in one address space.
+message DeviceScan {
+  Named address_space = 1;
+  ScanState state = 2;
+  // Only if it's planned.
+  google.protobuf.Timestamp due_at = 3;
+  // Someone has asked for another one after the one that's underway.
+  bool again = 4;
+  // The last one. Unset if there hasn't been one.
+  google.protobuf.Timestamp last_finished_at = 5;
+  ScanOutcome last_outcome = 6;
+  // Who did it. Unset if that isn't known any more.
+  Named last_worker = 7;
+  // The addresses that the last one left alone.
+  repeated RefusedAddress last_refused = 8;
+  // The last one tried ports, and nothing answered at all, not even to say that one is closed. The device may be
+  // asleep or have a firewall, or something in between drops what the worker sends. So this isn't the same as no open
+  // ports.
+  bool last_silent = 9;
+  // Someone has cancelled the one that's underway, and the worker hasn't stopped yet.
+  bool cancelled = 10;
+  // Someone cancelled the last one. If it's complete all the same, it was done by the time the worker heard of that.
+  bool last_cancelled = 11;
+  // In how many scans in a row the device has stopped answering in the middle, up to the last one. 0: it didn't in that one.
+  // The worker ends such a scan, since some small devices hang after a few hundred connections.
+  uint32 stopped_answering = 12;
+  // Why the worker asked the device nothing on top of the usual, such as its model, though it answers. Unset if it could have.
+  Withheld withheld = 20;
+  // Whole-block TCP port coverage and eligibility for this device in this address space.
+  BlockCoverage blocks = 21;
+}
+
+// BlockCoverage reports how far whole-block TCP port scanning has progressed for a device, or why it cannot run.
+message BlockCoverage {
+  // Whether whole-block scanning is enabled for this installation.
+  bool enabled = 1;
+  // How many of the 65,535 TCP ports have been tried in the current round.
+  uint32 tried_ports = 2;
+  uint32 total_ports = 3;
+  // True once all 65,535 TCP ports have been tried in the current round.
+  bool complete = 4;
+  // True when coverage relied on a refused port rather than an open port, so it couldn't be checked.
+  bool unchecked = 5;
+  // When the last complete 65,535-port round ended.
+  google.protobuf.Timestamp last_round_ended_at = 6;
+  // Estimated day when the current round will finish (when incomplete and eligible).
+  google.protobuf.Timestamp estimated_done_at = 7;
+  // Which address of the device blocks run against.
+  string target_ip = 8;
+  // Why whole blocks do not run on this device: empty when eligible, or one of off, old_worker, machine,
+  // printer, range_controller, stopped_answering, harm_suspected, paused, range_stopped, takes_everything, no_address.
+  string why_not = 9;
+  // Set when why_not is range_controller: names the controller or medical device in the same range.
+  Named blocker = 10;
+  // True when a manual "Scan every port now" round is running.
+  bool manual_running = 11;
+  // How many UDP services are asked in ordinary scans (e.g. 6).
+  uint32 udp_asked = 12;
+  // AllowAllPorts would change why_not. Never for machines, medical devices and printers.
+  bool may_allow = 13;
+}
+
+// Withheld is why a device isn't asked what it is. Machines and medical devices can come to harm when something arrives that
+// they don't expect, so nobody is asked who is one, or could be.
+message Withheld {
+  // Newer servers may have more reasons.
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // Something says that it runs machines, or is a medical device.
+    REASON_MACHINE = 1;
+    // Nobody has worked out yet what kind of device it is.
+    REASON_UNCLASSIFIED = 2;
+    // It has an address that isn't scanned, so nobody knows what's there.
+    REASON_ADDRESS = 3;
+    // The scan didn't try all of the ports that a machine can have.
+    REASON_PORTS = 4;
+  }
+  Reason reason = 1;
+  // Only for REASON_ADDRESS.
+  string ip = 2;
+}
+
+message GetDeviceScansRequest {
+  string device_id = 1;
+}
+
+message GetDeviceScansResponse {
+  ScanSettings settings = 1;
+  // One for each address space where the device has an address or has been scanned, by name.
+  repeated DeviceScan scans = 2;
+  // The ports that may be answered by something in between.
+  repeated AnsweredInPlace answered_in_place = 3;
+  // If the device is a router: what may be answered by it in place of the devices in its networks.
+  repeated AnsweredForNetwork may_answer_for = 4;
+  // What people have said about its ports.
+  repeated OwnPort own_ports = 5;
+  // Set if the device has VNC, or somebody has decided about pictures of its screen.
+  VncPictures vnc = 6;
+  // The same for cameras, which are the ports with RTSP.
+  CameraPictures cameras = 7;
+  // Ports of machines that refused the last look, and most likely only because somebody else was connected.
+  repeated BusyPort busy_ports = 8;
+}
+
+// BusyPort is a TCP port that only machines, medical devices and adapters have. Many of them take one connection at a time, and refuse
+// everybody else meanwhile. So it's still among the device's services, until it has been refused at every look for a week.
+message BusyPort {
+  Named address_space = 1;
+  string ip = 2;
+  uint32 port = 3;
+  // When it was refused for the first time in a row, and the last time.
+  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp last_at = 5;
+}
+
+// CameraPictures is how it stands with pictures of a device's cameras. The pictures themselves are with its services.
+message CameraPictures {
+  // This installation takes none. Then nothing can be allowed.
+  bool unavailable = 1;
+  // What counts.
+  bool allowed = 2;
+  // Who has decided that for this device, and when. Not set if nobody has: then it's as for all of them.
+  Named by = 3;
+  google.protobuf.Timestamp at = 4;
+  // The TCP ports with RTSP, as of the last scan.
+  repeated uint32 ports = 5;
+  // What came of asking each camera the last time.
+  repeated CameraLookResult looks = 6;
+}
+
+message CameraLookResult {
+  Named address_space = 1;
+  uint32 port = 2;
+  CameraPictureOutcome outcome = 3;
+  // How the camera packs its pictures, such as "H.264". Empty if that isn't known.
+  string codec = 4;
+  google.protobuf.Timestamp at = 5;
+}
+
+enum CameraPictureOutcome {
+  CAMERA_PICTURE_OUTCOME_UNSPECIFIED = 0;
+  // There was a picture. So anyone on that network can watch.
+  CAMERA_PICTURE_OUTCOME_SEEN = 1;
+  // Nobody asks again until somebody says so.
+  CAMERA_PICTURE_OUTCOME_LOGIN = 2;
+  // It has no stream at the address that it names itself, or at "/" if it names none.
+  CAMERA_PICTURE_OUTCOME_NO_STREAM = 3;
+  // It sends H.264 or H.265, and the worker has no decoder. Whoever runs Panoptes can build one.
+  CAMERA_PICTURE_OUTCOME_NO_DECODER = 4;
+  CAMERA_PICTURE_OUTCOME_UNKNOWN_FORMAT = 5;
+  CAMERA_PICTURE_OUTCOME_FAILED = 6;
+}
+
+message AllowCameraPicturesRequest {
+  string device_id = 1;
+  bool allowed = 2;
+  // Retry a camera that asked for a login only while still allowed. Never changes consent.
+  bool retry_only = 3;
+}
+
+message AllowCameraPicturesResponse {
+  CameraPictures cameras = 1;
+}
+
+// PictureSettings are for every device that nobody has decided about.
+message PictureSettings {
+  bool cameras_allowed = 1;
+  // Who said so last, and when. Not set if nobody has.
+  Named by = 2;
+  google.protobuf.Timestamp at = 3;
+  // This installation takes no pictures of cameras.
+  bool cameras_unavailable = 4;
+}
+
+message GetPictureSettingsRequest {}
+
+message GetPictureSettingsResponse {
+  PictureSettings settings = 1;
+}
+
+message UpdatePictureSettingsRequest {
+  bool cameras_allowed = 1;
+}
+
+message UpdatePictureSettingsResponse {
+  PictureSettings settings = 1;
+}
+
+// VncPictures is how it stands with pictures of a device's VNC screens. The pictures themselves are with its services.
+message VncPictures {
+  // This installation takes none. Then nothing can be allowed.
+  bool unavailable = 1;
+  bool allowed = 2;
+  // Who said so last, and when. Not set if nobody has. The name is empty if there's no such account any more.
+  Named by = 3;
+  google.protobuf.Timestamp at = 4;
+  // The TCP ports with VNC, as of the last scan.
+  repeated uint32 ports = 5;
+  // What came of the last look at each screen.
+  repeated VncLook looks = 6;
+}
+
+// VncLook is what came of a look at a VNC screen.
+message VncLook {
+  Named address_space = 1;
+  uint32 port = 2;
+  VncOutcome outcome = 3;
+  // For VNC_OUTCOME_TURNED_AWAY: what the server said about it. Often empty. Anybody can have written it.
+  string reason = 4;
+  // The size of the whole screen, or zero. A picture has the upper left 2560 x 1600 pixels at most, made smaller.
+  uint32 width = 5;
+  uint32 height = 6;
+  google.protobuf.Timestamp at = 7;
+  // The port didn't answer any more at the first scan after this look, most likely because of it. Nobody looks again
+  // until somebody has allowed it once more.
+  bool gone = 8;
+}
+
+enum VncOutcome {
+  VNC_OUTCOME_UNSPECIFIED = 0;
+  // There was a picture. So anyone on that network can see the screen.
+  VNC_OUTCOME_SEEN = 1;
+  VNC_OUTCOME_PASSWORD = 2;
+  // It let nobody in just then, most likely because somebody was watching.
+  VNC_OUTCOME_TURNED_AWAY = 3;
+  VNC_OUTCOME_FAILED = 4;
+}
+
+message AllowVncPicturesRequest {
+  string device_id = 1;
+  bool allowed = 2;
+}
+
+message AllowVncPicturesResponse {
+  VncPictures vnc = 1;
+}
+
+// AnsweredInPlace is a port where an address in the same network that nobody has gave the same answer. So it isn't
+// known to be the device's, and isn't counted: not among its services, in searches, for alerts or for its type. A
+// router that redirects all DNS to itself does that, and some proxies and firewalls do.
+message AnsweredInPlace {
+  Named address_space = 1;
+  string ip = 2;
+  // tcp or udp.
+  string transport = 3;
+  // 0: every TCP port that takes connections and says nothing.
+  uint32 port = 4;
+  // What it speaks, such as "dns". Empty if that isn't known.
+  string protocol = 5;
+  google.protobuf.Timestamp since = 6;
+  // When such an address last gave that answer.
+  google.protobuf.Timestamp last_at = 7;
+  // It's among the device's services all the same, as it was before, because there was a reason to believe that it's the
+  // device's. It can't be checked since then.
+  bool listed = 8;
+}
+
+// AnsweredForNetwork is the same for a network.
+message AnsweredForNetwork {
+  // Such as 198.51.100.0/24.
+  string network = 1;
+  string transport = 2;
+  uint32 port = 3;
+  string protocol = 4;
+  // At how many addresses that devices have it was found.
+  uint32 addresses = 5;
+  google.protobuf.Timestamp since = 6;
+  google.protobuf.Timestamp last_at = 7;
+}
+
+// OwnPort is a port that somebody has said is really the device's.
+message OwnPort {
+  string transport = 1;
+  uint32 port = 2;
+  // Who said it. The name is empty if there's no such account any more.
+  Named by = 3;
+  google.protobuf.Timestamp at = 4;
+}
+
+message SetOwnPortRequest {
+  string device_id = 1;
+  // tcp or udp.
+  string transport = 2;
+  uint32 port = 3;
+  // False takes it back.
+  bool own = 4;
+}
+
+message SetOwnPortResponse {
+  repeated OwnPort own_ports = 1;
+}
+
+message ScanNowRequest {
+  string device_id = 1;
+}
+
+message ScanNowResponse {
+  // As it is now.
+  repeated DeviceScan scans = 1;
+}
+
+message AllowAllPortsRequest {
+  string device_id = 1;
+}
+
+message AllowAllPortsResponse {}
+
+message ScanAllPortsRequest {
+  string device_id = 1;
+}
+
+message ScanAllPortsResponse {
+  // As it is now.
+  repeated DeviceScan scans = 1;
+}
+
+message CancelScanRequest {
+  string device_id = 1;
+}
+message CancelScanResponse {
+  // As it is now.
+  repeated DeviceScan scans = 1;
+}
+
+message UpdateScanSettingsRequest {
+  string device_id = 1;
+  ScanSettings settings = 2;
+}
+
+message UpdateScanSettingsResponse {
+  ScanSettings settings = 1;
+  repeated DeviceScan scans = 2;
+}

@@ -1,0 +1,15 @@
+/* query/editor.ts has the same rules for the query bar, which is in a shadow root. */
+.q {
+  overflow-wrap: anywhere;
+}
+
+.q-name,
+.q-operator,
+.q-minus {
+  font-weight: 700;
+}
+
+.q-comma,
+.q-paren {
+  font-weight: 700;
+}

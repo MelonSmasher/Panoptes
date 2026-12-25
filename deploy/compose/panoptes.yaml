@@ -1,0 +1,186 @@
+# The central services: one binary, and one process that runs all but two of its roles. Those
+# two hold keys, and are in files of their own: nats-auth.yaml and enrollment.yaml.
+x-panoptes: &panoptes
+  image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes:${PANOPTES_VERSION:-dev}
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: local}
+
+services:
+  # Runs once, before every start of a new version. It's the only one that has the table
+  # owner's password.
+  migrate:
+    <<: *panoptes
+    command: [migrate]
+    volumes: ["deletions:/var/lib/panoptes/deletions"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 256
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    environment:
+      GOMEMLIMIT: 200MiB
+      PANOPTES_RESTORE_PENDING: ${PANOPTES_RESTORE_PENDING:-}
+      PANOPTES_DELETIONS_DIR: /var/lib/panoptes/deletions
+      PANOPTES_DB_OWNER_URL_FILE: /run/secrets/db_owner_url
+      # The logins that it sets up, each for a process that uses it.
+      PANOPTES_DB_URL_FILE: /run/secrets/db_url
+      PANOPTES_ENROLLMENT_DB_URL_FILE: /run/secrets/enrollment_db_url
+      PANOPTES_NATS_AUTH_DB_URL_FILE: /run/secrets/nats_auth_db_url
+      PANOPTES_VULNDATA_DB_URL_FILE: /run/secrets/vulndata_db_url
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    secrets: [db_owner_url, db_url, enrollment_db_url, nats_auth_db_url, vulndata_db_url]
+
+  panoptes:
+    <<: *panoptes
+    command: [serve]
+    restart: unless-stopped
+    # It takes about 150 MB, also with 20,000 devices. The largest snapshot that it accepts from an
+    # eye takes another 700 for a moment, and four people signing in at once 256.
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 512
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+      nats: {condition: service_healthy}
+    networks: [data, search, central]
+    ports:
+      # The web UI and its API.
+      - target: 8080
+        published: "${PANOPTES_UI_PORT:-8443}"
+        host_ip: ${PANOPTES_MGMT_ADDR:?run setup.sh first}
+    environment:
+      GOMEMLIMIT: 1600MiB
+      PANOPTES_RESTORE_PENDING: ${PANOPTES_RESTORE_PENDING:-}
+      PANOPTES_API_ADDR: ":8080"
+      PANOPTES_API_TLS_CERT_FILE: /run/secrets/panoptes_cert
+      PANOPTES_API_TLS_KEY_FILE: /run/secrets/panoptes_key
+      PANOPTES_DB_URL_FILE: /run/secrets/db_url
+      PANOPTES_NATS_URL: tls://nats:4222
+      PANOPTES_NATS_CA_FILE: /run/secrets/ca_cert
+      PANOPTES_NATS_CREDS_FILE: /run/panoptes/services/panoptes.creds
+      # What it takes to give eyes their configs, and to let new ones in.
+      PANOPTES_CURVE_KEY_FILE: /run/panoptes/api/curve.seed
+      PANOPTES_ENROLL_CA_FILE: /run/secrets/ca_cert
+      PANOPTES_ENROLL_URL: https://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_ENROLL_PORT:-8444}
+      # The same service from in here, for the doctor: a firewall may not let a container go to its host.
+      PANOPTES_ENROLL_SERVICE: enrollment:8443
+      # What encrypts the passwords in the database that notifications need.
+      PANOPTES_SECRETS_KEY_FILE: /run/secrets/secrets_key
+      # Links in alerts lead here.
+      PANOPTES_PUBLIC_URL: ${PANOPTES_PUBLIC_URL:-https://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_UI_PORT:-8443}}
+      # Alerts can't be sent to Panoptes itself. The notifier knows the services that it uses, and
+      # these are the others, and what they publish.
+      PANOPTES_NOTIFIER_DENY: nats-auth,enrollment,${PANOPTES_MGMT_ADDR:?run setup.sh first}
+      PANOPTES_NOTIFIER_ALLOW: ${PANOPTES_NOTIFIER_ALLOW:-}
+      # Only these devices can be scanned on every port. Without any, that isn't there.
+      PANOPTES_EVERY_PORT_ONLY: ${PANOPTES_EVERY_PORT_ONLY:-}
+      # Workers leave Panoptes itself alone.
+      PANOPTES_ENRICH_NEVER: ${PANOPTES_MGMT_ADDR:?run setup.sh first},${PANOPTES_ENRICH_NEVER:-}
+      # Empty means that alerts don't go to Matrix.
+      PANOPTES_MATRIX_HOMESERVER: ${PANOPTES_MATRIX_HOMESERVER:-}
+      PANOPTES_MATRIX_ACCESS_TOKEN_FILE: /run/secrets/matrix_access_token
+      # Certificates to trust along with the usual ones, for alerts and for single sign-on.
+      PANOPTES_NOTIFIER_CA_FILE: /run/secrets/extra_ca
+      # Empty means that people only sign in with passwords.
+      PANOPTES_OIDC_ISSUER: ${PANOPTES_OIDC_ISSUER:-}
+      PANOPTES_OIDC_CLIENT_ID: ${PANOPTES_OIDC_CLIENT_ID:-}
+      PANOPTES_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      PANOPTES_OIDC_NAME: ${PANOPTES_OIDC_NAME:-}
+      PANOPTES_OIDC_HOSTS: ${PANOPTES_OIDC_HOSTS:-}
+      # How many new devices one interface of an eye may bring. Empty means the default.
+      PANOPTES_INGEST_NEW_DEVICES: ${PANOPTES_INGEST_NEW_DEVICES:-}
+      PANOPTES_INGEST_NEW_DEVICES_PER_HOUR: ${PANOPTES_INGEST_NEW_DEVICES_PER_HOUR:-}
+      # How much an eye may send. Empty means the default.
+      PANOPTES_INGEST_EYE_BYTES_PER_HOUR: ${PANOPTES_INGEST_EYE_BYTES_PER_HOUR:-}
+      # Empty means there's no search.
+      PANOPTES_OPENSEARCH_URL: ${PANOPTES_OPENSEARCH_URL:-}
+      # Any text. A new one rebuilds the search index. restore.sh sets it.
+      PANOPTES_SEARCH_REBUILD: ${PANOPTES_SEARCH_REBUILD:-}
+      PANOPTES_UPLOAD_DIR: /var/lib/panoptes/uploads
+      PANOPTES_BLOB_DIR: /var/lib/panoptes/blobs
+      # The IDs of devices that people have deleted, so that a restore doesn't bring them back.
+      PANOPTES_DELETIONS_DIR: /var/lib/panoptes/deletions
+      PANOPTES_LOGOS_DIR: /etc/panoptes/logos
+      # 1 makes the switches for pictures of VNC screens and cameras appear on the pages (default 0).
+      PANOPTES_VNC_PICTURES: ${PANOPTES_VNC_PICTURES:-0}
+      PANOPTES_CAMERA_PICTURES: ${PANOPTES_CAMERA_PICTURES:-0}
+      # Empty means the defaults: 2 years, 90 days, and 2 years.
+      PANOPTES_HISTORY_KEPT: ${PANOPTES_HISTORY_KEPT:-}
+      PANOPTES_ALERTS_KEPT_DAYS: ${PANOPTES_ALERTS_KEPT_DAYS:-}
+      PANOPTES_TRENDS_KEPT_DAYS: ${PANOPTES_TRENDS_KEPT_DAYS:-}
+      # Empty means every hour.
+      PANOPTES_TRENDS_EVERY: ${PANOPTES_TRENDS_EVERY:-}
+      # Empty means 30 days, and 50,000 devices.
+      PANOPTES_SEARCH_WINDOW_DAYS: ${PANOPTES_SEARCH_WINDOW_DAYS:-}
+      PANOPTES_EXPORT_DEVICES: ${PANOPTES_EXPORT_DEVICES:-}
+      # Where it sees how full the disks are that the database and NATS are on.
+      PANOPTES_DISKS: database=/run/panoptes/disks/database,messages=/run/panoptes/disks/messages
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    secrets: [db_url, ca_cert, panoptes_cert, panoptes_key, secrets_key, matrix_access_token, oidc_client_secret, extra_ca]
+    volumes:
+      # The directory, because its files are replaced when a JWT is renewed.
+      - type: volume
+        source: nats-auth
+        target: /run/panoptes/services
+        read_only: true
+        volume: {subpath: services}
+      - type: volume
+        source: nats-auth
+        target: /run/panoptes/api
+        read_only: true
+        volume: {subpath: api}
+      # Empty directories, and none of the data next to them.
+      - type: volume
+        source: postgres
+        target: /run/panoptes/disks/database
+        read_only: true
+        volume: {subpath: .panoptes-disk}
+      - type: volume
+        source: nats
+        target: /run/panoptes/disks/messages
+        read_only: true
+        volume: {subpath: .panoptes-disk}
+      # Screenshots: where they arrive, and where they stay.
+      - uploads:/var/lib/panoptes/uploads
+      - blobs:/var/lib/panoptes/blobs
+      - deletions:/var/lib/panoptes/deletions
+      # Logos from a folder on the host, if there's one, or else an empty volume.
+      - ${PANOPTES_LOGOS_DIR:-logos}:/etc/panoptes/logos:ro
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      start_period: 1m
+      start_interval: 1s
+
+volumes:
+  uploads:
+  blobs:
+  # restore.sh leaves it alone.
+  deletions:
+  logos:
+
+secrets:
+  db_owner_url:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/db_owner_url
+  db_url:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/db_url
+  ca_cert:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/ca/ca.crt
+  panoptes_cert:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/panoptes/server.crt
+  panoptes_key:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/panoptes/server.key
+  secrets_key:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/secrets_key
+  matrix_access_token:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/matrix_access_token
+  oidc_client_secret:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/oidc_client_secret
+  extra_ca:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/extra_ca

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ0800000000000000010",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000042",
+      "method": "METHOD_REVERSE_DNS",
+      "target": {
+        "interface": {
+          "name": "vlan30",
+          "addressSpaceId": "as-example"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "reverseDns": {
+      "rows": [
+        {
+          "ip": "IAENuAAAADAAAAAAAAAACg==",
+          "lookedUpAt": "2026-01-15T10:00:00.010Z",
+          "outcome": "REVERSE_DNS_OUTCOME_NAMES",
+          "names": [
+            "desk-12.example.com."
+          ]
+        }
+      ]
+    }
+  }
+}

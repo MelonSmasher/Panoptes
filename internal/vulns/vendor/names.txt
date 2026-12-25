@@ -1,0 +1,119 @@
+# What the NVD calls the products that vendors write about in their own words.
+#
+#   the CPE's vendor:product = the vendor's names | ... ; the product's names | ...
+#
+# Every vendor goes with every product. Capitals and punctuation don't matter, so "F5, Inc." is
+# f5 inc.
+#
+# Many don't name the vendor: they write "n/a", or nothing. Then only a product with a "!" counts.
+# That's for names that nothing else has: "openssh!", but not "http server", which other programs are
+# called too, and not a word such as "squid". A name of nothing but general words can't have one.
+#
+# Only products that Panoptes can find are of any use here. A name belongs in here if it can't mean
+# anything else: not another edition with versions of its own, and not a plugin, a client or an
+# operator for the product. Most of these come from CVEs for which the NVD has named the same product.
+
+# Web servers, and what's behind them
+f5:nginx = f5 | f5 inc | f5 networks | nginx ; nginx! | nginx open source! | nginx oss!
+openresty:openresty = openresty ; openresty!
+apache:http_server = apache software foundation | apache ; apache http server! | http server
+apache:tomcat = apache software foundation | apache ; apache tomcat! | tomcat
+apache:traffic_server = apache software foundation | apache ; apache traffic server! | traffic server
+apache:apisix = apache software foundation | apache ; apache apisix! | apisix
+apache:solr = apache software foundation | apache ; apache solr! | solr
+apache:couchdb = apache software foundation | apache ; apache couchdb! | couchdb
+apache:subversion = apache software foundation | apache ; apache subversion! | subversion
+apache:jspwiki = apache software foundation | apache ; apache jspwiki! | jspwiki
+lighttpd:lighttpd = lighttpd ; lighttpd! | lighttpd1 4
+caddyserver:caddy = caddyserver | caddy ; caddy
+eclipse:jetty = eclipse foundation | the eclipse foundation | eclipse | jetty ; jetty | eclipse jetty | jetty project
+tornadoweb:tornado = tornadoweb ; tornado
+palletsprojects:werkzeug = pallets | palletsprojects ; werkzeug
+gunicorn:gunicorn = benoitc | gunicorn ; gunicorn
+encode:uvicorn = encode ; uvicorn
+aiohttp:aiohttp = aio libs ; aiohttp
+cherrypy:cherrypy = cherrypy ; cherrypy
+envoyproxy:envoy = envoyproxy | envoy ; envoy
+squid-cache:squid = squid cache | squid ; squid
+embedthis:goahead = embedthis ; goahead
+genivia:gsoap = genivia ; gsoap! | genivia gsoap
+microsoft:internet_information_services = microsoft ; internet information services
+litespeedtech:litespeed_web_server = litespeedtech | litespeed technologies ; litespeed web server
+oracle:glassfish_server = oracle | oracle corporation ; glassfish server
+minio:minio = minio ; minio
+php:php = php group | php ; php
+openssl:openssl = openssl | openssl software foundation ; openssl
+nodejs:node.js = nodejs | the node js project | node js ; node | node js
+ruby-lang:ruby = ruby ; ruby
+readymedia_project:readymedia = readymedia ; readymedia | minidlna
+
+# Databases and queues
+oracle:mysql = oracle | oracle corporation ; mysql server
+mariadb:mariadb = mariadb | mariadb foundation ; mariadb! | mariadb server!
+postgresql:postgresql = postgresql | postgresql global development group | the postgresql global development group ; postgresql!
+mongodb:mongodb = mongodb inc | mongodb ; mongodb server
+redis:redis = redis | redis labs ; redis
+lfprojects:valkey = valkey io | valkey ; valkey
+memcached:memcached = memcached ; memcached!
+influxdata:influxdb = influxdata ; influxdb
+elastic:elasticsearch = elastic ; elasticsearch
+amazon:opensearch = opensearch | opensearch project ; opensearch
+pingcap:tidb = pingcap ; tidb! | pingcap tidb
+linuxfoundation:vitess = vitessio ; vitess!
+microsoft:sql_server = microsoft ; sql server
+eclipse:mosquitto = eclipse foundation | the eclipse foundation | eclipse ; mosquitto | eclipse mosquitto
+
+# Remote access, files, mail and names
+openbsd:openssh = openbsd | openssh ; openssh!
+dropbear_ssh_project:dropbear_ssh = dropbear ssh project | dropbear ssh | dropbear | mkj ; dropbear ssh! | dropbear!
+libssh:libssh = libssh ; libssh!
+apache:sshd = apache software foundation | apache ; apache mina sshd! | mina sshd
+sftpgo_project:sftpgo = drakkan | sftpgo project ; sftpgo!
+samba:samba = samba | the samba team ; samba!
+proftpd:proftpd = proftpd ; proftpd!
+vsftpd_project:vsftpd = vsftpd ; vsftpd!
+pureftpd:pure-ftpd = pureftpd | pure ftpd ; pure ftpd!
+filezilla-project:filezilla_server = filezilla | filezilla project ; filezilla server
+progress:ws_ftp_server = progress software corporation | progress ; ws ftp server
+exim:exim = exim ; exim!
+postfix:postfix = postfix ; postfix!
+sendmail:sendmail = sendmail ; sendmail!
+dovecot:dovecot = dovecot | the dovecot project | open xchange gmbh ; dovecot!
+roundcube:webmail = roundcube ; webmail | roundcube webmail! | roundcubemail!
+isc:bind = isc ; bind | bind 9 | bind9
+nlnetlabs:unbound = nlnet labs | nlnetlabs ; unbound
+powerdns:recursor = powerdns ; recursor | powerdns recursor!
+powerdns:authoritative = powerdns ; authoritative | powerdns authoritative server!
+nic:knot_dns = cz nic | nic ; knot dns!
+coredns.io:coredns = coredns | coredns io ; coredns!
+thekelleys:dnsmasq = thekelleys | dnsmasq ; dnsmasq!
+net-snmp:net-snmp = net snmp ; net snmp!
+openprinting:cups = openprinting ; cups
+busybox:busybox = busybox ; busybox!
+miniupnp_project:miniupnpd = miniupnp project | miniupnp ; miniupnpd!
+pupnp_project:pupnp = pupnp ; pupnp! | portable sdk for upnp devices!
+musicpd:music_player_daemon = musicplayerdaemon ; mpd
+
+# Applications
+grafana:grafana = grafana ; grafana | grafana oss
+gitlab:gitlab = gitlab ; gitlab! | gitlab ce ee! | gitlab community and enterprise editions
+gitea:gitea = go gitea | gitea ; gitea
+gogs:gogs = gogs ; gogs
+jenkins:jenkins = jenkins project | jenkins ; jenkins!
+zabbix:zabbix = zabbix ; zabbix
+redhat:keycloak = red hat | keycloak ; keycloak!
+nextcloud:nextcloud_server = nextcloud ; server | nextcloud server
+jfrog:artifactory = jfrog ; artifactory | jfrog artifactory
+metabase:metabase = metabase ; metabase
+kubernetes:kubernetes = kubernetes ; kubernetes
+glpi-project:glpi = glpi project | glpi ; glpi
+atlassian:bitbucket = atlassian ; bitbucket server
+atlassian:jira = atlassian ; jira
+bookstackapp:bookstack = bookstackapp | bookstack ; bookstack
+mediawiki:mediawiki = mediawiki | wikimedia foundation ; mediawiki
+wordpress:wordpress = wordpress | wordpress org | wordpress foundation | automattic ; wordpress | wordpress develop
+drupal:drupal = drupal | drupal org ; drupal core | core
+typo3:typo3 = typo3 ; typo3 | typo3 cms
+moodle:moodle = moodle | moodle project | the moodle project ; moodle!
+prestashop:prestashop = prestashop ; prestashop
+craftcms:craft_cms = craftcms ; cms | craft cms

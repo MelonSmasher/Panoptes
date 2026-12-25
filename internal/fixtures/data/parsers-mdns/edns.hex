@@ -1,0 +1,21 @@
+# A query with an EDNS option, which only looks like a record, and records and questions of
+# classes that aren't Internet.
+
+# 0: header
+00 00 00 00 00 02 00 01 00 00 00 01
+
+# 12: question: _services._dns-sd._udp.local. PTR
+09 5f 73 65 72 76 69 63 65 73 07 5f 64 6e 73 2d
+73 64 04 5f 75 64 70 05 6c 6f 63 61 6c 00 00 0c
+00 01
+
+# 46: question: a Chaos question
+07 76 65 72 73 69 6f 6e 04 62 69 6e 64 00 00 10
+00 03
+
+# 64: a Chaos record
+c0 0c 00 10 00 03 00 00 00 3c 00 04 03 78 3d 31
+
+# 80: OPT, with an owner option (code 4)
+00 00 29 05 a0 00 00 11 94 00 0c 00 04 00 08 00
+00 02 00 5e 00 00 1e

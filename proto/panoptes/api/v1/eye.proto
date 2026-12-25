@@ -1,0 +1,234 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/device.proto";
+import "panoptes/api/v1/search.proto";
+
+// EyeService manages the eyes. All of it takes an administrator, and is PERMISSION_DENIED for
+// anyone else. What SettingsService says about errors and updates holds here too.
+service EyeService {
+  // ListEyes returns all of them by name, the revoked ones last.
+  rpc ListEyes(ListEyesRequest) returns (ListEyesResponse);
+  // GetEye returns one, with everything it says about itself.
+  rpc GetEye(GetEyeRequest) returns (GetEyeResponse);
+  rpc UpdateEye(UpdateEyeRequest) returns (UpdateEyeResponse);
+  // RevokeEye shuts an eye out within seconds. To let it back in, give it a new token. It asks for the password if the
+  // eye sweeps an address that several devices have, and another eye reads one of them with a login. See CreateRange.
+  rpc RevokeEye(RevokeEyeRequest) returns (RevokeEyeResponse);
+  // CollectNow has an eye collect right away what's otherwise due later. It returns once the
+  // eye has started, not when it's done. It's UNAVAILABLE if the eye doesn't answer.
+  rpc CollectNow(CollectNowRequest) returns (CollectNowResponse);
+
+  // ListEnrollmentTokens returns the tokens that can still be used.
+  rpc ListEnrollmentTokens(ListEnrollmentTokensRequest) returns (ListEnrollmentTokensResponse);
+  // CreateEnrollmentToken makes a token that lets one eye in, once.
+  rpc CreateEnrollmentToken(CreateEnrollmentTokenRequest) returns (CreateEnrollmentTokenResponse);
+  rpc RevokeEnrollmentToken(RevokeEnrollmentTokenRequest) returns (RevokeEnrollmentTokenResponse);
+}
+
+enum EyeState {
+  EYE_STATE_UNSPECIFIED = 0;
+  // It has enrolled, and hasn't been heard from yet.
+  EYE_STATE_WAITING = 1;
+  // It's running, and does what it should.
+  EYE_STATE_ONLINE = 2;
+  // It's running, but something is wrong. The problems say what.
+  EYE_STATE_DEGRADED = 3;
+  // It hasn't been heard from for 2 minutes.
+  EYE_STATE_OFFLINE = 4;
+  // It's been shut out.
+  EYE_STATE_REVOKED = 5;
+}
+
+message Eye {
+  string eye_id = 1;
+  string name = 2;
+  Named site = 3;
+  // The address space of its routed ranges. A host has one routing table, so there's only one.
+  Named routed_address_space = 4;
+  // The most packets a second that the sweeps of all its routed ranges send together.
+  uint32 routed_packets_per_second = 5;
+  google.protobuf.Timestamp created_at = 6;
+
+  EyeState state = 7;
+  // What's wrong, one line each, the most important first. Collectors that fail are here too.
+  repeated string problems = 8;
+  // Unset if it's never been heard from.
+  google.protobuf.Timestamp last_heard_at = 9;
+  // When its current key was enrolled, or for a revoked eye, its last one.
+  google.protobuf.Timestamp enrolled_at = 10;
+  google.protobuf.Timestamp revoked_at = 11;
+
+  // How many ranges it has.
+  uint32 ranges = 12;
+
+  // Its program's version. Empty if it's never been heard from.
+  string software_version = 13;
+  google.protobuf.Timestamp started_at = 14;
+  // How far its clock is ahead of the server's. Negative if it's behind.
+  double clock_ahead_seconds = 15;
+
+  // The newest config there is for it, and the one that it goes by. 0 means none. It gets a new
+  // one within seconds, unless it's offline.
+  uint64 newest_config_version = 16;
+  uint64 applied_config_version = 17;
+
+  // How it's doing, by its last heartbeat. Only GetEye sets it, and only if there's been one.
+  EyeStatus status = 18;
+
+  // The machines that this eye has noticed to answer or speak for others, the latest first. Only GetEye sets
+  // it. The server stops after a hundred.
+  repeated SpeaksForOthers speaks_for_others = 19;
+}
+
+// EyeStatus is what an eye says about itself.
+message EyeStatus {
+  Guard guard = 1;
+  // One for each way of collecting on each range or interface.
+  repeated Collector collectors = 2;
+  Backlog backlog = 3;
+  // How full its host's connection tracking table is. Unset if it can't tell.
+  Conntrack conntrack = 4;
+
+  // Guard is the host's firewall. Without it in place, the eye collects nothing.
+  message Guard {
+    // ok, missing, stale or failed.
+    string state = 1;
+    string problem = 2;
+    google.protobuf.Timestamp checked_at = 3;
+    repeated string vlan_interfaces = 4;
+    repeated string management_interfaces = 5;
+  }
+
+  message Collector {
+    // Such as arp_sweep, or for a protocol that it listens for, mdns.
+    string method = 1;
+    // The range that it's about. Its name is the network.
+    Named range = 2;
+    // The interface that it's about, if it's about one.
+    string interface = 3;
+    // ok, warning, error or disabled.
+    string state = 4;
+    // What to fix, or what to know. It can be empty.
+    string message = 5;
+    // When it got into this state.
+    google.protobuf.Timestamp since = 6;
+    // For a method, not for a protocol: when its last run started and finished.
+    google.protobuf.Timestamp last_started_at = 7;
+    google.protobuf.Timestamp last_finished_at = 8;
+    bool running = 9;
+    uint32 interval_minutes = 10;
+    // The interface that the host reaches a routed range through.
+    string egress_interface = 11;
+    // The infrastructure device that it's about, if it's about one.
+    Named device = 12;
+  }
+
+  // Backlog is what it has collected and not delivered yet.
+  message Backlog {
+    uint64 messages = 1;
+    uint64 bytes = 2;
+    uint64 max_bytes = 3;
+    google.protobuf.Timestamp oldest_at = 4;
+    // How many it had to throw away since it started.
+    uint64 dropped = 5;
+    string problem = 6;
+  }
+
+  message Conntrack {
+    uint64 entries = 1;
+    uint64 max = 2;
+  }
+}
+
+message ListEyesRequest {}
+
+message ListEyesResponse {
+  repeated Eye eyes = 1;
+}
+
+message GetEyeRequest {
+  string eye_id = 1;
+}
+
+message GetEyeResponse {
+  Eye eye = 1;
+}
+
+message UpdateEyeRequest {
+  string eye_id = 1;
+  string name = 2;
+  // Moving an eye doesn't move its ranges, nor what it found.
+  string site_id = 3;
+  // Can't change while the eye has routed ranges.
+  string routed_address_space_id = 4;
+  // 0 means 1000. Up to 10000.
+  uint32 routed_packets_per_second = 5;
+}
+
+message UpdateEyeResponse {
+  Eye eye = 1;
+}
+
+message RevokeEyeRequest {
+  string eye_id = 1;
+}
+
+message RevokeEyeResponse {}
+
+message CollectNowRequest {
+  string eye_id = 1;
+  // Only on this range. Empty means everything that the eye collects.
+  string range_id = 2;
+}
+
+message CollectNowResponse {
+  // How many runs have started, and how many were in progress already.
+  uint32 started = 1;
+  uint32 already_running = 2;
+}
+
+message EnrollmentToken {
+  string token_id = 1;
+  // Where a new eye will be. For an eye that's there already, its site.
+  Named site = 2;
+  // The eye that gets new keys with it. Unset if it's for a new one.
+  Named eye = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+message ListEnrollmentTokensRequest {}
+
+message ListEnrollmentTokensResponse {
+  repeated EnrollmentToken tokens = 1;
+}
+
+message CreateEnrollmentTokenRequest {
+  // Always set.
+  oneof for {
+    // A new eye at this site.
+    string site_id = 1;
+    // An eye that's there already. It gets new keys, and the old ones stop working.
+    string eye_id = 2;
+  }
+  // How long it can be used. 0 means an hour. Up to a week.
+  uint32 minutes = 3;
+}
+
+message CreateEnrollmentTokenResponse {
+  EnrollmentToken token = 1;
+  // What to enroll with. It can't be shown again.
+  string secret = 2 [debug_redact = true];
+  // The server to enroll at, such as https://panoptes.example:8444. Empty if the installation
+  // doesn't say where that is.
+  string server_url = 3;
+}
+
+message RevokeEnrollmentTokenRequest {
+  string token_id = 1;
+}
+
+message RevokeEnrollmentTokenResponse {}

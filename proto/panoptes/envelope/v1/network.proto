@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+// IpPrefix is a CIDR range. The conventions for addresses are in envelope.proto.
+message IpPrefix {
+  // The network address, with every host bit zero. Never empty.
+  bytes network_ip = 1;
+  // 0 to 32 for IPv4, 0 to 128 for IPv6. Zero is a real length: the whole address family.
+  uint32 length = 2;
+}
+
+// EyeInterface is a network interface on an eye's host.
+//
+// Link-local addresses are only unique on one link, so anything observed with one is scoped
+// by the eye and this interface. They're sent like any other address, with no zone.
+message EyeInterface {
+  // The interface's name on the host, as the eye's config spells it. Never empty.
+  string name = 1;
+  // The address space the eye's config puts this interface in. It's sent so that evidence
+  // stays in the address space it was collected for if the config changes before the message
+  // arrives. The reader checks it against the eye's assignment. Unset for an interface that
+  // has none, such as a physical port where the eye only listens for LLDP and CDP.
+  optional string address_space_id = 2;
+}

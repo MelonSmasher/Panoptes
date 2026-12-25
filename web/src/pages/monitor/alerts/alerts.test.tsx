@@ -1,0 +1,144 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import { fakeAuth } from "../../../test/render";
+import { createSampleMonitor } from "../data/sample";
+import type { Trigger } from "../data/types";
+import { renderMonitor } from "../testing";
+import { about } from "./about";
+
+const row = async (name: string) => (await screen.findByRole("heading", { level: 2, name })).closest("li")!;
+
+function withSubscribe() {
+  const sample = createSampleMonitor();
+  const subscribe = vi.fn(sample.subscribe);
+  return { api: { ...sample, subscribe }, subscribe };
+}
+
+test("says who's told about what, and what's in the way", async () => {
+  renderMonitor("/monitor/alerts");
+  const fresh = await row("New device");
+  await waitFor(() => expect(fresh.textContent).toContain("To Front desk, only for Office, without randomized devices"));
+  expect((await row("Device not seen any more")).textContent).toContain("Nobody is told");
+  expect((await row("IP address conflict")).textContent).toContain("To On call, where nothing gets through");
+  expect(within(fresh).getByRole("link", { name: "See events" }).getAttribute("href")).toBe("/monitor/events?type=device.new");
+});
+
+test("somebody can be told, only about some sites", async () => {
+  const user = userEvent.setup();
+  const { api, subscribe } = withSubscribe();
+  renderMonitor("/monitor/alerts", { api });
+  await user.click(await screen.findByRole("button", { name: "Change Device not seen any more" }));
+  await user.click(screen.getByLabelText("On call"));
+  const details = within(screen.getByRole("group", { name: "On call" }));
+  await user.selectOptions(details.getByLabelText("Where"), "Only at some sites");
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(save.disabled).toBe(true); // no site is chosen yet
+  await user.click(details.getByLabelText("Lab"));
+  await user.click(details.getByLabelText("Warehouse"));
+  await user.selectOptions(details.getByLabelText("Devices with randomized addresses"), "Leave them out");
+  await user.click(save);
+  await screen.findByText("Device not seen any more: alerts go to On call.");
+  expect(subscribe).toHaveBeenCalledWith("device_gone", [
+    { channelId: "channel_hook", siteIds: ["site_lab", "site_warehouse"], randomized: "ignore" },
+  ]);
+  expect((await row("Device not seen any more")).textContent).toContain("only for Lab and Warehouse");
+});
+
+test("leaving a channel out keeps the settings of the others", async () => {
+  const user = userEvent.setup();
+  const { api, subscribe } = withSubscribe();
+  renderMonitor("/monitor/alerts", { api });
+  await user.click(await screen.findByRole("button", { name: "Change New device" }));
+  await user.click(screen.getByLabelText("Network room"));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(subscribe).toHaveBeenCalled());
+  expect(subscribe.mock.calls[0]![1]).toEqual([{ channelId: "channel_mail", siteIds: ["site_office"], randomized: "ignore" }]);
+});
+
+test("conflicts aren't about whose address is randomized", async () => {
+  const user = userEvent.setup();
+  renderMonitor("/monitor/alerts");
+  await user.click(await screen.findByRole("button", { name: "Change IP address conflict" }));
+  expect(screen.queryByLabelText("Devices with randomized addresses")).toBeNull();
+});
+
+test("a subscription whose sites are gone, and a trigger from a newer server, are still shown", async () => {
+  const triggers: Trigger[] = [
+    { id: "new_device", name: "New device", perDevice: true, to: [{ channelId: "channel_hook", siteIds: [], randomized: "digest" }] },
+    { id: "cert_expiring", name: "Expiring certificate", perDevice: false, to: [] },
+  ];
+  const { channels } = await createSampleMonitor().notifications();
+  renderMonitor("/monitor/alerts", { api: { notifications: async () => ({ channels, triggers }) } });
+  expect((await row("New device")).textContent).toContain("but the sites that it was for are gone");
+  expect((await row("Expiring certificate")).textContent).toContain("Nobody is told");
+});
+
+test("without a channel, it leads to adding one", async () => {
+  renderMonitor("/monitor/alerts", { api: createSampleMonitor({ empty: true }) });
+  expect((await screen.findByRole("link", { name: "Add a channel" })).getAttribute("href")).toBe("/monitor/channels/add");
+});
+
+test("members only have the log", async () => {
+  const app = renderMonitor("/monitor/alerts", { auth: fakeAuth({ signedIn: { role: "member" } }) });
+  await screen.findByRole("heading", { level: 1, name: /^\d* ?events? since midnight$/ });
+  expect(app.location()).toBe("/monitor/events");
+  expect(screen.queryByRole("navigation", { name: "Monitor" })).toBeNull();
+});
+
+test("an alert about ports needs some, and asks for each new device by itself", async () => {
+  const user = userEvent.setup();
+  const { api, subscribe } = withSubscribe();
+  renderMonitor("/monitor/alerts", { api });
+  expect((await row("New device on a port")).textContent).toContain("To Network room, only on Gi1/0/2 of");
+  await user.click(await screen.findByRole("button", { name: "Change New device on a port" }));
+  await user.click(screen.getByLabelText("On call"));
+  const details = within(screen.getByRole("group", { name: "On call" }));
+  expect(details.getByLabelText<HTMLSelectElement>("Devices with randomized addresses").value).toBe("alert");
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(save.disabled).toBe(true);
+  await user.selectOptions(await details.findByLabelText("Switch"), "sw-office");
+  await details.findByRole("option", { name: "Gi1/0/2, storage rack" });
+  expect(details.queryByRole("option", { name: /^Te1\/1\/1/ })).toBeNull(); // it leads to another switch
+  await user.selectOptions(details.getByLabelText("Port"), "Gi1/0/3");
+  await user.click(details.getByRole("button", { name: "Add the port" }));
+  await user.selectOptions(details.getByLabelText("Switch"), "sw-warehouse");
+  await user.click(details.getByRole("button", { name: "Add the port" }));
+  await user.click(save);
+  await waitFor(() => expect(subscribe).toHaveBeenCalled());
+  const [trigger, to] = subscribe.mock.calls[0]!;
+  expect(trigger).toBe("new_on_port");
+  expect(to.find((s) => s.channelId === "channel_hook")).toEqual({
+    channelId: "channel_hook",
+    randomized: "alert",
+    ports: [{ switchId: "dev_sw_office", port: "Gi1/0/3" }, { switchId: "dev_sw_warehouse", port: "" }],
+  });
+  // What the other channel had is still there.
+  expect(to.find((s) => s.channelId === "channel_room")!.ports).toHaveLength(2);
+});
+
+test("roaming is left out unless somebody asks for it", async () => {
+  const user = userEvent.setup();
+  const { api, subscribe } = withSubscribe();
+  renderMonitor("/monitor/alerts", { api });
+  await user.click(await screen.findByRole("button", { name: "Change Device moved" }));
+  await user.click(screen.getByLabelText("On call"));
+  const roaming = screen.getByLabelText<HTMLInputElement>("Also when a device goes from one access point to another");
+  expect(roaming.checked).toBe(false);
+  await user.click(roaming);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(subscribe).toHaveBeenCalledWith("mac_moved", [{ channelId: "channel_hook", randomized: "digest", roaming: true }]));
+});
+
+test("a subscription whose switches aren't read any more says so", async () => {
+  const { channels } = await createSampleMonitor().notifications();
+  const triggers: Trigger[] = [{ id: "new_on_port", name: "New device on a port", perDevice: true, hasPorts: true, to: [{ channelId: "channel_hook", randomized: "alert", ports: [] }] }];
+  renderMonitor("/monitor/alerts", { api: { notifications: async () => ({ channels, triggers }) } });
+  expect((await row("New device on a port")).textContent).toContain("but the switches that it was for aren't read any more");
+});
+
+test("each kind of alert says when it goes off", async () => {
+  const { triggers } = await createSampleMonitor().notifications();
+  expect(triggers.filter((trigger) => !trigger.ruleId && !about[trigger.id]).map((trigger) => trigger.id)).toEqual([]);
+  expect(about.mac_conflict!.event).toBe("device.conflict");
+});

@@ -1,0 +1,39 @@
+.dialog {
+  width: fit-content;
+  max-width: min(calc(100vw - 2rem), 84rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: var(--frame-open);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 75%);
+}
+
+/* All of the room, so that a click on the dialog itself is one outside. */
+.dialog__inside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.dialog__inside > * {
+  min-width: 0;
+}
+
+.dialog__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.dialog__head h2 {
+  font-size: var(--size-item);
+  overflow-wrap: anywhere;
+}

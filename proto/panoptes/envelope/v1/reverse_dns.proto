@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ReverseDnsRows are the reverse DNS lookups of one run: for each address, the names that a
+// DNS server gives it.
+//
+// The answers come from the server and not from the host, so no outcome says whether the
+// host is up, or whether anything has the address. An address without a row wasn't looked
+// up, which says nothing, even in a complete run.
+message ReverseDnsRows {
+  repeated ReverseDnsRow rows = 1;
+}
+
+// ReverseDnsRow is the lookup of one address. An address has at most one row in a run.
+message ReverseDnsRow {
+  bytes ip = 1;
+  // When the answer arrived, or when the eye gave up. This is the row's observation time.
+  // Always set.
+  google.protobuf.Timestamp looked_up_at = 2;
+  ReverseDnsOutcome outcome = 3;
+  // Every name the server gave, so they replace the names of an earlier lookup rather than
+  // add to them. In the format that mdns.proto describes, as the server sent them. Never
+  // empty when the outcome is NAMES, and always empty for the others.
+  repeated string names = 4;
+}
+
+enum ReverseDnsOutcome {
+  REVERSE_DNS_OUTCOME_UNSPECIFIED = 0;
+  // The address has at least one name.
+  REVERSE_DNS_OUTCOME_NAMES = 1;
+  // The server answered that the address has no name: NXDOMAIN, or an empty answer.
+  REVERSE_DNS_OUTCOME_NO_NAME = 2;
+  // There was no usable answer: a timeout, an error from the server, or an answer that the
+  // eye couldn't get all of. It says nothing about the names.
+  REVERSE_DNS_OUTCOME_FAILED = 3;
+}

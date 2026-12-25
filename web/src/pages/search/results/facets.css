@@ -1,0 +1,73 @@
+.facets {
+  display: grid;
+  gap: 1.125rem;
+  align-content: start;
+}
+
+.facet {
+  min-width: 0;
+}
+
+.facet h2 {
+  margin-bottom: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.facet__values--open {
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+/* The bar below a value is as long as the share of devices that have it. */
+.facet__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  height: 1.875rem;
+  background: linear-gradient(var(--ink), var(--ink)) 0 1.5rem / var(--share) 4px no-repeat;
+  font-weight: 500;
+  line-height: 1.5rem;
+  text-decoration: none;
+}
+
+.facet__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the search is about already. */
+.facet__row[aria-current] {
+  height: 1.625rem;
+  margin: 0 -0.5rem 0.25rem;
+  padding: 0 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  line-height: 1.625rem;
+}
+
+.facet__more {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 62.5rem) {
+  .facets {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-5) var(--space-8);
+  }
+
+  .facet__row,
+  .facet__row[aria-current] {
+    height: 2.75rem;
+    background-position: 0 2.25rem;
+    line-height: 2.25rem;
+  }
+
+  .facet__row[aria-current] {
+    height: 2.25rem;
+  }
+
+  .facet__more {
+    min-height: 2.75rem;
+  }
+}

@@ -1,0 +1,210 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// TrendService says how the numbers of devices went, day by day.
+//
+// Days are in UTC, and written as 2026-12-22. The server counts devices during each day and once
+// more after its end, when every eye that's online has told of the next day. From then on, that
+// day's numbers only change if an eye that was offline tells later whom it had seen. Nothing is made
+// up for a day on which nobody counted: it has no numbers, and that isn't 0.
+//
+// All of the numbers are devices. In the built-in series, one that was only there for an hour counts
+// for that day as much as one that was there all day. A tracked search has as many as it finds at
+// the moment that it's counted, which for a day that's over is a few minutes after its end: whether
+// a device had to be seen that day depends on the search.
+service TrendService {
+  // ListTrends returns the built-in series, and the saved searches that are tracked and that the
+  // caller can see.
+  rpc ListTrends(ListTrendsRequest) returns (ListTrendsResponse);
+  // GetTrend returns a series, with a line for each of its values, for one period or two.
+  rpc GetTrend(GetTrendRequest) returns (GetTrendResponse);
+  // CompareDays says what's different between two days, the biggest differences first. New and gone
+  // aren't there: each day has its own, so comparing them says nothing. new_query and gone_query find
+  // those since the first day.
+  rpc CompareDays(CompareDaysRequest) returns (CompareDaysResponse);
+  // TrackSearch starts counting what a saved search finds, today. It takes whoever may change the
+  // search. Doing it again adds filters, which start today, and removes those in remove_filters.
+  rpc TrackSearch(TrackSearchRequest) returns (TrackSearchResponse);
+  // UntrackSearch stops that, and forgets the numbers.
+  rpc UntrackSearch(UntrackSearchRequest) returns (UntrackSearchResponse);
+}
+
+message Trend {
+  // For a built-in series, one of these:
+  //   - status: active and provisional for those that were seen that day, and stale for those that
+  //     weren't. A provisional one is only known by an address.
+  //   - changes: new, randomized (new, with a made-up MAC address, as phones have), baseline (new
+  //     because nobody had looked there before) and gone. Gone are those that were seen for the last
+  //     time seven days earlier.
+  //   - site, vendor, product and port, which is one that a worker found open, such as 443/tcp. These
+  //     are the devices that were seen that day.
+  //   - certificate: expired, 30d for those that expire within that time, and later. These and the
+  //     vulnerabilities are only about the devices that were seen that day, too.
+  //   - vulnerability: critical, high, medium, low, unknown and kev, which is known to be exploited.
+  //     A device counts for each that it has. Those that somebody has dismissed don't count. How
+  //     sure it is that a device has it makes no difference.
+  //   - type, such as printer. These are the devices that were seen that day, too. There are no numbers
+  //     from before Panoptes told types apart.
+  // For a saved search, its ID.
+  string trend_id = 1;
+  // In words, for people to read.
+  string name = 2;
+  // Set for a tracked search. Then the trend has a line named devices, and one series more for each
+  // of the filters.
+  Named saved_search = 3;
+  repeated string filters = 4;
+  // The first and the last day that there are numbers for. Empty if there are none yet.
+  string first_day = 5;
+  string last_day = 6;
+  // Why a tracked search can't be counted any more, such as a filter that's gone. Empty if it can.
+  // The numbers from before that are still there.
+  string problem = 7;
+}
+
+message ListTrendsRequest {}
+
+message ListTrendsResponse {
+  repeated Trend trends = 1;
+  // How many days numbers are kept.
+  uint32 kept_days = 2;
+}
+
+// Period is from one day to another, both included. Up to 800 days.
+message Period {
+  string from = 1;
+  string until = 2;
+}
+
+message GetTrendRequest {
+  string trend_id = 1;
+  // For a tracked search, one of its filters. Empty means how many devices it finds.
+  string filter = 2;
+  // Unset means the last 30 days with today.
+  Period period = 3;
+  // Another period to compare with, such as the one before. It can have another length.
+  Period compare_with = 4;
+  // Which values to return, up to 50. Empty means those with the most devices.
+  repeated string values = 5;
+  // How many to return if values is empty. 0 means 10. Up to 50.
+  uint32 size = 6;
+}
+
+message GetTrendResponse {
+  TrendPeriod period = 1;
+  // The other period, with lines for the same values in the same order. Unset if nobody asked.
+  TrendPeriod compared = 2;
+  // When a tracked search was changed within either period, or between the two, and what it was from
+  // then on. The numbers before and after are about different things. The oldest comes first. If it was
+  // changed several times between the two, the last one is here, unless it's what it was before.
+  repeated QueryChange query_changes = 3;
+
+  message QueryChange {
+    string day = 1;
+    string query = 2;
+  }
+}
+
+message TrendPeriod {
+  // Every day, also those without numbers.
+  repeated TrendDay days = 1;
+  repeated TrendLine lines = 2;
+}
+
+message TrendDay {
+  string day = 1;
+  // When these devices were counted for the last time. Unset if they never were.
+  google.protobuf.Timestamp counted_at = 2;
+  // The whole day counted. If not, it isn't over yet, or the server stopped before its end, or it
+  // couldn't hear all that the eyes had to say about it in time.
+  bool complete = 3;
+  // The eyes that were offline for a part of that day. Fewer devices can have been seen for that
+  // reason alone, so a drop on such a day isn't one.
+  repeated Outage outages = 4;
+
+  message Outage {
+    // Under the names that they have now.
+    Named eye = 1;
+    Named site = 2;
+    uint32 minutes = 3;
+  }
+}
+
+message TrendLine {
+  // Such as active, or Example Corp. For a site, it's the ID.
+  string value = 1;
+  // What to show. The value itself for most. Other text is what devices say: it's never markup.
+  string label = 2;
+  // Finds these devices as of now. Empty if no query can.
+  string query = 3;
+  // One for each day of the period, in the same order. -1 means that nobody knows: there were no
+  // numbers that day, or it was one of the many small values that weren't listed.
+  repeated sint32 devices = 4;
+  // Over the days that are known. Unset if none are.
+  optional double average = 5;
+}
+
+message CompareDaysRequest {
+  string from = 1;
+  string until = 2;
+  // Which trends. Empty means all built-in ones, apart from changes.
+  repeated string trend_ids = 3;
+  // How many differences to return. 0 means 50. Up to 500.
+  uint32 size = 4;
+}
+
+message CompareDaysResponse {
+  TrendDay from = 1;
+  TrendDay until = 2;
+  // The biggest first. What's the same on both days isn't there, and neither is what isn't known for
+  // one of them. A tracked search that was changed in between isn't there at all.
+  repeated Difference differences = 3;
+  // There are more than are listed.
+  bool more = 4;
+  // The devices that were seen for the first time after the first day, up to the end of the second
+  // one, and those that haven't been seen since a day in that time.
+  string new_query = 5;
+  string gone_query = 6;
+
+  message Difference {
+    string trend_id = 1;
+    // For a tracked search. Empty means how many devices it finds.
+    string filter = 2;
+    string value = 3;
+    string label = 4;
+    uint32 before = 5;
+    uint32 after = 6;
+    // Finds the devices that have this value now.
+    string query = 7;
+    // Those among them that are new since the first day, or for a port or a product, where that's
+    // new. Empty if there are fewer than before, or if no query can tell.
+    string new_query = 8;
+    // Whether each of the two numbers is for all of its day, as TrendDay.complete says it. A tracked
+    // search is counted by itself, so its days can be cut short when those of the other trends aren't.
+    // Then the difference can come from that alone.
+    bool before_complete = 9;
+    bool after_complete = 10;
+  }
+}
+
+message TrackSearchRequest {
+  string saved_search_id = 1;
+  // What to break its devices down by, up to 5 filters that have a facet. It can be empty. Those that
+  // it's broken down by already stay, whether they're here or not.
+  repeated string filters = 2;
+  // What not to break it down by any more. Their numbers are forgotten, and nothing brings them back.
+  repeated string remove_filters = 3;
+}
+
+message TrackSearchResponse {
+  Trend trend = 1;
+}
+
+message UntrackSearchRequest {
+  string saved_search_id = 1;
+}
+
+message UntrackSearchResponse {}

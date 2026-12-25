@@ -1,0 +1,233 @@
+# What the end-to-end tests add to the stack in deploy/compose. tools/e2e/run.sh puts the two
+# together, in a project of its own.
+#
+# The lab is one VLAN, 192.0.2.0/24, with a few made-up hosts and an eye. Behind its router is the
+# annex, 198.51.100.0/24, where nobody is until a test wants it. The network "cable"
+# only stands in for the wire: Docker's own addresses on it aren't used. e2e/lab/main.go says
+# how that works.
+
+x-host: &host
+  image: ${PANOPTES_REGISTRY}/e2e:${PANOPTES_VERSION}
+  user: "0:0"
+  read_only: true
+  cap_drop: [ALL]
+  cap_add: [NET_ADMIN, NET_RAW, NET_BIND_SERVICE]
+  security_opt: ["no-new-privileges:true"]
+  networks: &lab
+    cable: {interface_name: cable0}
+    control: {interface_name: control0}
+  sysctls: &sysctls
+    # What hostguard sets on a real host. Each host only answers for its own addresses.
+    net.ipv4.conf.default.arp_ignore: "1"
+    net.ipv4.conf.default.arp_announce: "2"
+    # Docker turns IPv6 off where it gives out no IPv6 addresses.
+    net.ipv6.conf.default.disable_ipv6: "0"
+  init: true
+  stop_grace_period: 1s
+  healthcheck:
+    test: [CMD, lab, healthcheck]
+    interval: 5s
+    start_period: 30s
+    start_interval: 200ms
+
+services:
+  # ------------------------------------------------------------ the network's hosts
+  router:
+    <<: *host
+    command: [lab, host, --mac, "00:04:f2:00:00:01", --ip, 192.0.2.1/24, --dhcp-server, --router-agent, --annex, 198.51.100.1/24]
+  printer:
+    <<: *host
+    command: [lab, host, --mac, "00:1b:a9:00:00:10", --ip, 192.0.2.10/24, --name, printer, --mdns, "_ipp._tcp:631:Front Desk Printer"]
+  speaker:
+    <<: *host
+    command: [lab, host, --mac, "00:0e:58:00:00:11", --ip, 192.0.2.11/24, --ssdp, "urn:schemas-upnp-org:device:MediaRenderer:1:1400:Linux UPnP/1.0 Example/1.0"]
+  camera:
+    <<: *host
+    command: [lab, host, --mac, "00:40:8c:00:00:12", --ip, 192.0.2.12/24]
+  desk:
+    <<: *host
+    command: [lab, host, --mac, "00:11:d8:00:00:13", --ip, 192.0.2.13/24]
+  intruder:
+    <<: *host
+    command: [lab, host, --mac, "70:85:c2:00:00:14", --ip, 192.0.2.14/24]
+  laptop:
+    <<: *host
+    command: [lab, host, --mac, "00:11:32:00:00:50", --name, laptop, --dhcp-client]
+    depends_on:
+      router: {condition: service_healthy}
+
+  # Two hosts that serve the same page. The worker may only look at the first.
+  nas:
+    <<: *host
+    command: [lab, host, --mac, "00:11:32:00:00:21", --ip, 192.0.2.20/24, --web, Lab storage]
+  vault:
+    <<: *host
+    command: [lab, host, --mac, "00:11:32:00:00:22", --ip, 192.0.2.21/24, --web, Lab storage]
+
+  # Somebody plugs it in later, when the worker is there. It's off the network until then.
+  cache:
+    <<: *host
+    command: [lab, host, --mac, "00:11:32:00:00:23", --ip, 192.0.2.22/24, --off]
+
+  # A phone, and a PC that's connected through it.
+  phone:
+    <<: *host
+    command: [lab, host, --mac, "00:04:13:00:00:15", --ip, 192.0.2.15/24, --more, "1"]
+  # An access point. The laptop is on it, as far as the switches know.
+  ap:
+    <<: *host
+    command: [lab, host, --mac, "00:0b:86:00:00:17", --ip, 192.0.2.17/24]
+  # Two switches, core-1 and access-1. e2e/lab/switch.go says what's plugged in where.
+  switches:
+    <<: *host
+    command: [lab, host, --mac, "00:1c:73:00:00:03", --ip, 192.0.2.3/24, --more, "1", --switches]
+
+  # Twelve hosts, from 192.0.2.32 on. They're off the network until a test needs them.
+  crowd:
+    <<: *host
+    command: [lab, host, --mac, "00:11:d8:00:00:20", --ip, 192.0.2.32/24, --more, "11", --off]
+
+  # ------------------------------------------------------------ the eye, and its host
+  # The interfaces, which the eye uses as if this were its host, and a stand-in for hostguard.
+  # The real one makes network namespaces, which takes more privileges than anything here
+  # should have. Its own tests run in a VM.
+  eye-host:
+    <<: *host
+    command: [lab, host, --mac, "00:00:5e:00:53:02", --ip, 192.0.2.2/24, --guard-status, /var/lib/panoptes-hostguard, --route, "198.51.100.0/24,192.0.2.1"]
+    volumes: ["hostguard:/var/lib/panoptes-hostguard"]
+    networks:
+      cable: {interface_name: cable0}
+      central: {interface_name: mgmt0}
+  eye:
+    # It isn't healthy before the tests have enrolled it, so nothing may wait for it.
+    profiles: !override [late]
+    network_mode: service:eye-host
+    environment:
+      # The cable below the VLAN is a container's interface, which a real eye wouldn't use. It
+      # listens for LLDP and CDP there.
+      PANOPTES_ALLOW_CONTAINER_INTERFACES: "1"
+    depends_on:
+      eye-host: {condition: service_healthy}
+    volumes: !override
+      - eye:/var/lib/panoptes
+      - hostguard:/var/lib/panoptes-hostguard:ro
+
+  # A second eye, at another site and with nothing to do. The tests cut it off from the central
+  # services by turning off barn-uplink's interface, which it shares.
+  barn-uplink:
+    <<: *host
+    command: [lab, uplink, --interface, mgmt0]
+    networks:
+      # Under its other name, the tests could end up on the interface that they turn off.
+      control: {interface_name: control0, aliases: [barn-control]}
+      central: {interface_name: mgmt0}
+  barn:
+    extends: {file: eye.yaml, service: eye} # from deploy/compose, where the project is
+    profiles: !override [late]
+    network_mode: service:barn-uplink
+    depends_on:
+      barn-uplink: {condition: service_healthy}
+    volumes: !override
+      - barn:/var/lib/panoptes
+      - barn-guard:/var/lib/panoptes-hostguard:ro
+
+  # ------------------------------------------------------------ the worker, and its host
+  # On a real host, the worker has a bridge of its own, and hostguard decides what it reaches
+  # from there. That needs a real network stack, so internal/hostguard tests it in a VM. Here, the
+  # stand-in only says that a part of the VLAN is all it lets a worker into, and drops nothing.
+  scanner:
+    <<: *host
+    command: [lab, host, --mac, "00:11:d8:00:00:18", --ip, 192.0.2.18/24, --guard-status, /var/lib/panoptes-hostguard, --guard-lets, 192.0.2.16/28, --route, "198.51.100.0/24,192.0.2.1"]
+    volumes: ["scanner-guard:/var/lib/panoptes-hostguard"]
+    networks:
+      cable: {interface_name: cable0}
+      central: {interface_name: mgmt0}
+  worker:
+    # Like the eye, it waits until the tests have enrolled it.
+    profiles: !override [late]
+    network_mode: service:scanner
+    networks: !reset null
+    depends_on:
+      scanner: {condition: service_healthy}
+    volumes:
+      # In place of the host's own directory. The scanner writes there what its guard would.
+      - {type: volume, source: scanner-guard, target: /var/lib/panoptes-hostguard, read_only: true}
+  # They have no network, so they need nothing here but to be there.
+  browser:
+    profiles: !override [late]
+  ocr:
+    profiles: !override [late]
+
+  # ------------------------------------------------------------ the stack, for the lab
+  enrollment:
+    environment:
+      PANOPTES_EYE_NATS_URLS: tls://nats:4222
+  panoptes:
+    environment:
+      PANOPTES_ENROLL_URL: https://enrollment:8443
+      PANOPTES_SETUP_CODE: end-to-end-tests-0001
+      # A device is stale after this, or twice the interval of the sweeps, which is a minute.
+      PANOPTES_INGEST_FRESHNESS: 1m
+      # For so long after a switch was first read, it isn't news that a host turns up on it.
+      PANOPTES_INGEST_FIRST_CYCLE: 2s
+      # For so long, it's normal that an address behind a router waits for the router.
+      PANOPTES_WAITING_AFTER: 2s
+      # The shortest there is, and few enough alerts for the tests to get past it.
+      PANOPTES_NOTIFIER_EYE_OFFLINE: 2m
+      PANOPTES_NOTIFIER_STORM_ALERTS: "3"
+      PANOPTES_NOTIFIER_STORM_WINDOW: 1m
+
+  # ------------------------------------------------------------ the tests
+  test:
+    image: ${PANOPTES_REGISTRY}/e2e:${PANOPTES_VERSION}
+    profiles: [test]
+    command: [e2e.test, -test.v, -test.failfast, -test.timeout, 6m]
+    # The user of our images, because it enrolls the eye in the eye's own volume.
+    user: "65532:65532"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [central, control, data]
+    environment:
+      E2E_URL: https://panoptes:8080
+      E2E_CA_FILE: /run/secrets/ca_cert
+      E2E_VERSION: ${PANOPTES_VERSION}
+      E2E_SETUP_CODE: end-to-end-tests-0001
+      # 1 adds what takes minutes: that hosts go stale, and an eye offline.
+      E2E_SLOW: ${PANOPTES_E2E_SLOW:-}
+      # For commands that somebody runs in the container of the central services. The tests can't
+      # get into that one, so they run them in here.
+      PANOPTES_DB_URL_FILE: /run/secrets/db_url
+      PANOPTES_OWNER_DB_URL_FILE: /run/secrets/db_owner_url
+      PANOPTES_SECRETS_KEY_FILE: /run/secrets/secrets_key
+      PANOPTES_CURVE_KEY_FILE: /run/panoptes/api/curve.seed
+    secrets: [ca_cert, db_url, db_owner_url, secrets_key]
+    volumes:
+      - eye:/var/lib/panoptes
+      - barn:/var/lib/panoptes-barn
+      - worker:/var/lib/panoptes-worker
+      - type: volume
+        source: nats-auth
+        target: /run/panoptes/api
+        read_only: true
+        volume: {subpath: api}
+
+networks:
+  # Nothing uses it here, and several of these stacks can run at once.
+  worker:
+    driver_opts: !reset null
+  cable:
+    internal: true
+    driver_opts: &isolated
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
+  control:
+    internal: true
+    driver_opts: *isolated
+
+volumes:
+  hostguard:
+  barn:
+  barn-guard:
+  scanner-guard:

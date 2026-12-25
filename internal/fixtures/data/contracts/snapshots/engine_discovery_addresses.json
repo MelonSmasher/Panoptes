@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000J",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ0800000000000000045",
+      "method": "METHOD_ENGINE_DISCOVERY",
+      "target": {
+        "addresses": {
+          "discoveryId": "gear-lab",
+          "lookId": "look-1",
+          "addressSpaceId": "as-example",
+          "askedIps": [
+            "wAACAg==",
+            "wAACCw=="
+          ],
+          "unsettledIps": [
+            "wAACDA=="
+          ]
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "errors": [
+        {
+          "code": "SNAPSHOT_ERROR_CODE_CANCELED",
+          "message": "the eye has a new config"
+        }
+      ]
+    },
+    "chunkCount": 1,
+    "engineDiscovery": {
+      "rows": [
+        {
+          "ip": "wAACAg==",
+          "engine": {
+            "id": "gAB+2QRzd2l0Y2gtMQ==",
+            "boots": 3,
+            "seconds": 86400
+          },
+          "answeredAt": "2026-01-15T10:00:00.200Z"
+        }
+      ]
+    }
+  }
+}

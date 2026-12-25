@@ -1,0 +1,310 @@
+#!/usr/bin/env bash
+# Brings an installation to another version: it gets the source, builds the images, makes a
+# backup, and starts the new version, which brings the database up to date first. The old version
+# runs until everything is ready, so Panoptes is away for less than a minute. Eyes keep what they
+# find meanwhile, and send it afterwards.
+#
+# The central services go first, and then eyes and workers, one at a time and in no hurry: those
+# of the version before still work. The other way round, the central services may get messages
+# that they don't understand.
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+usage() {
+	cat <<'EOT'
+usage: upgrade.sh [<version>] [--to <directory>] [--no-backup] [--from <version>]
+                  [--dir <directory>]
+       upgrade.sh --back [--restore] [--dir <directory>]
+
+  <version>    A tag, a branch or a commit. Default: the newest of the branch that's checked out,
+               or of the main one if there's none.
+  --back       Return to the version before the last upgrade. The data stays as it is.
+  --restore    With --back: put back the data from the backup before the upgrade, too. What has
+               been found since then is lost. Some versions can only be returned to like this, and
+               upgrade.sh says so beforehand.
+  --to         Where the backup goes. See backup.sh.
+  --no-backup  Don't make one.
+  --from       The version that's running, if the source here isn't that one's any more.
+  --dir        Where .env and secrets/ are. Default: next to this script.
+EOT
+}
+
+# ours: the images of Panoptes that containers of this installation were made from, each as its
+# ID and its name.
+ours() {
+	compose ps --all --quiet | xargs -r docker inspect --format '{{.Image}} {{.Config.Image}}' |
+		awk '$2 ~ /\/panoptes(-[a-z]+)?:[^\/@]+$/' | sort -u
+}
+
+# hold: gives each of these images another name, NAME-running. Where Docker keeps its images in containerd, as
+# new installations of Docker 29 do, an image is gone once its last name belongs to a newer one, even if
+# containers use it. It fails if that has happened to one already.
+hold() {
+	local id name all=true
+	while read -r id name; do
+		docker tag "$id" "$name-running" 2>/dev/null || { all=false && drop "$name-running"; }
+	done < <(ours)
+	$all
+}
+
+# drop NAME: takes that name away, if there is one.
+drop() { docker rmi "$1" >/dev/null 2>&1 || true; }
+
+# let_go: takes away the names that hold gave.
+let_go() {
+	local name
+	while read -r _ name; do drop "$name-running"; done < <(ours)
+}
+
+# source_to VERSION: checks it out. Containers read some of the files, so others may too.
+source_to() { (umask 022 && git -C "$top" -c advice.detachedHead=false checkout --quiet --detach "$1"); }
+
+# format_of VERSION: what the data of that version looks like. See data-format.
+format_of() {
+	local n
+	n=$(git -C "$top" show "$1:deploy/compose/data-format" 2>/dev/null | grep -m 1 -xE '[0-9]+') || n=1
+	echo "$n"
+}
+
+# give_up: undoes what upgrade did before it started anything.
+give_up() {
+	local name
+	# Some of the images may have been built, and their names are the new ones' then.
+	while read -r _ name; do docker tag "$name-running" "$name" 2>/dev/null || true; done < <(ours)
+	let_go
+	[[ $from == unknown ]] || source_to "$from"
+	say "Nothing has changed: the version that was running still is."
+}
+
+# build VERSION: builds the images of the source that's checked out, which is that version.
+build() {
+	local name
+	(
+		cd "$top"
+		for name in PANOPTES_REGISTRY PANOPTES_VERSION; do
+			[[ -n ${!name:-} || -z $(get_env "$name") ]] || export "$name=$(get_env "$name")"
+		done
+		# The nearest tag, for the programs to say which version they are.
+		PANOPTES_RELEASE=$(git describe --tags --always "$1") REVISION=$1 docker buildx bake -f deploy/images/docker-bake.hcl
+	)
+}
+
+# running: the version that's running, if there's a way to tell.
+running() {
+	local container version made
+	container=$(compose ps --quiet panoptes)
+	version=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")
+	if [[ -z $version ]]; then
+		# Images that somebody has built by hand don't say. But Git knows what was checked out then. If the image
+		# is gone, it's as old as the container at least.
+		made=$(docker image inspect --format '{{.Created}}' "$(docker inspect --format '{{.Image}}' "$container")" 2>/dev/null) ||
+			made=$(docker inspect --format '{{.Created}}' "$container")
+		version=$(git -C "$top" rev-parse --verify --quiet "HEAD@{$(date -ud "$made" '+%F %T +0000')}" 2>/dev/null) || version=""
+	fi
+	echo "$version"
+}
+
+# way_back NAME: from or backup of what --back returns to.
+way_back() { sed -n "s/^$1=//p" "$dir/.previous" 2>/dev/null || true; }
+
+# came_up: whether the version that's running has ever been healthy.
+came_up() {
+	grep -qx up "$dir/.previous" || [[ $(compose ps --quiet panoptes | xargs docker inspect --format '{{.State.Health.Status}}') == healthy ]]
+}
+
+start() {
+	compose up --detach --wait || die "not everything is healthy. This says why:
+
+  docker compose -f $here/compose.yaml logs <service>
+${1:-}"
+}
+
+# start_comparing_anew: the new version may have compared the devices with vulnerabilities by newer rules than the
+# one from before has. That one leaves such devices alone, because it takes this for an upgrade, in which both are
+# there. So once the new one has stopped, nobody has compared them by any rules.
+start_comparing_anew() {
+	local anew='UPDATE vuln_rules SET rules = 0'
+	compose stop vulndata && in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "$anew" </dev/null >/dev/null ||
+		say "The version from before may not look for vulnerabilities, because the new one has. Once everything runs, this has it start again:
+
+  docker compose -f $here/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c '$anew'"
+}
+
+# Bash reads a script as it runs it, and the source changes on the way. So everything is in
+# functions, which it has read by then.
+upgrade() {
+	local revision name made wanted before returning=--back keep=false
+	[[ -f $env_file && -n $(compose ps --status running --quiet panoptes) ]] || die "there's no installation running from $dir"
+	if [[ -z $continue ]]; then
+		[[ -z $(git -C "$top" status --porcelain --untracked-files=no) ]] || die "there are changed files in $top. Put them away first: git stash"
+		say "getting the source"
+		git -C "$top" fetch --quiet --tags || die "can't get the source"
+		# After an upgrade no branch is checked out, and then it's the main one.
+		wanted=${version:-$(git -C "$top" rev-parse --verify --quiet '@{upstream}' || echo HEAD)}
+		version=$(git -C "$top" rev-parse --verify --quiet "origin/$wanted^{commit}" || git -C "$top" rev-parse --verify --quiet "$wanted^{commit}") || die "there's no version called $wanted"
+		git -C "$top" cat-file -e "$version:deploy/compose/upgrade.sh" 2>/dev/null || die "that version is older than upgrade.sh. To go back to it, use upgrade.sh --back or a backup."
+		if [[ -z $from ]]; then
+			from=$(running)
+			[[ -n $from ]] || say "There's no telling which version is running now, so --back can't return to it afterwards. If you know which it is, stop this, and add --from <version>."
+		else
+			from=$(git -C "$top" rev-parse --verify --quiet "$from^{commit}") || die "--from isn't a version"
+		fi
+		[[ -z $from ]] || (($(format_of "$version") >= $(format_of "$from"))) ||
+			die "that version is older, and can't use the data that's here. Only a backup from its time can return to it."
+		source_to "$version"
+		# From here on, it's the new version's script.
+		PANOPTES_FROM_IS_SURE=1 exec "$here/upgrade.sh" "$version" --continue --from "${from:-unknown}" --to "$to" --dir "$dir" $($backup || echo --no-backup)
+	fi
+
+	trap 'rc=$?; ((rc == 0)) || give_up' EXIT
+	revision=$(git -C "$top" rev-parse HEAD)
+	# The versions of this script before could take what was checked out until just now for what's running, also
+	# when that was a version that they hadn't got to start.
+	if [[ -z ${PANOPTES_FROM_IS_SURE:-} ]] && { [[ $from == unknown ]] || [[ $from == "$(git -C "$top" rev-parse --verify --quiet 'HEAD@{1}' 2>/dev/null)" ]]; }; then
+		before=$(running)
+		from=${before:-$from}
+	fi
+	say "from $from to $revision"
+	# Somebody may do this again because it didn't work. Then the way back is still to the version that did.
+	before=$(way_back from)
+	if [[ -n $before && $from != "$before" ]] && { [[ $from == "$revision" ]] || ! came_up; }; then
+		keep=true
+		say "the way back stays $before, from before $from"
+	fi
+	if $keep; then
+		[[ $before == unknown ]] || (($(format_of "$revision") <= $(format_of "$before"))) || returning="--back --restore"
+	elif [[ $from != unknown ]] && (($(format_of "$revision") > $(format_of "$from"))); then
+		returning="--back --restore"
+		say "The version from before can't use the data as this one leaves it. So the way back is the backup that's about to be made, and what's found after it would be lost."
+		$backup || die "--no-backup isn't possible here"
+	fi
+	hold || say "An image of what's running is gone, because another one was built under its name. If you return to it with --back, that builds it again first."
+	say "building the images, which can take a few minutes"
+	build "$revision" || die "the images don't build"
+	"$here/setup.sh" --dir "$dir" >&2
+	made=""
+	! $backup || made=$("$here/backup.sh" --dir "$dir" ${to:+--to "$to"}) || die "there's no backup, so there's no upgrade. --no-backup does without."
+	if ! $keep; then
+		# Only now, or a build that fails would leave the way back with the images of what's running. If the
+		# last try got as far as this, some containers may be the new version's already.
+		[[ $from == "$before" ]] || while read -r _ name; do
+			# Without that image, there mustn't be one from an earlier upgrade in its place.
+			docker tag "$name-running" "$name-previous" 2>/dev/null || drop "$name-previous"
+		done < <(ours)
+		printf 'from=%s\nbackup=%s\n' "$from" "$made" >"$dir/.previous"
+	fi
+	trap - EXIT
+
+	say "starting the new version"
+	start "
+To return to the version from before:
+
+  $here/upgrade.sh $returning"
+	grep -qx up "$dir/.previous" || echo up >>"$dir/.previous"
+	let_go
+	say "upgraded to $revision. Now the eyes and the workers: docs/install.md, \"Upgrade\"."
+}
+
+back() {
+	local name made scripts unsealer now missing=false
+	[[ -f $dir/.previous ]] || die "there's no version to return to"
+	from=$(way_back from) made=$(way_back backup)
+	[[ $from != unknown ]] || die "it isn't known which version that was. Check out its source, build it, and run: docker compose up -d --wait"
+	[[ -z $(git -C "$top" status --porcelain --untracked-files=no) ]] || die "there are changed files in $top. Put them away first: git stash"
+	[[ -n $(ours) ]] || die "its containers are gone, so there's no telling which images to go back to. This makes them again, without starting them:
+
+  docker compose -f $here/compose.yaml up --no-start"
+	while read -r _ name; do
+		docker image inspect "$name-previous" >/dev/null 2>&1 || missing=true
+	done < <(ours)
+	if $restore; then
+		[[ -n $made && -r $made ]] || die "the backup from before the upgrade isn't there: ${made:-none was made}"
+	elif (($(format_of HEAD) > $(format_of "$from"))); then
+		die "the version from before can't use the data that's here now. This returns to it with the data from the backup before the upgrade, and loses what has been found since:
+
+  $here/upgrade.sh --back --restore"
+	fi
+	# If another image has been built under a name since, that one can stand in for what's running.
+	hold || while read -r _ name; do
+		docker image inspect "$name-running" >/dev/null 2>&1 || docker tag "$name" "$name-running" 2>/dev/null || true
+	done < <(ours)
+	unsealer=$(ours | awk '$2 ~ /\/panoptes:/ { print $2; exit }')-running
+	! $restore || docker image inspect "$unsealer" >/dev/null 2>&1 ||
+		die "the image ${unsealer%-running} is gone, and it takes that to open the backup. Build it first: docs/install.md, step 3."
+	if $missing; then
+		say "the images of that version are gone, so they're built again, which can take a few minutes"
+		now=$(git -C "$top" rev-parse HEAD)
+		source_to "$from"
+		build "$from" || {
+			from=$now
+			give_up
+			die "the images of the version from before don't build"
+		}
+		while read -r _ name; do
+			docker tag "$name" "$name-previous"
+			docker tag "$name-running" "$name"
+		done < <(ours)
+		source_to "$now"
+	fi
+	if $restore; then
+		# The version from before may not have these yet, or anything to open a backup with.
+		scripts=$(mktemp -d)
+		cp -- "$here/common.sh" "$here/restore.sh" "$here/setup.sh" "$scripts/"
+	fi
+	$restore || start_comparing_anew
+	while read -r _ name; do docker tag "$name-previous" "$name"; done < <(ours)
+	source_to "$from"
+	if $restore; then
+		cp -- "$secrets/backup_key" "$scripts/key"
+		PANOPTES_ROLLBACK=1 PANOPTES_BACKUP_IMAGE=$unsealer "$scripts/restore.sh" "$made" --key-file "$scripts/key" --dir "$dir" --replace ||
+			die "to try that again:
+
+  COMPOSE_FILE=$COMPOSE_FILE PANOPTES_ROLLBACK=1 PANOPTES_BACKUP_IMAGE=$unsealer $scripts/restore.sh $made --key-file $scripts/key --dir $dir --replace"
+		rm -rf -- "$scripts"
+		rm -f -- "$dir/.previous"
+		let_go
+		say "back at $from, with the data from before the upgrade."
+		exit 0
+	fi
+	say "starting the version from before"
+	start "
+If it can't work with the database as it is now, a backup from before the upgrade can replace it.
+What has been found since then is lost:
+
+  $here/restore.sh ${made:-<file>} --replace"
+	rm -f -- "$dir/.previous"
+	let_go
+	say "back at $from. The database keeps its newer schema, which the version before can work with."
+	exit 0
+}
+
+version="" from="" to="" backup=true back=false restore=false continue=""
+while (($#)); do
+	case $1 in
+	--from | --to | --dir)
+		case $1 in
+		--from) from=${2-} ;;
+		--to) to=${2-} ;;
+		--dir) dir=${2:?--dir needs a value} ;;
+		esac
+		shift 2 || die "$1 needs a value"
+		;;
+	--no-backup) backup=false && shift ;;
+	--back) back=true && shift ;;
+	--restore) restore=true && shift ;;
+	--continue) continue=1 && shift ;; # for itself
+	-h | --help) usage && exit 0 ;;
+	-*) usage >&2 && exit 2 ;;
+	*)
+		[[ -z $version ]] || { usage >&2 && exit 2; }
+		version=$1
+		shift
+		;;
+	esac
+done
+$back || ! $restore || die "--restore only goes with --back. To restore a backup, use restore.sh."
+use_dir
+need_docker
+top=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) || die "this isn't a Git checkout, so there's no getting another version"
+[[ -z $to ]] || to=$(realpath -m -- "$to")
+if $back; then back; else upgrade; fi
+exit 0

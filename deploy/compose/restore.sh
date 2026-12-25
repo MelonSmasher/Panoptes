@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# Brings an installation back from a file that backup.sh made, on the same host or on a new one.
+# A new host needs the source and the images first: docs/install.md, steps 1 and 3.
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+usage() {
+	cat <<'EOT'
+usage: restore.sh <file> [--key-file <file>] [--replace] [--address <address>]
+                  [--name <DNS name>]... [--dir <directory>]
+
+  --key-file  Where the backup's key is. Without it, restore.sh asks.
+  --replace   There's an installation here already: delete its data, and restore this in
+              its place. Its settings and secrets are kept in a directory next to them.
+  --address   This host's management address, if it isn't the one that the backup is from. Eyes
+              and workers that go by the old address have to enroll again then.
+  --name      As for setup.sh.
+  --dir       Where .env and secrets/ go. Default: next to this script.
+
+Everything is as it was at the time of the backup. Eyes and workers that enrolled since then
+have to enroll again, and those that were removed since then are back.
+EOT
+}
+
+file="" key_file="" replace=false setup=()
+while (($#)); do
+	case $1 in
+	--key-file | --address | --name | --dir)
+		[[ -n ${2:-} ]] || die "$1 needs a value"
+		case $1 in
+		--key-file) key_file=$2 ;;
+		--dir) dir=$2 ;;
+		*) setup+=("$1" "$2") ;;
+		esac
+		shift 2
+		;;
+	--replace) replace=true && shift ;;
+	-h | --help) usage && exit 0 ;;
+	-*) usage >&2 && exit 2 ;;
+	*)
+		[[ -z $file ]] || { usage >&2 && exit 2; }
+		file=$1
+		shift
+		;;
+	esac
+done
+[[ -n $file ]] || { usage >&2 && exit 2; }
+[[ -r $file ]] || die "can't read $file"
+file=$(realpath -- "$file")
+[[ -z $key_file || -r $key_file ]] || die "can't read $key_file"
+use_dir
+need_docker
+
+parts=(settings bus roles database)
+have=$(tar -tf "$file" 2>/dev/null) || die "$file isn't a backup"
+for name in "${parts[@]}"; do
+	grep -qx "$name" <<<"$have" || die "$file isn't a backup: it has no part $name"
+done
+there=false
+[[ ! -e $env_file && ! -e $secrets ]] || there=true
+if $there && ! $replace; then
+	die "there's an installation in $dir already. --replace deletes its data and restores this in its place."
+fi
+
+stage=$(mktemp -d "$dir/.restoring.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+if [[ -n $key_file ]]; then
+	key=$(<"$key_file")
+else
+	[[ -t 0 ]] || die "there's nobody to ask for the key. Use --key-file."
+	read -rsp "The backup's key: " key
+	say ""
+fi
+
+# Compose needs the settings to say which image it is. Until there are some, these do.
+if [[ -n ${PANOPTES_BACKUP_IMAGE:-} ]]; then
+	# upgrade.sh sets this when it returns to a version that can't open backups yet.
+	program_image=$PANOPTES_BACKUP_IMAGE
+elif [[ -f $env_file ]]; then
+	program_image=$(image)
+else
+	program_image=$(env_file=/dev/null PANOPTES_MGMT_ADDR=127.0.0.1 PANOPTES_MGMT_HOST=127.0.0.1 PANOPTES_SECRETS_DIR=/nonexistent image)
+fi
+docker image inspect "$program_image" >/dev/null 2>&1 || die "the image $program_image isn't there. Build the images first: docs/install.md, step 3."
+
+part() { tar -xOf "$file" "$1" | program "$key" unseal; }
+
+# All of it, before anything here changes.
+say "checking the backup"
+# With their permissions: the containers' own users have to be able to read the secrets.
+part settings | tar -C "$stage" --preserve-permissions -xf - 2>/dev/null || die "can't open the backup. Is that the key that backup.sh showed for it?"
+for name in bus roles database; do
+	part "$name" >/dev/null || die "can't open the backup's part $name"
+done
+about() { sed -n "s/^$1=//p" "$stage/about"; }
+[[ $(about format) == 1 ]] || die "this backup is from a newer version, which has its own restore.sh"
+say "it's from $(about made)"
+
+project=$(env_file=$stage/.env compose config | sed -n 's/^name: //p')
+# What the central services keep, all of which --replace deletes. backup_test.go fails if Compose has a
+# volume that's neither here nor in its list of those that stay.
+volumes() {
+	local name
+	for name in postgres nats nats-auth opensearch uploads blobs; do
+		docker volume ls --quiet --filter "label=com.docker.compose.project=${project:?}" --filter "label=com.docker.compose.volume=$name"
+	done
+}
+# The containers of the central services: those of our image, and those that use the volumes. The
+# eye and the worker may be in the same project, and stay.
+central() {
+	local all
+	all=$(volumes)
+	docker ps --all --quiet --filter "label=com.docker.compose.project=${project:?}" |
+		xargs -r docker inspect --format '{{.Id}} {{.Config.Image}} {{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' |
+		awk -v volumes="$all" 'BEGIN { split(volumes, v) } $2 ~ /\/panoptes(:|@|$)/ { print $1; next } { for (i = 3; i <= NF; i++) for (j in v) if ($i == v[j]) { print $1; next } }'
+}
+if ! $replace && [[ -n $(volumes) ]]; then
+	die "this host has data of an installation, without its settings. --replace deletes it and restores this in its place."
+fi
+journal=$(docker volume ls --quiet --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.volume=deletions")
+if [[ -z $journal ]]; then
+	if [[ -n $(volumes) ]]; then
+		die "The deletions volume is missing. Recover it before replacing this installation. To restore without deletion history, use a new host."
+	fi
+	docker volume create --label "com.docker.compose.project=$project" --label com.docker.compose.volume=deletions "${project}_deletions" >/dev/null
+	say "New installation without deletion history. Devices in this backup can return."
+fi
+made=$(about made)
+replay=$(cat /proc/sys/kernel/random/uuid)
+[[ $made =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "Missing backup time. Check the backup before restoring."
+env_file="$stage/.env" set_env PANOPTES_RESTORE_PENDING "$replay"
+if $replace; then
+	say "removing what's here"
+	central | xargs -r docker stop >/dev/null
+	central | xargs -r docker rm >/dev/null
+	volumes | xargs -r docker volume rm >/dev/null
+	if $there; then
+		old=$(mktemp -d "$dir/replaced-$(date -u +%Y%m%dT%H%M%SZ)-XXX")
+		for name in .env secrets; do
+			[[ ! -e $dir/$name ]] || mv -- "$dir/$name" "$old/"
+		done
+		say "its settings and secrets are in $old now"
+	fi
+fi
+trap 'rc=$?; rm -rf -- "$stage"; ((rc == 0)) || say "This installation is incomplete now. When the reason is out of the way, run the same command again, with --replace."' EXIT
+
+mv -- "$stage/.env" "$env_file"
+mv -- "$stage/secrets" "$secrets"
+# The paths may be others here, and the address too.
+"$here/setup.sh" --dir "$dir" "${setup[@]}" >&2
+# Search may have an index from another time, or none. Any new text here makes it anew.
+set_env PANOPTES_SEARCH_REBUILD "restored $(about made) at $(date -u +%Y%m%dT%H%M%SZ)"
+
+say "restoring the keys of the message bus"
+compose up --no-start --no-deps --quiet-pull nats-auth
+part bus | compose cp --archive - nats-auth:/var/lib/panoptes
+say "restoring the database"
+compose up --detach --wait --quiet-pull postgres
+# The owner is there already.
+part roles | sed -E '/^(CREATE|ALTER) ROLE panoptes_owner\b/d' | in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 >/dev/null
+part database | in_database pg_restore -U panoptes_owner -d panoptes --single-transaction --exit-on-error
+# Whoever was signed in when the backup was made isn't any more, nor on their way to a provider of single sign-on:
+# somebody may have been shut out since. A backup can be from before there were these tables.
+in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$do\$ DECLARE t text; who text := 'u.link_issuer LIKE ''ldap:%'''; BEGIN
+	FOREACH t IN ARRAY ARRAY['sign_on_trips', 'sign_on_links', 'sessions'] LOOP
+		IF to_regclass('public.' || t) IS NOT NULL THEN EXECUTE format('DELETE FROM public.%I', t); END IF;
+	END LOOP;
+	-- A directory may still count wrong passwords from after the backup, which nobody here knows of any more. So
+	-- nothing is sent to one until it was quiet for long enough.
+	IF to_regclass('public.sign_on_tries') IS NOT NULL THEN
+		INSERT INTO public.sign_on_tries (org_id, try_id, account, tried_at)
+			SELECT org_id, 'restored-' || extract(epoch FROM clock_timestamp())::bigint, decode(repeat('00', 32), 'hex'), clock_timestamp() FROM public.organizations;
+		UPDATE public.sign_on_drafts SET tested_revision = NULL, tested_at = NULL, passed = false, directory = NULL;
+	END IF;
+	-- Nobody knows who has left a directory since the backup, or lost the group that gives them their role. Until a directory or a
+	-- sign-in says that they're still there, what they've made pauses.
+	IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = 'users' AND c.column_name = 'role_by') THEN
+		who := '(' || who || ' OR u.role_by = ''group'')';
+	END IF;
+	FOREACH t IN ARRAY ARRAY['lookup_keys', 'enrollment_tokens', 'worker_tokens'] LOOP
+		IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = t AND c.column_name = 'paused_hash') THEN
+			EXECUTE format('UPDATE public.%I k SET paused_hash = secret_hash, secret_hash = sha256((gen_random_uuid()::text || gen_random_uuid()::text)::bytea)
+				FROM public.users u WHERE u.org_id = k.org_id AND u.user_id = k.created_by AND %s AND k.paused_hash IS NULL AND k.revoked_at IS NULL', t, who);
+		END IF;
+	END LOOP;
+	IF to_regclass('public.sign_on_checks') IS NOT NULL THEN
+		UPDATE public.sign_on_drafts SET proved_revision = NULL;
+		DELETE FROM public.sign_on_checks;
+		UPDATE public.sign_on_providers SET asked_at = NULL, waits_until = NULL WHERE kind = 'ldap';
+	END IF;
+	IF to_regclass('public.sign_on_provider_drafts') IS NOT NULL THEN
+		UPDATE public.sign_on_provider_drafts SET tested_revision = NULL, tested_at = NULL, passed = false, proved_revision = NULL, test_id = NULL, last_test = NULL;
+	END IF;
+	IF to_regclass('public.sign_on_lower_roles') IS NOT NULL THEN
+		DELETE FROM public.sign_on_lower_roles;
+	END IF;
+END \$do\$" >/dev/null
+# A server that reports sign-ins never sends again what it had sent after the backup. So that's a gap, from when the
+# backup last heard from it. Without this note, nobody could see that something is missing.
+in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$do\$ BEGIN
+	IF to_regclass('public.signin_gaps') IS NOT NULL THEN
+		INSERT INTO public.signin_gaps (org_id, server_id, since, until_at)
+			SELECT org_id, server_id, coalesce(heard, created_at), clock_timestamp() FROM public.signin_servers WHERE key_hash IS NOT NULL ON CONFLICT DO NOTHING;
+	END IF;
+END \$do\$" >/dev/null || say "couldn't note that network sign-ins from after the backup are missing. Everything else goes on."
+in_database psql -U panoptes_owner -d panoptes -qXc 'ANALYZE'
+# The backup can be from before somebody turned this off, or tagged what has to stay. What goes by itself is gone for good, and the
+# first run would be within minutes. A backup from an older version doesn't have the table yet.
+in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.deletion_settings') IS NOT NULL THEN UPDATE deletion_settings SET by_age = false; END IF; END \$\$"
+
+# Only Postgres is running. No listeners, workers or search rebuild until
+# migrations, the restore marker and deletion replay have all succeeded.
+say "updating the database and replaying deletions"
+compose run --rm --no-deps -T -e "PANOPTES_RESTORE_FROM=$made" -e "PANOPTES_REPLAY_ID=$replay" migrate ||
+	die "Restore stopped before startup. Check the database and deletion journal, then repeat restore.sh with --replace. Do not start services by hand."
+
+# Only an explicit rollback may use the older schema. Its timer replays
+# from the original two-column journal once the old services start.
+if [[ ${PANOPTES_ROLLBACK:-} == 1 && $(in_database psql -U panoptes_owner -d panoptes -qXAt -v ON_ERROR_STOP=1 -c "SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='restores' AND column_name='replay_id')") == f ]]; then
+	in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "INSERT INTO restores (org_id,restored_at,backup_from) SELECT org_id,statement_timestamp(),to_timestamp('$made','YYYYMMDD\"T\"HH24MISS\"Z\"') FROM organizations"
+	say "This older release replays deletions within minutes of startup. Devices can be visible. Don't edit devices until then."
+else
+in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF EXISTS (SELECT FROM organizations o WHERE NOT EXISTS (SELECT FROM restores r WHERE r.org_id=o.org_id AND r.replay_id='$replay' AND r.replayed_at IS NOT NULL)) THEN RAISE EXCEPTION 'missing completed restore'; END IF; END \$\$" ||
+	die "No completed replay for this restore. Check the image and journal, then repeat restore.sh with --replace."
+
+fi
+set_env PANOPTES_RESTORE_PENDING ""
+
+# The worker, its browser and an eye come last, and nothing waits for them: they have keys and needs of their own,
+# which this host may not have. The central services do without them.
+rest=$(get_env COMPOSE_PROFILES | tr ',' '\n' | grep -vx search | paste -sd, -) || true
+search=$(get_env COMPOSE_PROFILES | tr ',' '\n' | grep -x search | head -n 1) || true
+without_keys=()
+for name in worker eye; do
+	[[ ,$rest, != *,$name,* || -n $(docker volume ls --quiet --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.volume=$name") ]] || without_keys+=("$name")
+done
+say "starting everything"
+COMPOSE_PROFILES=$search compose up --detach --wait
+say "restored, as it was at $(about made). The web UI is at $(get_env PANOPTES_PUBLIC_URL | grep . || echo "https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_UI_PORT | grep . || echo 8443)")."
+say "Old devices aren't deleted by themselves any more, whatever was set. Look at what has come back first. docs/operations.md, \"Deleting devices\", says how to turn it on again."
+[[ $(get_env COMPOSE_PROFILES) != *search* ]] || say "Search is empty until its index is built again, which takes a few minutes."
+if [[ -n $rest ]]; then
+	compose up --detach --quiet-pull || say "Not all of the rest has started ($rest), and the lines above say why. The central services don't need it. To try again:
+
+  docker compose -f $here/compose.yaml up --detach
+
+  If it's the AppArmor profile: docs/install.md, step 9, says how to load it."
+	for name in "${without_keys[@]}"; do
+		say "The backup doesn't have the keys of the $name that ran on that host, so the one here has to enroll again. In the web UI, under Settings, ${name^}s, \"Give it new keys\" makes a token. Then:
+
+  docker compose -f $here/compose.yaml run --rm $name enroll --server https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_ENROLL_PORT | grep . || echo 8444) --token <token>
+  docker compose -f $here/compose.yaml up --detach"
+	done
+fi

@@ -1,0 +1,318 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// NotificationService says who gets told about what happens on the networks, and shows what
+// became of it. All of it but GetAlertsState takes an administrator, and is PERMISSION_DENIED for
+// anyone else.
+//
+// An alert goes from a trigger, such as new_device, through the channels that are subscribed to
+// it: a webhook, a list of e-mail recipients, Matrix rooms, or a channel in Slack or Teams.
+//
+// These hold for every call:
+//   - Something that isn't right is INVALID_ARGUMENT, and a name that's taken is
+//     ALREADY_EXISTS. The message says what to do, in words for the person who asked.
+//   - An update replaces everything that can be set, except for the secret. What's left out is
+//     empty afterwards, not unchanged.
+//   - Secrets can be set, and never be read.
+service NotificationService {
+  // GetNotifications returns the channels and who's subscribed to what.
+  rpc GetNotifications(GetNotificationsRequest) returns (GetNotificationsResponse);
+
+  // CreateChannel is FAILED_PRECONDITION if the server has no key to encrypt secrets with.
+  rpc CreateChannel(CreateChannelRequest) returns (CreateChannelResponse);
+  rpc UpdateChannel(UpdateChannelRequest) returns (UpdateChannelResponse);
+  // DeleteChannel also ends its subscriptions. Alerts that are still on their way through it
+  // are dropped.
+  rpc DeleteChannel(DeleteChannelRequest) returns (DeleteChannelResponse);
+  // TestChannel sends a message to everyone the channel reaches, even if it's turned off. It
+  // waits up to 20 seconds to see what becomes of that.
+  rpc TestChannel(TestChannelRequest) returns (TestChannelResponse);
+
+  // SetSubscriptions decides who gets the alerts of one trigger, in place of whoever did
+  // before.
+  rpc SetSubscriptions(SetSubscriptionsRequest) returns (SetSubscriptionsResponse);
+
+  // ListDeliveries returns what was sent, or should have been, the newest first.
+  rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
+  // RetryDeliveries has alerts sent again that were given up on. NOT_FOUND if there's no such
+  // delivery.
+  rpc RetryDeliveries(RetryDeliveriesRequest) returns (RetryDeliveriesResponse);
+
+  // GetAlertsState says whether alerts reach anybody. It's for everybody who's signed in: if no channel
+  // works, there's no other way to hear of it.
+  rpc GetAlertsState(GetAlertsStateRequest) returns (GetAlertsStateResponse);
+}
+
+message GetAlertsStateRequest {}
+
+message GetAlertsStateResponse {
+  // Since when nothing gets through any of the channels that should get alerts. Unset while something
+  // does, and if there are no such channels.
+  google.protobuf.Timestamp unheard_since = 1;
+}
+
+message GetNotificationsRequest {}
+
+message GetNotificationsResponse {
+  // By name.
+  repeated Channel channels = 1;
+  // Every trigger there is, in the order to show them.
+  repeated Trigger triggers = 2;
+}
+
+message Channel {
+  string channel_id = 1;
+  ChannelSettings settings = 2;
+  // The secret itself is never returned.
+  bool has_secret = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  ChannelHealth health = 6;
+}
+
+message ChannelSettings {
+  // Up to 100 characters, and unique.
+  string name = 1;
+  // Turned off, it gets no alerts. What happens meanwhile isn't sent later.
+  bool enabled = 2;
+
+  // Exactly one. It can't be changed into another kind later.
+  oneof kind {
+    WebhookSettings webhook = 3;
+    EmailSettings email = 4;
+    MatrixSettings matrix = 5;
+    SlackSettings slack = 6;
+    TeamsSettings teams = 7;
+  }
+}
+
+// WebhookSettings is for a POST of JSON, signed with the channel's secret. That has at least 16
+// characters.
+message WebhookSettings {
+  // Many services have a secret in the path or the query. So an answer only has the scheme and the host,
+  // and then "/…" if there's more. Sent back like that, it stays as it is. Anything else has to be a
+  // whole URL.
+  string url = 1 [debug_redact = true];
+  // Allows a URL that starts with http://. Anybody on the way can read the alerts then.
+  bool allow_plain_http = 2;
+}
+
+// EmailSettings is for a mail server. The channel's secret is the password, and only needed with
+// a username.
+message EmailSettings {
+  enum Security {
+    SECURITY_UNSPECIFIED = 0;
+    // Encrypted from the start, usually on port 465.
+    SECURITY_TLS = 1;
+    // Encrypted after a greeting, usually on port 587.
+    SECURITY_STARTTLS = 2;
+  }
+
+  string host = 1;
+  uint32 port = 2;
+  Security security = 3;
+  // Empty if the server takes messages from anybody here.
+  string username = 4;
+  // Such as Panoptes <panoptes@example.com>.
+  string from = 5;
+  // Plain addresses, up to 50. Each gets a message of its own.
+  repeated string recipients = 6;
+}
+
+// MatrixSettings is for rooms with end-to-end encryption. The server's own settings say which
+// account it uses. The channel has no secret.
+message MatrixSettings {
+  // Room IDs, such as !abcdef:example.com.
+  repeated string room_ids = 1;
+  // User IDs, such as @alice:example.com. Nobody else in the rooms can read the alerts, and only
+  // these can invite the account and verify it.
+  repeated string allowed_user_ids = 2;
+}
+
+// SlackSettings is for an incoming webhook, which posts to one channel in Slack. The channel's
+// secret is the webhook's URL, such as https://hooks.slack.com/services/….
+message SlackSettings {}
+
+// TeamsSettings is for a workflow in Microsoft Teams that starts when a webhook request is
+// received, and that anyone may start. The channel's secret is the URL that the workflow shows.
+//
+// A delivery is DELIVERY_STATE_DELIVERED once the workflow has it. Whether it was posted, only
+// Teams knows.
+message TeamsSettings {}
+
+// ChannelHealth is how sending has been going.
+message ChannelHealth {
+  // Unset if nothing ever arrived.
+  google.protobuf.Timestamp last_delivered_at = 1;
+  // Unset if the last try worked.
+  google.protobuf.Timestamp failing_since = 2;
+  google.protobuf.Timestamp last_failed_at = 3;
+  // Why the last failure failed. It stays after things work again.
+  string last_error = 4;
+  // What to look into, although alerts are delivered.
+  repeated string warnings = 5;
+}
+
+message Trigger {
+  // Such as new_device.
+  string trigger = 1;
+  // What to call it, such as "New device".
+  string name = 2;
+  // Whether it has a policy for devices with random MAC addresses. If not, that's left out of
+  // its subscriptions, and what's set makes no difference.
+  bool has_random_mac_policy = 3;
+  repeated Subscription subscriptions = 4;
+  // Set if it's an alert rule. Those come after the built-in triggers.
+  string alert_rule_id = 5;
+  // Whether it can go off because a device went from one access point to another. If not, that
+  // can't be asked for in its subscriptions.
+  bool has_roaming = 6;
+  // Whether its subscriptions are for certain ports of switches. Then each one needs some.
+  bool has_ports = 7;
+}
+
+message Subscription {
+  string channel_id = 1;
+  // Either this is set, or there's at least one site. A subscription that has neither is for
+  // sites that have been deleted, and gets nothing.
+  bool all_sites = 2;
+  repeated string site_ids = 3;
+  RandomMacPolicy random_macs = 4;
+  // Also when a device went from one access point to another, as phones do all day.
+  bool include_roaming = 5;
+  // Only for a trigger that has_ports. If there are none, they were on switches that aren't
+  // polled any more, and the subscription gets nothing.
+  repeated SubscriptionPort ports = 6;
+}
+
+// SubscriptionPort is a port of a switch, or all of them.
+message SubscriptionPort {
+  // The switch's ID as a device.
+  string switch_id = 1;
+  // What the switch calls the port. Empty means all of them. For a port that belongs to a LAG,
+  // it's about whoever is on the LAG.
+  string port = 2;
+}
+
+// RandomMacPolicy says what to do about devices that make up their MAC addresses, as phones do.
+enum RandomMacPolicy {
+  // The same as RANDOM_MAC_POLICY_DIGEST, or for new_on_port, RANDOM_MAC_POLICY_ALERT.
+  RANDOM_MAC_POLICY_UNSPECIFIED = 0;
+  // Collect them, and send them once a day.
+  RANDOM_MAC_POLICY_DIGEST = 1;
+  // Send an alert for each one, like for other devices.
+  RANDOM_MAC_POLICY_ALERT = 2;
+  RANDOM_MAC_POLICY_IGNORE = 3;
+}
+
+message CreateChannelRequest {
+  ChannelSettings settings = 1;
+  // The key for a webhook's signatures, or the password for the mail server.
+  string secret = 2 [debug_redact = true];
+}
+
+message CreateChannelResponse {
+  Channel channel = 1;
+}
+
+message UpdateChannelRequest {
+  string channel_id = 1;
+  ChannelSettings settings = 2;
+  // Unset keeps the one it has. If the mail server, its port or the username changes, the
+  // password has to be set again.
+  optional string secret = 3 [debug_redact = true];
+}
+
+message UpdateChannelResponse {
+  Channel channel = 1;
+}
+
+message DeleteChannelRequest {
+  string channel_id = 1;
+}
+
+message DeleteChannelResponse {}
+
+message TestChannelRequest {
+  string channel_id = 1;
+}
+
+message TestChannelResponse {
+  // One for the webhook, or for each recipient or room. Those that are still DELIVERY_STATE_WAITING
+  // weren't done in time.
+  repeated Delivery deliveries = 1;
+}
+
+message SetSubscriptionsRequest {
+  string trigger = 1;
+  repeated Subscription subscriptions = 2;
+}
+
+message SetSubscriptionsResponse {}
+
+enum DeliveryState {
+  DELIVERY_STATE_UNSPECIFIED = 0;
+  // It's yet to be sent, or to be tried again.
+  DELIVERY_STATE_WAITING = 1;
+  DELIVERY_STATE_DELIVERED = 2;
+  // It was given up on, after a day or because trying again was no use.
+  DELIVERY_STATE_FAILED = 3;
+  // The channel or the recipient was removed before it got there.
+  DELIVERY_STATE_CANCELLED = 4;
+}
+
+// Delivery is an alert on its way to one place.
+message Delivery {
+  string alert_id = 1;
+  Named channel = 2;
+  // The recipient or the room. Empty for a webhook.
+  string target = 3;
+  // The alert's first line. Text from the network is made harmless in it.
+  string title = 4;
+  // It sums up many events.
+  bool digest = 5;
+  DeliveryState state = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // When it's tried next. Only set while it's waiting.
+  google.protobuf.Timestamp next_attempt_at = 8;
+  uint32 attempts = 9;
+  // The last answer, as a status of HTTP or SMTP. 0 if there was none.
+  uint32 status_code = 10;
+  // What went wrong the last time. Empty if nothing did.
+  string error = 11;
+  // When it arrived or was given up on.
+  google.protobuf.Timestamp finished_at = 12;
+}
+
+message ListDeliveriesRequest {
+  // Empty means all of them.
+  repeated DeliveryState states = 1;
+  // Only through this channel.
+  string channel_id = 2;
+  // How many to return. 0 means 50. Up to 200.
+  uint32 page_size = 3;
+  // From the response before, for older ones. Empty for the newest.
+  string cursor = 4;
+}
+
+message ListDeliveriesResponse {
+  repeated Delivery deliveries = 1;
+  // Asks for older ones. Empty if there are none.
+  string next_cursor = 2;
+}
+
+message RetryDeliveriesRequest {
+  string channel_id = 1;
+  // One delivery. Leave both empty for everything that the channel has failed to deliver.
+  string alert_id = 2;
+  string target = 3;
+}
+
+message RetryDeliveriesResponse {
+  // How many are tried again.
+  uint32 count = 1;
+}

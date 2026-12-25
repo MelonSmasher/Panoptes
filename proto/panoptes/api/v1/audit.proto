@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// AuditService has the log of changes: who changed what in the settings and in the inventory, who signed
+// in or couldn't, and who exported something. All of it takes an administrator, and is PERMISSION_DENIED
+// for anyone else. Nobody can change the log, and it goes back two years.
+service AuditService {
+  // ListAuditEntries returns what was done, the newest first.
+  rpc ListAuditEntries(ListAuditEntriesRequest) returns (ListAuditEntriesResponse);
+}
+
+message ListAuditEntriesRequest {
+  // Only by this user.
+  string user_id = 1;
+  // Only these actions, such as site.created. Empty means all of them.
+  repeated string actions = 2;
+  // Only about things of this kind, which is the first part of the actions, such as site.
+  string kind = 3;
+  // Only about this one, by its ID. It takes the kind too. For a device, that's also about those that were
+  // merged into it.
+  string object_id = 4;
+  // Only from this time on, and only from before that time.
+  google.protobuf.Timestamp from = 5;
+  google.protobuf.Timestamp until = 6;
+  // How many to return. 0 means 50. Up to 200.
+  uint32 page_size = 7;
+  // From the response before, for older entries. Empty for the newest.
+  string cursor = 8;
+}
+
+message ListAuditEntriesResponse {
+  repeated AuditEntry entries = 1;
+  // Asks for older entries. Empty if there are none.
+  string next_cursor = 2;
+  // Every action that there is, for a filter, in the order to show them.
+  repeated string actions = 3;
+}
+
+message AuditEntry {
+  enum By {
+    BY_UNSPECIFIED = 0;
+    BY_USER = 1;
+    // A command on the server, such as panoptes owner-password.
+    BY_HOST = 2;
+    // It isn't known who it was, because they couldn't sign in.
+    BY_NOBODY = 3;
+  }
+
+  // Detail is one thing that's different, or that says more about what was done.
+  message Detail {
+    // Such as role.
+    string name = 1;
+    // What it is, was or became is short, and cut off after 200 characters.
+    oneof what {
+      // What it is. If the thing was added, that's what it has, and if it was removed, what it had.
+      string value = 2;
+      Change change = 3;
+      // For a list, such as tags. It doesn't say which.
+      Count count = 4;
+      // It's different, and the log doesn't say how, because it can be long, or have a secret in it.
+      bool changed = 5;
+    }
+  }
+  message Change {
+    // Empty if there was nothing, or if there's nothing any more.
+    string before = 1;
+    string after = 2;
+  }
+  message Count {
+    uint32 added = 1;
+    uint32 removed = 2;
+  }
+
+  string entry_id = 1;
+  google.protobuf.Timestamp at = 2;
+  By by = 3;
+  // Only with BY_USER. The name is the one that they have now.
+  Named user = 4;
+  // The address that it came from, or the /64 network if it's IPv6. Empty if it was on the server.
+  string from = 5;
+  // Such as site.created: the kind of thing, and what was done to it.
+  //
+  // user.sign_in_failed has no object if there's no such user. What was typed isn't in the log. Only some of
+  // these are here one by one. The others are in an entry each hour, with a detail named more that says how
+  // many there were, and not_checked for those that were refused because there were too many.
+  string action = 6;
+  // What it was done to, with its name at the time. Either can be empty.
+  string object_id = 7;
+  string object_name = 8;
+  repeated Detail details = 9;
+  // The object's ID is that of a change to many devices, and UndoUpdateDevices can still take that back.
+  bool can_undo = 10;
+}

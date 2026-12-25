@@ -1,0 +1,159 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+// What a neighboring device says about itself over LLDP or CDP. The messages are the same
+// whether an eye heard the frame itself or read it from a switch's neighbor table.
+
+// LldpSystem is one LLDP advertisement. Of vendors' own TLVs, only LLDP-MED's are included.
+message LldpSystem {
+  // LLDP requires both IDs, so they're always set.
+  LldpChassisId chassis_id = 1;
+  LldpPortId port_id = 2;
+  optional string port_description = 3;
+  optional string system_name = 4;
+  optional string system_description = 5;
+  // Unset when the advertisement doesn't list capabilities.
+  LldpCapabilities capabilities = 6;
+  // The IP ones only. Management addresses of other families are left out.
+  repeated LldpManagementAddress management_addresses = 7;
+  // What an endpoint adds over LLDP-MED. Unset if it doesn't, or if the eye doesn't know: only what's read from a switch
+  // has it so far. If a table of it couldn't be read, the snapshot's errors say so.
+  optional LldpMed med = 8;
+}
+
+// LldpMed is what telephones, access points and docks say about themselves over LLDP-MED (ANSI/TIA-1057). Each text is 32
+// bytes long at most by the standard, and unset if it's empty.
+message LldpMed {
+  LldpMedDeviceClass device_class = 1;
+  optional string manufacturer = 2;
+  optional string model = 3;
+  optional string hardware_revision = 4;
+  // For many telephones, that's what starts them, and the software is what they run.
+  optional string firmware_revision = 5;
+  optional string software_revision = 6;
+  optional string serial_number = 7;
+  // What its owner calls it, if anybody has entered that.
+  optional string asset_id = 8;
+}
+
+// The numbers are the MIB's, plus one.
+enum LldpMedDeviceClass {
+  // It doesn't say.
+  LLDP_MED_DEVICE_CLASS_UNSPECIFIED = 0;
+  // It says that it's none of the others.
+  LLDP_MED_DEVICE_CLASS_NOT_DEFINED = 1;
+  // Any endpoint.
+  LLDP_MED_DEVICE_CLASS_ENDPOINT_1 = 2;
+  // One for media, such as a conference bridge.
+  LLDP_MED_DEVICE_CLASS_ENDPOINT_2 = 3;
+  // One that people talk with, such as a telephone.
+  LLDP_MED_DEVICE_CLASS_ENDPOINT_3 = 4;
+  // A switch, a router or an access point.
+  LLDP_MED_DEVICE_CLASS_NETWORK_CONNECTIVITY = 5;
+}
+
+message LldpChassisId {
+  LldpChassisIdSubtype subtype = 1;
+  // As it was sent: 6 raw bytes for a MAC address, an address family number and then the
+  // address for a network address, and text for the rest. Compare it together with the
+  // subtype.
+  bytes value = 2;
+}
+
+// The numbers are the standard's.
+enum LldpChassisIdSubtype {
+  LLDP_CHASSIS_ID_SUBTYPE_UNSPECIFIED = 0;
+  LLDP_CHASSIS_ID_SUBTYPE_CHASSIS_COMPONENT = 1;
+  LLDP_CHASSIS_ID_SUBTYPE_INTERFACE_ALIAS = 2;
+  LLDP_CHASSIS_ID_SUBTYPE_PORT_COMPONENT = 3;
+  LLDP_CHASSIS_ID_SUBTYPE_MAC_ADDRESS = 4;
+  LLDP_CHASSIS_ID_SUBTYPE_NETWORK_ADDRESS = 5;
+  LLDP_CHASSIS_ID_SUBTYPE_INTERFACE_NAME = 6;
+  LLDP_CHASSIS_ID_SUBTYPE_LOCAL = 7;
+}
+
+message LldpPortId {
+  LldpPortIdSubtype subtype = 1;
+  // As it was sent, like LldpChassisId.value.
+  bytes value = 2;
+}
+
+// The numbers are the standard's. They aren't the same as the chassis ID's.
+enum LldpPortIdSubtype {
+  LLDP_PORT_ID_SUBTYPE_UNSPECIFIED = 0;
+  LLDP_PORT_ID_SUBTYPE_INTERFACE_ALIAS = 1;
+  LLDP_PORT_ID_SUBTYPE_PORT_COMPONENT = 2;
+  LLDP_PORT_ID_SUBTYPE_MAC_ADDRESS = 3;
+  LLDP_PORT_ID_SUBTYPE_NETWORK_ADDRESS = 4;
+  LLDP_PORT_ID_SUBTYPE_INTERFACE_NAME = 5;
+  LLDP_PORT_ID_SUBTYPE_AGENT_CIRCUIT_ID = 6;
+  LLDP_PORT_ID_SUBTYPE_LOCAL = 7;
+}
+
+message LldpCapabilities {
+  // What the system can do.
+  repeated LldpCapability supported = 1;
+  // What it's set up to do now.
+  repeated LldpCapability enabled = 2;
+}
+
+// The number is the position of the capability's bit, counting the first as 1. SNMP and the
+// frame order the bits differently, and the eye has already dealt with that.
+enum LldpCapability {
+  LLDP_CAPABILITY_UNSPECIFIED = 0;
+  LLDP_CAPABILITY_OTHER = 1;
+  LLDP_CAPABILITY_REPEATER = 2;
+  LLDP_CAPABILITY_BRIDGE = 3;
+  LLDP_CAPABILITY_WLAN_ACCESS_POINT = 4;
+  LLDP_CAPABILITY_ROUTER = 5;
+  LLDP_CAPABILITY_TELEPHONE = 6;
+  LLDP_CAPABILITY_DOCSIS_CABLE_DEVICE = 7;
+  LLDP_CAPABILITY_STATION_ONLY = 8;
+  LLDP_CAPABILITY_C_VLAN = 9;
+  LLDP_CAPABILITY_S_VLAN = 10;
+  LLDP_CAPABILITY_TWO_PORT_MAC_RELAY = 11;
+}
+
+message LldpManagementAddress {
+  bytes ip = 1;
+  // The neighbor's own ifIndex for the interface that has the address. Unset when the
+  // neighbor doesn't number it that way.
+  optional uint32 if_index = 2;
+}
+
+// CdpSystem is one CDP advertisement.
+message CdpSystem {
+  // Usually the host name, sometimes with a serial number or MAC address in it.
+  string device_id = 1;
+  // The neighbor's port, by name.
+  optional string port_id = 2;
+  optional string platform = 3;
+  // The software version, which often has several lines.
+  optional string version = 4;
+  // Unset when the advertisement doesn't list capabilities.
+  CdpCapabilities capabilities = 5;
+  // The addresses of the neighbor's port, or of the neighbor if the port has none.
+  repeated bytes ips = 6;
+  // The addresses the neighbor wants to be managed at.
+  repeated bytes management_ips = 7;
+  optional uint32 native_vlan_id = 8;
+}
+
+message CdpCapabilities {
+  repeated CdpCapability capabilities = 1;
+}
+
+// The number is the position of the capability's bit, counting the lowest as 1.
+enum CdpCapability {
+  CDP_CAPABILITY_UNSPECIFIED = 0;
+  CDP_CAPABILITY_ROUTER = 1;
+  CDP_CAPABILITY_TRANSPARENT_BRIDGE = 2;
+  CDP_CAPABILITY_SOURCE_ROUTE_BRIDGE = 3;
+  CDP_CAPABILITY_SWITCH = 4;
+  CDP_CAPABILITY_HOST = 5;
+  CDP_CAPABILITY_IGMP = 6;
+  CDP_CAPABILITY_REPEATER = 7;
+  CDP_CAPABILITY_PHONE = 8;
+  CDP_CAPABILITY_REMOTELY_MANAGED = 9;
+}

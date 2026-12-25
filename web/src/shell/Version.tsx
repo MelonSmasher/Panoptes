@@ -1,0 +1,34 @@
+import { useEffect } from "react";
+import { useLocation } from "react-router";
+import { useSession } from "../auth/SessionGate";
+import { whenWords } from "../parts/dates";
+import "./version.css";
+
+/** Which version of Panoptes runs, for the end of a menu. Administrators get its commit too. */
+export function Version() {
+  const { session, outdated, refresh } = useSession();
+  const { pathname, search } = useLocation();
+  // Somebody who looks here wants to know what runs now, and not what did when they came.
+  useEffect(() => void refresh(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { version } = session;
+  if (!version) return null;
+  return (
+    <div className="version">
+      <p>
+        Version <strong>{version.name}</strong>
+      </p>
+      <p>Started {whenWords(version.since)}</p>
+      {version.revision && (
+        <p>
+          Commit <span title={version.revision}>{version.revision.slice(0, 12)}</span>
+        </p>
+      )}
+      {outdated && (
+        <p>
+          These pages are still the old ones. {/* Not a <Link>: the browser has to get them again. */}
+          <a href={pathname + search}>Load the new ones</a>
+        </p>
+      )}
+    </div>
+  );
+}

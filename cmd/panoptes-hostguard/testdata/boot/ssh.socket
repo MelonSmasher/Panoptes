@@ -1,0 +1,8 @@
+[Unit]
+Before=sockets.target ssh.service
+
+[Socket]
+ListenStream=/run/ssh-stand-in
+
+[Install]
+WantedBy=sockets.target

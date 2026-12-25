@@ -1,0 +1,88 @@
+table inet panoptes_hostguard {
+	# Traffic passing through this host, including to and from containers.
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+
+		# Answers to connections the worker opened to a VLAN it may use.
+		iifname { "vlan10", "vlan20", "vlan30" } oifname "panoptes-worker" ct direction reply ct state established,related accept
+
+		# Nothing else comes out of a VLAN, and only the worker goes into one.
+		iifname { "vlan10", "vlan20", "vlan30" } counter drop
+		iifname != "panoptes-worker" oifname { "vlan10", "vlan20", "vlan30" } counter drop
+
+		iifname "panoptes-worker" goto worker_forward
+	}
+
+	# Traffic to this host's own addresses.
+	chain input {
+		type filter hook input priority filter - 10; policy accept;
+
+		iifname { "vlan10", "vlan20", "vlan30" } goto vlan_input
+		iifname "panoptes-worker" goto worker_input
+	}
+
+	# From a VLAN to this host.
+	chain vlan_input {
+		# Answers to connections this host opened, and errors about them.
+		ct direction reply ct state established,related accept
+		# IPv6 neighbor discovery, but not router advertisements or redirects.
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+		# Multicast membership (IGMP and MLD), so that switches keep delivering the eye's groups.
+		ip protocol igmp accept
+		icmpv6 type { mld-listener-query, mld-listener-report, mld-listener-done, mld2-listener-report } accept
+		counter drop
+	}
+
+	# From the worker to anything but this host's own addresses.
+	chain worker_forward {
+		jump worker_services
+		# Never allowed, whatever the entries below cover: central services, loopback,
+		# link-local, multicast and cloud metadata. This host's own addresses don't get
+		# here; see worker_input.
+		ip daddr 203.0.113.5 counter drop
+		ip6 daddr 2001:db8:5::5 counter drop
+		ip daddr 203.0.113.6 counter drop
+		ip6 daddr 2001:db8:5::6 counter drop
+		ip daddr 0.0.0.0/8 counter drop
+		ip daddr 127.0.0.0/8 counter drop
+		ip daddr 169.254.0.0/16 counter drop
+		ip daddr 224.0.0.0/3 counter drop
+		ip daddr 100.100.100.200/32 counter drop
+		ip daddr 168.63.129.16/32 counter drop
+		ip6 daddr ::/127 counter drop
+		ip6 daddr fe80::/10 counter drop
+		ip6 daddr ff00::/8 counter drop
+		ip6 daddr fd00:ec2::254/128 counter drop
+		ip6 daddr fd20:ce::254/128 counter drop
+		# VLANs the worker may use.
+		oifname { "vlan10", "vlan20", "vlan30" } accept
+		# Ranges the worker may reach through other interfaces.
+		oifname "wg0" ip daddr 203.0.113.0/24 accept
+		oifname "wg0" ip6 daddr 2001:db8:5::/48 accept
+		counter drop
+	}
+
+	# From the worker to any of this host's own addresses.
+	chain worker_input {
+		# IPv6 neighbor discovery, but not router advertisements or redirects.
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+		jump worker_services
+		counter drop
+	}
+
+	# What the worker always needs. These match the address it dialed, before any
+	# published port is redirected to a container.
+	chain worker_services {
+		# NATS
+		meta l4proto tcp ct original ip daddr 203.0.113.5 ct original proto-dst 4222 accept
+		meta l4proto tcp ct original ip6 daddr 2001:db8:5::5 ct original proto-dst 4222 accept
+		# The api's agent endpoint
+		meta l4proto tcp ct original ip daddr 203.0.113.5 ct original proto-dst 8444 accept
+		meta l4proto tcp ct original ip6 daddr 2001:db8:5::5 ct original proto-dst 8444 accept
+		# DNS
+		meta l4proto udp ct original ip daddr 192.0.2.1 ct original proto-dst 53 accept
+		meta l4proto tcp ct original ip daddr 192.0.2.1 ct original proto-dst 53 accept
+		meta l4proto udp ct original ip6 daddr 2001:db8:1::1 ct original proto-dst 53 accept
+		meta l4proto tcp ct original ip6 daddr 2001:db8:1::1 ct original proto-dst 53 accept
+	}
+}

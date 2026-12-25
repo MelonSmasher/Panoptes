@@ -1,0 +1,42 @@
+{
+  "text": "30 events on networks that are new to Panoptes",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "30 events on networks that are new to Panoptes",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*New device:* 29 at `Main Office`\n*Unknown DHCP server:* 1\n*When:* 2027-01-15 07:30 UTC to 2027-01-15 08:30 UTC",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "• New device: `Front Desk Printer` at `192.0.2.7`\n• New device: `nas-2` at `192.0.2.7`\nand 28 more",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://panoptes.example.com/monitor/events|Open in Panoptes>",
+        "verbatim": true
+      }
+    }
+  ],
+  "mrkdwn": false,
+  "parse": "none",
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false
+}

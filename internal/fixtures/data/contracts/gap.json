@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000007T",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_GAP",
+  "gap": {
+    "reason": "GAP_REASON_OUTBOX_SIZE",
+    "lostFrom": "2026-01-15T08:00:00Z",
+    "lostTo": "2026-01-15T09:00:00Z",
+    "losses": [
+      {
+        "method": "METHOD_ARP_SWEEP",
+        "messages": "3"
+      },
+      {
+        "protocol": "PASSIVE_PROTOCOL_ARP",
+        "messages": "1204"
+      }
+    ],
+    "brokenSnapshotIds": [
+      "01KF0HJ080000000000000002T"
+    ]
+  }
+}

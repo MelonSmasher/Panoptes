@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+// SsdpEvent is an SSDP packet. Its fields are the packet's headers, and a header that isn't
+// there is unset.
+message SsdpEvent {
+  SsdpMessageType type = 1;
+  // NTS. Set for a NOTIFY.
+  optional SsdpNotifySubtype notify_subtype = 2;
+  // NT, what a NOTIFY announces: a device or service type, or a device's UUID.
+  optional string notification_type = 3;
+  // ST: what a search looks for, or what a search response matched.
+  optional string search_target = 4;
+  // USN, which names one announcement of one device. It's the only thing that ties a byebye
+  // to the announcement it ends, because a byebye has no location.
+  optional string usn = 5;
+  // SERVER, the sender's operating system and software.
+  optional string server = 6;
+  // LOCATION, the address of the device's description. It's only text from a stranger. Eyes
+  // never connect to it.
+  optional string location = 7;
+  // How long the announcement is good for, from CACHE-CONTROL.
+  optional uint32 max_age_seconds = 8;
+}
+
+enum SsdpMessageType {
+  SSDP_MESSAGE_TYPE_UNSPECIFIED = 0;
+  // An announcement.
+  SSDP_MESSAGE_TYPE_NOTIFY = 1;
+  // An answer to a search, usually the eye's own.
+  SSDP_MESSAGE_TYPE_SEARCH_RESPONSE = 2;
+  // M-SEARCH, a device looking for others. It announces nothing about itself.
+  SSDP_MESSAGE_TYPE_SEARCH = 3;
+}
+
+enum SsdpNotifySubtype {
+  SSDP_NOTIFY_SUBTYPE_UNSPECIFIED = 0;
+  SSDP_NOTIFY_SUBTYPE_ALIVE = 1;
+  SSDP_NOTIFY_SUBTYPE_BYEBYE = 2;
+  SSDP_NOTIFY_SUBTYPE_UPDATE = 3;
+}

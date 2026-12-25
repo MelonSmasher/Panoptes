@@ -1,0 +1,44 @@
+- id: bambu-lab
+  type: 3D printer
+  strength: certain
+  over: [specialized, printer]
+  why: Bambu Lab's printers have certificates from the company's own authority.
+  if:
+    service: {issuer: CN=BBL CA}
+  yes:
+    - services: [{port: 8883, issuer: "CN=BBL CA,O=BBL Technologies Co.\\, Ltd,C=CN"}]
+- id: bambu-lab-made-it
+  strength: certain
+  why: Bambu Lab's printers have certificates from the company's own authority.
+  if:
+    service: {issuer: CN=BBL CA}
+  says: {maker: Bambu Lab}
+  yes:
+    - services: [{port: 990, issuer: "CN=BBL CA,O=BBL Technologies Co.\\, Ltd,C=CN"}]
+- id: 3d-printer-announced
+  type: 3D printer
+  strength: strong
+  over: [specialized, printer, general purpose]
+  why: Services of programs that control a 3D printer. Mostly they're on a small computer in it or next to it.
+  if:
+    mdns: {service: [_octoprint._tcp, _moonraker._tcp, _prusalink._tcp]}
+  yes:
+    - mdns: [{service: _octoprint._tcp, name: x}]
+- id: 3d-printer-page
+  type: 3D printer
+  strength: strong
+  over: [specialized, printer, general purpose]
+  why: Pages of programs that control a 3D printer.
+  if:
+    service: {title: [OctoPrint, PrusaLink, Mainsail, Fluidd, Duet Web Control]}
+  yes:
+    - services: [{port: 80, title: OctoPrint Login}]
+- id: 3d-printer-vendor
+  type: 3D printer
+  strength: likely
+  over: [printer]
+  why: These companies make 3D printers.
+  if:
+    vendor: [Prusa Research, Ultimaker, Formlabs, MakerBot]
+  yes:
+    - vendor: Prusa Research s.r.o.

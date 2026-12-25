@@ -1,0 +1,49 @@
+# The keys of the message bus. This process makes them when it first starts, and is the only
+# one with the operator's. It tells the NATS server who may connect, and keeps the JWTs of the
+# central services fresh. Nothing connects to it. In the database, it can only read which keys have
+# been revoked.
+services:
+  nats-auth:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes:${PANOPTES_VERSION:-dev}
+    command: [serve, --roles, nats-auth]
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+    # Whoever has its keys is anybody on the message bus. So it has no way out: neither to the internet nor to the networks of this host.
+    networks: [data, bus]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 256
+    environment:
+      GOMEMLIMIT: 100MiB
+      PANOPTES_RESTORE_PENDING: ${PANOPTES_RESTORE_PENDING:-}
+      PANOPTES_DB_URL_FILE: /run/secrets/nats_auth_db_url
+      PANOPTES_NATS_URL: tls://nats:4222
+      PANOPTES_NATS_CA_FILE: /run/secrets/ca_cert
+      PANOPTES_NATS_AUTH_DIR: /var/lib/panoptes
+      # Each process and what it does. A name alone means every central service.
+      PANOPTES_NATS_PROCESSES: panoptes
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    secrets: [nats_auth_db_url, ca_cert]
+    # One directory for each reader. The others mount theirs, and no more: server/ for NATS,
+    # services/ for the central services, issuer/ for enrollment and api/ for the api.
+    volumes: ["nats-auth:/var/lib/panoptes"]
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      start_period: 1m
+      start_interval: 1s
+
+volumes:
+  nats-auth:
+
+secrets:
+  nats_auth_db_url:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/nats_auth_db_url

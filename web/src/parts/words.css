@@ -1,0 +1,29 @@
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.125rem;
+}
+
+.words button {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: none;
+  font: var(--control);
+  cursor: pointer;
+}
+
+.words button:hover {
+  border-color: var(--dim);
+}
+
+.words button[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+
+@media (max-width: 43.75rem) {
+  .words button {
+    min-height: 2.75rem;
+  }
+}

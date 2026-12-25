@@ -1,0 +1,858 @@
+.device__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-6);
+  align-items: end;
+  padding-bottom: 1.125rem;
+}
+
+/* The optical edge of large letters is inside of their box. */
+.device__name {
+  margin-left: -0.05em;
+  line-height: 1.02;
+  letter-spacing: -0.03em; /* any wider, and there are seams between two letters like "ff" */
+}
+
+.device__now {
+  font: 600 0.9375rem / 1.25rem var(--sans);
+  text-align: right;
+}
+
+.device__now > .quiet,
+.device__now > p > .quiet {
+  display: block;
+  font-weight: 400;
+}
+
+.device__lost {
+  font: var(--reading);
+}
+
+/* What's wrong is the next thing to see after the name. */
+.device__wrong {
+  --focus: var(--white);
+  --focus-gap: var(--black);
+  background: var(--look);
+  color: var(--on-look);
+}
+
+.device__wrong li {
+  padding: 0.625rem 0;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.device__wrong li + li {
+  border-top: var(--thin) solid var(--on-look);
+}
+
+.device__wrong strong {
+  margin-right: 0.5rem;
+}
+
+.device__wrong a {
+  text-decoration: none;
+}
+
+.device__wrong a:hover strong {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}
+
+.device__new {
+  --focus: var(--white);
+  --focus-gap: var(--black);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 0.625rem;
+  background: var(--look);
+  color: var(--on-look);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.device__wrong + .device__new {
+  border-top: var(--thin) solid var(--on-look);
+}
+
+.device__new .button {
+  background: var(--black);
+  color: var(--white);
+}
+
+.device__new [role="alert"] {
+  flex-basis: 100%;
+}
+
+.device__belongs {
+  padding-top: var(--space-4);
+  font-weight: var(--strong);
+}
+
+/* It's about the device as a whole, so it comes before anything that's known of it. */
+.device__same {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-4) 0;
+}
+
+:is(.device__wrong, .device__new) + .device__more:empty + .device__same {
+  padding-top: var(--space-6);
+}
+
+.days {
+  padding-top: 1.125rem;
+}
+
+.days__band {
+  display: flex;
+  height: 0.75rem;
+}
+
+.days__seen {
+  background: var(--ink);
+}
+
+.days__not_seen {
+  box-shadow: inset 0 var(--thin) 0 var(--ink), inset 0 calc(-1 * var(--thin)) 0 var(--ink);
+}
+
+/* Neither: nobody was watching. */
+.days__unknown {
+  background: linear-gradient(var(--dim), var(--dim)) center / 100% var(--thin) no-repeat;
+}
+
+.days__ends {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem 0 1.125rem;
+  font-size: 0.8125rem;
+}
+
+/* Below the gap that it's about. */
+.days__ends span:nth-child(2):not(:last-child) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.device__head + .tabs {
+  margin-top: var(--space-2);
+}
+
+.device__more {
+  display: grid;
+  gap: var(--space-2);
+}
+
+:is(.device__wrong, .device__new) + .device__more:not(:empty) {
+  padding-top: var(--space-4);
+}
+
+.device__is {
+  font: 400 1.125rem / 1.5rem var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.device__know {
+  max-width: 47.5rem;
+}
+
+.device__tab {
+  display: grid;
+  gap: var(--space-8);
+  padding-top: 1.75rem;
+}
+
+.device__tab > * {
+  min-width: 0;
+}
+
+.device__about {
+  max-width: 44rem;
+  font: var(--reading);
+}
+
+/* --- Overview --- */
+
+.overview {
+  display: grid;
+  grid-template: "about answers" auto "ours answers" 1fr / 22.5rem minmax(0, 1fr);
+  gap: 0 var(--space-14);
+  align-items: start;
+}
+
+.overview__about {
+  grid-area: about;
+}
+
+.overview__answers {
+  grid-area: answers;
+}
+
+.overview__ours {
+  grid-area: ours;
+}
+
+/* Beside the services, they're in sight. */
+.overview__tonotes {
+  display: none;
+}
+
+.edits {
+  scroll-margin-top: calc(var(--header) + var(--space-4));
+}
+
+/* Without a switch there's nothing above it, and it begins where the other column does. */
+.overview__about > .facts:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.overview__about > section + section {
+  margin-top: var(--space-6);
+}
+
+.overview h2 {
+  margin-bottom: 0.875rem;
+}
+
+.overview__at {
+  margin-top: var(--space-1);
+  font: 700 1.125rem / 1.5rem var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.overview__at a {
+  text-decoration: none;
+}
+
+.overview__at a:hover {
+  text-decoration: var(--pointed);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  row-gap: 0.4375rem;
+  padding: 0.875rem 0;
+  border-top: var(--rule);
+}
+
+section + .facts {
+  margin-top: var(--space-6);
+}
+
+.facts + section {
+  padding: var(--space-4) 0;
+  border-top: var(--rule);
+}
+
+.facts dt {
+  color: var(--quiet);
+}
+
+.facts dd {
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.facts dd .mono {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.facts__kind {
+  display: flex;
+  gap: 0.5rem;
+  align-items: start;
+}
+
+/* Whose word all of this is, below it. */
+.facts__said {
+  grid-column: 1 / -1;
+}
+
+.facts__aside {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+/* It leads to who had the address before. */
+.facts__since {
+  margin-left: var(--space-2);
+  font-weight: 400;
+}
+
+.kind__reasons {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  font-weight: 400;
+}
+
+.answer {
+  display: grid;
+  grid-template-columns: 7.25rem minmax(0, 1fr);
+  gap: 0 1.375rem;
+  margin-bottom: 1.625rem;
+}
+
+.answer__port {
+  font-size: var(--size-port);
+  line-height: 1;
+  text-decoration: none;
+}
+
+/* At this size, red letters are easy to read on both papers. */
+.answer--bad .answer__port {
+  color: var(--look);
+}
+
+.answer h3 {
+  font: 700 1.125rem / 1.5rem var(--sans);
+  letter-spacing: 0;
+}
+
+.answer p {
+  margin-bottom: var(--space-2);
+}
+
+.answer__said {
+  margin-top: var(--space-2);
+}
+
+p + .answer__said {
+  margin-top: 0;
+}
+
+/* The page as it looked, next to what it sent. */
+.answer__both {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.answers__quiet {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-4) var(--space-5);
+}
+
+.answers__more + .answers__more {
+  margin-top: var(--space-3);
+}
+
+/* --- What people say about it --- */
+
+.edits {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0.875rem 0;
+  border-top: var(--rule);
+}
+
+.edits > h2 {
+  margin: 0;
+  font-size: var(--size-label);
+}
+
+.edits h3,
+.edits__form label {
+  color: var(--quiet);
+  font: var(--text);
+  letter-spacing: 0;
+}
+
+.edits__known {
+  display: flex;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.edits__field {
+  display: grid;
+  grid-template-columns: 5.75rem minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+
+.edits__field p {
+  font-weight: var(--strong);
+}
+
+.edits__field .edits__empty {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.edits__field .button {
+  min-height: 1.5rem;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.edits__correct > div {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.edits__form,
+.edits__tags {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.edits__tags ul,
+.edits__tags form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.edits__tags form {
+  flex-wrap: nowrap;
+}
+
+.edits__tags .tag button {
+  margin: 0 -0.4375rem 0 0.25rem;
+  padding: 0 0.4375rem;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  line-height: var(--plate-height);
+  cursor: pointer;
+}
+
+.edits__tags .tag button:hover {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.edits__error {
+  padding: var(--space-2) var(--space-3);
+  background: var(--look);
+  color: var(--on-look);
+}
+
+.provenance {
+  padding-top: var(--space-4);
+  border-top: var(--rule);
+}
+
+.provenance summary {
+  font: 700 1rem / 1.5rem var(--sans);
+}
+
+.provenance__facts {
+  display: grid;
+  gap: var(--space-8);
+  padding-top: var(--space-5);
+}
+
+.provenance h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--size-label);
+}
+
+.facts__past {
+  color: var(--quiet);
+}
+
+.facts__alarm {
+  display: block;
+  width: fit-content;
+  padding: 0 0.375rem;
+  background: var(--look);
+  color: var(--on-look);
+}
+
+/* --- Services --- */
+
+.ports {
+  display: grid;
+  grid-template-columns: 7.25rem minmax(0, 1fr);
+  gap: var(--space-2) 1.375rem;
+  align-items: baseline;
+}
+
+.ports + .ports {
+  margin-top: var(--space-2);
+}
+
+.ports h2 {
+  color: var(--quiet);
+  font: var(--text);
+  letter-spacing: 0;
+}
+
+/* It says so itself, and nobody has tried it. */
+/* Nobody has tried it, so it isn't solid. */
+.service {
+  margin: 0;
+  padding-top: 1.125rem;
+  border-top: var(--rule);
+  scroll-margin-top: calc(var(--header) + var(--space-4));
+}
+
+.service:target {
+  border-top: var(--rule-thick);
+}
+
+.service__head {
+  display: contents;
+}
+
+.service__name {
+  font: 700 1.125rem / 1.5rem var(--sans);
+  letter-spacing: 0;
+}
+
+.service__shot {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  align-items: start;
+}
+
+.service__body {
+  display: grid;
+  grid-column: 2;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.service__body p {
+  margin: 0;
+}
+
+.service__certificate h3 {
+  font: 700 0.875rem / 1.25rem var(--sans);
+  letter-spacing: 0;
+}
+
+.service__more > * + * {
+  margin-top: var(--space-2);
+}
+
+.service__outdated {
+  font-weight: var(--strong);
+}
+
+.service__seen {
+  color: var(--quiet);
+}
+
+.service__seen .pivot {
+  color: var(--ink);
+}
+
+.service__fields {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.service__fields div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 0 var(--space-4);
+}
+
+.service__fields dd {
+  grid-column: 2;
+}
+
+.service__fields dt {
+  color: var(--quiet);
+}
+
+.scans {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.inplace {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 47.5rem;
+}
+
+.inplace:not(:first-child) {
+  margin-top: var(--space-2);
+}
+
+.inplace .button {
+  justify-self: start;
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.inplace__networks {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scans__aside {
+  color: var(--quiet);
+}
+
+.scans__ports {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+/* Solid ink is tried; hollow outline is still to go, matching the 90-day band. */
+.scans__bar {
+  display: flex;
+  max-width: 24rem;
+  height: 0.5rem;
+  box-shadow: inset 0 0 0 var(--thin) var(--ink);
+}
+
+.scans__bar-fill {
+  background: var(--ink);
+}
+
+/* Lines up the words on the buttons with the text above. */
+.scans__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--space-2));
+}
+
+@media (max-width: 75rem) {
+  .overview {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    column-gap: var(--space-10);
+  }
+}
+
+@media (max-width: 62.5rem) {
+  .overview {
+    grid-template: "about" "answers" "ours" / minmax(0, 1fr);
+    row-gap: var(--space-10);
+  }
+
+  .overview__tonotes {
+    display: block;
+    padding-top: var(--space-2);
+  }
+
+  .overview__tonotes .word {
+    color: var(--quiet);
+    font-weight: 400;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .device__head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+  }
+
+  .device__now {
+    text-align: left;
+  }
+
+  .answer__both,
+  .service__shot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .device__wrong li {
+    font-size: 1rem;
+    line-height: 1.375rem;
+  }
+
+  .device__wrong strong {
+    display: block;
+  }
+
+  .days__ends span:nth-child(2):not(:last-child) {
+    display: none;
+  }
+
+  .device__tab {
+    padding-top: 1.375rem;
+  }
+
+  .answer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem;
+  }
+
+  .service__body {
+    grid-column: 1;
+  }
+
+  .ports,
+  .service__fields div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .service__fields dd {
+    grid-column: 1;
+  }
+
+  .edits__field .button,
+  .edits__tags .button {
+    min-height: 2.75rem;
+  }
+
+  .edits__tags .tag {
+    display: flex;
+    align-items: center;
+    height: auto;
+  }
+
+  .edits__tags .tag button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+/* Each of the moves that were summed up. */
+.timeline__each ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  color: var(--quiet);
+}
+
+.log .timeline__each li {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.network-signins {
+  overflow-wrap: anywhere;
+}
+
+.network-signins > * + * {
+  margin-top: var(--space-1);
+}
+.network-signins summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+.network-signins summary:hover {
+  text-decoration: underline 2px;
+}
+.network-signins ul {
+  padding-inline-start: 1.25rem;
+}
+
+.reading {
+  padding-block: var(--space-2);
+  border-top: var(--rule);
+}
+
+.reading dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.reading dd {
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  max-width: 60%;
+}
+
+.other-disks > summary {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+
+.reading-alert {
+  border-top: var(--rule);
+  padding-block: var(--space-3);
+}
+
+.reading-alert > strong {
+  display: block;
+  font: var(--loud) var(--size-title) / 1 var(--sans);
+  letter-spacing: -0.04em;
+}
+
+.reading-alert > strong,
+.reading-low strong,
+.reading-low dd {
+  color: var(--look);
+}
+
+.reading-alert strong + p,
+.reading-low strong,
+.reading-low dd {
+  font: 700 1.25rem / 1.25 var(--sans);
+}
+
+.reading-alert strong + p {
+  margin-block: var(--space-1);
+}
+
+.reading-low strong {
+  display: block;
+}
+
+.reading dd:has(.reading-bar) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(2rem, 1fr) auto;
+  gap: var(--space-2);
+  width: 52%;
+  white-space: nowrap;
+}
+
+.reading-bar {
+  height: 0.75rem;
+  outline: var(--thin) solid var(--ink);
+  outline-offset: -1px;
+}
+
+.reading-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+.reading-old {
+  color: var(--quiet);
+  border-top-style: dashed;
+}
+
+.reading-old .reading-bar {
+  outline-color: currentColor;
+}
+
+.reading-old .reading-bar > span {
+  background: currentColor;
+}
+
+.disk-choices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-top: var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.disk-choices button {
+  flex: none;
+}

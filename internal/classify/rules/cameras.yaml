@@ -1,0 +1,104 @@
+- id: camera-vendor
+  type: webcam
+  strength: likely
+  why: These companies make cameras, and recorders for them.
+  if:
+    vendor: [Hikvision, Dahua, Axis Communications, Reolink, Vivotek, Mobotix, Amcrest, Hanwha Vision, Samsung Techwin, GeoVision, Avigilon, Lorex Technology, Verkada, Uniview, Zhejiang Uniview*, FLIR Systems, Bosch Security Systems, Milesight, SKYBELL, "March Networks"]
+  yes:
+    - vendor: Verkada Inc
+- id: mixed-camera-vendor
+  type: webcam
+  strength: hint
+  why: These companies make cameras, and alarm systems, plugs or hubs.
+  if:
+    vendor: [Arlo Technology, Ring LLC, Wyze Labs, Blink]
+  yes:
+    - vendor: Ring LLC
+- id: camera-announced
+  type: webcam
+  strength: certain
+  why: Services that only cameras announce.
+  if:
+    mdns: {service: [_axis-video._tcp, _onvif._tcp, _psia._tcp, _CGI._tcp]}
+  yes:
+    - mdns: [{service: _axis-video._tcp, name: Gate}]
+  no:
+    - mdns: [{service: _rtsp._tcp, name: Gate}]
+- id: stream-announced
+  type: webcam
+  strength: strong
+  why: Cameras announce their pictures this way, but anything else that streams can too.
+  if:
+    mdns: {service: _rtsp._tcp}
+  yes:
+    - mdns: [{service: _rtsp._tcp, name: Gate}]
+- id: homekit-camera
+  type: webcam
+  strength: certain
+  over: [specialized]
+  why: In HomeKit, category 17 is a camera and 18 is a doorbell with one.
+  if:
+    mdns: {service: _hap._tcp, text: {ci: ["17", "18"]}}
+  yes:
+    - mdns: [{service: _hap._tcp, name: Porch, txt: {ci: "18"}}]
+  no:
+    - mdns: [{service: _hap._tcp, name: Lamp, txt: {ci: "5"}}]
+- id: rtsp-stream
+  type: webcam
+  strength: likely
+  why: RTSP is how cameras send their pictures. Some televisions and receivers use it for AirPlay, on other ports.
+  if:
+    service: {port: [554, 8554], protocol: rtsp}
+  yes:
+    - services: [{port: 554, protocol: rtsp}]
+- id: camera-page
+  type: webcam
+  strength: strong
+  why: What the web pages of cameras are called.
+  if:
+    service: {title: [IPCAM, IP Camera, IPCamera, Network Camera, Webcam, Camera, Wisenet, UniFi Video, UniFi Protect, DVR, NVR, Netwave, WEB VIEWER]}
+  yes:
+    - services: [{port: 80, title: Network Camera}]
+- id: camera-server
+  type: webcam
+  strength: strong
+  why: Web and streaming servers that are only in cameras.
+  if:
+    service: {server: [App-webs, DNVRS-Webs, Hikvision-Webs, DVRDVS-Webs, Network Camera, IPCamera, Webcam, Netwave IP Camera]}
+  yes:
+    - services: [{port: 80, server: DNVRS-Webs}]
+- id: camera-stream-server
+  type: webcam
+  strength: strong
+  why: Streaming servers that are only in cameras.
+  if:
+    service: {protocol: rtsp, text: [Hipcam, IPCamera, Dahua, Hikvision, H264DVR, Camera]}
+  yes:
+    - services: [{port: 554, protocol: rtsp, data: "Server: H264DVR 1.0"}]
+- id: upnp-camera
+  type: webcam
+  strength: strong
+  why: UPnP's type for cameras, and names of cameras in the software that announces them.
+  if:
+    upnp: {type: ["device:DigitalSecurityCamera", "axis-com"]}
+  yes:
+    - upnp: [{type: "urn:schemas-upnp-org:device:DigitalSecurityCamera:1"}]
+- id: upnp-camera-server
+  type: webcam
+  strength: strong
+  why: Cameras name themselves in the software that announces them.
+  if:
+    upnp: {server: [IPCamera, IP Camera, Network Camera, Hikvision, Dahua]}
+  yes:
+    - upnp: [{type: "upnp:rootdevice", server: "Linux UPnP/1.0 IPCamera/1.0"}]
+- id: camera-name
+  type: webcam
+  strength: likely
+  why: Names that cameras have, from the factory or from people.
+  if:
+    name: [camera, cam, ipcam, doorbell, WYZEC*, Reolink*, webcam, G3-*, G4-Bullet, G4-Dome, G4-Pro, G4-Doorbell, G5-Bullet, G5-Dome]
+  yes:
+    - given: Driveway camera
+    - dhcp: {name: G5-Dome}
+  no:
+    - dhcp: {name: cameron-pc}

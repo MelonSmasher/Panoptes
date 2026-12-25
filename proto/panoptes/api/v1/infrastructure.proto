@@ -1,0 +1,777 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/eye.proto";
+import "panoptes/api/v1/search.proto";
+
+// InfrastructureService says which switches, routers and access points are read over SNMP, and
+// how. Each is polled by one eye. All of it takes an administrator, and is PERMISSION_DENIED for
+// anyone else. What SettingsService says about errors and updates holds here too.
+//
+// Credentials can be set, and never read back.
+service InfrastructureService {
+  // ListInfrastructureDevices returns all of them by name, with how reading them goes.
+  rpc ListInfrastructureDevices(ListInfrastructureDevicesRequest) returns (ListInfrastructureDevicesResponse);
+  rpc CreateInfrastructureDevice(CreateInfrastructureDeviceRequest) returns (CreateInfrastructureDeviceResponse);
+  rpc UpdateInfrastructureDevice(UpdateInfrastructureDeviceRequest) returns (UpdateInfrastructureDeviceResponse);
+  // DeleteInfrastructureDevice stops reading a device, and forgets its credentials. What was
+  // learned from it stays, and goes stale.
+  rpc DeleteInfrastructureDevice(DeleteInfrastructureDeviceRequest) returns (DeleteInfrastructureDeviceResponse);
+  // TakeInfrastructureDeviceOutOfService says that a device isn't in use any more. No eye reads it, it isn't on the
+  // map, in the list or in the suggestions' way, and its name and address are free for another. Everything that's
+  // known of it stays, and so does its page in the inventory. That's not the same as a hidden device, whose status is
+  // STATUS_RETIRED: gear that's out of service is never hidden.
+  rpc TakeInfrastructureDeviceOutOfService(TakeInfrastructureDeviceOutOfServiceRequest) returns (TakeInfrastructureDeviceOutOfServiceResponse);
+  // BringInfrastructureDeviceBack takes that back, with nothing lost. It asks for the password if an eye reads it then:
+  // somebody else can have its address by now. It's FAILED_PRECONDITION if it isn't out of service, and
+  // ALREADY_EXISTS if another device has its name or its address.
+  rpc BringInfrastructureDeviceBack(BringInfrastructureDeviceBackRequest) returns (BringInfrastructureDeviceBackResponse);
+  // ApproveInfrastructureMac adds an approved MAC address (up to 8, for stacks and failover pairs) so the eye
+  // compares against approved hardware before sending SNMPv2c. Always asks for the administrator's password.
+  rpc ApproveInfrastructureMac(ApproveInfrastructureMacRequest) returns (ApproveInfrastructureMacResponse);
+  // RemoveInfrastructureMac removes a previously approved MAC address from a switch.
+  rpc RemoveInfrastructureMac(RemoveInfrastructureMacRequest) returns (RemoveInfrastructureMacResponse);
+  // TestInfrastructureDevice has the eye take a short look at a device under the settings that
+  // it has now, so they have to be saved first. It takes up to half a minute. It's UNAVAILABLE if
+  // the eye doesn't answer, and FAILED_PRECONDITION if it may not read the device.
+  rpc TestInfrastructureDevice(TestInfrastructureDeviceRequest) returns (TestInfrastructureDeviceResponse);
+  // PollInfrastructureDevice has the eye read a device right away. Like EyeService.CollectNow, it
+  // returns once the eye has started.
+  rpc PollInfrastructureDevice(PollInfrastructureDeviceRequest) returns (PollInfrastructureDeviceResponse);
+
+  // ListInfrastructureSuggestions returns the switches, routers and access points that nobody
+  // reads yet, by name. They have announced themselves over LLDP or CDP in the last 7 days, to an
+  // eye or to a switch that's read. Panoptes sends them nothing before somebody adds them.
+  rpc ListInfrastructureSuggestions(ListInfrastructureSuggestionsRequest) returns (ListInfrastructureSuggestionsResponse);
+  // DismissInfrastructureSuggestion takes a device out of the suggestions, for everyone in the
+  // organization. It can still be added. It's NOT_FOUND if nobody has heard it for 7 days.
+  rpc DismissInfrastructureSuggestion(DismissInfrastructureSuggestionRequest) returns (DismissInfrastructureSuggestionResponse);
+  // RestoreInfrastructureSuggestion takes that back.
+  rpc RestoreInfrastructureSuggestion(RestoreInfrastructureSuggestionRequest) returns (RestoreInfrastructureSuggestionResponse);
+
+  // ListSnmpLogins returns the logins that several devices can take, by name, and the devices that have the
+  // same credentials without sharing them. It never says what those are.
+  rpc ListSnmpLogins(ListSnmpLoginsRequest) returns (ListSnmpLoginsResponse);
+  rpc CreateSnmpLogin(CreateSnmpLoginRequest) returns (CreateSnmpLoginResponse);
+  // UpdateSnmpLogin changes a login for every device that takes it. With access, it asks for the password, whatever is in it.
+  rpc UpdateSnmpLogin(UpdateSnmpLoginRequest) returns (UpdateSnmpLoginResponse);
+  // DeleteSnmpLogin is FAILED_PRECONDITION while a device takes it.
+  rpc DeleteSnmpLogin(DeleteSnmpLoginRequest) returns (DeleteSnmpLoginResponse);
+  // PutSnmpLoginsTogether has devices share the credentials that each of them has now. They have to be the
+  // same, or it's FAILED_PRECONDITION. So nothing changes about how they're read, and nothing is sent anywhere.
+  // It still asks for the password: whatever somebody enters for the login later goes to all of them.
+  rpc PutSnmpLoginsTogether(PutSnmpLoginsTogetherRequest) returns (PutSnmpLoginsTogetherResponse);
+
+  // ListManagementNetworks returns the networks where switches, routers and access points are managed. Naming one says
+  // that gear found there may be given its logins, by its eyes.
+  rpc ListManagementNetworks(ListManagementNetworksRequest) returns (ListManagementNetworksResponse);
+  // CreateManagementNetwork asks for the password. From then on, each eye of the network asks every address in it that
+  // isn't excluded once a day which SNMPv3 engine it has. There's no login in that question. It's INVALID_ARGUMENT unless
+  // each eye reaches all of the network in its address space.
+  rpc CreateManagementNetwork(CreateManagementNetworkRequest) returns (CreateManagementNetworkResponse);
+  // UpdateManagementNetwork asks for the password if a login can go somewhere with it that it couldn't go before: to
+  // more addresses or others, through another eye, or because there's another login or they're tried in another order.
+  // Then nothing new is read there by itself before somebody has pressed again, see ReadGear. So does taking away an exclusion in a management network, or
+  // of a device that's read.
+  rpc UpdateManagementNetwork(UpdateManagementNetworkRequest) returns (UpdateManagementNetworkResponse);
+  // StartAskingManagementNetwork has the eyes ask in a network that was named before they did, when it was said that
+  // nothing is sent. It asks for the password, and it's FAILED_PRECONDITION if they ask there already.
+  rpc StartAskingManagementNetwork(StartAskingManagementNetworkRequest) returns (StartAskingManagementNetworkResponse);
+  // DeleteManagementNetwork leaves its logins, and the devices that somebody has added by hand. Gear that's read because
+  // of the network stays in the list with its history, and its login is kept back.
+  rpc DeleteManagementNetwork(DeleteManagementNetworkRequest) returns (DeleteManagementNetworkResponse);
+  // ListGear returns the switches, routers and access points in a management network, by address: those that are read,
+  // those that something says for sure are such, and those that might be, with why they aren't read. Asking for the list
+  // sends nothing to any of them.
+  rpc ListGear(ListGearRequest) returns (ListGearResponse);
+  // ReadGear is the press: it has gear read with the logins of its network, or left alone. It asks for the password. The
+  // first one in a network also lets Panoptes go on by itself there, as ListGearResponse.goes_on says. Before that, no
+  // login of the network goes anywhere.
+  //
+  // What was shown is what's read. Something that isn't as it was in the list any more isn't read, and is in the answer
+  // instead. At the first press, whatever is there and isn't among the choices waits, too. It's ABORTED if the network
+  // itself was changed since the list was made, and FAILED_PRECONDITION while ListGearResponse.can_read isn't set.
+  rpc ReadGear(ReadGearRequest) returns (ReadGearResponse);
+}
+
+message ManagementNetwork {
+  string management_network_id = 1;
+  ManagementNetworkSettings settings = 2;
+  // The names that go with the IDs in the settings, in the same order.
+  Named address_space = 3;
+  Named site = 4;
+  repeated Named logins = 5;
+  repeated Named eyes = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // Its eyes ask there who answers over SNMPv3. See StartAskingManagementNetwork.
+  bool asks = 8;
+  // Since when gear is read there by itself. Unset before the first press, and again once somebody has changed the network
+  // so that a login can go somewhere new. What's read already goes on then, and everything else waits for a press.
+  google.protobuf.Timestamp reads_by_itself_since = 9;
+  // Whoever had its eyes ask was told that they do so once a day. Since then, they also ask some addresses at once.
+  bool asked_once_a_day = 10;
+}
+
+message StartAskingManagementNetworkRequest {
+  string management_network_id = 1;
+}
+
+message StartAskingManagementNetworkResponse {
+  ManagementNetwork network = 1;
+}
+
+message ManagementNetworkSettings {
+  // IPv4, and a /16 at most. It can't overlap with another one in the same address space.
+  string cidr = 1;
+  // Empty means the site's.
+  string address_space_id = 2;
+  // The site of the hosts that are plugged into gear there. Empty means the first eye's.
+  string site_id = 3;
+  // The logins that gear there takes, in the order in which they're tried: 1 to 5. SNMPv3 has to be encrypted.
+  repeated string login_ids = 4;
+  // The eyes that may read gear there. At least one.
+  repeated string eye_ids = 5;
+  // Has no effect any more: SNMPv2c is never read by itself. Each device with it takes a press for its MAC address.
+  bool read_v2c_by_itself = 6;
+}
+
+message ListManagementNetworksRequest {}
+
+message ListManagementNetworksResponse {
+  repeated ManagementNetwork networks = 1;
+  // Whether gear in management networks can be read here at all, also while there's none yet. Otherwise it's only listed,
+  // and its addresses are asked once a day and no sooner.
+  bool reads_gear = 2;
+}
+
+message CreateManagementNetworkRequest {
+  ManagementNetworkSettings settings = 1;
+}
+
+message CreateManagementNetworkResponse {
+  ManagementNetwork network = 1;
+}
+
+message UpdateManagementNetworkRequest {
+  string management_network_id = 1;
+  ManagementNetworkSettings settings = 2;
+}
+
+message UpdateManagementNetworkResponse {
+  ManagementNetwork network = 1;
+}
+
+message DeleteManagementNetworkRequest {
+  string management_network_id = 1;
+}
+
+message DeleteManagementNetworkResponse {}
+
+message Gear {
+  // Its addresses in the network, the lowest first. Never empty.
+  repeated string ip_addresses = 1;
+  // What it's called. Empty if nobody knows.
+  string name = 2;
+  // switch, router, access point, firewall, bridge or load balancer. Empty if it's read and nobody has said.
+  string kind = 3;
+  string mac = 4;
+  // Its page in the inventory. Unset if it isn't there yet.
+  Named device = 5;
+  // What it's read as, or was. Unset if it never was.
+  Named record = 6;
+  google.protobuf.Timestamp last_seen_at = 7;
+  // What says that it's gear.
+  repeated GearMark marks = 8;
+  GearState state = 9;
+  // Why it isn't read, or has to wait, in words that end without a period. Empty if nothing speaks against it.
+  string why = 10;
+  // What somebody can do about it, as a request without a period. Empty if there's nothing to do.
+  string help = 11;
+  // Which part of the list it's in. Unset for what's read, or out of service.
+  GearGroup group = 12;
+  // What ReadGear is told about it. It's another one as soon as something is different that matters for the press: who has
+  // the address, which engine answers, or what says that it's gear. Empty if there's nothing to choose.
+  string key = 13;
+  // It's ticked when the list is shown. Never for GEAR_GROUP_MAYBE.
+  bool ticked = 14;
+  // Who makes it, by its MAC address or by its SNMPv3 engine. Empty if nobody knows.
+  string maker = 15;
+  // The eyes that got an answer from it, and when the last one did. Nobody has signed that answer.
+  repeated Named answered = 16;
+  google.protobuf.Timestamp answered_at = 17;
+  // For what's being tried, or was: the eye that does it, the address, and when. next_try_at is unset if it isn't tried
+  // again by itself.
+  Named tried_by = 18;
+  string tried_address = 19;
+  google.protobuf.Timestamp tried_at = 20;
+  google.protobuf.Timestamp next_try_at = 21;
+  // For GEAR_STATE_UNCLEAR: the device that it may be, or that it's in conflict with.
+  Named looks_like = 22;
+  // For GEAR_STATE_READ: somebody has said that what answers here is one device with looks_like, and that answers at its
+  // own address too. That stays so until somebody takes it back on the page of looks_like in the inventory. Only that one
+  // is read.
+  bool both_answer = 23;
+  // For GEAR_STATE_READ: an administrator has set this one by hand, and it can be handed over to the network, see
+  // ReadGearRequest.hand_over_keys. Until the network's login has worked on it, it's read as before, and why says how far
+  // that is. Empty if the network looks after it already, or it can't be handed over.
+  string hand_over_key = 30;
+  // Why one that was set by hand can't be, in words that end without a period.
+  string hand_over_problem = 31;
+}
+
+// GearGroup is a part of the list of what was found.
+enum GearGroup {
+  GEAR_GROUP_UNSPECIFIED = 0;
+  // Something strong says that it's gear, and it can be asked over SNMPv3.
+  GEAR_GROUP_SURE = 1;
+  // It might be: only its maker says so.
+  GEAR_GROUP_MAYBE = 2;
+  // It can't be read now, whatever somebody chooses. why says what's in the way, such as that it hasn't answered over
+  // SNMPv3.
+  GEAR_GROUP_NOT_NOW = 3;
+}
+
+enum GearMark {
+  GEAR_MARK_UNSPECIFIED = 0;
+  // It has said so itself, over LLDP or CDP.
+  GEAR_MARK_LLDP = 1;
+  GEAR_MARK_CDP = 2;
+  // It looks like it, by all that's known.
+  GEAR_MARK_CLASSIFIED = 3;
+  // Somebody has said so. That's no reason to send a login, so by itself it's a weak mark like the last two.
+  GEAR_MARK_CHOSEN = 4;
+  // A switch hears it over the Extreme Discovery Protocol.
+  GEAR_MARK_EDP = 5;
+  // The maker of its MAC address, or of its SNMPv3 engine, makes gear. Many of them make other things too.
+  GEAR_MARK_MAC_MAKER = 6;
+  GEAR_MARK_ENGINE_MAKER = 7;
+}
+
+enum GearState {
+  GEAR_STATE_UNSPECIFIED = 0;
+  GEAR_STATE_READ = 1;
+  GEAR_STATE_OUT_OF_SERVICE = 2;
+  // It could be read with a login of the network.
+  GEAR_STATE_WAITS = 3;
+  // No login may go there at the moment.
+  GEAR_STATE_LEFT_ALONE = 4;
+  // It's about to be read for the first time, or being tried.
+  GEAR_STATE_TRYING = 5;
+  // It has turned down every login of the network. Pressing again tries them again.
+  GEAR_STATE_REFUSED = 6;
+  // It doesn't answer, or no eye gets there.
+  GEAR_STATE_UNREACHABLE = 7;
+  // It has answered, and it isn't clear whether it's a device that's known already. Nothing was joined.
+  GEAR_STATE_UNCLEAR = 8;
+  // Somebody has said that it isn't to be read.
+  GEAR_STATE_NOT_WANTED = 9;
+}
+
+message ListGearRequest {
+  string management_network_id = 1;
+}
+
+message ListGearResponse {
+  repeated Gear gear = 1;
+  // How many more there are than fit in.
+  uint32 more = 2;
+  // Whether ReadGear can be used here. Otherwise the gear is only listed, and cannot_read says why, in a sentence that
+  // ends without a period.
+  bool can_read = 3;
+  string cannot_read = 4;
+  // For ReadGearRequest. It's another one once somebody changes the network.
+  string network_revision = 5;
+  GoesOn goes_on = 6;
+  // Logins of the network that aren't tried on anything new for now, because 5 different devices have turned them down
+  // within an hour. What's read already goes on. ReadGearRequest.try_again_login_ids ends it.
+  repeated PausedLogin paused = 7;
+  // The logins of goes_on with a passphrase under 16 characters. Whoever gets one message that's signed with it can try
+  // to guess it. ReadGear takes ReadGearRequest.short_passphrases_accepted for those.
+  repeated Named short_logins = 8;
+
+  // GoesOn is what goes on by itself after the press, for the text above the button.
+  message GoesOn {
+    // Unset before the first press. See ManagementNetwork.
+    google.protobuf.Timestamp since = 1;
+    // The logins that go to new gear by themselves, in the order in which they're tried, and the eyes that send them.
+    // Only SNMPv3 with encryption does.
+    repeated Named logins = 2;
+    repeated Named eyes = 3;
+  }
+
+  message PausedLogin {
+    Named login = 1;
+    google.protobuf.Timestamp since = 2;
+    // It ends by itself then. The first time that's after an hour, then 4, then 24.
+    google.protobuf.Timestamp until = 3;
+    // How many different devices have turned it down.
+    uint32 refused_by = 4;
+  }
+}
+
+message ReadGearRequest {
+  string management_network_id = 1;
+  // Both as they were in the list that somebody has looked at.
+  string network_revision = 2;
+  // For the first press: all of the list that has a key. Later: whatever somebody has chosen anew. 2000 at most.
+  repeated Choice choices = 3;
+  // Paused logins of the network that may be tried on new gear again right away.
+  repeated string try_again_login_ids = 4;
+  // Somebody has ticked that they know that ListGearResponse.short_logins can be guessed. Without it, a press that sends
+  // one of those anywhere is INVALID_ARGUMENT.
+  bool short_passphrases_accepted = 5;
+  // The Gear.hand_over_key of what was set by hand and is to be read because of the network from now on, with its login and
+  // by its eyes, and with its history. If the network's login doesn't work there, nothing changes. 2000 at most.
+  repeated string hand_over_keys = 6;
+
+  message Choice {
+    // Gear.key.
+    string key = 1;
+    // True for GEAR_STATE_UNCLEAR: it's a device of its own, and read as a new one. If it's Gear.looks_like after all,
+    // that can be said later, as for any two switches.
+    // False: leave it alone, until somebody chooses otherwise. That's remembered by its MAC address if that's known,
+    // and otherwise by its address.
+    bool read = 2;
+  }
+}
+
+message ReadGearResponse {
+  // The whole list, as it is after the press.
+  ListGearResponse now = 1;
+  // How many are read from now on.
+  uint32 reading = 2;
+  // What isn't read although it was chosen, because it isn't as it was in the list any more. By address.
+  repeated Gear changed = 3;
+}
+
+message InfrastructureSettings {
+  string name = 1;
+  // Where its SNMP agent answers: one address, and a port if it isn't 161.
+  string address = 2;
+  uint32 port = 3;
+  // The site of the hosts that are plugged into it. Empty means the eye's.
+  string site_id = 4;
+  // The address space that its address and its global routing table are in. Empty means the
+  // site's.
+  string address_space_id = 5;
+  // The one eye that polls it. Empty means that nobody does, for now.
+  string poller_eye_id = 6;
+  // Which tables it keeps things in: standard, cisco-ios or extreme-exos, or auto to find out.
+  // Empty means auto.
+  string profile = 7;
+  // The other routing tables of a router. What it says about a VRF that isn't here is left out.
+  repeated Vrf vrfs = 8;
+  // How often to read its interfaces and neighbors, its forwarding table, and its ARP and IPv6
+  // neighbor caches. 0 means that the eye decides, which is right for nearly all of them.
+  uint32 topology_minutes = 9;
+  uint32 fdb_minutes = 10;
+  uint32 neighbors_minutes = 11;
+  // Ports where Panoptes gets it wrong whether hosts are plugged in there. The others are worked
+  // out from who announces themselves on them.
+  repeated Port ports = 12;
+
+  message Port {
+    // The interface's name on the device, such as Gi1/0/1.
+    string name = 1;
+    // edge: hosts are plugged in here, whatever else is. uplink: they aren't, whatever it looks
+    // like.
+    string treat_as = 2;
+  }
+
+  message Vrf {
+    // Its name on the router.
+    string name = 1;
+    string address_space_id = 2;
+    // What the router calls its SNMP context, if that's something else.
+    string context = 3;
+  }
+}
+
+// SnmpAccess is what it takes to read a device. It's only ever sent to the server.
+message SnmpAccess {
+  oneof kind {
+    // SNMPv3, which is the one to use.
+    User user = 1;
+    // SNMPv2c, for devices that can't do any better.
+    Community community = 2;
+    // A login that's there already. For a device, not for a login. Choosing one, and changing the address, its
+    // address space, the port or the eye of a device that takes one, asks for the password: a login goes to
+    // whoever is there. For SNMPv2c, VRFs keep the community strings that they have.
+    string login_id = 3;
+  }
+
+  message User {
+    string name = 1;
+    // md5, sha1, sha224, sha256, sha384 or sha512. Empty means sha256.
+    string auth_protocol = 2;
+    // At least 8 characters, like the other one.
+    string auth_passphrase = 3 [debug_redact = true];
+    // none, des, aes128, aes192, aes256, aes192-cisco or aes256-cisco. No standard says how to
+    // make the longer keys: the ones that end in cisco are what most devices do. Empty means
+    // aes128, so that nobody leaves out the encryption by accident.
+    string priv_protocol = 4;
+    // Not used for none.
+    string priv_passphrase = 5 [debug_redact = true];
+  }
+
+  message Community {
+    string community = 1 [debug_redact = true];
+    // The community strings that a router ties to VRFs, by the VRF's name in the settings. One
+    // that isn't here is read with the community above, with @ and the context after it.
+    map<string, string> by_vrf = 2 [debug_redact = true];
+  }
+}
+
+message InfrastructureDevice {
+  string infrastructure_device_id = 1;
+  InfrastructureSettings settings = 2;
+  Named site = 3;
+  Named address_space = 4;
+  // Unset if nobody polls it.
+  Named poller = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // Its page in the inventory. Empty until it has been read for the first time.
+  string device_id = 7;
+
+  // What may be shown of the credentials. Unset if there are none, and then it isn't read.
+  Access access = 8;
+  // What isn't wrong and still ought to be better, such as that SNMPv2c isn't encrypted. One
+  // line each.
+  repeated string warnings = 9;
+
+  InfrastructureState state = 10;
+  // Why it's in this state, if there's something to say. One line.
+  string message = 11;
+  // How each method does, as the eye said last. Neither range, interface nor device is set.
+  repeated EyeStatus.Collector collectors = 12;
+
+  // The MAC addresses that it lists as its interfaces' although they're somebody else's. It isn't
+  // believed.
+  repeated ClaimedMac claimed = 13;
+  // The ones that it lists, that nobody else has seen anywhere, and that are from another maker than its
+  // other ones. Nothing speaks against those, but whoever has one doesn't show up as a device.
+  repeated ClaimedMac unseen = 14;
+  // Since when it's out of service. Unset if it's in use.
+  google.protobuf.Timestamp out_of_service_at = 15;
+  // It has answered over SNMPv3, with a signature. With SNMPv2c, its community string could be read on the way.
+  bool answered_v3 = 16;
+  // The approved MAC addresses for this device's SNMPv2c community string (up to 8). Empty if none approved yet.
+  repeated string approved_macs = 17;
+  // The uncontested IPv4 MAC address currently seen at this device's IP in its address space, if any.
+  string current_mac = 18;
+  // True only when an unapproved or different MAC address is why the device isn't read right now.
+  bool mac_mismatch = 19;
+  // Since when it's read by nobody, because other hardware answers at its address, or it isn't clear whether it's still the
+  // same. message says which. It goes on by itself once it's found, so there's no eye to choose. An update that names one is
+  // FAILED_PRECONDITION, unless it also says at which address the device is now.
+  google.protobuf.Timestamp displaced_at = 25;
+
+  message ClaimedMac {
+    string interface = 1;
+    string mac = 2;
+    // Whose it is. Unset for unseen ones.
+    Named device = 3;
+    // What's odd about it, in a sentence.
+    string reason = 4;
+  }
+
+  message Access {
+    // v3 or v2c.
+    string version = 1;
+    // The rest is only for v3.
+    string username = 2;
+    string auth_protocol = 3;
+    string priv_protocol = 4;
+    // For v2c: the VRFs that have a community string of their own.
+    repeated string vrfs = 5;
+    // The login that it takes. Unset if it has credentials of its own.
+    Named login = 6;
+  }
+}
+
+enum InfrastructureState {
+  INFRASTRUCTURE_STATE_UNSPECIFIED = 0;
+  // Nobody polls it.
+  INFRASTRUCTURE_STATE_OFF = 1;
+  // Its eye hasn't said anything about it yet, or isn't there to do so.
+  INFRASTRUCTURE_STATE_WAITING = 2;
+  INFRASTRUCTURE_STATE_OK = 3;
+  // It's read, and something is missing.
+  INFRASTRUCTURE_STATE_WARNING = 4;
+  // It can't be read, or not all of it.
+  INFRASTRUCTURE_STATE_ERROR = 5;
+  // Its address is excluded, so it's left alone.
+  INFRASTRUCTURE_STATE_EXCLUDED = 6;
+}
+
+message ListInfrastructureDevicesRequest {
+  // Only those that are out of service, the last one first. Otherwise only those that aren't.
+  bool out_of_service = 1;
+}
+
+message ListInfrastructureDevicesResponse {
+  repeated InfrastructureDevice devices = 1;
+}
+
+message TakeInfrastructureDeviceOutOfServiceRequest {
+  string infrastructure_device_id = 1;
+}
+
+message TakeInfrastructureDeviceOutOfServiceResponse {
+  InfrastructureDevice device = 1;
+}
+
+message BringInfrastructureDeviceBackRequest {
+  string infrastructure_device_id = 1;
+  // The eye that reads it from now on. Empty means the one that did before, or nobody if nobody did.
+  string poller_eye_id = 2;
+}
+
+message BringInfrastructureDeviceBackResponse {
+  InfrastructureDevice device = 1;
+}
+
+message ApproveInfrastructureMacRequest {
+  string infrastructure_device_id = 1;
+  // The MAC address to approve (e.g. "00:00:5e:00:53:02").
+  string mac = 2;
+}
+
+message ApproveInfrastructureMacResponse {
+  InfrastructureDevice device = 1;
+}
+
+message RemoveInfrastructureMacRequest {
+  string infrastructure_device_id = 1;
+  string mac = 2;
+}
+
+message RemoveInfrastructureMacResponse {
+  InfrastructureDevice device = 1;
+}
+
+message CreateInfrastructureDeviceRequest {
+  InfrastructureSettings settings = 1;
+  // Required.
+  SnmpAccess access = 2;
+}
+
+message CreateInfrastructureDeviceResponse {
+  InfrastructureDevice device = 1;
+}
+
+message UpdateInfrastructureDeviceRequest {
+  string infrastructure_device_id = 1;
+  InfrastructureSettings settings = 2;
+  // Unset to keep what's there. Unless the device takes a login, it has to be entered again when the address,
+  // its address space or the port changes: otherwise, whoever can change those could have the credentials sent to a
+  // device of their own. The address space can also change because the site's has, if it isn't set.
+  SnmpAccess access = 3;
+}
+
+message UpdateInfrastructureDeviceResponse {
+  InfrastructureDevice device = 1;
+}
+
+message DeleteInfrastructureDeviceRequest {
+  string infrastructure_device_id = 1;
+}
+
+message DeleteInfrastructureDeviceResponse {}
+
+message TestInfrastructureDeviceRequest {
+  string infrastructure_device_id = 1;
+}
+
+message TestInfrastructureDeviceResponse {
+  // Unset if the device can be read. The rest is only set then.
+  Problem problem = 1;
+  // What the device says it is.
+  System system = 2;
+  // What it's read as: standard, cisco-ios or extreme-exos.
+  string profile = 3;
+  // One for each method, and one more for each VRF.
+  repeated Check checks = 4;
+
+  message Problem {
+    // no_answer, credentials, or other. A device that doesn't know a community string says
+    // nothing at all, so with SNMPv2c, wrong credentials are no_answer too.
+    string kind = 1;
+    // What's wrong and what to do about it, in one line.
+    string message = 2;
+  }
+
+  message System {
+    string name = 1;
+    string description = 2;
+    // Such as 1.3.6.1.4.1.32473.1.
+    string object_id = 3;
+    string location = 4;
+    string contact = 5;
+  }
+
+  message Check {
+    // Such as snmp_fdb.
+    string method = 1;
+    // Empty for the global routing table.
+    string vrf = 2;
+    // ok, empty, missing, failed or skipped. Many devices don't have all tables, so missing is
+    // only worth a look if the message says something that shouldn't be so.
+    string state = 3;
+    string message = 4;
+  }
+}
+
+message PollInfrastructureDeviceRequest {
+  string infrastructure_device_id = 1;
+}
+
+message PollInfrastructureDeviceResponse {
+  uint32 started = 1;
+  uint32 already_running = 2;
+}
+
+// InfrastructureSuggestion is a device that could be added. All of the text is what it says about
+// itself, and anyone on the network can say anything.
+message InfrastructureSuggestion {
+  string name = 1;
+  string description = 2;
+  // bridge for a switch, router, wlan_access_point, and whatever else it says it does.
+  repeated string capabilities = 3;
+  // Empty if it didn't say.
+  string mac = 4;
+  // Where it says that it's managed, without those that are excluded.
+  repeated string addresses = 5;
+  // What to fill in to add it. The address, its address space and the eye are from the same sighting,
+  // because the credentials will go there. The credentials are missing, and so is the address if it
+  // didn't give any, or if it isn't clear in which address space it is.
+  InfrastructureSettings settings = 6;
+  // Who has heard it, the newest first.
+  repeated Sighting heard = 7;
+  google.protobuf.Timestamp last_seen = 8;
+  // For dismissing it and for taking that back. It can change when more is known of the device, so
+  // it's only good for as long as the list is.
+  string suggestion_id = 9;
+  // Unset unless it was dismissed.
+  google.protobuf.Timestamp dismissed_at = 10;
+
+  message Sighting {
+    // One of these is set: a device that's read, or an eye.
+    Named device = 1;
+    Named eye = 2;
+    // The port that it was heard on, or the eye's interface.
+    string port = 3;
+    // lldp or cdp.
+    string protocol = 4;
+  }
+}
+
+message ListInfrastructureSuggestionsRequest {}
+
+message ListInfrastructureSuggestionsResponse {
+  repeated InfrastructureSuggestion suggestions = 1;
+  // Those that somebody has dismissed, as long as they're heard.
+  repeated InfrastructureSuggestion dismissed = 2;
+}
+
+message DismissInfrastructureSuggestionRequest {
+  string suggestion_id = 1;
+}
+
+message DismissInfrastructureSuggestionResponse {}
+
+message RestoreInfrastructureSuggestionRequest {
+  string suggestion_id = 1;
+}
+
+message RestoreInfrastructureSuggestionResponse {}
+
+// SnmpLogin is what several devices are read with. Its secrets can be set, and never read back.
+message SnmpLogin {
+  string login_id = 1;
+  string name = 2;
+  // What may be shown of it. Neither vrfs nor login is set.
+  InfrastructureDevice.Access access = 3;
+  // As in InfrastructureDevice.
+  repeated string warnings = 4;
+  // Who takes it, by name.
+  repeated Device devices = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // When its secrets or protocols were last changed.
+  google.protobuf.Timestamp entered_at = 7;
+
+  // Device is where the login goes.
+  message Device {
+    string infrastructure_device_id = 1;
+    string name = 2;
+    string address = 3;
+    Named address_space = 4;
+    // Unset if nobody reads it.
+    Named poller = 5;
+    // The smallest range of its address space that its address is in, such as 192.0.2.0/24. Empty if there's
+    // none.
+    string network = 6;
+  }
+}
+
+message ListSnmpLoginsRequest {}
+
+message ListSnmpLoginsResponse {
+  repeated SnmpLogin logins = 1;
+  // Devices that could share one, the most first. It's empty if the server can't open what it keeps.
+  repeated Same same = 2;
+
+  message Same {
+    // They have credentials of their own, and all of them the same.
+    repeated SnmpLogin.Device devices = 1;
+    InfrastructureDevice.Access access = 2;
+    // The login that has the same credentials, if there's one. Without one, there are at least two devices.
+    Named login = 3;
+  }
+}
+
+message CreateSnmpLoginRequest {
+  string name = 1;
+  // Required, and neither a login nor with community strings for VRFs.
+  SnmpAccess access = 2;
+}
+
+message CreateSnmpLoginResponse {
+  SnmpLogin login = 1;
+}
+
+message UpdateSnmpLoginRequest {
+  string login_id = 1;
+  string name = 2;
+  // Unset to keep what's there.
+  SnmpAccess access = 3;
+  // As in ReadGearRequest. Without it, a passphrase under 16 characters is INVALID_ARGUMENT for a login that goes to new
+  // gear by itself, because a management network takes it that reads by itself.
+  bool short_passphrases_accepted = 4;
+}
+
+message UpdateSnmpLoginResponse {
+  SnmpLogin login = 1;
+}
+
+message DeleteSnmpLoginRequest {
+  string login_id = 1;
+}
+
+message DeleteSnmpLoginResponse {}
+
+message PutSnmpLoginsTogetherRequest {
+  repeated string infrastructure_device_ids = 1;
+  oneof into {
+    // The name of a new login.
+    string name = 2;
+    // One that's there, and has the same credentials.
+    string login_id = 3;
+  }
+}
+
+message PutSnmpLoginsTogetherResponse {
+  SnmpLogin login = 1;
+}

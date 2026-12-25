@@ -1,0 +1,20 @@
+# The soak of a real eye, for the nightly run. It needs the test database, like tier 2, and
+# takes 5 minutes, or as long as PANOPTES_SOAK says. The samples and the eye's log go to
+# PANOPTES_SOAK_DIR.
+version: "3"
+
+tasks:
+  soak:
+    desc: Run an eye for 5 minutes while its network, its config and the bus keep changing
+    cmds:
+      - go test -count=1 -tags integration,netns -timeout 0 -run '^TestSoakAnEye$' ./cmd/panoptes-eye
+
+  drain:
+    desc: Measure how fast an eye's outbox drains; internal/eye/drain_integration_test.go has the settings
+    cmds:
+      - go test -count=1 -v -tags integration -timeout 0 -run '^TestMeasureDrain$' ./internal/eye
+
+  slow:
+    desc: Measure how an eye's outbox drains over a slow line; internal/eye/slow_netns_test.go has the settings
+    cmds:
+      - go test -count=1 -v -tags integration,netns -timeout 0 -run '^TestMeasureSlowLine$' ./internal/eye

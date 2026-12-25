@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/envelope/v1/dhcp.proto";
+import "panoptes/envelope/v1/link.proto";
+import "panoptes/envelope/v1/mdns.proto";
+import "panoptes/envelope/v1/netbios.proto";
+import "panoptes/envelope/v1/network.proto";
+import "panoptes/envelope/v1/ssdp.proto";
+
+// PassiveEvent is one thing an eye heard on an interface. Answers to the eye's own light
+// queries (mDNS, SSDP and NetBIOS) arrive the same way and look the same.
+//
+// Events don't belong to a run, so nothing follows from an event that didn't come.
+//
+// An event says what was in the packet. It doesn't say the packet was honest, or that the
+// sender is the device the packet is about.
+message PassiveEvent {
+  PassiveProtocol protocol = 1;
+  // Where it was heard. Always set.
+  EyeInterface interface = 2;
+  // When it was heard, by the eye's clock. Always set.
+  google.protobuf.Timestamp observed_at = 3;
+  // Who sent the packet. Unset only when the event isn't about a packet: MdnsUnanswered.
+  PacketSource source = 4;
+
+  // The event for protocol: the field's number is 100 + the protocol's number.
+  oneof event {
+    ArpEvent arp = 101;
+    DhcpEvent dhcp = 102;
+    Dhcpv6Event dhcpv6 = 103;
+    MdnsEvent mdns = 104;
+    SsdpEvent ssdp = 105;
+    NetbiosEvent netbios = 106;
+    NdpEvent ndp = 107;
+    LldpEvent lldp = 108;
+    CdpEvent cdp = 109;
+  }
+}
+
+enum PassiveProtocol {
+  PASSIVE_PROTOCOL_UNSPECIFIED = 0;
+  PASSIVE_PROTOCOL_ARP = 1;
+  PASSIVE_PROTOCOL_DHCP = 2;
+  PASSIVE_PROTOCOL_DHCPV6 = 3;
+  // mDNS, including DNS-SD service discovery.
+  PASSIVE_PROTOCOL_MDNS = 4;
+  // SSDP, the discovery part of UPnP.
+  PASSIVE_PROTOCOL_SSDP = 5;
+  // The NetBIOS name service.
+  PASSIVE_PROTOCOL_NETBIOS = 6;
+  // ICMPv6 neighbor discovery: router advertisements, and neighbor solicitations and
+  // advertisements.
+  PASSIVE_PROTOCOL_NDP = 7;
+  PASSIVE_PROTOCOL_LLDP = 8;
+  PASSIVE_PROTOCOL_CDP = 9;
+}
+
+// PacketSource is the sender in the packet's own headers. A DHCP relay, an mDNS reflector or
+// a router puts itself here, so this isn't always the device the event is about.
+message PacketSource {
+  // From the Ethernet header.
+  bytes mac = 1;
+  // From the IP header. A host with no address yet sends 0.0.0.0 or ::, and that's reported
+  // as it is. Unset for ARP, LLDP and CDP, which have no IP header.
+  optional bytes ip = 2;
+}
+
+// ArpEvent is an ARP packet. Its addresses are the ones in the ARP payload.
+message ArpEvent {
+  ArpOperation operation = 1;
+  // The sender claims this pair. If sender_ip is 0.0.0.0, the packet is a probe that asks
+  // whether target_ip is taken, and it claims nothing. If sender_ip equals target_ip, it's
+  // an announcement.
+  bytes sender_mac = 2;
+  bytes sender_ip = 3;
+  // In a request this has no meaning, and is usually zero.
+  bytes target_mac = 4;
+  bytes target_ip = 5;
+}
+
+// The numbers are ARP's.
+enum ArpOperation {
+  ARP_OPERATION_UNSPECIFIED = 0;
+  ARP_OPERATION_REQUEST = 1;
+  ARP_OPERATION_REPLY = 2;
+}
+
+// NdpEvent is an ICMPv6 neighbor discovery message. The eye drops any whose hop limit isn't
+// 255, because those were sent from outside the link.
+message NdpEvent {
+  oneof message {
+    NdpRouterAdvertisement router_advertisement = 1;
+    NdpNeighborSolicitation neighbor_solicitation = 2;
+    NdpNeighborAdvertisement neighbor_advertisement = 3;
+  }
+}
+
+message NdpRouterAdvertisement {
+  // How long the sender may be used as a default router. 0 means it's not one.
+  uint32 router_lifetime_seconds = 1;
+  // Hosts should get their addresses from DHCPv6.
+  bool managed = 2;
+  // Hosts should get other settings from DHCPv6.
+  bool other_config = 3;
+  // The source link-layer address option.
+  optional bytes source_link_mac = 4;
+  optional uint32 mtu = 5;
+  repeated NdpPrefix prefixes = 6;
+  // From the recursive DNS server option.
+  repeated bytes dns_server_ips = 7;
+}
+
+message NdpPrefix {
+  // Always set.
+  IpPrefix prefix = 1;
+  // Addresses in the prefix are on this link.
+  bool on_link = 2;
+  // Hosts may make themselves an address in it.
+  bool autonomous = 3;
+  // 4294967295 means forever, for both lifetimes.
+  uint32 valid_lifetime_seconds = 4;
+  uint32 preferred_lifetime_seconds = 5;
+}
+
+// NdpNeighborSolicitation asks for the MAC address of target_ip.
+//
+// When PassiveEvent.source has the IP address ::, the sender is checking that nobody else
+// has target_ip before it takes it. It doesn't have the address yet, and it claims nothing.
+message NdpNeighborSolicitation {
+  bytes target_ip = 1;
+  // The source link-layer address option. With the source's IP address, it's the pair that
+  // the sender claims.
+  optional bytes source_link_mac = 2;
+}
+
+// NdpNeighborAdvertisement claims that target_ip is at target_link_mac.
+message NdpNeighborAdvertisement {
+  bytes target_ip = 1;
+  // The target link-layer address option. An answer to a unicast solicitation can leave it
+  // out.
+  optional bytes target_link_mac = 2;
+  // The sender is a router.
+  bool router = 3;
+  // It answers a solicitation, rather than announcing a change.
+  bool solicited = 4;
+  // It should replace what others have cached. A proxy leaves this false.
+  bool override = 5;
+}
+
+// LldpEvent is an LLDP frame.
+message LldpEvent {
+  // How long the information is good for. 0 means the port is going away, and then the
+  // system has only its two IDs.
+  uint32 ttl_seconds = 1;
+  // Always set.
+  LldpSystem system = 2;
+}
+
+// CdpEvent is a CDP frame.
+message CdpEvent {
+  // How long the information is good for.
+  uint32 ttl_seconds = 1;
+  // Always set.
+  CdpSystem system = 2;
+}

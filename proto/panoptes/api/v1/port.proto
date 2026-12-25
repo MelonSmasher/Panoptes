@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/device.proto";
+import "panoptes/api/v1/search.proto";
+
+// PortService is about the ports of all switches that are read: which are free, what's written on them,
+// and who was there. Only those count where a cable goes in, and that the switch lists now.
+//
+// GET /api/v1/export/ports has the same list as a file, with the same filters in the URL by their names
+// here, mismatches several times if need be, and format: csv or json. SearchResponse.export_limit says
+// where it stops.
+service PortService {
+  // ListPorts is INVALID_ARGUMENT if a filter makes no sense, and NOT_FOUND if there's no such site or
+  // switch.
+  rpc ListPorts(ListPortsRequest) returns (ListPortsResponse);
+  // ListPortHosts returns who is on a port, and who was, the newest first. For the member of a LAG, it's
+  // about the LAG.
+  rpc ListPortHosts(ListPortHostsRequest) returns (ListPortHostsResponse);
+  // ListPortChanges returns when a port went up and down, the newest first, for up to two years.
+  rpc ListPortChanges(ListPortChangesRequest) returns (ListPortChangesResponse);
+}
+
+// A port has to fit all of the filters that are set.
+message ListPortsRequest {
+  string site_id = 1;
+  // The switch, by its ID as a device.
+  string device_id = 2;
+  // A part of the port's name, of its description, or of what an administrator wrote on it. Upper and
+  // lower case are the same.
+  string text = 3;
+  PortState state = 4;
+  // Only ports that are down, that nobody has switched off, and that have been down for at least so many
+  // days. Those that have been down the longest come first.
+  uint32 free_days = 5;
+  // Those that carry a VLAN, tagged or not. The member of a LAG carries what the LAG does.
+  uint32 vlan = 6;
+  // A part of the name or the MAC address of who announces itself there.
+  string neighbor = 7;
+  // Those where the two ends of the cable don't agree on any of these. Both ends have to be ports of
+  // switches that are read.
+  repeated PortMismatch mismatches = 8;
+  // Up to 500. 0 means 100.
+  uint32 page_size = 9;
+  // From the response before, for more. Empty for the start.
+  string cursor = 10;
+}
+
+enum PortState {
+  PORT_STATE_UNSPECIFIED = 0;
+  PORT_STATE_UP = 1;
+  // It's switched on, and there's nothing.
+  PORT_STATE_DOWN = 2;
+  PORT_STATE_SWITCHED_OFF = 3;
+}
+
+enum PortMismatch {
+  PORT_MISMATCH_UNSPECIFIED = 0;
+  // They carry other VLANs, or not the same one untagged.
+  PORT_MISMATCH_VLAN = 1;
+  PORT_MISMATCH_SPEED = 2;
+  // One is full and the other half.
+  PORT_MISMATCH_DUPLEX = 3;
+}
+
+message ListPortsResponse {
+  // By switch, and in the order that the switch has them in.
+  repeated ListedPort ports = 1;
+  // Asks for more. Empty if there are none.
+  string next_cursor = 2;
+  // How many there are in all.
+  uint32 total = 3;
+  // How many of them there would be in each state if the request didn't ask for one. A port whose state
+  // isn't known is in none of them.
+  uint32 up = 4;
+  uint32 down = 5;
+  uint32 switched_off = 6;
+  // If free_days is set: how many others are down, and haven't been watched for long enough to tell.
+  uint32 unsure = 7;
+}
+
+message ListedPort {
+  Named switch = 1;
+  Named site = 2;
+  // As in GetSwitch, without what's attached.
+  GetSwitchResponse.Port port = 3;
+  PortState state = 4;
+  // When it was first read. Nothing is known from before, unless link_since has it.
+  google.protobuf.Timestamp watched_since = 5;
+  // A query for what's on it now. Empty if there can be none.
+  string query = 6;
+  // The other end of its cable, if that's a port of a switch that's read. If there are several, it's none.
+  OtherEnd other_end = 7;
+  // What the two ends don't agree on.
+  repeated PortMismatch mismatches = 8;
+  // Who was there last, or still is. Unset if nobody ever was, as far as it's known.
+  PortHost last_host = 9;
+
+  message OtherEnd {
+    PortRef port = 1;
+    string status = 2;
+    uint64 speed_bps = 3;
+    string duplex = 4;
+    repeated uint32 tagged_vlans = 5;
+    repeated uint32 untagged_vlans = 6;
+  }
+}
+
+// PortHost is somebody on a port.
+message PortHost {
+  // Whose MAC address it is now. The name is its address if it has none. Empty if it isn't in the
+  // inventory any more.
+  Named device = 1;
+  string mac = 2;
+  optional uint32 vlan = 3;
+  google.protobuf.Timestamp from = 4;
+  // Unset if it hasn't turned up anywhere else since.
+  google.protobuf.Timestamp to = 5;
+  google.protobuf.Timestamp last_seen_at = 6;
+  // It was there the last time that anyone looked.
+  bool current = 7;
+}
+
+message ListPortHostsRequest {
+  // The switch, by its ID as a device.
+  string device_id = 1;
+  string port = 2;
+  // From the response before, for older ones. Empty for the newest.
+  string cursor = 3;
+}
+
+message ListPortHostsResponse {
+  repeated PortHost hosts = 1;
+  string next_cursor = 2;
+}
+
+message ListPortChangesRequest {
+  // The switch, by its ID as a device.
+  string device_id = 1;
+  string port = 2;
+  // From the response before, for older ones. Empty for the newest.
+  string cursor = 3;
+}
+
+message ListPortChangesResponse {
+  repeated PortChange changes = 1;
+  string next_cursor = 2;
+  // How many more there were, all in all, that weren't kept. A port that comes and goes all the time
+  // keeps its newest 500 of a month.
+  uint32 left_out = 3;
+}
+
+message PortChange {
+  What what = 1;
+  // When that was.
+  Since since = 2;
+
+  enum What {
+    WHAT_UNSPECIFIED = 0;
+    WHAT_UP = 1;
+    // After another one, it was up for a moment in between, and nobody saw it.
+    WHAT_DOWN = 2;
+    WHAT_SWITCHED_ON = 3;
+    WHAT_SWITCHED_OFF = 4;
+  }
+}

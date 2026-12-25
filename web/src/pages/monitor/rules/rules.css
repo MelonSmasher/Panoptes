@@ -1,0 +1,78 @@
+.preview {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.preview--stale {
+  opacity: 0.6;
+}
+
+.preview__ignore {
+  text-align: right;
+}
+
+.preview__ignore .button,
+.ignored .button {
+  min-height: 1.75rem;
+  padding: 0 0.6rem;
+}
+
+/* Its word lines up with the heading of the column. */
+.preview__ignore .button {
+  margin-inline: -0.6rem;
+}
+
+.ignored .field__with .button {
+  min-height: 2.5rem;
+}
+
+.ignored {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ignored legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
+  font-weight: var(--strong);
+}
+
+.ignored ul {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ignored li {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) auto;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+}
+
+.ignored li .input {
+  min-height: 2rem;
+  padding-block: 0.2rem;
+}
+
+.ignored__place {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 43.75rem) {
+  .preview__ignore {
+    text-align: left;
+  }
+
+  .ignored li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ignored li .input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

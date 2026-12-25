@@ -1,0 +1,226 @@
+// What the pages know about switches, and about where devices are plugged in.
+
+import type { Named } from "./types";
+
+/** A port of a switch, whose ID is the one that it has as a device. */
+export interface PortRef {
+  device: Named;
+  port: string;
+}
+
+/** A switch port that a device was on, in one VLAN. */
+export interface Location {
+  at: PortRef;
+  vlan?: number;
+  /** The switch's name for the VLAN. Empty if it has none. */
+  vlanName: string;
+  mac: string;
+  from: Date;
+  /** Not set for where it is, or was when it was last seen. */
+  to?: Date;
+  lastSeen: Date;
+  /** It was there the last time that the switch was read. */
+  current: boolean;
+  neighbors: Neighbor[];
+  behind?: Behind;
+  /** Several announce themselves on the port, an access point among them. So nobody knows what it's connected through. */
+  several?: boolean;
+  /** The port is one of an access point, which has the device in its own table. */
+  onAccessPoint?: boolean;
+  /** That port is a radio. If it's not set, that says nothing. */
+  onRadio?: boolean;
+  /** What somebody calls the Wi-Fi of its VLAN, if there's an access point on the port. */
+  wifiNames?: string[];
+}
+
+/** What a device is connected through: an access point, mostly, or another device that's read. */
+export interface Behind {
+  /** The ID is empty for an access point that isn't in the inventory. */
+  device: Named;
+  /** What kind of device that is. Not set if nobody knows. */
+  type?: string;
+  /** It's read, and has never told who's connected to it. */
+  silent: boolean;
+  accessPoint?: boolean;
+  /** Nobody reads it. */
+  notRead?: boolean;
+  /** Other access points on the same port. The device can be connected to any of them. */
+  others?: Named[];
+}
+
+/** Who's connected through an access point, by what the switches say, or the access point itself. */
+export interface Connected {
+  places: ConnectedPlace[];
+  /** The server stops after a few hundred, and the counts have all of them. */
+  now: ConnectedDevice[];
+  nowCount: number;
+  /** Who was there in the last seven days, and isn't now. */
+  lately: ConnectedDevice[];
+  latelyCount: number;
+}
+
+export interface ConnectedPlace {
+  at: PortRef;
+  /** When the switch was last asked. Not set if it never was. */
+  read?: Date;
+  /** It's a port of the access point itself. */
+  own: boolean;
+  others: Named[];
+}
+
+export interface ConnectedDevice {
+  /** The ID is empty if it isn't in the inventory yet. */
+  device: Named;
+  mac: string;
+  vlan?: number;
+  vlanName: string;
+  at: PortRef;
+  onRadio: boolean;
+  /** As in Location. */
+  wifiNames?: string[];
+  since: Date;
+  lastSeen: Date;
+  /** Where it is now, for one that left. Not set if nobody has seen it since. */
+  nowAt?: PortRef;
+  nowBehind?: Behind;
+}
+
+/** A machine that announces itself on a port, in its own words. */
+export interface Neighbor {
+  protocol: string;
+  name: string;
+  description: string;
+  capabilities: string[];
+  /** The port at its end. */
+  port: string;
+  mac: string;
+  ips: string[];
+  /** Set if it's a switch that's read too. The port is empty if it's not known which one it is. */
+  device?: PortRef;
+  /** The device that it is, if that isn't one that's read: its MAC is on the port as well. */
+  known?: Named;
+  /** What it adds over LLDP-MED, as telephones, access points and docks do. */
+  med?: Med;
+}
+
+/** Any of it can be empty. */
+export interface Med {
+  /** It says that people talk with it. Many say no more than that. */
+  phone?: boolean;
+  /** The device that's known has this as its own facts. If not, it can be a dock's word, and the device is the laptop on it. */
+  itsOwn?: boolean;
+  maker: string;
+  model: string;
+  hardware: string;
+  /** What starts it, for many telephones. The software is what they run. */
+  firmware: string;
+  software: string;
+  serial: string;
+  /** What its owner calls it. */
+  asset: string;
+}
+
+export interface SwitchPorts {
+  name: string;
+  description: string;
+  location: string;
+  contact: string;
+  /** When the ports and what's plugged in were read. Not set if they never were. */
+  portsRead?: Date;
+  hostsRead?: Date;
+  /** In the order that the device has them in. */
+  ports: SwitchPort[];
+  vlans: { id: number; name: string }[];
+}
+
+export interface SwitchPort {
+  name: string;
+  description: string;
+  /** What an administrator wrote on it. */
+  alias: string;
+  /** A cable goes in here. The others are LAGs, VLAN interfaces and the like. */
+  physical: boolean;
+  /** The LAG that it's part of. Empty if it's none. */
+  lag: string;
+  /** Whether it's meant to work, and whether it does: up, down or something rarer. Empty if it isn't said. */
+  admin: string;
+  status: string;
+  bitsPerSecond: number;
+  /** The VLAN of untagged frames. */
+  pvid?: number;
+  tagged: number[];
+  untagged: number[];
+  /** Hosts are plugged in at an edge port. Behind an uplink, there's another switch. */
+  role?: "edge" | "uplink";
+  /** Why it has that role: override, neighbor, address or waiting. */
+  roleReason: string;
+  leadsTo?: Named;
+  neighbors: Neighbor[];
+  /** What's plugged in there now comes first. The server stops after a few. */
+  attached: Attached[];
+  attachedCount: number;
+}
+
+export interface Attached {
+  /** The ID is empty if it isn't in the inventory yet. */
+  device: Named;
+  mac: string;
+  vlan?: number;
+  current: boolean;
+  lastSeen: Date;
+}
+
+/** A device that's on another port or in another VLAN than before. */
+export interface Move {
+  /** Not set for a port that's new to it. */
+  from?: PortRef;
+  fromVlan?: number;
+  to?: PortRef;
+  toVlan?: number;
+  /** It most likely went from one access point to another. If both are the same one, that was plugged in elsewhere. */
+  roamed: boolean;
+  /** The access points on the two ports back then. The ID is empty if it isn't in the inventory. */
+  fromPoint?: Named;
+  toPoint?: Named;
+}
+
+/** Which waiting addresses to ask for. All of them without either. */
+export interface WaitingFilter {
+  rangeId?: string;
+  /** The router's ID as a device. It has to be one that's read. */
+  deviceId?: string;
+}
+
+/**
+ * Addresses behind routers where somebody answers, and only the router's ARP cache would say who.
+ * They become devices once it has been read again.
+ */
+export interface Waiting {
+  /** Can be more than are listed. */
+  total: number;
+  /** Only those that have any. */
+  ranges: { id: string; count: number; routers: Named[] }[];
+  routers: WaitingRouter[];
+  /** Those that have waited longest come first. */
+  addresses: WaitingAddress[];
+}
+
+export interface WaitingRouter {
+  router: Named;
+  /** Its ID in the settings. */
+  switchId: string;
+  count: number;
+  /** When its ARP cache was last read in full. Not set if it never was. */
+  lastRead?: Date;
+}
+
+export interface WaitingAddress {
+  ip: string;
+  space: Named;
+  since: Date;
+  lastAnswered?: Date;
+  /** It becomes a device without a MAC address then, if nobody has said who it is. */
+  until: Date;
+  /** Can be empty for a moment. */
+  routers: Named[];
+}

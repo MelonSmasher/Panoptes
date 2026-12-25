@@ -1,0 +1,20 @@
+.works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+}
+
+.works a {
+  font: 600 0.9375rem / 1.75rem var(--sans);
+}
+
+@media (max-width: 43.75rem) {
+  .works {
+    gap: 0 var(--space-5);
+  }
+
+  .works a {
+    display: inline-block;
+    line-height: 2.75rem;
+  }
+}

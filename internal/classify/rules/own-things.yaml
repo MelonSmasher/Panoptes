@@ -1,0 +1,203 @@
+# Companies whose hardware addresses are only on what they sell themselves. Whoever makes chips, modules or network cards
+# for others isn't in here: Espressif, Texas Instruments, Intel and Realtek say nothing about who made a device.
+- id: raspberry-pi-with-ssh
+  strength: certain
+  yields: true
+  why: Raspberry Pi's addresses are on its own boards. One that has SSH or names a system is a computer, and none of the small ones without a system.
+  if:
+    vendor: Raspberry Pi
+    service: {protocol: ssh}
+  says: {maker: Raspberry Pi, model: Raspberry Pi}
+  yes:
+    - {vendor: Raspberry Pi Foundation, services: [{port: 22, protocol: ssh, os: Debian}]}
+    - {vendor: Raspberry Pi (Trading) Ltd, services: [{port: 2222, protocol: ssh}]}
+  no:
+    - {vendor: Raspberry Pi (Trading) Ltd, services: [{port: 80, protocol: http}]}
+    - {vendor: Intel Corporate, services: [{port: 22, protocol: ssh, os: Raspbian}]}
+- id: raspberry-pi-with-a-system
+  strength: certain
+  yields: true
+  why: Raspberry Pi's addresses are on its own boards, and a program on this one names its system.
+  if:
+    vendor: Raspberry Pi
+    service: {os: [Linux, Debian, Raspbian, Ubuntu, Alpine, Fedora, Arch Linux, FreeBSD, NetBSD, OpenBSD, Windows]}
+  says: {maker: Raspberry Pi, model: Raspberry Pi}
+  yes:
+    - {vendor: Raspberry Pi (Trading) Ltd, services: [{port: 80, os: Raspbian}]}
+- id: raspberry-pi-with-linux-by-dhcp
+  strength: certain
+  yields: true
+  why: Raspberry Pi's addresses are on its own boards, and this one's DHCP client names its kernel.
+  if:
+    vendor: Raspberry Pi
+    dhcp: {class: "dhcpcd{_:*}:Linux-"}
+  says: {maker: Raspberry Pi, model: Raspberry Pi}
+  yes:
+    - {vendor: Raspberry Pi (Trading) Ltd, dhcp: {class: "dhcpcd-9.4.1:Linux-6.1.21-v8+:aarch64:BCM2835"}}
+- id: raspberry-pi-that-announces-a-computer
+  strength: certain
+  yields: true
+  why: Raspberry Pi's addresses are on its own boards, and only a computer announces these services.
+  if:
+    vendor: Raspberry Pi
+    mdns: {service: [_workstation._tcp, _sftp-ssh._tcp, _ssh._tcp, _smb._tcp]}
+  says: {maker: Raspberry Pi, model: Raspberry Pi}
+  yes:
+    - {vendor: Raspberry Pi (Trading) Ltd, mdns: [{service: _workstation._tcp, name: shelf}]}
+- id: raspberry-pi
+  strength: likely
+  yields: true
+  why: Raspberry Pi's addresses are on its own boards. That can be one of the small ones without a system, or a part of something else.
+  if:
+    vendor: Raspberry Pi
+  says: {maker: Raspberry Pi, model: Raspberry Pi}
+  yes:
+    - vendor: Raspberry Pi (Trading) Ltd
+- id: raspberry-pi-is-a-computer
+  type: general purpose
+  strength: likely
+  yields: true
+  why: Raspberry Pi's addresses are on its own boards, and only those with a system have SSH.
+  if:
+    vendor: Raspberry Pi
+    service: {protocol: ssh}
+  yes:
+    - {vendor: Raspberry Pi (Trading) Ltd, services: [{port: 22, protocol: ssh}]}
+  no:
+    - vendor: Raspberry Pi (Trading) Ltd
+- id: playstation
+  strength: certain
+  yields: true
+  why: What this company connects to a network is a PlayStation.
+  if:
+    vendor: [Sony Interactive Entertainment, Sony Computer Entertainment]
+  says: {maker: Sony, model: PlayStation}
+  yes:
+    - vendor: Sony Interactive Entertainment Inc.
+- id: hue-bridge-of-philips
+  strength: certain
+  why: The bridge for Philips' lamps names itself, and has an address of the company that makes it. Software that pretends to be one doesn't. Over UPnP it says Signify, which is that company, and not what's written on it.
+  if:
+    vendor: [Philips Lighting, Signify]
+    service: {text: IpBridge}
+  says: {maker: Philips, model: Hue Bridge}
+  yes:
+    - {vendor: Signify B.V., services: [{port: 1900, udp: true, protocol: upnp, data: "SERVER: Hue/1.0 UPnP/1.0 IpBridge/1.2.0"}]}
+  no:
+    - {vendor: Intel Corporate, services: [{port: 1900, udp: true, protocol: upnp, data: "SERVER: Hue/1.0 UPnP/1.0 IpBridge/1.2.0"}]}
+- id: maker-of-its-own-things
+  strength: certain
+  yields: true
+  why: This company's addresses are only on its own things.
+  if: {company: own}
+  says: {maker: $maker}
+  yes:
+    - vendor: Ubiquiti Inc
+    - vendor: Beijing Roborock Technology Co., Ltd.
+    - vendor: Robert Bosch GmbH AnP
+  no:
+    - vendor: Espressif Inc.
+    - vendor: Texas Instruments
+    - vendor: Samsung Electronics Co., Ltd. ARTIK
+    - vendor: Square D Company
+- id: maker-of-docks-too
+  strength: likely
+  yields: true
+  why: This company's addresses are on its own things, and on docks and network cards that work with any computer. It's only probably the maker unless something else speaks for it.
+  if: {company: docks}
+  says: {maker: $maker}
+  yes:
+    - vendor: Dell Inc.
+    - vendor: Hewlett Packard
+    - vendor: Apple, Inc.
+    - vendor: Framework Computer Inc.
+  no:
+    - vendor: Dell'Orto S.P.A.
+- id: maker-of-cards-too
+  strength: likely
+  yields: true
+  why: This company's addresses are on its own things, and on network cards or parts that it sells for others. It's only probably the maker unless something else speaks for it, and not at all on a computer.
+  if: {company: cards}
+  unless:
+    service: {title: [Unraid, OpenMediaVault, TrueNAS CORE]}
+  says: {maker: $maker}
+  yes:
+    - vendor: NETGEAR
+- id: maker-that-builds-for-others
+  strength: likely
+  yields: true
+  why: This company sells things under its own name, and builds some that others put their name on.
+  if: {company: parts}
+  says: {maker: $maker}
+  yes:
+    - vendor: TCL King Electrical Appliances (Huizhou) Co., Ltd
+- id: company-makes-camera
+  type: webcam
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: cameras."
+  if: {makes: webcam}
+  yes:
+    - vendor: "Swann communications P/L"
+- id: company-makes-television-or-speaker
+  type: media device
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: televisions, players and speakers."
+  if: {makes: media device}
+  yes:
+    - vendor: "Loewe Opta GmbH"
+- id: company-makes-printer
+  type: printer
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: printers."
+  if: {makes: printer}
+  yes:
+    - vendor: "Mimaki Engineering Co., Ltd."
+- id: company-makes-3d-printer
+  type: 3D printer
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: 3D printers."
+  if: {makes: 3D printer}
+  yes:
+    - vendor: "FlashForge"
+- id: company-makes-storage
+  type: storage-misc
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: storage."
+  if: {makes: storage-misc}
+  yes:
+    - vendor: "Thecus Technology Corp."
+- id: company-makes-desk-telephone
+  type: VoIP phone
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: desk telephones."
+  if: {makes: VoIP phone}
+  yes:
+    - vendor: "Fanvil Technology Co.,Ltd."
+- id: company-makes-power-device
+  type: power-device
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: UPSs, power strips and inverters."
+  if: {makes: power-device}
+  yes:
+    - vendor: "Growatt Technology Co.,Ltd"
+- id: company-makes-console
+  type: game console
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: consoles."
+  if: {makes: game console}
+  yes:
+    - vendor: "Ouya, Inc."
+- id: company-makes-thin-client
+  type: terminal
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: thin clients."
+  if: {makes: terminal}
+  yes:
+    - vendor: "NComputing"
+- id: company-makes-thing
+  type: specialized
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: things for one purpose."
+  if: {makes: specialized}
+  yes:
+    - vendor: "Sleep Number"

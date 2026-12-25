@@ -1,0 +1,38 @@
+264 devices of 28 types
+right:     253  95.8%
+unknown:    10  3.8%
+wrong:       1  0.4%
+precision: 99.6% of those that got a type
+
+type               devices right unknown wrong
+3D printer               1     1       0     0
+bridge                   5     5       0     0
+broadband router        10     9       1     0
+firewall                 9     9       0     0
+game console             8     8       0     0
+general purpose         30    28       2     0
+load balancer            4     4       0     0
+media device            24    22       2     0
+PBX                      4     4       0     0
+PDA                      5     5       0     0
+phone                   14    13       1     0
+power-device             7     7       0     0
+print server             3     3       0     0
+printer                 18    17       1     0
+proxy server             3     3       0     0
+remote management        8     8       0     0
+router                   8     8       0     0
+security-misc            4     3       1     0
+specialized             24    23       1     0
+storage-misc            10    10       0     0
+switch                  14    14       0     0
+telecom-misc             2     2       0     0
+terminal                 3     3       0     0
+terminal server          4     4       0     0
+VoIP adapter             4     4       0     0
+VoIP phone               9     9       0     0
+WAP                     15    15       0     0
+webcam                  14    12       1     1
+
+wrong:
+  webcam, cheap camera, nothing but its network chip's maker: specialized, because of embedded-chip (0.70)

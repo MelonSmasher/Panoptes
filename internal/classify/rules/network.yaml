@@ -1,0 +1,477 @@
+- id: neighbor-wap
+  type: WAP
+  strength: strong
+  over: [switch, router, bridge]
+  why: It tells its switch that it's an access point.
+  if:
+    lldp: {capability: wlan_access_point}
+  yes:
+    - lldp: {capabilities: [bridge, wlan_access_point]}
+- id: neighbor-switch
+  type: switch
+  strength: likely
+  why: It tells its neighbor that it bridges, and nothing else. Telephones and access points say more.
+  if:
+    lldp: {capability: [bridge, switch]}
+  unless:
+    lldp: {capability: [wlan_access_point, telephone, station_only]}
+  yes:
+    - lldp: {capabilities: [bridge]}
+  no:
+    - lldp: {capabilities: [bridge, telephone]}
+- id: neighbor-router
+  type: router
+  strength: likely
+  why: It tells its neighbor that it routes, and not that it bridges.
+  if:
+    lldp: {capability: router}
+  unless:
+    lldp: {capability: [bridge, switch, wlan_access_point, telephone, station_only]}
+  yes:
+    - lldp: {capabilities: [router]}
+  no:
+    - lldp: {capabilities: [bridge, router]}
+- id: switch-described
+  type: switch
+  strength: strong
+  why: The description says so, or names a line of switches or their operating system.
+  if:
+    lldp: {description: [switch, ProCurve, ProSafe, ExtremeXOS, NX-OS, C2960*, C3560*, C3750*, C9200*, C9300*, C9500*, "EX2*", "EX3*", "EX4*", USW-*, ICX*, CRS*, JetStream]}
+  unless:
+    lldp: {capability: [wlan_access_point, telephone]}
+  yes:
+    - lldp: {description: Example 24-port Smart Switch, capabilities: [bridge]}
+- id: snmp-switch-described
+  type: switch
+  strength: strong
+  why: As above, for one that's polled.
+  if:
+    snmp: {description: [switch, ProCurve, ProSafe, ExtremeXOS, NX-OS, C2960*, C3560*, C3750*, C9200*, C9300*, C9500*, "EX2*", "EX3*", "EX4*", Arista Networks EOS, ArubaOS-CX, ArubaOS-Switch, ICX*, Cumulus Linux, Dell Networking OS, USW-*, "US-8*", "US-16*", "US-24*", "US-48*", US-XG-*, EdgeSwitch]}
+  yes:
+    - snmp: {description: Example 48G PoE Switch}
+    - snmp: {description: "USW-Example-8, 1.2.3.4, Linux 3.9.8"}
+- id: forwards
+  type: switch
+  strength: likely
+  why: It has a forwarding table with other machines in it.
+  if:
+    does: forwards
+  yes:
+    - acts: forwards
+- id: numbered-ports
+  type: switch
+  strength: likely
+  why: Its ports are numbered like 0/3, which a computer's aren't, and it passes nothing between networks. Some switches don't tell what they've learned.
+  if:
+    does: ports
+  unless:
+    does: routes
+  yes:
+    - {snmp: {oid: 1.3.6.1.4.1.8072.3.2.10, description: "Linux floor-2 4.14.9 mips"}, acts: ports}
+  no:
+    - acts: [ports, routes]
+- id: radios
+  type: WAP
+  strength: strong
+  over: [switch, bridge]
+  why: Several of its interfaces are radios that are on. A computer has one at most.
+  if:
+    does: radios
+  unless:
+    does: routes
+  yes:
+    - acts: radios
+    - acts: [forwards, radios]
+  no:
+    - acts: [radios, routes]
+- id: radios-and-networks
+  type: broadband router
+  strength: strong
+  over: [router, switch, WAP]
+  why: It passes packets between networks, and is an access point as well. That's what routers for homes and small offices are.
+  if:
+    does: [radios, routes]
+  yes:
+    - acts: [radios, routes]
+- id: routes-only
+  type: router
+  strength: likely
+  why: It knows the neighbors on its networks, and has no forwarding table.
+  if:
+    does: routes
+  unless:
+    does: forwards
+  yes:
+    - acts: routes
+  no:
+    - acts: [forwards, routes]
+- id: default-gateway
+  type: router
+  strength: likely
+  yields: true
+  why: An eye's host sends it what's for other networks. Many kinds of devices can do that, so whatever says what it is knows better.
+  if:
+    does: gateway
+  yes:
+    - acts: gateway
+- id: router-described
+  type: router
+  strength: strong
+  why: The description says so, or names a line of routers or their operating system.
+  if:
+    snmp: {description: [router, ISR Software, ASR*, IOS XR, IOS-XR, CSR1000V, Versatile Routing Platform, VyOS]}
+  unless:
+    does: forwards
+  yes:
+    - snmp: {description: Example internet router}
+  no:
+    - {snmp: {description: Example Versatile Routing Platform}, acts: forwards}
+- id: neighbor-router-described
+  type: router
+  strength: strong
+  why: As above, as its neighbor hears it.
+  if:
+    lldp: {description: [router, ISR*, C1900*, C2900*, C3900*, C4300*, VyOS]}
+  unless:
+    lldp: {capability: [wlan_access_point, telephone, bridge]}
+  yes:
+    - lldp: {description: C2900 Software, capabilities: [router]}
+- id: switch-page
+  type: switch
+  strength: strong
+  over: [router]
+  why: Titles of the web pages of switches, by their product lines.
+  if:
+    service: {title: [switch, "GS1*", "GS3*", "GS7*", "GSM7*", "XGS*", "TL-SG*", "TL-SF*", "SG2*", "SG3*", SwOS, ProSafe, "DGS-*", "DES-*", EX2200, "Networking N*", ProCurve, OfficeConnect]}
+  unless:
+    vendor: Nintendo
+  yes:
+    - services: [{port: 80, title: Smart Switch Login}]
+    - services: [{port: 80, title: DGS-1210-28}]
+- id: router-system
+  type: router
+  strength: likely
+  why: Operating systems for routers.
+  if:
+    service: {os: [RouterOS, VyOS, EdgeOS]}
+  yes:
+    - services: [{port: 22, os: MikroTik RouterOS}]
+- id: router-page
+  type: router
+  strength: strong
+  why: What the web pages of routers are called.
+  if:
+    service: {title: [RouterOS, EdgeOS, EdgeRouter, Cradlepoint, VyOS, "IBR*", Peplink, Teltonika, webfig]}
+  yes:
+    - services: [{port: 80, title: RouterOS router configuration page}]
+- id: router-software
+  type: router
+  strength: likely
+  why: Banners of routers' software.
+  if:
+    service: {text: [MikroTik, Versatile Routing Platform, VyOS]}
+  yes:
+    - services: [{port: 21, protocol: ftp, data: 220 FTP server (MikroTik 7.1) ready}]
+- id: bgp
+  type: router
+  strength: likely
+  why: Whoever speaks BGP routes.
+  if:
+    service: {port: 179}
+  yes:
+    - services: [{port: 179}]
+- id: router-vendor
+  type: router
+  strength: hint
+  why: These companies mostly make routers.
+  if:
+    vendor: [Routerboard, Cradlepoint, Peplink, PEPWAVE, Teltonika, Sierra Wireless, Juniper Networks]
+  yes:
+    - vendor: Routerboard.com
+- id: internet-gateway
+  type: broadband router
+  strength: strong
+  over: [router]
+  why: UPnP's type for a router that opens ports on request, as those for homes do.
+  if:
+    upnp: {type: ["device:InternetGatewayDevice", "service:WANIPConnection", "device:WANDevice"]}
+  yes:
+    - upnp: [{type: "urn:schemas-upnp-org:device:InternetGatewayDevice:1"}]
+- id: home-router-page
+  type: broadband router
+  strength: strong
+  over: [router, WAP]
+  why: What the web pages of routers for homes are called.
+  if:
+    service: {title: ["FRITZ!Box", Speedport, LuCI, DD-WRT, FreshTomato, Tomato, AsusWRT, ASUS Login, "Archer *", ASUS Wireless Router, NETGEAR Router, "Linksys Smart Wi-Fi", Livebox, Vodafone Station, Touchstone Gateway, Xfinity, Home Hub, Residential Gateway, Modem, UniFi OS, Dream Machine, Broadband Router, Wireless Router, OpenWrt]}
+  yes:
+    - services: [{port: 80, title: Example Wireless Router}]
+- id: home-router-realm
+  type: broadband router
+  strength: likely
+  why: Routers for homes that ask for a password before they show anything name themselves then.
+  if:
+    service: {text: ["NETGEAR R*", "NETGEAR Orbi", "RT-A*", "RT-N*", "WRT*", "DIR-*"]}
+  yes:
+    - services: [{port: 80, data: 'WWW-Authenticate: Basic realm="DIR-825"'}]
+- id: provider-vendor
+  type: broadband router
+  strength: likely
+  why: These companies make routers and modems for internet providers. Port 53 says nothing, since many routers answer DNS in place of what's behind them.
+  if:
+    vendor: [AVM GmbH, AVM Audiovisuelles, Sagemcom Broadband, Technicolor, Vantiva, Arcadyan, Arris, Actiontec, Zhone, Calix, ADB Broadband, Compal Broadband, "Hitron Technologies*", Ubee Interactive, SmartRG]
+    service: {port: [80, 443, 7547]}
+  yes:
+    - {vendor: Hitron Technologies. Inc, services: [{port: 80}]}
+  no:
+    - {vendor: Hitron Technologies. Inc, services: [{port: 53}]}
+- id: provider-management
+  type: broadband router
+  strength: likely
+  why: Port 7547 is how providers manage the routers that they hand out.
+  if:
+    ports: 7547
+  yes:
+    - services: [{port: 7547}]
+- id: wap-class
+  type: WAP
+  strength: certain
+  why: What access points call themselves in DHCP, to find their controller.
+  if:
+    dhcp: {class: [ArubaAP, ArubaInstantAP, Cisco AP, Ruckus CPE, AEROHIVE, "Cambium-WiFi-AP", MERAKI AP, "Mist Systems", FortiAP*, OmniAccess]}
+  yes:
+    - dhcp: {class: ArubaAP}
+- id: wap-vendor
+  type: WAP
+  strength: likely
+  why: What these companies connect to a network is mostly access points.
+  if:
+    vendor: [Ruckus Wireless, Open Mesh, Mist Systems, eero, Cambium Networks, Xirrus, Engenius, Senao Networks]
+  yes:
+    - vendor: eero inc.
+- id: wap-page
+  type: WAP
+  strength: strong
+  why: What the web pages of access points are called.
+  if:
+    service: {title: [Access Point, Aruba Instant, "Meraki MR*", "EAP*", "WAX*", "WAC5*", "TL-WA*", "UAP*"]}
+  unless:
+    service: {title: Powerline}
+  yes:
+    - services: [{port: 443, title: EAP660 HD}]
+- id: wap-name
+  type: WAP
+  strength: likely
+  why: Names that access points have from the factory.
+  if:
+    name: [UAP-*, UAP, U6-*, U7-*, "EAP*", nanoHD, access point, Google-Nest-Wifi, Google-Wifi, AP]
+  yes:
+    - dhcp: {name: U7-Pro}
+- id: wap-described
+  type: WAP
+  strength: strong
+  over: [switch, router]
+  why: The description names an access point.
+  if:
+    snmp: {description: [Access Point, AP Software, C1130, C1240]}
+  yes:
+    - snmp: {description: Example Wireless Access Point}
+- id: unifi-switch-polled
+  type: switch
+  strength: certain
+  over: [router, bridge]
+  why: Ubiquiti's switches give their model, their firmware and their Linux when they're polled.
+  if:
+    snmp: {description: ["USW-{_:*}, {_:*}, Linux", "US-{_:*}, {_:*}, Linux", "EdgeSwitch {_:*}, {_:*}, Linux"]}
+  yes:
+    - {snmp: {name: Rack, oid: 1.3.6.1.4.1.4413, description: "USW-Example-8, 1.2.3.4, Linux 3.9.8"}, acts: forwards}
+  no:
+    - snmp: {name: USW-attic, description: "Linux USW-attic 4.14.9 mips"}
+- id: unifi-wap-polled
+  type: WAP
+  strength: certain
+  over: [switch, router, bridge]
+  why: Ubiquiti's access points give their model when they're polled. People give them other names.
+  if:
+    snmp: {under: [1.3.6.1.4.1.41112, 1.3.6.1.4.1.10002.1], description: [UAP*, "U6*", "U7*", "E7*", UK-Ultra, nanoHD]}
+  yes:
+    - snmp: {name: Hallway, oid: 1.3.6.1.4.1.41112, description: U6-Example 1.2.3.4}
+    - {snmp: {name: Hallway, oid: 1.3.6.1.4.1.41112, description: U7+ 1.2.3.4}, acts: forwards}
+  no:
+    - {snmp: {name: Rack, oid: 1.3.6.1.4.1.4413, description: "USW-Example-8, 1.2.3.4, Linux 3.9.8"}, acts: forwards}
+    - snmp: {name: tower, oid: 1.3.6.1.4.1.8072.3.2.10, description: Linux tower 6.1.0 U6}
+- id: unifi-wap-neighbor
+  type: WAP
+  strength: strong
+  over: [switch, router, bridge]
+  why: As above, as their switch hears it. They only tell it that they bridge.
+  if:
+    vendor: Ubiquiti
+    lldp: {description: [UAP*, "U6*", "U7*", "E7*", UK-Ultra, nanoHD]}
+  yes:
+    - {vendor: Ubiquiti Inc, lldp: {name: Hallway, description: "U6-Example, 1.2.3.4", capabilities: [bridge]}}
+  no:
+    - {vendor: Ubiquiti Inc, lldp: {name: Rack, description: "USW-Example-8, 1.2.3.4, Linux 3.9.8", capabilities: [bridge]}}
+- id: unifi-gateway-polled
+  type: broadband router
+  strength: certain
+  over: [router, switch, WAP, bridge]
+  why: Ubiquiti's gateways give their model when they're polled.
+  if:
+    snmp: {description: [UniFi UDM*, UniFi UDR*, UniFi UCG*, UniFi UXG*, UniFi USG*, UniFi UX*, UniFi Dream *, UniFi-Gateway-*]}
+  yes:
+    - {snmp: {name: Way out, oid: 1.3.6.1.4.1.8072.3.2.10, description: Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0}, acts: [forwards, routes]}
+  no:
+    - {snmp: {name: Hallway, oid: 1.3.6.1.4.1.41112, description: U6-Example 1.2.3.4}}
+- id: bridge-page
+  type: bridge
+  strength: strong
+  over: [WAP, router, broadband router, switch]
+  why: Adapters for power lines and coax, and radio links between buildings.
+  if:
+    service: {title: [Powerline, MoCA, Wireless Bridge, airOS, HomePlug, Ethernet Bridge]}
+  yes:
+    - services: [{port: 80, title: Powerline Adapter}]
+- id: powerline-vendor
+  type: bridge
+  strength: likely
+  why: devolo makes powerline adapters.
+  if:
+    vendor: devolo
+  yes:
+    - vendor: devolo GmbH
+- id: powerline-announced
+  type: bridge
+  strength: likely
+  why: devolo's own service.
+  if:
+    mdns: {service: _dvl-deviceapi._tcp}
+  yes:
+    - mdns: [{service: _dvl-deviceapi._tcp, name: x}]
+- id: radio-link-name
+  type: bridge
+  strength: strong
+  over: [WAP]
+  why: Product names of radio links.
+  if:
+    name: [NanoBeam*, NanoStation*, PowerBeam*, LiteBeam*, airFiber*, GigaBeam*]
+  yes:
+    - dhcp: {name: PowerBeam-5AC}
+- id: firewall-vendor
+  type: firewall
+  strength: likely
+  why: These companies make firewalls before anything else.
+  if:
+    vendor: [Fortinet, Palo Alto Networks, SonicWall, WatchGuard, Sophos, Check Point, Deciso, Stormshield, Stonesoft]
+  yes:
+    - vendor: WatchGuard Technologies, Inc.
+- id: firewall-page
+  type: firewall
+  strength: likely
+  over: [router, broadband router]
+  why: What the web pages of firewalls are called. A page title alone isn't certain.
+  if:
+    service: {title: [pfSense, OPNsense, FortiGate, SonicWall, Fireware, WatchGuard, Sophos Firewall, Sophos XG, Gaia Portal, IPFire, Untangle, Firepower, Endian Firewall, GlobalProtect Portal, "Cisco ASDM"]}
+  yes:
+    - services: [{port: 443, title: pfSense - Login}]
+- id: firewall-web-server
+  type: firewall
+  strength: strong
+  why: Web servers that are only in firewalls.
+  if:
+    service: {server: [PanWeb Server, SonicWALL, CPWS, xxxxxxxx-xxxxx]}
+  yes:
+    - services: [{port: 443, server: PanWeb Server/}]
+- id: firewall-certificate
+  type: firewall
+  strength: strong
+  why: FortiGates sign their own certificate with their serial number.
+  if:
+    service: {cert: ["FGT*", FortiGate, "FWF*"]}
+  yes:
+    - services: [{port: 443, cert: "CN=FGT40F,O=Fortinet"}]
+- id: snmp-firewall
+  type: firewall
+  strength: strong
+  over: [router, switch]
+  why: The object IDs of firewalls, by manufacturer.
+  if:
+    snmp: {under: [1.3.6.1.4.1.12356.101, 1.3.6.1.4.1.25461.2.3, 1.3.6.1.4.1.8741.1, 1.3.6.1.4.1.2620.1.6.123]}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.12356.101.1.1000}
+- id: snmp-firewall-described
+  type: firewall
+  strength: strong
+  over: [router, switch]
+  why: The description says so.
+  if:
+    snmp: {description: [Adaptive Security Appliance, firewall, "srx*", "SSG*", FortiGate, "Palo Alto Networks PA-*", pfSense, SonicWALL]}
+  yes:
+    - snmp: {description: Cisco Adaptive Security Appliance Version 9.8}
+- id: load-balancer-page
+  type: load balancer
+  strength: strong
+  why: What the web pages of load balancers are called.
+  if:
+    service: {title: [BIG-IP, LoadMaster, NetScaler, Citrix ADC, Alteon, "Barracuda Load Balancer", A10 Networks, Zevenet, HAProxy Statistics]}
+  yes:
+    - services: [{port: 443, title: BIG-IP}]
+- id: snmp-load-balancer
+  type: load balancer
+  strength: certain
+  over: [general purpose]
+  why: The object IDs of load balancers, by manufacturer.
+  if:
+    snmp: {under: [1.3.6.1.4.1.3375.2.1.3.4, 1.3.6.1.4.1.5951.1, 1.3.6.1.4.1.12196.250.10, 1.3.6.1.4.1.22610.1.3]}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.5951.1}
+- id: load-balancer-vendor
+  type: load balancer
+  strength: likely
+  why: These companies make load balancers.
+  if:
+    vendor: [F5 Inc, A10 Networks, Radware]
+  yes:
+    - vendor: A10 Networks, Inc.
+- id: proxy-software
+  type: proxy server
+  strength: likely
+  why: Squid is a proxy, and nothing else.
+  if:
+    service: {product: Squid}
+  yes:
+    - services: [{port: 3128, product: Squid http proxy}]
+- id: proxy-page
+  type: proxy server
+  strength: strong
+  why: What proxies call themselves.
+  if:
+    service: {title: [Web Security Gateway, Blue Coat, ProxySG, Web Gateway, Web Filter, Zscaler]}
+  yes:
+    - services: [{port: 443, title: Example Web Gateway}]
+- id: proxy-web-server
+  type: proxy server
+  strength: strong
+  why: As above, in the name of the web server.
+  if:
+    service: {server: [Blue Coat, ProxySG, BlueCoat-Security-Appliance]}
+  yes:
+    - services: [{port: 8080, server: BlueCoat-Security-Appliance}]
+- id: security-page
+  type: security-misc
+  strength: strong
+  why: Mail filters, network access control, door controllers and alarm systems.
+  if:
+    service: {title: [Email Security, Spam Firewall, Identity Services Engine, ClearPass, HID EDGE, VertX, Security Onion, Access Control, Alarm, Nessus, Greenbone]}
+  unless:
+    service: {title: [Web Security]}
+  yes:
+    - services: [{port: 443, title: ClearPass Policy Manager}]
+- id: security-vendor
+  type: security-misc
+  strength: likely
+  why: These companies make alarm panels and door controllers.
+  if:
+    vendor: [HID Global, Mercury Security, Paxton Access, SALTO Systems, Paradox Security, Paradox Engineering, Jablotron, Ajax Systems, Honeywell Security, SimpliSafe, Suprema]
+  yes:
+    - vendor: Paxton Access Ltd

@@ -1,0 +1,72 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-5) var(--space-2) 0;
+  border-top: var(--rule);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.table thead th {
+  padding-block: 0 var(--space-1);
+  border: 0;
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.table tbody th {
+  font-weight: 700;
+}
+
+.factlist div {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 0 var(--space-6);
+  padding: var(--space-2) 0;
+  border-top: var(--rule);
+}
+
+.factlist dt {
+  color: var(--quiet);
+}
+
+.factlist dd {
+  font-weight: var(--strong);
+}
+
+@media (max-width: 43.75rem) {
+  .table thead {
+    display: none;
+  }
+
+  .table,
+  .table tbody,
+  .table tr {
+    display: block;
+  }
+
+  .table tr {
+    padding: var(--space-2) 0;
+    border-top: var(--rule);
+  }
+
+  .table th,
+  .table td {
+    display: block;
+    padding: 0.125rem 0;
+    border: 0;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--quiet);
+  }
+
+  .factlist div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

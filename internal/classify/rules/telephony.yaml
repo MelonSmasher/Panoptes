@@ -1,0 +1,150 @@
+- id: neighbor-telephone
+  type: VoIP phone
+  strength: certain
+  over: [switch, router, bridge]
+  why: It tells its switch that it's a telephone, to get into the right VLAN.
+  if:
+    lldp: {capability: telephone}
+  yes:
+    - lldp: {capabilities: [bridge, telephone]}
+- id: neighbor-telephone-class
+  type: VoIP phone
+  strength: strong
+  over: [switch, router, bridge]
+  why: It tells its switch over LLDP-MED that it's of class III, which is what people talk with. A program for calls on a computer can be, too.
+  if:
+    med: {class: "3"}
+  unless:
+    lldp: {capability: wlan_access_point}
+  yes:
+    - med: {class: 3}
+    - {med: {class: 3}, lldp: {capabilities: [bridge]}}
+  no:
+    - med: {class: 1}
+    - {med: {class: 3}, lldp: {capabilities: [wlan_access_point]}}
+- id: telephone-class
+  type: VoIP phone
+  strength: certain
+  why: What desk telephones call themselves in DHCP, to find their settings.
+  if:
+    dhcp: {class: [IP Phone, "Polycom-*", "PolycomSoundStation*", "PolycomSoundPoint*", yealink, "Grandstream GXP*", "Grandstream GRP*", "Grandstream WP*", "snom*", ccp.avaya.com, ipphone.mitel.com, Aastra*, AlcatelPhone, "alcatel.a*", "Panasonic KX-HDV*", "Panasonic KX-UT*", "Panasonic KX-TGP*", FANVIL*, "Htek*"]}
+  yes:
+    - dhcp: {class: "Cisco Systems, Inc. IP Phone CP-7945G"}
+  no:
+    - dhcp: {class: "Panasonic KX-P1124"}
+- id: telephone-vendor
+  type: VoIP phone
+  strength: likely
+  why: These companies mostly make desk telephones.
+  if:
+    vendor: [Yealink, Snom Technology, Polycom, Mitel, Aastra, Avaya, Fanvil, Gigaset, Hanlong Technology]
+  yes:
+    - vendor: Gigaset Communications GmbH
+- id: telephone-name
+  type: VoIP phone
+  strength: likely
+  why: Names of desk telephones. Cisco's have SEP and the hardware address.
+  if:
+    name: ["SEP0*", "SEP1*", "SEP2*", "SEP3*", "SEP4*", "SEP5*", "SEP6*", "SEP7*", "SEP8*", "SEP9*", "SEPA*", "SEPB*", "SEPC*", "SEPD*", "SEPE*", "SEPF*", "SIP-T*", "snom*", "AVX*", "Polycom_*", IP phone]
+  yes:
+    - dhcp: {name: SEP02005E005301}
+- id: telephone-page
+  type: VoIP phone
+  strength: strong
+  why: What the web pages of desk telephones are called.
+  if:
+    service: {title: ["Yealink *", IP Phone, SoundPoint, "Polycom * Configuration", "snom *", "Grandstream GXP*", Fanvil, "SIP-T*"]}
+  yes:
+    - services: [{port: 80, title: Example IP Phone}]
+- id: sip
+  type: VoIP phone
+  strength: hint
+  why: SIP is for calls. Telephones are the most common that take them.
+  if:
+    service: {port: [5060, udp/5060]}
+  yes:
+    - services: [{port: 5060, udp: true}]
+- id: grandstream
+  type: VoIP phone
+  strength: hint
+  why: Grandstream mostly makes telephones, but also adapters, telephone systems and access points.
+  if:
+    vendor: Grandstream
+  yes:
+    - vendor: Grandstream Networks, Inc.
+- id: adapter-class
+  type: VoIP adapter
+  strength: certain
+  over: [VoIP phone]
+  why: What adapters call themselves in DHCP. Obihai also made IP desk phones (OBi1000/2000 series).
+  if:
+    dhcp: {class: ["OBi100", "OBi110", "OBi200", "OBi202", "OBi300", "OBi302", "OBi310", "OBi312", "OBi50*", "HT8*", "HT7*", "SPA1*", "SPA2*", "PAP2*", "ATA*"]}
+  unless:
+    dhcp: {class: ["OBi1022*", "OBi1032*", "OBi1062*", "OBi2182*"]}
+  yes:
+    - dhcp: {class: Grandstream HT801}
+    - dhcp: {class: OBIHAI OBi200}
+  no:
+    - dhcp: {class: OBIHAI OBi1032}
+    - dhcp: {class: OBIHAI OBi2162}
+    - dhcp: {class: OBIHAI OBi1000}
+    - dhcp: {class: OBIHAI}
+- id: adapter-page
+  type: VoIP adapter
+  strength: strong
+  over: [VoIP phone]
+  why: What the web pages of adapters and gateways for telephones are called.
+  if:
+    service: {title: [Phone Adapter, "OBi100", "OBi110", "OBi200", "OBi202", "OBi300", "OBi302", "OBi310", "OBi312", "OBi50*", "HT8*", "SPA1*", "SPA2*", FXS, FXO, "MP-1*", ISDN Gateway, Analog Telephone Adapter]}
+  yes:
+    - services: [{port: 80, title: Analog Telephone Adapter}]
+    - services: [{port: 80, title: OBi202}]
+  no:
+    - services: [{port: 80, title: OBi1062}]
+    - services: [{port: 80, title: OBi1000}]
+    - services: [{port: 80, title: OBi2000}]
+- id: adapter-vendor
+  type: VoIP adapter
+  strength: likely
+  over: [VoIP phone]
+  why: These companies make adapters and gateways for telephones.
+  if:
+    vendor: [Obihai, AudioCodes, Patton Electronics, beroNet]
+  yes:
+    - vendor: Patton Electronics Co.
+- id: pbx-page
+  type: PBX
+  strength: certain
+  over: [VoIP phone, VoIP adapter]
+  why: What the web pages of telephone systems are called.
+  if:
+    service: {title: [FreePBX, 3CX, Asterisk, "UCM6*", "Unified Communications Manager", Elastix, Issabel, Switchvox, IP Office, Sangoma PBX, FusionPBX, MiVoice]}
+  yes:
+    - services: [{port: 80, title: FreePBX Administration}]
+- id: pbx-word-page
+  type: PBX
+  strength: strong
+  over: [VoIP phone, VoIP adapter]
+  why: Telephone systems say that they're one. But a telephone's own page can have the word in it as well.
+  if:
+    service: {title: PBX}
+  yes:
+    - services: [{port: 80, title: PBX Login}]
+- id: pbx-software
+  type: PBX
+  strength: strong
+  over: [VoIP phone]
+  why: Software of telephone systems, in what it says over SIP and elsewhere.
+  if:
+    service: {text: ["FPBX-*", Asterisk, FreeSWITCH, 3CXPhoneSystem, Kamailio]}
+  yes:
+    - services: [{port: 5060, udp: true, data: "Server: Asterisk PBX 18"}]
+- id: telecom-page
+  type: telecom-misc
+  strength: strong
+  over: [PBX, VoIP phone]
+  why: Session border controllers and voicemail.
+  if:
+    service: {title: [Session Border Controller, SBC, Unity Connection, Voicemail, Cisco Unity]}
+  yes:
+    - services: [{port: 443, title: Example Session Border Controller}]

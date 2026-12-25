@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// AlertRuleService manages the rules that turn a saved search into alerts. All of it takes an
+// administrator, and is PERMISSION_DENIED for anyone else. What NotificationService says about
+// errors and updates holds here too.
+//
+// The server runs each rule's search every few minutes. If the search asks for something about a
+// service, such as port:23, every service that it finds is a match. Otherwise every device is.
+//
+// A rule is also a trigger. NotificationService lists it with the built-in ones, and its
+// SetSubscriptions decides who gets the alerts. Without a subscription, matches only show up in the
+// events log, as rule.matched.
+service AlertRuleService {
+  // ListAlertRules returns all of them, by name.
+  rpc ListAlertRules(ListAlertRulesRequest) returns (ListAlertRulesResponse);
+  // CreateAlertRule starts with what matches now. None of that is news, so it causes no alerts.
+  rpc CreateAlertRule(CreateAlertRuleRequest) returns (CreateAlertRuleResponse);
+  // UpdateAlertRule starts over in the same way if the rule gets another search, or is turned on
+  // again.
+  rpc UpdateAlertRule(UpdateAlertRuleRequest) returns (UpdateAlertRuleResponse);
+  // DeleteAlertRule also ends its subscriptions.
+  rpc DeleteAlertRule(DeleteAlertRuleRequest) returns (DeleteAlertRuleResponse);
+  // PreviewAlertRule says what a rule would match right now, without saving it.
+  rpc PreviewAlertRule(PreviewAlertRuleRequest) returns (PreviewAlertRuleResponse);
+}
+
+enum AlertRuleMode {
+  ALERT_RULE_MODE_UNSPECIFIED = 0;
+  // Alert once for each match, when it's new. One that ends and is back within a day isn't new.
+  ALERT_RULE_MODE_NEW = 1;
+  // Alert again and again, for as long as the match is there and is still being seen.
+  ALERT_RULE_MODE_EVERY_TIME = 2;
+}
+
+message AlertRule {
+  string alert_rule_id = 1;
+  AlertRuleSettings settings = 2;
+  Named saved_search = 3;
+  // What NotificationService calls it, such as rule_01jfxyz.
+  string trigger = 4;
+  google.protobuf.Timestamp created_at = 5;
+
+  // When the search last ran. Unset before the first time.
+  google.protobuf.Timestamp checked_at = 6;
+  // How many matches there were then, without the ignored ones.
+  uint32 matches = 7;
+  // When it last had something to alert about. Unset if it never did.
+  google.protobuf.Timestamp last_matched_at = 8;
+  // Why it doesn't work. Empty if it does.
+  string problem = 9;
+  // How many devices had more services than a search can see, when it last ran. The rule may miss
+  // some of theirs. That takes thousands of them on one device.
+  uint32 incomplete_devices = 10;
+}
+
+message AlertRuleSettings {
+  // Up to 100 characters, and unique.
+  string name = 1;
+  // A shared search. While a rule uses it, it has to stay shared.
+  string saved_search_id = 2;
+  AlertRuleMode mode = 3;
+  // For ALERT_RULE_MODE_EVERY_TIME, how long to wait before the next alert about the same match.
+  // 0 means 24. Up to 720.
+  uint32 repeat_hours = 4;
+  bool enabled = 5;
+  // Up to 1000.
+  repeated IgnoredService ignored = 6;
+}
+
+// IgnoredService is an address and a port that a rule leaves alone.
+message IgnoredService {
+  string ip = 1;
+  // 0 means all of them, and the device itself if the rule is about devices.
+  uint32 port = 2;
+  // Why, for whoever wonders later. Up to 200 characters. It can be empty.
+  string note = 3;
+  // Where that is. Unset: the address in every address space. To set it, the ID is enough.
+  Named address_space = 4;
+}
+
+message ListAlertRulesRequest {}
+
+message ListAlertRulesResponse {
+  repeated AlertRule rules = 1;
+}
+
+message CreateAlertRuleRequest {
+  AlertRuleSettings settings = 1;
+}
+
+message CreateAlertRuleResponse {
+  AlertRule rule = 1;
+}
+
+message UpdateAlertRuleRequest {
+  string alert_rule_id = 1;
+  AlertRuleSettings settings = 2;
+}
+
+message UpdateAlertRuleResponse {
+  AlertRule rule = 1;
+}
+
+message DeleteAlertRuleRequest {
+  string alert_rule_id = 1;
+}
+
+message DeleteAlertRuleResponse {}
+
+message PreviewAlertRuleRequest {
+  string saved_search_id = 1;
+  repeated IgnoredService ignored = 2;
+}
+
+message PreviewAlertRuleResponse {
+  // Whether the matches are services. If not, they're devices.
+  bool services = 1;
+  // How many there are, apart from the ignored ones.
+  uint32 matches = 2;
+  uint32 ignored = 3;
+  // The first 50, the last seen first.
+  repeated RuleMatch examples = 4;
+  // The same as an AlertRule's.
+  uint32 incomplete_devices = 5;
+}
+
+// RuleMatch is something that a rule's search found.
+message RuleMatch {
+  Named device = 1;
+  // Where it is. For a device, that's one of its addresses. Empty if it has none.
+  string ip = 2;
+  // Port, transport and protocol are only set for a service.
+  uint32 port = 3;
+  // tcp or udp.
+  string transport = 4;
+  string protocol = 5;
+  // The address space that the address is in. Only a preview has it, and only if it's known.
+  Named address_space = 6;
+
+  // A reading carried by the match, even if it has changed since.
+  string reading_label = 7;
+  string reading_value = 8;
+  google.protobuf.Timestamp observed_at = 9;
+  google.protobuf.Timestamp restored_at = 10;
+}

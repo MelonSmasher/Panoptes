@@ -1,0 +1,236 @@
+.querybar {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+}
+
+/* The editor gets these too, in its shadow root. */
+.querybar__box {
+  --ink: var(--on-search);
+  --paper: var(--search);
+  --quiet: var(--on-search-quiet);
+  --wash: var(--dim);
+  --focus: var(--on-search);
+  --focus-gap: var(--search);
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  background: var(--search);
+  color: var(--on-search);
+  box-shadow: inset 0 calc(-1 * var(--thin)) 0 var(--black);
+}
+
+.querybar__plain,
+.querybar__editor {
+  flex: 1;
+  align-self: center;
+  min-width: 0;
+  padding: 0 0 0 var(--space-4);
+  font: var(--machine);
+  font-size: 0.9375rem;
+  letter-spacing: 0;
+  cursor: text;
+}
+
+/* Looks like the editor that replaces it. */
+.querybar__plain {
+  padding-block: 0.5em;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.querybar__plain::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+.querybar__box:focus-within {
+  box-shadow: inset 0 calc(-1 * var(--space-1)) 0 var(--look);
+}
+
+.querybar__explain {
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--control);
+  cursor: pointer;
+}
+
+.querybar__explain:hover {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}
+
+.querybar__explain[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* The button beside it is red already, so here it's only a square. */
+.querybar__explain--wrong::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: var(--space-2);
+  background: var(--look);
+}
+
+/* The search itself. */
+.querybar__go {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--header);
+  padding: 0;
+  border: 0;
+  background: var(--look);
+  color: var(--on-look);
+  cursor: pointer;
+}
+
+.querybar__go svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.querybar :is(.querybar__go, .querybar__explain):focus-visible {
+  outline-offset: -6px;
+  box-shadow: none;
+}
+
+.querybar__go:focus-visible {
+  outline-color: var(--on-look);
+}
+
+.querybar__explanation {
+  position: absolute;
+  z-index: 4;
+  inset: 100% 0 auto;
+  max-height: min(32rem, 70vh);
+  padding: var(--space-5) var(--space-6);
+  overflow: auto;
+  border: var(--frame);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 0 0 var(--thin) var(--paper);
+}
+
+/* On the home page, it's as large as it can be: typed words in white on red, and the hint in black. */
+.querybar--large {
+  height: auto;
+}
+
+.querybar--large .querybar__box {
+  --ink: var(--on-look);
+  --paper: var(--look);
+  --quiet: var(--black);
+  --wash: var(--black);
+  --focus: var(--white);
+  --focus-gap: var(--black);
+  align-items: flex-end;
+  background: none;
+  color: var(--on-look);
+  border-bottom: var(--thick) solid var(--on-look);
+  box-shadow: none;
+}
+
+.querybar--large .querybar__box:focus-within {
+  box-shadow: none;
+}
+
+.querybar--large :is(.querybar__plain, .querybar__editor) {
+  align-self: flex-end;
+  padding-left: 0;
+  font: var(--loud) var(--size-query) / 1.1 var(--sans);
+  letter-spacing: var(--loud-spacing);
+}
+
+.querybar--longer :is(.querybar__plain, .querybar__editor) {
+  font-size: 3.5rem;
+}
+
+.querybar--longest :is(.querybar__plain, .querybar__editor) {
+  font-size: 2.125rem;
+}
+
+.querybar--large .querybar__plain {
+  padding-block: 0.04em 0.1em;
+  line-height: 1.1;
+}
+
+.querybar--large .querybar__explain {
+  height: 2.75rem;
+}
+
+.querybar--large .querybar__go {
+  width: 6rem;
+  height: 6rem;
+  background: var(--black);
+  color: var(--white);
+}
+
+.querybar--large .querybar__go svg {
+  width: 2.625rem;
+  height: 2.625rem;
+}
+
+.querybar--large .querybar__explanation {
+  top: calc(100% + var(--space-1));
+}
+
+@media (max-width: 62.5rem) {
+  .header .querybar {
+    height: 3rem;
+  }
+
+  .querybar--large :is(.querybar__plain, .querybar__editor) {
+    font-size: 3.5rem;
+  }
+
+  .querybar--longer :is(.querybar__plain, .querybar__editor),
+  .querybar--longest :is(.querybar__plain, .querybar__editor) {
+    font-size: 2.125rem;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .querybar--large .querybar__box {
+    border-width: 5px;
+  }
+
+  .querybar--large :is(.querybar__plain, .querybar__editor) {
+    font-size: 2.125rem;
+  }
+
+  .querybar--longer :is(.querybar__plain, .querybar__editor),
+  .querybar--longest :is(.querybar__plain, .querybar__editor) {
+    font-size: 1.375rem;
+  }
+
+  .querybar--large .querybar__go {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .querybar--large .querybar__go svg {
+    width: 1.625rem;
+    height: 1.625rem;
+  }
+}
+
+/* On a row of its own, it begins where the page does. Phones zoom in on text fields with small text. */
+@media (max-width: 62.5rem) {
+  .header .querybar :is(.querybar__plain, .querybar__editor) {
+    padding-left: var(--gutter);
+    font-size: 1rem;
+  }
+
+  .header .querybar__explanation {
+    padding-inline: var(--gutter);
+  }
+}

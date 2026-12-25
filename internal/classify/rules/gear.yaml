@@ -1,0 +1,412 @@
+# What network gear runs, and which model it is, by what it says about itself when it's polled. Makers write their
+# descriptions in the same form for years, so these are certain if they have that form.
+- id: unifi-switch-runs
+  strength: certain
+  why: UniFi switches begin their description with model and firmware, and then name the Linux that they're built on.
+  if:
+    snmp: {description: ["{model:USW-*}, {firmware:*}, Linux", "{model:US-*}, {firmware:*}, Linux", "{model:USL*}, {firmware:*}, Linux", "{model:USW*}, {firmware:*}, Linux", "{model:USPM*}, {firmware:*}, Linux", "{model:USW-*}, {firmware:*}", "{_:*} {model:USW *} Managed Switch, {firmware:*}"]}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware, os: unifi}
+  yes:
+    - snmp: {description: "USW-Example-8-PoE, 1.2.3.4, Linux 3.9.8"}
+    - snmp: {description: "US-8-Example, 1.2.3, Linux 3.9.8"}
+    - snmp: {description: "AB1C USW Pro Example Managed Switch, 1.2.3.4"}
+  no:
+    - snmp: {description: "Linux USW-attic 4.14.9 #0 SMP Sun Jan 5 10:00:00 2020 mips"}
+    - snmp: {description: "EdgeSwitch 8-Port Example, 1.2.3, Linux 3.9.8"}
+- id: unifi-access-point-runs
+  strength: certain
+  why: UniFi access points say their model and firmware, and nothing else, under Ubiquiti's or Net-SNMP's number.
+  if:
+    snmp: {under: [1.3.6.1.4.1.41112, 1.3.6.1.4.1.10002.1, 1.3.6.1.4.1.8072.3.2.10], description: ["{model:U6*} {firmware:*}", "{model:U7*} {firmware:*}", "{model:UAP*} {firmware:*}", "{model:UAL*} {firmware:*}", "{model:E7*} {firmware:*}", "{model:USP-*} {firmware:*}"]}
+  unless:
+    snmp: {description: Linux}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware, os: unifi}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.41112, description: U6-Example 1.2.3.4}
+    - snmp: {oid: 1.3.6.1.4.1.41112, description: U7+ 1.2.3.4}
+    - snmp: {oid: 1.3.6.1.4.1.10002.1, description: UAP-AC-Example 1.2.3.4}
+  no:
+    - snmp: {oid: 1.3.6.1.4.1.8072.3.2.10, description: "Linux U6 6.1.0 #1 SMP x86_64"}
+    - snmp: {oid: 1.3.6.1.4.1.32473.1, description: E700 1.2.3.4}
+- id: unifi-by-number
+  strength: certain
+  why: Ubiquiti devices with other U-names under its enterprise number, which also covers airOS and UISP so it says no system.
+  if:
+    snmp: {under: 1.3.6.1.4.1.41112, description: "{model:U*} {firmware:*}"}
+  unless:
+    snmp: {description: [Linux, UISP*, UBNT*]}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.41112, description: U-Example-Pro 1.2.3.4}
+  no:
+    - snmp: {description: U-Example-Pro 1.2.3.4}
+    - snmp: {oid: 1.3.6.1.4.1.41112, description: UISP-R 1.2.3.4}
+- id: unifi-gateway-runs
+  strength: certain
+  why: UniFi's gateways name the maker, the system, the model, the firmware and the Linux that they're built on.
+  if:
+    snmp: {description: "Ubiquiti UniFi {model:*} {firmware:*} Linux"}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware, os: unifi}
+  yes:
+    - snmp: {description: Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000}
+- id: edgeswitch-runs
+  strength: certain
+  why: EdgeSwitches have the same form as UniFi's switches, with a name in words.
+  if:
+    snmp: {description: ["{model:EdgeSwitch *}, {firmware:*}, Linux", "{model:EdgeSwitch *}, {firmware:*}"]}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware}
+  yes:
+    - snmp: {description: "EdgeSwitch 24-Port Example, 1.2.3.4567, Linux 3.9.8-0123abcd, 1.0.0.1"}
+- id: edgeos-runs
+  strength: certain
+  why: EdgeRouters say so.
+  if:
+    snmp: {description: "EdgeOS {firmware:*}"}
+  says: {maker: Ubiquiti, firmware: $firmware, os: edgeos}
+  yes:
+    - snmp: {description: EdgeOS v1.2.3.4567890.181001.1234}
+- id: linux-named
+  strength: certain
+  why: The kernel's own description, or a maker's that ends with the kernel's version. Whatever is built on Linux is known better by another rule.
+  if:
+    snmp: {description: ["Linux {_:*} {version:*.*} #", "Linux {version:*.*},", "Linux {_:*} {version:*.*} ", "Linux {_:*} {version:*.*}", "Linux {version:*.*} ", "Linux {version:*.*}"]}
+  says: {os: linux, version: $version}
+  yes:
+    - snmp: {description: "Linux floor-2 4.14.9 #0 SMP Sun Jan 5 10:00:00 2020 mips"}
+    - snmp: {description: "Linux node01 5.15.0 x86_64"}
+    - snmp: {description: "USW-Example-8, 1.2.3.4, Linux 3.9.8"}
+    - snmp: {description: Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000}
+- id: linux-by-number
+  strength: strong
+  why: Net-SNMP's number for Linux.
+  if:
+    snmp: {under: 1.3.6.1.4.1.8072.3.2.10}
+  says: {os: linux}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.8072.3.2.10, description: Attic}
+- id: freebsd-by-number
+  strength: strong
+  why: Net-SNMP's number for FreeBSD.
+  if:
+    snmp: {under: 1.3.6.1.4.1.8072.3.2.8}
+  says: {os: freebsd}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.8072.3.2.8, description: Attic}
+- id: fortios-by-number
+  strength: certain
+  why: Fortinet's numbers for its firewalls. People can change what those say in words.
+  if:
+    snmp: {under: 1.3.6.1.4.1.12356.101.1}
+  says: {maker: Fortinet, os: fortios}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.12356.101.1.10006, description: Front door}
+- id: cisco-ios-runs
+  strength: certain
+  why: The first line of "show version" on Cisco's IOS.
+  if:
+    snmp: {description: ["Cisco IOS Software, {_:*}, Version {firmware:*},", "IOS (tm) {_:*}, Version {firmware:*},", Cisco IOS Software, Cisco Internetwork Operating System Software]}
+  unless:
+    snmp: {description: [IOSXE, IOS-XE, IOS XE, LINUX_IOSD, CAT3K_CAA, "IOS Software ["]}
+  says: {maker: Cisco, firmware: $firmware, os: cisco-ios}
+  yes:
+    - snmp: {description: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.9(8)E7, RELEASE SOFTWARE (fc2)"}
+    - snmp: {description: "Cisco Internetwork Operating System Software \nIOS (tm) C2950 Software (C2950-I6Q4L2-M), Version 12.9(8)EA7, RELEASE SOFTWARE (fc1)"}
+  no:
+    - snmp: {description: "Cisco IOS Software [Gibraltar], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.98.7, RELEASE SOFTWARE (fc5)"}
+- id: ios-xe-runs
+  strength: certain
+  why: IOS XE says the same as IOS, with the name of its release in brackets, or an image that only it has.
+  if:
+    snmp: {description: ["Cisco IOS Software [{_:*}], {_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOSXE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}LINUX_IOSD{_:*}, Version {firmware:*},", "Cisco IOS{_:*}CAT3K_CAA{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*} ", "Cisco IOS Software [IOSXE]", "Cisco IOS XE"]}
+  says: {maker: Cisco, firmware: $firmware, os: ios-xe}
+  yes:
+    - snmp: {description: "Cisco IOS Software [Gibraltar], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.98.7, RELEASE SOFTWARE (fc5)"}
+    - snmp: {description: "Cisco IOS Software, ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 15.9(8)S7b, RELEASE SOFTWARE (fc1)"}
+  no:
+    - snmp: {description: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.9(8)E7, RELEASE SOFTWARE (fc2)"}
+- id: nx-os-runs
+  strength: certain
+  why: Cisco's Nexus switches say so.
+  if:
+    snmp: {description: ["Cisco NX-OS{_:*}, Version {firmware:*},", "Cisco NX-OS"]}
+  says: {maker: Cisco, firmware: $firmware, os: nx-os}
+  yes:
+    - snmp: {description: "Cisco NX-OS(tm) n9000, Software (n9000-dk9), Version 9.8(7), RELEASE SOFTWARE Copyright (c) 2002-2020 by Cisco Systems, Inc."}
+- id: ios-xr-runs
+  strength: certain
+  why: Cisco's large routers say so.
+  if:
+    snmp: {description: ["Cisco IOS XR Software{_:*}, Version {firmware:*}[", "Cisco IOS XR Software{_:*}, Version {firmware:*}", Cisco IOS XR]}
+  says: {maker: Cisco, firmware: $firmware, os: ios-xr}
+  yes:
+    - snmp: {description: "Cisco IOS XR Software (Cisco CRS-1 Series), Version 9.8.7[EXAMPLE_IMAGE]"}
+- id: cisco-asa-runs
+  strength: certain
+  why: Cisco's firewalls say so.
+  if:
+    snmp: {description: "Cisco Adaptive Security Appliance Version {firmware:*}"}
+  says: {maker: Cisco, firmware: $firmware, os: cisco-asa}
+  yes:
+    - snmp: {description: Cisco Adaptive Security Appliance Version 9.87(6)}
+- id: dell-junos-runs
+  strength: certain
+  why: Dell sold Juniper switches under its own name (PowerConnect J-Series), and their description says DELL.
+  if:
+    snmp: {description: ["Juniper Networks, Inc. DELL {model:*} {_:*}, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. DELL {model:*} {_:*}, kernel JUNOS {firmware:*} "]}
+  unless:
+    snmp: {description: Linux}
+  says: {maker: Dell, model: $model, firmware: $firmware, os: junos}
+  yes:
+    - snmp: {description: "Juniper Networks, Inc. DELL J-EX4200-24T internet router, kernel JUNOS 9.8R7.6 #0: 2020-01-05 10:00:00 UTC builder@example"}
+  no:
+    - snmp: {description: "Juniper Networks, Inc. ex3400-48p Ethernet Switch, kernel JUNOS 98.7R6-S5.4, Build date: 2020-01-05 10:00:00 UTC"}
+- id: junos-runs
+  strength: certain
+  why: Junos says the model and the version of its kernel.
+  if:
+    snmp: {description: ["Juniper Networks, Inc. internet router, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. internet router, kernel JUNOS {firmware:*} ", "Juniper Networks, Inc. {_:*} [{model:*}] {_:*}, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. {model:*} {_:*}, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. {model:*} {_:*}, kernel JUNOS {firmware:*} ", "kernel JUNOS {firmware:*},", "kernel JUNOS {firmware:*} "]}
+  unless:
+    snmp: {description: [Linux, "Juniper Networks, Inc. DELL"]}
+  says: {maker: Juniper, model: $model, firmware: $firmware, os: junos}
+  yes:
+    - snmp: {description: "Juniper Networks, Inc. ex3400-48p Ethernet Switch, kernel JUNOS 98.7R6-S5.4, Build date: 2020-01-05 10:00:00 UTC"}
+    - snmp: {description: "Juniper Networks, Inc. JNP204 [MX204] internet router, kernel JUNOS 98.7R6-S5.4, Build date: 2020-01-05 10:00:00 UTC"}
+  no:
+    - snmp: {description: "Darwin junos-backup 23.5.0 Darwin Kernel Version 23.5.0"}
+    - snmp: {description: "FreeBSD junos-backup 13.2-RELEASE"}
+    - snmp: {description: "Linux junos-backup 6.1.0-18-amd64 #1 SMP x86_64"}
+    - snmp: {description: "Juniper Networks, Inc. DELL J-EX4200-24T internet router, kernel JUNOS 9.8R7.6 #0: 2020-01-05 10:00:00 UTC builder@example"}
+- id: junos-by-number
+  strength: certain
+  why: Juniper's numbers for its switches, routers and firewalls.
+  if:
+    snmp: {under: 1.3.6.1.4.1.2636.1.1.1}
+  unless:
+    snmp: {description: "Juniper Networks, Inc. DELL"}
+  no:
+    - snmp: {oid: 1.3.6.1.4.1.2636.1.1.1.4.63.9, description: "Juniper Networks, Inc. DELL J-EX4200-24T internet router, kernel JUNOS 9.8R7.6 #0"}
+  says: {maker: Juniper, os: junos}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.2636.1.1.1.4.63.9, description: Attic}
+- id: aruba-switch-runs
+  strength: certain
+  untried: true
+  why: Aruba's switches say their part number, model and revision.
+  if:
+    snmp: {description: "Aruba J* {model:*} Switch, revision {firmware:*},"}
+  says: {maker: Aruba, model: $model, firmware: $firmware, os: aos-switch}
+  yes:
+    - snmp: {description: "Aruba JL000A 2930F-48G-PoE+-4SFP+ Switch, revision WC.98.76.0005, ROM WC.98.01.0006"}
+- id: procurve-runs
+  strength: certain
+  why: The same from before Aruba, with the words in another order at times.
+  if:
+    snmp: {description: ["HP J* {model:*} Switch, revision {firmware:*},", "HP J* ProCurve Switch {model:*}, revision {firmware:*},", "HP J* Switch {model:*}, revision {firmware:*},", "ProCurve J* Switch {model:*}, revision {firmware:*},"]}
+  says: {maker: HP, model: $model, firmware: $firmware, os: aos-switch}
+  yes:
+    - snmp: {description: "HP J0000A 2530-48G Switch, revision YA.98.76.0005, ROM YA.98.70"}
+    - snmp: {description: "ProCurve J0001A Switch 2900-24G, revision T.98.76, ROM K.98.70"}
+- id: aos-cx-runs
+  strength: certain
+  untried: true
+  why: Switches with AOS-CX say their part number, model and a version, which begins with two letters and 10.
+  if:
+    snmp: {description: ["Aruba J* {model:*} {firmware:*L.10.*}", "HPE ANW J* {model:*} {firmware:*L.10.*}", "Aruba J* {firmware:*L.10.*}", ArubaOS-CX, AOS-CX]}
+  unless:
+    snmp: {description: "Switch, revision"}
+  says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos-cx}
+  yes:
+    - snmp: {description: Aruba JL000A 8325 GL.10.98.7654}
+    - snmp: {description: ArubaOS-CX Example}
+- id: aos-cx-by-number
+  strength: certain
+  why: The numbers of these switches. People can change what they say in words.
+  if:
+    snmp: {under: 1.3.6.1.4.1.47196.4.1.1.1}
+  says: {maker: Aruba, os: arubaos-cx}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.47196.4.1.1.1.100, description: Attic}
+- id: arubaos-runs
+  strength: certain
+  why: Aruba's controllers and access points say so.
+  if:
+    snmp: {description: ["ArubaOS (MODEL: {model:*}), Version {firmware:*} ", "ArubaOS (MODEL: {model:*}), Version {firmware:*}", "ArubaOS Version {firmware:*}"]}
+  says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos}
+  yes:
+    - snmp: {description: "ArubaOS (MODEL: Aruba7005), Version 9.8.7.6 (54321)"}
+- id: exos-runs
+  strength: certain
+  why: Extreme's switches say the model in brackets, and then the version. A stack says so, and its members say their models.
+  if:
+    snmp: {description: ["ExtremeXOS (Stack) version {firmware:*} ", "Switch Engine (Stack) version {firmware:*} ", "({model:*}-SwitchEngine) version {firmware:*} ", "ExtremeXOS ({model:*}) version {firmware:*} ", "Switch Engine ({model:*}) version {firmware:*} ", "ExtremeXOS version {firmware:*} ", ExtremeXOS]}
+  says: {maker: Extreme Networks, model: $model, firmware: $firmware, os: exos}
+  yes:
+    - snmp: {description: "ExtremeXOS (X000-48t) version 30.9.8.7 30.9.8.7-patch1-2 by release-manager on Sun Jan 5 10:00:00 EST 2020"}
+- id: arista-runs
+  strength: certain
+  why: Arista's switches say so.
+  if:
+    snmp: {description: ["Arista Networks EOS version {firmware:*} running on an Arista Networks {model:*}", "Arista Networks EOS"]}
+  says: {maker: Arista, model: $model, firmware: $firmware, os: eos}
+  yes:
+    - snmp: {description: Arista Networks EOS version 4.98.7F running on an Arista Networks DCS-7050TX-64}
+- id: routeros-runs
+  strength: certain
+  why: MikroTik's RouterOS says so, and then the model.
+  if:
+    snmp: {description: "RouterOS {model:*}"}
+  unless:
+    snmp: {description: [RouterOS x86, RouterOS CHR, Linux, FreeBSD, OpenBSD, NetBSD, Darwin]}
+  says: {maker: MikroTik, model: $model, os: routeros}
+  yes:
+    - snmp: {description: RouterOS CRS326-24G-2S+}
+  no:
+    - snmp: {description: RouterOS x86}
+    - snmp: {description: "FreeBSD routeros 13.2-RELEASE amd64"}
+    - snmp: {description: "Darwin routeros 23.5.0 Darwin Kernel Version 23.5.0"}
+    - snmp: {description: "Linux routeros 6.1.0-18-amd64 #1 SMP x86_64"}
+- id: routeros-on-a-computer
+  strength: certain
+  why: RouterOS says this on a computer or in a virtual machine, which MikroTik hasn't made. It's no model.
+  if:
+    snmp: {description: [RouterOS x86, RouterOS CHR]}
+  says: {os: routeros}
+  yes:
+    - snmp: {description: RouterOS x86}
+    - snmp: {description: RouterOS CHR}
+- id: routeros-by-number
+  strength: certain
+  why: MikroTik's number for it. The next one is for its other system.
+  if:
+    snmp: {under: 1.3.6.1.4.1.14988.1}
+  unless:
+    snmp: {description: [RouterOS x86, RouterOS CHR]}
+  says: {maker: MikroTik, os: routeros}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.14988.1, description: Attic}
+  no:
+    - snmp: {oid: 1.3.6.1.4.1.14988.1, description: RouterOS CHR}
+- id: swos-by-number
+  strength: certain
+  why: MikroTik's number for its small switches.
+  if:
+    snmp: {under: 1.3.6.1.4.1.14988.2}
+  says: {maker: MikroTik, os: swos}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.14988.2, description: Attic}
+- id: swos-runs
+  strength: certain
+  why: SwOS says the model, its name and its version.
+  if:
+    snmp: {description: "{model:*} SwOS v{firmware:*}"}
+  says: {maker: MikroTik, model: $model, firmware: $firmware, os: swos}
+  yes:
+    - snmp: {description: CSS326-24G-2S+ SwOS v9.87}
+- id: meraki-named
+  strength: certain
+  untried: true
+  why: Meraki's devices say their model, and that they're managed from the cloud.
+  if:
+    snmp: {description: "Meraki {model:*} Cloud Managed"}
+  says: {maker: Meraki, model: $model}
+  yes:
+    - snmp: {description: Meraki MS000-8P Cloud Managed PoE Switch}
+- id: comware-runs
+  strength: certain
+  why: Comware is on switches of H3C and HPE, and says so.
+  if:
+    snmp: {description: ["Comware Platform Software, Software Version {firmware:*},", "Comware Software, Version {firmware:*},", "Comware Platform Software"]}
+  says: {firmware: $firmware, os: comware}
+  yes:
+    - snmp: {description: "HPE Comware Platform Software, Software Version 9.8.765, Release 4321P09"}
+- id: vrp-runs
+  strength: certain
+  why: Huawei's switches and routers say so.
+  if:
+    snmp: {description: ["VRP (R) software, Version {firmware:*} (", "VRP (R) software,Version {firmware:*} (", "Huawei Versatile Routing Platform"]}
+  says: {maker: Huawei, firmware: $firmware, os: vrp}
+  yes:
+    - snmp: {description: "S5720-28X-LI-AC \nHuawei Versatile Routing Platform Software \nVRP (R) software,Version 9.876 (S5720 V900R008C07SPC600)"}
+- id: ruckus-switch-runs
+  strength: certain
+  untried: true
+  why: Ruckus' switches say the model, and that it runs IronWare. For a stack it's only one of the models.
+  if:
+    snmp: {description: ["Ruckus Wireless, Inc. Stacking System {_:*}, IronWare Version {firmware:*} ", "Ruckus Wireless, Inc. {model:*}, IronWare Version {firmware:*} "]}
+  says: {maker: Ruckus, model: $model, firmware: $firmware, os: ironware}
+  yes:
+    - snmp: {description: "Ruckus Wireless, Inc. ICX0000-48-POE, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020 at 10:00:00 labeled as SPS09876a"}
+- id: brocade-switch-runs
+  strength: certain
+  untried: true
+  why: The same from before Ruckus.
+  if:
+    snmp: {description: ["Brocade Communications Systems, Inc. Stacking System {_:*}, IronWare Version {firmware:*} ", "Brocade Communications Systems, Inc. {model:*}, IronWare Version {firmware:*} "]}
+  says: {maker: Brocade, model: $model, firmware: $firmware, os: ironware}
+  yes:
+    - snmp: {description: "Brocade Communications Systems, Inc. ICX0000-24, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020 at 10:00:00 labeled as ICX00S09876a"}
+- id: pan-os-runs
+  strength: certain
+  why: Palo Alto Networks' firewalls say their series, which is less than a model.
+  if:
+    snmp: {description: "Palo Alto Networks PA-* series firewall"}
+  says: {maker: Palo Alto Networks, os: pan-os}
+  yes:
+    - snmp: {description: Palo Alto Networks PA-000 series firewall}
+- id: pfsense-runs
+  strength: certain
+  why: pfSense says its name, the host's, its version and FreeBSD's.
+  if:
+    snmp: {description: "pfSense {_:*} {firmware:*} FreeBSD"}
+  says: {firmware: $firmware, os: pfsense}
+  yes:
+    - snmp: {description: pfSense fw.example.org 2.4.5-RELEASE FreeBSD 11.3-STABLE amd64}
+- id: freebsd-runs
+  strength: certain
+  why: FreeBSD's own description, or that of something built on it.
+  if:
+    snmp: {description: ["FreeBSD {_:*} {version:*.*} FreeBSD", "FreeBSD {_:*} {version:*.*} ", "FreeBSD {_:*} {version:*.*}", "FreeBSD {version:*.*} ", "FreeBSD {version:*.*}", "FreeBSD"]}
+  says: {os: freebsd, version: $version}
+  yes:
+    - snmp: {description: pfSense fw.example.org 2.4.5-RELEASE FreeBSD 11.3-STABLE amd64}
+    - snmp: {description: FreeBSD fw01 13.2-RELEASE amd64}
+- id: windows-runs
+  strength: certain
+  why: Windows' own description, "Hardware" and then "Software".
+  if:
+    snmp: {description: "Software: Windows"}
+  says: {os: windows}
+  yes:
+    - snmp: {description: "Hardware: Intel64 Family 6 Model 1 Stepping 1 AT/AT COMPATIBLE - Software: Windows Version 6.3 (Build 12345 Multiprocessor Free)"}
+- id: esxi-runs
+  strength: certain
+  why: VMware's hypervisor says so.
+  if:
+    snmp: {description: "VMware ESXi {firmware:*} "}
+  says: {firmware: $firmware, os: esxi}
+  yes:
+    - snmp: {description: "VMware ESXi 7.0.3 build-12345678 VMware, Inc. x86_64"}
+- id: vyos-runs
+  strength: certain
+  why: VyOS says so.
+  if:
+    snmp: {description: ["VyOS {firmware:*}", VyOS]}
+  says: {firmware: $firmware, os: vyos}
+  yes:
+    - snmp: {description: VyOS 1.3.0}
+- id: cumulus-runs
+  strength: certain
+  why: Cumulus Linux says so.
+  if:
+    snmp: {description: ["Cumulus Linux {firmware:*} ", Cumulus Linux]}
+  says: {firmware: $firmware, os: cumulus}
+  yes:
+    - snmp: {description: "Cumulus Linux 3.9.8 (Linux Kernel 4.1.0-1+cl3.9.8u1)"}
+- id: openwrt-runs
+  strength: strong
+  why: OpenWrt gives the machine its own name, and people can change that.
+  if:
+    snmp: {description: "Linux OpenWrt"}
+  says: {os: openwrt}
+  yes:
+    - snmp: {description: "Linux OpenWrt 4.14.9 #0 SMP Sun Jan 5 10:00:00 2020 armv7l"}

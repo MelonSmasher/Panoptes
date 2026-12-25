@@ -1,0 +1,322 @@
+syntax = "proto3";
+
+package panoptes.enrich.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Service is an open port and what's behind it. The names follow Shodan's where it has one.
+//
+// All text in here comes from the device, or is made from what it said, so it can be anything.
+// It has no control characters except for newlines and tabs, and internal/enrich/contract says
+// how long each text can be. A hash is the signed 32-bit MurmurHash3, with the seed 0, of the
+// bytes as they were received, unless its comment says something else.
+message Service {
+  uint32 port = 1;
+  Transport transport = 2;
+  // When it was looked at. Always set.
+  google.protobuf.Timestamp observed_at = 3;
+
+  // What it speaks, in lower case, such as "ssh" or "http". HTTP over TLS is "http" too, with
+  // ssl set. Empty if that isn't known, or wasn't asked for.
+  string protocol = 4;
+  // The software, such as "OpenSSH", and its version. Empty if it doesn't say.
+  string product = 5;
+  string version = 6;
+  // CPE 2.3 names, such as "cpe:2.3:a:openbsd:openssh:9.6:*:*:*:*:*:*:*".
+  repeated string cpes = 7;
+  // The operating system, if the service gives it away.
+  string os = 8;
+  // The banner: what the service said, put as text. It leaves out what's different every time,
+  // such as the date, so that a service that hasn't changed has the same one. Its hash is worked
+  // out by whoever stores it.
+  string data = 9;
+
+  // Unset if it doesn't speak that.
+  Http http = 10;
+  Ssl ssl = 11;
+  Ssh ssh = 12;
+  Upnp upnp = 13;
+  Smb smb = 18;
+
+  // What it tells of the things behind it, such as the application that its web page belongs to. That's apart from
+  // product and version, which are about the server software, and it's no reason to take it for another service.
+  repeated About about = 19;
+  // Somebody has looked for that. Without this, nothing in about says nothing: the server had a problem, something was
+  // missing that could have said it, such as the icon, or the worker is from before there was this.
+  bool about_looked = 20;
+  // The questions that were asked there on top of the usual ones, each once.
+  repeated Asked asked = 21;
+  // Which of the job's questions for the port needn't be asked again soon, because they were, or because it has said by
+  // now what it is.
+  repeated Question settled = 22;
+
+  // Whether it answers questions about what it holds without a login. A worker never tries one.
+  Access access = 14;
+
+  // What its web page looks like. Unset if there's no picture this time, which says nothing about
+  // the page.
+  Screenshot screenshot = 15;
+
+  // There was no time to finish: the job ended, the port took too long, or the device was excluded
+  // meanwhile. The port is open, but the rest may be only a part of what there is. So it doesn't
+  // replace anything that's known from an earlier look.
+  bool unfinished = 16;
+
+  // Two addresses in the same network that nobody has were asked as well, and don't have the port open, and the
+  // device still answered afterwards. So it's the device that does.
+  bool compared = 17;
+}
+
+// About is something that a rule read in an answer. The rules are data: internal/enrich/about/rules.yaml.
+message About {
+  // Never unspecified. An application's version says nothing about the device that it runs on.
+  AboutSubject subject = 1;
+  // The rule's ID, such as "grafana", and its revision, which goes up when it reads something else than before.
+  string rule = 2;
+  uint32 revision = 3;
+  // What people call it, such as "Grafana". Always set.
+  string name = 4;
+  // Empty if it doesn't say.
+  string version = 5;
+  // When it was read. Always set.
+  google.protobuf.Timestamp observed_at = 6;
+
+  // The rest is only about a device. It's the device's own word, or that of one behind it if it passes requests on. So
+  // it's good for showing who made it, with a logo, and its model. Nothing decides by it whether two devices are one, or
+  // whether one is a machine that nobody may ask.
+  string maker = 7;
+  string model = 8;
+  string serial_number = 9;
+  string firmware = 10;
+  // What it has counted or measured by then. They're out of date sooner than the rest, and never a reason to take it for
+  // another device or service.
+  repeated Reading readings = 11;
+}
+
+// Reading is a number that a device keeps itself, such as how much toner is left.
+message Reading {
+  // Never unspecified.
+  ReadingKind kind = 1;
+  // Which one, if there are several, such as "Black toner".
+  string name = 2;
+  // Unset if the device doesn't know.
+  optional int64 value = 3;
+  // It doesn't know how much, but that there's something left.
+  bool some_left = 4;
+}
+
+// ReadingKind says what a reading is, and its unit.
+enum ReadingKind {
+  READING_KIND_UNSPECIFIED = 0;
+  // Something that's used up, such as toner: how much is left, in percent.
+  READING_KIND_SUPPLY_LEFT = 1;
+  // Something that fills up, such as the tank for waste toner: how full it is, in percent.
+  READING_KIND_WASTE_FULL = 2;
+  // How many sides a printer has printed since it was made.
+  READING_KIND_PAGES_PRINTED = 3;
+}
+
+// Asked says what became of a question: a request of its own, which is only sent where something says that it fits.
+message Asked {
+  // The ID of the rule, such as "hue-bridge".
+  string rule = 1;
+  AskedOutcome outcome = 2;
+}
+
+// Question is something that isn't asked on every port: how a service speaks that says nothing by itself. If it's what
+// the port spoke the last time, it comes first, right after listening. The others only go to a port that has said nothing
+// to anything else, after every port of the device has been tried, and only to computers, servers and storage. There's no
+// login or password in any of them.
+enum Question {
+  QUESTION_UNSPECIFIED = 0;
+  // What a media server can do.
+  QUESTION_RTSP = 1;
+  // Which versions of file sharing there are.
+  QUESTION_SMB = 2;
+  // Whether a PostgreSQL server speaks TLS.
+  QUESTION_POSTGRESQL = 3;
+  // Which version of Redis it is.
+  QUESTION_REDIS = 4;
+  // Remote Desktop. It's always the last: a Siemens controller takes the same for the beginning of a session.
+  QUESTION_RDP = 5;
+}
+
+enum AskedOutcome {
+  ASKED_OUTCOME_UNSPECIFIED = 0;
+  // The answer is in about.
+  ASKED_OUTCOME_ANSWERED = 1;
+  // Something answered, and it isn't what the question is for.
+  ASKED_OUTCOME_SOMETHING_ELSE = 2;
+  // It wants a login. It mustn't be asked again: some systems count that as somebody who tries to get in.
+  ASKED_OUTCOME_LOGIN_WANTED = 3;
+  // No answer came, or the server had a problem. So it says nothing about what was known.
+  ASKED_OUTCOME_NO_ANSWER = 4;
+}
+
+enum AboutSubject {
+  ABOUT_SUBJECT_UNSPECIFIED = 0;
+  ABOUT_SUBJECT_DEVICE = 1;
+  // A part of an application or of the device, such as a module.
+  ABOUT_SUBJECT_COMPONENT = 2;
+  ABOUT_SUBJECT_APPLICATION = 3;
+}
+
+message Screenshot {
+  // The job's upload that has the picture, a JPEG.
+  string upload_id = 1;
+  // Always set.
+  google.protobuf.Timestamp taken_at = 2;
+  // The text in the picture, as well as a machine can read it. It isn't part of the banner, because
+  // a clock on the page would make it another one every time.
+  string ocr_text = 3;
+  // The hash of the file. Two services that look exactly the same have the same one.
+  int32 hash = 4;
+}
+
+enum Access {
+  // It isn't known, or makes no sense for this service.
+  ACCESS_UNSPECIFIED = 0;
+  // Anyone who can reach it can use it.
+  ACCESS_OPEN = 1;
+  ACCESS_LOGIN = 2;
+}
+
+enum Transport {
+  TRANSPORT_UNSPECIFIED = 0;
+  TRANSPORT_TCP = 1;
+  TRANSPORT_UDP = 2;
+}
+
+// Http is the page at "/", after the redirects that lead to another place on the same port of
+// the same target. Another port is another service.
+message Http {
+  uint32 status = 1;
+  // Unset if the page has none.
+  optional string title = 2;
+  optional int32 title_hash = 3;
+  // The start of the page, and the hash of as much as the worker read of it.
+  string html = 4;
+  optional int32 html_hash = 5;
+  // The hash of the headers' names, in lower case and in the order that they came in, with a
+  // newline between them. Their values are different every time.
+  optional int32 headers_hash = 6;
+  // The Server header. Unset if there's none.
+  optional string server = 7;
+  optional int32 server_hash = 8;
+  // Where the last answer redirects to, if the worker didn't follow it, as the header has it.
+  optional string location = 9;
+  // The places that the worker was sent through to get here, starting with the first redirect.
+  repeated string redirects = 10;
+  // Unset if there's no icon.
+  Favicon favicon = 11;
+  repeated HttpComponent components = 12;
+}
+
+message Favicon {
+  // The same as Shodan's: over the base64 of the icon, with a newline after every 76
+  // characters and at the end.
+  int32 hash = 1;
+  // Its path on the server.
+  string location = 2;
+}
+
+// HttpComponent is a web technology that the page uses.
+message HttpComponent {
+  string name = 1;
+  repeated string categories = 2;
+}
+
+message Ssl {
+  // The certificates that the server sent, its own first. Unset if it sent none.
+  Certificate cert = 1;
+  // How many certificates it sent.
+  uint32 chain_count = 2;
+  // The versions that it takes, such as "tlsv1.2", oldest first. Only the ones that were tried
+  // can be in here.
+  repeated string versions = 3;
+  // What was agreed on.
+  Cipher cipher = 4;
+  // The protocol that was agreed on within TLS, such as "h2".
+  repeated string alpn = 5;
+  // Unset if it wasn't worked out.
+  optional string jarm = 6;
+  optional string ja3s = 7;
+  // Only the version that was agreed on was tried, and not each by itself. That's so for a service that goes over
+  // to TLS halfway, such as a mail server. So it says nothing about the others.
+  bool only_agreed = 8;
+}
+
+message Cipher {
+  string name = 1; // such as "TLS_AES_128_GCM_SHA256"
+  uint32 bits = 2;
+  string version = 3; // such as "tlsv1.3"
+}
+
+// Certificate is the server's own. Nobody checked whether it can be trusted.
+message Certificate {
+  string subject_cn = 1;
+  // The whole subject and issuer, such as "CN=nas.example,O=Example".
+  string subject = 2;
+  // The DNS names and IP addresses that it's for, apart from subject_cn.
+  repeated string subject_alt_names = 3;
+  string issuer_cn = 4;
+  string issuer = 5;
+  // Unset if the certificate has a date there that isn't one.
+  google.protobuf.Timestamp not_before = 6;
+  google.protobuf.Timestamp not_after = 7;
+  bytes sha1 = 8;
+  bytes sha256 = 9;
+  // In decimal, as Shodan has it.
+  string serial = 10;
+  // Such as "sha256WithRSAEncryption".
+  string alg = 11;
+  // Such as "rsa".
+  string pubkey_type = 12;
+  uint32 pubkey_bits = 13;
+  // Their names, such as "subjectAltName", or their numbers if they have none.
+  repeated string extensions = 14;
+  // It's signed with its own key.
+  bool self_signed = 15;
+}
+
+message Ssh {
+  // The host key's type, such as "ssh-ed25519".
+  string type = 1;
+  // Its fingerprint, such as "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".
+  string fingerprint = 2;
+  // The fingerprint of the algorithms that the server offers, as the HASSH project defines it.
+  string hassh = 3;
+  // The algorithms that the server offers, in its order, such as "diffie-hellman-group1-sha1", "ssh-dss", "3des-cbc" and
+  // "hmac-md5". Those for only one direction are at the end. All are empty if it wasn't seen, such as by workers from
+  // before they were here.
+  repeated string kex_algorithms = 4;
+  repeated string host_key_algorithms = 5;
+  repeated string ciphers = 6;
+  repeated string macs = 7;
+}
+
+// Smb is file sharing, as it's done by Windows. No share was asked for.
+message Smb {
+  // The versions that it takes, such as "1" and "3.0.2", oldest first. From 2 on, it's only the one that was agreed on.
+  repeated string versions = 1;
+  SmbSigning signing = 2;
+}
+
+// SmbSigning is what a server does about signed messages, which keep others from getting in between. If it isn't the
+// same for all versions, it's the weakest.
+enum SmbSigning {
+  SMB_SIGNING_UNSPECIFIED = 0;
+  // It can't.
+  SMB_SIGNING_OFF = 1;
+  // Only if the other side wants to.
+  SMB_SIGNING_OPTIONAL = 2;
+  SMB_SIGNING_REQUIRED = 3;
+}
+
+// Upnp is from the description that a UPnP device's announcement points to.
+message Upnp {
+  string device_type = 1;
+  string manufacturer = 2;
+  string model_name = 3;
+  string friendly_name = 4;
+}

@@ -1,0 +1,116 @@
+# The kinds of query Shodan publishes as examples, as far as they mean something on a LAN.
+
+> HTTP Strict-Transport-Security
+  {0: +((hostname.words has "HTTP" OR hostname.starts begins with "http" OR hostname.inside begins with "http") OR (note has "HTTP" OR note begins with "http") OR (tag_words has "HTTP" OR tag_words begins with "http") OR services#0.word0.service.0[services.data has "HTTP"]) +((hostname.words has "Strict-Transport-Security" OR hostname.starts has words that begin with {"max_expansions": 10000, "query": "Strict-Transport-Security"}) OR (note has "Strict-Transport-Security" OR note has words that begin with {"max_expansions": 10000, "query": "Strict-Transport-Security"}) OR (tag_words has "Strict-Transport-Security" OR tag_words has words that begin with {"max_expansions": 10000, "query": "Strict-Transport-Security"}) OR services#0.word1.service.0[services.data has "Strict-Transport-Security"])}
+
+> Apache
+  {0: |(hostname.words has "Apache" OR hostname.starts begins with "apache" OR hostname.inside begins with "apache") |(note has "Apache" OR note begins with "apache") |(tag_words has "Apache" OR tag_words begins with "apache") |services#0.word0.service.0[services.data has "Apache"]}
+
+> hostname:example.com,example.net
+  {0: |hostname matches "example.com" |hostname matches "example.net"}
+
+> ssh port:22,3333
+  {0: +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh")) +services#0.service.0[services.port in [22, 3333]]}
+  {1: +services#1.service.0[{+services.data has "ssh" +services.port in [22, 3333]}]}
+
+> ssh -port:22
+  {0: +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh")) -services[services.port is 22]}
+  {1: +services#1.service.0[{+services.data has "ssh" -services.port is 22}]}
+
+> tag:ics
+  {0: +tag is "ics"}
+
+# With what probing finds.
+
+> product:Apache
+  {0: +services#0.service.0[services.product has "Apache"]}
+
+> product:nginx OR http.title:"Welcome to nginx"
+  {0: +services#0.service.0[services.product has "nginx"]}
+  {1: +services#1.service.0[services.http.title has "Welcome to nginx"]}
+
+> http.html:Apache
+  {0: +services#0.service.0[services.http.html has "Apache"]}
+
+> http.component:bootstrap
+  {0: +services#0.service.0[services.http.component is "bootstrap"]}
+
+> ssl.version:tlsv1.3 HTTP
+  {0: +((hostname.words has "HTTP" OR hostname.starts begins with "http" OR hostname.inside begins with "http") OR (note has "HTTP" OR note begins with "http") OR (tag_words has "HTTP" OR tag_words begins with "http")) +services#0.service.0[services.ssl.version is "tlsv1.3"]}
+  {1: +services#1.service.0[{+services.ssl.version is "tlsv1.3" +services.data has "HTTP"}]}
+
+> ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+  {0: +services#0.service.0[{+services.ssl.version is "sslv2" -services.ssl.version in ["tlsv1", "tlsv1.2", "tlsv1.3"]}]}
+
+> ssl.cert.subject.cn:example.com -HTTP
+  {0: +services#0.service.0[{+services.ssl.cert.subject.cn matches "example.com" -services.data has "HTTP"}]}
+
+> ssl.cert.subject.cn:example.com
+  {0: +services#0.service.0[services.ssl.cert.subject.cn matches "example.com"]}
+
+> ssl.alpn:h2
+  {0: +services#0.service.0[services.ssl.alpn is "h2"]}
+
+# With vulnerabilities.
+
+> vuln:CVE-2014-0160
+  {0: +services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]]}
+
+> vuln:CVE-2019-19781 site:lab,office
+  {0: +(site.name in ["lab", "office"] OR site.id in ["lab", "office"]) +services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2019-19781" +services.vulns.suppressed is false}]]}
+
+# With screenshots.
+
+> (site:lab has_screenshot:true) OR (site:office tag:ics)
+  {0: +(site.name is "lab" OR site.id is "lab") +services#0.service.0[services.has_screenshot is true]}
+  {1: +(site.name is "office" OR site.id is "office") +tag is "ics"}
+
+> has_screenshot:true rfb disabled port:80,443
+  {0: +((hostname.words has "rfb" OR hostname.starts begins with "rfb") OR (note has "rfb" OR note begins with "rfb") OR (tag_words has "rfb" OR tag_words begins with "rfb") OR (maker has "rfb" OR maker begins with "rfb") OR (model has "rfb" OR model begins with "rfb")) +((hostname.words has "disabled" OR hostname.starts begins with "disabled" OR hostname.inside begins with "disabled") OR (note has "disabled" OR note begins with "disabled") OR (tag_words has "disabled" OR tag_words begins with "disabled") OR (maker has "disabled" OR maker begins with "disabled") OR (model has "disabled" OR model begins with "disabled")) +services#0.service.0[{+services.has_screenshot is true +services.port in [80, 443]}]}
+  {1: +((hostname.words has "disabled" OR hostname.starts begins with "disabled" OR hostname.inside begins with "disabled") OR (note has "disabled" OR note begins with "disabled") OR (tag_words has "disabled" OR tag_words begins with "disabled") OR (maker has "disabled" OR maker begins with "disabled") OR (model has "disabled" OR model begins with "disabled")) +services#1.service.0[{+services.has_screenshot is true +(services.data has "rfb" OR services.screenshot.ocr_text has "rfb") +services.port in [80, 443]}]}
+  {2: +((hostname.words has "rfb" OR hostname.starts begins with "rfb") OR (note has "rfb" OR note begins with "rfb") OR (tag_words has "rfb" OR tag_words begins with "rfb") OR (maker has "rfb" OR maker begins with "rfb") OR (model has "rfb" OR model begins with "rfb")) +services#2.service.0[{+services.has_screenshot is true +(services.data has "disabled" OR services.screenshot.ocr_text has "disabled") +services.port in [80, 443]}]}
+  {3: +services#3.service.0[{+services.has_screenshot is true +(services.data has "rfb" OR services.screenshot.ocr_text has "rfb") +(services.data has "disabled" OR services.screenshot.ocr_text has "disabled") +services.port in [80, 443]}]}
+
+> screenshot.label:ics
+  {0: +services#0.service.0[services.screenshot.label is "ics"]}
+
+> has_screenshot:true encrypted attention
+  {0: +((hostname.words has "encrypted" OR hostname.starts begins with "encrypted" OR hostname.inside begins with "encrypted") OR (note has "encrypted" OR note begins with "encrypted") OR (tag_words has "encrypted" OR tag_words begins with "encrypted") OR (maker has "encrypted" OR maker begins with "encrypted") OR (model has "encrypted" OR model begins with "encrypted")) +((hostname.words has "attention" OR hostname.starts begins with "attention" OR hostname.inside begins with "attention") OR (note has "attention" OR note begins with "attention") OR (tag_words has "attention" OR tag_words begins with "attention") OR (maker has "attention" OR maker begins with "attention") OR (model has "attention" OR model begins with "attention")) +services#0.service.0[services.has_screenshot is true]}
+  {1: +((hostname.words has "attention" OR hostname.starts begins with "attention" OR hostname.inside begins with "attention") OR (note has "attention" OR note begins with "attention") OR (tag_words has "attention" OR tag_words begins with "attention") OR (maker has "attention" OR maker begins with "attention") OR (model has "attention" OR model begins with "attention")) +services#1.service.0[{+services.has_screenshot is true +(services.data has "encrypted" OR services.screenshot.ocr_text has "encrypted")}]}
+  {2: +((hostname.words has "encrypted" OR hostname.starts begins with "encrypted" OR hostname.inside begins with "encrypted") OR (note has "encrypted" OR note begins with "encrypted") OR (tag_words has "encrypted" OR tag_words begins with "encrypted") OR (maker has "encrypted" OR maker begins with "encrypted") OR (model has "encrypted" OR model begins with "encrypted")) +services#2.service.0[{+services.has_screenshot is true +(services.data has "attention" OR services.screenshot.ocr_text has "attention")}]}
+  {3: +services#3.service.0[{+services.has_screenshot is true +(services.data has "encrypted" OR services.screenshot.ocr_text has "encrypted") +(services.data has "attention" OR services.screenshot.ocr_text has "attention")}]}
+
+# Queries that use the filters Shodan doesn't have.
+
+> vendor:acme -port:62078
+  {0: +vendor has "acme" -services[services.port is 62078]}
+
+> port:22,2222 net:192.0.2.0/24
+  {0: +services#0.service.0[services.port in [22, 2222]] +bindings#0.binding.1[bindings.ip is "192.0.2.0/24"]}
+
+> port:>1024,<6000 protocol:ssh
+  {0: +services#0.service.0[{+services.port {"gt": 1024, "lt": 6000} +services.protocol is "ssh"}]}
+
+> http.title:"login" has_screenshot:true
+  {0: +services#0.service.0[{+services.http.title has "login" +services.has_screenshot is true}]}
+
+> device.type:printer site:office first_seen:<7d
+  {0: +device.type is "printer" +(site.name is "office" OR site.id is "office") +first_seen {"gt": "2026-12-03T12:00:00.000Z"}}
+
+> ssl.cert.expired:true OR (port:23 -tag:approved)
+  {0: +services#0.service.0[services.ssl.cert.expired is true]}
+  {1: +services#1.service.0[services.port is 23] -tag is "approved"}
+
+> port:22 port:3389
+  {0: +services#0.service.0[services.port is 22] +services#0.service.1[services.port is 3389]}
+
+> port:443 product:nginx OR product:apache
+  {0: +services#0.service.0[{+services.port is 443 +services.product has "nginx"}]}
+  {1: +services#1.service.0[{+services.port is 443 +services.product has "apache"}]}
+
+> port:443 -http.title:"login"
+  {0: +services#0.service.0[{+services.port is 443 -services.http.title has "login"}]}
+
+> mdns.service:_ipp._tcp vlan:30
+  {0: +services#0.service.0[services.mdns.service is "_ipp._tcp"] +locations#0.location.1[locations.vlan is 30]}
+

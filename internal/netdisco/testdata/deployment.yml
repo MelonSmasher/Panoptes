@@ -1,0 +1,57 @@
+# Made up from what NetDisco's documentation shows.
+database:
+  name: 'netdisco'
+  user: 'netdisco'
+  pass: 'SECRET-database'
+domain_suffix: '.example.net'
+schedule:
+  discoverall:
+    when: '5 7 * * *'
+
+host_groups: &groups
+  labs:
+    - 198.51.100.0/24
+    - '2001:db8:1::/64'
+  old: [ '192.0.2.200-210', 'group:older' ]
+  older: 192.0.2.250
+
+device_auth:
+  - tag: core
+    user: reader
+    auth:
+      pass: SECRET-auth-core
+      proto: SHA
+    priv:
+      pass: SECRET-priv-core
+      proto: AES
+    only: 192.0.2.0/28
+  - labs:
+      user: lab-reader
+      auth: { pass: SECRET-auth-labs }
+      only: [ 'group:labs' ]
+  - tag: writer
+    community: SECRET-write
+    read: false
+    write: true
+  - community: SECRET-lone
+  - tag: noauth
+    user: nobody
+    only: 203.0.113.9
+  - tag: old switches
+    community: SECRET-old
+    only: 'group:old'
+  - tag: shell
+    driver: cli
+    username: admin
+    password: SECRET-login
+    platform: IOS
+    only: 'vendor:cisco'
+community_rw: [ 'SECRET-rw-1', 'SECRET-rw-2' ]
+
+devices_no:
+  - 198.51.100.77
+discover_no:
+  - !!perl/regexp (?^:^printer)
+  - 'vendor:.*printers.*'
+snmp_remoteport:
+  1161: [ '198.51.100.5' ]

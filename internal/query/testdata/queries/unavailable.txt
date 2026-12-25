@@ -1,0 +1,27 @@
+# Filters whose data comes in a later phase.
+switch:core-1
+vlan:30
+product:nginx
+title:login
+vuln:CVE-2014-0160
+device:printer
+has_screenshot:true
+(product:nginx OR port:22) -http.title:login
+
+# Shodan's filters that have no meaning here.
+org:Example
+country:DE
+asn:AS64496
+-city:Springfield
+cloud.region:nowhere
+telnet.option:1
+google_analytics:UA-1
+
+# Filters that don't exist.
+prot:22
+hostnme:nas
+frist_seen:<7d
+nonsense:1
+http://nas.example.com/
+:22
+a.very.long.filter.name.that.is.not.a.filter.name.at.all:1

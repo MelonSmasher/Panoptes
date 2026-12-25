@@ -1,0 +1,73 @@
+# Filters whose data comes in a later phase.
+
+> switch:core-1
+  error 0-6 not_available: switch: isn't available yet; it comes with switch and router polling (phase 4)
+
+> vlan:30
+  error 0-4 not_available: vlan: isn't available yet; it comes with switch and router polling (phase 4)
+
+> product:nginx
+  error 0-7 not_available: product: isn't available yet; it comes with service probing (phase 5)
+
+> title:login
+  error 0-5 not_available: http.title: isn't available yet; it comes with service probing (phase 5)
+
+> vuln:CVE-2014-0160
+  error 0-4 not_available: vuln: isn't available yet; it comes with vulnerability matching (phase 6)
+
+> device:printer
+  error 0-6 not_available: device.type: isn't available yet; it comes with vulnerability matching (phase 6)
+
+> has_screenshot:true
+  error 0-14 not_available: has_screenshot: isn't available yet; it comes with screenshots (phase 7)
+
+> (product:nginx OR port:22) -http.title:login
+  error 1-8 not_available: product: isn't available yet; it comes with service probing (phase 5)
+  error 28-38 not_available: http.title: isn't available yet; it comes with service probing (phase 5)
+
+# Shodan's filters that have no meaning here.
+
+> org:Example
+  error 0-3 dropped_filter: There's no org: filter here, unlike in Shodan (LAN equivalents are site:, vlan: and vendor:)
+
+> country:DE
+  error 0-7 dropped_filter: There's no country: filter here, unlike in Shodan (LAN equivalents are site:, vlan: and vendor:)
+
+> asn:AS64496
+  error 0-3 dropped_filter: There's no asn: filter here, unlike in Shodan (LAN equivalents are site:, vlan: and vendor:)
+
+> -city:Springfield
+  error 1-5 dropped_filter: There's no city: filter here, unlike in Shodan (LAN equivalents are site:, vlan: and vendor:)
+
+> cloud.region:nowhere
+  error 0-12 dropped_filter: There's no cloud.region: filter here, unlike in Shodan (nothing here is in a public cloud; try site: or vendor:)
+
+> telnet.option:1
+  error 0-13 dropped_filter: There's no telnet.option: filter here, unlike in Shodan (Telnet options aren't collected; try protocol:telnet)
+
+> google_analytics:UA-1
+  error 0-16 dropped_filter: There's no google_analytics: filter here, unlike in Shodan (ad and analytics IDs aren't collected; http.html: searches a page's HTML)
+
+# Filters that don't exist.
+
+> prot:22
+  error 0-4 unknown_filter: There's no filter called "prot" (did you mean port:?)
+
+> hostnme:nas
+  error 0-7 unknown_filter: There's no filter called "hostnme" (did you mean hostname:?)
+
+> frist_seen:<7d
+  error 0-10 unknown_filter: There's no filter called "frist_seen" (did you mean first_seen:?)
+
+> nonsense:1
+  error 0-8 unknown_filter: There's no filter called "nonsense" (to search for text with a colon in it, put it in quotes)
+
+> http://nas.example.com/
+  error 0-4 unknown_filter: There's no filter called "http" (to search for text with a colon in it, put it in quotes)
+
+> :22
+  error 0-1 syntax: There's no filter name before this colon (to search for text with a colon in it, put it in quotes)
+
+> a.very.long.filter.name.that.is.not.a.filter.name.at.all:1
+  error 0-56 unknown_filter: There's no filter called "a.very.long.filter.name.that.is.not.a.fi…" (to search for text with a colon in it, put it in quotes)
+

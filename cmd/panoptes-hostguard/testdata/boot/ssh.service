@@ -1,0 +1,8 @@
+[Unit]
+After=network.target
+Requires=ssh.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true

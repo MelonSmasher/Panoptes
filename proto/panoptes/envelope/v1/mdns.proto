@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// MdnsEvent is an mDNS message, or the lack of one.
+//
+// DNS names are in presentation format, fully qualified, in the case they were sent in, such
+// as `Front\ Desk._ipp._tcp.local.`. A dot inside a label is `\.`, and a byte that isn't
+// printable ASCII is `\DDD` in decimal. That keeps every byte and shows where each label
+// ends, which matters because service names are free text. Undo the escapes to show a name to
+// a person, and ignore ASCII case to compare two.
+message MdnsEvent {
+  oneof report {
+    MdnsMessage message = 1;
+    MdnsUnanswered unanswered = 2;
+  }
+}
+
+// MdnsMessage is one mDNS packet.
+message MdnsMessage {
+  // Whether it's a response. What its records mean depends on this and on their section.
+  bool response = 1;
+  repeated MdnsQuestion questions = 2;
+  repeated MdnsRecord records = 3;
+}
+
+message MdnsQuestion {
+  string name = 1;
+  DnsRecordType type = 2;
+}
+
+message MdnsRecord {
+  string name = 1;
+  DnsRecordType type = 2;
+  MdnsSection section = 3;
+  // 0 is a goodbye: the record is no longer true.
+  uint32 ttl_seconds = 4;
+  // This replaces every earlier record with the same name and type, rather than adding to
+  // them.
+  bool cache_flush = 5;
+
+  // Set for the types below. The data of any other type isn't sent.
+  oneof data {
+    // A and AAAA.
+    bytes ip = 6;
+    // PTR: the name it points to. In service discovery, that's a service instance.
+    string ptr = 7;
+    MdnsSrv srv = 8;
+    MdnsTxt txt = 9;
+  }
+}
+
+// MdnsSection is where in the packet a record was.
+enum MdnsSection {
+  MDNS_SECTION_UNSPECIFIED = 0;
+  // In a response, what the sender says is true. In a query, what it has already heard from
+  // others and needn't be told again, so it's not the sender's claim.
+  MDNS_SECTION_ANSWER = 1;
+  // In a query, the names the sender would like to use and is checking for conflicts. It
+  // doesn't own them yet. Responses don't use this section.
+  MDNS_SECTION_AUTHORITY = 2;
+  // In a response, more records the sender says are true, which help with the answers.
+  MDNS_SECTION_ADDITIONAL = 3;
+}
+
+// The numbers are IANA's DNS record types. A type with no name here is still sent, as its
+// number.
+enum DnsRecordType {
+  DNS_RECORD_TYPE_UNSPECIFIED = 0;
+  DNS_RECORD_TYPE_A = 1;
+  DNS_RECORD_TYPE_PTR = 12;
+  DNS_RECORD_TYPE_HINFO = 13;
+  DNS_RECORD_TYPE_TXT = 16;
+  DNS_RECORD_TYPE_AAAA = 28;
+  DNS_RECORD_TYPE_SRV = 33;
+  DNS_RECORD_TYPE_NSEC = 47;
+  // Only in questions.
+  DNS_RECORD_TYPE_ANY = 255;
+}
+
+// MdnsSrv says where a service instance runs.
+message MdnsSrv {
+  uint32 priority = 1;
+  uint32 weight = 2;
+  uint32 port = 3;
+  // The host's name. Its A and AAAA records say which addresses it has, and those decide
+  // which device the service is on.
+  string target = 4;
+}
+
+message MdnsTxt {
+  // In the order they were sent. If a key repeats, only the first counts.
+  repeated MdnsTxtEntry entries = 1;
+}
+
+message MdnsTxtEntry {
+  string key = 1;
+  // Unset for a key on its own, and empty for `key=`. DNS-SD gives the two different
+  // meanings. Usually text, but any bytes are allowed.
+  optional bytes value = 2;
+}
+
+// MdnsUnanswered reports a record that the eye tracked, asked for again as its TTL ran down,
+// and got no answer about. It's the only event that reports silence, and it's needed because
+// a device that leaves without a goodbye sends nothing. A record whose TTL ran out without
+// the eye asking, for example because the eye was restarting, isn't reported.
+//
+// PassiveEvent.observed_at is when the TTL ran out, and PassiveEvent.source is unset.
+message MdnsUnanswered {
+  string name = 1;
+  DnsRecordType type = 2;
+  // When the eye last heard the record. Always set.
+  google.protobuf.Timestamp last_heard_at = 3;
+  // The TTL it had then.
+  uint32 ttl_seconds = 4;
+  // Each time the eye asked and got no answer. Never empty.
+  repeated google.protobuf.Timestamp queried_at = 5;
+}

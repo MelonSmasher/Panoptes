@@ -1,0 +1,65 @@
+.alerts__log {
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+/* It's a part of a sentence, so the whole line gets the mark. */
+.alerts__broken {
+  font-weight: var(--strong);
+}
+
+p:has(> .alerts__broken)::before,
+li:has(> .alerts__broken)::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: var(--space-2);
+  background: var(--look);
+}
+
+.alerts__details {
+  display: grid;
+  gap: 1.125rem;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: var(--rule);
+}
+
+.alerts__details > legend {
+  float: left; /* out of the border, where browsers put it */
+  padding: 0;
+  font-weight: 700;
+}
+
+.alerts__ports li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: center;
+}
+
+.alerts__ports .button {
+  min-height: 1.75rem;
+  padding: 0 0.6rem;
+}
+
+.alerts__pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.5rem 0.75rem;
+  align-items: end;
+}
+
+.alerts__pick .button {
+  min-height: 2.5rem;
+}
+
+@media (max-width: 43.75rem) {
+  .alerts__pick {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+  }
+}

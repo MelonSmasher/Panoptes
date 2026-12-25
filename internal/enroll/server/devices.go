@@ -1,0 +1,309 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/db/secrets"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+)
+
+// DeviceSecrets encrypts what it takes to read infrastructure devices, for the database. What's
+// in there never leaves the server, except in the sealed config of the eye that needs it.
+type DeviceSecrets struct{ box *secrets.Box }
+
+// NewDeviceSecrets returns them for an installation's keys. Without any, everything fails with
+// secrets.ErrNoKey.
+func NewDeviceSecrets(keys *secrets.Keyring) DeviceSecrets {
+	return DeviceSecrets{keys.For("snmp credentials")}
+}
+
+// Usable returns secrets.ErrNoKey if there's no key.
+func (s DeviceSecrets) Usable() error { return s.box.Usable() }
+
+// SealCredentials encrypts the credentials of a device.
+func (s DeviceSecrets) SealCredentials(c *enrollv1.SnmpCredentials, orgID, deviceID string) ([]byte, error) {
+	return s.seal(c, orgID, deviceID, "credentials")
+}
+
+// OpenCredentials decrypts them.
+func (s DeviceSecrets) OpenCredentials(sealed []byte, orgID, deviceID string) (*enrollv1.SnmpCredentials, error) {
+	return s.open(sealed, orgID, deviceID, "credentials")
+}
+
+// SealLogin encrypts the credentials of a login, which several devices take. Each of those has a copy, which
+// is encrypted with SealCredentials.
+func (s DeviceSecrets) SealLogin(c *enrollv1.SnmpCredentials, orgID, loginID string) ([]byte, error) {
+	return s.seal(c, orgID, loginID, "login")
+}
+
+// OpenLogin decrypts them.
+func (s DeviceSecrets) OpenLogin(sealed []byte, orgID, loginID string) (*enrollv1.SnmpCredentials, error) {
+	return s.open(sealed, orgID, loginID, "login")
+}
+
+func (s DeviceSecrets) seal(c *enrollv1.SnmpCredentials, place ...string) ([]byte, error) {
+	plain, err := proto.Marshal(c)
+	if err != nil {
+		return nil, errors.New("enroll: the credentials can't be encoded") // and nothing about them
+	}
+	return s.box.Seal(plain, place...)
+}
+
+func (s DeviceSecrets) open(sealed []byte, place ...string) (*enrollv1.SnmpCredentials, error) {
+	plain, err := s.box.Open(sealed, place...)
+	if err != nil {
+		return nil, err
+	}
+	c := &enrollv1.SnmpCredentials{}
+	if proto.Unmarshal(plain, c) != nil {
+		return nil, secrets.ErrCantOpen
+	}
+	return c, nil
+}
+
+// SealCommunity encrypts the community string of a VRF.
+func (s DeviceSecrets) SealCommunity(community, orgID, deviceID, vrf string) ([]byte, error) {
+	return s.box.Seal([]byte(community), orgID, deviceID, "vrf", vrf)
+}
+
+// OpenCommunity decrypts it.
+func (s DeviceSecrets) OpenCommunity(sealed []byte, orgID, deviceID, vrf string) (string, error) {
+	plain, err := s.box.Open(sealed, orgID, deviceID, "vrf", vrf)
+	return string(plain), err
+}
+
+// Reseal encrypts everything again that was encrypted with a key that's on its way out. It
+// returns how much that was, and how much can't be opened with any of the keys. Somebody has to
+// enter those again.
+func (s DeviceSecrets) Reseal(ctx context.Context, pool *pgxpool.Pool) (done, lost int, err error) {
+	head := s.box.Header()
+	if head == nil {
+		return 0, 0, nil // there's no key to do it with
+	}
+	type row struct {
+		org, of, vrf string
+		sealed       []byte
+	}
+	for _, kind := range []struct {
+		read, write string
+		place       func(row) []string
+	}{
+		{
+			`SELECT org_id, infrastructure_device_id, '', credentials FROM infrastructure_snmp WHERE substr(credentials, 1, $1) <> $2`,
+			`UPDATE infrastructure_snmp SET credentials = $5, login_copy = CASE WHEN login_copy = credentials THEN $5 ELSE login_copy END
+				WHERE org_id = $1 AND infrastructure_device_id = $2 AND $3 = '' AND credentials = $4`,
+			func(r row) []string { return []string{r.org, r.of, "credentials"} },
+		},
+		{
+			`SELECT org_id, infrastructure_device_id, vrf, snmp_community FROM infrastructure_vrfs WHERE substr(snmp_community, 1, $1) <> $2`,
+			`UPDATE infrastructure_vrfs SET snmp_community = $5 WHERE org_id = $1 AND infrastructure_device_id = $2 AND vrf = $3 AND snmp_community = $4`,
+			func(r row) []string { return []string{r.org, r.of, "vrf", r.vrf} },
+		},
+		{
+			`SELECT org_id, login_id, '', credentials FROM snmp_logins WHERE substr(credentials, 1, $1) <> $2`,
+			`UPDATE snmp_logins SET credentials = $5 WHERE org_id = $1 AND login_id = $2 AND $3 = '' AND credentials = $4`,
+			func(r row) []string { return []string{r.org, r.of, "login"} },
+		},
+	} {
+		rows, _ := pool.Query(ctx, kind.read, len(head), head)
+		stale, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x row, err error) {
+			err = r.Scan(&x.org, &x.of, &x.vrf, &x.sealed)
+			return x, err
+		})
+		if err != nil {
+			return done, lost, fmt.Errorf("enroll: looking for secrets under an old key: %w", err)
+		}
+		for _, r := range stale {
+			place := kind.place(r)
+			plain, err := s.box.Open(r.sealed, place...)
+			if err != nil {
+				lost++
+				continue
+			}
+			again, err := s.box.Seal(plain, place...)
+			if err != nil {
+				return done, lost, err
+			}
+			// If somebody has entered another secret meanwhile, that one stays.
+			if _, err := pool.Exec(ctx, kind.write, r.org, r.of, r.vrf, r.sealed, again); err != nil {
+				return done, lost, fmt.Errorf("enroll: encrypting a secret again: %w", err)
+			}
+			done++
+		}
+	}
+	return done, lost, nil
+}
+
+// The methods that each interval in the database is about.
+var (
+	topologyMethods = []envelopev1.Method{
+		envelopev1.Method_METHOD_SNMP_INTERFACES, envelopev1.Method_METHOD_SNMP_LLDP, envelopev1.Method_METHOD_SNMP_CDP,
+	}
+	fdbMethods      = []envelopev1.Method{envelopev1.Method_METHOD_SNMP_FDB}
+	neighborMethods = []envelopev1.Method{envelopev1.Method_METHOD_SNMP_NEIGHBORS}
+)
+
+var snmpProfiles = map[string]enrollv1.SnmpProfile{
+	"auto":         enrollv1.SnmpProfile_SNMP_PROFILE_AUTO,
+	"standard":     enrollv1.SnmpProfile_SNMP_PROFILE_STANDARD,
+	"cisco-ios":    enrollv1.SnmpProfile_SNMP_PROFILE_CISCO_IOS,
+	"extreme-exos": enrollv1.SnmpProfile_SNMP_PROFILE_EXTREME_EXOS,
+}
+
+// addDevices adds the infrastructure devices that the eye polls. If the credentials of one can't
+// be opened, it's there without them, and the eye says so. The rest of the config, and above all
+// the exclusions, mustn't depend on that. Without a key, they're pending. With withhold, no secret is
+// opened at all, and none is for a device whose login may not be used now. See mayuse, and Finisher.lookAgain.
+func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig, withhold bool) error {
+	keys := NewDeviceSecrets(c.Secrets)
+	if withhold {
+		keys = NewDeviceSecrets(nil)
+	}
+	facts, err := mayuse.Facts(ctx, tx, config.GetOrgId(), config.GetEyeId())
+	if err != nil {
+		return err
+	}
+	no, only := map[string]mayuse.Reason{}, map[string]mayuse.Only{}
+	for i := range facts {
+		f := &facts[i]
+		f.EyeLetIn = !withhold // it may only be decided in this transaction
+		no[f.ID], only[f.ID] = mayuse.May(f.Asked), f.Only()
+	}
+	if err := noteTold(ctx, tx, config.GetOrgId(), facts); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every
+		FROM infrastructure_devices d
+		JOIN infrastructure_snmp s ON s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id
+		WHERE d.org_id = $1 AND d.poller_eye_id = $2 ORDER BY d.infrastructure_device_id`, config.GetOrgId(), config.GetEyeId())
+	if err != nil {
+		return err
+	}
+	config.InfrastructureDevices, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*enrollv1.InfrastructureDevice, error) {
+		d := &enrollv1.InfrastructureDevice{}
+		var address netip.Addr
+		var profile string
+		var sealed []byte
+		var topology, fdb, neighbors *time.Duration
+		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors); err != nil {
+			return nil, err
+		}
+		d.Ip = address.Unmap().AsSlice()
+		d.Profile = max(snmpProfiles[profile], enrollv1.SnmpProfile_SNMP_PROFILE_AUTO)
+		// One that isn't among the facts can't be: they were read in the same transaction, under the same lock.
+		why, known := no[d.GetInfrastructureDeviceId()]
+		if !known {
+			return nil, fmt.Errorf("nobody has decided about the login of %s", d.GetInfrastructureDeviceId())
+		}
+		given := why == mayuse.Yes
+		o := only[d.GetInfrastructureDeviceId()]
+		d.EngineId, d.OnlyMac = o.Engine, o.FirstMAC()
+		for _, m := range o.MACs {
+			d.OnlyMacs = append(d.OnlyMacs, m)
+		}
+		d.CredentialsPending, d.CredentialsWithheld = given && keys.Usable() != nil, withhold
+		if !given && !withhold {
+			d.WithheldBecause = why.Words()
+		}
+		if !given {
+			sealed = nil
+		}
+		if credentials, err := keys.OpenCredentials(sealed, config.GetOrgId(), d.GetInfrastructureDeviceId()); err == nil {
+			d.Credentials = credentials
+		}
+		for _, s := range []struct {
+			every   *time.Duration
+			methods []envelopev1.Method
+		}{{topology, topologyMethods}, {fdb, fdbMethods}, {neighbors, neighborMethods}} {
+			for _, m := range s.methods {
+				if s.every != nil {
+					d.Schedules = append(d.Schedules, &enrollv1.Schedule{Method: m, Interval: durationpb.New(*s.every)})
+				}
+			}
+		}
+		return d, nil
+	})
+	if err != nil {
+		return err
+	}
+
+	rows, err = tx.Query(ctx, `
+		SELECT v.infrastructure_device_id, v.vrf, v.snmp_context, v.snmp_community FROM infrastructure_vrfs v
+		JOIN infrastructure_devices d ON d.org_id = v.org_id AND d.infrastructure_device_id = v.infrastructure_device_id
+		WHERE d.org_id = $1 AND d.poller_eye_id = $2 ORDER BY v.infrastructure_device_id, v.vrf`, config.GetOrgId(), config.GetEyeId())
+	if err != nil {
+		return err
+	}
+	var id, name, snmpContext string
+	var sealed []byte
+	_, err = pgx.ForEachRow(rows, []any{&id, &name, &snmpContext, &sealed}, func() error {
+		i := slices.IndexFunc(config.InfrastructureDevices, func(d *enrollv1.InfrastructureDevice) bool { return d.GetInfrastructureDeviceId() == id })
+		if i < 0 {
+			return nil // nobody has said how to read it
+		}
+		d := config.InfrastructureDevices[i]
+		v := &enrollv1.SnmpVrf{Name: name, Context: snmpContext}
+		if sealed != nil && no[id] == mayuse.Yes {
+			community, err := keys.OpenCommunity(sealed, config.GetOrgId(), id, name)
+			if err != nil {
+				// With the wrong community string, it would only fail and look like something else.
+				d.Credentials = nil
+			}
+			v.Community = community
+		}
+		d.Vrfs, sealed = append(d.Vrfs, v), nil
+		return nil
+	})
+	return err
+}
+
+// noteTold writes down what the config that's being written says about the logins of some devices: why one isn't in it,
+// or who may have it.
+func noteTold(ctx context.Context, tx pgx.Tx, orgID string, devices []mayuse.Device) error {
+	var ids, reasons, macLists []string
+	var engines [][]byte
+	var macs []net.HardwareAddr
+	var contested []bool
+	for _, d := range devices {
+		only := d.Only()
+		ids, reasons = append(ids, d.ID), append(reasons, string(mayuse.May(d.Asked)))
+		engines, macs = append(engines, only.Engine), append(macs, only.FirstMAC())
+		parts := make([]string, len(only.MACs))
+		for i, m := range only.MACs {
+			parts[i] = m.String()
+		}
+		macLists = append(macLists, strings.Join(parts, ","))
+		contested = append(contested, d.Contested || d.ContestedSilent)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET withheld = n.why, told_engine = n.engine, told_mac = n.mac,
+			told_macs = CASE WHEN n.macs = '' THEN '{}'::macaddr[] ELSE string_to_array(n.macs, ',')::macaddr[] END,
+			withheld_since = CASE WHEN s.withheld = n.why THEN s.withheld_since WHEN n.why <> '' THEN now() END,
+			contest_held_at = CASE WHEN n.contested THEN coalesce(s.contest_held_at, least(now(), coalesce((
+				SELECT a.contest_until FROM infrastructure_devices d
+				JOIN addresses a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id AND a.ip = d.address
+				WHERE d.org_id = s.org_id AND d.infrastructure_device_id = s.infrastructure_device_id
+			), now()))) ELSE NULL END
+		FROM unnest($2::text[], $3::text[], $4::bytea[], $5::macaddr[], $6::text[], $7::boolean[]) AS n (id, why, engine, mac, macs, contested)
+		WHERE s.org_id = $1 AND s.infrastructure_device_id = n.id
+			AND ((s.withheld, s.told_engine, s.told_mac, s.told_macs) IS DISTINCT FROM (n.why, n.engine, n.mac, CASE WHEN n.macs = '' THEN '{}'::macaddr[] ELSE string_to_array(n.macs, ',')::macaddr[] END)
+				OR (s.contest_held_at IS NOT NULL) IS DISTINCT FROM n.contested)`,
+		orgID, ids, reasons, engines, macs, macLists, contested); err != nil {
+		return fmt.Errorf("enroll: noting which logins are kept back: %w", err)
+	}
+	return nil
+}

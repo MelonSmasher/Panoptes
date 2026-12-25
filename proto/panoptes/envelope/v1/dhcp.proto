@@ -1,0 +1,142 @@
+syntax = "proto3";
+
+package panoptes.envelope.v1;
+
+import "panoptes/envelope/v1/network.proto";
+
+// DhcpEvent is a DHCP message, from a client or a server. Clients mostly broadcast, and
+// servers often answer by unicast, so an eye hears far more of the first.
+message DhcpEvent {
+  DhcpMessageType type = 1;
+  // The client picks it, and every message of one exchange has the same one.
+  uint32 transaction_id = 2;
+  // The hardware address in the message, which stays the client's when a relay passes it
+  // on. Unset for a client whose hardware address isn't a MAC address.
+  optional bytes client_mac = 3;
+
+  // The addresses in the fixed part of the message. DHCP writes 0.0.0.0 when it has none, so
+  // here a zero is unset. Whether the client has an address depends on the field and on the
+  // type, so read them together.
+  //
+  // The address the client already uses (ciaddr). A server's answer repeats it. In a
+  // RELEASE, it's the address the client is giving up.
+  optional bytes client_ip = 4;
+  // The address the server gives the client (yiaddr). In an ACK the client has it. In an
+  // OFFER it doesn't yet, and may never take it.
+  optional bytes your_ip = 5;
+  // The relay that passed the message on (giaddr).
+  optional bytes relay_ip = 6;
+
+  // Options, by the number in each comment. Unset means the option isn't in the message.
+  //
+  // 54, the server's identifier. It names the server even when a relay sent the packet, and
+  // a client's request repeats it to say which offer it took.
+  optional bytes server_ip = 7;
+  // 50, the address a client asks for. The client doesn't have it. In a DECLINE, it's one
+  // the client was given and found that another host uses.
+  optional bytes requested_ip = 8;
+  // 12, the client's name for itself.
+  optional string hostname = 9;
+  // 81, the client's full domain name, without a trailing dot.
+  optional string fqdn = 10;
+  // 60, what kind of client it is.
+  optional string vendor_class = 11;
+  // 61, as it was sent, including its type byte.
+  optional bytes client_id = 12;
+  // 55, the options the client wants, in the order it asked. The order is characteristic of
+  // the client's software, so it's kept. Empty if the option isn't in the message.
+  repeated uint32 parameter_request_list = 13;
+  // 51.
+  optional uint32 lease_seconds = 14;
+  // 3, what the server gives out as default routers.
+  repeated bytes router_ips = 15;
+  // 6, what the server gives out as DNS servers.
+  repeated bytes dns_server_ips = 16;
+  // 15.
+  optional string domain_name = 17;
+}
+
+// The numbers are those of DHCP option 53.
+enum DhcpMessageType {
+  DHCP_MESSAGE_TYPE_UNSPECIFIED = 0;
+  DHCP_MESSAGE_TYPE_DISCOVER = 1;
+  DHCP_MESSAGE_TYPE_OFFER = 2;
+  DHCP_MESSAGE_TYPE_REQUEST = 3;
+  DHCP_MESSAGE_TYPE_DECLINE = 4;
+  DHCP_MESSAGE_TYPE_ACK = 5;
+  DHCP_MESSAGE_TYPE_NAK = 6;
+  DHCP_MESSAGE_TYPE_RELEASE = 7;
+  DHCP_MESSAGE_TYPE_INFORM = 8;
+}
+
+// Dhcpv6Event is a DHCPv6 message. When it's inside a relay's message, the event is the one
+// inside, with the relay fields set.
+message Dhcpv6Event {
+  Dhcpv6MessageType type = 1;
+  uint32 transaction_id = 2;
+  // The DUIDs, as they were sent. A DUID often contains a MAC address, and that can be one of
+  // another interface, or of hardware the host no longer has.
+  optional bytes client_duid = 3;
+  // Names the server, whoever sent the packet.
+  optional bytes server_duid = 4;
+  // The addresses in the message. In a RENEW or REBIND, they're the ones the client already
+  // uses. In any other message from a client, it's asking for them, checking them or giving
+  // them up. In a server's message, they're what it offers or gives.
+  repeated Dhcpv6Address addresses = 5;
+  // The same, for whole prefixes given to a router.
+  repeated Dhcpv6Prefix prefixes = 6;
+  // The client's full domain name, without a trailing dot.
+  optional string fqdn = 7;
+  repeated Dhcpv6VendorClass vendor_classes = 8;
+  // The options the client wants, in the order it asked. Empty if it didn't say.
+  repeated uint32 option_request_list = 9;
+  repeated bytes dns_server_ips = 10;
+  // Both are set for every relayed message, even where the relay wrote ::, and both are
+  // unset for one that wasn't relayed. So when they're unset, a client's message came
+  // straight from the client, and PassiveEvent.source has the client's own MAC address. When
+  // they're set, the source is the relay or the server.
+  //
+  // With several relays, they're from the one nearest the client: an address on the client's
+  // link, and the client's own address.
+  optional bytes relay_link_ip = 11;
+  optional bytes relay_peer_ip = 12;
+}
+
+message Dhcpv6Address {
+  bytes ip = 1;
+  // 4294967295 means forever, for both lifetimes. A server takes an address back by setting
+  // both to 0.
+  uint32 preferred_lifetime_seconds = 2;
+  uint32 valid_lifetime_seconds = 3;
+}
+
+message Dhcpv6Prefix {
+  // Always set.
+  IpPrefix prefix = 1;
+  // As in Dhcpv6Address.
+  uint32 preferred_lifetime_seconds = 2;
+  uint32 valid_lifetime_seconds = 3;
+}
+
+message Dhcpv6VendorClass {
+  // The vendor's IANA private enterprise number.
+  uint32 enterprise_number = 1;
+  repeated string classes = 2;
+}
+
+// The numbers are DHCPv6's. Its relay messages (12 and 13) aren't here, because the event is
+// the message inside them.
+enum Dhcpv6MessageType {
+  DHCPV6_MESSAGE_TYPE_UNSPECIFIED = 0;
+  DHCPV6_MESSAGE_TYPE_SOLICIT = 1;
+  DHCPV6_MESSAGE_TYPE_ADVERTISE = 2;
+  DHCPV6_MESSAGE_TYPE_REQUEST = 3;
+  DHCPV6_MESSAGE_TYPE_CONFIRM = 4;
+  DHCPV6_MESSAGE_TYPE_RENEW = 5;
+  DHCPV6_MESSAGE_TYPE_REBIND = 6;
+  DHCPV6_MESSAGE_TYPE_REPLY = 7;
+  DHCPV6_MESSAGE_TYPE_RELEASE = 8;
+  DHCPV6_MESSAGE_TYPE_DECLINE = 9;
+  DHCPV6_MESSAGE_TYPE_RECONFIGURE = 10;
+  DHCPV6_MESSAGE_TYPE_INFORMATION_REQUEST = 11;
+}

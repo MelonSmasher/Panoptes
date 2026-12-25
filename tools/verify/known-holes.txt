@@ -1,0 +1,14 @@
+# Holes in the images that we ship which somebody has looked at, and which can wait until that day.
+# One per line: the image, the hole, the last day, and why nobody can use it here. What's known to be exploited is reported all the same.
+
+# BusyBox in the image of NATS. Alpine has the update, and the image of NATS 2.15.4, its newest, doesn't yet.
+nats CVE-2026-124747 2027-02-28 in wget's FTP; ours only asks NATS itself over HTTP
+nats CVE-2026-38753 2027-02-28 in awk, which nothing here runs
+nats CVE-2026-38755 2027-02-28 in the shell, which only runs healthcheck.sh, and nobody else writes that
+
+# Libraries in the image of OpenSearch 3.10.1, its newest. Only the service panoptes reaches it.
+opensearch GHSA-7xcv-9qfj-9q57 2027-02-28 Kafka's client in the security plugin, which is off
+opensearch GHSA-ppj6-m59w-vr92 2027-02-28 Kafka's client in the security plugin, which is off
+opensearch GHSA-2v9w-34q6-wpqx 2027-02-28 a terminal's pager in the ML plugin, and there's no terminal
+opensearch GHSA-r2xf-8xr9-62gw 2027-02-28 a terminal's grep in the ML plugin, and there's no terminal
+opensearch GHSA-xxph-c9ww-hj94 2027-02-28 Guava when it reads serialized Java objects; panoptes sends JSON

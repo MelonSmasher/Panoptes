@@ -1,0 +1,362 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { CopyText } from "../../../parts/CopyText";
+import { Checks, TextField } from "../../../parts/fields";
+import { Form } from "../../../parts/Form";
+import type { Action } from "../../../parts/Panels";
+import { Pivots } from "../../../parts/Pivots";
+import { Entries, Entry, Section, useDone } from "../../../parts/Section";
+import { counted } from "../../../parts/words";
+import { Eye, type EyeState } from "../../../shell/Eye";
+import { Notice } from "../../../shell/Notice";
+import { Untrusted } from "../../../text/Untrusted";
+import { Ago } from "../../search/parts/Ago";
+import { partQuery, useChange, useSettingsApi, workersQuery } from "../data/source";
+import type { CreatedWorker, Named, Worker, WorkerSettings, WorkerState } from "../data/types";
+import { Arrival } from "../eyes/Arrival";
+import { usualServer } from "../eyes/commands";
+import { Until } from "../eyes/Until";
+import { Loaded } from "../parts";
+import { Cameras } from "./Cameras";
+import { enrollCommand, startCommand, stopCommand } from "./commands";
+import "../eyes/eyes.css";
+
+/** The programs that connect to devices, and what they're for. */
+export function Workers() {
+  const adding = useParams()["*"] === "add";
+  return (
+    <Section
+      title="Workers"
+      intro="Workers connect to the devices that the eyes have found, to see what runs on them."
+      add={{ name: "Add a worker", panel: (close) => <AddWorker close={close} /> }}
+      adding={adding}
+    >
+      <Loaded query={workersQuery(useSettingsApi())} what="the workers">
+        {(workers) => {
+          const [working, revoked] = [workers.filter((w) => w.state !== "revoked"), workers.filter((w) => w.state === "revoked")];
+          return (
+            <>
+              {working.length > 0 ? (
+                <>
+                  <Gaps workers={working} />
+                  <Entries>
+                    {working.map((worker) => (
+                      <WorkerEntry key={worker.id} worker={worker} />
+                    ))}
+                  </Entries>
+                </>
+              ) : (
+                <Notice title="Nobody looks at what runs on your devices">
+                  <p>With a worker, you can search for open ports, software and certificates. One is enough for most networks.</p>
+                </Notice>
+              )}
+              {revoked.length > 0 && (
+                <details className="more">
+                  <summary>Revoked workers ({revoked.length})</summary>
+                  <Entries>
+                    {revoked.map((worker) => (
+                      <WorkerEntry key={worker.id} worker={worker} />
+                    ))}
+                  </Entries>
+                </details>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+      <Cameras />
+    </Section>
+  );
+}
+
+/** Address spaces that no worker is for. Nothing else would say why their devices have no services. */
+function Gaps({ workers }: { workers: Worker[] }) {
+  const { data: network } = useQuery(partQuery(useSettingsApi(), "network"));
+  const missing = network?.spaces.filter(({ id }) => !workers.some((w) => w.spaces.some((s) => s.id === id))) ?? [];
+  if (missing.length === 0) return null;
+  return (
+    <p>
+      No worker is for <Pivots filter="aspace" of={missing} />, so nobody scans the devices there.
+    </p>
+  );
+}
+
+const looks: Record<WorkerState, EyeState> = { online: "open", waiting: "half", not_enrolled: "half", offline: "closed", revoked: "closed" };
+
+function WorkerEntry({ worker }: { worker: Worker }) {
+  const { name, state, spaces, tokenExpires, lastHeard, version, revoked, suspended, tooOld, unguarded } = worker;
+  const isNew = state === "not_enrolled";
+  const actions: Action[] = [
+    { name: "Edit", panel: (close) => <EditWorker worker={worker} close={close} /> },
+    {
+      name: state === "revoked" ? "Let it back in" : isNew ? "Make a token" : "Give it new keys",
+      panel: (close) => <NewKeys worker={worker} close={close} />,
+    },
+    { name: "Revoke", panel: (close) => <RevokeWorker worker={worker} close={close} /> },
+  ];
+  return (
+    <Entry
+      name={name}
+      past={state === "revoked"}
+      mark={
+        <span className={state === "offline" ? "eyemark eyemark--alarm" : "eyemark"} aria-hidden="true">
+          <Eye state={looks[state]} />
+        </span>
+      }
+      // One that nobody can enroll as has nothing to revoke.
+      actions={actions.filter(({ name }) => (state === "revoked" ? name === "Let it back in" : name !== "Revoke" || !isNew || tokenExpires))}
+    >
+      <p className={state === "offline" || suspended ? "entry__alarm" : undefined}>{standing(worker)}</p>
+      {tooOld && state !== "revoked" && (
+        <p className="entry__alarm">Its version is too old for this one of the central services, so what it finds gets lost. Upgrade it</p>
+      )}
+      {spaces.length > 0 ? (
+        <p>
+          For the devices in <Pivots filter="aspace" of={spaces} />
+        </p>
+      ) : (
+        state !== "revoked" && <p className="entry__alarm">It isn't for any address space, so it does nothing</p>
+      )}
+      {unguarded && (
+        <p className="entry__alarm">
+          It may reach every network that its host does, because <Untrusted text={unguarded} />
+        </p>
+      )}
+      {!isNew && tokenExpires && (
+        <p>
+          Whoever has its unused token can take its place, until <Until date={tokenExpires} />
+        </p>
+      )}
+      {!isNew && (
+        <p className="entry__aside">
+          {revoked ? (
+            <>
+              Shut out <Ago date={revoked} />
+            </>
+          ) : lastHeard ? (
+            <>
+              Heard from <Ago date={lastHeard} />
+            </>
+          ) : (
+            "Never heard from"
+          )}
+          {version && (
+            <>
+              . Runs version <Untrusted text={version} />
+            </>
+          )}
+        </p>
+      )}
+    </Entry>
+  );
+}
+
+function standing({ state, scanning, tokenExpires, suspended, otherName }: Worker): ReactNode {
+  if (suspended && state !== "revoked") {
+    return (
+      <>
+        Shut out until <Until date={suspended} />, because it{" "}
+        {otherName
+          ? "logged in to the message bus under another name. An honest worker never does that, so revoke it, unless you know who did it"
+          : "flooded the message bus. If somebody else may be using its host, revoke it"}
+      </>
+    );
+  }
+  switch (state) {
+    case "online":
+      return scanning > 0 ? `Online, and scanning ${counted(scanning, "device")}` : "Online, with nothing to scan right now";
+    case "waiting":
+      return "Enrolled, not heard from yet";
+    case "offline":
+      return "Offline, so it scans nothing";
+    case "revoked":
+      return "Revoked";
+    case "not_enrolled":
+      return tokenExpires ? (
+        <>
+          Not enrolled yet. Its token works until <Until date={tokenExpires} />
+        </>
+      ) : (
+        "Never enrolled, and its token doesn't work any more"
+      );
+  }
+}
+
+/** The name, and the address spaces, which are only asked about if there's a choice. */
+function WorkerFields({ worker, spaces, chosen, onChoose }: { worker?: Worker; spaces: Named[]; chosen: string[]; onChoose(ids: string[]): void }) {
+  return (
+    <>
+      <TextField label="Name" name="name" defaultValue={worker?.name} placeholder="worker-office" maxLength={100} spellCheck={false} autoCapitalize="off" required autoFocus />
+      <Checks
+        label="Whose devices it scans"
+        name="spaces"
+        value={chosen}
+        onChange={onChoose}
+        options={spaces.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))}
+        hint="The address spaces that its host can reach. It never connects to anything else."
+      />
+    </>
+  );
+}
+
+function AddWorker({ close }: { close: () => void }) {
+  const create = useChange((api, settings: WorkerSettings) => api.createWorker(settings));
+  const [created, setCreated] = useState<CreatedWorker>();
+  const [picked, setPicked] = useState<string[]>();
+  if (created) return <Setup first={created} close={close} Heading="h2" />;
+  return (
+    <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
+      {({ spaces }) => {
+        if (spaces.length === 0) {
+          return (
+            <p>
+              There's nothing to scan yet. <Link to="/settings/sites/add">Add a site</Link> first.
+            </p>
+          );
+        }
+        const chosen = picked ?? (spaces.length === 1 ? [spaces[0]!.id] : []);
+        return (
+          <Form
+            action="Add the worker"
+            busyAction="Adding it…"
+            onCancel={close}
+            submit={async (field) => setCreated(await create({ name: field("name").trim(), spaceIds: chosen }))}
+          >
+            <WorkerFields spaces={spaces} chosen={chosen} onChoose={setPicked} />
+          </Form>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function EditWorker({ worker, close }: { worker: Worker; close: () => void }) {
+  const update = useChange((api, id: string, settings: WorkerSettings) => api.updateWorker(id, settings));
+  const done = useDone();
+  const [chosen, setChosen] = useState(worker.spaces.map((s) => s.id));
+  return (
+    <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
+      {({ spaces }) => (
+        <Form
+          action="Save the worker"
+          busyAction="Saving it…"
+          onCancel={close}
+          submit={async (field) => {
+            const { name } = await update(worker.id, { name: field("name").trim(), spaceIds: chosen });
+            done(`Saved ${name}. It knows within a minute.`);
+            close();
+          }}
+        >
+          <WorkerFields worker={worker} spaces={spaces} chosen={chosen} onChoose={setChosen} />
+        </Form>
+      )}
+    </Loaded>
+  );
+}
+
+function NewKeys({ worker, close }: { worker: Worker; close: () => void }) {
+  const create = useChange((api, id: string) => api.createWorkerToken(id));
+  const [created, setCreated] = useState<CreatedWorker>();
+  if (created) return <Setup first={created} close={close} Heading="h3" />;
+  return (
+    <Form action="Make a token" busyAction="Making it…" onCancel={close} submit={async () => setCreated(await create(worker.id))}>
+      <p>
+        {worker.state === "revoked"
+          ? "Enrolling again gives the worker new keys, for the address spaces that it had."
+          : worker.state === "not_enrolled"
+            ? "The worker enrolls with it, once."
+            : "For when it moves to another host, or its keys may have leaked. The old keys stop working once the new ones are in use."}
+      </p>
+    </Form>
+  );
+}
+
+/** What to run on the worker's host, and whether it has worked. */
+function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => void; Heading: "h2" | "h3" }) {
+  const renew = useChange((api, id: string) => api.createWorkerToken(id));
+  const [{ worker, secret, serverUrl, expires }, setCreated] = useState(first);
+  // It's worth asking often while somebody is waiting for it.
+  const { data: workers } = useQuery({ ...partQuery(useSettingsApi(), "workers"), refetchInterval: 3000 });
+  const now = workers?.find((w) => w.id === worker.id);
+  const enrolled = now?.enrolled && now.enrolled.getTime() !== worker.enrolled?.getTime() ? now : undefined;
+  const replace = worker.enrolled !== undefined;
+  return (
+    <div className="addeye">
+      {!enrolled && (
+        <>
+          <p>
+            <strong>Is there anything that can't take a connection to its ports,</strong> such as an old printer or an industrial controller? <Link to="/settings/exclusions">Exclude it</Link> before you start the
+            worker.
+          </p>
+          <p>
+            Any Linux host with Docker that reaches the devices will do, such as an eye's. It needs the directory <code>eye-host</code> and the image{" "}
+            <code>panoptes-worker</code>: steps 6 and 9 of the installation guide make them and copy them there. Then run these in that directory. On a host with VLAN interfaces, set up the section{" "}
+            <code>[worker]</code> of the firewall guard's settings first, which says what the worker may reach.
+          </p>
+          <ol className="addeye__steps">
+            {replace && (
+              <li>
+                <Heading>Stop it, if it runs there now</Heading>
+                <CopyText label="The command that stops the worker" text={stopCommand} />
+              </li>
+            )}
+            <li>
+              <Heading>Enroll the worker</Heading>
+              <p className="addeye__aside">
+                The token in it works once, until <Until date={expires} />. It isn't shown again after you leave this page.
+              </p>
+              {!serverUrl && (
+                <p>
+                  Panoptes doesn't know its own address. Put the server's in place of <code>{usualServer}</code>.
+                </p>
+              )}
+              <CopyText label="The command that enrolls the worker" text={enrollCommand({ serverUrl, secret, replace })} />
+            </li>
+            <li>
+              <Heading>Start it</Heading>
+              <CopyText label="The command that starts the worker" text={startCommand} />
+            </li>
+          </ol>
+        </>
+      )}
+      <Arrival
+        what="worker"
+        one={enrolled}
+        expires={expires}
+        again={<Form action="Make another token" busyAction="Making it…" submit={async () => setCreated(await renew(worker.id))} />}
+        next={<p>What it finds out shows up on the pages of the devices.</p>}
+      />
+      <div className="form__buttons">
+        <button className={enrolled ? "button" : "button button--quiet"} type="button" onClick={close}>
+          {enrolled ? "Done" : "Close"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RevokeWorker({ worker, close }: { worker: Worker; close: () => void }) {
+  const revoke = useChange((api, id: string) => api.revokeWorker(id));
+  const done = useDone();
+  const isNew = worker.state === "not_enrolled";
+  return (
+    <Form
+      action={isNew ? "Revoke the token" : "Revoke the worker"}
+      busyAction="Revoking it…"
+      danger
+      onCancel={close}
+      submit={async () => {
+        await revoke(worker.id);
+        done(isNew ? `Nobody can enroll as ${worker.name} any more.` : `${worker.name} is shut out.`);
+        close();
+      }}
+    >
+      <p>
+        {isNew
+          ? "Its token stops working. You can make another one later."
+          : "Within seconds, it's shut out and connects to nothing any more. What it found is still there, and you can let it back in later."}
+      </p>
+    </Form>
+  );
+}

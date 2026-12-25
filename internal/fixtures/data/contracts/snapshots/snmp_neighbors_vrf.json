@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000000W",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000003Y",
+      "method": "METHOD_SNMP_NEIGHBORS",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "router-1",
+          "context": {
+            "vrf": "guest"
+          }
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpNeighbors": {
+      "entries": [
+        {
+          "ip": "wAACCg==",
+          "mac": "AgBeAADh",
+          "ifIndex": 90,
+          "vrf": "guest",
+          "type": "ROUTER_NEIGHBOR_TYPE_DYNAMIC",
+          "table": "ROUTER_NEIGHBOR_TABLE_IP_NET_TO_MEDIA"
+        }
+      ]
+    }
+  }
+}

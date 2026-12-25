@@ -1,0 +1,154 @@
+/* The padding makes it easier to hit, and the margin takes back the room for it. */
+.pivot {
+  margin-block: -0.125rem;
+  padding-block: 0.125rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* In a sentence, it has to stand out from the words around it. */
+p .pivot:not(.mono) {
+  font-weight: var(--strong);
+}
+
+.page-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.page-line__title {
+  font-weight: 500;
+}
+
+.page-line__status {
+  color: var(--quiet);
+}
+
+.page-line__status .pivot {
+  color: var(--ink);
+}
+
+.certificate-line__alarm {
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+/* What a service said, word for word. */
+.banner {
+  --focus: var(--on-slab);
+  --focus-gap: var(--slab);
+  padding: var(--space-2) var(--space-3);
+  background: var(--slab);
+  color: var(--on-slab);
+  line-height: 1.125rem;
+}
+
+/* What people call it. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.4375rem;
+  box-shadow: var(--hollow);
+  font-weight: var(--strong);
+  line-height: var(--plate-height);
+}
+
+.waiting__list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* Tags that nobody gave it, so they say whose they are. */
+.rule-tags,
+.rule-tags ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+}
+
+.rule-tags__whose {
+  color: var(--quiet);
+}
+
+/* Those say why, so each has a line. */
+.given-tags li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  align-items: baseline;
+}
+
+.given-tags p:empty {
+  display: none;
+}
+
+@media (max-width: 43.75rem) {
+  .given-tags .word {
+    min-height: 2.75rem;
+  }
+}
+
+/* --- Symbols of devices --- */
+
+.symbol {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.symbol svg {
+  display: block;
+  fill: currentcolor;
+}
+
+/* Hollow is gone, as with ports. */
+.symbol--was svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1;
+}
+
+/* --- Logos, which have colors of their own. Many are black without a background, and many are a word: at 20 px, those
+   can only be read if they may be wider than high. --- */
+
+.logo {
+  flex: none;
+  box-sizing: border-box;
+  max-width: 2.8125rem;
+  max-height: 1.125rem;
+}
+
+:root[data-theme="dark"] .logo {
+  padding: 1px 2px;
+  background: var(--ink);
+}
+
+.logo--was {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+/* --- A name with the end of its MAC address, in one line --- */
+
+.name-in-line {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.name-in-line__cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name-in-line__end {
+  flex: none;
+  color: var(--quiet);
+}
+
+/* Words around what a device is, which don't stand out like what it is. */
+.facts__plain {
+  font-weight: 400;
+}

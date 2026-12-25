@@ -1,0 +1,68 @@
+== bad_records.hex
+error: mdns: 3 malformed records skipped, first: MDNS_SECTION_ANSWER record 0: DNS_RECORD_TYPE_A: an address of 3 bytes
+response
+answer: camera-1.local. NSEC 120 flush, no data
+answer: camera-1.local. A 120 flush = 192.0.2.42
+answer: camera-1.local. HINFO 120 flush, no data
+
+== binary_txt.hex
+response
+answer: Border\ Router._meshcop._udp.local. SRV 120 flush = 0 0 49191 br-1.local.
+answer: Border\ Router._meshcop._udp.local. TXT 4500 flush = "rv"="1" "xp"="\x02\x00\x00\x00\x00\x00^\x01" "k�"="1" "at"="\x00\x00\x00\x00\x00\x01\x00\x00"
+answer: br-1.local. AAAA 120 flush = fe80::200:5eff:fe00:1
+
+== cut_short.hex
+error: mdns: MDNS_SECTION_ANSWER record 1: cut short
+no message
+
+== dual_stack.hex
+response
+answer: desk-12.local. A 120 flush = 192.0.2.12
+answer: desk-12.local. AAAA 120 flush = fe80::200:5eff:fe00:12
+answer: desk-12.local. AAAA 120 flush = 2001:db8::12
+
+== edns.hex
+query
+question: _services._dns-sd._udp.local. PTR
+
+== goodbye.hex
+response
+answer: _ipp._tcp.local. PTR 0 = Front\ Desk._ipp._tcp.local.
+
+== pointer_loop.hex
+error: mdns: MDNS_SECTION_ANSWER record 0: name: dns: too many compression pointers
+no message
+
+== probe.hex
+query
+question: laptop-7.local. ANY
+authority: laptop-7.local. A 120 = 192.0.2.10
+authority: laptop-7.local. AAAA 120 = 2001:db8::10
+
+== query.hex
+query
+question: _ipp._tcp.local. PTR
+answer: _ipp._tcp.local. PTR 4000 = Front\ Desk._ipp._tcp.local.
+
+== reflected.hex
+response
+answer: _http._tcp.local. PTR 4500 = Archive._http._tcp.local.
+additional: Archive._http._tcp.local. SRV 120 flush = 0 0 5000 nas-1.local.
+additional: Archive._http._tcp.local. TXT 4500 flush =
+additional: nas-1.local. A 120 flush = 198.51.100.7
+
+== response.hex
+response
+answer: _ipp._tcp.local. PTR 4500 = Front\ Desk._ipp._tcp.local.
+additional: Front\ Desk._ipp._tcp.local. SRV 120 flush = 1 2 631 printer-1.local.
+additional: Front\ Desk._ipp._tcp.local. TXT 4500 flush = "ty"="Example Printer" "note"="" "Duplex" "TY"="ignored, the key repeats"
+additional: printer-1.local. A 120 flush = 192.0.2.30
+additional: printer-1.local. NSEC 120 flush, no data
+
+== utf8_name.hex
+response
+answer: _airplay._tcp.local. PTR 4500 = Zo\195\171\'s\ \"2\.0\"\ \240\159\147\186._airplay._tcp.local.
+additional: Zo\195\171\'s\ \"2\.0\"\ \240\159\147\186._airplay._tcp.local. SRV 120 flush = 0 0 7000 tv.local.
+additional: Zo\195\171\'s\ \"2\.0\"\ \240\159\147\186._airplay._tcp.local. TXT 4500 flush =
+additional: tv.local. A 120 flush = 192.0.2.41
+

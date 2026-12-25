@@ -1,0 +1,18 @@
+{
+  "text": "Test message for the channel On call",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Test message for the channel On call",
+        "emoji": false
+      }
+    }
+  ],
+  "mrkdwn": false,
+  "parse": "none",
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false
+}

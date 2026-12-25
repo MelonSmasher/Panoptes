@@ -1,0 +1,246 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
+import { createSampleSettings } from "../data/sample";
+import type { Eye } from "../data/types";
+import { renderSettings } from "../testing";
+
+const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
+
+describe("the list", () => {
+  test("says how each eye is doing, in words", async () => {
+    renderSettings("/settings/eyes");
+    expect((await row("eye-office")).textContent).toContain("Online at Office, with 3 ranges");
+    expect((await row("eye-warehouse")).textContent).toContain("the anchor 203.0.113.1 doesn't answer");
+    expect((await row("eye-lab")).textContent).toContain("Heard from 3 hours ago");
+    expect(screen.getByText("Revoked eyes (1)")).toBeTruthy();
+  });
+
+  test("leads to the first eye when there's none", async () => {
+    renderSettings("/settings/eyes", { api: createSampleSettings({ empty: true }) });
+    expect((await screen.findByRole("link", { name: "Add the first eye" })).getAttribute("href")).toBe("/settings/eyes/add");
+  });
+
+  test("shows tokens that nobody has used, and revokes them", async () => {
+    const user = userEvent.setup();
+    const api = createSampleSettings({ enrollAfter: 1e9 });
+    await api.createToken({ siteId: "site_office" });
+    renderSettings("/settings/eyes", { api });
+    await user.click(await screen.findByRole("button", { name: "Revoke A new eye at Office" }));
+    await user.click(screen.getByRole("button", { name: "Revoke the token" }));
+    await waitFor(() => expect(screen.queryByText("Unused tokens")).toBeNull());
+    expect(await api.tokens()).toEqual([]);
+  });
+
+  test("text that eyes report is only text", async () => {
+    const [eye] = await createSampleSettings().eyes();
+    const evil: Eye = { ...eye!, name: "<b>eye</b>\u202e", state: "degraded", problems: ["<img src=x onerror=alert(1)>\u200b"] };
+    renderSettings("/settings/eyes", { api: { eyes: async () => [evil] } });
+    await screen.findByText("<img src=x onerror=alert(1)>");
+    expect(document.querySelector("main img, main b")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/[\u202e\u200b]/);
+  });
+});
+
+describe("adding an eye", () => {
+  test("shows the exact commands, and notices when the eye arrives", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings({ enrollAfter: 1e9 });
+    const before = await sample.eyes();
+    let there = before;
+    renderSettings("/settings/eyes/add", { api: { ...sample, eyes: async () => there } });
+    await user.selectOptions(await screen.findByLabelText("Where the host is"), "Warehouse");
+    await user.type(screen.getByLabelText("What to call the eye"), "front door's eye");
+    await user.type(screen.getByLabelText("VLAN interfaces to look at"), "vlan10, vlan20");
+    await user.click(screen.getByRole("button", { name: "Show me the commands" }));
+
+    const command = async (name: string) => (await screen.findByRole("group", { name })).querySelector("code")!.textContent;
+    expect(await command("The command that installs the guard")).toBe("sudo ./install.sh --vlan vlan10 --vlan vlan20");
+    const enroll = await command("The command that enrolls the eye");
+    expect(screen.getByText(/^The host needs the directory/).textContent).toBe(
+      "The host needs the directory eye-host and the image panoptes-eye. Step 6 of the installation guide makes them and copies them there, and step 7 says what to look out for before you put up the guard. Then run these in that directory.",
+    );
+    expect(enroll).toContain("--server https://panoptes.example:8444");
+    expect(enroll).toMatch(/--token panoptes1_\S+/);
+    expect(enroll).toContain(`--name 'front door'\\''s eye'`);
+    expect(screen.getByText("Waiting for the eye to enroll…")).toBeTruthy();
+
+    const eye: Eye = { ...before[0]!, id: "eye_9", name: "front door's eye", site: { id: "site_warehouse", name: "Warehouse" }, state: "waiting", problems: [] };
+    there = [...before, eye];
+    await screen.findByText(/has enrolled\. Waiting for it to start/, {}, { timeout: 5000 });
+    there = [...before, { ...eye, state: "online" }];
+    const link = await screen.findByRole("link", { name: "Tell it what to scan" }, { timeout: 5000 });
+    expect(link.getAttribute("href")).toBe("/settings/ranges/add?eye=eye_9");
+    expect(screen.getByText("front door's eye").closest("p")!.textContent).toBe("front door's eye is up.");
+  }, 15_000);
+
+  test("another site's new eye isn't mistaken for this one", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings({ enrollAfter: 1e9 });
+    const before = await sample.eyes();
+    let there = before;
+    renderSettings("/settings/eyes/add", { api: { ...sample, eyes: vi.fn(async () => there) } });
+    await user.selectOptions(await screen.findByLabelText("Where the host is"), "Warehouse");
+    await user.type(screen.getByLabelText("What to call the eye"), "x");
+    there = before;
+    await user.click(screen.getByRole("button", { name: "Show me the commands" }));
+    await screen.findByText("Waiting for the eye to enroll…");
+    there = [...before, { ...before[0]!, id: "eye_9", site: { id: "site_lab", name: "Lab" }, state: "online" }];
+    await new Promise((later) => setTimeout(later, 3500));
+    expect(screen.getByText("Waiting for the eye to enroll…")).toBeTruthy();
+  }, 15_000);
+
+  test("whoever has just added a site finds it chosen", async () => {
+    renderSettings("/settings/eyes/add?site=site_warehouse");
+    const where = await screen.findByLabelText<HTMLSelectElement>("Where the host is");
+    expect(where.selectedOptions[0]!.textContent).toBe("Warehouse");
+  });
+
+  test("a name that no interface can have is pointed out before a token is made", async () => {
+    const user = userEvent.setup();
+    const createToken = vi.fn(createSampleSettings().createToken);
+    renderSettings("/settings/eyes/add", { api: { createToken } });
+    await user.type(await screen.findByLabelText("What to call the eye"), "x");
+    await user.type(screen.getByLabelText("VLAN interfaces to look at"), "vlan10 $(id)");
+    await user.click(screen.getByRole("button", { name: "Show me the commands" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("“$(id)” can't be the name of an interface.");
+    expect(document.activeElement).toBe(screen.getByLabelText("VLAN interfaces to look at"));
+    expect(createToken).not.toHaveBeenCalled();
+  });
+
+  test("an expired token can be replaced", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings({ enrollAfter: 1e9 });
+    renderSettings("/settings/eyes/add", {
+      api: {
+        ...sample,
+        async createToken(who) {
+          const created = await sample.createToken(who);
+          return { ...created, token: { ...created.token, expires: new Date(0) } };
+        },
+      },
+    });
+    await user.type(await screen.findByLabelText("What to call the eye"), "x{Enter}");
+    await screen.findByText("The token has expired, and no eye used it.");
+    await user.click(screen.getByRole("button", { name: "Make another token" }));
+    expect(screen.getByLabelText("What to call the eye")).toBeTruthy();
+  });
+
+  test("a server that doesn't know its address says what to put there", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings({ enrollAfter: 1e9 });
+    renderSettings("/settings/eyes/add", { api: { ...sample, createToken: async (who) => ({ ...(await sample.createToken(who)), serverUrl: "" }) } });
+    await user.type(await screen.findByLabelText("What to call the eye"), "x{Enter}");
+    await screen.findByText(/Panoptes doesn't know its own address/);
+  });
+
+  test("without a site, it leads to adding one", async () => {
+    renderSettings("/settings/eyes/add", { api: createSampleSettings({ empty: true }) });
+    expect((await screen.findByRole("link", { name: "Add a site" })).getAttribute("href")).toBe("/settings/sites/add");
+  });
+});
+
+describe("one eye", () => {
+  test("has its problems, its ranges, its collectors and its host", async () => {
+    renderSettings("/settings/eyes/eye_eye-warehouse");
+    await screen.findByRole("heading", { level: 1, name: "eye-warehouse" });
+    expect(within(screen.getByRole("list", { name: "Problems" })).getAllByRole("listitem")).toHaveLength(1);
+    const scans = within(await screen.findByRole("region", { name: "What it scans" }));
+    expect(await scans.findByRole("heading", { name: "203.0.113.0/25" })).toBeTruthy();
+    const table = screen.getByRole("table", { name: "What it collects" });
+    const sweep = within(table).getByRole("rowheader", { name: "IP sweep" }).closest("tr")!;
+    expect(sweep.textContent).toMatch(/through eth0Every 30 minutes.*Doesn't work: the anchor/);
+    // What only listens and works is one row for each interface.
+    const listening = within(table).getByRole("rowheader", { name: /^Listening for/ });
+    expect(listening.textContent).toBe("Listening for ARP, DHCP, DHCPv6, mDNS, SSDP, and NetBIOS");
+    const host = screen.getByRole("region", { name: "Its host" });
+    expect(host.textContent).toContain("2 seconds behind the server's");
+    expect(host.textContent).toContain("214 reports, 1.3 MB of the 537 MB that it keeps");
+  });
+
+  test("says who speaks for others there, if anybody does", async () => {
+    const eye = await createSampleSettings().eye("eye_eye-office");
+    const [router] = eye.speaksForOthers;
+    const stranger = { ...router!, how: "repeats", device: undefined, mac: "00:00:5e:00:53:99", where: "vlan20" } as const;
+    renderSettings("/settings/eyes/eye_eye-office", { api: { eye: async () => ({ ...eye, speaksForOthers: [router!, stranger] }) } });
+    const rows = within(await screen.findByRole("table", { name: "Who speaks for others" })).getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^gw-officeAnswers for 24 addresses in 192\.0\.2\.0\/24/),
+      expect.stringMatching(/^00:00:5e:00:53:99Repeats what others announce on vlan20/),
+    ]);
+    expect(within(rows[0]!).getByRole("link", { name: "gw-office" }).getAttribute("href")).toBe("/device/dev_01");
+  });
+
+  test("what one that's offline said last isn't told as if it were now", async () => {
+    renderSettings("/settings/eyes/eye_eye-lab");
+    expect(await screen.findByRole("heading", { name: "How that went" })).toBeTruthy();
+    expect(screen.getByText(/is what it said/).textContent).toBe("This, and what's below, is what it said 3 hours ago. Nobody has heard from it since.");
+    const table = screen.getByRole("table", { name: "What it collects" });
+    expect(within(table).getByRole("columnheader", { name: "How it went" })).toBeTruthy();
+    expect(table.textContent).not.toContain("minutes ago");
+  });
+
+  test("without its guard, it says that nothing is collected", async () => {
+    const sample = createSampleSettings();
+    const eye = await sample.eye("eye_eye-office");
+    const guard = { ...eye.status!.guard, state: "missing" };
+    renderSettings("/settings/eyes/eye_eye-office", { api: { eye: async () => ({ ...eye, status: { ...eye.status!, guard } }) } });
+    expect((await screen.findByRole("region", { name: "Its host" })).textContent).toContain("Nothing is collected without it");
+  });
+
+  test("collects right away when asked, or says that it doesn't answer", async () => {
+    const user = userEvent.setup();
+    renderSettings("/settings/eyes/eye_eye-office");
+    await user.click(await screen.findByRole("button", { name: "Collect now eye-office" }));
+    await screen.findByText("eye-office started 3 runs.");
+  });
+
+  test("a failed command is an alert", async () => {
+    const user = userEvent.setup();
+    renderSettings("/settings/eyes/eye_eye-lab");
+    await user.click(await screen.findByRole("button", { name: "Collect now eye-lab" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Eye-lab doesn't answer.");
+  });
+
+  test("can be renamed and moved", async () => {
+    const user = userEvent.setup();
+    renderSettings("/settings/eyes/eye_eye-office");
+    await user.click(await screen.findByRole("button", { name: "Edit eye-office" }));
+    const name = screen.getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "eye-hq");
+    await user.selectOptions(screen.getByLabelText("Site"), "Lab");
+    await user.click(screen.getByRole("button", { name: "Save the eye" }));
+    await screen.findByRole("heading", { level: 1, name: "eye-hq" });
+    expect(screen.getByText(/^Online at/).textContent).toContain("Lab");
+  });
+
+  test("revoking it takes a second step, and it can be let back in", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings({ enrollAfter: 1e9 });
+    renderSettings("/settings/eyes/eye_eye-office", { api: sample });
+    await user.click(await screen.findByRole("button", { name: "Revoke eye-office" }));
+    expect(screen.getByText(/its 3 ranges any more/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Revoke the eye" }));
+    await user.click(await screen.findByRole("button", { name: "Let it back in eye-office" }));
+    await user.click(screen.getByRole("button", { name: "Make a token" }));
+    const command = (await screen.findByRole("group", { name: "The command that enrolls the eye" })).textContent;
+    expect(command).toContain("--replace");
+    expect(command).not.toContain("--name");
+    // One that's running refuses to enroll again.
+    const commands = screen.getAllByRole("group", { name: /^The command that/ }).map((group) => group.querySelector("code")!.textContent.split(" \\")[0]);
+    expect(commands).toEqual([
+      "docker compose -f eye.yaml --profile eye stop",
+      "docker compose -f eye.yaml run --rm eye enroll",
+      "docker compose -f eye.yaml --profile eye up -d",
+    ]);
+  });
+
+  test("one that isn't there says so", async () => {
+    renderSettings("/settings/eyes/nope", {
+      api: { eye: () => Promise.reject(new ConnectError("there's no such eye", Code.NotFound)) },
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("There's no such eye.");
+  });
+});

@@ -1,0 +1,167 @@
+# A vulnerability is inside a service. Suppressed ones are left out by default.
+
+> vuln:CVE-2014-0160
+  = vuln:CVE-2014-0160 vuln.suppressed:false
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> -vuln:CVE-2014-0160
+  = -vuln:CVE-2014-0160 vuln.suppressed:false
+  no service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> vuln.kev:true vuln.severity:critical
+  = vuln.kev:true vuln.severity:critical vuln.suppressed:false
+  service[vulnerability[vuln.kev:true vuln.severity:critical vuln.suppressed:false*]]
+
+> port:443 vuln.kev:true
+  = port:443 vuln.kev:true vuln.suppressed:false
+  service[port:443 vulnerability[vuln.kev:true vuln.suppressed:false*]]
+
+> vuln.kev:true port:443
+  = vuln.kev:true port:443 vuln.suppressed:false
+  service[port:443 vulnerability[vuln.kev:true vuln.suppressed:false*]]
+
+> port:443 -vuln:CVE-2014-0160
+  = port:443 -vuln:CVE-2014-0160 vuln.suppressed:false
+  service[port:443 no vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> -vuln:CVE-2014-0160 port:443
+  = -vuln:CVE-2014-0160 port:443 vuln.suppressed:false
+  service[port:443 no vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> port:443 vuln.kev:true -vuln:CVE-2014-0160
+  = port:443 vuln.kev:true -vuln:CVE-2014-0160 vuln.suppressed:false
+  service[port:443 vulnerability[vuln.kev:true -vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> -port:22 vuln.kev:true
+  = -port:22 vuln.kev:true vuln.suppressed:false
+  service[-port:22 vulnerability[vuln.kev:true vuln.suppressed:false*]]
+
+> -port:22 -vuln.kev:true
+  = -port:22 -vuln.kev:true vuln.suppressed:false
+  no service[port:22] no service[vulnerability[vuln.kev:true vuln.suppressed:false*]]
+
+# Two IDs are two vulnerabilities of the same service.
+
+> vuln:CVE-2014-0160 vuln:CVE-2014-0224
+  = vuln:CVE-2014-0160 vuln:CVE-2014-0224 vuln.suppressed:false
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*] vulnerability[vuln:CVE-2014-0224 vuln.suppressed:false*]]
+
+> vuln:CVE-2014-0160 -vuln:CVE-2014-0224
+  = vuln:CVE-2014-0160 -vuln:CVE-2014-0224 vuln.suppressed:false
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*] no vulnerability[vuln:CVE-2014-0224 vuln.suppressed:false*]]
+
+> vuln:CVE-2014-0160,CVE-2014-0224
+  = vuln:CVE-2014-0160,CVE-2014-0224 vuln.suppressed:false
+  service[vulnerability[vuln:CVE-2014-0160,CVE-2014-0224 vuln.suppressed:false*]]
+
+> vuln:CVE-2014-0160 vuln.epss:>0.9 vuln:CVE-2014-0224 vuln.epss:>0.1
+  = vuln:CVE-2014-0160 vuln.epss:>0.9 vuln:CVE-2014-0224 vuln.epss:>0.1 vuln.suppressed:false
+  service[vulnerability[vuln:CVE-2014-0160 vuln.epss:>0.9 vuln.suppressed:false*] vulnerability[vuln:CVE-2014-0224 vuln.epss:>0.1 vuln.suppressed:false*]]
+
+# How sure it is belongs to the same vulnerability.
+
+> vuln.kev:true vuln.confidence:likely
+  = vuln.kev:true vuln.confidence:likely vuln.suppressed:false
+  service[vulnerability[vuln.kev:true vuln.confidence:likely vuln.suppressed:false*]]
+
+> vuln.confidence:possible -vuln:CVE-2014-0160
+  = vuln.confidence:possible -vuln:CVE-2014-0160 vuln.suppressed:false
+  service[vulnerability[vuln.confidence:possible -vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> vuln.confidence:maybe
+  error 16-21 bad_value: vuln.confidence: is one of likely, possible, not "maybe"
+
+# Another service has vulnerabilities of its own.
+
+> port:443 vuln:CVE-2014-0160 port:22 vuln:CVE-2016-0777
+  = port:443 vuln:CVE-2014-0160 port:22 vuln:CVE-2016-0777 vuln.suppressed:false
+  service[port:443 vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]] service[port:22 vulnerability[vuln:CVE-2016-0777 vuln.suppressed:false*]]
+
+> port:443 vuln:CVE-2014-0160 port:22
+  = port:443 vuln:CVE-2014-0160 port:22 vuln.suppressed:false
+  service[port:443 vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]] service[port:22]
+
+> port:443 port:22 -vuln.kev:true
+  = port:443 port:22 -vuln.kev:true vuln.suppressed:false
+  service[port:443] service[port:22 no vulnerability[vuln.kev:true vuln.suppressed:false*]]
+
+# The setting for suppressed ones covers every vulnerability in its alternative.
+
+> vuln:CVE-2014-0160 vuln.suppressed:true
+  = vuln:CVE-2014-0160 vuln.suppressed:true
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:true]]
+
+> vuln.suppressed:true port:443 -vuln.kev:true port:22 vuln.kev:true
+  = vuln.suppressed:true port:443 -vuln.kev:true port:22 vuln.kev:true
+  service[port:443 no vulnerability[vuln.kev:true vuln.suppressed:true]] service[port:22 vulnerability[vuln.kev:true vuln.suppressed:true]]
+
+> vuln:CVE-2014-0160 vuln.suppressed:true,false
+  = vuln:CVE-2014-0160 vuln.suppressed:true,false
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:true,false]]
+
+> vuln:CVE-2014-0160 -vuln.suppressed:true
+  = vuln:CVE-2014-0160 -vuln.suppressed:true
+  service[vulnerability[vuln:CVE-2014-0160 -vuln.suppressed:true]]
+
+> vuln:CVE-2014-0160 OR port:22
+  = (vuln:CVE-2014-0160 vuln.suppressed:false) OR port:22
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+  service[port:22]
+
+> vuln:CVE-2014-0160 OR (vuln.kev:true vuln.suppressed:true)
+  = (vuln.kev:true vuln.suppressed:true) OR (vuln:CVE-2014-0160 vuln.suppressed:false)
+  service[vulnerability[vuln.kev:true vuln.suppressed:true]]
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+
+> vuln.suppressed:true (vuln:CVE-2014-0160 OR vuln.kev:true)
+  = vuln.suppressed:true (vuln:CVE-2014-0160 OR vuln.kev:true)
+  service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:true]]
+  service[vulnerability[vuln.kev:true vuln.suppressed:true]]
+
+> vuln.suppressed:true (vuln.suppressed:true vuln.kev:true)
+  = vuln.suppressed:true vuln.suppressed:true vuln.kev:true
+  service[vulnerability[vuln.kev:true vuln.suppressed:true]]
+
+> vuln.suppressed:true vuln.suppressed:false vuln.kev:true
+  error 21-42 no_effect: vuln.suppressed:false contradicts vuln.suppressed:true (one setting covers every vulnerability the query looks for)
+
+> vuln.suppressed:true
+  error 0-20 no_effect: vuln.suppressed: only changes what other filters on a vulnerability look at, and there are none
+
+> vuln.suppressed:true (port:22 OR vuln.kev:true)
+  error 0-20 no_effect: vuln.suppressed: only changes what other filters on a vulnerability look at, and there are none
+
+> has_vuln:true
+  = has_vuln:true
+  device[has_vuln:true]
+
+# Whether anybody can tell is about the service, and not about one of its vulnerabilities.
+
+> vuln.unchecked:true
+  = vuln.unchecked:true
+  service[vuln.unchecked:true]
+
+> product:samba vuln.unchecked:true
+  = product:samba vuln.unchecked:true
+  service[product:samba vuln.unchecked:true]
+
+> vuln.kev:true vuln.unchecked:true
+  = vuln.kev:true vuln.unchecked:true vuln.suppressed:false
+  service[vuln.unchecked:true vulnerability[vuln.kev:true vuln.suppressed:false*]]
+
+> port:443 vuln.kev:true port:445 vuln.unchecked:true
+  = port:443 vuln.kev:true port:445 vuln.unchecked:true vuln.suppressed:false
+  service[port:443 vulnerability[vuln.kev:true vuln.suppressed:false*]] service[port:445 vuln.unchecked:true]
+
+> -vuln.unchecked:true
+  = -vuln.unchecked:true
+  no service[vuln.unchecked:true]
+
+# Together with the default window.
+
+> vuln:CVE-2014-0160 OR status:stale OR vendor:acme
+  = status:stale OR (((vuln:CVE-2014-0160 vuln.suppressed:false) OR vendor:acme) last_seen:<30d)
+  device[status:stale]
+  device[last_seen:<30d*] service[vulnerability[vuln:CVE-2014-0160 vuln.suppressed:false*]]
+  device[vendor:acme last_seen:<30d*]
+

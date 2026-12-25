@@ -1,0 +1,285 @@
+package vendor
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
+)
+
+// says writes what came out as "from..to", with "(" and ")" for bounds that aren't in it.
+func says(list []match.Configuration) string {
+	var out []string
+	for _, c := range list {
+		var parts []string
+		for _, criterion := range c.Nodes[0].Criteria {
+			s := "[" + criterion.StartIncluding
+			if criterion.StartExcluding != "" {
+				s = "(" + criterion.StartExcluding
+			}
+			if s += ".." + criterion.EndIncluding + criterion.EndExcluding; criterion.EndExcluding != "" {
+				s += ")"
+			} else {
+				s += "]"
+			}
+			if criterion.Caveat != "" {
+				s += " " + string(criterion.Caveat)
+			}
+			parts = append(parts, s)
+		}
+		s := strings.Join(parts, " ")
+		if c.Closed {
+			s += " closed"
+		}
+		if len(c.Nodes) > 1 {
+			s += " on"
+			for _, criterion := range c.Nodes[1].Criteria {
+				s += " " + strings.Split(criterion.Criteria, ":")[4]
+			}
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "; ")
+}
+
+func TestRead(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ versions, more, want string }{
+		"within a branch":              {`{"version":"1.25.0","lessThan":"1.25.3","status":"affected"}`, ``, "[1.25.0..1.25.3)"},
+		"the repair is a new branch":   {`{"version":"1.2","lessThan":"2.0.0","status":"affected"}`, ``, "[1.2..2.0.0) branches"},
+		"up to the repair":             {`{"version":"1.0","lessThan":"1.25.3","status":"affected","versionType":"semver"}`, `,"defaultStatus":"unaffected"`, "[1.0..1.25) branches [1.25..1.25.3) closed"},
+		"with the last one":            {`{"version":"0","lessThanOrEqual":"1.25.2","status":"affected"}`, ``, "[..1.25) branches [1.25..1.25.2]"},
+		"one version":                  {`{"version":"1.24.0","status":"affected"}`, `,"defaultStatus":"unaffected"`, "[1.24.0..1.24.0] closed"},
+		"one version with a type":      {`{"version":"1.24.0","status":"affected","versionType":"semver"}`, ``, "[1.24.0..1.24.0]"},
+		"most likely the repaired":     {`{"version":"1.24.1","status":"affected"},{"version":"1.25.3","status":"affected"}`, ``, ""},
+		"with a v":                     {`{"version":"v1.2","lessThan":"V1.3","status":"affected"}`, ``, "[1.2..1.3) branches"},
+		"never repaired":               {`{"version":"1.2","lessThan":"*","status":"affected"}`, ``, "[1.2..] unrepaired"},
+		"a branch":                     {`{"version":"1.9.x","status":"affected"}`, ``, "[1.9..1.10)"},
+		"limits in words":              {`{"version":">= 1.2, < 1.3.5","status":"affected"},{"version":"<= 0.9","status":"affected"}`, ``, "[1.2..1.3.5) [..0.9] branches"},
+		"one of the limits":            {`{"version":"> 1.2","status":"affected"},{"version":"< 1.4","status":"affected"}`, ``, "[..1.4) branches"},
+		"a change is the repair":       {`{"version":"1.0","lessThan":"*","status":"affected","changes":[{"at":"1.4.2","status":"unaffected"}]}`, ``, "[1.0..1.4) branches [1.4..1.4.2)"},
+		"a repair in each branch":      {`{"version":"1.5.13","lessThan":"*","status":"affected","changes":[{"at":"1.27.1","status":"unaffected"},{"at":"1.26.2","status":"unaffected"}]}`, ``, "[1.5.13..1.26.2) [1.27..1.27.1)"},
+		"a branch without it":          {`{"version":"1.5","lessThan":"*","status":"affected","changes":[{"at":"1.26.2","status":"unaffected"},{"at":"1.27.0","status":"unaffected"}]}`, ``, "[1.5..1.26) branches [1.26..1.26.2)"},
+		"two repairs in one branch":    {`{"version":"1.5","lessThan":"*","status":"affected","changes":[{"at":"1.26.2","status":"unaffected"},{"at":"1.26.4","status":"unaffected"}]}`, ``, ""},
+		"branches":                     {`{"version":"0","lessThan":"1.4.2","status":"affected"},{"version":"1.5.0","lessThan":"1.5.3","status":"affected"}`, ``, "[..1.4) branches [1.4..1.4.2) [1.5.0..1.5.3)"},
+		"branches without a start":     {`{"version":"0","lessThan":"1.5.3","status":"affected"},{"version":"0","lessThan":"1.4.2","status":"affected"}`, ``, "[..1.4) branches [1.4..1.4.2) (1.4.2..1.5) branches [1.5..1.5.3)"},
+		"a range within another":       {`{"version":"1.4","lessThanOrEqual":"1.6.3","status":"affected"},{"version":"1.5","lessThan":"1.5.6","status":"affected"}`, ``, "[1.4..1.5.6) (1.5.6..1.6) branches [1.6..1.6.3] [1.5..1.5.6)"},
+		"all but the repaired":         {`{"version":"1.4.2","lessThan":"*","status":"unaffected"}`, `,"defaultStatus":"affected"`, "[..1.4) branches [1.4..1.4.2)"},
+		"the repaired one is named":    {`{"version":"0","lessThan":"1.4.2","status":"affected"},{"version":"1.4.2","status":"unaffected"}`, `,"defaultStatus":"unaffected"`, "[..1.4) branches [1.4..1.4.2) closed"},
+		"something isn't known":        {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"0.9","status":"unknown"}`, `,"defaultStatus":"unaffected"`, "[1.0..1.4) branches"},
+		"something can't be read":      {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"see advisory","status":"affected"}`, `,"defaultStatus":"unaffected"`, "[1.0..1.4) branches"},
+		"only on Windows":              {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Windows"]`, "[1.0..1.4) branches on windows"},
+		"on several":                   {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Windows","Linux","x86"]`, "[1.0..1.4) branches on windows linux_kernel"},
+		"only on macOS":                {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["macOS"]`, "[1.0..1.4) branches on macos"},
+		"only on Unix":                 {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Unix","macOS"]`, "[1.0..1.4) branches on linux_kernel freebsd netbsd openbsd macos"},
+		"on some processors":           {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["x86","ARM"]`, "[1.0..1.4) branches"},
+		"everywhere":                   {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Windows","All"]`, "[1.0..1.4) branches"},
+		"on what nobody can tell":      {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Solaris 11"]`, "[1.0..1.4) conditional"},
+		"only the core":                {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"modules":["ngx_http_core_module"]`, "[1.4.0..1.4.2)"},
+		"where all of it began":        {`{"version":"1.31.0","lessThan":"1.31.7","status":"affected"},{"version":"1.30.0","lessThan":"1.30.6","status":"affected"},{"version":"1.23.3","lessThan":"*","status":"affected"}`, ``, "[1.31.0..1.31.7) [1.30.0..1.30.6) [1.23.3..1.30.6)"},
+		"sorted like packages":         {`{"version":"1.16","lessThan":"1.16.12","status":"affected","versionType":"rpm"}`, `,"defaultStatus":"unaffected"`, "[1.16..1.16.12) closed"},
+		"only a module":                {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"modules":["ngx_http_mp4_module"]`, "[1.0..1.4) conditional"},
+		"twice the same":               {`{"version":"1.0","lessThan":"2.0","status":"affected"},{"version":"1.0","lessThan":"2.0","status":"affected"}`, ``, "[1.0..2.0)"},
+		"every version":                {`{"version":"0","lessThan":"*","status":"affected"}`, ``, ""},
+		"an exception inside":          {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"1.2.5","status":"unaffected"}`, ``, ""},
+		"an exception nobody can read": {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"some","status":"unaffected"}`, ``, ""},
+		"words":                        {`{"version":"before 1.4","status":"affected"},{"version":"1.2 and earlier","status":"affected"},{"version":"n/a","status":"affected"},{"version":"*","status":"affected"}`, ``, ""},
+		"commits":                      {`{"version":"1da177e4c3f4","lessThan":"0a1b2c","status":"affected","versionType":"git"},{"version":"1.0","status":"affected","versionType":"git"}`, ``, ""},
+		"packages":                     {`{"version":"0:1.4.2-3.el9","lessThan":"*","status":"unaffected","versionType":"rpm"}`, `,"defaultStatus":"affected"`, ""},
+		"upside down":                  {`{"version":"1.5","lessThan":"1.4","status":"affected"},{"version":"1.4","lessThan":"1.4","status":"affected"},{"version":">= 3, < 2","status":"affected"}`, ``, ""},
+		"two ends":                     {`{"version":"1.5","lessThan":"1.6","lessThanOrEqual":"1.7","status":"affected"},{"version":"< 3, < 2","status":"affected"}`, ``, ""},
+		"a changing range":             {`{"version":"1.0","lessThan":"*","status":"affected","changes":[{"at":"1.4","status":"unaffected"},{"at":"1.6","status":"affected"}]}`, ``, ""},
+		"none":                         {``, ``, ""},
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(`{"vendor":"F5, Inc.","product":"NGINX Open Source","versions":[`+tt.versions+`]`+tt.more+`}`), &s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := says(Read([]Statement{s})); got != tt.want {
+			t.Errorf("%s is read as %q, want %q", name, got, tt.want)
+		}
+	}
+	if got := Read([]Statement{{Vendor: "F5", Product: "NGINX Plus", Versions: []Version{{Version: "1.0", Status: "affected"}}}}); got != nil {
+		t.Errorf("another product comes out as %v", got)
+	}
+}
+
+// Oracle, Jenkins and others name the last version of each branch, and no start. Branches that aren't
+// named may have been repaired too, or not have it at all.
+func TestBranchesWithoutAStart(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ statement, product, versions string }{
+		"MySQL": {`{"vendor":"Oracle Corporation","product":"MySQL Server","versions":[{"version":"*","status":"affected","lessThanOrEqual":"8.0.39"},
+			{"version":"*","status":"affected","lessThanOrEqual":"8.4.2"},{"version":"*","status":"affected","lessThanOrEqual":"9.0.1"}]}`,
+			"oracle:mysql", "5.7.44:possible 8.0.39:likely 8.0.40:possible 8.4.1:likely 8.4.3:possible 9.0.1:likely 9.0.2:no"},
+		"Jenkins": {`{"vendor":"Jenkins Project","product":"Jenkins","defaultStatus":"unaffected","versions":[{"version":"0","status":"affected","lessThanOrEqual":"2.426.2","versionType":"maven"},
+			{"version":"0","status":"affected","lessThanOrEqual":"2.441","versionType":"maven"}]}`,
+			"jenkins:jenkins", "2.401.3:possible 2.426.2:likely 2.441:likely 2.442:no"},
+		"OpenSSH, where only the newest gets repairs": {`{"vendor":"OpenBSD","product":"OpenSSH","versions":[{"version":"0","status":"affected","lessThan":"10.4","versionType":"custom"}]}`,
+			"openbsd:openssh", "7.1:likely 9.8:likely 10.3:likely 10.4:no"},
+		"OpenSSH, twice": {`{"vendor":"OpenBSD","product":"OpenSSH","versions":[{"version":"0","status":"affected","lessThan":"9.8","versionType":"custom"},
+			{"version":"0","status":"affected","lessThan":"10.4","versionType":"custom"}]}`,
+			"openbsd:openssh", "9.7:likely 9.8:likely 10.3:likely 10.4:no"},
+		"the one that repaired a branch": {`{"vendor":"PostgreSQL","product":"PostgreSQL","versions":[{"version":"0","status":"affected","lessThan":"16.4"},{"version":"0","status":"affected","lessThan":"17.2"}]}`,
+			"postgresql:postgresql", "15.9:possible 16.3:likely 16.4:no 16.5:possible 17.1:likely 17.2:no"},
+		"the last one of a branch": {`{"vendor":"PostgreSQL","product":"PostgreSQL","versions":[{"version":"0","status":"affected","lessThanOrEqual":"16.4"},{"version":"0","status":"affected","lessThan":"17.2"}]}`,
+			"postgresql:postgresql", "16.4:likely 16.5:possible 17.2:no"},
+		"Squid, which had one number more": {`{"vendor":"squid-cache","product":"squid","versions":[{"version":"0","status":"affected","lessThan":"3.5.28","versionType":"custom"}]}`,
+			"squid-cache:squid", "3.4.1:possible 3.5.27:likely 3.5.28:no"},
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(tt.statement), &s); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for one := range strings.FieldsSeq(tt.versions) {
+			version, _, _ := strings.Cut(one, ":")
+			says := "no"
+			if m, ok := match.New(match.Service{CPEs: []string{"cpe:2.3:a:" + tt.product + ":" + version + ":*:*:*:*:*:*:*"}}).Weigh(nil, Read([]Statement{s})); ok {
+				says = string(m.Confidence)
+			}
+			got = append(got, version+":"+says)
+		}
+		if got := strings.Join(got, " "); got != tt.versions {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, tt.versions)
+		}
+	}
+}
+
+// A statement that says that nothing else is affected only stands if every statement about the product
+// can be read.
+func TestSeveralStatements(t *testing.T) {
+	t.Parallel()
+	const closed = `{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"unaffected","versions":[{"version":"1.25.0","lessThan":"1.25.3","status":"affected"}]}`
+	for name, tt := range map[string]struct{ second, want string }{
+		"alone":            {`{}`, "[1.25.0..1.25.3) closed"},
+		"the same again":   {`{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"unknown","versions":[{"version":"1.25.0","lessThan":"1.25.3","status":"affected"}]}`, "[1.25.0..1.25.3) closed; [1.25.0..1.25.3)"},
+		"nothing affected": {`{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"unaffected"}`, "[1.25.0..1.25.3) closed"},
+		"words":            {`{"vendor":"n/a","product":"nginx","versions":[{"version":"some older ones","status":"affected"}]}`, "[1.25.0..1.25.3)"},
+		"partly words":     {`{"vendor":"F5","product":"NGINX Open Source","versions":[{"version":"1.20.0","lessThan":"1.20.2","status":"affected"},{"version":"1.1 and others","status":"affected"}]}`, "[1.25.0..1.25.3); [1.20.0..1.20.2)"},
+		"all of them":      {`{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"affected"}`, "[1.25.0..1.25.3)"},
+		"it contradicts":   {`{"vendor":"F5","product":"NGINX Open Source","versions":[{"version":"1.20.0","lessThan":"1.21.0","status":"affected"},{"version":"1.20.1","status":"unaffected"}]}`, "[1.25.0..1.25.3)"},
+		"something else":   {`{"vendor":"OpenBSD","product":"OpenSSH","versions":[{"version":"some","status":"affected"}]}`, "[1.25.0..1.25.3) closed"},
+	} {
+		for _, list := range []string{"[" + closed + "," + tt.second + "]", "[" + tt.second + "," + closed + "]"} {
+			var s []Statement
+			if err := json.Unmarshal([]byte(list), &s); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			got := strings.Split(says(Read(s)), "; ")
+			want := strings.Split(tt.want, "; ")
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %q, want %q", name, got, want)
+			}
+		}
+	}
+}
+
+// What a vendor says about some systems doesn't count for software on others.
+func TestStatementsForSystems(t *testing.T) {
+	t.Parallel()
+	for platforms, want := range map[string]map[string]string{
+		`["macOS"]`:           {"Ubuntu": "", "Windows": "", "FreeBSD": "", "": "unconfirmed"},
+		`["Unix"]`:            {"Ubuntu": "confirmed", "Linux": "confirmed", "Windows": "", "FreeBSD": "confirmed", "": "unconfirmed"},
+		`["Windows"]`:         {"Ubuntu": "", "Windows": "confirmed", "": "unconfirmed"},
+		`["Linux","x86"]`:     {"Ubuntu": "confirmed", "Windows": "", "": "unconfirmed"},
+		`["Linux","Windows"]`: {"Ubuntu": "confirmed", "Windows": "confirmed", "": "unconfirmed"},
+		`["x86"]`:             {"Ubuntu": "anywhere", "Windows": "anywhere", "": "anywhere"},
+	} {
+		var s Statement
+		raw := `{"vendor":"F5","product":"NGINX Open Source","platforms":` + platforms + `,"versions":[{"version":"1.25.0","lessThan":"1.25.3","status":"affected"}]}`
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			t.Fatal(err)
+		}
+		for os, platform := range want {
+			m, ok := match.New(match.Service{CPEs: []string{"cpe:2.3:a:f5:nginx:1.25.1:*:*:*:*:*:*:*"}, OS: os}).Weigh(nil, Read([]Statement{s}))
+			got := string(m.Platform)
+			if ok && got == "" {
+				got = "anywhere"
+			}
+			if got != platform {
+				t.Errorf("a statement for %s, on %q: %q, want %q", platforms, os, got, platform)
+			}
+		}
+	}
+}
+
+// Every name has to lead to a product under the name that the matcher compares, and be one that
+// somebody could have typed.
+func TestNames(t *testing.T) {
+	t.Parallel()
+	if len(names) == 0 || !strings.HasPrefix(Edition, "vendors-") {
+		t.Fatal("there are no names")
+	}
+	for from, to := range names {
+		if to.Canonical() != to {
+			t.Errorf("%q leads to %v, which is %v", from, to, to.Canonical())
+		}
+		n := cpe.Name{Part: "a", Vendor: to.Vendor, Product: to.Name}
+		if again, err := cpe.Parse(n.String()); err != nil || again.Key() != to {
+			t.Errorf("%q leads to %q, which isn't a CPE name: %v", from, n, err)
+		}
+	}
+	for _, bad := range []string{"f5:nginx", "f5:nginx = f5", "nginx = f5 ; nginx", "a:b = c ; d\na:e = c ; d", "a:b = c ; -",
+		"apache:http_server = n/a ; http server", "a:b = c | unknown ; d", "a:b = c |  ; d", // that's nobody
+		"apache:http_server = apache ; http server!", "roundcube:webmail = roundcube ; webmail!", "a:b = c ; Open Source CMS!", // that's anything
+	} {
+		if _, err := parse(bad); err == nil {
+			t.Errorf("%q is a list of names", bad)
+		}
+	}
+}
+
+// Many write "n/a" for the vendor. Then the product has to say by itself what it is.
+func TestNamesWithoutAVendor(t *testing.T) {
+	t.Parallel()
+	for _, vendor := range []string{"n/a", "", "unknown", "Unspecified", "-"} {
+		for _, product := range []string{"HTTP Server", "Webmail", "Server", "Core", "CMS", "Node", "SQL Server", "BIND", "Framework", "Portal", "MySQL Server", "Tornado", "Envoy", "Caddy", "Squid"} {
+			if p, ok := Product(vendor, product); ok {
+				t.Errorf("%q by %q counts as %v", product, vendor, p)
+			}
+		}
+		for product, want := range map[string]string{
+			"Apache HTTP Server": "http_server", "OpenSSH": "openssh", "PostgreSQL": "postgresql", "Roundcube Webmail": "webmail", "keycloak": "keycloak", "nginx": "nginx",
+		} {
+			if p, _ := Product(vendor, product); p.Name != want {
+				t.Errorf("%q by %q is %v, want %s", product, vendor, p, want)
+			}
+		}
+	}
+	for vendor, product := range map[string]string{"Apache Software Foundation": "HTTP Server", "Roundcube": "Webmail", "Nextcloud": "Server", "drupal": "core"} {
+		if _, ok := Product(vendor, product); !ok {
+			t.Errorf("%q by %q isn't known any more", product, vendor)
+		}
+	}
+}
+
+func FuzzRead(f *testing.F) {
+	f.Add(`{"vendor":"f5","product":"nginx","versions":[{"version":">= 1.2, < 1.3.5","status":"affected","changes":[{"at":"1.3","status":"unaffected"}]}]}`, "1.2.9")
+	f.Add(`{"vendor":"f5","product":"nginx","defaultStatus":"affected","platforms":["Windows"],"versions":[{"version":"99.x","lessThan":"*","status":"unaffected"}]}`, "9")
+	f.Fuzz(func(t *testing.T, raw, version string) {
+		var s Statement
+		if json.Unmarshal([]byte(raw), &s) != nil {
+			return
+		}
+		s.Vendor, s.Product = "f5", "nginx"
+		list := Read([]Statement{s})
+		for _, c := range list {
+			for _, criterion := range c.Nodes[0].Criteria {
+				if _, err := cpe.Parse(criterion.Criteria); err != nil {
+					t.Fatalf("%q isn't a name: %v", criterion.Criteria, err)
+				}
+				if criterion.StartIncluding+criterion.StartExcluding+criterion.EndIncluding+criterion.EndExcluding == "" {
+					t.Fatal("every version is affected")
+				}
+			}
+		}
+		n := cpe.Name{Part: "a", Vendor: "f5", Product: "nginx", Version: version}
+		match.New(match.Service{CPEs: []string{n.String()}}).Weigh(nil, list) // doesn't panic
+	})
+}

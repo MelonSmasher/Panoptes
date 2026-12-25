@@ -1,0 +1,132 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// WorkerService manages the workers, which find out what devices run by connecting to them. All of
+// it takes an administrator, and is PERMISSION_DENIED for anyone else. What SettingsService says
+// about errors and updates holds here too.
+//
+// A device is only ever connected to by workers that are for its address space. Without one,
+// nothing is.
+service WorkerService {
+  // ListWorkers returns all of them by name, the revoked ones last.
+  rpc ListWorkers(ListWorkersRequest) returns (ListWorkersResponse);
+  // CreateWorker adds a worker, and makes the token that it enrolls with.
+  rpc CreateWorker(CreateWorkerRequest) returns (CreateWorkerResponse);
+  // CreateWorkerToken makes a new token for a worker that's there already, to move it to another
+  // host or to let it back in. Once it's used, the keys that the worker had stop working.
+  rpc CreateWorkerToken(CreateWorkerTokenRequest) returns (CreateWorkerTokenResponse);
+  // UpdateWorker reaches the worker within a minute. An address space that's taken away from it is
+  // left alone from then on, also by the scans that are running.
+  rpc UpdateWorker(UpdateWorkerRequest) returns (UpdateWorkerResponse);
+  // RevokeWorker shuts a worker out within seconds, and its tokens stop working. To let it back in,
+  // give it a new token.
+  rpc RevokeWorker(RevokeWorkerRequest) returns (RevokeWorkerResponse);
+}
+
+enum WorkerState {
+  WORKER_STATE_UNSPECIFIED = 0;
+  // It has never enrolled. If token_expires_at isn't set, it needs a new token for that.
+  WORKER_STATE_NOT_ENROLLED = 1;
+  // It has enrolled, and hasn't been heard from yet.
+  WORKER_STATE_WAITING = 2;
+  WORKER_STATE_ONLINE = 3;
+  // It hasn't been heard from for more than a minute. By then, it doesn't connect to anything.
+  WORKER_STATE_OFFLINE = 4;
+  // It's been shut out.
+  WORKER_STATE_REVOKED = 5;
+}
+
+message Worker {
+  string worker_id = 1;
+  string name = 2;
+  // Whose devices it connects to, by name. Without any, it does nothing.
+  repeated Named address_spaces = 3;
+  google.protobuf.Timestamp created_at = 4;
+
+  WorkerState state = 5;
+  // Unset if it's never been heard from. It says something every 20 seconds.
+  google.protobuf.Timestamp last_heard_at = 6;
+  // When its current key was enrolled, or for a revoked worker, its last one.
+  google.protobuf.Timestamp enrolled_at = 7;
+  google.protobuf.Timestamp revoked_at = 8;
+  // Its program's version. Empty if it's never been heard from.
+  string software_version = 9;
+  // How many devices it's scanning right now. Only while it's online.
+  uint32 scanning = 10;
+  // Until when it can enroll with a token that nobody has used yet. Unset if there's none.
+  google.protobuf.Timestamp token_expires_at = 11;
+  // Until when it's shut out, because it flooded the message bus, or see suspended_for_other_name. Unset if
+  // it isn't.
+  google.protobuf.Timestamp suspended_until = 12;
+  // Its version is too old for this one of the central services: what it finds gets lost.
+  bool too_old = 13;
+  // Why the host's firewall guard doesn't limit which networks this worker reaches, although there is one, in
+  // the worker's words. Empty if it does, or if the host has none. Only while it's online.
+  string guard_problem = 14;
+  // It's shut out because it logged in to the message bus under another name than its own.
+  bool suspended_for_other_name = 15;
+}
+
+// WorkerToken lets a worker in, once.
+message WorkerToken {
+  // What to enroll with. It can't be shown again.
+  string secret = 1 [debug_redact = true];
+  // The server to enroll at, such as https://panoptes.example:8444. Empty if the installation
+  // doesn't say where that is. On the worker's host, this is it:
+  //
+  //   panoptes-worker enroll --server <server_url> --token <secret>
+  //
+  // If the worker had enrolled on that host before, add --replace.
+  string server_url = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message ListWorkersRequest {}
+
+message ListWorkersResponse {
+  repeated Worker workers = 1;
+}
+
+message CreateWorkerRequest {
+  string name = 1;
+  // It can have none, and get them later.
+  repeated string address_space_ids = 2;
+  // How long the token can be used. 0 means an hour. Up to a week.
+  uint32 minutes = 3;
+}
+
+message CreateWorkerResponse {
+  Worker worker = 1;
+  WorkerToken token = 2;
+}
+
+message CreateWorkerTokenRequest {
+  string worker_id = 1;
+  // How long it can be used. 0 means an hour. Up to a week.
+  uint32 minutes = 2;
+}
+
+message CreateWorkerTokenResponse {
+  Worker worker = 1;
+  WorkerToken token = 2;
+}
+
+message UpdateWorkerRequest {
+  string worker_id = 1;
+  string name = 2;
+  repeated string address_space_ids = 3;
+}
+
+message UpdateWorkerResponse {
+  Worker worker = 1;
+}
+
+message RevokeWorkerRequest {
+  string worker_id = 1;
+}
+
+message RevokeWorkerResponse {}

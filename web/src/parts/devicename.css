@@ -1,0 +1,9 @@
+.devicename__end {
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+/* On red, quiet can't be read. */
+.log__urgent .devicename__end {
+  color: inherit;
+}

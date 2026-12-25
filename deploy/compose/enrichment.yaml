@@ -1,0 +1,195 @@
+# The worker, which connects to the devices that the eyes have found, to see what runs on them.
+# The profile "worker" turns it on. It can run on the host of an eye, or on any other that
+# reaches the devices, and there this file works without the others:
+#
+#   docker compose -f enrichment.yaml run --rm worker enroll --server ... --token ...
+#   docker compose -f enrichment.yaml --profile worker up -d
+#
+# The web UI makes the token, and shows both commands. This makes one too, and shows what goes after
+# "run --rm worker":
+#
+#   docker compose -f compose.yaml exec panoptes /app add-worker
+#
+# The profile "screenshots" adds pictures of web pages, and the text in them. That takes a browser
+# that opens the pages of devices nobody knows, so it's in a container that has no network and hardly
+# any privileges, and another one reads the text. Both need the directory seccomp/ next to this file,
+# and the host has to allow user namespaces. The worker's health says if something is missing.
+#
+#   docker compose -f enrichment.yaml --profile worker --profile screenshots up -d
+#
+# The profile "decoder" is for pictures of cameras that send H.264 or H.265. Its image isn't shipped, so you build it first, with
+# the command at the top of deploy/images/decoder/Dockerfile.
+#
+# On a host with VLAN interfaces, set up hostguard's section [worker] first. It decides which
+# networks this container reaches, and goes by the name of the bridge below. Without hostguard, the
+# worker reaches whatever the host does. If hostguard is there and its rules aren't, the worker says so
+# in its log, in its health and on its page, and goes on.
+name: panoptes-worker
+
+services:
+  worker:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes-worker:${PANOPTES_VERSION:-dev}
+    command: [run]
+    profiles: [worker]
+    restart: unless-stopped
+    # Nothing else may be on this network: it would get the worker's access.
+    networks: [worker]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    # With all of its connections in use at once, each to a page as large as it reads, it takes 700 MB.
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 512
+    environment:
+      GOMEMLIMIT: 800MiB
+      PANOPTES_WORKER_NEVER: ${PANOPTES_WORKER_NEVER:-}
+      # Some IPv6 addresses are only scanned if they're on a network of this host, because they could be a
+      # stranger's on the internet. The host is the first hop from in here, and its networks the second.
+      # A higher number would let packets out, and a lower one leaves those addresses unscanned.
+      # Only right for a container with a bridge network of its own in rootful Docker. Rootless Docker, Podman and Docker
+      # Desktop open its connections anew, and then this says nothing.
+      PANOPTES_WORKER_NEAR_HOPS: "2"
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+      PANOPTES_WORKER_BROWSER_DIR: /run/panoptes-browser
+      PANOPTES_WORKER_OCR_DIR: /run/panoptes-ocr
+      PANOPTES_WORKER_DECODER_DIR: /run/panoptes-decoder
+    volumes:
+      # Its key, and its access to the message bus.
+      - worker:/var/lib/panoptes
+      - browser:/run/panoptes-browser
+      - ocr:/run/panoptes-ocr
+      - decoder:/run/panoptes-decoder
+      # Where hostguard says whether its rules are in place, for the worker to pass on. A host without
+      # hostguard gets an empty directory here, and nothing is wrong then.
+      - type: bind
+        source: ${PANOPTES_HOSTGUARD_DIR:-/var/lib/panoptes-hostguard}
+        target: /var/lib/panoptes-hostguard
+        read_only: true
+        bind: {create_host_path: true}
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 2s
+    # It sends what it has found before it stops.
+    stop_grace_period: 20s
+
+  # Chromium, for screenshots. It has no network: the worker connects to web pages for it, over a
+  # socket in the directory that they share, and only lets it have the device that it's a picture of.
+  browser:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes-browser:${PANOPTES_VERSION:-dev}
+    command: [run]
+    profiles: [screenshots]
+    restart: unless-stopped
+    # Its program has to be the first process, to be sure that nothing of a page is left after a picture.
+    init: false
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    # The filter is narrower than Docker's own, except that it allows Chromium to make the namespaces
+    # of its sandbox. Without a sandbox, there are no pictures. If the host restricts user namespaces
+    # with AppArmor, it takes a profile that allows them, such as the one in deploy/images/chromium.
+    security_opt: ["no-new-privileges:true", "seccomp=seccomp/browser.json", "apparmor=${PANOPTES_BROWSER_APPARMOR:-docker-default}"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    shm_size: 256m
+    logging: {driver: local}
+    environment:
+      # For our program. The rest is for Chromium.
+      GOMEMLIMIT: 100MiB
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    tmpfs: ["/tmp:size=512m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev"]
+    volumes: ["browser:/run/panoptes-browser:ro"]
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 2s
+
+  # Tesseract, which reads the text in them. The worker hands it one picture at a time.
+  ocr:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes-ocr:${PANOPTES_VERSION:-dev}
+    command: [run]
+    profiles: [screenshots]
+    restart: unless-stopped
+    # The same as for the browser.
+    init: false
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "seccomp=seccomp/ocr.json"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    pids_limit: 64
+    logging: {driver: local}
+    environment:
+      # For our program. The rest is for Tesseract.
+      GOMEMLIMIT: 100MiB
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    volumes: ["ocr:/run/panoptes-ocr"]
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 2s
+
+  # An ffmpeg with nothing but H.264 and H.265, for pictures of cameras. It gets one at a time, too.
+  decoder:
+    image: panoptes-decoder
+    # Nobody else has it, and a stranger's could have the same name.
+    pull_policy: never
+    command: [run]
+    profiles: [decoder]
+    restart: unless-stopped
+    # The same as for the browser.
+    init: false
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "seccomp=seccomp/decoder.json"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
+    pids_limit: 64
+    logging: {driver: local}
+    environment:
+      # For our program. The rest is for ffmpeg.
+      GOMEMLIMIT: 100MiB
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    volumes: ["decoder:/run/panoptes-decoder"]
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 2s
+
+networks:
+  worker:
+    # So that it reaches the IPv6 addresses of devices too, through the host's own. Docker picks
+    # the subnet.
+    enable_ipv6: true
+    driver_opts:
+      com.docker.network.bridge.name: panoptes-worker
+
+volumes:
+  worker:
+  # Only in memory. The first has sockets, and the others one picture at a time.
+  browser:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=1m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev"}
+  ocr:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=32m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev"}
+  decoder:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=32m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev"}

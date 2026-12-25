@@ -1,0 +1,150 @@
+- id: airprint
+  type: printer
+  strength: strong
+  why: Printers announce this service for AirPrint and driverless printing. A computer that shares its printer does too, with a queue under printers/.
+  if:
+    mdns: {service: [_ipp._tcp, _ipps._tcp, _printer._tcp, _pdl-datastream._tcp]}
+  unless:
+    mdns: {text: {rp: printers/}}
+  yes:
+    - mdns: [{service: _ipp._tcp, name: Office, txt: {rp: ipp/print}}]
+    - mdns: [{service: _pdl-datastream._tcp, name: Office}]
+  no:
+    - mdns: [{service: _ipp._tcp, name: Office @ tower, txt: {rp: printers/Office}}]
+- id: scanner-service
+  type: printer
+  strength: likely
+  why: Scanning over the network is what multifunction printers do.
+  if:
+    mdns: {service: [_uscan._tcp, _uscans._tcp, _scanner._tcp, _privet._tcp]}
+  yes:
+    - mdns: [{service: _uscan._tcp, name: Hall}]
+- id: upnp-printer
+  type: printer
+  strength: strong
+  why: UPnP's own type for printers.
+  if:
+    upnp: {type: ["device:Printer", "service:PrintBasic", "service:PrintEnhanced"]}
+  yes:
+    - upnp: [{type: "urn:schemas-upnp-org:device:Printer:1"}]
+- id: printer-ports
+  type: printer
+  strength: likely
+  why: Raw printing and LPD together are hardly found on anything but printers.
+  if:
+    ports: [9100, 515]
+  yes:
+    - services: [{port: 9100}, {port: 515}]
+  no:
+    - services: [{port: 9100}]
+- id: raw-printing-port
+  type: printer
+  strength: hint
+  why: Port 9100 is for raw printing. Some monitoring software uses it too.
+  if:
+    ports: 9100
+  yes:
+    - services: [{port: 9100}]
+- id: jetdirect-greeting
+  type: printer
+  strength: strong
+  why: Only printers speak PJL.
+  if:
+    service: {protocol: jetdirect}
+  yes:
+    - services: [{port: 9100, protocol: jetdirect}]
+- id: printer-vendor
+  type: printer
+  strength: likely
+  why: What these companies sell with a network port is nearly always a printer.
+  if:
+    vendor: [Brother Industries, KYOCERA Document Solutions, KYOCERA Display, Lexmark, Xerox, Ricoh, Konica Minolta, Oki Electric, Toshiba TEC, Riso Kagaku, SATO Corporation, Star Micronics, Sindoh, Pantum, Zhuhai Pantum*, Printronix]
+  yes:
+    - vendor: Lexmark International, Inc.
+    - vendor: RICOH COMPANY, LTD.
+- id: mixed-printer-vendor
+  type: printer
+  strength: hint
+  why: These companies make printers, and other things too.
+  if:
+    vendor: [Seiko Epson, Canon, Zebra Technologies, HP Inc, Hewlett Packard, Kyocera]
+  yes:
+    - vendor: Seiko Epson Corporation
+- id: printer-name
+  type: printer
+  strength: likely
+  why: Names that printers give themselves when nobody has named them.
+  if:
+    name: [NPI*, BRW*, BRN*, EPSON*, ZBR*, KMBT*, SEC30CDA7*, SEC001599*, Canon*, printer, LaserJet, OfficeJet, DeskJet, bizhub]
+  yes:
+    - dhcp: {name: NPIA1B2C3}
+    - given: Printer in the hall
+  no:
+    - dhcp: {name: my-prn}
+- id: printer-class
+  type: printer
+  strength: certain
+  why: What network cards of printers call themselves in DHCP.
+  if:
+    dhcp: {class: [JetDirect, LEXMARK*, Mfg=Hewlett*, TYP=MFP]}
+  yes:
+    - dhcp: {class: Hewlett-Packard JetDirect}
+- id: printer-maker-class
+  type: printer
+  strength: strong
+  why: These manufacturers' printers only say that in DHCP. But they also make projectors, scanners and sewing machines.
+  if:
+    dhcp: {class: [EPSON*, Brother]}
+  yes:
+    - dhcp: {class: EPSONWF}
+- id: printer-page
+  type: printer
+  strength: strong
+  why: Product lines of printers, in the title of their web page or the name of its server.
+  if:
+    service: {title: [LaserJet, OfficeJet, DeskJet, DesignJet, PageWide, ENVY Photo, WorkCentre, VersaLink, AltaLink, Phaser, ECOSYS, TASKalfa, bizhub, imageRUNNER, imageCLASS, PIXMA, MAXIFY, Web Image Monitor, SyncThru, WorkForce, EcoTank, Stylus, ZTC, "TM-*", "HL-*", "MFC-*", "DCP-*", CentreWare, Command Center RX]}
+  yes:
+    - services: [{port: 80, title: HP Color LaserJet M553}]
+    - services: [{port: 80, title: Brother MFC-L2750DW series}]
+- id: printer-web-server
+  type: printer
+  strength: strong
+  why: Web servers that are only in printers.
+  if:
+    service: {server: [KM-MFP-http, HP HTTP Server, EPSON_Linux, EPSON HTTP Server, "Canon HTTP Server", debut]}
+  unless:
+    service: {title: [iLO, Switch, ProCurve]}
+  yes:
+    - services: [{port: 80, server: KM-MFP-http/V0.0.1}]
+- id: print-server-page
+  type: print server
+  strength: certain
+  over: [printer]
+  why: Boxes that connect a printer say so, and otherwise look just like one.
+  if:
+    service: {title: [Print Server, PrintServer]}
+  unless:
+    service: {product: CUPS}
+  yes:
+    - services: [{port: 80, title: USB Print Server}, {port: 9100}]
+  no:
+    - services: [{port: 631, title: Print Server - CUPS, product: CUPS}]
+- id: print-server-banner
+  type: print server
+  strength: certain
+  over: [printer]
+  why: As above, over telnet or FTP.
+  if:
+    service: {text: Print Server, protocol: [telnet, ftp, snmp]}
+  yes:
+    - services: [{port: 23, protocol: telnet, data: Example Print Server}]
+- id: print-server-vendor
+  type: print server
+  strength: likely
+  over: [printer]
+  why: These companies make device servers, not printers.
+  if:
+    vendor: [Silex Technology, SEH Computertechnik]
+    ports: 9100
+  yes:
+    - {vendor: "SEH COMPUTERTECHNIK GMBH", services: [{port: 9100}]}

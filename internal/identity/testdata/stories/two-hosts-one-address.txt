@@ -1,0 +1,26 @@
+00:00  a host has an address
+         device.new d1 at 192.0.2.1
+         enrich d1 in s1 (new_device): 192.0.2.1 gen 1
+00:05  and a name
+00:31  another one uses it too
+         device.new d2 at 192.0.2.1
+         enrich d2 in s1 (new_device): 192.0.2.1 gen 2
+01:01  and the first is still there
+         device.ip_conflict d1 at 192.0.2.1, with d1 00:00:5e:00:53:0a and d2 00:00:5e:00:53:0b
+01:10  the address answers, but who was it?
+01:31  a sweep finds both
+02:01  someone changes the second one's address
+02:31  so only the first is left
+03:01  three sweeps in a row found one host
+         enrich d1 in s1 (ipv4_changed): 192.0.2.1 gen 4
+
+Devices
+  d1  active mac  seen 00:00 to 03:00, alive 03:00  [00:00:5e:00:53:0a] printer.example
+  d2  active mac  seen 00:31 to 01:30, alive 01:30  [00:00:5e:00:53:0b] 
+Addresses
+  s1 192.0.2.1, generation 4, unclaimed answers: [70]
+    contested from 00:31 to 03:01
+    00:00 to 00:31 taken  d1 00:00:5e:00:53:0a  gen 1
+    00:31 to 01:01 taken  d2 00:00:5e:00:53:0b  gen 2
+    01:01 to -   d1 00:00:5e:00:53:0a  gen 4
+    01:30 to 01:30 contested  d2 00:00:5e:00:53:0b  gen 0

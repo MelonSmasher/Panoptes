@@ -1,0 +1,75 @@
+package mayuse
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/melonsmasher/panoptes/internal/db"
+)
+
+// Try is a login that an eye tries on something in a management network, to find out which device it is.
+type Try struct {
+	ID, Eye, LoginID, Space, NetworkID string
+	At                                 netip.Addr
+	// Engine is the only one that gets anything signed. It's the one that has answered the question for it.
+	Engine []byte
+	Asked
+	// Made is when it began.
+	Made time.Time
+	// Stale says that somebody has entered other credentials for the login since.
+	Stale bool
+}
+
+// Tries returns the ones that an eye makes now, or those of all eyes if eyeID is empty. May says whether each may go on.
+func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error) {
+	rows, _ := q.Query(ctx, `
+		SELECT t.try_id, t.eye_id, t.login_id, t.address_space_id, t.management_network_id, t.ip, t.engine_id, t.made_at, t.pressed, l.entered_at <> t.login_entered_at,
+			l.version = 'v3', l.priv_protocol NOT IN ('', 'none'),
+			EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = t.eye_id AND k.revoked_at IS NULL AND k.approved),
+			EXISTS (SELECT 1 FROM eye_addresses o WHERE o.org_id = $1 AND o.eye_id = t.eye_id), `+
+		aboutAddress("t.address_space_id", "t.ip")+`, `+inNetwork("t.address_space_id", "t.ip", "t.eye_id", "t.login_id")+`
+		FROM gear_tries t JOIN snmp_logins l USING (org_id, login_id)
+		WHERE t.org_id = $1 AND t.state = 'trying' AND ($2 = '' OR t.eye_id = $2) ORDER BY t.try_id COLLATE "C"`, orgID, eyeID)
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Try, error) {
+		var t Try
+		var v3, encrypted, in bool
+		var n Network
+		t.Port = Port
+		if err := row.Scan(&t.ID, &t.Eye, &t.LoginID, &t.Space, &t.NetworkID, &t.At, &t.Engine, &t.Made, &t.Pressed, &t.Stale, &v3, &encrypted, &t.EyeLetIn, &t.EyeSaysWhere,
+			&t.Excluded, &t.Contested, &t.ContestedSilent, &t.Unsettled, &t.Virtual, &t.OurOwn, &in, &n.HasLogin, &n.HasEye); err != nil {
+			return t, err
+		}
+		t.At = t.At.Unmap()
+		// Without a press, something strong has said that it's gear when it began, which is minutes ago.
+		t.Marked = !t.Pressed
+		switch {
+		case !v3:
+			t.Login = V2C
+		case !encrypted:
+			t.Login = V3Open
+		default:
+			t.Login = V3
+		}
+		if in {
+			t.Network = &n
+		}
+		return t, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("mayuse: reading what speaks for the tries of eye %s: %w", eyeID, err)
+	}
+	return list, nil
+}
+
+// MayTry is May for a try. This is only for SNMPv3 with encryption: nobody has pressed for a MAC address here, which every
+// community string takes.
+func MayTry(t Try) Reason {
+	if t.Login == V2C {
+		return V2CWaits
+	}
+	return May(t.Asked)
+}

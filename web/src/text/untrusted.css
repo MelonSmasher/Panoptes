@@ -1,0 +1,23 @@
+.untrusted {
+  overflow-wrap: anywhere;
+}
+
+/* Each line gets its own direction, as each would in a text editor. */
+.untrusted--multiline {
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
+/* Looks different from the same characters typed out, so that a device can't fake one. */
+.untrusted__escape {
+  padding: 0 0.2em;
+  background: var(--look);
+  color: var(--on-look);
+  font-family: var(--mono);
+  font-size: 0.88em;
+  font-stretch: 75%;
+  /* In one piece, if it fits on a line, and clear of one above it. */
+  display: inline-block;
+  line-height: 1.25;
+  max-width: 100%;
+}

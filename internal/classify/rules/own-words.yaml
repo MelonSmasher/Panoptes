@@ -1,0 +1,186 @@
+# Who made a device and which model it is, in its own words over mDNS. A text of it is only stored once a rule asks for it,
+# so a new rule finds what devices announce from then on.
+- id: printer-by-its-driver
+  strength: certain
+  why: Printers name their maker and model like this, for computers that look for a driver, along with a queue path.
+  if:
+    mdns: {service: [_ipp._tcp, _ipps._tcp, _printer._tcp], text: {rp: "{_:*}", usb_mfg: "{maker:*}", usb_mdl: "{model:*}"}}
+  unless:
+    mdns: {text: {rp: printers/}} # a computer that shares one
+  says: {maker: $maker, model: $model}
+  yes:
+    - mdns: [{service: _ipp._tcp, name: Hall, txt: {rp: ipp/print, usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+    - mdns: [{service: _printer._tcp, name: Hall, txt: {rp: auto, usb_MFG: Hewlett-Packard, usb_MDL: HP LaserJet M402n}}]
+  no:
+    - mdns: [{service: _ipp._tcp, name: Hall @ tower, txt: {rp: printers/Hall, usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+    - mdns: [{service: _pdl-datastream._tcp, name: Router, txt: {usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+    - mdns: [{service: _pdl-datastream._tcp, name: Router, txt: {rp: raw, usb_MFG: HP, usb_MDL: HP LaserJet}}]
+- id: raw-printer-by-its-driver
+  strength: likely
+  why: A raw printing service may be a router sharing a printer, even when it advertises a queue.
+  if:
+    mdns: {service: _pdl-datastream._tcp, text: {usb_mfg: "{maker:*}", usb_mdl: "{model:*}"}}
+  unless:
+    mdns: {text: {rp: printers/}}
+  says: {maker: $maker, model: $model}
+  yes:
+    - mdns: [{service: _pdl-datastream._tcp, name: Router, txt: {rp: raw, usb_MFG: HP, usb_MDL: HP LaserJet}}]
+    - mdns: [{service: _pdl-datastream._tcp, name: Hall, txt: {usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+  no:
+    - mdns: [{service: _pdl-datastream._tcp, name: Hall, txt: {rp: printers/Hall, usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+- id: printer-by-its-driver-without-queue
+  strength: likely
+  why: Without a queue path (rp), this can also be a router sharing a USB printer (such as OpenWrt p910nd).
+  if:
+    mdns: {service: [_ipp._tcp, _ipps._tcp, _printer._tcp], text: {usb_mfg: "{maker:*}", usb_mdl: "{model:*}"}}
+  unless:
+    mdns: {text: {rp: "{_:*}"}}
+  says: {maker: $maker, model: $model}
+  yes:
+    - mdns: [{service: _ipp._tcp, name: Hall, txt: {usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+  no:
+    - mdns: [{service: _ipp._tcp, name: Hall, txt: {rp: ipp/print, usb_MFG: Brother, usb_MDL: HL-L2350DW series}}]
+- id: border-router
+  strength: strong
+  why: Hubs for Thread name their maker and model.
+  if:
+    mdns: {service: _meshcop._udp, text: {vn: "{maker:*}", mn: "{model:*}"}}
+  unless:
+    mdns: {service: _meshcop._udp, text: {vn: [HomeAssistant, Home Assistant, OpenThread, Nabu Casa]}} # programs on a computer
+  says: {maker: $maker, model: $model}
+  yes:
+    - mdns: [{service: _meshcop._udp, name: x, txt: {vn: Example Home, mn: Example Hub}}]
+  no:
+    - mdns: [{service: _meshcop._udp, name: x, txt: {vn: HomeAssistant, mn: OpenThreadBorderRouter}}]
+- id: cast-receiver
+  strength: strong
+  why: What plays what others cast to it says which model it is.
+  if:
+    mdns: {service: _googlecast._tcp, text: {md: "{model:*}"}}
+  unless:
+    mdns: {service: _googlecast._tcp, text: {md: Google Cast Group}}
+  says: {model: $model}
+  yes:
+    - mdns: [{service: _googlecast._tcp, name: x, txt: {md: Example TV 4}}]
+  no:
+    - mdns: [{service: _googlecast._tcp, name: x, txt: {md: Google Cast Group}}]
+- id: google-cast-receiver
+  strength: certain
+  why: Google's own devices for casting have these names.
+  if:
+    mdns: {service: _googlecast._tcp, text: {md: [Chromecast*, Google Home*, Google Nest*, Nest Audio, Nest Mini, Nest Hub*, Nest Wifi*, Google TV Streamer]}}
+  says: {maker: Google}
+  yes:
+    - mdns: [{service: _googlecast._tcp, name: x, txt: {md: Nest Mini}}]
+- id: homekit-model
+  strength: likely
+  why: What HomeKit controls says which model it is. Bridges of programs do as well.
+  if:
+    mdns: {service: _hap._tcp, text: {md: "{model:*}"}}
+  unless:
+    mdns: {service: _hap._tcp, text: {md: [Homebridge*, HASS*, Home Assistant, HomeKit, Bridge, Scrypted, openHAB, ioBroker, HomeSpan*, ESP*]}}
+  says: {model: $model}
+  yes:
+    - mdns: [{service: _hap._tcp, name: x, txt: {md: EX-T3}}]
+  no:
+    - mdns: [{service: _hap._tcp, name: x, txt: {md: Homebridge}}]
+- id: shelly-announces-itself
+  strength: certain
+  why: Only Shelly's devices announce this.
+  if:
+    mdns: {service: _shelly._tcp}
+  says: {maker: Shelly}
+  yes:
+    - mdns: [{service: _shelly._tcp, name: x}]
+- id: elgato-announces-itself
+  strength: certain
+  why: Only Elgato's lights announce this.
+  if:
+    mdns: {service: _elg._tcp}
+  says: {maker: Elgato}
+  yes:
+    - mdns: [{service: _elg._tcp, name: x}]
+- id: nanoleaf-announces-itself
+  strength: certain
+  why: Only Nanoleaf's lights announce this.
+  if:
+    mdns: {service: _nanoleafapi._tcp}
+  says: {maker: Nanoleaf}
+  yes:
+    - mdns: [{service: _nanoleafapi._tcp, name: x}]
+- id: dyson-announces-itself
+  strength: certain
+  why: Only Dyson's fans and vacuum cleaners announce these.
+  if:
+    mdns: {service: [_dyson_mqtt._tcp, _360eye_mqtt._tcp]}
+  says: {maker: Dyson}
+  yes:
+    - mdns: [{service: _dyson_mqtt._tcp, name: x}]
+- id: lutron-announces-itself
+  strength: certain
+  why: Only Lutron's hubs announce these.
+  if:
+    mdns: {service: [_lutron._tcp, _leap._tcp]}
+  says: {maker: Lutron}
+  yes:
+    - mdns: [{service: _lutron._tcp, name: x}]
+- id: sonos-announces-itself
+  strength: certain
+  why: Only Sonos' speakers announce this, also those that are sold by IKEA.
+  if:
+    mdns: {service: _sonos._tcp}
+  says: {maker: Sonos}
+  yes:
+    - mdns: [{service: _sonos._tcp, name: x}]
+- id: bose-announces-itself
+  strength: certain
+  why: Only Bose's speakers announce this.
+  if:
+    mdns: {service: _soundtouch._tcp}
+  says: {maker: Bose}
+  yes:
+    - mdns: [{service: _soundtouch._tcp, name: x}]
+- id: axis-announces-itself
+  strength: certain
+  why: Only Axis' cameras announce this.
+  if:
+    mdns: {service: _axis-video._tcp}
+  says: {maker: Axis}
+  yes:
+    - mdns: [{service: _axis-video._tcp, name: x}]
+- id: freebox-announces-itself
+  strength: certain
+  why: Only the Freebox announces this.
+  if:
+    mdns: {service: _fbx-api._tcp}
+  says: {maker: Freebox}
+  yes:
+    - mdns: [{service: _fbx-api._tcp, name: x}]
+- id: airport-announces-itself
+  strength: certain
+  why: Only Apple's base stations announce this.
+  if:
+    mdns: {service: _airport._tcp}
+  says: {maker: Apple}
+  yes:
+    - mdns: [{service: _airport._tcp, name: x}]
+- id: fire-tv-announces-itself
+  strength: likely
+  why: Fire TVs announce this. So do televisions of others that have Amazon's system.
+  if:
+    mdns: {service: _amzn-wplay._tcp}
+  says: {maker: Amazon}
+  yes:
+    - mdns: [{service: _amzn-wplay._tcp, name: x}]
+- id: screen-sharing-on-an-intel-card
+  type: general purpose
+  strength: likely
+  yields: true
+  why: Network cards from Intel are in computers, and this one shares its screen.
+  if:
+    vendor: Intel
+    service: {protocol: vnc}
+  yes:
+    - {vendor: Intel Corporate, services: [{port: 5900, protocol: vnc, data: RFB 003.008}]}
+  no:
+    - {vendor: Espressif Inc., services: [{port: 5900, protocol: vnc, data: RFB 003.008}]}

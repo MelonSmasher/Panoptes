@@ -1,0 +1,1146 @@
+// What the settings need from the server. The pages only know the SettingsApi interface:
+// server.ts asks the server, and sample/ remembers changes until the page is reloaded.
+
+import type { SignInApi } from "./signIn";
+import type { TagRuleApi } from "./tagRules";
+import type { ManyUndone } from "../../search/data/many";
+import type { Identity, Link, Role } from "../../../auth/auth";
+import type { Decided, Decision } from "../../search/data/same";
+import type { Named, SpeaksForOthers } from "../../search/data/types";
+
+export type { Decision, Named, Role, SpeaksForOthers };
+
+/** Every call takes an administrator, unless it says otherwise. */
+export interface SettingsApi extends TagRuleApi, SignInApi {
+  users(signal?: AbortSignal): Promise<User[]>;
+  /** People who have signed in through the provider, and that nobody here knows yet. The newest first. */
+  waiting(signal?: AbortSignal): Promise<WaitingPerson[]>;
+  /** Makes a user of somebody who's waiting. */
+  letIn(id: string, role: Role): Promise<User>;
+  /** Forgets them. If they try again, they wait again. */
+  turnAway(id: string): Promise<void>;
+  createUser(user: NewUser): Promise<User>;
+  /** Ends the user's sessions too. */
+  resetPassword(id: string, password: string): Promise<void>;
+  /** What a user has made that still opens something, by kind, the newest first. */
+  userAccess(id: string, signal?: AbortSignal): Promise<UserAccess[]>;
+  /** The owner and the last administrator keep their role. Revokes some of what the user made at the same time, and returns what still works. */
+  setUserRole(id: string, role: Role, revoke: string[]): Promise<UserAccess[]>;
+  /** What the directory says right now. Without a role, none of their groups gives them one. With atSignIn, there's nobody to ask, and only their next sign-in says. */
+  roleByGroup(id: string, signal?: AbortSignal): Promise<{ role?: Role; group: string; atSignIn?: boolean }>;
+  /** Leaves their role to their groups. It stays as it is until they sign in, or until the directory was asked twice. */
+  leaveRoleToGroups(id: string): Promise<void>;
+  /** Has somebody sign in with a password again, and ends their sessions. */
+  removeLink(id: string, password: string, role?: Role): Promise<User>;
+  /** Shuts the user out right away, which can't be done to the owner or the last administrator. Revokes and returns as setUserRole does. */
+  disableUser(id: string, revoke: string[]): Promise<UserAccess[]>;
+  /** Lets a disabled user in again, with the password from before. */
+  enableUser(id: string): Promise<User>;
+
+  /** What was done, the newest first. */
+  changes(filter: ChangeFilter, cursor?: string, signal?: AbortSignal): Promise<ChangePage>;
+  /** Takes back a change to several devices, by its ID. */
+  undoMany(batch: string): Promise<ManyUndone>;
+  keys(signal?: AbortSignal): Promise<LookupKey[]>;
+  createKey(key: NewLookupKey): Promise<CreatedKey>;
+  /** For good, and right away. */
+  revokeKey(id: string): Promise<void>;
+  scriptKeys(signal?: AbortSignal): Promise<ScriptKey[]>;
+  createScriptKey(key: NewScriptKey): Promise<CreatedScriptKey>;
+  /** For good, and right away. */
+  revokeScriptKey(id: string): Promise<void>;
+  /** Lets one that's asleep be used again, or keeps one from falling asleep for as long as if it had just been used. */
+  wakeScriptKey(id: string): Promise<ScriptKey>;
+
+  /** Where the networks are. It's one call because there's little of it, and it refers to itself. */
+  network(signal?: AbortSignal): Promise<Network>;
+
+  createSite(site: SiteSettings): Promise<Site>;
+  updateSite(id: string, site: SiteSettings): Promise<Site>;
+  /** Fails with FailedPrecondition while the site has eyes or ranges. */
+  deleteSite(id: string): Promise<void>;
+
+  createSpace(name: string): Promise<Named>;
+  updateSpace(id: string, name: string): Promise<Named>;
+  /** Fails with FailedPrecondition once anything has been found there. */
+  deleteSpace(id: string): Promise<void>;
+
+  /**
+   * Says how long one sweep would take if nothing answered, in seconds. 0 is never. Fails like
+   * saving would if the range won't do. The ID is of the range that would change.
+   */
+  checkRange(range: RangeSettings, id?: string, signal?: AbortSignal): Promise<RangeCheck>;
+  createRange(range: RangeSettings): Promise<Range>;
+  /** The networks that routers know and no range has. Nothing is sent there before somebody adds one. */
+  rangeOffers(signal?: AbortSignal): Promise<RangeOffers>;
+  /** Stops offering a network, or takes that back. */
+  dismissOffer(spaceId: string, cidr: string): Promise<void>;
+  restoreOffer(spaceId: string, cidr: string): Promise<void>;
+  updateRange(id: string, range: RangeSettings): Promise<Range>;
+  /** What was found there stays, and goes stale. */
+  deleteRange(id: string): Promise<void>;
+
+  /** Says what's common at a site, or without one, wherever there's no other list. */
+  setCommonPorts(siteId: string | undefined, ports: Ports): Promise<void>;
+  /** Makes the site go by the list for every site again, and that one by what's built in. */
+  resetCommonPorts(siteId: string | undefined): Promise<void>;
+
+  /** Which switches, routers and access points it stops from being read. Fails if that's no network. */
+  previewExclusion(cidr: string, spaceId: string, signal?: AbortSignal): Promise<StoppedSwitches>;
+  /** Whether every TCP port is tried, what that takes, and who's left out. In short, it's only the first half, which is quick. */
+  everyPort(brief: boolean, signal?: AbortSignal): Promise<EveryPort>;
+  /** Fails with FailedPrecondition if this version doesn't have it. */
+  setEveryPort(on: boolean): Promise<void>;
+  setRangeEveryPort(rangeId: string, off: boolean): Promise<void>;
+
+  createExclusion(exclusion: ExclusionSettings): Promise<Exclusion>;
+  updateExclusion(id: string, exclusion: ExclusionSettings): Promise<Exclusion>;
+  deleteExclusion(id: string): Promise<void>;
+
+  /** Where DHCP servers can be heard, and which are. These three take an editor. */
+  dhcp(signal?: AbortSignal): Promise<DhcpSegment[]>;
+  /** Says that a server belongs on a network, whether or not anybody has heard it. */
+  allowDhcpServer(at: Pick<DhcpSegment, "eye" | "interface">, server: string): Promise<DhcpServer>;
+  removeDhcpServer(at: Pick<DhcpSegment, "eye" | "interface">, server: string): Promise<void>;
+
+  /** Declares public address space as the organization's own, so that it can be scanned. */
+  addOwned(cidr: string, note: string): Promise<OwnedNetwork>;
+  removeOwned(cidr: string): Promise<void>;
+
+  /** Says that MAC addresses that begin like this are given out here, and that no phone made them up. */
+  addMacBlock(prefix: string, note: string): Promise<MacBlock>;
+  removeMacBlock(prefix: string): Promise<void>;
+
+  /** Says what the Wi-Fi of a VLAN at a site is called. A VLAN can have several. */
+  addWifiName(siteId: string, vlan: number, name: string): Promise<WifiName>;
+  removeWifiName(siteId: string, vlan: number, name: string): Promise<void>;
+
+  /** By address space and address. */
+  visitors(signal?: AbortSignal): Promise<VisitorNetwork[]>;
+  /** Which devices would be deleted, if that were turned on. It changes nothing. */
+  oldDevices(signal?: AbortSignal): Promise<OldDevices>;
+  /** Whether the server supports marking guest networks. */
+  canMarkVisitors(signal?: AbortSignal): Promise<boolean>;
+  /** What marking a network as being for visitors would do. Fails as marking it would. */
+  checkVisitors(spaceId: string, cidr: string, signal?: AbortSignal): Promise<VisitorCheck>;
+  /** The known are devices there that are no visitors. */
+  markVisitors(spaceId: string, cidr: string, how: VisitorSettings, known: string[]): Promise<VisitorNetwork>;
+  updateVisitors(id: string, how: VisitorSettings): Promise<VisitorNetwork>;
+  unmarkVisitors(id: string): Promise<void>;
+
+  /** By name, the revoked ones last. They come without their status. */
+  eyes(signal?: AbortSignal): Promise<Eye[]>;
+  eye(id: string, signal?: AbortSignal): Promise<Eye>;
+  updateEye(id: string, eye: EyeSettings): Promise<Eye>;
+  /** Shuts it out within seconds. A new token lets it back in. */
+  revokeEye(id: string): Promise<void>;
+  /** Collects right away, on one range or on all of them. Fails with Unavailable if it doesn't answer. */
+  collectNow(eyeId: string, rangeId?: string): Promise<{ started: number; running: number }>;
+
+  /** Those that can still be used. */
+  tokens(signal?: AbortSignal): Promise<EnrollmentToken[]>;
+  /** For a new eye at a site, or for new keys for an eye that's there already. */
+  createToken(who: { siteId: string } | { eyeId: string }): Promise<CreatedToken>;
+  revokeToken(id: string): Promise<void>;
+
+  /** Whether pictures of cameras may be taken, for every device that nobody has decided about. */
+  cameraPictures(signal?: AbortSignal): Promise<CameraPictures>;
+  /** A no deletes the pictures. */
+  allowCameraPictures(allowed: boolean): Promise<CameraPictures>;
+
+  /** The revoked ones last. */
+  workers(signal?: AbortSignal): Promise<Worker[]>;
+  createWorker(worker: WorkerSettings): Promise<CreatedWorker>;
+  /** Moves a worker to another host, or lets it back in. Its old keys work until this is used. */
+  createWorkerToken(id: string): Promise<CreatedWorker>;
+  updateWorker(id: string, worker: WorkerSettings): Promise<Worker>;
+  /** Shuts it out within seconds. Its tokens stop working too. */
+  revokeWorker(id: string): Promise<void>;
+
+  /** The switches, routers and access points that are read over SNMP. */
+  switches(signal?: AbortSignal): Promise<Switch[]>;
+  createSwitch(settings: SwitchSettings, access: SnmpAccess): Promise<Switch>;
+  /** Keeps the credentials without new ones. Another address or port needs them again. */
+  updateSwitch(id: string, settings: SwitchSettings, access?: SnmpAccess): Promise<Switch>;
+  /** What was learned from it stays, and goes stale. */
+  deleteSwitch(id: string): Promise<void>;
+  /** Those that aren't in use any more, the last one first. One that has become a part of another isn't here. */
+  outOfService(signal?: AbortSignal): Promise<Switch[]>;
+  /** Nobody reads it from then on. Its name and its address are free, and everything that's known of it stays. */
+  takeOutOfService(id: string): Promise<Switch>;
+  /** Without an eye, the one that read it before does so again. Fails with AlreadyExists if another has its name or address. */
+  bringBack(id: string, eyeId: string): Promise<Switch>;
+  /** What there is to compare of two switches by their pages in the inventory. Fails with FailedPrecondition if they can't be one, and says why. */
+  compareSwitches(deviceId: string, otherDeviceId: string, signal?: AbortSignal): Promise<SwitchPair>;
+  /** Makes one switch of two. The one in service goes on as it is, and has the history of both. */
+  joinSwitches(deviceId: string, otherDeviceId: string): Promise<Decided>;
+  /** Remembers that they're two, and gives the decision. */
+  keepSwitchesApart(deviceId: string, otherDeviceId: string): Promise<string>;
+  /** What people have decided about which switch it is, the newest first. */
+  switchDecisions(deviceId: string, signal?: AbortSignal): Promise<Decision[]>;
+  undoSwitchDecision(decision: string): Promise<void>;
+  /** Has its eye take a short look, with the settings that are saved. Takes up to half a minute. */
+  testSwitch(id: string, signal?: AbortSignal): Promise<SwitchTest>;
+  readSwitchNow(id: string): Promise<{ started: number; running: number }>;
+  /** Approves a new MAC address for a switch whose hardware changed (replaced switch, stack master, VRRP). */
+  /** Approves a MAC address for SNMPv2c on an attached IPv4 network (adds to the approved set). */
+  approveSwitchMac(id: string, mac: string): Promise<Switch>;
+  /** Removes a MAC address from a switch's approved SNMPv2c set. */
+  removeSwitchMac(id: string, mac: string): Promise<Switch>;
+  /** Devices that say they're a switch, router or access point, and that nobody reads. */
+  suggestions(signal?: AbortSignal): Promise<{ open: SwitchSuggestion[]; dismissed: SwitchSuggestion[] }>;
+  /** What several switches are read with, and those that could share one. */
+  logins(signal?: AbortSignal): Promise<Logins>;
+  createLogin(name: string, access: SnmpCredentials): Promise<Login>;
+  /** Changes it for every switch that takes it. Keeps the credentials without new ones. A passphrase that can be guessed has to be accepted if new gear gets it by itself. */
+  updateLogin(id: string, name: string, access?: SnmpCredentials, shortAccepted?: boolean): Promise<Login>;
+  /** Fails with FailedPrecondition while a switch takes it. */
+  deleteLogin(id: string): Promise<void>;
+  /** Has switches with the same credentials share them, under a new name or with a login that has the same. Changes nothing about how they're read. */
+  shareLogin(switchIds: string[], into: { name: string } | { loginId: string }): Promise<Login>;
+  /** Where switches, routers and access points are managed, as somebody has said. */
+  managementNetworks(signal?: AbortSignal): Promise<ManagementNetwork[]>;
+  /** Whether gear in such networks can be read here at all. Otherwise it's only listed, and nobody asks there sooner than once a day. */
+  readsGear(signal?: AbortSignal): Promise<boolean>;
+  createManagementNetwork(settings: ManagementNetworkSettings): Promise<ManagementNetwork>;
+  updateManagementNetwork(id: string, settings: ManagementNetworkSettings): Promise<ManagementNetwork>;
+  /** For one that was named before its eyes asked there. */
+  startAsking(id: string): Promise<ManagementNetwork>;
+  /** Leaves its logins, and the switches that are read. */
+  deleteManagementNetwork(id: string): Promise<void>;
+  /** What Panoptes knows of in such a network. It sends nothing there for that. */
+  gear(managementNetworkId: string, signal?: AbortSignal): Promise<GearList>;
+  /**
+   * The press, and every later choice: reads gear with its network's logins, or leaves it alone until somebody says otherwise.
+   * From the first one on, what's new there is read by itself. What isn't as it was shown comes back as changed, and isn't
+   * read. Fails with Aborted if the network was changed since. It also ends the pause of logins. With shortLogins, somebody has
+   * to have accepted that they can be guessed. handOver has the handOverKeys of gear that was set by hand, and that the network
+   * looks after from then on. Until its login has worked there, it's read as before.
+   */
+  readGear(managementNetworkId: string, revision: string, choices: GearChoice[], tryAgain: string[], shortAccepted: boolean, handOver: string[]): Promise<{ reading: number; changed: Gear[] }>;
+  /** For everyone in the organization. */
+  dismissSuggestion(id: string): Promise<void>;
+  restoreSuggestion(id: string): Promise<void>;
+}
+
+// --- Networks ---
+
+export interface Network {
+  sites: Site[];
+  /** Networks in which each IP address stands for one host. */
+  spaces: Named[];
+  ranges: Range[];
+  exclusions: Exclusion[];
+  owned: OwnedNetwork[];
+  /** The built-in ones first. */
+  macBlocks: MacBlock[];
+  /** By site, VLAN and name. */
+  wifiNames: WifiName[];
+  /** The list for every site first, and then those of sites that have one of their own. */
+  commonPorts: CommonPorts[];
+  /** What to fill in for a new range of either kind. */
+  defaults: { attached: RangeSettings; routed: RangeSettings };
+}
+
+export interface Ports {
+  tcp: number[];
+  udp: number[];
+}
+
+/** The open ports that are nothing special. */
+export interface CommonPorts extends Ports {
+  /** Not set for the list that counts wherever a site has none of its own. */
+  site?: Named;
+  /** Nobody has changed it. */
+  builtIn: boolean;
+}
+
+export interface Site extends Named {
+  /** The one that its networks are in, unless a range says otherwise. */
+  space: Named;
+}
+
+export interface SiteSettings {
+  name: string;
+  /** Empty makes an address space of its own, with the site's name. */
+  spaceId: string;
+}
+
+/** Trying all TCP ports of the devices, a seventh a day. */
+export interface EveryPort {
+  /** This version has it. If not, there's nothing to show. */
+  available: boolean;
+  enabled: boolean;
+  /** Somebody has decided, either way. */
+  answered: boolean;
+  /** One for each address space with devices that would take part. */
+  estimates: EveryPortEstimate[];
+  ranges: EveryPortRange[];
+  machines: LeftOut;
+  printers: LeftOut;
+  /** Those that stopped answering too often. */
+  troubled: LeftOut;
+  /** Those whose usual scans never get to the end. The others in their network have waited for that in vain. */
+  unscanned: LeftOut;
+  /** How many share a range with a machine or a medical device. */
+  neighbors: number;
+  /** Somebody has changed the trial's setting, and what sends the scans hasn't been restarted since. Until then, nobody can switch it on. */
+  settingDiffers: boolean;
+  /** The only devices that it's tried with for now, and how many IDs in the setting are no device's. Not set if it's for all. */
+  trial?: LeftOut & { unknown: number; /** IDs that have to be in the setting, too, each with the device that waits for it. */ missing: Named[] };
+}
+
+export interface EveryPortEstimate {
+  space: Named;
+  devices: number;
+  /** How long a round takes. 0 if there's no time for it at all, or a problem. */
+  days: number;
+  /** What keeps it from being 7. */
+  limit?: "workers" | "routers";
+  workers: number;
+  workersNeeded: number;
+  /** How many of them may be behind a router, as seen from a worker. */
+  routed: number;
+  /** Those that answer nobody but their eye. They aren't among the devices, and take months. */
+  silent: number;
+  /** Connections through routers, if all of those are behind one, and the most of all scans together. */
+  perHour: number;
+  mostPerHour: number;
+  problem?: "no_worker" | "old_worker";
+  /** It goes by scans that have ended here. */
+  measured: boolean;
+}
+
+export interface EveryPortRange {
+  id: string;
+  cidr: string;
+  space: Named;
+  /** Somebody has left it out. */
+  off: boolean;
+  /** The machine because of which it's left out by itself. */
+  because?: Named;
+}
+
+/** How many devices there are, and the first few of them. */
+export interface LeftOut {
+  total: number;
+  first: Named[];
+}
+
+/** A network that an eye collects from. */
+export interface Range {
+  id: string;
+  settings: RangeSettings;
+  eye: Named;
+  site: Named;
+  space: Named;
+  /** How long one sweep takes if nothing answers. 0 if it's never swept. */
+  sweepSeconds: number;
+  /** The last sweep that has arrived. */
+  lastSweep?: Sweep;
+  /** Whether workers connect to the devices there. */
+  scans: PortScan;
+  /** The eye can't collect there until the guard on its host has this. */
+  guardLacks?: GuardChange;
+}
+
+/** What's known of a range before it's saved. */
+export type RangeCheck = Pick<Range, "sweepSeconds" | "scans" | "guardLacks"> & { /** The network for visitors that it's in. */ visitorNetwork?: string };
+
+export interface RangeOffers {
+  /** By address. The server stops at a hundred. */
+  offers: RangeOffer[];
+  /** Networks that a router reaches the internet through, so they aren't offered. */
+  provider: string[];
+}
+
+/** Why somebody should think about an offer first. Unknown is one that this app doesn't know. */
+export type OfferDoubt = "provider" | "size" | "exclusion" | "same_network" | "host" | "too_much" | "unknown";
+
+/** A network that a router is in. What it's called is the router's word, and can be anything. */
+export interface RangeOffer {
+  /** What adding it takes, with everything filled in. */
+  settings: RangeSettings;
+  router: Named;
+  interface: string;
+  alias: string;
+  vlan?: number;
+  vlanName: string;
+  addresses: number;
+  eye: Named;
+  space: Named;
+  /** Whether it's ticked to begin with. */
+  chosen: boolean;
+  doubts: OfferDoubt[];
+  scans: PortScan;
+  guardLacks?: GuardChange;
+  /** When somebody said that nobody wants it. */
+  dismissed?: Date;
+}
+
+export interface PortScan {
+  /** Partly: the guard lets the worker into some of it. Unknown is one that this app doesn't know. */
+  state: "scanned" | "off" | "no_worker" | "worker_offline" | "guarded" | "partly" | "excluded" | "unknown";
+  /** The one that this is about. */
+  worker?: Named;
+  /** What would let it in, if the guard is in the way. */
+  change?: GuardChange;
+}
+
+/** Something that's missing in the configuration of the firewall guard on a host. */
+export interface GuardChange {
+  kind: "worker_vlan" | "worker_routed" | "eye_vlan";
+  /** Empty if it isn't known. It's what the host says about itself. */
+  host: string;
+  interface: string;
+  network: string;
+  noWorkerSection: boolean;
+}
+
+export interface Sweep {
+  finished: Date;
+  /** Why it didn't cover the whole range. Not set if it did. */
+  problem?: string;
+  /** When one last covered it all. */
+  lastOk?: Date;
+  /** Something answers for the whole range, such as a firewall. */
+  blanketResponder: boolean;
+}
+
+/** What can be chosen about a range. Every "minutes" is between two runs, and 0 means never. */
+export interface RangeSettings {
+  eyeId: string;
+  cidr: string;
+  /** Empty means the eye's. */
+  siteId: string;
+  /** Empty means the site's for an attached range, and the eye's routed one for a routed range. */
+  spaceId: string;
+  reach: Attached | Routed;
+  reverseDns: boolean;
+  /** The DNS servers that know the names. Empty means the ones that the eye's host uses. */
+  resolvers: string[];
+  /** 0 means that only the eye's own limits count. */
+  packetsPerSecond: number;
+  /** Workers connect to the devices there, to find out what they run. */
+  portScan: boolean;
+}
+
+/** On an interface of the eye's host, so everything there answers to ARP. */
+export interface Attached {
+  kind: "attached";
+  interface: string;
+  sweepMinutes: number;
+  refreshMinutes: number;
+  ipv6ProbeMinutes: number;
+  neighborTableMinutes: number;
+  /** The protocols to listen for, such as mdns. */
+  listen: string[];
+  askMinutes: number;
+}
+
+/** Behind a router, so it's swept with echo requests and connects. */
+export interface Routed {
+  kind: "routed";
+  /** An address that always answers. A sweep only counts if it does. */
+  anchor: string;
+  sweepMinutes: number;
+  tcpPorts: number[];
+}
+
+/** A network that nothing is ever sent to, whatever the ranges say. */
+/** A network, as an eye hears it on one of its interfaces. */
+export interface DhcpSegment {
+  eye: Named;
+  site: Named;
+  interface: string;
+  /** Empty if no range says what the network is. */
+  cidrs: string[];
+  /** Whoever is heard still counts as belonging there, and nobody is alerted. */
+  learning: boolean;
+  /** Those that belong there first. */
+  servers: DhcpServer[];
+  /** How many more nobody knows. */
+  more: number;
+  /** How often a new server was named after there was no more room for new ones. The same one can count more than once. */
+  refused?: { times: number; last: Date };
+}
+
+export interface DhcpServer {
+  /** An address, or a DUID in hexadecimal. It's what the server says it is. */
+  server: string;
+  allowed: boolean;
+  /** Unset if it was never heard. */
+  first?: Date;
+  last?: Date;
+}
+
+export interface Exclusion {
+  id: string;
+  cidr: string;
+  /** Not set if it's excluded in every address space. */
+  space?: Named;
+  reason: string;
+}
+
+export interface StoppedSwitches {
+  /** By name. address is where it's read now, and excluded what the exclusion is about, which can be another one of its addresses. */
+  stopped: { switch: Named; address: string; excluded: string }[];
+  /** How many more there are than fit in. */
+  more: number;
+}
+
+export interface ExclusionSettings {
+  cidr: string;
+  /** Empty means every address space. */
+  spaceId: string;
+  reason: string;
+}
+
+export interface OwnedNetwork {
+  cidr: string;
+  note: string;
+}
+
+/** Locally administered MAC addresses that nobody made up. */
+export interface MacBlock {
+  /** How they begin, or a whole address with a length in bits. */
+  prefix: string;
+  /** Who gives them out. */
+  note: string;
+  builtIn: boolean;
+}
+
+export interface VisitorSettings {
+  /** In order. Empty if nobody has said which. */
+  vlans: number[];
+  /** Visitors there are scanned like other devices. */
+  scan: boolean;
+  /** Eyes ask there what devices are called. */
+  askNames: boolean;
+}
+
+/** What would be deleted by itself, now, in half a year and in two years. */
+export interface OldDevices {
+  byAge: boolean;
+  byHand: boolean;
+  keptDays: number;
+  /** The same for devices that make up their MAC address. */
+  randomizedDays: number;
+  /** All that there are, with the hidden ones. */
+  devices: number;
+  forecasts: DeletionForecast[];
+}
+
+/** It goes by the devices that aren't here now, as if none of them came back. */
+export interface DeletionForecast {
+  at: Date;
+  goes: number;
+  /** Some of them, those first that nobody has seen for longest. */
+  first: Named[];
+  /** As old, and they stay: because people have done something with them, or because of an alert. */
+  kept: number;
+  alerted: number;
+}
+
+/** A network for visitors. The mark goes for everything in it. */
+export interface VisitorNetwork extends VisitorSettings {
+  id: string;
+  space: Named;
+  cidr: string;
+  marked: Date;
+  /** The devices that were there before have been gone through. Until then, the numbers are too low. */
+  reviewed: boolean;
+  /** Those with a range in it. */
+  eyes: Named[];
+  /** How many visitors have an address there now, and how many had one in the last seven days, by hardware address. */
+  now: number;
+  week: number;
+  /** How many were seen for the first time while it was marked. Nobody was told of them. */
+  cameSince: number;
+}
+
+export interface VisitorCheck {
+  visitors: number;
+  /** Those that have been elsewhere too, and stay as they are. */
+  ordinary: number;
+  vlans: number[];
+  /** Devices there that may be no visitors, the most likely first. */
+  residents: Resident[];
+}
+
+/** A device that has been there for over 30 days, or could be the network's gateway. */
+export interface Resident {
+  device: Named;
+  ip: string;
+  vendor: string;
+  type: string;
+  firstSeen: Date;
+  perhapsGateway: boolean;
+}
+
+/** What the Wi-Fi of a VLAN is called, in the words of a person. */
+export interface WifiName {
+  site: Named;
+  vlan: number;
+  name: string;
+}
+
+// --- Eyes ---
+
+/**
+ * Waiting has enrolled, and hasn't been heard from yet. Degraded is running, with something
+ * wrong. Offline hasn't been heard from for a while. Revoked has been shut out.
+ */
+export type EyeState = "waiting" | "online" | "degraded" | "offline" | "revoked";
+
+export interface Eye extends Named {
+  site: Named;
+  /** The address space of its routed ranges. A host has one routing table, so there's only one. */
+  routedSpace: Named;
+  routedPacketsPerSecond: number;
+  state: EyeState;
+  /** What's wrong, one line each, the most important first. */
+  problems: string[];
+  lastHeard?: Date;
+  enrolled?: Date;
+  revoked?: Date;
+  ranges: number;
+  /** Empty if it's never been heard from. */
+  version: string;
+  started?: Date;
+  /** How far its clock is ahead of the server's. Negative if it's behind. */
+  clockAheadSeconds: number;
+  /** Whether it goes by the newest settings. */
+  upToDate: boolean;
+  /** What it says about itself. Only set by eye(), once it has been heard from. */
+  status?: EyeStatus;
+  /** The machines that it has noticed to answer or speak for others. Only set by eye(). */
+  speaksForOthers: SpeaksForOthers[];
+}
+
+export interface EyeSettings {
+  name: string;
+  siteId: string;
+  /** Can't change while the eye has routed ranges. */
+  routedSpaceId: string;
+  routedPacketsPerSecond: number;
+}
+
+export interface EyeStatus {
+  /** The host's firewall. Unless its state is ok, the eye collects nothing. */
+  guard: { state: string; problem: string; checked?: Date; vlanInterfaces: string[]; managementInterfaces: string[] };
+  collectors: Collector[];
+  /** What it has collected and not delivered yet. */
+  backlog: { messages: number; bytes: number; maxBytes: number; oldest?: Date; dropped: number; problem: string };
+  /** The host's connection tracking table. Not set if it can't tell. */
+  conntrack?: { entries: number; max: number };
+}
+
+/** One way of collecting, on one range or interface. */
+export interface Collector {
+  /** Such as arp_sweep, or for a protocol that it listens for, mdns. */
+  method: string;
+  /** The range that it's about, whose name is the network. */
+  range?: Named;
+  interface: string;
+  state: "ok" | "warning" | "error" | "disabled";
+  message: string;
+  since?: Date;
+  lastFinished?: Date;
+  running: boolean;
+  intervalMinutes: number;
+  /** The interface that the host reaches a routed range through. */
+  egress: string;
+}
+
+export interface EnrollmentToken {
+  id: string;
+  /** Where a new eye will be, or where the one that's there already is. */
+  site: Named;
+  /** The eye that gets new keys with it. Not set if it's for a new one. */
+  eye?: Named;
+  created: Date;
+  expires: Date;
+}
+
+export interface CreatedToken {
+  token: EnrollmentToken;
+  /** What to enroll with. The server can't show it again. */
+  secret: string;
+  /** The server to enroll at. Empty if the installation doesn't say where that is. */
+  serverUrl: string;
+}
+
+// --- Workers ---
+
+export type WorkerState = "not_enrolled" | "waiting" | "online" | "offline" | "revoked";
+
+export interface WorkerSettings {
+  name: string;
+  /** Whose devices it connects to. Without any, it does nothing. */
+  spaceIds: string[];
+}
+
+export interface Worker extends Named {
+  spaces: Named[];
+  state: WorkerState;
+  lastHeard?: Date;
+  /** When it got the keys that it has now. */
+  enrolled?: Date;
+  revoked?: Date;
+  /** Empty if it's never been heard from. */
+  version: string;
+  /** How many devices it's connecting to right now. */
+  scanning: number;
+  /** Until when somebody can enroll with a token that wasn't used yet. */
+  tokenExpires?: Date;
+  /** Until when it's shut out, because it flooded the message bus, or logged in there under another name. */
+  suspended?: Date;
+  otherName?: boolean;
+  /** What it finds gets lost, until it's upgraded. */
+  tooOld?: boolean;
+  /** Why its host's firewall guard doesn't hold it back, in the worker's words. Not set if it does, or if there's none. */
+  unguarded?: string;
+}
+
+export interface CreatedWorker {
+  worker: Worker;
+  /** What to enroll with. The server can't show it again. */
+  secret: string;
+  /** Empty if the installation doesn't say where it is. */
+  serverUrl: string;
+  expires: Date;
+}
+
+// --- Switches ---
+
+export interface SwitchSettings {
+  name: string;
+  address: string;
+  /** 161, mostly. */
+  port: number;
+  /** Where the hosts are that are plugged into it. Empty means the eye's site. */
+  siteId: string;
+  /** Empty means the site's. */
+  spaceId: string;
+  /** The eye that reads it. Empty means that nobody does. */
+  eyeId: string;
+  /** Such as auto, standard or cisco-ios. */
+  profile: string;
+  vrfs: Vrf[];
+  /** 0 leaves an interval to the eye. */
+  topologyMinutes: number;
+  fdbMinutes: number;
+  neighborsMinutes: number;
+  /** Ports that Panoptes gets wrong. */
+  ports: PortRole[];
+}
+
+/** Another routing table of a router. */
+export interface Vrf {
+  name: string;
+  spaceId: string;
+  /** What the router calls its SNMP context, if that isn't the VRF's name. */
+  context: string;
+}
+
+export interface PortRole {
+  name: string;
+  /** Hosts are plugged in at an edge port. Behind an uplink, there's another switch. */
+  treatAs: "edge" | "uplink";
+}
+
+/** What a switch is read with: credentials of its own, or a login that others take too. */
+export type SnmpAccess = SnmpCredentials | { version: "login"; id: string };
+
+/** Credentials, which are only ever sent to the server. */
+export type SnmpCredentials =
+  | { version: "v3"; user: string; auth: string; authPassphrase: string; priv: string; privPassphrase: string }
+  /** Some routers have a community string for each VRF. */
+  | { version: "v2c"; community: string; byVrf: Record<string, string> };
+
+export type SwitchState = "off" | "waiting" | "ok" | "warning" | "error" | "excluded";
+
+export interface Switch {
+  id: string;
+  settings: SwitchSettings;
+  site: Named;
+  space: Named;
+  poller?: Named;
+  /** Its page in the inventory. Empty until it has been read. */
+  deviceId: string;
+  /** What may be shown of the credentials. */
+  access?: ShownAccess & {
+    /** Not set if the credentials are its own. */
+    login?: Named;
+  };
+  /** What isn't wrong, and could be better. */
+  warnings: string[];
+  state: SwitchState;
+  message: string;
+  collectors: Collector[];
+  /** It has answered over SNMPv3, so it needn't be read over SNMPv2c. */
+  answeredV3: boolean;
+  /** The MAC addresses approved for SNMPv2c on an attached IPv4 network. */
+  approvedMacs: string[];
+  /** The MAC address currently holding the switch's IPv4 address, if uncontested. */
+  currentMac?: string;
+  /** True when the MAC address is why the switch isn't read right now. */
+  macMismatch: boolean;
+  /** When somebody added it. */
+  added: Date;
+  /** Since when nobody reads it because it isn't at its address. It goes on by itself once it's found, so there's no eye to choose. */
+  displaced?: Date;
+  /** Since when it's out of service. */
+  outSince?: Date;
+}
+
+/** Two switches side by side, in the order that they were asked for. */
+export interface SwitchPair {
+  one: SwitchOutline;
+  other: SwitchOutline;
+  /** What the one page in the inventory would be called. */
+  name: string;
+  /** They've been seen at the same time, which one switch hardly is. */
+  atOnce: boolean;
+}
+
+export interface SwitchOutline {
+  deviceId: string;
+  macs: { mac: string; vendor: string }[];
+  firstSeen?: Date;
+  lastSeen?: Date;
+}
+
+export interface ShownAccess {
+  version: string;
+  user: string;
+  auth: string;
+  priv: string;
+}
+
+export interface Login extends Named {
+  access: ShownAccess;
+  warnings: string[];
+  /** Who takes it. */
+  switches: LoginSwitch[];
+}
+
+export interface LoginSwitch extends Named {
+  address: string;
+  /** Not set if nobody reads it. */
+  eye?: Named;
+  /** The range that its address is in. Empty if there's none. */
+  network: string;
+}
+
+export interface ManagementNetworkSettings {
+  cidr: string;
+  /** Empty means the site's. */
+  spaceId: string;
+  /** Empty means the first eye's. */
+  siteId: string;
+  /** In the order in which they're tried. */
+  loginIds: string[];
+  eyeIds: string[];
+}
+
+export interface ManagementNetwork {
+  id: string;
+  settings: ManagementNetworkSettings;
+  space: Named;
+  site: Named;
+  logins: Named[];
+  eyes: Named[];
+  /** Once a day, its eyes ask every address who answers over SNMPv3, and a few of them at once: those that are new, back, no longer excluded, or not read any more. */
+  asks: boolean;
+  /** Whoever had them ask was told that it's only once a day. */
+  askedOnceADay: boolean;
+}
+
+/**
+ * read, away for out of service, waits for somebody to choose it, alone if no login may go there now, trying for the first
+ * time, refused the login, unreachable, unclear whether it's one that's known already, and left out by somebody.
+ */
+export type GearState = "read" | "away" | "waits" | "alone" | "trying" | "refused" | "unreachable" | "unclear" | "left";
+
+/** What says that it's gear. The last three are weak: that maker has other things too, and a person's word isn't the device's. */
+export type GearMark = "lldp" | "cdp" | "edp" | "classified" | "chosen" | "mac_maker" | "engine_maker";
+
+export interface Gear {
+  /** For choosing it, as it was shown. Empty if there's nothing to choose. */
+  key: string;
+  /** The lowest first. There's at least one. */
+  addresses: string[];
+  name: string;
+  /** Such as switch or access point. Empty if nobody has said. */
+  kind: string;
+  /** Empty if nobody knows. */
+  maker: string;
+  mac: string;
+  /** Its page in the inventory. */
+  deviceId: string;
+  /** What it's read as, or was. */
+  record?: Named;
+  state: GearState;
+  /** Why it isn't read, in words without a period at the end. */
+  why: string;
+  /** What somebody can do about it, likewise. */
+  help: string;
+  marks: GearMark[];
+  /** Not set for what's read or out of service. */
+  group?: "sure" | "maybe" | "not_now";
+  /** Whether it's ticked to begin with. */
+  ticked: boolean;
+  /** The last try, and the next one if it's tried again by itself. */
+  triedBy?: Named;
+  triedAddress?: string;
+  triedAt?: Date;
+  nextTry?: Date;
+  /** For unclear ones: which device it may be. */
+  looksLike?: Named;
+  /** Somebody has made it one device with looksLike, which answers at its own address too. */
+  bothAnswer: boolean;
+  /** For one that's read as somebody has set it by hand: for giving it to the network's care. Empty if that's no question. */
+  handOverKey: string;
+  /** Why that can't be, without a period at the end. */
+  handOverProblem: string;
+}
+
+export interface GearList {
+  all: Gear[];
+  /** How many more there are than fit in. */
+  more: number;
+  /** Whether it can be read here. If not, cannotRead says why, without a period at the end. */
+  canRead: boolean;
+  cannotRead: string;
+  /** Changes with the network. */
+  revision: string;
+  /** What goes on by itself. Without since, nobody has pressed yet. */
+  goesOn: { since?: Date; logins: Named[]; eyes: Named[] };
+  /** Logins that too many devices have turned down lately. */
+  paused: { login: Named; until: Date; refusedBy: number }[];
+  /** Logins of goesOn whose passphrases are short enough to be guessed. */
+  shortLogins: Named[];
+}
+
+export interface GearChoice {
+  key: string;
+  /** If not, it's left alone until somebody chooses otherwise. */
+  read: boolean;
+}
+
+export interface Logins {
+  all: Login[];
+  /** Switches that have the same credentials, each its own copy. */
+  same: { switches: LoginSwitch[]; access: ShownAccess; login?: Named }[];
+}
+
+export interface SwitchTest {
+  /** Not set if it can be read. Then there's the rest. */
+  problem?: string;
+  name: string;
+  description: string;
+  profile: string;
+  checks: SwitchCheck[];
+}
+
+export interface SwitchCheck {
+  method: string;
+  /** Empty for the global routing table. */
+  vrf: string;
+  state: "ok" | "empty" | "missing" | "failed" | "skipped";
+  message: string;
+}
+
+/** All of the text is what the device says about itself. */
+export interface SwitchSuggestion {
+  id: string;
+  name: string;
+  description: string;
+  capabilities: string[];
+  mac: string;
+  addresses: string[];
+  /** What to start with. The credentials are missing, and perhaps the address. */
+  settings: SwitchSettings;
+  heard: { by: Named; port: string; protocol: string }[];
+  lastSeen: Date;
+}
+
+// --- Access ---
+
+export interface User {
+  id: string;
+  username: string;
+  role: Role;
+  created: Date;
+  /** Not set if they never have. */
+  lastSignedIn?: Date;
+  disabled: boolean;
+  /** Only a command on the server makes somebody else the owner. */
+  owner: boolean;
+  /** How they sign in, if it isn't with a password. */
+  link?: Link;
+  /** They're disabled because their directory has shut them out, and not by an administrator. */
+  shutOut?: boolean;
+  /** How many of the keys and tokens that they've made pause. */
+  paused?: number;
+  /** It's the directory's groups that decide about their role, and no administrator. */
+  roleByGroup?: boolean;
+  /** They come from a directory where groups give roles, so that theirs can be left to those. */
+  groupsThere?: boolean;
+  /** How many of the keys and tokens that they've made pause until they're an administrator again. */
+  takeAdmin?: number;
+}
+
+export interface WaitingPerson {
+  id: string;
+  identity: Identity;
+  /** What they'd be called here. It has a number if somebody has or had that name. */
+  username: string;
+  firstSeen: Date;
+  lastSeen: Date;
+}
+
+/** Something that a user made, and that whoever has it can still use. It belongs to the installation. */
+export interface UserAccess {
+  id: string;
+  kind: "key" | "eye_token" | "worker_token" | "other";
+  /** The key's own name, or what the token is for: the eye, the worker, or the site of a new eye. */
+  name: string;
+  created: Date;
+  /** Only for a key. Good to a few minutes, and not set if it never was. */
+  lastUsed?: Date;
+  /** Only for a token. */
+  expires?: Date;
+  /** It doesn't work for now, because the directory hasn't said that whoever made it is still there. */
+  paused?: boolean;
+  /** It only goes on once whoever made it is an administrator again. */
+  takesAdmin?: boolean;
+}
+
+export interface ChangeFilter {
+  /** The ID of who did it. */
+  user?: string;
+  /** The first part of an action, such as site. */
+  kind?: string;
+  /** Such as site.created. */
+  action?: string;
+  /** The ID of what it was done to. It takes the kind too. */
+  object?: string;
+  from?: Date;
+  until?: Date;
+}
+
+export interface ChangePage {
+  entries: ChangeEntry[];
+  /** Asks for older ones. Not set if there are none. */
+  next?: string;
+  /** Every action that there is, in the order to show them. */
+  actions: string[];
+}
+
+export interface ChangeEntry {
+  id: string;
+  at: Date;
+  /** A user, a command on the server, or somebody who couldn't sign in. */
+  by: "user" | "host" | "nobody";
+  /** Under the name that they have now. */
+  user?: Named;
+  /** The address that it came from, or a network if it's IPv6. Empty for the server itself. */
+  from: string;
+  /** Such as site.created. It can be one that this app doesn't know. */
+  action: string;
+  /** What it was done to, under its name at that time. It can be gone, so nothing links to it. Either can be empty. */
+  objectId: string;
+  objectName: string;
+  details: ChangeDetail[];
+  /** It was a change to several devices, and those can still be as they were before. */
+  canUndo?: boolean;
+}
+
+/** One thing that's different. "different" is for what the log doesn't say, because it's long, or has a secret in it. */
+export type ChangeDetail = { name: string } & (
+  | { kind: "is"; value: string }
+  | { kind: "became"; before: string; after: string }
+  | { kind: "count"; added: number; removed: number }
+  | { kind: "different" }
+);
+
+export interface NewUser {
+  username: string;
+  password: string;
+  role: Role;
+}
+
+/** What a program shows to ask the lookup API who has an address. */
+export interface LookupKey {
+  id: string;
+  name: string;
+  /** Where it can look. The first one is where it looks if a request doesn't say. */
+  spaces: Named[];
+  /** How many addresses it can look up in a minute. */
+  perMinute: number;
+  /** What it gets to see on top of who has an address. */
+  extras: KeyExtra[];
+  created: Date;
+  /** Good to a few minutes. Not set if it never was. */
+  lastUsed?: Date;
+  revoked?: Date;
+  /** It doesn't work for now: the directory has shut out whoever made it, or wasn't asked yet since a restore. */
+  paused?: boolean;
+}
+
+export interface NewLookupKey {
+  name: string;
+  /** The IDs of the address spaces, the default one first. */
+  spaces: string[];
+  perMinute: number;
+  extras: KeyExtra[];
+}
+
+export type KeyExtra = "services" | "vulnerabilities";
+
+/** What a script shows to search and export. */
+export interface ScriptKey {
+  id: string;
+  name: string;
+  /** Whether it gets to see those. */
+  vulnerabilities: boolean;
+  notes: boolean;
+  created: Date;
+  /** Good to a few minutes. Not set if it never was. */
+  lastUsed?: Date;
+  /** The address it was last used from, or the reverse proxy's. */
+  lastFrom?: string;
+  revoked?: Date;
+  /** When it stops working, if somebody has set that. */
+  expires?: Date;
+  /** When it falls asleep if nothing uses it until then. If that's over, it's asleep. */
+  sleeps: Date;
+  /** As in LookupKey. */
+  paused?: boolean;
+}
+
+export type NewScriptKey = Pick<ScriptKey, "name" | "vulnerabilities" | "notes" | "expires">;
+
+export interface CreatedScriptKey {
+  key: ScriptKey;
+  /** What the script sends. The server can't show it again. */
+  secret: string;
+}
+
+export interface CreatedKey {
+  key: LookupKey;
+  /** What the program sends. The server can't show it again. */
+  secret: string;
+}
+
+export interface CameraPictures {
+  allowed: boolean;
+  /** This installation takes none. */
+  unavailable: boolean;
+  /** Who said so last. */
+  by?: Named;
+  at?: Date;
+}

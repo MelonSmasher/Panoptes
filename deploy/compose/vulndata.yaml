@@ -1,0 +1,57 @@
+# Known vulnerabilities: a copy of the public data about them, and which devices have them. It's
+# the only central service that connects to the internet, so it's a process of its own, on a network
+# of its own. It has no credentials for the message bus, and nothing connects to it.
+#
+# It fetches nothing until "setup.sh --vulnerabilities" turns that on. Then it asks these, over
+# HTTPS, and no others:
+#
+#   services.nvd.nist.gov, www.cisa.gov, epss.empiricalsecurity.com, endoflife.date
+#
+# Without internet access, the data can come in a file from another installation, which that one's
+# command vulndata-export writes. vulndata-keys makes the keys for it. In the file's directory:
+#
+#   docker compose -f .../compose.yaml run --rm --volume "$PWD:/data:ro" vulndata \
+#     vulndata-import --file /data/<file>
+services:
+  vulndata:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes:${PANOPTES_VERSION:-dev}
+    command: [serve, --roles, vulndata]
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+    networks: [data, internet]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    environment:
+      GOMEMLIMIT: 400MiB
+      # A login that can also write the public data, which nobody else can.
+      PANOPTES_DB_URL_FILE: /run/secrets/vulndata_db_url
+      PANOPTES_VULNDATA_FETCH: ${PANOPTES_VULNDATA_FETCH:-off}
+      PANOPTES_VULNDATA_NVD_KEY_FILE: /run/secrets/nvd_key
+      PANOPTES_VULNDATA_ALARM: ${PANOPTES_VULNDATA_ALARM:-0.5}
+      PANOPTES_VULNDATA_PUBLIC_KEY: ${PANOPTES_VULNDATA_PUBLIC_KEY:-}
+      HTTPS_PROXY: ${PANOPTES_VULNDATA_PROXY:-}
+      PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
+    secrets: [vulndata_db_url, nvd_key]
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 15s
+      timeout: 6s
+      start_period: 1m
+      start_interval: 1s
+
+networks:
+  internet: {}
+
+secrets:
+  vulndata_db_url:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/vulndata_db_url
+  nvd_key:
+    file: ${PANOPTES_SECRETS_DIR:?run setup.sh first}/nvd_key

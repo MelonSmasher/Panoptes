@@ -1,0 +1,31 @@
+00:01  an IP sweep gets two answers
+00:10  an eye's neighbor table knows one of them
+         device.new d1 at 192.0.2.1
+         enrich d1 in s1 (new_device): 192.0.2.1 gen 1
+00:11  a sweep was the other's chance of a MAC
+         device.new d2 at 192.0.2.2
+         enrich d2 in s1 (new_device): 192.0.2.2 gen 1
+00:31  the next sweep
+00:40  the neighbor table learns the other MAC
+         device.updated d2 (promoted)
+         enrich d2 in s1 (mac_changed): 192.0.2.2 gen 1
+01:00  the first host moves, and only the IP sweep notices
+         device.new d3 at 192.0.2.3
+         enrich d3 in s1 (new_device): 192.0.2.3 gen 1
+01:10  the neighbor table knows it by its new address
+         device.merged d1, which d3 is now part of
+         device.ip_changed d1 from 192.0.2.1 to 192.0.2.3
+         enrich d1 in s1 (ipv4_changed): 192.0.2.1 gen 1, 192.0.2.3 gen 2
+
+Devices
+  d1  active mac  seen 00:00 to 01:10, alive 01:00  [00:00:5e:00:53:0a] 
+  d2  active mac  seen 00:31 to 00:40, alive 00:31  [00:00:5e:00:53:0b] 
+  d3  merged provisional  seen 01:00 to 01:00, alive 01:00  [] 
+Addresses
+  s1 192.0.2.1, generation 1, unclaimed answers: []
+    00:10 to -   d1 00:00:5e:00:53:0a  gen 1
+  s1 192.0.2.2, generation 1, unclaimed answers: [1]
+    00:40 to -   d2 00:00:5e:00:53:0b  gen 1
+  s1 192.0.2.3, generation 2, unclaimed answers: []
+    01:00 to 01:10 merged  nobody   gen 1
+    01:10 to -   d1 00:00:5e:00:53:0a  gen 2

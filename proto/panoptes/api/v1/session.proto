@@ -1,0 +1,320 @@
+syntax = "proto3";
+
+// The API behind the web UI. It has one service for each area.
+//
+// Every call but those of SessionService needs somebody to be signed in, and fails with
+// UNAUTHENTICATED otherwise. Everything it returns belongs to that user's organization.
+//
+// Text that was collected from the network is returned as it was heard: names, banners and
+// the like can say anything. Show it as text.
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SessionService signs people in. The session is in a cookie that scripts can't read.
+service SessionService {
+  // GetSession says who's signed in. It's no error if nobody is.
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  // SignIn fails with UNAUTHENTICATED if the username or the password is wrong, and with
+  // RESOURCE_EXHAUSTED after too many wrong ones.
+  rpc SignIn(SignInRequest) returns (SignInResponse);
+  // SignOut makes the server forget the session.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse);
+  // SignOutEverywhere ends all sessions of whoever is signed in, this one too. It takes no password, so that it
+  // works while somebody else has one of the sessions.
+  rpc SignOutEverywhere(SignOutEverywhereRequest) returns (SignOutEverywhereResponse);
+  // SetUp creates the organization and its first user, an administrator, and signs them in.
+  // It works once. After that, it fails with FAILED_PRECONDITION. A wrong code is
+  // PERMISSION_DENIED.
+  rpc SetUp(SetUpRequest) returns (SetUpResponse);
+  // ChangePassword is for the user who's signed in. It ends the user's other sessions. A wrong
+  // current password is PERMISSION_DENIED. It's FAILED_PRECONDITION for somebody without a password: see
+  // Session.link.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+
+  // Confirm says that it's still the user who's at this session, with their password. Some calls take that
+  // to be less than 10 minutes ago: those that could let credentials out, or that outlast the session, such
+  // as making an administrator or an enrollment token. Without it, they fail with FAILED_PRECONDITION and
+  // the detail ConfirmationNeeded. Ask, and make the same call again. Signing in with a password counts too.
+  // It counts for whoever has the cookie that comes with the answer, and not for others in the same session.
+  //
+  // A wrong password is PERMISSION_DENIED, and too many are RESOURCE_EXHAUSTED.
+  rpc Confirm(ConfirmRequest) returns (ConfirmResponse);
+
+  // StartConfirm is the same for somebody who has no password here: they sign in at the provider of single
+  // sign-on again. Send a browser window to the address that it returns. The browser comes back to return_to,
+  // with one of these added to it as result=:
+  //   - confirmed: make the call again.
+  //   - another_person: somebody else has signed in there.
+  //   - not_fresh: the provider let them through without asking who they are, or it doesn't say when they
+  //     signed in, so a stolen session would get this far too. Trying again doesn't help. What does is another
+  //     setting at the provider, or a password here: the owner, who always has one, can remove their link. The
+  //     server's log says which of the two it is.
+  //   - signed_out: the session has ended in the meantime.
+  //   - cancelled, failed: see StartSignIn.
+  // If it can't tell which way back this is, it's /sign-in?result= with expired or busy, as in StartSignIn.
+  //
+  // It's FAILED_PRECONDITION for somebody with a password, and if the provider that they're linked to isn't in
+  // the settings any more. It's UNAVAILABLE if the provider can't be reached.
+  rpc StartConfirm(StartConfirmRequest) returns (StartConfirmResponse);
+
+  // StartSignIn begins to sign somebody in through the provider of single sign-on. Send the browser to the
+  // address that it returns. It comes back to return_to if that worked, and otherwise to /sign-in?result=
+  // with one of these:
+  //   - waiting: nobody here knows them. An administrator has to let them in.
+  //   - full: the same, and too many are waiting already.
+  //   - disabled: they were shut out.
+  //   - cancelled: they didn't sign in there.
+  //   - expired: it took longer than ten minutes, or the browser has come back a second time.
+  //   - failed: the provider couldn't be asked, or its answer wasn't right. The server's log says why.
+  //   - busy: there were too many tries. Waiting a minute helps.
+  // It's UNAVAILABLE if the provider can't be reached, and FAILED_PRECONDITION without a provider.
+  rpc StartSignIn(StartSignInRequest) returns (StartSignInResponse);
+  // SignInWithDirectory signs somebody in with their name and password in a directory. Nothing else is ever tried with
+  // what they've typed. The result is empty if that worked, and otherwise waiting, full, disabled or busy, as in
+  // StartSignIn.
+  //
+  // It's UNAUTHENTICATED if the name or the password is wrong, or if the account can't sign in for whatever reason,
+  // which isn't told. It's UNAVAILABLE if the directory can't be asked.
+  rpc SignInWithDirectory(SignInWithDirectoryRequest) returns (SignInWithDirectoryResponse);
+  // StartDirectoryLink is StartLink for a directory. The result is link if there's a question to answer now, as in
+  // StartLink.
+  rpc StartDirectoryLink(StartDirectoryLinkRequest) returns (StartDirectoryLinkResponse);
+  // StartLink begins to link whoever is signed in, so that they sign in through the provider from then on.
+  // The browser comes back to /settings/account?result= with link if there's a question to answer now: see
+  // GetPendingLink. Otherwise it's one of the others above, or
+  //   - taken: somebody here is linked to that identity already.
+  //   - signed_out: the session has ended in the meantime.
+  // A wrong password is PERMISSION_DENIED. It's FAILED_PRECONDITION for the owner, and for somebody who's
+  // linked already.
+  rpc StartLink(StartLinkRequest) returns (StartLinkResponse);
+  // GetPendingLink returns who came back, for this session. Ask whether that's right: from then on, whoever
+  // is that at the provider is this user here.
+  rpc GetPendingLink(GetPendingLinkRequest) returns (GetPendingLinkResponse);
+  // ConfirmLink links the user. The password is gone then, the user's other sessions end, and this one ends
+  // within 12 hours, as all sessions through the provider do. It's NOT_FOUND if there's nothing to confirm
+  // any more.
+  rpc ConfirmLink(ConfirmLinkRequest) returns (ConfirmLinkResponse);
+  // CancelLink forgets who came back.
+  rpc CancelLink(CancelLinkRequest) returns (CancelLinkResponse);
+}
+
+message Session {
+  string username = 1;
+  Role role = 2;
+  string organization = 3;
+  // They own the installation: see User.owner.
+  bool owner = 4;
+  // How they sign in, if it isn't with a password. Then they have none here, and can't change it.
+  Link link = 5;
+  // The installation does without a search index. Everything that needs one is UNAVAILABLE then: Count, Search
+  // and Report of SearchService, DeviceService.GetDocument, AlertRuleService.PreviewAlertRule, and the
+  // download of what a search finds. It is meant to be like that, so trying again is no use.
+  bool search_off = 6;
+  // What the installation runs. Strangers aren't told.
+  Release release = 7;
+}
+
+// Release is a version of Panoptes that's running.
+message Release {
+  // What it's called, such as a tag of the repository. "dev" if nobody said so when it was built.
+  string version = 1;
+  // Its commit, in full. Only administrators get it, and it's empty if nobody said so when it was built.
+  string revision = 2;
+  // When it was started last, which can be long after it was installed.
+  google.protobuf.Timestamp started_at = 3;
+}
+
+// Link says that somebody signs in through a provider of single sign-on.
+message Link {
+  // The provider's address, such as https://login.example.com.
+  string issuer = 1;
+  google.protobuf.Timestamp linked_at = 2;
+}
+
+// Role is what somebody may do. Each may do what those before it in this order may: viewer, member,
+// administrator.
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  // An editor: can also change what's said about devices, dismiss vulnerabilities, and share and track
+  // searches.
+  ROLE_MEMBER = 1;
+  // Can also change the settings, and who may do what.
+  ROLE_ADMIN = 2;
+  // Can see and export everything that isn't a setting, and save searches that nobody else sees.
+  ROLE_VIEWER = 3;
+}
+
+message GetSessionRequest {}
+
+message GetSessionResponse {
+  // Unset if nobody is signed in.
+  Session session = 1;
+  // Set on a new installation. It takes SetUp before anybody can sign in.
+  bool setup_needed = 2;
+  // Unset if there's none, or if the installation has no owner yet.
+  SingleSignOn single_sign_on = 3;
+  // All of them, if there are several. The first is single_sign_on.
+  repeated SingleSignOn providers = 4;
+}
+
+// SingleSignOn is a provider through which people can sign in.
+message SingleSignOn {
+  // What to write on the button: the name that an administrator gave it, or its host.
+  string name = 1;
+  // For StartSignIn and StartLink, or for SignInWithDirectory and StartDirectoryLink. It's empty for the one whose
+  // settings are in files on the host.
+  string provider_id = 2;
+  // A directory, such as Active Directory: people type their name and password from there here.
+  bool directory = 3;
+  // As in Link.
+  string issuer = 4;
+}
+
+message StartSignInRequest {
+  // Where in the web UI to go afterwards, such as /devices/x?tab=ports. Anything that isn't a path here
+  // means the start page.
+  string return_to = 1;
+  // Which of the providers. Empty means the first. One that there isn't is FAILED_PRECONDITION.
+  string provider_id = 2;
+}
+
+message StartSignInResponse {
+  // It has a word in it that only this browser should know.
+  string url = 1 [debug_redact = true];
+}
+
+message SignInWithDirectoryRequest {
+  string provider_id = 1;
+  string username = 2;
+  string password = 3 [debug_redact = true];
+}
+
+message SignInWithDirectoryResponse {
+  string result = 1;
+}
+
+message StartDirectoryLinkRequest {
+  // Their password here.
+  string current_password = 1 [debug_redact = true];
+  string provider_id = 2;
+  // Their name and password there.
+  string username = 3;
+  string password = 4 [debug_redact = true];
+}
+
+message StartDirectoryLinkResponse {
+  string result = 1;
+}
+
+message StartLinkRequest {
+  string current_password = 1 [debug_redact = true];
+  // As in StartSignInRequest.
+  string provider_id = 2;
+}
+
+message StartLinkResponse {
+  // It has a word in it that only this browser should know.
+  string url = 1 [debug_redact = true];
+}
+
+message GetPendingLinkRequest {}
+
+message GetPendingLinkResponse {
+  // Unset if there's none, or if ten minutes have passed.
+  Identity identity = 1;
+}
+
+// Identity is somebody, as a provider of single sign-on knows them. Only the issuer and the subject say who
+// that is. The rest can change, and they may have chosen it themselves.
+message Identity {
+  string issuer = 1;
+  string subject = 2;
+  // What they're called there, their name, and their address. Each can be empty.
+  string username = 3;
+  string name = 4;
+  string email = 5;
+  // The provider has checked that the address is theirs.
+  bool email_confirmed = 6;
+}
+
+message ConfirmLinkRequest {}
+
+message ConfirmLinkResponse {
+  Session session = 1;
+}
+
+message CancelLinkRequest {}
+
+message CancelLinkResponse {}
+
+message SignInRequest {
+  string username = 1;
+  string password = 2 [debug_redact = true];
+}
+
+message SignInResponse {
+  Session session = 1;
+}
+
+// ConfirmationNeeded is a detail of the error of a call that only somebody can make who has confirmed who
+// they are.
+message ConfirmationNeeded {
+  enum With {
+    WITH_UNSPECIFIED = 0;
+    // Confirm.
+    WITH_PASSWORD = 1;
+    // StartConfirm. They have no password here: see Session.link.
+    WITH_PROVIDER = 2;
+    // Confirm, with their password in the directory.
+    WITH_DIRECTORY = 3;
+  }
+  With with = 1;
+}
+
+message ConfirmRequest {
+  string current_password = 1 [debug_redact = true];
+}
+
+message ConfirmResponse {}
+
+message StartConfirmRequest {
+  // Where in the web UI the browser is to come back to, such as /confirmed. It can have a query.
+  string return_to = 1;
+}
+
+message StartConfirmResponse {
+  // It has a word in it that only this browser should know.
+  string url = 1 [debug_redact = true];
+}
+
+message SignOutRequest {}
+
+message SignOutResponse {}
+
+message SignOutEverywhereRequest {}
+
+message SignOutEverywhereResponse {}
+
+message SetUpRequest {
+  // The setup code. The server writes it to its log when it starts, so that only someone who
+  // runs the installation can take it over.
+  string code = 1 [debug_redact = true];
+  // What to call the organization.
+  string organization = 2;
+  string username = 3;
+  // At least 12 characters.
+  string password = 4 [debug_redact = true];
+}
+
+message SetUpResponse {
+  Session session = 1;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1 [debug_redact = true];
+  // At least 12 characters.
+  string new_password = 2 [debug_redact = true];
+}
+
+message ChangePasswordResponse {}

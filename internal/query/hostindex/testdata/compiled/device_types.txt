@@ -1,0 +1,17 @@
+# The kind of a device is one of a fixed list, in any case.
+
+> device.type:printer
+  {0: +device.type is "printer"}
+
+> device:WEBCAM
+  {0: +device.type is "webcam"}
+
+> device.type:"voip phone"
+  {0: +device.type is "VoIP phone"}
+
+> device.type:printer,"print server"
+  {0: +device.type in ["printer", "print server"]}
+
+> -device.type:phone vendor:apple
+  {0: +vendor has "apple" -device.type is "phone"}
+
