@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
@@ -66,6 +67,10 @@ type Config struct {
 
 	// received returns when a message arrived, for simulations. Nil: when the bus says it did.
 	received func(jetstream.Msg) time.Time
+	// trusted is inventory.Trusted, unless a simulation says that its own time can be trusted.
+	trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
+	// trustedAtFirst is inventory.TrustedAtFirst, or trusted if a simulation has set that.
+	trustedAtFirst func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// retry is how long a message waits that failed for no reason but itself. Default 10 s.
 	retry time.Duration
 	// caps are defaultCaps, unless a test wants others.
@@ -122,6 +127,15 @@ func (c Config) withDefaults() Config {
 	}
 	if c.Now == nil {
 		c.Now = time.Now
+	}
+	if c.trustedAtFirst == nil {
+		c.trustedAtFirst = inventory.TrustedAtFirst
+		if c.trusted != nil {
+			c.trustedAtFirst = c.trusted
+		}
+	}
+	if c.trusted == nil {
+		c.trusted = inventory.Trusted
 	}
 	return c
 }

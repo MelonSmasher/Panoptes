@@ -5644,6 +5644,87 @@ func (*RemoveOwnedNetworkResponse) Descriptor() ([]byte, []int) {
 	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{89}
 }
 
+type ConfirmClockRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The date that somebody has read off another clock, wherever they are, such as 2026-12-24.
+	Day           string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmClockRequest) Reset() {
+	*x = ConfirmClockRequest{}
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmClockRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmClockRequest) ProtoMessage() {}
+
+func (x *ConfirmClockRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmClockRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmClockRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *ConfirmClockRequest) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+type ConfirmClockResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmClockResponse) Reset() {
+	*x = ConfirmClockResponse{}
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmClockResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmClockResponse) ProtoMessage() {}
+
+func (x *ConfirmClockResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmClockResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmClockResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{91}
+}
+
 type ForecastDeletionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -5652,7 +5733,7 @@ type ForecastDeletionRequest struct {
 
 func (x *ForecastDeletionRequest) Reset() {
 	*x = ForecastDeletionRequest{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[90]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5664,7 +5745,7 @@ func (x *ForecastDeletionRequest) String() string {
 func (*ForecastDeletionRequest) ProtoMessage() {}
 
 func (x *ForecastDeletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[90]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5677,7 +5758,7 @@ func (x *ForecastDeletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForecastDeletionRequest.ProtoReflect.Descriptor instead.
 func (*ForecastDeletionRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{90}
+	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{92}
 }
 
 type ForecastDeletionResponse struct {
@@ -5691,14 +5772,17 @@ type ForecastDeletionResponse struct {
 	// How many devices there are, with those that are hidden.
 	Devices uint64 `protobuf:"varint,5,opt,name=devices,proto3" json:"devices,omitempty"`
 	// Now, in half a year and in two years, in this order.
-	Forecasts     []*ForecastDeletionResponse_Forecast `protobuf:"bytes,6,rep,name=forecasts,proto3" json:"forecasts,omitempty"`
+	Forecasts []*ForecastDeletionResponse_Forecast `protobuf:"bytes,6,rep,name=forecasts,proto3" json:"forecasts,omitempty"`
+	// 7 to 13 are another branch's.
+	// Set if there's doubt about the date that the database has.
+	Clock         *ForecastDeletionResponse_DoubtedClock `protobuf:"bytes,14,opt,name=clock,proto3" json:"clock,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ForecastDeletionResponse) Reset() {
 	*x = ForecastDeletionResponse{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[91]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5710,7 +5794,7 @@ func (x *ForecastDeletionResponse) String() string {
 func (*ForecastDeletionResponse) ProtoMessage() {}
 
 func (x *ForecastDeletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[91]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5723,7 +5807,7 @@ func (x *ForecastDeletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForecastDeletionResponse.ProtoReflect.Descriptor instead.
 func (*ForecastDeletionResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{91}
+	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *ForecastDeletionResponse) GetByAge() bool {
@@ -5768,6 +5852,13 @@ func (x *ForecastDeletionResponse) GetForecasts() []*ForecastDeletionResponse_Fo
 	return nil
 }
 
+func (x *ForecastDeletionResponse) GetClock() *ForecastDeletionResponse_DoubtedClock {
+	if x != nil {
+		return x.Clock
+	}
+	return nil
+}
+
 type Range_Sweep struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
@@ -5786,7 +5877,7 @@ type Range_Sweep struct {
 
 func (x *Range_Sweep) Reset() {
 	*x = Range_Sweep{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[92]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5798,7 +5889,7 @@ func (x *Range_Sweep) String() string {
 func (*Range_Sweep) ProtoMessage() {}
 
 func (x *Range_Sweep) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[92]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5877,7 +5968,7 @@ type RangeSettings_Attached struct {
 
 func (x *RangeSettings_Attached) Reset() {
 	*x = RangeSettings_Attached{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[93]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5889,7 +5980,7 @@ func (x *RangeSettings_Attached) String() string {
 func (*RangeSettings_Attached) ProtoMessage() {}
 
 func (x *RangeSettings_Attached) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[93]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5972,7 +6063,7 @@ type RangeSettings_Routed struct {
 
 func (x *RangeSettings_Routed) Reset() {
 	*x = RangeSettings_Routed{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[94]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5984,7 +6075,7 @@ func (x *RangeSettings_Routed) String() string {
 func (*RangeSettings_Routed) ProtoMessage() {}
 
 func (x *RangeSettings_Routed) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[94]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6035,7 +6126,7 @@ type PreviewExclusionResponse_Stopped struct {
 
 func (x *PreviewExclusionResponse_Stopped) Reset() {
 	*x = PreviewExclusionResponse_Stopped{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[95]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6047,7 +6138,7 @@ func (x *PreviewExclusionResponse_Stopped) String() string {
 func (*PreviewExclusionResponse_Stopped) ProtoMessage() {}
 
 func (x *PreviewExclusionResponse_Stopped) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[95]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6101,7 +6192,7 @@ type CheckVisitorNetworkResponse_Resident struct {
 
 func (x *CheckVisitorNetworkResponse_Resident) Reset() {
 	*x = CheckVisitorNetworkResponse_Resident{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[96]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6113,7 +6204,7 @@ func (x *CheckVisitorNetworkResponse_Resident) String() string {
 func (*CheckVisitorNetworkResponse_Resident) ProtoMessage() {}
 
 func (x *CheckVisitorNetworkResponse_Resident) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[96]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6171,6 +6262,79 @@ func (x *CheckVisitorNetworkResponse_Resident) GetPerhapsGateway() bool {
 	return false
 }
 
+// DoubtedClock is one that seems to have jumped, or that nobody has watched for long enough yet.
+type ForecastDeletionResponse_DoubtedClock struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The date that the database has, in UTC, such as 2026-12-24.
+	Day string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+	// The last day without doubt. History is judged by that. Empty: there was none yet, and none is deleted.
+	Trusted string `protobuf:"bytes,2,opt,name=trusted,proto3" json:"trusted,omitempty"`
+	// On how many more days Panoptes has to be running. 0: that isn't what's missing.
+	Days uint32 `protobuf:"varint,3,opt,name=days,proto3" json:"days,omitempty"`
+	// Days aren't enough: somebody has to say that the date is right. See ConfirmClock.
+	Person        bool `protobuf:"varint,4,opt,name=person,proto3" json:"person,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForecastDeletionResponse_DoubtedClock) Reset() {
+	*x = ForecastDeletionResponse_DoubtedClock{}
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForecastDeletionResponse_DoubtedClock) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForecastDeletionResponse_DoubtedClock) ProtoMessage() {}
+
+func (x *ForecastDeletionResponse_DoubtedClock) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForecastDeletionResponse_DoubtedClock.ProtoReflect.Descriptor instead.
+func (*ForecastDeletionResponse_DoubtedClock) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{93, 0}
+}
+
+func (x *ForecastDeletionResponse_DoubtedClock) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *ForecastDeletionResponse_DoubtedClock) GetTrusted() string {
+	if x != nil {
+		return x.Trusted
+	}
+	return ""
+}
+
+func (x *ForecastDeletionResponse_DoubtedClock) GetDays() uint32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+func (x *ForecastDeletionResponse_DoubtedClock) GetPerson() bool {
+	if x != nil {
+		return x.Person
+	}
+	return false
+}
+
 // Forecast goes by the devices that aren't here now, as if none of them came back. Those that are here could leave
 // too, and nobody can say which.
 type ForecastDeletionResponse_Forecast struct {
@@ -6189,7 +6353,7 @@ type ForecastDeletionResponse_Forecast struct {
 
 func (x *ForecastDeletionResponse_Forecast) Reset() {
 	*x = ForecastDeletionResponse_Forecast{}
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[97]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6201,7 +6365,7 @@ func (x *ForecastDeletionResponse_Forecast) String() string {
 func (*ForecastDeletionResponse_Forecast) ProtoMessage() {}
 
 func (x *ForecastDeletionResponse_Forecast) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_settings_proto_msgTypes[97]
+	mi := &file_panoptes_api_v1_settings_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6214,7 +6378,7 @@ func (x *ForecastDeletionResponse_Forecast) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ForecastDeletionResponse_Forecast.ProtoReflect.Descriptor instead.
 func (*ForecastDeletionResponse_Forecast) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{91, 0}
+	return file_panoptes_api_v1_settings_proto_rawDescGZIP(), []int{93, 1}
 }
 
 func (x *ForecastDeletionResponse_Forecast) GetAt() *timestamppb.Timestamp {
@@ -6672,21 +6836,30 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\rowned_network\x18\x01 \x01(\v2\x1d.panoptes.api.v1.OwnedNetworkR\fownedNetwork\"/\n" +
 	"\x19RemoveOwnedNetworkRequest\x12\x12\n" +
 	"\x04cidr\x18\x01 \x01(\tR\x04cidr\"\x1c\n" +
-	"\x1aRemoveOwnedNetworkResponse\"\x19\n" +
-	"\x17ForecastDeletionRequest\"\xa5\x03\n" +
+	"\x1aRemoveOwnedNetworkResponse\"'\n" +
+	"\x13ConfirmClockRequest\x12\x10\n" +
+	"\x03day\x18\x01 \x01(\tR\x03day\"\x16\n" +
+	"\x14ConfirmClockResponse\"\x19\n" +
+	"\x17ForecastDeletionRequest\"\xdb\x04\n" +
 	"\x18ForecastDeletionResponse\x12\x15\n" +
 	"\x06by_age\x18\x01 \x01(\bR\x05byAge\x12\x17\n" +
 	"\aby_hand\x18\x02 \x01(\bR\x06byHand\x12\x1b\n" +
 	"\tkept_days\x18\x03 \x01(\rR\bkeptDays\x12'\n" +
 	"\x0frandomized_days\x18\x04 \x01(\rR\x0erandomizedDays\x12\x18\n" +
 	"\adevices\x18\x05 \x01(\x04R\adevices\x12P\n" +
-	"\tforecasts\x18\x06 \x03(\v22.panoptes.api.v1.ForecastDeletionResponse.ForecastR\tforecasts\x1a\xa6\x01\n" +
+	"\tforecasts\x18\x06 \x03(\v22.panoptes.api.v1.ForecastDeletionResponse.ForecastR\tforecasts\x12L\n" +
+	"\x05clock\x18\x0e \x01(\v26.panoptes.api.v1.ForecastDeletionResponse.DoubtedClockR\x05clock\x1af\n" +
+	"\fDoubtedClock\x12\x10\n" +
+	"\x03day\x18\x01 \x01(\tR\x03day\x12\x18\n" +
+	"\atrusted\x18\x02 \x01(\tR\atrusted\x12\x12\n" +
+	"\x04days\x18\x03 \x01(\rR\x04days\x12\x16\n" +
+	"\x06person\x18\x04 \x01(\bR\x06person\x1a\xa6\x01\n" +
 	"\bForecast\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x12\n" +
 	"\x04goes\x18\x02 \x01(\x04R\x04goes\x12,\n" +
 	"\x05first\x18\x03 \x03(\v2\x16.panoptes.api.v1.NamedR\x05first\x12\x12\n" +
 	"\x04kept\x18\x04 \x01(\x04R\x04kept\x12\x18\n" +
-	"\aalerted\x18\x05 \x01(\x04R\aalerted2\xd2\x1d\n" +
+	"\aalerted\x18\x05 \x01(\x04R\aalerted2\xaf\x1e\n" +
 	"\x0fSettingsService\x12X\n" +
 	"\vGetSettings\x12#.panoptes.api.v1.GetSettingsRequest\x1a$.panoptes.api.v1.GetSettingsResponse\x12U\n" +
 	"\n" +
@@ -6716,7 +6889,8 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\x13RemoveMacConvention\x12+.panoptes.api.v1.RemoveMacConventionRequest\x1a,.panoptes.api.v1.RemoveMacConventionResponse\x12X\n" +
 	"\vAddWifiName\x12#.panoptes.api.v1.AddWifiNameRequest\x1a$.panoptes.api.v1.AddWifiNameResponse\x12a\n" +
 	"\x0eRemoveWifiName\x12&.panoptes.api.v1.RemoveWifiNameRequest\x1a'.panoptes.api.v1.RemoveWifiNameResponse\x12g\n" +
-	"\x10ForecastDeletion\x12(.panoptes.api.v1.ForecastDeletionRequest\x1a).panoptes.api.v1.ForecastDeletionResponse\x12p\n" +
+	"\x10ForecastDeletion\x12(.panoptes.api.v1.ForecastDeletionRequest\x1a).panoptes.api.v1.ForecastDeletionResponse\x12[\n" +
+	"\fConfirmClock\x12$.panoptes.api.v1.ConfirmClockRequest\x1a%.panoptes.api.v1.ConfirmClockResponse\x12p\n" +
 	"\x13ListVisitorNetworks\x12+.panoptes.api.v1.ListVisitorNetworksRequest\x1a,.panoptes.api.v1.ListVisitorNetworksResponse\x12p\n" +
 	"\x13CheckVisitorNetwork\x12+.panoptes.api.v1.CheckVisitorNetworkRequest\x1a,.panoptes.api.v1.CheckVisitorNetworkResponse\x12m\n" +
 	"\x12MarkVisitorNetwork\x12*.panoptes.api.v1.MarkVisitorNetworkRequest\x1a+.panoptes.api.v1.MarkVisitorNetworkResponse\x12s\n" +
@@ -6744,113 +6918,116 @@ func file_panoptes_api_v1_settings_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_settings_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_panoptes_api_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 98)
+var file_panoptes_api_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 101)
 var file_panoptes_api_v1_settings_proto_goTypes = []any{
-	(EveryPortEstimate_Limit)(0),                 // 0: panoptes.api.v1.EveryPortEstimate.Limit
-	(EveryPortEstimate_Problem)(0),               // 1: panoptes.api.v1.EveryPortEstimate.Problem
-	(PortScan_State)(0),                          // 2: panoptes.api.v1.PortScan.State
-	(GuardChange_Kind)(0),                        // 3: panoptes.api.v1.GuardChange.Kind
-	(RangeOffer_Doubt)(0),                        // 4: panoptes.api.v1.RangeOffer.Doubt
-	(*GetEveryPortRequest)(nil),                  // 5: panoptes.api.v1.GetEveryPortRequest
-	(*GetEveryPortResponse)(nil),                 // 6: panoptes.api.v1.GetEveryPortResponse
-	(*EveryPortEstimate)(nil),                    // 7: panoptes.api.v1.EveryPortEstimate
-	(*EveryPortRange)(nil),                       // 8: panoptes.api.v1.EveryPortRange
-	(*EveryPortLeftOut)(nil),                     // 9: panoptes.api.v1.EveryPortLeftOut
-	(*SetRangeEveryPortRequest)(nil),             // 10: panoptes.api.v1.SetRangeEveryPortRequest
-	(*SetRangeEveryPortResponse)(nil),            // 11: panoptes.api.v1.SetRangeEveryPortResponse
-	(*GetSettingsRequest)(nil),                   // 12: panoptes.api.v1.GetSettingsRequest
-	(*GetSettingsResponse)(nil),                  // 13: panoptes.api.v1.GetSettingsResponse
-	(*SetWholeBlocksRequest)(nil),                // 14: panoptes.api.v1.SetWholeBlocksRequest
-	(*SetWholeBlocksResponse)(nil),               // 15: panoptes.api.v1.SetWholeBlocksResponse
-	(*CommonPorts)(nil),                          // 16: panoptes.api.v1.CommonPorts
-	(*SetCommonPortsRequest)(nil),                // 17: panoptes.api.v1.SetCommonPortsRequest
-	(*SetCommonPortsResponse)(nil),               // 18: panoptes.api.v1.SetCommonPortsResponse
-	(*ListDhcpServersRequest)(nil),               // 19: panoptes.api.v1.ListDhcpServersRequest
-	(*ListDhcpServersResponse)(nil),              // 20: panoptes.api.v1.ListDhcpServersResponse
-	(*DhcpSegment)(nil),                          // 21: panoptes.api.v1.DhcpSegment
-	(*DhcpServer)(nil),                           // 22: panoptes.api.v1.DhcpServer
-	(*AllowDhcpServerRequest)(nil),               // 23: panoptes.api.v1.AllowDhcpServerRequest
-	(*AllowDhcpServerResponse)(nil),              // 24: panoptes.api.v1.AllowDhcpServerResponse
-	(*RemoveDhcpServerRequest)(nil),              // 25: panoptes.api.v1.RemoveDhcpServerRequest
-	(*RemoveDhcpServerResponse)(nil),             // 26: panoptes.api.v1.RemoveDhcpServerResponse
-	(*Site)(nil),                                 // 27: panoptes.api.v1.Site
-	(*CreateSiteRequest)(nil),                    // 28: panoptes.api.v1.CreateSiteRequest
-	(*CreateSiteResponse)(nil),                   // 29: panoptes.api.v1.CreateSiteResponse
-	(*UpdateSiteRequest)(nil),                    // 30: panoptes.api.v1.UpdateSiteRequest
-	(*UpdateSiteResponse)(nil),                   // 31: panoptes.api.v1.UpdateSiteResponse
-	(*DeleteSiteRequest)(nil),                    // 32: panoptes.api.v1.DeleteSiteRequest
-	(*DeleteSiteResponse)(nil),                   // 33: panoptes.api.v1.DeleteSiteResponse
-	(*AddressSpace)(nil),                         // 34: panoptes.api.v1.AddressSpace
-	(*CreateAddressSpaceRequest)(nil),            // 35: panoptes.api.v1.CreateAddressSpaceRequest
-	(*CreateAddressSpaceResponse)(nil),           // 36: panoptes.api.v1.CreateAddressSpaceResponse
-	(*UpdateAddressSpaceRequest)(nil),            // 37: panoptes.api.v1.UpdateAddressSpaceRequest
-	(*UpdateAddressSpaceResponse)(nil),           // 38: panoptes.api.v1.UpdateAddressSpaceResponse
-	(*DeleteAddressSpaceRequest)(nil),            // 39: panoptes.api.v1.DeleteAddressSpaceRequest
-	(*DeleteAddressSpaceResponse)(nil),           // 40: panoptes.api.v1.DeleteAddressSpaceResponse
-	(*Range)(nil),                                // 41: panoptes.api.v1.Range
-	(*RangeSettings)(nil),                        // 42: panoptes.api.v1.RangeSettings
-	(*PortScan)(nil),                             // 43: panoptes.api.v1.PortScan
-	(*GuardChange)(nil),                          // 44: panoptes.api.v1.GuardChange
-	(*CreateRangeRequest)(nil),                   // 45: panoptes.api.v1.CreateRangeRequest
-	(*CreateRangeResponse)(nil),                  // 46: panoptes.api.v1.CreateRangeResponse
-	(*UpdateRangeRequest)(nil),                   // 47: panoptes.api.v1.UpdateRangeRequest
-	(*UpdateRangeResponse)(nil),                  // 48: panoptes.api.v1.UpdateRangeResponse
-	(*DeleteRangeRequest)(nil),                   // 49: panoptes.api.v1.DeleteRangeRequest
-	(*DeleteRangeResponse)(nil),                  // 50: panoptes.api.v1.DeleteRangeResponse
-	(*CheckRangeRequest)(nil),                    // 51: panoptes.api.v1.CheckRangeRequest
-	(*CheckRangeResponse)(nil),                   // 52: panoptes.api.v1.CheckRangeResponse
-	(*ListRangeOffersRequest)(nil),               // 53: panoptes.api.v1.ListRangeOffersRequest
-	(*ListRangeOffersResponse)(nil),              // 54: panoptes.api.v1.ListRangeOffersResponse
-	(*RangeOffer)(nil),                           // 55: panoptes.api.v1.RangeOffer
-	(*DismissRangeOfferRequest)(nil),             // 56: panoptes.api.v1.DismissRangeOfferRequest
-	(*DismissRangeOfferResponse)(nil),            // 57: panoptes.api.v1.DismissRangeOfferResponse
-	(*RestoreRangeOfferRequest)(nil),             // 58: panoptes.api.v1.RestoreRangeOfferRequest
-	(*RestoreRangeOfferResponse)(nil),            // 59: panoptes.api.v1.RestoreRangeOfferResponse
-	(*Exclusion)(nil),                            // 60: panoptes.api.v1.Exclusion
-	(*CreateExclusionRequest)(nil),               // 61: panoptes.api.v1.CreateExclusionRequest
-	(*PreviewExclusionRequest)(nil),              // 62: panoptes.api.v1.PreviewExclusionRequest
-	(*PreviewExclusionResponse)(nil),             // 63: panoptes.api.v1.PreviewExclusionResponse
-	(*CreateExclusionResponse)(nil),              // 64: panoptes.api.v1.CreateExclusionResponse
-	(*UpdateExclusionRequest)(nil),               // 65: panoptes.api.v1.UpdateExclusionRequest
-	(*UpdateExclusionResponse)(nil),              // 66: panoptes.api.v1.UpdateExclusionResponse
-	(*DeleteExclusionRequest)(nil),               // 67: panoptes.api.v1.DeleteExclusionRequest
-	(*DeleteExclusionResponse)(nil),              // 68: panoptes.api.v1.DeleteExclusionResponse
-	(*MacConvention)(nil),                        // 69: panoptes.api.v1.MacConvention
-	(*AddMacConventionRequest)(nil),              // 70: panoptes.api.v1.AddMacConventionRequest
-	(*AddMacConventionResponse)(nil),             // 71: panoptes.api.v1.AddMacConventionResponse
-	(*RemoveMacConventionRequest)(nil),           // 72: panoptes.api.v1.RemoveMacConventionRequest
-	(*RemoveMacConventionResponse)(nil),          // 73: panoptes.api.v1.RemoveMacConventionResponse
-	(*WifiName)(nil),                             // 74: panoptes.api.v1.WifiName
-	(*AddWifiNameRequest)(nil),                   // 75: panoptes.api.v1.AddWifiNameRequest
-	(*AddWifiNameResponse)(nil),                  // 76: panoptes.api.v1.AddWifiNameResponse
-	(*RemoveWifiNameRequest)(nil),                // 77: panoptes.api.v1.RemoveWifiNameRequest
-	(*RemoveWifiNameResponse)(nil),               // 78: panoptes.api.v1.RemoveWifiNameResponse
-	(*VisitorNetwork)(nil),                       // 79: panoptes.api.v1.VisitorNetwork
-	(*ListVisitorNetworksRequest)(nil),           // 80: panoptes.api.v1.ListVisitorNetworksRequest
-	(*ListVisitorNetworksResponse)(nil),          // 81: panoptes.api.v1.ListVisitorNetworksResponse
-	(*CheckVisitorNetworkRequest)(nil),           // 82: panoptes.api.v1.CheckVisitorNetworkRequest
-	(*CheckVisitorNetworkResponse)(nil),          // 83: panoptes.api.v1.CheckVisitorNetworkResponse
-	(*MarkVisitorNetworkRequest)(nil),            // 84: panoptes.api.v1.MarkVisitorNetworkRequest
-	(*MarkVisitorNetworkResponse)(nil),           // 85: panoptes.api.v1.MarkVisitorNetworkResponse
-	(*UpdateVisitorNetworkRequest)(nil),          // 86: panoptes.api.v1.UpdateVisitorNetworkRequest
-	(*UpdateVisitorNetworkResponse)(nil),         // 87: panoptes.api.v1.UpdateVisitorNetworkResponse
-	(*UnmarkVisitorNetworkRequest)(nil),          // 88: panoptes.api.v1.UnmarkVisitorNetworkRequest
-	(*UnmarkVisitorNetworkResponse)(nil),         // 89: panoptes.api.v1.UnmarkVisitorNetworkResponse
-	(*OwnedNetwork)(nil),                         // 90: panoptes.api.v1.OwnedNetwork
-	(*AddOwnedNetworkRequest)(nil),               // 91: panoptes.api.v1.AddOwnedNetworkRequest
-	(*AddOwnedNetworkResponse)(nil),              // 92: panoptes.api.v1.AddOwnedNetworkResponse
-	(*RemoveOwnedNetworkRequest)(nil),            // 93: panoptes.api.v1.RemoveOwnedNetworkRequest
-	(*RemoveOwnedNetworkResponse)(nil),           // 94: panoptes.api.v1.RemoveOwnedNetworkResponse
-	(*ForecastDeletionRequest)(nil),              // 95: panoptes.api.v1.ForecastDeletionRequest
-	(*ForecastDeletionResponse)(nil),             // 96: panoptes.api.v1.ForecastDeletionResponse
-	(*Range_Sweep)(nil),                          // 97: panoptes.api.v1.Range.Sweep
-	(*RangeSettings_Attached)(nil),               // 98: panoptes.api.v1.RangeSettings.Attached
-	(*RangeSettings_Routed)(nil),                 // 99: panoptes.api.v1.RangeSettings.Routed
-	(*PreviewExclusionResponse_Stopped)(nil),     // 100: panoptes.api.v1.PreviewExclusionResponse.Stopped
-	(*CheckVisitorNetworkResponse_Resident)(nil), // 101: panoptes.api.v1.CheckVisitorNetworkResponse.Resident
-	(*ForecastDeletionResponse_Forecast)(nil),    // 102: panoptes.api.v1.ForecastDeletionResponse.Forecast
-	(*Named)(nil),                                // 103: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),                // 104: google.protobuf.Timestamp
+	(EveryPortEstimate_Limit)(0),                  // 0: panoptes.api.v1.EveryPortEstimate.Limit
+	(EveryPortEstimate_Problem)(0),                // 1: panoptes.api.v1.EveryPortEstimate.Problem
+	(PortScan_State)(0),                           // 2: panoptes.api.v1.PortScan.State
+	(GuardChange_Kind)(0),                         // 3: panoptes.api.v1.GuardChange.Kind
+	(RangeOffer_Doubt)(0),                         // 4: panoptes.api.v1.RangeOffer.Doubt
+	(*GetEveryPortRequest)(nil),                   // 5: panoptes.api.v1.GetEveryPortRequest
+	(*GetEveryPortResponse)(nil),                  // 6: panoptes.api.v1.GetEveryPortResponse
+	(*EveryPortEstimate)(nil),                     // 7: panoptes.api.v1.EveryPortEstimate
+	(*EveryPortRange)(nil),                        // 8: panoptes.api.v1.EveryPortRange
+	(*EveryPortLeftOut)(nil),                      // 9: panoptes.api.v1.EveryPortLeftOut
+	(*SetRangeEveryPortRequest)(nil),              // 10: panoptes.api.v1.SetRangeEveryPortRequest
+	(*SetRangeEveryPortResponse)(nil),             // 11: panoptes.api.v1.SetRangeEveryPortResponse
+	(*GetSettingsRequest)(nil),                    // 12: panoptes.api.v1.GetSettingsRequest
+	(*GetSettingsResponse)(nil),                   // 13: panoptes.api.v1.GetSettingsResponse
+	(*SetWholeBlocksRequest)(nil),                 // 14: panoptes.api.v1.SetWholeBlocksRequest
+	(*SetWholeBlocksResponse)(nil),                // 15: panoptes.api.v1.SetWholeBlocksResponse
+	(*CommonPorts)(nil),                           // 16: panoptes.api.v1.CommonPorts
+	(*SetCommonPortsRequest)(nil),                 // 17: panoptes.api.v1.SetCommonPortsRequest
+	(*SetCommonPortsResponse)(nil),                // 18: panoptes.api.v1.SetCommonPortsResponse
+	(*ListDhcpServersRequest)(nil),                // 19: panoptes.api.v1.ListDhcpServersRequest
+	(*ListDhcpServersResponse)(nil),               // 20: panoptes.api.v1.ListDhcpServersResponse
+	(*DhcpSegment)(nil),                           // 21: panoptes.api.v1.DhcpSegment
+	(*DhcpServer)(nil),                            // 22: panoptes.api.v1.DhcpServer
+	(*AllowDhcpServerRequest)(nil),                // 23: panoptes.api.v1.AllowDhcpServerRequest
+	(*AllowDhcpServerResponse)(nil),               // 24: panoptes.api.v1.AllowDhcpServerResponse
+	(*RemoveDhcpServerRequest)(nil),               // 25: panoptes.api.v1.RemoveDhcpServerRequest
+	(*RemoveDhcpServerResponse)(nil),              // 26: panoptes.api.v1.RemoveDhcpServerResponse
+	(*Site)(nil),                                  // 27: panoptes.api.v1.Site
+	(*CreateSiteRequest)(nil),                     // 28: panoptes.api.v1.CreateSiteRequest
+	(*CreateSiteResponse)(nil),                    // 29: panoptes.api.v1.CreateSiteResponse
+	(*UpdateSiteRequest)(nil),                     // 30: panoptes.api.v1.UpdateSiteRequest
+	(*UpdateSiteResponse)(nil),                    // 31: panoptes.api.v1.UpdateSiteResponse
+	(*DeleteSiteRequest)(nil),                     // 32: panoptes.api.v1.DeleteSiteRequest
+	(*DeleteSiteResponse)(nil),                    // 33: panoptes.api.v1.DeleteSiteResponse
+	(*AddressSpace)(nil),                          // 34: panoptes.api.v1.AddressSpace
+	(*CreateAddressSpaceRequest)(nil),             // 35: panoptes.api.v1.CreateAddressSpaceRequest
+	(*CreateAddressSpaceResponse)(nil),            // 36: panoptes.api.v1.CreateAddressSpaceResponse
+	(*UpdateAddressSpaceRequest)(nil),             // 37: panoptes.api.v1.UpdateAddressSpaceRequest
+	(*UpdateAddressSpaceResponse)(nil),            // 38: panoptes.api.v1.UpdateAddressSpaceResponse
+	(*DeleteAddressSpaceRequest)(nil),             // 39: panoptes.api.v1.DeleteAddressSpaceRequest
+	(*DeleteAddressSpaceResponse)(nil),            // 40: panoptes.api.v1.DeleteAddressSpaceResponse
+	(*Range)(nil),                                 // 41: panoptes.api.v1.Range
+	(*RangeSettings)(nil),                         // 42: panoptes.api.v1.RangeSettings
+	(*PortScan)(nil),                              // 43: panoptes.api.v1.PortScan
+	(*GuardChange)(nil),                           // 44: panoptes.api.v1.GuardChange
+	(*CreateRangeRequest)(nil),                    // 45: panoptes.api.v1.CreateRangeRequest
+	(*CreateRangeResponse)(nil),                   // 46: panoptes.api.v1.CreateRangeResponse
+	(*UpdateRangeRequest)(nil),                    // 47: panoptes.api.v1.UpdateRangeRequest
+	(*UpdateRangeResponse)(nil),                   // 48: panoptes.api.v1.UpdateRangeResponse
+	(*DeleteRangeRequest)(nil),                    // 49: panoptes.api.v1.DeleteRangeRequest
+	(*DeleteRangeResponse)(nil),                   // 50: panoptes.api.v1.DeleteRangeResponse
+	(*CheckRangeRequest)(nil),                     // 51: panoptes.api.v1.CheckRangeRequest
+	(*CheckRangeResponse)(nil),                    // 52: panoptes.api.v1.CheckRangeResponse
+	(*ListRangeOffersRequest)(nil),                // 53: panoptes.api.v1.ListRangeOffersRequest
+	(*ListRangeOffersResponse)(nil),               // 54: panoptes.api.v1.ListRangeOffersResponse
+	(*RangeOffer)(nil),                            // 55: panoptes.api.v1.RangeOffer
+	(*DismissRangeOfferRequest)(nil),              // 56: panoptes.api.v1.DismissRangeOfferRequest
+	(*DismissRangeOfferResponse)(nil),             // 57: panoptes.api.v1.DismissRangeOfferResponse
+	(*RestoreRangeOfferRequest)(nil),              // 58: panoptes.api.v1.RestoreRangeOfferRequest
+	(*RestoreRangeOfferResponse)(nil),             // 59: panoptes.api.v1.RestoreRangeOfferResponse
+	(*Exclusion)(nil),                             // 60: panoptes.api.v1.Exclusion
+	(*CreateExclusionRequest)(nil),                // 61: panoptes.api.v1.CreateExclusionRequest
+	(*PreviewExclusionRequest)(nil),               // 62: panoptes.api.v1.PreviewExclusionRequest
+	(*PreviewExclusionResponse)(nil),              // 63: panoptes.api.v1.PreviewExclusionResponse
+	(*CreateExclusionResponse)(nil),               // 64: panoptes.api.v1.CreateExclusionResponse
+	(*UpdateExclusionRequest)(nil),                // 65: panoptes.api.v1.UpdateExclusionRequest
+	(*UpdateExclusionResponse)(nil),               // 66: panoptes.api.v1.UpdateExclusionResponse
+	(*DeleteExclusionRequest)(nil),                // 67: panoptes.api.v1.DeleteExclusionRequest
+	(*DeleteExclusionResponse)(nil),               // 68: panoptes.api.v1.DeleteExclusionResponse
+	(*MacConvention)(nil),                         // 69: panoptes.api.v1.MacConvention
+	(*AddMacConventionRequest)(nil),               // 70: panoptes.api.v1.AddMacConventionRequest
+	(*AddMacConventionResponse)(nil),              // 71: panoptes.api.v1.AddMacConventionResponse
+	(*RemoveMacConventionRequest)(nil),            // 72: panoptes.api.v1.RemoveMacConventionRequest
+	(*RemoveMacConventionResponse)(nil),           // 73: panoptes.api.v1.RemoveMacConventionResponse
+	(*WifiName)(nil),                              // 74: panoptes.api.v1.WifiName
+	(*AddWifiNameRequest)(nil),                    // 75: panoptes.api.v1.AddWifiNameRequest
+	(*AddWifiNameResponse)(nil),                   // 76: panoptes.api.v1.AddWifiNameResponse
+	(*RemoveWifiNameRequest)(nil),                 // 77: panoptes.api.v1.RemoveWifiNameRequest
+	(*RemoveWifiNameResponse)(nil),                // 78: panoptes.api.v1.RemoveWifiNameResponse
+	(*VisitorNetwork)(nil),                        // 79: panoptes.api.v1.VisitorNetwork
+	(*ListVisitorNetworksRequest)(nil),            // 80: panoptes.api.v1.ListVisitorNetworksRequest
+	(*ListVisitorNetworksResponse)(nil),           // 81: panoptes.api.v1.ListVisitorNetworksResponse
+	(*CheckVisitorNetworkRequest)(nil),            // 82: panoptes.api.v1.CheckVisitorNetworkRequest
+	(*CheckVisitorNetworkResponse)(nil),           // 83: panoptes.api.v1.CheckVisitorNetworkResponse
+	(*MarkVisitorNetworkRequest)(nil),             // 84: panoptes.api.v1.MarkVisitorNetworkRequest
+	(*MarkVisitorNetworkResponse)(nil),            // 85: panoptes.api.v1.MarkVisitorNetworkResponse
+	(*UpdateVisitorNetworkRequest)(nil),           // 86: panoptes.api.v1.UpdateVisitorNetworkRequest
+	(*UpdateVisitorNetworkResponse)(nil),          // 87: panoptes.api.v1.UpdateVisitorNetworkResponse
+	(*UnmarkVisitorNetworkRequest)(nil),           // 88: panoptes.api.v1.UnmarkVisitorNetworkRequest
+	(*UnmarkVisitorNetworkResponse)(nil),          // 89: panoptes.api.v1.UnmarkVisitorNetworkResponse
+	(*OwnedNetwork)(nil),                          // 90: panoptes.api.v1.OwnedNetwork
+	(*AddOwnedNetworkRequest)(nil),                // 91: panoptes.api.v1.AddOwnedNetworkRequest
+	(*AddOwnedNetworkResponse)(nil),               // 92: panoptes.api.v1.AddOwnedNetworkResponse
+	(*RemoveOwnedNetworkRequest)(nil),             // 93: panoptes.api.v1.RemoveOwnedNetworkRequest
+	(*RemoveOwnedNetworkResponse)(nil),            // 94: panoptes.api.v1.RemoveOwnedNetworkResponse
+	(*ConfirmClockRequest)(nil),                   // 95: panoptes.api.v1.ConfirmClockRequest
+	(*ConfirmClockResponse)(nil),                  // 96: panoptes.api.v1.ConfirmClockResponse
+	(*ForecastDeletionRequest)(nil),               // 97: panoptes.api.v1.ForecastDeletionRequest
+	(*ForecastDeletionResponse)(nil),              // 98: panoptes.api.v1.ForecastDeletionResponse
+	(*Range_Sweep)(nil),                           // 99: panoptes.api.v1.Range.Sweep
+	(*RangeSettings_Attached)(nil),                // 100: panoptes.api.v1.RangeSettings.Attached
+	(*RangeSettings_Routed)(nil),                  // 101: panoptes.api.v1.RangeSettings.Routed
+	(*PreviewExclusionResponse_Stopped)(nil),      // 102: panoptes.api.v1.PreviewExclusionResponse.Stopped
+	(*CheckVisitorNetworkResponse_Resident)(nil),  // 103: panoptes.api.v1.CheckVisitorNetworkResponse.Resident
+	(*ForecastDeletionResponse_DoubtedClock)(nil), // 104: panoptes.api.v1.ForecastDeletionResponse.DoubtedClock
+	(*ForecastDeletionResponse_Forecast)(nil),     // 105: panoptes.api.v1.ForecastDeletionResponse.Forecast
+	(*Named)(nil),                                 // 106: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),                 // 107: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_settings_proto_depIdxs = []int32{
 	7,   // 0: panoptes.api.v1.GetEveryPortResponse.estimates:type_name -> panoptes.api.v1.EveryPortEstimate
@@ -6860,14 +7037,14 @@ var file_panoptes_api_v1_settings_proto_depIdxs = []int32{
 	9,   // 4: panoptes.api.v1.GetEveryPortResponse.troubled:type_name -> panoptes.api.v1.EveryPortLeftOut
 	9,   // 5: panoptes.api.v1.GetEveryPortResponse.trial:type_name -> panoptes.api.v1.EveryPortLeftOut
 	9,   // 6: panoptes.api.v1.GetEveryPortResponse.unscanned:type_name -> panoptes.api.v1.EveryPortLeftOut
-	103, // 7: panoptes.api.v1.GetEveryPortResponse.trial_missing:type_name -> panoptes.api.v1.Named
-	103, // 8: panoptes.api.v1.EveryPortEstimate.address_space:type_name -> panoptes.api.v1.Named
+	106, // 7: panoptes.api.v1.GetEveryPortResponse.trial_missing:type_name -> panoptes.api.v1.Named
+	106, // 8: panoptes.api.v1.EveryPortEstimate.address_space:type_name -> panoptes.api.v1.Named
 	0,   // 9: panoptes.api.v1.EveryPortEstimate.limit:type_name -> panoptes.api.v1.EveryPortEstimate.Limit
 	1,   // 10: panoptes.api.v1.EveryPortEstimate.problem:type_name -> panoptes.api.v1.EveryPortEstimate.Problem
-	103, // 11: panoptes.api.v1.EveryPortRange.range:type_name -> panoptes.api.v1.Named
-	103, // 12: panoptes.api.v1.EveryPortRange.address_space:type_name -> panoptes.api.v1.Named
-	103, // 13: panoptes.api.v1.EveryPortRange.because:type_name -> panoptes.api.v1.Named
-	103, // 14: panoptes.api.v1.EveryPortLeftOut.devices:type_name -> panoptes.api.v1.Named
+	106, // 11: panoptes.api.v1.EveryPortRange.range:type_name -> panoptes.api.v1.Named
+	106, // 12: panoptes.api.v1.EveryPortRange.address_space:type_name -> panoptes.api.v1.Named
+	106, // 13: panoptes.api.v1.EveryPortRange.because:type_name -> panoptes.api.v1.Named
+	106, // 14: panoptes.api.v1.EveryPortLeftOut.devices:type_name -> panoptes.api.v1.Named
 	8,   // 15: panoptes.api.v1.SetRangeEveryPortResponse.range:type_name -> panoptes.api.v1.EveryPortRange
 	27,  // 16: panoptes.api.v1.GetSettingsResponse.sites:type_name -> panoptes.api.v1.Site
 	34,  // 17: panoptes.api.v1.GetSettingsResponse.address_spaces:type_name -> panoptes.api.v1.AddressSpace
@@ -6879,34 +7056,34 @@ var file_panoptes_api_v1_settings_proto_depIdxs = []int32{
 	16,  // 23: panoptes.api.v1.GetSettingsResponse.common_ports:type_name -> panoptes.api.v1.CommonPorts
 	69,  // 24: panoptes.api.v1.GetSettingsResponse.mac_conventions:type_name -> panoptes.api.v1.MacConvention
 	74,  // 25: panoptes.api.v1.GetSettingsResponse.wifi_names:type_name -> panoptes.api.v1.WifiName
-	103, // 26: panoptes.api.v1.CommonPorts.site:type_name -> panoptes.api.v1.Named
+	106, // 26: panoptes.api.v1.CommonPorts.site:type_name -> panoptes.api.v1.Named
 	21,  // 27: panoptes.api.v1.ListDhcpServersResponse.segments:type_name -> panoptes.api.v1.DhcpSegment
-	103, // 28: panoptes.api.v1.DhcpSegment.eye:type_name -> panoptes.api.v1.Named
-	103, // 29: panoptes.api.v1.DhcpSegment.site:type_name -> panoptes.api.v1.Named
+	106, // 28: panoptes.api.v1.DhcpSegment.eye:type_name -> panoptes.api.v1.Named
+	106, // 29: panoptes.api.v1.DhcpSegment.site:type_name -> panoptes.api.v1.Named
 	22,  // 30: panoptes.api.v1.DhcpSegment.servers:type_name -> panoptes.api.v1.DhcpServer
-	104, // 31: panoptes.api.v1.DhcpSegment.last_refused_at:type_name -> google.protobuf.Timestamp
-	104, // 32: panoptes.api.v1.DhcpServer.first_heard_at:type_name -> google.protobuf.Timestamp
-	104, // 33: panoptes.api.v1.DhcpServer.last_heard_at:type_name -> google.protobuf.Timestamp
+	107, // 31: panoptes.api.v1.DhcpSegment.last_refused_at:type_name -> google.protobuf.Timestamp
+	107, // 32: panoptes.api.v1.DhcpServer.first_heard_at:type_name -> google.protobuf.Timestamp
+	107, // 33: panoptes.api.v1.DhcpServer.last_heard_at:type_name -> google.protobuf.Timestamp
 	22,  // 34: panoptes.api.v1.AllowDhcpServerResponse.server:type_name -> panoptes.api.v1.DhcpServer
-	103, // 35: panoptes.api.v1.Site.address_space:type_name -> panoptes.api.v1.Named
-	104, // 36: panoptes.api.v1.Site.created_at:type_name -> google.protobuf.Timestamp
+	106, // 35: panoptes.api.v1.Site.address_space:type_name -> panoptes.api.v1.Named
+	107, // 36: panoptes.api.v1.Site.created_at:type_name -> google.protobuf.Timestamp
 	27,  // 37: panoptes.api.v1.CreateSiteResponse.site:type_name -> panoptes.api.v1.Site
 	27,  // 38: panoptes.api.v1.UpdateSiteResponse.site:type_name -> panoptes.api.v1.Site
-	104, // 39: panoptes.api.v1.AddressSpace.created_at:type_name -> google.protobuf.Timestamp
+	107, // 39: panoptes.api.v1.AddressSpace.created_at:type_name -> google.protobuf.Timestamp
 	34,  // 40: panoptes.api.v1.CreateAddressSpaceResponse.address_space:type_name -> panoptes.api.v1.AddressSpace
 	34,  // 41: panoptes.api.v1.UpdateAddressSpaceResponse.address_space:type_name -> panoptes.api.v1.AddressSpace
 	42,  // 42: panoptes.api.v1.Range.settings:type_name -> panoptes.api.v1.RangeSettings
-	103, // 43: panoptes.api.v1.Range.eye:type_name -> panoptes.api.v1.Named
-	103, // 44: panoptes.api.v1.Range.site:type_name -> panoptes.api.v1.Named
-	103, // 45: panoptes.api.v1.Range.address_space:type_name -> panoptes.api.v1.Named
-	104, // 46: panoptes.api.v1.Range.created_at:type_name -> google.protobuf.Timestamp
-	97,  // 47: panoptes.api.v1.Range.last_sweep:type_name -> panoptes.api.v1.Range.Sweep
+	106, // 43: panoptes.api.v1.Range.eye:type_name -> panoptes.api.v1.Named
+	106, // 44: panoptes.api.v1.Range.site:type_name -> panoptes.api.v1.Named
+	106, // 45: panoptes.api.v1.Range.address_space:type_name -> panoptes.api.v1.Named
+	107, // 46: panoptes.api.v1.Range.created_at:type_name -> google.protobuf.Timestamp
+	99,  // 47: panoptes.api.v1.Range.last_sweep:type_name -> panoptes.api.v1.Range.Sweep
 	43,  // 48: panoptes.api.v1.Range.port_scan:type_name -> panoptes.api.v1.PortScan
 	44,  // 49: panoptes.api.v1.Range.eye_guard:type_name -> panoptes.api.v1.GuardChange
-	98,  // 50: panoptes.api.v1.RangeSettings.attached:type_name -> panoptes.api.v1.RangeSettings.Attached
-	99,  // 51: panoptes.api.v1.RangeSettings.routed:type_name -> panoptes.api.v1.RangeSettings.Routed
+	100, // 50: panoptes.api.v1.RangeSettings.attached:type_name -> panoptes.api.v1.RangeSettings.Attached
+	101, // 51: panoptes.api.v1.RangeSettings.routed:type_name -> panoptes.api.v1.RangeSettings.Routed
 	2,   // 52: panoptes.api.v1.PortScan.state:type_name -> panoptes.api.v1.PortScan.State
-	103, // 53: panoptes.api.v1.PortScan.worker:type_name -> panoptes.api.v1.Named
+	106, // 53: panoptes.api.v1.PortScan.worker:type_name -> panoptes.api.v1.Named
 	44,  // 54: panoptes.api.v1.PortScan.change:type_name -> panoptes.api.v1.GuardChange
 	3,   // 55: panoptes.api.v1.GuardChange.kind:type_name -> panoptes.api.v1.GuardChange.Kind
 	42,  // 56: panoptes.api.v1.CreateRangeRequest.settings:type_name -> panoptes.api.v1.RangeSettings
@@ -6918,120 +7095,123 @@ var file_panoptes_api_v1_settings_proto_depIdxs = []int32{
 	44,  // 62: panoptes.api.v1.CheckRangeResponse.eye_guard:type_name -> panoptes.api.v1.GuardChange
 	55,  // 63: panoptes.api.v1.ListRangeOffersResponse.offers:type_name -> panoptes.api.v1.RangeOffer
 	42,  // 64: panoptes.api.v1.RangeOffer.settings:type_name -> panoptes.api.v1.RangeSettings
-	103, // 65: panoptes.api.v1.RangeOffer.router:type_name -> panoptes.api.v1.Named
-	103, // 66: panoptes.api.v1.RangeOffer.eye:type_name -> panoptes.api.v1.Named
-	103, // 67: panoptes.api.v1.RangeOffer.address_space:type_name -> panoptes.api.v1.Named
+	106, // 65: panoptes.api.v1.RangeOffer.router:type_name -> panoptes.api.v1.Named
+	106, // 66: panoptes.api.v1.RangeOffer.eye:type_name -> panoptes.api.v1.Named
+	106, // 67: panoptes.api.v1.RangeOffer.address_space:type_name -> panoptes.api.v1.Named
 	4,   // 68: panoptes.api.v1.RangeOffer.doubts:type_name -> panoptes.api.v1.RangeOffer.Doubt
 	43,  // 69: panoptes.api.v1.RangeOffer.port_scan:type_name -> panoptes.api.v1.PortScan
 	44,  // 70: panoptes.api.v1.RangeOffer.eye_guard:type_name -> panoptes.api.v1.GuardChange
-	104, // 71: panoptes.api.v1.RangeOffer.dismissed_at:type_name -> google.protobuf.Timestamp
-	103, // 72: panoptes.api.v1.Exclusion.address_space:type_name -> panoptes.api.v1.Named
-	104, // 73: panoptes.api.v1.Exclusion.created_at:type_name -> google.protobuf.Timestamp
-	100, // 74: panoptes.api.v1.PreviewExclusionResponse.stopped:type_name -> panoptes.api.v1.PreviewExclusionResponse.Stopped
+	107, // 71: panoptes.api.v1.RangeOffer.dismissed_at:type_name -> google.protobuf.Timestamp
+	106, // 72: panoptes.api.v1.Exclusion.address_space:type_name -> panoptes.api.v1.Named
+	107, // 73: panoptes.api.v1.Exclusion.created_at:type_name -> google.protobuf.Timestamp
+	102, // 74: panoptes.api.v1.PreviewExclusionResponse.stopped:type_name -> panoptes.api.v1.PreviewExclusionResponse.Stopped
 	60,  // 75: panoptes.api.v1.CreateExclusionResponse.exclusion:type_name -> panoptes.api.v1.Exclusion
 	60,  // 76: panoptes.api.v1.UpdateExclusionResponse.exclusion:type_name -> panoptes.api.v1.Exclusion
-	104, // 77: panoptes.api.v1.MacConvention.created_at:type_name -> google.protobuf.Timestamp
+	107, // 77: panoptes.api.v1.MacConvention.created_at:type_name -> google.protobuf.Timestamp
 	69,  // 78: panoptes.api.v1.AddMacConventionResponse.mac_convention:type_name -> panoptes.api.v1.MacConvention
-	103, // 79: panoptes.api.v1.WifiName.site:type_name -> panoptes.api.v1.Named
-	104, // 80: panoptes.api.v1.WifiName.created_at:type_name -> google.protobuf.Timestamp
+	106, // 79: panoptes.api.v1.WifiName.site:type_name -> panoptes.api.v1.Named
+	107, // 80: panoptes.api.v1.WifiName.created_at:type_name -> google.protobuf.Timestamp
 	74,  // 81: panoptes.api.v1.AddWifiNameResponse.wifi_name:type_name -> panoptes.api.v1.WifiName
-	103, // 82: panoptes.api.v1.VisitorNetwork.address_space:type_name -> panoptes.api.v1.Named
-	104, // 83: panoptes.api.v1.VisitorNetwork.marked_at:type_name -> google.protobuf.Timestamp
-	103, // 84: panoptes.api.v1.VisitorNetwork.eyes:type_name -> panoptes.api.v1.Named
+	106, // 82: panoptes.api.v1.VisitorNetwork.address_space:type_name -> panoptes.api.v1.Named
+	107, // 83: panoptes.api.v1.VisitorNetwork.marked_at:type_name -> google.protobuf.Timestamp
+	106, // 84: panoptes.api.v1.VisitorNetwork.eyes:type_name -> panoptes.api.v1.Named
 	79,  // 85: panoptes.api.v1.ListVisitorNetworksResponse.networks:type_name -> panoptes.api.v1.VisitorNetwork
-	101, // 86: panoptes.api.v1.CheckVisitorNetworkResponse.residents:type_name -> panoptes.api.v1.CheckVisitorNetworkResponse.Resident
-	103, // 87: panoptes.api.v1.CheckVisitorNetworkResponse.eyes:type_name -> panoptes.api.v1.Named
+	103, // 86: panoptes.api.v1.CheckVisitorNetworkResponse.residents:type_name -> panoptes.api.v1.CheckVisitorNetworkResponse.Resident
+	106, // 87: panoptes.api.v1.CheckVisitorNetworkResponse.eyes:type_name -> panoptes.api.v1.Named
 	79,  // 88: panoptes.api.v1.MarkVisitorNetworkResponse.network:type_name -> panoptes.api.v1.VisitorNetwork
 	79,  // 89: panoptes.api.v1.UpdateVisitorNetworkResponse.network:type_name -> panoptes.api.v1.VisitorNetwork
-	104, // 90: panoptes.api.v1.OwnedNetwork.created_at:type_name -> google.protobuf.Timestamp
+	107, // 90: panoptes.api.v1.OwnedNetwork.created_at:type_name -> google.protobuf.Timestamp
 	90,  // 91: panoptes.api.v1.AddOwnedNetworkResponse.owned_network:type_name -> panoptes.api.v1.OwnedNetwork
-	102, // 92: panoptes.api.v1.ForecastDeletionResponse.forecasts:type_name -> panoptes.api.v1.ForecastDeletionResponse.Forecast
-	104, // 93: panoptes.api.v1.Range.Sweep.finished_at:type_name -> google.protobuf.Timestamp
-	104, // 94: panoptes.api.v1.Range.Sweep.last_ok_at:type_name -> google.protobuf.Timestamp
-	103, // 95: panoptes.api.v1.PreviewExclusionResponse.Stopped.switch:type_name -> panoptes.api.v1.Named
-	103, // 96: panoptes.api.v1.CheckVisitorNetworkResponse.Resident.device:type_name -> panoptes.api.v1.Named
-	104, // 97: panoptes.api.v1.CheckVisitorNetworkResponse.Resident.first_seen_at:type_name -> google.protobuf.Timestamp
-	104, // 98: panoptes.api.v1.ForecastDeletionResponse.Forecast.at:type_name -> google.protobuf.Timestamp
-	103, // 99: panoptes.api.v1.ForecastDeletionResponse.Forecast.first:type_name -> panoptes.api.v1.Named
-	12,  // 100: panoptes.api.v1.SettingsService.GetSettings:input_type -> panoptes.api.v1.GetSettingsRequest
-	28,  // 101: panoptes.api.v1.SettingsService.CreateSite:input_type -> panoptes.api.v1.CreateSiteRequest
-	30,  // 102: panoptes.api.v1.SettingsService.UpdateSite:input_type -> panoptes.api.v1.UpdateSiteRequest
-	32,  // 103: panoptes.api.v1.SettingsService.DeleteSite:input_type -> panoptes.api.v1.DeleteSiteRequest
-	35,  // 104: panoptes.api.v1.SettingsService.CreateAddressSpace:input_type -> panoptes.api.v1.CreateAddressSpaceRequest
-	37,  // 105: panoptes.api.v1.SettingsService.UpdateAddressSpace:input_type -> panoptes.api.v1.UpdateAddressSpaceRequest
-	39,  // 106: panoptes.api.v1.SettingsService.DeleteAddressSpace:input_type -> panoptes.api.v1.DeleteAddressSpaceRequest
-	45,  // 107: panoptes.api.v1.SettingsService.CreateRange:input_type -> panoptes.api.v1.CreateRangeRequest
-	47,  // 108: panoptes.api.v1.SettingsService.UpdateRange:input_type -> panoptes.api.v1.UpdateRangeRequest
-	49,  // 109: panoptes.api.v1.SettingsService.DeleteRange:input_type -> panoptes.api.v1.DeleteRangeRequest
-	51,  // 110: panoptes.api.v1.SettingsService.CheckRange:input_type -> panoptes.api.v1.CheckRangeRequest
-	53,  // 111: panoptes.api.v1.SettingsService.ListRangeOffers:input_type -> panoptes.api.v1.ListRangeOffersRequest
-	56,  // 112: panoptes.api.v1.SettingsService.DismissRangeOffer:input_type -> panoptes.api.v1.DismissRangeOfferRequest
-	58,  // 113: panoptes.api.v1.SettingsService.RestoreRangeOffer:input_type -> panoptes.api.v1.RestoreRangeOfferRequest
-	61,  // 114: panoptes.api.v1.SettingsService.CreateExclusion:input_type -> panoptes.api.v1.CreateExclusionRequest
-	62,  // 115: panoptes.api.v1.SettingsService.PreviewExclusion:input_type -> panoptes.api.v1.PreviewExclusionRequest
-	65,  // 116: panoptes.api.v1.SettingsService.UpdateExclusion:input_type -> panoptes.api.v1.UpdateExclusionRequest
-	67,  // 117: panoptes.api.v1.SettingsService.DeleteExclusion:input_type -> panoptes.api.v1.DeleteExclusionRequest
-	91,  // 118: panoptes.api.v1.SettingsService.AddOwnedNetwork:input_type -> panoptes.api.v1.AddOwnedNetworkRequest
-	93,  // 119: panoptes.api.v1.SettingsService.RemoveOwnedNetwork:input_type -> panoptes.api.v1.RemoveOwnedNetworkRequest
-	70,  // 120: panoptes.api.v1.SettingsService.AddMacConvention:input_type -> panoptes.api.v1.AddMacConventionRequest
-	72,  // 121: panoptes.api.v1.SettingsService.RemoveMacConvention:input_type -> panoptes.api.v1.RemoveMacConventionRequest
-	75,  // 122: panoptes.api.v1.SettingsService.AddWifiName:input_type -> panoptes.api.v1.AddWifiNameRequest
-	77,  // 123: panoptes.api.v1.SettingsService.RemoveWifiName:input_type -> panoptes.api.v1.RemoveWifiNameRequest
-	95,  // 124: panoptes.api.v1.SettingsService.ForecastDeletion:input_type -> panoptes.api.v1.ForecastDeletionRequest
-	80,  // 125: panoptes.api.v1.SettingsService.ListVisitorNetworks:input_type -> panoptes.api.v1.ListVisitorNetworksRequest
-	82,  // 126: panoptes.api.v1.SettingsService.CheckVisitorNetwork:input_type -> panoptes.api.v1.CheckVisitorNetworkRequest
-	84,  // 127: panoptes.api.v1.SettingsService.MarkVisitorNetwork:input_type -> panoptes.api.v1.MarkVisitorNetworkRequest
-	86,  // 128: panoptes.api.v1.SettingsService.UpdateVisitorNetwork:input_type -> panoptes.api.v1.UpdateVisitorNetworkRequest
-	88,  // 129: panoptes.api.v1.SettingsService.UnmarkVisitorNetwork:input_type -> panoptes.api.v1.UnmarkVisitorNetworkRequest
-	19,  // 130: panoptes.api.v1.SettingsService.ListDhcpServers:input_type -> panoptes.api.v1.ListDhcpServersRequest
-	23,  // 131: panoptes.api.v1.SettingsService.AllowDhcpServer:input_type -> panoptes.api.v1.AllowDhcpServerRequest
-	25,  // 132: panoptes.api.v1.SettingsService.RemoveDhcpServer:input_type -> panoptes.api.v1.RemoveDhcpServerRequest
-	17,  // 133: panoptes.api.v1.SettingsService.SetCommonPorts:input_type -> panoptes.api.v1.SetCommonPortsRequest
-	14,  // 134: panoptes.api.v1.SettingsService.SetWholeBlocks:input_type -> panoptes.api.v1.SetWholeBlocksRequest
-	5,   // 135: panoptes.api.v1.SettingsService.GetEveryPort:input_type -> panoptes.api.v1.GetEveryPortRequest
-	10,  // 136: panoptes.api.v1.SettingsService.SetRangeEveryPort:input_type -> panoptes.api.v1.SetRangeEveryPortRequest
-	13,  // 137: panoptes.api.v1.SettingsService.GetSettings:output_type -> panoptes.api.v1.GetSettingsResponse
-	29,  // 138: panoptes.api.v1.SettingsService.CreateSite:output_type -> panoptes.api.v1.CreateSiteResponse
-	31,  // 139: panoptes.api.v1.SettingsService.UpdateSite:output_type -> panoptes.api.v1.UpdateSiteResponse
-	33,  // 140: panoptes.api.v1.SettingsService.DeleteSite:output_type -> panoptes.api.v1.DeleteSiteResponse
-	36,  // 141: panoptes.api.v1.SettingsService.CreateAddressSpace:output_type -> panoptes.api.v1.CreateAddressSpaceResponse
-	38,  // 142: panoptes.api.v1.SettingsService.UpdateAddressSpace:output_type -> panoptes.api.v1.UpdateAddressSpaceResponse
-	40,  // 143: panoptes.api.v1.SettingsService.DeleteAddressSpace:output_type -> panoptes.api.v1.DeleteAddressSpaceResponse
-	46,  // 144: panoptes.api.v1.SettingsService.CreateRange:output_type -> panoptes.api.v1.CreateRangeResponse
-	48,  // 145: panoptes.api.v1.SettingsService.UpdateRange:output_type -> panoptes.api.v1.UpdateRangeResponse
-	50,  // 146: panoptes.api.v1.SettingsService.DeleteRange:output_type -> panoptes.api.v1.DeleteRangeResponse
-	52,  // 147: panoptes.api.v1.SettingsService.CheckRange:output_type -> panoptes.api.v1.CheckRangeResponse
-	54,  // 148: panoptes.api.v1.SettingsService.ListRangeOffers:output_type -> panoptes.api.v1.ListRangeOffersResponse
-	57,  // 149: panoptes.api.v1.SettingsService.DismissRangeOffer:output_type -> panoptes.api.v1.DismissRangeOfferResponse
-	59,  // 150: panoptes.api.v1.SettingsService.RestoreRangeOffer:output_type -> panoptes.api.v1.RestoreRangeOfferResponse
-	64,  // 151: panoptes.api.v1.SettingsService.CreateExclusion:output_type -> panoptes.api.v1.CreateExclusionResponse
-	63,  // 152: panoptes.api.v1.SettingsService.PreviewExclusion:output_type -> panoptes.api.v1.PreviewExclusionResponse
-	66,  // 153: panoptes.api.v1.SettingsService.UpdateExclusion:output_type -> panoptes.api.v1.UpdateExclusionResponse
-	68,  // 154: panoptes.api.v1.SettingsService.DeleteExclusion:output_type -> panoptes.api.v1.DeleteExclusionResponse
-	92,  // 155: panoptes.api.v1.SettingsService.AddOwnedNetwork:output_type -> panoptes.api.v1.AddOwnedNetworkResponse
-	94,  // 156: panoptes.api.v1.SettingsService.RemoveOwnedNetwork:output_type -> panoptes.api.v1.RemoveOwnedNetworkResponse
-	71,  // 157: panoptes.api.v1.SettingsService.AddMacConvention:output_type -> panoptes.api.v1.AddMacConventionResponse
-	73,  // 158: panoptes.api.v1.SettingsService.RemoveMacConvention:output_type -> panoptes.api.v1.RemoveMacConventionResponse
-	76,  // 159: panoptes.api.v1.SettingsService.AddWifiName:output_type -> panoptes.api.v1.AddWifiNameResponse
-	78,  // 160: panoptes.api.v1.SettingsService.RemoveWifiName:output_type -> panoptes.api.v1.RemoveWifiNameResponse
-	96,  // 161: panoptes.api.v1.SettingsService.ForecastDeletion:output_type -> panoptes.api.v1.ForecastDeletionResponse
-	81,  // 162: panoptes.api.v1.SettingsService.ListVisitorNetworks:output_type -> panoptes.api.v1.ListVisitorNetworksResponse
-	83,  // 163: panoptes.api.v1.SettingsService.CheckVisitorNetwork:output_type -> panoptes.api.v1.CheckVisitorNetworkResponse
-	85,  // 164: panoptes.api.v1.SettingsService.MarkVisitorNetwork:output_type -> panoptes.api.v1.MarkVisitorNetworkResponse
-	87,  // 165: panoptes.api.v1.SettingsService.UpdateVisitorNetwork:output_type -> panoptes.api.v1.UpdateVisitorNetworkResponse
-	89,  // 166: panoptes.api.v1.SettingsService.UnmarkVisitorNetwork:output_type -> panoptes.api.v1.UnmarkVisitorNetworkResponse
-	20,  // 167: panoptes.api.v1.SettingsService.ListDhcpServers:output_type -> panoptes.api.v1.ListDhcpServersResponse
-	24,  // 168: panoptes.api.v1.SettingsService.AllowDhcpServer:output_type -> panoptes.api.v1.AllowDhcpServerResponse
-	26,  // 169: panoptes.api.v1.SettingsService.RemoveDhcpServer:output_type -> panoptes.api.v1.RemoveDhcpServerResponse
-	18,  // 170: panoptes.api.v1.SettingsService.SetCommonPorts:output_type -> panoptes.api.v1.SetCommonPortsResponse
-	15,  // 171: panoptes.api.v1.SettingsService.SetWholeBlocks:output_type -> panoptes.api.v1.SetWholeBlocksResponse
-	6,   // 172: panoptes.api.v1.SettingsService.GetEveryPort:output_type -> panoptes.api.v1.GetEveryPortResponse
-	11,  // 173: panoptes.api.v1.SettingsService.SetRangeEveryPort:output_type -> panoptes.api.v1.SetRangeEveryPortResponse
-	137, // [137:174] is the sub-list for method output_type
-	100, // [100:137] is the sub-list for method input_type
-	100, // [100:100] is the sub-list for extension type_name
-	100, // [100:100] is the sub-list for extension extendee
-	0,   // [0:100] is the sub-list for field type_name
+	105, // 92: panoptes.api.v1.ForecastDeletionResponse.forecasts:type_name -> panoptes.api.v1.ForecastDeletionResponse.Forecast
+	104, // 93: panoptes.api.v1.ForecastDeletionResponse.clock:type_name -> panoptes.api.v1.ForecastDeletionResponse.DoubtedClock
+	107, // 94: panoptes.api.v1.Range.Sweep.finished_at:type_name -> google.protobuf.Timestamp
+	107, // 95: panoptes.api.v1.Range.Sweep.last_ok_at:type_name -> google.protobuf.Timestamp
+	106, // 96: panoptes.api.v1.PreviewExclusionResponse.Stopped.switch:type_name -> panoptes.api.v1.Named
+	106, // 97: panoptes.api.v1.CheckVisitorNetworkResponse.Resident.device:type_name -> panoptes.api.v1.Named
+	107, // 98: panoptes.api.v1.CheckVisitorNetworkResponse.Resident.first_seen_at:type_name -> google.protobuf.Timestamp
+	107, // 99: panoptes.api.v1.ForecastDeletionResponse.Forecast.at:type_name -> google.protobuf.Timestamp
+	106, // 100: panoptes.api.v1.ForecastDeletionResponse.Forecast.first:type_name -> panoptes.api.v1.Named
+	12,  // 101: panoptes.api.v1.SettingsService.GetSettings:input_type -> panoptes.api.v1.GetSettingsRequest
+	28,  // 102: panoptes.api.v1.SettingsService.CreateSite:input_type -> panoptes.api.v1.CreateSiteRequest
+	30,  // 103: panoptes.api.v1.SettingsService.UpdateSite:input_type -> panoptes.api.v1.UpdateSiteRequest
+	32,  // 104: panoptes.api.v1.SettingsService.DeleteSite:input_type -> panoptes.api.v1.DeleteSiteRequest
+	35,  // 105: panoptes.api.v1.SettingsService.CreateAddressSpace:input_type -> panoptes.api.v1.CreateAddressSpaceRequest
+	37,  // 106: panoptes.api.v1.SettingsService.UpdateAddressSpace:input_type -> panoptes.api.v1.UpdateAddressSpaceRequest
+	39,  // 107: panoptes.api.v1.SettingsService.DeleteAddressSpace:input_type -> panoptes.api.v1.DeleteAddressSpaceRequest
+	45,  // 108: panoptes.api.v1.SettingsService.CreateRange:input_type -> panoptes.api.v1.CreateRangeRequest
+	47,  // 109: panoptes.api.v1.SettingsService.UpdateRange:input_type -> panoptes.api.v1.UpdateRangeRequest
+	49,  // 110: panoptes.api.v1.SettingsService.DeleteRange:input_type -> panoptes.api.v1.DeleteRangeRequest
+	51,  // 111: panoptes.api.v1.SettingsService.CheckRange:input_type -> panoptes.api.v1.CheckRangeRequest
+	53,  // 112: panoptes.api.v1.SettingsService.ListRangeOffers:input_type -> panoptes.api.v1.ListRangeOffersRequest
+	56,  // 113: panoptes.api.v1.SettingsService.DismissRangeOffer:input_type -> panoptes.api.v1.DismissRangeOfferRequest
+	58,  // 114: panoptes.api.v1.SettingsService.RestoreRangeOffer:input_type -> panoptes.api.v1.RestoreRangeOfferRequest
+	61,  // 115: panoptes.api.v1.SettingsService.CreateExclusion:input_type -> panoptes.api.v1.CreateExclusionRequest
+	62,  // 116: panoptes.api.v1.SettingsService.PreviewExclusion:input_type -> panoptes.api.v1.PreviewExclusionRequest
+	65,  // 117: panoptes.api.v1.SettingsService.UpdateExclusion:input_type -> panoptes.api.v1.UpdateExclusionRequest
+	67,  // 118: panoptes.api.v1.SettingsService.DeleteExclusion:input_type -> panoptes.api.v1.DeleteExclusionRequest
+	91,  // 119: panoptes.api.v1.SettingsService.AddOwnedNetwork:input_type -> panoptes.api.v1.AddOwnedNetworkRequest
+	93,  // 120: panoptes.api.v1.SettingsService.RemoveOwnedNetwork:input_type -> panoptes.api.v1.RemoveOwnedNetworkRequest
+	70,  // 121: panoptes.api.v1.SettingsService.AddMacConvention:input_type -> panoptes.api.v1.AddMacConventionRequest
+	72,  // 122: panoptes.api.v1.SettingsService.RemoveMacConvention:input_type -> panoptes.api.v1.RemoveMacConventionRequest
+	75,  // 123: panoptes.api.v1.SettingsService.AddWifiName:input_type -> panoptes.api.v1.AddWifiNameRequest
+	77,  // 124: panoptes.api.v1.SettingsService.RemoveWifiName:input_type -> panoptes.api.v1.RemoveWifiNameRequest
+	97,  // 125: panoptes.api.v1.SettingsService.ForecastDeletion:input_type -> panoptes.api.v1.ForecastDeletionRequest
+	95,  // 126: panoptes.api.v1.SettingsService.ConfirmClock:input_type -> panoptes.api.v1.ConfirmClockRequest
+	80,  // 127: panoptes.api.v1.SettingsService.ListVisitorNetworks:input_type -> panoptes.api.v1.ListVisitorNetworksRequest
+	82,  // 128: panoptes.api.v1.SettingsService.CheckVisitorNetwork:input_type -> panoptes.api.v1.CheckVisitorNetworkRequest
+	84,  // 129: panoptes.api.v1.SettingsService.MarkVisitorNetwork:input_type -> panoptes.api.v1.MarkVisitorNetworkRequest
+	86,  // 130: panoptes.api.v1.SettingsService.UpdateVisitorNetwork:input_type -> panoptes.api.v1.UpdateVisitorNetworkRequest
+	88,  // 131: panoptes.api.v1.SettingsService.UnmarkVisitorNetwork:input_type -> panoptes.api.v1.UnmarkVisitorNetworkRequest
+	19,  // 132: panoptes.api.v1.SettingsService.ListDhcpServers:input_type -> panoptes.api.v1.ListDhcpServersRequest
+	23,  // 133: panoptes.api.v1.SettingsService.AllowDhcpServer:input_type -> panoptes.api.v1.AllowDhcpServerRequest
+	25,  // 134: panoptes.api.v1.SettingsService.RemoveDhcpServer:input_type -> panoptes.api.v1.RemoveDhcpServerRequest
+	17,  // 135: panoptes.api.v1.SettingsService.SetCommonPorts:input_type -> panoptes.api.v1.SetCommonPortsRequest
+	14,  // 136: panoptes.api.v1.SettingsService.SetWholeBlocks:input_type -> panoptes.api.v1.SetWholeBlocksRequest
+	5,   // 137: panoptes.api.v1.SettingsService.GetEveryPort:input_type -> panoptes.api.v1.GetEveryPortRequest
+	10,  // 138: panoptes.api.v1.SettingsService.SetRangeEveryPort:input_type -> panoptes.api.v1.SetRangeEveryPortRequest
+	13,  // 139: panoptes.api.v1.SettingsService.GetSettings:output_type -> panoptes.api.v1.GetSettingsResponse
+	29,  // 140: panoptes.api.v1.SettingsService.CreateSite:output_type -> panoptes.api.v1.CreateSiteResponse
+	31,  // 141: panoptes.api.v1.SettingsService.UpdateSite:output_type -> panoptes.api.v1.UpdateSiteResponse
+	33,  // 142: panoptes.api.v1.SettingsService.DeleteSite:output_type -> panoptes.api.v1.DeleteSiteResponse
+	36,  // 143: panoptes.api.v1.SettingsService.CreateAddressSpace:output_type -> panoptes.api.v1.CreateAddressSpaceResponse
+	38,  // 144: panoptes.api.v1.SettingsService.UpdateAddressSpace:output_type -> panoptes.api.v1.UpdateAddressSpaceResponse
+	40,  // 145: panoptes.api.v1.SettingsService.DeleteAddressSpace:output_type -> panoptes.api.v1.DeleteAddressSpaceResponse
+	46,  // 146: panoptes.api.v1.SettingsService.CreateRange:output_type -> panoptes.api.v1.CreateRangeResponse
+	48,  // 147: panoptes.api.v1.SettingsService.UpdateRange:output_type -> panoptes.api.v1.UpdateRangeResponse
+	50,  // 148: panoptes.api.v1.SettingsService.DeleteRange:output_type -> panoptes.api.v1.DeleteRangeResponse
+	52,  // 149: panoptes.api.v1.SettingsService.CheckRange:output_type -> panoptes.api.v1.CheckRangeResponse
+	54,  // 150: panoptes.api.v1.SettingsService.ListRangeOffers:output_type -> panoptes.api.v1.ListRangeOffersResponse
+	57,  // 151: panoptes.api.v1.SettingsService.DismissRangeOffer:output_type -> panoptes.api.v1.DismissRangeOfferResponse
+	59,  // 152: panoptes.api.v1.SettingsService.RestoreRangeOffer:output_type -> panoptes.api.v1.RestoreRangeOfferResponse
+	64,  // 153: panoptes.api.v1.SettingsService.CreateExclusion:output_type -> panoptes.api.v1.CreateExclusionResponse
+	63,  // 154: panoptes.api.v1.SettingsService.PreviewExclusion:output_type -> panoptes.api.v1.PreviewExclusionResponse
+	66,  // 155: panoptes.api.v1.SettingsService.UpdateExclusion:output_type -> panoptes.api.v1.UpdateExclusionResponse
+	68,  // 156: panoptes.api.v1.SettingsService.DeleteExclusion:output_type -> panoptes.api.v1.DeleteExclusionResponse
+	92,  // 157: panoptes.api.v1.SettingsService.AddOwnedNetwork:output_type -> panoptes.api.v1.AddOwnedNetworkResponse
+	94,  // 158: panoptes.api.v1.SettingsService.RemoveOwnedNetwork:output_type -> panoptes.api.v1.RemoveOwnedNetworkResponse
+	71,  // 159: panoptes.api.v1.SettingsService.AddMacConvention:output_type -> panoptes.api.v1.AddMacConventionResponse
+	73,  // 160: panoptes.api.v1.SettingsService.RemoveMacConvention:output_type -> panoptes.api.v1.RemoveMacConventionResponse
+	76,  // 161: panoptes.api.v1.SettingsService.AddWifiName:output_type -> panoptes.api.v1.AddWifiNameResponse
+	78,  // 162: panoptes.api.v1.SettingsService.RemoveWifiName:output_type -> panoptes.api.v1.RemoveWifiNameResponse
+	98,  // 163: panoptes.api.v1.SettingsService.ForecastDeletion:output_type -> panoptes.api.v1.ForecastDeletionResponse
+	96,  // 164: panoptes.api.v1.SettingsService.ConfirmClock:output_type -> panoptes.api.v1.ConfirmClockResponse
+	81,  // 165: panoptes.api.v1.SettingsService.ListVisitorNetworks:output_type -> panoptes.api.v1.ListVisitorNetworksResponse
+	83,  // 166: panoptes.api.v1.SettingsService.CheckVisitorNetwork:output_type -> panoptes.api.v1.CheckVisitorNetworkResponse
+	85,  // 167: panoptes.api.v1.SettingsService.MarkVisitorNetwork:output_type -> panoptes.api.v1.MarkVisitorNetworkResponse
+	87,  // 168: panoptes.api.v1.SettingsService.UpdateVisitorNetwork:output_type -> panoptes.api.v1.UpdateVisitorNetworkResponse
+	89,  // 169: panoptes.api.v1.SettingsService.UnmarkVisitorNetwork:output_type -> panoptes.api.v1.UnmarkVisitorNetworkResponse
+	20,  // 170: panoptes.api.v1.SettingsService.ListDhcpServers:output_type -> panoptes.api.v1.ListDhcpServersResponse
+	24,  // 171: panoptes.api.v1.SettingsService.AllowDhcpServer:output_type -> panoptes.api.v1.AllowDhcpServerResponse
+	26,  // 172: panoptes.api.v1.SettingsService.RemoveDhcpServer:output_type -> panoptes.api.v1.RemoveDhcpServerResponse
+	18,  // 173: panoptes.api.v1.SettingsService.SetCommonPorts:output_type -> panoptes.api.v1.SetCommonPortsResponse
+	15,  // 174: panoptes.api.v1.SettingsService.SetWholeBlocks:output_type -> panoptes.api.v1.SetWholeBlocksResponse
+	6,   // 175: panoptes.api.v1.SettingsService.GetEveryPort:output_type -> panoptes.api.v1.GetEveryPortResponse
+	11,  // 176: panoptes.api.v1.SettingsService.SetRangeEveryPort:output_type -> panoptes.api.v1.SetRangeEveryPortResponse
+	139, // [139:177] is the sub-list for method output_type
+	101, // [101:139] is the sub-list for method input_type
+	101, // [101:101] is the sub-list for extension type_name
+	101, // [101:101] is the sub-list for extension extendee
+	0,   // [0:101] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_settings_proto_init() }
@@ -7050,7 +7230,7 @@ func file_panoptes_api_v1_settings_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_settings_proto_rawDesc), len(file_panoptes_api_v1_settings_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   98,
+			NumMessages:   101,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

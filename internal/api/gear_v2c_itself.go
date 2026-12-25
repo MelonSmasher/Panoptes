@@ -45,7 +45,7 @@ const (
 )
 
 // wantsV2C reports whether something may be sent the community string of its network without a press. It has to say itself that it's
-// gear, over LLDP, CDP or EDP, or its MAC address has to be of a maker that makes little else. If they make much else, it has to look
+// gear, over LLDP, CDP or EDP, and be who has the address (see canHaveAnnounced), or its MAC address has to be of a maker that makes little else. If they make much else, it has to look
 // like gear too. A person's word about what it is takes no password, so it doesn't count.
 func (n *gearNetwork) wantsV2C(f *find) bool {
 	offer := f.GetV2C()
@@ -53,12 +53,7 @@ func (n *gearNetwork) wantsV2C(f *find) bool {
 	if f.Record != nil || offer == nil || offer.GetCannot() != "" || f.other || !f.classified || n.choice(f).wanted == "leave" {
 		return false
 	}
-	has := func(marks ...apiv1.GearMark) bool {
-		return slices.ContainsFunc(f.Marks, func(m apiv1.GearMark) bool { return slices.Contains(marks, m) })
-	}
-	if !has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP) &&
-		// Without a MAC address, nobody can tell who's there but the device itself.
-		(offer.GetForAddress() || !has(apiv1.GearMark_GEAR_MARK_MAC_MAKER) || !onlyGear(offer.GetMac()) && !has(apiv1.GearMark_GEAR_MARK_CLASSIFIED)) {
+	if (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
 		return false
 	}
 	if next := n.silentUntil(f, offer.GetLogins()[0].GetId()); n.now.Before(next) {
@@ -69,6 +64,17 @@ func (n *gearNetwork) wantsV2C(f *find) bool {
 		return f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE || f.GetState() == apiv1.GearState_GEAR_STATE_REFUSED
 	}
 	return f.GetState() == apiv1.GearState_GEAR_STATE_WAITS || f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE
+}
+
+func (f *find) has(marks ...apiv1.GearMark) bool {
+	return slices.ContainsFunc(f.Marks, func(m apiv1.GearMark) bool { return slices.Contains(marks, m) })
+}
+
+// madeForThat reports whether what's offered over SNMPv2c is gear by its MAC address: by its maker, and if that makes much else, by what the
+// network shows. Without a MAC address, nobody can tell who's there but the device itself.
+func (n *gearNetwork) madeForThat(f *find) bool {
+	o := f.GetV2C()
+	return !o.GetForAddress() && f.has(apiv1.GearMark_GEAR_MARK_MAC_MAKER) && (onlyGear(o.GetMac()) || f.has(apiv1.GearMark_GEAR_MARK_CLASSIFIED))
 }
 
 // onlyGear reports whether a MAC address is of a maker who makes network gear, and little else.
@@ -218,7 +224,9 @@ func (t *tender) notForUs(ctx context.Context, n *gearNetwork, list []*find) ([]
 			OR EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = x.infrastructure_device_id AND a.address_space_id = $2 AND a.ip = u.ip::inet)
 			OR EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = x.infrastructure_device_id AND nullif(u.mac, '')::macaddr = ANY (h.port_macs))))
 		OR EXISTS (SELECT 1 FROM infrastructure_devices x JOIN infrastructure_snmp xs USING (org_id, infrastructure_device_id) WHERE x.org_id = $1 AND x.poller_eye_id IS NOT NULL
-			AND (nullif(u.mac, '')::macaddr = ANY (xs.approved_macs) OR EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = x.infrastructure_device_id AND nullif(u.mac, '')::macaddr = ANY (h.port_macs))) AND NOT `+lookedFor("x", "$6")+`)`, t.org, n.space, at, devices, macs, t.at)
+			AND (nullif(u.mac, '')::macaddr = ANY (xs.approved_macs) OR EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = x.infrastructure_device_id AND nullif(u.mac, '')::macaddr = ANY (h.port_macs)))
+			-- One that has been asked in vain can have moved there.
+			AND (xs.first_look OR NOT `+inventory.AskedInVain("x", "$6")+`))`, t.org, n.space, at, devices, macs, t.at)
 	theirs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("looking what isn't to be asked: %w", err)

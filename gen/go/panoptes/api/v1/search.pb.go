@@ -1845,7 +1845,7 @@ type Hit struct {
 	Maker  *HitFact `protobuf:"bytes,29,opt,name=maker,proto3" json:"maker,omitempty"`
 	Model  *HitFact `protobuf:"bytes,30,opt,name=model,proto3" json:"model,omitempty"`
 	System *HitFact `protobuf:"bytes,31,opt,name=system,proto3" json:"system,omitempty"`
-	// The name of a logo for it, at /api/v1/logos/. Empty if there's none, or if nothing about it is certain enough.
+	// The name of a logo for it, at /api/v1/logos/. Empty if there's none. It can be of what the device probably is: the words say that.
 	Logo string `protobuf:"bytes,32,opt,name=logo,proto3" json:"logo,omitempty"`
 	// Set if nobody is looking for it, as in Device.not_watched: then it only counts as active because nobody would notice
 	// that it's gone. Only Search sets it.

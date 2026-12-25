@@ -26,6 +26,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
 )
@@ -132,6 +133,18 @@ type Configs struct {
 	// ReadsGear has eyes take first looks at gear in management networks, and ask single addresses there at once who they
 	// are. See api.Config. While it's off, no config has any of that, whatever is in the database.
 	ReadsGear bool
+	// Trusted is inventory.TrustedAtFirst, unless a simulation says that its own time can be trusted.
+	Trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
+}
+
+// trusted is the time to go by for whether something about whom eyes ask is so old that it's forgotten. If the clock
+// jumps ahead, that's nothing. In an installation's first days it's the clock's time all the same: an eye would otherwise
+// run out of questions for a day, and whoever is forgotten too early is still asked once a day.
+func (c Configs) trusted(ctx context.Context, q db.Querier, now time.Time) (time.Time, error) {
+	if c.Trusted == nil {
+		c.Trusted = inventory.TrustedAtFirst
+	}
+	return c.Trusted(ctx, q, now)
 }
 
 // LockSettings makes everyone who changes what eyes should do take turns until their

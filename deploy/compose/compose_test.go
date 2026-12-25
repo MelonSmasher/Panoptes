@@ -4,6 +4,8 @@
 package compose
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"os"
@@ -32,6 +34,9 @@ type service struct {
 	Image            string
 	PullPolicy       string `yaml:"pull_policy"`
 	ContainerName    string `yaml:"container_name"`
+	Hostname         string
+	Restart          string
+	Labels           map[string]string
 	Privileged       bool
 	User             string
 	ReadOnly         bool     `yaml:"read_only"`
@@ -333,6 +338,61 @@ func TestDatabasesHaveNetworksOfTheirOwn(t *testing.T) {
 		if diff := cmp.Diff(want, n.DriverOpts); diff != "" {
 			t.Errorf("the options of the network %s (-want +got):\n%s", network, diff)
 		}
+	}
+}
+
+// Without that, a service can't be found any more once Compose has made one of its networks anew.
+func TestServicesKeepTheirNames(t *testing.T) {
+	t.Parallel()
+	shared, found := load(t)["compose.yaml"].Networks, 0
+	for name, s := range services(t) {
+		// All of the central services are on one of these networks.
+		central := slices.ContainsFunc(s.Networks, func(n string) bool { return shared[n] != nil })
+		if s.Restart == "" || !central {
+			continue // it does one thing and ends, or it's on its own
+		}
+		found++
+		if s.Hostname != name {
+			t.Errorf("%s has the hostname %q, want its name", name, s.Hostname)
+		}
+	}
+	if found < 5 {
+		t.Errorf("there are only %d services on the networks of the central ones", found)
+	}
+}
+
+// Containers only get to see another version of a file from here if Compose makes them anew, and it does that
+// when the label changes.
+func TestNewFilesReachTheirContainers(t *testing.T) {
+	t.Parallel()
+	found := 0
+	for name, s := range services(t) {
+		sum, files := sha256.New(), 0
+		for _, v := range s.Volumes {
+			from, _, _ := strings.Cut(v.Value, ":")
+			if v.Kind == yaml.MappingNode {
+				var mount struct{ Source string }
+				if err := v.Decode(&mount); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				from = mount.Source
+			}
+			if !strings.HasPrefix(from, ".") {
+				continue // a volume, or something of the host's
+			}
+			sum.Write([]byte(read(t, from)))
+			files++
+		}
+		if files == 0 {
+			continue
+		}
+		found++
+		if want := hex.EncodeToString(sum.Sum(nil)); s.Labels["panoptes.files"] != want {
+			t.Errorf("a file that %s mounts has changed. For its container to be made anew, it needs this label:\n  panoptes.files: %s", name, want)
+		}
+	}
+	if found == 0 {
+		t.Error("no service mounts a file from here")
 	}
 }
 

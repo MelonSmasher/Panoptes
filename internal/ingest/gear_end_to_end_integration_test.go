@@ -5,6 +5,7 @@ package ingest
 import (
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -229,6 +230,9 @@ func (l *lab) is(what string, want ...string) {
 	l.t.Helper()
 	defer func() {
 		if l.t.Failed() {
+			for _, d := range l.config().GetInfrastructureDevices() {
+				l.t.Logf("%s: the eye has a login for %v: %v, or not because %q", what, net.IP(d.GetIp()), d.GetCredentials() != nil, d.GetWithheldBecause())
+			}
 			l.t.Logf("%s: the tries:\n  %s\nthe addresses:\n  %s\nwho has them:\n  %s", what,
 				strings.Join(l.query(l.t, `SELECT host(ip) AS a, state AS b, why AS c, convert_from(substr(engine_id, 6), 'UTF8') AS d, coalesce(looks_like, '') AS e FROM gear_tries ORDER BY ip, made_at`), "\n  "),
 				strings.Join(l.query(l.t, `SELECT host(ip) AS a, claim_since AS b, contest_until AS c, router_device_id AS d FROM addresses ORDER BY ip`), "\n  "),

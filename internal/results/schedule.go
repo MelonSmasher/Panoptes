@@ -67,7 +67,7 @@ func (r *Results) tick(ctx context.Context) {
 		}
 		if err == nil && time.Since(maintained) >= 12*time.Hour {
 			maintained = time.Now()
-			_, err = r.pool.Exec(ctx, "SELECT maintain_partitions('active_service_history', 'month', $1)", r.cfg.HistoryKept)
+			err = inventory.MaintainPartitionsOf(ctx, r.pool, "active_service_history", r.cfg.HistoryKept)
 		}
 		if err == nil && time.Since(swept) >= sweepEvery {
 			swept = time.Now()

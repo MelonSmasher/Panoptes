@@ -166,6 +166,32 @@ start() {
 ${1:-}"
 }
 
+# guarded: whether nats-auth has looked for floods since it and NATS started. It notes that down for each
+# organization, so before Panoptes is set up there's nothing to see.
+guarded() {
+	local started
+	started=$(compose ps --quiet nats nats-auth | xargs -r docker inspect --format "'{{.State.StartedAt}}'" | paste -sd ,)
+	[[ $(in_database psql -U panoptes_owner -d panoptes -tAX -c "SELECT NOT EXISTS (SELECT FROM organizations)
+		OR EXISTS (SELECT FROM bus_guard WHERE looked_at > greatest(${started:-NULL}::timestamptz))" </dev/null 2>/dev/null) == t ]]
+}
+
+# see_guarded: says so if nobody looks for floods 3 minutes after the start. Everything else works without that,
+# so nobody would notice.
+see_guarded() {
+	local tries
+	for ((tries = 0; tries < 36; tries++)); do
+		! guarded || return 0
+		((tries)) || say "waiting for nats-auth to look after the message bus, for 3 minutes at most"
+		sleep 5
+	done
+	say "
+ATTENTION: nobody looks after the message bus. Everything else works, but a stolen eye could stop it with a
+flood, and NATS doesn't hear of keys that are revoked. This says why:
+
+  docker compose -f $here/compose.yaml logs nats-auth
+"
+}
+
 # start_comparing_anew: the new version may have compared the devices with vulnerabilities by newer rules than the
 # one from before has. That one leaves such devices alone, because it takes this for an upgrade, in which both are
 # there. So once the new one has stopped, nobody has compared them by any rules.
@@ -248,6 +274,7 @@ To return to the version from before:
   $here/upgrade.sh $returning"
 	grep -qx up "$dir/.previous" || echo up >>"$dir/.previous"
 	let_go
+	see_guarded
 	say "upgraded to $revision. Now the eyes and the workers: docs/install.md, \"Upgrade\"."
 }
 
@@ -321,6 +348,8 @@ What has been found since then is lost:
 	rm -f -- "$dir/.previous"
 	let_go
 	say "back at $from. The database keeps its newer schema, which the version before can work with."
+	git -C "$top" cat-file -e "$from:cmd/panoptes/clock.go" 2>/dev/null ||
+		say "That version doesn't look at the clock, so no old history is deleted while it runs, and the disk fills up. Don't stay on it for months."
 	exit 0
 }
 

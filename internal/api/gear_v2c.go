@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
 	"time"
@@ -110,6 +111,8 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 		switch {
 		case f.GetRecord() != nil:
 			return again[f.GetRecord().GetId()] != ""
+		case f.trace.moved() && !f.open && !f.home && f.engineOf == nil && len(n.excludedOf(f, n.choice(f))) == 0:
+			return true
 		case f.open, f.home, f.trace != nil, f.engineOf != nil:
 			// Something has signed there, or it may be one that has. It isn't settled which one, so nothing goes there that
 			// anybody could read.
@@ -162,7 +165,17 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 			}
 		}
 		for i, at := range at {
-			offer := offerAt(about[at], who[at], at, by)
+			there := who[at]
+			if there.MAC == nil && f.trace.moved() {
+				// Ingest makes no device of a MAC address that a switch has elsewhere, so nobody else knows that it's here.
+				if there.MAC, err = net.ParseMAC(f.trace.mac); err != nil {
+					return nil, fmt.Errorf("reading the MAC address of a device that has moved: %w", err)
+				}
+			}
+			offer := offerAt(about[at], there, at, by)
+			if who[at].MAC == nil && f.trace.moved() && offer.GetRouted() && offer.GetCannot() == "" {
+				offer.Cannot, offer.Help = mayuse.MACNotSeen.Because(mayuse.About{V2C: true}), mayuse.MACNotSeen.Help(mayuse.About{V2C: true})
+			}
 			if i == 0 || offer.GetCannot() == "" {
 				offer.Logins, f.V2C = logins, offer
 			}
@@ -171,6 +184,7 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 			}
 		}
 		n.silentWords(f)
+		n.elsewhereWords(f)
 	}
 	return slices.DeleteFunc(list, func(f *find) bool { return f.GetRecord() == nil && !meant(f) }), nil
 }

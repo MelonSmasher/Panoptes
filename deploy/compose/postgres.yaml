@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     depends_on:
       postgres-disk: {condition: service_completed_successfully}
+    hostname: postgres
     networks: [data]
     user: "999:999"
     read_only: true

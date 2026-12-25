@@ -497,6 +497,14 @@ func nothingChanges(t *testing.T, w world) {
 			if strings.HasPrefix(answer, "200") {
 				worked++
 			}
+			// There's one clock for all organizations, so the log of each says that somebody has confirmed the date, and not who. That
+			// one row is taken out again, and anything else shows.
+			if name == "SettingsService/ConfirmClock" && !alone {
+				gone, err := u.conn.Exec(t.Context(), `DELETE FROM audit_log WHERE org_id = 'acme' AND action = 'clock.confirmed' AND actor_kind = 'nobody' AND actor_id = '' AND client = '' AND object_id = $1 AND object_name = $1 AND details = '{}'`, s.ids["today"])
+				if err != nil || gone.RowsAffected() != 1 || !strings.HasPrefix(answer, "200") {
+					t.Errorf("confirming the date says so in %d rows of the other organization's log, want 1: %v, %s", gone.RowsAffected(), err, answer)
+				}
+			}
 			rows, _ := s.pool.Query(t.Context(), `SELECT action || ' ' || object_id || ' ' || object_name || ' ' || details FROM audit_log WHERE org_id = 'other' ORDER BY at DESC, entry_id DESC LIMIT 1`)
 			last, err := pgx.CollectRows(rows, pgx.RowTo[string])
 			if err != nil {

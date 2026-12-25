@@ -19,10 +19,10 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
-	"github.com/melonsmasher/panoptes/internal/ingest/nps"
 	"github.com/melonsmasher/panoptes/internal/ingest/whose/reference"
 )
 
@@ -38,7 +38,12 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{T: t, heard: map[string]int{}, pool: dbtest.New(t).App, now: time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40).Add(9 * time.Hour)}
+	return newWorldOn(t, dbtest.New(t))
+}
+
+func newWorldOn(t *testing.T, d *dbtest.DB) *world {
+	t.Helper()
+	w := &world{T: t, heard: map[string]int{}, pool: d.App, now: time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40).Add(9 * time.Hour)}
 	w.exec(`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Example')`)
 	w.exec(`INSERT INTO users (org_id, user_id, username, role, password_hash) VALUES ('acme', 'admin', 'admin', 'admin', '$argon2id$')`)
 	w.exec(`INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'east', 'East', 'east'), ('acme', 'west', 'West', 'west')`)
@@ -84,9 +89,12 @@ func sidOf(account string) string {
 	return fmt.Sprintf("S-1-5-21-1-2-3-%d", n)
 }
 
+// itself is for a world whose clock the database knows nothing of.
+func itself(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil }
+
 func (w *world) run() Count {
 	w.Helper()
-	c, err := Run(w.Context(), w.pool, "acme", w.now)
+	c, err := run(w.Context(), w.pool, "acme", w.now, itself)
 	if err != nil {
 		w.Fatal(err)
 	}
@@ -484,7 +492,7 @@ func TestIntegrationWhatKeepsADevice(t *testing.T) {
 	w.choose("tablet", Choice{Ownership: &company})
 	kept("and said again", "tablet", true)
 
-	// W2: a never-answered switch at an address keeps the host there only while the switch is still in service.
+	// A never-answered switch at an address keeps the host there only while the switch is still in service.
 	w.device("host", laptop)
 	w.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`)
 	w.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`)
@@ -768,9 +776,7 @@ func TestIntegrationWhatIsGone(t *testing.T) {
 	version := w.version("phone")
 	for range 3 {
 		w.later(400)
-		if err := nps.Maintain(w.Context(), w.pool, w.now); err != nil {
-			t.Fatal(err)
-		}
+		w.exec(`DELETE FROM signin_days WHERE kind <> 'person' AND last_at < $1`, w.now.AddDate(0, 0, -90)) // as package nps does by the real date
 		if c := w.run(); c.Changed != 0 {
 			t.Errorf("time alone changes %d devices", c.Changed)
 		}
@@ -868,6 +874,50 @@ func TestIntegrationAFutureSignInDeletesNobodysDays(t *testing.T) {
 	}
 	if n != 10 || !whole {
 		t.Errorf("a future sign-in deleted Sam's days: %d left, whole=%v", n, whole)
+	}
+}
+
+// The clock jumps ahead by 500 days, and somebody new signs in. Neither is anybody too far behind because of that, nor do the days since
+// then take the place of those before. Once the date is right, both go as ever.
+func TestIntegrationAClockThatJumpsDeletesNobodysDays(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
+	w.device("phone", phone)
+	w.device("laptop", laptop)
+	today := time.Now().UTC().Add(-time.Minute)
+	before := today.AddDate(0, 0, -500)
+	for n := range Kept {
+		w.now = before.AddDate(0, 0, n-Kept)
+		w.signsIn("east", laptop, "alma", "Staff")
+		if n >= Kept-10 {
+			w.signsIn("east", phone, "sam", "Own")
+		}
+	}
+	w.now = today
+	w.signsIn("east", phone, "jo", "Own")
+	w.signsIn("east", laptop, "alma", "Staff")
+	for _, c := range []struct {
+		what, clock string
+		sam, alma   int
+	}{
+		{"while there's doubt", `UPDATE clock_state SET trusted = (now() AT TIME ZONE 'UTC')::date - 500, last = (now() AT TIME ZONE 'UTC')::date, watched = 1, skipped = 499, person = true`, 10, Kept + 1},
+		{"once the date is right", `SELECT clock_right((now() AT TIME ZONE 'UTC')::date)`, 0, Kept},
+	} {
+		if _, err := d.Owner(t).Exec(t.Context(), c.clock); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(`UPDATE whose_runs SET pruned_at = 'epoch'`) // as if it was the next day
+		if _, err := Run(t.Context(), w.pool, "acme", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		var sam, alma int
+		if err := w.pool.QueryRow(t.Context(), `SELECT count(DISTINCT day) FILTER (WHERE identity_key = $1), count(DISTINCT day) FILTER (WHERE identity_key = $2) FROM signin_days`, sidOf("sam"), sidOf("alma")).Scan(&sam, &alma); err != nil {
+			t.Fatal(err)
+		}
+		if sam != c.sam || alma != c.alma {
+			t.Errorf("%s, there are %d of Sam's days and %d of Alma's, want %d and %d", c.what, sam, alma, c.sam, c.alma)
+		}
 	}
 }
 

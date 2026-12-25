@@ -1263,8 +1263,13 @@ func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (start
 	return started, t.questionsIn(ctx, n, list)
 }
 
-// forget drops what was tried long ago where nobody answers any more.
+// forget drops what was tried long ago where nobody answers any more. If the clock jumps ahead, that isn't long ago: logins would go
+// once more to whoever has turned them down.
 func (t *tender) forget(ctx context.Context) error {
+	trusted, err := t.cfg.trusted(ctx, t.tx, t.at)
+	if err != nil {
+		return err
+	}
 	return t.exec(ctx, "forgetting old tries", `DELETE FROM gear_tries x WHERE org_id = $1 AND ended_at < $2
-		AND NOT EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = x.address_space_id AND a.ip = x.ip AND a.answered_at > $3)`, t.at.Add(-triesKept), t.at.Add(-answersCount))
+		AND NOT EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = x.address_space_id AND a.ip = x.ip AND a.answered_at > $3)`, trusted.Add(-triesKept), trusted.Add(-answersCount))
 }

@@ -108,6 +108,9 @@ const (
 	// SettingsServiceForecastDeletionProcedure is the fully-qualified name of the SettingsService's
 	// ForecastDeletion RPC.
 	SettingsServiceForecastDeletionProcedure = "/panoptes.api.v1.SettingsService/ForecastDeletion"
+	// SettingsServiceConfirmClockProcedure is the fully-qualified name of the SettingsService's
+	// ConfirmClock RPC.
+	SettingsServiceConfirmClockProcedure = "/panoptes.api.v1.SettingsService/ConfirmClock"
 	// SettingsServiceListVisitorNetworksProcedure is the fully-qualified name of the SettingsService's
 	// ListVisitorNetworks RPC.
 	SettingsServiceListVisitorNetworksProcedure = "/panoptes.api.v1.SettingsService/ListVisitorNetworks"
@@ -204,6 +207,9 @@ type SettingsServiceClient interface {
 	// ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
 	// and there's no call that turns it on.
 	ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error)
+	// ConfirmClock says that the date which the database has is right. Until there's no doubt about that, history isn't deleted because it
+	// seems to be old. It fails with FAILED_PRECONDITION if the database has another date by now.
+	ConfirmClock(context.Context, *connect.Request[v1.ConfirmClockRequest]) (*connect.Response[v1.ConfirmClockResponse], error)
 	// ListVisitorNetworks lists the networks that are marked as being for visitors, with how many of them there are.
 	ListVisitorNetworks(context.Context, *connect.Request[v1.ListVisitorNetworksRequest]) (*connect.Response[v1.ListVisitorNetworksResponse], error)
 	// CheckVisitorNetwork says what marking a network would do, and what's there that may be no visitor. If it couldn't be
@@ -401,6 +407,12 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("ForecastDeletion")),
 			connect.WithClientOptions(opts...),
 		),
+		confirmClock: connect.NewClient[v1.ConfirmClockRequest, v1.ConfirmClockResponse](
+			httpClient,
+			baseURL+SettingsServiceConfirmClockProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ConfirmClock")),
+			connect.WithClientOptions(opts...),
+		),
 		listVisitorNetworks: connect.NewClient[v1.ListVisitorNetworksRequest, v1.ListVisitorNetworksResponse](
 			httpClient,
 			baseURL+SettingsServiceListVisitorNetworksProcedure,
@@ -503,6 +515,7 @@ type settingsServiceClient struct {
 	addWifiName          *connect.Client[v1.AddWifiNameRequest, v1.AddWifiNameResponse]
 	removeWifiName       *connect.Client[v1.RemoveWifiNameRequest, v1.RemoveWifiNameResponse]
 	forecastDeletion     *connect.Client[v1.ForecastDeletionRequest, v1.ForecastDeletionResponse]
+	confirmClock         *connect.Client[v1.ConfirmClockRequest, v1.ConfirmClockResponse]
 	listVisitorNetworks  *connect.Client[v1.ListVisitorNetworksRequest, v1.ListVisitorNetworksResponse]
 	checkVisitorNetwork  *connect.Client[v1.CheckVisitorNetworkRequest, v1.CheckVisitorNetworkResponse]
 	markVisitorNetwork   *connect.Client[v1.MarkVisitorNetworkRequest, v1.MarkVisitorNetworkResponse]
@@ -642,6 +655,11 @@ func (c *settingsServiceClient) ForecastDeletion(ctx context.Context, req *conne
 	return c.forecastDeletion.CallUnary(ctx, req)
 }
 
+// ConfirmClock calls panoptes.api.v1.SettingsService.ConfirmClock.
+func (c *settingsServiceClient) ConfirmClock(ctx context.Context, req *connect.Request[v1.ConfirmClockRequest]) (*connect.Response[v1.ConfirmClockResponse], error) {
+	return c.confirmClock.CallUnary(ctx, req)
+}
+
 // ListVisitorNetworks calls panoptes.api.v1.SettingsService.ListVisitorNetworks.
 func (c *settingsServiceClient) ListVisitorNetworks(ctx context.Context, req *connect.Request[v1.ListVisitorNetworksRequest]) (*connect.Response[v1.ListVisitorNetworksResponse], error) {
 	return c.listVisitorNetworks.CallUnary(ctx, req)
@@ -760,6 +778,9 @@ type SettingsServiceHandler interface {
 	// ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
 	// and there's no call that turns it on.
 	ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error)
+	// ConfirmClock says that the date which the database has is right. Until there's no doubt about that, history isn't deleted because it
+	// seems to be old. It fails with FAILED_PRECONDITION if the database has another date by now.
+	ConfirmClock(context.Context, *connect.Request[v1.ConfirmClockRequest]) (*connect.Response[v1.ConfirmClockResponse], error)
 	// ListVisitorNetworks lists the networks that are marked as being for visitors, with how many of them there are.
 	ListVisitorNetworks(context.Context, *connect.Request[v1.ListVisitorNetworksRequest]) (*connect.Response[v1.ListVisitorNetworksResponse], error)
 	// CheckVisitorNetwork says what marking a network would do, and what's there that may be no visitor. If it couldn't be
@@ -953,6 +974,12 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("ForecastDeletion")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceConfirmClockHandler := connect.NewUnaryHandler(
+		SettingsServiceConfirmClockProcedure,
+		svc.ConfirmClock,
+		connect.WithSchema(settingsServiceMethods.ByName("ConfirmClock")),
+		connect.WithHandlerOptions(opts...),
+	)
 	settingsServiceListVisitorNetworksHandler := connect.NewUnaryHandler(
 		SettingsServiceListVisitorNetworksProcedure,
 		svc.ListVisitorNetworks,
@@ -1077,6 +1104,8 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceRemoveWifiNameHandler.ServeHTTP(w, r)
 		case SettingsServiceForecastDeletionProcedure:
 			settingsServiceForecastDeletionHandler.ServeHTTP(w, r)
+		case SettingsServiceConfirmClockProcedure:
+			settingsServiceConfirmClockHandler.ServeHTTP(w, r)
 		case SettingsServiceListVisitorNetworksProcedure:
 			settingsServiceListVisitorNetworksHandler.ServeHTTP(w, r)
 		case SettingsServiceCheckVisitorNetworkProcedure:
@@ -1208,6 +1237,10 @@ func (UnimplementedSettingsServiceHandler) RemoveWifiName(context.Context, *conn
 
 func (UnimplementedSettingsServiceHandler) ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.SettingsService.ForecastDeletion is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ConfirmClock(context.Context, *connect.Request[v1.ConfirmClockRequest]) (*connect.Response[v1.ConfirmClockResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.SettingsService.ConfirmClock is not implemented"))
 }
 
 func (UnimplementedSettingsServiceHandler) ListVisitorNetworks(context.Context, *connect.Request[v1.ListVisitorNetworksRequest]) (*connect.Response[v1.ListVisitorNetworksResponse], error) {

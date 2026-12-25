@@ -22,6 +22,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/indexer/opensearch"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/nps"
 	"github.com/melonsmasher/panoptes/internal/notifier/outbound"
 	storedqueries "github.com/melonsmasher/panoptes/internal/query/stored"
@@ -310,11 +311,11 @@ func (s *Server) upkeep(ctx context.Context, keepLookups time.Duration) {
 			pause = time.Minute
 		}
 		// It works days ahead, and a row without a partition of its own still has a place.
-		if _, err := s.pool.Exec(ctx, `SELECT maintain_partitions('lookup_log', 'month', $1)`, keepLookups); err != nil && ctx.Err() == nil {
+		if err := inventory.MaintainPartitionsOf(ctx, s.pool, "lookup_log", keepLookups); err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "couldn't look after the log of lookups", "error", err)
 			pause = min(pause, time.Hour)
 		}
-		if _, err := s.pool.Exec(ctx, `SELECT maintain_partitions('script_log', 'month', $1)`, keepScripts); err != nil && ctx.Err() == nil {
+		if err := inventory.MaintainPartitionsOf(ctx, s.pool, "script_log", keepScripts); err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "couldn't look after the log of what scripts ask", "error", err)
 			pause = min(pause, time.Hour)
 		}
@@ -322,7 +323,7 @@ func (s *Server) upkeep(ctx context.Context, keepLookups time.Duration) {
 			s.log.WarnContext(ctx, "couldn't remove what's left of single sign-on", "error", err)
 			pause = min(pause, time.Hour)
 		}
-		if _, err := s.pool.Exec(ctx, `SELECT maintain_partitions('audit_log', 'month', '2 years')`); err != nil && ctx.Err() == nil {
+		if err := inventory.MaintainPartitionsOf(ctx, s.pool, "audit_log", "2 years"); err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "couldn't look after the log of changes", "error", err)
 			pause = min(pause, time.Hour)
 		}

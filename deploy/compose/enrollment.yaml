@@ -11,6 +11,7 @@ services:
       migrate: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       nats-auth: {condition: service_healthy} # which makes its keys
+    hostname: enrollment
     networks: [data, central]
     ports:
       - target: 8443

@@ -212,6 +212,7 @@ var auditActions = []string{
 	"wifi_name.added", "wifi_name.removed",
 	"visitor_network.marked", "visitor_network.changed", "visitor_network.unmarked",
 	"dhcp_server.allowed", "dhcp_server.removed",
+	"clock.confirmed",
 	"address.reserved", "address.reservation_canceled", "address.dhcp_part_set", "address.let_go", "address.all_reachable_said", "address.all_reachable_taken_back",
 	"eye.changed", "eye.revoked", "eye.asked_to_collect", "enrollment_token.created", "enrollment_token.revoked",
 	"switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back", "switch.mac_approved", "switch.read_by_press", "switch.mac_removed", "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "suggestion.dismissed", "suggestion.restored",

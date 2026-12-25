@@ -176,7 +176,11 @@ func noteLeftAlone(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig) e
 // askAtOnce has the eyes ask those that shouldn't wait for the daily run.
 func (f *Finisher) askAtOnce(ctx context.Context) error {
 	// Exclusions are noted when they end in every organization, also in those where no eye asks for gear.
-	if _, err := f.Pool.Exec(ctx, `DELETE FROM exclusions_ended WHERE ended_at < $1`, time.Now().Add(-endedKept)); err != nil {
+	trusted, err := f.Configs.trusted(ctx, f.Pool, time.Now())
+	if err != nil {
+		return err
+	}
+	if _, err := f.Pool.Exec(ctx, `DELETE FROM exclusions_ended WHERE ended_at < $1`, trusted.Add(-endedKept)); err != nil {
 		return fmt.Errorf("enroll: forgetting old exclusions: %w", err)
 	}
 	if !f.Configs.ReadsGear {
@@ -205,13 +209,17 @@ func (c Configs) AskAtOnce(ctx context.Context, tx pgx.Tx, orgID string, now tim
 	if err := LockSettings(ctx, tx, orgID); err != nil {
 		return err
 	}
+	trusted, err := c.trusted(ctx, tx, now)
+	if err != nil {
+		return err
+	}
 	for _, q := range []struct {
 		what, sql string
 		args      []any
 	}{
 		// Ingest notes what came of a look, and takes them in this order too.
 		{"locking the looks", `SELECT count(*) FROM (SELECT 1 FROM engine_looks WHERE org_id = $1 ORDER BY management_network_id, eye_id, ip FOR UPDATE) l`, nil},
-		{"forgetting old exclusions", `DELETE FROM exclusions_ended WHERE org_id = $1 AND ended_at < $2`, []any{now.Add(-endedKept)}},
+		{"forgetting old exclusions", `DELETE FROM exclusions_ended WHERE org_id = $1 AND ended_at < $2`, []any{trusted.Add(-endedKept)}},
 		{"forgetting who isn't there any more", `DELETE FROM missed_bindings o WHERE org_id = $1 AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.binding_id = o.binding_id AND b.closed_at IS NULL)`, nil},
 		{"noting who's missing", noteMissed, nil},
 		{"noting who's back", `UPDATE missed_bindings o SET back_at = b.last_confirmed_alive FROM bindings b
@@ -223,7 +231,7 @@ func (c Configs) AskAtOnce(ctx context.Context, tx pgx.Tx, orgID string, now tim
 			WHERE l.since < EXCLUDED.since
 				-- Whoever is only back goes on with the questions that are left, which are more than one.
 				AND NOT (EXCLUDED.kind = 'back' AND l.kind <> 'back' AND l.next_at IS NOT NULL)`, []any{now, unreadFor, startsUp}},
-		{"forgetting who was asked long ago", `DELETE FROM engine_asked WHERE org_id = $1 AND asked_at <= $2`, []any{now.Add(-lookWaits)}},
+		{"forgetting who was asked long ago", `DELETE FROM engine_asked WHERE org_id = $1 AND asked_at <= $2`, []any{trusted.Add(-lookWaits)}},
 		{"giving up on looks", `UPDATE engine_looks SET look_id = NULL, put_at = NULL WHERE org_id = $1 AND put_at <= $2`, []any{now.Add(-lookWaits)}},
 	} {
 		if _, err := tx.Exec(ctx, q.sql, append([]any{orgID}, q.args...)...); err != nil {

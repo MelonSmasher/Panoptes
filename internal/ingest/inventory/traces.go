@@ -23,6 +23,13 @@ func AnswersNow(d, now string) string {
 	return `(` + d + `.displaced_at IS NULL AND EXISTS (SELECT 1 FROM infrastructure_state ns WHERE ns.org_id = ` + d + `.org_id AND ns.infrastructure_device_id = ` + d + `.infrastructure_device_id AND ns.answered_at > ` + now + `::timestamptz - interval '20 minutes'))`
 }
 
+// AskedInVain is an SQL condition: the device d of infrastructure_devices, which is read over SNMPv2c, isn't where it's read. Something
+// else is there, or it has been asked within the last hour and hasn't answered. One that nobody has asked, because its eye is off or
+// it has only just been given one again, can still be there.
+func AskedInVain(d, now string) string {
+	return `(` + d + `.displaced_at IS NOT NULL OR NOT ` + AnswersNow(d, now) + ` AND EXISTS (SELECT 1 FROM infrastructure_unanswered_days nu WHERE nu.org_id = ` + d + `.org_id AND nu.infrastructure_device_id = ` + d + `.infrastructure_device_id AND nu.at > ` + now + `::timestamptz - interval '1 hour'))`
+}
+
 // Traces is an SQL query for where eyes have seen the MAC addresses of known devices, at addresses that aren't theirs. Ingest
 // makes no devices of those, and only keeps where it was. $1 is the organization, and space, within and now are SQL
 // expressions of an address space, a network in it and the time. It takes no other parameters, and the aliases i, d, j, o and t

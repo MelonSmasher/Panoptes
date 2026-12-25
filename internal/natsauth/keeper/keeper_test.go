@@ -8,11 +8,13 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -343,6 +345,64 @@ func (i *installation) run(t *testing.T, srv *natstest.Server) {
 		}
 		system.Close()
 	})
+}
+
+// lines is a log, line by line.
+type lines struct {
+	mu  sync.Mutex
+	all []string
+}
+
+func (l *lines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.all = append(l.all, string(p))
+	return len(p), nil
+}
+
+func (l *lines) with(s string) (n int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, line := range l.all {
+		if strings.Contains(line, s) {
+			n++
+		}
+	}
+	return n
+}
+
+// The log says why there's no connection, and that once, however often it's tried.
+func TestNoConnectionIsLogged(t *testing.T) {
+	t.Parallel()
+	i, log := install(t), &lines{}
+	i.config.Log = slog.New(slog.NewTextHandler(log, nil))
+	k, err := keeper.New(i.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := k.Options()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tries atomic.Int32
+	system, err := nats.Connect("nats://127.0.0.1:4222", append(opts,
+		nats.ReconnectWait(time.Millisecond), nats.ReconnectJitter(0, 0), nats.SetCustomDialer(noSuchHost{&tries}))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer system.Close()
+	eventually(t, "a few more attempts", func() bool { return tries.Load() > 10 })
+	if n := log.with("no such host"); n != 1 {
+		t.Errorf("after %d attempts, the log has the reason %d times, want 1", tries.Load(), n)
+	}
+}
+
+// noSuchHost is a dialer for names that nobody knows.
+type noSuchHost struct{ tries *atomic.Int32 }
+
+func (d noSuchHost) Dial(_, address string) (net.Conn, error) {
+	d.tries.Add(1)
+	return nil, &net.DNSError{Err: "no such host", Name: address, IsNotFound: true}
 }
 
 // patience is how long eventually waits. A passing test never needs it, but with every CPU taken, 20 s were too few.

@@ -145,13 +145,44 @@ func TestIntegrationSignInStore(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT sum(total) FROM signin_days").Scan(&total); err != nil || total != 7 {
 		t.Fatal(total, err)
 	}
-	if err := Maintain(ctx, pool, now.Add(91*day)); err != nil {
+	exec("UPDATE signin_days SET day=day-91,first_at=first_at-interval '91 days',last_at=last_at-interval '91 days'")
+	if err := Maintain(ctx, pool, now); err != nil {
 		t.Fatal(err)
 	}
 	// People's days go by count, see package whose. Those of computers and refused names go by age.
 	var people, others int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FILTER (WHERE kind='person'), count(*) FILTER (WHERE kind<>'person') FROM signin_days").Scan(&people, &others); err != nil || people == 0 || others != 0 {
 		t.Fatal(people, others, err)
+	}
+}
+
+// If the clock jumps ahead, nobody's sign-ins are old because of it. Once the date is right, those of computers go by age, and those of
+// people don't.
+func TestIntegrationSignInsAndAClockThatJumps(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := t.Context()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := db.Owner(t).Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO organizations(org_id,name) VALUES('acme','Example');
+ INSERT INTO signin_servers(org_id,server_id,name,key_hash) VALUES('acme','one','One','one');
+ INSERT INTO signin_days(org_id,server_id,mac,kind,identity_key,policy,day,first_at,last_at,total,number,ticks,account,nas,nas_address,port,authentication,provider)
+ SELECT 'acme','one','02:00:5e:00:53:01',kind,kind,'',(now() AT TIME ZONE 'UTC')::date-120,now()-interval '120 days',now()-interval '120 days',1,1,1,kind,'','','','','' FROM unnest('{person,computer,hint}'::text[]) kind`)
+	for _, c := range []struct{ what, clock, want string }{
+		{"while there's doubt", `UPDATE clock_state SET trusted=(now() AT TIME ZONE 'UTC')::date-120,last=(now() AT TIME ZONE 'UTC')::date,watched=1,skipped=119,person=true`, "computer hint person"},
+		{"once the date is right", `SELECT clock_right((now() AT TIME ZONE 'UTC')::date)`, "person"},
+	} {
+		exec(c.clock)
+		if err := Maintain(ctx, db.App, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		var left string
+		if err := db.App.QueryRow(ctx, "SELECT coalesce(string_agg(kind,' ' ORDER BY kind),'') FROM signin_days").Scan(&left); err != nil || left != c.want {
+			t.Errorf("%s, there's %q, want %q: %v", c.what, left, c.want, err)
+		}
 	}
 }
 
@@ -280,7 +311,10 @@ func TestIntegrationSignInLimits(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM signin_waiting),(SELECT count(*) FROM signin_days)").Scan(&waiting, &stored); err != nil || waiting != 20000 || stored != 1 {
 		t.Fatal(waiting, stored, err)
 	}
-	if err := Maintain(ctx, pool, now.Add(25*time.Hour)); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE signin_waiting SET expires=expires-interval '25 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Maintain(ctx, pool, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM signin_waiting").Scan(&waiting); err != nil || waiting != 0 {

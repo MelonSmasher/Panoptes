@@ -33,6 +33,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/api/ownresolver"
 	"github.com/melonsmasher/panoptes/internal/api/signon"
 	"github.com/melonsmasher/panoptes/internal/blob"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/identity"
@@ -135,6 +136,8 @@ type Config struct {
 	// Tests have their own clock, and hashes that take less work.
 	now    func() time.Time
 	argon2 argonParams
+	// trusted is inventory.Trusted, and trustedAtFirst inventory.TrustedAtFirst, unless a test says that its own clock can be trusted.
+	trusted, trustedAtFirst func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// lookUp asks this server's own DNS server for the names of an address.
 	lookUp func(ctx context.Context, ip netip.Addr) ([]string, error)
 }
@@ -206,6 +209,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.argon2 == (argonParams{}) {
 		cfg.argon2 = strong
+	}
+	if cfg.trusted == nil {
+		cfg.trusted = inventory.Trusted
+	}
+	if cfg.trustedAtFirst == nil {
+		cfg.trustedAtFirst = inventory.TrustedAtFirst
 	}
 	if cfg.Index == "" {
 		cfg.Index = indexer.Alias

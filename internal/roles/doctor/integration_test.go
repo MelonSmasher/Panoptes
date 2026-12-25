@@ -106,6 +106,16 @@ func TestIntegrationExamine(t *testing.T) {
 		t.Errorf("it's about an eye or a channel that was removed:\n%s", out)
 	}
 
+	// The clock has jumped, or nothing was running for a year. Nobody else has looked at it yet.
+	if _, err := d.Owner(t).Exec(t.Context(), `UPDATE clock_state SET trusted = trusted - 400, last = last - 400`); err != nil {
+		t.Fatal(err)
+	}
+	n, out = examine(t, env)
+	want(n, out, 9, "WARNING  clock", "but the last day without doubt was", "Somebody has to say that the date in UTC is right", "/app clock --today")
+	if _, err := d.Owner(t).Exec(t.Context(), `UPDATE clock_state SET trusted = trusted + 400, last = last + 400`); err != nil {
+		t.Fatal(err)
+	}
+
 	nc, err := nats.Connect(srv.ClientURL())
 	if err != nil {
 		t.Fatal(err)
@@ -162,6 +172,32 @@ func TestIntegrationExamine(t *testing.T) {
 	env["PANOPTES_DB_URL"] = "postgres://nobody@127.0.0.1:1/none"
 	n, out = examine(t, env)
 	want(n, out, 3, "PROBLEM  database", "PROBLEM  NATS", "there's no connection to it", "disk")
+}
+
+// The guard notes down that it looks for each organization, and there's none before somebody has set Panoptes up.
+func TestIntegrationGuardBeforeSetup(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	says := func() Finding {
+		t.Helper()
+		found := guard(t.Context(), &patient{pool: d.App, now: time.Now()})
+		if len(found) != 1 {
+			t.Fatalf("it finds %v", found)
+		}
+		return found[0]
+	}
+	if _, err := d.NATSAuth(t).Exec(t.Context(), `SELECT bus_is_guarded()`); err != nil {
+		t.Fatal(err)
+	}
+	if f := says(); f.Level != Good || !strings.Contains(f.Says, "once Panoptes is set up") {
+		t.Errorf("without an organization: %v", f)
+	}
+	if _, err := d.App.Exec(t.Context(), `INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`); err != nil {
+		t.Fatal(err)
+	}
+	if f := says(); f.Level != Warning {
+		t.Errorf("with an organization, and nobody has looked: %v", f)
+	}
 }
 
 // Only those that are on have a line.

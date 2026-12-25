@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { DeviceName } from "../../../parts/DeviceName";
-import { dayWords } from "../../../parts/dates";
+import { dayWords, utcDayWords } from "../../../parts/dates";
+import { Form } from "../../../parts/Form";
+import { TextField } from "../../../parts/fields";
 import { Section } from "../../../parts/Section";
 import { counted } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { partQuery, useSettingsApi } from "../data/source";
-import type { DeletionForecast, OldDevices as Old } from "../data/types";
+import type { DeletionForecast, DoubtedClock, OldDevices as Old } from "../data/types";
 import "./old.css";
 
 /** What would be deleted if devices didn't stay for good. Nothing can be turned on here: people see first what it would mean. */
@@ -19,7 +21,12 @@ export function OldDevices() {
         <p role="status">Checking how old the devices are…</p>
       ) : error ? (
         <ErrorNotice error={error} onRetry={() => void refetch()} />
-      ) : data && (data.devices === 0 ? <Notice title="There are no devices yet" /> : <Outlook of={data} />)}
+      ) : data && (
+        <>
+          {data.clock && <Doubt clock={data.clock} />}
+          {data.devices === 0 ? <Notice title="There are no devices yet" /> : <Outlook of={data} />}
+        </>
+      )}
     </Section>
   );
 }
@@ -48,6 +55,40 @@ function Outlook({ of }: { of: Old }) {
         Today shows one run, which checks up to 500 devices, oldest first. Each is checked again before deletion. Later estimates cover multiple runs. This goes by the devices that aren't here now, as if none of them came back. Those that are here can leave too, and then it's more. Time in which an eye was broken doesn't count, so it can also take longer.
       </p>
     </>
+  );
+}
+
+/** The server's date seems to have jumped, or nobody has watched it for long enough yet. */
+function Doubt({ clock: { day, trusted, days, person } }: { clock: DoubtedClock }) {
+  const api = useSettingsApi();
+  const queries = useQueryClient();
+  const today = utcDayWords(new Date(`${day}T00:00Z`), new Date(0)); // with the year, which matters here
+  const until = trusted ? `Until that's settled, history is only deleted if it was too old by ${utcDayWords(new Date(`${trusted}T00:00Z`), new Date(0))}, the last day without doubt.` : "Until that's settled, no history is deleted.";
+  if (!person) {
+    return (
+      <p className="old__clock">
+        <strong>Panoptes isn't sure of the date yet.</strong> Its server says it's {today} in UTC. {until} That takes {counted(days, "more day")} on which Panoptes is running.
+      </p>
+    );
+  }
+  return (
+    <section className="old__clock" aria-labelledby="clock">
+      <h2 id="clock">What's today's date?</h2>
+      <p>This server's clock may have jumped, or Panoptes was off for long. {until}</p>
+      <p>
+        <strong>With a wrong date, history that's still wanted would be deleted, and that can't be undone.</strong>
+      </p>
+      <Form
+        action="Confirm the date"
+        busyAction="Confirming it…"
+        submit={async (fields) => {
+          await api.confirmClock(fields("today"));
+          await queries.invalidateQueries({ queryKey: partQuery(api, "oldDevices").queryKey });
+        }}
+      >
+        <TextField label="Today's date" name="today" type="date" required hint="Look at a phone or another clock, not at this page." />
+      </Form>
+    </section>
   );
 }
 

@@ -17,6 +17,7 @@ import (
 
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 )
 
 // lookLab is a lab whose clock the test turns, in minutes since noon. The eye's whole run of the day was at noon.
@@ -29,6 +30,7 @@ type lookLab struct {
 func newLookLab(t *testing.T) *lookLab {
 	t.Helper()
 	y := &lookLab{lab: newLab(t)}
+	y.configs.Trusted = func(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil } // the database knows nothing of this clock
 	y.exec(t, `UPDATE management_networks SET asks = true`)
 	y.round()
 	y.writes(``)

@@ -7,12 +7,22 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
 // Maintain runs even when no server is sending. Keep transactions small enough
 // for a server to continue reporting while a backlog drains.
 func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	now = now.UTC()
+	if _, err := inventory.LookAtClock(ctx, pool); err != nil {
+		return err
+	}
+	// What's still good goes by now, and what's old enough to be deleted doesn't.
+	trusted, err := inventory.Trusted(ctx, pool, now)
+	if err != nil {
+		return err
+	}
 	if _, err := pool.Exec(ctx, "SELECT public.rotate_signin_receipts()"); err != nil {
 		return err
 	}
@@ -20,11 +30,11 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		table, expired string
 		cut            any
 	}{
-		{"signin_waiting", "expires<=$1", now},
-		// People's days go by count: see package whose. So whatever this goes by, now or a clock that can be trusted, that condition stays:
-		// without it, all that people signed in with more than 90 days ago is gone.
-		{"signin_days", "last_at<$1 AND kind<>'person'", now.Add(-90 * day)},
-		{"signin_gaps", "until_at<$1", now.Add(-90 * day)},
+		{"signin_waiting", "expires<=$1", trusted},
+		// People's days go by count: see package whose. Whatever this goes by, that condition stays: without it, all that people signed in
+		// with more than 90 days ago is gone.
+		{"signin_days", "last_at<$1 AND kind<>'person'", trusted.Add(-90 * day)},
+		{"signin_gaps", "until_at<$1", trusted.Add(-90 * day)},
 		{"signin_posts", "posted<=$1", now.Add(-time.Minute)},
 	} {
 		// Only the fixed identifiers and predicates above are interpolated.

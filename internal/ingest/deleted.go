@@ -17,11 +17,16 @@ import (
 
 // The observation stream has no maximum age. After a prolonged outage a
 // deletion can outlive the keyed hashes. Reject only evidence old enough
-// to predate both the admission window and an actual deletion.
+// to predate both the admission window and an actual deletion. If the clock
+// jumps ahead, everything seems that old, so it goes by the trusted time.
 const lateReadings = longestWait + 24*time.Hour
 
 func (e *evidence) tooOld(at time.Time) bool {
-	if e.lastDeletion != nil && at.Before(e.lastDeletion.Add(clockTolerance)) && at.Before(e.batch.Now.Add(-lateReadings)) {
+	now := e.batch.Now
+	if e.trusted.Before(now) {
+		now = e.trusted
+	}
+	if e.lastDeletion != nil && at.Before(e.lastDeletion.Add(clockTolerance)) && at.Before(now.Add(-lateReadings)) {
 		e.ignore("too_old_after_deletion")
 		return true
 	}
@@ -31,7 +36,7 @@ func (e *evidence) tooOld(at time.Time) bool {
 // lookForDeletions finds out whether there's anything to look out for. Nearly always there isn't, and then only deletedSince
 // asks the database again.
 func (e *evidence) lookForDeletions(ctx context.Context, tx pgx.Tx) error {
-	if err := tx.QueryRow(ctx, `SELECT max(deleted_at),coalesce(max(deleted_at)>now()-interval '11 days',false) FROM deleted_devices WHERE org_id=$1`, string(e.batch.Org)).Scan(&e.lastDeletion, &e.deletions); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT max(deleted_at),coalesce(max(deleted_at)>trusted_now()-interval '11 days',false),trusted_now() FROM deleted_devices WHERE org_id=$1`, string(e.batch.Org)).Scan(&e.lastDeletion, &e.deletions, &e.trusted); err != nil {
 		return fmt.Errorf("ingest: looking for deleted devices: %w", err)
 	}
 	return nil

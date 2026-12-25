@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -187,7 +186,8 @@ type knownFact interface {
 	GetKey() string
 }
 
-// of returns the name of the logo for a device, or nothing. Only what's certain gets one: a logo can't say "probably".
+// of returns the name of the logo for a device, or nothing. What's certain comes first. If that has none, it's the maker's or the system's
+// that it probably is: a logo can't say "probably", but the words next to it do.
 //
 // Search hits carry no provenance. Even a maker and model that agree may come
 // from the same announcement, so prefer the system's own logo when available.
@@ -195,31 +195,38 @@ func (l *logos) of(maker, _, system knownFact) string {
 	if l == nil || len(l.names) == 0 {
 		return ""
 	}
-	sure := func(k knownFact) bool { return k.GetValue() != "" && !k.GetProbably() }
-	var names []string
-	add := func(name string) {
-		if name != "" && !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
+	known := func(k knownFact) bool { return k.GetValue() != "" }
+	sure := func(k knownFact) bool { return known(k) && !k.GetProbably() }
 	by := ""
-	if sure(maker) {
+	if known(maker) {
 		// A maker's name mustn't pick a system's logo, except Apple, whose logo is both its own and its family's.
 		if name := logoName(maker.GetValue()); classify.SystemName(name) == "" || name == "apple" {
 			by = name
 		}
 	}
-	if sure(system) {
-		add(system.GetKey())
-	}
-	add(by)
-	if sure(system) && !classify.IsProductLine(system.GetKey()) {
-		for _, k := range classify.SystemsAbove(system.GetKey()) {
-			add(k)
+	above := func() []string {
+		if classify.IsProductLine(system.GetKey()) {
+			return nil
 		}
+		return classify.SystemsAbove(system.GetKey())
+	}
+	var names []string
+	if sure(system) {
+		names = append(names, system.GetKey())
+	}
+	if sure(maker) {
+		names = append(names, by)
+	}
+	if sure(system) {
+		names = append(names, above()...)
+	}
+	// Who made it is told by its MAC address, mostly, and the system by less than that.
+	names = append(names, by)
+	if known(system) {
+		names = append(append(names, system.GetKey()), above()...)
 	}
 	for _, name := range names {
-		if l.names[name] {
+		if name != "" && l.names[name] {
 			return name
 		}
 	}

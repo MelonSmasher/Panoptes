@@ -62,6 +62,9 @@ func MaintainPartitions(ctx context.Context, q db.Querier, r Retention) error {
 	if r.History == 0 {
 		r.History = DefaultHistoryKept
 	}
+	if _, err := LookAtClock(ctx, q); err != nil {
+		return err
+	}
 	var errs []error
 	for _, t := range tables {
 		// Each on its own, so that one that's busy doesn't hold up the others.
@@ -70,4 +73,15 @@ func MaintainPartitions(ctx context.Context, q db.Querier, r Retention) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// MaintainPartitionsOf does the same for one table of somebody else's, by the month. keep is a time.Duration, or what Postgres takes for an interval.
+func MaintainPartitionsOf(ctx context.Context, q db.Querier, table string, keep any) error {
+	if _, err := LookAtClock(ctx, q); err != nil {
+		return err
+	}
+	if _, err := q.Exec(ctx, "SELECT maintain_partitions($1, 'month', $2::interval)", table, keep); err != nil {
+		return fmt.Errorf("inventory: the partitions of %s: %w", table, err)
+	}
+	return nil
 }

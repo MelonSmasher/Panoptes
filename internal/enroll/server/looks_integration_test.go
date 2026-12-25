@@ -88,3 +88,48 @@ func TestIntegrationLooksAreHandedOut(t *testing.T) {
 		t.Errorf("%d more configs were written, and the eye hasn't said anything", more-n)
 	}
 }
+
+// The clock jumps ahead by 20 days, a moment after an exclusion has ended, and after an address was asked as often as it may be. Neither is
+// long ago because of it. In an installation's first days, a day is still over after a day.
+func TestIntegrationWhoIsAskedOutlastsAClockThatJumps(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	eye, err := enrollWith(t, dial(t, i), newKeys(t).request(t, i.Token(t, server.TokenRequest{SiteID: "hq"}), "East"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i.SetAPI(false) // it would do the same at the same time
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := i.DB.Owner(t).Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'gear', 'home', '192.0.2.0/24', 'hq', true)`)
+	exec(`INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'gear', $1)`, eye.GetEyeId())
+	for _, test := range []struct {
+		what, clock  string
+		ended, asked int
+	}{
+		{"while there's doubt", `UPDATE clock_state SET trusted = (now() AT TIME ZONE 'UTC')::date - 20, last = (now() AT TIME ZONE 'UTC')::date, watched = 1, skipped = 19, person = false`, 1, 1},
+		{"after a jump in the first days", `UPDATE clock_state SET trusted = NULL, last = (now() AT TIME ZONE 'UTC')::date, watched = 2, skipped = 19, person = false`, 1, 1},
+		{"in the first days", `UPDATE clock_state SET trusted = NULL, last = (now() AT TIME ZONE 'UTC')::date, watched = 2, skipped = 0, person = false`, 0, 0},
+		{"once the date is right", `SELECT clock_right((now() AT TIME ZONE 'UTC')::date)`, 0, 0},
+	} {
+		exec(`DELETE FROM exclusions_ended`)
+		exec(`DELETE FROM engine_asked`)
+		exec(`INSERT INTO exclusions_ended (org_id, exclusion_id, eye_id, cidr, ended_at, config_version) VALUES ('acme', 'x', $1, '192.0.2.7/32', now() - interval '20 days', 1)`, eye.GetEyeId())
+		exec(`INSERT INTO engine_asked (org_id, management_network_id, eye_id, ip, look_id, asked_at) VALUES ('acme', 'gear', $1, '192.0.2.7', 'l', now() - interval '20 days')`, eye.GetEyeId())
+		exec(test.clock)
+		if err := server.AskAtOnce(t.Context(), i.Configs, i.DB.App); err != nil {
+			t.Fatal(err)
+		}
+		var ended, asked int
+		if err := i.DB.App.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM exclusions_ended), (SELECT count(*) FROM engine_asked)`).Scan(&ended, &asked); err != nil {
+			t.Fatal(err)
+		}
+		if ended != test.ended || asked != test.asked {
+			t.Errorf("%s, %d ended exclusions and %d questions are known, want %d and %d", test.what, ended, asked, test.ended, test.asked)
+		}
+	}
+}

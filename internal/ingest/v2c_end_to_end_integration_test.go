@@ -66,7 +66,7 @@ func (l *oldLab) stands(ip, name string, number int) {
 	l.t.Helper()
 	l.plugs(ip, name, number, "", "", ip)
 	l.exec(l.t, `DELETE FROM eye_neighbors`)
-	l.exec(l.t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', $1, '1', $1, '{bridge}', ARRAY[$2::inet], now(), now())`, name, ip)
+	l.exec(l.t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', $1, '1', $3, $1, '{bridge}', ARRAY[$2::inet], now(), now())`, name, ip, macOfLab(number))
 	l.exec(l.t, `UPDATE bindings SET closed_at = now(), close_reason = 'absent', relevant_until = now() WHERE ip = $1 AND closed_at IS NULL`, ip)
 	l.exec(l.t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen, site_id) VALUES ('acme', $1, 1, 'mac', 'active', now(), false, now(), now(), now(), 'hq') ON CONFLICT DO NOTHING`, name)
 	l.exec(l.t, `INSERT INTO device_macs (org_id, mac, address_space_id, device_id, vendor) VALUES ('acme', $1, '', $2, '') ON CONFLICT DO NOTHING`, macOfLab(number), name)
@@ -246,7 +246,7 @@ func TestIntegrationOldGearByItself(t *testing.T) {
 	// Its management port has an address too, and the two list each other's.
 	l.plugs("192.0.2.40", "attic", 1, "", "", "192.0.2.40", "192.0.2.41")
 	l.plugs("192.0.2.41", "attic", 1, "", "", "192.0.2.40", "192.0.2.41")
-	l.exec(t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', 'mgmt', '1', 'attic', '{bridge}', '{192.0.2.41}', now(), now())`)
+	l.exec(t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', 'mgmt', '1', '00:00:5e:00:11:77', 'attic', '{bridge}', '{192.0.2.41}', now(), now())`)
 	l.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen, site_id) VALUES ('acme', 'mgmt', 1, 'mac', 'active', now(), false, now(), now(), now(), 'hq')`)
 	l.exec(t, `INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval) VALUES ('acme', 'mgmt', 'lan', '192.0.2.41', '00:00:5e:00:11:77', 'mgmt', 1, now(), now(), now(), '30 minutes')`)
 	l.exec(t, `INSERT INTO device_types (org_id, device_id, type, network_type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', 'mgmt', '', '', 0, '', '[]', 1, now())`)
@@ -270,7 +270,7 @@ func TestIntegrationOneSwitchLookedAtTwice(t *testing.T) {
 			l.writesConfig()
 			for n, at := range []string{one, other} {
 				id := fmt.Sprintf("seen-%d", n)
-				l.exec(t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', $1, '1', 'attic', '{bridge}', ARRAY[$2::inet], now(), now())`, id, at)
+				l.exec(t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', $1, '1', $3, 'attic', '{bridge}', ARRAY[$2::inet], now(), now())`, id, at, fmt.Sprintf("00:00:5e:00:11:%02d", n+1))
 				l.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen, site_id) VALUES ('acme', $1, 1, 'mac', 'active', now(), false, now(), now(), now(), 'hq')`, id)
 				l.exec(t, `INSERT INTO device_macs (org_id, mac, address_space_id, device_id, vendor) VALUES ('acme', $1, '', $2, '')`, fmt.Sprintf("00:00:5e:00:11:%02d", n+1), id)
 				l.exec(t, `INSERT INTO device_types (org_id, device_id, type, network_type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', $1, '', '', 0, '', '[]', 1, now())`, id)
@@ -306,5 +306,41 @@ func (l *oldLab) sendsByItself() {
 		Cidr: "192.0.2.0/24", AddressSpaceId: "lan", SiteId: "hq", LoginIds: []string{"old"}, EyeIds: []string{"east"}, ReadV2CByItself: true,
 	}})); err != nil {
 		l.t.Fatal(err)
+	}
+}
+
+// A switch gets another address, and all that's known of it is that an eye hears its MAC address there, of which ingest makes no device. It's
+// looked at there, its hardware says which one it is, and it goes on under its record, with its history.
+func TestIntegrationOldGearMoves(t *testing.T) {
+	t.Parallel()
+	l := newOldLab(t)
+	l.writesConfig()
+	l.stands("192.0.2.40", "attic", 1)
+	l.sendsByItself()
+	l.tend()
+	l.reads()
+	l.tend()
+	l.reads()
+	l.is("it's read", "attic 192.0.2.40 attic there")
+	ids := l.query(t, `SELECT infrastructure_device_id AS a, device_id AS b FROM infrastructure_devices`)
+
+	delete(l.agents, "192.0.2.40")
+	l.plugs("192.0.2.60", "attic", 1, "", "", "192.0.2.60")
+	l.exec(t, `DELETE FROM eye_neighbors`)
+	l.exec(t, `UPDATE bindings SET closed_at = now(), close_reason = 'absent', relevant_until = now() WHERE closed_at IS NULL`)
+	l.exec(t, `UPDATE infrastructure_state SET answered_at = now() - interval '2 hours'`)
+	l.exec(t, `UPDATE infrastructure_hardware SET first_at = now() - interval '3 hours', last_at = now() - interval '2 hours'`)
+	l.exec(t, `UPDATE collection_coverage SET last_ok = false, last_error = 'timeout: nobody', last_started_at = now() WHERE target_kind = 'device'`)
+	l.exec(t, `INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT org_id, infrastructure_device_id, now()::date, now() FROM infrastructure_devices`)
+	l.hears("192.0.2.60", 1)
+	l.want(t, "who has the new address, by ingest", `SELECT count(*) AS a FROM bindings WHERE ip = '192.0.2.60'`, "0")
+	l.tend()
+	l.reads()
+	l.tend()
+	l.reads()
+	l.is("it's found where it is", "attic 192.0.2.60 attic there")
+	l.want(t, "it's still the same", `SELECT infrastructure_device_id AS a, device_id AS b FROM infrastructure_devices`, ids...)
+	if got := l.page(); got != "attic with 3 ports of 11" {
+		t.Errorf("its page says: %s", got)
 	}
 }

@@ -71,6 +71,7 @@ var rowsOfChanges = map[string]string{
 	"UserService/SetUserRole":                               `user.role_changed user acme-member "acme-member" {"role": ["member", "viewer"]}`,
 	"SettingsService/AddOwnedNetwork":                       `owned_network.added owned_network 203.0.113.0/24 "203.0.113.0/24" {}`,
 	"SettingsService/AddMacConvention":                      `mac_convention.added mac_convention 02:00:5e:10 "02:00:5e:10" {}`,
+	"SettingsService/ConfirmClock":                          "nobody  from : clock.confirmed clock {today} \"{today}\" {}\nclock.confirmed clock {today} \"{today}\" {}",
 	"SettingsService/RemoveMacConvention":                   `mac_convention.removed mac_convention 02:00:5e:20 "02:00:5e:20" {}`,
 	"AddressService/ReserveAddresses":                       `address.reserved address * "10.0.0.200 to 10.0.0.203" {}`,
 	"AddressService/CancelReservation":                      `address.reservation_canceled address {reservation} "10.0.0.210" {}`,
@@ -155,7 +156,7 @@ var rowsOfChanges = map[string]string{
 
 var (
 	anID   = regexp.MustCompile(`\b[0-9A-Z]{26}\b`)
-	aTime  = regexp.MustCompile(`20\d\d-\d\d-\d\dT[0-9:]+Z`)
+	aTime  = regexp.MustCompile(`(?:20\d\d-\d\d-\d\d|\{today\})T[0-9:]+Z`)
 	repeat = []string{"Update", "Set", "Track", "Allow"} // what these change is as they say after the first time already
 )
 
@@ -182,7 +183,7 @@ func TestIntegrationEveryChangeIsLogged(t *testing.T) {
 			}
 			var want []string
 			if again == 0 {
-				want = []string{rowsOfChanges[name]}
+				want = strings.Split(rowsOfChanges[name], "\n") // the clock is everybody's, so the other organization has a row, too
 			}
 			got := s.entries()
 			for i := range got {
@@ -208,6 +209,7 @@ var inTheLog = []string{
 	"SetWhoseRequest.person", "MarkPolicyRequest.policy",
 	"ManagementNetworkSettings.cidr",
 	"AddMacConventionRequest.prefix", "RemoveMacConventionRequest.prefix", // hexadecimal digits
+	"ConfirmClockRequest.day", // a date
 	"AddOwnedNetworkRequest.cidr", "RemoveOwnedNetworkRequest.cidr", "DismissRangeOfferRequest.cidr", "RestoreRangeOfferRequest.cidr", "AlertRuleSettings.name", "ChannelSettings.name", "CreateAddressSpaceRequest.name", "UpdateAddressSpaceRequest.name",
 	"CreateExclusionRequest.cidr", "UpdateExclusionRequest.cidr", "CreateLookupKeyRequest.name", "CreateSiteRequest.name", "UpdateSiteRequest.name", "CreateUserRequest.username",
 	"AddWifiNameRequest.name", "RemoveWifiNameRequest.name", "CreateWorkerRequest.name", "UpdateWorkerRequest.name", "UpdateEyeRequest.name", "UpdateDeviceRequest.name", "UpdateDeviceRequest.type", "UpdateDeviceRequest.maker", "UpdateDeviceRequest.model", "UpdateDeviceRequest.system", "UpdateDeviceRequest.Tags.tags", "TagRuleSettings.tag", "UpdateDevicesRequest.add_tag", "UpdateDevicesRequest.remove_tag", "SavedSearchSettings.name",

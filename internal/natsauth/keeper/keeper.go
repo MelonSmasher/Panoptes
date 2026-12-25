@@ -132,11 +132,24 @@ func (k *Keeper) Options() ([]nats.Option, error) {
 		return nil, err
 	}
 	log := k.cfg.Log
+	// Why the last attempt to connect failed. It's only logged once in a row.
+	var last atomic.Value
+	last.Store("")
+	connected := func(nc *nats.Conn) {
+		last.Store("")
+		k.reconnected.Store(true)
+		log.Info("connected to the system account", "server", nc.ConnectedServerName())
+	}
 	return append(login,
 		nats.Name("panoptes nats-auth"),
 		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1), nats.IgnoreAuthErrorAbort(), nats.ReconnectBufSize(-1),
-		nats.ConnectHandler(func(*nats.Conn) { k.reconnected.Store(true) }),
-		nats.ReconnectHandler(func(*nats.Conn) { k.reconnected.Store(true) }),
+		nats.ConnectHandler(connected),
+		nats.ReconnectHandler(connected),
+		nats.ReconnectErrHandler(func(_ *nats.Conn, err error) {
+			if err != nil && last.Swap(err.Error()) != err.Error() {
+				log.Warn("can't connect to the system account, so nobody looks for floods, and the NATS server doesn't hear of revoked keys; still trying", "error", err)
+			}
+		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			if err != nil {
 				log.Warn("disconnected from the system account", "error", err)

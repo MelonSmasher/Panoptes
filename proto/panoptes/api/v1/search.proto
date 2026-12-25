@@ -353,7 +353,7 @@ message Hit {
   HitFact maker = 29;
   HitFact model = 30;
   HitFact system = 31;
-  // The name of a logo for it, at /api/v1/logos/. Empty if there's none, or if nothing about it is certain enough.
+  // The name of a logo for it, at /api/v1/logos/. Empty if there's none. It can be of what the device probably is: the words say that.
   string logo = 32;
   // Set if nobody is looking for it, as in Device.not_watched: then it only counts as active because nobody would notice
   // that it's gone. Only Search sets it.

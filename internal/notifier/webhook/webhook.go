@@ -188,6 +188,8 @@ type Event struct {
 	//	                  fastest_bytes_per_day, if something grows; eyes that sent a lot. Or
 	//	                  state: disk_freed; holds; total_bytes; free_bytes. Or state: restored, after
 	//	                  a restore, to show that this channel works; backup_from. Or state:
+	//	                  clock_doubted, if somebody has to say whether the server's date is right;
+	//	                  day; trusted_day, the last one without doubt; free_bytes. Or state:
 	//	                  channel_failing, if nothing gets through another channel; channel
 	//	network_gear      state: gear_question, if somebody has to know or to say something about the
 	//	                  switches, routers and access points of a management network; network;

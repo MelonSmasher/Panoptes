@@ -36,6 +36,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
@@ -48,6 +49,8 @@ type Config struct {
 	Alarm float32
 	// Now is the clock. Default time.Now.
 	Now func() time.Time
+	// trusted is inventory.TrustedAtFirst, unless a simulation says that its own time can be trusted.
+	trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// Turn is how much software is compared with CVEs before it's another device's turn, in pairs of a service
 	// and a CVE. Default 10,000. That takes a few seconds, and most devices need a hundredth of it.
 	Turn int
@@ -72,6 +75,9 @@ func NewEngine(pool *pgxpool.Pool, cfg Config, log *slog.Logger) *Engine {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.trusted == nil {
+		cfg.trusted = inventory.TrustedAtFirst
 	}
 	if cfg.Turn <= 0 {
 		cfg.Turn = 10_000

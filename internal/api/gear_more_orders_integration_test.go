@@ -684,15 +684,15 @@ func TestIntegrationWhatIsOpenStaysMarked(t *testing.T) {
 		after time.Duration
 		open  bool
 	}{{6 * 24 * time.Hour, true}, {8 * 24 * time.Hour, false}} {
-		n := &gearNetwork{now: y.clock.now().Add(test.after), tries: map[netip.Addr][]gearTry{{}: {{state: "unclear", signed: true, looksLike: &apiv1.Named{}, ended: ptr(y.clock.now())}}}}
+		n := &gearNetwork{trusted: y.clock.now().Add(test.after), tries: map[netip.Addr][]gearTry{{}: {{state: "unclear", signed: true, looksLike: &apiv1.Named{}, ended: ptr(y.clock.now())}}}}
 		if is := n.isOpen(netip.Addr{}); is != test.open {
 			t.Errorf("after %s, the address is marked: %t", test.after, is)
 		}
 	}
 	unclear := gearTry{state: "unclear", signed: true, looksLike: &apiv1.Named{}, made: y.clock.now()}
 	for what, n := range map[string]*gearNetwork{
-		"somebody else has turned the login down there since": {now: y.clock.now(), tries: map[netip.Addr][]gearTry{{}: {{state: "refused", made: y.clock.now().Add(time.Hour)}, unclear}}},
-		"a person has said to leave it alone":                 {now: y.clock.now(), tries: map[netip.Addr][]gearTry{{}: {unclear}}, choices: map[string]gearChoice{"x": {wanted: "leave", at: y.clock.now().Add(time.Hour)}}},
+		"somebody else has turned the login down there since": {trusted: y.clock.now(), tries: map[netip.Addr][]gearTry{{}: {{state: "refused", made: y.clock.now().Add(time.Hour)}, unclear}}},
+		"a person has said to leave it alone":                 {trusted: y.clock.now(), tries: map[netip.Addr][]gearTry{{}: {unclear}}, choices: map[string]gearChoice{"x": {wanted: "leave", at: y.clock.now().Add(time.Hour)}}},
 	} {
 		if n.isOpen(netip.Addr{}) {
 			t.Errorf("%s, and the address is still marked", what)

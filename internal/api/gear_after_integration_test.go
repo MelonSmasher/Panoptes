@@ -292,7 +292,7 @@ func TestIntegrationWhatEndsAMark(t *testing.T) {
 		"left alone at another address":            {since: "silent", choices: leaves("00:00:5e:00:01:01")},
 		"another device is left alone at that one": {since: "silent", choices: leaves("00:00:5e:00:02:01"), open: true},
 	} {
-		n := &gearNetwork{now: at.Add(2 * time.Hour), choices: test.choices, tries: map[netip.Addr][]gearTry{ip: {{state: test.since, signed: test.signed, made: at.Add(time.Minute)}, unclear}}}
+		n := &gearNetwork{trusted: at.Add(2 * time.Hour), choices: test.choices, tries: map[netip.Addr][]gearTry{ip: {{state: test.since, signed: test.signed, made: at.Add(time.Minute)}, unclear}}}
 		if is := n.isOpen(ip); is != test.open {
 			t.Errorf("%s: the address is marked: %t", what, is)
 		}

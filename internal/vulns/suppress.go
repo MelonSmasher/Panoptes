@@ -163,15 +163,19 @@ func suppressedOn(ctx context.Context, q db.Querier, org identity.OrgID, device 
 }
 
 // Expire ends the suppressions that have run out, and returns how many. It also forgets how much work devices
-// were, once that doesn't count any more.
+// were, once that doesn't count any more. If the clock jumps ahead, nothing has run out: nobody would suppress all of them again.
 func (e *Engine) Expire(ctx context.Context) (int, error) {
 	n := 0
-	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+	now, err := e.cfg.trusted(ctx, e.pool, e.cfg.Now())
+	if err != nil {
+		return 0, err
+	}
+	err = pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
 		n = 0
-		if _, err := tx.Exec(ctx, `DELETE FROM vuln_spent WHERE until < $1`, e.cfg.Now()); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_spent WHERE until < $1`, now); err != nil {
 			return fmt.Errorf("vulns: forgetting how much work devices were: %w", err)
 		}
-		rows, _ := tx.Query(ctx, `UPDATE vuln_suppressions SET ended_at = expires_at WHERE ended_at IS NULL AND expires_at <= $1 RETURNING org_id, device_id, cve_id`, e.cfg.Now())
+		rows, _ := tx.Query(ctx, `UPDATE vuln_suppressions SET ended_at = expires_at WHERE ended_at IS NULL AND expires_at <= $1 RETURNING org_id, device_id, cve_id`, now)
 		devices, cves := map[string][]string{}, map[string][]string{}
 		var org, device, cve string
 		if _, err := pgx.ForEachRow(rows, []any{&org, &device, &cve}, func() error {

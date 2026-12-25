@@ -41,13 +41,20 @@ type Count struct {
 // It reads all that's stored each time, instead of keeping a list of what's new. So whatever has changed (a merge, a split, a policy,
 // the time) needs no thought.
 func Run(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.Time) (c Count, err error) {
+	return run(ctx, pool, org, now, inventory.Trusted)
+}
+
+// clock is inventory.Trusted, unless a simulation says that its own time can be trusted.
+type clock func(context.Context, db.Querier, time.Time) (time.Time, error)
+
+func run(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.Time, trusted clock) (c Count, err error) {
 	now = now.UTC()
 	lock, err := alone(ctx, pool, org)
 	if err != nil {
 		return c, err
 	}
 	defer lock.Release(ctx)
-	if err := see(ctx, pool, org, now); err != nil {
+	if err := see(ctx, pool, org, now, trusted); err != nil {
 		return c, err
 	}
 	rows, _ := pool.Query(ctx, `
@@ -131,7 +138,7 @@ func alone(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID) (*db.Loc
 // see writes down who and what has signed in where since the last run, and once a day it throws away the days that are too many.
 //
 // Both are about facts: whatever is still there can be gone through again, and comes to the same.
-func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.Time) error {
+func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.Time, trusted clock) error {
 	last := time.Unix(0, 0) // when the days were last thrown away
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var seen time.Time
@@ -156,6 +163,11 @@ func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.T
 	if err != nil || now.Sub(last) < pruned && !last.After(now) {
 		return err
 	}
+	// If the clock jumps ahead, everybody seems to be too far behind whoever signs in next.
+	until, err := trusted(ctx, pool, now)
+	if err != nil {
+		return err
+	}
 	// By itself, since what's above holds on to the servers' rows until it's written, and the import has to wait for those. And in
 	// portions, so that nobody has to wait for long who signs in on one of them meanwhile.
 	for after := ""; ; {
@@ -165,7 +177,7 @@ func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.T
 			return fmt.Errorf("whose: listing the MAC addresses that somebody signed in on: %w", err)
 		}
 		if len(macs) > 0 {
-			if err := prune(ctx, pool, org, now, macs); err != nil {
+			if err := prune(ctx, pool, org, until, macs); err != nil {
 				return err
 			}
 			after = macs[len(macs)-1]
@@ -214,10 +226,9 @@ func note(ctx context.Context, q db.Querier, which string, args ...any) error {
 }
 
 // prune throws away the days of each account that are beyond the last ones that count, and those of accounts that are too far behind.
-// Who's left out counts nowhere, so nobody is too far behind them. Dates beyond now + ahead are left out too, so a sign-in from when
-// the clock was years ahead never makes everybody else look 400 days behind (when the clock's change meets this one, pass the trusted
-// time here instead of now). It only looks at those of whom that can be: nobody has more days than there are between their first and their last one.
-func prune(ctx context.Context, q db.Querier, org identity.OrgID, now time.Time, macs []string) error {
+// Who's left out counts nowhere, so nobody is too far behind them. Dates beyond until + ahead are left out too, so a sign-in from when
+// the clock was years ahead never makes everybody else look 400 days behind. until is the trusted time. It only looks at those of whom that can be: nobody has more days than there are between their first and their last one.
+func prune(ctx context.Context, q db.Querier, org identity.OrgID, until time.Time, macs []string) error {
 	if _, err := q.Exec(ctx, `
 		WITH newest AS (SELECT s.mac, max(s.last_at) AS at FROM signin_seen s WHERE s.org_id = $1 AND s.kind = 'person' AND s.mac = ANY ($5::text[]::macaddr[])
 			AND s.last_at <= $4
@@ -234,7 +245,7 @@ func prune(ctx context.Context, q db.Querier, org identity.OrgID, now time.Time,
 		held AS MATERIALIZED (SELECT s.server_id, s.mac, s.identity_key FROM signin_seen s
 			WHERE s.org_id = $1 AND s.kind = 'person' AND s.whole AND (s.server_id, s.mac, s.identity_key) IN (SELECT server_id, mac, identity_key FROM gone) ORDER BY s.server_id, s.mac, s.identity_key FOR UPDATE)
 		UPDATE signin_seen s SET whole = false FROM held g
-		WHERE s.org_id = $1 AND s.server_id = g.server_id AND s.mac = g.mac AND s.kind = 'person' AND s.identity_key = g.identity_key AND s.whole`, org, Behind, Kept, now.Add(ahead), macs); err != nil {
+		WHERE s.org_id = $1 AND s.server_id = g.server_id AND s.mac = g.mac AND s.kind = 'person' AND s.identity_key = g.identity_key AND s.whole`, org, Behind, Kept, until.Add(ahead), macs); err != nil {
 		return fmt.Errorf("whose: throwing away the days that are too many: %w", err)
 	}
 	return nil

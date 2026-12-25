@@ -327,6 +327,10 @@ func TestIntegrationDeletionWindow(t *testing.T) {
 		t.Fatal("deletion predates the message")
 	}
 	e.lastDeletion = &now
+	if e.trusted = now.AddDate(-1, 0, 0); e.tooOld(at) {
+		t.Fatal("the clock is a year ahead, and that's taken for the time")
+	}
+	e.trusted = now
 	if !e.tooOld(at) || e.ignored["too_old_after_deletion"] != 1 || e.tooOld(now.Add(-lateReadings)) {
 		t.Fatal("wrong cutoff or count")
 	}

@@ -135,6 +135,9 @@ include:
   - eye.yaml
   - enrichment.yaml
 
+# Services find each other by name. When Compose makes a network anew under containers that stay, because
+# its settings have changed, it connects them without the names that it had given them, aliases too. A
+# hostname stays. So each service has its name as its hostname as well.
 networks:
   # Postgres. Nothing here can reach the outside, and with isolated gateways not even the host
   # has an address on it. That keeps it away from the eye, which shares the host's network.

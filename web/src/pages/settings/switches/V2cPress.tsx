@@ -213,18 +213,18 @@ function Row({ one }: { one: Candidate }) {
   // Nothing else says what it is, so when it turned up can help.
   const unknown = one.marks.every((m) => m === "in_network") && firstSeen;
   return (
-    <span className="found">
-      <span className="found__name"><Untrusted text={calledGear(one)} name={name !== ""} /></span>
-      <span className="found__at mono">
+    <span className="press-line">
+      <span className="press-line__name"><Untrusted text={calledGear(one)} name={name !== ""} /></span>
+      <span className="press-line__at mono">
         {name && <span>{visible(v2c.address)}</span>}
         {v2c.mac && <span>{visible(v2c.mac)}</span>}
       </span>
-      <span className="found__what">
+      <span className="press-line__what">
         <Untrusted text={[capital(kind), maker || "maker not known"].filter(Boolean).join(", ")} />
         {unknown && <>, here since {dayWords(unknown)}</>}
       </span>
       {(notes.length > 0 || (record && why)) && (
-        <span className="found__why">
+        <span className="press-line__why">
           {notes.map((n) => `${n}. `)}
           {record && <Sentence text={why} />}
         </span>

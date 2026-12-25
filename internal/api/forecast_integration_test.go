@@ -112,3 +112,40 @@ func TestIntegrationForecastOneRun(t *testing.T) {
 		t.Fatalf("after a note and a new sighting: %v", today)
 	}
 }
+
+// Somebody who has looked at the date can say that it's right, if there's doubt about it.
+func TestIntegrationConfirmTheClock(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	f := newFixtureOn(t, d.App)
+	f.networks()
+	client := apiv1connect.NewSettingsServiceClient(f.as("acme-admin"), f.web.URL)
+	clock := func() *apiv1.ForecastDeletionResponse_DoubtedClock {
+		return call(t, client.ForecastDeletion, &apiv1.ForecastDeletionRequest{}).GetClock()
+	}
+	if c := clock(); c != nil {
+		t.Errorf("there's no doubt, and it says %v", c)
+	}
+	if _, err := d.Owner(t).Exec(t.Context(), `UPDATE clock_state SET trusted = '2020-01-05', last = '2020-01-05'`); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`SELECT observe_clock()`)
+	today := time.Now().UTC()
+	if c := clock(); c.GetDay() != today.Format(time.DateOnly) || c.GetTrusted() != "2020-01-05" || c.GetDays() != 0 || !c.GetPerson() {
+		t.Errorf("after a jump of years, it says %v", c)
+	}
+	refused(t, "the date of two days ago", client.ConfirmClock, &apiv1.ConfirmClockRequest{Day: today.AddDate(0, 0, -2).Format(time.DateOnly)}, connect.CodeFailedPrecondition, "this server has "+today.Format(time.DateOnly))
+	if c := clock(); !c.GetPerson() {
+		t.Errorf("somebody has said another date, and that has settled it: %v", c)
+	}
+	refused(t, "no date", client.ConfirmClock, &apiv1.ConfirmClockRequest{Day: "today"}, connect.CodeInvalidArgument, "isn't a date")
+	refused(t, "a member", apiv1connect.NewSettingsServiceClient(f.as("acme-member"), f.web.URL).ConfirmClock, &apiv1.ConfirmClockRequest{Day: today.Format(time.DateOnly)}, connect.CodePermissionDenied, "administrator")
+	call(t, client.ConfirmClock, &apiv1.ConfirmClockRequest{Day: today.Format(time.DateOnly)})
+	if c := clock(); c != nil {
+		t.Errorf("somebody has confirmed it, and it says %v", c)
+	}
+	var logs string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(org_id || ' ' || actor_kind || ' ' || actor_id, ', ' ORDER BY org_id) FROM audit_log WHERE action = 'clock.confirmed'`).Scan(&logs); err != nil || logs != "acme user acme-admin, other nobody " {
+		t.Errorf("in the logs of changes, there's %q (%v)", logs, err)
+	}
+}

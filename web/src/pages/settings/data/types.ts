@@ -107,6 +107,9 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   addOwned(cidr: string, note: string): Promise<OwnedNetwork>;
   removeOwned(cidr: string): Promise<void>;
 
+  /** Says that the server has the right date. */
+  confirmClock(day: string): Promise<void>;
+
   /** Says that MAC addresses that begin like this are given out here, and that no phone made them up. */
   addMacBlock(prefix: string, note: string): Promise<MacBlock>;
   removeMacBlock(prefix: string): Promise<void>;
@@ -534,6 +537,18 @@ export interface OldDevices {
   /** All that there are, with the hidden ones. */
   devices: number;
   forecasts: DeletionForecast[];
+  /** Set if there's doubt about the server's date. Days are in UTC, such as 2026-12-24. */
+  clock?: DoubtedClock;
+}
+
+export interface DoubtedClock {
+  day: string;
+  /** The last day without doubt. Without one, there was none yet. */
+  trusted?: string;
+  /** On how many more days Panoptes has to be running. */
+  days: number;
+  /** Days aren't enough: somebody has to say that the date is right. */
+  person: boolean;
 }
 
 /** It goes by the devices that aren't here now, as if none of them came back. */

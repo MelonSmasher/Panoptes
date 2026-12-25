@@ -59,6 +59,7 @@ case "$*" in
 	grep -hqxF -- "${5//_/ }" names/*:* || exit 1
 	cat created
 	;;
+"inspect --format '{{.State.StartedAt}}' "*) echo "'2026-01-02T03:04:05.678901234Z'" ;;
 "inspect --format {{.Created}} c1") cat created ;;
 "inspect --format {{.Image}} c1") tr ' ' _ <runs/panoptes:dev ;;
 "inspect --format {{.Image}} "*) for c in runs/*; do echo "$(tr ' ' _ <"$c") $registry/${c#runs/}"; done ;;
@@ -69,6 +70,7 @@ case "$*" in
 "run "*" backup-key") echo AGE-SECRET-KEY-PQ-1FAKE ;;
 "run "*" seal" | "run "*" unseal") cat ;;
 *" cp nats-auth:"*) echo "the bus's keys" ;;
+*" psql "*"FROM bus_guard"*) echo t ;;
 *" pg_dumpall "* | *" pg_dump "* | *" psql "* | *" stop vulndata") echo 1 ;;
 *" up --detach --wait")
 	for name in panoptes panoptes-worker; do

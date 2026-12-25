@@ -359,7 +359,7 @@ var Stores = append([]Store{
 	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts"),
 	apart("how old devices are deleted", "device_stores", "deletion_settings"),
 	apart("on which days anybody was watching", "watched_days", "network_watches"),
-	apart("how Panoptes itself is", "backups", "restores", "bus_attempts", "bus_guard", "bus_suspensions", "disk_alarms", "goose_db_version", "rules_since"),
+	apart("how Panoptes itself is", "backups", "clock_state", "clock_gaps", "restores", "bus_attempts", "bus_guard", "bus_suspensions", "disk_alarms", "goose_db_version", "rules_since"),
 )...)
 
 func concat(lists ...[]Store) (out []Store) {

@@ -11,6 +11,7 @@ services:
       migrate: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
     # Whoever has its keys is anybody on the message bus. So it has no way out: neither to the internet nor to the networks of this host.
+    hostname: nats-auth
     networks: [data, bus]
     user: "65532:65532"
     read_only: true

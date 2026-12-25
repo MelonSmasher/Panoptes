@@ -167,6 +167,36 @@ probe() { # probe NETWORK SERVICE PORT, from a container in that network
 	docker run --rm --network "$1" --label "com.docker.compose.project=$project" "$nats_image" \
 		nc -z -w 2 "$address" "$3"
 }
+# reach [WHEN]: every service finds each one that its settings name, by that name and from its own networks.
+reach() {
+	local service container names lost asked=0 services
+	services=$(compose config --services | paste -sd '|')
+	while read -r service container; do
+		[[ $(docker inspect -f '{{.State.Running}}' "$container") == true ]] || continue
+		mapfile -t names < <(
+			docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" | while IFS='=' read -r _ value; do
+				secret=$work/secrets/${value#/run/secrets/}
+				if [[ $value == /run/secrets/* && -f $secret ]]; then cat "$secret"; else echo "$value"; fi
+			done | tr '/@,' '\n' | grep -xE "($services)(:[0-9]+)?" | sort -u
+		)
+		((${#names[@]})) || continue
+		asked=$((asked + ${#names[@]}))
+		# shellcheck disable=SC2016 # it's for the shell in there
+		lost=$(docker run --rm --network "container:$container" --label "com.docker.compose.project=$project" "$nats_image" sh -c '
+			for name; do
+				case $name in
+				*:*) nc -z -w 2 "${name%:*}" "${name#*:}" ;;
+				*) getent hosts "$name" ;;
+				esac >/dev/null 2>&1 || echo "$name"
+			done' - "${names[@]}")
+		[[ -z $lost ]] || fail "$service can't reach ${lost//$'\n'/, }${1:+ $1}"
+	done < <(containers)
+	((asked >= 5)) || fail "the settings only name $asked services"
+}
+
+step "checking that the services find each other"
+reach
+
 databases="postgres:5432"
 $search && databases="postgres:5432 opensearch:9200"
 for database in $databases; do
@@ -236,6 +266,27 @@ compose down
 compose up --detach --wait --wait-timeout 300
 after="$(cluster) $(account)"
 [[ $before == [0-9]*" A"* && $before == "$after" ]] || fail "the volumes had '$before', and now '$after'"
+
+# anew NETWORK...: has Compose make these anew under the same containers, as when somebody changes their settings.
+anew() {
+	local before
+	before=$(containers | sort)
+	{
+		echo "networks:"
+		printf '  %s: {labels: {anew: "yes"}}\n' "$@"
+	} >"$work/anew.yaml"
+	compose --file "$work/anew.yaml" up --detach --wait --wait-timeout 300
+	[[ $(docker network inspect -f '{{index .Labels "anew"}}' "${project}_$1") == yes ]] || fail "the network $1 is still the same"
+	[[ $(containers | sort) == "$before" ]] || fail "the containers are new too, so this shows nothing"
+	reach "after Compose has made these networks anew: $*"
+}
+
+step "making the network of the message bus anew"
+anew bus # without it, everything but nats-auth works, and says that it's healthy
+
+step "making the other networks anew"
+mapfile -t others < <(compose config --networks | grep -vx bus)
+anew "${others[@]}"
 
 step "stopping"
 clean_stop

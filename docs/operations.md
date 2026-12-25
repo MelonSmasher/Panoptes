@@ -41,7 +41,7 @@ name things that are still on their way, such as `search` and `NATS guard`. Then
 | `disk` | How full the disks with the database, NATS, the search index and screenshots are, how soon they'll be full, and what grows fastest | See [Disk](#disk). |
 | `NATS` | Whether the message bus answers | Eyes keep what they find until it's back. |
 | `NATS accounts` | Whether the NATS server keeps eyes and workers apart | Use the version of NATS that `deploy/compose/nats.yaml` names. With another one, a stolen eye may be able to stop the others. |
-| `NATS guard` | Whether somebody looks for floods on the message bus | Look at the log of `nats-auth`. See [below](#when-an-eye-or-a-worker-is-shut-out). |
+| `NATS guard` | Whether somebody looks for floods on the message bus. Before Panoptes is set up, there's no telling. | Look at the log of `nats-auth`. See [below](#when-an-eye-or-a-worker-is-shut-out). |
 | `queue OBS` | What eyes have sent, for the role `ingest` | After an outage, a long queue is normal, as long as it gets shorter. |
 | `queue IDX` | Devices whose entry in search is out of date. Without search, there's no such line. | The same |
 | `queue EVT` | Events, for alerts | The same. They wait for 7 days. If the role `notifier` is away for longer than that, nobody is alerted to what's older: those events are only in the web UI then, under Monitor, Events. |
@@ -287,8 +287,9 @@ docker compose -f deploy/compose/compose.yaml restart panoptes
 
 The log says how many it read, and why it left one out.
 
-A logo takes the symbol's place only if Panoptes is certain, so nothing that says "probably" has one. The system's comes
-first, then the maker's, and then that of the family that the system belongs to, such as `linux` for Debian.
+The system's comes first, then the maker's, and then that of the family that the system belongs to, such as `linux` for
+Debian. If nothing that's certain has one, a device gets the logo of who probably made it, or of what it probably runs. The words
+next to it say "probably" then.
 
 ## Disk
 
@@ -349,6 +350,28 @@ Panoptes cleans up by itself:
 `panoptes old-devices` says which devices nobody has seen for so long that they could be deleted, and how many
 rows of which table that would be: `docker compose -f deploy/compose/compose.yaml exec panoptes /app old-devices`.
 With `--in 4380h`, it says what it would be in half a year. It only counts, and deletes nothing.
+
+**What's old is judged by the last day without doubt about the clock.** If the host's clock jumps ahead, years can seem to be over. So
+Panoptes looks at the date each day. If days are missing, or the date goes back, that day stays where it is for now:
+
+| | Until when |
+|---|---|
+| More than 2 days are missing within 30, as after a while without Panoptes | until it has been running on 8 days again |
+| More than 60 are missing, or it's a day before that one | until somebody says that the date is right |
+| It's new, or was upgraded to the version that brought this | until it has been running on 8 days. Nothing old is deleted before. If it doesn't seem to have been running lately, somebody has to say that the date is right |
+
+**If it takes somebody, you get a message** through every channel, and another one each week, with how much room there is on the disk. An
+administrator can say it under Settings, Old devices, too. It asks for today's date: look at a phone or another clock. The other dates are in UTC, which can be a day before or after yours.
+
+So a clock that's up to 60 days ahead has to be set right within those 8 days. If somebody confirms a wrong date, history that's still wanted is
+deleted. This applies to history, evidence, what eyes and switches have reported, sign-ins, and old devices that are hidden or deleted. **Alerts, the numbers of the trends and records of scans go
+by the host's clock.**
+
+`docker compose -f deploy/compose/compose.yaml exec panoptes /app clock` says what date the database has, and by which one it judges. The doctor's line `clock`
+does too, with what's missing. With `--today 2026-12-24`, you confirm the date. Look it up on something else than this host. If the host has another one, nothing is confirmed.
+
+A version from before this doesn't look at the clock. If you go back to one with `upgrade.sh --back` and keep the data, **nothing old is deleted
+while it runs**, and the disk fills up. Fewer days in `PANOPTES_HISTORY_KEPT` don't help then. Going on to the newer version does.
 
 **You're told before it's full.** Panoptes measures its disks every hour. It writes to the event log,
 and to the channels that also hear of silent eyes:

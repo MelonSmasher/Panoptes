@@ -237,6 +237,9 @@ export function serverApi(transport: Transport): t.SettingsApi {
       await settings.removeOwnedNetwork({ cidr });
     },
     addMacBlock: async (prefix, note) => macBlock(needed((await settings.addMacConvention({ prefix, note })).macConvention)),
+    async confirmClock(day) {
+      await settings.confirmClock({ day });
+    },
     async removeMacBlock(prefix) {
       await settings.removeMacConvention({ prefix });
     },
@@ -246,9 +249,10 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     visitors: async (signal) => (await settings.listVisitorNetworks({}, { signal })).networks.map(visitorNetwork),
     async oldDevices(signal) {
-      const { byAge, byHand, keptDays, randomizedDays, devices, forecasts } = await settings.forecastDeletion({}, { signal });
+      const { byAge, byHand, keptDays, randomizedDays, devices, forecasts, clock } = await settings.forecastDeletion({}, { signal });
       return {
         byAge, byHand, keptDays, randomizedDays, devices: Number(devices),
+        clock: clock && { day: clock.day, trusted: clock.trusted || undefined, days: clock.days, person: clock.person },
         forecasts: forecasts.map(({ at, goes, first, kept, alerted }) => ({ at: date(at), goes: Number(goes), first: first.map(named), kept: Number(kept), alerted: Number(alerted) })),
       };
     },

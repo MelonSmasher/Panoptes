@@ -62,15 +62,15 @@
 }
 
 @media (min-width: 43.76rem) {
-  .v2c .press__list--dense .found {
+  .v2c .press__list--dense .press-line {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.6fr);
   }
 
-  .v2c .press__list--dense .found__at > :first-child {
+  .v2c .press__list--dense .press-line__at > :first-child {
     flex: 0 0 7.5rem;
   }
 
-  .v2c .press__list--dense .found__why {
+  .v2c .press__list--dense .press-line__why {
     grid-area: 2 / 2 / auto / 4;
   }
 }

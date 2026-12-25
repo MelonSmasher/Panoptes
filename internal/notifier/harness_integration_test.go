@@ -185,6 +185,8 @@ func (w *world) notifier(t testing.TB, o *outside) *Notifier {
 	}
 	n, err := New(dbtest.AppOf(w.pool), &nats.Conn{}, guard, Config{
 		PublicURL: "https://panoptes.example.com/", Keys: w.keys, Now: w.clock, Poll: 5 * time.Millisecond, Tick: 5 * time.Millisecond, StormAlerts: 100,
+		// The world's time is simulated, and the database knows nothing of it. See TestIntegrationOutagesWaitForTheClock.
+		trusted: func(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil },
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)

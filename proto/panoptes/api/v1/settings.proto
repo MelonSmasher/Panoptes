@@ -85,6 +85,9 @@ service SettingsService {
   // ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
   // and there's no call that turns it on.
   rpc ForecastDeletion(ForecastDeletionRequest) returns (ForecastDeletionResponse);
+  // ConfirmClock says that the date which the database has is right. Until there's no doubt about that, history isn't deleted because it
+  // seems to be old. It fails with FAILED_PRECONDITION if the database has another date by now.
+  rpc ConfirmClock(ConfirmClockRequest) returns (ConfirmClockResponse);
 
   // ListVisitorNetworks lists the networks that are marked as being for visitors, with how many of them there are.
   rpc ListVisitorNetworks(ListVisitorNetworksRequest) returns (ListVisitorNetworksResponse);
@@ -896,6 +899,13 @@ message RemoveOwnedNetworkRequest {
 
 message RemoveOwnedNetworkResponse {}
 
+message ConfirmClockRequest {
+  // The date that somebody has read off another clock, wherever they are, such as 2026-12-24.
+  string day = 1;
+}
+
+message ConfirmClockResponse {}
+
 message ForecastDeletionRequest {}
 
 message ForecastDeletionResponse {
@@ -909,6 +919,21 @@ message ForecastDeletionResponse {
   uint64 devices = 5;
   // Now, in half a year and in two years, in this order.
   repeated Forecast forecasts = 6;
+  // 7 to 13 are another branch's.
+  // Set if there's doubt about the date that the database has.
+  DoubtedClock clock = 14;
+
+  // DoubtedClock is one that seems to have jumped, or that nobody has watched for long enough yet.
+  message DoubtedClock {
+    // The date that the database has, in UTC, such as 2026-12-24.
+    string day = 1;
+    // The last day without doubt. History is judged by that. Empty: there was none yet, and none is deleted.
+    string trusted = 2;
+    // On how many more days Panoptes has to be running. 0: that isn't what's missing.
+    uint32 days = 3;
+    // Days aren't enough: somebody has to say that the date is right. See ConfirmClock.
+    bool person = 4;
+  }
 
   // Forecast goes by the devices that aren't here now, as if none of them came back. Those that are here could leave
   // too, and nobody can say which.

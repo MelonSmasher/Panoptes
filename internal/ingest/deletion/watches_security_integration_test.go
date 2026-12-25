@@ -147,3 +147,36 @@ func TestIntegrationFinishedRestoreRefusesAgain(t *testing.T) {
 		t.Errorf("after restore finished (replayed_at set): got %q, want %q", why, NotBefore)
 	}
 }
+
+// A day on which somebody was watching lets a device be deleted later. So a clock that jumps by a year makes none, whoever was watching. In a
+// new installation, the first day counts already.
+func TestIntegrationAClockThatJumpsWatchesNothing(t *testing.T) {
+	t.Parallel()
+	f := watchGateway(t)
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES ('acme', 'gateway', 'lan', '192.0.2.1', 1, 24)`)
+	f.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'watcher', 'hq', 'Watcher', 'lan')`)
+	f.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES ('acme', 'watched', 'hq', 'lan', 'watcher', 'attached', '203.0.113.0/24', 'eno1')`)
+	for n, test := range []struct {
+		what, clock string
+		want        int
+	}{
+		{"in the first days", `UPDATE clock_state SET trusted = NULL, last = (now() AT TIME ZONE 'UTC')::date, watched = 1, skipped = 0, person = false`, 3},
+		{"after a jump in the first days", `UPDATE clock_state SET trusted = NULL, last = (now() AT TIME ZONE 'UTC')::date, watched = 1, skipped = 364, person = true`, 0},
+		{"after a jump by a year", `UPDATE clock_state SET trusted = (now() AT TIME ZONE 'UTC')::date - 365, last = (now() AT TIME ZONE 'UTC')::date, watched = 1, skipped = 364, person = true`, 0},
+		{"once the date is right", `SELECT clock_right((now() AT TIME ZONE 'UTC')::date)`, 3},
+	} {
+		f.super(test.clock)
+		f.super(`DELETE FROM network_watches`)
+		at := time.Now().Add(-time.Duration(n+1) * time.Second)
+		f.exec(`INSERT INTO router_polls VALUES ('acme', 'gateway', '', $1)`, at)
+		f.exec(`INSERT INTO forwarding_polls (org_id, infrastructure_device_id, polled_at, received_at) VALUES ('acme', 'gateway', $1, $1)`, at)
+		f.exec(`INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES ('acme', $2, 'watched', 'lan', '203.0.113.0/24', $1, $1)`, at, test.what)
+		var got int
+		if err := f.app.QueryRow(t.Context(), `SELECT count(*) FROM network_watches WHERE org_id = 'acme'`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != test.want {
+			t.Errorf("%s, %d watches count, want %d", test.what, got, test.want)
+		}
+	}
+}

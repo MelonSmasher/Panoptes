@@ -197,14 +197,19 @@ func (s *switches) noticeSilence(ctx context.Context, freshness time.Duration) e
 
 // tidySwitches deletes what has stopped to matter to where anyone is.
 func (i *Ingest) tidySwitches(ctx context.Context, org string, now time.Time) error {
+	now, err := i.cfg.trusted(ctx, i.pool, now)
+	if err != nil {
+		return err
+	}
+	// A reading can have a time that's yet to come, from when the clock was ahead.
 	for _, q := range []struct {
 		what, sql string
 		args      []any
 	}{
 		{"forwarding entries", `DELETE FROM forwarding_runs r USING (SELECT infrastructure_device_id, context, max(polled_at) AS newest FROM forwarding_polls WHERE org_id = $1 GROUP BY 1, 2) p
-			WHERE r.org_id = $1 AND r.infrastructure_device_id = p.infrastructure_device_id AND r.context = p.context AND r.last_at < p.newest - $2::interval`, []any{org, runsKept}},
+			WHERE r.org_id = $1 AND r.infrastructure_device_id = p.infrastructure_device_id AND r.context = p.context AND r.last_at < least(p.newest, $3) - $2::interval`, []any{org, runsKept, now}},
 		{"readings", `DELETE FROM forwarding_polls r USING (SELECT infrastructure_device_id, context, max(polled_at) AS newest FROM forwarding_polls WHERE org_id = $1 GROUP BY 1, 2) p
-			WHERE r.org_id = $1 AND r.infrastructure_device_id = p.infrastructure_device_id AND r.context = p.context AND r.polled_at < p.newest - $2::interval`, []any{org, runsKept}},
+			WHERE r.org_id = $1 AND r.infrastructure_device_id = p.infrastructure_device_id AND r.context = p.context AND r.polled_at < least(p.newest, $3) - $2::interval`, []any{org, runsKept, now}},
 		{"readings of routers", `DELETE FROM router_polls p WHERE org_id = $1 AND polled_at < $2 AND EXISTS (SELECT 1 FROM router_polls n WHERE n.org_id = $1
 			AND n.infrastructure_device_id = p.infrastructure_device_id AND n.context = p.context AND n.polled_at > p.polled_at)`, []any{org, now.Add(-inventory.EvidenceKept)}},
 		{"router entries", `DELETE FROM router_listings WHERE org_id = $1 AND end_at < $2`, []any{org, now.Add(-inventory.EvidenceKept)}},

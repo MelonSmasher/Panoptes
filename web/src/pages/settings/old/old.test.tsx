@@ -1,8 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { fakeAuth } from "../../../test/render";
 import { createSampleSettings } from "../data/sample";
+import type { DoubtedClock } from "../data/types";
 import { renderSettings } from "../testing";
 
 const then = async (when: string) => (await screen.findByRole("heading", { name: new RegExp(`^${when}`) })).closest("li")!;
@@ -82,4 +84,37 @@ test("does not show an earlier forecast when a fresh check fails", async () => {
   await app.go("/settings/old-devices");
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Today" })).toBeNull();
+});
+
+test("asks for the date if the clock has jumped, and doesn't say what the server has", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const said: string[] = [];
+  let clock: DoubtedClock | undefined = { day: "2036-12-24", trusted: "2026-12-24", days: 0, person: true };
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), clock }), confirmClock: async (day) => {
+          said.push(day);
+          if (day !== "2036-12-24") throw new ConnectError("you say that it's 2026-12-25, and this server has 2036-12-24", Code.FailedPrecondition);
+          clock = undefined;
+        } } });
+  const asks = (await screen.findByRole("heading", { name: "What's today's date?" })).closest("section")!;
+  expect(asks.textContent).toContain("history is only deleted if it was too old by December 24, 2026, the last day without doubt.");
+  expect(asks.textContent).toContain("can't be undone");
+  expect(asks.textContent).not.toContain("2036"); // or somebody types that
+  const date = within(asks).getByLabelText<HTMLInputElement>(/Today's date/);
+  expect(date.value).toBe("");
+  await user.type(date, "2026-12-25");
+  await user.click(within(asks).getByRole("button", { name: "Confirm the date" }));
+  expect((await within(asks).findByRole("alert")).textContent).toMatch(/2026-12-25.*2036-12-24/);
+  await user.clear(date);
+  await user.type(date, "2036-12-24");
+  await user.click(within(asks).getByRole("button", { name: "Confirm the date" }));
+  await waitFor(() => expect(screen.queryByText("What's today's date?")).toBeNull());
+  expect(said).toEqual(["2026-12-25", "2036-12-24"]);
+});
+
+test("only says what's missing while it takes some days", async () => {
+  const sample = createSampleSettings();
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), clock: { day: "2026-12-24", days: 5, person: false } }) } });
+  expect((await screen.findByText("Panoptes isn't sure of the date yet.")).closest("p")!.textContent).toContain("Until that's settled, no history is deleted. That takes 5 more days on which Panoptes is running.");
+  expect(screen.queryByRole("button", { name: "Confirm the date" })).toBeNull();
 });

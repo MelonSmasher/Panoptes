@@ -749,7 +749,7 @@ export interface HitFacts {
   model?: Pick<Fact, "value" | "several" | "probably">;
   system?: Pick<System, "value" | "several" | "probably" | "key" | "version" | "product">;
   virtual?: Pick<Virtual, "value" | "several" | "probably" | "key" | "onProbably">;
-  /** The address of a logo for it, from the folder of whoever runs Panoptes. The server only gives one for what's certain. */
+  /** The address of a logo for it, from the folder of whoever runs Panoptes. It can be of what the device probably is. */
   logo?: string;
 }
 

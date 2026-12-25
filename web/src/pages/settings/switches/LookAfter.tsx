@@ -220,11 +220,11 @@ function Hand({ care, done }: { care: Care & { taken: Named[] }; done(outcomes: 
                         setLeft(next);
                       }}
                     />
-                    <span className="found">
-                      <span className="found__name"><Untrusted text={one.settings.name} name /></span>
-                      <span className="found__at mono">{visible(one.settings.address)}</span>
-                      <span className="found__what">In <span className="mono">{visible(cidrOf(network))}</span></span>
-                      {why && <span className="found__why"><Sentence text={why} /></span>}
+                    <span className="press-line">
+                      <span className="press-line__name"><Untrusted text={one.settings.name} name /></span>
+                      <span className="press-line__at mono">{visible(one.settings.address)}</span>
+                      <span className="press-line__what">In <span className="mono">{visible(cidrOf(network))}</span></span>
+                      {why && <span className="press-line__why"><Sentence text={why} /></span>}
                     </span>
                   </label>
                 </li>
@@ -426,10 +426,10 @@ function Fixed({ title, of }: { title: string; of: Care["cannot"] }) {
       <ul className="press__list press__list--fixed">
         {of.map(({ one, why }) => (
           <li key={one.id}>
-            <span className="found">
-              <span className="found__name"><Untrusted text={one.settings.name} name /></span>
-              <span className="found__at mono">{visible(one.settings.address)}</span>
-              <span className="found__what"><Sentence text={why} /></span>
+            <span className="press-line">
+              <span className="press-line__name"><Untrusted text={one.settings.name} name /></span>
+              <span className="press-line__at mono">{visible(one.settings.address)}</span>
+              <span className="press-line__what"><Sentence text={why} /></span>
             </span>
           </li>
         ))}

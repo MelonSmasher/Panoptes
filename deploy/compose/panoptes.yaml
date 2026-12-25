@@ -47,6 +47,7 @@ services:
       migrate: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       nats: {condition: service_healthy}
+    hostname: panoptes
     networks: [data, search, central]
     ports:
       # The web UI and its API.

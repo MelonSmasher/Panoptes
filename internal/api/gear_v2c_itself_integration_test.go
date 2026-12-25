@@ -38,8 +38,8 @@ func (p *itself) there(x, mac, typ string, says bool) string {
 	p.exec(`UPDATE bindings SET mac = $1 WHERE ip = $2`, mac, ip)
 	p.exec(`INSERT INTO device_types (org_id, device_id, type, network_type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', $1, $2, $2, 0.85, 'r', '[]', 1, $3)`, id, typ, noon)
 	if says {
-		p.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen)
-			VALUES ('acme', 'east', 'eno2', 'lldp', $1, '1', $1, '{bridge}', ARRAY[$2::inet], $3, $3)`, id, ip, p.clock.now().Add(-time.Hour))
+		p.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen)
+			VALUES ('acme', 'east', 'eno2', 'lldp', $1, '1', $4, $1, '{bridge}', ARRAY[$2::inet], $3, $3)`, id, ip, p.clock.now().Add(-time.Hour), mac)
 	}
 	return ip
 }
@@ -312,4 +312,28 @@ func TestIntegrationAWrongCommunityString(t *testing.T) {
 	p.exec(`UPDATE snmp_logins SET entered_at = $1`, p.clock.now())
 	// Those that nobody has asked before come first.
 	p.is("somebody has entered another one", append(slices.Clone(first[:nobodyAnswers-2]), "10.0.0.21", "10.0.0.22")...)
+}
+
+// A switch is gone, its announcement is still remembered, and a laptop that nobody can tell anything about has its address. It gets nothing, and
+// the list says why. Once the switch is back, it's read without anybody saying so. A switch that announces itself by the MAC address of its
+// chassis, and has another one where it's managed, doesn't wait at all.
+func TestIntegrationAnnouncedByWhoeverIsThere(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	at := p.there("61", unheard+"61", "", true)
+	p.exec(`UPDATE bindings SET mac = '00:03:93:00:53:61' WHERE ip = $1`, at)
+	p.there("62", cisco+"62", "", true)
+	p.exec(`UPDATE eye_neighbors SET mac = '00:00:0c:00:53:10' WHERE neighbor = 'there-62'`)
+	p.there("63", unheard+"63", "", true) // in the inventory, it's known by both
+	p.exec(`UPDATE eye_neighbors SET mac = '00:00:5e:00:53:63' WHERE neighbor = 'there-63'`)
+	p.exec(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id, vendor) VALUES ('acme', '00:00:5e:00:53:63', '', 'there-63', '')`)
+	p.save(true)
+	p.is("the switch is gone", "10.0.0.62", "10.0.0.63")
+	for _, g := range call(t, p.b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: p.network}).GetGear() {
+		if g.GetIpAddresses()[0] == at && (g.GetWhy() != somethingElse || g.GetHelp() == "") {
+			t.Errorf("of the laptop, the list says %v", g)
+		}
+	}
+	p.exec(`UPDATE bindings SET mac = $2 WHERE ip = $1`, at, unheard+"61")
+	p.is("it's back", at, "10.0.0.62", "10.0.0.63")
 }

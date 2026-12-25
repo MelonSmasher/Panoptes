@@ -53,3 +53,25 @@ test.each(pages)("%s brings the styles of all that it shows", (page) => {
   const missing = [...loaded].flatMap((file) => [...(file.endsWith(".tsx") ? usedIn(file) : [])].flatMap((name) => (styled.has(name) && !styled.get(name)!.some((f) => loaded.has(f)) ? [`${file} has ${name}, which is in ${styled.get(name)!.join(" and ")}`] : [])));
   expect(missing).toEqual([]);
 });
+
+// The other way around: styles stay once a page has been open. If another page means something else by the same name, that one looks
+// wrong from then on, and only for whoever came by there before.
+test("no two pages mean something of their own by the same name", () => {
+  const own = new Map<string, Set<string>>();
+  for (const [file, text] of files) {
+    if (!file.endsWith(".css")) continue;
+    for (const [, selectors] of text.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{}@;]+)\{/g)) {
+      for (const selector of selectors!.split(/,(?![^(]*\))/)) {
+        const [, name] = /^\s*\.([a-z][\w-]*)\s*$/.exec(selector) ?? [];
+        if (name) own.set(name, (own.get(name) ?? new Set()).add(file));
+      }
+    }
+  }
+  expect(own.size).toBeGreaterThan(200);
+  /** What's always there, and what's only there together. */
+  const together = (all: string[]) => {
+    const inPages = all.filter((file) => !always.has(file));
+    return inPages.length === 0 || new Set(all.map((file) => file.slice(0, file.lastIndexOf("/")))).size === 1;
+  };
+  expect([...own].filter(([, all]) => all.size > 1 && !together([...all])).map(([name, all]) => `${name}: ${[...all].join(" and ")}`)).toEqual([]);
+});

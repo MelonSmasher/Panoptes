@@ -475,6 +475,7 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       network.macBlocks.push(block);
       return { ...block };
     },
+    async confirmClock() {},
     async removeMacBlock(prefix) {
       const block = network.macBlocks.find((b) => b.prefix === prefix && !b.builtIn);
       if (!block) throw refuse("it isn't in the list any more", Code.NotFound);

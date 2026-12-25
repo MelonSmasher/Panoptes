@@ -26,6 +26,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/notifier/outbound"
 )
@@ -66,7 +67,8 @@ func newFixture(t *testing.T, edit ...func(*Config)) *fixture {
 func newFixtureOn(t *testing.T, pool *pgxpool.Pool, edit ...func(*Config)) *fixture {
 	t.Helper()
 	f := &fixture{t: t, pool: pool, clock: newClock(), log: &syncBuffer{}}
-	cfg := Config{Pool: f.pool, Log: slog.New(slog.NewTextHandler(f.log, nil)), now: f.clock.now, argon2: cheap, VNCPictures: true, CameraPictures: true, wrongAfter: time.Millisecond}
+	itself := func(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil } // the database knows nothing of this clock
+	cfg := Config{trusted: itself, trustedAtFirst: itself, Pool: f.pool, Log: slog.New(slog.NewTextHandler(f.log, nil)), now: f.clock.now, argon2: cheap, VNCPictures: true, CameraPictures: true, wrongAfter: time.Millisecond}
 	var err error
 	if cfg.Outbound, err = outbound.New(outbound.Config{}); err != nil {
 		t.Fatal(err)

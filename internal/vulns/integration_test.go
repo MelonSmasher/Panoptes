@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
@@ -52,7 +53,8 @@ func worldOn(t *testing.T, d *dbtest.DB) *world {
 	t.Helper()
 	w := &world{t: t, ctx: t.Context(), pool: d.Vulndata(t), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return w.now }
-	w.e = NewEngine(w.pool, Config{Now: clock}, slog.New(slog.DiscardHandler))
+	itself := func(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil } // the database knows nothing of this time
+	w.e = NewEngine(w.pool, Config{Now: clock, trusted: itself}, slog.New(slog.DiscardHandler))
 	w.c = catalog.New(w.pool, catalog.Config{Now: clock, Bulk: 3, Least: map[string]int{}})
 	w.exec(`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`)
 	w.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`)
@@ -2030,4 +2032,28 @@ func TestIntegrationSupportUsesTheSystemsOwnNumber(t *testing.T) {
 	w.want("the same rule", w.lines("SELECT product,cycles[1],probable FROM device_support_keys"), "cisco-ios-xe 17.9 true")
 	w.exec("UPDATE device_facts SET value='pfsense', built_on='freebsd', built_on_version='13.2-RELEASE' WHERE fact='os'")
 	w.want("an appliance's base", w.lines("SELECT product FROM device_support_keys"))
+}
+
+// If the clock jumps ahead by a year, everything that somebody has suppressed for a while seems to have run out. It hasn't.
+func TestIntegrationSuppressionsWaitForTheClock(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	w.e.cfg.Now, w.e.cfg.trusted = time.Now, inventory.TrustedAtFirst
+	w.device("d1")
+	w.exec(`INSERT INTO vuln_suppressions (org_id, suppression_id, device_id, cve_id, reason, note, created_by, created_at, expires_at) VALUES ('acme', 's1', 'd1', 'CVE-2024-0001', 'accepted', '', 'u1', now() - interval '200 days', now() - interval '20 days')`)
+	for _, c := range []struct {
+		what, sql string
+		want      int
+	}{
+		{"while there's doubt", `UPDATE clock_state SET trusted = trusted - 365, last = last - 365, watched = 1, skipped = 364, person = true`, 0},
+		{"once the date is right", `SELECT clock_right((now() AT TIME ZONE 'UTC')::date)`, 1},
+	} {
+		if _, err := d.Owner(t).Exec(w.ctx, c.sql); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := w.e.Expire(w.ctx); err != nil || n != c.want {
+			t.Errorf("%s, %d have run out (%v), want %d", c.what, n, err, c.want)
+		}
+	}
 }

@@ -85,7 +85,7 @@ func Examine(ctx context.Context, env *roles.Env, out io.Writer) (int, error) {
 
 	worst := 0
 	for _, check := range []func(context.Context, *patient) []Finding{
-		processes, database, disks, bus, aimed, guard, queues, search, certificates, eyes, directories, alerts, vulnerabilityData, backups,
+		processes, database, clock, disks, bus, aimed, guard, queues, search, certificates, eyes, directories, alerts, vulnerabilityData, backups,
 	} {
 		ctx, cancel := context.WithTimeout(ctx, checkFor)
 		found := check(ctx, &p)

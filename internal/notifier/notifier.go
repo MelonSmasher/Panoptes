@@ -29,6 +29,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
@@ -97,6 +98,9 @@ type Config struct {
 
 	// Now is the clock. Default time.Now.
 	Now func() time.Time
+
+	// trusted is inventory.Trusted, unless a simulation says that its own time can be trusted.
+	trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
 }
 
 func (c Config) withDefaults() Config {
@@ -125,6 +129,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.Now == nil {
 		c.Now = time.Now
+	}
+	if c.trusted == nil {
+		c.trusted = inventory.Trusted
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
 	return c
@@ -226,6 +233,9 @@ func (n *Notifier) keepTime(ctx context.Context) {
 		if err := n.tellOfRestores(ctx); err != nil && ctx.Err() == nil {
 			n.log.WarnContext(ctx, "couldn't tell of a restore", "error", err)
 		}
+		if err := n.tellOfClock(ctx); err != nil && ctx.Err() == nil {
+			n.log.WarnContext(ctx, "couldn't tell that nobody is sure of the date", "error", err)
+		}
 		if now := n.cfg.Now(); now.Sub(tidied) > time.Hour {
 			if err := n.tidy(ctx); err == nil {
 				tidied = now
@@ -259,7 +269,11 @@ func (n *Notifier) reseal(ctx context.Context) (done bool) {
 // still on its way stays. Outages of eyes go too, but they aren't alerts: others look back at them, so
 // how long they stay isn't up to the setting.
 func (n *Notifier) tidy(ctx context.Context) error {
-	if _, err := n.pool.Exec(ctx, `DELETE FROM eye_outages WHERE ended_at < $1`, n.cfg.Now().Add(-inventory.MissedKept)); err != nil {
+	trusted, err := n.cfg.trusted(ctx, n.pool, n.cfg.Now())
+	if err != nil {
+		return err
+	}
+	if _, err := n.pool.Exec(ctx, `DELETE FROM eye_outages WHERE ended_at < $1`, trusted.Add(-inventory.MissedKept)); err != nil {
 		return fmt.Errorf("notifier: removing old outages: %w", err)
 	}
 	for {

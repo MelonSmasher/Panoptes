@@ -138,7 +138,7 @@ func TestIntegrationTheLogCanBeRead(t *testing.T) {
 		}
 	}
 	var all int
-	if err := s.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log`).Scan(&all); err != nil || n != all || n < len(changesToTry) {
+	if err := s.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE org_id = 'acme'`).Scan(&all); err != nil || n != all || n < len(changesToTry) {
 		t.Errorf("%d entries on the pages, and %d in the table, %v", n, all, err)
 	}
 }

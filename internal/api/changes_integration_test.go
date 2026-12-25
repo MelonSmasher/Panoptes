@@ -142,6 +142,7 @@ var changesToTry = map[string]string{
 	"SettingsService/RemoveOwnedNetwork":   `{"cidr": "198.51.100.0/24"}`,
 	"SettingsService/AddMacConvention":     `{"prefix": "02:00:5e:10"}`,
 	"SettingsService/RemoveMacConvention":  `{"prefix": "02:00:5e:20"}`,
+	"SettingsService/ConfirmClock":         `{"day": "{today}"}`,
 	"SettingsService/AddWifiName":          `{"siteId": "hq", "vlan": 30, "name": "Guests"}`,
 	"SettingsService/RemoveWifiName":       `{"siteId": "hq", "vlan": 30, "name": "Old guests"}`,
 	"SettingsService/MarkVisitorNetwork":   `{"addressSpaceId": "lan", "cidr": "10.0.0.0/25", "vlans": [50]}`,
@@ -267,6 +268,7 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	s.ids["batch"] = call(t, b.devices().UpdateDevices, &apiv1.UpdateDevicesRequest{DeviceIds: []string{"spare"}, Change: &apiv1.UpdateDevicesRequest_Known{Known: true}}).GetBatchId()
 	s.ids["tagrule"] = call(t, b.tagRules().CreateTagRule, &apiv1.CreateTagRuleRequest{Settings: &apiv1.TagRuleSettings{Tag: "industrial", Query: "port:502", Enabled: true}}).GetRule().GetTagRuleId()
 	set := b.settings()
+	s.ids["today"] = time.Now().UTC().Format(time.DateOnly)
 	s.ids["site"] = call(t, set.CreateSite, &apiv1.CreateSiteRequest{Name: "Annex", AddressSpaceId: "lan"}).GetSite().GetSiteId()
 	s.ids["space"] = call(t, set.CreateAddressSpace, &apiv1.CreateAddressSpaceRequest{Name: "Spare"}).GetAddressSpace().GetAddressSpaceId()
 	s.ids["range"] = call(t, set.CreateRange, &apiv1.CreateRangeRequest{Settings: onVLAN("east", "eth0", "10.0.0.0/24")}).GetRange().GetRangeId()

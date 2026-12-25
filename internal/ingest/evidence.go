@@ -46,6 +46,8 @@ type evidence struct {
 	// it wasn't. See deletedSince.
 	checked      map[string]map[identity.MAC]time.Time
 	lastDeletion *time.Time
+	// trusted is what lastDeletion and the messages are judged by. See inventory.Trusted.
+	trusted time.Time
 
 	batch identity.Batch
 	// services, clients and servers are for after the engine.

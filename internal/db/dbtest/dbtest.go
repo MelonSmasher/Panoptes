@@ -52,7 +52,7 @@ const (
 
 	// layout goes into the template's name with the migrations. Change it when this
 	// package starts building templates differently.
-	layout = "2"
+	layout = "3"
 
 	templatePrefix = "tmpl_"
 	testPrefix     = "pt_"
@@ -316,8 +316,24 @@ func ensureRole(ctx context.Context, conn lockedConn, role string) error {
 // ensureMigrated makes the template with every migration applied.
 func (s *server) ensureMigrated(ctx context.Context, conn lockedConn) error {
 	return s.ensureTemplate(ctx, conn, s.template, "", func(name string) error {
-		return db.Migrate(ctx, s.url(name, ownerRole), slog.New(slog.DiscardHandler))
+		if err := db.Migrate(ctx, s.url(name, ownerRole), slog.New(slog.DiscardHandler)); err != nil {
+			return err
+		}
+		return trustClock(ctx, s.url(name, ownerRole))
 	})
+}
+
+// trustClock says that there's no doubt about the clock. Otherwise nothing old would be deleted in any test. A template can be used for a day.
+func trustClock(ctx context.Context, url string) error {
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return fmt.Errorf("trusting the clock: %w", err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, `UPDATE clock_state SET trusted = (now() AT TIME ZONE 'UTC')::date + 1, last = (now() AT TIME ZONE 'UTC')::date, person = false`); err != nil {
+		return fmt.Errorf("trusting the clock: %w", err)
+	}
+	return nil
 }
 
 // ensureTemplate builds a template under another name and renames it when it's whole,

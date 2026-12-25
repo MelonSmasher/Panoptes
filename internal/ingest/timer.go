@@ -39,11 +39,21 @@ const (
 // absence, services that expire, and old rows.
 func (i *Ingest) keepTime(ctx context.Context) error {
 	var tidied, partitioned, listened time.Time
-	last := ""
+	last, doubt, person := "", false, false
 	for ctx.Err() == nil {
 		err := db.Alone(ctx, i.pool, timerLock, func(ctx context.Context) error {
 			now := i.cfg.Now()
 			var errs []error
+			// By itself, so that nobody waits for what's below.
+			clock, err := inventory.LookAtClock(ctx, i.pool)
+			if err != nil {
+				return err
+			}
+			// Once each time, and not for the first days of something new.
+			if clock.Doubt && !doubt && clock.Trusted != nil || clock.Person && !person {
+				i.log.WarnContext(ctx, clock.String()+". The doctor says more")
+			}
+			doubt, person = clock.Doubt, clock.Person
 			if now.Sub(partitioned) >= daily {
 				if err := inventory.MaintainPartitions(ctx, i.pool, inventory.Retention{History: i.cfg.HistoryKept}); err != nil {
 					errs = append(errs, err)
@@ -232,7 +242,14 @@ func (i *Ingest) expireServices(ctx context.Context, org string, now time.Time) 
 }
 
 // expireDevices retires the devices that nobody has seen for long enough.
+//
+// It goes by the trusted time: if the clock jumps ahead, everybody seems to be gone. In the first days there's none, and nobody has a reason to doubt
+// the clock, so devices are hidden as ever. They come back when they're seen.
 func (i *Ingest) expireDevices(ctx context.Context, org string, now time.Time) error {
+	now, err := i.cfg.trustedAtFirst(ctx, i.pool, now)
+	if err != nil {
+		return err
+	}
 	const atATime = 200
 	for {
 		n := 0
@@ -302,6 +319,10 @@ const (
 // Those that ask who's there keep theirs: whom such a run has skipped still waits to be asked, for as long as the run is
 // there to say so. See internal/enroll/server/looks.go. They're short, and there's one a day.
 func (i *Ingest) dropLists(ctx context.Context, org string, now time.Time) error {
+	now, err := i.cfg.trusted(ctx, i.pool, now)
+	if err != nil {
+		return err
+	}
 	const atATime = 1000
 	for {
 		tag, err := i.pool.Exec(ctx, `UPDATE collection_runs r SET silent = '[]', skipped = '{}', lists_dropped = true,
@@ -320,7 +341,12 @@ func (i *Ingest) dropLists(ctx context.Context, org string, now time.Time) error
 
 // tidy moves old bindings to the history, and deletes what nobody will ask for again.
 func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
+	// How fresh a reading is has nothing to do with what's old enough to be deleted.
 	if err := single.Expire(ctx, i.pool, org, now); err != nil {
+		return err
+	}
+	now, err := i.cfg.trusted(ctx, i.pool, now)
+	if err != nil {
 		return err
 	}
 	if err := i.store.Archive(ctx, identity.OrgID(org), now.Add(-inventory.EvidenceKept)); err != nil {
@@ -338,7 +364,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 		return err
 	}
 	// Deletion by age requires rules.Kept watched days since last_seen, so keeping 2*rules.Kept covers the full
-	// count even across long coverage gaps while bounding table growth (use trusted_now() once the clock lands).
+	// count even across long coverage gaps while bounding table growth.
 	watchesKept := 2 * rules.Kept
 	for _, s := range []struct {
 		what, sql string

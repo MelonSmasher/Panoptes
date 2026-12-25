@@ -1064,7 +1064,7 @@ export type Hit = Message<"panoptes.api.v1.Hit"> & {
   system?: HitFact | undefined;
 
   /**
-   * The name of a logo for it, at /api/v1/logos/. Empty if there's none, or if nothing about it is certain enough.
+   * The name of a logo for it, at /api/v1/logos/. Empty if there's none. It can be of what the device probably is: the words say that.
    *
    * @generated from field: string logo = 32;
    */

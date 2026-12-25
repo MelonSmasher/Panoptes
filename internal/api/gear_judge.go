@@ -43,6 +43,8 @@ type gearNetwork struct {
 	logins []gearLogin
 	plan   *plan
 	now    time.Time
+	// trusted is what openMarks are judged by. See inventory.TrustedAtFirst.
+	trusted time.Time
 	// letIn are its eyes that an administrator has let in, and ready those of them that say where they are.
 	letIn, ready map[string]bool
 	// asked says that an eye has asked all of it who's there, and unasked are the addresses that eyes are about to ask at once
@@ -282,6 +284,9 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 		return nil, fmt.Errorf("reading a management network: %w", err)
 	}
 	n := &gearNetwork{round: round, ManagementNetwork: m, cidr: cidr, now: s.now(), space: m.GetSettings().GetAddressSpaceId(), letIn: map[string]bool{}, ready: map[string]bool{}, choices: map[string]gearChoice{}, tries: map[netip.Addr][]gearTry{}, unasked: map[netip.Addr]bool{}, atOnce: s.cfg.ReadsGear, sendsV2C: m.GetSettings().GetReadV2CByItself()}
+	if n.trusted, err = s.cfg.trustedAtFirst(ctx, tx, n.now); err != nil {
+		return nil, err
+	}
 	if n.plan, err = round.planOf(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
@@ -458,7 +463,7 @@ func (n *gearNetwork) isOpen(ip netip.Addr) bool {
 			return false
 		}
 	}
-	return t.looksLike != nil && (t.ended == nil || n.now.Sub(*t.ended) < openMarks) && (t.state == "unclear" || t.state == "trying" || t.state == "dropped")
+	return t.looksLike != nil && (t.ended == nil || n.trusted.Sub(*t.ended) < openMarks) && (t.state == "unclear" || t.state == "trying" || t.state == "dropped")
 }
 
 // about is what a choice about it is remembered by: its MAC address if that's known, otherwise its address. The MAC
@@ -472,14 +477,23 @@ func (f *find) about() string {
 
 // choice is what somebody has said about it, or nothing. If a login can go somewhere now that it couldn't go when
 // somebody pressed for it, they haven't said that it may. What's to be left alone still is.
+//
+// Whoever leaves a part of something alone means all of it, also what a person has made one with it since. That it's to be
+// read is said of one address only, and holds there unless somebody has left another part alone since, wherever that was.
 func (n *gearNetwork) choice(f *find) gearChoice {
 	c := n.chosen(f)
 	if c.wanted == "read" && !c.at.After(n.widened) {
-		return gearChoice{}
+		c = gearChoice{}
+	}
+	for _, about := range f.parts {
+		if o := n.choices[about]; o.wanted == "leave" && c.wanted != "leave" && (c.wanted != "read" || o.at.After(c.at)) {
+			c = o
+		}
 	}
 	return c
 }
 
+// chosen is what somebody has said about just this entry, whenever that was.
 func (n *gearNetwork) chosen(f *find) gearChoice {
 	if c, ok := n.choices[f.mac]; ok && f.trace != nil && c.wanted == "leave" {
 		return c

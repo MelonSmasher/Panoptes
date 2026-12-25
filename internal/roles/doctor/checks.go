@@ -23,6 +23,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/natsauth"
 	"github.com/melonsmasher/panoptes/internal/relay"
 	"github.com/melonsmasher/panoptes/internal/roles"
@@ -139,6 +140,34 @@ func changes(ctx context.Context, p *patient) []Finding {
 	return []Finding{{
 		Problem, about, "can't be written into their log, so nobody can change or export anything in the web UI: " + err.Error(),
 		"docs/operations.md, \"When it can't be written\", says what still works, and how to repair it.",
+	}}
+}
+
+// clock says what date the database has, by what date it's judged whether history is too old, and what's missing if that isn't today.
+func clock(ctx context.Context, p *patient) []Finding {
+	const about = "clock"
+	var c inventory.Clock
+	taken := errors.New("taken back")
+	// It's as if somebody looked at it now. That's for ingest to do, and maybe it hasn't yet.
+	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) (err error) {
+		if c, err = inventory.LookAtClock(ctx, tx); err != nil {
+			return err
+		}
+		return taken
+	})
+	switch {
+	case p.pool.Ping(ctx) != nil:
+		return nil // the database has a finding of its own
+	case !errors.Is(err, taken):
+		return []Finding{{Problem, about, err.Error(), logs("postgres")}}
+	case !c.Doubt:
+		return []Finding{good(about, "%s", c)}
+	case c.Trusted == nil && !c.Person:
+		return []Finding{good(about, "%s", c)} // it's new, and that takes a few days
+	}
+	return []Finding{{
+		Warning, about, c.String(),
+		"If it's a wrong date, set this host's clock right. If it's today's date in UTC, you can say so under Settings, Old devices, or here: docker compose -f deploy/compose/compose.yaml exec panoptes /app clock --today " + c.Now.UTC().Format(time.DateOnly),
 	}}
 }
 
@@ -295,11 +324,15 @@ func aimed(ctx context.Context, p *patient) []Finding {
 func guard(ctx context.Context, p *patient) []Finding {
 	const about = "NATS guard"
 	var last *time.Time
-	if err := p.pool.QueryRow(ctx, `SELECT max(looked_at) FROM bus_guard`).Scan(&last); err != nil {
+	var anyone bool
+	if err := p.pool.QueryRow(ctx, `SELECT (SELECT max(looked_at) FROM bus_guard), EXISTS (SELECT FROM organizations)`).Scan(&last, &anyone); err != nil {
 		return nil // what's wrong with the database is in the findings already
 	}
 	const do = "It's part of the role nats-auth: "
 	switch {
+	case !anyone:
+		// It's noted down for each organization.
+		return []Finding{good(about, "can only be checked once Panoptes is set up in the web UI")}
 	case last == nil:
 		return []Finding{{Warning, about, "nobody has looked for floods on the message bus yet, so a stolen eye could stop it", do + logs("nats-auth")}}
 	case p.now.Sub(*last) > 5*time.Minute:

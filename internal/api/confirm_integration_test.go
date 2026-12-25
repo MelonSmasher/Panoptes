@@ -57,7 +57,7 @@ var asksForConfirmation = []string{
 	"DeviceService/DeleteDevice",
 	"SameDeviceService/MergeDevices", "SameDeviceService/UndoDecision",
 	"SettingsService/CreateRange", "SettingsService/UpdateRange", "SettingsService/DeleteRange", "EyeService/RevokeEye",
-	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion",
+	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion", "SettingsService/ConfirmClock",
 	"InfrastructureService/BringInfrastructureDeviceBack", "InfrastructureService/ApproveInfrastructureMac", "InfrastructureService/CreateManagementNetwork", "InfrastructureService/UpdateManagementNetwork",
 	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C",
 	"ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/UpdatePictureSettings",

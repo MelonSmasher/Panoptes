@@ -405,10 +405,10 @@ function SetByHand({ of, stay, setStay, found: { goesOn }, alone }: SetByHandPro
                   setStay(next);
                 }}
               />
-              <span className="found">
-                <span className="found__name"><Untrusted text={calledGear(g)} name={g.name !== ""} /></span>
-                <span className="found__at mono">{visible(list(g.addresses))}</span>
-                <span className="found__what">{capital(g.kind)}</span>
+              <span className="press-line">
+                <span className="press-line__name"><Untrusted text={calledGear(g)} name={g.name !== ""} /></span>
+                <span className="press-line__at mono">{visible(list(g.addresses))}</span>
+                <span className="press-line__what">{capital(g.kind)}</span>
               </span>
             </label>
           </li>
@@ -460,17 +460,17 @@ function Group({ title, hint, of, isTicked, put }: GroupProps) {
 function Row({ one }: { one: Gear }) {
   const { name, addresses, kind, maker, mac, state, marks, group, why, help } = one;
   return (
-    <span className="found">
-      <span className="found__name"><Untrusted text={calledGear(one)} name={name !== ""} /></span>
-      <span className="found__at mono">
+    <span className="press-line">
+      <span className="press-line__name"><Untrusted text={calledGear(one)} name={name !== ""} /></span>
+      <span className="press-line__at mono">
         {name && <span>{visible(list(addresses))}</span>}
         {mac && <span>{visible(mac)}</span>}
       </span>
-      <span className="found__what">
+      <span className="press-line__what">
         {kind && `${capital(kind)}, `}
         <Untrusted text={maker || "maker not known"} />
       </span>
-      <span className="found__why">
+      <span className="press-line__why">
         {marks.length > 0 && (why === "" || group === "sure") && state !== "alone" && `${capital(list(marks.map((m) => markWords[m])))}. `}
         <Sentence text={why} /> <Sentence text={help} />
         {one.v2c?.cannot && state !== "waits" && <> Over SNMPv2c, it can't be read either: <Untrusted text={`${one.v2c.cannot}.`} /></>}

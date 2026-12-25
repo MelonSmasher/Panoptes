@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +130,42 @@ func TestUpgradeAndBack(t *testing.T) {
 	}
 	if said, err := c.upgrade(t, "--back"); err == nil || !strings.Contains(said, "no version to return to") {
 		t.Errorf("going back twice: %v\n%s", err, said)
+	}
+}
+
+// Everything else goes on when nobody looks after the message bus, so the upgrade has to say it.
+func TestUpgradeSaysWhenTheBusIsUnguarded(t *testing.T) {
+	t.Parallel()
+	for _, unguarded := range []bool{false, true} {
+		c := newCheckout(t)
+		bin, _, _ := strings.Cut(c.path(t), ":")
+		if err := os.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\necho \"$1\" >>\"$FAKE/slept\"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if unguarded {
+			c.write(t, "unguarded", "")
+		}
+		said, err := c.upgrade(t)
+		if err != nil {
+			t.Fatalf("unguarded=%v: %v\n%s", unguarded, err, said)
+		}
+		c.at(t, c.new)
+		if got := strings.Contains(said, "nobody looks after the message bus") && strings.Contains(said, "logs nats-auth"); got != unguarded {
+			t.Errorf("unguarded=%v, and it says:\n%s", unguarded, said)
+		}
+		if !strings.Contains(said, "upgraded to "+c.new) {
+			t.Errorf("unguarded=%v, and it doesn't say that it's done:\n%s", unguarded, said)
+		}
+		slept := 0
+		if c.has(t, "slept") {
+			for _, s := range strings.Fields(read(t, c.fake, "slept")) {
+				n, _ := strconv.Atoi(s)
+				slept += n
+			}
+		}
+		if want := map[bool]int{true: 180}[unguarded]; slept != want {
+			t.Errorf("unguarded=%v, and it waits for %d s, want %d", unguarded, slept, want)
+		}
 	}
 }
 

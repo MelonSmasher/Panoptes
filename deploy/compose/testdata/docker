@@ -57,6 +57,9 @@ case "$*" in
 	;;
 *" cp nats-auth:"*) echo "the bus's keys" ;;
 *" cp --archive - nats-auth:"*) cat >"$FAKE/volume.nats-auth" ;;
+*" ps --quiet nats nats-auth") echo c1 ;;
+"inspect --format '{{.State.StartedAt}}' "*) echo "'2026-01-02T03:04:05.678901234Z'" ;;
+*" psql "*"FROM bus_guard"*) if [[ -e $FAKE/unguarded ]]; then echo f; else echo t; fi ;;
 *" psql "*"UPDATE vuln_rules"* | *" stop vulndata") ;;
 *" pg_dumpall "*) printf '%s\n' "CREATE ROLE panoptes_owner;" "ALTER ROLE panoptes_owner WITH SUPERUSER;" "CREATE ROLE panoptes_app;" ;;
 *" pg_dump "*) echo "the devices" ;;

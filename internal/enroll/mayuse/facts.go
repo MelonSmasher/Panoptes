@@ -160,9 +160,12 @@ func seenByOthers(b string) string {
 
 // PressStands says of a device that's read over SNMPv2c because of a press whether who has its
 // address now is who that was for, as far as anybody can tell: the MAC address that was shown is there, or if the press was for
-// the address, nobody sees one there.
+// the address, nobody sees one there. A switch that has moved is known there by its MAC address alone, until it's read.
 func PressStands(ctx context.Context, q db.Querier, orgID, id string) (is bool, err error) {
 	if err := q.QueryRow(ctx, `SELECT d.other_at IS NULL AND CASE WHEN s.approved_macs <> '{}' THEN EXISTS (SELECT 1 `+bound+` AND b.mac = ANY (s.approved_macs))
+				-- Ingest has no binding for the MAC address of a switch that it knows at another address. It only notes where that was seen.
+				OR EXISTS (SELECT 1 FROM interface_sightings g WHERE g.org_id = $1 AND g.address_space_id = d.address_space_id AND g.ip = d.address AND g.mac = ANY (s.approved_macs) AND g.last_at > now() - interval '1 day')
+					AND NOT EXISTS (SELECT 1 `+bound+` AND b.mac IS NOT NULL)
 			ELSE s.pressed_address_at IS NOT NULL AND NOT EXISTS (SELECT 1 `+bound+` AND b.mac IS NOT NULL AND NOT `+itsOwn("b.mac")+`) END
 		FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) WHERE s.org_id = $1 AND s.infrastructure_device_id = $2`, orgID, id).Scan(&is); err != nil {
 		return false, fmt.Errorf("mayuse: reading whom a press was for: %w", err)

@@ -17,6 +17,10 @@ import (
 // deleteOld deletes the devices that nobody has seen for as long as the organization keeps them. It does nothing where nobody
 // has set how long that is.
 func (i *Ingest) deleteOld(ctx context.Context, org string, now time.Time) error {
+	now, err := i.cfg.trusted(ctx, i.pool, now) // the database looks at each of them by that, too
+	if err != nil {
+		return err
+	}
 	orders, err := deletion.Old(ctx, i.pool, org, now, deletion.BatchLimit)
 	if err != nil {
 		return err

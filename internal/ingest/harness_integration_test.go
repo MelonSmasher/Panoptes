@@ -119,6 +119,10 @@ func (w *world) onOneDay(minutes float64) {
 // ingest returns the role, connected to nothing but the database.
 func (w *world) ingest(t testing.TB, cfg Config) *Ingest {
 	t.Helper()
+	if cfg.trusted == nil {
+		// A story goes on for months in no time, and the database's clock doesn't know that.
+		cfg.trusted = func(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil }
+	}
 	i, err := New(w.pool, &nats.Conn{}, cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)

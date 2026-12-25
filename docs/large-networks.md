@@ -15,6 +15,8 @@ only read. If a switch can do that, allow it only from the eye's address.
 only thing that changes on a switch. If your switches have such a user already, use that.
 
 With SNMPv2c, anybody on the way can read the community string. Pan can use it, and says so next to the switch.
+If a switch that's read that way gets another address, Pan finds it there by its MAC address. An eye doesn't see that
+behind a router, so there you change the address yourself.
 
 ## 2. The center
 

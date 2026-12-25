@@ -9,6 +9,7 @@ services:
       nats-disk: {condition: service_completed_successfully}
       # It writes auth.conf before it's healthy.
       nats-auth: {condition: service_healthy}
+    hostname: nats
     networks: [bus, central]
     ports:
       - target: 4222
@@ -26,6 +27,11 @@ services:
     pids_limit: 512
     environment:
       GOMEMLIMIT: 1600MiB
+    # The SHA-256 of the files from here that are mounted below, one after the other. Compose only makes a
+    # new container when something in this file has changed, and the one that runs keeps seeing the old
+    # files, because Git puts new ones in their place. After a change, compose_test.go says what goes here.
+    labels:
+      panoptes.files: 9744a4a51a215ea35ce8a75934ce2f4d93b75003c6d9ec957a88fea89bfa1c01
     volumes:
       - nats:/data
       - ./nats/nats-server.conf:/etc/nats/nats-server.conf:ro

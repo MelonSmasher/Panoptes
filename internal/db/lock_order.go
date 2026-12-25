@@ -15,6 +15,8 @@ package db
 //  5. Device MACs by (mac, address_space_id), bindings by binding_id,
 //     infrastructure_devices before their children, enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
+//  6. clock_state, a single row for the whole installation. Whoever looks at the clock (observe_clock) does it in
+//     a statement of its own and holds nothing. After it, there's only what's logged or queued.
 //
 // Order the whole set, not each loop iteration. Lock with SELECT ... ORDER BY
 // before a bulk write (ANY doesn't impose order). If discovery needs a later
