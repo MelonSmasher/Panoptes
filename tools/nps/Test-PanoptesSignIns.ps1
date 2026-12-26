@@ -81,7 +81,7 @@ try {
     }
 
     # Windows returns the rules of a folder in a collection of this kind, which is no list.
-    Add-Type -TypeDefinition 'public sealed class TestRules : System.Collections.ReadOnlyCollectionBase { public TestRules(object[] rules) { InnerList.AddRange(rules); } }' -ErrorAction Stop
+    Add-Type -TypeDefinition 'public sealed class TestRules : System.Collections.ReadOnlyCollectionBase { public TestRules(object[] rules) { InnerList.AddRange(rules); } public int Size { get { return Count; } } }' -ErrorAction Stop
     function New-TestRule($Account, $Rights) {
         [pscustomobject]@{ IdentityReference = $Account; FileSystemRights = $Rights; AccessControlType = 'Allow'; InheritanceFlags = 3; PropagationFlags = 0; IsInherited = $false }
     }
@@ -104,14 +104,7 @@ try {
         $trigger = [pscustomobject]@{ Count = 1; Enabled = $true; Type = 1; StartBoundary = ''; EndBoundary = ''; Repetition = @{ Interval = ''; Duration = '' } }
         $trigger | Add-Member ScriptMethod Item { param($index) $this }
         $trigger | Add-Member ScriptMethod Create { param($type) $this }
-        $definition = [pscustomobject]@{ Xml = '<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Principals><Principal /></Principals></Task>'; RegistrationInfo = @{}; Principal = @{}; Settings = @{ AllowDemandStart = $true }; Actions = $action; Triggers = $trigger }
-        # The task XML schema has no value for a service account's logon type.
-        $definition | Add-Member ScriptProperty XmlText { $this.Xml } {
-            param($value)
-            if ($this.Principal['LogonType'] -eq 5) { throw 'Logon type is not in the schema' }
-            $this.Xml = $value
-        }
-        $definition
+        [pscustomobject]@{ RegistrationInfo = @{}; Principal = @{}; Settings = @{ AllowDemandStart = $true }; Actions = $action; Triggers = $trigger }
     }
     $scheduler | Add-Member ScriptMethod RegisterTaskDefinition {
         param($name, $definition, $mode, $account, $password, $login)
@@ -121,14 +114,14 @@ try {
         $this.Mode = $mode
         $this.Account = $account
         $this.Login = $login
-        $this.Task = [pscustomobject]@{ Name = $name; Definition = $definition; Enabled = $true; LastTaskResult = 0; State = 3; LastRunTime = [datetime]::Now }
+        $this.Task = [pscustomobject]@{ Name = $name; Definition = $definition; Enabled = $true; LastTaskResult = 0; State = 3; LastRunTime = [datetime]'1999-11-30' }
         $this.Task | Add-Member ScriptMethod GetInstances {
             param($flags)
             if ($scheduler.Late -and -not --$scheduler.Late) { $this.Confirm() }
             [pscustomobject]@{Count=0}
         }
         $this.Task | Add-Member ScriptMethod Confirm {
-            $this.LastRunTime = [datetime]::Now
+            $this.LastRunTime = $this.LastRunTime.AddSeconds(1) # the clock of Windows PowerShell 5.1 is too coarse for this
             [IO.File]::WriteAllText("$base/state/confirmation", ([IO.File]::ReadAllText("$base/current/checking") -split ' ')[0])
             [IO.File]::WriteAllText("$base/state/last-send", '')
             if (-not [IO.File]::Exists("$base/state/Security.xml")) { [IO.File]::WriteAllText("$base/state/Security.xml", 'newest') }
@@ -138,7 +131,7 @@ try {
             if (-not $this.Enabled -or -not [IO.File]::Exists("$base/current/checking")) { throw 'No trial' }
             if ($scheduler.Fail -eq 'never') { return }
             if ($scheduler.Fail -eq 'late') { $scheduler.Late = 3; return }
-            $this.LastRunTime = [datetime]::Now
+            $this.LastRunTime = $this.LastRunTime.AddSeconds(1) # the clock of Windows PowerShell 5.1 is too coarse for this
             if ($scheduler.Fail -eq 'reject') {
                 [IO.File]::WriteAllText("$base/state/confirmation", ([IO.File]::ReadAllText("$base/current/checking") -split ' ')[0] + ' 401')
                 return
@@ -208,7 +201,7 @@ return 0
     Start-TestInstallation
     $def = $scheduler.Task.Definition
     if ($scheduler.Mode -ne 2 -or $scheduler.Login -ne 5 -or $scheduler.Account -ne 'NT AUTHORITY\SYSTEM' -or
-        $def.Triggers.StartBoundary -ne '2020-01-01T00:00:00' -or $def.XmlText -notmatch 'SeChangeNotifyPrivilege' -or
+        $def.Triggers.StartBoundary -ne '2020-01-01T00:00:00' -or $def.Principal.LogonType -ne 5 -or
         $def.Triggers.Repetition.Interval -ne 'PT1M' -or $def.Settings.MultipleInstances -ne 2 -or
         $def.Settings.ExecutionTimeLimit -ne 'PT1M' -or $def.Principal.RunLevel -ne 0 -or
         [IO.File]::Exists("$base/current/checking")) { throw 'Wrong task' }

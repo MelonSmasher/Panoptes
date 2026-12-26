@@ -23,7 +23,7 @@ const actions = [
   "dhcp_server.allowed", "dhcp_server.removed",
   "owned_network.added", "owned_network.removed", "mac_convention.added", "mac_convention.removed", "clock.confirmed", "wifi_name.added", "wifi_name.removed", "eye.changed", "eye.revoked", "eye.asked_to_collect", "enrollment_token.created", "enrollment_token.revoked", "switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back",
   "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "switch.mac_approved", "switch.read_by_press", "switch.mac_removed", "management_network.asked", "range_offer.dismissed", "range_offer.restored", "suggestion.dismissed", "suggestion.restored", "snmp_login.created", "snmp_login.changed", "snmp_login.deleted", "snmp_login.put_together", "management_network.added", "management_network.changed", "management_network.gear_chosen", "management_network.deleted",
-  "worker.created", "worker.changed", "worker.token_created", "worker.token_revoked", "worker.revoked",
+  "worker.created", "worker.changed", "worker.site_by_itself", "worker.token_created", "worker.token_revoked", "worker.revoked",
   "visitor_network.marked", "visitor_network.changed", "visitor_network.unmarked",
   "installation.whole_blocks_changed",
 ];

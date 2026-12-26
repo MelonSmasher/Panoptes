@@ -159,6 +159,7 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "snmp_login.put_together": ["Had switches share the SNMP login {}", "Had switches share it"],
   "worker.created": ["Added the worker {}", "Added"],
   "worker.changed": ["Changed the worker {}", "Changed"],
+  "worker.site_by_itself": ["Has {} scan only the site whose networks it gets into", "Chose its site"],
   "worker.token_created": ["Made a token for the worker {}", "Made a token"],
   "worker.token_revoked": ["Revoked a token for the worker {}", "Revoked a token"],
   "worker.revoked": ["Shut out the worker {}", "Shut out"],

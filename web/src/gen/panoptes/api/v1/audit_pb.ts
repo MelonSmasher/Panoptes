@@ -316,7 +316,7 @@ export enum AuditEntry_By {
   HOST = 2,
 
   /**
-   * It isn't known who it was, because they couldn't sign in.
+   * Nobody has done it. With user.sign_in_failed, it isn't known who it was, because they couldn't sign in. Everything else, Panoptes did itself.
    *
    * @generated from enum value: BY_NOBODY = 3;
    */

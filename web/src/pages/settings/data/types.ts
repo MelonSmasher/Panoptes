@@ -711,6 +711,10 @@ export interface Worker extends Named {
   ignoresSites?: boolean;
   /** Why it scans nothing: its host is set to have the firewall guard limit it first, and that doesn't, in the worker's words. */
   waitsForGuard?: string;
+  /** There are several sites, and its firewall guard only lets it into networks at this one. Not said if somebody chose its sites. */
+  onlyReaches?: Named;
+  /** Panoptes chose its site when it was new, because it only got into networks there, and nobody has changed that. */
+  siteByItself?: boolean;
   state: WorkerState;
   lastHeard?: Date;
   /** When it got the keys that it has now. */

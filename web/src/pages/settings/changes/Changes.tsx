@@ -146,7 +146,7 @@ function Row({ entry, onObject, onUndone }: { entry: ChangeEntry; onObject(): vo
   const details = furtherDetails(entry).map(detailWords);
   const list = <Untrusted text={capital(details.join(", "))} />;
   return (
-    <LogRow at={at} who={by === "user" ? <Untrusted text={user?.name || "Somebody who's gone"} /> : by === "host" ? "On the server" : "Somebody"} aside={from && <span className="mono"><Untrusted text={from} /></span>}>
+    <LogRow at={at} who={by === "user" ? <Untrusted text={user?.name || "Somebody who's gone"} /> : by === "host" ? "On the server" : entry.action === "user.sign_in_failed" ? "Somebody" : "Panoptes"} aside={from && <span className="mono"><Untrusted text={from} /></span>}>
       <p>
         {before}
         {after !== undefined &&

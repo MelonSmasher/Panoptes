@@ -113,11 +113,6 @@ function ConvertTo-SignInDuration([string]$Text) {
 
 function Assert-SignInSchedule($Task) {
     $definition = $Task.Definition
-    $xml = [xml]$definition.XmlText
-    $required = $xml.SelectNodes("//*[local-name()='RequiredPrivileges']/*")
-    if ($required.Count -ne 1 -or $required[0].InnerText -ne 'SeChangeNotifyPrivilege') {
-        throw 'The task privileges have changed. Remove and reinstall the sender.'
-    }
     $triggers = $definition.Triggers
     $minute = [timespan]::FromMinutes(1)
     if ($triggers.Count -ne 1 -or $triggers.Item(1).Type -ne 1 -or -not $triggers.Item(1).Enabled -or
@@ -135,8 +130,8 @@ function Register-SignInTask($Scheduler, $Base) {
     $task = $Scheduler.NewTask(0)
     $task.RegistrationInfo.Description = 'Send new network sign-ins to Panoptes every minute.'
     $task.Principal.UserId = $account
+    $task.Principal.LogonType = 5 # TASK_LOGON_SERVICE_ACCOUNT
     $task.Principal.RunLevel = 0
-    $task.Settings.Compatibility = 3 # Task Scheduler 2.1, with RequiredPrivileges
     $task.Settings.MultipleInstances = 2 # IgnoreNew
     $task.Settings.ExecutionTimeLimit = 'PT1M'
     $task.Settings.DisallowStartIfOnBatteries = $false
@@ -147,17 +142,6 @@ function Register-SignInTask($Scheduler, $Base) {
     $action = $task.Actions.Create(0)
     $action.Path = "$PSHOME\powershell.exe"
     $action.Arguments = Get-SignInArguments $Base
-    # Keep only directory traversal. SYSTEM can read Security through the log ACL.
-    $xml = [xml]$task.XmlText
-    $principal = $xml.SelectSingleNode("//*[local-name()='Principal']")
-    $required = $xml.CreateElement('RequiredPrivileges', $principal.NamespaceURI)
-    $privilege = $xml.CreateElement('Privilege', $principal.NamespaceURI)
-    $privilege.InnerText = 'SeChangeNotifyPrivilege'
-    $null = $required.AppendChild($privilege)
-    $null = $principal.AppendChild($required)
-    $task.XmlText = $xml.OuterXml
-    # TASK_LOGON_SERVICE_ACCOUNT. Set it after the XML, whose schema has no value for it.
-    $task.Principal.LogonType = 5
     # TASK_CREATE refuses a collision, including a task added since our check.
     $Scheduler.GetFolder('\').RegisterTaskDefinition($taskName, $task, 2, $account, $null, 5)
 }

@@ -187,6 +187,10 @@
   margin-block: var(--space-1) var(--space-2);
 }
 
+.entry__facts > .form__buttons {
+  margin-block: var(--space-1) var(--space-2);
+}
+
 .entry__name a {
   text-decoration: none;
 }

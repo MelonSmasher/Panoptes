@@ -86,13 +86,14 @@ describe("the filters", () => {
 
 test("something that's gone, or that a newer server does, still has a line", async () => {
   renderSettings("/settings/changes", {
-    api: showing({ user: undefined }, { action: "garden.watered", objectId: "" }, { action: "site.common_ports_changed", objectId: "", objectName: "" }, { by: "nobody", action: "user.sign_in_failed", objectId: "", objectName: "" }),
+    api: showing({ user: undefined }, { action: "garden.watered", objectId: "" }, { action: "site.common_ports_changed", objectId: "", objectName: "" }, { by: "nobody", action: "user.sign_in_failed", objectId: "", objectName: "" }, { by: "nobody", action: "worker.site_by_itself", objectId: "w", objectName: "w" }),
   });
   expect(await rows()).toEqual([
     "Somebody who's gone: Added the site Annex",
     "sam: Garden watered: Annex",
     "sam: Changed the common ports of every site",
     "Somebody: Couldn't sign in, with a name that nobody has",
+    "Panoptes: Has w scan only the site whose networks it gets into",
   ]);
   // Without an ID there's nothing to narrow it down to.
   expect(screen.getAllByRole("button", { name: "Annex" })).toHaveLength(1);

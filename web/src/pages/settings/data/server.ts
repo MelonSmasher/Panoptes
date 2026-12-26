@@ -644,6 +644,8 @@ const worker = (from: ApiWorker): t.Worker => ({
   sites: from.sites.map(named),
   ignoresSites: from.ignoresSites || undefined,
   waitsForGuard: from.waitsForGuard || undefined,
+  onlyReaches: from.onlyReaches && named(from.onlyReaches),
+  siteByItself: from.siteByItself || undefined,
   state: workerStates[from.state] ?? "offline",
   lastHeard: maybeDate(from.lastHeardAt),
   enrolled: maybeDate(from.enrolledAt),

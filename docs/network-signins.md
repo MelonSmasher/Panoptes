@@ -14,7 +14,7 @@ Windows must trust the HTTPS certificate on the local computer. If Panoptes uses
 .\Install-PanoptesSignIns.ps1
 ```
 
-The installer waits for Panoptes to accept a test report from **Panoptes Network Sign-ins**, a task that runs every minute as **SYSTEM**. The task requests only the privilege to traverse folders. It needs existing read access to Security. It leaves an already disabled task disabled after the test. If NPS auditing is off, the installer warns you. A test report can succeed even when Windows records no sign-ins.
+The installer waits for Panoptes to accept a test report from **Panoptes Network Sign-ins**, a task that runs every minute as **SYSTEM**. It needs existing read access to Security. It leaves an already disabled task disabled after the test. If NPS auditing is off, the installer warns you. A test report can succeed even when Windows records no sign-ins.
 
 The first report starts at the newest event. The installer never counts old events. To update the scripts or replace the key, run the same command again. An update keeps the bookmark for the same address. If you change the address, the new destination starts at the newest event. If the test report fails, the installer rolls back the change. When changing the registration or organization at the same address, revoke the old key, remove the sender and reinstall it so pending events cannot go to the new registration.
 

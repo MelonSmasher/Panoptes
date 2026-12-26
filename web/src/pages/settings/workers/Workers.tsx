@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
+import { describeError } from "../../../api/errors";
 import { CopyText } from "../../../parts/CopyText";
 import { Checks, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
@@ -10,6 +11,7 @@ import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { counted } from "../../../parts/words";
 import { Eye, type EyeState } from "../../../shell/Eye";
 import { Notice } from "../../../shell/Notice";
+import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { partQuery, useChange, useSettingsApi, workersQuery } from "../data/source";
@@ -89,7 +91,7 @@ function Gaps({ workers }: { workers: Worker[] }) {
 const looks: Record<WorkerState, EyeState> = { online: "open", waiting: "half", not_enrolled: "half", offline: "closed", revoked: "closed" };
 
 function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteScans[] }) {
-  const { name, state, spaces, sites, ignoresSites, waitsForGuard, tokenExpires, lastHeard, version, revoked, suspended, tooOld, unguarded } = worker;
+  const { name, state, spaces, sites, ignoresSites, siteByItself, onlyReaches, waitsForGuard, tokenExpires, lastHeard, version, revoked, suspended, tooOld, unguarded } = worker;
   const isNew = state === "not_enrolled";
   const actions: Action[] = [
     { name: "Edit", panel: (close) => <EditWorker worker={worker} close={close} /> },
@@ -124,6 +126,18 @@ function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteSca
       ) : (
         state !== "revoked" && <p className="entry__alarm">It isn't for any address space, so it does nothing</p>
       )}
+      {siteByItself && state !== "revoked" && (
+        <p>
+          {sites.some((s) => s.id === onlyReaches?.id) ? (
+            <>
+              It only gets into networks at <Pivots filter="site" of={sites} />, so it scans that site
+            </>
+          ) : (
+            "Panoptes chose its site when it was new"
+          )}
+        </p>
+      )}
+      {onlyReaches && sites.length === 0 && <OnlyThere worker={worker} site={onlyReaches} />}
       {ignoresSites && state !== "revoked" && <p className="entry__alarm">Its version doesn't know about sites yet, so it scans at all of them. Upgrade it</p>}
       <Done worker={worker} sites={bySite} />
       {waitsForGuard && (
@@ -162,6 +176,42 @@ function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteSca
         </p>
       )}
     </Entry>
+  );
+}
+
+/** What it costs that it has no site, although it only gets to one. Panoptes only decides that by itself for a worker that's new. */
+function OnlyThere({ worker, site }: { worker: Worker; site: Named }) {
+  const update = useChange((api, id: string, settings: WorkerSettings) => api.updateWorker(id, settings));
+  const done = useDone();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<unknown>();
+  const choose = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      const { name } = await update(worker.id, { name: worker.name, spaceIds: worker.spaces.map((s) => s.id), siteIds: [site.id] });
+      done(`${name} only scans at ${visible(site.name)} now. It knows within a minute.`);
+    } catch (error) {
+      setFailed(error);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="entry__alarm">
+        It only gets into networks at <Untrusted text={site.name} />, and refuses jobs for other sites
+      </p>
+      <div className="form__buttons">
+        <button className="button button--quiet" type="button" disabled={busy} onClick={() => void choose()}>
+          {`Only for ${visible(site.name)}`}
+        </button>
+      </div>
+      {failed !== undefined && (
+        <p role="alert">
+          That wasn't saved. {describeError(failed).title}. {visible(describeError(failed).detail)}
+        </p>
+      )}
+    </>
   );
 }
 

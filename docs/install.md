@@ -568,6 +568,10 @@ sites under **Settings → Workers**. From then on:
   hour. After the central services themselves were away, they wait as well, so nobody at another site steps in for that. Another site's
   worker never does.
 
+If a new worker's hostguard only lets it into networks at one of several sites, you needn't choose anything: it's for that site by itself, and
+its page says so. That takes a range for each of these networks, or else nobody can tell where they are. For a worker that has scanned before, the page
+offers it with one button.
+
 Upgrade the central services first and then the workers. Until a worker has this version, its sites don't count, and the page says so.
 Changing its sites needs no new enrollment: it knows within a minute. Scans that it has begun by then or is about to are ended, and done
 by whoever has the site now.

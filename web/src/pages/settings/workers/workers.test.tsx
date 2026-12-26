@@ -319,4 +319,49 @@ describe("the sites", () => {
     renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker!, name: "w", ignoresSites: true, sites: [{ id: "s", name: "Office" }] }] } });
     expect(within(await row("w")).getByText(/^Its version doesn't know about sites yet/).className).toBe("entry__alarm");
   });
+
+  test("one that only gets to one of them can have it with one press", async () => {
+    const api = still();
+    const real = api.workers.bind(api);
+    const mill = { id: "site_mill", name: "Mill" };
+    let offered = true;
+    const update = vi.fn(async (id: string, _settings: unknown) => {
+      offered = false;
+      return (await real()).find((w) => w.id === id)!;
+    });
+    const user = userEvent.setup();
+    renderSettings("/settings/workers", { api: { workers: async () => (await real()).map((w) => (w.name === "worker-office" ? { ...w, onlyReaches: offered ? mill : undefined } : w)), updateWorker: update } });
+    const entry = await row("worker-office");
+    expect(within(entry).getByText(/^It only gets into networks/).textContent).toBe("It only gets into networks at Mill, and refuses jobs for other sites");
+    await user.click(within(entry).getByRole("button", { name: "Only for Mill" }));
+    const { name, spaces } = (await real()).find((w) => w.name === "worker-office")!;
+    expect(update).toHaveBeenCalledWith("worker_office", { name, spaceIds: spaces.map((s) => s.id), siteIds: ["site_mill"] });
+    await waitFor(async () => expect(within(await row("worker-office")).queryByRole("button", { name: "Only for Mill" })).toBeNull());
+  });
+
+  test("say so if that didn't work", async () => {
+    const [worker] = await still().workers();
+    const user = userEvent.setup();
+    renderSettings("/settings/workers", {
+      api: {
+        workers: async () => [{ ...worker!, name: "w", sites: [], onlyReaches: { id: "s", name: "Mill" } }],
+        updateWorker: () => Promise.reject(new Error("no")),
+      },
+    });
+    await user.click(within(await row("w")).getByRole("button", { name: "Only for Mill" }));
+    expect((await within(await row("w")).findByRole("alert")).textContent).toContain("That wasn't saved");
+    expect(within(await row("w")).getByRole<HTMLButtonElement>("button", { name: "Only for Mill" }).disabled).toBe(false);
+  });
+
+  test("say that Panoptes chose it", async () => {
+    const [worker] = await still().workers();
+    const mill = { id: "s", name: "Mill" };
+    const by = { ...worker!, siteByItself: true, sites: [mill] };
+    renderSettings("/settings/workers", { api: { workers: async () => [{ ...by, name: "w", onlyReaches: mill }, { ...by, id: "v", name: "v" }, { ...by, id: "u", name: "u", onlyReaches: { id: "h", name: "Harbor" } }] } });
+    const w = await row("w");
+    expect(within(w).getByText(/^It only gets into networks/).textContent).toBe("It only gets into networks at Mill, so it scans that site");
+    expect(within(w).queryByRole("button", { name: "Only for Mill" })).toBeNull();
+    // Since then, it gets into others as well, or it's away and nobody knows.
+    for (const name of ["v", "u"]) expect(within(await row(name)).getByText(/^Panoptes chose/).textContent).toBe("Panoptes chose its site when it was new");
+  });
 });

@@ -401,3 +401,122 @@ func TestIntegrationAWorkersSites(t *testing.T) {
 		}
 	}
 }
+
+// A new worker whose firewall guard only lets it into networks at one site is for that site, and nobody has to say so. For one that has scanned
+// before, the list says it. What somebody has decided stays.
+func TestIntegrationAWorkerFindsItsSite(t *testing.T) {
+	t.Parallel()
+	ca := enrolltest.NewCA(t).Cert
+	f := newFixture(t, withCA(ca))
+	f.networks()
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'mill', 'Mill', 'lan')`)
+	f.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES
+		('acme', 'r1', 'hq', 'lan', 'east', 'attached', '192.0.2.0/24', 'vlan10'), ('acme', 'r2', 'mill', 'lan', 'east', 'attached', '198.51.100.0/24', 'vlan20')`)
+	b := f.as("acme-admin")
+	// comes adds a worker, which then says for the first time where it gets to.
+	comes := func(name, open string, sites ...string) string {
+		t.Helper()
+		id := call(t, b.workers().CreateWorker, &apiv1.CreateWorkerRequest{Name: name, AddressSpaceIds: []string{"lan"}, SiteIds: sites}).GetWorker().GetWorkerId()
+		_, nkey := natstest.NewUser(t)
+		f.exec(`INSERT INTO worker_keys (org_id, worker_id, nkey, enrolled_at) VALUES ('acme', $1, $2, $3)`, id, nkey, f.clock.now())
+		f.exec(`SELECT note_worker_sites($1, true, '')`, nkey)
+		f.exec(`UPDATE workers SET checked_at = $2 WHERE worker_id = $1`, id, f.clock.now())
+		f.exec(`SELECT note_guard_reach($1, jsonb_build_object('host', 'scanner', 'only', true, 'open', jsonb_build_array(jsonb_build_object('network', $2::text, 'interface', 'eth0'))))`, nkey, open)
+		return id
+	}
+	look := func() {
+		t.Helper()
+		if err := f.srv.GiveSites(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is := func(what, id, sites string, itself bool, offered string) {
+		t.Helper()
+		for _, w := range call(t, b.workers().ListWorkers, &apiv1.ListWorkersRequest{}).GetWorkers() {
+			if w.GetWorkerId() != id {
+				continue
+			}
+			var names []string
+			for _, l := range w.GetSites() {
+				names = append(names, l.GetName())
+			}
+			if got := strings.Join(names, " "); got != sites || w.GetSiteByItself() != itself || w.GetOnlyReaches().GetName() != offered {
+				t.Errorf("%s: its sites are %q, by itself: %v, and it only reaches %q", what, got, w.GetSiteByItself(), w.GetOnlyReaches().GetName())
+			}
+			return
+		}
+		t.Errorf("%s: it isn't there", what)
+	}
+	save := func(id, name string, sites ...string) {
+		t.Helper()
+		call(t, b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: id, Name: name, AddressSpaceIds: []string{"lan"}, Sites: &apiv1.WorkerSites{SiteIds: sites}})
+	}
+
+	mine := comes("One", "198.51.100.0/24")
+	is("before anybody has looked", mine, "", false, "Mill")
+	save(mine, "One at the mill") // that isn't about its sites
+	look()
+	is("a new one", mine, "Mill", true, "Mill")
+	log := call(t, b.audit().ListAuditEntries, &apiv1.ListAuditEntriesRequest{}).GetEntries()
+	if len(log) == 0 || log[0].GetAction() != "worker.site_by_itself" || log[0].GetBy() != apiv1.AuditEntry_BY_NOBODY || log[0].GetObjectId() != mine || !strings.Contains(fmt.Sprint(log[0].GetDetails()), "Mill") {
+		t.Errorf("the log of changes says %v", log)
+	}
+	reaches := func(id string, open ...string) {
+		t.Helper()
+		f.exec(`SELECT note_guard_reach(nkey, jsonb_build_object('host', 'scanner', 'only', true, 'open',
+			(SELECT jsonb_agg(jsonb_build_object('network', n, 'interface', 'eth0')) FROM unnest($2::text[]) n))) FROM worker_keys WHERE worker_id = $1`, id, open)
+	}
+	reaches(mine, "198.51.100.0/24", "192.0.2.0/24")
+	look()
+	is("its guard lets it into another site's network since", mine, "Mill", true, "")
+	reaches(mine, "198.51.100.0/24")
+	save(mine, "One at the mill")
+	look()
+	is("somebody takes it away again", mine, "", false, "Mill")
+
+	chosen := comes("Two", "198.51.100.0/24", "hq")
+	look()
+	is("somebody has chosen another one", chosen, "acme HQ", false, "")
+	everywhere := comes("Three", "0.0.0.0/0")
+	look()
+	is("one that gets everywhere", everywhere, "", false, "")
+
+	busy := comes("Four", "192.0.2.0/24")
+	f.exec(`INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, finished_at, outcome, worker_id) VALUES ('acme', 'j', 'd', 'lan', $1, $1, '', $1, 'complete', $2)`, f.clock.now(), busy)
+	look()
+	is("one that has scanned something", busy, "", false, "acme HQ")
+	f.exec(`DELETE FROM enrichment_jobs`)
+	look()
+	is("also once nobody knows of that scan any more", busy, "", false, "acme HQ")
+
+	refusing := comes("Five", "192.0.2.0/24")
+	f.exec(`INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, finished_at, outcome, worker_id) VALUES ('acme', 'k', 'd', 'lan', $1, $1, '', $1, 'refused', $2)`, f.clock.now(), refusing)
+	look()
+	is("one that has only refused something so far", refusing, "acme HQ", true, "acme HQ")
+
+	// What can't be read about one organization's worker doesn't hold up another's.
+	f.exec(`INSERT INTO organizations (org_id, name) VALUES ('aaa', 'First in line')`)
+	f.exec(`INSERT INTO workers (org_id, worker_id, name, site_choice, knows_sites, checked_at, guard_reach) VALUES ('aaa', 'w', 'Broken', 'open', true, $1, '{"only": 5}')`, f.clock.now())
+	_, nkey := natstest.NewUser(t)
+	f.exec(`INSERT INTO worker_keys (org_id, worker_id, nkey, enrolled_at) VALUES ('aaa', 'w', $1, $2)`, nkey, f.clock.now())
+	last := comes("Seven", "198.51.100.0/24")
+	if err := f.srv.GiveSites(t.Context()); err == nil {
+		t.Error("nobody hears that one can't be read")
+	}
+	is("one behind it", last, "Mill", true, "Mill")
+	f.exec(`SELECT note_guard_reach($1, NULL)`, nkey) // so that the rest can look without it
+
+	before := comes("Six", "192.0.2.0/24")
+	knows := func(yes bool) {
+		t.Helper()
+		f.exec(`SELECT note_worker_sites(nkey, $2, '') FROM worker_keys WHERE worker_id = $1`, before, yes)
+	}
+	knows(false)
+	look()
+	is("one whose version doesn't know about sites", before, "", false, "acme HQ")
+	is("whoever has decided, it stays like that", mine, "", false, "Mill")
+	f.clock.advance(time.Hour)
+	knows(true)
+	look()
+	is("one that isn't there", before, "", false, "")
+}

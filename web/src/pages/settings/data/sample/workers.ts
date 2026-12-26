@@ -90,7 +90,7 @@ export function sampleWorkers({ now, empty, enrollAfter, network }: Options): Wo
     },
     createWorkerToken: async (id) => give(find(id)),
     async updateWorker(id, settings) {
-      return structuredClone(Object.assign(find(id), check(settings, id)));
+      return structuredClone(Object.assign(find(id), check(settings, id), { onlyReaches: undefined, siteByItself: undefined }));
     },
     async revokeWorker(id) {
       const worker = find(id);

@@ -50,7 +50,7 @@ func CreateWorker(ctx context.Context, tx pgx.Tx, orgID, name string, addressSpa
 		return "", ErrBadWorkerName
 	}
 	workerID = db.NewID()
-	_, err = tx.Exec(ctx, `INSERT INTO workers (org_id, worker_id, name) VALUES ($1, $2, $3)`, orgID, workerID, name)
+	_, err = tx.Exec(ctx, `INSERT INTO workers (org_id, worker_id, name, site_choice) VALUES ($1, $2, $3, 'open')`, orgID, workerID, name)
 	if isDuplicate(err) {
 		return "", ErrWorkerExists
 	}
@@ -103,20 +103,48 @@ func SetWorkerSites(ctx context.Context, tx pgx.Tx, orgID, workerID string, site
 	if len(ids) > permissions.MaxSites {
 		return ErrTooManySites
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM worker_sites WHERE org_id = $1 AND worker_id = $2 AND site_id <> ALL ($3::text[])`, orgID, workerID, ids); err != nil {
+	gone, err := tx.Exec(ctx, `DELETE FROM worker_sites WHERE org_id = $1 AND worker_id = $2 AND site_id <> ALL ($3::text[])`, orgID, workerID, ids)
+	if err != nil {
 		return fmt.Errorf("enroll: taking sites from worker %s: %w", workerID, err)
 	}
-	var known int
+	var known, added int
 	if err := tx.QueryRow(ctx, `
 		WITH wanted AS (SELECT site_id FROM sites WHERE org_id = $1 AND site_id = ANY ($3::text[]) FOR KEY SHARE),
-		added AS (INSERT INTO worker_sites (org_id, worker_id, site_id) SELECT $1, $2, site_id FROM wanted ON CONFLICT DO NOTHING)
-		SELECT count(*) FROM wanted`, orgID, workerID, ids).Scan(&known); err != nil {
+		added AS (INSERT INTO worker_sites (org_id, worker_id, site_id) SELECT $1, $2, site_id FROM wanted ON CONFLICT DO NOTHING RETURNING site_id)
+		SELECT (SELECT count(*) FROM wanted), (SELECT count(*) FROM added)`, orgID, workerID, ids).Scan(&known, &added); err != nil {
 		return fmt.Errorf("enroll: giving sites to worker %s: %w", workerID, err)
 	}
 	if known != len(ids) {
 		return ErrNoSite
 	}
+	// Whoever saves something else about it, such as its name, hasn't decided this.
+	if gone.RowsAffected() > 0 || added > 0 {
+		if err := decided(ctx, tx, orgID, workerID, "people"); err != nil {
+			return err
+		}
+	}
 	return CheckWorkerLanes(ctx, tx, orgID, workerID)
+}
+
+// decided notes down who has said at which sites a worker scans. See workers.site_choice in the database.
+func decided(ctx context.Context, tx pgx.Tx, orgID, workerID, by string) error {
+	if _, err := tx.Exec(ctx, `UPDATE workers SET site_choice = $3 WHERE org_id = $1 AND worker_id = $2`, orgID, workerID, by); err != nil {
+		return fmt.Errorf("enroll: noting who decides about the sites of worker %s: %w", workerID, err)
+	}
+	return nil
+}
+
+// GiveWorkerSite is SetWorkerSites for a new worker that only gets into networks at one site, when nobody has said anything about that.
+func GiveWorkerSite(ctx context.Context, tx pgx.Tx, orgID, workerID, siteID string) error {
+	if err := SetWorkerSites(ctx, tx, orgID, workerID, []string{siteID}); err != nil {
+		return err
+	}
+	return decided(ctx, tx, orgID, workerID, "itself")
+}
+
+// LeaveWorkerSites has a worker's sites stay as they are until somebody changes them.
+func LeaveWorkerSites(ctx context.Context, tx pgx.Tx, orgID, workerID string) error {
+	return decided(ctx, tx, orgID, workerID, "people")
 }
 
 // CheckWorkerLanes returns ErrTooManyLanes if a worker has more sites and address spaces than it can listen for. Call it once both are what they're

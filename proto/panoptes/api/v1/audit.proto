@@ -46,7 +46,7 @@ message AuditEntry {
     BY_USER = 1;
     // A command on the server, such as panoptes owner-password.
     BY_HOST = 2;
-    // It isn't known who it was, because they couldn't sign in.
+    // Nobody has done it. With user.sign_in_failed, it isn't known who it was, because they couldn't sign in. Everything else, Panoptes did itself.
     BY_NOBODY = 3;
   }
 
