@@ -10,7 +10,7 @@ import { useSearchApi } from "../data/context";
 import type { Location, Neighbor, OwnWifi } from "../data/network";
 import { waitingQuery } from "../data/queries";
 import type { Device, Named } from "../data/types";
-import { howSure, isSure, Point, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
+import { howSure, isSure, Point, pointOf, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
 import { At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { Port, Runs } from "../parts/ports";
@@ -84,6 +84,7 @@ const keyOf = (l: Location) => `${l.at.device.id} ${l.at.port} ${l.vlan} ${l.mac
 function Here({ location: l, own }: { location: Location; own?: OwnWifi }) {
   const sure = howSure(l, own);
   const wifi = isSure(l, own) ? own : undefined;
+  const point = pointOf(l, own);
   const power = l.power && powerSaid(l.power);
   const port = (
     <>
@@ -94,10 +95,11 @@ function Here({ location: l, own }: { location: Location; own?: OwnWifi }) {
   return (
     <div className="network__here">
       <p>
-        {l.behind ? (
+        {point ? (
           <>
             {l.current ? "Connected through " : "Last connected through "}
-            <Point of={l.behind.device} />, which is on port{port}
+            <Point of={point} />, {l.behind ? "which is on port" : "somewhere behind port"}
+            {port}
           </>
         ) : l.several || l.at.somewhereBehind ? (
           <>

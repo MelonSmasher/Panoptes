@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
@@ -125,7 +126,14 @@ func addQuestions(ctx context.Context, q db.Querier, job *enrichv1.Job, now time
 	if err != nil {
 		return withheld{}, err
 	}
+	told, never, err := toldAlready(ctx, q, job.GetOrgId(), job.GetDeviceId())
+	if err != nil {
+		return withheld{}, err
+	}
 	for _, one := range about.Default().Questions() {
+		if one.Tells != "" && (never || told[one.Tells]) {
+			continue
+		}
 		st := seen[one.ID]
 		if st != nil && (st.login || st.askedAt.After(cutoff) && !requested) {
 			continue
@@ -141,6 +149,29 @@ func addQuestions(ctx context.Context, q db.Querier, job *enrichv1.Job, now time
 		}
 	}
 	return withheld{}, nil
+}
+
+// toldAlready returns what a device has said without a question: "os" for the version of its system, and "firmware". What only an answer
+// has said doesn't count, or else nobody would ask for the next version. never says that it's a printer or a visitor, whom nobody asks for that.
+func toldAlready(ctx context.Context, q db.Querier, org, device string) (told map[string]bool, never bool, err error) {
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM device_types_now WHERE org_id = $1 AND device_id = $2 AND type IN ('printer', 'print server'))
+		OR EXISTS (SELECT 1 FROM devices WHERE org_id = $1 AND device_id = $2 AND (untold OR visitor_since IS NOT NULL AND is_visitor(org_id, device_id)))`, org, device).Scan(&never); err != nil {
+		return nil, false, fmt.Errorf("results: looking whether a device is a printer or a visitor: %w", err)
+	}
+	if never {
+		return nil, true, nil
+	}
+	rows, _ := q.Query(ctx, `SELECT f.fact, coalesce(r ->> 'rule', '') FROM device_facts f CROSS JOIN LATERAL jsonb_array_elements(f.reasons) r
+		WHERE f.org_id = $1 AND f.device_id = $2 AND coalesce(r ->> 'overruled', '') <> 'true' AND (f.fact = 'firmware' OR f.fact = 'os' AND r ->> 'version' <> '')`, org, device)
+	told = map[string]bool{}
+	var fact, rule string
+	if _, err := pgx.ForEachRow(rows, []any{&fact, &rule}, func() error {
+		told[fact] = told[fact] || !classify.Default().FromAnswer(rule)
+		return nil
+	}); err != nil {
+		return nil, false, fmt.Errorf("results: looking for what a device has said by itself: %w", err)
+	}
+	return told, false, nil
 }
 
 // unanswered returns the jobs of a device since some time that have never ended. Their workers can have asked everything, and

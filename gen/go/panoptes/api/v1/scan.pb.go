@@ -828,7 +828,8 @@ type BlockCoverage struct {
 	// Why whole blocks do not run on this device: empty when eligible, or one of off, old_worker, machine,
 	// printer, range_controller, stopped_answering, harm_suspected, paused, range_stopped, takes_everything, no_address.
 	WhyNot string `protobuf:"bytes,9,opt,name=why_not,json=whyNot,proto3" json:"why_not,omitempty"`
-	// Set when why_not is range_controller: names the controller or medical device in the same range.
+	// Set when why_not is range_controller or range_not_scanned: names the controller or medical device in the same range, or the one that hasn't had its
+	// usual scan yet.
 	Blocker *Named `protobuf:"bytes,10,opt,name=blocker,proto3" json:"blocker,omitempty"`
 	// True when a manual "Scan every port now" round is running.
 	ManualRunning bool `protobuf:"varint,11,opt,name=manual_running,json=manualRunning,proto3" json:"manual_running,omitempty"`

@@ -20,6 +20,7 @@ func readFDB(p profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	opening := func() []value { return r.scalars(dot1dTpAgingTime, names...) }
 	if r.place.vlan != 0 && r.session.inTurns(p) {
 		opening = func() []value {
+			r.goesOn() // to it, the tables of its VLANs are a single long one
 			// If it doesn't want to hear about this VLAN, each question can end up in its log.
 			tries := r.session.tries
 			r.session.once, r.session.tries = true, min(tries, 2)

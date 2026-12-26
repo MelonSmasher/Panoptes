@@ -153,7 +153,7 @@ project=$(env_file=$stage/.env compose config | sed -n 's/^name: //p')
 # volume that's neither here nor in its list of those that stay.
 volumes() {
 	local name
-	for name in postgres nats nats-auth opensearch uploads blobs; do
+	for name in postgres nats nats-auth opensearch uploads blobs backup-program backup-keys; do
 		docker volume ls --quiet --filter "label=com.docker.compose.project=${project:?}" --filter "label=com.docker.compose.volume=$name"
 	done
 }

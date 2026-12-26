@@ -137,7 +137,12 @@ func (e *evidence) thinUsers(ctx context.Context, tx pgx.Tx) error {
 func (e *evidence) thinNames(ctx context.Context, tx pgx.Tx) error {
 	of := make([]saying, len(e.batch.Names))
 	var list []saying
+	// A sign-in server is no eye, and has limits of its own.
+	bySignIn := func(n identity.NameObservation) bool { return n.Source == identity.NameSignIn }
 	for i, n := range e.batch.Names {
+		if bySignIn(n) {
+			continue
+		}
 		whose := n.MAC.String()
 		if n.MAC.IsZero() {
 			whose = n.IP.Unmap().String()
@@ -154,7 +159,7 @@ func (e *evidence) thinNames(ctx context.Context, tx pgx.Tx) error {
 	}
 	names := e.batch.Names[:0:0]
 	for i, n := range e.batch.Names {
-		if n.Reflected || fresh[of[i]] || known[of[i]] {
+		if bySignIn(n) || n.Reflected || fresh[of[i]] || known[of[i]] {
 			names = append(names, n)
 		} else {
 			e.ignore("renamed_too_often")

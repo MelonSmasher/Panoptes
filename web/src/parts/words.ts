@@ -14,6 +14,15 @@ export function duration(seconds: number): string {
   return units.day(Math.round(seconds / 86_400));
 }
 
+const weekdayFormat = new Intl.DateTimeFormat("en", { weekday: "long" });
+const monthDayFormat = new Intl.DateTimeFormat("en", { month: "long", day: "numeric" });
+
+/** A day: "Tuesday" if it's less than a week away, and otherwise "March 3". */
+export function dayLabel(date: Date): string {
+  const days = Math.abs(date.getTime() - Date.now()) / 86_400_000;
+  return days < 6.5 ? weekdayFormat.format(date) : monthDayFormat.format(date);
+}
+
 /** How often something happens. 0 minutes means that it doesn't. */
 export function every(minutes: number): string {
   if (minutes === 0) return "never";

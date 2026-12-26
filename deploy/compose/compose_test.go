@@ -117,7 +117,7 @@ func TestComposeIncludesItsAreas(t *testing.T) {
 			t.Errorf("compose.yaml includes %s, which isn't here", path)
 		}
 	}
-	for _, path := range []string{"postgres.yaml", "nats.yaml", "nats-auth.yaml", "panoptes.yaml", "enrollment.yaml", "opensearch.yaml", "eye.yaml", "enrichment.yaml", "vulndata.yaml"} {
+	for _, path := range []string{"postgres.yaml", "nats.yaml", "nats-auth.yaml", "panoptes.yaml", "enrollment.yaml", "opensearch.yaml", "eye.yaml", "enrichment.yaml", "vulndata.yaml", "backup.yaml"} {
 		if !slices.Contains(files["compose.yaml"].Include, path) {
 			t.Errorf("compose.yaml doesn't include %s", path)
 		}
@@ -130,9 +130,12 @@ var (
 	// to hand it over.
 	mayAdd    = map[string][]string{"eye": {"NET_RAW"}, "nats-volume": {"CHOWN"}}
 	mayBeRoot = []string{"nats-volume"}
+	// The nightly backup is made by whoever has installed Panoptes, because nobody else may read the settings and secrets.
+	mayHaveUser = map[string]string{"backup": "${PANOPTES_BACKUP_USER:-65532:65532}"}
 	// The host's interfaces are what the eye scans from, and the others have no network.
 	mayHaveNetworkMode = map[string]string{
 		"eye": "host", "nats-volume": "none", "nats-disk": "none", "postgres-disk": "none", "browser": "none", "ocr": "none", "decoder": "none",
+		"backup-program": "none", "backup-keys": "none",
 	}
 	// Chromium needs namespaces for its sandbox, which Docker's own filter doesn't allow. Both of
 	// these are narrower than that otherwise.
@@ -181,7 +184,7 @@ func TestServicesAreLockedDown(t *testing.T) {
 			if !slices.Equal(s.SecurityOpt, opts) {
 				t.Errorf("security_opt is %q, want %q", s.SecurityOpt, opts)
 			}
-			if !numeric.MatchString(s.User) && !slices.Contains(mayBeRoot, name) {
+			if !numeric.MatchString(s.User) && !slices.Contains(mayBeRoot, name) && (s.User == "" || s.User != mayHaveUser[name]) {
 				t.Errorf("user is %q, want a numeric user and group that aren't root", s.User)
 			}
 			if !s.ReadOnly {
@@ -317,7 +320,7 @@ func TestDatabasesHaveNetworksOfTheirOwn(t *testing.T) {
 		}
 	}
 	for network, may := range map[string][]string{
-		"data": {"postgres", "migrate", "panoptes", "nats-auth", "enrollment", "vulndata"},
+		"data": {"postgres", "migrate", "panoptes", "nats-auth", "enrollment", "vulndata", "backup"},
 		// OpenSearch asks nobody for a password, and has the whole inventory.
 		"search": {"opensearch", "panoptes"},
 		"bus":    {"nats", "nats-auth", "panoptes"},
@@ -499,14 +502,15 @@ func TestSecretsGoWhereTheyreNeeded(t *testing.T) {
 }
 
 // The volume nats-auth has the operator's key in it. Only the service of that name gets all
-// of it, and the others get one directory each, which they can't write to.
+// of it, and what hands it to the nightly backup. The others get one directory each, which they can't write to.
 func TestBusKeysGoWhereTheyreNeeded(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
-		"nats-auth":  {"everything"},
-		"nats":       {"server"},
-		"panoptes":   {"api", "services"},
-		"enrollment": {"issuer"},
+		"backup-keys": {"everything"},
+		"nats-auth":   {"everything"},
+		"nats":        {"server"},
+		"panoptes":    {"api", "services"},
+		"enrollment":  {"issuer"},
 	}
 	if diff := cmp.Diff(want, whoMounts(t, "nats-auth")); diff != "" {
 		t.Errorf("who mounts what of the volume nats-auth (-want +got):\n%s", diff)

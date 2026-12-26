@@ -69,7 +69,7 @@ type Asker interface {
 // Camera takes pictures of web pages, for as long as the job has uploads for them.
 type Camera interface {
 	// Take sets the screenshots of some of the services at an address. It comes to an end soon
-	// after ctx does.
+	// after ctx does. It comes a second time if some of them have only been found by their names.
 	Take(ctx context.Context, ip netip.Addr, services []*enrichv1.Service)
 	// Look does the same for the VNC screens that the job allows, and says what came of each.
 	Look(ctx context.Context, ip netip.Addr, services []*enrichv1.Service) []*enrichv1.ScreenLook
@@ -237,8 +237,14 @@ func Run(ctx context.Context, job *enrichv1.Job, d Dialer, p Prober, controls *C
 		askByName(limited, silent)
 		// Only now is it known what some of the web servers are.
 		for i, w := range ask {
-			if asker != nil && !w.fits && limited.Err() == nil && slices.ContainsFunc(w.found.GetServices(), func(one *enrichv1.Service) bool { return one.GetAskedAs() != "" }) {
+			if limited.Err() != nil || !slices.ContainsFunc(w.found.GetServices(), func(one *enrichv1.Service) bool { return one.GetAskedAs() != "" }) {
+				continue
+			}
+			if asker != nil && !w.fits {
 				w.guard("what to ask by name", func() { ask[i].fits = asker.See(w.found.GetServices()) })
+			}
+			if ip, ok := contract.Addr(w.on.GetIp()); ok && camera != nil && !w.found.GetStoppedAnswering() {
+				w.guard("the screenshots by name of "+ip.String(), func() { camera.Take(limited, ip, w.found.GetServices()) })
 			}
 		}
 	} else {

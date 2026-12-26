@@ -42,6 +42,9 @@ type Question struct {
 	When []Occasion `yaml:"when"`
 	// Code names a protocol that isn't a GET. Then, asking and reading is code, and there's nothing from here to Maker.
 	Code string `yaml:"code"`
+	// Tells names what else can have said what the answer is for: "os" is the version of the device's system, and "firmware" its firmware.
+	// If something has, nobody asks. Printers and visitors aren't asked such a question at all.
+	Tells string `yaml:"tells"`
 	// Path is what's asked for, with GET.
 	Path string `yaml:"path"`
 	// Answer is json or xml.
@@ -104,10 +107,10 @@ type Said struct {
 var plain = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} .,:;+~_()/&'-]{0,99}$`)
 
 // codes are the protocols that there's code for, with the ports that are registered for them.
-var codes = map[string][]uint16{"ipp": {631}, "onvif": nil}
+var codes = map[string][]uint16{"ipp": {631}, "onvif": nil, "airplay": nil, "cast": nil, "winrm": nil, "esxi": nil}
 
 // besideProtocols are the sibling services allowed as a first sign, with the ports that point to that kind of device.
-var besideProtocols = map[string][]uint16{"rtsp": {554, 8554, 10554}}
+var besideProtocols = map[string][]uint16{"rtsp": {554, 8554, 10554}, "vmware-auth": {902}}
 
 var (
 	safePath = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,100}$`)
@@ -137,6 +140,8 @@ func (q *Question) check() error {
 	switch {
 	case !ruleID.MatchString(q.ID) || q.Name == "" || q.Revision == 0 || q.Source == "" || q.subject == 0:
 		return errors.New("it needs an ID, a name, a revision from 1 on, a source, and what it's about")
+	case q.Tells != "" && (!device || q.Tells != "os" && q.Tells != "firmware"):
+		return fmt.Errorf("nothing else can have told %q", q.Tells)
 	case q.Code != "":
 		return q.checkCode()
 	case !safePath.MatchString(q.Path) || strings.Contains(q.Path, "..") || strings.Contains(q.Path, "//"):
@@ -370,6 +375,12 @@ func checkReadings(list []*enrichv1.Reading) error {
 	}
 	return nil
 }
+
+// JSON returns the texts, numbers and yes-or-nos at some places of a document, for a protocol that there's code for.
+func JSON(b []byte, places ...string) map[string]string { return fromJSON(b, places) }
+
+// XML does the same with the first element at each place.
+func XML(b []byte, places ...string) map[string]string { return fromXML(b, places) }
 
 // fromJSON reads the texts, numbers and yes-or-nos at some places of a document.
 func fromJSON(b []byte, places []string) map[string]string {

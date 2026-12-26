@@ -58,7 +58,6 @@ export function sampleSingle({ now, empty, network, eyes }: { now: number; empty
     id,
     name,
     access: access.version === "v3" ? { version: "v3", user: access.user, auth: access.auth, priv: access.priv } : { version: "v2c", user: "", auth: "", priv: "" },
-    warnings: access.version === "v3" ? [] : ["SNMPv2c isn't encrypted: whoever can listen in gets the community string, and with it everything that this device tells. Use SNMPv3 if the device can."],
     devices: [...read].filter(([, r]) => r.login.id === id).map(([device, r]): SingleLoginDevice => ({ id: device, name: names.get(device) ?? "", address: r.address, refused: r.refused })),
   });
 
@@ -90,7 +89,6 @@ export function sampleSingle({ now, empty, network, eyes }: { now: number; empty
     },
     async saveSingle(target) {
       approve(target);
-      return find(target.loginId).access.version === "v2c" ? ["SNMPv2c sends the community string in clear text, so whoever can listen in gets it."] : [];
     },
     async stopSingle(deviceId) {
       read.delete(deviceId);

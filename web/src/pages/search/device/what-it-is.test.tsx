@@ -241,3 +241,19 @@ test.each(["lldp.capability", "med.class"])("a switch heard the device via %s ev
   showSilent(scanned(undefined), {}, { kind: { ...kind("VoIP phone"), reasons: [reason] } });
   expect((await said()).filter((row) => row.startsWith("System"))).toEqual([]);
 });
+
+test("what has answered as a battery backup is called one, and other power equipment isn't", async () => {
+  const reading = (object: string, value: string) => ({ kind: "ups", object, sequence: 1n, onBattery: false, at: new Date(), stale: false, other: false, label: "x", value });
+  for (const [readings, row, headline] of [
+    [[reading("upsOutputSource", "On mains")], "Type: battery backup", "Battery backup"],
+    [[reading("upsOutputSource", "Not reported"), reading("hrSystemUptime", "12 days")], "Type: Probably power equipment", "Probably power equipment"],
+    [[], "Type: Probably power equipment", "Probably power equipment"],
+  ] as const) {
+    show({}, { kind: kind("power-device", 0.7), macs: [], readings: [...readings] });
+    expect(await said()).toEqual([row]);
+    expect(document.querySelector(".device__is strong")!.textContent).toMatch(new RegExp(`^${headline}`));
+    // It leads to all of that type either way.
+    expect(screen.getByRole("link", { name: /^(battery backup|power equipment)$/ }).getAttribute("href")).toBe("/?q=device.type%3Apower-device");
+    cleanup();
+  }
+});

@@ -285,10 +285,11 @@ func (s *Server) kind(ctx context.Context, orgID, id string) (*apiv1.Device_Kind
 	return k, nil
 }
 
-// eyes returns the names of an organization's eyes, and of the switches that report too, by
+// eyes returns the names of an organization's eyes, and of the switches and sign-in servers that report too, by
 // ID.
 func (s *Server) eyes(ctx context.Context, orgID string) (map[string]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT infrastructure_device_id, name FROM infrastructure_devices WHERE org_id = $1
+		UNION ALL SELECT server_id, name FROM signin_servers WHERE org_id = $1
 		UNION ALL SELECT eye_id, name FROM eyes WHERE org_id = $1`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("reading eyes: %w", err)

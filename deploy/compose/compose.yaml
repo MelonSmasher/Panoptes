@@ -10,7 +10,7 @@
 # setup.sh writes the settings to .env and the secrets to secrets/, both next to this file.
 # Settings you can change in .env, or add:
 #
-#   COMPOSE_PROFILES      optional parts, separated by commas: search (OpenSearch), eye, worker,
+#   COMPOSE_PROFILES      optional parts, separated by commas: search (OpenSearch), backup (every night), eye, worker,
 #                         which finds out what devices run, and screenshots, with which the worker
 #                         takes pictures of their web pages. The decoder profile needs a local image
 #                         for camera video (docs/install.md, step 9). setup.sh starts with search.
@@ -94,14 +94,18 @@
 #                         networks it reaches. Without this, it scans, and the page says so.
 #   PANOPTES_WORKER_JOBS  how many devices a worker looks at, at a time (default 4), on its own host
 #   PANOPTES_WORKER_RATE  how many connections and probes it starts in a second (default 500), the same
-#   PANOPTES_BROWSER_APPARMOR  the AppArmor profile for the browser that takes screenshots. See step 9
-#                         in docs/install.md.
+#   PANOPTES_BROWSER_APPARMOR  the AppArmor profile for the browser that takes screenshots. setup.sh names the one
+#                         that the guard's install.sh has loaded.
+#   PANOPTES_BACKUP_DIR   where the nightly backups go (setup.sh --backups). Empty: there are none
+#   PANOPTES_BACKUP_KEEP  how many of the newest backups stay there (default 14)
+#   PANOPTES_BACKUP_AT    when they're made (default 02:30), in the time zone PANOPTES_TIMEZONE
+#   PANOPTES_BACKUP_USER  who makes them, as the numbers of a user and a group. setup.sh takes the owner of secrets/
+#   PANOPTES_TIMEZONE     such as America/New_York. setup.sh takes this host's
 #   PANOPTES_LOGOS_DIR    a folder with logos. See "Logos" in docs/operations.md.
 #   PANOPTES_HOSTGUARD_DIR  where hostguard writes its status, on the host of an eye or a worker
 #                         (default /var/lib/panoptes-hostguard)
 #
-# After setup, run deploy/compose/backup.sh. The encrypted backup includes the message bus
-# keys that eyes and workers depend on. Keep the backup and its key separately, off this host.
+# deploy/compose/backup.sh --show-key shows the key to the backups. Keep it off this host.
 #
 # For Matrix, make an account for the bot on your homeserver, and sign in as the bot once, for
 # Panoptes alone:
@@ -137,6 +141,7 @@ include:
   - opensearch.yaml
   - eye.yaml
   - enrichment.yaml
+  - backup.yaml
 
 # Services find each other by name. When Compose makes a network anew under containers that stay, because
 # its settings have changed, it connects them without the names that it had given them, aliases too. A

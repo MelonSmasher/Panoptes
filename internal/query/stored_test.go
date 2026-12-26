@@ -25,6 +25,7 @@ func TestUpdate(t *testing.T) {
 		"AT&T é":                                 `service.text:"AT&T" service.text:é`,
 		"192.0.2.1 00:00:5e:00:53:01 cafe 53:01": "192.0.2.1 00:00:5e:00:53:01 service.text:cafe 53:01",
 		"service.text:nas all:x name:y":          "service.text:nas all:x name:y",
+		`TYPE:"Camera",ups nas`:                  `TYPE:"Camera",ups service.text:nas`,
 	} {
 		got := Update(text, 1)
 		if got != want {

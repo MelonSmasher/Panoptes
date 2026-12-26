@@ -47,7 +47,7 @@ function onBattery({ id, readings = [] }: Device): Wrong[] {
   const power = readings.find((r) => r.onBattery && !r.stale);
   if (!power) return [];
   const left = timeLeft(readings, power);
-  return [{ what: "It runs on battery", then: `${left ? `${left.value} left. ` : ""}Look at the power that it's plugged into.`, tab: "", to: `/device/${encodeURIComponent(id)}` }];
+  return [{ what: "It runs on battery", then: left ? `${left.value} left.` : "", tab: "", to: `/device/${encodeURIComponent(id)}` }];
 }
 
 /** Whoever uses the same addresses. If it's the same one at several of them, that's something else than a mistyped address. */

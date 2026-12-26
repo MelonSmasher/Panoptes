@@ -79,7 +79,7 @@ export const filters: SampleFilter[] = [
   filter("device", "first_seen", "time", "<7d", "When the device was first seen: a date, or an age", one),
   filter("device", "last_seen", "time", "<24h", "When the device was last seen: a date, or an age", { single: true, anyAge: true }),
   filter("device", "eye", "ref", "eye-1", "An eye that has seen the device"),
-  filter("device", "device.type", "keyword", "printer", "What kind of device it is", { single: true, aliases: ["device"], values: deviceTypes }),
+  filter("device", "device.type", "keyword", "printer", "What kind of device it is", { single: true, aliases: ["device", "type"], values: deviceTypes }),
   filter("device", "support", "keyword", "ended", "Whether support for its system has ended, ends in the next six months (ending), or is only left as paid updates (paid)", { single: true, facet: false, anyAge: true, values: ["ended", "ending", "paid"] }),
   filter("device", "os", "keyword", "linux", "What the device runs, or a family of systems that it belongs to: linux finds Debian too", { values: Object.keys(systems).toSorted() }),
   filter("device", "os.probably", "keyword", "windows", "What the device probably runs, where it isn't certain", { values: Object.keys(systems).toSorted() }),

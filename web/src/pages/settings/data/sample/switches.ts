@@ -80,7 +80,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
       ? { access: { version: "v3", user: access.user, auth: access.auth, priv: access.priv }, warnings: [] }
       : {
           access: { version: "v2c", user: "", auth: "", priv: "" },
-          warnings: ["SNMPv2c isn't encrypted: whoever can listen in gets the community string, and with it everything that this device tells. Use SNMPv3 if the device can."],
+          warnings: ["SNMPv2c isn't encrypted, so anybody who can listen in gets the community string."],
         };
   const secret: SnmpCredentials = { version: "v3", user: "panoptes", auth: "sha256", authPassphrase: "", priv: "aes128", privPassphrase: "" };
   const fresh = (settings: SwitchSettings): Pick<Switch, "deviceId" | "state" | "message" | "collectors" | "answeredV3" | "approvedMacs" | "macMismatch" | "added"> => ({

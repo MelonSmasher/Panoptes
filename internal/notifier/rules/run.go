@@ -257,6 +257,9 @@ func (r *Runner) apply(ctx context.Context, tx pgx.Tx, one rule, found []Match, 
 	if err != nil {
 		return err
 	}
+	if found, err = seen(ctx, tx, one.OrgID, found, have, l.before); err != nil {
+		return err
+	}
 	tell, next := l.decide(have, found)
 	if err := storeKnown(ctx, tx, one, have, next); err != nil {
 		return err

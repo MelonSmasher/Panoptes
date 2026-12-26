@@ -152,7 +152,7 @@ type Fact struct {
 }
 
 // The sources of names, best first. The first one that has a name gives the primary name.
-var nameSources = []string{"user", "settings", "snmp", "dhcp", "lease", "mdns", "netbios", "rdns"}
+var nameSources = []string{"user", "settings", "snmp", "dhcp", "lease", "sign_in", "mdns", "netbios", "rdns"}
 
 // Name is something the device is called.
 type Name struct {

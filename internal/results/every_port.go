@@ -117,6 +117,19 @@ type EveryPort struct {
 	TrialUnknown int
 	// TrialMissing are the IDs that have to be named, too, before some of them take part, with what the device is called.
 	TrialMissing []NamedDevice
+	// Standstill is why nobody gets a part. Nil: somebody does, or it's off, or everybody is left out.
+	Standstill *Standstill
+}
+
+// Standstill says why no device has had a part for longer than quietFor.
+type Standstill struct {
+	// Last is when the last part ended. Zero: there hasn't been one.
+	Last time.Time
+	// Why keeps most of them from it, and Because is the device that it's about, if it's one. BlockWhyNone: nothing does.
+	Why     BlockWhy
+	Because NamedDevice
+	// Next is when the next usual scan is due that can take a part along. Zero: each device has to have one without a part first.
+	Next time.Time
 }
 
 // LeftOut is how many devices are left out for a reason, and the first few of them.
@@ -182,6 +195,10 @@ const (
 	day24   = 24 * 60 * 60
 	// mostWorkers is where looking for enough of them ends.
 	mostWorkers = 1000
+	// quietFor is how long there's no part before somebody should hear why. A device has one a day, and its scans are up to 27 hours apart.
+	quietFor = 27 * time.Hour
+	// askedWhy is how many devices are asked for it, those first that are due first.
+	askedWhy = 20
 )
 
 // partPorts is how many ports a seventh has, and usualPorts how many a usual scan tries where every port is tried as well.
@@ -341,6 +358,7 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 	// at is the work of each lane: one site can be through long before the other.
 	at := map[lane]*team{}
 	reasons := map[string][]string{} // the devices, by why they're left out
+	var takePart []schedKey
 	var device, space, why, site string
 	var seconds *float64
 	var busy float64
@@ -372,6 +390,7 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 			}
 			return nil
 		}
+		takePart = append(takePart, schedKey{device, space})
 		if silent {
 			s.silent++
 			return nil
@@ -402,6 +421,10 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 		return fail(err)
 	}
 	if out.Unscanned, err = named(ctx, tx, org, never, firstLeftOut); err != nil {
+		return fail(err)
+	}
+
+	if out.Standstill, err = standstill(ctx, tx, org, takePart, now); err != nil {
 		return fail(err)
 	}
 
@@ -469,6 +492,56 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 		out.Estimates = append(out.Estimates, e)
 	}
 	return out, nil
+}
+
+// standstill finds out why none of the devices that take part has had a part for a while.
+func standstill(ctx context.Context, tx pgx.Tx, org identity.OrgID, takePart []schedKey, now time.Time) (*Standstill, error) {
+	if on, err := WholeBlocksEnabled(ctx, tx, org); err != nil || !on || len(takePart) == 0 {
+		return nil, err
+	}
+	var last *time.Time
+	var out bool
+	if err := tx.QueryRow(ctx, `SELECT (SELECT max(last_block_at) FROM device_block_state WHERE org_id = $1),
+			EXISTS (SELECT 1 FROM enrichment_jobs WHERE org_id = $1 AND has_block AND finished_at IS NULL AND coalesce(lost_at, start_before) > $2)`, org, now).Scan(&last, &out); err != nil {
+		return nil, err
+	}
+	if out || last != nil && now.Sub(*last) < quietFor {
+		return nil, nil //nolint:nilnil // there's nothing to say
+	}
+	is := &Standstill{}
+	if last != nil {
+		is.Last = *last
+	}
+	devices, spaces := make([]string, len(takePart)), make([]string, len(takePart))
+	for i, k := range takePart {
+		devices[i], spaces[i] = k.device, k.space
+	}
+	rows, _ := tx.Query(ctx, `SELECT s.device_id, s.address_space_id, s.due_at FROM enrichment_schedule s JOIN unnest($2::text[], $3::text[]) AS i (id, space) ON s.device_id = i.id AND s.address_space_id = i.space
+		WHERE s.org_id = $1 AND s.due_at <> 'infinity' ORDER BY s.due_at, s.device_id LIMIT $4`, org, devices, spaces, askedWhy)
+	type asked struct {
+		Device, Space string
+		Due           time.Time
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[asked])
+	if err != nil {
+		return nil, err
+	}
+	kept := map[BlockWhy]int{}
+	for _, d := range list {
+		elig, err := checkBlockEligibility(ctx, tx, string(org), d.Space, d.Device, now)
+		switch {
+		case err != nil:
+			return nil, err
+		case elig.ok && elig.scanned != nil: // the first one that's due
+			return &Standstill{Last: is.Last, Next: d.Due}, nil
+		case elig.ok:
+			continue
+		}
+		if kept[elig.why]++; kept[elig.why] > kept[is.Why] {
+			is.Why, is.Because = elig.why, NamedDevice{ID: elig.blockerID, Name: elig.blockerName}
+		}
+	}
+	return is, nil
 }
 
 // trialOf returns the devices that it's only tried with for now, by the IDs that they have now, or nil if it's for all.

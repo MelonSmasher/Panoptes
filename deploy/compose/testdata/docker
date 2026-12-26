@@ -13,7 +13,9 @@ containers="c1 registry.example.com/panoptes:dev fake_nats-auth fake_postgres fa
 c2 registry.example.com/panoptes-eye:dev fake_eye
 c3 postgres:18 fake_postgres
 c4 registry.example.com/panoptes:dev fake_nats-auth fake_uploads
-c5 registry.example.com/panoptes-worker:dev fake_worker fake_browser fake_ocr"
+c5 registry.example.com/panoptes-worker:dev fake_worker fake_browser fake_ocr
+c6 postgres:18 fake_backup-program fake_backup-keys
+c7 postgres:18 fake_backup-keys fake_nats-auth"
 touch "$FAKE/stopped" "$FAKE/removed"
 case "$*" in
 "version "*) if [[ -e $FAKE/version ]]; then cat "$FAKE/version"; else echo 29.1.3; fi ;;
@@ -39,6 +41,8 @@ case "$*" in
 "image inspect --format {{index "*) cat "$FAKE/registry" ;;
 "image inspect registry.example.com/panoptes:dev") [[ ! -e $FAKE/no-image || -e $FAKE/pulled ]] ;;
 "buildx bake "*) echo "$REVISION" >"$FAKE/built" && echo "$PANOPTES_RELEASE" >"$FAKE/release" ;;
+"build "*" --tag panoptes-decoder "*) ;;
+*" rm --stop --force backup") ;;
 # A name that upgrade.sh gives to what's running only works while it's there.
 "tag "*-running) touch "$FAKE/held" ;;
 "tag "*-running" "* | "image inspect "*-running) [[ -e $FAKE/held ]] ;;

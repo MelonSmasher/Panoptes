@@ -200,7 +200,8 @@ message BlockCoverage {
   // Why whole blocks do not run on this device: empty when eligible, or one of off, old_worker, machine,
   // printer, range_controller, stopped_answering, harm_suspected, paused, range_stopped, takes_everything, no_address.
   string why_not = 9;
-  // Set when why_not is range_controller: names the controller or medical device in the same range.
+  // Set when why_not is range_controller or range_not_scanned: names the controller or medical device in the same range, or the one that hasn't had its
+  // usual scan yet.
   Named blocker = 10;
   // True when a manual "Scan every port now" round is running.
   bool manual_running = 11;

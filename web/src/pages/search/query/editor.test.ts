@@ -40,6 +40,8 @@ test("suggests a filter's own values without asking the server", async () => {
 
 test("suggests a type by the word that pages have for it", async () => {
   expect(await suggest("device.type:camera")).toEqual(["webcam"]);
+  expect(await suggest("type:cam")).toEqual(["webcam"]);
+  for (const typed of ["power equip", "power supp", "battery", "ups"]) expect([typed, await suggest(`device.type:"${typed}`)]).toEqual([typed, ["power-device"]]);
   expect(await suggest("device.type:phone")).toEqual(["PBX", "VoIP adapter", "telecom-misc", "VoIP phone"]);
 });
 

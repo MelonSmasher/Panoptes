@@ -12,14 +12,14 @@ usage() {
 usage: backup.sh [--to <directory>] [--keep <number>] [--dir <directory>]
        backup.sh --show-key
 
-  --to        Where to put the file. Default: backups/, next to this script. Copy it to
-              another machine: a backup on the same disk is lost together with the rest.
-  --keep      Delete all but this many of the newest backups in that directory.
+  --to        Where to put the file. Default: where the nightly backups go (setup.sh --backups).
+  --keep      Delete all but this many of the newest backups in that directory. The one from
+              before the last upgrade stays.
   --show-key  Show the key that opens this installation's backups.
   --dir       Where .env and secrets/ are. Default: next to this script.
 
-The first backup makes the key, and shows it. Write it down somewhere other than on this host.
-Without it, nobody can open the backups.
+setup.sh turns on a backup every night. This makes one now.
+Without the key, nobody can open the backups. Keep it somewhere other than on this host.
 EOT
 }
 
@@ -43,8 +43,24 @@ done
 [[ -z $keep || $keep =~ ^[1-9][0-9]*$ ]] || die "--keep needs a number, 1 or more"
 use_dir
 key_file=$secrets/backup_key
+# have_key: makes the key if there's none yet.
+have_key() {
+	[[ ! -s $key_file ]] || return 0
+	program_image=$(image)
+	program "" backup-key >"$secrets/.backup_key"
+	chmod 0400 "$secrets/.backup_key"
+
+	mv -- "$secrets/.backup_key" "$key_file"
+	made_key=true
+}
+made_key=false
 if $show; then
-	cat -- "$key_file" 2>/dev/null || die "there's no key yet; the first backup makes it"
+	if [[ ! -s $key_file ]]; then
+		[[ -f $env_file && -d $secrets ]] || die "there's no installation in $dir"
+		need_docker
+		have_key
+	fi
+	cat -- "$key_file"
 	exit 0
 fi
 [[ -f $env_file && -d $secrets ]] || die "there's no installation in $dir"
@@ -52,6 +68,7 @@ need_docker
 [[ -n $(compose ps --status running --quiet postgres) ]] || die "the database isn't running. Start the installation first."
 [[ -n $(compose ps --all --quiet nats-auth) ]] || die "the service nats-auth isn't there, and its keys belong in the backup. Start the installation first."
 
+to=${to:-$(get_env PANOPTES_BACKUP_DIR)}
 to=$(realpath -m -- "${to:-$dir/backups}")
 # Where backups have gone that were on a disk of their own, or on another machine. If one of these
 # isn't mounted, its directory is on this host's disk. The backups would go there, fill it, and be lost with it.
@@ -72,10 +89,8 @@ stage=$(mktemp -d "$to/.unfinished.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 
 program_image=$(image)
-if [[ ! -s $key_file ]]; then
-	program "" backup-key >"$stage/key"
-	chmod 0400 "$stage/key"
-	mv -- "$stage/key" "$key_file"
+have_key
+if $made_key && [[ -z ${PANOPTES_INSIDE:-} ]]; then
 	say "This is the key to your backups. Write it down, and keep it somewhere other than on this host:"
 	say ""
 	say "  $(<"$key_file")"
@@ -89,7 +104,7 @@ part() { program "$key" seal >"$stage/$1"; }
 say "backing up the settings, secrets and keys"
 schema=$(in_database psql -U panoptes_owner -d panoptes -Atqc 'SELECT max(version_id) FROM goose_db_version WHERE is_applied')
 # The version that's running, which a restore can go to if it's an older one.
-version=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(compose ps --quiet panoptes)" 2>/dev/null) || version=""
+version=$(runs_now) || version=""
 cat >"$stage/about" <<EOT
 format=1
 made=$stamp
@@ -117,10 +132,13 @@ tar -C "$stage" -cf "$stage/whole" README settings bus roles database
 mv -- "$stage/whole" "$file"
 
 if [[ -n $keep ]]; then
-	# The names sort by time.
-	find "$to" -maxdepth 1 -type f -name 'panoptes-*Z.backup' -print0 | sort -zr | tail -zn "+$((keep + 1))" | xargs -0r rm -f --
+	# The names sort by time. The way back from the last upgrade can take its backup, however many nights ago that was.
+	way_back=$(sed -n 's/^backup=//p' "$dir/.previous" 2>/dev/null) || true
+	find "$to" -maxdepth 1 -type f -name 'panoptes-*Z.backup' -print0 | sort -zr | tail -zn "+$((keep + 1))" |
+		{ grep -zvxF -- "${way_back:-/}" || true; } | xargs -0r rm -f --
 fi
-own_disk || grep -qxF -- "$to" "$mounted" 2>/dev/null || echo "$to" >>"$mounted"
+# In the service "backup", nobody can tell which disk the system is on.
+[[ -n ${PANOPTES_INSIDE:-} ]] || own_disk || grep -qxF -- "$to" "$mounted" 2>/dev/null || echo "$to" >>"$mounted"
 # upgrade.sh runs this before the database has the table.
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.backups') IS NOT NULL THEN
 	INSERT INTO backups (org_id, made_at) SELECT org_id, now() FROM organizations;

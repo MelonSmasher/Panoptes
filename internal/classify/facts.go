@@ -83,6 +83,8 @@ type FactReason struct {
 	Because  []string `json:"because"`
 	// Overruled says that it didn't count, because something knows better.
 	Overruled bool `json:"overruled,omitempty"`
+	// Version is the one of the system that this reason has given, whether or not it's the one that counts.
+	Version string `json:"version,omitempty"`
 }
 
 // Unit is a part of a device, by the ENTITY-MIB: a whole one that others are stacked with, or the only one.
@@ -267,7 +269,7 @@ func belowOthers(m matcher, all, rest []said, system *Fact) ([]said, map[string]
 			x.says = maps.Clone(x.says)
 			maps.DeleteFunc(x.says, func(fact, v string) bool {
 				if gone := another || certain[fact]; gone {
-					lost[fact] = append(lost[fact], FactReason{x.rule.ID, v, x.rule.strength(), x.because, true})
+					lost[fact] = append(lost[fact], FactReason{Rule: x.rule.ID, Says: v, Strength: x.rule.strength(), Because: x.because, Overruled: true})
 					return true
 				}
 				return false
@@ -426,7 +428,7 @@ func (m *matcher) pick(fact string, all []said, units []Unit, last *Fact, chipMa
 		if fact == Model && (x.rule.Untried || modelFromDescription(x.rule)) {
 			strength = min(strength, strengths["likely"])
 		}
-		reasons = append(reasons, FactReason{x.rule.ID, x.says[fact], strength, x.because, false})
+		reasons = append(reasons, FactReason{Rule: x.rule.ID, Says: x.says[fact], Strength: strength, Because: x.because})
 		if strength > sure || fact == Firmware && strength == sure && best != nil && best.from.Clue == ClueSNMP && x.rule.If.LLDP != nil && x.from.At.After(best.from.At) {
 			best, sure = x, strength
 		}
@@ -604,11 +606,11 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 		}
 		if !counts[i] {
 			if k != "" {
-				f.Reasons = append(f.Reasons, FactReason{x.rule.ID, k, x.rule.strength(), x.because, true})
+				f.Reasons = append(f.Reasons, FactReason{Rule: x.rule.ID, Says: k, Strength: x.rule.strength(), Because: x.because, Overruled: true})
 			}
 			continue
 		}
-		f.Reasons = append(f.Reasons, FactReason{x.rule.ID, k, x.rule.strength(), x.because, !is(k) && !slices.Contains(above, k)})
+		f.Reasons = append(f.Reasons, FactReason{Rule: x.rule.ID, Says: k, Strength: x.rule.strength(), Because: x.because, Overruled: !is(k) && !slices.Contains(above, k)})
 		switch {
 		case is(k):
 			if x.rule.strength() > best || x.rule.strength() == best && polled && f.Clue == ClueNeighbor && x.rule.If.LLDP == nil {
@@ -629,6 +631,7 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 					raw = x.says[Firmware]
 				}
 				if v := systemVersion(k, raw); v != "" {
+					f.Reasons[len(f.Reasons)-1].Version = v
 					if k == "windows" && x.from.Clue == ClueSNMP {
 						polledRelease = v
 					}

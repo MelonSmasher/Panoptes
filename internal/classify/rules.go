@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 43
+const Version = 46
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -42,6 +42,11 @@ type Set struct {
 
 // Rules returns them, in the order of their files.
 func (s *Set) Rules() []Rule { return slices.Clone(s.rules) }
+
+// FromAnswer reports whether a rule goes by what a device has answered to a question of its own.
+func (s *Set) FromAnswer(id string) bool {
+	return slices.ContainsFunc(s.rules, func(r Rule) bool { return r.ID == id && r.If.Answer != nil })
+}
 
 // AsksFor reports whether a rule looks at this key of TXT records, in lower case. Nobody has to keep
 // the others.
@@ -176,6 +181,8 @@ type onScan struct {
 }
 
 type onAnswer struct {
+	Rule     list     `yaml:"rule"` // the question
+	Version  patterns `yaml:"version"`
 	Maker    patterns `yaml:"maker"`
 	Model    patterns `yaml:"model"`
 	Firmware patterns `yaml:"firmware"`
@@ -243,7 +250,7 @@ func (c *Condition) names() (list []string) {
 		add(d.Maker, d.Model, d.Firmware, d.Serial, d.Asset)
 	}
 	if d := c.Answer; d != nil {
-		add(d.Maker, d.Model, d.Firmware)
+		add(d.Version, d.Maker, d.Model, d.Firmware)
 	}
 	if d := c.SNMP; d != nil {
 		add(d.Description, d.Interface, d.Model, d.Software)

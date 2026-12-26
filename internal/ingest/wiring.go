@@ -154,7 +154,11 @@ func (s *switches) rewire(ctx context.Context) error {
 	for _, x := range interfaces {
 		i := index[x.device]
 		switches[i].Ports = append(switches[i].Ports, x.port)
-		if x.port.MAC.IsZero() || x.foreign {
+		if x.port.MAC.IsZero() {
+			continue
+		}
+		if x.foreign {
+			identities[i].Listed = append(identities[i].Listed, x.port.MAC)
 			continue
 		}
 		identities[i].MACs = append(identities[i].MACs, x.port.MAC)
@@ -854,7 +858,7 @@ func (s *switches) leads(ctx context.Context, on topology.Place, is topology.Ass
 	}
 	unread := is.Role == topology.Edge || is.Unread
 	known := lead{told: true, unread: unread, seenAt: cmp.Or(before.seenAt, latestOf(n.at, linkSince))}
-	if !open || before.since.IsZero() && read.baseline(n.at) {
+	if !open || before.since.IsZero() && (read.baseline(n.at) || !unread && s.onlyRecognized(on)) {
 		return known, nil, nil
 	}
 	if unread {
@@ -881,6 +885,11 @@ func (s *switches) leads(ctx context.Context, on topology.Place, is topology.Ass
 		return known, n, nil
 	}
 	return lead{since: n.at, checked: before.checked, seenAt: known.seenAt}, nil, nil
+}
+
+// onlyRecognized says that nothing has happened on a port, except that it's known now who has been there all along.
+func (s *switches) onlyRecognized(on topology.Place) bool {
+	return slices.ContainsFunc(s.wiring.Parts(on), func(p topology.Place) bool { return s.recognized[p] })
 }
 
 // readOf is when a place was last read: by the switch that it's on, or by both, if two share a LAG. Their first cycle is over once
@@ -1224,6 +1233,7 @@ func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches
 		}
 	}
 	who := oneMachine(list, resolved)
+	says := maps.Clone(s.relabeled) // where somebody announces something else than the last time
 	var changed [6][]string
 	var remotes []*string
 	var lapsed []topology.Place
@@ -1252,8 +1262,11 @@ func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches
 		if n.current && n.remote != "" && remote == "" {
 			lapsed = append(lapsed, topology.Place{Device: n.device, Port: n.Port})
 		}
-		if n.current && remote != n.remote {
-			s.relabeled[topology.Place{Device: n.device, Port: n.Port}] = true // the index has what it's called
+		if at := (topology.Place{Device: n.device, Port: n.Port}); n.current && remote != n.remote {
+			s.relabeled[at] = true // the index has what it's called
+			if n.remote == "" && n.first.Before(switches[i].LinksRead) && !says[at] {
+				s.recognized[at] = true
+			}
 		}
 		for c, v := range []string{n.device, n.Port, string(n.Protocol), n.ID, n.RemotePort, port} {
 			changed[c] = append(changed[c], v)

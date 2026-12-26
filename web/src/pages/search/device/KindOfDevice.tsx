@@ -16,7 +16,7 @@ const certain = 90;
 export const unsure = (confidence: number): boolean => Math.round(confidence * 100) < certain; // 0.9 can arrive as a little less
 
 /** What kind of device it is, with its product line before it, and what makes the rules think so. */
-export function KindOfDevice({ kind, chosen, line, virtual }: { kind: Kind; chosen: boolean; /** The product line, such as UniFi. */ line?: Said; virtual?: Facts["virtual"] }) {
+export function KindOfDevice({ kind, chosen, line, virtual, known }: { kind: Kind; chosen: boolean; /** What to call its type, if that's certain and says more than its usual name. */ known?: string; /** The product line, such as UniFi. */ line?: Said; virtual?: Facts["virtual"] }) {
   const { type, workedOut, confidence } = kind;
   // What makes it a virtual machine is a reason for what it is, so it's in the same place.
   const reasons = [...(virtual?.reasons ?? []), ...kind.reasons.map((r) => ({ ...r, type: kindName(r.type) }))];
@@ -27,9 +27,9 @@ export function KindOfDevice({ kind, chosen, line, virtual }: { kind: Kind; chos
       <div>
         {/* That says more than that it's a computer. */}
         {machine && <VirtualMachine of={virtual} starts />}
-        {!machine && !chosen && type && unsure(confidence) && <span className="facts__plain">Probably </span>}
+        {!machine && !chosen && !known && type && unsure(confidence) && <span className="facts__plain">Probably </span>}
         {line && type && !line.probably && <><Untrusted text={line.words} /> </>}
-        {!machine && (type ? <Pivot filter="device.type" value={type} /> : "Not known")}
+        {!machine && (type ? <Pivot filter="device.type" value={type} label={known} /> : "Not known")}
         {line?.probably && type && <span className="facts__aside">, <Untrusted text={maybe(line)} /></span>}
         {chosen && (
           <span className="facts__aside">

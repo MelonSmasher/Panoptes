@@ -34,7 +34,9 @@ export function singleApi(transport: Transport): SingleApi {
       const { ok, failureCode, failureMessage, readings } = await api.testSingleSnmp({ target: write(target) });
       return ok ? { readings: readings.map(reading) } : { problem: problems.find((p) => p === failureCode) ?? "error", message: failureMessage };
     },
-    saveSingle: async (target) => (await api.saveSingleSnmp({ target: write(target) })).warnings,
+    async saveSingle(target) {
+      await api.saveSingleSnmp({ target: write(target) });
+    },
     async stopSingle(deviceId) {
       await api.stopSingleSnmp({ deviceId });
     },
@@ -55,7 +57,7 @@ const taker = ({ deviceId, name, address, authFailed, waitsSinceRestore }: Singl
 
 function login(from?: SingleSnmpLogin): t.SingleLogin {
   if (!from) throw new Error("the server's answer is missing what it's about");
-  return { id: from.loginId, name: from.name, access: shown(from.access), warnings: from.warnings, devices: from.devices.map(taker) };
+  return { id: from.loginId, name: from.name, access: shown(from.access), devices: from.devices.map(taker) };
 }
 
 function approved(from?: SingleSnmpApproval): t.SingleReading {

@@ -174,7 +174,7 @@ func outlineOf(ctx context.Context, q db.Querier, orgID, id string) (*outline, e
 	}
 
 	rows, err := q.Query(ctx, `SELECT name FROM device_names WHERE org_id = $1 AND device_id = $2 GROUP BY name
-		ORDER BY min(array_position(ARRAY['user', 'dhcp', 'lease', 'mdns', 'netbios', 'rdns'], source)), max(last_seen) DESC, name`, orgID, id)
+		ORDER BY min(array_position(ARRAY['user', 'dhcp', 'lease', 'sign_in', 'mdns', 'netbios', 'rdns'], source)), max(last_seen) DESC, name`, orgID, id)
 	if err != nil {
 		return fail(err)
 	}

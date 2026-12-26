@@ -376,6 +376,70 @@ func TestResolveInOtherNetworks(t *testing.T) {
 	}
 }
 
+// A router lists a MAC address that belongs to another device in the inventory: to itself, by an address that it doesn't list. Whoever
+// announces that one under the router's name is the router. The name alone, or the address alone, is nobody's.
+func TestResolveByAListedMACAndTheName(t *testing.T) {
+	t.Parallel()
+	port := []Port{{Name: "1:23", IfIndex: 1023, Type: typeEthernet, MAC: hw(1)}}
+	r := NewResolver([]Identity{
+		{Device: "core", Name: "core-1.example.com", Given: "Core", Listed: []identity.MAC{hw(1), hw(1), hw(5), hw(6)}, Ports: port},
+		{Device: "access", Name: "access-1", Given: "access-1", MACs: []identity.MAC{hw(2), hw(6)}, Ports: port},
+		{Device: "other", Name: "other-1", Given: "other-1", Listed: []identity.MAC{hw(5)}, Ports: port},
+	})
+	elsewhere := []netip.Addr{netip.MustParseAddr("198.51.100.1")} // none that anybody lists
+	for what, c := range map[string]struct {
+		n    Neighbor
+		want string
+	}{
+		"its chassis, and what it calls itself":           {Neighbor{MAC: hw(1), Name: "CORE-1", Addresses: elsewhere, RemotePort: "23"}, "core"},
+		"its chassis, and what people call it":            {Neighbor{MAC: hw(1), Name: "core.example.org", Addresses: elsewhere}, "core"},
+		"the address of its port, and its name":           {Neighbor{MAC: hw(77), RemotePort: hw(1).String(), Name: "core-1", Addresses: elsewhere}, "core"},
+		"its chassis alone":                               {Neighbor{MAC: hw(1), Addresses: elsewhere, RemotePort: "23"}, ""},
+		"a host that has the address":                     {Neighbor{MAC: hw(1), Name: "server-7", RemotePort: hw(1).String()}, ""},
+		"its name alone":                                  {Neighbor{MAC: hw(77), Name: "core-1", RemotePort: "23"}, ""},
+		"its name, and an address elsewhere":              {Neighbor{MAC: hw(77), Name: "core-1", Addresses: elsewhere, RemotePort: "1:23"}, ""},
+		"an address that two list, and the name of one":   {Neighbor{MAC: hw(5), Name: "core-1", Addresses: elsewhere}, ""},
+		"another's own address, although this one has it": {Neighbor{MAC: hw(6), Name: "core-1", Addresses: elsewhere}, "access"},
+	} {
+		if got := r.Resolve("access", c.n); got != c.want {
+			t.Errorf("%s: %q, want %q", what, got, c.want)
+		}
+	}
+}
+
+// Many switches announce their ports by number alone.
+func TestPortsByNumber(t *testing.T) {
+	t.Parallel()
+	eth := func(name string, index uint32) Port { return Port{Name: name, IfIndex: index, Type: typeEthernet} }
+	made := Port{Name: "1:23", IfIndex: 5023, Type: typeVirtual}
+	for what, c := range map[string]struct {
+		ports []Port
+		says  Neighbor
+		want  string
+	}{
+		"with a colon":                             {[]Port{eth("1:2", 1002), eth("1:23", 1023), eth("1:123", 1123)}, Neighbor{RemotePort: "23"}, "1:23"},
+		"with a slash":                             {[]Port{eth("1/3", 3), eth("1/23", 1023)}, Neighbor{RemotePort: "23"}, "1/23"},
+		"with a word before it":                    {[]Port{eth("Gi1/0/3", 10103), eth("Gi1/0/23", 10123)}, Neighbor{RemotePort: "23"}, "Gi1/0/23"},
+		"over CDP":                                 {[]Port{eth("1:23", 1023)}, Neighbor{Protocol: CDP, RemotePort: "23"}, "1:23"},
+		"another port has that number in tables":   {[]Port{eth("1:5", 23), eth("1:23", 1023)}, Neighbor{RemotePort: "23"}, "1:23"},
+		"the exact name comes first":               {[]Port{eth("1:23", 1023), eth("23", 9)}, Neighbor{RemotePort: "23"}, "23"},
+		"and so does the description":              {[]Port{eth("1:23", 1023), {Name: "x", Description: "23", Type: typeEthernet}}, Neighbor{RemotePort: "23"}, "x"},
+		"in a stack, it can be either":             {[]Port{eth("1:23", 1023), eth("2:23", 2023), eth("1:5", 23)}, Neighbor{RemotePort: "23"}, ""},
+		"in a stack, by what's written on it":      {[]Port{eth("1:23", 1023), {Name: "2:23", Alias: "to access", Type: typeEthernet}}, Neighbor{RemotePort: "23", RemotePortDescription: "to access"}, "2:23"},
+		"only one of them takes a cable":           {[]Port{made, eth("2:23", 2023)}, Neighbor{RemotePort: "23"}, "2:23"},
+		"none that takes a cable":                  {[]Port{made, eth("1:5", 23)}, Neighbor{RemotePort: "23"}, "1:5"},
+		"by its number in tables, as before":       {[]Port{eth("1:23", 1001), eth("1:1", 1023)}, Neighbor{RemotePort: "1001"}, "1:23"},
+		"a VLAN on a port isn't one":               {[]Port{eth("ge-0/0/1.23", 600)}, Neighbor{RemotePort: "23"}, ""},
+		"a part of a number isn't one":             {[]Port{eth("1:123", 1123)}, Neighbor{RemotePort: "23"}, ""},
+		"what isn't a number only fits as a whole": {[]Port{eth("1/a", 1)}, Neighbor{RemotePort: "a"}, ""},
+	} {
+		r := NewResolver([]Identity{{Device: "far", Ports: c.ports}})
+		if got := r.RemotePort("far", c.says); got != c.want {
+			t.Errorf("%s: %q, want %q", what, got, c.want)
+		}
+	}
+}
+
 // If several devices say that they have one name, it's the one's that an administrator calls that.
 func TestWhoHasAName(t *testing.T) {
 	t.Parallel()

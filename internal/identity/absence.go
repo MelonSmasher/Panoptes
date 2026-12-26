@@ -54,6 +54,8 @@ type Staleness struct {
 	// Unannounced says that it's only because Panoptes counts by other rules since an update. Nobody is told, not in a
 	// digest either. Then it's Baseline too.
 	Unannounced bool
+	// SignedIn says that only sign-ins to the network had shown it lately, so nobody misses it. Nobody is told of that either.
+	SignedIn bool
 	// LastSeen is when there was a sign of it last, if that's longer ago than it was observed: a router can go on listing it.
 	LastSeen time.Time
 }
@@ -165,7 +167,7 @@ func (e *Engine) ApplyAbsence(st *State, a Absence, now time.Time) (*Changes, er
 		if t := stamp(s.LastSeen); !t.IsZero() && t.Before(seen) {
 			seen = t
 		}
-		r.emit(Event{Type: EventStale, At: d.StatusAt, LastSeen: seen, Unwatched: slices.Clone(s.Unwatched), Baseline: s.Baseline || s.Unannounced, Unannounced: s.Unannounced}, d)
+		r.emit(Event{Type: EventStale, At: d.StatusAt, LastSeen: seen, Unwatched: slices.Clone(s.Unwatched), Baseline: s.Baseline || s.Unannounced || s.SignedIn, Unannounced: s.Unannounced, SignedIn: s.SignedIn}, d)
 	}
 	r.collect()
 	return &r.out, nil

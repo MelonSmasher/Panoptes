@@ -52,14 +52,14 @@ function made(by: string, kind: string, type?: string): string {
 }
 
 /** What a device is, in a few words: "Ubiquiti USW-Example, UniFi switch", "Windows 11", "TV or speaker, Android". Empty if nobody knows. */
-export const lineOf = (hit: Pick<Hit, "type" | "facts">): string => inWords(hit, false);
+export const lineOf = (hit: Pick<Hit, "type" | "facts">, /** What to call its type, if that's known better than by its usual name. */ named?: string): string => inWords(hit, false, named);
 
-function inWords({ type, facts }: Pick<Hit, "type" | "facts">, short: boolean): string {
+function inWords({ type, facts }: Pick<Hit, "type" | "facts">, short: boolean, named = kindName(type ?? "")): string {
   const { maker, model, line } = saidOf(facts);
   // A virtual machine is one in place of a computer. Anything else is one besides.
   const { virtual } = facts;
   const machine = isMachine(type, virtual);
-  const kind = machine ? "" : type ? (line && !line.probably ? `${line.words} ${kindName(type)}` : kindName(type)) : "";
+  const kind = machine ? "" : type ? (line && !line.probably ? `${line.words} ${named}` : named) : "";
   const runs = running({ type, facts });
   const says = general.includes(type) && runs;
   const sameName = maker?.words === model?.words; // a board is called like the company

@@ -367,6 +367,36 @@ func TestLearnsLimits(t *testing.T) {
 	}
 }
 
+// A switch is silent about one column. So it is about any answer that would reach into it, such as the last one about the column before. That says
+// nothing about how much it can send: the fifth reading takes as many questions as the first one.
+func TestSilentAboutTheNextColumn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		v := snmptest.NewView().Set(sysUpTime.String(), snmptest.Ticks(100_000))
+		for p := range 210 {
+			i := fmt.Sprint(1 + p)
+			v.Row(ifTable.entry.String(), i, columns{2: snmptest.Str("Gi0/" + i), 3: snmptest.Int(6), 7: snmptest.Int(1), 8: snmptest.Int(1)})
+			v.Row(ifXTable.entry.String(), i, columns{1: snmptest.Str("Gi0/" + i), 15: snmptest.Gauge(1000), 18: snmptest.Str("")})
+		}
+		a := testAgent(t, map[string]*view{"": v})
+		a.SetFaults(snmptest.SilentUnder(ifXTable.entry.Append(15).String()))
+		s := open(t, testDevice(), a)
+		var asked []int
+		for range 5 {
+			before := len(a.Requests())
+			chunk, _ := s.read(t.Context(), interfaces, standard{}, place{})
+			asked = append(asked, len(a.Requests())-before)
+			if rows := chunk.GetSnmpInterfaces().Interfaces; !chunk.Header.Complete || len(rows) != 210 || rows[209].GetIfName() != "Gi0/210" {
+				t.Fatalf("it reads %d ports: %v", len(rows), chunk.Header)
+			}
+			time.Sleep(15 * time.Minute)
+		}
+		if asked[4] > asked[0] || s.limits.repetitions != DefaultMaxRepetitions {
+			t.Errorf("the readings took %v questions, and now it's asked for %d rows at once", asked, s.limits.repetitions)
+		}
+	})
+}
+
 const marker = "hunter2-do-not-print"
 
 // However a device is printed, and whatever goes wrong with it, its credentials stay hidden.

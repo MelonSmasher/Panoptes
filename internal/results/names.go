@@ -22,10 +22,12 @@ const (
 	// unaskedLooks is how many looks in a row what a name got stays, if nobody could ask by it: the device waits for the
 	// classifier, say.
 	unaskedLooks = 7
+	// directoryNamesFor is how long it counts what DNS said about the name of a directory's computer. It's asked about once a day.
+	directoryNamesFor = 14 * 24 * time.Hour
 )
 
 // addNames says what a job's web servers may be asked by, for each address: first what got an answer there the last time, so that a
-// port doesn't go from one of its sites to another, then what others say, reverse DNS before leases, and then
+// port doesn't go from one of its sites to another, then what others say, reverse DNS before a directory and leases, and then
 // the names in certificates that the address has shown itself. It comes after addQuestions: whoever gets no questions
 // gets no names either.
 func addNames(ctx context.Context, q db.Querier, job *enrichv1.Job, now time.Time) error {
@@ -66,10 +68,15 @@ func addNames(ctx context.Context, q db.Querier, job *enrichv1.Job, now time.Tim
 				CROSS JOIN LATERAL jsonb_array_elements_text(l.names) WITH ORDINALITY n (name, nr)
 				WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = ANY ($3::inet[]) AND b.closed_at IS NULL AND NOT b.contested
 			UNION ALL
-			SELECT l.ip, l.name, 2, l.confirmed_at::text, 1 FROM dhcp_leases l JOIN lease_servers s USING (org_id, server_id)
+			-- What DNS has for the name of a directory's computer. It doesn't say in which address space that is.
+			SELECT t.ip, c.dns_host_name, 2, c.dns_asked_at::text, 1 FROM directory_computers c CROSS JOIN LATERAL unnest(c.dns_ips) t (ip)
+				WHERE c.org_id = $1 AND c.dns_ips && $3::inet[] AND t.ip = ANY ($3::inet[]) AND c.gone_at IS NULL AND c.disabled IS NOT TRUE AND c.dns_asked_at > $5::timestamptz - $6::interval
+					AND (SELECT count(*) FROM bindings b WHERE b.org_id = c.org_id AND b.ip = t.ip AND b.closed_at IS NULL) = 1
+			UNION ALL
+			SELECT l.ip, l.name, 3, l.confirmed_at::text, 1 FROM dhcp_leases l JOIN lease_servers s USING (org_id, server_id)
 				WHERE l.org_id = $1 AND s.address_space_id = $2 AND s.removed_at IS NULL AND l.ip = ANY ($3::inet[]) AND l.state <> 'reserved_inactive' AND (l.until_at IS NULL OR l.until_at > $5)
 					AND EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = l.org_id AND m.mac = l.mac AND `+isDevice("m.device_id", "$4")+`)) n
-		ORDER BY ip, trust, at DESC, nr`, job.GetOrgId(), job.GetAddressSpaceId(), addresses, job.GetDeviceId(), now)
+		ORDER BY ip, trust, at DESC, nr`, job.GetOrgId(), job.GetAddressSpaceId(), addresses, job.GetDeviceId(), now, directoryNamesFor)
 	if _, err := pgx.ForEachRow(rows, []any{&ip, &name}, func() error {
 		told[ip.Unmap()] = append(told[ip.Unmap()], name)
 		return nil

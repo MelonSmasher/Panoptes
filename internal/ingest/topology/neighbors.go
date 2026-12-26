@@ -326,9 +326,12 @@ type Identity struct {
 	Device string
 	// Name is what it calls itself: sysName. Given is what an administrator calls it.
 	Name, Given string
-	// MACs are those of its interfaces, and Addresses the ones it has, including the one that it's
+	// MACs are those of its interfaces that are its own, and Addresses the ones it has, including the one that it's
 	// polled at.
-	MACs      []identity.MAC
+	MACs []identity.MAC
+	// Listed are those that it lists as well, and that belong to another device: a router can be in the inventory a second time, by an
+	// address that it doesn't list. They only name it together with what it's called.
+	Listed    []identity.MAC
 	Addresses []identity.AddrKey
 	// Spaces are the address spaces that it's in: its own, and those of its VRFs.
 	Spaces []identity.SpaceID
@@ -339,6 +342,7 @@ type Identity struct {
 // Resolver finds out which device a neighbor is.
 type Resolver struct {
 	macs    map[identity.MAC]string
+	listed  map[identity.MAC]string // by whoever lists it, whether or not it's their own
 	addrs   map[identity.AddrKey]string
 	names   map[string]string
 	devices map[string]*Identity
@@ -349,13 +353,18 @@ const ambiguous = "\x00"
 
 // NewResolver takes every polled device.
 func NewResolver(devices []Identity) *Resolver {
-	r := &Resolver{map[identity.MAC]string{}, map[identity.AddrKey]string{}, map[string]string{}, map[string]*Identity{}}
+	r := &Resolver{map[identity.MAC]string{}, map[identity.MAC]string{}, map[identity.AddrKey]string{}, map[string]string{}, map[string]*Identity{}}
 	for i := range devices {
 		d := &devices[i]
 		r.devices[d.Device] = d
 		for _, m := range d.MACs {
 			if usable(m) {
 				claim(r.macs, m, d.Device)
+			}
+		}
+		for _, m := range slices.Concat(d.MACs, d.Listed) {
+			if usable(m) {
+				claim(r.listed, m, d.Device)
 			}
 		}
 		for _, a := range d.Addresses {
@@ -396,8 +405,8 @@ func shortName(s string) string {
 }
 
 // Resolve returns the ID of the device that a neighbor of a device is, or "" if it's none that's
-// polled. Its hardware address says it best, then its addresses, and last its name. What several
-// devices share says nothing.
+// polled. Its hardware address says it best, then one that the device only lists together with its name, then its addresses, and last
+// its name. What several devices share says nothing.
 //
 // Networks that have nothing to do with each other can have the same addresses. So an address only says
 // something in the address spaces that the device that heard it is in. If it's another device's in each
@@ -418,6 +427,12 @@ func (r *Resolver) Resolve(by string, n Neighbor) string {
 			if id = try(id, ok); id != "" {
 				return id
 			}
+		}
+	}
+	for _, m := range []identity.MAC{n.MAC, n.PortMAC()} {
+		id, ok := r.listed[m]
+		if id = try(id, ok); id != "" && r.devices[id].called(n.Name) {
+			return id
 		}
 	}
 	for _, a := range n.Addresses {
@@ -442,6 +457,12 @@ func (r *Resolver) Resolve(by string, n Neighbor) string {
 	return id
 }
 
+// called is whether it's what the device calls itself, or an administrator does.
+func (d *Identity) called(name string) bool {
+	name = shortName(name)
+	return name != "" && (name == shortName(d.Name) || name == shortName(d.Given))
+}
+
 // fits is whether a neighbor with the name of a device can be that device.
 func (r *Resolver) fits(d *Identity, n Neighbor, spaces []identity.SpaceID) bool {
 	if len(n.Addresses) > 0 {
@@ -452,7 +473,7 @@ func (r *Resolver) fits(d *Identity, n Neighbor, spaces []identity.SpaceID) bool
 	if d.Ports == nil {
 		return true // nobody can tell yet
 	}
-	for _, fits := range n.remotePort() {
+	for _, fits := range n.remotePort(nil) { // that a device has some port 23 doesn't make it this one
 		if slices.ContainsFunc(d.Ports, fits) {
 			return true
 		}
@@ -479,7 +500,7 @@ func (r *Resolver) RemotePort(device string, n Neighbor) string {
 		}
 		return found
 	}
-	for _, fits := range n.remotePort() {
+	for _, fits := range n.remotePort(d.Ports) {
 		if p := find(fits); p != "" {
 			return p
 		}
@@ -503,8 +524,11 @@ func (n *Neighbor) PortMAC() identity.MAC {
 }
 
 // remotePort returns the ways to recognise the port that a neighbor announces as its own, the best one
-// first.
-func (n *Neighbor) remotePort() []func(Port) bool {
+// first. ports are all that it can be, if it's known which device it is.
+//
+// Many switches announce a bare number, such as 23 for the port that they call 1:23. That can be another port's ifIndex, so it only
+// counts as one if no port is called like that. If several are, as in a stack, it could be any of them.
+func (n *Neighbor) remotePort(ports []Port) []func(Port) bool {
 	var ways []func(Port) bool
 	if mac := n.PortMAC(); !mac.IsZero() {
 		ways = append(ways, func(p Port) bool { return p.MAC == mac && p.Physical() })
@@ -513,8 +537,12 @@ func (n *Neighbor) remotePort() []func(Port) bool {
 		ways = append(ways,
 			func(p Port) bool { return strings.EqualFold(p.Name, n.RemotePort) },
 			func(p Port) bool { return strings.EqualFold(p.Description, n.RemotePort) },
-			func(p Port) bool { return strconv.FormatUint(uint64(p.IfIndex), 10) == n.RemotePort },
 		)
+		number := func(p Port) bool { return p.Physical() && endsIn(p.Name, n.RemotePort) }
+		if !slices.ContainsFunc(ports, number) {
+			number = func(p Port) bool { return strconv.FormatUint(uint64(p.IfIndex), 10) == n.RemotePort }
+		}
+		ways = append(ways, number)
 	}
 	// A switch that isn't in a stack says slot 1 over EDP, and can call the port just by its number.
 	if port, first := strings.CutPrefix(n.RemotePort, "1:"); first && n.Protocol == EDP {
@@ -526,4 +554,10 @@ func (n *Neighbor) remotePort() []func(Port) bool {
 		})
 	}
 	return ways
+}
+
+// endsIn is whether a port is called by where it is and then this number: 1:23, 1/23 or Gi1/0/23 for 23.
+func endsIn(name, number string) bool {
+	where, ok := strings.CutSuffix(name, number)
+	return ok && number != "" && strings.Trim(number, "0123456789") == "" && (strings.HasSuffix(where, ":") || strings.HasSuffix(where, "/"))
 }

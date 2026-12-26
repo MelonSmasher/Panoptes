@@ -157,7 +157,7 @@ func TestSetupTurnsOnTheWorker(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ first, want string }{{"--search", "search,worker"}, {"--no-search", "worker"}} {
 		dir := t.TempDir()
-		mustSetup(t, dir, "--address", "192.0.2.10", tt.first)
+		mustSetup(t, dir, "--address", "192.0.2.10", tt.first, "--no-backups")
 		if env := read(t, dir, ".env"); strings.Contains(env, "worker") {
 			t.Errorf("without being asked, it turns on the worker:\n%s", env)
 		}
@@ -305,7 +305,7 @@ func TestSetupStartsWithSearch(t *testing.T) {
 	t.Parallel()
 	const profile, url = "COMPOSE_PROFILES='search'\n", "PANOPTES_OPENSEARCH_URL='http://opensearch:9200'\n"
 	dir := t.TempDir()
-	mustSetup(t, dir, "--address", "192.0.2.10")
+	mustSetup(t, dir, "--address", "192.0.2.10", "--no-backups")
 	env := filepath.Join(dir, ".env")
 	got := read(t, env)
 	if !strings.Contains(got, profile) || !strings.Contains(got, url) {
@@ -321,7 +321,7 @@ func TestSetupStartsWithSearch(t *testing.T) {
 	}
 
 	without := t.TempDir()
-	mustSetup(t, without, "--address", "192.0.2.10", "--no-search")
+	mustSetup(t, without, "--address", "192.0.2.10", "--no-search", "--no-backups")
 	if got := read(t, without, ".env"); strings.Contains(got, "OPENSEARCH") || strings.Contains(got, "COMPOSE_PROFILES") {
 		t.Errorf("--no-search leaves search on:\n%s", got)
 	}

@@ -58,11 +58,18 @@ func RepairOf(software Service, records []Record) Repair {
 	}
 	var about []weighed
 	for _, r := range records {
+		var said []Notice
+		said, r.NVD = settle(r.CVE, r.NVD)
 		w := weighed{Record: r}
 		found := false
-		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor), endsOf(r.CVE, p)) {
+		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor), endsOf(said, p)) {
 			found = true
 			t := target{version: revisionOf(p, c.EndExcluding)}
+			if p == cpe.ESXi {
+				if t.version, t.later = esxiEnd(have, c); t.version == "" {
+					continue
+				}
+			}
 			if t.version == "" {
 				t.version, t.later = revisionOf(p, c.EndIncluding), true
 			}
@@ -81,10 +88,18 @@ func RepairOf(software Service, records []Record) Repair {
 				}
 			}
 			t.order = cpe.ParseVersion(p, t.version)
+			if p.Canonical() == dsm.product {
+				t.order = cpe.ParseVersion(p, dsmPlaced(t.version))
+			}
 			if t.order.Compare(w.last) > 0 {
 				w.last = t.order
 			}
-			if d := t.order.Compare(now); d > 0 || t.later && (d == 0 || sameRelease(have, t.version)) {
+			d := t.order.Compare(now)
+			newer := d > 0
+			if p.Canonical() == dsm.product {
+				newer = dsmBehind(have.Version, t.version)
+			}
+			if newer || t.later && (d == 0 || sameRelease(have, t.version)) {
 				targets = append(targets, t)
 			}
 		}
@@ -112,6 +127,9 @@ func RepairOf(software Service, records []Record) Repair {
 		if t.later {
 			version = after(p, version)
 		}
+		if p.Canonical() == dsm.product {
+			version = dsmPlaced(version)
+		}
 		if lineOf(p) >= 0 && !strings.Contains(version, "_") {
 			version += "_000000" // the first one of a release, whatever the model
 		}
@@ -138,6 +156,14 @@ func after(p cpe.Product, version string) string {
 		if !strings.Contains(version, "p") {
 			return version + "a" // 10.6p1 comes after 10.6, and before 10.6.1
 		}
+	case dsm.product:
+		if next, ok := dsmAfter(version); ok {
+			return next
+		}
+	case cpe.ESXi:
+		if v, ok := cpe.ReadESXi(version); ok {
+			return v.With(v.Update, v.Build+1).Text
+		}
 	case cpe.EXOS:
 		if v, ok := cpe.ReadEXOS(version); ok && !v.Odd {
 			if v.Line == 0 {
@@ -150,8 +176,8 @@ func after(p cpe.Product, version string) string {
 }
 
 // endsOf returns the versions of a product at which something is repaired by its maker's notices, as ends of criteria.
-func endsOf(cve string, p cpe.Product) (list []Criterion) {
-	for _, n := range notices[cve] {
+func endsOf(said []Notice, p cpe.Product) (list []Criterion) {
+	for _, n := range said {
 		if want, err := cpe.Parse(n.criterion.Criteria); err != nil || want.Key() != p.Canonical() {
 			continue
 		}
@@ -176,6 +202,9 @@ func (s Software) named(r Record) bool {
 	m, ok := s.Consider(r.CVE, r.NVD, r.Vendor)
 	if !ok || slices.Contains(m.Caveats, Conditional) && slices.Contains(m.Caveats, Disputed) {
 		return false // the NVD has ruled it out, and the vendor only says that something in some version has it
+	}
+	if slices.Contains(m.Caveats, OlderLine) && slices.ContainsFunc(s.names, func(n name) bool { return n.Key() == cpe.ESXi }) {
+		return true // the newer line ends that
 	}
 	return !slices.ContainsFunc(m.Caveats, func(c Caveat) bool { return slices.Contains(endless, c) })
 }

@@ -50,7 +50,7 @@ func newBench(t *testing.T, parallel int) *bench {
 			defer b.mu.Unlock()
 			b.results = append(b.results, r)
 		},
-		dial: b.dial, Together: true, // see TestFirstRound for how it is without that
+		dial: b.dial, Together: true, unwatched: true, // see TestFirstRound for how it is without that
 	})
 	if err != nil {
 		t.Fatal(err)

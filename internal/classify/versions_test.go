@@ -1,6 +1,8 @@
 package classify
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -651,6 +653,11 @@ func TestSystemVersionRules(t *testing.T) {
 		"pfsense-runs":            {Evidence{SNMP: SNMP{Description: "pfSense fw.example.org 2.9.8-RELEASE-p9 FreeBSD 11.3-STABLE amd64"}}, "pfsense", "2.9.8-p9"},
 		"freebsd-runs":            {Evidence{SNMP: SNMP{Description: "FreeBSD fw01 13.2-RELEASE-p9 amd64"}}, "freebsd", "13.2-p9"},
 		"windows-runs":            {Evidence{SNMP: SNMP{Description: "Hardware: Intel64 - Software: Windows Version 6.3 (Build 17763 Multiprocessor Free)"}}, "windows", "10 1809 or Server 2019"},
+		"esxi-by-answer":          {Evidence{Answers: []Answer{{Rule: "esxi", Version: "9.8.7-build-12345678"}}}, "esxi", "9.8.7-build-12345678"},
+		"windows-by-winrm":        {Evidence{Answers: []Answer{{Rule: "winrm", Version: "10.0.22631"}}}, "windows", "11 23H2"},
+		"mac-by-answer":           {Evidence{Answers: []Answer{{Rule: "airplay", Maker: "Apple", Model: "Mac10,1", Version: "98.7"}}}, "macos", "98.7"},
+		"apple-tv-by-answer":      {Evidence{Answers: []Answer{{Rule: "airplay", Maker: "Apple", Model: "AppleTV0,1", Version: "98.7"}}}, "tvos", "98.7"},
+		"homepod-by-answer":       {Evidence{Answers: []Answer{{Rule: "airplay", Maker: "Apple", Model: "AudioAccessory0,1", Version: "98.7"}}}, "apple", "98.7"},
 		"esxi-runs":               {Evidence{SNMP: SNMP{Description: "VMware ESXi 9.8.7 build-12345678 VMware, Inc. x86_64"}}, "esxi", "9.8.7-build-12345678"},
 		"vyos-runs":               {Evidence{SNMP: SNMP{Description: "VyOS 1.9.8"}}, "vyos", "1.9.8"},
 		"cumulus-runs":            {Evidence{SNMP: SNMP{Description: "Cumulus Linux 3.9.8 (Linux Kernel 4.1.0-1+cl3.9.8u1)"}}, "cumulus", "3.9.8"},
@@ -715,6 +722,41 @@ func TestSystemVersionRules(t *testing.T) {
 				t.Fatalf("got os=%s version=%q (rule=%s), want os=%s version=%q", f.Value, f.Version, f.Rule, tc.os, tc.ver)
 			}
 		})
+	}
+}
+
+// Each reason has the version that it gave itself, and whether it's an answer to a question. So nobody is asked for what's known without that,
+// and somebody still is if only the answer has it.
+func TestWhoGaveTheVersion(t *testing.T) {
+	t.Parallel()
+	set := Default()
+	challenge, answer := []Service{{Port: 445, Protocol: "smb", OS: "Windows 10.0.22631"}}, []Answer{{Rule: "winrm", Version: "10.0.22631"}}
+	for name, tt := range map[string]struct {
+		e    Evidence
+		want string
+	}{
+		"both":            {Evidence{Services: challenge, Answers: answer}, "port-names-a-system ; windows-by-challenge 11 23H2; windows-by-winrm 11 23H2"},
+		"only the answer": {Evidence{DHCP: []DHCP{{Class: "MSFT 5.0"}}, Answers: answer}, "windows-by-dhcp ; windows-by-winrm 11 23H2"},
+	} {
+		var got []string
+		d := set.Classify(tt.e)
+		for _, r := range d.Fact(OS).Reasons {
+			got = append(got, r.Rule+" "+r.Version)
+		}
+		slices.Sort(got)
+		if s := strings.Join(got, "; "); s != tt.want {
+			t.Errorf("%s: %s, want %s", name, s, tt.want)
+		}
+	}
+	for rule, want := range map[string]bool{"windows-by-winrm": true, "asked-for-its-firmware": true, "windows-by-challenge": false, "": false} {
+		if set.FromAnswer(rule) != want {
+			t.Errorf("%q goes by an answer: %t", rule, !want)
+		}
+	}
+	// What it says of its system is no firmware. A computer has another one.
+	d := set.Classify(Evidence{Answers: answer})
+	if f := d.Fact(Firmware); f != nil {
+		t.Errorf("its firmware is %+v", f)
 	}
 }
 
@@ -793,6 +835,7 @@ func TestReleaseAndKernel(t *testing.T) {
 	check(snmp("Linux example 2.6.34-GIGAMONsmp-gvhc2 GigaVUE-OS 5.16.00 #327068"), "linux 2.6.34-GIGAMONsmp-gvhc2")
 	check(snmp("VMware ESXi 7.0.3 build-18644231 VMware, Inc. x86_64"), "esxi 7.0.3-build-18644231")
 	check(snmp("VMware ESXi 7.0.3 build-23794027 VMware, Inc. x86_64"), "esxi 7.0.3-build-23794027")
+	check(snmp("VMware ESXi 9.8.7.6 build-12345678 VMware, Inc. x86_64"), "esxi 9.8.7.6-build-12345678")
 	check(snmp("VMware ESXi 7.0.3 VMware, Inc. x86_64"), "esxi")
 	check(snmp("Ruckus Wireless, Inc. Example, IronWare Version 08.0.95fT233 Compiled on Jan 05 2020"), "ironware 08.0.95f")
 	check(snmp("Ruckus Wireless, Inc. Example, IronWare Version 09.0.10j_cd2T211 Compiled"), "ironware 09.0.10j_cd2")

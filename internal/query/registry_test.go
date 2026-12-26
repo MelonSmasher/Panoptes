@@ -259,4 +259,44 @@ func TestDeviceTypes(t *testing.T) {
 	if f == nil || f.Name != "device.type" || !slices.Equal(f.Values, classify.Types()) || !f.CanFacet() {
 		t.Errorf("device is %+v", f)
 	}
+	if g := Default().Lookup("type"); g != f {
+		t.Errorf("type is %+v", g)
+	}
+}
+
+// Each type is found by every word for it, in any case, and by several of what that's a word for. No word is for two of them.
+func TestSpellingsOfTypes(t *testing.T) {
+	t.Parallel()
+	f := Default().Lookup("device.type")
+	for _, v := range f.Values {
+		words := f.Spellings(v)
+		if len(words) < 2 {
+			t.Errorf("%s only has the words %q", v, words)
+		}
+		for _, w := range append([]string{v}, words...) {
+			for _, s := range []string{w, strings.ToUpper(w), strings.ToLower(w), w + "s", " " + w + " "} {
+				q := Parse("type:"+quote(s), Options{Phase: lastPhase})
+				if want := f.With(v); q.Err() != nil || q.Normalized != want {
+					t.Errorf("%q is %q, %v, want %s", s, q.Normalized, q.Err(), want)
+				}
+			}
+		}
+	}
+}
+
+func TestClosestType(t *testing.T) {
+	t.Parallel()
+	for typed, want := range map[string]string{
+		"camra": "camera", "pritner": "printer", "Acces Point": "access point", "webcm": "webcam", "swich": "switch", "batery backup": "battery backup",
+		// Without quotes, only the first word is the filter's.
+		"access": "access point", "proxy": "proxy server", "Battery": "battery backup", "power": "power equipment", "voip": "VoIP phone",
+		"toaster": "", "watch": "", "x": "", "qq": "", strings.Repeat("camera", 100): "",
+	} {
+		if got := Default().Lookup("type").closest(typed); got != want {
+			t.Errorf("%q is most like %q, want %q", typed, got, want)
+		}
+	}
+	if got := Default().Lookup("status").closest("activ"); got != "" {
+		t.Errorf("a filter without other words suggests %q", got)
+	}
 }

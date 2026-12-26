@@ -407,9 +407,21 @@ test("a reverse proxy names each program once and marks the answer it passed on"
 });
 
 test("a card says by which name a web server was asked", async () => {
-  const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, fields: [{ filter: "http.host", value: "gitlab.example.com" }] };
-  renderSearch("/?q=http.host:example.com", only({ services: [{ ...tank.services[0]!, service }] }, { services: [{ ...tank.services[0]!, service: { ...service, product: "" } }] }));
+  const host = (value: string) => ({ filter: "http.host", value });
+  const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, certificate: undefined, fields: [host("gitlab.example.com")] };
+  const site = { ...service, passedOn: true, page: { status: 200, title: "GitLab" } };
+  const proxy = { reverseProxy: { key: "caddy", value: "Caddy", several: [], probably: false } };
+  const of = (service: object, facts = {}) => ({ facts, services: [{ ...tank.services[0]!, service: { ...tank.services[0]!.service, ...service } }] });
+  renderSearch("/?q=http.host:example.com", only(
+    of(service), of({ ...service, fields: ["gitlab", "wiki", "files"].map((name) => host(`${name}.example.com`)) }),
+    // Beside a device that's called a reverse proxy, a site needs no word about that. Without its title, or that fact, it does.
+    of(site, proxy), of({ ...site, page: undefined }, proxy), of(site), of(site, { reverseProxy: { ...proxy.reverseProxy, key: "no" } }),
+  ));
   await screen.findByRole("link", { name: "device-0" });
-  const links = screen.getAllByRole("link", { name: "gitlab.example.com" });
-  expect(links.map((link) => link.parentElement?.textContent)).toEqual([expect.stringContaining("nginx, as gitlab.example.com"), expect.stringContaining(", as gitlab.example.com")]);
+  const rows = screen.getAllByRole("link", { name: "gitlab.example.com" }).map((link) => [...link.closest("tr")!.querySelectorAll("td")].map((td) => td.textContent));
+  const passedOn = "As gitlab.example.com. Passed on by this proxy";
+  expect(rows).toEqual([
+    ["nginx", "As gitlab.example.com"], ["nginx", "As gitlab.example.com and 2 more"],
+    ["nginx", "As gitlab.example.com. GitLab"], ["nginx", passedOn], ["nginx", `${passedOn}. GitLab`], ["nginx", `${passedOn}. GitLab`],
+  ]);
 });

@@ -892,3 +892,59 @@
     - upnp: [{type: "urn:lge-com:service:webos-second-screen:1"}]
   no:
     - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1"}]
+
+# --- What a device says of its system when a worker asks it. The questions are in internal/enrich/about/rules.yaml. ---
+- id: esxi-by-answer
+  strength: certain
+  why: It says its version and build to every client before anybody signs in.
+  if:
+    answer: {rule: esxi, version: "{firmware:*}-build-{version:*}"}
+  says: {firmware: $firmware, os: esxi, version: $version}
+  yes:
+    - answers: [{rule: esxi, version: 9.8.7-build-12345678}]
+  no:
+    - answers: [{rule: esxi, version: 9.8.7}]
+    - answers: [{rule: winrm, version: 9.8.7-build-12345678}]
+    - answers: [{rule: esxi, version: 9.8.7-build-12345678, proxied: true}]
+- id: windows-by-winrm
+  strength: certain
+  why: Windows says its version before a login over WinRM, as it does over SMB. Only Windows has the web server that it's asked on.
+  if:
+    answer: {rule: winrm, version: "{version:*}"}
+  says: {os: windows, version: $version}
+  yes:
+    - answers: [{rule: winrm, version: 10.0.22631}]
+  no:
+    - answers: [{rule: winrm}]
+    - answers: [{rule: esxi, version: 10.0.22631}]
+- id: mac-by-answer
+  strength: certain
+  why: Macs say their model and macOS version to whoever asks over AirPlay.
+  if:
+    answer: {rule: airplay, model: ["{model:MacBook*}", "{model:Macmini*}", "{model:iMac*}", "{model:MacPro*}", "{model:Mac1*}", "{model:Mac2*}"], version: "{version:*.*}"}
+  says: {maker: Apple, model: $model, os: macos, version: $version}
+  yes:
+    - answers: [{rule: airplay, maker: Apple, model: "Mac10,1", version: "98.7"}]
+  no:
+    - answers: [{rule: airplay, maker: Apple, model: "AppleTV0,1", version: "98.7"}]
+- id: apple-tv-by-answer
+  strength: strong
+  group: apple-tv-airplay
+  why: Apple TVs say their model and tvOS version to whoever asks over AirPlay. Software that takes AirPlay can claim the model too.
+  if:
+    answer: {rule: airplay, model: "{model:AppleTV*}", version: "{version:*.*}"}
+  says: {maker: Apple, model: $model, os: tvos, version: $version}
+  yes:
+    - answers: [{rule: airplay, maker: Apple, model: "AppleTV0,1", version: "98.7"}]
+  no:
+    - answers: [{rule: airplay, maker: Apple, model: "Mac10,1", version: "98.7"}]
+- id: homepod-by-answer
+  strength: strong
+  why: HomePods say their model and software version to whoever asks over AirPlay.
+  if:
+    answer: {rule: airplay, model: "{model:AudioAccessory*}", version: "{version:*.*}"}
+  says: {maker: Apple, model: $model, os: apple, version: $version}
+  yes:
+    - answers: [{rule: airplay, maker: Apple, model: "AudioAccessory0,1", version: "98.7"}]
+  no:
+    - answers: [{rule: airplay, maker: Apple, model: "AppleTV0,1", version: "98.7"}]

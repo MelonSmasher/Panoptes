@@ -11,7 +11,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
 // lookedUp says what reverse DNS had for an address, and when.
@@ -86,6 +88,45 @@ func TestIntegrationNamesOfAnAddress(t *testing.T) {
 	w.classified("leased")
 	if got := names("leased"); !slices.Equal(got, []string{"shop.example.com", "leased.example.com", "alt-shop.example.com"}) {
 		t.Errorf("afterwards, it may be asked as %q", got)
+	}
+}
+
+// A directory has the names of its computers, and DNS has said where those are. That's after reverse DNS, and before a lease.
+func TestIntegrationNamesFromADirectory(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.exec(`INSERT INTO lease_servers (org_id, server_id, name, address_space_id) VALUES ('acme', 'one', 'DHCP 1', 'lan')`)
+	w.exec(`INSERT INTO directory_computer_sources (org_id, source_id, name, config, secret, enabled, last_read_at) VALUES ('acme', 'ad', 'Office AD', '{}', '\x00', true, $1)`, w.now)
+	computer := func(name string, asked time.Time, ips ...string) {
+		w.exec(`INSERT INTO directory_computers (org_id, source_id, object_id, dn, dns_host_name, cn, disabled, first_read_at, last_read_at, dns_ips, dns_asked_at)
+			VALUES ('acme', 'ad', $1, $1, $1, $1, false, $2, $2, $3::text[]::inet[], $4)`, name, w.now, ips, asked)
+	}
+	for i, d := range []string{"files", "all", "gone", "off", "old", "twice", "short"} {
+		w.device(d)
+		w.bind(d, "lan", fmt.Sprintf("192.0.2.%d", 10+i))
+		w.exec(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id) VALUES ('acme', $1::macaddr, 'lan', $2)`, fmt.Sprintf("00:00:5e:00:53:%02x", i), d)
+	}
+	computer("Files.example.com", w.now, "192.0.2.10", "198.51.100.10")
+	computer("all.example.com", w.now, "192.0.2.11")
+	computer("gone.example.com", w.now, "192.0.2.12")
+	computer("off.example.com", w.now, "192.0.2.13")
+	computer("old.example.com", w.now.Add(-30*24*time.Hour), "192.0.2.14")
+	computer("twice.example.com", w.now, "192.0.2.15")
+	computer("short", w.now, "192.0.2.16")
+	computer("elsewhere.example.com", w.now, "192.0.2.200")
+	w.exec(`UPDATE directory_computers SET gone_at = $1 WHERE object_id = 'gone.example.com'`, w.now)
+	w.exec(`UPDATE directory_computers SET disabled = true WHERE object_id = 'off.example.com'`)
+	w.device("other")
+	w.bind("other", "lab", "192.0.2.15") // the same address in another network, and nobody knows which of the two is meant
+	w.lookedUp("192.0.2.11", w.now.Add(-time.Hour), "reverse.example.com")
+	w.exec(`INSERT INTO dhcp_leases (org_id, server_id, ip, mac, name, state) VALUES ('acme', 'one', '192.0.2.11', '00:00:5e:00:53:01', 'lease.example.com', 'active')`)
+	devices := []string{"files", "all", "gone", "off", "old", "twice", "short"}
+	w.classified(devices...)
+	for _, d := range devices {
+		want := map[string][]string{"files": {"files.example.com"}, "all": {"reverse.example.com", "all.example.com", "lease.example.com"}}[d]
+		if got := w.ask(d, "lan").GetTargets()[0].GetNames(); !slices.Equal(got, want) {
+			t.Errorf("%s may be asked as %q, want %q", d, got, want)
+		}
 	}
 }
 
@@ -169,7 +210,7 @@ func TestIntegrationASiteByItsName(t *testing.T) {
 	is("another site", b, "B")
 	// That the name before gets nothing any more goes into the digest.
 	for _, typ := range []string{"service.cert_changed", "service.page_changed"} {
-		if list := w.told("web", typ); len(list) != 1 || !list[0].GetBaseline() {
+		if list := w.told("web", typ); len(list) != 1 || outbox.WhyQuiet(list[0]) != eventsv1.QuietReason_QUIET_REASON_OTHER_SITE {
 			t.Errorf("for another site, people hear %v", list)
 		}
 	}

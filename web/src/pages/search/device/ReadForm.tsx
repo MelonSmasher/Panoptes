@@ -162,14 +162,14 @@ function Ask({ device, kind: known, saved, close, say, places, logins: all }: Pr
     const without = anyway.current;
     anyway.current = false;
     if (result && (answered || without)) {
-      const warnings = await save(result.target);
+      await save(result.target);
       draft.keep(result.target.loginId);
       await refresh();
       close();
-      say(["Saved.", ...warnings].join(" "));
+      say("Saved.");
       return;
     }
-    if (!kind) throw new Mistake("Say what it is first, because each is asked for something else.");
+    if (!kind) throw new Mistake("Say what it is first.");
     const id = loginId === fresh ? await draft.enter(field("name").trim(), credentials.read(field)) : loginId;
     const target: SingleTarget = { deviceId: device.id, kind, spaceId: place.space.id, address: place.address, port: Number(field("port")), eyeId: place.eye.id, loginId: id };
     setResult({ target, test: await api.testSingle(target) });
@@ -204,14 +204,14 @@ function Ask({ device, kind: known, saved, close, say, places, logins: all }: Pr
         )}
         {loginId === fresh && (
           <>
-            <p>Turn SNMP on in {it}'s own web page, for reading only, and enter the same here.</p>
+            <p>Enter the login that is set on {it}.</p>
             {credentials.fields}
             <TextField key={kind} label="Name of this login" name="name" defaultValue={freeName(kind ? about[kind].login : "Devices", logins)} maxLength={100} required />
           </>
         )}
         {version === "v2c" && !place.near && (
           <p>
-            <Untrusted text={place.eye.name} /> can't check who has the address before it asks. Whoever does gets the community string.
+            Whoever has this address gets the community string.
           </p>
         )}
         <details className="more">
@@ -239,7 +239,7 @@ function Ask({ device, kind: known, saved, close, say, places, logins: all }: Pr
   );
 }
 
-const LoginHint = ({ login }: { login?: SingleLogin }) => (login ? <span>{capital(describe(login.access))}.</span> : "The same for every device that takes it.");
+const LoginHint = ({ login }: { login?: SingleLogin }) => (login ? <span>{capital(describe(login.access))}.</span> : undefined);
 
 interface ResultProps {
   test: SingleTest;
@@ -269,13 +269,12 @@ function Title({ children }: { children: ReactNode }) {
 
 /** What came of the test. */
 function Result({ test, kind, version, eye, onChange, onAnyway }: ResultProps) {
-  const { it } = about[kind];
   if (test.problem === undefined) {
     const useful = test.readings.some(says);
     return (
       <div className="snmp__result">
-        <Title>{useful ? "It works. Its page will say:" : "It answers, but not with what you want to know"}</Title>
-        {!useful && (kind === "ups" ? <NoStandard /> : <p>It says nothing about {kind === "printer" ? "toner or pages" : "its disks"}. Newer firmware can change that, or a user that may read everything.</p>)}
+        <Title>{useful ? "It works. Its page will say:" : `It answers, but says nothing about ${about[kind].tells}`}</Title>
+        {!useful && kind === "ups" && <NoStandard />}
         <div className="snmp__preview">
           <ReadingRows list={test.readings.filter((r) => r.object !== "poll")} shown={test.readings[0]?.sequence} />
         </div>
@@ -296,21 +295,11 @@ function Result({ test, kind, version, eye, onChange, onAnyway }: ResultProps) {
               <Untrusted text={capital(message)} />.
             </p>
           )}
-          {version === "v3" ? (
-            <p>Compare the user, both passphrases and both methods with what {it}'s own page says.</p>
-          ) : (
-            <p>Look on {it}'s own page whether this community string may read everything.</p>
-          )}
         </>
       ) : problem === "timeout" ? (
         <>
           <Title>It didn't answer</Title>
-          <p>One of these helps:</p>
-          <ul>
-            {kind === "printer" && <li>It may be asleep. Press a button on it, and test it again.</li>}
-            <li>SNMP may be off, or only for certain addresses. Then <Untrusted text={eye} /> has to be one of them.</li>
-            {version === "v2c" && <li>The community string may be wrong. With SNMPv2c, a device says nothing then.</li>}
-          </ul>
+          <p>{[kind === "printer" && "It may be asleep", "SNMP may be off", version === "v2c" && "the community string may be wrong"].filter(Boolean).join(", or ")}.</p>
           <p>
             <button className="word" type="submit" onClick={onAnyway}>
               Save it without a test
@@ -322,7 +311,7 @@ function Result({ test, kind, version, eye, onChange, onAnyway }: ResultProps) {
         <>
           <Title>It has another SNMP identity than before</Title>
           <p>
-            {capital(it)} was reset, has a new network card, or is another device, so the login wasn't sent.
+            It was reset, or another device has its address.
           </p>
           <p>
             <button className="word" type="submit" onClick={onAnyway}>
@@ -331,17 +320,11 @@ function Result({ test, kind, version, eye, onChange, onAnyway }: ResultProps) {
           </p>
         </>
       ) : problem === "other_device" ? (
-        <>
-          <Title>Another device has its address now</Title>
-          <p>Nothing was sent to it.</p>
-        </>
+        <Title>Another device has its address now</Title>
       ) : problem === "no_route" ? (
-        <>
-          <Title>
-            <Untrusted text={eye} /> can't get there now
-          </Title>
-          <p>Look whether its computer is still connected to that network, and test it again.</p>
-        </>
+        <Title>
+          <Untrusted text={eye} /> can't get there now
+        </Title>
       ) : (
         <>
           <Title>That didn't work</Title>
@@ -355,14 +338,4 @@ function Result({ test, kind, version, eye, onChange, onAnyway }: ResultProps) {
 }
 
 /** For a battery backup that answers, and whose maker has a language of its own. */
-export function NoStandard({ said = false }: { /** Its page has that already. */ said?: boolean }) {
-  return (
-    <div className="snmp__help">
-      <p>{!said && "It doesn't use the standard for battery backups, so Panoptes can't read its charge. "}This can help:</p>
-      <ul>
-        <li>Update its network card. APC's Network Management Card 2 has the standard from firmware 5.1.7 on.</li>
-        <li>Look on its own page for a setting called UPS-MIB or RFC 1628, and turn it on.</li>
-      </ul>
-    </div>
-  );
-}
+export const NoStandard = () => <p>Turn on UPS-MIB, also called RFC 1628, on its own web page.</p>;

@@ -112,6 +112,15 @@ func TestMapLinks(t *testing.T) {
 				in.hears("b", "x"+p, "lldp", "a", p, p != "3")
 			}
 		}, "d-a lag1[1 2] = d-b po9[x1 x2] lldp x2"},
+		{"a LAG with a cable to each of two switches", func(in *mapInput) {
+			in.ports = []mapPort{{device: "a", name: "1", lag: "lag1"}, {device: "a", name: "2", lag: "lag1"}}
+			in.hears("a", "1", "lldp", "b", "23", true)
+			in.hears("a", "2", "lldp", "c", "23", true)
+			in.hears("b", "23", "lldp", "a", "1", true)
+			in.hears("c", "23", "lldp", "a", "2", true)
+			in.carry("b", "23", "a", "c")
+			in.carry("c", "23", "a", "b")
+		}, "d-a lag1[1] = d-b 23 lldp x1; d-a lag1[2] = d-c 23 lldp x1"},
 		{"a stranger on a LAG, over both protocols", func(in *mapInput) {
 			for _, p := range []string{"1", "2"} {
 				in.ports = append(in.ports, mapPort{device: "a", name: p, lag: "lag1"})

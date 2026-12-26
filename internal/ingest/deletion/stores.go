@@ -169,6 +169,7 @@ var Stores = append([]Store{
 	goes("signin_wifi", "which Wi-Fi it signed in to last", "t.mac IN (SELECT mac FROM macs)", "mac", "nas_address"),
 	goes("wifi_seen", "in which VLANs it was when it signed in to a Wi-Fi", "t.mac IN (SELECT mac FROM macs)", "mac"),
 	goes("signin_refusals", "where and why somebody was refused on it as they signed in to the network", "t.mac IN (SELECT mac FROM macs)", "mac", "nas", "nas_address", "account"),
+	goes("signin_newcomers", "that it's in the inventory because somebody signed in to the network on it", "t.mac IN (SELECT mac FROM macs)", "mac", "identity_key"),
 	goes("signin_let_in", "who was let into the network on it", "t.mac IN (SELECT mac FROM macs)", "mac", "account"),
 	goes("signin_tries", "how many names were tried on it in the last two hours", "t.kind = 'device' AND t.about IN (SELECT mac::text FROM macs)", "about"),
 	goes("signin_guesses", "that people were told of somebody guessing on it", "t.kind = 'device' AND t.about IN (SELECT mac::text FROM macs)", "about"),

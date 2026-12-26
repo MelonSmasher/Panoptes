@@ -34,14 +34,20 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   - "Before 8.2.2" alone often leaves out that older branches were repaired too (Redis, Envoy). Only the
     branch of the repair is likely. The same goes for each of several ranges without a start (MySQL). OpenSSH
     has no branches, so there it's all of them.
-  - Ranges that end within one another, or that have no end, are only possible. If others in the same
+  - "Before 7.13.1.70, before 8.3.1.30" says that 7.13.1.80 has the repair: whatever comes after the repair of its own branch isn't affected.
+    The NVD says the same for 586 of 616 such versions. In most of the others, it had left out that the branch was repaired by itself. Where
+    it disagrees, the match stays, and is disputed.
+  - Other ranges that end within one another, or that have no end, are only possible. If others in the same
     statement do end, the open one only says where all of it began (NGINX).
   - "8.4.0-8.4.13" is a range if both ends are in one branch. Oracle writes MySQL's like that. Otherwise the dash can
     belong to the version, or there were repairs on the way.
   - "From 24.14.0 up to and including 24.14.0" only says that this version is affected, and not that those before it
     aren't. Node.js writes that for the last one of each branch. Next to real ranges, it's meant as it stands.
-  - Grafana's and Forgejo's own ranges are only possible. Grafana's contradict the NVD in a fifth of the cases, which isn't always
-    Grafana's mistake, and nobody can check Forgejo's yet.
+  - Grafana's and Forgejo's own ranges are only likely in the branch of a version that they call repaired: "before 11.6.14" says that somebody has
+    looked at 11.6. Older branches in the same range, and "through 17.0.4", are only possible. Of what's likely by this, the NVD contradicts
+    a quarter, in nine CVEs. All nine were read, and Grafana was right in each.
+  - Grafana repairs a version once more as "11.6.14+security-04". Where the vendor names one of those, it's compared as it stands. The NVD leaves
+    the ending out.
   - Many write words where one version belongs: "7.30.10.50 or later" for the repaired one, "1.2 and earlier", "8.4.x before 8.4.5". `wording.go` has
     those that can't mean anything else: where the NVD ends a range at the same version, it agrees in 97 of 100 CVEs or more on whether that
     one is affected. The rest stays out, such as "through 1.2", which one in five means as the repaired one, and the log of each import says
@@ -50,6 +56,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   - "4.*" is the end of a branch, by the rules of the CVE program. Node.js isn't read like that: it has every branch that has ended as affected,
     and the NVD says no in six of ten cases.
   - Dell writes the build behind a version of PowerStore. Each version has only one, so it's cut off.
+  - VMware writes ESXi80U3d-24585383 for 8.0.3 with that build, and "9.1.x.x" for all of 9.1. The patches of 6.7 have no build in their
+    names, so those aren't read.
   - Commits and packages of distributions aren't read.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.
@@ -97,7 +105,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
 
 - **A maker's own notice counts more than the NVD and the CVE's record, if a person has read it.** `match/notices.txt` has those, each
   line with the versions and the link. The NVD had the repairs of four holes in EXOS wrong, one of them critical, and Xerox's record
-  has the repaired versions as the affected ones. It isn't a rule for what
+  has the repaired versions as the affected ones. Of five CVEs in Grafana, the NVD has it the wrong way round, too. Those lines have a mark: they only
+  count until the NVD has put it right. It isn't a rule for what
   vendors say in general, and nothing gets in there by itself. Where the list doesn't speak about a version, all of the above holds.
 
 **How good it is.** At all the versions where either of the two starts or stops being affected, the NVD

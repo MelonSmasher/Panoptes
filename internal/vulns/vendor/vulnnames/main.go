@@ -8,6 +8,9 @@
 // same version: the vendor for that name, and the NVD for its product. A person still has to read each line,
 // because a product can have editions with versions of their own, and the evidence doesn't show that.
 //
+// It also says which lines of internal/vulns/match/notices.txt have served, because the NVD had something the wrong way round and has put
+// that right.
+//
 // It ends with 1 if a name in the list stands for another product by the same evidence.
 package main
 
@@ -60,6 +63,11 @@ func run(files []string, only string, out io.Writer) (contradicted bool, err err
 		}
 		for _, c := range cves {
 			e.add(&c)
+			if slices.Contains(match.Swapped(), c.ID) && match.PutRight(c.ID, c.Configurations) {
+				if _, err := fmt.Fprintf(out, "The NVD has put %s right, so its lines in internal/vulns/match/notices.txt can go.\n", c.ID); err != nil {
+					return false, err
+				}
+			}
 		}
 	}
 	return e.write(out, only), nil

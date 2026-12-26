@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -60,5 +65,38 @@ func TestProposals(t *testing.T) {
 	}
 	if _, err := run(nil, "", &out); err == nil {
 		t.Error("without a file, there's no error")
+	}
+}
+
+// Lines of the notices with the mark "swapped" only count until the NVD has put it right. Whoever reads its files hears of that.
+func TestLinesThatHaveServed(t *testing.T) {
+	t.Parallel()
+	file := func(criteria string) string {
+		name := filepath.Join(t.TempDir(), "2026.json.gz")
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		_, err := fmt.Fprintf(z, `{"resultsPerPage":1,"startIndex":0,"totalResults":1,"format":"NVD_CVE","version":"2.0","timestamp":"2026-12-25T00:00:00.000","vulnerabilities":[{"cve":{"id":"CVE-2026-27880",
+			"published":"2026-03-26T00:00:00.000","lastModified":"2026-07-15T00:00:00.000","vulnStatus":"Analyzed","descriptions":[{"lang":"en","value":"x"}],"configurations":[{"nodes":[{"operator":"OR","cpeMatch":[%s]}]}]}}]}`, criteria)
+		if err := errors.Join(err, z.Close(), os.WriteFile(name, b.Bytes(), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	between := func(ends ...string) string {
+		var list []string
+		for i := 0; i < len(ends); i += 2 {
+			list = append(list, fmt.Sprintf(`{"vulnerable":true,"criteria":"cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*","versionStartIncluding":%q,"versionEndExcluding":%q}`, ends[i], ends[i+1]))
+		}
+		return strings.Join(list, ",")
+	}
+	for what, tt := range map[string]struct{ criteria, want string }{
+		"as it was": {between("12.1.10", "12.2.0", "12.2.8", "12.3.0", "12.3.6", "12.4.0"), ""},
+		"put right": {between("12.1.0", "12.1.10", "12.2.0", "12.2.8", "12.3.0", "12.3.6", "12.4.0", "12.4.2"), "The NVD has put CVE-2026-27880 right, so its lines in internal/vulns/match/notices.txt can go.\n"},
+		"in part":   {between("12.1.0", "12.1.10", "12.2.8", "12.3.0"), ""},
+	} {
+		var out strings.Builder
+		if _, err := run([]string{file(tt.criteria)}, "", &out); err != nil || out.String() != tt.want {
+			t.Errorf("%s: it says %q (%v), want %q", what, out.String(), err, tt.want)
+		}
 	}
 }

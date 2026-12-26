@@ -15,7 +15,7 @@ know aren't kept.
 
 4. Check the address that it shows, and paste the key.
 
-It makes a task that sends the leases every 15 minutes. Nothing changes on the DHCP server.
+It makes a task that sends the leases every 15 minutes.
 
 | To | Do this |
 |---|---|

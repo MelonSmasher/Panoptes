@@ -47,6 +47,9 @@ func onlyKnownToARouter(t *testing.T, days int, updated float64) (w *world, i *I
 	return w, i, r, func(minute float64, tells bool, first state) {
 		t.Helper()
 		envs := n.read(t, w, w.at(minute), "router-1")
+		if minute > 0 { // its ports and the like stay as they are, and storing them again takes most of the time
+			envs = only(envs, envelopev1.Method_METHOD_SNMP_NEIGHBORS)
+		}
 		for _, env := range envs {
 			if r.cut && env.GetSnapshot().GetSnmpNeighbors() != nil {
 				w.failed(env, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT)

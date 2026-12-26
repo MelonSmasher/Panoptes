@@ -40,6 +40,7 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		{"signin_wifi", "last_at<$1", trusted.Add(-90 * day)},
 		{"wifi_seen", "last_at<$1", trusted.Add(-90 * day)},
 		{"signin_let_in", "last_at<$1", trusted.Add(-90 * day)},
+		{"signin_newcomers", "day<$1", trusted.AddDate(0, 0, -1).Format(time.DateOnly)},
 		{"signin_posts", "posted<=$1", now.Add(-time.Minute)},
 		{"signin_refused_days", "day<$1", trusted.AddDate(0, 0, -refusedDays).Format(time.DateOnly)},
 		// These two are only for telling once that somebody is guessing now.

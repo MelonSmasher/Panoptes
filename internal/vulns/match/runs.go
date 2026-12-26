@@ -45,12 +45,14 @@ func (it Itself) Service() Service {
 // which repair old versions of their packages.
 var runs = []func(Machine) (Itself, bool){
 	exosOn,
+	esxiOn,
 	futureSmartOf,
 	polycomOn,
 	axisOn,
 	idracOn,
 	iloOn,
 	hiveOSOn,
+	dsmOn,
 }
 
 // Runs returns what a device runs itself, or false if that can't be compared.

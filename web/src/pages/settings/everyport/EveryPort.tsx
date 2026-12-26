@@ -4,12 +4,12 @@ import { Link } from "react-router";
 import { describeError } from "../../../api/errors";
 import { DeviceName } from "../../../parts/DeviceName";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
-import { counted } from "../../../parts/words";
+import { counted, dayLabel, duration } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { Pivot } from "../../search/parts/Pivot";
 import { everyPortQuery, useChange, useSettingsApi } from "../data/source";
-import type { EveryPort as Everything, EveryPortEstimate, EveryPortRange, LeftOut, Named } from "../data/types";
+import type { EveryPort as Everything, EveryPortEstimate, EveryPortRange, EveryPortStandstill, LeftOut, Named } from "../data/types";
 import { Loaded } from "../parts";
 import "./everyport.css";
 
@@ -74,7 +74,7 @@ function Trial({ of, differs }: { of: NonNullable<Everything["trial"]>; differs:
   );
 }
 
-function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everything }) {
+function Switch({ all: { enabled, estimates, settingDiffers, standstill } }: { all: Everything }) {
   const stuck = settingDiffers && !enabled; // a no always works
   const warning = useId();
   const decide = useChange((api, on: boolean) => api.setEveryPort(on));
@@ -100,12 +100,13 @@ function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everythi
         <span className="rounds__state">{enabled ? "It's on." : "It's off."}</span>
       </div>
       {failed}
+      {enabled && standstill && <Standstill of={standstill} />}
       {estimates.length === 0 ? (
         <p className="rounds__what">
           <b>Nobody would take part</b> {enabled ? "It's on, but" : "At the moment,"} every device is left out or hasn't been scanned yet.
         </p>
       ) : (
-        estimates.map((e) => <Estimate key={e.space.id} of={e} on={enabled} named={estimates.length > 1} />)
+        estimates.map((e) => <Estimate key={e.space.id} of={e} on={enabled && !standstill} named={estimates.length > 1} />)
       )}
       {!enabled && (
         <p id={warning} className="rounds__warning">
@@ -113,6 +114,36 @@ function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everythi
         </p>
       )}
     </div>
+  );
+}
+
+/** What keeps the devices from it, by the server's name for that. A worker that's missing or old, the estimate has already. */
+const keptBy: Record<string, string> = {
+  refusing: "Every port that was open refuses connections now.",
+  shut_out: "Several devices refuse everything from the worker.",
+  paused: "The devices stopped answering.",
+  stopped_answering: "The devices stopped answering.",
+  harm_suspected: "The devices stopped answering.",
+  range_stopped: "Several devices stopped answering.",
+};
+
+/** It's on, and nobody has had a part for a day. */
+function Standstill({ of: { last, whyNot, because, next } }: { of: EveryPortStandstill }) {
+  if (whyNot === "old_worker") return null;
+  const left = next ? (next.getTime() - Date.now()) / 1000 : 0;
+  return (
+    <p>
+      <strong>{last ? `Nothing scanned since ${dayLabel(last)}.` : "Nothing scanned yet."}</strong>{" "}
+      {whyNot === "range_not_scanned" ? (
+        <>Waiting for {because ? <Device of={because} /> : "a device"}, which hasn't had its usual scan.</>
+      ) : whyNot ? (
+        (keptBy[whyNot] ?? "No device can be scanned right now.")
+      ) : next ? (
+        `The next part comes with a usual scan${left > 0 ? ` in ${duration(left)}` : ""}.`
+      ) : (
+        "Each device gets one usual scan first."
+      )}
+    </p>
   );
 }
 

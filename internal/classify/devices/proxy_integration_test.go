@@ -5,6 +5,8 @@ package devices
 import (
 	"testing"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 )
 
@@ -35,5 +37,31 @@ func TestIntegrationReverseProxy(t *testing.T) {
 	w.service("tidy", 6, unknown)
 	if got, want := w.facts("tidy"), "reverse_proxy traefik? (port)"; got != want {
 		t.Errorf("with both ports, it's %s, want %s", got, want)
+	}
+}
+
+// ESXi has an Envoy of its own in front of its pages, so what it says there is its own word. What nginx passes on can be another machine's.
+func TestIntegrationESXiBehindItsOwnProxy(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	const its, envoys = "firmware 9.8.7 (port), os esxi (port)", "\nX-Envoy-Upstream-Service-Time: 1"
+	for i, tt := range []struct{ device, server, more, want string }{
+		{"host", "envoy", envoys, its}, {"unnamed", "", envoys, its}, {"plain", "", "", its},
+		{"nginx", "nginx", envoys, ""}, {"apache", "Apache/2.4.62", envoys, ""}, {"without-envoy", "nginx", "", ""}, // it leaves the header of the ESXi behind it in there
+	} {
+		s := &enrichv1.Service{Transport: enrichv1.Transport_TRANSPORT_TCP, Port: 443, Protocol: "http", Data: "HTTP/1.1 200 OK" + tt.more, Http: &enrichv1.Http{Status: 200}}
+		if tt.server != "" {
+			s.Data += "\nServer: " + tt.server
+			s.Http.Server = &tt.server
+		}
+		if tt.server == "nginx" {
+			s.Product = "nginx"
+		}
+		s.About = []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE, Rule: "esxi", Revision: 1, Name: "VMware ESXi", Version: "9.8.7-build-12345678", ObservedAt: timestamppb.New(w.now)}}
+		w.device(tt.device, 5+i, "")
+		w.service(tt.device, 5+i, s)
+		if got := w.facts(tt.device); got != tt.want {
+			t.Errorf("%s: it's %q, want %q", tt.device, got, tt.want)
+		}
 	}
 }

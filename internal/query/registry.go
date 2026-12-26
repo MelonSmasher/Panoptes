@@ -145,6 +145,8 @@ type Field struct {
 	Min, Max float64
 	// Values lists every accepted value, for a field with a fixed set.
 	Values []string
+	// Spellings returns other words that a query takes for one of the Values. It's nil if there aren't any.
+	Spellings func(value string) []string
 	// FreeText is set on the fields a bare word is searched for in.
 	FreeText bool
 	// Always is set on a field that narrows every other clause on its group instead of
@@ -300,6 +302,8 @@ func checkField(f *Field) error {
 		return fmt.Errorf("no range of values")
 	case len(f.Values) > 0 && f.Type != Keyword:
 		return fmt.Errorf("only a keyword can have a fixed set of values")
+	case f.Spellings != nil && len(f.Values) == 0:
+		return fmt.Errorf("only a fixed set of values can have other words for them")
 	case f.Always != "" && (f.Type != Bool || f.Group == nil):
 		return fmt.Errorf("only a yes-or-no field of a group can apply to every clause")
 	case f.Within != 0 && (f.Type != Bool || f.Within < 0 || f.Always != ""):

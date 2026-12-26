@@ -15,7 +15,7 @@ var (
 	ubuntuVersion  = regexp.MustCompile(`^(\d+\.\d{2})(?:\.\d+)?$`)
 	ironVersion    = regexp.MustCompile(`^(\d+\.\d+\.\d+[a-z]*\d*(?:_cd\d+)?)(?:T\w+)?$`)
 	fortiUnit      = regexp.MustCompile(`^Forti(?:Gate(?:Rugged)?|WiFi)-\S+ v(\d+\.\d+\.\d+),build\d+(?:b\d+)?(?:,| |$)`)
-	esxiVersion    = regexp.MustCompile(`^\d+\.\d+\.\d+-build-\d+$`)
+	esxiVersion    = regexp.MustCompile(`^\d+\.\d+\.\d+(?:\.\d+)?-build-\d+$`) // since 9.0, a release has four numbers
 	edgeOSVersion  = regexp.MustCompile(`^(\d+\.\d+\.\d+(?:\.\d{1,2})?(?:[-+](?:hotfix|beta|rc)\.\d+)?)(?:\.\d{4,}\.\d{6}\.\d{4})?$`)
 	exosVersion    = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)*(?:-patch[0-9A-Za-z-]+)?$`)
 	exosBuild      = regexp.MustCompile(`^v\d+b\d+(?:-(patch[0-9A-Za-z-]+))?$`)

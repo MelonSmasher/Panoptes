@@ -231,7 +231,7 @@ func checkAccess(a *apiv1.SnmpAccess, d *infrastructure) (*access, error) {
 func warnings(version, auth, priv string) []string {
 	var out []string
 	if version == "v2c" {
-		return []string{"SNMPv2c isn't encrypted: whoever can listen in gets the community string, and with it everything that this device tells. Use SNMPv3 if the device can."}
+		return []string{"SNMPv2c isn't encrypted, so anybody who can listen in gets the community string."}
 	}
 	if priv == "none" {
 		out = append(out, "Nothing that's read from this device is encrypted. Choose an encryption if the device has one.")

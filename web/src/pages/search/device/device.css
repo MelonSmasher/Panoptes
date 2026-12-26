@@ -780,8 +780,6 @@ p + .answer__said {
 
 .other-disks > summary {
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
   cursor: pointer;
   padding-block: var(--space-2);
 }
@@ -824,9 +822,9 @@ p + .answer__said {
 .reading dd:has(.reading-bar) {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(2rem, 1fr) auto;
+  /* The same length in every row, however large the number is. */
+  grid-template-columns: 6rem 4.75rem;
   gap: var(--space-2);
-  width: 52%;
   white-space: nowrap;
 }
 

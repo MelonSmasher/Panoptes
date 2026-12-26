@@ -191,7 +191,7 @@ export function serverApi(transport: Transport): t.SettingsApi {
       return { stopped: stopped.map((s) => ({ switch: { id: s.switch?.id ?? "", name: s.switch?.name ?? "" }, address: s.address, excluded: s.excluded })), more };
     },
     async everyPort(brief, signal) {
-      const { available, enabled, answered, estimates, ranges, machines, printers, troubled, unscanned, neighbors, trial, trialUnknown, trialMissing, settingDiffers } = await settings.getEveryPort({ brief }, { signal });
+      const { available, enabled, answered, estimates, ranges, machines, printers, troubled, unscanned, neighbors, trial, trialUnknown, trialMissing, settingDiffers, standstill } = await settings.getEveryPort({ brief }, { signal });
       return {
         available,
         enabled,
@@ -207,6 +207,9 @@ export function serverApi(transport: Transport): t.SettingsApi {
         neighbors,
         settingDiffers,
         trial: trial && { ...leftOut(trial), unknown: trialUnknown, missing: trialMissing.map(({ id, name }) => ({ id, name })) },
+        standstill: standstill && {
+          last: maybeDate(standstill.lastPartAt), whyNot: standstill.whyNot, because: standstill.because && named(standstill.because), next: maybeDate(standstill.nextAt),
+        },
       };
     },
     async setEveryPort(enabled) {

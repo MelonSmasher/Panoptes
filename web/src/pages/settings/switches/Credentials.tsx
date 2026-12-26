@@ -15,8 +15,8 @@ interface Options {
   saved?: ShownAccess;
   isNew: boolean;
   suggestion?: SwitchSuggestion;
-  /** Why it stays with the version of SNMP that it has. */
-  sameVersion?: string;
+  /** It stays with the version of SNMP that it has, because devices take it. */
+  sameVersion?: boolean;
   /** What most of them seem to be. */
   likely?: KindOfSwitch;
   /** It goes to whatever is found in a network. So it's encrypted, and better made up than thought up. */
@@ -34,7 +34,7 @@ interface Credentials {
 }
 
 /** Asks for the credentials of one switch, or of a login that several take. */
-export function useCredentials({ saved, isNew, suggestion, sameVersion, forNetwork = false, likely }: Options): Credentials {
+export function useCredentials({ saved, isNew, suggestion, sameVersion = false, forNetwork = false, likely }: Options): Credentials {
   const [version, setVersion] = useState<"v3" | "v2c">(saved?.version === "v2c" ? "v2c" : "v3");
   // Nobody knows what a new one is before somebody says so, and its credentials depend on it.
   const [kind, setKind] = useState<KindOfSwitch | undefined>(forNetwork ? likely : isNew ? guess(suggestion) : "other");
@@ -91,20 +91,20 @@ export function useCredentials({ saved, isNew, suggestion, sameVersion, forNetwo
   );
   const fields = about && (
     <>
-      {sameVersion ? <p>{sameVersion}</p> : <Choice
+      {!sameVersion && <Choice
         label="How it's asked"
         name="version"
         value={version}
         onChange={(next) => setVersion(next as "v3" | "v2c")}
         options={[
-          { value: "v3", label: "SNMPv3", hint: "With a user, and encrypted" },
-          { value: "v2c", label: "SNMPv2c", hint: "With a community string, for devices that can't do better" },
+          { value: "v3", label: "SNMPv3" },
+          { value: "v2c", label: "SNMPv2c" },
         ]}
       />}
       {version === "v3" ? (
         <UserFields user={saved?.user} onePassword={about.onePassword} auth={auth} setAuth={setAuth} priv={priv} setPriv={setPriv} secrets={forNetwork ? secrets : undefined} setSecrets={setSecrets} />
       ) : (
-        <NewSecretField label="Community string" name="community" hint={forNetwork ? "One that can only read. Whoever can listen in these networks can read it." : "One that can only read. Whoever can listen on the way can read it."} required />
+        <NewSecretField label="Community string" name="community" hint={forNetwork ? "One that can only read. Whoever can listen in these networks can read it." : "One that can only read."} required />
       )}
       {forNetwork && version === "v3" && (
         <>
@@ -137,7 +137,7 @@ const fillIn = (commands: string, { user, auth, priv }: Secrets) => {
 /** Shorter ones can be found by trying, by anybody who gets one message that's signed with them. */
 export const longEnough = 16;
 
-const auths = [["sha256", "SHA-256"], ["sha224", "SHA-224"], ["sha384", "SHA-384"], ["sha512", "SHA-512"], ["sha1", "SHA-1, which many devices call SHA"], ["md5", "MD5, which can be broken"]] as const;
+const auths = [["sha256", "SHA-256"], ["sha224", "SHA-224"], ["sha384", "SHA-384"], ["sha512", "SHA-512"], ["sha1", "SHA-1"], ["md5", "MD5, which can be broken"]] as const;
 const privs = [
   ["aes128", "AES-128"],
   ["aes192", "AES-192"],

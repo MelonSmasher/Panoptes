@@ -242,6 +242,7 @@ function Services({ hit, path }: { hit: Hit; path: string }) {
   // Many announce the same name for each of their ports.
   const announced = [...Map.groupBy(hit.services.filter((s) => s.service.source === "passive" && !told.has(s.service.port)), ({ service }) => `${service.protocol} ${nameIn(service)?.value}`).values()].map((same) => same.find((s) => s.matched) ?? same[0]!);
   const unlisted = hit.moreOpen;
+  const proxy = hit.facts.reverseProxy !== undefined && keysOf(hit.facts.reverseProxy).length > 0;
   return (
     <>
       {said.length > 0 && (
@@ -256,7 +257,7 @@ function Services({ hit, path }: { hit: Hit; path: string }) {
                   <ServiceName service={service} />
                 </td>
                 <td>
-                  {about(service).map((part, i) => (
+                  {about(service, proxy).map((part, i) => (
                     <span key={i}>
                       {i > 0 && ". "}
                       {part}

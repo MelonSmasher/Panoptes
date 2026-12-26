@@ -115,7 +115,7 @@ func TestWhatHPSays(t *testing.T) {
 		if m.Confidence != tt.want || ok != (tt.want != "") || ok && (m.Source != match.Vendor || !slices.Equal(m.Caveats, []match.Caveat{match.Conditional})) {
 			t.Errorf("%s with %s: %+v, want %q", tt.model, tt.firmware, m, tt.want)
 		}
-		if n, noticed := match.NoticeFor(cve, it.CPE); ok && (!noticed || n.By != "HP" || n.Affected()) {
+		if n, noticed := match.NoticeFor(cve, it.CPE, all[cve]); ok && (!noticed || n.By != "HP" || n.Affected()) {
 			t.Errorf("%s with %s: the notice is %+v, %t", tt.model, tt.firmware, n, noticed)
 		}
 	}

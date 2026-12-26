@@ -176,7 +176,7 @@ func TestIntegrationSingleSnmpMutualExclusionAndHooks(t *testing.T) {
 			DeviceId: "sw-dev", Kind: apiv1.SingleDeviceKind_SINGLE_DEVICE_KIND_STORAGE,
 			AddressSpaceId: "lan", Address: "10.0.0.60", Port: 161, EyeId: "east", LoginId: singleLogin,
 		},
-	}, connect.CodeFailedPrecondition, "already configured as a network switch")
+	}, connect.CodeFailedPrecondition, "among the network gear")
 
 	// 4. gearIn excludes ups-1 even if classified as a switch in a management network.
 	f.exec(`INSERT INTO device_types (org_id, device_id, type, confidence, rule, reasons, rules_version, decided_at)
@@ -373,7 +373,7 @@ func TestIntegrationSingleSnmpOneShotTestAndV2CWarnings(t *testing.T) {
 
 	// Unheard eye (no heartbeat yet) MUST be refused BEFORE sealing/sending anything over NATS.
 	refused(t, "test single on unheard eye", s.TestSingleSnmp, &apiv1.TestSingleSnmpRequest{Target: target},
-		connect.CodeFailedPrecondition, "individual devices")
+		connect.CodeFailedPrecondition, "nobody has heard from the eye")
 	if natsReceived.Load() != 0 {
 		t.Fatalf("sealed test was sent to unheard eye (%d messages)", natsReceived.Load())
 	}
@@ -403,7 +403,7 @@ func TestIntegrationSingleSnmpOneShotTestAndV2CWarnings(t *testing.T) {
 	if r := resp.GetReadings(); len(r) != 1 || r[0].GetLabel() != "Charge" || r[0].GetValue() != "98%" || r[0].GetKind() != "ups" || r[0].GetStale() {
 		t.Errorf("Readings = %v, want what the page would say", r)
 	}
-	if len(resp.GetWarnings()) == 0 || !strings.Contains(resp.GetWarnings()[0], "clear text") {
+	if len(resp.GetWarnings()) == 0 || !strings.Contains(resp.GetWarnings()[0], "isn't encrypted") {
 		t.Errorf("expected v2c clear-text warning, got %v", resp.GetWarnings())
 	}
 	f.hushed("one-shot test", resp)
@@ -534,7 +534,7 @@ func TestIntegrationSingleSnmpMacCheckSurvivesInterfaceFlap(t *testing.T) {
 		},
 	})
 	if len(again.GetWarnings()) != 1 {
-		t.Errorf("saved while the interface is away: warnings %q, want only the one about clear text", again.GetWarnings())
+		t.Errorf("saved while the interface is away: warnings %q, want only the one about SNMPv2c", again.GetWarnings())
 	}
 	if cfg := east.config(); len(cfg.GetSingleDevices()) != 1 || !bytes.Equal(cfg.GetSingleDevices()[0].GetOnlyMac(), wantMAC) {
 		t.Errorf("saved while the interface is away: %v, want the MAC address %x to be checked", cfg.GetSingleDevices(), wantMAC)
@@ -1271,7 +1271,7 @@ func TestIntegrationSingleSnmpWhereASwitchWas(t *testing.T) {
 	save := &apiv1.SaveSingleSnmpRequest{Target: &apiv1.SingleSnmpTarget{
 		DeviceId: "printer", Kind: apiv1.SingleDeviceKind_SINGLE_DEVICE_KIND_PRINTER, AddressSpaceId: "lan", Address: "10.0.0.96", Port: 161, EyeId: "east", LoginId: login,
 	}}
-	refused(t, "where a switch is", s.SaveSingleSnmp, save, connect.CodeFailedPrecondition, "network switch")
+	refused(t, "where a switch is", s.SaveSingleSnmp, save, connect.CodeFailedPrecondition, "among the network gear")
 	call(t, s.TakeInfrastructureDeviceOutOfService, &apiv1.TakeInfrastructureDeviceOutOfServiceRequest{InfrastructureDeviceId: sw})
 	call(t, s.SaveSingleSnmp, save)
 	// Its settings can still be changed, and that ends nothing.

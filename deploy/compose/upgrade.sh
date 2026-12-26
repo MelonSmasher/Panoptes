@@ -99,7 +99,7 @@ get_images() {
 	if ! $building; then
 		say "downloading the images"
 		! download "$1" || return 0
-		say "The registry doesn't have all images of this version. If it's only minutes old, they may still be on their way."
+		say "The registry doesn't have all images of this version."
 	fi
 	docker buildx version >/dev/null 2>&1 || {
 		say "Building them here takes the plugin docker buildx, which isn't installed."
@@ -203,7 +203,7 @@ forget_the_search() {
 	compose stop panoptes && compose rm --stop --force opensearch && docker volume rm "$volume" >/dev/null || die "the search index can't be deleted, and the older version could show everybody what's in there about people. So nothing older has been started. Try this again, or start what was running:
 
   docker compose -f $here/compose.yaml up --detach --wait"
-	say "The search is away until its index is built anew, which can take some minutes."
+	say "The search is away for some minutes, until its index is built anew."
 }
 
 # Bash reads a script as it runs it, and the source changes on the way. So everything is in
@@ -221,7 +221,7 @@ upgrade() {
 		git -C "$top" cat-file -e "$version:deploy/compose/upgrade.sh" 2>/dev/null || die "that version is older than upgrade.sh. To go back to it, use upgrade.sh --back or a backup."
 		if [[ -z $from ]]; then
 			from=$(running)
-			[[ -n $from ]] || say "There's no telling which version is running now, so --back can't return to it afterwards. If you know which it is, stop this, and add --from <version>."
+			[[ -n $from ]] || say "There's no telling which version is running now, so --back can't return to it. If you know which it is, add --from <version>."
 		else
 			from=$(git -C "$top" rev-parse --verify --quiet "$from^{commit}") || die "--from isn't a version"
 		fi
@@ -259,11 +259,15 @@ upgrade() {
 		[[ $before == unknown ]] || (($(format_of "$revision") <= $(format_of "$before"))) || returning="--back --restore"
 	elif [[ $from != unknown ]] && (($(format_of "$revision") > $(format_of "$from"))); then
 		returning="--back --restore"
-		say "The version from before can't use the data as this one leaves it. So the way back is the backup that's about to be made, and what's found after it would be lost."
+		say "The way back from this version is the backup that's about to be made, and loses what's found after it."
 		$backup || die "--no-backup isn't possible here"
 	fi
-	hold || say "An image of what's running is gone, because another one has its name. If you return to it with --back, that gets it again first."
+	hold || say "An image of what's running is gone, so --back would have to get it again."
 	get_images "$revision" || die "there are no images of that version"
+	if has_profile decoder; then
+		say "building the decoder for cameras, which can take a few minutes"
+		build_decoder >&2 || say "The decoder for cameras couldn't be built, so the one from before stays."
+	fi
 	"$here/setup.sh" --dir "$dir" >&2
 	made=""
 	! $backup || made=$("$here/backup.sh" --dir "$dir" ${to:+--to "$to"}) || die "there's no backup, so there's no upgrade. --no-backup does without."
@@ -350,6 +354,8 @@ back() {
 	# Also where a search index was turned off since: it's still there.
 	$restore || forget_the_search
 	while read -r _ name; do docker tag "$name-previous" "$name"; done < <(ours)
+	# A version from before the nightly backup leaves its container alone, which can't do anything with that version's scripts.
+	! has_profile backup || git -C "$top" cat-file -e "$from:deploy/compose/backup.yaml" 2>/dev/null || compose rm --stop --force backup >/dev/null || true
 	source_to "$from"
 	if $restore; then
 		cp -- "$secrets/backup_key" "$scripts/key"
@@ -371,9 +377,9 @@ What has been found since then is lost:
   $here/restore.sh ${made:-<file>} --replace"
 	rm -f -- "$dir/.previous"
 	let_go
-	say "back at $from. The database keeps its newer schema, which the version before can work with. If there are tables that it doesn't know, no device can be deleted until the next upgrade, neither by hand nor by its age: it can't tell what belongs to one."
+	say "back at $from. It may not be able to delete devices until the next upgrade."
 	git -C "$top" cat-file -e "$from:cmd/panoptes/clock.go" 2>/dev/null ||
-		say "That version doesn't look at the clock, so no old history is deleted while it runs, and the disk fills up. Don't stay on it for months."
+		say "That version deletes no old history, so the disk fills up in time."
 	exit 0
 }
 

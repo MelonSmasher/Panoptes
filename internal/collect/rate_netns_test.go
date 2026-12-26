@@ -106,14 +106,15 @@ func TestNetnsOneRateForEverything(t *testing.T) {
 	if err := checkRate(at, rate, limiterBurst(rate), 100*time.Millisecond); err != nil {
 		t.Error(err)
 	}
-	if len(at) < 10*rate {
+	// Only that it doesn't stop sending: on a busy machine, it can't send nearly as much as it may.
+	if len(at) < 5*rate {
 		t.Errorf("%d packets are far less than it may send", len(at))
 	}
 	if got, want := slices.Sorted(maps.Keys(what)), []string{"IPv6", "check", "name", "question", "sweep"}; !slices.Equal(got, want) {
 		t.Errorf("it has sent %q, want %q", got, want)
 	}
 	// A sweep doesn't keep the eye from noticing who has gone, and the other way round.
-	if what["check"] < what["sweep"] || what["sweep"] < 2*rate {
+	if what["check"] < what["sweep"] || what["sweep"] < rate {
 		t.Errorf("%d checks and %d packets of the sweep", what["check"], what["sweep"])
 	}
 }

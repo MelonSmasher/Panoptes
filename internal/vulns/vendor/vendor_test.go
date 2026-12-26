@@ -77,8 +77,8 @@ func TestRead(t *testing.T) {
 		"a branch without it":          {`{"version":"1.5","lessThan":"*","status":"affected","changes":[{"at":"1.26.2","status":"unaffected"},{"at":"1.27.0","status":"unaffected"}]}`, ``, "[1.5..1.26) branches [1.26..1.26.2)"},
 		"two repairs in one branch":    {`{"version":"1.5","lessThan":"*","status":"affected","changes":[{"at":"1.26.2","status":"unaffected"},{"at":"1.26.4","status":"unaffected"}]}`, ``, ""},
 		"branches":                     {`{"version":"0","lessThan":"1.4.2","status":"affected"},{"version":"1.5.0","lessThan":"1.5.3","status":"affected"}`, ``, "[..1.4) branches [1.4..1.4.2) [1.5.0..1.5.3)"},
-		"branches without a start":     {`{"version":"0","lessThan":"1.5.3","status":"affected"},{"version":"0","lessThan":"1.4.2","status":"affected"}`, ``, "[..1.4) branches [1.4..1.4.2) (1.4.2..1.5) branches [1.5..1.5.3)"},
-		"a range within another":       {`{"version":"1.4","lessThanOrEqual":"1.6.3","status":"affected"},{"version":"1.5","lessThan":"1.5.6","status":"affected"}`, ``, "[1.4..1.5.6) (1.5.6..1.6) branches [1.6..1.6.3] [1.5..1.5.6)"},
+		"branches without a start":     {`{"version":"0","lessThan":"1.5.3","status":"affected"},{"version":"0","lessThan":"1.4.2","status":"affected"}`, ``, "[..1.4) branches [1.4..1.4.2) [1.5..1.5.3)"},
+		"a range within another":       {`{"version":"1.4","lessThanOrEqual":"1.6.3","status":"affected"},{"version":"1.5","lessThan":"1.5.6","status":"affected"}`, ``, "[1.4..1.5.6) [1.6..1.6.3] [1.5..1.5.6)"},
 		"all but the repaired":         {`{"version":"1.4.2","lessThan":"*","status":"unaffected"}`, `,"defaultStatus":"affected"`, "[..1.4) branches [1.4..1.4.2)"},
 		"the repaired one is named":    {`{"version":"0","lessThan":"1.4.2","status":"affected"},{"version":"1.4.2","status":"unaffected"}`, `,"defaultStatus":"unaffected"`, "[..1.4) branches [1.4..1.4.2) closed"},
 		"something isn't known":        {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"0.9","status":"unknown"}`, `,"defaultStatus":"unaffected"`, "[1.0..1.4) branches"},
@@ -96,7 +96,7 @@ func TestRead(t *testing.T) {
 		"sorted like packages":         {`{"version":"1.16","lessThan":"1.16.12","status":"affected","versionType":"rpm"}`, `,"defaultStatus":"unaffected"`, "[1.16..1.16.12) closed"},
 		"only a module":                {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"modules":["ngx_http_mp4_module"]`, "[1.4.0..1.4.2) conditional"},
 		"a module without a repair":    {`{"version":"1.4.0","lessThan":"*","status":"affected"}`, `,"modules":["ngx_http_mp4_module"]`, "[1.4.0..] conditional"},
-		"a module, behind a repair":    {`{"version":"1.29.2","lessThan":"1.31.6","status":"affected"},{"version":"1.30.4","lessThan":"1.30.5","status":"affected"}`, `,"modules":["ngx_http_v3_module"]`, "[1.29.2..1.30.5) conditional (1.30.5..1.31) branches [1.31..1.31.6) conditional [1.30.4..1.30.5) conditional"},
+		"a module, behind a repair":    {`{"version":"1.29.2","lessThan":"1.31.6","status":"affected"},{"version":"1.30.4","lessThan":"1.30.5","status":"affected"}`, `,"modules":["ngx_http_v3_module"]`, "[1.29.2..1.30.5) conditional [1.31..1.31.6) conditional [1.30.4..1.30.5) conditional"},
 		"twice the same":               {`{"version":"1.0","lessThan":"2.0","status":"affected"},{"version":"1.0","lessThan":"2.0","status":"affected"}`, ``, "[1.0..2.0)"},
 		"every version":                {`{"version":"0","lessThan":"*","status":"affected"}`, ``, ""},
 		"an exception inside":          {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"1.2.5","status":"unaffected"}`, ``, ""},
@@ -168,7 +168,12 @@ func TestBranchesWithoutAStart(t *testing.T) {
 			{"version":"0","status":"affected","lessThan":"10.4","versionType":"custom"}]}`,
 			"openbsd:openssh", "9.7:likely 9.8:likely 10.3:likely 10.4:no"},
 		"the one that repaired a branch": {`{"vendor":"PostgreSQL","product":"PostgreSQL","versions":[{"version":"0","status":"affected","lessThan":"16.4"},{"version":"0","status":"affected","lessThan":"17.2"}]}`,
-			"postgresql:postgresql", "15.9:possible 16.3:likely 16.4:no 16.5:possible 17.1:likely 17.2:no"},
+			"postgresql:postgresql", "15.9:possible 16.3:likely 16.4:no 16.5:no 17.0:likely 17.1:likely 17.2:no"},
+		"three branches, and some in between": {`{"vendor":"PostgreSQL","product":"PostgreSQL","versions":[{"version":"0","status":"affected","lessThan":"17.2"},{"version":"0","status":"affected","lessThan":"15.9"},
+			{"version":"0","status":"affected","lessThan":"13.20"}]}`,
+			"postgresql:postgresql", "12.9:possible 13.19:likely 13.20:no 13.21:no 14.5:possible 15.8:likely 15.10:no 16.1:possible 17.1:likely"},
+		"affected again after a repair": {`{"vendor":"PostgreSQL","product":"PostgreSQL","versions":[{"version":"0","status":"affected","lessThan":"15.9"},{"version":"15.11","status":"affected","lessThan":"17.2"}]}`,
+			"postgresql:postgresql", "15.8:likely 15.10:no 15.11:likely 16.1:likely 17.1:likely 17.2:no"},
 		"the last one of a branch": {`{"vendor":"PostgreSQL","product":"PostgreSQL","versions":[{"version":"0","status":"affected","lessThanOrEqual":"16.4"},{"version":"0","status":"affected","lessThan":"17.2"}]}`,
 			"postgresql:postgresql", "16.4:likely 16.5:possible 17.2:no"},
 		"Squid, which had one number more": {`{"vendor":"squid-cache","product":"squid","versions":[{"version":"0","status":"affected","lessThan":"3.5.28","versionType":"custom"}]}`,
@@ -196,26 +201,33 @@ func TestBranchesWithoutAStart(t *testing.T) {
 // If only a module has it, and a branch was repaired on the way, the NVD can still settle that. This is CVE-2026-42055.
 func TestARepairedBranchOfAModule(t *testing.T) {
 	t.Parallel()
-	var s Statement
-	if err := json.Unmarshal([]byte(`{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"unknown","modules":["ngx_http_proxy_v2_module","ngx_http_grpc_module"],
-		"versions":[{"version":"1.13.10","lessThan":"1.31.2","versionType":"semver","status":"affected"},{"version":"1.30.2","lessThan":"1.30.3","versionType":"semver","status":"affected"}]}`), &s); err != nil {
-		t.Fatal(err)
-	}
+	const said = `{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"unknown","modules":["ngx_http_proxy_v2_module","ngx_http_grpc_module"],
+		"versions":[{"version":"1.13.10","lessThan":"1.31.2","versionType":"semver","status":"affected"},{"version":"1.30.2","lessThan":"1.30.3","versionType":"semver","status":"affected"}]}`
 	criterion := func(from, to string) match.Criterion {
 		return match.Criterion{Vulnerable: true, Criteria: "cpe:2.3:a:f5:nginx_open_source:*:*:*:*:*:*:*:*", StartIncluding: from, EndIncluding: to}
 	}
 	nvd := []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{criterion("1.0.0", "1.30.2"), criterion("1.31.0", "1.31.1")}}}}}
-	for version, want := range map[string][2]string{ // by the vendor alone, and together with the NVD
-		"1.29.0": {"possible", "likely"}, "1.30.2": {"possible", "likely"}, "1.30.3": {"no", "no"}, "1.30.5": {"possible", "no"}, "1.31.1": {"possible", "likely"}, "1.31.2": {"no", "no"},
+	for version, want := range map[string][3]string{ // by the vendor alone, together with the NVD, and by a vendor who only names the last one that has it
+		"1.29.0": {"possible", "likely", "possible"}, "1.30.2": {"possible", "likely", "possible"}, "1.30.3": {"no", "no", "possible"}, "1.30.5": {"no", "no", "possible"},
+		"1.31.1": {"possible", "likely", "possible"}, "1.31.2": {"no", "no", "no"},
 	} {
 		software := match.New(match.Service{CPEs: []string{"cpe:2.3:a:f5:nginx:" + version + ":*:*:*:*:*:*:*"}})
-		for i, by := range [][]match.Configuration{nil, nvd} {
+		last := strings.Replace(said, `"lessThan":"1.30.3"`, `"lessThanOrEqual":"1.30.2"`, 1)
+		for i, by := range []struct {
+			nvd  []match.Configuration
+			said string
+			want string
+		}{{nil, said, want[0]}, {nvd, said, want[1]}, {nil, last, want[2]}, {nvd, last, want[1]}} {
+			var s Statement
+			if err := json.Unmarshal([]byte(by.said), &s); err != nil {
+				t.Fatal(err)
+			}
 			got := "no"
-			if m, ok := software.Weigh(by, Read([]Statement{s})); ok {
+			if m, ok := software.Weigh(by.nvd, Read([]Statement{s})); ok {
 				got = string(m.Confidence)
 			}
-			if got != want[i] {
-				t.Errorf("%s with %d configurations of the NVD is %s, want %s", version, len(by), got, want[i])
+			if got != by.want {
+				t.Errorf("%s, case %d, is %s, want %s", version, i, got, by.want)
 			}
 		}
 	}
@@ -372,8 +384,9 @@ func TestSynology(t *testing.T) {
 		}
 	}
 	for version, want := range map[string]string{
+		"9.2-92222":   "possible", // devices leave out the third number, and nobody knows this build
 		"9.2.1-92344": "likely", "9.2.1-92345": "possible", "9.2.1-92345-1": "likely", "9.2.1-92345-2": "", "9.2.1-92345-3": "",
-		"9.2.2-92805": "likely", "9.2.2-92806": "", "9.2-92222": "", "9.1.1-91234": "", "9.3-93333": "",
+		"9.2.2-92805": "likely", "9.2.2-92806": "", "9.2.0-92222": "", "9.1.1-91234": "", "9.3-93333": "",
 	} {
 		name := cpe.Name{Part: "o", Vendor: "synology", Product: "diskstation_manager", Version: version}
 		m, ok := match.New(match.Service{CPEs: []string{name.String()}}).Weigh(nil, read(of(dsm, releases)))
@@ -418,6 +431,28 @@ func TestEXOS(t *testing.T) {
 	}
 	if _, ok := plain(cpe.Product{Vendor: "f5", Name: "nginx"}, "1.2.3-patch1-4"); ok {
 		t.Error("another product has versions like EXOS")
+	}
+}
+
+// VMware writes the name of the release and its build. Before 2024, it was all in one text, and the patches of 6.7 have no build.
+func TestESXi(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ statement, want string }{
+		"two lines and an older one": {`{"vendor":"VMware","product":"ESXi","defaultStatus":"unaffected","versions":[{"version":"8.0 ","lessThan":"ESXi80U3d-24585383","status":"affected","versionType":"custom"},{"version":"8.0","lessThan":"ESXi80U2sd-24585300","status":"affected","versionType":"custom"},{"version":"7.0","lessThan":"ESXi70U3s-24585291","status":"affected","versionType":"custom"}]}`,
+			"[8.0..8.0.3-24585383) [8.0..8.0.2-24585300) [7.0..7.0.3-24585291) closed"},
+		"with numbers":        {`{"vendor":"VMware","product":"VMware ESX","defaultStatus":"unaffected","versions":[{"version":"9.1.x.x","lessThan":"ESXi-9.1.2.0-25946735","status":"affected"},{"version":"9.0.x.x","status":"affected"}]}`, "[9.1..9.1.2.0-25946735) [9.0..9.0] closed"},
+		"in words":            {`{"vendor":"n/a","product":"VMware ESXi","versions":[{"version":"7.0 before ESXi70U1b-17168206","status":"affected"},{"version":"6.7 before ESXi670-202011101-SG","status":"affected"}]}`, "[7.0..7.0.1-17168206)"},
+		"with a package":      {`{"vendor":"VMware","product":"VMware ESXi","versions":[{"version":"7.0 before ESXi_7.0.0-1.20.16321839","status":"affected"}]}`, "[7.0..7.0.0-16321839)"},
+		"all of it at once":   {`{"vendor":"n/a","product":"VMware ESXi","versions":[{"version":"VMware ESXi (7.0 prior to ESXi70U3si-20841705, 6.7 prior to ESXi670-202210101-SG)","status":"affected"}]}`, ""},
+		"what it's a part of": {`{"vendor":"VMware","product":"VMware Cloud Foundation (ESX)","defaultStatus":"unaffected","versions":[{"version":"5.x","lessThan":"5.2.5","status":"affected"}]}`, ""},
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(tt.statement), &s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := says(Read([]Statement{s})); got != tt.want {
+			t.Errorf("%s is read as %q, want %q", name, got, tt.want)
+		}
 	}
 }
 
@@ -653,8 +688,8 @@ func FuzzRead(f *testing.F) {
 	})
 }
 
-// CVE-2026-33380, the start of it. Grafana repaired 11.6.14 as 11.6.14+security-04, and the NVD says that everything before 11.6.14 is
-// affected. By Grafana's word alone it's only possible, and what the NVD says as well is sure.
+// CVE-2026-33380 and two of Forgejo's. Whoever names the repaired version of a branch is believed about that branch. The rest is only possible
+// by their word alone, and what the NVD says as well is sure. Grafana repaired 11.6.14 as 11.6.14+security-04, and the NVD leaves that out.
 func TestLooseRanges(t *testing.T) {
 	t.Parallel()
 	read := func(statement string) []match.Configuration {
@@ -665,25 +700,47 @@ func TestLooseRanges(t *testing.T) {
 		return Read([]Statement{s})
 	}
 	grafana := read(`{"vendor": "Grafana", "product": "Grafana OSS", "defaultStatus": "unaffected", "versions": [{"version": "11.6.0", "lessThanOrEqual": "11.6.14", "versionType": "semver", "status": "affected"}, {"version": "11.6.14", "lessThan": "11.6.14+security-04", "versionType": "custom", "status": "affected"}, {"version": "12.0.0", "lessThanOrEqual": "12.2.8", "versionType": "semver", "status": "affected"}, {"version": "12.2.8", "lessThan": "12.2.8+security-04", "versionType": "custom", "status": "affected"}]}`)
-	forgejo := read(`{"vendor":"Forgejo","product":"Forgejo","defaultStatus":"unaffected","versions":[{"version":"16.0.0","lessThan":"17.0.5","status":"affected"},{"version":"0","lessThan":"15.0.15","status":"affected"}]}`)
+	before := read(`{"vendor":"Forgejo","product":"Forgejo","defaultStatus":"unaffected","versions":[{"version":"16.0.0","lessThan":"17.0.5","status":"affected"},{"version":"0","lessThan":"15.0.15","status":"affected"}]}`)
+	through := read(`{"vendor":"Forgejo","product":"Forgejo","defaultStatus":"unaffected","versions":[{"version":"17.0.0","lessThanOrEqual":"17.0.4","status":"affected"},{"version":"16.0.0","lessThanOrEqual":"16.0.7","status":"affected"}]}`)
+	backslash := read(`{"vendor":"Grafana","product":"Grafana","defaultStatus":"unaffected","versions":[{"version":"11.0.0","lessThan":"11.0.5\\+security-01","status":"affected","versionType":"semver"}]}`)
+	for what, tt := range map[string]struct {
+		got  []match.Configuration
+		want string
+	}{
+		"Grafana":          {grafana, "[11.6.0..11.6.14+security-04) [12.0.0..12.2) loose [12.2..12.2.8+security-04) closed"},
+		"Forgejo, before":  {before, "[16.0.0..17.0) loose [17.0..17.0.5) [..15.0) branches [15.0..15.0.15) closed"},
+		"Forgejo, through": {through, "[17.0.0..17.0.4] loose [16.0.0..16.0.7] loose closed"},
+		"a backslash":      {backslash, "[11.0.0..11.0.5+security-01) closed"},
+	} {
+		if got := says(tt.got); got != tt.want {
+			t.Errorf("%s:\n got %s\nwant %s", what, got, tt.want)
+		}
+	}
 	nvd := []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", StartIncluding: "11.6.0", EndExcluding: "11.6.14"}}}}}}
 	for _, tt := range []struct {
 		name        string
 		nvd, vendor []match.Configuration
 		want        string
 	}{
-		{"grafana:grafana:11.6.13", nil, grafana, "possible vendor"},
-		{"grafana:grafana:11.6.13", nvd, grafana, "likely both"},
-		{"grafana:grafana:11.6.14", nvd, grafana, "possible vendor"},
-		{"grafana:grafana:11.6.15", nvd, grafana, ""},
-		{"forgejo:forgejo:15.0.14", nil, forgejo, "possible vendor"},
-		{"forgejo:forgejo:17.0.5", nil, forgejo, ""},
+		{`grafana:grafana:11.6.13`, nil, grafana, "likely vendor"},
+		{`grafana:grafana:11.6.13`, nvd, grafana, "likely both"},
+		{`grafana:grafana:11.6.14`, nil, grafana, "likely vendor"},
+		{`grafana:grafana:11.6.14\+security-03`, nil, grafana, "likely vendor"},
+		{`grafana:grafana:11.6.14\+security-04`, nil, grafana, ""},
+		{`grafana:grafana:11.6.14\+security-04`, nvd, grafana, ""},
+		{`grafana:grafana:11.6.15`, nil, grafana, ""},
+		{`grafana:grafana:12.1.3`, nil, grafana, "possible vendor loose"},
+		{`grafana:grafana:12.2.0`, nil, grafana, "likely vendor"},
+		{`forgejo:forgejo:15.0.14`, nil, before, "likely vendor"},
+		{`forgejo:forgejo:16.0.7`, nil, before, "possible vendor loose"},
+		{`forgejo:forgejo:17.0.5`, nil, before, ""},
+		{`forgejo:forgejo:17.0.4`, nil, through, "possible vendor loose"},
 	} {
 		got := ""
 		if m, ok := match.New(match.Service{CPEs: []string{"cpe:2.3:a:" + tt.name + ":*:*:*:*:*:*:*"}}).Weigh(tt.nvd, tt.vendor); ok {
 			got = string(m.Confidence) + " " + string(m.Source)
-			if m.Confidence == match.Possible && !slices.Contains(m.Caveats, match.Loose) {
-				t.Errorf("%s is possible because of %q", tt.name, m.Caveats)
+			for _, c := range m.Caveats {
+				got += " " + string(c)
 			}
 		}
 		if got != tt.want {

@@ -487,7 +487,7 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 			m.Confidence = apiv1.VulnerabilityConfidence_VULNERABILITY_CONFIDENCE_POSSIBLE
 		}
 		m.Witness = witnesses[match.Source(source)]
-		if n, ok := match.NoticeFor(cve, m.GetCpe()); ok && match.Source(source) == match.Vendor {
+		if n, ok := match.NoticeFor(cve, m.GetCpe(), about[cve].nvd); ok && match.Source(source) == match.Vendor {
 			m.Notice = &apiv1.VulnerabilityNotice{By: n.By, Url: n.Link}
 			if n.Affected() {
 				m.Notice.Versions = criterionText(c)

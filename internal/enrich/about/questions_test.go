@@ -60,6 +60,7 @@ func TestQuestionsAreRefused(t *testing.T) {
 		"an example that's wrong":        {"model: L1,", "model: L2,"},
 		"a counterexample that's right":  {`{"kind":"door"}`, `{"kind":"lamp"}`},
 		"the ID of a rule":               {"id: lamp", "id: lab"},
+		"what nothing else can tell":     {"about: device", "about: device\n    tells: model"},
 		"no source":                      {"source: its own page\n", "source: ''\n"},
 	} {
 		text := strings.Replace(asking, change[0], change[1], 1)

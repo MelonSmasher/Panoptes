@@ -15,6 +15,7 @@ const (
 	NameUser    NameSource = "user"    // set by a user
 	NameDHCP    NameSource = "dhcp"    // DHCP option 12
 	NameLease   NameSource = "lease"   // what a DHCP server has in its list of leases: the same, but second-hand
+	NameSignIn  NameSource = "sign_in" // the computer account that a device has signed in to the network with
 	NameMDNS    NameSource = "mdns"    // the mDNS host name
 	NameNetBIOS NameSource = "netbios" // the NetBIOS name
 	NameRDNS    NameSource = "rdns"    // reverse DNS, by way of the device's bindings
@@ -22,7 +23,10 @@ const (
 
 // nameSources is in order of priority: the first source that has a name gives the
 // device's primary one.
-var nameSources = []NameSource{NameUser, NameDHCP, NameLease, NameMDNS, NameNetBIOS, NameRDNS}
+var nameSources = []NameSource{NameUser, NameDHCP, NameLease, NameSignIn, NameMDNS, NameNetBIOS, NameRDNS}
+
+// NameSources returns them, the best first.
+func NameSources() []NameSource { return slices.Clone(nameSources) }
 
 func (s NameSource) rank() int { return slices.Index(nameSources, s) }
 
@@ -67,6 +71,13 @@ func (d Device) PrimaryName() Name {
 	return slices.MinFunc(d.Names, func(a, b Name) int {
 		return cmp.Or(cmp.Compare(place(a.Source), place(b.Source)), b.Last.Compare(a.Last), cmp.Compare(a.Name, b.Name))
 	})
+}
+
+// saidName is the name to show for a device without its sign-ins. People are told when that changes. What a computer signs in with isn't what
+// the device says of itself.
+func (d Device) saidName() Name {
+	d.Names = slices.DeleteFunc(slices.Clone(d.Names), func(n Name) bool { return n.Source == NameSignIn })
+	return d.PrimaryName()
 }
 
 // comparable returns the form in which names are compared: in lower case, and without the
@@ -281,7 +292,7 @@ func (r *run) announceName(base, d *Device) {
 	if base == nil || base.Kind != d.Kind || d.Status == StatusMerged || r.byUser {
 		return // a promoted device starts over with the names inside the window
 	}
-	before, after := base.PrimaryName(), d.PrimaryName()
+	before, after := base.saidName(), d.saidName()
 	if before.Name == "" || after.Source == NameUser || r.comparable(before.Name) == r.comparable(after.Name) {
 		return
 	}

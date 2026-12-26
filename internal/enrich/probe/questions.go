@@ -30,6 +30,9 @@ const (
 	maxSilent = 2
 )
 
+// protocols are those that there's code for in here.
+var protocols = []string{"ipp", "onvif", "airplay", "cast", "winrm", "esxi"}
+
 // Questioner asks a job's device what internal/enrich/about has questions for. Each is sent once for the whole device,
 // however many addresses it has. It's safe for use by several targets at a time.
 //
@@ -72,7 +75,7 @@ func Questions(d Dialer, job *enrichv1.Job) *Questioner {
 		}
 	}
 	for _, one := range about.Default().Questions() {
-		if one.Code != "" && one.Code != "ipp" && one.Code != "onvif" {
+		if one.Code != "" && !slices.Contains(protocols, one.Code) {
 			continue // the rules know a protocol that isn't in here
 		}
 		if slices.Contains(job.GetQuestions(), one.ID) {
@@ -208,6 +211,14 @@ func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.Addr
 			return post(conn, web.hostFor(as), ipp.Path, ipp.Type, ipp.Question(to, secure), about.MaxAnswer+1)
 		case "onvif":
 			return postAccept(conn, web.hostFor(as), onvif.Path, onvif.Accept, onvif.Type, onvif.Question(), about.MaxAnswer+1)
+		case "airplay":
+			return askAirPlay(conn, web.hostFor(as))
+		case "cast":
+			return fetch(conn, web.hostFor(as), castPath, about.MaxAnswer+1)
+		case "winrm":
+			return askWinRM(conn, web.hostFor(as))
+		case "esxi":
+			return askESXi(conn, web.hostFor(as))
 		default:
 			return fetch(conn, web.hostFor(as), one.Path, about.MaxAnswer+1)
 		}
@@ -240,6 +251,16 @@ func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.Addr
 			return &answered{outcome: enrichv1.AskedOutcome_ASKED_OUTCOME_SOMETHING_ELSE}
 		} else if errors.Is(err, onvif.ErrLater) {
 			return &answered{outcome: enrichv1.AskedOutcome_ASKED_OUTCOME_NO_ANSWER}
+		}
+	}
+	if one.Code == "winrm" { // the challenge comes with a 401
+		if a := ofWinRM(one, p.header); a != nil {
+			a.ObservedAt = timestamppb.Now()
+			return &answered{enrichv1.AskedOutcome_ASKED_OUTCOME_ANSWERED, a}
+		}
+		if p.status == http.StatusUnauthorized || p.status == http.StatusForbidden {
+			// Every WinRM says that. What wants a login is never asked again, and this is after some weeks.
+			return &answered{outcome: enrichv1.AskedOutcome_ASKED_OUTCOME_SOMETHING_ELSE}
 		}
 	}
 	switch {
@@ -281,6 +302,12 @@ func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.Addr
 		if err == nil {
 			a = ofCamera(one, camera)
 		}
+	case "airplay":
+		a = ofAirPlay(one, p.body)
+	case "cast":
+		a = ofCast(one, p.body)
+	case "esxi":
+		a = ofESXi(one, p.body)
 	}
 	if a == nil {
 		return &answered{outcome: enrichv1.AskedOutcome_ASKED_OUTCOME_SOMETHING_ELSE}

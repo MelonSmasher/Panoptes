@@ -5,7 +5,7 @@ import { useSession } from "../../../auth/SessionGate";
 import { CheckField, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { usePanels } from "../../../parts/Panels";
-import { called, capital, duration, every, list } from "../../../parts/words";
+import { called, capital, dayLabel, duration, every, list } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
@@ -198,17 +198,9 @@ const cancellable = ({ state, due, again, cancelled }: Scan) => (state === "unde
 /** Trying every port is switched on, nothing speaks against it at this device, and nobody has started it already. */
 const canScanAllPorts = ({ blocks }: Scan) => Boolean(blocks?.enabled && !blocks.whyNot && !blocks.manualRunning);
 
-const weekdayFormat = new Intl.DateTimeFormat("en", { weekday: "long" });
-const monthDayFormat = new Intl.DateTimeFormat("en", { month: "long", day: "numeric" });
-
 /** About when all of them have been tried. Nobody can promise a day that's months away. */
 function doneWords(date: Date): string {
   return date.getTime() - Date.now() > 45 * 86_400_000 ? "" : `, all of them by about ${dayLabel(date)}`;
-}
-
-function dayLabel(date: Date): string {
-  const diffDays = Math.abs(date.getTime() - Date.now()) / 86_400_000;
-  return diffDays < 6.5 ? weekdayFormat.format(date) : monthDayFormat.format(date);
 }
 
 /** Why not every port of a device is tried, or not now. */
@@ -259,7 +251,19 @@ function WhyNot({ blocks: { whyNot, blocker, mayAllow }, admin }: { blocks: Bloc
     case "not_in_trial":
       return `${usual}scanning all of them is on trial with a few other devices.`;
     case "range_not_scanned":
-      return "Every TCP port can be scanned once each device in this range has had a usual scan, or within a day.";
+      return (
+        <>
+          Every TCP port can be scanned once{" "}
+          {blocker?.id ? (
+            <Link to={`/device/${blocker.id}`}>
+              <Untrusted text={called(blocker)} />
+            </Link>
+          ) : (
+            "each device in this range"
+          )}{" "}
+          has had a usual scan, or within a day.
+        </>
+      );
     case "no_address":
       return "Not every TCP port can be scanned right now, because it has no address of its own.";
     default:

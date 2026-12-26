@@ -33,6 +33,7 @@ export function sampleEveryPort({ available, empty, network }: Options): Pick<Se
         troubled: { total: 1, first: [{ id: "dev_09", name: "plug-window" }] },
         unscanned: { total: 1, first: [{ id: "dev_10", name: "relay-shed" }] },
         neighbors: 6,
+        standstill: enabled ? { whyNot: "range_not_scanned", because: { id: "dev_12", name: "lobby-tv" } } : undefined,
       };
     },
     async setEveryPort(on) {

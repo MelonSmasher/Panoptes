@@ -116,6 +116,27 @@ test("says that it's a trial, with whom, and that some IDs are wrong", async () 
 
 const trial = { total: 1, first: [{ id: "a", name: "tank" }], unknown: 0, missing: [] };
 
+test.each<[string, EveryPort["standstill"], RegExp]>([
+  ["a device that everybody waits for", { whyNot: "range_not_scanned", because: { id: "tv", name: "tv-hall" } }, /Nothing scanned yet\. Waiting for tv-hall, which hasn't had its usual scan\./],
+  ["the next scan", { whyNot: "", next: new Date(Date.now() + 6 * 3_600_000) }, /Nothing scanned yet\. The next part comes with a usual scan in 6 hours\./],
+  ["a scan that's due now", { whyNot: "", next: new Date(Date.now() - 60_000) }, /The next part comes with a usual scan\./],
+  ["the first scans", { whyNot: "" }, /Nothing scanned yet\. Each device gets one usual scan first\./],
+  ["trouble since then", { whyNot: "shut_out", last: new Date(Date.now() - 2 * 86_400_000) }, /Nothing scanned since \w+day\. Several devices refuse everything from the worker\./],
+  ["something new", { whyNot: "moon_phase" }, /Nothing scanned yet\. No device can be scanned right now\./],
+])("says why nothing is scanned: %s", async (_, standstill, says) => {
+  showing({ enabled: true, answered: true, standstill });
+  expect(await page()).toMatch(says);
+  expect(screen.getByRole("list", { name: "The parts of a round" }).className).toBe("week"); // nobody is at it
+  const named = standstill?.because;
+  if (named) expect(screen.getByRole("link", { name: named.name }).getAttribute("href")).toBe(`/device/${named.id}`);
+});
+
+test("says nothing of it while parts are scanned, or if it's off", async () => {
+  showing({ enabled: true, answered: true });
+  expect(await page()).not.toContain("Nothing scanned");
+  expect(screen.getByRole("list", { name: "The parts of a round" }).className).toBe("week week--on");
+});
+
 test("can't be switched on while the setting has changed without a restart, and says what to do", async () => {
   const setEveryPort = vi.fn(async () => {});
   showing({ trial, settingDiffers: true }, { setEveryPort });

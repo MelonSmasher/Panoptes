@@ -285,15 +285,26 @@ type name struct {
 	passedOn bool
 	// between says that it's a build between two releases. The number doesn't tell what's repaired in it.
 	between bool
+	// security is what it says behind the number if that's how Grafana numbers its repairs, such as "+security-04".
+	security string
 	// own says that its makers have built it, whoever has built the server that it runs in.
 	own bool
+}
+
+var security = regexp.MustCompile(`\+security-\d{1,3}$`)
+
+func securityOf(n cpe.Name) string {
+	if n.Key().Canonical() != (cpe.Product{Vendor: "grafana", Name: "grafana"}) {
+		return ""
+	}
+	return security.FindString(strings.ToLower(n.Version))
 }
 
 func parse(s Service) []name {
 	var names []name
 	for _, one := range s.CPEs {
 		if n, err := cpe.Parse(one); err == nil {
-			names = append(names, name{Name: n.Normalize(), packaged: n.Packaged(), passedOn: slices.Contains(s.PassedOn, one), between: n.Between()})
+			names = append(names, name{Name: n.Normalize(), packaged: n.Packaged(), passedOn: slices.Contains(s.PassedOn, one), between: n.Between(), security: securityOf(n)})
 		}
 	}
 	return names
@@ -305,7 +316,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 18
+const Rules = 22
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -318,7 +329,7 @@ func Unchecked(cpes []string) bool {
 func (s Software) Key() string {
 	key := fmt.Sprintf("%+v %s %s %v %t %t %s", s.system, s.until, s.http2, s.models, s.onlyNamed, s.any, s.doubt)
 	for _, n := range s.names {
-		key += fmt.Sprintf("\n%t %t %t %t %q", n.packaged, n.passedOn, n.between, n.own, n.String())
+		key += fmt.Sprintf("\n%t %t %t %t %q %q", n.packaged, n.passedOn, n.between, n.own, n.security, n.String())
 	}
 	return key
 }
@@ -397,6 +408,9 @@ func (s Software) Weigh(nvd, vendor []Configuration) (Match, bool) {
 }
 
 func (s Software) weigh(nvd, vendor []Configuration) (Match, bool) {
+	if m, affected, settled := s.weighESXi(nvd, vendor); settled {
+		return m, affected
+	}
 	a, byNVD := s.Evaluate(nvd)
 	b, byVendor := s.Evaluate(vendor)
 	switch {
@@ -598,7 +612,17 @@ func (s Software) check(c Criterion, node []Criterion) result {
 			best = pick(best, result{truth: unknown})
 			continue
 		}
-		fits, caveats := compare(have.Name, want, c)
+		at, between := have.Name, have.between
+		if have.security != "" && strings.Contains(c.EndIncluding+c.EndExcluding, "+security-") {
+			at.Version, between = at.Version+have.security, false // whoever writes it like that knows which of them has the repair
+		}
+		var fits bool
+		var caveats []Caveat
+		if have.Key() == cpe.ESXi {
+			fits, caveats = esxiFits(have.Name, want, c, node)
+		} else {
+			fits, caveats = compare(at, want, c)
+		}
 		if !fits && !c.ranged() && have.Key().Canonical() == cpe.EXOS && sameLine(have.Name, want, node) {
 			fits, caveats = true, []Caveat{Unspecific}
 		}
@@ -619,7 +643,7 @@ func (s Software) check(c Criterion, node []Criterion) result {
 		if (s.system.packaged && !have.own || have.packaged) && want.Part == "a" && !have.overtaken(c) {
 			caveats = append(caveats, Packaged)
 		}
-		if have.between && !slices.Contains(caveats, Update) {
+		if between && !slices.Contains(caveats, Update) {
 			caveats = append(caveats, Update)
 		}
 		m := &Match{CPE: have.String(), Criterion: c, Confidence: Likely, Caveats: caveats}
@@ -744,7 +768,11 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 			add(OtherNumbers)
 		}
 		some, all := span.Within(from, to, c.StartIncluding == "", c.EndIncluding == "")
-		if key.Canonical() == cpe.EXOS {
+		if v, ok := deviceDSM(have); ok {
+			if a, b, ok := dsmWithin(v, c); ok {
+				some, all = a, b
+			}
+		} else if key.Canonical() == cpe.EXOS {
 			some, all = exosWithin(have, c, from, to, add)
 		} else if lineOf(key) >= 0 && futureSmartVersion.MatchString(have.Version) {
 			if some, all = futureSmartWithin(have, c); some && !all {
@@ -778,6 +806,17 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 			return false, nil
 		}
 	default:
+		if v, ok := deviceDSM(have); ok && !wildcard(want) {
+			if some, all, ok := sameDSM(v, want); ok {
+				if !some {
+					return false, nil
+				}
+				if !all {
+					add(PartOfVersion)
+				}
+				break
+			}
+		}
 		if !sameVersion(have, want, span, add) {
 			return false, nil
 		}

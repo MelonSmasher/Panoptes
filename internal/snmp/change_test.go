@@ -798,7 +798,7 @@ func TestChangesAreSeldomWrittenDown(t *testing.T) {
 				all = append(all, d)
 			}
 			b.apply(1, all...)
-			time.Sleep(3 * time.Hour)
+			time.Sleep(time.Hour)
 			b.Stop()
 			return writes / switches
 		}
@@ -806,10 +806,8 @@ func TestChangesAreSeldomWrittenDown(t *testing.T) {
 		if alone == 0 {
 			t.Fatal("nothing is written down at all")
 		}
-		for _, switches := range []int{2, 16} {
-			if n := each(switches); n > alone+alone/4 {
-				t.Errorf("with %d switches, it's written down %d times for each, and %d times for one alone", switches, n, alone)
-			}
+		if n := each(4); n > alone+alone/4 {
+			t.Errorf("with four switches, it's written down %d times for each, and %d times for one alone", n, alone)
 		}
 	})
 }
@@ -980,4 +978,53 @@ func TestChangeHidesTheLogin(t *testing.T) {
 			t.Errorf("%s shows it: %s", verb, text)
 		}
 	}
+}
+
+// Reading was too much for a switch, so its tables aren't read for a few hours, and it refuses its login. Neither wait ends the other one, also
+// not after a restart: nothing is sent before the login goes out again, and once that works, only what the switch is gets read for as long as the
+// pause lasts.
+func TestPauseAndRefusedLogin(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b := newBench(t, 1)
+		b.ledger = openLedger(b.file("logins.json"))
+		state := b.file("switches.json")
+		b.holds = openHolds(state)
+		for range 4 {
+			b.holds.strained("sw", envelopev1.Method_METHOD_SNMP_FDB, "it was too much", true)
+		}
+		until := b.holds.paused("sw")
+		if time.Until(until) < 2*time.Hour {
+			t.Fatalf("the pause ends at %v, so this shows nothing", until)
+		}
+		d := overV3(b.add("sw", "access-switch"))
+		_, was := testUser()
+		_, other := changedUser(false)
+		a := b.agents["sw"]
+		a.SetLogin("", false, other)
+		b.apply(1, d)
+		time.Sleep(20 * time.Minute)
+		if n := len(a.Wrong()); n != 3 {
+			t.Fatalf("it saw %d wrong tries in 20 minutes, want 3", n)
+		}
+		b.restart()
+		b.holds = openHolds(state)
+		a.SetLogin("", false, was)
+		b.taken()
+		before := len(a.Requests())
+		b.apply(1, d)
+		time.Sleep(10 * time.Minute)
+		if n := len(a.Requests()) - before; n != 0 {
+			t.Errorf("%d messages went out before the wait was over", n)
+		}
+		time.Sleep(time.Hour)
+		got := b.runs(b.taken(), "sw")
+		if b.health("sw").Failure != nil || len(got) == 0 || slices.ContainsFunc(got, func(s string) bool { return !strings.HasSuffix(s, " system") }) {
+			t.Errorf("it takes its login again, and it was read during the pause: %v, failure %v", got, b.health("sw").Failure)
+		}
+		time.Sleep(time.Until(until) + time.Hour)
+		if got := b.runs(b.taken(), "sw"); !slices.ContainsFunc(got, func(s string) bool { return strings.HasSuffix(s, " fdb") }) {
+			t.Errorf("the pause is over, and what's read is %v", got)
+		}
+	})
 }

@@ -6,9 +6,11 @@ import (
 	"errors"
 	"image"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -108,6 +110,8 @@ type Camera struct {
 	mu    sync.Mutex
 	left  []*enrichv1.Upload
 	tries int // that are left, over all addresses of the job
+	// opened are the pages that have had their try.
+	opened map[string]bool
 	// screens are the ones that somebody has allowed a look at and that haven't had it, by their ports.
 	screens map[uint32]*enrichv1.Upload
 	// cameras are the same for those with a stream.
@@ -118,7 +122,7 @@ type Camera struct {
 
 // For returns the camera of a job. upload stores a picture.
 func (s *Studio) For(job *enrichv1.Job, d Dialer, upload func(ctx context.Context, secret string, file []byte) error) *Camera {
-	c := &Camera{studio: s, job: job.GetJobId(), dialer: d, upload: upload, left: slices.Clone(job.GetUploads()), tries: triesEach * len(job.GetUploads()), screens: map[uint32]*enrichv1.Upload{}, cameras: map[uint32]*enrichv1.Camera{}}
+	c := &Camera{studio: s, job: job.GetJobId(), dialer: d, upload: upload, left: slices.Clone(job.GetUploads()), tries: triesEach * len(job.GetUploads()), opened: map[string]bool{}, screens: map[uint32]*enrichv1.Upload{}, cameras: map[uint32]*enrichv1.Camera{}}
 	for _, screen := range job.GetScreens() {
 		c.screens[screen.GetPort()] = screen.GetUpload()
 	}
@@ -148,7 +152,8 @@ func (c *Camera) giveBack(u *enrichv1.Upload) {
 }
 
 // Take sets the screenshots of the services at an address that have a web page worth looking at,
-// until the job has no uploads or no tries left.
+// until the job has no uploads or no tries left. It can come again for the same address, once some of them have been asked by a name.
+// Each page is opened once.
 func (c *Camera) Take(ctx context.Context, ip netip.Addr, services []*enrichv1.Service) {
 	reach := Reach{IP: ip.Unmap()}
 	for _, s := range services {
@@ -160,6 +165,9 @@ func (c *Camera) Take(ctx context.Context, ip netip.Addr, services []*enrichv1.S
 		if s.GetSsl() != nil {
 			reach.TLS = append(reach.TLS, port)
 		}
+		if as := s.GetAskedAs(); as != "" {
+			reach.Names = append(reach.Names, as)
+		}
 		// The worker has followed these, so their names stand for this address.
 		for _, r := range s.GetHttp().GetRedirects() {
 			if u, err := url.Parse(r); err == nil && u.Hostname() != "" {
@@ -170,11 +178,15 @@ func (c *Camera) Take(ctx context.Context, ip netip.Addr, services []*enrichv1.S
 		}
 	}
 	for _, s := range worthwhile(services) {
+		page := address(reach.IP, s)
+		if !c.first(page) {
+			continue
+		}
 		u := c.next()
 		if u == nil || ctx.Err() != nil {
 			return
 		}
-		shot, err := c.one(ctx, reach, address(reach.IP, s), u)
+		shot, err := c.one(ctx, reach, page, u)
 		if err != nil {
 			if !errors.Is(err, client.ErrUploadRefused) { // or else somebody has used it already
 				c.giveBack(u)
@@ -189,12 +201,26 @@ func (c *Camera) Take(ctx context.Context, ip netip.Addr, services []*enrichv1.S
 	}
 }
 
+// first reports whether a page hasn't been opened yet.
+func (c *Camera) first(page string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	again := c.opened[page]
+	c.opened[page] = true
+	return !again
+}
+
+// address returns where a service's page is. A name in there isn't looked up: it's one of those that stand for the device.
 func address(ip netip.Addr, s *enrichv1.Service) string {
 	scheme := "http"
 	if s.GetSsl() != nil {
 		scheme = "https"
 	}
-	return (&url.URL{Scheme: scheme, Host: netip.AddrPortFrom(ip, uint16(s.GetPort())).String(), Path: "/"}).String() //nolint:gosec // the scan set it
+	host := netip.AddrPortFrom(ip, uint16(s.GetPort())).String() //nolint:gosec // the scan set it
+	if as := s.GetAskedAs(); as != "" {
+		host = net.JoinHostPort(as, strconv.Itoa(int(s.GetPort())))
+	}
+	return (&url.URL{Scheme: scheme, Host: host, Path: "/"}).String()
 }
 
 func (c *Camera) one(ctx context.Context, reach Reach, url string, u *enrichv1.Upload) (*enrichv1.Screenshot, error) {

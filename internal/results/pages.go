@@ -18,6 +18,7 @@ import (
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
 const (
@@ -261,7 +262,9 @@ func (a *applier) pageChanged(ctx context.Context, device identity.DeviceID, loo
 		return nil, fmt.Errorf("results: keeping what a web page is now: %w", err)
 	}
 	return func(ev *eventsv1.Event) {
-		ev.Baseline = ev.GetBaseline() || was.As != "" && now.As != "" && was.As != now.As // as with anotherSite
+		if was.As != "" && now.As != "" && was.As != now.As { // as with anotherSite
+			outbox.Quieten(ev, eventsv1.QuietReason_QUIET_REASON_OTHER_SITE)
+		}
 		ev.Detail = &eventsv1.Event_ServicePageChanged{ServicePageChanged: &eventsv1.ServicePageChanged{
 			AddressSpaceId: a.space, Ip: ip.AsSlice(), Transport: eventsv1.Transport_TRANSPORT_TCP, Port: look.Port, Old: was.summary(), New: now.summary(), PassedOn: look.PassedOn,
 		}}

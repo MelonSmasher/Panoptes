@@ -164,6 +164,20 @@ message GetEveryPortResponse {
   // The service that sends the scans goes by another PANOPTES_EVERY_PORT_ONLY than the API, because somebody has changed it and hasn't restarted
   // all of Panoptes. All of the above is about its devices, unless it has none. It can't be switched on until both have the same.
   bool setting_differs = 14;
+  // Set if it's on, and no device has had a part for more than a day.
+  EveryPortStandstill standstill = 15;
+}
+
+// Why no device gets a part.
+message EveryPortStandstill {
+  // When the last part ended. Unset: there hasn't been one.
+  google.protobuf.Timestamp last_part_at = 1;
+  // What keeps most devices from it, as in BlockCoverage.why_not. Empty: nothing does.
+  string why_not = 2;
+  // The device that it's about, if it's one. With range_not_scanned, the others wait for its usual scan.
+  Named because = 3;
+  // If nothing does: when the next usual scan is due that takes a part along. Unset: each device has one without a part first.
+  google.protobuf.Timestamp next_at = 4;
 }
 
 message EveryPortEstimate {

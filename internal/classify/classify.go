@@ -197,6 +197,8 @@ type UPnP struct {
 type Answer struct {
 	Rule                   string
 	Maker, Model, Firmware string
+	// Version is the one of its system, if the question was for that.
+	Version string
 	// Proxied says that the answer came through a program that passes on what others say. Then it can be about another
 	// device. Some have such a program built in.
 	Proxied bool

@@ -21,6 +21,11 @@ const (
 	// it as their router by then, or it counts for the MAC like any other device's.
 	MethodSNMPAddresses Method = "snmp_addresses"
 
+	// MethodSignIn is a server that has let the MAC into the network, by an account that it knows. That's enough for a
+	// device to exist, but nobody has seen it: it has no address by that, nobody is told, not in a digest either, and whoever sees it first
+	// makes it news (see Device.onlySignedIn). That no other sign-in follows says nothing.
+	MethodSignIn Method = "sign_in"
+
 	// Passive events.
 	MethodARP     Method = "arp"
 	MethodND      Method = "nd"
@@ -47,7 +52,7 @@ func (m Method) ConfirmsAlive() bool {
 // kernel's cache, and a switch's forwarding table, can hold on to a MAC that has left.
 func (m Method) fromDevice() bool {
 	switch m {
-	case MethodIPSweep, MethodNeighborTable, MethodSNMPNeighbors, MethodSNMPFDB:
+	case MethodIPSweep, MethodNeighborTable, MethodSNMPNeighbors, MethodSNMPFDB, MethodSignIn:
 		return false
 	}
 	return true

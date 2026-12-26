@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
@@ -143,6 +144,70 @@ func TestIntegrationTheOldChoiceStaysForTheOthers(t *testing.T) {
 			t.Errorf("%s gets all ports at once: %v", j.GetDeviceId(), full)
 		}
 	}
+}
+
+// It's on, and nothing is scanned. The settings say why, until there's a part.
+func TestIntegrationEveryPortSaysWhyNothingHappens(t *testing.T) {
+	t.Parallel()
+	w := blocksWorld(t, true)
+	ctx := ofThisVersion(t.Context(), "d1")
+	says := func(when string, want *Standstill) {
+		t.Helper()
+		if err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+			e, err := EveryPortNow(ctx, tx, "acme", w.now)
+			if err == nil {
+				if diff := cmp.Diff(want, e.Standstill); diff != "" {
+					t.Errorf("%s (-want +got):\n%s", when, diff)
+				}
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scanned := func(device string) {
+		t.Helper()
+		w.exec(`INSERT INTO enrichment_schedule (org_id, device_id, address_space_id, due_at, reason) VALUES ('acme', $1, 'lan', $2, 'scheduled') ON CONFLICT (org_id, device_id, address_space_id) DO UPDATE SET due_at = $2`, device, w.now)
+		jobs := w.issueAs(ctx)
+		if len(jobs) != 1 || jobs[0].GetBlock() != nil {
+			t.Fatalf("a usual scan of %s comes to %v", device, jobs)
+		}
+		if err := w.r.apply(ctx, w.found(jobs[0], 0, complete, usualTwo, nil, nil), w.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	due := func() (at time.Time) {
+		t.Helper()
+		if err := w.pool.QueryRow(t.Context(), `SELECT due_at FROM enrichment_schedule WHERE device_id = 'd1'`).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	w.newcomer("d1", home)
+	w.exec(`INSERT INTO enrichment_schedule (org_id, device_id, address_space_id, due_at, reason) VALUES ('acme', 'd1', 'lan', $1, 'scheduled')`, w.now)
+	says("before anybody has switched it on", nil)
+	w.agreed("d1")
+	says("before the first usual scan", &Standstill{})
+	scanned("d1")
+	says("after it", &Standstill{Next: due()})
+	w.newcomer("new", "192.0.2.11")
+	says("with a neighbor that nobody has scanned", &Standstill{Why: BlockWhyRangeUnknown, Because: NamedDevice{ID: "new", Name: "192.0.2.11"}})
+	scanned("new")
+	says("once it's been scanned", &Standstill{Next: due()})
+
+	w.now = due()
+	w.exec(`UPDATE enrichment_schedule SET due_at = $1::timestamptz + interval '1 day' WHERE device_id = 'new'`, w.now)
+	if jobs := w.issueAs(ctx); len(jobs) != 1 || jobs[0].GetBlock() == nil {
+		t.Fatalf("the second usual scan comes to %v, want one with a part", jobs)
+	}
+	says("while the first part is scanned", nil)
+	ended := w.now
+	w.exec(`UPDATE enrichment_jobs SET finished_at = $1, outcome = 'complete', phase1_done = true, block_done = true WHERE finished_at IS NULL`, ended)
+	w.exec(`UPDATE device_block_state SET last_block_at = $1, paused_until = $1::timestamptz + interval '7 days' WHERE device_id = 'd1'`, ended)
+	w.step(26 * time.Hour)
+	says("a day later", nil)
+	w.step(2 * time.Hour)
+	says("when it's paused for longer", &Standstill{Last: ended, Why: BlockWhyPaused})
 }
 
 // The usual scans of a device never get to their end. The others in its range wait for it until their own next scan, and then the settings name it.

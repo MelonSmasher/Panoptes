@@ -191,3 +191,11 @@ a:ui:unifi_network_application | Ubiquiti Inc | UniFi Network Server
 - | Ubiquiti Inc | UniFi OS Server
 - | Ubiquiti Inc | UniFi Protect Application
 - | Cisco | Cisco Meraki Systems Manager Agent
+o:vmware:esxi | VMware | ESXi
+o:vmware:esxi | n/a | VMware ESXi
+o:vmware:esxi | VMware | VMware vSphere ESXi
+o:vmware:esxi | VMware | ESX
+o:vmware:esxi | VMware | VMware ESX
+- | VMware | VMware Cloud Foundation (ESX)
+- | n/a | ESX
+- | n/a | Intel(R) Data Center Graphics Driver for VMware ESXi software

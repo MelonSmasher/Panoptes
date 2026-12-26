@@ -6,17 +6,24 @@ import type { Binding, Device, Named } from "../data/types";
 const kinds: Record<string, SingleKind> = { printer: "printer", "print server": "printer", "power-device": "ups", "storage-misc": "storage" };
 export const kindOf = (type: string): SingleKind | undefined => kinds[type];
 
-/** Computers and boxes that nobody has recognized can be one of the three. A phone or a camera can't. */
-export const couldBe = (type: string): boolean => ["", "general purpose", "specialized"].includes(type);
+/**
+ * What to call the type of a device that has answered as a battery backup. Its type has power strips and solar inverters in it too, and
+ * nothing else has these values. Not set for all others, and for a type that somebody has said by hand.
+ */
+export const batteryBackup = ({ kind, readings = [] }: Pick<Device, "kind" | "readings">): string | undefined =>
+  kind.type === "power-device" && readings.some((r) => r.kind === "ups" && r.object.startsWith("ups") && r.value !== "Not reported" && r.value !== "Couldn’t read") ? "battery backup" : undefined;
+
+/** What nobody has recognized can be one of the three. A phone or a camera can't, and neither can a computer whose system is known. */
+export const couldBe = ({ kind, facts }: Pick<Device, "kind" | "facts">): boolean => ["", "specialized"].includes(kind.type) || (kind.type === "general purpose" && !facts.system);
 
 interface About {
   /** In a list to choose from, and in the middle of a sentence. */
   name: string;
   it: string;
+  /** What its readings are about, in the middle of a sentence. */
+  tells: string;
   /** Above its readings, before there are any. */
   title: string;
-  /** What for. */
-  see: string;
   /** What goes once nobody reads it. */
   goes: string;
   /** Minutes between two readings. The eye goes by the same. */
@@ -26,9 +33,9 @@ interface About {
 }
 
 export const about: Record<SingleKind, About> = {
-  printer: { name: "Printer", it: "the printer", title: "Toner and pages", see: "See here how much is left, and how much it has printed.", goes: "Toner and pages go from this page.", minutes: 15, login: "Printers" },
-  ups: { name: "Battery backup", it: "the battery backup", title: "Battery backup", see: "See here whether it runs on battery, and how long that lasts.", goes: "Its charge and the time it lasts go from this page.", minutes: 1, login: "Battery backups" },
-  storage: { name: "Storage", it: "the storage box", title: "Disks", see: "See here how full they are.", goes: "How full its disks are goes from this page.", minutes: 5, login: "Storage boxes" },
+  printer: { name: "Printer", it: "the printer", tells: "toner or pages", title: "Toner and pages", goes: "Toner and pages go from this page.", minutes: 15, login: "Printers" },
+  ups: { name: "Battery backup", it: "the battery backup", tells: "its charge", title: "Battery backup", goes: "Its charge and the time it lasts go from this page.", minutes: 1, login: "Battery backups" },
+  storage: { name: "Storage", it: "the storage box", tells: "its disks", title: "Disks", goes: "How full its disks are goes from this page.", minutes: 5, login: "Storage boxes" },
 };
 
 export const isExcluded = ({ ip, space }: Binding, exclusions: Exclusion[]) => exclusions.some((x) => (!x.space || x.space.id === space.id) && inNetwork(ip, x.cidr));

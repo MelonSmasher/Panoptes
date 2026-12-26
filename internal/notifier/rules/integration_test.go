@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -413,6 +414,48 @@ func TestIntegrationTooManyMatches(t *testing.T) {
 	g.check()
 	g.want("with more", `SELECT concat_ws(' ', matches, problem) FROM alert_rules`, "20000 the search finds more than 20000 services; make it narrower")
 	g.tells("nothing of it")
+}
+
+// Somebody has signed in to the network on a device, and nobody else has seen it, or not for long. A rule says nothing about it until somebody
+// does, unless it knows the device already.
+func TestIntegrationADeviceThatNobodyHasSeen(t *testing.T) {
+	t.Parallel()
+	g := newRig(t)
+	const state = `SELECT concat_ws(' ', matches, last_matched_at IS NOT NULL, nullif(problem, '')) FROM alert_rules ORDER BY rule_id`
+	g.search("ssh", "port:22")
+	g.rule("a", "ssh", New)
+	saw := func(device, method string, daysAgo int) {
+		g.exec(`UPDATE device_macs SET presence = jsonb_set(presence, '{0,sources}', (presence->0->'sources') || jsonb_build_object('method', $2::text, 'reporter', 'x', 'last', $3::timestamptz)) WHERE device_id = $1`,
+			device, method, g.now.AddDate(0, 0, -daysAgo))
+	}
+	for n, device := range []string{"laptop", "back", "known"} {
+		g.exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', $1, 1, 'mac', 'active', now(), false, now(), now(), now())`, device)
+		g.exec(`INSERT INTO device_macs (org_id, mac, device_id, vendor, presence) VALUES ('acme', ('00:00:5e:00:53:4' || $1::text)::macaddr, $2, '', '[{"space": "lan", "sources": []}]')`, strconv.Itoa(n), device)
+	}
+	saw("back", "arp", 40)
+	saw("known", "arp", 1)
+	next := func() {
+		g.now = g.now.Add(DefaultEvery)
+		g.check()
+	}
+	known, laptop, back := g.dev("known", "hq", "192.0.2.4:22"), g.dev("laptop", "hq", "192.0.2.6:22"), g.dev("back", "hq", "192.0.2.5:22")
+	g.store(known)
+	g.check()
+	g.tells("where it starts")
+
+	for _, device := range []string{"laptop", "back", "known"} {
+		saw(device, "sign_in", 0)
+	}
+	g.store(known, laptop, back)
+	next()
+	g.tells("nobody has seen them")
+	g.want("what there is", state, "1 f")
+	saw("laptop", "arp", -1)
+	next()
+	g.tells("an eye has seen one", "a@hq (laptop) 1: laptop 192.0.2.6:22")
+	saw("back", "snmp_fdb", -1)
+	next()
+	g.tells("a switch has seen the other", "a@hq (back) 1: back 192.0.2.5:22")
 }
 
 func TestIntegrationRules(t *testing.T) {

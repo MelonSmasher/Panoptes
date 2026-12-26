@@ -1,10 +1,15 @@
 package called_test
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/identity/called"
 )
 
@@ -39,5 +44,41 @@ func TestPattern(t *testing.T) {
 	}
 	if strings.ContainsAny(called.Pattern, "'") {
 		t.Error("the pattern would end the text that it's in")
+	}
+}
+
+// Postgres puts the sources of names in order as well, in several queries, and so does the search index. One that's missing there would come
+// last, without an error.
+func TestEveryOrderHasAllSources(t *testing.T) {
+	t.Parallel()
+	order := regexp.MustCompile(`(?:ARRAY\[|\[\]string\{)(['"]user['"], ['"][^\]}]*rdns['"])[\]}]`)
+	found := 0
+	if err := filepath.WalkDir("../../", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, m := range order.FindAllSubmatch(text, -1) {
+			found++
+			has := strings.Split(strings.NewReplacer("'", "", `"`, "").Replace(string(m[1])), ", ")
+			// These two are what a device says of itself over SNMP, and what its settings say. The engine doesn't know them.
+			has = slices.DeleteFunc(has, func(s string) bool { return s == "settings" || s == "snmp" })
+			var want []string
+			for _, s := range identity.NameSources() {
+				want = append(want, string(s))
+			}
+			if !slices.Equal(has, want) {
+				t.Errorf("%s has the order %v, and the engine's is %v", path, has, want)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if found < 4 {
+		t.Errorf("found only %d orders", found)
 	}
 }

@@ -414,6 +414,7 @@ func (c *Condition) fits(m matcher, x *taken) (trail, bool) {
 	if d := c.Answer; d != nil && !one(&t, x, m.Answers, func(x Answer) []check {
 		return []check{
 			{"proxied", fmt.Sprint(x.Proxied), d.Proxied, x.Proxied, nil}, {"not proxied", "", !d.Proxied, !x.Proxied, nil},
+			exactly("answer.rule", d.Rule, x.Rule), words("answer.version", d.Version, x.Version),
 			words("answer.maker", d.Maker, x.Maker), words("answer.model", d.Model, x.Model), words("answer.firmware", d.Firmware, x.Firmware),
 		}
 	}) {

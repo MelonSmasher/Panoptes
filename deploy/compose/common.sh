@@ -49,12 +49,39 @@ get_env() {
 # set_env KEY VALUE: changes that line of .env, and leaves the others alone.
 set_env() {
 	local tmp
+	# Running setup.sh again leaves the file as somebody has it.
+	if grep -q "^$1=" "$env_file" 2>/dev/null && [[ $(get_env "$1") == "$2" ]]; then return 0; fi
 	tmp=$(mktemp "$env_file.XXXXXX")
 	[[ ! -f $env_file ]] || grep -v "^$1=" "$env_file" >"$tmp" || true
 	printf "%s='%s'\n" "$1" "$2" >>"$tmp"
 	chmod 0644 "$tmp"
 	mv -- "$tmp" "$env_file"
 }
+
+# runs_now: the version that's running, if its image says which it is.
+runs_now() { docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(compose ps --quiet panoptes)" 2>/dev/null; }
+
+# has_profile NAME: whether an optional part is on.
+has_profile() { [[ ,$(get_env COMPOSE_PROFILES), == *,$1,* ]]; }
+
+# profile on|off NAME: turns an optional part on or off.
+profile() {
+	local all
+	all=$(get_env COMPOSE_PROFILES)
+	all=,${all:+$all,}
+	if [[ $1 == on ]]; then
+		! has_profile "$2" || return 0
+		all+=$2,
+	else
+		has_profile "$2" || return 0
+		all=${all//,$2,/,}
+	fi
+	all=${all#,}
+	set_env COMPOSE_PROFILES "${all%,}"
+}
+
+# build_decoder: builds the image that decodes the video of cameras. It isn't in the registry. Without a cache, it gets ffmpeg's newest mends.
+build_decoder() { docker build --pull --no-cache --file "$here/../images/decoder/Dockerfile" --tag panoptes-decoder "$here/../.."; }
 
 # image: the image of the central services, which can also seal backups and open them. Compose needs settings to say which it is. Until
 # there are some, these do.
@@ -192,3 +219,6 @@ program() {
 
 # in_database COMMAND...: runs one of Postgres's own tools next to the database, as its owner.
 in_database() { compose exec --no-TTY postgres "$@"; }
+
+# The service "backup" has the same tools without Docker.
+[[ -z ${PANOPTES_INSIDE:-} ]] || . "$here/inside.sh"

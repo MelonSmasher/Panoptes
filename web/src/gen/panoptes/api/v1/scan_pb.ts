@@ -313,7 +313,8 @@ export type BlockCoverage = Message<"panoptes.api.v1.BlockCoverage"> & {
   whyNot: string;
 
   /**
-   * Set when why_not is range_controller: names the controller or medical device in the same range.
+   * Set when why_not is range_controller or range_not_scanned: names the controller or medical device in the same range, or the one that hasn't had its
+   * usual scan yet.
    *
    * @generated from field: panoptes.api.v1.Named blocker = 10;
    */

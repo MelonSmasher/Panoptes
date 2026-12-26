@@ -16,8 +16,8 @@ func TestWordings(t *testing.T) {
 			`{"vendor":"Dell","product":"PowerProtect Data Domain","defaultStatus":"unaffected","versions":[{"status":"affected","version":"0","lessThan":"8.6.1.10, 8.7.0.0 or later","versionType":"semver"},
 				{"status":"affected","version":"0","lessThan":"8.3.1.30 or later","versionType":"semver"},{"status":"affected","version":"0","lessThan":"7.13.1.70 or later","versionType":"semver"},
 				{"status":"affected","version":"0","lessThan":"2.7.9 with DD OS 8.3.1.30","versionType":"semver"}]}`,
-			"[..7.13) branches [7.13..7.13.1.70) (7.13.1.70..8.6) branches [8.6..8.6.1.10) (7.13.1.70..8.3) branches [8.3..8.3.1.30)",
-			"7.13.1.69:likely 7.13.1.70:no 7.13.1.80:possible 8.3.1.29:likely 8.3.1.30:possible 8.6.1.9:likely 8.6.1.10:no 8.7.0.0:no",
+			"[..7.13) branches [7.13..7.13.1.70) [7.14..8.3) branches [8.3..8.3.1.30) [8.4..8.6) branches [8.6..8.6.1.10)",
+			"7.13.1.69:likely 7.13.1.70:no 7.13.1.80:no 8.2.0.0:possible 8.3.1.29:likely 8.3.1.30:no 8.3.1.40:no 8.5.0.0:possible 8.6.1.9:likely 8.6.1.10:no 8.7.0.0:no",
 		},
 		"CVE-2026-79683, with the build, and a letter missing": {
 			`{"vendor":"Dell","product":"PowerStore 1000T","defaultStatus":"unaffected","versions":[{"status":"affected","version":"0","lessThan":"4.1.0.6-2771237 or late","versionType":"semver"}]}`,
@@ -74,7 +74,7 @@ func TestWordings(t *testing.T) {
 		},
 		"CVE-2019-11251, prior to a version": {
 			`{"vendor":"Kubernetes","product":"Kubernetes","versions":[{"status":"affected","version":"prior to 1.13.11"},{"status":"affected","version":"prior to 1.14.7"}]}`,
-			"[..1.13) branches [1.13..1.13.11) (1.13.11..1.14) branches [1.14..1.14.7)", "1.13.10:likely 1.13.11:no 1.13.12:possible 1.14.6:likely 1.14.7:no",
+			"[..1.13) branches [1.13..1.13.11) [1.14..1.14.7)", "1.13.10:likely 1.13.11:no 1.13.12:no 1.14.6:likely 1.14.7:no",
 		},
 		// What isn't clear.
 		"CVE-2026-53478, the last affected one or later": {

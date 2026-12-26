@@ -208,6 +208,7 @@ var same = [][]Product{
 	{{"elastic", "kibana"}, {"elasticsearch", "kibana"}},
 	{{"busybox", "busybox"}, {"rob_landley", "busybox"}},
 	{EXOS, {"extremenetworks", "extremexos"}},
+	{ESXi, {"vmware", "vsphere_esxi"}},
 	{ // All of them run the same. The NVD has one for each model, and says as well which machine it's for.
 		{"cisco", "meraki_mx_firmware"}, {"cisco", "meraki_mx100_firmware"}, {"cisco", "meraki_mx105_firmware"}, {"cisco", "meraki_mx250_firmware"}, {"cisco", "meraki_mx400_firmware"},
 		{"cisco", "meraki_mx450_firmware"}, {"cisco", "meraki_mx600_firmware"}, {"cisco", "meraki_mx64_firmware"}, {"cisco", "meraki_mx64w_firmware"}, {"cisco", "meraki_mx65_firmware"},
@@ -229,7 +230,7 @@ var same = [][]Product{
 
 // ofSystems are the products that the NVD has as an operating system, besides everything that's called "firmware".
 var ofSystems = []Product{
-	EXOS,
+	EXOS, ESXi,
 	{"adtran", "sdg_smartos"}, {"arubanetworks", "arubaos"}, {"hp", "instantos"}, {"hpe", "arubaos-cx"}, {"hpe", "arubaos-switch"}, {"fortinet", "fortios"},
 	{"hp", "futuresmart_3"}, {"hp", "futuresmart_4"}, {"hp", "futuresmart_5"},
 	{"mikrotik", "routeros"}, //nolint:misspell // its name

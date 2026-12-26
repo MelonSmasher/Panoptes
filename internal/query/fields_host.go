@@ -84,8 +84,8 @@ var hostFields = []*Field{
 		Doc: "Whether any service has a vulnerability that isn't suppressed"},
 
 	// It belongs to phase 7, but it's there already, and the screenshots of that phase aren't.
-	{Name: "device.type", Keys: AnyKey, Aliases: []string{"device"}, Type: Keyword, Phase: 6, Single: true, Example: "printer",
-		Values: classify.Types(), Doc: "What kind of device it is"},
+	{Name: "device.type", Keys: AnyKey, Aliases: []string{"device", "type"}, Type: Keyword, Phase: 6, Single: true, Example: "printer",
+		Values: classify.Types(), Spellings: classify.Spellings, Doc: "What kind of device it is"},
 	{Name: "support", AnyAge: true, Keys: AnyKey, Type: Keyword, Single: true, Phase: 6, Path: "support_end", Example: "ended", Values: []string{"ended", "ending", "paid"}, Doc: "Whether support for its system has ended, ends in the next six months (ending), or is only left as paid updates (paid)"},
 	{Name: "os", Keys: AnyKey, Type: Keyword, Phase: 6, Example: "linux", Values: classify.Systems(),
 		Doc: "What the device runs, or a family of systems that it belongs to: linux finds Debian too"},

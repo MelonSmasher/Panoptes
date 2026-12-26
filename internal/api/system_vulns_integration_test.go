@@ -129,3 +129,49 @@ func TestIntegrationWhatAMakersNoticeSays(t *testing.T) {
 		}
 	}
 }
+
+// The NVD had the repaired versions of Grafana as the affected ones. As long as it does, the page says that it goes by Grafana's notice, and
+// once the NVD has put that right, it doesn't any more.
+func TestIntegrationANoticeThatHasServed(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	f.device("acme", "dashboards", "active")
+	const cve, name = "CVE-2026-27880", "cpe:2.3:a:grafana:grafana:12.2.1:*:*:*:*:*:*:*"
+	ranges := func(ends ...string) (criteria []match.Criterion) {
+		for i := 0; i < len(ends); i += 2 {
+			criteria = append(criteria, match.Criterion{Vulnerable: true, Criteria: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", StartIncluding: ends[i], EndExcluding: ends[i+1]})
+		}
+		return criteria
+	}
+	says := func(criteria []match.Criterion) string {
+		b, err := json.Marshal([]match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: criteria}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cves (cve_id, published_at, modified_at, status, description, cvss_version, cvss, cvss_vector, severity, cwes, links, configurations, match_hash)
+		SELECT $1, published_at, modified_at, status, description, cvss_version, cvss, cvss_vector, severity, cwes, links, $2, '' FROM vuln_cves WHERE cve_id = 'CVE-2024-0002'`,
+		cve, says(ranges("12.1.10", "12.2.0", "12.2.8", "12.3.0", "12.3.6", "12.4.0"))); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO vuln_device_matches (org_id, device_id, subject_key, cve_id, kind, product, version, source_clue, confidence, caveats, platform, cpe, criterion, source, first_matched_at)
+		VALUES ('acme', 'dashboards', 'system', $1, 'system', 'Grafana', '12.2.1', 'snmp', 'likely', '{}', '', $2, '{"vulnerable": true}', 'vendor', $3)`, cve, name, noon)
+	link := func() string {
+		t.Helper()
+		resp, err := f.as("acme-admin").vulnerabilities().ListDeviceVulnerabilities(t.Context(), connect.NewRequest(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "dashboards"}))
+		if err != nil || len(resp.Msg.GetVulnerabilities()) != 1 {
+			t.Fatalf("it has %v (%v), want one", resp, err)
+		}
+		return resp.Msg.GetVulnerabilities()[0].GetMatches()[0].GetNotice().GetUrl()
+	}
+	if got := link(); got != "https://grafana.com/security/security-advisories/cve-2026-27880/" {
+		t.Errorf("the notice is at %q", got)
+	}
+	if _, err := public.Exec(t.Context(), `UPDATE vuln_cves SET configurations = $2 WHERE cve_id = $1`, cve, says(ranges("12.1.0", "12.1.10", "12.2.0", "12.2.8", "12.3.0", "12.3.6", "12.4.0", "12.4.2"))); err != nil {
+		t.Fatal(err)
+	}
+	if got := link(); got != "" {
+		t.Errorf("the NVD has put it right, and the notice is still at %q", got)
+	}
+}

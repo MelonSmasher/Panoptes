@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -1219,6 +1220,106 @@ func TestASlowNexusLeavesTimeForOthers(t *testing.T) {
 		}
 		if n := read["slow"]; n[fdb] < 200 || n[interfaces] < 3 {
 			t.Errorf("the slow one was read this often: %v", n)
+		}
+	})
+}
+
+// A slow Nexus gets a pause before each question, and takes its time for each answer. That the eye leaves it alone doesn't make its tables too
+// much for it: only what the answers take counts.
+func TestNexusWithPausesIsNotTooSlow(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		a := testAgent(t, says(nexus(1, upTo(16)...), nxos("n5000", "7.3(8)N1(1)")))
+		a.SetFaults(func(_ snmptest.Request, r *snmptest.Reply) { r.Delay += slowAnswer + 10*time.Millisecond })
+		b := watchedNexus(t, a)
+		time.Sleep(4 * time.Hour)
+		results := b.taken()
+		if less := b.less("switch"); less != "" || slices.ContainsFunc(results, wasCut) {
+			t.Errorf("it was cut off, and it says %q", less)
+		}
+		tables := tablesOf(results)
+		for _, vlan := range upTo(16) {
+			if n := tables[uint32(vlan)]; n < 15 { //nolint:gosec // it's small. It keeps them for half an hour, so it's read every 15 minutes
+				t.Errorf("VLAN %d was read %d times in four hours", vlan, n)
+			}
+		}
+	})
+}
+
+// watchedNexus reads a switch, and looks at what that does to it, which the other tests here do without.
+func watchedNexus(t *testing.T, a *snmptest.Agent) *bench {
+	b := newBench(t, 0)
+	b.opts.unwatched = false
+	d := overV3(testDevice())
+	d.ID, d.Profile = "switch", ProfileAuto
+	b.agents["switch"] = a
+	b.apply(1, d)
+	return b
+}
+
+// A Nexus is watched like any other switch. If its CPU gets too busy while its VLANs are read, the round ends, and nobody asks about a VLAN until
+// it's clear whether that was from reading. Then it's read gently, with a pause before each question, also before those that only find out
+// what there is. What was read until then is told, and in the end all of them are.
+func TestNexusUnderStrain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const answer, vlans = 200 * time.Millisecond, 40
+		a := testAgent(t, nexus(2, upTo(vlans)...))
+		var mu sync.Mutex
+		var asked []time.Time // about a VLAN
+		a.SetFaults(func(q snmptest.Request, r *snmptest.Reply) {
+			mu.Lock()
+			defer mu.Unlock()
+			if isLoad(q.OIDs[len(q.OIDs)-1]) {
+				load := int64(20)
+				if n := len(asked); n >= 25 && q.At.Sub(asked[n-25]) < 10*time.Second { // it can't take as many as that
+					load = 90
+				}
+				r.Vars[1].Value = snmptest.Int(load)
+				return
+			}
+			if r.Delay += answer; q.Context != "" {
+				asked = append(asked, q.At)
+			}
+		})
+		b := watchedNexus(t, a)
+		time.Sleep(5 * time.Minute)
+		results := b.taken()
+		i := slices.IndexFunc(results, wasCut)
+		if i < 0 {
+			t.Fatal("it wasn't cut off")
+		}
+		if first := tablesOf(results); len(first) == 0 || len(first) >= vlans {
+			t.Errorf("%d tables came from the round that was cut off", len(first))
+		}
+		if less := b.less("switch"); !strings.Contains(less, "its CPU went from 20 to 90 % while its MAC table was read") {
+			t.Errorf("it says %q", less)
+		}
+		cut := results[i].Snapshot.Header.CompletedAt.AsTime()
+		time.Sleep(3 * time.Hour)
+		all := append(results, b.taken()...)
+		if tables, there := tablesOf(all), hosts(all); tables[0] > 0 || len(there) != vlans || count(there) != 2*vlans {
+			t.Errorf("there are %d devices in %d VLANs, and it was read %d times without one", count(there), len(there), tables[0])
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		quickest := map[bool]time.Duration{false: time.Hour, true: time.Hour} // from one question to the next, before it was cut off and in the round after that
+		var again time.Time
+		for i, at := range asked[1:] {
+			before, gently := asked[i], at.After(cut)
+			if gently && at.Before(cut.Add(lookAfter)) {
+				t.Fatalf("it's asked about a VLAN %v after it was cut off", at.Sub(cut))
+			}
+			if gently && again.IsZero() {
+				again = at
+				continue
+			}
+			if gap := at.Sub(before); !gently || at.Sub(again) < time.Minute {
+				quickest[gently] = min(quickest[gently], gap)
+			}
+		}
+		if quickest[false] >= 2*answer || quickest[true] < 2*answer {
+			t.Errorf("from one question to the next, it took %v at least, and %v once it's read gently", quickest[false], quickest[true])
 		}
 	})
 }

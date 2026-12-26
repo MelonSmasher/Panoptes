@@ -428,8 +428,12 @@ type service struct {
 	matches map[string]found
 }
 
-// itself is what vuln_news and vuln_device_matches call what a device runs itself.
-const itself = "system"
+const (
+	// itself is what vuln_news and vuln_device_matches call what a device runs itself.
+	itself = "system"
+	// ofFirmware is what vuln_news calls another firmware. That's only news about what goes by the firmware.
+	ofFirmware = "firmware"
+)
 
 // String is the place of a service, or itself.
 func (s *service) String() string {
@@ -1086,7 +1090,7 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 	spaces, ips := map[string]bool{}, map[string]bool{}
 	snapAt := map[string]int{}
 	for i, s := range v.services {
-		s.news = v.news[s.String()]
+		s.news = v.news[s.String()] || s.clue != "" && s.itself.ByFirmware && v.news[ofFirmware]
 		if s.kept() != "" {
 			if !s.warm { // or else the same port would be in there twice, and a first scan would be no first scan
 				snapAt[s.String()] = i

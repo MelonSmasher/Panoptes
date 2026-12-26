@@ -127,7 +127,11 @@ func (r *reading) vtp() (v *ciscoVLANs, ok bool) {
 	}
 	c.noListAt = time.Time{}
 	used := v.used()
-	if len(v.live) > len(used) && r.hidesTrunks() {
+	hides := len(v.live) > len(used) && r.hidesTrunks()
+	if r.over() {
+		return v, false
+	}
+	if hides {
 		// Which VLANs those ports carry isn't known. That's not the same as none.
 		used, v.unsure = sortedKeys(v.live), true
 		r.unsupported(vlanTrunkPortTable)
@@ -192,6 +196,9 @@ func (r *reading) sameVersion() bool {
 // hidesTrunks is whether the device has ports that can be trunks, and leaves out which ones are. Then all VLANs may be in use.
 func (r *reading) hidesTrunks() bool {
 	column := func(n uint32) (bool, error) {
+		if !r.goesOn() {
+			return false, cmp.Or(r.stopped, r.closed)
+		}
 		return r.session.has(r.ctx, table{vlanTrunkPortTable.name, vlanTrunkPortTable.entry.Append(n)})
 	}
 	if ports, err := column(5); err != nil || !ports {
@@ -339,6 +346,9 @@ const (
 // switch's log as a failed login, so with SNMPv2c, it's only asked once.
 func (r *reading) shows(vlan uint32, t table) int {
 	s := r.session
+	if !r.goesOn() { // it's one of many questions, like those of a long table
+		return unclear
+	}
 	before := s.tries
 	defer func() { s.tries = before }()
 	if s.tries = 2; s.client.Version != gosnmp.Version3 {
@@ -401,7 +411,9 @@ func (r *reading) putAside(vlans []uint32) {
 // in all VLANs.
 func (r *reading) keepsVLANsApart() int {
 	s, c := r.session, &r.session.limits.contexts
-	s.enter(r.place)
+	if s.enter(r.place); !r.goesOn() {
+		return unsure
+	}
 	all, err := s.has(r.ctx, dot1qTpFdbTable)
 	var f *failure
 	switch {

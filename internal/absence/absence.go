@@ -23,6 +23,8 @@ type Config struct {
 	Freshness time.Duration
 	// ClockTolerance has to be the same as identity.Config's. Default 60 s.
 	ClockTolerance time.Duration
+	// SignedIn is how long a sign-in to the network counts for a device that nobody has seen. Default 24 h.
+	SignedIn time.Duration
 }
 
 // Rules are the absence rules. They have no state of their own, and are safe for concurrent
@@ -38,6 +40,7 @@ func New(cfg Config) (*Rules, error) {
 	}{
 		{"Freshness", &cfg.Freshness, time.Hour},
 		{"ClockTolerance", &cfg.ClockTolerance, time.Minute},
+		{"SignedIn", &cfg.SignedIn, 24 * time.Hour},
 	} {
 		if *d.value < 0 {
 			return nil, fmt.Errorf("absence: Config.%s is negative", d.name)
@@ -533,7 +536,7 @@ func (r *Rules) stale(ctx context.Context, l Loader, b Batch, quietSince time.Ti
 	for _, d := range devices {
 		if end, gone := r.gone(d, holds[d.ID], ended, ls); gone {
 			out = append(out, identity.Staleness{Device: d.ID, At: end.at, Unwatched: end.unwatched,
-				Baseline: end.old || before(b.RuleSince, holds[d.ID], lastHeard(d), r.cfg.Freshness), Unannounced: end.old, LastSeen: end.seen})
+				SignedIn: end.signedIn, Baseline: end.old || before(b.RuleSince, holds[d.ID], lastHeard(d), r.cfg.Freshness), Unannounced: end.old, LastSeen: end.seen})
 		}
 	}
 	return out, nil
@@ -580,12 +583,17 @@ func (r *Rules) gone(d identity.Device, holds []identity.Binding, ended map[iden
 	if heard.IsZero() {
 		return left, !left.at.IsZero() // no MAC to hear, so all there was is its address
 	}
+	if signed := lastSignIn(d); !signed.IsZero() && !signed.Before(heard) {
+		// Whoever has seen it before that has long given it up, if anybody ever has.
+		at := latest(signed.Add(r.cfg.SignedIn), left.at)
+		return ending{at: at, signedIn: true}, !at.After(ls.now)
+	}
 	var all []witness
 	for _, m := range d.MACs {
 		for _, p := range m.Presence {
 			for _, s := range p.Sources {
-				if unreached && s.Method == identity.MethodSNMPNeighbors {
-					continue
+				if unreached && s.Method == identity.MethodSNMPNeighbors || s.Method == identity.MethodSignIn {
+					continue // a server that lets devices in doesn't watch them, so it can't miss any
 				}
 				all = testify(all, s, collector{reporter: s.Reporter, method: s.Method, space: p.Space, at: at[p.Space]})
 			}
@@ -594,6 +602,21 @@ func (r *Rules) gone(d identity.Device, holds []identity.Binding, ended map[iden
 	end, over := r.quiet(ls, heard, r.freshness(interval), all, nil)
 	end.at, end.old, end.seen = latest(end.at, left.at), old, seen
 	return end, over
+}
+
+// lastSignIn returns when somebody last signed in to the network on a device, as far as that counts for it.
+func lastSignIn(d identity.Device) time.Time {
+	var t time.Time
+	for _, m := range d.MACs {
+		for _, p := range m.Presence {
+			for _, s := range p.Sources {
+				if s.Method == identity.MethodSignIn {
+					t = latest(t, s.Last)
+				}
+			}
+		}
+	}
+	return t
 }
 
 // exceptCaches returns when one of a device's MACs was last reported by anybody but a router.

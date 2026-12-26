@@ -81,6 +81,8 @@ eclipse:mosquitto = eclipse foundation | the eclipse foundation | eclipse ; mosq
 
 # What devices run. Switch Engine is what EXOS is called now. Kaba's "exos 9300" is something else.
 extremenetworks:exos = extreme networks ; switch engine exos | switch engine | extremexos | exos
+# VMware calls it ESX again since 9.0.
+vmware:esxi = vmware ; esxi! | vmware esxi! | vmware vsphere esxi! | esx | vmware esx!
 
 # Firewalls, switches and access points. ArubaOS runs on controllers and on access points, and some CVEs are only about one of
 # them, which only their texts say.

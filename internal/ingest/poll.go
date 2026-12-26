@@ -102,6 +102,9 @@ type switches struct {
 	neighborLinks map[string][]topology.Place
 	deviceMACs    map[string][]string
 	lapsed        map[topology.Place]bool
+	// recognized are the ports with a neighbor that was there before, and that turned out just now to be a device that's read. Nothing has
+	// happened there, whatever becomes of the port and of whoever is behind it.
+	recognized map[topology.Place]bool
 	// leadsAt is since when the places are known that lead on.
 	leadsAt map[topology.Place]time.Time
 }
@@ -190,7 +193,7 @@ func newSwitches(tx *inventory.Tx, org string, n *network, engine *identity.Engi
 		sharedSince: map[topology.Place]time.Time{},
 		maybe:       map[topology.Place]bool{}, resolved: map[topology.Place]bool{},
 		passed: map[topology.Place]span{}, placed: map[topology.Place]bool{}, read: map[string]tablesRead{}, forwardedAt: map[string]time.Time{}, accessible: map[string][]accessPoint{},
-		neighborLinks: map[string][]topology.Place{}, lapsed: map[topology.Place]bool{},
+		neighborLinks: map[string][]topology.Place{}, recognized: map[topology.Place]bool{}, lapsed: map[topology.Place]bool{},
 	}
 }
 

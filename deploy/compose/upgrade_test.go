@@ -461,7 +461,7 @@ func TestANewInstallationWaitsForNoImages(t *testing.T) {
 				t.Errorf("it says so: %v, want %v\n%s", says, !tt.stays, said)
 			}
 			env := read(t, c.dir, ".env")
-			if want := !slices.Contains(tt.args, "--no-search"); strings.Contains(env, "'search'") != want || !strings.Contains(env, "PANOPTES_MGMT_ADDR='192.0.2.10'") {
+			if want := !slices.Contains(tt.args, "--no-search"); strings.Contains(env, "COMPOSE_PROFILES='search") != want || !strings.Contains(env, "PANOPTES_MGMT_ADDR='192.0.2.10'") {
 				t.Errorf("the settings aren't what was asked for:\n%s", env)
 			}
 		})
@@ -486,6 +486,30 @@ func TestAWorkerIsOfTheSameVersion(t *testing.T) {
 		}
 		if got := strings.Contains(read(t, c.fake, "log"), tag); got != tt.want {
 			t.Errorf("with %q, the worker gets the image of the others: %v, want %v", tt.args, got, tt.want)
+		}
+	}
+}
+
+// Pictures take images that weren't needed until then.
+func TestPicturesAreOfTheSameVersion(t *testing.T) {
+	t.Parallel()
+	for option, want := range map[string]bool{"--screenshots": true, "--vnc-pictures": true, "--camera-pictures": true, "--no-screenshots": false} {
+		c := newCheckout(t)
+		c.write(t, "made-from", c.old)
+		c.write(t, "registry", c.old)
+		c.write(t, "there", c.old[:12]+"\n")
+		script := filepath.Join(c.top, "deploy/compose/setup.sh")
+		if _, said, err := c.run(t, script, "--worker"); err != nil {
+			t.Fatalf("%v\n%s", err, said)
+		}
+		before := read(t, c.fake, "log")
+		c.write(t, "made-from.panoptes-worker", "an older version")
+		if _, said, err := c.run(t, script, option); err != nil {
+			t.Fatalf("%s: %v\n%s", option, err, said)
+		}
+		tag := "\ntag registry.example.com/panoptes-worker:sha-" + c.old[:12] + " registry.example.com/panoptes-worker:dev\n"
+		if got := strings.Contains(strings.TrimPrefix(read(t, c.fake, "log"), before), tag); got != want {
+			t.Errorf("with %s, the images are looked at: %v, want %v", option, got, want)
 		}
 	}
 }
@@ -775,7 +799,7 @@ func TestUpgradeThatChangesTheData(t *testing.T) {
 		t.Errorf("without a backup: %v\n%s", err, said)
 	}
 	c.at(t, c.old)
-	if said, err := c.upgrade(t); err != nil || !strings.Contains(said, "the way back is the backup") {
+	if said, err := c.upgrade(t); err != nil || !strings.Contains(said, "The way back from this version is the backup") {
 		t.Fatalf("%v\n%s", err, said)
 	}
 	c.at(t, c.new)
@@ -791,12 +815,16 @@ func TestUpgradeThatChangesTheData(t *testing.T) {
 	}
 
 	c.write(t, "volume.postgres", "devices that the old version can't read")
-	if said, err := c.upgrade(t, "--back", "--restore"); err != nil {
+	if said, err = c.upgrade(t, "--back", "--restore"); err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
 	c.at(t, c.old)
 	if got := read(t, c.fake, "volume.postgres"); got != "the devices\n" {
 		t.Errorf("the database has %q", got)
+	}
+	// The old version here has no backup.yaml.
+	if env := read(t, c.dir, ".env"); strings.Contains(said, "every night") || !strings.Contains(env, "COMPOSE_PROFILES='search'\n") {
+		t.Errorf("the old version makes no backups by itself, and it says\n%s\nwith the settings\n%s", said, env)
 	}
 	log := read(t, c.fake, "log")
 	if strings.Contains(log, "vuln_rules") {

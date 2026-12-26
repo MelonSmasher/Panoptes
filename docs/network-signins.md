@@ -1,6 +1,6 @@
 # Network sign-ins from Windows NPS
 
-A Windows Network Policy Server can tell Panoptes who signed in to the network on which device, and who was refused. Nothing changes on the server.
+A Windows Network Policy Server can tell Panoptes who signed in to the network on which device, and who was refused.
 
 ## Install or update
 
@@ -53,6 +53,9 @@ The scripts that you download from Panoptes trust its certificate by themselves.
 | Who signed in on each device | the last 150 days with a sign-in for each account |
 | Who was refused, where and why | 90 days |
 | On which MAC addresses each person was let in | 90 days |
+
+A device that's let in and that nobody knows gets into the inventory, without an address: up to 10 a day for each account. Nobody is alerted until
+something else sees it.
 
 A refused name is only kept if there's an account for it, because people type their password there by mistake.
 

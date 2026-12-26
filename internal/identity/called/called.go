@@ -22,9 +22,9 @@ const Name = `coalesce(` + Own + `,
 // device_names. Without the condition, Postgres would look for each of thousands of hosts among all switches.
 const Own = `coalesce(
 	CASE WHEN d.kind = 'infrastructure' THEN (SELECT ` + apart + ` FROM all_device_names n WHERE n.org_id = d.org_id AND n.device_id = d.device_id
-		ORDER BY array_position(ARRAY['user', 'settings', 'snmp', 'dhcp', 'lease', 'mdns', 'netbios', 'rdns'], n.source), n.last_seen DESC, n.name LIMIT 1) END,
+		ORDER BY array_position(ARRAY['user', 'settings', 'snmp', 'dhcp', 'lease', 'sign_in', 'mdns', 'netbios', 'rdns'], n.source), n.last_seen DESC, n.name LIMIT 1) END,
 	(SELECT ` + apart + ` FROM device_names n WHERE n.org_id = d.org_id AND n.device_id = d.device_id
-		ORDER BY array_position(ARRAY['user', 'dhcp', 'lease', 'mdns', 'netbios', 'rdns'], n.source), n.last_seen DESC, n.name LIMIT 1))`
+		ORDER BY array_position(ARRAY['user', 'dhcp', 'lease', 'sign_in', 'mdns', 'netbios', 'rdns'], n.source), n.last_seen DESC, n.name LIMIT 1))`
 
 // Again is a query for what to call devices whose primary names are known already, such as those that a search has
 // found. $1 is the organization, and $2, $3 and $4 are the devices, their names and where each name is from. It returns

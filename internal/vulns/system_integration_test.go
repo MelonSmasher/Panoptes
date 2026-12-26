@@ -270,7 +270,50 @@ func TestIntegrationACorrectedSystem(t *testing.T) {
 	w.want("compared again by it", w.lines(queued), "switch true true")
 	w.drain()
 	firmware("2503000_000003", "")
-	w.want("news of its firmware", w.lines(`SELECT what FROM vuln_news`), "system")
+	w.want("news of its firmware", w.lines(`SELECT what FROM vuln_news`), "firmware")
+}
+
+// Storage says its version over mDNS, and once somebody has entered a login also over SNMP, maybe in another way. Nobody has installed
+// anything then, so what that shows goes into the digest. An update after that is news.
+func TestIntegrationTheFirstAnswerIsNoNews(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	before := func(id, from, version string) feed.CVE {
+		c := w.record(id, "", "", "high")
+		c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{
+			Vulnerable: true, Criteria: "cpe:2.3:o:synology:diskstation_manager:*:*:*:*:*:*:*:*", StartIncluding: from, EndExcluding: version,
+		}}}}}}
+		return c
+	}
+	w.load(before("CVE-2026-0001", "7.2.1", "7.2.1-69057-2"), before("CVE-2026-0002", "7.2.2", "7.2.2-72806-3"), before("CVE-2026-0003", "7.3", "7.3-81180-1"), w.onSystem("CVE-2026-0004", "30.7.2", "high"))
+	w.device("files")
+	says := func(clue, version string) { // both facts at once, as package classify writes them
+		t.Helper()
+		w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, version, confidence, probably, clue, rule, reasons)
+			VALUES ('acme', 'files', 'maker', 'Synology', '', 0.95, false, $1, '', '[]'), ('acme', 'files', 'firmware', $2, '', 0.95, false, $1, '', '[]'), ('acme', 'files', 'os', 'dsm', $2, 0.95, false, $1, '', '[]')
+			ON CONFLICT (org_id, device_id, fact) DO UPDATE SET value = EXCLUDED.value, version = EXCLUDED.version, clue = EXCLUDED.clue`, clue, version)
+	}
+	w.drain()
+	const matches = `SELECT cve_id, confidence, version, source_clue FROM active_device_vulns ORDER BY 1`
+	says("mdns", "7.2-69057")
+	w.want("announced, and nobody knows which update it has", w.drain())
+	w.want("so that's only possible", w.lines(matches), "CVE-2026-0001 possible 7.2.1-69057 mdns")
+	says("units", "7.2.1-69057-1")
+	w.want("nothing to hear of at once", w.lines(`SELECT what FROM vuln_news`))
+	w.want("read over SNMP", w.drain(), "files vuln.new new_data CVE-2026-0001 in Synology DSM 7.2.1-69057-1")
+	w.want("it's sure now", w.lines(matches), "CVE-2026-0001 likely 7.2.1-69057-1 units")
+	says("units", "7.2.2-72806-1")
+	w.want("updated", w.drain(), "files vuln.new false CVE-2026-0002 in Synology DSM 7.2.2-72806-1")
+	says("mdns", "7.3-81180")
+	w.want("the login is gone, and it's announced again", w.drain())
+
+	// A firmware is only news for what goes by it. This switch goes by its system.
+	w.device("switch")
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'switch', 'firmware', '1.0', 0.95, false, 'units', '', '[]')`)
+	w.drain()
+	w.exec(`UPDATE device_facts SET value = '1.1' WHERE device_id = 'switch' AND fact = 'firmware'`)
+	w.runs("switch", "exos", "30.7.1.1")
+	w.want("its version is known for the first time", w.drain(), "switch vuln.new new_data CVE-2026-0004 in ExtremeXOS 30.7.1.1")
 }
 
 // Whoever goes back in the database itself loses these matches. Nothing would find them again: the rules are the same, and no

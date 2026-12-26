@@ -799,9 +799,9 @@ func backups(ctx context.Context, p *patient) []Finding {
 }
 
 func judgeBackups(last *time.Time, since, now time.Time) Finding {
+	todo := "deploy/compose/setup.sh turns on one every night. If that's on already: " + logs("backup")
 	const (
 		about = "backup"
-		todo  = "docs/operations.md, \"Backups\", says how to make one every night. If a job should do that already, look at what it says."
 		// A new installation has a day, and after that nobody goes longer than this without noticing.
 		first, most = 24 * time.Hour, 7 * 24 * time.Hour
 	)

@@ -220,6 +220,10 @@ func TestBackups(t *testing.T) {
 	} {
 		expect(t, name, judgeBackups(tt.last, *tt.since, now), tt.level, tt.says)
 	}
+	// setup.sh turns it on, and if that has been done, the service's own log says what's wrong.
+	if got := judgeBackups(nil, *before(25 * time.Hour), now).Do; !strings.Contains(got, "deploy/compose/setup.sh") || !strings.Contains(got, "logs backup") {
+		t.Errorf("what to do about it is %q", got)
+	}
 }
 
 func TestDirectories(t *testing.T) {

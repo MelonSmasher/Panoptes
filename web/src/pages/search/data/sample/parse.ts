@@ -1,6 +1,7 @@
 // A stand-in for the server's query parser, internal/query. contract.test.ts holds it to what the
 // server makes of the same queries, and says what it leaves out.
 
+import { typeCalled } from "../../parts/names";
 import type { Alternative, Issue, ParsedQuery, QueryObject } from "../types";
 import { called, dropped, freeText, later, lookup, says, type SampleFilter } from "./filters";
 import { contains, isMacPart, parseAddress, parseMac, parseMacPart, parseNetwork } from "./net";
@@ -397,7 +398,7 @@ function readValue(filter: SampleFilter, value: string, compared: boolean): stri
     case "everything":
       return /[\p{L}\p{Nd}]/u.test(value) ? value : { wants: "takes something with letters or digits" };
     default: {
-      const known = filter.values.find((v) => v.toLowerCase() === value.trim().toLowerCase());
+      const known = filter.name === "device.type" ? typeCalled(value) : filter.values.find((v) => v.toLowerCase() === value.trim().toLowerCase());
       if (known) return known;
       if (filter.values.length > 0) return { wants: `is one of ${filter.values.join(", ")}` };
       return value.trim() || { wants: "takes a value" };

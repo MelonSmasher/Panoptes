@@ -7,6 +7,7 @@ internal/eye TestMeasureDrain measures how fast an outbox drains: task eye-runti
 internal/eye/bus TestMeasureHeartbeats measures what a flood of heartbeats does to honest eyes, and takes minutes
 internal/eye TestMeasureSlowLine measures how an outbox drains over a slow line: task eye-runtime:slow
 internal/api TestIntegrationSearchLoad takes minutes
+internal/ingest TestIntegrationHowLongSignInsTake measures the step with 20,000 waiting sign-ins and 5,000 devices known only from them, and fails above two seconds
 internal/api TestIntegrationResultsLoad takes minutes
 internal/api TestIntegrationMapLoad takes minutes
 internal/api TestIntegrationWifiLoad measures the names of Wi-Fi with 50,000 devices, and takes minutes: ws soak runs it, as its comment says

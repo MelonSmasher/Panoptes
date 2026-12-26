@@ -68,8 +68,9 @@ func (r *run) visit(d *Device, s sighting) bool {
 	case !p.known():
 		return false
 	case p.Visitors != "":
-		// Whoever has been announced as one of ours stays that.
-		if d.Unplaced || d.Visitor() {
+		// Whoever has been announced as one of ours stays that. Nobody has heard of one that only signed in, and that says less than where
+		// it's seen: the network can have been marked as one for visitors since.
+		if d.Unplaced || d.Visitor() || d.onlySignedIn() {
 			d.VisitorSince = earliest(d.VisitorSince, s.at)
 		}
 		d.Unplaced = false
@@ -112,7 +113,8 @@ func (r *run) welcome(d *Device, s sighting) {
 		d.Untold = true
 		return
 	}
-	r.emit(Event{Type: EventNew, At: s.at, Baseline: s.baseline, Space: s.space, IP: s.key.IP}, d)
+	signedIn := s.method == MethodSignIn
+	r.emit(Event{Type: EventNew, At: s.at, Baseline: s.baseline || signedIn, SignedIn: signedIn, Space: s.space, IP: s.key.IP}, d)
 	r.wantEnrichment(d.ID, AddrKey{Space: s.space, IP: s.key.IP}, EnrichNewDevice)
 }
 

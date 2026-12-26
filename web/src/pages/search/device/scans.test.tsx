@@ -247,6 +247,12 @@ describe("scanning every port", () => {
     expect(screen.getByRole("link", { name: /<img src=x>PLC-1/ }).getAttribute("href")).toBe("/device/plc_1");
   });
 
+  test("names the device that it waits for", async () => {
+    renderSearch(at, with_({ whyNot: "range_not_scanned", blocker: { id: "tv_1", name: "tv-hall" }, triedPorts: 0 }));
+    expect(await words()).toContain("Every TCP port can be scanned once tv-hall has had a usual scan, or within a day.");
+    expect(screen.getByRole("link", { name: "tv-hall" }).getAttribute("href")).toBe("/device/tv_1");
+  });
+
   test.each(["old_worker", "machine", "printer", "range_controller", "stopped_answering", "harm_suspected", "paused", "range_off", "refusing", "shut_out", "not_in_trial", "range_not_scanned", "range_stopped", "takes_everything", "no_address", "something new"])(
     "says why not, in words that anybody knows: %s",
     async (whyNot) => {

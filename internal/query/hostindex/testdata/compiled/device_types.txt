@@ -15,3 +15,35 @@
 > -device.type:phone vendor:apple
   {0: +vendor has "apple" -device.type is "phone"}
 
+# People go by what the pages call it, by several of them, and by other words for it.
+
+> device.type:camera
+  {0: +device.type is "webcam"}
+
+> type:"Camera"
+  {0: +device.type is "webcam"}
+
+> type:cameras
+  {0: +device.type is "webcam"}
+
+> device:CAMERAS
+  {0: +device.type is "webcam"}
+
+> type:"access point",ups,printers
+  {0: +device.type in ["WAP", "power-device", "printer"]}
+
+> type:camera,webcam,"IP cameras"
+  {0: +device.type is "webcam"}
+
+> -type:"Battery Backup" vendor:apple
+  {0: +vendor has "apple" -device.type is "power-device"}
+
+> type:nas OR type:"desk phones"
+  {0: +device.type is "storage-misc"}
+  {1: +device.type is "VoIP phone"}
+
+> type:"TV or speaker"
+  {0: +device.type is "media device"}
+
+# One that's mistyped, and one without its quotes.
+

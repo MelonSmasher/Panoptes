@@ -459,11 +459,17 @@ func rangeController(ctx context.Context, q db.Querier, org, space, device strin
 		if !is[id].machine {
 			continue
 		}
-		err := q.QueryRow(ctx, `SELECT coalesce(`+called.Name+`, (SELECT host(ip) FROM bindings b WHERE b.org_id = $1 AND b.device_id = $2 AND b.address_space_id = $3 AND b.closed_at IS NULL ORDER BY ip LIMIT 1), d.device_id)
-			FROM devices d WHERE d.org_id = $1 AND d.device_id = $2`, org, id, space).Scan(&blockerName)
+		blockerName, err = nameIn(ctx, q, org, space, id)
 		return id, blockerName, err
 	}
 	return "", "", nil
+}
+
+// nameIn is what to call a device for somebody who knows one address space: its name, or else its address there.
+func nameIn(ctx context.Context, q db.Querier, org, space, device string) (name string, err error) {
+	err = q.QueryRow(ctx, `SELECT coalesce(`+called.Name+`, (SELECT host(ip) FROM bindings b WHERE b.org_id = $1 AND b.device_id = $2 AND b.address_space_id = $3 AND b.closed_at IS NULL ORDER BY ip LIMIT 1), d.device_id)
+		FROM devices d WHERE d.org_id = $1 AND d.device_id = $2`, org, device, space).Scan(&name)
+	return name, err
 }
 
 // unscannedFor is how long the others in a range wait for a device that hasn't had a whole scan: since it's been there, and since the one that waits
@@ -482,10 +488,10 @@ func neverScanned(space string) string {
 		AND ` + settled + ` AND ` + scannable + ` AND ` + wanted + ` AND ` + invited
 }
 
-// rangeUnknown reports whether a device in one of a device's ranges could be a controller for all that's known: it hasn't had a scan yet that
-// tried all of their ports, and it's not one that nobody can scan or that never answers. Once is enough. If its scans never get to their end, the others don't wait for
-// longer than unscannedFor.
-func rangeUnknown(ctx context.Context, q db.Querier, org, space, device string, now time.Time) (is bool, err error) {
+// rangeUnknown returns a device in one of a device's ranges that could be a controller for all that's known, or "" if there's none: it hasn't had a scan
+// yet that tried all of their ports, and it's not one that nobody can scan or that never answers. Once is enough. If its scans never get to their end, the
+// others don't wait for longer than unscannedFor.
+func rangeUnknown(ctx context.Context, q db.Querier, org, space, device string, now time.Time) (which string, err error) {
 	err = q.QueryRow(ctx, `
 		WITH near AS MATERIALIZED (SELECT b.* FROM bindings a
 			JOIN ranges r ON r.org_id = a.org_id AND r.address_space_id = a.address_space_id AND r.cidr >>= a.ip AND NOT r.whole_blocks_override
@@ -493,13 +499,13 @@ func rangeUnknown(ctx context.Context, q db.Querier, org, space, device string, 
 			WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.device_id = $3 AND a.closed_at IS NULL),
 		-- Nearly all of them have been scanned. The rest of the conditions takes far more, so it's only for those that are left.
 		b AS MATERIALIZED (SELECT n.* FROM near n WHERE NOT EXISTS (SELECT 1 FROM device_block_state l WHERE l.org_id = $1 AND l.address_space_id = $2 AND l.device_id = n.device_id AND l.looked_at IS NOT NULL))
-		SELECT EXISTS (SELECT 1 FROM b WHERE `+neverScanned("$2")+`
+		SELECT coalesce((SELECT b.device_id FROM b WHERE `+neverScanned("$2")+`
 			AND greatest((SELECT d.first_seen FROM devices d WHERE d.org_id = $1 AND d.device_id = b.device_id),
-				coalesce((SELECT l.first_scan_at FROM device_block_state l WHERE l.org_id = $1 AND l.device_id = $3 AND l.address_space_id = $2), 'infinity')) > $4)`, org, space, device, now.Add(-unscannedFor)).Scan(&is)
+				coalesce((SELECT l.first_scan_at FROM device_block_state l WHERE l.org_id = $1 AND l.device_id = $3 AND l.address_space_id = $2), 'infinity')) > $4 ORDER BY 1 LIMIT 1), '')`, org, space, device, now.Add(-unscannedFor)).Scan(&which)
 	if err != nil {
-		return false, fmt.Errorf("results: looking whether all devices of a range have been scanned: %w", err)
+		return "", fmt.Errorf("results: looking whether all devices of a range have been scanned: %w", err)
 	}
-	return is, nil
+	return which, nil
 }
 
 type blockElig struct {
@@ -615,8 +621,9 @@ func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device
 
 	if unknown, err := rangeUnknown(ctx, q, org, space, device, now); err != nil {
 		return blockElig{}, err
-	} else if unknown {
-		return blockElig{why: BlockWhyRangeUnknown}, nil
+	} else if unknown != "" {
+		name, err := nameIn(ctx, q, org, space, unknown)
+		return blockElig{why: BlockWhyRangeUnknown, blockerID: unknown, blockerName: name}, err
 	}
 
 	// On a port outside usual, worker only listens when device type is unknown.

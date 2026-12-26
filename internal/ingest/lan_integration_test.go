@@ -88,6 +88,10 @@ type box struct {
 	unclear bool
 	// medClass is its LLDP-MED device class (3 for a desk phone), if it sends one.
 	medClass int
+	// oneMAC is on all of its interfaces, if they don't have one each. numbers says that it announces its ports by their numbers
+	// alone, such as 8 for 1:8.
+	oneMAC  string
+	numbers bool
 	// portMAC has it announce an IP address as its chassis ID and its MAC as its port ID.
 	portMAC bool
 }
@@ -246,6 +250,9 @@ func (n *lan) plug(mac, box string, port, vlan int) {
 }
 
 func (b *box) mac(port int) string {
+	if b.oneMAC != "" {
+		return b.oneMAC
+	}
 	if port == 0 && b.answers != "" {
 		return b.answers
 	}
@@ -376,6 +383,9 @@ func (n *lan) view(b *box) *snmptest.View {
 				says = h
 			}
 			port, described := other.portName(c.bPort), fmt.Sprintf("Port %d", c.bPort)
+			if other.numbers {
+				port = port[strings.LastIndexAny(port, ":/")+1:]
+			}
 			if other.unclear {
 				port, described = "somewhere", ""
 			}

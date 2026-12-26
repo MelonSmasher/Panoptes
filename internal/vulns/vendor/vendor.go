@@ -98,6 +98,8 @@ type span struct {
 	whole bool
 	// edition is the NVD's word for the line of versions that it's about, if there are several.
 	edition string
+	// loose says that nobody but the vendor says so, and that this vendor's ranges aren't always right.
+	loose bool
 }
 
 // criteria returns the versions that are affected, or nothing if it isn't clear which. clear says that
@@ -154,7 +156,11 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 	}
 
 	// One that stands alone is no end of a range, so it doesn't take any apart.
-	for _, a := range append(lines(p, affected), lines(p, alone)...) {
+	ranges := append(lines(p, joined(affected)), lines(p, alone)...)
+	if slices.Contains(loose, p) {
+		ranges = backed(p, ranges, affected)
+	}
+	for _, a := range ranges {
 		c := match.Criterion{Vulnerable: true, Criteria: cpe.Name{Part: p.Part(), Vendor: p.Vendor, Product: p.Name, SoftwareEdition: a.edition}.String()}
 		if a.fromOpen {
 			c.StartExcluding = a.from
@@ -171,7 +177,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 			c.Caveat = match.Unrepaired
 		case a.unclear:
 			c.Caveat = match.Branches
-		case slices.Contains(loose, p):
+		case a.loose:
 			c.Caveat = match.Loose
 		}
 		// What's left behind a repair is no less unclear if only a part of the software has it. The NVD can settle
@@ -194,6 +200,56 @@ var loose = []cpe.Product{{Vendor: "grafana", Name: "grafana"}, {Vendor: "forgej
 // the records asks for this, and what's older was often typed in as one text.
 func (s *Statement) structured() bool { return strings.EqualFold(s.DefaultStatus, "unaffected") }
 
+// joined makes one range of two if the second one goes on where the first one ends, with a repair of the same version. Grafana
+// writes "up to 11.6.14", and "from 11.6.14 before 11.6.14+security-04". Otherwise a server with that repair would be in the first one.
+func joined(list []span) []span {
+	more := func(a, b span) bool { // b is that second one
+		return !a.toOpen && a.to != "" && b.from == a.to && !b.fromOpen && b.toOpen && strings.HasPrefix(b.to, a.to+security)
+	}
+	var out []span
+	for _, a := range list {
+		if slices.ContainsFunc(list, func(first span) bool { return more(first, a) }) {
+			continue
+		}
+		if i := slices.IndexFunc(list, func(second span) bool { return more(a, second) }); i >= 0 {
+			a.to, a.toOpen = list[i].to, true
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// backed says which parts of the ranges are only the vendor's word. Whoever names the version that repaired it has looked at that
+// branch: all that Grafana says of such branches was right, and where the NVD didn't agree, that one was wrong. What's in older
+// branches, or only goes up to the newest version of its day, stays possible. said is what the vendor has written.
+func backed(p cpe.Product, list, said []span) []span {
+	at := func(s string) cpe.Version { return cpe.ParseVersion(p, s) }
+	var out []span
+	for _, a := range list {
+		if a.to == "" || a.unclear {
+			out = append(out, a) // that's a caveat of its own
+			continue
+		}
+		b := p.Branch(a.to)
+		repaired := b != "" && slices.ContainsFunc(said, func(o span) bool {
+			return o.toOpen && !o.whole && o.to != "" && p.Branch(o.to) == b && at(o.to).Compare(at(a.to)) >= 0
+		})
+		switch {
+		case !repaired || at(b).Compare(at(a.to)) >= 0:
+			a.loose = true
+			out = append(out, a)
+		case a.from != "" && at(a.from).Compare(at(b)) >= 0:
+			out = append(out, a)
+		default:
+			older, newer := a, a
+			older.to, older.toOpen, older.loose = b, true, true
+			newer.from, newer.fromOpen = b, false
+			out = append(out, older, newer)
+		}
+	}
+	return out
+}
+
 // lines takes ranges apart that others end in, or that cover several branches. Jenkins has two lines that
 // have nothing to do with each other: one with a new version each week, such as 2.441, and one that's
 // supported for longer, such as 2.426.2. BIND has versions for customers, such as 9.18.50-S1.
@@ -205,6 +261,8 @@ func lines(p cpe.Product, list []span) []span {
 		edition, special = "lts", func(version string) bool { return strings.Count(version, ".") > 1 }
 	case bind:
 		edition, special = "supported_preview", preview.MatchString
+	case cpe.ESXi:
+		return list // the build says which of its lines a range is about, and package match knows them
 	default:
 		return split(p, list, p.OneLine())
 	}
@@ -274,7 +332,12 @@ func split(p cpe.Product, list []span, oneLine bool) []span {
 		out = append(out, span{from: a.from, fromOpen: a.fromOpen, to: first, toOpen: true, edition: a.edition})
 		if a.to != "" { // without an end, it only says where all of it began
 			// The first version of the rest is the one that repaired the other. In one line, that's no repair of this.
-			out = append(out, span{from: first, fromOpen: !oneLine, to: a.to, toOpen: a.toOpen, unclear: true, edition: a.edition})
+			rest := span{from: first, fromOpen: !oneLine, to: a.to, toOpen: a.toOpen, unclear: true, edition: a.edition}
+			if oneLine {
+				out = append(out, rest)
+			} else {
+				out = append(out, outside(p, rest, list)...)
+			}
 		}
 	}
 	if oneLine {
@@ -305,6 +368,38 @@ func split(p cpe.Product, list []span, oneLine bool) []span {
 	return clear
 }
 
+// outside takes out of the rest of a range what comes after the repair of another branch. "Before 7.13.1.70, before 8.3.1.30 and before
+// 8.6.1.10" says that 7.13.1.80 and 8.3.1.40 have the repair. Of 616 such versions, the NVD says so for 586. In most of the others, it had
+// left out that the branch was repaired by itself.
+func outside(p cpe.Product, rest span, list []span) (out []span) {
+	at := func(s string) cpe.Version { return cpe.ParseVersion(p, s) }
+	own := p.Branch(rest.to)
+	var repairs []string
+	for _, b := range list {
+		if branch := p.Branch(b.to); b.toOpen && !b.whole && branch != "" && branch != own && at(b.to).Compare(at(rest.from)) >= 0 && at(b.to).Compare(at(rest.to)) < 0 {
+			repairs = append(repairs, b.to)
+		}
+	}
+	slices.SortFunc(repairs, func(a, b string) int { return at(a).Compare(at(b)) })
+	for _, fix := range repairs {
+		if at(fix).Compare(at(rest.from)) < 0 {
+			continue // a second one in the same branch
+		}
+		if at(fix).Compare(at(rest.from)) > 0 {
+			before := rest
+			before.to, before.toOpen = fix, true
+			out = append(out, before)
+		}
+		rest.from, rest.fromOpen = after(p.Branch(fix)), false
+	}
+	if at(rest.from).Compare(at(rest.to)) >= 0 {
+		return out // the later one was repaired with the first version of its branch
+	}
+	// If all that's left is in the branch of the repair, that's no less clear than any other.
+	rest.unclear = rest.fromOpen || own == "" || at(rest.from).Compare(at(own)) < 0
+	return append(out, rest)
+}
+
 func overlap(p cpe.Product, a, b span) bool {
 	ends := func(a, b span) bool { // a ends before b starts
 		if a.to == "" || b.from == "" {
@@ -326,6 +421,11 @@ var (
 	// limit is one end of a range in words of its own.
 	limit = regexp.MustCompile(`^(<=|>=|<|>|=)\s*(\S+)$`)
 
+	grafana = cpe.Product{Vendor: "grafana", Name: "grafana"}
+	// security is what Grafana puts behind the number of a version that it has repaired once more: "11.6.14+security-04".
+	security = "+security-"
+	secured  = regexp.MustCompile(`^[0-9.]{1,40}\+security-\d{1,3}$`)
+
 	powerStore = cpe.Product{Vendor: "dell", Name: "powerstoreos"}
 	// build is what Dell writes behind a version of PowerStore: "4.1.0.6-2771237". Each version has only one, and the NVD
 	// leaves it out. With it, a device that only says 4.1.0.6 would be older than its own version.
@@ -345,8 +445,19 @@ func plain(p cpe.Product, s string) (string, bool) {
 	if v, ok := cpe.ReadEXOS(s); ok && p == cpe.EXOS {
 		return s, len(s) <= maxLength && !v.Odd
 	}
+	if p == cpe.ESXi {
+		v, ok := cpe.ReadESXi(s)
+		return v.Text, ok && len(s) <= maxLength
+	}
 	if p == powerStore {
 		s = build.ReplaceAllString(s, "")
+	}
+	if p == grafana {
+		// Some of the records have a backslash in front of the plus sign.
+		s = strings.ReplaceAll(s, `\+`, "+")
+		if start, _, ok := strings.Cut(s, security); ok && secured.MatchString(s) {
+			return s, number.MatchString(start)
+		}
 	}
 	return s, len(s) <= maxLength && (number.MatchString(s) || p.HasBuild(s))
 }

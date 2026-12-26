@@ -154,6 +154,51 @@ func TestBackupKeepsTheNewest(t *testing.T) {
 	if got := entries(t, to); !slices.Equal(got, want) {
 		t.Errorf("what's left is %q, want %q", got, want)
 	}
+
+	// The way back from the last upgrade takes its backup, however old that is.
+	last := filepath.Join(to, "panoptes-20260103T000000Z.backup")
+	if err := os.WriteFile(filepath.Join(h.dir, ".previous"), []byte("from=0123\nbackup="+last+"\nup\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"panoptes-20260104T000000Z.backup", "panoptes-20260105T000000Z.backup"} {
+		if err := os.WriteFile(filepath.Join(to, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newest := h.backup(t, "--to", to, "--keep", "1")
+	got := entries(t, to)
+	for _, name := range []string{"holiday.backup", filepath.Base(last), filepath.Base(newest)} {
+		if !slices.Contains(got, name) {
+			t.Errorf("%s is gone, and there's %q", name, got)
+		}
+	}
+	for _, name := range []string{"panoptes-20260104T000000Z.backup", "panoptes-20260105T000000Z.backup"} {
+		if slices.Contains(got, name) {
+			t.Errorf("%s is still there", name)
+		}
+	}
+}
+
+// Whoever has the nightly backups go to another disk finds all of them there.
+func TestAllBackupsAreInOnePlace(t *testing.T) {
+	t.Parallel()
+	c, disk := newCheckout(t), t.TempDir()
+	if out, said, err := c.run(t, "setup.sh", "--backups", disk); err != nil {
+		t.Fatalf("%v\n%s%s", err, out, said)
+	}
+	if file := c.backup(t); filepath.Dir(file) != disk {
+		t.Errorf("one by hand is %s, want it in %s", file, disk)
+	}
+	if said, err := c.upgrade(t); err != nil {
+		t.Fatalf("%v\n%s", err, said)
+	}
+	if previous := read(t, c.dir, ".previous"); !strings.Contains(previous, "\nbackup="+disk+"/panoptes-") {
+		t.Errorf("the one from before the upgrade is another:\n%s", previous)
+	}
+	elsewhere := t.TempDir()
+	if file := c.backup(t, "--to", elsewhere); filepath.Dir(file) != elsewhere {
+		t.Errorf("--to %s puts it into %s", elsewhere, file)
+	}
 }
 
 // A share that isn't mounted leaves an empty directory, on the disk that the backup is meant to survive.
@@ -251,7 +296,7 @@ func TestRestoreOnANewHost(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(to.dir, "secrets", "db_url")); err != nil || info.Mode().Perm() != 0o444 {
 		t.Errorf("a secret's file is %v, %v", info, err)
 	}
-	if got := entries(t, to.dir); !slices.Equal(got, []string{".env", "secrets"}) {
+	if got := entries(t, to.dir); !slices.Equal(got, []string{".env", "backups", "secrets"}) {
 		t.Errorf("the directory has %q", got)
 	}
 	env := read(t, to.dir, ".env")
@@ -344,7 +389,7 @@ func TestRestoreTakesTheImagesOfItsSource(t *testing.T) {
 			t.Parallel()
 			from, to, c := installed(t), newHost(t), newCheckout(t)
 			env := filepath.Join(from.dir, ".env")
-			if err := os.WriteFile(env, []byte(strings.Replace(read(t, env), "COMPOSE_PROFILES='search'", "COMPOSE_PROFILES='search,worker'", 1)), 0o644); err != nil {
+			if err := os.WriteFile(env, []byte(strings.Replace(read(t, env), "COMPOSE_PROFILES='search,backup'", "COMPOSE_PROFILES='search,worker'", 1)), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			file, key := from.backup(t), keyOf(t, from)
@@ -469,7 +514,7 @@ func TestRestoreWithAWorker(t *testing.T) {
 	t.Parallel()
 	old := installed(t)
 	env := filepath.Join(old.dir, ".env")
-	if err := os.WriteFile(env, []byte(strings.Replace(read(t, env), "COMPOSE_PROFILES='search'", "COMPOSE_PROFILES='search,worker,screenshots'", 1)), 0o644); err != nil {
+	if err := os.WriteFile(env, []byte(strings.Replace(read(t, env), "COMPOSE_PROFILES='search,backup'", "COMPOSE_PROFILES='search,backup,worker,screenshots'", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	file, key := old.backup(t), filepath.Join(old.dir, "secrets", "backup_key")
@@ -488,7 +533,7 @@ func TestRestoreWithAWorker(t *testing.T) {
 		if !strings.Contains(said, "The worker needs new keys: Settings > Workers > Give it new keys.") {
 			t.Errorf("%s, and it doesn't say that the worker has to enroll again:\n%s", name, said)
 		}
-		if got := strings.Contains(said, "Not all of the rest has started (worker,screenshots)"); got != (broken != "") {
+		if got := strings.Contains(said, "Not all of the rest has started (backup,worker,screenshots)"); got != (broken != "") {
 			t.Errorf("%s, and it says:\n%s", name, said)
 		}
 	}
@@ -605,9 +650,9 @@ func TestRestoreInPlace(t *testing.T) {
 		t.Errorf("the database has %q", got)
 	}
 	// c1 has the role results, and c4 is enrollment: both use pictures. c2 and c5 are an eye and a worker
-	// on the same host, which carry on.
+	// on the same host, which carry on. c6 and c7 are the nightly backup.
 	log := read(t, h.fake, "log")
-	stop, rm, volume := strings.Index(log, "\nstop c1 c3 c4\n"), strings.Index(log, "\nrm c1 c3 c4\n"), strings.Index(log, "\nvolume rm ")
+	stop, rm, volume := strings.Index(log, "\nstop c1 c3 c4 c6 c7\n"), strings.Index(log, "\nrm c1 c3 c4 c6 c7\n"), strings.Index(log, "\nvolume rm ")
 	if stop < 0 || rm < stop || volume < rm {
 		t.Errorf("it didn't stop and remove just the central services before their volumes:\n%s", log)
 	}

@@ -60,7 +60,7 @@ func TestWhatExtremeSays(t *testing.T) {
 			if !ok {
 				continue
 			}
-			n, noticed := match.NoticeFor(id, m.CPE)
+			n, noticed := match.NoticeFor(id, m.CPE, r.Configurations)
 			if noticed && (m.Source != match.Vendor || n.By != "Extreme" || !strings.HasPrefix(n.Link, "https://")) || !noticed && m.Source != match.NVD {
 				t.Errorf("%s, %s: %s says so, and the notice is %+v", version, id, m.Source, n)
 			}
@@ -168,7 +168,7 @@ func TestWhatNoticesPutRight(t *testing.T) {
 			t.Errorf("%s for %s %s: %s, want %s", tt.cve, tt.product, tt.version, got, tt.want)
 			continue
 		}
-		if n, _ := match.NoticeFor(tt.cve, name); n.By != tt.by && ok {
+		if n, _ := match.NoticeFor(tt.cve, name, tt.nvd); n.By != tt.by && ok {
 			t.Errorf("%s for %s %s: %q says so, want %q", tt.cve, tt.product, tt.version, n.By, tt.by)
 		}
 	}
@@ -311,7 +311,7 @@ func TestANoticeIsForItsProduct(t *testing.T) {
 		"cpe:2.3:o:extremenetworks:exos:*:*:*:*:*:*:*:*":                      false,
 	} {
 		m, ok := match.New(match.Service{CPEs: []string{name}}).Consider("CVE-2023-43118", nil, nil)
-		if _, noticed := match.NoticeFor("CVE-2023-43118", name); ok != want || noticed != want {
+		if _, noticed := match.NoticeFor("CVE-2023-43118", name, nil); ok != want || noticed != want {
 			t.Errorf("%s: %t, %t, %+v; want %t", name, ok, noticed, m, want)
 		}
 	}
@@ -340,6 +340,14 @@ func TestNoticesAreRead(t *testing.T) {
 	for _, one := range []string{"1002", "1003"} {
 		if err := match.ParseNotices(several + "\n" + strings.Replace(good, "1001", one, 1)); err == nil {
 			t.Errorf("CVE-2023-%s is read twice about the same version", one)
+		}
+	}
+	if err := match.ParseNotices(good + " | swapped"); err != nil {
+		t.Errorf("one that ends by itself: %v", err)
+	}
+	for what, line := range map[string]string{"another mark": good + " | wrong", "an empty one": good + " | ", "a mark and more": good + " | swapped | swapped", "one that can't end": strings.Replace(good, "affected", "open", 1) + " | swapped"} {
+		if err := match.ParseNotices(line); err == nil {
+			t.Errorf("%s is read", what)
 		}
 	}
 	for _, change := range [][2]string{

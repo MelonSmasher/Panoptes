@@ -56,8 +56,14 @@ func titleOf(page string) (title string, ok bool) {
 		ok = title != ""
 		return false
 	})
+	if !ok && strings.Contains(page, esxiTitle) {
+		return "VMware ESXi", true
+	}
 	return title, ok
 }
+
+// esxiTitle is in the page of ESXi. A script writes the title there: document.write("<title>" + ID_EESX_Welcome + "</title>").
+const esxiTitle = `<title>" + ID_EESX_Welcome + "`
 
 // iconOf returns where a page says that its icon is.
 func iconOf(page string) (href string) {

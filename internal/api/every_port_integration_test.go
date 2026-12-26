@@ -104,6 +104,19 @@ func TestIntegrationEveryPort(t *testing.T) {
 		t.Errorf("with an old worker, the problem is %v", got)
 	}
 	f.exec(`SELECT note_worker_blocks(nkey, true) FROM worker_keys WHERE org_id = 'acme' AND worker_id = 'w-lan'`)
+	// Nothing has been scanned yet, and it says why: the computer has had its usual scan, and the NAS hasn't.
+	f.exec(`UPDATE devices SET first_seen = $1 WHERE device_id = 'nas'`, f.clock.now())
+	f.exec(`INSERT INTO device_block_state (org_id, device_id, address_space_id, scanned_at, first_scan_at, looked_at) VALUES ('acme', 'pc', 'lan', $1, $1, $1)`, f.clock.now())
+	f.exec(`UPDATE devices SET first_seen = $1 WHERE device_id = 'printer'`, f.clock.now().Add(-48*time.Hour))
+	f.exec(`INSERT INTO device_block_state (org_id, device_id, address_space_id, looked_at) VALUES ('acme', 'printer', 'lan', $1)`, f.clock.now())
+	if diff := cmp.Diff(&apiv1.EveryPortStandstill{WhyNot: "range_not_scanned", Because: named("nas", "192.0.2.11")}, get().GetStandstill(), protocmp.Transform()); diff != "" {
+		t.Errorf("why nothing has been scanned (-want +got):\n%s", diff)
+	}
+	f.exec(`UPDATE device_block_state SET looked_at = $1, last_block_at = $1 WHERE device_id = 'pc'`, f.clock.now())
+	if got := get().GetStandstill(); got != nil {
+		t.Errorf("after a part, it says why there's none: %v", got)
+	}
+	f.exec(`DELETE FROM device_block_state`)
 
 	// A range that's left out is a stop for the server and the workers, wherever it moves, until it's taken in again.
 	stops := func(want string) {

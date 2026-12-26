@@ -13,6 +13,7 @@ import { Pivot } from "../parts/Pivot";
 import { allOf, saidOf } from "../parts/said";
 import { Symbol } from "../parts/Symbol";
 import { KindOfDevice, Reasons } from "./KindOfDevice";
+import { batteryBackup } from "./single";
 import { Maker, PartBy, partsBy, probableMakers, registeredTo } from "./Maker";
 import { WorksAs } from "./WorksAs";
 
@@ -59,10 +60,10 @@ export function WhatItIs({ device }: { device: Device }) {
       )}
       <Row name="Type">
         <div className="facts__kind">
-          <Symbol type={device.kind.type} facts={device.facts} here label={lineOf({ type: device.kind.type, facts: device.facts })} />
+          <Symbol type={device.kind.type} facts={device.facts} here label={lineOf({ type: device.kind.type, facts: device.facts }, batteryBackup(device))} />
           <Logo of={device.facts} />
           <div>
-            <KindOfDevice kind={device.kind} chosen={device.edits.type !== ""} line={saidOf(device.facts).line} virtual={device.facts.virtual} />
+            <KindOfDevice kind={device.kind} chosen={device.edits.type !== ""} line={saidOf(device.facts).line} virtual={device.facts.virtual} known={batteryBackup(device)} />
           </div>
         </div>
       </Row>

@@ -287,15 +287,26 @@ func (r *reading) single(rows []oid.OID, with *scalars, columns ...*picked) (don
 	return len(rows)
 }
 
-// pause leaves the device alone for as long as it took for its last answer. It returns false if there's no reason to go on: somebody
-// can have turned all of this off meanwhile.
+// pause leaves the device alone for as long as it took for its last answer. It returns false if there's no reason to go on: it's too much
+// for the device, or somebody has turned all of this off meanwhile.
 func (r *reading) pause() bool {
 	s, began := r.session, time.Now()
+	wait := max(s.took, leastPause)
+	if t := s.strain; t != nil && t.gentle {
+		wait = max(wait, t.pause())
+	}
 	select {
-	case <-time.After(max(s.took, leastPause)):
+	case <-time.After(wait):
 	case <-r.ctx.Done():
 	}
-	s.waited += time.Since(began)
+	took := time.Since(began)
+	s.waited += took
+	if s.strain != nil {
+		s.strain.paused += took
+	}
+	if why := r.tooMuch(); why != nil && r.stopped == nil {
+		r.closed = why
+	}
 	if !s.health.on.Load() {
 		r.stopped = cmp.Or[error](r.stopped, errHealthOff)
 	}

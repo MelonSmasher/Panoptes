@@ -185,3 +185,45 @@ func TestCameraGivesUp(t *testing.T) {
 		t.Errorf("it has the pictures %q, and tried %q", got, tried)
 	}
 }
+
+// A page that only a name gets is opened by that name, and the browser gets no further with it than with the address.
+func TestCameraByName(t *testing.T) {
+	t.Parallel()
+	good := encoded(t, image.NewGray(image.Rect(0, 0, link.Width, link.Height)))
+	var asked []string
+	var where Reach
+	s := &Studio{log: slog.New(slog.DiscardHandler), shoot: func(_ context.Context, _ Dialer, r Reach, url string, _ time.Duration) ([]byte, error) {
+		asked, where = append(asked, url), r
+		if strings.Contains(url, ":81/") {
+			return nil, &link.NoPictureError{Problem: "no answer"}
+		}
+		return good, nil
+	}}
+	nowhere := dialFunc(func(context.Context, netip.AddrPort) (net.Conn, error) { return nil, errors.New("nowhere") })
+	job := &enrichv1.Job{JobId: "j"}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		job.Uploads = append(job.Uploads, &enrichv1.Upload{UploadId: id, Secret: id, MaxBytes: 1 << 20})
+	}
+	ip := netip.MustParseAddr("192.0.2.7")
+	c := s.For(job, nowhere, func(context.Context, string, []byte) error { return nil })
+	services := []*enrichv1.Service{web(80, "", 1), web(81, "", 2), {Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "ssl", Ssl: &enrichv1.Ssl{}}}
+	c.Take(t.Context(), ip, services)
+	named := web(443, "GitLab", 3)
+	named.Ssl, named.AskedAs = &enrichv1.Ssl{}, "gitlab.example.com"
+	services[2] = named
+	c.Take(t.Context(), ip, services)
+	if want := []string{"http://192.0.2.7:80/", "http://192.0.2.7:81/", "https://gitlab.example.com:443/"}; !slices.Equal(asked, want) {
+		t.Errorf("it opens %q, want %q", asked, want)
+	}
+	if named.GetScreenshot() == nil || services[0].GetScreenshot() == nil || services[1].GetScreenshot() != nil {
+		t.Errorf("there's %v", services)
+	}
+	if to, ok := where.address("gitlab.example.com", 443); !ok || to != netip.MustParseAddrPort("192.0.2.7:443") {
+		t.Errorf("the name leads to %v, %t", to, ok)
+	}
+	for _, host := range []string{"wiki.example.com", "example.com", "192.0.2.8"} {
+		if to, ok := where.address(host, 443); ok {
+			t.Errorf("%s leads to %v", host, to)
+		}
+	}
+}

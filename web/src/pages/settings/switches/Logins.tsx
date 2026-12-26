@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 import { CheckField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { usePanels } from "../../../parts/Panels";
@@ -12,7 +11,6 @@ import { Untrusted } from "../../../text/Untrusted";
 import { loginsQuery, partQuery, switchesQuery, useChange, useSettingsApi } from "../data/source";
 import { Changing } from "../logins/Changing";
 import type { Login, Logins, LoginSwitch, ShownAccess, SnmpCredentials } from "../data/types";
-import { singleDevicesShown } from "../single/shown";
 import { describe, longEnough, useCredentials } from "./Credentials";
 import { namesOf } from "./networks";
 
@@ -25,17 +23,7 @@ export function LoginList() {
   return (
     <Part
       title="Logins"
-      intro={
-        <>
-          Devices that share a login only need a new passphrase entered once.
-          {singleDevicesShown && (
-            <>
-              {" "}
-              Printers, battery backups and storage boxes have <Link to="/settings/snmp-logins">logins of their own</Link>.
-            </>
-          )}
-        </>
-      }
+      intro="Devices that share a login only need a new passphrase entered once."
       add={{ name: "Add a login", panel: (close) => <AddLogin close={close} /> }}
     >
       {logins.all.length > 0 && (

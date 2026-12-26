@@ -1,0 +1,102 @@
+# A backup every night. setup.sh turns it on with the profile "backup", unless something else on this host makes backups already.
+#
+# It does what backup.sh does by hand, with the same script: inside.sh has what's different in here. Its files are the same, and so
+# is restore.sh. None of these three has access to Docker, and none has more rights than whoever's files it reads.
+services:
+  backup:
+    # Postgres's own tools make the dump, so this is always the same image as in postgres.yaml.
+    image: &image postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    entrypoint: [bash, /panoptes/nightly.sh]
+    # Has the container made anew when one of the scripts has changed.
+    labels: {panoptes.files: 091015ab4c2b11b6000f6ecd57f02e662f3d0ad29fb50f8dd64da351714c8069}
+    profiles: [backup]
+    restart: unless-stopped
+    depends_on:
+      backup-program: {condition: service_completed_successfully}
+      backup-keys: {condition: service_started}
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+    hostname: backup
+    networks: [data]
+    # Whoever has installed this. The settings and secrets are for them alone, and the backups will be theirs.
+    user: ${PANOPTES_BACKUP_USER:-65532:65532}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 128
+    environment:
+      HOME: /tmp
+      PANOPTES_INSIDE: /
+      PANOPTES_BACKUP_AT: ${PANOPTES_BACKUP_AT:-02:30}
+      PANOPTES_BACKUP_KEEP: ${PANOPTES_BACKUP_KEEP:-14}
+      PANOPTES_BACKUP_DIR: ${PANOPTES_BACKUP_DIR:-/backups}
+      PANOPTES_SECRETS_DIR: ${PANOPTES_SECRETS_DIR:?run setup.sh first}
+      TZ: ${PANOPTES_TIMEZONE:-UTC}
+    tmpfs: [/tmp]
+    volumes:
+      - ./nightly.sh:/panoptes/nightly.sh:ro
+      - ./backup.sh:/panoptes/backup.sh:ro
+      - ./common.sh:/panoptes/common.sh:ro
+      - ./inside.sh:/panoptes/inside.sh:ro
+      - backup-program:/program:ro
+      - backup-keys:/keys:ro
+      # Where the settings and secrets are, under the name that they have on the host. The first backup makes its key in secrets/.
+      - {type: bind, source: "${PANOPTES_SECRETS_DIR:?run setup.sh first}/..", target: "${PANOPTES_SECRETS_DIR:?run setup.sh first}/..", read_only: true}
+      - {type: bind, source: "${PANOPTES_SECRETS_DIR:?run setup.sh first}", target: "${PANOPTES_SECRETS_DIR:?run setup.sh first}"}
+      - {type: bind, source: "${PANOPTES_BACKUP_DIR:-./backups}", target: "${PANOPTES_BACKUP_DIR:-/backups}", bind: {create_host_path: true}}
+    # Whatever it's at, a backup that isn't finished is no backup.
+    stop_grace_period: 1s
+
+  # Only the user of nats-auth may read the keys of the message bus. So this one does, and hands them over in a pipe each time that
+  # somebody reads from it. They're never written anywhere.
+  backup-keys:
+    image: *image
+    entrypoint:
+      - bash
+      - -c
+      - rm -f /keys/bus && mkfifo -m 0644 /keys/bus && while :; do tar -C /nats-auth --numeric-owner -cf /keys/bus . || sleep 1; done
+    profiles: [backup]
+    restart: unless-stopped
+    depends_on:
+      nats-auth: {condition: service_healthy}
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    volumes:
+      - nats-auth:/nats-auth:ro
+      - backup-keys:/keys
+    stop_grace_period: 1s
+
+  # Puts Panoptes' own program where the backup can use it to encrypt.
+  backup-program:
+    image: ${PANOPTES_REGISTRY:-ghcr.io/melonsmasher}/panoptes:${PANOPTES_VERSION:-dev}
+    command: [copy-program, /var/lib/panoptes/app]
+    profiles: [backup]
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: local}
+    # As much as backup.sh gives it on the host. It takes some just to start.
+    environment: {GOMEMLIMIT: 200MiB}
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    volumes: ["backup-program:/var/lib/panoptes"]
+
+volumes:
+  backup-program:
+  # In memory, for the pipe alone.
+  backup-keys:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=64k,uid=65532,gid=65532,mode=0755,nosuid,nodev,noexec"}
+  nats-auth:

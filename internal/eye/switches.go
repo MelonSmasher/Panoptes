@@ -40,6 +40,7 @@ type switches interface {
 	Apply(snmp.Config) error
 	Stop()
 	PollNow(device string, methods ...envelopev1.Method) (started, already int, err error)
+	PollAll(methods ...envelopev1.Method) (started, already int)
 	AfterSweep(snmp.Sweep)
 	AfterSweepNear(s snmp.Sweep, devices []string)
 	Health() []snmp.DeviceHealth
@@ -319,6 +320,9 @@ func methodState(m snmp.MethodHealth) (eyev1.CollectorState, string) {
 		}
 	}
 	state := stateOK
+	if m.Less != "" {
+		return stateWarning, m.Less + "." // it's all that matters, and nobody has to do anything
+	}
 	switch {
 	case !m.Finished.IsZero() && !m.Complete:
 		state = stateError
@@ -387,8 +391,11 @@ func (s *service) pollNow(c *eyev1.CollectNow, everywhere bool) (started, alread
 	if len(methods) == 0 && len(c.GetMethods()) > 0 {
 		return 0, 0 // it's about other methods
 	}
+	if everywhere {
+		return s.switches.PollAll(methods...)
+	}
 	for _, d := range s.switches.Health() {
-		if d.Excluded || !everywhere && !slices.Contains(c.GetInfrastructureDeviceIds(), d.Device) {
+		if d.Excluded || !slices.Contains(c.GetInfrastructureDeviceIds(), d.Device) {
 			continue
 		}
 		// The only errors are for a device that's gone since, and for methods that aren't SNMP's.

@@ -170,6 +170,33 @@ describe("a device that's plugged in", () => {
     expect((await section("Connected through")).textContent).toContain("Devices in this VLAN sign in to Lab");
     cleanup();
 
+    // A switch that has it only somewhere behind a port says less than the access point that it signed in through.
+    const { at } = place!;
+    for (const there of [{ at: { ...at, somewhereBehind: true } }, { at: { ...at, somewhereBehind: true, crowded: true } }, { several: true }] as Partial<Location>[]) {
+      // How the port runs and what's written on it is only there for whoever is plugged in there.
+      const only: Partial<Location> = { behind: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, power: undefined, ...there };
+      show("", {}, [only]);
+      const through = await section("Connected through");
+      expect(within(through).getByRole("link", { name: "ap-hall" }).getAttribute("href")).toBe("/device/ap");
+      expect(through.textContent).toMatch(/ap-hallSomewhere behind sw-office Gi1\/0\/2, since [^.]+$/); // nothing is left open
+      expect((await section("On the Wi-Fi")).textContent).toMatch(/last signed in 20 minutes ago\.$/);
+      cleanup();
+      show("/network", {}, [only]);
+      expect((await section("Where it's connected")).textContent).toMatch(/Connected through ap-hall, somewhere behind port Gi1\/0\/2 of sw-office, with/);
+      cleanup();
+
+      // Unless that was before, was in another VLAN or on another card, or whoever asked speaks for several or isn't known.
+      const { askedBy } = own;
+      for (const [own, more] of [[{ still: false }, {}], [{ vlan: 10 }, {}], [{}, { mac: "02:00:5e:00:53:77" }], [{ askedBy: { ...askedBy, accessPoint: false } }, {}], [{ askedBy: { ...askedBy, device: undefined } }, {}]] as [Partial<OwnWifi>, Partial<Location>][]) {
+        show("", own, [{ ...only, ...more }]);
+        expect(within(await section("Connected somewhere behind")).queryByText("ap-hall")).toBeNull();
+        cleanup();
+      }
+      show("", {}, [{ ...only, current: false }]);
+      expect(within(await section("Last connected somewhere behind")).queryByText("ap-hall")).toBeNull();
+      cleanup();
+    }
+
     // No switch knows it, and nobody knows who asked, except by name.
     show("", { vlan: undefined, vlanName: "", askedBy: { name: "radius-7", address: "192.0.2.77", accessPoint: false } }, []);
     expect((await section("On the Wi-Fi")).textContent).toMatch(/last signed in 20 minutes ago through radius-7\.$/);

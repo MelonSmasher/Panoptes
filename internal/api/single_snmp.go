@@ -393,6 +393,7 @@ func checkSingleTarget(t *apiv1.SingleSnmpTarget) (checkedSingleTarget, error) {
 
 type singleCheckResult struct {
 	eyeCurveKey        string
+	eyeName            string
 	login              *access
 	onlyMAC            []byte
 	pinnedEng          []byte
@@ -410,9 +411,11 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 	if err != nil {
 		return res, err
 	}
-	if _, ok := p.eyes[t.eyeID]; !ok {
+	eye, ok := p.eyes[t.eyeID]
+	if !ok {
 		return res, errNoSuchEye
 	}
+	res.eyeName = eye.Name
 	// Resolve address space from eye's site if not provided.
 	if t.space == "" {
 		var siteID string
@@ -434,7 +437,7 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 	err = tx.QueryRow(ctx, `SELECT k.curve_key, coalesce(k.approved, false) FROM eye_keys k
 		WHERE k.org_id = $1 AND k.eye_id = $2 AND k.revoked_at IS NULL`, orgID, t.eyeID).Scan(&res.eyeCurveKey, &approved)
 	if errors.Is(err, pgx.ErrNoRows) || !approved || !enroll.ValidCurveKey(res.eyeCurveKey) {
-		return res, refuse(connect.CodeFailedPrecondition, "that eye does not have an approved, active key")
+		return res, refuse(connect.CodeFailedPrecondition, "the eye %s isn't let in", res.eyeName)
 	}
 	if err != nil {
 		return res, fmt.Errorf("checking eye key: %w", err)
@@ -448,7 +451,7 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 		hb := &eyev1.Heartbeat{}
 		if proto.Unmarshal(hbRaw, hb) == nil {
 			if !hb.GetSingleDevices() {
-				return res, refuse(connect.CodeFailedPrecondition, "that eye is too old to read individual devices; upgrade it first")
+				return res, refuse(connect.CodeFailedPrecondition, "the eye %s is too old to read this device", res.eyeName)
 			}
 			res.knowsSingleDevices = true
 		}
@@ -477,13 +480,13 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 			AND b.address_space_id = $3 AND b.ip = $4 AND b.closed_at IS NULL AND NOT b.contested`,
 		orgID, t.deviceID, t.space, t.ip).Scan(&mac)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return res, refuse(connect.CodeFailedPrecondition, "the device does not have an active, uncontested binding at %s", t.ip)
+		return res, refuse(connect.CodeFailedPrecondition, "it isn't at %s now, or another device uses that address too", t.ip)
 	}
 	if err != nil {
 		return res, fmt.Errorf("checking device binding: %w", err)
 	}
 	if res.login.version != "v3" && mac == nil {
-		return res, refuse(connect.CodeFailedPrecondition, "SNMPv2c requires a known MAC address for this device")
+		return res, refuse(connect.CodeFailedPrecondition, "nobody has seen its MAC address yet, and SNMPv2c needs that")
 	}
 
 	// Mutual exclusion with infrastructure switches by device, aliases, IP, and infrastructure_addresses.
@@ -492,7 +495,7 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 		return res, fmt.Errorf("checking switch conflict: %w", err)
 	}
 	if switchConflict {
-		return res, refuse(connect.CodeFailedPrecondition, "this device or address is already configured as a network switch or router")
+		return res, refuse(connect.CodeFailedPrecondition, "this device is among the network gear")
 	}
 
 	// Evaluate mayuse.May.
@@ -538,10 +541,10 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 		asked.TookV3 = true
 	}
 	if why := mayuse.May(asked); why != mayuse.Yes {
-		return res, refuse(connect.CodeFailedPrecondition, "that login cannot be used here: %s", why.Because(mayuse.About{Single: true}))
+		return res, refuse(connect.CodeFailedPrecondition, "the login isn't sent: %s", why.Because(mayuse.About{Single: true}))
 	}
 	if res.login.version != "v3" {
-		res.warnings = append(res.warnings, "SNMPv2c sends the community string in clear text, so whoever can listen in gets it.")
+		res.warnings = append(res.warnings, "SNMPv2c isn't encrypted, so anybody who can listen in gets the community string.")
 		if attachedIPv4 {
 			if res.onlyMAC, err = parseMAC(*mac); err != nil { // without one, it was refused above
 				return res, fmt.Errorf("reading the MAC address of device %s: %w", t.deviceID, err)
@@ -668,7 +671,7 @@ func (s infrastructureService) TestSingleSnmp(ctx context.Context, req *connect.
 			return refuse(connect.CodeUnavailable, "the message bus isn't available right now")
 		}
 		if !check.knowsSingleDevices {
-			return refuse(connect.CodeFailedPrecondition, "that eye hasn't reported support for individual devices yet; wait until it is online or upgrade it first")
+			return refuse(connect.CodeFailedPrecondition, "nobody has heard from the eye %s yet", check.eyeName)
 		}
 		// From here on, the login is on its way.
 		return s.record(ctx, tx, logged{"single_snmp.tested", t.deviceID, t.ip.String(), facts{
@@ -709,13 +712,13 @@ func (s infrastructureService) TestSingleSnmp(ctx context.Context, req *connect.
 		},
 	})
 	if errors.Is(err, bus.ErrNoAnswer) {
-		return nil, refuse(connect.CodeUnavailable, "the eye didn't answer; check that it is online")
+		return nil, refuse(connect.CodeUnavailable, "the eye %s doesn't answer", check.eyeName)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("sending single-device test to eye: %w", err)
 	}
 	if reply.GetOutcome() == eyev1.CommandOutcome_COMMAND_OUTCOME_UNKNOWN_COMMAND {
-		return nil, refuse(connect.CodeFailedPrecondition, "that eye is too old to run single-device tests; upgrade it first")
+		return nil, refuse(connect.CodeFailedPrecondition, "the eye %s is too old to read this device", check.eyeName)
 	}
 	if reply.GetOutcome() != eyev1.CommandOutcome_COMMAND_OUTCOME_ACCEPTED {
 		return nil, refuse(connect.CodeFailedPrecondition, "%s", or(cut(reply.GetMessage()), "the eye couldn't run the test"))
@@ -723,7 +726,7 @@ func (s infrastructureService) TestSingleSnmp(ctx context.Context, req *connect.
 
 	res := reply.GetSingleDeviceTest()
 	if res == nil {
-		return nil, refuse(connect.CodeFailedPrecondition, "the eye didn't return a test result; its program may be too old")
+		return nil, refuse(connect.CodeFailedPrecondition, "the eye %s is too old to read this device", check.eyeName)
 	}
 	isV3 := check.login.version == "v3"
 	if err := validateSingleTestReply(t.kind, isV3, check.pinnedEng, res); err != nil {
@@ -739,7 +742,7 @@ func (s infrastructureService) TestSingleSnmp(ctx context.Context, req *connect.
 	resp.Ok = true
 	readings, err := single.Preview(t.kind, res.GetGroups(), s.now())
 	if err != nil {
-		return nil, refuse(connect.CodeFailedPrecondition, "the eye's answer can't be shown; upgrade the eye")
+		return nil, refuse(connect.CodeFailedPrecondition, "the eye %s is too old to read this device", check.eyeName)
 	}
 	resp.Readings = readingsOut(readings)
 	return connect.NewResponse(resp), nil

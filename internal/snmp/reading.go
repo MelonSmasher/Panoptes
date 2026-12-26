@@ -67,6 +67,7 @@ type reading struct {
 	session *session
 	place   place // that the run is about
 	started time.Time
+	waited  time.Duration // what the session had waited by then, for other places
 
 	stopped        error                       // why nothing more is read from the device
 	closed         error                       // why nothing more is read from the place
@@ -79,6 +80,7 @@ type reading struct {
 	peeks          bool                        // whether to find out if a column ended where it can't be read on
 	extremeVlanIDs map[uint32]uint32           // extremeVlanIfIndex -> vlanID, cached from extremeVLANs for stp
 	few            uint32                      // if it's set, how many rows to ask for at once, with a pause before each question
+	rushed         bool                        // whether it has so little time that there's none for pauses, or for looking at the CPU
 	// unsettled is whether it isn't known what to read. Then nothing is. withheld is whether what was read isn't told to anybody
 	// yet, because it's looked at once more first.
 	unsettled, withheld bool
@@ -221,9 +223,13 @@ func (r *reading) walk(t table, column uint32, timed bool) ([]cell, bool) {
 	// rows as there are interfaces, and not for what comes after them.
 	exactly := r.expect > 0 && t.name == ifXTable.name && !r.session.limits.exos.mayAsk(entPhysicalTree)
 	r.session.most, r.session.column = few, key(under)
-	defer func() { r.session.most, r.session.column = 0, "" }()
+	defer func() { r.session.most, r.session.ahead, r.session.column = 0, 0, "" }()
 	for at := under; ; {
 		if r.over() {
+			r.missed()
+			return cells, false
+		}
+		if !r.goesOn() {
 			return cells, false
 		}
 		if exactly {
@@ -235,6 +241,7 @@ func (r *reading) walk(t table, column uint32, timed bool) ([]cell, bool) {
 		if r.few > 0 && !r.pause() {
 			return cells, false
 		}
+		r.session.ahead = uint32(max(r.expect-len(cells), 0)) //nolint:gosec // it isn't negative
 		vars, err := r.session.after(r.ctx, at)
 		if err == nil && len(vars) == 0 {
 			err = garbage()
@@ -385,7 +392,34 @@ func (r *reading) failed(t table, err error) {
 }
 
 // over is whether there's no point in reading on.
-func (r *reading) over() bool { return r.stopped != nil || r.closed != nil }
+func (r *reading) over() bool {
+	return r.stopped != nil || r.closed != nil || r.session != nil && r.session.strain != nil && r.session.strain.cut != nil
+}
+
+// goesOn leaves the device alone for a moment if it's asked gently, and returns false if it's too much for it.
+func (r *reading) goesOn() bool {
+	if r.rushed {
+		return true
+	}
+	if why := r.tooMuch(); why != nil {
+		if r.stopped == nil {
+			r.closed = why
+		}
+		return false
+	}
+	if r.few == 0 { // or else there's a pause before each question already
+		r.ease()
+	}
+	return true
+}
+
+// missed notes that something isn't asked for because the run was cut off before that, in something that it's fine without. Without this
+// one, it isn't whole.
+func (r *reading) missed() {
+	if r.stopped == nil && r.closed == nil {
+		r.closed = r.session.strain.cut
+	}
+}
 
 // scalars reads single values. The ones that the device doesn't have are missing, and so are those that it has answered something else for.
 func (r *reading) scalars(t table, names ...oid.OID) []value {
@@ -394,6 +428,7 @@ func (r *reading) scalars(t table, names ...oid.OID) []value {
 		out[i] = noValue
 	}
 	if r.over() {
+		r.missed()
 		return out
 	}
 	vars, err := r.session.get(r.ctx, names...)
@@ -530,7 +565,7 @@ func (s *session) read(ctx context.Context, m envelopev1.Method, p profile, at p
 func (s *session) reading(ctx context.Context, at place) *reading {
 	s.enter(at)
 	s.repeated, s.engine = 0, nil
-	return &reading{ctx: ctx, session: s, place: at, started: time.Now()}
+	return &reading{ctx: ctx, session: s, place: at, started: time.Now(), waited: s.waited}
 }
 
 // errRestarted means that a device has started anew, and that its interfaces have to be read before
@@ -611,7 +646,7 @@ func (s *session) collect(ctx context.Context, m envelopev1.Method, p profile, r
 			failed := &envelopev1.SnapshotChunk{Header: header(s.device, m, place{}, started, all, false), ChunkCount: 1}
 			emptyRows(failed, m)
 			report(failed)
-			if r.stopped != nil || s.budget.over() || r.unsettled {
+			if r.stopped != nil || s.budget.over() || r.unsettled || s.strain != nil && s.strain.cut != nil {
 				return r.stopped
 			}
 		}
@@ -666,6 +701,8 @@ func (s *session) collect(ctx context.Context, m envelopev1.Method, p profile, r
 			return r.stopped
 		case s.budget.over():
 			return nil // the device is fine, and so may its other methods be
+		case s.strain != nil && s.strain.cut != nil:
+			return nil // it answers, but it's enough for now
 		case r.closed == nil && turns:
 		case r.closed == nil:
 			closed = 0

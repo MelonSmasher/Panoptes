@@ -66,7 +66,8 @@ var greeters = []greeter{
 	{"rsync", re(`\A@RSYNCD: ([\d.]+)`), []software{sw(`@RSYNCD`, "rsync", "", "", "")}},
 	{"pop3", re(`\A\+OK\b`), mailServers},
 	{"imap", re(`\A\* (OK|PREAUTH|BYE)\b`), mailServers},
-	// Both start with 220, so look for their names first.
+	// These start with 220, so look for their names first.
+	{"vmware-auth", re(`\A220 VMware Authentication Daemon`), nil},
 	{"ftp", re(`\A220[ -][^\n]*ftp`), ftpServers},
 	{"smtp", re(`\A220[ -][^\n]*(SMTP|LMTP|Postfix|Exim|Sendmail|Dovecot|mail)`), mailServers},
 	{"ftp", re(`\A(220|421|530)[ -]`), ftpServers},

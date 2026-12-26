@@ -11,7 +11,7 @@ import { portsQuery } from "../data/queries";
 import type { Device, Service } from "../data/types";
 import { Ago, shortTime } from "../parts/Ago";
 import { excerpt } from "../parts/excerpt";
-import { howSure, isSure, Point, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
+import { howSure, isSure, Point, pointOf, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
 import { Pivot } from "../parts/Pivot";
 import { Runs } from "../parts/ports";
 import { isHere } from "../parts/presence";
@@ -96,6 +96,7 @@ function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
   const { data } = useQuery({ ...portsQuery(useSearchApi(), first!.at.device.id), retry: false });
   const { at, vlan, vlanName, from, current, behind, several, onAccessPoint, bitsPerSecond, duplex, written } = first!;
   const sure = howSure(first!, own);
+  const point = pointOf(first!, own);
   const socket = (
     <>
       <Link to={`/device/${encodeURIComponent(at.device.id)}/network`}>
@@ -105,19 +106,19 @@ function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
     </>
   );
   const somewhere = several || at.somewhereBehind;
-  const how = onAccessPoint ? "connected to" : behind ? "connected through" : somewhere ? "connected somewhere behind" : "plugged in at";
+  const how = onAccessPoint ? "connected to" : point ? "connected through" : somewhere ? "connected somewhere behind" : "plugged in at";
   return (
     <section aria-labelledby="plugged">
       <h2 id="plugged">{current ? capital(how) : `Last ${how}`}</h2>
       {data && !onAccessPoint && <Face front={frontOf(data.ports, at.port)} chosen={at.port} size="large" />}
-      <p className="overview__at">{behind ? <Point of={behind.device} /> : socket}</p>
+      <p className="overview__at">{point ? <Point of={point} /> : socket}</p>
       {written && (
         <p>
           <Pivot filter="port.description" value={written} />
         </p>
       )}
       <p className="quiet">
-        {behind && <>On {socket}, </>}
+        {point && <>{behind ? "On" : "Somewhere behind"} {socket}, </>}
         {vlan !== undefined && !isSure(first!, own) && (
           <>
             VLAN <Pivot filter="vlan" value={String(vlan)} />

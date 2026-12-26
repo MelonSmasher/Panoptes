@@ -1,4 +1,5 @@
-import { tokenize, type Token } from "./tokens";
+import { typeCalled } from "../parts/names";
+import { tokenize, unquote, type Token } from "./tokens";
 
 /**
  * Writes a value as a query needs it. query.Field.With does the same on the server. A query is one
@@ -14,6 +15,16 @@ export function termFor(filter: string, value: string): string {
   return `${filter}:${writeValue(value)}`;
 }
 
+/** The names of the filter for types. */
+const forTypes = /^(?:device\.type|device|type)$/;
+
+/** The filter that a name in a query is for, and a value in it, as the server reads them: people type "camera" for a webcam. */
+const filterOf = (name = ""): string => (forTypes.test(name) ? "device.type" : name);
+const asRead = (filter: string, written: string): string => {
+  const type = filter === "device.type" && typeCalled(unquote(written));
+  return (type ? writeValue(type) : written).toLowerCase();
+};
+
 /** Limits a query further. OR binds tighter than a space, so this works on any query. */
 export function addTerm(query: string, term: string): string {
   return query.trim() ? `${query.trim()} ${term}` : term;
@@ -26,8 +37,8 @@ export function addTerm(query: string, term: string): string {
 export function narrow(query: string, filter: string, value: string): string {
   const term = termFor(filter, value);
   for (const { tokens, start, end } of requiredTerms(query)) {
-    const values = tokens.filter((t) => t.kind === "value").map((t) => query.slice(t.start, t.end).toLowerCase());
-    const list = tokens[0]!.kind === "name" && tokens[0]!.filter === filter && tokens.every((t) => t.kind !== "comparison");
+    const values = tokens.filter((t) => t.kind === "value").map((t) => asRead(filter, query.slice(t.start, t.end)));
+    const list = tokens[0]!.kind === "name" && filterOf(tokens[0]!.filter) === filter && tokens.every((t) => t.kind !== "comparison");
     if (list && values.length > 1 && values.includes(writeValue(value).toLowerCase())) {
       return query.slice(0, start) + term + query.slice(end);
     }
@@ -37,7 +48,11 @@ export function narrow(query: string, filter: string, value: string): string {
 
 /** Whether a query already says that devices have to match a term. */
 export function hasTerm(query: string, term: string): boolean {
-  return requiredTerms(query).some(({ start, end }) => query.slice(start, end).toLowerCase() === term.toLowerCase());
+  return requiredTerms(query).some(({ tokens: [name, value, ...more], start, end }) => {
+    const type = name!.kind === "name" && filterOf(name!.filter) === "device.type" && value?.kind === "value" && more.length === 0;
+    const written = type ? `device.type:${asRead("device.type", query.slice(value!.start, value!.end))}` : query.slice(start, end).toLowerCase();
+    return written === term.toLowerCase();
+  });
 }
 
 interface WrittenTerm {

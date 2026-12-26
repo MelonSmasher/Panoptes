@@ -1,11 +1,11 @@
-import { useContext, type ReactNode } from "react";
+import { Fragment, useContext, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { Service } from "../data/types";
 import { elsewhere } from "../parts/affected";
 import { isExpiring, expiry } from "../parts/expiry";
 import { LeadsTo, NarrowsQuery, Pivot } from "../parts/Pivot";
 import { protocolName, usuallyAt } from "../parts/protocols";
-import { As } from "../parts/ServiceHead";
+import { askedAs, Names } from "../parts/ServiceHead";
 import { narrow } from "../query/build";
 
 /** Why a port is red, for those who can't see it. The device's flag says it in words. */
@@ -29,13 +29,18 @@ export const isBad = (service: Service): boolean => service.noLogin || service.c
 /** What a device calls itself when it announces a service. */
 export const nameIn = (service: Service) => service.fields.find((f) => f.filter === "mdns.name" || f.filter === "netbios.name");
 
-/** What there is to say about a service besides its name. Nothing for one that only answered. */
-export function about(service: Service): ReactNode[] {
+/**
+ * What there is to say about a service besides its name. Nothing for one that only answered. Next to a device that's called a
+ * reverse proxy already, a site with a name and a title needs no word about that.
+ */
+export function about(service: Service, besideProxy = false): ReactNode[] {
   const { page, certificate, noLogin, product, protocol } = service;
   const name = nameIn(service);
+  const sites = askedAs(service);
   return [
     noLogin && "Answers without a password",
-    service.passedOn && "Passed on by this proxy",
+    sites.length > 0 && <Fragment key="as">As <Names of={sites} /></Fragment>,
+    service.passedOn && !(besideProxy && sites.length > 0 && page?.title) && "Passed on by this proxy",
     page?.title && <Pivot key="title" filter="http.title" value={page.title} />,
     !page?.title && product && protocol && protocol !== "http" && protocolName(protocol) !== product && <Pivot key="protocol" filter="protocol" value={protocol} label={protocolName(protocol)} />,
     name && <Pivot key="name" filter={name.filter} value={name.value} />,
@@ -56,9 +61,8 @@ export function ServiceName({ service }: { service: Service }) {
             <Pivot filter="version" value={version} />
           </>
         )}
-        <As service={service} />
       </>
     );
   }
-  return protocol ? <><Pivot filter="protocol" value={protocol} label={protocolName(protocol)} /><As service={service} /></> : <span className="quiet">{usuallyAt(service) ? `Usually ${usuallyAt(service)}` : "Unknown"}</span>;
+  return protocol ? <Pivot filter="protocol" value={protocol} label={protocolName(protocol)} /> : <span className="quiet">{usuallyAt(service) ? `Usually ${usuallyAt(service)}` : "Unknown"}</span>;
 }

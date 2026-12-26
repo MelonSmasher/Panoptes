@@ -177,6 +177,12 @@ func describeEveryPort(resp *apiv1.GetEveryPortResponse, now *scanning.EveryPort
 	for _, r := range now.Ranges {
 		resp.Ranges = append(resp.Ranges, describeRangeOfPorts(r))
 	}
+	if s := now.Standstill; s != nil {
+		resp.Standstill = &apiv1.EveryPortStandstill{WhyNot: string(s.Why), LastPartAt: timestamp(&s.Last), NextAt: timestamp(&s.Next)}
+		if s.Because.ID != "" {
+			resp.Standstill.Because = &apiv1.Named{Id: s.Because.ID, Name: s.Because.Name}
+		}
+	}
 	leftOut := func(l scanning.LeftOut) *apiv1.EveryPortLeftOut {
 		out := &apiv1.EveryPortLeftOut{Total: asCount(l.Total)}
 		for _, d := range l.First {

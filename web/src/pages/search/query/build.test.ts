@@ -53,6 +53,13 @@ describe("hasTerm", () => {
     ["port:22 OR port:80 port:443", "port:443", true],
     ["(port:22 x) y", "port:22", false],
     ["(a b) port:22", "port:22", true],
+    // A type goes by many words, and so does its filter.
+    ["port:22 type:cameras", "device.type:webcam", true],
+    ['DEVICE:"Access Point"', "device.type:WAP", true],
+    ['type:"desk phone"', 'device.type:"VoIP phone"', true],
+    ["type:camera,printer", "device.type:webcam", false],
+    ["-type:camera", "device.type:webcam", false],
+    ["tag:camera", "tag:webcam", false],
   ])("%s has %s: %s", (query, term, want) => {
     expect(hasTerm(query, term)).toBe(want);
   });
@@ -63,6 +70,7 @@ describe("narrow", () => {
     ["adds a term", "ssh", "port", "22", "ssh port:22"],
     ["takes the place of a list that has the value", "a port:22,445 b", "port", "445", "a port:445 b"],
     ["finds the value in quotes too", 'vendor:"Acme, Inc.",other', "vendor", "Acme, Inc.", 'vendor:"Acme, Inc."'],
+    ["finds a type by any word for it", 'x type:"IP camera",printers', "device.type", "webcam", "x device.type:webcam"],
     ["keeps a list without the value", "port:22,445", "port", "80", "port:22,445 port:80"],
     ["keeps an excluded list", "-port:22,445", "port", "22", "-port:22,445 port:22"],
     ["keeps a list that is only one way to match", "port:22,445 OR x", "port", "22", "port:22,445 OR x port:22"],

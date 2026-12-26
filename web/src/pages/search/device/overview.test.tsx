@@ -86,8 +86,8 @@ test("what's wrong comes with what to do about it, the worst first", () => {
   // Somebody has minutes for that, so it's first. An old reading says nothing about now.
   const power = { kind: "ups", object: "upsOutputSource", sequence: 2n, onBattery: true, label: "Power", value: "On battery", at: new Date(), stale: false, other: false };
   const left = { ...power, object: "upsEstimatedMinutesRemaining", onBattery: false, label: "Time left", value: "About 34 min" };
-  expect(wrongWith({ ...bench, readings: [power, left] }, vulnerabilities)[0]).toMatchObject({ what: "It runs on battery", then: "About 34 min left. Look at the power that it's plugged into.", to: "/device/dev_0e" });
-  expect(wrongWith({ ...bench, services: [], bindings: [], readings: [power, { ...left, sequence: 1n }] })[0]!.then).toBe("Look at the power that it's plugged into.");
+  expect(wrongWith({ ...bench, readings: [power, left] }, vulnerabilities)[0]).toMatchObject({ what: "It runs on battery", then: "About 34 min left.", to: "/device/dev_0e" });
+  expect(wrongWith({ ...bench, services: [], bindings: [], readings: [power, { ...left, sequence: 1n }] })[0]!.then).toBe("");
   expect(wrongWith({ ...bench, services: [], bindings: [], readings: [{ ...power, stale: true }, left] })).toEqual([]);
 
   // Who shares its addresses is known, and if it's several of them, what that can be.

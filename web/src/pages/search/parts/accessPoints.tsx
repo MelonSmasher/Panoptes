@@ -25,13 +25,20 @@ const namesOf = (points: Named[]): string => {
 /** Whether this is where a device is on a Wi-Fi, by its own sign-in. Then nothing is left to guess. An older place, or another card's, isn't. */
 export const isSure = (location: Location, own?: OwnWifi): own is OwnWifi => !!own?.still && location.current && own.mac === location.mac && own.vlan === location.vlan;
 
+/** The access point that a device is connected through. If a switch only has it somewhere behind a port, its own sign-in can say which one. */
+export function pointOf(location: Location, own?: OwnWifi): Named | undefined {
+  if (location.behind) return location.behind.device;
+  const somewhere = !location.onAccessPoint && (location.several || location.at.somewhereBehind);
+  return somewhere && isSure(location, own) && own.askedBy.accessPoint ? own.askedBy.device : undefined;
+}
+
 /**
  * How far it's known that a device is on Wi-Fi, and on which access point. The switch only sees the port that leads
  * there, so everything else is left open, unless the device has signed in to a Wi-Fi itself.
  */
 export function howSure(location: Location, own?: OwnWifi): string | undefined {
   const sure = isSure(location, own);
-  const sentences = [whatItIsOn(location, sure), sure ? undefined : wifiCalled(location)].filter(Boolean);
+  const sentences = [!location.behind && pointOf(location, own) ? undefined : whatItIsOn(location, sure), sure ? undefined : wifiCalled(location)].filter(Boolean);
   return sentences.length > 0 ? sentences.join(" ") : undefined;
 }
 
@@ -60,9 +67,10 @@ export function Vlan({ id, name }: { id: number; name: string }) {
 }
 
 /** Since when a device signs in to its Wi-Fi, when it last did, and through what, unless the page says already that it's connected through that. */
-export function SignedIn({ own: { last, since, askedBy }, place }: { own: OwnWifi; place?: Location }) {
+export function SignedIn({ own, place }: { own: OwnWifi; place?: Location }) {
+  const { last, since, askedBy } = own;
   const { device, name, address } = askedBy;
-  const through = device && device.id === place?.behind?.device.id ? undefined : device ? <Point of={device} /> : name || address ? <Untrusted text={name || address} /> : undefined;
+  const through = device && place && device.id === pointOf(place, own)?.id ? undefined : device ? <Point of={device} /> : name || address ? <Untrusted text={name || address} /> : undefined;
   return (
     <>
       {last.getTime() - since.getTime() > day ? (

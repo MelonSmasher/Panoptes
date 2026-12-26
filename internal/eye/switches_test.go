@@ -335,6 +335,59 @@ func (f *fakeSwitches) AfterSweep(s snmp.Sweep) {
 	f.sweeps = append(f.sweeps, s)
 }
 
+// askedNow remembers what somebody wants read now: a device and a method, or * for all devices.
+type askedNow struct {
+	fakeSwitches
+	asked []string
+}
+
+func (f *askedNow) note(device string, methods []envelopev1.Method) {
+	for _, m := range methods {
+		f.asked = append(f.asked, device+" "+m.String())
+	}
+}
+
+func (f *askedNow) PollNow(device string, methods ...envelopev1.Method) (started, already int, err error) {
+	f.note(device, methods)
+	return 1, 0, nil
+}
+
+func (f *askedNow) PollAll(methods ...envelopev1.Method) (started, already int) {
+	f.note("*", methods)
+	return 5, 2
+}
+
+// Whoever wants everything read now doesn't get one device after the other: the poller has to know, because it may be too much for all of them.
+func TestReadingEverythingNow(t *testing.T) {
+	t.Parallel()
+	f := &askedNow{fakeSwitches: fakeSwitches{polls: []string{"sw1", "sw2", "excluded"}}}
+	s := &service{switches: f}
+	now := &eyev1.CollectNow{Methods: []envelopev1.Method{snmpFDB, arpSweep}}
+	if started, already := s.pollNow(now, true); started != 5 || already != 2 || !slices.Equal(f.asked, []string{"* " + snmpFDB.String()}) {
+		t.Errorf("for everything, it has %d and %d read, and asks for %q", started, already, f.asked)
+	}
+	f.asked, now.InfrastructureDeviceIds = nil, []string{"sw2", "excluded"}
+	if started, already := s.pollNow(now, false); started != 1 || already != 0 || !slices.Equal(f.asked, []string{"sw2 " + snmpFDB.String()}) {
+		t.Errorf("for one device, it has %d and %d read, and asks for %q", started, already, f.asked)
+	}
+}
+
+// If a device is read less because it was too much for it, that's what people hear, and not that the last run was cut off.
+func TestADeviceThatIsReadLess(t *testing.T) {
+	t.Parallel()
+	m := snmp.MethodHealth{
+		Method: snmpFDB, Started: t0.Add(-time.Minute), Finished: t0, Note: "it's a large one",
+		Errors: []*envelopev1.SnapshotError{{Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_BAD_ANSWER, Message: "it was cut off"}},
+	}
+	if state, message := methodState(m); state != stateError || !strings.HasPrefix(message, "it was cut off") {
+		t.Errorf("before, it's %v: %q", state, message)
+	}
+	m.Less = snmp.ReadLess + "its CPU went from 20 to 90 %"
+	if state, message := methodState(m); state != stateWarning || message != "Read less for now: its CPU went from 20 to 90 %." {
+		t.Errorf("it's %v: %q", state, message)
+	}
+}
+
 func TestSwitchesAreReadAfterASweep(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.DiscardHandler)

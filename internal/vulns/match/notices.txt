@@ -14,6 +14,10 @@
 #   open      it's older than the first repair, and the notice doesn't say whether that line has it
 #   some      only some of the devices with this version have it, and nothing that Panoptes knows tells which
 #
+# A line can end with "| swapped". Then the NVD had the repaired versions as the affected ones. As long as it does, nothing of what it
+# says about that CVE counts, and once it says the same as the lines, those don't count any more. vulnnames says which ones can go.
+# "{cve}" in a link stands for the CVE.
+#
 # from is in it, and before isn't. "31.7" is where that line begins. No version may be in two lines for the same CVE. Where an affected
 # line ends and a repaired one begins, there has to be a version that the maker has repaired, because people are told to update to it.
 # Whoever changes more here than who and link raises Rules in match.go, so that every device is compared again. A test notices.
@@ -177,3 +181,31 @@ CVE-2023-5553 | axis:axis_os | some | 11.0 | 11.7.57   | Axis | https://www.axis
 # 5.6.0.1 or 5.6.0.2 by model. FutureSmart 5 began with 5.1. A printer doesn't say whether it uses IPsec. Read on 26 December 2026.
 CVE-2023-1707 | hp:futuresmart_5 | repaired | 5.1 | 5.6     | HP | https://www.cve.org/CVERecord?id=CVE-2023-1707
 CVE-2023-1707 | hp:futuresmart_5 | some     | 5.6 | 5.6.0.2 | HP | https://www.cve.org/CVERecord?id=CVE-2023-1707
+
+# "AXIS OS 6.50 - AXIS OS 11.5", repaired in 11.6.94, 10.12.206, 9.80.47, 8.40.35 and 6.50.5.14. The NVD has these lines and what comes
+# after 11.0.81, but nothing between the lines, such as 10.5. Read on 26 December 2026.
+CVE-2023-21415 | axis:axis_os | affected | 6.51  | 8.40    | Axis | https://www.axis.com/dam/public/b6/55/e2/cve-2023-21415pdf-en-US-416245.pdf
+CVE-2023-21415 | axis:axis_os | affected | 8.41  | 9.80    | Axis | https://www.axis.com/dam/public/b6/55/e2/cve-2023-21415pdf-en-US-416245.pdf
+CVE-2023-21415 | axis:axis_os | affected | 9.81  | 10.12   | Axis | https://www.axis.com/dam/public/b6/55/e2/cve-2023-21415pdf-en-US-416245.pdf
+CVE-2023-21415 | axis:axis_os | affected | 10.13 | 11.6.94 | Axis | https://www.axis.com/dam/public/b6/55/e2/cve-2023-21415pdf-en-US-416245.pdf
+# "Fixed Versions: >=11.6.14 <12.0.0, >=12.1.10 <12.2.0, >=12.2.8 <12.3.0, >=12.3.6 <12.4.0, >=12.4.2", and in CVE-2026-27880 without
+# the first one. The NVD has just these as the affected ones, and everything before the first affected version. Grafana's own records have
+# it right. For CVE-2026-27876, "Only instances with the sqlExpressions feature toggle enabled are vulnerable". Read on 26 December 2026.
+CVE-2026-27876 | grafana:grafana | some     | 11.6.0  | 11.6.14 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27877 | grafana:grafana | affected | 9.3.0   | 11.6.14 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27879 | grafana:grafana | affected | 8.0.0   | 11.6.14 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-28375 | grafana:grafana | affected | 8.1.0   | 11.6.14 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-28375 | grafana:grafana | repaired | 11.6.14 | 12.0.0  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 | grafana:grafana | some     | 12.0.0  | 12.1.10 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27877 CVE-2026-27879 CVE-2026-28375 | grafana:grafana | affected | 12.0.0  | 12.1.10 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27880 | grafana:grafana | affected | 12.1.0  | 12.1.10 | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | repaired | 12.1.10 | 12.2.0  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 | grafana:grafana | some     | 12.2.0  | 12.2.8  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | affected | 12.2.0  | 12.2.8  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | repaired | 12.2.8  | 12.3.0  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 | grafana:grafana | some     | 12.3.0  | 12.3.6  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | affected | 12.3.0  | 12.3.6  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | repaired | 12.3.6  | 12.4.0  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 | grafana:grafana | some     | 12.4.0  | 12.4.2  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | affected | 12.4.0  | 12.4.2  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | repaired | 12.4.2  | 13.0.0  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped

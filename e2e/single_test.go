@@ -203,7 +203,7 @@ func TestSingleDevices(t *testing.T) {
 	}
 	stoTest := sure(t, i, i.infrastructure.TestSingleSnmp, &apiv1.TestSingleSnmpRequest{Target: storageTarget})
 	if !stoTest.GetOk() || !strings.Contains(says(stoTest), "/volume1") ||
-		!strings.Contains(strings.Join(stoTest.GetWarnings(), "\n"), "clear text") {
+		!strings.Contains(strings.Join(stoTest.GetWarnings(), "\n"), "isn't encrypted") {
 		t.Fatalf("storage TestSingleSnmp = ok:%t lines:%v warnings:%v err:%s/%s",
 			stoTest.GetOk(), says(stoTest), stoTest.GetWarnings(), stoTest.GetFailureCode(), stoTest.GetFailureMessage())
 	}
@@ -344,11 +344,11 @@ func TestSingleDevices(t *testing.T) {
 		}
 	}
 	call(t, i.session.Confirm, &apiv1.ConfirmRequest{CurrentPassword: "a long enough password"})
-	if _, err := i.infrastructure.TestSingleSnmp(t.Context(), connect.NewRequest(&apiv1.TestSingleSnmpRequest{Target: movedTarget})); err == nil || connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "approved, active key") {
-		t.Errorf("TestSingleSnmp on revoked eye: got %v, want FailedPrecondition (approved, active key)", err)
+	if _, err := i.infrastructure.TestSingleSnmp(t.Context(), connect.NewRequest(&apiv1.TestSingleSnmpRequest{Target: movedTarget})); err == nil || connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "isn't let in") {
+		t.Errorf("TestSingleSnmp on revoked eye: got %v, want FailedPrecondition (isn't let in)", err)
 	}
-	if _, err := i.infrastructure.SaveSingleSnmp(t.Context(), connect.NewRequest(&apiv1.SaveSingleSnmpRequest{Target: movedTarget})); err == nil || connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "approved, active key") {
-		t.Errorf("SaveSingleSnmp on revoked eye: got %v, want FailedPrecondition (approved, active key)", err)
+	if _, err := i.infrastructure.SaveSingleSnmp(t.Context(), connect.NewRequest(&apiv1.SaveSingleSnmpRequest{Target: movedTarget})); err == nil || connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "isn't let in") {
+		t.Errorf("SaveSingleSnmp on revoked eye: got %v, want FailedPrecondition (isn't let in)", err)
 	}
 	eventually(t, "single-eye notices it was revoked and stops collecting", 90*time.Second, func() error {
 		if !strings.Contains(supervisorLogs(t), "this eye has been revoked, so it collects nothing") {

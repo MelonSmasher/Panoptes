@@ -40,13 +40,6 @@ Add `--name panoptes.example` for each DNS name of this host.
 deploy/compose/setup.sh --address 192.0.2.10
 ```
 
-If it says that OpenSearch needs a higher `vm.max_map_count`, run this:
-
-```sh
-echo vm.max_map_count=262144 | sudo tee /etc/sysctl.d/99-panoptes.conf
-sudo sysctl --system
-```
-
 ## 3. Build the images, if you want to
 
 Step 4 downloads them. This builds them from the source instead, with the plugin `docker buildx`:
@@ -72,14 +65,13 @@ docker compose -f deploy/compose/compose.yaml logs panoptes | grep -o '"setup_co
 Open `https://192.0.2.10:8443` and accept the certificate, or import `deploy/compose/secrets/ca/ca.crt` into the browser first. Enter the code,
 and make the first user.
 
-Then back up the keys that every eye depends on:
+Every night, a backup goes to `deploy/compose/backups/`. This shows its key:
 
 ```sh
-deploy/compose/backup.sh
+deploy/compose/backup.sh --show-key
 ```
 
-Write down the key that it shows, because nobody can open the backup without it. Copy the file from `deploy/compose/backups/` to another
-machine, and [make one every night](operations.md#backups).
+Write it down, because nobody can open a backup without it, and [have the backups go to another disk](operations.md#backups).
 
 ## 6. Get what an eye's host needs
 
@@ -149,20 +141,32 @@ If an address space spans several sites, add a worker at each, and choose its si
 
 ### Pictures of web pages
 
-Add `screenshots` to `COMPOSE_PROFILES`, or start the worker with `--profile worker --profile screenshots`.
+For a worker on the central host:
+
+```sh
+deploy/compose/setup.sh --screenshots
+docker compose -f deploy/compose/compose.yaml up -d --wait
+```
+
+Start any other one with `--profile worker --profile screenshots`.
 
 ### Pictures of screens and cameras
 
-Set `PANOPTES_VNC_PICTURES=1` for VNC screens and `PANOPTES_CAMERA_PICTURES=1` for cameras in `deploy/compose/.env`, and repeat step 4. Then
-allow them on a device's page, under **Services**, or for all cameras under **Settings > Workers**.
-
-Cameras that send H.264 or H.265 need a decoder, which you build in the directory `panoptes`, and again after each upgrade:
-
 ```sh
-docker build --pull --no-cache -f deploy/images/decoder/Dockerfile -t panoptes-decoder .
+deploy/compose/setup.sh --vnc-pictures --camera-pictures
+docker compose -f deploy/compose/compose.yaml up -d --wait
 ```
 
-Add `decoder` to `COMPOSE_PROFILES`, or start the worker with `--profile decoder` too. For a worker on another host, copy the image there first:
+Then allow them on a device's page, under **Services**, or for all cameras under **Settings > Workers**.
+
+Cameras that send H.264 or H.265 need a decoder too:
+
+```sh
+deploy/compose/setup.sh --camera-decoder
+docker compose -f deploy/compose/compose.yaml up -d --wait
+```
+
+For a worker on another host, copy the image there, after each upgrade too, and start it with `--profile decoder` as well:
 
 ```sh
 docker save panoptes-decoder | ssh worker.example docker load
@@ -231,9 +235,7 @@ The passwords and keys stay in `deploy/compose/.env` and `deploy/compose/secrets
 | `port is already allocated` | Set `PANOPTES_UI_PORT`, `PANOPTES_ENROLL_PORT` or `PANOPTES_NATS_PORT` in `deploy/compose/.env`. |
 | `cannot assign requested address` | Run `setup.sh` again with an address of this host. |
 | `all predefined address pools have been fully subnetted` | Add `default-address-pools` to `/etc/docker/daemon.json`, and restart Docker. |
-| `permission denied` in the log of NATS | Run `chmod -R a+rX deploy/compose/nats`. |
-| OpenSearch stops by itself | Set `vm.max_map_count` as in step 2, or a smaller `OPENSEARCH_HEAP` in `deploy/compose/.env`. |
-| `upgrade.sh` stops with `No such image` | Run it again. |
+| OpenSearch stops by itself | Run `setup.sh` again, or set a smaller `OPENSEARCH_HEAP` in `deploy/compose/.env`. |
 | The setup code doesn't work | Take the last one in the log. |
 | `bind source path does not exist: /var/lib/panoptes-hostguard` | Do step 7 first. |
 | `interface ... isn't guarded` | Run `sudo panoptes-hostguard allow --interface ...` on the eye's host. |

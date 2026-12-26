@@ -95,6 +95,26 @@ type gearRound struct {
 	// deleted are the switches, routers and access points that somebody has deleted, by ID.
 	deleted    []string
 	hasDeleted bool
+	// reads is how many devices each eye reads.
+	reads map[string]int
+	// unnamed says that nobody is shown what the devices are called. Finding that out takes longer than anything else about them.
+	unnamed bool
+}
+
+// readsIn returns how many devices each eye reads.
+func (e *gearRound) readsIn(ctx context.Context, tx pgx.Tx, orgID string) (map[string]int, error) {
+	if e.reads != nil {
+		return e.reads, nil
+	}
+	is := map[string]int{}
+	rows, _ := tx.Query(ctx, `SELECT poller_eye_id, count(*) FROM infrastructure_devices WHERE org_id = $1 AND poller_eye_id IS NOT NULL GROUP BY 1`, orgID)
+	var eye string
+	var n int
+	if _, err := pgx.ForEachRow(rows, []any{&eye, &n}, func() error { is[eye] = n; return nil }); err != nil {
+		return nil, fmt.Errorf("counting what each eye reads: %w", err)
+	}
+	e.reads = is
+	return is, nil
 }
 
 // engineOwner is a device in service whose engine has signed, and where it's read.
@@ -598,14 +618,18 @@ func (n *gearNetwork) revision() string {
 // that reads gear there best. It has got an answer in any case. Being attached to the network comes next, and then who
 // has the least to read.
 func (n *gearNetwork) answers(ctx context.Context, tx pgx.Tx, orgID string) (map[netip.Addr][]engineAnswer, error) {
+	reads, err := n.round.readsIn(ctx, tx, orgID)
+	if err != nil {
+		return nil, err
+	}
 	rows, _ := tx.Query(ctx, `SELECT a.ip, a.eye_id, y.name, a.engine_id, a.boots, a.started_at, a.answered_at,
-			EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.eye_id = a.eye_id AND r.address_space_id = $2 AND r.kind = 'attached' AND r.cidr >>= a.ip),
-			(SELECT count(*) FROM infrastructure_devices d WHERE d.org_id = $1 AND d.poller_eye_id = a.eye_id)
+			EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.eye_id = a.eye_id AND r.address_space_id = $2 AND r.kind = 'attached' AND r.cidr >>= a.ip)
 		FROM engine_answers a JOIN eyes y USING (org_id, eye_id) JOIN management_network_eyes e ON e.org_id = $1 AND e.management_network_id = $4 AND e.eye_id = a.eye_id
-		WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip <<= $3::cidr AND a.answered_at > $5`, orgID, n.space, n.cidr, n.GetManagementNetworkId(), n.now.Add(-answersCount))
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND `+inside("a.ip", "$3")+` AND a.answered_at > $5`, orgID, n.space, n.cidr, n.GetManagementNetworkId(), n.now.Add(-answersCount))
 	all := map[netip.Addr][]engineAnswer{}
 	var a engineAnswer
-	if _, err := pgx.ForEachRow(rows, []any{&a.ip, &a.eye, &a.eyeName, &a.engine, &a.boots, &a.started, &a.at, &a.attached, &a.reads}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&a.ip, &a.eye, &a.eyeName, &a.engine, &a.boots, &a.started, &a.at, &a.attached}, func() error {
+		a.reads = reads[a.eye]
 		a.ip = a.ip.Unmap()
 		all[a.ip] = append(all[a.ip], a)
 		a.engine = nil

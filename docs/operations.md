@@ -41,18 +41,25 @@ docker compose -f deploy/compose/compose.yaml logs --tail 50 panoptes
 
 ## Backups
 
+Panoptes makes one every night and before each upgrade, in `deploy/compose/backups/`. This has them go to another disk:
+
 ```sh
-deploy/compose/backup.sh --to /mnt/backups --keep 14
+deploy/compose/setup.sh --backups /mnt/backups
+docker compose -f deploy/compose/compose.yaml up -d --wait
 ```
 
-**`--keep 14` deletes all but the 14 newest backups in that directory,** also those of another installation.
+**Only the 14 newest in that directory stay,** also those of another installation.
 
-The first backup shows its key. **Write it down, because nobody can open a backup without it.** `deploy/compose/backup.sh --show-key` shows it again.
+This shows their key. **Write it down, because nobody can open a backup without it.**
 
-For a backup every night, add this to the crontab of a user who may use Docker:
-
+```sh
+deploy/compose/backup.sh --show-key
 ```
-30 2 * * * cd /home/you/panoptes && deploy/compose/backup.sh --to /mnt/backups --keep 14
+
+This makes one now:
+
+```sh
+deploy/compose/backup.sh
 ```
 
 ## Restoring

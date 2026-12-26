@@ -15,6 +15,7 @@ import (
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
 // Write writes what the engine changed, with an event, an index trigger or a request for a look
@@ -605,6 +606,9 @@ var gatewayProtocols = map[identity.GatewayProtocol]eventsv1.VirtualGateway_Prot
 // event converts an event of the engine's into the message that announces it.
 func event(e identity.Event) (*eventsv1.Event, error) {
 	ev := &eventsv1.Event{OccurredAt: timestamppb.New(e.At), Baseline: e.Baseline, Update: e.Unannounced}
+	if e.SignedIn {
+		outbox.Quieten(ev, eventsv1.QuietReason_QUIET_REASON_ONLY_SIGNED_IN)
+	}
 	if e.Device != "" { // or it's only about virtual gateways
 		ev.DeviceId = proto.String(string(e.Device))
 	}

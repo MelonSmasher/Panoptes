@@ -31,6 +31,13 @@ var gearTypes = map[string]string{
 // gearKinds are the same for what a device says of itself over LLDP or CDP, with what says most first.
 var gearKinds = []struct{ capability, kind string }{{"router", "router"}, {"wlan_access_point", "access point"}, {"bridge", "switch"}}
 
+// inside is an SQL condition: an address is in a network. The second half says the same as the first, and only that finds it by an index if the
+// network is a parameter. Otherwise, each network of the overview goes through all addresses that there are.
+func inside(ip, network string) string {
+	network += "::cidr"
+	return ip + ` <<= ` + network + ` AND ` + ip + ` BETWEEN host(network(` + network + `))::inet AND host(broadcast(` + network + `))::inet`
+}
+
 // lookedFor is an SQL condition: a device that's read because of a management network, and isn't where it was. Something
 // else is there, or it has been silent for a while and an eye sees its MAC address somewhere else. So it isn't in the list
 // at its old address, and wherever it is now, it's something that nobody reads yet.
@@ -179,7 +186,7 @@ func (s infrastructureService) ListAllGear(ctx context.Context, _ *connect.Reque
 		if err != nil {
 			return err
 		}
-		round := &gearRound{} // what's the same for all of them is only read once
+		round := &gearRound{unnamed: true} // what's the same for all of them is only read once
 		for _, m := range all {
 			list, err := s.gearList(ctx, tx, orgID, m, round)
 			if err != nil {
@@ -342,7 +349,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			EXISTS (SELECT 1 FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND s.login_change_id IS NOT NULL),
 			coalesce((SELECT s.login_id FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
 			ARRAY(SELECT m::text FROM infrastructure_snmp s, unnest(s.approved_macs) m WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')
-		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND d.address <<= $3::cidr ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now())
+		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND `+inside("d.address", "$3")+` ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now())
 	var id, name, device string
 	var ip netip.Addr
 	var out, manual bool
@@ -392,7 +399,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			EXISTS (SELECT 1 FROM infrastructure_interfaces xi WHERE xi.org_id = $1 AND xi.infrastructure_device_id = x.infrastructure_device_id AND xi.mac = b.mac)
 				OR EXISTS (SELECT 1 FROM infrastructure_hardware xh WHERE xh.org_id = $1 AND xh.infrastructure_device_id = x.infrastructure_device_id AND b.mac = ANY (xh.port_macs))
 		FROM infrastructure_devices x JOIN bindings b ON b.org_id = x.org_id AND b.device_id = x.device_id AND b.closed_at IS NULL
-		WHERE x.org_id = $1 AND x.out_of_service_at IS NULL AND b.address_space_id = $2 AND b.ip <<= $3::cidr ORDER BY b.ip, away DESC, x.infrastructure_device_id COLLATE "C"`, orgID, space, cidr, s.now())
+		WHERE x.org_id = $1 AND x.out_of_service_at IS NULL AND b.address_space_id = $2 AND `+inside("b.ip", "$3")+` ORDER BY b.ip, away DESC, x.infrastructure_device_id COLLATE "C"`, orgID, space, cidr, s.now())
 	var at recordAt
 	if _, err := pgx.ForEachRow(rows, []any{&ip, &at.id, &at.name, &at.away, &at.own, &at.alive, &at.v2c, &at.port}, func() error { records[ip.Unmap()] = at; return nil }); err != nil {
 		return nil, fmt.Errorf("reading which gear has an address here: %w", err)
@@ -409,16 +416,20 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 	types := map[string]typed{}
 	rows, _ = tx.Query(ctx, `SELECT t.device_id, coalesce(t.type, ''), coalesce(t.chosen, false) FROM device_types_now t
-		WHERE t.org_id = $1 AND t.device_id = ANY (ARRAY(SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip <<= $3::cidr AND b.closed_at IS NULL AND b.device_id IS NOT NULL))`, orgID, space, cidr)
+		WHERE t.org_id = $1 AND t.device_id = ANY (ARRAY(SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND `+inside("b.ip", "$3")+` AND b.closed_at IS NULL AND b.device_id IS NOT NULL))`, orgID, space, cidr)
 	var kindOf typed
 	if _, err := pgx.ForEachRow(rows, []any{&device, &kindOf.typ, &kindOf.chosen}, func() error { types[device] = kindOf; return nil }); err != nil {
 		return nil, fmt.Errorf("reading of which type gear is: %w", err)
 	}
 
 	// What the inventory says about who is there.
-	rows, _ = tx.Query(ctx, `SELECT b.ip, d.device_id, coalesce(`+calledName+`, ''), coalesce(b.mac::text, ''), b.last_observed, dt.device_id IS NOT NULL, dt.network_type, d.randomized, d.first_seen
+	called := calledName
+	if n.round.unnamed {
+		called = "''"
+	}
+	rows, _ = tx.Query(ctx, `SELECT b.ip, d.device_id, coalesce(`+called+`, ''), coalesce(b.mac::text, ''), b.last_observed, dt.device_id IS NOT NULL, dt.network_type, d.randomized, d.first_seen
 		FROM bindings b JOIN devices d USING (org_id, device_id) LEFT JOIN device_types dt ON dt.org_id = d.org_id AND dt.device_id = d.device_id
-		WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip <<= $3::cidr AND b.closed_at IS NULL ORDER BY b.ip`, orgID, space, cidr)
+		WHERE b.org_id = $1 AND b.address_space_id = $2 AND `+inside("b.ip", "$3")+` AND b.closed_at IS NULL ORDER BY b.ip`, orgID, space, cidr)
 	type there struct {
 		device, name, mac, maker string
 		registered               string // whom the MAC address is registered to, also if they don't make gear
@@ -663,7 +674,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 	reads := map[netip.Addr]*apiv1.Named{}
 	rows, _ = tx.Query(ctx, `SELECT DISTINCT ON (a.ip) a.ip, d.infrastructure_device_id, d.name FROM infrastructure_addresses a JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
-		WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip <<= $3::cidr AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL ORDER BY a.ip, d.created_at`, orgID, space, cidr)
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND `+inside("a.ip", "$3")+` AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL ORDER BY a.ip, d.created_at`, orgID, space, cidr)
 	if _, err := pgx.ForEachRow(rows, []any{&ip, &id, &name}, func() error { reads[ip.Unmap()] = &apiv1.Named{Id: id, Name: name}; return nil }); err != nil {
 		return nil, fmt.Errorf("reading which addresses gear says are its own: %w", err)
 	}
@@ -708,7 +719,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			f.Maker = or(f.GetMaker(), maker)
 		}
 	}
-	rows, _ = tx.Query(ctx, `SELECT address FROM infrastructure_devices WHERE org_id = $1 AND address_space_id = $2 AND address <<= $3::cidr AND by_network AND displaced_at IS NOT NULL AND other_at IS NULL AND out_of_service_at IS NULL`, orgID, space, cidr)
+	rows, _ = tx.Query(ctx, `SELECT address FROM infrastructure_devices WHERE org_id = $1 AND address_space_id = $2 AND `+inside("address", "$3")+` AND by_network AND displaced_at IS NOT NULL AND other_at IS NULL AND out_of_service_at IS NULL`, orgID, space, cidr)
 	if _, err := pgx.ForEachRow(rows, []any{&ip}, func() error {
 		ip = ip.Unmap()
 		f := byAddress[ip]
@@ -749,7 +760,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	// What a person has made one with a device that's read, and what answers there all the same. If the device says itself
 	// that it has that address, it's just that.
 	rows, _ = tx.Query(ctx, `SELECT p.address, k.infrastructure_device_id, k.name FROM infrastructure_devices p JOIN infrastructure_devices k ON k.org_id = p.org_id AND k.infrastructure_device_id = p.same_as
-		WHERE p.org_id = $1 AND p.address_space_id = $2 AND p.address <<= $3::cidr AND p.address <> k.address AND k.poller_eye_id IS NOT NULL AND `+inventory.InService("k")+`
+		WHERE p.org_id = $1 AND p.address_space_id = $2 AND `+inside("p.address", "$3")+` AND p.address <> k.address AND k.poller_eye_id IS NOT NULL AND `+inventory.InService("k")+`
 			AND EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip = p.address AND a.answered_at > p.out_of_service_at AND a.answered_at > $4)
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = k.infrastructure_device_id AND a.address_space_id = $2 AND a.ip = p.address)`, orgID, space, cidr, s.now().Add(-answersCount))
 	if _, err := pgx.ForEachRow(rows, []any{&ip, &id, &name}, func() error {

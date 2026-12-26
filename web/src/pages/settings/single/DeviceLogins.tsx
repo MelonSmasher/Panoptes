@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { CheckField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
@@ -40,11 +40,15 @@ export function DeviceLogins() {
 }
 
 function LoginEntry({ one }: { one: SingleLogin }) {
-  const { name, access, devices, warnings } = one;
+  const { id, name, access, devices } = one;
+  // A device that refuses it leads here, to have it changed.
+  const here = useLocation().hash === `#${encodeURIComponent(id)}`;
   const refused = devices.filter((d) => d.refused);
   return (
     <Entry
       name={name}
+      here={here}
+      startWith={here ? "Edit" : undefined}
       actions={[
         { name: "Edit", panel: (close) => <EditLogin one={one} close={close} /> },
         { name: "Delete", panel: (close) => <DeleteLogin one={one} close={close} /> },
@@ -57,11 +61,6 @@ function LoginEntry({ one }: { one: SingleLogin }) {
         </p>
       )}
       <Takers devices={devices} />
-      {warnings.map((warning) => (
-        <p key={warning}>
-          <Untrusted text={warning} />
-        </p>
-      ))}
     </Entry>
   );
 }
@@ -70,7 +69,7 @@ const mostShown = 6;
 
 /** Who is read with it. Those that refuse it come first, and with many, the rest is folded away. */
 function Takers({ devices }: { devices: SingleLoginDevice[] }) {
-  if (devices.length === 0) return <p>No device is read with it</p>;
+  if (devices.length === 0) return <p>Not used yet</p>;
   const sorted = devices.toSorted((a, b) => Number(b.refused) - Number(a.refused));
   const [first, rest] = devices.length <= mostShown ? [sorted, []] : [sorted.slice(0, mostShown - 1), sorted.slice(mostShown - 1)];
   return (
@@ -92,7 +91,7 @@ const Rows = ({ devices, label }: { devices: SingleLoginDevice[]; label: string 
       <li key={id}>
         <Link to={`/device/${encodeURIComponent(id)}`}>{name ? <Untrusted text={name} name /> : <span className="mono">{address}</span>}</Link>
         {name && <span className="mono">{address}</span>}
-        {refused && <strong>Refuses it</strong>}
+        {refused && devices.length > 1 && <strong>Refuses it</strong>}
       </li>
     ))}
   </ul>
@@ -131,16 +130,15 @@ function EditLogin({ one, close }: { one: SingleLogin; close: () => void }) {
   const waiting = one.devices.filter((d) => d.restored).length;
   // Whoever comes because a device refuses it, or waits since a restore, has come for that.
   const [fresh, setFresh] = useState(refused || waiting > 0);
-  const is = one.access.version === "v2c" ? "SNMPv2c" : "SNMPv3";
-  const credentials = useCredentials({ saved: one.access, isNew: false, sameVersion: takers > 0 ? `It stays with ${is} while devices take it.` : undefined });
+  const credentials = useCredentials({ saved: one.access, isNew: false, sameVersion: takers > 0 });
   return (
     <Form
       action="Save the login"
       busyAction="Saving it…"
       onCancel={close}
       submit={async (field) => {
-        const { name, devices } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined);
-        done(fresh && devices.length > 0 ? `Saved ${name}. ${devices.length === 1 ? "The device that takes it is" : `The ${devices.length} devices that take it are`} read anew now, and the first readings can take 15 minutes.` : `Saved ${name}.`);
+        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined);
+        done(fresh && takers > 0 ? `Saved ${name}. ${takers === 1 ? "Its device is" : `All ${takers} devices are`} read with it now.` : `Saved ${name}.`);
         close();
       }}
     >
@@ -150,12 +148,12 @@ function EditLogin({ one, close }: { one: SingleLogin; close: () => void }) {
         <>
           {takers > 0 && (
             <p>
-              Enter it on {takers === 1 ? <Untrusted text={one.devices[0]!.name || one.devices[0]!.address} name /> : <>all {takers} devices</>} first: <strong>what was read from {takers === 1 ? "it" : "them"} so far is deleted.</strong>
+              Enter it on {takers === 1 ? <Untrusted text={one.devices[0]!.name || one.devices[0]!.address} name /> : <>all {takers} devices</>} before you save it here.
             </p>
           )}
           {waiting > 0 && (
             <p>
-              <strong>Saving this sends the login to {waiting === 1 ? "an address" : `${waiting} addresses`} from the restored backup</strong>, and by now, another device can have {waiting === 1 ? "it" : "one of them"}.
+              Saving this sends the login to {waiting === 1 ? "an address" : `${waiting} addresses`} from the restored backup.
             </p>
           )}
           {credentials.fields}
@@ -189,10 +187,10 @@ function DeleteLogin({ one: { id, name, devices }, close }: { one: SingleLogin; 
           ) : (
             `${devices.length} devices aren't`
           )}{" "}
-          read any more then, and what was read goes from {devices.length === 1 ? "its page" : "their pages"}.
+          read any more then.
         </p>
       ) : (
-        <p>No device is read with it.</p>
+        <p>The login is deleted for good.</p>
       )}
     </Form>
   );

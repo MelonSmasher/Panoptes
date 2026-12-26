@@ -6,3 +6,19 @@ device.type:"voip phone"
 device.type:printer,"print server"
 -device.type:phone vendor:apple
 device.type:toaster
+
+# People go by what the pages call it, by several of them, and by other words for it.
+device.type:camera
+type:"Camera"
+type:cameras
+device:CAMERAS
+type:"access point",ups,printers
+type:camera,webcam,"IP cameras"
+-type:"Battery Backup" vendor:apple
+type:nas OR type:"desk phones"
+type:"TV or speaker"
+
+# One that's mistyped, and one without its quotes.
+type:camra
+type:printer,camra
+type:access point

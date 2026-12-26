@@ -1,7 +1,6 @@
 package snmp
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -76,7 +75,7 @@ func (l *limits) asked(what string, ok bool) {
 }
 
 // took is how long the run has taken so far, without the time that it has waited for others, or left the device alone.
-func (r *reading) took() time.Duration { return time.Since(r.started) - r.session.waited }
+func (r *reading) took() time.Duration { return time.Since(r.started) - (r.session.waited - r.waited) }
 
 // hard is whether the run is a hard one for the device so far.
 func (r *reading) hard() bool {
@@ -98,12 +97,16 @@ func (r *reading) extraIf(what string, limit time.Duration, hard bool, read func
 	if r.over() || len(r.broken) > 0 || !s.limits.worthwhile(what, hard) {
 		return
 	}
-	limit = cmp.Or(limit, min(max(r.took()/extraShare, minExtra), maxExtra))
+	if limit == 0 {
+		if limit = min(max(r.took()/extraShare, minExtra), maxExtra); s.strain != nil && s.strain.gentle {
+			limit *= 1 + 1<<s.strain.longer // because of the pauses
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.ctx, limit)
 	defer cancel()
 	tries, budgeted := s.tries, s.budget
 	s.tries, s.budget = 2, &budget{maxCells: extraCells, maxPayload: extraPayload}
-	x := &reading{ctx: ctx, session: s, place: r.place, brittle: true, started: r.started}
+	x := &reading{ctx: ctx, session: s, place: r.place, brittle: true, started: r.started, waited: r.waited}
 	ok := read(x) && !x.over()
 	s.tries, s.budget = tries, budgeted
 	if r.ctx.Err() == nil && s.wire.held == nil { // or else it says nothing about this

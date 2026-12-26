@@ -13,9 +13,6 @@ import type { Device } from "../data/types";
 import { renderSearch } from "../testing";
 import { placesOf } from "./single";
 
-const shown = vi.hoisted(() => ({ singleDevicesShown: true }));
-vi.mock("../../settings/single/shown", () => shown);
-
 const printer = await createSampleApi().device("dev_03");
 const user = userEvent.setup();
 
@@ -40,21 +37,14 @@ async function problems() {
   return violations.flatMap((v) => v.nodes.map((node) => `${v.id}: ${node.html}`));
 }
 
-describe("nobody sees it", () => {
-  test("before it's switched on, and then nothing is asked for either", async () => {
-    shown.singleDevicesShown = false;
-    const single = vi.fn(async () => ({}));
-    open({}, { single });
-    await screen.findByRole("heading", { name: "What answers" });
-    expect(screen.queryByRole("button", { name: /SNMP/ })).toBeNull();
-    expect(single).not.toHaveBeenCalled();
-    shown.singleDevicesShown = true;
-  });
+const known: NonNullable<Device["facts"]["system"]> = (await createSampleApi().device("dev_14")).facts.system!;
 
+describe("nobody sees it", () => {
   test.each<[string, Partial<Device>, "admin" | "member"]>([
     ["who isn't an administrator", {}, "member"],
     ["on a switch", { polled: true }, "admin"],
     ["on a computer that isn't there", { kind: { ...printer.kind, type: "" }, bindings: [] }, "admin"],
+    ["on a computer whose system is known", { kind: { ...printer.kind, type: "general purpose" }, facts: { system: known } }, "admin"],
     ["on a camera", { kind: { ...printer.kind, type: "webcam" } }, "admin"],
   ])("%s", async (_, device, role) => {
     open(device, {}, role);
@@ -151,21 +141,20 @@ describe("what helps", () => {
     await user.selectOptions(await screen.findByLabelText("Login"), "Label printers");
     await press("Test it");
     await screen.findByRole("heading", { name: "It didn't answer" });
-    expect(screen.getByText(/may be asleep/)).toBeTruthy();
     // A wrong community string looks just the same, and nobody would think of that.
-    expect(screen.getByText(/community string may be wrong/)).toBeTruthy();
+    expect(screen.getByText("It may be asleep, or SNMP may be off, or the community string may be wrong.")).toBeTruthy();
     await press("Save it without a test");
     await screen.findByText(/^Saved/);
     expect((await api.single("dev_03")).reading?.login.name).toBe("Label printers");
   });
 
   test("a device that was reset has another identity, and is read anew if somebody says that it's still the same", async () => {
-    const saveSingle = vi.fn(async () => []);
+    const saveSingle = vi.fn(async () => {});
     open({}, { single: async () => ({ reading: reading() }), testSingle: async () => ({ problem: "other_device", message: "" }), saveSingle });
     await user.click(await screen.findByRole("button", { name: "Change how it's read" }));
     await user.click(await screen.findByRole("button", { name: "Test it" }));
     expect(await screen.findByRole("heading", { name: "It has another SNMP identity than before" })).toBeTruthy();
-    expect(screen.getByText(/so the login wasn't sent/)).toBeTruthy();
+    expect(screen.getByText("It was reset, or another device has its address.")).toBeTruthy();
     expect(await problems()).toEqual([]);
     expect(saveSingle).not.toHaveBeenCalled();
     await press("It's the same device, read it anew");
@@ -187,8 +176,8 @@ describe("what helps", () => {
     expect(await screen.findByRole("radio", { name: "Battery backup" })).toHaveProperty("checked", true);
     await user.selectOptions(screen.getByLabelText("Login"), "Printers");
     await press("Test it");
-    await screen.findByRole("heading", { name: "It answers, but not with what you want to know" });
-    expect(screen.getByText(/UPS-MIB or RFC 1628/)).toBeTruthy();
+    await screen.findByRole("heading", { name: "It answers, but says nothing about its charge" });
+    expect(screen.getByText("Turn on UPS-MIB, also called RFC 1628, on its own web page.")).toBeTruthy();
     // Once is enough.
     expect(screen.queryByText("This device reports no standard UPS readings.")).toBeNull();
   });
@@ -204,22 +193,24 @@ describe("what helps", () => {
     expect(screen.queryByRole("button", { name: "Test it" })).toBeNull();
   });
 
-  test("a refused login comes with the eye's own reason, and a community string without a word about users", async () => {
-    const message = "the device doesn't accept the user's authentication protocol or passphrase";
-    for (const [login, says, not] of [["single_printers", /Compare the user/, /community string may/], ["single_labels", /community string may read everything/, /Compare the user/]] as const) {
-      open({}, { single: async () => ({ reading: reading({ login: { id: login, name: "x" } }) }), testSingle: async () => ({ problem: "auth", message }) });
-      await user.click(await screen.findByRole("button", { name: "Change how it's read" }));
-      await user.click(await screen.findByRole("button", { name: "Test it" }));
-      expect(await screen.findByText("The device doesn't accept the user's authentication protocol or passphrase")).toBeTruthy();
-      expect(screen.getByText(says)).toBeTruthy();
-      expect(screen.queryByText(not)).toBeNull();
-      cleanup();
-    }
+  test("a refused login comes with the eye's own reason", async () => {
+    open({}, { single: async () => ({ reading: reading() }), testSingle: async () => ({ problem: "auth", message: "the device doesn't accept the user's authentication protocol or passphrase" }) });
+    await user.click(await screen.findByRole("button", { name: "Change how it's read" }));
+    await user.click(await screen.findByRole("button", { name: "Test it" }));
+    expect(await screen.findByText("The device doesn't accept the user's authentication protocol or passphrase")).toBeTruthy();
+  });
+
+  test("an eye that's too old says so where it's tested", async () => {
+    open({}, { testSingle: async () => Promise.reject(new ConnectError("the eye eye-office is too old to read this device", Code.FailedPrecondition)) });
+    await start();
+    await user.selectOptions(await screen.findByLabelText("Login"), "Printers");
+    await press("Test it");
+    expect((await screen.findByRole("alert")).textContent).toContain("The eye eye-office is too old to read this device");
   });
 
   test("a storage box that only tells of its memory says nothing useful, and the system's own disks are folded", async () => {
     const [volume, , memory, boot] = sampleReadings("storage", new Date());
-    for (const [readings, title] of [[[memory!, boot!], /^It works/], [[memory!], /not with what you want to know/], [[volume!, boot!], /^It works/]] as const) {
+    for (const [readings, title] of [[[memory!, boot!], /^It works/], [[memory!], /says nothing about its disks/], [[volume!, boot!], /^It works/]] as const) {
       open({ kind: { ...printer.kind, type: "storage-misc" } }, { testSingle: async () => ({ readings: [...readings] }) });
       await start();
       await user.selectOptions(await screen.findByLabelText("Login"), "Printers");
@@ -238,11 +229,11 @@ describe("what helps", () => {
   });
 
   test("the server's own reason", async () => {
-    open({}, { testSingle: async () => Promise.reject(new ConnectError("the eye didn't answer; check that it is online", Code.Unavailable)) });
+    open({}, { testSingle: async () => Promise.reject(new ConnectError("the eye eye-office doesn't answer", Code.Unavailable)) });
     await start();
     await user.selectOptions(await screen.findByLabelText("Login"), "Printers");
     await press("Test it");
-    expect((await screen.findByRole("alert")).textContent).toContain("check that it is online");
+    expect((await screen.findByRole("alert")).textContent).toContain("eye-office doesn't answer");
   });
 
   test("nobody goes on before saying what it is", async () => {
@@ -258,7 +249,8 @@ describe("how it goes", () => {
   test("a refused login", async () => {
     open({}, { single: async () => ({ reading: reading({ refused: true }) }) });
     expect(await screen.findByText("The printer refuses the login.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "SNMP logins" }).getAttribute("href")).toBe("/settings/snmp-logins");
+    expect(screen.getByRole("link", { name: "Change the login" }).getAttribute("href")).toBe("/settings/snmp-logins#single_printers");
+    expect(screen.queryByText(/^Was read/)).toBeNull();
     expect(await problems()).toEqual([]);
   });
 
@@ -266,7 +258,7 @@ describe("how it goes", () => {
     const refusedSince = new Date(Date.now() - 600_000);
     open({}, { single: async () => ({ reading: reading({ refusedSince, refusedWhy: "the device doesn't know the user" }) }) });
     const trouble = (await screen.findByText("The printer hasn't let Panoptes in yet.")).closest("div")!;
-    expect(trouble.textContent).toContain("The device doesn't know the user.If that stays so for an hour, nobody asks it any more.");
+    expect(trouble.textContent).toContain("The device doesn't know the user.");
     expect(screen.queryByText(/first reading can take/)).toBeNull();
     cleanup();
     open({ readings: sampleReadings("printer", new Date()) }, { single: async () => ({ reading: reading({ refusedSince, refusedWhy: "" }) }) });
@@ -274,10 +266,10 @@ describe("how it goes", () => {
   });
 
   test("another identity: since when, what's from before, and reading it anew", async () => {
-    const saveSingle = vi.fn(async () => []);
+    const saveSingle = vi.fn(async () => {});
     open({ readings: sampleReadings("printer", new Date()) }, { single: async () => ({ reading: reading({ otherSince: new Date(Date.now() - 600_000), stopped: "another device answered at this address, so the login wasn't sent" }) }), saveSingle });
-    const trouble = (await screen.findByText(/^What answers there has had another SNMP identity since/)).closest("div")!;
-    expect(trouble.textContent).toContain("It was reset, has a new network card, or is another device, so it doesn't get the login.");
+    const trouble = (await screen.findByText(/^It has had another SNMP identity since/)).closest("div")!;
+    expect(trouble.textContent).toContain("It was reset, or another device has its address.");
     expect(await problems()).toEqual([]);
     await press("It's the same device, read it anew");
     await screen.findByText("It's read anew from now on.");
@@ -290,19 +282,18 @@ describe("how it goes", () => {
     for (const [login, says] of [["single_labels", true], ["single_printers", false]] as const) {
       open({}, { network: async () => ({ ...network, ranges }), single: async () => ({ reading: reading({ address: "192.0.2.77", login: { id: login, name: "x" } }) }) });
       await screen.findByRole("button", { name: "Yes, read it there" });
-      if (says) expect(await screen.findByText(/can't check who has the address before it asks/)).toBeTruthy();
-      else expect(screen.queryByText(/can't check who has the address/)).toBeNull();
+      if (says) expect(await screen.findByText("Whoever has this address gets the community string.")).toBeTruthy();
+      else expect(screen.queryByText("Whoever has this address gets the community string.")).toBeNull();
       cleanup();
     }
   });
 
   test("another address: is this still it?", async () => {
-    const saveSingle = vi.fn(async () => ["The eye can't check who has the address."]);
+    const saveSingle = vi.fn(async () => {});
     open({}, { single: async () => ({ reading: reading({ address: "192.0.2.77", port: 1161 }) }), saveSingle });
     expect(await screen.findByRole("heading", { name: "Is this still it?" })).toBeTruthy();
     await user.click(await screen.findByRole("button", { name: "Yes, read it there" }));
-    // Nobody has seen a form with that here, so it's said afterwards.
-    await screen.findByText("It's read at 192.0.2.21 from now on. The eye can't check who has the address.");
+    await screen.findByText("It's read at 192.0.2.21 from now on.");
     expect(saveSingle).toHaveBeenCalledWith({ deviceId: "dev_03", kind: "printer", spaceId: "aspace_main", address: "192.0.2.21", port: 1161, eyeId: "eye_eye-office", loginId: "single_printers" });
   });
 
@@ -311,7 +302,7 @@ describe("how it goes", () => {
     expect(await screen.findByText(/It isn't at/)).toBeTruthy();
     cleanup();
     open({}, { single: async () => ({ reading: reading({ waits: "its address is excluded", waitsHelp: "Nobody asks it until somebody changes that exclusion in the settings" }) }) });
-    expect((await screen.findByText("The login is kept back.")).closest("div")!.textContent).toContain("Its address is excluded. Nobody asks it until somebody changes that exclusion in the settings.");
+    expect((await screen.findByText("The login isn't sent.")).closest("div")!.textContent).toContain("Its address is excluded. Nobody asks it until somebody changes that exclusion in the settings.");
     cleanup();
     open({}, { single: async () => ({ reading: reading({ stopped: "its disk is full" }) }) });
     expect((await screen.findByText(/has stopped reading it/)).closest("div")!.textContent).toContain("Its disk is full.");
@@ -333,13 +324,13 @@ describe("how it goes", () => {
   test("an eye that's offline: since when, and that it's its last word", async () => {
     const eyeOffline = new Date(Date.now() - 7_200_000);
     open({}, { single: async () => ({ reading: reading({ stopped: "its disk is full", eyeOffline }) }) });
-    const said = (await screen.findByText(/is offline, since/)).closest("div")!.textContent;
+    const said = (await screen.findByText(/is offline since/)).closest("div")!.textContent;
     expect(said).toContain("The last that it said about this device: its disk is full.");
     expect(screen.queryByText(/has stopped reading it/)).toBeNull();
     expect(screen.getByRole("link", { name: "Look at the eye" }).getAttribute("href")).toBe("/settings/eyes/eye_eye-office");
     cleanup();
     open({}, { single: async () => ({ reading: reading({ eyeOffline }) }) });
-    expect((await screen.findByText(/is offline, since/)).closest("div")!.textContent).not.toContain("The last that it said");
+    expect((await screen.findByText(/is offline since/)).closest("div")!.textContent).not.toContain("The last that it said");
   });
 
   test("it ended by itself: why, when, and at its new address again", async () => {
@@ -359,7 +350,7 @@ describe("how it goes", () => {
     expect(stopSingle).toHaveBeenCalledWith("dev_03");
     cleanup();
     open({ bindings: [] }, { single: async () => ({ ended: { kind: "printer", address: "192.0.2.21", why: "", at: new Date() } }) });
-    expect(await screen.findByText(/Nobody knows its new address yet/)).toBeTruthy();
+    expect(await screen.findByText("It isn't read any more.")).toBeTruthy();
   });
 
   test("it's stopped, and can be begun again", async () => {

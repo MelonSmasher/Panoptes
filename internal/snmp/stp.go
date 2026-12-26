@@ -349,7 +349,8 @@ func (r *reading) ciscoTrees(mode uint32, res *stpResult, perVLAN func()) bool {
 	default:
 		markUncertain(res.ports)
 	}
-	return true
+	// If it was cut off because it's too much for the device, nobody knows less than before.
+	return r.session.strain == nil || r.session.strain.cut == nil
 }
 
 // ciscoPVST checks how many VLANs run PVST+/Rapid-PVST+. When rows.Vlans already has more than
@@ -427,9 +428,13 @@ func (r *reading) ciscoPVST(res *stpResult, rows *envelopev1.SnmpInterfacesRows)
 			markUncertain(res.ports)
 			return
 		}
+		if !r.goesOn() {
+			markUncertain(res.ports)
+			return
+		}
 		r.session.enter(at)
 		vCtx, cancel := context.WithTimeout(r.ctx, ciscoSTPVlanTimeout)
-		sub := &reading{ctx: vCtx, session: r.session, place: at, brittle: true, started: r.started}
+		sub := &reading{ctx: vCtx, session: r.session, place: at, brittle: true, rushed: true, started: r.started, waited: r.waited}
 		vBP, bpOK := sub.bridgePorts()
 		vStates := map[uint32]envelopev1.StpPortState{}
 		_, stOK := sub.each(dot1dStpPortTable, 3, func(index oid.OID, v value) bool {

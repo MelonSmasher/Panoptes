@@ -28,3 +28,13 @@ test("a name from a lease isn't a link to an eye", async () => {
   expect(said.textContent).toBe("DHCP lease, 5 minutes ago");
   expect(said.querySelector("a")).toBeNull();
 });
+
+test("a name from a sign-in says which server it's from, and isn't a link to an eye", async () => {
+  const tank = await createSampleApi().device("dev_02");
+  const at = new Date(Date.now() - 5 * 60_000);
+  const name = { name: "PC-042", primary: true, reports: [{ method: "sign_in", eye: { id: "nps", name: "East\u202e" }, firstSeen: at, lastSeen: at }] };
+  renderSearch("/device/dev_02", { device: async () => ({ ...tank, hostnames: [name] }) });
+  const said = (await screen.findByText(/^Sign-in to the network/)).closest("li")!;
+  expect(said.textContent).toBe("Sign-in to the network, by East\\u202e, 5 minutes ago");
+  expect(said.querySelector("a")).toBeNull();
+});

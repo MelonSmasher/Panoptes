@@ -13,13 +13,15 @@ type sideBySide struct {
 	product cpe.Product
 	// lines are the starts of the versions that are repaired by themselves.
 	lines []string
+	// own reports instead whether a version from a record is of the same line as the device's, if every release is one.
+	own func(device, version string) bool
 	// named are the NVD's own names for some of the lines.
 	named map[string]string
 	// unclear says that nobody can tell from the version alone whether it's really of its line.
 	unclear bool
 }
 
-var severalLines = []sideBySide{axisOS, idrac9}
+var severalLines = []sideBySide{axisOS, idrac9, dsm}
 
 // lineOfVersion returns the line that a version is of, or nothing.
 func (l sideBySide) lineOfVersion(version string) string {
@@ -37,11 +39,13 @@ func (l sideBySide) lineOfVersion(version string) string {
 // it only counts if this device is that model for sure, or for what's said about exactly the same models.
 func (s Software) ownLine(configurations []Configuration) []Configuration {
 	var several *sideBySide
-	mine := ""
+	mine, version := "", ""
 	for _, n := range s.names {
 		for i := range severalLines {
 			if l := &severalLines[i]; n.Key().Canonical() == l.product {
-				several, mine = l, l.lineOfVersion(n.Version)
+				if several, mine, version = l, l.lineOfVersion(n.Version), n.Version; l.own != nil {
+					mine = "its own"
+				}
 			}
 		}
 	}
@@ -63,6 +67,13 @@ func (s Software) ownLine(configurations []Configuration) []Configuration {
 		end := c.EndExcluding + c.EndIncluding
 		if end == "" && want.HasVersion() {
 			end = want.Version
+		}
+		if several.own != nil {
+			// From 7.1 to before 7.1.1-42962-8, 7.1 has it as well, and was never repaired by itself.
+			if several.own(version, end) || c.StartIncluding != "" && several.own(version, c.StartIncluding) {
+				return mine, true
+			}
+			return "", true
 		}
 		return several.lineOfVersion(end), true
 	}

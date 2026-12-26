@@ -283,6 +283,8 @@ type session struct {
 	column string
 	// most, if it's set, is how many rows may be asked for now, whatever the device can send.
 	most uint32
+	// ahead, if it's set, is how many rows of the column are still to come.
+	ahead uint32
 	// quiet is in how many rounds in a row the device has gone quiet when it was asked for what the run in progress reads,
 	// and wentQuiet whether it has in this one. Only EDP counts them. left is whether the run didn't ask for anything.
 	quiet           int
@@ -303,6 +305,13 @@ type session struct {
 	turn chan struct{}
 	// budget is what the run in progress may still take.
 	budget *budget
+	// strain, if it's set, watches what the run in progress does to the device. began is when that run did.
+	strain *strain
+	began  time.Time
+	// unheard is how many looks at the CPU got no answer, and neither had anything before them. A wrong login can be met with silence.
+	unheard int
+	// rested is told how long the device was left alone, which is none of the time that the run may take.
+	rested func(time.Duration)
 }
 
 // dialer opens a connection to a device's agent. Tests replace it.
@@ -506,7 +515,12 @@ func (s *session) tryMore(ctx context.Context, repetitions uint32) {
 func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint32) (*gosnmp.SnmpPacket, error)) ([]varbind, error) {
 	var last error
 	alone := false // ask for a single row
-	for try := 0; try < s.tries; {
+	var first time.Time
+	most := s.tries
+	if !s.answered { // so a login isn't sent any more often because somebody looks at the CPU
+		most = max(1, most-s.unheard)
+	}
+	for try := 0; try < most; {
 		if err := ended(ctx); err != nil {
 			return nil, err
 		}
@@ -531,6 +545,11 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 		if l != nil && l.wide[s.column] > 0 && repetitions > l.wide[s.column] {
 			repetitions, fewer = l.wide[s.column], true
 		}
+		if l != nil && try > 0 && s.ahead > 0 && s.ahead < l.repetitions {
+			// The answer would have gone on with what comes after the column, and a device can be silent about that. So it's asked for the rest
+			// alone, and that says nothing about how much it can send. Or it would be asked for half as many with each reading, down to one.
+			repetitions, fewer = min(repetitions, s.ahead), true
+		}
 		s.client.Timeout = s.timeout
 		if try > 0 || s.sparing && !s.trusted {
 			s.client.Timeout *= 2
@@ -546,9 +565,12 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 			}
 		}
 		s.wire.refusal = ""
-		began := time.Now()
+		asked := time.Now()
+		if first.IsZero() {
+			first = asked
+		}
 		answer, err := send(repetitions)
-		s.took = time.Since(began)
+		s.took = time.Since(asked)
 		s.last = time.Now()
 		if s.turn != nil {
 			<-s.turn
@@ -573,6 +595,9 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 				}
 			}
 			try++
+			if s.strain != nil {
+				s.strain.silence = max(s.strain.silence, try)
+			}
 			s.repeated++
 			s.again++
 			continue
@@ -591,6 +616,11 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 		}
 		s.answered = true
 		s.noteEngine()
+		if t := s.strain; t != nil {
+			t.last = time.Since(asked)
+			t.answers++
+			t.took += time.Since(first) // a switch that has too much to do loses questions
+		}
 		if l != nil && !alone && !fewer {
 			l.worked(repetitions)
 		}
@@ -617,6 +647,18 @@ func (s *session) breathe(ctx context.Context) error {
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}
+}
+
+// pauses are how long the run has paused altogether, if that was between questions about VLANs: to keep its pace, and because the device is read
+// gently. The first is part of what the run may take, and of nothing that's held against the device.
+func (s *session) pauses() time.Duration {
+	switch {
+	case s.pace == 0:
+		return 0
+	case s.strain == nil:
+		return s.paused
+	}
+	return s.paused + s.strain.paused
 }
 
 // still makes sure that the device takes the login that it has answered to before. Many are silent about some table, and that's

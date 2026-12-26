@@ -30,6 +30,7 @@ func (r *run) touch(d *Device, s sighting) {
 		d.Randomized = r.randomized(d)
 	}
 	since := d.VisitorSince
+	met := s.method != MethodSignIn && r.placeOf(s).Visitors == "" && d.onlySignedIn()
 	joined := r.visit(d, s)
 	if d.Untold && !d.Unplaced {
 		r.tell(d, AddrKey{Space: s.space, IP: s.key.IP})
@@ -38,13 +39,14 @@ func (r *run) touch(d *Device, s sighting) {
 	// one by then is hidden by the rules for all the others, and those are for Expire to go by.
 	if (d.Status == StatusStale || d.Status == StatusRetired) && s.at.After(d.StatusAt) || joined && d.Status == StatusRetired {
 		d.Status, d.StatusAt = StatusActive, s.at
-		if !joined && !r.st.stoodIn(s) {
+		if !joined && !met && !r.st.stoodIn(s) {
+			signedIn := s.method == MethodSignIn
 			r.emit(Event{
-				Type: EventReturned, At: s.at, Baseline: s.baseline, Space: s.space, IP: s.key.IP, LastSeen: d.LastSeen,
+				Type: EventReturned, At: s.at, Baseline: s.baseline || signedIn, SignedIn: signedIn, Space: s.space, IP: s.key.IP, LastSeen: d.LastSeen,
 			}, d)
 		}
 	}
-	if joined {
+	if joined || met {
 		// Nobody has heard of it, so it's as new as one that has never been seen.
 		r.emit(Event{Type: EventNew, At: s.at, Baseline: s.baseline, Space: s.space, IP: s.key.IP, VisitorSince: since}, d)
 		r.wantEnrichment(d.ID, AddrKey{Space: s.space, IP: s.key.IP}, EnrichNewDevice)
@@ -59,6 +61,22 @@ func (r *run) touch(d *Device, s sighting) {
 		locate(&d.Site, &d.SiteAt, s.site, s.at)
 	}
 	r.hear(d, s)
+}
+
+// onlySignedIn reports whether all that's known of a device is that somebody has signed in to the network on it.
+func (d *Device) onlySignedIn() bool {
+	some := false
+	for _, m := range d.MACs {
+		for _, p := range m.Presence {
+			for _, s := range p.Sources {
+				if s.Method != MethodSignIn {
+					return false
+				}
+				some = true
+			}
+		}
+	}
+	return some
 }
 
 // seenOn notes the day of some evidence, unless it's the one of the device's last evidence, which has

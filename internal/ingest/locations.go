@@ -924,16 +924,17 @@ func (s *switches) whatHappened(ctx context.Context, device string, m move, last
 	}
 	// What seemed to be its port turned out to lead to a switch, so it's only known better now where it is.
 	better := slices.ContainsFunc(m.was, func(l located) bool { return s.wiring.Role(l.Device, l.Port) == topology.Uplink })
+	along := slices.ContainsFunc(m.was, func(l located) bool { return s.onlyRecognized(l.Place) })
 	before := !was && last.Device != ""
-	if before && len(exact) > 0 && !slices.ContainsFunc(exact, func(l topology.Location) bool { return l.Place == last.Place }) && exact[0].Since.After(last.Since) {
+	if before && !along && len(exact) > 0 && !slices.ContainsFunc(exact, func(l topology.Location) bool { return l.Place == last.Place }) && exact[0].Since.After(last.Since) {
 		changes = append(changes, topology.Change{From: last, To: exact[0], Moved: true})
 	}
 	for _, l := range exact {
 		if slices.ContainsFunc(m.was, func(o located) bool { return o.Place == l.Place }) && !slices.Contains(m.found, l.Place) {
 			continue
 		}
-		allAlong := false
-		if !before && (!was || better) {
+		allAlong := along
+		if !along && !before && (!was || better) {
 			if allAlong, err = s.wasBehind(ctx, m, l); err != nil {
 				return nil, nil, err
 			}

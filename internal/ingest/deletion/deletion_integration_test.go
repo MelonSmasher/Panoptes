@@ -486,7 +486,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"lease_parts":              {"snapshot_id": "list-" + which, "known": fmt.Sprintf(`[{"mac": "%s", "ip": "%s"}]`, mac, ip)},
 		"infrastructure_claims":    {"mac": mac},
 		"gear_tries":               {"try_id": "try-" + which, "mac": mac, "address_space_id": "lan", "ip": ip, "state": "refused", "system_name": id, "serial_numbers": "{" + id + "}", "port_macs": "{" + mac + "}", "own_addresses": "{" + ip + "}", "why": "it looks like " + id},
-		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac}, "wifi_seen": {"mac": mac},
+		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac}, "signin_newcomers": {"mac": mac}, "wifi_seen": {"mac": mac},
 		"signin_refusals": {"mac": mac, "kind": "unknown", "account": "", "identity_key": "", "reason": "wrong password", "code": 0}, "signin_let_in": {"mac": mac, "account": "x"}, "signin_tries": {"kind": "device", "about": mac},
 		"signin_guesses": {"kind": "device", "about": mac},
 		"signin_seen":    {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},

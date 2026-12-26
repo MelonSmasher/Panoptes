@@ -14,6 +14,9 @@
 #   --boots     how often each system starts with nothing but hostguard (default 10). Every other
 #               scenario starts it 3 times.
 #   --only      only these scenarios, separated by commas; `--only list` lists them
+#   --run FILE --with DIR
+#               something else than hostguard: runs FILE on each system as an ordinary user who may use sudo, as `FILE first`
+#               and, after a restart, as `FILE again`. DIR is at /share/with there.
 #
 # Each system is a VM of 2 CPUs and 1.5 GB in a container of its own, one at a time, without any
 # privileges but /dev/kvm. PANOPTES_VM_IMAGE, PANOPTES_VM_CPUSET and PANOPTES_VM_SHARES are as in
@@ -23,7 +26,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 image=${PANOPTES_VM_IMAGE:-panoptes-vm:build}
-eye_host=dist/eye-host dir=/var/tmp/panoptes-boots boots=10 only=""
+eye_host=dist/eye-host dir=/var/tmp/panoptes-boots boots=10 only="" run="" with=""
 systems=()
 while (($#)); do
 	case $1 in
@@ -31,6 +34,8 @@ while (($#)); do
 	--dir) dir=$2 && shift 2 ;;
 	--boots) boots=$2 && shift 2 ;;
 	--only) only=$2 && shift 2 ;;
+	--run) run=$2 && shift 2 ;;
+	--with) with=$2 && shift 2 ;;
 	ubuntu-24.04 | ubuntu-26.04 | debian-13) systems+=("$1") && shift ;;
 	*)
 		sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}" >&2
@@ -61,13 +66,15 @@ if [[ $only == list ]]; then
 	exit 0
 fi
 command -v qemu-img >/dev/null || { echo "boots.sh: qemu-img is missing; it's in the package qemu-utils" >&2; exit 2; }
-[[ -x $eye_host/panoptes-hostguard ]] || { echo "boots.sh: there's no hostguard in $eye_host; see --help" >&2; exit 2; }
+[[ -n $run || -x $eye_host/panoptes-hostguard ]] || { echo "boots.sh: there's no hostguard in $eye_host; see --help" >&2; exit 2; }
 mkdir -p "$dir/share"
 dir=$(cd "$dir" && pwd -P)
 name=panoptes-vm-boots-$$
 [[ -e $dir/key ]] || ssh-keygen -q -t ed25519 -N "" -C boots -f "$dir/key"
-rm -rf "$dir/share/eye-host"
-cp -R "$eye_host" "$dir/share/eye-host"
+rm -rf "$dir/share/eye-host" "$dir/share/with"
+[[ -n $run ]] || cp -R "$eye_host" "$dir/share/eye-host"
+[[ -z $with ]] || cp -R "$with" "$dir/share/with"
+[[ -z $run ]] || cp "$run" "$dir/share/run.sh"
 cp "$here/boots-guest.sh" "$dir/share/"
 
 vm() { # start NETWORK DISK
@@ -145,6 +152,24 @@ EOT
 failed=0 count=0
 for system in "${systems[@]}"; do
 	base "$system"
+	if [[ -n $run ]]; then
+		rm -f "$dir/run.img"
+		qemu-img create -q -f qcow2 -F qcow2 -b "$dir/$system.img" "$dir/run.img"
+		vm none run.img
+		id="" bad=0
+		for part in first again; do
+			count=$((count + 1))
+			if ! id=$(started "$id") || ! guest "sudo mkdir -p /share && sudo mount -t 9p -o trans=virtio,ro,version=9p2000.L share /share && bash /share/run.sh $part"; then
+				echo "FAIL  $system, $(basename "$run") $part"
+				bad=1 failed=1
+				break
+			fi
+			guest 'sudo systemctl reboot' >/dev/null 2>&1 || true
+		done
+		((bad)) || echo "ok    $system, $(basename "$run")"
+		end
+		continue
+	fi
 	for scenario in "${scenarios[@]}"; do
 		IFS='|' read -r what times expect setup <<<"$scenario"
 		[[ -z $only || ,$only, == *",$what,"* ]] || continue

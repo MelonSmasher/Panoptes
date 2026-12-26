@@ -3,11 +3,15 @@ import type { Device } from "../data/types";
 import { lineOf } from "../parts/line";
 import { kindName } from "../parts/names";
 import { unsure } from "./KindOfDevice";
+import { batteryBackup } from "./single";
 import { useWhoseInShort } from "./Whose";
 
 /** What it is, in the words that the results have for it. If only its type is known, it says how sure that is. */
-function whatItIs({ kind: { type, confidence }, facts, edits }: Device): string {
-  const line = lineOf({ type: type || undefined, facts });
+function whatItIs(device: Device): string {
+  const { kind: { type, confidence }, facts, edits } = device;
+  const known = batteryBackup(device);
+  const line = lineOf({ type: type || undefined, facts }, known);
+  if (known) return line;
   const onlyType = type !== "" && line.toLowerCase() === kindName(type).toLowerCase();
   return onlyType && !edits.type && unsure(confidence) ? `Probably ${kindName(type)}` : line;
 }

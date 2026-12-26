@@ -6,9 +6,6 @@ import { hostile, shownAsTheyCame } from "../../../test/hostile";
 import { createSampleSettings } from "../data/sample";
 import { renderSettings } from "../testing";
 
-const shown = vi.hoisted(() => ({ singleDevicesShown: true }));
-vi.mock("./shown", () => shown);
-
 const user = userEvent.setup();
 const entry = async (name: string) => within((await screen.findByRole("heading", { name })).closest("li")!);
 const press = (name: string | RegExp) => user.click(screen.getByRole("button", { name }));
@@ -18,7 +15,6 @@ test("each login says who is read with it, and who refuses it", async () => {
   const printers = await entry("Printers");
   expect(printers.getByRole("link", { name: "prn-accounts" }).getAttribute("href")).toBe("/device/dev_04");
   expect(printers.getByText("The device refuses it")).toBeTruthy();
-  expect((await entry("Label printers")).getByText(/isn't encrypted/)).toBeTruthy();
   const { violations } = await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "best-practice"], rules: { "color-contrast": { enabled: false }, "html-has-lang": { enabled: false } } });
   expect(violations.map((v) => v.id)).toEqual([]);
 });
@@ -33,11 +29,11 @@ test("a new passphrase is entered once for all of them", async () => {
   expect(screen.getByRole("checkbox", { name: "Enter a new login" })).toHaveProperty("checked", true);
   // What goes with it is said before, and not only once it's gone.
   const form = screen.getByLabelText("Passphrase for authentication").closest("form")!;
-  expect(form.textContent).toContain("Enter it on prn-accounts first: what was read from it so far is deleted.");
+  expect(form.textContent).toContain("Enter it on prn-accounts before you save it here.");
   await user.type(screen.getByLabelText("Passphrase for authentication"), "third secret");
   await user.type(screen.getByLabelText("Passphrase for encryption"), "fourth secret");
   await press("Save the login");
-  await screen.findByText("Saved Printers. The device that takes it is read anew now, and the first readings can take 15 minutes.");
+  await screen.findByText("Saved Printers. Its device is read with it now.");
   expect(updateSingleLogin).toHaveBeenCalledWith("single_printers", "Printers", { version: "v3", user: "panoptes", auth: "sha1", authPassphrase: "third secret", priv: "aes128", privPassphrase: "fourth secret" });
   await waitFor(() => expect(screen.queryByText(/refuses it/)).toBeNull());
 });
@@ -49,8 +45,6 @@ test("SNMPv2c and v3 aren't exchanged while a device takes it", async () => {
   await screen.findByRole("heading", { name: "Printers" });
   await press("Edit Printers");
   expect(screen.queryByRole("radio", { name: "SNMPv2c" })).toBeNull();
-  expect(screen.getByText(/It stays with SNMPv3 while devices take it/)).toBeTruthy();
-  expect(screen.getByText("what was read from it so far is deleted.")).toBeTruthy();
   await press("Cancel");
   await press("Edit Unused");
   await user.click(screen.getByRole("checkbox", { name: "Enter a new login" }));
@@ -90,31 +84,15 @@ test("names are shown as text that may be hostile", async () => {
   }
 });
 
-test("the switches' page says that these are elsewhere", async () => {
-  renderSettings("/settings/switches");
-  expect((await screen.findByRole("link", { name: "logins of their own" })).getAttribute("href")).toBe("/settings/snmp-logins");
-});
-
-test("nothing leads there before it's switched on", async () => {
-  // The menu is made when the page is loaded, so it's loaded anew.
-  shown.singleDevicesShown = false;
-  vi.resetModules();
-  const again = await import("../testing");
-  again.renderSettings("/settings/snmp-logins");
-  await screen.findByText("There's no such setting");
-  expect(screen.queryByRole("link", { name: "SNMP logins" })).toBeNull();
-  shown.singleDevicesShown = true;
-});
-
 test("a new login says beforehand whom it goes to since a backup was restored", async () => {
   const api = createSampleSettings();
   const [login] = (await api.singleLogins()).filter((l) => l.name === "Printers");
   const device = login!.devices[0]!;
   for (const [devices, says] of [
-    [[{ ...device, restored: true }], "Saving this sends the login to an address from the restored backup, and by now, another device can have it."],
-    [[device, { ...device, id: "b" }], "Enter it on all 2 devices first: what was read from them so far is deleted."],
-    [[device, { ...device, id: "b", restored: true }], "Saving this sends the login to an address from the restored backup"],
-    [[device, { ...device, id: "b", restored: true }, { ...device, id: "c", restored: true }], "Saving this sends the login to 2 addresses from the restored backup, and by now, another device can have one of them."],
+    [[{ ...device, restored: true }], "Saving this sends the login to an address from the restored backup."],
+    [[device, { ...device, id: "b" }], "Enter it on all 2 devices before you save it here."],
+    [[device, { ...device, id: "b", restored: true }], "to an address from the restored backup"],
+    [[device, { ...device, id: "b", restored: true }, { ...device, id: "c", restored: true }], "Saving this sends the login to 2 addresses from the restored backup."],
     [[device], undefined],
   ] as const) {
     renderSettings("/settings/snmp-logins", { api: { ...api, singleLogins: async () => [{ ...login!, devices: [...devices] }] } });
@@ -136,4 +114,11 @@ test("whoever comes because devices wait since a restore finds the new login ope
     expect(screen.getByRole("checkbox", { name: "Enter a new login" })).toHaveProperty("checked", restored);
     cleanup();
   }
+});
+
+test("a link from a device opens its login, to be changed", async () => {
+  const [login] = (await createSampleSettings().singleLogins()).filter((l) => l.name === "Printers");
+  renderSettings(`/settings/snmp-logins#${login!.id}`);
+  expect(await screen.findByRole("group", { name: "Edit Printers" })).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Edit Label printers" })).toBeNull();
 });

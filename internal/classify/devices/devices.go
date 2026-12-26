@@ -703,7 +703,10 @@ func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin)
 		if at := a.GetObservedAt(); at.IsValid() {
 			read.At = at.AsTime()
 		}
-		e.Answers = append(e.Answers, classify.Answer{Rule: a.GetRule(), Maker: a.GetMaker(), Model: a.GetModel(), Firmware: a.GetFirmware(), Proxied: proxy.Level != proxies.No, Origin: read})
+		// ESXi has an Envoy of its own in front of all of its pages. If another server gives its name there, it passes on what an ESXi says.
+		itsOwn := a.GetRule() == "esxi" && proxy.Key == "envoy" && (out.Server == "" || strings.EqualFold(out.Server, "envoy"))
+		proxied := proxy.Level != proxies.No && !itsOwn
+		e.Answers = append(e.Answers, classify.Answer{Rule: a.GetRule(), Maker: a.GetMaker(), Model: a.GetModel(), Firmware: a.GetFirmware(), Version: a.GetVersion(), Proxied: proxied, Origin: read})
 	}
 	e.Services = append(e.Services, out)
 	if u := s.GetUpnp(); u != nil {

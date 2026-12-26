@@ -55,7 +55,7 @@ test("the menu says what each group of settings is about", async () => {
   renderSettings("/settings");
   const menu = within(await screen.findByRole("navigation", { name: "Settings" }));
   const linksOf = (name: string) => within(menu.getByRole("list", { name })).getAllByRole("link").map((a) => a.textContent);
-  expect(linksOf("Scanning")).toEqual(["Eyes", "Workers", "Sites", "Ranges", "Network gear", "Exclusions"]);
+  expect(linksOf("Scanning")).toEqual(["Eyes", "Workers", "Sites", "Ranges", "Network gear", "SNMP logins", "Exclusions"]);
   expect(linksOf("Devices")).toContain("MAC addresses");
   expect(linksOf("Access")).toEqual(["People", "Signing in", "Log of changes"]);
 });

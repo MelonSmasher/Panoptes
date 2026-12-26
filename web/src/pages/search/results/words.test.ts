@@ -24,6 +24,7 @@ test.each([
   ['vendor:"Meridian Telecom"', "devices whose MAC address is registered to Meridian Telecom"],
   ["new:true", "devices that turned up in the last 24 hours"],
   ["device.type:webcam", "cameras"],
+  ['type:"IP camera"', "cameras"],
   ['device.type:"VoIP phone" site:Office', "desk phones at Office"],
   ["protocol:rdp", "devices that speak Remote Desktop"],
   // Nobody knows whether they're gone.

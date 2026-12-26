@@ -182,6 +182,9 @@ type ending struct {
 	unreached, old bool
 	// seen is when there was a sign of it last, if that's not when it was last observed.
 	seen time.Time
+	// signedIn says that the last sign of it was a sign-in to the network, and that there was none for a while. Nobody had seen it
+	// there, so nobody misses it.
+	signedIn bool
 }
 
 // sooner takes in that somebody's silence would end it at a time, and that it had lasted until another.

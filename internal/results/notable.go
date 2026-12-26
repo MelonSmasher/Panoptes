@@ -17,6 +17,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/results/commonports"
 	"github.com/melonsmasher/panoptes/internal/results/databases"
 )
@@ -62,7 +63,9 @@ func notable(space string, ip []byte, transport eventsv1.Transport, old, s *enri
 	// Both have to be known. A service that didn't say anything this time hasn't changed.
 	if a, b := old.GetSsl().GetCert(), s.GetSsl().GetCert(); !foundByName(old, s) && len(a.GetSha256()) > 0 && len(b.GetSha256()) > 0 && string(a.GetSha256()) != string(b.GetSha256()) {
 		out = append(out, func(ev *eventsv1.Event) {
-			ev.Baseline = ev.GetBaseline() || anotherSite(old, s)
+			if anotherSite(old, s) {
+				outbox.Quieten(ev, eventsv1.QuietReason_QUIET_REASON_OTHER_SITE)
+			}
 			ev.Detail = &eventsv1.Event_ServiceCertChanged{ServiceCertChanged: &eventsv1.ServiceCertChanged{
 				AddressSpaceId: space, Ip: ip, Transport: transport, Port: port, Old: summary(a), New: summary(b),
 			}}

@@ -631,7 +631,11 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 			}
 		}
 		if err != nil {
-			p.fail(CodeBadValue, v.span.Start, v.span.End, "", "%s", err)
+			hint := ""
+			if w := f.closest(v.text); w != "" {
+				hint = "did you mean " + quoteValue(w) + "?"
+			}
+			p.fail(CodeBadValue, v.span.Start, v.span.End, hint, "%s", err)
 			failed = true
 			continue
 		}

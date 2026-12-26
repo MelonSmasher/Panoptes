@@ -144,6 +144,21 @@ type hold struct {
 	// Reading is whether it runs now. If that's what the file says when the eye starts, the run was
 	// cut off, maybe because of what the device said.
 	Reading bool `json:"reading,omitempty"`
+	// Strikes is how often in a row it was too much for the device, and Good how often it has gone well since. Why says what
+	// happened the last time, and Busy whether that was the device's CPU. See strain.go.
+	Strikes int    `json:"strikes,omitempty"`
+	Good    int    `json:"good,omitempty"`
+	Why     string `json:"why,omitempty"`
+	Busy    bool   `json:"busy,omitempty"`
+	// Slow is how often it took too long, and Hot how often it made the CPU too busy. Being forgiven doesn't change them: they're about what
+	// it takes to get it through.
+	Slow int `json:"slow,omitempty"`
+	Hot  int `json:"hot,omitempty"`
+	// Forgiven is when the strikes were, and Mild until when it's read gently because they came back right after that, for the Again-th
+	// time.
+	Forgiven time.Time `json:"forgiven,omitzero"`
+	Mild     time.Time `json:"mild,omitzero"`
+	Again    int       `json:"again,omitempty"`
 	// Quiet is in how many runs in a row the device went quiet over it. See maxQuiet.
 	Quiet int `json:"quiet,omitempty"`
 	// Asks is what neighbors asked for then. See portHealth.
@@ -170,13 +185,20 @@ func openHolds(path string) *holds {
 	now := time.Now()
 	for key, run := range h.runs {
 		switch {
+		case run != nil && key == calmKey:
+			if now.Sub(run.Until) > oneByOne {
+				delete(h.runs, key)
+			} else if run.Until.Sub(now) > calmFor { // the clock was wrong
+				run.At, run.Until = now, now.Add(calmFor)
+			}
 		case run != nil && strings.HasSuffix(key, healthKey):
 			if gone := now.Sub(run.At); gone > maxHold {
 				delete(h.runs, key) // the device may not even be in the config any more
 			} else if gone < 0 { // the clock was wrong
 				run.At, run.Until = now, time.Time{}
 			}
-		case run == nil, !run.Reading && run.Quiet < maxQuiet && now.Sub(run.Until) > maxHold:
+		case run == nil, !run.Reading && run.Quiet < maxQuiet && now.Sub(latest(run.At, run.Until)) > maxHold && now.Sub(run.Forgiven) > maxHold && now.After(run.Mild) &&
+			(run.Slow == 0 || now.Sub(latest(run.At, run.Forgiven)) > slowFor):
 			delete(h.runs, key) // long over
 		case run.Reading:
 			run.failed(now)
@@ -271,6 +293,18 @@ func (h *holds) end(device string, m envelopev1.Method, how outcome) time.Time {
 		run.Quiet++
 		run.Reading, run.At = false, time.Now()
 		run.Until = run.At.Add(firstHold)
+	case how == wentWell && run.Strikes > 0 && run.Good < goodAgain-1:
+		run.Good++
+		run.Failures, run.Quiet, run.Reading, run.Until = 0, 0, false, time.Time{}
+	case how == wentWell && run.Strikes > 0:
+		*run = hold{Forgiven: time.Now(), Mild: run.Mild, Again: run.Again, Slow: run.Slow, Hot: run.Hot}
+	case how != wentWell && (run.Strikes > 0 || !run.Forgiven.IsZero() || !run.Mild.IsZero()):
+		run.Reading = false
+	case how == wentWell && run.Failures+run.Quiet == 0 && (run.Slow > 0 || time.Since(run.Forgiven) < maxHold || time.Now().Before(run.Mild)):
+		if !run.Reading {
+			return time.Time{} // nothing has changed
+		}
+		run.Reading = false // a large run ended, even while its recovery is remembered
 	case how == wentWell || run.Failures+run.Quiet == 0:
 		delete(h.runs, key)
 		run = &hold{}

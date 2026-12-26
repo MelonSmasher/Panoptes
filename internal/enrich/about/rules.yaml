@@ -677,3 +677,61 @@ questions:
       - beside: {protocol: rtsp, ports: [554, 8554, 10554]}
         ports: [8899, 8000, 443, 80, 8080, 8443]
     source: ONVIF Core Specification (devicemgmt.wsdl, GetDeviceInformation).
+
+  # The rest are for the exact version of what a device runs. Nobody signs in for any of them. internal/enrich/probe/versions.go has what's
+  # asked and read. None is asked if something else has said the version already: tells is what they're for.
+  #
+  # ESXi says its build to every client before it signs in, and its vulnerabilities go by the build. A vCenter answers too, and isn't one.
+  - id: esxi
+    revision: 1
+    name: VMware ESXi
+    about: device
+    code: esxi
+    tells: os
+    when:
+      - page: {title: 'ID_EESX_Welcome|^VMware ESXi?\b'}
+        ports: [443]
+      # Its own page has the title written by a script. Whether that's still so in ESXi 7 and later, nobody has published. The port of its
+      # console service doesn't depend on any page.
+      - page: {html: 'ID_EESX_Welcome'}
+        ports: [443]
+      - beside: {protocol: vmware-auth, ports: [902]}
+        ports: [443]
+    source: The vSphere Web Services API, RetrieveServiceContent. The same call as in nmap's vmware-version.
+
+  # The challenge before a login, as with SMB and RDP. It has the build of Windows, and not which updates are installed.
+  - id: winrm
+    revision: 1
+    name: Windows
+    about: device
+    code: winrm
+    tells: os
+    when:
+      - page: {header: {Server: '^Microsoft-HTTPAPI/'}}
+        ports: [5985, 5986]
+    source: MS-WSMV and MS-NLMP. WinRM offers Negotiate and not NTLM, as in requests-ntlm.
+
+  # The record that Apple's devices announce over mDNS, for those that no eye hears. Only pairing shows a code on the screen, and this isn't that.
+  - id: airplay
+    revision: 1
+    name: AirPlay receiver
+    about: device
+    code: airplay
+    tells: os
+    when:
+      - heard: _airplay._tcp
+        ports: [7000]
+      - page: {header: {Server: '^AirTunes/'}}
+        ports: [7000]
+    source: The "Unofficial AirPlay Specification", GET /info, and what shairport-sync answers to its qualifier txtAirPlay.
+
+  - id: chromecast
+    revision: 1
+    name: Chromecast
+    about: device
+    code: cast
+    tells: firmware
+    when:
+      - heard: _googlecast._tcp
+        ports: [8008]
+    source: not documented by Google. pychromecast, which Home Assistant uses, asks the same.

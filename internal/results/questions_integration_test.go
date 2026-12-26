@@ -126,6 +126,73 @@ func TestIntegrationWhoMayBeAsked(t *testing.T) {
 	}
 }
 
+// Nobody is asked for a version that's known without that, and neither are printers and visitors. What only an answer has said is asked
+// again, or else nobody would hear of the next version.
+func TestIntegrationWhoIsAskedForAVersion(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	devices := []string{"new", "heard", "answered", "guessed", "overruled", "firmware", "printer", "visitor", "unknown"}
+	for i, d := range devices {
+		w.device(d)
+		w.bind(d, "lan", fmt.Sprintf("192.0.2.%d", 10+i))
+	}
+	w.classified(devices...)
+	fact := func(device, fact, version, reasons string) {
+		w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, version, clue, rule, reasons) VALUES ('acme', $1, $2, 'x', 0.95, false, $3, 'scan', '', $4)`, device, fact, version, reasons)
+	}
+	fact("heard", "os", "98.7", `[{"rule": "mac-by-answer", "version": "98.7"}, {"rule": "mac-version-by-airplay", "version": "98.7"}]`)
+	fact("answered", "os", "11 23H2", `[{"rule": "windows-by-dhcp"}, {"rule": "windows-by-winrm", "version": "11 23H2"}]`)
+	fact("guessed", "os", "", `[{"rule": "windows-by-dhcp"}]`)
+	fact("overruled", "os", "", `[{"rule": "esxi-runs", "version": "9.8.7-build-12345678", "overruled": true}]`)
+	fact("firmware", "firmware", "", `[{"rule": "tells-its-switch-its-firmware", "says": "1.2.3"}]`)
+	w.exec(`UPDATE device_types SET type = 'printer', confidence = 0.95 WHERE device_id = 'printer'`)
+	w.exec(`UPDATE devices SET visitor_since = $1 WHERE device_id = 'visitor'`, w.now)
+	w.exec(`UPDATE devices SET untold = true WHERE device_id = 'unknown'`)
+	w.classified(devices...)
+	usual := w.ask("new", "lan")
+	const all = "esxi winrm airplay chromecast"
+	for device, want := range map[string]string{
+		"new": all, "heard": "chromecast", "answered": all, "guessed": all, "overruled": all, "firmware": "esxi winrm airplay", "printer": "", "visitor": "", "unknown": "",
+	} {
+		j := proto.CloneOf(usual)
+		j.DeviceId, j.Questions = device, nil
+		j.Targets[0].Ip = netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", 10+slices.Index(devices, device))).AsSlice()
+		if why, err := addQuestions(t.Context(), w.pool, j, w.now); err != nil || why.why != "" {
+			t.Fatalf("%s: %+v, %v", device, why, err)
+		}
+		var got []string
+		for _, q := range about.Default().Questions() {
+			if asked := slices.Contains(j.GetQuestions(), q.ID); asked && q.Tells != "" {
+				got = append(got, q.ID)
+			} else if !asked && q.Tells == "" {
+				t.Errorf("%s isn't asked %s any more", device, q.ID)
+			}
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s is asked %q, want %q", device, s, want)
+		}
+	}
+}
+
+// Where nobody scans ports, there's no job, and so there's nobody to ask anything.
+func TestIntegrationNoQuestionsWithoutAScan(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'office', 'Office', 'lan')`)
+	w.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'e1', 'office', 'One', 'lan')`)
+	w.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface, port_scan) VALUES ('acme', 'doors', 'office', 'lan', 'e1', 'attached', '192.0.2.0/27', 'eth5', false)`)
+	for device, ip := range map[string]string{"door": "192.0.2.10", "lamp": "192.0.2.40"} {
+		w.device(device)
+		w.bind(device, "lan", ip)
+	}
+	w.classified("door", "lamp")
+	w.exec(`INSERT INTO enrichment_schedule (org_id, device_id, address_space_id, due_at, reason) SELECT 'acme', device_id, 'lan', $1, 'scheduled' FROM devices ON CONFLICT (org_id, device_id, address_space_id) DO UPDATE SET due_at = $1`, w.now)
+	jobs := w.issue()
+	if len(jobs) != 1 || jobs[0].GetDeviceId() != "lamp" || !slices.Contains(jobs[0].GetQuestions(), "winrm") {
+		t.Errorf("there are the jobs %v, want one for the lamp with questions", jobs)
+	}
+}
+
 // Each answer has its own time, and goes by itself.
 func TestIntegrationAnswersAreKept(t *testing.T) {
 	t.Parallel()

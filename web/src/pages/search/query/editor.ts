@@ -17,7 +17,7 @@ import { EditorState, Prec, StateEffect, StateField, type Extension, type Range 
 import { Decoration, EditorView, keymap, placeholder, type DecorationSet } from "@codemirror/view";
 import { visible } from "../../../text/untrusted";
 import type { Filter, Issue } from "../data/types";
-import { nameFor } from "../parts/names";
+import { nameFor, spellings } from "../parts/names";
 import { writeValue } from "./build";
 import { indexFilters, tokenClass, type FilterIndex } from "./Highlighted";
 import { tokenize, typingAt } from "./tokens";
@@ -93,7 +93,7 @@ export function completions(valuesOf: ValueSource) {
           : [];
     if (context.aborted) return null;
     // A page says "camera", so that's what people type for a webcam.
-    const spelled = (v: string) => [v, nameFor(filter.name, v)].map((s) => s.toLowerCase());
+    const spelled = (v: string) => spellings(filter.name, v).map((s) => s.toLowerCase());
     const starts = values.filter((v) => spelled(v).some((s) => s.startsWith(typed)));
     // Our own name for it can be a sentence, and any single letter is somewhere in that.
     const within = values.filter((v) => !starts.includes(v) && (typed.length > 1 ? spelled(v) : [v.toLowerCase()]).some((s) => s.includes(typed)));

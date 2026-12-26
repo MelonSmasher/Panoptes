@@ -55,6 +55,8 @@ func TestMachines(t *testing.T) {
 		{camera("P3265-LV", "11.11.100"), "2024-47259 2024-47261 2024-8160 2025-0324 2025-0359 2025-0360 2025-0361" + since12},
 		{camera("P3265-LV", "11.11.141"), strings.TrimSpace(since12)},
 		{camera("P3265-LV", "12.10.37"), ""},
+		// The NVD says nothing about 10.5 in 2023-21415. Axis does.
+		{camera("P3265-LV", "10.5.60"), "2021-31986 2021-31987 2021-31988 2023-21413 2023-21415 2023-21416 2023-21417 2023-21418 2023-5800 2025-6298"},
 		// These two are of no line, and what a record says about one says nothing about them. In 2025-0324, the NVD has 2024 begin with 11.8.
 		{camera("P3265-LV", "11.9.40"), "2024-0055 2024-47261 2024-8160 2025-0324 2025-6298"},
 		{camera("P3265-LV", "12.5.10"), "2025-30027 2025-3892 2025-4645 2025-5452 2025-5454 2025-5718 2025-6298 2025-6779 2025-8108 " +

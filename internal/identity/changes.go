@@ -206,6 +206,9 @@ type Event struct {
 	Baseline bool
 	// Unannounced marks those that nobody is told about, because they only come from an update (see Staleness).
 	Unannounced bool
+	// SignedIn marks those that only a sign-in to the network says, or that no other followed: see MethodSignIn. Nobody is told
+	// about them either.
+	SignedIn bool
 	// Randomized is set for devices with a randomized MAC, which have their own alert policy.
 	Randomized bool
 	// Visitor says that the device was a visitor then (see Device.VisitorSince).

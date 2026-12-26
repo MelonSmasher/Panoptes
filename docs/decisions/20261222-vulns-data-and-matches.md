@@ -127,6 +127,11 @@ the result.
   in there, because they repair old packages, and neither is Windows, which doesn't say its update level. These
   matches are in `vuln_device_matches` without an address and a port. A version that's known for the first time
   is no news. Another one later is.
+- **ESXi goes by its build.** Update 2 and update 3 of 8.0 get repairs side by side, so 8.0.3 alone says little, and a higher build of
+  update 2 can lack what a lower one of update 3 has. If VMware's record names the build that repairs a release, that decides, and the
+  NVD's list isn't asked. If it only names one for a newer update, a later build of the older update is possible (`older_line`).
+  Otherwise it's the NVD's list of releases, by the builds in `match/esxi.txt`: what came before an affected release of the same or a
+  newer update is affected, too, because the list has gaps. For 6.x, there are only months, and the last one listed is only possible.
 - **If somebody connects a new device, and attackers already use one of its vulnerabilities, people hear of it
   at once.** Everything else from its first scan goes into a digest. That needs an event `device.new` that was
   news. A device that was there when Panoptes came has none, and all of it goes into the digest about its

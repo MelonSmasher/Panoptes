@@ -65,6 +65,8 @@ type Example struct {
 		SMBSigning  string   `yaml:"smb_signing"`
 	} `yaml:"services"`
 	Answers []struct {
+		Rule     string `yaml:"rule"`
+		Version  string `yaml:"version"`
 		Maker    string `yaml:"maker"`
 		Model    string `yaml:"model"`
 		Firmware string `yaml:"firmware"`
@@ -140,7 +142,7 @@ func (x *Example) Evidence() Evidence {
 		})
 	}
 	for _, a := range x.Answers {
-		e.Answers = append(e.Answers, Answer{Maker: a.Maker, Model: a.Model, Firmware: a.Firmware, Proxied: a.Proxied})
+		e.Answers = append(e.Answers, Answer{Rule: a.Rule, Version: a.Version, Maker: a.Maker, Model: a.Model, Firmware: a.Firmware, Proxied: a.Proxied})
 	}
 	if x.LLDP.Name != "" || x.LLDP.Description != "" || len(x.LLDP.Capabilities) > 0 {
 		e.Neighbors = []Neighbor{{Name: x.LLDP.Name, Description: x.LLDP.Description, Capabilities: x.LLDP.Capabilities}}

@@ -63,6 +63,13 @@ func (p Product) parts(s string) []part {
 			return v.parts()
 		}
 	}
+	if canonical == ESXi {
+		if v, ok := ReadESXi(s); ok {
+			if s = v.Text; v.Build > 0 {
+				return v.parts()
+			}
+		}
+	}
 	if release, third, build, update, ok := p.synologyBuild(s); ok {
 		// 7.2-64570 is older than 7.2.1-69057, so the third number has to be there.
 		if s = release + cmp.Or(third, ".0") + "-" + build; update != "" {

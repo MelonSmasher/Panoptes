@@ -225,7 +225,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   testSingle(target: SingleTarget): Promise<SingleTest>;
   /** Reads it from now on. What was read before starts over. */
   /** Returns what whoever has saved it should know about where the login goes. */
-  saveSingle(target: SingleTarget): Promise<string[]>;
+  saveSingle(target: SingleTarget): Promise<void>;
   /** Its readings go too, and so does why it ended. */
   stopSingle(deviceId: string): Promise<void>;
   /** Where switches, routers and access points are managed, as somebody has said. */
@@ -325,6 +325,20 @@ export interface EveryPort {
   settingDiffers: boolean;
   /** The only devices that it's tried with for now, and how many IDs in the setting are no device's. Not set if it's for all. */
   trial?: LeftOut & { unknown: number; /** IDs that have to be in the setting, too, each with the device that waits for it. */ missing: Named[] };
+  /** Set if it's on, and no device has had a part for more than a day. */
+  standstill?: EveryPortStandstill;
+}
+
+/** Why no device gets a part. */
+export interface EveryPortStandstill {
+  /** When the last part ended, if there was one. */
+  last?: Date;
+  /** What keeps most of them from it, by the server's name for it. Empty: nothing does. */
+  whyNot: string;
+  /** The device that it's about, such as the one that the others wait for. */
+  because?: Named;
+  /** When the next usual scan is due that takes a part along. Not set if each device has one without a part first. */
+  next?: Date;
 }
 
 export interface EveryPortEstimate {
@@ -973,7 +987,6 @@ export type SingleKind = "printer" | "ups" | "storage";
 /** A login for printers, battery backups and storage boxes. Switches never take one, and these never take a switch's. */
 export interface SingleLogin extends Named {
   access: ShownAccess;
-  warnings: string[];
   /** Who's read with it, by address. Their names can be text from the device. */
   devices: SingleLoginDevice[];
 }

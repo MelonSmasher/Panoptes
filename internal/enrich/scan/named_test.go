@@ -131,3 +131,45 @@ func TestQuestionsAfterTheName(t *testing.T) {
 		t.Errorf("it was asked at %q", q.asked)
 	}
 }
+
+// films notes which web pages it sees.
+type films struct{ seen []string }
+
+func (*films) Look(context.Context, netip.Addr, []*enrichv1.Service) []*enrichv1.ScreenLook {
+	return nil
+}
+
+func (*films) Watch(context.Context, netip.Addr, []*enrichv1.Service) []*enrichv1.CameraLook {
+	return nil
+}
+
+func (*films) Begun() *enrichv1.Looks { return &enrichv1.Looks{} }
+
+func (f *films) Take(_ context.Context, ip netip.Addr, services []*enrichv1.Service) {
+	for _, s := range services {
+		if s.GetHttp() != nil {
+			f.seen = append(f.seen, fmt.Sprintf("%s %d %s", ip, s.GetPort(), s.GetAskedAs()))
+		}
+	}
+}
+
+func TestPicturesAfterTheName(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		ports map[uint16]error
+		want  []string
+	}{
+		"a site by its name": {map[uint16]error{443: nil}, []string{"192.0.2.10 443 a.example.com"}},
+		"a machine":          {map[uint16]error{443: nil, 502: nil}, nil},
+	} {
+		h := &host{ports: tc.ports, identify: func(uint16) *enrichv1.Service { return refuses() }, named: map[string]*enrichv1.Service{"a.example.com": web("A")}}
+		j, n, f := job(600, one), &network{hosts: map[netip.Addr]*host{one: h}}, &films{}
+		j.Targets[0].Names = []string{"a.example.com"}
+		if err := Run(t.Context(), j, n, prober{n}, nil, nil, f, slog.New(slog.DiscardHandler), func(*enrichv1.Result) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(f.seen, tc.want) {
+			t.Errorf("%s: it sees %q, want %q", name, f.seen, tc.want)
+		}
+	}
+}

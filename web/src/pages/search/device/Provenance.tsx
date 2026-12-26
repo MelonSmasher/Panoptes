@@ -149,7 +149,7 @@ function Reports({ reports }: { reports: Report[] }) {
       {reports.map((r) => (
         <li key={`${r.method} ${r.eye.id}`}>
           {/* No eye has heard that. */}
-          {r.method === "lease" ? "DHCP lease" : <><Pivot filter={r.method.startsWith("snmp_") ? "switch" : "eye"} value={r.eye.name || r.eye.id} label={called(r.eye, r.method.startsWith("snmp_") ? "switch" : "eye")} /> by <Untrusted text={methods[r.method] ?? r.method} /></>},{" "}
+          {r.method === "lease" ? "DHCP lease" : r.method === "sign_in" ? <>Sign-in to the network, by <Untrusted text={r.eye.name || r.eye.id} /></> : <><Pivot filter={r.method.startsWith("snmp_") ? "switch" : "eye"} value={r.eye.name || r.eye.id} label={called(r.eye, r.method.startsWith("snmp_") ? "switch" : "eye")} /> by <Untrusted text={methods[r.method] ?? r.method} /></>},{" "}
           <Ago date={r.lastSeen} />
         </li>
       ))}
