@@ -46,7 +46,7 @@ func TestIntegrationPortHealth(t *testing.T) {
 	curve, _ := public(nkeys.CreateCurveKeys())
 	exec(`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved) VALUES ('acme', 'east', $1, $2, true)`, nkey, curve)
 	exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id) VALUES ('acme', 'core', 'Core', '192.0.2.1', 'hq', 'lan', 'east')`)
-	exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version) VALUES ('acme', 'core', 'x', 'v2c')`)
+	exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, port_health) VALUES ('acme', 'core', 'x', 'v2c', false)`)
 
 	_, seed := public(nkeys.CreateCurveKeys())
 	env := map[string]string{"PANOPTES_DB_URL": d.SuperURL, "PANOPTES_CURVE_KEY": seed, "PANOPTES_SECRETS_KEY": strings.Repeat("5e", 32)}

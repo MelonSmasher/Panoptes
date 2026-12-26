@@ -30,6 +30,10 @@ const (
 	// LimitsFile is next to it. It's how the guard remembers what the kernel's limits for neighbors were before it
 	// raised them, so that it can put them back even after a restart. Nobody else needs it.
 	LimitsFile = "limits-before.json"
+	// PassedFile has the SHA-256 of the configurations that have passed a check on this host, the last one first. GoodFile is the last
+	// configuration that was in place.
+	PassedFile = "configurations-passed"
+	GoodFile   = "last-good.toml"
 	// Interval is how often the guard checks when nothing changes.
 	Interval = 10 * time.Second
 	// MaxAge is how long a check counts. It leaves room for a late check or two, and
@@ -58,6 +62,10 @@ type Status struct {
 	RuleSet string `json:"rule_set,omitempty"`
 	// Configuration is the SHA-256 of the configuration's file, in hexadecimal.
 	Configuration string `json:"configuration,omitempty"`
+	// Unused says why the configuration's file isn't what's in place. Then that's the last good one.
+	Unused string `json:"configuration_unused,omitempty"`
+	// Allows is whether this guard has the command allow. One from before it doesn't say.
+	Allows bool `json:"allows,omitempty"`
 	// VLANs are the interfaces guarded as VLAN interfaces. An interface that's neither
 	// here nor the host's management interface isn't guarded, however good the state is.
 	VLANs []string `json:"vlan_interfaces"`

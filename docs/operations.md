@@ -289,13 +289,13 @@ Read each box at its own address, and not at the one that they share.
 
 ## Errors and power at each port
 
-This has Panoptes ask a switch once an hour how many frames went wrong on each port, and how much power it gives:
+Panoptes asks each switch once an hour how many frames went wrong on each port, and how much power it gives. This leaves one out:
 
 ```sh
-docker compose -f deploy/compose/compose.yaml exec panoptes /app port-health on SWITCH
+docker compose -f deploy/compose/compose.yaml exec panoptes /app port-health off SWITCH
 ```
 
-`SWITCH` is a name or an address, or `all`. `off` ends it.
+`SWITCH` is a name or an address, or `all` for those that there are now. `on` has it asked again.
 
 ## Behind a reverse proxy
 

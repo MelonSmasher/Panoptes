@@ -564,6 +564,17 @@ message GuardChange {
   string network = 4;
   // The configuration has no section [worker] at all yet.
   bool no_worker_section = 5;
+  // The guard there has the command allow, which does it. Otherwise it's an older one.
+  bool can_allow = 6;
+  // What a section [worker] needs besides. Only if there's none yet.
+  GuardAddresses addresses = 7;
+}
+
+// GuardAddresses are where a worker always has to get to, each with its port. A host can be a name.
+message GuardAddresses {
+  // Where it enrolls, and asks what it may scan.
+  string agent = 1;
+  repeated string nats = 2;
 }
 
 message CreateRangeRequest {

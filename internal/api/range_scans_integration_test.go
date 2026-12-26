@@ -32,6 +32,12 @@ func changeText(c *apiv1.GuardChange) string {
 	if c.GetNoWorkerSection() {
 		out += ", without a section"
 	}
+	if c.GetCanAllow() {
+		out += ", allows"
+	}
+	if a := c.GetAddresses(); a != nil {
+		out += fmt.Sprintf(", %s %v", a.GetAgent(), a.GetNats())
+	}
 	return out
 }
 
@@ -92,6 +98,13 @@ func TestIntegrationWhetherARangeIsScanned(t *testing.T) {
 	want("nothing about a worker at all", `guarded by Scanner lan, worker_vlan on "scanner": "vlan30" "192.0.2.0/24", without a section`)
 	reach(false, `[]`, other)
 	want("only the VLANs are closed", "scanned by Scanner lan")
+	f.exec(`SELECT note_guard_reach((SELECT nkey FROM worker_keys WHERE worker_id = 'w-lan'), jsonb_build_object('host', 'scanner', 'only', false, 'open', '[]'::jsonb, 'closed', $1::jsonb, 'allows', true))`, vlan30)
+	want("a guard that has the command", `guarded by Scanner lan, worker_vlan on "scanner": "vlan30" "192.0.2.0/24", without a section, allows`)
+	for _, w := range call(t, b.workers().ListWorkers, &apiv1.ListWorkersRequest{}).GetWorkers() {
+		if w.GetGuardCanAllow() != (w.GetWorkerId() == "w-lan") {
+			t.Errorf("%s has a guard with the command: %v", w.GetName(), w.GetGuardCanAllow())
+		}
+	}
 	// Another worker gets there.
 	reach(true, other, vlan30)
 	f.exec(`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) VALUES ('acme', 'w-lab', 'lan')`)
@@ -147,10 +160,12 @@ func TestIntegrationAnInterfaceThatIsntGuarded(t *testing.T) {
 	}
 	call(t, b.settings().CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "198.51.100.1"})
 	const why = "interface vlan30 isn't guarded"
+	unused := ""
 	hear := func(state eyev1.GuardState) {
 		f.clock.advance(time.Second)
 		f.mustHear("acme", "east", beat(eye.applied(), func(h *eyev1.Heartbeat) {
-			h.Guard.State, h.Guard.VlanInterfaces, h.Guard.ManagementInterfaces = state, []string{"vlan10"}, []string{"eno1"}
+			h.Guard.State, h.Guard.VlanInterfaces, h.Guard.ManagementInterfaces, h.Guard.CanAllow = state, []string{"vlan10"}, []string{"eno1"}, true
+			h.Guard.Unused = unused
 			at := func(iface string, last byte, vlan *bool) {
 				h.HostAddresses = append(h.HostAddresses, &eyev1.HostAddress{Interface: iface, Ip: []byte{198, 51, 100, last}, PrefixLength: 24, Up: true, Vlan: vlan})
 			}
@@ -167,22 +182,28 @@ func TestIntegrationAnInterfaceThatIsntGuarded(t *testing.T) {
 	hear(eyev1.GuardState_GUARD_STATE_OK)
 	// Only a VLAN goes into the list whose devices can't reach the host. The eye knows which are, and an older one leaves the name.
 	for iface, want := range map[string]string{
-		"vlan10": "", "eno1": "", "vlan30": `, eye_vlan on "": "vlan30" ""`, "eth0.30": `, eye_vlan on "": "eth0.30" ""`,
-		"eno2": `, eye_management on "": "eno2" ""`, "old": `, eye_management on "": "old" ""`,
-		"cameras": `, eye_vlan on "": "cameras" ""`, "eth0.31": `, eye_management on "": "eth0.31" ""`, "uplink": `, eye_management on "": "uplink" ""`,
+		"vlan10": "", "eno1": "", "vlan30": `, eye_vlan on "": "vlan30" "", allows`, "eth0.30": `, eye_vlan on "": "eth0.30" "", allows`,
+		"eno2": `, eye_management on "": "eno2" "", allows`, "old": `, eye_management on "": "old" "", allows`,
+		"cameras": `, eye_vlan on "": "cameras" "", allows`, "eth0.31": `, eye_management on "": "eth0.31" "", allows`, "uplink": `, eye_management on "": "uplink" "", allows`,
 	} {
 		if got := text(iface); got != want {
 			t.Errorf("on %s: got %q, want %q", iface, got, want)
 		}
 	}
 	r := call(t, b.settings().CreateRange, &apiv1.CreateRangeRequest{Settings: onVLAN("east", "vlan30", "192.0.2.0/24")}).GetRange()
-	if got := changeText(r.GetEyeGuard()); got != `, eye_vlan on "": "vlan30" ""` {
+	if got := changeText(r.GetEyeGuard()); got != `, eye_vlan on "": "vlan30" "", allows` {
 		t.Errorf("once it's saved: %q", got)
 	}
 	settings := onVLAN("east", "vlan30", "192.0.2.0/24")
 	text = func(string) string {
 		return changeText(call(t, b.settings().CheckRange, &apiv1.CheckRangeRequest{RangeId: r.GetRangeId(), Settings: settings}).GetEyeGuard())
 	}
+	unused = "it hasn't been checked"
+	hear(eyev1.GuardState_GUARD_STATE_OK)
+	if !slices.Contains(b.eye("east").GetProblems(), "The firewall guard on its host goes by its settings from before, because of the new ones: it hasn't been checked") {
+		t.Errorf("settings that aren't in use: %q", b.eye("east").GetProblems())
+	}
+	unused = ""
 	hear(eyev1.GuardState_GUARD_STATE_OK)
 	about := 0
 	for _, p := range b.eye("east").GetProblems() {

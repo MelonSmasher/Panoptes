@@ -418,7 +418,7 @@ func (s settingsService) ListRangeOffers(ctx context.Context, _ *connect.Request
 		if err != nil {
 			return err
 		}
-		scans, err := loadScanning(ctx, tx, orgID, s.now())
+		scans, err := s.loadScanning(ctx, tx, orgID, s.now())
 		if err != nil {
 			return err
 		}

@@ -194,9 +194,11 @@ type GuardReach struct {
 	// The host's name.
 	Host string `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
 	// Nothing is let through but open. Otherwise it's everything but closed.
-	Only          bool            `protobuf:"varint,2,opt,name=only,proto3" json:"only,omitempty"`
-	Open          []*GuardNetwork `protobuf:"bytes,3,rep,name=open,proto3" json:"open,omitempty"`
-	Closed        []*GuardNetwork `protobuf:"bytes,4,rep,name=closed,proto3" json:"closed,omitempty"`
+	Only   bool            `protobuf:"varint,2,opt,name=only,proto3" json:"only,omitempty"`
+	Open   []*GuardNetwork `protobuf:"bytes,3,rep,name=open,proto3" json:"open,omitempty"`
+	Closed []*GuardNetwork `protobuf:"bytes,4,rep,name=closed,proto3" json:"closed,omitempty"`
+	// It has the command allow. False if it's from before it said so.
+	CanAllow      bool `protobuf:"varint,5,opt,name=can_allow,json=canAllow,proto3" json:"can_allow,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -257,6 +259,13 @@ func (x *GuardReach) GetClosed() []*GuardNetwork {
 		return x.Closed
 	}
 	return nil
+}
+
+func (x *GuardReach) GetCanAllow() bool {
+	if x != nil {
+		return x.CanAllow
+	}
+	return false
 }
 
 type GuardNetwork struct {
@@ -1194,13 +1203,14 @@ const file_panoptes_enroll_v1_enrollment_proto_rawDesc = "" +
 	"\x0fwaits_for_guard\x18\x0e \x01(\tR\rwaitsForGuard\x1aB\n" +
 	"\x14RoutedPerMinuteEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xa4\x01\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xc1\x01\n" +
 	"\n" +
 	"GuardReach\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04only\x18\x02 \x01(\bR\x04only\x124\n" +
 	"\x04open\x18\x03 \x03(\v2 .panoptes.enroll.v1.GuardNetworkR\x04open\x128\n" +
-	"\x06closed\x18\x04 \x03(\v2 .panoptes.enroll.v1.GuardNetworkR\x06closed\"f\n" +
+	"\x06closed\x18\x04 \x03(\v2 .panoptes.enroll.v1.GuardNetworkR\x06closed\x12\x1b\n" +
+	"\tcan_allow\x18\x05 \x01(\bR\bcanAllow\"f\n" +
 	"\fGuardNetwork\x128\n" +
 	"\anetwork\x18\x01 \x01(\v2\x1e.panoptes.envelope.v1.IpPrefixR\anetwork\x12\x1c\n" +
 	"\tinterface\x18\x02 \x01(\tR\tinterface\"\xb5\x01\n" +

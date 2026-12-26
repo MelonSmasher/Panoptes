@@ -210,6 +210,7 @@ func TestIntegrationAWorkerAsksWhatToLeaveAlone(t *testing.T) {
 		{"where it gets to", good, kept},
 		{"an interface that would be something else in a configuration", &enrollv1.GuardReach{Only: true, Open: []*enrollv1.GuardNetwork{network("192.0.2.0/24", `x"]`)}}, ""},
 		{"the same as before", good, kept},
+		{"a guard with the command allow", &enrollv1.GuardReach{Host: "scanner", Only: true, CanAllow: true}, `{"host": "scanner", "only": true, "open": [], "closed": [], "allows": true}`},
 		{"no network", &enrollv1.GuardReach{Open: []*enrollv1.GuardNetwork{{Network: &envelopev1.IpPrefix{NetworkIp: []byte{1}}, Interface: "vlan10"}}}, ""},
 		{"one with host bits", &enrollv1.GuardReach{Open: []*enrollv1.GuardNetwork{network("192.0.2.7/24", "vlan10")}}, ""},
 		{"too many", &enrollv1.GuardReach{Open: slices.Repeat([]*enrollv1.GuardNetwork{network("192.0.2.0/24", "vlan10")}, enroll.MaxGuardNetworks+1)}, ""},

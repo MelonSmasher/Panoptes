@@ -152,6 +152,24 @@ func TestSetupFetchesNothingUnasked(t *testing.T) {
 	}
 }
 
+// A worker next to the central services takes a profile, and whatever else is on stays on.
+func TestSetupTurnsOnTheWorker(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ first, want string }{{"--search", "search,worker"}, {"--no-search", "worker"}} {
+		dir := t.TempDir()
+		mustSetup(t, dir, "--address", "192.0.2.10", tt.first)
+		if env := read(t, dir, ".env"); strings.Contains(env, "worker") {
+			t.Errorf("without being asked, it turns on the worker:\n%s", env)
+		}
+		for _, args := range [][]string{{"--worker"}, {"--worker"}, nil} { // and it stays on, once
+			mustSetup(t, dir, args...)
+			if env := read(t, dir, ".env"); !strings.Contains(env, "COMPOSE_PROFILES='"+tt.want+"'\n") {
+				t.Errorf("after setup.sh %s and %q, the settings are\n%s", tt.first, args, env)
+			}
+		}
+	}
+}
+
 func TestSetupMakesAKeyForSecrets(t *testing.T) {
 	t.Parallel()
 	dir, other := t.TempDir(), t.TempDir()

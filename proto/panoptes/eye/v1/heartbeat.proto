@@ -169,6 +169,10 @@ message GuardStatus {
   // The interfaces that the eye takes for the host's management interfaces. It collects only on
   // these and on the ones above.
   repeated string management_interfaces = 6;
+  // It has the command allow, which lets an eye or a worker in somewhere. False if it's from before it said so.
+  bool can_allow = 7;
+  // Why its configuration's file isn't what's in place, for a person to read. Empty if it is. Otherwise the last good one is.
+  string unused = 8;
 }
 
 enum GuardState {

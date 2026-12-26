@@ -425,7 +425,16 @@ export interface GuardChange {
   host: string;
   interface: string;
   network: string;
-  noWorkerSection: boolean;
+  /** The guard there has the command that does it. */
+  canAllow: boolean;
+  /** What the first network that a guard lets a worker into takes besides. Not set if it isn't the first. */
+  addresses?: GuardAddresses;
+}
+
+/** Where a worker always has to get to: where it enrolls, and the message bus. */
+export interface GuardAddresses {
+  agent: string;
+  nats: string[];
 }
 
 export interface Sweep {
@@ -771,6 +780,9 @@ export interface Worker extends Named {
   tooOld?: boolean;
   /** Why its host's firewall guard doesn't hold it back, in the worker's words. Not set if it does, or if there's none. */
   unguarded?: string;
+  /** Its host's firewall guard has the command that lets it in somewhere, and what the first network takes besides. */
+  guardCanAllow?: boolean;
+  guardAddresses?: GuardAddresses;
 }
 
 /** How far the scans have got at a site. A device counts where its own page says that it is. */

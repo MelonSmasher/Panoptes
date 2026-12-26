@@ -557,6 +557,7 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 		Guard: &eyev1.GuardStatus{
 			State: guardState(now.unguarded), RuleSet: now.guard.RuleSet,
 			VlanInterfaces: now.guard.VLANs, ManagementInterfaces: now.management,
+			CanAllow: now.guard.Allows, Unused: limited(now.guard.Unused),
 		},
 	}
 	if now.unguarded != nil {

@@ -801,8 +801,12 @@ type GuardStatus struct {
 	// The interfaces that the eye takes for the host's management interfaces. It collects only on
 	// these and on the ones above.
 	ManagementInterfaces []string `protobuf:"bytes,6,rep,name=management_interfaces,json=managementInterfaces,proto3" json:"management_interfaces,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// It has the command allow, which lets an eye or a worker in somewhere. False if it's from before it said so.
+	CanAllow bool `protobuf:"varint,7,opt,name=can_allow,json=canAllow,proto3" json:"can_allow,omitempty"`
+	// Why its configuration's file isn't what's in place, for a person to read. Empty if it is. Otherwise the last good one is.
+	Unused        string `protobuf:"bytes,8,opt,name=unused,proto3" json:"unused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GuardStatus) Reset() {
@@ -875,6 +879,20 @@ func (x *GuardStatus) GetManagementInterfaces() []string {
 		return x.ManagementInterfaces
 	}
 	return nil
+}
+
+func (x *GuardStatus) GetCanAllow() bool {
+	if x != nil {
+		return x.CanAllow
+	}
+	return false
+}
+
+func (x *GuardStatus) GetUnused() string {
+	if x != nil {
+		return x.Unused
+	}
+	return ""
 }
 
 // CollectorStatus is how one way of collecting does on one target.
@@ -1260,7 +1278,7 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\t_range_idB\f\n" +
 	"\n" +
 	"_interfaceB\x1b\n" +
-	"\x19_infrastructure_device_id\"\x8e\x02\n" +
+	"\x19_infrastructure_device_id\"\xc3\x02\n" +
 	"\vGuardStatus\x121\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1b.panoptes.eye.v1.GuardStateR\x05state\x12\x18\n" +
 	"\aproblem\x18\x02 \x01(\tR\aproblem\x129\n" +
@@ -1268,7 +1286,9 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"checked_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12\x19\n" +
 	"\brule_set\x18\x04 \x01(\tR\aruleSet\x12'\n" +
 	"\x0fvlan_interfaces\x18\x05 \x03(\tR\x0evlanInterfaces\x123\n" +
-	"\x15management_interfaces\x18\x06 \x03(\tR\x14managementInterfaces\"\x8e\x05\n" +
+	"\x15management_interfaces\x18\x06 \x03(\tR\x14managementInterfaces\x12\x1b\n" +
+	"\tcan_allow\x18\a \x01(\bR\bcanAllow\x12\x16\n" +
+	"\x06unused\x18\b \x01(\tR\x06unused\"\x8e\x05\n" +
 	"\x0fCollectorStatus\x126\n" +
 	"\x06method\x18\x01 \x01(\x0e2\x1c.panoptes.envelope.v1.MethodH\x00R\x06method\x12C\n" +
 	"\bprotocol\x18\x02 \x01(\x0e2%.panoptes.envelope.v1.PassiveProtocolH\x00R\bprotocol\x12\x16\n" +

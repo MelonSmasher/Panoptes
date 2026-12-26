@@ -25,7 +25,7 @@ export function sampleWorkers({ now, empty, enrollAfter, network }: Options): Wo
     : [
         { id: "worker_office", name: "worker-office", spaces: space("main"), sites: [], state: "online", lastHeard: ago(9_000), enrolled: ago(31 * day), version: "0.3.0", scanning: 2 },
         { id: "worker_lab", name: "worker-lab", spaces: space("lab"), sites: site("Lab"), state: "offline", lastHeard: ago(3 * 60 * minute), enrolled: ago(12 * day), version: "0.3.0", scanning: 0 },
-        { id: "worker_warehouse", name: "worker-warehouse", spaces: space("main"), sites: site("Warehouse"), state: "online", lastHeard: ago(12_000), enrolled: ago(5 * day), version: "0.3.0", scanning: 1 },
+        { id: "worker_warehouse", name: "worker-warehouse", guardCanAllow: true, guardAddresses: { agent: "panoptes.example:8444", nats: ["panoptes.example:4222"] }, spaces: space("main"), sites: site("Warehouse"), state: "online", lastHeard: ago(12_000), enrolled: ago(5 * day), version: "0.3.0", scanning: 1 },
         { id: "worker_old", name: "worker-trial", spaces: space("main"), sites: [], state: "revoked", lastHeard: ago(40 * day), enrolled: ago(60 * day), revoked: ago(31 * day), version: "0.2.1", scanning: 0 },
       ];
   let made = 0;

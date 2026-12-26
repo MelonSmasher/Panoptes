@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -346,8 +347,11 @@ func TestVMInstaller(t *testing.T) {
 	if now := i.show(t, "MainPID"); now != pid {
 		t.Error("running it again restarted the guard, although nothing had changed")
 	}
-	if _, err := i.run(t, nil, "--vlan", "vlan10"); err == nil {
-		t.Error("other options changed an existing configuration")
+	// What it has already is no reason to stop, and nothing is taken away.
+	for _, args := range [][]string{{"--vlan", "vlan10"}, {"--no-vlans"}, {"--management", "eno1"}} {
+		if _, err := i.run(t, nil, args...); err != nil {
+			t.Errorf("with %q: %v", args, err)
+		}
 	}
 	if contents(t, config.DefaultPath) != written {
 		t.Error("running it again changed the configuration")
@@ -446,6 +450,8 @@ agent_endpoint = ["192.0.2.10:8444"]
 	reachable("after a change")
 	guarded("after a change", true)
 
+	i.allows(t)
+
 	// An edit by hand counts when the script runs again.
 	if err := os.WriteFile(config.DefaultPath, []byte(written), 0o600); err != nil {
 		t.Fatal(err)
@@ -516,6 +522,107 @@ agent_endpoint = ["192.0.2.10:8444"]
 }
 
 // neighborLimits returns the kernel's, for IPv4 and then for IPv6: the soft one and the hard one.
+// allows goes through the command that changes the configuration of a guard that's running, whose configuration is about vlan10 and a worker
+// that gets into nothing.
+func (i installer) allows(t *testing.T) {
+	t.Helper()
+	var said string
+	allow := func(env []string, args ...string) error {
+		out, err := i.command(t, env, append([]string{program, "allow"}, args...)...).CombinedOutput()
+		said = string(out)
+		t.Logf("allow %s: %v\n%s", strings.Join(args, " "), err, said)
+		return err
+	}
+	files := func() string {
+		return contents(t, config.DefaultPath) + "\n---\n" + contents(t, config.DefaultPath+".bak")
+	}
+	guards := func(want ...string) {
+		t.Helper()
+		if s, err := status.Read(status.DefaultDir); err != nil || !slices.Equal(s.VLANs, want) || s.Unused != "" {
+			t.Errorf("it guards %v, want %v: %v %s", s.VLANs, want, err, s.Unused)
+		}
+	}
+	// Whoever is connected through the interface itself would be cut off. The file stays as it is, or the next start would do it.
+	before := files()
+	session := []string{"SSH_CONNECTION=198.51.100.10 50000 203.0.113.1 22"}
+	for _, args := range [][]string{{"link", "add", "link", "eno1", "name", "vlan30", "type", "vlan", "id", "30"}, {"addr", "add", "203.0.113.1/24", "dev", "vlan30"}, {"link", "set", "vlan30", "up"}} {
+		netnstest.Run(t, "ip", args...)
+	}
+	if err := allow(session, "--interface", "vlan30"); err == nil || !strings.Contains(said, "would cut you off") || files() != before {
+		t.Errorf("over SSH through vlan30: %v\n%s", err, files())
+	}
+	guards("vlan10")
+	// Somebody writes it into the file all the same. Without a check, it doesn't count, whatever starts anew.
+	if err := os.WriteFile(config.DefaultPath, []byte(strings.Replace(contents(t, config.DefaultPath), `"vlan10"]`, `"vlan10", "vlan30"]`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := i.command(t, nil, "systemctl", "restart", unit).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if s, err := status.Read(status.DefaultDir); err != nil || !slices.Equal(s.VLANs, []string{"vlan10"}) || !strings.Contains(s.Unused, "hasn't been checked") {
+		t.Errorf("a configuration that nobody has checked: %v, it guards %v, and says %q", err, s.VLANs, s.Unused)
+	}
+	// It's in the file, so there's nothing to add. But now it's checked, and counts.
+	if err := allow(nil, "--interface", "vlan30"); err != nil {
+		t.Error(err)
+	}
+	guards("vlan10", "vlan30")
+	before = files()
+	if err := allow(nil, "--interface", "vlan30"); err != nil || !strings.Contains(said, "Nothing to change") || files() != before {
+		t.Errorf("a second time: %v\n%s", err, files())
+	}
+	// Without an address, it's refused. With one, it's there once.
+	netnstest.Run(t, "ip", "link", "add", "link", "eno1", "name", "vlan40", "type", "vlan", "id", "40")
+	if err := allow(nil, "--interface", "vlan40"); err == nil || files() != before {
+		t.Errorf("without an address: %v\n%s", err, files())
+	}
+	netnstest.Run(t, "ip", "addr", "add", "203.0.113.129/25", "dev", "vlan40")
+	for range 2 {
+		if err := allow(nil, "--interface", "vlan40"); err != nil {
+			t.Error(err)
+		}
+	}
+	if got := strings.Count(contents(t, config.DefaultPath), "vlan40"); got != 1 {
+		t.Errorf("vlan40 is there %d times", got)
+	}
+	// The worker, through a VLAN and through the management interface.
+	for network, want := range map[string]string{"198.51.100.0/24": "through vlan10", "192.0.2.0/24": "through eno1"} {
+		if err := allow(nil, "--network", network); err != nil || !strings.Contains(said, want) {
+			t.Errorf("%s: %v", network, err)
+		}
+	}
+	if s, err := status.Read(status.DefaultDir); err != nil || s.Reach == nil || len(s.Reach.Open) != 2 {
+		t.Errorf("the worker gets into %+v, %v", s.Reach, err)
+	}
+	// If the guard doesn't start with it, everything goes back.
+	before = files()
+	drop := "/etc/systemd/system/" + unit + ".d"
+	if err := os.MkdirAll(drop, 0o755); err != nil { //nolint:gosec // systemd's own
+		t.Fatal(err)
+	}
+	fails := "[Service]\nExecStartPre=/bin/sh -c '! grep -q 192.0.2.128 " + config.DefaultPath + "'\n"
+	if err := os.WriteFile(filepath.Join(drop, "fails.conf"), []byte(fails), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reload := func() {
+		if out, err := i.command(t, nil, "systemctl", "daemon-reload").CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	reload()
+	if err := allow(nil, "--only", "--network", "192.0.2.128/25"); err == nil || files() != before {
+		t.Errorf("a guard that doesn't start: %v\n%s", err, files())
+	}
+	guards("vlan10", "vlan30", "vlan40")
+	if err := os.RemoveAll(drop); err != nil {
+		t.Fatal(err)
+	}
+	reload()
+	for _, name := range []string{"vlan30", "vlan40"} {
+		netnstest.Run(t, "ip", "link", "del", name)
+	}
+}
+
 func neighborLimits(t *testing.T) (limits [4]int) {
 	t.Helper()
 	for i, name := range []string{"ipv4/neigh/default/gc_thresh2", "ipv4/neigh/default/gc_thresh3", "ipv6/neigh/default/gc_thresh2", "ipv6/neigh/default/gc_thresh3"} {

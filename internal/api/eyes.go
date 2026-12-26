@@ -205,6 +205,9 @@ func (r *eyeRow) problems(now time.Time) []string {
 	if !guarded {
 		add("The host's firewall guard isn't in place, so it collects nothing: %s", or(h.GetGuard().GetProblem(), guardState(h.GetGuard().GetState())))
 	}
+	if why := h.GetGuard().GetUnused(); guarded && why != "" {
+		add("The firewall guard on its host goes by its settings from before, because of the new ones: %s", why)
+	}
 	if h.GetActivity() == eyev1.Activity_ACTIVITY_CONFIG_REFUSED {
 		add("It can't use its config, so it collects nothing.")
 	}
@@ -519,7 +522,7 @@ func (s eyeService) CollectNow(ctx context.Context, req *connect.Request[apiv1.C
 	name := eye.eye.GetName()
 	command, about := &eyev1.CollectNow{}, facts{}
 	if id := r.GetRangeId(); id != "" {
-		found, err := getRange(ctx, s.pool, who.orgID, id, s.now())
+		found, err := s.getRange(ctx, s.pool, who.orgID, id, s.now())
 		if err != nil {
 			return nil, err
 		}

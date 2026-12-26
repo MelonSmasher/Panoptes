@@ -24,8 +24,8 @@ type Config struct {
 	rules.Host
 	// LeaveLimits says that hostguard mustn't raise the kernel's limits for neighbors, which hold for the whole host.
 	LeaveLimits bool
-	// SHA256 is that of the file, in hexadecimal.
-	SHA256 string
+	// SHA256 is that of the file, in hexadecimal, and Text is what it says.
+	SHA256, Text string
 }
 
 type file struct {
@@ -97,5 +97,5 @@ func Parse(text string) (Config, error) {
 		return Config{}, err
 	}
 	sum := sha256.Sum256([]byte(text))
-	return Config{Host: h, LeaveLimits: f.RaiseLimits != nil && !*f.RaiseLimits, SHA256: hex.EncodeToString(sum[:])}, nil
+	return Config{Host: h, LeaveLimits: f.RaiseLimits != nil && !*f.RaiseLimits, SHA256: hex.EncodeToString(sum[:]), Text: text}, nil
 }

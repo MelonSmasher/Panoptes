@@ -98,12 +98,14 @@ interface Props {
   rangeId?: string;
   /** Which eye to start with. */
   eyeId?: string;
+  /** Whether a new one is port-scanned, unless somebody unticks it. */
+  portScan?: boolean;
   onCancel?: () => void;
   save(settings: RangeSettings): Promise<unknown>;
 }
 
 /** Everything that can be chosen about a range. What few people change is folded away. */
-export function RangeForm({ action, busyAction, network, eyes, settings, rangeId, eyeId, onCancel, save }: Props) {
+export function RangeForm({ action, busyAction, network, eyes, settings, rangeId, eyeId, portScan = true, onCancel, save }: Props) {
   const [eye, setEye] = useState(settings?.eyeId ?? (eyes.find((e) => e.id === eyeId) ?? eyes[0]!).id);
   const [kind, setKind] = useState<"attached" | "routed">(settings?.reach.kind ?? "attached");
   const defaults = network.defaults;
@@ -174,7 +176,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
       <CheckField
         label="Port-scan the devices here"
         name="portScan"
-        defaultChecked={settings?.portScan ?? true}
+        defaultChecked={settings?.portScan ?? portScan}
         hint="A worker connects to their ports, which can stop some old controllers."
       />
       <details className="more ranges__more">

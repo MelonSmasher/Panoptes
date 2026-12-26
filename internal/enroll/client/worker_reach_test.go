@@ -24,6 +24,9 @@ func TestWhatAWorkerSaysAboutItsGuard(t *testing.T) {
 	if !proto.Equal(got, want) {
 		t.Errorf("it says %v, want %v", got, want)
 	}
+	if got := (Report{Host: "scanner", Reach: &status.Reach{Only: true}, GuardAllows: true}).reach(); !proto.Equal(got, &enrollv1.GuardReach{Host: "scanner", Only: true, CanAllow: true}) {
+		t.Errorf("with a guard that has the command allow, it says %v", got)
+	}
 	if got := (Report{Reach: &status.Reach{Closed: slices.Repeat([]status.Network{n}, enroll.MaxGuardNetworks+1)}}).reach(); got != nil {
 		t.Errorf("with too many, it says %d", len(got.GetClosed()))
 	}

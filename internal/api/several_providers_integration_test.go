@@ -461,8 +461,8 @@ func TestIntegrationARestoreEndsSessions(t *testing.T) {
 	f.browser().start("/")
 	f.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`)
 	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`)
-	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES ('acme', 'core', 'Core', '192.0.2.1', 'hq', 'lan')`)
-	f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, port_health) VALUES ('acme', 'core', 'x', 'v2c', true)`)
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES ('acme', 'core', 'Core', '192.0.2.1', 'hq', 'lan'), ('acme', 'old', 'Old', '192.0.2.2', 'hq', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, port_health) VALUES ('acme', 'core', 'x', 'v2c', true), ('acme', 'old', 'x', 'v2c', false)`)
 	const all = `SELECT concat_ws(' ', (SELECT count(*) > 0 FROM sessions), (SELECT count(*) > 0 FROM sign_on_links), (SELECT count(*) > 0 FROM sign_on_trips))`
 	if got := f.text(all); got != "t t t" {
 		t.Fatalf("before, there are %s", got)
@@ -473,8 +473,8 @@ func TestIntegrationARestoreEndsSessions(t *testing.T) {
 	if got := f.text(all); got != "f f f" || b.who() != "" {
 		t.Errorf("after it, there are %s, and somebody is %q", got, b.who())
 	}
-	if got := f.text(`SELECT port_health::text FROM infrastructure_snmp`); got != "false" {
-		t.Error("a switch is asked how its ports are doing, although somebody may have turned that off since the backup")
+	if got := f.text(`SELECT string_agg(infrastructure_device_id, ' ') FROM infrastructure_snmp WHERE port_health`); got != "core" {
+		t.Errorf("%q is asked how its ports are doing, want the one that was in the backup", got)
 	}
 	// A backup from before there was any of this.
 	if _, err := dbtest.Empty(t).Owner(t).Exec(context.WithoutCancel(t.Context()), sql); err != nil {

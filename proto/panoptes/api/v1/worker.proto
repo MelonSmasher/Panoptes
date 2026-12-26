@@ -4,6 +4,7 @@ package panoptes.api.v1;
 
 import "google/protobuf/timestamp.proto";
 import "panoptes/api/v1/search.proto";
+import "panoptes/api/v1/settings.proto";
 
 // WorkerService manages the workers, which find out what devices run by connecting to them. All of
 // it takes an administrator, and is PERMISSION_DENIED for anyone else. What SettingsService says
@@ -88,6 +89,10 @@ message Worker {
   bool follows_guard = 22;
   // With site_by_itself: the sites that it only gets into a part of. What it doesn't get into there is up to workers without sites.
   repeated Part partly = 23;
+  // The firewall guard on its host has the command allow, which lets it in somewhere. False if that's an older one, or if there's none.
+  bool guard_can_allow = 24;
+  // What the first network that the guard is to let it into takes besides.
+  GuardAddresses guard_addresses = 25;
 
   message Part {
     Named site = 1;

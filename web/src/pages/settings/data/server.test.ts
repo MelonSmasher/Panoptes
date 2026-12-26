@@ -416,16 +416,16 @@ test("a range can be checked before it's saved", async () => {
           seen.push(req);
           return {
             sweepSeconds: 94,
-            portScan: { state: PortScan_State.GUARDED, worker: { id: "w1", name: "worker" }, change: { kind: GuardChange_Kind.WORKER_VLAN, host: "scanner", interface: "vlan30", network: "192.0.2.0/24", noWorkerSection: true } },
-            eyeGuard: req.rangeId ? { kind: GuardChange_Kind.EYE_VLAN, interface: "vlan30" } : undefined,
+            portScan: { state: PortScan_State.GUARDED, worker: { id: "w1", name: "worker" }, change: { kind: GuardChange_Kind.WORKER_VLAN, host: "scanner", interface: "vlan30", network: "192.0.2.0/24", noWorkerSection: true, addresses: { agent: "a:1", nats: ["n:2"] } } },
+            eyeGuard: req.rangeId ? { kind: GuardChange_Kind.EYE_VLAN, interface: "vlan30", canAllow: true } : undefined,
           };
         },
       });
     }),
   );
   const settings: RangeSettings = { ...common, portScan: true, spaceId: "a1", reach: { kind: "attached", ...attached } };
-  const scans = { state: "guarded", worker: { id: "w1", name: "worker" }, change: { kind: "worker_vlan", host: "scanner", interface: "vlan30", network: "192.0.2.0/24", noWorkerSection: true } };
-  expect(await api.checkRange(settings, "r1")).toEqual({ sweepSeconds: 94, scans, guardLacks: { kind: "eye_vlan", host: "", interface: "vlan30", network: "", noWorkerSection: false } });
+  const scans = { state: "guarded", worker: { id: "w1", name: "worker" }, change: { kind: "worker_vlan", host: "scanner", interface: "vlan30", network: "192.0.2.0/24", canAllow: false, addresses: { agent: "a:1", nats: ["n:2"] } } };
+  expect(await api.checkRange(settings, "r1")).toEqual({ sweepSeconds: 94, scans, guardLacks: { kind: "eye_vlan", host: "", interface: "vlan30", network: "", canAllow: true, addresses: undefined } });
   expect(await api.checkRange({ ...settings, portScan: false })).toEqual({ sweepSeconds: 94, scans, guardLacks: undefined });
   expect(seen.map((r) => r.settings!.skipPortScan)).toEqual([false, true]);
   expect(seen.map((r) => r.rangeId)).toEqual(["r1", ""]);

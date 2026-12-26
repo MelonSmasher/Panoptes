@@ -57,7 +57,7 @@ export function sampleScans(space: Named, { cidr, portScan }: RangeSettings): Po
   if (space.name === "lab") return { state: "worker_offline", worker: { id: "worker_lab", name: "worker-lab" } };
   const worker = { id: "worker_office", name: "worker-office" };
   if (cidr !== "203.0.113.0/25") return { state: "scanned", worker };
-  return { state: "guarded", worker, change: { kind: "worker_routed", host: "panoptes-office", interface: "", network: cidr, noWorkerSection: false } };
+  return { state: "guarded", worker, change: { kind: "worker_routed", host: "panoptes-office", interface: "", network: cidr, canAllow: true } };
 }
 
 /** What the office's router knows. */

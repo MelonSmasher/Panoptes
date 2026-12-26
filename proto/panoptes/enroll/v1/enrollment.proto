@@ -75,6 +75,8 @@ message GuardReach {
   bool only = 2;
   repeated GuardNetwork open = 3;
   repeated GuardNetwork closed = 4;
+  // It has the command allow. False if it's from before it said so.
+  bool can_allow = 5;
 }
 
 message GuardNetwork {

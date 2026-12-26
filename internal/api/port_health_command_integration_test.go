@@ -24,11 +24,11 @@ func TestIntegrationTurningPortHealthOnAndOff(t *testing.T) {
 	for i, s := range []struct{ id, name, eye string }{{"a", "Core", "east"}, {"b", "Edge", "east"}, {"c", "Attic", "west"}, {"d", "edge", "gone"}, {"e", "Shelf", ""}} {
 		f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id) VALUES ('acme', $1, $2, $3::text::inet, 'hq', 'lan', nullif($4, ''))`,
 			s.id, s.name, fmt.Sprintf("192.0.2.%d", i+1), s.eye)
-		f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version) VALUES ('acme', $1, 'x', 'v2c')`, s.id)
+		f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, port_health) VALUES ('acme', $1, 'x', 'v2c', false)`, s.id)
 	}
 	// The one that Core has taken the place of.
 	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, out_of_service_at) VALUES ('acme', 'f', 'Core', '192.0.2.1', 'hq', 'lan', now())`)
-	f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version) VALUES ('acme', 'f', 'x', 'v2c')`)
+	f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, port_health) VALUES ('acme', 'f', 'x', 'v2c', false)`)
 	p := &PortHealth{f.srv}
 	set := func(on bool, which ...string) (said string) {
 		t.Helper()

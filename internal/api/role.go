@@ -58,6 +58,8 @@ import (
 //	                             for new eyes.
 //	PANOPTES_ENROLL_URL          where eyes enroll, such as https://panoptes.example:8444, to
 //	                             show to whoever sets one up
+//	PANOPTES_EYE_NATS_URLS       where eyes and workers find NATS, separated by commas, the same as the role
+//	                             enrollment's. For a worker's firewall guard, to show to whoever sets it up
 //	PANOPTES_SECRETS_KEY         the key for the secrets of notification channels and for the SNMP
 //	                             credentials of switches, the same as the role notifier's. Without
 //	                             it, channels can't have any, and no switch can be read.
@@ -100,6 +102,7 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 	cfg := Config{ReadsGear: s.On("GEAR_READS_ITSELF"), FirstLooks: s.Int("GEAR_FIRST_LOOKS", defaultFirstLooks), Version: version, Revision: revision, SetupCode: s.String("SETUP_CODE", ""), WindowDays: s.Int("SEARCH_WINDOW_DAYS", 30), ExportLimit: s.Int("EXPORT_DEVICES", defaultExportLimit), TrendsKeptDays: s.Int("TRENDS_KEPT_DAYS", defaultTrendsKept), VNCPictures: s.On("VNC_PICTURES"), CameraPictures: s.On("CAMERA_PICTURES"), Log: env.Log}
 	caPEM := s.String("ENROLL_CA", "")
 	cfg.EnrollURL = s.String("ENROLL_URL", "")
+	cfg.EyeNATSURLs = strings.FieldsFunc(s.String("EYE_NATS_URLS", ""), func(r rune) bool { return r == ',' || r == ' ' })
 	cfg.WaitingAfter = s.Duration("WAITING_AFTER", defaultWaitingAfter)
 	keep := time.Duration(s.Int("LOOKUP_LOG_DAYS", 90)) * 24 * time.Hour
 

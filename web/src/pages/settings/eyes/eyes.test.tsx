@@ -58,17 +58,18 @@ describe("adding an eye", () => {
     const command = async (name: string) => (await screen.findByRole("group", { name })).querySelector("code")!.textContent;
     expect(await command("The command that installs the guard")).toBe("sudo ./install.sh --vlan vlan10 --vlan vlan20");
     const enroll = await command("The command that enrolls the eye");
-    expect(screen.getByText(/^Run these in the directory/).textContent).toBe(
-      "Run these in the directory eye-host from step 6 of the installation guide, and read step 7 before you put up the guard.",
-    );
+    expect(await command("The commands that get the files")).toContain("docker cp eye-host:/eye-host ~/");
     expect(enroll).toContain("--server https://panoptes.example:8444");
-    expect(enroll).toMatch(/--token panoptes1_\S+/);
+    expect(enroll).toMatch(/^echo panoptes1_\S+ \| .*--token - /s);
     expect(enroll).toContain(`--name 'front door'\\''s eye'`);
     expect(screen.getByText("Waiting for the eye to enroll…")).toBeTruthy();
 
     const eye: Eye = { ...before[0]!, id: "eye_9", name: "front door's eye", site: { id: "site_warehouse", name: "Warehouse" }, state: "waiting", problems: [] };
     there = [...before, eye];
     await screen.findByText(/has enrolled\. Waiting for it to start/, {}, { timeout: 5000 });
+    // What's left to do stays there, and the token that's used up doesn't.
+    expect(await command("The command that starts the eye")).toBe("docker compose -f eye.yaml --profile eye up -d");
+    expect(screen.queryByRole("group", { name: "The command that enrolls the eye" })).toBeNull();
     there = [...before, { ...eye, state: "online" }];
     const link = await screen.findByRole("link", { name: "Tell it what to scan" }, { timeout: 5000 });
     expect(link.getAttribute("href")).toBe("/settings/ranges/add?eye=eye_9");
@@ -229,10 +230,10 @@ describe("one eye", () => {
     expect(command).toContain("--replace");
     expect(command).not.toContain("--name");
     // One that's running refuses to enroll again.
-    const commands = screen.getAllByRole("group", { name: /^The command that/ }).map((group) => group.querySelector("code")!.textContent.split(" \\")[0]);
+    const commands = screen.getAllByRole("group", { name: /^The command that/ }).map((group) => group.querySelector("code")!.textContent.split(" \\")[0]!.replace(/^echo \S+ \| /, ""));
     expect(commands).toEqual([
       "docker compose -f eye.yaml --profile eye stop",
-      "docker compose -f eye.yaml run --rm eye enroll",
+      "docker compose -f eye.yaml run --rm -T eye enroll",
       "docker compose -f eye.yaml --profile eye up -d",
     ]);
   });

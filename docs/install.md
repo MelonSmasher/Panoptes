@@ -83,13 +83,12 @@ machine, and [make one every night](operations.md#backups).
 
 ## 6. Get what an eye's host needs
 
-Run this on the eye's host. Steps 7 and 8 go on in the directory `eye-host`.
+Run this on the eye's host. Steps 7 and 8 go on in the directory `~/eye-host`.
 
 ```sh
-docker create --pull always --name eye-host ghcr.io/melonsmasher/panoptes-eye-host:dev -
-docker cp eye-host:/eye-host .
-docker rm eye-host
-cd eye-host
+docker rm -f eye-host 2>/dev/null
+docker create --pull always --name eye-host ghcr.io/melonsmasher/panoptes-eye-host:dev - &&
+  docker cp eye-host:/eye-host ~/ && docker rm eye-host && cd ~/eye-host
 ```
 
 If you've built the images yourself, copy them there first, and leave out `--pull always`:
@@ -106,9 +105,7 @@ Give the host an interface in each VLAN that the eye should look at. With netpla
 network:
   version: 2
   ethernets:
-    eno2: # the card that the VLANs arrive on
-      accept-ra: false
-      link-local: []
+    eno2: {} # the card that the VLANs arrive on
   vlans:
     vlan10:
       id: 10
@@ -128,6 +125,7 @@ Then install hostguard, the firewall that keeps the VLANs apart on this host:
 | VLANs | `sudo ./install.sh --vlan vlan10 --vlan vlan20` |
 | only the network that you manage the host through | `sudo ./install.sh --no-vlans` |
 | more cards without VLANs | `sudo ./install.sh --no-vlans --management eno1 --management eno3` |
+| one more, later | `sudo panoptes-hostguard allow --interface vlan30` |
 
 It stops if that would lock you out.
 
@@ -144,34 +142,14 @@ A worker connects to the devices' ports, and finds out what runs on them.
 
 **First, exclude old printers, industrial controllers and medical devices,** because a connection can stop them.
 
-On a host with VLAN interfaces, enter what the worker may reach into a copy of `hostguard.example.toml`, and install it:
-
-```sh
-sudo ./install.sh --config hostguard.toml
-```
-
-Then add the worker under **Settings > Workers**, which shows the commands to run in `eye-host`. To run it on the central host, enroll it in the
-directory `panoptes` instead, add `worker` to `COMPOSE_PROFILES` in `deploy/compose/.env`, and start it:
-
-```sh
-docker compose -f deploy/compose/compose.yaml run --rm worker enroll --server https://192.0.2.10:8444 --token panoptes1_...
-docker compose -f deploy/compose/compose.yaml up -d --wait
-```
+Add the worker under **Settings > Workers**, which shows the commands. On a host with VLAN interfaces, **Settings > Ranges** then shows the one
+that lets it into each network.
 
 If an address space spans several sites, add a worker at each, and choose its sites under **Settings > Workers**.
 
 ### Pictures of web pages
 
 Add `screenshots` to `COMPOSE_PROFILES`, or start the worker with `--profile worker --profile screenshots`.
-
-If the log of the service `browser` says that Chromium can't start its sandbox, load its AppArmor profile, and start the worker again. For a
-worker on another host, that file and `.env` are in `eye-host`.
-
-```sh
-sudo install -m 0644 deploy/images/chromium/apparmor-panoptes-browser /etc/apparmor.d/panoptes-browser
-sudo apparmor_parser -r /etc/apparmor.d/panoptes-browser
-echo PANOPTES_BROWSER_APPARMOR=panoptes-browser >>deploy/compose/.env
-```
 
 ### Pictures of screens and cameras
 
@@ -213,7 +191,7 @@ This makes a backup, and starts the newest version:
 deploy/compose/upgrade.sh
 ```
 
-Then upgrade the eyes, and the workers last. On each host, repeat step 6 in the same directory as before, and run this in `eye-host`:
+Then upgrade the eyes, and the workers last. On each host, repeat step 6, with the directory that `eye-host` is in if it isn't `~/`, and run this there:
 
 ```sh
 sudo ./install.sh                               # an eye's host, or a worker's with VLAN interfaces
@@ -258,9 +236,9 @@ The passwords and keys stay in `deploy/compose/.env` and `deploy/compose/secrets
 | `upgrade.sh` stops with `No such image` | Run it again. |
 | The setup code doesn't work | Take the last one in the log. |
 | `bind source path does not exist: /var/lib/panoptes-hostguard` | Do step 7 first. |
-| `interface ... isn't guarded` | Add it to `vlan_interfaces` or `management_interfaces` in `/etc/panoptes/hostguard.toml`, and run `sudo ./install.sh`. |
-| `systemd-networkd-wait-online` fails | Give the card below the VLANs `accept-ra: false` and `link-local: []`, as in step 7. |
+| `interface ... isn't guarded` | Run `sudo panoptes-hostguard allow --interface ...` on the eye's host. |
+| `systemd-networkd-wait-online` fails | Run `sudo ./install.sh` in `~/eye-host`. |
 | The eye finds nothing on a VLAN | Give the interface an address in that network. |
-| The worker finds nothing on a VLAN | Add the interface to `[worker]` in `/etc/panoptes/hostguard.toml`, and run `sudo ./install.sh`. |
+| The worker finds nothing on a VLAN | Run the command that **Settings > Ranges** shows for that network. |
 | A range's anchor is in a network of containers | Set `default-address-pools` in `/etc/docker/daemon.json` to a network that you don't use, restart Docker, and make that Docker network anew. |
 | A device with several addresses doesn't answer over SNMP | Have Panoptes ask it at the address that it answers from. |

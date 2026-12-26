@@ -70,6 +70,7 @@ services:
       PANOPTES_CURVE_KEY_FILE: /run/panoptes/api/curve.seed
       PANOPTES_ENROLL_CA_FILE: /run/secrets/ca_cert
       PANOPTES_ENROLL_URL: ${PANOPTES_ENROLL_URL:-https://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_ENROLL_PORT:-8444}}
+      PANOPTES_EYE_NATS_URLS: ${PANOPTES_EYE_NATS_URLS:-tls://${PANOPTES_MGMT_HOST:?run setup.sh first}:${PANOPTES_NATS_PORT:-4222}}
       # The same service from in here, for the doctor: a firewall may not let a container go to its host.
       PANOPTES_ENROLL_SERVICE: enrollment:8443
       # What encrypts the passwords in the database that notifications need.

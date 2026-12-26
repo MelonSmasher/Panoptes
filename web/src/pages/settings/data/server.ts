@@ -528,9 +528,9 @@ const guardChanges: Partial<Record<GuardChange_Kind, t.GuardChange["kind"]>> = {
   [GuardChange_Kind.EYE_MANAGEMENT]: "eye_management",
 };
 
-function guardChange({ kind: from, host, interface: name, network, noWorkerSection }: ApiGuardChange): t.GuardChange | undefined {
+function guardChange({ kind: from, host, interface: name, network, canAllow, addresses }: ApiGuardChange): t.GuardChange | undefined {
   const kind = guardChanges[from];
-  return kind && { kind, host, interface: name, network, noWorkerSection };
+  return kind && { kind, host, interface: name, network, canAllow, addresses: addresses && { agent: addresses.agent, nats: addresses.nats } };
 }
 
 /** The defaults may come without anything set about how the eye gets there. */
@@ -670,6 +670,8 @@ const worker = (from: ApiWorker): t.Worker => ({
   otherName: from.suspendedForOtherName || undefined,
   tooOld: from.tooOld,
   unguarded: from.guardProblem || undefined,
+  guardCanAllow: from.guardCanAllow || undefined,
+  guardAddresses: from.guardAddresses && { agent: from.guardAddresses.agent, nats: from.guardAddresses.nats },
 });
 
 function createdWorker(from: { worker?: ApiWorker; token?: WorkerToken }): t.CreatedWorker {

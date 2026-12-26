@@ -56,7 +56,7 @@ func TestExample(t *testing.T) {
 
 func TestNoWorker(t *testing.T) {
 	t.Parallel()
-	got, err := config.Parse("management_interfaces = ['eth0']\nvlan_interfaces = []")
+	got, err := config.Parse("management_interfaces = ['eth0', ]\nvlan_interfaces = []") // the web UI's command leaves such a comma
 	if err != nil {
 		t.Fatal(err)
 	}

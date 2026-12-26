@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { CopyText } from "../../../parts/CopyText";
 import { Checks, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import type { Action } from "../../../parts/Panels";
@@ -14,15 +13,12 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { partQuery, useChange, useSettingsApi, workersQuery } from "../data/source";
 import type { CreatedWorker, Named, SiteScans, Worker, WorkerSettings, WorkerState } from "../data/types";
-import { Arrival } from "../eyes/Arrival";
-import { usualServer } from "../eyes/commands";
 import { Until } from "../eyes/Until";
 import { Loaded } from "../parts";
 import { BySite, Done, useScansBySite } from "./BySite";
 import { Cameras } from "./Cameras";
 import { GuardSection } from "./GuardSection";
-import { enrollCommand, startCommand, stopCommand } from "./commands";
-import "../eyes/eyes.css";
+import { Setup } from "./Setup";
 
 /** The programs that connect to devices, and what they're for. */
 export function Workers() {
@@ -253,7 +249,15 @@ function AddWorker({ close }: { close: () => void }) {
   const [created, setCreated] = useState<CreatedWorker>();
   const [picked, setPicked] = useState<string[]>();
   const [at, setAt] = useState<string[]>([]);
-  if (created) return <Setup first={created} close={close} Heading="h2" />;
+  if (created) {
+    return (
+      <Setup first={created} close={close} Heading="h2">
+        <p>
+          <Link to="/settings/exclusions">Exclude devices that a connection can stop</Link>
+        </p>
+      </Setup>
+    );
+  }
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
       {({ spaces, sites }) => {
@@ -322,64 +326,6 @@ function NewKeys({ worker, close }: { worker: Worker; close: () => void }) {
             : "Its old keys stop working once the new ones are in use."}
       </p>
     </Form>
-  );
-}
-
-/** What to run on the worker's host, and whether it has worked. */
-function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => void; Heading: "h2" | "h3" }) {
-  const renew = useChange((api, id: string) => api.createWorkerToken(id));
-  const [{ worker, secret, serverUrl, expires }, setCreated] = useState(first);
-  // It's worth asking often while somebody is waiting for it.
-  const { data: workers } = useQuery({ ...partQuery(useSettingsApi(), "workers"), refetchInterval: 3000 });
-  const now = workers?.find((w) => w.id === worker.id);
-  const enrolled = now?.enrolled && now.enrolled.getTime() !== worker.enrolled?.getTime() ? now : undefined;
-  const replace = worker.enrolled !== undefined;
-  return (
-    <div className="addeye">
-      {!enrolled && (
-        <>
-          <p>
-            Run these on a Linux host with Docker, in the directory <code>eye-host</code> from step 6 of the installation guide. First, <Link to="/settings/exclusions">exclude controllers that a connection could stop</Link>.
-          </p>
-          <ol className="addeye__steps">
-            {replace && (
-              <li>
-                <Heading>Stop it, if it runs there now</Heading>
-                <CopyText label="The command that stops the worker" text={stopCommand} />
-              </li>
-            )}
-            <li>
-              <Heading>Enroll the worker</Heading>
-              <p className="addeye__aside">
-                The token in it works once, until <Until date={expires} />, and isn't shown again.
-              </p>
-              {!serverUrl && (
-                <p>
-                  Put the server's address in place of <code>{usualServer}</code>.
-                </p>
-              )}
-              <CopyText label="The command that enrolls the worker" text={enrollCommand({ serverUrl, secret, replace })} />
-            </li>
-            <li>
-              <Heading>Start it</Heading>
-              <CopyText label="The command that starts the worker" text={startCommand} />
-            </li>
-          </ol>
-        </>
-      )}
-      <Arrival
-        what="worker"
-        one={enrolled}
-        expires={expires}
-        again={<Form action="Make another token" busyAction="Making it…" submit={async () => setCreated(await renew(worker.id))} />}
-        next={null}
-      />
-      <div className="form__buttons">
-        <button className={enrolled ? "button" : "button button--quiet"} type="button" onClick={close}>
-          {enrolled ? "Done" : "Close"}
-        </button>
-      </div>
-    </div>
   );
 }
 

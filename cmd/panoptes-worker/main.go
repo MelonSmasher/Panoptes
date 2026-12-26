@@ -155,8 +155,12 @@ func enroll(ctx context.Context, r client.WorkerRequest, stdin io.Reader, stdout
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "enrolled as worker %s, for %d address spaces\n", id.WorkerID, len(id.AddressSpaceIDs))
+	_, err = fmt.Fprintln(stdout, enrolled(id.WorkerID, len(id.AddressSpaceIDs)))
 	return err
+}
+
+func enrolled(id string, spaces int) string {
+	return "enrolled as worker " + id + ", for " + worker.Counted(spaces, "address space", "address spaces")
 }
 
 // programVersion is what the linker was told, or else the commit that it was built from.

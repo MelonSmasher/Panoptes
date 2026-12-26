@@ -15,8 +15,9 @@ import (
 func init() {
 	addCommand(command{
 		name: "port-health",
-		summary: "Turn on or off that switches are asked once an hour how many errors each port has, and how much power it gives. A\n" +
-			"DEVICE is a name, an address or an ID. It says which eyes go by it. Run it where the role api runs.",
+		summary: "Turn off, or on again, that switches are asked once an hour how many errors each port has, and how much power it\n" +
+			"gives. It's on for new ones. A DEVICE is a name, an address or an ID. It says which eyes go by it. Run it where the role\n" +
+			"api runs.",
 		args: "on|off DEVICE...|all",
 		setup: func(flags *flag.FlagSet) func(context.Context, console) error {
 			wait := flags.Duration("wait", 90*time.Second, "how long to wait until the eyes go by it")

@@ -33,6 +33,7 @@ func TestReadBack(t *testing.T) {
 		State: OK, RuleSet: "abc", Configuration: "def", VLANs: []string{"vlan10"}, Management: []string{"eno1"}, WorkerBridge: "br0", Checked: now,
 		// An eye can do its work all the same.
 		NeighborLimits: []Limit{{Name: "net.ipv4.neigh.default.gc_thresh3", Value: 4096, Before: 1024}}, LimitsTooLow: "for a reason",
+		Allows: true, Unused: "for another reason",
 	}
 	write(t, dir, want)
 	got, err := Read(dir)

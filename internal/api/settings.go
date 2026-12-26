@@ -223,7 +223,7 @@ func (s settingsService) GetSettings(ctx context.Context, _ *connect.Request[api
 		if resp.AddressSpaces, err = listSpaces(ctx, tx, orgID, ""); err != nil {
 			return err
 		}
-		if resp.Ranges, err = listRanges(ctx, tx, orgID, "", s.now()); err != nil {
+		if resp.Ranges, err = s.listRanges(ctx, tx, orgID, "", s.now()); err != nil {
 			return err
 		}
 		if resp.Exclusions, err = listExclusions(ctx, tx, orgID, ""); err != nil {

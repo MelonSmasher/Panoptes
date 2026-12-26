@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the Panoptes host firewall guard on an eye host, upgrades it, or removes it.
 #
-#   sudo ./install.sh --vlan vlan10 --vlan vlan20     install, with a new configuration
+#   sudo ./install.sh --vlan vlan10 --vlan vlan20     install, or add these to the configuration
 #   sudo ./install.sh --config hostguard.toml         install, or change the configuration
 #   sudo ./install.sh                                 upgrade, or repair
 #   sudo ./install.sh uninstall [--purge]             remove; --purge takes the settings too
@@ -15,13 +15,14 @@
 #                             setting, and is the only way to set up a worker.
 #   --binary <file>           the panoptes-hostguard program (default: next to this script)
 #
-# You can run it again at any time. It changes only what's different, and it never replaces
-# your configuration unless you pass --config, which keeps the old one as hostguard.toml.bak.
+# You can run it again at any time. It changes only what's different. It adds to your configuration, and
+# only replaces it if you pass --config. Either way, the old one is kept as hostguard.toml.bak.
 #
 # It won't lock you out. Before it changes anything, it checks the configuration against
 # this host, and stops if the guard would cover the interface that your SSH session or the
-# default route uses. It doesn't configure any interfaces: set up the VLAN interfaces first,
-# with netplan or systemd-networkd, with a static address, no default route and accept-ra off.
+# default route uses. It doesn't give any interface an address: set up the VLAN interfaces first,
+# with netplan or systemd-networkd. A card that only carries VLANs no longer holds up the host's start
+# afterwards. If the host has AppArmor, it also loads the profile for the browser that takes screenshots.
 set -euo pipefail
 
 readonly unit=panoptes-hostguard.service
@@ -31,6 +32,10 @@ readonly config=/etc/panoptes/hostguard.toml
 readonly status_dir=/var/lib/panoptes-hostguard
 readonly limits=$status_dir/limits-before.json
 readonly table=panoptes_hostguard
+readonly networks=/etc/systemd/network
+readonly drop_in=50-panoptes.conf
+readonly netplan=/etc/netplan/90-panoptes.yaml
+readonly profile=/etc/apparmor.d/panoptes-browser
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 readonly here
 
@@ -141,10 +146,16 @@ do_install() {
 	if [[ -n $new_file ]]; then
 		((${#vlans[@]} + ${#management[@]} + no_vlans == 0)) || die "with --config, put the interfaces in the file"
 		cp "$new_file" "$wanted"
-	elif ((${#vlans[@]} + no_vlans)); then
-		new_config >"$wanted"
-		if [[ -e $config ]] && ! cmp -s "$wanted" "$config"; then
-			die "$config is there already, and differs from these options. Edit it and run this again without them, or pass --config."
+	elif ((${#vlans[@]} + no_vlans)) || { ((${#management[@]})) && [[ -e $config ]]; }; then
+		if [[ -e $config ]]; then
+			cp "$config" "$wanted"
+			local -a more=()
+			local name
+			for name in "${vlans[@]}"; do more+=(--vlan "$name"); done
+			for name in "${management[@]}"; do more+=(--management "$name"); done
+			((${#more[@]} == 0)) || "$binary" allow --config "$wanted" --file-only "${more[@]}" || die "nothing was changed"
+		else
+			new_config >"$wanted"
 		fi
 	elif ((${#management[@]})); then
 		die "name the VLAN interfaces too, with --vlan, or pass --no-vlans"
@@ -165,9 +176,16 @@ do_install() {
 		say "kept the old configuration as $config.bak"
 	fi
 	put 0644 "$wanted" "$config"
+	local before=$changed
+	changed=0
 	put 0644 "$here/$unit" "$unit_path"
-	systemctl daemon-reload
-	systemctl enable --quiet "$unit"
+	# When systemd reads its settings anew, containers can lose the GPU that they use. So that's only if there's something new.
+	if ((changed)) || ! systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+		systemctl daemon-reload
+		systemctl enable --quiet "$unit"
+		gpu_containers
+	fi
+	((before == 0)) || changed=1
 	if ((changed)) || ! systemctl is-active --quiet "$unit" || ! runs_this_config; then
 		# The rules stay in the kernel during a restart.
 		systemctl restart "$unit" || {
@@ -178,7 +196,85 @@ do_install() {
 		say "nothing to change"
 	fi
 	"$program" status || die "the guard isn't in place; see: journalctl -u $unit"
+	quiet_trunks
+	browser_profile
 	note_user_namespaces
+}
+
+# gpu_containers: names the running containers that use a GPU, and what gives it back to them.
+gpu_containers() {
+	command -v docker >/dev/null || return 0
+	local found
+	found=$(docker ps --quiet 2>/dev/null | xargs -r docker inspect --format '{{.Name}} {{.HostConfig.Runtime}} {{json .HostConfig.DeviceRequests}}' 2>/dev/null |
+		awk '$2 == "nvidia" || tolower($0) ~ /"gpu"|nvidia\.com/ { sub("^/", "", $1); printf "%s%s", sep, $1; sep = " " }') || return 0
+	[[ -z $found ]] || say "These containers use a GPU, and this gives it back to them: docker restart $found"
+}
+
+# quiet_trunks: a card that only carries VLANs waits for a router to give it an address, and the host waits for the card, two minutes at
+# every start. So whatever sets up the network is told that this one gets none. It counts from the next start on, and nothing about the
+# card changes now. netplan lists the cards to wait for itself, so there it takes a file of netplan's.
+quiet_trunks() {
+	systemctl is-active --quiet systemd-networkd && command -v networkctl >/dev/null || return 0
+	local name trunk file kind lines=""
+	while read -r name; do
+		trunk=$(ip -o link show dev "$name" 2>/dev/null | sed -n 's/^[0-9]*: [^:@]*@\([^:]*\):.*/\1/p')
+		[[ -n $trunk && -z $(ip -o address show dev "$trunk" scope global) ]] || continue
+		file=$(networkctl status "$trunk" --no-pager 2>/dev/null | sed -n 's/^ *Network File: \(\/.*\.network\)$/\1/p')
+		file=${file##*/}
+		[[ -n $file ]] || continue
+		if [[ $file == 10-netplan-* ]] && command -v netplan >/dev/null; then
+			kind=ethernets
+			[[ ! -e /sys/class/net/$trunk/bonding ]] || kind=bonds
+			[[ ! -e /sys/class/net/$trunk/bridge ]] || kind=bridges
+			file=${file#10-netplan-}
+			# As netplan calls it, which can be another name than the card's.
+			[[ $lines == *"    ${file%.network}: "* ]] || lines+="  $kind:"$'\n'"    ${file%.network}: {optional: true, accept-ra: false, link-local: []}"$'\n'
+			continue
+		fi
+		changed=0
+		cat >"$work/$drop_in" <<-EOF
+			# Written by Panoptes' install.sh: $trunk only carries VLANs, so the host doesn't wait for it when it starts.
+			[Link]
+			RequiredForOnline=no
+			[Network]
+			IPv6AcceptRA=no
+			LinkLocalAddressing=no
+		EOF
+		install -d -m 0755 "$networks/$file.d"
+		put 0644 "$work/$drop_in" "$networks/$file.d/$drop_in"
+	done < <("$program" status | sed -n 's/^guarded VLAN interfaces: \[\(.*\)\]$/\1/p' | tr ' ' '\n' | grep .)
+	[[ -n $lines ]] || return 0
+	{
+		echo "# Written by Panoptes' install.sh: what's here only carries VLANs, so the host doesn't wait for it when it starts."
+		printf 'network:\n  version: 2\n'
+		# Each kind once.
+		for kind in ethernets bonds bridges; do
+			file=$(grep -A 1 -x "  $kind:" <<<"$lines" | grep '^    ' || true)
+			[[ -z $file ]] || printf '  %s:\n%s\n' "$kind" "$file"
+		done
+	} >"$work/netplan.yaml"
+	changed=0
+	put 0600 "$work/netplan.yaml" "$netplan"
+	# It only writes down what counts at the next start. If it doesn't take the file, that has to go.
+	((changed == 0)) || netplan generate 2>/dev/null || { rm -f "$netplan" && netplan generate; }
+}
+
+# browser_profile: loads the AppArmor profile that lets the browser of a worker make its sandbox, and has a worker in this directory use
+# it. A parser that's too old for it is on a system that doesn't restrict that.
+browser_profile() {
+	[[ $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null) == Y ]] && command -v apparmor_parser >/dev/null || return 0
+	[[ -f $here/apparmor-panoptes-browser ]] && apparmor_parser --skip-kernel-load --quiet "$here/apparmor-panoptes-browser" 2>/dev/null || return 0
+	changed=0
+	put 0644 "$here/apparmor-panoptes-browser" "$profile"
+	apparmor_parser --replace "$profile" || return 0
+	grep -qs '^PANOPTES_BROWSER_APPARMOR=' "$here/.env" || add_line "$here/.env" "PANOPTES_BROWSER_APPARMOR=panoptes-browser"
+}
+
+# add_line FILE LINE: adds a line of its own to a file, whose last one may have no end. It belongs to whoever has the directory.
+add_line() {
+	[[ ! -s $1 || -z $(tail -c 1 "$1") ]] || echo >>"$1"
+	printf '%s\n' "$2" >>"$1"
+	chown --reference="$(dirname "$1")" "$1"
 }
 
 # status_mounted: whether a container still has the directory for the status, as an eye does. Its mount point is the
@@ -194,8 +290,10 @@ do_uninstall() {
 		esac
 	done
 	need_host
-	local raised=0
+	local raised=0 guarded=0
 	[[ ! -e $limits ]] || raised=1
+	# Whether there's a name in the list at the top, however it's written. The section [worker] only names some of these.
+	[[ ! -e $config ]] || ! sed '/^\[/,$d; s/#.*//' "$config" | tr -d ' \t\n' | grep -qE "vlan_interfaces=\[[\"']" || guarded=1
 	if [[ -e $unit_path ]]; then
 		systemctl disable --now --quiet "$unit"
 		rm -f "$unit_path"
@@ -203,7 +301,8 @@ do_uninstall() {
 	fi
 	if nft list table inet "$table" >/dev/null 2>&1; then
 		nft delete table inet "$table"
-		say "removed the firewall rules. Nothing keeps this host's VLANs apart any more."
+		say "removed the firewall rules"
+		((guarded == 0)) || say "Nothing keeps this host's VLANs apart any more."
 	fi
 	if ((raised)); then
 		# The service has done this when it stopped, unless it wasn't running.
@@ -213,8 +312,20 @@ do_uninstall() {
 			say "couldn't put back the kernel's limits for neighbors. They stay higher until this host restarts."
 		fi
 	fi
-	rm -f "$program" "$status_dir/status.json" "$limits"
+	rm -f "$program" "$status_dir/status.json" "$status_dir/configurations-passed" "$status_dir/last-good.toml" "$limits"
+	rm -f "$networks"/*.network.d/"$drop_in"
+	rmdir "$networks"/*.network.d 2>/dev/null || true
+	if [[ -e $netplan ]]; then
+		rm -f "$netplan"
+		netplan generate 2>/dev/null || true
+	fi
 	if ((purge)); then
+		if [[ -e $profile ]]; then
+			# A worker that's still told to use it wouldn't start any more.
+			[[ ! -e $here/.env ]] || sed -i '/^PANOPTES_BROWSER_APPARMOR=panoptes-browser$/d' "$here/.env"
+			apparmor_parser --remove "$profile" 2>/dev/null || true
+			rm -f "$profile"
+		fi
 		rm -f "$config" "$config.bak"
 		rmdir "$(dirname "$config")" 2>/dev/null || true
 		say "removed the configuration"
@@ -227,7 +338,7 @@ do_uninstall() {
 	elif [[ -e $config ]]; then
 		say "kept $config; --purge removes it"
 	fi
-	say "The VLAN interfaces keep their ARP settings (arp_ignore and arp_announce) until the next restart."
+	((guarded == 0)) || say "The VLAN interfaces keep their ARP settings (arp_ignore and arp_announce) until the next restart."
 	say "An eye on this host doesn't collect without the guard."
 }
 

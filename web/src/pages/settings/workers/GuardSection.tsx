@@ -1,12 +1,10 @@
 import { Link } from "react-router";
 import { CopyText } from "../../../parts/CopyText";
-import { counted } from "../../../parts/words";
-import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { partQuery, useSettingsApi } from "../data/source";
 import type { Network, Worker } from "../data/types";
 import { Loaded } from "../parts";
-import { applyGuard, guardFile } from "../ranges/PortScans";
+import { allowCommand } from "../eyes/commands";
 
 /** The networks that a worker scans: the ranges of its sites, in its address spaces, each once. */
 export function networksOf({ sites, spaces }: Worker, { ranges }: Network): { cidr: string; site: string }[] {
@@ -14,13 +12,7 @@ export function networksOf({ sites, spaces }: Worker, { ranges }: Network): { ci
   return [...new Map(mine.map((r) => [r.settings.cidr, { cidr: r.settings.cidr, site: r.site.name }])).values()];
 }
 
-/** One for each network, with the site's name once above those that are its own. */
-const section = (networks: { cidr: string; site: string }[]) =>
-  [...Map.groupBy(networks, (n) => n.site)]
-    .map(([site, those]) => `# ${visible(site).replaceAll("\n", " ")}\n${those.map(({ cidr }) => `[[worker.routed]]\ncidr = "${visible(cidr)}"\ninterface = "?"`).join("\n\n")}`)
-    .join("\n\n");
-
-/** What to put into the firewall guard's settings on a worker's host, so that it only gets to the networks of its sites. It's a choice. */
+/** What has the firewall guard on a worker's host only let it into the networks of its sites. It's a choice. */
 export function GuardSection({ worker, close }: { worker: Worker; close: () => void }) {
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="its networks">
@@ -29,22 +21,17 @@ export function GuardSection({ worker, close }: { worker: Worker; close: () => v
         return (
           <div className="guard">
             <p>
-              With this, its host only lets <Untrusted text={worker.name} /> into the networks of its sites.
+              Run on its host, this only lets <Untrusted text={worker.name} /> into the networks of its sites.
             </p>
             {networks.length === 0 ? (
               <p>
                 There's no range at its sites yet. <Link to="/settings/ranges">Go to the ranges</Link>
               </p>
             ) : (
-              <>
-                <p>
-                  Put {networks.length === 1 ? "this" : `these ${counted(networks.length, "section")}`} at the end of <code>{guardFile}</code>, below its section <code>[worker]</code>. If there's none, take it from <code>hostguard.example.toml</code>. Each question mark is the
-                  interface that <code>ip route get</code> names after “dev” for that network. Leave out networks that are in <code>vlan_interfaces</code>.
-                </p>
-                <CopyText label="The sections for its networks" text={section(networks)} />
-                <p>Then apply it:</p>
-                <CopyText label="The command that applies it" text={applyGuard} />
-              </>
+              <CopyText
+                label="The command that lets it in there"
+                text={allowCommand({ only: true, networks: networks.map((n) => n.cidr), addresses: worker.guardAddresses, canAllow: worker.guardCanAllow ?? false })}
+              />
             )}
             <div className="form__buttons">
               <button className="button button--quiet" type="button" onClick={close}>

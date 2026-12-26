@@ -53,7 +53,7 @@ func (r *runner) lookAtGuard(ctx context.Context, dir string) {
 	}
 	r.mu.Lock()
 	before := r.unguarded
-	r.unguarded, r.reach, r.host, r.hasGuard, r.connected, r.ownNets = problem, s.Reach, s.Host, hasGuard, connected, own
+	r.unguarded, r.reach, r.allows, r.host, r.hasGuard, r.connected, r.ownNets = problem, s.Reach, s.Allows, s.Host, hasGuard, connected, own
 	awaits := r.awaitsLocked()
 	r.mu.Unlock()
 	if awaits != "" {
@@ -111,7 +111,7 @@ func (r *runner) report() client.Report {
 	if awaits != "" {
 		problem = "" // it reaches nothing
 	}
-	return client.Report{Version: r.opts.Version, Jobs: r.working, Places: cap(r.slots), GuardProblem: problem, WaitsForGuard: awaits, Host: r.host, Reach: r.reach, WholeBlocks: true}
+	return client.Report{Version: r.opts.Version, Jobs: r.working, Places: cap(r.slots), GuardProblem: problem, WaitsForGuard: awaits, Host: r.host, Reach: r.reach, GuardAllows: r.allows, WholeBlocks: true}
 }
 
 // lets reports whether hostguard lets the worker through to an address, as far as the worker knows. It's no fence:

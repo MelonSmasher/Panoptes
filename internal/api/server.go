@@ -109,6 +109,8 @@ type Config struct {
 	// EnrollURL is where eyes enroll, for the instructions that an administrator gets. It can be
 	// empty.
 	EnrollURL string
+	// EyeNATSURLs is where eyes and workers find the message bus, for the same. It can be empty.
+	EyeNATSURLs []string
 
 	// SignOn is the provider of single sign-on whose settings are in files on the host. Nil means that there's
 	// none. SignOnName is what people know it by, or empty for the name of its host.

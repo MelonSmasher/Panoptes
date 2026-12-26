@@ -123,6 +123,8 @@ type Report struct {
 	// known, or if nothing limits it.
 	Host  string
 	Reach *status.Reach
+	// GuardAllows is whether that guard has the command allow.
+	GuardAllows bool
 	// WholeBlocks is true if this worker supports whole-block port scanning.
 	WholeBlocks bool
 }
@@ -140,7 +142,7 @@ func (r Report) reach() *enrollv1.GuardReach {
 		}
 		return to
 	}
-	return &enrollv1.GuardReach{Host: r.Host, Only: r.Reach.Only, Open: list(r.Reach.Open), Closed: list(r.Reach.Closed)}
+	return &enrollv1.GuardReach{Host: r.Host, Only: r.Reach.Only, Open: list(r.Reach.Open), Closed: list(r.Reach.Closed), CanAllow: r.GuardAllows}
 }
 
 // Check asks what the worker must leave alone as of now. The answer is at least as new as the

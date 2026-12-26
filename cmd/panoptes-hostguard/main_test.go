@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/melonsmasher/panoptes/deploy/install"
+	"github.com/melonsmasher/panoptes/internal/hostguard"
 	"github.com/melonsmasher/panoptes/internal/hostguard/status"
 )
 
@@ -110,6 +113,55 @@ func TestRunWithABadConfiguration(t *testing.T) {
 	}
 	if code, _, stderr := command(t, "status", "--status-dir", dir); code != 1 || !strings.Contains(stderr, "management interfaces") {
 		t.Errorf("status: exit code %d and %q, want 1 and the reason", code, stderr)
+	}
+}
+
+// A configuration that nobody has looked at can close the host at the next start. So it isn't used before check has passed it.
+func TestWhichConfigurationCounts(t *testing.T) {
+	t.Parallel()
+	const good, other, broken = "management_interfaces = ['eno1']\nvlan_interfaces = ['vlan10']\n", "management_interfaces = ['eno1']\nvlan_interfaces = ['vlan10', 'vlan20']\n", "vlan_interfaces = []\n"
+	for name, tt := range map[string]struct {
+		file, good string // the last good one, if there is one
+		passed     []string
+		want       string // what counts, or nothing for an error
+		unused     string
+	}{
+		"the first one":                 {file: good, want: good},
+		"the first one, and it's wrong": {file: broken},
+		"the same as before":            {file: good, good: good, want: good},
+		"one that has passed":           {file: other, good: good, passed: []string{other}, want: other},
+		"one that hasn't":               {file: other, good: good, passed: []string{good}, want: good, unused: "it hasn't been checked"},
+		"one that's wrong":              {file: broken, good: good, want: good, unused: "management interfaces"},
+		"one from some time ago":        {file: good, good: other, passed: []string{good, other, "1", "2"}, want: good},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "hostguard.toml")
+			if err := os.WriteFile(path, []byte(tt.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tt.good != "" {
+				if err := hostguard.KeepGood(dir, tt.good); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, text := range tt.passed {
+				if err := hostguard.Passed(dir, fmt.Sprintf("%x", sha256.Sum256([]byte(text)))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c, table, unused, err := choose(path, dir)
+			if (err != nil) != (tt.want == "") {
+				t.Fatalf("error %v", err)
+			}
+			if err == nil && (c.Text != tt.want || !strings.Contains(table.Text, "table inet")) {
+				t.Errorf("it goes by\n%s", c.Text)
+			}
+			if !strings.Contains(unused, tt.unused) || (unused == "") != (tt.unused == "") {
+				t.Errorf("it says %q, want %q", unused, tt.unused)
+			}
+		})
 	}
 }
 

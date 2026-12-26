@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
 	"time"
@@ -30,6 +32,8 @@ type rangeScans struct {
 	exclusions []leftAlone
 	// off are the ranges whose devices aren't to be scanned.
 	off []leftAlone
+	// addresses are for the first network that a guard lets a worker into.
+	addresses *apiv1.GuardAddresses
 }
 
 type scanWorker struct {
@@ -50,6 +54,7 @@ type guardReach struct {
 	Only   bool           `json:"only"`
 	Open   []guardNetwork `json:"open"`
 	Closed []guardNetwork `json:"closed"`
+	Allows bool           `json:"allows"`
 }
 
 type guardNetwork struct {
@@ -80,19 +85,47 @@ func (g *guardReach) lets(n netip.Prefix) (all, some bool) {
 
 // change is what somebody would have to add to the guard's configuration to let the worker into a network. The
 // worker's own words are only good for the name of an interface that the network is on.
-func (g *guardReach) change(n netip.Prefix) *apiv1.GuardChange {
-	c := &apiv1.GuardChange{Host: g.Host, Kind: apiv1.GuardChange_KIND_WORKER_ROUTED, Network: n.String()}
+func (g *guardReach) change(n netip.Prefix, addresses *apiv1.GuardAddresses) *apiv1.GuardChange {
+	c := &apiv1.GuardChange{Host: g.Host, Kind: apiv1.GuardChange_KIND_WORKER_ROUTED, Network: n.String(), CanAllow: g.Allows}
 	for _, closed := range g.Closed {
 		if closed.Network.Overlaps(n) {
 			c.Kind, c.Interface = apiv1.GuardChange_KIND_WORKER_VLAN, closed.Interface
 		}
 	}
-	c.NoWorkerSection = !g.Only
+	if !g.Only {
+		c.NoWorkerSection, c.Addresses = true, addresses
+	}
 	return c
 }
 
-func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time) (*rangeScans, error) {
-	s := &rangeScans{eyes: map[string]*eyev1.Heartbeat{}}
+// guardAddresses is where a worker always has to get to, for the first thing that a guard's configuration says about one: where it enrolls, and the
+// message bus. Nil if nobody has said where one of them is: a wrong one would cut the worker off.
+func guardAddresses(enroll string, nats []string) *apiv1.GuardAddresses {
+	at := func(address, port string) string {
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" {
+			return ""
+		}
+		return net.JoinHostPort(u.Hostname(), or(u.Port(), port))
+	}
+	out := &apiv1.GuardAddresses{Agent: at(enroll, "443")}
+	for _, address := range nats {
+		if full := at(address, "4222"); full != "" {
+			out.Nats = append(out.Nats, full)
+		}
+	}
+	if out.GetAgent() == "" || len(out.GetNats()) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (s *Server) loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time) (*rangeScans, error) {
+	return loadScanning(ctx, q, orgID, now, guardAddresses(s.cfg.EnrollURL, s.cfg.EyeNATSURLs))
+}
+
+func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time, addresses *apiv1.GuardAddresses) (*rangeScans, error) {
+	s := &rangeScans{eyes: map[string]*eyev1.Heartbeat{}, addresses: addresses}
 	fail := func(err error) (*rangeScans, error) {
 		return nil, fmt.Errorf("finding out which ranges are scanned: %w", err)
 	}
@@ -208,9 +241,9 @@ func (s *rangeScans) of(space, site string, n netip.Prefix, off bool) *apiv1.Por
 		case all:
 			p.State = apiv1.PortScan_STATE_SCANNED
 		case some:
-			p.State, p.Change = apiv1.PortScan_STATE_PARTLY, w.reach.change(n)
+			p.State, p.Change = apiv1.PortScan_STATE_PARTLY, w.reach.change(n, s.addresses)
 		default:
-			p.State, p.Change = apiv1.PortScan_STATE_GUARDED, w.reach.change(n)
+			p.State, p.Change = apiv1.PortScan_STATE_GUARDED, w.reach.change(n, s.addresses)
 		}
 		if rank[p.GetState()] > rank[out.GetState()] {
 			out = p
@@ -231,7 +264,7 @@ func (s *rangeScans) eyeChange(eye, iface string) *apiv1.GuardChange {
 	if isVLAN(h, iface) {
 		kind = apiv1.GuardChange_KIND_EYE_VLAN
 	}
-	return &apiv1.GuardChange{Kind: kind, Interface: iface}
+	return &apiv1.GuardChange{Kind: kind, Interface: iface, CanAllow: g.GetCanAllow()}
 }
 
 // vlanName is what interfaces on VLANs are usually called, such as eth0.30 and vlan30.

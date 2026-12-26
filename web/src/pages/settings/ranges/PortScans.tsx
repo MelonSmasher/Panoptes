@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { CopyText } from "../../../parts/CopyText";
 import { called } from "../../../parts/words";
-import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import type { GuardChange, Named, PortScan } from "../data/types";
+import { allowCommand, isInterface } from "../eyes/commands";
 
 /** Whether workers connect to the devices of a range, and if they don't, why, and what to do. */
 export function PortScans({ scans: { state, worker, change } }: { scans: PortScan }): ReactNode {
@@ -77,38 +77,14 @@ export function EyeGuard({ eye, change }: { eye: Named; change: GuardChange }) {
   );
 }
 
-export const guardFile = "/etc/panoptes/hostguard.toml";
-export const applyGuard = "sudo panoptes-hostguard check && sudo systemctl restart panoptes-hostguard";
-
-/** The section for a network that the worker reaches through another interface. Only that host knows which. The guard refuses the question mark. */
-export const routedSection = (network: string) => `[[worker.routed]]\ncidr = "${visible(network)}"\ninterface = "?"`;
-
-/** An address to ask the host's routing table about. Any one in the network will do. */
-const firstOf = (network: string) => network.split("/")[0]!;
-
-/** What to do on the host. It takes root there: the server can't, or whoever takes it over could send a worker anywhere. */
-function GuardSteps({ change: { kind, interface: name, network, noWorkerSection } }: { change: GuardChange }) {
+/** What to run on the host. It takes root there: the server can't, or whoever takes it over could send a worker anywhere. */
+function GuardSteps({ change: { kind, interface: name, network, canAllow, addresses } }: { change: GuardChange }) {
+  const eyes = kind === "eye_vlan" || kind === "eye_management";
+  if (eyes && !isInterface(name)) return null;
   return (
     <div className="ranges__guard">
-      {noWorkerSection && (
-        <p>
-          <code>{guardFile}</code> on that host has no section <code>[worker]</code> yet. Take it from <code>hostguard.example.toml</code> first.
-        </p>
-      )}
-      {kind === "worker_routed" ? (
-        <>
-          <p>
-            Add this at the end of <code>{guardFile}</code> on that host. In place of the question mark, put the interface that <code>ip route get {firstOf(network)}</code> names after “dev”.
-          </p>
-          <CopyText label="The section to add" text={routedSection(network)} />
-        </>
-      ) : (
-        <p>
-          In <code>{guardFile}</code> on that host, add <code>"{visible(name)}"</code> to the list <code>{kind === "eye_management" ? "management_interfaces" : "vlan_interfaces"}</code> {kind === "worker_vlan" ? "in the section [worker]" : "at the top"}.
-        </p>
-      )}
-      <p>Then apply it:</p>
-      <CopyText label="The command that applies it" text={applyGuard} />
+      <p>Run this on that host:</p>
+      <CopyText label="The command that lets it in" text={allowCommand(eyes ? { interface: name, canAllow } : { networks: [network], addresses, canAllow })} />
     </div>
   );
 }

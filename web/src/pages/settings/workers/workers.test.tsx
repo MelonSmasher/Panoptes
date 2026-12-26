@@ -99,16 +99,25 @@ describe("adding one", () => {
     await user.click(screen.getByRole("button", { name: "Add the worker" }));
 
     const enroll = await command("The command that enrolls the worker");
-    expect(screen.getByRole("link", { name: "exclude controllers that a connection could stop" }).getAttribute("href")).toBe("/settings/exclusions");
-    expect(screen.getByText(/^Run these on a Linux host with Docker/).textContent).toContain("in the directory eye-host from step 6 of the installation guide");
+    expect(screen.getByRole("link", { name: "Exclude devices that a connection can stop" }).getAttribute("href")).toBe("/settings/exclusions");
+    // Next to the central services, nothing has to be fetched.
+    expect(enroll).toMatch(/^echo panoptes1_\S+ \| docker compose -f deploy\/compose\/compose\.yaml /);
+    expect(screen.getByText(/^In the directory/).textContent).toBe("In the directory panoptes there:");
+    expect(screen.queryByRole("group", { name: "The commands that get the files" })).toBeNull();
+    await user.click(screen.getByLabelText("On another host"));
+    expect(await command("The commands that get the files")).toContain("docker cp eye-host:/eye-host ~/");
+    expect(await command("The command that enrolls the worker")).toBe(enroll.replace("deploy/compose/compose.yaml", "enrichment.yaml"));
+    expect(screen.queryByText(/^In the directory/)).toBeNull();
     expect(enroll).toContain("--server https://panoptes.example:8444");
-    expect(enroll).toMatch(/--token panoptes1_\S+$/);
+    expect(enroll).toMatch(/--token -$/);
     expect(screen.queryByRole("group", { name: "The command that stops the worker" })).toBeNull();
     expect(createWorker).toHaveBeenCalledWith({ name: "worker-guest", spaceIds: ["aspace_guest"], siteIds: [] });
     expect(screen.getByText("Waiting for the worker to enroll…")).toBeTruthy();
 
     arrived = { state: "waiting", enrolled: new Date(), tokenExpires: undefined };
     await screen.findByText(/has enrolled\. Waiting for it to start/, {}, { timeout: 5000 });
+    expect(await command("The command that starts the worker")).toBe("docker compose -f enrichment.yaml --profile worker up -d");
+    expect(screen.queryByRole("group", { name: "The command that enrolls the worker" })).toBeNull();
     arrived = { ...arrived, state: "online" };
     await user.click(await screen.findByRole("button", { name: "Done" }, { timeout: 5000 }));
     expect(screen.queryByText("Waiting for the worker to enroll…")).toBeNull();
@@ -150,7 +159,7 @@ test("new keys take the place of the old ones, which the running worker has to l
   renderSettings("/settings/workers", { api: still() });
   await user.click(await screen.findByRole("button", { name: "Give it new keys worker-office" }));
   await user.click(screen.getByRole("button", { name: "Make a token" }));
-  expect(await command("The command that stops the worker")).toMatch(/ stop$/);
+  expect(await command("The command that stops the worker")).toMatch(/ stop worker$/);
   expect(await command("The command that enrolls the worker")).toMatch(/--replace$/);
   // It's online with its old keys, which isn't what this waits for.
   expect(screen.getByText("Waiting for the worker to enroll…")).toBeTruthy();
@@ -293,14 +302,15 @@ describe("the sites", () => {
     expect((await place("Mill")).textContent).toContain("worker-a scans here now");
   });
 
-  test("have a section for the firewall guard, with the networks of a worker's sites", async () => {
+  test("have one command for the firewall guard, with the networks of a worker's sites", async () => {
     const user = userEvent.setup();
     renderSettings("/settings/workers", { api: still() });
     expect(within(await row("worker-office")).queryByRole("button", { name: /^Firewall guard/ })).toBeNull(); // it's for everything
     await user.click(within(await row("worker-warehouse")).getByRole("button", { name: /^Firewall guard/ }));
-    const text = await command("The sections for its networks");
-    expect(text).toMatch(/^# Warehouse\n\[\[worker\.routed\]\]\ncidr = "[\d.]+\/\d+"\ninterface = "\?"/);
-    expect(text).not.toContain("Office");
+    const text = await command("The command that lets it in there");
+    const { ranges } = await still().network();
+    const networks = [...new Set(ranges.filter((r) => r.site.name === "Warehouse" && r.space.name === "main").map((r) => r.settings.cidr))];
+    expect(text).toBe(["sudo panoptes-hostguard allow --only", ...networks.map((n) => `--network ${n}`), "--agent panoptes.example:8444", "--nats panoptes.example:4222"].join(" \\\n  "));
   });
 
   test("can be chosen for a worker, and left out again", async () => {

@@ -342,7 +342,7 @@ func TestStoppingInTheMiddle(t *testing.T) {
 	if err := first.nc.PublishRequest("$JS.API.CONSUMER.MSG.NEXT.ENRICH.acme=home", forgotten.Subject, []byte(`{"batch":1,"expires":1800000000}`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, message := first.status(); !strings.Contains(message, "1 jobs") {
+	if _, message := first.status(); !strings.Contains(message, "doing 1 job, in 1 address space") {
 		t.Errorf("it says %q", message)
 	}
 	stop()

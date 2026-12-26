@@ -12,7 +12,7 @@ import { partQuery, useChange, useSettingsApi } from "../data/source";
 import type { CreatedToken, Eye, Site } from "../data/types";
 import { Loaded } from "../parts";
 import { Arrival } from "./Arrival";
-import { enrollCommand, guardCommand, startCommand, stopCommand, usualServer } from "./commands";
+import { enrollCommand, getFiles, guardCommand, isInterface, startCommand, stopCommand, usualServer } from "./commands";
 import { Until } from "./Until";
 import "./eyes.css";
 
@@ -21,9 +21,7 @@ export function AddEye() {
   const api = useSettingsApi();
   const [params] = useSearchParams();
   return (
-    <Section
-      title="Add an eye"
-    >
+    <Section title="Add an eye">
       <Loaded query={partQuery(api, "network")} what="the sites">
         {({ sites }) =>
           sites.length > 0 ? (
@@ -89,7 +87,7 @@ export function EnrollEye({ sites, at, next, Heading }: { sites: Site[]; /** The
         busyAction="Making a token…"
         submit={async (field) => {
           const interfaces = field("interfaces").split(/[\s,]+/).filter(Boolean);
-          const wrong = interfaces.find((one) => !/^[A-Za-z0-9_.-]{1,15}$/.test(one));
+          const wrong = interfaces.find((one) => !isInterface(one));
           if (wrong) throw new Mistake(`“${wrong}” can't be the name of an interface.`, "interfaces");
           const before = (await api.eyes()).map((eye) => eye.id);
           const name = field("name").trim();
@@ -119,7 +117,7 @@ export function EnrollEye({ sites, at, next, Heading }: { sites: Site[]; /** The
           label="VLAN interfaces to look at"
           name="interfaces"
           placeholder="vlan10 vlan20"
-          hint="Their names on the host, with spaces between them."
+          hint="Their names on the host."
         />
       </Form>
     </div>
@@ -140,6 +138,12 @@ interface EnrollmentProps {
   Heading: "h2" | "h3";
 }
 
+const InEyeHost = () => (
+  <p>
+    In the directory <code>eye-host</code> on its host:
+  </p>
+);
+
 /** What to run on the host, and whether it has worked. */
 export function Enrollment({ created, name, interfaces, isIt, again, next, Heading }: EnrollmentProps) {
   const api = useSettingsApi();
@@ -149,19 +153,22 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
   const { token, secret, serverUrl } = created;
   return (
     <div className="addeye">
+      {eye?.state === "waiting" && (
+        <>
+          <InEyeHost />
+          <CopyText label="The command that starts the eye" text={startCommand} />
+        </>
+      )}
       {!eye && (
         <>
-          <p>
-            Run these in the directory <code>eye-host</code> from step 6 of the installation guide
-            {interfaces && (
-              <>
-                , and read step 7 <strong>before you put up the guard</strong>
-              </>
-            )}
-            .
-          </p>
+          {!interfaces && <InEyeHost />}
           <ol className="addeye__steps">
-            {!interfaces && (
+            {interfaces ? (
+              <li>
+                <Heading>Get its files</Heading>
+                <CopyText label="The commands that get the files" text={getFiles} />
+              </li>
+            ) : (
               <li>
                 <Heading>Stop it, if it runs there now</Heading>
                 <CopyText label="The command that stops the eye" text={stopCommand} />
@@ -170,16 +177,13 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
             {interfaces && (
               <li>
                 <Heading>Put up the guard</Heading>
-                <p className="addeye__aside">
-                  An eye collects nothing without this firewall.
-                </p>
                 <CopyText label="The command that installs the guard" text={guardCommand(interfaces)} />
               </li>
             )}
             <li>
               <Heading>Enroll the eye</Heading>
               <p className="addeye__aside">
-                The token in it works once, until <Until date={token.expires} />, and isn't shown again.
+                Works once, until <Until date={token.expires} />.
               </p>
               {!serverUrl && (
                 <p>

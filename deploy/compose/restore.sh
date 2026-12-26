@@ -210,10 +210,6 @@ in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$d
 	IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = 'management_networks' AND c.column_name = 'v2c_sent_by_itself_since') THEN
 		UPDATE public.management_networks SET v2c_sent_by_itself_since = NULL;
 	END IF;
-	-- Somebody may have turned this off since the backup, because it was too much for a switch.
-	IF EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = 'infrastructure_snmp' AND c.column_name = 'port_health') THEN
-		UPDATE public.infrastructure_snmp SET port_health = false;
-	END IF;
 	IF to_regclass('public.sign_on_lower_roles') IS NOT NULL THEN
 		DELETE FROM public.sign_on_lower_roles;
 	END IF;

@@ -68,6 +68,15 @@ func TestRunningWithoutEnrolling(t *testing.T) {
 	}
 }
 
+func TestWhatItSaysOnceItHasEnrolled(t *testing.T) {
+	t.Parallel()
+	for spaces, want := range map[int]string{1: "enrolled as worker w1, for 1 address space", 2: "enrolled as worker w1, for 2 address spaces"} {
+		if got := enrolled("w1", spaces); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func TestEnrollingWhileTheWorkerRuns(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

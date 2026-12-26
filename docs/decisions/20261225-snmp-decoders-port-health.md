@@ -13,8 +13,9 @@ a counter says nothing on its own.
 - **An eye that starts goes on from what the one before knew.** Eyes start with every update, which can be several times an hour. So the
   file that remembers what was too much for the eye also says when each switch was last asked, whether that was hard for it, and what the
   neighbors asked for. It's written before the first question, so being ended in the middle counts as having asked.
-- **Off until somebody turns it on, and off within a minute.** `panoptes port-health on|off` writes the eyes' configs in the same
-  transaction. The eye stops between two questions, and doesn't read the switch anew because of it. After a restore it's off.
+- **On for every switch, and off within a minute.** It began as something to turn on, until it had been measured on real switches, single ones and
+  stacks: nothing of it shows in how busy they are. `panoptes port-health on|off` writes the eyes' configs in the same transaction. The eye stops
+  between two questions, and doesn't read the switch anew because of it. After a restore, it's as it was in the backup.
 - **Only for ports, by GET.** VLANs and LAGs count nothing of their own that matters here, and a switch can have more of those than of
   ports. A GET also never runs on into the next table, which can be one that a switch mustn't be asked for.
 - **Nothing is counted if it isn't sure.** Not across a restart, not if a counter went down, not after a day and a half without

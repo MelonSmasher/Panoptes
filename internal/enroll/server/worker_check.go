@@ -61,7 +61,8 @@ func reachOf(r *enrollv1.GuardReach) ([]byte, error) {
 		Only   bool      `json:"only"`
 		Open   []network `json:"open"`
 		Closed []network `json:"closed"`
-	}{printable(r.GetHost(), maxHostName), r.GetOnly(), []network{}, []network{}}
+		Allows bool      `json:"allows,omitempty"`
+	}{printable(r.GetHost(), maxHostName), r.GetOnly(), []network{}, []network{}, r.GetCanAllow()}
 	for from, to := range map[*[]*enrollv1.GuardNetwork]*[]network{&r.Open: &kept.Open, &r.Closed: &kept.Closed} {
 		for _, n := range *from {
 			ip, ok := netip.AddrFromSlice(n.GetNetwork().GetNetworkIp())

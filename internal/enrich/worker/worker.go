@@ -260,6 +260,7 @@ type runner struct {
 	// hostguard proved, and host is the name of its host. hasGuard records whether hostguard is present
 	// (even if currently failed or stale). ownNets caches dial.OwnNets when running on the host without hostguard.
 	reach     *status.Reach
+	allows    bool // that guard has the command allow
 	connected []netip.Prefix
 	hasGuard  bool
 	ownNets   []netip.Prefix
@@ -951,9 +952,9 @@ func (r *runner) status() (ok bool, message string) {
 	case lanes > 0 && len(r.problem) == lanes:
 		return false, "can't get jobs"
 	}
-	message = fmt.Sprintf("doing %d jobs, in %d address spaces", r.working, spaces)
+	message = "doing " + Counted(r.working, "job", "jobs") + ", in " + Counted(spaces, "address space", "address spaces")
 	if len(r.sites) > 0 {
-		message += fmt.Sprintf(" at %d sites", len(r.sites))
+		message += " at " + Counted(len(r.sites), "site", "sites")
 	}
 	if r.studio != nil {
 		// It's still a worker without them.
@@ -965,4 +966,12 @@ func (r *runner) status() (ok bool, message string) {
 		message += "; it may reach every network that its host does, because " + r.unguarded
 	}
 	return true, message
+}
+
+// Counted is a number with what it counts.
+func Counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }

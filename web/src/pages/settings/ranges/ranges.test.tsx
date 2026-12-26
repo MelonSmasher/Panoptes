@@ -40,16 +40,14 @@ describe("the list", () => {
     // The guard's file is in root's hands, so this is what somebody has to do on that host.
     const guarded = await row("203.0.113.0/25", "eye-warehouse");
     expect(guarded.textContent).toContain("worker-office can't port-scan the devices there: the firewall guard on panoptes-office doesn't let it in.");
-    expect(within(guarded).getByRole("group", { name: "The section to add" }).textContent).toContain('[[worker.routed]]\ncidr = "203.0.113.0/25"\ninterface = "?"');
-    expect(guarded.textContent).toContain("ip route get 203.0.113.0");
-    expect(within(guarded).getByRole("group", { name: "The command that applies it" }).textContent).toContain("sudo panoptes-hostguard check && sudo systemctl restart panoptes-hostguard");
+    expect(within(guarded).getByRole("group", { name: "The command that lets it in" }).querySelector("code")!.textContent).toBe("sudo panoptes-hostguard allow --network 203.0.113.0/25");
   });
 
   test.each<[PortScan, RegExp]>([
     [{ state: "off" }, /aren't port-scanned, because somebody switched it off/],
     [{ state: "excluded" }, /aren't port-scanned, because all of it is excluded/],
-    [{ state: "partly", worker: { id: "w", name: "w1" }, change: { kind: "worker_vlan", host: "", interface: "vlan30", network: "192.0.2.0/24", noWorkerSection: false } }, /w1 only port-scans the devices in a part of it: the firewall guard on its host doesn't let it in everywhere\..*add "vlan30" to the list vlan_interfaces in the section \[worker\]/],
-    [{ state: "guarded", change: { kind: "worker_vlan", host: "<b>x</b>", interface: "vlan30", network: "192.0.2.0/24", noWorkerSection: true } }, /The worker can't port-scan.* on <b>x<\/b> doesn't let it in\..*has no section \[worker\] yet/],
+    [{ state: "partly", worker: { id: "w", name: "w1" }, change: { kind: "worker_vlan", host: "", interface: "vlan30", network: "192.0.2.0/24", canAllow: true } }, /w1 only port-scans the devices in a part of it: the firewall guard on its host doesn't let it in everywhere\..*Run this on that host:sudo panoptes-hostguard allow --network 192\.0\.2\.0\/24/],
+    [{ state: "guarded", change: { kind: "worker_vlan", host: "<b>x</b>", interface: "vlan30", network: "192.0.2.0/24", canAllow: false, addresses: { agent: "192.0.2.10:8444", nats: ["192.0.2.10:4222"] } } }, /The worker can't port-scan.* on <b>x<\/b> doesn't let it in\..*sudo \.\/install\.sh && sudo panoptes-hostguard allow --network 192\.0\.2\.0\/24 \\\n {2}--agent 192\.0\.2\.10:8444 \\\n {2}--nats 192\.0\.2\.10:4222/s],
   ])("%j", async (scans, says) => {
     const network = await createSampleSettings().network();
     renderSettings("/settings/ranges", { api: { network: async () => ({ ...network, ranges: [{ ...network.ranges[0]!, scans }] }) } });
@@ -210,12 +208,7 @@ describe("adding a range", () => {
     await user.type(screen.getByLabelText("Network"), "198.51.101.0/24");
     await user.type(screen.getByLabelText("The host's interface on it"), "eth0.31");
     await waitFor(() => expect(form.textContent).toContain("eye-warehouse collects nothing there: the firewall guard on its host doesn't know eth0.31."));
-    expect(form.textContent).toContain('add "eth0.31" to the list vlan_interfaces at the top.');
-    // On a card without a VLAN, that list would cut off everybody there from the host.
-    await user.clear(screen.getByLabelText("The host's interface on it"));
-    await user.type(screen.getByLabelText("The host's interface on it"), "eno2");
-    await waitFor(() => expect(form.textContent).toContain('add "eno2" to the list management_interfaces at the top.'));
-    expect(form.textContent).not.toContain("vlan_interfaces");
+    expect(within(form).getByRole("group", { name: "The command that lets it in" }).textContent).toContain("sudo panoptes-hostguard allow --interface eth0.31");
     expect(form.textContent).toContain("worker-office port-scans the devices there.");
     await user.click(screen.getByLabelText("Port-scan the devices here"));
     await waitFor(() => expect(form.textContent).toContain("because somebody switched it off"));
@@ -328,7 +321,7 @@ describe("networks that routers know", () => {
     expect(cameras.getByText("Cameras, VLAN 20").closest("p")!.textContent).toBe("Cameras, VLAN 20 on gw-office. 256 addresses.");
     expect(cameras.getByRole("checkbox", { name: "Add 10.0.20.0/24" })).toHaveProperty("checked", true);
     // The guard's lines name the host's own interface.
-    expect(cameras.getByText("A host has to let the eye in first").parentElement!.textContent).toContain('add "vlan20" to the list vlan_interfaces at the top');
+    expect(cameras.getByText("A host has to let the eye in first").parentElement!.textContent).toContain("sudo panoptes-hostguard allow --interface vlan20");
     const landlord = await offer("10.0.64.0/28");
     expect(landlord.getByRole("checkbox")).toHaveProperty("checked", false);
     landlord.getByText(/often a line to somebody else/);

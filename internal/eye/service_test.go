@@ -225,7 +225,10 @@ func TestAnEyeAtWork(t *testing.T) {
 	}
 
 	// hostguard says which the management interface is.
-	keepGuard(t, o.GuardDir, status.Status{State: status.OK, Management: []string{"eno1"}})
+	keepGuard(t, o.GuardDir, status.Status{State: status.OK, Management: []string{"eno1"}, Allows: true, Unused: "it hasn't been checked"})
+	says("what its guard can do, and doesn't use", func(h *eyev1.Heartbeat) bool {
+		return h.GetGuard().GetCanAllow() && h.GetGuard().GetUnused() == "it hasn't been checked"
+	})
 	says("that it collects", func(h *eyev1.Heartbeat) bool {
 		return h.GetActivity() == eyev1.Activity_ACTIVITY_COLLECTING && len(h.GetGuard().GetManagementInterfaces()) == 1 && len(h.GetConfigProblems()) == 0
 	})

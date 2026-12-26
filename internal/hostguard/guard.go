@@ -48,6 +48,8 @@ type Guard struct {
 	LeaveLimits bool
 	// Configuration is the SHA-256 of the configuration's file, in hexadecimal. It only goes into the status.
 	Configuration string
+	// Unused is why the configuration's file isn't what this guard goes by. It only goes into the status.
+	Unused string
 	// StatusDir is where the status goes. It has to exist.
 	StatusDir string
 	Log       *slog.Logger
@@ -219,7 +221,7 @@ func (g *Guard) limitNeighbors() {
 // report writes the status, with the problem if there is one.
 func (g *Guard) report(moment status.Moment, problem error) error {
 	s := status.Status{
-		State: status.OK, RuleSet: g.ruleSet(), Configuration: g.Configuration, VLANs: g.VLANs, Management: g.Management,
+		State: status.OK, RuleSet: g.ruleSet(), Configuration: g.Configuration, Unused: g.Unused, Allows: true, VLANs: g.VLANs, Management: g.Management,
 		WorkerBridge: g.WorkerBridge, Reach: g.reach(), Connected: g.connected(), NeighborLimits: g.neighbors, LimitsTooLow: g.limits, Checked: moment,
 	}
 	s.Host, _ = os.Hostname() // it's only for people

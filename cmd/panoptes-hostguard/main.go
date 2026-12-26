@@ -33,14 +33,22 @@ func main() {
 const usage = `usage: panoptes-hostguard <command> [flags]
 
 Commands:
-  run     Put the table in place and keep it there. The systemd service runs this, as root.
-  check   Check the configuration, and whether it suits this host. Needs root, and changes
-          nothing.
+  allow   Let an eye or a worker on this host in somewhere, and put that in place.
+  run     Put the table in place and keep it there. The systemd service runs this, as root. It goes
+          by the last configuration that was in place until check has passed a new one.
+  check   Check the configuration, and whether it suits this host. Needs root.
   rules   Print the nftables table for the configuration. Changes nothing.
   status  Print the last check's result, and exit with 0 only if the guard is in place now.
   restore-limits
           Put back the kernel's limits for neighbors that run has raised, unless somebody else has
           changed them since. The service does this when it's stopped.
+
+Flags of allow, each as often as needed:
+  --interface <name>  an interface that the eye collects on
+  --network <network> a network that the worker gets into, such as 203.0.113.0/25
+  --agent <address>   where the worker reaches the central services, such as 192.0.2.10:8444, and
+  --nats <address>    the message bus, such as 192.0.2.10:4222. Only the first --network needs them.
+  --only              the worker gets into no other network from now on
 
 Flags:
   --config <file>     the configuration (default ` + config.DefaultPath + `)
@@ -65,6 +73,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	path := flags.String("config", config.DefaultPath, "")
 	dir := flags.String("status-dir", status.DefaultDir, "")
 	ifStopping := flags.Bool("if-stopping", false, "")
+	var what wish
+	if command == "allow" {
+		what.flags(flags)
+	}
 	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil {
@@ -79,8 +91,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	switch command {
 	case "run":
 		err = guard(ctx, *path, *dir, slog.New(slog.NewTextHandler(stderr, nil)))
+	case "allow":
+		err = allow(ctx, *path, *dir, what, stdout)
 	case "check":
-		err = check(ctx, *path)
+		err = check(ctx, *path, *dir)
 	case "restore-limits":
 		err = restoreLimits(ctx, *dir, *ifStopping, stdout)
 	case "rules":
@@ -113,13 +127,35 @@ func load(path string) (config.Config, hostguard.Table, error) {
 }
 
 func guard(ctx context.Context, path, dir string, log *slog.Logger) error {
-	c, table, err := load(path)
+	c, table, unused, err := choose(path, dir)
 	if err != nil {
 		// A table from before is still in the kernel, but it isn't what's configured now.
 		s := status.Status{State: status.Failed, Problem: err.Error()}
 		return errors.Join(err, status.Write(dir, s))
 	}
-	return newGuard(c, table, dir, log).Run(ctx)
+	if unused != "" {
+		log.Warn("the configuration isn't in use, but the last good one is", "file", path, "reason", unused)
+	}
+	g := newGuard(c, table, dir, log)
+	g.Unused = unused
+	return g.Run(ctx)
+}
+
+// choose returns the configuration to go by. That's the one in the file, if it has passed a check on this host. Otherwise it's the
+// last good one, and unused says why. The very first one needs no check: there's nothing to go on with instead.
+func choose(path, dir string) (c config.Config, table hostguard.Table, unused string, err error) {
+	c, table, err = load(path)
+	if err == nil && hostguard.HasPassed(dir, c.SHA256) {
+		return c, table, "", nil
+	}
+	good, goodTable, gErr := load(filepath.Join(dir, status.GoodFile))
+	switch {
+	case gErr != nil || err == nil && good.SHA256 == c.SHA256:
+		return c, table, "", err
+	case err != nil:
+		return good, goodTable, err.Error(), nil //nolint:nilerr // the last good one counts then, and the status says why
+	}
+	return good, goodTable, "it hasn't been checked. This checks it, and puts it in place: sudo panoptes-hostguard check && sudo systemctl restart " + service, nil
 }
 
 func newGuard(c config.Config, table hostguard.Table, dir string, log *slog.Logger) *hostguard.Guard {
@@ -134,16 +170,22 @@ func newGuard(c config.Config, table hostguard.Table, dir string, log *slog.Logg
 			if err := notifySystemd("READY=1"); err != nil {
 				log.Error("can't tell systemd that the guard is ready", "error", err)
 			}
+			if err := hostguard.KeepGood(dir, c.Text); err != nil {
+				log.Warn("can't keep this configuration for later", "error", err)
+			}
 		},
 	}
 }
 
-func check(ctx context.Context, path string) error {
+func check(ctx context.Context, path, dir string) error {
 	c, table, err := load(path)
 	if err != nil {
 		return err
 	}
-	return errors.Join(hostguard.Inspect(c.Host), table.Check(ctx))
+	if err := errors.Join(hostguard.Inspect(c.Host), table.Check(ctx)); err != nil {
+		return err
+	}
+	return hostguard.Passed(dir, c.SHA256)
 }
 
 func printStatus(dir string, w io.Writer) error {
@@ -158,6 +200,9 @@ func printStatus(dir string, w io.Writer) error {
 	say("in place, checked %s", s.Checked.Time.Local().Format(time.DateTime))
 	say("rule set %s", s.RuleSet)
 	say("configuration %s", s.Configuration)
+	if s.Unused != "" {
+		say("the configuration's file isn't in use: %s", s.Unused)
+	}
 	say("guarded VLAN interfaces: %v", s.VLANs)
 	if s.WorkerBridge != "" {
 		if _, missing := os.Stat(filepath.Join("/sys/class/net", s.WorkerBridge)); missing != nil {

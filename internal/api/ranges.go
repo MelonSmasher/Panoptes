@@ -220,8 +220,8 @@ const rangeColumns = `site_id, address_space_id, eye_id, kind, cidr, interface, 
 	sweep_every, arp_refresh_every, ipv6_probe_every, neighbor_table_every, listen, ask_every, reverse_dns, resolvers, tcp_ports, packets_per_second, port_scan`
 
 // listRanges returns one range, or all of them if id is empty.
-func listRanges(ctx context.Context, q db.Querier, orgID, id string, now time.Time) ([]*apiv1.Range, error) {
-	scans, err := loadScanning(ctx, q, orgID, now)
+func (s *Server) listRanges(ctx context.Context, q db.Querier, orgID, id string, now time.Time) ([]*apiv1.Range, error) {
+	scans, err := s.loadScanning(ctx, q, orgID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -290,8 +290,8 @@ func listRanges(ctx context.Context, q db.Querier, orgID, id string, now time.Ti
 	return list, nil
 }
 
-func getRange(ctx context.Context, q db.Querier, orgID, id string, now time.Time) (*apiv1.Range, error) {
-	return only(id, refuse(connect.CodeNotFound, "there's no such range"), func() ([]*apiv1.Range, error) { return listRanges(ctx, q, orgID, id, now) })
+func (s *Server) getRange(ctx context.Context, q db.Querier, orgID, id string, now time.Time) (*apiv1.Range, error) {
+	return only(id, refuse(connect.CodeNotFound, "there's no such range"), func() ([]*apiv1.Range, error) { return s.listRanges(ctx, q, orgID, id, now) })
 }
 
 // mayEndContests is for whatever changes who looks at some ranges, and from where. While several have the address of a
@@ -394,7 +394,7 @@ func (s settingsService) CreateRange(ctx context.Context, req *connect.Request[a
 		if err := s.tellEyes(ctx, tx, who.orgID, r.eye); err != nil {
 			return err
 		}
-		if resp.Range, err = getRange(ctx, tx, who.orgID, r.id, s.now()); err != nil {
+		if resp.Range, err = s.getRange(ctx, tx, who.orgID, r.id, s.now()); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, logged{"range.created", r.id, resp.GetRange().GetSettings().GetCidr(), compare(nil, rangeFacts(resp.GetRange()))})
@@ -417,7 +417,7 @@ func (s settingsService) UpdateRange(ctx context.Context, req *connect.Request[a
 	resp, entered := &apiv1.UpdateRangeResponse{}, r
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		r = entered // as in CreateRange
-		old, err := getRange(ctx, tx, who.orgID, r.id, s.now())
+		old, err := s.getRange(ctx, tx, who.orgID, r.id, s.now())
 		if err != nil {
 			return err
 		}
@@ -460,7 +460,7 @@ func (s settingsService) UpdateRange(ctx context.Context, req *connect.Request[a
 		if err := s.tellEyes(ctx, tx, who.orgID, old.GetEye().GetId(), r.eye); err != nil {
 			return err
 		}
-		if resp.Range, err = getRange(ctx, tx, who.orgID, r.id, s.now()); err != nil {
+		if resp.Range, err = s.getRange(ctx, tx, who.orgID, r.id, s.now()); err != nil {
 			return err
 		}
 		return s.recordChange(ctx, tx, "range.changed", r.id, old.GetSettings().GetCidr(), rangeFacts(old), rangeFacts(resp.GetRange()))
@@ -487,7 +487,7 @@ func (s settingsService) CheckRange(ctx context.Context, req *connect.Request[ap
 	err = s.change(ctx, orgID, func(tx pgx.Tx) error {
 		r = entered // as in CreateRange
 		if r.id = req.Msg.GetRangeId(); r.id != "" {
-			if _, err := getRange(ctx, tx, orgID, r.id, s.now()); err != nil {
+			if _, err := s.getRange(ctx, tx, orgID, r.id, s.now()); err != nil {
 				return err
 			}
 		}
@@ -496,7 +496,7 @@ func (s settingsService) CheckRange(ctx context.Context, req *connect.Request[ap
 			return err
 		}
 		resp.SweepSeconds = uint32(r.load(rate).takes.Seconds()) //nolint:gosec // it's capped far below
-		scans, err := loadScanning(ctx, tx, orgID, s.now())
+		scans, err := s.loadScanning(ctx, tx, orgID, s.now())
 		if err != nil {
 			return err
 		}
@@ -524,7 +524,7 @@ func (s settingsService) CheckRange(ctx context.Context, req *connect.Request[ap
 func (s settingsService) DeleteRange(ctx context.Context, req *connect.Request[apiv1.DeleteRangeRequest]) (*connect.Response[apiv1.DeleteRangeResponse], error) {
 	who, id := caller(ctx), req.Msg.GetRangeId()
 	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
-		old, err := getRange(ctx, tx, who.orgID, id, s.now())
+		old, err := s.getRange(ctx, tx, who.orgID, id, s.now())
 		if err != nil {
 			return err
 		}

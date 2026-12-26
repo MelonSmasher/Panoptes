@@ -8,7 +8,7 @@ umask 077
 usage() {
 	cat <<'EOF'
 usage: setup.sh --address <management address> [--name <DNS name>]... [--search | --no-search]
-                [--vulnerabilities] [--dir <directory>]
+                [--vulnerabilities] [--worker] [--dir <directory>]
 
   --address  The address of this host that services listen on, IPv4 or IPv6. Required the
              first time. Eyes and browsers on the management network use it.
@@ -19,6 +19,7 @@ usage: setup.sh --address <management address> [--name <DNS name>]... [--search 
   --search   Turn it on later. docs/operations.md says what else to do, both ways.
   --vulnerabilities  Fetch data about known vulnerabilities from the NVD, CISA and FIRST, and keep it
              up to date. That takes up to 2 GB in the database. Without it, nothing is fetched.
+  --worker   Run a worker here too. It has to enroll first: the web UI has the commands for both.
   --dir      Where .env and secrets/ go. Default: next to this script.
 
 Running it again with another address or name changes the settings and reissues the
@@ -35,7 +36,7 @@ die() {
 	exit 1
 }
 
-address="" names=() search="" vulnerabilities=false dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+address="" names=() search="" vulnerabilities=false worker=false dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 while (($#)); do
 	case $1 in
 	--address | --name | --dir)
@@ -54,6 +55,10 @@ while (($#)); do
 		;;
 	--vulnerabilities)
 		vulnerabilities=true
+		shift
+		;;
+	--worker)
+		worker=true
 		shift
 		;;
 	-h | --help)
@@ -266,6 +271,10 @@ elif [[ $search == off && -f $env_file ]]; then
 fi
 if $vulnerabilities; then
 	set_env PANOPTES_VULNDATA_FETCH on
+fi
+if $worker; then
+	profiles=$(get_env COMPOSE_PROFILES)
+	[[ ,$profiles, == *,worker,* ]] || set_env COMPOSE_PROFILES "${profiles:+$profiles,}worker"
 fi
 host=$address
 [[ $host != *:* ]] || host="[$host]" # as it's written in a URL

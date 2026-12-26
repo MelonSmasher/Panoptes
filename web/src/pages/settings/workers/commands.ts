@@ -1,10 +1,13 @@
-// What to type on the host of a worker, in the directory that the bake target eye-host in
-// deploy/images makes: it has enrichment.yaml. That and cmd/panoptes-worker say what the commands
-// take.
+// What to type on the host of a worker. On the host of the central services, that's in the directory of the source, whose
+// compose.yaml has a worker too, and upgrade.sh upgrades it with the rest. On any other, it's in the directory that getFiles
+// makes: it has enrichment.yaml. Those two and cmd/panoptes-worker say what the commands take.
 
 import { shellArgument, usualServer } from "../eyes/commands";
 
-const compose = "docker compose -f enrichment.yaml";
+/** Where a worker runs: next to the central services, or on a host of its own. */
+export type Place = "central" | "other";
+
+const compose = (place: Place) => `docker compose -f ${place === "central" ? "deploy/compose/compose.yaml" : "enrichment.yaml"}`;
 
 interface Enrolling {
   serverUrl: string;
@@ -13,16 +16,14 @@ interface Enrolling {
   replace: boolean;
 }
 
-export function enrollCommand({ serverUrl, secret, replace }: Enrolling): string {
+export function enrollCommand(place: Place, { serverUrl, secret, replace }: Enrolling): string {
   return [
-    `${compose} run --rm worker enroll`,
-    `--server ${shellArgument(serverUrl || usualServer)}`,
-    `--token ${shellArgument(secret)}`,
-    ...(replace ? ["--replace"] : []),
+    `echo ${shellArgument(secret)} | ${compose(place)} run --rm -T worker enroll`,
+    `--server ${shellArgument(serverUrl || usualServer)} --token -${replace ? " --replace" : ""}`,
   ].join(" \\\n  ");
 }
 
-/** A running one would write its old keys over the new ones, so enrolling refuses to go on then. */
-export const stopCommand = `${compose} --profile worker stop`;
+/** A running one would write its old keys over the new ones, so enrolling refuses to go on then. It names the worker, or everything else would stop too. */
+export const stopCommand = (place: Place) => `${compose(place)} --profile worker stop worker`;
 
-export const startCommand = `${compose} --profile worker up -d`;
+export const startCommand = (place: Place) => (place === "central" ? `deploy/compose/setup.sh --worker && ${compose(place)} up -d --wait` : `${compose(place)} --profile worker up -d`);

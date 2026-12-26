@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { CopyText } from "../../../parts/CopyText";
+import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { counted, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
@@ -10,8 +11,8 @@ import { useTitle } from "../../../shell/useTitle";
 import { allPorts } from "../everyport/EveryPort";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
-import { everyPortQuery, eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { EveryPort, Eye, Network, RangeSettings, SiteSettings } from "../data/types";
+import { everyPortQuery, eyesQuery, partQuery, useChange, useSettingsApi, workersQuery } from "../data/source";
+import type { CreatedWorker, EveryPort, Eye, Network, RangeSettings, SiteSettings, Worker, WorkerSettings } from "../data/types";
 import { EnrollEye } from "../eyes/AddEye";
 import { startCommand } from "../eyes/commands";
 import { Loaded } from "../parts";
@@ -19,6 +20,8 @@ import { RangeForm } from "../ranges/RangeForm";
 import { SiteFields } from "../sites/Sites";
 import { findPath } from "../switches/FindGear";
 import { useReadsGear } from "../switches/GearStates";
+import { startCommand as startWorker, type Place } from "../workers/commands";
+import { Setup, WhereItRuns } from "../workers/Setup";
 import { Step, Steps as StepList } from "./Step";
 import "./start.css";
 
@@ -44,18 +47,27 @@ function FirstSteps() {
     <Loaded query={partQuery(api, "network")} what="your settings">
       {(network) => (
         <Loaded query={eyesQuery(api)} what="your eyes">
-          {(eyes) => <Steps network={network} eyes={eyes.filter((eye) => eye.state !== "revoked")} everyPort={everyPort} />}
+          {(eyes) => (
+            <Loaded query={workersQuery(api)} what="your workers">
+              {(workers) => (
+                <Steps network={network} eyes={eyes.filter((eye) => eye.state !== "revoked")} workers={workers.filter((worker) => worker.state !== "revoked")} everyPort={everyPort} />
+              )}
+            </Loaded>
+          )}
         </Loaded>
       )}
     </Loaded>
   );
 }
 
-function Steps({ network, eyes, everyPort }: { network: Network; eyes: Eye[]; everyPort?: EveryPort }) {
+function Steps({ network, eyes, workers, everyPort }: { network: Network; eyes: Eye[]; workers: Worker[]; everyPort?: EveryPort }) {
   const { searchOff } = useSession().session;
   const { sites, ranges } = network;
   const running = eyes.filter((eye) => eye.state !== "waiting");
   const waiting = eyes.find((eye) => eye.state === "waiting");
+  const scanning = workers.filter((worker) => worker.state === "online" || worker.state === "offline");
+  const [leftOut, setLeftOut] = useState(false);
+  const withoutWorker = scanning.length === 0 && (leftOut || ranges.length > 0);
   const steps = [
     {
       title: "Name the place",
@@ -73,8 +85,26 @@ function Steps({ network, eyes, everyPort }: { network: Network; eyes: Eye[]; ev
       ),
       page: waiting ? <StartEye eye={waiting} /> : <EnrollEye sites={sites} next={() => null} Heading="h3" />,
     },
-    // It comes before the last step, because devices turn up within seconds of that, and then this page is gone.
-    ...(everyPort?.available
+    // These come before the last step, because devices turn up within seconds of that, and then this page is gone.
+    {
+      title: "Add a worker",
+      done: scanning.length > 0 || withoutWorker,
+      summary:
+        workers.length === 0 ? (
+          <>
+            Left out. <Link to="/settings/workers/add">Add one</Link>
+          </>
+        ) : (
+          <>
+            <Link to="/settings/workers">
+              <Untrusted text={list((withoutWorker ? workers : scanning).map((worker) => worker.name))} />
+            </Link>
+            {withoutWorker && " hasn't started yet"}
+          </>
+        ),
+      page: <FirstWorker network={network} worker={workers[0]} leaveOut={() => setLeftOut(true)} />,
+    },
+    ...(everyPort?.available && !withoutWorker
       ? [
           {
             title: "Decide which ports are scanned",
@@ -88,7 +118,7 @@ function Steps({ network, eyes, everyPort }: { network: Network; eyes: Eye[]; ev
       title: "Choose what it looks at",
       done: ranges.length > 0,
       summary: <Link to="/settings/ranges">{ranges.length > 3 ? counted(ranges.length, "range") : list(ranges.map((r) => r.settings.cidr))}</Link>,
-      page: <FirstRange network={network} eyes={running} />,
+      page: <FirstRange network={network} eyes={running} portScan={!withoutWorker} />,
     },
   ];
   const now = steps.findIndex((step) => !step.done);
@@ -177,6 +207,50 @@ function StartEye({ eye }: { eye: Eye }) {
   );
 }
 
+/** The one thing here that nobody has to have. */
+function FirstWorker({ network, worker, leaveOut }: { network: Network; /** One that hasn't been heard from yet. */ worker?: Worker; leaveOut(): void }) {
+  const create = useChange((api, settings: WorkerSettings) => api.createWorker(settings));
+  const renew = useChange((api, id: string) => api.createWorkerToken(id));
+  const [created, setCreated] = useState<CreatedWorker>();
+  if (created) return <Setup first={created} Heading="h3" />;
+  if (worker?.state === "waiting") return <StartWorker worker={worker} />;
+  return (
+    <>
+      <p>A worker connects to the ports of your devices, to see what runs on them.</p>
+      <div className="panel">
+        <Form
+          action="Show me the commands"
+          busyAction="Making a token…"
+          cancel="Leave it out"
+          onCancel={leaveOut}
+          submit={async (field) => setCreated(await (worker ? renew(worker.id) : create({ name: field("name").trim(), spaceIds: network.spaces.map((space) => space.id), siteIds: [] })))}
+        >
+          {worker ? (
+            <p>
+              <Untrusted text={worker.name} /> hasn't enrolled yet.
+            </p>
+          ) : (
+            <TextField label="What to call the worker" name="name" placeholder="worker-office" maxLength={100} spellCheck={false} autoCapitalize="off" required />
+          )}
+        </Form>
+      </div>
+    </>
+  );
+}
+
+function StartWorker({ worker }: { worker: Worker }) {
+  const [place, setPlace] = useState<Place>("central");
+  return (
+    <>
+      <p>
+        <Untrusted text={worker.name} /> has enrolled, and hasn't started yet.
+      </p>
+      <WhereItRuns place={place} onChange={setPlace} />
+      <CopyText label="The command that starts the worker" text={startWorker(place)} />
+    </>
+  );
+}
+
 /** Whether every port is to be tried. Nothing is chosen beforehand, because it's up to whoever runs the network. */
 function WhichPorts() {
   const [choice, setChoice] = useState<"usual" | "all">();
@@ -209,7 +283,7 @@ function WhichPorts() {
   );
 }
 
-function FirstRange({ network, eyes }: { network: Network; eyes: Eye[] }) {
+function FirstRange({ network, eyes, portScan }: { network: Network; eyes: Eye[]; portScan: boolean }) {
   const create = useChange((api, settings: RangeSettings) => api.createRange(settings));
   return (
     <>
@@ -217,7 +291,7 @@ function FirstRange({ network, eyes }: { network: Network; eyes: Eye[] }) {
         <strong>Must an old printer or an industrial controller be left alone?</strong> <Link to="/settings/exclusions">Exclude it first</Link>, because the eye begins within seconds.
       </p>
       <div className="panel">
-        <RangeForm action="Start looking" busyAction="Telling the eye…" network={network} eyes={eyes} save={create} />
+        <RangeForm action="Start looking" busyAction="Telling the eye…" network={network} eyes={eyes} portScan={portScan} save={create} />
       </div>
     </>
   );
