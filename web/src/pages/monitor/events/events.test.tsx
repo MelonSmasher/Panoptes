@@ -649,3 +649,19 @@ test("one line names a single switch that retired", async () => {
   expect(await rows()).toEqual(["North: Panoptes took it out of service after 14 days without a sign"]);
   expect(screen.getByRole("link", { name: "out of service" }).getAttribute("href")).toBe("/settings/switches/out-of-service");
 });
+
+test("one line says what's back in service by itself", async () => {
+  const back = (gear: { address: string; name: string; why: string }[], total: number, why: string) =>
+    ({ type: "gear.question", site: { id: "shop", name: "Workshop" }, detail: { kind: "gear", network: "Workshop", cause: "returned", gear, total, why, help: "" } }) as const;
+  const { api } = showing([
+    back([{ address: "192.0.2.45", name: "North", why: "" }], 1, ""),
+    back([{ address: "192.0.2.47", name: "West (2)", why: "" }], 1, "the name West was taken, so it's now called West (2)"),
+    back([{ address: "192.0.2.45", name: "North", why: "" }, { address: "192.0.2.46", name: "South", why: "" }], 2, ""),
+  ]);
+  renderMonitor("/monitor/events", { api });
+  expect((await rows()).toSorted()).toEqual([
+    "Network gear: 2 devices are back in service",
+    "North: Is back in service",
+    "West (2): Is back in service. The name West was taken, so it's now called West (2)",
+  ]);
+});

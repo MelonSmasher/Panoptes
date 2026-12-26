@@ -38,14 +38,20 @@ export interface Location {
   onRadio?: boolean;
   /** What somebody calls the Wi-Fi of its VLAN, if there's an access point on the port. */
   wifiNames?: string[];
-  /** What other devices in that VLAN have signed in to. */
+  /** The same from other devices' sign-ins. */
   learnedWifiNames?: string[];
+  /** The same from access points that have their devices in it. */
+  taughtWifiNames?: string[];
   /** How the port runs, and what's written on it. Only for a device that's plugged in there itself, and the first two only if it still is. */
   bitsPerSecond?: number;
   duplex?: Duplex;
   written?: string;
   /** What power it gets there. Not set if it gets none, or if somebody else on the port can be the one who does. */
   power?: PortPower;
+  /** What the access point there says its Wi-Fi is called. */
+  accessPointWifiNames?: string[];
+  /** It can have others that it hasn't said. */
+  moreAccessPointWifiNames?: boolean;
 }
 
 export type Duplex = "half" | "full";
@@ -127,6 +133,8 @@ export interface ConnectedDevice {
   wifiNames?: string[];
   /** The same from other devices' sign-ins. */
   learnedWifiNames?: string[];
+  /** The same from access points that have their devices in it. */
+  taughtWifiNames?: string[];
   since: Date;
   lastSeen: Date;
   /** Where it is now, for one that left. Not set if nobody has seen it since. */

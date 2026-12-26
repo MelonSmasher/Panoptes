@@ -691,8 +691,10 @@ export interface WifiPlace extends WifiName {
   vlanName: string;
   /** How many devices are in it now. */
   now: number;
-  /** Sign-ins say so. Otherwise, only a person has. */
+  /** Sign-ins or access points say so. Otherwise, only a person has. */
   learned: boolean;
+  /** How many access points have it, if no VLAN is known. Then the VLAN is 0. */
+  points?: number;
 }
 
 // --- Eyes ---

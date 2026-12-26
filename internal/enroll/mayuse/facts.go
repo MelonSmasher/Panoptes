@@ -23,6 +23,9 @@ type Device struct {
 	// eye to compare before sending SNMPv2c, if the eye has an attached IPv4 range covering the device.
 	Engine []byte
 	MACs   []net.HardwareAddr
+	// Last is its engine from before it went out of service, if it's back without having been read since. It was silent for weeks, and nobody has
+	// said that whoever has the address by now is the same device.
+	Last []byte
 	// Strange says that its own login has to stay with the engine that has signed: MAC addresses were approved for the
 	// device, and nobody sees one of them at its address. So another engine there is another device until somebody says
 	// otherwise. A network's login is for whatever gear is there, so it doesn't matter for that.
@@ -108,6 +111,8 @@ func (d Device) Only() Only {
 	switch {
 	case !d.Given().Login:
 		return Only{} // the new one is a user of SNMPv3 then, and isn't out while two have the address
+	case d.Login != V2C && len(d.Last) > 0:
+		return Only{Engine: d.Last}
 	// A login of its own that's kept back from other engines can be let go by whoever approves the MAC address that's there.
 	case d.Login != V2C && (d.disputed() || d.ByHand && d.Proven && d.Strange):
 		return Only{Engine: d.Engine}
@@ -134,7 +139,7 @@ var factsSQL = `
 		` + aboutAddressHeld("d.address_space_id", "d.address", endedSilently("d.address_space_id", "d.address", `((s.contest_held_at IS NOT NULL AND c.covered_until >= s.contest_held_at)
 			OR EXISTS (SELECT 1 FROM addresses n WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address
 				AND n.contest_until IS NOT NULL AND n.contest_until <> 'infinity' AND c.covered_until = n.contest_until))`)) + `,
-		s.contest_held_at IS NOT NULL AS contest_held,
+		s.contest_held_at IS NOT NULL AS contest_held, CASE WHEN ` + Unheard("d") + ` THEN ` + LastEngine + ` END AS last_engine,
 		s.engine_id, s.told_engine, s.told_macs, s.approved_macs, s.pressed_address_at IS NOT NULL AS pressed_address, s.pressed_attached,
 		-- A press for an address is over for good once somebody has seen a MAC address there, also if that one is gone again.
 		s.pressed_address_at IS NOT NULL AND EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.mac IS NOT NULL AND NOT ` + itsOwn("b.mac") + `
@@ -182,7 +187,7 @@ var factsSQL = `
 		d.by_network, ` + inNetwork("d.address_space_id", "d.address", "d.poller_eye_id", "CASE WHEN s.login_copy = s.credentials THEN s.login_id END") + `
 	FROM infrastructure_devices d
 	JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-	WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND ($2 = '' OR d.poller_eye_id = $2) ORDER BY d.infrastructure_device_id COLLATE "C"`
+	WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND ($2 = '' OR d.poller_eye_id = $2)`
 
 // DeletedAt is an SQL expression for FROM. Check the last answer as well as the settings ID and current MAC.
 // A config can be written before the next round has noted that a restored registration is the deleted hardware.
@@ -296,8 +301,12 @@ var bound = `FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.addr
 // known by the record, by the device in the inventory, and by the MAC addresses of its ports. A first look counts too, whatever
 // became of it.
 func tookV3(record, device, macs string) string {
-	return `EXISTS (SELECT 1 FROM infrastructure_hardware o JOIN infrastructure_devices g USING (org_id, infrastructure_device_id)
-			WHERE o.org_id = $1 AND o.engine_id IS NOT NULL AND (g.infrastructure_device_id = ` + record + ` OR g.same_as = ` + record + ` OR g.device_id = ` + device + ` OR o.port_macs && ` + macs + `))
+	// Each of them is found by an index. With OR in one condition, all devices would be gone through each time.
+	signed := func(which string) string {
+		return `EXISTS (SELECT 1 FROM infrastructure_hardware o JOIN infrastructure_devices g USING (org_id, infrastructure_device_id) WHERE o.org_id = $1 AND o.engine_id IS NOT NULL AND ` + which + `)`
+	}
+	return signed(`g.infrastructure_device_id = `+record) + ` OR ` + signed(`g.same_as = `+record) + ` OR ` + signed(`g.device_id = `+device) + `
+		OR cardinality(` + macs + `) > 0 AND ` + signed(`o.port_macs && `+macs) + `
 		OR EXISTS (SELECT 1 FROM gear_tries q WHERE q.org_id = $1 AND q.answered_at IS NOT NULL AND (q.mac = ANY (` + macs + `) OR q.port_macs && ` + macs + `))`
 }
 
@@ -402,7 +411,11 @@ func contested(space, ip string) string {
 
 // Facts returns what there is to know about each device that an eye reads, or that any eye does if eyeID is empty.
 func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, error) {
-	rows, _ := q.Query(ctx, factsSQL, orgID, eyeID)
+	return readFacts(ctx, q, orgID, eyeID, factsSQL)
+}
+
+func readFacts(ctx context.Context, q db.Querier, orgID, eyeID, query string, more ...any) ([]Device, error) {
+	rows, _ := q.Query(ctx, query+` ORDER BY d.infrastructure_device_id COLLATE "C"`, append([]any{orgID, eyeID}, more...)...)
 	var all []Device
 	var version, encryption, oldEncryption string
 	var old *string // the version of the one that worked last, while that's being changed
@@ -414,7 +427,7 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 	if _, err := pgx.ForEachRow(rows, slices.Concat(
 		[]any{&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent},
 		aboutAddressDest(&a.Asked),
-		[]any{&a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
+		[]any{&a.ContestHeld, &a.Last, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
 	), func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in

@@ -258,6 +258,27 @@ func TestIntegrationLoadGoesOnWhereItStopped(t *testing.T) {
 	}
 }
 
+// If a CVE names no product, and a maker's notice does, it's filed under that one, so that whoever has it is compared. Once it's rejected,
+// it isn't any more, and they're compared again.
+func TestIntegrationLoadsWhatOnlyANoticeDescribes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.exec(`INSERT INTO vuln_device_products (org_id, device_id, vendor, product) VALUES ('acme', 'd3', 'extremenetworks', 'iq_engine')`)
+	noticed, other := w.cve("CVE-2023-46272", "", "", 7), w.cve("CVE-2023-99999", "", "", 7)
+	w.mustLoad(noticed, other)
+	const products = `SELECT vendor, product, cve_id FROM vuln_cve_products ORDER BY 3, 1, 2`
+	w.want("the products", w.lines(products), "extremenetworks iq_engine CVE-2023-46272")
+	w.want("the queue", w.queue(), "d3 true true")
+
+	w.now = w.now.Add(3 * time.Hour)
+	noticed.Modified, noticed.Status = w.now, feed.Rejected
+	if out := w.mustLoad(noticed, other); out.Changed != 1 || out.Devices != 1 {
+		t.Errorf("once it's rejected: %+v, want one changed CVE for one device", out)
+	}
+	w.want("the products once it's rejected", w.lines(products))
+	w.want("the queue once it's rejected", w.queue(), "d3 true false")
+}
+
 // said adds what F5 has to say about one of its products, up to the version that repairs it.
 func said(c feed.CVE, product, before string) feed.CVE {
 	c.Statements = []vendor.Statement{{Vendor: "F5", Product: product, Versions: []vendor.Version{{Version: "1.25.0", LessThan: before, Status: "affected"}}}}

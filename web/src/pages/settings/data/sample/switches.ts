@@ -367,6 +367,8 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
     },
     outOfService: async () => structuredClone(out.toSorted((a, b) => b.outSince!.getTime() - a.outSince!.getTime())),
     async takeOutOfService(id) {
+      const kept = out.find((s) => s.id === id);
+      if (kept) return structuredClone(Object.assign(kept, { retiredAfterDays: undefined, message: "" }));
       const one = find(id);
       switches.splice(switches.indexOf(one), 1);
       lastEye.set(id, one.settings.eyeId);

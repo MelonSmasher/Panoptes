@@ -220,7 +220,7 @@ func Who(f Found, all []Known, now time.Time) (place Place, who, why string) {
 			same = append(same, match{k, made})
 		case home && !k.Out && !k.Displaced:
 			return Doubtful, k.ID, reasonHere
-		case k.shares(f.Facts) || k.Engine != "" && k.Engine == f.Engine:
+		case k.Shares(f.Facts) || k.Engine != "" && k.Engine == f.Engine:
 			unclear = append(unclear, match{k, made})
 		}
 	}
@@ -338,10 +338,10 @@ func (k *Known) gone(now time.Time) bool {
 	return k.Out || k.Displaced || k.Replaced || k.Failed.After(k.Read) && k.Failed.After(k.Refused) && now.Sub(k.Failed) <= askedLately && now.Sub(k.Read) >= goneAfter
 }
 
-// shares says that they have a chassis or a port in common.
-func (k *Known) shares(f Facts) bool {
-	ports, _ := inCommon(own(k.Ports), own(f.Ports))
-	return ports > 0 || slices.ContainsFunc(k.Serials, func(s string) bool { return slices.Contains(f.Serials, s) })
+// Shares says that they have a chassis or a port in common.
+func (a Facts) Shares(f Facts) bool {
+	ports, _ := inCommon(own(a.Ports), own(f.Ports))
+	return ports > 0 || slices.ContainsFunc(a.Serials, func(s string) bool { return slices.Contains(f.Serials, s) })
 }
 
 // Since is since when it has waited here, over all its tries.

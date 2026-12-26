@@ -736,6 +736,196 @@ func TestIntegrationOneFailureDoesntStopTheRest(t *testing.T) {
 	}
 }
 
+// An access point that's read says its names itself. Then nobody has to sign in, as long as it's clear which VLAN they lead to.
+func TestIntegrationAccessPointsSayTheirNames(t *testing.T) {
+	w := newWorld(t)
+	w.devices(1, 12, mac)
+	for _, ap := range []string{"hall", "barn"} {
+		w.device(ap+"-dev", map[string]string{"hall": "00:00:5e:00:54:01", "barn": "00:00:5e:00:54:02"}[ap])
+		w.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES ('acme', $1, $1, ('192.0.2.' || CASE $1 WHEN 'hall' THEN 11 ELSE 12 END)::inet, 'office', 'lan', $1 || '-dev')`, ap)
+		w.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, system_name, answered_at, forwarding_at) VALUES ('acme', $1, $1, $2, $2)`, ap, w.now)
+		w.exec(`INSERT INTO device_types (org_id, device_id, type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', $1 || '-dev', 'WAP', 0.9, 'x', '[]', 1, $2)`, ap, w.now)
+	}
+	w.exec(`UPDATE infrastructure_neighbors SET remote_device_id = CASE port WHEN 'ap' THEN 'hall' ELSE 'barn' END WHERE infrastructure_device_id = 'core'`)
+	says := func(ap string, names ...string) { // as "name@interface", with a + if there can be others
+		t.Helper()
+		w.exec(`DELETE FROM infrastructure_wifi WHERE infrastructure_device_id = $1`, ap)
+		for _, n := range names {
+			name, port, _ := strings.Cut(strings.TrimSuffix(n, "+"), "@")
+			w.exec(`INSERT INTO infrastructure_wifi (org_id, infrastructure_device_id, name, port, more, since, read_at) VALUES ('acme', $1, $2, $3, $4, $5, $5)`, ap, name, port, strings.HasSuffix(n, "+"), w.now)
+		}
+	}
+	then := func(when, want string) {
+		t.Helper()
+		w.later(12 * time.Minute)
+		w.run()
+		w.learned(when, want)
+	}
+	w.at("00:00:5e:00:54:01", "core", "ap", 99) // the access point itself, in a VLAN of its own
+	says("hall", "Home@wlan0", "Home@wlan1")
+	w.at(mac(1), "core", "ap", 30)
+	then("one device can be on a cable", "")
+	w.at(mac(2), "core", "ap", 30)
+	then("two behind one with a single name", "office/30 Home")
+	w.at(mac(3), "core", "ap", 31)
+	then("they're in two VLANs", "")
+	w.at(mac(3), "core", "ap", 30)
+	then("back in one", "office/30 Home")
+	says("hall", "Home@wlan0+", "Home@wlan1+")
+	then("there can be others that it hasn't said", "")
+	says("hall", "Home@wlan0", "Home@wlan1")
+	then("it has said all of them", "office/30 Home")
+	w.at("00:00:5e:00:54:02", "core", "ap", 30)
+	then("another access point is behind it, and doesn't announce itself", "")
+	w.at("00:00:5e:00:54:02", "core", "desk", 1)
+	then("it's gone", "office/30 Home")
+	if got := text(w, `SELECT vlan || ' ' || signed || ' ' || taught FROM wifi_learned`); got != "30 false true" {
+		t.Errorf("it's known as %q", got)
+	}
+	says("hall", "Home@wlan0", "Guests@wlan1")
+	then("with two names, nobody can tell", "")
+
+	// Its own table has the VLAN of each radio. Whoever only the switch has behind it isn't on one of them.
+	w.at(mac(4), "hall", "wlan0", 40)
+	w.at(mac(5), "hall", "wlan1", 50)
+	w.at(mac(6), "hall", "eth1", 60)
+	then("on its radios", "office/40 Home, office/50 Guests")
+	says("hall", "Home@wlan0", "Guests@wlan1", "Lab@wlan1")
+	then("one radio has two names", "office/40 Home")
+	says("hall", "Home@wlan0+", "Guests@wlan1")
+	then("a radio can have others", "office/50 Guests")
+	// Another access point is connected to a radio, and its devices are there as well. One announces itself, and one is known by its type.
+	says("hall", "Home@wlan0", "Guests@wlan1")
+	w.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current)
+		VALUES ('acme', 'hall', 'wlan0', 'lldp', 'mesh', 'eth0', 'ap-mesh', '{wlan_access_point}', $1, $1, true)`, w.now)
+	then("an access point announces itself on a radio", "office/50 Guests")
+	w.at("00:00:5e:00:54:02", "hall", "wlan1", 1)
+	then("a known one is on the other", "")
+	w.exec(`DELETE FROM infrastructure_neighbors WHERE neighbor = 'mesh'`)
+	w.at("00:00:5e:00:54:02", "core", "desk", 1)
+	then("both are gone", "office/40 Home, office/50 Guests")
+
+	// Another name on the same radio says nothing about who was there before, until somebody is there again.
+	w.leaves(mac(4), 0)
+	w.later(time.Hour)
+	says("hall", "Attic@wlan0")
+	then("it has another name now", "")
+	w.exec(`UPDATE locations SET current = true WHERE mac = $1::text::macaddr`, mac(4))
+	then("somebody is there again", "office/40 Attic")
+
+	// A cable to a switch that nobody reads has several access points on it.
+	says("hall")
+	says("barn", "Loft@")
+	w.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current)
+		VALUES ('acme', 'core', 'ap2', 'lldp', 'third', 'eth0', 'ap-third', '{wlan_access_point}', $1, $1, true)`, w.now)
+	for i := 7; i <= 9; i++ {
+		w.at(mac(i), "core", "ap2", 70)
+	}
+	then("two access points on one port", "")
+	w.exec(`UPDATE infrastructure_neighbors SET current = false WHERE neighbor = 'third'`)
+	then("the other one is gone", "office/70 Loft")
+	w.at(mac(10), "barn", "eth1", 80)
+	then("it tells who's on it now, and nobody is on a radio", "")
+	w.exec(`DELETE FROM infrastructure_neighbors WHERE remote_device_id = 'barn'`)
+	w.exec(`DELETE FROM infrastructure_devices WHERE infrastructure_device_id = 'barn'`)
+	then("it's deleted", "")
+}
+
+// A Wi-Fi can lead to several VLANs. What an access point has taught about one of them says nothing about who has signed in to it and is in
+// another one. Sign-ins do, as before.
+func TestIntegrationAccessPointsTakeNoSignInAway(t *testing.T) {
+	w := newWorld(t)
+	w.device("laptop", mac(1))
+	w.device("phone", mac(2))
+	w.at(mac(1), "core", "ap", 20)
+	w.signs(mac(1), "Staff")
+	w.later(20 * time.Minute)
+	w.run()
+	w.on("no VLAN is known", "laptop", "Staff core/20")
+	w.later(3 * time.Hour)
+	w.exec(`INSERT INTO infrastructure_wifi (org_id, infrastructure_device_id, name, port, more, since, read_at) VALUES ('acme', 'far', 'Staff', 'wlan0', false, $1, $1)`, w.now)
+	w.exec(`UPDATE infrastructure_devices SET site_id = 'office' WHERE infrastructure_device_id = 'far'`)
+	w.at(mac(2), "far", "wlan0", 10)
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("one device on a radio", "office/10 Staff")
+	w.on("an access point has another VLAN for it", "laptop", "Staff core/20")
+	before := w.version("laptop")
+	w.devices(101, 102, mac)
+	for i := 101; i <= 102; i++ {
+		w.at(mac(i), "core", "ap2", 10)
+		w.signs(mac(i), "Staff")
+	}
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("sign-ins say the same", "office/10 Staff")
+	w.on("by sign-ins", "laptop", "(Staff)")
+	if got := w.version("laptop"); got != before+1 {
+		t.Errorf("the index hears of it: version %d, was %d", got, before)
+	}
+}
+
+// Of what an access point has taught, the same goes for somebody who has just left, and whom no switch sees any more.
+func TestIntegrationALaptopThatNoSwitchSeesAnyMore(t *testing.T) {
+	w := newWorld(t)
+	w.device("laptop", mac(1))
+	w.device("phone", mac(2))
+	w.exec(`INSERT INTO infrastructure_wifi (org_id, infrastructure_device_id, name, port, more, since, read_at) VALUES ('acme', 'far', 'Staff', 'wlan0', false, $1, $1)`, w.now)
+	w.exec(`UPDATE infrastructure_devices SET site_id = 'office' WHERE infrastructure_device_id = 'far'`)
+	w.at(mac(2), "far", "wlan0", 10)
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("one device on a radio", "office/10 Staff")
+	w.at(mac(1), "core", "ap", 10)
+	w.signs(mac(1), "Staff")
+	w.later(4 * time.Minute)
+	w.leaves(mac(1), 0)
+	w.later(20 * time.Minute)
+	w.on("only an access point says so", "laptop", "Staff")
+	w.exec(`INSERT INTO wifi_names (org_id, site_id, vlan, name) VALUES ('acme', 'office', 10, 'Staff')`)
+	w.on("somebody says so", "laptop", "(Staff)")
+}
+
+// Nobody reads an access point any more, though the switch still has it. After 14 days, nobody knows what its Wi-Fi is called.
+func TestIntegrationAnAccessPointThatIsntReadAnyMore(t *testing.T) {
+	w := newWorld(t)
+	w.device("phone", mac(1))
+	w.device("tablet", mac(2))
+	reads := func(ap string) {
+		t.Helper()
+		w.exec(`INSERT INTO infrastructure_wifi AS i (org_id, infrastructure_device_id, name, port, more, since, read_at) VALUES ('acme', $1, 'Home', 'wlan0', false, $2, $2)
+			ON CONFLICT (org_id, infrastructure_device_id, name, port) DO UPDATE SET read_at = excluded.read_at`, ap, w.now)
+	}
+	reads("far")
+	reads("plain")
+	w.at(mac(1), "far", "wlan0", 10)
+	w.at(mac(2), "plain", "wlan0", 20)
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("both say it", "warehouse/10 Home, warehouse/20 Home")
+	phone, tablet := w.version("phone"), w.version("tablet")
+	w.later(13 * 24 * time.Hour)
+	reads("plain")
+	w.run()
+	w.learned("one is silent for 13 days", "warehouse/10 Home, warehouse/20 Home")
+	if got := w.version("phone"); got != phone {
+		t.Errorf("nothing has changed: version %d, was %d", got, phone)
+	}
+	w.later(24 * time.Hour)
+	w.run()
+	w.learned("for more than 14", "warehouse/20 Home")
+	if got := text(w, `SELECT infrastructure_device_id FROM infrastructure_wifi`); got != "plain" {
+		t.Errorf("there are names of %q", got)
+	}
+	if got := w.version("phone"); got != phone+1 {
+		t.Errorf("the index hears of it: version %d, was %d", got, phone)
+	}
+	w.run()
+	if p, t2 := w.version("phone"), w.version("tablet"); p != phone+1 || t2 != tablet {
+		t.Errorf("only once, and only who's connected there: versions %d and %d, were %d and %d", p, t2, phone, tablet)
+	}
+}
+
 // What a site has goes with it, also while the run is on.
 func TestIntegrationASiteGoes(t *testing.T) {
 	w := newWorld(t)

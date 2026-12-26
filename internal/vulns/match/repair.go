@@ -62,7 +62,15 @@ func RepairOf(software Service, records []Record) Repair {
 		said, r.NVD = settle(r.CVE, r.NVD)
 		w := weighed{Record: r}
 		found := false
-		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor), endsOf(said, p)) {
+		nvd, ends := r.NVD, endsOf(said, p)
+		if ofQNAP(p) {
+			var repaired []string
+			nvd, repaired = undated(p.Canonical(), nvd)
+			for _, version := range repaired {
+				ends = append(ends, Criterion{EndExcluding: version})
+			}
+		}
+		for _, c := range slices.Concat(About(name, nvd), About(name, r.Vendor), ends) {
 			found = true
 			t := target{version: revisionOf(p, c.EndExcluding)}
 			if p == cpe.ESXi {

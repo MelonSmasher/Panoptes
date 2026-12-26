@@ -7,6 +7,7 @@ import { Form } from "../../../parts/Form";
 import { useKeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { explainFailure } from "../../../parts/useSubmit";
+import { counted } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { visible } from "../../../text/untrusted";
@@ -16,11 +17,11 @@ import { partQuery, useChange, useSettingsApi } from "../data/source";
 import type { WifiPlace } from "../data/types";
 import { Loaded } from "../parts";
 
-/** Which Wi-Fi leads to which VLAN. Sign-ins say it by themselves, and people can add what nobody signs in to. */
+/** Which Wi-Fi leads to which VLAN. Sign-ins and access points say it by themselves, and people can add the others. */
 export function WifiNames() {
   const api = useSettingsApi();
   return (
-    <Section title="Wi-Fi names" intro="Learned from sign-ins: which Wi-Fi leads to which VLAN.">
+    <Section title="Wi-Fi names" intro="Learned from sign-ins and access points: which Wi-Fi leads to which VLAN.">
       <Loaded query={partQuery(api, "wifi")} what="the names">
         {(places) => {
           const learned = places.filter((p) => p.learned);
@@ -37,7 +38,7 @@ export function WifiNames() {
               ) : (
                 <Notice title="No Wi-Fi names yet">
                   <p>
-                    They appear by themselves once a <Link to="/settings/sign-in-servers">sign-in server</Link> reports them.
+                    They appear by themselves once a <Link to="/settings/sign-in-servers">sign-in server</Link> or an access point reports them.
                   </p>
                 </Notice>
               )}
@@ -70,7 +71,8 @@ function Places({ of }: { of: WifiPlace[] }) {
   ));
 }
 
-function Vlan({ of: { site, vlan, vlanName, now } }: { of: WifiPlace }) {
+function Vlan({ of: { site, vlan, vlanName, now, points = 0 } }: { of: WifiPlace }) {
+  if (vlan === 0) return `${counted(points, "access point")}, VLAN not known`;
   const devices = searchPath(`${termFor("vlan", String(vlan))} ${termFor("site", site.name)}`);
   return (
     <>
@@ -90,7 +92,7 @@ function ByHand({ places, learned }: { places: WifiPlace[]; learned: WifiPlace[]
   return (
     <Part
       title="Added by hand"
-      intro={sites.length > 0 ? "For a Wi-Fi without sign-ins." : "Names belong to a site, and there's none yet."}
+      intro={sites.length > 0 ? "For a Wi-Fi that isn't learned." : "Names belong to a site, and there's none yet."}
       add={sites.length > 0 ? { name: "Add a name", panel: (close) => <AddName close={close} sites={sites} learned={learned} /> } : undefined}
     >
       {places.length > 0 && (
@@ -122,7 +124,7 @@ function AddName({ sites: current, learned, close }: { sites: { id: string; name
       submit={async (field) => {
         const added = await add(field("site"), Number(field("vlan")), field("name").trim());
         const known = learned.some((l) => l.site.id === added.site.id && l.vlan === added.vlan && l.name === added.name);
-        done(`Added ${visible(added.name)} for VLAN ${added.vlan}${known ? ", as sign-ins say too" : ""}.`);
+        done(`Added ${visible(added.name)} for VLAN ${added.vlan}${known ? ", which was learned already" : ""}.`);
         close();
       }}
     >

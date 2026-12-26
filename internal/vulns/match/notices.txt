@@ -160,6 +160,10 @@ CVE-2023-50359 | qnap:qts | repaired | 5.1.5.2645 | 5.2 | QNAP | https://www.qna
 CVE-2023-50359 | qnap:quts_hero | repaired | h5.1.5.2647 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-07
 CVE-2024-21899 CVE-2024-21901 CVE-2024-27124 CVE-2024-32766 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
 CVE-2024-21899 CVE-2024-21900 CVE-2024-27124 CVE-2024-32766 | qnap:qts | repaired | 5.1.3.2578 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
+# "QTS 5.x: 5.1.3.2578 build 20231110 and later". The CVE records only have 5.1.x, and for these two the NVD begins at 5.0 as well. Read on
+# 26 December 2026.
+CVE-2024-27124 CVE-2024-32766 | qnap:qts | affected | 5.0 | 5.1.3.2578 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
+CVE-2024-27124 CVE-2024-32766 | qnap:quts_hero | affected | h5.0 | h5.1.3.2578 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
 CVE-2024-21899 CVE-2024-27124 CVE-2024-32766 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
 CVE-2024-21899 CVE-2024-21900 CVE-2024-27124 CVE-2024-32766 | qnap:quts_hero | repaired | h5.1.3.2578 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
 CVE-2023-32969 | qnap:qts | repaired | 5.1.4.2596 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-11
@@ -209,3 +213,9 @@ CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | gra
 CVE-2026-27876 | grafana:grafana | some     | 12.4.0  | 12.4.2  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | affected | 12.4.0  | 12.4.2  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
 CVE-2026-27876 CVE-2026-27877 CVE-2026-27879 CVE-2026-27880 CVE-2026-28375 | grafana:grafana | repaired | 12.4.2  | 13.0.0  | Grafana | https://grafana.com/security/security-advisories/{cve}/ | swapped
+
+# "Fixed in 10.6r1a or later" for AP30, AP122, AP130, AP150W, AP230, AP245X, AP250, AP550 and AP1130, and "Fixed in 10.6r5 or later" for the
+# newer ones. "Products not listed in the Impact Details section have not been evaluated." The same in both. The NVD has no versions, and
+# only the second one's record names the product. Read on 26 December 2026.
+CVE-2023-46272 | extremenetworks:iq_engine | some | 1.0r1 | 10.6r5 | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000115355
+CVE-2023-46273 | extremenetworks:iq_engine | some | 1.0r1 | 10.6r5 | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000115356

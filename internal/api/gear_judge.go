@@ -31,6 +31,8 @@ const (
 	// maxSilent is how often in a row something is tried that doesn't answer once it gets a login. After that, somebody
 	// has to press.
 	maxSilent = 3
+	// refusedAgain is for how long a refusal holds for gear that Panoptes took out of service itself. See triedAgain.
+	refusedAgain = 24 * time.Hour
 	// betweenTries is the least time between two tries at one address.
 	betweenTries = 5 * time.Minute
 	// changingAgain is the same while its login is being changed: as long as an eye waits with a new one, see newAnHour in snmp.
@@ -81,6 +83,8 @@ type gearNetwork struct {
 
 // gearRound is what's the same for all networks of an organization. A round goes through all of them, and reads it once.
 type gearRound struct {
+	// tending says that Panoptes looks what to do by itself, and doesn't answer a person.
+	tending bool
 	// lately says whether a backup was restored within the last hour. nil: nobody has looked.
 	lately *bool
 	// excluded are the addresses that somebody has excluded by themselves, by address space, and by whose they are.
@@ -95,6 +99,9 @@ type gearRound struct {
 	// deleted are the switches, routers and access points that somebody has deleted, by ID.
 	deleted    []string
 	hasDeleted bool
+	// gone is what Panoptes took out of service itself, and what networks look for.
+	gone    []goneGear
+	hasGone bool
 	// reads is how many devices each eye reads.
 	reads map[string]int
 	// unnamed says that nobody is shown what the devices are called. Finding that out takes longer than anything else about them.
@@ -492,7 +499,7 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if automatic {
 		n.readers = map[[2]string]bool{}
 		rows, _ := tx.Query(ctx, `SELECT p.* FROM management_networks m CROSS JOIN LATERAL (
-            SELECT d.poller_eye_id,s.login_id `+mayuse.ReaderOfGear+`
+            SELECT d.poller_eye_id,s.login_id `+mayuse.ReaderOfGear("$1")+`
         ) p WHERE m.org_id=$1 AND m.management_network_id=$2`, orgID, id)
 		var pair [2]string
 		if _, err := pgx.ForEachRow(rows, []any{&pair[0], &pair[1]}, func() error { n.readers[pair] = true; return nil }); err != nil {
@@ -1088,7 +1095,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		signed[t.login] = signed[t.login] || t.signed && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == t.login && l.entered.Equal(t.entered) })
 	}
 	for _, t := range n.triesOf(f) {
-		if t.made.Before(choice.at) && choice.wanted == "read" || over(&t) {
+		if t.made.Before(choice.at) && choice.wanted == "read" || t.made.Before(f.goneSince) || over(&t) {
 			continue
 		}
 		switch t.state {
@@ -1101,6 +1108,9 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		}
 		switch t.state {
 		case "refused":
+			if n.triedAgain(f, t) {
+				continue
+			}
 			for _, l := range n.logins {
 				refused[l.id] = refused[l.id] || l.id == t.login && l.entered.Equal(t.entered)
 			}
@@ -1159,7 +1169,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	case login == nil:
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it refused every login of the network"+f.said(last), "check the user name and the passphrases on the device, and try it again"
 		return
-	case silent >= maxSilent:
+	case silent >= maxSilent && !f.isBack(): // what Panoptes took out of service itself has to come back without anybody
 		f.GaveUp = true
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it answers when it's asked who it is, and not once it gets the login", "check on the device whether that user may read it, with encryption, and try it again"
 		return
@@ -1181,11 +1191,14 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	if last != nil && last.state == "silent" && open {
 		f.State, f.Why = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it hasn't answered with the network's login"
 		f.Help = "check on the device whether that user may read it, with encryption"
+		if silent >= maxSilent {
+			f.Why = "it answers when it's asked who it is, and not once it gets the login"
+		}
 	}
 	f.login = login.id
 	// The next answer to the question for its engine shows that it's still there, and which engine it has now.
 	if last != nil && open && last.ended != nil && !future(*last.ended, n.now) {
-		if next := last.ended.Add(betweenTries); n.now.Before(next) {
+		if next := last.ended.Add(n.untilNext(f, last)); n.now.Before(next) {
 			f.login, f.NextTryAt = "", timestamp(&next)
 		} else if (last.state == "silent" || last.state == "other") && !f.target.at.After(*last.ended) {
 			f.login = ""
@@ -1259,6 +1272,57 @@ func (n *gearNetwork) triesOf(f *find) (all []triedAt) {
 	}
 	slices.SortStableFunc(all, func(a, b triedAt) int { return n.lastFirst(a.gearTry, b.gearTry) })
 	return all
+}
+
+// untilNext is how long to wait after a try. What looks like gear that's out of service, and isn't all of it, can be a stack that's
+// still starting. After a few times it only gets one try an hour: each one writes a new config for its eye.
+func (n *gearNetwork) untilNext(f *find, last *triedAt) time.Duration {
+	if !last.partOfRetired() {
+		return betweenTries
+	}
+	lately := 0
+	for _, t := range n.triesOf(f) {
+		if t.partOfRetired() && n.now.Sub(t.made) < askPeopleAfter {
+			lately++
+		}
+	}
+	if lately > quickParts {
+		return partAgain
+	}
+	return betweenTries
+}
+
+// isBack says that this is what Panoptes took out of service itself, by its SNMPv3 engine, or by its MAC address if it has none. At its old address,
+// it can also be something else. What counts is the engine that gets a login. While that's being tried, it's any that has answered.
+func (f *find) isBack() bool {
+	if f.goneSince.IsZero() || f.goneEngine == "" || f.target.eye != "" {
+		return !f.goneSince.IsZero() && (f.goneEngine == "" || f.goneEngine == string(f.target.engine))
+	}
+	return slices.ContainsFunc(f.answers, func(a engineAnswer) bool { return string(a.engine) == f.goneEngine })
+}
+
+// keepsSilent says that this is what Panoptes took out of service itself, and that it hasn't answered to the login maxSilent times since. It's tried
+// again all the same, and people hear of it once.
+func (n *gearNetwork) keepsSilent(f *find) bool {
+	silent := 0
+	for _, t := range n.triesOf(f) {
+		if t.state == "silent" && t.made.After(f.goneSince) {
+			silent++
+		}
+	}
+	return f.isBack() && silent >= maxSilent
+}
+
+// triedAgain says that a refusal doesn't count any more, because what has turned the login down is gear that Panoptes took out of service itself, by its
+// engine, and that was a day ago: it can have been reset, and somebody has entered the login since.
+func (n *gearNetwork) triedAgain(f *find, t triedAt) bool {
+	return f.goneEngine != "" && string(f.target.engine) == f.goneEngine && t.ended != nil && (future(*t.ended, n.now) || n.trusted.Sub(*t.ended) >= refusedAgain)
+}
+
+// partOfRetired says that a try has ended because something looked like gear that's out of service, and wasn't surely all of it. What settle has asked
+// again says what for.
+func (t gearTry) partOfRetired() bool {
+	return t.state == "dropped" && t.looksLike != nil && !t.inUse && t.judgedAs == ""
 }
 
 // lastFirst puts what was tried last first. What's from the future was written while the clock was wrong. Nobody knows when that was, so

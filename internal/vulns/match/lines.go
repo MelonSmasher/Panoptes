@@ -17,11 +17,17 @@ type sideBySide struct {
 	own func(device, version string) bool
 	// named are the NVD's own names for some of the lines.
 	named map[string]string
+	// clean takes out what the NVD has as affected, although it's the version that repaired it.
+	clean func(cpe.Product, []Configuration) (rest []Configuration, repaired []string)
 	// unclear says that nobody can tell from the version alone whether it's really of its line.
 	unclear bool
 }
 
-var severalLines = []sideBySide{axisOS, idrac9, dsm}
+var severalLines = []sideBySide{
+	axisOS, idrac9, dsm,
+	{product: qts, own: sameQNAP, clean: undated},
+	{product: qutsHero, own: sameQNAP, clean: undated},
+}
 
 // lineOfVersion returns the line that a version is of, or nothing.
 func (l sideBySide) lineOfVersion(version string) string {
@@ -51,6 +57,9 @@ func (s Software) ownLine(configurations []Configuration) []Configuration {
 	}
 	if several == nil {
 		return configurations
+	}
+	if several.clean != nil {
+		configurations, _ = several.clean(several.product, configurations)
 	}
 	configurations = several.begin(configurations)
 	if mine == "" {

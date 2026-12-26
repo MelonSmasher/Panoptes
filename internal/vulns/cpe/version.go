@@ -75,6 +75,9 @@ func (p Product) parts(s string) []part {
 			}
 		}
 	}
+	if p.ofQNAP() {
+		s = qnapNumbers(s)
+	}
 	if release, third, build, update, ok := p.synologyBuild(s); ok {
 		// 7.2-64570 is older than 7.2.1-69057, so the third number has to be there.
 		if s = release + cmp.Or(third, ".0") + "-" + build; update != "" {
@@ -248,6 +251,9 @@ var numbers = map[Product]int{
 	{"proftpd", "proftpd"}:                    3,
 	{"proxmox", "virtual_environment"}:        2,
 	{"pupnp_project", "pupnp"}:                3,
+	{"qnap", "qts"}:                           4,
+	{"qnap", "quts_hero"}:                     4,
+	{"qnap", "qutscloud"}:                     4,
 	{"readymedia_project", "readymedia"}:      3,
 	{"redis", "redis"}:                        3,
 	{"samba", "samba"}:                        3,
@@ -270,8 +276,11 @@ func (n Name) complete() bool {
 	if _, some := n.VersionPrefix(); some {
 		return false
 	}
-	want, have := n.Key().wants(n.Version), 0
-	for _, w := range words(n.Version) {
+	want, have, version := n.Key().wants(n.Version), 0, n.Version
+	if n.Key().ofQNAP() {
+		version = qnapNumbers(version)
+	}
+	for _, w := range words(version) {
 		if w[0] < '0' || w[0] > '9' {
 			return true
 		}
@@ -304,6 +313,9 @@ func (p Product) Branch(version string) string {
 			return release + third // 7.2.1 and 7.2.2 get their updates side by side
 		}
 		return release
+	}
+	if p.ofQNAP() {
+		return qnapBranch(version)
 	}
 	parts := strings.Split(version, ".")
 	most := p.wants(version) - 1
@@ -476,8 +488,12 @@ func (n Name) Apart() Name {
 	return n
 }
 
-// anyDay leaves out the day of a version of Jetty.
+// anyDay leaves out the day of a version of Jetty, and what the number of the build says already in one of QNAP's.
 func (n Name) anyDay() Name {
+	if _, build, _ := n.Key().QNAPBuild(n.Version); build != "" && (qnapDay.ReplaceAllString(n.Update, "") == "" || qnapBeta.MatchString(n.Update)) {
+		n.Update = Any
+		return n
+	}
 	if n.Key().Canonical() != jetty {
 		return n
 	}

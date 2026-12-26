@@ -569,6 +569,7 @@ func TestIntegrationAnUnclearTryInANetworkThatMadeItself(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
 			y := movedToAPrinter(t)
+			y.again() // that takes the password
 			id := y.byHand("sw-hand", "10.0.0.50", y.sharedGear(), true)
 			y.exec(`UPDATE management_networks SET by_itself = true`)
 			if want == "unclear" {

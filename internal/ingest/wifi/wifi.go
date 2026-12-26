@@ -25,6 +25,15 @@
 //     astray don't make one.
 //   - No other name there was confirmed for 14 days longer. So a Wi-Fi with a new name has the old one for two weeks at most.
 //
+// An access point that's read says its names itself. Whoever is on one of its radios with a single name is on that Wi-Fi, whatever the
+// VLAN. Many don't tell who's on them. If such a one has a single name altogether, a switch's word is enough, but only if everybody
+// behind it is in one VLAN, and there are two of them: somebody could be on a cable. With several names, nobody can tell which one a
+// VLAN goes with, nor if there can be others that it hasn't said. And it says nothing about those behind another access point that's
+// connected to it. Nobody counts who was only there before it had these names. If it doesn't say them again for 14 days, they're gone:
+// maybe nobody can read it any more, and then it can have others by now.
+//
+// What only access points have taught takes nobody off the Wi-Fi that they've signed in to themselves: see device_wifi.
+//
 // The devices there are those that were seen in the last 14 days of that VLAN, and since sign-ins have had names at that site.
 // Before that, nobody could have said one. The 14 days end when somebody who has signed in was last there, so holidays change
 // nothing, even if a printer stays. Whoever has ever said a name there counts for it while it's there, so neither does a sign-in
@@ -53,6 +62,8 @@ const (
 	settled = 45 * time.Minute
 	// batch is how many devices are changed in one transaction.
 	batch = 500
+	// spoken is for how long names count that an access point has said.
+	spoken = 14 * 24 * time.Hour
 )
 
 // Count is what a run has done.
@@ -72,6 +83,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.T
 		do   func() error
 	}{
 		{"learning where devices have signed in", func() (err error) { c.Seen, err = learn(ctx, pool, org, now); return err }},
+		{"forgetting what access points said long ago", func() error { return forget(ctx, pool, store, org, now) }},
 		{"working out which Wi-Fi leads to which VLAN", func() error { return judge(ctx, pool, org) }},
 		{"having the devices of a VLAN indexed again", func() (err error) { c.VLANs, err = tellVLANs(ctx, pool, store, org); return err }},
 		{"having devices indexed again", func() (err error) { c.Devices, err = tellDevices(ctx, pool, store, org, now); return err }},
@@ -167,6 +179,38 @@ func learn(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time
 	return seen, nil
 }
 
+// forget takes back what access points have said, once they haven't for too long, and has those indexed again who are connected through
+// them.
+func forget(ctx context.Context, pool *pgxpool.Pool, store *inventory.Store, org identity.OrgID, now time.Time) error {
+	at, err := inventory.Trusted(ctx, pool, now)
+	if err != nil {
+		return err
+	}
+	type accessPoint struct{ ID, Device string }
+	rows, _ := pool.Query(ctx, `SELECT i.infrastructure_device_id, coalesce(i.device_id, '') FROM infrastructure_devices i WHERE i.org_id = $1
+		AND EXISTS (SELECT 1 FROM infrastructure_wifi w WHERE w.org_id = $1 AND w.infrastructure_device_id = i.infrastructure_device_id AND w.read_at < $2) ORDER BY 1`, org, at.Add(-spoken))
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[accessPoint])
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, ap := range list {
+		errs = append(errs, store.Update(ctx, org, func(ctx context.Context, tx *inventory.Tx) error {
+			rows, _ := tx.Query(ctx, `SELECT connected_through($1, $2)`, org, ap.Device)
+			devices, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			if err := touch(ctx, tx, org, devices); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `DELETE FROM infrastructure_wifi WHERE org_id = $1 AND infrastructure_device_id = $2 AND read_at < $3`, org, ap.ID, at.Add(-spoken))
+			return err
+		}))
+	}
+	return errors.Join(errs...)
+}
+
 // judgeSQL writes down which names count. The rules are at the top.
 const judgeSQL = `
 	WITH began AS (SELECT site_id, min(first_at) AS at FROM wifi_seen WHERE org_id = $1 GROUP BY site_id),
@@ -187,12 +231,37 @@ const judgeSQL = `
 			least(count(DISTINCT s.mac), count(DISTINCT CASE WHEN s.mac & '02:00:00:00:00:00' = '00:00:00:00:00:00' THEN coalesce(m.device_id, s.mac::text) ELSE 'made up, ' || (s.last_at AT TIME ZONE 'UTC')::date END)) AS devices,
 			bool_or(s.last_at >= s.first_at + interval '12 hours') AS again
 		FROM wifi_seen s LEFT JOIN device_macs m ON m.org_id = $1 AND m.mac = s.mac WHERE s.org_id = $1 GROUP BY 1, 2, 3),
-	good AS MATERIALIZED (SELECT c.site_id, c.vlan, c.name FROM confirmed c LEFT JOIN many m USING (site_id, vlan) LEFT JOIN each e USING (site_id, vlan, name)
+	says AS MATERIALIZED (SELECT i.site_id, w.infrastructure_device_id AS ap, w.port, w.name, w.since, w.more FROM infrastructure_wifi w
+		JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = w.infrastructure_device_id WHERE w.org_id = $1),
+	-- Who was there before it had these names says nothing about them. A switch forgets somebody after some minutes.
+	stays AS NOT MATERIALIZED (SELECT l.infrastructure_device_id AS switch, l.port, l.vlan, l.mac, CASE WHEN l.current THEN greatest(l.last_seen, f.forwarding_at) ELSE l.last_seen END - interval '10 minutes' AS until, f.forwarding_at
+		FROM locations l LEFT JOIN infrastructure_state f ON f.org_id = $1 AND f.infrastructure_device_id = l.infrastructure_device_id WHERE l.org_id = $1),
+	radio AS (SELECT s.site_id, l.vlan, s.name FROM says s JOIN stays l ON l.switch = s.ap AND l.port = s.port AND l.until >= s.since
+		WHERE s.port <> '' AND NOT s.more AND l.vlan > 0 AND NOT EXISTS (SELECT 1 FROM says o WHERE o.ap = s.ap AND o.port = s.port AND o.name <> s.name)
+			AND NOT another_access_point($1, s.ap, s.port, s.ap)),
+	single AS MATERIALIZED (SELECT site_id, ap, min(name) AS name, max(since) AS since FROM says GROUP BY 1, 2 HAVING count(DISTINCT name) = 1 AND NOT bool_or(more)),
+	behind AS (SELECT DISTINCT s.site_id, s.ap, s.name, s.since, n.infrastructure_device_id AS switch, coalesce(p.lag, n.port) AS port FROM single s
+		JOIN infrastructure_neighbors n ON n.org_id = $1 AND n.remote_device_id = s.ap AND n.current
+		JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = n.infrastructure_device_id AND i.site_id = s.site_id
+		LEFT JOIN infrastructure_interfaces p ON p.org_id = $1 AND p.infrastructure_device_id = n.infrastructure_device_id AND p.name = n.port),
+	whole AS (SELECT b.site_id, max(l.vlan) AS vlan, b.name FROM behind b
+		CROSS JOIN LATERAL announced_on_port($1, b.switch, b.port, NULL) a
+		JOIN stays l ON l.switch = b.switch AND l.port = b.port AND l.until >= greatest(b.since, l.forwarding_at - interval '14 days')
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices i JOIN device_macs m ON m.org_id = $1 AND m.device_id = i.device_id WHERE i.org_id = $1 AND i.infrastructure_device_id = b.ap AND m.mac = l.mac)
+		WHERE a.how_many = 1 AND a.polled = b.ap AND NOT EXISTS (SELECT 1 FROM locations o WHERE o.org_id = $1 AND o.infrastructure_device_id = b.ap)
+			AND NOT another_access_point($1, b.switch, b.port, b.ap)
+		GROUP BY b.site_id, b.ap, b.name HAVING count(DISTINCT l.vlan) = 1 AND max(l.vlan) > 0 AND count(DISTINCT l.mac) > 1),
+	good AS MATERIALIZED (SELECT site_id, vlan, name, bool_or(signed) AS signed, bool_or(NOT signed) AS taught FROM (
+		SELECT site_id, vlan, name, false AS signed FROM radio UNION ALL SELECT site_id, vlan, name, false FROM whole UNION ALL SELECT c.site_id, c.vlan, c.name, true FROM confirmed c LEFT JOIN many m USING (site_id, vlan) LEFT JOIN each e USING (site_id, vlan, name)
 		WHERE (c.devices > 1 OR c.again) AND c.last_at > c.newest - interval '14 days'
 			AND (m.devices IS NULL OR coalesce(e.devices, 0) * 10 >= m.signed
-				AND m.signed * CASE WHEN EXISTS (SELECT 1 FROM wifi_learned l WHERE l.org_id = $1 AND l.site_id = c.site_id AND l.vlan = c.vlan AND l.name = c.name) THEN 8 ELSE 4 END >= m.devices)),
-	gone AS (DELETE FROM wifi_learned l WHERE l.org_id = $1 AND NOT EXISTS (SELECT 1 FROM good g WHERE g.site_id = l.site_id AND g.vlan = l.vlan AND g.name = l.name))
-	INSERT INTO wifi_learned (org_id, site_id, vlan, name) SELECT $1, g.site_id, g.vlan, g.name FROM good g JOIN sites s ON s.org_id = $1 AND s.site_id = g.site_id ORDER BY 2, 3, 4 ON CONFLICT DO NOTHING`
+				AND m.signed * CASE WHEN EXISTS (SELECT 1 FROM wifi_learned l WHERE l.org_id = $1 AND l.site_id = c.site_id AND l.vlan = c.vlan AND l.name = c.name AND l.signed) THEN 8 ELSE 4 END >= m.devices)) x GROUP BY 1, 2, 3),
+	gone AS (DELETE FROM wifi_learned l WHERE l.org_id = $1 AND NOT EXISTS (SELECT 1 FROM good g WHERE g.site_id = l.site_id AND g.vlan = l.vlan AND g.name = l.name)),
+	-- Whether sign-ins say so makes a difference for who's on it elsewhere, so the index hears of it anew.
+	anew AS (DELETE FROM wifi_told t WHERE t.org_id = $1 AND EXISTS (SELECT 1 FROM good g JOIN wifi_learned l ON l.org_id = $1 AND l.site_id = g.site_id AND l.vlan = g.vlan AND l.name = g.name
+		WHERE l.signed <> g.signed AND g.site_id = t.site_id AND g.vlan = t.vlan))
+	INSERT INTO wifi_learned AS l (org_id, site_id, vlan, name, signed, taught) SELECT $1, g.site_id, g.vlan, g.name, g.signed, g.taught FROM good g JOIN sites s ON s.org_id = $1 AND s.site_id = g.site_id ORDER BY 2, 3, 4
+		ON CONFLICT (org_id, site_id, vlan, name) DO UPDATE SET signed = excluded.signed, taught = excluded.taught WHERE (l.signed, l.taught) <> (excluded.signed, excluded.taught)`
 
 func judge(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID) error {
 	_, err := pool.Exec(ctx, judgeSQL, org)
@@ -249,7 +318,8 @@ func tellVLAN(ctx context.Context, pool *pgxpool.Pool, store *inventory.Store, o
 	// With the first VLAN of a Wi-Fi at a site, whoever has signed in to it and is in another one there isn't on it any more, and without
 	// the last one, they are again. That's for tellDevices.
 	if _, err := pool.Exec(ctx, `
-		WITH first AS (SELECT n FROM unnest($4::text[]) n WHERE NOT EXISTS (SELECT 1 FROM wifi_told o WHERE o.org_id = $1 AND o.site_id = $2 AND o.vlan <> $3 AND n = ANY (o.names))),
+		WITH first AS (SELECT n FROM unnest($4::text[]) n WHERE NOT EXISTS (SELECT 1 FROM wifi_told o JOIN wifi_said c ON c.org_id = $1 AND c.site_id = $2 AND c.vlan = o.vlan AND c.name = n
+				WHERE o.org_id = $1 AND o.site_id = $2 AND o.vlan <> $3 AND n = ANY (o.names))),
 		x AS (SELECT s.mac FROM signin_wifi s WHERE s.org_id = $1 AND s.name IN (SELECT n FROM first) AND EXISTS (SELECT 1 FROM locations l
 				JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = l.infrastructure_device_id WHERE l.org_id = $1 AND l.mac = s.mac AND i.site_id = $2
 					AND NOT EXISTS (SELECT 1 FROM wifi_called c WHERE c.org_id = $1 AND c.site_id = $2 AND c.vlan = l.vlan AND c.name = s.name)) ORDER BY s.mac FOR UPDATE)

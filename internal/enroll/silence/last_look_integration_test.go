@@ -23,7 +23,7 @@ func TestIntegrationLastLook(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	exec(`INSERT INTO organizations (org_id,name) VALUES ('acme','Acme')`)
+	exec(`INSERT INTO organizations (org_id,name,gear_silent_weeks) VALUES ('acme','Acme',0)`)
 	exec(`INSERT INTO address_spaces (org_id,address_space_id,name) VALUES ('acme','lan','LAN')`)
 	exec(`INSERT INTO sites (org_id,site_id,name,address_space_id) VALUES ('acme','hq','HQ','lan')`)
 	exec(`INSERT INTO eyes (org_id,eye_id,site_id,name,routed_address_space_id) VALUES ('acme','east','hq','East','lan'),('acme','west','hq','West','lan')`)

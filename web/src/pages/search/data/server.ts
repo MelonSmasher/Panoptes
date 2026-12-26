@@ -582,6 +582,8 @@ function device(from?: ApiDevice): t.Device {
     locations: from.locations.map(location),
     polled: from.polled,
     accessPoint: from.accessPoint,
+    wifiNames: from.wifiNames,
+    moreWifiNames: from.moreWifiNames,
     ownWifi: ownWifi(from.ownWifi),
     visitorSince: maybeDate(from.visitorSince),
     joined: maybeDate(from.joinedAt),

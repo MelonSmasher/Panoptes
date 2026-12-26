@@ -81,7 +81,7 @@ service SettingsService {
   // ALREADY_EXISTS for one that's there.
   rpc AddWifiName(AddWifiNameRequest) returns (AddWifiNameResponse);
   rpc RemoveWifiName(RemoveWifiNameRequest) returns (RemoveWifiNameResponse);
-  // ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins and from people.
+  // ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins, access points and people.
   rpc ListWifiNames(ListWifiNamesRequest) returns (ListWifiNamesResponse);
 
   // ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing.
@@ -832,15 +832,17 @@ message ListWifiNamesResponse {
     // The Wi-Fi's.
     string name = 1;
     Named site = 2;
-    uint32 vlan = 3;
+    uint32 vlan = 3; // 0 if none is known, see access_points
     // What most switches at that site call the VLAN. Empty if none of them has a name for it.
     string vlan_name = 4;
     // How many devices the switches have there now, on Wi-Fi or not.
     uint32 devices_now = 5;
-    // Sign-ins say so. Otherwise, only a person has.
+    // Sign-ins or access points say so. Otherwise, only a person has.
     bool learned = 6;
+    // How many access points there have it, if no VLAN is known. 0 otherwise.
+    uint32 access_points = 7;
   }
-  // By name, site and VLAN. What both sign-ins and a person say is there once, as learned.
+  // By name, site and VLAN. What a person says too is there once, as learned.
   repeated Place places = 1;
 }
 

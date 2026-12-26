@@ -185,7 +185,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		if c.Caveat != match.Branches && (s.oddModule() || s.oddPlatform(p) || slices.Contains(unsure, p)) {
 			c.Caveat = match.Conditional
 		}
-		if !slices.Contains(out, c) {
+		if c = asQNAP(p, c); !slices.Contains(out, c) {
 			out = append(out, c)
 		}
 	}
@@ -348,9 +348,11 @@ func split(p cpe.Product, list []span, oneLine bool) []span {
 	}
 	// The end of a range is a repair in its own branch. Whoever gives no start, or only one range, or one that
 	// others end in, may not know that older branches were repaired as well.
+	// QNAP is exact with that: "5.1.x" up to a build of 5.2 is all of 5.1, which never got a repair of its own.
+	_, exact := qnapLetters[p]
 	var clear []span
 	for _, a := range out {
-		if a.to == "" || a.from == a.to || a.whole || a.from != "" && !a.unclear && len(out) > 1 {
+		if a.to == "" || a.from == a.to || a.whole || a.from != "" && !a.unclear && (len(out) > 1 || exact) {
 			clear = append(clear, a)
 			continue
 		}
@@ -474,6 +476,7 @@ func nothing(s string) bool {
 // spans returns the versions that one entry is about. ok is false if that isn't clear, or if there may be more to it.
 // structured is that of the statement.
 func (v *Version) spans(p cpe.Product, structured bool) (list []span, ok bool) {
+	v = v.ofQNAP(p)
 	if slices.Contains(notVersions, strings.ToLower(v.Type)) {
 		return nil, false
 	}

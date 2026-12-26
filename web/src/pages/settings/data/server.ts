@@ -256,7 +256,7 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     async wifi(signal) {
       const { places } = await settings.listWifiNames({}, { signal });
-      return places.map(({ name, site: at, vlan, vlanName, devicesNow, learned }) => ({ name, site: { id: at?.id ?? "", name: at?.name ?? "" }, vlan, vlanName, now: devicesNow, learned }));
+      return places.map(({ name, site: at, vlan, vlanName, devicesNow, learned, accessPoints }) => ({ name, site: { id: at?.id ?? "", name: at?.name ?? "" }, vlan, vlanName, now: devicesNow, learned, points: accessPoints }));
     },
     addWifiName: async (siteId, vlan, name) => wifiName(needed((await settings.addWifiName({ siteId, vlan, name })).wifiName)),
     async removeWifiName(siteId, vlan, name) {

@@ -431,6 +431,9 @@ func (t *taking) takeRun(ctx context.Context, r *run) error {
 			t.evidence.ahead[r.eye] = max(t.evidence.ahead[r.eye], r.ahead)
 		}
 		if try, is := t.net.tries[target]; is {
+			if try.Daily {
+				return noteDaily(ctx, t.Tx, r, try)
+			}
 			if err := noteTry(ctx, t.Tx, r, try); err != nil {
 				return err
 			}

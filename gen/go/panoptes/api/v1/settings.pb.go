@@ -4819,7 +4819,7 @@ func (*ListWifiNamesRequest) Descriptor() ([]byte, []int) {
 
 type ListWifiNamesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// By name, site and VLAN. What both sign-ins and a person say is there once, as learned.
+	// By name, site and VLAN. What a person says too is there once, as learned.
 	Places        []*ListWifiNamesResponse_Place `protobuf:"bytes,1,rep,name=places,proto3" json:"places,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6714,13 +6714,15 @@ type ListWifiNamesResponse_Place struct {
 	// The Wi-Fi's.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Site *Named `protobuf:"bytes,2,opt,name=site,proto3" json:"site,omitempty"`
-	Vlan uint32 `protobuf:"varint,3,opt,name=vlan,proto3" json:"vlan,omitempty"`
+	Vlan uint32 `protobuf:"varint,3,opt,name=vlan,proto3" json:"vlan,omitempty"` // 0 if none is known, see access_points
 	// What most switches at that site call the VLAN. Empty if none of them has a name for it.
 	VlanName string `protobuf:"bytes,4,opt,name=vlan_name,json=vlanName,proto3" json:"vlan_name,omitempty"`
 	// How many devices the switches have there now, on Wi-Fi or not.
 	DevicesNow uint32 `protobuf:"varint,5,opt,name=devices_now,json=devicesNow,proto3" json:"devices_now,omitempty"`
-	// Sign-ins say so. Otherwise, only a person has.
-	Learned       bool `protobuf:"varint,6,opt,name=learned,proto3" json:"learned,omitempty"`
+	// Sign-ins or access points say so. Otherwise, only a person has.
+	Learned bool `protobuf:"varint,6,opt,name=learned,proto3" json:"learned,omitempty"`
+	// How many access points there have it, if no VLAN is known. 0 otherwise.
+	AccessPoints  uint32 `protobuf:"varint,7,opt,name=access_points,json=accessPoints,proto3" json:"access_points,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6795,6 +6797,13 @@ func (x *ListWifiNamesResponse_Place) GetLearned() bool {
 		return x.Learned
 	}
 	return false
+}
+
+func (x *ListWifiNamesResponse_Place) GetAccessPoints() uint32 {
+	if x != nil {
+		return x.AccessPoints
+	}
+	return 0
 }
 
 // Resident is a device that has been there for over 30 days, or that could be the network's gateway.
@@ -7469,9 +7478,9 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x16\n" +
-	"\x14ListWifiNamesRequest\"\x93\x02\n" +
+	"\x14ListWifiNamesRequest\"\xb8\x02\n" +
 	"\x15ListWifiNamesResponse\x12D\n" +
-	"\x06places\x18\x01 \x03(\v2,.panoptes.api.v1.ListWifiNamesResponse.PlaceR\x06places\x1a\xb3\x01\n" +
+	"\x06places\x18\x01 \x03(\v2,.panoptes.api.v1.ListWifiNamesResponse.PlaceR\x06places\x1a\xd8\x01\n" +
 	"\x05Place\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12*\n" +
 	"\x04site\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12\x12\n" +
@@ -7479,7 +7488,8 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\tvlan_name\x18\x04 \x01(\tR\bvlanName\x12\x1f\n" +
 	"\vdevices_now\x18\x05 \x01(\rR\n" +
 	"devicesNow\x12\x18\n" +
-	"\alearned\x18\x06 \x01(\bR\alearned\"U\n" +
+	"\alearned\x18\x06 \x01(\bR\alearned\x12#\n" +
+	"\raccess_points\x18\a \x01(\rR\faccessPoints\"U\n" +
 	"\x12AddWifiNameRequest\x12\x17\n" +
 	"\asite_id\x18\x01 \x01(\tR\x06siteId\x12\x12\n" +
 	"\x04vlan\x18\x02 \x01(\rR\x04vlan\x12\x12\n" +

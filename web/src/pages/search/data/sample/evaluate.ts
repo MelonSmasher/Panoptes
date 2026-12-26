@@ -102,7 +102,14 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
       return [...new Set([...device.edits.tags, ...device.ruleTags])];
     case "wifi":
       if (device.ownWifi?.still) return [device.ownWifi.name];
-      return [...new Set(device.locations.filter((l) => !l.to).flatMap((l) => [...(l.wifiNames ?? []), ...(l.learnedWifiNames ?? [])]))];
+      return [
+        ...new Set(
+          device.locations.filter((l) => !l.to).flatMap(({ wifiNames = [], learnedWifiNames = [], taughtWifiNames = [], accessPointWifiNames: said = [], moreAccessPointWifiNames: more, onAccessPoint }) => {
+            const byVlan = [...wifiNames, ...learnedWifiNames, ...taughtWifiNames];
+            return !more && said.length === 1 && (onAccessPoint || byVlan.length === 0) ? said : byVlan;
+          }),
+        ),
+      ];
     case "person.id":
       return [sampleWhose(device.id).person ?? []].flat(); // the sample has no account's ID in its searches
     case "person":

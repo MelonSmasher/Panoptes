@@ -132,11 +132,11 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
         host.timeline.splice(host.timeline.findIndex((e) => e.at < entry.at), 0, entry);
       }
       const behind = host === lobby ? guests : [];
-      if (phone?.includes("wlan_access_point")) host.accessPoint = true;
+      if (phone?.includes("wlan_access_point")) Object.assign(host, { accessPoint: true, wifiNames: ["Guests", "Northgate"] });
       // The one that isn't a visitor has signed in itself. Of visitors, nobody is told that.
       const signedIn = behind.find((d) => !d.visitorSince);
       if (signedIn) signedIn.ownWifi = { name: "Guests", since: signedIn.firstSeen, last: ago(20 * 60_000), still: true, vlan: 50, vlanName: "guests", mac: signedIn.macs[0]!.mac, askedBy: { name: host.name!, address: host.bindings[0]?.ip ?? "", device: { id: host.id, name: host.name! }, accessPoint: true } };
-      for (const guest of behind) guest.locations.push({ ...here, power: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, vlan: 50, vlanName: "guests", learnedWifiNames: ["Guests"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, notRead: true, others: [] } });
+      for (const guest of behind) guest.locations.push({ ...here, power: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, vlan: 50, vlanName: "guests", learnedWifiNames: ["Guests"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, others: [] } });
       const attached = [host, ...behind].map((d) => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: d.macs[0]!.mac, vlan: d === host ? plan.vlan : 50, current: d !== host || current, lastSeen: d.lastSeen }));
       return port(name, {
         status: current ? "up" : "down",

@@ -53,6 +53,7 @@ var runs = []func(Machine) (Itself, bool){
 	iloOn,
 	hiveOSOn,
 	dsmOn,
+	qnapOn,
 }
 
 // Runs returns what a device runs itself, or false if that can't be compared.

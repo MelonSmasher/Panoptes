@@ -112,6 +112,14 @@ type limits struct {
 	// caches are the tables of neighbors that it has been asked for, by place. For one that has never had any rows,
 	// it's when that was seen last, and for others it's zero.
 	caches map[string]time.Time
+	// numbers are those of its interfaces, the radios first, and radios is how many of them those are. They're from the last complete
+	// reading, and there are none after a restart, because they can be others then.
+	numbers []uint32
+	radios  int
+	// uniFi is whether it describes itself as one of UniFi's access points, and names what's known about asking for names of Wi-Fi. It
+	// outlives these limits, and a wish to have the device read anew.
+	uniFi bool
+	names *namesOfWiFi
 }
 
 func cacheKey(at place, t table) string { return at.String() + " " + t.name }
@@ -267,6 +275,8 @@ type session struct {
 	repeated int                    // how many requests got no good answer in this run, and were sent again
 	waited   time.Duration          // how long this run has waited for others, or left the device alone
 	took     time.Duration          // how long the last answer took
+	speed    pace                   // the same, for all of them, without those about names of Wi-Fi
+	forNames bool                   // everything else in this round is done, so it can be asked for names of Wi-Fi
 	health   *portHealth
 	release  func() bool
 	// onAnswer, if it's set, is called whenever the device has answered to the login, and trusted is whether it has.
@@ -615,6 +625,7 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 			continue
 		}
 		s.answered = true
+		s.speed = pace{s.speed.answers + 1, s.speed.took + s.took}
 		s.noteEngine()
 		if t := s.strain; t != nil {
 			t.last = time.Since(asked)

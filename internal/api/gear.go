@@ -15,6 +15,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/classify/devices"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -74,6 +75,12 @@ type find struct {
 	handOver bool
 	// home says that a device was read here, and is looked at anew, because it isn't clear whether it's still the same.
 	home bool
+	// goneSince is for gear that Panoptes took out of service itself, and that was read here, or has the MAC address that's here now. It
+	// has to find its way back without anybody, so it's tried whatever else speaks for it, and what was tried before that doesn't count.
+	goneSince time.Time
+	// goneEngine is its SNMPv3 engine, or "" if it's known by its MAC address. A refusal only holds for a day, and then only this one is asked again: somebody can have entered the login on
+	// it since.
+	goneEngine string
 	// engineOf is the device that has signed with the engine ID that answers here, if no eye sees who that is. Engine IDs
 	// come along with a configuration, and nobody has signed this, so it only puts it into the list.
 	engineOf *engineOwner
@@ -342,6 +349,17 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		return f
 	}
 
+	gone, err := round.goneIn(ctx, s, tx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	var makesRoom []string
+	for _, g := range gone {
+		if !g.stranger {
+			makesRoom = append(makesRoom, g.id)
+		}
+	}
+
 	// What's read, or was.
 	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, coalesce(d.device_id, ''), d.out_of_service_at IS NOT NULL, coalesce((SELECT s.withheld FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
 			NOT d.by_network AND d.poller_eye_id IS NOT NULL, coalesce(d.hand_over_at, 'epoch'), coalesce((SELECT s.port FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), 0),
@@ -349,7 +367,11 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			EXISTS (SELECT 1 FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND s.login_change_id IS NOT NULL),
 			coalesce((SELECT s.login_id FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
 			ARRAY(SELECT m::text FROM infrastructure_snmp s, unnest(s.approved_macs) m WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')
-		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND `+inside("d.address", "$3")+` ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now())
+		FROM infrastructure_devices d LEFT JOIN infrastructure_snmp n USING (org_id, infrastructure_device_id) WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND `+inside("d.address", "$3")+`
+			-- What Panoptes took out of service itself makes room for whoever answers there, if its network looks who that is. Over SNMPv2c, a
+			-- person would make a second record of it by a press, so they see the old one.
+			AND NOT (d.infrastructure_device_id = ANY ($6) AND CASE WHEN n.version = 'v3' THEN `+answeredSince+` ELSE $5 END)
+		ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now(), round.tending, append([]string{}, makesRoom...))
 	var id, name, device string
 	var ip netip.Addr
 	var out, manual bool
@@ -734,6 +756,36 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}); err != nil {
 		return nil, fmt.Errorf("reading what's looked at anew: %w", err)
 	}
+	for _, g := range gone {
+		home := g.space == space && cidr.Contains(g.at)
+		if g.engine != "" { // over SNMPv3, at its old address, or wherever its engine answers
+			for ip, list := range answers {
+				f := byAddress[ip]
+				here := home && ip == g.at
+				if here && g.stranger || !list[0].at.After(g.since) || !here && (string(list[0].engine) != g.engine || who[ip].other || reads[ip] != nil) || f != nil && f.Record != nil {
+					continue
+				}
+				if f == nil {
+					f = add(partAt(ip), ip)
+					f.answers = append(f.answers, list...)
+				}
+				if f.goneEngine != "" && f.goneEngine == string(list[0].engine) {
+					continue // two were read there, and it's the other one
+				}
+				f.answers = slices.DeleteFunc(f.answers, func(a engineAnswer) bool { return !a.at.After(g.since) })
+				f.goneSince, f.goneEngine = g.since, g.engine
+			}
+			continue
+		}
+		if !home {
+			continue
+		}
+		for ip, w := range who {
+			if f := byAddress[ip]; f != nil && f.Record == nil && slices.Contains(g.macs, w.mac) && w.seen.After(g.since) {
+				f.goneSince = g.since
+			}
+		}
+	}
 	for _, f := range finds {
 		if ip, ok := elsewhere[f.GetRecord().GetId()]; ok && f.readAt.IsValid() && f.byHand == nil && f.GetState() == apiv1.GearState_GEAR_STATE_READ {
 			f.Why, f.Help = "it doesn't answer, and something answers with its SNMPv3 engine ID at "+ip.String()+". It can have moved there", "if it has, have that one read"
@@ -820,7 +872,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 				f.heldUntil = w.seen.Add(time.Hour)
 			}
 		}
-		f.strong = slices.ContainsFunc(f.Marks, networkMarked) || f.trace != nil || f.home
+		f.strong = slices.ContainsFunc(f.Marks, networkMarked) || f.trace != nil || f.home || !f.goneSince.IsZero()
 		f.open = f.Record == nil && !f.other && slices.ContainsFunc(f.at, func(ip netip.Addr) bool { return n.isOpen(ip, who[ip].mac, answers[ip]) })
 		f.wasOpen = f.Record == nil && slices.ContainsFunc(f.at, n.wasOpen)
 		f.strong = (f.strong || f.open) && !f.single
@@ -829,6 +881,58 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		return nil, err
 	}
 	return list, nil
+}
+
+// answeredSince is an SQL condition: something has answered the opening question of SNMPv3 at the address of the device d since it went
+// out of service.
+const answeredSince = `EXISTS (SELECT 1 FROM engine_answers fa WHERE fa.org_id = d.org_id AND fa.address_space_id = d.address_space_id AND fa.ip = d.address AND fa.answered_at > d.out_of_service_at)`
+
+// goneGear is gear that Panoptes took out of service itself, and that its network looks for: over SNMPv3 by its engine, and otherwise by its MAC
+// addresses.
+type goneGear struct {
+	id, space string
+	at        netip.Addr
+	since     time.Time
+	engine    string
+	macs      []string
+	// stranger says that its address is surely something else's by now. Nobody gets a login there because of it.
+	stranger bool
+}
+
+// goneFrom returns all of an organization that a network looks for. That goes through everything that's out of service, so a round reads it before it
+// locks the settings. See gearRound.
+func (s infrastructureService) goneFrom(ctx context.Context, q db.Querier, org string) ([]goneGear, error) {
+	looks, err := s.lookedForByNetworks(ctx, q, org, nil)
+	if err != nil || len(looks) == 0 {
+		return nil, err
+	}
+	rows, _ := q.Query(ctx, `SELECT d.infrastructure_device_id, d.address_space_id, d.address, d.out_of_service_at, CASE WHEN s.version = 'v3' THEN `+mayuse.LastEngine+` END,
+			CASE WHEN s.version = 'v3' THEN '{}' ELSE ARRAY(SELECT DISTINCT m::text FROM unnest(s.approved_macs || (
+				SELECT h.port_macs FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1)) m) END, `+mayuse.StrangerAt("d")+`
+		FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2) AND d.retired_after IS NOT NULL AND d.same_as IS NULL
+		ORDER BY d.out_of_service_at, d.infrastructure_device_id COLLATE "C"`, org, looks)
+	gone, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (g goneGear, err error) {
+		var engine []byte
+		err = row.Scan(&g.id, &g.space, &g.at, &g.since, &engine, &g.macs, &g.stranger)
+		g.at, g.engine = g.at.Unmap(), string(engine)
+		return g, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading what could come back: %w", err)
+	}
+	return gone, nil
+}
+
+// goneIn is goneFrom once in a round.
+func (e *gearRound) goneIn(ctx context.Context, s infrastructureService, q db.Querier, org string) (_ []goneGear, err error) {
+	if !e.hasGone {
+		if e.gone, err = s.goneFrom(ctx, q, org); err != nil {
+			return nil, err
+		}
+		e.hasGone = true
+	}
+	return e.gone, nil
 }
 
 // joinedByPeople are the devices that a person has made of two. That takes no password, so what's known about one of the two

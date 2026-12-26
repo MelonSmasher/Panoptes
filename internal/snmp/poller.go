@@ -786,6 +786,22 @@ func (d *polled) next() (envelopev1.Method, time.Duration) {
 	return 0, soonest
 }
 
+// wantsNames is whether the device can be asked now what its Wi-Fi is called: once everything else has been read since it was added, and
+// about once an hour. While something else is too much for it, that waits.
+func (d *polled) wantsNames() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.after != nil || d.poller.holds.struggles(d.device.ID) {
+		return false
+	}
+	for _, j := range d.jobs {
+		if j.fresh {
+			return false
+		}
+	}
+	return !d.device.FirstLook && len(d.limits.wifiTables()) > 0 && time.Since(d.limits.names.asked) >= wifiEvery
+}
+
 // rests is whether a method waits for the end of the device's rest: in a first round, unless somebody wants it now. What the device is
 // and its interfaces come without one, because the rest depends on them, and so does all of a first look. d.mu is held.
 func (d *polled) rests(m envelopev1.Method, j *job) bool {
@@ -828,6 +844,7 @@ func (d *polled) readDue(ctx context.Context) {
 		if l := d.limits; l != nil {
 			fresh.exos, fresh.ios, fresh.nxos, fresh.madeOf, fresh.told, fresh.toldAt = l.exos, l.ios, l.nxos, l.madeOf, l.told, l.toldAt
 			fresh.uptime, fresh.uptimeAt, fresh.repeated, fresh.numbered = l.uptime, l.uptimeAt, l.repeated, l.numbered
+			fresh.names = l.names
 			fresh.contexts = l.contexts
 			fresh.contexts.prove = true // once a day
 			if l.most < fresh.most {
@@ -842,8 +859,15 @@ func (d *polled) readDue(ctx context.Context) {
 	for ctx.Err() == nil {
 		m, wait := d.next()
 		again := d.lookAgainDue()
-		if wait > 0 && !again {
-			break
+		names := wait > 0 && !again
+		if names {
+			// What an access point's Wi-Fi is called comes last, with what it is, and not right before something else. So if it has a hard
+			// time with that, nothing else fails because of it.
+			if s == nil || wait < alone || !d.wantsNames() {
+				break
+			}
+			// That's noted now, since the run may never get to the names.
+			m, d.limits.names.asked = envelopev1.Method_METHOD_SNMP_SYSTEM, time.Now()
 		}
 		if wait <= 0 && !again && !d.mayBegin(m) {
 			continue // somebody else is being read, and it's one at a time now
@@ -888,6 +912,7 @@ func (d *polled) readDue(ctx context.Context) {
 			}
 			continue
 		}
+		s.forNames = names
 		if !d.runJob(ctx, s, m) || s.pauses() > 0 {
 			return // after a run with pauses, it's somebody else's turn, even if more is due here
 		}
@@ -1269,6 +1294,7 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited, paused
 		switch {
 		case j.health.Complete:
 			d.numbered, d.tries, d.limits.numbered = true, 0, started
+			d.limits.numbers, d.limits.radios = radiosFirst(chunks)
 		case !d.numbered && d.tries < quickTries:
 			// Nobody finds out who's on its ports until this works. It may just not be done starting. If it was too much for the
 			// device, that takes longer.

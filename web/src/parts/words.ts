@@ -62,5 +62,9 @@ export function capital(text: string): string {
 const lists = new Intl.ListFormat("en");
 export const list = (items: string[]) => lists.format(items);
 
+const choices = new Intl.ListFormat("en", { type: "disjunction" });
+/** One of these, such as "Guests or Lab". */
+export const either = (items: string[]) => choices.format(items);
+
 /** What to call something that may have no name. Its ID means nothing to people, so it's never shown. */
 export const called = ({ name }: { name?: string }, what = "device"): string => name || `${/^[aeiou]/.test(what) ? "an" : "a"} ${what} without a name`;

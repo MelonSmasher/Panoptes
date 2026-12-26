@@ -135,11 +135,7 @@ func TestIntegrationLastKnownUpgradePreservesStaleVulns(t *testing.T) {
 	if _, err := provider.Up(t.Context()); err != nil {
 		t.Fatalf("Up migrations: %v", err)
 	}
-	app, err := db.Open(t.Context(), db.Config{URL: d.AppURL})
-	if err != nil {
-		t.Fatalf("open app pool: %v", err)
-	}
-	t.Cleanup(app.Close)
+	app := d.Vulndata(t) // and not AppURL: the engine files CVEs under products, which only this login may
 
 	// Drain vuln_queue WITHOUT calling Renew or changing match.Rules.
 	eng := NewEngine(app, Config{Now: func() time.Time { return now }}, slog.New(slog.DiscardHandler))

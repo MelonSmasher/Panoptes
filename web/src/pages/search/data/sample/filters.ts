@@ -68,7 +68,7 @@ export const filters: SampleFilter[] = [
   filter("device", "visitor", "bool", "true", "Whether the device has only been seen in networks for visitors, which searches leave out otherwise", one),
   filter("device", "new", "bool", "true", "Whether the device arrived in the last 24 hours", { single: true, facet: false }),
   filter("device", "arrived", "time", "<7d", "When the device arrived, after its network was first looked at: a date, or an age", one),
-  filter("device", "wifi", "keyword", "Guests", "The Wi-Fi the device is on, by its own sign-in or by its VLAN"),
+  filter("device", "wifi", "keyword", "Guests", "The Wi-Fi the device is on, by its own sign-in, its access point or its VLAN"),
   filter("device", "person", "words", "sam", "Words in the account, the full name or the name of whoever has the device or mainly uses it"),
   filter("device", "department", "words", "Library", "Words in the department of whoever has the device or mainly uses it", one),
   filter("device", "person.id", "keyword", "S-1-5-21-1000-1000-1000-1107", "Whoever has the device or mainly uses it, by the permanent ID of their account or by a whole name that somebody typed", one),

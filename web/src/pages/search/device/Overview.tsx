@@ -1,6 +1,6 @@
 import { useLeases, type Lease } from "../../../api/dhcpLeases";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Face, frontOf } from "../../../parts/Face";
 import { called, capital, counted, list as listed } from "../../../parts/words";
@@ -47,6 +47,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
               {here.length > 0 && <Plugged locations={here} own={device.ownWifi} />}
             </>
           )}
+          {device.wifiNames && device.wifiNames.length > 0 && <ItsWifi names={device.wifiNames} more={device.moreWifiNames} />}
           {device.accessPoint && <ConnectedInShort id={device.id} />}
           {/* That nobody reads it any more comes before what was read. */}
           <Readings device={device} trouble={snmp.first} />
@@ -85,6 +86,24 @@ function OnWifi({ own, place }: { own: OwnWifi; place?: Location }) {
           </>
         )}
         <SignedIn own={own} place={place} />
+      </p>
+    </section>
+  );
+}
+
+/** What an access point says its Wi-Fi is called. */
+function ItsWifi({ names, more }: { names: string[]; more?: boolean }) {
+  return (
+    <section aria-labelledby="its-wifi">
+      <h2 id="its-wifi">Its Wi-Fi</h2>
+      <p className="overview__at">
+        {more && "At least "}
+        {names.map((name, i) => (
+          <Fragment key={name}>
+            {i > 0 && ", "}
+            <Pivot filter="wifi" value={name} />
+          </Fragment>
+        ))}
       </p>
     </section>
   );

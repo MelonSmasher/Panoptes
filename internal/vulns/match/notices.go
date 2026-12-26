@@ -3,6 +3,7 @@ package match
 import (
 	_ "embed"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -90,6 +91,20 @@ func parseNotices(list string) (map[string][]Notice, error) {
 	return m, nil
 }
 
+// Noticed returns the products that the notices about a CVE are for. Some CVEs name none anywhere else, so without this, nobody would
+// think of comparing them.
+func Noticed(cve string) (list []cpe.Product) {
+	for _, n := range notices[cve] {
+		if want, err := cpe.Parse(n.criterion.Criteria); err == nil && !slices.Contains(list, want.Key()) {
+			list = append(list, want.Key())
+		}
+	}
+	return list
+}
+
+// WithNotices returns every CVE that somebody has read a notice about.
+func WithNotices() []string { return slices.Sorted(maps.Keys(notices)) }
+
 // Swapped returns the CVEs of which the NVD had the repaired versions as the affected ones when somebody read the notice.
 func Swapped() (cves []string) {
 	for cve, list := range notices {
@@ -149,7 +164,12 @@ func (s Software) Consider(cve string, nvd, vendor []Configuration) (Match, bool
 			}
 			return m, ok
 		case n.says == "some":
-			// It's about some of the devices with this version. Which others it can't be about, the NVD may know.
+			// It's about some of the devices with this version. Which others it can't be about, the NVD may know. If neither it nor
+			// the record says anything about this software, the notice is all there is.
+			if len(About(have.String(), nvd))+len(About(have.String(), vendor)) == 0 {
+				caveats = append(caveats, Conditional)
+				break
+			}
 			m, ok := s.Weigh(nvd, vendor)
 			if ok && m.Confidence == Likely {
 				m.Source, m.Confidence, m.Caveats = Vendor, Possible, append(slices.Clone(m.Caveats), Conditional)

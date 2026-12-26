@@ -19,14 +19,13 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
-// checkSilentGear runs independently of reading new gear. The setting is
-// opt-in until returns have also been deployed.
+// checkSilentGear runs independently of reading new gear.
 func (s *Server) checkSilentGear(ctx context.Context) {
 	if s.cfg.Configs == nil {
 		return
 	}
 	for ctx.Err() == nil {
-		if err := s.retireGear(ctx); err != nil && ctx.Err() == nil {
+		if err := errors.Join(s.retireGear(ctx), s.checkReturns(ctx)); err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "couldn't check which network gear is gone", "error", err)
 		}
 		select {
@@ -54,7 +53,7 @@ func (s *Server) retireGear(ctx context.Context) error {
 		if preview.Doubt || !preview.Now.Equal(preview.Cutoff) || s.now().Sub(preview.Now).Abs() > clockTolerance {
 			continue
 		}
-		ids, err := silence.Changes(ctx, s.pool, org, preview.Now)
+		ids, err := silence.Changes(ctx, s.pool, org, preview.Now, infrastructureService{s}.stuck(org, preview.Now))
 		if err != nil {
 			problems = append(problems, err)
 			continue
@@ -93,12 +92,15 @@ func (s *Server) retireGear(ctx context.Context) error {
 	return errors.Join(problems...)
 }
 
+// toldFor is for how long people know that a switch went out of service. If it does so once more until then, there's no second message.
+const toldFor = 30 * 24 * time.Hour
+
 var errCheckStale = errors.New("checking silent switches took too long")
 
 // retire holds both advisory locks. Make the decision once before changing
 // any assignment, including those of other members of the same outage.
 func (t *tender) retire(ctx context.Context, only []string) error {
-	gone, questions, err := silence.FinalChecks(ctx, t.tx, t.org, t.at, only)
+	gone, questions, err := silence.FinalChecks(ctx, t.tx, t.org, t.at, only, t.stuck(t.org, t.at))
 	if err != nil {
 		return err
 	}
@@ -133,7 +135,17 @@ func (t *tender) retire(ctx context.Context, only []string) error {
 		eyes = append(eyes, d.Eye)
 		bySite[d.Site] = append(bySite[d.Site], d)
 	}
-	tag, err := t.tx.Exec(ctx, `UPDATE infrastructure_devices d SET out_of_service_at=$2,retired_after=v.days,displaced_at=NULL,other_at=NULL
+	if err := t.keepLastReport(ctx, devices); err != nil {
+		return err
+	}
+	rows, _ := t.tx.Query(ctx, `SELECT DISTINCT object_id FROM audit_log WHERE org_id=$1 AND at>$2 AND actor_kind='nobody' AND action='switch.out_of_service' AND object_kind='switch' AND object_id=ANY($3)`, t.org, t.at.Add(-toldFor), devices)
+	lately, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("looking what went out of service lately: %w", err)
+	}
+	// displaced_at stays, as with a stop by a person: the address of that one is somebody else's by now, and what's known about it says
+	// nothing about this one, also if somebody deletes it.
+	tag, err := t.tx.Exec(ctx, `UPDATE infrastructure_devices d SET out_of_service_at=$2,retired_after=v.days,other_at=NULL,way_back=true,way_back_since=$2,unheard_since=NULL
 		FROM unnest($3::text[],$4::int[]) v(id,days)
 		WHERE d.org_id=$1 AND d.infrastructure_device_id=v.id AND d.out_of_service_at IS NULL`, t.org, t.at, devices, days)
 	if err != nil {
@@ -152,7 +164,11 @@ func (t *tender) retire(ctx context.Context, only []string) error {
 	}
 	var events []*eventsv1.Event
 	for _, site := range slices.Sorted(maps.Keys(bySite)) {
-		list := bySite[site]
+		// Whoever has heard of one lately knows it. It can have been back only because it had no way back.
+		list := slices.DeleteFunc(bySite[site], func(d silence.Gone) bool { return slices.Contains(lately, d.ID) })
+		if len(list) == 0 {
+			continue
+		}
 		fewest := list[0].Days
 		for _, d := range list[1:] {
 			fewest = min(fewest, d.Days)
@@ -172,6 +188,8 @@ func (t *tender) retire(ctx context.Context, only []string) error {
 func retirementWarning(why string) string {
 	var reason string
 	switch why {
+	case silence.NoWayBack:
+		return "It shows no sign any more, and stays in the list because Panoptes couldn't bring it back by itself."
 	case silence.FellSilentTogether:
 		reason = "several devices stopped answering together"
 	case silence.NobodyNearby:

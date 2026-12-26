@@ -98,12 +98,18 @@ func (s *Server) TendGear(ctx context.Context) error {
 	var problems []error
 	for _, org := range orgs {
 		changed := false
-		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		gone, err := infrastructureService{s}.goneFrom(ctx, s.pool, org)
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			changed = false
 			t, err := infrastructureService{s}.newTender(ctx, tx, org)
 			if err != nil {
 				return err
 			}
+			t.round.gone, t.round.hasGone = gone, true
 			if !s.cfg.ReadsGear {
 				return t.endAll(ctx)
 			}
@@ -133,6 +139,8 @@ type tender struct {
 	ended string
 	// round is what's read once for all networks.
 	round *gearRound
+	// back is what has come back into service by itself.
+	back []returnedGear
 	// devices are all that are known since keepParts, and index finds among them. Nothing changes them after that but tries. See settle.
 	devices []knownGear
 	index   *hardware.Index
@@ -148,7 +156,7 @@ func (s infrastructureService) newTender(ctx context.Context, tx pgx.Tx, org str
 	if err := lockSwitches(ctx, tx, org); err != nil {
 		return nil, err
 	}
-	return &tender{infrastructureService: s, tx: tx, org: org, at: s.now(), eyes: map[string]bool{}, round: &gearRound{}}, nil
+	return &tender{infrastructureService: s, tx: tx, org: org, at: s.now(), eyes: map[string]bool{}, round: &gearRound{tending: true}}, nil
 }
 
 // endAll ends every try, and takes the logins for them from the eyes.
@@ -193,7 +201,7 @@ func (t *tender) tend(ctx context.Context) error {
 		first bool
 	}{
 		{goingOn, t.goOn, false}, {"making networks for gear that was set up by hand", t.makeNetworks, true}, {"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
-		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false},
+		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false}, {"telling people what's back", t.tellBack, false},
 	} {
 		if after && slices.Contains([]string{goingOn, "making networks for gear that was set up by hand", "starting tries", "reading gear over SNMPv2c by itself"}, step.what) {
 			continue // in an hour, then
@@ -238,7 +246,7 @@ func (t *tender) alone(ctx context.Context, what, about string, do func(context.
 
 // worked is alone, and says whether it has.
 func (t *tender) worked(ctx context.Context, what, about string, do func(context.Context) error) (bool, error) {
-	outer, eyes, asked := t.tx, maps.Clone(t.eyes), len(t.asked)
+	outer, eyes, asked, back := t.tx, maps.Clone(t.eyes), len(t.asked), len(t.back)
 	err := pgx.BeginFunc(ctx, outer, func(tx pgx.Tx) error {
 		t.tx = tx
 		return do(ctx)
@@ -250,7 +258,7 @@ func (t *tender) worked(ctx context.Context, what, about string, do func(context
 	if ctx.Err() != nil || outer.Conn().IsClosed() {
 		return false, err
 	}
-	t.eyes, t.asked = eyes, t.asked[:min(asked, len(t.asked))]
+	t.eyes, t.asked, t.back = eyes, t.asked[:min(asked, len(t.asked))], t.back[:min(back, len(t.back))]
 	t.log.ErrorContext(ctx, "something about gear in a management network went wrong, and is left out this time", "what", what, "about", about, "error", err)
 	return false, nil
 }
@@ -287,7 +295,7 @@ func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 				AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = y.eye_id AND k.revoked_at IS NULL AND k.approved)
 				-- Nobody has said for a network that was made by itself which eyes get which login. So it's one that has this one there already.
 				AND (NOT m.by_itself OR y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id)
-					OR EXISTS (SELECT 1 `+mayuse.ReaderOfGear+` AND d.poller_eye_id = y.eye_id AND s.login_id = (SELECT i.login_id FROM infrastructure_snmp i WHERE i.org_id = $1 AND i.infrastructure_device_id = o.infrastructure_device_id)))
+					OR EXISTS (SELECT 1 `+mayuse.ReaderOfGear("$1")+` AND d.poller_eye_id = y.eye_id AND s.login_id = (SELECT i.login_id FROM infrastructure_snmp i WHERE i.org_id = $1 AND i.infrastructure_device_id = o.infrastructure_device_id)))
 			ORDER BY y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id) DESC NULLS LAST,
 				-- Whoever pressed for SNMPv2c where an eye checks who has the address hasn't agreed to one that can't. Such a login isn't
 				-- sent until somebody presses again: see pressed_attached.
@@ -489,8 +497,15 @@ type answeredTry struct {
 	engine []byte
 }
 
+// comesBack says that a network has found it, and that Panoptes took it out of service itself. It finds its way back without a person.
+func (k *knownGear) comesBack() bool {
+	return k.byNetwork && k.retired != nil && k.split.IsZero() && k.splitInto == ""
+}
+
 // knownGear is a device that's read, or was.
 type knownGear struct {
+	// retired is since when it's out of service, if Panoptes took it out itself.
+	retired   *time.Time
 	name, eye string
 	byNetwork bool
 	// away says that nobody reads it at its address for now, because other hardware has signed there, or it isn't clear
@@ -723,6 +738,17 @@ func (t *tender) settle(ctx context.Context, n *gearNetwork, list []*find) error
 			}
 			continue
 		}
+		// Nothing about gear that Panoptes took out of service itself changes while it's out, and it has to come back without a person. So it's
+		// asked again once a day. People have heard of it already.
+		if k := byID[who]; k != nil && k.comesBack() && (where == hardware.OutOfService || where == hardware.Doubtful) {
+			if u.may && u.ended != nil && (future(*u.ended, n.now) || n.trusted.Sub(*u.ended) >= askPeopleAfter) {
+				if err := t.exec(ctx, "asking again what looks like gear that's out of service", `UPDATE gear_tries SET state = 'dropped', ended_at = $3, judged_as = $4, why = $5 WHERE org_id = $1 AND try_id = $2 AND state = 'unclear'`,
+					a.id, t.at, strings.TrimSpace(where.String()+" "+who), "it looked like gear that Panoptes took out of service, so it's asked again"); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		// What somebody has set by hand doesn't move by itself, however clear that is. See place.
 		clear := where == hardware.New || where == hardware.AlsoAt || where == hardware.Moved && byID[who].byNetwork
 		if judged := strings.TrimSpace(where.String() + " " + who); clear && u.may && !slices.Contains(u.inVain, judged) {
@@ -913,7 +939,7 @@ func portTexts(macs []identity.MAC) []string {
 // known are all devices that are read, or were, as they were at their last reading.
 func (t *tender) known(ctx context.Context) ([]knownGear, error) {
 	// An eye that couldn't get there, or whose host has no guard, hasn't tried: that's a gap, and not silence.
-	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), d.by_network, coalesce(d.same_as, ''), d.address, d.out_of_service_at IS NOT NULL, d.displaced_at IS NOT NULL, d.displaced_at IS NOT NULL AND d.other_at IS NOT NULL, d.hand_over_at, d.address_space_id,
+	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), d.by_network, coalesce(d.same_as, ''), d.address, d.out_of_service_at IS NOT NULL, CASE WHEN d.retired_after IS NOT NULL AND `+mayuse.NobodyDeleted("d")+` THEN d.out_of_service_at END, d.displaced_at IS NOT NULL, d.displaced_at IS NOT NULL AND d.other_at IS NOT NULL, d.hand_over_at, d.address_space_id,
 			coalesce(h.serial_numbers, '{}'), coalesce(h.port_macs, '{}'), h.engine_id, coalesce(h.engine_boots, 0), coalesce(h.engine_started_at, 'epoch'), coalesce((`+mayuse.VersionInUse("s")+`) = 'v3', false) AND h.engine_id IS NOT NULL,
 			coalesce(st.answered_at, 'epoch'),
 			ARRAY(SELECT a.ip FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = d.infrastructure_device_id AND a.address_space_id = d.address_space_id),
@@ -946,7 +972,7 @@ func (t *tender) known(ctx context.Context) ([]knownGear, error) {
 		var split *time.Time
 		var part hardware.Facts
 		var partMACs []net.HardwareAddr
-		if err := row.Scan(&k.ID, &k.name, &k.eye, &k.byNetwork, &k.partOf, &k.At, &k.Out, &k.away, &k.Displaced, &k.handOver, &k.Space, &k.Serials, &macs, &engine, &boots, &k.Started, &k.Signed, &k.Read, &k.Own, &k.Failed, &k.Refused, &k.Replaced, &k.Silent, &split, &part.Serials, &partMACs, &k.splitInto); err != nil {
+		if err := row.Scan(&k.ID, &k.name, &k.eye, &k.byNetwork, &k.partOf, &k.At, &k.Out, &k.retired, &k.away, &k.Displaced, &k.handOver, &k.Space, &k.Serials, &macs, &engine, &boots, &k.Started, &k.Signed, &k.Read, &k.Own, &k.Failed, &k.Refused, &k.Replaced, &k.Silent, &split, &part.Serials, &partMACs, &k.splitInto); err != nil {
 			return k, err
 		}
 		k.At, k.Engine, k.Boots, k.Ports = k.At.Unmap(), string(engine), uint32(boots), macsOf(macs) //nolint:gosec // it came from there
@@ -1063,6 +1089,9 @@ func (t *tender) place(ctx context.Context, a answeredTry, devices []knownGear) 
 		}
 		t.ask(gearQuestion{cause: causeUnclear, network: a.network, address: a.At.String(), name: a.name, about: a.At.String(), why: why, help: "look at it in the list of network gear"})
 		return t.finish(ctx, a.id, a.eye, "unclear", why, who)
+	}
+	if is != nil && is.comesBack() && (where == hardware.OutOfService || where == hardware.Doubtful) {
+		return t.answersAgain(ctx, a, is, where, why)
 	}
 	switch where {
 	case hardware.Waiting:
@@ -1188,6 +1217,9 @@ func (t *tender) admit(ctx context.Context, a answeredTry) error {
 			return err
 		}
 	}
+	if err := t.tookTurn(ctx, d.id, a); err != nil {
+		return err
+	}
 	if err := t.logged(ctx, logged{"switch.read_by_itself", d.id, d.name, map[string]any{"address": a.At.String()}}); err != nil {
 		return err
 	}
@@ -1243,6 +1275,11 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 	if err != nil {
 		return t.noKey(err)
 	}
+	if k.retired != nil {
+		if err := t.returning(ctx, k.ID, a.At.String(), a.site); err != nil {
+			return err
+		}
+	}
 	if k.eye != "" {
 		t.eyes[k.eye] = true
 	}
@@ -1276,10 +1313,16 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 		WHERE h.org_id = $1 AND h.infrastructure_device_id = $2 AND h.first_at = (SELECT max(first_at) FROM infrastructure_hardware WHERE org_id = $1 AND infrastructure_device_id = $2)`, k.ID, a.engine, int64(a.Boots), a.Started, append([]string{}, a.Serials...), portTexts(a.Ports), a.last); err != nil {
 		return err
 	}
+	if err := t.tookTurn(ctx, k.ID, a); err != nil {
+		return err
+	}
 	if k.At != a.At || k.Space != a.Space {
 		// Whatever comes to its old address, and what were other addresses of it, is something to look at again.
 		if err := t.exec(ctx, "forgetting where a device was", `DELETE FROM gear_tries WHERE org_id = $1 AND looks_like = $2 AND state IN ('done', 'joined')`, k.ID); err != nil {
 			return err
+		}
+		if k.retired != nil {
+			return t.finish(ctx, a.id, a.eye, "done", "", k.ID)
 		}
 		t.ask(gearQuestion{cause: causeMoved, network: a.network, address: a.At.String(), name: k.name, about: k.ID + " " + t.at.Format(time.RFC3339),
 			why: "it was read at " + k.At.String() + " until now, and nothing of it answers there any more", help: "if nobody has moved it, look at what's at both addresses"})

@@ -184,6 +184,16 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
+// lookPatiently asks the bus whether a lane has a job, trying again for a minute if the bus doesn't answer in time.
+func lookPatiently(ctx context.Context, r *runner, inbox **nats.Subscription, space string) (*nats.Msg, error) {
+	for deadline := time.Now().Add(time.Minute); ; {
+		msg, err := r.look(ctx, inbox, space)
+		if !errors.Is(err, errNoAnswer) || ctx.Err() != nil || time.Now().After(deadline) {
+			return msg, err
+		}
+	}
+}
+
 // waiting returns how many jobs are on the bus, whether someone is working on them or not.
 func (p *plant) waiting(t *testing.T) uint64 {
 	t.Helper()
@@ -731,7 +741,7 @@ func TestAWorkerWithSites(t *testing.T) {
 		t.Fatal(err)
 	}
 	// One that has arrived just before that is given back.
-	got, err := r.look(t.Context(), new(*nats.Subscription), harbor)
+	got, err := lookPatiently(t.Context(), r, new(*nats.Subscription), harbor)
 	if err != nil || got == nil {
 		t.Fatalf("the job didn't come: %v, %v", got, err)
 	}
@@ -766,7 +776,13 @@ func TestAWorkerMayOnlyReadItsSites(t *testing.T) {
 	}
 	r.fetch = time.Second
 	for l, may := range map[string]bool{"home": true, harbor: true, mill: false} {
-		if _, err := r.look(t.Context(), new(*nats.Subscription), l); (err == nil) != may {
+		var err error
+		if may {
+			_, err = lookPatiently(t.Context(), r, new(*nats.Subscription), l)
+		} else {
+			_, err = r.look(t.Context(), new(*nats.Subscription), l)
+		}
+		if (err == nil) != may {
 			t.Errorf("asking for jobs of %s: %v, and it may: %v", l, err, may)
 		}
 	}
@@ -931,7 +947,7 @@ func TestOneSubscriptionForEachOfManyLanes(t *testing.T) {
 			if wait {
 				_, err = r.next(t.Context(), &sub, "home")
 			} else {
-				_, err = r.look(t.Context(), &inbox, "home")
+				_, err = lookPatiently(t.Context(), r, &inbox, "home")
 			}
 			if err != nil {
 				t.Fatal(err)

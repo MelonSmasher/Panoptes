@@ -193,9 +193,13 @@ func (s deviceService) ListConnected(ctx context.Context, req *connect.Request[a
 	if err != nil {
 		return nil, err
 	}
+	var itself apWifi
+	if err := s.pool.QueryRow(ctx, ownNames, orgID, id).Scan(new(bool), &itself.names, &itself.complete); err != nil {
+		return nil, fmt.Errorf("reading what an access point says its Wi-Fi is called: %w", err)
+	}
 	for _, c := range all {
-		called := wifi[vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()}]
-		c.WifiNames, c.LearnedWifiNames = called.said, called.learned
+		called := wifi[vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()}].only(itself)
+		c.WifiNames, c.LearnedWifiNames, c.TaughtWifiNames = called.said, called.learned, called.taught
 	}
 	for _, c := range resp.GetLately() {
 		if c.GetNowOn() != nil {

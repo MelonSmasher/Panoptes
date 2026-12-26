@@ -308,7 +308,7 @@ func (u *superuser) fill() (left map[string]error) {
 		"alert_deliveries.state": "failed", "alert_deliveries.finished_at": "2026-12-22 11:30:00+00", "unsettled_addresses.ip": "10.0.0.200", "device_edits.fields": "{name}", "device_older_days.days": "{2026-10-01}", "infrastructure_dismissals.keys": "{x}",
 		"eye_pauses.paused_until": "2026-12-22 11:30:00+00", "eye_watches.address_space_id": "lan", "eye_watches.cidr": "10.0.0.0/24", "snapshot_chunks.chunk_index": "0",
 		"sign_on_trips.return_to": "/", "mac_conventions.prefix": "02:00:5e:20", "wifi_names.vlan": "30", "port_states.link_basis": "start", "bus_suspensions.worker_id": "", "bus_suspensions.until": "2026-12-22 13:00:00+00", "watch_posts.cidr": "10.0.0.0/24", "watch_posts.address_space_id": "lan", "worker_tokens.expires_at": "2036-12-22 11:00:00+00", "enrichment_runs.worker_id": "",
-		"address_signs.listed_on": "2026-12-21", "deleted_gear.macs": "{00:00:5e:00:53:99}",
+		"address_signs.listed_on": "2026-12-21", "deleted_gear.macs": "{00:00:5e:00:53:99}", "gear_daily.said": "other",
 		"device_whose.ownership": "company", "device_whose.use": "main", "device_whose_choices.fact": "person", "device_whose_choices.set_aside": "false", "device_whose_choices.set_aside_at": "", "device_whose.policies": "[]", "signin_accounts.person": "true", "signin_taken.taken_at": "2026-12-22 11:00:00+00", "signin_taken.skipped_at": "2026-12-22 11:00:00+00",
 		// Both tables describe the same IPv4 address as the live service.
 		"device_last_scans.family": "4", "device_last_services.family": "4",

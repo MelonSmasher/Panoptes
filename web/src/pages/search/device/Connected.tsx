@@ -120,7 +120,7 @@ function HowKnown({ data }: { data: Connected }) {
   const ports = data.places.filter((p) => !p.own);
   const others = [...new Map(ports.flatMap((p) => p.others).map((o) => [o.id, o])).values()];
   const [read] = readTimes(data);
-  const wifi = byWifi(data.now.flatMap(({ vlan, wifiNames = [], learnedWifiNames = [] }) => (vlan === undefined ? [] : [...learnedWifiNames, ...wifiNames].map((name): [string, number] => [name, vlan]))));
+  const wifi = byWifi(data.now.flatMap(({ vlan, wifiNames = [], learnedWifiNames = [], taughtWifiNames = [] }) => (vlan === undefined ? [] : [...learnedWifiNames, ...taughtWifiNames, ...wifiNames].map((name): [string, number] => [name, vlan]))));
   return (
     <p className="network__aside">
       {own.length > 0 && "The access point has them in its own table"}

@@ -10,6 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/melonsmasher/panoptes/internal/db"
 )
 
 // plan is which eye collects where in an organization: what has to be true of all ranges
@@ -39,7 +41,7 @@ type planRange struct {
 	rate           int           // its own limit. 0: none
 }
 
-func loadPlan(ctx context.Context, tx pgx.Tx, orgID string) (*plan, error) {
+func loadPlan(ctx context.Context, tx db.Querier, orgID string) (*plan, error) {
 	p := &plan{eyes: map[string]planEye{}}
 	rows, err := tx.Query(ctx, `SELECT eye_id, name, routed_address_space_id, routed_packets_per_second FROM eyes WHERE org_id = $1`, orgID)
 	if err != nil {

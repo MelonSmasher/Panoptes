@@ -24,7 +24,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 30
+const projection = 31
 
 // largest is as much as the index has room for in a number. With more in any of them, OpenSearch would refuse the whole document, and nobody
 // would find the device any more. TestNumbersFitIntoTheIndex has all of them.
@@ -121,7 +121,7 @@ type Document struct {
 	ArrivedAt time.Time `json:"arrived_at,omitzero"`
 
 	// WiFi is what the Wi-Fi is called that it's on: by its own sign-in, or else by the VLANs that it's in behind an access
-	// point. One VLAN can have several, and then it's on one of them.
+	// point, or by what that says itself. One VLAN can have several, and then it's on one of them.
 	WiFi []string `json:"wifi,omitempty"`
 
 	DHCP *DHCP `json:"dhcp,omitempty"`
@@ -249,7 +249,7 @@ type Location struct {
 	// plugged in there itself, but connected through something else.
 	Port  *PortRuns `json:"port,omitempty"`
 	Since time.Time `json:"since,omitzero"`
-	// WiFi is what the Wi-Fi of the VLAN is called, if there's an access point on the port. The document has it for the device
+	// WiFi is what the Wi-Fi there is called, if there's an access point on the port. The document has it for the device
 	// as a whole.
 	WiFi []string `json:"-"`
 }

@@ -249,3 +249,65 @@ func TestIntegrationNamesOfWiFi(t *testing.T) {
 		t.Errorf("somebody who may only see the LAN gets %+v, %v", some, err)
 	}
 }
+
+// An access point that's read says what its Wi-Fi is called. That counts for whoever is on a radio with one name, and behind it if it has only
+// one. Of a VLAN's names, only those count that it has, unless it can have others.
+func TestIntegrationNamesFromAccessPoints(t *testing.T) {
+	t.Parallel()
+	pool := inventory(t)
+	const org = "acme"
+	for i, id := range []string{"core", "single", "several", "partial", "nowhere"} {
+		device(t, pool, org, id+"-dev", "infrastructure", "active")
+		exec(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES ($1, $2, $2, ('192.0.2.' || $3::integer)::inet, 'hq', 'lan', $2 || '-dev')`, org, id, i+1)
+		exec(t, pool, `INSERT INTO infrastructure_state (org_id, infrastructure_device_id, system_name, answered_at) VALUES ($1, $2, $2, $3)`, org, id, noon)
+		if id != "core" {
+			exec(t, pool, `INSERT INTO device_types (org_id, device_id, type, confidence, rule, reasons, rules_version, decided_at) VALUES ($1, $2 || '-dev', 'WAP', 0.9, 'x', '[]', 1, $3)`, org, id, noon)
+			exec(t, pool, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current, remote_device_id)
+				VALUES ($1, 'core', 'to-' || $2, 'lldp', $2, 'eth0', $2, '{wlan_access_point}', $3, $3, true, $2)`, org, id, noon)
+		}
+	}
+	exec(t, pool, `INSERT INTO infrastructure_wifi (org_id, infrastructure_device_id, name, port, more, since, read_at) VALUES
+		($1, 'single', 'Home', 'wlan0', false, $2, $2), ($1, 'single', 'Home', 'wlan1', false, $2, $2), ($1, 'several', 'Home', 'wlan0', false, $2, $2), ($1, 'several', 'Guests', 'wlan1', false, $2, $2),
+		($1, 'several', 'Home', 'wlan2', false, $2, $2), ($1, 'partial', 'Corp', 'wlan0', true, $2, $2), ($1, 'nowhere', 'Home', '', false, $2, $2)`, org, noon)
+	// It doesn't say which interface has the name. Its radio says that it's Ethernet, like most.
+	exec(t, pool, `INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical) VALUES ($1, 'nowhere', 'eth0', 1, 6, true), ($1, 'nowhere', 'ath0', 2, 6, true), ($1, 'nowhere', 'attic', 3, 71, false)`, org)
+	exec(t, pool, `INSERT INTO wifi_learned (org_id, site_id, vlan, name, signed, taught) VALUES ($1, 'hq', 30, 'Staff', true, false), ($1, 'hq', 50, 'Guests', false, true), ($1, 'hq', 50, 'Lab', true, false)`, org)
+	// Another access point is connected to this radio.
+	exec(t, pool, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current)
+		VALUES ($1, 'several', 'wlan2', 'lldp', 'mesh', 'eth0', 'ap-mesh', '{wlan_access_point}', $2, $2, true)`, org, noon)
+	want := map[string][]string{}
+	var keys []Key
+	at := func(id, on, port string, vlan int, names ...string) {
+		mac := fmt.Sprintf("00:00:5e:00:53:%02x", len(keys)+1)
+		device(t, pool, org, id, "mac", "active")
+		exec(t, pool, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ($1, $2::text::macaddr, $3)`, org, mac, id)
+		exec(t, pool, `INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ($1, $2::text::macaddr, $3, $4, $4 || '-dev', $5, $6, $6, true)`, org, mac, vlan, on, port, noon)
+		want[id], keys = names, append(keys, Key{org, id})
+	}
+	at("behind-one-with-one-name", "core", "to-single", 0, "Home")
+	at("in-a-VLAN-whose-name-it-doesnt-have", "core", "to-single", 30, "Home")
+	at("in-a-VLAN-with-one-that-it-has", "core", "to-several", 50, "Guests")
+	at("behind-one-that-can-have-others", "core", "to-partial", 40)
+	at("and-in-a-VLAN-with-a-name", "core", "to-partial", 30, "Staff")
+	at("on-a-radio-that-can-have-others", "partial", "wlan0", 40)
+	at("on-a-radio-with-another-access-point", "several", "wlan2", 40)
+	at("behind-one-with-two", "core", "to-several", 40)
+	at("on-a-radio", "several", "wlan1", 30, "Guests")
+	at("on-a-port-that-is-no-radio", "several", "eth1", 40)
+	at("on-a-cable", "core", "desk", 30)
+	at("behind-one-that-doesnt-say-where", "core", "to-nowhere", 40, "Home")
+	at("on-its-radio", "nowhere", "ath0", 40, "Home")
+	at("on-its-other-one", "nowhere", "attic", 40, "Home")
+	at("on-its-cable", "nowhere", "eth0", 40)
+	devices, err := NewPostgres(dbtest.AppOf(pool)).Devices(t.Context(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, d := range devices {
+		got[d.DeviceID] = Project(d).WiFi
+	}
+	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
+	}
+}

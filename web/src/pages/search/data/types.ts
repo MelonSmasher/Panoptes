@@ -614,6 +614,10 @@ export interface Device {
   polled: boolean;
   /** It's an access point, so connected() has who's connected through it. */
   accessPoint?: boolean;
+  /** What it says its Wi-Fi is called, if it's an access point that's read. */
+  wifiNames?: string[];
+  /** It can have others that it hasn't said. */
+  moreWifiNames?: boolean;
   /** Not set if no sign-in server has ever reported one. */
   ownWifi?: OwnWifi;
   /** Since when it's a visitor: it has only been seen in networks for visitors. */

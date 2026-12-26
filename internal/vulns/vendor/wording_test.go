@@ -81,7 +81,8 @@ func TestWordings(t *testing.T) {
 			`{"vendor":"Dell","product":"PowerProtect Data Domain","defaultStatus":"unaffected","versions":[{"status":"affected","version":"0","lessThanOrEqual":"8.8.0.0 or later","versionType":"semver"}]}`, "", "8.7.0.0:no",
 		},
 		"CVE-2025-53591, builds of QNAP": {
-			`{"vendor":"QNAP Systems Inc.","product":"QTS","defaultStatus":"unaffected","versions":[{"lessThan":"5.2.7.3256 build 20250913","status":"affected","version":"5.2.x","versionType":"custom"}]}`, "", "5.2.6:no",
+			`{"vendor":"QNAP Systems Inc.","product":"QTS","defaultStatus":"unaffected","versions":[{"lessThan":"5.2.7.3256 build 20250913","status":"affected","version":"5.2.x","versionType":"custom"}]}`,
+			"[5.2..5.2.7.3256) closed", "5.1.9.2954:no 5.2.6:likely 5.2.7:possible 5.2.7.3255:likely 5.2.7.3256:no 5.3.0.3192:no",
 		},
 		"before a branch, or before its end": {
 			`{"vendor":"PHP Group","product":"PHP","defaultStatus":"unaffected","versions":[{"version":"0","lessThan":"8.x","status":"affected"}]}`, "", "7.4.1:no",

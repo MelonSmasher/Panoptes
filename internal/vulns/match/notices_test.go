@@ -148,8 +148,8 @@ func TestWhatNoticesPutRight(t *testing.T) {
 		{"CVE-2024-33615", powerpanel, "4.10.0", nil, says(true, upTo(powerpanel, "", "4.9.0", "")), no, likely, "CISA"}, // 4.10.1 is the first repair
 		{"CVE-2024-33615", powerpanel, "4.10.1", nil, says(true, upTo(powerpanel, "", "4.9.0", "")), no, no, ""},
 		// the repaired version, without the day that it was built
-		{"CVE-2023-39302", qts, "5.1.2.2533", says(false, just(qts, "5.1.2.2533", "build_20230926"), just(qts, "5.1.3.2578", "-")), nil, unsure, unsure, ""},
-		{"CVE-2023-39302", qts, "5.1.3.2578", says(false, just(qts, "5.1.2.2533", "build_20230926"), just(qts, "5.1.3.2578", "-")), nil, likely, no, ""},
+		{"CVE-2023-39302", qts, "5.1.2.2533", says(false, just(qts, "5.1.2.2533", "build_20230926"), just(qts, "5.1.3.2578", "-")), nil, likely, likely, ""},
+		{"CVE-2023-39302", qts, "5.1.3.2578", says(false, just(qts, "5.1.2.2533", "build_20230926"), just(qts, "5.1.3.2578", "-")), nil, no, no, ""},
 		{"CVE-2023-39303", quts, "h5.1.3.2578", says(false, just(quts, "h5.1.3.2578", "-")), nil, likely, no, ""},
 	} {
 		name := "cpe:2.3:" + tt.product + ":" + tt.version + ":*:*:*:*:*:*:*"

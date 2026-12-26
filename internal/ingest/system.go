@@ -24,13 +24,16 @@ func (s *switches) takeSystem(ctx context.Context, p *polled, rows *envelopev1.S
 	if p.system.Description != was {
 		p.liar = false // it may know better with another version
 	}
+	if err := s.takeWiFi(ctx, p, rows, at); err != nil {
+		return err
+	}
 	return s.takeUnits(ctx, p, rows.GetUnits(), at)
 }
 
 // callsItselfElse reports whether a device that has said what it is before says something else now.
 func (p *polled) callsItselfElse(rows *envelopev1.SnmpSystemRows) bool {
 	is := systemOf(rows)
-	return !p.readAt["system_at"].IsZero() && (len(rows.GetUnits()) > 0 || is.Name != p.system.Name || is.Description != p.system.Description || is.ObjectID != p.system.ObjectID)
+	return !p.readAt["system_at"].IsZero() && (len(rows.GetUnits()) > 0 || rows.MoreWifiNames != nil || is.Name != p.system.Name || is.Description != p.system.Description || is.ObjectID != p.system.ObjectID)
 }
 
 // putOffSystem has what a device says it is wait for its interfaces. It can have been renamed, or be another one: whatever is read

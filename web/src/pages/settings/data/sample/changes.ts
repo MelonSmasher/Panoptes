@@ -27,7 +27,7 @@ const actions = [
   "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "switch.mac_approved", "switch.read_by_press", "switch.mac_removed", "management_network.asked", "management_network.added_by_itself", "management_network.left_alone", "management_network.looked_at_again", "range_offer.dismissed", "range_offer.restored", "suggestion.dismissed", "suggestion.restored", "snmp_login.created", "snmp_login.changed", "snmp_login.deleted", "snmp_login.put_together", "single_snmp_login.created", "single_snmp_login.changed", "single_snmp_login.deleted", "single_snmp.tested", "single_snmp.saved", "single_snmp.stopped", "management_network.added", "management_network.changed", "management_network.gear_chosen", "management_network.deleted",
   "worker.created", "worker.changed", "worker.site_by_itself", "worker.token_created", "worker.token_revoked", "worker.revoked",
   "visitor_network.marked", "visitor_network.changed", "visitor_network.unmarked",
-  "installation.whole_blocks_changed",
+  "installation.whole_blocks_changed", "gear.goes_out_by_itself",
 ];
 
 const is = (name: string, value: string): ChangeDetail => ({ name, kind: "is", value });

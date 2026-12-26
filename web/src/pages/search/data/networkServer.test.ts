@@ -24,6 +24,9 @@ test("where a device is plugged in", () => {
     onRadio: false,
     wifiNames: [],
     learnedWifiNames: [],
+    taughtWifiNames: [],
+    accessPointWifiNames: [],
+    moreAccessPointWifiNames: false,
     neighbors: [{ protocol: "lldp", name: "phone", description: "", capabilities: ["telephone"], port: "", mac: "", ips: [], device: port }],
   });
   expect(location(create(Device_LocationSchema, { port, speedBps: 100_000_000n, duplex: "half", portDescription: "Room 2.114" }))).toMatchObject({ bitsPerSecond: 1e8, duplex: "half", written: "Room 2.114" });
@@ -31,6 +34,7 @@ test("where a device is plugged in", () => {
   expect(location(phone).neighbors[0]!.med).toEqual({ itsOwn: true, phone: true, maker: "Example", model: "EX 411", hardware: "1", firmware: "5.9.0", software: "5.9.7", serial: "X-77", asset: "A-1" });
   const loft = create(Device_LocationSchema, { port, wifiNames: ["Guests"], behind: { device: { name: "ap-loft" }, accessPoint: true, notRead: true, otherAccessPoints: [{ id: "b", name: "ap-barn" }] } });
   expect(location(loft).wifiNames).toEqual(["Guests"]);
+  expect(location(create(Device_LocationSchema, { port, accessPointWifiNames: ["Guests", "Home"] })).accessPointWifiNames).toEqual(["Guests", "Home"]);
   expect(location(loft).behind).toEqual({ device: { id: "", name: "ap-loft" }, type: undefined, silent: false, accessPoint: true, notRead: true, others: [{ id: "b", name: "ap-barn" }] });
   const roamed = create(TimelineEntry_MovedSchema, { from: port, to: port, roamed: true, fromAccessPoint: { id: "a", name: "ap-1" }, toAccessPoint: { name: "ap-2" } });
   expect(move(roamed)).toMatchObject({ roamed: true, fromPoint: { id: "a", name: "ap-1" }, toPoint: { id: "", name: "ap-2" } });

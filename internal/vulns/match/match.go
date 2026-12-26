@@ -316,7 +316,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 22
+const Rules = 24
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -767,6 +767,11 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		if key.Canonical() == cups && macOS(c.EndIncluding+c.EndExcluding) {
 			add(OtherNumbers)
 		}
+		if ofQNAP(key) && onlyRelease(have, c.EndIncluding) {
+			like := key.Prefix(c.EndIncluding)
+			to = &like.To // up to and with 4.3.3, but nobody says up to which build
+			add(Unspecific)
+		}
 		some, all := span.Within(from, to, c.StartIncluding == "", c.EndIncluding == "")
 		if v, ok := deviceDSM(have); ok {
 			if a, b, ok := dsmWithin(v, c); ok {
@@ -805,6 +810,8 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		if !sameEXOS(have, want) {
 			return false, nil
 		}
+	case ofQNAP(key) && want.Update == cpe.Any && onlyRelease(have, want.Version):
+		add(Unspecific)
 	default:
 		if v, ok := deviceDSM(have); ok && !wildcard(want) {
 			if some, all, ok := sameDSM(v, want); ok {

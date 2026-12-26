@@ -208,6 +208,8 @@ type Server struct {
 	lookups, scripts *limiter
 	// scriptTries are keys for scripts that don't work, by client.
 	scriptTries *limiter
+	// netAsked is when it was last looked whether what's out of service has a way back, by organization.
+	netAsked sync.Map
 	// programs are the calls for people's own programs, and openAPI is the file about them.
 	programs []programCall
 	openAPI  []byte

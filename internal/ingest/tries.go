@@ -27,12 +27,19 @@ import (
 
 // tryRow is a first look that an eye takes now.
 type tryRow struct {
-	ID, Eye string
-	Engine  []byte
+	ID, Eye         string
+	Engine          []byte
+	Daily           bool
+	LastVersion     int64
+	Report, Retired *time.Time
 }
 
 func loadTries(ctx context.Context, q db.Querier, org string) (map[string]tryRow, error) {
-	rows, _ := q.Query(ctx, `SELECT try_id, eye_id, engine_id FROM gear_tries WHERE org_id = $1 AND state = 'trying'`, org)
+	rows, _ := q.Query(ctx, `SELECT try_id, eye_id, engine_id, false,0::bigint,NULL::timestamptz,NULL::timestamptz FROM gear_tries WHERE org_id = $1 AND state = 'trying'
+ UNION ALL SELECT g.try_id,g.eye_id,CASE WHEN (`+mayuse.VersionInUse("s")+`)='v3' THEN `+mayuse.LastEngine+` END,true,coalesce(g.last_version,0),g.last_report,d.out_of_service_at
+ FROM gear_daily g JOIN infrastructure_devices d USING(org_id,infrastructure_device_id) JOIN infrastructure_snmp s USING(org_id,infrastructure_device_id)
+ WHERE g.org_id=$1 AND NOT g.closed AND NOT g.conflict AND d.retired_after IS NOT NULL AND `+mayuse.NobodyDeleted("d")+` AND (g.last_version IS NOT NULL OR g.asked_at>d.out_of_service_at) AND d.last_poller_eye_id=g.eye_id
+ AND ((`+mayuse.VersionInUse("s")+`)<>'v3' OR `+mayuse.LastEngine+` IS NOT NULL)`, org)
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[tryRow])
 	if err != nil {
 		return nil, fmt.Errorf("ingest: loading what's being tried: %w", err)

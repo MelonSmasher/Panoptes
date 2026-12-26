@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { called, counted, list } from "../../../parts/words";
+import { called, capital, counted, either, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import type { Location, OwnWifi } from "../data/network";
 import type { Named } from "../data/types";
@@ -38,15 +38,36 @@ export function pointOf(location: Location, own?: OwnWifi): Named | undefined {
  */
 export function howSure(location: Location, own?: OwnWifi): string | undefined {
   const sure = isSure(location, own);
-  const sentences = [!location.behind && pointOf(location, own) ? undefined : whatItIsOn(location, sure), sure ? undefined : wifiCalled(location)].filter(Boolean);
+  const sentences = [
+    !location.behind && pointOf(location, own) ? undefined : whatItIsOn(location, sure),
+    sure ? undefined : (radioCalled(location) ?? wifiCalled(location) ?? pointCalled(location)),
+  ].filter(Boolean);
   return sentences.length > 0 ? sentences.join(" ") : undefined;
 }
 
-/** What the Wi-Fi of a VLAN is called, from other devices' sign-ins or from somebody's word. Neither was measured on this device. */
-function wifiCalled({ wifiNames: said = [], learnedWifiNames: learned = [] }: Location): string | undefined {
-  const more = said.filter((name) => !learned.includes(name));
-  if (learned.length === 0) return more.length > 0 ? `Somebody entered ${list(more)} as this VLAN's Wi-Fi.` : undefined;
-  return `Devices in this VLAN sign in to ${list(learned)}${more.length > 0 ? `, and somebody entered ${list(more)}` : ""}.`;
+/** Its radio has one name, so there's nothing left to guess. */
+const radioCalled = ({ onAccessPoint, accessPointWifiNames: names = [], moreAccessPointWifiNames: more }: Location): string | undefined =>
+  onAccessPoint && !more && names.length === 1 ? `The Wi-Fi there is ${names[0]}.` : undefined;
+
+/** What the Wi-Fi of a VLAN is called, from sign-ins, from access points or from somebody's word. None of it was measured on this device. */
+function wifiCalled({ wifiNames: said = [], learnedWifiNames: learned = [], taughtWifiNames: taught = [] }: Location): string | undefined {
+  const heard = taught.filter((name) => !learned.includes(name));
+  const more = said.filter((name) => !learned.includes(name) && !taught.includes(name));
+  if (learned.length + heard.length === 0) return more.length > 0 ? `Somebody entered ${list(more)} as this VLAN's Wi-Fi.` : undefined;
+  const parts = [
+    learned.length > 0 && `devices in this VLAN sign in to ${list(learned)}`,
+    heard.length > 0 && `access points have ${list(heard)} in this VLAN`,
+    more.length > 0 && `somebody entered ${list(more)}`,
+  ].filter((p) => p !== false);
+  return `${capital(parts.join(", and "))}.`;
+}
+
+/** What the access point says itself. With several names, nobody knows which one a device is on, nor if it can have others. */
+function pointCalled({ behind, onAccessPoint, accessPointWifiNames: names = [], moreAccessPointWifiNames: more }: Location): string | undefined {
+  if (names.length === 0) return undefined;
+  const point = onAccessPoint || !behind ? "the access point" : called(behind.device, "access point");
+  if (more) return `${onAccessPoint || !behind ? "The access point" : point} has at least the Wi-Fi ${list(names)}.`;
+  return `The Wi-Fi of ${point} is ${either(names)}.`;
 }
 
 const day = 24 * 60 * 60 * 1000;

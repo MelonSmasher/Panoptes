@@ -229,6 +229,10 @@ message Device {
   bool access_point = 30;
   // Unset if no sign-in server has ever reported one with a name.
   OwnWifi own_wifi = 50;
+  // What it says its Wi-Fi is called, if it's an access point that's read.
+  repeated string wifi_names = 51;
+  // It can have others that it hasn't said.
+  bool more_wifi_names = 52;
   // Since when lists and the search leave it out, if its status is STATUS_RETIRED. Unset otherwise.
   google.protobuf.Timestamp hidden_at = 32;
   // Since when it's a visitor: it has only been seen in networks that are marked as being for visitors, and nobody has
@@ -458,6 +462,14 @@ message Device {
     string port_description = 18;
     // What power it gets there. Unset if it gets none, or if somebody else on the port can be the one who does.
     PortPower power = 19;
+    // What the access point there says its Wi-Fi is called, if it's read. If the port is one of its own, it's only what that one has.
+    // Empty if another access point is connected there.
+    repeated string access_point_wifi_names = 20;
+    // What the Wi-Fi of the VLAN is called, from access points: one with that name has its devices in it. If the access point here has
+    // said all of its names, this and the two lists above have only those that it has.
+    repeated string taught_wifi_names = 21;
+    // The access point here can have other names that it hasn't said.
+    bool more_access_point_wifi_names = 22;
   }
 
   // OwnWifi is the Wi-Fi that the device has signed in to last, in the words of the access point that asked for it. A sign-in
@@ -676,8 +688,9 @@ message ListConnectedResponse {
     Behind now_behind = 10;
     // As in Device.Location.
     repeated string wifi_names = 11;
-    // The same from other devices' sign-ins, see Device.Location.
+    // The same from other devices' sign-ins, and from access points, see Device.Location.
     repeated string learned_wifi_names = 12;
+    repeated string taught_wifi_names = 13;
   }
 }
 

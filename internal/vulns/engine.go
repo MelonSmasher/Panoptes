@@ -44,6 +44,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
+	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
 
@@ -144,6 +145,19 @@ func (e *Engine) renew(ctx context.Context, tx pgx.Tx) (devices int, err error) 
 		}
 		return nil
 	}); err != nil || len(orgs) == 0 {
+		return 0, err
+	}
+	// A notice can have come in with these rules, for a CVE that has been here for long and names no product. Loads file the others.
+	var cves, vendors, products []string
+	for _, cve := range match.WithNotices() {
+		for _, p := range match.Noticed(cve) {
+			cves, vendors, products = append(cves, cve), append(vendors, p.Vendor), append(products, p.Name)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO vuln_cve_products (vendor, product, cve_id)
+		SELECT n.vendor, n.product, n.cve_id FROM unnest($1::text[], $2::text[], $3::text[]) AS n (vendor, product, cve_id) JOIN vuln_cves c USING (cve_id)
+		WHERE c.status <> $4 ON CONFLICT DO NOTHING`, vendors, products, cves, feed.Rejected); err != nil {
 		return 0, err
 	}
 	// Where nobody has had any rules, nothing has been compared by others, unless that was before there was a table

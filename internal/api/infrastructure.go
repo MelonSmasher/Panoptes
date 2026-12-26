@@ -604,7 +604,9 @@ func (s infrastructureService) noKey(err error) error {
 func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Querier, orgID, id string, out bool) ([]*apiv1.InfrastructureDevice, error) {
 	minutes := func(column string) string { return `coalesce(extract(epoch FROM i.` + column + `) / 60, 0)::int` }
 	rows, err := q.Query(ctx, `
-		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, coalesce(d.retired_after,0), d.displaced_at, d.by_network AND NOT d.was_by_hand, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
+		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, coalesce(d.retired_after,0), d.retired_after IS NOT NULL AND `+mayuse.StrangerAt("d")+`,
+			d.by_network AND NOT d.was_by_hand AND EXISTS (SELECT 1 FROM gear_daily g WHERE g.org_id=d.org_id AND g.infrastructure_device_id=d.infrastructure_device_id AND g.closed AND g.last_version IS NULL AND g.interfaces_at IS NOT NULL AND g.asked_at>d.out_of_service_at),
+            coalesce((SELECT peer.name FROM infrastructure_devices peer WHERE peer.org_id=d.org_id AND peer.infrastructure_device_id=d.partner_id AND peer.partner_id=d.infrastructure_device_id),''),d.displaced_at, d.by_network AND NOT d.was_by_hand, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
 			EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id AND h.engine_id IS NOT NULL),
 			coalesce(array(SELECT m::text FROM unnest(i.approved_macs) m), '{}'),
 			coalesce((
@@ -631,6 +633,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	}
 	byID, pollers := map[string]*apiv1.InfrastructureDevice{}, map[string]bool{}
 	warningsByID := map[string]string{}
+	strangers, unsure := map[string]bool{}, map[string]bool{} // what's retired, and has something else at its old address, surely or perhaps
 	keptBack, others, overV2C := map[string]mayuse.Reason{}, map[string]bool{}, map[string]bool{}
 	ownSealed, vrfSealed := map[string][]byte{}, map[string][][]byte{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.InfrastructureDevice, error) {
@@ -646,12 +649,20 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var sealed []byte
 		var question string
 		a := &apiv1.InfrastructureDevice_Access{}
-		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &displacedAt, &d.Found, &other, &withheld, &d.AnsweredV3,
+		var partner string
+		var stranger, unlike bool
+		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &stranger, &unlike, &partner, &displacedAt, &d.Found, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
 			&version, &v2c, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &sealed, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
 			return nil, err
 		}
 		d.OutOfServiceAt = timestamp(outAt)
+		if d.GetRetiredAfterDays() > 0 {
+			strangers[d.GetInfrastructureDeviceId()], unsure[d.GetInfrastructureDeviceId()] = stranger, unlike
+		}
+		if partner != "" && outAt == nil {
+			d.Warnings = append(d.Warnings, fmt.Sprintf("This device and %s take turns at this address.", partner))
+		}
 		if s.cfg.ReadsGear || eyeID != nil { // otherwise nobody looks for it, and somebody has to say who reads it
 			d.DisplacedAt, others[d.InfrastructureDeviceId] = timestamp(displacedAt), other
 		}
@@ -749,6 +760,16 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	}
 	for _, d := range list {
 		judgeInfrastructure(d, eyes[d.GetPoller().GetId()], keptBack[d.GetInfrastructureDeviceId()], others[d.GetInfrastructureDeviceId()], overV2C[d.GetInfrastructureDeviceId()])
+		if d.GetRetiredAfterDays() > 0 {
+			switch id := d.GetInfrastructureDeviceId(); {
+			case strangers[id]:
+				d.Message = "Something else is at its old address now."
+			case unsure[id]:
+				d.Message = "Something answers at the old address, and Panoptes can't tell whether it's the same device."
+			default:
+				d.Message = "" // it comes back by itself, and there's nothing to do about it
+			}
+		}
 		if !s.cfg.ReadsGear && d.GetDisplacedAt() != nil && d.GetOutOfServiceAt() == nil {
 			// Its eye goes on, but nothing that it reads there is taken for its own, and nobody looks where it is.
 			d.State, d.Message = apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "It isn't clear whether it's still the one that answers at its address, so nothing that's read there is kept. If it is, save its settings as they are. Otherwise, enter the address that it has now."
@@ -1192,13 +1213,17 @@ func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, r
 		if err != nil {
 			return err
 		}
+		checking, err := endChecks(ctx, tx, who.orgID, id)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM infrastructure_devices WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id); err != nil {
 			return fmt.Errorf("deleting a device: %w", err)
 		}
 		if err := s.record(ctx, tx, logged{"switch.deleted", id, old.GetSettings().GetName(), compare(switchFacts(old), nil)}); err != nil {
 			return err
 		}
-		return s.tellPollers(ctx, tx, who.orgID, append(trying, old.GetPoller().GetId())...)
+		return s.tellPollers(ctx, tx, who.orgID, append(append(trying, checking...), old.GetPoller().GetId())...)
 	})
 	if err != nil {
 		return nil, err
@@ -1217,13 +1242,18 @@ func (s infrastructureService) TakeInfrastructureDeviceOutOfService(ctx context.
 		if err != nil {
 			return err
 		}
-		if old.GetOutOfServiceAt() != nil {
+		if old.GetOutOfServiceAt() != nil && old.GetRetiredAfterDays() == 0 {
 			resp.Device = old
 			leaveOut(ctx)
 			return nil
 		}
-		// The table takes its eye away, and remembers it.
-		if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET out_of_service_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id, s.now()); err != nil {
+		eyes := []string{old.GetPoller().GetId()}
+		if old.GetOutOfServiceAt() != nil {
+			if eyes, err = s.keepOut(ctx, tx, who.orgID, id); err != nil {
+				return err
+			}
+		} else if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET out_of_service_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id, s.now()); err != nil {
+			// The table takes its eye away, and remembers it.
 			return fmt.Errorf("taking a device out of service: %w", err)
 		}
 		if resp.Device, err = s.getInfrastructure(ctx, tx, who.orgID, id); err != nil {
@@ -1232,13 +1262,32 @@ func (s infrastructureService) TakeInfrastructureDeviceOutOfService(ctx context.
 		if err := s.record(ctx, tx, logged{"switch.out_of_service", id, old.GetSettings().GetName(), nil}); err != nil {
 			return err
 		}
-		return s.tellPollers(ctx, tx, who.orgID, old.GetPoller().GetId())
+		return s.tellPollers(ctx, tx, who.orgID, eyes...)
 	})
 	if err != nil {
 		return nil, err
 	}
 	s.log.InfoContext(ctx, "took a device out of service", "infrastructure_device", id, "by", who.id)
 	return connect.NewResponse(resp), nil
+}
+
+// keepOut makes a stop permanent that Panoptes has made: a person wants it out, so it doesn't come back by itself. It returns the eyes that
+// are checking for it now.
+func (s infrastructureService) keepOut(ctx context.Context, tx pgx.Tx, orgID, id string) ([]string, error) {
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET retired_after = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, id); err != nil {
+		return nil, fmt.Errorf("keeping a device out of service: %w", err)
+	}
+	return endChecks(ctx, tx, orgID, id)
+}
+
+// endChecks ends the daily check of a device that's out of service, and returns the eye that has its login for that.
+func endChecks(ctx context.Context, tx pgx.Tx, orgID, id string) ([]string, error) {
+	rows, _ := tx.Query(ctx, `UPDATE gear_daily SET closed = true WHERE org_id = $1 AND infrastructure_device_id = $2 AND NOT closed RETURNING eye_id`, orgID, id)
+	eyes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("ending the checks for a device: %w", err)
+	}
+	return eyes, nil
 }
 
 // BringInfrastructureDeviceBack implements the service.

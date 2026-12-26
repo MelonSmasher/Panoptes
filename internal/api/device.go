@@ -175,9 +175,11 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 	if err := s.locations(ctx, orgID, d); err != nil {
 		return nil, err
 	}
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices WHERE org_id = $1 AND device_id = $2)`, orgID, id).Scan(&d.Polled); err != nil {
+	var complete bool
+	if err := s.pool.QueryRow(ctx, ownNames, orgID, id).Scan(&d.Polled, &d.WifiNames, &complete); err != nil {
 		return nil, fmt.Errorf("reading a device: %w", err)
 	}
+	d.MoreWifiNames = len(d.GetWifiNames()) > 0 && !complete
 	places, err := s.accessPointPlaces(ctx, orgID, id)
 	if err != nil {
 		return nil, err

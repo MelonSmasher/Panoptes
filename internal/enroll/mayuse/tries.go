@@ -53,18 +53,21 @@ const NotTurnedDown = `EXISTS (SELECT 1 FROM (SELECT ` + worked + ` AS at) w WHE
 const NotDeleted = `NOT EXISTS (SELECT 1 FROM deleted_gear dg WHERE dg.org_id = d.org_id AND dg.records && ARRAY[d.infrastructure_device_id] AND d.created_at <= dg.deleted_at)`
 
 // ReaderOfGear ties a login to the eye that already reads manually configured gear
-// with it. The caller supplies the management network m and organization $1.
+// with it. The caller supplies the management network m and the organization. The device is d, with its row s.
 // While its login is being changed, what's read well there is read with the old one, and says nothing for the new one.
-const ReaderOfGear = ` FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-    WHERE d.org_id = $1 AND d.address_space_id = m.address_space_id AND d.address <<= m.cidr
-    AND (NOT d.by_network OR d.was_by_hand) AND NOT d.network_withdrawn AND d.poller_eye_id IS NOT NULL
+func ReaderOfGear(org string) string {
+	return ` FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+    WHERE d.org_id = ` + org + ` AND d.address_space_id = m.address_space_id AND d.address <<= m.cidr
+    AND ` + SetUp("d") + ` AND NOT d.network_withdrawn AND d.poller_eye_id IS NOT NULL
     AND d.out_of_service_at IS NULL AND d.same_as IS NULL AND d.displaced_at IS NULL
     AND s.login_copy = s.credentials AND s.login_change_id IS NULL AND s.withheld = '' AND s.port = 161
     AND NOT EXISTS (SELECT 1 FROM device_types y WHERE y.org_id=d.org_id AND y.device_id=coalesce(d.device_id,
         (SELECT b.device_id FROM bindings b WHERE b.org_id=d.org_id AND b.address_space_id=d.address_space_id AND b.ip=d.address AND b.closed_at IS NULL AND NOT b.contested LIMIT 1))
-        AND coalesce(y.network_type,y.type,'') NOT IN ('','switch','router','WAP','firewall','broadband router','bridge','load balancer'))
+        AND ` + KnownOther("y") + `)
     AND m.cidr <<= (SELECT r.cidr FROM ranges r WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.cidr >>= d.address ORDER BY masklen(r.cidr) DESC LIMIT 1)
-    AND ` + NotDeleted + ` AND ` + ReadWell
+    -- For a few that all the rest is true of. As a condition of its own, Postgres would start with it, for every device that's read.
+    AND ` + NotDeleted + ` AND (SELECT ` + ReadWell + `)`
+}
 
 // Tries returns the ones that an eye makes now, or those of all eyes if eyeID is empty. May says whether each may go on.
 func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error) {
@@ -74,7 +77,7 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 			-- engine still answered here.
 			EXISTS (SELECT 1 FROM gear_deleted($1, t.address_space_id, t.ip, CASE WHEN t.trace_of IS NULL THEN t.mac END, t.engine_id, '{}', '{}', t.trace_of)),
 			l.version = 'v3', l.priv_protocol NOT IN ('', 'none'), m.left_alone_at IS NOT NULL,
-            NOT m.by_itself OR EXISTS (SELECT 1 `+ReaderOfGear+` AND d.poller_eye_id = t.eye_id AND s.login_id = t.login_id),
+            NOT m.by_itself OR EXISTS (SELECT 1 `+ReaderOfGear("$1")+` AND d.poller_eye_id = t.eye_id AND s.login_id = t.login_id),
 			EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = t.eye_id AND k.revoked_at IS NULL AND k.approved),
 			EXISTS (SELECT 1 FROM eye_addresses o WHERE o.org_id = $1 AND o.eye_id = t.eye_id), `+
 		aboutAddress("t.address_space_id", "t.ip")+`, `+inNetwork("t.address_space_id", "t.ip", "t.eye_id", "t.login_id")+`,

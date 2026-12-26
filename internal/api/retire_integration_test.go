@@ -4,6 +4,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -14,12 +15,28 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/enroll/silence"
 )
 
 func retirementFixture(t *testing.T) (*fixture, *keyedEye, string, string, string, func(*eyev1.OutboxStatus)) {
 	t.Parallel()
-	f := newFixture(t, withKey(t), keepsSecrets(t))
+	return retirementSetup(t, newFixture(t, withKey(t), keepsSecrets(t), readsGear))
+}
+
+func readsGear(c *Config) { c.ReadsGear = true }
+
+// onTheFloor is a management network that finds the switch called Spare again by itself.
+var onTheFloor = []string{
+	`INSERT INTO management_networks(org_id,management_network_id,site_id,address_space_id,cidr,asks,reads_since) VALUES('acme','floor','hq','lan','192.0.2.0/24',true,now())`,
+	`INSERT INTO management_network_eyes(org_id,management_network_id,eye_id) VALUES('acme','floor','east')`,
+	`INSERT INTO management_network_logins(org_id,management_network_id,login_id,place) SELECT 'acme','floor',login_id,0 FROM snmp_logins WHERE name='Floor'`,
+	`UPDATE infrastructure_snmp s SET login_id=l.login_id,login_copy=s.credentials FROM snmp_logins l WHERE l.name='Floor' AND s.infrastructure_device_id=(SELECT infrastructure_device_id FROM infrastructure_devices WHERE name='Spare')`,
+}
+
+// retirementSetup has two switches that show no sign for longer than two weeks, and one that answers. more adds others like the first two.
+func retirementSetup(t *testing.T, f *fixture, more ...func(add func(name, ip string, access *apiv1.SnmpAccess) string)) (*fixture, *keyedEye, string, string, string, func(*eyev1.OutboxStatus)) {
+	t.Helper()
 	f.networks()
 	f.clock.advance(time.Since(f.clock.now()))
 	east := f.enrolled("acme", "east")
@@ -27,20 +44,34 @@ func retirementFixture(t *testing.T) (*fixture, *keyedEye, string, string, strin
 	f.exec(`SELECT confirm_clock((now() AT TIME ZONE 'UTC')::date)`)
 	f.exec(`INSERT INTO ranges (org_id,range_id,site_id,address_space_id,eye_id,kind,cidr,interface) VALUES ('acme','office','hq','lan','east','attached','192.0.2.0/24','eth0')`)
 	f.exec(`INSERT INTO eye_addresses (org_id,eye_id,interface,ip,prefix_length,up,containers,since) VALUES ('acme','east','eth0','192.0.2.250',24,true,false,now()-interval '30 days')`)
+	f.exec(`UPDATE organizations SET gear_silent_weeks=0`) // each test says when it goes on
+	f.exec(`INSERT INTO owned_networks(org_id,cidr) VALUES('acme','192.0.2.0/24')`)
 	s := f.as("acme-admin").infrastructure()
-	add := func(name, ip string, hours int) string {
+	call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Floor", Access: longV3()})
+	made := 0
+	addWith := func(name, ip string, hours int, access *apiv1.SnmpAccess) string {
 		t.Helper()
-		d := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", name, ip), Access: v3("reader")}).GetDevice()
+		made++
+		d := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", name, ip), Access: access}).GetDevice()
 		id := d.GetInfrastructureDeviceId()
+		// It has said what it's made of, and signed that if it can. Otherwise it couldn't come back, and so it doesn't go.
+		f.exec(`INSERT INTO infrastructure_hardware(org_id,infrastructure_device_id,first_at,last_at,engine_id,serial_numbers,port_macs)
+			SELECT 'acme',$1,now()-interval '60 days',now()-$2::int*interval '1 hour',CASE WHEN s.version='v3' THEN $3::bytea END,ARRAY[$4::text],ARRAY[$5::text::macaddr] FROM infrastructure_snmp s WHERE s.infrastructure_device_id=$1`,
+			id, hours, engineOfOld(made), fmt.Sprintf("OLD%d", made), fmt.Sprintf("00:00:5e:00:7f:%02x", made))
+		f.exec(`UPDATE infrastructure_snmp SET engine_id=$2 WHERE infrastructure_device_id=$1 AND version='v3'`, id, engineOfOld(made))
 		f.exec(`INSERT INTO infrastructure_state (org_id,infrastructure_device_id,answered_at,read_here_at)
 			SELECT 'acme',$1,at,at FROM (SELECT now()-$2::int*interval '1 hour' AS at) x`, id, hours)
 		f.exec(`INSERT INTO infrastructure_silent_days(org_id,infrastructure_device_id,day,at,reason)
 			SELECT 'acme',$1,(now() AT TIME ZONE 'UTC')::date-n,now()-n*interval '1 day','sweep' FROM generate_series(1,14)n`, id)
 		return id
 	}
+	add := func(name, ip string, hours int) string { t.Helper(); return addWith(name, ip, hours, v3("reader")) }
 	id := add("Old switch", "192.0.2.10", 400)
 	spare := add("Spare", "192.0.2.11", 400)
 	witness := add("Still here", "192.0.2.12", 1)
+	for _, m := range more {
+		m(func(name, ip string, access *apiv1.SnmpAccess) string { return addWith(name, ip, 400, access) })
+	}
 	version := east.config().GetVersion()
 	f.exec(`INSERT INTO infrastructure_contact(org_id,infrastructure_device_id,unanswered_at,swept_at,sweep_range_id,sweep_eye_id,sweep_version,sweep_answered,timeout_version,sweep_since)
 		SELECT org_id,infrastructure_device_id,now()-interval '25 minutes',now()-interval '10 minutes','office','east',$1,false,$1,now()-interval '10 minutes' FROM infrastructure_state`, version)
@@ -58,6 +89,14 @@ func retirementFixture(t *testing.T) (*fixture, *keyedEye, string, string, strin
 	}
 	beat(&eyev1.OutboxStatus{})
 	return f, east, id, spare, witness, beat
+}
+
+// engineOfOld is the SNMPv3 engine of the switches of retirementSetup, in the order in which they're made.
+func engineOfOld(n int) []byte {
+	if n == 1 {
+		return []byte("\x80\x00\x7e\xd9\x04example")
+	}
+	return fmt.Appendf(nil, "\x80\x00\x7e\xd9\x04old-%d", n)
 }
 
 func TestIntegrationRetireSilentGear(t *testing.T) {
@@ -184,24 +223,22 @@ func TestIntegrationRetireSilentGear(t *testing.T) {
 		if _, err := tx.Exec(t.Context(), "UPDATE ranges SET cidr='192.0.2.8/30'"); err != nil {
 			return err
 		}
-		gone, questions, err := silence.FinalChecks(t.Context(), tx, "acme", tender.at, nil)
+		gone, questions, err := silence.FinalChecks(t.Context(), tx, "acme", tender.at, nil, tender.stuck("acme", tender.at))
 		if err != nil {
 			return err
 		}
 		if len(gone) != 1 || gone[0].ID != id || questions[spare] != silence.NoSweep {
 			t.Fatalf("a broadcast address was checked: %v %v", gone, questions)
 		}
-		for _, stmt := range []string{
+		for _, stmt := range append([]string{
 			"UPDATE ranges SET cidr='192.0.2.0/24'",
-			"INSERT INTO management_networks (org_id,management_network_id,site_id,address_space_id,cidr,asks) VALUES ('acme','floor','hq','lan','192.0.2.0/24',true)",
-			"INSERT INTO management_network_eyes (org_id,management_network_id,eye_id) VALUES ('acme','floor','east')",
 			"UPDATE infrastructure_devices SET by_network=true,displaced_at=now()-interval '3 minutes', other_at=now()-interval '15 minutes',poller_eye_id=NULL WHERE name='Spare'",
-		} {
+		}, onTheFloor...) {
 			if _, err := tx.Exec(t.Context(), stmt); err != nil {
 				return err
 			}
 		}
-		gone, _, err = silence.FinalChecks(t.Context(), tx, "acme", tender.at, nil)
+		gone, _, err = silence.FinalChecks(t.Context(), tx, "acme", tender.at, nil, tender.stuck("acme", tender.at))
 		if err != nil {
 			return err
 		}
@@ -241,6 +278,9 @@ func TestIntegrationRetireSilentGear(t *testing.T) {
         VALUES('acme',$1,(now() AT TIME ZONE 'UTC')::date,now()-interval '5 minutes','sweep')`, spare)
 	f.exec(`UPDATE infrastructure_devices SET by_network=true,displaced_at=now()-interval '20 minutes',other_at=now()-interval '15 minutes',poller_eye_id=NULL WHERE infrastructure_device_id=$1`, spare)
 	f.exec(`UPDATE infrastructure_contact SET swept_at=now()-interval '4 minutes',sweep_since=now()-interval '4 minutes' WHERE infrastructure_device_id=$1`, spare)
+	for _, stmt := range onTheFloor {
+		f.exec(stmt)
+	}
 	check("two gone", 2)
 	var days int
 	if err := f.pool.QueryRow(t.Context(), `SELECT count(DISTINCT u.day) FROM infrastructure_silent_days u JOIN infrastructure_contact c USING(org_id,infrastructure_device_id)
@@ -261,9 +301,22 @@ func TestIntegrationRetireSilentGear(t *testing.T) {
 		t.Fatalf("got %d digests, %d audit rows: %v", n, logged, err)
 	}
 	f.exec(`INSERT INTO infrastructure_devices(org_id,infrastructure_device_id,name,address,site_id,address_space_id) VALUES('acme','new','Old switch','192.0.2.10','hq','lan')`)
+
+	// What's at the address of the displaced one has turned down the login so far, and nobody sees its MAC address. Whoever deletes the old
+	// one doesn't mean that.
+	f.exec(`INSERT INTO gear_tries(org_id,try_id,management_network_id,address_space_id,ip,eye_id,login_id,login_entered_at,engine_id,pressed,state,made_at,ended_at,put_away)
+		SELECT 'acme','successor','floor','lan','192.0.2.11','east',login_id,entered_at,'successor',false,'refused',now()-interval '2 days',now()-interval '2 days',true FROM snmp_logins WHERE name='Floor'`)
+	call(t, s.DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: spare})
+	var its, successors int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE $1 = ANY (engine_ids)),count(*) FILTER (WHERE 'successor'::bytea = ANY (engine_ids)) FROM deleted_gear`, engineOfOld(2)).Scan(&its, &successors); err != nil || its != 1 || successors != 0 {
+		t.Fatalf("deleting it: %d are the old one, and %d the one that's there now: %v", its, successors, err)
+	}
 }
 
 func TestRetirementWarning(t *testing.T) {
+	if got := retirementWarning(silence.NoWayBack); !strings.Contains(got, "couldn't bring it back by itself") || strings.Count(got, ".") != 1 {
+		t.Errorf("without a way back: %q", got)
+	}
 	for _, why := range []string{silence.FellSilentTogether, silence.NobodyNearby, silence.LoginWithheld, silence.AddressAnswers, silence.NoSweep, silence.NeverAnswered} {
 		got := retirementWarning(why)
 		if !strings.HasPrefix(got, "Panoptes can't tell whether it's gone, because ") || strings.Contains(got, "?") || strings.Count(got, ".") != 1 {
@@ -312,8 +365,9 @@ func TestIntegrationRetirementRouted(t *testing.T) {
 func TestIntegrationRetirementReplacement(t *testing.T) {
 	f, _, _, spare, witness, beat := retirementFixture(t)
 	f.exec(`UPDATE organizations SET gear_silent_weeks=2 WHERE org_id='acme'`)
-	f.exec(`INSERT INTO management_networks(org_id,management_network_id,site_id,address_space_id,cidr,asks) VALUES('acme','floor','hq','lan','192.0.2.0/24',true)`)
-	f.exec(`INSERT INTO management_network_eyes(org_id,management_network_id,eye_id) VALUES('acme','floor','east')`)
+	for _, stmt := range onTheFloor {
+		f.exec(stmt)
+	}
 	f.exec(`UPDATE infrastructure_devices SET by_network=true,displaced_at=now()-interval '20 minutes',other_at=now()-interval '15 minutes',poller_eye_id=NULL WHERE infrastructure_device_id=$1`, spare)
 	f.exec(`UPDATE infrastructure_contact SET swept_at=now()-interval '4 minutes',sweep_since=now()-interval '4 minutes',sweep_answered=true WHERE infrastructure_device_id=$1`, spare)
 	f.exec(`UPDATE infrastructure_devices SET address='192.0.2.11' WHERE infrastructure_device_id=$1`, witness)
@@ -333,7 +387,7 @@ func TestIntegrationRetirementReplacement(t *testing.T) {
 			if err := tx.QueryRow(t.Context(), "SELECT trusted_now()").Scan(&k.at); err != nil {
 				return err
 			}
-			gone, questions, err := silence.FinalChecks(t.Context(), tx, "acme", k.at, nil)
+			gone, questions, err := silence.FinalChecks(t.Context(), tx, "acme", k.at, nil, k.stuck("acme", k.at))
 			if err != nil {
 				return err
 			}
@@ -441,10 +495,39 @@ func TestIntegrationRetirementRoutedHandover(t *testing.T) {
 		}
 	}
 	check("only the old eye got a reply", false)
-	if ids, err := silence.Changes(t.Context(), f.pool, "acme", time.Now()); err != nil || len(ids) != 0 {
+	if ids, err := silence.Changes(t.Context(), f.pool, "acme", time.Now(), infrastructureService{f.srv}.stuck("acme", time.Now())); err != nil || len(ids) != 0 {
 		t.Fatalf("unchanged warnings would take the locks: %v %v", ids, err)
 	}
 	f.exec(`INSERT INTO infrastructure_sweep_replies(org_id,infrastructure_device_id,eye_id,probe,latest,while_read)
         SELECT org_id,infrastructure_device_id,'west',probe,latest+interval '2 days',latest FROM infrastructure_sweep_replies WHERE infrastructure_device_id=$1`, id)
 	check("both eyes got replies before the login stopped working", true)
+}
+
+func TestIntegrationRetirementSmallerBatch(t *testing.T) {
+	t.Parallel()
+	base := dbtest.New(t)
+	f, _, _, _, witness, _ := retirementSetup(t, newFixtureOn(t, base.App, withKey(t), keepsSecrets(t), readsGear))
+	f.exec(`UPDATE organizations SET gear_silent_weeks=2 WHERE org_id='acme'`)
+	f.exec(`UPDATE infrastructure_state SET read_here_days=datemultirange(daterange((now() AT TIME ZONE 'UTC')::date-14,(now() AT TIME ZONE 'UTC')::date,'[]')) WHERE infrastructure_device_id=$1`, witness)
+	// Slow only the first locked check. The sequence survives rollback.
+	_, err := base.Owner(t).Exec(t.Context(), `
+	CREATE SEQUENCE public.check_number;
+	GRANT USAGE ON SEQUENCE public.check_number TO panoptes_app;
+	CREATE FUNCTION public.slow_once() RETURNS trigger LANGUAGE plpgsql AS $$
+	BEGIN
+		IF nextval('public.check_number')=1 THEN PERFORM pg_sleep(5.1); END IF;
+		RETURN NULL;
+	END $$;
+	CREATE TRIGGER slow_once BEFORE UPDATE OF fell_together ON public.infrastructure_state FOR EACH STATEMENT EXECUTE FUNCTION public.slow_once()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.srv.retireGear(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var retired, logged int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FILTER(WHERE retired_after IS NOT NULL),
+		(SELECT count(*) FROM audit_log WHERE action='switch.out_of_service') FROM infrastructure_devices`).Scan(&retired, &logged); err != nil || retired != 1 || logged != 1 {
+		t.Fatalf("after retry retired %d, logged %d: %v", retired, logged, err)
+	}
 }

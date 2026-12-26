@@ -140,6 +140,10 @@ func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 		title = gearTitles["waits"]
 	}
 	what.Title = alert.Say(title+"the network ", alert.From(ev.GetNetwork()))
+	if ev.GetCause() == "returned" {
+		what.Site = &alert.Ref{ID: ev.GetSiteId(), Name: ev.GetNetwork()}
+		what.Title = alert.Say("Network gear has come back at ", alert.From(ev.GetNetwork()))
+	}
 	if ev.GetCause() == "retired" {
 		devices := fmt.Sprintf("%d devices", ev.GetTotal())
 		if ev.GetTotal() == 1 {
@@ -166,7 +170,7 @@ func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 	if ev.GetWhy() != "" && ev.GetCause() != "retired" {
 		what.Facts = append(what.Facts, alert.Fact{Label: "Why", Value: alert.Say(alert.From(ev.GetWhy()))}) // it can name a device
 	}
-	if ev.GetCause() != "retired" {
+	if ev.GetCause() != "retired" && ev.GetCause() != "returned" {
 		what.Facts = append(what.Facts, alert.Fact{Label: "What to do", Value: alert.Say(ev.GetHelp())})
 	}
 	what.Details["state"], what.Details["network"], what.Details["cause"], what.Details["gear"], what.Details["total"] = "gear_question", ev.GetNetwork(), ev.GetCause(), gear, ev.GetTotal()

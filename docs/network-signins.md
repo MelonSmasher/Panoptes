@@ -61,7 +61,7 @@ A refused name is only kept if there's an account for it, because people type th
 
 ## Which Wi-Fi a device is on
 
-A sign-in names the Wi-Fi and a switch the VLAN, so Panoptes learns which Wi-Fi leads to which VLAN. A name counts for a VLAN once two devices confirm it and a quarter of the devices behind access points there have signed in. `wifi:"Example"` finds the devices, including those that are only in such a VLAN behind an access point.
+A sign-in names the Wi-Fi and a switch the VLAN, so Panoptes learns which Wi-Fi leads to which VLAN. A name counts for a VLAN once two devices confirm it and a quarter of the devices behind access points there have signed in. Access points that are read over SNMP also say what their Wi-Fi is called, if they answer the standard table or are made by UniFi or MikroTik. `wifi:"Example"` finds the devices, including those that are only in such a VLAN behind an access point.
 
 ## Refused sign-ins
 

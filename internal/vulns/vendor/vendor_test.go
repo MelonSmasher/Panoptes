@@ -396,6 +396,42 @@ func TestSynology(t *testing.T) {
 	}
 }
 
+// QNAP writes the day behind the number of a build, and a letter in front of two of its systems. The versions here are made up.
+func TestQNAP(t *testing.T) {
+	t.Parallel()
+	of := func(product, versions string) string {
+		return `{"vendor":"QNAP Systems Inc.","product":"` + product + `","defaultStatus":"unaffected","versions":[` + versions + `]}`
+	}
+	entry := func(from, before string) string {
+		return `{"version":"` + from + `","lessThan":"` + before + `","status":"affected","versionType":"custom"}`
+	}
+	for name, tt := range map[string]struct{ statement, want string }{
+		"a branch":                 {of("QTS", entry("9.2.x", "9.2.6.7195 build 20200715")), "[9.2..9.2.6.7195) closed"},
+		"with a star":              {of("QTS", entry("9.2.*", "9.2.6.7195 build 20200715")), "[9.2..9.2.6.7195) closed"},
+		"from a release":           {of("QTS", entry("9.2.1", "9.2.6.7195 build 20200715")), "[9.2.1..9.2.6.7195) closed"},
+		"QuTS hero, two branches":  {of("QuTS hero", entry("h9.2.x", "h9.2.6.7195 build 20200715")+","+entry("h9.3.0", "h9.3.1.7250 build 20200908")), "[h9.2..h9.2.6.7195) [h9.3.0..h9.3.1.7250) closed"},
+		"it says its name":         {of("QuTS hero", entry("h9.2.x", "QuTS hero h9.2.5.7138 build 20200519")), "[h9.2..h9.2.5.7138) closed"},
+		"from who knows where":     {of("QuTS hero", entry("h9.2.0", "h9.2.9.7499 build 20200514")+","+entry("?", "h9.6.0.7459 build 20200409")), "[h9.2.0..h9.2.9.7499) [h9.6..h9.6.0.7459) closed"},
+		"without a start":          {of("QTS", entry("unspecified", "9.1.1.7346 build 20200322")), "[..9.1) branches [9.1..9.1.1.7346) closed"},
+		"QuTScloud":                {of("QuTScloud", entry("c9.x.x", "c9.1.5.7651")+","+entry("c8.1.x", "c8.1.3.6651")), "[c9..c9.1.5.7651) [c8.1..c8.1.3.6651) closed"},
+		"up to the next branch":    {of("QTS", entry("9.1.x", "9.2.0.7737 build 20200417")+`,{"version":"9.0.x","status":"unaffected"}`), "[9.1..9.2.0.7737) closed"},
+		"from any of them":         {of("QTS", entry("9.x", "QTS 9.2.0.7851 build 20200808")), "[9..9.2.0.7851) closed"},
+		"only a day":               {of("QTS", entry("4.2.x", "4.2.6 build 20200131")+","+entry("4.3.4", "4.3.4.2451 build 20200131")), "[4.2..4.2.6-20200131) [4.3.4..4.3.4.2451) closed"},
+		"another branch hasn't it": {of("QTS", entry("9.2.x", "9.2.6.7195 build 20200715")+`,{"version":"9.1.x","status":"unaffected"}`), "[9.2..9.2.6.7195) closed"},
+		"nobody knows which":       {of("QTS", entry("9.2.x", "9.2.6.7195 build 20200715")+`,{"version":"?","status":"unaffected"}`), ""},
+		"another system's version": {of("QTS", entry("h9.2.x", "h9.2.6.7195 build 20200715")), ""},
+		"one of its programs":      {of("QTS File Station", entry("9.2.x", "9.2.6.7195 build 20200715")), ""},
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(tt.statement), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := says(Read([]Statement{s})); got != tt.want {
+			t.Errorf("%s is read as %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
 // Extreme says that what it writes about Switch Engine is for the platform Switch Engine, and writes patches into its versions.
 func TestEXOS(t *testing.T) {
 	t.Parallel()
@@ -520,7 +556,8 @@ func TestNamesOfDevices(t *testing.T) {
 			continue
 		}
 		of[p], spelled[name{clean(f[1]), clean(f[2])}] = true, true
-		if got := says(list); got != "[7.2.0..7.2.4)" {
+		letter := qnapLetters[p] // two of QNAP's systems have one in front of each version
+		if got := says(list); got != "["+letter+"7.2.0.."+letter+"7.2.4)" {
 			t.Errorf("a record about %s's %q is read as %q", f[1], f[2], got)
 			continue
 		}

@@ -112,6 +112,9 @@ func (c *CVE) MatchHash() ([]byte, error) {
 		}
 		b = append(append(b, '\n'), more...)
 	}
+	if c.Status == Rejected && len(match.Noticed(c.ID)) > 0 {
+		b = append(b, "\nrejected"...) // a maker's notice has said who has it, and that's over
+	}
 	h := sha256.Sum256(b)
 	return h[:], nil
 }

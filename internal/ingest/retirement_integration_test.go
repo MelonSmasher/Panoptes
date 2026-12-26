@@ -11,6 +11,7 @@ import (
 func TestIntegrationRetirementSweep(t *testing.T) {
 	t.Parallel()
 	g := newGear(t)
+	g.exec(t, `UPDATE organizations SET gear_silent_weeks=0`)
 	g.add("core", "192.0.2.10", "east", 0)
 	g.take(0.5, g.sweep(g.at(0.5), pc+" 192.0.2.10"))
 	g.want(t, "before the setting goes on", `SELECT eye_id AS a,probe AS b FROM infrastructure_sweep_replies WHERE infrastructure_device_id='core'`, "east -1")

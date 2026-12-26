@@ -193,6 +193,7 @@ export function sampleNetwork(now: number, full = false): { network: Network; ey
     eyes,
     wifi: [
       leads("Guests", office, 50, "guests", 17),
+      { ...leads("Media", office, 0, "", 0), points: 3 },
       leads("Northgate", office, 10, "clients", 41),
       // Somebody had entered it before the sign-ins said it.
       leads("Northgate", office, 10, "clients", 41, false),

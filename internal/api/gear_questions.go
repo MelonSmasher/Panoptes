@@ -60,6 +60,15 @@ func (t *tender) questionsIn(ctx context.Context, n *gearNetwork, list []*find) 
 		if f.GetBothAnswer() {
 			t.ask(gearQuestion{cause: causeMerged, network: n.GetManagementNetworkId(), address: f.GetIpAddresses()[0], name: f.GetName(), about: f.GetLooksLike().GetId(), why: f.GetWhy(), help: f.GetHelp()})
 		}
+		if !f.goneSince.IsZero() && slices.ContainsFunc(n.triesOf(f), func(t triedAt) bool { return t.state == "refused" && t.made.After(f.goneSince) }) {
+			still[causeRefused] = append(still[causeRefused], f.about()) // it's tried again each day, and people have heard of it
+		}
+		if n.keepsSilent(f) {
+			still[causeRefused] = append(still[causeRefused], f.about())
+			t.ask(gearQuestion{cause: causeRefused, network: n.GetManagementNetworkId(), address: f.GetIpAddresses()[0], name: f.GetName(), about: f.about(),
+				why: "it's there again after it was out of service, and doesn't answer to the network's login", help: "check the login on the device"})
+			continue
+		}
 		cause := ""
 		switch f.GetState() {
 		case apiv1.GearState_GEAR_STATE_WAITS:

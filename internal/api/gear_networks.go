@@ -39,7 +39,7 @@ const (
 )
 
 // wasSetUp is an SQL condition: an administrator has set the device d up, whoever looks after it since.
-const wasSetUp = `(NOT d.by_network OR d.was_by_hand)`
+var wasSetUp = mayuse.SetUp("d")
 
 // setUpIn is an SQL condition: d was set up in the network m, and is read there with one of its logins, or was.
 func setUpIn(m string) string {
@@ -56,7 +56,8 @@ type reason struct {
 	network                                   string        // the one with its address, or ""
 	alone, byItself                           bool
 	// keeps says that it's no reason for anything new, and that its network keeps the login and the eye that it's read with. So it is for what was only
-	// found there, for a switch that's off, and for one that hasn't answered to its new login yet: login and version are already the new ones then.
+	// found there, for a switch that's off, also if Panoptes took it out of service, and for one that hasn't answered to its new login yet: login
+	// and version are already the new ones then.
 	keeps bool
 	found bool // nobody has set it up
 }
@@ -88,15 +89,15 @@ func (t *tender) goOn(ctx context.Context) error {
 
 // makeNetworks makes the networks where gear was set up by hand, and has them look after it.
 func (t *tender) makeNetworks(ctx context.Context) error {
-	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, d.address_space_id, d.poller_eye_id, s.version, coalesce(CASE WHEN s.login_copy = s.credentials THEN s.login_id END, ''),
+	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, d.address_space_id, coalesce(d.poller_eye_id, d.last_poller_eye_id), s.version, coalesce(CASE WHEN s.login_copy = s.credentials THEN s.login_id END, ''),
 			(SELECT r.cidr FROM ranges r WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.cidr >>= d.address ORDER BY masklen(r.cidr) DESC LIMIT 1),
-			coalesce(m.management_network_id, ''), m.left_alone_at IS NOT NULL, coalesce(m.by_itself, false), coalesce(y.network_type, y.type, ''), s.version = 'v3' AND s.priv_protocol NOT IN ('','none'), NOT `+wasSetUp+` OR s.login_change_id IS NOT NULL OR s.withheld <> '' OR NOT `+mayuse.ReadWell+`, NOT `+wasSetUp+`
+			coalesce(m.management_network_id, ''), m.left_alone_at IS NOT NULL, coalesce(m.by_itself, false), coalesce(y.network_type, y.type, ''), s.version = 'v3' AND s.priv_protocol NOT IN ('','none'), NOT `+wasSetUp+` OR d.retired_after IS NOT NULL OR s.login_change_id IS NOT NULL OR s.withheld <> '' OR NOT `+mayuse.ReadWell+`, NOT `+wasSetUp+`
 		FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
 			LEFT JOIN device_types y ON y.org_id = d.org_id AND y.device_id = coalesce(d.device_id, (SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested LIMIT 1))
             LEFT JOIN management_networks m ON m.org_id = d.org_id AND m.address_space_id = d.address_space_id AND m.cidr >>= d.address
-		WHERE d.org_id = $1 AND NOT d.network_withdrawn AND d.poller_eye_id IS NOT NULL AND d.same_as IS NULL AND d.out_of_service_at IS NULL AND d.displaced_at IS NULL AND family(d.address) = 4 AND s.port = $2 AND NOT s.withheld = ANY ($3)
-			-- A login that something has turned down isn't kept for that.
-			AND (s.login_change_id IS NOT NULL OR `+mayuse.NotTurnedDown+`)
+		WHERE d.org_id = $1 AND NOT d.network_withdrawn AND coalesce(d.poller_eye_id, d.last_poller_eye_id) IS NOT NULL AND d.same_as IS NULL AND (d.out_of_service_at IS NULL OR d.retired_after IS NOT NULL) AND d.displaced_at IS NULL AND family(d.address) = 4 AND s.port = $2 AND NOT s.withheld = ANY ($3)
+			-- A login that something has turned down isn't kept for that. What Panoptes took out of service itself was silent, and comes back with it.
+			AND (s.login_change_id IS NOT NULL OR d.retired_after IS NOT NULL OR `+mayuse.NotTurnedDown+`)
 			AND `+mayuse.NotDeleted+`
 		ORDER BY d.address, d.infrastructure_device_id`, t.org, mayuse.Port, []string{string(mayuse.Excluded), string(mayuse.LeftAlone), string(mayuse.Deleted)})
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r reason, err error) {

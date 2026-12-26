@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -443,6 +444,15 @@ func TestRejected(t *testing.T) {
 	}
 	if hashes[0] != hashes[1] || hashes[1] == hashes[2] {
 		t.Error("the hash should only change with who has the CVE")
+	}
+
+	// Without any versions, a rejected one is about nobody, as before. But if a maker's notice says who has it, that's over then.
+	for id, changes := range map[string]bool{"CVE-2024-10001": false, "CVE-2023-46272": true} {
+		before, err1 := (&CVE{ID: id, Status: "Analyzed"}).MatchHash()
+		after, err2 := (&CVE{ID: id, Status: Rejected}).MatchHash()
+		if err1 != nil || err2 != nil || bytes.Equal(before, after) == changes {
+			t.Errorf("%s is rejected, and the hash changes: %t, want %t (%v, %v)", id, !bytes.Equal(before, after), changes, err1, err2)
+		}
 	}
 }
 

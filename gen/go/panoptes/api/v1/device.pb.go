@@ -1260,6 +1260,10 @@ type Device struct {
 	AccessPoint bool `protobuf:"varint,30,opt,name=access_point,json=accessPoint,proto3" json:"access_point,omitempty"`
 	// Unset if no sign-in server has ever reported one with a name.
 	OwnWifi *Device_OwnWifi `protobuf:"bytes,50,opt,name=own_wifi,json=ownWifi,proto3" json:"own_wifi,omitempty"`
+	// What it says its Wi-Fi is called, if it's an access point that's read.
+	WifiNames []string `protobuf:"bytes,51,rep,name=wifi_names,json=wifiNames,proto3" json:"wifi_names,omitempty"`
+	// It can have others that it hasn't said.
+	MoreWifiNames bool `protobuf:"varint,52,opt,name=more_wifi_names,json=moreWifiNames,proto3" json:"more_wifi_names,omitempty"`
 	// Since when lists and the search leave it out, if its status is STATUS_RETIRED. Unset otherwise.
 	HiddenAt *timestamppb.Timestamp `protobuf:"bytes,32,opt,name=hidden_at,json=hiddenAt,proto3" json:"hidden_at,omitempty"`
 	// Since when it's a visitor: it has only been seen in networks that are marked as being for visitors, and nobody has
@@ -1462,6 +1466,20 @@ func (x *Device) GetOwnWifi() *Device_OwnWifi {
 		return x.OwnWifi
 	}
 	return nil
+}
+
+func (x *Device) GetWifiNames() []string {
+	if x != nil {
+		return x.WifiNames
+	}
+	return nil
+}
+
+func (x *Device) GetMoreWifiNames() bool {
+	if x != nil {
+		return x.MoreWifiNames
+	}
+	return false
 }
 
 func (x *Device) GetHiddenAt() *timestamppb.Timestamp {
@@ -5339,9 +5357,17 @@ type Device_Location struct {
 	Duplex          string `protobuf:"bytes,17,opt,name=duplex,proto3" json:"duplex,omitempty"`
 	PortDescription string `protobuf:"bytes,18,opt,name=port_description,json=portDescription,proto3" json:"port_description,omitempty"`
 	// What power it gets there. Unset if it gets none, or if somebody else on the port can be the one who does.
-	Power         *PortPower `protobuf:"bytes,19,opt,name=power,proto3" json:"power,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Power *PortPower `protobuf:"bytes,19,opt,name=power,proto3" json:"power,omitempty"`
+	// What the access point there says its Wi-Fi is called, if it's read. If the port is one of its own, it's only what that one has.
+	// Empty if another access point is connected there.
+	AccessPointWifiNames []string `protobuf:"bytes,20,rep,name=access_point_wifi_names,json=accessPointWifiNames,proto3" json:"access_point_wifi_names,omitempty"`
+	// What the Wi-Fi of the VLAN is called, from access points: one with that name has its devices in it. If the access point here has
+	// said all of its names, this and the two lists above have only those that it has.
+	TaughtWifiNames []string `protobuf:"bytes,21,rep,name=taught_wifi_names,json=taughtWifiNames,proto3" json:"taught_wifi_names,omitempty"`
+	// The access point here can have other names that it hasn't said.
+	MoreAccessPointWifiNames bool `protobuf:"varint,22,opt,name=more_access_point_wifi_names,json=moreAccessPointWifiNames,proto3" json:"more_access_point_wifi_names,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Device_Location) Reset() {
@@ -5505,6 +5531,27 @@ func (x *Device_Location) GetPower() *PortPower {
 		return x.Power
 	}
 	return nil
+}
+
+func (x *Device_Location) GetAccessPointWifiNames() []string {
+	if x != nil {
+		return x.AccessPointWifiNames
+	}
+	return nil
+}
+
+func (x *Device_Location) GetTaughtWifiNames() []string {
+	if x != nil {
+		return x.TaughtWifiNames
+	}
+	return nil
+}
+
+func (x *Device_Location) GetMoreAccessPointWifiNames() bool {
+	if x != nil {
+		return x.MoreAccessPointWifiNames
+	}
+	return false
 }
 
 // OwnWifi is the Wi-Fi that the device has signed in to last, in the words of the access point that asked for it. A sign-in
@@ -6149,8 +6196,9 @@ type ListConnectedResponse_Connected struct {
 	NowBehind *Behind  `protobuf:"bytes,10,opt,name=now_behind,json=nowBehind,proto3" json:"now_behind,omitempty"`
 	// As in Device.Location.
 	WifiNames []string `protobuf:"bytes,11,rep,name=wifi_names,json=wifiNames,proto3" json:"wifi_names,omitempty"`
-	// The same from other devices' sign-ins, see Device.Location.
+	// The same from other devices' sign-ins, and from access points, see Device.Location.
 	LearnedWifiNames []string `protobuf:"bytes,12,rep,name=learned_wifi_names,json=learnedWifiNames,proto3" json:"learned_wifi_names,omitempty"`
+	TaughtWifiNames  []string `protobuf:"bytes,13,rep,name=taught_wifi_names,json=taughtWifiNames,proto3" json:"taught_wifi_names,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -6265,6 +6313,13 @@ func (x *ListConnectedResponse_Connected) GetWifiNames() []string {
 func (x *ListConnectedResponse_Connected) GetLearnedWifiNames() []string {
 	if x != nil {
 		return x.LearnedWifiNames
+	}
+	return nil
+}
+
+func (x *ListConnectedResponse_Connected) GetTaughtWifiNames() []string {
+	if x != nil {
+		return x.TaughtWifiNames
 	}
 	return nil
 }
@@ -8856,7 +8911,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12-\n" +
 	"\x04days\x18\x02 \x03(\x0e2\x19.panoptes.api.v1.DayStateR\x04days\"D\n" +
 	"\x11GetDeviceResponse\x12/\n" +
-	"\x06device\x18\x01 \x01(\v2\x17.panoptes.api.v1.DeviceR\x06device\"\xb11\n" +
+	"\x06device\x18\x01 \x01(\v2\x17.panoptes.api.v1.DeviceR\x06device\"\x9b3\n" +
 	"\x06Device\x12;\n" +
 	"\breadings\x18) \x03(\v2\x1f.panoptes.api.v1.Device.ReadingR\breadings\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -8876,7 +8931,10 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\tlocations\x18\r \x03(\v2 .panoptes.api.v1.Device.LocationR\tlocations\x12\x16\n" +
 	"\x06polled\x18\x0e \x01(\bR\x06polled\x12!\n" +
 	"\faccess_point\x18\x1e \x01(\bR\vaccessPoint\x12:\n" +
-	"\bown_wifi\x182 \x01(\v2\x1f.panoptes.api.v1.Device.OwnWifiR\aownWifi\x127\n" +
+	"\bown_wifi\x182 \x01(\v2\x1f.panoptes.api.v1.Device.OwnWifiR\aownWifi\x12\x1d\n" +
+	"\n" +
+	"wifi_names\x183 \x03(\tR\twifiNames\x12&\n" +
+	"\x0fmore_wifi_names\x184 \x01(\bR\rmoreWifiNames\x127\n" +
 	"\thidden_at\x18  \x01(\v2\x1a.google.protobuf.TimestampR\bhiddenAt\x12?\n" +
 	"\rvisitor_since\x18$ \x01(\v2\x1a.google.protobuf.TimestampR\fvisitorSince\x127\n" +
 	"\tjoined_at\x18% \x01(\v2\x1a.google.protobuf.TimestampR\bjoinedAt\x12E\n" +
@@ -8990,7 +9048,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\rsupport_ended\x18\x0f \x01(\bR\fsupportEnded\x12#\n" +
 	"\rregular_ended\x18\x10 \x01(\bR\fregularEnded\x12!\n" +
 	"\fall_editions\x18\x11 \x01(\bR\vallEditions\x12%\n" +
-	"\x0evalue_probably\x18\x12 \x01(\bR\rvalueProbably\x1a\xf1\x05\n" +
+	"\x0evalue_probably\x18\x12 \x01(\bR\rvalueProbably\x1a\x94\a\n" +
 	"\bLocation\x12,\n" +
 	"\x04port\x18\x01 \x01(\v2\x18.panoptes.api.v1.PortRefR\x04port\x12\x17\n" +
 	"\x04vlan\x18\x02 \x01(\rH\x00R\x04vlan\x88\x01\x01\x12\x1b\n" +
@@ -9013,7 +9071,10 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\tspeed_bps\x18\x10 \x01(\x04R\bspeedBps\x12\x16\n" +
 	"\x06duplex\x18\x11 \x01(\tR\x06duplex\x12)\n" +
 	"\x10port_description\x18\x12 \x01(\tR\x0fportDescription\x120\n" +
-	"\x05power\x18\x13 \x01(\v2\x1a.panoptes.api.v1.PortPowerR\x05powerB\a\n" +
+	"\x05power\x18\x13 \x01(\v2\x1a.panoptes.api.v1.PortPowerR\x05power\x125\n" +
+	"\x17access_point_wifi_names\x18\x14 \x03(\tR\x14accessPointWifiNames\x12*\n" +
+	"\x11taught_wifi_names\x18\x15 \x03(\tR\x0ftaughtWifiNames\x12>\n" +
+	"\x1cmore_access_point_wifi_names\x18\x16 \x01(\bR\x18moreAccessPointWifiNamesB\a\n" +
 	"\x05_vlan\x1a\x9f\x03\n" +
 	"\aOwnWifi\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
@@ -9105,7 +9166,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\basset_id\x18\b \x01(\tR\aassetId\x12\x17\n" +
 	"\aits_own\x18\t \x01(\bR\x06itsOwn\"3\n" +
 	"\x14ListConnectedRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xf7\a\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xa3\b\n" +
 	"\x15ListConnectedResponse\x12D\n" +
 	"\x06places\x18\x01 \x03(\v2,.panoptes.api.v1.ListConnectedResponse.PlaceR\x06places\x12B\n" +
 	"\x03now\x18\x02 \x03(\v20.panoptes.api.v1.ListConnectedResponse.ConnectedR\x03now\x12\x1b\n" +
@@ -9116,7 +9177,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x04port\x18\x01 \x01(\v2\x18.panoptes.api.v1.PortRefR\x04port\x123\n" +
 	"\aread_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x06readAt\x12\x17\n" +
 	"\aits_own\x18\x03 \x01(\bR\x06itsOwn\x12F\n" +
-	"\x13other_access_points\x18\x04 \x03(\v2\x16.panoptes.api.v1.NamedR\x11otherAccessPoints\x1a\xfb\x03\n" +
+	"\x13other_access_points\x18\x04 \x03(\v2\x16.panoptes.api.v1.NamedR\x11otherAccessPoints\x1a\xa7\x04\n" +
 	"\tConnected\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x17\n" +
@@ -9133,7 +9194,8 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	" \x01(\v2\x17.panoptes.api.v1.BehindR\tnowBehind\x12\x1d\n" +
 	"\n" +
 	"wifi_names\x18\v \x03(\tR\twifiNames\x12,\n" +
-	"\x12learned_wifi_names\x18\f \x03(\tR\x10learnedWifiNamesB\a\n" +
+	"\x12learned_wifi_names\x18\f \x03(\tR\x10learnedWifiNames\x12*\n" +
+	"\x11taught_wifi_names\x18\r \x03(\tR\x0ftaughtWifiNamesB\a\n" +
 	"\x05_vlan\"/\n" +
 	"\x10GetSwitchRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xe9\x01\n" +

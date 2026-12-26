@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { createSampleSettings } from "../data/sample";
@@ -25,9 +25,18 @@ test("one Wi-Fi is one entry, with the VLANs that it leads to at each site", asy
   expect(within(scanners!).getByRole("link", { name: "VLAN 30" }).getAttribute("href")).toBe("/?q=vlan%3A30+site%3AWarehouse");
 });
 
+test("a Wi-Fi that only access points know says how many have it", async () => {
+  renderSettings("/settings/wifi");
+  const [media] = await entries("Media");
+  expect(media!.textContent).toContain("Office: 3 access points, VLAN not known");
+  cleanup();
+  showWith([place("Media", 0, { points: 1 })]);
+  expect((await entries("Media"))[0]!.textContent).toContain("Office: 1 access point, VLAN not known");
+});
+
 test("the page says what it is in one sentence", async () => {
   renderSettings("/settings/wifi");
-  expect(await screen.findByText("Learned from sign-ins: which Wi-Fi leads to which VLAN.")).toBeTruthy();
+  expect(await screen.findByText("Learned from sign-ins and access points: which Wi-Fi leads to which VLAN.")).toBeTruthy();
 });
 
 test("what somebody has added is below, one entry for each Wi-Fi too", async () => {
@@ -59,7 +68,7 @@ test("adding what sign-ins say already gives no second entry", async () => {
   await user.selectOptions(screen.getByLabelText("Site"), "Office");
   await user.type(screen.getByLabelText("VLAN"), "20");
   await user.type(screen.getByLabelText("Name of the Wi-Fi"), "Northgate{Enter}");
-  await screen.findByText("Added Northgate for VLAN 20, as sign-ins say too.");
+  await screen.findByText("Added Northgate for VLAN 20, which was learned already.");
   expect(await entries("Northgate")).toHaveLength(1);
 });
 
@@ -91,7 +100,7 @@ test("removing one asks which VLAN if there are several, and leaves the others a
 test("without any, it says that they come by themselves", async () => {
   showWith([]);
   const empty = (await screen.findByText("No Wi-Fi names yet")).closest("section")!;
-  expect(empty.textContent).toContain("They appear by themselves once a sign-in server reports them.");
+  expect(empty.textContent).toContain("They appear by themselves once a sign-in server or an access point reports them.");
   expect(within(empty).getByRole("link", { name: "sign-in server" }).getAttribute("href")).toBe("/settings/sign-in-servers");
   expect(await screen.findByRole("button", { name: "Add a name" })).toBeTruthy();
 });

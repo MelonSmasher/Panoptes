@@ -35,7 +35,7 @@ var hostFields = []*Field{
 	{Name: "visitor", Keys: AnyKey, Type: Bool, Phase: 3, Single: true, Example: "true",
 		Doc: "Whether the device has only been seen in networks for visitors, which searches leave out otherwise"},
 	{Name: "wifi", Keys: AnyKey, Type: Keyword, Phase: 6, Example: "Guests",
-		Doc: "The Wi-Fi the device is on, by its own sign-in or by its VLAN"},
+		Doc: "The Wi-Fi the device is on, by its own sign-in, its access point or its VLAN"},
 	{Name: "person", Admins: true, Type: Words, Phase: 6, Example: "sam",
 		Doc: "Words in the account, the full name or the name of whoever has the device or mainly uses it"},
 	{Name: "department", Admins: true, Type: Words, Phase: 6, Single: true, Path: "person_department", Example: "Library",

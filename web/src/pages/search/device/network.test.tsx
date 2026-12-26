@@ -117,10 +117,31 @@ describe("a device that's plugged in", () => {
     expect(await sure("Connected through", { vlan: 50, wifiNames: ["Guests"] })).toMatch(/so this can be Wi-Fi or a cable\. Somebody entered Guests as this VLAN's Wi-Fi\./);
     expect(await sure("Connected through", { vlan: 50, wifiNames: ["Guests", "Lab"] })).toContain("Somebody entered Guests and Lab as this VLAN's Wi-Fi.");
     expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true, vlan: 50, learnedWifiNames: ["Guests"] })).toContain("so it's on Wi-Fi. Devices in this VLAN sign in to Guests.");
-    expect(await sure("Connected through", { vlan: 50, learnedWifiNames: ["Guests"], wifiNames: ["Guests"] })).toMatch(/sign in to Guests\.$/);
+    expect(await sure("Connected through", { vlan: 50, learnedWifiNames: ["Guests"], wifiNames: ["Guests"] })).toMatch(/Devices in this VLAN sign in to Guests\.$/);
     expect(await sure("Connected through", { vlan: 50, learnedWifiNames: ["Guests", "Lab"], wifiNames: ["Guests", "Old guests"] })).toContain("Devices in this VLAN sign in to Guests and Lab, and somebody entered Old guests.");
+    // An access point that's read says its names itself.
+    expect(await sure("Connected through", { vlan: 50, accessPointWifiNames: ["Home"] })).toContain("The Wi-Fi of ap-hall is Home.");
+    expect(await sure("Connected through", { vlan: 50, accessPointWifiNames: ["Guests", "Home"] })).toContain("The Wi-Fi of ap-hall is Guests or Home.");
+    expect(await sure("Connected through", { vlan: 50, accessPointWifiNames: ["Guests", "Home"], learnedWifiNames: ["Home"] })).toMatch(/cable\. Devices in this VLAN sign in to Home\.$/);
+    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true, vlan: 50, accessPointWifiNames: ["Home"], learnedWifiNames: ["Guests"] })).toMatch(/so it's on Wi-Fi\. The Wi-Fi there is Home\.$/);
+    expect(await sure("Connected through", { vlan: 50, taughtWifiNames: ["Home"] })).toMatch(/cable\. Access points have Home in this VLAN\.$/);
+    expect(await sure("Connected through", { vlan: 50, learnedWifiNames: ["Guests"], taughtWifiNames: ["Guests", "Home"], wifiNames: ["Old"] })).toContain("Devices in this VLAN sign in to Guests, and access points have Home in this VLAN, and somebody entered Old.");
+    // It can have others that it hasn't said. Then nothing is certain, not even on its radio.
+    expect(await sure("Connected through", { vlan: 50, accessPointWifiNames: ["Corp"], moreAccessPointWifiNames: true })).toContain("ap-hall has at least the Wi-Fi Corp.");
+    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true, vlan: 50, accessPointWifiNames: ["Corp"], moreAccessPointWifiNames: true })).toMatch(/so it's on Wi-Fi\. The access point has at least the Wi-Fi Corp\.$/);
     // On a port with nothing else, there's nothing to doubt.
     expect(await sure("Plugged in at", { behind: undefined })).not.toMatch(/Wi-Fi|saw it there/);
+  });
+
+  test("an access point's own page has the names of its Wi-Fi", async () => {
+    const device = await createSampleApi().device("dev_02");
+    renderSearch("/device/dev_02", { device: async () => ({ ...device, accessPoint: true, wifiNames: ["Guests", "Home"] }) });
+    const wifi = (await screen.findByRole("heading", { name: "Its Wi-Fi" })).closest("section")!;
+    expect(wifi.textContent).toBe("Its Wi-FiGuests, Home");
+    expect(within(wifi).getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/?q=wifi%3AHome");
+    cleanup();
+    renderSearch("/device/dev_02", { device: async () => ({ ...device, accessPoint: true, wifiNames: ["Corp"], moreWifiNames: true }) });
+    expect((await screen.findByRole("heading", { name: "Its Wi-Fi" })).closest("section")!.textContent).toBe("Its Wi-FiAt least Corp");
   });
 
   test("a device that has signed in to a Wi-Fi itself is on that one, whatever its VLAN's is called", async () => {

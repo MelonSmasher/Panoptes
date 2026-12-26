@@ -53,7 +53,10 @@ func (n *gearNetwork) wantsV2C(f *find) bool {
 	if f.Record != nil || offer == nil || offer.GetCannot() != "" || len(offer.GetLogins()) == 0 || !n.allows(offer.GetEye().GetId(), offer.GetLogins()[0].GetId()) || f.other || f.single || !f.classified || n.choice(f).wanted == "leave" || len(f.deleted) > 0 {
 		return false
 	}
-	if (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
+	if last := n.lastTry(f); last != nil && last.partOfRetired() && last.ended != nil && n.now.Before(last.ended.Add(n.untilNext(f, last))) {
+		return false
+	}
+	if f.goneSince.IsZero() && (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
 		return false
 	}
 	if !f.heldUntil.IsZero() {
@@ -102,7 +105,9 @@ func (n *gearNetwork) silentUntil(f *find, login string) (next time.Time) {
 			continue
 		}
 		if silent++; silent == 1 {
-			next = t.ended.Add(silentAgain)
+			if next = t.ended.Add(silentAgain); !f.goneSince.IsZero() {
+				return next
+			}
 		} else {
 			return next.Add(stillSilent - silentAgain)
 		}
@@ -261,7 +266,7 @@ func (t *tender) notForUs(ctx context.Context, n *gearNetwork, list []*find) ([]
 		at[i], devices[i], macs[i] = f.GetV2C().GetIpAddress(), f.GetDevice().GetId(), f.GetV2C().GetMac()
 	}
 	rows, _ := t.tx.Query(ctx, `SELECT u.ip FROM unnest($3::text[], $4::text[], $5::text[]) u (ip, device, mac) WHERE `+visitorGear+`
-        OR EXISTS (SELECT 1 FROM infrastructure_devices x WHERE x.org_id = $1 AND x.poller_eye_id IS NULL AND x.displaced_at IS NULL AND x.same_as IS NULL AND (x.device_id = u.device
+		OR EXISTS (SELECT 1 FROM infrastructure_devices x WHERE x.org_id = $1 AND x.poller_eye_id IS NULL AND (x.retired_after IS NULL OR NOT x.by_network) AND x.displaced_at IS NULL AND x.same_as IS NULL AND (x.device_id = u.device
 			OR EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = x.infrastructure_device_id AND a.address_space_id = $2 AND a.ip = u.ip::inet)
 			OR EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = x.infrastructure_device_id AND nullif(u.mac, '')::macaddr = ANY (h.port_macs))))
 		OR EXISTS (SELECT 1 FROM infrastructure_devices x JOIN infrastructure_snmp xs USING (org_id, infrastructure_device_id) WHERE x.org_id = $1 AND x.poller_eye_id IS NOT NULL
@@ -277,6 +282,10 @@ func (t *tender) notForUs(ctx context.Context, n *gearNetwork, list []*find) ([]
 
 // v2cGear is what's read over SNMPv2c in management networks, and whatever else is in service, to compare it with.
 type v2cGear struct {
+	out                   *time.Time
+	retired               bool
+	part                  bool // a person has said that it's the same device as another one, or it was a part of a stack
+	site                  string
 	id, name, eye, system string
 	device, typ, network  string
 	space                 string
@@ -304,6 +313,9 @@ func (t *tender) settleV2C(ctx context.Context) (free int, err error) {
 	}
 	for i := range all {
 		d := &all[i]
+		if d.out != nil {
+			continue
+		}
 		if !d.looking {
 			// A computer can announce that it's a switch, and answer, before it's known to be one.
 			if d.itself && d.answered != nil && d.typ != "" && gearTypes[d.typ] == "" {
@@ -338,7 +350,7 @@ func (t *tender) settleOne(ctx context.Context, d *v2cGear, all []v2cGear) (over
 	}
 	for i := range all {
 		o := &all[i]
-		if o.id == d.id || o.looking && (o.pressed.After(d.pressed) || o.pressed.Equal(d.pressed) && o.id > d.id) {
+		if o.out != nil || o.id == d.id || o.looking && (o.pressed.After(d.pressed) || o.pressed.Equal(d.pressed) && o.id > d.id) {
 			continue // that one is the one that gives way
 		}
 		if !d.oneWith(o) {
@@ -348,6 +360,38 @@ func (t *tender) settleOne(ctx context.Context, d *v2cGear, all []v2cGear) (over
 			return true, t.moveV2C(ctx, d, o)
 		}
 		return true, t.notKept(ctx, d, "done", "", o.id)
+	}
+	// One retired owner is enough only when the hardware identifies it.
+	// A person's stop or a second possible owner needs a decision.
+	var back *v2cGear
+	for i := range all {
+		o := &all[i]
+		if o.out == nil || o.part {
+			continue
+		}
+		same := hardware.Compare(o.Facts, d.Facts)
+		if o.at == d.at && o.space == d.space {
+			same = hardware.CompareHere(o.Facts, d.Facts)
+		}
+		if o.retired && o.moves && (same == hardware.Same || same == hardware.Unclear && o.Shares(d.Facts)) {
+			// Its serial numbers come about a minute after its ports. A stack is only all there with those.
+			if len(o.Serials) > 0 && len(d.Serials) == 0 && since < lookedLong {
+				return false, nil
+			}
+			if same != hardware.Same || !wholeAgain(o.Facts, d.Facts) {
+				return t.partOverV2C(ctx, d, o)
+			}
+		}
+		if same != hardware.Same {
+			continue
+		}
+		if back != nil || !o.retired || !o.moves || o.login == "" || o.login != d.login || !d.pressed.After(*o.out) || !d.answered.After(*o.out) {
+			return true, t.notKept(ctx, d, "unclear", "it looks like gear that's out of service", o.id)
+		}
+		back = o
+	}
+	if back != nil {
+		return true, t.moveV2C(ctx, d, back)
 	}
 	name := d.name
 	if d.system != "" && d.name == d.at.String() { // nobody had said what it's called
@@ -368,6 +412,19 @@ func (t *tender) settleOne(ctx context.Context, d *v2cGear, all []v2cGear) (over
 	}
 	d.looking = false
 	return true, t.logged(ctx, logged{"switch.read_by_itself", d.id, name, map[string]any{"address": d.at.String()}})
+}
+
+// partOverV2C is answersAgain for SNMPv2c.
+func (t *tender) partOverV2C(ctx context.Context, d, o *v2cGear) (over bool, err error) {
+	since := d.pressed
+	if err := t.tx.QueryRow(ctx, `SELECT least($5, min(made_at)) FROM gear_tries WHERE org_id = $1 AND address_space_id = $2 AND ip = $3 AND looks_like = $4 AND made_at > $6`,
+		t.org, d.space, d.at, o.id, d.pressed, *o.out).Scan(&since); err != nil {
+		return false, fmt.Errorf("looking since when something looks like retired gear: %w", err)
+	}
+	if t.at.Sub(since) < askPeopleAfter {
+		return true, t.notKept(ctx, d, "dropped", partWords(o.name), o.id)
+	}
+	return true, t.notKept(ctx, d, "unclear", "it looks like gear that's out of service", o.id)
 }
 
 // stopV2C has nobody send the community string any more to what was read by itself and is no network gear, until somebody presses for it.
@@ -392,12 +449,20 @@ func (t *tender) moveV2C(ctx context.Context, d, o *v2cGear) error {
 	if err := t.exec(ctx, "taking away what was only looked at", `DELETE FROM infrastructure_devices WHERE org_id = $1 AND infrastructure_device_id = $2`, d.id); err != nil {
 		return err
 	}
+	if o.out != nil {
+		if err := t.returning(ctx, o.id, d.at.String(), d.site); err != nil {
+			return err
+		}
+	}
 	if err := t.exec(ctx, "noting where a device has moved", `UPDATE infrastructure_devices SET address = $3, address_space_id = $4, poller_eye_id = $5 WHERE org_id = $1 AND infrastructure_device_id = $2`, o.id, d.at, d.space, d.eye); err != nil {
 		return err
 	}
 	if err := t.exec(ctx, "noting whom a login is for", `UPDATE infrastructure_snmp SET approved_macs = CASE WHEN $3 = '' THEN '{}'::macaddr[] ELSE ARRAY[nullif($3, '')::macaddr] END, pressed_address_at = CASE WHEN $3 = '' THEN $4::timestamptz END,
 		address_approved_at = $4, pressed_attached = $5, contest_held_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, o.id, d.mac, t.at, d.attached); err != nil {
 		return err
+	}
+	if o.out != nil {
+		return nil
 	}
 	return t.logged(ctx, logged{"switch.moved_by_itself", o.id, o.name, map[string]any{"address": []string{o.at.String(), d.at.String()}}})
 }
@@ -424,7 +489,7 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 	if !looking {
 		return nil, nil
 	}
-	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), coalesce(a.system_name, ''), coalesce(d.device_id, ''), coalesce(y.network_type, ''), coalesce(m.management_network_id, ''), d.address_space_id, d.address,
+	rows, _ := t.tx.Query(ctx, `SELECT d.out_of_service_at, d.retired_after IS NOT NULL AND d.same_as IS NULL AND d.split_into IS NULL AND h.part_since IS NULL AND `+mayuse.NobodyDeleted("d")+`, d.same_as IS NOT NULL, d.site_id, d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), coalesce(a.system_name, ''), coalesce(d.device_id, ''), coalesce(y.network_type, ''), coalesce(m.management_network_id, ''), d.address_space_id, d.address,
 			coalesce(s.approved_macs[1]::text, ''), coalesce(s.login_id, ''), l.entered_at, coalesce(s.first_look, false), coalesce(s.sent_by_itself AND s.stopped_by_itself = '', false), coalesce(s.address_approved_at, d.created_at), a.answered_at,
 			(SELECT max(u.at) FROM infrastructure_unanswered_days u WHERE u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id), a.interfaces_at IS NOT NULL AND a.addresses_at IS NOT NULL,
 			coalesce(s.pressed_attached, false), d.by_network AND coalesce((`+mayuse.VersionInUse("s")+`) <> 'v3', false) AND NOT coalesce(s.first_look, false),
@@ -433,13 +498,11 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 			LEFT JOIN device_types y ON y.org_id = d.org_id AND y.device_id = coalesce(d.device_id, (SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested LIMIT 1))
 			LEFT JOIN snmp_logins l ON l.org_id = d.org_id AND l.login_id = s.login_id
 			LEFT JOIN management_networks m ON m.org_id = d.org_id AND m.address_space_id = d.address_space_id AND m.cidr >>= d.address
-			LEFT JOIN LATERAL (SELECT x.serial_numbers, x.port_macs FROM infrastructure_hardware x WHERE x.org_id = $1 AND x.infrastructure_device_id = d.infrastructure_device_id ORDER BY x.first_at DESC LIMIT 1) h ON true
-		WHERE d.org_id = $1 AND `+inventory.InService("d")+`
-			AND NOT (d.by_network AND d.infrastructure_device_id IN (SELECT unnest(records) FROM deleted_gear WHERE org_id = $1))
-		ORDER BY d.infrastructure_device_id COLLATE "C"`, t.org)
+			LEFT JOIN LATERAL (SELECT x.part_since,x.serial_numbers, x.port_macs FROM infrastructure_hardware x WHERE x.org_id = $1 AND x.infrastructure_device_id = d.infrastructure_device_id ORDER BY x.first_at DESC LIMIT 1) h ON true
+		WHERE d.org_id = $1 AND (d.out_of_service_at IS NOT NULL OR `+inventory.InService("d")+` AND (NOT d.by_network OR `+mayuse.NobodyDeleted("d")+`)) ORDER BY d.infrastructure_device_id COLLATE "C"`, t.org)
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (d v2cGear, err error) {
 		var macs []net.HardwareAddr
-		if err := row.Scan(&d.id, &d.name, &d.eye, &d.system, &d.device, &d.typ, &d.network, &d.space, &d.at, &d.mac, &d.login, &d.entered, &d.looking, &d.itself, &d.pressed, &d.answered, &d.asked, &d.whole, &d.attached, &d.moves, &d.Serials, &macs, &d.own); err != nil {
+		if err := row.Scan(&d.out, &d.retired, &d.part, &d.site, &d.id, &d.name, &d.eye, &d.system, &d.device, &d.typ, &d.network, &d.space, &d.at, &d.mac, &d.login, &d.entered, &d.looking, &d.itself, &d.pressed, &d.answered, &d.asked, &d.whole, &d.attached, &d.moves, &d.Serials, &macs, &d.own); err != nil {
 			return d, err
 		}
 		d.at = d.at.Unmap()

@@ -402,6 +402,14 @@ func TestIntegrationPeopleHearOfUnreadSwitches(t *testing.T) {
 	exec(`UPDATE infrastructure_state SET answered_at = now() WHERE infrastructure_device_id = 'router'`)
 	told("it has answered", silent+", Router is read")
 	told("that's said once", silent+", Router is read")
+
+	// It went out of service because it was silent, and is only back because its eye is shut out. That's no news either, until it has answered.
+	exec(`UPDATE infrastructure_devices SET unheard_since = now() + interval '1 minute' WHERE infrastructure_device_id = 'router'`)
+	keeps("router", "contested_address", 600)
+	told("it's back without a sign", silent+", Router is read")
+	// Something else shows that it's there. As long as its login is kept back, it can't answer to its eye.
+	exec(`INSERT INTO infrastructure_contact (org_id, infrastructure_device_id, confirmed_at) VALUES ('acme', 'router', now() + interval '2 minutes') ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET confirmed_at = EXCLUDED.confirmed_at`)
+	told("it's there", silent+", Router is read, Router isn't read by East")
 }
 
 // An eye is told who made a device as soon as that's known, if there are places to ask for more. It takes one config for each change.

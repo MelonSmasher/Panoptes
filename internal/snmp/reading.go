@@ -604,6 +604,7 @@ func (r *reading) stillUp(uptime value) bool {
 	}
 	if again {
 		l.vlans, l.caches, r.stopped = nil, nil, errRestarted
+		l.numbers, l.radios = nil, 0
 		l.noIEEEVLANsAt, l.noIEEEFDBVLANsAt, l.noMEDAt = time.Time{}, time.Time{}, time.Time{}
 		l.stpAt, l.noSTPAt, l.noMSTPAt = time.Time{}, time.Time{}, time.Time{} // its ports start anew, too
 		r.session.health.asked()                                               // it has enough to do now, so that comes in an hour

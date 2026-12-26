@@ -21,6 +21,9 @@ var notInAFirstLook = []envelopev1.Method{
 // addTries adds what the eye is to take a first look at: gear in a management network that nobody has read yet. Whether
 // the login may go there is asked again for each config. What may not isn't in there, and whoever tends the tries ends it.
 func (c Configs) addTries(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig) error {
+	if err := c.addDaily(ctx, tx, config); err != nil {
+		return err
+	}
 	if !c.ReadsGear {
 		return nil
 	}

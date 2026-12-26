@@ -285,7 +285,14 @@ func TestIntegrationTheFirstAnswerIsNoNews(t *testing.T) {
 		}}}}}}
 		return c
 	}
-	w.load(before("CVE-2026-0001", "7.2.1", "7.2.1-69057-2"), before("CVE-2026-0002", "7.2.2", "7.2.2-72806-3"), before("CVE-2026-0003", "7.3", "7.3-81180-1"), w.onSystem("CVE-2026-0004", "30.7.2", "high"))
+	qts := func(id, from, version string) feed.CVE {
+		c := w.record(id, "", "", "high")
+		c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{
+			Vulnerable: true, Criteria: "cpe:2.3:o:qnap:qts:*:*:*:*:*:*:*:*", StartIncluding: from, EndExcluding: version,
+		}}}}}}
+		return c
+	}
+	w.load(qts("CVE-2026-0005", "9.1.0", "9.1.3.7578"), qts("CVE-2026-0006", "9.2.0", "9.2.0.7737"), before("CVE-2026-0001", "7.2.1", "7.2.1-69057-2"), before("CVE-2026-0002", "7.2.2", "7.2.2-72806-3"), before("CVE-2026-0003", "7.3", "7.3-81180-1"), w.onSystem("CVE-2026-0004", "30.7.2", "high"))
 	w.device("files")
 	says := func(clue, version string) { // both facts at once, as package classify writes them
 		t.Helper()
@@ -306,6 +313,21 @@ func TestIntegrationTheFirstAnswerIsNoNews(t *testing.T) {
 	w.want("updated", w.drain(), "files vuln.new false CVE-2026-0002 in Synology DSM 7.2.2-72806-1")
 	says("mdns", "7.3-81180")
 	w.want("the login is gone, and it's announced again", w.drain())
+
+	// A QNAP only announces its release and a day. Which of its two systems that is and which build, it says over SNMP.
+	w.device("nas")
+	nas := func(clue, firmware, system, version string) {
+		t.Helper()
+		w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, version, confidence, probably, clue, rule, reasons)
+			SELECT 'acme', 'nas', x.fact, x.value, x.version, 0.95, false, $1, '', '[]' FROM (VALUES ('maker', 'QNAP', ''), ('firmware', $2, ''), ('os', $3, $4)) AS x (fact, value, version) WHERE x.value <> ''
+			ON CONFLICT (org_id, device_id, fact) DO UPDATE SET value = EXCLUDED.value, version = EXCLUDED.version, clue = EXCLUDED.clue`, clue, firmware, system, version)
+	}
+	nas("mdns", "9.1.2-20200926", "", "")
+	w.want("a QNAP is announced", w.drain())
+	nas("units", "9.1.2.7533", "qts", "9.1.2.7533")
+	w.want("and says over SNMP what it runs", w.drain(), "nas vuln.new new_data CVE-2026-0005 in QTS 9.1.2.7533")
+	nas("units", "9.2.0.7700", "qts", "9.2.0.7700")
+	w.want("somebody updates it", w.drain(), "nas vuln.new false CVE-2026-0006 in QTS 9.2.0.7700")
 
 	// A firmware is only news for what goes by it. This switch goes by its system.
 	w.device("switch")
@@ -562,4 +584,47 @@ func TestIntegrationFirmwareByName(t *testing.T) {
 	w.want("on the printer's page", w.byName("printer"), `HP FutureSmart 5 "2503000_000001" on []: 1, 0 exploited: 0001`)
 	w.want("nobody knows who made the other one", w.byName("nameless"))
 	w.want("the matches", w.lines(ownMatches))
+}
+
+// The NVD can have a CVE without any product. If somebody has read its maker's notice, it's compared all the same: whether the device was
+// there first or the CVE, and also if the notice has only come in with newer rules.
+func TestIntegrationACVEThatOnlyANoticeDescribes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	bare := func(id string) feed.CVE {
+		c := w.record(id, "", "", "high")
+		c.Configurations = nil
+		return c
+	}
+	w.load(bare("CVE-2023-46273"))
+	for device, version := range map[string]string{"open": "10.6r4", "repaired": "10.6r5"} {
+		w.device(device)
+		w.runs(device, "hiveos", version)
+	}
+	w.want("it's only possible, so nobody is told", w.drain())
+	first := "open CVE-2023-46273 system possible HiveOS (IQ Engine) 10.6r4 snmp"
+	w.want("the CVE was there first", w.lines(ownMatches), first)
+
+	w.step(time.Hour)
+	w.load(bare("CVE-2023-46272"), bare("CVE-2023-46273"), bare("CVE-2023-99999"))
+	w.drain()
+	both := []string{"open CVE-2023-46272 system possible HiveOS (IQ Engine) 10.6r4 snmp", first}
+	w.want("the devices were there first", w.lines(ownMatches), both...)
+
+	// As a version of Panoptes without these notices has left it.
+	w.exec(`DELETE FROM vuln_cve_products WHERE product = 'iq_engine'`)
+	w.exec(`DELETE FROM vuln_device_matches`)
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	if _, err := w.e.Renew(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.drain()
+	w.want("with newer rules", w.lines(ownMatches), both...)
+
+	w.step(time.Hour)
+	rejected := bare("CVE-2023-46272")
+	rejected.Status, rejected.Modified = feed.Rejected, w.now
+	w.load(rejected, bare("CVE-2023-46273"), bare("CVE-2023-99999"))
+	w.drain()
+	w.want("once it's rejected", w.lines(ownMatches), first)
 }

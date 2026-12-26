@@ -122,6 +122,10 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 	if err != nil {
 		return err
 	}
+	said, err := s.saidWifi(ctx, orgID, places)
+	if err != nil {
+		return err
+	}
 	for id, ports := range on {
 		for port, list := range ports {
 			for _, l := range list {
@@ -135,8 +139,10 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 					l.SpeedBps, l.Duplex, l.PortDescription = 0, "", "" // that's about whatever is in between
 				}
 				if l.GetCurrent() && (l.GetBehind().GetAccessPoint() || l.GetSeveralOnPort() || l.GetOnAccessPoint()) {
-					called := wifi[vlanAt{l.GetPort().GetDevice().GetId(), l.GetVlan()}]
-					l.WifiNames, l.LearnedWifiNames = called.said, called.learned
+					ap := said[socketOf(l.GetPort())]
+					called := wifi[vlanAt{l.GetPort().GetDevice().GetId(), l.GetVlan()}].only(ap)
+					l.WifiNames, l.LearnedWifiNames, l.TaughtWifiNames = called.said, called.learned, called.taught
+					l.AccessPointWifiNames, l.MoreAccessPointWifiNames = ap.names, len(ap.names) > 0 && !ap.complete
 				}
 			}
 		}

@@ -210,7 +210,7 @@ type SettingsServiceClient interface {
 	// ALREADY_EXISTS for one that's there.
 	AddWifiName(context.Context, *connect.Request[v1.AddWifiNameRequest]) (*connect.Response[v1.AddWifiNameResponse], error)
 	RemoveWifiName(context.Context, *connect.Request[v1.RemoveWifiNameRequest]) (*connect.Response[v1.RemoveWifiNameResponse], error)
-	// ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins and from people.
+	// ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins, access points and people.
 	ListWifiNames(context.Context, *connect.Request[v1.ListWifiNamesRequest]) (*connect.Response[v1.ListWifiNamesResponse], error)
 	// ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing.
 	ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error)
@@ -809,7 +809,7 @@ type SettingsServiceHandler interface {
 	// ALREADY_EXISTS for one that's there.
 	AddWifiName(context.Context, *connect.Request[v1.AddWifiNameRequest]) (*connect.Response[v1.AddWifiNameResponse], error)
 	RemoveWifiName(context.Context, *connect.Request[v1.RemoveWifiNameRequest]) (*connect.Response[v1.RemoveWifiNameResponse], error)
-	// ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins and from people.
+	// ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins, access points and people.
 	ListWifiNames(context.Context, *connect.Request[v1.ListWifiNamesRequest]) (*connect.Response[v1.ListWifiNamesResponse], error)
 	// ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing.
 	ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error)

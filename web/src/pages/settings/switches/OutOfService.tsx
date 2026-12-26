@@ -64,6 +64,8 @@ export function OutOfService() {
 
 function OutEntry({ one }: { one: Switch }) {
   const { settings, deviceId, site, outSince } = one;
+  const keep = useChange((api) => api.takeOutOfService(one.id));
+  const done = useDone();
   return (
     <Entry
       name={settings.name}
@@ -71,6 +73,7 @@ function OutEntry({ one }: { one: Switch }) {
       picture={<Front one={one} />}
       actions={[
         { name: "Bring it back", panel: (close) => <BringBack one={one} close={close} /> },
+        ...(one.retiredAfterDays ? [{ name: "Keep it out", run: async () => { await keep(); done(`${settings.name} stays out of service.`); } }] : []),
         { name: "Delete", panel: (close) => <DeleteSwitch one={one} close={close} /> },
       ]}
     >
@@ -78,6 +81,7 @@ function OutEntry({ one }: { one: Switch }) {
         {outSince && <>Out of service for <Ago date={outSince} words={forHowLong(outSince)} /></>}
         {one.retiredAfterDays ? `, after ${one.retiredAfterDays} days without a sign` : ""}
       </p>
+      {one.retiredAfterDays && one.message ? <p>{one.message}</p> : null}
       <p>
         It was at <Pivot filter="ip" value={settings.address} />
         {settings.port !== 161 && `, port ${settings.port}`}, at <Pivot filter="site" value={site.name} />

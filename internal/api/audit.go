@@ -226,6 +226,7 @@ var auditActions = []string{
 	"lease_server.created", "lease_server.deleted",
 	"worker.created", "worker.changed", "worker.site_by_itself", "worker.token_created", "worker.token_revoked", "worker.revoked",
 	"installation.whole_blocks_changed",
+	"gear.goes_out_by_itself",
 }
 
 // maxChanges is how many changes one user can make at once. After that it's one a second. Nobody gets there by

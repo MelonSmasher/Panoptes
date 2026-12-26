@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
 import { createSampleSettings } from "../data/sample";
+import type { Switch } from "../data/types";
 import { renderSettings } from "../testing";
 
 const out = "/settings/switches/out-of-service";
@@ -219,7 +220,28 @@ test.each([
 
 test("the list says which one went out of service by itself", async () => {
   const [old, attic] = await createSampleSettings().outOfService();
-  renderSettings(out, { api: { outOfService: async () => [{ ...old!, retiredAfterDays: 14 }, attic!] } });
+  const stuck = "Something else is at its old address now.";
+  renderSettings(out, { api: { outOfService: async () => [{ ...old!, retiredAfterDays: 14, message: stuck }, attic!] } });
   expect((await row(old!.settings.name)).textContent).toContain("Out of service for 12 days, after 14 days without a sign");
+  expect((await row(old!.settings.name)).textContent).toContain(stuck);
   expect((await row(attic!.settings.name)).textContent).not.toContain("without a sign");
+});
+
+test("one that Panoptes took out can be kept out for good", async () => {
+  const user = userEvent.setup();
+  const api = createSampleSettings();
+  const [old] = await api.outOfService();
+  const list = vi.fn(async (): Promise<Switch[]> => [{ ...old!, retiredAfterDays: 14 }]);
+  const takeOutOfService = vi.fn(async (id: string) => {
+    expect(id).toBe(old!.id);
+    list.mockResolvedValue([old!]);
+    return old!;
+  });
+  renderSettings(out, { api: { outOfService: list, takeOutOfService } });
+  const { name } = old!.settings;
+  await user.click(within(await row(name)).getByRole("button", { name: `Keep it out ${name}` }));
+  await screen.findByText(`${name} stays out of service.`);
+  expect(takeOutOfService).toHaveBeenCalledOnce();
+  await waitFor(async () => expect((await row(name)).textContent).not.toContain("without a sign"));
+  expect(screen.queryByRole("button", { name: /^Keep it out/ })).toBeNull();
 });

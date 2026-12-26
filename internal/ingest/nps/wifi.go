@@ -6,14 +6,10 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
-)
 
-// longestWifiName is how many bytes the name of a Wi-Fi has at most, by IEEE 802.11.
-const longestWifiName = 32
+	"github.com/melonsmasher/panoptes/internal/ingest/wifi"
+)
 
 // station is a Called-Station-Id as RFC 3580, 3.20 has it: the MAC address of the access point's radio, a colon, and the
 // name of the Wi-Fi. The RFC writes the address with dashes. Some access points use what else is usual.
@@ -37,13 +33,10 @@ func (r *Record) wifiName() string {
 	if match == nil {
 		return ""
 	}
-	name := match[1]
-	// A name can have any bytes. Those that aren't text arrive as U+FFFD, and that's nobody's name.
-	if len(name) > longestWifiName || !utf8.ValidString(name) || strings.TrimSpace(name) == "" ||
-		strings.ContainsFunc(name, func(c rune) bool { return c == utf8.RuneError || !unicode.IsPrint(c) }) {
+	if !wifi.IsName(match[1]) {
 		return ""
 	}
-	return name
+	return match[1]
 }
 
 // joined is the newest sign-in of a MAC address to a Wi-Fi with a name.

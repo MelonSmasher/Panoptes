@@ -116,7 +116,12 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 	out := snmp.Device{ID: id, Address: netip.AddrPortFrom(address, uint16(d.GetPort())), Intervals: map[envelopev1.Method]time.Duration{}} //nolint:gosec // checked above
 	out.EngineID, out.FirstLook, out.PortHealth = d.GetEngineId(), d.GetFirstLook(), d.GetPortHealth()
 	out.KnownMaker = makers.Known(d.GetKnownMaker()) // this eye may be older than the center
-	if out.FirstLook && len(out.EngineID) == 0 {
+	if out.FirstLook && d.GetCredentials().GetCommunity() != nil {
+		if len(d.GetOnlyMacs()) == 0 || len(d.GetOnlyMacs()[0]) != 6 {
+			leave("the daily check needs an approved MAC address")
+			return
+		}
+	} else if out.FirstLook && len(out.EngineID) == 0 {
 		leave("the server wants a first look at a device without saying which SNMPv3 engine it is")
 		return
 	}

@@ -202,6 +202,7 @@ func readSystem(_ profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 		}
 	}
 	if r.session != nil && r.session.limits != nil && rows.SysDescr != nil {
+		r.session.limits.uniFi = calledUniFi.MatchString(rows.GetSysDescr())
 		r.session.limits.exos = exosVersionOf(r.enterprise(), rows.GetSysDescr())
 		r.session.limits.ios = iosVersionOf(r.enterprise(), rows.GetSysDescr())
 		before := r.session.limits.nxos
@@ -222,6 +223,10 @@ func readSystem(_ profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	}
 	if got[1].missing() && !r.over() && len(r.broken) == 0 && r.session != nil && r.session.limits != nil {
 		r.session.limits.setEnterprise(0)
+	}
+	if r.session.forNames {
+		r.wifi(rows)
+		return
 	}
 	r.units(rows)
 }

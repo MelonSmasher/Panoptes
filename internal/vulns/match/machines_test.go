@@ -307,3 +307,29 @@ func TestLinesByMachine(t *testing.T) {
 		}
 	}
 }
+
+// Two CVEs about HiveOS name no product and no version. Only Extreme's notices do, by model.
+func TestWhatOnlyANoticeDescribes(t *testing.T) {
+	t.Parallel()
+	for _, cve := range []string{"CVE-2023-46272", "CVE-2023-46273"} {
+		if got := match.Noticed(cve); len(got) != 1 || got[0] != (cpe.Product{Vendor: "extremenetworks", Name: "iq_engine"}) || !slices.Contains(match.WithNotices(), cve) {
+			t.Errorf("the notices about %s are for %v", cve, got)
+		}
+		for version, want := range map[string]bool{"10.0r8a": true, "10.6r1a": true, "10.6r4": true, "10.6r5": false, "10.7r1": false} {
+			it, ok := match.Runs(match.Machine{System: "hiveos", Version: version, Maker: "Extreme Networks", Model: "AP305C", ModelIsSure: true})
+			if !ok {
+				t.Fatalf("%s can't be compared", version)
+			}
+			m, ok := match.New(it.Service()).Consider(cve, nil, nil)
+			if ok != want || ok && (m.Confidence != match.Possible || m.Source != match.Vendor || !slices.Equal(m.Caveats, []match.Caveat{match.Conditional})) {
+				t.Errorf("%s for %s: %t, %+v; want %t", cve, version, ok, m, want)
+			}
+			if n, noticed := match.NoticeFor(cve, it.CPE, nil); noticed != want || want && n.By != "Extreme" {
+				t.Errorf("%s for %s: the notice is %+v, %t", cve, version, n, noticed)
+			}
+		}
+	}
+	if got := match.Noticed("CVE-2024-0001"); len(got) != 0 {
+		t.Errorf("a CVE without a notice is about %v", got)
+	}
+}

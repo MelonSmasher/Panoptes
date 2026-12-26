@@ -621,7 +621,11 @@ func addIncoming(ctx context.Context, tx pgx.Tx, cves []feed.CVE) error {
 			version, vector, score = &s.Version, &s.Vector, &v
 		}
 		makers, products := []string{}, []string{}
-		for _, p := range c.Products() {
+		about := c.Products()
+		if c.Status != feed.Rejected {
+			about = append(about, match.Noticed(c.ID)...)
+		}
+		for _, p := range about {
 			makers, products = append(makers, p.Vendor), append(products, p.Name)
 		}
 		rows = append(rows, []any{c.ID, c.Published, c.Modified, c.Status, c.Description, version, score, vector,

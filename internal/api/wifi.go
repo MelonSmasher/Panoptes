@@ -119,8 +119,23 @@ type vlanAt struct {
 	vlan   uint32
 }
 
-// calledWifi is what the Wi-Fi of a VLAN is called: by people, and by the sign-ins of devices in it.
-type calledWifi struct{ said, learned []string }
+// calledWifi is what the Wi-Fi of a VLAN is called: by people, by the sign-ins of devices in it, and by access points.
+type calledWifi struct{ said, learned, taught []string }
+
+// apWifi is what an access point says its Wi-Fi is called, and whether that's all of it.
+type apWifi struct {
+	names    []string
+	complete bool
+}
+
+// only returns the names that somebody can be on who's connected through the access point.
+func (c calledWifi) only(ap apWifi) calledWifi {
+	if !ap.complete {
+		return c
+	}
+	other := func(name string) bool { return !slices.Contains(ap.names, name) }
+	return calledWifi{slices.DeleteFunc(slices.Clone(c.said), other), slices.DeleteFunc(slices.Clone(c.learned), other), slices.DeleteFunc(slices.Clone(c.taught), other)}
+}
 
 // wifiNames returns that for VLANs of switches, by the sites that the switches are at.
 func (s *Server) wifiNames(ctx context.Context, orgID string, places ...vlanAt) (map[vlanAt]calledWifi, error) {
@@ -134,20 +149,49 @@ func (s *Server) wifiNames(ctx context.Context, orgID string, places ...vlanAt) 
 		return nil, nil
 	}
 	// Each VLAN is asked about by itself, or else the view would go through all sign-ins.
-	rows, _ := s.pool.Query(ctx, `SELECT x.device, x.vlan, coalesce(said.names, '{}'), coalesce(learned.names, '{}')
+	rows, _ := s.pool.Query(ctx, `SELECT x.device, x.vlan, coalesce(said.names, '{}'), coalesce(learned.names, '{}'), coalesce(learned.taught, '{}')
 		FROM (SELECT DISTINCT * FROM unnest($2::text[], $3::integer[]) x (device, vlan)) x JOIN infrastructure_devices i ON i.org_id = $1 AND i.device_id = x.device
 		CROSS JOIN LATERAL (SELECT array_agg(w.name ORDER BY w.name COLLATE "C") AS names FROM wifi_names w WHERE w.org_id = $1 AND w.site_id = i.site_id AND w.vlan = x.vlan) said
-		CROSS JOIN LATERAL (SELECT array_agg(w.name ORDER BY w.name COLLATE "C") AS names FROM wifi_learned w WHERE w.org_id = $1 AND w.site_id = i.site_id AND w.vlan = x.vlan) learned`, orgID, devices, vlans)
+		CROSS JOIN LATERAL (SELECT array_agg(w.name ORDER BY w.name COLLATE "C") FILTER (WHERE w.signed) AS names, array_agg(w.name ORDER BY w.name COLLATE "C") FILTER (WHERE w.taught) AS taught FROM wifi_learned w WHERE w.org_id = $1 AND w.site_id = i.site_id AND w.vlan = x.vlan) learned`, orgID, devices, vlans)
 	names := map[vlanAt]calledWifi{}
 	var at vlanAt
-	var said, learned []string
-	if _, err := pgx.ForEachRow(rows, []any{&at.device, &at.vlan, &said, &learned}, func() error {
-		names[at] = calledWifi{slices.Clone(said), slices.Clone(learned)}
+	var said, learned, taught []string
+	if _, err := pgx.ForEachRow(rows, []any{&at.device, &at.vlan, &said, &learned, &taught}, func() error {
+		names[at] = calledWifi{slices.Clone(said), slices.Clone(learned), slices.Clone(taught)}
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading the names of Wi-Fi: %w", err)
 	}
 	return names, nil
+}
+
+// ownNames returns whether a device is polled, and what it says its Wi-Fi is called, with whether that's all of it.
+const ownNames = `SELECT count(*) > 0, coalesce(max(w.names), '{}'), coalesce(bool_and(w.complete), false)
+	FROM infrastructure_devices i LEFT JOIN LATERAL wifi_of($1, i.infrastructure_device_id, '') w ON true WHERE i.org_id = $1 AND i.device_id = $2`
+
+// saidWifi returns what the access points on ports say their Wi-Fi is called, or those whose ports they are.
+func (s *Server) saidWifi(ctx context.Context, orgID string, places []socket) (map[socket]apWifi, error) {
+	devices, ports := []string{}, []string{}
+	for _, p := range places {
+		devices, ports = append(devices, p.device), append(ports, p.port)
+	}
+	rows, _ := s.pool.Query(ctx, `
+		SELECT x.device, x.port, s.names, s.complete
+		FROM (SELECT DISTINCT * FROM unnest($2::text[], $3::text[]) x (device, port)) x JOIN infrastructure_devices i ON i.org_id = $1 AND i.device_id = x.device
+		CROSS JOIN LATERAL (SELECT is_access_point($1, i.infrastructure_device_id) AS itself) t
+		LEFT JOIN LATERAL announced_on_port($1, i.infrastructure_device_id, x.port, NULL) a ON true
+		JOIN LATERAL wifi_of($1, CASE WHEN t.itself THEN i.infrastructure_device_id WHEN a.how_many = 1 AND a.access_point THEN a.polled END, CASE WHEN t.itself THEN x.port ELSE '' END) s
+			ON s.names IS NOT NULL AND (t.itself OR NOT another_access_point($1, i.infrastructure_device_id, x.port, a.polled))`, orgID, devices, ports)
+	said := map[socket]apWifi{}
+	var at socket
+	var ap apWifi
+	if _, err := pgx.ForEachRow(rows, []any{&at.device, &at.port, &ap.names, &ap.complete}, func() error {
+		said[at] = apWifi{slices.Clone(ap.names), ap.complete}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading what access points say their Wi-Fi is called: %w", err)
+	}
+	return said, nil
 }
 
 // maxWifiPlaces is how many the settings show.
@@ -165,12 +209,16 @@ func (s settingsService) ListWifiNames(ctx context.Context, _ *connect.Request[a
 				JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = i.infrastructure_device_id AND l.current
 				JOIN device_macs m ON m.org_id = $1 AND m.mac = l.mac AND m.address_space_id IN ('', i.address_space_id)
 			WHERE i.org_id = $1 AND (i.site_id, l.vlan) IN (SELECT site_id, vlan FROM w) GROUP BY 1, 2)
-		SELECT w.name, w.site_id, s.name, w.vlan, coalesce(c.name, ''), coalesce(h.devices, 0), w.learned
-		FROM w JOIN sites s ON s.org_id = $1 AND s.site_id = w.site_id LEFT JOIN called c ON c.site_id = w.site_id AND c.vlan = w.vlan LEFT JOIN here h ON h.site_id = w.site_id AND h.vlan = w.vlan
-		ORDER BY lower(w.name), w.name COLLATE "C", lower(s.name), w.site_id, w.vlan LIMIT $2`, caller(ctx).orgID, maxWifiPlaces)
+		SELECT * FROM (SELECT w.name, w.site_id, s.name AS site, w.vlan, coalesce(c.name, '') AS vlan_name, coalesce(h.devices, 0) AS devices, w.learned, 0 AS points
+			FROM w JOIN sites s ON s.org_id = $1 AND s.site_id = w.site_id LEFT JOIN called c ON c.site_id = w.site_id AND c.vlan = w.vlan LEFT JOIN here h ON h.site_id = w.site_id AND h.vlan = w.vlan
+			-- An access point with several names doesn't say which one leads where.
+			UNION ALL SELECT a.name, i.site_id, s.name, 0, '', 0, true, count(DISTINCT a.infrastructure_device_id) FROM infrastructure_wifi a
+				JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = a.infrastructure_device_id JOIN sites s ON s.org_id = $1 AND s.site_id = i.site_id
+				WHERE a.org_id = $1 AND NOT EXISTS (SELECT 1 FROM w WHERE w.site_id = i.site_id AND w.name = a.name) GROUP BY 1, 2, 3) x
+		ORDER BY lower(name), name COLLATE "C", lower(site), site_id, vlan LIMIT $2`, caller(ctx).orgID, maxWifiPlaces)
 	places, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.ListWifiNamesResponse_Place, error) {
 		p := &apiv1.ListWifiNamesResponse_Place{Site: &apiv1.Named{}}
-		return p, row.Scan(&p.Name, &p.Site.Id, &p.Site.Name, &p.Vlan, &p.VlanName, &p.DevicesNow, &p.Learned)
+		return p, row.Scan(&p.Name, &p.Site.Id, &p.Site.Name, &p.Vlan, &p.VlanName, &p.DevicesNow, &p.Learned, &p.AccessPoints)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing which Wi-Fi leads to which VLAN: %w", err)

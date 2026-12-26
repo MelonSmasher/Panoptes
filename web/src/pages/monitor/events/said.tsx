@@ -277,6 +277,13 @@ export function said({ type, device, site, detail }: Event): Said {
           what: <>Panoptes took {one ? "it" : counted(detail.total, "device")} <Link to="/settings/switches/out-of-service">out of service</Link> <Untrusted text={detail.why} /></>,
         };
       }
+      if (detail.cause === "returned") {
+        const one = detail.total === 1 && detail.gear[0];
+        return {
+          who: one ? <Untrusted text={one.name || one.address} /> : site ? "Network gear" : <Untrusted text={detail.network} />,
+          what: <>{one ? "Is" : `${counted(detail.total, "device")} are`} back in service{one && detail.why && <>. <Untrusted text={capital(detail.why)} /></>}</>,
+        };
+      }
       const [first] = detail.gear;
       const why = detail.why || first?.why;
       return {

@@ -13,11 +13,19 @@ import (
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/absence"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 )
 
 const DiscardedAnswers = "discarded_answers"
 const NoSweep = "no_sweep"
 const NeverAnswered = "never_answered"
+
+// NoWayBack is for gear that shows no sign any more, and that Panoptes couldn't bring back by itself if it answered again.
+const NoWayBack = "no_way_back"
+
+// WithoutWayBack returns which of these devices couldn't come back by themselves. They're the only ones left that would go out
+// of service, so this isn't asked for all the others.
+type WithoutWayBack func(ctx context.Context, q db.Querier, ids []string) ([]string, error)
 
 // Gone includes the information needed for the audit log, site digest and
 // new configs. Only the caller holding the settings and switch locks may act.
@@ -49,14 +57,14 @@ const canCheck = `r.org_id=$1 AND r.address_space_id=d.address_space_id AND r.ci
 // writers have stopped. Keep human decisions separate from temporary gaps.
 // The last sweep must have asked this address under the current config. For
 // displacement a live, identified replacement can account for its reply.
-func FinalChecks(ctx context.Context, tx pgx.Tx, org string, now time.Time, only []string) ([]Gone, map[string]string, error) {
+func FinalChecks(ctx context.Context, tx pgx.Tx, org string, now time.Time, only []string, stuck WithoutWayBack) ([]Gone, map[string]string, error) {
 	if err := noteSigns(ctx, tx, org, now, only); err != nil {
 		return nil, nil, err
 	}
-	return checkCandidates(ctx, tx, org, now, only)
+	return checkCandidates(ctx, tx, org, now, only, stuck)
 }
 
-func checkCandidates(ctx context.Context, tx db.Querier, org string, now time.Time, only []string) ([]Gone, map[string]string, error) {
+func checkCandidates(ctx context.Context, tx db.Querier, org string, now time.Time, only []string, stuck WithoutWayBack) ([]Gone, map[string]string, error) {
 	looks, err := LastLooks(ctx, tx, org, now)
 	if err != nil {
 		return nil, nil, err
@@ -68,9 +76,22 @@ func checkCandidates(ctx context.Context, tx db.Querier, org string, now time.Ti
 	for _, id := range only {
 		selected[id] = true
 	}
+	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id FROM infrastructure_devices d WHERE d.org_id = $1 AND d.way_back IS FALSE AND `+mayuse.NoSign("d"), org)
+	lost, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, nil, fmt.Errorf("silence: reading what's back without a sign: %w", err)
+	}
+	for _, id := range lost {
+		if only == nil || selected[id] {
+			questions[id] = NoWayBack
+		}
+	}
 	for _, l := range looks {
 		if only != nil && !selected[l.ID] {
 			continue
+		}
+		if questions[l.ID] == NoWayBack {
+			continue // it doesn't go out whatever else there is to say, and that's why it's in the list again
 		}
 		if l.Question != "" {
 			questions[l.ID] = l.Question
@@ -82,7 +103,7 @@ func checkCandidates(ctx context.Context, tx db.Querier, org string, now time.Ti
 	if len(ids) == 0 {
 		return nil, questions, nil
 	}
-	rows, _ := tx.Query(ctx, `WITH candidates AS MATERIALIZED (
+	rows, _ = tx.Query(ctx, `WITH candidates AS MATERIALIZED (
 		SELECT d.*,c.sweep_since,c.timeout_version,c.swept_at,c.sweep_range_id,c.sweep_eye_id,c.sweep_version,c.sweep_answered,c.sweep_discarded,c.unanswered_at,c.alone_at,
 			c.there_at,c.maybe_at,c.refused_at,c.other_at AS wrong_mac, c.confirmed_at
 		FROM infrastructure_devices d JOIN infrastructure_contact c USING (org_id,infrastructure_device_id)
@@ -191,7 +212,21 @@ func checkCandidates(ctx context.Context, tx db.Querier, org string, now time.Ti
 		}
 		gone = append(gone, c.Gone)
 	}
-	return gone, questions, nil
+	if len(gone) == 0 {
+		return nil, questions, nil
+	}
+	ids = ids[:0]
+	for _, d := range gone {
+		ids = append(ids, d.ID)
+	}
+	stay, err := stuck(ctx, tx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("silence: checking what could come back: %w", err)
+	}
+	for _, id := range stay {
+		questions[id] = NoWayBack
+	}
+	return slices.DeleteFunc(gone, func(d Gone) bool { return questions[d.ID] == NoWayBack }), questions, nil
 }
 
 func repeated(port int32, ports []int32) bool {
@@ -249,8 +284,8 @@ func delivered(raw []byte) bool {
 
 // Changes is a read-only preview. It never authorizes a retirement. The
 // caller repeats the checks after locking, including a fresh search for signs.
-func Changes(ctx context.Context, q db.Querier, org string, now time.Time) ([]string, error) {
-	gone, questions, err := checkCandidates(ctx, q, org, now, nil)
+func Changes(ctx context.Context, q db.Querier, org string, now time.Time, stuck WithoutWayBack) ([]string, error) {
+	gone, questions, err := checkCandidates(ctx, q, org, now, nil, stuck)
 	if err != nil {
 		return nil, err
 	}

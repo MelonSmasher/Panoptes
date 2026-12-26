@@ -41,7 +41,9 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 				THEN s.withheld = '' AND NOT EXISTS (SELECT 1 FROM infrastructure_unanswered_days u LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 						WHERE u.org_id = s.org_id AND u.infrastructure_device_id = s.infrastructure_device_id AND u.at > coalesce(t.answered_at, '-infinity'))
 					OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
-				ELSE s.withheld NOT IN ('', $2, $3, $4) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL END
+				ELSE s.withheld NOT IN ('', $2, $3, $4) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL
+					-- It was silent, and is only back in service because it had no way back. That's no news, until there's a sign of it.
+					AND NOT `+mayuse.NoSign("d")+` END
 			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told, d.displaced_at IS NOT NULL,
 				(`+mayuse.VersionInUse("s")+`) = 'v2c', ARRAY(SELECT m::text FROM unnest(s.approved_macs) m), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')`,
 			unreadAfter, string(mayuse.Excluded), string(mayuse.NotLetIn), string(mayuse.LeftAlone))

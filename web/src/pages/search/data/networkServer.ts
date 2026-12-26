@@ -58,6 +58,9 @@ export const location = (from: Device_Location): t.Location => ({
   duplex: duplex(from.duplex),
   written: from.portDescription || undefined,
   power: portPower(from.power),
+  taughtWifiNames: from.taughtWifiNames,
+  accessPointWifiNames: from.accessPointWifiNames,
+  moreAccessPointWifiNames: from.moreAccessPointWifiNames,
 });
 
 export const ownWifi = (from?: Device_OwnWifi): t.OwnWifi | undefined =>
@@ -103,6 +106,7 @@ const connectedDevice = (from: ListConnectedResponse_Connected): t.ConnectedDevi
   onRadio: from.onRadio,
   wifiNames: from.wifiNames,
   learnedWifiNames: from.learnedWifiNames,
+  taughtWifiNames: from.taughtWifiNames,
   since: date(from.since),
   lastSeen: date(from.lastSeenAt),
   nowAt: portRef(from.nowOn),

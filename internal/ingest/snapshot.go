@@ -150,7 +150,15 @@ func (r *run) checkAssignment(n *network) (err error) {
 	if err := r.validContext(); err != nil {
 		return err
 	}
-	return n.polls(r.origin, r.header.GetTarget().GetDevice(), r.configVersion)
+	target := r.header.GetTarget().GetDevice()
+	if p := n.tries[target.GetInfrastructureDeviceId()]; p.LastVersion != 0 {
+		// Broker time bounds a last reading. Replayed configs and later reads
+		// of an old assignment cannot bring the switch back.
+		if p.Report == nil || p.Retired == nil || !r.received.After(*p.Report) || r.received.After(*p.Retired) || r.configVersion != uint64(p.LastVersion) { //nolint:gosec // assigned versions start at one
+			return reject(ReasonUnassigned, "the switch is no longer assigned to this eye")
+		}
+	}
+	return n.polls(r.origin, target, r.configVersion)
 }
 
 // validContext checks a snapshot's SNMP context against its method. Forwarding tables have one for

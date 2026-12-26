@@ -184,6 +184,7 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "worker.token_revoked": ["Revoked a token for the worker {}", "Revoked a token"],
   "worker.revoked": ["Shut out the worker {}", "Shut out"],
   "installation.whole_blocks_changed": ["Decided whether every port is scanned", "Decided whether every port is scanned"],
+  "gear.goes_out_by_itself": ["Takes {} out of service by itself from now on, after 2 weeks without a sign", "Goes out of service by itself"],
 };
 
 const kinds: Record<string, string> = {
@@ -231,6 +232,7 @@ const kinds: Record<string, string> = {
   old_devices: "Deleting old devices",
   device_deletion: "Deleting devices by hand",
   installation: "Every port",
+  gear: "Network gear",
 };
 
 /** What a newer server calls something, as words. */

@@ -618,6 +618,9 @@ func (r *runner) next(ctx context.Context, sub **nats.Subscription, space string
 	return nil, err
 }
 
+// errNoAnswer says that the bus didn't reply to a look in time.
+var errNoAnswer = errors.New("the bus doesn't say whether there's a job")
+
 // look returns the next job of an address space if there's one already, and nil otherwise. The package that next uses
 // can't ask for that.
 func (r *runner) look(ctx context.Context, inbox **nats.Subscription, space string) (*nats.Msg, error) {
@@ -642,7 +645,7 @@ func (r *runner) look(ctx context.Context, inbox **nats.Subscription, space stri
 		// Without a connection, that isn't worth a word: it's the connection's problem. With one, there's no answer
 		// if there's nobody to give one, or if the bus doesn't let the worker ask.
 		if r.nc.IsConnected() {
-			return nil, errors.New("the bus doesn't say whether there's a job")
+			return nil, errNoAnswer
 		}
 		return nil, nil
 	case err != nil:

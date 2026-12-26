@@ -695,12 +695,16 @@ var parts = []part{
 			here AS MATERIALIZED (SELECT DISTINCT org_id, infrastructure_device_id, port FROM placed),
 			through AS MATERIALIZED (
 				SELECT h.*, CASE WHEN x.itself THEN i.device_id WHEN n.how_many = 1 AND n.access_point THEN n.device_id END AS ap, x.itself OR n.how_many = 1 AND n.access_point AND n.polled IS NOT NULL AS polled,
-					CASE WHEN x.itself THEN i.name WHEN n.how_many = 1 AND n.access_point THEN n.name END AS ap_name, i.site_id, x.itself OR coalesce(n.access_point, false) AS there,
+					CASE WHEN x.itself THEN i.name WHEN n.how_many = 1 AND n.access_point THEN n.name END AS ap_name, i.site_id, x.itself OR coalesce(n.access_point, false) AS there, x.itself,
+					s.names AS said, coalesce(s.complete, false) AS complete,
 					NOT x.itself AND coalesce(n.how_many = 1 OR NOT n.access_point, true) AS plugged, n.how_many = 1 AND (n.access_point OR n.polled IS NOT NULL AND n.device_id IS NOT NULL) AS only_one, n.device_id AS one,
 					r.speed, r.duplex, r.description, r.up_by, r.leads_on, bad.errors
 				FROM here h JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
 				CROSS JOIN LATERAL (SELECT is_access_point(h.org_id, h.infrastructure_device_id) AS itself) x
 				LEFT JOIN LATERAL announced_on_port(h.org_id, h.infrastructure_device_id, h.port, NULL) n ON true
+				-- With another access point on that port, nobody knows which one they're on.
+				LEFT JOIN LATERAL wifi_of(h.org_id, CASE WHEN x.itself THEN h.infrastructure_device_id WHEN n.how_many = 1 AND n.access_point THEN n.polled END, CASE WHEN x.itself THEN h.port ELSE '' END) s
+					ON s.names IS NOT NULL AND (x.itself OR NOT another_access_point(h.org_id, h.infrastructure_device_id, h.port, n.polled))
 				LEFT JOIN LATERAL (` + tables.PortRuns("h") + `) r ON true
 				CROSS JOIN LATERAL (` + tables.PortErrors("h") + `) bad),
 			called AS MATERIALIZED (
@@ -712,7 +716,12 @@ var parts = []part{
 				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN trunc(coalesce(t.speed, 0) / 1000000) ELSE 0 END::bigint,
 				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN coalesce(t.duplex, '') ELSE '' END, CASE WHEN ` + pluggedIn + ` THEN coalesce(t.description, '') ELSE '' END,
 				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN t.errors ELSE 0 END,
-				(SELECT w.names FROM called w WHERE t.there AND l.current AND w.org_id = l.org_id AND w.site_id = t.site_id AND w.vlan = l.vlan)
+				-- A radio with one name is certain, if there can't be others. Then the VLAN's names count, but only those that the access point has,
+				-- if it has said all of them. Without any, it's the access point's own, if that's the only one.
+				(SELECT x.names FROM (SELECT 1 AS n, t.said AS names WHERE t.itself AND t.complete AND cardinality(t.said) = 1
+						UNION ALL SELECT 2, k.names FROM called w CROSS JOIN LATERAL (SELECT array_agg(n) AS names FROM unnest(w.names) n WHERE NOT t.complete OR n = ANY (t.said)) k
+							WHERE w.org_id = l.org_id AND w.site_id = t.site_id AND w.vlan = l.vlan AND k.names IS NOT NULL
+						UNION ALL SELECT 3, t.said WHERE t.complete AND cardinality(t.said) = 1) x WHERE t.there AND l.current ORDER BY x.n LIMIT 1)
 			FROM placed l
 			JOIN through t ON t.org_id = l.org_id AND t.infrastructure_device_id = l.infrastructure_device_id AND t.port = l.port
 			JOIN infrastructure_devices i ON i.org_id = l.org_id AND i.infrastructure_device_id = l.infrastructure_device_id
