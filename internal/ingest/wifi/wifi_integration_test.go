@@ -433,6 +433,129 @@ func TestIntegrationOnlyTheSameDaysCount(t *testing.T) {
 	}
 }
 
+// Many sign in once and stay for days. So who was there before the first name was written down can't have said one, and nobody can tell.
+func TestIntegrationWhoWasThereBeforeSaysNothing(t *testing.T) {
+	w := newWorld(t)
+	w.devices(1, 90, mac)
+	be := func(from, to, vlan int) {
+		t.Helper()
+		for i := from; i <= to; i++ {
+			w.at(mac(i), "core", "ap", vlan)
+		}
+	}
+	then := func(when, want string) {
+		t.Helper()
+		w.later(12 * time.Minute)
+		w.run()
+		w.learned(when, want)
+	}
+	be(1, 17, 30)  // the staff's
+	be(18, 40, 40) // the guests', who never sign in
+	w.later(8 * time.Hour)
+	be(41, 42, 30)
+	w.signs(mac(41), "Staff")
+	w.signs(mac(42), "Staff")
+	be(43, 43, 30)
+	// Two of the guests have just been on the other one, and no switch has seen them there. They've been where they are all along.
+	w.signs(mac(18), "Staff")
+	w.signs(mac(19), "Staff")
+	then("two of the three who have come, and 17 who were there before", "office/30 Staff")
+
+	// Of the guests, nobody has come yet. Then two do, and those who went astray are still among the ones from before.
+	be(44, 45, 40)
+	then("two guests have come", "office/30 Staff")
+	be(18, 19, 50)
+	w.later(time.Hour)
+	be(18, 19, 40)
+	w.signs(mac(18), "Staff")
+	w.signs(mac(19), "Staff")
+	be(46, 50, 40)
+	then("two who are back and astray, of nine who have come", "office/30 Staff")
+
+	// The staff's have no newcomers without a sign-in, so the name stays, whoever else is there.
+	w.later(12 * 24 * time.Hour)
+	then("12 days later", "office/30 Staff")
+	// After 14 days, everybody counts: 2 of 20 is less than an eighth.
+	w.later(2 * 24 * time.Hour)
+	then("after 14 days", "")
+	be(51, 52, 30)
+	w.signs(mac(51), "Staff")
+	w.signs(mac(52), "Staff")
+	be(53, 54, 30)
+	w.signs(mac(53), "Staff")
+	w.signs(mac(54), "Staff")
+	then("6 of 24", "office/30 Staff")
+}
+
+// Those who were there before sign in again without going anywhere, and whoever comes doesn't. A quarter of everybody is enough, too.
+func TestIntegrationWhoSignsInAgainInPlaceCounts(t *testing.T) {
+	w := newWorld(t)
+	w.devices(1, 20, mac)
+	for i := 1; i <= 10; i++ {
+		w.at(mac(i), "core", "ap", 30)
+	}
+	w.later(8 * time.Hour)
+	for i := 1; i <= 5; i++ {
+		w.signs(mac(i), "Staff")
+	}
+	for i := 11; i <= 20; i++ {
+		w.at(mac(i), "core", "ap", 30)
+	}
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("5 of 20, and none of the 10 who have come", "office/30 Staff")
+}
+
+// The sign-in server decides who gets into which VLAN, so one Wi-Fi leads to several at a site. Each has its name by those who are in it.
+func TestIntegrationOneWiFiInSeveralVLANs(t *testing.T) {
+	w := newWorld(t)
+	w.devices(1, 12, mac)
+	be := func(from, to int, port string, vlan int, signs bool) {
+		t.Helper()
+		for i := from; i <= to; i++ {
+			w.at(mac(i), "core", port, vlan)
+			if signs {
+				w.signs(mac(i), "Campus")
+			}
+		}
+	}
+	be(1, 2, "ap", 20, true)
+	be(3, 4, "ap", 30, true)
+	w.at(mac(5), "far", "ap", 70)
+	w.at(mac(6), "far", "ap", 70)
+	w.signs(mac(5), "Campus")
+	w.signs(mac(6), "Campus")
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("employees, students, and the other site", "office/20 Campus, office/30 Campus, warehouse/70 Campus")
+	w.on("an employee", "d1", "Campus core/20")
+	w.on("a student", "d3", "Campus core/30")
+	w.on("at the other site", "d5", "Campus far/70")
+
+	// Students come, and most of them don't sign in again. That's nothing to the employees'.
+	be(7, 12, "ap2", 30, false)
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("many students", "office/20 Campus, office/30 Campus, warehouse/70 Campus")
+	be(3, 4, "desk", 1, false)
+	for i := 3; i <= 4; i++ {
+		w.exec(`DELETE FROM wifi_seen WHERE mac = $1::text::macaddr`, mac(i))
+	}
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("no student has signed in any more", "office/20 Campus, warehouse/70 Campus")
+	w.on("the employees are still on it", "d1", "Campus core/20")
+
+	// Somebody has another role now, and is in the other VLAN without another sign-in.
+	be(3, 4, "ap", 30, true)
+	be(7, 12, "desk", 1, false)
+	w.later(12 * time.Minute)
+	w.run()
+	w.learned("students again", "office/20 Campus, office/30 Campus, warehouse/70 Campus")
+	be(1, 1, "ap", 30, false)
+	w.on("from one VLAN of it to the other", "d1", "Campus core/30")
+}
+
 func TestIntegrationForgetsNames(t *testing.T) {
 	w := newWorld(t)
 	w.devices(0, 3, mac)

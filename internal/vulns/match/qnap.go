@@ -2,6 +2,8 @@ package match
 
 import (
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
@@ -70,6 +72,72 @@ func undated(p cpe.Product, configurations []Configuration) (rest []Configuratio
 		}
 	}
 	return rest, repaired
+}
+
+// BranchesEnd reports whether the records about a system show that its maker has stopped with a branch: see stillRepaired.
+func BranchesEnd(name string) bool {
+	n, err := cpe.Parse(name)
+	return err == nil && ofQNAP(n.Key())
+}
+
+// stillRepaired returns the oldest branch that QNAP still repairs, if that of this version isn't among them. The numbers of the builds go
+// up by one each day in every branch, so they say which repair came later, whenever its record was published. A branch has ended if enough
+// records have a later repair than its last one, and only in newer branches: at the end of 2026, that's 86 or more for each that has, and
+// none for the others.
+func stillRepaired(have cpe.Name, records []Record) string {
+	p := have.Key().Canonical()
+	mine := p.Branch(have.Version)
+	if !ofQNAP(p) || mine == "" {
+		return ""
+	}
+	type repair struct {
+		branches []string // that the record names
+		build    int      // the last one in it
+	}
+	var all []repair
+	last := map[string]int{mine: 0} // the last build that repaired something in a branch
+	for _, r := range records {
+		one := repair{}
+		for _, c := range About(have.String(), r.Vendor) {
+			_, number, _ := p.QNAPBuild(c.EndExcluding)
+			build, err := strconv.Atoi(number)
+			if err != nil {
+				continue
+			}
+			branch := p.Branch(c.EndExcluding)
+			last[branch], one.build = max(last[branch], build), max(one.build, build)
+			one.branches = append(one.branches, branch)
+			if from := p.Branch(c.StartIncluding); from != "" && from != branch {
+				one.branches = append(one.branches, from)
+			}
+		}
+		if one.build > 0 {
+			all = append(all, one)
+		}
+	}
+	newer := func(a, b string) bool { return cpe.ParseVersion(p, a).Compare(cpe.ParseVersion(p, b)) > 0 }
+	ended := func(branch string) bool {
+		n := 0
+		for _, r := range all {
+			if r.build > last[branch] && !slices.ContainsFunc(r.branches, func(b string) bool { return !newer(b, branch) }) {
+				n++
+			}
+		}
+		return n >= enough
+	}
+	if !ended(mine) {
+		return ""
+	}
+	oldest := ""
+	for branch := range last {
+		if newer(branch, mine) && (oldest == "" || newer(oldest, branch)) && !ended(branch) {
+			oldest = branch
+		}
+	}
+	if oldest != "" && p == qutsHero {
+		oldest = "h" + oldest
+	}
+	return oldest
 }
 
 // onlyRelease reports whether a version from a record is the release of a device's build, and says no build itself. Records until 2020

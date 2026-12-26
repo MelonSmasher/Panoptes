@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/melonsmasher/panoptes/internal/classify"
 )
 
 // maxAgeDays keeps ages from overflowing a duration.
@@ -83,8 +85,8 @@ func parseValue(f *Field, s string) (Value, error) {
 		if s = strings.TrimSpace(s); s == "" {
 			return Value{}, fmt.Errorf("%s: has an empty value", f.Name)
 		}
-		if v, ok := f.valueCalled(s); ok {
-			return Value{Str: v}, nil
+		if all := f.valuesCalled(s); len(all) > 0 {
+			return f.fixed(all[0]), nil // spellOut has made one of each already
 		}
 		if len(f.Values) > 0 {
 			return Value{}, fmt.Errorf("%s: is one of %s, not %q", f.Name, strings.Join(f.Values, ", "), brief(s))
@@ -93,27 +95,68 @@ func parseValue(f *Field, s string) (Value, error) {
 	}
 }
 
-// valueCalled finds the one of a fixed set of values that somebody means by a word.
-func (f *Field) valueCalled(s string) (string, bool) {
+// valueItself finds one of a fixed set of values by what it's stored as, in any case.
+func (f *Field) valueItself(s string) (string, bool) {
 	for _, v := range f.Values {
 		if strings.EqualFold(v, s) {
 			return v, true
 		}
 	}
-	if f.Spellings == nil {
-		return "", false
-	}
-	for _, v := range f.Values {
-		if isCalled(v, s) || slices.ContainsFunc(f.Spellings(v), func(w string) bool { return isCalled(w, s) }) {
-			return v, true
-		}
-	}
-	return "", false
+	return s, false
 }
 
-// isCalled reports whether s is a word, in any case, or several of what that's a word for.
-func isCalled(word, s string) bool {
-	return slices.ContainsFunc([]string{"", "s", "es"}, func(end string) bool { return strings.EqualFold(word+end, s) })
+// valuesCalled finds those of a fixed set of values that somebody means by a word. The value itself is only that, and a word can be for
+// several: "mail" is what the pages call three protocols.
+func (f *Field) valuesCalled(s string) []string {
+	s = strings.TrimSpace(s)
+	if v, ok := f.valueItself(s); ok {
+		return []string{v}
+	}
+	if f.Spellings == nil {
+		return nil
+	}
+	var all []string
+	for _, v := range f.Values {
+		if f.isCalled(v, s) || slices.ContainsFunc(f.Spellings(v), func(w string) bool { return f.isCalled(w, s) }) {
+			all = append(all, v)
+		}
+	}
+	return all
+}
+
+// spellOut writes a word that's for several values as all of them.
+func (f *Field) spellOut(values []rawValue) []rawValue {
+	if f.Spellings == nil {
+		return values
+	}
+	var out []rawValue
+	for _, v := range values {
+		all := f.valuesCalled(v.text)
+		if len(all) < 2 {
+			out = append(out, v)
+			continue
+		}
+		for _, one := range all {
+			v.text = one
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// isCalled reports whether s is a word for a value, or for several of them. Upper and lower case are the same, and so are a hyphen and
+// a space: "red hat" is red-hat.
+func (f *Field) isCalled(word, s string) bool {
+	word, s = strings.ReplaceAll(word, "-", " "), strings.ReplaceAll(s, "-", " ")
+	return strings.EqualFold(word, s) || f.Countable && (strings.EqualFold(word+"s", s) || strings.EqualFold(word+"es", s))
+}
+
+// fixed is one of a fixed set of values.
+func (f *Field) fixed(s string) Value {
+	if plain, ok := strings.CutSuffix(s, classify.OverTLS); ok && f.WithTLS != "" {
+		return Value{Str: plain, WithTLS: true}
+	}
+	return Value{Str: s}
 }
 
 // closest finds the word for a value that's most like a mistyped one, or that s is the beginning of: without quotes, only the "access"

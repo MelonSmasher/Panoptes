@@ -10,6 +10,7 @@ import { contains, hasMac, parseAddress, parseMacPart, parseNetwork } from "./ne
 import { vulnerabilitiesOf, vulnerabilityValues, type Known } from "./vulnerabilities";
 import { findsVisitors, type SampleAlternative, type SampleObject, type SampleTerm } from "./parse";
 import { withFamilies } from "../../parts/systems";
+import { withTLS } from "../../parts/protocols";
 import { keysOf } from "../../parts/reverseProxy";
 import { isVirtual } from "../../parts/virtual";
 
@@ -314,6 +315,8 @@ function holds(term: SampleTerm, device: SampleDevice, on: Part | undefined, now
   const values = valuesOf(term.filter, device, on);
   // A query can have the switch's ID as well.
   if (term.filter.name === "switch" && on && "vlanName" in on) values.push(on.at.device.id);
+  // "http+ssl" is http, on a service that uses TLS.
+  if (term.filter.name === "protocol" && on && "fields" in on && on.fields.some((f) => f.filter === "has_ssl" && f.value === "true")) values.push(`${on.protocol}${withTLS}`);
   if (term.filter.name === "ap" && on && "vlanName" in on && on.behind?.accessPoint) values.push(on.behind.device.id);
   return fits(term, values, now);
 }

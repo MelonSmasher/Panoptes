@@ -49,7 +49,7 @@ type edit struct {
 }
 
 func (c change) apply(text string) string {
-	p := &parser{text: text, reg: Default(), phase: lastPhase, limit: maxStored, renamed: c.renamed}
+	p := &parser{text: text, reg: Default(), phase: lastPhase, limit: maxStored, stored: true, renamed: c.renamed}
 	tree := p.parse()
 	if len(p.errors) > 0 {
 		return text

@@ -47,3 +47,61 @@
 
 # One that's mistyped, and one without its quotes.
 
+# So do protocols, systems and the like. "Mail" is several protocols.
+
+> protocol:"Remote Desktop"
+  {0: +services#0.service.0[services.protocol is "rdp"]}
+
+> protocol:"SMB over NetBIOS" -protocol:smb
+  {0: +services#0.service.0[services.protocol is "netbios-ssn"] -services[services.protocol is "smb"]}
+
+> protocol:mail -protocol:"SQL Server"
+  {0: +services#0.service.0[services.protocol in ["imap", "pop3", "smtp"]] -services[services.protocol is "mssql"]}
+
+> -protocol:Mail
+  {0: -services[services.protocol in ["imap", "pop3", "smtp"]]}
+
+> protocol:mail,imap,TLS
+  {0: +services#0.service.0[services.protocol in ["imap", "pop3", "smtp", "ssl"]]}
+
+> os:"Red Hat Enterprise Linux" OR os:"red hat"
+  {0: +os is "red-hat"}
+  {1: +os is "red-hat"}
+
+> os.probably:"Cisco IOS"
+  {0: +os_probably is "cisco-ios"}
+
+> status:"not seen lately"
+  {0: +status is "stale"}
+
+> source:Announced
+  {0: +services#0.service.0[services.source is "passive"]}
+
+> reverse_proxy:"nginx proxy manager"
+  {0: +reverse_proxy is "nginx-proxy-manager"}
+
+# With TLS, a protocol has another word, and that's about both together, also if it's left out.
+
+> protocol:https
+  {0: +services#0.service.0[{+services.protocol is "http" +services.has_ssl is true}]}
+
+> -protocol:https
+  {0: -services[{+services.protocol is "http" +services.has_ssl is true}]}
+
+> port:443 -protocol:https
+  {0: +services#0.service.0[{+services.port is 443 -{+services.protocol is "http" +services.has_ssl is true}}]}
+
+> protocol:ssh,https,IMAPS
+  {0: +services#0.service.0[(services.protocol is "ssh" OR {+services.protocol is "http" +services.has_ssl is true} OR {+services.protocol is "imap" +services.has_ssl is true})]}
+
+> protocol:"mail over TLS"
+  {0: +services#0.service.0[({+services.protocol is "imap" +services.has_ssl is true} OR {+services.protocol is "pop3" +services.has_ssl is true} OR {+services.protocol is "smtp" +services.has_ssl is true})]}
+
+> protocol:https -protocol:http
+  {0: +services#0.service.0[{+{+services.protocol is "http" +services.has_ssl is true} -services.protocol is "http"}]}
+
+> protocol:http,https
+  {0: +services#0.service.0[(services.protocol is "http" OR {+services.protocol is "http" +services.has_ssl is true})]}
+
+# A protocol that no scan knows.
+

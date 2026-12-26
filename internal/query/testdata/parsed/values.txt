@@ -841,7 +841,7 @@
   device[-reverse_proxy:yes]
 
 > reverse_proxy:nginx
-  error 14-19 bad_value: reverse_proxy: is one of yes, no, caddy, haproxy, ingress-nginx, kong, nginx-proxy-manager, traefik, varnish, not "nginx"
+  error 14-19 bad_value: reverse_proxy: is one of yes, no, caddy, haproxy, ingress-nginx, kong, nginx-proxy-manager, traefik, varnish, not "nginx" (did you mean "Nginx Proxy Manager"?)
 
 # How the port that a device is on runs, and what's written on it.
 

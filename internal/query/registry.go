@@ -145,8 +145,15 @@ type Field struct {
 	Min, Max float64
 	// Values lists every accepted value, for a field with a fixed set.
 	Values []string
+	// InText is set on a field with Values that bare words find too. The index keeps it like one without.
+	InText bool
 	// Spellings returns other words that a query takes for one of the Values. It's nil if there aren't any.
 	Spellings func(value string) []string
+	// Countable is set if the Values are kinds of things. Then a word for one can have an s or es at the end.
+	Countable bool
+	// WithTLS is the filter of the same object that says whether it uses TLS, for a field whose Values can end with classify.OverTLS.
+	// One that does asks for both together: "http+ssl" is http, on a service that has_ssl. So it's one condition, also if it's excluded.
+	WithTLS string
 	// FreeText is set on the fields a bare word is searched for in.
 	FreeText bool
 	// Always is set on a field that narrows every other clause on its group instead of

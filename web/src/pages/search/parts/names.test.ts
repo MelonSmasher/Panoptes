@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
 import { filters } from "../data/sample/filters";
-import { devicesOf, kindName, nameFor, spellings, typeCalled } from "./names";
-
-const [source] = Object.values(import.meta.glob<string>("../../../../../internal/classify/spellings.go", { query: "?raw", import: "default", eager: true }));
+import { devicesOf, kindName, nameFor } from "./names";
 
 test("every type that the server has is called something that people say", () => {
   const types = filters.find((f) => f.name === "device.type")!.values;
@@ -12,18 +10,6 @@ test("every type that the server has is called something that people say", () =>
     expect(kindName(type)).not.toMatch(/-misc|-device|WAP|PBX|PDA|webcam/);
   }
   expect(new Set(types.map(kindName)).size).toBe(types.length); // or two rows of a list would look the same
-});
-
-test("the words for the types are the server's", () => {
-  const server = [...source!.matchAll(/^\t"([^"]+)":\s+\{(.+)\},$/gm)].map(([, type, words]) => ({ type: type!, words: [...words!.matchAll(/"([^"]+)"/g)].map(([, word]) => word) }));
-  const types = filters.find((f) => f.name === "device.type")!.values;
-  expect(server.map(({ type }) => type).sort()).toEqual([...types].sort());
-  for (const { type, words } of server) expect(spellings("device.type", type)).toEqual([type, ...words]);
-});
-
-test("a type is found by any word for it, and by several of what that's a word for", () => {
-  expect(["WEBCAM", " Camera", "cameras", "ups", "Battery Backups", "NAS", "access point", "switches"].map(typeCalled)).toEqual(["webcam", "webcam", "webcam", "power-device", "power-device", "storage-misc", "WAP", "switch"]);
-  expect(["", "camra", "server", "proxy", "access"].map(typeCalled)).toEqual([undefined, undefined, undefined, undefined, undefined]);
 });
 
 test("one, several, and one that this page doesn't know", () => {

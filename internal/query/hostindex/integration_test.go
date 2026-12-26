@@ -1085,6 +1085,35 @@ func TestIntegrationPorts(t *testing.T) {
 	}
 }
 
+// Whoever looks for https trusts that nothing in the list goes without encryption, and that nothing that does is missing from the others.
+func TestIntegrationProtocolsOverTLS(t *testing.T) {
+	t.Parallel()
+	x := newIndex(t, 7)
+	at := func(port int, protocol string, tls bool) Object {
+		return Object{"port": port, "protocol": protocol, "has_ssl": tls, "source": "active"}
+	}
+	of := func(services ...Object) json.RawMessage { return JSON(Object{"services": services}) }
+	x.store(map[string]json.RawMessage{
+		"open":    of(at(80, "http", false)),
+		"secure":  of(at(443, "http", true)),
+		"either":  of(at(80, "http", false), at(443, "http", true)),
+		"crossed": of(at(443, "http", false), at(993, "imap", true)), // neither of them is https
+		"heard":   of(Object{"port": 5353, "protocol": "mdns", "source": "passive"}),
+		"mail":    of(at(143, "imap", false)),
+	})
+	for text, want := range map[string]string{
+		"protocol:https": "either secure", "protocol:HTTPS port:443": "either secure", "protocol:http": "crossed either open secure",
+		"-protocol:https": "crossed heard mail open", "port:443 -protocol:https": "crossed", "protocol:http -protocol:https": "crossed either open", "-(protocol:https) protocol:http": "crossed open",
+		"protocol:imaps": "crossed", `protocol:"Mail over TLS"`: "crossed", "protocol:mail": "crossed mail", "protocol:https,imaps": "crossed either secure", "protocol:https,mdns": "either heard secure",
+		"protocol:https -protocol:http": "",
+	} {
+		got, err := x.run(text, query.Options{Phase: 7})
+		if diff := cmp.Diff(strings.Fields(want), got); err != nil || diff != "" {
+			t.Errorf("%s: %v (-want +got):\n%s", text, err, diff)
+		}
+	}
+}
+
 // A facet on services counts those that say the word. If none does, the devices are only called so, and all of theirs count.
 func TestIntegrationFacetsOfABareWord(t *testing.T) {
 	t.Parallel()

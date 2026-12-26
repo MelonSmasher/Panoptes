@@ -58,7 +58,7 @@ export interface Update {
   atLeast?: string;
   /** That one still has some itself, so it has to be one after it. */
   later: boolean;
-  /** How many likely ones it has now, how many of them are known to be exploited, and how many are critical. */
+  /** How many likely ones it has now, or 0 if it's only here for oldestCounted, how many of them are known to be exploited, and how many are critical. */
   vulnerabilities: number;
   exploited: number;
   critical: number;

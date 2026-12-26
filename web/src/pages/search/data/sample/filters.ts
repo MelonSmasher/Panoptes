@@ -1,5 +1,6 @@
 import { reasons } from "../../../../api/networkSignIns";
 import type { Filter, FilterType, Subject } from "../types";
+import { overTLS, protocols } from "../../parts/protocols";
 import { systems } from "../../parts/systems";
 import { proxies } from "../../parts/reverseProxy";
 import { hypervisors } from "../../parts/virtual";
@@ -104,7 +105,7 @@ export const filters: SampleFilter[] = [
 
   filter("service", "port", "int", "22", "The port the service is on", one),
   filter("service", "transport", "keyword", "udp", "The transport the service uses", { single: true, values: ["tcp", "udp"] }),
-  filter("service", "protocol", "keyword", "ssh", "The application protocol the service speaks", { single: true, aliases: ["shodan.module"] }),
+  filter("service", "protocol", "keyword", "ssh", "The application protocol the service speaks", { single: true, aliases: ["shodan.module"], values: [...protocols, ...overTLS] }),
   filter("service", "source", "keyword", "passive", "Whether the service was overheard (passive) or probed (active)", { single: true, values: ["passive", "active"] }),
   filter("service", "data", "text", "OpenSSH", "Words in the service's banner"),
   filter("service", "service.text", "text", "OpenSSH", "Words in the service's banner, or in the text on its screenshot"),

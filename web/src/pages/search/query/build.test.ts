@@ -60,6 +60,9 @@ describe("hasTerm", () => {
     ["type:camera,printer", "device.type:webcam", false],
     ["-type:camera", "device.type:webcam", false],
     ["tag:camera", "tag:webcam", false],
+    ['protocol:"Remote Desktop"', "protocol:rdp", true],
+    ["protocol:mail", "protocol:imap", false], // it's others too
+    ["port:22", "PORT:22", true],
   ])("%s has %s: %s", (query, term, want) => {
     expect(hasTerm(query, term)).toBe(want);
   });

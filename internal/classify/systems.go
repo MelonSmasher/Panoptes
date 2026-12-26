@@ -106,6 +106,14 @@ func Systems() []string { return slices.Sorted(maps.Keys(systems)) }
 // SystemName returns a system's name for people, such as "Cisco IOS" for cisco-ios. It's empty for an unknown key.
 func SystemName(key string) string { return systems[key].name }
 
+// SystemSpellings returns the words that people have for a system, besides its key.
+func SystemSpellings(key string) []string {
+	if key == "red-hat" {
+		return []string{SystemName(key), "RHEL"}
+	}
+	return []string{SystemName(key)}
+}
+
 // IsProductLine says whether a system's name is that of a product line, and goes before the type: a "UniFi switch". Nobody
 // calls what it runs that.
 func IsProductLine(key string) bool { return key == "unifi" }

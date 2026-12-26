@@ -17,7 +17,7 @@ import { EditorState, Prec, StateEffect, StateField, type Extension, type Range 
 import { Decoration, EditorView, keymap, placeholder, type DecorationSet } from "@codemirror/view";
 import { visible } from "../../../text/untrusted";
 import type { Filter, Issue } from "../data/types";
-import { nameFor, spellings } from "../parts/names";
+import { spellings } from "../parts/spellings";
 import { writeValue } from "./build";
 import { indexFilters, tokenClass, type FilterIndex } from "./Highlighted";
 import { tokenize, typingAt } from "./tokens";
@@ -98,7 +98,8 @@ export function completions(valuesOf: ValueSource) {
     // Our own name for it can be a sentence, and any single letter is somewhere in that.
     const within = values.filter((v) => !starts.includes(v) && (typed.length > 1 ? spelled(v) : [v.toLowerCase()]).some((s) => s.includes(typed)));
     const options = [...starts, ...within].filter((v) => v !== prefix);
-    return result(from, options.map((v) => ({ label: v, displayLabel: visible(v), detail: nameFor(filter.name, v) === v ? undefined : nameFor(filter.name, v), apply: writeValue(v) })));
+    const named = (v: string) => spellings(filter.name, v).slice(1, 2).find((name) => name !== v);
+    return result(from, options.map((v) => ({ label: v, displayLabel: visible(v), detail: named(v), apply: writeValue(v) })));
   };
 }
 

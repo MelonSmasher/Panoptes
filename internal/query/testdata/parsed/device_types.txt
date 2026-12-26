@@ -73,3 +73,88 @@
 > type:access point
   error 5-11 bad_value: device.type: is one of 3D printer, bridge, broadband router, firewall, game console, general purpose, hub, load balancer, media device, PBX, PDA, phone, power-device, print server, printer, proxy server, remote management, router, security-misc, specialized, storage-misc, switch, telecom-misc, terminal, terminal server, VoIP adapter, VoIP phone, WAP, webcam, not "access" (did you mean "access point"?)
 
+# So do protocols, systems and the like. "Mail" is several protocols.
+
+> protocol:"Remote Desktop"
+  = protocol:rdp
+  service[protocol:rdp]
+
+> protocol:"SMB over NetBIOS" -protocol:smb
+  = protocol:netbios-ssn -protocol:smb
+  service[protocol:netbios-ssn] no service[protocol:smb]
+
+> protocol:mail -protocol:"SQL Server"
+  = protocol:imap,pop3,smtp -protocol:mssql
+  service[protocol:imap,pop3,smtp] no service[protocol:mssql]
+
+> -protocol:Mail
+  = -protocol:imap,pop3,smtp
+  no service[protocol:imap,pop3,smtp]
+
+> protocol:mail,imap,TLS
+  = protocol:imap,pop3,smtp,ssl
+  service[protocol:imap,pop3,smtp,ssl]
+
+> os:"Red Hat Enterprise Linux" OR os:"red hat"
+  = os:red-hat OR os:red-hat
+  device[os:red-hat]
+  device[os:red-hat]
+
+> os.probably:"Cisco IOS"
+  = os.probably:cisco-ios
+  device[os.probably:cisco-ios]
+
+> status:"not seen lately"
+  = status:stale
+  device[status:stale]
+
+> source:Announced
+  = source:passive
+  service[source:passive]
+
+> reverse_proxy:"nginx proxy manager"
+  = reverse_proxy:nginx-proxy-manager
+  device[reverse_proxy:nginx-proxy-manager]
+
+# With TLS, a protocol has another word, and that's about both together, also if it's left out.
+
+> protocol:https
+  = protocol:http+ssl
+  service[protocol:http+ssl]
+
+> -protocol:https
+  = -protocol:http+ssl
+  no service[protocol:http+ssl]
+
+> port:443 -protocol:https
+  = port:443 -protocol:http+ssl
+  service[port:443 -protocol:http+ssl]
+
+> protocol:ssh,https,IMAPS
+  = protocol:ssh,http+ssl,imap+ssl
+  service[protocol:ssh,http+ssl,imap+ssl]
+
+> protocol:"mail over TLS"
+  = protocol:imap+ssl,pop3+ssl,smtp+ssl
+  service[protocol:imap+ssl,pop3+ssl,smtp+ssl]
+
+> protocol:https -protocol:http
+  warning 15-29 never_matches: Nothing can match both protocol:http+ssl and -protocol:http, because they're about the same service
+  = protocol:http+ssl -protocol:http
+  service[protocol:http+ssl -protocol:http]
+
+> protocol:http,https
+  = protocol:http,http+ssl
+  service[protocol:http,http+ssl]
+
+# A protocol that no scan knows.
+
+> protocol:htpp
+  error 9-13 bad_value: protocol: is one of asterisk-ami, dns, ftp, http, imap, irc, jetdirect, mdns, memcached, mongodb, mpd, mssql, mysql, netbios, netbios-ssn, nntp, ntp, pop3, postgresql, rdp, redis, rsync, rtsp, sieve, smb, smtp, snmp, ssh, ssl, telnet, upnp, vmware-auth, vnc, ftp+ssl, http+ssl, imap+ssl, pop3+ssl, smtp+ssl, not "htpp" (did you mean http?)
+
+> protocol:ldaps
+  error 9-14 bad_value: protocol: is one of asterisk-ami, dns, ftp, http, imap, irc, jetdirect, mdns, memcached, mongodb, mpd, mssql, mysql, netbios, netbios-ssn, nntp, ntp, pop3, postgresql, rdp, redis, rsync, rtsp, sieve, smb, smtp, snmp, ssh, ssl, telnet, upnp, vmware-auth, vnc, ftp+ssl, http+ssl, imap+ssl, pop3+ssl, smtp+ssl, not "ldaps"
+
+> protocol:nonsense
+  error 9-17 bad_value: protocol: is one of asterisk-ami, dns, ftp, http, imap, irc, jetdirect, mdns, memcached, mongodb, mpd, mssql, mysql, netbios, netbios-ssn, nntp, ntp, pop3, postgresql, rdp, redis, rsync, rtsp, sieve, smb, smtp, snmp, ssh, ssl, telnet, upnp, vmware-auth, vnc, ftp+ssl, http+ssl, imap+ssl, pop3+ssl, smtp+ssl, not "nonsense"
+

@@ -1,5 +1,15 @@
 import type { Service } from "../data/types";
 
+/** All that a service can be found to speak. The server has them in internal/classify/protocols.go. */
+export const protocols = [
+  "asterisk-ami", "dns", "ftp", "http", "imap", "irc", "jetdirect", "mdns", "memcached", "mongodb", "mpd", "mssql", "mysql", "netbios", "netbios-ssn", "nntp", "ntp", "pop3", "postgresql", "rdp", "redis", "rsync",
+  "rtsp", "sieve", "smb", "smtp", "snmp", "ssh", "ssl", "telnet", "upnp", "vmware-auth", "vnc",
+];
+
+/** What's at the end of a protocol in a search if it's only about services that use TLS, and the protocols that people have another word for then. */
+export const withTLS = "+ssl";
+export const overTLS = ["ftp", "http", "imap", "pop3", "smtp"].map((protocol) => `${protocol}${withTLS}`);
+
 /** What people call a protocol. One that isn't here goes by the server's name for it. */
 const names: Record<string, string> = {
   rdp: "Remote Desktop", smb: "SMB", ssh: "SSH", http: "Web", https: "Web", ftp: "FTP", telnet: "Telnet", dns: "DNS", ipp: "Printing", jetdirect: "Printing", rtsp: "Video",
@@ -7,7 +17,8 @@ const names: Record<string, string> = {
   netbios: "NetBIOS", "netbios-ssn": "SMB over NetBIOS", mdns: "mDNS", upnp: "UPnP", ssdp: "UPnP", ntp: "NTP", smtp: "Mail", imap: "Mail", pop3: "Mail", ldap: "LDAP", mqtt: "MQTT", winrm: "WinRM", sip: "Telephony", nfs: "NFS", ike: "VPN",
 };
 
-export const protocolName = (protocol: string): string => names[protocol] ?? (protocol || "Something unknown");
+export const protocolName = (protocol: string): string =>
+  protocol.endsWith(withTLS) ? `${protocolName(protocol.slice(0, -withTLS.length))} over TLS` : (names[protocol] ?? (protocol || "Something unknown"));
 
 /**
  * What's usually behind a TCP port, in the middle of a sentence. Only numbers that hardly anything else uses are here. Nobody has checked

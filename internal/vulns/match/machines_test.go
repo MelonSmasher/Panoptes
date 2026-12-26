@@ -235,6 +235,7 @@ func TestRunsAreFiledAsTheNoticesAre(t *testing.T) {
 		{Maker: "Polycom", Firmware: "5.9.3.2856"}, {Maker: "Axis", Firmware: "10.12.165"}, {Maker: "Axis", Model: "P7214", Firmware: "5.51.4", ModelIsSure: true},
 		{Maker: "Dell", Firmware: "7.00.00.171", Type: "remote management"}, {Maker: "HP", Model: "iLO 4", Firmware: "2.61", ModelIsSure: true, Type: "remote management"},
 		{Maker: "HP", Model: "iLO 7", Firmware: "1.05", ModelIsSure: true, Type: "remote management"},
+		{System: "pan-os", Firmware: "11.1.2-h16"}, {System: "junos", Version: "23.2R1-S2.3"}, {System: "junos", Version: "23.2R1.11-EVO"}, {System: "eos", Version: "4.33.1F"},
 	} {
 		it, ok := match.Runs(m)
 		n, err := cpe.Parse(it.CPE)

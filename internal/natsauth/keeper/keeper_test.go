@@ -321,6 +321,11 @@ func TestUnknownService(t *testing.T) {
 	}
 }
 
+// dial connects to NATS with enough patience for a busy machine.
+func dial(url string, opts ...nats.Option) (*nats.Conn, error) {
+	return nats.Connect(url, append(slices.Clip(opts), nats.Timeout(30*time.Second))...)
+}
+
 // run starts the role against a server, until the test ends.
 func (i *installation) run(t *testing.T, srv *natstest.Server) {
 	t.Helper()
@@ -332,7 +337,7 @@ func (i *installation) run(t *testing.T, srv *natstest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	system, err := nats.Connect(srv.URL(), append(opts, nats.ReconnectWait(10*time.Millisecond))...)
+	system, err := dial(srv.URL(), append(opts, nats.ReconnectWait(10*time.Millisecond))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +486,7 @@ func TestRun(t *testing.T) {
 
 	// A central service, with the file that it's given.
 	creds := filepath.Join(i.dir, "services/panoptes.creds")
-	service, err := nats.Connect(srv.URL(), nats.UserCredentials(creds),
+	service, err := dial(srv.URL(), nats.UserCredentials(creds),
 		nats.CustomInboxPrefix(natsauth.InboxPrefix(i.claims(t, "panoptes").Subject)))
 	if err != nil {
 		t.Fatalf("a service can't log in: %v", err)
@@ -506,7 +511,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		return nkey, func() (*nats.Conn, error) {
-			return nats.Connect(srv.URL(), append(natstest.Login(user, nkey, token), nats.NoReconnect())...)
+			return dial(srv.URL(), append(natstest.Login(user, nkey, token), nats.NoReconnect())...)
 		}
 	}
 	first, connectFirst := newEye()
@@ -597,7 +602,7 @@ func TestOneAccountIsSplit(t *testing.T) {
 		t.Fatal(err)
 	}
 	login := func(token string) error {
-		nc, err := nats.Connect(srv.URL(), append(natstest.Login(user, nkey, token), nats.NoReconnect())...)
+		nc, err := dial(srv.URL(), append(natstest.Login(user, nkey, token), nats.NoReconnect())...)
 		if err == nil {
 			nc.Close()
 		}

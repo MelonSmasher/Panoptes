@@ -386,7 +386,7 @@ test("what a device says of itself stands with the port that said it, and leads 
 test("a printer's toner and pages are one line, with when they were read", async () => {
   renderSearch("/device/dev_03/services");
   await screen.findByRole("heading", { level: 1, name: "prn-front-desk" });
-  const ipp = screen.getByRole("region", { name: "Port 631, ipp" });
+  const ipp = screen.getByRole("region", { name: "Port 631, http" });
   expect(ipp.textContent).toMatch(/Black toner 40%, Drum not empty, Waste container about 75% full, 12,408 pages printed, read (at|yesterday at|on) [^.]+\./);
   expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("toner");
 });

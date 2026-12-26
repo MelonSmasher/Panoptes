@@ -108,6 +108,8 @@ type parser struct {
 	phase int
 	// limit is how long the query can be. 0 is MaxLength.
 	limit int
+	// stored says that the query was typed earlier, and has been running since.
+	stored bool
 	// renamed are filters to take for others, for a query from when they meant something else. edits are where they were.
 	renamed map[string]string
 	edits   []edit
@@ -622,6 +624,9 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 	if f.CommasInValue {
 		values = rejoin(values)
 	}
+	if !p.stored {
+		values = f.spellOut(values)
+	}
 	failed := false
 	for _, v := range values {
 		val, err := parseValue(f, v.text)
@@ -629,6 +634,12 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 			if err = fmt.Errorf("%s: needs < or > before an age, such as <%s", f.Name, val.Time); f.Days {
 				err = fmt.Errorf("%s: needs < or > before the days, such as >%s", f.Name, val.Time)
 			}
+		}
+		if s := strings.TrimSpace(v.text); p.stored && len(f.Values) > 0 && s != "" {
+			// What's stored has the values themselves. Anything else is from when the filter took everything. It has found nothing, and
+			// goes on like that: an alert mustn't end because of it, nor go off for what "https" finds now.
+			s, _ = f.valueItself(s)
+			val, err = f.fixed(s), nil
 		}
 		if err != nil {
 			hint := ""

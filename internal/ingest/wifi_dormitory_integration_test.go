@@ -34,6 +34,13 @@ type dweller struct {
 // The switch tables go through ingest, as an eye reports them, and the sign-ins through package nps, as the script sends them.
 func TestIntegrationADormitoryWithoutSignIns(t *testing.T) {
 	t.Parallel()
+	t.Run("with sign-ins from the start", func(t *testing.T) { t.Parallel(); dormitory(t, 0, 30) })
+	// Everybody has been where they are for an hour then, so only who moves around says anything about a VLAN.
+	t.Run("sign-ins come later", func(t *testing.T) { t.Parallel(); dormitory(t, 60, 50) })
+}
+
+// dormitory is one in which nobody has heard of a sign-in before minute begin. The other Wi-Fi has its name within so many minutes after that.
+func dormitory(t *testing.T, begin, within int) {
 	const (
 		signsIn, password = 30, 40 // the VLANs
 		phones, staff     = 300, 40
@@ -154,13 +161,15 @@ func TestIntegrationADormitoryWithoutSignIns(t *testing.T) {
 		}
 	}
 
-	for _, p := range regulars {
-		signs(p, 1)
-	}
 	for minute := 1; minute <= 300; minute++ {
+		if minute == begin+1 {
+			for _, p := range regulars {
+				signs(p, minute)
+			}
+		}
 		for _, p := range movers {
 			// Some look in for a minute, and others stay for an hour.
-			if minute > 20 && r.IntN(25) == 0 {
+			if minute > begin+20 && r.IntN(25) == 0 {
 				if p.vlan == password {
 					move(p, minute, signsIn, 1)
 				} else {
@@ -170,11 +179,11 @@ func TestIntegrationADormitoryWithoutSignIns(t *testing.T) {
 			}
 		}
 		for _, p := range regulars {
-			if r.IntN(120) == 0 {
+			if minute > begin && r.IntN(120) == 0 {
 				signs(p, minute)
 			}
 		}
-		if len(waiting) > 0 && minute > 1 {
+		if len(waiting) > 0 && minute > begin+1 {
 			if a, err := server.Import(t.Context(), "nps", nps.Post{Oldest: w.at(-60), Records: waiting}, w.at(float64(minute))); err != nil || a.Accepted != len(waiting) {
 				t.Fatalf("%+v %v", a, err)
 			}
@@ -191,12 +200,12 @@ func TestIntegrationADormitoryWithoutSignIns(t *testing.T) {
 			if _, err := wifi.Run(t.Context(), w.pool, "acme", at); err != nil {
 				t.Fatal(err)
 			}
-			if got := names(); got != "30 Staff" && (minute > 30 || got != "") {
+			if got := names(); got != "30 Staff" && (minute > begin+within || got != "") {
 				t.Fatalf("minute %d: the names are %q. Places by VLAN, port and whether it's there: %v. Sign-ins: %v. Taught: %v", minute, got,
 					w.query(t, `SELECT vlan AS a, port AS b, current AS c, count(*) AS d, max(last_seen) AS e FROM locations GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`),
 					w.query(t, `SELECT count(*) AS a, min(last_at) AS b, max(last_at) AS c FROM signin_wifi`), w.query(t, `SELECT vlan AS a, count(*) AS b FROM wifi_seen GROUP BY 1 ORDER BY 1`))
 			}
-			if minute%30 == 7 {
+			if minute%30 == 7 && minute > begin {
 				look(minute)
 			}
 		}

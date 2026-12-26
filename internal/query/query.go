@@ -54,7 +54,7 @@ func parse(text string, opts Options, limit int) *Query {
 	if q.Registry == nil {
 		q.Registry = Default()
 	}
-	p := &parser{text: text, reg: q.Registry, phase: q.Phase, limit: limit}
+	p := &parser{text: text, reg: q.Registry, phase: q.Phase, limit: limit, stored: limit == maxStored}
 	tree := p.parse()
 	q.Errors, q.Warnings = p.errors, p.warnings
 	if len(q.Errors) > 0 {

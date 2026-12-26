@@ -22,3 +22,29 @@ type:"TV or speaker"
 type:camra
 type:printer,camra
 type:access point
+
+# So do protocols, systems and the like. "Mail" is several protocols.
+protocol:"Remote Desktop"
+protocol:"SMB over NetBIOS" -protocol:smb
+protocol:mail -protocol:"SQL Server"
+-protocol:Mail
+protocol:mail,imap,TLS
+os:"Red Hat Enterprise Linux" OR os:"red hat"
+os.probably:"Cisco IOS"
+status:"not seen lately"
+source:Announced
+reverse_proxy:"nginx proxy manager"
+
+# With TLS, a protocol has another word, and that's about both together, also if it's left out.
+protocol:https
+-protocol:https
+port:443 -protocol:https
+protocol:ssh,https,IMAPS
+protocol:"mail over TLS"
+protocol:https -protocol:http
+protocol:http,https
+
+# A protocol that no scan knows.
+protocol:htpp
+protocol:ldaps
+protocol:nonsense

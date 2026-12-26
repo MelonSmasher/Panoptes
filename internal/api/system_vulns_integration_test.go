@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -60,6 +61,39 @@ func TestIntegrationVulnerabilitiesOfTheSystem(t *testing.T) {
 			if m.GetSystemSource() != "" {
 				t.Errorf("a service counts as the system: %v", m)
 			}
+		}
+	}
+}
+
+// QNAP has stopped with a branch, so nothing is known about its last build. That's no good news, and the answer says so.
+func TestIntegrationABranchThatHasEnded(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	f.device("acme", "nas", "active")
+	for n := range 12 {
+		cve := fmt.Sprintf("CVE-2025-1%03d", n)
+		affected := fmt.Sprintf(`[{"nodes": [{"operator": "OR", "cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:o:qnap:qts:*:*:*:*:*:*:*:*", "versionStartIncluding": "9.2", "versionEndExcluding": "9.2.1.%d"}]}]}]`, 7700+n)
+		if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cves (cve_id, published_at, modified_at, status, description, cvss_version, cvss, cvss_vector, severity, cwes, links, configurations, vendor_configurations, match_hash)
+			SELECT $1, published_at, modified_at, status, description, cvss_version, cvss, cvss_vector, severity, cwes, links, '[]', $2, '' FROM vuln_cves WHERE cve_id = 'CVE-2024-0002'`, cve, affected); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cve_products (vendor, product, cve_id) VALUES ('qnap', 'qts', $1)`, cve); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for version, want := range map[string]string{"9.1.9.7654": "QTS 9.1.9.7654: 0 likely, from 9.2 on", "9.2.1.7711": ""} {
+		f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, version, confidence, probably, clue, rule, reasons) VALUES ('acme', 'nas', 'os', 'qts', $1, 0.95, false, 'units', '', '[]')
+			ON CONFLICT (org_id, device_id, fact) DO UPDATE SET version = EXCLUDED.version`, version)
+		resp, err := f.as("acme-admin").vulnerabilities().ListDeviceVulnerabilities(t.Context(), connect.NewRequest(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "nas"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, r := range resp.Msg.GetRepairs() {
+			got += fmt.Sprintf("%s %s: %d likely, from %s on", r.GetProduct(), r.GetVersion(), r.GetVulnerabilities(), r.GetOldestCounted())
+		}
+		if got != want {
+			t.Errorf("with %s, the answer says %q, want %q", version, got, want)
 		}
 	}
 }

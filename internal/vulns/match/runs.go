@@ -52,6 +52,9 @@ var runs = []func(Machine) (Itself, bool){
 	idracOn,
 	iloOn,
 	hiveOSOn,
+	panOSOn,
+	junosOn,
+	eosOn,
 	dsmOn,
 	qnapOn,
 }

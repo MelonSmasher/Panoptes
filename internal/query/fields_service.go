@@ -1,5 +1,7 @@
 package query
 
+import "github.com/melonsmasher/panoptes/internal/classify"
+
 // serviceFields describe a service, as far as listening to the network can tell. Probing
 // adds to these; see fields_enrichment.go.
 var serviceFields = []*Field{
@@ -9,10 +11,11 @@ var serviceFields = []*Field{
 		Values: []string{"tcp", "udp"},
 		Doc:    "The transport the service uses"},
 	{Name: "protocol", Keys: AnyKey, Aliases: []string{"shodan.module"}, Group: Service, Type: Keyword, Phase: 3, Single: true, Example: "ssh",
+		Values: append(classify.Protocols(), classify.ProtocolsOverTLS()...), Spellings: classify.ProtocolSpellings, WithTLS: "has_ssl", InText: true,
 		Doc: "The application protocol the service speaks"},
 	{Name: "source", Keys: AnyKey, Group: Service, Type: Keyword, Phase: 3, Single: true, Example: "passive",
-		Values: []string{"passive", "active"},
-		Doc:    "Whether the service was overheard (passive) or probed (active)"},
+		Values: []string{"passive", "active"}, Spellings: sourceSpellings,
+		Doc: "Whether the service was overheard (passive) or probed (active)"},
 	{Name: "data", Keys: AnyKey, Group: Service, Type: Text, Phase: 3, FreeText: true, Example: "OpenSSH",
 		Doc: "Words in the service's banner"},
 	{Name: "service.text", Keys: AnyKey, Group: Service, Type: Text, Phase: 3, AnyText: true, Example: "OpenSSH",

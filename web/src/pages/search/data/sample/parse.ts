@@ -1,7 +1,8 @@
 // A stand-in for the server's query parser, internal/query. contract.test.ts holds it to what the
 // server makes of the same queries, and says what it leaves out.
 
-import { typeCalled } from "../../parts/names";
+import { withTLS } from "../../parts/protocols";
+import { valuesCalled } from "../../parts/spellings";
 import type { Alternative, Issue, ParsedQuery, QueryObject } from "../types";
 import { called, dropped, freeText, later, lookup, says, type SampleFilter } from "./filters";
 import { contains, isMacPart, parseAddress, parseMac, parseMacPart, parseNetwork } from "./net";
@@ -319,7 +320,12 @@ class Reader {
     }
     // The commas of a fingerprint are part of it, unless its parts are quoted.
     const whole = filter.name === "dhcp.fingerprint" && !written.some((v) => v.quoted);
-    const values = whole ? [{ value: written.map((v) => v.value).join(","), at: written[0]!.at, end: written.at(-1)!.end }] : written;
+    const values = whole
+      ? [{ value: written.map((v) => v.value).join(","), at: written[0]!.at, end: written.at(-1)!.end }]
+      : written.flatMap((v) => {
+          const all = valuesCalled(filter.name, v.value) ?? [];
+          return all.length > 1 ? all.map((value) => ({ ...v, value })) : [v];
+        });
     const built: SampleTerm = { filter, negated, values: [], bounds: [], implied: false };
     const mistakes = this.errors.length;
     for (const { op, value, at, end, quoted } of values as Written[]) {
@@ -398,7 +404,7 @@ function readValue(filter: SampleFilter, value: string, compared: boolean): stri
     case "everything":
       return /[\p{L}\p{Nd}]/u.test(value) ? value : { wants: "takes something with letters or digits" };
     default: {
-      const known = filter.name === "device.type" ? typeCalled(value) : filter.values.find((v) => v.toLowerCase() === value.trim().toLowerCase());
+      const known = valuesCalled(filter.name, value)?.[0] ?? filter.values.find((v) => v.toLowerCase() === value.trim().toLowerCase());
       if (known) return known;
       if (filter.values.length > 0) return { wants: `is one of ${filter.values.join(", ")}` };
       return value.trim() || { wants: "takes a value" };
@@ -607,7 +613,9 @@ function allows(term: SampleTerm, filter: SampleFilter, value: string): boolean 
       return contains(a, b) || contains(b, a);
     }
     if (/^(words|text)$/.test(filter.type)) return ` ${split(mine)} `.includes(` ${split(value)} `) || ` ${split(value)} `.includes(` ${split(mine)} `);
-    return mine.toLowerCase() === value.toLowerCase();
+    // What's http and uses TLS is http too.
+    const same = (v: string) => (filter.name === "protocol" ? v.replace(withTLS, "") : v).toLowerCase();
+    return same(mine) === same(value);
   });
 }
 

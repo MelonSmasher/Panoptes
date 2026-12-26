@@ -268,7 +268,7 @@ const selfSigned = (name: string, days: number) => ({ names: [name], issuer: nam
 const printerPages = (model: string, serial?: string): Probed[] => [
   web(80, { title: `${model} – Status`, product: "Brightleaf EWS", version: "4.1", components: [["jQuery", "JavaScript libraries"]], screen: screens.printer }),
   {
-    port: 631, protocol: "ipp", data: ["HTTP/1.1 200 OK", "Server: IPP/2.0", "Content-Type: application/ipp"].join("\r\n"),
+    port: 631, protocol: "http", data: ["HTTP/1.1 200 OK", "Server: IPP/2.0", "Content-Type: application/ipp"].join("\r\n"),
     self: serial ? { maker: "Brightleaf", model, serial, firmware: "4.1.7" } : undefined,
     readings: serial ? [
       { kind: "supply left", name: "Black toner", value: 40 },

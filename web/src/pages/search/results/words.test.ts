@@ -27,6 +27,9 @@ test.each([
   ['type:"IP camera"', "cameras"],
   ['device.type:"VoIP phone" site:Office', "desk phones at Office"],
   ["protocol:rdp", "devices that speak Remote Desktop"],
+  ['protocol:"remote desktop"', "devices that speak Remote Desktop"],
+  ["protocol:https", "devices that speak Web over TLS"],
+  ['os:"Red Hat"', "devices that run Red Hat Enterprise Linux"],
   // Nobody knows whether they're gone.
   ["status:stale", "devices not seen lately"],
   ["status:active", "devices that are here, as far as anybody knows"],

@@ -239,6 +239,21 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 		x.repair.AtLeast, x.repair.Later, x.repair.OldestCounted = r.Version, r.Later, r.Counted
 		out = append(out, x.repair)
 	}
+	// What it runs itself can also have none because nobody looks at it any more. That's no good news, so people hear of it.
+	itself, _, ok, err := vulns.ItselfOf(ctx, s.pool, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || !match.BranchesEnd(itself.CPE) || slices.ContainsFunc(list, func(x software) bool { return x.cpe == itself.CPE }) {
+		return out, nil
+	}
+	r, err := vulns.RepairOf(ctx, s.pool, itself.Service())
+	if err != nil {
+		return nil, err
+	}
+	if r.Counted != "" {
+		out = append(out, &apiv1.VulnerabilityRepair{Product: itself.Product, Version: itself.Version, OldestCounted: r.Counted})
+	}
 	return out, nil
 }
 

@@ -408,8 +408,27 @@ func (c *compiler) term(t query.Term) Object {
 	case query.Float:
 		return numbers(path, t, func(v query.Value) any { return v.Float })
 	default:
-		return oneOf(path, t.Values, str)
+		return c.keywords(path, t)
 	}
+}
+
+// keywords matches any of the values. One that's only about what uses TLS takes both together, so that it's one condition: excluded, it
+// leaves alone what's the same without TLS.
+func (c *compiler) keywords(path string, t query.Term) Object {
+	var plain []query.Value
+	var ways []Object
+	for _, v := range t.Values {
+		if !v.WithTLS {
+			plain = append(plain, v)
+			continue
+		}
+		tls := c.q.Registry.Lookup(t.Field.WithTLS).IndexPath()
+		ways = append(ways, both([]Object{{"term": Object{path: v.Str}}, {"term": Object{tls: true}}}, nil))
+	}
+	if len(plain) > 0 {
+		ways = append([]Object{oneOf(path, plain, str)}, ways...)
+	}
+	return either(ways)
 }
 
 func str(v query.Value) any { return v.Str }

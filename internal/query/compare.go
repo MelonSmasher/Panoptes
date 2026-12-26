@@ -138,7 +138,7 @@ func implies(f *Field, v Value, g *Field, w Value) bool {
 	case MAC:
 		return macImplies(v, w)
 	case Keyword, Ref:
-		return strings.EqualFold(v.Str, w.Str)
+		return strings.EqualFold(v.Str, w.Str) && (v.WithTLS || !w.WithTLS)
 	default:
 		return v == w
 	}

@@ -69,6 +69,9 @@ const onItself: Known[] = [
   },
 ];
 
+/** Systems whose maker has stopped with a branch: nothing is known about its versions any more. */
+const ended = [{ product: "Northgate Edge", start: "7.2.", from: "8.1" }];
+
 const day = 86_400_000;
 
 type Unplaced = Omit<VulnerabilityByName, "openPorts">;
@@ -226,7 +229,12 @@ export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: n
           }],
         });
       }
-      return { found, suppressions: structuredClone(chosen), updates: updatesOf(found) };
+      const updates = updatesOf(found);
+      const old = ended.find((v) => v.product === system?.value && firmware?.value.startsWith(v.start));
+      if (old && !updates.some((u) => u.product === old.product)) {
+        updates.push({ product: old.product, version: firmware!.value, atLeast: undefined, later: false, vulnerabilities: 0, exploited: 0, critical: 0, unrepaired: 0, ports: [], oldestCounted: old.from });
+      }
+      return { found, suppressions: structuredClone(chosen), updates };
     },
     async vulnerabilitiesByName(id) {
       const device = find(id);

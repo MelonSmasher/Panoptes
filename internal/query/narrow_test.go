@@ -11,7 +11,7 @@ func TestNarrow(t *testing.T) {
 		// The list and nginx are about one service, and so is the port that's picked.
 		{"port:80,443 product:nginx", "port:80", "port:80 product:nginx"},
 		{"product:nginx tag:lab port:80,443 vendor:acme", "port:443", "product:nginx tag:lab port:443 vendor:acme"},
-		{"port:80,443 protocol:http,https", "protocol:https", "port:80,443 protocol:https"},
+		{"port:80,443 protocol:http,ssl", "protocol:ssl", "port:80,443 protocol:ssl"},
 		// It has to be that one already.
 		{"port:22", "port:22", "port:22"},
 		{"port:22 protocol:SSH", "protocol:ssh", "port:22 protocol:SSH"},

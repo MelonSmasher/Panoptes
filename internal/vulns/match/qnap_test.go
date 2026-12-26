@@ -2,6 +2,7 @@ package match_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
@@ -134,5 +135,59 @@ func TestQNAP(t *testing.T) {
 	it, _ = match.Runs(match.Machine{System: "quts-hero", Version: "h9.1.2.7534"})
 	if r := match.RepairOf(it.Service(), records[:1]); r.Version != "h9.1.2.7534" || !r.Later {
 		t.Errorf("QuTS hero should get %+v, want one after h9.1.2.7534", r)
+	}
+}
+
+// QNAP goes on with a branch for some years. Once it has stopped, there's nothing about it in the records any more, and its last build
+// looks like the healthiest of all.
+func TestBranchesThatHaveEnded(t *testing.T) {
+	t.Parallel()
+	const some = 12 // records of each kind, a few more than it takes
+	var records []match.Record
+	add := func(times int, build int, ranges ...[2]string) {
+		for range times {
+			build++ // one a day, in all branches
+			s := vendor.Statement{Vendor: "QNAP Systems Inc.", Product: "QTS", DefaultStatus: "unaffected"}
+			hero := vendor.Statement{Vendor: s.Vendor, Product: "QuTS hero", DefaultStatus: s.DefaultStatus}
+			for _, r := range ranges {
+				s.Versions = append(s.Versions, vendor.Version{Version: r[0], LessThan: fmt.Sprintf("%s.%d build 20200101", r[1], build), Status: "affected", Type: "custom"})
+				hero.Versions = append(hero.Versions, vendor.Version{Version: "h" + r[0], LessThan: fmt.Sprintf("h%s.%d build 20200101", r[1], build), Status: "affected", Type: "custom"})
+			}
+			records = append(records, match.Record{CVE: fmt.Sprintf("CVE-2020-%04d", len(records)+1), Vendor: vendor.Read([]vendor.Statement{s, hero})})
+		}
+	}
+	oldest := func(system, version string) string {
+		it, ok := match.Runs(match.Machine{System: system, Version: version})
+		if !ok {
+			t.Fatalf("%s can't be compared", version)
+		}
+		return match.RepairOf(it.Service(), records).Counted
+	}
+	add(some, 7100, [2]string{"9.0.x", "9.0.4"}, [2]string{"9.1.x", "9.1.2"})
+	add(some-3, 7200, [2]string{"9.1.x", "9.1.3"}, [2]string{"9.2.x", "9.2.0"})
+	if got := oldest("qts", "9.0.4.7112"); got != "" {
+		t.Errorf("after nine records without it, 9.0 is said to have ended before %s", got)
+	}
+	add(some, 7300, [2]string{"9.1.x", "9.1.4"}, [2]string{"9.2.x", "9.2.1"})
+	add(some, 7400, [2]string{"9.2.x", "9.2.2"}, [2]string{"9.3.x", "9.3.0"})
+	add(3, 7500, [2]string{"9.3.x", "9.3.1"})
+	for version, want := range map[string]string{
+		"9.0.4.7112": "9.2", "9.1.4.7312": "9.2", "9.2.2.7412": "", "9.3.1.7503": "", "9.4.0.7600": "", // the newest one, and nobody has found anything yet
+		"4.4.3.1421": "9.2", // there's no record about it at all
+	} {
+		if got := oldest("qts", version); got != want {
+			t.Errorf("QTS %s: QNAP looks at versions from %q on, want %q", version, got, want)
+		}
+	}
+	if got := oldest("quts-hero", "h9.1.4.7312"); got != "h9.2" {
+		t.Errorf("QuTS hero h9.1: %q, want h9.2", got)
+	}
+	for name, want := range map[string]bool{
+		"cpe:2.3:o:qnap:qts:9.1.4.7312:*:*:*:*:*:*:*": true, "cpe:2.3:o:qnap:quts_hero:h9.1.4.7312:*:*:*:*:*:*:*": true,
+		"cpe:2.3:o:synology:diskstation_manager:7.2-64570:*:*:*:*:*:*:*": false, "QTS": false,
+	} {
+		if got := match.BranchesEnd(name); got != want {
+			t.Errorf("%s has branches that end: %t, want %t", name, got, want)
+		}
 	}
 }

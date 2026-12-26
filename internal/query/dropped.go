@@ -25,7 +25,7 @@ var droppedFilters = []Dropped{
 	{Name: "meta_pixel", Hint: trackerHint},
 	{Name: "tiktok_pixel", Hint: trackerHint},
 	{Name: "x_pixel", Hint: trackerHint},
-	{Name: "bitcoin.*", Hint: "Bitcoin peer lists aren't collected; try protocol:bitcoin or port:8333"},
+	{Name: "bitcoin.*", Hint: "Bitcoin peer lists aren't collected; try port:8333"},
 	{Name: "ntp.*", Hint: "NTP peer lists aren't collected; try protocol:ntp"},
 	{Name: "telnet.*", Hint: "Telnet options aren't collected; try protocol:telnet"},
 	{Name: "http.robots_hash", Hint: "robots.txt isn't fetched; try http.html_hash: or http.favicon.hash:"},

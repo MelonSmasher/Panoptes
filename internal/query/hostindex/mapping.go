@@ -243,7 +243,7 @@ func put(props Object, path string, value Object) {
 func property(f *query.Field) Object {
 	switch f.Type {
 	case query.Keyword:
-		if len(f.Values) > 0 {
+		if isFixed(f) {
 			return Object{"type": "keyword"}
 		}
 		return keyword()
@@ -290,6 +290,11 @@ func property(f *query.Field) Object {
 	}
 }
 
+// isFixed reports whether a field only has values of Panoptes' own, which nobody searches for as words.
+func isFixed(f *query.Field) bool {
+	return len(f.Values) > 0 && !f.InText
+}
+
 func keyword() Object {
 	return Object{"type": "keyword", "normalizer": "lowercase", "doc_values": false, "ignore_above": maxString,
 		"copy_to": allPath, "fields": forFacets()}
@@ -307,7 +312,7 @@ func stringPath(f *query.Field) string {
 	switch p := f.IndexPath(); {
 	case f.Type == query.Ref:
 		return p + ".name"
-	case f.Type == query.Words, f.Type == query.Text, f.Type == query.Name, f.Type == query.Keyword && len(f.Values) == 0:
+	case f.Type == query.Words, f.Type == query.Text, f.Type == query.Name, f.Type == query.Keyword && !isFixed(f):
 		return p
 	}
 	return ""

@@ -316,7 +316,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 24
+const Rules = 25
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -701,8 +701,11 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 			caveats = append(caveats, c)
 		}
 	}
-	span := have.Span()
 	key := have.Key()
+	if key == junos || key == evolved {
+		have = junosUpTo(have, c.EndIncluding)
+	}
+	span := have.Span()
 	every := want.Version == cpe.Any
 	if year, instead, ok := want.Year(); ok {
 		like := key.Prefix(year)
@@ -761,6 +764,9 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		}
 		return nil
 	}
+	if key == aristaEOS && c.EndIncluding != "" && strings.Trim(c.EndIncluding, "0123456789.") == "" {
+		c.EndIncluding, c.EndExcluding = "", after(key, c.EndIncluding) // "up to 4.23.9" means 4.23.9M as well
+	}
 	from, to := bound(c.StartIncluding, c.StartExcluding), bound(c.EndIncluding, c.EndExcluding)
 	switch {
 	case from != nil || to != nil:
@@ -812,6 +818,10 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		}
 	case ofQNAP(key) && want.Update == cpe.Any && onlyRelease(have, want.Version):
 		add(Unspecific)
+	case (key == junos || key == evolved) && !wildcard(want):
+		if !sameJunos(have, want) {
+			return false, nil
+		}
 	default:
 		if v, ok := deviceDSM(have); ok && !wildcard(want) {
 			if some, all, ok := sameDSM(v, want); ok {

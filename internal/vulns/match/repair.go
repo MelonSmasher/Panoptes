@@ -1,6 +1,7 @@
 package match
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -25,7 +26,8 @@ type Repair struct {
 	// the last one that's affected.
 	Later bool
 	// Counted is the version at which the newest records of the same branch all begin, if that's newer than the one
-	// that's there. The maker has stopped looking at this one, so it can have more than anybody says.
+	// that's there. Or it's the oldest branch that still gets repairs, if this one has stopped getting any. The maker has stopped
+	// looking at this version, so it can have more than anybody says.
 	Counted string
 }
 
@@ -126,7 +128,7 @@ func RepairOf(software Service, records []Record) Repair {
 		}
 		return -1
 	})
-	out := Repair{Counted: counted(have, records)}
+	out := Repair{Counted: cmp.Or(counted(have, records), stillRepaired(have, records))}
 	for i, t := range targets {
 		if i > 0 && t.order.Compare(targets[i-1].order) == 0 && t.later == targets[i-1].later {
 			continue

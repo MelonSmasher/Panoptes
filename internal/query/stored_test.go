@@ -58,6 +58,31 @@ func TestUpdateRenames(t *testing.T) {
 	}
 }
 
+// A filter that took anything once, and only takes some values now, goes on finding nothing with the others.
+func TestStoredValuesStay(t *testing.T) {
+	t.Parallel()
+	for text, typed := range map[string]string{
+		"port:8333 OR protocol:bitcoin": "", "-protocol:nonsense": "", // mistakes, if they're typed now
+		"protocol:https": "protocol:http+ssl", "protocol:http,https": "protocol:http,http+ssl", "protocol:mail": "protocol:imap,pop3,smtp",
+	} {
+		if q := ParseStored(text, lastPhase); q.Err() != nil || q.Normalized != text {
+			t.Errorf("%s, which was stored, is %q now, %v", text, q.Normalized, q.Err())
+		}
+		if q := Parse(text, Options{Phase: lastPhase}); q.Normalized != typed || (q.Err() == nil) != (typed != "") {
+			t.Errorf("%s, typed now, is %q, %v, want %q", text, q.Normalized, q.Err(), typed)
+		}
+		if got := Update(text+" nas", 1); got != text+" service.text:nas" {
+			t.Errorf("%s nas becomes %q", text, got)
+		}
+	}
+	if q := ParseStored(`protocol:SSH protocol:HTTP+ssl device.type:"voip phone"`, lastPhase); q.Normalized != `protocol:ssh protocol:http+ssl device.type:"VoIP phone"` {
+		t.Errorf("a value in another case is %q", q.Normalized)
+	}
+	if ParseStored("port:x", lastPhase).Err() == nil {
+		t.Error("a port that's no number can be stored")
+	}
+}
+
 // Whatever somebody has saved, it can still be read, and says the same as it did, also if it gets longer than anybody could type.
 func TestPropertyUpdatedQueriesWork(t *testing.T) {
 	t.Parallel()

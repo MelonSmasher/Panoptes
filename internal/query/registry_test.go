@@ -264,27 +264,45 @@ func TestDeviceTypes(t *testing.T) {
 	}
 }
 
-// Each type is found by every word for it, in any case, and by several of what that's a word for. No word is for two of them.
-func TestSpellingsOfTypes(t *testing.T) {
+// Each value is found by every word for it, in any case, and a kind of thing by several of what that's a word for.
+func TestSpellings(t *testing.T) {
 	t.Parallel()
-	f := Default().Lookup("device.type")
-	for _, v := range f.Values {
-		words := f.Spellings(v)
-		if len(words) < 2 {
-			t.Errorf("%s only has the words %q", v, words)
+	several := map[string]string{"protocol:Mail": "imap,pop3,smtp", "protocol:Mail over TLS": "imap+ssl,pop3+ssl,smtp+ssl"} // all others are for one
+	tested := 0
+	for _, f := range Default().Fields(99) {
+		if f.Spellings == nil {
+			continue
 		}
-		for _, w := range append([]string{v}, words...) {
-			for _, s := range []string{w, strings.ToUpper(w), strings.ToLower(w), w + "s", " " + w + " "} {
-				q := Parse("type:"+quote(s), Options{Phase: lastPhase})
-				if want := f.With(v); q.Err() != nil || q.Normalized != want {
-					t.Errorf("%q is %q, %v, want %s", s, q.Normalized, q.Err(), want)
+		tested++
+		for _, v := range f.Values {
+			words := f.Spellings(v)
+			if len(words) == 0 && f.Name != "reverse_proxy" {
+				t.Errorf("%s: there's no word for %s", f.Name, v)
+			}
+			for _, w := range append([]string{v}, words...) {
+				spelled := []string{w, strings.ToUpper(w), strings.ToLower(w), " " + w + " ", strings.ReplaceAll(w, "-", " ")}
+				if f.Countable {
+					spelled = append(spelled, w+"s", w+"es")
+				}
+				for _, s := range spelled {
+					q := Parse(f.Name+":"+quote(s), Options{Phase: lastPhase})
+					want := f.With(v)
+					if all := several[f.Name+":"+w]; all != "" {
+						want = f.Name + ":" + all
+					}
+					if q.Err() != nil || q.Normalized != want {
+						t.Errorf("%s:%q is %q, %v, want %s", f.Name, s, q.Normalized, q.Err(), want)
+					}
 				}
 			}
 		}
 	}
+	if tested != 7 {
+		t.Errorf("%d filters have words for their values", tested)
+	}
 }
 
-func TestClosestType(t *testing.T) {
+func TestClosest(t *testing.T) {
 	t.Parallel()
 	for typed, want := range map[string]string{
 		"camra": "camera", "pritner": "printer", "Acces Point": "access point", "webcm": "webcam", "swich": "switch", "batery backup": "battery backup",
@@ -296,7 +314,14 @@ func TestClosestType(t *testing.T) {
 			t.Errorf("%q is most like %q, want %q", typed, got, want)
 		}
 	}
-	if got := Default().Lookup("status").closest("activ"); got != "" {
-		t.Errorf("a filter without other words suggests %q", got)
+	for query, want := range map[string]string{
+		"protocol:htpp": "did you mean http?", "protocol:remote": `did you mean "Remote Desktop"?`, "protocol:remot-desktop": `did you mean "Remote Desktop"?`, "protocol:nonsense": "", "protocol:ldaps": "", "protocol:mqtt": "",
+		"os:windoes": "did you mean Windows?", "os:cisco": `did you mean "Cisco ASA"?`, "status:activ": "did you mean active?", "source:anounced": "did you mean announced?", //nolint:misspell // it is what somebody has mistyped
+		"reverse_proxy:nginx": `did you mean "Nginx Proxy Manager"?`, "transport:tcq": "",
+	} {
+		q := Parse(query, Options{Phase: lastPhase})
+		if len(q.Errors) != 1 || q.Errors[0].Code != CodeBadValue || q.Errors[0].Hint != want {
+			t.Errorf("%s has the mistakes %+v, want one with the hint %q", query, q.Errors, want)
+		}
 	}
 }

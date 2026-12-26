@@ -46,6 +46,14 @@ test("what counts comes apart from what's only possible, and from what's suppres
   expect(screen.getByRole("link", { name: "Vulnerabilities 3" })).toBeDefined();
 });
 
+test("a version that its maker has stopped with isn't healthy because nothing is known about it", async () => {
+  const update = { product: "QTS", version: "9.1.4.7596", atLeast: undefined, later: false, vulnerabilities: 0, exploited: 0, critical: 0, unrepaired: 0, ports: [], oldestCounted: "9.2" };
+  renderSearch(at, { vulnerabilities: async () => ({ found: [], suppressions: [], updates: [update] }) });
+  expect(await screen.findByText(/^None of its services gives a version/)).toBeDefined();
+  expect(screen.getByText(/^It runs/).textContent).toBe("It runs QTS 9.1.4.7596 and the maker only looks at versions from 9.2 on.");
+  expect(screen.queryByRole("region", { name: "What to update" })).toBeNull();
+});
+
 test("says first what to update, in one line for each piece of software", async () => {
   const update = { product: "nginx", version: "1.24.0", atLeast: "1.25.3", later: false, vulnerabilities: 289, exploited: 2, critical: 13, unrepaired: 0, ports: [80, 443, 8443] };
   renderSearch(at, {

@@ -67,6 +67,7 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
     );
   }
   const { likely, possible, hidden } = sort(data.found);
+  const updates = data.updates ?? [];
   const without = data.suppressions.filter((s) => !data.found.some((v) => v.id === s.vulnerability));
   const props = { deviceId: id, suppressions: data.suppressions };
   return (
@@ -83,7 +84,16 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
         ) : (
           <p className="device__about">These go by the versions that the device gives.</p>
         )}
-        <WhatToUpdate updates={data.updates ?? []} />
+        {updates.map(
+          (u) =>
+            u.vulnerabilities === 0 &&
+            u.oldestCounted && (
+              <p key={`${u.product} ${u.version}`} className="device__about">
+                It runs <Untrusted text={`${u.product} ${u.version}`} /> and the maker only looks at versions from <Untrusted text={u.oldestCounted} /> on.
+              </p>
+            ),
+        )}
+        <WhatToUpdate updates={updates.filter((u) => u.vulnerabilities > 0)} />
         {likely.length > 0 && <List title="Likely" vulnerabilities={likely} {...props} />}
         {possible.length > 0 && (
           <List

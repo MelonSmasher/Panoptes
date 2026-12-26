@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/melonsmasher/panoptes/internal/classify"
 )
 
 // An Op relates a field to a value.
@@ -29,12 +31,14 @@ type Value struct {
 	Str string
 	// Quoted is set on a Part or a bare word that was in quotes, which make it whole words.
 	Quoted bool
-	Int    int64
-	Float  float64
-	Bool   bool
-	Addr   netip.Addr
-	Prefix netip.Prefix
-	Time   Moment
+	// WithTLS is set on the value of a field that has a WithTLS, if it's only about what uses TLS.
+	WithTLS bool
+	Int     int64
+	Float   float64
+	Bool    bool
+	Addr    netip.Addr
+	Prefix  netip.Prefix
+	Time    Moment
 }
 
 // Words splits a text value into words, roughly as the index does.
@@ -134,6 +138,9 @@ func formatValue(f *Field, v Value) string {
 	default:
 		if f.CommasInValue {
 			return quote(v.Str) // or two short values would read as one
+		}
+		if v.WithTLS {
+			return quoteValue(v.Str + classify.OverTLS)
 		}
 		return quoteValue(v.Str)
 	}

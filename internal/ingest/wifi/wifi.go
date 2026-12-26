@@ -35,7 +35,10 @@
 // What only access points have taught takes nobody off the Wi-Fi that they've signed in to themselves: see device_wifi.
 //
 // The devices there are those that were seen in the last 14 days of that VLAN, and since sign-ins have had names at that site.
-// Before that, nobody could have said one. The 14 days end when somebody who has signed in was last there, so holidays change
+// Before that, nobody could have said one. Many sign in once and then stay for days, so whoever was there before may not have had a
+// chance to. For the first 14 days, a quarter of those who have come to where they are since then is enough as well. Somebody who comes
+// back to the same place counts as one who was there, since switches have no other sign of it. As long as nobody has come, no name goes
+// because of the others. The 14 days of a VLAN end when somebody who has signed in was last there, so holidays change
 // nothing, even if a printer stays. Whoever has ever said a name there counts for it while it's there, so neither does a sign-in
 // server that's off for weeks. Package nps deletes what a device has said 90 days after it last did.
 package wifi
@@ -214,7 +217,7 @@ func forget(ctx context.Context, pool *pgxpool.Pool, store *inventory.Store, org
 // judgeSQL writes down which names count. The rules are at the top.
 const judgeSQL = `
 	WITH began AS (SELECT site_id, min(first_at) AS at FROM wifi_seen WHERE org_id = $1 GROUP BY site_id),
-	places AS MATERIALIZED (SELECT i.site_id, l.vlan, l.mac, l.infrastructure_device_id AS switch, l.port, CASE WHEN l.current THEN greatest(l.last_seen, f.forwarding_at) ELSE l.last_seen END AS until
+	places AS MATERIALIZED (SELECT i.site_id, l.vlan, l.mac, l.infrastructure_device_id AS switch, l.port, l.since, CASE WHEN l.current THEN greatest(l.last_seen, f.forwarding_at) ELSE l.last_seen END AS until
 		FROM infrastructure_devices i JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = i.infrastructure_device_id
 		LEFT JOIN infrastructure_state f ON f.org_id = $1 AND f.infrastructure_device_id = i.infrastructure_device_id
 		WHERE i.org_id = $1 AND (i.site_id, l.vlan) IN (SELECT site_id, vlan FROM wifi_seen WHERE org_id = $1)
@@ -223,10 +226,11 @@ const judgeSQL = `
 	wireless AS (SELECT p.*, EXISTS (SELECT 1 FROM wifi_seen s WHERE s.org_id = $1 AND s.mac = p.mac AND s.site_id = p.site_id AND s.vlan = p.vlan) AS signed
 		FROM (SELECT p.*, x.there, bool_or(x.there) OVER (PARTITION BY p.site_id, p.vlan) AS known FROM places p JOIN ports x USING (switch, port)) p
 		WHERE there = known OR p.mac & '02:00:00:00:00:00' <> '00:00:00:00:00:00'),
-	there AS MATERIALIZED (SELECT DISTINCT p.site_id, p.vlan, p.mac, p.signed FROM (SELECT *, max(until) FILTER (WHERE signed) OVER (PARTITION BY site_id, vlan) AS newest FROM wireless) p JOIN began b USING (site_id)
+	-- A switch can have somebody some minutes before the sign-in.
+	there AS MATERIALIZED (SELECT DISTINCT p.site_id, p.vlan, p.mac, p.signed, p.since >= b.at - interval '10 minutes' OR p.until >= b.at + interval '14 days' AS came FROM (SELECT *, max(until) FILTER (WHERE signed) OVER (PARTITION BY site_id, vlan) AS newest FROM wireless) p JOIN began b USING (site_id)
 		WHERE p.until >= greatest(p.newest - interval '14 days', b.at)),
-	many AS (SELECT site_id, vlan, count(*) AS devices, count(*) FILTER (WHERE signed) AS signed FROM there GROUP BY 1, 2),
-	each AS (SELECT s.site_id, s.vlan, s.name, count(*) AS devices FROM there t JOIN wifi_seen s ON s.org_id = $1 AND s.mac = t.mac AND s.site_id = t.site_id AND s.vlan = t.vlan GROUP BY 1, 2, 3),
+	many AS (SELECT site_id, vlan, count(*) AS devices, count(*) FILTER (WHERE signed) AS signed, count(*) FILTER (WHERE came) AS came, count(*) FILTER (WHERE came AND signed) AS came_signed FROM there GROUP BY 1, 2),
+	each AS (SELECT s.site_id, s.vlan, s.name, count(*) AS devices, count(*) FILTER (WHERE t.came) AS came FROM there t JOIN wifi_seen s ON s.org_id = $1 AND s.mac = t.mac AND s.site_id = t.site_id AND s.vlan = t.vlan GROUP BY 1, 2, 3),
 	confirmed AS (SELECT s.site_id, s.vlan, s.name, max(s.last_at) AS last_at, max(max(s.last_at)) OVER (PARTITION BY s.site_id, s.vlan) AS newest,
 			least(count(DISTINCT s.mac), count(DISTINCT CASE WHEN s.mac & '02:00:00:00:00:00' = '00:00:00:00:00:00' THEN coalesce(m.device_id, s.mac::text) ELSE 'made up, ' || (s.last_at AT TIME ZONE 'UTC')::date END)) AS devices,
 			bool_or(s.last_at >= s.first_at + interval '12 hours') AS again
@@ -253,9 +257,10 @@ const judgeSQL = `
 		GROUP BY b.site_id, b.ap, b.name HAVING count(DISTINCT l.vlan) = 1 AND max(l.vlan) > 0 AND count(DISTINCT l.mac) > 1),
 	good AS MATERIALIZED (SELECT site_id, vlan, name, bool_or(signed) AS signed, bool_or(NOT signed) AS taught FROM (
 		SELECT site_id, vlan, name, false AS signed FROM radio UNION ALL SELECT site_id, vlan, name, false FROM whole UNION ALL SELECT c.site_id, c.vlan, c.name, true FROM confirmed c LEFT JOIN many m USING (site_id, vlan) LEFT JOIN each e USING (site_id, vlan, name)
+			CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM wifi_learned l WHERE l.org_id = $1 AND l.site_id = c.site_id AND l.vlan = c.vlan AND l.name = c.name AND l.signed) AS already) k
 		WHERE (c.devices > 1 OR c.again) AND c.last_at > c.newest - interval '14 days'
-			AND (m.devices IS NULL OR coalesce(e.devices, 0) * 10 >= m.signed
-				AND m.signed * CASE WHEN EXISTS (SELECT 1 FROM wifi_learned l WHERE l.org_id = $1 AND l.site_id = c.site_id AND l.vlan = c.vlan AND l.name = c.name AND l.signed) THEN 8 ELSE 4 END >= m.devices)) x GROUP BY 1, 2, 3),
+			AND (m.devices IS NULL OR coalesce(e.devices, 0) * 10 >= m.signed AND m.signed * CASE WHEN k.already THEN 8 ELSE 4 END >= m.devices
+				OR coalesce(e.came, 0) * 10 >= m.came_signed AND m.came_signed * CASE WHEN k.already THEN 8 ELSE 4 END >= m.came AND (k.already OR m.came_signed > 0))) x GROUP BY 1, 2, 3),
 	gone AS (DELETE FROM wifi_learned l WHERE l.org_id = $1 AND NOT EXISTS (SELECT 1 FROM good g WHERE g.site_id = l.site_id AND g.vlan = l.vlan AND g.name = l.name)),
 	-- Whether sign-ins say so makes a difference for who's on it elsewhere, so the index hears of it anew.
 	anew AS (DELETE FROM wifi_told t WHERE t.org_id = $1 AND EXISTS (SELECT 1 FROM good g JOIN wifi_learned l ON l.org_id = $1 AND l.site_id = g.site_id AND l.vlan = g.vlan AND l.name = g.name
