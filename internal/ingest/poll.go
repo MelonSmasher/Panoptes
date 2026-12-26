@@ -1131,7 +1131,9 @@ func (s *switches) takeNeighbors(ctx context.Context, p *polled, protocol topolo
 			RETURNING port`, []any{s.org, p.ID, doc, protocol, at}},
 		{`WITH new AS (SELECT * FROM jsonb_populate_recordset(NULL::infrastructure_neighbors, $3)),
 			latest AS (SELECT NOT EXISTS (SELECT 1 FROM infrastructure_snapshots WHERE org_id = $1 AND infrastructure_device_id = $2
-				AND method = 'snmp_' || $4::text AND started_at > $5) AS here),
+				AND method = 'snmp_' || $4::text AND started_at > $5)
+				AND NOT EXISTS (SELECT 1 FROM infrastructure_neighbors WHERE org_id = $1 AND infrastructure_device_id = $2
+				AND protocol = $4 AND last_seen > $5) AS here),
 			old AS (SELECT * FROM infrastructure_neighbors WHERE org_id = $1 AND infrastructure_device_id = $2 AND protocol = $4),
 			put AS (INSERT INTO infrastructure_neighbors AS o (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, remote_port_description,
 					mac, port_mac, system_name, description, capabilities, addresses, med, first_seen, last_seen, current, announced_since)

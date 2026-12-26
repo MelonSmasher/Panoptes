@@ -85,7 +85,7 @@ func needsNoDevice(ev *eventsv1.Event) bool {
 	case *eventsv1.Event_DhcpRogueServer, *eventsv1.Event_GatewayNew, *eventsv1.Event_NotificationFailed, *eventsv1.Event_EyeOffline, *eventsv1.Event_EyeOnline,
 		*eventsv1.Event_EyeUnapproved, *eventsv1.Event_EyeCopied, *eventsv1.Event_EyeOverrun, *eventsv1.Event_EyeLastWatch, *eventsv1.Event_EyeDisagreement, *eventsv1.Event_BusFilling,
 		*eventsv1.Event_BusSetAside, *eventsv1.Event_RuleMatched, *eventsv1.Event_RuleFailing, *eventsv1.Event_RuleWorksAgain, *eventsv1.Event_DiskFilling, *eventsv1.Event_DiskFreed,
-		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone,
+		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone, *eventsv1.Event_SearchUnreliable, *eventsv1.Event_SearchReliable,
 		*eventsv1.Event_BusSuspended, *eventsv1.Event_BusUnguarded, *eventsv1.Event_BusGuarded, *eventsv1.Event_WorkerUnguarded, *eventsv1.Event_WorkerGuarded,
 		*eventsv1.Event_SwitchUnread, *eventsv1.Event_SwitchReadAgain, *eventsv1.Event_GearQuestion, // it may never have been read
 		*eventsv1.Event_SigninGuessing,

@@ -58,6 +58,8 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone,
 		*eventsv1.Event_BusSuspended, *eventsv1.Event_BusUnguarded, *eventsv1.Event_BusGuarded, *eventsv1.Event_WorkerUnguarded, *eventsv1.Event_WorkerGuarded:
 		return alert.EyeOffline
+	case *eventsv1.Event_SearchUnreliable, *eventsv1.Event_SearchReliable:
+		return alert.EyeOffline
 	case *eventsv1.Event_SwitchUnread, *eventsv1.Event_SwitchReadAgain:
 		return alert.EyeOffline
 	case *eventsv1.Event_GearQuestion, *eventsv1.Event_SwitchPortErrors, *eventsv1.Event_SwitchPowerShort, *eventsv1.Event_SwitchPowerRefused:
@@ -448,6 +450,12 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		what.Details["state"] = "bus_guarded"
 	case *eventsv1.Event_DiskFilling:
 		aboutDisk(detail.DiskFilling, what)
+
+	case *eventsv1.Event_SearchUnreliable:
+		aboutSearch(detail.SearchUnreliable, what)
+
+	case *eventsv1.Event_SearchReliable:
+		what.Title, what.Details["state"] = alert.Say("The search is all right again"), "search_reliable"
 	case *eventsv1.Event_DiskFreed:
 		aboutRoom(detail.DiskFreed, what)
 	case *eventsv1.Event_DhcpNetworkFull:

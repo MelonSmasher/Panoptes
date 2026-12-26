@@ -164,6 +164,8 @@ export type EventDetail =
   | { kind: "rule_trouble"; rules: { rule: Named; problem: string }[] }
   /** An eye or a worker that flooded the message bus. One of the two is set. */
   | { kind: "suspended"; eye?: Named; worker?: Named; until: Date; messages: number; bytes: number; heartbeats?: boolean; otherName?: boolean }
+  /** Searches that don't work, or an index that had devices wrong: then there's no problem. */
+  | { kind: "search_trouble"; problem: string; devices: number; missing: number; old: number; extra: number; again: number }
   /** A disk that Panoptes keeps its data on. The type says whether it fills up, or has room again. */
   | { kind: "disk"; holds: string[]; percent: number; urgent: boolean; daysLeft?: number; fastest: string; loudEyes: Named[] }
   /** Devices that are deleted by themselves. The type says whether they will be, from a day on, or were on that day, in UTC. */

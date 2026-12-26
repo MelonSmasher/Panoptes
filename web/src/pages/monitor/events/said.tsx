@@ -17,6 +17,7 @@ import { moved, Port, switchOnPort } from "../../search/parts/ports";
 import { WhoseNow } from "../../search/parts/WhoseNow";
 import type { EventDetail, Event, EyesDetail, Named, Overrun } from "../data/types";
 import { disk } from "./disks";
+import { searchTrouble } from "./searches";
 import { certChanged, certExpiring, hostkeyChanged, ruleMatched, serviceSentence } from "./services";
 import { typeName } from "./typeNames";
 import { vulnerabilities } from "./vulnerabilities";
@@ -385,6 +386,8 @@ export function said({ type, device, site, detail }: Event): Said {
               }`
         }. It's let in again after a while`,
       };
+    case "search_trouble":
+      return searchTrouble(detail);
     case "disk":
       return disk(type, detail);
     case "old_devices": {
@@ -411,7 +414,7 @@ export function said({ type, device, site, detail }: Event): Said {
     case "rule_matched":
       return ruleMatched(detail);
   }
-  return { who: type === "bus.guarded" ? bus : who, what: plain[type] ?? typeName(type) };
+  return { who: type === "bus.guarded" ? bus : type === "search.reliable" ? "The search" : who, what: plain[type] ?? typeName(type) };
 }
 
 const often = (times: number) => (times < 2 ? "" : times === 2 ? "twice now " : `${times} times now `);
@@ -443,6 +446,7 @@ const plain: Record<string, string> = {
   "device.stale": "Isn't seen any more",
   "device.retired": "Hidden, because nobody had seen it for a while",
   "device.updated": "What's known about it was put right",
+  "search.reliable": "Is all right again",
 };
 
 const copied = "Two machines use its keys: somebody has copied its machine, or stolen them";

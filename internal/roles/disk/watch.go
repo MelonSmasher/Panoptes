@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
@@ -145,7 +144,7 @@ func (w *Watcher) tell(ctx context.Context, tx pgx.Tx, s Sample) error {
 			detail.DaysLeft = proto.Uint32(uint32(f.Days))
 		}
 		w.Log.WarnContext(ctx, "a disk is filling up", filling(s, f)...)
-		if err := announce(ctx, tx, s.At, "disk.filling", func(org string) (*eventsv1.Event, error) {
+		if err := outbox.Everywhere(ctx, tx, s.At, func(org string) (*eventsv1.Event, error) {
 			// An organization isn't told of the eyes of another.
 			d := proto.CloneOf(detail)
 			var err error
@@ -158,7 +157,7 @@ func (w *Watcher) tell(ctx context.Context, tx pgx.Tx, s Sample) error {
 			ON CONFLICT (disk) DO UPDATE SET told = EXCLUDED.told, told_at = EXCLUDED.told_at`, s.Holds[0], f.Level, s.At)
 	case f.Level == Fine && told > Fine:
 		w.Log.InfoContext(ctx, "there's room again on a disk", "holds", s.Holds, "free_bytes", s.Free, "total_bytes", s.Total)
-		if err := announce(ctx, tx, s.At, "disk.freed", func(string) (*eventsv1.Event, error) {
+		if err := outbox.Everywhere(ctx, tx, s.At, func(string) (*eventsv1.Event, error) {
 			return &eventsv1.Event{Detail: &eventsv1.Event_DiskFreed{DiskFreed: &eventsv1.DiskFreed{
 				Holds: s.Holds, TotalBytes: uint64(s.Total), FreeBytes: uint64(max(s.Free, 0)), //nolint:gosec // not negative
 			}}}, nil
@@ -184,33 +183,6 @@ func filling(s Sample, f Forecast) []any {
 		about = append(about, "fastest", f.Fastest)
 	}
 	return about
-}
-
-// announce logs an event in every organization, and publishes it.
-func announce(ctx context.Context, tx pgx.Tx, at time.Time, kind string, about func(org string) (*eventsv1.Event, error)) error {
-	rows, _ := tx.Query(ctx, "SELECT org_id FROM organizations ORDER BY 1")
-	orgs, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return fmt.Errorf("disk: listing the organizations: %w", err)
-	}
-	b := &outbox.Batch{}
-	for _, org := range orgs {
-		ev, err := about(org)
-		if err != nil {
-			return err
-		}
-		ev.EventId, ev.OrgId, ev.OccurredAt = db.NewID(), org, timestamppb.New(at)
-		raw, err := proto.Marshal(ev)
-		if err != nil {
-			return fmt.Errorf("disk: %w", err)
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO events (org_id, event_id, occurred_at, type, event) VALUES ($1, $2, $3, $4, $5)",
-			org, ev.GetEventId(), at, kind, raw); err != nil {
-			return fmt.Errorf("disk: logging an event: %w", err)
-		}
-		b.Event(ev)
-	}
-	return b.Write(ctx, tx)
 }
 
 // Eyes have an allowance, which fills up again far faster than an ordinary eye uses it. One that has

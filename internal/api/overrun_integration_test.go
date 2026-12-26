@@ -89,6 +89,15 @@ func TestIntegrationEventsAboutTrouble(t *testing.T) {
 			&apiv1.Event{Type: "deletion.done", Detail: &apiv1.Event_OldDevices_{OldDevices: &apiv1.Event_OldDevices{Devices: 40, At: timestamppb.New(noon)}}},
 		},
 		{
+			&eventsv1.Event{Detail: &eventsv1.Event_SearchUnreliable{SearchUnreliable: &eventsv1.SearchUnreliable{Devices: 1000, Missing: 30, Old: 2, Extra: 3, Again: 1}}},
+			&apiv1.Event{Type: "search.unreliable", Detail: &apiv1.Event_SearchTrouble_{SearchTrouble: &apiv1.Event_SearchTrouble{Devices: 1000, Missing: 30, Old: 2, Extra: 3, Again: 1}}},
+		},
+		{
+			&eventsv1.Event{Detail: &eventsv1.Event_SearchUnreliable{SearchUnreliable: &eventsv1.SearchUnreliable{Problem: "a test", Since: timestamppb.New(noon)}}},
+			&apiv1.Event{Type: "search.unreliable", Detail: &apiv1.Event_SearchTrouble_{SearchTrouble: &apiv1.Event_SearchTrouble{Problem: "a test", Since: timestamppb.New(noon)}}},
+		},
+		{&eventsv1.Event{Detail: &eventsv1.Event_SearchReliable{SearchReliable: &eventsv1.SearchReliable{}}}, &apiv1.Event{Type: "search.reliable"}},
+		{
 			&eventsv1.Event{Detail: &eventsv1.Event_BusSetAside{BusSetAside: &eventsv1.BusSetAside{Stream: "OBS", Subject: "obs.acme.hq.east.snapshot", Attempts: 3}}},
 			&apiv1.Event{Type: "bus.set_aside", Detail: &apiv1.Event_Bus_{Bus: &apiv1.Event_Bus{Stream: "OBS", Subject: "obs.acme.hq.east.snapshot", Attempts: 3}}},
 		},

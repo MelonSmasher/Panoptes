@@ -359,8 +359,25 @@ func (x *Indexer) recheck(ctx context.Context, name string) error {
 	if err := x.os.Do(ctx, http.MethodPost, "/"+name+"/_refresh", nil, nil); err != nil {
 		return err
 	}
+	deleted := 0
+	if err := x.documents(ctx, name, func(keys []Key, versions map[Key]int64) error {
+		n, err := x.drop(ctx, name, keys, versions)
+		deleted += n
+		return err
+	}); err != nil {
+		return err
+	}
+	if deleted > 0 {
+		x.log.InfoContext(ctx, "removed deleted devices from the new search index", "index", name, "devices", deleted)
+	}
+	return nil
+}
+
+// documents goes through every document in an index, as it was when this began. page gets some of them at a time, with their
+// versions.
+func (x *Indexer) documents(ctx context.Context, name string, page func(keys []Key, versions map[Key]int64) error) error {
 	const keep = "2m" // for one page
-	var page struct {
+	var answer struct {
 		ScrollID string `json:"_scroll_id"`
 		Hits     struct {
 			Hits []struct {
@@ -369,56 +386,32 @@ func (x *Indexer) recheck(ctx context.Context, name string) error {
 			} `json:"hits"`
 		} `json:"hits"`
 	}
-	err := x.os.Do(ctx, http.MethodPost, "/"+name+"/_search?scroll="+keep, hostindex.Object{
+	err := x.os.Do(ctx, http.MethodPost, "/"+name+"/_search?allow_partial_search_results=false&scroll="+keep, hostindex.Object{
 		"size": 1000, "_source": false, "version": true, "sort": []string{"_doc"},
-	}, &page)
+	}, &answer)
 	defer func() {
-		if page.ScrollID != "" {
+		if answer.ScrollID != "" {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
-			_ = x.os.Do(ctx, http.MethodDelete, "/_search/scroll", hostindex.Object{"scroll_id": page.ScrollID}, nil)
+			_ = x.os.Do(ctx, http.MethodDelete, "/_search/scroll", hostindex.Object{"scroll_id": answer.ScrollID}, nil)
 		}
 	}()
-	deleted := 0
-	for err == nil && len(page.Hits.Hits) > 0 {
+	for err == nil && len(answer.Hits.Hits) > 0 {
 		versions := map[Key]int64{}
 		var keys []Key
-		for _, h := range page.Hits.Hits {
+		for _, h := range answer.Hits.Hits {
 			k, ok := parseDocumentID(h.ID)
 			if !ok {
 				return fmt.Errorf("indexer: %s has a document %q, which no indexer made", name, h.ID)
 			}
 			keys, versions[k] = append(keys, k), h.Version
 		}
-		states, err := x.src.States(ctx, keys)
-		if err != nil {
+		if err := page(keys, versions); err != nil {
 			return err
 		}
-		current := map[Key]State{}
-		for _, s := range states {
-			current[s.Key] = s
-		}
-		var writes []opensearch.Write
-		for _, k := range keys {
-			// A device that doesn't exist at all is one that a restored database has forgotten.
-			if s, ok := current[k]; !ok || s.Gone {
-				writes = append(writes, opensearch.Write{Index: name, ID: DocumentID(k), Version: max(s.Version, versions[k]+1)})
-			}
-		}
-		if len(writes) > 0 {
-			if err := errors.Join(x.os.Bulk(ctx, writes)...); err != nil {
-				return err
-			}
-			deleted += len(writes)
-		}
-		id := page.ScrollID
-		page.Hits.Hits = nil // or else decoding would write over the old ones
-		if err := x.os.Do(ctx, http.MethodPost, "/_search/scroll", hostindex.Object{"scroll": keep, "scroll_id": id}, &page); err != nil {
-			return err
-		}
-	}
-	if deleted > 0 {
-		x.log.InfoContext(ctx, "removed deleted devices from the new search index", "index", name, "devices", deleted)
+		id := answer.ScrollID
+		answer.Hits.Hits = nil // or else decoding would write over the old ones
+		err = x.os.Do(ctx, http.MethodPost, "/_search/scroll", hostindex.Object{"scroll": keep, "scroll_id": id}, &answer)
 	}
 	return err
 }

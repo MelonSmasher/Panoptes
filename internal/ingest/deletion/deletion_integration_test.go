@@ -4,6 +4,7 @@ package deletion
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"maps"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/identity"
@@ -388,13 +390,39 @@ func (f *fixture) fill(id, part, mac, ip string) {
 	if other == "" {
 		other = id + "-before"
 	}
+	rawMAC := identity.MustParseMAC(mac)
+	hostName, serial := id+"-unique-name", "SN-"+id+"-9988"
+	lldpRaw, err := proto.Marshal(&envelopev1.SnapshotChunk{
+		Rows: &envelopev1.SnapshotChunk_SnmpLldp{SnmpLldp: &envelopev1.SnmpLldpRows{
+			Neighbors: []*envelopev1.LldpNeighborRow{{
+				LocalPortNum: 1,
+				System: &envelopev1.LldpSystem{
+					ChassisId:         &envelopev1.LldpChassisId{Subtype: envelopev1.LldpChassisIdSubtype_LLDP_CHASSIS_ID_SUBTYPE_MAC_ADDRESS, Value: rawMAC[:]},
+					SystemName:        proto.String(hostName),
+					SystemDescription: proto.String("phone " + serial),
+				},
+			}},
+		}},
+	})
+	if err != nil {
+		f.Fatal(err)
+	}
+	chunkRaw, err := proto.Marshal(&envelopev1.SnapshotChunk{
+		Rows: &envelopev1.SnapshotChunk_ArpSweep{ArpSweep: &envelopev1.ArpSweepRows{
+			Rows: []*envelopev1.ArpSweepRow{{Mac: rawMAC[:]}},
+		}},
+	})
+	if err != nil {
+		f.Fatal(err)
+	}
+	asideRaw := []byte(fmt.Sprintf(`{"device_id": "%s", "mac": "%s", "name": "%s", "serial": "%s"}`, id, mac, hostName, serial))
 	rows := map[string]map[string]any{
 		"device_macs":              {"device_id": id, "mac": mac, "address_space_id": ""},
 		"device_aliases":           {"old_device_id": other, "new_device_id": id},
 		"device_decisions":         {"decision_id": "decision-" + id, "device_id": id, "kind": "merge", "had": content(`[{"device": "%s", "mac": "%s"}]`)},
 		"device_edits":             with(map[string]any{"event_id": "edit-" + id}),
-		"device_names":             with(map[string]any{"mac": mac, "source": "dhcp"}),
-		"device_name_history":      with(map[string]any{"mac": mac, "source": "dhcp"}),
+		"device_names":             with(map[string]any{"mac": mac, "source": "dhcp", "name": hostName}),
+		"device_name_history":      with(map[string]any{"mac": mac, "source": "dhcp", "name": hostName}),
 		"probable_makers":          with(map[string]any{"mac": mac}),
 		"bindings":                 with(map[string]any{"binding_id": "binding-" + id, "address_space_id": "lan", "ip": ip, "mac": mac}),
 		"binding_history":          with(map[string]any{"binding_id": "binding-" + id, "ip": ip, "mac": mac, "close_reason": "absent"}),
@@ -417,7 +445,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"passive_service_history":  with(map[string]any{"address_space_id": "lan", "ip": ip, "end_reason": "expired"}),
 		"responders":               {"mac": mac, "address_space_id": "lan", "kind": "reflector"},
 		"eye_neighbors":            {"neighbor": mac, "protocol": "lldp"},
-		"infrastructure_neighbors": {"neighbor": mac, "protocol": "lldp"},
+		"infrastructure_neighbors": {"neighbor": mac, "protocol": "lldp", "system_name": hostName, "description": serial},
 		"overheard":                {"kind": "user", "subject": ip, "said": mac},
 		"active_services":          port,
 		"active_service_history":   with(map[string]any{"address_space_id": "lan", "ip": ip, "transport": "tcp", "port": 443, "end_reason": "closed"}),
@@ -452,8 +480,11 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"signin_refusals": {"mac": mac, "kind": "unknown", "account": "", "identity_key": "", "reason": "wrong password", "code": 0}, "signin_let_in": {"mac": mac, "account": "x"}, "signin_tries": {"kind": "device", "about": mac},
 		"signin_guesses": {"kind": "device", "about": mac},
 		"signin_seen":    {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
-		"block_harm_events": {"event_id": "harm-" + which, "device_id": id},
-		"round_finds":       {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
+		"block_harm_events":        {"event_id": "harm-" + which, "device_id": id},
+		"round_finds":              {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
+		"infrastructure_snapshots": {"infrastructure_device_id": "sw-" + which, "method": "snmp_lldp", "context": "", "snapshot_id": "snap-" + which, "snapshot": `\x` + hex.EncodeToString(lldpRaw)},
+		"snapshot_chunks":          {"eye_id": "east-" + which, "snapshot_id": "chunk-" + which, "chunk_index": 0, "chunk_count": 2, "chunk": `\x` + hex.EncodeToString(chunkRaw)},
+		"bus_set_aside":            {"stream": "ingest-" + which, "seq": 1, "message_id": "aside-" + which, "data": `\x` + hex.EncodeToString(asideRaw)},
 	}
 	for _, s := range Stores {
 		given, ok := rows[s.Table]
@@ -493,11 +524,16 @@ func (f *fixture) mentions(device, mac string) map[string]int64 {
 	if err != nil {
 		f.Fatal(err)
 	}
+	hostName, serial := device+"-unique-name", "SN-"+device+"-9988"
 	out := map[string]int64{}
 	for _, table := range tables {
 		var n int64
-		if err := f.owner.QueryRow(f.Context(), `SELECT count(*) FROM `+table+` t WHERE t::text ~ ('\m(' || $1 || '|' || $1 || '-part|' || $2 || '|' || replace($2, ':', '') || ')\M')
-			OR position(encode(convert_to($1, 'UTF8'), 'hex') IN t::text) > 0 OR position(replace($2, ':', '') IN t::text) > 0`, device, mac).Scan(&n); err != nil {
+		if err := f.owner.QueryRow(f.Context(), `SELECT count(*) FROM `+table+` t WHERE t::text ~ ('\m(' || $1 || '|' || $1 || '-part|' || $2 || '|' || replace($2, ':', '') || '|' || $3 || '|' || $4 || ')\M')
+			OR position(encode(convert_to($1, 'UTF8'), 'hex') IN t::text) > 0
+			OR position(encode(convert_to($2, 'UTF8'), 'hex') IN lower(t::text)) > 0
+			OR position(encode(convert_to($3, 'UTF8'), 'hex') IN lower(t::text)) > 0
+			OR position(encode(convert_to($4, 'UTF8'), 'hex') IN lower(t::text)) > 0
+			OR position(replace($2, ':', '') IN t::text) > 0`, device, mac, hostName, serial).Scan(&n); err != nil {
 			f.Fatal(err)
 		}
 		if n > 0 {

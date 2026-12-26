@@ -129,6 +129,20 @@ func TestIndex(t *testing.T) {
 	expect(t, "a device with a lot", gaps[1], Good, "2 devices have more")
 }
 
+func TestComparedIndex(t *testing.T) {
+	t.Parallel()
+	at := func(d time.Duration) *time.Time { t := now.Add(-d); return &t }
+	expect(t, "never", judgeCompared(compared{Since: *at(time.Hour)}, now), Good, "hasn't been compared with the database yet")
+	expect(t, "not for days", judgeCompared(compared{Since: *at(99 * 24 * time.Hour), Finished: at(4 * 24 * time.Hour), Devices: 9}, now), Warning, "That should happen every day")
+	expect(t, "all right", judgeCompared(compared{Finished: at(time.Hour), Devices: 9}, now), Good, "all 9 devices were right")
+	expect(t, "being put right", judgeCompared(compared{Finished: at(time.Hour), Requested: at(-time.Minute), Devices: 9, Missing: 2, Old: 1}, now), Warning, "Of 9 devices, 2 were missing and 1 out of date, and 0 were there that are gone. They're being put right")
+	expect(t, "not put right", judgeCompared(compared{Finished: at(time.Hour), Devices: 9, Missing: 2}, now), Warning, "after several tries to put it right")
+	expect(t, "nobody does what was asked", judgeCompared(compared{Finished: at(5 * time.Hour), Requested: at(2 * time.Hour), Devices: 9}, now), Warning, "should have been compared again 2 hours ago")
+	expect(t, "again", judgeCompared(compared{Finished: at(time.Hour), Devices: 9, Missing: 2, Again: 1}, now), Problem, "1 of them had been put right a day before")
+	expect(t, "after a restore", judgeCompared(compared{Finished: at(time.Hour), Rebuilt: at(59 * time.Minute), Devices: 9, Ahead: 3}, now), Good, "because it was newer than the database")
+	expect(t, "it can't be built again", judgeCompared(compared{Finished: at(time.Hour), Rebuilt: at(2 * time.Hour), Requested: at(time.Hour), Devices: 9, Ahead: 3}, now), Warning, "building it again isn't done yet")
+}
+
 func TestCertificateDates(t *testing.T) {
 	t.Parallel()
 	const day = 24 * time.Hour

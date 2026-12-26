@@ -26,11 +26,13 @@ type step struct {
 	Condition, Changes string
 }
 
-// late are the tables that others are found by, or that triggers write to when something else goes. The higher ones are last.
+// late are the tables that others are found by, that triggers write to when something else goes, or raw readings
+// that a batch deletion clears once at the end for all deleted devices together. The higher ones are last.
 var late = map[string]int{
 	"enrichment_jobs": 1, "active_services": 1, "alerts": 1,
 	"classify_queue": 2, "vuln_queue": 2, "vuln_news": 2, "vuln_spent": 2,
-	"devices": 3,
+	"devices":                  3,
+	"infrastructure_snapshots": 4, "snapshot_chunks": 4, "bus_set_aside": 4,
 }
 
 // steps are the stores in which something happens. $1 is the organization there, as in the count.

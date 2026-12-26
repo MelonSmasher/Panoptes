@@ -2,9 +2,12 @@ package ingest
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"maps"
+	"net"
 	"net/netip"
+	"regexp"
 	"slices"
 	"time"
 
@@ -150,7 +153,13 @@ func textsOf(macs []identity.MAC) []string {
 
 // aboutDeleted reports whether an event is from before a device was deleted that it's about.
 func (e *evidence) aboutDeleted(ctx context.Context, tx pgx.Tx, p *envelopev1.PassiveEvent, received time.Time) (bool, error) {
-	macs := []identity.MAC{macOf(p.GetSource().GetMac()), macOf(p.GetArp().GetSenderMac()), macOf(p.GetDhcp().GetClientMac()), macOf(p.GetNetbios().GetUnitMac()), chassisMAC(p.GetLldp().GetSystem()), portMAC(p.GetLldp().GetSystem())}
+	macs := []identity.MAC{macOf(p.GetSource().GetMac()), macOf(p.GetArp().GetSenderMac()), macOf(p.GetDhcp().GetClientMac()), macOf(p.GetNetbios().GetUnitMac())}
+	for _, mac := range lldpMACs {
+		macs = append(macs, mac(p.GetLldp().GetSystem()))
+	}
+	for _, mac := range cdpMACs {
+		macs = append(macs, mac(p.GetCdp().GetSystem()))
+	}
 	gone, err := e.deletedAmong(ctx, tx, p.GetInterface().GetAddressSpaceId(), macs)
 	if err != nil {
 		return false, err
@@ -194,8 +203,14 @@ func (e *evidence) dropDeleted(ctx context.Context, tx pgx.Tx, list *envelopev1.
 	case *envelopev1.SnapshotChunk_SnmpFdb:
 		return without(ctx, c, &rows.SnmpFdb.Entries, (*envelopev1.FdbRow).GetMac, func(*envelopev1.FdbRow) time.Time { return started })
 	case *envelopev1.SnapshotChunk_SnmpLldp:
-		for _, mac := range []func(*envelopev1.LldpSystem) identity.MAC{chassisMAC, portMAC} {
+		for _, mac := range lldpMACs {
 			if err := without(ctx, c, &rows.SnmpLldp.Neighbors, func(x *envelopev1.LldpNeighborRow) []byte { m := mac(x.GetSystem()); return m[:] }, func(*envelopev1.LldpNeighborRow) time.Time { return started }); err != nil {
+				return err
+			}
+		}
+	case *envelopev1.SnapshotChunk_SnmpCdp:
+		for _, mac := range cdpMACs {
+			if err := without(ctx, c, &rows.SnmpCdp.Neighbors, func(x *envelopev1.CdpNeighborRow) []byte { m := mac(x.GetSystem()); return m[:] }, func(*envelopev1.CdpNeighborRow) time.Time { return started }); err != nil {
 				return err
 			}
 		}
@@ -205,6 +220,42 @@ func (e *evidence) dropDeleted(ctx context.Context, tx pgx.Tx, list *envelopev1.
 		return without(ctx, c, &rows.SnmpNeighbors.Entries, (*envelopev1.RouterNeighborRow).GetMac, func(*envelopev1.RouterNeighborRow) time.Time { return started })
 	}
 	return nil
+}
+
+// Where a neighbor can have a MAC address, each of which can be another one's: a telephone's is in its name and its port, and it goes by its IP address.
+var (
+	lldpMACs = []func(*envelopev1.LldpSystem) identity.MAC{
+		chassisMAC, portMAC,
+		func(s *envelopev1.LldpSystem) identity.MAC { return macIn(string(s.GetChassisId().GetValue())) },
+		func(s *envelopev1.LldpSystem) identity.MAC { return macIn(string(s.GetPortId().GetValue())) },
+		func(s *envelopev1.LldpSystem) identity.MAC { return macIn(s.GetSystemName()) },
+	}
+	cdpMACs = []func(*envelopev1.CdpSystem) identity.MAC{
+		func(s *envelopev1.CdpSystem) identity.MAC { return macIn(s.GetDeviceId()) },
+		func(s *envelopev1.CdpSystem) identity.MAC { return macIn(s.GetPortId()) },
+	}
+
+	delimitedMAC = regexp.MustCompile(`(?i)(?:^|[^0-9a-f])([0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})(?:$|[^0-9a-f])`)
+	bareMAC      = regexp.MustCompile(`(?i)^(?:sep|ap|ata)?([0-9a-f]{12})(?:[.(:]|$)`)
+)
+
+// macIn finds the MAC address in what a neighbor calls itself or its port (such as Cisco's SEP001122334455, 001122334455:P1
+// or delimited forms), or returns the zero MAC if there's none.
+func macIn(field string) identity.MAC {
+	if hw, err := net.ParseMAC(field); err == nil && len(hw) == 6 {
+		return macOf(hw)
+	}
+	if m := delimitedMAC.FindStringSubmatch(field); m != nil {
+		if hw, err := net.ParseMAC(m[1]); err == nil && len(hw) == 6 {
+			return macOf(hw)
+		}
+	}
+	if m := bareMAC.FindStringSubmatch(field); m != nil {
+		if raw, err := hex.DecodeString(m[1]); err == nil && len(raw) == 6 {
+			return macOf(raw)
+		}
+	}
+	return identity.MAC{}
 }
 
 // chassisMAC is the MAC address that somebody announces for the whole of itself over LLDP, or none.

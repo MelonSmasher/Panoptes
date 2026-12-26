@@ -234,6 +234,10 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
         otherName,
       };
     }
+    case "searchTrouble": {
+      const { problem, devices, missing, old, extra, again } = from.value;
+      return { kind: "search_trouble", problem, devices: Number(devices), missing: Number(missing), old: Number(old), extra: Number(extra), again: Number(again) };
+    }
     case "disk": {
       const { holds, percent, urgent, daysLeft, fastest, loudEyes } = from.value;
       return { kind: "disk", holds: [...holds], percent, urgent, daysLeft, fastest, loudEyes: loudEyes.map(named) };

@@ -25,6 +25,8 @@ type Source interface {
 	// Page returns the first devices after a key, at most limit of them, in the order of
 	// their keys. It leaves out devices that are gone. The zero Key comes before all others.
 	Page(ctx context.Context, after Key, limit int) ([]Device, error)
+	// Current is like Page, but returns only the states. It also leaves out devices that OpenSearch refuses as they are.
+	Current(ctx context.Context, after Key, limit int) ([]State, error)
 	// States is like Devices, but returns only the states. One that somebody deleted is among them, and gone.
 	States(ctx context.Context, keys []Key) ([]State, error)
 	// PutGaps notes what the index lacks of these devices now, for people to see. Each device that was

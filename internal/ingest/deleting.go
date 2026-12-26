@@ -241,17 +241,20 @@ var errRefused = errors.New("refused")
 func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order, announced *time.Time) (int, error) {
 	n, tried := map[deletion.Refusal]int{}, 0
 	var errs []error
+	var allParts, allMACs []string
 	began := time.Now()
 	for _, all := range deletion.Together(orders) {
 		if all[0].How == deletion.ByAge && time.Since(began) >= i.cfg.deleteFor {
 			break
 		}
 		tried += len(all)
+		var groupParts, groupMACs []string
 		var why deletion.Refusal
 		var refused deletion.Order
 		var err error
 		for range deletion.Attempts {
 			if err = pgx.BeginFunc(ctx, i.pool, func(tx pgx.Tx) (err error) {
+				groupParts, groupMACs = nil, nil
 				if all[0].How == deletion.Again {
 					// The whole group keeps its choices and tries if any one of its devices has to stay.
 					if err := inventory.LockPictures(ctx, tx, identity.OrgID(org)); err != nil {
@@ -276,12 +279,15 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 					}
 				}
 				for _, o := range all {
-					if why, err = deletion.Delete(ctx, tx, o); err != nil {
+					var parts, macs []string
+					if why, parts, macs, err = deletion.DeleteDeferred(ctx, tx, o); err != nil {
 						return err
 					} else if why != "" {
 						refused = o
 						return errRefused
 					}
+					groupParts = append(groupParts, parts...)
+					groupMACs = append(groupMACs, macs...)
 				}
 				return nil
 			}); !deletion.Retry(err) {
@@ -301,6 +307,10 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 			}
 			continue
 		}
+		if err == nil {
+			allParts = append(allParts, groupParts...)
+			allMACs = append(allMACs, groupMACs...)
+		}
 		if all[0].How == deletion.ByAge && why == deletion.Off {
 			break
 		}
@@ -308,7 +318,8 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 		if refused.How == deletion.Again {
 			reason := map[deletion.Refusal]string{deletion.InSettings: "it is a network device in the settings", deletion.InUse: "devices still count as plugged into this switch", deletion.NotBefore: "the deletion time is outside this restore interval", deletion.Changed: "the owners have changed"}[why]
 			if reason == "" {
-				return n[""], fmt.Errorf("restore refused deletion of %s: %s", refused.Device, why)
+				errs = append(errs, fmt.Errorf("restore refused deletion of %s: %s", refused.Device, why))
+				break
 			}
 			others := slices.DeleteFunc(slices.Clone(all), func(o deletion.Order) bool { return o.Device == refused.Device })
 			for _, l := range append([]deletion.Left{{Device: refused.Device, Why: reason}}, deletion.With(refused, others)...) {
@@ -316,6 +327,17 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 					errs = append(errs, err)
 				}
 			}
+		}
+	}
+	if len(allParts) > 0 || len(allMACs) > 0 {
+		// Nobody knows these MAC addresses any more after this, so it's also done if the program is about to end. A restore takes as long as it takes.
+		rawCtx, cancel := context.WithoutCancel(ctx), context.CancelFunc(func() {})
+		if orders[0].How != deletion.Again {
+			rawCtx, cancel = context.WithTimeout(rawCtx, 60*time.Second)
+		}
+		defer cancel()
+		if err := deletion.DropRaw(rawCtx, i.pool, org, allParts, allMACs); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if n[""] > 0 || len(orders) > 0 && orders[0].How == deletion.ByAge {

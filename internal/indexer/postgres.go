@@ -97,6 +97,22 @@ func (p *Postgres) Page(ctx context.Context, after Key, limit int) ([]Device, er
 	return devices, err
 }
 
+// Current implements Source.
+func (p *Postgres) Current(ctx context.Context, after Key, limit int) ([]State, error) {
+	rows, _ := p.pool.Query(ctx, `
+		SELECT d.org_id, d.device_id, d.version FROM devices d
+		WHERE (d.org_id, d.device_id) > ($1, $2) AND NOT `+isGone+`
+			AND NOT EXISTS (SELECT 1 FROM search_gaps g WHERE g.org_id = d.org_id AND g.device_id = d.device_id AND g.lacks = 'all' AND g.version >= d.version)
+		ORDER BY d.org_id, d.device_id LIMIT $3`, after.OrgID, after.DeviceID, limit)
+	states, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s State, err error) {
+		return s, row.Scan(&s.OrgID, &s.DeviceID, &s.Version)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("indexer: %w", err)
+	}
+	return states, nil
+}
+
 // PutGaps implements Source.
 func (p *Postgres) PutGaps(ctx context.Context, gaps []Gap) error {
 	var orgs, devices, lacks []string

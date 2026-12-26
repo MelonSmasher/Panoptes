@@ -5,6 +5,8 @@
 // address, until somebody has written down here what's to become of it.
 package deletion
 
+import "strings"
+
 // Fate is what becomes of the rows about a device when it's deleted.
 type Fate string
 
@@ -75,6 +77,42 @@ func within(text string) string {
 	return `EXISTS (SELECT 1 FROM (SELECT device_id AS it FROM parts UNION ALL SELECT mac::text FROM alone) x WHERE position(x.it IN ` + text + `) > 0)`
 }
 
+// spelled is the condition that one of these texts has a MAC address of one of the devices in it, however it's written.
+func spelled(columns ...string) string {
+	return `EXISTS (SELECT 1 FROM alone a WHERE position(replace(a.mac::text, ':', '') IN translate(lower(concat_ws(' ', t.` + strings.Join(columns, ", t.") + `)), ':.-', '')) > 0)`
+}
+
+// macRawBytes is the raw 6-byte form of each deleted device's MAC address, used for protobuf tables
+// whose MAC fields are always raw bytes (snmp_fdb, snmp_neighbors).
+const macRawBytes = `SELECT decode(replace(m.mac::text, ':', ''), 'hex') AS b FROM (SELECT DISTINCT mac FROM macs) m`
+
+// macBytes turns the deleted devices' MAC addresses into the raw 6-byte form and the eight text forms
+// (colon, hyphen, bare hex, and Cisco dotted notation, lower and upper case) that text-bearing raw readings
+// or set-aside messages can carry. Raw 6 bytes come first so binary protobuf payloads match at once.
+const macBytes = macRawBytes + `
+	UNION ALL SELECT v.b FROM (SELECT DISTINCT mac FROM macs) m, LATERAL (SELECT replace(m.mac::text, ':', '') AS h) s, LATERAL (VALUES
+		(convert_to(m.mac::text, 'UTF8')),
+		(convert_to(upper(m.mac::text), 'UTF8')),
+		(convert_to(replace(m.mac::text, ':', '-'), 'UTF8')),
+		(convert_to(upper(replace(m.mac::text, ':', '-')), 'UTF8')),
+		(convert_to(s.h, 'UTF8')),
+		(convert_to(upper(s.h), 'UTF8')),
+		(convert_to(substr(s.h, 1, 4) || '.' || substr(s.h, 5, 4) || '.' || substr(s.h, 9, 4), 'UTF8')),
+		(convert_to(upper(substr(s.h, 1, 4) || '.' || substr(s.h, 5, 4) || '.' || substr(s.h, 9, 4)), 'UTF8'))
+	) v (b)`
+
+func inRawBytes(column string) string {
+	return `public.contains_any(t.` + column + `, ARRAY(` + macRawBytes + `))`
+}
+
+func inBytes(column string) string {
+	return `public.contains_any(t.` + column + `, ARRAY(` + macBytes + `))`
+}
+
+func inBytesOrID(column string) string {
+	return `public.contains_any(t.` + column + `, ARRAY(` + macBytes + ` UNION ALL SELECT convert_to(device_id, 'UTF8') FROM parts))`
+}
+
 func or(conditions ...string) string {
 	out := "("
 	for i, c := range conditions {
@@ -116,7 +154,6 @@ const withoutMACs = `content = regexp_replace(t.content::text, (SELECT string_ag
 const (
 	ofAnAddress = "about an IP address, whoever has it. It says neither which device nor which MAC address"
 	ofGear      = "about a network device in the settings. Those are never deleted before they're removed there"
-	itsNext     = "the latest answer of a network device or an eye. The next one takes its place"
 )
 
 // Stores has every table, by name within each group.
@@ -159,6 +196,7 @@ var Stores = append([]Store{
 	goes("device_facts", "its maker, model and system", device("device_id"), "device_id", "reasons", "place"),
 	goes("probable_makers", "who probably made it", device("device_id"), "device_id", "mac"),
 	goes("search_gaps", "what the search doesn't have of it", device("device_id"), "device_id"),
+	goes("search_differences", "that the search had it wrong", device("device_id"), "device_id"),
 	goes("classify_queue", "that its type is to be worked out", device("device_id"), "device_id"),
 
 	// Its names.
@@ -192,8 +230,8 @@ var Stores = append([]Store{
 	goes("ended_announcements", "what it doesn't announce any more, while it's merged", device("device_id"), "device_id", "ip"),
 	goes("passive_service_history", "the services it announced", device("device_id"), "device_id", "ip", "fields"),
 	goes("responders", "that it speaks for others", macThere("mac"), "mac"),
-	goes("eye_neighbors", "that it announced itself to an eye over LLDP or CDP", or(mac("mac"), mac("sender"), within("t.neighbor")), "mac", "sender", "addresses"),
-	goes("infrastructure_neighbors", "that it announced itself to a switch over LLDP or CDP", or(mac("mac"), mac("port_mac"), within("t.neighbor")), "mac", "port_mac", "med", "addresses", "infrastructure_device_id", "remote_device_id"),
+	goes("eye_neighbors", "that it announced itself to an eye over LLDP or CDP", or(mac("mac"), mac("sender"), within("t.neighbor"), spelled("neighbor", "system_name", "remote_port")), "mac", "sender", "addresses"),
+	goes("infrastructure_neighbors", "that it announced itself to a switch over LLDP or CDP", or(mac("mac"), mac("port_mac"), within("t.neighbor"), spelled("neighbor", "system_name", "remote_port")), "mac", "port_mac", "med", "addresses", "infrastructure_device_id", "remote_device_id"),
 	goes("overheard", "what eyes overheard about it lately", or(within("t.subject"), within("t.said"))),
 
 	// What scans found.
@@ -261,14 +299,18 @@ var Stores = append([]Store{
 	goes("infrastructure_claims", "that a network device lists its MAC address", mac("mac"), "mac", "infrastructure_device_id", "listed_ip"),
 	changes("address_signs", "that its MAC address was entered into a router by hand", macThere("entered_mac"), "entered_mac = NULL", "ip", "entered_mac"),
 
+	// Raw readings and set-aside messages that mention the device.
+	goes("infrastructure_snapshots", "the newest raw switch or router tables that mention its MAC address",
+		`(t.method IN ('snmp_fdb', 'snmp_neighbors') AND `+inRawBytes("snapshot")+` OR t.method IN ('snmp_lldp', 'snmp_cdp', 'snmp_edp') AND `+inBytes("snapshot")+`)`,
+		"infrastructure_device_id", "snapshot"),
+	goes("snapshot_chunks", "parts of an incomplete snapshot that mention it", inBytesOrID("chunk"), "chunk"),
+	goes("bus_set_aside", "set-aside bus messages that mention it", inBytesOrID("data"), "data"),
+
 	// What names it and stays.
 	stays("audit_log", "who did what in Panoptes. What's older than the deletion stays for as long as the log is kept, and the page says so before", "details"),
 	stays("lease_servers", "DHCP servers that send their leases. Of what couldn't be used, it only has how many there were, by reason", "refused"),
 	stays("dhcp_scopes", "how full the networks of DHCP servers are. The addresses are the first and the last that a server gives out, whoever has them", "first_ip", "last_ip"),
 	stays("outbox", "what waits for the message bus. It's gone in moments, and nobody may count on the device still being there", "payload"),
-	stays("bus_set_aside", "messages that nobody could work on, for 30 days at the most", "data"),
-	stays("snapshot_chunks", "parts of a list that hasn't arrived in full, for 7 days at the most", "chunk"),
-	stays("infrastructure_snapshots", itsNext, "infrastructure_device_id", "snapshot"),
 	stays("infrastructure_dismissals", "a suggestion that somebody turned down. Without it, it would be made again"),
 	stays("deleted_devices", "that a device was deleted, when and by whom. It has its ID and nothing else of it", "device_id", "took"),
 	stays("deleted_macs", "which MAC addresses were deleted, for 11 days, so that what eyes send late doesn't bring them back. They can't be read from it", "hash"),
@@ -367,6 +409,7 @@ var Stores = append([]Store{
 	{Table: "trend_days", Fate: Apart, What: "numbers for each day", Columns: []string{"outages"}},
 	{Table: "single_caught_up", Fate: Apart, What: "when ingest caught up with observations"},
 	{Table: "trend_search_counts", Fate: Apart, What: "numbers for each day", Columns: []string{"counts"}},
+	{Table: "search_comparison", Fate: Apart, What: "how many devices the search index should have held", Columns: []string{"devices"}},
 	{Table: "eye_last_watches", Fate: Apart, What: "how many devices an eye saw last", Columns: []string{"devices"}},
 	{Table: "newcomer_budgets", Fate: Apart, What: "how many new devices an eye may still report", Columns: []string{"devices"}},
 	{Table: "device_batches", Fate: Apart, What: "a change to many devices, with how many they were", Columns: []string{"devices"}},

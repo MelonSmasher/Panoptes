@@ -24,7 +24,7 @@ func TestEveryEventIsAboutOneDeviceOrNot(t *testing.T) {
 		ev.ProtoReflect().Set(f, ev.ProtoReflect().NewField(f))
 		group, _, _ := strings.Cut(string(f.Name()), "_")
 		want := !aboutTheNetwork[f.Name()] && (group == "device" || group == "service" || group == "vuln")
-		if known := aboutTheNetwork[f.Name()] || want || strings.Contains(" eye bus worker disk deletion ", " "+group+" "); !known {
+		if known := aboutTheNetwork[f.Name()] || want || strings.Contains(" eye bus worker disk deletion search ", " "+group+" "); !known {
 			t.Errorf("nobody has decided about %s", f.Name())
 		}
 		if got := AboutOneDevice(ev); got != want {

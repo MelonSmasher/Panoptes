@@ -64,6 +64,8 @@ const names: Record<string, string> = {
   "disk.freed": "Disks with room again",
   "deletion.announced": "Old devices that will be deleted",
   "deletion.done": "Old devices that were deleted",
+  "search.unreliable": "Searches that missed something, or didn't work",
+  "search.reliable": "Searches that are all right again",
   "notification.failed": "Alerts that nobody got",
 };
 

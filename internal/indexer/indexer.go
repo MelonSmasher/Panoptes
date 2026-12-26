@@ -82,6 +82,11 @@ type Config struct {
 	// earlier may still write to it, and would bring it back if it were gone. Default 10
 	// minutes.
 	Grace time.Duration
+	// Settle is how long a change may take to get to the index. What differs from the database is looked at again after it.
+	// Default 5 minutes.
+	Settle time.Duration
+	// Pause is how long to leave the others alone between two pages of a comparison. Default 200 ms.
+	Pause time.Duration
 }
 
 func (c Config) withDefaults() Config {
@@ -106,6 +111,8 @@ func (c Config) withDefaults() Config {
 	duration(&c.RetryMax, 30*time.Second)
 	duration(&c.Check, time.Minute)
 	duration(&c.Grace, 10*time.Minute)
+	duration(&c.Settle, 5*time.Minute)
+	duration(&c.Pause, 200*time.Millisecond)
 	return c
 }
 
@@ -169,6 +176,7 @@ func (x *Indexer) Run(ctx context.Context) error {
 	var g errgroup.Group
 	g.Go(func() error { x.maintain(ctx); return nil })
 	g.Go(func() error { x.consume(ctx); return nil })
+	g.Go(func() error { x.guard(ctx); return nil })
 	return g.Wait()
 }
 

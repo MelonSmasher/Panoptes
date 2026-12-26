@@ -189,7 +189,9 @@ type Event struct {
 	//	                  state: disk_freed; holds; total_bytes; free_bytes. Or state:
 	//	                  deletion_announced, if old devices will be deleted by themselves; devices, how
 	//	                  many; from; kept_days; randomized_days. Or state: deletion_done, once a day while
-	//	                  any go; devices; day. Or state: restored, after
+	//	                  any go; devices; day. Or state: search_unreliable; problem and since, if searches
+	//	                  don't work; or devices, missing, old, extra and again, which are how many the
+	//	                  search index had wrong. Or state: search_reliable. Or state: restored, after
 	//	                  a restore, to show that this channel works; backup_from. Or state:
 	//	                  clock_doubted, if somebody has to say whether the server's date is right;
 	//	                  day; trusted_day, the last one without doubt; free_bytes. Or state:

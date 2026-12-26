@@ -243,6 +243,14 @@ func (t *taking) take(ctx context.Context, m *message) error {
 	}
 	switch {
 	case m.snapshot != nil:
+		if m.snapshot.GetChunkCount() > 1 {
+			h := m.snapshot.GetHeader()
+			started, _ := hold(h.GetStartedAt().AsTime(), m.received)
+			finished, _ := hold(h.GetCompletedAt().AsTime(), m.received)
+			if err := t.evidence.dropDeleted(ctx, t.Tx, m.snapshot, t.chunkSpace(m), started, finished, m.received); err != nil {
+				return err
+			}
+		}
 		r, err := takeChunk(ctx, t.Tx, m, t.net.caps)
 		if r == nil || err != nil {
 			return err
@@ -273,6 +281,34 @@ func (t *taking) take(ctx context.Context, m *message) error {
 	}
 	t.evidence.addEvent(m, baseline)
 	return nil
+}
+
+// chunkSpace resolves the address space of an incoming snapshot chunk from the loaded network config so
+// dropDeleted can strip deleted devices before a multi-chunk snapshot is stored in snapshot_chunks.
+func (t *taking) chunkSpace(m *message) string {
+	switch target := m.snapshot.GetHeader().GetTarget().GetTarget().(type) {
+	case *envelopev1.Target_Range:
+		for _, r := range t.net.ranges {
+			if r.ID == target.Range.GetRangeId() {
+				return r.Space
+			}
+		}
+		return target.Range.GetAddressSpaceId()
+	case *envelopev1.Target_Interface:
+		return t.net.eyes[m.eye].Routed
+	case *envelopev1.Target_Device:
+		for _, d := range t.net.devices {
+			if d.ID == target.Device.GetInfrastructureDeviceId() {
+				if vrf := target.Device.GetContext().GetVrf(); vrf != "" {
+					if s := d.VRFs[vrf]; s != "" {
+						return s
+					}
+				}
+				return d.Space
+			}
+		}
+	}
+	return ""
 }
 
 // allowedUnderConfig reports whether the config the eye had when it collected the run, by the version

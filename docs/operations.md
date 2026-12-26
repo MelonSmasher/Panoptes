@@ -117,6 +117,15 @@ docker compose -f deploy/compose/compose.yaml --profile search rm --stop --force
 docker volume rm panoptes_opensearch
 ```
 
+### When search has devices wrong
+
+Every night, Panoptes compares the search index with the database, and puts right what differs. The line `search` of the doctor says what it
+found. To have it done now:
+
+```sh
+docker compose -f deploy/compose/compose.yaml exec panoptes /app compare-search
+```
+
 ## Logos
 
 Put PNG files of up to 200 kB and 512 by 512 pixels into a folder, and its path into `deploy/compose/.env`:

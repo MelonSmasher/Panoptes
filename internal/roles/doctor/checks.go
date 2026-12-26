@@ -438,11 +438,63 @@ func search(ctx context.Context, p *patient) []Finding {
 		return nil // the database has a finding of its own
 	}
 	found := []Finding{judgeIndex(devices, indexed.Count)}
+	var c compared
+	if err := p.pool.QueryRow(ctx, `SELECT since, requested_at, finished_at, devices, missing, old, extra, ahead, again, rebuilt_at FROM search_comparison`).Scan(
+		&c.Since, &c.Requested, &c.Finished, &c.Devices, &c.Missing, &c.Old, &c.Extra, &c.Ahead, &c.Again, &c.Rebuilt); err == nil {
+		found = append(found, judgeCompared(c, p.now))
+	}
 	var some, refused int64
 	if err := p.pool.QueryRow(ctx, "SELECT count(*) FILTER (WHERE lacks = 'some'), count(*) FILTER (WHERE lacks <> 'some') FROM search_gaps").Scan(&some, &refused); err != nil {
 		return found
 	}
 	return append(found, judgeGaps(some, refused)...)
+}
+
+// compared is what came of comparing the index with the database.
+type compared struct {
+	Since                                      time.Time
+	Requested, Finished, Rebuilt               *time.Time
+	Devices, Missing, Old, Extra, Ahead, Again int64
+}
+
+func judgeCompared(c compared, now time.Time) Finding {
+	const about, late = "search", 3 * 24 * time.Hour
+	last, says := c.Since, "the index hasn't been compared with the database yet"
+	wrong := c.Missing + c.Old + c.Extra
+	// It's built again right after the comparison that finds this.
+	unbuilt := c.Finished != nil && c.Ahead > 0 && (c.Rebuilt == nil || c.Rebuilt.Before(*c.Finished))
+	if c.Finished != nil {
+		last = *c.Finished
+		says = fmt.Sprintf("compared with the database %s ago", ago(now.Sub(last)))
+		switch {
+		case unbuilt:
+			says += ". It's newer than the database, as after a backup was restored, and building it again isn't done yet"
+		case wrong > 0:
+			says += fmt.Sprintf(". Of %d devices, %d were missing and %d out of date, and %d were there that are gone", c.Devices, c.Missing, c.Old, c.Extra)
+			if c.Requested != nil {
+				says += ". They're being put right, and it's compared again soon"
+			} else {
+				says += ". That was after several tries to put it right. The next one is at night"
+			}
+		case c.Ahead == 0:
+			says += fmt.Sprintf(", and all %d devices were right", c.Devices)
+		}
+	}
+	if !unbuilt && c.Rebuilt != nil && now.Sub(*c.Rebuilt) < 7*24*time.Hour {
+		says += fmt.Sprintf(". It was built again by itself %s ago, because it was newer than the database, as after a backup was restored", ago(now.Sub(*c.Rebuilt)))
+	}
+	switch {
+	case c.Again > 0:
+		return Finding{Problem, about, says + fmt.Sprintf(". %d of them had been put right a day before", c.Again),
+			"Report it as a mistake in Panoptes, with the lines about it: docker compose -f deploy/compose/compose.yaml logs panoptes | grep 'search index'"}
+	case now.Sub(last) > late:
+		return Finding{Warning, about, says + ". That should happen every day", logs("panoptes")}
+	case c.Requested != nil && now.Sub(*c.Requested) > time.Hour:
+		return Finding{Warning, about, says + fmt.Sprintf(". It should have been compared again %s ago", ago(now.Sub(*c.Requested))), logs("panoptes")}
+	case unbuilt, wrong > 0:
+		return Finding{Warning, about, says, logs("panoptes")}
+	}
+	return good(about, "%s", says)
 }
 
 // judgeGaps says for how many devices the index doesn't have everything: because there's too much of

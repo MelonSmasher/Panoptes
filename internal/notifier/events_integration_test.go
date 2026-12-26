@@ -636,6 +636,48 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"day":"2028-03-25","devices":1,"state":"deletion_done"}`,
 		},
 		{
+			what: "an index that lacked many",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SearchUnreliable{SearchUnreliable: &eventsv1.SearchUnreliable{Devices: 4000, Missing: 120, Old: 1, Extra: 7}}
+			}),
+			says: []string{
+				"The search had many devices wrong", "What was wrong: of 4000 devices, 120 were missing and 1 was out of date. 7 were still in it although they're gone",
+				"What's at stake: searches and alert rules may have missed them, or found them as they once were",
+				"What to do: nothing now, it's being put right. If it happens again, ask whoever runs Panoptes to run the doctor",
+			},
+			details: `{"again":0,"devices":4000,"extra":7,"missing":120,"old":1,"state":"search_unreliable"}`,
+		},
+		{
+			what: "an index that has the same ones wrong again",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SearchUnreliable{SearchUnreliable: &eventsv1.SearchUnreliable{Devices: 4000, Missing: 2, Again: 1}}
+			}),
+			says: []string{
+				"The search has the same devices wrong again", "What was wrong: of 4000 devices, 2 were missing", "Not for the first time: 1 of them had been put right a day before",
+				"What's at stake: searches and alert rules may have missed them, or found them as they once were",
+				"What to do: ask whoever runs Panoptes to look at the log of the role indexer, and to report this as a mistake in Panoptes",
+			},
+			details: `{"again":1,"devices":4000,"extra":0,"missing":2,"old":0,"state":"search_unreliable"}`,
+		},
+		{
+			what: "searches that don't work",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SearchUnreliable{SearchUnreliable: &eventsv1.SearchUnreliable{Problem: "there's no search index", Since: timestamppb.New(time.Date(2026, 3, 4, 5, 6, 0, 0, time.UTC))}}
+			}),
+			says: []string{
+				"Searches don't work", "Why: there's no search index", "Since: 2026-03-04 05:06 UTC", "What's at stake: alert rules that go by a search find nothing. Everything else goes on",
+				"What to do: ask whoever runs Panoptes to run the doctor",
+			},
+			details: `{"problem":"there's no search index","since":"2026-03-04T05:06:00Z","state":"search_unreliable"}`,
+		},
+		{
+			what: "a search that's all right again",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SearchReliable{SearchReliable: &eventsv1.SearchReliable{}}
+			}),
+			says: []string{"The search is all right again"}, details: `{"state":"search_reliable"}`,
+		},
+		{
 			what: "a message that was put aside",
 			event: w.event("", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_BusSetAside{BusSetAside: &eventsv1.BusSetAside{Stream: "OBS", Subject: "obs.acme.hq.east.snapshot", Attempts: 3}}

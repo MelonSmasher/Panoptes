@@ -661,9 +661,10 @@ var installation = map[string]string{
 	// All organizations share the observation consumer. Its checkpoint has no device data.
 	"single_caught_up": "when ingest caught up with the shared stream of observations",
 
-	"disk_samples": "how much room there was on the disks of Panoptes itself",
-	"disk_alarms":  "which of those disks everybody has been told about",
-	"rules_since":  "since when a rule has been in force that changes what the stored evidence means",
+	"disk_samples":      "how much room there was on the disks of Panoptes itself",
+	"disk_alarms":       "which of those disks everybody has been told about",
+	"search_comparison": "what came of comparing the search index with the database, which is about the index of the whole installation",
+	"rules_since":       "since when a rule has been in force that changes what the stored evidence means",
 	// One list for all: which tables say something about devices. Only migrations write it.
 	"device_stores": "what becomes of the rows of each table when a device is deleted",
 }

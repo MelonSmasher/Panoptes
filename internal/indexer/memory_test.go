@@ -63,6 +63,15 @@ func (m *memory) Page(_ context.Context, after Key, limit int) ([]Device, error)
 	return out, nil
 }
 
+func (m *memory) Current(ctx context.Context, after Key, limit int) ([]State, error) {
+	devices, err := m.Page(ctx, after, limit)
+	var out []State
+	for _, d := range devices {
+		out = append(out, d.State)
+	}
+	return out, err
+}
+
 func (m *memory) PutGaps(_ context.Context, gaps []Gap) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

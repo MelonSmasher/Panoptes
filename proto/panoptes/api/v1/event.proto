@@ -167,6 +167,8 @@ message Event {
     Disk disk = 37;
     // For deletion.announced and deletion.done.
     OldDevices old_devices = 57;
+    // For search.unreliable.
+    SearchTrouble search_trouble = 103;
     // For eye.last_watch.
     LastWatch last_watch = 38;
     // For eye.disagreement.
@@ -510,6 +512,20 @@ message Event {
     uint64 devices = 1;
     // For deletion.announced: nothing goes before that. For deletion.done: the day on which they went, from its beginning in UTC.
     google.protobuf.Timestamp at = 2;
+  }
+
+  // SearchTrouble is that searches don't work, or that the index had devices wrong.
+  message SearchTrouble {
+    // Why they don't work, and since when. Empty if they do.
+    string problem = 1;
+    google.protobuf.Timestamp since = 2;
+    // How many devices there were, in the whole installation. The rest are how many of them the index lacked, had as they once
+    // were, had although they were gone, and had wrong a day before as well.
+    int64 devices = 3;
+    int64 missing = 4;
+    int64 old = 5;
+    int64 extra = 6;
+    int64 again = 7;
   }
 
   // ServicePlace is where a service is.

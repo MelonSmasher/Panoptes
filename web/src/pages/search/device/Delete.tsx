@@ -97,6 +97,8 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
               <li>If it's a switch, router or access point, its MAC addresses, serial numbers and SNMPv3 engine ID, so that it's left alone</li>
               <li>Messages that were sent</li>
               <li>The log of changes, for 2 years</li>
+              <li>The log of script queries, for 90 days</li>
+              <li>Messages between Panoptes's own services, for up to 30 days</li>
               {data.mentions > 0 && <li>{counted(data.mentions, "conflict")} in the timelines of others, without its name</li>}
             </ul>
           </section>

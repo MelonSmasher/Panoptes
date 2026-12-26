@@ -88,6 +88,8 @@ func TestEventTypes(t *testing.T) {
 		202: "rule.failing",
 		203: "rule.works_again",
 		204: "switch.on_port",
+		205: "search.unreliable",
+		206: "search.reliable",
 		207: "signin.guessing",
 		209: "switch.power_short",
 		210: "switch.power_refused",

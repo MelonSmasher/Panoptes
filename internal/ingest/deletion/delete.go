@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
@@ -128,6 +130,219 @@ func Delete(ctx context.Context, tx pgx.Tx, o Order) (Refusal, error) {
 		out.IndexDevice(o.Org, id)
 	}
 	return "", out.Write(ctx, tx)
+}
+
+// DeleteDeferred deletes one device without scanning the raw-reading stores yet, returning its deleted device IDs and MAC
+// addresses so a batch caller can clear raw readings once at the end with DropRaw.
+func DeleteDeferred(ctx context.Context, tx pgx.Tx, o Order) (why Refusal, parts, macs []string, err error) {
+	if sql, err := differences(ctx, tx); err != nil {
+		return "", nil, nil, err
+	} else if sql != "" {
+		return "", nil, nil, ErrLists
+	}
+	var by *string
+	var at *time.Time
+	if o.By != "" {
+		by = &o.By
+	}
+	if !o.At.IsZero() {
+		at = &o.At
+	}
+	if err := tx.QueryRow(ctx, `SELECT r_why, r_parts, coalesce(r_macs::text[], '{}') FROM delete_device_step($1, $2, $3, $4, $5, $6, $7, $8, true)`,
+		o.Org, o.Device, string(o.How), by, at, o.Parts, o.Links, o.Revision).Scan(&why, &parts, &macs); err != nil {
+		return "", nil, nil, fmt.Errorf("deletion: deleting %s: %w", o.Device, err)
+	}
+	if why != "" {
+		return why, nil, nil, nil
+	}
+	var out outbox.Batch
+	for _, id := range parts {
+		out.IndexDevice(o.Org, id)
+	}
+	return "", parts, macs, out.Write(ctx, tx)
+}
+
+// rawHold is how long DropRaw wants to hold the locks at once. Readings of switches and other deletions wait for them.
+const rawHold = 500 * time.Millisecond
+
+// nextPortion says how many readings to delete next, after some have taken so long.
+func nextPortion(n int, took time.Duration) int {
+	return max(1, min(4*n, int(float64(n)*float64(rawHold)/float64(max(took, time.Millisecond)))))
+}
+
+// starter is a pool, or a transaction that something is a part of.
+type starter interface {
+	db.Querier
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// rawStore is a table with readings as they came. Only what's in them says whom they're about.
+type rawStore struct {
+	what string
+	// find selects three things that say which one it is, whether it can have more of a device than the six bytes of its MAC address, and the reading.
+	find string
+	// clear deletes those that find has named.
+	clear string
+}
+
+// rawStores begins with what stays the longest if nobody deletes it.
+var rawStores = []rawStore{
+	{"messages that were set aside", `SELECT stream, seq::text, set_aside_at::text, true, data FROM bus_set_aside WHERE org_id = $1`,
+		`DELETE FROM bus_set_aside t USING unnest($2::text[], $3::text[], $4::text[]) k (a, b, c) WHERE t.org_id = $1 AND t.stream = k.a AND t.seq = k.b::bigint AND t.set_aside_at = k.c::timestamptz`},
+	{"parts of lists", `SELECT eye_id, snapshot_id, chunk_index::text, true, chunk FROM snapshot_chunks WHERE org_id = $1`,
+		`DELETE FROM snapshot_chunks t USING unnest($2::text[], $3::text[], $4::text[]) k (a, b, c) WHERE t.org_id = $1 AND t.eye_id = k.a AND t.snapshot_id = k.b AND t.chunk_index = k.c::integer`},
+	// A newer reading can have taken the place of one that was found. That one stays.
+	{"readings of switches", `SELECT infrastructure_device_id, method, snapshot_id, method NOT IN ('snmp_fdb', 'snmp_neighbors'), snapshot FROM infrastructure_snapshots
+		WHERE org_id = $1 AND method IN ('snmp_fdb', 'snmp_lldp', 'snmp_cdp', 'snmp_edp', 'snmp_neighbors')`,
+		`DELETE FROM infrastructure_snapshots t USING unnest($2::text[], $3::text[], $4::text[]) k (a, b, c) WHERE t.org_id = $1 AND t.infrastructure_device_id = k.a AND t.method = k.b AND t.snapshot_id = k.c`},
+}
+
+// DropRaw drops the raw readings that name one of these devices or MAC addresses, once all of them are deleted. The database says which of them really
+// are. If something goes wrong with one kind of reading, the others go all the same.
+//
+// Devices that are deleted because of their age are in hardly any reading, and there can be a lot of readings. So they're searched without a lock, for all
+// of the devices at once, and only what's found is deleted under the locks. Whoever has written a reading of a switch before the deletions held the lock of
+// the switches, as each of them did, and is done. Whoever writes something later leaves deleted devices out, see deletedSince in the package ingest.
+func DropRaw(ctx context.Context, q starter, org string, parts, macs []string) error {
+	return dropRaw(ctx, q, org, parts, macs, nil)
+}
+
+func dropRaw(ctx context.Context, q starter, org string, parts, macs []string, onPortion func(time.Duration)) error {
+	if len(parts) == 0 && len(macs) == 0 {
+		return nil
+	}
+	if err := q.QueryRow(ctx, `SELECT parts, macs::text[] FROM deleted_lately($1, $2, $3::text[]::macaddr[])`, org, append([]string{}, parts...), append([]string{}, macs...)).Scan(&parts, &macs); err != nil {
+		return fmt.Errorf("deletion: asking who was deleted: %w", err)
+	}
+	if len(parts) == 0 && len(macs) == 0 {
+		return nil
+	}
+	wanted := searchFor(macsOf(macs), parts)
+	var errs []error
+	for _, s := range rawStores {
+		if err := s.drop(ctx, q, org, wanted, onPortion); err != nil {
+			errs = append(errs, fmt.Errorf("deletion: dropping %s: %w", s.what, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s rawStore) drop(ctx context.Context, q starter, org string, wanted *rawSearch, onPortion func(time.Duration)) error {
+	var found [3][]string
+	rows, _ := q.Query(ctx, s.find, org)
+	var a, b, c string
+	var texts bool
+	var raw []byte
+	if _, err := pgx.ForEachRow(rows, []any{&a, &b, &c, &texts, &raw}, func() error {
+		if wanted.in(raw, texts) {
+			found[0], found[1], found[2] = append(found[0], a), append(found[1], b), append(found[2], c)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for from, n := 0, 20; from < len(found[0]); {
+		to := min(from+n, len(found[0]))
+		var start time.Time
+		var err error
+		for range Attempts {
+			if err = pgx.BeginFunc(ctx, q, func(tx pgx.Tx) error {
+				if err := lock(ctx, tx, org); err != nil {
+					return err
+				}
+				start = time.Now() // waiting for others says nothing about how much this is
+				_, err := tx.Exec(ctx, s.clear, org, found[0][from:to], found[1][from:to], found[2][from:to])
+				return err
+			}); !Retry(err) {
+				break
+			}
+		}
+		if err != nil {
+			return err
+		}
+		took := time.Since(start)
+		if onPortion != nil {
+			onPortion(took)
+		}
+		from, n = to, nextPortion(n, took)
+	}
+	return nil
+}
+
+// rawSearch finds any of many MAC addresses and devices' IDs at once.
+type rawSearch struct {
+	macs map[identity.MAC]bool
+	ids  map[int]map[string]bool // by how long they are
+	// What one of them begins with, which is quicker to look up.
+	macFirst, idFirst [256]bool
+}
+
+func searchFor(macs []identity.MAC, ids []string) *rawSearch {
+	s := &rawSearch{macs: map[identity.MAC]bool{}, ids: map[int]map[string]bool{}}
+	for _, m := range macs {
+		s.macs[m], s.macFirst[m[0]] = true, true
+	}
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if s.ids[len(id)] == nil {
+			s.ids[len(id)] = map[string]bool{}
+		}
+		s.ids[len(id)][id], s.idFirst[id[0]] = true, true
+	}
+	return s
+}
+
+// in says whether one of them is somewhere in a reading: a MAC address as six bytes, and with texts, also written out, whichever way, or an ID. It finds
+// whatever contains_any would find in the database, where a device that's deleted alone is searched for.
+func (s *rawSearch) in(raw []byte, texts bool) bool {
+	for i := range raw {
+		rest := raw[i:]
+		if len(rest) >= 6 && s.macFirst[rest[0]] && s.macs[identity.MAC(rest[:6])] {
+			return true
+		}
+		if !texts {
+			continue
+		}
+		if m, ok := writtenMAC(rest); ok && s.macs[m] {
+			return true
+		}
+		if s.idFirst[rest[0]] {
+			for n, ids := range s.ids {
+				if len(rest) >= n && ids[string(rest[:n])] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// writtenMAC reads twelve hexadecimal digits at the beginning of a text, with or without a separator between any two of them.
+func writtenMAC(text []byte) (m identity.MAC, ok bool) {
+	digits, separated := 0, true // nothing begins with a separator
+	for _, c := range text {
+		var v byte
+		switch {
+		case '0' <= c && c <= '9':
+			v = c - '0'
+		case 'a' <= c && c <= 'f':
+			v = c - 'a' + 10
+		case 'A' <= c && c <= 'F':
+			v = c - 'A' + 10
+		case (c == ':' || c == '-' || c == '.') && !separated:
+			separated = true
+			continue
+		default:
+			return m, false
+		}
+		m[digits/2] = m[digits/2]<<4 | v
+		if digits, separated = digits+1, false; digits == 12 {
+			return m, true
+		}
+	}
+	return m, false
 }
 
 // Held locks devices so that nobody deletes them until the transaction ends, and returns those that somebody has deleted

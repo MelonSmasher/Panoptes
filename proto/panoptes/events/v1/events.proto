@@ -38,7 +38,7 @@ message Event {
   // The device this is about. For device.ip_conflict, that's the one that holds the address. If a virtual
   // gateway does, it's the first other one, and unset if there's none.
   // Unset only for dhcp.rogue_server, whose server needn't be a known device, sometimes for gateway.new and signin.guessing, for
-  // dhcp.network_full, dhcp.network_freed, notification.failed, the eye.*, bus.*, worker.* and range.* events, and for the rule.* events, unless a rule.matched is about just one.
+  // dhcp.network_full, dhcp.network_freed, notification.failed, the eye.*, bus.*, disk.*, search.*, worker.* and range.* events, and for the rule.* events, unless a rule.matched is about just one.
   optional string device_id = 5;
 
   // Why it's baseline, if that isn't because of new coverage. At most one of these is set, and only
@@ -143,6 +143,8 @@ message Event {
     RuleMatched rule_matched = 122;
     RuleFailing rule_failing = 202;
     RuleWorksAgain rule_works_again = 203;
+    SearchUnreliable search_unreliable = 205;
+    SearchReliable search_reliable = 206;
 
     // From whoever works out whose devices are.
     DeviceWhoseChanged device_whose_changed = 190;
@@ -1046,6 +1048,26 @@ message DeletionDone {
   google.protobuf.Timestamp day = 1;
   uint64 devices = 2;
 }
+
+// Searches haven't worked for a while, or the search index lacked many devices or had them wrong. It's sent once, and once all is
+// well again, there's a SearchReliable. It's about the whole installation, so the numbers are of all organizations together.
+message SearchUnreliable {
+  // Why searches don't work, and since when. Unset if they do, and it's about what the index had wrong.
+  string problem = 1;
+  google.protobuf.Timestamp since = 2;
+  // How many devices there were when the index was compared with the database.
+  int64 devices = 3;
+  // How many of them it lacked, and how many it had as they once were. Both are being put right.
+  int64 missing = 4;
+  int64 old = 5;
+  // How many it had that aren't there any more.
+  int64 extra = 6;
+  // How many of all these had been put right a day before.
+  int64 again = 7;
+}
+
+// Searches work again, or find everything that they should.
+message SearchReliable {}
 
 // There's room again on a disk that DiskFilling was about.
 message DiskFreed {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestTogether(t *testing.T) {
@@ -40,5 +41,24 @@ func TestTogether(t *testing.T) {
 	}
 	if got := With(orders[2], orders[4:5]); len(got) != 1 || got[0].Device != "e" || got[0].Why != hasOthers {
 		t.Errorf("with c, these stay: %v", got)
+	}
+}
+
+// The locks are let go again after about half a second, however slow the machine is or however much the switches have.
+func TestNextPortion(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		n    int
+		took time.Duration
+		want int
+	}{
+		{1, 0, 4}, {4, 10 * time.Millisecond, 16}, // little to search
+		{10, 500 * time.Millisecond, 10}, {10, 250 * time.Millisecond, 20},
+		{25, 7 * time.Second, 1}, {40, 2 * time.Second, 10}, // a busy machine
+		{1, time.Minute, 1}, // one switch at least
+	} {
+		if got := nextPortion(tt.n, tt.took); got != tt.want {
+			t.Errorf("after %d in %s, the next portion has %d, want %d", tt.n, tt.took, got, tt.want)
+		}
 	}
 }

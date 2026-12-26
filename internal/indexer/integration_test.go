@@ -630,8 +630,8 @@ func TestIntegrationOneBuildAtATime(t *testing.T) {
 	}
 }
 
-// killLockHolder ends the database session that holds the lock for building.
-func (r *rig) killLockHolder() {
+// killLockHolder ends the database session that holds a lock of this class.
+func (r *rig) killLockHolder(class int32) {
 	r.t.Helper()
 	conn, err := pgx.Connect(context.Background(), r.db.SuperURL)
 	if err != nil {
@@ -643,7 +643,7 @@ func (r *rig) killLockHolder() {
 	err = conn.QueryRow(context.Background(), `
 		SELECT count(*) FILTER (WHERE pg_terminate_backend(l.pid, 10000)) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
 		WHERE l.locktype = 'advisory' AND l.granted AND d.datname = current_database() AND l.classid::bigint = $1::bigint`,
-		int64(lockClass)).Scan(&killed)
+		int64(class)).Scan(&killed)
 	if err != nil || killed != 1 {
 		r.t.Errorf("ended %d sessions: %v", killed, err)
 	}
@@ -658,7 +658,7 @@ func TestIntegrationLosingTheLock(t *testing.T) {
 		if at != "copied" {
 			return
 		}
-		r.killLockHolder()
+		r.killLockHolder(lockClass)
 		if ok, err := other.ensure(t.Context(), true); !ok || err != nil {
 			t.Errorf("the other process: %v, %v", ok, err)
 		}

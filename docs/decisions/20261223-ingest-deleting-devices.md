@@ -49,8 +49,16 @@ for good. But what's deleted can't be brought back, and a leftover that points t
   If one side of an undone merge was deleted before the migration that remembers it, the survivor can still be promised too much.
   Rolling that migration back and applying it again loses the warnings saved for undone merges.
 - **Conflicts in the timelines of others** keep the time and the address. The ID and the MAC address there are overwritten.
-- **What stays:** older entries in the log of changes, messages that were sent, digests that name the device among others for up
-  to 90 days, and backups.
+- **Raw readings don't outlive the device.** Stored switch and router tables (`infrastructure_snapshots` for the five host-bearing
+  methods), incomplete snapshot chunks (`snapshot_chunks`), and set-aside messages (`bus_set_aside`) that carry one of the
+  device's MAC addresses (or its ID, for snapshot chunks and set-aside messages) are dropped when it's deleted. The next poll brings
+  the switch's own data back, and nothing else counts as gone or moved in between. Dropping a chunk of a snapshot that is still
+  arriving loses that one reading for the other devices in it until the next poll, and its other chunks age out within 7 days. If a
+  switch's neighbor table is dropped when its only neighbor is deleted and an older out-of-order reading arrives before the next poll,
+  a neighbor that had left can briefly count as current until the next poll clears it.
+- **What stays:** older entries in the log of changes, script queries (`script_log`) for 90 days, the event bus stream (`evt.>`)
+  for 7 days, set-aside messages for up to 30 days if they arrive after the deletion, messages that were sent, digests that name the
+  device among others for up to 90 days, and backups.
 
 **It isn't proof against somebody who has taken over the application.** They could make themselves an administrator, or claim that
 nobody has seen a device for years. They can still only delete whole devices, one by one. Each leaves a note, which proves that

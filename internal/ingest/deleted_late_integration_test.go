@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
@@ -169,6 +170,40 @@ func TestIntegrationLateListsLeaveADeletedDeviceOut(t *testing.T) {
 			x := &envelopev1.SnmpLldpRows{Neighbors: []*envelopev1.LldpNeighborRow{chassis(a), chassis(b)}}
 			return &envelopev1.SnapshotChunk{Rows: &envelopev1.SnapshotChunk_SnmpLldp{SnmpLldp: x}}, func() int { return len(x.Neighbors) }
 		},
+		"LLDP telephone's port": func(*timestamppb.Timestamp) (*envelopev1.SnapshotChunk, func() int) {
+			phone := func(mac string) *envelopev1.LldpNeighborRow {
+				return &envelopev1.LldpNeighborRow{System: &envelopev1.LldpSystem{
+					ChassisId: &envelopev1.LldpChassisId{Subtype: envelopev1.LldpChassisIdSubtype_LLDP_CHASSIS_ID_SUBTYPE_NETWORK_ADDRESS, Value: []byte{1, 192, 0, 2, 10}},
+					PortId:    &envelopev1.LldpPortId{Subtype: envelopev1.LldpPortIdSubtype_LLDP_PORT_ID_SUBTYPE_LOCAL, Value: []byte(strings.ToUpper(strings.ReplaceAll(mac, ":", "")) + ":P1")},
+				}}
+			}
+			x := &envelopev1.SnmpLldpRows{Neighbors: []*envelopev1.LldpNeighborRow{phone(macA), phone(macB)}}
+			return &envelopev1.SnapshotChunk{Rows: &envelopev1.SnapshotChunk_SnmpLldp{SnmpLldp: x}}, func() int { return len(x.Neighbors) }
+		},
+		"LLDP telephone's name": func(*timestamppb.Timestamp) (*envelopev1.SnapshotChunk, func() int) {
+			phone := func(mac string) *envelopev1.LldpNeighborRow {
+				return &envelopev1.LldpNeighborRow{System: &envelopev1.LldpSystem{SystemName: proto.String("SEP" + strings.ToUpper(strings.ReplaceAll(mac, ":", "")))}}
+			}
+			x := &envelopev1.SnmpLldpRows{Neighbors: []*envelopev1.LldpNeighborRow{phone(macA), phone(macB)}}
+			return &envelopev1.SnapshotChunk{Rows: &envelopev1.SnapshotChunk_SnmpLldp{SnmpLldp: x}}, func() int { return len(x.Neighbors) }
+		},
+		"CDP port of a different chassis": func(*timestamppb.Timestamp) (*envelopev1.SnapshotChunk, func() int) {
+			h := strings.ReplaceAll(macA, ":", "")
+			port := h[:4] + "." + h[4:8] + "." + h[8:]
+			x := &envelopev1.SnmpCdpRows{Neighbors: []*envelopev1.CdpNeighborRow{
+				{LocalIfIndex: 1, System: &envelopev1.CdpSystem{DeviceId: macB, PortId: &port}},
+				{LocalIfIndex: 2, System: &envelopev1.CdpSystem{DeviceId: macB}},
+			}}
+			return &envelopev1.SnapshotChunk{Rows: &envelopev1.SnapshotChunk_SnmpCdp{SnmpCdp: x}}, func() int { return len(x.Neighbors) }
+		},
+		"CDP neighbors": func(*timestamppb.Timestamp) (*envelopev1.SnapshotChunk, func() int) {
+			cdpID := func(mac string) string { return "SEP" + strings.ToUpper(strings.ReplaceAll(mac, ":", "")) }
+			x := &envelopev1.SnmpCdpRows{Neighbors: []*envelopev1.CdpNeighborRow{
+				{LocalIfIndex: 1, System: &envelopev1.CdpSystem{DeviceId: cdpID(macA)}},
+				{LocalIfIndex: 2, System: &envelopev1.CdpSystem{DeviceId: cdpID(macB)}},
+			}}
+			return &envelopev1.SnapshotChunk{Rows: &envelopev1.SnapshotChunk_SnmpCdp{SnmpCdp: x}}, func() int { return len(x.Neighbors) }
+		},
 	} {
 		for _, when := range []struct {
 			at, received time.Time
@@ -191,9 +226,9 @@ func TestIntegrationLateListsLeaveADeletedDeviceOut(t *testing.T) {
 	}
 
 	// Whoever adds a kind of list with MAC addresses has to think of this.
-	known := map[string]bool{"SnmpSystem": true, "SnmpInterfaces": true, "SnmpAddresses": true, "SnmpCdp": true, "EngineDiscovery": true, "IpSweep": true, "ReverseDns": true, // none of a host
+	known := map[string]bool{"SnmpSystem": true, "SnmpInterfaces": true, "SnmpAddresses": true, "EngineDiscovery": true, "IpSweep": true, "ReverseDns": true, // none of a host
 		"Single":   true, // Only the approved device’s own values. Deletion ends its generation, so late replies cannot restore them.
-		"ArpSweep": true, "ArpRefresh": true, "Ipv6Probe": true, "NeighborTable": true, "SnmpFdb": true, "SnmpNeighbors": true, "SnmpLldp": true, "SnmpEdp": true}
+		"ArpSweep": true, "ArpRefresh": true, "Ipv6Probe": true, "NeighborTable": true, "SnmpFdb": true, "SnmpNeighbors": true, "SnmpLldp": true, "SnmpCdp": true, "SnmpEdp": true}
 	chunk := (&envelopev1.SnapshotChunk{}).ProtoReflect().Descriptor().Oneofs().ByName("rows").Fields()
 	for n := range chunk.Len() {
 		if name := camel(string(chunk.Get(n).Name())); !known[name] {
