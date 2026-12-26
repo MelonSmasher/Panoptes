@@ -136,6 +136,17 @@
     lldp: {capability: [wlan_access_point, telephone, bridge]}
   yes:
     - lldp: {description: C2900 Software, capabilities: [router]}
+- id: neighbor-voice-router
+  type: router
+  strength: strong
+  over: [telecom-misc]
+  why: Adtran's line of routers. Some have ports for telephones too, and say so.
+  if:
+    lldp: {capability: router, description: "NetVanta {_:*}, Version:"}
+  yes:
+    - lldp: {description: "NetVanta 9999, Version: R99.8.7.E, Date: Fri Jan 05 10:00:00 CST 2028", capabilities: [router, telephone]}
+  no:
+    - lldp: {description: "NetVanta 9999, Version: R99.8.7.E, Date: Fri Jan 05 10:00:00 CST 2028", capabilities: [bridge]}
 - id: switch-page
   type: switch
   strength: strong

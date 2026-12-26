@@ -85,6 +85,17 @@ func (d *draft) add(t Term) {
 	d.terms = append(d.terms, t)
 }
 
+// place puts a term on the object that it's about, reading them from left to right.
+func (d *draft) place(t Term) {
+	f := t.Field
+	o := d.at(f.Group)
+	// One object can't have two values for this field, so this is about another one.
+	if f.Single && !t.Negated && len(t.Values) > 0 && o.hasValue(f) {
+		o = d.holder(f.Group).open(f.Group)
+	}
+	o.add(t)
+}
+
 // hasValue reports whether the object is already asked to have some value for a field.
 func (d *draft) hasValue(f *Field) bool {
 	return slices.ContainsFunc(d.terms, func(t Term) bool {
@@ -104,9 +115,12 @@ func assign(terms []Term, always []*Field) (Alternative, []Issue) {
 	device := &draft{}
 	groupwide := map[*Group]Term{}
 	var issues []Issue
+	var apart []Term
 	for _, t := range terms {
 		f := t.Field
 		switch {
+		case t.Apart && f.Group != nil:
+			apart = append(apart, t)
 		case slices.Contains(always, f):
 			if o, ok := groupwide[f.Group]; ok && !o.is(t) {
 				issues = append(issues, Issue{CodeNoEffect,
@@ -117,20 +131,18 @@ func assign(terms []Term, always []*Field) (Alternative, []Issue) {
 		case f.Group == nil:
 			device.add(t)
 		default:
-			o := device.at(f.Group)
-			// One object can't have two values for this field, so this is about another one.
-			if f.Single && !t.Negated && len(t.Values) > 0 && o.hasValue(f) {
-				o = device.holder(f.Group).open(f.Group)
-			}
-			o.add(t)
+			device.place(t)
 		}
 	}
 	a := Alternative{Device: device.terms}
 	a.Present, a.Absent = device.settle(groupwide)
+	for _, t := range apart {
+		a.Absent = append(a.Absent, t.excluded(groupwide)...)
+	}
 	issues = append(issues, a.contradictions()...)
 	for _, f := range always {
 		t, ok := groupwide[f.Group]
-		if ok && !slices.ContainsFunc(terms, func(o Term) bool { return o.Field != f && o.Field.Group.isIn(f.Group) }) {
+		if ok && !slices.ContainsFunc(terms, func(o Term) bool { return o.any(func(of *Field) bool { return of != f && of.Group.isIn(f.Group) }) }) {
 			issues = append(issues, Issue{CodeNoEffect,
 				fmt.Sprintf("%s: only changes what other filters on a %s look at, and there are none", f.Name, f.Group.Name),
 				"", t.Span})
@@ -295,9 +307,9 @@ const everythingFields = 6
 // By itself, a word is about the device: it's called so, or one of its services says it. If the alternative
 // describes a service, a word can be a part of that description, so the two have to be looked at apart: "nas port:22" is
 // a device called nas that has something on port 22, or something on port 22 that says nas. A word that's excluded
-// next to a filter on services is only about the service.
+// next to a filter on services is only about the service, unless that's in parentheses.
 func (r *Registry) readWords(terms []Term) [][]Term {
-	if !slices.ContainsFunc(terms, func(t Term) bool { return !t.Default && t.Field.Group.isIn(r.says.Group) }) {
+	if !slices.ContainsFunc(terms, func(t Term) bool { return !t.Default && !t.Apart && t.Field.Group.isIn(r.says.Group) }) {
 		return [][]Term{terms}
 	}
 	ways := [][]Term{nil}
@@ -307,7 +319,7 @@ func (r *Registry) readWords(terms []Term) [][]Term {
 		}
 	}
 	for _, t := range terms {
-		if t.Field != r.freeText {
+		if t.Field != r.freeText || t.Apart {
 			add(t)
 			continue
 		}

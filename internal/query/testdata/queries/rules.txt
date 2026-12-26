@@ -128,3 +128,10 @@ ip:192.0.2.1 net:198.51.100.0/24
 vuln.epss:>0.5,<0.5
 vuln.cvss:>=9,<=9
 vuln.cvss:>9,<=9
+
+# A minus before parentheses is about the whole device.
+-(product:nginx) port:80
+port:80 -product:nginx
+-(product:nginx port:443)
+-(product:nginx OR product:apache) port:80
+-(vuln.kev:true) port:80

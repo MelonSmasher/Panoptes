@@ -25,7 +25,7 @@ var names = func() map[name]cpe.Product {
 }()
 
 // rules goes up when Read makes something else out of the same statements.
-const rules = "4"
+const rules = "5"
 
 // Edition stands for what Read makes of a statement. Statements that were read with another one
 // have to be fetched again, because only what came out of them is kept.
@@ -43,14 +43,17 @@ var general = strings.Fields(`a and api app application bind browser client clou
 	platform plugin portal product project proxy server service smtp snmp software source sql ssh ssl system the tls tool ui
 	version web webmail website`)
 
+// anyNumber stands for a number in a name of the list.
+const anyNumber = "#"
+
 // parse reads the list. A line is "vendor:product = vendors ; products", with several of each
 // separated by "|". Every vendor goes with every product. One with a "!" also counts if nobody has
-// named the vendor.
+// named the vendor. A "#" is any number, and a name can have one of them.
 func parse(list string) (map[name]cpe.Product, error) {
 	m := map[name]cpe.Product{}
 	for n, line := range strings.Split(list, "\n") {
-		line, _, _ = strings.Cut(line, "#")
-		if line = strings.TrimSpace(line); line == "" {
+		// Only a whole line is a comment, because a "#" in a name is a number.
+		if line = strings.TrimSpace(line); line == "" || line[0] == '#' {
 			continue
 		}
 		key, rest, ok := strings.Cut(line, " = ")
@@ -62,12 +65,18 @@ func parse(list string) (map[name]cpe.Product, error) {
 		to := cpe.Product{Vendor: strings.TrimSpace(v), Name: strings.TrimSpace(p)}
 		for product := range strings.SplitSeq(products, "|") {
 			product, alone := strings.CutSuffix(strings.TrimSpace(product), "!")
-			product = clean(product)
-			if product == "" {
+			product = cleanBut(product, '#')
+			if clean(product) == "" {
 				return nil, fmt.Errorf("vendor: line %d of the names has an empty product", n+1)
+			}
+			if strings.Count(product, anyNumber) > 1 {
+				return nil, fmt.Errorf("vendor: line %d of the names: %q has more than one number that can be anything", n+1, product)
 			}
 			by := []string{}
 			for vendor := range strings.SplitSeq(vendors, "|") {
+				if strings.Contains(vendor, anyNumber) {
+					return nil, fmt.Errorf("vendor: line %d of the names: only a product's name can have a number that changes", n+1)
+				}
 				if vendor = clean(vendor); slices.Contains(nobody, vendor) {
 					return nil, fmt.Errorf("vendor: line %d of the names has a vendor that's nobody", n+1)
 				}

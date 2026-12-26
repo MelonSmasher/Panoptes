@@ -2,11 +2,37 @@
   type: VoIP phone
   strength: certain
   over: [switch, router, bridge]
-  why: It tells its switch that it's a telephone, to get into the right VLAN.
+  why: It tells its switch that it's a telephone, to get into the right VLAN. Gateways for telephones say so too, and Adtran makes those.
   if:
     lldp: {capability: telephone}
+  unless:
+    vendor: Adtran
   yes:
     - lldp: {capabilities: [bridge, telephone]}
+  no:
+    - {vendor: "Adtran, Inc.", lldp: {capabilities: [router, telephone]}}
+- id: neighbor-telephone-gateway
+  type: telecom-misc
+  strength: likely
+  why: Adtran makes gateways that connect ordinary telephones or a telephone system to a network. They tell their switch that they're a telephone, but not over LLDP-MED that people talk with them.
+  if:
+    vendor: Adtran
+    lldp: {capability: telephone}
+  unless:
+    med: {class: "3"}
+  yes:
+    - {vendor: "Adtran, Inc.", lldp: {capabilities: [telephone]}}
+  no:
+    - {vendor: "Adtran, Inc.", lldp: {capabilities: [telephone]}, med: {class: 3}}
+    - {vendor: "Adtran, Inc.", lldp: {capabilities: [bridge]}}
+- id: neighbor-telephone-gateway-described
+  type: telecom-misc
+  strength: strong
+  why: Adtran's line of gateways for telephones, as their switch hears it.
+  if:
+    lldp: {description: "Total Access {_:*}, Version:"}
+  yes:
+    - lldp: {description: "Total Access 999 (2nd Gen), Version: R99.8.7.E, Date: Wed Jan 05 10:00:00 2028", capabilities: [telephone]}
 - id: neighbor-telephone-class
   type: VoIP phone
   strength: strong

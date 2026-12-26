@@ -1,8 +1,8 @@
 76 devices of 24 types
 right:      42  55.3%
-unknown:    32  42.1%
-wrong:       2  2.6%
-precision: 95.5% of those that got a type
+unknown:    31  40.8%
+wrong:       3  3.9%
+precision: 93.3% of those that got a type
 
 type               devices right unknown wrong
 broadband router         3     2       1     0
@@ -16,7 +16,7 @@ PDA                      3     0       3     0
 phone                    4     3       1     0
 power-device             3     1       2     0
 printer                  5     2       2     1
-proxy server             1     0       1     0
+proxy server             1     0       0     1
 remote management        2     2       0     0
 router                   2     1       1     0
 security-misc            2     0       2     0
@@ -33,3 +33,4 @@ webcam                   5     4       1     0
 wrong:
   printer, production press front end: general purpose, because of computer-system (0.80)
   firewall, Firewalla: general purpose, because of computer-system (0.70)
+  proxy server, Zscaler connector: general purpose, because of virtual-machine (0.80)

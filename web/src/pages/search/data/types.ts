@@ -189,6 +189,8 @@ export interface ParsedQuery {
   /** The query written out in full. Running it again always means the same. Empty if there are errors. */
   normalized: string;
   alternatives: Alternative[];
+  /** What to add terms to, so that it goes on leaving out the same. An older server doesn't say, and nor does the sample. */
+  toNarrow?: string;
   /** Errors keep the query from running. Warnings don't. */
   errors: Issue[];
   warnings: Issue[];

@@ -86,11 +86,30 @@
 - id: media-vendor
   type: media device
   strength: likely
-  why: These companies make speakers, televisions, players and projectors.
+  why: These companies make speakers, televisions, players, projectors, and receivers for what people show on them.
   if:
-    vendor: [Sonos Inc, "Sonos, Inc", Roku, Vizio, Bose Corporation, D&M Holdings, Denon, Yamaha Corporation, Onkyo, Pioneer Corporation, Harman, Bang & Olufsen, Lenbrook, Linkplay, BrightSign, Barco, BenQ, TiVo, TCL King, Hisense, Skyworth, Funai Electric, Loewe, Naim Audio, Crestron, Extron, Sonance]
+    vendor: [Sonos Inc, "Sonos, Inc", Roku, Vizio, Bose Corporation, D&M Holdings, Denon, Yamaha Corporation, Onkyo, Pioneer Corporation, Harman, Bang & Olufsen, Lenbrook, Linkplay, BrightSign, Barco, BenQ, TiVo, TCL King, Hisense, Skyworth, Funai Electric, Loewe, Naim Audio, Crestron, Extron, Sonance, AWIND]
   yes:
     - vendor: Bose Corporation
+- id: room-control-port
+  type: media device
+  strength: likely
+  why: Crestron's protocol, on its registered port. Projectors, displays and the controllers of a room speak it.
+  if:
+    ports: 41794
+  yes:
+    - services: [{port: 41794}]
+- id: cast-ports
+  type: media device
+  strength: likely
+  why: What plays what others cast to it has these two ports open, the second with TLS. Tomcat has the same two at times, but none with TLS.
+  if:
+    ports: 8008
+    service: {port: 8009, protocol: ssl}
+  yes:
+    - services: [{port: 8008, protocol: http}, {port: 8009, protocol: ssl}]
+  no:
+    - services: [{port: 8008, protocol: http}, {port: 8009}]
 - id: media-name
   type: media device
   strength: likely

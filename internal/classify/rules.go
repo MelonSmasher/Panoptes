@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 28
+const Version = 29
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -340,6 +340,9 @@ func (p pattern) parts(s string) (map[string]string, bool) {
 		}
 		if out[name] = tidy(name, found[i]); out[name] == "" {
 			return nil, false
+		}
+		if name == Model {
+			out[name] = modelCalled(out[name])
 		}
 	}
 	return out, true

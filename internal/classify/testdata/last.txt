@@ -1,14 +1,14 @@
 47 devices of 18 types
-right:      30  63.8%
-unknown:    13  27.7%
+right:      31  66.0%
+unknown:    12  25.5%
 wrong:       4  8.5%
-precision: 88.2% of those that got a type
+precision: 88.6% of those that got a type
 
 type               devices right unknown wrong
 broadband router         2     1       1     0
 firewall                 2     2       0     0
 game console             2     1       0     1
-general purpose          5     4       1     0
+general purpose          5     5       0     0
 media device             4     2       2     0
 PDA                      2     1       0     1
 phone                    3     3       0     0

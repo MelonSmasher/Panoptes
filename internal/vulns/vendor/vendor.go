@@ -130,6 +130,11 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		affected = []span{{to: fine[0].from, toOpen: true}}
 		fine = nil
 	}
+	if p == sqlServer && strings.Contains(" "+clean(s.Product), " cu") {
+		all := len(affected)
+		affected = cumulative(p, affected)
+		clear = clear && len(affected) == all
+	}
 	for _, a := range affected {
 		if a.to == "" && a.from == "" || slices.ContainsFunc(fine, func(f span) bool { return overlap(p, a, f) }) {
 			return nil, false, false
@@ -196,10 +201,35 @@ func lines(p cpe.Product, list []span) []span {
 }
 
 var (
-	jenkins = cpe.Product{Vendor: "jenkins", Name: "jenkins"}
-	bind    = cpe.Product{Vendor: "isc", Name: "bind"}
-	preview = regexp.MustCompile(`-s\d`)
+	jenkins   = cpe.Product{Vendor: "jenkins", Name: "jenkins"}
+	bind      = cpe.Product{Vendor: "isc", Name: "bind"}
+	sqlServer = cpe.Product{Vendor: "microsoft", Name: "sql_server"}
+	preview   = regexp.MustCompile(`-s\d`)
 )
+
+// firstCU are the first builds of SQL Server with a cumulative update, by the start of the year's versions.
+// They're what Microsoft and the NVD begin with in nearly every CVE.
+var firstCU = map[string]string{"14.0": "14.0.3006.16", "15.0": "15.0.4003.23", "16.0": "16.0.4003.1", "17.0": "17.0.4006.2"}
+
+// cumulative cuts ranges to the builds of SQL Server with a cumulative update. Each year has two lines, with
+// repairs of their own: one with those updates, and one that only gets repairs of vulnerabilities, "GDR". Its
+// builds have the lower numbers. Sometimes Microsoft has the first line begin where the year does, and then
+// 16.0.1230 would be affected up to 16.0.4335, although it has every repair there is.
+func cumulative(p cpe.Product, list []span) []span {
+	at := func(s string) cpe.Version { return cpe.ParseVersion(p, s) }
+	var out []span
+	for _, a := range list {
+		first := firstCU[p.Branch(cmp.Or(a.to, a.from))]
+		if first == "" || a.to != "" && at(a.to).Compare(at(first)) <= 0 {
+			continue
+		}
+		if a.from == "" || at(a.from).Compare(at(first)) < 0 {
+			a.from, a.fromOpen = first, false
+		}
+		out = append(out, a)
+	}
+	return out
+}
 
 // split takes ranges apart that others end in. "Before 2.5.14" and "before 2.6.11" are about two
 // branches: what's between them may be in the second one, or a repaired version of the first.
@@ -437,7 +467,7 @@ var (
 	// anywhere are platforms that don't narrow anything down.
 	anywhere = []string{"", "all", "any", "n/a"}
 	// machines are kinds of processors. Nobody can tell from outside.
-	machines = []string{"x86", "x64", "x86_64", "64 bit", "32 bit", "arm", "arm64", "aarch64"}
+	machines = []string{"x86", "x64", "x86_64", "64 bit", "32 bit", "arm", "arm64", "aarch64", "32-bit systems", "x64-based systems", "arm64-based systems"}
 )
 
 // systems returns the operating systems that the statement is for, if it's only for some.
@@ -476,15 +506,35 @@ func (s *Statement) oddModule() bool {
 }
 
 // clean is how names are compared: in lower case, without punctuation.
-func clean(s string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }), " ")
+func clean(s string) string { return cleanBut(s, 0) }
+
+// cleanBut is clean, but one more character stays.
+func cleanBut(s string, more rune) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != more }), " ")
 }
+
+var digits = regexp.MustCompile(`\d+`)
+
+// maxName is how long a product's name can be to have a number in it that changes.
+const maxName = 200
 
 // Product returns the name that the NVD has for a product, if it's one of those that somebody has
 // looked at. See names.txt.
 func Product(vendor, product string) (cpe.Product, bool) {
-	p, ok := names[name{clean(vendor), clean(product)}]
-	return p, ok
+	from := name{clean(vendor), clean(product)}
+	if p, ok := names[from]; ok {
+		return p, true
+	}
+	if len(from.product) > maxName {
+		return cpe.Product{}, false
+	}
+	// clean leaves no "#" in what somebody has typed, so only the list can have one.
+	for _, at := range digits.FindAllStringIndex(from.product, -1) {
+		if p, ok := names[name{from.vendor, from.product[:at[0]] + anyNumber + from.product[at[1]:]}]; ok {
+			return p, true
+		}
+	}
+	return cpe.Product{}, false
 }
 
 // Products lists the products that there can be statements about.

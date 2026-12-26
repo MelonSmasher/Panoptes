@@ -194,6 +194,13 @@
   if: {makes: terminal}
   yes:
     - vendor: "NComputing"
+- id: company-makes-security-device
+  type: security-misc
+  strength: likely
+  why: "Nearly everything that this company connects to a network is one of these: alarm panels and door controllers."
+  if: {makes: security-misc}
+  yes:
+    - vendor: "Hirsch Electronics Corporation"
 - id: company-makes-thing
   type: specialized
   strength: likely

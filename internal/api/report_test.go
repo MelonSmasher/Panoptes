@@ -34,7 +34,7 @@ func TestNarrowed(t *testing.T) {
 		// One of a list is still the same service.
 		{"port:22,23", with("port", "22"), "port:22"},
 		{"port:80,443 product:nginx", with("port", "80"), "port:80 product:nginx"},
-		{"-port:22", with("port", "23"), "-port:22 port:23"},
+		{"-port:22", with("port", "23"), "-(port:22) port:23"},
 		{"status:active", with("status", "active"), "status:active status:active"},
 	} {
 		q := query.Parse(tt.text, query.Options{Phase: 5})

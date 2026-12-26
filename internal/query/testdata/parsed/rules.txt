@@ -455,3 +455,25 @@
   = vuln.cvss:>9,<=9 vuln.suppressed:false
   service[vulnerability[vuln.cvss:>9,<=9 vuln.suppressed:false*]]
 
+# A minus before parentheses is about the whole device.
+
+> -(product:nginx) port:80
+  = -(product:nginx) port:80
+  service[port:80] no service[product:nginx]
+
+> port:80 -product:nginx
+  = port:80 -product:nginx
+  service[port:80 -product:nginx]
+
+> -(product:nginx port:443)
+  = -(product:nginx port:443)
+  no service[product:nginx port:443]
+
+> -(product:nginx OR product:apache) port:80
+  = -(product:nginx) -(product:apache) port:80
+  service[port:80] no service[product:nginx] no service[product:apache]
+
+> -(vuln.kev:true) port:80
+  = -(vuln.kev:true) port:80 vuln.suppressed:false
+  service[port:80] no service[vulnerability[vuln.kev:true vuln.suppressed:false*]]
+

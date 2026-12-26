@@ -22,7 +22,11 @@ func TestNarrow(t *testing.T) {
 		{`port:443 product:"nginx plus"`, "product:nginx", `port:443 product:"nginx plus"`},
 		// It's about another service, or about nothing that's there.
 		{"port:22,23", "port:80", "port:22,23 port:80"},
-		{"-port:22,23", "port:22", "-port:22,23 port:22"},
+		{"-port:22,23", "port:22", "-(port:22,23) port:22"},
+		{"-product:nginx", "port:80", "-(product:nginx) port:80"},
+		{"-product:nginx", "tag:a", "-product:nginx tag:a"},
+		{"port:443 -product:nginx", "transport:tcp", "port:443 -product:nginx transport:tcp"},
+		{"-product:nginx OR port:22", "port:80", "-(product:nginx) OR port:22 port:80"},
 		{"port:>=80,<500 product:nginx", "port:80", "port:>=80,<500 product:nginx port:80"},
 		{"status:active", "status:active", "status:active status:active"},
 		{"tag:a,b", "tag:a", "tag:a,b tag:a"},

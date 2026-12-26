@@ -39,7 +39,7 @@ describe("the sample parser agrees with the server's on", () => {
     ["port:22,>8000", "0-13 mixed_list"],
     ["port:70000", "5-10 bad_value"],
     ['hash:"-1806681869"', 'service[hash:"-1806681869"]'],
-    ["-(a b)", "0-2 negated_group"],
+    ["-(a b)", "2-5 negated_group"],
     ["a OR", "2-4 syntax"],
     ["vendor:", "0-7 bad_value"],
     ["", ""],

@@ -465,17 +465,18 @@ func pick(fact string, all []said, units []Unit, last *Fact, chipMaker, polled b
 	return last
 }
 
-// madeByNumber is who made a device by the number of a company in its sysObjectID. That can be the maker of its chip or
-// of its software, so only companies that make network gear count, and only if nothing else says who it was.
+// madeByNumber is who made a device by the number of a company in its sysObjectID, or else in the ID of its SNMP engine.
+// That can be the maker of its chip or of its software, so only companies that make network gear count, and only if
+// nothing else says who it was.
 func madeByNumber(m matcher) *Fact {
-	name := MakerByNumber(m.SNMP.ObjectID)
-	if name == "" {
+	name, clue, because := MakerByNumber(m.SNMP.ObjectID), ClueSNMP, trail{}
+	if name != "" {
+		because.add("snmp.object_id", m.SNMP.ObjectID)
+	} else if name, clue = madeByEngine(m, &because); name == "" {
 		return nil
 	}
-	because := trail{}
-	because.add("snmp.object_id", m.SNMP.ObjectID)
 	likely := strengths["likely"]
-	return &Fact{Fact: Maker, Value: name, Confidence: likely, Probably: true, Clue: ClueSNMP, Reasons: []FactReason{{Says: name, Strength: likely, Because: because}}}
+	return &Fact{Fact: Maker, Value: name, Confidence: likely, Probably: true, Clue: clue, Reasons: []FactReason{{Says: name, Strength: likely, Because: because}}}
 }
 
 // passesOn are the types of what passes on what others send. A port there can be another machine's.

@@ -99,6 +99,14 @@
 
 # Mistakes with parentheses.
 
+# A minus before parentheses is about the whole device.
+
+> -(ssh)
+  {0: -((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services[services.data has "ssh"])}
+
+> -(tag:a)
+  {0: -tag is "a"}
+
 > ((((((((((((((((ssh))))))))))))))))
   {0: |(hostname.words has "ssh" OR hostname.starts begins with "ssh") |(note has "ssh" OR note begins with "ssh") |(tag_words has "ssh" OR tag_words begins with "ssh") |services#0.word0.service.0[services.data has "ssh"]}
 

@@ -159,6 +159,71 @@
     service: {product: OpenSSH}
   yes:
     - services: [{port: 22, product: OpenSSH}]
+- id: looked-after-server
+  type: general purpose
+  strength: likely
+  why: OpenSSH and Zabbix's agent, on its registered port, are what people have on servers that they watch over.
+  if:
+    service: {product: OpenSSH}
+    ports: 10050
+  yes:
+    - services: [{port: 22, protocol: ssh, product: OpenSSH}, {port: 10050}]
+    - {randomized: true, services: [{port: 22, protocol: ssh, product: OpenSSH}, {port: 10050}]}
+  no:
+    - services: [{port: 22, protocol: ssh, product: Dropbear sshd}, {port: 10050}]
+    - services: [{port: 10050}]
+- id: names-over-netbios
+  type: general purpose
+  strength: likely
+  why: Windows answers with its names, its domain and its own hardware address. Samba has none there. Printers can answer like Windows, so it doesn't count for companies that make those.
+  if:
+    # The hardware address is always last, and the names before it come in any order.
+    service: {protocol: netbios, text: ["<20>\nMAC:", "<00> (group)\nMAC:", "(group)\n{_:*} <00>\nMAC:"]}
+  unless:
+    vendor: [Seiko Epson, Canon, Zebra Technologies, HP Inc, Hewlett Packard, Kyocera]
+  yes:
+    - services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nDESK-7 <00>\nEXAMPLE <00> (group)\nDESK-7 <20>\nMAC: 00:00:5e:00:53:01"}]
+    - services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nDESK-7 <20>\nDESK-7 <00>\nEXAMPLE <00> (group)\nMAC: 00:00:5e:00:53:01"}]
+    - services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nDESK-7 <20>\nEXAMPLE <00> (group)\nDESK-7 <00>\nMAC: 00:00:5e:00:53:01"}]
+  no:
+    - services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nFILES <00>\nFILES <20>\nEXAMPLE <00> (group)"}]
+    - services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nBEAMER <00>\nMAC: 00:00:5e:00:53:01"}]
+    - {vendor: Hewlett Packard, services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nHALL <00>\nHALL <20>\nMAC: 00:00:5e:00:53:01"}]}
+- id: mac-over-netbios
+  type: general purpose
+  strength: likely
+  over: [phone]
+  why: Of Apple's devices, Macs answer NetBIOS. Its old routers with a disk did too, and they announce that they're one.
+  if:
+    vendor: Apple
+    service: {protocol: netbios}
+  unless:
+    mdns: {service: _airport._tcp}
+  yes:
+    - {vendor: "Apple, Inc.", services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nDESK-7 <00>"}]}
+  no:
+    - {vendor: "Apple, Inc.", mdns: [{service: _airport._tcp, name: Attic}], services: [{port: 137, udp: true, protocol: netbios, data: "NetBIOS\nATTIC <00>"}]}
+- id: windows-update-port
+  type: general purpose
+  strength: likely
+  why: On this port, Windows gives the updates that it has to others on the network.
+  if:
+    ports: 7680
+  yes:
+    - services: [{port: 7680}]
+- id: neighbor-computer
+  type: general purpose
+  strength: strong
+  over: [switch, router, bridge]
+  why: What the usual program for LLDP on Linux says of a computer, its distribution and its kernel. One that runs virtual machines also says that it bridges. Switches that are built on Linux name themselves.
+  if:
+    lldp: {description: ["Debian GNU/Linux {_:*} x86_64", "Ubuntu {_:*} Linux {_:*} x86_64", "Red Hat Enterprise Linux {_:*} x86_64", "Rocky Linux {_:*} x86_64", "AlmaLinux {_:*} x86_64", "CentOS {_:*} x86_64", "Fedora {_:*} x86_64", "openSUSE {_:*} x86_64", "SUSE Linux Enterprise {_:*} x86_64"]}
+  yes:
+    - lldp: {description: "Debian GNU/Linux 12 (bookworm) Linux 6.1.0-18-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 x86_64", capabilities: [bridge, router]}
+    - lldp: {description: "Ubuntu 24.04 LTS Linux 6.8.0-31-generic #31-Ubuntu SMP PREEMPT_DYNAMIC x86_64", capabilities: [station_only]}
+  no:
+    - lldp: {description: "Cumulus Linux version 5.9.8 running on Example EX-48 x86_64", capabilities: [bridge, router]}
+    - lldp: {description: "SONiC Software Version: 9.8.7 - HwSku: Example-48 - Distribution: Debian 12.5 - Kernel: 6.1.0", capabilities: [bridge]}
 - id: server-software
   type: general purpose
   strength: likely
@@ -193,8 +258,8 @@
     - services: [{port: 3000, title: Grafana}]
 - id: virtual-machine
   type: general purpose
-  strength: hint
-  why: Addresses of virtual machines. Appliances come as those too.
+  strength: likely
+  why: Addresses of virtual machines, and a virtual machine is a computer. Appliances come as those too, and then something else says what they are.
   if:
     vendor: [VMware, Xensource, Parallels, PCS Systemtechnik, Proxmox Server Solutions]
   yes:

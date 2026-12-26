@@ -29,6 +29,12 @@ func (q *Query) Narrow(term string) string {
 		return added
 	}
 	t := one.term
+	if t.Field.Group != nil {
+		// What's left out has to stay left out, on the whole device.
+		if text := q.ToNarrow(); text != q.Text {
+			added, tree = strings.TrimSpace(text)+" "+term, read(text)
+		}
+	}
 	if t.Field.Group == nil || !t.Field.Single || t.Negated || len(t.Values) != 1 {
 		return added // it's about the device, or about the service that's being described
 	}

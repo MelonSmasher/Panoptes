@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { Form } from "../../../parts/Form";
@@ -8,6 +8,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { savedQuery, useFilterIndex, useSavedChange } from "../data/queries";
 import type { ExportRequest, SavedSettings, SearchResult } from "../data/types";
+import { NarrowsQuery } from "../parts/Pivot";
 import { imagesPath, reportPath } from "../query/build";
 import { readSaved, SavedFields } from "../saved/SavedFields";
 import "./tools.css";
@@ -29,6 +30,8 @@ export function Tools({ query, result, children }: { query: string; result: Sear
     ...(result.devices > 0 ? [{ name: "Download", panel: () => <Download query={query} result={result} /> }] : []),
   ];
   const hasImages = useFilterIndex().has("has_screenshot");
+  // Those with images are fewer of them, so this narrows the search too.
+  const narrows = useContext(NarrowsQuery);
   const { buttons, panel } = usePanels(actions, "the results", null, "word");
   return (
     <>
@@ -52,7 +55,7 @@ export function Tools({ query, result, children }: { query: string; result: Sear
           </Link>
         )}
         {result.devices > 0 && hasImages && (
-          <Link className="word" to={imagesPath(query)}>
+          <Link className="word" to={imagesPath(narrows)}>
             Images
           </Link>
         )}

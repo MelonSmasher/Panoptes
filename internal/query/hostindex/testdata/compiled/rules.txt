@@ -339,3 +339,20 @@
 > vuln.cvss:>9,<=9
   {0: +services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.cvss {"gt": 9, "lte": 9} +services.vulns.suppressed is false}]]}
 
+# A minus before parentheses is about the whole device.
+
+> -(product:nginx) port:80
+  {0: +services#0.service.0[services.port is 80] -services[services.product has "nginx"]}
+
+> port:80 -product:nginx
+  {0: +services#0.service.0[{+services.port is 80 -services.product has "nginx"}]}
+
+> -(product:nginx port:443)
+  {0: -services[{+services.product has "nginx" +services.port is 443}]}
+
+> -(product:nginx OR product:apache) port:80
+  {0: +services#0.service.0[services.port is 80] -services[services.product has "nginx"] -services[services.product has "apache"]}
+
+> -(vuln.kev:true) port:80
+  {0: +services#0.service.0[services.port is 80] -services[services.vulns[{+services.vulns.kev is true +services.vulns.suppressed is false}]]}
+

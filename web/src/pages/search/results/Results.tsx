@@ -60,7 +60,7 @@ export function Results({ query, page }: { query: string; page: number }) {
   }, [holder, navigate, query]);
 
   return (
-    <NarrowsQuery value={query}>
+    <NarrowsQuery value={(!isPlaceholderData && data?.parsed.toNarrow) || query}>
       <TopBar>
         <QueryBar query={query} />
       </TopBar>

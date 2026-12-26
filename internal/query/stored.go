@@ -68,6 +68,11 @@ func (c change) apply(text string) string {
 			edits = append(edits, edit{t.Span, minus + c.plain + ":" + quoteValue(t.Values[0].Str)})
 		}
 	}
+	return rewrite(text, edits)
+}
+
+// rewrite makes some edits to a text.
+func rewrite(text string, edits []edit) string {
 	slices.SortFunc(edits, func(a, b edit) int { return cmp.Compare(a.Start, b.Start) })
 	var out strings.Builder
 	at := 0

@@ -319,6 +319,7 @@ function parsed(from?: ApiQuery): t.ParsedQuery {
   };
   return {
     normalized: from?.normalized ?? "",
+    toNarrow: from?.toNarrow || undefined,
     alternatives: (from?.alternatives ?? []).map((way) => ({
       device: way.device.map(term),
       present: way.present.map(object),

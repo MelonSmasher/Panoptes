@@ -229,6 +229,9 @@ func TestIntegrationSearch(t *testing.T) {
 
 		// Free text is about one service's banner, and ignores punctuation.
 		{text: "openssh", want: "mixed workstation"},
+		// One service says OpenSSH on 2222. Another on the same device uses port 22.
+		{text: "openssh -port:22", want: "mixed"},
+		{text: query.Parse("openssh -port:22", query.Options{Phase: 7}).ToNarrow(), want: "mixed"},
 		{text: "OpenSSH_9.6p1", want: "workstation"},
 		{text: "openss", want: ""},
 		{text: `"remote desktop"`, want: "workstation"},
@@ -584,10 +587,23 @@ func TestIntegrationFacetsCountWhatAClickFinds(t *testing.T) {
 	for _, text := range []string{
 		"", "port:443", "port:443 port:22", "port:22 port:443", "port:80,443 port:22", "port:22 port:80,443", "port:443 transport:tcp port:22", "transport:tcp port:443 port:22",
 		"port:443 OR port:22", "port:22 port:443 OR port:80", "port:22 port:80 port:443", "port:22,80,443 port:22,2222", "port:443 vuln.kev:true port:22", "port:22 port:443 vuln.kev:true", "tag:iot",
+		"-product:nginx", "-product:openssh tag:iot", "-port:22", "-port:443 -product:openssh", "-transport:udp", "-vuln.kev:true", "port:443 -product:nginx", "-product:nginx OR port:22",
+		"-(product:nginx)", "port:443 -(product:nginx)", "-(product:nginx port:443)", "-openssh", "-openssh -port:22", "tag:iot -openssh",
 	} {
 		q := query.Parse(text, opts)
 		if err := q.Err(); err != nil {
 			t.Fatal(text, err)
+		}
+		// Before the new filter goes on, the link must still find the same devices.
+		if base := q.ToNarrow(); base != text {
+			want, err := x.run(text, opts)
+			if err != nil {
+				t.Fatal(text, err)
+			}
+			got, err := x.run(base, opts)
+			if err != nil || !slices.Equal(got, want) {
+				t.Errorf("%q rewritten as %q: %v, got %v, want %v", text, base, err, got, want)
+			}
 		}
 		// Searches for words find more than the one value, so the others say more here.
 		facets, issues := query.ParseFacets("port,transport,protocol,tag,site,ip,vuln,vuln.severity", 100, opts)

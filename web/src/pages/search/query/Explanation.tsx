@@ -89,7 +89,7 @@ function Way({ way, intro }: { way: Alternative; intro: string }) {
 function OfDevice({ term }: { term: Term }) {
   if (term.filter !== "") return <>the device matches <Terms terms={[term]} /></>;
   const not = term.text.startsWith("-");
-  const word = <Terms terms={[{ ...term, text: term.text.replace(/^-/, "") }]} />;
+  const word = <Terms terms={[{ ...term, text: term.text.replace(/^-\((.*)\)$|^-/, "$1") }]} />;
   const where = "its names, its notes, its tags, its MAC addresses, who made it or its model";
   if (term.called) return <>{word} is {not && "not "}in {where}</>;
   return not ? <>{word} is not in {where}, and none of its services says it</> : <>{word} is in {where}, or one of its services says it</>;

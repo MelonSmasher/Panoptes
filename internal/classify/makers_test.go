@@ -292,9 +292,9 @@ func TestCompaniesAreRegistered(t *testing.T) {
 		"Lenovo Mobile Communication Technology": {"Lenovo", "docks", ""}, "Bosch Rexroth (Changzhou)": {"Bosch Rexroth", "own", "specialized"},
 		"Robert Bosch GmbH AnP": {"Bosch", "own", "specialized"}, "Dell'Orto": {}, "Square D": {}, "Sharp": {"Sharp", "cards", ""}, "Vestel Elektronik": {"Vestel", "parts", "media device"},
 		"Nokia Solutions and Networks": {"Nokia", "own", ""}, "Tclone": {}, "": {},
-		"Tokyo Electric": {"Toshiba", "own", "printer"}, "Tokyo Electron Device": {}, "S2 Security": {"LenelS2", "own", "specialized"}, "Paradox Engineering": {},
-		"RISCO": {"RISCO", "own", "specialized"}, "ATEN International": {"ATEN", "docks", ""}, "KMC Controls": {"KMC Controls", "parts", "specialized"}, "Ultratec": {"Ultratec", "own", "VoIP phone"},
-		"ZBD Displays": {"Displaydata", "own", "specialized"}, "SECO": {"SECO", "parts", ""}, "SECO-LARM USA": {"SECO-LARM", "own", "specialized"}, "Mercury Security": {"Mercury Security", "parts", "specialized"},
+		"Tokyo Electric": {"Toshiba", "own", "printer"}, "Tokyo Electron Device": {}, "S2 Security": {"LenelS2", "own", "security-misc"}, "Paradox Engineering": {},
+		"RISCO": {"RISCO", "own", "security-misc"}, "ATEN International": {"ATEN", "docks", ""}, "KMC Controls": {"KMC Controls", "parts", "specialized"}, "Ultratec": {"Ultratec", "own", "VoIP phone"},
+		"ZBD Displays": {"Displaydata", "own", "specialized"}, "SECO": {"SECO", "parts", ""}, "SECO-LARM USA": {"SECO-LARM", "own", "security-misc"}, "Mercury Security": {"Mercury Security", "parts", "security-misc"}, "CLARIION": {"EMC", "own", "storage-misc"},
 		"Lava Computer Mfg": {"LAVA Computer", "docks", ""}, "Invensys Controls UK": {"Invensys", "parts", "specialized"}, "Shenzhen Xinguodu Technology": {"NEXGO", "own", "specialized"},
 	} {
 		if got := c.of(registered); got != want {
@@ -305,6 +305,7 @@ func TestCompaniesAreRegistered(t *testing.T) {
 		"Murata Manufacturing": "Murata", "FN-LINK Technology": "Fn-Link", "Hon Hai Precision": "Foxconn", "Espressif Systems (Singapore)": "Espressif", "Intel": "Intel", // builds for others
 		"TP-Link Systems":    "TP-Link", // its cards are in anybody's computer
 		"Brother Industries": "", "Dell": "", "VMware": "", "Tokyo Electron Device": "", "": "",
+		"AWIND": "AWIND", "Shenzhen MTC": "MTC",
 	} {
 		if got := PartBy(registered); got != want {
 			t.Errorf("a part by %q is by %q, want %q", registered, got, want)

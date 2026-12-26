@@ -189,6 +189,7 @@
     Tandberg Data:
     Cohesity:
     Drobo: Data Robotics
+    EMC: CLARIION
     Western Digital: [Western Digital, Western Digital Technologies]
     Seagate: Seagate Technology
   cards:
@@ -413,7 +414,7 @@
     Tiandy: Tiandy Technologies
 
 - of: access control and alarm panels
-  is: specialized
+  is: security-misc
   own:
     Keri Systems:
     Hirsch: Hirsch Electronics
@@ -869,4 +870,7 @@
     Celestica: [Celestica, Celestica Platform and Cloud Solution Malaysia]
     Accton: [Accton Technology, Accton Technology Corporation USA]
     Flex: [Flextronics, Flextronics International, "Flextronics Manufacturing(Zhuhai)", "Flextronics Tech.(Ind)", Flextronics Technologies India, "Flextronics Technologies (India)", Flextronics Technologies Mexico, "Flextronics Computing(Suzhou)", Flextronics Automotive USA]
+    AWIND: # its receivers for presentations are sold by makers of projectors
+    TPV: TPV Display Technology (Xiamen)
+    MTC: Shenzhen MTC
     CVTE: [Guangzhou Shiyuan Electronic Technology, Guangzhou Shiyuan Electronics]

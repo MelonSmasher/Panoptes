@@ -12,6 +12,14 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
 - **Names come from a fixed list,** `names.txt`. Nothing is guessed while it runs. A product that
   isn't in there has no vendors' statements. Most names come from CVEs for which the NVD has named the
   same product.
+- **A name in the list can have one number that changes,** written `#`. Microsoft names SQL Server by its year
+  and its newest update: "Microsoft SQL Server 2022 for x64-based Systems (CU28)". All the rest has to be the same.
+- **SQL Server has two lines in each year,** and their repairs differ: "GDR" only gets repairs of vulnerabilities, and has
+  the lower numbers, "CU" gets everything. Sometimes Microsoft has both begin with the year. Then a server with every
+  GDR repair would be affected up to the newest CU. So whatever is about a CU begins with the first one of that year.
+  `firstCU` has them, and a new year needs its line there and in the list.
+- **SQL Server with a service pack isn't read.** Microsoft has "2016 Service Pack 3" begin with the year, but doesn't look at
+  what's older than that service pack.
 - **A statement without a vendor (`n/a`) only counts if the product's name belongs to one product.** Those are
   marked in the list. "HTTP Server", "Redis" and "Squid" are names that others use too.
 - **Whatever isn't clear is left out,** and what's only clear in part makes a match possible, not

@@ -63,8 +63,12 @@
   why: Controllers for machines and buildings.
   if:
     vendor: [Siemens AG, Rockwell Automation, Schneider Electric, Beckhoff, WAGO, Phoenix Contact, Omron, Mitsubishi Electric, Tridium, Johnson Controls, Distech Controls, KMC Controls, Carel, Loxone, GE HealthCare, "GE Medical*", Philips Medical, Philips Healthcare, Draeger, FANUC, ABB, KUKA]
+  unless:
+    vendor: APC by Schneider Electric # it makes UPSs
   yes:
     - vendor: WAGO Kontakttechnik GmbH & Co. KG
+  no:
+    - vendor: APC by Schneider Electric
 - id: industry-protocol
   type: specialized
   strength: likely

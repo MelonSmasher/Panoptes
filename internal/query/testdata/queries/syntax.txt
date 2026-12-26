@@ -54,6 +54,13 @@ ssh)
 ssh () telnet
 -(ssh telnet)
 -()
+
+# A minus before parentheses is about the whole device.
+-(ssh)
+-(tag:a)
+-(tag:a port:22)
+-(-port:22)
+-(port:22
 ((((((((((((((((ssh))))))))))))))))
 (((((((((((((((((ssh)))))))))))))))))
 

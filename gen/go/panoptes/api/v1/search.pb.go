@@ -797,8 +797,11 @@ type ParsedQuery struct {
 	// The ways a device can match. Any one of them is enough.
 	Alternatives []*Alternative `protobuf:"bytes,2,rep,name=alternatives,proto3" json:"alternatives,omitempty"`
 	// Errors keep the query from running. Warnings don't.
-	Errors        []*Issue `protobuf:"bytes,3,rep,name=errors,proto3" json:"errors,omitempty"`
-	Warnings      []*Issue `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Errors   []*Issue `protobuf:"bytes,3,rep,name=errors,proto3" json:"errors,omitempty"`
+	Warnings []*Issue `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// What to add filters to, to find less with them. It finds the same as the query itself, but goes on leaving out the same: a
+	// "-product:nginx" is only about the service that filters after it describe, and "-(product:nginx)" is about the whole device.
+	ToNarrow      string `protobuf:"bytes,5,opt,name=to_narrow,json=toNarrow,proto3" json:"to_narrow,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -859,6 +862,13 @@ func (x *ParsedQuery) GetWarnings() []*Issue {
 		return x.Warnings
 	}
 	return nil
+}
+
+func (x *ParsedQuery) GetToNarrow() string {
+	if x != nil {
+		return x.ToNarrow
+	}
+	return ""
 }
 
 type Issue struct {
@@ -3687,14 +3697,15 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\fParseRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\"C\n" +
 	"\rParseResponse\x122\n" +
-	"\x05query\x18\x01 \x01(\v2\x1c.panoptes.api.v1.ParsedQueryR\x05query\"\xd3\x01\n" +
+	"\x05query\x18\x01 \x01(\v2\x1c.panoptes.api.v1.ParsedQueryR\x05query\"\xf0\x01\n" +
 	"\vParsedQuery\x12\x1e\n" +
 	"\n" +
 	"normalized\x18\x01 \x01(\tR\n" +
 	"normalized\x12@\n" +
 	"\falternatives\x18\x02 \x03(\v2\x1c.panoptes.api.v1.AlternativeR\falternatives\x12.\n" +
 	"\x06errors\x18\x03 \x03(\v2\x16.panoptes.api.v1.IssueR\x06errors\x122\n" +
-	"\bwarnings\x18\x04 \x03(\v2\x16.panoptes.api.v1.IssueR\bwarnings\"{\n" +
+	"\bwarnings\x18\x04 \x03(\v2\x16.panoptes.api.v1.IssueR\bwarnings\x12\x1b\n" +
+	"\tto_narrow\x18\x05 \x01(\tR\btoNarrow\"{\n" +
 	"\x05Issue\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x12\n" +

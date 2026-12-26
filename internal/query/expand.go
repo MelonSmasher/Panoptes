@@ -24,7 +24,7 @@ func (n *node) alternatives() int {
 // many alternatives.
 func (n *node) instances() int {
 	if n.op == leaf {
-		return 1
+		return 1 + len(n.term.With)
 	}
 	total, all := 0, n.alternatives()
 	for _, k := range n.kids {
@@ -115,7 +115,7 @@ func addAlways(tree *node, f *Field) *node {
 	if unset == nil {
 		return tree
 	}
-	needs, rest := unset.split(func(t Term) bool { return t.Field.Group.isIn(f.Group) })
+	needs, rest := unset.split(func(t Term) bool { return t.any(func(o *Field) bool { return o.Group.isIn(f.Group) }) })
 	if needs == nil {
 		return tree
 	}

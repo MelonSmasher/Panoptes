@@ -336,7 +336,6 @@ func TestIntegrationPeopleWait(t *testing.T) {
 	l := newLogin(t)
 	f := newFixture(t, withLogin(t, l))
 	f.owned()
-	users := f.as("second").users()
 	come := func(subject, name string) string {
 		f.clock.advance(time.Minute)
 		b := f.browser()
@@ -354,7 +353,7 @@ func TestIntegrationPeopleWait(t *testing.T) {
 	if end := come("sub-3", "x"); end != "/sign-in?result=waiting" {
 		t.Errorf("one who's waiting already ends at %s", end)
 	}
-	users = f.as("second").users() // it has taken an hour
+	users := f.as("second").users() // it has taken an hour
 	waiting := call(t, users.ListUsers, &apiv1.ListUsersRequest{}).GetWaiting()
 	if len(waiting) != maxPeople || waiting[0].GetIdentity().GetSubject() != "sub-3" || waiting[1].GetUsername() != "acme-member-2" {
 		t.Fatalf("%d are waiting, the first %v", len(waiting), waiting[0])

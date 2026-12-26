@@ -9,6 +9,9 @@
 # That's for names that nothing else has: "openssh!", but not "http server", which other programs are
 # called too, and not a word such as "squid". A name of nothing but general words can't have one.
 #
+# A "#" is any number. That's for names that change with every update, and it says at the product what
+# the number is. A name can have one of them, and all the rest of it has to be the same.
+#
 # Only products that Panoptes can find are of any use here. A name belongs in here if it can't mean
 # anything else: not another edition with versions of its own, and not a plugin, a client or an
 # operator for the product. Most of these come from CVEs for which the NVD has named the same product.
@@ -61,6 +64,17 @@ amazon:opensearch = opensearch | opensearch project ; opensearch
 pingcap:tidb = pingcap ; tidb! | pingcap tidb
 linuxfoundation:vitess = vitessio ; vitess!
 microsoft:sql_server = microsoft ; sql server
+# Microsoft names the year, and then the line: "GDR" only gets repairs of vulnerabilities, and "CU28" is the
+# newest cumulative update, whose number is the "#". A new year needs its first build in vendor.go, too.
+# Those with a service pack stay out. They're said to begin with the year, and only mean what has the service pack.
+microsoft:sql_server = microsoft ; microsoft sql server 2017 gdr | microsoft sql server 2017 for x64 based systems gdr
+microsoft:sql_server = microsoft ; microsoft sql server 2017 cu# | microsoft sql server 2017 cu # | microsoft sql server 2017 for x64 based systems cu# | microsoft sql server 2017 for x64 based systems cu #
+microsoft:sql_server = microsoft ; microsoft sql server 2019 gdr | microsoft sql server 2019 for x64 based systems gdr
+microsoft:sql_server = microsoft ; microsoft sql server 2019 cu# | microsoft sql server 2019 cu # | microsoft sql server 2019 for x64 based systems cu# | microsoft sql server 2019 for x64 based systems cu #
+microsoft:sql_server = microsoft ; microsoft sql server 2022 gdr | microsoft sql server 2022 for x64 based systems gdr
+microsoft:sql_server = microsoft ; microsoft sql server 2022 cu# | microsoft sql server 2022 cu # | microsoft sql server 2022 for x64 based systems cu# | microsoft sql server 2022 for x64 based systems cu #
+microsoft:sql_server = microsoft ; microsoft sql server 2025 gdr | microsoft sql server 2025 for x64 based systems gdr
+microsoft:sql_server = microsoft ; microsoft sql server 2025 cu# | microsoft sql server 2025 cu # | microsoft sql server 2025 for x64 based systems cu# | microsoft sql server 2025 for x64 based systems cu #
 eclipse:mosquitto = eclipse foundation | the eclipse foundation | eclipse ; mosquitto | eclipse mosquitto
 
 # Remote access, files, mail and names

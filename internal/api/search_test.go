@@ -196,6 +196,7 @@ func TestParsed(t *testing.T) {
 	got := parsed(s.parse(`"🦀 ssh" port:22 -net:192.0.2.0/24 vendor:acme`))
 	want := &apiv1.ParsedQuery{
 		Normalized: got.GetNormalized(),
+		ToNarrow:   `"🦀 ssh" port:22 -(net:192.0.2.0/24) vendor:acme`,
 		// The word is what it's called, or what the service on port 22 says.
 		Alternatives: []*apiv1.Alternative{{
 			Device:  []*apiv1.Term{{Text: `"🦀 ssh"`, Called: true}, {Text: "vendor:acme", Filter: "vendor"}, {Text: "last_seen:<30d", Filter: "last_seen", Implied: true}},

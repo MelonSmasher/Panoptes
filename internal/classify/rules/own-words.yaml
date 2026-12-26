@@ -184,3 +184,67 @@
     - {vendor: Intel Corporate, services: [{port: 5900, protocol: vnc, data: RFB 003.008}]}
   no:
     - {vendor: Espressif Inc., services: [{port: 5900, protocol: vnc, data: RFB 003.008}]}
+- id: print-controller-over-ftp
+  strength: strong
+  why: EFI's controllers for large printers greet like this. Their boards are from other makers.
+  if:
+    service: {protocol: ftp, text: EFI FTP Print server}
+  says: {maker: EFI}
+  yes:
+    - services: [{port: 21, protocol: ftp, data: 220 EFI FTP Print server ready.}]
+# What it tells the switch that it's plugged into, in the description that LLDP has for everybody.
+- id: polycom-telephone-by-lldp
+  strength: certain
+  why: Polycom's telephones say their line, their part number and their software, one after the other.
+  if:
+    lldp: {description: "Polycom;{_:*};{_:*};SIP/{firmware:*}/"}
+  says: {maker: Polycom, firmware: $firmware}
+  yes:
+    - lldp: {description: "Polycom;SoundPointIP-SPIP_999;2345-99999-001,1;SIP/9.8.7.6543/05-Jan-28 10:00;UP/9.8.7.0654/05-Jan-28 10:00;", capabilities: [bridge, telephone]}
+  no:
+    - lldp: {description: "Polycom;SoundPointIP-SPIP_999;2345-99999-001,1;UP/9.8.7.0654/05-Jan-28 10:00;", capabilities: [telephone]}
+- id: polycom-model-by-lldp
+  strength: certain
+  why: As above. Over LLDP-MED, they say it in a field of its own.
+  if:
+    lldp: {description: "Polycom;{model:*};{_:*};"}
+  unless:
+    med: {model: "{_:*}"}
+  says: {maker: Polycom, model: $model}
+  yes:
+    - lldp: {description: "Polycom;SoundPointIP-SPIP_999;2345-99999-001,1;SIP/9.8.7.6543/05-Jan-28 10:00;", capabilities: [telephone]}
+  no:
+    - {med: {model: SoundPointIP-SPIP_999}, lldp: {description: "Polycom;SoundPointIP-SPIP_999;2345-99999-001,1;SIP/9.8.7.6543/05-Jan-28 10:00;"}}
+- id: adtran-by-lldp
+  strength: certain
+  why: Adtran's gateways and routers say their model, and then their version.
+  if:
+    lldp: {description: ["{model:Total Access *}, Version: {firmware:*}, Date:", "{model:NetVanta *}, Version: {firmware:*}, Date:"]}
+  says: {maker: Adtran, model: $model, firmware: $firmware}
+  yes:
+    - lldp: {description: "Total Access 999 (2nd Gen), Version: R99.8.7.E, Date: Wed Jan 05 10:00:00 2028", capabilities: [telephone]}
+    - lldp: {description: "NetVanta 9999, Version: R99.8.7.HA.E, Date: Fri Jan 05 10:00:00 CST 2028", capabilities: [router, telephone]}
+- id: axis-camera-by-lldp
+  strength: certain
+  why: Axis' cameras say their model, what kind of camera they are, and their firmware.
+  if:
+    lldp: {description: "AXIS {model:*} {_:*} Camera {firmware:*}"}
+  says: {maker: Axis, model: $model, firmware: $firmware}
+  yes:
+    - lldp: {description: AXIS X9999-LV Dome Camera 99.8.765, capabilities: [station_only]}
+- id: dell-controller-by-lldp
+  strength: certain
+  why: Dell's controllers say their name and their firmware.
+  if:
+    lldp: {description: "Integrated Dell Remote Access Controller {firmware:*}"}
+  says: {maker: Dell, firmware: $firmware}
+  yes:
+    - lldp: {description: Integrated Dell Remote Access Controller 9.8.7.6}
+- id: dell-storage-by-lldp
+  strength: certain
+  why: Dell's storage says its line. Its network cards have the addresses of companies that Dell has bought, or that build for it.
+  if:
+    lldp: {description: [Dell EMC PowerStore, Dell PowerStore]}
+  says: {maker: Dell, model: PowerStore}
+  yes:
+    - lldp: {description: Dell EMC PowerStore}

@@ -53,6 +53,10 @@ type Term struct {
 	Negated bool
 	Values  []Value
 	Bounds  []Bound
+	// Apart is set on a term that was excluded in parentheses, as in "-(port:22)". It's about the whole device then, and not
+	// about a service that the query describes. With are the other terms in there: the device has nothing that's all of them.
+	Apart bool
+	With  []Term
 	// Default is set on a term the user didn't write, but gets unless they ask otherwise.
 	Default bool
 	// Span is where the term was written. Comparisons that were merged keep the first's.
@@ -63,12 +67,19 @@ type Term struct {
 
 // is reports whether two terms ask for the same thing, wherever they were written.
 func (t Term) is(o Term) bool {
-	return t.Field == o.Field && t.Negated == o.Negated &&
+	return t.Field == o.Field && t.Negated == o.Negated && t.Apart == o.Apart && slices.EqualFunc(t.With, o.With, Term.is) &&
 		slices.Equal(t.Values, o.Values) && slices.Equal(t.Bounds, o.Bounds)
 }
 
 // String writes the term the way a query would, so that parsing it gives it back.
 func (t Term) String() string {
+	if t.Negated && t.Apart {
+		parts := []string{t.affirmed().String()}
+		for _, w := range t.With {
+			parts = append(parts, w.String())
+		}
+		return "-(" + strings.Join(parts, " ") + ")"
+	}
 	var b strings.Builder
 	if t.Negated {
 		b.WriteByte('-')

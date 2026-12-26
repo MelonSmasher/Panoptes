@@ -85,9 +85,14 @@ func (n *node) joinKids(sep string) string {
 
 // depth is how deeply the parentheses in String's output nest.
 func (n *node) depth() int {
+	if n.op == leaf && n.term.Apart {
+		return 1
+	}
 	d := 0
 	for _, k := range n.kids {
-		if k.op != leaf {
+		if k.op == leaf {
+			d = max(d, k.depth())
+		} else {
 			d = max(d, 1+k.depth())
 		}
 	}
@@ -241,8 +246,7 @@ func (p *parser) one(depth int) *node {
 				"A term can only be excluded once")
 			return nil
 		case r == '(':
-			p.fail(CodeNegatedGroup, start, p.pos+1, "put a minus on each term inside instead",
-				"A group in parentheses can't be excluded")
+			return p.apart(start, p.group(start, depth+1))
 		}
 	}
 	if p.peek() == '(' {

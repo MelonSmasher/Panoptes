@@ -39,6 +39,30 @@ func TestMeaning(t *testing.T) {
 		"-port:22 -product:openssh": {"no service[port:22] no service[product:openssh]"},
 		"-port:22,23":               {"no service[port:22,23]"},
 
+		// In parentheses, it's about the whole device, whatever else the query says.
+		"-(product:nginx)":                       {"no service[product:nginx]"},
+		"-(product:nginx) port:80":               {"service[port:80] no service[product:nginx]"},
+		"port:80 -(product:nginx)":               {"service[port:80] no service[product:nginx]"},
+		"port:80 -(product:nginx) protocol:http": {"service[port:80 protocol:http] no service[product:nginx]"},
+		"port:80 -product:nginx":                 {"service[port:80 -product:nginx]"},
+		"-(port:22,23) port:22":                  {"service[port:22] no service[port:22,23]"},
+		"-(vuln.kev:true) port:22":               {"service[port:22] no service[vulnerability[vuln.kev:true vuln.suppressed:false*]]"},
+		"-(tag:a) port:80":                       {"device[-tag:a] service[port:80]"},
+		"-(vlan:3) switch:core-1":                {"location[switch:core-1] no location[vlan:3]"},
+		// Nothing may be all that's in there. One thing can be each of it.
+		"-(product:nginx port:443) port:80":      {"service[port:80] no service[product:nginx port:443]"},
+		"-(port:443 -product:nginx)":             {"no service[port:443 -product:nginx]"},
+		"-(-product:nginx port:443)":             {"no service[port:443 -product:nginx]"},
+		"-(product:nginx vuln.kev:true) port:80": {"service[port:80] no service[product:nginx vulnerability[vuln.kev:true vuln.suppressed:false*]]"},
+		"-(port:80 OR product:nginx) port:443":   {"service[port:443] no service[port:80] no service[product:nginx]"},
+		"-(product:nginx (port:80 OR port:443))": {"no service[product:nginx port:80] no service[product:nginx port:443]"},
+		// A word is what the device is called, and what its services say. Next to a filter, it's what that service says.
+		"-(ssh)":         {"device[-(ssh)]"},
+		"-(ssh) port:80": {"device[-(ssh)] service[port:80]"},
+		"-ssh port:80":   {"service[-ssh port:80]"},
+		"-(port:80 ssh)": {"no service[port:80 ssh]"},
+		"nas -(port:22)": {"device[nas] no service[port:22]"},
+
 		// OR binds tighter than a space, and multiplies out.
 		"port:443 product:nginx OR product:apache": {
 			"service[port:443 product:nginx]", "service[port:443 product:apache]"},

@@ -114,6 +114,9 @@ message ParsedQuery {
   // Errors keep the query from running. Warnings don't.
   repeated Issue errors = 3;
   repeated Issue warnings = 4;
+  // What to add filters to, to find less with them. It finds the same as the query itself, but goes on leaving out the same: a
+  // "-product:nginx" is only about the service that filters after it describe, and "-(product:nginx)" is about the whole device.
+  string to_narrow = 5;
 }
 
 message Issue {

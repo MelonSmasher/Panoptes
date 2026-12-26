@@ -172,11 +172,29 @@
   error 4-6 syntax: There's nothing inside these parentheses
 
 > -(ssh telnet)
-  error 0-2 negated_group: A group in parentheses can't be excluded (put a minus on each term inside instead)
+  error 2-12 negated_group: A minus before parentheses excludes one thing, such as a service, and these filters aren't about the same one (give each of them a minus and parentheses of its own)
 
 > -()
-  error 0-2 negated_group: A group in parentheses can't be excluded (put a minus on each term inside instead)
   error 0-3 syntax: There's nothing inside these parentheses
+
+# A minus before parentheses is about the whole device.
+
+> -(ssh)
+  = -(ssh)
+  device[-(ssh)]
+
+> -(tag:a)
+  = -tag:a
+  device[-tag:a]
+
+> -(tag:a port:22)
+  error 2-15 negated_group: A minus before parentheses excludes one thing, such as a service, and these filters aren't about the same one (give each of them a minus and parentheses of its own)
+
+> -(-port:22)
+  error 2-10 negated_group: A minus before the parentheses and another one inside cancel each other out (leave out both of them)
+
+> -(port:22
+  error 0-2 syntax: This parenthesis is never closed
 
 > ((((((((((((((((ssh))))))))))))))))
   = ssh

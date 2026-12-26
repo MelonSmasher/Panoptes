@@ -33,6 +33,15 @@
     service: {text: [Unraid, TrueNAS, Synology, QNAP, OpenMediaVault]}
   yes:
     - services: [{port: 80, data: Unraid webGui}]
+- id: storage-neighbor
+  type: storage-misc
+  strength: certain
+  over: [switch]
+  why: Dell's storage introduces itself like this to the switch that it's plugged into.
+  if:
+    lldp: {description: [Dell EMC PowerStore, Dell PowerStore]}
+  yes:
+    - lldp: {description: Dell EMC PowerStore}
 - id: nas-announced
   type: storage-misc
   strength: strong

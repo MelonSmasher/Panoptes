@@ -15,6 +15,10 @@ export interface SampleTerm {
   /** All of these have to hold. */
   bounds: { op: Op; value: string }[];
   implied: boolean;
+  /** Set if it was excluded in parentheses. It's about the whole device then. */
+  apart?: boolean;
+  /** What else is in there. The device has nothing that's all of it. */
+  with?: SampleTerm[];
 }
 
 export interface SampleObject {
@@ -89,6 +93,7 @@ class Reader {
   private at = 0;
   /** How many there were so far, with or without mistakes. */
   private terms = 0;
+  private spans = new Map<SampleTerm, [number, number]>();
   /** Set once it's no use to go on. */
   private stopped = false;
 
@@ -177,15 +182,47 @@ class Reader {
         return nothing;
       }
       const empty = this.next(/\s*\)/y);
-      if (negated) this.fail("negated_group", start, open + 1, "A group in parentheses can't be excluded", "put a minus on each term inside instead");
       const terms = this.terms;
       const inside = empty ? nothing : this.all(depth + 1);
       if (this.take(/\s*\)/y)) {
         if (this.terms === terms) this.fail("syntax", start, this.at, "There's nothing inside these parentheses");
-      } else if (!this.stopped) this.fail("syntax", open, open + 1, "This parenthesis is never closed");
-      return inside;
+      } else if (!this.stopped) this.fail("syntax", start, open + 1, "This parenthesis is never closed");
+      return negated ? this.without(start, inside) : inside;
     }
-    return this.term(start, negated) ?? nothing;
+    const one = this.term(start, negated);
+    if (one) this.spans.set(one, [start, this.at]);
+    return one ?? nothing;
+  }
+
+  /** Excludes what's in parentheses. Of several alternatives, none may be there. */
+  private without(start: number, inside: Node): Node {
+    const nothing: Node = { op: "and", kids: [] };
+    if (this.errors.length > 0) return nothing;
+    const none: SampleTerm[] = [];
+    for (const all of expand(inside)) {
+      const group = (message: string, hint: string) => {
+        const spans = all.flatMap((t) => this.spans.get(t) ?? []);
+        this.fail("negated_group", Math.min(...spans), Math.max(...spans), message, hint);
+      };
+      if (all.length === 1 && !all[0]!.negated) {
+        none.push({ ...all[0]!, negated: true, apart: all[0]!.filter === freeText || all[0]!.filter.subject !== "device" });
+        continue;
+      }
+      if (all.length === 1) {
+        group("A minus before the parentheses and another one inside cancel each other out", "leave out both of them");
+        return nothing;
+      }
+      const terms = all.map((t) => (t.filter === freeText ? { ...t, filter: says } : t));
+      const { device, present, absent } = assign(terms);
+      if (device.length > 0 || present.length !== 1 || absent.length > 0 || terms.some((t) => t.apart) || terms.every((t) => t.filter === says)) {
+        group("A minus before parentheses excludes one thing, such as a service, and these filters aren't about the same one", "give each of them a minus and parentheses of its own");
+        return nothing;
+      }
+      const first = terms.find((t) => !t.negated && t.filter !== says) ?? terms.find((t) => !t.negated)!;
+      none.push({ ...first, negated: true, apart: true, with: terms.filter((t) => t !== first) });
+    }
+    for (const term of none) this.spans.set(term, [start, this.at]);
+    return join("and", none);
   }
 
   private term(start: number, negated: boolean): SampleTerm | undefined {
@@ -397,11 +434,11 @@ function expand(node: Node): SampleTerm[][] {
  * are two alternatives. One that's excluded there is only about the service.
  */
 function readWords(terms: SampleTerm[]): SampleTerm[][] {
-  if (!terms.some((t) => !t.implied && /^(service|vulnerability)$/.test(t.filter.subject))) return [terms];
+  if (!terms.some((t) => !t.implied && !t.apart && /^(service|vulnerability)$/.test(t.filter.subject))) return [terms];
   return terms.reduce<SampleTerm[][]>(
     (ways, term) => {
       const as = (filter: SampleFilter) => ways.map((before) => [...before, { ...term, filter }]);
-      if (term.filter !== freeText) return as(term.filter);
+      if (term.filter !== freeText || term.apart) return as(term.filter);
       return term.negated ? as(says) : [...as(called), ...as(says)];
     },
     [[]],
@@ -416,6 +453,7 @@ function write(node: Node): string {
 }
 
 export function writeTerm(term: SampleTerm): string {
+  if (term.apart && term.negated) return `-(${[{ ...term, negated: false }, ...(term.with ?? [])].map(writeTerm).join(" ")})`;
   const quote = (v: string) => `"${v.replace(/[\\"]/g, "\\$&")}"`;
   const plain = (v: string) => {
     if (/^(part|plain)$/.test(term.filter.type) || term.filter === says) return v.startsWith('"') ? quote(v.slice(1)) : v;
@@ -455,7 +493,12 @@ export const findsVisitors = ({ device, present }: SampleAlternative): boolean =
 /** Works out which address, service or vulnerability each term is about, reading from left to right. */
 function assign(terms: SampleTerm[]): SampleAlternative {
   const device = draft();
+  const apart: SampleObject[] = [];
   for (const term of terms) {
+    if (term.apart && term.filter.subject !== "device") {
+      apart.push(...assign([{ ...term, negated: false, apart: false, with: undefined }, ...(term.with ?? [])]).present);
+      continue;
+    }
     const { subject, single } = term.filter;
     if (subject === "device") {
       add(device, term);
@@ -467,7 +510,8 @@ function assign(terms: SampleTerm[]): SampleAlternative {
     if (single && !term.negated && term.values.length > 0 && one.terms.some((t) => t.filter === term.filter && !t.negated && t.values.length > 0)) one = open(holder, subject);
     add(one, term);
   }
-  return { device: device.terms, ...settle(device) };
+  const { present, absent } = settle(device);
+  return { device: device.terms, present, absent: [...absent, ...apart] };
 }
 
 const above = ({ op }: SampleTerm["bounds"][number]) => op.startsWith(">");

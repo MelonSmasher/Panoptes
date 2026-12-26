@@ -27,6 +27,15 @@
     service: {title: [BMC, IPMI]}
   yes:
     - services: [{port: 443, title: BMC Web UI}]
+- id: bmc-neighbor
+  type: remote management
+  strength: certain
+  over: [printer, switch]
+  why: Dell's controllers introduce themselves like this to the switch that they're plugged into.
+  if:
+    lldp: {description: Integrated Dell Remote Access Controller}
+  yes:
+    - lldp: {description: Integrated Dell Remote Access Controller 9.8.7.6, capabilities: [station_only]}
 - id: bmc-web-server
   type: remote management
   strength: certain

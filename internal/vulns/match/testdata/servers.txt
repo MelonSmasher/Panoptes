@@ -105,7 +105,7 @@ memcached: "Memcached" "1.6.47" on "" ["cpe:2.3:a:memcached:memcached:1.6.47:*:*
 mongo: "MongoDB" "7.0.50" on "" ["cpe:2.3:a:mongodb:mongodb:7.0.50:*:*:*:*:*:*:*"]
   next to SSH from alma: likely, alpine: likely, debian: likely, ubuntu: likely
 mssql: "Microsoft SQL Server" "16.0.4305" on "" ["cpe:2.3:a:microsoft:sql_server:16.0.4305:*:*:*:*:*:*:*"]
-  CVE-2026-124245 likely, says nvd
+  CVE-2026-124245 likely, says both
   CVE-2026-67640 likely, says nvd
   next to SSH from alma: likely, alpine: likely, debian: likely, ubuntu: likely
 mysql: "MySQL" "8.4.13" on "" ["cpe:2.3:a:oracle:mysql:8.4.13:*:*:*:*:*:*:*"]

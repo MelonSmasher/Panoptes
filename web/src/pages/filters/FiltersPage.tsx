@@ -44,6 +44,7 @@ export const rules: { query: string; means: string }[] = [
   { query: "port:22 port:3389", means: "Both ports, on two services of the same device" },
   { query: "port:>1024,<6000", means: "Anything between the two" },
   { query: "vendor:apple -port:62078", means: "Devices with that vendor and nothing on that port" },
+  { query: "-(product:nginx) port:80", means: "Something on port 80, and no nginx anywhere on the device. Without the parentheses, it's only what's on port 80 that isn't nginx." },
   { query: "site:office tag:printer OR tag:scanner", means: "Either tag, at that site. OR goes before the spaces around it." },
   { query: "first_seen:<7d", means: "First seen in the last seven days. Dates work too, as in >2026-01-31." },
   { query: 'mdns.name:"front desk"', means: "Quotes keep words with spaces or commas in them together" },

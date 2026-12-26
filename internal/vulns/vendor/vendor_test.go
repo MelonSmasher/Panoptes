@@ -227,10 +227,95 @@ func TestNames(t *testing.T) {
 	}
 	for _, bad := range []string{"f5:nginx", "f5:nginx = f5", "nginx = f5 ; nginx", "a:b = c ; d\na:e = c ; d", "a:b = c ; -",
 		"apache:http_server = n/a ; http server", "a:b = c | unknown ; d", "a:b = c |  ; d", // that's nobody
+		"a:b = c ; #", "a:b = c ; d # e#", "a:b = c# ; d", // that's any number of names
 		"apache:http_server = apache ; http server!", "roundcube:webmail = roundcube ; webmail!", "a:b = c ; Open Source CMS!", // that's anything
 	} {
 		if _, err := parse(bad); err == nil {
 			t.Errorf("%q is a list of names", bad)
+		}
+	}
+}
+
+// Microsoft's names for SQL Server have the number of the newest update in them, which changes each month.
+func TestNumbersInNames(t *testing.T) {
+	t.Parallel()
+	for product, want := range map[string]bool{
+		"Microsoft SQL Server 2022 (GDR)":                                    true,
+		"Microsoft SQL Server 2025 for x64-based Systems (GDR)":              true,
+		"Microsoft SQL Server 2022 for x64-based Systems (CU28)":             true,
+		"Microsoft SQL Server 2022 for x64-based Systems (CU 130)":           true,
+		"Microsoft SQL Server 2019 (CU 32)":                                  true,
+		"Microsoft SQL Server 2017 (CU31)":                                   true,
+		"SQL Server":                                                         true,
+		"Microsoft SQL Server 2022 for x64-based Systems (CU)":               false,
+		"Microsoft SQL Server 2022 for x64-based Systems (CU#)":              false,
+		"Microsoft SQL Server 2022 for x86-based Systems (CU28)":             false,
+		"Microsoft SQL Server 2022 for x64-based Systems (CU28) and later":   false,
+		"Microsoft SQL Server 2022 Integration Services (CU28)":              false,
+		"Microsoft SQL Server 2023 (CU28)":                                   false,
+		"Microsoft SQL Server 28 (CU28)":                                     false,
+		"Microsoft SQL Server 2016 Service Pack 3 (GDR)":                     false,
+		"Microsoft SQL Server 2022 (CU28)" + strings.Repeat(" ", 50):         true,
+		"Microsoft SQL Server 2022 (CU28)" + strings.Repeat(" 1", 1_000_000): false,
+		"Azure Arc SQL Server Extension":                                     false,
+		"Microsoft SQL Server Management Studio 22":                          false,
+	} {
+		p, ok := Product("Microsoft", product)
+		if ok != want || ok && p != sqlServer {
+			t.Errorf("%.80q is %v %t, want %t", product, p, ok, want)
+		}
+		if _, ok := Product("Somebody else", product); ok {
+			t.Errorf("%.80q counts, whoever says it", product)
+		}
+	}
+	// Whoever adds a year has to say where its updates begin.
+	for from, to := range names {
+		if to != sqlServer || !strings.Contains(from.product, " cu") {
+			continue
+		}
+		year := cpe.Name{Vendor: to.Vendor, Product: to.Name + "_" + strings.Fields(from.product)[3]}
+		start, _, ok := year.Year()
+		if first := firstCU[start]; !ok || !strings.HasPrefix(first, start+".") {
+			t.Errorf("%q has no first build: %q, %q", from.product, start, first)
+		}
+	}
+}
+
+// SQL Server has two lines, with repairs of their own. A build of the one that only gets repairs of
+// vulnerabilities has a lower number than any of the other, and can still have all of them.
+func TestLinesOfSQLServer(t *testing.T) {
+	t.Parallel()
+	const gdr = `{"vendor":"Microsoft","product":"Microsoft SQL Server 2022 (GDR)","platforms":["x64-based Systems"],
+		"versions":[{"version":"16.0.0","lessThan":"16.0.1230.4","versionType":"custom","status":"affected"}]}`
+	cu := func(from string) string {
+		return `{"vendor":"Microsoft","product":"Microsoft SQL Server 2022 for x64-based Systems (CU28)","platforms":["x64-based Systems"],
+			"versions":[{"version":"` + from + `","lessThan":"16.0.4335.5","versionType":"custom","status":"affected"}]}`
+	}
+	const both = "15.0.2000:no 16.0.1050:likely 16.0.1229:likely 16.0.1230:no 16.0.4002:no 16.0.4003:likely 16.0.4300:likely 16.0.4335:no 17.0.1000:no"
+	for name, tt := range map[string]struct{ statements, versions string }{
+		"each from where it begins": {gdr + "," + cu("16.0.4003.1"), both},
+		"both from the year":        {gdr + "," + cu("16.0.0.0"), both},
+		"the other way around":      {cu("16.0.0") + "," + gdr, both},
+		"from nothing":              {cu("0"), "16.0.1230:no 16.0.4300:likely 16.0.4335:no"},
+		"from a later update":       {cu("16.0.4260.1"), "16.0.4003:no 16.0.4300:likely 16.0.4335:no"},
+		"it ends before it begins":  {strings.Replace(cu("16.0.0"), "4335.5", "1230.4", 1), "16.0.1050:no 16.0.4003:no"},
+		"on others' processors":     {strings.ReplaceAll(gdr, "x64-based Systems", "Itanium-based Systems"), "16.0.1050:possible"},
+	} {
+		var s []Statement
+		if err := json.Unmarshal([]byte("["+tt.statements+"]"), &s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var got []string
+		for one := range strings.FieldsSeq(tt.versions) {
+			version, _, _ := strings.Cut(one, ":")
+			says := "no"
+			if m, ok := match.New(match.Service{CPEs: []string{"cpe:2.3:a:microsoft:sql_server:" + version + ":*:*:*:*:*:*:*"}}).Weigh(nil, Read(s)); ok {
+				says = string(m.Confidence)
+			}
+			got = append(got, version+":"+says)
+		}
+		if got := strings.Join(got, " "); got != tt.versions {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, tt.versions)
 		}
 	}
 }

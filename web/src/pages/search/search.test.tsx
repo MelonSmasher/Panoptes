@@ -205,6 +205,19 @@ describe("results", () => {
     expect(within(facets).queryByRole("link", { name: /^Warehouse/ })).toBeNull();
   });
 
+  test("what a search leaves out stays left out after a click", async () => {
+    const sample = createSampleApi();
+    const search: SearchApi["search"] = async (...request) => {
+      const found = await sample.search(...request);
+      return { ...found, parsed: { ...found.parsed, toNarrow: "-(product:nginx)" } };
+    };
+    renderSearch("/?q=-product%3Anginx", { search });
+    const facets = await screen.findByRole("complementary", { name: "Narrow the search" });
+    const [first] = within(facets).getAllByRole("link");
+    expect(new URL(first!.getAttribute("href")!, "http://x").searchParams.get("q")).toMatch(/^-\(product:nginx\) \S+:/);
+    expect(screen.getByRole("link", { name: "Images" }).getAttribute("href")).toBe("/images?q=-%28product%3Anginx%29");
+  });
+
   test("a facet shows five values, and the rest when asked", async () => {
     const user = userEvent.setup();
     renderSearch(resultsFor(""));

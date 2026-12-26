@@ -129,6 +129,9 @@ func (s searchService) Parse(ctx context.Context, req *connect.Request[apiv1.Par
 
 func parsed(q *query.Query) *apiv1.ParsedQuery {
 	p := &apiv1.ParsedQuery{Normalized: q.Normalized, Errors: issues(q.Text, q.Errors), Warnings: issues(q.Text, q.Warnings)}
+	if q.Err() == nil {
+		p.ToNarrow = q.ToNarrow()
+	}
 	for _, a := range q.Alternatives {
 		p.Alternatives = append(p.Alternatives, &apiv1.Alternative{
 			Device: terms(q, a.Device), Present: objects(q, a.Present), Absent: objects(q, a.Absent),
