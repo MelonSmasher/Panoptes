@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -29,6 +30,9 @@ const (
 	// tryQuiet is how soon to try the new login again if nothing of it was sent, because the device is off or can't be
 	// reached.
 	tryQuiet = 10 * time.Minute
+	// refusedFor is how long after a wait it still counts that a device has refused its login. Nobody waits longer than
+	// lastRetryRefused, so after that, it isn't read any more.
+	refusedFor = 24 * time.Hour
 )
 
 // Change is a new login for a device that takes the place of its credentials.
@@ -89,6 +93,7 @@ type ledger struct {
 	mu      sync.Mutex
 	path    string // empty: it's only in memory
 	devices map[string]*entry
+	version uint64            // of the config that's in force
 	put     func(devices any) // replaces the file
 }
 
@@ -105,10 +110,37 @@ type entry struct {
 	Next    time.Time `json:"next,omitzero"`
 	Code    int32     `json:"code,omitempty"`
 	Problem string    `json:"problem,omitempty"`
+	// Refused is set while a device that has refused its login is left alone, whether that's being changed or not.
+	Refused *refusedLogin `json:"refused,omitempty"`
+	// Sees is what the login shows that worked before this change.
+	Sees portView `json:"sees,omitempty"`
 
 	// stored is whether this device has had the file written with messages that left with either login. Another one can have done
 	// that as well while this one waited for an answer. After a restart, that counts as one more, and never as one less.
 	stored struct{ old, new bool }
+}
+
+// portView is whether a login shows the interfaces of a device.
+type portView int
+
+const (
+	portsUnknown portView = iota // nobody has read them completely yet
+	noPorts
+	showsPorts
+)
+
+// refusedLogin is why a device is left alone after it has refused its login, and until when. An eye that starts again goes on with that, or
+// each start would be one more wrong try.
+type refusedLogin struct {
+	Since    time.Time `json:"since"`
+	Until    time.Time `json:"until"`
+	Failures int       `json:"failures"`
+	Code     int32     `json:"code"`
+	Problem  string    `json:"problem"`
+	// Config is the newest version of the config that has this login for sure. In a newer one, somebody can have corrected it.
+	Config uint64 `json:"config"`
+	// Sent is when the device got it in the last hour. If a change begins now, that counts there.
+	Sent []time.Time `json:"sent,omitempty"`
 }
 
 func (e *entry) sent(s side) *[]time.Time {
@@ -122,6 +154,9 @@ func (e *entry) sent(s side) *[]time.Time {
 func (e *entry) prune(now time.Time) {
 	if last := now.Add(countedFor); e.Next.After(last) {
 		e.Next = last
+	}
+	if r := e.Refused; r != nil && now.Sub(r.Until) >= refusedFor {
+		e.Refused = nil // it's gone, or nobody reads it any more
 	}
 	for _, list := range []*[]time.Time{&e.Old, &e.New} {
 		for i, t := range *list {
@@ -157,22 +192,35 @@ func openLedger(path string) *ledger {
 func (e *entry) inFile() { e.stored.old, e.stored.new = len(e.Old) > 0, len(e.New) > 0 }
 
 // only forgets every change but these, by device. What was sent in the last hour still counts: the device doesn't know that
-// somebody has changed their mind.
-func (l *ledger) only(changes map[string]string, now time.Time) {
+// somebody has changed their mind. same are the devices for which nothing is different in this version of the config.
+func (l *ledger) only(changes map[string]string, version uint64, same []string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	changed := false
+	l.version = version
+	for _, id := range same {
+		if e := l.devices[id]; e != nil && e.Refused != nil && e.Refused.Config != version {
+			e.Refused.Config, changed = version, true
+		}
+	}
 	for id, e := range l.devices {
 		if changes[id] != "" && e.Change == changes[id] {
 			continue
 		}
 		e.prune(now)
 		switch {
-		case changes[id] == "" && len(e.Old)+len(e.New) == 0:
+		case changes[id] == "" && len(e.Old)+len(e.New) == 0 && e.Refused == nil:
 			delete(l.devices, id)
 			changed = true
 		case e.Change != changes[id]:
-			*e = entry{Change: changes[id], Old: e.Old, New: e.New}
+			old := e.Old
+			if e.Refused != nil && changes[id] != "" {
+				old = slices.Concat(old, e.Refused.Sent)
+				slices.SortFunc(old, time.Time.Compare)
+				old = slices.CompactFunc(old, time.Time.Equal)
+			}
+			*e = entry{Change: changes[id], Old: old, New: e.New, Refused: e.Refused}
+			e.prune(now)
 			e.inFile()
 			changed = true
 		}
@@ -262,6 +310,86 @@ func (l *ledger) tried(device, change string, now, next time.Time, problem *enve
 	}
 	e.inFile()
 	l.save()
+}
+
+// refused notes that a device has refused its login, and is left alone for a while.
+func (l *ledger) refused(device string, r refusedLogin) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.devices[device]
+	if e == nil {
+		e = &entry{}
+		l.devices[device] = e
+	}
+	if r.Config = l.version; e.Refused != nil {
+		r.Sent = e.Refused.Sent // see oncemore
+	}
+	e.Refused = &r
+	e.inFile()
+	l.save()
+}
+
+// oncemore notes that a device that has refused its login gets it again now, as if it had refused it once more. Or an eye that stops
+// before the answer comes would have forgotten that try.
+func (l *ledger) oncemore(device string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.devices[device]
+	if e == nil || e.Refused == nil {
+		return
+	}
+	e.Refused.Sent = append(slices.DeleteFunc(e.Refused.Sent, func(t time.Time) bool { return now.Sub(t) >= countedFor }), now)
+	e.Refused.Failures++
+	e.Refused.Until, e.Refused.Config = now.Add(backOff(firstRetryRefused, lastRetryRefused, e.Refused.Failures)), l.version
+	l.save()
+}
+
+// accepted forgets that, once the device has been read.
+func (l *ledger) accepted(device string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e := l.devices[device]; e != nil && e.Refused != nil {
+		if e.Refused = nil; e.Change == "" && len(e.Old)+len(e.New) == 0 {
+			delete(l.devices, device)
+		}
+		l.save()
+	}
+}
+
+// refusal returns until when a device doesn't get its login again. If that's over, how often it has refused it still counts, so that
+// the next wait is a longer one. nil: it hasn't, or nobody knows whether it has the same login in the config that's in force.
+func (l *ledger) refusal(device string, now time.Time) *refusedLogin {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.devices[device]
+	if e == nil || e.Refused == nil || e.Refused.Config != l.version {
+		return nil
+	}
+	r := *e.Refused
+	if last := now.Add(lastRetryRefused); r.Until.After(last) {
+		r.Until = last // the clock was wrong
+	}
+	return &r
+}
+
+// saw notes what the login shows that worked before a change, and sees returns it.
+func (l *ledger) saw(device, change string, v portView) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e := l.devices[device]; e != nil && e.Change == change && !e.Worked && e.Sees != v {
+		e.Sees = v
+		e.inFile()
+		l.save()
+	}
+}
+
+func (l *ledger) sees(device, change string) portView {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e := l.devices[device]; e != nil && e.Change == change && !e.Worked {
+		return e.Sees
+	}
+	return portsUnknown
 }
 
 func (l *ledger) worked(device, change string) bool {
@@ -371,6 +499,17 @@ func (d *polled) renewed() Device {
 	return out
 }
 
+// stillSees is what's known of the device's interfaces, if it's read with the same login in the next config as until now.
+func (d *polled) stillSees(next *Device) portView {
+	is, _, err := d.inUse()
+	if err != nil || is.address() != next.address() || !reflect.DeepEqual(is.Credentials, next.Credentials) {
+		return portsUnknown
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sees
+}
+
 // watch has a session ask before each message that the device could count as a wrong login.
 func (d *polled) watch(s *session, which side, press bool) {
 	if which == 0 || which == oldLogin && s.device.Credentials.User == nil {
@@ -407,7 +546,13 @@ func (d *polled) tryNew(ctx context.Context, press bool) error {
 	if !d.changing() {
 		return nil
 	}
-	sent := false
+	d.mu.Lock()
+	old := d.sees // with the login that worked last
+	// That one doesn't work any more if the device refuses it. If it's only silent, a message can have been lost, so that takes an hour.
+	gone := d.failure != nil && (d.failure.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH || time.Since(d.since) >= countedFor)
+	d.mu.Unlock()
+	// soon is for a device that has taken the new login, and hasn't said whether it can read interfaces. Asking again is no wrong try.
+	sent, soon, sees := false, false, portsUnknown
 	err := func() error {
 		dev := d.renewed()
 		s, err := d.open(ctx, &dev, newLimits(dev.MaxRepetitions), newSentry(d.poller.opts.Guard))
@@ -415,16 +560,15 @@ func (d *polled) tryNew(ctx context.Context, press bool) error {
 			return err
 		}
 		defer s.close()
-		s.turn, s.tries = d.turn, 2
-		s.timeout *= 2 // there's only one message, and a reading waits as long for an answer the second time
+		s.turn, s.tries, s.sparing = d.turn, 2, true
 		d.watch(s, newLogin, press)
 		gate := s.wire.gate
 		s.wire.gate = func() error {
+			if s.trusted {
+				return nil
+			}
 			if sent {
-				if dev.Credentials.User == nil {
-					return errNoCommunity
-				}
-				return errNoAnswer // one is all it takes, and nobody knows what the device made of it
+				return errNoAnswer // it has turned the first one down because of its time, and this one says no more
 			}
 			err := gate()
 			sent = err == nil
@@ -432,19 +576,39 @@ func (d *polled) tryNew(ctx context.Context, press bool) error {
 		}
 		vars, err := s.get(ctx, sysUpTime)
 		switch {
+		case silent(err) && dev.Credentials.User == nil:
+			return errNoCommunity
+		case silent(err):
+			return errNoAnswer
 		case err != nil:
 			return err
 		case vars[0].value.missing():
 			return errSeesNothing
+		case old == noPorts || d.device.Change.OnlyNew || slices.Contains(d.device.Off, envelopev1.Method_METHOD_SNMP_INTERFACES):
+			return nil // there's nothing that the old one could do better
 		}
-		return nil
+		// Whoever makes a user can forget to let it read more than what the device is. Then the old one is still needed.
+		has, err := s.has(ctx, ifTable)
+		var f *failure
+		switch {
+		case err == nil && has:
+			sees = showsPorts
+		case err == nil, errors.As(err, &f) && f.code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH:
+			soon = old == portsUnknown
+			return errSeesLittle
+		case gone:
+			err = nil // or nobody would read the device any more
+		default:
+			soon = true
+		}
+		return err
 	}()
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
 	now, change := time.Now(), d.device.Change.ID
 	next := now.Add(countedFor) // whatever the device made of it, or said to it
-	if !sent {
+	if !sent || soon {
 		next = now.Add(tryQuiet)
 	}
 	d.mu.Lock()
@@ -460,7 +624,7 @@ func (d *polled) tryNew(ctx context.Context, press bool) error {
 		return err
 	}
 	d.poller.ledger.tried(d.device.ID, change, now, next, nil)
-	d.failures, d.failure, d.since, d.retry = 0, nil, time.Time{}, time.Time{}
+	d.failures, d.failure, d.since, d.retry, d.sees = 0, nil, time.Time{}, time.Time{}, sees
 	select {
 	case d.wake <- struct{}{}:
 	default: // it's about to look anyway
@@ -480,5 +644,9 @@ var (
 	errSeesNothing = &failure{
 		code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, wholeDevice: true,
 		msg: "the device knows the new login, and doesn't let it read anything",
+	}
+	errSeesLittle = &failure{
+		code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, wholeDevice: true,
+		msg: "the device knows the new login, and doesn't let it read its interfaces",
 	}
 )

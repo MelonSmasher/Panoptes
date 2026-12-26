@@ -16,6 +16,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
 	"github.com/melonsmasher/panoptes/internal/natsauth/permissions"
 	"github.com/melonsmasher/panoptes/internal/relay"
+	"github.com/melonsmasher/panoptes/internal/roles/startup/startuptest"
 )
 
 // listener hears heartbeats the way the api or the notifier does.
@@ -210,5 +211,18 @@ func TestListeningAfterAWhile(t *testing.T) {
 	}
 	if last := all[eyes-1]; last.Came != eyes*each || last.Read != eyes {
 		t.Errorf("the last one says that %d came and %d were read, want %d and %d", last.Came, last.Read, eyes*each, eyes)
+	}
+}
+
+// The bus comes up a moment later than whoever reads from it. What's wrong is only said once, and once more when it's time to warn about it.
+func TestNoBusIsNoWarningAtFirst(t *testing.T) {
+	t.Parallel()
+	nc := startuptest.NoBus(t)
+	if n := startuptest.QuietAtFirst(t, "can't hear the eyes; still trying", func(_ *testing.T, log *slog.Logger) func(context.Context) {
+		return func(ctx context.Context) {
+			bus.Listen(ctx, nc, permissions.API, time.Second, log, func(bus.Heard) {}, nil)
+		}
+	}); n != 2 {
+		t.Errorf("it says so %d times, want 2", n)
 	}
 }

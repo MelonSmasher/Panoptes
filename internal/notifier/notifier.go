@@ -236,6 +236,9 @@ func (n *Notifier) keepTime(ctx context.Context) {
 		if err := n.tellOfClock(ctx); err != nil && ctx.Err() == nil {
 			n.log.WarnContext(ctx, "couldn't tell that nobody is sure of the date", "error", err)
 		}
+		if err := n.tellOfSecrets(ctx); err != nil && ctx.Err() == nil {
+			n.log.WarnContext(ctx, "couldn't tell that a client secret ends", "error", err)
+		}
 		if now := n.cfg.Now(); now.Sub(tidied) > time.Hour {
 			if err := n.tidy(ctx); err == nil {
 				tidied = now

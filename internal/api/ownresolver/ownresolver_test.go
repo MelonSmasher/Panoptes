@@ -3,6 +3,7 @@ package ownresolver
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -46,7 +47,8 @@ func TestWhichServers(t *testing.T) {
 	}
 }
 
-// server answers like a DNS server, with one name for 192.0.2.7 and none for anybody else. It says what it was asked.
+// server answers like a DNS server, with one name for 192.0.2.7, two addresses for pc-01.example.com, and nothing for anybody else. It says
+// what it was asked.
 func server(t *testing.T) (netip.AddrPort, <-chan string) {
 	t.Helper()
 	conn, err := net.ListenUDP("udp", net.UDPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.1:0")))
@@ -73,6 +75,15 @@ func server(t *testing.T) (netip.AddrPort, <-chan string) {
 				m.RCode = dnsmessage.RCodeSuccess
 				m.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Name, Type: q.Type, Class: q.Class}, Body: &dnsmessage.PTRResource{PTR: dnsmessage.MustNewName("old.example.com.")}}}
 			}
+			if q.Name.String() == "pc-01.example.com." {
+				m.RCode = dnsmessage.RCodeSuccess
+				header := dnsmessage.ResourceHeader{Name: q.Name, Type: q.Type, Class: q.Class}
+				if q.Type == dnsmessage.TypeA {
+					m.Answers = []dnsmessage.Resource{{Header: header, Body: &dnsmessage.AResource{A: [4]byte{192, 0, 2, 7}}}}
+				} else {
+					m.Answers = []dnsmessage.Resource{{Header: header, Body: &dnsmessage.AAAAResource{AAAA: netip.MustParseAddr("2001:db8::7").As16()}}}
+				}
+			}
 			if raw, err := m.Pack(); err == nil {
 				_, _ = conn.WriteToUDPAddrPort(raw, from)
 			}
@@ -85,7 +96,7 @@ func server(t *testing.T) (netip.AddrPort, <-chan string) {
 func TestOnlyTheServerIsAsked(t *testing.T) {
 	t.Parallel()
 	at, asked := server(t)
-	names, err := ask(t.Context(), at, netip.MustParseAddr("192.0.2.7"))
+	names, err := only(at).LookupAddr(t.Context(), "192.0.2.7")
 	if err != nil || !slices.Equal(names, []string{"old.example.com."}) {
 		t.Errorf("it's called %q, %v", names, err)
 	}
@@ -93,8 +104,36 @@ func TestOnlyTheServerIsAsked(t *testing.T) {
 		t.Errorf("it was asked for %s", got)
 	}
 	none := (*net.DNSError)(nil)
-	if _, err := ask(t.Context(), at, netip.MustParseAddr("192.0.2.8")); !errors.As(err, &none) || !none.IsNotFound {
+	if _, err := only(at).LookupAddr(t.Context(), "192.0.2.8"); !errors.As(err, &none) || !none.IsNotFound {
 		t.Errorf("one without a name: %v", err)
+	}
+}
+
+// A computer's name is asked for as it is, for both kinds of addresses, and never with a domain of this server's own behind it.
+func TestAddresses(t *testing.T) {
+	t.Parallel()
+	at, asked := server(t)
+	for _, name := range []string{"pc-01.example.com", "pc-01.example.com."} {
+		got, err := addresses(t.Context(), only(at), name)
+		slices.SortFunc(got, netip.Addr.Compare)
+		if want := []netip.Addr{netip.MustParseAddr("192.0.2.7"), netip.MustParseAddr("2001:db8::7")}; err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s is at %v, %v", name, got, err)
+		}
+	}
+	none := (*net.DNSError)(nil)
+	if got, err := addresses(t.Context(), only(at), "nobody"); !errors.As(err, &none) || !none.IsNotFound || len(got) > 0 {
+		t.Errorf("a name that nobody has is at %v, %v", got, err)
+	}
+	questions := map[string]int{}
+	for len(asked) > 0 {
+		questions[<-asked]++
+	}
+	want := map[string]int{"TypeA pc-01.example.com.": 2, "TypeAAAA pc-01.example.com.": 2, "TypeA nobody.": 1, "TypeAAAA nobody.": 1}
+	if !maps.Equal(questions, want) {
+		t.Errorf("the server was asked for %v, want %v", questions, want)
+	}
+	if _, err := (Resolver{filepath.Join(t.TempDir(), "none")}).Addresses(t.Context(), "pc-01.example.com"); !errors.Is(err, ErrNone) {
+		t.Errorf("without a file: %v", err)
 	}
 }
 
@@ -108,7 +147,7 @@ func TestItDoesntWaitForLong(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	if _, err := ask(ctx, conn.LocalAddr().(*net.UDPAddr).AddrPort(), netip.MustParseAddr("192.0.2.7")); err == nil || time.Since(began) > 5*time.Second {
+	if _, err := only(conn.LocalAddr().(*net.UDPAddr).AddrPort()).LookupAddr(ctx, "192.0.2.7"); err == nil || time.Since(began) > 5*time.Second {
 		t.Errorf("after %s: %v", time.Since(began), err)
 	}
 }

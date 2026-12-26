@@ -855,8 +855,13 @@ func (a *applier) target(ctx context.Context, t *enrichv1.TargetResult, run *run
 			before = old.service
 			// One look can come in two parts, and still is one. The database keeps microseconds.
 			sameLook := at.Truncate(time.Microsecond).Equal(old.lastSeen)
-			if saysLess(before, s) && (old.kept == 0 || sameLook) {
-				kept = 1
+			unasked := nobodyNamed(a.job, ip, before, s) && (old.kept < unaskedLooks || sameLook)
+			if saysLess(before, s) && (old.kept == 0 || sameLook) || unasked {
+				if kept = 1; unasked && !sameLook {
+					kept = old.kept + 1
+				} else if unasked {
+					kept = max(old.kept, 1)
+				}
 				// It's open, and most likely the same.
 				picture := s.GetScreenshot()
 				sameProtocol := before.GetProtocol() == s.GetProtocol()
@@ -1082,6 +1087,7 @@ type past struct {
 	here, had bool
 	// The last certificate and host key at this address, and when they were last seen.
 	cert              *enrichv1.Certificate
+	as                string // the name that the certificate was for whoever asked by it
 	key               *enrichv1.Ssh
 	certSeen, keySeen time.Time
 }
@@ -1089,7 +1095,7 @@ type past struct {
 // fill notes what a service showed.
 func (w *past) fill(s *enrichv1.Service, seen time.Time) {
 	if c := s.GetSsl().GetCert(); len(c.GetSha256()) > 0 {
-		w.cert, w.certSeen = c, seen
+		w.cert, w.certSeen, w.as = c, seen, s.GetAskedAs()
 	}
 	if k := s.GetSsh(); k.GetFingerprint() != "" {
 		w.key, w.keySeen = k, seen
@@ -1104,7 +1110,7 @@ func (w *past) service(before *enrichv1.Service) *enrichv1.Service {
 	}
 	s := proto.CloneOf(before)
 	if w.cert != nil {
-		s.Ssl = &enrichv1.Ssl{Cert: w.cert}
+		s.Ssl, s.AskedAs = &enrichv1.Ssl{Cert: w.cert}, w.as
 	}
 	if w.key != nil {
 		s.Ssh = w.key
@@ -1599,7 +1605,7 @@ func stillAbout(old, s *enrichv1.Service, at time.Time) []*enrichv1.About {
 		// A proxy passes on what the application says of its server. Its own error page doesn't have that.
 		same = old.GetProtocol() == s.GetProtocol() && bytes.Equal(old.GetSsl().GetCert().GetSha256(), s.GetSsl().GetCert().GetSha256())
 	}
-	if !same {
+	if !same || old.GetAskedAs() != s.GetAskedAs() { // by another name, it's another site
 		return nil
 	}
 	settled := map[string]bool{} // by the rule
@@ -1673,7 +1679,7 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 			since = at
 		}
 		if s.GetScreenshot() == nil && old.service.GetScreenshot() != nil &&
-			old.service.GetProtocol() == s.GetProtocol() && kind(old.service) == kind(s) &&
+			old.service.GetProtocol() == s.GetProtocol() && kind(old.service) == kind(s) && old.service.GetAskedAs() == s.GetAskedAs() &&
 			(!s.GetUnfinished() || !needsPicturePermission(s)) {
 			// There's no picture this time, and the last one still shows the same service.
 			s = proto.CloneOf(s)
@@ -1713,7 +1719,7 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 	}
 	access := map[enrichv1.Access]string{enrichv1.Access_ACCESS_OPEN: "open", enrichv1.Access_ACCESS_LOGIN: "login"}[s.GetAccess()]
 	cpes := append([]string{}, s.GetCpes()...) // never NULL
-	store := func() error {
+	put := func() error {
 		_, err := a.Exec(ctx, `
 		INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, product, version, cpes, os,
 			data, hash, access, service, cert_not_after, cert_expired, worker_id, first_seen, since, last_seen, screenshot_id, kept_looks, own_looks, own_at, own_worker)
@@ -1728,12 +1734,26 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 			s.GetData(), hash, access, b, notAfter, a.worker, first, since, at, picture, kept, own)
 		return err
 	}
+	quietly := func(write func() error) error {
+		place := fmt.Sprintf("%s %s %s %d", a.space, ip, transportName(s.GetTransport()), s.GetPort()) // as vuln_place has it
+		return learned.Write(ctx, a, string(a.org), []string{place}, write)
+	}
+	store := put
 	if old != nil && onlyLearned(old.service, s) {
-		put := store
+		store = func() error { return quietly(put) }
+	}
+	again := func() error { return a.compareAgain(ctx, ip, s) }
+	// A port that has only just turned up is news, whatever its first part said.
+	if old != nil && (anotherSite(old.service, s) || foundByName(old.service, s) && at.Truncate(time.Microsecond).After(old.first)) {
 		store = func() error {
-			place := fmt.Sprintf("%s %s %s %d", a.space, ip, transportName(s.GetTransport()), s.GetPort()) // as vuln_place has it
-			return learned.Write(ctx, a, string(a.org), []string{place}, put)
+			return quietly(func() error {
+				if err := put(); err != nil {
+					return err
+				}
+				return a.compareAgain(ctx, ip, s)
+			})
 		}
+		again = func() error { return nil }
 	}
 	if err := store(); err != nil {
 		return fmt.Errorf("results: writing a service: %w", err)
@@ -1741,6 +1761,11 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) && http2(old.service) == http2(s) {
 		return nil
 	}
+	return again()
+}
+
+// compareAgain has a service compared with vulnerabilities again.
+func (a *applier) compareAgain(ctx context.Context, ip netip.Addr, s *enrichv1.Service) error {
 	// The software is the same, so the trigger hasn't noticed: a proxy is in front of it now, or no longer, or somebody has
 	// turned HTTP/2 on or off.
 	if _, err := a.Exec(ctx, `

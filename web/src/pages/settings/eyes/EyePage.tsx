@@ -248,6 +248,7 @@ function NewKeys({ eye, close }: { eye: Eye; close: () => void }) {
 }
 
 function RevokeEye({ eye, close }: { eye: Eye; close: () => void }) {
+  const logins = eye.switchLogins ?? 0;
   const revoke = useChange((api, id: string) => api.revokeEye(id));
   const done = useDone();
   return (
@@ -264,6 +265,7 @@ function RevokeEye({ eye, close }: { eye: Eye; close: () => void }) {
     >
       <p>
         Within seconds, <Untrusted text={eye.name} /> is shut out{eye.ranges > 0 && <>, and nothing looks at its {counted(eye.ranges, "range")} any more</>}.
+        {logins > 0 && ` It had the ${logins === 1 ? "login of one switch" : `logins of ${counted(logins, "switch", "switches")}`}.`}
       </p>
     </Form>
   );

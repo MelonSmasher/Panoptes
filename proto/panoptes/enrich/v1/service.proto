@@ -65,6 +65,13 @@ message Service {
   // Two addresses in the same network that nobody has were asked as well, and don't have the port open, and the
   // device still answered afterwards. So it's the device that does.
   bool compared = 17;
+
+  // The name that the port was asked by, if it had no answer for whoever only knows the address. It's one of the job's
+  // names for the target, and everything else in here is from the answer to it.
+  string asked_as = 24;
+  // It closed the connection right after the first message of TLS, without a word, and nothing else is known of it. That's how
+  // some web servers answer whoever doesn't name a site. It's only said of ports 443 and 8443.
+  bool hangs_up = 25;
 }
 
 // About is something that a rule read in an answer. The rules are data: internal/enrich/about/rules.yaml.

@@ -434,6 +434,7 @@ function build(plan: Blueprint, index: number, now: number): SampleDevice {
     const page = answers.find((s) => s.port === 443)!;
     page.passedOn = true;
     page.data += "\r\nVia: 1.1 Caddy";
+    page.fields.push({ filter: "http.host", value: `${label}.example.com` });
   }
   const services = [...heard, ...answers];
 

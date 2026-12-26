@@ -4,6 +4,7 @@ package api
 
 import (
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/roles"
 )
 
 func imported(address, name string) ImportedSwitch {
@@ -192,6 +194,41 @@ func TestIntegrationSwitchImportRefuses(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].State != ImportRefused || !strings.Contains(got[0].Why, "PANOPTES_SECRETS_KEY") || len(f.readOverSNMP()) != 0 {
 		t.Errorf("without a key for secrets: %v, %v", got, err)
 	}
+}
+
+// An import writes the configs of eyes. What's in them besides switches stays there.
+func TestIntegrationSwitchImportKeepsFirstLooks(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	y := newYardOn(t, d)
+	onlyAcme(t, d)
+	y.there(1, "10.0.0.1", true)
+	y.answers("10.0.0.1", engineNo(1))
+	y.press(y.list())
+	y.tries("before the import", "10.0.0.1")
+	seed, err := y.srv.cfg.Configs.Key.Seed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"PANOPTES_DB_URL": d.AppURL, "PANOPTES_CURVE_KEY": string(seed), "PANOPTES_SECRETS_KEY": strings.Repeat("a1", 32), "PANOPTES_GEAR_READS_ITSELF": "1"}
+	settings := roles.NewSettings(func(name string) (string, bool) { v, ok := env[name]; return v, ok })
+	if err := roles.Once(settings, slog.New(slog.DiscardHandler), func(env *roles.Env) error {
+		i, err := NewSwitchImport(env)
+		if err != nil {
+			return err
+		}
+		got, err := i.Run(t.Context(), []ImportedSwitch{imported("10.0.0.5", "core-5")}, "acme East", func([]ImportResult, []byte) bool { return true })
+		if err == nil && (len(got) != 1 || got[0].State != ImportAdded) {
+			t.Errorf("the import: %v", got)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(y.east.config().GetInfrastructureDevices()); n != 2 {
+		t.Errorf("the eye has %d devices in its config, want the one of the import and the one to try", n)
+	}
+	y.tries("after the import", "10.0.0.1")
 }
 
 // Whoever agrees to an import has to know what speaks against it, and agrees to all of it.

@@ -68,8 +68,8 @@ If the host has another address than before, add `--address 192.0.2.20`, and enr
 To go back to a backup on the host that's running, add `--replace`. **It deletes what's there now.**
 
 What was found since the backup is lost, and so are all screenshots. **People, eyes, workers and keys that you've removed since are back,** so remove
-them again. Three things stay off until you turn them on again under **Settings**: deleting old devices, reading new network gear by itself, and
-reading printers, battery backups and storage boxes over SNMP.
+them again. New network gear gets no login for an hour, so that you can leave alone again what you've left alone since. Two things stay off until you
+turn them on again under **Settings**: deleting old devices, and reading printers, battery backups and storage boxes over SNMP.
 
 ## Upgrading
 
@@ -236,7 +236,7 @@ Panoptes' own can sign in.
 ## Computers from Active Directory
 
 Under **Settings > Directory computers**, Panoptes reads the list of computers once a day, with the login from **Signing in** or with an account of its own.
-An ordinary domain account is enough.
+An ordinary domain account is enough. If this server uses the domain's DNS servers, the names in the list lead to their devices, and a server shows its edition and until when Microsoft supports it.
 
 ## Confirming who you are
 

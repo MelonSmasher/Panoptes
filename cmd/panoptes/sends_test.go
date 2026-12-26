@@ -47,7 +47,7 @@ var mayConnect = map[string]string{
 	"internal/notifier/email":     "the same, for a mail server",
 	"internal/api/signon":         "the provider that people sign in through, which an administrator names, through the same guard",
 	"internal/api/directory":      "the directory that people sign in with, the same way",
-	"internal/api/ownresolver":    "only the DNS server that this server itself is set up with, never the device, and only when a person asks for one address",
+	"internal/api/ownresolver":    "only the DNS server that this server itself is set up with, never the device: when a person asks for one address, and for the names of computers in a directory that an administrator has it read",
 	"internal/roles/doctor":       "the central services themselves",
 	"cmd/panoptes":                "itself, for its health check",
 	"internal/enrich/dial":        "nobody: it comes along with internal/enrich/probe",

@@ -46,6 +46,7 @@ func deletedStory(t *testing.T) (w *world, i *Ingest, old []string, owner *pgxpo
 	w.exec(t, `INSERT INTO network_watches(org_id,site_id,day,address_space_id,network)
  SELECT org_id,site_id,day,'lan','198.51.100.0/24' FROM watched_days ON CONFLICT DO NOTHING`)
 	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, by_hand, set_at) VALUES ('acme', true, true, now())`)
+	w.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '8 days')`)
 	return w, i, w.query(t, `SELECT device_id AS a FROM devices WHERE status = 'retired' ORDER BY 1`), owner
 }
 

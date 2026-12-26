@@ -169,6 +169,40 @@ type Source struct {
 	Kept bool
 }
 
+// Age is what the date of a source's data means.
+type Age int
+
+const (
+	// Current data is as new as it gets.
+	Current Age = iota
+	// Old data is probably behind what the source has.
+	Old
+	// Quiet is what the source has, but that's been the same for a month. Its address may have moved.
+	Quiet
+)
+
+// Age says whether the data is behind. Its date alone doesn't: CISA adds nothing to its catalog for days around a holiday.
+func (s Source) Age(now time.Time) Age {
+	const (
+		fresh = 3 * 24 * time.Hour
+		// Support dates are only asked for once a day, and that can take a while.
+		asked = 26 * time.Hour
+		quiet = 30 * 24 * time.Hour
+	)
+	age := now.Sub(s.AsOf)
+	switch {
+	case s.AsOf.IsZero():
+		return Old
+	case age < fresh:
+		return Current
+	case s.Error != "" || now.Sub(s.TriedAt).Abs() > asked || !s.TriedAt.After(s.AppliedAt):
+		return Old // nobody has asked lately, or it was a bundle, and that says nothing about the source
+	case age > quiet:
+		return Quiet
+	}
+	return Current
+}
+
 // Sources returns what's there, by name.
 func Sources(ctx context.Context, q db.Querier) (map[string]Source, error) {
 	rows, _ := q.Query(ctx, `SELECT source, version, as_of, records, applied_at, tried_at, error, unread, coalesce(kept_as_of = as_of, false) FROM vuln_sources`)

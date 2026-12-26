@@ -319,6 +319,134 @@ func TestRestoreDownloadsTheImage(t *testing.T) {
 	}
 }
 
+// A host can have images from another source already, or none. Docker would run those that have the right names, and get the newest of any others.
+func TestRestoreTakesTheImagesOfItsSource(t *testing.T) {
+	t.Parallel()
+	const tag, older = "\ntag registry.example.com/", "an older version"
+	for name, tt := range map[string]struct {
+		here     func(checkout) string // what the images that are here say they're from
+		missing  []string              // those that aren't here
+		registry []string              // those of the source that the registry has
+		fails    bool
+		says     string
+		tags     []string // those that get the right one
+		rest     bool     // whether the worker starts
+	}{
+		"older ones":                  {here: func(checkout) string { return older }, registry: []string{"panoptes", "panoptes-worker"}, says: "restored, as it was at", tags: []string{"panoptes", "panoptes-worker"}, rest: true},
+		"older ones, and no others":   {here: func(checkout) string { return older }, fails: true, says: "can't use the backup's database. Nothing has changed."},
+		"ones that can do it as well": {here: func(c checkout) string { return c.new }, says: "so this goes on with those of ", rest: true},
+		"its own":                     {here: func(c checkout) string { return c.old }, registry: []string{"panoptes", "panoptes-worker"}, says: "restored, as it was at", rest: true},
+		"some that don't say":         {here: func(checkout) string { return "" }, registry: []string{"panoptes", "panoptes-worker"}, says: "restored, as it was at", rest: true},
+		"no worker":                   {here: func(c checkout) string { return c.old }, missing: []string{"panoptes-worker"}, registry: []string{"panoptes", "panoptes-worker"}, says: "restored, as it was at", tags: []string{"panoptes", "panoptes-worker"}, rest: true},
+		"no worker anywhere":          {here: func(c checkout) string { return c.old }, missing: []string{"panoptes-worker"}, registry: []string{"panoptes"}, says: "not started, because there are no images of this version: panoptes-worker"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			from, to, c := installed(t), newHost(t), newCheckout(t)
+			env := filepath.Join(from.dir, ".env")
+			if err := os.WriteFile(env, []byte(strings.Replace(read(t, env), "COMPOSE_PROFILES='search'", "COMPOSE_PROFILES='search,worker'", 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			file, key := from.backup(t), keyOf(t, from)
+			git(t, c.top, "fetch", "--quiet")
+			to.write(t, "made-from", tt.here(c))
+			for _, name := range tt.missing {
+				to.write(t, "missing."+name, "")
+			}
+			if len(tt.registry) > 0 {
+				to.write(t, "registry", c.old)
+				to.write(t, "registry-only", strings.Join(tt.registry, "\n")+"\n")
+				to.write(t, "there", c.old[:12]+"\n")
+			}
+			_, said, err := to.run(t, filepath.Join(c.top, "deploy/compose/restore.sh"), file, "--key-file", key)
+			if (err != nil) != tt.fails || !strings.Contains(said, tt.says) {
+				t.Fatalf("%v\n%s", err, said)
+			}
+			log := read(t, to.fake, "log")
+			if got := to.has(t, "volume.postgres"); got == tt.fails {
+				t.Errorf("there's data here: %v", got)
+			}
+			if tt.fails {
+				return
+			}
+			for _, image := range []string{"panoptes", "panoptes-worker"} {
+				at := strings.Index(log, tag+image+":sha-"+c.old[:12]+" registry.example.com/"+image+":dev\n")
+				if got, want := at >= 0 && at < strings.Index(log, " up "), slices.Contains(tt.tags, image); got != want {
+					t.Errorf("%s of this source gets the name before anything starts: %v, want %v\n%s", image, got, want, log)
+				}
+			}
+			if got := strings.Contains(log, " up --detach --quiet-pull\n"); got != tt.rest {
+				t.Errorf("the worker starts: %v, want %v\n%s", got, tt.rest, said)
+			}
+		})
+	}
+}
+
+// An older program can't use a newer database. So the source goes to a version that can, before anything is deleted, or nothing changes.
+func TestRestoreOfANewerBackup(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		there   bool // whether the registry has that version
+		unnamed bool // the backup is from before they said which version they're from
+		change  bool // somebody has changed the source
+		says    string
+	}{
+		"the registry has that version": {there: true, says: "The backup is from a newer version, so this goes to "},
+		"it doesn't say which it is":    {there: true, unnamed: true, says: "The backup is from a newer version, so this goes to "},
+		"the registry has none":         {says: "a version with the migration " + newSchema + ", and there are no images of one to download. Nothing has changed."},
+		"there are changed files":       {there: true, change: true, says: "there are changed files in "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			from, c := installed(t), newCheckout(t)
+			git(t, git(t, c.top, "remote", "get-url", "origin"), "tag", "--delete", "v1.4.0") // it's by its commit then
+			from.write(t, "schema", newSchema)
+			if !tt.unnamed {
+				from.write(t, "revision", c.new)
+			}
+			file, key := from.backup(t), keyOf(t, from)
+			c.write(t, "made-from", c.old)
+			if tt.there {
+				c.write(t, "registry", c.new)
+				c.write(t, "there", c.new[:12]+"\n")
+			}
+			if tt.change {
+				if err := os.WriteFile(filepath.Join(c.top, "deploy/compose/version"), []byte("mine"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := tree(t, c.dir)
+			// It has an installation of the old version, with its data.
+			_, said, err := c.run(t, filepath.Join(c.top, "deploy/compose/restore.sh"), file, "--key-file", key, "--replace")
+			goes := tt.there && !tt.change
+			if (err == nil) != goes || !strings.Contains(said, tt.says) {
+				t.Fatalf("%v\n%s", err, said)
+			}
+			log := read(t, c.fake, "log")
+			if !goes {
+				c.at(t, c.old)
+				if got := changed(before, tree(t, c.dir)); len(got) > 0 || strings.Contains(log, "volume rm ") || strings.Contains(log, "\nstop ") {
+					t.Errorf("it stops, but these have changed: %q\n%s", got, log)
+				}
+				return
+			}
+			c.at(t, c.new)
+			right, gone := strings.Index(log, "\ntag registry.example.com/panoptes:sha-"+c.new[:12]+" registry.example.com/panoptes:dev\n"), strings.Index(log, "volume rm ")
+			if right < 0 || gone < right {
+				t.Errorf("the right image is there at %d, and the data goes at %d:\n%s", right, gone, log)
+			}
+			for _, name := range entries(t, c.dir) {
+				if strings.HasPrefix(name, ".restoring") {
+					t.Errorf("what it opened is still there: %s", name)
+				}
+			}
+			if strings.Contains(said, "backup's key:") || !strings.Contains(said, "restored, as it was at") {
+				t.Errorf("it says:\n%s", said)
+			}
+		})
+	}
+}
+
 func TestRestoreAtAnotherAddress(t *testing.T) {
 	t.Parallel()
 	from, to := installed(t), newHost(t)
@@ -357,7 +485,7 @@ func TestRestoreWithAWorker(t *testing.T) {
 		if told < 0 || central < told || rest < central {
 			t.Errorf("%s: the central services come up at %d, that's noted at %d, and the rest comes up at %d:\n%s", name, central, told, rest, log)
 		}
-		if !strings.Contains(said, "Settings, Workers, \"Give it new keys\" makes a token") || !strings.Contains(said, "run --rm worker enroll --server https://192.0.2.10:8444 --token <token>") {
+		if !strings.Contains(said, "The worker needs new keys: Settings > Workers > Give it new keys.") {
 			t.Errorf("%s, and it doesn't say that the worker has to enroll again:\n%s", name, said)
 		}
 		if got := strings.Contains(said, "Not all of the rest has started (worker,screenshots)"); got != (broken != "") {

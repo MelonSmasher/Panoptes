@@ -207,9 +207,9 @@ func (s infrastructureService) waitAgain(ctx context.Context, tx pgx.Tx, orgID s
 			about := mayuse.About{V2C: true}
 			list[i].State, list[i].Why, list[i].Help, again[d.ID] = apiv1.GearState_GEAR_STATE_WAITS, why.Because(about), why.Help(about), d.Eye
 			if why == mayuse.Deleted {
-				list[i].State, list[i].Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "tick it to have it read after all"
+				list[i].State, list[i].Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "have it read after all"
 			} else if n.choice(list[i]).wanted == "leave" {
-				list[i].State, list[i].Why, list[i].Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has chosen to leave it alone", "tick it to have it read again"
+				list[i].State, list[i].Why, list[i].Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has chosen to leave it alone", "have it read again"
 			}
 		}
 	}
@@ -315,6 +315,9 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 		if err != nil {
 			return err
 		}
+		if m.GetLeftAloneAt() != nil {
+			return errNetworkChanged
+		}
 		logins, _, err := v2cIn(ctx, tx, who.orgID, m)
 		if err != nil {
 			return err
@@ -323,7 +326,7 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 		if l < 0 && (login != "" || len(req.Msg.GetChoices()) > 0) {
 			return refuse(connect.CodeInvalidArgument, "choose a login of this network that has SNMPv2c")
 		}
-		if err := s.shownAs(ctx, tx, who.orgID, m, req.Msg.GetNetworkRevision(), all); err != nil {
+		if err := s.shownAs(ctx, tx, who.orgID, m, req.Msg.GetNetworkRevision(), login, all); err != nil {
 			return err
 		}
 		if err := s.press(ctx, tx, who.orgID, m, login, all); err != nil {
@@ -389,7 +392,7 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 }
 
 // shownAs finds each device in the list as it is now, and says no to those that aren't as they were shown.
-func (s infrastructureService) shownAs(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork, revision string, all []*chosen) error {
+func (s infrastructureService) shownAs(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork, revision, login string, all []*chosen) error {
 	n, err := s.loadGearNetwork(ctx, tx, orgID, m, &gearRound{})
 	if err != nil {
 		return err
@@ -417,6 +420,8 @@ func (s infrastructureService) shownAs(ctx context.Context, tx pgx.Tx, orgID str
 		}
 		offer := c.gear.GetV2C()
 		switch {
+		case !c.leave && !n.allows(c.by, login):
+			c.no("this eye no longer uses this login here", lookAgainHelp)
 		case !c.leave && offer.GetCannot() != "":
 			c.no(offer.GetCannot(), offer.GetHelp())
 		case offer.GetMac() != c.mac:

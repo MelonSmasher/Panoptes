@@ -32,7 +32,7 @@ func recorded(t *testing.T, name string) *enrichv1.Service {
 	}
 	_ = resp.Body.Close()
 	s := &enrichv1.Service{Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Data: head, Http: &enrichv1.Http{Status: uint32(resp.StatusCode), Html: body}} //nolint:gosec // three digits
-	if name == "traefik-tidy-80" {
+	if strings.HasSuffix(name, "-80") {
 		s.Port = 80
 	}
 	if to := resp.Header.Get("Location"); to != "" {
@@ -73,6 +73,11 @@ func TestRecorded(t *testing.T) {
 		// It takes both.
 		"traefik-tidy-80":  {},
 		"traefik-tidy-443": {},
+		"caddy-80":         {"caddy", Can, false, ""},
+		// Behind it, nothing took the connection, the server was marked as down, or it took too long.
+		"caddy-502": {"caddy", Probably, true, "caddy-error"},
+		"caddy-503": {"caddy", Probably, true, "caddy-error"},
+		"caddy-504": {"caddy", Probably, true, "caddy-error"},
 	}
 	files, err := filepath.Glob(filepath.Join("testdata", "*.txt"))
 	if err != nil || len(files) != len(want) {
@@ -136,6 +141,9 @@ func TestSignsOfAServiceThatsGone(t *testing.T) {
 		for what, edit := range map[string]func(*enrichv1.Service){
 			"as it is":       func(*enrichv1.Service) {},
 			"after redirect": func(s *enrichv1.Service) { s.Http.Redirects = []string{"/login"} },
+			"passed on after a redirect": func(s *enrichv1.Service) {
+				s.Http.Redirects, s.Http.FinalProxyHeaders = []string{"/login"}, ptr("Via: 1.1 Caddy\n")
+			},
 			"behind another": func(s *enrichv1.Service) { s.Data += "\nX-Varnish: 2" },
 			"without a page": func(s *enrichv1.Service) { s.Http = nil },
 			"with a product": func(s *enrichv1.Service) { s.Product, s.Http.Server = "nginx", nil },
@@ -157,7 +165,7 @@ func TestSignsOfAServiceThatsGone(t *testing.T) {
 		}
 	}
 	for name := range signs {
-		if !seen[name] && name != TidyTraefik && name != "ingress-certificate" { // that takes two ports, and the other one has no recorded answer
+		if !seen[name] && name != TidyTraefik && name != NamelessCaddy && name != "ingress-certificate" { // those take two ports, and the last one has no recorded answer
 			t.Errorf("nothing here has the sign %s", name)
 		}
 	}
@@ -356,5 +364,55 @@ func TestEverySignIsExplained(t *testing.T) {
 	}
 	if Name("envoy") != "" || Name("other") != "" || !slices.IsSorted(Keys()) || len(Keys()) != len(names) {
 		t.Errorf("the keys are %q", Keys())
+	}
+}
+
+func TestCaddysOwnError(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		edit func(*enrichv1.Service)
+		want Proxy
+	}{
+		"the server behind it has the error": {func(s *enrichv1.Service) { s.Data += "\nVia: 1.1 Caddy" }, Known("caddy-via")},
+		"after a redirect, too": {func(s *enrichv1.Service) {
+			s.Http.Redirects, s.Http.FinalProxyHeaders = []string{"/login"}, ptr("Via: 1.1 Caddy\n")
+		}, Known("caddy-via")},
+		"with a page":    {func(s *enrichv1.Service) { s.Http.Html = "We'll be back soon" }, Proxy{Key: "caddy", Level: Can}},
+		"another error":  {func(s *enrichv1.Service) { s.Http.Status = 500 }, Proxy{Key: "caddy", Level: Can}},
+		"another server": {func(s *enrichv1.Service) { s.Http.Server = ptr("nginx") }, Proxy{Key: "nginx", Level: Can}},
+	} {
+		s := recorded(t, "caddy-502")
+		tc.edit(s)
+		if got := Of(s); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
+		}
+	}
+}
+
+func TestACaddyThatWantsAName(t *testing.T) {
+	t.Parallel()
+	const ip = "192.0.2.10"
+	redirect := recorded(t, "caddy-80")
+	refuses := &enrichv1.Service{Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "ssl", Ssl: &enrichv1.Ssl{}}
+	if a, b := HalfOf(redirect, ip), HalfOf(refuses, ip); a != CaddyRedirects || b != WantsName || Whole(a, b) != NamelessCaddy || Whole(b, a) != NamelessCaddy {
+		t.Errorf("the two ports are %d and %d", a, b)
+	}
+	for name, s := range map[string]*enrichv1.Service{
+		"a page by its name": {Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", AskedAs: "a.example.com", Ssl: &enrichv1.Ssl{}, Http: &enrichv1.Http{Status: 200, Server: ptr("Caddy")}},
+		"another port":       {Port: 8443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "ssl", Ssl: &enrichv1.Ssl{}},
+		"no time for it":     {Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "ssl", Ssl: &enrichv1.Ssl{}, Unfinished: true},
+	} {
+		if got := HalfOf(s, ip); got != Neither {
+			t.Errorf("%s is half of it: %d", name, got)
+		}
+	}
+	redirect.Http.Location = ptr("https://192.0.2.20/")
+	if got := HalfOf(redirect, ip); got != Neither {
+		t.Errorf("a redirect to another device is half of it: %d", got)
+	}
+	for _, pair := range [][2]Half{{Redirects, WantsName}, {CaddyRedirects, KnowsNoName}, {WantsName, WantsName}, {Neither, WantsName}} {
+		if sign := Whole(pair[0], pair[1]); sign != "" {
+			t.Errorf("%v make %q", pair, sign)
+		}
 	}
 }

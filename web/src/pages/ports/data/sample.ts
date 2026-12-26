@@ -36,13 +36,19 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     const [here] = p.attached;
     const host = devices.find((d) => d.id === here?.device.id);
     const at = host?.locations.find((l) => !l.to && l.at.port === p.name);
+    const first = new Date(Math.min(...p.attached.map((a) => (cameTo(a.device.id) ?? new Date(now - watched)).getTime())));
     const before = devices.flatMap((d) => d.locations.filter((l) => l.to && l.at.device.id === of.id && l.at.port === p.name).map((l) => ({ d, l })))[0];
     const last: PortHost | undefined = here
       ? { ...here, from: at?.from ?? new Date(now - watched), lastSeen: here.lastSeen }
       : before && { device: { id: before.d.id, name: before.d.name! }, mac: before.l.mac, vlan: before.l.vlan, from: before.l.from, to: before.l.to, lastSeen: before.l.lastSeen, current: false };
+    const changed = (): Since => {
+      if (here?.current) return upFor(first, since(of, p.name));
+      if (here) return { after: new Date(here.lastSeen.getTime()), by: new Date(here.lastSeen.getTime() + 4 * minute) };
+      return before ? { after: new Date(before.l.to!.getTime() - 5 * minute), by: before.l.to! } : since(of, p.name);
+    };
     return {
       switch: of, site, name: p.name, alias: p.alias, description: p.description, lag: p.lag, state,
-      since: here && !here.current ? { after: new Date(here.lastSeen.getTime()), by: new Date(here.lastSeen.getTime() + 4 * minute) } : before ? { after: new Date(before.l.to!.getTime() - 5 * minute), by: before.l.to! } : since(of, p.name),
+      since: changed(),
       bitsPerSecond: p.bitsPerSecond, duplex: state !== "up" ? "" : p.bitsPerSecond < 1e9 && pick(p.name) % 2 ? "half" : "full", untagged: p.untagged, tagged: p.tagged,
       uplink: p.role === "uplink", leadsTo: p.leadsTo,
       neighbors: p.neighbors.map(({ name, mac, port, device, known }) => ({ name, mac, port, device: device?.device ?? known })),
@@ -56,6 +62,18 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     const by = now - ages[n % ages.length]! * day - (n % 1300) * minute;
     if (n % 6 === 0) return { by: new Date(Math.max(by, now - watched)) };
     return { after: new Date(by - (n % 2 ? 5 * minute : 1000)), by: new Date(by) };
+  }
+
+  /** Since when a device is where it is now. */
+  function cameTo(id: string): Date | undefined {
+    return devices.find((d) => d.id === id)?.locations.find((l) => !l.to)?.from;
+  }
+
+  /** It came up just before the first of those who are there. If nobody has seen that, it was up by then. */
+  function upFor(first: Date, { after, by }: Since): Since {
+    if (!after) return { by: new Date(Math.min(by.getTime(), first.getTime())) };
+    const up = first.getTime() - minute;
+    return { after: new Date(up - (by.getTime() - after.getTime())), by: new Date(up) };
   }
 
   /**
@@ -100,7 +118,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
         const current = (asOf ?? new Date(now)).getTime() - lastSeen.getTime() < 2 * 60 * minute;
         const last: PortHost = { device: { id: host.id, name: host.name! }, mac: host.macs[0]!.mac, vlan, from: host.firstSeen, lastSeen, current };
         if (!current) return { ...base, ...quiet, state: "down", ...left(last) };
-        return { ...base, ...quiet, state: "up", bitsPerSecond: n % 17 ? 1e9 : 1e8, duplex: n % 17 ? "full" : "half", lastHost: last, devices: 1, errors: n % 41 ? undefined : { count: 3 + n * 7, damaged: n % 2 ? 3 + n * 7 : n } };
+        return { ...base, ...quiet, state: "up", bitsPerSecond: n % 17 ? 1e9 : 1e8, duplex: n % 17 ? "full" : "half", lastHost: last, devices: 1, since: upFor(last.from, base.since), errors: n % 41 ? undefined : { count: 3 + n * 7, damaged: n % 2 ? 3 + n * 7 : n } };
       }),
     );
   }
@@ -178,16 +196,13 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     },
     async hosts({ switchId, port }, cursor = "0") {
       const p = at(switchId, port);
-      const here = ports.get(switchId)?.ports.find((x) => x.name === port)?.attached ?? [];
-      const now = here.map((a): PortHost => ({ ...a, from: devices.find((d) => d.id === a.device.id)?.locations.find((l) => !l.to)?.from ?? p.lastHost!.from }));
-      const n = pick(`${p.switch.name} ${port}`);
-      const hosts = [...(now.length > 0 ? now : p.lastHost ? [p.lastHost] : []), ...(p.uplink || !p.lastHost ? [] : [gone(n), gone(n + 41)].map((h, i) => earlier(h, p.lastHost!, i)))];
+      const hosts = [...hereOrLast(p), ...earlier(p)];
       return { hosts: hosts.slice(Number(cursor), Number(cursor) + storyPage) };
     },
     async changes({ switchId, port }, cursor = "0") {
       const p = at(switchId, port);
       const start = Number(cursor);
-      const story = changesOf(p);
+      const story = changesOf(p, hereOrLast(p), earlier(p));
       return { changes: story.slice(start, start + storyPage), next: start + storyPage < story.length ? String(start + storyPage) : undefined, leftOut: story.length > storyPage ? 340 : 0 };
     },
     vlans: async (siteId) => vlansAt(siteId),
@@ -232,10 +247,22 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     });
   }
 
-  /** Those that were there before the last one, one after the other. */
-  function earlier(h: PortHost, { from }: PortHost, i: number): PortHost {
-    const by = new Date(from.getTime() - (3 + i * 70) * day);
-    return { ...h, from: new Date(by.getTime() - 60 * day), to: by, lastSeen: by };
+  /** Those that are there now, or else the last one that was. */
+  function hereOrLast(p: ListedPort): PortHost[] {
+    const here = ports.get(p.switch.id)?.ports.find((x) => x.name === p.name)?.attached ?? [];
+    if (here.length > 0) return here.map((a) => ({ ...a, from: cameTo(a.device.id) ?? p.lastHost!.from }));
+    return p.lastHost ? [p.lastHost] : [];
+  }
+
+  /** Those that were there before that, one after the other. Without a change that anybody saw, there's none. */
+  function earlier(p: ListedPort): PortHost[] {
+    if (p.uplink || !p.lastHost || !p.since?.after) return [];
+    const n = pick(`${p.switch.name} ${p.name}`);
+    const first = Math.min(...hereOrLast(p).map((h) => h.from.getTime())) - restless(n) * flap;
+    return [gone(n), gone(n + 41)].map((h, i) => {
+      const by = new Date(first - (3 + i * 70) * day);
+      return { ...h, from: new Date(by.getTime() - 60 * day), to: by, lastSeen: by };
+    });
   }
 }
 
@@ -245,15 +272,23 @@ const opposite: Record<PortState, [PortChange["what"], PortChange["what"]]> = { 
 
 const errorsOn = ({ errors }: ListedPort): number => errors?.count ?? 0;
 
-/** What led to its state. One of the ports comes and goes all the time. */
-function changesOf({ state, since, switch: of, name }: ListedPort): PortChange[] {
+const flap = 17 * minute;
+/** How often a port has come and gone for no good reason. One of them does it all the time. */
+const restless = (n: number): number => (n % 19 === 0 ? 260 : 0);
+
+/** What led to its state. Whoever is on a port comes just after it's up, and it goes down when they leave. */
+function changesOf({ state, since, switch: of, name }: ListedPort, last: PortHost[], before: PortHost[]): PortChange[] {
   if (!state || !since?.after) return [];
   const n = pick(`${of.name} ${name}`);
   const [is, was] = opposite[state];
-  const many = n % 19 === 0 ? 260 : 1 + (n % 6);
-  const step = many > 6 ? 17 * minute : (3 + (n % 40)) * day;
-  return Array.from({ length: many }, (_, i): PortChange => {
-    const by = since.by.getTime() - i * step - (i > 0 ? (n % 700) * minute : 0);
-    return { what: i % 2 ? was : is, since: { after: new Date(by - (since.by.getTime() - since.after!.getTime())), by: new Date(by) } };
-  });
+  const took = since.by.getTime() - since.after.getTime();
+  const change = (what: PortChange["what"], by: number): PortChange => ({ what, since: { after: new Date(by - took), by: new Date(by) } });
+  if (last.length === 0) {
+    const step = restless(n) ? flap : (3 + (n % 40)) * day;
+    return Array.from({ length: restless(n) || 1 + (n % 6) }, (_, i) => change(i % 2 ? was : is, since.by.getTime() - i * step - (i > 0 ? (n % 700) * minute : 0)));
+  }
+  const came = Math.min(...last.map((h) => h.from.getTime())) - minute;
+  const flaps = Array.from({ length: restless(n) }, (_, i) => change(i % 2 ? "up" : "down", came - (i + 1) * flap));
+  const stays = before.flatMap((h) => [change("down", h.to!.getTime() + took + minute), change("up", h.from.getTime() - minute)]);
+  return [{ what: is, since }, ...(state === "up" ? [] : [change("up", came)]), ...flaps, ...stays];
 }

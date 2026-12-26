@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { sampleGear } from "./gear";
 import { contains, parseAddress, parseNetwork } from "../../../search/data/sample/net";
-import type { Collector, Decision, Eye, Login, ManagementNetwork, ManagementNetworkSettings, LoginSwitch, Named, Network, SettingsApi, SnmpAccess, SnmpCredentials, Switch, SwitchSettings, SwitchSuggestion } from "../types";
+import type { GearInShort, Collector, Decision, Eye, Login, ManagementNetwork, ManagementNetworkSettings, LoginSwitch, Named, Network, SettingsApi, SnmpAccess, SnmpCredentials, Switch, SwitchSettings, SwitchSuggestion } from "../types";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -11,7 +11,7 @@ type SwitchesApi = Pick<
   | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
   | "outOfService" | "takeOutOfService" | "bringBack" | "compareSwitches" | "joinSwitches" | "keepSwitchesApart" | "switchDecisions" | "undoSwitchDecision"
   | "logins" | "createLogin" | "updateLogin" | "deleteLogin" | "shareLogin"
-  | "managementNetworks" | "readsGear" | "createManagementNetwork" | "updateManagementNetwork" | "startAsking" | "deleteManagementNetwork" | "gear" | "readGear" | "readGearOverV2c"
+  | "managementNetworks" | "readsGear" | "addNetworks" | "leaveNetworkAlone" | "updateManagementNetwork" | "deleteManagementNetwork" | "gear" | "allGear" | "readGear" | "readGearOverV2c" | "readGearOverV2c"
 >;
 
 export const newSwitch: SwitchSettings = {
@@ -35,7 +35,7 @@ const tooOldForEDP =
   "not asked, because this version of EXOS can crash when it's asked for this (CFD-12951, CFD-14139); update the switch to 32.7.3 or newer to see neighbors that only speak EDP";
 
 /** Switches for the sample's networks, and one that nobody has added yet. */
-export function sampleSwitches({ now, empty, full = false, byHand = false, network, eyes }: { now: number; empty: boolean; full?: boolean; byHand?: boolean | "one"; network: Network; eyes: Eye[] }): SwitchesApi {
+export function sampleSwitches({ now, empty, full = false, byHand = false, each = 0, network, eyes }: { each?: number; now: number; empty: boolean; full?: boolean; byHand?: boolean | "one"; network: Network; eyes: Eye[] }): SwitchesApi {
   const refuse = (message: string, code = Code.InvalidArgument) => new ConnectError(message, code);
   const ago = (ms: number) => new Date(now - ms);
   const collector = (method: string, more: Partial<Collector> = {}): Collector => ({
@@ -268,16 +268,21 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
     return found;
   }
   const managed: ManagementNetwork[] = [];
+  const pickState = (was?: ManagementNetwork) => was && { because: was.because, since: was.since, ...(was.leftAloneAt && { leftAloneAt: was.leftAloneAt }) };
   function manage(id: string, given: ManagementNetworkSettings): ManagementNetwork {
     if (!parseNetwork(given.cidr)) throw refuse(`"${given.cidr}" isn't a network, such as 192.0.2.0/24`);
     if (given.loginIds.length === 0) throw refuse("choose the login that gear there takes");
     if (given.eyeIds.length === 0) throw refuse("choose the eye that reads gear there");
-    if (given.sendsV2c && !given.loginIds.some((l) => findLogin(l).access.version === "v2c")) throw refuse("there's no login with SNMPv2c among those of the network that could be sent by itself");
     if (managed.some((m) => m.id !== id && m.settings.cidr === given.cidr)) throw refuse(`${given.cidr} overlaps with ${given.cidr}, which has been added already`, Code.AlreadyExists);
     const by = given.eyeIds.map((eye) => eyes.find((e) => e.id === eye)!);
     const site = network.sites.find((s) => s.id === given.siteId) ?? network.sites.find((s) => s.id === by[0]!.site.id)!;
     const space = network.spaces.find((s) => s.id === given.spaceId) ?? site.space;
-    return { id, settings: { ...given, siteId: site.id, spaceId: space.id }, site: named(site), space: named(space), logins: given.loginIds.map(findLogin).map(named), eyes: by.map(named), asks: managed.find((m) => m.id === id)?.asks ?? true, askedOnceADay: false };
+    return { id, settings: { ...given, siteId: site.id, spaceId: space.id }, site: named(site), space: named(space), logins: given.loginIds.map(findLogin).map(named), eyes: by.map(named), because: [], goesOn: true, revision: `revision_${++made}`, since: new Date(), ...pickState(managed.find((m) => m.id === id)) };
+  }
+  if (byHand) {
+    // Where gear was set up by hand, more is looked for with the same login.
+    logins.push({ id: "login_own", name: "Switches", access: secret });
+    managed.push({ ...manage("managed_office", { cidr: "192.0.2.0/24", spaceId: "", siteId: "", loginIds: ["login_own"], eyeIds: ["eye_eye-office"] }), because: ["h1", "h2", "h3", "h4"].map((id) => ({ id, name: find(id).settings.name })) });
   }
   const gear = sampleGear({
     read: () => switches.map(({ id, deviceId, settings: { name, address, port } }) => ({ id, deviceId, name, address, port })),
@@ -287,10 +292,10 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
       const access = { version: "login" as const, id: loginId };
       const added = { ...build(`switch_new-${++made}`, settings), ...shown(access), ...fresh(settings) };
       read.set(added.id, access);
-      switches.push(added);
+      switches.push({ ...added, found: true });
       return { id: added.id, name };
     },
-  }, full);
+  }, full, each);
   const managedBy = (id: string) => {
     const one = managed.find((m) => m.id === id);
     if (!one) throw refuse("there's no such network with gear", Code.NotFound);
@@ -299,24 +304,46 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
   return {
     managementNetworks: async () => structuredClone(managed),
     readsGear: async () => true,
-    async createManagementNetwork(given) {
-      const one = manage(`managed_${++made}`, given);
-      managed.push(one);
-      return structuredClone(one);
+    async addNetworks({ login, networks }) {
+      let loginId = "id" in login ? login.id : "";
+      const some = networks.map(({ cidr, spaceId }) => ({ cidr, spaceId, siteId: "", loginIds: [loginId || "new"], eyeIds: [(eyes.find((e) => network.ranges.some((r) => r.settings.cidr === cidr && (!spaceId || r.space.id === spaceId) && r.settings.eyeId === e.id)) ?? eyes[0]!).id] }));
+      if ("name" in login) {
+        loginId = `login_new-${++made}`;
+        logins.push({ id: loginId, name: free(login.name), access: login.access });
+      }
+      const added = some.map((given) => manage(`managed_${++made}`, { ...given, loginIds: [loginId] }));
+      managed.push(...added);
+      return structuredClone(added);
     },
-    async updateManagementNetwork(id, given) {
+    async leaveNetworkAlone(id, alone) {
+      const { leftAloneAt: _, ...one } = managedBy(id);
+      const next = alone ? { ...one, leftAloneAt: new Date() } : one;
+      managed.splice(managed.findIndex((m) => m.id === id), 1, next);
+      return structuredClone(next);
+    },
+    async updateManagementNetwork(id, given, revision) {
+      if (revision && revision !== managedBy(id).revision) throw refuse("somebody has changed this since you opened it", Code.Aborted);
       return structuredClone(Object.assign(managed.find((m) => m.id === id)!, manage(id, given)));
-    },
-    async startAsking(id) {
-      return structuredClone(Object.assign(managed.find((m) => m.id === id)!, { asks: true }));
     },
     async deleteManagementNetwork(id) {
       managed.splice(managed.findIndex((m) => m.id === id), 1);
     },
-    gear: async (id) => gear.list(managedBy(id)),
+    async gear(id) {
+      await gear.goOn(managedBy(id));
+      return gear.list(managedBy(id));
+    },
+    async allGear() {
+      const lists: Record<string, GearInShort> = {};
+      for (const one of managed) {
+        await gear.goOn(one);
+        const { all, more, paused } = gear.list(one);
+        lists[one.id] = { all, more, isPaused: paused.length > 0 };
+      }
+      return lists;
+    },
     readGearOverV2c: (id, revision, loginId, chosen, leave) => gear.pressV2c(managedBy(id), revision, loginId, chosen, leave),
     readGear: (id, revision, choices, tryAgain, _, handOver) => gear.press(managedBy(id), revision, choices, tryAgain, handOver),
-    switches: async () => structuredClone(switches.toSorted((a, b) => a.settings.name.localeCompare(b.settings.name))),
+    switches: async () => structuredClone(switches.toSorted((a, b) => a.settings.name.localeCompare(b.settings.name)).map((s) => ({ ...s, needsPerson: ["error", "warning", "off"].includes(s.state) }))),
     async createSwitch(settings, access) {
       const added = { ...build(`switch_new-${++made}`, settings), ...shown(access), ...fresh(settings) };
       read.set(added.id, access);
@@ -426,7 +453,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
     async removeSwitchMac(id, mac) {
       const one = find(id);
       const norm = mac.trim().toLowerCase();
-      if (one.approvedMacs.includes(norm) && one.approvedMacs.length <= 1) {
+      if (one.access?.version !== "v3" && one.approvedMacs.includes(norm) && one.approvedMacs.length <= 1) {
         throw refuse("a switch must keep at least one approved MAC address; approve the new one first", Code.FailedPrecondition);
       }
       one.approvedMacs = one.approvedMacs.filter((m) => m !== norm);

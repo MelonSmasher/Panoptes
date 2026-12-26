@@ -87,24 +87,28 @@ func (s *switches) takeForwarding(ctx context.Context, p *polled, instance strin
 		there.entries = append(there.entries, e)
 	}
 	s.heard = append(s.heard, there)
-	return s.endOtherTables(ctx, p, instance, at, received, round)
+	// Q-BRIDGE-MIB has the devices of all VLANs in one table, and so has Extreme's own. One without VLANs can be all that a switch
+	// shows of VLAN 1.
+	all := rows.GetTable() == envelopev1.FdbTable_FDB_TABLE_Q_BRIDGE || rows.GetTable() == envelopev1.FdbTable_FDB_TABLE_EXTREME
+	return s.endOtherTables(ctx, p, instance, all && len(rows.GetEntries()) > 0, at, received, round)
 }
 
 // endOtherTables notes that a device that keeps a table for each VLAN doesn't have some of them
 // any more. Nobody reads those again, so nobody would ever find out that their hosts are gone.
 //
 // The table of a VLAN that some port still carries is one that can't be read right now. That says
-// nothing about who's in it, however long it lasts.
-func (s *switches) endOtherTables(ctx context.Context, p *polled, instance string, at, received, round time.Time) error {
+// nothing about who's in it, however long it lasts. The table of the whole switch doesn't either, unless it has all VLANs:
+// a switch that doesn't answer for its VLANs right now still shows VLAN 1.
+func (s *switches) endOtherTables(ctx context.Context, p *polled, instance string, all bool, at, received, round time.Time) error {
 	rows, _ := s.Query(ctx, `SELECT context FROM forwarding_polls WHERE org_id = $1 AND infrastructure_device_id = $2 AND context <> $3
 		GROUP BY context HAVING max(polled_at) < $4 AND EXISTS (SELECT 1 FROM forwarding_runs r WHERE r.org_id = $1 AND r.infrastructure_device_id = $2
 			AND r.context = forwarding_polls.context AND r.last_at IS NULL)
-			AND ($3 = '' OR context = '' OR NOT EXISTS (SELECT 1 FROM infrastructure_vlans v
+			AND ($6 OR context = '' OR NOT EXISTS (SELECT 1 FROM infrastructure_vlans v
 				WHERE v.org_id = $1 AND v.infrastructure_device_id = $2 AND $5 || v.vlan = context
 				-- It isn't asked for either if no port has it, as far as the device says which ones do.
 				AND (NOT EXISTS (SELECT 1 FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = $2 AND i.tagged_vlans || i.untagged_vlans <> '{}')
 					OR EXISTS (SELECT 1 FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = $2 AND v.vlan = ANY (i.tagged_vlans || i.untagged_vlans)))))`,
-		s.org, p.ID, instance, at.Add(-topology.Linger), ofVLAN)
+		s.org, p.ID, instance, at.Add(-topology.Linger), ofVLAN, all)
 	over, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return fmt.Errorf("ingest: looking for tables that are gone: %w", err)

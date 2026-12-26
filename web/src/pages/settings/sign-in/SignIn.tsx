@@ -168,7 +168,7 @@ function Test({ draft, close, onResult }: { draft: DirectoryDraft; close: () => 
     >
       <p>It can only be turned on once somebody has signed in here with an account from there.</p>
       <TextField label="Your username there" name="somebody" autoCapitalize="off" spellCheck={false} autoFocus />
-      <TextField label="Your password there" name="theirs" type="password" autoComplete="off" hint="It goes to the directory, and is never stored." />
+      <TextField label="Your password there" name="theirs" type="password" autoComplete="off" />
     </Form>
   );
 }
@@ -216,13 +216,13 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
         onChange={(next) => setKind(next as DirectoryKind)}
         options={(Object.keys(kindNames) as DirectoryKind[]).map((value) => ({ value, label: kindNames[value] }))}
       />
-      <TextField label="Name" name="name" placeholder="Example directory" autoFocus={!!draft} defaultValue={was?.name} hint="It will be on the sign-in page." maxLength={40} required />
+      <TextField label="Name" name="name" placeholder="Example directory" autoFocus={!!draft} defaultValue={was?.name} maxLength={40} required />
       <LinesField
         label="Servers"
         name="servers"
         placeholder={"dc1.example.com\ndc2.example.com"}
         defaultValue={was?.servers.join("\n")}
-        hint="One on each line, up to five, as they're called in their certificates."
+        hint="One on each line, as it's called in its certificate."
         required
       />
       <SelectField label="Encryption" name="encryption" defaultValue={was?.startTls ? "starttls" : "tls"}>
@@ -233,15 +233,15 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
       <NewSecretField
         label="Its password"
         name="password"
-        hint={draft && !draft.secretLost ? "Empty keeps the one it has, unless the server, encryption, authority or account changes." : undefined}
+        hint={draft && !draft.secretLost ? "Empty keeps the one it has." : undefined}
         required={!draft || draft.secretLost}
       />
-      <CodeField label="Where people are" name="base" placeholder={hints[kind].base} defaultValue={was?.base} hint="Only people below this place can sign in." required />
+      <CodeField label="Where people are" name="base" placeholder={hints[kind].base} defaultValue={was?.base} required />
       <GroupRoles
         example={hints[kind].group}
         groups={groups}
         onChange={setGroups}
-        hint={kind === "activeDirectory" ? "The groups have to be in this domain." : "Only groups that list their people in the attribute member work, and not posixGroup."}
+        hint={kind === "activeDirectory" ? undefined : "Only groups that list their people in the attribute member work."}
       />
       {/* A browser can't point at something that's folded away. */}
       <details className="more sign-in__more" ref={more} open={unusual} onInvalidCapture={unfold}>
@@ -253,7 +253,7 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
             <TextField label="Wrong passwords for an account" name="tries" type="number" min={1} max={usual.tries} defaultValue={was?.tries ?? usual.tries} hint="Fewer than lock it in the directory." required />
             <TextField label="Then wait this many minutes" name="quietMinutes" type="number" min={usual.quietMinutes} max={1440} defaultValue={was?.quietMinutes ?? usual.quietMinutes} hint="Longer than the directory remembers them." required />
           </div>
-          {kind === "activeDirectory" && <CodeField label="Short name of the domain" name="domain" placeholder="EXAMPLE" defaultValue={was?.domain} hint={"For people who type EXAMPLE\\name."} maxLength={15} />}
+          {kind === "activeDirectory" && <CodeField label="Short name of the domain" name="domain" placeholder="EXAMPLE" defaultValue={was?.domain} maxLength={15} />}
         </div>
       </details>
     </Form>

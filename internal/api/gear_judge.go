@@ -33,6 +33,8 @@ const (
 	maxSilent = 3
 	// betweenTries is the least time between two tries at one address.
 	betweenTries = 5 * time.Minute
+	// changingAgain is the same while its login is being changed: as long as an eye waits with a new one, see newAnHour in snmp.
+	changingAgain = time.Hour
 )
 
 // gearNetwork is a management network, with what it takes to say what can be read there.
@@ -42,8 +44,12 @@ type gearNetwork struct {
 	cidr   netip.Prefix
 	space  string
 	logins []gearLogin
-	plan   *plan
-	now    time.Time
+	// restored says that a backup was restored within the last hour, so nothing new gets a login by itself. Only a list knows that.
+	restored bool
+	// nil for explicit networks. For automatic ones each pair must already be in use.
+	readers map[[2]string]bool
+	plan    *plan
+	now     time.Time
 	// trusted is what openMarks are judged by. See inventory.TrustedAtFirst.
 	trusted time.Time
 	// letIn are its eyes that an administrator has let in, and ready those of them that say where they are.
@@ -61,8 +67,9 @@ type gearNetwork struct {
 	// widened is when a login could last go somewhere new. Whoever has pressed for something before that hasn't seen it.
 	widened time.Time
 	// signed are the logins that each device of the inventory has signed with that's read, or was, because of a network.
-	signed  map[string][]string
-	running *runningTries
+	signed   map[string][]string
+	changing map[string]*changingGear // see changingIn
+	running  *runningTries
 	// excluded are the addresses that somebody has excluded by themselves, of each device by its ID, and of what has
 	// answered a first look, by where that was.
 	excluded map[string][]netip.Addr
@@ -74,10 +81,13 @@ type gearNetwork struct {
 
 // gearRound is what's the same for all networks of an organization. A round goes through all of them, and reads it once.
 type gearRound struct {
+	// lately says whether a backup was restored within the last hour. nil: nobody has looked.
+	lately *bool
 	// excluded are the addresses that somebody has excluded by themselves, by address space, and by whose they are.
 	excluded map[string]map[string][]netip.Addr
 	plan     *plan
 	signed   map[string][]string
+	changing map[string]*changingGear
 	running  *runningTries
 	heard    []candidate
 	hasHeard bool
@@ -279,6 +289,74 @@ func (r *runningTries) count(network, trace string, made time.Time) {
 	}
 }
 
+// changingGear is a device whose login is being changed, and that hasn't answered to the new one yet.
+type changingGear struct {
+	name, login string
+	since       time.Time
+	// alive says that it still answers where it's read, with the one that worked last.
+	alive bool
+}
+
+// changingIn returns those, by what an address in the list can be known by: the record, the device, and where one is looked at anew.
+func (e *gearRound) changingIn(ctx context.Context, tx pgx.Tx, orgID string, now time.Time) (map[string]*changingGear, error) {
+	if e.changing != nil {
+		return e.changing, nil
+	}
+	is := map[string]*changingGear{}
+	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id, coalesce(d.device_id, ''), d.address_space_id, d.address, d.displaced_at IS NOT NULL, d.name, s.login_id, coalesce(s.login_changed_at, 'epoch'), s.engine_id, `+inventory.AnswersNow("d", "$2")+`
+		FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND s.login_change_id IS NOT NULL AND s.login_id IS NOT NULL AND d.out_of_service_at IS NULL`, orgID, now)
+	var id, device, space, name, login string
+	var at netip.Addr
+	var engine []byte
+	var displaced, alive bool
+	var since time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&id, &device, &space, &at, &displaced, &name, &login, &since, &engine, &alive}, func() error {
+		c := &changingGear{name, login, since, alive && !displaced}
+		is[id] = c
+		if device != "" {
+			is[device] = c
+		}
+		if displaced {
+			is[homeAt(space, at)] = c
+		}
+		// Another one can have a copy of its configuration, and its engine ID with that. So that only counts once it's not where it was.
+		if len(engine) > 0 && !c.alive {
+			is[ofEngine(engine)] = c
+		}
+		engine = nil
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading whose logins are being changed: %w", err)
+	}
+	e.changing = is
+	return is, nil
+}
+
+func ofEngine(id []byte) string { return "engine " + hex.EncodeToString(id) }
+
+func homeAt(space string, at netip.Addr) string { return space + " " + at.Unmap().String() }
+
+// changingOf returns the device that something looks like, if its login is being changed and is one of the network's. nil: there's none.
+func (n *gearNetwork) changingOf(f *find) *changingGear {
+	keys := []string{f.GetDevice().GetId(), ofEngine(f.target.engine)}
+	if f.trace != nil {
+		keys = append(keys, f.trace.id)
+	}
+	if f.engineOf != nil {
+		keys = append(keys, f.engineOf.id)
+	}
+	if f.home {
+		keys = append(keys, homeAt(n.space, f.at[0]))
+	}
+	for _, key := range keys {
+		if c := n.changing[key]; c != nil && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == c.login && l.v3 }) {
+			return c
+		}
+	}
+	return nil
+}
+
 // signedIn returns the logins that gear has signed with, by device. While a login is being changed, that was with the old one, which says nothing
 // for the new one: a pause goes on for it.
 func (e *gearRound) signedIn(ctx context.Context, tx pgx.Tx, orgID string) (map[string][]string, error) {
@@ -387,10 +465,21 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if n.plan, err = round.planOf(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
-	if err := tx.QueryRow(ctx, `SELECT coalesce(widened_at, 'epoch') FROM management_networks WHERE org_id = $1 AND management_network_id = $2`, orgID, id).Scan(&n.widened); err != nil {
+	var automatic bool
+	if err := tx.QueryRow(ctx, `SELECT by_itself, coalesce(widened_at, 'epoch') FROM management_networks WHERE org_id = $1 AND management_network_id = $2`, orgID, id).Scan(&automatic, &n.widened); err != nil {
 		return nil, fmt.Errorf("reading when a management network was changed: %w", err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3' AND x.priv_protocol NOT IN ('', 'none'), x.version = 'v2c', x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.credentials
+	if automatic {
+		n.readers = map[[2]string]bool{}
+		rows, _ := tx.Query(ctx, `SELECT p.* FROM management_networks m CROSS JOIN LATERAL (
+            SELECT d.poller_eye_id,s.login_id `+mayuse.ReaderOfGear+`
+        ) p WHERE m.org_id=$1 AND m.management_network_id=$2`, orgID, id)
+		var pair [2]string
+		if _, err := pgx.ForEachRow(rows, []any{&pair[0], &pair[1]}, func() error { n.readers[pair] = true; return nil }); err != nil {
+			return nil, fmt.Errorf("reading which eye uses each login: %w", err)
+		}
+	}
+	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3', x.version = 'v2c', x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.credentials
 		FROM management_network_logins l JOIN snmp_logins x USING (org_id, login_id) LEFT JOIN gear_pauses p USING (org_id, management_network_id, login_id)
 		WHERE l.org_id = $1 AND l.management_network_id = $2 ORDER BY l.place`, orgID, id)
 	if n.logins, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (l gearLogin, err error) {
@@ -431,6 +520,11 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 		WHERE org_id = $1 AND (management_network_id = $2 OR wanted = 'leave' AND mac IS NOT NULL) ORDER BY management_network_id = $2, chosen_at, management_network_id COLLATE "C"`, orgID, id)
 	var c gearChoice
 	if _, err := pgx.ForEachRow(rows, []any{&c.about, &c.wanted, &c.ip, &c.engine, &c.asNew, &c.despite, &c.at}, func() error {
+		// A first press has everything wait that it wasn't about. Where nobody has to press, nothing does.
+		if c.wanted == "wait" && n.GetGoesOn() {
+			c.engine, c.despite = nil, nil
+			return nil
+		}
 		// A press that has lapsed, or that nobody has decided anything about it, doesn't undo that.
 		if n.choices[c.about].wanted != "leave" || c.wanted == "leave" || c.wanted == "read" && c.at.After(n.widened) {
 			n.choices[c.about] = c
@@ -465,6 +559,9 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if n.signed, err = round.signedIn(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
+	if n.changing, err = round.changingIn(ctx, tx, orgID, n.now); err != nil {
+		return nil, err
+	}
 	if n.excluded, err = round.excludedIn(ctx, tx, orgID, n.space); err != nil {
 		return nil, err
 	}
@@ -479,6 +576,9 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 func (n *gearNetwork) revision() string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%s|%s|%s", n.GetManagementNetworkId(), n.space, n.cidr)
+	if n.GetLeftAloneAt() != nil {
+		_, _ = fmt.Fprint(h, "|left alone")
+	}
 	for _, l := range n.logins {
 		_, _ = fmt.Fprintf(h, "|%s %d", l.id, l.entered.UnixMicro())
 	}
@@ -677,7 +777,7 @@ func (s infrastructureService) judgeGear(ctx context.Context, tx pgx.Tx, orgID s
 		if len(f.deleted) > 0 && f.byHand == nil && f.withheld != mayuse.NotLetIn && f.withheld != mayuse.Unreachable && f.withheld != mayuse.Excluded {
 			// Its login goes nowhere until somebody ticks it, like that of any other that was deleted. One that's read over SNMPv2c has
 			// another place for that, see waitAgain.
-			f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, mayuse.Deleted.Because(f.saying), "tick it to have it read after all"
+			f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, mayuse.Deleted.Because(f.saying), "have it read after all"
 			if !f.saying.V2C {
 				f.Group, f.target.ip = apiv1.GearGroup_GEAR_GROUP_MAYBE, f.readAt
 				f.Key = n.key(f)
@@ -826,7 +926,7 @@ func (n *gearNetwork) judge(f *find, about map[netip.Addr]mayuse.Asked, v3, anyR
 		n.next(f, choice, last)
 	}
 	if choice.wanted == "leave" {
-		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has said that it isn't to be read", "tick it to have it read after all"
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has said that it isn't to be read", "have it read after all"
 		if f.login = ""; len(f.deleted) > 0 {
 			f.Why = mayuse.Deleted.Because(mayuse.About{})
 		}
@@ -851,12 +951,103 @@ func (n *gearNetwork) waitsForEyes() (why, help string) {
 	return "nobody has asked it yet whether it answers over SNMPv3", help
 }
 
+func (n *gearNetwork) allows(eye, login string) bool {
+	return n.readers == nil || n.readers[[2]string{eye, login}]
+}
+
+// gets says whether something may get a login of the network at all. While the login of the device that it looks like is being changed, that's
+// the only one.
+func (n *gearNetwork) gets(f *find, l *gearLogin) bool {
+	changing := n.changingOf(f)
+	return l.v3 && n.allows(f.target.eye, l.id) && (changing == nil || l.id == changing.login)
+}
+
+func (n *gearNetwork) getsAny(f *find) bool {
+	return slices.ContainsFunc(n.logins, func(l gearLogin) bool { return n.gets(f, &l) })
+}
+
+// withinAMinute is only true of what's Scheduled. See notDue.
+const withinAMinute = "it's looked at within a minute"
+
+// withoutReader says why nothing new gets a login in a network that was made because of gear that's set up by hand, if none of that is read
+// with it by that eye.
+func (n *gearNetwork) withoutReader() (why, help string) {
+	if len(n.GetBecause()) == 0 {
+		return "what was set up by hand in this network isn't read any more, so nothing new gets its login", "edit the network to have gear looked for all the same"
+	}
+	var names []string
+	for _, d := range n.GetBecause() {
+		names = append(names, d.GetName())
+	}
+	if len(names) > 3 {
+		names = append(names[:2], fmt.Sprintf("%d others", len(names)-2))
+	}
+	return "nothing new gets the login before " + strings.Join(names, " or ") + " is read with it", "find out why that one isn't read"
+}
+
+// notDue says something else of what could be read now, and isn't: only listing gear is all that Panoptes does here, or it's a visitor's.
+func (n *gearNetwork) notDue(f *find) {
+	if f.GetScheduled() || f.GetWhy() != withinAMinute {
+		return
+	}
+	if f.Why = ""; n.atOnce && n.GetReadsByItselfSince() != nil && !n.restored {
+		f.Why, f.Help = "it's in a network for visitors, or belongs to one, so it doesn't get a login by itself", "have it read if it's yours"
+		f.Group, f.Ticked = apiv1.GearGroup_GEAR_GROUP_MAYBE, false
+	}
+}
+
+// needsPerson says whether something doesn't get any further by itself. What somebody has decided is no reason to look at it again.
+func (n *gearNetwork) needsPerson(f *find) bool {
+	switch {
+	case f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE && n.silentTwice(f):
+		return true // it's asked once a week, and only a person can find out why it doesn't answer
+	case f.GetScheduled(), n.atOnce && f.GetNextTryAt() != nil:
+		return false
+	}
+	switch f.GetState() {
+	case apiv1.GearState_GEAR_STATE_REFUSED, apiv1.GearState_GEAR_STATE_UNREACHABLE, apiv1.GearState_GEAR_STATE_UNCLEAR:
+		return true
+	case apiv1.GearState_GEAR_STATE_LEFT_ALONE:
+		return f.GetGroup() != apiv1.GearGroup_GEAR_GROUP_MAYBE // that one is excluded at another address
+	case apiv1.GearState_GEAR_STATE_WAITS:
+		switch {
+		case f.GetGroup() == apiv1.GearGroup_GEAR_GROUP_MAYBE, n.notAsked(f):
+			return false
+		case !n.atOnce:
+			return true // nobody but a person reads anything
+		case n.GetGoesOn() && n.GetReadsByItselfSince() == nil:
+			return false // the hour after a restore
+		}
+		return f.login == "" // otherwise it's its turn as soon as others are through
+	}
+	return false
+}
+
 // next says what comes next for something that could be read: which login is tried on it, or what it waits for.
 func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	const waits, sure = apiv1.GearState_GEAR_STATE_WAITS, apiv1.GearGroup_GEAR_GROUP_SURE
 	f.Group, f.State, f.pressed = sure, waits, choice.wanted == "read"
 	if !f.strong {
 		f.Group = apiv1.GearGroup_GEAR_GROUP_MAYBE
+	}
+	// Something that looks like a device whose login is being changed may not have the new one yet, and nobody finds it before it does. So
+	// that one is tried once an hour for as long as the change lasts, like on every device that's read. See also handOver. A press from
+	// before the change stands for the gear, and says nothing about that login.
+	changing := n.changingOf(f)
+	// It's for one try.
+	wanted := changing != nil && f.pressed && !choice.at.Before(changing.since) && (last == nil || last.made.Before(choice.at))
+	// What nobody can tell has the new one, and is only asked again once something has changed. See settle.
+	over := func(t *triedAt) bool {
+		return changing != nil && t.ended != nil && t.state != "unclear" && (future(*t.ended, n.now) || n.now.Sub(*t.ended) >= changingAgain)
+	}
+	if last != nil && over(last) {
+		// If the clock was set back, one that was made after it can be running.
+		all := n.triesOf(f)
+		if i := slices.IndexFunc(all, func(t triedAt) bool { return !over(&t) }); i >= 0 {
+			last = &all[i]
+		} else {
+			last = nil
+		}
 	}
 	// What was tried counts from the last press on, and only for the device that was there.
 	refused, silent, inVain := map[string]bool{}, 0, 0
@@ -870,7 +1061,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		signed[t.login] = signed[t.login] || t.signed && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == t.login && l.entered.Equal(t.entered) })
 	}
 	for _, t := range n.triesOf(f) {
-		if t.made.Before(choice.at) && choice.wanted == "read" {
+		if t.made.Before(choice.at) && choice.wanted == "read" || over(&t) {
 			continue
 		}
 		switch t.state {
@@ -891,15 +1082,17 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		}
 	}
 	var login *gearLogin
-	allPaused := false
+	var pausedUntil *time.Time // for all of its logins, until the first of them goes on
 	for i := range n.logins {
 		l := &n.logins[i]
-		if !l.v3 || refused[l.id] {
+		if !n.gets(f, l) || refused[l.id] {
 			continue
 		}
 		// Neither does a press from before somebody changed the login.
 		if l.paused(n.now) && (!f.pressed || choice.at.Before(l.entered)) && !signed[l.id] {
-			allPaused = true
+			if pausedUntil == nil || l.pausedUntil.Before(*pausedUntil) {
+				pausedUntil = &l.pausedUntil
+			}
 			continue
 		}
 		login = l
@@ -911,31 +1104,48 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		f.State, f.Why, f.LooksLike = apiv1.GearState_GEAR_STATE_UNCLEAR, last.why, last.looksLike
 		f.Help = "if it's a device of its own, have it read. Otherwise, look at the settings of the one that it looks like"
 		return
+	case changing != nil && changing.alive && !wanted:
+		f.Why = "it looks like " + changing.name + ", whose login is being changed. It's looked at after that"
+		return
+	case changing != nil && n.getsAny(f) && open && last.ended != nil && (last.state != "dropped" || !last.signed): // or it has the new one, see settle
+		next := last.ended.Add(changingAgain)
+		f.Why, f.NextTryAt = "it looks like "+changing.name+", whose login is being changed, and it hasn't taken the new one yet", timestamp(&next)
+		return
 	case f.trace != nil && f.trace.alive && inVain > 0:
 		// Anybody can show a MAC address. That's worth one try, as long as the real one answers where it is.
 		f.Group = apiv1.GearGroup_GEAR_GROUP_MAYBE
 		f.Why = "it shows a MAC address of " + f.trace.name + ", which still answers at its own address, and it hasn't proved with the network's login that it's that one"
-		f.Help = "find out what's there, or have it tried again"
+		f.Help = "find out what's there, or try it again"
 		return
-	case login == nil && allPaused:
-		f.Why, f.Help = "too many devices have refused the network's login lately, so it isn't tried on anything new for now", "check the login, and have it tried again"
+	case !n.getsAny(f):
+		// It hasn't refused anything: it never gets the login.
+		f.State, f.Group = apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearGroup_GEAR_GROUP_NOT_NOW
+		if f.Why, f.Help = n.withoutReader(); changing != nil {
+			f.Why = "it looks like " + changing.name + ", whose login is being changed, and nothing here is read with the new one yet"
+			f.Help = "if it's that one, enter this address in its settings"
+		}
+		return
+	case login == nil && pausedUntil != nil:
+		f.NextTryAt = timestamp(pausedUntil)
+		f.Why, f.Help = "too many devices have refused the network's login lately, so nothing new gets it for now", "check the login"
 		return
 	case login == nil:
-		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it has refused every login of the network"+f.said(last), "check the user name and the passphrases on the device, and have it tried again"
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it refused every login of the network"+f.said(last), "check the user name and the passphrases on the device, and try it again"
 		return
 	case silent >= maxSilent:
-		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it answers when it's asked who it is, and not once it gets the login", "check on the device whether that user may read it, with encryption, and have it tried again"
+		f.GaveUp = true
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it answers when it's asked who it is, and not once it gets the login", "check on the device whether that user may read it, with encryption, and try it again"
 		return
 	case choice.wanted == "wait":
-		f.Why, f.Help = "it was there when somebody chose what to read, and wasn't in the list like this", "tick it to have it read"
+		f.Why, f.Help = "it was there when somebody chose what to read, and wasn't in the list like this", "have it read"
 		return
 	case f.single && !f.pressed:
 		f.Why = "it has answered as a printer, a battery backup or a storage box"
-		f.Help = "tick it if it's to be read as a switch, a router or an access point all the same"
+		f.Help = "have it read if it's to be read as a switch, a router or an access point all the same"
 		return
 	case !f.strong && !f.pressed && f.engineOf != nil:
 		f.Why = "it answers with the SNMPv3 engine ID of " + f.engineOf.name + ", and no eye sees its MAC address. It can be that one, or have a copy of its configuration"
-		f.Help, f.LooksLike = "tick it to have it read here", &apiv1.Named{Id: f.engineOf.id, Name: f.engineOf.name}
+		f.Help, f.LooksLike = "have it read here", &apiv1.Named{Id: f.engineOf.id, Name: f.engineOf.name}
 		return
 	case !f.strong && !f.pressed:
 		f.Why, f.Help = mayuse.NotMarked.Because(mayuse.About{}), mayuse.NotMarked.Help(mayuse.About{})
@@ -985,7 +1195,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	case n.running.all >= triesAtOnce:
 		f.Why = fmt.Sprintf("%d others are being looked at first", n.running.all)
 	default:
-		f.Why = "it's looked at within a minute"
+		f.Why = withinAMinute
 	}
 }
 
@@ -1036,9 +1246,9 @@ func (n *gearNetwork) lastFirst(a, b gearTry) int {
 	return b.made.Compare(a.made)
 }
 
-// answersNow says that a try was made with a login that the network has, as it's entered now, and by one of its eyes.
+// answersNow says that a try was made with a login that the network has, as it's entered now, and by one of its eyes that still may use it.
 func (n *gearNetwork) answersNow(t *triedAt) bool {
-	return slices.Contains(n.GetSettings().GetEyeIds(), t.eye) && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == t.login && l.entered.Equal(t.entered) })
+	return n.allows(t.eye, t.login) && slices.Contains(n.GetSettings().GetEyeIds(), t.eye) && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == t.login && l.entered.Equal(t.entered) })
 }
 
 func (n *gearNetwork) lastTry(f *find) *triedAt {

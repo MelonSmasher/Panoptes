@@ -467,7 +467,13 @@ type Service struct {
 	Unfinished bool `protobuf:"varint,16,opt,name=unfinished,proto3" json:"unfinished,omitempty"`
 	// Two addresses in the same network that nobody has were asked as well, and don't have the port open, and the
 	// device still answered afterwards. So it's the device that does.
-	Compared      bool `protobuf:"varint,17,opt,name=compared,proto3" json:"compared,omitempty"`
+	Compared bool `protobuf:"varint,17,opt,name=compared,proto3" json:"compared,omitempty"`
+	// The name that the port was asked by, if it had no answer for whoever only knows the address. It's one of the job's
+	// names for the target, and everything else in here is from the answer to it.
+	AskedAs string `protobuf:"bytes,24,opt,name=asked_as,json=askedAs,proto3" json:"asked_as,omitempty"`
+	// It closed the connection right after the first message of TLS, without a word, and nothing else is known of it. That's how
+	// some web servers answer whoever doesn't name a site. It's only said of ports 443 and 8443.
+	HangsUp       bool `protobuf:"varint,25,opt,name=hangs_up,json=hangsUp,proto3" json:"hangs_up,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -652,6 +658,20 @@ func (x *Service) GetUnfinished() bool {
 func (x *Service) GetCompared() bool {
 	if x != nil {
 		return x.Compared
+	}
+	return false
+}
+
+func (x *Service) GetAskedAs() string {
+	if x != nil {
+		return x.AskedAs
+	}
+	return ""
+}
+
+func (x *Service) GetHangsUp() bool {
+	if x != nil {
+		return x.HangsUp
 	}
 	return false
 }
@@ -1810,7 +1830,7 @@ var File_panoptes_enrich_v1_service_proto protoreflect.FileDescriptor
 
 const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\n" +
-	" panoptes/enrich/v1/service.proto\x12\x12panoptes.enrich.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe9\x06\n" +
+	" panoptes/enrich/v1/service.proto\x12\x12panoptes.enrich.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\a\n" +
 	"\aService\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12;\n" +
 	"\ttransport\x18\x02 \x01(\x0e2\x1d.panoptes.enrich.v1.TransportR\ttransport\x12;\n" +
@@ -1839,7 +1859,9 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"unfinished\x18\x10 \x01(\bR\n" +
 	"unfinished\x12\x1a\n" +
-	"\bcompared\x18\x11 \x01(\bR\bcompared\"\x84\x03\n" +
+	"\bcompared\x18\x11 \x01(\bR\bcompared\x12\x19\n" +
+	"\basked_as\x18\x18 \x01(\tR\aaskedAs\x12\x19\n" +
+	"\bhangs_up\x18\x19 \x01(\bR\ahangsUp\"\x84\x03\n" +
 	"\x05About\x12:\n" +
 	"\asubject\x18\x01 \x01(\x0e2 .panoptes.enrich.v1.AboutSubjectR\asubject\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x1a\n" +

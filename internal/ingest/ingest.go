@@ -63,6 +63,7 @@ const minHistoryKept = 7 * 24 * time.Hour
 // Ingest is the role. Use New.
 type Ingest struct {
 	restoreKept []string // only on the private maintenance instance
+	failed      undeletable
 	pool        *pgxpool.Pool
 	js          jetstream.JetStream
 	store       *inventory.Store
@@ -115,7 +116,7 @@ func New(pool *pgxpool.Pool, nc *nats.Conn, cfg Config, log *slog.Logger) (*Inge
 	i := &Ingest{
 		pool: pool, js: js, engine: engine, rules: rules, cfg: cfg, log: log, aside: aside.New(pool, relay.StreamObservations, log),
 		store: inventory.New(pool, inventory.Config{Vendor: cfg.Vendor, Enrich: cfg.Enrich}),
-		tell:  tellOver(nc), tipped: map[tipKey]time.Time{},
+		tell:  tellOver(nc), tipped: map[tipKey]time.Time{}, failed: undeletable{},
 	}
 	starting := errors.New("starting")
 	i.ready.Store(&starting)

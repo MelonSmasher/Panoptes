@@ -49,8 +49,8 @@
 #   PANOPTES_EXPORT_DEVICES  how many devices an export has at most (default 50000)
 #   PANOPTES_VNC_PICTURES  1 turns on the per-device switch for pictures of VNC screens (default 0)
 #   PANOPTES_CAMERA_PICTURES  1 turns on the switches for pictures of cameras (default 0)
-#   PANOPTES_GEAR_READS_ITSELF  1 lets administrators have switches, routers and access points in a management
-#                         network read by itself, with the network's logins (default 0: they're only listed)
+#   PANOPTES_GEAR_READS_ITSELF  1 has switches, routers and access points looked for and read by itself, where
+#                         gear was added with a login, or a network with one (default 0: they're only listed)
 #   PANOPTES_GEAR_FIRST_LOOKS  how many of them at once are sent a community string, until they've answered
 #                         (default 4)
 #   PANOPTES_INGEST_NEW_DEVICES  how many new devices one interface of an eye, or one switch or

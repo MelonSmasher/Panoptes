@@ -77,6 +77,8 @@ type question struct {
 	// more is a question of its own. Another one can have another answer, and so can a port that's only listened to.
 	more    enrichv1.Question
 	listens bool
+	// name is what a web server was asked by, or empty for its address.
+	name string
 }
 
 type place struct {

@@ -323,14 +323,14 @@ function SourceForm({
             placeholder="panoptes@example.com"
             value={login}
             onChange={(e) => setLogin(e.target.value)}
-            hint="An ordinary domain account with no extra rights."
+            hint="It only needs to read."
             required
           />
           <NewSecretField
             key={`${refusals} ${connection}`} // empty again with each of these
             label="Its password"
             name="password"
-            hint={!passwordAgain ? "Leave empty to keep the password it has." : saved ? "Enter it again for these servers and this login." : undefined}
+            hint={!passwordAgain ? "Empty keeps the one it has." : saved ? "Enter it again for these servers and this login." : undefined}
             required={passwordAgain}
           />
         </>
@@ -340,7 +340,7 @@ function SourceForm({
         name="base"
         placeholder="OU=Workstations,DC=example,DC=com"
         defaultValue={was?.base}
-        hint="Leave it empty for the whole domain."
+        hint="Empty means the whole domain."
       />
       {!reuseLogin && (
         <details className="more" open={Boolean(caText)}>
@@ -353,7 +353,6 @@ function SourceForm({
               placeholder="-----BEGIN CERTIFICATE-----"
               value={caText}
               onChange={(e) => setCaText(e.target.value)}
-              hint="Only if your domain controllers use a private certificate authority."
             />
           </div>
         </details>
@@ -539,6 +538,11 @@ function ComputerList({ sources }: { sources: ComputerSource[] }) {
         </Notice>
       ) : (
         <>
+          {data.dnsKnowsNone && (
+            <Notice title="This server's DNS knows none of these computers">
+              <p>Have it use the domain's DNS servers, so that the names lead to devices.</p>
+            </Notice>
+          )}
           <Table
             label="Computers in the directory"
             columns={["Computer", "System and version", "Last sign-in", "State"]}
@@ -588,6 +592,12 @@ function ComputerRow({ computer: c, showSource }: { computer: DirectoryComputer;
               <Untrusted text={title} />
             )}
           </span>
+          {c.probably && <span className="dircomp__meta">Probably this device</span>}
+          {c.dnsIp && (
+            <span className="dircomp__meta">
+              DNS says it's at {c.dnsDeviceId ? <Link className="mono" to={`/device/${encodeURIComponent(c.dnsDeviceId)}`}>{c.dnsIp}</Link> : <span className="mono">{c.dnsIp}</span>}
+            </span>
+          )}
           {showFqdn && (
             <span className="mono dircomp__fqdn">
               <Untrusted text={c.dnsHostName} />

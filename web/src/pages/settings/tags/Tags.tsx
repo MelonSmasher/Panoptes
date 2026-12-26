@@ -120,7 +120,7 @@ function TagForm({ rule, action, busyAction, save, close }: { rule?: TagRule; ac
           name="query"
           value={settings.query}
           onChange={(event) => setSettings({ ...settings, query: event.target.value })}
-          hint={"Such as port:502."}
+          placeholder="port:502"
         />
       </Refused>
       {!ready ? null : refusal ? (

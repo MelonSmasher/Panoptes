@@ -141,7 +141,7 @@ func TestIntegrationASwitchIsDeletedWhileALoginIsTried(t *testing.T) {
 			y.tries("hours later")
 			y.read("hours later", "ap-18 10.0.0.2")
 			y.state("hours later", "10.0.0.1", apiv1.GearState_GEAR_STATE_NOT_WANTED, "it looks like one that somebody has deleted")
-			if g := y.gear("10.0.0.1"); g.GetTicked() || g.GetKey() == "" || g.GetHelp() != "tick it to have it read after all" {
+			if g := y.gear("10.0.0.1"); g.GetTicked() || g.GetKey() == "" || g.GetHelp() != "have it read after all" {
 				t.Errorf("in the list, it's ticked: %t, key: %q, help: %q", g.GetTicked(), g.GetKey(), g.GetHelp())
 			}
 			// Whoever wants it all the same still can, and says who they are again after so long.
@@ -1193,7 +1193,7 @@ func TestIntegrationARestoreBringsADeletedSwitchBack(t *testing.T) {
 			y.gets("after the restore", id, false)
 			y.tend()
 			y.state("after the restore", "10.0.0.1", apiv1.GearState_GEAR_STATE_NOT_WANTED, "it looks like one that somebody has deleted")
-			if g := y.gear("10.0.0.1"); g.GetRecord().GetId() != id || g.GetKey() == "" || g.GetTicked() || g.GetHelp() != "tick it to have it read after all" {
+			if g := y.gear("10.0.0.1"); g.GetRecord().GetId() != id || g.GetKey() == "" || g.GetTicked() || g.GetHelp() != "have it read after all" {
 				t.Errorf("nobody can tick it: %v", g)
 			}
 
@@ -1273,7 +1273,7 @@ func TestIntegrationADeletedSwitchIsHandedOver(t *testing.T) {
 	y.handsOver(v3("reader"), 17, 17)
 	y.tries("nobody has read it yet")
 	g := y.gear("10.0.0.17")
-	if g.GetHandOverKey() == "" || g.GetWhy() != "it looks like one that somebody has deleted, so it's still read with its own" || !strings.HasPrefix(g.GetHelp(), "once it has been read with its own login") {
+	if g.GetHandOverKey() == "" || g.GetWhy() != "it looks like one that somebody has deleted, so it's still read with its own" || g.GetHelp() != "" {
 		t.Errorf("nobody has read it yet, and the list says %v", g)
 	}
 

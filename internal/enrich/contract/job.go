@@ -26,6 +26,7 @@ const (
 	MaxKnownPorts     = 512
 	MaxHeard          = 100
 	MaxQuestions      = about.MaxQuestions
+	MaxNames          = 100 // for each target
 	maxProtocol       = 64
 )
 
@@ -97,6 +98,9 @@ func CheckJob(j *enrichv1.Job) error {
 	}
 	for _, t := range Targets(j) {
 		if err := checkControls(t, seen); err != nil {
+			return err
+		}
+		if err := checkNames(t); err != nil {
 			return err
 		}
 	}

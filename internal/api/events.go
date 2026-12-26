@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
 const (
@@ -253,24 +254,20 @@ func (s eventService) ListEvents(ctx context.Context, req *connect.Request[apiv1
 	return connect.NewResponse(resp), nil
 }
 
-// whyQuiet returns why nobody was told of an event at once.
-func whyQuiet(ev *eventsv1.Event) apiv1.EventReason {
-	switch {
-	case !ev.GetBaseline():
-		return apiv1.EventReason_EVENT_REASON_UNSPECIFIED
-	case ev.GetVisitor():
-		return apiv1.EventReason_EVENT_REASON_VISITOR
-	case ev.GetUpdate():
-		return apiv1.EventReason_EVENT_REASON_UPDATE
-	case ev.GetFirstScan():
-		return apiv1.EventReason_EVENT_REASON_FIRST_SCAN
-	case ev.GetNewData():
-		return apiv1.EventReason_EVENT_REASON_NEW_DATA
-	case ev.GetNewRules():
-		return apiv1.EventReason_EVENT_REASON_NEW_RULES
-	}
-	return apiv1.EventReason_EVENT_REASON_FIRST_LOOK
+var eventReasons = map[eventsv1.QuietReason]apiv1.EventReason{
+	eventsv1.QuietReason_QUIET_REASON_UNSPECIFIED:    apiv1.EventReason_EVENT_REASON_UNSPECIFIED,
+	eventsv1.QuietReason_QUIET_REASON_NEW_COVERAGE:   apiv1.EventReason_EVENT_REASON_FIRST_LOOK,
+	eventsv1.QuietReason_QUIET_REASON_FIRST_SCAN:     apiv1.EventReason_EVENT_REASON_FIRST_SCAN,
+	eventsv1.QuietReason_QUIET_REASON_NEW_DATA:       apiv1.EventReason_EVENT_REASON_NEW_DATA,
+	eventsv1.QuietReason_QUIET_REASON_NEW_RULES:      apiv1.EventReason_EVENT_REASON_NEW_RULES,
+	eventsv1.QuietReason_QUIET_REASON_VISITOR:        apiv1.EventReason_EVENT_REASON_VISITOR,
+	eventsv1.QuietReason_QUIET_REASON_UPDATE:         apiv1.EventReason_EVENT_REASON_UPDATE,
+	eventsv1.QuietReason_QUIET_REASON_ONLY_SIGNED_IN: apiv1.EventReason_EVENT_REASON_ONLY_SIGNED_IN,
+	eventsv1.QuietReason_QUIET_REASON_OTHER_SITE:     apiv1.EventReason_EVENT_REASON_OTHER_SITE,
 }
+
+// whyQuiet returns why nobody was told of an event at once.
+func whyQuiet(ev *eventsv1.Event) apiv1.EventReason { return eventReasons[outbox.WhyQuiet(ev)] }
 
 // eventFilter reads what the list and the counts can be asked for alike.
 func (s eventService) eventFilter(ctx context.Context, r interface {

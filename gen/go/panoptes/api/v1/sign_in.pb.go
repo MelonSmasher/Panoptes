@@ -1236,7 +1236,10 @@ type OidcSettings struct {
 	Domain string `protobuf:"bytes,7,opt,name=domain,proto3" json:"domain,omitempty"`
 	// As in LdapSettings, with what's in that claim as the name. Nobody asks the provider in between: a role changes when somebody
 	// signs in the next time, which is after 12 hours at the latest.
-	Groups        []*LdapGroup `protobuf:"bytes,8,rep,name=groups,proto3" json:"groups,omitempty"`
+	Groups []*LdapGroup `protobuf:"bytes,8,rep,name=groups,proto3" json:"groups,omitempty"`
+	// The last day on which the client's secret works, such as 2027-12-24, or empty if it doesn't end or nobody has said so. The
+	// provider doesn't tell. Every alert channel hears of it a month and a week before.
+	SecretEnds    string `protobuf:"bytes,9,opt,name=secret_ends,json=secretEnds,proto3" json:"secret_ends,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1325,6 +1328,13 @@ func (x *OidcSettings) GetGroups() []*LdapGroup {
 		return x.Groups
 	}
 	return nil
+}
+
+func (x *OidcSettings) GetSecretEnds() string {
+	if x != nil {
+		return x.SecretEnds
+	}
+	return ""
 }
 
 type LdapGroup struct {
@@ -2066,7 +2076,7 @@ const file_panoptes_api_v1_sign_in_proto_rawDesc = "" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15KIND_ACTIVE_DIRECTORY\x10\x01\x12\x11\n" +
 	"\rKIND_OPENLDAP\x10\x02\x12\x10\n" +
-	"\fKIND_FREEIPA\x10\x03\"\xc5\x03\n" +
+	"\fKIND_FREEIPA\x10\x03\"\xe6\x03\n" +
 	"\fOidcSettings\x12<\n" +
 	"\x06preset\x18\x01 \x01(\x0e2$.panoptes.api.v1.OidcSettings.PresetR\x06preset\x12\x16\n" +
 	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12\x1b\n" +
@@ -2075,7 +2085,9 @@ const file_panoptes_api_v1_sign_in_proto_rawDesc = "" +
 	"\x06scopes\x18\x05 \x03(\tR\x06scopes\x12!\n" +
 	"\fgroups_claim\x18\x06 \x01(\tR\vgroupsClaim\x12\x16\n" +
 	"\x06domain\x18\a \x01(\tR\x06domain\x122\n" +
-	"\x06groups\x18\b \x03(\v2\x1a.panoptes.api.v1.LdapGroupR\x06groups\"\xa4\x01\n" +
+	"\x06groups\x18\b \x03(\v2\x1a.panoptes.api.v1.LdapGroupR\x06groups\x12\x1f\n" +
+	"\vsecret_ends\x18\t \x01(\tR\n" +
+	"secretEnds\"\xa4\x01\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fPRESET_OTHER\x10\x01\x12\x10\n" +

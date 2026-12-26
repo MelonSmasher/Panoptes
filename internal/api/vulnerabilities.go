@@ -84,6 +84,7 @@ func (s vulnerabilityService) GetVulnerabilityOverview(ctx context.Context, _ *c
 		resp.Sources = append(resp.Sources, &apiv1.VulnerabilitySource{
 			Name: name, Version: o.Version, AsOf: timestamp(&o.AsOf), Records: uint32(o.Records), TriedAt: timestamp(&o.TriedAt), Problem: o.Error, //nolint:gosec // it's a count
 			Unread: uint32(len(o.Unread)), //nolint:gosec // it's a count
+			Old:    o.Age(s.now()) == catalog.Old, Quiet: o.Age(s.now()) == catalog.Quiet,
 		})
 	}
 	return connect.NewResponse(resp), nil

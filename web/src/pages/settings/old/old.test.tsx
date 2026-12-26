@@ -66,6 +66,27 @@ test("says so if it can't be told", async () => {
   expect((await screen.findByRole("alert")).textContent).toBeTruthy();
 });
 
+test("shows what it knows if there are too many devices", async () => {
+  const sample = createSampleSettings();
+  const old = { ...(await sample.oldDevices()), byAge: true, incomplete: true, first: undefined };
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...old, forecasts: old.forecasts.slice(0, 1) }) } });
+  await then("Today");
+  expect(screen.getByRole("heading", { name: "Automatic deletion is on" })).toBeTruthy();
+  expect(screen.getByText("There are too many devices to look at all of them right now.")).toBeTruthy();
+  expect(screen.queryByText(/None of the devices/)).toBeNull();
+  expect(screen.getByText(/Paused at/)).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: /^In a year/ })).toBeNull();
+});
+
+test.each([
+  [3000, "3,000 old devices stay because nobody is looking at their network now."],
+  [1, "1 old device stays because nobody is looking at its network now."],
+])("says that %i stay where nobody is looking", async (waiting, says) => {
+  const old = await createSampleSettings().oldDevices();
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...old, waiting }) } });
+  expect(await screen.findByText(says)).toBeTruthy();
+});
+
 test("only administrators see it", async () => {
   renderSettings("/settings/old-devices", { auth: fakeAuth({ signedIn: { username: "kim", role: "member" } }) });
   await screen.findByRole("heading", { name: "Only administrators can see this" });

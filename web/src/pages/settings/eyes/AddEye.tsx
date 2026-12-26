@@ -117,7 +117,6 @@ export function EnrollEye({ sites, at, next, Heading }: { sites: Site[]; /** The
           label="VLAN interfaces to look at"
           name="interfaces"
           placeholder="vlan10 vlan20"
-          hint="Their names on the host."
         />
       </Form>
     </div>

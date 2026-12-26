@@ -8,6 +8,28 @@ package panoptes.events.v1;
 
 import "google/protobuf/timestamp.proto";
 
+// QuietReason is why something is no news.
+enum QuietReason {
+  QUIET_REASON_UNSPECIFIED = 0;
+  // It was there when Panoptes looked at a network for the first time.
+  QUIET_REASON_NEW_COVERAGE = 1;
+  // The first scan of a new device found it.
+  QUIET_REASON_FIRST_SCAN = 2;
+  // There's new data about vulnerabilities.
+  QUIET_REASON_NEW_DATA = 3;
+  // Panoptes compares versions by other rules than before.
+  QUIET_REASON_NEW_RULES = 4;
+  // It's about a visitor. Nobody is told, not in a digest either.
+  QUIET_REASON_VISITOR = 5;
+  // It only turned out because of an update of Panoptes. Nobody is told, not in a digest either.
+  QUIET_REASON_UPDATE = 6;
+  // It's about a device that has done nothing but sign in to the network so far, and that nothing else has seen. Nobody
+  // is told, not in a digest either.
+  QUIET_REASON_ONLY_SIGNED_IN = 7;
+  // A web server has nothing any more for the name that it was asked by, and answers to another one.
+  QUIET_REASON_OTHER_SITE = 8;
+}
+
 // Event is something that happened to a device or on a network. It's published on
 // evt.<org>.<object>.<what>.
 //
@@ -59,6 +81,9 @@ message Event {
   // It only turns out because Panoptes has been judging by other rules since an update, and nobody knows when it really
   // happened. Nobody is told, not in a digest either.
   bool update = 10;
+  // Why it's baseline, for every reason that came after the flags above. It's only set together with baseline, and then none of them
+  // is. outbox.WhyQuiet reads both.
+  QuietReason quiet_because = 11;
 
   // Which event it is. A reader that finds this unset has met an event newer than itself. It
   // treats that like any message of a type it doesn't know, and terminates it.
@@ -1057,6 +1082,8 @@ message DeletionAnnounced {
   // After how many days that nobody has seen one, and after how many if it makes up its MAC address.
   uint32 kept_days = 3;
   uint32 randomized_days = 4;
+  // How many more are as old, and wait because nobody is looking at their network now. They have a notice of their own once somebody is.
+  uint64 waiting = 5;
 }
 
 // Old devices were deleted by themselves. It's sent once for each day on which any were, when that's over.

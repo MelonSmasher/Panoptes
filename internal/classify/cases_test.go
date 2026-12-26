@@ -1,6 +1,8 @@
 package classify
 
 import (
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -207,6 +209,8 @@ func TestClues(t *testing.T) {
 func TestWindowsBuilds(t *testing.T) {
 	t.Parallel()
 	releases := map[int]string{
+		6002:  "Vista or Server 2008",
+		6003:  "Server 2008",
 		7601:  "7 or Server 2008 R2",
 		9200:  "8 or Server 2012",
 		9600:  "8.1 or Server 2012 R2",
@@ -238,6 +242,104 @@ func TestWindowsBuilds(t *testing.T) {
 	for build, want := range releases {
 		if got := windowsRelease(strconv.Itoa(build)); got != want {
 			t.Errorf("build %d: got %q, want %q", build, got, want)
+		}
+	}
+}
+
+func ownSystem(e Evidence) *Fact {
+	d := Default().Classify(e)
+	return d.Fact(OS)
+}
+
+// Several builds are a client's and a server's. Only Windows itself can say which one it is, and it does over SNMP.
+func TestWhichWindowsItIs(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		build          int
+		objectID, want string
+	}{
+		{6002, windowsServer, "Server 2008"}, {6003, "", "Server 2008"},
+		{7601, windowsServer, "Server 2008 R2"},
+		{9200, windowsServer, "Server 2012"},
+		{9600, windowsServer, "Server 2012 R2"},
+		{14393, windowsDC, "Server 2016"},
+		{17763, windowsServer, "Server 2019"}, {17763, windowsWorkstation, "10 1809"}, {17763, "", "10 1809 or Server 2019"},
+		{17763, "1.3.6.1.4.1.311.1.1.3.1.4", "10 1809 or Server 2019"}, {17763, "1.3.6.1.4.1.311.1.1.3.1.22", "10 1809 or Server 2019"},
+		{20348, windowsServer, "Server 2022"}, {20348, windowsWorkstation, "Server 2022"},
+		{26100, windowsServer, "Server 2025"}, {26100, windowsWorkstation, "11 24H2"},
+	} {
+		says := fmt.Sprintf("Hardware: Intel64 Family 6 Model 1 Stepping 1 AT/AT COMPATIBLE - Software: Windows Version 6.3 (Build %d Multiprocessor Free)", tt.build)
+		e := Evidence{SNMP: SNMP{ObjectID: tt.objectID, Description: says}, PolledAt: at, Now: at.Add(2 * time.Hour)}
+		if f := ownSystem(e); f == nil || f.Value != "windows" || f.Version != tt.want || f.Probably {
+			t.Errorf("build %d with %q is %+v, want %q", tt.build, tt.objectID, f, tt.want)
+		}
+		// The same build in the challenge of a login doesn't make it any less clear.
+		e.Services = []Service{{Port: 445, Protocol: "smb", OS: fmt.Sprintf("Windows 10.0.%d", tt.build), Origin: Origin{At: at.Add(time.Hour)}}}
+		if f := ownSystem(e); f == nil || f.Version != tt.want {
+			t.Errorf("build %d with %q, and over SMB, is %+v, want %q", tt.build, tt.objectID, f, tt.want)
+		}
+	}
+	// Somebody has installed something else since it was last asked. What it was then says nothing about that.
+	e := Evidence{
+		SNMP: SNMP{ObjectID: windowsServer, Description: "Hardware: Intel64 - Software: Windows Version 6.3 (Build 14393 Multiprocessor Free)"}, PolledAt: at, Now: at.Add(2 * time.Hour),
+		Services: []Service{{Port: 445, Protocol: "smb", OS: "Windows 10.0.17763", Origin: Origin{At: at.Add(time.Hour)}}},
+	}
+	if f := ownSystem(e); f == nil || f.Version != "10 1809 or Server 2019" {
+		t.Errorf("another release since then: %+v", f)
+	}
+}
+
+// Active Directory has the words for it, but only about the build that the device has.
+func TestWindowsInADirectory(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		build    int
+		system   string
+		objectID string
+		want     string // with a + in front if it's from the directory
+	}{
+		{14393, "Windows Server 2016 Standard", "", "+Server 2016 Standard"},
+		{14393, "Windows Server 2016 Standard Evaluation", "", "+Server 2016 Standard Evaluation"},
+		{6002, "Windows Server® 2008 Standard without Hyper-V®", "", "+Server 2008 Standard without Hyper-V"},
+		{9600, "Windows Server 2012 R2 Datacenter", "", "+Server 2012 R2 Datacenter"},
+		{9200, "Windows Server 2012 R2 Datacenter", "", "+Server 2012"}, // that isn't this build, and it's a server
+		{17763, "Windows Server", "", "+Server 2019"},
+		{20348, "Windows Server 2022 Datacenter Azure Edition", "", "+Server 2022 Datacenter Azure Edition"},
+		{26100, "Windows Server 2025 " + strings.Repeat("x", 60), "", "+Server 2025"},
+		{26100, "Windows 11 Enterprise", "", "+11 24H2"}, {26100, "Windows 10 Pro", "", "+11 24H2"}, // many still say 10
+		{22631, "Windows 11 Pro", "", "11 23H2"}, {22631, "Windows Server 2022 Standard", "", "11 23H2"}, {20348, "Windows 11 Pro", "", "Server 2022"},
+		{14393, "Hyper-V Server", "", "10 1607 or Server 2016"}, {14393, "", "", "10 1607 or Server 2016"},
+		{14393, "Windows Server 2016 Standard", windowsServer, "+Server 2016 Standard"}, {14393, "Windows Server 2016 Standard", windowsWorkstation, "10 1607"},
+	} {
+		e := Evidence{
+			Services: []Service{{Port: 445, Protocol: "smb", OS: fmt.Sprintf("Windows 10.0.%d", tt.build), Origin: Origin{Clue: "smb", At: at}}},
+			Now:      at, Directory: &Directory{System: tt.system, Build: tt.build},
+		}
+		if tt.objectID != "" {
+			e.SNMP, e.PolledAt = SNMP{ObjectID: tt.objectID, Description: fmt.Sprintf("Hardware: Intel64 - Software: Windows Version 6.3 (Build %d Multiprocessor Free)", tt.build)}, at
+		}
+		f := ownSystem(e)
+		if f == nil || f.Value != "windows" || f.Probably {
+			t.Fatalf("%q is %+v", tt.system, f)
+		}
+		got := f.Version
+		if f.Clue == ClueDirectory {
+			got = "+" + got
+		}
+		because := slices.ContainsFunc(f.Reasons, func(r FactReason) bool { return r.Rule == ByDirectory })
+		if got != tt.want || because != (f.Clue == ClueDirectory) || because != (f.Rule == ByDirectory) {
+			t.Errorf("build %d and %q: %s, %+v; want %s", tt.build, tt.system, got, f, tt.want)
+		}
+	}
+	// The directory lags behind, or it's only probably Windows.
+	for name, e := range map[string]Evidence{
+		"another build": {Services: []Service{{Port: 445, Protocol: "smb", OS: "Windows 10.0.17763"}}, Directory: &Directory{System: "Windows Server 2016 Standard", Build: 14393}},
+		"no build":      {DHCP: []DHCP{{Class: "MSFT 5.0"}}, Directory: &Directory{System: "Windows Server 2016 Standard", Build: 14393}},
+	} {
+		if f := ownSystem(e); f == nil || strings.Contains(f.Version, "Standard") || f.Clue == ClueDirectory {
+			t.Errorf("%s: %+v", name, f)
 		}
 	}
 }

@@ -35,7 +35,9 @@ describe("the list", () => {
     expect(within(office).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office");
     const warehouse = await row("sw-warehouse");
     expect(warehouse.textContent).toContain("Can't be read: it hasn't answered for 2 hours");
-    expect(warehouse.textContent).toContain("SNMPv2c isn't encrypted");
+    // What that means is said once for all of them.
+    expect(warehouse.textContent).toContain("SNMPv2c, not encrypted");
+    expect(screen.getAllByText(/^SNMPv2c isn't encrypted, so whoever can listen in/)).toHaveLength(1);
   });
 
   test("where LLDP is off, it says that EDP is too", async () => {
@@ -204,6 +206,32 @@ describe("editing one", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(updateSwitch).toHaveBeenCalled());
     expect(updateSwitch.mock.calls[0]![1]).toMatchObject({ name: "sw-office", carefulNeighbors: "anyway" });
+  });
+
+  test("only a Nexus asks whether the devices of each VLAN are read, and nobody has to press anything", async () => {
+    const user = userEvent.setup();
+    const { api } = setUp();
+    const [office] = await api.switches();
+    const says = (id: string, name: string, message: string, carefulNeighbors: "" | "anyway" = "") => ({
+      ...office!, id, settings: { ...office!.settings, name, carefulNeighbors }, collectors: office!.collectors.map((c) => (c.method === "snmp_fdb" ? { ...c, message } : c)),
+    });
+    const how = "read VLAN by VLAN, which nobody has tried on a real Nexus yet";
+    const old = "not asked, because version 7.0(3)I7(8) of NX-OS has bugs";
+    const refuses = "the switch keeps the devices of each VLAN apart, and refused the context vlan-30. Whoever looks after it can allow that, for each VLAN";
+    const ios = "VLAN 30: the device doesn't answer for this context";
+    renderSettings("/settings/switches", { api: { ...api, switches: async () => [says("nexus", "sw-nexus", how), says("old", "sw-old", old), says("refuses", "sw-refuses", refuses, "anyway"), says("ios", "sw-ios", ios, "anyway"), says("plain", "sw-plain", "")] } });
+    for (const [name, value] of [["sw-nexus", ""], ["sw-old", ""], ["sw-refuses", "anyway"]]) {
+      await user.click(await screen.findByRole("button", { name: `Edit ${name}` }));
+      expect((await screen.findByLabelText<HTMLSelectElement>("Read the devices of each VLAN")).value).toBe(value);
+      expect(screen.queryByLabelText("Ask for its neighbors over LLDP")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+    }
+    await user.click(await screen.findByRole("button", { name: "Edit sw-ios" }));
+    expect((await screen.findByLabelText<HTMLSelectElement>("Ask for its neighbors over LLDP")).value).toBe("anyway");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Edit sw-plain" }));
+    expect(screen.queryByLabelText("Read the devices of each VLAN")).toBeNull();
+    expect(screen.queryByRole("button", { name: /VLAN/ })).toBeNull();
   });
 
   test("keeps the credentials", async () => {
@@ -379,7 +407,7 @@ describe("logins", () => {
     await user.click(await screen.findByRole("button", { name: "Edit Office" }));
     await user.type(await screen.findByLabelText("Name"), " 2{Enter}");
     await screen.findByText("Saved Office 2.");
-    expect(updateLogin.mock.calls[0]!.slice(1)).toEqual(["Office 2", undefined, false]);
+    expect(updateLogin.mock.calls[0]!.slice(1)).toEqual(["Office 2", undefined, true]);
 
     await user.click(await screen.findByRole("button", { name: "Edit Office 2" }));
     await user.click(await screen.findByLabelText("Enter a new login"));
@@ -743,8 +771,7 @@ test("a MAC address can be approved for SNMPv3 too, and nobody is told of a comm
   const office = await row("sw-office");
   expect(now.find((s) => s.id === "switch_office")!.access!.version).toBe("v3");
   await user.click(within(office).getByRole("button", { name: "Approve MAC address sw-office" }));
-  expect(office.textContent).toContain("Until you remove this approval, Panoptes treats this MAC address as the device's own.");
-  expect(office.textContent).toContain("It sends the device's login to whatever answers with this MAC address and adds its readings to this device's history.");
+  expect(office.textContent).toContain("Until you remove this approval, whatever answers with this MAC address gets the device's login.");
   expect(office.textContent).not.toContain("community string");
   await user.click(within(office).getByRole("button", { name: "Approve MAC address" }));
   await waitFor(() => expect(approveSwitchMac).toHaveBeenCalledWith("switch_office", "00:00:5e:00:53:02"));

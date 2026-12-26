@@ -19,6 +19,13 @@ snmp-server user panoptes PANOPTES v3 auth sha AUTH-PASSPHRASE priv aes 128 PRIV
 lldp run
 ```
 
+**Cisco Nexus (NX-OS).**
+
+```
+feature lldp
+snmp-server user panoptes network-operator auth sha AUTH-PASSPHRASE priv aes-128 PRIV-PASSPHRASE
+```
+
 **Extreme EXOS.**
 
 ```
@@ -35,7 +42,10 @@ enable lldp ports all
 In the web UI, open **Settings > Network gear** and press **Add a single one**, or **Add** next to a switch under **Found on your networks**. Choose
 what it is, and enter the user and the passphrases.
 
-For several at once, press **Add a network**, and enter the login that they share.
+For several at once, press **Add networks**, and enter the login that they share.
+
+**One switch brings the others.** Once it's read, Panoptes looks for more gear in its network, with the same login. **Leave this network alone** ends
+that. It needs `PANOPTES_GEAR_READS_ITSELF=1` in `.env`; without it, gear is only listed.
 
 ## 3. Test it
 

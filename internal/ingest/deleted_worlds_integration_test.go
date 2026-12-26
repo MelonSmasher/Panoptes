@@ -732,6 +732,7 @@ func TestIntegrationHostPartedFromPolledDevice(t *testing.T) {
 func TestIntegrationDeletionWorldsByAge(t *testing.T) {
 	h := newHistory(t, 10205)
 	h.exec(t, `UPDATE deletion_settings SET by_age=true,kept_days=180`)
+	h.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '8 days') ON CONFLICT (org_id) DO UPDATE SET announced_at = EXCLUDED.announced_at`)
 	h.exec(t, `INSERT INTO tag_rules (org_id,rule_id,tag,query,normalized,enabled,meaning) VALUES ('acme','r','spare','printer','printer',true,1)`)
 	h.exec(t, `INSERT INTO watched_days SELECT 'acme','hq',(now() AT TIME ZONE 'UTC')::date-n,63 FROM generate_series(1,181) n`)
 	// One day only the annex was covered. The office has exactly 180

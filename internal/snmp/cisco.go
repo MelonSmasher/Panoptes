@@ -132,17 +132,16 @@ func (r *reading) ciscoPorts(v *ciscoVLANs) {
 	// The lists have 1024 VLANs each. VLAN 0 is the first bit of the first one.
 	for i, list := range []uint32{4, 17, 18, 19} {
 		sure(r.each(vlanTrunkPortTable, list, func(index oid.OID, value value) bool {
-			bits, ok := r.portList(value)
-			if !ok || len(index) != 1 {
+			if len(index) != 1 {
 				return false
 			}
+			vlan := func(bit uint32) uint32 { return uint32(i)*1024 + bit - 1 } //nolint:gosec // 0 to 3
+			// Most ports allow all 4,094, and only a few of those are there.
+			bits, ok := r.portListOf(value, func(bit uint32) bool { return trunk[index[0]] && v.live[vlan(bit)] })
 			for _, bit := range bits {
-				vlan := uint32(i)*1024 + bit - 1 //nolint:gosec // 0 to 3
-				if trunk[index[0]] && v.live[vlan] {
-					v.add(vlan, index[0])
-				}
+				v.add(vlan(bit), index[0])
 			}
-			return true
+			return ok
 		}))
 	}
 	sure(r.ifIndexes(vmMembershipTable, 2, func(port, vlan uint32) {
@@ -175,6 +174,11 @@ func (ciscoIOS) vlans(r *reading, interfaces map[uint32]*envelopev1.InterfaceRow
 		return standard{}.vlans(r, interfaces)
 	}
 	r.remember(v)
+	return r.vlanRows(v)
+}
+
+// vlanRows are what VTP says, in the contract's terms.
+func (r *reading) vlanRows(v *ciscoVLANs) ([]*envelopev1.VlanRow, []*envelopev1.BridgePortRow) {
 	ports, _ := r.bridgePorts() // those of VLAN 1
 	for _, row := range ports {
 		if vlan := v.untagged[row.IfIndex]; vlan != 0 && vlan <= maxVLAN && !v.unsure {

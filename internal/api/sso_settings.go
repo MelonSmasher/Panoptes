@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"connectrpc.com/connect"
@@ -39,6 +40,8 @@ type ssoSettings struct {
 	GroupsClaim string              `json:"groups_claim,omitempty"`
 	Domain      string              `json:"domain,omitempty"`
 	Groups      []directory.Mapping `json:"groups,omitempty"`
+	// SecretEnds is the last day on which the client's secret works, if somebody has said so. The notifier reads it, too.
+	SecretEnds string `json:"secret_ends,omitempty"`
 }
 
 const presetEntra, presetGoogle = "entra", "google"
@@ -95,6 +98,11 @@ func readSSO(o *apiv1.OidcSettings) (*ssoSettings, error) {
 	case len(o.GetGroups()) > directory.MostMappings:
 		return nil, badSetting("up to %d groups can give a role", directory.MostMappings)
 	}
+	if c.SecretEnds = strings.TrimSpace(o.GetSecretEnds()); c.SecretEnds != "" {
+		if day, err := time.Parse(time.DateOnly, c.SecretEnds); err != nil || day.Year() < 2000 { // Postgres has no year 0
+			return nil, badSetting("the day on which the secret ends has to be like 2027-12-24")
+		}
+	}
 	if c.Hosts, err = cleanFew(o.GetHosts(), "other hosts", func(h string) bool {
 		u, err := url.Parse("https://" + h)
 		return err == nil && u.Host == h && u.Hostname() == h
@@ -140,14 +148,23 @@ func cleanFew(given []string, what string, fits func(string) bool) (all []string
 
 func (c *ssoSettings) describe(name string) *apiv1.SignInDraftSettings {
 	return &apiv1.SignInDraftSettings{Name: name, Kind: &apiv1.SignInDraftSettings_Oidc{Oidc: &apiv1.OidcSettings{
-		Preset: presets[c.Preset], Issuer: c.Issuer, ClientId: c.ClientID, Hosts: c.Hosts, Scopes: c.Scopes, GroupsClaim: c.GroupsClaim, Domain: c.Domain, Groups: describeGroups(c.Groups),
+		Preset: presets[c.Preset], Issuer: c.Issuer, ClientId: c.ClientID, Hosts: c.Hosts, Scopes: c.Scopes, GroupsClaim: c.GroupsClaim, Domain: c.Domain, Groups: describeGroups(c.Groups), SecretEnds: c.SecretEnds,
 	}}}
 }
 
 func (c *ssoSettings) facts(name string) facts {
-	f := facts{"name": name, "kind": "OpenID Connect", "preset": c.Preset, "issuer": c.Issuer, "client_id": c.ClientID, "hosts": listOf(c.Hosts), "scopes": listOf(c.Scopes), "groups_claim": c.GroupsClaim, "domain": c.Domain}
+	f := facts{"name": name, "kind": "OpenID Connect", "preset": c.Preset, "issuer": c.Issuer, "client_id": c.ClientID, "hosts": listOf(c.Hosts), "scopes": listOf(c.Scopes), "groups_claim": c.GroupsClaim, "domain": c.Domain, "secret_ends": c.SecretEnds}
 	groupFacts(f, c.Groups)
 	return f
+}
+
+// freshSecret refuses a new secret that would have ended already: the day is mostly the one of the secret before. It's over everywhere
+// once it is where the day ends last.
+func (c *ssoSettings) freshSecret(now time.Time) error {
+	if c == nil || c.SecretEnds == "" || c.SecretEnds >= now.UTC().Add(-12*time.Hour).Format(time.DateOnly) {
+		return nil
+	}
+	return badSetting("a secret that ended on %s doesn't work any more; say when the new one ends", c.SecretEnds)
 }
 
 // elsewhere reports whether the client's secret would go anywhere else than before.

@@ -77,6 +77,7 @@ var opaqueBytes = map[protoreflect.FullName]bool{
 	packageName + ".Dhcpv6Event.server_duid":        true,
 	packageName + ".MdnsTxtEntry.value":             true,
 	packageName + ".SnmpEngine.id":                  true,
+	packageName + ".WifiNameRow.ssid":               true,
 }
 
 // ---------------------------------------------------------------- the schema itself

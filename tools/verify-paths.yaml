@@ -113,7 +113,7 @@ ready_tests:
     paths: ['internal/db/migrations/**']
   # What becomes of the rows of each table when a device is deleted.
   - package: ./internal/ingest/deletion
-    run: '^(TestIntegrationEveryTableIsAssigned|TestIntegrationEveryPointerToADeviceIsCovered|TestEveryEventThatNamesOthersIsCovered)$'
+    run: '^(TestIntegrationEvery(TableIsAssigned|PointerToADeviceIsCovered|thingAboutADeviceIsCounted)|TestIntegrationNothingIsLeftOfADeletedDevice|TestEveryEventThatNamesOthersIsCovered)$'
     paths: ['internal/db/migrations/**', 'internal/ingest/deletion/**']
   # What a migration takes away that the version before still needs, and what it replaces without having started from the newest.
   - package: ./internal/db

@@ -83,7 +83,7 @@ export function WhatItIs({ device }: { device: Device }) {
           {named.several.length > 0 ? <TwoThings of={named.several} /> : <Value of={named} />}
           {named.version && <Untrusted text={` ${named.version}`} />}
           <BuiltOn system={named} />
-          {named.version && named.support && <Support date={named.support} />}
+          {named.version && named.support && <Support date={named.support} by={named.version.startsWith("Server ") ? "Microsoft" : undefined} />}
         </Row>
       )}
       {!system && !firmware && saysNothing(device) && (
@@ -186,7 +186,7 @@ function Said({ of: { maker, model, firmware, serial, asset, system } }: { of: F
   const once = [...Map.groupBy(reasons, (r) => `${r.rule} ${r.because.join()} ${r.overruled}`).values()].map((same) => ({ ...same[0]!, type: [...new Set(same.map((r) => r.type))].join(", ") }));
   return (
     <dd className="facts__said">
-      {(["person", "itself", "ports", "address"] as const).map((from) => {
+      {(["person", "directory", "itself", "ports", "address"] as const).map((from) => {
         const those = facts.filter((f) => f.from === from);
         const read = those.flatMap((f) => f.readAt ?? []).toSorted((a, b) => a.getTime() - b.getTime())[0];
         if (those.length === 0) return null;
@@ -194,7 +194,7 @@ function Said({ of: { maker, model, firmware, serial, asset, system } }: { of: F
         const is = those.length < facts.length ? `${what} ${those.length > 1 ? "are" : "is"}` : "that's";
         return (
           <div key={from} className="facts__aside">
-            {from === "person" ? `Somebody here has said ${what}` : from === "ports" ? `Its open ports show ${what}` : capital(`${is} ${from === "itself" ? "what it says itself" : "known by its MAC address"}`)}
+            {from === "person" ? `Somebody here has said ${what}` : from === "ports" ? `Its open ports show ${what}` : from === "directory" ? `Active Directory shows ${what}` : capital(`${is} ${from === "itself" ? "what it says itself" : "known by its MAC address"}`)}
             {read && <>, last <Ago date={read} /></>}.
           </div>
         );
@@ -211,7 +211,7 @@ function Said({ of: { maker, model, firmware, serial, asset, system } }: { of: F
 
 const monthOf = (date: string) => new Date(date).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
 
-function Support({ date }: { date: NonNullable<System["support"]> }) {
+function Support({ date, by = "endoflife.date" }: { date: NonNullable<System["support"]>; by?: string }) {
   const end = monthOf(date.end);
   let words = `support ${date.ended ? "ended" : "ends"} in ${end}`;
   if (date.allEditions) {
@@ -221,5 +221,5 @@ function Support({ date }: { date: NonNullable<System["support"]> }) {
     words = `regular support ${date.regularEnded ? "ended" : "ends"} in ${end}`;
     words += date.ended ? `, and paid updates for businesses in ${paid}` : `. Paid updates for businesses run until ${paid}`;
   }
-  return <div>{date.probable ? `If this is the release, ${words}` : capital(words)}, according to endoflife.date.</div>;
+  return <div>{date.probable ? `If this is the release, ${words}` : capital(words)}, according to {by}.</div>;
 }

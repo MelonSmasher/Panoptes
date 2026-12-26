@@ -978,8 +978,8 @@ export const SingleDevice_KindSchema: GenEnum<SingleDevice_Kind> = /*@__PURE__*/
   enumDesc(file_panoptes_enroll_v1_config, 18, 0);
 
 /**
- * CarefulNeighbors is about EDP on Extreme's switches, and about LLDP on Cisco's with IOS. Some versions of both can crash or
- * restart when they're asked for that. It's about nothing else.
+ * CarefulNeighbors is about EDP on Extreme's switches, about LLDP on Cisco's with IOS, and about the devices of each VLAN on
+ * Cisco's Nexus. Some versions of each can crash or restart when they're asked for that. It's about nothing else.
  *
  * @generated from enum panoptes.enroll.v1.CarefulNeighbors
  */

@@ -177,7 +177,7 @@ func (d *polled) testNow(ctx context.Context) TestReport {
 		report.Profile = detect(report.System)
 	}
 	sysOID, _ := oid.Parse(report.System.GetSysObjectId())
-	p := profiles[report.Profile]
+	p := d.device.profileOf(report.Profile, s.limits)
 	s.limits.knowEXOS(p)
 	_, s.exos = p.(extremeEXOS)
 	for _, m := range methodsFor(report.Profile, enterpriseOf(sysOID)) {
@@ -197,8 +197,22 @@ func (d *polled) testNow(ctx context.Context) TestReport {
 		at, hint := place{}, ""
 		if m == envelopev1.Method_METHOD_SNMP_FDB {
 			// If there's a table for each VLAN, one of them will do.
-			if own := p.fdbPlaces(s.reading(ctx, place{})); len(own) > 0 {
+			r := s.reading(ctx, place{})
+			own := p.fdbPlaces(r)
+			if s.soon { // the poller does that in its next round
+				r = s.reading(ctx, place{})
+				own = p.fdbPlaces(r)
+			}
+			switch {
+			case len(own) > 0 && s.inTurns(p):
+				at = place{vlan: s.limits.contexts.proven}
+				hint = fmt.Sprintf("The devices of each VLAN are in a table of their own, and it doesn't answer for %v.", at)
+			case len(own) > 0:
 				at, hint = own[0], s.vlanHint(own[0])
+			case r.unsettled && ctx.Err() == nil:
+				all, _ := r.errors()
+				report.Checks = append(report.Checks, Check{Method: m, State: CheckFailed, Message: sentence(all[0].GetMessage())})
+				continue
 			}
 		}
 		c := s.look(ctx, m, at, hint)
@@ -208,6 +222,15 @@ func (d *polled) testNow(ctx context.Context) TestReport {
 		}
 		if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS && c.State == CheckMissing && report.Profile == ProfileExtremeEXOS {
 			c.Message = noARPOnEXOS(d.device.VRFs)
+		}
+		if m == envelopev1.Method_METHOD_SNMP_FDB && (c.State == CheckOK || c.State == CheckEmpty) {
+			if why := s.onlyVLAN1(); why != "" {
+				c.State, c.Message = CheckFailed, sentence(why)
+			} else if why := s.limits.contexts.why; why != "" {
+				c.Message += " Only the devices of VLAN 1 were looked for, because " + why + "."
+			} else if before, is := p.(nexusAsBefore); is {
+				c.Message += " Only the devices of VLAN 1 were looked for: " + sentence(before.why)
+			}
 		}
 		report.Checks = append(report.Checks, c)
 		if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS {

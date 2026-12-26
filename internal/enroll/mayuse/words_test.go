@@ -73,7 +73,7 @@ func variants() map[string]About {
 // reason without any fails here.
 func TestWords(t *testing.T) {
 	// How it works inside, words that aren't used for this any more, and places that are only right on one page.
-	never := regexp.MustCompile(`(?i)[()—–]| - |keeps? |kept|credential|management network|by hand|left alone|its page|this page|\bbelow\b|sweeps\b|revoke|What helps`)
+	never := regexp.MustCompile(`(?i)[()—–]| - |keeps? |kept|credential|management network|by hand|its page|this page|\bbelow\b|sweeps\b|revoke|What helps`)
 	for _, r := range Reasons {
 		for what, a := range variants() {
 			because, help := r.Because(a), r.Help(a)

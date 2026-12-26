@@ -162,6 +162,22 @@ func snmpExamples() []example {
 			}),
 		},
 		{
+			path: "snapshots/snmp_system_wifi.json",
+			note: "an access point with the names of its Wi-Fi, of which it can have more",
+			msg: snapshot(42, &envelopev1.SnapshotChunk{
+				Header: deviceHeader(142, envelopev1.Method_METHOD_SNMP_SYSTEM, "access-1", nil), ChunkCount: 1,
+				Rows: &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{
+					SysDescr: proto.String("Example Access Point 2.1"),
+					SysName:  proto.String("access-1"),
+					WifiNames: []*envelopev1.WifiNameRow{
+						{Ssid: []byte("Home"), IfIndex: proto.Uint32(5)},
+						{Ssid: []byte("Guests"), Interface: "wlan1"},
+					},
+					MoreWifiNames: proto.Bool(true),
+				}},
+			}),
+		},
+		{
 			path: "snapshots/snmp_interfaces.json",
 			note: "two access ports and a two-port LAG that carries VLAN 30 tagged, on a switch that started 100 days before",
 			msg: snapshot(22, &envelopev1.SnapshotChunk{

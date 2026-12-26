@@ -76,7 +76,7 @@ test("asks for a range once an eye runs, and then only waits", async () => {
   expect(screen.queryByText("This may be in the way")).toBeNull();
   // Nobody waits for the last, and its form isn't here, where the first device would take it away.
   const last = await step(/^Read your switches \(Next\)/);
-  expect(within(last).getByRole("link", { name: "Add a network" }).getAttribute("href")).toBe("/settings/switches/find");
+  expect(within(last).getByRole("link", { name: "Add networks" }).getAttribute("href")).toBe("/settings/switches/find");
   expect(within(last).queryByRole("textbox")).toBeNull();
 });
 

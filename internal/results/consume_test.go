@@ -14,6 +14,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
 	"github.com/melonsmasher/panoptes/internal/natsauth/permissions"
 	"github.com/melonsmasher/panoptes/internal/relay"
+	"github.com/melonsmasher/panoptes/internal/roles/startup/startuptest"
 )
 
 func TestRefusalsAreForGood(t *testing.T) {
@@ -30,6 +31,19 @@ func TestDefaults(t *testing.T) {
 	if c.Every != time.Hour || c.StartWithin != time.Hour || c.Now == nil || c.HistoryKept == 0 {
 		t.Errorf("got %+v", c)
 	}
+}
+
+// The bus comes up a moment later than whoever reads from it.
+func TestNoBusIsNoWarningAtFirst(t *testing.T) {
+	t.Parallel()
+	nc := startuptest.NoBus(t)
+	startuptest.QuietAtFirst(t, "can't read results; they wait in NATS", func(t *testing.T, log *slog.Logger) func(context.Context) {
+		r, err := New(nil, nc, Config{}, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.consume
+	})
 }
 
 // What isn't a result is taken off the bus, and doesn't hold up what comes after it.

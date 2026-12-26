@@ -232,14 +232,18 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   managementNetworks(signal?: AbortSignal): Promise<ManagementNetwork[]>;
   /** Whether gear in such networks can be read here at all. Otherwise it's only listed, and nobody asks there sooner than once a day. */
   readsGear(signal?: AbortSignal): Promise<boolean>;
-  createManagementNetwork(settings: ManagementNetworkSettings): Promise<ManagementNetwork>;
-  updateManagementNetwork(id: string, settings: ManagementNetworkSettings): Promise<ManagementNetwork>;
-  /** For one that was named before its eyes asked there. */
-  startAsking(id: string): Promise<ManagementNetwork>;
+  /** revision is the one that the change was made from. Fails with Aborted if somebody has changed the network since. */
+  updateManagementNetwork(id: string, settings: ManagementNetworkSettings, revision?: string): Promise<ManagementNetwork>;
+  /** A login, and all networks that it's for. They're all added, or none is. */
+  addNetworks(what: NewNetworks): Promise<ManagementNetwork[]>;
+  /** Nothing new is read there from then on, until it's said again. What was set up by hand still is. */
+  leaveNetworkAlone(id: string, alone: boolean): Promise<ManagementNetwork>;
   /** Leaves its logins, and the switches that are read. */
   deleteManagementNetwork(id: string): Promise<void>;
   /** What Panoptes knows of in such a network. It sends nothing there for that. */
   gear(managementNetworkId: string, signal?: AbortSignal): Promise<GearList>;
+  /** The same for all networks at once, by their ID, with only what an overview needs of each device. */
+  allGear(signal?: AbortSignal): Promise<Record<string, GearInShort>>;
   /**
    * The press, and every later choice: reads gear with its network's logins, or leaves it alone until somebody says otherwise.
    * From the first one on, what's new there is read by itself. What isn't as it was shown comes back as changed, and isn't
@@ -573,6 +577,10 @@ export interface OldDevices {
   forecasts: DeletionForecast[];
   /** When the first one can go, if none is seen until then. If it's off, that's as if it were turned on now. Without it, none can. */
   first?: Date;
+  /** Looking at all of them took too long, so `first` or some of the forecasts are missing. */
+  incomplete: boolean;
+  /** How many are old enough, and stay because nobody is looking at their network now. */
+  waiting: number;
   /** Since when days count, in UTC. */
   countedFrom?: Date;
   /** The last run, and how many it deleted. */
@@ -581,7 +589,7 @@ export interface OldDevices {
   deleted: number;
   /** The most that go in one run. There's one each hour. */
   mostAtOnce: number;
-  /** Eyes that aren't heard. Until they are, no days count at their sites. */
+  /** Eyes that aren't heard, with each site that they look at. Until they are, nothing goes there. */
   paused: { site: Named; eye: Named; since?: Date }[];
   /** Set if there's doubt about the server's date. Days are in UTC, such as 2026-12-24. */
   clock?: DoubtedClock;
@@ -694,6 +702,8 @@ export interface Eye extends Named {
   speaksForOthers: SpeaksForOthers[];
   /** Nobody has let in the keys that it has now, so it gets no login. */
   unapproved?: boolean;
+  /** How many switches, routers and access points it has the login of. */
+  switchLogins?: number;
 }
 
 export interface EyeSettings {
@@ -851,7 +861,8 @@ export interface SwitchSettings {
   fdbMinutes: number;
   neighborsMinutes: number;
   /**
-   * Some versions of EXOS can crash when they're asked for neighbors over EDP, and some of Cisco IOS for those over LLDP.
+   * Some versions of EXOS can crash when they're asked for neighbors over EDP, some of Cisco IOS for those over LLDP, and
+   * some of NX-OS for the devices of each VLAN.
    * Empty: only the others are asked.
    */
   carefulNeighbors: "" | "anyway" | "never";
@@ -886,6 +897,8 @@ export type SwitchState = "off" | "waiting" | "ok" | "warning" | "error" | "excl
 
 export interface Switch {
   id: string;
+  /** Panoptes has found it itself. Somebody has set up all others. */
+  found?: boolean;
   settings: SwitchSettings;
   site: Named;
   space: Named;
@@ -901,6 +914,8 @@ export interface Switch {
   warnings: string[];
   state: SwitchState;
   message: string;
+  /** It isn't read as it should be, and that doesn't end by itself. */
+  needsPerson?: boolean;
   collectors: Collector[];
   /** It has answered over SNMPv3, so it needn't be read over SNMPv2c. */
   answeredV3: boolean;
@@ -1058,10 +1073,20 @@ export interface ManagementNetwork {
   site: Named;
   logins: Named[];
   eyes: Named[];
-  /** Once a day, its eyes ask every address who answers over SNMPv3, and a few of them at once: those that are new, back, no longer excluded, or not read any more. */
-  asks: boolean;
-  /** Whoever had them ask was told that it's only once a day. */
-  askedOnceADay: boolean;
+  /** The gear set up by hand that it's there for. Without any, somebody has added it. */
+  because: Named[];
+  /** Since when gear is looked for there. */
+  since?: Date;
+  goesOn?: boolean;
+  /** Its community string goes to new gear by itself whenever it goes on. settings.sendsV2c is whether that's so right now. */
+  sendsV2c?: boolean;
+  leftAloneAt?: Date;
+  revision?: string;
+}
+
+export interface NewNetworks {
+  login: { id: string } | { name: string; access: SnmpCredentials };
+  networks: { cidr: string; spaceId: string }[];
 }
 
 /**
@@ -1093,6 +1118,14 @@ export interface Gear {
   /** What it's read as, or was. */
   record?: Named;
   state: GearState;
+  scheduled?: boolean;
+  /** It doesn't get any further without a person. */
+  needsPerson?: boolean;
+  /** It was tried in vain too often, and isn't again by itself. */
+  gaveUp?: boolean;
+  readingProblem?: string;
+  /** It's read, and readingProblem says what's missing. */
+  partly?: boolean;
   /** Why it isn't read, in words without a period at the end. */
   why: string;
   /** What somebody can do about it, likewise. */
@@ -1146,6 +1179,14 @@ export interface NotRead {
   help: string;
 }
 
+/** A key only says that there's something to choose. */
+export interface GearInShort {
+  all: Gear[];
+  more: number;
+  /** One of the network's logins is paused. */
+  isPaused: boolean;
+}
+
 export interface GearList {
   all: Gear[];
   /** How many more there are than fit in. */
@@ -1153,6 +1194,8 @@ export interface GearList {
   /** Whether it can be read here. If not, cannotRead says why, without a period at the end. */
   canRead: boolean;
   cannotRead: string;
+  /** Panoptes has made the network because of gear set up by hand, and nothing like that is read there now. cannotRead says so. */
+  stopped?: boolean;
   /** Changes with the network. */
   revision: string;
   /** What goes on by itself. Without since, nobody has pressed yet. */

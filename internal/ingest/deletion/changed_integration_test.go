@@ -513,7 +513,7 @@ func TestIntegrationUndoWithUnrecordedFirstSide(t *testing.T) {
 			f.device("acme", "a", "active", false, 0, nil)
 			f.device("acme", "b", "retired", true, 900*day, nil)
 			f.exec(`INSERT INTO device_decisions (org_id,decision_id,kind,device_id,other_device_id,had,past,said,decided_by,decided_at,undone_by,undone_at)
- VALUES ('acme','undo','merge','b','a','{}','{}','{}','boss',now(),'boss',now())`)
+ VALUES ('acme','undo','merge','b','a','{}','{}','{}','boss',now()-interval '40 days','boss',now()-interval '40 days')`)
 			order := Order{Org: "acme", Device: "b", How: ByAge}
 			if first == "parted" {
 				f.exec("SELECT note_parted('acme','b','-')")

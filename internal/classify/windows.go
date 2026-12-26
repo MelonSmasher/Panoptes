@@ -1,6 +1,7 @@
 package classify
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -8,6 +9,8 @@ import (
 // windowsBuilds are the releases of Windows by their build, as Microsoft lists them. Some builds are a client's and a
 // server's.
 var windowsBuilds = map[int]struct{ client, server string }{
+	6002:  {"Vista", "Server 2008"},
+	6003:  {"", "Server 2008"}, // the same one since 2019, once it has the updates of that year
 	7601:  {"7", "Server 2008 R2"},
 	9200:  {"8", "Server 2012"},
 	9600:  {"8.1", "Server 2012 R2"},
@@ -53,6 +56,61 @@ func windowsRelease(v string) string {
 		return r.client + either + r.server
 	}
 	return r.client + r.server
+}
+
+// Windows says over SNMP which kind it is. The names are those of Microsoft's own MIB, where a "dc" is a domain controller.
+const (
+	windowsWorkstation = "1.3.6.1.4.1.311.1.1.3.1.1"
+	windowsServer      = "1.3.6.1.4.1.311.1.1.3.1.2"
+	windowsDC          = "1.3.6.1.4.1.311.1.1.3.1.3"
+)
+
+// whichWindows returns the one of two releases with the same build that Windows says it is, by its sysObjectID.
+func whichWindows(release, objectID string) string {
+	client, server, both := strings.Cut(release, either)
+	switch {
+	case both && objectID == windowsWorkstation:
+		return client
+	case both && (objectID == windowsServer || objectID == windowsDC):
+		return server
+	}
+	return release
+}
+
+// inDirectory returns a release by what a directory says: which one of two it is, and a server's with its edition, such as Server 2016 Standard.
+// It's empty if the directory has nothing to add, or if it says something that has another build.
+func inDirectory(release, system string) string {
+	client, server, both := strings.Cut(release, either)
+	if !both && strings.HasPrefix(release, "Server ") {
+		client, server = "", release
+	}
+	name, windows := strings.CutPrefix(strings.Join(strings.Fields(strings.NewReplacer("®", "", "™", "").Replace(system)), " "), "Windows ")
+	edition, same := strings.CutPrefix(name, server)
+	switch isServer := strings.Contains(strings.ToLower(name), "server"); {
+	case !windows, isServer && server == "", !isServer && !both:
+		return ""
+	case !isServer:
+		return client
+	case same && strings.HasPrefix(edition, " ") && !strings.HasPrefix(edition, " R2") && fits(name) != "":
+		return name
+	}
+	return server
+}
+
+// oneWindows says more about which Windows it is, if something knows that for certain. polledRelease is what it has said over SNMP.
+func (m matcher) oneWindows(f *Fact, polledRelease string) {
+	release := f.Version
+	if release == polledRelease { // or else it's another one by now, and hasn't been asked again
+		f.Version = whichWindows(release, m.SNMP.ObjectID)
+	}
+	if d := m.Directory; d != nil && !f.Probably && release != "" && windowsRelease(strconv.Itoa(d.Build)) == release {
+		one := inDirectory(release, d.System)
+		if one == "" || f.Version != release && !strings.HasPrefix(one+" ", f.Version+" ") {
+			return // it says another one itself
+		}
+		f.Version, f.Rule, f.Clue = one, ByDirectory, ClueDirectory
+		f.Reasons = append(f.Reasons, FactReason{Rule: ByDirectory, Says: "windows", Strength: strengths["certain"], Because: []string{fmt.Sprintf("active directory %q", d.System)}})
+	}
 }
 
 // OneVersion returns a system's version if there's only one that it can be, and otherwise nothing.

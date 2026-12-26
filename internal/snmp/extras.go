@@ -272,7 +272,7 @@ func (r *reading) unit(i uint32, class envelopev1.PhysicalClass) *envelopev1.Phy
 	return u
 }
 
-// several reads single values, in two halves if the device can't send all of them at once.
+// several reads single values, in two halves if the device can't send all of them at once, or has answered something else than it was asked.
 func (r *reading) several(names ...oid.OID) []value {
 	out := make([]value, 0, len(names))
 	if r.over() {
@@ -280,9 +280,12 @@ func (r *reading) several(names ...oid.OID) []value {
 	}
 	vars, err := r.session.get(r.ctx, names...)
 	switch {
-	case errors.Is(err, errTooBig) && len(names) > 1:
+	case (errors.Is(err, errTooBig) || errors.Is(err, errOther)) && len(names) > 1:
 		half := len(names) / 2
 		return append(r.several(names[:half]...), r.several(names[half:]...)...)
+	case errors.Is(err, errOther):
+		r.makesNoSense(system)
+		return []value{noValue}
 	case errors.Is(err, errTooBig):
 		return []value{noValue}
 	case err != nil:

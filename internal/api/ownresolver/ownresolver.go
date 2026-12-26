@@ -1,5 +1,5 @@
-// Package ownresolver asks the DNS servers that this server itself is set up with what an address is called. It never
-// sends anything to the address, or to anybody else.
+// Package ownresolver asks the DNS servers that this server itself is set up with what an address is called, or which addresses a
+// name has. It never sends anything to these addresses, or to anybody else.
 package ownresolver
 
 import (
@@ -27,7 +27,26 @@ type Resolver struct{ File string }
 
 // Names returns what an address is called, which can be nothing. The error is ErrNone if there's nobody to ask.
 func (r Resolver) Names(ctx context.Context, ip netip.Addr) ([]string, error) {
-	servers, err := read(r.File)
+	return first(ctx, r.File, "the name of an address", func(ctx context.Context, at *net.Resolver) ([]string, error) { return at.LookupAddr(ctx, ip.String()) })
+}
+
+// Addresses returns the addresses of a full name, which can be none. The error is ErrNone if there's nobody to ask.
+func (r Resolver) Addresses(ctx context.Context, name string) ([]netip.Addr, error) {
+	return first(ctx, r.File, "the addresses of a name", func(ctx context.Context, at *net.Resolver) ([]netip.Addr, error) { return addresses(ctx, at, name) })
+}
+
+func addresses(ctx context.Context, at *net.Resolver, name string) ([]netip.Addr, error) {
+	// With a dot at the end, no domain of this server's own is tried behind it.
+	all, err := at.LookupNetIP(ctx, "ip", strings.TrimSuffix(name, ".")+".")
+	for i := range all {
+		all[i] = all[i].Unmap()
+	}
+	return all, err
+}
+
+// first asks the servers in a file one after the other, until one has answered.
+func first[T any](ctx context.Context, file, what string, ask func(context.Context, *net.Resolver) ([]T, error)) ([]T, error) {
+	servers, err := read(file)
 	if err != nil {
 		return nil, err
 	}
@@ -35,25 +54,24 @@ func (r Resolver) Names(ctx context.Context, ip netip.Addr) ([]string, error) {
 	defer cancel()
 	var last error
 	for _, server := range servers {
-		var names []string
-		names, last = ask(ctx, server, ip)
+		var found []T
+		found, last = ask(ctx, only(server))
 		if none := (*net.DNSError)(nil); errors.As(last, &none) && none.IsNotFound {
 			return nil, nil
 		}
 		if last == nil {
-			return names, nil
+			return found, nil
 		}
 	}
-	return nil, fmt.Errorf("asking DNS for the name of an address: %w", last)
+	return nil, fmt.Errorf("asking DNS for %s: %w", what, last)
 }
 
-// ask has Go's own resolver ask one server. That one would choose servers by itself, and fall back to this computer if
+// only has Go's own resolver ask one server. That one would choose servers by itself, and fall back to this computer if
 // there are none, so whatever it wants to connect to, it gets this one.
-func ask(ctx context.Context, server netip.AddrPort, ip netip.Addr) ([]string, error) {
-	resolver := net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+func only(server netip.AddrPort) *net.Resolver {
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, server.String())
 	}}
-	return resolver.LookupAddr(ctx, ip.String())
 }
 
 // most is how many servers the system asks as well.

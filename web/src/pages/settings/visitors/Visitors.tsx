@@ -181,13 +181,13 @@ function Found({ check: { visitors, vlans, residents } }: { check: VisitorCheck 
           ))}
         </fieldset>
       )}
-      <How vlans={vlans} suggested={vlans.length > 0} />
+      <How vlans={vlans} />
     </>
   );
 }
 
 /** What can be said about a network for visitors at any time. */
-function How({ vlans, scan = false, askNames = false, suggested = false }: Partial<VisitorSettings> & { suggested?: boolean }) {
+function How({ vlans, scan = false, askNames = false }: Partial<VisitorSettings>) {
   return (
     <>
       <CodeField
@@ -195,10 +195,9 @@ function How({ vlans, scan = false, askNames = false, suggested = false }: Parti
         name="vlans"
         placeholder="50"
         defaultValue={vlans?.join(", ")}
-        hint={suggested ? "As your switches say." : undefined}
       />
       <CheckField label="Scan visitors" name="scan" defaultChecked={scan} />
-      <CheckField label="Ask what they're called" name="askNames" defaultChecked={askNames} hint="Otherwise the eyes only hear the names that devices announce." />
+      <CheckField label="Ask what they're called" name="askNames" defaultChecked={askNames} />
     </>
   );
 }

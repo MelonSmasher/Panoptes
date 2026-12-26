@@ -144,6 +144,10 @@ type Config struct {
 	trusted, trustedAtFirst func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// lookUp asks this server's own DNS server for the names of an address.
 	lookUp func(ctx context.Context, ip netip.Addr) ([]string, error)
+	// addressesOf asks it for the addresses of a name.
+	addressesOf func(ctx context.Context, name string) ([]netip.Addr, error)
+	// placesPause is how long it waits between two of those.
+	placesPause time.Duration
 }
 
 // Server answers the UI and programs.
@@ -218,6 +222,10 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.wrongAfter == 0 {
 		cfg.wrongAfter = wrongAfter
+	}
+	if cfg.addressesOf == nil {
+		cfg.placesPause = placesPause
+		cfg.addressesOf = ownresolver.Resolver{File: ownresolver.File}.Addresses
 	}
 	if cfg.lookUp == nil {
 		cfg.lookUp = ownresolver.Resolver{File: ownresolver.File}.Names

@@ -161,7 +161,7 @@ func loginDevices(ctx context.Context, q db.Querier, orgID string) ([]loginDevic
 			coalesce(CASE WHEN i.login_copy = i.credentials THEN i.login_id END, ''), i.credentials, i.version, i.username, i.auth_protocol, i.priv_protocol,
 			(SELECT r.cidr FROM ranges r WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.cidr >>= d.address ORDER BY masklen(r.cidr) DESC LIMIT 1),
 			coalesce(i.login_change_id, ''), i.login_changed_at, `+mayuse.OldInUse("i")+`, i.withheld, coalesce(i.next_withheld, ''), (`+mayuse.VersionInUse("i")+`) = 'v2c', ARRAY(SELECT m::text FROM unnest(i.approved_macs) m),
-			d.out_of_service_at IS NOT NULL, EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at IS NOT NULL)
+			d.out_of_service_at IS NOT NULL, EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at >= coalesce(i.login_since, '-infinity'))
 		FROM infrastructure_devices d
 		JOIN infrastructure_snmp i USING (org_id, infrastructure_device_id)
 		JOIN address_spaces a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id
@@ -362,9 +362,11 @@ func (s infrastructureService) UpdateSnmpLogin(ctx context.Context, req *connect
 	if err != nil {
 		return nil, err
 	}
-	resp, entered := &apiv1.UpdateSnmpLoginResponse{}, a
-	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
-		a = entered // this can be tried again
+	resp := &apiv1.UpdateSnmpLoginResponse{}
+	entered := a
+	// It writes about every switch that has the login, as ingest does.
+	err = s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
+		a = entered // it can be the second try
 		old, err := s.getLogin(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -439,7 +441,8 @@ func (s infrastructureService) DeleteSnmpLogin(ctx context.Context, req *connect
 			return refuse(connect.CodeFailedPrecondition, "%s can't be deleted while it's used, by %s; choose another login for them first", old.GetName(), strings.Join(names, ", "))
 		}
 		var network *netip.Prefix
-		if err := tx.QueryRow(ctx, `SELECT min(m.cidr::text)::cidr FROM management_network_logins l JOIN management_networks m USING (org_id, management_network_id) WHERE l.org_id = $1 AND l.login_id = $2`, who.orgID, id).Scan(&network); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT min(m.cidr::text)::cidr FROM
+            (SELECT * FROM management_network_logins UNION ALL SELECT * FROM paused_network_logins) l JOIN management_networks m USING (org_id, management_network_id) WHERE l.org_id = $1 AND l.login_id = $2`, who.orgID, id).Scan(&network); err != nil {
 			return fmt.Errorf("looking for networks that take a login: %w", err)
 		}
 		if network != nil {

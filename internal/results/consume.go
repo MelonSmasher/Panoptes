@@ -16,6 +16,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 	"github.com/melonsmasher/panoptes/internal/outbox/aside"
 	"github.com/melonsmasher/panoptes/internal/relay"
+	"github.com/melonsmasher/panoptes/internal/roles/startup"
 )
 
 const (
@@ -33,7 +34,7 @@ const (
 // consume applies results as they come, until ctx is cancelled.
 func (r *Results) consume(ctx context.Context) {
 	var c jetstream.Consumer
-	failures := 0
+	failures, phase := 0, startup.Begin()
 	for ctx.Err() == nil {
 		var err error
 		if c == nil {
@@ -53,7 +54,7 @@ func (r *Results) consume(ctx context.Context) {
 		}
 		pause := min(time.Second<<min(failures, 10), maxPause)
 		failures++
-		r.log.WarnContext(ctx, "can't read results; they wait in NATS", "error", err, "retry_in", pause)
+		r.log.Log(ctx, phase.Level(), "can't read results; they wait in NATS", "error", err, "retry_in", pause)
 		select {
 		case <-ctx.Done():
 		case <-time.After(pause):

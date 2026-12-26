@@ -19,6 +19,8 @@ const maxHTML = 16 << 10
 
 // HTTP is the page at "/".
 type HTTP struct {
+	// Host is the name that the page was asked by, if the address alone got none.
+	Host        string   `json:"host,omitempty"`
 	Status      uint32   `json:"status,omitempty"`
 	Title       string   `json:"title,omitempty"`
 	TitleHash   *int32   `json:"title_hash,omitempty"`
@@ -239,6 +241,7 @@ func (a *activeRow) describe(found []byte, expired, expiring bool, others int) {
 	a.HasSSL = &hasSSL
 	if h := s.GetHttp(); h != nil {
 		a.HTTP = page(h)
+		a.HTTP.Host = s.GetAskedAs()
 	}
 	hasScreenshot := s.GetScreenshot() != nil
 	a.HasScreenshot = &hasScreenshot

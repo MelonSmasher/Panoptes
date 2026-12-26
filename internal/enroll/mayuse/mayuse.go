@@ -31,6 +31,8 @@ type Asked struct {
 	// there, and routers that an eye runs on, and somebody can have changed a device to SNMPv2c. Only if two have the
 	// address, nobody can know which of them the administrator has meant.
 	ByHand bool
+	// LeftAlone says that somebody has its network left alone. That's only for what nobody has set by hand.
+	LeftAlone bool
 	// Network is the management network that the address is in, or nil.
 	Network *Network
 
@@ -72,8 +74,9 @@ type Asked struct {
 	// OtherMAC says that a different MAC address holds the address now than any approved MAC for SNMPv2c on an attached IPv4 network, or
 	// anywhere if the device is read after a press.
 	OtherMAC bool
-	// NotSeenNow says that an eye is attached to the device's IPv4 network, the polling eye isn't attached,
-	// and nobody sees an approved MAC at the address right now.
+	// NotSeenNow says that an eye is attached to the device's IPv4 network and has swept it, the polling eye isn't attached,
+	// and nobody sees an approved MAC at the address right now, whichever device that one is taken for. Once two sweeps
+	// have missed it, the device's own word doesn't count.
 	NotSeenNow bool
 	// ApprovedPair says that an SNMPv2c failover pair read by an attached eye has all contesting MAC addresses in its approved list.
 	ApprovedPair bool
@@ -133,7 +136,7 @@ const (
 	OtherEye      Reason = "eye_not_for_this_network"
 	OtherPort     Reason = "other_port"
 	OldEye        Reason = "eye_too_old"
-	NotEncrypted  Reason = "not_encrypted"
+	LeftAlone     Reason = "network_left_alone"
 	NotMarked     Reason = "waits_for_a_press"
 	V2CWaits      Reason = "v2c_waits_for_a_press"
 	ExcludedOther Reason = "other_address_excluded"
@@ -142,7 +145,7 @@ const (
 
 // Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
-	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther, Deleted,
+	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, LeftAlone, NotMarked, V2CWaits, ExcludedOther, Deleted,
 }
 
 // May says whether the login may be used, and if not, why.
@@ -183,6 +186,8 @@ func May(a Asked) Reason {
 		return Yes
 	case a.MACNotSeen && a.Login == V2C:
 		return MACNotSeen
+	case a.LeftAlone:
+		return LeftAlone
 	case a.ExcludedOther:
 		return ExcludedOther
 	case a.OurOwn && !provenV3:
@@ -203,8 +208,6 @@ func May(a Asked) Reason {
 		return OtherPort
 	case !a.EyeSaysWhere:
 		return OldEye
-	case a.Login == V3Open:
-		return NotEncrypted
 	case a.Pressed, provenV3: // what has been read with a signature needs no neighbor to go on saying what it is
 		return Yes
 	case a.Login == V2C: // whatever says that it's gear

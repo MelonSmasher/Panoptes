@@ -972,7 +972,7 @@ message ForecastDeletionResponse {
   uint64 deleted = 11;
   // The most that one run deletes. There's one each hour.
   uint32 most_at_once = 12;
-  // The eyes that aren't heard. As long as one isn't, no days count at its site.
+  // The eyes that aren't heard, with each site that they look at. As long as one isn't, nothing goes there.
   repeated Paused paused = 13;
 
   message Paused {
@@ -984,6 +984,10 @@ message ForecastDeletionResponse {
 
   // Set if there's doubt about the date that the database has.
   DoubtedClock clock = 14;
+  // There are so many devices that looking at all of them took too long. So first_at or some of the forecasts are missing.
+  bool incomplete = 15;
+  // How many are old enough, and stay because nobody is looking at their network now.
+  uint64 waiting = 16;
 
   // DoubtedClock is one that seems to have jumped, or that nobody has watched for long enough yet.
   message DoubtedClock {

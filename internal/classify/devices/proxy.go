@@ -9,7 +9,7 @@ import (
 )
 
 // halves are the ports of a device's addresses that only say something together with another one.
-type halves map[[2]string][3]string // where, and the clue for each proxies.Half
+type halves map[[2]string][proxies.Halves]string // where, and the clue for each proxies.Half
 
 // addProxy takes in whether a port says that the device answers for others. Many ports can say the same, and the first is enough.
 func addProxy(e *classify.Evidence, seen halves, signs []proxies.Proxy, half proxies.Half, c clue, from classify.Origin) {
@@ -29,8 +29,10 @@ func addProxy(e *classify.Evidence, seen halves, signs []proxies.Proxy, half pro
 		both := seen[at]
 		both[half] = c.String()
 		seen[at] = both
-		if both[proxies.Redirects] != "" && both[proxies.KnowsNoName] != "" {
-			add(proxies.Known(proxies.TidyTraefik))
+		for other, there := range both {
+			if sign := proxies.Whole(half, proxies.Half(other)); there != "" && sign != "" {
+				add(proxies.Known(sign))
+			}
 		}
 	}
 }

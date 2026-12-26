@@ -79,6 +79,9 @@ type reading struct {
 	peeks          bool                        // whether to find out if a column ended where it can't be read on
 	extremeVlanIDs map[uint32]uint32           // extremeVlanIfIndex -> vlanID, cached from extremeVLANs for stp
 	few            uint32                      // if it's set, how many rows to ask for at once, with a pause before each question
+	// unsettled is whether it isn't known what to read. Then nothing is. withheld is whether what was read isn't told to anybody
+	// yet, because it's looked at once more first.
+	unsettled, withheld bool
 }
 
 // expecting reads columns of a table that has this many rows, going by another column.
@@ -350,13 +353,20 @@ func (r *reading) failed(t table, err error) {
 		r.session.wentQuiet = true
 		f = errQuiet
 	} else if silent(err) {
-		if gone := r.session.probe(r.ctx, r.place); gone != nil {
+		gone := err
+		if !r.session.once {
+			gone = r.session.probe(r.ctx, r.place)
+		}
+		if gone != nil {
 			if r.place == (place{}) || r.session.probe(r.ctx, place{}) != nil {
 				r.stopped = gone
 				return
 			}
-			f = &failure{code: f.code, msg: "the device doesn't answer for this context"}
+			f = &failure{code: f.code, msg: errNoContext.msg}
 			r.closed = f
+			if r.session.once {
+				r.session.limits.refuse(r.place, f)
+			}
 			return
 		}
 		f = &failure{code: f.code, msg: "the device answers, but not for this table"}
@@ -377,7 +387,7 @@ func (r *reading) failed(t table, err error) {
 // over is whether there's no point in reading on.
 func (r *reading) over() bool { return r.stopped != nil || r.closed != nil }
 
-// scalars reads single values. The ones that the device doesn't have are missing.
+// scalars reads single values. The ones that the device doesn't have are missing, and so are those that it has answered something else for.
 func (r *reading) scalars(t table, names ...oid.OID) []value {
 	out := make([]value, len(names))
 	for i := range out {
@@ -387,7 +397,16 @@ func (r *reading) scalars(t table, names ...oid.OID) []value {
 		return out
 	}
 	vars, err := r.session.get(r.ctx, names...)
-	if err != nil {
+	switch {
+	case errors.Is(err, errOther) && len(names) > 1: // it can be about a single one that it doesn't have
+		for i, name := range names {
+			out[i] = r.scalars(t, name)[0]
+		}
+		return out
+	case errors.Is(err, errOther):
+		r.makesNoSense(t)
+		return out
+	case err != nil:
 		r.failed(t, err)
 		return out
 	}
@@ -562,6 +581,10 @@ func (r *reading) stillUp(uptime value) bool {
 // aren't tried any more. Each can take as long as a device that's gone.
 const maxClosed = 3
 
+// maxSilent is the same for a device whose VLANs take turns, whether or not they're in a row. It has just answered for one of
+// them, so the others are worth a try, and one that says nothing is over quickly.
+const maxSilent = 16
+
 // collect does one method in every place on a device that has tables of its own for it, and
 // reports a snapshot for each. It returns an error if there's no point in asking the device
 // for anything else now.
@@ -588,14 +611,15 @@ func (s *session) collect(ctx context.Context, m envelopev1.Method, p profile, r
 			failed := &envelopev1.SnapshotChunk{Header: header(s.device, m, place{}, started, all, false), ChunkCount: 1}
 			emptyRows(failed, m)
 			report(failed)
-			if r.stopped != nil || s.budget.over() {
+			if r.stopped != nil || s.budget.over() || r.unsettled {
 				return r.stopped
 			}
 		}
 	}
 	if m == envelopev1.Method_METHOD_SNMP_FDB {
-		began, waited := time.Now(), s.waited
-		defer func() { s.limits.fdbSlow = time.Since(began)-(s.waited-waited) > fdbSlowLimit }()
+		// Neither waiting for others nor leaving it alone in between makes it a slow device.
+		began, waited, paused := time.Now(), s.waited, s.paused
+		defer func() { s.limits.fdbSlow = time.Since(began)-(s.waited-waited)-(s.paused-paused) > fdbSlowLimit }()
 	}
 	// The poller already keeps the chunks of a reading until it finishes. Give
 	// each complete table the same count, even if a refusal comes last or the
@@ -620,7 +644,7 @@ func (s *session) collect(ctx context.Context, m envelopev1.Method, p profile, r
 			}
 		}()
 	}
-	closed := 0
+	closed, turns := 0, s.inTurns(p)
 	for _, at := range places {
 		if why := s.limits.turnedDown(at); why != nil {
 			// The others may be fine: some switches need a line in their configuration for each VLAN.
@@ -633,22 +657,32 @@ func (s *session) collect(ctx context.Context, m envelopev1.Method, p profile, r
 		if errors.Is(r.stopped, errRestarted) {
 			return errRestarted
 		}
+		if r.withheld && r.stopped == nil {
+			continue
+		}
 		report(chunk)
 		switch {
 		case r.stopped != nil:
 			return r.stopped
 		case s.budget.over():
 			return nil // the device is fine, and so may its other methods be
+		case r.closed == nil && turns:
 		case r.closed == nil:
 			closed = 0
-		case s.limits.turnedDown(at) != nil: // it didn't take long to say so
+		case s.limits.turnedDown(at) != nil && !turns: // it didn't take long to say so
 		default:
-			if closed++; closed == maxClosed {
+			if closed++; closed == maxClosed && !turns || closed == maxSilent {
 				return nil
 			}
 		}
 	}
 	return nil
+}
+
+// inTurns is whether the VLANs of a device take turns. Then a round can end early, and the others come first in the next one.
+func (*session) inTurns(p profile) bool {
+	_, is := p.(byVLANs)
+	return is
 }
 
 func header(d *Device, m envelopev1.Method, at place, started time.Time, all []*envelopev1.SnapshotError, complete bool) *envelopev1.SnapshotHeader {

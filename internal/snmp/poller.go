@@ -193,12 +193,24 @@ func (p *Poller) Apply(cfg Config) error {
 		d.MaxRepetitions, d.Timeout = cmp.Or(d.MaxRepetitions, p.opts.MaxRepetitions), cmp.Or(d.Timeout, p.opts.Timeout)
 		want[d.ID] = d
 	}
+	var same []string
+	before, sees := map[string]*polled{}, map[string]portView{}
 	p.stop(func(d *polled) bool {
 		next, ok := want[d.device.ID]
 		next.PortHealth = d.device.PortHealth // see below
-		return !ok || !reflect.DeepEqual(next, d.device)
+		if !ok || !reflect.DeepEqual(next, d.device) {
+			before[d.device.ID] = d
+			return true
+		}
+		same = append(same, d.device.ID)
+		return false
 	})
-	p.ledger.only(changes, time.Now())
+	for id, d := range before {
+		if next, ok := want[id]; ok {
+			sees[id] = d.stillSees(&next)
+		}
+	}
+	p.ledger.only(changes, cfg.Version, same, time.Now())
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.version, p.excluded = cfg.Version, excluded
@@ -210,7 +222,7 @@ func (p *Poller) Apply(cfg Config) error {
 	}
 	now := time.Now()
 	for i, id := range fresh {
-		p.devices[id] = p.start(want[id], now.Add(p.after(i, len(fresh))))
+		p.devices[id] = p.start(want[id], now.Add(p.after(i, len(fresh))), sees[id])
 	}
 	for id := range want {
 		p.devices[id].mu.Lock()
@@ -414,6 +426,7 @@ type polled struct {
 	aging         time.Duration
 	anew          bool            // whether somebody wants everything asked again
 	numbered      bool            // see fdbDue
+	sees          portView        // with the login that it's read with
 	restarts      int             // how often in a row it seemed to have started before its forwarding table was read
 	tries         int             // how often reading its interfaces has failed since
 	over          bool            // a first look, and nothing more is asked
@@ -430,7 +443,8 @@ type job struct {
 	hold    time.Time
 	started time.Time // of the last run
 	took    time.Duration
-	slower  int // how much rarer than usual it runs
+	lasted  time.Duration // with the pauses in it
+	slower  int           // how much rarer than usual it runs
 	health  MethodHealth
 	// since is when the run in progress started, and again is whether a sweep has finished since.
 	since time.Time
@@ -454,14 +468,22 @@ func (d *polled) gap() time.Duration {
 	return min(max(d.aging, minGap), maxSweepGap)
 }
 
-func (p *Poller) start(d Device, begin time.Time) *polled {
+func (p *Poller) start(d Device, begin time.Time, sees portView) *polled {
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &polled{
 		poller: p, device: d, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1),
 		sentry: newSentry(p.opts.Guard), turn: make(chan struct{}, 1),
-		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{}, health: p.holds.healthOf(d.ID),
+		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{}, health: p.holds.healthOf(d.ID), sees: sees,
+	}
+	if c := d.Change; c != nil {
+		out.sees = max(sees, p.ledger.sees(d.ID, c.ID)) // the eye can have been restarted since
+		p.ledger.saw(d.ID, c.ID, out.sees)
 	}
 	out.health.on.Store(d.PortHealth)
+	if r := p.ledger.refusal(d.ID, time.Now()); r != nil && d.Change == nil {
+		out.failures, out.since, out.retry = r.Failures, r.Since, r.Until
+		out.failure = &envelopev1.SnapshotError{Code: envelopev1.SnapshotErrorCode(r.Code), Message: r.Problem}
+	}
 	// What the device is comes first, because the rest depends on it.
 	out.jobs[envelopev1.Method_METHOD_SNMP_SYSTEM] = out.newJob(envelopev1.Method_METHOD_SNMP_SYSTEM)
 	if d.Profile != ProfileAuto {
@@ -742,8 +764,10 @@ func (d *polled) readDue(ctx context.Context) {
 		fresh := newLimits(d.device.MaxRepetitions)
 		fresh.enterprise, fresh.enterpriseSet = d.enterprise, d.enterpriseSet
 		if l := d.limits; l != nil {
-			fresh.exos, fresh.ios, fresh.madeOf, fresh.told, fresh.toldAt = l.exos, l.ios, l.madeOf, l.told, l.toldAt
+			fresh.exos, fresh.ios, fresh.nxos, fresh.madeOf, fresh.told, fresh.toldAt = l.exos, l.ios, l.nxos, l.madeOf, l.told, l.toldAt
 			fresh.uptime, fresh.uptimeAt, fresh.repeated, fresh.numbered = l.uptime, l.uptimeAt, l.repeated, l.numbered
+			fresh.contexts = l.contexts
+			fresh.contexts.prove = true // once a day
 			if l.most < fresh.most {
 				more, fresh.repetitions, fresh.most = fresh.most, l.repetitions, l.most
 			}
@@ -766,8 +790,11 @@ func (d *polled) readDue(ctx context.Context) {
 				d.couldNotOpen(m, err)
 				return
 			}
-			s.turn, s.health = d.turn, d.health
+			s.turn, s.health, s.sparing = d.turn, d.health, d.device.FirstLook
 			defer s.close()
+			if which == 0 {
+				d.poller.ledger.oncemore(d.device.ID, time.Now())
+			}
 			if d.watch(s, which, false); which == oldLogin {
 				// The first question could be about a table that it's silent about, and that would look like a wrong login.
 				if err := s.probe(ctx, place{}); err != nil {
@@ -779,8 +806,8 @@ func (d *polled) readDue(ctx context.Context) {
 				s.tryMore(ctx, more)
 			}
 		}
-		if !d.runJob(ctx, s, m) {
-			return
+		if !d.runJob(ctx, s, m) || s.paused > 0 {
+			return // after a run with pauses, it's somebody else's turn, even if more is due here
 		}
 	}
 }
@@ -916,7 +943,7 @@ func (d *polled) couldNotOpen(m envelopev1.Method, err error) {
 	chunk := &envelopev1.SnapshotChunk{ChunkCount: 1, Header: header(&d.device, m, place{}, started, []*envelopev1.SnapshotError{e}, false)}
 	emptyRows(chunk, m)
 	d.report(d.version(), chunk)
-	d.finished(m, started, 0, []*envelopev1.SnapshotChunk{chunk}, 0, err)
+	d.finished(m, started, 0, 0, []*envelopev1.SnapshotChunk{chunk}, 0, err)
 }
 
 func (d *polled) version() uint64 {
@@ -933,12 +960,16 @@ func (d *polled) report(version uint64, chunk *envelopev1.SnapshotChunk) {
 func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bool {
 	started := time.Now()
 	d.mu.Lock()
-	p := profiles[cmp.Or(d.profile, ProfileStandard)]
+	p := d.device.profileOf(cmp.Or(d.profile, ProfileStandard), d.limits)
 	if d.anew {
 		d.anew = false
 		d.limits.forget()
 	}
 	d.jobs[m].since = started
+	slower := d.jobs[m].slower
+	if m == envelopev1.Method_METHOD_SNMP_FDB {
+		d.limits.contexts.every = d.atLeast(m) // what it takes, and not only what's set
+	}
 	d.mu.Unlock()
 	version := d.version()
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -969,6 +1000,7 @@ func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bo
 	}
 	var chunks []*envelopev1.SnapshotChunk
 	before := s.again
+	s.paused, s.soon = 0, false
 	s.quiet, s.wentQuiet, s.left = d.poller.holds.of(d.device.ID, m).Quiet, false, false
 	err := s.collect(ctx, m, p, func(chunk *envelopev1.SnapshotChunk) {
 		if m != envelopev1.Method_METHOD_SNMP_NEIGHBORS { // whether that's sent depends on when the next one is due
@@ -995,8 +1027,11 @@ func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bo
 	if again {
 		d.interfacesFirst(m)
 	} else {
-		d.finished(m, started, s.waited, chunks, s.again-before, err)
+		d.finished(m, started, s.waited, s.paused, chunks, s.again-before, err)
 		d.wait(m, hold)
+		if s.soon {
+			d.sooner(m, time.Now().Add(firstRetry), slower)
+		}
 	}
 	if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS {
 		for _, chunk := range chunks {
@@ -1060,8 +1095,9 @@ func (d *polled) sendCache(c *envelopev1.SnapshotChunk) bool {
 }
 
 // finished remembers how a run went, and works out when the method runs again. waited is how long the
-// run did nothing but wait for others or leave the device alone, and repeated how many requests had to be sent again.
-func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Duration, chunks []*envelopev1.SnapshotChunk, repeated int, err error) {
+// run did nothing but wait for others or leave the device alone, paused the same between questions about its VLANs, and repeated how
+// many requests had to be sent again.
+func (d *polled) finished(m envelopev1.Method, started time.Time, waited, paused time.Duration, chunks []*envelopev1.SnapshotChunk, repeated int, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	j := d.jobs[m]
@@ -1071,7 +1107,7 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Du
 		return // the eye stopped it, which says nothing about the device
 	}
 	now := time.Now()
-	j.started, j.took = started.Add(waited), now.Sub(started)-waited
+	j.started, j.took, j.lasted = started.Add(waited), now.Sub(started)-waited-paused, now.Sub(started)-waited
 	if !d.poller.opts.Together {
 		d.rest = now.Add(min(max(j.took, leastRest), mostRest))
 	}
@@ -1093,6 +1129,7 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Du
 		return // it's still due
 	}
 	d.failures, d.failure, d.since = 0, nil, time.Time{}
+	d.poller.ledger.accepted(d.device.ID)
 	if m == envelopev1.Method_METHOD_SNMP_FDB {
 		d.restarts = 0
 	}
@@ -1105,7 +1142,7 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Du
 	} else {
 		j.slower = min(max(j.slower, 1)*2, maxSlowdown)
 	}
-	every := max(d.interval(m), share*j.took) * time.Duration(j.slower)
+	every := d.atLeast(m) * time.Duration(j.slower)
 	if missing {
 		every = max(every, rarely)
 	}
@@ -1140,6 +1177,28 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Du
 	}
 }
 
+// atLeast is how far apart two runs of a method begin. One with many pauses hardly takes any of the device's time, but it takes the
+// eye's, so after each there's at least as much time without one. d.mu is held.
+func (d *polled) atLeast(m envelopev1.Method) time.Duration {
+	j := d.jobs[m]
+	return max(d.interval(m), share*j.took, 2*j.lasted)
+}
+
+// sooner has a method run by a time, unless it's put off for longer. The run before it hasn't failed, it isn't over yet. So slower is
+// how much rarer than usual it ran until then, and it stays at that.
+func (d *polled) sooner(m envelopev1.Method, by time.Time, slower int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	j := d.jobs[m]
+	if j == nil {
+		return
+	}
+	j.slower = slower
+	if by.Before(j.due) {
+		j.due = latest(by, j.hold)
+	}
+}
+
 // interval is how often a method runs when all is well.
 func (d *polled) interval(m envelopev1.Method) time.Duration {
 	if every, ok := d.device.Intervals[m]; ok {
@@ -1152,6 +1211,17 @@ func (d *polled) interval(m envelopev1.Method) time.Duration {
 		return quickEvery
 	}
 	return DefaultInterval(m)
+}
+
+// backOff is how long a device is left alone after so many failures in a row.
+func backOff(first, last time.Duration, failures int) time.Duration {
+	wait := first
+	for range failures - 1 {
+		if wait *= 2; wait >= last {
+			break
+		}
+	}
+	return min(wait, last)
 }
 
 // failed gives a device that can't be read some time.
@@ -1168,17 +1238,14 @@ func (d *polled) failed(err error, now time.Time) {
 	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE:
 		first, last = firstRetryRefused, lastRetryRefused
 	}
-	wait := first
-	for range d.failures {
-		if wait *= 2; wait >= last {
-			break
-		}
-	}
 	d.failures++
-	d.retry = now.Add(min(wait, last))
-	if d.changing() {
+	d.retry = now.Add(backOff(first, last, d.failures))
+	switch {
+	case d.changing():
 		d.poller.ledger.keep(d.device.ID)
 		d.retry = latest(d.retry, d.poller.ledger.next(d.device.ID, oldLogin, now))
+	case d.failure.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH && !d.device.FirstLook:
+		d.poller.ledger.refused(d.device.ID, refusedLogin{Since: d.since, Until: d.retry, Failures: d.failures, Code: int32(d.failure.Code), Problem: d.failure.Message, Sent: []time.Time{now}})
 	}
 	if !d.device.FirstLook {
 		return
@@ -1227,7 +1294,7 @@ func (d *polled) learn(c *envelopev1.SnapshotChunk) {
 		}
 		if validID && (!d.enterpriseSet || pen != d.enterprise) {
 			if d.enterpriseSet && d.limits != nil {
-				d.limits.forget()
+				d.limits.another()
 			}
 			d.enterprise, d.enterpriseSet = pen, true
 			if d.limits != nil {
@@ -1238,7 +1305,7 @@ func (d *polled) learn(c *envelopev1.SnapshotChunk) {
 		if d.device.Profile == ProfileAuto {
 			if found := detect(rows.SnmpSystem); found != d.profile {
 				if d.profile != "" && d.limits != nil {
-					d.limits.forget()
+					d.limits.another()
 				}
 				d.profile = found
 				changed = true
@@ -1248,6 +1315,15 @@ func (d *polled) learn(c *envelopev1.SnapshotChunk) {
 			d.addJobs()
 		}
 	case *envelopev1.SnapshotChunk_SnmpInterfaces:
+		switch {
+		case len(rows.SnmpInterfaces.Interfaces) > 0:
+			d.sees = showsPorts
+		case c.Header.Complete && d.sees == portsUnknown:
+			d.sees = noPorts
+		}
+		if d.changing() {
+			d.poller.ledger.saw(d.device.ID, d.device.Change.ID, d.sees)
+		}
 		if !c.Header.Complete && len(rows.SnmpInterfaces.Vlans) == 0 {
 			return
 		}

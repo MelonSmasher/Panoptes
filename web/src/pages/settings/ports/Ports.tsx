@@ -62,7 +62,7 @@ function PortLine({ kind, ports }: { kind: string; ports: number[] }) {
 function PortFields({ ports }: { ports: PortLists }) {
   return (
     <>
-      <LinesField label="TCP" name="tcp" defaultValue={writePorts(ports.tcp)} hint="Commas or spaces go between them. 8000-8100 is a range." autoFocus />
+      <LinesField label="TCP" name="tcp" defaultValue={writePorts(ports.tcp)} hint="8000-8100 is a range." autoFocus />
       <LinesField label="UDP" name="udp" defaultValue={writePorts(ports.udp)} />
     </>
   );

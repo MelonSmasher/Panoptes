@@ -509,7 +509,7 @@ const searchGaps: Partial<Record<Device_SearchGap_Lacks, t.SearchGap>> = {
 };
 
 const reason = ({ rule, type, because, overruled, why }: Device_Reason) => ({ rule, type, because, overruled, why });
-const fact = (from: Device_Fact): t.Fact => ({ ...short(from), readAt: maybeDate(from.readAt), from: from.source === "user" ? "person" : from.source === "port" ? "ports" : from.source ? "itself" : "address", reasons: from.reasons.map(reason) });
+const fact = (from: Device_Fact): t.Fact => ({ ...short(from), readAt: maybeDate(from.readAt), from: from.source === "user" ? "person" : from.source === "port" ? "ports" : from.source === "directory" ? "directory" : from.source ? "itself" : "address", reasons: from.reasons.map(reason) });
 const system = (from: Device_Fact): t.System => {
   const { key, version, builtOn, builtOnVersion, product } = from;
   const support = from.supportEnd ? { end: from.supportEnd, ended: from.supportEnded, regularEnded: from.regularEnded, allEditions: from.allEditions, paidUntil: from.paidUntil || undefined, probable: from.supportProbable } : undefined;

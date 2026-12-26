@@ -57,7 +57,7 @@ func (r Reason) Because(a About) string {
 		OtherEye:        "its network isn't read by this eye",
 		OtherPort:       "in a network with gear, only port 161 is asked",
 		OldEye:          "its eye is too old for networks with gear",
-		NotEncrypted:    "in a network with gear, SNMPv3 has to be encrypted",
+		LeftAlone:       "its network is left alone",
 		NotMarked:       "nothing says for sure that it's a switch, a router or an access point, so somebody has to say so",
 		V2CWaits:        "SNMPv2c isn't encrypted, so somebody has to say that it may be read",
 		ExcludedOther:   "another of its addresses is excluded, and that means the whole device",
@@ -158,10 +158,10 @@ func (r Reason) help(a About) string {
 		return "use port 161 on the device, or add it as a single one " + gear
 	case OldEye:
 		return "upgrade that eye"
-	case NotEncrypted:
-		return "turn on encryption for this login " + gear
+	case LeftAlone:
+		return "have gear looked for in its network again " + gear
 	case NotMarked:
-		return "tick it " + gear + ", if it's one"
+		return "have it read " + gear + ", if it's one"
 	case V2CWaits:
 		return "choose an SNMPv3 login for the network " + gear
 	case ExcludedOther:
@@ -169,9 +169,9 @@ func (r Reason) help(a About) string {
 		if a.At.IsValid() {
 			at = a.At.String()
 		}
-		return "take the exclusion back " + exclusions + ", or tick the device " + gear + ", to have it read at " + at + " all the same"
+		return "take the exclusion back " + exclusions + ", or have it read at " + at + " all the same " + gear
 	case Deleted:
-		return "tick it " + gear + ", to have it read after all"
+		return "have it read after all " + gear
 	}
 	return ""
 }

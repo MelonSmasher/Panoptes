@@ -14,7 +14,7 @@ import { Changing } from "../logins/Changing";
 import type { Login, Logins, LoginSwitch, ShownAccess, SnmpCredentials } from "../data/types";
 import { singleDevicesShown } from "../single/shown";
 import { describe, longEnough, useCredentials } from "./Credentials";
-import { useReadsGear } from "./GearStates";
+import { namesOf } from "./networks";
 
 const useLogins = () => useQuery(loginsQuery(useSettingsApi())).data;
 
@@ -51,6 +51,7 @@ export function LoginList() {
 
 function LoginEntry({ one }: { one: Login }) {
   const { name, access, switches, warnings } = one;
+  const networks = useQuery(partQuery(useSettingsApi(), "managementNetworks")).data?.filter((n) => n.settings.loginIds.includes(one.id)) ?? [];
   return (
     <Entry
       name={name}
@@ -60,7 +61,7 @@ function LoginEntry({ one }: { one: Login }) {
       ]}
     >
       <p>{capital(describe(access))}</p>
-      <p>{switches.length > 0 ? <>Taken by <Untrusted text={some(switches)} /></> : "Not used yet"}</p>
+      <p>{switches.length > 0 ? <>Taken by <Untrusted text={some(switches)} /></> : networks.length > 0 ? `For gear in ${namesOf(networks.map((n) => n.settings.cidr))}` : "Not used yet"}</p>
       {warnings.map((warning) => (
         <p key={warning}>
           <Untrusted text={warning} />
@@ -109,7 +110,6 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
   const update = useChange((api, name: string, access: SnmpCredentials | undefined, accepted: boolean) => api.updateLogin(one.id, name, access, accepted));
   // New gear can get it by itself there, and whoever acts like a switch then has something to guess from.
   const byItself = useQuery(partQuery(useSettingsApi(), "managementNetworks")).data?.some((n) => n.logins.some((l) => l.id === one.id)) ?? false;
-  const reads = useReadsGear();
   const [short, setShort] = useState(false);
   const done = useDone();
   const [fresh, setFresh] = useState(false);
@@ -124,7 +124,7 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
       onCancel={close}
       onInput={(field) => setShort(["authPassphrase", "privPassphrase"].some((name) => field(name) !== "" && field(name).length < longEnough))}
       submit={async (field) => {
-        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, field("short") !== "");
+        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, true);
         done(`Saved ${name}.`); // how far each device is comes right below
         close();
       }}
@@ -144,8 +144,8 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
           )}
           {credentials.whatItIs}
           {credentials.fields}
-          {reads && byItself && short && credentials.version === "v3" && (
-            <CheckField label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" hint="A device that only acts like a switch gets this login by itself, too." required />
+          {byItself && short && credentials.version === "v3" && (
+            <p role="status">With fewer than {longEnough} characters, it can be guessed.</p>
           )}
         </>
       )}

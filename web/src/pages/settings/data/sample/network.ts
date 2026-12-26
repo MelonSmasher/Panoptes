@@ -130,6 +130,7 @@ export function sampleNetwork(now: number, full = false): { network: Network; ey
       status: { ...healthy, guard: { ...healthy.guard, checked: ago(3 * hour), vlanInterfaces: [], managementInterfaces: ["enp3s0"] } },
     }),
     eye("eye-office", office, {
+      switchLogins: 12,
       speaksForOthers: [{ how: "answers", device: { id: "dev_01", name: "gw-office" }, mac: "00:00:5e:00:53:01", eye: { id: "eye_eye-office", name: "eye-office" }, where: "192.0.2.0/24", addresses: 24, last: ago(20 * minute) }],
     }),
     eye("eye-warehouse", warehouse, {

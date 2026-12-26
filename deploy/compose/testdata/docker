@@ -18,16 +18,35 @@ touch "$FAKE/stopped" "$FAKE/removed"
 case "$*" in
 "version "*) if [[ -e $FAKE/version ]]; then cat "$FAKE/version"; else echo 29.1.3; fi ;;
 "buildx version") [[ ! -e $FAKE/no-buildx ]] ;;
-# registry has the version that the images on the registry say they're from. Without it, there are none.
-"pull "*) [[ -s $FAKE/registry ]] && echo "$3" >>"$FAKE/pulled" ;;
+# registry has the version that the images on the registry say they're from. Without it, there are none. registry-only has the names of those
+# that are there, if it's not all.
+"pull "*)
+	name=${3##*/}
+	[[ -s $FAKE/registry ]] || exit 1
+	[[ ! -e $FAKE/registry-only ]] || grep -qxF "${name%:*}" "$FAKE/registry-only" || exit 1
+	echo "$3" >>"$FAKE/pulled"
+	;;
+"manifest inspect "*) [[ ! -e $FAKE/hangs ]] || exit 124 ;;& # as timeout says it
 # there lists the versions that have images on the registry, for whoever asks without getting them.
 "manifest inspect registry.example.com/panoptes:sha-"*) grep -qxF "${3##*:sha-}" "$FAKE/there" 2>/dev/null ;;
+# made-from is the version that the images here already say they're from. Usually they don't say. made-from.NAME is that of a certain one, and
+# with missing.NAME, that one isn't here.
+"image inspect --format {{index "*:dev)
+	name=${!#} && name=${name##*/} && name=${name%:*}
+	[[ ! -e $FAKE/missing.$name ]] || exit 1
+	for from in "$FAKE/made-from.$name" "$FAKE/made-from"; do [[ ! -e $from ]] || { cat "$from" && exit 0; }; done
+	;;
 "image inspect --format {{index "*) cat "$FAKE/registry" ;;
 "image inspect registry.example.com/panoptes:dev") [[ ! -e $FAKE/no-image || -e $FAKE/pulled ]] ;;
 "buildx bake "*) echo "$REVISION" >"$FAKE/built" && echo "$PANOPTES_RELEASE" >"$FAKE/release" ;;
 # A name that upgrade.sh gives to what's running only works while it's there.
 "tag "*-running) touch "$FAKE/held" ;;
 "tag "*-running" "* | "image inspect "*-running) [[ -e $FAKE/held ]] ;;
+"tag "*:sha-*:dev)
+	name=${3##*/} && name=${name%:*}
+	cat "$FAKE/registry" >"$FAKE/made-from.$name"
+	rm -f "$FAKE/missing.$name"
+	;;
 "tag "*) ;;
 "rmi "*-running) rm "$FAKE/held" ;;
 "image inspect "*-previous) [[ ! -e $FAKE/pruned && (-e $FAKE/built || -e $FAKE/pulled) ]] ;;
@@ -42,6 +61,10 @@ case "$*" in
 *" config") echo "name: fake" ;;
 *" ps --status running --quiet postgres" | *" ps --all --quiet nats-auth") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
 "image inspect --format {{.Created}} "*) echo 2026-01-02T03:04:05.678Z ;; # before anything was checked out
+"image inspect "*:dev)
+	name=${3##*/}
+	[[ ! -e $FAKE/missing.${name%:*} ]]
+	;;
 "image inspect "*) ;;
 "run "*" backup-key") echo AGE-SECRET-KEY-PQ-1FAKE ;;
 # "Encrypted" is the key and then base64, so that a wrong key and a cut are noticed.
@@ -69,7 +92,7 @@ case "$*" in
 *" pg_dump "*) echo "the devices" ;;
 *" PANOPTES_RESTORE_FROM="*" migrate") touch "$FAKE/volume.deletions" ;;
 *" pg_restore "*) cat >"$FAKE/volume.postgres" ;;
-*" psql "*"goose_db_version"*) echo 20261222000000 ;;
+*" psql "*"goose_db_version"*) if [[ -e $FAKE/schema ]]; then cat "$FAKE/schema"; else echo 20261222000000; fi ;;
 *" psql "*"INTO backups"*) ;;
 *" psql "*"count(*) FROM public.single_approvals"*) echo 2 ;;
 *" psql "*sign_on_trips* | *" psql "*signin_gaps* | *" psql "*replay_id* | *" psql "*ANALYZE* | *" psql "*"UPDATE deletion_settings"* | *" psql "*"UPDATE gear_tries"* | *" psql "*"INTO restores"*) ;;

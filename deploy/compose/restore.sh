@@ -21,7 +21,7 @@ have to enroll again, and those that were removed since then are back.
 EOT
 }
 
-file="" key_file="" replace=false setup=()
+file="" key_file="" replace=false setup=() arguments=("$@")
 while (($#)); do
 	case $1 in
 	--key-file | --address | --name | --dir)
@@ -61,9 +61,15 @@ if $there && ! $replace; then
 	die "there's an installation in $dir already. --replace deletes its data and restores this in its place."
 fi
 
+$there || settle "${arguments[@]}"
+
 stage=$(mktemp -d "$dir/.restoring.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-if [[ -n $key_file ]]; then
+if [[ -n ${PANOPTES_RESTORE_KEY:-} ]]; then
+	# This has started itself again, in another version.
+	key=$PANOPTES_RESTORE_KEY
+	unset PANOPTES_RESTORE_KEY
+elif [[ -n $key_file ]]; then
 	key=$(<"$key_file")
 else
 	[[ -t 0 ]] || die "there's nobody to ask for the key. Use --key-file."
@@ -71,20 +77,17 @@ else
 	say ""
 fi
 
-# Compose needs the settings to say which image it is. Until there are some, these do.
+top=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) && version=$(git -C "$top" rev-parse HEAD 2>/dev/null) || version=""
 if [[ -n ${PANOPTES_BACKUP_IMAGE:-} ]]; then
 	# upgrade.sh sets this when it returns to a version that can't open backups yet.
 	program_image=$PANOPTES_BACKUP_IMAGE
-elif [[ -f $env_file ]]; then
-	program_image=$(image)
 else
-	program_image=$(env_file=/dev/null PANOPTES_MGMT_ADDR=127.0.0.1 PANOPTES_MGMT_HOST=127.0.0.1 PANOPTES_SECRETS_DIR=/nonexistent image)
+	program_image=$(image)
 fi
+# Any version can open a backup. If none is here, it's the one of this very source, or else the newest.
 if ! docker image inspect "$program_image" >/dev/null 2>&1; then
 	say "downloading the image of the central services"
-	version=$(git -C "$here" rev-parse HEAD 2>/dev/null) || version=""
 	own=${program_image%:*}:sha-${version:0:12}
-	# The one that was made from this very source, or else the newest, which can read every backup.
 	if [[ -n $version ]] && pulled "$own" "$version"; then
 		docker tag "$own" "$program_image"
 		drop "$own"
@@ -105,6 +108,45 @@ done
 about() { sed -n "s/^$1=//p" "$stage/about"; }
 [[ $(about format) == 1 ]] || die "this backup is from a newer version, which has its own restore.sh"
 say "it's from $(about made)"
+
+# version_for VERSION SCHEMA: the version that a backup is from, or else the newest one, if it has images and can use that database.
+version_for() {
+	local one have rc
+	git -C "$top" fetch --quiet --tags 2>/dev/null || true
+	for one in $1 $(git -C "$top" rev-list --first-parent --max-count=5 origin/HEAD 2>/dev/null); do
+		[[ $one =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || continue
+		have=$(schema_of "$one")
+		[[ -n $have && ! $have < $2 ]] || continue
+		rc=0
+		there "$one" || rc=$?
+		((rc != 0)) || { echo "$one" && return; }
+		((rc == 1)) || return 1
+	done
+	return 1
+}
+# An older program can't use a newer database.
+schema=$(about schema)
+if [[ -z ${PANOPTES_BACKUP_IMAGE:-} && -n $version && $schema =~ ^[0-9]{14}$ ]]; then
+	from=$(about version)
+	mine=$(schema_of "$version")
+	if [[ -n $mine && $mine < $schema ]]; then
+		[[ -z $(git -C "$top" status --porcelain --untracked-files=no) ]] || die "this backup is from a newer version, and there are changed files in $top. Put them away first: git stash"
+		next=$(version_for "$from" "$schema") || die "this backup takes ${from:+version ${from:0:12}, or }a version with the migration $schema, and there are no images of one to download. Nothing has changed."
+		say "The backup is from a newer version, so this goes to ${next:0:12}."
+		source_to "$next"
+		rm -rf -- "$stage" # nobody else does, once this is another one
+		PANOPTES_RESTORE_KEY=$key exec "$here/restore.sh" "${arguments[@]}"
+	fi
+	# And it's the program of this source, as long as there's one. The settings are the backup's, which say what else runs.
+	if ! env_file="$stage/.env" fit_images "$version"; then
+		made=$(made_from "$program_image")
+		if [[ -n $made && $made != "$version" ]]; then
+			theirs=$(schema_of "$made")
+			[[ -n $theirs && ! $theirs < $schema ]] || die "there are no images of this version, ${version:0:12}, and those that are here can't use the backup's database. Nothing has changed."
+			say "There are no images of this version, so this goes on with those of ${made:0:12}."
+		fi
+	fi
+fi
 
 project=$(env_file=$stage/.env compose config | sed -n 's/^name: //p')
 # What the central services keep, all of which --replace deletes. backup_test.go fails if Compose has a
@@ -268,18 +310,22 @@ say "starting everything"
 COMPOSE_PROFILES=$search compose up --detach --wait
 say "restored, as it was at $(about made). The web UI is at $(get_env PANOPTES_PUBLIC_URL | grep . || echo "https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_UI_PORT | grep . || echo 8443)")."
 [[ ! $waiting =~ ^[1-9][0-9]*$ ]] || say "$waiting printers, battery backups or storage boxes aren't read over SNMP for now, because other devices can have their addresses since the backup. Each one's page says how it goes on. To go on with all that take one login, enter that login again under Settings, SNMP logins."
-say "Old devices aren't deleted by themselves any more, whatever was set. Look at what has come back first. docs/operations.md, \"Deleting devices\", says how to turn it on again."
-[[ $(get_env COMPOSE_PROFILES) != *search* ]] || say "Search is empty until its index is built again, which takes a few minutes."
+say "Old devices stay until that's turned on again: Settings > Old devices."
+[[ $(get_env COMPOSE_PROFILES) != *search* ]] || say "The search fills up again within minutes."
+runs=$(made_from "$program_image")
+if [[ -n $rest && -z ${PANOPTES_BACKUP_IMAGE:-} && -n $runs ]]; then
+	# Docker would get the newest of what's missing, or start what's from another version.
+	left=$(unfit "$runs" | sed 's|.*/||; s|:.*||' | paste -sd ' ' -)
+	[[ -z $left ]] || say "not started, because there are no images of this version: $left"
+	[[ -z $left ]] || rest=""
+fi
 if [[ -n $rest ]]; then
 	compose up --detach --quiet-pull || say "Not all of the rest has started ($rest), and the lines above say why. The central services don't need it. To try again:
 
   docker compose -f $here/compose.yaml up --detach
 
-  If it's the AppArmor profile: docs/install.md, step 9, says how to load it."
+  If it's the AppArmor profile: sudo ./install.sh in the directory eye-host loads it."
 	for name in "${without_keys[@]}"; do
-		say "The backup doesn't have the keys of the $name that ran on that host, so the one here has to enroll again. In the web UI, under Settings, ${name^}s, \"Give it new keys\" makes a token. Then:
-
-  docker compose -f $here/compose.yaml run --rm $name enroll --server $(get_env PANOPTES_ENROLL_URL | grep . || echo "https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_ENROLL_PORT | grep . || echo 8444)") --token <token>
-  docker compose -f $here/compose.yaml up --detach"
+		say "The $name needs new keys: Settings > ${name^}s > Give it new keys."
 	done
 fi

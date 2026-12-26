@@ -31,7 +31,14 @@ var errNetworkChanged = refuse(connect.CodeAborted, "somebody has changed the ne
 // canBeGuessed says whether credentials have a passphrase that whoever gets one signed message can find by trying.
 func canBeGuessed(c *enrollv1.SnmpCredentials) bool {
 	u := c.GetUser()
-	return u != nil && min(utf8.RuneCountInString(u.GetAuthPassphrase()), utf8.RuneCountInString(u.GetPrivPassphrase())) < longPassphrase
+	if u == nil {
+		return false
+	}
+	n := utf8.RuneCountInString(u.GetAuthPassphrase())
+	if u.GetPrivPassphrase() != "" { // without encryption, there's only one
+		n = min(n, utf8.RuneCountInString(u.GetPrivPassphrase()))
+	}
+	return n < longPassphrase
 }
 
 func errGuessed(login string) error {
@@ -66,7 +73,7 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		if err != nil {
 			return err
 		}
-		if n.revision() != req.Msg.GetNetworkRevision() {
+		if m.GetLeftAloneAt() != nil || n.revision() != req.Msg.GetNetworkRevision() {
 			return errNetworkChanged
 		}
 		if !slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.v3 }) {
@@ -76,12 +83,15 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		if err != nil {
 			return err
 		}
+		// Where the network goes on by itself, nobody has to press first. In the hour after a restore, that's so as well, and a press is only about
+		// what it's about.
+		first := m.GetReadsByItselfSince() == nil && !m.GetGoesOn()
 		// After the first press, it goes to whatever turns up. Leaving something alone sends it nowhere.
-		sends := m.GetReadsByItselfSince() == nil || len(req.Msg.GetTryAgainLoginIds()) > 0 || slices.Contains(slices.Collect(maps.Values(wants)), true) || len(req.Msg.GetHandOverKeys()) > 0
+		sends := first || len(req.Msg.GetTryAgainLoginIds()) > 0 || slices.Contains(slices.Collect(maps.Values(wants)), true) || len(req.Msg.GetHandOverKeys()) > 0
 		if i := slices.IndexFunc(n.logins, func(l gearLogin) bool { return l.short }); i >= 0 && sends && !req.Msg.GetShortPassphrasesAccepted() {
 			return errGuessed(n.logins[i].name)
 		}
-		first, left := m.GetReadsByItselfSince() == nil, map[string]bool{}
+		left := map[string]bool{}
 		for key := range wants {
 			left[key] = true
 		}
@@ -162,7 +172,7 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE management_networks SET reads_since = coalesce(reads_since, $3) WHERE org_id = $1 AND management_network_id = $2`, who.orgID, id, s.now()); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE management_networks SET reads_since = coalesce(reads_since, $3) WHERE org_id = $1 AND management_network_id = $2 AND NOT goes_on`, who.orgID, id, s.now()); err != nil {
 			return fmt.Errorf("having gear in a management network read: %w", err)
 		}
 		// It's remembered when that was, or those who have turned it down until now would pause it again right away.
@@ -196,7 +206,7 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 			return err
 		}
 		resp.Reading = uint32(read) //nolint:gosec // at most maxGear
-		if resp.Now, err = s.gearList(ctx, tx, who.orgID, m); err != nil {
+		if resp.Now, err = s.gearList(ctx, tx, who.orgID, m, &gearRound{}); err != nil {
 			return err
 		}
 		details := map[string]any{"read": read, "left_alone": alone}

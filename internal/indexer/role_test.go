@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/melonsmasher/panoptes/internal/roles"
+	"github.com/melonsmasher/panoptes/internal/roles/startup/startuptest"
 )
 
 // serve runs the role for a moment with these settings, and returns what it said.
@@ -37,6 +38,19 @@ func TestRoleWithoutOpenSearch(t *testing.T) {
 	if !strings.Contains(log, "PANOPTES_OPENSEARCH_URL isn't set") {
 		t.Errorf("it doesn't say that there's no search:\n%s", log)
 	}
+}
+
+// The bus comes up a moment later than whoever reads from it.
+func TestNoBusIsNoWarningAtFirst(t *testing.T) {
+	t.Parallel()
+	nc := startuptest.NoBus(t)
+	startuptest.QuietAtFirst(t, "indexing is held up; triggers wait in NATS", func(t *testing.T, log *slog.Logger) func(context.Context) {
+		x, err := New(newMemory(), nil, nil, nc, Config{}, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.consume
+	})
 }
 
 func TestRoleSettings(t *testing.T) {

@@ -550,6 +550,7 @@ func TestIntegrationRawDeletionWithTheClockAhead(t *testing.T) {
 	}
 	// Simulate the clock being 60 days ahead. The retired device has only been absent for 140 trusted days.
 	f.super(`UPDATE clock_state SET trusted = (now() AT TIME ZONE 'UTC')::date - 60`)
+	f.told("68 days") // people were told in time all the same
 	f.super(`UPDATE deleted_macs SET deleted_at = now() - interval '60 days'`)
 	if why := f.delete(Order{Org: "acme", Device: "old", How: ByAge}); why != NotOld {
 		t.Errorf("deletion by age returned %q, want %q", why, NotOld)

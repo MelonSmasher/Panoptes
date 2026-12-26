@@ -60,8 +60,8 @@ const readGroups = (groups: LdapGroup[]) => groups.map((g): GroupRole => ({ id: 
 
 function write(settings: WaySettings) {
   if (settings.kind === "oidc") {
-    const { name, preset, issuer, clientId, hosts, scopes, groupsClaim, domain, groups } = settings;
-    return { name, kind: { case: "oidc" as const, value: { preset: presets[preset], issuer, clientId, hosts, scopes, groupsClaim, domain, groups: writeGroups(groups) } } };
+    const { name, preset, issuer, clientId, hosts, scopes, groupsClaim, domain, groups, secretEnds } = settings;
+    return { name, kind: { case: "oidc" as const, value: { preset: presets[preset], issuer, clientId, hosts, scopes, groupsClaim, domain, groups: writeGroups(groups), secretEnds } } };
   }
   const { name, kind, servers, startTls, ca, serviceAccount, base, domain, tries, quietMinutes, groups } = settings;
   return { name, kind: { case: "ldap" as const, value: { directory: kinds[kind], servers, startTls, ca, serviceAccount, base, domain, tries, quietMinutes, groups: writeGroups(groups) } } };
@@ -69,8 +69,8 @@ function write(settings: WaySettings) {
 
 function readSettings(settings?: ApiSettings): WaySettings {
   if (settings?.kind.case === "oidc") {
-    const { preset, issuer, clientId, hosts, scopes, groupsClaim, domain, groups } = settings.kind.value;
-    return { kind: "oidc", name: settings.name, preset: (Object.keys(presets) as Preset[]).find((p) => presets[p] === preset) ?? "other", issuer, clientId, hosts, scopes, groupsClaim, domain, groups: readGroups(groups) };
+    const { preset, issuer, clientId, hosts, scopes, groupsClaim, domain, groups, secretEnds } = settings.kind.value;
+    return { kind: "oidc", name: settings.name, preset: (Object.keys(presets) as Preset[]).find((p) => presets[p] === preset) ?? "other", issuer, clientId, hosts, scopes, groupsClaim, domain, groups: readGroups(groups), secretEnds };
   }
   if (settings?.kind.case !== "ldap") throw new Error("The server left out some settings, or they have a kind that this page doesn't know.");
   const { directory, servers, startTls, ca, serviceAccount, base, domain, tries, quietMinutes, groups } = settings.kind.value;

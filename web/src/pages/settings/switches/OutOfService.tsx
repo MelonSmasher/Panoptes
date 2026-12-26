@@ -196,7 +196,7 @@ export function DeleteSwitch({ one, close }: { one: Switch; close: () => void })
       }}
     >
       <p>{own ? "Its login is deleted with it, and it can't be brought back." : "It can't be brought back."}{stays}</p>
-      <p>Its MAC addresses, serial numbers and SNMPv3 engine ID stay, so that its network leaves it alone until somebody ticks it again.</p>
+      <p>Its network leaves it alone until somebody ticks it again.</p>
     </Form>
   );
 }

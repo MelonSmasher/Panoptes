@@ -44,6 +44,7 @@ const (
 	Changed    Refusal = "changed"
 	InUse      Refusal = "in_use"
 	Unwatched  Refusal = "unwatched"
+	NotTold    Refusal = "untold"
 )
 
 // Order is to delete one device.

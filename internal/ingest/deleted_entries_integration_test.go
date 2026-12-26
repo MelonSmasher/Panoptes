@@ -58,7 +58,8 @@ func TestIntegrationAnOldEntryBringsNobodyBack(t *testing.T) {
 			o := deletion.Order{Org: "acme", Device: id, How: tt.how}
 			if tt.how == deletion.ByHand {
 				o.By = "u1"
-			} else { // nobody has seen it for three years
+			} else { // nobody has seen it for three years, and people were told
+				w.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '8 days')`)
 				w.exec(t, `UPDATE devices SET status = 'retired', status_at = now() - interval '2 years', unwatched_by = '{}', first_seen = now() - interval '4 years', last_seen = now() - interval '3 years', site_id = 'hq', site_at = now() - interval '3 years' WHERE device_id = $1`, id)
 				w.exec(t, `INSERT INTO watched_days (org_id, site_id, day, hours) SELECT 'acme', 'hq', (now() AT TIME ZONE 'UTC')::date - n, 63 FROM generate_series(0, 1500) n ON CONFLICT DO NOTHING`)
 				w.exec(t, `INSERT INTO network_watches (org_id, site_id, day, address_space_id, network) SELECT org_id, site_id, day, 'lan', '192.0.2.0/24' FROM watched_days ON CONFLICT DO NOTHING`)

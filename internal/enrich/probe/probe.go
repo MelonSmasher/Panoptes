@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 	"github.com/melonsmasher/panoptes/internal/enrich/dial"
 )
 
@@ -63,6 +64,12 @@ type session struct {
 	heard []byte
 	// mute says that nothing may be sent to the port, whatever it says.
 	mute bool
+	// first is what a new connection takes before anything can be asked on it, or nil. It reports whether that has worked.
+	first func(net.Conn) bool
+	// as is the name that the port is asked by, or empty for its address.
+	as string
+	// hungUp says that it closed the connection right after the first message of TLS.
+	hungUp bool
 }
 
 // An ask tries one way of talking to a service. It returns nil if that isn't what the service
@@ -104,10 +111,13 @@ func (s *session) identify(ctx context.Context) *enrichv1.Service {
 		if service.GetProtocol() != "" || service.GetData() != "" {
 			// Either it's known, or it said something that nobody knows. That can be a console that
 			// waits for a login, or a machine that takes the next line for an order.
+			if refused := s.saysNoSession(service); refused != nil {
+				return refused
+			}
 			return service
 		}
 	}
-	return &enrichv1.Service{}
+	return &enrichv1.Service{HangsUp: s.hungUp && contract.HangsUp(uint32(s.to.Port()))}
 }
 
 // askNothing listens. If the service says nothing, the connection is as good as new for the next
@@ -140,8 +150,15 @@ func (s *session) connect(ctx context.Context) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return guarded(ctx, conn), nil
+	conn = guarded(ctx, conn)
+	if s.first != nil && !s.first(conn) {
+		_ = conn.Close()
+		return nil, errNoSession
+	}
+	return conn, nil
 }
+
+var errNoSession = errors.New("the connection isn't good for any question")
 
 func (s *session) hangUp() {
 	if s.conn != nil {
@@ -290,6 +307,7 @@ var usual = []struct {
 	{ask{"memcached", askMemcached}, []uint16{11211}},
 	{ask{"mssql", askMSSQL}, []uint16{1433}},
 	{ask{"smb", askSMB}, []uint16{445}},
+	{ask{"smb", askSMBOverNetBIOS}, []uint16{sessionPort}},
 	{ask{"rdp", askRDP}, []uint16{3389}},
 	{ask{"rtsp", askRTSP}, []uint16{554, 8554, 10554}},
 }

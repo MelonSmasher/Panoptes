@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/identity"
 )
 
@@ -103,7 +104,11 @@ const readThere = `(a.address_space_id, a.ip) IN (SELECT d.address_space_id, d.a
 // Whoever answers in its place can make up such a list, or gives its own. So the list has to come from the SNMPv3 engine
 // that the login is for, on hardware that nothing contradicts (see noteHardware) and that isn't a part of a stack that
 // has split, and at least one of the MACs has to be a maker-assigned one of the device's own. If that isn't so, nothing is shared, and two who answer there are in dispute.
-var routerShares = `CASE WHEN a.router_device_id IS NOT NULL AND ` + readThere + ` THEN (SELECT array_agg(DISTINCT n.mac) FROM infrastructure_devices d
+//
+// A device that's read with a community string can leave out the MAC that it answers with. If that's the one that its login has been approved
+// for, it counts as well, also if it's on a device of its own because it was seen at another address, such as an IPv6 one. A pair has two, and
+// they're two devices.
+var routerShares = `CASE WHEN a.router_device_id IS NOT NULL AND ` + readThere + ` THEN ARRAY(SELECT n.mac FROM infrastructure_devices d
 		JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id) JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 		JOIN LATERAL (SELECT h.engine_id, h.last_at, h.unclear_since, h.part_since FROM infrastructure_hardware h
 			WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1) h
@@ -115,7 +120,11 @@ var routerShares = `CASE WHEN a.router_device_id IS NOT NULL AND ` + readThere +
 	WHERE d.org_id = a.org_id AND d.device_id = a.router_device_id AND d.address_space_id = a.address_space_id AND d.address = a.ip AND ` + InService("d") + ` AND s.version = 'v3'
 		AND EXISTS (SELECT 1 FROM infrastructure_interfaces y JOIN device_macs z ON z.org_id = y.org_id AND z.mac = y.mac AND z.device_id = a.router_device_id
 			WHERE y.org_id = d.org_id AND y.infrastructure_device_id = d.infrastructure_device_id
-				AND z.mac <> '00:00:00:00:00:00'::macaddr AND (z.mac & '03:00:00:00:00:00'::macaddr) = '00:00:00:00:00:00'::macaddr)) END`
+				AND z.mac <> '00:00:00:00:00:00'::macaddr AND (z.mac & '03:00:00:00:00:00'::macaddr) = '00:00:00:00:00:00'::macaddr)
+	UNION SELECT s.approved_macs[1] FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+	WHERE d.org_id = a.org_id AND d.device_id = a.router_device_id AND d.address_space_id = a.address_space_id AND d.address = a.ip AND ` + InService("d") + `
+		AND (` + mayuse.VersionInUse("s") + `) <> 'v3' AND cardinality(s.approved_macs) = 1
+		AND NOT EXISTS (SELECT 1 FROM device_macs m JOIN devices o USING (org_id, device_id) WHERE m.org_id = d.org_id AND m.mac = s.approved_macs[1] AND m.device_id <> a.router_device_id AND o.kind = 'infrastructure')) END`
 
 // Addresses implements identity.Loader. It locks the records, and makes a blank one for each
 // address in keys.Addrs that has none: a row that isn't there can't be locked.

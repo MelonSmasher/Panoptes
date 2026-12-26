@@ -178,6 +178,9 @@ func (*voice) Usual(uint16, enrichv1.Question) bool { return false }
 func (*voice) More(context.Context, netip.AddrPort, []enrichv1.Question) contract.More {
 	return contract.More{}
 }
+func (*voice) Named(context.Context, netip.AddrPort, string, bool) (*enrichv1.Service, error) {
+	return nil, dial.ErrSilent
+}
 func (*voice) UDP(context.Context, netip.Addr, enrichv1.UdpProbe) (*enrichv1.Service, error) {
 	return nil, dial.ErrSilent
 }

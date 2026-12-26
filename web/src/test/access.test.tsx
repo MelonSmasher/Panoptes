@@ -22,11 +22,19 @@ beforeAll(() => {
 
 const off = { enabled: false };
 
+/** The app's client, which tries as often as ever, but doesn't wait for a second or two in between. With nearly every page here, that adds up. */
+function impatient() {
+  const queries = createQueryClient();
+  const defaults = queries.getDefaultOptions();
+  queries.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retryDelay: 0 } });
+  return queries;
+}
+
 /** Opens the app at an address, and waits until it has everything. */
 async function open(at: string, heading: string | RegExp, as = "sam") {
   sessionStorage.setItem("panoptes.sample-session", as);
   const router = createMemoryRouter(routes(registeredPages()), { initialEntries: [at] });
-  render(<App services={createServices()} router={router} queries={createQueryClient()} />);
+  render(<App services={createServices()} router={router} queries={impatient()} />);
   await screen.findAllByRole("heading", { name: heading }, { timeout: 10_000 });
   await waitFor(() => expect(document.querySelector("[aria-busy='true']")).toBeNull());
 }

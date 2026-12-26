@@ -188,13 +188,16 @@ type Event struct {
 	//	                  fastest_bytes_per_day, if something grows; eyes that sent a lot. Or
 	//	                  state: disk_freed; holds; total_bytes; free_bytes. Or state:
 	//	                  deletion_announced, if old devices will be deleted by themselves; devices, how
-	//	                  many; from; kept_days; randomized_days. Or state: deletion_done, once a day while
+	//	                  many; from; kept_days; randomized_days; waiting, how many more there are
+	//	                  where nobody is looking now, if any. Or state: deletion_done, once a day while
 	//	                  any go; devices; day. Or state: search_unreliable; problem and since, if searches
 	//	                  don't work; or devices, missing, old, extra and again, which are how many the
 	//	                  search index had wrong. Or state: search_reliable. Or state: restored, after
 	//	                  a restore, to show that this channel works; backup_from. Or state:
 	//	                  clock_doubted, if somebody has to say whether the server's date is right;
 	//	                  day; trusted_day, the last one without doubt; free_bytes. Or state:
+	//	                  secret_ends, if the client secret of a provider that people sign in with ends
+	//	                  soon; provider; day. Or state:
 	//	                  channel_failing, if nothing gets through another channel; channel
 	//	network_gear      state: gear_question, if somebody has to know or to say something about the
 	//	                  switches, routers and access points of a management network; network;
@@ -265,7 +268,7 @@ type Event struct {
 type Digest struct {
 	// Reason is why these came together: baseline for what a new network started out with, first_scan for
 	// what the first scan of a new device found, new_data for what new data about vulnerabilities brought
-	// to light, new_rules for what other rules for comparing versions did, randomized for devices that make up their MAC addresses, or storm for what was too much to
+	// to light, new_rules for what other rules for comparing versions did, other_site for web servers that answer to another name than before, randomized for devices that make up their MAC addresses, or storm for what was too much to
 	// send one by one. There can be others later.
 	Reason string        `json:"reason"`
 	URL    string        `json:"url,omitempty"` // the page with the events

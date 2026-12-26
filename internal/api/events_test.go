@@ -21,9 +21,16 @@ func TestWhyQuiet(t *testing.T) {
 		{&eventsv1.Event{Baseline: true, NewData: true}, apiv1.EventReason_EVENT_REASON_NEW_DATA},
 		{&eventsv1.Event{Baseline: true, Update: true}, apiv1.EventReason_EVENT_REASON_UPDATE},
 		{&eventsv1.Event{Baseline: true, NewRules: true}, apiv1.EventReason_EVENT_REASON_NEW_RULES},
+		{&eventsv1.Event{Baseline: true, QuietBecause: eventsv1.QuietReason_QUIET_REASON_ONLY_SIGNED_IN}, apiv1.EventReason_EVENT_REASON_ONLY_SIGNED_IN},
+		{&eventsv1.Event{Baseline: true, QuietBecause: eventsv1.QuietReason_QUIET_REASON_OTHER_SITE}, apiv1.EventReason_EVENT_REASON_OTHER_SITE},
 	} {
 		if got := whyQuiet(tt.event); got != tt.want {
 			t.Errorf("%v is quiet because of %v, want %v", tt.event, got, tt.want)
+		}
+	}
+	for n, name := range eventsv1.QuietReason_name {
+		if _, ok := eventReasons[eventsv1.QuietReason(n)]; !ok {
+			t.Errorf("Monitor has no word for %s", name)
 		}
 	}
 }

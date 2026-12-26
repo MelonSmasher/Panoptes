@@ -520,12 +520,12 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, port, profile, topology_every, fdb_every, neighbors_every,
-				credentials, version, username, auth_protocol, priv_protocol, login_id, login_copy, approved_macs, careful_neighbors)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''), $14, coalesce($15::macaddr[], '{}'::macaddr[]), $16)
+				credentials, version, username, auth_protocol, priv_protocol, login_id, login_copy, approved_macs, careful_neighbors, login_since)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''), $14, coalesce($15::macaddr[], '{}'::macaddr[]), $16, $17)
 			ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET port = EXCLUDED.port, profile = EXCLUDED.profile,
 				topology_every = EXCLUDED.topology_every, fdb_every = EXCLUDED.fdb_every, neighbors_every = EXCLUDED.neighbors_every,
 				credentials = EXCLUDED.credentials, version = EXCLUDED.version, username = EXCLUDED.username,
-				auth_protocol = EXCLUDED.auth_protocol, priv_protocol = EXCLUDED.priv_protocol, login_id = EXCLUDED.login_id, login_copy = EXCLUDED.login_copy,
+				auth_protocol = EXCLUDED.auth_protocol, priv_protocol = EXCLUDED.priv_protocol, login_id = EXCLUDED.login_id, login_copy = EXCLUDED.login_copy, login_since = EXCLUDED.login_since,
 				-- Somebody has chosen just this one for the device.
 				login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL,
 				approved_macs = CASE
@@ -534,7 +534,7 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 					ELSE infrastructure_snmp.approved_macs
 				END,
 				careful_neighbors = EXCLUDED.careful_neighbors`,
-			orgID, d.id, d.port, d.profile, orNull(d.topology), orNull(d.fdb), orNull(d.neighbors), sealed, a.version, a.username, a.auth, a.priv, a.login, copied, approved, d.careful)
+			orgID, d.id, d.port, d.profile, orNull(d.topology), orNull(d.fdb), orNull(d.neighbors), sealed, a.version, a.username, a.auth, a.priv, a.login, copied, approved, d.careful, s.now())
 	}
 	if err != nil {
 		return fmt.Errorf("saving how to read a device: %w", err)
@@ -604,7 +604,7 @@ func (s infrastructureService) noKey(err error) error {
 func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Querier, orgID, id string, out bool) ([]*apiv1.InfrastructureDevice, error) {
 	minutes := func(column string) string { return `coalesce(extract(epoch FROM i.` + column + `) / 60, 0)::int` }
 	rows, err := q.Query(ctx, `
-		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, coalesce(d.retired_after,0), d.displaced_at, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
+		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, coalesce(d.retired_after,0), d.displaced_at, d.by_network AND NOT d.was_by_hand, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
 			EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id AND h.engine_id IS NOT NULL),
 			coalesce(array(SELECT m::text FROM unnest(i.approved_macs) m), '{}'),
 			coalesce((
@@ -643,7 +643,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var attachedSpace, v2c bool // v2c is for the login that it's read with now
 		var question string
 		a := &apiv1.InfrastructureDevice_Access{}
-		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &displacedAt, &other, &withheld, &d.AnsweredV3,
+		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &displacedAt, &d.Found, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
 			&version, &v2c, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
 			return nil, err
@@ -768,6 +768,16 @@ func notSent(why, help string) string {
 // says more than what the eye makes of it. other says that other hardware has signed at its address, and v2c that it's read
 // over SNMPv2c now, whatever login it's changing to.
 func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld mayuse.Reason, other, v2c bool) {
+	stuck := false // it waits for something that a person has to do
+	defer func() {
+		switch d.GetState() {
+		case apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WARNING:
+			stuck = withheld != mayuse.Deleted // somebody has decided that
+		case apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF:
+			stuck = d.GetOutOfServiceAt() == nil && withheld != mayuse.LeftAlone // otherwise somebody has decided that
+		}
+		d.NeedsPerson = stuck
+	}()
 	say := func(state apiv1.InfrastructureState, format string, args ...any) {
 		d.State, d.Message = state, fmt.Sprintf(format, args...)
 	}
@@ -790,6 +800,9 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 	case withheld == mayuse.Excluded:
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_EXCLUDED, "")
 		return
+	case withheld == mayuse.LeftAlone:
+		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_OFF, "Its network is left alone.")
+		return
 	case withheld != mayuse.Yes:
 		about := mayuse.About{Record: true, V2C: v2c, Approved: d.GetApprovedMacs(), Current: d.GetCurrentMac()}
 		// Then approving a MAC address can help, and the page offers that.
@@ -807,13 +820,16 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 	case apiv1.EyeState_EYE_STATE_ONLINE, apiv1.EyeState_EYE_STATE_DEGRADED:
 	case apiv1.EyeState_EYE_STATE_REVOKED:
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "%s has been shut out, so nobody reads it.", name)
+		stuck = true
 		return
 	default:
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "%s is offline, so nobody reads it.", name)
+		stuck = true
 		return
 	}
 	if eye.reported.GetGuard().GetState() != eyev1.GuardState_GUARD_STATE_OK {
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "The firewall guard of %s isn't in place, so it reads nothing.", name)
+		stuck = true
 		return
 	}
 	if len(d.GetCollectors()) == 0 {
@@ -969,6 +985,15 @@ func forgetEngine(ctx context.Context, tx pgx.Tx, orgID string, another bool, id
 	if _, err := tx.Exec(ctx, `DELETE FROM router_states WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)`, orgID, ids); err != nil {
 		return fmt.Errorf("forgetting whether a router says whom it reaches: %w", err)
 	}
+	// What was read before says nothing about another address, port or login. Otherwise, a mistyped address would send the login to
+	// everything around it: see makeNetworks. And ingest turns down whatever an eye still sends from an older config: that can be a week's worth.
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices d SET moved_after = greatest(d.moved_after, s.engine_after) FROM infrastructure_snmp s
+		WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2) AND s.org_id = $1 AND s.infrastructure_device_id = d.infrastructure_device_id`, orgID, ids); err != nil {
+		return fmt.Errorf("noting from which config on a device's readings count: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM collection_coverage WHERE org_id = $1 AND target_kind = 'device' AND target = ANY ($2)`, orgID, ids); err != nil {
+		return fmt.Errorf("forgetting that a device was read: %w", err)
+	}
 	return nil
 }
 
@@ -1111,7 +1136,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 // network it's in. Whoever calls it has asked for the password, or was given the credentials.
 func (d *infrastructure) setByHand(ctx context.Context, tx pgx.Tx, orgID string) error {
 	// While it was looked for, something else may have got its address.
-	tag, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET by_network = false, displaced_at = NULL, other_at = NULL, hand_over_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, d.id)
+	tag, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET by_network = false, was_by_hand = false, network_withdrawn = false, displaced_at = NULL, other_at = NULL, hand_over_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, d.id)
 	if err := d.taken(err); err != nil {
 		return err
 	}

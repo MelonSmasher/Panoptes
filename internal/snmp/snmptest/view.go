@@ -39,8 +39,7 @@ func (v *View) Set(name string, value Value) *View {
 	if i, ok := v.find(o); ok {
 		v.vars[i].Value = value
 	} else {
-		v.vars = append(v.vars, Var{o, value})
-		v.sorted = false
+		v.vars = slices.Insert(v.vars, i, Var{o, value}) // so that the next one needn't sort them all again
 	}
 	return v
 }
@@ -126,9 +125,11 @@ func (v *View) get(o oid.OID) Var {
 func (v *View) next(o oid.OID) Var {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if to, ok := v.jumps[o.String()]; ok {
-		if i, ok := v.find(to); ok {
-			return v.vars[i]
+	if len(v.jumps) > 0 { // hardly any has some, and a walk comes by here for each value
+		if to, ok := v.jumps[o.String()]; ok {
+			if i, ok := v.find(to); ok {
+				return v.vars[i]
+			}
 		}
 	}
 	i, ok := v.find(o)

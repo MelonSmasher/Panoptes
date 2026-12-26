@@ -11,7 +11,9 @@ import (
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
+	"github.com/melonsmasher/panoptes/internal/notifier/outbound"
 	"github.com/melonsmasher/panoptes/internal/roles"
+	"github.com/melonsmasher/panoptes/internal/roles/startup/startuptest"
 )
 
 // The summary of a storm goes out once it's been quiet for a fifth of the window, and eyes count
@@ -25,6 +27,19 @@ func TestDefaults(t *testing.T) {
 	if c := (Config{EyeOffline: time.Second}).withDefaults(); c.EyeOffline != MinEyeOffline {
 		t.Errorf("an eye is offline after %v, want at least %v", c.EyeOffline, MinEyeOffline)
 	}
+}
+
+// The bus comes up a moment later than whoever reads from it.
+func TestNoBusIsNoWarningAtFirst(t *testing.T) {
+	t.Parallel()
+	nc := startuptest.NoBus(t)
+	startuptest.QuietAtFirst(t, "events are held up; they wait in NATS", func(t *testing.T, log *slog.Logger) func(context.Context) {
+		n, err := New(nil, nc, &outbound.Guard{}, Config{}, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.consume
+	})
 }
 
 func TestBackoff(t *testing.T) {

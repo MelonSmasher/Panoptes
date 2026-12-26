@@ -17,6 +17,10 @@ func (n *Notifier) aboutDeletion(ev *eventsv1.DeletionAnnounced, what *alert.Eve
 		alert.Fact{Label: "To keep one", Value: alert.Say("give it a name, a tag or a note, or mark it as known. It also stays if it's seen again until then")},
 		alert.Fact{Label: "To stop it", Value: alert.Say(`docs/operations.md, "Deleting devices", has the command`)},
 	)
+	if n := ev.GetWaiting(); n > 0 {
+		what.Facts = append(what.Facts, alert.Fact{Label: "Not among them", Value: alert.Say(fmt.Sprintf("%s in networks that nobody is looking at now", oldDevices(n)))})
+		what.Details["waiting"] = n
+	}
 	what.Details["state"], what.Details["devices"], what.Details["from"] = "deletion_announced", ev.GetDevices(), from
 	what.Details["kept_days"], what.Details["randomized_days"] = ev.GetKeptDays(), ev.GetRandomizedDays()
 	n.toOldDevices(what)

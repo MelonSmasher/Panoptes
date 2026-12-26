@@ -9,6 +9,8 @@ import (
 // internal/classify/windows.go. Active Directory carries both operatingSystem (which distinguishes
 // Client from Server) and operatingSystemVersion ("10.0 (26100)"), so shared builds resolve cleanly.
 var adWindowsBuilds = map[int]struct{ client, server string }{
+	6002:  {"Windows Vista", "Windows Server 2008"},
+	6003:  {"", "Windows Server 2008"},
 	7601:  {"Windows 7", "Windows Server 2008 R2"},
 	9200:  {"Windows 8", "Windows Server 2012"},
 	9600:  {"Windows 8.1", "Windows Server 2012 R2"},
@@ -89,7 +91,7 @@ func parseADBuild(v string) int {
 		buildPart = strings.TrimSpace(parts[2])
 	}
 	switch prefix {
-	case "6.1", "6.2", "6.3", "10.0":
+	case "6.0", "6.1", "6.2", "6.3", "10.0":
 	default:
 		return 0
 	}

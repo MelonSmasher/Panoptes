@@ -37,6 +37,8 @@ type page struct {
 	App   string `json:"app,omitempty"`
 	Rule  string `json:"rule,omitempty"`
 	Login bool   `json:"login"`
+	// As is the name that the page was asked by. By another one, there's another page.
+	As string `json:"as,omitempty"`
 }
 
 var (
@@ -54,7 +56,7 @@ func pageOf(s *enrichv1.Service) *page {
 	if s.GetProtocol() != "http" || h == nil || s.GetUnfinished() || h.GetStatus() != http.StatusOK {
 		return nil
 	}
-	p := &page{Title: strings.Join(strings.Fields(h.GetTitle()), " "), Login: passwordField.MatchString(h.GetHtml())}
+	p := &page{Title: strings.Join(strings.Fields(h.GetTitle()), " "), Login: passwordField.MatchString(h.GetHtml()), As: s.GetAskedAs()}
 	if r := []rune(p.Title); len(r) > maxPageTitle {
 		// Normalize before clipping so a wider counter cannot push letters out.
 		key := withoutNumbers(p.Title)
@@ -259,6 +261,7 @@ func (a *applier) pageChanged(ctx context.Context, device identity.DeviceID, loo
 		return nil, fmt.Errorf("results: keeping what a web page is now: %w", err)
 	}
 	return func(ev *eventsv1.Event) {
+		ev.Baseline = ev.GetBaseline() || was.As != "" && now.As != "" && was.As != now.As // as with anotherSite
 		ev.Detail = &eventsv1.Event_ServicePageChanged{ServicePageChanged: &eventsv1.ServicePageChanged{
 			AddressSpaceId: a.space, Ip: ip.AsSlice(), Transport: eventsv1.Transport_TRANSPORT_TCP, Port: look.Port, Old: was.summary(), New: now.summary(), PassedOn: look.PassedOn,
 		}}

@@ -690,8 +690,9 @@ var public = map[string]string{
 // could belong to. Only a role of the central services works with them, and no request does. Adding one
 // is a decision to write down too.
 var installation = map[string]string{
-	"clock_state": "whether the clock of the database can be trusted",
-	"clock_gaps":  "which days were missing on it",
+	"clock_state":   "whether the clock of the database can be trusted",
+	"clock_gaps":    "which days were missing on it",
+	"results_clock": "whether the times of the scans have been put right after it was ahead",
 
 	// All organizations share the observation consumer. Its checkpoint has no device data.
 	"single_caught_up": "when ingest caught up with the shared stream of observations",

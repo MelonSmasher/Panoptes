@@ -540,6 +540,8 @@ test.each([
   ["new_rules", "Nothing changed on the device: versions are compared by better rules now"],
   ["visitor", "It's a visitor"],
   ["update", "It had been so before, and an update of Panoptes noticed it"],
+  ["only_signed_in", "It has only signed in so far"],
+  ["other_site", "Another of its sites answers now"],
   [undefined, "It wasn't news"],
 ] as const)("what's no news says why: %s", async (quietBecause, why) => {
   const { api } = showing([{ device: tank, baseline: true, quietBecause }]);

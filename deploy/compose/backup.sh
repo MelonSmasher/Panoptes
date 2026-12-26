@@ -88,10 +88,13 @@ part() { program "$key" seal >"$stage/$1"; }
 
 say "backing up the settings, secrets and keys"
 schema=$(in_database psql -U panoptes_owner -d panoptes -Atqc 'SELECT max(version_id) FROM goose_db_version WHERE is_applied')
+# The version that's running, which a restore can go to if it's an older one.
+version=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(compose ps --quiet panoptes)" 2>/dev/null) || version=""
 cat >"$stage/about" <<EOT
 format=1
 made=$stamp
 schema=$schema
+version=$version
 EOT
 tar -C "$stage" -cf - about -C "$dir" --exclude='secrets/.*' .env secrets | part settings
 compose cp nats-auth:/var/lib/panoptes/. - | part bus

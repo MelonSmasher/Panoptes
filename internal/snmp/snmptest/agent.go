@@ -260,7 +260,8 @@ func (a *Agent) Requests() []Request {
 	return slices.Clone(a.requests)
 }
 
-// Refused returns what it was asked over SNMPv3 about contexts that it doesn't have.
+// Refused returns what it was asked about contexts that it doesn't have. Over SNMPv2c, those are community strings that it
+// doesn't know, and some devices log each of them.
 func (a *Agent) Refused() []Request {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -314,6 +315,9 @@ func (a *Agent) handleV2(r *reader) *outgoing {
 	req.Context = context
 	view := a.view(context)
 	if view == nil {
+		a.mu.Lock()
+		a.refused = append(a.refused, req)
+		a.mu.Unlock()
 		return nil
 	}
 	wrap := func(pdu []byte) []byte {

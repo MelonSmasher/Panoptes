@@ -41,13 +41,17 @@ func Allowed(ctx context.Context, q db.Querier, org string) (byAge, byHand bool,
 const BatchLimit = 500
 
 // Old returns devices that nobody has seen for as long as the organization keeps them, at most so many, the longest ago
-// first. Each is looked at again when it's deleted.
-func Old(ctx context.Context, q db.Querier, org string, now time.Time, limit int) ([]Order, error) {
+// first, and without those in except. Each is looked at again when it's deleted.
+func Old(ctx context.Context, q db.Querier, org string, now time.Time, limit int, except ...string) ([]Order, error) {
 	r, on, err := RulesOf(ctx, q, org)
 	if err != nil || !on {
 		return nil, err
 	}
-	rows, err := q.Query(ctx, `SELECT device_id FROM (`+old+`) x WHERE NOT meant AND NOT alerted LIMIT $6`, org, now, r.Kept, r.Randomized, false, limit)
+	// In their order first, so that what people want is only asked until there are enough.
+	rows, err := q.Query(ctx, counted+kept+`SELECT device_id FROM (SELECT x.device_id, `+whetherKept+` FROM (`+candidates+` AND d.device_id <> ALL ($8)
+			AND NOT EXISTS (SELECT 1 FROM deletion_held h WHERE h.org_id = d.org_id AND h.device_id = d.device_id AND (h.told_at IS NULL OR h.told_at > $2::timestamptz - interval '7 days'))
+			ORDER BY d.last_seen, d.device_id OFFSET 0) x WHERE NOT ($6 AND x.held)) x
+		WHERE NOT meant AND NOT alerted LIMIT $7`, org, now, r.Kept, r.Randomized, false, true, limit, append([]string{}, except...))
 	if err != nil {
 		return nil, fmt.Errorf("deletion: finding old devices: %w", err)
 	}

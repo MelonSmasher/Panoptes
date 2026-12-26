@@ -68,6 +68,9 @@ type box struct {
 	cache   map[string]string
 	// cisco has a forwarding table for each VLAN, with bridge ports that are numbered anew in each.
 	cisco bool
+	// nexus is the version of NX-OS that a Cisco switch has, if it's a Nexus, and one that isn't asked for the table of each VLAN. The eye
+	// finds that out by itself.
+	nexus string
 	// sysName is what it calls itself over SNMP, if that isn't its name.
 	sysName string
 	// loopback says that it's polled at an interface without a MAC.
@@ -106,6 +109,9 @@ func (n *lan) views(b *box) map[string]*snmptest.View {
 	const bridge, qBridge, forwarding = "1.3.6.1.2.1.17.1.4.1", "1.3.6.1.2.1.17.7", "1.3.6.1.2.1.17.4.3.1"
 	// This version isn't on Cisco's list for CVE-2021-34703. With one that is, or with none, the eye doesn't ask for LLDP.
 	v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str("Cisco IOS Software, Example Switch, Version 17.12.4, RELEASE SOFTWARE")).Set("1.3.6.1.2.1.1.2.0", snmptest.OID("1.3.6.1.4.1.9.1.8"))
+	if b.nexus != "" {
+		v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str("Cisco NX-OS(tm) n7000, Software (n7000-dk9), Version "+b.nexus+", RELEASE SOFTWARE")).Set("1.3.6.1.2.1.1.2.0", snmptest.OID("1.3.6.1.4.1.9.12.3.1.3.1467"))
+	}
 	v.Set("1.3.6.1.4.1.9.9.46.1.1.1.0", snmptest.Int(2))
 	carried := make([]byte, 128)
 	for _, vlan := range b.vlans() {
@@ -142,6 +148,14 @@ func (n *lan) views(b *box) map[string]*snmptest.View {
 			table.Row(forwarding, dotted(mac), snmptest.Columns{2: snmptest.Int(int64(b.numberIn(vlan, port))), 3: snmptest.Int(3)})
 		}
 		out[fmt.Sprintf("vlan-%d", vlan)] = table
+		if vlan == 1 && b.nexus != "" { // it shows that one without a context, too
+			v.Delete(bridge).Delete(forwarding)
+			for _, x := range table.Vars() {
+				if name := x.OID.String(); strings.HasPrefix(name, bridge) || strings.HasPrefix(name, forwarding) {
+					v.Set(name, x.Value)
+				}
+			}
+		}
 	}
 	v.Delete(qBridge)
 	return out
@@ -462,6 +476,9 @@ func (n *lan) read(t testing.TB, w *world, at time.Time, names ...string) []*env
 		if n.boxes[name].cisco {
 			profile, off = snmp.ProfileCiscoIOS, append(slices.Clone(off), envelopev1.Method_METHOD_SNMP_CDP)
 			want[envelopev1.Method_METHOD_SNMP_FDB] = len(n.boxes[name].vlans())
+		}
+		if n.boxes[name].nexus != "" {
+			profile, want[envelopev1.Method_METHOD_SNMP_FDB] = snmp.ProfileAuto, 1
 		}
 		agent := snmptest.New(t, snmptest.Options{Community: community, Contexts: n.views(n.boxes[name])})
 		results := make(chan snmp.Result, 16)

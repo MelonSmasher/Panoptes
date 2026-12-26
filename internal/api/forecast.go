@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
@@ -18,14 +20,16 @@ const (
 	aYear, threeYears = 365 * 24 * time.Hour, 3 * 365 * 24 * time.Hour
 	// namedFirst is how many devices each has with their names.
 	namedFirst = 5
-	// foreseeingTakes is how long it may take.
-	foreseeingTakes = 20 * time.Second
+	// foreseeingTakes is how long all of it may take, and firstTakes how long finding the first one may. What isn't found by then is left
+	// out: that it's on, and what holds it up, is said in any case.
+	foreseeingTakes, firstTakes = 20 * time.Second, 5 * time.Second
 )
 
 // ForecastDeletion implements the service.
 func (s settingsService) ForecastDeletion(ctx context.Context, _ *connect.Request[apiv1.ForecastDeletionRequest]) (*connect.Response[apiv1.ForecastDeletionResponse], error) {
 	org, now := caller(ctx).orgID, s.now()
 	resp := &apiv1.ForecastDeletionResponse{}
+	until := time.Now().Add(foreseeingTakes)
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", foreseeingTakes.Milliseconds())); err != nil {
 			return err
@@ -56,11 +60,20 @@ func (s settingsService) ForecastDeletion(ctx context.Context, _ *connect.Reques
 			}
 		}
 		for _, ahead := range []time.Duration{0, aYear, threeYears} {
-			o, err := deletion.Foresee(ctx, tx, org, now.Add(ahead), now, rules)
+			var o *deletion.Outlook
+			late, err := notLonger(ctx, tx, time.Until(until), func(tx pgx.Tx) (err error) {
+				o, err = deletion.Foresee(ctx, tx, org, now.Add(ahead), now, rules)
+				return err
+			})
 			if err != nil {
 				return err
 			}
-			f := &apiv1.ForecastDeletionResponse_Forecast{At: timestamp(&o.At), Goes: uint64(len(o.Goes)), Kept: uint64(o.Meant), Alerted: uint64(o.Alerted)} //nolint:gosec // they're counts
+			if late {
+				resp.Incomplete = true
+				break
+			}
+			resp.Waiting += uint64(len(o.Held))
+			f := &apiv1.ForecastDeletionResponse_Forecast{At: timestamp(&o.At), Goes: uint64(len(o.Goes)), Kept: uint64(o.Meant + len(o.Known)), Alerted: uint64(len(o.Alerted))} //nolint:gosec // they're counts
 			for _, id := range o.Goes[:min(len(o.Goes), namedFirst)] {
 				name, err := deviceNamed(ctx, tx, org, id)
 				if err != nil {
@@ -78,6 +91,21 @@ func (s settingsService) ForecastDeletion(ctx context.Context, _ *connect.Reques
 	return connect.NewResponse(resp), nil
 }
 
+// notLonger asks for something that may take so long. If it's late, that's no error, and the transaction can go on.
+func notLonger(ctx context.Context, tx pgx.Tx, long time.Duration, ask func(tx pgx.Tx) error) (late bool, err error) {
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", max(long.Milliseconds(), 1))); err != nil {
+			return err
+		}
+		return ask(tx)
+	})
+	var pe *pgconn.PgError
+	if ctx.Err() == nil && errors.As(err, &pe) && pe.Code == "57014" { // query_canceled
+		return true, nil
+	}
+	return false, err
+}
+
 // aboutRuns adds when the first devices go, what has gone, and what holds it up.
 func (s settingsService) aboutRuns(ctx context.Context, tx pgx.Tx, org string, now time.Time, rules deletion.Rules, resp *apiv1.ForecastDeletionResponse) error {
 	state, err := deletion.StateOf(ctx, tx, org)
@@ -85,8 +113,11 @@ func (s settingsService) aboutRuns(ctx context.Context, tx pgx.Tx, org string, n
 		return err
 	}
 	resp.RanAt, resp.RanDeleted, resp.Deleted, resp.MostAtOnce = timestamp(state.Ran), uint32(state.Deleted), uint64(state.Total), deletion.BatchLimit //nolint:gosec // they're counts
-	first, err := deletion.First(ctx, tx, org, "", now, rules)
-	if err != nil {
+	var first *time.Time
+	if resp.Incomplete, err = notLonger(ctx, tx, firstTakes, func(tx pgx.Tx) (err error) {
+		first, err = deletion.First(ctx, tx, org, "", now, rules)
+		return err
+	}); err != nil {
 		return err
 	}
 	resp.FirstAt = timestamp(afterNotice(first, state, now))

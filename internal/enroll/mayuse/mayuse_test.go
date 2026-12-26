@@ -89,7 +89,9 @@ func TestMay(t *testing.T) {
 		"an eye that doesn't say which addresses it has": {
 			with(found(), func(a *Asked) { a.EyeSaysWhere = false }), OldEye,
 		},
-		"SNMPv3 without encryption":                                     {with(found(), func(a *Asked) { a.Login, a.Pressed = V3Open, true }), NotEncrypted},
+		"SNMPv3 without encryption":                                     {with(found(), func(a *Asked) { a.Login, a.Pressed = V3Open, true }), Yes},
+		"somebody has its network left alone":                           {with(found(), func(a *Asked) { a.LeftAlone, a.Pressed, a.Proven = true, true, true }), LeftAlone},
+		"left alone, though somebody has added it":                      {with(byHand(), func(a *Asked) { a.LeftAlone = true }), Yes},
 		"nothing says that it's gear":                                   {with(found(), func(a *Asked) { a.Marked = false }), NotMarked},
 		"nothing says so, and somebody has pressed":                     {with(found(), func(a *Asked) { a.Marked, a.Pressed = false, true }), Yes},
 		"SNMPv2c waits, whatever it is":                                 {with(found(), func(a *Asked) { a.Login, a.Marked = V2C, false }), V2CWaits},
@@ -118,7 +120,7 @@ func TestNever(t *testing.T) {
 	seen := map[Reason]bool{}
 	for range 200_000 {
 		a := Asked{
-			Login: Version(r.IntN(3)), Port: []int{Port, Port, Port, 10161}[r.IntN(4)], ByHand: !is(), EyeLetIn: is(), EyeSaysWhere: is(), Excluded: !is(), ExcludedOther: r.IntN(8) == 0, Deleted: r.IntN(8) == 0, AddressOver: !is(), OtherHardware: r.IntN(8) == 0, NoGear: r.IntN(8) == 0,
+			Login: Version(r.IntN(3)), Port: []int{Port, Port, Port, 10161}[r.IntN(4)], ByHand: !is(), EyeLetIn: is(), EyeSaysWhere: is(), Excluded: !is(), ExcludedOther: r.IntN(8) == 0, AddressOver: !is(), OtherHardware: r.IntN(8) == 0, NoGear: r.IntN(8) == 0, LeftAlone: r.IntN(8) == 0, Deleted: r.IntN(8) == 0,
 			Contested: !is(), ContestedSilent: !is(), NoApprovedMAC: !is(), OtherMAC: !is(), NotSeenNow: !is(), MACNotSeen: !is(), ApprovedPair: !is(), Unsettled: !is(), Virtual: !is(), OurOwn: !is(), Proven: !is(), TookV3: !is(), Marked: is(), Pressed: !is(),
 		}
 		if is() {
@@ -132,20 +134,21 @@ func TestNever(t *testing.T) {
 		seen[got] = true
 		named := a.Network != nil && a.Network.HasLogin && a.Network.HasEye
 		for what, broken := range map[string]bool{
-			"it goes to an address that's excluded, ours or virtual":        a.Excluded || !a.ByHand && (a.Virtual || (a.OurOwn || a.Unsettled) && (!a.Proven || a.Login != V3)),
-			"an eye has it that nobody has let in, or that can't get there": !a.EyeLetIn || a.Unreachable != "",
-			"it goes where it went before a backup was restored":            a.Restored,
-			"it goes where nobody has said that it may":                     !a.ByHand && !named,
-			"it goes to what somebody has deleted":                          a.Deleted && !a.ByHand,
-			"a community string goes out without anybody having said so":    a.Login == V2C && !a.ByHand && !a.Pressed,
-			"a community string goes to an address that two have":           a.Login == V2C && ((a.Contested || a.ContestedSilent) && !a.ApprovedPair || a.Unsettled && !a.ByHand),
-			"a community string goes out with no approved MAC":              a.Login == V2C && a.NoApprovedMAC,
-			"a community string goes where nobody sees whom it's for":       a.Login == V2C && !a.ByHand && a.MACNotSeen,
-			"a community string goes to another MAC than the approved one":  a.Login == V2C && a.OtherMAC,
-			"a community string goes out when not seen on attached space":   a.Login == V2C && a.NotSeenNow,
-			"a community string goes to what has taken SNMPv3":              a.Login == V2C && a.TookV3 && !a.ByHand,
-			"a community string goes to an address after a week of silence": a.Login == V2C && a.AddressOver,
-			"a community string goes to other hardware":                     a.Login == V2C && !a.ByHand && (a.OtherHardware || a.NoGear),
+			"it goes to an address that's excluded, ours or virtual":                   a.Excluded || !a.ByHand && (a.Virtual || (a.OurOwn || a.Unsettled) && (!a.Proven || a.Login != V3)),
+			"an eye has it that nobody has let in, or that can't get there":            !a.EyeLetIn || a.Unreachable != "",
+			"it goes where it went before a backup was restored":                       a.Restored,
+			"it goes where nobody has said that it may":                                !a.ByHand && !named,
+			"it goes to what was only found where somebody has the network left alone": a.LeftAlone && !a.ByHand,
+			"a community string goes out without anybody having said so":               a.Login == V2C && !a.ByHand && !a.Pressed,
+			"a community string goes to an address that two have":                      a.Login == V2C && ((a.Contested || a.ContestedSilent) && !a.ApprovedPair || a.Unsettled && !a.ByHand),
+			"a community string goes out with no approved MAC":                         a.Login == V2C && a.NoApprovedMAC,
+			"a community string goes where nobody sees whom it's for":                  a.Login == V2C && !a.ByHand && a.MACNotSeen,
+			"a community string goes to another MAC than the approved one":             a.Login == V2C && a.OtherMAC,
+			"a community string goes out when not seen on attached space":              a.Login == V2C && a.NotSeenNow,
+			"a community string goes to what has taken SNMPv3":                         a.Login == V2C && a.TookV3 && !a.ByHand,
+			"a community string goes to an address after a week of silence":            a.Login == V2C && a.AddressOver,
+			"a community string goes to other hardware":                                a.Login == V2C && !a.ByHand && (a.OtherHardware || a.NoGear),
+			"it goes to what somebody has deleted":                                     a.Deleted && !a.ByHand,
 		} {
 			if got == Yes && broken {
 				t.Fatalf("%s: %+v, %+v", what, a, a.Network)
@@ -155,7 +158,7 @@ func TestNever(t *testing.T) {
 			func(a *Asked) { a.EyeLetIn = false }, func(a *Asked) { a.Restored = true }, func(a *Asked) { a.Unreachable = "x" }, func(a *Asked) { a.Excluded = true }, func(a *Asked) { a.ExcludedOther = true }, func(a *Asked) { a.Deleted = true }, func(a *Asked) { a.OurOwn = true },
 			func(a *Asked) { a.Virtual = true }, func(a *Asked) { a.Contested = true }, func(a *Asked) { a.ContestedSilent = true }, func(a *Asked) { a.ApprovedPair = false }, func(a *Asked) { a.NoApprovedMAC = true }, func(a *Asked) { a.OtherMAC = true }, func(a *Asked) { a.NotSeenNow = true }, func(a *Asked) { a.Unsettled = true }, func(a *Asked) { a.TookV3 = true },
 			func(a *Asked) { a.ByHand = false }, func(a *Asked) { a.Network = nil }, func(a *Asked) { a.EyeSaysWhere = false }, func(a *Asked) { a.Marked = false },
-			func(a *Asked) { a.Pressed = false }, func(a *Asked) { a.Proven = false }, func(a *Asked) { a.AddressOver = true }, func(a *Asked) { a.OtherHardware = true }, func(a *Asked) { a.NoGear = true },
+			func(a *Asked) { a.Pressed = false }, func(a *Asked) { a.Proven = false }, func(a *Asked) { a.AddressOver = true }, func(a *Asked) { a.OtherHardware = true }, func(a *Asked) { a.NoGear = true }, func(a *Asked) { a.LeftAlone = true },
 		} {
 			if got != Yes && May(with(a, worse)) == Yes {
 				t.Fatalf("less speaks for it (%d), and now it may: %+v, %+v", i, a, a.Network)

@@ -8,7 +8,7 @@ import { MapApiProvider } from "../map/data/source";
 import "../search/testing"; // for what jsdom lacks
 import { createSamplePorts } from "./data/sample";
 import { PortsApiProvider } from "./data/source";
-import type { ListedPort, PortFilter, PortsApi } from "./data/types";
+import type { ListedPort, PortChange, PortFilter, PortsApi } from "./data/types";
 import PortsPage from "./PortsPage";
 
 function renderPorts(at: string, overrides: Partial<PortsApi> = {}, { full = false, empty = false, role = "admin" as "admin" | "viewer" } = {}) {
@@ -239,6 +239,38 @@ test("a port of a quiet switch isn't free, in the sample as on the server", asyn
   expect(down.ports.every((p) => p.asOf)).toBe(true);
   const free = await at({ freeDays: 30 });
   expect([free.total, free.unsure > 0]).toEqual([0, true]);
+});
+
+test("in the sample, nobody is on a port while it's down", { timeout: 40_000 }, async () => {
+  for (const full of [false, true]) {
+    const api = createSamplePorts({ full });
+    const { ports } = await api.ports({}, { size: 10_000 });
+    const wrong: string[] = [];
+    let told = 0;
+    for (const { switch: of, name, state, since } of ports) {
+      const at = { switchId: of.id, port: name };
+      const { hosts } = await api.hosts(at);
+      const changes: PortChange[] = [];
+      for (let next: string | undefined = "0"; next; ) {
+        const page = await api.changes(at, next);
+        changes.push(...page.changes);
+        next = page.next;
+      }
+      if (hosts.length > 1 && changes.length > 1) told++;
+      if (changes.length > 0 && (changes[0]!.since.by.getTime() !== since!.by.getTime() || changes[0]!.what !== state)) wrong.push(`${of.name} ${name} doesn't end as it is now`);
+      // When it surely wasn't up: just before it came up, and from any other change until then.
+      const down = changes.flatMap(({ what, since }, i): [number, number][] => {
+        if (what === "up") return since.after ? [[since.after.getTime(), since.after.getTime()]] : [];
+        const newer = changes[i - 1];
+        return [[since.by.getTime(), newer ? (newer.since.after ?? newer.since.by).getTime() : Infinity]];
+      });
+      for (const { from, lastSeen } of hosts) {
+        if (down.some(([start, end]) => from.getTime() < end && lastSeen.getTime() > start)) wrong.push(`${of.name} ${name}: ${from.toISOString()} to ${lastSeen.toISOString()}`);
+      }
+    }
+    expect(wrong.length, wrong.slice(0, 5).join("\n")).toBe(0);
+    expect(told).toBeGreaterThan(20);
+  }
 });
 
 test("two ends that don't match are below each other, with what's different", async () => {

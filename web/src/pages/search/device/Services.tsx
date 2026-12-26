@@ -14,7 +14,7 @@ import { fieldWords, sortFields, type Group } from "../parts/fields";
 import { Expiry, PageLine } from "../parts/Page";
 import { Pivot } from "../parts/Pivot";
 import { Thumbnail, Words, pictured } from "../parts/Screenshot";
-import { Software, Speaks } from "../parts/ServiceHead";
+import { As, Software, Speaks, unknown } from "../parts/ServiceHead";
 import { isBad } from "../results/ServiceLine";
 import { Outdated, Untried } from "./Outdated";
 
@@ -61,7 +61,7 @@ export function Services({ services, device, id, exploited = new Set(), was = fa
         </p>
       )}
       {inOrder(services).map((service) => (
-        <Details key={service.key} service={service} device={device} bad={bad(service)} busy={busy.some((b) => service.source === "active" && service.transport === "tcp" && b.port === service.port && b.ip === service.ip)} />
+        <Details key={service.key} service={service} device={device} bad={bad(service)} busy={busy.some((b) => service.source === "active" && service.transport === "tcp" && b.port === service.port && b.ip === service.ip)} twice={isTwice(service, services)} />
       ))}
     </>
   );
@@ -99,21 +99,25 @@ function Ports({ title, className, services, bad }: { title: string; className: 
   );
 }
 
-function Details({ service, device, bad, busy }: { service: Service; device: string; bad: boolean; busy: boolean }) {
+/** Windows has the same file sharing on two ports. What there is to say about it is said on the one that everybody uses. */
+const isTwice = (service: Service, services: Service[]): boolean =>
+  service.port === 139 && service.protocol === "smb" && services.some((s) => s.port === 445 && s.protocol === "smb" && s.source === service.source && s.ip === service.ip);
+
+function Details({ service, device, bad, busy, twice }: { service: Service; device: string; bad: boolean; busy: boolean; /** Its other port has the rest. */ twice: boolean }) {
   const { about, tls, fingerprints } = sortFields(service.fields);
   const passive = service.source === "passive";
   return (
     <section
       className={bad ? "service answer answer--bad" : "service answer"}
       id={service.key}
-      aria-label={`Port ${service.port}, ${visible(service.protocol) || "unknown protocol"}${passive ? ", announced" : ""}`}
+      aria-label={`Port ${service.port}, ${visible(service.protocol) || unknown(service)}${passive ? ", announced" : ""}`}
     >
       <h2 className="service__head">
         <span className="answer__port loud num">
           <Pivot filter="port" value={String(service.port)} />
         </span>
         <span className="service__name">
-          <Software service={service} /> <Speaks service={service} />
+          <Software service={service} /> <Speaks service={service} /><As service={service} />
         </span>
       </h2>
       <div className="service__body">
@@ -141,7 +145,7 @@ function Details({ service, device, bad, busy }: { service: Service; device: str
           {service.screenshot.text && <Words text={service.screenshot.text} />}
         </div>
       )}
-      <Outdated service={service} />
+      {!twice && <Outdated service={service} />}
       <SameKey service={service} />
       <Fields groups={about} />
       <Banner data={service.data} />

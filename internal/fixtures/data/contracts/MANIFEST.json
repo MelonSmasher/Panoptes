@@ -81,6 +81,11 @@
       "note": "every column of the system group, and a stack of two switches with a line card"
     },
     {
+      "path": "snapshots/snmp_system_wifi.json",
+      "source": "synthetic",
+      "note": "an access point with the names of its Wi-Fi, of which it can have more"
+    },
+    {
       "path": "snapshots/snmp_interfaces.json",
       "source": "synthetic",
       "note": "two access ports and a two-port LAG that carries VLAN 30 tagged, on a switch that started 100 days before"

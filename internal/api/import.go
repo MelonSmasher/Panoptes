@@ -30,10 +30,10 @@ const maxImport = 10_000
 // Each goes through what the switches page checks, so nothing gets in that the page would refuse.
 type SwitchImport struct{ s infrastructureService }
 
-// NewSwitchImport returns an import for a command. It reads PANOPTES_SECRETS_KEY and
-// PANOPTES_CURVE_KEY, which are the same as the role api's.
+// NewSwitchImport returns an import for a command. It reads PANOPTES_SECRETS_KEY, PANOPTES_CURVE_KEY and
+// PANOPTES_GEAR_READS_ITSELF, which are the same as the role api's: it writes the configs of eyes, too.
 func NewSwitchImport(env *roles.Env) (*SwitchImport, error) {
-	cfg := Config{Log: env.Log}
+	cfg := Config{Log: env.Log, ReadsGear: env.Settings.On("GEAR_READS_ITSELF")}
 	var err error
 	if cfg.Pool, err = env.DB(); err != nil {
 		return nil, err

@@ -1,0 +1,4 @@
+# Files that depend on what is merged, such as checksums: the files, and the command that writes them, in the container. Two entries that change one
+# don't conflict, because git keeps the train's own (merge=panoptes-written-again in .gitattributes). After it has merged an entry that changes one, the train
+# runs the command and takes these files, and nothing else that the command writes. Their tests check them as always.
+internal/vulns/match/testdata/*.rules go test $(tools/verify/flags build) -count=1 -run '^(TestGoldenMatches|TestGoldenRealServers|TestNoticesGoWithTheRules)$' ./internal/vulns/match -args -update

@@ -181,7 +181,18 @@ func TestNetnsAnotherEyeReadsTheSwitchesAfterASweep(t *testing.T) {
 			t.Errorf("the sweep says that it was in VLAN %d", got)
 		}
 	}
-	eventually(t, 100*time.Second, "the second eye reads the switch again", func() bool { return len(in.reads("access-switch", fdb)) > 1 })
+	// The first eye sees the switches, so none of them loses its login. That's checked once a minute, shortly before the switch is read
+	// again.
+	eventually(t, 100*time.Second, "the second eye reads the switch again", func() bool {
+		var withheld string
+		if err := l.DB.App.QueryRow(t.Context(), `SELECT coalesce(string_agg(infrastructure_device_id || ': ' || withheld, ', '), '') FROM infrastructure_snmp WHERE withheld <> ''`).Scan(&withheld); err != nil {
+			t.Fatal(err)
+		}
+		if withheld != "" {
+			t.Fatalf("logins are kept back from the second eye: %s", withheld)
+		}
+		return len(in.reads("access-switch", fdb)) > 1
+	})
 	at := in.reads("access-switch", fdb)
 	if gap := at[1].Sub(at[0]); gap < 50*time.Second || gap > 150*time.Second {
 		t.Errorf("the switch was read again after %v; it's due every 5 minutes, and never within a minute", gap)

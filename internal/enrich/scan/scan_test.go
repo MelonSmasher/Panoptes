@@ -106,8 +106,10 @@ type host struct {
 	identify func(port uint16) *enrichv1.Service
 	// more is what it answers to a question on a port, and got how each port was asked.
 	more map[uint16]map[enrichv1.Question]*enrichv1.Service
-	mu   sync.Mutex
-	got  []string
+	// named is what it answers to whoever asks by a name, on any port.
+	named map[string]*enrichv1.Service
+	mu    sync.Mutex
+	got   []string
 	// faked are the ports answered by instead (not a sign of life).
 	faked map[uint16]bool
 	// tired is a host where each port answers once, and then no more, except for a sign of life.
@@ -243,6 +245,17 @@ func (p prober) Usual(port uint16, question enrichv1.Question) bool {
 // More answers what the host has for further questions.
 func (p prober) More(_ context.Context, to netip.AddrPort, questions []enrichv1.Question) contract.More {
 	return p.hosts[to.Addr()].further(to.Port(), questions)
+}
+
+// Named has nothing for a name that the host doesn't know. A nil one is a port that can't be reached just then.
+func (p prober) Named(_ context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Service, error) {
+	h := p.hosts[to.Addr()]
+	h.notes(to.Port(), fmt.Sprintf("as %s %t", name, secure))
+	s, ok := h.named[name]
+	if ok && s == nil {
+		return nil, errLocal
+	}
+	return proto.CloneOf(s), nil
 }
 
 func (p prober) UDP(_ context.Context, ip netip.Addr, probe enrichv1.UdpProbe) (*enrichv1.Service, error) {

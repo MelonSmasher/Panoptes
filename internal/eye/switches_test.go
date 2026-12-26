@@ -290,6 +290,19 @@ func TestTheStatusOfEachDevice(t *testing.T) {
 	}
 }
 
+// How a Nexus is read is told as it is. It's nothing to worry about, and it isn't a table that the switch doesn't have.
+func TestHowANexusIsRead(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{
+		strings.TrimSuffix(rules.ByVLAN, "; "), rules.ByVLAN + "it has 300 VLANs in use", rules.OnlyVLAN1 + "the switch doesn't list its VLANs", rules.NotAsked + "only the devices of VLAN 1 are read",
+	} {
+		state, message := methodState(snmp.MethodHealth{Method: snmpFDB, Finished: t0, Complete: true, Errors: []*envelopev1.SnapshotError{{Code: unsupported, Message: how, Subject: proto.String("vtpVlanTable")}}})
+		if state != stateOK || message != how {
+			t.Errorf("%q is told as %v, %q", how, state, message)
+		}
+	}
+}
+
 // fakeSwitches remembers the sweeps that it's told about.
 type fakeSwitches struct {
 	switches

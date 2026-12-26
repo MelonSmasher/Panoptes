@@ -84,6 +84,8 @@ message Eye {
 
   // No administrator has let in the keys that it has now, so it gets no login.
   bool unapproved = 20;
+  // How many switches, routers and access points it has the login of, by its newest config.
+  uint32 switch_logins = 22;
 }
 
 // EyeStatus is what an eye says about itself.

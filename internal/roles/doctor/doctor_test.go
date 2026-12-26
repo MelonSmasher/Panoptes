@@ -21,6 +21,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/natsauth"
 	"github.com/melonsmasher/panoptes/internal/roles/disk"
+	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
 )
 
 var now = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
@@ -230,27 +231,39 @@ func TestDirectories(t *testing.T) {
 
 func TestVulnerabilitySources(t *testing.T) {
 	t.Parallel()
-	got := judgeSources([]source{
-		{Name: "epss"}, // nobody asks for it
-		{Name: "kev", AsOf: before(time.Hour), Tried: before(time.Hour)},
-		{Name: "nvd", AsOf: before(9 * 24 * time.Hour), Tried: before(time.Hour), Error: "no route to host"},
-	}, now)
-	if len(got) != 1 {
-		t.Fatalf("%d findings, want one: %+v", len(got), got)
+	const day = 24 * time.Hour
+	judge := func(all ...catalog.Source) []Finding {
+		byName := map[string]catalog.Source{}
+		for _, s := range all {
+			if !s.TriedAt.IsZero() {
+				s.AppliedAt = s.TriedAt.Add(-time.Second)
+			}
+			byName[s.Name] = s
+		}
+		return judgeSources(byName, now)
 	}
-	expect(t, "old", got[0], Warning, "the data from NVD is 9 days old: no route to host")
-	got = judgeSources([]source{{Name: "nvd", Tried: before(time.Hour)}}, now)
-	if len(got) != 1 {
-		t.Fatalf("%d findings, want one: %+v", len(got), got)
+	only := func(name, says string, all ...catalog.Source) {
+		t.Helper()
+		got := judge(all...)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d findings, want one: %+v", name, len(got), got)
+		}
+		expect(t, name, got[0], Warning, says)
 	}
-	expect(t, "none", got[0], Warning, "there's no data from NVD yet")
+	only("old", "the data from NVD is 9 days old: no route to host",
+		catalog.Source{Name: "epss"}, // nobody asks for it
+		catalog.Source{Name: "kev", AsOf: *before(time.Hour), TriedAt: *before(time.Hour)},
+		catalog.Source{Name: "nvd", AsOf: *before(9 * day), TriedAt: *before(time.Hour), Error: "no route to host"})
+	only("none", "there's no data from NVD yet", catalog.Source{Name: "nvd", TriedAt: *before(time.Hour)})
+	only("nobody has asked for two days", "the data from KEV is 4 days old", catalog.Source{Name: "kev", AsOf: *before(4 * day), TriedAt: *before(2 * day)})
+	if got := judge(catalog.Source{Name: "kev", AsOf: *before(4 * day), TriedAt: *before(time.Hour)}); len(got) != 0 {
+		t.Errorf("CISA has had nothing new over the holidays: %+v", got)
+	}
+	only("quiet", "KEV hasn't had anything new for 31 days", catalog.Source{Name: "kev", AsOf: *before(31 * day), TriedAt: *before(time.Hour)})
 
 	// Whether or not anybody asks for it: a bundle can have it too.
-	got = judgeSources([]source{{Name: "kev", AsOf: before(-49 * time.Hour)}, {Name: "epss", AsOf: before(-20 * time.Hour), Tried: before(time.Hour)}}, now)
-	if len(got) != 1 {
-		t.Fatalf("%d findings, want one: %+v", len(got), got)
-	}
-	expect(t, "from the future", got[0], Warning, "the data from KEV is from "+now.Add(49*time.Hour).UTC().Format("2 January 2006")+", which is in the future")
+	only("from the future", "the data from KEV is from "+now.Add(49*time.Hour).UTC().Format("2 January 2006")+", which is in the future",
+		catalog.Source{Name: "kev", AsOf: *before(-49 * time.Hour)}, catalog.Source{Name: "epss", AsOf: *before(-20 * time.Hour), TriedAt: *before(time.Hour)})
 }
 
 // listening listens with a certificate that's good until a time, and returns its address and the

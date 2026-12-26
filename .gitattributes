@@ -1,4 +1,8 @@
 /gen/** linguist-generated=true
 /web/src/gen/** linguist-generated=true
+# Written anew by the train, see tools/written-again.txt. Only a promote that does so defines this driver. For all others it's a normal merge.
+/internal/vulns/match/testdata/*.rules merge=panoptes-written-again
+# Notices that two add at its end. If they are about the same versions of a product, reading the list fails, and so do its tests.
+/internal/vulns/match/notices.txt merge=union
 *.pcap                   binary
 *.pcapng                 binary

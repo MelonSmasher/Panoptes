@@ -75,6 +75,8 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 	rows, err := q.Query(ctx, `
 		SELECT e.eye_id, e.name, e.site_id, s.name, a.address_space_id, a.name, e.routed_packets_per_second, e.created_at,
 			(SELECT count(*) FROM ranges r WHERE r.org_id = e.org_id AND r.eye_id = e.eye_id),
+			(SELECT count(*) FROM infrastructure_devices d JOIN infrastructure_snmp i USING (org_id, infrastructure_device_id)
+				WHERE d.org_id = e.org_id AND d.poller_eye_id = e.eye_id AND i.credentials IS NOT NULL AND i.withheld = ''),
 			k.enrolled_at, k.revoked_at, coalesce(NOT k.approved, false), u.until, coalesce(u.messages_per_second, 0), coalesce(u.bytes_per_second, 0), coalesce(u.heartbeats, false), coalesce(u.other_name, false), h.received_at, h.eye_clock, h.config_behind_since, h.twice_at, h.heartbeat,
 			coalesce(h.applied_config_version, 0), coalesce(c.version, 0), c.created_at,
 			(SELECT coalesce(jsonb_object_agg(d.infrastructure_device_id, d.name), '{}') FROM infrastructure_devices d WHERE d.org_id = e.org_id AND d.poller_eye_id = e.eye_id),
@@ -106,7 +108,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 		r := &eyeRow{eye: e}
 		var raw []byte
 		if err := row.Scan(&e.EyeId, &e.Name, &e.Site.Id, &e.Site.Name, &e.RoutedAddressSpace.Id, &e.RoutedAddressSpace.Name, &e.RoutedPacketsPerSecond, &r.created,
-			&e.Ranges, &r.enrolled, &r.revoked, &r.unapproved, &r.suspended, &r.flood, &r.floodBytes, &r.heartbeatFlood, &r.otherName, &r.heard, &r.clock, &r.behindSince, &r.twice, &raw, &r.appliedVersion, &r.newestConfig, &r.configCreated, &r.devices, &r.overrun, &r.overrunAddresses); err != nil {
+			&e.Ranges, &e.SwitchLogins, &r.enrolled, &r.revoked, &r.unapproved, &r.suspended, &r.flood, &r.floodBytes, &r.heartbeatFlood, &r.otherName, &r.heard, &r.clock, &r.behindSince, &r.twice, &raw, &r.appliedVersion, &r.newestConfig, &r.configCreated, &r.devices, &r.overrun, &r.overrunAddresses); err != nil {
 			return nil, err
 		}
 		if raw != nil {

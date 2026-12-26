@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -67,6 +68,8 @@ type limits struct {
 	// which ones those are.
 	vlans   []uint32
 	vlansAt time.Time
+	// contexts is what's known about the ones for its VLANs.
+	contexts contexts
 	// uptime is how long it had been up when it was last asked, in hundredths of a second. uptimeAt is
 	// when it first said so, and repeated how often it has said the same since.
 	uptime   uint64
@@ -92,6 +95,8 @@ type limits struct {
 	exos exosVersion
 	// ios is which IOS a device of Cisco's has, or nil before it has said so. See lldpRestarts.
 	ios *iosVersion
+	// nxos is which NX-OS a Nexus has, or nil before the device has said so. See trouble.
+	nxos *nxosVersion
 	// told is what its uptime was when it said its version, and later whenever that was checked. toldAt is when that was.
 	told   uint64
 	toldAt time.Time
@@ -136,7 +141,7 @@ func (l *limits) setEnterprise(pen uint32) {
 		return
 	}
 	if l.enterpriseSet && l.enterprise != pen {
-		l.forget()
+		l.another()
 	}
 	l.enterprise, l.enterpriseSet = pen, true
 }
@@ -201,6 +206,15 @@ func (l *limits) forget() {
 	l.refused, l.vlans, l.extras, l.caches, l.wide = nil, nil, nil, nil, nil
 	l.noIEEEVLANsAt, l.noIEEEFDBVLANsAt, l.noMSTPAt, l.noSTPAt, l.stpAt, l.noMEDAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}
 	l.fdbSlow = false
+	sure := l.contexts.sure
+	l.contexts.anew()
+	l.contexts.sure = sure // it's still the same device
+}
+
+// another is for when it turns out to be another device.
+func (l *limits) another() {
+	l.forget()
+	l.contexts = contexts{}
 }
 
 func newLimits(most int) *limits {
@@ -258,6 +272,9 @@ type session struct {
 	// onAnswer, if it's set, is called whenever the device has answered to the login, and trusted is whether it has.
 	onAnswer func()
 	trusted  bool
+	// sparing is for a login of which nobody knows whether the device takes it. Each message could count as a wrong one there, so until
+	// it has answered, each question is only asked once, and waited for as long as the second time otherwise.
+	sparing bool
 	// unsure means that somebody can change the login on the device at any moment: see still. at is what the next request is
 	// about.
 	unsure bool
@@ -270,6 +287,15 @@ type session struct {
 	// and wentQuiet whether it has in this one. Only EDP counts them. left is whether the run didn't ask for anything.
 	quiet           int
 	wentQuiet, left bool
+	// pace is how long to wait after an answer before the next question about a VLAN, last is when that was, and paused how
+	// long this run has waited for it. Only Nexus switches get that.
+	pace, paused time.Duration
+	last         time.Time
+	inVLAN       bool
+	// once is whether a place that doesn't answer isn't asked again whether it's there.
+	once bool
+	// soon is whether the run in progress has to be done again in a minute.
+	soon bool
 	// exos is whether the device is read as one with EXOS.
 	exos bool
 	// turn, if it's set, has a token for the one request that may be on its way to the device. It
@@ -395,6 +421,7 @@ func (s *session) noteEngine() {
 func (s *session) enter(p place) {
 	s.at = p
 	name, community := "", s.device.Credentials.Community.reveal()
+	s.inVLAN = p.vlan != 0
 	switch {
 	case p.vlan != 0:
 		name = fmt.Sprintf("vlan-%d", p.vlan)
@@ -424,21 +451,34 @@ func (s *session) probe(ctx context.Context, p place) error {
 	before := s.tries
 	s.tries = 2
 	defer func() { s.tries = before }()
-	_, err := s.get(ctx, sysUpTime)
-	return err
+	if _, err := s.get(ctx, sysUpTime); !errors.Is(err, errOther) {
+		return err
+	}
+	return nil // it's there, whatever it says
 }
 
 // get reads single values. A value that the device doesn't have comes back as missing.
+//
+// A device can answer with something else than it was asked, such as its next object, and that can be a key. So each value has to have
+// the name that was asked for, or else nothing of the answer is used, stored or told to anybody. What comes back from a GETBULK or a
+// GETNEXT is something else by right. Whoever asks that way only uses what's below the column that it was about.
 func (s *session) get(ctx context.Context, names ...oid.OID) ([]varbind, error) {
 	asked := make([]string, len(names))
 	for i, o := range names {
 		asked[i] = o.String()
 	}
 	vars, err := s.ask(ctx, nil, func(uint32) (*gosnmp.SnmpPacket, error) { return s.client.Get(asked) })
-	if err == nil && len(vars) != len(names) {
+	if err != nil {
+		return nil, err
+	}
+	if len(vars) != len(names) {
 		return nil, garbage()
 	}
-	return vars, err
+	// That there's nothing says nothing, whatever the device calls it.
+	if !slices.EqualFunc(vars, names, func(v varbind, name oid.OID) bool { return v.value.missing() || slices.Equal(v.oid, name) }) {
+		return nil, errOther
+	}
+	return vars, nil
 }
 
 // after reads what comes after a name, as many values as the device can send at once.
@@ -492,8 +532,11 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 			repetitions, fewer = l.wide[s.column], true
 		}
 		s.client.Timeout = s.timeout
-		if try > 0 {
+		if try > 0 || s.sparing && !s.trusted {
 			s.client.Timeout *= 2
+		}
+		if err := s.breathe(ctx); err != nil {
+			return nil, err
 		}
 		if s.turn != nil {
 			select {
@@ -506,6 +549,7 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 		began := time.Now()
 		answer, err := send(repetitions)
 		s.took = time.Since(began)
+		s.last = time.Now()
 		if s.turn != nil {
 			<-s.turn
 		}
@@ -518,7 +562,7 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 		switch {
 		case err != nil:
 			last = s.explain(answer, err)
-			if !retry(last) {
+			if !retry(last) || s.sparing && !s.trusted {
 				return nil, last
 			}
 			// It's silent, or what it says can't be understood, and that can be about this table alone. What's only asked once isn't
@@ -558,6 +602,23 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 	return nil, last
 }
 
+// breathe waits until it's time for the next question about a VLAN.
+func (s *session) breathe(ctx context.Context) error {
+	wait := s.pace - time.Since(s.last)
+	if !s.inVLAN || s.pace == 0 || s.last.IsZero() || wait <= 0 {
+		return nil
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		s.paused += wait
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
 // still makes sure that the device takes the login that it has answered to before. Many are silent about some table, and that's
 // no reason to stop. But if it doesn't tell how long it's been up either, somebody has changed the login just now, or it's gone.
 func (s *session) still(ctx context.Context) error {
@@ -568,7 +629,7 @@ func (s *session) still(ctx context.Context) error {
 		s.enter(at)
 	}()
 	s.enter(place{})
-	if _, err := s.get(ctx, sysUpTime); err != nil {
+	if _, err := s.get(ctx, sysUpTime); err != nil && !errors.Is(err, errOther) {
 		var f *failure
 		if errors.As(err, &f) && f.wholeDevice || ended(ctx) != nil {
 			return err
@@ -649,6 +710,9 @@ func (s *session) explain(answer *gosnmp.SnmpPacket, err error) error {
 func garbage() error {
 	return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_BAD_ANSWER, msg: "the device's answer can't be read"}
 }
+
+// errOther means that the device has answered something else than it was asked. It doesn't say what.
+var errOther = &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_BAD_ANSWER, msg: "the device answers something else than it was asked"}
 
 // errTooBig means that the device can't send even the least that it was asked for at once.
 var errTooBig = &failure{

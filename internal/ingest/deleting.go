@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -44,38 +45,104 @@ func (i *Ingest) deleteOld(ctx context.Context, org string, now time.Time) error
 	if _, told := state.From(now); !told {
 		return i.announceDeletion(ctx, org, now, rules, state)
 	}
+	if err := i.choosing(ctx, pgx.ReadWrite, func(tx pgx.Tx) error { return deletion.NoteStaying(ctx, tx, org, now, rules) }); err != nil {
+		return err
+	}
+	if err := i.announceHeld(ctx, org, now, rules); err != nil {
+		return err
+	}
 	if !state.Due(now) {
 		return nil
 	}
-	orders, err := deletion.Old(ctx, i.pool, org, now, deletion.BatchLimit)
-	if err != nil {
+	var orders []deletion.Order
+	if err := i.choosing(ctx, pgx.ReadOnly, func(tx pgx.Tx) (err error) {
+		orders, err = deletion.Old(ctx, tx, org, now, deletion.BatchLimit, i.failed.today(org, time.Now())...)
 		return err
+	}); err != nil {
+		return errors.Join(err, deletion.Ran(ctx, i.pool, org, now, 0))
 	}
 	n, err := i.delete(ctx, org, orders, state.Announced)
 	return errors.Join(err, deletion.Ran(ctx, i.pool, org, now, n))
 }
 
-// foresee counts the old devices that would be gone by a time.
-func (i *Ingest) foresee(ctx context.Context, org string, at, now time.Time, rules deletion.Rules) (n int, err error) {
-	err = pgx.BeginTxFunc(ctx, i.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		o, err := deletion.Foresee(ctx, tx, org, at, now, rules)
-		if err == nil {
-			n = len(o.Goes)
-		}
+// foresee says which old devices would be gone by a time.
+func (i *Ingest) foresee(ctx context.Context, org string, at, now time.Time, rules deletion.Rules) (o *deletion.Outlook, err error) {
+	err = i.choosing(ctx, pgx.ReadOnly, func(tx pgx.Tx) (err error) {
+		o, err = deletion.Foresee(ctx, tx, org, at, now, rules)
 		return err
 	})
-	return n, err
+	return o, err
+}
+
+// choosing goes through all old devices, and gives up after a while: everything else that the clock asks for waits for it.
+func (i *Ingest) choosing(ctx context.Context, mode pgx.TxAccessMode, look func(tx pgx.Tx) error) error {
+	return pgx.BeginTxFunc(ctx, i.pool, pgx.TxOptions{AccessMode: mode}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", deletion.ChooseFor.Milliseconds())); err != nil {
+			return err
+		}
+		return look(tx)
+	})
+}
+
+// undeletable are the devices that couldn't be deleted, by organization, and when that was. They'd be the first ones in each run, and
+// keep it from the others. After a day they're tried again.
+type undeletable map[string]map[string]time.Time
+
+func (u undeletable) note(org, device string, now time.Time) {
+	if u[org] == nil {
+		u[org] = map[string]time.Time{}
+	}
+	u[org][device] = now
+}
+
+func (u undeletable) today(org string, now time.Time) []string {
+	maps.DeleteFunc(u[org], func(_ string, at time.Time) bool { return now.Sub(at) >= daily })
+	return slices.Collect(maps.Keys(u[org]))
 }
 
 // announceDeletion tells people that old devices go from next week on, if there are any.
 func (i *Ingest) announceDeletion(ctx context.Context, org string, now time.Time, rules deletion.Rules, state deletion.State) error {
-	n, err := i.foresee(ctx, org, now.Add(deletion.Notice), now, rules)
-	if err != nil || n == 0 {
+	o, err := i.foresee(ctx, org, now.Add(deletion.Notice), now, rules)
+	if err != nil || len(o.Goes) == 0 {
 		return err
 	}
+	return i.giveNotice(ctx, org, rules, len(o.Goes), len(o.Held), func(ctx context.Context, tx pgx.Tx, at time.Time) (bool, error) {
+		if _, told := state.From(at); told { // the timer may have started before the previous notice
+			return false, nil
+		}
+		return true, deletion.Announce(ctx, tx, org, at, slices.Concat(o.Held, o.Known, o.Alerted))
+	})
+}
+
+// announceHeld tells people of those that the notice couldn't count, once somebody looks at their network again, or once nothing knows them any
+// more and no alert is about them. They have a week from then on.
+func (i *Ingest) announceHeld(ctx context.Context, org string, now time.Time, rules deletion.Rules) error {
+	untold, err := deletion.Unannounced(ctx, i.pool, org, now)
+	if err != nil || len(untold) == 0 {
+		return err
+	}
+	o, err := i.foresee(ctx, org, now.Add(deletion.Notice), now, rules)
+	if err != nil {
+		return err
+	}
+	goes := slices.DeleteFunc(o.Goes, func(id string) bool { _, ok := slices.BinarySearch(untold, id); return !ok })
+	if len(goes) == 0 {
+		return nil
+	}
+	return i.giveNotice(ctx, org, rules, len(goes), len(o.Held), func(ctx context.Context, tx pgx.Tx, at time.Time) (bool, error) {
+		return true, deletion.AnnounceHeld(ctx, tx, org, goes, at)
+	})
+}
+
+// giveNotice tells people that so many devices go from next week on, and how many more wait, if note agrees at that moment. A week that nobody could
+// hear of is none, so it doesn't begin before somebody would get the message.
+func (i *Ingest) giveNotice(ctx context.Context, org string, rules deletion.Rules, devices, waiting int, note func(ctx context.Context, tx pgx.Tx, at time.Time) (bool, error)) error {
 	return i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
 		current, on, err := deletion.LockRules(ctx, tx, org)
 		if err != nil || !on || current != rules {
+			return err
+		}
+		if heard, err := deletion.WouldReach(ctx, tx, org); err != nil || !heard {
 			return err
 		}
 		// The last trusted date can be weeks ago. Dating a new notice then would let devices go as soon as
@@ -85,14 +152,17 @@ func (i *Ingest) announceDeletion(ctx context.Context, org string, now time.Time
 		if err := tx.QueryRow(ctx, `SELECT statement_timestamp(), watched IS NULL AND NOT person AND trusted_now() = now() FROM clock_state`).Scan(&at, &known); err != nil {
 			return fmt.Errorf("ingest: dating the deletion notice: %w", err)
 		}
-		if _, told := state.From(at); !known || told { // the timer may have started before the previous notice
+		if !known {
 			return nil
 		}
+		if ok, err := note(ctx, tx, at); err != nil || !ok {
+			return err
+		}
 		tx.Event(&eventsv1.Event{OccurredAt: timestamppb.New(at), Detail: &eventsv1.Event_DeletionAnnounced{DeletionAnnounced: &eventsv1.DeletionAnnounced{
-			Devices: uint64(n), From: timestamppb.New(at.Add(deletion.Notice)), //nolint:gosec // it's a count
+			Devices: uint64(devices), Waiting: uint64(waiting), From: timestamppb.New(at.Add(deletion.Notice)), //nolint:gosec // they're counts
 			KeptDays: uint32(rules.Kept / daily), RandomizedDays: uint32(min(rules.Kept, rules.Randomized) / daily), //nolint:gosec // some years at most
 		}}})
-		return deletion.Announce(ctx, tx, org, at)
+		return nil
 	})
 }
 
@@ -239,7 +309,7 @@ var errRefused = errors.New("refused")
 // is at work: several in one don't keep to the order of locks (see deletion.Delete).
 // It returns how many went. By age, it stops after a minute.
 func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order, announced *time.Time) (int, error) {
-	n, tried := map[deletion.Refusal]int{}, 0
+	n, tried, inARow := map[deletion.Refusal]int{}, 0, 0
 	var errs []error
 	var allParts, allMACs []string
 	began := time.Now()
@@ -302,11 +372,18 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 			}
 			errs = append(errs, err)
 			// One device that can't be deleted keeps nobody from deleting the others, unless it's the same for all.
-			if errors.Is(err, deletion.ErrLists) || ctx.Err() != nil || len(errs) == 3 {
+			if errors.Is(err, deletion.ErrLists) || ctx.Err() != nil {
+				break
+			}
+			if all[0].How == deletion.ByAge {
+				i.failed.note(org, all[0].Device, time.Now())
+			}
+			if inARow++; inARow == 3 {
 				break
 			}
 			continue
 		}
+		inARow = 0
 		if err == nil {
 			allParts = append(allParts, groupParts...)
 			allMACs = append(allMACs, groupMACs...)
@@ -346,16 +423,16 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 	return n[""], errors.Join(errs...)
 }
 
-// noteWatched notes down for each site in which hours all eyes there were heard of. Deletion by age only counts days that somebody
-// was watching, and each eye can have networks that no other one sees.
+// noteWatched notes down for each site in which hours all eyes that look at it were heard of, whichever site they're at. Deletion by age
+// only counts days that somebody was watching, and each eye can have networks that no other one sees.
 //
 // An eye that was heard of in the future says nothing about now: the clock was ahead then, and has been set back. Until that time comes,
 // nobody can tell whether the eye is still there.
 func (i *Ingest) noteWatched(ctx context.Context, org string, now time.Time) error {
 	if _, err := i.pool.Exec(ctx, `INSERT INTO watched_days AS w (org_id, site_id, day, hours)
-		SELECT $1, e.site_id, ($2::timestamptz AT TIME ZONE 'UTC')::date, 1 << extract(hour FROM $2::timestamptz AT TIME ZONE 'UTC')::integer
-		FROM eyes e JOIN eye_keys k ON k.org_id = e.org_id AND k.eye_id = e.eye_id AND k.revoked_at IS NULL LEFT JOIN eye_reception r ON r.org_id = e.org_id AND r.eye_id = e.eye_id
-		WHERE e.org_id = $1 GROUP BY e.site_id HAVING bool_and(coalesce(r.heard_until > $2::timestamptz - interval '1 hour' AND r.heard_until <= $2::timestamptz + $3::interval, false))
+		SELECT $1, s.site_id, ($2::timestamptz AT TIME ZONE 'UTC')::date, 1 << extract(hour FROM $2::timestamptz AT TIME ZONE 'UTC')::integer
+		FROM eye_sites($1) s LEFT JOIN eye_reception r ON r.org_id = $1 AND r.eye_id = s.eye_id
+		GROUP BY s.site_id HAVING bool_and(coalesce(r.heard_until > $2::timestamptz - interval '1 hour' AND r.heard_until <= $2::timestamptz + $3::interval, false))
 		ON CONFLICT (org_id, site_id, day) DO UPDATE SET hours = w.hours | EXCLUDED.hours WHERE w.hours & EXCLUDED.hours = 0`, org, now, clockTolerance); err != nil {
 		return fmt.Errorf("ingest: noting who was watching: %w", err)
 	}

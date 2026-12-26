@@ -10,8 +10,9 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 )
 
-// Careful is what somebody has said about the neighbors that some devices can't be asked for safely: over EDP on Extreme's
-// switches (see exosBugs), and over LLDP on Cisco's (see lldpRestarts). It's about nothing else.
+// Careful is what somebody has said about what some devices can't be asked for safely: neighbors over EDP on Extreme's
+// switches (see exosBugs), neighbors over LLDP on Cisco's with IOS (see lldpRestarts), and the devices of each VLAN on Cisco's
+// Nexus (see nxosVersion). It's about nothing else.
 type Careful int
 
 const (
@@ -54,7 +55,8 @@ func (l *limits) isAnother(uptime value) bool {
 
 // forgetVersion has everything that's risky on some versions left out, until the device has said again which one it has.
 func (l *limits) forgetVersion() {
-	l.exos, l.ios, l.toldAt = nil, nil, time.Time{}
+	l.exos, l.ios, l.nxos, l.toldAt = nil, nil, nil, time.Time{}
+	l.contexts.anew()
 }
 
 // stillTheSame asks a device for its uptime before it's asked for something that's only safe on some versions. If it's

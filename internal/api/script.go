@@ -610,6 +610,16 @@ func (s *Server) scriptExport(w http.ResponseWriter, r *http.Request) {
 				if pages.total > limit && !cut {
 					return deny(http.StatusBadRequest, "too_many", "%d devices match, and an export has %d at most; ask for fewer, use /api/v1/search, or add cut=1 for the first ones", pages.total, limit)
 				}
+				if t := trying(ctx); t != nil {
+					// It's a file like one from the search page, so it counts and is logged like one. Nothing leaves without that.
+					per := map[bool]string{false: "device", true: "service"}[e.perService]
+					if t.refused = often(s.exportsMade, t.who, "exports"); t.refused == nil {
+						t.refused = s.logExport(ctx, facts{"format": "csv", "per": per, "devices": strconv.FormatUint(min(pages.total, limit), 10)})
+					}
+					if t.refused != nil {
+						return t.refused
+					}
+				}
 				s.exportHeaders(w, "text/csv; charset=utf-8", "panoptes", "csv")
 				w.Header().Set("Panoptes-Devices", strconv.FormatUint(min(pages.total, limit), 10))
 				w.Header().Set("Panoptes-Found", strconv.FormatUint(pages.total, 10))

@@ -428,8 +428,8 @@ type Address struct {
 	Failed   time.Time
 	// Polled says that a device is read here, also if it hasn't answered yet, or is out of service for now: whoever
 	// gets its login has to be the only one here. Shared are the MACs that Router surely has on its interfaces although
-	// they're another polled device's: a pair can have some in common. The caller fills these in too, and the engine
-	// never changes them.
+	// they're another polled device's: a pair can have some in common. And the one that somebody has approved for it, although
+	// it doesn't list that. The caller fills these in too, and the engine never changes them.
 	Polled bool
 	Shared []MAC
 	// Jobs holds the issue times of the enrichment jobs in flight for this address. The

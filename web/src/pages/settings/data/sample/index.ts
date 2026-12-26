@@ -48,6 +48,8 @@ interface Options {
   full?: boolean;
   /** All switches were set up by hand: six that Panoptes could look after, and two that it can't. */
   byHand?: boolean | "one";
+  /** Milliseconds until the next device in a new network is found and read. Otherwise all of them are there right away. */
+  findsEach?: number;
   /** It can try every TCP port. */
   everyPort?: boolean;
   /** How long a new eye takes to enroll once there's a token for it. */
@@ -55,7 +57,7 @@ interface Options {
 }
 
 /** Settings for the networks that the sample devices are on. Changes are kept in memory. */
-export function createSampleSettings({ now = Date.now(), empty = false, full = false, byHand = false, everyPort = false, enrollAfter = 8000 }: Options = {}): SettingsApi {
+export function createSampleSettings({ now = Date.now(), empty = false, full = false, byHand = false, findsEach = 0, everyPort = false, enrollAfter = 8000 }: Options = {}): SettingsApi {
   const ago = (ms: number) => new Date(now - ms);
   let made = 0;
   const newId = (kind: string) => `${kind}_new-${++made}`;
@@ -260,7 +262,7 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
     if (user.role === "admin" && !users.some((u) => u !== user && u.role === "admin" && !u.disabled)) throw refuse("this is the only administrator", Code.FailedPrecondition);
   }
 
-  const switches = sampleSwitches({ now, empty, full, byHand, network, eyes });
+  const switches = sampleSwitches({ now, empty, full, byHand, each: findsEach, network, eyes });
   return {
     ...sampleSignIn({ now, empty, newId }),
     ...sampleChanges({ now, empty }),
@@ -528,7 +530,7 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       const forecast = (ahead: number, goes: number, kept: number, alerted: number, names: string[]) => ({ at: new Date(now + ahead * day), goes, kept, alerted, first: first(...names) });
       const phones = ["iPhone \u00b791:3f:a2", "Galaxy-A54 \u00b70c:77:1e", "", "Pixel-7 \u00b75a:02:c4", "iPad \u00b7e8:11:90"];
       return {
-        byAge: false, byHand: false, keptDays: 800, randomizedDays: 450, devices, deleted: 0, mostAtOnce: 500,
+        byAge: false, byHand: false, keptDays: 800, randomizedDays: 450, devices, deleted: 0, mostAtOnce: 500, incomplete: false, waiting: 0,
         first: empty ? undefined : new Date(now + 438 * day), countedFrom: new Date(now - 12 * day),
         paused: empty ? [] : [{ site: { id: "site_cabin", name: "Cabin" }, eye: { id: "eye_cabin", name: "cabin" }, since: new Date(now - 9 * day) }],
         forecasts: empty ? [forecast(0, 0, 0, 0, []), forecast(365, 0, 0, 0, []), forecast(1095, 0, 0, 0, [])] : [forecast(0, 0, 0, 0, []), forecast(365, 0, 0, 0, []), forecast(1095, 61, 9, 1, ["old-laser", ...phones.slice(0, 4)])],

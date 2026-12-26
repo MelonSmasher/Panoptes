@@ -405,3 +405,11 @@ test("a reverse proxy names each program once and marks the answer it passed on"
   ]);
   expect(screen.getByText("Passed on by this proxy")).toBeTruthy();
 });
+
+test("a card says by which name a web server was asked", async () => {
+  const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, fields: [{ filter: "http.host", value: "gitlab.example.com" }] };
+  renderSearch("/?q=http.host:example.com", only({ services: [{ ...tank.services[0]!, service }] }, { services: [{ ...tank.services[0]!, service: { ...service, product: "" } }] }));
+  await screen.findByRole("link", { name: "device-0" });
+  const links = screen.getAllByRole("link", { name: "gitlab.example.com" });
+  expect(links.map((link) => link.parentElement?.textContent)).toEqual([expect.stringContaining("nginx, as gitlab.example.com"), expect.stringContaining(", as gitlab.example.com")]);
+});

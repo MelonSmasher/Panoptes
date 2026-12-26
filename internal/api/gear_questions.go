@@ -139,12 +139,12 @@ func (t *tender) askAboutTheMissing(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("reading which gear is looked for: %w", err)
 	}
-	rows, _ = t.tx.Query(ctx, `SELECT m.management_network_id, m.widened_at::text FROM management_networks m WHERE m.org_id = $1 AND m.reads_since IS NULL AND m.widened_at < $2
+	rows, _ = t.tx.Query(ctx, `SELECT m.management_network_id, m.widened_at::text FROM management_networks m WHERE m.org_id = $1 AND m.reads_since IS NULL AND m.left_alone_at IS NULL AND m.widened_at < $2
 		AND (EXISTS (SELECT 1 FROM gear_choices c WHERE c.org_id = $1 AND c.management_network_id = m.management_network_id AND c.chosen_at <= m.widened_at AND c.wanted <> 'leave')
 			OR EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.address_space_id = m.address_space_id AND d.address <<= m.cidr AND d.by_network AND d.out_of_service_at IS NULL)) ORDER BY 1`, t.org, t.at.Add(-saidAfter))
 	if _, err := pgx.ForEachRow(rows, []any{&network, &about}, func() error {
 		t.ask(gearQuestion{cause: causeChanged, network: network, about: about,
-			why: "somebody has changed the network so that its login can go somewhere new. What was read goes on, and nothing new is read until somebody has seen the list", help: "look at the list of network gear, and press again"})
+			why: "somebody has changed the network so that its login can go somewhere new. What was read goes on, and nothing new is read until somebody has seen the list", help: "look at the list of network gear, and have gear looked for there again"})
 		return nil
 	}); err != nil {
 		return fmt.Errorf("reading which networks were changed: %w", err)

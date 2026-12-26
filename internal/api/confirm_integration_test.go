@@ -62,6 +62,7 @@ var asksForConfirmation = []string{
 	"SettingsService/CreateRange", "SettingsService/UpdateRange", "SettingsService/DeleteRange", "EyeService/RevokeEye",
 	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion", "SettingsService/ConfirmClock",
 	"InfrastructureService/BringInfrastructureDeviceBack", "InfrastructureService/ApproveInfrastructureMac", "InfrastructureService/CreateManagementNetwork", "InfrastructureService/UpdateManagementNetwork",
+	"InfrastructureService/AddManagementNetworks", "InfrastructureService/LeaveManagementNetworkAlone",
 	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C", "InfrastructureService/SaveSingleSnmp", "InfrastructureService/TestSingleSnmp",
 	"ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/UpdatePictureSettings",
 }
@@ -392,6 +393,16 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		_, err := b.infrastructure().UpdateManagementNetwork(ctx, connect.NewRequest(&apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: s.ids["oldgear"], Settings: &apiv1.ManagementNetworkSettings{
 			Cidr: "10.0.0.112/28", AddressSpaceId: "lan", LoginIds: []string{s.ids["login3"]}, EyeIds: []string{"east"}, ReadV2CByItself: true,
 		}}))
+		return err
+	}
+	asks[openingManagement+", several at once"] = func(b *browser) error {
+		_, err := b.infrastructure().AddManagementNetworks(ctx, connect.NewRequest(&apiv1.AddManagementNetworksRequest{Login: &apiv1.AddManagementNetworksRequest_LoginId{LoginId: s.ids["login2"]}, Networks: []*apiv1.AddManagementNetworksRequest_Network{{Cidr: "10.0.9.0/28", AddressSpaceId: "lan"}}}))
+		return err
+	}
+	leftAlone := call(t, admin.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{Cidr: "10.0.9.16/28", AddressSpaceId: "lan", LoginIds: []string{s.ids["login2"]}, EyeIds: []string{"east"}}}).GetNetwork().GetManagementNetworkId()
+	call(t, admin.LeaveManagementNetworkAlone, &apiv1.LeaveManagementNetworkAloneRequest{ManagementNetworkId: leftAlone, Alone: true})
+	asks[lookingAgain] = func(b *browser) error {
+		_, err := b.infrastructure().LeaveManagementNetworkAlone(ctx, connect.NewRequest(&apiv1.LeaveManagementNetworkAloneRequest{ManagementNetworkId: leftAlone}))
 		return err
 	}
 	asks[sendingLogin+", reading gear over SNMPv2c"] = func(b *browser) error {

@@ -1,8 +1,9 @@
-import { whenWords } from "../../../parts/dates";
+import { utcDayWords, whenWords } from "../../../parts/dates";
 import { called, list } from "../../../parts/words";
 import type { Event, EventFilter, MonitorApi } from "../../monitor/data/types";
 import type { DhcpSegment } from "../../settings/data/types";
 import { unheardWords } from "../../../shell/Unheard";
+import { daysLeft, endsSoon, lastNotice } from "../../settings/sign-in/ends";
 import type { RangeOccupancy } from "../data/occupancy";
 import type { Device, Hit, Named } from "../data/types";
 import type { OfflineEye } from "../data/watching";
@@ -178,13 +179,15 @@ export interface Found {
   dhcp?: DhcpSegment[];
   /** Since when alerts have reached nobody. */
   unheard?: Date | null;
+  /** Providers that people sign in through, and the last day of each one's client secret. */
+  secrets?: { id: string; name: string; ends: string }[];
 }
 
 /**
  * What needs a look, the urgent things first. Events say when something happened, and the devices
  * and searches whether it's still so: nobody should be sent after something that's been fixed.
  */
-export function itemsOf({ exploited, exploitedCount, expired, events, devices, ranges, offline, dhcp, unheard }: Found): Item[] {
+export function itemsOf({ exploited, exploitedCount, expired, events, devices, ranges, offline, dhcp, unheard, secrets = [] }: Found): Item[] {
   const items: Item[] = [];
   // Both devices in a conflict can have an event about it.
   const add = (item: Item) => void (items.some((i) => i.key === item.key) || items.push(item));
@@ -210,6 +213,10 @@ export function itemsOf({ exploited, exploitedCount, expired, events, devices, r
   }
 
   offlineEyes(offline, ranges).forEach(add);
+  for (const { id, name, ends } of secrets.filter((s) => endsSoon(s.ends))) {
+    const left = daysLeft(ends);
+    add({ key: `secret ${id}`, urgent: left <= lastNotice, who: name, what: `Its client secret ${left < 0 ? "ended" : "ends"} on ${utcDayWords(new Date(ends))}${left < 0 ? ", so nobody can sign in through it" : ""}`, to: "/settings/sign-in" });
+  }
   for (const { id, cidr, notWatched: missed } of ranges) {
     if (missed && missed.watchers.every((w) => !w.offline)) add({ key: `range ${id}`, urgent: true, who: cidr, what: `Isn't watched, because ${whyNobody(missed)}`, at: missed.since, to: "/settings/ranges" });
   }

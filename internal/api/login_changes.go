@@ -31,7 +31,7 @@ type loginChange struct {
 	withheld, next mayuse.Reason
 	// approved are its MAC addresses that a community string may go to.
 	approved []string
-	// v2c is for the login that it's read with, and answered says that it ever has answered.
+	// v2c is for the login that it's read with, and answered says that it has answered since it was given this one.
 	v2c, answered bool
 }
 
@@ -66,7 +66,7 @@ func (s infrastructureService) waitingDevices(ctx context.Context, q db.Querier,
 			d.Waiting = d.change.waiting(d.GetInfrastructureDeviceId(), d.access.GetVersion() == "v2c", eye)
 		case changing[d.login] && !d.GetOutOfService() && !d.change.answered:
 			// Or it would count as one that has taken the new one. It isn't read with an old one either.
-			d.Waiting = &apiv1.SnmpLogin_Waiting{OldStopped: true, Why: "it has never answered, so nobody knows which login it takes", Help: "see what its own entry here says"}
+			d.Waiting = &apiv1.SnmpLogin_Waiting{OldStopped: true, Why: "it hasn't answered since it got this login", Help: "see what its own entry here says"}
 		}
 	}
 	return devices, nil
@@ -209,7 +209,9 @@ func (h *heartbeats) settleLogins(ctx context.Context, beat *bus.Heartbeat) erro
 		if err := dropCommunities(ctx, tx, beat.OrgID, done...); err != nil {
 			return err
 		}
-		if err := forgetEngine(ctx, tx, beat.OrgID, true, done...); err != nil {
+		// It's the same device, and it has just answered to this login. If that it's read well were forgotten too, each network that was made
+		// because of it would lose its eye until the next reading.
+		if err := forgetEngine(ctx, tx, beat.OrgID, false, done...); err != nil {
 			return err
 		}
 		h.log.InfoContext(ctx, "devices have taken their new login", "eye", beat.EyeID, "devices", len(done))

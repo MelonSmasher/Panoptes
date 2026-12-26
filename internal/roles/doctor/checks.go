@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -29,6 +30,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/roles"
 	"github.com/melonsmasher/panoptes/internal/roles/disk"
 	"github.com/melonsmasher/panoptes/internal/vulns"
+	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
 )
 
 // logs is how to see what a service has to say.
@@ -859,20 +861,10 @@ func judgeDirectory(d asked, now time.Time) Finding {
 	return good(about, "%s answers", says)
 }
 
-type source struct {
-	Name        string
-	AsOf, Tried *time.Time
-	Error       string
-}
-
 func vulnerabilityData(ctx context.Context, p *patient) []Finding {
-	rows, err := p.pool.Query(ctx, "SELECT source, as_of, tried_at, error FROM vuln_sources ORDER BY source")
+	all, err := catalog.Sources(ctx, p.pool)
 	if err != nil {
-		return nil
-	}
-	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[source])
-	if err != nil {
-		return []Finding{{Problem, "vulnerabilities", err.Error(), logs("postgres")}}
+		return nil // the database has a finding of its own
 	}
 	found := judgeSources(all, p.now)
 	// During an upgrade that's right, but nobody asks the old version how everything is then.
@@ -885,27 +877,33 @@ func vulnerabilityData(ctx context.Context, p *patient) []Finding {
 	return found
 }
 
-func judgeSources(all []source, now time.Time) []Finding {
-	const (
-		old = 3 * 24 * time.Hour
-		// Some of them only say which day they're from, and it's tomorrow already in other places.
-		ahead = 24 * time.Hour
-	)
+func judgeSources(all map[string]catalog.Source, now time.Time) []Finding {
+	// Some of them only say which day they're from, and it's tomorrow already in other places.
+	const ahead = 24 * time.Hour
 	var found []Finding
-	for _, s := range all {
-		if s.AsOf != nil && s.AsOf.After(now.Add(ahead)) {
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		s := all[name]
+		if s.AsOf.After(now.Add(ahead)) {
 			found = append(found, Finding{
 				Warning, "vulnerabilities", fmt.Sprintf("the data from %s is from %s, which is in the future", strings.ToUpper(s.Name), s.AsOf.UTC().Format("2 January 2006")),
 				"See whether this machine's clock is right, with: timedatectl. If it is, the next data replaces it.",
 			})
 			continue
 		}
-		if s.Tried == nil || (s.AsOf != nil && now.Sub(*s.AsOf) < old) {
-			continue // nobody asks for it here, or it's fresh
+		age := s.Age(now)
+		if s.TriedAt.IsZero() || age == catalog.Current {
+			continue // nobody asks for it here, or it's as new as it gets
+		}
+		if age == catalog.Quiet {
+			found = append(found, Finding{
+				Warning, "vulnerabilities", fmt.Sprintf("%s hasn't had anything new for %s", strings.ToUpper(s.Name), ago(now.Sub(s.AsOf))),
+				"Its address may have moved. A newer version of Panoptes would have the new one.",
+			})
+			continue
 		}
 		says := "there's no data from " + strings.ToUpper(s.Name) + " yet"
-		if s.AsOf != nil {
-			says = fmt.Sprintf("the data from %s is %s old", strings.ToUpper(s.Name), ago(now.Sub(*s.AsOf)))
+		if !s.AsOf.IsZero() {
+			says = fmt.Sprintf("the data from %s is %s old", strings.ToUpper(s.Name), ago(now.Sub(s.AsOf)))
 		}
 		if s.Error != "" {
 			says += ": " + s.Error

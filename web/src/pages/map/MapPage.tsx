@@ -54,7 +54,7 @@ export default function MapPage() {
 /** Named like the page it leads to. */
 const AddGear = () => (
   <Link className="button" to="/settings/switches/find">
-    Add a network
+    Add networks
   </Link>
 );
 

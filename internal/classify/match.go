@@ -53,6 +53,11 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 		}
 	}
 	take(&e.Given, &e.SNMP.Name, &e.SNMP.Description, &e.SNMP.ObjectID)
+	if e.Directory != nil {
+		d := *e.Directory
+		take(&d.System)
+		e.Directory = &d
+	}
 	for i := range e.DHCP {
 		take(&e.DHCP[i].Class, &e.DHCP[i].Options)
 	}

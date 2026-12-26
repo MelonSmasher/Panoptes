@@ -848,8 +848,12 @@ type Target struct {
 	InPlace []*InPlace `protobuf:"bytes,4,rep,name=in_place,json=inPlace,proto3" json:"in_place,omitempty"`
 	// Ports that aren't compared, because the target is known to be the one that answers there, such as the
 	// network's DNS server.
-	OwnTcp        []*PortRange `protobuf:"bytes,5,rep,name=own_tcp,json=ownTcp,proto3" json:"own_tcp,omitempty"`
-	OwnUdp        []*PortRange `protobuf:"bytes,6,rep,name=own_udp,json=ownUdp,proto3" json:"own_udp,omitempty"`
+	OwnTcp []*PortRange `protobuf:"bytes,5,rep,name=own_tcp,json=ownTcp,proto3" json:"own_tcp,omitempty"`
+	OwnUdp []*PortRange `protobuf:"bytes,6,rep,name=own_udp,json=ownUdp,proto3" json:"own_udp,omitempty"`
+	// What a web server at this address may be asked by, best first, such as "gitlab.example.com": whole names in lower case, each once.
+	// A worker looks none of them up. It only says one to a port of this address that answers nobody who doesn't name a site.
+	// How many there are is up to the server. Workers from before there was this don't know the field.
+	Names         []string `protobuf:"bytes,7,rep,name=names,proto3" json:"names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -922,6 +926,13 @@ func (x *Target) GetOwnTcp() []*PortRange {
 func (x *Target) GetOwnUdp() []*PortRange {
 	if x != nil {
 		return x.OwnUdp
+	}
+	return nil
+}
+
+func (x *Target) GetNames() []string {
+	if x != nil {
+		return x.Names
 	}
 	return nil
 }
@@ -1350,7 +1361,7 @@ const file_panoptes_enrich_v1_job_proto_rawDesc = "" +
 	"\x06Upload\x12\x1b\n" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\x12\x16\n" +
 	"\x06secret\x18\x02 \x01(\tR\x06secret\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\rR\bmaxBytes\"\x99\x02\n" +
+	"\tmax_bytes\x18\x03 \x01(\rR\bmaxBytes\"\xaf\x02\n" +
 	"\x06Target\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\fR\x02ip\x12\x1e\n" +
 	"\n" +
@@ -1359,7 +1370,8 @@ const file_panoptes_enrich_v1_job_proto_rawDesc = "" +
 	"\bcontrols\x18\x03 \x03(\v2\x1b.panoptes.enrich.v1.ControlR\bcontrols\x126\n" +
 	"\bin_place\x18\x04 \x03(\v2\x1b.panoptes.enrich.v1.InPlaceR\ainPlace\x126\n" +
 	"\aown_tcp\x18\x05 \x03(\v2\x1d.panoptes.enrich.v1.PortRangeR\x06ownTcp\x126\n" +
-	"\aown_udp\x18\x06 \x03(\v2\x1d.panoptes.enrich.v1.PortRangeR\x06ownUdp\"A\n" +
+	"\aown_udp\x18\x06 \x03(\v2\x1d.panoptes.enrich.v1.PortRangeR\x06ownUdp\x12\x14\n" +
+	"\x05names\x18\a \x03(\tR\x05names\"A\n" +
 	"\aControl\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\fR\x02ip\x12&\n" +
 	"\x0fnobody_can_have\x18\x02 \x01(\bR\rnobodyCanHave\"\x91\x01\n" +

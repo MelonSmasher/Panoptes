@@ -714,10 +714,10 @@ export interface Fact {
   /** When it last said or showed that, if it's known. */
   readAt?: Date;
   /**
-   * How it's known: somebody here has said so, it says so itself, only a scan of its ports shows it, or its MAC address does. A port isn't the
+   * How it's known: somebody here has said so, Active Directory has it, it says so itself, only a scan of its ports shows it, or its MAC address does. A port isn't the
    * device's word: it can be a container's, or another machine's.
    */
-  from: "person" | "itself" | "ports" | "address";
+  from: "person" | "directory" | "itself" | "ports" | "address";
   /** What speaks for it, and for something else, the strongest first. type is what it says there. */
   reasons: Kind["reasons"];
 }

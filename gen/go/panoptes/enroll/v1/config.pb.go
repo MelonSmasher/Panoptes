@@ -26,8 +26,8 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// CarefulNeighbors is about EDP on Extreme's switches, and about LLDP on Cisco's with IOS. Some versions of both can crash or
-// restart when they're asked for that. It's about nothing else.
+// CarefulNeighbors is about EDP on Extreme's switches, about LLDP on Cisco's with IOS, and about the devices of each VLAN on
+// Cisco's Nexus. Some versions of each can crash or restart when they're asked for that. It's about nothing else.
 type CarefulNeighbors int32
 
 const (

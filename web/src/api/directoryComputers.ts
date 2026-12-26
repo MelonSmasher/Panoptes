@@ -83,8 +83,12 @@ export type DirectoryComputer = {
   firstRead?: Date;
   lastRead?: Date;
   goneAt?: Date;
-  /** The device that it signs in to the network from, or "" if nobody knows. */
+  /** The device that it signs in to the network from, or that it probably is by its name in DNS. "" if nobody knows. */
   deviceId: string;
+  probably?: boolean;
+  /** Otherwise, where DNS says that it is, and who has that address now. */
+  dnsIp?: string;
+  dnsDeviceId?: string;
 };
 
 export type ComputerStateFilter = "all" | "active" | "disabled" | "gone";
@@ -107,6 +111,8 @@ export type ListComputersResult = {
   goneTotal: number;
   windowsTotal: number;
   otherTotal: number;
+  /** This server's DNS was asked, and knows none of them. */
+  dnsKnowsNone?: boolean;
 };
 
 export type ListSourcesResult = {
@@ -129,6 +135,8 @@ interface Api {
   turnOffSource(id: string): Promise<void>;
   readNow(id: string): Promise<ComputerSource>;
   listComputers(query: ListComputersQuery, signal: AbortSignal): Promise<ListComputersResult>;
+  /** The computer that a device is, or probably is. null if nobody knows. */
+  ofDevice(id: string, signal: AbortSignal): Promise<DirectoryComputer | null>;
 }
 
 const stateToProto: Record<ComputerStateFilter, DirectoryComputerStateFilter> = {
@@ -207,6 +215,9 @@ function fromComputer(c: ProtoComputer): DirectoryComputer {
     lastRead: c.lastReadAt && timestampDate(c.lastReadAt),
     goneAt: c.goneAt && timestampDate(c.goneAt),
     deviceId: c.deviceId,
+    probably: c.deviceProbably,
+    dnsIp: c.dnsIp,
+    dnsDeviceId: c.dnsDeviceId,
   };
 }
 
@@ -259,6 +270,10 @@ export const [useDirectoryComputers, DirectoryComputersSource] = defineSource<Ap
       const res = await client.readDirectoryComputersNow({ sourceId });
       return fromSource(res.source!);
     },
+    async ofDevice(deviceId, signal) {
+      const { computer } = await client.getComputerOfDevice({ deviceId }, { signal });
+      return computer ? fromComputer(computer) : null;
+    },
     async listComputers(query, signal) {
       const res = await client.listDirectoryComputers(
         {
@@ -279,6 +294,7 @@ export const [useDirectoryComputers, DirectoryComputersSource] = defineSource<Ap
         goneTotal: res.goneTotal,
         windowsTotal: res.windowsTotal,
         otherTotal: res.otherTotal,
+        dnsKnowsNone: res.dnsKnowsNone,
       };
     },
   };
@@ -308,9 +324,9 @@ function sample(): Api {
           sourceName: "Office AD",
           objectId: "00000000-0000-0000-0000-000000000001",
           deviceId: "dev_15",
-          dnsHostName: "wkstn-042.example.com",
-          cn: "WKSTN-042",
-          accountName: "WKSTN-042",
+          dnsHostName: "ws-birch.example.com",
+          cn: "WS-BIRCH",
+          accountName: "WS-BIRCH",
           os: "Windows 11 Pro",
           osVersion: "10.0 (26100)",
           release: "Windows 11 24H2",
@@ -343,16 +359,17 @@ function sample(): Api {
           sourceId: "src-office",
           sourceName: "Office AD",
           objectId: "00000000-0000-0000-0000-000000000003",
-          deviceId: "",
-          dnsHostName: "lab-kiosk-07.example.com",
-          cn: "LAB-KIOSK-07",
-          accountName: "LAB-KIOSK-07",
+          deviceId: "dev_1b",
+          probably: true,
+          dnsHostName: "ws-maple.example.com",
+          cn: "WS-MAPLE",
+          accountName: "WS-MAPLE",
           os: "Windows 10 Enterprise LTSC",
           osVersion: "10.0 (19044)",
           release: "Windows 10 21H2",
           isWindows: true,
-          lastLogon: daysAgo(1),
-          pwdLastSet: daysAgo(9),
+          lastLogon: daysAgo(16),
+          pwdLastSet: daysAgo(20),
           disabled: false,
           firstRead: daysAgo(30),
           lastRead: hoursAgo(3),
@@ -380,6 +397,8 @@ function sample(): Api {
           sourceName: "Office AD",
           objectId: "00000000-0000-0000-0000-000000000005",
           deviceId: "",
+          dnsIp: "192.0.2.77",
+          dnsDeviceId: "dev_03",
           dnsHostName: "conf-laptop-19.example.com",
           cn: "CONF-LAPTOP-19",
           accountName: "CONF-LAPTOP-19",
@@ -621,6 +640,9 @@ function sample(): Api {
     async readNow(id) {
       sources = sources.map((s) => (s.id === id ? { ...s, reading: true } : s));
       return sources.find((s) => s.id === id)!;
+    },
+    async ofDevice(id) {
+      return computers.find((c) => c.deviceId === id && !c.goneAt) ?? null;
     },
     async listComputers(query) {
       let base = computers;

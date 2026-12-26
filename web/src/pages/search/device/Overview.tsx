@@ -22,6 +22,7 @@ import { about, isBad, PortPlate, ServiceName } from "../results/ServiceLine";
 import { Belongs } from "./Belongs";
 import { ConnectedInShort } from "./Connected";
 import { Edits, ToNotes } from "./Edits";
+import { InDirectory } from "./InDirectory";
 import { Provenance } from "./Provenance";
 import { Readings } from "./Readings";
 import { useReadOverSnmp } from "./ReadOverSnmp";
@@ -53,6 +54,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
           <Facts device={device} title={title} />
           <Whose id={device.id} />
           <RefusedLately deviceId={device.id} />
+          <InDirectory id={device.id} />
           <ToNotes device={device} />
         </div>
         <Answers device={device} title={title} exploited={exploited} />

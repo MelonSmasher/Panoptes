@@ -831,6 +831,7 @@ func TestIntegrationProviderSettings(t *testing.T) {
 		"is there twice":             func(c *apiv1.OidcSettings) { c.GroupsClaim, c.Groups = "g", append(viewer, viewer...) },
 		"one of the other hosts":     func(c *apiv1.OidcSettings) { c.Hosts = []string{"https://x"} },
 		"one of the scopes":          func(c *apiv1.OidcSettings) { c.Scopes = []string{"a b"} },
+		"has to be like 2027-12-24":  func(c *apiv1.OidcSettings) { c.SecretEnds = "next year" },
 		"up to 5 scopes":             func(c *apiv1.OidcSettings) { c.Scopes = []string{"1", "2", "3", "4", "5", "6"} },
 	} {
 		refused(t, says, admin.CreateSignInDraft, &apiv1.CreateSignInDraftRequest{Settings: o.settings(edit), Secret: "x"}, connect.CodeInvalidArgument, says)
@@ -849,4 +850,40 @@ func TestIntegrationProviderSettings(t *testing.T) {
 	refused(t, "as a directory", admin.UpdateSignInDraft, &apiv1.UpdateSignInDraftRequest{DraftId: d.GetDraftId(), Revision: 2, Settings: ldapSettings("x", "localhost")}, connect.CodeInvalidArgument, "another kind")
 	without := newDesk(t, func(c *Config) { c.ReturnURL = "" })
 	refused(t, "without an address of ours", without.as("acme-admin").signInSettings().CreateSignInDraft, &apiv1.CreateSignInDraftRequest{Settings: without.settings(), Secret: "x"}, connect.CodeFailedPrecondition, "PANOPTES_PUBLIC_URL")
+}
+
+// Somebody says when a client secret ends. It goes along with the provider, and is never the day of the secret before.
+func TestIntegrationWhenAClientSecretEnds(t *testing.T) {
+	t.Parallel()
+	o := newDesk(t)
+	admin := o.as("acme-admin").signInSettings()
+	in := func(days int) string { return o.clock.now().UTC().AddDate(0, 0, days).Format(time.DateOnly) }
+	ends := func(day string) func(*apiv1.OidcSettings) {
+		return func(c *apiv1.OidcSettings) { c.SecretEnds = day }
+	}
+	refused(t, "one that's over", admin.CreateSignInDraft, &apiv1.CreateSignInDraftRequest{Settings: o.settings(ends(in(-2))), Secret: "x"}, connect.CodeInvalidArgument, "doesn't work any more")
+
+	refused(t, "a year that Postgres doesn't have", admin.CreateSignInDraft, &apiv1.CreateSignInDraftRequest{Settings: o.settings(ends("0000-01-01")), Secret: "x"}, connect.CodeInvalidArgument, "has to be like")
+
+	o.turnsOn(ends(in(100)))
+	on := call(t, admin.GetSignInSettings, &apiv1.GetSignInSettingsRequest{}).GetDirectories()
+	if len(on) != 1 || on[0].GetSettings().GetOidc().GetSecretEnds() != in(100) {
+		t.Fatalf("what's on is %v", on)
+	}
+	d := call(t, admin.EditDirectory, &apiv1.EditDirectoryRequest{DirectoryId: o.id}).GetDraft()
+	if got := d.GetSettings().GetOidc().GetSecretEnds(); got != in(100) {
+		t.Errorf("changes to it begin with %q", got)
+	}
+	last := in(100)
+	o.clock.advance(102 * 24 * time.Hour)
+	admin = o.as("acme-admin").signInSettings()
+	change := &apiv1.UpdateSignInDraftRequest{DraftId: d.GetDraftId(), Revision: d.GetRevision(), Settings: o.settings(ends(last))}
+	change.Settings.Name = "Another name"
+	d = call(t, admin.UpdateSignInDraft, change).GetDraft() // the secret stays, and so does its day
+	change.Revision, change.Secret = d.GetRevision(), ptr("the next secret")
+	refused(t, "a new secret with the old one's day", admin.UpdateSignInDraft, change, connect.CodeInvalidArgument, "say when the new one ends")
+	change.Settings.GetOidc().SecretEnds = ""
+	if d = call(t, admin.UpdateSignInDraft, change).GetDraft(); d.GetSettings().GetOidc().GetSecretEnds() != "" {
+		t.Errorf("after that, it's %v", d)
+	}
 }

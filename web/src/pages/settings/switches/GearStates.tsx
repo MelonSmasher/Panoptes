@@ -1,210 +1,191 @@
 import { useQuery } from "@tanstack/react-query";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { momentWords } from "../../../parts/dates";
-import { Form } from "../../../parts/Form";
 import { usePanels, type Action } from "../../../parts/Panels";
+import { useDone } from "../../../parts/Section";
 import { Mistake } from "../../../parts/useSubmit";
 import { capital, list } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
-import { gearQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { Gear, GearList, GearState, ManagementNetwork, Named } from "../data/types";
+import { partQuery, useChange, useSettingsApi } from "../data/source";
+import type { Gear, GearList, ManagementNetwork, Switch } from "../data/types";
+import { byDoing, doing, titleOf, type Doing } from "./networks";
 import { Places } from "./Places";
-import { byHand, calledGear, canChoose, DontFit, neverTried, Sentence, ShortLogins } from "./Press";
 import { AddSwitch, blank } from "./SwitchForm";
-import { v2cCandidates } from "./V2cPress";
-import "./managed.css";
 
-/** What somebody can do something about comes first, and what's done last. */
-const groups: { state: GearState | "excluded"; title: (n: number) => string; about?: string; alarm?: boolean; folded?: boolean }[] = [
-  { state: "refused", title: (n) => `${n} refused the login`, alarm: true },
-  { state: "unreachable", title: (n) => `${n} ${n === 1 ? "doesn't" : "don't"} answer`, alarm: true },
-  { state: "unclear", title: (n) => `${n} may be known already` },
-  { state: "trying", title: (n) => `${n} ${n === 1 ? "is" : "are"} being tried` },
-  { state: "waits", title: (n) => `${n} ${n === 1 ? "isn't" : "aren't"} read yet` }, // some wait for a person, and some for their turn: each says so
-  { state: "alone", title: (n) => `${n} can't be read now` },
-  { state: "excluded", title: (n) => `${n} excluded` },
-  { state: "known", title: (n) => `${n} known, and not read`, about: "Access points with a controller usually don't answer over SNMP." },
-  { state: "read", title: (n) => `${n} ${n === 1 ? "is" : "are"} read`, folded: true },
-  { state: "left", title: (n) => `${n} left out`, folded: true },
-  { state: "away", title: (n) => `${n} out of service`, folded: true },
-];
+const calledGear = (g: Gear) => g.name || g.addresses[0]!;
 
-/** Whether gear is read here at all. As long as that isn't known, nothing is promised. */
-export const useReadsGear = () => useQuery(partQuery(useSettingsApi(), "readsGear")).data === true;
+/** The server's words don't end with a period, and can have a name from the network in them. */
+export const Sentence = ({ text }: { text: string }) => text && <Untrusted text={`${capital(text)}.`} />;
 
-/** Besides once a day. It's only so where gear is read. */
-export const askedSooner = "Devices that are new or come back, and switches that haven't been read for an hour, are asked sooner: at most six more times a day by each eye.";
-
-/** What hasn't answered over SNMPv3 hasn't failed. If it could be read over SNMPv2c, it waits for somebody to say so. */
-function groupOf(g: Gear, v2c: Set<Gear>): GearState | "excluded" {
-  if (!neverTried(g) && g.state !== "alone") return g.state;
-  if (v2c.has(g)) return "waits";
-  // One that somebody could have read all the same is left alone because of an exclusion.
-  return g.state === "alone" && g.key !== "" ? "excluded" : "alone";
-}
-
-/** Of what's done, more than these are folded away. */
+/** Of what's fine, or was decided by somebody, more than these are folded away. */
 const mostShown = 6;
+const folds: Doing[] = ["known", "read", "excluded", "left", "away", "maybe"];
 
-/** The same for what waits, if some of it can only be read over SNMPv2c: that can be a hundred, and they're chosen elsewhere. */
-const mostWaiting = 12;
+/** What there is to say and to do about a device that has a record: how it's read, and what changes that. */
+export const Details = createContext<(one: Switch) => ReactNode>(() => null);
 
-interface Props {
-  network: ManagementNetwork;
-  /** Opens the list where they're chosen. */
-  choose(): void;
-  Heading?: "h3" | "h4";
-}
-
-/** How each device of a network does, and what helps. */
-export function GearStates({ network, choose, Heading = "h3" }: Props) {
-  const { data } = useQuery(gearQuery(useSettingsApi(), network.id));
-  if (!data) return null;
-  const v2c = new Set<Gear>(v2cCandidates(data));
-  const own = byHand(data).length;
+/** How each device of a network does, and what helps. What somebody can do something about comes first. */
+export function GearStates({ network, data, devices }: { network: ManagementNetwork; data: GearList; devices?: Map<string, Switch> }) {
   return (
     <div className="gear">
-      {/* On the page with everything, that's offered on top. */}
-      {own > 0 && Heading === "h3" && (
-        <section className="gear__paused" aria-label="Set up by hand">
-          <p>
-            <strong>{own === 1 ? "One is" : `${own} are`} set up by hand.</strong> Panoptes can look after {own === 1 ? "it" : "them"} like after the others here. Reading doesn't stop for it.
-          </p>
-          <button className="button" type="button" onClick={choose}>
-            Let Panoptes look after {own === 1 ? "it" : `these ${own}`}
-          </button>
-        </section>
-      )}
-      {!data.canRead && data.cannotRead && <p><Sentence text={data.cannotRead} /></p>}
+      {!data.canRead && data.cannotRead && !data.stopped && <p><Sentence text={data.cannotRead} /></p>}
       {data.seesLittle && <p><Sentence text={data.seesLittle} /></p>}
       {data.paused.map((paused) => (
         <Paused key={paused.login.id} network={network} data={data} paused={paused} />
       ))}
-      {data.all.length === 0 && (
-        <p>Panoptes doesn't know of a switch, router or access point there yet. It lists one as soon as it announces itself over LLDP, CDP or EDP, or looks like one. If you know one, <Link to="/settings/switches/add">add a single one</Link>.</p>
-      )}
-      {groups.map(({ state, title, about, alarm, folded }) => {
-        const some = data.all.filter((g) => groupOf(g, v2c) === state);
-        if (some.length === 0) return null;
-        const choice = (state === "waits" ? canChoose(data) : some.some((g) => v2c.has(g))) && (
-          <button className="word" type="button" onClick={choose}>
-            Choose which to read
-          </button>
-        );
-        const rows = (
-          <ul className="gear__list">
-            {some.map((g) => (
-              <StateRow key={g.addresses[0]} one={about ? { ...g, why: "", help: "" } : g} network={network} data={data} />
-            ))}
-          </ul>
-        );
-        if (some.length > (folded ? mostShown : state === "waits" && v2c.size > 0 ? mostWaiting : Infinity)) {
-          const all = (
-            <details key={state} className="more">
-              <summary>{title(some.length)}</summary>
-              {rows}
-            </details>
-          );
-          return choice ? <div key={state} className="gear__head">{all}{choice}</div> : all;
-        }
-        return (
-          <section key={state} aria-label={title(some.length)}>
-            <div className="gear__head">
-              <Heading className={alarm ? "gear__title entry__alarm" : "gear__title"}>{title(some.length)}</Heading>
-              {choice}
-            </div>
-            {about && <p className="gear__about">{about}</p>}
-            {about && some.length > mostShown ? (
-              <details className="more">
-                <summary>Show all {some.length.toLocaleString("en")}</summary>
-                {rows}
-              </details>
-            ) : (
-              rows
-            )}
-          </section>
-        );
-      })}
-      <DontFit n={data.more} />
+      {byDoing(data.all).map(({ what, gear }) => (
+        <Group key={what} title={titleOf(what, gear.length)} about={what === "known" ? "Access points with a controller usually don't answer over SNMP." : ""} folded={folds.includes(what) && gear.length > mostShown}>
+          {gear.map((g) => (
+            <Row key={g.addresses[0]} one={g} network={network} data={data} device={g.record && devices?.get(g.record.id)} />
+          ))}
+        </Group>
+      ))}
+      {data.more > 0 && <p>{data.more} more {data.more === 1 ? "doesn't" : "don't"} fit in this list. Add smaller networks to see {data.more === 1 ? "it" : "them"}.</p>}
     </div>
   );
 }
 
+function Group({ title, about, folded, children }: { title: string; about: string; folded: boolean; children: ReactNode }) {
+  const rows = <>{about && <p className="gear__about">{about}</p>}<ul className="gear__list">{children}</ul></>;
+  if (folded) {
+    return (
+      <details className="more">
+        <summary>{title}</summary>
+        {rows}
+      </details>
+    );
+  }
+  return (
+    <section aria-label={title}>
+      <h4 className="gear__title">{title}</h4>
+      {rows}
+    </section>
+  );
+}
+
 function Paused({ network, data, paused: { login, until, refusedBy } }: { network: ManagementNetwork; data: GearList; paused: GearList["paused"][number] }) {
-  const again = useChange((api, accepted: boolean) => api.readGear(network.id, data.revision, [], [login.id], accepted, []));
-  const { buttons, panel } = usePanels([sending("Try again", data.shortLogins.filter((l) => l.id === login.id), again)], login.name, null, "button");
+  const again = useChange((api) => api.readGear(network.id, data.revision, [], [login.id], true, []));
+  const enabled = useQuery(partQuery(useSettingsApi(), "readsGear")).data === true;
+  const { buttons, panel } = usePanels(enabled && data.canRead ? [{ name: "Use it again now", run: again }] : [], login.name, null, "button");
   return (
     <section className="gear__paused" aria-label="The login is paused">
       <p>
-        <strong className="entry__alarm">The login <Untrusted text={login.name} name /> is paused</strong> for new gear until {momentWords(until)}, because {refusedBy} devices refused it within an hour. What's read already goes on.
+        <strong className="entry__alarm">The login <Untrusted text={login.name} name /> is paused</strong> for new gear until {momentWords(until)}, because {refusedBy} devices refused it within an hour.
       </p>
-      <p>Compare its user and passphrases with what's on the devices. If they're right, let Panoptes try again now.</p>
+      <p>Compare it with what's on the devices.</p>
       {buttons}
       {panel}
     </section>
   );
 }
 
-/** A button that sends a login: right away, unless somebody has to know something about that login first. */
-function sending(name: string, short: Named[], send: (accepted: boolean) => Promise<unknown>): Action {
-  if (short.length === 0) return { name, run: () => send(false) };
-  return {
-    name,
-    panel: (close) => (
-      <Form
-        action={name}
-        busyAction="Telling the eye…"
-        onCancel={close}
-        submit={async () => {
-          await send(true);
-          close();
-        }}
-      >
-        <ShortLogins of={short} />
-      </Form>
-    ),
-  };
-}
+/** What has it read, where that doesn't happen by itself. */
+const again: Partial<Record<Doing, string>> = { known: "Try it again", waiting: "Read it", refused: "Try it again", silent: "Try it again", unclear: "Read it as a different device", maybe: "Read it", left: "Read it after all", excluded: "Read it all the same" };
 
-/** What pressing the button of each means. Without one, there's nothing to do here. */
-const again: Partial<Record<GearState, string>> = { refused: "Try again", unreachable: "Try again", unclear: "It's a different device: read it", left: "Read it", alone: "Read it all the same" };
-
-function StateRow({ one, network, data }: { one: Gear; network: ManagementNetwork; data: GearList }) {
-  const { key, name, kind, addresses, deviceId, record, state, why, help, looksLike, triedBy, triedAddress, triedAt, nextTry } = one;
+function Row({ one, network, data, device }: { one: Gear; network: ManagementNetwork; data: GearList; device?: Switch }) {
+  const { key, name, kind, addresses, deviceId, state, why, help, looksLike, triedBy, triedAddress, triedAt, nextTry, record } = one;
   const called = calledGear(one);
-  const read = useChange((api, accepted: boolean) => api.readGear(network.id, data.revision, [{ key, read: true }], [], accepted, []));
-  const problem = one.handOverProblem && `Panoptes can't look after it: ${one.handOverProblem}`;
-  // Where the network's logins aren't sent, there's nothing to tick or to try again.
-  const advice = data.canRead || one.record ? help : "";
+  const done = useDone();
+  const choose = useChange((api, read: boolean) => api.readGear(network.id, data.revision, [{ key, read }], [], true, []));
+  // Over SNMPv2c, what's chosen is the device with one MAC address, exactly as it was shown.
+  const enabled = useQuery(partQuery(useSettingsApi(), "readsGear")).data === true;
+  const [selected, setSelected] = useState("");
+  const details = useContext(Details);
+  // Approving a MAC address is what helps then, and it's in there.
+  const [open, setOpen] = useState(device?.macMismatch ?? false);
+  const login = selected || one.v2c?.logins[0]?.id || "";
+  const chooseV2c = useChange((api, on: boolean) => {
+    const { address, mac, routed, eye, logins } = one.v2c!;
+    if (on && !logins.some((l) => l.id === login)) throw new Mistake("This login is no longer available. Choose another one.");
+    const it = [{ address, mac, routed, eyeId: eye?.id ?? "" }];
+    return api.readGearOverV2c(network.id, data.revision, login, on ? it : [], on ? [] : it);
+  });
+  const stop = useChange((api, id: string) => api.takeOutOfService(id));
+  const what = doing(one);
   const actions: Action[] = [];
-  if (state === "waits" && !data.canRead && !record && !one.v2c) actions.push({ name: "Add", panel: (close) => <AddFound one={one} network={network} close={close} /> });
-  const word = again[state];
-  if (word && data.canRead && key !== "") {
-    actions.push(
-      sending(word, data.shortLogins, async (accepted) => {
-        const { changed } = await read(accepted);
-        if (changed.length > 0) throw new Mistake("It isn't as it was in the list any more, so it isn't read. Look at it again.");
-      }),
-    );
+  // One with a record was read before.
+  const word = what === "waiting" && record ? "Read it again" : again[what];
+  const overV2c = enabled && one.v2c !== undefined && one.v2c.cannot === "";
+  const isChanged = new Mistake("It isn't as it was in the list any more. Look at it again.");
+  if (word && enabled && data.canRead && key !== "" && !(record && overV2c)) {
+    actions.push({
+      name: word,
+      run: async () => {
+        if ((await choose(true)).changed.length > 0) throw isChanged;
+      },
+    });
+  } else if (word && overV2c) {
+    actions.push({
+      name: word,
+      run: async () => {
+        const [no] = (await chooseV2c(true)).notRead;
+        if (no) throw new Mistake(`${capital(no.why)}.`);
+      },
+    });
   }
-  const { buttons, panel } = usePanels(actions, called);
+  const reads = enabled && (data.canRead || network.settings.sendsV2c === true);
+  if (!record && (state === "waits" || state === "unreachable") && !reads && (!enabled || !one.v2c)) actions.push({ name: "Add", panel: (close) => <AddFound one={one} network={network} close={close} /> });
+  if (what !== "left" && what !== "away" && what !== "excluded") {
+    if (record && state !== "unclear") {
+      actions.push({
+        name: "Leave out",
+        run: async () => {
+          await stop(record.id);
+          done(`${called} is left out.`, { name: "See what's out of service", to: "/settings/switches/out-of-service" });
+        },
+      });
+    } else if (enabled && ((key !== "" && data.canRead) || one.v2c)) {
+      actions.push({
+        name: "Leave out",
+        run: async () => {
+          if (key !== "" && data.canRead) {
+            if ((await choose(false)).changed.length > 0) throw isChanged;
+          } else if ((await chooseV2c(false)).notRead.length > 0) throw isChanged;
+          done(`${called} is left out.`);
+        },
+      });
+    }
+  }
+  const { buttons, panel } = usePanels(actions, called, null, "word");
   const heading = <Untrusted text={called} name={name !== ""} />;
+  // Where nothing can be read, there's nothing to choose either.
+  const advice = reads || record || overV2c ? help : "";
   return (
     <li className="gear__one">
       <span className="gear__name">{deviceId ? <Link to={`/device/${encodeURIComponent(deviceId)}`}>{heading}</Link> : heading}</span>
       <span className="gear__kind">{capital(kind)}</span>
       <span className="gear__at mono">{visible(list(name ? addresses : addresses.slice(1)))}</span>
-      {buttons}
-      {state === "away" && (
-        <Link className="gear__do" to="/settings/switches/out-of-service">
-          Look at it<span className="visually-hidden">: {visible(called)}</span>
-        </Link>
+      <span className="gear__do">
+        {word && overV2c && one.v2c && (record || !data.canRead || !key) && one.v2c.logins.length > 1 && (
+          <select aria-label={`Login for ${visible(called)}`} value={login} onChange={(e) => setSelected(e.target.value)}>
+            {one.v2c.logins.map((l) => <option key={l.id} value={l.id}>{visible(l.name)}</option>)}
+          </select>
+        )}
+        {device && (
+          <button className="word" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Details <span className="visually-hidden">{visible(called)}</span>
+          </button>
+        )}
+        {buttons}
+        {state === "away" && (
+          <Link to="/settings/switches/out-of-service">
+            See what's out of service<span className="visually-hidden">: {visible(called)}</span>
+          </Link>
+        )}
+      </span>
+      {enabled && !data.canRead && one.v2c?.cannot && !one.readingProblem && one.v2c.cannot !== why && (
+        <p className="gear__why"><Sentence text={one.v2c.cannot} /> <Sentence text={one.v2c.help} /></p>
       )}
-      {(why || advice || problem) && (
+      {one.readingProblem && <p className="gear__why"><Untrusted text={one.readingProblem} /></p>}
+      {word && overV2c && (record || !data.canRead || !key) && (one.v2c?.routed || one.v2c?.forAddress) && (
+        <p className="gear__why">Nobody can check the MAC address, so whoever has this address gets the community string.</p>
+      )}
+      {what !== "known" && (why || advice) && (
         <p className="gear__why">
-          <Sentence text={why} /> {advice && <Places text={`${capital(advice)}.`} />} <Sentence text={problem} />
+          <Sentence text={why} /> {advice && <Places text={`${capital(advice)}.`} />}
         </p>
       )}
       {looksLike && one.bothAnswer && (
@@ -215,16 +196,17 @@ function StateRow({ one, network, data }: { one: Gear; network: ManagementNetwor
       )}
       {looksLike && !one.bothAnswer && (
         <p className="gear__why">
-          It may be <Link to={`/device/${encodeURIComponent(looksLike.id)}`}><Untrusted text={looksLike.name} name /></Link>. Nothing was joined. If you read it as a different device and it was the same after all, you can still say so later.
+          It may be <Link to={`/device/${encodeURIComponent(looksLike.id)}`}><Untrusted text={looksLike.name} name /></Link>.
         </p>
       )}
       {triedAt && state !== "read" && (
         <p className="gear__why quiet">
-          {triedBy ? <Untrusted text={triedBy.name} name /> : "An eye"} tried {triedAddress ? <span className="mono">{visible(triedAddress)}</span> : "it"} <Ago date={triedAt} />
-          {nextTry ? <>, and tries again <Ago date={nextTry} /></> : state === "trying" ? "" : ", and doesn't try again by itself"}.
+          {triedBy ? <Untrusted text={triedBy.name} name /> : "An eye"} asked {triedAddress ? <span className="mono">{visible(triedAddress)}</span> : "it"} <Ago date={triedAt} />
+          {nextTry ? <>, and asks again <Ago date={nextTry} /></> : what === "refused" ? ", and asks again once the login is changed" : one.gaveUp ? ", and doesn't ask again by itself" : ""}.
         </p>
       )}
       {panel}
+      {device && open && <div className="gear__details">{details(device)}</div>}
     </li>
   );
 }

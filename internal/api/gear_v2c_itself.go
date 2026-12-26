@@ -50,7 +50,7 @@ const (
 func (n *gearNetwork) wantsV2C(f *find) bool {
 	offer := f.GetV2C()
 	// Whoever announces that it's a switch can be a computer. That's known once it has been worked out what it is.
-	if f.Record != nil || offer == nil || offer.GetCannot() != "" || f.other || f.single || !f.classified || n.choice(f).wanted == "leave" || len(f.deleted) > 0 {
+	if f.Record != nil || offer == nil || offer.GetCannot() != "" || len(offer.GetLogins()) == 0 || !n.allows(offer.GetEye().GetId(), offer.GetLogins()[0].GetId()) || f.other || f.single || !f.classified || n.choice(f).wanted == "leave" || len(f.deleted) > 0 {
 		return false
 	}
 	if (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
@@ -110,13 +110,24 @@ func (n *gearNetwork) silentUntil(f *find, login string) (next time.Time) {
 	return next
 }
 
+// silentTwice says that something hasn't answered the community string of its network twice.
+func (n *gearNetwork) silentTwice(f *find) bool {
+	silent := 0
+	for _, t := range n.triesOf(f) {
+		if t.state == "silent" && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.v2c && l.id == t.login && l.entered.Equal(t.entered) }) {
+			silent++
+		}
+	}
+	return silent >= 2
+}
+
 // sendV2C settles what the first looks have come to, and takes others.
 func (t *tender) sendV2C(ctx context.Context) error {
 	free, err := t.settleV2C(ctx)
 	if err != nil {
 		return err
 	}
-	rows, _ := t.tx.Query(ctx, `SELECT management_network_id FROM management_networks WHERE org_id = $1 AND v2c_sent_by_itself_since IS NOT NULL ORDER BY 1`, t.org)
+	rows, _ := t.tx.Query(ctx, `SELECT management_network_id FROM management_networks WHERE org_id = $1 AND left_alone_at IS NULL AND v2c_sent_by_itself_since IS NOT NULL ORDER BY 1`, t.org)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return fmt.Errorf("looking for networks whose community string is sent by itself: %w", err)
@@ -151,7 +162,7 @@ func (t *tender) sendV2CIn(ctx context.Context, id string, most int) (took int, 
 		return 0, err
 	}
 	list = slices.DeleteFunc(list, func(f *find) bool { return !n.wantsV2C(f) })
-	if wait, err := t.wrongString(ctx, n, list); err != nil || wait {
+	if until, err := t.wrongString(ctx, n, list); err != nil || !until.IsZero() {
 		return 0, err
 	}
 	if list, err = t.notForUs(ctx, n, list); err != nil || len(list) == 0 {
@@ -196,20 +207,48 @@ func (t *tender) sendV2CIn(ctx context.Context, id string, most int) (took int, 
 	return took, nil
 }
 
-// wrongString reports whether to wait because nothing in a network answers its community string: if the first ten don't, it's probably
+// wrongString says until when to wait because nothing in a network answers its community string, or zero: if the first ten don't, it's probably
 // the wrong one, and it goes on slowly. Once somebody has entered another one, that's over.
-func (t *tender) wrongString(ctx context.Context, n *gearNetwork, list []*find) (wait bool, err error) {
+func (t *tender) wrongString(ctx context.Context, n *gearNetwork, list []*find) (until time.Time, err error) {
 	if len(list) == 0 {
-		return false, nil
+		return until, nil
 	}
-	if err := t.tx.QueryRow(ctx, `SELECT count(DISTINCT x.ip) >= $4 AND max(x.ended_at) > $5 AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) JOIN infrastructure_state a USING (org_id, infrastructure_device_id)
+	var last *time.Time
+	if err := t.tx.QueryRow(ctx, `SELECT CASE WHEN count(DISTINCT x.ip) >= $4 AND max(x.ended_at) > $5 AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) JOIN infrastructure_state a USING (org_id, infrastructure_device_id)
 				JOIN snmp_logins l ON l.org_id = s.org_id AND l.login_id = s.login_id
-				WHERE s.org_id = $1 AND s.login_id = $3 AND d.address_space_id = $6 AND d.address <<= $7::cidr AND a.answered_at > l.entered_at)
+				WHERE s.org_id = $1 AND s.login_id = $3 AND d.address_space_id = $6 AND d.address <<= $7::cidr AND a.answered_at > l.entered_at) THEN max(x.ended_at) END
 		FROM gear_tries x JOIN snmp_logins l ON l.org_id = x.org_id AND l.login_id = x.login_id AND l.entered_at = x.login_entered_at
-		WHERE x.org_id = $1 AND x.management_network_id = $2 AND x.login_id = $3 AND x.state = 'silent'`, t.org, n.GetManagementNetworkId(), list[0].GetV2C().GetLogins()[0].GetId(), nobodyAnswers, t.at.Add(-nobodyPause), n.space, n.cidr).Scan(&wait); err != nil {
-		return false, fmt.Errorf("looking whether anything answers a community string: %w", err)
+		WHERE x.org_id = $1 AND x.management_network_id = $2 AND x.login_id = $3 AND x.state = 'silent'`, t.org, n.GetManagementNetworkId(), list[0].GetV2C().GetLogins()[0].GetId(), nobodyAnswers, t.at.Add(-nobodyPause), n.space, n.cidr).Scan(&last); err != nil {
+		return until, fmt.Errorf("looking whether anything answers a community string: %w", err)
 	}
-	return wait, nil
+	if last != nil {
+		until = last.Add(nobodyPause)
+	}
+	return until, nil
+}
+
+const visitorGear = `EXISTS (SELECT 1 FROM visitor_networks v WHERE v.org_id = $1 AND v.address_space_id = $2 AND v.cidr >>= u.ip::inet AND v.removed_at IS NULL)
+		OR EXISTS (SELECT 1 FROM devices d WHERE d.org_id = $1 AND d.device_id = u.device AND is_visitor(d.org_id, d.device_id))`
+
+func (t *tender) withoutVisitors(ctx context.Context, n *gearNetwork, list []*find) ([]*find, error) {
+	var ips, devices []string
+	for _, f := range list {
+		// What's unclear isn't due, and settle can have it asked again.
+		if f.login == "" && f.GetState() != apiv1.GearState_GEAR_STATE_UNCLEAR || f.pressed {
+			continue
+		}
+		ips = append(ips, f.target.ip.String())
+		devices = append(devices, f.GetDevice().GetId())
+	}
+	if len(ips) == 0 {
+		return list, nil
+	}
+	rows, _ := t.tx.Query(ctx, `SELECT u.ip FROM unnest($3::text[], $4::text[]) u (ip,device) WHERE `+visitorGear, t.org, n.space, ips, devices)
+	visitors, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("checking for visitors before a first read: %w", err)
+	}
+	return slices.DeleteFunc(list, func(f *find) bool { return !f.pressed && slices.Contains(visitors, f.target.ip.String()) }), nil
 }
 
 // notForUs leaves out what's in a network for visitors, or is a visitor's. And whatever is one with a device that somebody has taken out
@@ -221,9 +260,8 @@ func (t *tender) notForUs(ctx context.Context, n *gearNetwork, list []*find) ([]
 	for i, f := range list {
 		at[i], devices[i], macs[i] = f.GetV2C().GetIpAddress(), f.GetDevice().GetId(), f.GetV2C().GetMac()
 	}
-	rows, _ := t.tx.Query(ctx, `SELECT u.ip FROM unnest($3::text[], $4::text[], $5::text[]) u (ip, device, mac) WHERE EXISTS (SELECT 1 FROM visitor_networks v WHERE v.org_id = $1 AND v.address_space_id = $2 AND v.cidr >>= u.ip::inet AND v.removed_at IS NULL)
-		OR EXISTS (SELECT 1 FROM devices d WHERE d.org_id = $1 AND d.device_id = u.device AND is_visitor(d.org_id, d.device_id))
-		OR EXISTS (SELECT 1 FROM infrastructure_devices x WHERE x.org_id = $1 AND x.poller_eye_id IS NULL AND x.displaced_at IS NULL AND x.same_as IS NULL AND (x.device_id = u.device
+	rows, _ := t.tx.Query(ctx, `SELECT u.ip FROM unnest($3::text[], $4::text[], $5::text[]) u (ip, device, mac) WHERE `+visitorGear+`
+        OR EXISTS (SELECT 1 FROM infrastructure_devices x WHERE x.org_id = $1 AND x.poller_eye_id IS NULL AND x.displaced_at IS NULL AND x.same_as IS NULL AND (x.device_id = u.device
 			OR EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = x.infrastructure_device_id AND a.address_space_id = $2 AND a.ip = u.ip::inet)
 			OR EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = x.infrastructure_device_id AND nullif(u.mac, '')::macaddr = ANY (h.port_macs))))
 		OR EXISTS (SELECT 1 FROM infrastructure_devices x JOIN infrastructure_snmp xs USING (org_id, infrastructure_device_id) WHERE x.org_id = $1 AND x.poller_eye_id IS NOT NULL
@@ -434,7 +472,7 @@ func (s infrastructureService) soonWords(ctx context.Context, tx pgx.Tx, orgID s
 		}
 	}
 	t := &tender{infrastructureService: s, tx: tx, org: orgID, at: s.now()}
-	slower, err := t.wrongString(ctx, n, soon)
+	until, err := t.wrongString(ctx, n, soon)
 	if err != nil {
 		return err
 	}
@@ -442,8 +480,10 @@ func (s infrastructureService) soonWords(ctx context.Context, tx pgx.Tx, orgID s
 		return err
 	}
 	for _, f := range soon {
+		f.Scheduled = until.IsZero()
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_WAITS, "it's read by itself over SNMPv2c, and its turn is soon", "wait a few minutes. Only some are asked at a time"
-		if slower {
+		if !f.GetScheduled() {
+			f.NextTryAt = timestamp(&until)
 			f.Why, f.Help = "nothing in this network has answered the community string yet, so the others are only asked after an hour", "check the community string of the network's login"
 		}
 	}

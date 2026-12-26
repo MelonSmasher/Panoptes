@@ -22,6 +22,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/natsauth"
 	"github.com/melonsmasher/panoptes/internal/natsauth/permissions"
+	"github.com/melonsmasher/panoptes/internal/roles/startup"
 )
 
 // Config is how the role is set up.
@@ -132,9 +133,10 @@ func (k *Keeper) Options() ([]nats.Option, error) {
 		return nil, err
 	}
 	log := k.cfg.Log
-	// Why the last attempt to connect failed. It's only logged once in a row.
+	// Why the last attempt to connect failed, and how loud that was. It's only logged once in a row.
 	var last atomic.Value
 	last.Store("")
+	phase := startup.Begin()
 	connected := func(nc *nats.Conn) {
 		last.Store("")
 		k.reconnected.Store(true)
@@ -146,8 +148,12 @@ func (k *Keeper) Options() ([]nats.Option, error) {
 		nats.ConnectHandler(connected),
 		nats.ReconnectHandler(connected),
 		nats.ReconnectErrHandler(func(_ *nats.Conn, err error) {
-			if err != nil && last.Swap(err.Error()) != err.Error() {
-				log.Warn("can't connect to the system account, so nobody looks for floods, and the NATS server doesn't hear of revoked keys; still trying", "error", err)
+			if err == nil {
+				return
+			}
+			level := phase.Level()
+			if text := level.String() + err.Error(); last.Swap(text) != text {
+				log.Log(context.Background(), level, "can't connect to the system account, so nobody looks for floods, and the NATS server doesn't hear of revoked keys; still trying", "error", err)
 			}
 		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
@@ -184,17 +190,18 @@ func (k *Keeper) Run(ctx context.Context, system *nats.Conn) error {
 		}
 		watch.Go(func() { newGuard(cfg, system).run(ctx) })
 	}
-	last := ""
+	last, phase := "", startup.Begin()
 	for {
 		err := k.update(ctx, system)
+		level := phase.Level()
 		switch {
 		case ctx.Err() != nil:
 			return nil //nolint:nilerr // told to stop
 		case err == nil:
 			last = ""
-		case err.Error() != last:
-			last = err.Error()
-			k.cfg.Log.WarnContext(ctx, "the NATS server may not know the latest revocations; still trying", "error", err)
+		case level.String()+err.Error() != last:
+			last = level.String() + err.Error()
+			k.cfg.Log.Log(ctx, level, "the NATS server may not know the latest revocations; still trying", "error", err)
 		}
 		select {
 		case <-ctx.Done():

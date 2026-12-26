@@ -168,8 +168,8 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
         value={kind}
         onChange={(next) => setKind(next as "attached" | "routed")}
         options={[
-          { value: "attached", label: "Its host is on that network", hint: "Finds everything there, even what doesn't answer pings" },
-          { value: "routed", label: "Through a router", hint: "Finds what answers pings or connections. IPv4 only" },
+          { value: "attached", label: "Its host is on that network" },
+          { value: "routed", label: "Through a router" },
         ]}
       />
       {kind === "attached" ? <InterfaceField eyeId={eye} value={attached.interface} /> : <AnchorField value={routed.anchor} />}
@@ -177,7 +177,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
         label="Port-scan the devices here"
         name="portScan"
         defaultChecked={settings?.portScan ?? portScan}
-        hint="A worker connects to their ports, which can stop some old controllers."
+        hint="This can stop some old controllers."
       />
       <details className="more ranges__more">
         <summary>How often, and what else</summary>
@@ -226,7 +226,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
               min={0}
               max={10_000}
               defaultValue={rest.packetsPerSecond || ""}
-              hint="At most. Empty leaves it to the eye."
+              hint="Empty leaves it to the eye."
             />
           </div>
         </div>
@@ -282,12 +282,10 @@ function InterfaceField({ eyeId, value }: { eyeId: string; value: string }) {
         maxLength={15}
         list={id}
         hint={
-          known.length > 0 ? (
+          known.length > 0 && (
             <>
               This host has <Untrusted text={list(known)} />.
             </>
-          ) : (
-            "As the host calls it, such as eth0.30 or vlan10."
           )
         }
         required
@@ -365,7 +363,6 @@ function RoutedFields({ reach }: { reach: Routed }) {
         label="Ports to try"
         name="ports"
         defaultValue={reach.tcpPorts.join(", ")}
-        hint="On addresses that don't answer pings."
       />
     </div>
   );

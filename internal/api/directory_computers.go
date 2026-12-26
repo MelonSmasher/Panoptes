@@ -17,6 +17,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/api/directory"
+	"github.com/melonsmasher/panoptes/internal/classify/devices"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -593,6 +594,9 @@ func (s directoryComputersService) DeleteDirectoryComputerSource(ctx context.Con
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM directory_computer_sources WHERE org_id = $1 AND source_id = $2`, who.orgID, id); err != nil {
 			return fmt.Errorf("deleting directory computer source: %w", err)
+		}
+		if err := forgetPlaces(ctx, tx, who.orgID); err != nil {
+			return err
 		}
 		return s.record(ctx, tx, logged{"directory_computers.deleted", id, was.name,
 			compare(computerSourceFacts(was.name, was.reuseLogin, was.signInID, was.cfg), nil)})
@@ -1465,24 +1469,84 @@ func (s *Server) missComputers(ctx context.Context, tx pgx.Tx, r *computerSource
 	return heldDrop{}, nil
 }
 
-// onlyOnce leaves out a computer c that another directory of the list has too, and knows better. That's one that's read and works, then
-// one where it's still there, then the one that was read later. So it's there once if it moves from one base to another, or if two of them
-// overlap, and a directory that nobody reads any more doesn't keep it alive.
-const onlyOnce = `NOT EXISTS (SELECT 1 FROM directory_computers o
-	JOIN directory_computer_sources os ON os.org_id = o.org_id AND os.source_id = o.source_id JOIN directory_computer_sources cs ON cs.org_id = c.org_id AND cs.source_id = c.source_id
-	WHERE o.org_id = c.org_id AND o.object_id = c.object_id AND o.source_id <> c.source_id
-		AND (os.enabled AND os.failing_since IS NULL, o.gone_at IS NULL, o.last_read_at, o.source_id) > (cs.enabled AND cs.failing_since IS NULL, c.gone_at IS NULL, c.last_read_at, c.source_id))`
-
 // itsDevice is the device of a computer c: the one from which it has signed in to the network last, with its own account, at whichever
 // server. A wrong one is worse than none, and so is an older one. So there's none if nobody can tell about the last one: another computer was there
 // since it first came, as at a dock, or within two weeks, or the MAC address isn't one device's, or it was at two of them at once. $8 is now.
-const itsDevice = `coalesce((SELECT CASE WHEN count(y.device) = count(*) AND count(DISTINCT y.device) = 1 THEN min(y.device) END FROM (SELECT (SELECT min(m.device_id) FROM device_macs m WHERE m.org_id = c.org_id AND m.mac = x.mac
-		HAVING count(DISTINCT m.device_id) = 1 AND bool_and(NOT is_visitor(m.org_id, m.device_id)
-			AND EXISTS (SELECT 1 FROM devices v WHERE v.org_id = m.org_id AND v.device_id = m.device_id AND v.status NOT IN ('retired', 'merged')))
+const itsDevice = `coalesce((SELECT ` + devices.TheOne + ` FROM (SELECT (` + devices.TheDeviceAt + `
 		AND NOT EXISTS (SELECT 1 FROM signin_seen o WHERE o.org_id = c.org_id AND o.mac = x.mac AND o.kind = 'computer' AND o.identity_key <> c.object_sid
 			AND (o.last_at >= x.first_at OR o.last_at > $8::timestamptz - interval '14 days'))) AS device
 	FROM (SELECT s.mac, min(s.first_at) AS first_at, max(s.last_at) AS last_at, max(max(s.last_at)) OVER () AS newest FROM signin_seen s WHERE s.org_id = c.org_id AND s.kind = 'computer' AND s.identity_key = c.object_sid AND c.object_sid <> ''
 		GROUP BY s.mac) x WHERE x.last_at = x.newest) y), '')`
+
+// computerColumns are what scanDirectoryComputer reads, with where they come from. $8 is now.
+const computerColumns = `c.source_id, s.name, c.object_id, c.dns_host_name, c.cn, c.account_name,
+			c.os, c.os_version, c.release, c.is_windows,
+			c.last_logon_at, c.pwd_last_set_at, c.os_changed_at, c.created_there_at,
+			c.disabled, c.first_read_at, c.last_read_at, c.gone_at, ` + itsDevice + `, ` + devices.ProbablyItsDevice + `,
+			coalesce(host(c.dns_ips[1]), ''), ` + deviceThere + `
+		FROM directory_computers c
+		JOIN directory_computer_sources s USING (org_id, source_id)`
+
+func scanDirectoryComputer(row pgx.CollectableRow) (*apiv1.DirectoryComputer, error) {
+	c := &apiv1.DirectoryComputer{}
+	var logon, pwdSet, osChanged, created, firstRead, lastRead, gone *time.Time
+	var probably string
+	var disabled *bool
+	if err := row.Scan(
+		&c.SourceId, &c.SourceName, &c.ObjectId, &c.DnsHostName, &c.Cn, &c.AccountName,
+		&c.Os, &c.OsVersion, &c.Release, &c.IsWindows,
+		&logon, &pwdSet, &osChanged, &created,
+		&disabled, &firstRead, &lastRead, &gone, &c.DeviceId, &probably, &c.DnsIp, &c.DnsDeviceId,
+	); err != nil {
+		return nil, err
+	}
+	c.Disabled, c.StateUnknown = disabled != nil && *disabled, disabled == nil
+	c.LastLogonAt = timestamp(logon)
+	c.PwdLastSetAt = timestamp(pwdSet)
+	c.OsChangedAt = timestamp(osChanged)
+	c.CreatedThereAt = timestamp(created)
+	c.FirstReadAt = timestamp(firstRead)
+	c.LastReadAt = timestamp(lastRead)
+	c.GoneAt = timestamp(gone)
+	if c.DeviceId == "" && probably != "" {
+		c.DeviceId, c.DeviceProbably = probably, true
+	}
+	if c.DeviceId != "" || gone != nil || c.Disabled {
+		c.DnsIp, c.DnsDeviceId = "", ""
+	}
+	return c, nil
+}
+
+// GetComputerOfDevice implements the service. What the directory says about the system stays here, unless the device has said the full name and
+// the same build itself: see inDirectory in package devices. So a name that somebody has made up can't give a device a version, a tag or a date
+// until when it's supported.
+func (s directoryComputersService) GetComputerOfDevice(ctx context.Context, req *connect.Request[apiv1.GetComputerOfDeviceRequest]) (*connect.Response[apiv1.GetComputerOfDeviceResponse], error) {
+	orgID := caller(ctx).orgID
+	id, err := resolve(ctx, s.pool, orgID, req.Msg.GetDeviceId())
+	if err != nil {
+		return nil, err
+	}
+	// First those that have ever been at one of its MAC addresses. Then the same rules as in the list say whether that's still so.
+	rows, _ := s.pool.Query(ctx, `SELECT `+strings.ReplaceAll(computerColumns, "$8", "$3")+`
+		WHERE c.org_id = $1 AND c.gone_at IS NULL AND `+devices.OnlyOnce+` AND (
+			c.object_sid <> '' AND c.object_sid IN (SELECT x.identity_key FROM signin_seen x JOIN device_macs m ON m.org_id = x.org_id AND m.mac = x.mac
+				WHERE x.org_id = $1 AND x.kind = 'computer' AND m.device_id = $2)
+			OR c.object_id IN (SELECT x.object_id FROM directory_computer_places x JOIN device_macs m ON m.org_id = x.org_id AND m.mac = x.mac
+				WHERE x.org_id = $1 AND x.ended_at IS NULL AND m.device_id = $2))
+		ORDER BY c.object_id`, orgID, id, s.now())
+	all, err := pgx.CollectRows(rows, scanDirectoryComputer)
+	if err != nil {
+		return nil, fmt.Errorf("looking up a device's computer in a directory: %w", err)
+	}
+	resp := &apiv1.GetComputerOfDeviceResponse{}
+	for _, c := range all {
+		// One that has signed in knows better than a name.
+		if c.GetDeviceId() == id && (resp.Computer == nil || resp.Computer.GetDeviceProbably() && !c.GetDeviceProbably()) {
+			resp.Computer = c
+		}
+	}
+	return connect.NewResponse(resp), nil
+}
 
 // ListDirectoryComputers implements the service.
 func (s directoryComputersService) ListDirectoryComputers(ctx context.Context, req *connect.Request[apiv1.ListDirectoryComputersRequest]) (*connect.Response[apiv1.ListDirectoryComputersResponse], error) {
@@ -1532,13 +1596,15 @@ func (s directoryComputersService) ListDirectoryComputers(ctx context.Context, r
 				($4 = '' OR ($4 = 'active' AND c.gone_at IS NULL AND NOT c.disabled)
 					OR ($4 = 'disabled' AND c.gone_at IS NULL AND c.disabled)
 					OR ($4 = 'gone' AND c.gone_at IS NOT NULL))
-				AND ($5 = '' OR ($5 = 'windows' AND c.is_windows) OR ($5 = 'other' AND NOT c.is_windows)))
+				AND ($5 = '' OR ($5 = 'windows' AND c.is_windows) OR ($5 = 'other' AND NOT c.is_windows))),
+			-- A few that nobody has switched on for a while say nothing.
+			count(c.dns_asked_at) >= 10 AND count(*) FILTER (WHERE c.dns_ips <> '{}') = 0
 		FROM directory_computers c
 		WHERE c.org_id = $1
-			AND ($2 <> '' AND c.source_id = $2 OR $2 = '' AND `+onlyOnce+`)
+			AND ($2 <> '' AND c.source_id = $2 OR $2 = '' AND `+devices.OnlyOnce+`)
 			AND ($3 = '' OR c.dns_host_name ILIKE $3 ESCAPE '\' OR c.cn ILIKE $3 ESCAPE '\' OR c.account_name ILIKE $3 ESCAPE '\' OR c.os ILIKE $3 ESCAPE '\' OR c.os_version ILIKE $3 ESCAPE '\' OR c.release ILIKE $3 ESCAPE '\')`,
 		orgID, sourceID, pat, state, system).Scan(
-		&enabledTotal, &disabledTotal, &goneTotal, &winTotal, &otherTotal, &total); err != nil {
+		&enabledTotal, &disabledTotal, &goneTotal, &winTotal, &otherTotal, &total, &resp.DnsKnowsNone); err != nil {
 		return nil, fmt.Errorf("counting directory computers: %w", err)
 	}
 	resp.EnabledTotal = uint32(enabledTotal)   //nolint:gosec // count
@@ -1548,15 +1614,9 @@ func (s directoryComputersService) ListDirectoryComputers(ctx context.Context, r
 	resp.OtherTotal = uint32(otherTotal)       //nolint:gosec // count
 	resp.Total = uint32(total)                 //nolint:gosec // count
 
-	rows, _ := s.pool.Query(ctx, `
-		SELECT c.source_id, s.name, c.object_id, c.dns_host_name, c.cn, c.account_name,
-			c.os, c.os_version, c.release, c.is_windows,
-			c.last_logon_at, c.pwd_last_set_at, c.os_changed_at, c.created_there_at,
-			c.disabled, c.first_read_at, c.last_read_at, c.gone_at, `+itsDevice+`
-		FROM directory_computers c
-		JOIN directory_computer_sources s USING (org_id, source_id)
+	rows, _ := s.pool.Query(ctx, `SELECT `+computerColumns+`
 		WHERE c.org_id = $1
-			AND ($2 <> '' AND c.source_id = $2 OR $2 = '' AND `+onlyOnce+`)
+			AND ($2 <> '' AND c.source_id = $2 OR $2 = '' AND `+devices.OnlyOnce+`)
 			AND ($3 = '' OR c.dns_host_name ILIKE $3 ESCAPE '\' OR c.cn ILIKE $3 ESCAPE '\' OR c.account_name ILIKE $3 ESCAPE '\' OR c.os ILIKE $3 ESCAPE '\' OR c.os_version ILIKE $3 ESCAPE '\' OR c.release ILIKE $3 ESCAPE '\')
 			AND ($4 = '' OR ($4 = 'active' AND c.gone_at IS NULL AND NOT c.disabled)
 				OR ($4 = 'disabled' AND c.gone_at IS NULL AND c.disabled)
@@ -1564,28 +1624,7 @@ func (s directoryComputersService) ListDirectoryComputers(ctx context.Context, r
 			AND ($5 = '' OR ($5 = 'windows' AND c.is_windows) OR ($5 = 'other' AND NOT c.is_windows))
 		ORDER BY c.gone_at NULLS FIRST, c.disabled, lower(coalesce(nullif(c.dns_host_name, ''), nullif(c.cn, ''), c.account_name)), c.object_id
 		LIMIT $6 OFFSET $7`, orgID, sourceID, pat, state, system, pageSize, offset, s.now())
-	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.DirectoryComputer, error) {
-		c := &apiv1.DirectoryComputer{}
-		var logon, pwdSet, osChanged, created, firstRead, lastRead, gone *time.Time
-		var disabled *bool
-		if err := row.Scan(
-			&c.SourceId, &c.SourceName, &c.ObjectId, &c.DnsHostName, &c.Cn, &c.AccountName,
-			&c.Os, &c.OsVersion, &c.Release, &c.IsWindows,
-			&logon, &pwdSet, &osChanged, &created,
-			&disabled, &firstRead, &lastRead, &gone, &c.DeviceId,
-		); err != nil {
-			return nil, err
-		}
-		c.Disabled, c.StateUnknown = disabled != nil && *disabled, disabled == nil
-		c.LastLogonAt = timestamp(logon)
-		c.PwdLastSetAt = timestamp(pwdSet)
-		c.OsChangedAt = timestamp(osChanged)
-		c.CreatedThereAt = timestamp(created)
-		c.FirstReadAt = timestamp(firstRead)
-		c.LastReadAt = timestamp(lastRead)
-		c.GoneAt = timestamp(gone)
-		return c, nil
-	})
+	list, err := pgx.CollectRows(rows, scanDirectoryComputer)
 	if err != nil {
 		return nil, fmt.Errorf("listing directory computers: %w", err)
 	}

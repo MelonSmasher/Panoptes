@@ -371,6 +371,11 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 			if why, err = addQuestions(ctx, tx, job, now); err != nil {
 				return false, err
 			}
+			if why.why == "" {
+				if err := addNames(ctx, tx, job, now); err != nil {
+					return false, err
+				}
+			}
 			if _, err := tx.Exec(ctx, `UPDATE enrichment_schedule SET withheld = $4, withheld_ip = $5 WHERE org_id = $1 AND device_id = $2 AND address_space_id = $3 AND (withheld, withheld_ip) IS DISTINCT FROM ($4::text, $5::inet)`,
 				org, d.device, d.space, orNull(why.why), orNull(why.ip)); err != nil {
 				return false, fmt.Errorf("noting why a device isn't asked: %w", err)
@@ -623,6 +628,11 @@ func (r *Results) forgetScheduling(ctx context.Context, now time.Time) error {
 
 // clean ends what isn't true any more without anybody having said so.
 func (r *Results) clean(ctx context.Context) error {
+	if err := r.afterAWrongClock(ctx); ctx.Err() != nil {
+		return err
+	} else if err != nil { // the rest goes on beside wrong times, as it did until now
+		r.log.ErrorContext(ctx, "couldn't put right what a wrong clock has written; trying again", "error", err)
+	}
 	now := r.cfg.Now()
 	if err := r.forgetScheduling(ctx, now); err != nil {
 		return err

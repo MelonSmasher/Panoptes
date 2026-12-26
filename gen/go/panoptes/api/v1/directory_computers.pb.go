@@ -126,6 +126,96 @@ func (DirectoryComputerSystemFilter) EnumDescriptor() ([]byte, []int) {
 	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{1}
 }
 
+type GetComputerOfDeviceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetComputerOfDeviceRequest) Reset() {
+	*x = GetComputerOfDeviceRequest{}
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetComputerOfDeviceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetComputerOfDeviceRequest) ProtoMessage() {}
+
+func (x *GetComputerOfDeviceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetComputerOfDeviceRequest.ProtoReflect.Descriptor instead.
+func (*GetComputerOfDeviceRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetComputerOfDeviceRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+type GetComputerOfDeviceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty if no directory has it, or if nobody can tell which one it is. What it runs is the directory's word. It
+	// only becomes a fact about the device if that says the full name and the same build itself.
+	Computer      *DirectoryComputer `protobuf:"bytes,1,opt,name=computer,proto3" json:"computer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetComputerOfDeviceResponse) Reset() {
+	*x = GetComputerOfDeviceResponse{}
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetComputerOfDeviceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetComputerOfDeviceResponse) ProtoMessage() {}
+
+func (x *GetComputerOfDeviceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetComputerOfDeviceResponse.ProtoReflect.Descriptor instead.
+func (*GetComputerOfDeviceResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetComputerOfDeviceResponse) GetComputer() *DirectoryComputer {
+	if x != nil {
+		return x.Computer
+	}
+	return nil
+}
+
 type ListDirectoryComputerSourcesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -134,7 +224,7 @@ type ListDirectoryComputerSourcesRequest struct {
 
 func (x *ListDirectoryComputerSourcesRequest) Reset() {
 	*x = ListDirectoryComputerSourcesRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[0]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +236,7 @@ func (x *ListDirectoryComputerSourcesRequest) String() string {
 func (*ListDirectoryComputerSourcesRequest) ProtoMessage() {}
 
 func (x *ListDirectoryComputerSourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[0]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +249,7 @@ func (x *ListDirectoryComputerSourcesRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListDirectoryComputerSourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListDirectoryComputerSourcesRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{0}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{2}
 }
 
 type ListDirectoryComputerSourcesResponse struct {
@@ -173,7 +263,7 @@ type ListDirectoryComputerSourcesResponse struct {
 
 func (x *ListDirectoryComputerSourcesResponse) Reset() {
 	*x = ListDirectoryComputerSourcesResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[1]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -185,7 +275,7 @@ func (x *ListDirectoryComputerSourcesResponse) String() string {
 func (*ListDirectoryComputerSourcesResponse) ProtoMessage() {}
 
 func (x *ListDirectoryComputerSourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[1]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -198,7 +288,7 @@ func (x *ListDirectoryComputerSourcesResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListDirectoryComputerSourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListDirectoryComputerSourcesResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{1}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListDirectoryComputerSourcesResponse) GetSources() []*DirectoryComputerSource {
@@ -230,7 +320,7 @@ type SignInDirectoryOption struct {
 
 func (x *SignInDirectoryOption) Reset() {
 	*x = SignInDirectoryOption{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[2]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -242,7 +332,7 @@ func (x *SignInDirectoryOption) String() string {
 func (*SignInDirectoryOption) ProtoMessage() {}
 
 func (x *SignInDirectoryOption) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[2]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -255,7 +345,7 @@ func (x *SignInDirectoryOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInDirectoryOption.ProtoReflect.Descriptor instead.
 func (*SignInDirectoryOption) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{2}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SignInDirectoryOption) GetDirectoryId() string {
@@ -331,7 +421,7 @@ type DirectoryComputerSourceSettings struct {
 
 func (x *DirectoryComputerSourceSettings) Reset() {
 	*x = DirectoryComputerSourceSettings{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[3]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -343,7 +433,7 @@ func (x *DirectoryComputerSourceSettings) String() string {
 func (*DirectoryComputerSourceSettings) ProtoMessage() {}
 
 func (x *DirectoryComputerSourceSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[3]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -356,7 +446,7 @@ func (x *DirectoryComputerSourceSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirectoryComputerSourceSettings.ProtoReflect.Descriptor instead.
 func (*DirectoryComputerSourceSettings) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DirectoryComputerSourceSettings) GetName() string {
@@ -455,7 +545,7 @@ type DirectoryComputerSource struct {
 
 func (x *DirectoryComputerSource) Reset() {
 	*x = DirectoryComputerSource{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[4]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +557,7 @@ func (x *DirectoryComputerSource) String() string {
 func (*DirectoryComputerSource) ProtoMessage() {}
 
 func (x *DirectoryComputerSource) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[4]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,7 +570,7 @@ func (x *DirectoryComputerSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirectoryComputerSource.ProtoReflect.Descriptor instead.
 func (*DirectoryComputerSource) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{4}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DirectoryComputerSource) GetSourceId() string {
@@ -662,7 +752,7 @@ type CreateDirectoryComputerSourceRequest struct {
 
 func (x *CreateDirectoryComputerSourceRequest) Reset() {
 	*x = CreateDirectoryComputerSourceRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[5]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +764,7 @@ func (x *CreateDirectoryComputerSourceRequest) String() string {
 func (*CreateDirectoryComputerSourceRequest) ProtoMessage() {}
 
 func (x *CreateDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[5]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +777,7 @@ func (x *CreateDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CreateDirectoryComputerSourceRequest.ProtoReflect.Descriptor instead.
 func (*CreateDirectoryComputerSourceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreateDirectoryComputerSourceRequest) GetSettings() *DirectoryComputerSourceSettings {
@@ -715,7 +805,7 @@ type CreateDirectoryComputerSourceResponse struct {
 
 func (x *CreateDirectoryComputerSourceResponse) Reset() {
 	*x = CreateDirectoryComputerSourceResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[6]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +817,7 @@ func (x *CreateDirectoryComputerSourceResponse) String() string {
 func (*CreateDirectoryComputerSourceResponse) ProtoMessage() {}
 
 func (x *CreateDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[6]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +830,7 @@ func (x *CreateDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CreateDirectoryComputerSourceResponse.ProtoReflect.Descriptor instead.
 func (*CreateDirectoryComputerSourceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CreateDirectoryComputerSourceResponse) GetSource() *DirectoryComputerSource {
@@ -777,7 +867,7 @@ type UpdateDirectoryComputerSourceRequest struct {
 
 func (x *UpdateDirectoryComputerSourceRequest) Reset() {
 	*x = UpdateDirectoryComputerSourceRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[7]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -789,7 +879,7 @@ func (x *UpdateDirectoryComputerSourceRequest) String() string {
 func (*UpdateDirectoryComputerSourceRequest) ProtoMessage() {}
 
 func (x *UpdateDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[7]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -802,7 +892,7 @@ func (x *UpdateDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use UpdateDirectoryComputerSourceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDirectoryComputerSourceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UpdateDirectoryComputerSourceRequest) GetSourceId() string {
@@ -844,7 +934,7 @@ type UpdateDirectoryComputerSourceResponse struct {
 
 func (x *UpdateDirectoryComputerSourceResponse) Reset() {
 	*x = UpdateDirectoryComputerSourceResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[8]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +946,7 @@ func (x *UpdateDirectoryComputerSourceResponse) String() string {
 func (*UpdateDirectoryComputerSourceResponse) ProtoMessage() {}
 
 func (x *UpdateDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[8]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +959,7 @@ func (x *UpdateDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use UpdateDirectoryComputerSourceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDirectoryComputerSourceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{8}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *UpdateDirectoryComputerSourceResponse) GetSource() *DirectoryComputerSource {
@@ -902,7 +992,7 @@ type DeleteDirectoryComputerSourceRequest struct {
 
 func (x *DeleteDirectoryComputerSourceRequest) Reset() {
 	*x = DeleteDirectoryComputerSourceRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -914,7 +1004,7 @@ func (x *DeleteDirectoryComputerSourceRequest) String() string {
 func (*DeleteDirectoryComputerSourceRequest) ProtoMessage() {}
 
 func (x *DeleteDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -927,7 +1017,7 @@ func (x *DeleteDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use DeleteDirectoryComputerSourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDirectoryComputerSourceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{9}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeleteDirectoryComputerSourceRequest) GetSourceId() string {
@@ -945,7 +1035,7 @@ type DeleteDirectoryComputerSourceResponse struct {
 
 func (x *DeleteDirectoryComputerSourceResponse) Reset() {
 	*x = DeleteDirectoryComputerSourceResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[10]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +1047,7 @@ func (x *DeleteDirectoryComputerSourceResponse) String() string {
 func (*DeleteDirectoryComputerSourceResponse) ProtoMessage() {}
 
 func (x *DeleteDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[10]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +1060,7 @@ func (x *DeleteDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use DeleteDirectoryComputerSourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDirectoryComputerSourceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{10}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{12}
 }
 
 type TurnOnDirectoryComputerSourceRequest struct {
@@ -983,7 +1073,7 @@ type TurnOnDirectoryComputerSourceRequest struct {
 
 func (x *TurnOnDirectoryComputerSourceRequest) Reset() {
 	*x = TurnOnDirectoryComputerSourceRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[11]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1085,7 @@ func (x *TurnOnDirectoryComputerSourceRequest) String() string {
 func (*TurnOnDirectoryComputerSourceRequest) ProtoMessage() {}
 
 func (x *TurnOnDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[11]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1098,7 @@ func (x *TurnOnDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use TurnOnDirectoryComputerSourceRequest.ProtoReflect.Descriptor instead.
 func (*TurnOnDirectoryComputerSourceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{11}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TurnOnDirectoryComputerSourceRequest) GetSourceId() string {
@@ -1034,7 +1124,7 @@ type TurnOnDirectoryComputerSourceResponse struct {
 
 func (x *TurnOnDirectoryComputerSourceResponse) Reset() {
 	*x = TurnOnDirectoryComputerSourceResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1046,7 +1136,7 @@ func (x *TurnOnDirectoryComputerSourceResponse) String() string {
 func (*TurnOnDirectoryComputerSourceResponse) ProtoMessage() {}
 
 func (x *TurnOnDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1059,7 +1149,7 @@ func (x *TurnOnDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use TurnOnDirectoryComputerSourceResponse.ProtoReflect.Descriptor instead.
 func (*TurnOnDirectoryComputerSourceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{12}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TurnOnDirectoryComputerSourceResponse) GetSource() *DirectoryComputerSource {
@@ -1078,7 +1168,7 @@ type TurnOffDirectoryComputerSourceRequest struct {
 
 func (x *TurnOffDirectoryComputerSourceRequest) Reset() {
 	*x = TurnOffDirectoryComputerSourceRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[13]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1090,7 +1180,7 @@ func (x *TurnOffDirectoryComputerSourceRequest) String() string {
 func (*TurnOffDirectoryComputerSourceRequest) ProtoMessage() {}
 
 func (x *TurnOffDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[13]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1103,7 +1193,7 @@ func (x *TurnOffDirectoryComputerSourceRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use TurnOffDirectoryComputerSourceRequest.ProtoReflect.Descriptor instead.
 func (*TurnOffDirectoryComputerSourceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{13}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *TurnOffDirectoryComputerSourceRequest) GetSourceId() string {
@@ -1121,7 +1211,7 @@ type TurnOffDirectoryComputerSourceResponse struct {
 
 func (x *TurnOffDirectoryComputerSourceResponse) Reset() {
 	*x = TurnOffDirectoryComputerSourceResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1133,7 +1223,7 @@ func (x *TurnOffDirectoryComputerSourceResponse) String() string {
 func (*TurnOffDirectoryComputerSourceResponse) ProtoMessage() {}
 
 func (x *TurnOffDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1146,7 +1236,7 @@ func (x *TurnOffDirectoryComputerSourceResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use TurnOffDirectoryComputerSourceResponse.ProtoReflect.Descriptor instead.
 func (*TurnOffDirectoryComputerSourceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{14}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{16}
 }
 
 type ReadDirectoryComputersNowRequest struct {
@@ -1158,7 +1248,7 @@ type ReadDirectoryComputersNowRequest struct {
 
 func (x *ReadDirectoryComputersNowRequest) Reset() {
 	*x = ReadDirectoryComputersNowRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[15]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1260,7 @@ func (x *ReadDirectoryComputersNowRequest) String() string {
 func (*ReadDirectoryComputersNowRequest) ProtoMessage() {}
 
 func (x *ReadDirectoryComputersNowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[15]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1273,7 @@ func (x *ReadDirectoryComputersNowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDirectoryComputersNowRequest.ProtoReflect.Descriptor instead.
 func (*ReadDirectoryComputersNowRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{15}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReadDirectoryComputersNowRequest) GetSourceId() string {
@@ -1202,7 +1292,7 @@ type ReadDirectoryComputersNowResponse struct {
 
 func (x *ReadDirectoryComputersNowResponse) Reset() {
 	*x = ReadDirectoryComputersNowResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1214,7 +1304,7 @@ func (x *ReadDirectoryComputersNowResponse) String() string {
 func (*ReadDirectoryComputersNowResponse) ProtoMessage() {}
 
 func (x *ReadDirectoryComputersNowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1227,7 +1317,7 @@ func (x *ReadDirectoryComputersNowResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReadDirectoryComputersNowResponse.ProtoReflect.Descriptor instead.
 func (*ReadDirectoryComputersNowResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{16}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ReadDirectoryComputersNowResponse) GetSource() *DirectoryComputerSource {
@@ -1253,7 +1343,7 @@ type ListDirectoryComputersRequest struct {
 
 func (x *ListDirectoryComputersRequest) Reset() {
 	*x = ListDirectoryComputersRequest{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1265,7 +1355,7 @@ func (x *ListDirectoryComputersRequest) String() string {
 func (*ListDirectoryComputersRequest) ProtoMessage() {}
 
 func (x *ListDirectoryComputersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +1368,7 @@ func (x *ListDirectoryComputersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDirectoryComputersRequest.ProtoReflect.Descriptor instead.
 func (*ListDirectoryComputersRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{17}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListDirectoryComputersRequest) GetSourceId() string {
@@ -1350,14 +1440,20 @@ type DirectoryComputer struct {
 	GoneAt       *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=gone_at,json=goneAt,proto3" json:"gone_at,omitempty"`
 	// The device from which the computer itself has signed in to the network last. Empty if none has reported that, or if several
 	// computers sign in there, as at a dock.
-	DeviceId      string `protobuf:"bytes,19,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,19,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// Nobody has seen it sign in, so device_id is only probably its device: DNS has the computer's name for it, and it says the same name
+	// itself.
+	DeviceProbably bool `protobuf:"varint,20,opt,name=device_probably,json=deviceProbably,proto3" json:"device_probably,omitempty"`
+	// Without device_id: where DNS says that it is, and the device that has this address now, if there's one.
+	DnsIp         string `protobuf:"bytes,21,opt,name=dns_ip,json=dnsIp,proto3" json:"dns_ip,omitempty"`
+	DnsDeviceId   string `protobuf:"bytes,22,opt,name=dns_device_id,json=dnsDeviceId,proto3" json:"dns_device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DirectoryComputer) Reset() {
 	*x = DirectoryComputer{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1369,7 +1465,7 @@ func (x *DirectoryComputer) String() string {
 func (*DirectoryComputer) ProtoMessage() {}
 
 func (x *DirectoryComputer) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1382,7 +1478,7 @@ func (x *DirectoryComputer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirectoryComputer.ProtoReflect.Descriptor instead.
 func (*DirectoryComputer) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{18}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DirectoryComputer) GetSourceId() string {
@@ -1525,6 +1621,27 @@ func (x *DirectoryComputer) GetDeviceId() string {
 	return ""
 }
 
+func (x *DirectoryComputer) GetDeviceProbably() bool {
+	if x != nil {
+		return x.DeviceProbably
+	}
+	return false
+}
+
+func (x *DirectoryComputer) GetDnsIp() string {
+	if x != nil {
+		return x.DnsIp
+	}
+	return ""
+}
+
+func (x *DirectoryComputer) GetDnsDeviceId() string {
+	if x != nil {
+		return x.DnsDeviceId
+	}
+	return ""
+}
+
 type ListDirectoryComputersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Computers     []*DirectoryComputer   `protobuf:"bytes,1,rep,name=computers,proto3" json:"computers,omitempty"`
@@ -1534,13 +1651,15 @@ type ListDirectoryComputersResponse struct {
 	GoneTotal     uint32                 `protobuf:"varint,5,opt,name=gone_total,json=goneTotal,proto3" json:"gone_total,omitempty"`
 	WindowsTotal  uint32                 `protobuf:"varint,6,opt,name=windows_total,json=windowsTotal,proto3" json:"windows_total,omitempty"`
 	OtherTotal    uint32                 `protobuf:"varint,7,opt,name=other_total,json=otherTotal,proto3" json:"other_total,omitempty"`
+	// This server's DNS was asked for these computers, and doesn't know any of them.
+	DnsKnowsNone  bool `protobuf:"varint,8,opt,name=dns_knows_none,json=dnsKnowsNone,proto3" json:"dns_knows_none,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDirectoryComputersResponse) Reset() {
 	*x = ListDirectoryComputersResponse{}
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1552,7 +1671,7 @@ func (x *ListDirectoryComputersResponse) String() string {
 func (*ListDirectoryComputersResponse) ProtoMessage() {}
 
 func (x *ListDirectoryComputersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_directory_computers_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1565,7 +1684,7 @@ func (x *ListDirectoryComputersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDirectoryComputersResponse.ProtoReflect.Descriptor instead.
 func (*ListDirectoryComputersResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{19}
+	return file_panoptes_api_v1_directory_computers_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListDirectoryComputersResponse) GetComputers() []*DirectoryComputer {
@@ -1617,11 +1736,22 @@ func (x *ListDirectoryComputersResponse) GetOtherTotal() uint32 {
 	return 0
 }
 
+func (x *ListDirectoryComputersResponse) GetDnsKnowsNone() bool {
+	if x != nil {
+		return x.DnsKnowsNone
+	}
+	return false
+}
+
 var File_panoptes_api_v1_directory_computers_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_directory_computers_proto_rawDesc = "" +
 	"\n" +
-	")panoptes/api/v1/directory_computers.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpanoptes/api/v1/sign_in.proto\"%\n" +
+	")panoptes/api/v1/directory_computers.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpanoptes/api/v1/sign_in.proto\"9\n" +
+	"\x1aGetComputerOfDeviceRequest\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"]\n" +
+	"\x1bGetComputerOfDeviceResponse\x12>\n" +
+	"\bcomputer\x18\x01 \x01(\v2\".panoptes.api.v1.DirectoryComputerR\bcomputer\"%\n" +
 	"#ListDirectoryComputerSourcesRequest\"\xc2\x01\n" +
 	"$ListDirectoryComputerSourcesResponse\x12B\n" +
 	"\asources\x18\x01 \x03(\v2(.panoptes.api.v1.DirectoryComputerSourceR\asources\x12V\n" +
@@ -1714,7 +1844,7 @@ const file_panoptes_api_v1_directory_computers_proto_rawDesc = "" +
 	"\x05state\x18\x03 \x01(\x0e2-.panoptes.api.v1.DirectoryComputerStateFilterR\x05state\x12F\n" +
 	"\x06system\x18\x04 \x01(\x0e2..panoptes.api.v1.DirectoryComputerSystemFilterR\x06system\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\rR\bpageSize\x12\x16\n" +
-	"\x06offset\x18\x06 \x01(\rR\x06offset\"\xc7\x06\n" +
+	"\x06offset\x18\x06 \x01(\rR\x06offset\"\xab\a\n" +
 	"\x11DirectoryComputer\x12\x1b\n" +
 	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12\x1f\n" +
 	"\vsource_name\x18\x02 \x01(\tR\n" +
@@ -1740,7 +1870,10 @@ const file_panoptes_api_v1_directory_computers_proto_rawDesc = "" +
 	"\flast_read_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastReadAt\x123\n" +
 	"\agone_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x06goneAt\x12\x1b\n" +
-	"\tdevice_id\x18\x13 \x01(\tR\bdeviceId\"\xa9\x02\n" +
+	"\tdevice_id\x18\x13 \x01(\tR\bdeviceId\x12'\n" +
+	"\x0fdevice_probably\x18\x14 \x01(\bR\x0edeviceProbably\x12\x15\n" +
+	"\x06dns_ip\x18\x15 \x01(\tR\x05dnsIp\x12\"\n" +
+	"\rdns_device_id\x18\x16 \x01(\tR\vdnsDeviceId\"\xcf\x02\n" +
 	"\x1eListDirectoryComputersResponse\x12@\n" +
 	"\tcomputers\x18\x01 \x03(\v2\".panoptes.api.v1.DirectoryComputerR\tcomputers\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12#\n" +
@@ -1750,7 +1883,8 @@ const file_panoptes_api_v1_directory_computers_proto_rawDesc = "" +
 	"gone_total\x18\x05 \x01(\rR\tgoneTotal\x12#\n" +
 	"\rwindows_total\x18\x06 \x01(\rR\fwindowsTotal\x12\x1f\n" +
 	"\vother_total\x18\a \x01(\rR\n" +
-	"otherTotal*\xfc\x01\n" +
+	"otherTotal\x12$\n" +
+	"\x0edns_knows_none\x18\b \x01(\bR\fdnsKnowsNone*\xfc\x01\n" +
 	"\x1cDirectoryComputerStateFilter\x12/\n" +
 	"+DIRECTORY_COMPUTER_STATE_FILTER_UNSPECIFIED\x10\x00\x12*\n" +
 	"&DIRECTORY_COMPUTER_STATE_FILTER_ACTIVE\x10\x01\x12,\n" +
@@ -1760,7 +1894,7 @@ const file_panoptes_api_v1_directory_computers_proto_rawDesc = "" +
 	"\x1dDirectoryComputerSystemFilter\x120\n" +
 	",DIRECTORY_COMPUTER_SYSTEM_FILTER_UNSPECIFIED\x10\x00\x12,\n" +
 	"(DIRECTORY_COMPUTER_SYSTEM_FILTER_WINDOWS\x10\x01\x12*\n" +
-	"&DIRECTORY_COMPUTER_SYSTEM_FILTER_OTHER\x10\x022\x81\t\n" +
+	"&DIRECTORY_COMPUTER_SYSTEM_FILTER_OTHER\x10\x022\xf3\t\n" +
 	"\x19DirectoryComputersService\x12\x8b\x01\n" +
 	"\x1cListDirectoryComputerSources\x124.panoptes.api.v1.ListDirectoryComputerSourcesRequest\x1a5.panoptes.api.v1.ListDirectoryComputerSourcesResponse\x12\x8e\x01\n" +
 	"\x1dCreateDirectoryComputerSource\x125.panoptes.api.v1.CreateDirectoryComputerSourceRequest\x1a6.panoptes.api.v1.CreateDirectoryComputerSourceResponse\x12\x8e\x01\n" +
@@ -1769,7 +1903,8 @@ const file_panoptes_api_v1_directory_computers_proto_rawDesc = "" +
 	"\x1dTurnOnDirectoryComputerSource\x125.panoptes.api.v1.TurnOnDirectoryComputerSourceRequest\x1a6.panoptes.api.v1.TurnOnDirectoryComputerSourceResponse\x12\x91\x01\n" +
 	"\x1eTurnOffDirectoryComputerSource\x126.panoptes.api.v1.TurnOffDirectoryComputerSourceRequest\x1a7.panoptes.api.v1.TurnOffDirectoryComputerSourceResponse\x12\x82\x01\n" +
 	"\x19ReadDirectoryComputersNow\x121.panoptes.api.v1.ReadDirectoryComputersNowRequest\x1a2.panoptes.api.v1.ReadDirectoryComputersNowResponse\x12y\n" +
-	"\x16ListDirectoryComputers\x12..panoptes.api.v1.ListDirectoryComputersRequest\x1a/.panoptes.api.v1.ListDirectoryComputersResponseB\xcb\x01\n" +
+	"\x16ListDirectoryComputers\x12..panoptes.api.v1.ListDirectoryComputersRequest\x1a/.panoptes.api.v1.ListDirectoryComputersResponse\x12p\n" +
+	"\x13GetComputerOfDevice\x12+.panoptes.api.v1.GetComputerOfDeviceRequest\x1a,.panoptes.api.v1.GetComputerOfDeviceResponseB\xcb\x01\n" +
 	"\x13com.panoptes.api.v1B\x17DirectoryComputersProtoP\x01Z=github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1;apiv1\xa2\x02\x03PAX\xaa\x02\x0fPanoptes.Api.V1\xca\x02\x0fPanoptes\\Api\\V1\xe2\x02\x1bPanoptes\\Api\\V1\\GPBMetadata\xea\x02\x11Panoptes::Api::V1b\x06proto3"
 
 var (
@@ -1785,81 +1920,86 @@ func file_panoptes_api_v1_directory_computers_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_directory_computers_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_panoptes_api_v1_directory_computers_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_panoptes_api_v1_directory_computers_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_panoptes_api_v1_directory_computers_proto_goTypes = []any{
 	(DirectoryComputerStateFilter)(0),              // 0: panoptes.api.v1.DirectoryComputerStateFilter
 	(DirectoryComputerSystemFilter)(0),             // 1: panoptes.api.v1.DirectoryComputerSystemFilter
-	(*ListDirectoryComputerSourcesRequest)(nil),    // 2: panoptes.api.v1.ListDirectoryComputerSourcesRequest
-	(*ListDirectoryComputerSourcesResponse)(nil),   // 3: panoptes.api.v1.ListDirectoryComputerSourcesResponse
-	(*SignInDirectoryOption)(nil),                  // 4: panoptes.api.v1.SignInDirectoryOption
-	(*DirectoryComputerSourceSettings)(nil),        // 5: panoptes.api.v1.DirectoryComputerSourceSettings
-	(*DirectoryComputerSource)(nil),                // 6: panoptes.api.v1.DirectoryComputerSource
-	(*CreateDirectoryComputerSourceRequest)(nil),   // 7: panoptes.api.v1.CreateDirectoryComputerSourceRequest
-	(*CreateDirectoryComputerSourceResponse)(nil),  // 8: panoptes.api.v1.CreateDirectoryComputerSourceResponse
-	(*UpdateDirectoryComputerSourceRequest)(nil),   // 9: panoptes.api.v1.UpdateDirectoryComputerSourceRequest
-	(*UpdateDirectoryComputerSourceResponse)(nil),  // 10: panoptes.api.v1.UpdateDirectoryComputerSourceResponse
-	(*DeleteDirectoryComputerSourceRequest)(nil),   // 11: panoptes.api.v1.DeleteDirectoryComputerSourceRequest
-	(*DeleteDirectoryComputerSourceResponse)(nil),  // 12: panoptes.api.v1.DeleteDirectoryComputerSourceResponse
-	(*TurnOnDirectoryComputerSourceRequest)(nil),   // 13: panoptes.api.v1.TurnOnDirectoryComputerSourceRequest
-	(*TurnOnDirectoryComputerSourceResponse)(nil),  // 14: panoptes.api.v1.TurnOnDirectoryComputerSourceResponse
-	(*TurnOffDirectoryComputerSourceRequest)(nil),  // 15: panoptes.api.v1.TurnOffDirectoryComputerSourceRequest
-	(*TurnOffDirectoryComputerSourceResponse)(nil), // 16: panoptes.api.v1.TurnOffDirectoryComputerSourceResponse
-	(*ReadDirectoryComputersNowRequest)(nil),       // 17: panoptes.api.v1.ReadDirectoryComputersNowRequest
-	(*ReadDirectoryComputersNowResponse)(nil),      // 18: panoptes.api.v1.ReadDirectoryComputersNowResponse
-	(*ListDirectoryComputersRequest)(nil),          // 19: panoptes.api.v1.ListDirectoryComputersRequest
-	(*DirectoryComputer)(nil),                      // 20: panoptes.api.v1.DirectoryComputer
-	(*ListDirectoryComputersResponse)(nil),         // 21: panoptes.api.v1.ListDirectoryComputersResponse
-	(*timestamppb.Timestamp)(nil),                  // 22: google.protobuf.Timestamp
-	(*SignInTestStep)(nil),                         // 23: panoptes.api.v1.SignInTestStep
+	(*GetComputerOfDeviceRequest)(nil),             // 2: panoptes.api.v1.GetComputerOfDeviceRequest
+	(*GetComputerOfDeviceResponse)(nil),            // 3: panoptes.api.v1.GetComputerOfDeviceResponse
+	(*ListDirectoryComputerSourcesRequest)(nil),    // 4: panoptes.api.v1.ListDirectoryComputerSourcesRequest
+	(*ListDirectoryComputerSourcesResponse)(nil),   // 5: panoptes.api.v1.ListDirectoryComputerSourcesResponse
+	(*SignInDirectoryOption)(nil),                  // 6: panoptes.api.v1.SignInDirectoryOption
+	(*DirectoryComputerSourceSettings)(nil),        // 7: panoptes.api.v1.DirectoryComputerSourceSettings
+	(*DirectoryComputerSource)(nil),                // 8: panoptes.api.v1.DirectoryComputerSource
+	(*CreateDirectoryComputerSourceRequest)(nil),   // 9: panoptes.api.v1.CreateDirectoryComputerSourceRequest
+	(*CreateDirectoryComputerSourceResponse)(nil),  // 10: panoptes.api.v1.CreateDirectoryComputerSourceResponse
+	(*UpdateDirectoryComputerSourceRequest)(nil),   // 11: panoptes.api.v1.UpdateDirectoryComputerSourceRequest
+	(*UpdateDirectoryComputerSourceResponse)(nil),  // 12: panoptes.api.v1.UpdateDirectoryComputerSourceResponse
+	(*DeleteDirectoryComputerSourceRequest)(nil),   // 13: panoptes.api.v1.DeleteDirectoryComputerSourceRequest
+	(*DeleteDirectoryComputerSourceResponse)(nil),  // 14: panoptes.api.v1.DeleteDirectoryComputerSourceResponse
+	(*TurnOnDirectoryComputerSourceRequest)(nil),   // 15: panoptes.api.v1.TurnOnDirectoryComputerSourceRequest
+	(*TurnOnDirectoryComputerSourceResponse)(nil),  // 16: panoptes.api.v1.TurnOnDirectoryComputerSourceResponse
+	(*TurnOffDirectoryComputerSourceRequest)(nil),  // 17: panoptes.api.v1.TurnOffDirectoryComputerSourceRequest
+	(*TurnOffDirectoryComputerSourceResponse)(nil), // 18: panoptes.api.v1.TurnOffDirectoryComputerSourceResponse
+	(*ReadDirectoryComputersNowRequest)(nil),       // 19: panoptes.api.v1.ReadDirectoryComputersNowRequest
+	(*ReadDirectoryComputersNowResponse)(nil),      // 20: panoptes.api.v1.ReadDirectoryComputersNowResponse
+	(*ListDirectoryComputersRequest)(nil),          // 21: panoptes.api.v1.ListDirectoryComputersRequest
+	(*DirectoryComputer)(nil),                      // 22: panoptes.api.v1.DirectoryComputer
+	(*ListDirectoryComputersResponse)(nil),         // 23: panoptes.api.v1.ListDirectoryComputersResponse
+	(*timestamppb.Timestamp)(nil),                  // 24: google.protobuf.Timestamp
+	(*SignInTestStep)(nil),                         // 25: panoptes.api.v1.SignInTestStep
 }
 var file_panoptes_api_v1_directory_computers_proto_depIdxs = []int32{
-	6,  // 0: panoptes.api.v1.ListDirectoryComputerSourcesResponse.sources:type_name -> panoptes.api.v1.DirectoryComputerSource
-	4,  // 1: panoptes.api.v1.ListDirectoryComputerSourcesResponse.sign_in_directories:type_name -> panoptes.api.v1.SignInDirectoryOption
-	5,  // 2: panoptes.api.v1.DirectoryComputerSource.settings:type_name -> panoptes.api.v1.DirectoryComputerSourceSettings
-	22, // 3: panoptes.api.v1.DirectoryComputerSource.last_read_at:type_name -> google.protobuf.Timestamp
-	22, // 4: panoptes.api.v1.DirectoryComputerSource.last_complete_at:type_name -> google.protobuf.Timestamp
-	22, // 5: panoptes.api.v1.DirectoryComputerSource.failing_since:type_name -> google.protobuf.Timestamp
-	22, // 6: panoptes.api.v1.DirectoryComputerSource.drop_held_at:type_name -> google.protobuf.Timestamp
-	22, // 7: panoptes.api.v1.DirectoryComputerSource.last_good_at:type_name -> google.protobuf.Timestamp
-	5,  // 8: panoptes.api.v1.CreateDirectoryComputerSourceRequest.settings:type_name -> panoptes.api.v1.DirectoryComputerSourceSettings
-	6,  // 9: panoptes.api.v1.CreateDirectoryComputerSourceResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
-	23, // 10: panoptes.api.v1.CreateDirectoryComputerSourceResponse.steps:type_name -> panoptes.api.v1.SignInTestStep
-	5,  // 11: panoptes.api.v1.UpdateDirectoryComputerSourceRequest.settings:type_name -> panoptes.api.v1.DirectoryComputerSourceSettings
-	6,  // 12: panoptes.api.v1.UpdateDirectoryComputerSourceResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
-	23, // 13: panoptes.api.v1.UpdateDirectoryComputerSourceResponse.steps:type_name -> panoptes.api.v1.SignInTestStep
-	6,  // 14: panoptes.api.v1.TurnOnDirectoryComputerSourceResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
-	6,  // 15: panoptes.api.v1.ReadDirectoryComputersNowResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
-	0,  // 16: panoptes.api.v1.ListDirectoryComputersRequest.state:type_name -> panoptes.api.v1.DirectoryComputerStateFilter
-	1,  // 17: panoptes.api.v1.ListDirectoryComputersRequest.system:type_name -> panoptes.api.v1.DirectoryComputerSystemFilter
-	22, // 18: panoptes.api.v1.DirectoryComputer.last_logon_at:type_name -> google.protobuf.Timestamp
-	22, // 19: panoptes.api.v1.DirectoryComputer.pwd_last_set_at:type_name -> google.protobuf.Timestamp
-	22, // 20: panoptes.api.v1.DirectoryComputer.os_changed_at:type_name -> google.protobuf.Timestamp
-	22, // 21: panoptes.api.v1.DirectoryComputer.created_there_at:type_name -> google.protobuf.Timestamp
-	22, // 22: panoptes.api.v1.DirectoryComputer.first_read_at:type_name -> google.protobuf.Timestamp
-	22, // 23: panoptes.api.v1.DirectoryComputer.last_read_at:type_name -> google.protobuf.Timestamp
-	22, // 24: panoptes.api.v1.DirectoryComputer.gone_at:type_name -> google.protobuf.Timestamp
-	20, // 25: panoptes.api.v1.ListDirectoryComputersResponse.computers:type_name -> panoptes.api.v1.DirectoryComputer
-	2,  // 26: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputerSources:input_type -> panoptes.api.v1.ListDirectoryComputerSourcesRequest
-	7,  // 27: panoptes.api.v1.DirectoryComputersService.CreateDirectoryComputerSource:input_type -> panoptes.api.v1.CreateDirectoryComputerSourceRequest
-	9,  // 28: panoptes.api.v1.DirectoryComputersService.UpdateDirectoryComputerSource:input_type -> panoptes.api.v1.UpdateDirectoryComputerSourceRequest
-	11, // 29: panoptes.api.v1.DirectoryComputersService.DeleteDirectoryComputerSource:input_type -> panoptes.api.v1.DeleteDirectoryComputerSourceRequest
-	13, // 30: panoptes.api.v1.DirectoryComputersService.TurnOnDirectoryComputerSource:input_type -> panoptes.api.v1.TurnOnDirectoryComputerSourceRequest
-	15, // 31: panoptes.api.v1.DirectoryComputersService.TurnOffDirectoryComputerSource:input_type -> panoptes.api.v1.TurnOffDirectoryComputerSourceRequest
-	17, // 32: panoptes.api.v1.DirectoryComputersService.ReadDirectoryComputersNow:input_type -> panoptes.api.v1.ReadDirectoryComputersNowRequest
-	19, // 33: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputers:input_type -> panoptes.api.v1.ListDirectoryComputersRequest
-	3,  // 34: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputerSources:output_type -> panoptes.api.v1.ListDirectoryComputerSourcesResponse
-	8,  // 35: panoptes.api.v1.DirectoryComputersService.CreateDirectoryComputerSource:output_type -> panoptes.api.v1.CreateDirectoryComputerSourceResponse
-	10, // 36: panoptes.api.v1.DirectoryComputersService.UpdateDirectoryComputerSource:output_type -> panoptes.api.v1.UpdateDirectoryComputerSourceResponse
-	12, // 37: panoptes.api.v1.DirectoryComputersService.DeleteDirectoryComputerSource:output_type -> panoptes.api.v1.DeleteDirectoryComputerSourceResponse
-	14, // 38: panoptes.api.v1.DirectoryComputersService.TurnOnDirectoryComputerSource:output_type -> panoptes.api.v1.TurnOnDirectoryComputerSourceResponse
-	16, // 39: panoptes.api.v1.DirectoryComputersService.TurnOffDirectoryComputerSource:output_type -> panoptes.api.v1.TurnOffDirectoryComputerSourceResponse
-	18, // 40: panoptes.api.v1.DirectoryComputersService.ReadDirectoryComputersNow:output_type -> panoptes.api.v1.ReadDirectoryComputersNowResponse
-	21, // 41: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputers:output_type -> panoptes.api.v1.ListDirectoryComputersResponse
-	34, // [34:42] is the sub-list for method output_type
-	26, // [26:34] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	22, // 0: panoptes.api.v1.GetComputerOfDeviceResponse.computer:type_name -> panoptes.api.v1.DirectoryComputer
+	8,  // 1: panoptes.api.v1.ListDirectoryComputerSourcesResponse.sources:type_name -> panoptes.api.v1.DirectoryComputerSource
+	6,  // 2: panoptes.api.v1.ListDirectoryComputerSourcesResponse.sign_in_directories:type_name -> panoptes.api.v1.SignInDirectoryOption
+	7,  // 3: panoptes.api.v1.DirectoryComputerSource.settings:type_name -> panoptes.api.v1.DirectoryComputerSourceSettings
+	24, // 4: panoptes.api.v1.DirectoryComputerSource.last_read_at:type_name -> google.protobuf.Timestamp
+	24, // 5: panoptes.api.v1.DirectoryComputerSource.last_complete_at:type_name -> google.protobuf.Timestamp
+	24, // 6: panoptes.api.v1.DirectoryComputerSource.failing_since:type_name -> google.protobuf.Timestamp
+	24, // 7: panoptes.api.v1.DirectoryComputerSource.drop_held_at:type_name -> google.protobuf.Timestamp
+	24, // 8: panoptes.api.v1.DirectoryComputerSource.last_good_at:type_name -> google.protobuf.Timestamp
+	7,  // 9: panoptes.api.v1.CreateDirectoryComputerSourceRequest.settings:type_name -> panoptes.api.v1.DirectoryComputerSourceSettings
+	8,  // 10: panoptes.api.v1.CreateDirectoryComputerSourceResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
+	25, // 11: panoptes.api.v1.CreateDirectoryComputerSourceResponse.steps:type_name -> panoptes.api.v1.SignInTestStep
+	7,  // 12: panoptes.api.v1.UpdateDirectoryComputerSourceRequest.settings:type_name -> panoptes.api.v1.DirectoryComputerSourceSettings
+	8,  // 13: panoptes.api.v1.UpdateDirectoryComputerSourceResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
+	25, // 14: panoptes.api.v1.UpdateDirectoryComputerSourceResponse.steps:type_name -> panoptes.api.v1.SignInTestStep
+	8,  // 15: panoptes.api.v1.TurnOnDirectoryComputerSourceResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
+	8,  // 16: panoptes.api.v1.ReadDirectoryComputersNowResponse.source:type_name -> panoptes.api.v1.DirectoryComputerSource
+	0,  // 17: panoptes.api.v1.ListDirectoryComputersRequest.state:type_name -> panoptes.api.v1.DirectoryComputerStateFilter
+	1,  // 18: panoptes.api.v1.ListDirectoryComputersRequest.system:type_name -> panoptes.api.v1.DirectoryComputerSystemFilter
+	24, // 19: panoptes.api.v1.DirectoryComputer.last_logon_at:type_name -> google.protobuf.Timestamp
+	24, // 20: panoptes.api.v1.DirectoryComputer.pwd_last_set_at:type_name -> google.protobuf.Timestamp
+	24, // 21: panoptes.api.v1.DirectoryComputer.os_changed_at:type_name -> google.protobuf.Timestamp
+	24, // 22: panoptes.api.v1.DirectoryComputer.created_there_at:type_name -> google.protobuf.Timestamp
+	24, // 23: panoptes.api.v1.DirectoryComputer.first_read_at:type_name -> google.protobuf.Timestamp
+	24, // 24: panoptes.api.v1.DirectoryComputer.last_read_at:type_name -> google.protobuf.Timestamp
+	24, // 25: panoptes.api.v1.DirectoryComputer.gone_at:type_name -> google.protobuf.Timestamp
+	22, // 26: panoptes.api.v1.ListDirectoryComputersResponse.computers:type_name -> panoptes.api.v1.DirectoryComputer
+	4,  // 27: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputerSources:input_type -> panoptes.api.v1.ListDirectoryComputerSourcesRequest
+	9,  // 28: panoptes.api.v1.DirectoryComputersService.CreateDirectoryComputerSource:input_type -> panoptes.api.v1.CreateDirectoryComputerSourceRequest
+	11, // 29: panoptes.api.v1.DirectoryComputersService.UpdateDirectoryComputerSource:input_type -> panoptes.api.v1.UpdateDirectoryComputerSourceRequest
+	13, // 30: panoptes.api.v1.DirectoryComputersService.DeleteDirectoryComputerSource:input_type -> panoptes.api.v1.DeleteDirectoryComputerSourceRequest
+	15, // 31: panoptes.api.v1.DirectoryComputersService.TurnOnDirectoryComputerSource:input_type -> panoptes.api.v1.TurnOnDirectoryComputerSourceRequest
+	17, // 32: panoptes.api.v1.DirectoryComputersService.TurnOffDirectoryComputerSource:input_type -> panoptes.api.v1.TurnOffDirectoryComputerSourceRequest
+	19, // 33: panoptes.api.v1.DirectoryComputersService.ReadDirectoryComputersNow:input_type -> panoptes.api.v1.ReadDirectoryComputersNowRequest
+	21, // 34: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputers:input_type -> panoptes.api.v1.ListDirectoryComputersRequest
+	2,  // 35: panoptes.api.v1.DirectoryComputersService.GetComputerOfDevice:input_type -> panoptes.api.v1.GetComputerOfDeviceRequest
+	5,  // 36: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputerSources:output_type -> panoptes.api.v1.ListDirectoryComputerSourcesResponse
+	10, // 37: panoptes.api.v1.DirectoryComputersService.CreateDirectoryComputerSource:output_type -> panoptes.api.v1.CreateDirectoryComputerSourceResponse
+	12, // 38: panoptes.api.v1.DirectoryComputersService.UpdateDirectoryComputerSource:output_type -> panoptes.api.v1.UpdateDirectoryComputerSourceResponse
+	14, // 39: panoptes.api.v1.DirectoryComputersService.DeleteDirectoryComputerSource:output_type -> panoptes.api.v1.DeleteDirectoryComputerSourceResponse
+	16, // 40: panoptes.api.v1.DirectoryComputersService.TurnOnDirectoryComputerSource:output_type -> panoptes.api.v1.TurnOnDirectoryComputerSourceResponse
+	18, // 41: panoptes.api.v1.DirectoryComputersService.TurnOffDirectoryComputerSource:output_type -> panoptes.api.v1.TurnOffDirectoryComputerSourceResponse
+	20, // 42: panoptes.api.v1.DirectoryComputersService.ReadDirectoryComputersNow:output_type -> panoptes.api.v1.ReadDirectoryComputersNowResponse
+	23, // 43: panoptes.api.v1.DirectoryComputersService.ListDirectoryComputers:output_type -> panoptes.api.v1.ListDirectoryComputersResponse
+	3,  // 44: panoptes.api.v1.DirectoryComputersService.GetComputerOfDevice:output_type -> panoptes.api.v1.GetComputerOfDeviceResponse
+	36, // [36:45] is the sub-list for method output_type
+	27, // [27:36] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_directory_computers_proto_init() }
@@ -1874,7 +2014,7 @@ func file_panoptes_api_v1_directory_computers_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_directory_computers_proto_rawDesc), len(file_panoptes_api_v1_directory_computers_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

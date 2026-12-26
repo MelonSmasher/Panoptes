@@ -48,6 +48,9 @@ type Prober interface {
 	// More asks an open port that has said nothing what a job has for it on top of the usual, in an order of its own. It
 	// comes to an end soon after ctx does.
 	More(ctx context.Context, to netip.AddrPort, questions []enrichv1.Question) contract.More
+	// Named asks a web server by a name, with TLS or without. It doesn't look the name up, and connects to that port alone. The
+	// service is nil if that isn't what the port speaks. With an error, it wasn't asked.
+	Named(ctx context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Service, error)
 	// UDP sends a probe. It returns dial.ErrClosed or dial.ErrSilent if that's what the port
 	// is. With any other error, the port wasn't really tried.
 	UDP(ctx context.Context, ip netip.Addr, probe enrichv1.UdpProbe) (*enrichv1.Service, error)
@@ -216,7 +219,7 @@ func Run(ctx context.Context, job *enrichv1.Job, d Dialer, p Prober, controls *C
 		complete = complete && whole
 		looked = looked || may
 		known = known && whole && may && !s.doubtful
-		wait := fits || s.hasSilent(found)
+		wait := fits || s.hasSilent(found) || s.hasNameless(found)
 		if wait {
 			ask = append(ask, waiting{s, found, fits})
 		}
@@ -231,6 +234,17 @@ func Run(ctx context.Context, job *enrichv1.Job, d Dialer, p Prober, controls *C
 			silent[w.scanner] = w.found
 		}
 		askSilent(limited, silent)
+		askByName(limited, silent)
+		// Only now is it known what some of the web servers are.
+		for i, w := range ask {
+			if asker != nil && !w.fits && limited.Err() == nil && slices.ContainsFunc(w.found.GetServices(), func(one *enrichv1.Service) bool { return one.GetAskedAs() != "" }) {
+				w.guard("what to ask by name", func() { ask[i].fits = asker.See(w.found.GetServices()) })
+			}
+		}
+	} else {
+		for _, w := range ask {
+			w.unnamed(w.found)
+		}
 	}
 	for _, w := range ask {
 		if ip, ok := contract.Addr(w.on.GetIp()); ok && known && w.fits && limited.Err() == nil {
@@ -426,7 +440,9 @@ func (s *scanner) open(ctx context.Context) *enrichv1.TargetResult {
 		// Some of the others may have been tried by now.
 		if service.GetTransport() == enrichv1.Transport_TRANSPORT_TCP && s.first.Has(uint16(service.GetPort())) && //nolint:gosec // this package set it
 			(!contract.Wordless(service) || s.last(placeOf(service).port) == enrichv1.Question_QUESTION_UNSPECIFIED) { // or it hasn't been asked yet
-			r.Services = append(r.Services, proto.CloneOf(service))
+			known := proto.CloneOf(service)
+			known.Unfinished = known.GetUnfinished() || s.wantsName(known) // it's asked by name at the end
+			r.Services = append(r.Services, known)
 		}
 	}
 	s.mu.Unlock()

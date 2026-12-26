@@ -47,7 +47,7 @@ func reverseProxy(found []Proxy, forwards bool) *Fact {
 	for _, p := range found {
 		key := proxies.Known(p.Sign).Key
 		because := trail{proxies.Seen(p.Sign)}
-		if p.Sign != proxies.TidyTraefik {
+		if p.Sign != proxies.TidyTraefik && p.Sign != proxies.NamelessCaddy {
 			because.add("port", p.Port)
 		}
 		f.Reasons = append(f.Reasons, FactReason{Rule: p.Sign, Says: proxies.Name(key), Strength: strength(p), Because: because})

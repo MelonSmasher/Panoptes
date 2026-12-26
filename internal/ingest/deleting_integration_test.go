@@ -5,6 +5,7 @@ package ingest
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,8 +14,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
@@ -393,6 +397,14 @@ func TestIntegrationPeopleAreToldBeforeOldDevicesGo(t *testing.T) {
 	device("next-week", 725)
 	device("later", 600)
 	run()
+	w.want(t, "nobody would get the notice", told)
+	w.want(t, "so the week hasn't begun", `SELECT count(*) AS n FROM deletion_state WHERE announced_at IS NOT NULL`, "0")
+	w.hears(t)
+	w.exec(t, `UPDATE notification_subscriptions SET all_sites = false`)
+	run()
+	w.want(t, "a channel that only hears of some sites", told)
+	w.exec(t, `UPDATE notification_subscriptions SET all_sites = true`)
+	run()
 	run()
 	w.want(t, "told once", told, "deletion.announced")
 	if a := w.lastEvent(t, "deletion.announced").GetDeletionAnnounced(); a.GetDevices() != 2 || a.GetKeptDays() != 730 || time.Until(a.GetFrom().AsTime()) < 6*24*time.Hour {
@@ -463,6 +475,7 @@ func TestIntegrationOldDevicesWaitForTheClock(t *testing.T) {
 	w.wasThere(t, "old")
 	w.watched(t, 1000)
 	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	w.hears(t)
 	if _, err := d.Owner(t).Exec(t.Context(), `UPDATE clock_state SET trusted = (now() AT TIME ZONE 'UTC')::date - 12, watched = 1, skipped = 11`); err != nil {
 		t.Fatal(err)
 	}
@@ -495,6 +508,7 @@ func TestIntegrationOldDevicesNeedTheSameNotice(t *testing.T) {
 	w.wasThere(t, "old")
 	w.watched(t, 1000)
 	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	w.hears(t)
 	w.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '8 days')`)
 	state, err := deletion.StateOf(t.Context(), w.pool, "acme")
 	if err != nil || !state.Due(time.Now()) {
@@ -514,6 +528,30 @@ func TestIntegrationOldDevicesNeedTheSameNotice(t *testing.T) {
 		t.Fatalf("an old list deleted %d devices after a new notice: %v", n, err)
 	}
 	w.want(t, "still here", `SELECT device_id AS a FROM devices`, "old")
+}
+
+// Even if a run begins too early, nothing goes before people have had their week. That's for the database to say, whichever of its functions a
+// run calls, because the version before doesn't know of the week.
+func TestIntegrationTheWeekHoldsForOldDevicesInARun(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen)
+		SELECT 'acme', 'old', 1, 'mac', 'retired', at, false, 'hq', at, at, at, at FROM (SELECT now() - interval '900 days' AS at) x`)
+	w.wasThere(t, "old")
+	w.watched(t, 1000)
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	w.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '6 days')`)
+	run := func(want int) {
+		t.Helper()
+		if n, err := i.delete(t.Context(), "acme", []deletion.Order{{Org: "acme", Device: "old", How: deletion.ByAge}}, w.announced(t)); err != nil || n != want {
+			t.Errorf("%d went, want %d (%v)", n, want, err)
+		}
+	}
+	run(0)
+	w.want(t, "six days after the notice", `SELECT device_id AS a FROM devices`, "old")
+	w.exec(t, `UPDATE deletion_state SET announced_at = now() - interval '8 days'`)
+	run(1)
 }
 
 // A run ends after its time, and the next one goes on.
@@ -538,6 +576,323 @@ func TestIntegrationARunEnds(t *testing.T) {
 	left("without any time", "5")
 	i.cfg.deleteFor = time.Minute
 	left("with a minute", "0")
+}
+
+// An eye that isn't heard may have seen a device that came back, and nobody knows yet. So nothing goes at its site. People are told of what
+// goes elsewhere, and that others wait. Those have a week of their own once somebody looks there again.
+func TestIntegrationASilentEyeHoldsUpItsSite(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	w.exec(t, `INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'barn', 'Barn', 'lan')`)
+	w.exec(t, `INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'north', 'barn', 'North', 'lan')`)
+	w.exec(t, `INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), now()), ('acme', 'north', 'U' || repeat('B', 55), 'X' || repeat('B', 55), now())`)
+	heard := func(eye, ago string) {
+		w.exec(t, `INSERT INTO eye_reception (org_id, eye_id, last_received, heard_since, heard_until) SELECT 'acme', $1, at, now() - interval '1 day', at FROM (SELECT now() - $2::text::interval AS at) x ON CONFLICT (org_id, eye_id) DO UPDATE SET heard_until = EXCLUDED.heard_until`, eye, ago)
+	}
+	device := func(id, site string) {
+		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen)
+			SELECT 'acme', $1, 1, 'mac', 'retired', at, false, $2, at, at, at, at FROM (SELECT now() - interval '900 days' AS at) x`, id, site)
+		w.wasThere(t, id)
+	}
+	device("in-the-barn", "barn")
+	w.exec(t, `INSERT INTO watched_days (org_id, site_id, day, hours) SELECT 'acme', s, (now() AT TIME ZONE 'UTC')::date - n, 63 FROM unnest('{hq,barn}'::text[]) s, generate_series(0, 1000) n`)
+	w.exec(t, `INSERT INTO network_watches (org_id, site_id, day, address_space_id, network) SELECT org_id, site_id, day, 'lan', '192.0.2.0/24' FROM watched_days`)
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	w.hears(t)
+	run := func() {
+		t.Helper()
+		if err := i.deleteOld(t.Context(), "acme", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `UPDATE deletion_state SET ran_at = NULL`)
+	}
+	const devices, told = `SELECT device_id AS a FROM devices ORDER BY 1`, `SELECT type AS a FROM events ORDER BY occurred_at, event_id`
+	heard("east", "1 minute")
+	heard("north", "2 hours")
+	run()
+	w.want(t, "no notice about devices that won't go", told)
+	device("at-hq", "hq")
+	run()
+	w.want(t, "a notice about the other", told, "deletion.announced")
+	counts := func(devices, waiting uint64) {
+		t.Helper()
+		if a := w.lastEvent(t, "deletion.announced").GetDeletionAnnounced(); a.GetDevices() != devices || a.GetWaiting() != waiting {
+			t.Errorf("people were told of %d devices, and that %d wait, want %d and %d", a.GetDevices(), a.GetWaiting(), devices, waiting)
+		}
+	}
+	counts(1, 1)
+	w.exec(t, `UPDATE deletion_state SET announced_at = now() - interval '8 days'`)
+	run()
+	w.want(t, "while the barn's eye is silent", devices, "in-the-barn")
+	// The version before doesn't leave it out by itself.
+	refused := func(what string) {
+		t.Helper()
+		if n, err := i.delete(t.Context(), "acme", []deletion.Order{{Org: "acme", Device: "in-the-barn", How: deletion.ByAge}}, w.announced(t)); err != nil || n != 0 {
+			t.Errorf("%s, %d went (%v)", what, n, err)
+		}
+		w.want(t, what, devices, "in-the-barn")
+	}
+	refused("while the eye was silent")
+	heard("north", "-1 year")
+	run()
+	refused("heard by a clock that was ahead")
+
+	// Once it's back, or was revoked, people are told of those that waited, and have a week.
+	w.exec(t, `UPDATE eye_keys SET revoked_at = now() WHERE eye_id = 'north'`)
+	w.exec(t, `DELETE FROM watched_days WHERE site_id = 'barn' AND day > (now() AT TIME ZONE 'UTC')::date - 2`)
+	run()
+	refused("after the eye was revoked, and nobody looks")
+	w.want(t, "no notice while nobody looks", told, "deletion.announced")
+	w.exec(t, `UPDATE eye_keys SET revoked_at = NULL WHERE eye_id = 'north'`)
+	heard("north", "1 minute")
+	w.exec(t, `INSERT INTO watched_days (org_id, site_id, day, hours) VALUES ('acme', 'barn', (now() AT TIME ZONE 'UTC')::date, 63)`)
+	refused("before anybody was told")
+	run()
+	run()
+	w.want(t, "one notice of its own", told, "deletion.announced", "deletion.announced")
+	counts(1, 0)
+	refused("right after its notice")
+	w.exec(t, `UPDATE deletion_held SET told_at = now() - interval '6 days 23 hours'`)
+	run()
+	refused("before its week is over")
+	w.exec(t, `UPDATE deletion_held SET told_at = now() - interval '7 days 1 hour'`)
+	run()
+	w.want(t, "after its week", devices)
+	w.want(t, "nobody waits", `SELECT device_id AS a FROM deletion_held`)
+}
+
+// A DHCP server and a sign-in still know two old devices that nobody sees. Once that's over, by itself or because somebody deletes the server,
+// people are told of them, and have a week.
+func TestIntegrationOldDevicesWhoseSignsOfLifeEnd(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	device := func(id, mac string) {
+		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen)
+			SELECT 'acme', $1, 1, 'mac', 'retired', at, false, 'hq', at, at, at, at FROM (SELECT now() - interval '900 days' AS at) x`, id)
+		w.exec(t, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, $2)`, mac, id)
+		w.wasThere(t, id)
+	}
+	lease := func(ip, mac string) {
+		w.exec(t, `INSERT INTO dhcp_leases (org_id, server_id, ip, mac, state, confirmed_at) VALUES ('acme', 'dhcp', $1::text::inet, $2::text::macaddr, 'active', now())`, ip, mac)
+	}
+	w.exec(t, `INSERT INTO lease_servers (org_id, server_id, name, address_space_id) VALUES ('acme', 'dhcp', 'DHCP', 'lan')`)
+	w.exec(t, `INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'nps', 'NPS', 'x')`)
+	device("old", "00:00:5e:00:53:01")
+	device("laptop", "00:00:5e:00:53:02")
+	device("phone", "00:00:5e:00:53:03")
+	w.exec(t, `INSERT INTO signin_seen (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies) VALUES ('acme', 'nps', '00:00:5e:00:53:02', 'computer', 'k', 'laptop$', now(), now(), true, '{}')`)
+	lease("192.0.2.103", "00:00:5e:00:53:03")
+	w.watched(t, 1000)
+	w.hears(t)
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	run := func() {
+		t.Helper()
+		if err := i.deleteOld(t.Context(), "acme", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `UPDATE deletion_state SET ran_at = NULL`)
+	}
+	const devices, waits, told = `SELECT device_id AS a FROM devices ORDER BY 1`, `SELECT device_id AS a FROM deletion_held WHERE told_at IS NULL ORDER BY 1`, `SELECT count(*) AS n FROM events WHERE type = 'deletion.announced'`
+	run()
+	if a := w.lastEvent(t, "deletion.announced").GetDeletionAnnounced(); a.GetDevices() != 1 || a.GetWaiting() != 0 {
+		t.Errorf("people were told %v, and somebody looks at all of their networks", a)
+	}
+	w.want(t, "whom the notice didn't count", waits, "laptop", "phone")
+	device("tablet", "00:00:5e:00:53:04") // it only gets this old after the notice
+	lease("192.0.2.104", "00:00:5e:00:53:04")
+	w.exec(t, `UPDATE deletion_state SET announced_at = now() - interval '8 days'`)
+	run()
+	w.want(t, "after the week", devices, "laptop", "phone", "tablet")
+	w.want(t, "who waits then", waits, "laptop", "phone", "tablet")
+
+	w.exec(t, `DELETE FROM signin_servers`)
+	run()
+	w.want(t, "right after somebody deleted the server", devices, "laptop", "phone", "tablet")
+	w.want(t, "a notice about that one", told, "2")
+	w.exec(t, `UPDATE dhcp_leases SET confirmed_at = now() - interval '31 days'`)
+	run()
+	w.want(t, "a month after the last lease", devices, "laptop", "phone", "tablet")
+	w.want(t, "a notice about those two", told, "3")
+	if a := w.lastEvent(t, "deletion.announced").GetDeletionAnnounced(); a.GetDevices() != 2 {
+		t.Errorf("people were told %v, want 2 devices", a)
+	}
+	w.exec(t, `UPDATE deletion_held SET told_at = now() - interval '8 days'`)
+	run()
+	w.want(t, "a week after those", devices)
+	w.want(t, "no other notice", told, "3")
+}
+
+// An old device stays for a month because of an alert. Once that's over, people are told of it, and it has a week. That's so whether the alert was there
+// when the notice went out, or came later.
+func TestIntegrationOldDevicesWhoseAlertsEnd(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
+	i := w.ingest(t, Config{})
+	alert := func(id string) {
+		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen)
+			SELECT 'acme', $1, 1, 'mac', 'retired', at, false, 'hq', at, at, at, at FROM (SELECT now() - interval '900 days' AS at) x`, id)
+		w.wasThere(t, id)
+		w.exec(t, `INSERT INTO alerts (org_id, alert_id, type, created_at, content, trigger) VALUES ('acme', $1, 'alert', now(), json_build_object('event', json_build_object('device', json_build_object('id', $1::text))), 'new_device')`, id)
+	}
+	alert("before")
+	alert("old")
+	owner := d.Owner(t)
+	if _, err := owner.Exec(t.Context(), `DELETE FROM alerts WHERE alert_id = 'old'`); err != nil {
+		t.Fatal(err)
+	}
+	w.watched(t, 1000)
+	w.hears(t)
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	run := func() {
+		t.Helper()
+		if err := i.deleteOld(t.Context(), "acme", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `UPDATE deletion_state SET ran_at = NULL`)
+	}
+	const devices, told = `SELECT device_id AS a FROM devices ORDER BY 1`, `SELECT count(*) AS n FROM events WHERE type = 'deletion.announced'`
+	run()
+	if a := w.lastEvent(t, "deletion.announced").GetDeletionAnnounced(); a.GetDevices() != 1 || a.GetWaiting() != 0 {
+		t.Errorf("people were told %v, want 1 device", a)
+	}
+	alert("later")
+	w.exec(t, `UPDATE deletion_state SET announced_at = now() - interval '8 days'`)
+	run()
+	w.want(t, "after the week", devices, "before", "later")
+	if _, err := owner.Exec(t.Context(), `UPDATE alerts SET created_at = now() - interval '31 days'`); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	w.want(t, "a month after the alerts", devices, "before", "later")
+	w.want(t, "a notice of their own", told, "2")
+	if a := w.lastEvent(t, "deletion.announced").GetDeletionAnnounced(); a.GetDevices() != 2 {
+		t.Errorf("people were told %v, want 2 devices", a)
+	}
+	w.exec(t, `UPDATE deletion_held SET told_at = now() - interval '8 days'`)
+	run()
+	w.want(t, "a week after that", devices)
+}
+
+// A site's days only count if all eyes that look at it were heard, whichever site they're at. One without an eye of its own counts too.
+func TestIntegrationWatchingAnotherSite(t *testing.T) {
+	t.Parallel()
+	w := newWorldOn(t, dbtest.New(t))
+	i := w.ingest(t, Config{})
+	at := time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC)
+	w.exec(t, `INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'barn', 'Barn', 'lan'), ('acme', 'shed', 'Shed', 'lan'), ('acme', 'mast', 'Mast', 'lan')`)
+	w.exec(t, `INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'north', 'barn', 'North', 'lan')`)
+	w.exec(t, `INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), $1), ('acme', 'north', 'U' || repeat('B', 55), 'X' || repeat('B', 55), $1)`, at.AddDate(0, 0, -9))
+	w.exec(t, `INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES
+		('acme', 'to-barn', 'barn', 'lan', 'east', 'attached', '203.0.113.0/25', 'vlan40'), ('acme', 'to-shed', 'shed', 'lan', 'east', 'attached', '203.0.113.128/25', 'vlan50')`)
+	w.exec(t, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id) VALUES ('acme', 'sw', 'sw', '203.0.113.130', 'mast', 'lan', 'north')`)
+	note := func(at time.Time, eyes ...string) {
+		t.Helper()
+		for _, eye := range eyes {
+			w.exec(t, `INSERT INTO eye_reception (org_id, eye_id, last_received, heard_since, heard_until) VALUES ('acme', $1, $2, $2, $2) ON CONFLICT (org_id, eye_id) DO UPDATE SET heard_until = $2`, eye, at)
+		}
+		if err := i.noteWatched(t.Context(), "acme", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note(at, "east", "north")
+	note(at.AddDate(0, 0, 1), "north") // east is silent, and looks at the barn too
+	note(at.AddDate(0, 0, 2), "east")
+	w.want(t, "the days", `SELECT site_id AS a, string_agg(day::text, ' ' ORDER BY day) AS b FROM watched_days GROUP BY 1 ORDER BY 1`,
+		"barn 2026-12-01", "hq 2026-12-01 2026-12-03", "mast 2026-12-01 2026-12-02", "shed 2026-12-01 2026-12-03")
+}
+
+// announced is when people had the notice that holds now.
+func (w *world) announced(t testing.TB) *time.Time {
+	t.Helper()
+	state, err := deletion.StateOf(t.Context(), w.pool, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state.Announced
+}
+
+// Three devices can't be deleted, whatever the reason, and they're the oldest ones. The others still go: at the latest in the next run,
+// which leaves those three alone for a day.
+func TestIntegrationDevicesThatCantBeDeletedStopNobody(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
+	i := w.ingest(t, Config{})
+	w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen)
+		SELECT 'acme', x.id, 1, 'mac', 'retired', at, false, 'hq', at, at, at, at FROM (VALUES ('stuck-1', 950), ('fine-1', 949), ('stuck-2', 940), ('stuck-3', 930), ('stuck-4', 920), ('fine-2', 900)) x (id, days), LATERAL (SELECT now() - x.days * interval '1 day' AS at) y`)
+	w.wasThere(t, "stuck-1", "stuck-2", "stuck-3", "stuck-4", "fine-1", "fine-2")
+	w.watched(t, 1000)
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	w.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '8 days')`)
+	if _, err := d.Owner(t).Exec(t.Context(), `CREATE FUNCTION stuck() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '% is stuck', OLD.device_id; END $$;
+		CREATE TRIGGER stuck BEFORE DELETE ON devices FOR EACH ROW WHEN (OLD.device_id LIKE 'stuck%') EXECUTE FUNCTION stuck()`); err != nil {
+		t.Fatal(err)
+	}
+	const devices = `SELECT device_id AS a FROM devices ORDER BY 1`
+	run := func(fails string) {
+		t.Helper()
+		if err := i.deleteOld(t.Context(), "acme", time.Now()); fails == "" && err != nil || fails != "" && (err == nil || !strings.Contains(err.Error(), fails)) {
+			t.Fatalf("the run says %v, want something with %q", err, fails)
+		}
+		w.exec(t, `UPDATE deletion_state SET ran_at = ran_at - interval '1 hour'`)
+	}
+	run("stuck-4 is stuck") // one that went in between says that it isn't the same for all
+	w.want(t, "after the first run", devices, "fine-2", "stuck-1", "stuck-2", "stuck-3", "stuck-4")
+	run("")
+	w.want(t, "after the second one", devices, "stuck-1", "stuck-2", "stuck-3", "stuck-4")
+	for id := range i.failed["acme"] {
+		i.failed["acme"][id] = time.Now().Add(-25 * time.Hour)
+	}
+	if _, err := d.Owner(t).Exec(t.Context(), `DROP TRIGGER stuck ON devices`); err != nil {
+		t.Fatal(err)
+	}
+	run("")
+	w.want(t, "they're tried again a day later", devices)
+}
+
+// Devices went by age before anybody was told of it. The first report isn't one for each day since.
+func TestIntegrationNoReportsOfLongAgo(t *testing.T) {
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
+	sqlDB := stdlib.OpenDBFromPool(d.Owner(t))
+	defer func() { _ = sqlDB.Close() }()
+	list, err := fs.Glob(db.Migrations(), "*_ingest_notice_enforced.sql")
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	version, err := goose.NumericComponent(list[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(t.Context(), version-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner(t).Exec(t.Context(), `INSERT INTO deleted_devices (org_id, device_id, version, seen_from, seen_until, was_gear, how, deleted_at, returns, parted)
+		SELECT 'acme', 'old-' || n, 1, now(), now(), false, 'age', now() - n * interval '1 day', false, false FROM generate_series(1, 40) n`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, set_at) VALUES ('acme', true, now())`)
+	if err := w.ingest(t, Config{}).deleteOld(t.Context(), "acme", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	w.want(t, "reports", `SELECT type AS a FROM events`)
+}
+
+// hears has a channel get the notices.
+func (w *world) hears(t testing.TB) {
+	t.Helper()
+	w.exec(t, `INSERT INTO notification_channels (org_id, channel_id, name, kind, config) VALUES ('acme', 'hook', 'Hook', 'webhook', '{}')`)
+	w.exec(t, `INSERT INTO notification_subscriptions (org_id, trigger, channel_id, all_sites) VALUES ('acme', 'eye_offline', 'hook', true)`)
 }
 
 // wasThere gives devices the address that they had when they were last seen. Without one, nobody knows whether anybody was watching them.

@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 39
+const Version = 42
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS

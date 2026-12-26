@@ -84,7 +84,7 @@
 //   - Polled routers aren't against anybody, except at an address of their own (Address.Router). In
 //     particular, they aren't against a gateway that they're behind, or against each other.
 //   - At a polled device's own address, whoever has one of the MACs that the device lists is that device, also if
-//     another polled one has it too (Address.Shared). Where the device is read (Address.Polled), any other polled one
+//     another polled one has it too, or it's the one that somebody has approved for it (Address.Shared). Where the device is read (Address.Polled), any other polled one
 //     is somebody else.
 //     A MAC that it doesn't list counts as it too, as long as it's the only one there: some devices
 //     leave a few out. One that another device has only does if the polled one has answered a reading

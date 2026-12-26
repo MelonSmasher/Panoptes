@@ -20,6 +20,8 @@ const (
 	every = 55 * time.Minute
 	// RunFor is how long one run can take. Whatever is left goes in the next one: other things wait for it meanwhile.
 	RunFor = time.Minute
+	// ChooseFor is how long it can take to find those that go, or to count them.
+	ChooseFor = 30 * time.Second
 )
 
 // State is what's known of the deletion by age in an organization.
@@ -32,13 +34,15 @@ type State struct {
 	// Total is how many have gone by age, and Last when the last one did.
 	Total int64
 	Last  *time.Time
+	// Told is when people were told last of some that an earlier notice couldn't count.
+	Told *time.Time
 }
 
 // StateOf reads it.
 func StateOf(ctx context.Context, q db.Querier, org string) (s State, err error) {
-	if err := q.QueryRow(ctx, `SELECT s.announced_at, s.ran_at, coalesce(s.ran_deleted, 0), g.n, g.last
+	if err := q.QueryRow(ctx, `SELECT s.announced_at, s.ran_at, coalesce(s.ran_deleted, 0), g.n, g.last, (SELECT max(h.told_at) FROM deletion_held h WHERE h.org_id = $1)
 		FROM (SELECT count(*) AS n, max(deleted_at) AS last FROM deleted_devices WHERE org_id = $1 AND how = 'age' AND part_of IS NULL) g
-			LEFT JOIN deletion_state s ON s.org_id = $1`, org).Scan(&s.Announced, &s.Ran, &s.Deleted, &s.Total, &s.Last); err != nil {
+			LEFT JOIN deletion_state s ON s.org_id = $1`, org).Scan(&s.Announced, &s.Ran, &s.Deleted, &s.Total, &s.Last, &s.Told); err != nil {
 		return State{}, fmt.Errorf("deletion: what people were told: %w", err)
 	}
 	return s, nil
@@ -54,6 +58,9 @@ func (s State) From(now time.Time) (from time.Time, ok bool) {
 	lately := from
 	if s.Last != nil && s.Last.After(lately) && !s.Last.After(now) {
 		lately = *s.Last
+	}
+	if s.Told != nil && !s.Told.After(now) && s.Told.Add(Notice).After(lately) {
+		lately = s.Told.Add(Notice)
 	}
 	return from, now.Sub(lately) < forgotten
 }
@@ -87,10 +94,58 @@ func HoldNotice(ctx context.Context, tx pgx.Tx, org string, announced *time.Time
 	return tag.RowsAffected() == 1, nil
 }
 
-// Announce notes that people are told now.
-func Announce(ctx context.Context, tx pgx.Tx, org string, now time.Time) error {
+// WouldReach reports whether anybody would get a notice. It has no site, so it goes to the enabled channels that hear of silent eyes at all
+// sites, as the page says.
+func WouldReach(ctx context.Context, q db.Querier, org string) (heard bool, err error) {
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_subscriptions s JOIN notification_channels c USING (org_id, channel_id)
+		WHERE s.org_id = $1 AND s.trigger = 'eye_offline' AND s.all_sites AND c.enabled AND c.deleted_at IS NULL)`, org).Scan(&heard); err != nil {
+		return false, fmt.Errorf("deletion: who would be told: %w", err)
+	}
+	return heard, nil
+}
+
+// Unannounced returns the devices that a notice couldn't count, and none has since.
+func Unannounced(ctx context.Context, q db.Querier, org string, now time.Time) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT device_id FROM deletion_held WHERE org_id = $1 AND (told_at IS NULL OR told_at > $2) ORDER BY device_id COLLATE "C"`, org, now)
+	if err != nil {
+		return nil, fmt.Errorf("deletion: whom no notice has counted: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("deletion: whom no notice has counted: %w", err)
+	}
+	return ids, nil
+}
+
+// NoteStaying notes down those that would go within a week if something didn't still know them, or if there weren't an alert about them. Once that's
+// over, nobody will have heard of them, so they wait for a notice of their own.
+func NoteStaying(ctx context.Context, q db.Querier, org string, now time.Time, rules Rules) error {
+	if _, err := q.Exec(ctx, counted+kept+`INSERT INTO deletion_held (org_id, device_id) SELECT $1, x.device_id FROM (`+candidates+`
+			AND d.status IN ('stale', 'retired')) x WHERE (x.until > $6::timestamptz OR is_alerted($1, x.device_id, $6::timestamptz)) AND NOT is_kept($1, x.device_id) ON CONFLICT DO NOTHING`,
+		org, now.Add(Notice), rules.Kept, rules.Randomized, true, now); err != nil {
+		return fmt.Errorf("deletion: noting who stays for now: %w", err)
+	}
+	return nil
+}
+
+// AnnounceHeld notes that a notice counts them now, so they have a week from now on.
+func AnnounceHeld(ctx context.Context, tx pgx.Tx, org string, devices []string, now time.Time) error {
+	if _, err := tx.Exec(ctx, `UPDATE deletion_held SET told_at = $3 WHERE org_id = $1 AND device_id = ANY ($2)`, org, devices, now); err != nil {
+		return fmt.Errorf("deletion: noting what people were told: %w", err)
+	}
+	return nil
+}
+
+// Announce notes that people are told now, and whom the notice couldn't count: those wait for one of their own.
+func Announce(ctx context.Context, tx pgx.Tx, org string, now time.Time, held []string) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO deletion_state (org_id, announced_at) VALUES ($1, $2) ON CONFLICT (org_id) DO UPDATE SET announced_at = EXCLUDED.announced_at`, org, now); err != nil {
 		return fmt.Errorf("deletion: noting what people were told: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM deletion_held WHERE org_id = $1`, org); err != nil {
+		return fmt.Errorf("deletion: noting who waits: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO deletion_held (org_id, device_id) SELECT $1, unnest($2::text[])`, org, held); err != nil {
+		return fmt.Errorf("deletion: noting who waits: %w", err)
 	}
 	return nil
 }
@@ -131,14 +186,17 @@ func Untold(ctx context.Context, tx pgx.Tx, org string, now time.Time) ([]Day, e
 // go on watching. Nil: none can. It doesn't know whether deleting is turned on, nor what people were told.
 func First(ctx context.Context, q db.Querier, org, device string, now time.Time, rules Rules) (*time.Time, error) {
 	var at *time.Time
-	// Where nobody knows which network a device was in, no day counts, and it stays.
-	err := q.QueryRow(ctx, `SELECT min(y.at) FROM devices d
-		CROSS JOIN LATERAL (SELECT CASE WHEN d.randomized THEN least($3::interval, $4::interval) ELSE $3::interval END AS long, watched_since(d.org_id, d.site_id, d.last_seen, d.device_id) AS days OFFSET 0) x
-		CROSS JOIN LATERAL (SELECT greatest($2::timestamptz, d.last_seen + x.long, CASE WHEN d.status = 'retired' THEN d.status_at + interval '7 days' END,
-			$2::timestamptz + (extract(epoch FROM x.long) / 86400 - x.days) * interval '1 day') AS at) y
-		WHERE d.org_id = $1 AND d.status IN ('stale', 'retired') AND ($5 = '' OR d.device_id = $5) AND d.unwatched_by = '{}' AND x.days IS NOT NULL
-			AND NOT is_kept(d.org_id, d.device_id) AND NOT is_alerted(d.org_id, d.device_id, y.at) AND NOT `+usedAsGear, org, now, rules.Kept, rules.Randomized, device).Scan(&at)
-	if err != nil {
+	// Where nobody knows which network a device was in, no day counts, and it stays. Whether people want one is only asked of the
+	// next one in line until the answer is no, since that takes the longest.
+	err := q.QueryRow(ctx, counted+kept+`SELECT d.at FROM (SELECT d.org_id, d.device_id, greatest($2::timestamptz, d.last_seen + x.long,
+				CASE WHEN d.status = 'retired' THEN d.status_at + interval '7 days' END, kept.until,
+				(SELECT coalesce(h.told_at, $2::timestamptz) + interval '7 days' FROM deletion_held h WHERE h.org_id = d.org_id AND h.device_id = d.device_id),
+				$2::timestamptz + (extract(epoch FROM x.long) / 86400 - watched.days) * interval '1 day') AS at
+			FROM devices d LEFT JOIN kept USING (device_id) CROSS JOIN LATERAL (SELECT CASE WHEN d.randomized THEN least($3::interval, $4::interval) ELSE $3::interval END AS long) x`+watched+`
+			WHERE d.org_id = $1 AND d.status IN ('stale', 'retired') AND ($5 = '' OR d.device_id = $5) AND d.unwatched_by = '{}' AND watched.days IS NOT NULL
+			ORDER BY at OFFSET 0) d
+		WHERE NOT is_kept(d.org_id, d.device_id) AND NOT is_alerted(d.org_id, d.device_id, d.at) AND NOT `+usedAsGear+` LIMIT 1`, org, now, rules.Kept, rules.Randomized, device).Scan(&at)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("deletion: when the first devices go: %w", err)
 	}
 	return at, nil
@@ -157,7 +215,7 @@ func WatchedFrom(ctx context.Context, q db.Querier, org string) (day *time.Time,
 	return day, nil
 }
 
-// Paused is an eye that isn't heard. As long as it isn't, no days count at its site.
+// Paused is an eye that isn't heard, with a site that it looks at. As long as it isn't, nothing goes there.
 type Paused struct {
 	Site, SiteName, Eye, EyeName string
 	// Since is when it was heard last. Nil: it never was.
@@ -166,9 +224,10 @@ type Paused struct {
 
 // PausedBy returns those eyes.
 func PausedBy(ctx context.Context, q db.Querier, org string, now time.Time) ([]Paused, error) {
-	rows, err := q.Query(ctx, `SELECT e.site_id, s.name, e.eye_id, e.name, r.heard_until FROM eyes e JOIN sites s USING (org_id, site_id) LEFT JOIN eye_reception r USING (org_id, eye_id)
-		WHERE e.org_id = $1 AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = e.org_id AND k.eye_id = e.eye_id AND k.revoked_at IS NULL)
-			AND NOT coalesce(r.heard_until > $2::timestamptz - interval '1 hour', false) ORDER BY lower(s.name), lower(e.name), e.eye_id`, org, now)
+	rows, err := q.Query(ctx, `SELECT s.site_id, s.name, e.eye_id, e.name, x.heard_until FROM silent_eyes($1, $2) x
+		JOIN eyes e ON e.org_id = $1 AND e.eye_id = x.eye_id JOIN sites s ON s.org_id = $1 AND s.site_id = x.site_id
+		WHERE NOT coalesce(x.heard_until > $2::timestamptz - interval '1 hour' AND x.heard_until <= $2::timestamptz + interval '1 minute', false) -- one that's just back is heard
+		ORDER BY lower(s.name), lower(e.name), e.eye_id`, org, now)
 	if err != nil {
 		return nil, fmt.Errorf("deletion: looking for silent eyes: %w", err)
 	}

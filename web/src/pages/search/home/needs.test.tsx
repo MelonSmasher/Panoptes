@@ -6,9 +6,10 @@ import { expect, test } from "vitest";
 import type { Auth } from "../../../auth/auth";
 import { fakeAuth } from "../../../test/render";
 import type { Event, MonitorApi } from "../../monitor/data/types";
+import { createSampleSettings } from "../../settings/data/sample";
 import type { SettingsApi } from "../../settings/data/types";
 import type { SearchApi } from "../data/types";
-import type { VulnerabilityData } from "../data/vulnerabilities";
+import type { DataSource, VulnerabilityData } from "../data/vulnerabilities";
 import { createSampleApi } from "../data/sample";
 import { renderSearch } from "../testing";
 
@@ -123,12 +124,18 @@ test("three expired certificates have a line, and the others are counted", async
 
 test("it only speaks of the data about vulnerabilities if that's too old, and the notice about its sources is elsewhere", async () => {
   const notice = "This product uses the NVD API but is not endorsed or certified by the NVD.";
-  const data = (days: number): VulnerabilityData => ({ sources: ["nvd", "kev", "epss"].map((name) => ({ name, asOf: new Date(Date.now() - days * day) })), attributions: [notice], exploitedWithoutSoftware: 31 }) as unknown as VulnerabilityData;
+  const data = (days: number, more: Partial<DataSource> = {}): VulnerabilityData => ({ sources: ["nvd", "kev", "epss"].map((name) => ({ name, asOf: new Date(Date.now() - days * day), ...more })), attributions: [notice], exploitedWithoutSoftware: 31 }) as unknown as VulnerabilityData;
   const fresh = await look({ vulnerabilityData: async () => data(0) }, {});
   expect(fresh).toContain("Nothing does right now.");
   expect(fresh).not.toMatch(/NVD|CISA|EPSS/);
   cleanup();
-  await look({ vulnerabilityData: async () => data(9) }, {});
+  // The sources have had nothing newer for a few days.
+  expect(await look({ vulnerabilityData: async () => data(9) }, {})).not.toMatch(/NVD|CISA|EPSS/);
+  cleanup();
+  await look({ vulnerabilityData: async () => data(31, { quiet: true }) }, {});
+  await waitFor(() => expect(screen.getByRole("region", { name: "Needs a look" }).textContent).toContain("Exploited ones, from CISA's catalog: the newest is from 1 month ago"));
+  cleanup();
+  await look({ vulnerabilityData: async () => data(9, { old: true }) }, {});
   const section = screen.getByRole("region", { name: "Needs a look" });
   await waitFor(() => expect(section.textContent).toContain("Known vulnerabilities, from the NVD: this is from 9 days ago"));
   expect(section.textContent).not.toContain(notice);
@@ -149,4 +156,27 @@ test("if there was more than it could look through, it never says that nothing d
   );
   expect(said).toContain("This may not be all");
   expect(said).not.toContain("Nothing does right now");
+});
+
+test("a client secret that ends soon needs a look, for whoever can enter another one", async () => {
+  const sample = createSampleSettings();
+  const withEnd = (days: number, on = true): Partial<SettingsApi> => ({
+    signIn: async () => {
+      const all = await sample.signIn();
+      return { ...all, directories: all.directories.map((d) => (d.settings.kind === "oidc" ? { ...d, on, settings: { ...d.settings, secretEnds: new Date(Date.now() + days * day).toISOString().slice(0, 10) } } : d)) };
+    },
+  });
+  const urgent = () => document.querySelector(".lines__urgent")?.textContent ?? "";
+  expect(await look({}, {}, withEnd(20))).toMatch(/Fernwood IDIts client secret ends on \w+ \d+/);
+  expect(screen.getByRole("link", { name: "Fernwood ID" }).getAttribute("href")).toBe("/settings/sign-in");
+  expect(urgent()).toBe("");
+  cleanup();
+  await look({}, {}, withEnd(7));
+  expect(urgent()).toContain("Fernwood ID");
+  cleanup();
+  expect(await look({}, {}, withEnd(-1))).toMatch(/Its client secret ended on .*, so nobody can sign in through it/);
+  for (const [settings, auth] of [[withEnd(31)], [withEnd(5, false)], [withEnd(5), fakeAuth({ signedIn: { role: "member" } })]] as const) {
+    cleanup();
+    expect(await look({}, {}, settings, auth)).not.toContain("client secret");
+  }
 });

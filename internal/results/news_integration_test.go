@@ -474,6 +474,30 @@ func TestIntegrationANewKeyAfterVagueLooks(t *testing.T) {
 	}
 }
 
+// Port 139 had only ever been asked for a web page. Now that it's asked what it's for, it's still the same service, and nothing about
+// it has changed for anybody to hear of.
+func TestIntegrationABetterQuestionIsNoNews(t *testing.T) {
+	t.Parallel()
+	smb := &enrichv1.Service{Protocol: "smb", Product: "Microsoft Windows SMB", Os: "Windows 10.0.22631", Data: "SMB 3.1.1\nsigning: optional\nSMB 1: on",
+		Smb: &enrichv1.Smb{Versions: []string{"1", "3.1.1"}, Signing: enrichv1.SmbSigning_SMB_SIGNING_OPTIONAL}}
+	for protocol, now := range map[string]*enrichv1.Service{
+		"smb":         smb,
+		"netbios-ssn": {Protocol: "netbios-ssn", Data: "SMB over NetBIOS\nrefused: it gave no reason"},
+	} {
+		t.Run(protocol, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, Config{})
+			e := w.newcomer("d1", home)
+			w.look("d1", complete, map[string]ports{home: {139: {Data: `\x83\x00\x00\x01\x8f`}, 445: smb}})
+			w.look("d1", complete, map[string]ports{home: {139: now, 445: smb}})
+			w.look("d1", complete, map[string]ports{home: {139: now, 445: smb}})
+			e.want("a better question", "d1")
+			w.want("what it is", `SELECT protocol, since = first_seen FROM active_services WHERE port = 139`, protocol+" true")
+			w.want("what it was", `SELECT count(*) FROM active_service_history`, "0")
+		})
+	}
+}
+
 // With some devices, every look is cut short. The second one in a row is as good as a first complete one. But the ports that
 // neither got to may have been open all along, so nobody hears that they've opened. An open database is worth saying anyway.
 func TestIntegrationNeverACompleteLook(t *testing.T) {

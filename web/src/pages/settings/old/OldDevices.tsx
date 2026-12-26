@@ -47,11 +47,12 @@ export function OldDevices() {
 const whens = ["Today", "In a year", "In three years"];
 
 /** Whether it's on, when the first ones go, what has gone already, and what holds it up. */
-function State({ of: { byAge, first, ran, deleted, paused, devices } }: { of: Old }) {
+function State({ of: { byAge, first, incomplete, waiting, ran, deleted, paused, devices } }: { of: Old }) {
   return (
     <div className="old__state">
       <h2>Automatic deletion is {byAge ? "on" : "off"}</h2>
-      {devices > 0 && <p>{when(byAge, first)}</p>}
+      {devices > 0 && (first || !incomplete) && <p>{when(byAge, first)}</p>}
+      {incomplete && <p>There are too many devices to look at all of them right now.</p>}
       {byAge && <ChannelWarning />}
       {ran && (
         <p>
@@ -61,7 +62,7 @@ function State({ of: { byAge, first, ran, deleted, paused, devices } }: { of: Ol
       {paused.length > 0 && (
         <ul className="old__paused">
           {paused.map(({ site, eye, since }) => (
-            <li key={eye.id}>
+            <li key={`${site.id} ${eye.id}`}>
               <strong>
                 Paused at <Untrusted text={called(site, "site")} />:
               </strong>{" "}
@@ -73,6 +74,11 @@ function State({ of: { byAge, first, ran, deleted, paused, devices } }: { of: Ol
             </li>
           ))}
         </ul>
+      )}
+      {waiting > 0 && (
+        <p>
+          {counted(waiting, "old device")} {waiting === 1 ? "stays" : "stay"} because nobody is looking at {waiting === 1 ? "its" : "their"} network now.
+        </p>
       )}
     </div>
   );

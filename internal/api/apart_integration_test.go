@@ -98,6 +98,7 @@ var readsToTry = map[string]string{
 	"SignInSettingsService/GetSignInSettings":                `{}`,
 	"DirectoryComputersService/ListDirectoryComputerSources": `{}`,
 	"DirectoryComputersService/ListDirectoryComputers":       "{}\n{\"sourceId\": \"{compSource}\", \"search\": \"wkstn\"}",
+	"DirectoryComputersService/GetComputerOfDevice":          `{"deviceId": "dev"}`,
 	"NotificationService/GetNotifications":                   `{}`,
 	"NotificationService/GetAlertsState":                     `{}`,
 	"NotificationService/ListDeliveries":                     "{}\n{\"channelId\": \"{channel}\"}",
@@ -137,6 +138,7 @@ var readsToTry = map[string]string{
 	"InfrastructureService/ListInfrastructureSuggestions": `{}`,
 	"SettingsService/PreviewExclusion":                    `{"cidr": "0.0.0.0/0"}`,
 	"InfrastructureService/ListGear":                      `{"managementNetworkId": "{management}"}`,
+	"InfrastructureService/ListAllGear":                   `{}`,
 	"InfrastructureService/ListManagementNetworks":        `{}`,
 	"InfrastructureService/ListSnmpLogins":                `{}`,
 	"InfrastructureService/ListSingleSnmpLogins":          `{}`,
@@ -489,9 +491,9 @@ func TestIntegrationNothingOfAnotherOrganization(t *testing.T) {
 	}
 }
 
-// once are the things that are different each time: IDs, times and secrets, and what's calculated from IDs. That the revision of a list of
-// gear doesn't go by another organization shows where it's only read: there, both answers are about the same network.
-var once = regexp.MustCompile(`(\b|_)(?i:01[0-9A-HJKMNP-TV-Z]{24})\b|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[.\d]*(Z|\+00)?|(nps|dhcp)_[A-Za-z0-9_-]{43}|panoptes[a-z0-9_]*_[A-Za-z0-9_-]{20,}|"networkRevision":"[0-9a-f]{32}"`)
+// once are the things that are different each time: IDs, times and secrets, and what's calculated from IDs. That a revision
+// doesn't go by another organization shows where it's only read: there, both answers are about the same things.
+var once = regexp.MustCompile(`(\b|_)(?i:01[0-9A-HJKMNP-TV-Z]{24})\b|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[.\d]*(Z|\+00)?|(nps|dhcp)_[A-Za-z0-9_-]{43}|panoptes[a-z0-9_]*_[A-Za-z0-9_-]{20,}|"networkRevision":"[0-9a-f]{32}"|"revision":"[A-Za-z0-9_-]{16}"`)
 
 // Nobody can change anything of another organization either. What comes of a change, and what the log of
 // changes says about it, is the same as if there were no other organization.

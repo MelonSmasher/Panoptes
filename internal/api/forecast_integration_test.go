@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
@@ -174,16 +175,61 @@ func TestIntegrationWhenDevicesGo(t *testing.T) {
 	if got.GetRanDeleted() != 3 || got.GetRanAt() == nil {
 		t.Errorf("of the last run, it says %v", got)
 	}
-	f.exec(`UPDATE eye_reception SET heard_until = now(), last_received = now()`)
-	silent := len(look().GetPaused())
-	f.exec(`UPDATE eye_reception SET heard_until = now() - interval '3 days'`)
-	for _, p := range look().GetPaused() {
-		if p.GetSite().GetName() == "" || p.GetEye().GetId() == "" {
-			t.Errorf("an eye without a name or a site holds it up: %v", p)
-		}
+	var eye string
+	if err := f.pool.QueryRow(t.Context(), `SELECT min(eye_id) FROM eyes WHERE org_id = 'acme' AND site_id = 'hq'`).Scan(&eye); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(look().GetPaused()); n < silent {
-		t.Errorf("%d eyes are silent, and %d when all were heard", n, silent)
+	f.exec(`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at) VALUES ('acme', $1, 'U' || repeat('A', 55), 'X' || repeat('A', 55), now() - interval '9 days')`, eye)
+	heard := func(ago string) []*apiv1.ForecastDeletionResponse_Paused {
+		t.Helper()
+		f.exec(`INSERT INTO eye_reception (org_id, eye_id, last_received, heard_since, heard_until) SELECT 'acme', $1, at, now() - interval '9 days', at FROM (SELECT now() - $2::text::interval AS at) x
+			ON CONFLICT (org_id, eye_id) DO UPDATE SET heard_until = EXCLUDED.heard_until`, eye, ago)
+		return look().GetPaused()
+	}
+	if p := heard("1 minute"); len(p) != 0 {
+		t.Errorf("the eye is heard, and it says %v", p)
+	}
+	if got := look(); got.GetForecasts()[0].GetGoes() != 1 || got.GetWaiting() != 0 || got.GetIncomplete() {
+		t.Errorf("while the eye is heard, today it says %v", got.GetForecasts()[0])
+	}
+	if p := heard("3 days"); len(p) != 1 || p[0].GetEye().GetId() != eye || p[0].GetSite().GetId() != "hq" || p[0].GetSite().GetName() == "" || (now.Sub(p[0].GetSince().AsTime())-3*day).Abs() > time.Hour {
+		t.Errorf("the eye has been silent for three days, and it says %v", p)
+	}
+	if got := look(); got.GetForecasts()[0].GetGoes() != 0 || got.GetForecasts()[1].GetGoes() != 1 || got.GetWaiting() != 1 {
+		t.Errorf("while the eye is silent, it says %v", got)
+	}
+}
+
+// What takes too long is left out, and the rest of the page is still there.
+func TestIntegrationForecastsThatTakeTooLong(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		wait := func(seconds float64) func(pgx.Tx) error {
+			return func(tx pgx.Tx) error {
+				_, err := tx.Exec(t.Context(), `SELECT pg_sleep($1)`, seconds)
+				return err
+			}
+		}
+		if late, err := notLonger(t.Context(), tx, 20*time.Millisecond, wait(20)); !late || err != nil {
+			t.Errorf("one that takes too long: %t, %v", late, err)
+		}
+		if late, err := notLonger(t.Context(), tx, -time.Second, wait(20)); !late || err != nil {
+			t.Errorf("one without any time left: %t, %v", late, err)
+		}
+		if late, err := notLonger(t.Context(), tx, time.Minute, wait(0)); late || err != nil {
+			t.Errorf("the next one: %t, %v", late, err)
+		}
+		if late, err := notLonger(t.Context(), tx, time.Minute, func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), `SELECT 1 / 0`)
+			return err
+		}); late || err == nil {
+			t.Errorf("one that fails: %t, %v", late, err)
+		}
+		_, err := tx.Exec(t.Context(), `SELECT 1`)
+		return err
+	}); err != nil {
+		t.Errorf("the transaction doesn't go on: %v", err)
 	}
 }
 

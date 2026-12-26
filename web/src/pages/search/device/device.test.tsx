@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { createSampleApi } from "../data/sample";
-import type { Device, TimelineEntry, Together } from "../data/types";
+import type { Device, Service, TimelineEntry, Together } from "../data/types";
 import { renderSearch, strayImages } from "../testing";
 import { unsure } from "./KindOfDevice";
 
@@ -260,6 +260,24 @@ test("a printer's toner and pages are one line, with when they were read", async
   expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("toner");
 });
 
+test("file sharing on both of its ports is found fault with once", async () => {
+  const sample = createSampleApi();
+  const smb = (port: number, ip: string): Service => ({
+    key: `tcp-${port}-${ip}`, port, ip, transport: "tcp", protocol: "smb", source: "active", data: "SMB 3.1.1", noLogin: false, firstSeen: new Date(), lastSeen: new Date(),
+    fields: [{ filter: "smb.version", value: "1" }, { filter: "smb.signing", value: "optional" }],
+  });
+  const faults = async (...services: Service[]) => {
+    renderSearch(`${tank}/services`, { device: async (id) => ({ ...(await sample.device(id)), services }) });
+    const found = (await screen.findAllByRole("region", { name: /^Port/ })).filter((r) => r.textContent!.includes("SMB 1, which is outdated")).map((r) => r.getAttribute("aria-label"));
+    cleanup();
+    return found;
+  };
+  expect(await faults(smb(139, "192.0.2.1"), smb(445, "192.0.2.1"))).toEqual(["Port 445, smb"]);
+  // Alone, or at another address, it's something of its own.
+  expect(await faults(smb(139, "192.0.2.1"))).toEqual(["Port 139, smb"]);
+  expect(await faults(smb(139, "192.0.2.1"), smb(445, "192.0.2.2"))).toEqual(["Port 139, smb", "Port 445, smb"]);
+});
+
 test("outdated encryption is said in words, with a way to all that have it", async () => {
   renderSearch(`${tank}/services`);
   const shares = await screen.findByRole("region", { name: "Port 445, smb" });
@@ -297,10 +315,24 @@ test("a database that asks for no login is pointed out", async () => {
   expect(redis.textContent).toContain("it asks for no login");
 });
 
-test("a port that answers without saying what it is", async () => {
+test("a port that answers without saying what it is has what's usually there, and no way to search for that", async () => {
   renderSearch("/device/dev_03/services");
-  const port = await screen.findByRole("region", { name: "Port 9100, unknown protocol" });
+  const port = await screen.findByRole("region", { name: "Port 9100, usually printing" });
   expect(port.querySelector("pre")).toBeNull();
+  const usual = within(port).getByText("Usually printing");
+  expect(usual.closest("a")).toBeNull();
+  expect(within(port).getAllByRole("link").map((a) => a.getAttribute("href")).filter((href) => /protocol|product/.test(href!))).toEqual([]);
+});
+
+test("nothing is guessed about a port that has said something, or that isn't known for one thing", async () => {
+  const sample = createSampleApi();
+  const { services } = await sample.device("dev_02");
+  const some = services.find((s) => s.source === "active")!;
+  const silent = (port: number, more: Partial<Service> = {}): Service => ({ ...some, key: `${port}-${more.transport ?? "tcp"}`, port, transport: "tcp", protocol: "", product: undefined, version: undefined, data: "", fields: [], ...more });
+  const all = [silent(135), silent(111, { data: "\\x01" }), silent(514, { transport: "udp" }), silent(8009), silent(2049, { protocol: "nfs" })];
+  renderSearch(`${tank}/services`, { device: async (id) => ({ ...(await sample.device(id)), services: all }) });
+  const names = (await screen.findAllByRole("region", { name: /^Port/ })).map((r) => r.getAttribute("aria-label"));
+  expect(names).toEqual(["Port 111, unknown protocol", "Port 135, usually Windows RPC", "Port 514, unknown protocol", "Port 2049, nfs", "Port 8009, unknown protocol"]);
 });
 
 test("a very long banner starts out cut short", async () => {
@@ -604,4 +636,15 @@ test("only the service behind a proxy gets the explanation", async () => {
   const services = device.services.map((s, i) => ({ ...s, passedOn: i === 0 }));
   renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
   expect((await screen.findByText("Passed on by this proxy,")).parentElement?.textContent).toContain("so it may run on another machine.");
+});
+
+test("a page that only a name got says which", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const services = device.services.map((s) => (s.port === 443 ? { ...s, fields: [...s.fields, { filter: "http.host", value: "files.example.com" }] } : s));
+  renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
+  const name = await screen.findByRole("link", { name: "files.example.com" });
+  expect(name.closest("h2")?.textContent).toContain("over TLS, as files.example.com");
+  expect(decodeURIComponent(name.getAttribute("href")!)).toContain("http.host:files.example.com");
+  // It isn't in the list below once more.
+  expect(screen.getAllByText("files.example.com")).toHaveLength(1);
 });

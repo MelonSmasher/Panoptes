@@ -19,6 +19,7 @@
   that nothing outside the package has. No key is made for it.
 - **It has a key's limits,** for each administrator, and takes a place among the few searches and exports that scripts can make at once.
 - **It's in the same logs,** with `user:` and their ID in place of a key's. The row is only written if they're still an administrator then, and nothing leaves without it.
+  An export is in the log of changes too, and counts with those of the search page.
 - **A file stops after 64 kB.** The page only shows its beginning.
 
 **What it rules out.** A page like Swagger UI, which would send requests from the browser with a key in it. A key that's typed into a page is in more places than it should be.

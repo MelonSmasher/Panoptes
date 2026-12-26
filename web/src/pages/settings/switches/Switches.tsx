@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Link, Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { usePanels, type Action } from "../../../parts/Panels";
 import { Pivots } from "../../../parts/Pivots";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { Table } from "../../../parts/Table";
@@ -22,11 +23,12 @@ import type { Switch, SwitchCheck, SwitchState, SwitchSuggestion } from "../data
 import { methodName } from "../methods";
 import { Loaded } from "../parts";
 import { LoginList, SameLogins } from "./Logins";
-import { LookAfter, LookAfterOffer } from "./LookAfter";
-import { Managed, useListedGear } from "./Managed";
+import { AddNetworks, NetworksForm } from "./AddNetworks";
+import { Details } from "./GearStates";
+import { Networks, OneNetwork, useInNetworks, useNetworks } from "./Networks";
+import { formPath, namesOf, networkPath } from "./networks";
 import { DeleteSwitch, OutOfService, OutOfServiceLink, TakeOut } from "./OutOfService";
-import { FindGear, findPath } from "./FindGear";
-import { useReadsGear } from "./GearStates";
+import { inNetwork } from "./addresses";
 import { Front } from "./Front";
 import { Places } from "./Places";
 import { AskIfSame, SameSwitch } from "./SameSwitch";
@@ -35,58 +37,144 @@ import { AddSwitch, EditSwitch } from "./SwitchForm";
 /** The switches, routers and access points that say where everything is plugged in, and the pages that lead from there. */
 export function Switches() {
   return (
+    <Details value={(one) => <SwitchDetails one={one} />}>
     <Routes>
       <Route path="out-of-service" element={<OutOfService />} />
       <Route path="same/:id" element={<SameSwitch />} />
-      <Route path="look-after" element={<LookAfter />} />
-      <Route path="find" element={<FindGear />} />
-      <Route path="find/:id" element={<FindGear />} />
+      <Route path="edit/:id" element={<EditOne />} />
+      <Route path="find" element={<AddNetworks />} />
+      <Route path="find/:id" element={<OneNetwork />} />
       <Route path="*" element={<InService />} />
     </Routes>
+    </Details>
+  );
+}
+
+/** One device by itself, which its page in the inventory leads to: for one of its ports, say. It can be in the list of a network that's folded. */
+function EditOne() {
+  const { id } = useParams();
+  const port = useSearchParams()[0].get("port") ?? undefined;
+  return (
+    <Section title="Network gear" intro={<p><Link to="/settings/switches">All network gear</Link></p>}>
+      <Loaded query={switchesQuery(useSettingsApi())} what="the switch">
+        {(all) => {
+          const one = all.find((s) => s.deviceId === id);
+          return one ? (
+            <Entries>
+              <SwitchEntry one={one} edited port={port} />
+            </Entries>
+          ) : (
+            <Notice title="This device isn't read any more">
+              <p>Its page has kept its history.</p>
+            </Notice>
+          );
+        }}
+      </Loaded>
+    </Section>
   );
 }
 
 function InService() {
   // Alerts lead here with their network. It has a page of its own, with nothing else on it, that also says if it's gone.
   const gear = useSearchParams()[0].get("gear");
-  return gear ? <Navigate to={`/settings/switches/find/${encodeURIComponent(gear)}`} replace /> : <AllGear />;
+  return gear ? <Navigate to={networkPath({ id: gear })} replace /> : <AllGear />;
 }
 
+/** Of the devices that are read without trouble, more than these are folded away. */
+const mostFine = 10;
+
 function AllGear() {
-  const [what, asked] = (useParams()["*"] ?? "").split("/");
-  const adding = what === "add";
-  const port = useSearchParams()[0].get("port") ?? undefined;
-  const reads = useReadsGear();
+  const adding = useParams()["*"] === "add";
+  const all = switchesQuery(useSettingsApi());
+  const switches = useQuery(all).data;
+  const networks = useNetworks();
+  const inNetworks = useInNetworks();
+  const added = (useLocation().state as { added?: string[] } | null)?.added;
+  // Without any, the page is the form that begins it. Whoever wants to add a single one still can.
+  const [draft, setDraft] = useState(false);
+  const empty = !added && (draft || (networks?.length === 0 && switches?.length === 0));
+  const single = { name: "Add a single one", panel: (close: () => void) => <AddSwitch close={close} /> };
   return (
     <Section
       title="Network gear"
-      intro="Switches know which device is plugged in where, and routers know who has which address. An eye reads them over SNMP, and never changes anything."
-      add={{ name: "Add a network", to: findPath() }}
+      intro="Panoptes reads your switches, routers and access points over SNMP."
+      add={empty ? undefined : { name: "Add networks", to: formPath }}
     >
-      <LookAfterOffer />
-      <Part title="In use" add={{ name: "Add a single one", panel: (close) => <AddSwitch close={close} /> }} adding={adding}>
-        <Loaded query={switchesQuery(useSettingsApi())} what="the switches">
-          {(switches) =>
-            switches.length > 0 ? (
-              <Entries>
-                {switches.map((one) => (
-                  <SwitchEntry key={one.id} one={one} edited={what === "edit" && one.deviceId === asked} port={port} />
-                ))}
-              </Entries>
-            ) : (
-              <Notice title="No switch is read yet">
-                <p>Add the network that your switches are in{reads ? "," : ", then each device that's found there,"} and you see which port each device is on. At home, that's mostly the one that everything is in. Routers and access points help too.</p>
-              </Notice>
-            )
-          }
-        </Loaded>
-        <OutOfServiceLink />
-      </Part>
+      {added && <Added ids={added} />}
+      {empty ? (
+        <>
+          <p className="nets__begin loud">Enter the login of your switches and the networks they're in.</p>
+          <div onChangeCapture={() => setDraft(true)}><NetworksForm /></div>
+          <Part title="Only one device" add={single} adding={adding}>
+            <OutOfServiceLink />
+          </Part>
+        </>
+      ) : (
+        <>
+          <Networks added={added} />
+          <Part title="Set up by hand" add={single} adding={adding}>
+            <Loaded query={all} what="the switches">
+              {(some) => (inNetworks ? <Devices all={some.filter((one) => !inNetworks.has(one.id))} others={inNetworks.size > 0} /> : <p role="status">Loading the switches…</p>)}
+            </Loaded>
+            <OutOfServiceLink />
+          </Part>
+        </>
+      )}
       <Suggestions />
-      <Managed />
       <SameLogins />
       <LoginList />
     </Section>
+  );
+}
+
+/** Says once what has just been saved. Whoever loads the page again hasn't saved it again. */
+function Added({ ids }: { ids: string[] }) {
+  const done = useDone();
+  const networks = useNetworks();
+  const names = networks?.filter((n) => ids.includes(n.id)).map((n) => n.settings.cidr);
+  const said = names && names.length > 0 ? `Saved ${namesOf(names)}.` : "";
+  useEffect(() => {
+    if (said) done(said);
+  }, [said, done]);
+  return null;
+}
+
+/** Those that no network has in its list, or each would be on the page twice. What isn't as it should be comes first, and of many that are fine, the rest is folded away. */
+function Devices({ all, others: inNetworks }: { all: Switch[]; others: boolean }) {
+  const own = all.filter((one) => !one.found);
+  // Their network is left alone, or gone.
+  const found = all.filter((one) => one.found);
+  const fine = own.filter((one) => one.state === "ok");
+  const others = own.filter((one) => one.state !== "ok");
+  const open = all.some((one) => one.access?.version === "v2c");
+  const entries = (some: Switch[]) => (
+    <Entries>
+      {some.map((one) => (
+        <SwitchEntry key={one.id} one={one} />
+      ))}
+    </Entries>
+  );
+  return (
+    <>
+      {open && <p>SNMPv2c isn't encrypted, so whoever can listen in can read the community string.</p>}
+      {own.length === 0 && <p>Nothing {inNetworks && "else "}is set up by hand.</p>}
+      {own.length > 0 && (fine.length <= mostFine ? entries(own) : others.length > 0 && entries(others))}
+      {fine.length > mostFine && (
+        <Folded title={`${fine.length} are read without trouble`}>{() => entries(fine)}</Folded>
+      )}
+      {found.length > 0 && <Folded title={`${found.length} found by Panoptes, and not read`}>{() => entries(found)}</Folded>}
+    </>
+  );
+}
+
+/** What's in there is only made once somebody opens it. Each device asks for its ports. */
+function Folded({ title, children }: { title: string; children(): ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="more" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && children()}
+    </details>
   );
 }
 
@@ -99,11 +187,35 @@ const looks: Record<SwitchState, { eye: EyeState; words: string }> = {
   excluded: { eye: "closed", words: "Its login isn't sent, because its address is excluded" },
 };
 
-/** Its form is open if it's edited, for one of its ports if there's one. */
-function SwitchEntry({ one, edited, port }: { one: Switch; edited: boolean; port?: string }) {
-  const { settings, state, message, poller, warnings } = one;
+function useActions(one: Switch, port?: string): Action[] {
+  const { settings, poller } = one;
   const readNow = useChange((api, id: string) => api.readSwitchNow(id));
   const done = useDone();
+  return [
+  ...(one.macMismatch
+    ? [{ name: one.approvedMacs.length > 0 ? "Approve new MAC address" : "Approve MAC address", panel: (close: () => void) => <ApproveMac one={one} close={close} /> }]
+    : []),
+  ...(poller
+    ? [
+        { name: "Test", panel: (close: () => void) => <Test one={one} close={close} /> },
+        {
+          name: "Read now",
+          run: async () => {
+            const { started } = await readNow(one.id);
+            done(started > 0 ? `${poller.name} is reading ${settings.name}.` : `${poller.name} was reading ${settings.name} already.`);
+          },
+        },
+      ]
+    : []),
+  { name: "Edit", panel: (close) => <EditSwitch one={one} port={port} close={close} /> },
+  // One that was read has a history that somebody may want back. It can be deleted among those that are out of service.
+  one.deviceId === "" ? { name: "Delete", panel: (close) => <DeleteSwitch one={one} close={close} /> } : { name: "Take out of service", panel: (close) => <TakeOut one={one} close={close} /> },
+];
+}
+
+/** Its form is open if it's edited, for one of its ports if there's one. */
+function SwitchEntry({ one, edited = false, port }: { one: Switch; edited?: boolean; port?: string }) {
+  const { settings, state, message } = one;
   const alarm = state === "error" || state === "warning";
   return (
     <Entry
@@ -116,26 +228,7 @@ function SwitchEntry({ one, edited, port }: { one: Switch; edited: boolean; port
       }
       picture={<Front one={one} />}
       title={one.deviceId ? <Link to={`/device/${encodeURIComponent(one.deviceId)}`}><Untrusted text={settings.name} /></Link> : undefined}
-      actions={[
-        ...(one.macMismatch
-          ? [{ name: one.approvedMacs.length > 0 ? "Approve new MAC address" : "Approve MAC address", panel: (close: () => void) => <ApproveMac one={one} close={close} /> }]
-          : []),
-        ...(poller
-          ? [
-              { name: "Test", panel: (close: () => void) => <Test one={one} close={close} /> },
-              {
-                name: "Read now",
-                run: async () => {
-                  const { started } = await readNow(one.id);
-                  done(started > 0 ? `${poller.name} is reading ${settings.name}.` : `${poller.name} was reading ${settings.name} already.`);
-                },
-              },
-            ]
-          : []),
-        { name: "Edit", panel: (close) => <EditSwitch one={one} port={edited ? port : undefined} close={close} /> },
-        // One that was read has a history that somebody may want back. It can be deleted among those that are out of service.
-        one.deviceId === "" ? { name: "Delete", panel: (close) => <DeleteSwitch one={one} close={close} /> } : { name: "Take out of service", panel: (close) => <TakeOut one={one} close={close} /> },
-      ]}
+      actions={useActions(one, port)}
     >
       <p className={alarm ? "entry__alarm" : undefined}>
         {looks[state].words}
@@ -145,6 +238,29 @@ function SwitchEntry({ one, edited, port }: { one: Switch; edited: boolean; port
           </>
         )}
       </p>
+      <About one={one} />
+    </Entry>
+  );
+}
+
+/** The same for one in the list of its network, which says already how it does, and has it taken out of service with "Leave out". */
+function SwitchDetails({ one }: { one: Switch }) {
+  const { buttons, panel } = usePanels(useActions(one).filter((action) => action.name !== "Take out of service"), one.settings.name, null, "word");
+  return (
+    <>
+      <Front one={one} />
+      <About one={one} />
+      <div className="gear__acts">{buttons}</div>
+      {panel}
+    </>
+  );
+}
+
+/** Where and how it's read, and what's on it. */
+function About({ one }: { one: Switch }) {
+  const { settings, poller, warnings } = one;
+  return (
+    <>
       <Load one={one} />
       <p>
         <Pivot filter="ip" value={settings.address} />
@@ -161,7 +277,9 @@ function SwitchEntry({ one, edited, port }: { one: Switch; edited: boolean; port
         )}
       </p>
       {!one.access && <p className="entry__alarm">It has no login, so it isn't read.</p>}
-      {warnings.map((warning) => (
+      {one.access?.version === "v2c" && <p className="quiet">SNMPv2c, not encrypted</p>}
+      {/* What that means is said once, above all of them. */}
+      {warnings.filter((warning) => !warning.startsWith("SNMPv2c isn't encrypted")).map((warning) => (
         <p key={warning}>
           <Untrusted text={warning} />
         </p>
@@ -170,7 +288,7 @@ function SwitchEntry({ one, edited, port }: { one: Switch; edited: boolean; port
       <AskIfSame one={one} />
       <WaitingForIt one={one} />
       {one.collectors.length > 0 && <Collectors one={one} />}
-    </Entry>
+    </>
   );
 }
 
@@ -357,7 +475,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
   // A community string goes to whoever has that MAC address. An SNMPv3 login stays with its device, and this says which one that is.
   const then = (what: ReactNode) => v2c
     ? <>The SNMPv2c community string will be sent to {what}.</>
-    : "Until you remove this approval, Panoptes treats this MAC address as the device's own. It sends the device's login to whatever answers with this MAC address and adds its readings to this device's history.";
+    : "Until you remove this approval, whatever answers with this MAC address gets the device's login.";
   return (
     <Form
       action={hasApproved ? "Approve new MAC address" : "Approve MAC address"}
@@ -379,7 +497,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
                 {" "}(approved: <span className="mono">{one.approvedMacs.join(", ")}</span>)
               </>
             )}
-            . Find out first why they do. Approve a second MAC address only if both belong to this stack or to a pair that shares it on purpose.
+            . Approve the second one only if both belong to one stack or pair.
             {" "}{then("that MAC address")}
           </p>
           <TextField label="MAC address" name="mac" required placeholder="00:00:5e:00:53:02" />
@@ -392,7 +510,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
               {" "}instead of the approved <span className="mono">{one.approvedMacs.join(", ")}</span>
             </>
           )}
-          . Approve this if it's the device, the hardware was replaced, a stack master changed, or it's a virtual address.
+          .
           {" "}{then(<span className="mono">{one.currentMac}</span>)}
         </p>
       ) : (
@@ -400,12 +518,11 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
           <p>
             {hasApproved ? (
               <>
-                Approved for <Untrusted text={one.settings.name} />: <span className="mono">{one.approvedMacs.join(", ")}</span>. Enter the new MAC address if the hardware was
-                replaced, a stack master changed, or it's a virtual address.
+                Approved for <Untrusted text={one.settings.name} />: <span className="mono">{one.approvedMacs.join(", ")}</span>.
               </>
             ) : (
               <>
-                No MAC address is approved for <Untrusted text={one.settings.name} /> yet. Enter its MAC address{v2c && " so Panoptes only sends the SNMPv2c community string to it"}.
+                No MAC address is approved for <Untrusted text={one.settings.name} /> yet.
               </>
             )}{" "}
             {then("that MAC address")}
@@ -420,12 +537,14 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
 /** Devices that announce themselves as switches. Nothing is sent to them before somebody adds them. */
 function Suggestions() {
   const { data } = useQuery(partQuery(useSettingsApi(), "suggestions"));
-  const listed = useListedGear();
-  if (!data) return null;
-  const open = data.open.filter(({ settings }) => !listed.has(`${settings.spaceId} ${settings.address}`));
+  const networks = useNetworks();
+  if (!data || !networks) return null;
+  // What's in a network with gear is in the list of that, with its reason. That also goes for one that's left alone.
+  const elsewhere = ({ settings, addresses }: SwitchSuggestion) => !networks.some((n) => (!settings.spaceId || settings.spaceId === n.space.id) && [settings.address, ...addresses].some((ip) => inNetwork(ip, n.settings.cidr)));
+  const open = data.open.filter(elsewhere);
   if (open.length + data.dismissed.length === 0) return null;
   return (
-    <Part title="Found on your networks" intro="These say that they're a switch, a router or an access point, and nobody reads them. Panoptes hasn't sent them anything.">
+    <Part title="Found on your networks" intro="They say they're network gear, in networks where Panoptes doesn't look for it.">
       {open.length > 0 && (
         <Entries>
           {open.map((one) => (

@@ -113,6 +113,8 @@ const quietReasons: Partial<Record<EventReason, t.QuietReason>> = {
   [EventReason.NEW_RULES]: "new_rules",
   [EventReason.VISITOR]: "visitor",
   [EventReason.UPDATE]: "update",
+  [EventReason.ONLY_SIGNED_IN]: "only_signed_in",
+  [EventReason.OTHER_SITE]: "other_site",
 };
 
 const event = (from: ApiEvent): t.Event => ({

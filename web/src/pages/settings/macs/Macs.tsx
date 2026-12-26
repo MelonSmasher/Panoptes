@@ -89,7 +89,7 @@ function AddBlock({ close }: { close: () => void }) {
         label="How the addresses begin"
         name="prefix"
         placeholder="06:00:5e"
-        hint="At least two bytes, or an address and its length, such as 02:00:5e:10:00:00/28."
+        hint="Or an address and its length, such as 02:00:5e:10:00:00/28."
         required
         autoFocus
       />

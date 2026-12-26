@@ -120,7 +120,9 @@ type Eye struct {
 	// it. The server stops after a hundred.
 	SpeaksForOthers []*SpeaksForOthers `protobuf:"bytes,19,rep,name=speaks_for_others,json=speaksForOthers,proto3" json:"speaks_for_others,omitempty"`
 	// No administrator has let in the keys that it has now, so it gets no login.
-	Unapproved    bool `protobuf:"varint,20,opt,name=unapproved,proto3" json:"unapproved,omitempty"`
+	Unapproved bool `protobuf:"varint,20,opt,name=unapproved,proto3" json:"unapproved,omitempty"`
+	// How many switches, routers and access points it has the login of, by its newest config.
+	SwitchLogins  uint32 `protobuf:"varint,22,opt,name=switch_logins,json=switchLogins,proto3" json:"switch_logins,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -293,6 +295,13 @@ func (x *Eye) GetUnapproved() bool {
 		return x.Unapproved
 	}
 	return false
+}
+
+func (x *Eye) GetSwitchLogins() uint32 {
+	if x != nil {
+		return x.SwitchLogins
+	}
+	return 0
 }
 
 // EyeStatus is what an eye says about itself.
@@ -1600,7 +1609,7 @@ var File_panoptes_api_v1_eye_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_eye_proto_rawDesc = "" +
 	"\n" +
-	"\x19panoptes/api/v1/eye.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xdb\a\n" +
+	"\x19panoptes/api/v1/eye.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x80\b\n" +
 	"\x03Eye\x12\x15\n" +
 	"\x06eye_id\x18\x01 \x01(\tR\x05eyeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12*\n" +
@@ -1628,7 +1637,8 @@ const file_panoptes_api_v1_eye_proto_rawDesc = "" +
 	"\x11speaks_for_others\x18\x13 \x03(\v2 .panoptes.api.v1.SpeaksForOthersR\x0fspeaksForOthers\x12\x1e\n" +
 	"\n" +
 	"unapproved\x18\x14 \x01(\bR\n" +
-	"unapproved\"\xdd\t\n" +
+	"unapproved\x12#\n" +
+	"\rswitch_logins\x18\x16 \x01(\rR\fswitchLogins\"\xdd\t\n" +
 	"\tEyeStatus\x126\n" +
 	"\x05guard\x18\x01 \x01(\v2 .panoptes.api.v1.EyeStatus.GuardR\x05guard\x12D\n" +
 	"\n" +

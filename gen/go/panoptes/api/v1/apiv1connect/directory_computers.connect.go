@@ -58,6 +58,9 @@ const (
 	// DirectoryComputersServiceListDirectoryComputersProcedure is the fully-qualified name of the
 	// DirectoryComputersService's ListDirectoryComputers RPC.
 	DirectoryComputersServiceListDirectoryComputersProcedure = "/panoptes.api.v1.DirectoryComputersService/ListDirectoryComputers"
+	// DirectoryComputersServiceGetComputerOfDeviceProcedure is the fully-qualified name of the
+	// DirectoryComputersService's GetComputerOfDevice RPC.
+	DirectoryComputersServiceGetComputerOfDeviceProcedure = "/panoptes.api.v1.DirectoryComputersService/GetComputerOfDevice"
 )
 
 // DirectoryComputersServiceClient is a client for the panoptes.api.v1.DirectoryComputersService
@@ -81,6 +84,8 @@ type DirectoryComputersServiceClient interface {
 	ReadDirectoryComputersNow(context.Context, *connect.Request[v1.ReadDirectoryComputersNowRequest]) (*connect.Response[v1.ReadDirectoryComputersNowResponse], error)
 	// ListDirectoryComputers returns a searchable, paginated list of computers read from directories.
 	ListDirectoryComputers(context.Context, *connect.Request[v1.ListDirectoryComputersRequest]) (*connect.Response[v1.ListDirectoryComputersResponse], error)
+	// GetComputerOfDevice returns the computer in a directory that a device is, or probably is.
+	GetComputerOfDevice(context.Context, *connect.Request[v1.GetComputerOfDeviceRequest]) (*connect.Response[v1.GetComputerOfDeviceResponse], error)
 }
 
 // NewDirectoryComputersServiceClient constructs a client for the
@@ -142,6 +147,12 @@ func NewDirectoryComputersServiceClient(httpClient connect.HTTPClient, baseURL s
 			connect.WithSchema(directoryComputersServiceMethods.ByName("ListDirectoryComputers")),
 			connect.WithClientOptions(opts...),
 		),
+		getComputerOfDevice: connect.NewClient[v1.GetComputerOfDeviceRequest, v1.GetComputerOfDeviceResponse](
+			httpClient,
+			baseURL+DirectoryComputersServiceGetComputerOfDeviceProcedure,
+			connect.WithSchema(directoryComputersServiceMethods.ByName("GetComputerOfDevice")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -155,6 +166,7 @@ type directoryComputersServiceClient struct {
 	turnOffDirectoryComputerSource *connect.Client[v1.TurnOffDirectoryComputerSourceRequest, v1.TurnOffDirectoryComputerSourceResponse]
 	readDirectoryComputersNow      *connect.Client[v1.ReadDirectoryComputersNowRequest, v1.ReadDirectoryComputersNowResponse]
 	listDirectoryComputers         *connect.Client[v1.ListDirectoryComputersRequest, v1.ListDirectoryComputersResponse]
+	getComputerOfDevice            *connect.Client[v1.GetComputerOfDeviceRequest, v1.GetComputerOfDeviceResponse]
 }
 
 // ListDirectoryComputerSources calls
@@ -204,6 +216,11 @@ func (c *directoryComputersServiceClient) ListDirectoryComputers(ctx context.Con
 	return c.listDirectoryComputers.CallUnary(ctx, req)
 }
 
+// GetComputerOfDevice calls panoptes.api.v1.DirectoryComputersService.GetComputerOfDevice.
+func (c *directoryComputersServiceClient) GetComputerOfDevice(ctx context.Context, req *connect.Request[v1.GetComputerOfDeviceRequest]) (*connect.Response[v1.GetComputerOfDeviceResponse], error) {
+	return c.getComputerOfDevice.CallUnary(ctx, req)
+}
+
 // DirectoryComputersServiceHandler is an implementation of the
 // panoptes.api.v1.DirectoryComputersService service.
 type DirectoryComputersServiceHandler interface {
@@ -225,6 +242,8 @@ type DirectoryComputersServiceHandler interface {
 	ReadDirectoryComputersNow(context.Context, *connect.Request[v1.ReadDirectoryComputersNowRequest]) (*connect.Response[v1.ReadDirectoryComputersNowResponse], error)
 	// ListDirectoryComputers returns a searchable, paginated list of computers read from directories.
 	ListDirectoryComputers(context.Context, *connect.Request[v1.ListDirectoryComputersRequest]) (*connect.Response[v1.ListDirectoryComputersResponse], error)
+	// GetComputerOfDevice returns the computer in a directory that a device is, or probably is.
+	GetComputerOfDevice(context.Context, *connect.Request[v1.GetComputerOfDeviceRequest]) (*connect.Response[v1.GetComputerOfDeviceResponse], error)
 }
 
 // NewDirectoryComputersServiceHandler builds an HTTP handler from the service implementation. It
@@ -282,6 +301,12 @@ func NewDirectoryComputersServiceHandler(svc DirectoryComputersServiceHandler, o
 		connect.WithSchema(directoryComputersServiceMethods.ByName("ListDirectoryComputers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	directoryComputersServiceGetComputerOfDeviceHandler := connect.NewUnaryHandler(
+		DirectoryComputersServiceGetComputerOfDeviceProcedure,
+		svc.GetComputerOfDevice,
+		connect.WithSchema(directoryComputersServiceMethods.ByName("GetComputerOfDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.DirectoryComputersService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DirectoryComputersServiceListDirectoryComputerSourcesProcedure:
@@ -300,6 +325,8 @@ func NewDirectoryComputersServiceHandler(svc DirectoryComputersServiceHandler, o
 			directoryComputersServiceReadDirectoryComputersNowHandler.ServeHTTP(w, r)
 		case DirectoryComputersServiceListDirectoryComputersProcedure:
 			directoryComputersServiceListDirectoryComputersHandler.ServeHTTP(w, r)
+		case DirectoryComputersServiceGetComputerOfDeviceProcedure:
+			directoryComputersServiceGetComputerOfDeviceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -339,4 +366,8 @@ func (UnimplementedDirectoryComputersServiceHandler) ReadDirectoryComputersNow(c
 
 func (UnimplementedDirectoryComputersServiceHandler) ListDirectoryComputers(context.Context, *connect.Request[v1.ListDirectoryComputersRequest]) (*connect.Response[v1.ListDirectoryComputersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.DirectoryComputersService.ListDirectoryComputers is not implemented"))
+}
+
+func (UnimplementedDirectoryComputersServiceHandler) GetComputerOfDevice(context.Context, *connect.Request[v1.GetComputerOfDeviceRequest]) (*connect.Response[v1.GetComputerOfDeviceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.DirectoryComputersService.GetComputerOfDevice is not implemented"))
 }

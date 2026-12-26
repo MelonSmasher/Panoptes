@@ -102,9 +102,18 @@ const (
 	// InfrastructureServiceDeleteManagementNetworkProcedure is the fully-qualified name of the
 	// InfrastructureService's DeleteManagementNetwork RPC.
 	InfrastructureServiceDeleteManagementNetworkProcedure = "/panoptes.api.v1.InfrastructureService/DeleteManagementNetwork"
+	// InfrastructureServiceAddManagementNetworksProcedure is the fully-qualified name of the
+	// InfrastructureService's AddManagementNetworks RPC.
+	InfrastructureServiceAddManagementNetworksProcedure = "/panoptes.api.v1.InfrastructureService/AddManagementNetworks"
+	// InfrastructureServiceLeaveManagementNetworkAloneProcedure is the fully-qualified name of the
+	// InfrastructureService's LeaveManagementNetworkAlone RPC.
+	InfrastructureServiceLeaveManagementNetworkAloneProcedure = "/panoptes.api.v1.InfrastructureService/LeaveManagementNetworkAlone"
 	// InfrastructureServiceListGearProcedure is the fully-qualified name of the InfrastructureService's
 	// ListGear RPC.
 	InfrastructureServiceListGearProcedure = "/panoptes.api.v1.InfrastructureService/ListGear"
+	// InfrastructureServiceListAllGearProcedure is the fully-qualified name of the
+	// InfrastructureService's ListAllGear RPC.
+	InfrastructureServiceListAllGearProcedure = "/panoptes.api.v1.InfrastructureService/ListAllGear"
 	// InfrastructureServiceReadGearProcedure is the fully-qualified name of the InfrastructureService's
 	// ReadGear RPC.
 	InfrastructureServiceReadGearProcedure = "/panoptes.api.v1.InfrastructureService/ReadGear"
@@ -208,10 +217,18 @@ type InfrastructureServiceClient interface {
 	// DeleteManagementNetwork leaves its logins, and the devices that somebody has added by hand. Gear that's read because
 	// of the network stays in the list with its history, and its login is kept back.
 	DeleteManagementNetwork(context.Context, *connect.Request[v1.DeleteManagementNetworkRequest]) (*connect.Response[v1.DeleteManagementNetworkResponse], error)
+	// AddManagementNetworks adds a login, and all networks that it's for: all of them, or none. Gear there is looked for and read right
+	// away, and nobody has to do anything else. It asks for the password, once. The server chooses the eyes.
+	AddManagementNetworks(context.Context, *connect.Request[v1.AddManagementNetworksRequest]) (*connect.Response[v1.AddManagementNetworksResponse], error)
+	// LeaveManagementNetworkAlone has nothing looked for in a network any more, and what was only found there isn't read. Gear that was
+	// set up by hand goes on with the login that it has. It also takes that back.
+	LeaveManagementNetworkAlone(context.Context, *connect.Request[v1.LeaveManagementNetworkAloneRequest]) (*connect.Response[v1.LeaveManagementNetworkAloneResponse], error)
 	// ListGear returns the switches, routers and access points in a management network, by address: those that are read,
 	// those that something says for sure are such, and those that might be, with why they aren't read. Asking for the list
 	// sends nothing to any of them.
 	ListGear(context.Context, *connect.Request[v1.ListGearRequest]) (*connect.Response[v1.ListGearResponse], error)
+	// ListAllGear returns the same for all management networks at once, with only what an overview needs of each device.
+	ListAllGear(context.Context, *connect.Request[v1.ListAllGearRequest]) (*connect.Response[v1.ListAllGearResponse], error)
 	// ReadGear is the press: it has gear read with the logins of its network, or left alone. It asks for the password. The
 	// first one in a network also lets Panoptes go on by itself there, as ListGearResponse.goes_on says. Before that, no
 	// login of the network goes anywhere.
@@ -387,10 +404,28 @@ func NewInfrastructureServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithSchema(infrastructureServiceMethods.ByName("DeleteManagementNetwork")),
 			connect.WithClientOptions(opts...),
 		),
+		addManagementNetworks: connect.NewClient[v1.AddManagementNetworksRequest, v1.AddManagementNetworksResponse](
+			httpClient,
+			baseURL+InfrastructureServiceAddManagementNetworksProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("AddManagementNetworks")),
+			connect.WithClientOptions(opts...),
+		),
+		leaveManagementNetworkAlone: connect.NewClient[v1.LeaveManagementNetworkAloneRequest, v1.LeaveManagementNetworkAloneResponse](
+			httpClient,
+			baseURL+InfrastructureServiceLeaveManagementNetworkAloneProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("LeaveManagementNetworkAlone")),
+			connect.WithClientOptions(opts...),
+		),
 		listGear: connect.NewClient[v1.ListGearRequest, v1.ListGearResponse](
 			httpClient,
 			baseURL+InfrastructureServiceListGearProcedure,
 			connect.WithSchema(infrastructureServiceMethods.ByName("ListGear")),
+			connect.WithClientOptions(opts...),
+		),
+		listAllGear: connect.NewClient[v1.ListAllGearRequest, v1.ListAllGearResponse](
+			httpClient,
+			baseURL+InfrastructureServiceListAllGearProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("ListAllGear")),
 			connect.WithClientOptions(opts...),
 		),
 		readGear: connect.NewClient[v1.ReadGearRequest, v1.ReadGearResponse](
@@ -481,7 +516,10 @@ type infrastructureServiceClient struct {
 	updateManagementNetwork              *connect.Client[v1.UpdateManagementNetworkRequest, v1.UpdateManagementNetworkResponse]
 	startAskingManagementNetwork         *connect.Client[v1.StartAskingManagementNetworkRequest, v1.StartAskingManagementNetworkResponse]
 	deleteManagementNetwork              *connect.Client[v1.DeleteManagementNetworkRequest, v1.DeleteManagementNetworkResponse]
+	addManagementNetworks                *connect.Client[v1.AddManagementNetworksRequest, v1.AddManagementNetworksResponse]
+	leaveManagementNetworkAlone          *connect.Client[v1.LeaveManagementNetworkAloneRequest, v1.LeaveManagementNetworkAloneResponse]
 	listGear                             *connect.Client[v1.ListGearRequest, v1.ListGearResponse]
+	listAllGear                          *connect.Client[v1.ListAllGearRequest, v1.ListAllGearResponse]
 	readGear                             *connect.Client[v1.ReadGearRequest, v1.ReadGearResponse]
 	readGearOverV2C                      *connect.Client[v1.ReadGearOverV2CRequest, v1.ReadGearOverV2CResponse]
 	listSingleSnmpLogins                 *connect.Client[v1.ListSingleSnmpLoginsRequest, v1.ListSingleSnmpLoginsResponse]
@@ -618,9 +656,25 @@ func (c *infrastructureServiceClient) DeleteManagementNetwork(ctx context.Contex
 	return c.deleteManagementNetwork.CallUnary(ctx, req)
 }
 
+// AddManagementNetworks calls panoptes.api.v1.InfrastructureService.AddManagementNetworks.
+func (c *infrastructureServiceClient) AddManagementNetworks(ctx context.Context, req *connect.Request[v1.AddManagementNetworksRequest]) (*connect.Response[v1.AddManagementNetworksResponse], error) {
+	return c.addManagementNetworks.CallUnary(ctx, req)
+}
+
+// LeaveManagementNetworkAlone calls
+// panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone.
+func (c *infrastructureServiceClient) LeaveManagementNetworkAlone(ctx context.Context, req *connect.Request[v1.LeaveManagementNetworkAloneRequest]) (*connect.Response[v1.LeaveManagementNetworkAloneResponse], error) {
+	return c.leaveManagementNetworkAlone.CallUnary(ctx, req)
+}
+
 // ListGear calls panoptes.api.v1.InfrastructureService.ListGear.
 func (c *infrastructureServiceClient) ListGear(ctx context.Context, req *connect.Request[v1.ListGearRequest]) (*connect.Response[v1.ListGearResponse], error) {
 	return c.listGear.CallUnary(ctx, req)
+}
+
+// ListAllGear calls panoptes.api.v1.InfrastructureService.ListAllGear.
+func (c *infrastructureServiceClient) ListAllGear(ctx context.Context, req *connect.Request[v1.ListAllGearRequest]) (*connect.Response[v1.ListAllGearResponse], error) {
+	return c.listAllGear.CallUnary(ctx, req)
 }
 
 // ReadGear calls panoptes.api.v1.InfrastructureService.ReadGear.
@@ -745,10 +799,18 @@ type InfrastructureServiceHandler interface {
 	// DeleteManagementNetwork leaves its logins, and the devices that somebody has added by hand. Gear that's read because
 	// of the network stays in the list with its history, and its login is kept back.
 	DeleteManagementNetwork(context.Context, *connect.Request[v1.DeleteManagementNetworkRequest]) (*connect.Response[v1.DeleteManagementNetworkResponse], error)
+	// AddManagementNetworks adds a login, and all networks that it's for: all of them, or none. Gear there is looked for and read right
+	// away, and nobody has to do anything else. It asks for the password, once. The server chooses the eyes.
+	AddManagementNetworks(context.Context, *connect.Request[v1.AddManagementNetworksRequest]) (*connect.Response[v1.AddManagementNetworksResponse], error)
+	// LeaveManagementNetworkAlone has nothing looked for in a network any more, and what was only found there isn't read. Gear that was
+	// set up by hand goes on with the login that it has. It also takes that back.
+	LeaveManagementNetworkAlone(context.Context, *connect.Request[v1.LeaveManagementNetworkAloneRequest]) (*connect.Response[v1.LeaveManagementNetworkAloneResponse], error)
 	// ListGear returns the switches, routers and access points in a management network, by address: those that are read,
 	// those that something says for sure are such, and those that might be, with why they aren't read. Asking for the list
 	// sends nothing to any of them.
 	ListGear(context.Context, *connect.Request[v1.ListGearRequest]) (*connect.Response[v1.ListGearResponse], error)
+	// ListAllGear returns the same for all management networks at once, with only what an overview needs of each device.
+	ListAllGear(context.Context, *connect.Request[v1.ListAllGearRequest]) (*connect.Response[v1.ListAllGearResponse], error)
 	// ReadGear is the press: it has gear read with the logins of its network, or left alone. It asks for the password. The
 	// first one in a network also lets Panoptes go on by itself there, as ListGearResponse.goes_on says. Before that, no
 	// login of the network goes anywhere.
@@ -920,10 +982,28 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 		connect.WithSchema(infrastructureServiceMethods.ByName("DeleteManagementNetwork")),
 		connect.WithHandlerOptions(opts...),
 	)
+	infrastructureServiceAddManagementNetworksHandler := connect.NewUnaryHandler(
+		InfrastructureServiceAddManagementNetworksProcedure,
+		svc.AddManagementNetworks,
+		connect.WithSchema(infrastructureServiceMethods.ByName("AddManagementNetworks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceLeaveManagementNetworkAloneHandler := connect.NewUnaryHandler(
+		InfrastructureServiceLeaveManagementNetworkAloneProcedure,
+		svc.LeaveManagementNetworkAlone,
+		connect.WithSchema(infrastructureServiceMethods.ByName("LeaveManagementNetworkAlone")),
+		connect.WithHandlerOptions(opts...),
+	)
 	infrastructureServiceListGearHandler := connect.NewUnaryHandler(
 		InfrastructureServiceListGearProcedure,
 		svc.ListGear,
 		connect.WithSchema(infrastructureServiceMethods.ByName("ListGear")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceListAllGearHandler := connect.NewUnaryHandler(
+		InfrastructureServiceListAllGearProcedure,
+		svc.ListAllGear,
+		connect.WithSchema(infrastructureServiceMethods.ByName("ListAllGear")),
 		connect.WithHandlerOptions(opts...),
 	)
 	infrastructureServiceReadGearHandler := connect.NewUnaryHandler(
@@ -1034,8 +1114,14 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 			infrastructureServiceStartAskingManagementNetworkHandler.ServeHTTP(w, r)
 		case InfrastructureServiceDeleteManagementNetworkProcedure:
 			infrastructureServiceDeleteManagementNetworkHandler.ServeHTTP(w, r)
+		case InfrastructureServiceAddManagementNetworksProcedure:
+			infrastructureServiceAddManagementNetworksHandler.ServeHTTP(w, r)
+		case InfrastructureServiceLeaveManagementNetworkAloneProcedure:
+			infrastructureServiceLeaveManagementNetworkAloneHandler.ServeHTTP(w, r)
 		case InfrastructureServiceListGearProcedure:
 			infrastructureServiceListGearHandler.ServeHTTP(w, r)
+		case InfrastructureServiceListAllGearProcedure:
+			infrastructureServiceListAllGearHandler.ServeHTTP(w, r)
 		case InfrastructureServiceReadGearProcedure:
 			infrastructureServiceReadGearHandler.ServeHTTP(w, r)
 		case InfrastructureServiceReadGearOverV2CProcedure:
@@ -1157,8 +1243,20 @@ func (UnimplementedInfrastructureServiceHandler) DeleteManagementNetwork(context
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.DeleteManagementNetwork is not implemented"))
 }
 
+func (UnimplementedInfrastructureServiceHandler) AddManagementNetworks(context.Context, *connect.Request[v1.AddManagementNetworksRequest]) (*connect.Response[v1.AddManagementNetworksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.AddManagementNetworks is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) LeaveManagementNetworkAlone(context.Context, *connect.Request[v1.LeaveManagementNetworkAloneRequest]) (*connect.Response[v1.LeaveManagementNetworkAloneResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone is not implemented"))
+}
+
 func (UnimplementedInfrastructureServiceHandler) ListGear(context.Context, *connect.Request[v1.ListGearRequest]) (*connect.Response[v1.ListGearResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ListGear is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) ListAllGear(context.Context, *connect.Request[v1.ListAllGearRequest]) (*connect.Response[v1.ListAllGearResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ListAllGear is not implemented"))
 }
 
 func (UnimplementedInfrastructureServiceHandler) ReadGear(context.Context, *connect.Request[v1.ReadGearRequest]) (*connect.Response[v1.ReadGearResponse], error) {

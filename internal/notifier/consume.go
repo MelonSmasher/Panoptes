@@ -16,8 +16,10 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
 	"github.com/melonsmasher/panoptes/internal/notifier/channel"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/outbox/aside"
 	"github.com/melonsmasher/panoptes/internal/relay"
+	"github.com/melonsmasher/panoptes/internal/roles/startup"
 )
 
 // ConsumerName is the durable consumer on relay.StreamEvents that every notifier shares.
@@ -40,7 +42,7 @@ const (
 // consume handles events as they come.
 func (n *Notifier) consume(ctx context.Context) {
 	var c jetstream.Consumer
-	failures := 0
+	failures, phase := 0, startup.Begin()
 	for ctx.Err() == nil {
 		var err error
 		if c == nil {
@@ -70,7 +72,7 @@ func (n *Notifier) consume(ctx context.Context) {
 		}
 		failures++
 		wait := backoff(failures, time.Second, 30*time.Second)
-		n.log.WarnContext(ctx, "events are held up; they wait in NATS", "error", err, "retry_in", wait)
+		n.log.Log(ctx, phase.Level(), "events are held up; they wait in NATS", "error", err, "retry_in", wait)
 		pause(ctx, wait)
 	}
 }
@@ -180,7 +182,7 @@ func deleted(ctx context.Context, tx pgx.Tx, orgID string, ids ...string) (map[s
 // event turns an event into alerts, or adds it to digests. Doing it again changes nothing.
 func (n *Notifier) event(ctx context.Context, ev *eventsv1.Event) error {
 	trigger := triggerOf(ev)
-	if trigger == "" || ev.GetVisitor() || ev.GetUpdate() {
+	if trigger == "" || outbox.ForNobody(ev) {
 		return nil
 	}
 	orgID := ev.GetOrgId()
@@ -261,13 +263,15 @@ func (n *Notifier) event(ctx context.Context, ev *eventsv1.Event) error {
 
 // quietly returns which digest an event goes into that isn't news by itself.
 func quietly(ev *eventsv1.Event) string {
-	switch {
-	case ev.GetFirstScan():
+	switch outbox.WhyQuiet(ev) {
+	case eventsv1.QuietReason_QUIET_REASON_FIRST_SCAN:
 		return alert.FirstScan
-	case ev.GetNewData():
+	case eventsv1.QuietReason_QUIET_REASON_NEW_DATA:
 		return alert.NewData
-	case ev.GetNewRules():
+	case eventsv1.QuietReason_QUIET_REASON_NEW_RULES:
 		return alert.NewRules
+	case eventsv1.QuietReason_QUIET_REASON_OTHER_SITE:
+		return alert.OtherSite
 	}
 	return alert.Baseline
 }

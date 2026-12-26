@@ -471,7 +471,7 @@ describe("getting around", () => {
     expect(app.location()).toBe("/map/site_warehouse");
     await user.click(await button(/^Lab, where nothing is read$/));
     await screen.findByRole("heading", { name: "There's nothing to draw here" });
-    expect(screen.getByRole("link", { name: "Add a network" }).getAttribute("href")).toBe("/settings/switches/find");
+    expect(screen.getByRole("link", { name: "Add networks" }).getAttribute("href")).toBe("/settings/switches/find");
   });
 
   test("what isn't connected to the switch at the top is listed below", async () => {
@@ -647,13 +647,13 @@ test("what machines call themselves is only text, and a map that's too large say
 test("without a switch, it leads administrators to adding one", async () => {
   renderMap("/map", { map: { sites: async () => [{ id: "s", name: "Office", polled: 0, devices: 0 }] } });
   await screen.findByRole("heading", { level: 1, name: "No switch is read yet" });
-  expect(screen.getByRole("link", { name: "Add a network" }).getAttribute("href")).toBe("/settings/switches/find");
+  expect(screen.getByRole("link", { name: "Add networks" }).getAttribute("href")).toBe("/settings/switches/find");
 });
 
 test("members are told whom to ask", async () => {
   renderMap("/map", { map: { sites: async () => [] }, auth: fakeAuth({ signedIn: { role: "member" } }) });
   await waitFor(() => expect(screen.getByText(/An administrator can add the first one/)).toBeTruthy());
-  expect(screen.queryByRole("link", { name: "Add a network" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add networks" })).toBeNull();
 });
 
 describe("what if I pull this", { timeout: 60_000 }, () => {

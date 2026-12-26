@@ -71,6 +71,12 @@ test("what's known by its MAC address isn't called its own word", async () => {
   expect([...document.querySelectorAll(".facts__said > div")].map((d) => d.textContent)).toEqual(["The system is what it says itself, last 5 minutes ago.", "The maker is known by its MAC address."]);
 });
 
+test("what Active Directory has says so", async () => {
+  show({ maker: fact("Example"), system: runs("Windows", { version: "Server 2016 Standard", from: "directory", readAt: undefined, support: { end: "2027-01-12", ended: false, probable: false } }) }, { kind: kind("general purpose"), macs: [] });
+  expect((await screen.findByText("Support ends in January 2027, according to Microsoft.")).closest("dd")?.textContent).toContain("Windows Server 2016 Standard");
+  expect([...document.querySelectorAll(".facts__said > div")].map((d) => d.textContent)).toEqual(["Active Directory shows the system.", "The maker is what it says itself, last 5 minutes ago."]);
+});
+
 test("what only its ports show isn't called its own word", async () => {
   show({ maker: fact("Example"), system: runs("Debian", { probably: true, from: "ports", readAt: new Date(Date.now() - 3 * 3_600_000) }) }, { kind: kind("general purpose"), macs: [] });
   await said();
@@ -151,6 +157,11 @@ test.each([
 test("all editions have ended", async () => {
   show({ system: runs("Windows", { version: "11 23H2", support: { end: "2026-11-10", ended: true, allEditions: true, probable: false } }) });
   expect((await screen.findByText("Support has ended for every edition, the last one in November 2026, according to endoflife.date.")).closest("dd")?.textContent).toContain("Windows 11 23H2");
+});
+
+test("a server's date is Microsoft's own", async () => {
+  show({ system: runs("Windows", { version: "Server 2016", support: { end: "2027-01-12", ended: false, probable: false } }) });
+  expect((await screen.findByText("Support ends in January 2027, according to Microsoft.")).closest("dd")?.textContent).toContain("Windows Server 2016");
 });
 
 test("the condition goes with the guessed firmware", async () => {

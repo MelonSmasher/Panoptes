@@ -29,6 +29,18 @@ service DirectoryComputersService {
 
   // ListDirectoryComputers returns a searchable, paginated list of computers read from directories.
   rpc ListDirectoryComputers(ListDirectoryComputersRequest) returns (ListDirectoryComputersResponse);
+  // GetComputerOfDevice returns the computer in a directory that a device is, or probably is.
+  rpc GetComputerOfDevice(GetComputerOfDeviceRequest) returns (GetComputerOfDeviceResponse);
+}
+
+message GetComputerOfDeviceRequest {
+  string device_id = 1;
+}
+
+message GetComputerOfDeviceResponse {
+  // Empty if no directory has it, or if nobody can tell which one it is. What it runs is the directory's word. It
+  // only becomes a fact about the device if that says the full name and the same build itself.
+  DirectoryComputer computer = 1;
 }
 
 message ListDirectoryComputerSourcesRequest {}
@@ -210,6 +222,12 @@ message DirectoryComputer {
   // The device from which the computer itself has signed in to the network last. Empty if none has reported that, or if several
   // computers sign in there, as at a dock.
   string device_id = 19;
+  // Nobody has seen it sign in, so device_id is only probably its device: DNS has the computer's name for it, and it says the same name
+  // itself.
+  bool device_probably = 20;
+  // Without device_id: where DNS says that it is, and the device that has this address now, if there's one.
+  string dns_ip = 21;
+  string dns_device_id = 22;
 }
 
 message ListDirectoryComputersResponse {
@@ -220,4 +238,6 @@ message ListDirectoryComputersResponse {
   uint32 gone_total = 5;
   uint32 windows_total = 6;
   uint32 other_total = 7;
+  // This server's DNS was asked for these computers, and doesn't know any of them.
+  bool dns_knows_none = 8;
 }

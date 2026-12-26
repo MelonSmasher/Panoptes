@@ -15,6 +15,14 @@ read until somebody had set it there, so whoever changed one had to hurry throug
 - **The page counts how many take the new one,** and names the others, each with the reason and what helps.
 - **A community string never goes out next to SNMPv3.** Whoever enters one for devices with SNMPv3 has decided, so it counts at
   once, as before. Center and eye both see to that, because a center of the version before can write one into a change.
+- **What a device has refused in the hour before a change counts too.**
+- **A restart is no reason for another try.** If a device refuses its login, the eye waits longer each time, also without a change, and
+  goes on with that after a restart. With a newer config it tries at once, because somebody may have corrected the login.
+- **A new login works once it can read interfaces,** if the old one could. One that may only read what the device is would lose
+  everything else. Only a complete reading says that the old one can't. Until there's one, the new one is asked again every ten
+  minutes.
+- **No device is left without a login.** If one takes the new login, and doesn't answer the question for its interfaces, that's enough
+  once it refuses the old one, or hasn't answered to it for an hour.
 - **Only a login that worked is kept.** If one is changed again before any device has answered to it, it's gone. So is one whose
   key is gone.
 - **After each start, the center writes one more config** for the eyes whose devices are changing. A center of the version before may
@@ -34,10 +42,12 @@ read until somebody had set it there, so whoever changed one had to hurry throug
   of a reading, can mean up to an hour without any. Otherwise, it's a minute.
 - "Test" isn't limited. Somebody presses it who has just set something on the device, and each press can send one more
   message with either login.
-- First looks aren't in the count. If a device gets another address in a network with gear during a change, it's tried there with
-  the new login. One that's silent about a wrong login can get up to 15 messages in a few minutes.
+- If a device gets another address in a network with gear during a change, it's looked for there with the new login, once an hour for as
+  long as the change lasts. That's three messages if it says nothing to a wrong login. It can't have the old one there: nobody knows
+  yet whether it's that device.
 - The count belongs to one eye. A device that moves to another one starts there from zero, and if the first can't be reached, it
-  goes on as well. An eye that has lost its file also starts from zero, and tries the old login again where the new one had
-  worked, until the server has heard of that. If the clock is set forward and the eye restarts, it forgets the tries from before.
+  goes on as well. An eye that has lost its file, or can't write it, also starts from zero, and tries the old login again where the
+  new one had worked, until the server has heard of that. If the clock is set forward and the eye restarts, it forgets the tries
+  from before.
 - An eye of the version before doesn't know about changes. It goes on with the old login, and the page says that it has to be
   upgraded. So the eyes are upgraded before a login is changed.

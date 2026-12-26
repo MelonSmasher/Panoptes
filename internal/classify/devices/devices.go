@@ -20,6 +20,8 @@
 //     address over.
 //   - Names count if a user gave them, or the device did. The DNS doesn't, because it isn't known
 //     who writes it.
+//   - A directory only counts for which Windows it is, and only if the device says that computer's full name and build
+//     itself. See inDirectory.
 //
 // Whoever can take over a device's hardware address is that device, for the network and for this.
 //
@@ -548,6 +550,9 @@ func evidence(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.De
 	}
 	if e.Units, err = units(ctx, tx, org, id); err != nil {
 		return fail("what it's made of", err)
+	}
+	if e.Directory, err = inDirectory(ctx, tx, org, id, e.Services, now); err != nil {
+		return e, false, err
 	}
 	return e, moved, nil
 }

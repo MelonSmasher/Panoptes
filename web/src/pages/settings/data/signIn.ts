@@ -103,6 +103,8 @@ export interface ProviderSettings {
   /** Only people from there come in. */
   domain: string;
   groups: GroupRole[];
+  /** The last day on which the client's secret works, such as 2027-12-24, if somebody has said so. */
+  secretEnds: string;
 }
 
 export type DirectoryKind = "activeDirectory" | "openldap" | "freeipa";

@@ -85,7 +85,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		}
 	}
 	if last != nil && last.state == "trying" {
-		f.Why = "the network's login is being tried on it, and until that has worked, it's read with its own"
+		f.Why = "it gets the network's login, and until that has worked, it's read with its own"
 		return false
 	}
 	if last != nil && last.state == "unclear" {
@@ -95,7 +95,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 	// Whoever presses has a deleted switch looked after again if this is that one. If only somebody at its address is, or nobody has read
 	// this one yet, they haven't said that.
 	if deleted := mayuse.Deleted.Because(mayuse.About{}); len(f.deleted) > 0 || last != nil && last.state == "dropped" && last.why == deleted {
-		f.Why, f.Help = deleted+asBefore, "once it has been read with its own login, have the network look after it again"
+		f.Why, f.Help = deleted+asBefore, ""
 		return true
 	}
 	// The login that it's read with comes first, if the network has it. That one works, so nothing else has to be sent there.
@@ -119,10 +119,10 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 	}
 	switch {
 	case i < 0:
-		f.Why, f.Help = "it has refused every login of the network"+asBefore, "enter the network's user and passphrases on the device, and have the network look after it again"
+		f.Why, f.Help = "it refused every login of the network"+asBefore, "enter the network's user and passphrases on the device, and it's looked after with the next change of the network"
 		return true
 	case silent >= maxSilent:
-		f.Why, f.Help = "it hasn't answered with the network's login"+asBefore, "check on the device whether that user may read it, with encryption, and have the network look after it again"
+		f.Why, f.Help = "it hasn't answered with the network's login"+asBefore, "check on the device whether that user may read it, with encryption, and it's looked after with the next change of the network"
 		return true
 	case why != mayuse.Yes:
 		f.Why, f.Help = why.Because(mayuse.About{})+asBefore, why.Help(mayuse.About{})
@@ -136,10 +136,10 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		return true
 	case last != nil && last.ended != nil && !future(*last.ended, n.now) && n.now.Before(last.ended.Add(betweenTries)):
 		next := last.ended.Add(betweenTries)
-		f.Why, f.NextTryAt = "the network's login is tried on it again in a few minutes"+asBefore, timestamp(&next)
+		f.Why, f.NextTryAt = "it gets the network's login again in a few minutes"+asBefore, timestamp(&next)
 	default:
 		f.login, f.pressed, f.handOver = n.logins[i].id, true, true
-		f.Why = "the network's login is tried on it within a minute" + asBefore
+		f.Why = "it gets the network's login within a minute" + asBefore
 	}
 	return false
 }

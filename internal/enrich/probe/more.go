@@ -87,6 +87,9 @@ func (p *Prober) further(ctx context.Context, to netip.AddrPort, a ask) (*enrich
 	s := &session{Prober: &Prober{h}, to: to, conn: guarded(ctx, &heard{conn, h})}
 	defer s.hangUp()
 	service := a.f(ctx, s)
+	if service == nil {
+		service = s.saysNoSession(&enrichv1.Service{Data: printable(h.start())})
+	}
 	switch {
 	case service != nil:
 		// Without an answer to SMB 1's question in time, what SMB 2 has said is all there.

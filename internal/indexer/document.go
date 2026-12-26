@@ -24,7 +24,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 28
+const projection = 29
 
 // largest is as much as the index has room for in a number. With more in any of them, OpenSearch would refuse the whole document, and nobody
 // would find the device any more. TestNumbersFitIntoTheIndex has all of them.

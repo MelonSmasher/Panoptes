@@ -299,6 +299,12 @@ func CheckService(s *enrichv1.Service) error {
 	if p := s.GetScreenshot(); p != nil && (!natsauth.ValidID(p.GetUploadId()) || p.GetTakenAt().CheckValid() != nil) {
 		return malformed("the screenshot is malformed")
 	}
+	if s.GetHangsUp() && (!HangsUp(s.GetPort()) || !Wordless(s) || s.GetAskedAs() != "") {
+		return malformed("it hangs up, and yet there's something about it")
+	}
+	if name := s.GetAskedAs(); name != "" && (!SiteName(name) || s.GetSsl() == nil && s.GetHttp() == nil) {
+		return malformed("it was asked by the name %q", name)
+	}
 	for _, a := range s.GetAbout() {
 		if err := about.Check(a); err != nil {
 			return malformed("what it tells of something: %v", err)
@@ -410,6 +416,9 @@ func CheckAnswers(j *enrichv1.Job, r *enrichv1.Result) error {
 		for _, s := range t.GetServices() {
 			if err := checkAsked(j, s); err != nil {
 				return err
+			}
+			if name := s.GetAskedAs(); name != "" && !slices.Contains(targets[string(t.GetIp())].GetNames(), name) {
+				return malformed("it was asked by a name that the job doesn't have for the address")
 			}
 			if p := s.GetScreenshot(); p != nil {
 				grant, ok := uploads[p.GetUploadId()]

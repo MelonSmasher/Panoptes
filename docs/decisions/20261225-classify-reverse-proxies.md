@@ -16,6 +16,10 @@ vulnerability isn't the device's own.
   - **nginx, Apache and Envoy don't count,** because many products have one in front of their own pages. Caddy, Traefik, Varnish and Kong do, wherever they show.
   - **Traefik without its made-up certificate** shows on two ports together: a redirect to HTTPS that has nothing but its name on the page, and the answer of a
     program in Go to a name that it doesn't know. Another program could do both, so it's "probably Traefik".
+  - **Caddy's own error page** (502, 503 or 504, without a page) is "probably". Its own PHP gives the same if that's stopped, and so does a site that
+    somebody has closed for a while.
+  - **Caddy that redirects to HTTPS, and has nothing on port 443 for whoever names no site,** is "probably" too. That only counts if none of
+    the names that Panoptes knows got an answer.
   - **People can correct it,** also to "no".
   - **`reverse_proxy:` finds the probable ones as well,** like `virtual:`.
 - **Each sign has an answer of the real program in `testdata`,** except for the certificate of Kubernetes' ingress, which is from its source code. One

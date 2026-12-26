@@ -62,7 +62,15 @@ const (
 	ClueUser  = "user"  // somebody said so
 	// ClueNeighbor is what it said to the switch that it's plugged into.
 	ClueNeighbor = "neighbor"
+	// ClueDirectory is what Active Directory has heard from it.
+	ClueDirectory = "directory"
 )
+
+// ByDirectory is the ID of what isn't a rule by itself: which Windows a device has, by a directory.
+const ByDirectory = "windows-by-directory"
+
+// WhyByDirectory is why that's right.
+const WhyByDirectory = "Active Directory has a computer with the full name and the build that it says itself."
 
 // ToldOverMED is what the IDs of the rules begin with that take something from LLDP-MED.
 const ToldOverMED = "tells-its-switch-"
@@ -588,6 +596,7 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 	bestExplicit := false
 	bestYielding := false
 	bestConflict := false
+	polledRelease := "" // of Windows, by its own description
 	for i, x := range all {
 		k := x.says[OS]
 		if counts[i] {
@@ -620,6 +629,9 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 					raw = x.says[Firmware]
 				}
 				if v := systemVersion(k, raw); v != "" {
+					if k == "windows" && x.from.Clue == ClueSNMP {
+						polledRelease = v
+					}
 					s := x.rule.strength()
 					explicit := x.says[version] != ""
 					switch {
@@ -663,6 +675,9 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 	}
 	if bestConflict {
 		f.Version = ""
+	}
+	if key == "windows" {
+		m.oneWindows(f, polledRelease)
 	}
 	if len(several) == 0 && f.Version == "" && !bestConflict && len(unitVersions) == 1 && !IsFamily(key) && polled && f.Clue == ClueSNMP {
 		f.Version = unitVersion(key, unitVersions[0])

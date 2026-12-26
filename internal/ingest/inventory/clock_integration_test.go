@@ -414,3 +414,22 @@ func TestIntegrationAClockThatRocks(t *testing.T) {
 		t.Errorf("the last day without doubt is %s (%v), want January 5", got, err)
 	}
 }
+
+// Whoever wrote times while the clock was ahead has to hear that it went back. A clock that only goes on, or stands still, isn't that.
+func TestIntegrationTheClockWentBack(t *testing.T) {
+	c := newDates(t, trusted)
+	for _, step := range []struct {
+		what string
+		day  int
+		want int
+	}{
+		{"an ordinary day", 1, 0}, {"the same day", 1, 0}, {"a year ahead", 366, 0}, {"the day after", 367, 0}, {"right again", 2, 1}, {"and on", 3, 1},
+		{"a day back, which is less than a day", 2, 1}, {"five days ahead", 8, 1}, {"right again, the second time", 3, 2}, {"a month without Panoptes", 33, 2},
+	} {
+		must(t, c.owner, `SELECT clock_seen($1)`, noon(step.day))
+		var got int
+		if err := c.owner.QueryRow(t.Context(), `SELECT went_back FROM clock_state`).Scan(&got); err != nil || got != step.want {
+			t.Errorf("%s: it went back %d times, %v, want %d", step.what, got, err, step.want)
+		}
+	}
+}

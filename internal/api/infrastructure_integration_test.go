@@ -627,6 +627,9 @@ func TestIntegrationBothPlacesSayTheSame(t *testing.T) {
 			if r == mayuse.Excluded { // the page has its own words for the state, and the way back is in the list
 				want = ""
 			}
+			if r == mayuse.LeftAlone { // nothing is wrong with it
+				want = "Its network is left alone."
+			}
 			if d.GetMessage() != want {
 				t.Errorf("%s, %q: the device says %q, and the list %q", step.what, r, d.GetMessage(), want)
 			}
@@ -1005,6 +1008,7 @@ func TestIntegrationV2CApprovedMacMoreOrdersOfEvents(t *testing.T) {
 			Reach: &apiv1.RangeSettings_Attached_{Attached: &apiv1.RangeSettings_Attached{Interface: "eth0", SweepMinutes: 15}},
 		},
 	}).GetRange().GetRangeId()
+	f.exec(`INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES ('acme', 's', $1, 'lan', '10.0.0.0/24', now(), now())`, rLan)
 	admin := f.as("acme-admin")
 	s := admin.infrastructure()
 	settings := admin.settings()

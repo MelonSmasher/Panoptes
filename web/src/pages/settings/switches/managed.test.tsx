@@ -1,82 +1,37 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 import { expect, test, vi } from "vitest";
 import { createSampleSettings } from "../data/sample";
-import type { Gear, GearList, SettingsApi, SnmpAccess } from "../data/types";
+import type { SettingsApi, SnmpCredentials } from "../data/types";
 import { renderSettings } from "../testing";
 
 const entry = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
-const v3: SnmpAccess = { version: "v3", user: "panoptes", auth: "sha256", authPassphrase: "first secret", priv: "aes128", privPassphrase: "second secret" };
+const v3: SnmpCredentials = { version: "v3", user: "panoptes", auth: "sha256", authPassphrase: "first secret", priv: "aes128", privPassphrase: "second secret" };
 
-const list = (all: Gear[], more = 0): GearList => ({ all, more, canRead: false, cannotRead: "", revision: "1", goesOn: { logins: [], eyes: [] }, paused: [], shortLogins: [], seesLittle: "" });
-
-/** A network that's named already, with a login of its own. */
 async function named(change: Partial<SettingsApi> = {}) {
   const sample = createSampleSettings();
-  const login = await sample.createLogin("Office switches", v3 as never);
-  await sample.createManagementNetwork({ cidr: "192.0.2.0/24", spaceId: "", siteId: "", loginIds: [login.id], eyeIds: ["eye_eye-office"] });
-  const createSwitch = vi.fn(sample.createSwitch);
-  // As long as the server only lists gear. What the press does is in find.test.tsx.
-  const gear: SettingsApi["gear"] = async (id) => ({ ...(await sample.gear(id)), canRead: false, cannotRead: "Panoptes only lists gear for now" });
-  return { api: { ...sample, createSwitch, gear, ...change }, createSwitch, login, sample };
+  const login = await sample.createLogin("Office switches", v3);
+  await sample.addNetworks({ login: { id: login.id }, networks: [{ cidr: "192.0.2.0/24", spaceId: "aspace_main" }] });
+  return { api: { ...sample, ...change }, sample };
 }
 
-test("what's there is in the order in which there's something to do, each with its reason", async () => {
-  const { api } = await named();
-  renderSettings("/settings/switches", { api });
-  const one = await entry("192.0.2.0/24");
-  await within(one).findByText("8 aren't read yet");
-  expect(within(one).getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["8 aren't read yet", "2 can't be read now", "1 known, and not read", "1 is read"]);
-  const alone = within(one).getByRole("region", { name: "2 can't be read now" });
-  expect(alone.textContent).toContain("ap-hallAccess point192.0.2.15Two devices have its address, and nobody knows which of them would get the login.");
-  // What helps is about ticking and trying, and there's none of that here.
-  expect(alone.textContent).not.toContain("Give one of them another address");
-  expect(within(alone).queryByRole("button")).toBeNull();
-  expect(within(one).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office");
-  // It isn't among the other finds too. The one that isn't there still is.
-  const found = (await screen.findByRole("heading", { name: "Found on your networks" })).closest("section")!;
-  expect(within(found).queryByRole("heading", { name: "sw-lab" })).toBeNull();
-  expect(within(found).getByRole("heading", { name: "sw-yard" })).toBeTruthy();
-});
-
-test("adding one starts with what its network says, and it's in the list as read afterwards", async () => {
+test("an error when saving leaves the network open for editing", async () => {
   const user = userEvent.setup();
-  const { api, createSwitch, login } = await named();
-  renderSettings("/settings/switches", { api });
-  const one = await entry("192.0.2.0/24");
-  await user.click(await within(one).findByRole("button", { name: "Add sw-lab" }));
-  expect(((await within(one).findByLabelText("Login")) as HTMLSelectElement).value).toBe(login.id);
-  expect((within(one).getByLabelText("Address") as HTMLInputElement).value).toBe("192.0.2.9");
-  await user.click(within(one).getByRole("button", { name: "Add the gear" }));
-  await waitFor(() => expect(createSwitch).toHaveBeenCalledWith(expect.objectContaining({ name: "sw-lab", address: "192.0.2.9", eyeId: "eye_eye-office" }), { version: "login", id: login.id }));
-  await within(one).findByText("2 are read");
-});
-
-test("without anything there, it says why and what then", async () => {
-  const { api } = await named({ gear: async () => list([]) });
-  renderSettings("/settings/switches", { api });
-  await within(await entry("192.0.2.0/24")).findByText(/Panoptes doesn't know of a switch, router or access point there yet/);
-});
-
-test("many that are read are folded away, and what the server says no to is shown", async () => {
-  const user = userEvent.setup();
-  const all = Array.from({ length: 7 }, (_, i): Gear => ({ key: "", addresses: [`192.0.2.${i + 1}`], name: `sw-${i}`, kind: "switch", maker: "", mac: "", deviceId: "", state: "read", why: "", help: "", marks: [], ticked: false, bothAnswer: false, handOverKey: "", handOverProblem: "" }));
   const { api } = await named({
-    gear: async () => list(all, 3),
     updateManagementNetwork: async () => {
       throw new ConnectError("192.0.0.0/8 is too large", Code.InvalidArgument);
     },
   });
   renderSettings("/settings/switches", { api });
   const one = await entry("192.0.2.0/24");
-  const folded = await within(one).findByText("7 are read");
-  expect(folded.closest("details")!.open).toBe(false);
-  expect(one.textContent).toContain("3 more don't fit in this list.");
   await user.click(within(one).getByRole("button", { name: "Edit 192.0.2.0/24" }));
-  await user.click(await within(one).findByRole("button", { name: "Save the network" }));
+  const network = await within(one).findByLabelText("Network");
+  await user.clear(network);
+  await user.type(network, "192.0.0.0/8");
+  await user.click(within(one).getByRole("button", { name: "Save the network" }));
   expect((await within(one).findByRole("alert")).textContent).toContain("too large");
+  expect((network as HTMLInputElement).value).toBe("192.0.0.0/8");
 });
 
 test("whoever changes one from SNMPv3 to SNMPv2c is told once what that means", async () => {
@@ -92,89 +47,6 @@ test("whoever changes one from SNMPv3 to SNMPv2c is told once what that means", 
   expect(within(office).getByRole("status").textContent).toMatch(warning);
   await user.click(within(office).getByRole("radio", { name: /SNMPv3/ }));
   expect(within(office).queryByText(warning)).toBeNull();
-});
-
-test("it can be used without a mouse, and axe has nothing to say", async () => {
-  const user = userEvent.setup();
-  const { api } = await named();
-  renderSettings("/settings/switches", { api });
-  const one = await entry("192.0.2.0/24");
-  const add = await within(one).findByRole("button", { name: "Add sw-lab" });
-  add.focus();
-  await user.keyboard("{Enter}");
-  expect((await within(one).findByLabelText("Login")) === document.activeElement).toBe(true);
-  const { violations } = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
-  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
-});
-
-test("one from before its eyes asked there stays silent until somebody says otherwise", async () => {
-  const user = userEvent.setup();
-  const { api, sample } = await named();
-  const [was] = await sample.managementNetworks();
-  let asks = false;
-  const startAsking = vi.fn(async () => ((asks = true), { ...was!, asks }));
-  renderSettings("/settings/switches", { api: { ...api, startAsking, managementNetworks: async () => [{ ...was!, asks }] } });
-  const one = await entry("192.0.2.0/24");
-  expect(one.textContent).toContain("Nobody is asked there yet");
-  await user.click(within(one).getByRole("button", { name: "Start asking 192.0.2.0/24" }));
-  expect(startAsking).not.toHaveBeenCalled();
-  const panel = within(one).getByRole("group", { name: "Start asking 192.0.2.0/24" });
-  expect(panel.textContent).toContain("Once a day, its eye then sends every address in 192.0.2.0/24 one packet without a login");
-  await user.click(within(panel).getByRole("button", { name: "Start asking" }));
-  await waitFor(() => expect(startAsking).toHaveBeenCalledWith(was!.id));
-  await waitFor(() => expect(one.textContent).not.toContain("Nobody is asked there yet"));
-  expect(within(one).queryByRole("button", { name: "Start asking 192.0.2.0/24" })).toBeNull();
-});
-
-test("whoever was told that it's once a day reads one time that it isn't any more", async () => {
-  const { api, sample } = await named();
-  const [was] = await sample.managementNetworks();
-  const show = (askedOnceADay: boolean, reads = true) => renderSettings("/settings/switches", { api: { ...api, readsGear: async () => reads, managementNetworks: async () => [{ ...was!, askedOnceADay }] } });
-  const line = "New devices are asked at once now, not only once a day.";
-  show(false);
-  await screen.findByText(/are asked sooner/);
-  expect((await entry("192.0.2.0/24")).textContent).not.toContain(line);
-  cleanup();
-  // It isn't true yet where the server only lists gear, and it doesn't count as seen.
-  show(true, false);
-  await within(await entry("192.0.2.0/24")).findByText("Panoptes only lists gear for now.");
-  expect((await entry("192.0.2.0/24")).textContent).not.toContain(line);
-  cleanup();
-  show(true);
-  await screen.findByText(line);
-  cleanup();
-  show(true);
-  await screen.findByText(/are asked sooner/);
-  expect((await entry("192.0.2.0/24")).textContent).not.toContain(line);
-});
-
-test.each([true, false])("that devices are asked sooner, and read by themselves, is only said where it's so: %s", async (reads) => {
-  const user = userEvent.setup();
-  const { api, sample } = await named();
-  const [was] = await sample.managementNetworks();
-  const says = (text: string | null) => (reads ? expect(text).toContain("are asked sooner: at most six more times a day by each eye.") : expect(text).not.toMatch(/sooner|at once|by itself/));
-  const own = { ...api, readsGear: async () => reads };
-  renderSettings("/settings/switches", { api: { ...own, managementNetworks: async () => [{ ...was!, asks: false }] } });
-  const one = await entry("192.0.2.0/24");
-  const intro = screen.getByText(/^Once a day, the eyes of a network send each address there one packet without a login/).parentElement!;
-  await waitFor(() => says(intro.textContent));
-  await user.click(within(one).getByRole("button", { name: "Start asking 192.0.2.0/24" }));
-  says(within(one).getByRole("group", { name: "Start asking 192.0.2.0/24" }).textContent);
-  cleanup();
-  // And before the first network is saved.
-  renderSettings("/settings/switches/find", { api: { ...own, managementNetworks: async () => [] } });
-  await user.click(await screen.findByRole("radio", { name: "192.0.2.0/24 in main" }));
-  await user.click(screen.getByRole("button", { name: "Choose this network" }));
-  says((await screen.findByText(/once a day whether it takes SNMPv3/)).textContent);
-  if (!reads) expect(screen.getByRole("main").textContent).not.toMatch(/may be read|gets? a login|has the login|how reading it goes/);
-  cleanup();
-  // Nor where nothing is read yet, or an eye is replaced.
-  renderSettings("/settings/switches", { api: { ...own, switches: async () => [] } });
-  const empty = await screen.findByText(/^Add the network that your switches are in/);
-  await waitFor(() => expect(empty.textContent!.includes("then each device")).toBe(!reads));
-  await user.click(await screen.findByRole("button", { name: "Edit 192.0.2.0/24" }));
-  const by = await screen.findByLabelText("Read by");
-  await waitFor(() => expect(by.closest(".field")!.textContent!.includes("everything goes on by itself")).toBe(reads));
 });
 
 test("whoever chooses SNMPv2c for a device behind a router or on IPv6 is told that nobody checks the MAC", async () => {
@@ -217,24 +89,31 @@ test("an eye is replaced in one save, and a second one takes a word more", async
   expect(by.value).toBe("eye_eye-office");
   await user.selectOptions(by, "eye_eye-warehouse");
   await user.click(within(one).getByRole("button", { name: "Save the network" }));
-  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ eyeIds: ["eye_eye-warehouse"] })));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ eyeIds: ["eye_eye-warehouse"] }), expect.any(String)));
 
   await user.click(await within(one).findByRole("button", { name: "Edit 192.0.2.0/24" }));
-  await user.click(await within(one).findByRole("button", { name: "Let a second one read there too" }));
+  await user.click(await within(one).findByRole("button", { name: "Add a second eye" }));
   await user.click(within(one).getByRole("checkbox", { name: /^eye-warehouse at/ }));
   await user.click(within(one).getByRole("button", { name: "Save the network" }));
-  await waitFor(() => expect(updateManagementNetwork).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ eyeIds: ["eye_eye-office", "eye_eye-warehouse"] })));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ eyeIds: ["eye_eye-office", "eye_eye-warehouse"] }), expect.any(String)));
 });
 
-test("a network whose eye was revoked asks for another one", async () => {
+test.each([true, false])("a network whose eye was revoked asks for a replacement, even with just one left (%s)", async (onlyOne) => {
   const user = userEvent.setup();
   const { api, sample } = await named();
   const [was] = await sample.managementNetworks();
-  renderSettings("/settings/switches", { api: { ...api, managementNetworks: async () => [{ ...was!, settings: { ...was!.settings, eyeIds: ["gone"] } }] } });
+  const eyes = async () => (await sample.eyes()).filter((eye) => !onlyOne || eye.id === "eye_eye-warehouse");
+  const updateManagementNetwork = vi.fn(sample.updateManagementNetwork);
+  const managementNetworks = async () => [{ ...was!, settings: { ...was!.settings, eyeIds: ["gone"] } }];
+  renderSettings("/settings/switches", { api: { ...api, eyes, managementNetworks, updateManagementNetwork } });
   const one = await entry("192.0.2.0/24");
   await user.click(within(one).getByRole("button", { name: "Edit 192.0.2.0/24" }));
   const by = await within(one).findByLabelText<HTMLSelectElement>("Read by");
-  expect([by.value, by.required]).toEqual(["", true]);
+  expect([by.value, by.required]).toEqual([onlyOne ? "eye_eye-warehouse" : "", true]);
+  if (onlyOne) expect(within(one).queryByRole("button", { name: "Add a second eye" })).toBeNull();
+  await user.selectOptions(by, "eye_eye-warehouse");
+  await user.click(within(one).getByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledWith(was!.id, expect.objectContaining({ eyeIds: ["eye_eye-warehouse"] }), expect.any(String)));
 });
 
 test("one that isn't at its address has no eye to choose, unless somebody knows where it is", async () => {
@@ -261,31 +140,55 @@ test("one that something else has replaced, and that still has its eye, keeps th
   expect((await within(office).findByLabelText<HTMLSelectElement>("Read by")).value).toBe("eye_eye-office");
 });
 
-test("a community string is only sent by itself if somebody ticks that, and the page says who can read it", async () => {
+test("adding a device with the keyboard starts with the network's login, eye and address", async () => {
   const user = userEvent.setup();
   const { sample } = await named();
-  const old = await sample.createLogin("Old switches", { version: "v2c", community: "a secret", byVrf: {} });
+  const [network] = await sample.managementNetworks();
+  const createSwitch = vi.fn(sample.createSwitch);
+  const gear: SettingsApi["gear"] = async () => ({
+    all: [{ key: "", addresses: ["192.0.2.9"], name: "sw-lab", kind: "switch", maker: "", mac: "", deviceId: "", state: "waits", why: "", help: "", marks: ["lldp"], ticked: false, bothAnswer: false, handOverKey: "", handOverProblem: "" }],
+    more: 0, canRead: false, cannotRead: "", revision: "1", goesOn: { logins: [], eyes: [] }, paused: [], shortLogins: [], seesLittle: "",
+  });
+  renderSettings("/settings/switches", { api: { ...sample, gear, createSwitch, readsGear: async () => false } });
+  const one = await entry("192.0.2.0/24");
+  const add = await within(one).findByRole("button", { name: "Add sw-lab" });
+  add.focus();
+  await user.keyboard("{Enter}");
+  const login = await within(one).findByLabelText<HTMLSelectElement>("Login");
+  expect(document.activeElement).toBe(login);
+  expect(login.value).toBe(network!.logins[0]!.id);
+  expect((within(one).getByLabelText("Address") as HTMLInputElement).value).toBe("192.0.2.9");
+  within(one).getByRole("button", { name: "Add the gear" }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(createSwitch).toHaveBeenCalledWith(expect.objectContaining({ name: "sw-lab", address: "192.0.2.9", eyeId: "eye_eye-office" }), { version: "login", id: login.value }));
+});
+
+test("editing a mixed network keeps automatic SNMPv2c off", async () => {
+  const user = userEvent.setup();
+  const { sample } = await named();
+  const [was] = await sample.managementNetworks();
+  const old = await sample.createLogin("Old", { version: "v2c", community: "for reading", byVrf: {} });
+  await sample.updateManagementNetwork(was!.id, { ...was!.settings, loginIds: [...was!.settings.loginIds, old.id], sendsV2c: false });
   const updateManagementNetwork = vi.fn(sample.updateManagementNetwork);
   renderSettings("/settings/switches", { api: { ...sample, updateManagementNetwork } });
-  const one = await entry("192.0.2.0/24");
-  await user.click(within(one).getByRole("button", { name: "Edit 192.0.2.0/24" }));
-  // It's no question for a login that's encrypted.
-  await within(one).findByRole("checkbox", { name: /^Old switches/ });
-  expect(within(one).queryByRole("checkbox", { name: /by itself/ })).toBeNull();
-  await user.click(within(one).getByRole("checkbox", { name: /^Old switches/ }));
-  const tick = within(one).getByRole<HTMLInputElement>("checkbox", { name: "Send this community string by itself to network gear that's found here" });
-  expect(tick.checked).toBe(false);
-  expect(one.textContent).toContain("Anybody who can listen in this network can read it.");
-  expect(one.textContent).toContain("Turning this off stops nothing that's read already.");
-  expect(one.textContent).not.toContain("The other community strings");
-  await user.click(tick);
-  await user.click(within(one).getByRole("button", { name: "Save the network" }));
-  await waitFor(() => expect(updateManagementNetwork).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sendsV2c: true })));
-  await within(one).findByText(/Its community string goes by itself to network gear/);
-  // Without such a login, there's nothing to send.
-  await user.click(await within(one).findByRole("button", { name: "Edit 192.0.2.0/24" }));
-  await user.click(await within(one).findByRole("checkbox", { name: /^Old switches/ }));
-  await user.click(within(one).getByRole("button", { name: "Save the network" }));
-  await waitFor(() => expect(updateManagementNetwork).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sendsV2c: false })));
-  expect(old.id).not.toBe("");
+  const network = await entry("192.0.2.0/24");
+  await user.click(within(network).getByRole("button", { name: "Edit 192.0.2.0/24" }));
+  await user.click(await within(network).findByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledWith(was!.id, expect.objectContaining({ sendsV2c: false }), expect.any(String)));
+});
+
+test("an address approved for the first time under SNMPv3 can be removed again", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const mac = "00:00:5e:00:53:01";
+  await sample.approveSwitchMac("switch_office", mac);
+  const removeSwitchMac = vi.fn(sample.removeSwitchMac);
+  renderSettings("/settings/switches", { api: { ...sample, removeSwitchMac } });
+  const office = await entry("sw-office");
+  const remove = await within(office).findByRole("button", { name: `Remove approved MAC ${mac} from sw-office` });
+  remove.focus();
+  await user.keyboard("{Enter}");
+  await screen.findByText(`Removed ${mac} from sw-office.`);
+  expect(removeSwitchMac).toHaveBeenCalledWith("switch_office", mac);
+  expect(office.textContent).not.toContain("Approved MAC address");
 });

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CheckField, CodeField, NewSecretField, SelectField, TextField } from "../../../parts/fields";
@@ -13,6 +14,7 @@ import { Loaded } from "../parts";
 import { inNetwork, isAddress } from "./addresses";
 import { describe, useCredentials } from "./Credentials";
 import "./switches.css";
+import { canReadByVLAN } from "./nexus";
 
 export const blank: SwitchSettings = {
   name: "",
@@ -140,9 +142,16 @@ const nobody = "nobody";
 /** Credentials that no other switch takes. */
 const own = "own";
 
+const riskOf = {
+  EDP: "Older versions of EXOS can crash when they're asked.",
+  LLDP: "Some versions of Cisco IOS can restart when they're asked.",
+  VLANs: "Older versions of NX-OS have bugs that can crash their SNMP.",
+};
+
 function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved, suggestion, startWith, asked, onCancel, save }: Props) {
   // The server can't tell in which address space it is, and so not who reaches it. With a wrong guess,
   // its credentials would go to whoever has the address in another one, so that's for people to say.
+  const readsGear = useQuery(partQuery(useSettingsApi(), "readsGear")).data;
   const unclear = suggestion !== undefined && settings.spaceId === "";
   const announced = suggestion?.addresses ?? [];
   const addresses = useId();
@@ -172,9 +181,15 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
   const routedV4 = !!eyeId && !ipv6 && isAddress(address) && !near;
   const unguardedV6 = !!eyeId && ipv6;
 
-  // Only Extreme's switches speak EDP, and only some of Cisco's can restart over LLDP. Nobody else has to read about it.
+  // Only Extreme's switches speak EDP, only some of Cisco's can restart over LLDP, and only a Nexus is read VLAN by VLAN. Nobody else has to read about it.
   const says = (method: string) => saved?.collectors.find((c) => c.method === method)?.message.startsWith("not asked, because ");
-  const careful = says("snmp_lldp") ? "LLDP" : saved?.collectors.some((c) => c.method === "snmp_edp") || settings.profile === "extreme-exos" ? "EDP" : settings.carefulNeighbors && "LLDP";
+  const careful = canReadByVLAN(saved)
+    ? "VLANs"
+    : says("snmp_lldp")
+      ? "LLDP"
+      : saved?.collectors.some((c) => c.method === "snmp_edp") || settings.profile === "extreme-exos"
+        ? "EDP"
+        : settings.carefulNeighbors && "LLDP";
 
   function read(field: Fields): SwitchSettings {
     return {
@@ -223,6 +238,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           <option value={own}>One of its own</option>
         </SelectField>
       )}
+      {readsGear && eyeId && <p>Once the login works here, Panoptes also looks for more gear in its network with it.</p>}
       {!saved && asks && credentials.whatItIs}
       <TextField label="Name" name="name" defaultValue={settings.name} placeholder="sw-office" maxLength={100} spellCheck={false} autoCapitalize="off" required autoFocus={(saved !== undefined && asked === undefined) || (!saved && logins.length === 0 && credentials.known)} />
       <div className="form__pair">
@@ -298,18 +314,14 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
 
       {careful && (
         <SelectField
-          label={`Ask for its neighbors over ${careful}`}
+          label={careful === "VLANs" ? "Read the devices of each VLAN" : `Ask for its neighbors over ${careful}`}
           name="careful"
           defaultValue={settings.carefulNeighbors}
-          hint={
-            careful === "EDP"
-              ? "Older versions of EXOS can crash when they're asked."
-              : "Some versions of Cisco IOS can restart when they're asked."
-          }
+          hint={riskOf[careful]}
         >
           <option value="">Where that's safe</option>
-          <option value="anyway">Anyway, even if it can restart the switch</option>
-          <option value="never">Never</option>
+          <option value="anyway">{careful === "VLANs" ? "Anyway, even if that can crash its SNMP" : "Anyway, even if it can restart the switch"}</option>
+          <option value="never">{careful === "VLANs" ? "Never, only those of VLAN 1" : "Never"}</option>
         </SelectField>
       )}
 

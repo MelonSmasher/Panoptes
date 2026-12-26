@@ -18,8 +18,7 @@ import { startCommand } from "../eyes/commands";
 import { Loaded } from "../parts";
 import { RangeForm } from "../ranges/RangeForm";
 import { SiteFields } from "../sites/Sites";
-import { findPath } from "../switches/FindGear";
-import { useReadsGear } from "../switches/GearStates";
+import { formPath, networkPath } from "../switches/networks";
 import { startCommand as startWorker, type Place } from "../workers/commands";
 import { Setup, WhereItRuns } from "../workers/Setup";
 import { Step, Steps as StepList } from "./Step";
@@ -156,7 +155,6 @@ function Steps({ network, eyes, workers, everyPort }: { network: Network; eyes: 
 function useGearStep(number: number, ready: boolean) {
   const api = useSettingsApi();
   const managed = useQuery(partQuery(api, "managementNetworks")).data ?? [];
-  const reads = useReadsGear();
   const switches = useQuery(partQuery(api, "switches")).data ?? [];
   const done = switches.length > 0;
   const named = managed[0];
@@ -169,10 +167,10 @@ function useGearStep(number: number, ready: boolean) {
       ) : (
         ready && (
           <>
-            <p>{reads ? "Then" : "Add the network they're managed in, then each device from its list, and"} you see which port each device is plugged into. Routers and access points help too. If you have none that can be managed, leave this out: everything else works without it.</p>
+            <p>Enter their login and the network they're in, and you see which port each device is plugged into.</p>
             <p>
-              <Link className="button start__go" to={findPath(named)}>
-                {!named ? "Add a network" : reads ? "Choose which to read" : "See what's there"}
+              <Link className="button start__go" to={named ? networkPath(named) : formPath}>
+                {named ? "See what's there" : "Add networks"}
               </Link>
             </p>
           </>

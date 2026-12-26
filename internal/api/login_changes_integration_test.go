@@ -247,12 +247,25 @@ func TestIntegrationWhoIsCountedDuringAChange(t *testing.T) {
 	list := func() string {
 		return f.waiting(call(t, s.ListSnmpLogins, &apiv1.ListSnmpLoginsRequest{}).GetLogins()[0])
 	}
-	if says := list(); says != notYet+"\nFresh: it has never answered, so nobody knows which login it takes | see what its own entry here says" {
+	if says := list(); says != notYet+"\nFresh: it hasn't answered since it got this login | see what its own entry here says" {
 		t.Errorf("with one that has never answered, it says %q", says)
 	}
 	f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) SELECT org_id, infrastructure_device_id, $1 FROM infrastructure_devices WHERE name = 'Fresh'`, f.clock.now())
 	if says := list(); says != notYet {
 		t.Errorf("once that has answered, it says %q", says)
+	}
+
+	// The same goes for one that has answered, and only got this login after that.
+	own := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Own", "10.0.0.5"), Access: passphrases("own", "own")}).GetDevice().GetInfrastructureDeviceId()
+	f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', $1, $2)`, own, f.clock.now())
+	f.clock.advance(time.Minute)
+	call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: own, Settings: readBy("east", "Own", "10.0.0.5"), Access: takes(login)})
+	if says := list(); says != notYet+"\nOwn: it hasn't answered since it got this login | see what its own entry here says" {
+		t.Errorf("with one that was read with another login, it says %q", says)
+	}
+	f.exec(`UPDATE infrastructure_state SET answered_at = $2 WHERE infrastructure_device_id = $1`, own, f.clock.now())
+	if says := list(); says != notYet {
+		t.Errorf("once it has answered with this one, it says %q", says)
 	}
 
 	// With a community string, no old one is used on any of them, and not on one either that has come to it since and never answered.
@@ -266,8 +279,8 @@ func TestIntegrationWhoIsCountedDuringAChange(t *testing.T) {
 			}
 		}
 	}
-	if waiting != 3 {
-		t.Errorf("%d wait, want Core, Fresh and Late", waiting)
+	if waiting != 4 {
+		t.Errorf("%d wait, want Core, Fresh, Late and Own", waiting)
 	}
 }
 

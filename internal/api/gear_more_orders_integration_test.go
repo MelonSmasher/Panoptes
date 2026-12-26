@@ -640,7 +640,7 @@ func TestIntegrationGearIsHandedOver(t *testing.T) {
 	y.again()
 	call(t, y.s.ReadGear, req)
 	users("the network's login is tried", "3 gear true", "3 reader false", "4 gear true", "4 reader false", "5 reader false")
-	y.state("being tried", "10.0.0.3", apiv1.GearState_GEAR_STATE_READ, "being tried on it")
+	y.state("being tried", "10.0.0.3", apiv1.GearState_GEAR_STATE_READ, "it gets the network's login")
 	y.says(3, "10.0.0.3")
 	y.ends("10.0.0.4", "refused")
 	y.tend()
@@ -677,6 +677,9 @@ func TestIntegrationWhatIsOpenStaysMarked(t *testing.T) {
 	y.answered()
 	y.tend()
 	y.state("nobody can tell", "10.0.0.9", apiv1.GearState_GEAR_STATE_UNCLEAR, "looks like ap-1")
+	if !y.gear("10.0.0.9").GetNeedsPerson() {
+		t.Error("only a person can say what it is, and the list doesn't say so")
+	}
 
 	y.clock.advance(time.Hour)
 	y.there(12, "10.0.0.9", false)

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { CopyText } from "../../../parts/CopyText";
-import { CheckField, Choice, CodeField, madeUpPassword, NewSecretField, SecretField, SelectField } from "../../../parts/fields";
+import { Choice, CodeField, madeUpPassword, NewSecretField, SecretField, SelectField } from "../../../parts/fields";
 import type { Fields } from "../../../parts/useSubmit";
 import { visible } from "../../../text/untrusted";
 import type { ShownAccess, SnmpCredentials, SwitchSuggestion } from "../data/types";
@@ -15,10 +15,10 @@ interface Options {
   saved?: ShownAccess;
   isNew: boolean;
   suggestion?: SwitchSuggestion;
-  /** It's for all in a network, which is asked for first. */
-  many?: boolean;
   /** Why it stays with the version of SNMP that it has. */
   sameVersion?: string;
+  /** What most of them seem to be. */
+  likely?: KindOfSwitch;
   /** It goes to whatever is found in a network. So it's encrypted, and better made up than thought up. */
   forNetwork?: boolean;
 }
@@ -34,11 +34,13 @@ interface Credentials {
 }
 
 /** Asks for the credentials of one switch, or of a login that several take. */
-export function useCredentials({ saved, isNew, suggestion, many = false, sameVersion, forNetwork = false }: Options): Credentials {
+export function useCredentials({ saved, isNew, suggestion, sameVersion, forNetwork = false, likely }: Options): Credentials {
   const [version, setVersion] = useState<"v3" | "v2c">(saved?.version === "v2c" ? "v2c" : "v3");
   // Nobody knows what a new one is before somebody says so, and its credentials depend on it.
-  const [kind, setKind] = useState<KindOfSwitch | undefined>(isNew ? guess(suggestion) : "other");
-  const about = kind && kinds[kind];
+  const [kind, setKind] = useState<KindOfSwitch | undefined>(forNetwork ? likely : isNew ? guess(suggestion) : "other");
+  // For a whole network, it only says where to turn SNMP on. So nobody has to choose one.
+  const shownAs = kind ?? (forNetwork ? "other" : undefined);
+  const about = shownAs && kinds[shownAs];
   const [auth, setAuth] = useState(saved?.auth || about?.auth || "");
   const [priv, setPriv] = useState(saved?.priv || about?.priv || "");
   const [secrets, setSecrets] = useState<Secrets>({ user: "panoptes", auth: "", priv: "" });
@@ -52,35 +54,39 @@ export function useCredentials({ saved, isNew, suggestion, many = false, sameVer
       {about.commands && <CopyText text={forNetwork ? fillIn(about.commands, secrets) : about.commands} label="What to enter on the switch" />}
     </div>
   );
-  const whatItIs = (
+  const pick = (
+    <div className="form__pair">
+      <SelectField
+        label={forNetwork ? "Show the steps for" : "What is it?"}
+        name="kind"
+        value={shownAs ?? ""}
+        onChange={(event) => {
+          const next = event.target.value as KindOfSwitch;
+          setKind(next);
+          setAuth(kinds[next].auth);
+          setPriv(kinds[next].priv);
+        }}
+        autoFocus={isNew && !kind && !forNetwork}
+        required
+      >
+        {!shownAs && (
+          <option value="" disabled>
+            Choose one
+          </option>
+        )}
+        {Object.entries(kinds).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </SelectField>
+    </div>
+  );
+  // For a network, Panoptes knows from its neighbors what most of them are, and nobody has to say it. It's only about the steps, so it comes with those.
+  const whatItIs = !forNetwork && (
     <>
-      <div className="form__pair">
-        <SelectField
-          label={many ? "What are they?" : "What is it?"}
-          name="kind"
-          value={kind ?? ""}
-          onChange={(event) => {
-            const next = event.target.value as KindOfSwitch;
-            setKind(next);
-            setAuth(kinds[next].auth);
-            setPriv(kinds[next].priv);
-          }}
-          autoFocus={isNew && !kind && !many}
-          required
-        >
-          {!kind && (
-            <option value="" disabled>
-              Choose one
-            </option>
-          )}
-          {Object.entries(kinds).map(([value, { name }]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
-        </SelectField>
-      </div>
-      {!forNetwork && turnOn}
+      {pick}
+      {turnOn}
     </>
   );
   const fields = about && (
@@ -92,15 +98,20 @@ export function useCredentials({ saved, isNew, suggestion, many = false, sameVer
         onChange={(next) => setVersion(next as "v3" | "v2c")}
         options={[
           { value: "v3", label: "SNMPv3", hint: "With a user, and encrypted" },
-          { value: "v2c", label: "SNMPv2c", hint: forNetwork ? "With a community string that anyone on the way can read. For gear that can't do better: nobody gets it before you've chosen them, and nothing new gets it by itself" : "With a community string that anyone on the way can read. For devices that can't do better" },
+          { value: "v2c", label: "SNMPv2c", hint: "With a community string, for devices that can't do better" },
         ]}
       />}
       {version === "v3" ? (
         <UserFields user={saved?.user} onePassword={about.onePassword} auth={auth} setAuth={setAuth} priv={priv} setPriv={setPriv} secrets={forNetwork ? secrets : undefined} setSecrets={setSecrets} />
       ) : (
-        <NewSecretField label="Community string" name="community" hint="One that can only read." required />
+        <NewSecretField label="Community string" name="community" hint={forNetwork ? "One that can only read. Whoever can listen in these networks can read it." : "One that can only read. Whoever can listen on the way can read it."} required />
       )}
-      {forNetwork && version === "v3" && turnOn}
+      {forNetwork && version === "v3" && (
+        <>
+          {pick}
+          {turnOn}
+        </>
+      )}
     </>
   );
   function read(field: Fields): SnmpCredentials {
@@ -254,7 +265,7 @@ function MadeUp({ protocols, onePassword, secrets, setSecrets }: MadeUpProps) {
           <strong>Better let Panoptes make {onePassword ? "it" : "them"} up.</strong> A device that only acts like a switch could guess yours.
         </p>
       )}
-      {short && <CheckField key="short" label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" required />}
+      {short && <p role="status">With fewer than {longEnough} characters, it can be guessed.</p>}
     </>
   );
 }

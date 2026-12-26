@@ -53,7 +53,7 @@ func (n *Notifier) due(p pile, now time.Time) bool {
 		return true // it was added while the clock was ahead, so nobody knows how long it has waited
 	}
 	switch p.Reason {
-	case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules:
+	case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules, alert.OtherSite:
 		return now.Sub(p.Last) >= n.cfg.BaselineQuiet || now.Sub(p.First) >= n.cfg.BaselineMost
 	case alert.Storm:
 		return now.Sub(p.Last) >= n.cfg.StormWindow/5 || now.Sub(p.First) >= n.cfg.StormWindow
@@ -111,7 +111,7 @@ func (n *Notifier) sendDigest(ctx context.Context, p pile) error {
 		if n.cfg.PublicURL != "" {
 			s.URL = n.cfg.PublicURL + "/monitor/events"
 			switch p.Reason {
-			case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules:
+			case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules, alert.OtherSite:
 				s.URL += "?first=shown" // the page leaves these out otherwise
 			}
 		}
@@ -210,6 +210,8 @@ func digestTitle(s *alert.Summary) alert.Text {
 		return alert.Say(events + " from new vulnerability data")
 	case alert.NewRules:
 		return alert.Say(events + " from better rules for finding vulnerabilities")
+	case alert.OtherSite:
+		return alert.Say(events + " on web servers where another site answers now")
 	}
 	return alert.Say(events + " about devices with random MAC addresses")
 }

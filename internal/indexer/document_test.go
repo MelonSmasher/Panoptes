@@ -74,7 +74,7 @@ func everything() Device {
 func found() Service {
 	n := proto.Int32(-5)
 	service, err := proto.Marshal(&enrichv1.Service{
-		Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Product: "nginx", Version: "1.24.0", Os: "Ubuntu",
+		Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Product: "nginx", Version: "1.24.0", Os: "Ubuntu", AskedAs: "files.example.com",
 		Cpes: []string{"cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:*"}, Data: "HTTP/1.1 200 OK", Access: enrichv1.Access_ACCESS_OPEN,
 		Http: &enrichv1.Http{
 			Status: 200, Title: proto.String("Log in"), TitleHash: n, Html: "<title>Log in</title>", HtmlHash: n, HeadersHash: n,
@@ -283,7 +283,7 @@ func TestProject(t *testing.T) {
    "app": {"name": "Nextcloud", "version": "35.0.4"},
    "self": {"maker": "Signify", "model": "BSB002", "serial": "00005EFFFE005301", "firmware": "1978827000", "read_at": "2026-12-10T12:00:00Z",
     "reading": [{"kind": "pages_printed", "value": 12408}, {"kind": "supply_left", "name": "Black toner", "value": 0}, {"kind": "supply_left", "name": "Drum", "some": true}]},
-   "http": {"status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
+   "http": {"host": "files.example.com", "status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
     "favicon": {"hash": 7, "location": "/favicon.ico"}, "component": ["PHP", "jQuery"], "component_category": ["JavaScript libraries", "Programming languages"],
     "server": "nginx/1.24.0", "location": "https://192.0.2.5/", "redirects": ["/login"]},
    "has_ssl": true,
@@ -592,6 +592,20 @@ func TestProjectReverseProxies(t *testing.T) {
 	} {
 		if got := Project(Device{OrgID: "acme", DeviceID: "d", Facts: tc.facts}).ReverseProxy; !slices.Equal(got, tc.want) {
 			t.Errorf("%v: %v, want %v", tc.facts, got, tc.want)
+		}
+	}
+}
+
+func TestThePagesName(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"", "gitlab.example.com"} {
+		raw, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Http: &enrichv1.Http{Status: 200}, AskedAs: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := activeRow{}
+		if row.describe(raw, false, false, 0); row.HTTP == nil || row.HTTP.Host != name {
+			t.Errorf("as %q: %+v", name, row.HTTP)
 		}
 	}
 }

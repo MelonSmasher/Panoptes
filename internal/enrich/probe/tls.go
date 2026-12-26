@@ -2,6 +2,7 @@ package probe
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/md5"  //nolint:gosec // fingerprints are defined with it
 	"crypto/sha1" //nolint:gosec // likewise
@@ -11,10 +12,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/cryptobyte"
@@ -22,6 +25,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 )
 
 // The types of TLS records.
@@ -61,7 +65,9 @@ type secured struct {
 	hello *serverHello
 	// alert means that it answered in TLS, but only to say no.
 	alert bool
-	err   error
+	// hungUp means that it closed the connection without a word.
+	hungUp bool
+	err    error
 }
 
 // handshake starts TLS on a connection, and closes it if that fails. Nobody checks the
@@ -80,6 +86,7 @@ func handshake(ctx context.Context, conn net.Conn, name string, first, last uint
 	s.err = s.HandshakeContext(ctx)
 	s.hello = parseServerHello(r.start)
 	s.alert = len(r.start) > 1 && r.start[0] == recordAlert && r.start[1] == 3
+	s.hungUp = len(r.start) == 0 && (errors.Is(s.err, io.EOF) || errors.Is(s.err, io.ErrUnexpectedEOF) || errors.Is(s.err, syscall.ECONNRESET))
 	if s.err != nil {
 		_ = conn.Close()
 	}
@@ -100,8 +107,8 @@ func (s *session) secure(ctx context.Context, name string, protocols ...string) 
 			sni = s.to.Addr().String() // which isn't sent, because it's not a name
 		}
 		last = handshake(ctx, conn, sni, tls.VersionTLS10, tls.VersionTLS13, offer...)
-		if last.err == nil || len(offer) == 0 || errors.Is(last.err, os.ErrDeadlineExceeded) {
-			break // it works, or it won't get any better
+		if last.err == nil || len(offer) == 0 || errors.Is(last.err, os.ErrDeadlineExceeded) || s.as != "" && last.hello == nil {
+			break // it works, or it won't get any better: a name that it doesn't know costs one connection
 		}
 	}
 	return last
@@ -109,8 +116,9 @@ func (s *session) secure(ctx context.Context, name string, protocols ...string) 
 
 // askTLS is for everything behind TLS.
 func askTLS(ctx context.Context, s *session) *enrichv1.Service {
-	secure := s.secure(ctx, "", "h2", "http/1.1")
+	secure := s.secure(ctx, s.as, "h2", "http/1.1")
 	if secure.hello == nil && !secure.alert {
+		s.hungUp = secure.hungUp
 		return nil
 	}
 	ssl := &enrichv1.Ssl{}
@@ -121,6 +129,9 @@ func askTLS(ctx context.Context, s *session) *enrichv1.Service {
 		speaks[secure.hello.version] = true
 	}
 	if secure.err != nil {
+		if s.as != "" {
+			return out // it doesn't know the name either
+		}
 		// It speaks TLS, but not in a way that this program understands all of.
 		s.versions(ctx, ssl, speaks)
 		return out
@@ -130,10 +141,13 @@ func askTLS(ctx context.Context, s *session) *enrichv1.Service {
 	if state.NegotiatedProtocol == "h2" {
 		_ = secure.Close()
 		out.Protocol = "http"
-		secure = s.secure(ctx, "", "http/1.1")
+		secure = s.secure(ctx, s.as, "http/1.1")
 	}
 	if secure.err == nil {
 		s.inside(ctx, secure, out)
+	}
+	if s.as != "" && contract.WantsName(out) {
+		return out // it has nothing for this name, so nobody wants to know more
 	}
 	s.versions(ctx, ssl, speaks)
 	return out
@@ -157,7 +171,7 @@ func (s *session) inside(ctx context.Context, conn *secured, out *enrichv1.Servi
 		out.Data = printable(heard) // nobody knows what it is, so it gets no request
 		return
 	}
-	web := &site{scheme: "https", to: s.to, open: func(ctx context.Context, name string) (net.Conn, error) {
+	web := &site{scheme: "https", to: s.to, as: s.as, open: func(ctx context.Context, name string) (net.Conn, error) {
 		c := s.secure(ctx, name, "http/1.1")
 		return c.Conn, c.err
 	}}
@@ -193,7 +207,7 @@ func (s *session) versions(ctx context.Context, ssl *enrichv1.Ssl, speaks map[ui
 		if err != nil {
 			continue
 		}
-		c := handshake(ctx, conn, s.to.Addr().String(), v.id, v.id)
+		c := handshake(ctx, conn, cmp.Or(s.as, s.to.Addr().String()), v.id, v.id)
 		if c.err == nil {
 			_ = c.Close()
 		}

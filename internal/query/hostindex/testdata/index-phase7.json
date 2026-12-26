@@ -452,6 +452,28 @@
               },
               "favicon": {"properties": {"hash": {"type": "integer"}}},
               "headers_hash": {"type": "integer"},
+              "host": {
+                "analyzer": "domains",
+                "copy_to": "all",
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "label": {
+                    "analyzer": "first_label",
+                    "norms": false,
+                    "search_analyzer": "whole",
+                    "type": "text"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "norms": false,
+                "search_analyzer": "whole",
+                "type": "text"
+              },
               "html": {
                 "analyzer": "words",
                 "fields": {

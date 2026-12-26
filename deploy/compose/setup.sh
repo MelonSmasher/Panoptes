@@ -2,8 +2,7 @@
 # Writes what a first installation needs: the settings in .env, and in secrets/ passwords, a
 # private certificate authority, and certificates from it for the web UI, for NATS and for the
 # enrollment endpoint. It's safe to run again: it keeps what's there and adds what's missing.
-set -euo pipefail
-umask 077
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 usage() {
 	cat <<'EOF'
@@ -31,12 +30,7 @@ message bus aren't here: compose.yaml says how to copy those.
 EOF
 }
 
-die() {
-	echo "setup.sh: $*" >&2
-	exit 1
-}
-
-address="" names=() search="" vulnerabilities=false worker=false dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+address="" names=() search="" vulnerabilities=false worker=false arguments=("$@")
 while (($#)); do
 	case $1 in
 	--address | --name | --dir)
@@ -77,24 +71,6 @@ dir=$(cd -- "$dir" && pwd)
 [[ $dir != *[\'\\]* ]] || die "the directory's path can't have a quote or a backslash in it"
 env_file=$dir/.env secrets=$dir/secrets
 
-# get_env KEY: what .env has for it, if anything.
-get_env() {
-	[[ -f $env_file ]] || return 0
-	sed -n "s/^$1='\{0,1\}\([^']*\)'\{0,1\}\$/\1/p" "$env_file" | tail -n 1
-}
-
-# set_env KEY VALUE: changes that line of .env, and leaves the others alone.
-set_env() {
-	local tmp
-	tmp=$(mktemp "$env_file.XXXXXX")
-	if [[ -f $env_file ]]; then
-		grep -v "^$1=" "$env_file" >"$tmp" || true
-	fi
-	printf "%s='%s'\n" "$1" "$2" >>"$tmp"
-	chmod 0644 "$tmp"
-	mv -- "$tmp" "$env_file"
-}
-
 # valid_address ADDRESS: an address of one interface. 0.0.0.0 and :: would publish on every
 # interface, the scanned networks included, and there are many ways to write them. So this
 # lists what's allowed: for IPv6, that's global, unique local and ::1.
@@ -124,6 +100,8 @@ fi
 for name in "${names[@]}"; do
 	[[ $name =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "$name isn't a DNS name"
 done
+
+[[ -f $env_file ]] || ! command -v docker >/dev/null || settle "${arguments[@]}"
 
 # Containers run as users of their own, which have no name here, so the files themselves are
 # readable. This directory is what keeps everyone else on the host out.
@@ -293,8 +271,12 @@ fi
 if command -v docker >/dev/null; then
 	if ! docker=$(docker version --format '{{.Server.Version}}' 2>&1); then
 		echo "note: this user can't use Docker: $(tail -n 1 <<<"$docker")"
-		echo "      docs/install.md, \"What you need\", says how to allow it."
+		echo "      This allows it: sudo usermod -aG docker $(id -un)"
+		echo "      Then log in again, and run this once more."
 	elif [[ $docker =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] < 28)); then
 		echo "note: Panoptes needs Docker Engine 28 or newer; this host has $docker"
+	elif top=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) && git -C "$top" merge-base --is-ancestor HEAD origin/HEAD 2>/dev/null && { $worker || [[ -z $(compose ps --all --quiet) ]]; }; then
+		# What's new here is of the same version as the source, if that's one that others can have too.
+		fit_images "$(git -C "$top" rev-parse HEAD)" || say "couldn't get the images of this version, $(git -C "$top" rev-parse --short HEAD)"
 	fi
 fi

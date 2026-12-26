@@ -94,6 +94,41 @@ func TestAFirstLookGivesUp(t *testing.T) {
 	}
 }
 
+// Nobody knows whether something that's looked at for the first time takes the login, and each message can count as a wrong one there.
+// So it gets one in each round. If only the answer got lost, the next round is a minute later, and then it's read as any other.
+func TestAFirstLookSendsLittle(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		look := func(prepare func(a *snmptest.Agent)) (*bench, *snmptest.Agent) {
+			b := newBench(t, 1)
+			d := overV3(b.add("try-1", "cisco-switch"))
+			d.FirstLook, d.EngineID = true, agentsEngine
+			prepare(b.agents["try-1"])
+			b.apply(1, d)
+			return b, b.agents["try-1"]
+		}
+		_, other := testUser()
+		other.AuthPassphrase = "another auth passphrase"
+		b, a := look(func(a *snmptest.Agent) { a.SetLogin("", true, other) })
+		time.Sleep(3 * 24 * time.Hour)
+		if n := len(a.Wrong()); n != firstLookTries {
+			t.Errorf("something that's silent about a wrong login got %d messages with it, want %d", n, firstLookTries)
+		}
+		b.Stop()
+
+		lost := false
+		b, _ = look(func(a *snmptest.Agent) {
+			a.SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+				r.Silent, lost = !lost && req.User != "", lost || req.User != ""
+			})
+		})
+		time.Sleep(3 * time.Minute)
+		if runs, _ := counted(b.taken()); !lost || runs["interfaces"] != 1 {
+			t.Errorf("one answer got lost, and three minutes later, the runs are %v", runs)
+		}
+	})
+}
+
 // While the host's guard is down, nothing is sent, so that isn't a try.
 func TestAFirstLookWaitsForTheGuard(t *testing.T) {
 	t.Parallel()

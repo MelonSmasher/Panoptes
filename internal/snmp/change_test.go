@@ -312,6 +312,235 @@ func TestNewLoginThatSeesNothing(t *testing.T) {
 	}
 }
 
+// Somebody has made the new user on the switch, and it may only read what the switch is. With that alone, nobody would know its ports
+// any more. So the old one goes on until the new one may read them too. The first try comes after a reading, or nobody would know that
+// the old one can.
+func TestNewLoginThatSeesLittle(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, renewed := changing(t, false)
+		_, was := testUser()
+		d.Change.New.User.Name, renewed.Name = "newcomer", "newcomer"
+		b.agents["sw"].SetLogin("", false, was, renewed)
+		system := oid.MustParse("1.3.6.1.2.1.1")
+		b.agents["sw"].SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+			if req.User == "newcomer" && len(req.OIDs) > 0 && !req.OIDs[0].HasPrefix(system) {
+				for i := range r.Vars {
+					r.Vars[i].Value = snmptest.Value{Type: snmptest.EndOfMIBView}
+				}
+			}
+		})
+		b.apply(1, d)
+		time.Sleep(90 * time.Minute)
+		if h := b.health("sw"); h.Failure != nil || h.Change.Worked || !h.Change.ReadsWithOld || !strings.Contains(h.Change.Problem.GetMessage(), "its interfaces") {
+			t.Errorf("it's %+v, change %+v", h, h.Change)
+		}
+		b.agents["sw"].SetFaults()
+		time.Sleep(time.Hour)
+		if !b.health("sw").Change.Worked {
+			t.Error("it may read them by now, and the eye doesn't notice")
+		}
+	})
+}
+
+// newcomer has a second user on the switch, who's to take the place of the first one. seesLittle has it read nothing but what the switch is.
+func newcomer(t *testing.T) (b *bench, d Device, was, renewed snmptest.User) {
+	t.Helper()
+	b, d, renewed = changing(t, false)
+	_, was = testUser()
+	d.Change.New.User.Name, renewed.Name = "newcomer", "newcomer"
+	b.agents["sw"].SetLogin("", false, was, renewed)
+	return b, d, was, renewed
+}
+
+func seesLittle(req snmptest.Request, r *snmptest.Reply) {
+	if len(req.OIDs) > 0 && !req.OIDs[0].HasPrefix(oid.MustParse("1.3.6.1.2.1.1")) {
+		for i := range r.Vars {
+			r.Vars[i].Value = snmptest.Value{Type: snmptest.EndOfMIBView}
+		}
+	}
+}
+
+// Some devices say nothing to a question for many rows. That says nothing about the login.
+func TestNewLoginOfASwitchThatSendsLittle(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, renewed := changing(t, false)
+		b.agents["sw"].SetFaults(snmptest.SilentOver(10))
+		b.apply(1, d)
+		time.Sleep(90 * time.Minute)
+		b.agents["sw"].SetLogin("", false, renewed)
+		time.Sleep(65 * time.Minute)
+		if h := b.health("sw"); h.Failure != nil || !h.Change.Worked {
+			t.Errorf("the switch has the new login, and it's %+v, change %+v", h, h.Change)
+		}
+	})
+}
+
+// A switch takes the new login, and doesn't answer when it's asked for its interfaces with that. As long as the old one works, that one stays.
+// Once somebody has taken it off the switch, the new one is all there is.
+func TestNoSwitchIsLeftWithoutALogin(t *testing.T) {
+	t.Parallel()
+	for how, spoil := range map[string]snmptest.Fault{"silent": func(_ snmptest.Request, r *snmptest.Reply) { r.Silent = true }, "garbled": snmptest.Garbled()} {
+		for _, quiet := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, and quiet %v", how, quiet), func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					b, d, _, renewed := newcomer(t)
+					b.agents["sw"].SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+						if req.User == "newcomer" && len(req.OIDs) > 0 && req.OIDs[0].HasPrefix(ifTable.entry) {
+							spoil(req, r)
+						}
+					})
+					b.apply(1, d)
+					time.Sleep(3 * time.Hour)
+					if h := b.health("sw"); h.Failure != nil || h.Change.Worked || !h.Change.ReadsWithOld {
+						t.Errorf("the old one works, and it's %+v, change %+v", h, h.Change)
+					}
+					b.agents["sw"].SetLogin("", quiet, renewed)
+					time.Sleep(150 * time.Minute)
+					if h := b.health("sw"); !h.Change.Worked {
+						t.Errorf("there's only the new one, and it's %+v, change %+v", h, h.Change)
+					}
+				})
+			})
+		}
+	}
+}
+
+// The new login shows nothing but what the switch is, and the first messages with the old one are lost, after each start of the eye. That says
+// nothing about what the old one shows, so it isn't given up.
+func TestOldLoginIsKeptAsLongAsNobodyKnows(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, was, _ := newcomer(t)
+		var began atomic.Int64
+		b.agents["sw"].SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+			switch {
+			case req.User == "newcomer":
+				seesLittle(req, r)
+			case req.User == was.Name && time.Now().UnixNano()-began.Load() < int64(2*time.Minute):
+				r.Silent = true
+			}
+		})
+		for n := range 3 {
+			began.Store(time.Now().UnixNano())
+			b.apply(1, d)
+			time.Sleep(50 * time.Minute)
+			if h := b.health("sw"); h.Change.Worked {
+				t.Fatalf("start %d, before the old one is tried again: change %+v", n, h.Change)
+			}
+			time.Sleep(2 * time.Hour)
+			if h := b.health("sw"); h.Failure != nil || h.Change.Worked || !h.Change.ReadsWithOld || !strings.Contains(h.Change.Problem.GetMessage(), "its interfaces") {
+				t.Errorf("start %d: it's %+v, change %+v", n, h, h.Change)
+			}
+			b.restart()
+		}
+	})
+}
+
+// The eye has read the interfaces before somebody changed the login, and then the old one gets no answer any more. The new one shows none, and is
+// tried once an hour because of that, also after a restart. If nobody knew what the old one shows, it would be every ten minutes.
+func TestWhatTheOldLoginShowsIsRemembered(t *testing.T) {
+	t.Parallel()
+	for _, restarts := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restarts %v", restarts), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				b, d, was, _ := newcomer(t)
+				change := d.Change
+				d.Change = nil
+				b.apply(1, d)
+				time.Sleep(time.Hour)
+				var tries atomic.Int32
+				b.agents["sw"].SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+					if r.Silent = r.Silent || req.User == was.Name; req.User == "newcomer" && len(req.OIDs) > 0 && req.OIDs[0].HasPrefix(ifTable.entry) {
+						tries.Add(1)
+					}
+					if req.User == "newcomer" {
+						seesLittle(req, r)
+					}
+				})
+				d.Change = change
+				b.apply(2, d)
+				if restarts {
+					time.Sleep(time.Minute)
+					b.restart()
+					b.apply(2, d)
+				}
+				time.Sleep(170 * time.Minute)
+				if n := tries.Load(); n != 3 || b.health("sw").Change.Worked {
+					t.Errorf("it was asked for its interfaces %d times, want 3, change %+v", n, b.health("sw").Change)
+				}
+			})
+		})
+	}
+}
+
+// Neither of them shows any interfaces. So there's nothing to lose.
+func TestNewLoginThatSeesNoLess(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, _, _ := newcomer(t)
+		b.agents["sw"].SetFaults(seesLittle)
+		b.apply(1, d)
+		time.Sleep(30 * time.Minute)
+		if c := b.health("sw").Change; !c.Worked {
+			t.Errorf("change %+v", c)
+		}
+	})
+}
+
+// A switch has refused its login a few times, and then somebody enters another one, which is wrong too. What it has refused before that was in
+// the same hour, for the same user.
+func TestWhatWasRefusedBeforeAChangeCounts(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, _ := changing(t, false)
+		_, a := testUser()
+		a.AuthPassphrase = "a third auth passphrase"
+		b.agents["sw"].SetLogin("", false, a)
+		change := d.Change
+		d.Change = nil
+		b.apply(1, d)
+		time.Sleep(36 * time.Minute)
+		before := len(b.agents["sw"].Wrong())
+		b.restart()
+		d.Change = change
+		b.apply(2, d)
+		time.Sleep(3 * time.Hour)
+		wrong := b.agents["sw"].Wrong()
+		if n := mostAnHour(wrong); before != 4 || n != before+newAnHour {
+			t.Errorf("it saw %d wrong tries before the change, want 4, and %d in the worst hour, want %d: %v", before, n, before+newAnHour, wrong)
+		}
+	})
+}
+
+// What nobody can understand isn't silence, and people hear that.
+func TestGarbledAnswerToANewLogin(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, renewed := changing(t, false)
+		_, was := testUser()
+		d.Change.New.User.Name, renewed.Name = "newcomer", "newcomer"
+		b.agents["sw"].SetLogin("", false, was, renewed)
+		garbled := snmptest.Garbled()
+		b.agents["sw"].SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+			if req.User == "newcomer" {
+				garbled(req, r)
+			}
+		})
+		b.apply(1, d)
+		time.Sleep(30 * time.Minute)
+		if c := b.health("sw").Change; c.Worked || c.Problem.GetCode() != envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_BAD_ANSWER {
+			t.Errorf("it says %+v", c)
+		}
+		if n := b.askedAs("newcomer"); n != 1 {
+			t.Errorf("it was asked %d times with the new one", n)
+		}
+	})
+}
+
 // Once the new one has worked, the old one is never used again: not after a restart, not if the device goes back to it, and not
 // while the new one is kept back.
 func TestNoWayBackToTheOldLogin(t *testing.T) {
@@ -585,6 +814,87 @@ func TestChangesAreSeldomWrittenDown(t *testing.T) {
 	})
 }
 
+// lateConn hands over each answer half a second after it has come.
+type lateConn struct{ net.Conn }
+
+func (c lateConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	time.Sleep(500 * time.Millisecond)
+	return n, err //nolint:wrapcheck // the library looks at it
+}
+
+// A switch that refuses its login is left alone for a while, and longer each time. An eye that starts again goes on with that, however
+// often it does, and also if it stops in the middle of a try. If the config is another one by then, somebody can have corrected the
+// login, and it's tried at once.
+func TestRefusedLoginAcrossRestarts(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		wrong := func(how string) (tries int, b *bench, d Device) {
+			b, d, _ = changing(t, false)
+			right := d.Credentials
+			u := *right.User
+			u.AuthPassphrase = NewSecret("a wrong passphrase")
+			d.Change, d.Credentials = nil, Credentials{User: &u}
+			a, dial := b.agents["sw"], b.opts.dial
+			if how == "in each try" {
+				b.opts.dial = func(d Device) (net.Conn, error) {
+					c, err := dial(d)
+					return lateConn{c}, err
+				}
+			}
+			b.apply(1, d)
+			time.Sleep(30 * time.Second) // no try begins when a minute does
+			for seen, end := len(a.Wrong()), time.Now().Add(3*time.Hour); time.Now().Before(end); {
+				switch how {
+				case "in each minute":
+					time.Sleep(time.Minute)
+					b.restart()
+					b.apply(1, d)
+				case "in each try":
+					if time.Sleep(100 * time.Millisecond); len(a.Wrong()) > seen {
+						seen = len(a.Wrong())
+						b.restart()
+						b.apply(1, d)
+					}
+				default:
+					time.Sleep(time.Minute)
+				}
+			}
+			if h := b.health("sw"); h.Failure.GetCode() != envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH || h.FailingSince.After(b.started.Add(time.Minute)) {
+				t.Errorf("restarts %s: it's %+v", how, h)
+			}
+			d.Credentials = right
+			return len(a.Wrong()), b, d
+		}
+		calm, b, _ := wrong("never")
+		b.Stop()
+		inATry, b, _ := wrong("in each try")
+		b.Stop()
+		often, b, d := wrong("in each minute")
+		if calm < 4 || often != calm || inATry > calm || inATry < calm-1 {
+			t.Errorf("in three hours, the switch saw %d wrong tries, %d with a restart in each minute, and %d with one in each try", calm, often, inATry)
+		}
+		// Something else is different in the config, and the eye was there when it came. So it knows that this login is the same.
+		same := d
+		same.Credentials = Credentials{User: b.devices["sw"].device.Credentials.User}
+		b.apply(2, same)
+		b.restart()
+		b.apply(2, same)
+		time.Sleep(time.Minute)
+		if n := len(b.agents["sw"].Wrong()); n != often {
+			t.Errorf("after another version of the config with the same login, it saw %d more", n-often)
+		}
+		b.Stop()
+		b.restart()
+		b.apply(3, d)
+		time.Sleep(time.Minute)
+		h := b.health("sw")
+		if b.Stop(); h.Failure != nil || len(b.ledger.devices) != 0 {
+			t.Errorf("a minute after somebody has corrected it, it's %+v, and the eye still remembers %v", h, b.ledger.devices)
+		}
+	})
+}
+
 // From SNMPv2c to SNMPv3, and never the other way round next to each other.
 func TestLoginChangesToV3(t *testing.T) {
 	t.Parallel()
@@ -627,7 +937,7 @@ func TestLedger(t *testing.T) {
 	if at := l.next("sw", newLogin, now); at.After(now.Add(time.Hour)) {
 		t.Errorf("after a try, it waits until %v", at)
 	}
-	l.only(map[string]string{"sw": "c2"}, now)
+	l.only(map[string]string{"sw": "c2"}, 1, nil, now)
 	if l.tried("sw", "c1", now, now, nil); l.worked("sw", "c2") {
 		t.Error("the login of the change before has worked, and the newest counts as that")
 	}

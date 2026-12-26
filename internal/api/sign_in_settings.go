@@ -348,6 +348,9 @@ func (s signInSettingsService) CreateSignInDraft(ctx context.Context, req *conne
 	if d.sso != nil && s.cfg.ReturnURL == "" {
 		return nil, errNoReturn
 	}
+	if err := d.sso.freshSecret(s.now()); err != nil {
+		return nil, err
+	}
 	d.id, d.revision, d.updated = db.NewID(), 1, s.now()
 	if d.sso != nil {
 		d.returnID = db.NewID()
@@ -419,6 +422,9 @@ func (s signInSettingsService) UpdateSignInDraft(ctx context.Context, req *conne
 		before["password"], after["password"] = long("as it was"), long("as it was")
 		switch {
 		case req.Msg.Secret != nil:
+			if err := d.sso.freshSecret(s.now()); err != nil {
+				return err
+			}
 			if d.sealed, err = s.sealDraft(who.orgID, d.id, req.Msg.GetSecret()); err != nil {
 				return err
 			}

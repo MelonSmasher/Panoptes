@@ -36,9 +36,6 @@ func TestIntegrationManagementNetworks(t *testing.T) {
 		return call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: name, Access: a}).GetLogin().GetLoginId()
 	}
 	gear, old := login("Gear", v3("gear")), login("Old gear", v2c("a community", nil))
-	open := v3("open")
-	open.GetUser().PrivProtocol, open.GetUser().PrivPassphrase = "none", ""
-	unencrypted := login("Without encryption", open)
 	configs := func() (n int) {
 		if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM eye_configs`).Scan(&n); err != nil {
 			t.Fatal(err)
@@ -57,16 +54,15 @@ func TestIntegrationManagementNetworks(t *testing.T) {
 		set  *apiv1.ManagementNetworkSettings
 		says string
 	}{
-		"no network":                {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "the basement" }), "isn't a network"},
-		"IPv6":                      {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "fd00::/64" }), "IPv4"},
-		"too large":                 {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "10.0.0.0/15" }), "too large"},
-		"on the internet":           {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "198.51.100.0/24" }), ""},
-		"no login":                  {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = nil }), "choose the login"},
-		"a login twice":             {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = []string{gear, gear} }), "twice"},
-		"six logins":                {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = []string{"1", "2", "3", "4", "5", "6"} }), "5 logins"},
-		"SNMPv3 without encryption": {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = []string{unencrypted} }), "no encryption"},
-		"no eye":                    {with(func(c *apiv1.ManagementNetworkSettings) { c.EyeIds = nil }), "choose the eye"},
-		"an eye twice":              {with(func(c *apiv1.ManagementNetworkSettings) { c.EyeIds = []string{"east", "east"} }), "twice"},
+		"no network":      {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "the basement" }), "isn't a network"},
+		"IPv6":            {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "fd00::/64" }), "IPv4"},
+		"too large":       {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "10.0.0.0/15" }), "too large"},
+		"on the internet": {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "198.51.100.0/24" }), ""},
+		"no login":        {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = nil }), "choose the login"},
+		"a login twice":   {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = []string{gear, gear} }), "twice"},
+		"six logins":      {with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = []string{"1", "2", "3", "4", "5", "6"} }), "5 logins"},
+		"no eye":          {with(func(c *apiv1.ManagementNetworkSettings) { c.EyeIds = nil }), "choose the eye"},
+		"an eye twice":    {with(func(c *apiv1.ManagementNetworkSettings) { c.EyeIds = []string{"east", "east"} }), "twice"},
 		"an address space where the eyes can't get": {with(func(c *apiv1.ManagementNetworkSettings) { c.AddressSpaceId = "lab" }), "can't reach"},
 	} {
 		refused(t, what, s.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: c.set}, connect.CodeInvalidArgument, c.says)

@@ -308,7 +308,7 @@ func deviceStatus(p plan, health []snmp.DeviceHealth, add func(collector, eyev1.
 func methodState(m snmp.MethodHealth) (eyev1.CollectorState, string) {
 	var messages, missing, left []string
 	for _, e := range m.Errors {
-		if m.Complete && e.GetCode() == unsupported && strings.HasPrefix(e.GetMessage(), rules.NotAsked) {
+		if m.Complete && e.GetCode() == unsupported && slices.ContainsFunc([]string{rules.NotAsked, strings.TrimSuffix(rules.ByVLAN, "; "), rules.OnlyVLAN1}, func(how string) bool { return strings.HasPrefix(e.GetMessage(), how) }) {
 			left = append(left, e.GetMessage()) // the device may well have it
 		} else if m.Complete && e.GetCode() == unsupported {
 			missing = append(missing, e.GetSubject())

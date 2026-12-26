@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { tellOf, type Mark } from "../../../auth/trips";
@@ -120,7 +120,7 @@ test("adding one says what each provider needs", async () => {
   await user.click(screen.getByRole("button", { name: "Save the draft" }));
   await screen.findByText("Saved Work. Enter its return address at the provider, and then test it.");
   expect(createSignInDraft).toHaveBeenCalledWith(
-    { kind: "oidc", name: "Work", preset: "okta", issuer: "https://example.okta.com", clientId: "abc", hosts: [], scopes: ["groups"], groupsClaim: "groups", domain: "", groups: [{ id: undefined, name: "it-admins", role: "admin", administrators: true }] },
+    { kind: "oidc", name: "Work", preset: "okta", issuer: "https://example.okta.com", clientId: "abc", hosts: [], scopes: ["groups"], groupsClaim: "groups", domain: "", groups: [{ id: undefined, name: "it-admins", role: "admin", administrators: true }], secretEnds: "" },
     "correct horse",
   );
   expect(within(await row("Work")).getByRole("group", { name: "Return address" })).toBeTruthy();
@@ -215,11 +215,10 @@ test("another client ID can make strangers of everybody, and it says so before",
   cleanup();
   renderSettings("/settings/sign-in", { api: { signIn: () => drafts("entra") } });
   await user.click(await screen.findByRole("button", { name: "Edit Partner login" }));
-  expect(screen.getByText(/^With another one, nobody here may be recognized/)).toBeTruthy();
   // The address is what people are known by.
   expect(screen.getByLabelText<HTMLInputElement>("Address").readOnly).toBe(true);
   cleanup();
-  // Whoever moves the one from the files here reads it as well.
+  // Whoever moves the one from the files here reads what to take along.
   renderSettings("/settings/sign-in");
   await user.click(await screen.findByRole("button", { name: "Add a provider" }));
   expect(screen.getByText(/^To move/).textContent).toContain("Example Login here, take the same client ID");
@@ -290,4 +289,60 @@ test("says if a secret can't be read any more, and then takes no draft without a
   await user.click(screen.getByRole("button", { name: "Edit Partner login" }));
   expect(screen.getByLabelText<HTMLInputElement>("Client secret").required).toBe(true);
   expect(screen.queryByText(/^Empty keeps the one/)).toBeNull();
+});
+
+const dayFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+test("a provider says when its client secret ends, and in red once somebody should see to it", async () => {
+  const sample = createSampleSettings();
+  const withEnd = (secretEnds: string, on = true) => async (): Promise<SignInSettings> => {
+    const all = await sample.signIn();
+    return { ...all, directories: all.directories.map((d) => (d.settings.kind === "oidc" ? { ...d, on, settings: { ...d.settings, secretEnds } } : d)) };
+  };
+  const said = async (secretEnds: string, on = true) => {
+    renderSettings("/settings/sign-in", { api: { ...sample, signIn: withEnd(secretEnds, on) } });
+    const line = within(await row("Fernwood ID")).queryByText(/^Its client secret/);
+    const is = line && [line.className, line.textContent];
+    cleanup();
+    return is;
+  };
+  expect(await said("")).toBeNull();
+  expect(await said(dayFromNow(31))).toEqual(["entry__aside", expect.stringMatching(/^Its client secret ends on \w+ \d+(, \d+)?\.$/)]);
+  expect(await said(dayFromNow(30))).toEqual(["entry__alarm", expect.stringMatching(/^Its client secret ends on [^.]*\.$/)]);
+  expect(await said(dayFromNow(-1))).toEqual(["entry__alarm", expect.stringContaining("Its client secret ended on")]);
+  // Nobody signs in through one that's off.
+  expect(await said(dayFromNow(-1), false)).toEqual(["entry__aside", expect.stringContaining("ended on")]);
+});
+
+test("another client secret doesn't keep the day of the one before", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const updateSignInDraft = vi.fn(sample.updateSignInDraft);
+  const signIn = async (): Promise<SignInSettings> => {
+    const all = await sample.signIn();
+    return { ...all, drafts: all.drafts.map((d) => (d.id === "draft_3" ? { ...d, settings: { ...(d as ProviderDraft).settings, secretEnds: "2027-12-24" } } : d)) };
+  };
+  renderSettings("/settings/sign-in", { api: { ...sample, signIn, updateSignInDraft } });
+  await user.click(await screen.findByRole("button", { name: "Edit Partner login" }));
+  const ends = () => screen.getByLabelText<HTMLInputElement>("The secret ends on");
+  expect(ends().value).toBe("2027-12-24");
+  await user.type(screen.getByLabelText("Name"), " 2");
+  expect(ends().value).toBe("2027-12-24");
+  await user.type(screen.getByLabelText("Client secret"), "the next one");
+  expect(ends().value).toBe("");
+  // What somebody says of the new one stays, whatever they type after that.
+  fireEvent.change(ends(), { target: { value: "2029-01-31" } });
+  await user.type(screen.getByLabelText("Client secret"), "!");
+  expect(ends().value).toBe("2029-01-31");
+  await user.click(screen.getByRole("button", { name: "Save the draft" }));
+  await waitFor(() => expect(updateSignInDraft.mock.calls[0]?.[2]).toMatchObject({ secretEnds: "2029-01-31" }));
+});
+
+test("Google's secrets have no end to enter", async () => {
+  const user = userEvent.setup();
+  renderSettings("/settings/sign-in");
+  await user.click(await screen.findByRole("button", { name: "Add a provider" }));
+  expect(screen.getByLabelText("The secret ends on")).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText("Provider"), "Google");
+  expect(screen.queryByLabelText("The secret ends on")).toBeNull();
 });

@@ -100,6 +100,13 @@ func (f *fixture) look(at time.Time) *Report {
 func (f *fixture) settle() {
 	f.Helper()
 	f.exec(`INSERT INTO deletion_settings (org_id, by_age, by_hand, kept_days, randomized_days, set_at) VALUES ('acme', true, true, 730, 180, now())`)
+	f.told("8 days")
+}
+
+// told says that people had the notice so long ago.
+func (f *fixture) told(ago string) {
+	f.Helper()
+	f.exec(`INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - $1::text::interval) ON CONFLICT (org_id) DO UPDATE SET announced_at = EXCLUDED.announced_at`, ago)
 }
 
 func (f *fixture) super(sql string, args ...any) {
@@ -473,7 +480,8 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"eye_disagreements":        {"eye_id": "east-" + which, "device_ids": "{somebody," + id + "}"},
 		"eye_gateways":             {"eye_id": "east-" + which, "next_mac": mac, "next_since": "2026-06-01T00:00:00Z"},
 		"dhcp_servers":             {"eye_id": "east-" + which, "named_by": mac},
-		"dhcp_leases":              {"mac": mac, "ip": ip},
+		"dhcp_leases":              {"mac": mac, "ip": ip, "confirmed_at": now.Add(-200 * day)}, // a newer one would keep it
+		"deletion_held":            {"device_id": id, "told_at": now.Add(-30 * day)},
 		"lease_names":              {"mac": mac},
 		"lease_parts":              {"snapshot_id": "list-" + which, "known": fmt.Sprintf(`[{"mac": "%s", "ip": "%s"}]`, mac, ip)},
 		"infrastructure_claims":    {"mac": mac},
@@ -482,11 +490,12 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"signin_refusals": {"mac": mac, "kind": "unknown", "account": "", "identity_key": "", "reason": "wrong password", "code": 0}, "signin_let_in": {"mac": mac, "account": "x"}, "signin_tries": {"kind": "device", "about": mac},
 		"signin_guesses": {"kind": "device", "about": mac},
 		"signin_seen":    {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
-		"block_harm_events":        {"event_id": "harm-" + which, "device_id": id},
-		"round_finds":              {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
-		"infrastructure_snapshots": {"infrastructure_device_id": "sw-" + which, "method": "snmp_lldp", "context": "", "snapshot_id": "snap-" + which, "snapshot": `\x` + hex.EncodeToString(lldpRaw)},
-		"snapshot_chunks":          {"eye_id": "east-" + which, "snapshot_id": "chunk-" + which, "chunk_index": 0, "chunk_count": 2, "chunk": `\x` + hex.EncodeToString(chunkRaw)},
-		"bus_set_aside":            {"stream": "ingest-" + which, "seq": 1, "message_id": "aside-" + which, "data": `\x` + hex.EncodeToString(asideRaw)},
+		"directory_computer_places": {"mac": mac, "object_id": "computer-" + which},
+		"block_harm_events":         {"event_id": "harm-" + which, "device_id": id},
+		"round_finds":               {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
+		"infrastructure_snapshots":  {"infrastructure_device_id": "sw-" + which, "method": "snmp_lldp", "context": "", "snapshot_id": "snap-" + which, "snapshot": `\x` + hex.EncodeToString(lldpRaw)},
+		"snapshot_chunks":           {"eye_id": "east-" + which, "snapshot_id": "chunk-" + which, "chunk_index": 0, "chunk_count": 2, "chunk": `\x` + hex.EncodeToString(chunkRaw)},
+		"bus_set_aside":             {"stream": "ingest-" + which, "seq": 1, "message_id": "aside-" + which, "data": `\x` + hex.EncodeToString(asideRaw)},
 	}
 	for _, s := range Stores {
 		given, ok := rows[s.Table]

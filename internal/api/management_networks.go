@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
@@ -78,6 +79,11 @@ func (m *managementNetwork) place(ctx context.Context, tx pgx.Tx, orgID, id stri
 	if err != nil {
 		return err
 	}
+	return m.placeIn(ctx, tx, orgID, id, p)
+}
+
+// The plan cannot change while a batch is saved under the settings lock.
+func (m *managementNetwork) placeIn(ctx context.Context, tx pgx.Tx, orgID, id string, p *plan) error {
 	for _, eye := range m.eyes {
 		if _, ok := p.eyes[eye]; !ok {
 			return errNoSuchEye
@@ -104,8 +110,8 @@ func (m *managementNetwork) place(ctx context.Context, tx pgx.Tx, orgID, id stri
 	}
 	community := false
 	for _, login := range m.logins {
-		var name, version, encryption string
-		err := tx.QueryRow(ctx, `SELECT name, version, priv_protocol FROM snmp_logins WHERE org_id = $1 AND login_id = $2`, orgID, login).Scan(&name, &version, &encryption)
+		var version string
+		err := tx.QueryRow(ctx, `SELECT version FROM snmp_logins WHERE org_id = $1 AND login_id = $2`, orgID, login).Scan(&version)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return errNoSuchLogin
@@ -113,8 +119,6 @@ func (m *managementNetwork) place(ctx context.Context, tx pgx.Tx, orgID, id stri
 			return fmt.Errorf("reading a login: %w", err)
 		case version == "v2c":
 			community = true
-		case version == "v3" && (encryption == "" || encryption == "none"):
-			return refuse(connect.CodeInvalidArgument, "%s has no encryption, so it isn't for a whole network; choose AES for it, or another login", name)
 		}
 	}
 	if m.sendsV2C && !community {
@@ -184,12 +188,12 @@ func (m *managementNetwork) save(ctx context.Context, tx pgx.Tx, orgID, id strin
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks, v2c_sent_by_itself_since) VALUES ($1, $2, $3, $4, $5, true, CASE WHEN $8 THEN $7::timestamptz END)
-			-- If a login can go somewhere new, somebody has to look at the list again before anything new is read. That holds for
-			-- what somebody has pressed for before, too.
-			ON CONFLICT (org_id, management_network_id) DO UPDATE SET address_space_id = EXCLUDED.address_space_id, cidr = EXCLUDED.cidr, site_id = EXCLUDED.site_id, v2c_by_itself = false,
+		{`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks, v2c_sent_by_itself_since, sends_v2c) VALUES ($1, $2, $3, $4, $5, true, CASE WHEN $8 THEN $7::timestamptz END, $8)
+			-- If a login can go somewhere new, and it's one that waits for a press, somebody has to look at the list again before
+			-- anything new is read. That holds for what somebody has pressed for before, too.
+			ON CONFLICT (org_id, management_network_id) DO UPDATE SET address_space_id = EXCLUDED.address_space_id, cidr = EXCLUDED.cidr, site_id = EXCLUDED.site_id, v2c_by_itself = false, sends_v2c = $8,
 				v2c_sent_by_itself_since = CASE WHEN $8 THEN coalesce(management_networks.v2c_sent_by_itself_since, $7::timestamptz) END,
-				reads_since = CASE WHEN $6 THEN NULL ELSE management_networks.reads_since END, widened_at = CASE WHEN $6 THEN $7::timestamptz ELSE management_networks.widened_at END`,
+				reads_since = CASE WHEN $6 AND NOT management_networks.goes_on THEN NULL ELSE management_networks.reads_since END, widened_at = CASE WHEN $6 THEN $7::timestamptz ELSE management_networks.widened_at END`,
 			[]any{orgID, id, m.space, m.cidr, m.site, opens, now, m.sendsV2C}},
 		{`DELETE FROM management_network_logins WHERE org_id = $1 AND management_network_id = $2`, []any{orgID, id}},
 		{`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) SELECT $1, $2, l.id, l.n - 1 FROM unnest($3::text[]) WITH ORDINALITY AS l (id, n)`, []any{orgID, id, m.logins}},
@@ -206,11 +210,15 @@ func (m *managementNetwork) save(ctx context.Context, tx pgx.Tx, orgID, id strin
 // listManagementNetworks returns one, or all of them if id is empty.
 func listManagementNetworks(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.ManagementNetwork, error) {
 	rows, _ := q.Query(ctx, `
-		SELECT m.management_network_id, m.cidr, a.address_space_id, a.name, s.site_id, s.name, m.asks, m.created_at, m.reads_since, m.asked_once_a_day, m.v2c_sent_by_itself_since IS NOT NULL,
-			ARRAY(SELECT l.login_id FROM management_network_logins l WHERE l.org_id = $1 AND l.management_network_id = m.management_network_id ORDER BY l.place),
-			ARRAY(SELECT x.name FROM management_network_logins l JOIN snmp_logins x USING (org_id, login_id) WHERE l.org_id = $1 AND l.management_network_id = m.management_network_id ORDER BY l.place),
-			ARRAY(SELECT e.eye_id FROM management_network_eyes e WHERE e.org_id = $1 AND e.management_network_id = m.management_network_id ORDER BY e.eye_id COLLATE "C"),
-			ARRAY(SELECT x.name FROM management_network_eyes e JOIN eyes x USING (org_id, eye_id) WHERE e.org_id = $1 AND e.management_network_id = m.management_network_id ORDER BY e.eye_id COLLATE "C")
+		WITH all_logins AS (SELECT * FROM management_network_logins UNION ALL SELECT * FROM paused_network_logins),
+             all_eyes AS (SELECT * FROM management_network_eyes UNION ALL SELECT * FROM paused_network_eyes)
+        SELECT m.management_network_id, m.cidr, a.address_space_id, a.name, s.site_id, s.name, m.asks, m.created_at, m.reads_since, m.asked_once_a_day, m.v2c_sent_by_itself_since IS NOT NULL, m.left_alone_at, m.goes_on, m.sends_v2c,
+			ARRAY(SELECT d.infrastructure_device_id FROM infrastructure_devices d WHERE m.by_itself AND `+setUpIn("m")+` ORDER BY lower(d.name), d.infrastructure_device_id),
+			ARRAY(SELECT d.name FROM infrastructure_devices d WHERE m.by_itself AND `+setUpIn("m")+` ORDER BY lower(d.name), d.infrastructure_device_id),
+			ARRAY(SELECT l.login_id FROM all_logins l WHERE l.org_id = $1 AND l.management_network_id = m.management_network_id ORDER BY l.place),
+			ARRAY(SELECT x.name FROM all_logins l JOIN snmp_logins x USING (org_id, login_id) WHERE l.org_id = $1 AND l.management_network_id = m.management_network_id ORDER BY l.place),
+			ARRAY(SELECT e.eye_id FROM all_eyes e WHERE e.org_id = $1 AND e.management_network_id = m.management_network_id ORDER BY e.eye_id COLLATE "C"),
+			ARRAY(SELECT x.name FROM all_eyes e JOIN eyes x USING (org_id, eye_id) WHERE e.org_id = $1 AND e.management_network_id = m.management_network_id ORDER BY e.eye_id COLLATE "C")
 		FROM management_networks m JOIN address_spaces a USING (org_id, address_space_id) JOIN sites s ON s.org_id = m.org_id AND s.site_id = m.site_id
 		WHERE m.org_id = $1 AND ($2 = '' OR m.management_network_id = $2) ORDER BY a.name, m.cidr, m.management_network_id`, orgID, id)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.ManagementNetwork, error) {
@@ -219,12 +227,20 @@ func listManagementNetworks(ctx context.Context, q db.Querier, orgID, id string)
 		var cidr netip.Prefix
 		var created time.Time
 		var reads *time.Time
-		var logins, eyes []string
-		if err := row.Scan(&m.ManagementNetworkId, &cidr, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Site.Id, &m.Site.Name, &m.Asks, &created, &reads, &m.AskedOnceADay, &set.ReadV2CByItself, &set.LoginIds, &logins, &set.EyeIds, &eyes); err != nil {
+		var alone *time.Time
+		var logins, eyes, reasons, names []string
+		if err := row.Scan(&m.ManagementNetworkId, &cidr, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Site.Id, &m.Site.Name, &m.Asks, &created, &reads, &m.AskedOnceADay, &set.ReadV2CByItself, &alone, &m.GoesOn, &m.SendsV2C, &reasons, &names, &set.LoginIds, &logins, &set.EyeIds, &eyes); err != nil {
 			return nil, err
 		}
 		set.Cidr, set.AddressSpaceId, set.SiteId, m.CreatedAt = cidr.String(), m.GetAddressSpace().GetId(), m.GetSite().GetId(), timestamp(&created)
-		m.ReadsByItselfSince = timestamp(reads)
+		// Nobody has changed anything only because the hour after a restore is over.
+		as := proto.CloneOf(set)
+		as.ReadV2CByItself = m.GetSendsV2C()
+		m.Revision = revisionOf(as)
+		m.ReadsByItselfSince, m.LeftAloneAt = timestamp(reads), timestamp(alone)
+		for i, name := range names {
+			m.Because = append(m.Because, &apiv1.Named{Id: reasons[i], Name: name})
+		}
 		for i, name := range logins {
 			m.Logins = append(m.Logins, &apiv1.Named{Id: set.GetLoginIds()[i], Name: name})
 		}
@@ -271,7 +287,7 @@ func (s infrastructureService) ListManagementNetworks(ctx context.Context, _ *co
 
 // CreateManagementNetwork implements the service.
 func (s infrastructureService) CreateManagementNetwork(ctx context.Context, req *connect.Request[apiv1.CreateManagementNetworkRequest]) (*connect.Response[apiv1.CreateManagementNetworkResponse], error) {
-	m, err := s.saveManagementNetwork(ctx, "", req.Msg.GetSettings())
+	m, err := s.saveManagementNetwork(ctx, "", "", req.Msg.GetSettings())
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +299,7 @@ func (s infrastructureService) UpdateManagementNetwork(ctx context.Context, req 
 	if req.Msg.GetManagementNetworkId() == "" {
 		return nil, errNoManagementNetwork
 	}
-	m, err := s.saveManagementNetwork(ctx, req.Msg.GetManagementNetworkId(), req.Msg.GetSettings())
+	m, err := s.saveManagementNetwork(ctx, req.Msg.GetManagementNetworkId(), req.Msg.GetRevision(), req.Msg.GetSettings())
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +307,7 @@ func (s infrastructureService) UpdateManagementNetwork(ctx context.Context, req 
 }
 
 // saveManagementNetwork adds one if id is empty, or changes it.
-func (s infrastructureService) saveManagementNetwork(ctx context.Context, id string, set *apiv1.ManagementNetworkSettings) (is *apiv1.ManagementNetwork, err error) {
+func (s infrastructureService) saveManagementNetwork(ctx context.Context, id, revision string, set *apiv1.ManagementNetworkSettings) (is *apiv1.ManagementNetwork, err error) {
 	who := caller(ctx)
 	m, err := checkManagementNetwork(set)
 	if err != nil {
@@ -309,13 +325,35 @@ func (s infrastructureService) saveManagementNetwork(ctx context.Context, id str
 			if old, err = getManagementNetwork(ctx, tx, who.orgID, id); err != nil {
 				return err
 			}
+			if err := unchanged(revision, old.GetRevision()); err != nil {
+				return err
+			}
+		}
+		if old.GetLeftAloneAt() != nil {
+			return errNetworkChanged
 		}
 		if err := m.place(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}
+		// Panoptes made it because of gear that's set up by hand, and it goes by that. Whoever edits it makes it one like any other, also if
+		// nothing of that is read any more. Then its login goes to all new gear there.
+		var byItself bool
+		if !isNew {
+			if err := tx.QueryRow(ctx, `UPDATE management_networks m SET by_itself = false FROM management_networks o WHERE m.org_id = $1 AND m.management_network_id = $2 AND o.org_id = m.org_id AND o.management_network_id = m.management_network_id RETURNING o.by_itself`, who.orgID, id).Scan(&byItself); err != nil {
+				return fmt.Errorf("reading who made a management network: %w", err)
+			}
+		}
 		sends := m.sendsV2C && !old.GetSettings().GetReadV2CByItself()
-		if err := s.asksIf(ctx, m.opens(old) || sends, openingManagement); err != nil {
+		if err := s.asksIf(ctx, m.opens(old) || sends || byItself, openingManagement); err != nil {
 			return err
+		}
+		if !isNew {
+			if err := lockSwitches(ctx, tx, who.orgID); err != nil {
+				return err
+			}
+			if _, err := giveBack(ctx, tx, who.orgID, id, &m, true); err != nil {
+				return err
+			}
 		}
 		if err := m.save(ctx, tx, who.orgID, id, m.opens(old) && !m.replaces(old), s.now()); err != nil {
 			return err
@@ -351,6 +389,9 @@ func (s infrastructureService) StartAskingManagementNetwork(ctx context.Context,
 		if err != nil {
 			return err
 		}
+		if old.GetLeftAloneAt() != nil {
+			return errNetworkChanged
+		}
 		if old.GetAsks() {
 			return refuse(connect.CodeFailedPrecondition, "the addresses of %s are asked already", old.GetSettings().GetCidr())
 		}
@@ -380,11 +421,25 @@ func (s infrastructureService) DeleteManagementNetwork(ctx context.Context, req 
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM management_networks WHERE org_id = $1 AND management_network_id = $2`, who.orgID, id); err != nil {
+		if err := lockSwitches(ctx, tx, who.orgID); err != nil {
+			return err
+		}
+		hand, err := giveBack(ctx, tx, who.orgID, id, nil, false)
+		if err != nil {
+			return err
+		}
+		if hand {
+			if err := pauseNetwork(ctx, tx, who.orgID, id, s.now()); err != nil {
+				return err
+			}
+		} else if _, err := tx.Exec(ctx, `DELETE FROM management_networks WHERE org_id = $1 AND management_network_id = $2`, who.orgID, id); err != nil {
 			return fmt.Errorf("deleting a management network: %w", err)
 		}
 		if err := s.tellEyes(ctx, tx, who.orgID, old.GetSettings().GetEyeIds()...); err != nil {
 			return err
+		}
+		if hand {
+			return s.record(ctx, tx, logged{"management_network.left_alone", id, old.GetSettings().GetCidr(), nil})
 		}
 		return s.record(ctx, tx, logged{"management_network.deleted", id, old.GetSettings().GetCidr(), compare(managementFacts(old), nil)})
 	})

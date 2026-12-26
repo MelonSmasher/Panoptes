@@ -82,7 +82,6 @@ export function SiteFields({ site, spaces }: { site?: Site; spaces: Named[] }) {
           label="Address space"
           name="space"
           defaultValue={site?.space.id ?? ""}
-          hint={site && "Only counts for ranges and eyes that you add from now on."}
         >
           <option value="">{site ? "A new one, with the site's name" : "Its own, with the site's name"}</option>
           {spaces.map((space) => (

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ080000000000000001A",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000004E",
+      "method": "METHOD_SNMP_SYSTEM",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "access-1"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpSystem": {
+      "sysDescr": "Example Access Point 2.1",
+      "sysName": "access-1",
+      "wifiNames": [
+        {
+          "ssid": "SG9tZQ==",
+          "ifIndex": 5
+        },
+        {
+          "ssid": "R3Vlc3Rz",
+          "interface": "wlan1"
+        }
+      ],
+      "moreWifiNames": true
+    }
+  }
+}

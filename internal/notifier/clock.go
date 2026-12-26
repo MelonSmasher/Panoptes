@@ -43,19 +43,11 @@ func (n *Notifier) tellOfClock(ctx context.Context) error {
 			return err
 		}
 		for _, org := range orgs {
-			channels, err := n.channels.On(tx).List(ctx, org)
+			told, err := n.toEveryChannel(ctx, tx, org, func() *alert.Alert { return n.aboutClock(d) })
 			if err != nil {
 				return err
 			}
-			for _, c := range channels {
-				if !c.Enabled {
-					continue
-				}
-				if err := channel.Queue(ctx, tx, org, n.aboutClock(d), c); err != nil {
-					return err
-				}
-				queued++
-			}
+			queued += told
 		}
 		if queued == 0 {
 			return errNobody
@@ -66,6 +58,25 @@ func (n *Notifier) tellOfClock(ctx context.Context) error {
 		return fmt.Errorf("notifier: telling of the clock: %w", err)
 	}
 	return nil
+}
+
+// toEveryChannel queues an alert about the installation itself for each channel that's on, whatever it's subscribed to, and returns for
+// how many that was.
+func (n *Notifier) toEveryChannel(ctx context.Context, tx pgx.Tx, org string, about func() *alert.Alert) (queued int, err error) {
+	channels, err := n.channels.On(tx).List(ctx, org)
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range channels {
+		if !c.Enabled {
+			continue
+		}
+		if err := channel.Queue(ctx, tx, org, about(), c); err != nil {
+			return queued, err
+		}
+		queued++
+	}
+	return queued, nil
 }
 
 func (n *Notifier) aboutClock(d doubted) *alert.Alert {

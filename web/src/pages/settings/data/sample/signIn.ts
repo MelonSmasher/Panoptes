@@ -7,6 +7,9 @@ const nobody = { byGroup: 0, loseAdmin: 0, youLoseAdmin: false, otherClient: 0, 
 
 const returnTo = (id: string) => `https://panoptes.example.com/api/v1/sign-on/return/${id}`;
 
+/** A day so many days from now, as the server writes it. */
+const dayIn = (now: number, days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10);
+
 const refuse = (message: string, code = Code.InvalidArgument) => new ConnectError(message, code);
 
 /** Directories to try the page with. The one called "Old campus" can't be reached, and the one that works has a warning. */
@@ -20,7 +23,7 @@ export function sampleSignIn({ now, empty, newId }: { now: number; empty: boolea
     ],
   };
   const company: ProviderSettings = {
-    kind: "oidc", name: "Fernwood ID", preset: "entra", issuer: "https://login.microsoftonline.com/7f2c1f0e-0000-4000-8000-000000000001/v2.0", clientId: "2b6d9c1a-0000-4000-8000-000000000002", hosts: [], scopes: [], groupsClaim: "roles", domain: "",
+    kind: "oidc", name: "Fernwood ID", preset: "entra", issuer: "https://login.microsoftonline.com/7f2c1f0e-0000-4000-8000-000000000001/v2.0", clientId: "2b6d9c1a-0000-4000-8000-000000000002", hosts: [], scopes: [], groupsClaim: "roles", domain: "", secretEnds: dayIn(now, 214),
     groups: [{ id: "Panoptes.Admin", name: "Panoptes.Admin", role: "admin", administrators: true }, { id: "Panoptes.Viewer", name: "Panoptes.Viewer", role: "viewer", administrators: false }],
   };
   let drafts: SignInDraft[] = empty
@@ -33,7 +36,7 @@ export function sampleSignIn({ now, empty, newId }: { now: number; empty: boolea
         },
         {
           ...nobody, id: "draft_3", revision: 1, updated: new Date(now - 9 * 60_000), returnAddress: returnTo("provider_2"),
-          settings: { ...company, name: "Partner login", preset: "keycloak", issuer: "https://login.partner.example/realms/shared", clientId: "panoptes", groupsClaim: "groups", groups: [{ id: "it-admins", name: "it-admins", role: "admin", administrators: false }] },
+          settings: { ...company, name: "Partner login", preset: "keycloak", issuer: "https://login.partner.example/realms/shared", clientId: "panoptes", groupsClaim: "groups", secretEnds: "", groups: [{ id: "it-admins", name: "it-admins", role: "admin", administrators: false }] },
         },
       ];
   let directories: OwnDirectory[] = empty ? [] : [{ id: own.id, settings: campus, on: true, people: 14, keys: 3, asked: new Date(now - 6 * 60_000) }, { id: "provider_1", settings: company, returnAddress: returnTo("provider_1"), on: true, people: 6, keys: 2 }];
@@ -78,6 +81,7 @@ export function sampleSignIn({ now, empty, newId }: { now: number; empty: boolea
     async updateSignInDraft(id, revision, settings, password) {
       const old = current(id, revision);
       free(settings, id);
+      if (password && settings.kind === "oidc" && settings.secretEnds && settings.secretEnds < dayIn(Date.now(), -0.5)) throw refuse(`a secret that ended on ${settings.secretEnds} doesn't work any more; say when the new one ends`);
       if (moved(old.settings, settings) && !password) throw refuse(settings.kind === "oidc" ? "with another address, client ID or host, enter the client's secret again" : "with another server, encryption, authority or service account, enter its password again");
       return put({ ...nobody, byGroup: old.byGroup, returnAddress: old.returnAddress, id, directory: old.directory, revision: revision + 1, settings, updated: new Date() });
     },

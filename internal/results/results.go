@@ -72,6 +72,9 @@ type Config struct {
 	trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// noDaily leaves the daily scans as they are though every port is to be tried. It's for tests of what else there is.
 	noDaily bool
+	// elapsed is a clock that nobody sets, and database the one of the database, if that isn't to be asked. They're for tests.
+	elapsed  func() time.Duration
+	database func() time.Time
 	// retry is how long a message waits that couldn't be dealt with. Default 10 s.
 	retry time.Duration
 }
@@ -98,6 +101,10 @@ func (c Config) withDefaults() Config {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
+	if c.elapsed == nil {
+		began := time.Now()
+		c.elapsed = func() time.Duration { return time.Since(began) }
+	}
 	return c
 }
 
@@ -113,6 +120,8 @@ type Results struct {
 	// waiting reports whether there are results on the bus that haven't been dealt with.
 	waiting func(context.Context) (bool, error)
 	unlucky unlucky
+	// steady is about whether the clock is right again. Only clean uses it.
+	steady steady
 	// ended gets something when a job has ended.
 	ended chan struct{}
 }

@@ -502,3 +502,43 @@ func TestIntegrationTryCallCutsAFile(t *testing.T) {
 		t.Errorf("%d places aren't given back", n)
 	}
 }
+
+// It's a way to a file like the one on the search page. So an administrator can't get more of them here, and the others see each of them.
+func TestIntegrationATriedExportIsLogged(t *testing.T) {
+	t.Parallel()
+	x := newIndex(t)
+	f := newFixture(t, withIndex(x), func(c *Config) { c.ExportLimit = 2 })
+	f.organizations()
+	x.store(searchable("acme", "a", 0, nil), searchable("acme", "b", 0, nil))
+	admin := f.as("acme-admin")
+	export := &apiv1.TryCallRequest{Call: "export", Parameters: map[string]string{"per": "service"}}
+	rows := func(want int) {
+		t.Helper()
+		var n, like int
+		if err := f.pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE details->>'per' = 'service' AND details->>'format' = 'csv' AND details->>'devices' = '2') FROM audit_log WHERE action = 'export.made'`).Scan(&n, &like); err != nil || n != want || like != want {
+			t.Errorf("the log of changes has %d exports, %d of them like that, %v; want %d", n, like, err, want)
+		}
+	}
+	_, secret := f.scriptKey("acme", &apiv1.CreateScriptKeyRequest{})
+	if got := f.script(secret, "search/export", nil); got.status != http.StatusOK {
+		t.Fatalf("a script's export: %d %s", got.status, got.raw)
+	}
+	rows(0) // a key's exports are only in its own log
+	for n := range 30 {
+		if got := call(t, admin.programs().TryCall, export); got.GetStatus() != http.StatusOK {
+			t.Fatalf("try %d: %d %s", n+1, got.GetStatus(), got.GetBody())
+		}
+	}
+	rows(30)
+	refused(t, "one more", admin.programs().TryCall, export, connect.CodeResourceExhausted, "too many exports")
+	if got := f.script(secret, "search/export", nil); got.status != http.StatusOK {
+		t.Errorf("a script meanwhile: %d %s", got.status, got.raw)
+	}
+	// What isn't a file leaves no row.
+	f.clock.advance(time.Hour)
+	x.store(searchable("acme", "c", 0, nil))
+	if got := call(t, admin.programs().TryCall, export); got.GetStatus() != http.StatusBadRequest || !strings.Contains(got.GetBody(), "too_many") {
+		t.Errorf("more than fit: %d %s", got.GetStatus(), got.GetBody())
+	}
+	rows(30)
+}

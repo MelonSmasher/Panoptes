@@ -12,6 +12,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/indexer/opensearch"
 	"github.com/melonsmasher/panoptes/internal/relay"
+	"github.com/melonsmasher/panoptes/internal/roles/startup"
 )
 
 // ConsumerName is the durable consumer on relay.StreamIndex that every indexer shares.
@@ -29,7 +30,7 @@ var errNoIndex = errors.New("indexer: there's no search index yet")
 // consume handles triggers as they come.
 func (x *Indexer) consume(ctx context.Context) {
 	var c jetstream.Consumer
-	failures := 0
+	failures, phase := 0, startup.Begin()
 	for ctx.Err() == nil {
 		var err error
 		if c == nil {
@@ -57,7 +58,7 @@ func (x *Indexer) consume(ctx context.Context) {
 		}
 		failures++
 		pause := x.backoff(failures)
-		x.log.WarnContext(ctx, "indexing is held up; triggers wait in NATS", "error", err, "retry_in", pause)
+		x.log.Log(ctx, phase.Level(), "indexing is held up; triggers wait in NATS", "error", err, "retry_in", pause)
 		wait(ctx, pause, nil)
 	}
 }

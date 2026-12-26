@@ -33,13 +33,6 @@ usage: upgrade.sh [<version>] [--build] [--to <directory>] [--no-backup] [--from
 EOT
 }
 
-# ours: the images of Panoptes that containers of this installation were made from, each as its
-# ID and its name.
-ours() {
-	compose ps --all --quiet | xargs -r docker inspect --format '{{.Image}} {{.Config.Image}}' |
-		awk '$2 ~ /\/panoptes(-[a-z]+)?:[^\/@]+$/' | sort -u
-}
-
 # hold: gives each of these images another name, NAME-running. Where Docker keeps its images in containerd, as
 # new installations of Docker 29 do, an image is gone once its last name belongs to a newer one, even if
 # containers use it. It fails if that has happened to one already.
@@ -56,9 +49,6 @@ let_go() {
 	local name
 	while read -r _ name; do drop "$name-running"; done < <(ours)
 }
-
-# source_to VERSION: checks it out. Containers read some of the files, so others may too.
-source_to() { (umask 022 && git -C "$top" -c advice.detachedHead=false checkout --quiet --detach "$1"); }
 
 # format_of VERSION: what the data of that version looks like. See data-format.
 format_of() {
@@ -90,46 +80,6 @@ build() {
 	)
 }
 
-# names: the images of Panoptes that this installation takes, with the version that's checked out.
-names() {
-	{
-		ours | awk '{ print $2 }'
-		compose config --images 2>/dev/null || true # something new in .env may still be missing
-	} | grep -E '/panoptes(-[a-z]+)?:[^/@]+$' | LC_ALL=C sort -u
-}
-
-# download VERSION: gets its images from the registry, and gives them the names that they have here. That's all of them, each
-# saying that it was made from this version, or none.
-download() {
-	local name tag i there=() mine=()
-	# A release has its number there, and any other version its commit.
-	for tag in $(git -C "$top" tag --points-at "$1" --list 'v*' | sed 's/^v//') "sha-${1:0:12}"; do
-		there=() mine=()
-		while read -r name; do
-			there+=("${name%:*}:$tag") mine+=("$name")
-			pulled "${name%:*}:$tag" "$1" || {
-				# None of those that are there already is of any use without the others.
-				for i in "${there[@]}"; do drop "$i"; done
-				continue 2
-			}
-		done < <(names)
-		((${#there[@]} > 0)) || return 1
-		for i in "${!there[@]}"; do
-			[[ ${there[i]} != "${mine[i]}" ]] || continue
-			docker tag "${there[i]}" "${mine[i]}" || return 1
-			drop "${there[i]}"
-		done
-		return 0
-	done
-	return 1
-}
-
-# there VERSION: whether the registry has that version's images, going by the one of the central services.
-there() {
-	local name
-	name=$(names | grep -m 1 '/panoptes:') && docker manifest inspect "${name%:*}:sha-${1:0:12}" >/dev/null 2>&1
-}
-
 # with_images: the newest version up to $version that the registry has the images of. Those come some minutes after the source. Where
 # it doesn't have the images of what's running either, they're built here, and it's $version itself.
 with_images() {
@@ -138,7 +88,7 @@ with_images() {
 		echo "$version"
 		return
 	fi
-	for one in $(git -C "$top" rev-list --first-parent --max-count=10 "$from..$version^"); do
+	for one in $(git -C "$top" rev-list --first-parent --max-count=5 "$from..$version^"); do
 		! there "$one" || { echo "$one" && return; }
 	done
 	return 1

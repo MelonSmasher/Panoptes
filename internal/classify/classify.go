@@ -124,6 +124,8 @@ type Evidence struct {
 	AnswersAs string
 	// Interfaces are what it calls those that say something about what it runs on, if it's polled: "vmxnet3 Ethernet Adapter".
 	Interfaces []string
+	// Directory is what a directory says about it. It's nil unless the device is certainly one of the computers there.
+	Directory *Directory
 	// PolledAt is when it last said what's in SNMP.
 	PolledAt time.Time
 	// Now is the time to judge by how old something is. If it isn't set, nothing is old.
@@ -152,6 +154,12 @@ type Origin struct {
 }
 
 func (o Origin) origin() Origin { return o }
+
+// Directory is what Active Directory has heard from a computer about its system.
+type Directory struct {
+	System string // Windows Server 2016 Standard
+	Build  int
+}
 
 // DHCP is what a device said when it asked for an address.
 type DHCP struct {

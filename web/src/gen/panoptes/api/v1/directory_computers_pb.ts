@@ -14,7 +14,44 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/directory_computers.proto.
  */
 export const file_panoptes_api_v1_directory_computers: GenFile = /*@__PURE__*/
-  fileDesc("CilwYW5vcHRlcy9hcGkvdjEvZGlyZWN0b3J5X2NvbXB1dGVycy5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIiUKI0xpc3REaXJlY3RvcnlDb21wdXRlclNvdXJjZXNSZXF1ZXN0IqYBCiRMaXN0RGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VzUmVzcG9uc2USOQoHc291cmNlcxgBIAMoCzIoLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclNvdXJjZRJDChNzaWduX2luX2RpcmVjdG9yaWVzGAIgAygLMiYucGFub3B0ZXMuYXBpLnYxLlNpZ25JbkRpcmVjdG9yeU9wdGlvbiKQAQoVU2lnbkluRGlyZWN0b3J5T3B0aW9uEhQKDGRpcmVjdG9yeV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg8KB3NlcnZlcnMYAyADKAkSEQoJc3RhcnRfdGxzGAQgASgIEgoKAmNhGAUgASgJEhcKD3NlcnZpY2VfYWNjb3VudBgGIAEoCRIKCgJvbhgHIAEoCCK5AQofRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VTZXR0aW5ncxIMCgRuYW1lGAEgASgJEhwKFHNpZ25faW5fZGlyZWN0b3J5X2lkGAIgASgJEhMKC3JldXNlX2xvZ2luGAMgASgIEg8KB3NlcnZlcnMYBCADKAkSEQoJc3RhcnRfdGxzGAUgASgIEgoKAmNhGAYgASgJEhcKD3NlcnZpY2VfYWNjb3VudBgHIAEoCRIMCgRiYXNlGAggASgJIvAFChdEaXJlY3RvcnlDb21wdXRlclNvdXJjZRIRCglzb3VyY2VfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMSQgoIc2V0dGluZ3MYAyABKAsyMC5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VTZXR0aW5ncxIKCgJvbhgEIAEoCBIPCgdyZWFkaW5nGAUgASgIEjAKDGxhc3RfcmVhZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNAoQbGFzdF9jb21wbGV0ZV9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoNZmFpbGluZ19zaW5jZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKbGFzdF9lcnJvchgJIAEoCRIWCg5sYXN0X3RydW5jYXRlZBgKIAEoCBITCgtzZWNyZXRfbG9zdBgLIAEoCBIXCg9zaWduX2luX3JlbW92ZWQYDCABKAgSGQoRZW5hYmxlZF9jb21wdXRlcnMYDSABKA0SGgoSZGlzYWJsZWRfY29tcHV0ZXJzGA4gASgNEhYKDmdvbmVfY29tcHV0ZXJzGA8gASgNEjAKDGRyb3BfaGVsZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPZHJvcF9oZWxkX2NvdW50GBEgASgNEhcKD2Ryb3BfaGVsZF90b3RhbBgSIAEoDRIXCg9kcm9wX2hlbGRfcmVhZHMYEyABKA0SFAoMc2lnbl9pbl9uYW1lGBQgASgJEhIKCnR1cm5lZF9vZmYYFSABKAgSMAoMbGFzdF9nb29kX2F0GBYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9sYXN0X2dvb2RfY291bnQYFyABKA0SGQoRdW5rbm93bl9jb21wdXRlcnMYGCABKA0ifwokQ3JlYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0EkIKCHNldHRpbmdzGAEgASgLMjAucGFub3B0ZXMuYXBpLnYxLkRpcmVjdG9yeUNvbXB1dGVyU291cmNlU2V0dGluZ3MSEwoGc2VjcmV0GAIgASgJQgOAAQEioQEKJUNyZWF0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2USOAoGc291cmNlGAEgASgLMigucGFub3B0ZXMuYXBpLnYxLkRpcmVjdG9yeUNvbXB1dGVyU291cmNlEi4KBXN0ZXBzGAIgAygLMh8ucGFub3B0ZXMuYXBpLnYxLlNpZ25JblRlc3RTdGVwEg4KBnBhc3NlZBgDIAEoCCKkAQokVXBkYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0EhEKCXNvdXJjZV9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxJCCghzZXR0aW5ncxgDIAEoCzIwLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclNvdXJjZVNldHRpbmdzEhMKBnNlY3JldBgEIAEoCUIDgAEBIqEBCiVVcGRhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlc3BvbnNlEjgKBnNvdXJjZRgBIAEoCzIoLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclNvdXJjZRIuCgVzdGVwcxgCIAMoCzIfLnBhbm9wdGVzLmFwaS52MS5TaWduSW5UZXN0U3RlcBIOCgZwYXNzZWQYAyABKAgiOQokRGVsZXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0EhEKCXNvdXJjZV9pZBgBIAEoCSInCiVEZWxldGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlc3BvbnNlIksKJFR1cm5PbkRpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVxdWVzdBIRCglzb3VyY2VfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMiYQolVHVybk9uRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZRI4CgZzb3VyY2UYASABKAsyKC5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2UiOgolVHVybk9mZkRpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVxdWVzdBIRCglzb3VyY2VfaWQYASABKAkiKAomVHVybk9mZkRpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2UiNQogUmVhZERpcmVjdG9yeUNvbXB1dGVyc05vd1JlcXVlc3QSEQoJc291cmNlX2lkGAEgASgJIl0KIVJlYWREaXJlY3RvcnlDb21wdXRlcnNOb3dSZXNwb25zZRI4CgZzb3VyY2UYASABKAsyKC5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2Ui4wEKHUxpc3REaXJlY3RvcnlDb21wdXRlcnNSZXF1ZXN0EhEKCXNvdXJjZV9pZBgBIAEoCRIOCgZzZWFyY2gYAiABKAkSPAoFc3RhdGUYAyABKA4yLS5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTdGF0ZUZpbHRlchI+CgZzeXN0ZW0YBCABKA4yLi5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTeXN0ZW1GaWx0ZXISEQoJcGFnZV9zaXplGAUgASgNEg4KBm9mZnNldBgGIAEoDSLrBAoRRGlyZWN0b3J5Q29tcHV0ZXISEQoJc291cmNlX2lkGAEgASgJEhMKC3NvdXJjZV9uYW1lGAIgASgJEhEKCW9iamVjdF9pZBgDIAEoCRIVCg1kbnNfaG9zdF9uYW1lGAQgASgJEgoKAmNuGAUgASgJEhQKDGFjY291bnRfbmFtZRgGIAEoCRIKCgJvcxgHIAEoCRISCgpvc192ZXJzaW9uGAggASgJEg8KB3JlbGVhc2UYCSABKAkSEgoKaXNfd2luZG93cxgKIAEoCBIxCg1sYXN0X2xvZ29uX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9wd2RfbGFzdF9zZXRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW9zX2NoYW5nZWRfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEGNyZWF0ZWRfdGhlcmVfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGRpc2FibGVkGA8gASgIEhUKDXN0YXRlX3Vua25vd24YFyABKAgSMQoNZmlyc3RfcmVhZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9yZWFkX2F0GBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgdnb25lX2F0GBIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglkZXZpY2VfaWQYEyABKAki1QEKHkxpc3REaXJlY3RvcnlDb21wdXRlcnNSZXNwb25zZRI1Cgljb21wdXRlcnMYASADKAsyIi5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXISDQoFdG90YWwYAiABKA0SFQoNZW5hYmxlZF90b3RhbBgDIAEoDRIWCg5kaXNhYmxlZF90b3RhbBgEIAEoDRISCgpnb25lX3RvdGFsGAUgASgNEhUKDXdpbmRvd3NfdG90YWwYBiABKA0SEwoLb3RoZXJfdG90YWwYByABKA0q/AEKHERpcmVjdG9yeUNvbXB1dGVyU3RhdGVGaWx0ZXISLworRElSRUNUT1JZX0NPTVBVVEVSX1NUQVRFX0ZJTFRFUl9VTlNQRUNJRklFRBAAEioKJkRJUkVDVE9SWV9DT01QVVRFUl9TVEFURV9GSUxURVJfQUNUSVZFEAESLAooRElSRUNUT1JZX0NPTVBVVEVSX1NUQVRFX0ZJTFRFUl9ESVNBQkxFRBACEigKJERJUkVDVE9SWV9DT01QVVRFUl9TVEFURV9GSUxURVJfR09ORRADEicKI0RJUkVDVE9SWV9DT01QVVRFUl9TVEFURV9GSUxURVJfQUxMEAQqqwEKHURpcmVjdG9yeUNvbXB1dGVyU3lzdGVtRmlsdGVyEjAKLERJUkVDVE9SWV9DT01QVVRFUl9TWVNURU1fRklMVEVSX1VOU1BFQ0lGSUVEEAASLAooRElSRUNUT1JZX0NPTVBVVEVSX1NZU1RFTV9GSUxURVJfV0lORE9XUxABEioKJkRJUkVDVE9SWV9DT01QVVRFUl9TWVNURU1fRklMVEVSX09USEVSEAIygQkKGURpcmVjdG9yeUNvbXB1dGVyc1NlcnZpY2USiwEKHExpc3REaXJlY3RvcnlDb21wdXRlclNvdXJjZXMSNC5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyU291cmNlc1JlcXVlc3QaNS5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyU291cmNlc1Jlc3BvbnNlEo4BCh1DcmVhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZRI1LnBhbm9wdGVzLmFwaS52MS5DcmVhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QaNi5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZRKOAQodVXBkYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2USNS5wYW5vcHRlcy5hcGkudjEuVXBkYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0GjYucGFub3B0ZXMuYXBpLnYxLlVwZGF0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2USjgEKHURlbGV0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlEjUucGFub3B0ZXMuYXBpLnYxLkRlbGV0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVxdWVzdBo2LnBhbm9wdGVzLmFwaS52MS5EZWxldGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlc3BvbnNlEo4BCh1UdXJuT25EaXJlY3RvcnlDb21wdXRlclNvdXJjZRI1LnBhbm9wdGVzLmFwaS52MS5UdXJuT25EaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QaNi5wYW5vcHRlcy5hcGkudjEuVHVybk9uRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZRKRAQoeVHVybk9mZkRpcmVjdG9yeUNvbXB1dGVyU291cmNlEjYucGFub3B0ZXMuYXBpLnYxLlR1cm5PZmZEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QaNy5wYW5vcHRlcy5hcGkudjEuVHVybk9mZkRpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2USggEKGVJlYWREaXJlY3RvcnlDb21wdXRlcnNOb3cSMS5wYW5vcHRlcy5hcGkudjEuUmVhZERpcmVjdG9yeUNvbXB1dGVyc05vd1JlcXVlc3QaMi5wYW5vcHRlcy5hcGkudjEuUmVhZERpcmVjdG9yeUNvbXB1dGVyc05vd1Jlc3BvbnNlEnkKFkxpc3REaXJlY3RvcnlDb21wdXRlcnMSLi5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyc1JlcXVlc3QaLy5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyc1Jlc3BvbnNlQssBChNjb20ucGFub3B0ZXMuYXBpLnYxQhdEaXJlY3RvcnlDb21wdXRlcnNQcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvYXBpL3YxO2FwaXYxogIDUEFYqgIPUGFub3B0ZXMuQXBpLlYxygIPUGFub3B0ZXNcQXBpXFYx4gIbUGFub3B0ZXNcQXBpXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkFwaTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_api_v1_sign_in]);
+  fileDesc("CilwYW5vcHRlcy9hcGkvdjEvZGlyZWN0b3J5X2NvbXB1dGVycy5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIi8KGkdldENvbXB1dGVyT2ZEZXZpY2VSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSJTChtHZXRDb21wdXRlck9mRGV2aWNlUmVzcG9uc2USNAoIY29tcHV0ZXIYASABKAsyIi5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXIiJQojTGlzdERpcmVjdG9yeUNvbXB1dGVyU291cmNlc1JlcXVlc3QipgEKJExpc3REaXJlY3RvcnlDb21wdXRlclNvdXJjZXNSZXNwb25zZRI5Cgdzb3VyY2VzGAEgAygLMigucGFub3B0ZXMuYXBpLnYxLkRpcmVjdG9yeUNvbXB1dGVyU291cmNlEkMKE3NpZ25faW5fZGlyZWN0b3JpZXMYAiADKAsyJi5wYW5vcHRlcy5hcGkudjEuU2lnbkluRGlyZWN0b3J5T3B0aW9uIpABChVTaWduSW5EaXJlY3RvcnlPcHRpb24SFAoMZGlyZWN0b3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHc2VydmVycxgDIAMoCRIRCglzdGFydF90bHMYBCABKAgSCgoCY2EYBSABKAkSFwoPc2VydmljZV9hY2NvdW50GAYgASgJEgoKAm9uGAcgASgIIrkBCh9EaXJlY3RvcnlDb21wdXRlclNvdXJjZVNldHRpbmdzEgwKBG5hbWUYASABKAkSHAoUc2lnbl9pbl9kaXJlY3RvcnlfaWQYAiABKAkSEwoLcmV1c2VfbG9naW4YAyABKAgSDwoHc2VydmVycxgEIAMoCRIRCglzdGFydF90bHMYBSABKAgSCgoCY2EYBiABKAkSFwoPc2VydmljZV9hY2NvdW50GAcgASgJEgwKBGJhc2UYCCABKAki8AUKF0RpcmVjdG9yeUNvbXB1dGVyU291cmNlEhEKCXNvdXJjZV9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxJCCghzZXR0aW5ncxgDIAEoCzIwLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclNvdXJjZVNldHRpbmdzEgoKAm9uGAQgASgIEg8KB3JlYWRpbmcYBSABKAgSMAoMbGFzdF9yZWFkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI0ChBsYXN0X2NvbXBsZXRlX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1mYWlsaW5nX3NpbmNlGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpsYXN0X2Vycm9yGAkgASgJEhYKDmxhc3RfdHJ1bmNhdGVkGAogASgIEhMKC3NlY3JldF9sb3N0GAsgASgIEhcKD3NpZ25faW5fcmVtb3ZlZBgMIAEoCBIZChFlbmFibGVkX2NvbXB1dGVycxgNIAEoDRIaChJkaXNhYmxlZF9jb21wdXRlcnMYDiABKA0SFgoOZ29uZV9jb21wdXRlcnMYDyABKA0SMAoMZHJvcF9oZWxkX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9kcm9wX2hlbGRfY291bnQYESABKA0SFwoPZHJvcF9oZWxkX3RvdGFsGBIgASgNEhcKD2Ryb3BfaGVsZF9yZWFkcxgTIAEoDRIUCgxzaWduX2luX25hbWUYFCABKAkSEgoKdHVybmVkX29mZhgVIAEoCBIwCgxsYXN0X2dvb2RfYXQYFiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD2xhc3RfZ29vZF9jb3VudBgXIAEoDRIZChF1bmtub3duX2NvbXB1dGVycxgYIAEoDSJ/CiRDcmVhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QSQgoIc2V0dGluZ3MYASABKAsyMC5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VTZXR0aW5ncxITCgZzZWNyZXQYAiABKAlCA4ABASKhAQolQ3JlYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZRI4CgZzb3VyY2UYASABKAsyKC5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2USLgoFc3RlcHMYAiADKAsyHy5wYW5vcHRlcy5hcGkudjEuU2lnbkluVGVzdFN0ZXASDgoGcGFzc2VkGAMgASgIIqQBCiRVcGRhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QSEQoJc291cmNlX2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEkIKCHNldHRpbmdzGAMgASgLMjAucGFub3B0ZXMuYXBpLnYxLkRpcmVjdG9yeUNvbXB1dGVyU291cmNlU2V0dGluZ3MSEwoGc2VjcmV0GAQgASgJQgOAAQEioQEKJVVwZGF0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2USOAoGc291cmNlGAEgASgLMigucGFub3B0ZXMuYXBpLnYxLkRpcmVjdG9yeUNvbXB1dGVyU291cmNlEi4KBXN0ZXBzGAIgAygLMh8ucGFub3B0ZXMuYXBpLnYxLlNpZ25JblRlc3RTdGVwEg4KBnBhc3NlZBgDIAEoCCI5CiREZWxldGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QSEQoJc291cmNlX2lkGAEgASgJIicKJURlbGV0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2UiSwokVHVybk9uRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0EhEKCXNvdXJjZV9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAyJhCiVUdXJuT25EaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlc3BvbnNlEjgKBnNvdXJjZRgBIAEoCzIoLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclNvdXJjZSI6CiVUdXJuT2ZmRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0EhEKCXNvdXJjZV9pZBgBIAEoCSIoCiZUdXJuT2ZmRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZSI1CiBSZWFkRGlyZWN0b3J5Q29tcHV0ZXJzTm93UmVxdWVzdBIRCglzb3VyY2VfaWQYASABKAkiXQohUmVhZERpcmVjdG9yeUNvbXB1dGVyc05vd1Jlc3BvbnNlEjgKBnNvdXJjZRgBIAEoCzIoLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclNvdXJjZSLjAQodTGlzdERpcmVjdG9yeUNvbXB1dGVyc1JlcXVlc3QSEQoJc291cmNlX2lkGAEgASgJEg4KBnNlYXJjaBgCIAEoCRI8CgVzdGF0ZRgDIAEoDjItLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclN0YXRlRmlsdGVyEj4KBnN5c3RlbRgEIAEoDjIuLnBhbm9wdGVzLmFwaS52MS5EaXJlY3RvcnlDb21wdXRlclN5c3RlbUZpbHRlchIRCglwYWdlX3NpemUYBSABKA0SDgoGb2Zmc2V0GAYgASgNIqsFChFEaXJlY3RvcnlDb21wdXRlchIRCglzb3VyY2VfaWQYASABKAkSEwoLc291cmNlX25hbWUYAiABKAkSEQoJb2JqZWN0X2lkGAMgASgJEhUKDWRuc19ob3N0X25hbWUYBCABKAkSCgoCY24YBSABKAkSFAoMYWNjb3VudF9uYW1lGAYgASgJEgoKAm9zGAcgASgJEhIKCm9zX3ZlcnNpb24YCCABKAkSDwoHcmVsZWFzZRgJIAEoCRISCgppc193aW5kb3dzGAogASgIEjEKDWxhc3RfbG9nb25fYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD3B3ZF9sYXN0X3NldF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoNb3NfY2hhbmdlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNAoQY3JlYXRlZF90aGVyZV9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZGlzYWJsZWQYDyABKAgSFQoNc3RhdGVfdW5rbm93bhgXIAEoCBIxCg1maXJzdF9yZWFkX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3JlYWRfYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB2dvbmVfYXQYEiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWRldmljZV9pZBgTIAEoCRIXCg9kZXZpY2VfcHJvYmFibHkYFCABKAgSDgoGZG5zX2lwGBUgASgJEhUKDWRuc19kZXZpY2VfaWQYFiABKAki7QEKHkxpc3REaXJlY3RvcnlDb21wdXRlcnNSZXNwb25zZRI1Cgljb21wdXRlcnMYASADKAsyIi5wYW5vcHRlcy5hcGkudjEuRGlyZWN0b3J5Q29tcHV0ZXISDQoFdG90YWwYAiABKA0SFQoNZW5hYmxlZF90b3RhbBgDIAEoDRIWCg5kaXNhYmxlZF90b3RhbBgEIAEoDRISCgpnb25lX3RvdGFsGAUgASgNEhUKDXdpbmRvd3NfdG90YWwYBiABKA0SEwoLb3RoZXJfdG90YWwYByABKA0SFgoOZG5zX2tub3dzX25vbmUYCCABKAgq/AEKHERpcmVjdG9yeUNvbXB1dGVyU3RhdGVGaWx0ZXISLworRElSRUNUT1JZX0NPTVBVVEVSX1NUQVRFX0ZJTFRFUl9VTlNQRUNJRklFRBAAEioKJkRJUkVDVE9SWV9DT01QVVRFUl9TVEFURV9GSUxURVJfQUNUSVZFEAESLAooRElSRUNUT1JZX0NPTVBVVEVSX1NUQVRFX0ZJTFRFUl9ESVNBQkxFRBACEigKJERJUkVDVE9SWV9DT01QVVRFUl9TVEFURV9GSUxURVJfR09ORRADEicKI0RJUkVDVE9SWV9DT01QVVRFUl9TVEFURV9GSUxURVJfQUxMEAQqqwEKHURpcmVjdG9yeUNvbXB1dGVyU3lzdGVtRmlsdGVyEjAKLERJUkVDVE9SWV9DT01QVVRFUl9TWVNURU1fRklMVEVSX1VOU1BFQ0lGSUVEEAASLAooRElSRUNUT1JZX0NPTVBVVEVSX1NZU1RFTV9GSUxURVJfV0lORE9XUxABEioKJkRJUkVDVE9SWV9DT01QVVRFUl9TWVNURU1fRklMVEVSX09USEVSEAIy8wkKGURpcmVjdG9yeUNvbXB1dGVyc1NlcnZpY2USiwEKHExpc3REaXJlY3RvcnlDb21wdXRlclNvdXJjZXMSNC5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyU291cmNlc1JlcXVlc3QaNS5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyU291cmNlc1Jlc3BvbnNlEo4BCh1DcmVhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZRI1LnBhbm9wdGVzLmFwaS52MS5DcmVhdGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QaNi5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZRKOAQodVXBkYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2USNS5wYW5vcHRlcy5hcGkudjEuVXBkYXRlRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXF1ZXN0GjYucGFub3B0ZXMuYXBpLnYxLlVwZGF0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2USjgEKHURlbGV0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlEjUucGFub3B0ZXMuYXBpLnYxLkRlbGV0ZURpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVxdWVzdBo2LnBhbm9wdGVzLmFwaS52MS5EZWxldGVEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlc3BvbnNlEo4BCh1UdXJuT25EaXJlY3RvcnlDb21wdXRlclNvdXJjZRI1LnBhbm9wdGVzLmFwaS52MS5UdXJuT25EaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QaNi5wYW5vcHRlcy5hcGkudjEuVHVybk9uRGlyZWN0b3J5Q29tcHV0ZXJTb3VyY2VSZXNwb25zZRKRAQoeVHVybk9mZkRpcmVjdG9yeUNvbXB1dGVyU291cmNlEjYucGFub3B0ZXMuYXBpLnYxLlR1cm5PZmZEaXJlY3RvcnlDb21wdXRlclNvdXJjZVJlcXVlc3QaNy5wYW5vcHRlcy5hcGkudjEuVHVybk9mZkRpcmVjdG9yeUNvbXB1dGVyU291cmNlUmVzcG9uc2USggEKGVJlYWREaXJlY3RvcnlDb21wdXRlcnNOb3cSMS5wYW5vcHRlcy5hcGkudjEuUmVhZERpcmVjdG9yeUNvbXB1dGVyc05vd1JlcXVlc3QaMi5wYW5vcHRlcy5hcGkudjEuUmVhZERpcmVjdG9yeUNvbXB1dGVyc05vd1Jlc3BvbnNlEnkKFkxpc3REaXJlY3RvcnlDb21wdXRlcnMSLi5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyc1JlcXVlc3QaLy5wYW5vcHRlcy5hcGkudjEuTGlzdERpcmVjdG9yeUNvbXB1dGVyc1Jlc3BvbnNlEnAKE0dldENvbXB1dGVyT2ZEZXZpY2USKy5wYW5vcHRlcy5hcGkudjEuR2V0Q29tcHV0ZXJPZkRldmljZVJlcXVlc3QaLC5wYW5vcHRlcy5hcGkudjEuR2V0Q29tcHV0ZXJPZkRldmljZVJlc3BvbnNlQssBChNjb20ucGFub3B0ZXMuYXBpLnYxQhdEaXJlY3RvcnlDb21wdXRlcnNQcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvYXBpL3YxO2FwaXYxogIDUEFYqgIPUGFub3B0ZXMuQXBpLlYxygIPUGFub3B0ZXNcQXBpXFYx4gIbUGFub3B0ZXNcQXBpXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkFwaTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_api_v1_sign_in]);
+
+/**
+ * @generated from message panoptes.api.v1.GetComputerOfDeviceRequest
+ */
+export type GetComputerOfDeviceRequest = Message<"panoptes.api.v1.GetComputerOfDeviceRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+};
+
+/**
+ * Describes the message panoptes.api.v1.GetComputerOfDeviceRequest.
+ * Use `create(GetComputerOfDeviceRequestSchema)` to create a new message.
+ */
+export const GetComputerOfDeviceRequestSchema: GenMessage<GetComputerOfDeviceRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_directory_computers, 0);
+
+/**
+ * @generated from message panoptes.api.v1.GetComputerOfDeviceResponse
+ */
+export type GetComputerOfDeviceResponse = Message<"panoptes.api.v1.GetComputerOfDeviceResponse"> & {
+  /**
+   * Empty if no directory has it, or if nobody can tell which one it is. What it runs is the directory's word. It
+   * only becomes a fact about the device if that says the full name and the same build itself.
+   *
+   * @generated from field: panoptes.api.v1.DirectoryComputer computer = 1;
+   */
+  computer?: DirectoryComputer | undefined;
+};
+
+/**
+ * Describes the message panoptes.api.v1.GetComputerOfDeviceResponse.
+ * Use `create(GetComputerOfDeviceResponseSchema)` to create a new message.
+ */
+export const GetComputerOfDeviceResponseSchema: GenMessage<GetComputerOfDeviceResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_directory_computers, 1);
 
 /**
  * @generated from message panoptes.api.v1.ListDirectoryComputerSourcesRequest
@@ -27,7 +64,7 @@ export type ListDirectoryComputerSourcesRequest = Message<"panoptes.api.v1.ListD
  * Use `create(ListDirectoryComputerSourcesRequestSchema)` to create a new message.
  */
 export const ListDirectoryComputerSourcesRequestSchema: GenMessage<ListDirectoryComputerSourcesRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 0);
+  messageDesc(file_panoptes_api_v1_directory_computers, 2);
 
 /**
  * @generated from message panoptes.api.v1.ListDirectoryComputerSourcesResponse
@@ -51,7 +88,7 @@ export type ListDirectoryComputerSourcesResponse = Message<"panoptes.api.v1.List
  * Use `create(ListDirectoryComputerSourcesResponseSchema)` to create a new message.
  */
 export const ListDirectoryComputerSourcesResponseSchema: GenMessage<ListDirectoryComputerSourcesResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 1);
+  messageDesc(file_panoptes_api_v1_directory_computers, 3);
 
 /**
  * @generated from message panoptes.api.v1.SignInDirectoryOption
@@ -98,7 +135,7 @@ export type SignInDirectoryOption = Message<"panoptes.api.v1.SignInDirectoryOpti
  * Use `create(SignInDirectoryOptionSchema)` to create a new message.
  */
 export const SignInDirectoryOptionSchema: GenMessage<SignInDirectoryOption> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 2);
+  messageDesc(file_panoptes_api_v1_directory_computers, 4);
 
 /**
  * @generated from message panoptes.api.v1.DirectoryComputerSourceSettings
@@ -166,7 +203,7 @@ export type DirectoryComputerSourceSettings = Message<"panoptes.api.v1.Directory
  * Use `create(DirectoryComputerSourceSettingsSchema)` to create a new message.
  */
 export const DirectoryComputerSourceSettingsSchema: GenMessage<DirectoryComputerSourceSettings> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 3);
+  messageDesc(file_panoptes_api_v1_directory_computers, 5);
 
 /**
  * @generated from message panoptes.api.v1.DirectoryComputerSource
@@ -314,7 +351,7 @@ export type DirectoryComputerSource = Message<"panoptes.api.v1.DirectoryComputer
  * Use `create(DirectoryComputerSourceSchema)` to create a new message.
  */
 export const DirectoryComputerSourceSchema: GenMessage<DirectoryComputerSource> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 4);
+  messageDesc(file_panoptes_api_v1_directory_computers, 6);
 
 /**
  * @generated from message panoptes.api.v1.CreateDirectoryComputerSourceRequest
@@ -338,7 +375,7 @@ export type CreateDirectoryComputerSourceRequest = Message<"panoptes.api.v1.Crea
  * Use `create(CreateDirectoryComputerSourceRequestSchema)` to create a new message.
  */
 export const CreateDirectoryComputerSourceRequestSchema: GenMessage<CreateDirectoryComputerSourceRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 5);
+  messageDesc(file_panoptes_api_v1_directory_computers, 7);
 
 /**
  * @generated from message panoptes.api.v1.CreateDirectoryComputerSourceResponse
@@ -365,7 +402,7 @@ export type CreateDirectoryComputerSourceResponse = Message<"panoptes.api.v1.Cre
  * Use `create(CreateDirectoryComputerSourceResponseSchema)` to create a new message.
  */
 export const CreateDirectoryComputerSourceResponseSchema: GenMessage<CreateDirectoryComputerSourceResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 6);
+  messageDesc(file_panoptes_api_v1_directory_computers, 8);
 
 /**
  * @generated from message panoptes.api.v1.UpdateDirectoryComputerSourceRequest
@@ -399,7 +436,7 @@ export type UpdateDirectoryComputerSourceRequest = Message<"panoptes.api.v1.Upda
  * Use `create(UpdateDirectoryComputerSourceRequestSchema)` to create a new message.
  */
 export const UpdateDirectoryComputerSourceRequestSchema: GenMessage<UpdateDirectoryComputerSourceRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 7);
+  messageDesc(file_panoptes_api_v1_directory_computers, 9);
 
 /**
  * @generated from message panoptes.api.v1.UpdateDirectoryComputerSourceResponse
@@ -426,7 +463,7 @@ export type UpdateDirectoryComputerSourceResponse = Message<"panoptes.api.v1.Upd
  * Use `create(UpdateDirectoryComputerSourceResponseSchema)` to create a new message.
  */
 export const UpdateDirectoryComputerSourceResponseSchema: GenMessage<UpdateDirectoryComputerSourceResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 8);
+  messageDesc(file_panoptes_api_v1_directory_computers, 10);
 
 /**
  * @generated from message panoptes.api.v1.DeleteDirectoryComputerSourceRequest
@@ -443,7 +480,7 @@ export type DeleteDirectoryComputerSourceRequest = Message<"panoptes.api.v1.Dele
  * Use `create(DeleteDirectoryComputerSourceRequestSchema)` to create a new message.
  */
 export const DeleteDirectoryComputerSourceRequestSchema: GenMessage<DeleteDirectoryComputerSourceRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 9);
+  messageDesc(file_panoptes_api_v1_directory_computers, 11);
 
 /**
  * @generated from message panoptes.api.v1.DeleteDirectoryComputerSourceResponse
@@ -456,7 +493,7 @@ export type DeleteDirectoryComputerSourceResponse = Message<"panoptes.api.v1.Del
  * Use `create(DeleteDirectoryComputerSourceResponseSchema)` to create a new message.
  */
 export const DeleteDirectoryComputerSourceResponseSchema: GenMessage<DeleteDirectoryComputerSourceResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 10);
+  messageDesc(file_panoptes_api_v1_directory_computers, 12);
 
 /**
  * @generated from message panoptes.api.v1.TurnOnDirectoryComputerSourceRequest
@@ -478,7 +515,7 @@ export type TurnOnDirectoryComputerSourceRequest = Message<"panoptes.api.v1.Turn
  * Use `create(TurnOnDirectoryComputerSourceRequestSchema)` to create a new message.
  */
 export const TurnOnDirectoryComputerSourceRequestSchema: GenMessage<TurnOnDirectoryComputerSourceRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 11);
+  messageDesc(file_panoptes_api_v1_directory_computers, 13);
 
 /**
  * @generated from message panoptes.api.v1.TurnOnDirectoryComputerSourceResponse
@@ -495,7 +532,7 @@ export type TurnOnDirectoryComputerSourceResponse = Message<"panoptes.api.v1.Tur
  * Use `create(TurnOnDirectoryComputerSourceResponseSchema)` to create a new message.
  */
 export const TurnOnDirectoryComputerSourceResponseSchema: GenMessage<TurnOnDirectoryComputerSourceResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 12);
+  messageDesc(file_panoptes_api_v1_directory_computers, 14);
 
 /**
  * @generated from message panoptes.api.v1.TurnOffDirectoryComputerSourceRequest
@@ -512,7 +549,7 @@ export type TurnOffDirectoryComputerSourceRequest = Message<"panoptes.api.v1.Tur
  * Use `create(TurnOffDirectoryComputerSourceRequestSchema)` to create a new message.
  */
 export const TurnOffDirectoryComputerSourceRequestSchema: GenMessage<TurnOffDirectoryComputerSourceRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 13);
+  messageDesc(file_panoptes_api_v1_directory_computers, 15);
 
 /**
  * @generated from message panoptes.api.v1.TurnOffDirectoryComputerSourceResponse
@@ -525,7 +562,7 @@ export type TurnOffDirectoryComputerSourceResponse = Message<"panoptes.api.v1.Tu
  * Use `create(TurnOffDirectoryComputerSourceResponseSchema)` to create a new message.
  */
 export const TurnOffDirectoryComputerSourceResponseSchema: GenMessage<TurnOffDirectoryComputerSourceResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 14);
+  messageDesc(file_panoptes_api_v1_directory_computers, 16);
 
 /**
  * @generated from message panoptes.api.v1.ReadDirectoryComputersNowRequest
@@ -542,7 +579,7 @@ export type ReadDirectoryComputersNowRequest = Message<"panoptes.api.v1.ReadDire
  * Use `create(ReadDirectoryComputersNowRequestSchema)` to create a new message.
  */
 export const ReadDirectoryComputersNowRequestSchema: GenMessage<ReadDirectoryComputersNowRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 15);
+  messageDesc(file_panoptes_api_v1_directory_computers, 17);
 
 /**
  * @generated from message panoptes.api.v1.ReadDirectoryComputersNowResponse
@@ -559,7 +596,7 @@ export type ReadDirectoryComputersNowResponse = Message<"panoptes.api.v1.ReadDir
  * Use `create(ReadDirectoryComputersNowResponseSchema)` to create a new message.
  */
 export const ReadDirectoryComputersNowResponseSchema: GenMessage<ReadDirectoryComputersNowResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 16);
+  messageDesc(file_panoptes_api_v1_directory_computers, 18);
 
 /**
  * @generated from message panoptes.api.v1.ListDirectoryComputersRequest
@@ -605,7 +642,7 @@ export type ListDirectoryComputersRequest = Message<"panoptes.api.v1.ListDirecto
  * Use `create(ListDirectoryComputersRequestSchema)` to create a new message.
  */
 export const ListDirectoryComputersRequestSchema: GenMessage<ListDirectoryComputersRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 17);
+  messageDesc(file_panoptes_api_v1_directory_computers, 19);
 
 /**
  * @generated from message panoptes.api.v1.DirectoryComputer
@@ -721,6 +758,26 @@ export type DirectoryComputer = Message<"panoptes.api.v1.DirectoryComputer"> & {
    * @generated from field: string device_id = 19;
    */
   deviceId: string;
+
+  /**
+   * Nobody has seen it sign in, so device_id is only probably its device: DNS has the computer's name for it, and it says the same name
+   * itself.
+   *
+   * @generated from field: bool device_probably = 20;
+   */
+  deviceProbably: boolean;
+
+  /**
+   * Without device_id: where DNS says that it is, and the device that has this address now, if there's one.
+   *
+   * @generated from field: string dns_ip = 21;
+   */
+  dnsIp: string;
+
+  /**
+   * @generated from field: string dns_device_id = 22;
+   */
+  dnsDeviceId: string;
 };
 
 /**
@@ -728,7 +785,7 @@ export type DirectoryComputer = Message<"panoptes.api.v1.DirectoryComputer"> & {
  * Use `create(DirectoryComputerSchema)` to create a new message.
  */
 export const DirectoryComputerSchema: GenMessage<DirectoryComputer> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 18);
+  messageDesc(file_panoptes_api_v1_directory_computers, 20);
 
 /**
  * @generated from message panoptes.api.v1.ListDirectoryComputersResponse
@@ -768,6 +825,13 @@ export type ListDirectoryComputersResponse = Message<"panoptes.api.v1.ListDirect
    * @generated from field: uint32 other_total = 7;
    */
   otherTotal: number;
+
+  /**
+   * This server's DNS was asked for these computers, and doesn't know any of them.
+   *
+   * @generated from field: bool dns_knows_none = 8;
+   */
+  dnsKnowsNone: boolean;
 };
 
 /**
@@ -775,7 +839,7 @@ export type ListDirectoryComputersResponse = Message<"panoptes.api.v1.ListDirect
  * Use `create(ListDirectoryComputersResponseSchema)` to create a new message.
  */
 export const ListDirectoryComputersResponseSchema: GenMessage<ListDirectoryComputersResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_directory_computers, 19);
+  messageDesc(file_panoptes_api_v1_directory_computers, 21);
 
 /**
  * @generated from enum panoptes.api.v1.DirectoryComputerStateFilter
@@ -935,6 +999,16 @@ export const DirectoryComputersService: GenService<{
     methodKind: "unary";
     input: typeof ListDirectoryComputersRequestSchema;
     output: typeof ListDirectoryComputersResponseSchema;
+  },
+  /**
+   * GetComputerOfDevice returns the computer in a directory that a device is, or probably is.
+   *
+   * @generated from rpc panoptes.api.v1.DirectoryComputersService.GetComputerOfDevice
+   */
+  getComputerOfDevice: {
+    methodKind: "unary";
+    input: typeof GetComputerOfDeviceRequestSchema;
+    output: typeof GetComputerOfDeviceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_directory_computers, 0);

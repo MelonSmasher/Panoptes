@@ -28,7 +28,7 @@ const eyeSilent = 2 * time.Minute
 
 // tellUnread has people told when nobody reads a device because its login is kept back, and when it's read again. Its
 // eye doesn't even try, so no reading fails, and nobody would hear of it otherwise. If somebody has excluded the
-// address, they know, and an eye that nobody has let in is news of its own. While it isn't clear whether a device is still
+// address, or has its network left alone, they know, and an eye that nobody has let in is news of its own. While it isn't clear whether a device is still
 // the one at its address, nobody waits for a login: that's looked at, and has its own news.
 func (f *Finisher) tellUnread(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) error {
@@ -41,10 +41,10 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 				THEN s.withheld = '' AND NOT EXISTS (SELECT 1 FROM infrastructure_unanswered_days u LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 						WHERE u.org_id = s.org_id AND u.infrastructure_device_id = s.infrastructure_device_id AND u.at > coalesce(t.answered_at, '-infinity'))
 					OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
-				ELSE s.withheld NOT IN ('', $2, $3) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL END
+				ELSE s.withheld NOT IN ('', $2, $3, $4) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL END
 			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told, d.displaced_at IS NOT NULL,
 				(`+mayuse.VersionInUse("s")+`) = 'v2c', ARRAY(SELECT m::text FROM unnest(s.approved_macs) m), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')`,
-			unreadAfter, string(mayuse.Excluded), string(mayuse.NotLetIn))
+			unreadAfter, string(mayuse.Excluded), string(mayuse.NotLetIn), string(mayuse.LeftAlone))
 		if err != nil {
 			return fmt.Errorf("enroll: looking for devices that nobody reads: %w", err)
 		}

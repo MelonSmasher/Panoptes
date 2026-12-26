@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { counted } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import type { DataSource, VulnerabilityData } from "../data/vulnerabilities";
@@ -14,27 +14,24 @@ const names: Record<string, string> = { endoflife: "Support dates from endoflife
 /** Whether there's anything to compare devices with. */
 export const hasData = (data: VulnerabilityData): boolean => data.sources.some((s) => s.name === "nvd" && s.asOf !== undefined);
 
-const days = 86_400_000;
-/** All three have something new every day, so anything older means that updates have stopped. */
-const tooOld = 3 * days;
-
 /** What's wrong with one of them, if something is. An update that failed is no trouble yet while the data is fresh. */
-function trouble({ asOf, problem }: DataSource, now: number): ReactNode {
+function trouble({ asOf, problem, old, quiet }: DataSource): ReactNode {
   const why = problem && (
     <>
       . The last update failed: <Untrusted text={problem} />
     </>
   );
   if (!asOf) return <>nobody has loaded this yet{why}</>;
-  if (now - asOf.getTime() > tooOld) return <>this is from <Ago date={asOf} />{why}</>;
+  if (old) return <>this is from <Ago date={asOf} />{why}</>;
+  if (quiet) return <>the newest is from <Ago date={asOf} /></>;
   return problem ? <>the last update failed: <Untrusted text={problem} /></> : undefined;
 }
 
 const listed = (sources: DataSource[]): DataSource[] => [...Object.keys(names).filter((name) => name !== "endoflife" || sources.some((s) => s.name === name)).map((name) => sources.find((s) => s.name === name) ?? { name }), ...sources.filter((s) => !(s.name in names))];
 
-function Problems({ sources, now }: { sources: DataSource[]; now: number }) {
+function Problems({ sources }: { sources: DataSource[] }) {
   return listed(sources).map((source) => {
-    const wrong = trouble(source, now);
+    const wrong = trouble(source);
     return (
       wrong && (
         <p className="sources__problem" key={source.name}>
@@ -47,23 +44,21 @@ function Problems({ sources, now }: { sources: DataSource[]; now: number }) {
 
 /** Only what's wrong with the data, for pages that are about something else. Nothing if all of it is fresh, or if there has never been any. */
 export function Outdated({ data }: { data: VulnerabilityData }) {
-  const [now] = useState(() => Date.now());
-  if (!hasData(data) || !listed(data.sources).some((s) => trouble(s, now))) return null;
+  if (!hasData(data) || !listed(data.sources).some(trouble)) return null;
   return (
     <div className="sources">
-      <Problems sources={data.sources} now={now} />
+      <Problems sources={data.sources} />
     </div>
   );
 }
 
 /** How old the data about vulnerabilities is, what it can't say, and what its sources ask for. It's at the end of each list of vulnerabilities. */
 export function Sources({ data: { sources, attributions, exploitedWithoutSoftware, supportEnded = 0, supportEnding = 0, supportPaid = 0 } }: { data: VulnerabilityData }) {
-  const [now] = useState(() => Date.now());
-  const fresh = listed(sources).filter((s) => s.name in names).filter((s) => s.asOf && !trouble(s, now));
+  const fresh = listed(sources).filter((s) => s.name in names).filter((s) => s.asOf && !trouble(s));
   const unread = sources.find((s) => s.name === "nvd")?.unread;
   return (
     <div className="sources">
-      <Problems sources={sources} now={now} />
+      <Problems sources={sources} />
       {supportEnded > 0 && <p>In your inventory, support has ended for <Pivot filter="support" value="ended" label={counted(supportEnded, "device", "devices")} />.</p>}
       {supportEnding > 0 && <p>In your inventory, regular support ends within six months for <Pivot filter="support" value="ending" label={counted(supportEnding, "device", "devices")} />.</p>}
       {supportPaid > 0 && <p>In your inventory, only paid updates remain for <Pivot filter="support" value="paid" label={counted(supportPaid, "device", "devices")} />.</p>}

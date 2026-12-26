@@ -13,6 +13,8 @@ import (
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
+
+	"github.com/melonsmasher/panoptes/internal/roles/startup/startuptest"
 )
 
 // bus stands for a NATS server that says what a test wants. Its clock only runs when it's told to.
@@ -506,6 +508,23 @@ func TestTheGuardNeverGivesUp(t *testing.T) {
 	b.run(ctx)
 	if tries.n < 2 {
 		t.Errorf("in 2.5 seconds, it has tried %d times", tries.n)
+	}
+}
+
+// The server starts at the same time, so it's only worth a warning later that it doesn't answer. It's said once, and once more then.
+func TestTheServerMayAnswerLater(t *testing.T) {
+	t.Parallel()
+	away, err := nats.Connect("nats://127.0.0.1:1", nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer away.Close()
+	if n := startuptest.QuietAtFirst(t, "can't look for floods on the bus; still trying", func(t *testing.T, log *slog.Logger) func(context.Context) {
+		b := newBus(t)
+		b.system, b.fail, b.log = away, errors.New("nobody answers"), log
+		return b.run
+	}); n != 2 {
+		t.Errorf("it says so %d times, want 2", n)
 	}
 }
 

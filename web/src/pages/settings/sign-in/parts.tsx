@@ -78,7 +78,7 @@ export function TurnOff({ directory: { id, settings, people, keys }, close }: { 
           <p>
             They've made {counted(keys, "key or token", "keys and tokens")} that {keys === 1 ? "goes" : "go"} on working.
           </p>
-          <CheckField label={keys === 1 ? "Have it pause" : "Have them pause"} name="pauseKeys" hint="Programs that use them stop until the directory is on again." />
+          <CheckField label={keys === 1 ? "Have it pause" : "Have them pause"} name="pauseKeys" />
         </>
       )}
     </Form>
@@ -210,9 +210,7 @@ export function GroupRoles({ hint, example, groups, onChange, children }: { hint
   return (
     <fieldset className="field choices group-roles">
       <legend>Roles by group</legend>
-      <small>
-        Whoever is in one of these groups comes in without waiting. {hint}
-      </small>
+      {hint && <small>{hint}</small>}
       {groups.map((group) => (
         <div className="group-roles__row" key={group.key} role="group" aria-label={group.name || "A new group"}>
           <label>
@@ -239,7 +237,6 @@ export function GroupRoles({ hint, example, groups, onChange, children }: { hint
               name={`administrators-${group.key}`}
               checked={group.administrators}
               onChange={(event) => change(group.key, { administrators: event.target.checked })}
-              hint="Whoever manages this group then decides who runs Panoptes."
             />
           )}
         </div>

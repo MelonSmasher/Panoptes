@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 )
 
@@ -75,6 +77,98 @@ func TestIntegrationVLANThatCantBeRead(t *testing.T) {
 	w.want(t, "the hosts in the table of a VLAN that's gone", `SELECT mac AS a FROM forwarding_runs WHERE infrastructure_device_id = 'access-1' AND vlan = 30 AND last_at IS NULL`)
 	w.want(t, "the locations after that", whereEveryoneIs, pc+" 30 access-1:0/1 quiet", everyone[1], everyone[2])
 	w.want(t, "the news", news)
+}
+
+// A switch that has shown a table for each VLAN only shows the one of VLAN 1 for some hours, because it's busy, because it leaves out
+// its list of VLANs, because the eye has started anew and hasn't had an answer yet, or because it's a Nexus with a version now that isn't
+// asked for the others. Nobody in the other VLANs is gone.
+func TestIntegrationOnlyVLAN1ForAWhile(t *testing.T) {
+	t.Parallel()
+	for name, how := range map[string]struct {
+		noList bool
+		nexus  string
+	}{"with a list of VLANs": {}, "without a list of VLANs": {noList: true}, "a Nexus that isn't asked any more": {nexus: "8.4(3)"}} {
+		// Each has another table with all VLANs in the end.
+		whole := map[bool]envelopev1.FdbTable{false: envelopev1.FdbTable_FDB_TABLE_Q_BRIDGE, true: envelopev1.FdbTable_FDB_TABLE_EXTREME}[how.noList]
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, n := newWorld(t), cisco()
+			i := w.ingest(t, Config{})
+			n.register(t, w, "core-1", "access-1")
+			w.one(t, i, n.read(t, w, w.at(0), "core-1", "access-1")...)
+			hosts := `SELECT mac AS a, vlan AS b FROM forwarding_runs WHERE infrastructure_device_id = 'access-1' AND vlan > 1 AND last_at IS NULL ORDER BY 1, 2`
+			before := w.query(t, hosts)
+			if len(before) == 0 {
+				t.Fatal("nobody is in the other VLANs")
+			}
+			n.boxes["access-1"].nexus = how.nexus
+			for m := 40.0; m <= 240; m += 40 {
+				envs := n.read(t, w, w.at(m), "access-1")
+				if how.nexus != "" { // this one is as the eye has read it
+					w.one(t, i, envs...)
+					w.want(t, fmt.Sprintf("who's in the other VLANs after %v minutes", m), hosts, before...)
+					continue
+				}
+				envs = about(envs, 1)
+				for _, e := range envs {
+					c := e.GetSnapshot()
+					if c.GetHeader().GetMethod() == fdb {
+						c.Header.Target.GetDevice().Context = nil
+						for _, row := range c.GetSnmpFdb().GetEntries() {
+							row.VlanId = nil
+						}
+					}
+					if rows := c.GetSnmpInterfaces(); rows != nil && how.noList {
+						rows.Vlans = nil
+						c.Header.Errors = append(c.Header.Errors, &envelopev1.SnapshotError{
+							Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_UNSUPPORTED, Subject: proto.String("vtpVlanTable"), Message: "the device doesn't have this table",
+						})
+					}
+				}
+				w.one(t, i, envs...)
+				w.want(t, fmt.Sprintf("who's in the other VLANs after %v minutes", m), hosts, before...)
+			}
+			// Somebody turned it into a switch with one table for all VLANs. That says who's still there.
+			n.boxes["access-1"].nexus = ""
+			envs := about(n.read(t, w, w.at(280), "access-1"), 1)
+			for _, e := range envs {
+				if c := e.GetSnapshot(); c.GetHeader().GetMethod() == fdb {
+					c.Header.Target.GetDevice().Context = nil
+					rows := c.GetSnmpFdb()
+					rows.Table = whole
+					rows.Entries = append(rows.Entries[:0:0], &envelopev1.FdbRow{
+						Mac: []byte{2, 0, 0x5e, 0, 0, 0x77}, VlanId: proto.Uint32(1), BridgePort: proto.Uint32(rows.BridgePorts[0].BridgePort), Status: envelopev1.FdbStatus_FDB_STATUS_LEARNED.Enum(),
+					})
+				}
+			}
+			w.one(t, i, envs...)
+			w.want(t, "who's in the other VLANs once one table has them all", hosts)
+		})
+	}
+}
+
+// If a switch doesn't say any more which of its ports are trunks, what they carried until then stays.
+func TestIntegrationTrunksThatNobodyKnows(t *testing.T) {
+	t.Parallel()
+	w, n := newWorld(t), cisco()
+	i := w.ingest(t, Config{})
+	n.register(t, w, "core-1", "access-1")
+	w.one(t, i, n.read(t, w, w.at(0), "core-1", "access-1")...)
+	carried := `SELECT name AS a, tagged_vlans AS b, untagged_vlans AS c FROM infrastructure_interfaces WHERE infrastructure_device_id = 'access-1' ORDER BY 1`
+	before := w.query(t, carried)
+	if !slices.ContainsFunc(before, func(s string) bool { return strings.Contains(s, "30") }) {
+		t.Fatalf("no port carries anything: %v", before)
+	}
+	envs := n.read(t, w, w.at(20), "access-1")
+	c := only(envs, interfaces)[0].GetSnapshot()
+	for _, v := range c.GetSnmpInterfaces().Vlans {
+		v.Ports = nil
+	}
+	c.Header.Errors = append(c.Header.Errors, &envelopev1.SnapshotError{
+		Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_UNSUPPORTED, Subject: proto.String("vlanTrunkPortTable"), Message: "the device doesn't have this table",
+	})
+	w.one(t, i, envs...)
+	w.want(t, "what the ports carry", carried, before...)
 }
 
 // Somebody who gives a port another name doesn't move the hosts on it.

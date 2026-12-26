@@ -2482,6 +2482,34 @@ func TestIntegrationSupport(t *testing.T) {
 	w.want("withdrawal", w.lines("SELECT reindex FROM vuln_queue"), "true")
 }
 
+// The dates are from Microsoft's own pages, and are there without any download. A build that a PC has as well says nothing.
+func TestIntegrationSupportOfWindowsServer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	n := 0
+	for version, ends := range map[string]string{
+		"Server 2008": "2020-01-14", "Server 2008 R2": "2020-01-14", "Server 2012": "2023-10-10", "Server 2012 R2": "2023-10-10",
+		"Server 2016": "2027-01-12", "Server 2019": "2029-01-09", "Server 2022": "2031-10-14", "Server 2025": "2034-11-14",
+		"Server 2008 Standard without Hyper-V": "2020-01-14", "Server 2008 R2 Enterprise": "2020-01-14", "Server 2012 R2 Standard": "2023-10-10", "Server 2016 Standard": "2027-01-12",
+		"Server 2016x": "", "Server 20160 Standard": "",
+		"10 1607 or Server 2016": "", "10 1809 or Server 2019": "", "11 24H2 or Server 2025": "", "10 1809": "", "Server 23H2": "", "Server": "", "": "",
+	} {
+		n++
+		id := "d" + strconv.Itoa(n)
+		w.device(id)
+		w.runs(id, "windows", version)
+		var want []string
+		if ends != "" {
+			want = []string{ends + " " + ends + " false false"} // whoever pays for updates after that has them, and nobody else
+		}
+		w.want(version, w.lines(`SELECT ends::text, regular::text, shared, probable FROM device_support WHERE device_id = $1`, id), want...)
+	}
+	w.exec(`UPDATE device_facts SET probably = true WHERE version = 'Server 2016'`)
+	w.want("probably", w.lines(`SELECT ends::text, probable FROM device_support WHERE ends = '2027-01-12' ORDER BY probable DESC LIMIT 1`), "2027-01-12 true")
+	w.exec(`UPDATE device_facts SET value = 'linux' WHERE version LIKE 'Server 2016%'`)
+	w.want("another system", w.lines(`SELECT ends FROM device_support WHERE ends = '2027-01-12'`))
+}
+
 func TestIntegrationSupportUsesTheSystemsOwnNumber(t *testing.T) {
 	w := newWorld(t)
 	w.device("switch")

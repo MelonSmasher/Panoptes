@@ -27,6 +27,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/natsauth/keeper"
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
 	"github.com/melonsmasher/panoptes/internal/natsauth/permissions"
+	"github.com/melonsmasher/panoptes/internal/roles/startup/startuptest"
 )
 
 // files returns what's under a directory, by path.
@@ -394,6 +395,54 @@ func TestNoConnectionIsLogged(t *testing.T) {
 	eventually(t, "a few more attempts", func() bool { return tries.Load() > 10 })
 	if n := log.with("no such host"); n != 1 {
 		t.Errorf("after %d attempts, the log has the reason %d times, want 1", tries.Load(), n)
+	}
+}
+
+// Others start at the same time, so what isn't there yet is only worth a warning later. It's said once, and once more then.
+func TestTheDatabaseMayComeLater(t *testing.T) {
+	t.Parallel()
+	if n := startuptest.QuietAtFirst(t, "the NATS server may not know the latest revocations; still trying", func(t *testing.T, log *slog.Logger) func(context.Context) {
+		i := install(t)
+		i.down, i.config.Poll, i.config.Log = true, time.Second, log
+		k, err := keeper.New(i.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func(ctx context.Context) {
+			if err := k.Run(ctx, nil); err != nil {
+				t.Errorf("it ended with %v", err)
+			}
+		}
+	}); n != 2 {
+		t.Errorf("it says so %d times, want 2", n)
+	}
+}
+
+func TestTheServerMayComeLater(t *testing.T) {
+	t.Parallel()
+	if n := startuptest.QuietAtFirst(t, "can't connect to the system account, so nobody looks for floods, and the NATS server doesn't hear of revoked keys; still trying", func(t *testing.T, log *slog.Logger) func(context.Context) {
+		i := install(t)
+		i.config.Log = log
+		k, err := keeper.New(i.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts, err := k.Options()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func(ctx context.Context) {
+			var tries atomic.Int32
+			system, err := nats.Connect("nats://127.0.0.1:4222", append(opts, nats.ReconnectWait(time.Second), nats.ReconnectJitter(0, 0), nats.SetCustomDialer(noSuchHost{&tries}))...)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			<-ctx.Done()
+			system.Close()
+		}
+	}); n != 2 {
+		t.Errorf("it says so %d times, want 2", n)
 	}
 }
 

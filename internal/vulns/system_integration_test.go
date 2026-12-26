@@ -312,6 +312,35 @@ func TestIntegrationSystemsAfterDownAndUp(t *testing.T) {
 	w.want("after going forth again", w.lines(ownMatches), match)
 }
 
+// Nothing about a server changes with the upgrade if its release was known before. Search still has to get its date.
+func TestIntegrationSupportOfServersAfterAnUpgrade(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	for id, version := range map[string]string{"server": "Server 2022", "gone": "Server 2022", "guess": "Server 2022", "pc": "11 23H2", "either": "11 24H2 or Server 2025"} {
+		w.device(id)
+		w.runs(id, "windows", version)
+	}
+	w.exec(`UPDATE device_facts SET probably = true WHERE device_id = 'guess'`)
+	w.exec(`UPDATE devices SET status = 'retired' WHERE device_id = 'gone'`)
+	sqlDB := stdlib.OpenDBFromPool(d.Owner(t))
+	defer func() { _ = sqlDB.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(w.ctx, beforeMigration(t, "_vulns_support_for_servers.sql")); err != nil {
+		t.Fatal(err)
+	}
+	w.want("before", w.lines(`SELECT device_id FROM device_support`))
+	w.exec(`DELETE FROM vuln_queue`)
+	if _, err := p.UpByOne(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.want("who's written again", w.lines(`SELECT device_id, rematch, reindex, baseline FROM vuln_queue`), "server false true false")
+	w.want("nobody hears of it", w.drain())
+}
+
 // A printer says its firmware, and nothing about a system. Who made it and which model it is decide what that means.
 func TestIntegrationTheFirmwareOfAPrinter(t *testing.T) {
 	t.Parallel()

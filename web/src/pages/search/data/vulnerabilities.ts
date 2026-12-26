@@ -32,6 +32,10 @@ export interface DataSource {
   asOf?: Date;
   /** What went wrong the last time that somebody asked. The data is as it was before. */
   problem?: string;
+  /** The source probably has something newer. */
+  old?: boolean;
+  /** The source has had nothing new for a month. */
+  quiet?: boolean;
   /** How many of its records can't be read. Not set if all of them can. */
   unread?: number;
 }

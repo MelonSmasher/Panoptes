@@ -88,3 +88,30 @@ func TestTidyTraefikNeedsTheSameAddress(t *testing.T) {
 		t.Errorf("the same address gave %v", e.Proxies)
 	}
 }
+
+// A redirect to HTTPS by Caddy and a port that wants a name only say something together, at one address, whichever comes first.
+func TestACaddyWithoutANameTakesTwoPorts(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		first, second proxies.Half
+		ip            string // of the second port
+		want          string
+	}{
+		"the redirect first":     {proxies.CaddyRedirects, proxies.WantsName, "192.0.2.1", proxies.NamelessCaddy},
+		"the redirect last":      {proxies.WantsName, proxies.CaddyRedirects, "192.0.2.1", proxies.NamelessCaddy},
+		"another address":        {proxies.CaddyRedirects, proxies.WantsName, "192.0.2.2", ""},
+		"another one's redirect": {proxies.Redirects, proxies.WantsName, "192.0.2.1", ""},
+	} {
+		var e classify.Evidence
+		seen := halves{}
+		addProxy(&e, seen, nil, tc.first, clue{Space: "lan", IP: "192.0.2.1", Transport: "tcp"}, classify.Origin{})
+		addProxy(&e, seen, nil, tc.second, clue{Space: "lan", IP: tc.ip, Transport: "tcp"}, classify.Origin{})
+		got := ""
+		if len(e.Proxies) == 1 {
+			got = e.Proxies[0].Sign
+		}
+		if got != tc.want || len(e.Proxies) > 1 {
+			t.Errorf("%s: %+v, want %q", name, e.Proxies, tc.want)
+		}
+	}
+}

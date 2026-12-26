@@ -10,6 +10,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/melonsmasher/panoptes/internal/natsauth"
+	"github.com/melonsmasher/panoptes/internal/roles/startup"
 )
 
 const (
@@ -50,16 +51,17 @@ func Listen(
 	if hearing == nil {
 		hearing = func(bool) {}
 	}
-	last := ""
+	last, phase := "", startup.Begin()
 	for ctx.Err() == nil {
 		err := listen(ctx, nc, role, every, hear, func() { last = ""; hearing(true) })
 		hearing(false)
 		if ctx.Err() != nil {
 			return
 		}
-		if text := err.Error(); text != last {
+		level := phase.Level()
+		if text := level.String() + err.Error(); text != last {
 			last = text
-			log.WarnContext(ctx, "can't hear the eyes; still trying", "error", err)
+			log.Log(ctx, level, "can't hear the eyes; still trying", "error", err)
 		}
 		select {
 		case <-ctx.Done():

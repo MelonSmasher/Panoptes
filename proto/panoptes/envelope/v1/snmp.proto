@@ -35,6 +35,23 @@ message SnmpSystemRows {
   // there are none, it hasn't asked this time, or the device can't say. It doesn't mean that what was
   // there before is gone.
   repeated PhysicalUnitRow units = 6;
+  // The names of Wi-Fi that an access point sends out. See more_wifi_names for whether it was asked.
+  repeated WifiNameRow wifi_names = 7;
+  // Whether it can have others that it hasn't said: the standard's table has room for one on each interface, some makers' tables are
+  // longer than what's read, and one can be left out because it's empty. Then none of these is the only one.
+  //
+  // Unset if it wasn't asked this time, or didn't answer to the end. Then there are no names either, and that says nothing about the
+  // ones from before. If it's set and there are none, it has none.
+  optional bool more_wifi_names = 8;
+}
+
+// WifiNameRow is a name that an access point sends out, from the standard's dot11StationConfigTable or its maker's own table.
+message WifiNameRow {
+  // As it goes over the air: 1 to 32 bytes, which needn't be text.
+  bytes ssid = 1;
+  // The interface that has it, by its number or by its name. Unset and empty if the device doesn't say.
+  optional uint32 if_index = 2;
+  string interface = 3;
 }
 
 // SnmpEngine is the part of a device that speaks SNMPv3.

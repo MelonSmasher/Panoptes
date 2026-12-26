@@ -160,7 +160,6 @@ test("a group gives a role, and one for administrators only once that's allowed"
   await user.type(admins.getByLabelText("Whoever is in"), "Admins");
   await user.selectOptions(within(screen.getByRole("group", { name: "Admins" })).getByLabelText("is"), "an administrator");
   expect(screen.getByLabelText<HTMLInputElement>("Allow that").checked).toBe(false);
-  expect(screen.getByText(/then decides who runs Panoptes/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Add a group" }));
   await user.click(within(screen.getByRole("group", { name: "A new group" })).getByRole("button", { name: "Remove" }));
   await user.click(screen.getByRole("button", { name: "Save the draft" }));

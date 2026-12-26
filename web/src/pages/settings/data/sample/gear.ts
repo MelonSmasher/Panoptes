@@ -64,6 +64,9 @@ const trouble: Record<string, Partial<Gear>> = {
   key_d5: { state: "unclear", why: "it says that it's made of the same parts as another one that answers now", help: "read it as a new one if they're two", looksLike: { id: "dev_sw_office", name: "sw-office" } },
 };
 
+/** What the server says about that. */
+const needs = (g: Gear) => !g.scheduled && !g.nextTry && (["refused", "unreachable", "unclear"].includes(g.state) || (g.state === "alone" && g.key === "") || (g.state === "waits" && g.group !== "maybe" && g.key === ""));
+
 interface World {
   /** Those that are read now. */
   read(): { id: string; deviceId: string; name: string; address: string; port: number }[];
@@ -72,7 +75,7 @@ interface World {
 }
 
 /** The press for the sample's networks. What's read is among the switches from then on. */
-export function sampleGear({ read, add, isV2c }: World, full = false) {
+export function sampleGear({ read, add, isV2c }: World, full = false, each = 0) {
   const all = [...found(), ...oldGear(), ...(full ? [...many(192), ...manyManaged(28)] : [])];
   const since = new Map<string, Date>();
   const paused = new Map<string, Date>();
@@ -109,7 +112,7 @@ export function sampleGear({ read, add, isV2c }: World, full = false) {
             if (v2c && g.state === "known") g = { ...g, ...old, state: "unreachable" };
             return v3 ? { ...g, v2c } : { ...g, v2c, key: "", ticked: false, group: "not_now" };
           }),
-      ],
+      ].map((g) => ({ ...g, needsPerson: needs(g) })),
       more: 0,
       canRead: v3,
       cannotRead: v3 ? "" : "None of the network's logins is for SNMPv3, so each device here takes a word from somebody",
@@ -122,6 +125,20 @@ export function sampleGear({ read, add, isV2c }: World, full = false) {
   }
   return {
     list,
+    /** What's found is read one after the other, as it would be. */
+    async goOn(network: ManagementNetwork) {
+      if (!network.since || network.leftAloneAt) return;
+      if (!since.has(network.id)) since.set(network.id, network.since);
+      const sure = all.filter((g) => inside(network, g.addresses[0]!) && g.group === "sure" && g.key !== "");
+      const due = sure.filter((g, i) => g.state === "waits" && Date.now() - network.since!.getTime() >= i * each);
+      const plain = network.logins.find((l) => isV2c(l.id));
+      if (network.logins.some((l) => !isV2c(l.id))) await this.press(network, network.settings.cidr, due.map(({ key }) => ({ key, read: true })), [], []);
+      if (plain) {
+        const old = list(network).all.filter((g) => g.v2c?.cannot === "" && !g.record && g.state !== "left" && !g.marks.includes("in_network"));
+        await this.pressV2c(network, network.settings.cidr, plain.id, old.map((g) => ({ ...g.v2c!, eyeId: network.eyes[0]!.id })), []);
+      }
+      paused.clear();
+    },
     async press(network: ManagementNetwork, revision: string, choices: GearChoice[], tryAgain: string[], handOver: string[]) {
       if (revision !== network.settings.cidr) throw new ConnectError("somebody has changed the network since; look at the list again", Code.Aborted);
       if (!since.has(network.id)) since.set(network.id, new Date());

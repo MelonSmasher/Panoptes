@@ -111,6 +111,9 @@ func (p *blockFakeProber) Usual(uint16, enrichv1.Question) bool { return false }
 func (p *blockFakeProber) More(context.Context, netip.AddrPort, []enrichv1.Question) contract.More {
 	return contract.More{}
 }
+func (p *blockFakeProber) Named(context.Context, netip.AddrPort, string, bool) (*enrichv1.Service, error) {
+	return nil, dial.ErrSilent
+}
 func (p *blockFakeProber) UDP(context.Context, netip.Addr, enrichv1.UdpProbe) (*enrichv1.Service, error) {
 	return nil, dial.ErrSilent
 }

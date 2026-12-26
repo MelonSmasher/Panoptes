@@ -26,6 +26,7 @@ func TestIntegrationDevicesOfALife(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			f.exec(`INSERT INTO deletion_settings (org_id, by_age, kept_days, randomized_days, set_at) VALUES ('acme', true, $1, $2, now())`, c.kept, c.randomized)
+			f.told("8 days")
 			f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'warehouse', 'Warehouse', 'lan'), ('acme', 'old-office', 'Old office', 'lan'), ('acme', 'dark-cabin', 'Cabin', 'lan')`)
 			f.watched("barn", 1000, 0)         // a cabin whose eye is on all year
 			f.watched("dark-cabin", 1000, 270) // one whose eye is switched off with the rest

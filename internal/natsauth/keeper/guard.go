@@ -17,6 +17,8 @@ import (
 
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats.go"
+
+	"github.com/melonsmasher/panoptes/internal/roles/startup"
 )
 
 // Second is how much somebody sends in one.
@@ -275,16 +277,16 @@ func (g *guard) watch(ctx context.Context) (err error) {
 		}
 	})
 	hearing.Go(func() { g.suspendMisnamed(ctx) })
-	noted, last := time.Time{}, ""
+	noted, last, phase := time.Time{}, "", startup.Begin()
 	for {
 		rates, complete, err := g.look(ctx)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case err != nil:
-			if err.Error() != last {
-				last = err.Error()
-				g.log.WarnContext(ctx, "can't look for floods on the bus; still trying", "error", err)
+			if level := phase.Level(); level.String()+err.Error() != last {
+				last = level.String() + err.Error()
+				g.log.Log(ctx, level, "can't look for floods on the bus; still trying", "error", err)
 			}
 		default:
 			last = ""

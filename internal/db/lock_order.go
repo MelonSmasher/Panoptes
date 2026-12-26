@@ -9,6 +9,7 @@ package db
 //  3. Organization settings, catalog, support, deleting, switches, job issuer
 //     (advisory). Take the relevant gate before reading the state it protects.
 //     Then visitor_networks by visitor_network_id, and lease_servers by server_id.
+//     A deletion by age holds deletion_state after pictures and before deleting.
 //  4. engine_looks by (management_network_id, eye_id, ip) (taken after
 //     settings in enroll and after switches before inventory in ingest.apply),
 //     existing enrichment_jobs by job_id, addresses by (address_space_id, ip),

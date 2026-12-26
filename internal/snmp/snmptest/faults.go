@@ -120,3 +120,31 @@ func Endless(column string, index func(n uint32) oid.OID, value func(n uint32) V
 		}
 	}
 }
+
+// NextInstead makes the agent answer a GET for something that it doesn't have with what comes after that in the view, as if it were a
+// GETNEXT.
+func NextInstead(v *View) Fault {
+	return func(req Request, r *Reply) {
+		if req.PDU != Get {
+			return
+		}
+		for i, o := range req.OIDs {
+			if i < len(r.Vars) && (r.Vars[i].Value.Type == NoSuchObject || r.Vars[i].Value.Type == NoSuchInstance) {
+				r.Vars[i] = v.next(o)
+			}
+		}
+	}
+}
+
+// Shifted makes the agent answer every GET with what comes after it in the view.
+func Shifted(v *View) Fault {
+	return func(req Request, r *Reply) {
+		if req.PDU != Get {
+			return
+		}
+		r.Vars = nil
+		for _, o := range req.OIDs {
+			r.Vars = append(r.Vars, v.next(o))
+		}
+	}
+}

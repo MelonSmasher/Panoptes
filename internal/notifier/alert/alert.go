@@ -176,6 +176,8 @@ const (
 	NewData = "new_data"
 	// NewRules is for what comes to light because Panoptes compares versions by other rules than before.
 	NewRules = "new_rules"
+	// OtherSite is for web servers that have nothing any more for the name they were asked by, and answer to another one.
+	OtherSite = "other_site"
 	// Randomized is for devices that make up their MAC addresses, as phones do.
 	Randomized = "randomized"
 	// Storm is for what would have been too many alerts to send one by one.
@@ -258,7 +260,7 @@ type MAC struct {
 
 // Summary is what's in a digest.
 type Summary struct {
-	// Reason is Baseline, FirstScan, NewData, NewRules, Randomized or Storm.
+	// Reason is Baseline, FirstScan, NewData, NewRules, OtherSite, Randomized or Storm.
 	Reason string `json:"reason"`
 	// URL is the page with the events in the web UI, or "" if nobody said where that is.
 	URL string `json:"url,omitempty"`

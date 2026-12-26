@@ -18,6 +18,8 @@ export interface Probed {
   os?: string;
   data: string;
   noLogin?: boolean;
+  /** The name that it was asked by, if its address alone got no answer. */
+  as?: string;
   page?: Page & { components?: [name: string, category: string][]; favicon?: string };
   screen?: Screen;
   tls?: Tls;
@@ -57,7 +59,7 @@ const hex = (text: string, length: number) =>
 
 /** The service, with a value for every filter that has one, in the order of the filters. */
 export function probed(from: Probed, key: string, ip: string, now: number, firstSeen: Date, lastSeen: Date): Service {
-  const { port, transport = "tcp", protocol, product, version, cpe, os, data, noLogin = false, page, screen, tls, ssh, weak = [], app, self, shares, otherTlsUntried, readings } = from;
+  const { port, transport = "tcp", protocol, product, version, cpe, os, data, noLogin = false, as, page, screen, tls, ssh, weak = [], app, self, shares, otherTlsUntried, readings } = from;
   // Some are good forever, which is written as the last date there is.
   const expires = tls && new Date(Math.min(now + tls.days * day, Date.UTC(9999, 11, 31, 23, 59, 59)));
   const certificate: Certificate | undefined = tls && {
@@ -82,6 +84,7 @@ export function probed(from: Probed, key: string, ip: string, now: number, first
     ["self.firmware", self?.firmware],
     ["hash", hashOf(data)],
     ["http.title", page?.title],
+    ["http.host", as],
     ["http.status", page?.status],
     ...(page?.components ?? []).map(([name]): [string, string] => ["http.component", name]),
     ...[...new Set(page?.components?.map(([, category]) => category))].map((c): [string, string] => ["http.component_category", c]),

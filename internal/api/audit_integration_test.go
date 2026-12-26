@@ -132,26 +132,26 @@ var rowsOfChanges = map[string]string{
 	"UserService/RemoveUser":                                `user.removed user leaver "leaver" {}`,
 	"UserService/BecomeOwner": `user.link_removed user acme-admin "acme-admin" {"provider": "https://login.example.com"}
 user.made_owner user acme-admin "acme-admin" {}`,
-	"UserService/DisableUser":                               `user.disabled user acme-member "acme-member" {}`,
-	"EyeService/RevokeEnrollmentToken":                      `enrollment_token.revoked enrollment_token {token} "" {}`,
-	"EyeService/RevokeEye":                                  `eye.revoked eye east "Orient" {}`,
-	"LookupKeyService/RevokeLookupKey":                      `lookup_key.revoked lookup_key {key} "DNS" {}`,
-	"DhcpLeaseService/CreateLeaseServer":                    `lease_server.created lease_server * "DHCP 1" {"address_space": "acme LAN"}`,
-	"DhcpLeaseService/DeleteLeaseServer":                    `lease_server.deleted lease_server {leaseServer} "DHCP 2" {}`,
-	"WhoseService/SetWhose":                                 `device.whose_set device dev "Till" {"person": ["", "Room 12"], "ownership": ["", "company"]}`,
-	"WhoseService/MarkPolicy":                               `signin_policy.marked signin_policy {nps} "Own" {"server": ["", "West"], "personal": ["no", "yes"]}`,
-	"WhoseService/DismissNames":                             `devices.names_dismissed devices dev "" {"devices": "1"}`,
-	"WhoseService/AnswerComputers":                          `domain_computers.answered domain_computers acme "Computers of the domain" {"only_company": ["", "yes"]}`,
-	"WhoseService/MarkAccount":                              `signin_account.marked signin_account S-1-5-21-1-2-3-9 "EXAMPLE\copier" {"person": ["", "no"]}`,
-	"NetworkSignInService/CreateSignInServer":               `signin_server.created signin_server * "East" {}`,
-	"NetworkSignInService/DeleteSignInServer":               `signin_server.deleted signin_server {npsDelete} "North" {}`,
-	"NetworkSignInService/RevokeSignInServer":               `signin_server.revoked signin_server {nps} "West" {}`,
-	"ScriptKeyService/CreateScriptKey":                      `script_key.created script_key * "Report" {"groups": "notes"}`,
-	"ScriptKeyService/RevokeScriptKey":                      `script_key.revoked script_key {script} "Backup" {}`,
-	"ScriptKeyService/WakeScriptKey":                        `script_key.woken script_key {yearly} "Yearly" {}`,
-	"WorkerService/RevokeWorker":                            `worker.revoked worker w-lan "Other" {}`,
-	"SessionService/SignOutEverywhere":                      `user.signed_out_everywhere user acme-admin "acme-admin" {}`,
-	"SessionService/ChangePassword":                         `user.password_changed user acme-admin "acme-admin" {}`,
+	"UserService/DisableUser":                 `user.disabled user acme-member "acme-member" {}`,
+	"EyeService/RevokeEnrollmentToken":        `enrollment_token.revoked enrollment_token {token} "" {}`,
+	"EyeService/RevokeEye":                    `eye.revoked eye east "Orient" {}`,
+	"LookupKeyService/RevokeLookupKey":        `lookup_key.revoked lookup_key {key} "DNS" {}`,
+	"DhcpLeaseService/CreateLeaseServer":      `lease_server.created lease_server * "DHCP 1" {"address_space": "acme LAN"}`,
+	"DhcpLeaseService/DeleteLeaseServer":      `lease_server.deleted lease_server {leaseServer} "DHCP 2" {}`,
+	"WhoseService/SetWhose":                   `device.whose_set device dev "Till" {"person": ["", "Room 12"], "ownership": ["", "company"]}`,
+	"WhoseService/MarkPolicy":                 `signin_policy.marked signin_policy {nps} "Own" {"server": ["", "West"], "personal": ["no", "yes"]}`,
+	"WhoseService/DismissNames":               `devices.names_dismissed devices dev "" {"devices": "1"}`,
+	"WhoseService/AnswerComputers":            `domain_computers.answered domain_computers acme "Computers of the domain" {"only_company": ["", "yes"]}`,
+	"WhoseService/MarkAccount":                `signin_account.marked signin_account S-1-5-21-1-2-3-9 "EXAMPLE\copier" {"person": ["", "no"]}`,
+	"NetworkSignInService/CreateSignInServer": `signin_server.created signin_server * "East" {}`,
+	"NetworkSignInService/DeleteSignInServer": `signin_server.deleted signin_server {npsDelete} "North" {}`,
+	"NetworkSignInService/RevokeSignInServer": `signin_server.revoked signin_server {nps} "West" {}`,
+	"ScriptKeyService/CreateScriptKey":        `script_key.created script_key * "Report" {"groups": "notes"}`,
+	"ScriptKeyService/RevokeScriptKey":        `script_key.revoked script_key {script} "Backup" {}`,
+	"ScriptKeyService/WakeScriptKey":          `script_key.woken script_key {yearly} "Yearly" {}`,
+	"WorkerService/RevokeWorker":              `worker.revoked worker w-lan "Other" {}`,
+	"SessionService/SignOutEverywhere":        `user.signed_out_everywhere user acme-admin "acme-admin" {}`,
+	"SessionService/ChangePassword":           `user.password_changed user acme-admin "acme-admin" {}`,
 
 	"InfrastructureService/TakeInfrastructureDeviceOutOfService": `switch.out_of_service switch {switch} "Center" {}`,
 	"InfrastructureService/BringInfrastructureDeviceBack":        `switch.brought_back switch {switch} "Center" {"eye": "Orient", "address": "10.0.0.1"}`,
@@ -161,6 +161,8 @@ user.made_owner user acme-admin "acme-admin" {}`,
 	"InfrastructureService/CreateManagementNetwork":              `management_network.added management_network * "10.0.0.128/26" {"eyes": {"added": 1, "removed": 0}, "site": "acme HQ", "logins": {"added": 1, "removed": 0}, "network": "10.0.0.128/26", "address_space": "acme LAN"}`,
 	"InfrastructureService/UpdateManagementNetwork":              `management_network.changed management_network {management} "10.0.0.192/27" {"logins": {"added": 1, "removed": 0}}`,
 	"InfrastructureService/ReadGear":                             `management_network.gear_chosen management_network {management} "10.0.0.192/27" {"read": 0, "left_alone": 0}`,
+	"InfrastructureService/AddManagementNetworks":                `management_network.added management_network * "10.0.9.0/28" {"eyes": {"added": 1, "removed": 0}, "site": "acme HQ", "logins": {"added": 1, "removed": 0}, "network": "10.0.9.0/28", "address_space": "acme LAN"}`,
+	"InfrastructureService/LeaveManagementNetworkAlone":          `management_network.left_alone management_network {management} "10.0.0.192/27" {}`,
 	"InfrastructureService/StartAskingManagementNetwork":         `management_network.asked management_network {silent} "10.0.0.224/27" {}`,
 	"InfrastructureService/DeleteManagementNetwork":              `management_network.deleted management_network {management} "10.0.0.192/27" {"eyes": {"added": 0, "removed": 1}, "site": "acme HQ", "logins": {"added": 0, "removed": 2}, "network": "10.0.0.192/27", "address_space": "acme LAN"}`,
 
@@ -226,10 +228,11 @@ func TestIntegrationEveryChangeIsLogged(t *testing.T) {
 var inTheLog = []string{
 	"LdapGroup.name",                                                                                                                                 // who is let in by which group
 	"OidcSettings.issuer", "OidcSettings.client_id", "OidcSettings.hosts", "OidcSettings.scopes", "OidcSettings.groups_claim", "OidcSettings.domain", // where people come from, and none of it is a secret
-	"LdapGroup.name", // who is let in by which group
+	"OidcSettings.secret_ends", // a date
+	"LdapGroup.name",           // who is let in by which group
 	"CreateSignInServerRequest.name", "CreateLeaseServerRequest.name",
 	"SetWhoseRequest.person", "MarkPolicyRequest.policy",
-	"ManagementNetworkSettings.cidr",
+	"ManagementNetworkSettings.cidr", "AddManagementNetworksRequest.Network.cidr", "AddManagementNetworksRequest.NewLogin.name",
 	"AddMacConventionRequest.prefix", "RemoveMacConventionRequest.prefix", // hexadecimal digits
 	"ConfirmClockRequest.day", // a date
 	"AddOwnedNetworkRequest.cidr", "RemoveOwnedNetworkRequest.cidr", "DismissRangeOfferRequest.cidr", "RestoreRangeOfferRequest.cidr", "AlertRuleSettings.name", "ChannelSettings.name", "CreateAddressSpaceRequest.name", "UpdateAddressSpaceRequest.name",
@@ -300,6 +303,7 @@ var withMarkers = []struct{ name, body string }{
 // revision hash that can't match a device. Trying them still checks that neither the log nor the
 // server's output prints the marked text.
 var refusedWithMarkers = []struct{ name, body, code string }{
+	{"InfrastructureService/UpdateManagementNetwork", `{"managementNetworkId": "{management}", "settings": {"cidr": "10.0.0.192/27", "addressSpaceId": "lan", "loginIds": ["{login2}"], "eyeIds": ["east"]}, "revision": "m4rk3r"}`, "aborted"},
 	{"DeviceService/DeleteDevice", `{"deviceId": "dev", "ownershipRevision": "m4rk3r"}`, "failed_precondition"},
 	{"UserService/BecomeOwner", `{"newPassword": "m4rk3r m4rk3r"}`, "invalid_argument"}, // they have one already
 }

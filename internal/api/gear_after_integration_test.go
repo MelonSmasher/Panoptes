@@ -369,6 +369,236 @@ func TestIntegrationARestoredDatabaseAndAMove(t *testing.T) {
 	}
 }
 
+// movesDuringAChange is a device that has got the address 10.0.0.9 while its login is being changed.
+func movesDuringAChange(t *testing.T) *yard {
+	t.Helper()
+	y := newYard(t)
+	y.first()
+	y.changesLogin()
+	y.clock.advance(time.Hour)
+	y.exec(`UPDATE infrastructure_devices SET displaced_at = $1, other_at = $1`, y.clock.now())
+	y.exec(`DELETE FROM engine_answers`)
+	y.there(1, "10.0.0.9", true)
+	y.answers("10.0.0.9", engineNo(1))
+	return y
+}
+
+// A device gets another address while its login is being changed, and may only get the new one days later. It's looked for there once
+// an hour until then, however often it has refused it or said nothing, and nobody has to press for that.
+func TestIntegrationAMoveDuringAChange(t *testing.T) {
+	t.Parallel()
+	y := movesDuringAChange(t)
+	for n, how := range []string{"refused", "silent", "silent", "silent", "silent", "refused"} {
+		y.tend()
+		y.tries(fmt.Sprintf("hour %d", n), "10.0.0.9")
+		y.ends("10.0.0.9", how)
+		y.tend()
+		y.state("after "+how, "10.0.0.9", apiv1.GearState_GEAR_STATE_WAITS, "login is being changed")
+		if at := y.gear("10.0.0.9").GetNextTryAt(); at == nil || at.AsTime().Sub(y.clock.now()) != time.Hour {
+			t.Errorf("the next one is at %v", at)
+		}
+		y.clock.advance(59 * time.Minute)
+		y.tend()
+		y.tries("before the hour is over")
+		y.clock.advance(time.Minute)
+	}
+	// Somebody who presses needn't wait.
+	y.tend()
+	y.ends("10.0.0.9", "refused")
+	y.tend()
+	y.clock.advance(time.Minute)
+	y.again()
+	y.press(y.list())
+	y.tend()
+	y.tries("right after a press", "10.0.0.9")
+	y.tend()
+	y.says(1, "10.0.0.9", "10.0.0.9")
+	y.tend()
+	y.read("once it has the new one", "ap-1 10.0.0.9")
+	if s := y.one(`SELECT count(login_change_id)::text FROM infrastructure_snmp`); s != "0" {
+		t.Error("it has answered to the new one, and its login is still being changed")
+	}
+}
+
+// The clock is two days ahead while a device refuses the new login, or says nothing to it. Once it's set back, nobody knows when that was, so
+// it doesn't hold up the next try. From then on, there's an hour in between again.
+func TestIntegrationAWrongClockDuringAChange(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"refused", "silent"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			y := movesDuringAChange(t)
+			y.clock.advance(48 * time.Hour)
+			y.answers("10.0.0.9", engineNo(1))
+			y.tend()
+			y.tries("by the wrong time", "10.0.0.9")
+			y.ends("10.0.0.9", how)
+			y.tend()
+			y.clock.advance(-48 * time.Hour)
+			y.answers("10.0.0.9", engineNo(1))
+			y.tend()
+			y.tries("it's set back", "10.0.0.9")
+			y.ends("10.0.0.9", how)
+			y.clock.advance(59 * time.Minute)
+			y.tend()
+			y.tries("before the hour is over")
+			y.clock.advance(time.Minute)
+			y.tend()
+			y.tries("an hour later", "10.0.0.9")
+		})
+	}
+}
+
+// The clock is set back by a quarter of an hour, a few minutes after a device has refused the new login. That try goes on being the newest one for a
+// while, and it's over. The one that's running by then is still the only one.
+func TestIntegrationAClockThatsSetBackDuringAChange(t *testing.T) {
+	t.Parallel()
+	y := movesDuringAChange(t)
+	y.clock.advance(15 * time.Minute)
+	y.answers("10.0.0.9", engineNo(1))
+	y.tend()
+	y.tries("before it's set back", "10.0.0.9")
+	y.clock.advance(4 * time.Minute)
+	y.ends("10.0.0.9", "refused")
+	y.clock.advance(-15 * time.Minute)
+	y.answers("10.0.0.9", engineNo(1))
+	for n := range 20 {
+		y.tend()
+		if s := y.one(`SELECT string_agg(state, ' ' ORDER BY state) FROM gear_tries WHERE host(ip) = '10.0.0.9'`); s != "refused trying" {
+			t.Fatalf("%v after that, the tries are %q", time.Duration(n)*30*time.Second, s)
+		}
+		y.clock.advance(30 * time.Second)
+	}
+}
+
+// Somebody presses for another address of a device that still answers where it's read, and whose login is being changed. That's one try there, and
+// not one in each hour for as long as the change lasts.
+func TestIntegrationOnePressIsOneTryDuringAChange(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	y.first()
+	y.changesLogin()
+	hour := func() {
+		t.Helper()
+		y.clock.advance(time.Hour)
+		y.answered()
+		y.shows("10.0.0.9")
+		y.answers("10.0.0.9", engineNo(9))
+		y.tend()
+	}
+	press := func(what string) {
+		t.Helper()
+		y.again()
+		if list := y.list(); y.gear("10.0.0.9").GetTicked() {
+			y.press(list)
+		} else {
+			y.press(list, "10.0.0.9")
+		}
+		y.tend()
+		y.tries(what, "10.0.0.9")
+		y.ends("10.0.0.9", "refused")
+		y.tend()
+	}
+	hour()
+	y.tries("nobody has pressed")
+	press("somebody has pressed")
+	for range 3 {
+		hour()
+		y.tries("hours later")
+	}
+	press("somebody has pressed again")
+}
+
+// Nobody can tell whether an access point has moved, and then its login is changed. It's asked with the new one, takes it, and that doesn't tell
+// either. So it isn't asked again just because the change goes on, but once something else has made it clear, and then as soon as without one.
+func TestIntegrationUnclearGearDuringAChange(t *testing.T) {
+	t.Parallel()
+	y := movedToAPrinter(t)
+	y.again()
+	y.changesLogin()
+	y.asksAgain("its login is being changed")
+	y.says(1, "10.0.0.2", "10.0.0.2")
+	y.tend()
+	for n := range 4 {
+		if s := y.one(`SELECT string_agg(state, ' ' ORDER BY made_at) FROM gear_tries WHERE host(ip) = '10.0.0.2'`); s != "dropped unclear" {
+			t.Fatalf("after %d hours, the tries are %q", n, s)
+		}
+		y.clock.advance(changingAgain)
+		y.answers("10.0.0.2", engineNo(1))
+		y.turnedDown()
+		y.tend()
+	}
+	y.tries("nobody can tell")
+	y.settled()
+	y.there(9, "10.0.0.1", false)
+	y.clock.advance(30 * time.Minute)
+	y.exec(`UPDATE bindings SET last_observed = $1 WHERE closed_at IS NULL`, y.clock.now())
+	y.answers("10.0.0.2", engineNo(1))
+	y.turnedDown()
+	y.asksAgain("the printer has its old address")
+	y.says(1, "10.0.0.2", "10.0.0.2")
+	y.tend()
+	y.read("it has moved", "ap-1 10.0.0.2")
+	if s := y.one(`SELECT count(login_change_id)::text FROM infrastructure_snmp`); s != "0" {
+		t.Error("it has answered to the new one, and its login is still being changed")
+	}
+}
+
+// As long as a device answers where it's read, its change ends by itself. Nothing else that looks like it gets the new login before that.
+func TestIntegrationNoFirstLookAtWhatIsBeingChanged(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	y.first()
+	y.changesLogin()
+	y.clock.advance(time.Hour)
+	y.answered()
+	y.shows("10.0.0.9")
+	y.answers("10.0.0.9", engineNo(9))
+	y.tend()
+	y.tries("while its login is being changed")
+	y.state("while its login is being changed", "10.0.0.9", apiv1.GearState_GEAR_STATE_WAITS, "It's looked at after that")
+	y.exec(`UPDATE infrastructure_snmp SET login_change_id = NULL, old_credentials = NULL`)
+	y.tend()
+	y.tries("after that", "10.0.0.9")
+}
+
+// Five devices get other addresses while their login is being changed, and refuse the new one there. They're known by their MAC addresses,
+// because their engine IDs are others too. That says nothing about the login, so it isn't paused for others.
+func TestIntegrationManyMovesDuringAChange(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	for n := 1; n <= refusedByMany; n++ {
+		ip := fmt.Sprintf("10.0.0.%d", n)
+		y.there(n, ip, true)
+		y.answers(ip, engineNo(n))
+	}
+	y.press(y.list())
+	for n := 1; n <= refusedByMany; n++ {
+		y.says(n, fmt.Sprintf("10.0.0.%d", n))
+	}
+	y.tend()
+	y.changesLogin()
+	y.clock.advance(time.Hour)
+	y.exec(`UPDATE infrastructure_devices d SET device_id = b.device_id, displaced_at = $1, other_at = $1 FROM bindings b WHERE b.ip = d.address AND b.closed_at IS NULL`, y.clock.now())
+	y.exec(`DELETE FROM engine_answers`)
+	for n := 1; n <= refusedByMany; n++ {
+		ip := fmt.Sprintf("10.0.0.%d", 20+n)
+		y.there(n, ip, true)
+		y.answers(ip, engineNo(100+n))
+	}
+	y.tend()
+	if n := len(y.tried()); n != refusedByMany {
+		t.Fatalf("%d are looked at, so this shows nothing", n)
+	}
+	for n := 1; n <= refusedByMany; n++ {
+		y.ends(fmt.Sprintf("10.0.0.%d", 20+n), "refused")
+	}
+	y.tend()
+	if p := y.list().GetPaused(); len(p) != 0 {
+		t.Errorf("paused are %v", p)
+	}
+}
+
 // A device was looked for, and somebody had pressed to have it handed over, when it was taken out of service. Whoever brings it back
 // says where it's read, so all of that is over.
 func TestIntegrationBroughtBackIsByHand(t *testing.T) {

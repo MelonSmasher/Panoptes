@@ -238,7 +238,7 @@ function WorkerFields({ worker, spaces, chosen, onChoose, sites, at, onSites }: 
         hint="The address spaces that its host can reach."
       />
       {(sites.length > 1 || at.length > 0) && (
-        <Checks label="Only at these sites" name="sites" value={at} onChange={onSites} options={sites.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))} hint="Without any, it scans at every site that no other worker is for." />
+        <Checks label="Only at these sites" name="sites" value={at} onChange={onSites} options={sites.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))} />
       )}
     </>
   );

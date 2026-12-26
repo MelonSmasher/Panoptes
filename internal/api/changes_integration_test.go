@@ -192,6 +192,8 @@ var changesToTry = map[string]string{
 	"InfrastructureService/PutSnmpLoginsTogether":                `{"infrastructureDeviceIds": ["{switch}"], "name": "Everywhere"}`,
 	"InfrastructureService/CreateManagementNetwork":              `{"settings": {"cidr": "10.0.0.128/26", "addressSpaceId": "lan", "loginIds": ["{login2}"], "eyeIds": ["east"]}}`,
 	"InfrastructureService/UpdateManagementNetwork":              `{"managementNetworkId": "{management}", "settings": {"cidr": "10.0.0.192/27", "addressSpaceId": "lan", "loginIds": ["{login2}", "{login}"], "eyeIds": ["east"]}}`,
+	"InfrastructureService/AddManagementNetworks":                `{"loginId": "{login2}", "networks": [{"cidr": "10.0.9.0/28", "addressSpaceId": "lan"}]}`,
+	"InfrastructureService/LeaveManagementNetworkAlone":          `{"managementNetworkId": "{management}", "alone": true}`,
 	"InfrastructureService/StartAskingManagementNetwork":         `{"managementNetworkId": "{silent}"}`,
 	"InfrastructureService/ReadGear":                             `{"managementNetworkId": "{management}", "networkRevision": "{revision}", "shortPassphrasesAccepted": true}`,
 	"InfrastructureService/DeleteManagementNetwork":              `{"managementNetworkId": "{management}"}`,
@@ -461,7 +463,7 @@ func (s *stage) entries() (out []string) {
 // inOrder are all changes, so that each can be made after those before it: what's needed is only taken
 // away in the end.
 func inOrder() []string {
-	verbs := []string{"Read", "Create", "Update", "Scan", "Set", "Add", "Track", "Suppress", "Test", "Poll", "Take", "Bring", "Approve", "Put", "Collect", "Cancel", "Dismiss", "Restore", "Keep", "Merge", "Undo", "Split", "Reset", "Retry", "Let", "Turn", "Enable", "Untrack", "Unsuppress", "Remove", "Delete", "Disable", "Revoke", "Change", "Confirm", "Become", "Sign"}
+	verbs := []string{"Read", "Create", "Update", "Scan", "Set", "Add", "Track", "Suppress", "Test", "Poll", "Take", "Bring", "Approve", "Put", "Collect", "Cancel", "Dismiss", "Restore", "Keep", "Merge", "Undo", "Split", "Reset", "Retry", "Let", "Turn", "Enable", "Untrack", "Unsuppress", "Leave", "Remove", "Delete", "Disable", "Revoke", "Change", "Confirm", "Become", "Sign"}
 	rank := func(name string) int {
 		_, method, _ := strings.Cut(name, "/")
 		method = strings.NewReplacer("Unmark", "Remove", "Mark", "Add", "SetRangeEveryPort", "EnableRangeEveryPort").Replace(method)

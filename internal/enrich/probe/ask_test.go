@@ -346,7 +346,7 @@ func TestPortsWithAServiceOfTheirOwn(t *testing.T) {
 			}
 		}
 	}
-	for port, want := range map[uint16]string{443: "tls", 80: "http", 6379: "redis", 27017: "mongodb", 445: "smb", 53: "dns"} {
+	for port, want := range map[uint16]string{443: "tls", 80: "http", 6379: "redis", 27017: "mongodb", 445: "smb", 139: "smb", 53: "dns"} {
 		if got := asksFor(port); len(got) != 1 || got[0].what != want {
 			t.Errorf("port %d: %v", port, got)
 		}

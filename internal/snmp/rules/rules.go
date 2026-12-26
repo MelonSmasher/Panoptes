@@ -132,6 +132,13 @@ const LeftOut = "left out "
 // What follows says why, and what to do about it.
 const NotAsked = "not asked, because "
 
+// ByVLAN is how the message starts that says that a switch is read in a way that nobody has compared with a real one yet. What
+// follows is how long that takes, if it's long.
+const ByVLAN = "read VLAN by VLAN, which nobody has tried on a real Nexus yet; "
+
+// OnlyVLAN1 is how the message starts that says that a switch only shows the devices of VLAN 1. What follows says why.
+const OnlyVLAN1 = "only the devices of VLAN 1 are read, because "
+
 // Unread is whether an error of a snapshot means that a table is missing in it, or a part of one,
 // although the device has it. A snapshot can be complete without some of them.
 func Unread(e *envelopev1.SnapshotError) bool {

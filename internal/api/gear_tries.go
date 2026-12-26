@@ -88,7 +88,8 @@ func (s *Server) keepTending(ctx context.Context) {
 // switched off, it only ends them: there can be some in a database that comes from where it was on.
 func (s *Server) TendGear(ctx context.Context) error {
 	rows, _ := s.pool.Query(ctx, `SELECT org_id FROM management_networks WHERE (reads_since IS NOT NULL OR v2c_sent_by_itself_since IS NOT NULL) AND $1
-		UNION SELECT org_id FROM gear_tries WHERE state = 'trying' OR NOT put_away UNION SELECT org_id FROM management_networks WHERE widened_at IS NOT NULL AND reads_since IS NULL AND $1
+		UNION SELECT org_id FROM gear_tries WHERE state = 'trying' OR NOT put_away UNION SELECT org_id FROM management_networks WHERE (goes_on OR widened_at IS NOT NULL) AND left_alone_at IS NULL AND reads_since IS NULL AND $1
+		UNION SELECT org_id FROM infrastructure_devices WHERE poller_eye_id IS NOT NULL AND out_of_service_at IS NULL AND $1
 		UNION SELECT org_id FROM infrastructure_devices WHERE by_network AND out_of_service_at IS NULL AND $1 ORDER BY 1`, s.cfg.ReadsGear)
 	orgs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
@@ -179,6 +180,11 @@ func (t *tender) tend(ctx context.Context) error {
 			t.eyes[eye] = true
 		}
 	}
+	after, err := t.restoredLately(ctx)
+	if err != nil {
+		return err
+	}
+	const goingOn = "going on after a restore"
 	sure := true
 	for _, step := range []struct {
 		what string
@@ -186,9 +192,12 @@ func (t *tender) tend(ctx context.Context) error {
 		// first says that nothing may be tried unless this has worked.
 		first bool
 	}{
-		{"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
+		{goingOn, t.goOn, false}, {"making networks for gear that was set up by hand", t.makeNetworks, true}, {"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
 		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false},
 	} {
+		if after && slices.Contains([]string{goingOn, "making networks for gear that was set up by hand", "starting tries", "reading gear over SNMPv2c by itself"}, step.what) {
+			continue // in an hour, then
+		}
 		if (step.what == "starting tries" || step.what == "reading gear over SNMPv2c by itself") && !sure {
 			continue // in the next round, then
 		}
@@ -276,6 +285,9 @@ func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 		FROM infrastructure_devices o, LATERAL (SELECT y.eye_id FROM management_networks m JOIN management_network_eyes y USING (org_id, management_network_id)
 			WHERE m.org_id = $1 AND m.address_space_id = o.address_space_id AND m.cidr >>= o.address
 				AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = y.eye_id AND k.revoked_at IS NULL AND k.approved)
+				-- Nobody has said for a network that was made by itself which eyes get which login. So it's one that has this one there already.
+				AND (NOT m.by_itself OR y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id)
+					OR EXISTS (SELECT 1 `+mayuse.ReaderOfGear+` AND d.poller_eye_id = y.eye_id AND s.login_id = (SELECT i.login_id FROM infrastructure_snmp i WHERE i.org_id = $1 AND i.infrastructure_device_id = o.infrastructure_device_id)))
 			ORDER BY y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id) DESC NULLS LAST,
 				-- Whoever pressed for SNMPv2c where an eye checks who has the address hasn't agreed to one that can't. Such a login isn't
 				-- sent until somebody presses again: see pressed_attached.
@@ -654,6 +666,8 @@ func (t *tender) settle(ctx context.Context, n *gearNetwork, list []*find) error
 	type unclear struct {
 		*triedAt
 		inVain []string
+		// may says that somebody could ask it again. If nobody can, what's known about it stays, and a person can still say what it is.
+		may bool
 	}
 	held := map[string]unclear{}
 	var ids []string
@@ -662,7 +676,7 @@ func (t *tender) settle(ctx context.Context, n *gearNetwork, list []*find) error
 		if f.GetState() != apiv1.GearState_GEAR_STATE_UNCLEAR || last == nil || last.state != "unclear" {
 			continue
 		}
-		u := unclear{triedAt: last}
+		u := unclear{triedAt: last, may: n.getsAny(f)}
 		for _, x := range n.triesOf(f) {
 			// While there's doubt about the clock, no day is over. One that was written while it was ahead says nothing.
 			if x.state == "dropped" && x.judgedAs != "" && x.ended != nil && !future(*x.ended, n.now) && n.trusted.Sub(*x.ended) < inVainFor {
@@ -703,7 +717,7 @@ func (t *tender) settle(ctx context.Context, n *gearNetwork, list []*find) error
 		where, who, why := hardware.Who(a.Found, near, t.at)
 		// It has answered a login that isn't the network's any more, or not like this. Another one can show more. But if the device that it
 		// looks like has answered since as well, one of them is a copy, and it doesn't become the only one by that.
-		if k := byID[who]; !n.answersNow(u.triedAt) && (k == nil || k.Read.Before(a.Read)) {
+		if k := byID[who]; u.may && !n.answersNow(u.triedAt) && (k == nil || k.Read.Before(a.Read)) {
 			if err := t.askAgain(ctx, n, u.triedAt, "login", "somebody has changed the login, or who may use it, so it can be asked again"); err != nil {
 				return err
 			}
@@ -711,7 +725,7 @@ func (t *tender) settle(ctx context.Context, n *gearNetwork, list []*find) error
 		}
 		// What somebody has set by hand doesn't move by itself, however clear that is. See place.
 		clear := where == hardware.New || where == hardware.AlsoAt || where == hardware.Moved && byID[who].byNetwork
-		if judged := strings.TrimSpace(where.String() + " " + who); clear && !slices.Contains(u.inVain, judged) {
+		if judged := strings.TrimSpace(where.String() + " " + who); clear && u.may && !slices.Contains(u.inVain, judged) {
 			if err := t.askAgain(ctx, n, u.triedAt, judged, "it wasn't clear which device it is, and it may be now, so it can be asked again"); err != nil {
 				return err
 			}
@@ -1104,7 +1118,7 @@ func (t *tender) takeOver(ctx context.Context, a answeredTry, k *knownGear) erro
 	if err := t.move(ctx, a, k); err != nil {
 		return err
 	}
-	return t.exec(ctx, "handing a device over to its network", `UPDATE infrastructure_devices SET by_network = true, hand_over_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID)
+	return t.exec(ctx, "handing a device over to its network", `UPDATE infrastructure_devices SET by_network = true, was_by_hand = true, hand_over_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID)
 }
 
 // excludedAmong returns an address of something that has answered that somebody has excluded, if nobody who knew that has
@@ -1250,8 +1264,8 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 	}
 	if err := t.exec(ctx, "noting how a device is read", `UPDATE infrastructure_snmp SET port = $3, credentials = $4, login_copy = $4, login_id = $5, version = $6, username = $7, auth_protocol = $8, priv_protocol = $9,
 		login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL, -- this one has just worked
-		engine_id = $10, contest_held_at = NULL, approved_macs = '{}'
-		WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID, mayuse.Port, sealed, a.login, x.version, x.username, x.auth, x.priv, a.engine); err != nil {
+		engine_id = $10, contest_held_at = NULL, approved_macs = CASE WHEN $11 THEN approved_macs ELSE '{}' END
+		WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID, mayuse.Port, sealed, a.login, x.version, x.username, x.auth, x.priv, a.engine, k.At == a.At && k.Space == a.Space); err != nil {
 		return err
 	}
 	if err := t.made(ctx, k.ID, a); err != nil {
@@ -1292,6 +1306,10 @@ func (t *tender) pause(ctx context.Context) error {
 			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id
 		-- What's to be handed over has another login that works, so that it turns this one down says nothing about new gear.
 		WHERE r.org_id = $1 AND r.state = 'refused' AND r.hand_over IS NULL AND r.ended_at > $2 AND r.ended_at > coalesce(p.until, 'epoch') AND coalesce(p.until, 'epoch') <= $3
+			-- The same goes for one that was read elsewhere, and whose login is being changed.
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices c JOIN infrastructure_snmp cs USING (org_id, infrastructure_device_id)
+				LEFT JOIN bindings cb ON cb.org_id = c.org_id AND cb.device_id = c.device_id AND cb.closed_at IS NULL AND cb.address_space_id = r.address_space_id AND cb.ip = r.ip
+				WHERE c.org_id = $1 AND cs.login_change_id IS NOT NULL AND cs.login_id = r.login_id AND (c.infrastructure_device_id = r.trace_of OR cs.engine_id = r.engine_id OR cb.ip IS NOT NULL))
 			-- Whoever has turned these credentials down before says nothing new.
 			AND NOT EXISTS (SELECT 1 FROM gear_tries e WHERE e.org_id = $1 AND e.management_network_id = r.management_network_id AND e.login_id = r.login_id AND e.login_entered_at = r.login_entered_at
 				AND e.state = 'refused' AND e.made_at < r.made_at AND (e.ip = r.ip OR e.mac = r.mac))
@@ -1322,8 +1340,8 @@ func (t *tender) pause(ctx context.Context) error {
 		}
 		t.ask(gearQuestion{cause: causePaused, network: m.Network, about: m.Login + " " + t.at.Format(time.RFC3339),
 			addresses: m.Addresses,
-			why:       fmt.Sprintf("%d devices have refused the login %s within an hour, so it isn't tried on anything new for now", m.By, m.Name),
-			help:      "check the user name and the passphrases, and have it tried again"})
+			why:       fmt.Sprintf("%d devices have refused the login %s within an hour, so nothing new gets it for now", m.By, m.Name),
+			help:      "check the user name and the passphrases"})
 	}
 	return nil
 }
@@ -1335,7 +1353,7 @@ func (t *tender) start(ctx context.Context) error {
 		return err
 	}
 	for _, m := range networks {
-		if m.GetReadsByItselfSince() == nil {
+		if m.GetLeftAloneAt() != nil || m.GetReadsByItselfSince() == nil {
 			continue // nobody has pressed yet, or a login can go somewhere that nobody has seen
 		}
 		if worked, err := t.worked(ctx, "starting tries in a network", m.GetManagementNetworkId(), func(ctx context.Context) error { _, err := t.startIn(ctx, m); return err }); err != nil {
@@ -1349,6 +1367,9 @@ func (t *tender) start(ctx context.Context) error {
 
 // startIn begins them in one network, and returns the list as it was before.
 func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (started int, err error) {
+	if m.GetLeftAloneAt() != nil {
+		return 0, errNetworkChanged
+	}
 	n, err := t.loadGearNetwork(ctx, t.tx, t.org, m, t.round)
 	if err != nil {
 		return 0, err
@@ -1358,6 +1379,15 @@ func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (start
 		return 0, err
 	}
 	id := m.GetManagementNetworkId()
+	if list, err = t.withoutVisitors(ctx, n, list); err != nil {
+		return 0, err
+	}
+	// In the hour after a restore, a press is only about what it's about. The rounds leave everything else out by themselves then.
+	if after, err := t.restoredLately(ctx); err != nil {
+		return 0, err
+	} else if after {
+		list = slices.DeleteFunc(list, func(f *find) bool { return !f.pressed })
+	}
 	// Nothing that's asked again because of this is asked in this round, so the list still holds.
 	if err := t.alone(ctx, "looking again at what wasn't clear", id, func(ctx context.Context) error { return t.settle(ctx, n, list) }); err != nil {
 		return 0, err
@@ -1378,7 +1408,7 @@ func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (start
 		return cmp.Compare(rank(a), rank(b))
 	})
 	for _, f := range list {
-		if f.login == "" || n.running.all >= triesAtOnce || n.running.in[id] >= triesInNetwork {
+		if f.login == "" || !n.allows(f.target.eye, f.login) || n.running.all >= triesAtOnce || n.running.in[id] >= triesInNetwork {
 			continue
 		}
 		// Of two with one engine ID, one waits: they can be one device, or a copy of its configuration.

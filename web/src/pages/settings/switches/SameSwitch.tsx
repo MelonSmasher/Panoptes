@@ -165,7 +165,7 @@ export function SameSwitch() {
                   return { said: <><Untrusted text={one.settings.name} name /> and <Untrusted text={other.settings.name} name /> are <Link to={`/device/${encodeURIComponent(device)}`}>one device</Link> now, with both histories.</>, undo: decision, joined: device, stopped: stops(one, other)?.settings.name };
                 })
               }
-              no={() => void decide(async () => ({ said: "They're two devices. Panoptes won't ask about these two again.", undo: await api.keepSwitchesApart(one.deviceId, other.deviceId) }))}
+              no={() => void decide(async () => ({ said: "They stay two devices.", undo: await api.keepSwitchesApart(one.deviceId, other.deviceId) }))}
             />
           )}
           {trouble}

@@ -256,7 +256,7 @@ test("without data, it says how to get some", async () => {
 });
 
 test("a device without any says what that means, and an old copy says that it is one", async () => {
-  const old: VulnerabilityData = { sources: [{ name: "nvd", asOf: new Date(Date.now() - 9 * 86_400_000), problem: "no route", unread: 1200 }], exploitedWithoutSoftware: 0, attributions: ["Thanks."] };
+  const old: VulnerabilityData = { sources: [{ name: "nvd", asOf: new Date(Date.now() - 9 * 86_400_000), old: true, problem: "no route", unread: 1200 }], exploitedWithoutSoftware: 0, attributions: ["Thanks."] };
   renderSearch(at, { ...showing([]), vulnerabilityData: async () => old });
   await screen.findByText(/None of its services gives a version that's known to be vulnerable\./);
   expect(screen.getByText(/^Known vulnerabilities, from the NVD/).textContent).toBe("Known vulnerabilities, from the NVD: this is from 9 days ago. The last update failed: no route");

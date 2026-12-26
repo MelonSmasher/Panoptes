@@ -4,6 +4,7 @@ package api
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -380,6 +381,27 @@ func TestIntegrationVulnerabilitiesByName(t *testing.T) {
 		t.Errorf("the other device has %v", other)
 	}
 	refused(t, "a device that isn't there", api.ListVulnerabilitiesByName, &apiv1.ListVulnerabilitiesByNameRequest{DeviceId: "nobody"}, connect.CodeNotFound, "")
+}
+
+// Pages go by whether the source has something newer, as the doctor does, and not by the date of the data alone.
+func TestIntegrationWhetherTheDataIsOld(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	for source, of := range map[string]struct{ data, tried time.Duration }{
+		"kev": {4 * 24 * time.Hour, time.Hour}, "epss": {4 * 24 * time.Hour, 48 * time.Hour}, "nvd": {31 * 24 * time.Hour, time.Hour},
+	} {
+		if _, err := public.Exec(t.Context(), `UPDATE vuln_sources SET as_of = $2, applied_at = $3, tried_at = $4, error = '' WHERE source = $1`,
+			source, noon.Add(-of.data), noon.Add(-of.tried-time.Second), noon.Add(-of.tried)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string][2]bool{}
+	for _, s := range call(t, f.as("acme-member").vulnerabilities().GetVulnerabilityOverview, &apiv1.GetVulnerabilityOverviewRequest{}).GetSources() {
+		got[s.GetName()] = [2]bool{s.GetOld(), s.GetQuiet()}
+	}
+	if want := (map[string][2]bool{"kev": {}, "epss": {true, false}, "nvd": {false, true}}); !maps.Equal(got, want) {
+		t.Errorf("old and quiet are %v, want %v", got, want)
+	}
 }
 
 func TestIntegrationSuppressing(t *testing.T) {

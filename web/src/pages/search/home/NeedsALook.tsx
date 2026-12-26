@@ -7,6 +7,7 @@ import { useUnheard } from "../../../shell/Unheard";
 import { Untrusted } from "../../../text/Untrusted";
 import { useMonitorApi } from "../../monitor/data/source";
 import type { Event } from "../../monitor/data/types";
+import { ofProvider } from "../../settings/data/signIn";
 import { partQuery, useSettingsApi } from "../../settings/data/source";
 import { useSearchApi } from "../data/context";
 import { countQuery, deviceQuery, occupancyQuery, vulnerabilitiesQuery, vulnerabilityDataQuery } from "../data/queries";
@@ -37,6 +38,7 @@ export default function NeedsALook() {
   const arrivals = useQuery(log("new", (signal) => monitor.events({ types: ["device.new"], from, hideBaseline: true, atOnce: mostNewAsked }, undefined, signal)));
   const since = useQuery(log("kev", (signal) => monitor.events({ types: ["vuln.kev"], from, hideBaseline: true, atOnce: 1 }, undefined, signal)));
   const dhcp = useQuery({ ...partQuery(settings, "dhcp"), enabled: edits, refetchInterval: 60_000 });
+  const signIn = useQuery({ ...partQuery(settings, "signIn"), enabled: role === "admin" });
   const arrived = useQuery({ ...countQuery(search, { query: newThisWeek, facets: [] }), enabled: !searchOff });
   const occupancy = useQuery({ ...occupancyQuery(search), refetchInterval: 60_000 });
   const unheard = useUnheard();
@@ -59,6 +61,7 @@ export default function NeedsALook() {
     ["what the log says", [urgent, arrivals, since, ...devices]],
     ["who hands out addresses", edits ? [dhcp] : []],
     ["who is watching your ranges", [occupancy]],
+    ["how people sign in", role === "admin" ? [signIn] : []],
     ["whether alerts arrive", unheard.fetchStatus === "idle" && unheard.isPending ? [] : [unheard]],
   ];
   const waiting = asked.some(([, answers]) => answers.some((a) => a.isPending));
@@ -73,6 +76,7 @@ export default function NeedsALook() {
     offline: occupancy.data?.offline ?? [],
     dhcp: edits ? (dhcp.data ?? []) : undefined,
     unheard: unheard.data,
+    secrets: (signIn.data?.directories ?? []).filter(ofProvider).filter((p) => p.on).map(({ id, settings: { name, secretEnds: ends } }) => ({ id, name, ends })),
   });
   const shown = all ? items : items.slice(0, mostItems);
   // As many as turned up, whether anybody has said something about them or not.

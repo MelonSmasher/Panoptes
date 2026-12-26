@@ -580,7 +580,7 @@ func TestIntegrationListIsNotEmptyWithV2COnly(t *testing.T) {
 	if weak != 128 || len(list.GetGear()) != 129 {
 		t.Errorf("%d are listed, %d of them because they're there, want 129 and 128", len(list.GetGear()), weak)
 	}
-	if list.GetCanRead() || !strings.Contains(list.GetCannotRead(), "read once somebody has chosen it") {
+	if list.GetCanRead() || !strings.Contains(list.GetCannotRead(), "and it's read over SNMPv2c") {
 		t.Errorf("about reading by itself, it says %q", list.GetCannotRead())
 	}
 	if !strings.Contains(list.GetSeesLittle(), "no eye scans this network") {

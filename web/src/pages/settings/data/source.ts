@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { GearList, ManagementNetwork } from "./types";
+import type { GearInShort, GearList, ManagementNetwork } from "./types";
 import { defineSource } from "../../../api/source";
 import { sampled, sampleIsByHand, sampleIsFull, sampleIsNew, sampleTriesEveryPort } from "../../../auth/sample";
 import type { VisitorCheck, VisitorNetwork } from "./types";
@@ -11,7 +11,7 @@ import type { SignInSettings } from "./signIn";
 import type { TagRule, TagRuleSettings } from "./tagRules";
 
 const [useSettingsApi, Source] = defineSource<SettingsApi>((transport) =>
-  import.meta.env.VITE_SAMPLE === "true" ? sampled(createSampleSettings({ empty: sampleIsNew(), full: sampleIsFull(), byHand: sampleIsByHand(), everyPort: sampleTriesEveryPort() })) : serverApi(transport),
+  import.meta.env.VITE_SAMPLE === "true" ? sampled(createSampleSettings({ empty: sampleIsNew(), full: sampleIsFull(), byHand: sampleIsByHand(), findsEach: 1500, everyPort: sampleTriesEveryPort() })) : serverApi(transport),
 );
 
 export { useSettingsApi };
@@ -50,6 +50,7 @@ interface Parts {
 export const partQuery = <P extends keyof Parts>(api: SettingsApi, part: P) =>
   queryOptions<Parts[P]>({
     queryKey: ["settings", part],
+    refetchInterval: part === "managementNetworks" ? eyesRefresh : false,
     queryFn: ({ signal }) => api[part](signal) as Promise<Parts[P]>,
   });
 
@@ -76,13 +77,16 @@ export const gearQuery = (api: SettingsApi, id: string) =>
   queryOptions<GearList>({
     queryKey: ["settings", "gear", id],
     queryFn: ({ signal }) => api.gear(id, signal),
-    // Somebody who has just pressed wants to see how it goes, and somebody who's about to waits for the first ones.
-    // With SNMPv2c only, that's until somebody has left something out, because nothing goes on by itself there.
-    refetchInterval: ({ state: { data } }) => {
-      if (!data) return 60_000;
-      const soon = data.canRead ? !data.goesOn.since || data.all.some((g) => g.state === "trying") : data.all.some((g) => g.v2c) && !data.all.some((g) => g.state === "left");
-      return soon ? eyesRefresh : 60_000;
-    },
+    // Somebody who has just added a network wants to see what's found.
+    refetchInterval: ({ state: { data } }) => (data?.canRead && (data.all.some((g) => g.state === "trying") || Date.now() - (data.goesOn.since?.getTime() ?? 0) < 15 * 60_000) ? eyesRefresh : 60_000),
+  });
+
+/** All networks at a glance. It's asked for more often while something is going on. */
+export const allGearQuery = (api: SettingsApi) =>
+  queryOptions<Record<string, GearInShort>>({
+    queryKey: ["settings", "all-gear"],
+    queryFn: ({ signal }) => api.allGear(signal),
+    refetchInterval: ({ state: { data } }) => (Object.values(data ?? {}).some(({ all }) => all.some((g) => g.state === "trying" || g.scheduled)) ? eyesRefresh : 60_000),
   });
 
 /** How one printer, battery backup or storage box is read. */

@@ -38,13 +38,19 @@ export const kinds: Record<KindOfSwitch, About> = {
     onePassword: true,
     turnOn: [
       "In UniFi Network, open Settings, CyberSecure, Traffic Logging. In older versions, it's in Settings, System, Advanced.",
-      "Turn on SNMPv3 there, with a user name and a password. It's for all devices of the site, and takes a few minutes to reach them. USW Flex and Ultra don't have it.",
+      "Turn on SNMPv3 there, with a user name and a password.",
     ],
   },
   cisco: { name: "Cisco, with IOS or IOS-XE", auth: "sha1", priv: "aes128", turnOn: [`Enter this in the configuration mode, ${enter}`], commands: cisco },
   extreme: { name: "Extreme, with EXOS", auth: "sha1", priv: "aes128", turnOn: [`Enter this there, ${enter}`], commands: extreme },
   other: { name: "Something else", auth: "sha256", priv: "aes128", turnOn: ["Turn on SNMPv3 there, with a user that can only read. Turn on LLDP too, so that Panoptes knows which ports lead to other switches."] },
 };
+
+/** What most of those are that say so. */
+export function guessMany(all: SwitchSuggestion[]): KindOfSwitch | undefined {
+  const groups = [...Map.groupBy(all.flatMap((one) => guess(one) ?? []), (kind) => kind)];
+  return groups.sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+}
 
 /** What a suggestion says about itself, if that's clear. It's only filled in, and people can change it. */
 export function guess(suggestion?: SwitchSuggestion): KindOfSwitch | undefined {

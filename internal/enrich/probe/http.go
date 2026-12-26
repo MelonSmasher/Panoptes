@@ -125,6 +125,8 @@ func readHead(r *bufio.Reader) ([]byte, error) {
 type site struct {
 	scheme string
 	to     netip.AddrPort
+	// as is the name that it's asked by first, or empty for its address.
+	as string
 	// open connects to it. The name is what the last redirect called it, or empty.
 	open func(ctx context.Context, name string) (net.Conn, error)
 }
@@ -187,8 +189,8 @@ func name(u *url.URL) string {
 
 // browse gets the page at "/" and follows it to where it leads on the same port.
 func (s *site) browse(ctx context.Context, conn net.Conn) (*enrichv1.Service, error) {
-	at := &url.URL{Scheme: s.scheme, Host: s.hostFor(""), Path: "/"}
-	first, err := fetch(conn, s.hostFor(""), "/", maxBody)
+	at := &url.URL{Scheme: s.scheme, Host: s.hostFor(s.as), Path: "/"}
+	first, err := fetch(conn, s.hostFor(s.as), "/", maxBody)
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +221,10 @@ func (s *site) browse(ctx context.Context, conn net.Conn) (*enrichv1.Service, er
 	html := s.describe(out, last)
 	if first != last && out.GetProduct() == "" {
 		identify(out, first.header.Get("Server"), webServers)
+	}
+	if s.as != "" && (last.status == http.StatusNotFound || last.status == http.StatusMisdirectedRequest) {
+		belongsTo(out, last, html, missed) // there's hardly a site by this name, so its icon isn't worth a connection
+		return out, nil
 	}
 	icon, failed := s.favicon(ctx, at, last)
 	if icon != nil {
@@ -441,7 +447,7 @@ func askHTTP(ctx context.Context, s *session) *enrichv1.Service {
 	if err != nil {
 		return nil
 	}
-	web := &site{scheme: "http", to: s.to, open: func(ctx context.Context, name string) (net.Conn, error) { return s.named(ctx, name) }}
+	web := &site{scheme: "http", to: s.to, as: s.as, open: func(ctx context.Context, name string) (net.Conn, error) { return s.named(ctx, name) }}
 	service, err := web.browse(ctx, conn)
 	if other, ok := errors.AsType[*errNotHTTP](err); ok {
 		if len(other.said) > 1 && other.said[0] == recordAlert && other.said[1] == 3 {
@@ -484,9 +490,9 @@ func (s *session) notHTTP(ctx context.Context, said []byte) *enrichv1.Service {
 }
 
 // named connects to the port, by a name that a redirect gave. It has to lead to the very same
-// place.
+// place. The name that the port is asked by isn't looked up: that's from the job, and only goes to the job's address.
 func (s *session) named(ctx context.Context, name string) (net.Conn, error) {
-	if name == "" {
+	if name == "" || name == s.as {
 		return s.connect(ctx)
 	}
 	conn, err := s.dialer.DialContext(ctx, "tcp", net.JoinHostPort(name, strconv.Itoa(int(s.to.Port()))))

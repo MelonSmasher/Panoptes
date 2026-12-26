@@ -4,7 +4,8 @@ import type { Service } from "../data/types";
 import { elsewhere } from "../parts/affected";
 import { isExpiring, expiry } from "../parts/expiry";
 import { LeadsTo, NarrowsQuery, Pivot } from "../parts/Pivot";
-import { protocolName } from "../parts/protocols";
+import { protocolName, usuallyAt } from "../parts/protocols";
+import { As } from "../parts/ServiceHead";
 import { narrow } from "../query/build";
 
 /** Why a port is red, for those who can't see it. The device's flag says it in words. */
@@ -43,7 +44,8 @@ export function about(service: Service): ReactNode[] {
 }
 
 /** What a service is called: its software if that's known, or else what it speaks. */
-export function ServiceName({ service: { product, version, protocol } }: { service: Service }) {
+export function ServiceName({ service }: { service: Service }) {
+  const { product, version, protocol } = service;
   if (product) {
     return (
       <>
@@ -54,8 +56,9 @@ export function ServiceName({ service: { product, version, protocol } }: { servi
             <Pivot filter="version" value={version} />
           </>
         )}
+        <As service={service} />
       </>
     );
   }
-  return protocol ? <Pivot filter="protocol" value={protocol} label={protocolName(protocol)} /> : <span className="quiet">Unknown</span>;
+  return protocol ? <><Pivot filter="protocol" value={protocol} label={protocolName(protocol)} /><As service={service} /></> : <span className="quiet">{usuallyAt(service) ? `Usually ${usuallyAt(service)}` : "Unknown"}</span>;
 }

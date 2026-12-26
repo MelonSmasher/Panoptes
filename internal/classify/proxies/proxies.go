@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 )
 
 // Level is how sure it is that a port passes on what something else answers.
@@ -105,13 +106,21 @@ var signs = map[string]sign{
 	"traefik-dashboard":  {"traefik", Surely, true, `"Traefik" in the page title`, "Traefik's own dashboard answers here."},
 	"npm-default-site":   {"nginx-proxy-manager", Surely, true, `title "Default Site" and text "You've successfully started the Nginx Proxy Manager."`, "Nginx Proxy Manager showed its default page for an unknown name."},
 
-	// It takes two ports: see HalfOf.
+	// Its own PHP has the same error page if that's stopped, and whoever closes a site for a while can give the same answer.
+	"caddy-error": {"caddy", Probably, true, `an error 502, 503 or 504 of "Caddy" itself, without a page`, "Caddy had no answer from the server behind it."},
+
+	// Each of these takes two ports: see HalfOf.
+	NamelessCaddy: {"caddy", Probably, true, `Caddy's redirect to HTTPS on port 80, and no answer without a site's name on port 443`,
+		"Caddy answers here for sites that have names. They can be other servers' sites, or its own."},
 	TidyTraefik: {"traefik", Probably, true, `a short HTTPS redirect on port 80 and "404 page not found" on port 443`,
 		"The redirect to HTTPS and the missing page look like Traefik's. Other programs can give the same answers."},
 }
 
 // TidyTraefik is the sign of a Traefik with a certificate of its owner's and no dashboard. It's on two ports of an address.
 const TidyTraefik = "traefik-by-two-ports"
+
+// NamelessCaddy is the sign of a Caddy that nobody knows a site's name of. It's on two ports of an address, too.
+const NamelessCaddy = "caddy-by-two-ports"
 
 // Known returns the proxy that a sign is of.
 func Known(name string) Proxy {
@@ -154,7 +163,7 @@ func Signs(s *enrichv1.Service) *enrichv1.Service {
 		out.Ssl = &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: tls.GetCert().GetSubjectCn()}, Alpn: tls.GetAlpn()}
 	}
 	if h := s.GetHttp(); h != nil {
-		out.Http = &enrichv1.Http{Status: h.GetStatus(), Title: h.Title, Server: h.Server, Redirects: h.GetRedirects()}
+		out.Http = &enrichv1.Http{Status: h.GetStatus(), Title: h.Title, Server: h.Server, Redirects: h.GetRedirects(), FinalProxyHeaders: h.FinalProxyHeaders}
 		if Of(out) != Of(s) {
 			out.Http.Html = h.GetHtml()
 		}
@@ -223,11 +232,22 @@ func page(s *enrichv1.Service) string {
 		return "traefik-dashboard"
 	case h.GetTitle() == "Default Site" && strings.Contains(h.GetHtml(), "You've successfully started the Nginx Proxy Manager."):
 		return "npm-default-site"
+	case (h.GetStatus() == http.StatusBadGateway || h.GetStatus() == http.StatusServiceUnavailable || h.GetStatus() == http.StatusGatewayTimeout) &&
+		h.GetServer() == "Caddy" && strings.TrimSpace(h.GetHtml()) == "" && !lastHeaders(s).has("via"): // or it's the error of a server behind it
+		return "caddy-error"
 	case s.GetSsl().GetCert().GetSubjectCn() == traefikDefault && len(h.GetRedirects()) == 0 && h.GetStatus() == http.StatusNotFound &&
 		strings.TrimSpace(h.GetHtml()) == notFound && !headersOf(s.GetData()).has("server"):
 		return "traefik-certificate" // it has nothing for this name
 	}
 	return ""
+}
+
+// lastHeaders are those of the answer that the page is from, as far as they're kept.
+func lastHeaders(s *enrichv1.Service) headers {
+	if len(s.GetHttp().GetRedirects()) > 0 {
+		return headersOf(s.GetHttp().GetFinalProxyHeaders())
+	}
+	return headersOf(s.GetData())
 }
 
 // added lists the certificate and headers left by proxies in front of the page.
@@ -267,30 +287,62 @@ const (
 	Redirects
 	// KnowsNoName is how programs in Go answer if there's nothing for a request, over HTTPS and without a word about who they are.
 	KnowsNoName
+	// CaddyRedirects is Caddy's own redirect to HTTPS.
+	CaddyRedirects
+	// WantsName is a port that has nothing for whoever names no site, and for none of the names that anybody knows either.
+	WantsName
+
+	// Halves is how many there are, with Neither.
+	Halves
 )
 
-// HalfOf returns which half of TidyTraefik a port has.
+// Whole returns the sign that two halves make, or "" if they don't belong together.
+func Whole(a, b Half) string {
+	switch [2]Half{min(a, b), max(a, b)} {
+	case [2]Half{Redirects, KnowsNoName}:
+		return TidyTraefik
+	case [2]Half{CaddyRedirects, WantsName}:
+		return NamelessCaddy
+	}
+	return ""
+}
+
+// HalfOf returns which half of a sign on two ports a port has.
 func HalfOf(s *enrichv1.Service, ip string) Half {
-	if s.GetTransport() != enrichv1.Transport_TRANSPORT_TCP || s.GetProtocol() != "http" || (s.GetPort() != 80 && s.GetPort() != 443) || headersOf(s.GetData()).has("server") {
+	if s.GetTransport() != enrichv1.Transport_TRANSPORT_TCP {
 		return Neither
 	}
-	h := s.GetHttp()
-	switch text := strings.TrimSpace(h.GetHtml()); {
-	case s.GetPort() == 80 && s.GetSsl() == nil && (h.GetStatus() == http.StatusMovedPermanently && text == "Moved Permanently" || h.GetStatus() == http.StatusFound && text == "Found"):
-		u, err := url.Parse(h.GetLocation())
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" && u.Port() != "443" {
-			return Neither
+	h, server, text := s.GetHttp(), headersOf(s.GetData())["server"], strings.TrimSpace(s.GetHttp().GetHtml())
+	switch {
+	case s.GetPort() == 443 && contract.WantsName(s) && s.GetProtocol() == "ssl":
+		return WantsName
+	case s.GetProtocol() != "http":
+	case s.GetPort() == 80 && s.GetSsl() == nil && len(server) == 0 && (h.GetStatus() == http.StatusMovedPermanently && text == "Moved Permanently" || h.GetStatus() == http.StatusFound && text == "Found"):
+		if leadsToHTTPS(h.GetLocation(), ip) {
+			return Redirects
 		}
-		if dst, err := netip.ParseAddr(u.Hostname()); err == nil {
-			if here, err := netip.ParseAddr(ip); err != nil || dst.Unmap() != here.Unmap() {
-				return Neither
-			}
+	case s.GetPort() == 80 && s.GetSsl() == nil && slices.Equal(server, []string{"Caddy"}) && h.GetStatus() == http.StatusPermanentRedirect && text == "":
+		if leadsToHTTPS(h.GetLocation(), ip) {
+			return CaddyRedirects
 		}
-		return Redirects
-	case s.GetPort() == 443 && s.GetSsl() != nil && h.GetStatus() == http.StatusNotFound && text == notFound:
+	case s.GetPort() == 443 && s.GetSsl() != nil && len(server) == 0 && h.GetStatus() == http.StatusNotFound && text == notFound:
 		return KnowsNoName
 	}
 	return Neither
+}
+
+// leadsToHTTPS reports whether a redirect leads to port 443 of the same address, or of a name.
+func leadsToHTTPS(location, ip string) bool {
+	u, err := url.Parse(location)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" && u.Port() != "443" {
+		return false
+	}
+	dst, err := netip.ParseAddr(u.Hostname())
+	if err != nil {
+		return true
+	}
+	here, err := netip.ParseAddr(ip)
+	return err == nil && dst.Unmap() == here.Unmap()
 }
 
 // headers are those of an answer, by their names in lower case.

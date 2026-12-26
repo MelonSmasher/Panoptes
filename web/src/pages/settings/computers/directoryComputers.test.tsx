@@ -19,7 +19,7 @@ test("shows directory sources, searchable computer list with editions and states
   expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
 
   const table = await screen.findByRole("table", { name: "Computers in the directory" });
-  expect(table.textContent).toContain("WKSTN-042");
+  expect(table.textContent).toContain("WS-BIRCH");
   expect(table.textContent).toContain("Windows 11 24H2");
   expect(table.textContent).toContain("Windows Server 2025");
   expect(table.textContent).toContain("Windows 10 Enterprise LTSC");
@@ -31,36 +31,42 @@ test("shows directory sources, searchable computer list with editions and states
   expect(within(table).queryByText("Read")).toBeNull();
 
   // A name leads to its device if Panoptes knows which one that is, and is plain text otherwise.
-  expect(within(table).getByRole("link", { name: "WKSTN-042" }).getAttribute("href")).toBe("/device/dev_15");
-  expect(within(table).queryByRole("link", { name: "LAB-KIOSK-07" })).toBeNull();
+  expect(within(table).getByRole("link", { name: "WS-BIRCH" }).getAttribute("href")).toBe("/device/dev_15");
+  expect(within(table).queryByRole("link", { name: "SRV-AD-01" })).toBeNull();
+  // By its name alone, it's only probably that one, and an address in DNS isn't more than that.
+  const kiosk = within(table).getByRole("link", { name: "WS-MAPLE" }).closest("tr")!;
+  expect(kiosk.textContent).toContain("Probably this device");
+  const laptop = within(table).getByText("CONF-LAPTOP-19").closest("tr")!;
+  expect(laptop.textContent).toContain("DNS says it's at 192.0.2.77");
+  expect(within(laptop).getByRole("link").textContent).toBe("192.0.2.77");
 
   // Debounced search filters by edition/release.
   const search = within(screen.getByRole("main")).getByLabelText("Search");
   await user.type(search, "LTSC");
   await waitFor(() => {
-    expect(within(table).getByText("LAB-KIOSK-07")).toBeTruthy();
-    expect(within(table).queryByText("WKSTN-042")).toBeNull();
+    expect(within(table).getByText("WS-MAPLE")).toBeTruthy();
+    expect(within(table).queryByText("WS-BIRCH")).toBeNull();
   });
   await user.clear(search);
-  await within(table).findByText("WKSTN-042");
+  await within(table).findByText("WS-BIRCH");
 
   // Filter by system "Other".
   await user.selectOptions(screen.getByLabelText("System"), "other");
   await waitFor(() => {
     expect(within(table).getByText("APP-LINUX-03")).toBeTruthy();
-    expect(within(table).queryByText("WKSTN-042")).toBeNull();
+    expect(within(table).queryByText("WS-BIRCH")).toBeNull();
   });
   await user.selectOptions(screen.getByLabelText("System"), "all");
-  await within(table).findByText("WKSTN-042");
+  await within(table).findByText("WS-BIRCH");
 
   // Filter by state "Disabled".
   await user.selectOptions(screen.getByLabelText("State"), "disabled");
   await waitFor(() => {
     expect(within(table).getByText("RETIRED-PC-09")).toBeTruthy();
-    expect(within(table).queryByText("WKSTN-042")).toBeNull();
+    expect(within(table).queryByText("WS-BIRCH")).toBeNull();
   });
   await user.selectOptions(screen.getByLabelText("State"), "all");
-  await within(table).findByText("WKSTN-042");
+  await within(table).findByText("WS-BIRCH");
 
   // Add a new directory: Signing-in AD is already chosen with its name and login, and empty base means whole domain.
   // Save tests immediately and turns it on right away (no Test or Turn on step needed).
@@ -172,6 +178,7 @@ test("editing a source whose reused Signing-in directory was removed shows stand
         turnOnSource: vi.fn(),
         turnOffSource: vi.fn(),
         readNow: vi.fn(),
+        ofDevice: async () => null,
         listComputers: async () => ({ computers: [], total: 0, enabledTotal: 0, disabledTotal: 0, goneTotal: 0, windowsTotal: 0, otherTotal: 0 }),
       }}
     >
@@ -219,6 +226,7 @@ test("says what's wrong with a directory once, with what Panoptes does about it"
       value={{
         listSources: async () => ({ sources: [refused, noted, never, off, fewer], signInDirectories: [] }),
         createSource: vi.fn(), updateSource: vi.fn(), deleteSource: vi.fn(), turnOnSource: vi.fn(), turnOffSource: vi.fn(), readNow: vi.fn(),
+        ofDevice: async () => null,
         listComputers: async () => ({ computers: [], total: 0, enabledTotal: 0, disabledTotal: 0, goneTotal: 0, windowsTotal: 0, otherTotal: 0 }),
       }}
     >
@@ -255,7 +263,7 @@ test("a directory that's off under Signing in is filled in all the same", async 
     <DirectoryComputersSource.Provider
       value={{
         listSources: async () => ({ sources: [], signInDirectories: [off] }),
-        createSource, updateSource: vi.fn(), deleteSource: vi.fn(), turnOnSource: vi.fn(), turnOffSource: vi.fn(), readNow: vi.fn(), listComputers: vi.fn(),
+        createSource, updateSource: vi.fn(), deleteSource: vi.fn(), turnOnSource: vi.fn(), turnOffSource: vi.fn(), readNow: vi.fn(), ofDevice: vi.fn(), listComputers: vi.fn(),
       }}
     >
       <DirectoryComputers />
@@ -281,11 +289,11 @@ test("the filters of the list are in the page's address, and what's typed isn't"
   const open = (search = "") => renderApp([page(at, DirectoryComputers, { label: "Settings", to: at, order: 1 })], { at: at + search });
   const app = open();
   const rows = async () => within(await screen.findByRole("table", { name: "Computers in the directory" }));
-  await (await rows()).findByText("WKSTN-042");
+  await (await rows()).findByText("WS-BIRCH");
   await user.selectOptions(screen.getByLabelText("State"), "disabled");
   await user.selectOptions(screen.getByLabelText("System"), "windows");
   await user.type(screen.getByLabelText("Search"), "RETIRED");
-  await waitFor(async () => expect((await rows()).queryByText("WKSTN-042")).toBeNull());
+  await waitFor(async () => expect((await rows()).queryByText("WS-BIRCH")).toBeNull());
   expect(app.location()).toBe(`${at}?state=disabled&system=windows`);
   await user.selectOptions(screen.getByLabelText("System"), "all");
   expect(app.location()).toBe(`${at}?state=disabled`);
@@ -294,12 +302,12 @@ test("the filters of the list are in the page's address, and what's typed isn't"
   // As after a reload.
   open("?state=disabled&system=windows");
   expect(await (await rows()).findByText("RETIRED-PC-09")).toBeTruthy();
-  expect((await rows()).queryByText("WKSTN-042")).toBeNull();
+  expect((await rows()).queryByText("WS-BIRCH")).toBeNull();
   expect(["State", "System"].map((label) => screen.getByLabelText<HTMLSelectElement>(label).value)).toEqual(["disabled", "windows"]);
   cleanup();
 
   // Whatever nobody can choose counts as all of them.
   open("?state=nonsense&system=nonsense&directory=nonsense");
-  expect(await (await rows()).findByText("WKSTN-042")).toBeTruthy();
+  expect(await (await rows()).findByText("WS-BIRCH")).toBeTruthy();
   expect(screen.getByLabelText<HTMLSelectElement>("State").value).toBe("all");
 });

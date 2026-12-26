@@ -531,8 +531,15 @@ func (s *switches) fillGaps(ctx context.Context, p *polled, r *run) error {
 			return rules.Unread(e) && slices.ContainsFunc(tables, func(t string) bool { return strings.Contains(e.GetSubject(), t) })
 		})
 	}
-	// Cisco's list of VLANs is essential, so it's only the others where one can be missing.
 	noMLAG, noList, noPorts := unread("Mlag"), unread("dot1qVlan", "ieee8021QBridgeVlan", "extremeVlanIf"), unread("Vlan", "vlan", "vmMembership")
+	// Cisco's list of VLANs is essential on IOS. On a Nexus, it can be missing. A switch always has a VLAN, so if it says that
+	// there's no list, or shows an empty one, that isn't true.
+	says := func(table string) bool {
+		return slices.ContainsFunc(r.header.GetErrors(), func(e *envelopev1.SnapshotError) bool { return strings.Contains(e.GetSubject(), table) })
+	}
+	// Nor does it always say which of its ports are trunks. Then it isn't known what those carry, and what was known stays.
+	noPorts = noPorts || says("vlanTrunk")
+	noList = noList || len(now.Vlans) == 0 && says("vtpVlan")
 	gap := func(i *envelopev1.InterfaceRow) bool {
 		return i.IfAlias == nil || i.SpeedBps == nil || i.Mtu == nil || i.AdminStatus == nil || i.OperStatus == nil
 	}

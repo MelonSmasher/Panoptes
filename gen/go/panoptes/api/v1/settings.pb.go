@@ -5951,10 +5951,14 @@ type ForecastDeletionResponse struct {
 	Deleted uint64 `protobuf:"varint,11,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	// The most that one run deletes. There's one each hour.
 	MostAtOnce uint32 `protobuf:"varint,12,opt,name=most_at_once,json=mostAtOnce,proto3" json:"most_at_once,omitempty"`
-	// The eyes that aren't heard. As long as one isn't, no days count at its site.
+	// The eyes that aren't heard, with each site that they look at. As long as one isn't, nothing goes there.
 	Paused []*ForecastDeletionResponse_Paused `protobuf:"bytes,13,rep,name=paused,proto3" json:"paused,omitempty"`
 	// Set if there's doubt about the date that the database has.
-	Clock         *ForecastDeletionResponse_DoubtedClock `protobuf:"bytes,14,opt,name=clock,proto3" json:"clock,omitempty"`
+	Clock *ForecastDeletionResponse_DoubtedClock `protobuf:"bytes,14,opt,name=clock,proto3" json:"clock,omitempty"`
+	// There are so many devices that looking at all of them took too long. So first_at or some of the forecasts are missing.
+	Incomplete bool `protobuf:"varint,15,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
+	// How many are old enough, and stay because nobody is looking at their network now.
+	Waiting       uint64 `protobuf:"varint,16,opt,name=waiting,proto3" json:"waiting,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6085,6 +6089,20 @@ func (x *ForecastDeletionResponse) GetClock() *ForecastDeletionResponse_DoubtedC
 		return x.Clock
 	}
 	return nil
+}
+
+func (x *ForecastDeletionResponse) GetIncomplete() bool {
+	if x != nil {
+		return x.Incomplete
+	}
+	return false
+}
+
+func (x *ForecastDeletionResponse) GetWaiting() uint64 {
+	if x != nil {
+		return x.Waiting
+	}
+	return 0
 }
 
 type Range_Sweep struct {
@@ -7238,7 +7256,7 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\x13ConfirmClockRequest\x12\x10\n" +
 	"\x03day\x18\x01 \x01(\tR\x03day\"\x16\n" +
 	"\x14ConfirmClockResponse\"\x19\n" +
-	"\x17ForecastDeletionRequest\"\xbe\b\n" +
+	"\x17ForecastDeletionRequest\"\xf8\b\n" +
 	"\x18ForecastDeletionResponse\x12\x15\n" +
 	"\x06by_age\x18\x01 \x01(\bR\x05byAge\x12\x17\n" +
 	"\aby_hand\x18\x02 \x01(\bR\x06byHand\x12\x1b\n" +
@@ -7256,7 +7274,11 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\fmost_at_once\x18\f \x01(\rR\n" +
 	"mostAtOnce\x12H\n" +
 	"\x06paused\x18\r \x03(\v20.panoptes.api.v1.ForecastDeletionResponse.PausedR\x06paused\x12L\n" +
-	"\x05clock\x18\x0e \x01(\v26.panoptes.api.v1.ForecastDeletionResponse.DoubtedClockR\x05clock\x1a\x90\x01\n" +
+	"\x05clock\x18\x0e \x01(\v26.panoptes.api.v1.ForecastDeletionResponse.DoubtedClockR\x05clock\x12\x1e\n" +
+	"\n" +
+	"incomplete\x18\x0f \x01(\bR\n" +
+	"incomplete\x12\x18\n" +
+	"\awaiting\x18\x10 \x01(\x04R\awaiting\x1a\x90\x01\n" +
 	"\x06Paused\x12*\n" +
 	"\x04site\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12(\n" +
 	"\x03eye\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x03eye\x120\n" +

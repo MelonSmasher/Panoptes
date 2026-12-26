@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,6 +35,8 @@ func gitAt(t *testing.T, now time.Time, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+const oldSchema, newSchema = "20261222000000", "20261223000000"
+
 func newCheckout(t *testing.T) checkout { return newCheckoutWith(t, "") }
 
 // newCheckoutWith is one whose newer version has this in data-format. The old one has none.
@@ -53,9 +56,16 @@ func newCheckoutFrom(t *testing.T, format, upgrade string) checkout {
 			t.Fatal(err)
 		}
 	}
+	migrations := filepath.Join(origin, "internal/db/migrations")
+	if err := os.MkdirAll(migrations, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	commit := func(content string) string {
-		if err := os.WriteFile(filepath.Join(compose, "version"), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
+		// What the database looks like: the old version is as far as testdata/docker says it is, and the new one a step further.
+		for _, path := range []string{filepath.Join(compose, "version"), filepath.Join(migrations, map[string]string{"old": oldSchema, "new": newSchema}[content]+"_things.sql")} {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 		git(t, origin, "add", ".")
 		git(t, origin, "commit", "--quiet", "--message", content)
@@ -366,6 +376,117 @@ func TestUpgradeWaitsForTheImages(t *testing.T) {
 				t.Errorf("it has begun all the same:\n%s", log)
 			}
 		})
+	}
+}
+
+// A new installation goes to the newest version that has images, too. Docker would get older ones than its source, and say nothing.
+func TestANewInstallationWaitsForNoImages(t *testing.T) {
+	t.Parallel()
+	setup := []string{"--address", "192.0.2.10"}
+	for name, tt := range map[string]struct {
+		there  func(checkout) string
+		before func(*testing.T, checkout)
+		args   []string
+		stays  bool
+		own    bool // it's a version that nobody else can have
+	}{
+		"the newest has none": {there: func(c checkout) string { return c.old }},
+		"with other options":  {there: func(c checkout) string { return c.old }, args: []string{"--no-search", "--name", "panoptes.example"}},
+		"the newest has them": {there: func(c checkout) string { return c.old[:12] + "\n" + c.new }, stays: true},
+		"none ever does":      {there: func(checkout) string { return "" }, stays: true},
+		"the registry hangs": {there: func(c checkout) string { return c.old }, stays: true, before: func(t *testing.T, c checkout) {
+			t.Helper()
+			c.write(t, "hangs", "")
+		}},
+		"somebody has changed it": {there: func(c checkout) string { return c.old }, stays: true, before: func(t *testing.T, c checkout) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(c.top, "deploy/compose/version"), []byte("mine"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"it's somebody's own source": {there: func(c checkout) string { return c.old }, stays: true, own: true, before: func(t *testing.T, c checkout) {
+			t.Helper()
+			git(t, c.top, "commit", "--quiet", "--allow-empty", "--message", "mine")
+		}},
+		"there's an installation": {there: func(c checkout) string { return c.old }, stays: true, before: func(t *testing.T, c checkout) {
+			t.Helper()
+			mustSetup(t, c.dir, setup...)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCheckout(t)
+			git(t, git(t, c.top, "remote", "get-url", "origin"), "tag", "--delete", "v1.4.0") // it's by its commit then
+			git(t, c.top, "pull", "--quiet")
+			c.dir = filepath.Join(t.TempDir(), "new")
+			if tt.before != nil {
+				tt.before(t, c)
+			}
+			head := git(t, c.top, "rev-parse", "HEAD")
+			for _, name := range []string{"down", "missing.panoptes", "missing.panoptes-worker"} { // nothing is here yet
+				c.write(t, name, "")
+			}
+			c.write(t, "registry", c.old)
+			if strings.Contains(tt.there(c), c.new) {
+				c.write(t, "registry", c.new)
+			}
+			var there strings.Builder
+			for v := range strings.Lines(tt.there(c)) {
+				there.WriteString(strings.TrimSpace(v)[:12] + "\n")
+			}
+			c.write(t, "there", there.String())
+			_, said, err := c.run(t, filepath.Join(c.top, "deploy/compose/setup.sh"), append(setup, tt.args...)...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, said)
+			}
+			if !tt.stays {
+				head = c.old
+			}
+			c.at(t, head)
+			// It isn't asked about any other version if it doesn't answer.
+			if asked := strings.Count(read(t, c.fake, "log"), "manifest inspect "); c.has(t, "hangs") && asked != 1 {
+				t.Errorf("a registry that hangs is asked %d times", asked)
+			}
+			// Docker would run whatever has the right names. So the images of that very source have them, or it says so.
+			for _, image := range []string{"panoptes", "panoptes-worker"} {
+				tag := "\ntag registry.example.com/" + image + ":sha-" + head[:12] + " registry.example.com/" + image + ":dev\n"
+				if got, want := strings.Contains(read(t, c.fake, "log"), tag), strings.Contains(there.String(), head[:12]) && !c.has(t, "hangs"); got != want {
+					t.Errorf("it has %s of its own version: %v, want %v\n%s", image, got, want, said)
+				}
+			}
+			if says, want := strings.Contains(said, "couldn't get the images of this version, "+head[:7]), !strings.Contains(there.String(), head[:12]) && !tt.own; says != want {
+				t.Errorf("it says that there are none: %v, want %v\n%s", says, want, said)
+			}
+			if says := strings.Contains(said, "so this takes the one before"); says == tt.stays {
+				t.Errorf("it says so: %v, want %v\n%s", says, !tt.stays, said)
+			}
+			env := read(t, c.dir, ".env")
+			if want := !slices.Contains(tt.args, "--no-search"); strings.Contains(env, "'search'") != want || !strings.Contains(env, "PANOPTES_MGMT_ADDR='192.0.2.10'") {
+				t.Errorf("the settings aren't what was asked for:\n%s", env)
+			}
+		})
+	}
+}
+
+// A worker that's turned on later is of the same version as the rest, whatever else has its name here.
+func TestAWorkerIsOfTheSameVersion(t *testing.T) {
+	t.Parallel()
+	c := newCheckout(t)
+	c.write(t, "made-from", c.old)
+	c.write(t, "made-from.panoptes-worker", "an older version")
+	c.write(t, "registry", c.old)
+	c.write(t, "there", c.old[:12]+"\n")
+	tag := "\ntag registry.example.com/panoptes-worker:sha-" + c.old[:12] + " registry.example.com/panoptes-worker:dev\n"
+	for _, tt := range []struct {
+		args []string
+		want bool
+	}{{nil, false}, {[]string{"--worker"}, true}} {
+		if _, said, err := c.run(t, filepath.Join(c.top, "deploy/compose/setup.sh"), tt.args...); err != nil {
+			t.Fatalf("%v\n%s", err, said)
+		}
+		if got := strings.Contains(read(t, c.fake, "log"), tag); got != tt.want {
+			t.Errorf("with %q, the worker gets the image of the others: %v, want %v", tt.args, got, tt.want)
+		}
 	}
 }
 

@@ -16,7 +16,7 @@ import (
 func quieten(ev *eventsv1.Event) {
 	if outbox.AboutOneDevice(ev) {
 		ev.Baseline, ev.Visitor = true, true
-		ev.FirstScan, ev.NewData, ev.NewRules = false, false, false // there's one reason at most
+		ev.FirstScan, ev.NewData, ev.NewRules, ev.QuietBecause = false, false, false, 0 // there's one reason at most
 	}
 }
 

@@ -17,7 +17,17 @@ func readFDB(p profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	if r.place == (place{}) {
 		names = append(names, sysUpTime)
 	}
-	got := r.scalars(dot1dTpAgingTime, names...)
+	opening := func() []value { return r.scalars(dot1dTpAgingTime, names...) }
+	if r.place.vlan != 0 && r.session.inTurns(p) {
+		opening = func() []value {
+			// If it doesn't want to hear about this VLAN, each question can end up in its log.
+			tries := r.session.tries
+			r.session.once, r.session.tries = true, min(tries, 2)
+			defer func() { r.session.once, r.session.tries = false, tries }()
+			return r.scalars(dot1dTpAgingTime, names...)
+		}
+	}
+	got := opening()
 	if len(got) > 1 && !r.stillUp(got[1]) {
 		return
 	}

@@ -799,6 +799,7 @@ func TestParseADWindowsRelease(t *testing.T) {
 		{"Windows Server 2025 Standard", "10.0 (26100)", "Windows Server 2025", true},
 		{"Windows Server 2022 Datacenter", "10.0 (20348)", "Windows Server 2022", true},
 		{"Windows Server 2019 Standard", "10.0 (17763)", "Windows Server 2019", true},
+		{"Windows Server® 2008 Standard", "6.0 (6003)", "Windows Server 2008", true},
 		{"Windows 7 Professional", "6.1 (7601)", "Windows 7", true},
 		{"Windows Server 2008 R2 Standard", "6.1 (7601)", "Windows Server 2008 R2", true},
 		// Dotted and 4-part parenthesized builds parse cleanly; bogus major.minor is rejected.

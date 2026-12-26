@@ -156,6 +156,9 @@ var factsSQL = `
 		-- A press for an address is for whoever says that a MAC address that turns up there is one of its own.
 		s.pressed_address_at IS NOT NULL AND EXISTS (SELECT 1 ` + bound + ` AND ` + itsOwn("b.mac") + `) AS own_mac,
 		` + readThere + ` AS read_there,
+		` + approvedThere + ` AS approved_there,
+		` + swept("d.address_space_id", "d.address") + ` AS swept,
+		` + gone + ` AS gone,
 		-- Failover pair: every MAC in the active contest (in addresses.contests and any open binding) is in approved_macs.
 		((` + VersionInUse("s") + `) <> 'v3' AND cardinality(s.approved_macs) >= 2 AND EXISTS (
 			SELECT 1 FROM addresses n, jsonb_array_elements(n.contests) c, jsonb_array_elements_text(c -> 'macs') AS c_mac
@@ -174,6 +177,7 @@ var factsSQL = `
 			OR ` + signedThere("d.address_space_id", "d.address") + `) AS took_v3,
 		d.by_network AND EXISTS (SELECT 1 FROM infrastructure_addresses ia JOIN exclusions x ON ` + ExcludesOnly("x", "ia.address_space_id", "ia.ip") + ` WHERE ia.org_id = $1 AND ia.infrastructure_device_id = d.infrastructure_device_id AND ia.ip <> d.address
 			AND NOT EXISTS (SELECT 1 FROM gear_choices g JOIN management_networks w USING (org_id, management_network_id) WHERE g.org_id = $1 AND g.wanted = 'read' AND w.address_space_id = d.address_space_id AND g.ip = d.address AND ia.ip = ANY (g.despite))) AS excluded_other,
+		EXISTS (SELECT 1 FROM management_networks lw WHERE lw.org_id = $1 AND lw.address_space_id = d.address_space_id AND lw.cidr >>= d.address AND lw.left_alone_at IS NOT NULL) AS left_alone,
 		d.by_network AND EXISTS (SELECT 1 FROM ` + DeletedAt("d") + ` g) AS deleted,
 		d.by_network, ` + inNetwork("d.address_space_id", "d.address", "d.poller_eye_id", "CASE WHEN s.login_copy = s.credentials THEN s.login_id END") + `
 	FROM infrastructure_devices d
@@ -248,6 +252,37 @@ var readThere = `(d.displaced_at IS NULL AND EXISTS (SELECT 1 FROM infrastructur
 		AND NOT EXISTS (SELECT 1 FROM gear_choices rc JOIN management_networks rw USING (org_id, management_network_id)
 			WHERE rc.org_id = $1 AND rc.wanted = 'leave' AND (rc.mac = ANY (s.approved_macs) AND rc.chosen_at > s.address_approved_at
 				OR rw.address_space_id = d.address_space_id AND rw.cidr >>= d.address AND (rc.about = host(d.address) OR rc.mac = ANY (s.approved_macs))))))`
+
+// approvedThere is an SQL condition: eyes see an approved MAC address of the device d, with its row s of infrastructure_snmp, at its IPv4
+// address, whichever device ingest files that with. If somebody else has the MAC address elsewhere, such as at an IPv6 address, and d hasn't
+// answered since it turned up, it isn't d's for ingest. If d's login were kept back for that, it never could answer.
+//
+// It has to be the only one that was seen there since it turned up, and as with any binding, it's gone once two sweeps in a row have
+// missed it. A day is far longer than it takes until ingest has settled whose it is.
+var approvedThere = `EXISTS (SELECT 1 FROM (SELECT g.mac, min(g.seen_at) AS since, max(g.seen_at) AS last FROM sightings g WHERE g.org_id = $1 AND g.address_space_id = d.address_space_id AND g.ip = d.address
+		AND g.seen_at > now() - interval '1 day' AND g.mac = ANY (s.approved_macs) GROUP BY g.mac) t
+	WHERE NOT EXISTS (SELECT 1 FROM sightings o WHERE o.org_id = $1 AND o.address_space_id = d.address_space_id AND o.ip = d.address AND o.seen_at >= t.since AND o.mac <> t.mac)
+		AND NOT ` + missedSince("d.address_space_id", "d.address", "t.last") + `)`
+
+// gone is an SQL condition: sweeps have missed the device d since anybody else saw it at its address. Its binding can still be open: if d has
+// contradicted an eye before, its own word stands against that one for two hours. That's enough for the inventory, and not for a login.
+var gone = `EXISTS (SELECT 1 ` + bound + ` AND b.mac IS NOT NULL AND ` + missedSince("d.address_space_id", "d.address",
+	`(SELECT max((src ->> 'last')::timestamptz) FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses')`) + `)`
+
+// missedSince is an SQL condition: the eyes in the network of an IPv4 address have each swept it twice since a time. One that has never seen
+// a device there, because their ports are kept apart, doesn't make it gone for the others. Without any eye in there, nobody has missed it.
+func missedSince(space, ip, since string) string {
+	return `coalesce((SELECT bool_and((SELECT count(*) FROM arp_sweeps w WHERE w.org_id = $1 AND w.range_id = r.range_id AND w.address_space_id = r.address_space_id AND w.cidr >>= ` + ip + `
+				AND NOT (` + ip + ` <<= ANY (w.skipped)) AND w.started_at > ` + since + `) >= 2)
+			FROM ranges r WHERE r.org_id = $1 AND r.address_space_id = ` + space + ` AND r.kind = 'attached' AND r.cidr >>= ` + ip + `), false)`
+}
+
+// swept is an SQL condition: an eye that's in the network of an IPv4 address has finished a sweep there. Before that, it says nothing that
+// nobody has seen who has the address.
+func swept(space, ip string) string {
+	return `(family(` + ip + `) = 4 AND EXISTS (SELECT 1 FROM ranges r JOIN arp_sweeps w ON w.org_id = r.org_id AND w.range_id = r.range_id AND w.address_space_id = r.address_space_id
+			WHERE r.org_id = $1 AND r.address_space_id = ` + space + ` AND r.kind = 'attached' AND r.cidr >>= ` + ip + ` AND w.cidr >>= ` + ip + ` AND NOT (` + ip + ` <<= ANY (w.skipped))))`
+}
 
 // itsOwn is an SQL condition: a MAC address is of one of the ports or interfaces that the device d lists.
 func itsOwn(mac string) string {
@@ -372,14 +407,14 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 	var version, encryption, oldEncryption string
 	var old *string // the version of the one that worked last, while that's being changed
 	var approvedMACs []net.HardwareAddr
-	var pressedAddress, pressedAttached, ownMAC, named, attachedSpace, attachedPoller, byNetwork, inNetwork, silent, stillRead bool
+	var pressedAddress, pressedAttached, ownMAC, named, attachedSpace, attachedPoller, byNetwork, inNetwork, silent, stillRead, approvedSeen, isSwept, isGone bool
 	var network Network
 	var currentMAC net.HardwareAddr
 	var a Device
 	if _, err := pgx.ForEachRow(rows, slices.Concat(
 		[]any{&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent},
 		aboutAddressDest(&a.Asked),
-		[]any{&a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
+		[]any{&a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
 	), func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in
@@ -413,7 +448,7 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 		a.OtherMAC = a.Login == V2C && (attachedSpace || byNetwork) && len(approvedMACs) > 0 && len(currentMAC) > 0 && !slices.ContainsFunc(approvedMACs, func(m net.HardwareAddr) bool {
 			return bytes.Equal(m, currentMAC)
 		})
-		a.NotSeenNow = a.Login == V2C && attachedSpace && !attachedPoller && len(approvedMACs) > 0 && len(currentMAC) == 0
+		a.NotSeenNow = a.Login == V2C && isSwept && !attachedPoller && len(approvedMACs) > 0 && (len(currentMAC) == 0 || isGone) && !approvedSeen
 		// Somebody vouches for who has the address if the eye asks for the MAC address itself, or if somebody has named an approved one there lately.
 		a.AddressOver = byNetwork && silent && !a.NoApprovedMAC && (len(approvedMACs) == 0 || !attachedPoller && (!named || a.OtherMAC))
 		all = append(all, a)
@@ -585,7 +620,8 @@ var singleFactsSQL = `
 		(SELECT b.mac FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = sa.address_space_id AND b.ip = sa.ip
 			AND b.closed_at IS NULL AND NOT b.contested AND family(b.ip) = 4 AND b.mac IS NOT NULL
 			AND NOT (jsonb_array_length(b.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))
-			LIMIT 1) AS current_mac
+			LIMIT 1) AS current_mac,
+		` + swept("sa.address_space_id", "sa.ip") + ` AS swept
 	FROM single_approvals sa
 	JOIN single_snmp_logins l ON l.org_id = sa.org_id AND l.login_id = sa.login_id
 	WHERE sa.org_id = $1 AND ($2 = '' OR sa.eye_id = $2)
@@ -602,7 +638,7 @@ func SingleFacts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Sing
 	var all []SingleDevice
 	var version, encryption string
 	var toldMAC, approvedMAC, currentMAC net.HardwareAddr
-	var attachedSpace, attachedPoller bool
+	var attachedSpace, attachedPoller, isSwept bool
 	var a SingleDevice
 	if _, err := pgx.ForEachRow(rows, slices.Concat(
 		[]any{
@@ -610,7 +646,7 @@ func SingleFacts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Sing
 			&a.Withheld, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere,
 		},
 		aboutAddressDest(&a.Asked),
-		[]any{&a.Engine, &a.Told.Engine, &toldMAC, &a.Restored, &a.MAC, &approvedMAC, &attachedSpace, &attachedPoller, &currentMAC},
+		[]any{&a.Engine, &a.Told.Engine, &toldMAC, &a.Restored, &a.MAC, &approvedMAC, &attachedSpace, &attachedPoller, &currentMAC, &isSwept},
 	), func() error {
 		a.IP = a.IP.Unmap()
 		a.ByHand = true
@@ -632,7 +668,7 @@ func SingleFacts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Sing
 		a.TookV3 = len(a.Engine) > 0
 		a.NoApprovedMAC = a.Login == V2C && attachedSpace && len(approvedMAC) == 0
 		a.OtherMAC = a.Login == V2C && attachedSpace && len(approvedMAC) > 0 && len(currentMAC) > 0 && !bytes.Equal(approvedMAC, currentMAC)
-		a.NotSeenNow = a.Login == V2C && attachedSpace && !attachedPoller && len(approvedMAC) > 0 && len(currentMAC) == 0
+		a.NotSeenNow = a.Login == V2C && isSwept && !attachedPoller && len(approvedMAC) > 0 && len(currentMAC) == 0
 		all = append(all, a)
 		return nil
 	}); err != nil {

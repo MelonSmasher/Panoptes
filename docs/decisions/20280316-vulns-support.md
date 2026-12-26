@@ -21,10 +21,14 @@ migration 20280318000000 is the list. Its rules are exercised by TestIntegration
 |---|---|---|
 | Windows 11 | 21H2, 22H2, 23H2, 25H2 | Both workstation and enterprise dates must be present and past. |
 | Windows 10 | 22H2 | Require the published extended date. |
+| Windows Server | 2008 to 2025, not the annual channel | A fixed date, the end of extended support on Microsoft's own pages. Paid updates don't count. |
 | Cisco IOS XE | 17.x train | Numeric patch with optional letter. A separate firmware fact must have the same rule. |
 
 An extended date is the outside limit published for the release. It says nothing about a
-particular subscription. Windows builds shared with Server or LTSC, Ubuntu legacy support,
+particular subscription. Windows Server's dates are in windows_server_support, with the page of each, and need no
+download. Most of its builds are also a PC's. Then the date is only there if Windows says which it is, by its sysObjectID
+over SNMP, or if Active Directory has the computer: with the full name and the build that the device says itself, at the
+place where DNS leads, and enabled. Windows builds shared with LTSC, Ubuntu legacy support,
 RHEL add-ons and vendor-specific appliance versions without a direct match are left out.
 FreeBSD can identify the base of an appliance. IOS XE 16 support can vary by hardware.
 Debian and OpenWrt lack reliable release evidence here. None of these are matched.

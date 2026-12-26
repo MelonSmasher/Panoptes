@@ -4,6 +4,7 @@ package mayuse
 
 import (
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,6 +58,28 @@ func TestIntegrationFacts(t *testing.T) {
 	seen := func(ago string) string {
 		return `, b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
 			VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:02', 'd', 1, now() - interval '` + ago + `', now() - interval '` + ago + `', now() - interval '` + ago + `', '30 minutes')) SELECT 1`
+	}
+	// The other eye, which is in its network, swept that for the first time days ago.
+	const firstSweep = `INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES ('acme', 's0', 'r', 'lan', '192.0.2.0/24', now() - interval '3 days', now() - interval '3 days')`
+	// Another eye is in its network, and has last seen an approved MAC address there so long ago. Then it may have seen another one, and some
+	// sweeps since then haven't found it. There's no binding, because ingest takes that MAC address for another device's.
+	seenApart := func(ago, other string, sweeps int) string {
+		return `WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')), first AS (` + firstSweep + `),
+			w AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at)
+				SELECT 'acme', 's' || n, 'r', 'lan', '192.0.2.0/24', now() - make_interval(mins => n), now() - make_interval(mins => n) FROM generate_series(1, ` + strconv.Itoa(sweeps) + `) n),
+			g AS (INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) SELECT 'acme', 'lan', '192.0.2.1', now() - x.ago::interval, x.mac::macaddr
+				FROM (VALUES ('` + ago + `', '00:00:5e:00:53:01'), ('` + ago + `', nullif('` + other + `', '')), ('3 hours', '00:00:5e:00:53:07')) x (ago, mac) WHERE x.mac IS NOT NULL)
+			UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = '{00:00:5e:00:53:01,00:00:5e:00:53:02}' WHERE infrastructure_device_id = 'core'`
+	}
+	// It was seen there three hours ago, and two sweeps haven't found it since. Its binding is still open, because of something that was said a minute ago.
+	missed := func(said, more string) string {
+		return `WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0'))` + more + `,
+			w AS (INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at)
+				SELECT 'acme', 's' || n, 'r', 'lan', '192.0.2.0/24', now() - make_interval(hours => n), now() - make_interval(hours => n) FROM generate_series(1, 2) n),
+			b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, sources)
+				VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now() - interval '3 hours', now(), now(), '1 hour', jsonb_build_array(
+					jsonb_build_object('method', 'arp_sweep', 'reporter', 'west', 'last', now() - interval '3 hours'), jsonb_build_object('method', '` + said + `', 'reporter', 'x', 'last', now() - interval '1 minute'))))
+			UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = '{00:00:5e:00:53:01}' WHERE infrastructure_device_id = 'core'`
 	}
 	approved := strings.Replace(silent, "address_approved_at =", "approved_macs = '{00:00:5e:00:53:02}', address_approved_at =", 1)
 	for name, test := range map[string]struct {
@@ -240,9 +263,32 @@ func TestIntegrationFacts(t *testing.T) {
 			nil, is(func(a *Asked) { a.Login = V2C }),
 		},
 		"attached space, routed poller, switch offline (no current_mac)": {
-			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0'))
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')), first AS (` + firstSweep + `)
 				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
 			nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true }),
+		},
+		"attached space, routed poller, the other eye hasn't swept its network yet": {
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0'))
+				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr] WHERE infrastructure_device_id = 'core'`,
+			nil, is(func(a *Asked) { a.Login = V2C }),
+		},
+		"its approved MAC address is there, and was taken for another device's": {seenApart("1 hour", "", 1), nil, is(func(a *Asked) { a.Login = V2C })},
+		"it was there, and two sweeps have missed it since":                     {seenApart("1 hour", "", 2), nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true })},
+		"it was there two days ago":                                             {seenApart("2 days", "", 0), nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true })},
+		"it's there, and somebody else was too": {
+			seenApart("1 hour", "00:00:5e:00:53:09", 0), nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true }),
+		},
+		"it's there, and so was the other one of a pair": {
+			seenApart("1 hour", "00:00:5e:00:53:02", 0), nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true }),
+		},
+		"two sweeps have missed it, and only its own word is newer": {missed("snmp_addresses", ""), nil, is(func(a *Asked) { a.Login, a.NotSeenNow = V2C, true })},
+		"two sweeps have missed it, and a router still knows it":    {missed("snmp_neighbors", ""), nil, is(func(a *Asked) { a.Login = V2C })},
+		"it was seen hours ago, and no eye is in its network": {
+			strings.Replace(missed("snmp_addresses", ""), "'attached', '192.0.2.0/24', 'eth0'", "'attached', '198.51.100.0/24', 'eth0'", 1), nil, is(func(a *Asked) { a.Login = V2C }),
+		},
+		"two sweeps of an eye that never sees it have missed it": {
+			missed("snmp_addresses", `, r2 AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r2', 'west', 'hq', 'lan', 'attached', '192.0.2.0/25', 'eth1'))`),
+			nil, is(func(a *Asked) { a.Login = V2C }),
 		},
 		"failover pair read by attached poller with both contesting MACs approved": {
 			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
@@ -254,7 +300,7 @@ func TestIntegrationFacts(t *testing.T) {
 			nil, is(func(a *Asked) { a.Login, a.Contested, a.ApprovedPair = V2C, true, true }),
 		},
 		"failover pair read by routed poller stays withheld during two-MAC contest": {
-			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')), first AS (` + firstSweep + `),
 				b AS (INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, contested) VALUES
 					('acme', 'b1', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '30 minutes', true)),
 				a AS (INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests)
@@ -263,7 +309,7 @@ func TestIntegrationFacts(t *testing.T) {
 			nil, is(func(a *Asked) { a.Login, a.Contested, a.NotSeenNow = V2C, true, true }),
 		},
 		"failover pair read by routed poller stays NotSeenNow after two-MAC contest ends": {
-			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')),
+			`WITH r AS (INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')), first AS (` + firstSweep + `),
 				a AS (INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests)
 					VALUES ('acme', 'lan', '192.0.2.1', now(), '[{"macs":["00:00:5e:00:53:01","00:00:5e:00:53:02"]}]'))
 				UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr] WHERE infrastructure_device_id = 'core'`,
@@ -312,6 +358,29 @@ func TestIntegrationFacts(t *testing.T) {
 			}
 		}
 		_ = tx.Rollback(t.Context())
+	}
+	// Whether it's gone also says so by itself, for whoever asks just that. Nobody has missed it where no eye is.
+	exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, sources)
+		VALUES ('acme', 'b', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '1 hour', jsonb_build_array(jsonb_build_object('method', 'arp_sweep', 'last', now() - interval '3 hours')))`)
+	const sweepOf = `INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) SELECT 'acme', $1::text || n, $1::text, 'lan', '192.0.2.0/24', now() - make_interval(hours => n), now() FROM generate_series(1, 2) n`
+	exec(sweepOf, "routed")
+	exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, anchor) VALUES ('acme', 'routed', 'east', 'hq', 'lan', 'routed', '192.0.2.0/24', '192.0.2.254')`)
+	for _, step := range []struct {
+		what string
+		do   func()
+		want bool
+	}{
+		{"no eye is in its network", func() {}, false},
+		{"one is, and hasn't swept it", func() {
+			exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'near', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
+		}, false},
+		{"one is, and has missed it twice", func() { exec(sweepOf, "near") }, true},
+	} {
+		step.do()
+		var got bool
+		if err := app.QueryRow(t.Context(), `SELECT `+gone+` FROM infrastructure_devices d WHERE d.org_id = $1 AND d.infrastructure_device_id = 'core'`, "acme").Scan(&got); err != nil || got != step.want {
+			t.Errorf("%s: whether it's gone is %v, want %v: %v", step.what, got, step.want, err)
+		}
 	}
 	all, err := Facts(t.Context(), app, "acme", "")
 	if err != nil || len(all) != 2 || all[0].ID != "core" || all[1].ID != "theirs" || all[1].Eye != "west" {
@@ -392,8 +461,13 @@ func TestIntegrationSingleFactsV2CSafety(t *testing.T) {
 	} {
 		exec(sql)
 	}
-	// Routed eye east, attached eye west on same space, no open binding -> NotSeen.
+	// Routed eye east, attached eye west on same space, no open binding -> NotSeen, once west has swept its network.
 	got, err := SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil || len(got) != 1 || May(got[0].Asked) != Yes {
+		t.Fatalf("SingleFacts before the first sweep = (%+v, %v)", got, err)
+	}
+	exec(`INSERT INTO arp_sweeps (org_id, snapshot_id, range_id, address_space_id, cidr, started_at, finished_at) VALUES ('acme', 's', 'r-west', 'lan', '192.0.2.0/24', now(), now())`)
+	got, err = SingleFacts(t.Context(), app, "acme", "east")
 	if err != nil || len(got) != 1 {
 		t.Fatalf("SingleFacts = (%+v, %v)", got, err)
 	}

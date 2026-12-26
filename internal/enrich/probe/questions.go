@@ -46,8 +46,11 @@ type Questioner struct {
 	machine bool
 	until   time.Time
 	silent  int
-	said    map[string]*answered // by question
+	said    map[said]*answered
 }
+
+// said is a question, and the name that it was asked by. By another name, there can be another program.
+type said struct{ question, as string }
 
 type answered struct {
 	outcome enrichv1.AskedOutcome
@@ -61,7 +64,7 @@ func Questions(d Dialer, job *enrichv1.Job) *Questioner {
 		heard:     job.GetHeard(),
 		skip:      map[string][]uint16{},
 		requested: job.GetReason() == enrichv1.JobReason_JOB_REASON_REQUESTED,
-		said:      map[string]*answered{},
+		said:      map[said]*answered{},
 	}
 	for _, sp := range job.GetSkippedPorts() {
 		if set, err := contract.PortsIn(sp.GetPorts()); err == nil {
@@ -120,12 +123,12 @@ func (q *Questioner) candidates(services []*enrichv1.Service) (on []*enrichv1.Se
 	return on, ports
 }
 
-// byName reports whether a page was only reached by a name that a redirect gave. A question goes to the address, and
-// there, a proxy can have another site.
+// byName reports whether a page was only reached by a name that a redirect gave, and that isn't the one it's asked by. A
+// question goes to the port as it was asked, and there, a proxy can have another site.
 func byName(s *enrichv1.Service) bool {
 	return slices.ContainsFunc(s.GetHttp().GetRedirects(), func(to string) bool {
 		u, err := url.Parse(to)
-		return err != nil || u.Host != "" && name(u) != ""
+		return err != nil || u.Host != "" && name(u) != s.GetAskedAs()
 	})
 }
 
@@ -139,7 +142,7 @@ func (q *Questioner) Ask(ctx context.Context, ip netip.Addr, services []*enrichv
 		if at < 0 {
 			continue
 		}
-		a, here := q.once(ctx, one, netip.AddrPortFrom(ip, ports[at].Number), on[at].GetSsl() != nil)
+		a, here := q.once(ctx, one, netip.AddrPortFrom(ip, ports[at].Number), on[at].GetAskedAs(), on[at].GetSsl() != nil)
 		if a == nil || !here && a.outcome != enrichv1.AskedOutcome_ASKED_OUTCOME_ANSWERED && a.outcome != enrichv1.AskedOutcome_ASKED_OUTCOME_LOGIN_WANTED {
 			continue // that nothing came of it at another address says nothing about this one
 		}
@@ -152,13 +155,13 @@ func (q *Questioner) Ask(ctx context.Context, ip netip.Addr, services []*enrichv
 
 // once asks a question, or returns what has become of it at another of the device's addresses. here says which of the two.
 // It returns nil if there's no time for it.
-func (q *Questioner) once(ctx context.Context, one *about.Question, to netip.AddrPort, secure bool) (a *answered, here bool) {
+func (q *Questioner) once(ctx context.Context, one *about.Question, to netip.AddrPort, as string, secure bool) (a *answered, here bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.machine {
 		return nil, false
 	}
-	if a := q.said[one.ID]; a != nil {
+	if a := q.said[said{one.ID, as}]; a != nil {
 		return a, false
 	}
 	if q.until.IsZero() {
@@ -167,7 +170,7 @@ func (q *Questioner) once(ctx context.Context, one *about.Question, to netip.Add
 	if ctx.Err() != nil || q.silent >= maxSilent || !time.Now().Before(q.until) {
 		return nil, false
 	}
-	a = q.ask(ctx, one, to, secure)
+	a = q.ask(ctx, one, to, as, secure)
 	if a == nil {
 		if ctx.Err() == nil && time.Now().Before(q.until) {
 			q.silent++ // it was the device that didn't take the connection
@@ -180,12 +183,12 @@ func (q *Questioner) once(ctx context.Context, one *about.Question, to netip.Add
 		}
 		q.silent++
 	}
-	q.said[one.ID] = a
+	q.said[said{one.ID, as}] = a
 	return a, true
 }
 
 // ask returns nil if there was no connection. Then nothing was asked.
-func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.AddrPort, secure bool) *answered {
+func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.AddrPort, as string, secure bool) *answered {
 	// Its time only begins once there's a connection: the job's limits can keep it waiting for one, and that isn't the
 	// device's silence.
 	waiting, stop := context.WithDeadline(ctx, q.until)
@@ -196,17 +199,17 @@ func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.Addr
 	}
 	ctx, cancel := context.WithTimeout(waiting, questionWait)
 	defer cancel()
-	s := &session{Prober: &Prober{q.dialer}, to: to, conn: guarded(ctx, conn)}
+	s := &session{Prober: &Prober{q.dialer}, to: to, conn: guarded(ctx, conn), as: as}
 	defer s.hangUp()
-	web := &site{scheme: "http", to: to}
+	web := &site{scheme: "http", to: to, as: as}
 	send := func(conn net.Conn) (*page, error) {
 		switch one.Code {
 		case "ipp":
-			return post(conn, web.hostFor(""), ipp.Path, ipp.Type, ipp.Question(to, secure), about.MaxAnswer+1)
+			return post(conn, web.hostFor(as), ipp.Path, ipp.Type, ipp.Question(to, secure), about.MaxAnswer+1)
 		case "onvif":
-			return postAccept(conn, web.hostFor(""), onvif.Path, onvif.Accept, onvif.Type, onvif.Question(), about.MaxAnswer+1)
+			return postAccept(conn, web.hostFor(as), onvif.Path, onvif.Accept, onvif.Type, onvif.Question(), about.MaxAnswer+1)
 		default:
-			return fetch(conn, web.hostFor(""), one.Path, about.MaxAnswer+1)
+			return fetch(conn, web.hostFor(as), one.Path, about.MaxAnswer+1)
 		}
 	}
 	open := func() (*page, error) {
@@ -218,7 +221,7 @@ func (q *Questioner) ask(ctx context.Context, one *about.Question, to netip.Addr
 			return send(conn)
 		}
 		web.scheme = "https"
-		c := s.secure(ctx, "", "http/1.1")
+		c := s.secure(ctx, as, "http/1.1")
 		if c.err != nil {
 			return nil, c.err
 		}

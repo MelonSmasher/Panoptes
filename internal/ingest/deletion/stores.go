@@ -176,6 +176,7 @@ var Stores = append([]Store{
 	goes("signin_names_dismissed", "that somebody has looked at the computer's name that it gave", mac("mac"), "mac"),
 	goes("device_whose", "whose it is, and who mainly uses it", device("device_id"), "device_id", "computer", "policies"),
 	goes("device_whose_choices", "what people said about whose it is", device("device_id"), "device_id"),
+	goes("directory_computer_places", "which computer of a directory it probably is", "t.mac IN (SELECT mac FROM macs)", "mac"),
 	goes("signin_waiting", "network sign-ins waiting for a device", "t.mac IN (SELECT mac FROM macs)", "mac", "record"),
 	// What a device is.
 	goes("single_alerts", "what reading rules remember", device("device_id"), "device_id", "states"),
@@ -274,6 +275,7 @@ var Stores = append([]Store{
 	goes("vuln_spent", "that looking them up took long", device("device_id"), "device_id"),
 
 	// What people were told.
+	goes("deletion_held", "that it waits for a notice of its own before it's deleted for its age", device("device_id"), "device_id"),
 	goes("tag_rule_matches", "the tags that it got by itself", device("device_id"), "device_id"),
 	goes("tag_rule_exceptions", "the tags that it never gets by itself", device("device_id"), "device_id"),
 	goes("alert_rule_matches", "the alert rules that it matched", device("device_id"), "device_id"),
@@ -385,6 +387,7 @@ var Stores = append([]Store{
 	{Table: "matrix_crypto", Fate: Apart, What: "the bot's keys. Its devices are Matrix's", Columns: []string{"device_id", "value"}},
 	{Table: "matrix_devices", Fate: Apart, What: "the bot's sessions. Its devices are Matrix's", Columns: []string{"device_id"}},
 	{Table: "management_network_eyes", Fate: Apart, What: "which eyes ask in a management network, and which addresses they leave alone because of an exclusion", Columns: []string{"left_alone"}},
+	{Table: "paused_network_eyes", Fate: Apart, What: "the same for a management network that somebody has left alone", Columns: []string{"left_alone"}},
 	{Table: "ranges", Fate: Apart, What: "the networks in the settings", Columns: []string{"anchor", "resolvers"}},
 	{Table: "eye_configs", Fate: Apart, What: "settings", Columns: []string{"payload", "payload_sha256"}},
 	{Table: "eye_config_scopes", Fate: Apart, What: "settings", Columns: []string{"scope"}},
@@ -399,7 +402,7 @@ var Stores = append([]Store{
 	{Table: "sign_on_trips", Fate: Apart, What: "a secret", Columns: []string{"state_hash", "nonce_hash"}},
 	{Table: "sign_on_providers", Fate: Apart, What: "how people sign in", Columns: []string{"config", "secret"}},
 	{Table: "directory_computer_sources", Fate: Apart, What: "settings, and how reading went", Columns: []string{"config", "secret"}},
-	stays("directory_computers", "a directory's own list of its computers, by their name there. It's read again every day, and one that's gone from there stays for a year"),
+	stays("directory_computers", "a directory's own list of its computers, by their name there. It's read again every day, and one that's gone from there stays for a year", "dns_ips"),
 	{Table: "sign_on_checks", Fate: Apart, What: "what a directory said about people"},
 	{Table: "sign_on_lower_roles", Fate: Apart, What: "what a directory said about people"},
 	{Table: "sign_on_resets", Fate: Apart, What: "what a directory said about people"},
@@ -431,7 +434,7 @@ var Stores = append([]Store{
 	{Table: "stand_ins", Fate: Stays, What: ofAnAddress, Columns: []string{"ip", "answer"}},
 }, concat(
 	apart("which deletions of gear are over, mostly because somebody has chosen it again", "gear_chosen_again"),
-	apart("where gear is managed", "management_networks", "management_network_logins", "gear_pauses"),
+	apart("where gear is managed", "management_networks", "management_network_logins", "paused_network_logins", "gear_pauses"),
 	apart("the organization, its people and its settings", "organizations", "picture_settings", "sites", "address_spaces", "users", "exclusions", "exclusions_ended", "owned_networks", "mac_conventions", "visitor_networks", "common_ports", "site_common_ports",
 		"saved_searches", "alert_rules", "tag_rules", "notification_subscriptions", "notification_subscription_sites", "trend_searches", "trend_search_queries", "wifi_names", "wifi_learned", "wifi_told", "lookup_key_spaces", "sign_on_links", "sign_on_waiting"),
 	apart("eyes and workers, and how they are", "eyes", "eye_keys", "engine_lists", "eye_allowances", "eye_charges", "eye_collector_status", "eye_outages", "eye_pauses", "eye_reception", "eye_usage", "eye_watches", "dhcp_segments",
@@ -444,7 +447,7 @@ var Stores = append([]Store{
 	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts", "signin_refused_days"),
 	apart("how old devices are deleted", "device_stores", "deletion_settings", "deletion_state"),
 	apart("on which days anybody was watching", "watched_days", "network_watches"),
-	apart("how Panoptes itself is", "backups", "clock_state", "clock_gaps", "restores", "bus_attempts", "bus_guard", "bus_suspensions", "disk_alarms", "goose_db_version", "rules_since"),
+	apart("how Panoptes itself is", "backups", "clock_state", "clock_gaps", "restores", "bus_attempts", "bus_guard", "bus_suspensions", "disk_alarms", "goose_db_version", "results_clock", "rules_since"),
 )...)
 
 func concat(lists ...[]Store) (out []Store) {

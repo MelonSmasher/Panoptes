@@ -182,6 +182,10 @@ message Target {
   // network's DNS server.
   repeated PortRange own_tcp = 5;
   repeated PortRange own_udp = 6;
+  // What a web server at this address may be asked by, best first, such as "gitlab.example.com": whole names in lower case, each once.
+  // A worker looks none of them up. It only says one to a port of this address that answers nobody who doesn't name a site.
+  // How many there are is up to the server. Workers from before there was this don't know the field.
+  repeated string names = 7;
 }
 
 // Control is an address that no device answers at.

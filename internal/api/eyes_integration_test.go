@@ -221,6 +221,25 @@ func TestIntegrationEyesThatNobodyLetIn(t *testing.T) {
 	}
 }
 
+// Whoever revokes an eye hears how many logins it had. One that's kept back, or that another eye has, isn't one of them.
+func TestIntegrationHowManyLoginsAnEyeHas(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	f.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'west', 'hq', 'West', 'lan')`)
+	for i, s := range []struct{ id, eye, withheld string }{{"a", "east", ""}, {"b", "east", ""}, {"c", "east", "eye"}, {"d", "west", ""}} {
+		f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id) VALUES ('acme', $1, $1, inet '198.51.100.10' + $2::integer, 'hq', 'lan', $3)`, s.id, i, s.eye)
+		f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, withheld) VALUES ('acme', $1, 'x', 'v2c', $2)`, s.id, s.withheld)
+	}
+	f.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'none', 'hq', 'None', 'lan')`)
+	b := f.as("acme-admin")
+	for eye, want := range map[string]uint32{"east": 2, "west": 1, "none": 0} {
+		if n := b.eye(eye).GetSwitchLogins(); n != want {
+			t.Errorf("%s has %d logins, want %d", eye, n, want)
+		}
+	}
+}
+
 func TestIntegrationHeartbeatsThatDontCount(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, withKey(t))

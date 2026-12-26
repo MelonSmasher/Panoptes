@@ -8,12 +8,14 @@ import { Form } from "../../../parts/Form";
 import { Entries, Entry, Part, useDone } from "../../../parts/Section";
 import type { Fields } from "../../../parts/useSubmit";
 import { counted } from "../../../parts/words";
+import { utcDayWords } from "../../../parts/dates";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { useServices } from "../../../services";
 import { useChange, useSettingsApi } from "../data/source";
 import type { Preset, Provider, ProviderDraft, ProviderSettings, SignInSettings } from "../data/signIn";
+import { daysLeft, endsSoon } from "./ends";
 import { DeleteDraft, googleCant, GroupRoles, Groups, readGroups, RemoveDirectory, rowsOf, SecretLost, Steps, TurnOff, TurnOn, type GroupRow } from "./parts";
 
 interface Props {
@@ -100,6 +102,7 @@ function ProviderEntry({ provider, hides, onEdit }: { provider: Provider; /** Th
       <Where settings={settings} after={on ? undefined : "Turned off"} />
       <Groups groups={settings.groups} />
       {provider.secretLost && <SecretLost what="client secret" on={on} />}
+      <SecretEnds settings={settings} on={on} />
       <OtherAddress returnAddress={returnAddress} />
       <p className="entry__aside">
         {people === 0 ? "Nobody signs in through it yet. " : `${counted(people, "person signs", "people sign")} in through it. `}
@@ -121,6 +124,16 @@ function OtherAddress({ returnAddress }: { returnAddress?: string }) {
   return (
     <p className="entry__alarm">
       To sign in with it, open Panoptes at <Untrusted text={new URL(returnAddress).origin} />, where the provider sends people back to.
+    </p>
+  );
+}
+
+/** When its client secret ends, in red once somebody should enter another one. */
+function SecretEnds({ settings: { secretEnds }, on }: { settings: ProviderSettings; on: boolean }) {
+  if (!secretEnds) return null;
+  return (
+    <p className={on && endsSoon(secretEnds) ? "entry__alarm" : "entry__aside"}>
+      Its client secret {daysLeft(secretEnds) < 0 ? "ended" : "ends"} on {utcDayWords(new Date(secretEnds))}.
     </p>
   );
 }
@@ -169,6 +182,7 @@ function DraftEntry({ draft, of, open }: { draft: ProviderDraft; /** The provide
       </p>
       <Where settings={settings} />
       <Groups groups={settings.groups} />
+      <SecretEnds settings={settings} on={false} />
       {returnAddress && !of && (
         <div className="sign-in__return">
           <p>Enter this at the provider as the return address, also called redirect URI:</p>
@@ -320,11 +334,19 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
     if (more.current) more.current.open = true;
   };
   const words = presets[preset];
+  // The day is that of the secret that it has. Whoever enters another one says when that one ends.
+  const [ends, setEnds] = useState(was?.secretEnds ?? "");
+  const [another, setAnother] = useState(false);
   return (
     <Form
       action="Save the draft"
       busyAction="Saving it…"
       onCancel={close}
+      onInput={(field) => {
+        if (another || !field("secret")) return;
+        setAnother(true);
+        if (ends === was?.secretEnds) setEnds("");
+      }}
       submit={async (field) => {
         const settings = read(preset, field, groups);
         if (draft) await update(draft.id, draft.revision, settings, field("secret") || undefined);
@@ -346,20 +368,18 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
         hint={words.find}
       />
       {!draft && <p className="sign-in__limits">The return address, also called redirect URI, appears here once this draft is saved.</p>}
-      <TextField label="Name" name="name" placeholder="Example Login" autoFocus={!!draft} defaultValue={was?.name} hint="It will be on the sign-in page." maxLength={40} required />
+      <TextField label="Name" name="name" placeholder="Example Login" autoFocus={!!draft} defaultValue={was?.name} maxLength={40} required />
       {preset === "google" ? (
-        <CodeField label="Your organization's domain" name="domain" placeholder="example.com" defaultValue={was?.domain} hint="Only accounts of this Google Workspace or Cloud organization come in." required />
+        <CodeField label="Your organization's domain" name="domain" placeholder="example.com" defaultValue={was?.domain} required />
       ) : (
-        <CodeField label="Address" name="issuer" type="url" placeholder={words.issuer} defaultValue={was?.preset === "google" ? undefined : was?.issuer} hint={draft?.directory ? "Another address is another provider." : "Exactly as the provider says it itself, under issuer."} readOnly={!!draft?.directory} required />
+        <CodeField label="Address" name="issuer" type="url" placeholder={words.issuer} defaultValue={was?.preset === "google" ? undefined : was?.issuer} hint={draft?.directory ? undefined : "Exactly as the provider says it itself, under issuer."} readOnly={!!draft?.directory} required />
       )}
       <CodeField
         label="Client ID"
         name="clientId"
         defaultValue={was?.clientId}
         hint={
-          draft?.directory ? (
-            "With another one, nobody here may be recognized any more."
-          ) : fromFiles ? (
+          fromFiles && !draft?.directory ? (
             <>
               To move <Untrusted text={fromFiles.name} /> here, take the same client ID.
             </>
@@ -367,7 +387,8 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
         }
         required
       />
-      <NewSecretField label="Client secret" name="secret" hint={draft && !draft.secretLost ? "Empty keeps the one it has, unless the address, client ID or hosts change." : undefined} required={!draft || draft.secretLost} />
+      <NewSecretField label="Client secret" name="secret" hint={draft && !draft.secretLost ? "Empty keeps the one it has." : undefined} required={!draft || draft.secretLost} />
+      {preset !== "google" && <TextField label="The secret ends on" name="secretEnds" type="date" value={ends} onChange={(event) => setEnds(event.target.value)} />}
       {preset === "google" ? (
         <>
           <NotForGoogle address={draft?.returnAddress ?? fromFiles?.returnAddress ?? window.location.origin} />
@@ -383,7 +404,7 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
       <details className="more sign-in__more" ref={more} open={!!was && was.scopes.length + was.hosts.length > 0} onInvalidCapture={unfold}>
         <summary>Scopes and other hosts</summary>
         <div className="sign-in__details">
-          <LinesField label="More scopes" name="scopes" rows={2} defaultValue={was?.scopes.join("\n")} hint="One on each line, up to five." />
+          <LinesField label="More scopes" name="scopes" rows={2} defaultValue={was?.scopes.join("\n")} hint="One on each line." />
           <LinesField label="Other hosts" name="hosts" rows={2} placeholder="keys.example.com" defaultValue={was?.hosts.join("\n")} hint="For a provider that has some of its addresses elsewhere." />
         </div>
       </details>
@@ -407,5 +428,6 @@ function read(preset: Preset, field: Fields, rows: GroupRow[]): ProviderSettings
     groupsClaim: groups.length > 0 ? field("claim").trim() : "",
     domain: google ? field("domain").trim() : "",
     groups,
+    secretEnds: field("secretEnds"),
   };
 }

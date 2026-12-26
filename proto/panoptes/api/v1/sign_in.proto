@@ -212,6 +212,9 @@ message OidcSettings {
   // As in LdapSettings, with what's in that claim as the name. Nobody asks the provider in between: a role changes when somebody
   // signs in the next time, which is after 12 hours at the latest.
   repeated LdapGroup groups = 8;
+  // The last day on which the client's secret works, such as 2027-12-24, or empty if it doesn't end or nobody has said so. The
+  // provider doesn't tell. Every alert channel hears of it a month and a week before.
+  string secret_ends = 9;
 
   // Which provider it is. It decides what a missing claim means, and whether somebody can confirm there who they are.
   enum Preset {

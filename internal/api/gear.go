@@ -161,7 +161,7 @@ func (s infrastructureService) ListGear(ctx context.Context, req *connect.Reques
 		if err != nil {
 			return err
 		}
-		resp, err = s.gearList(ctx, tx, orgID, m)
+		resp, err = s.gearList(ctx, tx, orgID, m, &gearRound{})
 		return err
 	})
 	if err != nil {
@@ -170,9 +170,45 @@ func (s infrastructureService) ListGear(ctx context.Context, req *connect.Reques
 	return connect.NewResponse(resp), nil
 }
 
+// ListAllGear implements the service.
+func (s infrastructureService) ListAllGear(ctx context.Context, _ *connect.Request[apiv1.ListAllGearRequest]) (*connect.Response[apiv1.ListAllGearResponse], error) {
+	orgID, resp := caller(ctx).orgID, &apiv1.ListAllGearResponse{}
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		resp.Networks = nil
+		all, err := listManagementNetworks(ctx, tx, orgID, "")
+		if err != nil {
+			return err
+		}
+		round := &gearRound{} // what's the same for all of them is only read once
+		for _, m := range all {
+			list, err := s.gearList(ctx, tx, orgID, m, round)
+			if err != nil {
+				return err
+			}
+			is := &apiv1.ListAllGearResponse_Network{ManagementNetworkId: m.GetManagementNetworkId(), More: list.GetMore(), Paused: len(list.GetPaused()) > 0}
+			for _, g := range list.GetGear() {
+				few := &apiv1.Gear{IpAddresses: g.GetIpAddresses()[:1], Marks: g.GetMarks(), State: g.GetState(), Group: g.GetGroup(), Scheduled: g.GetScheduled(), NeedsPerson: g.GetNeedsPerson(), NextTryAt: g.GetNextTryAt()}
+				if g.GetKey() != "" {
+					few.Key = "-"
+				}
+				if g.GetRecord() != nil {
+					few.Record = &apiv1.Named{Id: g.GetRecord().GetId()}
+				}
+				is.Gear = append(is.Gear, few)
+			}
+			resp.Networks = append(resp.Networks, is)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // gearList is what ListGear answers.
-func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork) (*apiv1.ListGearResponse, error) {
-	n, err := s.loadGearNetwork(ctx, tx, orgID, m, &gearRound{})
+func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork, round *gearRound) (*apiv1.ListGearResponse, error) {
+	n, err := s.loadGearNetwork(ctx, tx, orgID, m, round)
 	if err != nil {
 		return nil, err
 	}
@@ -183,10 +219,6 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 	if list, err = s.offerV2C(ctx, tx, orgID, n, list); err != nil {
 		return nil, err
 	}
-	if err := s.soonWords(ctx, tx, orgID, n, list); err != nil {
-		return nil, err
-	}
-	n.sayKnown(list) // last, because the others go by the state that this replaces
 	resp := &apiv1.ListGearResponse{NetworkRevision: n.revision(), CanRead: true, GoesOn: &apiv1.ListGearResponse_GoesOn{Since: m.GetReadsByItselfSince(), Eyes: m.GetEyes()}}
 	for _, l := range n.logins {
 		if l.v3 {
@@ -200,17 +232,47 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 		}
 	}
 	switch {
+	case m.GetLeftAloneAt() != nil:
+		resp.CanRead, resp.CannotRead = false, "this network is left alone"
 	case !s.cfg.ReadsGear:
 		resp.CanRead, resp.CannotRead = false, gearIsOnlyListed
+	case n.readers != nil && len(n.readers) == 0:
+		why, help := n.withoutReader()
+		resp.Stopped, resp.CanRead, resp.CannotRead = true, false, why+". "+capitalized(help)
 	case len(resp.GetGoesOn().GetLogins()) == 0 && n.sendsV2C:
 		resp.CanRead, resp.CannotRead = false, "the network has no login for SNMPv3. Network gear with SNMPv2c is read by itself"
 	case len(resp.GetGoesOn().GetLogins()) == 0:
-		resp.CanRead, resp.CannotRead = false, "the network has no login for SNMPv3, so nothing is read there by itself. Gear with SNMPv2c is read once somebody has chosen it"
+		resp.CanRead, resp.CannotRead = false, "the network has no login for SNMPv3, so nothing is read there by itself. Have gear looked for there, and it's read over SNMPv2c"
 	}
 	if resp.SeesLittle, err = n.seesLittle(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
+	if s.cfg.ReadsGear && m.GetLeftAloneAt() == nil && (m.GetReadsByItselfSince() != nil || n.sendsV2C) {
+		t := tender{infrastructureService: s, tx: tx, org: orgID, at: n.now, round: round}
+		after, err := t.restoredLately(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n.restored = after
+		if !after && m.GetReadsByItselfSince() != nil {
+			due, err := t.withoutVisitors(ctx, n, slices.Clone(list))
+			if err != nil {
+				return nil, err
+			}
+			for _, f := range due {
+				f.Scheduled = f.login != ""
+			}
+		}
+		if !after && n.sendsV2C {
+			if err := s.soonWords(ctx, tx, orgID, n, list); err != nil {
+				return nil, err
+			}
+		}
+	}
+	n.sayKnown(list) // last, because the others go by the state that this replaces
 	for _, f := range list {
+		n.notDue(f)
+		f.NeedsPerson = n.needsPerson(f)
 		if !resp.GetCanRead() {
 			if s.cfg.ReadsGear && f.GetHandOverKey() != "" {
 				f.HandOverProblem = "none of the network's logins is for SNMPv3, and only that can take it over"
@@ -663,7 +725,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 	for _, f := range finds {
 		if ip, ok := elsewhere[f.GetRecord().GetId()]; ok && f.readAt.IsValid() && f.byHand == nil && f.GetState() == apiv1.GearState_GEAR_STATE_READ {
-			f.Why, f.Help = "it doesn't answer, and something answers with its SNMPv3 engine ID at "+ip.String()+". It can have moved there", "if it has, tick that one in this list"
+			f.Why, f.Help = "it doesn't answer, and something answers with its SNMPv3 engine ID at "+ip.String()+". It can have moved there", "if it has, have that one read"
 		}
 	}
 	// The part of a split stack that answers at its address, while the other parts are looked for.

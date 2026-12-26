@@ -410,10 +410,11 @@ func TestIntegrationAnUnclearTryForAnotherLogin(t *testing.T) {
 		"other passphrases":        {[]string{another}, "dropped"},
 		"nothing has changed":      {nil, "unclear"},
 		"the network has no login": {[]string{`DELETE FROM management_network_logins`}, "unclear"},
+		"it's a visitor's":         {[]string{another, `INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, scan, ask_names, marked_at) VALUES ('acme', 'v', 'lan', '10.0.0.2/32', '{}', false, false, now())`}, "unclear"},
 		"the network has no eye":   {[]string{`DELETE FROM management_network_eyes`}, "unclear"},
 		"another login instead": {[]string{`INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) SELECT org_id, 'another', 'Another', credentials, version, username, auth_protocol, priv_protocol FROM snmp_logins`,
 			`DELETE FROM management_network_logins`, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) SELECT org_id, management_network_id, 'another', 0 FROM management_networks`}, "dropped"},
-		"nobody has pressed since":                               {[]string{another, `UPDATE management_networks SET reads_since = NULL`}, "unclear"},
+		"nobody has pressed since":                               {[]string{another, `UPDATE management_networks SET reads_since = NULL, goes_on = false`}, "unclear"},
 		"it's to be left alone":                                  {[]string{another, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) SELECT org_id, management_network_id, mac::text, ip, mac, 'leave', made_at + interval '1 minute', 'somebody' FROM gear_tries WHERE host(ip) = '10.0.0.2'`}, "unclear"},
 		"somebody has said so when its MAC address wasn't known": {[]string{another, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, wanted, chosen_at, chosen_by) SELECT org_id, management_network_id, host(ip), ip, 'leave', made_at + interval '1 minute', 'somebody' FROM gear_tries WHERE host(ip) = '10.0.0.2'`}, "unclear"},
 		"another one is to be left alone":                        {[]string{another, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) SELECT org_id, management_network_id, '00:00:5e:00:77:01', ip, '00:00:5e:00:77:01', 'leave', made_at + interval '1 minute', 'somebody' FROM gear_tries WHERE host(ip) = '10.0.0.2'`}, "dropped"},
@@ -557,5 +558,28 @@ func TestIntegrationNoCommunityStringWhereItWasUnclear(t *testing.T) {
 		if g := y.gear("10.0.0.2"); (g.GetV2C() != nil) != test.offered || g.GetMac() != "00:00:5e:00:07:01" {
 			t.Errorf("%d days later, it's offered as %v, want %v: %v", test.days, g.GetV2C(), test.offered, g)
 		}
+	}
+}
+
+// A network that made itself because of a switch only sends its login anywhere while that's read well. What's unclear there waits for that, too: if
+// the try were put away before, nobody would ask again, and the list wouldn't say any more what it looks like.
+func TestIntegrationAnUnclearTryInANetworkThatMadeItself(t *testing.T) {
+	t.Parallel()
+	for what, want := range map[string]string{"its switch is read": "dropped", "its switch is gone": "unclear"} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			y := movedToAPrinter(t)
+			id := y.byHand("sw-hand", "10.0.0.50", y.sharedGear(), true)
+			y.exec(`UPDATE management_networks SET by_itself = true`)
+			if want == "unclear" {
+				call(t, y.s.TakeInfrastructureDeviceOutOfService, &apiv1.TakeInfrastructureDeviceOutOfServiceRequest{InfrastructureDeviceId: id})
+			}
+			y.exec(`UPDATE snmp_logins SET entered_at = entered_at + interval '1 second'`)
+			y.clock.advance(time.Minute)
+			y.tend()
+			if s := y.one(`SELECT string_agg(state, ' ' ORDER BY made_at) FROM gear_tries WHERE host(ip) = '10.0.0.2'`); s != want {
+				t.Errorf("the tries are %q, want %q", s, want)
+			}
+		})
 	}
 }

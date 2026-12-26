@@ -114,7 +114,7 @@ test("two that are two aren't asked about again, and that can be undone later", 
   const api = createSampleSettings();
   renderSettings("/settings/switches/same/switch_office_before?with=switch_office", { api });
   await user.click(await screen.findByRole("button", { name: "No, they're two" }));
-  await screen.findByText(/won't ask about these two again/);
+  await screen.findByText("They stay two devices.");
   cleanup();
 
   renderSettings("/settings/switches", { api });
@@ -214,7 +214,7 @@ test.each([
   const panel = within(one).getByRole("group", { name: `Delete ${name}` });
   const ps = panel.querySelectorAll("p");
   expect(ps[0]!.textContent).toBe(says);
-  expect(ps[1]!.textContent).toBe("Its MAC addresses, serial numbers and SNMPv3 engine ID stay, so that its network leaves it alone until somebody ticks it again.");
+  expect(ps[1]!.textContent).toBe("Its network leaves it alone until somebody ticks it again.");
 });
 
 test("the list says which one went out of service by itself", async () => {

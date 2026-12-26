@@ -76,6 +76,10 @@ enum EventReason {
   EVENT_REASON_VISITOR = 5;
   // It had been so for a while, and only turned out because of an update of Panoptes.
   EVENT_REASON_UPDATE = 6;
+  // The device has only signed in to the network so far, and nothing else has seen it.
+  EVENT_REASON_ONLY_SIGNED_IN = 7;
+  // A web server answers to another name than the one that it was asked by before.
+  EVENT_REASON_OTHER_SITE = 8;
 }
 
 message Event {

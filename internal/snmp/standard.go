@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"maps"
 	"math"
-	"math/bits"
 	"regexp"
 	"slices"
 	"time"
@@ -205,8 +204,13 @@ func readSystem(_ profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	if r.session != nil && r.session.limits != nil && rows.SysDescr != nil {
 		r.session.limits.exos = exosVersionOf(r.enterprise(), rows.GetSysDescr())
 		r.session.limits.ios = iosVersionOf(r.enterprise(), rows.GetSysDescr())
+		before := r.session.limits.nxos
+		r.session.limits.nxos = nxosVersionOf(r.enterprise(), rows.GetSysDescr())
+		if before != nil && before.said != r.session.limits.nxos.said {
+			r.session.limits.contexts.anew()
+		}
 		r.session.limits.toldAt = time.Time{}
-		if r.session.limits.exos != nil || r.session.limits.ios.is {
+		if r.session.limits.exos != nil || r.session.limits.ios.is || r.session.limits.nxos.is {
 			// By this, it's known later whether it's still the one that has said so. It isn't in the question above, because
 			// some devices can't answer more at once than that.
 			r.minor(func() { r.session.limits.isAnother(r.scalars(system, sysUpTime)[0]) })
@@ -709,27 +713,33 @@ func (r *reading) qBridgePortList(v value, junosASCII bool) ([]uint32, bool) {
 // the first byte, for port 1. It's empty if there's no room for it in the run's budget. Then the run is
 // over, too.
 func (r *reading) portList(v value) ([]uint32, bool) {
+	return r.portListOf(v, func(uint32) bool { return true })
+}
+
+// portListOf is portList for only some of the ports. The others don't count for what a run may take.
+func (r *reading) portListOf(v value, wanted func(port uint32) bool) ([]uint32, bool) {
 	if r.over() {
 		return nil, true
 	}
 	b, ok := v.bytes()
-	count := 0
-	for _, octet := range b {
-		count += bits.OnesCount8(octet)
+	each := func(f func(port uint32)) {
+		port := uint32(0)
+		for _, octet := range b {
+			for bit := 7; bit >= 0; bit-- {
+				port++
+				if octet>>bit&1 == 1 && wanted(port) {
+					f(port)
+				}
+			}
+		}
 	}
+	count := 0
+	each(func(uint32) { count++ })
 	if budget := r.session.budget; count == 0 || budget != nil && r.spend(budget.unpack(r.ctx, count)) != nil {
 		return nil, ok
 	}
 	ports := make([]uint32, 0, count)
-	port := uint32(0)
-	for _, octet := range b {
-		for bit := 7; bit >= 0; bit-- {
-			port++
-			if octet>>bit&1 == 1 {
-				ports = append(ports, port)
-			}
-		}
-	}
+	each(func(port uint32) { ports = append(ports, port) })
 	return ports, ok
 }
 

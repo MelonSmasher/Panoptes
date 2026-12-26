@@ -217,12 +217,18 @@ describe("one eye", () => {
     expect(screen.getByText(/^Online at/).textContent).toContain("Lab");
   });
 
+  test("revoking one without logins says nothing of them", async () => {
+    renderSettings("/settings/eyes/eye_eye-lab");
+    await userEvent.click(await screen.findByRole("button", { name: "Revoke eye-lab" }));
+    expect(screen.getByText(/is shut out/).textContent).not.toMatch(/login/);
+  });
+
   test("revoking it takes a second step, and it can be let back in", async () => {
     const user = userEvent.setup();
     const sample = createSampleSettings({ enrollAfter: 1e9 });
     renderSettings("/settings/eyes/eye_eye-office", { api: sample });
     await user.click(await screen.findByRole("button", { name: "Revoke eye-office" }));
-    expect(screen.getByText(/its 3 ranges any more/)).toBeTruthy();
+    expect(screen.getByText(/its 3 ranges any more\. It had the logins of 12 switches\.$/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Revoke the eye" }));
     await user.click(await screen.findByRole("button", { name: "Let it back in eye-office" }));
     await user.click(screen.getByRole("button", { name: "Make a token" }));

@@ -439,6 +439,11 @@ func TestIntegrationAWrongCommunityString(t *testing.T) {
 		p.silentNow(fmt.Sprint(x))
 	}
 	p.is("nobody has answered")
+	for _, g := range call(t, p.b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: p.network}).GetGear() {
+		if g.GetIpAddresses()[0] == "10.0.0.21" && (g.GetNextTryAt() == nil || g.GetNeedsPerson() || g.GetScheduled()) {
+			t.Errorf("the next one doesn't say that it's asked by itself after an hour: %v", g)
+		}
+	}
 	p.clock.advance(50 * time.Minute)
 	p.is("within the hour")
 	p.clock.advance(11 * time.Minute)
