@@ -107,6 +107,8 @@ func TestVersionsInOrder(t *testing.T) {
 		{"apache", "tomcat"}:   "8.5.0 9.0.0.m1 9.0.0.m27 9.0.0-rc1 9.0.0 9.0.1 9.0.30 10.0.0-m1",
 		{"proftpd", "proftpd"}: "1.3.5rc3 1.3.5 1.3.5a 1.3.5e 1.3.6 1.3.8b",
 		EXOS:                   "15.3.1.4 15.3.1.4-patch1-2 15.3.1.4-patch1-10 15.3.2.11 30.7 30.7.1 30.7.1.1 30.7.1-patch1-9 30.7.1.1-patch1-9 30.7.1-patch1-10 30.7.1.1-patch2-1 30.7.2 31.1.1.3 31.7.10 33.1.100-patch1-9 33.1.100.133patch1-9 33.1.100.133-patch1-10",
+		dsm:                    "9.1 9.1-91111 9.1-91111-1 9.1-91111-update_2 9.1-91111-10 9.1-91112 9.1.1 9.1.1-91234 9.1.1-91234-3 9.2-92222-4 9.2.1-92345 9.10-93456",
+		srm:                    "1.8.5-8111-6 1.9-9000 1.9.1-9111 1.9.1-9111-update_1 1.9.1-9111-9 1.9.1-9111-10",
 		{"example", "server"}:  "0.1 1.0-dev 1.0-alpha2 1.0-alpha10 1.0beta 1.0-rc.1 1.0 1.0a 1.0.1 1.1 1.9 1.10 2 15.2(4)e7 15.2(4)e10 2019.78 99999999999999999999 100000000000000000000",
 	} {
 		versions := strings.Fields(list)
@@ -403,6 +405,9 @@ func TestBranch(t *testing.T) {
 		{"postgresql", "postgresql", "16.2", "16"}, {"openbsd", "openssh", "9.7p1", ""}, {"postgresql", "postgresql", "9.6.24", "9.6"}, {"squid-cache", "squid", "3.5.28", "3.5"}, {"squid-cache", "squid", "6.10", "6"}, {"example", "unheard", "2.1.7", "2.1"},
 		{"f5", "nginx", "1.25", ""}, {"f5", "nginx", "2", ""}, {"f5", "nginx", "r30.x.1", ""}, {"f5", "nginx", "1..3", ""},
 		{"extremenetworks", "extremexos", "30.7.1.1-patch1-9", "30.7"}, {"extremenetworks", "exos", "30.7.4", "30.7"},
+		// DSM gets its updates for each release, and the others for each line.
+		{"synology", "diskstation_manager", "9.2.1-92345-2", "9.2.1"}, {"synology", "diskstation_manager", "9.2-92222", "9.2"}, {"synology", "router_manager", "1.9.1-9111-9", "1.9"}, {"synology", "beestation_os", "1.1-65999", "1.1"},
+		{"example", "unheard", "9.2-92222", ""},
 	} {
 		if got := (Product{tt.vendor, tt.name}).Branch(tt.version); got != tt.want {
 			t.Errorf("%s of %s is in the branch %q, want %q", tt.version, tt.name, got, tt.want)
@@ -457,6 +462,7 @@ func TestPart(t *testing.T) {
 		EXOS: "o", {"extremenetworks", "extremexos"}: "o", {"f5", "nginx"}: "a", {"example", "server"}: "a",
 		// What's called firmware always is one, and others have to be in the list.
 		{"example", "phone_firmware"}: "o", {"example", "firmware_updater"}: "a",
+		{"synology", "diskstation_manager"}: "o", {"synology", "router_manager"}: "o", // the NVD had the second one as software until 2023
 		{"hp", "instantos"}: "o", {"qnap", "qts"}: "o", {"sonicwall", "sonicos"}: "o",
 		{"purestorage", "purity//fa"}: "a", {"cyberpower", "powerpanel"}: "a",
 	} {

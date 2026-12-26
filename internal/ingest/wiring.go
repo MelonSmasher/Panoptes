@@ -64,6 +64,9 @@ type interfaceState struct {
 	lagSince time.Time
 	// readBefore is when the switch's interfaces were read before the last time.
 	readBefore time.Time
+	// blocked says that spanning tree lets nothing through, and forwards is since when it does. Zero: nobody knows, or it always has.
+	blocked  bool
+	forwards time.Time
 }
 
 // linkedAt is since when the port has the link that it has now. Zero: nobody knows, or it hasn't.
@@ -426,18 +429,22 @@ func (s *switches) loadInterfaces(ctx context.Context) ([]interfaceState, error)
 	rows, _ := s.Query(ctx, `SELECT i.infrastructure_device_id, i.name, i.if_index, i.description, i.alias, i.if_type, i.mac, coalesce(i.lag, ''), coalesce(i.mlag_id, 0), i.role, i.role_reason, coalesce(i.leads_to, ''),
 			i.leads_on, i.by_crowd, i.crowd, i.crowd_at, i.crowd_sure_at, i.leads_told, i.leads_unread, i.leads_since, i.leads_checked, i.leads_seen_at, i.leads_quiet_at, coalesce(i.twin_device, ''), coalesce(i.twin_port, ''),
 			coalesce(t.link, ''), CASE t.link WHEN 'up' THEN t.link_after ELSE t.link_by END, i.lag_up, i.lag_since,
+			coalesce(b.state IN ('blocking', 'listening', 'learning', 'broken') AND st.stp_checked_at = st.interfaces_at, false),
+			CASE WHEN b.state = 'forwarding' AND b.since > b.first_read THEN b.since END,
 			i.mac IS NOT NULL AND `+notItsOwn+`
 		FROM infrastructure_interfaces i
 		LEFT JOIN port_states t ON t.org_id = i.org_id AND t.infrastructure_device_id = i.infrastructure_device_id AND t.port = i.name
+		LEFT JOIN infrastructure_state st ON st.org_id = i.org_id AND st.infrastructure_device_id = i.infrastructure_device_id
+		LEFT JOIN stp_port_states b ON b.org_id = i.org_id AND b.infrastructure_device_id = i.infrastructure_device_id AND b.port = i.name AND b.missing_since IS NULL
 		WHERE i.org_id = $1 AND `+inService("i")+` ORDER BY i.infrastructure_device_id COLLATE "C", i.if_index, i.name COLLATE "C"`, s.org)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x interfaceState, err error) {
 		var mac net.HardwareAddr
 		var leadsOn *bool
-		var since, sure, link, leads, checked, seenAt, quietAt, lagSince *time.Time
+		var since, sure, link, leads, checked, seenAt, quietAt, lagSince, forwards *time.Time
 		var linkState string
 		err = row.Scan(&x.device, &x.port.Name, &x.port.IfIndex, &x.port.Description, &x.port.Alias, &x.port.Type, &mac, &x.port.LAG, &x.port.MLAG,
-			(*string)(&x.was.Role), (*string)(&x.was.Reason), &x.was.Device, &leadsOn, &x.was.ByCrowd, (*string)(&x.crowd.State), &since, &sure, &x.lead.told, &x.lead.unread, &leads, &checked, &seenAt, &quietAt, &x.twin.Device, &x.twin.Port, &linkState, &link, &x.lagUp, &lagSince, &x.foreign)
-		x.lagSince = zeroOr(lagSince)
+			(*string)(&x.was.Role), (*string)(&x.was.Reason), &x.was.Device, &leadsOn, &x.was.ByCrowd, (*string)(&x.crowd.State), &since, &sure, &x.lead.told, &x.lead.unread, &leads, &checked, &seenAt, &quietAt, &x.twin.Device, &x.twin.Port, &linkState, &link, &x.lagUp, &lagSince, &x.blocked, &forwards, &x.foreign)
+		x.lagSince, x.forwards = zeroOr(lagSince), zeroOr(forwards)
 		if x.looked = leadsOn != nil; x.looked {
 			x.was.LeadsOn = *leadsOn
 		}
@@ -541,6 +548,12 @@ func (s *switches) lookForCrowds(ctx context.Context, interfaces []interfaceStat
 		x.before = x.crowd.State
 		parts[top(x)] = append(parts[top(x)], topology.Place{Device: x.device, Port: x.port.Name})
 	}
+	// Some switches say it of a LAG, and others of its members.
+	blocked, forwards := map[topology.Place]bool{}, map[topology.Place]time.Time{}
+	for _, x := range interfaces {
+		on := topology.Place{Device: x.device, Port: cmp.Or(x.port.LAG, x.port.Name)}
+		blocked[on], forwards[on] = blocked[on] || x.blocked && (x.linkUp || !x.hasLink), latestOf(forwards[on], x.forwards)
+	}
 	many, err := s.countNow(ctx, interfaces, top, parts)
 	if err != nil {
 		return err
@@ -551,7 +564,13 @@ func (s *switches) lookForCrowds(ctx context.Context, interfaces []interfaceStat
 	for i := range interfaces {
 		x := &interfaces[i]
 		at := topology.Place{Device: x.device, Port: x.port.Name}
-		if !s.forwarded[x.device] || x.port.LAG != "" || knownUplink(x) || x.crowd.Settled(many[top(x)], x.hasLink, x.linkedAt()) {
+		// Nobody is seen on a port that spanning tree blocks. That says nothing about who's there. Whether the same are there after a
+		// loss of link shows once it lets them through.
+		link := x.linkedAt()
+		if x.crowd.Unsure(link) {
+			link = latestOf(link, forwards[at])
+		}
+		if !s.forwarded[x.device] || x.port.LAG != "" || knownUplink(x) || blocked[at] || x.crowd.Settled(many[top(x)], x.hasLink, link) {
 			continue
 		}
 		for _, part := range parts[top(x)] {
@@ -561,12 +580,12 @@ func (s *switches) lookForCrowds(ctx context.Context, interfaces []interfaceStat
 				}
 			}
 		}
-		readings, err := s.readingsOf(ctx, x, parts[top(x)], polls)
+		readings, err := s.readingsOf(ctx, x, parts[top(x)], polls, link)
 		if err != nil {
 			return err
 		}
 		before, later := crowdBefore(x.crowd, readings)
-		is, linked := topology.Crowding(before, later, x.hasLink, x.linkedAt())
+		is, linked := topology.Crowding(before, later, x.hasLink, link)
 		if is == x.crowd {
 			continue
 		}
@@ -582,21 +601,7 @@ func (s *switches) lookForCrowds(ctx context.Context, interfaces []interfaceStat
 			}
 		}
 		if on, ok := shared[at]; ok && is.State == topology.IsCrowd && x.before != topology.IsCrowd {
-			// The other switch can have reported its part of the first crowd a
-			// few minutes before this one. Reconsider both parts on confirmation.
-			began := is.Since
-			for _, part := range parts[on] {
-				if part.Device == x.device {
-					continue
-				}
-				for _, times := range polls[part.Device].times {
-					j, found := slices.BinarySearchFunc(times, is.Since, time.Time.Compare)
-					if !found && j > 0 && is.Since.Sub(times[j-1]) <= 5*time.Minute && times[j-1].Before(began) {
-						began = times[j-1]
-					}
-				}
-				break
-			}
+			began := firstPart(is.Since, parts[on], polls)
 			if prev, seen := s.sharedSince[on]; !seen || began.Before(prev) {
 				s.sharedSince[on] = began
 			}
@@ -614,6 +619,32 @@ func (s *switches) lookForCrowds(ctx context.Context, interfaces []interfaceStat
 		return fmt.Errorf("ingest: noting where many devices are: %w", err)
 	}
 	return nil
+}
+
+// firstPart is since when a crowd on a shared LAG can have been there, if it was first seen at a time. Either switch can have had a part
+// of it in the reading before, which was too few by itself. One reading can have failed in between.
+func firstPart(since time.Time, parts []topology.Place, polls map[string]*switchPolls) time.Time {
+	began := since
+	for _, part := range parts {
+		p := polls[part.Device]
+		if p == nil {
+			continue
+		}
+		for _, times := range p.times {
+			j, _ := slices.BinarySearchFunc(times, since, time.Time.Compare)
+			if j == 0 {
+				continue
+			}
+			last, every := times[j-1], 5*time.Minute
+			if j > 1 {
+				every = min(last.Sub(times[j-2]), topology.Linger/2)
+			}
+			if since.Sub(last) <= 2*every+time.Minute && last.Before(began) {
+				began = last
+			}
+		}
+	}
+	return began
 }
 
 // knownUplink says that nobody has to count the devices on a port: see lookForCrowds.
@@ -708,7 +739,7 @@ func (s *switches) pollsOf(ctx context.Context, device string) (*switchPolls, er
 }
 
 // readingsOf counts the devices on a port, in each reading that's kept. parts are all the ports that are one place with it.
-func (s *switches) readingsOf(ctx context.Context, x *interfaceState, parts []topology.Place, polls map[string]*switchPolls) ([]topology.Reading, error) {
+func (s *switches) readingsOf(ctx context.Context, x *interfaceState, parts []topology.Place, polls map[string]*switchPolls, link time.Time) ([]topology.Reading, error) {
 	var runs, beside []topology.TableRun
 	var device string
 	var mac net.HardwareAddr
@@ -739,7 +770,7 @@ func (s *switches) readingsOf(ctx context.Context, x *interfaceState, parts []to
 		return nil, fmt.Errorf("ingest: reading who was on a port: %w", err)
 	}
 	read := s.read[x.device]
-	return topology.Counts(runs, beside, polls[x.device].times, polls[x.device].rounds, x.linkedAt(), func(at time.Time) bool { return !x.looked || read.baseline(at) }), nil
+	return topology.Counts(runs, beside, polls[x.device].times, polls[x.device].rounds, link, func(at time.Time) bool { return !x.looked || read.baseline(at) }), nil
 }
 
 // portNews is a port that begins to lead on to something.

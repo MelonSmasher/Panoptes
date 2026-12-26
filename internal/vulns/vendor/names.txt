@@ -125,8 +125,8 @@ dell:unity_operating_environment = dell ; unity | unityvsa
 dell:powerscale_onefs = dell ; powerscale onefs
 dell:data_domain_operating_system = dell ; powerprotect data domain | powerprotect dd | powerprotect data domain with data domain operating system dd os of feature release
 dell:data_domain_operating_system = dell ; powerprotect data domain with data domain operating system dd os lts2023 | powerprotect data domain with data domain operating system dd os lts2024 | powerprotect data domain with data domain operating system dd os lts2025
-purestorage:purity//fa = purestorage | pure storage ; flasharray | purity | purity fa
-purestorage:purity//fb = purestorage | pure storage ; flashblade | purity fb
+purestorage:purity//fa = purestorage | pure storage | everpure ; flasharray | purity | purity fa
+purestorage:purity//fb = purestorage | pure storage | everpure ; flashblade | purity fb
 
 # Telephones, and what's behind them
 avaya:ip_office = avaya ; ip office

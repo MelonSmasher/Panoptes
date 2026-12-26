@@ -63,6 +63,12 @@ func (p Product) parts(s string) []part {
 			return v.parts()
 		}
 	}
+	if release, third, build, update, ok := p.synologyBuild(s); ok {
+		// 7.2-64570 is older than 7.2.1-69057, so the third number has to be there.
+		if s = release + cmp.Or(third, ".0") + "-" + build; update != "" {
+			s += "-" + update
+		}
+	}
 	short := abbreviated[canonical]
 	var parts []part
 	for _, word := range words(s) {
@@ -271,6 +277,12 @@ func (p Product) Branch(version string) string {
 	if p.OneLine() {
 		return ""
 	}
+	if release, third, _, _, ok := p.synologyBuild(strings.ToLower(version)); ok {
+		if p.Canonical() == dsm {
+			return release + third // 7.2.1 and 7.2.2 get their updates side by side
+		}
+		return release
+	}
 	parts := strings.Split(version, ".")
 	most := p.wants(version) - 1
 	if most < 1 {
@@ -302,6 +314,10 @@ func (n Name) Span() Span {
 		if e, ok := ReadEXOS(n.known() + "-" + n.Update); ok && e.Odd {
 			return e.AnyPatch()
 		}
+	}
+	if _, _, _, update, ok := n.Key().synologyBuild(strings.ToLower(n.Version)); ok && update == "" && !n.hasUpdate() && n.Key().Canonical() != bsm {
+		// Whoever says only the build doesn't say which update is installed.
+		return Span{v, Version{append(slices.Clone(v.parts), part{kind: endless})}}
 	}
 	switch {
 	case n.hasUpdate():

@@ -54,6 +54,26 @@ func TestIntegrationSharedLAG(t *testing.T) {
 		n.tables(t, w, i, 230, "access-1", "access-2")
 		w.want(t, "nobody hears of one more", loud, told...)
 	})
+	t.Run("some came one reading before, at either end", func(t *testing.T) {
+		t.Parallel()
+		w, n, i := twoOnALAG(t)
+		n.tables(t, w, i, 190, "access-1", "access-2")
+		n.tables(t, w, i, 195, "access-1", "access-2")
+		for h := range 5 {
+			n.plug(macNo(h), "access-1", 3, 30)
+			n.plug(macNo(10+h), "access-2", 3, 30)
+		}
+		n.hosts[macNo(10)].quiet, n.hosts[macNo(11)].quiet, n.hosts[macNo(12)].quiet = true, true, true
+		n.tables(t, w, i, 200, "access-1")
+		n.tables(t, w, i, 201, "access-2") // that's seven
+		for h := range 4 {
+			n.plug(macNo(20+h), "access-1", 3, 30)
+		}
+		n.tables(t, w, i, 205, "access-1") // and the other one can't be read
+		n.tables(t, w, i, 210, "access-1")
+		w.want(t, "both ends", lags, "true true")
+		w.want(t, "all of them are behind the switch", `SELECT count(*) AS a FROM locations WHERE port = 'lag1' AND exact AND current`, "0")
+	})
 	t.Run("many for one reading, at the end where nobody is said to be", func(t *testing.T) {
 		t.Parallel()
 		w, n, i := twoOnALAG(t)

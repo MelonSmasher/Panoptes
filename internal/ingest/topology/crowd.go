@@ -41,8 +41,8 @@ type Crowd struct {
 	Sure time.Time
 }
 
-// unsure says that a port has lost its link since it was clear that it's a crowd, so it can be something else now.
-func (c Crowd) unsure(linkSince time.Time) bool {
+// Unsure says that a port has lost its link since it was clear that it's a crowd, so it can be something else now.
+func (c Crowd) Unsure(linkSince time.Time) bool {
 	return c.State == IsCrowd && c.Since.Before(linkSince) && c.Sure.Before(linkSince)
 }
 
@@ -54,7 +54,7 @@ func (c Crowd) Settled(devices int, hasLink bool, linkSince time.Time) bool {
 		return devices < ManyThere
 	case c.State == MaybeCrowd:
 		return false
-	case c.unsure(linkSince):
+	case c.Unsure(linkSince):
 		return devices >= fewThere && devices < ManyThere
 	}
 	return hasLink || devices >= fewThere
@@ -88,7 +88,7 @@ func Crowding(was Crowd, readings []Reading, hasLink bool, linkSince time.Time) 
 	var calm time.Duration
 	var last time.Time
 	quiet := false
-	unsure := len(readings) > 0 && !readings[0].At.Before(linkSince) && is.unsure(linkSince)
+	unsure := len(readings) > 0 && !readings[0].At.Before(linkSince) && is.Unsure(linkSince)
 	for _, r := range readings {
 		if r.Cut {
 			if is.State == MaybeCrowd {

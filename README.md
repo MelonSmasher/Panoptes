@@ -1,6 +1,6 @@
 # Panoptes
 
-**Search your own network.** Panoptes finds the devices on it, what runs on them, and where they're plugged in. You host it yourself.
+**Search your own network.** Panoptes finds the devices on it, what runs on them, and where they're plugged in.
 
 [See what it does](https://melonsmasher.github.io/Panoptes/), [try the demo](https://melonsmasher.github.io/Panoptes/demo/) with made-up devices, or [install it](#run-it-yourself).
 
@@ -23,21 +23,13 @@ Panoptes can tell you by email, Slack, Teams, Matrix or webhook when something h
 
 ## It changes nothing on your network
 
-It reads switches over SNMP, never sets anything, and never guesses a password.
-
 | Part | What it does | Where it runs |
 |---|---|---|
-| **Eyes** | listen, sweep your address ranges and read switches | in each network. One can cover several VLANs. |
+| **Eyes** | listen, sweep your address ranges and read switches | in each network |
 | **Workers** | connect to open ports and look at what answers | anywhere that reaches the devices |
-| **Central services** | put it all together and serve the web UI. They don't scan anything. | one host |
-
-**Before you add a range, exclude devices that need to be left alone.** An eye sends pings and can try TCP ports, even without a worker:
-[what an eye sends](docs/install.md#8-add-the-eye).
+| **Central services** | put it all together and serve the web UI | one host |
 
 ## Run it yourself
-
-You need an x86-64 Linux host with Docker Engine 28+, Compose 2.24+, Git and OpenSSL, and a user who may use Docker. It takes 6 GB of free memory, and 20 GB of disk for
-500 devices. Replace `192.0.2.10` with the host's own address.
 
 ```sh
 git clone https://github.com/MelonSmasher/Panoptes.git panoptes && cd panoptes
@@ -46,11 +38,7 @@ docker compose -f deploy/compose/compose.yaml up -d --wait
 docker compose -f deploy/compose/compose.yaml logs panoptes | grep -o '"setup_code":"[^"]*"'
 ```
 
-Open `https://192.0.2.10:8443` and enter the last code in the log. Then follow the [installation guide from step 5](docs/install.md#5-sign-in) to
-back up the keys and add an eye, which is what finds devices.
-
-Panoptes is in early development and has no releases yet. [Back it up](docs/operations.md#backups) before you
-[upgrade](docs/operations.md#upgrading).
+Open `https://192.0.2.10:8443` and enter the code. The [installation guide](docs/install.md) goes on from there.
 
 ## Guides
 

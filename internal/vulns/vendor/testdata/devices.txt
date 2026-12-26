@@ -76,6 +76,7 @@ o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data 
 o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data Domain Operating System (DD OS) LTS2024
 o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data Domain Operating System (DD OS) LTS2025
 a:purestorage:purity//fa | PureStorage | FlashArray
+a:purestorage:purity//fa | Everpure | FlashArray
 a:purestorage:purity//fa | Pure Storage | FlashArray
 a:purestorage:purity//fa | Pure Storage | Purity
 a:purestorage:purity//fa | PureStorage | Purity//FA

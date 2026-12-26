@@ -322,7 +322,7 @@ func plain(p cpe.Product, s string) (string, bool) {
 	if v, ok := cpe.ReadEXOS(s); ok && p == cpe.EXOS {
 		return s, len(s) <= maxLength && !v.Odd
 	}
-	return s, len(s) <= maxLength && number.MatchString(s)
+	return s, len(s) <= maxLength && (number.MatchString(s) || p.HasBuild(s))
 }
 
 // nothing are ways to say that a range has no start.

@@ -79,6 +79,10 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   90 days for software without a version, because the page isn't a list of everything that it ever had. What attackers use
   stays, if nobody can read its versions.
 
+- **Synology's versions have a build and an update** (`7.2.1-69057-2`), and each release is repaired by itself. Most of these ranges are in
+  no other place: the NVD has none for 48 of the 58 holes in DSM of the last three years. A device that only says its build may have
+  the update or not, so that's possible.
+
 - **A maker's own notice counts more than the NVD and the CVE's record, if a person has read it.** `match/notices.txt` has those, each
   line with the versions and the link. The NVD had the repairs of four holes in EXOS wrong, one of them critical, and Xerox's record
   has the repaired versions as the affected ones. It isn't a rule for what

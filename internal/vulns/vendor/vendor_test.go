@@ -336,6 +336,49 @@ func TestSystemsInsideDevices(t *testing.T) {
 	}
 }
 
+// Synology repairs each release by itself, and says nothing about older ones. The versions here are made up.
+func TestSynology(t *testing.T) {
+	t.Parallel()
+	const releases = `{"version":"0","lessThan":"9.2.1","status":"unknown","versionType":"semver"},{"version":"9.2.1","lessThan":"9.2.1-92345-2","status":"affected","versionType":"semver"},
+		{"version":"9.2.2","lessThan":"9.2.2-92806","status":"affected","versionType":"semver"}`
+	of := func(product, versions string) string {
+		return `{"vendor":"Synology","product":"` + product + `","defaultStatus":"affected","versions":[` + versions + `]}`
+	}
+	const dsm, srm, bsm = "DiskStation Manager (DSM)", "Synology Router Manager (SRM)", "BeeStation OS (BSM)"
+	read := func(raw string) []match.Configuration {
+		var s Statement
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			t.Fatal(err)
+		}
+		return Read([]Statement{s})
+	}
+	for name, tt := range map[string]struct{ statement, want string }{
+		"each release": {of(dsm, releases), "[9.2.1..9.2.1-92345-2) [9.2.2..9.2.2-92806)"},
+		"from the release before": {of(dsm, `{"version":"9.1","lessThan":"9.1.1-91234-8","status":"affected"},{"version":"9.2","lessThan":"9.2-92222-4","status":"affected"},{"version":"9.2.1","lessThan":"9.2.1-92345-6","status":"affected"}`),
+			"[9.1..9.1.1-91234-8) [9.2..9.2-92222-4) [9.2.1..9.2.1-92345-6)"},
+		"one release":           {of(dsm, `{"version":"9.2.1","lessThan":"9.2.1-92345-2","status":"affected"}`), "[9.2.1..9.2.1-92345-2)"},
+		"without a start":       {of(dsm, `{"version":"unspecified","lessThan":"9.1.1-91234-2","status":"affected","versionType":"custom"}`), "[..9.1.1) branches [9.1.1..9.1.1-91234-2)"},
+		"a router":              {of(srm, `{"version":"1.8","lessThan":"1.8.5-8111-6","status":"affected"},{"version":"1.9","lessThan":"1.9.1-9111-3","status":"affected"}`), "[1.8..1.8.5-8111-6) [1.9..1.9.1-9111-3)"},
+		"a line without an end": {of(srm, `{"version":"1.8","lessThan":"1.8.5-8111-4","status":"affected"},{"version":"1.9","lessThan":"1.9.*","status":"affected"}`), "[1.8..1.8.5-8111-4)"},
+		"a BeeStation":          {of(bsm, `{"version":"1.1","lessThan":"1.1-65999","status":"affected"}`), "[1.1..1.1-65999)"},
+		"somebody else's build": {`{"vendor":"F5","product":"NGINX Open Source","versions":[{"version":"1.2","lessThan":"1.2.1-92345","status":"affected"}]}`, ""},
+	} {
+		if got := says(read(tt.statement)); got != tt.want {
+			t.Errorf("%s is read as %q, want %q", name, got, tt.want)
+		}
+	}
+	for version, want := range map[string]string{
+		"9.2.1-92344": "likely", "9.2.1-92345": "possible", "9.2.1-92345-1": "likely", "9.2.1-92345-2": "", "9.2.1-92345-3": "",
+		"9.2.2-92805": "likely", "9.2.2-92806": "", "9.2-92222": "", "9.1.1-91234": "", "9.3-93333": "",
+	} {
+		name := cpe.Name{Part: "o", Vendor: "synology", Product: "diskstation_manager", Version: version}
+		m, ok := match.New(match.Service{CPEs: []string{name.String()}}).Weigh(nil, read(of(dsm, releases)))
+		if got := string(m.Confidence); ok != (want != "") || got != want {
+			t.Errorf("DSM %s: %q (%v), want %q", version, got, m.Caveats, want)
+		}
+	}
+}
+
 // Extreme says that what it writes about Switch Engine is for the platform Switch Engine, and writes patches into its versions.
 func TestEXOS(t *testing.T) {
 	t.Parallel()

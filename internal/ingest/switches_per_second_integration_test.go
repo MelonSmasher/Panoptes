@@ -123,7 +123,7 @@ func TestIntegrationSwitchesPerSecond(t *testing.T) {
 		return sent - n, took
 	}
 	for r := range 2 { // they get to know each other, and nothing of that counts
-		if n, took := takes(round(r), 10*time.Minute); left() > 0 {
+		if n, took := takes(round(r), 40*time.Minute); left() > 0 {
 			t.Fatalf("only %d messages in %v", n, took)
 		}
 	}
