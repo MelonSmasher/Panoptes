@@ -562,6 +562,46 @@ func TestWhatServersSayRandom(t *testing.T) {
 	})
 }
 
+// What a proxy passes on can be on another machine. So it's only possible, and it says nothing about the device's other ports. The system can still
+// supply a packaged copy of the program.
+func TestPassedOn(t *testing.T) {
+	t.Parallel()
+	const apache, nginx = "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*", "cpe:2.3:a:f5:nginx:1.20.0:*:*:*:*:*:*:*"
+	below := func(product, version string) []Configuration {
+		return []Configuration{{Nodes: []Node{{Criteria: []Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:" + product + ":*:*:*:*:*:*:*:*", EndExcluding: version}}}}}}
+	}
+	verdicts := func(services ...Service) string {
+		var out []string
+		for _, s := range Device(services) {
+			for _, c := range [][]Configuration{below("apache:http_server", "2.4.51"), below("f5:nginx", "1.21.0")} {
+				if m, ok := s.Weigh(c, nil); ok {
+					out = append(out, fmt.Sprint(m.Confidence, m.Caveats))
+				}
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	front := Service{CPEs: []string{nginx}}
+	behind := Service{CPEs: []string{apache}, OS: "Debian", PassedOn: []string{apache}}
+	own := Service{CPEs: []string{apache}, OS: "Debian"}
+	for name, tc := range map[string]struct{ got, want string }{
+		"its own":                              {verdicts(Service{CPEs: []string{apache}, OS: "Windows"}), "likely[]"},
+		"passed on":                            {verdicts(Service{CPEs: []string{apache}, OS: "Windows", PassedOn: []string{apache}}), "possible[passed_on]"},
+		"one of two":                           {verdicts(Service{CPEs: []string{nginx, apache}, OS: "Windows", PassedOn: []string{apache}}), "possible[passed_on] likely[]"},
+		"only a system behind a proxy":         {verdicts(front, Service{Behind: true, OS: "Debian"}), "likely[]"},
+		"the proxy can pass on a package":      {verdicts(Service{CPEs: []string{nginx}, PassedOn: []string{nginx}, Behind: true}, own), "possible[packaged passed_on] possible[packaged]"},
+		"next to one that tells the system":    {verdicts(front, own), "possible[packaged] possible[packaged]"},
+		"next to one behind it that tells one": {verdicts(front, behind), "likely[] possible[packaged passed_on]"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %s, want %s", name, tc.got, tc.want)
+		}
+	}
+	if a, b := New(own), New(behind); a.Key() == b.Key() {
+		t.Error("two ports with the same software share a result, though only one of them is passed on")
+	}
+}
+
 // The one that this is about: a way into OpenSSH that attackers use, and only on Alpine Linux. Nobody knows what
 // a switch runs, so every switch counted as one that has it.
 func TestOnlyOnACertainSystem(t *testing.T) {

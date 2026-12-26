@@ -35,6 +35,8 @@ export type Whose = {
   countsFrom?: Date;
   /** It would be personal, but for sign-ins that weren't stored. The last one was then. */
   notStored?: Date;
+  /** It would be personal, but for a gap in a sign-in server's log, which ended then. */
+  gapUntil?: Date;
   namesake?: Named;
   /** Accounts that signed in on it and don't count, because somebody has left them out. */
   leftOut: string[];
@@ -136,7 +138,7 @@ export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
       return {
         ownership: ownerships[w.ownership] ?? "unknown", ownershipByHand: byHand(w.ownershipByHand), person: w.person, personByHand: byHand(w.personByHand),
         use: uses[w.use] ?? "", personDays: w.personDays, days: w.days, lastDay: date(w.lastDay), computer: w.computer, computerDay: date(w.computerDay),
-        computers: w.computers, maybeSetUpAgain: w.maybeSetUpAgain, leftOut: w.leftOut, computersUnanswered: w.computersUnanswered, workingOut: w.workingOut, countsFrom: date(w.countsFrom), notStored: date(w.notStored), namesake: w.namesake && named(w.namesake),
+        computers: w.computers, maybeSetUpAgain: w.maybeSetUpAgain, leftOut: w.leftOut, computersUnanswered: w.computersUnanswered, workingOut: w.workingOut, countsFrom: date(w.countsFrom), notStored: date(w.notStored), gapUntil: date(w.gapUntil), namesake: w.namesake && named(w.namesake),
       };
     },
     async set(deviceIds, { ownership, person }) {

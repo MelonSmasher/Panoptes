@@ -2643,7 +2643,9 @@ type ServiceDatabaseOpen struct {
 	Transport Transport `protobuf:"varint,3,opt,name=transport,proto3,enum=panoptes.events.v1.Transport" json:"transport,omitempty"`
 	Port      uint32    `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
 	// Such as "redis". Never empty.
-	Protocol      string `protobuf:"bytes,5,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Protocol string `protobuf:"bytes,5,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// A proxy on the port passes it on. So it may run on another machine, or on this one.
+	PassedOn      bool `protobuf:"varint,6,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2711,6 +2713,13 @@ func (x *ServiceDatabaseOpen) GetProtocol() string {
 		return x.Protocol
 	}
 	return ""
+}
+
+func (x *ServiceDatabaseOpen) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
+	}
+	return false
 }
 
 // A web page isn't what it was: it has another title, belongs to another application, or asks for a password now, or no
@@ -5574,7 +5583,10 @@ type Vulnerability struct {
 	// The services that have it, or some of them if there are many. At least one.
 	Services []*VulnerableService `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty"`
 	// Whether nobody has named a version that repairs it. People who are told of it can't just update.
-	Unrepaired    bool `protobuf:"varint,7,opt,name=unrepaired,proto3" json:"unrepaired,omitempty"`
+	Unrepaired bool `protobuf:"varint,7,opt,name=unrepaired,proto3" json:"unrepaired,omitempty"`
+	// A proxy on the ports passes on what the software says. So it may run on another machine, or on this one. People are only
+	// told of such a one if it's known to be exploited.
+	PassedOn      bool `protobuf:"varint,8,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5654,6 +5666,13 @@ func (x *Vulnerability) GetServices() []*VulnerableService {
 func (x *Vulnerability) GetUnrepaired() bool {
 	if x != nil {
 		return x.Unrepaired
+	}
+	return false
+}
+
+func (x *Vulnerability) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
 	}
 	return false
 }
@@ -6462,13 +6481,14 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12;\n" +
 	"\ttransport\x18\x03 \x01(\x0e2\x1d.panoptes.events.v1.TransportR\ttransport\x12\x12\n" +
 	"\x04port\x18\x04 \x01(\rR\x04port\x12H\n" +
-	"\vcertificate\x18\x05 \x01(\v2&.panoptes.events.v1.CertificateSummaryR\vcertificate\"\xbc\x01\n" +
+	"\vcertificate\x18\x05 \x01(\v2&.panoptes.events.v1.CertificateSummaryR\vcertificate\"\xd9\x01\n" +
 	"\x13ServiceDatabaseOpen\x12(\n" +
 	"\x10address_space_id\x18\x01 \x01(\tR\x0eaddressSpaceId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12;\n" +
 	"\ttransport\x18\x03 \x01(\x0e2\x1d.panoptes.events.v1.TransportR\ttransport\x12\x12\n" +
 	"\x04port\x18\x04 \x01(\rR\x04port\x12\x1a\n" +
-	"\bprotocol\x18\x05 \x01(\tR\bprotocol\"\x85\x02\n" +
+	"\bprotocol\x18\x05 \x01(\tR\bprotocol\x12\x1b\n" +
+	"\tpassed_on\x18\x06 \x01(\bR\bpassedOn\"\x85\x02\n" +
 	"\x12ServicePageChanged\x12(\n" +
 	"\x10address_space_id\x18\x01 \x01(\tR\x0eaddressSpaceId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12;\n" +
@@ -6736,7 +6756,7 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\rlast_heard_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vlastHeardAt\"B\n" +
 	"\fIndexTrigger\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\xfb\x01\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\x98\x02\n" +
 	"\rVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x17\n" +
@@ -6746,7 +6766,8 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\bservices\x18\x06 \x03(\v2%.panoptes.events.v1.VulnerableServiceR\bservices\x12\x1e\n" +
 	"\n" +
 	"unrepaired\x18\a \x01(\bR\n" +
-	"unrepairedB\a\n" +
+	"unrepaired\x12\x1b\n" +
+	"\tpassed_on\x18\b \x01(\bR\bpassedOnB\a\n" +
 	"\x05_cvssB\a\n" +
 	"\x05_epss\"\xd2\x01\n" +
 	"\x11VulnerableService\x12(\n" +

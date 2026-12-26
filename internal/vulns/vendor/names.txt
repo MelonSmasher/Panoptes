@@ -77,6 +77,9 @@ microsoft:sql_server = microsoft ; microsoft sql server 2025 gdr | microsoft sql
 microsoft:sql_server = microsoft ; microsoft sql server 2025 cu# | microsoft sql server 2025 cu # | microsoft sql server 2025 for x64 based systems cu# | microsoft sql server 2025 for x64 based systems cu #
 eclipse:mosquitto = eclipse foundation | the eclipse foundation | eclipse ; mosquitto | eclipse mosquitto
 
+# What devices run. Switch Engine is what EXOS is called now. Kaba's "exos 9300" is something else.
+extremenetworks:exos = extreme networks ; switch engine exos | switch engine | extremexos | exos
+
 # Remote access, files, mail and names
 openbsd:openssh = openbsd | openssh ; openssh!
 dropbear_ssh_project:dropbear_ssh = dropbear ssh project | dropbear ssh | dropbear | mkj ; dropbear ssh! | dropbear!

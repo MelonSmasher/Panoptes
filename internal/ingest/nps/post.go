@@ -37,6 +37,8 @@ type Record struct {
 	SID, Account, Host       string
 	Policy, NAS, NASAddress  string
 	Authentication, Provider string
+	// CalledStationID has the name of the Wi-Fi, if it's a successful sign-in to one. See wifi.
+	CalledStationID string `json:",omitempty"`
 }
 type Answer struct {
 	Accepted int `json:"accepted"`
@@ -51,6 +53,11 @@ var (
 )
 
 func (r *Record) classify() (kind, key string) {
+	// Before anything can refuse the record, and never a reason to: at worst, nobody knows the Wi-Fi's name. What isn't a
+	// name goes, because records wait in the database, which doesn't take every character.
+	if r.wifi() == "" {
+		r.CalledStationID = ""
+	}
 	for _, s := range []string{r.Account, r.Host, r.Policy, r.NAS, r.NASAddress, r.Authentication, r.Provider, r.SID} {
 		if len(s) > 512 || strings.IndexFunc(s, unicode.IsControl) >= 0 {
 			return "", ""

@@ -29,6 +29,7 @@ services:
     pids_limit: 512
     environment:
       GOMEMLIMIT: 400MiB
+      PANOPTES_OUTBOX_MAX_AGE: ${PANOPTES_OUTBOX_MAX_AGE:-}
       PANOPTES_LOG_LEVEL: ${PANOPTES_LOG_LEVEL:-info}
       # 0 has it read the ARP caches of routers every five minutes, and not every minute.
       PANOPTES_ROUTERS_EVERY_MINUTE: ${PANOPTES_ROUTERS_EVERY_MINUTE:-}

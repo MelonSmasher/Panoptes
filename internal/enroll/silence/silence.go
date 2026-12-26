@@ -109,6 +109,21 @@ func NoteSigns(ctx context.Context, tx pgx.Tx, orgID string, now time.Time) erro
 			AND u.at <= x.confirmed_at + $4::interval`, orgID, now, lately, together, ids); err != nil {
 		return fmt.Errorf("silence: noting when there was a sign of each device: %w", err)
 	}
+	// Remember the outage before one member can return, be handed over or be
+	// deleted. Only this device's own next reading starts a new interval.
+	// Include manual stops as peers, but only update parents locked above.
+	if _, err := tx.Exec(ctx, `WITH quiet AS (
+			SELECT infrastructure_device_id AS id,
+				answered_at-lag(answered_at) OVER by_eye <= interval '30 minutes' OR
+				lead(answered_at) OVER by_eye-answered_at <= interval '30 minutes' AS together
+			FROM infrastructure_state
+			WHERE org_id=$1 AND last_read_eye_id IS NOT NULL AND answered_at <= $2::timestamptz-$3::interval
+			WINDOW by_eye AS (PARTITION BY last_read_eye_id ORDER BY answered_at))
+		UPDATE infrastructure_state t SET fell_together=true FROM quiet q
+		WHERE t.org_id=$1 AND t.infrastructure_device_id=q.id AND q.id=ANY($4) AND q.together AND NOT t.fell_together`,
+		orgID, now, lately, ids); err != nil {
+		return fmt.Errorf("silence: remembering a shared outage: %w", err)
+	}
 	return withdrawContests(ctx, tx, orgID, ids)
 }
 
@@ -142,19 +157,24 @@ func Gateways(ctx context.Context, q db.Querier, orgID, space string, ips []neti
 	return out, nil
 }
 
-// A management network may span several buildings. Use the device's own mask when
-// it narrows the usual /24 or /64. Both sweeps and independent readings use this rule.
-const localBits = `greatest(CASE family(d.address) WHEN 4 THEN 24 ELSE 64 END,
-	(SELECT a.prefix_length FROM infrastructure_addresses a WHERE a.org_id = d.org_id AND a.infrastructure_device_id = d.infrastructure_device_id
-		AND a.address_space_id = d.address_space_id AND a.ip = d.address))`
+// Use the most specific link directly attached to this eye. A routed
+// management network can span several buildings, even inside a /24.
+func localBits(eye string) string {
+	return `coalesce((SELECT max(masklen(r.cidr)) FROM ranges r
+		WHERE r.org_id = d.org_id AND r.eye_id = ` + eye + ` AND r.address_space_id = d.address_space_id
+			AND r.kind = 'attached' AND r.cidr >>= d.address),
+		greatest(CASE family(d.address) WHEN 4 THEN 24 ELSE 64 END,
+			(SELECT a.prefix_length FROM infrastructure_addresses a WHERE a.org_id = d.org_id AND a.infrastructure_device_id = d.infrastructure_device_id
+				AND a.address_space_id = d.address_space_id AND a.ip = d.address)))`
+}
 
-func near(ip string) string {
-	return `set_masklen(d.address, ` + localBits + `)::cidr >>= ` + ip
+func near(eye, ip string) string {
+	return `set_masklen(d.address, ` + localBits(eye) + `)::cidr >>= ` + ip
 }
 
 // Local returns each device's prefix and the addresses this eye has actually read at their current assignment.
 func Local(ctx context.Context, q db.Querier, org, eye, space string, network netip.Prefix) (map[string]netip.Prefix, map[netip.Addr]bool, error) {
-	rows, _ := q.Query(ctx, `SELECT d.infrastructure_device_id, d.address, `+localBits+`, t.read_here_at IS NOT NULL
+	rows, _ := q.Query(ctx, `SELECT d.infrastructure_device_id, d.address, `+localBits("d.poller_eye_id")+`, t.read_here_at IS NOT NULL
 		FROM infrastructure_devices d LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 		WHERE d.org_id = $1 AND d.poller_eye_id = $2 AND d.address_space_id = $3 AND d.address <<= $4 AND `+inventory.InService("d"), org, eye, space, network)
 	local, known := map[string]netip.Prefix{}, map[netip.Addr]bool{}
@@ -284,7 +304,7 @@ var reached = func() string {
 	const around = `BETWEEN c.at - interval '2 hours' AND c.at + interval '2 hours'`
 	others := `SELECT 1 FROM infrastructure_devices o JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 		WHERE o.org_id = $1 AND o.infrastructure_device_id <> d.infrastructure_device_id AND ` + inventory.InService("o") + ` AND o.poller_eye_id = d.poller_eye_id
-			AND o.address_space_id = d.address_space_id AND ` + near("o.address") + ` AND NOT ` + isGateway("o.address_space_id", "o.address")
+			AND o.address_space_id = d.address_space_id AND ` + near("d.poller_eye_id", "o.address") + ` AND NOT ` + isGateway("o.address_space_id", "o.address")
 	return `CASE WHEN d.displaced_at IS NOT NULL THEN 'discovery'
 		WHEN c.at <@ c.reached THEN 'sweep'
 		WHEN EXISTS (` + others + ` AND t.read_here_at ` + around + `) THEN 'neighbor'
@@ -312,7 +332,7 @@ var tries = `JOIN infrastructure_contact o USING (org_id, infrastructure_device_
 			AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = e.org_id AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved)
 			AND EXISTS (SELECT 1 FROM engine_answers reply WHERE reply.org_id = e.org_id AND reply.eye_id = e.eye_id AND reply.address_space_id = m.address_space_id
 				AND reply.ip <<= m.cidr AND reply.answered_at BETWEEN v.last_started_at AND v.last_completed_at
-				AND ` + near("reply.ip") + ` AND NOT ` + isGateway("reply.address_space_id", "reply.ip") + `))
+				AND ` + near("e.eye_id", "reply.ip") + ` AND NOT ` + isGateway("reply.address_space_id", "reply.ip") + `))
 		WHERE d.displaced_at IS NOT NULL) c ON true`
 
 // countDays records the observation that makes a UTC day count. No reading is attempted on a displaced device.

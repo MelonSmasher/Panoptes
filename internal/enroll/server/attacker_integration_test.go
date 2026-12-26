@@ -32,6 +32,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/natsauth"
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
+	"github.com/melonsmasher/panoptes/internal/relay"
 )
 
 // These tests are somebody who has taken over the process that eyes enroll with. They have what
@@ -425,10 +426,9 @@ func TestIntegrationAttackerIsNoService(t *testing.T) {
 		}
 		return all
 	}
+	// The relay makes them one after the other while all of this starts, and the bucket for the eyes' configs last.
+	eventually(t, "all streams are there", func() bool { return len(streams()) == len(relay.Streams(1))+1 })
 	before := streams()
-	if len(before) < 6 {
-		t.Fatalf("there are only the streams %v", before)
-	}
 
 	publish := map[string]string{
 		"$JS.API.INFO": "", "$JS.API.STREAM.NAMES": "", "$JS.API.STREAM.LIST": "",

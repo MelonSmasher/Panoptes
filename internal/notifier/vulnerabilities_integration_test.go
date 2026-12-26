@@ -96,6 +96,19 @@ func TestIntegrationWhatAlertsAboutVulnerabilitiesSay(t *testing.T) {
 				`{"address_space":{"id":"lan","name":"LAN"},"ip":"192.0.2.7","port":80,"product":"nginx","transport":"tcp","version":""}],"severity":"high","unrepaired":true}]}`,
 		},
 		{
+			"one behind a proxy", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_VulnKev{VulnKev: &eventsv1.VulnKev{Total: 1, Vulnerabilities: []*eventsv1.Vulnerability{
+					{CveId: "CVE-2026-0004", Severity: "high", Kev: true, PassedOn: true, Services: []*eventsv1.VulnerableService{service("192.0.2.7", 443, "Apache httpd", "2.4.49")}},
+				}}}
+			}),
+			[]string{
+				"Exploited vulnerability: CVE-2026-0004 on Front Desk Printer", device, "IP address: 192.0.2.7",
+				"CVE-2026-0004: high, known to be exploited, passed on by this proxy, so it may run on another machine, or on this one, on 192.0.2.7:443/tcp with Apache httpd 2.4.49", note, site,
+			},
+			`{"total":1,"vulnerabilities":[{"cvss":null,"epss":null,"id":"CVE-2026-0004","kev":true,"passed_on":true,"services":[` +
+				`{"address_space":{"id":"lan","name":"LAN"},"ip":"192.0.2.7","port":443,"product":"Apache httpd","transport":"tcp","version":"2.4.49"}],"severity":"high","unrepaired":false}]}`,
+		},
+		{
 			"more than an alert has room for", w.event("printer", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_VulnNew{VulnNew: &eventsv1.VulnNew{Vulnerabilities: many, Total: 300}}
 			}),

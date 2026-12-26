@@ -1247,6 +1247,75 @@ func TestIntegrationASignInThatWasNotStored(t *testing.T) {
 	w.expect("20 days later", "phone", "personal, sam, main 20/20")
 }
 
+// Any server could have taken a sign-in. Until the fifth day, a gap in any of their logs speaks against personal.
+// What somebody says by hand stays.
+func TestIntegrationAGapInAServersLog(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		gap  string // how long ago it was over, as an interval, or none
+		by   string
+		want string
+	}{
+		"in between":                 {"3 days", "east", "unknown, early 0/4"},
+		"none":                       {"", "", "personal, sam, early 4/4"},
+		"before the days that count": {"90 days", "east", "personal, sam, early 4/4"},
+		"of another server":          {"3 days", "west", "unknown, early 0/4"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.device("phone", phone)
+			w.device("tablet", laptop)
+			w.mark("Own", true)
+			for range 4 {
+				w.later(1)
+				w.signsIn("east", phone, "sam", "Own")
+				w.signsIn("east", laptop, "sam", "Own")
+			}
+			own := Personal
+			w.choose("tablet", Choice{Ownership: &own})
+			if tc.gap != "" {
+				w.exec(`INSERT INTO signin_gaps (org_id, server_id, since, until_at) VALUES ('acme', $1, $2::timestamptz - $3::text::interval - interval '1 hour', $2::timestamptz - $3::text::interval)`, tc.by, w.now, tc.gap)
+			}
+			w.run()
+			w.expect("with that gap", "phone", tc.want)
+			w.expect("said by hand", "tablet", "personal by hand, sam, early 4/4")
+		})
+	}
+}
+
+// The rows about gaps go after a while, and with their server. That something is missing is still so then. Only new days with a sign-in
+// make a difference.
+func TestIntegrationAGapIsRemembered(t *testing.T) {
+	t.Parallel()
+	for name, forget := range map[string]string{"after a while": `DELETE FROM signin_gaps`, "with its server": `DELETE FROM signin_servers WHERE server_id = 'west'`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.device("phone", phone)
+			w.mark("Own", true)
+			for range 4 {
+				w.later(1)
+				w.signsIn("east", phone, "sam", "Own")
+			}
+			w.exec(`INSERT INTO signin_gaps (org_id, server_id, since, until_at) VALUES ('acme', 'west', $1::timestamptz - interval '2 days', $1::timestamptz - interval '1 day')`, w.now)
+			w.run()
+			w.expect("with the gap", "phone", "unknown, early 0/4")
+			w.exec(forget)
+			w.run()
+			w.expect("once its row is gone", "phone", "unknown, early 0/4")
+			if err := One(t.Context(), w.pool, "acme", w.now, "phone"); err != nil {
+				t.Fatal(err)
+			}
+			w.expect("for one device", "phone", "unknown, early 0/4")
+			w.later(1)
+			w.signsIn("east", phone, "sam", "Own")
+			w.run()
+			w.expect("on the fifth day", "phone", "personal, sam, main 5/5")
+		})
+	}
+}
+
 // A device that's only known by its address has no MAC address. Saying something about it has nothing to do with anybody's sign-ins.
 func TestIntegrationWithoutAMAC(t *testing.T) {
 	t.Parallel()

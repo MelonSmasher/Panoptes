@@ -33,9 +33,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -365,6 +368,10 @@ type service struct {
 	place
 	product, version, os, data string
 	cpes                       []string
+	// behind also applies to a port that only names an operating system.
+	behind bool
+	// passedOn are those of the cpes that a proxy on the port surely passes on.
+	passedOn []string
 	// fresh says that the address has only just been looked at for the first time, and news that something has
 	// happened to the service.
 	fresh, news bool
@@ -497,12 +504,21 @@ const fromServices = `
 func (v *visit) load(ctx context.Context) error {
 	rows, _ := v.Query(ctx, `
 		SELECT s.address_space_id, host(s.ip), s.transport, s.port, s.product, s.version, s.os, s.data, s.cpes,
+			CASE WHEN s.protocol = 'http' AND (s.cpes <> '{}' OR s.os <> '') THEN s.service END,
 			s.first_seen <= coalesce(e.first_looked_at, s.first_seen) AND coalesce(e.first_looked_at, s.first_seen) > $3::timestamptz `+fromServices+`
 		ORDER BY s.address_space_id, s.ip, s.port, s.transport`, v.org, v.id, v.now.Add(-settled))
 	var err error
 	v.services, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*service, error) {
 		s := &service{matches: map[string]found{}}
-		return s, row.Scan(&s.space, &s.ip, &s.transport, &s.port, &s.product, &s.version, &s.os, &s.data, &s.cpes, &s.fresh)
+		var whole []byte // it isn't kept, because there can be a page in it
+		if err := row.Scan(&s.space, &s.ip, &s.transport, &s.port, &s.product, &s.version, &s.os, &s.data, &s.cpes, &whole, &s.fresh); err != nil {
+			return nil, err
+		}
+		if x := (&enrichv1.Service{}); len(whole) > 0 && proto.Unmarshal(whole, x) == nil {
+			proxy := proxies.Of(x)
+			s.behind, s.passedOn = proxy.Behind(), proxy.PassedOn(s.cpes)
+		}
+		return s, nil
 	})
 	if err != nil {
 		return fmt.Errorf("reading services: %w", err)
@@ -557,7 +573,7 @@ type candidate struct {
 func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	said := make([]match.Service, len(v.services))
 	for i, s := range v.services {
-		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data}
+		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn}
 	}
 	software := match.Device(said)
 	names := make([][]string, len(v.services))
@@ -796,7 +812,7 @@ func Suppressed(org, device, cve, port, now string) string {
 }
 
 // known is a CVE that the device has for sure, as far as its versions tell, and that nobody has
-// suppressed.
+// suppressed. Forwarded matches can also need a warning about exploitation or a reset of an earlier alarm.
 type known struct {
 	id, severity string
 	cvss, epss   *float32
@@ -806,6 +822,10 @@ type known struct {
 	// fresh says that all of the services are, news that something has happened to the CVE or one of them, and
 	// unrepaired that nobody has named a version that repairs it, for any of them.
 	fresh, news, unrepaired bool
+	// passedOn says that all of the services are passed on. People only hear that it's exploited: nobody else may have seen it.
+	passedOn bool
+	// resetOnly keeps an earlier EPSS alarm from staying high while there are other doubts about the match.
+	resetOnly bool
 
 	// What people were told already, and whether anything about that has to be written.
 	toldNew, toldKEV, high bool
@@ -827,22 +847,29 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 		s.news = v.news[s.String()]
 	}
 	rows, _ := v.Query(ctx, `
-		SELECT m.address_space_id, host(m.ip), m.transport, m.port, m.cve_id, m.caveats <> '{}' FROM vuln_matches m
-		WHERE m.org_id = $1 AND m.address_space_id = ANY ($2) AND m.ip = ANY ($3::text[]::inet[]) AND m.confidence = 'likely'`,
-		v.org, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)))
+		SELECT m.address_space_id, host(m.ip), m.transport, m.port, m.cve_id, m.caveats && '{every_version,unrepaired}', m.confidence <> 'likely',
+			m.confidence <> 'likely' AND NOT (m.caveats <@ '{passed_on,every_version,unrepaired}') FROM vuln_matches m
+		WHERE m.org_id = $1 AND m.address_space_id = ANY ($2) AND m.ip = ANY ($3::text[]::inet[]) AND (m.confidence = 'likely'
+			OR m.caveats @> '{passed_on}' AND (m.caveats <@ '{passed_on,every_version,unrepaired}' AND EXISTS (SELECT 1 FROM vuln_kev x WHERE x.cve_id = m.cve_id)
+				OR EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $4 AND d.cve_id = m.cve_id AND d.epss_high)))`,
+		v.org, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)), v.id)
 	about := map[string]*known{}
 	var p place
 	var cve string
-	var unrepaired bool
-	if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired}, func() error {
+	var unrepaired, passedOn, resetOnly bool
+	if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
 		i, ok := at[p]
 		if !ok || v.services[i].older || hidden[onPort{cve, 0}] || hidden[onPort{cve, p.port}] {
 			return nil
 		}
 		k := about[cve]
-		if k == nil {
-			k = &known{fresh: true, unrepaired: true, news: v.news[cve]}
+		// Prefer a direct match, then a forwarded one with no other doubts.
+		if k == nil || k.passedOn && !passedOn || k.resetOnly && !resetOnly {
+			k = &known{fresh: true, unrepaired: true, news: v.news[cve], passedOn: passedOn, resetOnly: resetOnly}
 			about[cve] = k
+		}
+		if passedOn && !k.passedOn || resetOnly && !k.resetOnly {
+			return nil
 		}
 		s := v.services[i]
 		k.fresh, k.news, k.unrepaired = k.fresh && s.fresh, k.news || s.news, k.unrepaired && unrepaired // that's the only doubt which leaves it likely
@@ -904,17 +931,19 @@ func (v *visit) tell(ctx context.Context) error {
 		case v.renewed && !k.news:
 			why = newRules
 		}
-		if !k.toldNew {
+		firstDirect := !k.toldNew && !k.passedOn
+		if firstDirect {
 			fresh[why], k.toldNew, k.change = append(fresh[why], k), true, true
 		}
 		alarm := v.engine.cfg.Alarm
 		switch {
-		case k.epss != nil && *k.epss >= alarm && !k.high:
+		case !k.passedOn && k.epss != nil && *k.epss >= alarm && !k.high:
 			likely[why], k.high, k.change = append(likely[why], k), true, true
 		case k.high && (k.epss == nil || *k.epss < alarm*calm):
 			k.high, k.change = false, true
 		}
-		if k.kev && !k.toldKEV {
+		// A previous warning about a forwarded answer did not say the device itself was affected.
+		if k.kev && !k.resetOnly && (!k.toldKEV || firstDirect) {
 			if why == firstScan {
 				why = loud
 			}
@@ -1008,7 +1037,7 @@ func (v *visit) event(why reason, detail func(*eventsv1.Event)) {
 func (v *visit) describe(list []*known) []*eventsv1.Vulnerability {
 	var out []*eventsv1.Vulnerability
 	for _, k := range list[:min(len(list), maxNamed)] {
-		one := &eventsv1.Vulnerability{CveId: k.id, Severity: k.severity, Cvss: k.cvss, Epss: k.epss, Kev: k.kev, Unrepaired: k.unrepaired}
+		one := &eventsv1.Vulnerability{CveId: k.id, Severity: k.severity, Cvss: k.cvss, Epss: k.epss, Kev: k.kev, Unrepaired: k.unrepaired, PassedOn: k.passedOn}
 		for _, i := range k.places {
 			s := v.services[i]
 			ip, _ := netip.ParseAddr(s.ip) // Postgres only has valid ones

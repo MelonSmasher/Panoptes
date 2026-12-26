@@ -284,6 +284,7 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 		return goesOn, nil
 	}
 	p.displaced = true
+	p.replacement = v == hardware.Another
 	if _, err := s.Exec(ctx, `UPDATE infrastructure_devices SET displaced_at = $3, other_at = CASE WHEN $4 THEN $3::timestamptz END WHERE org_id = $1 AND infrastructure_device_id = $2 AND displaced_at IS NULL`,
 		s.org, p.ID, r.started, v == hardware.Another); err != nil {
 		return false, fmt.Errorf("ingest: noting that something else is at a device's address: %w", err)
@@ -343,6 +344,7 @@ func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, e
 	if r.started.Before(last) || r.started.Before(p.readAt[table]) {
 		return false, nil // who's there now is known from a newer one
 	}
+	p.replacement = true
 	return false, s.endPress(ctx, p, r.started)
 }
 

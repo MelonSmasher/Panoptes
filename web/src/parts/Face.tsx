@@ -97,8 +97,8 @@ const mostUplinks = 8;
 
 /** Everything before the last number in a port's name, which its neighbors on the box share. */
 const unitOf = (name: string): string => /^(.*?)\d+$/.exec(name)?.[1] ?? "";
-/** Which switch of a stack a port is on, as in Gi2/0/14. */
-export const memberOf = (name: string): string => /\d+(?=\/)/.exec(name)?.[0] ?? "";
+/** Which switch of a stack a port is on, as in Gi2/0/14 or 2:14. The group prefix alone (2:) works too. */
+export const memberOf = (name: string): string => /^(\d+):\d*$/.exec(name)?.[1] ?? /\d+(?=\/)/.exec(name)?.[0] ?? "";
 
 /** What to draw of a switch: of several in a stack, it's the one with the chosen port. */
 export function frontOf(ports: { name: string; physical: boolean; attachedCount: number; status: string }[], chosen?: string): Front {

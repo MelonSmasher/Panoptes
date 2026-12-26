@@ -39,7 +39,8 @@ const (
 	// Private means that whoever registered the block paid for not being listed.
 	Private Unknown = "private"
 	// Local means that the address was made up on the spot, by a phone hiding its own or by
-	// a hypervisor, say. Whatever the lists have for its first digits is a coincidence.
+	// a hypervisor, say. Whatever the lists have for its first digits is a coincidence, but for
+	// those of stacks.
 	Local Unknown = "local"
 	// Group means that it's a multicast or broadcast address, which no device has.
 	Group Unknown = "group"
@@ -67,6 +68,14 @@ type Registry struct {
 	names map[block]string // as registered
 }
 
+// stacks is the one company whose switches make an address of their own from a registered one, in a way that it
+// documents: a stack takes the address of one of its members, and sets the bit for locally administered ones. So
+// 02:04:96 is 00:04:96, and it goes for each of the company's blocks. See "Assigning a MAC Address to a Stack" in the
+// ExtremeXOS User Guide, version 31.7. Others can only be here if they document the same: phones make their
+// addresses up, and one in 540 begins like that of some maker of network gear by chance. For these blocks alone, it's
+// about one in 40,000.
+const stacks = "Extreme Networks"
+
 // Lookup returns the vendor of a hardware address. Where a registered block is part of a
 // larger one, the smaller one counts.
 func (r *Registry) Lookup(mac [6]byte) Vendor {
@@ -74,6 +83,10 @@ func (r *Registry) Lookup(mac [6]byte) Vendor {
 	case mac[0]&0x01 != 0:
 		return Vendor{Unknown: Group}
 	case mac[0]&0x02 != 0:
+		mac[0] &^= 0x02
+		if v := r.Lookup(mac); v.Name == stacks {
+			return v
+		}
 		return Vendor{Unknown: Local}
 	case mac == [6]byte{}: // no address at all, though the block is someone's
 		return Vendor{Unknown: Unassigned}

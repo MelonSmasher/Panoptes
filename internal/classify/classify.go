@@ -195,6 +195,9 @@ type Service struct {
 	Cert     string // the subject of the certificate
 	Issuer   string // and who issued it
 	Text     string // the banner
+	// Behind says that a proxy on this port surely passes on what something behind it says: see package proxies. Then only the
+	// port and the certificate are the device's.
+	Behind bool
 	Origin
 }
 
@@ -276,8 +279,9 @@ const (
 // It's Dempster's rule of combination, for hypotheses that exclude each other: a type is as likely
 // as it's right and all others are wrong.
 func (s *Set) Classify(e Evidence) Decision {
-	m := newMatcher(e, s.keys)
-	d := s.classify(m)
+	all := newMatcher(e, s.keys)
+	m, changed := all.withoutBehind()
+	d := s.classify(m, all, changed)
 	// An ONVIF answer from a gateway, forwarding device, server or storage box may come from a camera behind a port
 	// forward or bridge; mark only onvif-camera answers as proxied after d.Type is known so the device's own answers
 	// stay certain and don't cancel out with an ONVIF answer behind it.
@@ -302,10 +306,11 @@ func (s *Set) Classify(e Evidence) Decision {
 	return d
 }
 
-// classify works out the type.
-func (s *Set) classify(m matcher) Decision {
+// classify works out the type. all has what's said of things behind a port as well.
+func (s *Set) classify(m, all matcher, changed bool) Decision {
 	var d Decision
 	var fired []*Rule
+	var behind []Reason
 	for i := range s.rules {
 		r := &s.rules[i]
 		if r.Says != nil {
@@ -313,7 +318,17 @@ func (s *Set) classify(m matcher) Decision {
 		}
 		because, _, ok := r.matches(m)
 		if !ok {
-			continue
+			if !changed {
+				continue
+			}
+			if because, _, ok = r.matches(all); !ok {
+				continue
+			}
+			if r.Type != General { // what passes on is a program on a computer, so that's right either way
+				// It counts for nothing, but whoever keeps away from machines and medical devices has to know of it.
+				behind = append(behind, Reason{Rule: r.ID, Type: r.Type, Strength: r.strength(), Because: because, Overruled: true})
+				continue
+			}
 		}
 		fired = append(fired, r)
 		d.Reasons = append(d.Reasons, Reason{Rule: r.ID, Type: r.Type, Strength: r.strength(), Because: because})
@@ -335,6 +350,7 @@ func (s *Set) classify(m matcher) Decision {
 			}
 		}
 	}
+	d.Reasons = append(d.Reasons, behind...)
 	slices.SortStableFunc(d.Reasons, func(a, b Reason) int { return cmp.Or(cmp.Compare(b.Strength, a.Strength), cmp.Compare(a.Rule, b.Rule)) })
 
 	best := bestOf(support, func(string) bool { return true })

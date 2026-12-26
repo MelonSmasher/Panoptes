@@ -23,6 +23,9 @@ func TestClassifyMAC(t *testing.T) {
 		{"Docker", "02:42:c0:00:02:01", MACKnownLocal, MACKnownLocal},
 		{"NLB unicast mode", "02:bf:c0:00:02:01", MACKnownLocal, MACKnownLocal},
 		{"NLB multicast mode", "03:bf:c0:00:02:01", MACKnownLocal, MACKnownLocal},
+		{"a stack of Extreme's", "02:04:96:00:53:01", MACKnownLocal, MACKnownLocal},
+		{"near a stack's", "02:04:97:00:53:01", MACRandomized, MACRandomized},
+		{"like another maker's", "02:00:0c:00:53:01", MACRandomized, MACRandomized},
 		{"configured prefix", "02:00:5e:00:00:01", MACRandomized, MACKnownLocal},
 	} {
 		m := MustParseMAC(tc.mac)

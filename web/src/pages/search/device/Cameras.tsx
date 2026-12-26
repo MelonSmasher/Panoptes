@@ -42,7 +42,7 @@ export function Cameras({ id, cameras, pictured }: { id: string; cameras?: State
     <div className="inplace">
       {ports.length > 0 && !allowed && (
         <p>
-          <strong>It may be a camera: it speaks RTSP, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> If it asks for no login, Panoptes can take a picture of it once a day. It never logs in. <span id="camera-warning">A picture can show a room with people in it.</span>
+          <strong>It may be a camera: it speaks RTSP, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> If it asks for no login, Panoptes can take one picture a day.
         </p>
       )}
       {allowed && known && looks.length === 0 && (
@@ -52,7 +52,7 @@ export function Cameras({ id, cameras, pictured }: { id: string; cameras?: State
       )}
       {allowed && looks.map((l) => <Look key={`${l.space.id} ${l.port}`} look={l} hasPicture={pictured?.has(l.port) ?? false} />)}
       {admin && ((ports.length > 0 && !allowed) || locked) && (
-        <button className="button button--quiet" type="button" aria-describedby={allowed ? undefined : "camera-warning"} disabled={say.isPending} onClick={() => say.mutate(locked ? "retry" : true)}>
+        <button className="button button--quiet" type="button" disabled={say.isPending} onClick={() => say.mutate(locked ? "retry" : true)}>
           {locked ? "Ask the camera again" : "Allow pictures of its camera"}
         </button>
       )}

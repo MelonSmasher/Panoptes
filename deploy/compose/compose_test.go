@@ -641,6 +641,13 @@ func TestEyesAreSentToTheEndpoint(t *testing.T) {
 	}
 }
 
+func TestEyeOutboxAge(t *testing.T) {
+	t.Parallel()
+	if got := services(t)["eye"].Environment["PANOPTES_OUTBOX_MAX_AGE"]; got != "${PANOPTES_OUTBOX_MAX_AGE:-}" {
+		t.Errorf("PANOPTES_OUTBOX_MAX_AGE is %q in the eye, want the host setting or empty for the default", got)
+	}
+}
+
 // The eye's own command line does nothing without a command, and a healthy eye is one that
 // collects.
 func TestEyeRuns(t *testing.T) {

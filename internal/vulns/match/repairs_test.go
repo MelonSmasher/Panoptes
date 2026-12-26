@@ -30,6 +30,7 @@ func TestWhoStillRepairsIt(t *testing.T) {
 		"Apache httpd says it itself":                                  {service(apache+"2.4.38", "Debian", "Server: Apache/2.4.38 (Debian)"), nil, "2024-07-01", "likely []"},
 		"the same number from another system":                          {service(apache+"2.4.38", "Linux", "Server: Apache/2.4.38 (Rocky Linux)"), nil, "2024-07-01", "possible [packaged]"},
 		"next to the SSH of Debian 10":                                 {service("eclipse:jetty:9.4.16", "", ""), []Service{service(ssh+"7.9p1", "Debian", "")}, "2024-07-01", "likely []"},
+		"a forwarded answer cannot extend host support":                {service("eclipse:jetty:9.4.16", "", ""), []Service{service(ssh+"7.9p1", "Debian", ""), {CPEs: names(ssh + "9.2p1"), Behind: true}}, "2024-07-01", "likely []"},
 		"before that ended":                                            {service("eclipse:jetty:9.4.16", "", ""), []Service{service(ssh+"7.9p1", "Debian", "")}, "2023-07-01", "possible [packaged]"},
 		"next to two, and one is newer":                                {service("eclipse:jetty:9.4.16", "", ""), []Service{service(ssh+"7.9p1", "Debian", ""), service(ssh+"10.0p2", "Debian", "")}, "2024-07-01", "possible [packaged]"},
 		"a newer Debian in a container on an old one":                  {service(apache+"2.4.72", "Debian", "Server: Apache/2.4.72 (Debian)"), []Service{service(ssh+"7.9p1", "Debian", "")}, "2026-12-01", "possible [packaged]"},

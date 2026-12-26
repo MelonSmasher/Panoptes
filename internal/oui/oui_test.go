@@ -32,6 +32,8 @@ func TestLookup(t *testing.T) {
 020000	Example Old Registrations
 010000	Example Multicast
 000000	Example Zero
+000496	Extreme Networks, Inc.
+40882F	Extreme Networks, Inc.
 `)
 	example := Vendor{Name: "Example Systems", Registered: "Example Systems, Inc"}
 	for _, test := range []struct {
@@ -51,6 +53,12 @@ func TestLookup(t *testing.T) {
 		{"36 bits beat 28", [6]byte{0x00, 0xaa, 0x00, 0x12, 0x3f, 0xff}, Vendor{Name: "Example Garage", Registered: "Example Garage"}},
 		{"a random address", [6]byte{0x02, 0x00, 0x00, 1, 2, 3}, Vendor{Unknown: Local}},
 		{"a virtual machine", [6]byte{0x52, 0x54, 0x00, 1, 2, 3}, Vendor{Unknown: Local}},
+		{"a stack of Extreme's", [6]byte{0x02, 0x04, 0x96, 1, 2, 3}, Vendor{Name: "Extreme Networks", Registered: "Extreme Networks, Inc."}},
+		{"a stack with another block of Extreme's", [6]byte{0x42, 0x88, 0x2f, 1, 2, 3}, Vendor{Name: "Extreme Networks", Registered: "Extreme Networks, Inc."}},
+		{"nearly a stack's", [6]byte{0x06, 0x04, 0x96, 1, 2, 3}, Vendor{Unknown: Local}},
+		{"just after a stack's", [6]byte{0x02, 0x04, 0x97, 0, 0, 0}, Vendor{Unknown: Local}},
+		{"another maker's block with the bit set", [6]byte{0x02, 0x00, 0x0c, 1, 2, 3}, Vendor{Unknown: Local}},
+		{"multicast like a stack's", [6]byte{0x03, 0x04, 0x96, 1, 2, 3}, Vendor{Unknown: Group}},
 		{"multicast", [6]byte{0x01, 0x00, 0x00, 1, 2, 3}, Vendor{Unknown: Group}},
 		{"IPv6 multicast, which has both bits", [6]byte{0x33, 0x33, 0, 0, 0, 1}, Vendor{Unknown: Group}},
 		{"broadcast", [6]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, Vendor{Unknown: Group}},

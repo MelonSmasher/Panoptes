@@ -378,3 +378,54 @@ func TestIntegrationWhoseByHand(t *testing.T) {
 		}
 	}
 }
+
+// If only a gap in a server's log is in the way of personal, or a sign-in that wasn't stored, the page can say which.
+func TestIntegrationWhoseIsMissingSomething(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	now := f.clock.now().UTC()
+	f.device("acme", "phone", "active")
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '02:00:5e:00:54:01', 'phone')`)
+	f.exec(`INSERT INTO signin_servers (org_id, server_id, name) VALUES ('acme', 'east', 'East'), ('acme', 'west', 'West')`)
+	f.exec(`INSERT INTO signin_policies (org_id, server_id, policy, personal, set_by, set_at) VALUES ('acme', 'east', 'Own', true, 'acme-admin', now())`)
+	signIn := func(d int) {
+		f.exec(`INSERT INTO signin_days (org_id, server_id, mac, kind, identity_key, policy, day, first_at, last_at, total, number, ticks, account, nas, nas_address, port, authentication, provider)
+			VALUES ('acme', 'east', '02:00:5e:00:54:01', 'person', 'S-1', 'Own', ($1::timestamptz AT TIME ZONE 'UTC')::date, $1, $1, 1, 1, 1, 'EXAMPLE\sam', '', '', '', '', '')`, now.AddDate(0, 0, -d))
+	}
+	for d := range 4 {
+		signIn(d)
+	}
+	ago := func(days int) time.Time { return now.AddDate(0, 0, -days).Truncate(time.Microsecond) }
+	is := func(when string, ownership apiv1.Ownership, notStored, gap time.Time) {
+		t.Helper()
+		if _, err := whose.Run(t.Context(), f.pool, "acme", now); err != nil {
+			t.Fatal(err)
+		}
+		got := call(t, f.as("acme-admin").whose().GetDeviceWhose, &apiv1.GetDeviceWhoseRequest{DeviceId: "phone"})
+		if got.GetOwnership() != ownership || (got.GetNotStored() == nil) != notStored.IsZero() || (got.GetGapUntil() == nil) != gap.IsZero() ||
+			!notStored.IsZero() && !got.GetNotStored().AsTime().Equal(notStored) || !gap.IsZero() && !got.GetGapUntil().AsTime().Equal(gap) {
+			t.Errorf("%s: %v, not stored %v, a gap until %v", when, got.GetOwnership(), got.GetNotStored().AsTime(), got.GetGapUntil().AsTime())
+		}
+	}
+	gap := func(days int) {
+		f.exec(`INSERT INTO signin_gaps (org_id, server_id, since, until_at) VALUES ('acme', 'west', $1::timestamptz - interval '1 hour', $1)`, ago(days))
+	}
+	const unknown, personal = apiv1.Ownership_OWNERSHIP_UNSPECIFIED, apiv1.Ownership_OWNERSHIP_PERSONAL
+	gap(100)
+	is("a gap from long before", personal, time.Time{}, time.Time{})
+	f.exec(`INSERT INTO signin_taken (org_id, mac, skipped_at) VALUES ('acme', '02:00:5e:00:54:01', $1)`, ago(4))
+	is("a sign-in wasn't stored", unknown, ago(4), time.Time{})
+	gap(5)
+	is("and a gap before that", unknown, ago(4), time.Time{})
+	gap(4)
+	is("both at once", unknown, ago(4), time.Time{})
+	gap(2)
+	is("and one after it", unknown, time.Time{}, ago(2))
+	f.exec(`DELETE FROM signin_taken`)
+	is("only the gaps", unknown, time.Time{}, ago(2))
+	signIn(4)
+	is("five days with a gap", personal, time.Time{}, time.Time{})
+	f.exec(`INSERT INTO signin_taken (org_id, mac, skipped_at) VALUES ('acme', '02:00:5e:00:54:01', $1)`, ago(4))
+	is("five days and a skipped sign-in before the gap", unknown, ago(4), time.Time{})
+}

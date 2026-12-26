@@ -113,8 +113,9 @@ type MakerMatcher struct {
 // NewMakerMatcher prepares the evidence once for checking any number of locally administered addresses.
 func NewMakerMatcher(e Evidence, d Decision) *MakerMatcher {
 	isGear := slices.Contains(gear, d.Type)
+	x, _ := newMatcher(e, nil).withoutBehind()
 	return &MakerMatcher{
-		x:      newMatcher(e, nil),
+		x:      x,
 		isGear: isGear,
 		phone:  d.hints("phone", "PDA"),
 		other:  d.Type != Unknown && !isGear || d.hints(General),

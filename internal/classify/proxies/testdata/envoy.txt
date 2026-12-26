@@ -1,0 +1,21 @@
+Envoy 1.32.13 in front of Apache 2.4.72
+
+HTTP/1.1 200 OK
+date: Fri, 25 Dec 2026 23:14:11 GMT
+server: envoy
+last-modified: Sun, 06 Dec 2026 21:25:29 GMT
+etag: "bf-661fdbf938440"
+accept-ranges: bytes
+content-length: 191
+content-type: text/html
+x-envoy-upstream-service-time: 1
+
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+<title>It works! Apache httpd</title>
+</head>
+<body>
+<p>It works!</p>
+</body>
+</html>

@@ -199,6 +199,7 @@ func (w *writer) batch(ctx context.Context, records []Record, queue bool) error 
 	}
 	// Preserve arrival order for the new-account budget.
 	var groups []*group
+	var known []Record
 	for _, r := range records {
 		if !queue {
 			tag, err := w.Exec(ctx, `DELETE FROM signin_waiting WHERE org_id=$1 AND server_id=$2 AND mac=$3 AND number=$4 AND ticks=$5`, w.org, w.server, r.MAC, r.Number, ticks(r.At))
@@ -230,6 +231,7 @@ func (w *writer) batch(ctx context.Context, records []Record, queue bool) error 
 			}
 			continue
 		}
+		known = append(known, r)
 		kind, key := r.classify()
 		d := identityDay{r.MAC, kind, key, r.At.UTC().Format(time.DateOnly)}
 		seen := policies[d]
@@ -276,6 +278,9 @@ func (w *writer) batch(ctx context.Context, records []Record, queue bool) error 
 		if !stored {
 			leave(g.latest)
 		}
+	}
+	if err := w.join(ctx, known); err != nil {
+		return err
 	}
 	if len(missing) == 0 {
 		return nil

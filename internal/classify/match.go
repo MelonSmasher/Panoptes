@@ -107,6 +107,20 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 	return matcher{e}
 }
 
+// withoutBehind returns the evidence without what's said of something behind a port.
+func (m matcher) withoutBehind() (matcher, bool) {
+	if !slices.ContainsFunc(m.Services, func(s Service) bool { return s.Behind }) {
+		return m, false
+	}
+	m.Services = slices.Clone(m.Services)
+	for i, s := range m.Services {
+		if s.Behind {
+			m.Services[i] = Service{Port: s.Port, UDP: s.UDP, Protocol: s.Protocol, Cert: s.Cert, Issuer: s.Issuer, Behind: true, Origin: s.Origin}
+		}
+	}
+	return m, true
+}
+
 // trail is the evidence that a rule fitted.
 type trail []string
 

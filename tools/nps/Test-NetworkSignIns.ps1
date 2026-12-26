@@ -27,10 +27,28 @@ $function = $tree.Find({
 '@
 $row = Convert-Event $sample.Event
 if ($row.Account -ne 'EXAMPLE\sam' -or $row.Port -ne 'Wi-Fi' -or $row.NASAddress -ne '192.0.2.1' -or $row.Number -ne 12) { throw 'Fields' }
+if ($row.ContainsKey('CalledStationID')) { throw 'A Wi-Fi without a name' }
+
+# The name of the Wi-Fi goes along as it is. Nothing about it may cost the sign-in.
+$station = $sample.CreateElement('Data', $sample.DocumentElement.NamespaceURI)
+$station.SetAttribute('Name', 'CalledStationID')
+[void]$sample.Event.GetElementsByTagName('EventData')[0].AppendChild($station)
+$station.InnerText = '02-00-5E-00-53-10:Example ' + [char]0xe9
+if ((Convert-Event $sample.Event).CalledStationID -cne $station.InnerText) { throw 'Name of the Wi-Fi' }
+if ((ConvertTo-Json -Compress -InputObject (Convert-Event $sample.Event)) -notmatch '"CalledStationID":"02-00-5E-00-53-10:Example ') { throw 'Name of the Wi-Fi in the post' }
+$station.InnerText = '02-00-5E-00-53-10:' + ('a' * 495)
+$row = Convert-Event $sample.Event
+if ($row.ContainsKey('CalledStationID') -or $row.Account -ne 'EXAMPLE\sam') { throw 'A long name of a Wi-Fi costs the sign-in' }
+$station.InnerText = '02-00-5E-00-53-10:Example'
+$sample.Event.EventData.Data[0].InnerText = '15'
+$row = Convert-Event $sample.Event
+if ($row.Port -ne 'Ethernet' -or $row.ContainsKey('CalledStationID')) { throw 'A cable has no Wi-Fi' }
+$sample.Event.EventData.Data[0].InnerText = '19'
 $sample.Event.System.EventID = '6273'
 if (Convert-Event $sample.Event) { throw 'Refused person' }
 $sample.Event.EventData.Data[1].InnerText = 'host/PC-042.example.net'
 $row = Convert-Event $sample.Event
+if ($row.ContainsKey('CalledStationID')) { throw 'A refused computer is on no Wi-Fi' }
 if ($row.Host -ne 'host/PC-042.example.net' -or $row.ContainsKey('SID') -or $row.ContainsKey('Account')) { throw 'Refused computer' }
 $sample.Event.EventData.Data[0].InnerText = '5'
 if (Convert-Event $sample.Event) { throw 'Virtual port' }
@@ -71,7 +89,7 @@ foreach ($assembly in 'System.Net.Http','System.Runtime.Serialization') {
 $types = $tree.FindAll({ param($node) $node -is [Management.Automation.Language.TypeExpressionAst] -or $node -is [Management.Automation.Language.TypeConstraintAst] }, $true)
 $allowed = @(
     'bool','char','datetime','int','long','object','object[]','string','switch','type','uri','void','xml','regex','Console','Convert','DateTimeKind','Math','TimeSpan',
-    'Diagnostics.Eventing.Reader.EventBookmark','Diagnostics.Eventing.Reader.EventLogQuery','Diagnostics.Eventing.Reader.EventLogReader','Diagnostics.Eventing.Reader.PathType',
+    'ComponentModel.Win32Exception','Diagnostics.Eventing.Reader.EventLogException','Diagnostics.Eventing.Reader.EventBookmark','Diagnostics.Eventing.Reader.EventLogQuery','Diagnostics.Eventing.Reader.EventLogReader','Diagnostics.Eventing.Reader.PathType',
     'Diagnostics.Process','Diagnostics.Stopwatch','IO.File','IO.FileAccess','IO.FileMode','IO.FileShare','IO.IOException','IO.MemoryStream','IO.Path',
     'Net.Http.Headers.AuthenticationHeaderValue','Net.Http.HttpClientHandler','Net.Http.HttpClient','Net.Http.StringContent','Net.NetworkCredential',
     'Net.SecurityProtocolType','Net.ServicePointManager','Runtime.Serialization.DataContractSerializer','Security.SecureString','SignInAuthority',

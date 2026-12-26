@@ -22,7 +22,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 19
+const projection = 20
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a

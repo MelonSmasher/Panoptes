@@ -92,6 +92,8 @@ message GetDeviceWhoseResponse {
   google.protobuf.Timestamp counts_from = 17;
   // Set if it would be personal, but for sign-ins that the import didn't store, as for visitors or above a limit. This is when the last one was.
   google.protobuf.Timestamp not_stored = 18;
+  // Set instead if it would be personal, but for a gap in a sign-in server's log. This is when the last one ended.
+  google.protobuf.Timestamp gap_until = 19;
 }
 
 message ByHand {

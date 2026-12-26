@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +36,7 @@ type store struct {
 	taken    map[string]time.Time // by MAC address
 	split    map[string]bool
 	skipped  map[string]time.Time
+	gap      time.Time
 	// dropped says that an account's days went because it's too far behind. The reference knows them still.
 	dropped bool
 }
@@ -135,6 +137,7 @@ func (st *store) facts(macs ...string) (f Facts) {
 			f.Skipped = st.skipped[mac]
 		}
 	}
+	f.Gap = st.gap
 	return f
 }
 
@@ -232,6 +235,7 @@ func each(t *testing.T, f func(*testing.T, *rand.Rand)) {
 func TestTheRulesAgreeWithTheReference(t *testing.T) {
 	t.Parallel()
 	seen := make(chan reference.Answer, 1<<20)
+	var spoke atomic.Int64 // how often a gap spoke against personal
 	t.Run("worlds", func(t *testing.T) {
 		each(t, func(t *testing.T, r *rand.Rand) {
 			macs, length := []string{"a", "b", "c"}, 60+r.IntN(400)
@@ -309,10 +313,26 @@ func TestTheRulesAgreeWithTheReference(t *testing.T) {
 					t.Fatalf("%v on day %d:\n got %+v\nwant %+v", some, day, got, want)
 				}
 				seen <- got
+				// The same with a gap in a server's log some days ago. The day says which, so that the worlds stay what they are.
+				f.Gap = now.AddDate(0, 0, -day*7%110)
+				w.Gap = f.Gap
+				with, want := told(Work(f, set, now)), reference.Of(theirs, w)
+				if with != want {
+					t.Fatalf("%v on day %d, with a gap until %v:\n got %+v\nwant %+v", some, day, f.Gap, with, want)
+				}
+				if with.Whose != got.Whose {
+					if got.Whose != "personal" || with.Whose != "unknown" {
+						t.Fatalf("%v on day %d: a gap makes %+v of %+v", some, day, with, got)
+					}
+					spoke.Add(1)
+				}
 			}
 		})
 	})
 	close(seen)
+	if spoke.Load() == 0 {
+		t.Error("no gap ever made a difference")
+	}
 	// If the random worlds never came to some answer, this test wouldn't say much.
 	kinds := map[string]int{}
 	for a := range seen {
@@ -375,9 +395,11 @@ func TestWhatIsMissingMakesNothingPersonal(t *testing.T) {
 		st.prune(set)
 		cut := begins.AddDate(0, 0, 240)
 		before := Work(st.facts("a"), set, cut)
-		switch r.IntN(3) {
+		switch r.IntN(4) {
 		case 0:
 			st.deleteServer("west", cut)
+		case 2:
+			st.gap = cut.AddDate(0, 0, -r.IntN(100))
 		case 1:
 			set.LeftOut = map[string]bool{"kiosk": true, "sam": r.IntN(2) == 0, "jo": set.LeftOut["jo"], "alma": r.IntN(2) == 0}
 		}

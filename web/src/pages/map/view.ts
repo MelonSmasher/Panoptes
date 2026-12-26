@@ -15,22 +15,41 @@ export const nameOf = (node: MapNode): string => node.name || node.mac || called
 /** How a page's address says which switch is at the top. IDs of nodes are only good within one map. */
 export const addressOf = (node: MapNode): string => node.device?.id ?? node.name;
 
-/** The one at the top: whichever somebody chose, or else the one that's read and has the most links. */
+/**
+ * The one at the top: whichever somebody chose, or else the one in the middle of the network. That's the one that's read and that
+ * leads to the most other switches and routers. A switch full of access points can have more cables than the core.
+ */
 export function rootOf({ nodes, links }: SiteMap, chosen: string | null): MapNode | undefined {
   const read = nodes.filter((n) => n.polled);
-  const linksOf = (n: MapNode) => links.filter((l) => l.a.node === n.id || l.b.node === n.id).length;
+  const picked = read.find((n) => chosen && addressOf(n) === chosen);
+  if (picked) return picked;
+  const gear = new Set(nodes.filter((n) => n.kind === "switch" || n.kind === "router").map((n) => n.id));
+  const [cables, others] = [new Map<string, number>(), new Map<string, Set<string>>()];
+  for (const { a, b, current } of links) {
+    if (a.node === b.node) continue;
+    for (const [here, there] of [[a.node, b.node], [b.node, a.node]] as const) {
+      cables.set(here, (cables.get(here) ?? 0) + 1);
+      if (current && gear.has(there)) others.set(here, (others.get(here) ?? new Set()).add(there));
+    }
+  }
+  const leadsTo = (n: MapNode) => others.get(n.id)?.size ?? 0;
   const here = read.filter((n) => !n.otherSite);
-  return read.find((n) => chosen && addressOf(n) === chosen) ?? here.toSorted((a, b) => linksOf(b) - linksOf(a) || b.devices - a.devices)[0] ?? read[0];
+  return here.toSorted((a, b) => leadsTo(b) - leadsTo(a) || (cables.get(b.id) ?? 0) - (cables.get(a.id) ?? 0) || b.devices - a.devices)[0] ?? read[0];
 }
 
-/** What's on a port's plate: the number of the socket. An uplink's is that of another row, so it says which. */
+/** What's on a port's plate: the number of the socket. An uplink's is that of another row, so it says which. One without a number has a name. */
 export function labelOf(port: string, uplink: boolean): string {
-  const number = /\d+$/.exec(port)?.[0] ?? visible(port).slice(0, 4);
+  const number = /\d+$/.exec(port)?.[0];
+  if (/^(management|mgmt)/i.test(port)) return `Mgmt${number ?? ""}`;
+  const breakout = /^qsfpplus(\d+-\d+)$/i.exec(port);
+  if (breakout) return `qs${breakout[1]}`;
+  if (!number) return visible(port).slice(0, 5);
   return uplink ? `${/^[A-Za-z]{1,2}/.exec(port)?.[0] ?? ""}${number}` : number;
 }
 
 /** The same beside its number, where it isn't on its switch: each one of a stack has a port 24. */
 export function portWords(port: string, uplink: boolean, stacked: boolean): string {
+  if (stacked && /^\d+:\d+$/.test(port)) return port;
   const unit = stacked ? memberOf(port) : "";
   return unit ? `${unit}/${labelOf(port, uplink)}` : labelOf(port, uplink);
 }

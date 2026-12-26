@@ -217,6 +217,99 @@ func TestIntegrationJobsFollowTheAddressSpaces(t *testing.T) {
 	}
 }
 
+// The same for the sites that a worker is only for. It hears of them when it enrolls and whenever it asks, and its JWT follows. It gets the jobs of
+// its own sites, and none of another's.
+func TestIntegrationJobsFollowTheSites(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	workerID, token := i.Worker(t, "Scanner", "home")
+	i.Tx(t, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'harbor', 'Harbor', 'home'), ('acme', 'mill', 'Mill', 'home')`)
+		return err
+	})
+	give := func(sites ...string) {
+		t.Helper()
+		i.Tx(t, func(tx pgx.Tx) error { return server.SetWorkerSites(t.Context(), tx, "acme", workerID, sites) })
+	}
+	give("harbor")
+	dir := filepath.Join(t.TempDir(), "worker")
+	if _, err := client.EnrollWorker(t.Context(), client.WorkerRequest{Dir: dir, Server: i.URL, Token: token.Text()}); err != nil {
+		t.Fatal(err)
+	}
+	// stored is what a worker goes by that has just been started.
+	stored := func() []string {
+		t.Helper()
+		w, err := client.OpenWorker(dir, quiet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.Identity().SiteIDs
+	}
+	if got := stored(); !slices.Equal(got, []string{"harbor"}) {
+		t.Errorf("once it has enrolled, its JWT is for the sites %q", got)
+	}
+	w, err := client.OpenWorker(dir, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nc, err := w.Connect(nats.ReconnectWait(50*time.Millisecond), nats.ReconnectJitter(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	relay, err := jetstream.New(i.NATS.Service(t, permissions.Relay))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Whether it gets a job of a site.
+	fetches := func(site string) bool {
+		t.Helper()
+		lane := natsauth.SiteLane("home", site)
+		if _, err := relay.Publish(t.Context(), "enrich.acme."+lane+".camera", []byte("a job")); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		msg, err := nc.RequestWithContext(ctx, "$JS.API.CONSUMER.MSG.NEXT.ENRICH."+natsauth.EnrichConsumer("acme", lane), []byte(`{"batch":1,"expires":400000000}`))
+		return err == nil && string(msg.Data) == "a job"
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() { ended <- w.Run(ctx) }()
+	defer func() {
+		cancel()
+		if err := <-ended; err != nil {
+			t.Error(err)
+		}
+	}()
+	hears := func(want ...string) {
+		t.Helper()
+		if _, err := w.Check(t.Context(), client.Report{Version: "test"}); err != nil { // as it does all the time
+			t.Fatal(err)
+		}
+		if got := w.Sites(); !slices.Equal(got, want) {
+			t.Errorf("it hears that it's for %q, want %q", got, want)
+		}
+	}
+	hears("harbor")
+	eventually(t, "it gets a job of its site", func() bool { return fetches("harbor") })
+
+	time.Sleep(1100 * time.Millisecond) // JWTs have whole seconds in them
+	give("mill")
+	hears("mill")
+	eventually(t, "it gets a job of its new site", func() bool { return fetches("mill") })
+	if fetches("harbor") {
+		t.Error("it still gets jobs of its old one")
+	}
+	if got := stored(); !slices.Equal(got, []string{"mill"}) {
+		t.Errorf("after a restart, it would go by the sites %q", got)
+	}
+
+	give()
+	hears()
+	eventually(t, "its JWT is for no site any more", func() bool { return len(w.Identity().SiteIDs) == 0 })
+}
+
 // A worker enrolls, gets on the bus, and does as it's told when its address spaces change and
 // when it's revoked.
 func TestIntegrationWorkerLife(t *testing.T) {

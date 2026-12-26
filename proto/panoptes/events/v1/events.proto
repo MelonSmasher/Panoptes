@@ -357,6 +357,8 @@ message ServiceDatabaseOpen {
   uint32 port = 4;
   // Such as "redis". Never empty.
   string protocol = 5;
+  // A proxy on the port passes it on. So it may run on another machine, or on this one.
+  bool passed_on = 6;
 }
 
 // A web page isn't what it was: it has another title, belongs to another application, or asks for a password now, or no
@@ -926,6 +928,9 @@ message Vulnerability {
   repeated VulnerableService services = 6;
   // Whether nobody has named a version that repairs it. People who are told of it can't just update.
   bool unrepaired = 7;
+  // A proxy on the ports passes on what the software says. So it may run on another machine, or on this one. People are only
+  // told of such a one if it's known to be exploited.
+  bool passed_on = 8;
 }
 
 message VulnerableService {

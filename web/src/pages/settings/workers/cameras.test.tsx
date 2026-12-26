@@ -6,18 +6,18 @@ import { renderSettings } from "../testing";
 
 const part = async () => (await screen.findByRole("heading", { name: "Pictures of cameras" })).closest("section")!;
 
-test("it's off, and says what a yes means before anybody gives it", async () => {
+test("it's off until somebody allows it, and can be stopped again", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/workers");
   const here = await part();
-  expect(here.textContent).toContain("Off, as it is at first.");
+  expect(here.textContent).toContain("Off.");
   const button = within(here).getByRole("button", { name: "Allow pictures of cameras" });
-  expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(/asks for no login\. Panoptes never logs in\. A picture can show a room with people in it.*devices with one keep their setting/);
+  expect(here.textContent).toContain("One picture a day of each camera that shows its video without a login.");
   await user.click(button);
   expect(document.activeElement).toBe(await within(here).findByText(/^Allowed\. The next scan/));
   expect(here.textContent).toMatch(/Allowed by alma on \w+ \d+\./);
   await user.click(within(here).getByRole("button", { name: "Stop, and delete the pictures" }));
-  await within(here).findByText("Stopped. The pictures are deleted, except on devices with a setting of their own. A scan that's underway may still look, and that picture is thrown away.");
+  await within(here).findByText("Stopped. The pictures are deleted, except on devices with a setting of their own.");
   expect(here.textContent).toMatch(/Stopped by alma on/);
 });
 

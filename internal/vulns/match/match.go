@@ -102,6 +102,8 @@ const (
 	OtherNumbers Caveat = "other_numbers"
 	// Disputed means that the NVD and the vendor don't agree on whether the version is affected.
 	Disputed Caveat = "disputed"
+	// PassedOn means that a proxy passes on what the software says, so it may be on another machine.
+	PassedOn Caveat = "passed_on"
 	// System means that it only matters on a certain system, or together with something else, and that nothing
 	// here speaks for that. Needs says what it is.
 	System Caveat = "system"
@@ -168,6 +170,11 @@ type Service struct {
 	OS string
 	// Banner is what it said. Some only tell there who has built them.
 	Banner string
+	// Behind excludes the answer from device evidence even when it only names a system.
+	Behind bool
+	// PassedOn are those of the CPEs that a proxy on the port surely passes on from something behind it. That can run on another
+	// machine, or on this one.
+	PassedOn []string
 }
 
 // New prepares what was found on a service. others are the device's other services. Names that can't
@@ -182,8 +189,12 @@ func Device(services []Service) []Software {
 	comes := make([]string, len(services)) // the system that each says the device has
 	count := map[string]int{}
 	for i, s := range services {
-		out[i].names, out[i].device = parse(s.CPEs), names
+		out[i].names = parse(s)
 		out[i].system = systemOf(s.OS, out[i].names)
+		if s.Behind || len(s.PassedOn) > 0 {
+			continue // what it names can belong to a different machine
+		}
+		out[i].device = names
 		for _, n := range out[i].names {
 			names[n.Key().Canonical()] = append(names[n.Key().Canonical()], n)
 		}
@@ -236,13 +247,15 @@ type name struct {
 	// packaged says that it comes from a distribution. The version said so, before it was brought
 	// into the form that the NVD has.
 	packaged bool
+	// passedOn says that a proxy has passed it on.
+	passedOn bool
 }
 
-func parse(list []string) []name {
+func parse(s Service) []name {
 	var names []name
-	for _, s := range list {
-		if n, err := cpe.Parse(s); err == nil {
-			names = append(names, name{n.Normalize(), n.Packaged()})
+	for _, one := range s.CPEs {
+		if n, err := cpe.Parse(one); err == nil {
+			names = append(names, name{n.Normalize(), n.Packaged(), slices.Contains(s.PassedOn, one)})
 		}
 	}
 	return names
@@ -251,7 +264,7 @@ func parse(list []string) []name {
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
-const Rules = 9
+const Rules = 10
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -264,7 +277,7 @@ func Unchecked(cpes []string) bool {
 func (s Software) Key() string {
 	key := fmt.Sprintf("%+v %s", s.system, s.until)
 	for _, n := range s.names {
-		key += fmt.Sprintf("\n%t %q", n.packaged, n.String())
+		key += fmt.Sprintf("\n%t %t %q", n.packaged, n.passedOn, n.String())
 	}
 	return key
 }
@@ -295,7 +308,7 @@ func (s Software) Evaluate(configurations []Configuration) (Match, bool) {
 		for i, n := range c.Nodes {
 			criteria := make([]result, len(n.Criteria))
 			for j, criterion := range n.Criteria {
-				criteria[j] = s.check(criterion)
+				criteria[j] = s.check(criterion, n.Criteria)
 			}
 			results[i] = join(n.Operator, n.Negate, criteria)
 		}
@@ -321,8 +334,16 @@ func (s Software) Evaluate(configurations []Configuration) (Match, bool) {
 
 // Weigh decides whether a CVE applies to the service, from what the NVD says and from what the
 // vendor does. Either can be missing. If one says yes and the other no, it's only possible, and
-// whoever shows it has to show both.
+// whoever shows it has to show both. It's only possible, too, if a proxy has passed the software's name on.
 func (s Software) Weigh(nvd, vendor []Configuration) (Match, bool) {
+	m, ok := s.weigh(nvd, vendor)
+	if ok && slices.ContainsFunc(s.names, func(n name) bool { return n.passedOn && n.String() == m.CPE }) {
+		m.Confidence, m.Caveats = Possible, append(slices.Clone(m.Caveats), PassedOn)
+	}
+	return m, ok
+}
+
+func (s Software) weigh(nvd, vendor []Configuration) (Match, bool) {
 	a, byNVD := s.Evaluate(nvd)
 	b, byVendor := s.Evaluate(vendor)
 	switch {
@@ -495,8 +516,8 @@ func together(a, b *Match) *Match {
 	return &m
 }
 
-// check compares one criterion with what's known.
-func (s Software) check(c Criterion) result {
+// check compares one criterion of a node with what's known.
+func (s Software) check(c Criterion, node []Criterion) result {
 	want, err := cpe.Parse(c.Criteria)
 	if err != nil {
 		return result{truth: unknown}
@@ -513,6 +534,9 @@ func (s Software) check(c Criterion) result {
 			continue
 		}
 		fits, caveats := compare(have.Name, want, c)
+		if !fits && !c.ranged() && have.Key().Canonical() == cpe.EXOS && sameLine(have.Name, want, node) {
+			fits, caveats = true, []Caveat{Unspecific}
+		}
 		if !fits {
 			ruledOut = true
 			continue
@@ -646,7 +670,9 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 			add(OtherNumbers)
 		}
 		some, all := span.Within(from, to, c.StartIncluding == "", c.EndIncluding == "")
-		if !some && c.EndIncluding != "" && have.Update != cpe.Any && strings.HasPrefix(have.Update, "p") {
+		if key.Canonical() == cpe.EXOS {
+			some, all = exosWithin(have, c, from, to, add)
+		} else if !some && c.EndIncluding != "" && have.Update != cpe.Any && strings.HasPrefix(have.Update, "p") {
 			// Up to 7.3, and this is 7.3p1. Some mean that to be in there, and some don't.
 			base := cpe.Span{From: have.Base(), To: have.Base()}
 			if some, _ = base.Within(from, to, c.StartIncluding == "", false); some && have.Base().Compare(*to) == 0 {
@@ -668,6 +694,10 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		if every && c.Vulnerable {
 			add(EveryVersion)
 		}
+	case key.Canonical() == cpe.EXOS && !wildcard(want):
+		if !sameEXOS(have, want) {
+			return false, nil
+		}
 	default:
 		if !sameVersion(have, want, span, add) {
 			return false, nil
@@ -680,6 +710,12 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		}
 	}
 	return true, caveats
+}
+
+// wildcard reports whether a criterion is for every version that starts like its own.
+func wildcard(want cpe.Name) bool {
+	_, some := want.VersionPrefix()
+	return some
 }
 
 // sameVersion compares with a criterion that's for one version.

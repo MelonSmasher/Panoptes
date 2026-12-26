@@ -78,6 +78,7 @@ func TestRead(t *testing.T) {
 		"on some processors":           {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["x86","ARM"]`, "[1.0..1.4) branches"},
 		"everywhere":                   {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Windows","All"]`, "[1.0..1.4) branches"},
 		"on what nobody can tell":      {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Solaris 11"]`, "[1.0..1.4) conditional"},
+		"only on itself":               {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"platforms":["NGINX"]`, "[1.4.0..1.4.2)"},
 		"only the core":                {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"modules":["ngx_http_core_module"]`, "[1.4.0..1.4.2)"},
 		"where all of it began":        {`{"version":"1.31.0","lessThan":"1.31.7","status":"affected"},{"version":"1.30.0","lessThan":"1.30.6","status":"affected"},{"version":"1.23.3","lessThan":"*","status":"affected"}`, ``, "[1.31.0..1.31.7) [1.30.0..1.30.6) [1.23.3..1.30.6)"},
 		"sorted like packages":         {`{"version":"1.16","lessThan":"1.16.12","status":"affected","versionType":"rpm"}`, `,"defaultStatus":"unaffected"`, "[1.16..1.16.12) closed"},
@@ -209,6 +210,44 @@ func TestStatementsForSystems(t *testing.T) {
 	}
 }
 
+// Extreme says that what it writes about Switch Engine is for the platform Switch Engine, and writes patches into its versions.
+func TestEXOS(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ statement, want string }{
+		"platform":         {`{"vendor":"Extreme Networks","product":"Switch Engine (EXOS)","defaultStatus":"unaffected","platforms":["Switch Engine"],"versions":[{"version":"30.0.0","lessThan":"30.7.4","status":"affected"},{"version":"31.0.0","lessThan":"31.7.4.1","status":"affected"}]}`, "[30.0.0..30.7.4) [31.0.0..31.7.4.1) closed"},
+		"another platform": {`{"vendor":"Extreme Networks","product":"Switch Engine (EXOS)","platforms":["Fabric Engine"],"versions":[{"version":"30.7.0","lessThan":"30.7.4","status":"affected"}]}`, "[30.7.0..30.7.4) conditional"},
+		"patches":          {`{"vendor":"Extreme Networks","product":"Switch Engine (EXOS)","versions":[{"version":"30.7.0","lessThan":"30.7.4-patch1-11","status":"affected"}]}`, "[30.7.0..30.7.4-patch1-11)"},
+		"for one customer": {`{"vendor":"Extreme Networks","product":"Switch Engine (EXOS)","versions":[{"version":"30.7.0","lessThan":"30.7.4-patch1cc-11","status":"affected"}]}`, ""},
+		"something else":   {`{"vendor":"dormakaba","product":"Kaba exos 9300","versions":[{"version":"4.0","lessThan":"4.3.0","status":"affected"}]}`, ""},
+		"by CISA":          {`{"vendor":"extremenetworks","product":"exos","versions":[{"version":"30.0","lessThan":"30.2","status":"affected"}]}`, ""},
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(tt.statement), &s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		list := Read([]Statement{s})
+		if got := says(list); got != tt.want {
+			t.Errorf("%s is read as %q, want %q", name, got, tt.want)
+		}
+		for _, c := range list {
+			if got := c.Nodes[0].Criteria[0].Criteria; !strings.HasPrefix(got, "cpe:2.3:o:extremenetworks:exos:") {
+				t.Errorf("%s is about %s", name, got)
+			}
+		}
+	}
+	// Somebody else's platform of that name isn't the product.
+	var s Statement
+	if err := json.Unmarshal([]byte(`{"vendor":"n/a","product":"nginx","platforms":["Switch Engine"],"versions":[{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(Read([]Statement{s})); got != "[1.4.0..1.4.2) conditional" {
+		t.Errorf("nginx on a switch is read as %q", got)
+	}
+	if _, ok := plain(cpe.Product{Vendor: "f5", Name: "nginx"}, "1.2.3-patch1-4"); ok {
+		t.Error("another product has versions like EXOS")
+	}
+}
+
 // Every name has to lead to a product under the name that the matcher compares, and be one that
 // somebody could have typed.
 func TestNames(t *testing.T) {
@@ -220,7 +259,7 @@ func TestNames(t *testing.T) {
 		if to.Canonical() != to {
 			t.Errorf("%q leads to %v, which is %v", from, to, to.Canonical())
 		}
-		n := cpe.Name{Part: "a", Vendor: to.Vendor, Product: to.Name}
+		n := cpe.Name{Part: to.Part(), Vendor: to.Vendor, Product: to.Name}
 		if again, err := cpe.Parse(n.String()); err != nil || again.Key() != to {
 			t.Errorf("%q leads to %q, which isn't a CPE name: %v", from, n, err)
 		}

@@ -52,6 +52,9 @@ func (n name) updated() string {
 func repairsEnd(services []Service, out []Software, comes []string) {
 	host, known := "", true
 	for i, s := range services {
+		if s.Behind || len(s.PassedOn) > 0 {
+			continue // a forwarded answer cannot date packages on other ports
+		}
 		n := slices.IndexFunc(out[i].names, name.isDebianSSH)
 		if n < 0 {
 			known = known && isDebian(comes[i]) // or else Debian's SSH is the one in a container

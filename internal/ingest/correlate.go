@@ -90,6 +90,13 @@ func (i *Ingest) apply(ctx context.Context, org string, list []*delivery) error 
 			return err
 		}
 		if sw != nil {
+			for id, p := range sw.devices {
+				if !p.unclear.IsZero() {
+					c := t.contact(id)
+					c.maybe = latestOf(c.maybe, p.unclear)
+					c.tried = latestOf(c.tried, p.unclear)
+				}
+			}
 			if err := sw.announce(ctx); err != nil {
 				return err
 			}

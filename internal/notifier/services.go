@@ -124,6 +124,10 @@ func aboutService(ctx context.Context, q db.Querier, ev *eventsv1.Event, at serv
 		what.Details["protocol"] = e.ServiceDatabaseOpen.GetProtocol()
 		fact("Database", alert.From(e.ServiceDatabaseOpen.GetProtocol()))
 		fact("Problem", "it answers without a login")
+		if e.ServiceDatabaseOpen.GetPassedOn() {
+			what.Details["passed_on"] = true
+			fact("Where", proxyWarning)
+		}
 
 	case *eventsv1.Event_ServiceCertChanged:
 		c := e.ServiceCertChanged

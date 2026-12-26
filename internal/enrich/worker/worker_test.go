@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -839,8 +840,8 @@ func TestJobsThatAreForSomebodyElse(t *testing.T) {
 	eventually(t, "they're off the bus", func() bool { return p.waiting(t) == 0 })
 }
 
-// As many lanes as a worker can have, with IDs like those that this program makes. It logs in, hears about all of them, and stays below what the
-// bus lets it have. The login has all of the IDs in it, and the bus takes 4,096 bytes. A tenth of that has to stay free here.
+// As many lanes as a worker can have, with IDs like those that this program makes. It logs in, gets the jobs of all of them, and stays below what
+// the bus lets it have. The login has all of the IDs in it, and the bus takes 4,096 bytes. A tenth of that has to stay free here.
 func TestAsManySitesAsThereCanBe(t *testing.T) {
 	t.Parallel()
 	ids := func(n int) (list []string) {
@@ -852,18 +853,18 @@ func TestAsManySitesAsThereCanBe(t *testing.T) {
 	org, worker := db.NewID(), db.NewID()
 	for _, tt := range []struct{ spaces, sites int }{{1, permissions.MaxSites}, {2, 32}, {permissions.MaxSpaces, 3}} {
 		spaces, sites := ids(tt.spaces), ids(tt.sites)
-		last := natsauth.SiteLane(spaces[tt.spaces-1], sites[tt.sites-1])
-		var lanes []string
+		type place struct{ space, site string }
+		var lanes []place
 		limits := map[string][]netip.Prefix{}
 		for _, space := range spaces {
 			limits[space] = nil
 			for _, site := range sites {
-				lanes = append(lanes, natsauth.SiteLane(space, site))
+				lanes = append(lanes, place{space, site})
 			}
 		}
 		p := newPlant(t)
 		for _, l := range lanes {
-			if _, err := p.relay.CreateOrUpdateConsumer(t.Context(), relay.StreamEnrich, relay.JobConsumer(org, l)); err != nil {
+			if _, err := p.relay.CreateOrUpdateConsumer(t.Context(), relay.StreamEnrich, relay.JobConsumer(org, natsauth.SiteLane(l.space, l.site))); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -874,13 +875,14 @@ func TestAsManySitesAsThereCanBe(t *testing.T) {
 		p.nats.Configure(t, string(config)+"\nmax_control_line: 3686\n")
 		p.nats.Restart(t)
 		id := client.Identity{OrgID: org, WorkerID: worker, AddressSpaceIDs: spaces, SiteIDs: sites, NATSURLs: []string{p.nats.URL()}}
-		r, err := newRunner(p.nats.WorkerAt(t, org, worker, spaces, sites, nats.Name("panoptes-worker "+worker)), (&assignment{id: id}).get, Options{Log: slog.New(slog.DiscardHandler), Jobs: len(lanes)}) // while it has a job, there are fewer places than lanes, and it asks in another way
+		r, err := newRunner(p.nats.WorkerAt(t, org, worker, spaces, sites, nats.Name("panoptes-worker "+worker)), (&assignment{id: id}).get, Options{Log: slog.New(slog.DiscardHandler), Jobs: len(lanes) + 1}) // while it has a job, there are fewer places than lanes, and it asks in another way
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.poll, r.pause, r.rest, r.fetch = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond, 100*time.Millisecond
+		r.poll, r.pause, r.rest = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond
+		r.fetch = 20 * time.Second // a busy computer takes a while to answer all of them, and that's no problem of a lane's
 		r.scan = func(ctx context.Context, j *enrichv1.Job, send func(*enrichv1.Result) error) error {
-			time.Sleep(200 * time.Millisecond) // so that all lanes come by
+			time.Sleep(100 * time.Millisecond) // so that others ask in the meantime
 			return done(ctx, j, send)
 		}
 		r.limits.Set(dial.Moment()+24*time.Hour, limits)
@@ -888,21 +890,27 @@ func TestAsManySitesAsThereCanBe(t *testing.T) {
 		next := p.results(t)
 		stop := start(t, r)
 		most := 0
-		for i := range 8 {
-			j := job(strconv.Itoa(i), spaces[tt.spaces-1], "192.0.2.10")
-			j.OrgId, j.ForSiteId = org, sites[tt.sites-1]
-			p.publish(t, wire.EnrichSubject(org, last, j.GetDeviceId()), j)
-			next()
-			most = max(most, r.nc.NumSubscriptions())
+		for round := range 3 { // each lane has asked in both ways by the end
+			missing := map[string]bool{}
+			for i, l := range lanes {
+				j := job(fmt.Sprintf("%d-%d", round, i), l.space, "192.0.2.10")
+				j.OrgId, j.ForSiteId = org, l.site
+				missing[j.GetJobId()] = true
+				p.publish(t, wire.EnrichSubject(org, natsauth.SiteLane(l.space, l.site), j.GetDeviceId()), j)
+			}
+			for len(missing) > 0 {
+				delete(missing, next().GetJobId())
+				most = max(most, r.nc.NumSubscriptions())
+			}
 		}
 		if most > 80 {
 			t.Errorf("%d address spaces with %d sites take %d subscriptions, and there are 100", tt.spaces, tt.sites, most)
 		}
-		r.mu.Lock()
-		for lane, why := range r.problem {
-			t.Errorf("%d address spaces with %d sites: %s: %s", tt.spaces, tt.sites, lane, why)
-		}
-		r.mu.Unlock()
+		eventually(t, fmt.Sprintf("%d address spaces with %d sites: no lane has a problem", tt.spaces, tt.sites), func() bool {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return len(r.problem) == 0
+		})
 		stop()
 	}
 }

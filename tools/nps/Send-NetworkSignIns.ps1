@@ -1,5 +1,5 @@
 #requires -Version 5.1
-# Run once a minute as a member of Event Log Readers. See docs/network-signins.md.
+# Run once a minute with read access to Security. See docs/network-signins.md.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][uri]$Endpoint,
@@ -7,6 +7,8 @@ param(
     [Security.SecureString]$Key,
     [string]$Authority,
     [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$Fingerprint,
+    [switch]$Scheduled,
+    [switch]$CheckOnly,
     [switch]$Worker
 )
 $ErrorActionPreference = 'Stop'
@@ -30,13 +32,18 @@ if (-not $Worker) {
     try {
         $lock = [IO.File]::Open((Join-Path $state 'sender.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     } catch [IO.IOException] {
-        if (($_.Exception.HResult -band 65535) -in 11,32,33) { return }
+        if (($_.Exception.HResult -band 65535) -in 11,32,33) {
+            if ($Scheduled) { return 13 }
+            return
+        }
         throw
     }
     try {
         $child = [Diagnostics.Process]::new()
         $child.StartInfo.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
         $child.StartInfo.Arguments = '-NoProfile -NonInteractive -File "{0}" -Worker -Endpoint "{1}" -StateDirectory "{2}"' -f $PSCommandPath, $Endpoint.AbsoluteUri, $state.TrimEnd('\')
+        if ($Scheduled) { $child.StartInfo.Arguments += ' -Scheduled' }
+        if ($CheckOnly) { $child.StartInfo.Arguments += ' -CheckOnly' }
         if ($Authority) {
             $child.StartInfo.Arguments += ' -Authority "{0}" -Fingerprint {1}' -f [IO.Path]::GetFullPath($Authority), $Fingerprint
         }
@@ -47,6 +54,7 @@ if (-not $Worker) {
             $child.StandardInput.WriteLine([Net.NetworkCredential]::new('', $Key).Password)
             $child.StandardInput.Close()
             if (-not $child.WaitForExit([Math]::Max(0, [int](44000 - $clock.ElapsedMilliseconds)))) { throw 'Run timed out.' }
+            if ($Scheduled) { return $child.ExitCode }
             if ($child.ExitCode -ne 0) { throw 'Could not finish sending network sign-ins.' }
         } finally {
             if (-not $child.HasExited) { $child.Kill(); [void]$child.WaitForExit(500) }
@@ -83,13 +91,19 @@ function Convert-SecurityXml([string]$xml, $number, $time) {
     } catch { @{ Number = $number; At = $time } }
 }
 
+# At the end of a log Windows can answer ERROR_NOT_FOUND (MS-EVEN6, EvtRpcQuerySeek).
+# .NET shows that code only through Windows' own text for it.
+function Test-LogEnd($failure) {
+    $failure.Exception.GetBaseException().Message -ceq [ComponentModel.Win32Exception]::new(1168).Message
+}
+
 # Read Windows' own bookmark. The serializer is restricted to EventBookmark.
 function Get-BookmarkCodec {
     [Runtime.Serialization.DataContractSerializer]::new([Diagnostics.Eventing.Reader.EventBookmark])
 }
 function Get-Bounds {
-    $first = Get-WinEvent -LogName Security -Oldest -MaxEvents 1
-    $last = Get-WinEvent -LogName Security -MaxEvents 1
+    $first = Get-WinEvent -LogName Security -Oldest -MaxEvents 1 -ErrorAction Stop
+    $last = Get-WinEvent -LogName Security -MaxEvents 1 -ErrorAction Stop
     try {
         @{ First = $first.RecordId; Earliest = $first.TimeCreated.ToUniversalTime()
            Last = $last.RecordId; Time = $last.TimeCreated.ToUniversalTime(); Mark = $last.Bookmark }
@@ -98,6 +112,19 @@ function Get-Bounds {
 function Open-Reader($mark) {
     $query = [Diagnostics.Eventing.Reader.EventLogQuery]::new('Security', [Diagnostics.Eventing.Reader.PathType]::LogName, '*[System[(EventID=6272 or EventID=6273)]]')
     [Diagnostics.Eventing.Reader.EventLogReader]::new($query, $mark)
+}
+
+# What the bookmark points to now.
+function Read-Marked($mark) {
+    $query = [Diagnostics.Eventing.Reader.EventLogQuery]::new('Security', [Diagnostics.Eventing.Reader.PathType]::LogName)
+    $reader = [Diagnostics.Eventing.Reader.EventLogReader]::new($query)
+    try {
+        $reader.BatchSize = 1
+        $reader.Seek($mark, 0)
+        $item = $reader.ReadEvent()
+        if ($null -eq $item) { return $null }
+        try { @{ Number = $item.RecordId; Time = $item.TimeCreated.ToUniversalTime() } } finally { $item.Dispose() }
+    } finally { $reader.Dispose() }
 }
 
 function Save-Position($number, $time, $mark) {
@@ -111,7 +138,7 @@ function Save-Position($number, $time, $mark) {
 
 # Read just the system fields until a matching event needs XML. Stop at
 # the high-water mark from before the read, including in a quiet minute.
-function Read-Page($reader, $bounds) {
+function Read-Page($reader, $bounds, $after) {
     $records = [Collections.Generic.List[object]]::new()
     $scanned = 0
     while ($true) {
@@ -125,6 +152,8 @@ function Read-Page($reader, $bounds) {
         }
         try {
             $number = $item.RecordId
+            # Without a newer sign-in, Windows can start at the last one again.
+            if ($number -le $after) { continue }
             $time = $item.TimeCreated.ToUniversalTime()
             if ($item.Id -in 6272,6273) {
                 try { $record = Convert-SecurityXml $item.ToXml() $number $time.ToString('o') }
@@ -173,6 +202,12 @@ function Convert-Event($event) {
         $row.Account = [string]$fields['FullyQualifiedSubjectUserName']
         $row.Policy = [string]$fields['NetworkPolicyName']
         if (-not $row.Policy) { $row.Policy = [string]$fields['PolicyName'] }
+        # The Wi-Fi's name is behind the radio's address here. An odd one costs
+        # only the name, so it never reaches the check of sizes below.
+        $station = [string]$fields['CalledStationID']
+        if ($port -eq 'Wi-Fi' -and $station -and [Text.Encoding]::UTF8.GetByteCount($station) -le 512) {
+            $row.CalledStationID = $station
+        }
     }
     foreach ($value in $row.Values) {
         if ($value -is [string] -and [Text.Encoding]::UTF8.GetByteCount($value) -gt 512) {
@@ -194,16 +229,21 @@ function Send-Page([object[]]$records) {
     if ($clock.ElapsedMilliseconds -gt 40000) { throw 'No time for another post.' }
     $content = [Net.Http.StringContent]::new($json, [Text.Encoding]::UTF8, 'application/json')
     try {
-        $reply = $client.PostAsync($Endpoint, $content).GetAwaiter().GetResult()
+        try { $reply = $client.PostAsync($Endpoint, $content).GetAwaiter().GetResult() }
+        catch { if ($Scheduled) { exit 11 }; throw }
         try {
-            if ([int]$reply.StatusCode -ne 200) { throw "Server answered $([int]$reply.StatusCode)." }
+            if ([int]$reply.StatusCode -ne 200) {
+                if ($Scheduled) { exit ([int]$reply.StatusCode) }
+                throw "Server answered $([int]$reply.StatusCode)."
+            }
             $answer = $reply.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
             if ($answer.accepted -isnot [int] -and $answer.accepted -isnot [long]) { throw 'Incomplete answer.' }
             if ($answer.refused -isnot [int] -and $answer.refused -isnot [long]) { throw 'Incomplete answer.' }
             if ($answer.accepted -lt 0 -or $answer.refused -lt 0 -or ($answer.accepted + $answer.refused) -ne $records.Count) {
                 throw 'Incomplete answer.'
             }
-        } finally { $reply.Dispose() }
+        } catch { if ($Scheduled) { exit 14 }; throw }
+        finally { $reply.Dispose() }
     } finally { $content.Dispose() }
 }
 
@@ -212,8 +252,8 @@ function Commit-Position {
     else { [IO.File]::Move($next, $bookmark) }
 }
 
-Add-Type -AssemblyName System.Net.Http
-Add-Type -AssemblyName System.Runtime.Serialization
+Add-Type -AssemblyName System.Net.Http -ErrorAction Stop
+Add-Type -AssemblyName System.Runtime.Serialization -ErrorAction Stop
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 if ($Authority) {
     if (-not [Net.Http.HttpClientHandler].GetProperty('ServerCertificateCustomValidationCallback')) {
@@ -224,7 +264,7 @@ if ($Authority) {
     if ('System.Security.Cryptography.X509Certificates.X509CertificateLoader' -as [type]) {
         $options.CompilerOptions = '/define:HAS_CERTIFICATE_LOADER'
     }
-    Add-Type @options
+    Add-Type @options -ErrorAction Stop
     $handler = [SignInAuthority]::Create($Authority, $Fingerprint)
 } else { $handler = [Net.Http.HttpClientHandler]::new() }
 $handler.AllowAutoRedirect = $false
@@ -234,7 +274,7 @@ $client.MaxResponseContentBufferSize = 4096
 $client.DefaultRequestHeaders.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', [Console]::ReadLine().TrimStart([char]0xfeff))
 try {
     $codec = Get-BookmarkCodec
-    $bounds = Get-Bounds
+    try { $bounds = Get-Bounds } catch { if ($Scheduled) { exit 10 }; throw }
     $now = [datetime]::UtcNow
     $earliest = $bounds.Earliest
     if ($earliest -lt $now.AddDays(-89)) { $earliest = $now.AddDays(-89) }
@@ -243,7 +283,7 @@ try {
     $gap = $null
     $mark = $null
     $seed = -not [IO.File]::Exists($bookmark)
-    if (-not $seed) {
+    if (-not $seed -and -not $CheckOnly) {
         try {
             $position = [IO.File]::ReadAllText($bookmark) | ConvertFrom-Json
             $previous = [long]$position.Number
@@ -258,8 +298,28 @@ try {
             $seed = $true
         }
     }
+    # A log that was restored or started over can have the same number for another event.
+    # Then nothing says what is new in it, so read it from its start.
+    if ($null -ne $mark) {
+        if ($previous -eq $bounds.Last) { $time = $bounds.Time }
+        else {
+            try { $marked = Read-Marked $mark }
+            catch [Diagnostics.Eventing.Reader.EventLogException] {
+                if (-not (Test-LogEnd $_)) { throw }
+                $marked = $null
+            }
+            $time = if ($null -ne $marked -and $marked.Number -eq $previous) { $marked.Time }
+        }
+        if ($null -eq $time -or $time.Ticks -ne $through.Ticks) {
+            $gap = Get-LogGap -1 $through $bounds.First $bounds.Last $bounds.Earliest $now
+            $mark = $null
+        }
+    }
     # The heartbeat and gap must reach Panoptes even if reading the log stalls.
     Send-Page @()
+    if ($Scheduled) { [IO.File]::WriteAllText((Join-Path $state 'last-send'), '') }
+    # An update checks delivery without replaying events or advancing the existing bookmark.
+    if ($CheckOnly -and -not $seed) { return }
     $gap = $null
     if ($seed) {
         Save-Position $bounds.Last $bounds.Time $bounds.Mark
@@ -267,10 +327,19 @@ try {
         return
     }
     if ($null -ne $mark -and $previous -eq $bounds.Last) { return }
-    $reader = Open-Reader $mark
+    try {
+        $reader = Open-Reader $mark
+    } catch [Diagnostics.Eventing.Reader.EventLogException] {
+        # Then nothing is new up to the snapshot from before.
+        if ($null -eq $mark -or -not (Test-LogEnd $_)) { throw }
+        Save-Position $bounds.Last $bounds.Time $bounds.Mark
+        Commit-Position
+        return
+    }
+    $after = if ($null -ne $mark) { $previous } else { 0 }
     try {
         while ($clock.ElapsedMilliseconds -lt 27000) {
-            $page = Read-Page $reader $bounds
+            $page = Read-Page $reader $bounds $after
             if ($page.Records.Count) { Send-Page $page.Records }
             Commit-Position
             if ($page.Through -eq $bounds.Last) { break }

@@ -1,0 +1,20 @@
+Apache 2.4.72 by itself
+
+HTTP/1.1 200 OK
+Date: Fri, 25 Dec 2026 23:09:41 GMT
+Server: Apache/2.4.72 (Unix)
+Last-Modified: Sun, 06 Dec 2026 21:25:29 GMT
+ETag: "bf-661fdbf938440"
+Accept-Ranges: bytes
+Content-Length: 191
+Content-Type: text/html
+
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+<title>It works! Apache httpd</title>
+</head>
+<body>
+<p>It works!</p>
+</body>
+</html>

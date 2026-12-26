@@ -106,6 +106,7 @@ func TestVersionsInOrder(t *testing.T) {
 		{"eclipse", "jetty"}:   "9.3.0.maintenance_0 9.3.0.m1 9.3.0.rc0 9.3.0.v20150612 9.4.42.v20210604 9.4.43 9.4.44.v20210927",
 		{"apache", "tomcat"}:   "8.5.0 9.0.0.m1 9.0.0.m27 9.0.0-rc1 9.0.0 9.0.1 9.0.30 10.0.0-m1",
 		{"proftpd", "proftpd"}: "1.3.5rc3 1.3.5 1.3.5a 1.3.5e 1.3.6 1.3.8b",
+		EXOS:                   "15.3.1.4 15.3.1.4-patch1-2 15.3.1.4-patch1-10 15.3.2.11 30.7 30.7.1 30.7.1.1 30.7.1-patch1-9 30.7.1.1-patch1-9 30.7.1-patch1-10 30.7.1.1-patch2-1 30.7.2 31.1.1.3 31.7.10 33.1.100-patch1-9 33.1.100.133patch1-9 33.1.100.133-patch1-10",
 		{"example", "server"}:  "0.1 1.0-dev 1.0-alpha2 1.0-alpha10 1.0beta 1.0-rc.1 1.0 1.0a 1.0.1 1.1 1.9 1.10 2 15.2(4)e7 15.2(4)e10 2019.78 99999999999999999999 100000000000000000000",
 	} {
 		versions := strings.Fields(list)
@@ -232,7 +233,7 @@ func randomVersion(rnd *rand.Rand) string {
 // Comparing has to be an order, or a range of versions would make no sense.
 func TestVersionOrderRandom(t *testing.T) {
 	t.Parallel()
-	products := []Product{{"example", "server"}, {"isc", "bind"}, {"apache", "tomcat"}}
+	products := []Product{{"example", "server"}, {"isc", "bind"}, {"apache", "tomcat"}, EXOS}
 	eachSeed(t, 50_000, func(t *testing.T, rnd *rand.Rand) {
 		p := products[rnd.IntN(len(products))]
 		s := [3]string{randomVersion(rnd), randomVersion(rnd), randomVersion(rnd)}
@@ -392,6 +393,7 @@ func TestBranch(t *testing.T) {
 		{"f5", "nginx", "1.25.3", "1.25"}, {"nginx", "nginx", "1.25.3", "1.25"}, {"openresty", "openresty", "1.25.3.1", "1.25.3"},
 		{"postgresql", "postgresql", "16.2", "16"}, {"openbsd", "openssh", "9.7p1", ""}, {"postgresql", "postgresql", "9.6.24", "9.6"}, {"squid-cache", "squid", "3.5.28", "3.5"}, {"squid-cache", "squid", "6.10", "6"}, {"example", "unheard", "2.1.7", "2.1"},
 		{"f5", "nginx", "1.25", ""}, {"f5", "nginx", "2", ""}, {"f5", "nginx", "r30.x.1", ""}, {"f5", "nginx", "1..3", ""},
+		{"extremenetworks", "extremexos", "30.7.1.1-patch1-9", "30.7"}, {"extremenetworks", "exos", "30.7.4", "30.7"},
 	} {
 		if got := (Product{tt.vendor, tt.name}).Branch(tt.version); got != tt.want {
 			t.Errorf("%s of %s is in the branch %q, want %q", tt.version, tt.name, got, tt.want)
@@ -418,7 +420,7 @@ func TestOtherNames(t *testing.T) {
 	for name, want := range map[string]string{
 		"powerdns:authoritative_server": "powerdns:authoritative", "powerdns:pdns": "powerdns:authoritative", "powerdns:powerdns_recursor": "powerdns:recursor",
 		"oracle:mysql_server": "oracle:mysql", "microsoft:sql_server_2022": "microsoft:sql_server", "open-xchange:dovecot": "dovecot:dovecot",
-		"knot-dns:knot_dns": "nic:knot_dns", "apache:mina_sshd": "apache:sshd",
+		"knot-dns:knot_dns": "nic:knot_dns", "extremenetworks:extremexos": "extremenetworks:exos", "apache:mina_sshd": "apache:sshd",
 		// The PPP daemon of FreeBSD, an extension of TYPO3, and something on the command line.
 		"mpd_project:mpd": "mpd_project:mpd", "caddy_project:caddy": "caddy_project:caddy", "amazon:aws_opensearch": "amazon:aws_opensearch",
 	} {
@@ -437,5 +439,40 @@ func TestOtherNames(t *testing.T) {
 	// TiDB 8.1 could be any 8.1.x.
 	if n := mustParse(t, "cpe:2.3:a:pingcap:tidb:8.1:*:*:*:*:*:*:*"); n.Span().Exact() {
 		t.Error("a part of a version of TiDB counts as all of it")
+	}
+}
+
+func TestPart(t *testing.T) {
+	t.Parallel()
+	for p, want := range map[Product]string{EXOS: "o", {"extremenetworks", "extremexos"}: "o", {"f5", "nginx"}: "a", {"example", "server"}: "a"} {
+		if got := p.Part(); got != want {
+			t.Errorf("%v is in part %q, want %q", p, got, want)
+		}
+	}
+}
+
+func TestReadEXOS(t *testing.T) {
+	t.Parallel()
+	for s, want := range map[string]EXOSVersion{
+		"30.7.1.1":            {Release: [3]int{30, 7, 1}, Build: 1},
+		"30.7":                {Release: [3]int{30, 7, 0}},
+		"30.7.1.1-patch1-9":   {Release: [3]int{30, 7, 1}, Build: 1, Line: 1, Patch: 9, Suffix: "patch1-9"},
+		"30.7.1.1patch1-9":    {Release: [3]int{30, 7, 1}, Build: 1, Line: 1, Patch: 9, Suffix: "patch1-9"},
+		"30.7.1-Patch2-10":    {Release: [3]int{30, 7, 1}, Line: 2, Patch: 10, Suffix: "patch2-10"},
+		"30.7.1.1-patch1cc-2": {Release: [3]int{30, 7, 1}, Build: 1, Suffix: "patch1cc-2", Odd: true},
+		"30.7.1.1-p1-8":       {Release: [3]int{30, 7, 1}, Build: 1, Suffix: "p1-8", Odd: true},
+	} {
+		if got, ok := ReadEXOS(s); !ok || got != want {
+			t.Errorf("%s is read as %+v, %t; want %+v", s, got, ok, want)
+		}
+		n := Name{Part: "o", Vendor: "extremenetworks", Product: "exos", Version: strings.ToLower(s)}.Normalize()
+		if numbers, _, _ := strings.Cut(strings.ToLower(s), "p"); n.Version != strings.TrimSuffix(numbers, "-") || want.Suffix != "" && n.Update != want.Suffix {
+			t.Errorf("%s is %q with the update %q", s, n.Version, n.Update)
+		}
+	}
+	for _, s := range []string{"", "30", "v1598b7-patch1-9", "33.4.1.100.11", "30.7.1.1.", "x30.7.1.1"} {
+		if v, ok := ReadEXOS(s); ok {
+			t.Errorf("%q is read as %+v", s, v)
+		}
 	}
 }

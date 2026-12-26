@@ -14,6 +14,7 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/results/commonports"
@@ -54,7 +55,7 @@ func notable(space string, ip []byte, transport eventsv1.Transport, old, s *enri
 	if kind := openDatabase(s); kind != "" && openDatabase(old) == "" && !again {
 		out = append(out, func(ev *eventsv1.Event) {
 			ev.Detail = &eventsv1.Event_ServiceDatabaseOpen{ServiceDatabaseOpen: &eventsv1.ServiceDatabaseOpen{
-				AddressSpaceId: space, Ip: ip, Transport: transport, Port: port, Protocol: kind,
+				AddressSpaceId: space, Ip: ip, Transport: transport, Port: port, Protocol: kind, PassedOn: proxies.Of(s).Behind(),
 			}}
 		})
 	}

@@ -15,7 +15,8 @@ func TestCanHaveAnnounced(t *testing.T) {
 		"a maker of phones too, and one block":         {"00:00:0c:00:53:10", "00:00:0c:00:53:41", true},
 		"a maker of phones too, and numbers far apart": {"00:00:0c:00:53:10", "00:00:0c:71:53:10", false},
 		"a laptop":                                 {"00:04:96:00:53:10", "00:03:93:00:53:01", false},
-		"one that's made up":                       {"00:04:96:00:53:10", "02:04:96:00:53:10", false},
+		"one that's made up":                       {"00:00:0c:00:53:10", "02:00:0c:00:53:10", false},
+		"a stack, and one of its members":          {"00:04:96:00:53:10", "02:04:96:00:53:20", true},
 		"nobody has said which, and it's gear":     {"", "00:04:96:00:53:10", true},
 		"nobody has said which, and it's a laptop": {"", "00:03:93:00:53:01", false},
 	} {

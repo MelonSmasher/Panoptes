@@ -54,6 +54,8 @@ const (
 	extreme = "00:04:96:00:53:" // makes little else than network gear
 	cisco   = "00:00:0c:00:53:" // makes phones and cameras too
 	unheard = "00:00:5e:00:54:"
+	stack   = "02:04:96:00:53:" // Extreme's stacks make theirs from a member's
+	phones  = "02:00:0c:00:53:" // made up, and by chance like a maker's
 )
 
 // Without a word from an administrator, nobody gets a community string by itself. With it, network gear does without a press, and only
@@ -72,6 +74,10 @@ func TestIntegrationV2CByItself(t *testing.T) {
 	p.there("27", extreme+"27", "", true)  // excluded
 	p.there("28", extreme+"28", "", true)  // in a network for visitors
 	p.there("29", unheard+"29", "", false) // only in the network
+	p.there("30", stack+"30", "", false)
+	p.there("31", phones+"31", "", false)
+	p.there("32", phones+"32", "switch", false)
+	p.there("33", stack+"33", "phone", false) // one that has made up just that
 	p.exec(`INSERT INTO exclusions (org_id, exclusion_id, address_space_id, cidr) VALUES ('acme', 'x', 'lan', '10.0.0.27/32')`)
 	p.exec(`INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, scan, ask_names, marked_at) VALUES ('acme', 'v', 'lan', '10.0.0.28/32', '{}', false, false, now())`)
 	p.save(false)
@@ -79,8 +85,8 @@ func TestIntegrationV2CByItself(t *testing.T) {
 
 	p.is("nobody has said so")
 	p.save(true)
-	p.is("somebody has", "10.0.0.20", "10.0.0.21", "10.0.0.22")
-	p.is("once more", "10.0.0.20", "10.0.0.21", "10.0.0.22")
+	p.is("somebody has", "10.0.0.20", "10.0.0.21", "10.0.0.22", "10.0.0.30")
+	p.is("once more", "10.0.0.20", "10.0.0.21", "10.0.0.22", "10.0.0.30")
 	if n := len(p.east.config().GetEngineDiscoveries()); n != 0 {
 		t.Error("the network has no login for SNMPv3, and its addresses are asked for that")
 	}
@@ -95,17 +101,17 @@ func TestIntegrationV2CByItself(t *testing.T) {
 	p.exec(`UPDATE infrastructure_snmp SET first_look = false`)
 	p.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) SELECT org_id, infrastructure_device_id, $1 FROM infrastructure_devices`, p.clock.now())
 	p.exec(`UPDATE device_types SET type = 'computer', network_type = 'computer' WHERE device_id = 'there-20'`)
-	p.is("one of them turns out later to be a computer", "10.0.0.21", "10.0.0.22")
+	p.is("one of them turns out later to be a computer", "10.0.0.21", "10.0.0.22", "10.0.0.30")
 	p.there("40", extreme+"40", "", false)
 	p.there("42", extreme+"21", "", true) // another address of one that's read
 	p.there("43", unheard+"43", "", true) // nobody has worked out yet what it is
 	p.exec(`DELETE FROM device_types WHERE device_id = 'there-43'`)
-	p.is("something turns up later", "10.0.0.21", "10.0.0.22", "10.0.0.40")
+	p.is("something turns up later", "10.0.0.21", "10.0.0.22", "10.0.0.30", "10.0.0.40")
 
 	// Turning it off stops nothing that's read, and nothing new begins.
 	p.save(false)
 	p.there("41", extreme+"41", "", false)
-	p.is("it's off again", "10.0.0.21", "10.0.0.22", "10.0.0.40")
+	p.is("it's off again", "10.0.0.21", "10.0.0.22", "10.0.0.30", "10.0.0.40")
 
 	p.set.LoginIds = []string{call(t, p.b.infrastructure().CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Signs", Access: v3("signs")}).GetLogin().GetLoginId()}
 	p.set.ReadV2CByItself = true

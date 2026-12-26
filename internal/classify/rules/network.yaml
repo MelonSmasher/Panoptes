@@ -424,7 +424,7 @@
   strength: strong
   why: What the web pages of load balancers are called.
   if:
-    service: {title: [BIG-IP, LoadMaster, NetScaler, Citrix ADC, Alteon, "Barracuda Load Balancer", A10 Networks, Zevenet, HAProxy Statistics]}
+    service: {title: [BIG-IP, LoadMaster, NetScaler, Citrix ADC, Alteon, "Barracuda Load Balancer", A10 Networks, Zevenet]}
   yes:
     - services: [{port: 443, title: BIG-IP}]
 - id: snmp-load-balancer

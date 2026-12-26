@@ -514,7 +514,7 @@ and nobody looks again until somebody has allowed it once more. If VNC starts as
 by default) and run `docker compose -f deploy/compose/compose.yaml up -d`. They stay off until an administrator allows them: for
 all cameras under **Settings > Workers**, or for one on its device's page. Then there's one a day at most, of each camera that
 shows its video to anyone who asks. Panoptes never logs in, and a camera that wants a login isn't asked again until somebody says
-so. **A picture can show a room with people in it,** so ask yourself whether they have to know.
+so.
 
 Cameras that send JPEG need nothing else. Most send H.264 or H.265, and for those it takes a decoder. Panoptes doesn't come with
 one, and [this is why](decisions/20261223-screenshots-cameras.md). You build it yourself, in the directory with the source. That
@@ -600,6 +600,13 @@ stopped if you interrupt it. With a [key from the NVD](https://nvd.nist.gov/deve
 it's faster: put that into `deploy/compose/secrets/nvd_key`, and start `vulndata` again.
 
 A match only means that the version is one with that vulnerability. Nobody has tested it.
+
+**A reverse proxy can answer for another machine.** When Panoptes can tell, it marks the vulnerability as possible. The count of likely
+vulnerabilities can fall after an update even if nobody has repaired anything. A forwarded answer alone never triggers “New vulnerability”
+or “Likely to be exploited”. You can still get a warning if attackers already use the vulnerability.
+
+nginx and Apache usually leave no sign of forwarding. HAProxy can also pass on a page without a trace, as can Traefik without TLS or
+with a certificate of your own. In those cases the software behind the proxy can look like the proxy's own.
 
 ## Later
 

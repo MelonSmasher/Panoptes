@@ -18,6 +18,7 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
@@ -1690,6 +1691,20 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 		a.org, a.space, ip, transportName(s.GetTransport()), s.GetPort(), generation, device, s.GetProtocol(), s.GetProduct(), s.GetVersion(), cpes, s.GetOs(),
 		s.GetData(), hash, access, b, notAfter, a.worker, first, since, at, picture, kept, own); err != nil {
 		return fmt.Errorf("results: writing a service: %w", err)
+	}
+	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) {
+		return nil
+	}
+	// The software is the same, so the trigger hasn't noticed: a proxy is in front of it now, or no longer.
+	if _, err := a.Exec(ctx, `
+		WITH changed AS (SELECT s.org_id, vuln_owner(s) AS device_id, vuln_place(s) AS what FROM active_services s
+				WHERE s.org_id = $1 AND s.address_space_id = $2 AND s.ip = $3 AND s.transport = $4 AND s.port = $5),
+			news AS (INSERT INTO vuln_news (org_id, device_id, what) SELECT org_id, device_id, what FROM changed WHERE device_id IS NOT NULL
+				ON CONFLICT (org_id, device_id, what) DO UPDATE SET stamp = EXCLUDED.stamp)
+		INSERT INTO vuln_queue (org_id, device_id, rematch, baseline) SELECT org_id, device_id, true, false FROM changed WHERE device_id IS NOT NULL
+		ON CONFLICT (org_id, device_id) DO UPDATE SET rematch = true, stamp = EXCLUDED.stamp`,
+		a.org, a.space, ip, transportName(s.GetTransport()), s.GetPort()); err != nil {
+		return fmt.Errorf("results: having vulnerabilities compared again: %w", err)
 	}
 	return nil
 }

@@ -75,14 +75,15 @@ func (s whoseService) GetDeviceWhose(ctx context.Context, req *connect.Request[a
 	var lastDay, computerDay, ownedAt, personAt *time.Time
 	var ownedBy, personBy *string
 	var points, days, computers int64
+	var unsure bool
 	err = s.pool.QueryRow(ctx, `
 		SELECT n.ownership, n.account, coalesce(w.use, ''), coalesce(w.points, 0), coalesce(w.days, 0), w.last_at, coalesce(w.computer, ''), w.proved_at, coalesce(w.computers, 0), coalesce(w.maybe_anew, false),
-			ou.username, o.chosen_at, pu.username, p.chosen_at, NOT EXISTS (SELECT 1 FROM whose_settings WHERE org_id = $1)
+			ou.username, o.chosen_at, pu.username, p.chosen_at, NOT EXISTS (SELECT 1 FROM whose_settings WHERE org_id = $1), coalesce(w.unsure, false)
 		FROM device_whose_now n LEFT JOIN device_whose w USING (org_id, device_id)
 		LEFT JOIN device_whose_choices_now o ON o.org_id = n.org_id AND o.device_id = n.device_id AND o.fact = 'ownership' LEFT JOIN users ou ON ou.org_id = o.org_id AND ou.user_id = o.chosen_by
 		LEFT JOIN device_whose_choices_now p ON p.org_id = n.org_id AND p.device_id = n.device_id AND p.fact = 'person' LEFT JOIN users pu ON pu.org_id = p.org_id AND pu.user_id = p.chosen_by
 		WHERE n.org_id = $1 AND n.device_id = $2`, org, id).
-		Scan(&ownership, &resp.Person, &use, &points, &days, &lastDay, &resp.Computer, &computerDay, &computers, &resp.MaybeSetUpAgain, &ownedBy, &ownedAt, &personBy, &personAt, &resp.ComputersUnanswered)
+		Scan(&ownership, &resp.Person, &use, &points, &days, &lastDay, &resp.Computer, &computerDay, &computers, &resp.MaybeSetUpAgain, &ownedBy, &ownedAt, &personBy, &personAt, &resp.ComputersUnanswered, &unsure)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("reading whose a device is: %w", err)
 	}
@@ -93,12 +94,22 @@ func (s whoseService) GetDeviceWhose(ctx context.Context, req *connect.Request[a
 	resp.ComputersUnanswered = resp.GetComputersUnanswered() && resp.GetComputer() != ""
 	var from, skipped *time.Time
 	if err := s.pool.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM whose_runs WHERE org_id = $1 AND finished_at IS NOT NULL),
-			max(t.taken_at), max(t.skipped_at) FILTER (WHERE EXISTS (SELECT 1 FROM device_whose w WHERE w.org_id = $1 AND w.device_id = $2 AND w.unsure))
+			max(t.taken_at), max(t.skipped_at) FILTER (WHERE $3)
 		FROM signin_taken t JOIN device_macs m USING (org_id, mac) WHERE t.org_id = $1 AND m.device_id = $2
-			AND NOT EXISTS (SELECT 1 FROM device_macs o WHERE o.org_id = $1 AND o.mac = m.mac AND o.device_id <> m.device_id)`, org, id).Scan(&resp.WorkingOut, &from, &skipped); err != nil {
+			AND NOT EXISTS (SELECT 1 FROM device_macs o WHERE o.org_id = $1 AND o.mac = m.mac AND o.device_id <> m.device_id)`, org, id, unsure).Scan(&resp.WorkingOut, &from, &skipped); err != nil {
 		return nil, fmt.Errorf("reading whether anything is missing: %w", err)
 	}
 	resp.CountsFrom, resp.NotStored = stamp(from), stamp(skipped)
+	if unsure && whose.GapCanMatter(int(resp.GetDays())) {
+		gap, err := whose.LastGap(ctx, s.pool, identity.OrgID(org), s.now())
+		if err != nil {
+			return nil, err
+		}
+		// Only the later of the two is sure to be within the days that count.
+		if gap != nil && (skipped == nil || gap.After(*skipped)) {
+			resp.NotStored, resp.GapUntil = nil, stamp(gap)
+		}
+	}
 	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT d.account FROM signin_seen d JOIN signin_accounts a USING (org_id, identity_key) JOIN device_macs m USING (org_id, mac)
 		WHERE d.org_id = $1 AND m.device_id = $2 AND d.kind = 'person' AND NOT a.person
 			AND NOT EXISTS (SELECT 1 FROM device_macs o WHERE o.org_id = $1 AND o.mac = m.mac AND o.device_id <> m.device_id) ORDER BY 1`, org, id)

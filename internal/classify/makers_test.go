@@ -155,6 +155,7 @@ func TestProbablyMadeBy(t *testing.T) {
 		{"an object ID that begins alike", "Cisco Systems, Inc", Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.99.1"}}, ""},
 		{"an object ID of nobody's", "Cisco Systems, Inc", Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.2.9"}}, ""},
 		{"Net-SNMP, with a description", "Ubiquiti Inc", Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.8072.3.2.10", Description: "UniFi Example"}}, `snmp.description "UniFi Example"`},
+		{"a forwarded web page", "Ubiquiti Inc", Evidence{Services: []Service{{Port: 443, Title: "UniFi OS", Behind: true}}}, ""},
 		{"a web page", "Ubiquiti Inc", Evidence{Services: []Service{{Port: 443, Title: "UniFi OS"}}}, `title "UniFi OS"`},
 		{"a certificate", "Fortinet, Inc.", Evidence{Services: []Service{{Port: 443, Cert: "CN=x,O=Fortinet"}}}, `cert "CN=x,O=Fortinet"`},
 		{"a gateway over UPnP", "Ubiquiti Inc", Evidence{UPnP: []UPnP{{Type: "urn:schemas-upnp-org:device:InternetGatewayDevice:1"}}}, `upnp.type "urn:schemas-upnp-org:device:InternetGatewayDevice:1"`},

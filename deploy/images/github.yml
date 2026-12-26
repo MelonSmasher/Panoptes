@@ -59,7 +59,10 @@ jobs:
       - run: pnpm exec vitest run
 
   windows-scripts:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -67,8 +70,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Offline script checks with powershell
+      - name: Script checks and scheduled installation with powershell
         shell: powershell
+        env:
+          PANOPTES_NPS_INSTALL_TEST: '1'
         run: |
           $tests = @(Get-ChildItem -Path './tools/*/Test-*.ps1' -File)
           if (!$tests.Count) { Write-Output 'No PowerShell tests found.' }
@@ -76,6 +81,7 @@ jobs:
             Write-Output $test.FullName
             & $test.FullName
           }
+          if ($env:PANOPTES_NPS_INSTALL_TEST -ne 'done') { throw 'Test-ScheduledSignIns.ps1 did not run to its end.' }
       - name: Offline script checks with pwsh
         if: success() || failure()
         shell: pwsh

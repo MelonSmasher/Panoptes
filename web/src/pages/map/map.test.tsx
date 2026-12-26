@@ -9,7 +9,7 @@ import { createSampleMap } from "./data/sample";
 import { MapApiProvider } from "./data/source";
 import type { MapApi, MapLink, MapNode, SiteMap } from "./data/types";
 import MapPage from "./MapPage";
-import { portRanges, portWords } from "./view";
+import { labelOf, portRanges, portWords, rootOf } from "./view";
 
 interface Options {
   map?: Partial<MapApi>;
@@ -242,6 +242,33 @@ test("a port of a stack says which switch it's on, wherever it isn't on it", asy
   expect(portWords("Te1/1/1", true, true)).toBe("1/Te1");
   expect(portWords("Gi2/0/24", false, false)).toBe("24");
   expect(portWords("ge.24", false, true)).toBe("24"); // it doesn't say
+});
+
+test("the switch at the top leads to the most other switches, however many access points another one has", () => {
+  const node = (id: string, kind: MapNode["kind"], polled = kind !== "access_point"): MapNode => ({ ...office.nodes.find((n) => n.polled)!, id, name: id, device: { id, name: id }, kind, polled, otherSite: undefined, devices: 5 });
+  const link = (a: string, b: string, current = true): MapLink => ({ ...office.links[0]!, a: { ...office.links[0]!.a, node: a, port: b }, b: { ...office.links[0]!.b, node: b, port: a }, current });
+  const map: SiteMap = {
+    ...office,
+    nodes: [node("full", "switch"), node("core", "switch"), node("east", "switch"), node("west", "router"), node("unread", "switch", false), ...[1, 2, 3, 4, 5].map((n) => node(`ap-${n}`, "access_point"))],
+    links: [link("full", "core"), link("core", "east"), link("core", "west"), link("core", "unread"), ...[1, 2, 3, 4, 5].map((n) => link("full", `ap-${n}`))],
+  };
+  expect(rootOf(map, null)?.id).toBe("core");
+  expect(rootOf(map, "full")?.id).toBe("full");
+  // Several cables to one other switch count once, and those that are gone don't.
+  const gone = { ...map, links: [...map.links.map((l) => (l.a.node === "core" ? { ...l, current: false } : l)), link("east", "west"), link("east", "west"), link("east", "west"), link("full", "east")] };
+  expect(rootOf(gone, null)?.id).toBe("full");
+  // Without other switches, the one with the most cables.
+  expect(rootOf({ ...map, links: map.links.slice(4) }, null)?.id).toBe("full");
+});
+
+test("a port without a number has its name on it, and not half of it twice", () => {
+  expect(labelOf("Management", true)).toBe("Mgmt");
+  expect(labelOf("mgmt0", true)).toBe("Mgmt0");
+  expect(labelOf("ManagementEthernet1/1", false)).toBe("Mgmt1");
+  expect(labelOf("Console", true)).toBe("Conso");
+  expect(labelOf("wan", false)).toBe("wan");
+  expect(labelOf("Te1/1/4", true)).toBe("Te4");
+  expect(labelOf("24", false)).toBe("24");
 });
 
 test("ports in a row are said as one range", () => {
@@ -536,4 +563,12 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     expect(said.textContent).not.toContain("As far as");
     expect((await board()).textContent).not.toContain("would be cut off");
   });
+});
+
+test("the two ends of a stack keep their different unit numbers in a list", () => {
+  expect(["1:53", "4:53"].map((name) => portWords(name, false, true))).toEqual(["1:53", "4:53"]);
+});
+
+test("a breakout uplink keeps both the socket and the channel", () => {
+  expect(["qsfpplus1-1", "qsfpplus2-1"].map((name) => labelOf(name, true))).toEqual(["qs1-1", "qs2-1"]);
 });

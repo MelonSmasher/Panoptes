@@ -58,6 +58,11 @@ func (p Product) parts(s string) []part {
 	if s = strings.ToLower(s); canonical == jetty {
 		s = day.ReplaceAllString(s, "")
 	}
+	if canonical == EXOS {
+		if v, ok := ReadEXOS(s); ok {
+			return v.parts()
+		}
+	}
 	short := abbreviated[canonical]
 	var parts []part
 	for _, word := range words(s) {
@@ -293,6 +298,11 @@ func (s Span) Exact() bool { return s.From.Compare(s.To) == 0 }
 // part.
 func (n Name) Span() Span {
 	v := n.Full()
+	if n.Key().Canonical() == EXOS && n.hasUpdate() {
+		if e, ok := ReadEXOS(n.known() + "-" + n.Update); ok && e.Odd {
+			return e.AnyPatch()
+		}
+	}
 	switch {
 	case n.hasUpdate():
 		return Span{v, v}
@@ -405,6 +415,12 @@ var protocol = map[Product]int{
 // has both forms.
 func (n Name) Apart() Name {
 	n = n.anyDay()
+	if n.Key().Canonical() == EXOS {
+		if v, ok := ReadEXOS(n.Version); ok && v.Suffix != "" && !n.hasUpdate() {
+			n.Version, n.Update = strings.TrimRight(strings.TrimSuffix(n.Version, v.Suffix), "-_ +"), v.Suffix
+		}
+		return n
+	}
 	if m := updated.FindStringSubmatch(n.Version); m != nil && !n.hasUpdate() {
 		n.Version, n.Update = strings.TrimRight(m[1], "."), m[2]+m[3]+m[4]+m[5]
 	}

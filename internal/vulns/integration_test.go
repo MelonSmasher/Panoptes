@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
@@ -251,6 +252,9 @@ func (w *world) events() []string {
 			id := v.GetCveId()
 			if v.GetUnrepaired() {
 				id += "!"
+			}
+			if v.GetPassedOn() {
+				id += "*"
 			}
 			ids = append(ids, id)
 			if len(v.GetServices()) == 0 {
@@ -900,6 +904,100 @@ func TestIntegrationExploitedWithoutRepair(t *testing.T) {
 	w.kev("CVE-2024-0004")
 	w.want("they're taken out of the list", w.drain())
 	w.want("the matches in the end", w.lines(mine), "CVE-2024-0001 possible", "CVE-2024-0002 possible", "CVE-2024-0003 possible", "CVE-2024-0004 likely")
+}
+
+// behind has the certificate that Traefik makes up shown at every port, as results stores it. No trigger notices that.
+func (w *world) behind(certificate string) {
+	w.t.Helper()
+	b, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Ssl: &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: certificate}}})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.exec(`UPDATE active_services SET protocol = 'http', service = $1`, b)
+}
+
+// Before the proxy rules, what's behind a proxy counted as its own. The update takes that back without a word, and so does
+// one after somebody has returned to the version before.
+func TestIntegrationPassedOnBefore(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	w.load(w.record("CVE-2024-0001", "server", "2.0", "critical"), w.record("CVE-2024-0002", "server", "2.0", "high"))
+	w.kev("CVE-2024-0002")
+	w.serve("192.0.2.1", 443, w.long(), "", "server:1.4")
+	w.want("as it was", w.drain(), "d1 vuln.kev false CVE-2024-0002", "d1 vuln.new false CVE-2024-0002,CVE-2024-0001")
+	w.behind("TRAEFIK DEFAULT CERT")
+	for _, what := range []string{"the update", "the version before, and up again"} {
+		w.exec(`UPDATE vuln_matches SET confidence = 'likely', caveats = '{}'`)
+		w.exec(`UPDATE vuln_rules SET rules = $1`, match.Rules-1)
+		if n, err := w.e.Renew(w.ctx); err != nil || n != 1 {
+			t.Errorf("%s: %d devices are compared again, %v", what, n, err)
+		}
+		w.want(what, w.drain())
+		w.want("the matches after "+what, w.lines(`SELECT cve_id, confidence, caveats FROM vuln_matches ORDER BY 1`), "CVE-2024-0001 possible [passed_on]", "CVE-2024-0002 possible [passed_on]")
+	}
+}
+
+func TestIntegrationForwardedSystem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	w.serve("192.0.2.1", 443, w.long(), "Debian")
+	w.behind("TRAEFIK DEFAULT CERT")
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.load(w.record("CVE-2024-0001", "server", "2.0", "high"))
+	w.want("the system only came from the proxy", w.drain(), "d1 vuln.new false CVE-2024-0001")
+	w.want("the separate service", w.lines(matches), "192.0.2.1:80 CVE-2024-0001 likely")
+}
+
+// People hear once that attackers use something behind a proxy, and nothing else about it. If the proxy goes away, it's the device's.
+func TestIntegrationExploitedBehindAProxy(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.kev("CVE-2024-9999") // the first list is a quiet baseline, the next one is news
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	w.serve("192.0.2.1", 443, w.long(), "", "server:1.4")
+	w.behind("TRAEFIK DEFAULT CERT")
+	w.epss(map[string]float32{"CVE-2024-0001": 0.9, "CVE-2024-0002": 0.9})
+	w.load(w.record("CVE-2024-0001", "server", "2.0", "critical"), w.record("CVE-2024-0002", "server", "2.0", "high"))
+	w.want("nobody uses it", w.drain())
+	w.step(time.Hour)
+	w.kev("CVE-2024-0002")
+	w.want("attackers use one", w.drain(), "d1 vuln.kev false CVE-2024-0002*")
+	again := func() {
+		w.step(time.Hour)
+		w.exec(`INSERT INTO vuln_queue (org_id, device_id, rematch, baseline) VALUES ('acme', 'd1', true, false)`)
+	}
+	again()
+	w.want("once more", w.drain())
+
+	w.behind("intranet.example.com")
+	again()
+	w.want("without the proxy", w.drain(), "d1 vuln.epss false CVE-2024-0002,CVE-2024-0001", "d1 vuln.kev false CVE-2024-0002", "d1 vuln.new false CVE-2024-0002,CVE-2024-0001")
+	w.want("the matches", w.lines(matches), "192.0.2.1:443 CVE-2024-0001 likely", "192.0.2.1:443 CVE-2024-0002 likely")
+
+	// A falling score resets both earlier alarms, even while one is known to be exploited.
+	w.behind("TRAEFIK DEFAULT CERT")
+	again()
+	w.want("forwarded again", w.drain())
+	for _, score := range []float32{0.39, 0.60} {
+		w.step(24 * time.Hour)
+		w.epss(map[string]float32{"CVE-2024-0001": score, "CVE-2024-0002": score})
+		w.want("the score changed behind the proxy", w.drain())
+	}
+	w.behind("intranet.example.com")
+	again()
+	w.want("direct again", w.drain(), "d1 vuln.epss false CVE-2024-0002,CVE-2024-0001")
+
+	// It's on a port of its own as well. Then it's the device's.
+	w.behind("TRAEFIK DEFAULT CERT")
+	w.serve("192.0.2.1", 8080, w.long(), "", "server:1.4")
+	w.load(w.record("CVE-2024-0003", "server", "2.0", "high"))
+	w.kev("CVE-2024-0002", "CVE-2024-0003")
+	w.want("on both", w.drain(), "d1 vuln.kev false CVE-2024-0003", "d1 vuln.new false CVE-2024-0003")
 }
 
 // What only matters on a system that nobody has seen here causes no alert. If older rules have sent one, that stays

@@ -117,6 +117,10 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 		if x.GetUnrepaired() {
 			about = join(about, ", and nobody has named a version that repairs it")
 		}
+		if x.GetPassedOn() {
+			about = join(about, ", "+proxyWarning)
+			details[len(details)-1]["passed_on"] = true
+		}
 		if x.Epss != nil {
 			about = join(about, ", "+percent(x.GetEpss())+" chance of being exploited within 30 days")
 		}
@@ -142,6 +146,9 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 	what.Details["total"], what.Details["vulnerabilities"] = total, details
 	return nil
 }
+
+// proxyWarning is what people hear of software that a proxy passes on.
+const proxyWarning = "passed on by this proxy, so it may run on another machine, or on this one"
 
 // number is a float with 32 bits as people wrote it, or nil.
 func number(v *float32) any {

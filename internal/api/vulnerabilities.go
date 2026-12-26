@@ -503,6 +503,8 @@ func caveatText(c match.Caveat) string {
 		return "The vendor hasn't named a version that repairs it, and may not have said so if there's one now."
 	case match.Disputed:
 		return "The NVD and the vendor don't agree on whether this version has it."
+	case match.PassedOn:
+		return "Passed on by this proxy. This may run on another machine, or on this one."
 	case match.System:
 		return "It only matters on some systems, or together with other software, and Panoptes doesn't know whether that's so here."
 	case match.Client:

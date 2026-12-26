@@ -40,3 +40,31 @@ func TestPrintableDropsBidi(t *testing.T) {
 		t.Errorf("printable kept directional controls: %q", got)
 	}
 }
+
+// What a proxy surely passes on says nothing about the device. With a web server that only could, it's "probably", as before.
+func TestAnswersThroughAProxy(t *testing.T) {
+	t.Parallel()
+	about := []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE, Maker: "Example Home", Model: "EX-1"}}
+	banner := func(line string) string { return "HTTP/1.1 200 OK\n" + line }
+	for name, tc := range map[string]struct {
+		s                *enrichv1.Service
+		answers          int
+		proxied, behinds bool
+	}{
+		"its own":              {&enrichv1.Service{Protocol: "http", Product: "lighttpd", About: about}, 1, false, false},
+		"nginx":                {&enrichv1.Service{Protocol: "http", Product: "nginx", About: about}, 1, true, false},
+		"Traefik by name":      {&enrichv1.Service{Protocol: "http", Product: "Traefik", About: about}, 1, true, false},
+		"HAProxy by name":      {&enrichv1.Service{Protocol: "http", Product: "HAProxy", About: about}, 1, true, false},
+		"Varnish by name":      {&enrichv1.Service{Protocol: "http", Product: "Varnish", About: about}, 1, true, false},
+		"Envoy, as VMware has": {&enrichv1.Service{Protocol: "http", Product: "Envoy", Data: banner("x-envoy-upstream-service-time: 3"), About: about}, 1, true, false},
+		"Varnish":              {&enrichv1.Service{Protocol: "http", Product: "Apache httpd", Data: banner("X-Varnish: 2"), About: about}, 0, false, true},
+		"Traefik": {&enrichv1.Service{Protocol: "http", Product: "Apache httpd", About: about,
+			Ssl: &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: "TRAEFIK DEFAULT CERT"}}}, 0, false, true},
+	} {
+		var e classify.Evidence
+		addService(&e, tc.s, classify.Origin{})
+		if len(e.Answers) != tc.answers || len(e.Answers) > 0 && e.Answers[0].Proxied != tc.proxied || e.Services[0].Behind != tc.behinds {
+			t.Errorf("%s: %+v, and what's on the port is behind it: %t", name, e.Answers, e.Services[0].Behind)
+		}
+	}
+}

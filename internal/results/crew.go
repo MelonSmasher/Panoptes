@@ -11,9 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
-	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 )
 
 // siteWaits is how long the devices of a site wait for its own workers when none of them is heard any more. After that, workers without
@@ -271,11 +269,11 @@ func (c *circle) late(ctx context.Context, tx pgx.Tx, org string, d *desk, now t
 	return late, err
 }
 
-// keep returns the targets of a job that are for the workers of its lane. A device can have an address at another site, too, and those here may not
-// even get there.
-func (d *desk) keep(ctx context.Context, tx pgx.Tx, org, device string, l lane, lists ...*[]*enrichv1.Target) error {
+// here returns which addresses of a device are for the workers of a lane, or nil if all are. It can have one at another site, too, and those here may
+// not even get there.
+func (d *desk) here(ctx context.Context, tx pgx.Tx, org, device string, l lane) (map[netip.Addr]bool, error) {
 	if d == nil {
-		return nil
+		return nil, nil
 	}
 	rows, _ := tx.Query(ctx, `SELECT b.ip, coalesce(`+addressSite+`, '') FROM bindings b JOIN devices v USING (org_id, device_id)
 		WHERE b.org_id = $1 AND b.device_id = $2 AND b.address_space_id = $3 AND b.closed_at IS NULL`, org, device, l.space)
@@ -287,15 +285,9 @@ func (d *desk) keep(ctx context.Context, tx pgx.Tx, org, device string, l lane, 
 		here[ip.Unmap()] = at == l
 		return nil
 	}); err != nil {
-		return fmt.Errorf("results: finding out at which site the addresses of a job are: %w", err)
+		return nil, fmt.Errorf("results: finding out at which site the addresses of a job are: %w", err)
 	}
-	for _, list := range lists {
-		*list = slices.DeleteFunc(*list, func(t *enrichv1.Target) bool {
-			ip, _ := contract.Addr(t.GetIp())
-			return !here[ip.Unmap()]
-		})
-	}
-	return nil
+	return here, nil
 }
 
 // addressSite is an SQL expression: at which site the address of the binding b of the device v is, or NULL if nobody knows. That's the site of
@@ -370,8 +362,12 @@ func (r *Results) recall(ctx context.Context, tx pgx.Tx, org string) error {
 	bySite := list.bySite()
 	// Where each of the device's addresses is that a job can be about, and not only where the device is: one with addresses at two sites goes to and fro with whoever has seen it
 	// last, and would lose its job each time. For the same reason, whatever could be at several sites stays at the one that has the job.
+	// A job without a site doesn't say which of them that was, so there it's all that have the same smallest range.
 	rows, _ := tx.Query(ctx, `SELECT j.job_id, j.address_space_id, coalesce(j.for_site_id, ''), CASE WHEN $3 THEN ARRAY(
-			SELECT DISTINCT coalesce(`+addressSite+`, '') FROM bindings b CROSS JOIN LATERAL (SELECT coalesce(j.for_site_id, d.site_id) AS site_id) v
+			SELECT DISTINCT unnest(coalesce(`+addressSite+`, '') || CASE WHEN j.for_site_id IS NULL THEN ARRAY(
+				SELECT r.site_id FROM ranges r WHERE r.org_id = b.org_id AND r.address_space_id = b.address_space_id AND r.cidr >>= b.ip
+					AND masklen(r.cidr) = (SELECT max(masklen(m.cidr)) FROM ranges m WHERE m.org_id = b.org_id AND m.address_space_id = b.address_space_id AND m.cidr >>= b.ip)) ELSE '{}'::text[] END)
+			FROM bindings b CROSS JOIN LATERAL (SELECT coalesce(j.for_site_id, d.site_id) AS site_id) v
 			WHERE b.org_id = j.org_id AND b.device_id = j.device_id AND b.address_space_id = j.address_space_id AND b.closed_at IS NULL AND `+scannableBut(r.cfg.Never)+`) ELSE '{}' END
 		FROM enrichment_jobs j JOIN devices d ON d.org_id = j.org_id AND d.device_id = j.device_id WHERE `+waits, org, now, bySite)
 	var jobs []string

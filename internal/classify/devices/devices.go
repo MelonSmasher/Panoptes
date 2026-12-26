@@ -71,6 +71,7 @@ import (
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -627,27 +628,24 @@ func announcements(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identi
 var serviceType = regexp.MustCompile(`^_[A-Za-z0-9-]+\._(tcp|udp)$`)
 
 // addService takes in what a worker found on a port.
-// passesOn are programs that pass requests on to others, and give their answers.
-var passesOn = regexp.MustCompile(`(?i)\b(nginx|openresty|caddy|traefik|haproxy|envoy|varnish|squid)\b`)
-
 func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin) {
-	proxied := passesOn.MatchString(s.GetProduct())
+	proxy := proxies.Of(s)
 	out := classify.Service{
 		Port: int(s.GetPort()), UDP: s.GetTransport() == enrichv1.Transport_TRANSPORT_UDP, Protocol: s.GetProtocol(), Product: s.GetProduct(), OS: s.GetOs(),
-		Title: s.GetHttp().GetTitle(), Server: s.GetHttp().GetServer(), Cert: s.GetSsl().GetCert().GetSubject(), Issuer: s.GetSsl().GetCert().GetIssuer(), Text: s.GetData(), Origin: from,
+		Title: s.GetHttp().GetTitle(), Server: s.GetHttp().GetServer(), Cert: s.GetSsl().GetCert().GetSubject(), Issuer: s.GetSsl().GetCert().GetIssuer(), Text: s.GetData(), Behind: proxy.Behind(), Origin: from,
 	}
 	for _, a := range s.GetAbout() {
-		if a.GetSubject() == enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION && !proxied && out.App == "" && a.GetRule() != "" {
+		if a.GetSubject() == enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION && proxy.Level == proxies.No && out.App == "" && a.GetRule() != "" {
 			out.App, out.Version = a.GetRule(), a.GetVersion()
 		}
-		if a.GetSubject() != enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE {
+		if a.GetSubject() != enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE || proxy.Behind() {
 			continue
 		}
 		read := from
 		if at := a.GetObservedAt(); at.IsValid() {
 			read.At = at.AsTime()
 		}
-		e.Answers = append(e.Answers, classify.Answer{Rule: a.GetRule(), Maker: a.GetMaker(), Model: a.GetModel(), Firmware: a.GetFirmware(), Proxied: proxied, Origin: read})
+		e.Answers = append(e.Answers, classify.Answer{Rule: a.GetRule(), Maker: a.GetMaker(), Model: a.GetModel(), Firmware: a.GetFirmware(), Proxied: proxy.Level != proxies.No, Origin: read})
 	}
 	e.Services = append(e.Services, out)
 	if u := s.GetUpnp(); u != nil {

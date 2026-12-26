@@ -93,6 +93,9 @@ type Facts struct {
 	Taken time.Time
 	// Skipped is when somebody last signed in on it without that being stored.
 	Skipped time.Time
+	// Gap is when the last gap in any sign-in server's log ended, or zero. It's the same for all devices: nobody knows which servers a
+	// device could have signed in through.
+	Gap time.Time
 	// Split says that another device has one of its MAC addresses as well, in another address space. Nobody can tell whose the
 	// sign-ins on it are, so they aren't in here, and something may be missing.
 	Split bool
@@ -138,7 +141,7 @@ type Answer struct {
 	// then Barred is set.
 	Policies []Policy
 	Barred   bool
-	// Unsure says that it would be personal, but for a sign-in that wasn't stored.
+	// Unsure says that it would be personal, but for a sign-in that wasn't stored, or for a gap in a server's log.
 	Unsure bool
 	// Computer is the last computer that signed in with its own account, or nil, and Computers how many share the device.
 	Computer  *Account
@@ -146,6 +149,9 @@ type Answer struct {
 	// Anew says that it may be no adapter, but one computer that was set up again.
 	Anew bool
 }
+
+// GapCanMatter reports whether there are still too few sign-in days to disregard a gap in a server's log.
+func GapCanMatter(days int) bool { return days < enoughDays }
 
 // Work returns the answer for a device as of now.
 func Work(f Facts, set Settings, now time.Time) Answer {
@@ -186,8 +192,12 @@ func Work(f Facts, set Settings, now time.Time) Answer {
 	case a.Computer != nil && set.OnlyCompanyComputers != nil && *set.OnlyCompanyComputers:
 		a.Ownership = Company
 	case !a.Barred && !r.last.IsZero() && !slices.ContainsFunc(a.Policies, func(p Policy) bool { return !set.Personal[p] }):
-		// One that wasn't stored could have been through any policy. It counts for as long as it would be in the window.
-		if a.Unsure = !f.Skipped.IsZero() && DayOf(f.Skipped) >= r.begins; a.Unsure {
+		// A skipped sign-in was on this device. A gap might have had nothing to do with it, so five days of sign-ins suffice.
+		missing := f.Skipped
+		if GapCanMatter(r.days) && f.Gap.After(missing) {
+			missing = f.Gap
+		}
+		if a.Unsure = !missing.IsZero() && DayOf(missing) >= r.begins; a.Unsure {
 			a.Barred = true
 			break
 		}

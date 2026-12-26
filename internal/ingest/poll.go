@@ -112,6 +112,9 @@ type polled struct {
 	configVersion uint64
 	// displaced says that something else is at its address, by what was read just now.
 	displaced bool
+	// A complete response can arrive before the hardware that identifies it.
+	unclear     time.Time
+	replacement bool
 	// late says that the reading that's being worked in is older than what has said which device it is, and which engine
 	// it has now.
 	late bool
@@ -232,6 +235,9 @@ func (s *switches) take(ctx context.Context, r *run) error {
 	if it, err := s.stillIt(ctx, p, r); err != nil {
 		return err
 	} else if !it {
+		if !p.replacement {
+			p.unclear = latestOf(p.unclear, r.started)
+		}
 		s.evidence.ignore("another_device")
 		return nil
 	}

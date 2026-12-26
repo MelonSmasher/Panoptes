@@ -394,7 +394,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"eye_gateways":             {"eye_id": "east-" + which, "next_mac": mac, "next_since": "2026-06-01T00:00:00Z"},
 		"dhcp_servers":             {"eye_id": "east-" + which, "named_by": mac},
 		"infrastructure_claims":    {"mac": mac},
-		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac},
+		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac},
 		"signin_seen": {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
 		"block_harm_events": {"event_id": "harm-" + which, "device_id": id},
 		"round_finds":       {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},

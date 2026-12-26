@@ -1,0 +1,36 @@
+Traefik 3.8.3, its dashboard
+
+HTTP/1.1 200 OK
+Content-Security-Policy: frame-src 'self' https://traefik.io https://*.traefik.io;
+Content-Type: text/html; charset=utf-8
+Date: Fri, 25 Dec 2026 23:12:03 GMT
+Content-Length: 689
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+
+
+    <script>
+      window.APIUrl = "\/api\/"
+    </script>
+
+
+    <meta charset="utf-8" />
+    <link rel="icon" href="./favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ddee6d" />
+    <meta
+      name="description"
+      content="Traefik Proxy"
+    />
+
+    <link rel="manifest" href="./manifest.json" />
+    <title>Traefik Proxy</title>
+    <script type="module" crossorigin src="./assets/index-ncu5_lt7.js"></script>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

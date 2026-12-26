@@ -1,0 +1,25 @@
+Kong 3.9.5 in front of Apache 2.4.72
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=UTF-8
+Content-Length: 191
+Connection: keep-alive
+Date: Fri, 25 Dec 2026 23:09:41 GMT
+Server: Apache/2.4.72 (Unix)
+Last-Modified: Sun, 06 Dec 2026 21:25:29 GMT
+ETag: "bf-661fdbf938440"
+Accept-Ranges: bytes
+X-Kong-Upstream-Latency: 1
+X-Kong-Proxy-Latency: 1
+Via: 1.1 kong/3.9.5
+X-Kong-Request-Id: 48657a68f6032102bea56222dae0ad35
+
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+<title>It works! Apache httpd</title>
+</head>
+<body>
+<p>It works!</p>
+</body>
+</html>

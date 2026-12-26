@@ -39,6 +39,8 @@ type World struct {
 	Missing bool
 	// Skipped is when somebody last signed in on it, and nobody wrote down who and how.
 	Skipped time.Time
+	// Gap is when a server's log last had a gap, up to its end. Somebody may have signed in on the device then.
+	Gap time.Time
 }
 
 // Answer is what's known of a device.
@@ -120,6 +122,16 @@ func Of(all []SignIn, w World) (a Answer) {
 		}
 		against = against || len(later) < 20 && !dayOf(w.Skipped).Before(dayOf(people[len(people)-1].At).AddDate(0, 0, -75))
 	}
+	gap := false
+	if len(people) > 0 && !w.Gap.IsZero() {
+		later := map[time.Time]bool{}
+		for _, s := range people {
+			if d := dayOf(s.At); d.After(dayOf(w.Gap)) {
+				later[d] = true
+			}
+		}
+		gap = len(later) < 20 && !dayOf(w.Gap).Before(dayOf(people[len(people)-1].At).AddDate(0, 0, -75))
+	}
 	if !w.TakenAway.IsZero() { // nobody knows who was there before that
 		people = slices.DeleteFunc(people, func(s SignIn) bool { return !s.At.After(w.TakenAway) })
 		first = ""
@@ -184,7 +196,7 @@ func Of(all []SignIn, w World) (a Answer) {
 			a.Whose = "company"
 		}
 	case len(people) > 0 && !leftOut && !w.Missing:
-		if !against {
+		if !against && (!gap || len(window) >= 5) {
 			a.Whose = "personal"
 		}
 	}

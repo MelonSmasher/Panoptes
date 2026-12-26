@@ -39,7 +39,7 @@ func (l *life) run(now time.Time) Answer {
 
 // reference is the answer of somebody who still has all the sign-ins.
 func (l *life) reference(now time.Time) reference.Answer {
-	w := reference.World{Now: now, OnlyCompanyComputers: l.set.OnlyCompanyComputers, Personal: map[[2]string]bool{}, LeftOut: l.set.LeftOut, Said: string(l.said), TakenAway: l.st.taken["a"], Skipped: l.st.skipped["a"]}
+	w := reference.World{Now: now, OnlyCompanyComputers: l.set.OnlyCompanyComputers, Personal: map[[2]string]bool{}, LeftOut: l.set.LeftOut, Said: string(l.said), TakenAway: l.st.taken["a"], Skipped: l.st.skipped["a"], Gap: l.st.gap}
 	for p, yes := range l.set.Personal {
 		w.Personal[[2]string{p.Server, p.Name}] = yes
 	}
@@ -362,6 +362,79 @@ func TestOneThatWasNotStored(t *testing.T) {
 	l.st.skipped["a"] = begins.AddDate(0, 0, 1)
 	if a := l.until(t, 1); a.Person != "" || a.Use != Early {
 		t.Errorf("maybe not the first: %+v", a)
+	}
+}
+
+// A gap matters while there are too few days to name a main user. A skipped sign-in on this device still counts after that.
+func TestAGapInAServersLog(t *testing.T) {
+	t.Parallel()
+	gap := func(day int) time.Time { return begins.AddDate(0, 0, day).Add(12 * time.Hour) }
+	for name, tc := range map[string]struct {
+		days []int
+		gap  int
+		want Ownership
+	}{
+		"four days":                        {daysOf(1, 4), 2, Unknown},
+		"five days":                        {daysOf(1, 5), 2, Personal},
+		"none":                             {daysOf(1, 4), 0, Personal},
+		"on the first day that counts":     {[]int{80, 85}, 10, Unknown},
+		"before the days that count":       {[]int{80, 85}, 9, Personal},
+		"days before a break do not count": {[]int{1, 2, 3, 4, 5, 100}, 99, Unknown},
+		"after the last day":               {daysOf(1, 4), 5, Unknown},
+		"after five days":                  {daysOf(1, 5), 6, Personal},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := example()
+			l.comes("sam", "east", "Own", 8, tc.days...)
+			l.until(t, 0)
+			if tc.gap > 0 {
+				l.st.gap = gap(tc.gap)
+			}
+			a := l.until(t, max(tc.gap, tc.days[len(tc.days)-1]))
+			if a.Ownership != tc.want || a.Unsure != (tc.want == Unknown) || a.Barred != a.Unsure || a.Days >= enoughDays && a.Person != "sam" {
+				t.Errorf("%+v, want %s", a, tc.want)
+			}
+		})
+	}
+	// It never makes anything the company's or personal, and doesn't take that away from a company's computer.
+	l := example()
+	l.comes("sam", "east", "Staff", 8, daysOf(1, 5)...)
+	l.until(t, 0)
+	l.st.gap = gap(3)
+	if a := l.until(t, 5); a.Ownership != Unknown || a.Unsure {
+		t.Errorf("through another policy: %+v", a)
+	}
+	l.comes("PC-042$", "east", "", 7, 6)
+	if a := l.until(t, 6); a.Ownership != Company {
+		t.Errorf("a company's computer: %+v", a)
+	}
+	// Whoever was first on it still is, and so has it from the start.
+	l = example()
+	l.said = Personal
+	l.comes("sam", "east", "Own", 8, 1)
+	l.until(t, 0)
+	l.st.gap = gap(1)
+	if a := l.until(t, 1); a.Ownership != Unknown || a.Person != "sam" {
+		t.Errorf("by hand personal: %+v", a)
+	}
+}
+
+func TestAGapEveryMonth(t *testing.T) {
+	t.Parallel()
+	l := example()
+	l.until(t, 0)
+	for month := range 6 {
+		end := (month + 1) * 30
+		l.comes("sam", "east", "Own", 8, daysOf(end-19, end)...)
+		l.st.gap = begins.AddDate(0, 0, end-2)
+		if a := l.run(begins.AddDate(0, 0, end).Add(22 * time.Hour)); a.Ownership != Personal || a.Unsure || a.Days != 20 {
+			t.Errorf("month %d: %+v", month+1, a)
+		}
+	}
+	l.st.skipped["a"] = begins.AddDate(0, 0, 175)
+	if a := l.run(begins.AddDate(0, 0, 180).Add(22 * time.Hour)); a.Ownership != Unknown || !a.Unsure {
+		t.Errorf("a skipped sign-in before the latest gap: %+v", a)
 	}
 }
 

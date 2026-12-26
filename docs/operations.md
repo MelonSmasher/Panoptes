@@ -69,6 +69,10 @@ hosts of eyes.
 
 ## Backups
 
+Give each installation its own backup directory. Check that the disk or share is mounted before the first run.
+`--keep 14` keeps the 14 newest files named `panoptes-*Z.backup` there and deletes the rest, even if another
+installation made them.
+
 ```sh
 deploy/compose/backup.sh --to /mnt/backups --keep 14
 ```
@@ -87,12 +91,13 @@ one every night, add a line like this to the crontab of a user who may use Docke
 30 2 * * * cd /home/you/panoptes && deploy/compose/backup.sh --to /mnt/backups --keep 14
 ```
 
-If `--to` is a directory where another disk or a share is mounted, and one night it isn't, `backup.sh` says
-so and stops. Otherwise the backup would be on this host's own disk. The doctor notices when there hasn't
-been a backup for a week.
+After a successful backup to another filesystem, the script remembers the path. If that path later points
+to the system disk or the disk with the installation, the script stops. It can't tell whether you've mounted
+the right share. The doctor warns you after a week without a backup.
 
 Not in a backup:
 
+- the local record of deleted devices. A [restore](#restoring) on the same host uses the `deletions` volume for that.
 - the search index, which is built again from the database
 - screenshots, if workers take them. After restoring, a device has none until a worker has looked at
   it again. The text that was read from the current ones is in the backup, though, and it can be
@@ -470,7 +475,7 @@ docker compose -f deploy/compose/compose.yaml exec panoptes /app doctor
 | Screenshots | With less than 1 GB free, no new ones are kept. Whatever else workers find is, and older screenshots stay. The log of `panoptes` or `enrollment` says so. | goes on by itself, with the next look at each device |
 | OpenSearch | From 95% on, it refuses changes. Search still works, but gets out of date. | catches up by itself, once less than 90% of the disk is in use |
 | Postgres | Stores only what fits into the space that it has already, and soon nothing. If it can't write its own journal, it crashes and can't start, and the web UI doesn't work at all. | goes on by itself, within a minute or so |
-| NATS | Stores nothing more of the kind that it had no room for, such as what eyes find. `docker compose ps` calls it unhealthy. | **needs a restart** |
+| NATS | Stores nothing more of the kind that it had no room for, such as what eyes find. `docker compose -f deploy/compose/compose.yaml ps` calls it unhealthy. | **needs a restart** |
 
 **Nothing in the web UI makes room.** As long as Postgres runs, whoever is signed in can still read and
 search. Signing in, every change and `owner-password` fail sooner or later, with a message that the disk is
@@ -594,6 +599,8 @@ signing in, once the directory lets them. To keep somebody out for good, disable
 
 **If somebody's password is changed in the directory,** or an administrator there has them choose another one, their sessions
 here end with the next question.
+
+**If you turn the directory off,** nobody asks it any more who has left, so keys go on for good unless you have them pause in the same step.
 
 **If you give somebody a password instead of the directory,** or enable somebody who isn't linked to one, keys and
 tokens of theirs that pause go on working. The page says how many before you do it. The command `owner-password` revokes those that
@@ -951,6 +958,8 @@ If you take the old key out too early, nothing opens what it had encrypted. The 
 **Whoever got into the message bus or into enrollment, which hosts talk to before they've proven who they are, couldn't connect from there to the
 internet or your other networks.** What remains: single packets can still get out, and services on this very host can be reached.
 
+**A security system can take a worker for an attacker,** above all while it scans every port: tell it the address of the worker's host.
+
 **An eye or a worker that you've removed is out at once:** its connection is closed, and it can't make another one.
 There's one thing left. For a job that it had, a worker could still upload pictures, until 15 minutes after the
 job's last moment. They're never shown, and are deleted later.
@@ -970,8 +979,9 @@ keeps so much of what it overhears. You may notice this:
 
 ### Delayed observations after a deletion
 
-An eye keeps up to seven days of observations. If PANOPTES_OUTBOX_MAX_AGE requests longer,
-the eye still starts, uses seven days and reports the limit in its log and health file.
+An eye keeps observations for up to seven days or 512 MB, whichever limit it reaches first.
+To shorten that time, set `PANOPTES_OUTBOX_MAX_AGE=48h` for two days in the `.env` beside `eye.yaml`
+and repeat the command that started the eye. Above `168h` the eye uses seven days and reports the limit in its log and health file.
 The bus can wait longer. If a deletion intervened in the organization, ingest counts observations
 older than eight days as `too_old_after_deletion` and leaves them out. This can lose unrelated old
 observations during a long outage. Without an intervening deletion this extra cutoff does not apply.

@@ -1,76 +1,39 @@
 # Network sign-ins from Windows NPS
 
-On each Windows server that already logs network sign-ins, use Windows PowerShell 5.1. The sender reads Security events 6272 and refused computer names from 6273. It never changes auditing, the log size or NPS. The Security log is the only buffer. If older entries disappear during an outage, Settings shows the gap.
+On each Windows Network Policy Server, Panoptes reads successful network sign-ins (Security event 6272) and refused computer names (6273). It leaves NPS, auditing, groups, services, certificate trust and Windows policies alone.
 
-1. Under **Settings → Network sign-ins**, choose **Add a server**, enter a **Server name**, and choose **Create the key**. Copy **The key** and **Where to send sign-ins** (then choose **I've copied the key**). Each server needs its own key. Choose **Revoke key** (**Revoke the key**) to stop new reports immediately and keep existing records. Choose **Delete** (**Delete the server**) to permanently remove the server and its records from the live database. Backups can still contain account names, devices and sign-in times. Protect them accordingly.
-2. Use a dedicated account in **Event Log Readers**. Keep the script in a directory only administrators can change. Use a directory below the drive root. Give the account a separate empty local state directory for its two bookmark files and an exclusive lock file, with permission to create, replace and delete them. Keep that directory separate from the script. Use a trusted server certificate.
-3. Test the XML conversion offline with `tools\nps\Test-NetworkSignIns.ps1`. For a manual run, start Windows PowerShell as the reader account. The following prompts for the key without saving it.
+## Install or update
 
-```powershell
-.\Send-NetworkSignIns.ps1 -Endpoint https://inventory.example.net/api/v1/network-signins -StateDirectory C:\Panoptes\State
-```
+Windows must trust the HTTPS certificate on the local computer. If Panoptes uses its own authority, ask your administrator to verify and install its public root (`deploy/compose/secrets/ca/ca.crt`). See [Trusting a private authority](#trusting-a-private-authority). Any proxy must work for SYSTEM too.
 
-4. For unattended use, follow the [Task Scheduler setup](#send-every-minute-with-windows-task-scheduler). The sender locks its state directory and ends within 45 seconds. It follows no HTTP redirects.
-5. Check when Panoptes last heard from the server, even on a quiet day. A missing report can mean the account cannot read the log, the bookmark cannot be replaced, the key was revoked or the HTTPS connection failed. Fix the cause and let the next run retry. Never disable certificate verification.
-
-The first run sends a heartbeat and saves the newest Security event as its starting point. It imports no older records. Each later run sends a heartbeat first and reads up to the newest record captured before the scan. Even a page with no sign-ins moves the Windows bookmark forward. The reader runs in the worker process. It filters on 6272 and 6273 and checkpoints at 4,096 matching events or 100 relevant records, whichever comes first. If the bookmark is unreadable, the sender reports a gap and starts again at the newest record. After a clear or overwrite it resumes at the oldest available record. Only a complete answer for every post on that page replaces the previous bookmark. A failed post can repeat records and increase the received count. It cannot count a sign-in twice. Each request takes at most ten seconds and carries at most 100 records or 64 KiB. A busy response leaves the bookmark in place.
-
-## Send every minute with Windows Task Scheduler
-
-Use this only on **member servers** after a successful manual trial and authorization to schedule it. Do not use this procedure on domain controllers: ordinary accounts lack **Allow log on locally** there (which `runas` also requires), adding logon or batch rights through Default Domain Controllers Policy applies to every domain controller, **Event Log Readers** on a domain controller is a domain group covering all domain controllers' logs, and defining either right in a GPO replaces the existing list.
-
-The installer creates one task named **Panoptes Network Sign-ins** in the Task Scheduler root and one folder under the reader's local profile. It leaves Windows accounts, group memberships, auditing, log size, NPS, trust stores and execution policy alone. It never starts the sender directly. Group Managed Service Accounts (gMSAs) are not supported because the installer requires an interactive console and typed password. Each scheduled run starts two PowerShell processes, which adds logon events (if audited) to the Security log and entries to the PowerShell log.
-
-### Prepare the account and server
-
-1. Use a dedicated ordinary Windows account with **Event Log Readers**, **Log on as a batch job**, a local profile, permission to register its own task and access to the HTTPS endpoint. Confirm **Log on as a batch job** is granted before registering (a missing batch right can still return success when registering, leaving a task that never starts). Check that policy permits a password-backed task. If the account lacks these rights, stop and ask the Windows administrator. Do not elevate the installer or run it under a different identity.
-2. Use the HTTPS name on the certificate. The Windows trust store used by the reader must already trust its chain. For a private CA, have the administrator manage its public root using the site's usual Windows policy. The scheduled action uses Windows trust only.
-3. Put these files together on a local disk in `C:\Program Files\Panoptes-NPS` (or another directory writable only by administrators and SYSTEM, not a new folder directly under `C:\`, where ordinary users can normally add files). Give the reader read and execute access. After reviewing downloaded files, run `Unblock-File` on them if `RemoteSigned` is in effect.
-
-   - `Send-NetworkSignIns.ps1`
-   - `Run-NetworkSignInsTask.ps1`
-   - `Install-NetworkSignInsTask.ps1`
-
-4. Open Windows PowerShell 5.1 as the reader with its profile loaded. Change to the script folder. Run the preview with the HTTPS address shown under **Where to send sign-ins** in **Settings → Network sign-ins**. It checks for existing files and tasks without prompting for secrets or making changes.
+1. In **Settings → Network sign-ins**, choose **Add a server**, enter a name and choose **Create the key**. Keep **Where to send sign-ins** and **The key** handy. Use a different key for each server.
+2. Copy the whole `tools\nps` folder from the Panoptes source to a local folder only administrators can change, not a new folder directly under `C:\`, where ordinary users can normally add files. Open 64-bit Windows PowerShell 5.1 as an administrator in that folder. Check the source and make sure Windows allows the scripts to run.
+3. Run the command below. Paste the full HTTPS address, then paste the key with a right-click. PowerShell hides the key.
 
 ```powershell
-$endpoint = Read-Host 'Where to send sign-ins (HTTPS address from Panoptes)'
-.\Install-NetworkSignInsTask.ps1 -Endpoint $endpoint -WhatIf
+.\Install-PanoptesSignIns.ps1
 ```
 
-### Register and verify
+The installer waits for Panoptes to accept a test report from **Panoptes Network Sign-ins**, a task that runs every minute as **SYSTEM**. The task requests only the privilege to traverse folders. It needs existing read access to Security. It leaves an already disabled task disabled after the test. If NPS auditing is off, the installer warns you. A test report can succeed even when Windows records no sign-ins.
 
-Under **Settings → Network sign-ins**, choose **Add a server** and **Create the key** for this installation. Never reuse the manual trial key. In the same console run the following command.
+The first report starts at the newest event. The installer never counts old events. To update the scripts or replace the key, run the same command again. An update keeps the bookmark for the same address. If you change the address, the new destination starts at the newest event. If the test report fails, the installer rolls back the change. When changing the registration or organization at the same address, revoke the old key, remove the sender and reinstall it so pending events cannot go to the new registration.
 
-```powershell
-.\Install-NetworkSignInsTask.ps1 -Endpoint $endpoint
-```
+The scripts and encrypted key are under `Program Files\Panoptes-NPS\current`. Windows DPAPI protects the key for this machine. Anyone on this machine who can read the encrypted file could decrypt it. Only SYSTEM and administrators have access to the installed scripts, key and separate `state` folder. Protect backups too.
 
-Enter the new NPS key at the first secure prompt and the current reader account's Windows password at the second. Task Scheduler receives the password to run when the reader is signed out. The script stores only the NPS key in `key.dpapi`, encrypted using Windows DPAPI for that account on this computer. Only the reader, SYSTEM and administrators have access to the folder. Neither secret appears in task arguments.
+### Moving from another sender
 
-Before changing the reader's password, disable the task first so minute-by-minute retries with the old password do not lock the account; then update the saved password in Task Scheduler and re-enable the task. If an administrator resets a *local* reader account's password, its DPAPI key can become unreadable; remove the task and key, and reinstall with a new Panoptes key.
+The installer never removes another sender. It stops if a task of the same name or the folder is already there, and it doesn't notice a task of another name. So remove the old one yourself first.
 
-A pre-existing task or folder stops installation. Review it before taking any action. A registration failure cleans up newly created files. Revoke the unused Panoptes key if you abandon setup.
+1. Put the new scripts in another folder than the old ones. Have the address and the key ready. Start the installer and wait at the prompt for the key.
+2. In a second console, wait until the old task has finished a report. Then remove it the way it was set up. For a task with its own reader account, see [below](#remove-a-task-with-its-own-account).
+3. If the old scripts are in `C:\Program Files\Panoptes-NPS`, empty that folder first and delete it. The new installation uses the same one.
+4. Finish the prompt for the key right away. Check the first report in Settings and revoke the old key if you replaced it.
 
-The first scheduled run is a minute after registration. It sends a heartbeat and records the newest Security event. Later runs read new events. A run cannot overlap another. After two minutes check **Last heard** and **Record counts**, and inspect the task locally.
+Sign-ins between the old sender's last report and the new sender's first one are skipped, so don't pause between these steps. The removal below takes a little over a minute. If the new installation fails, the old sender doesn't come back by itself. Mend the cause and run the installer again.
 
-```powershell
-Get-ScheduledTaskInfo -TaskPath '\' -TaskName 'Panoptes Network Sign-ins' |
-    Select-Object LastRunTime, LastTaskResult, NextRunTime
-```
+### Remove a task with its own account
 
-A successful invocation returns `0`. `LastTaskResult` `267011` (`0x41303`) means the task has never run (often caused by a missing **Log on as a batch job** right). A quiet log can produce a heartbeat without sign-ins. A failed run leaves only exit code `1`; to see the error message, run `.\Run-NetworkSignInsTask.ps1 -Endpoint $endpoint` in the reader's console. Also check the reader's rights, saved task password and Windows trust. A new profile or another host may be unable to decrypt the key.
-
-### Remove the task and key
-
-First choose **Revoke key** (**Revoke the key**) for this server in **Settings → Network sign-ins**. In the reader's console verify that the task points to the reviewed runner on this computer. Disable it, wait for any current run to finish and then remove it. Only the named files in this reader's folder are removed. Unexpected files prevent removal of the directory.
-
-```powershell
-$name = 'Panoptes Network Sign-ins'
-(Get-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction Stop).Actions | Select-Object Execute, Arguments
-```
-
-After verifying the action, run the following as the same reader. It is safe to rerun if the task was already unregistered.
+`Install-NetworkSignInsTask.ps1` made a task that runs as an ordinary reader account. In that account's console, check that the task points to your script. Then run the following. It is safe to run again if the task is already gone, and it removes only its own files.
 
 ```powershell
 & {
@@ -108,13 +71,37 @@ After verifying the action, run the following as the same reader. It is safe to 
 }
 ```
 
-If the reader cannot sign in, or an interrupted setup left only the folder behind, an administrator can remove both manually: choose **Revoke key** (**Revoke the key**) in **Settings → Network sign-ins**, open Task Scheduler (`taskschd.msc`), disable **Panoptes Network Sign-ins** in **Task Scheduler Library** (`\`), wait at least 65 seconds for any running instance to stop, delete the task, and then inspect and remove `C:\Users\<reader>\AppData\Local\Panoptes-NPS` (confirming only `key.dpapi`, `Security.xml`, `Security.next.xml` and `sender.lock` are inside).
+If that account cannot sign in, an administrator can do the same by hand. Disable **Panoptes Network Sign-ins** in Task Scheduler, wait 65 seconds, delete it and then delete `C:\Users\<reader>\AppData\Local\Panoptes-NPS`.
 
-Revocation preserves historical reports. Choose **Delete** (**Delete the server**) separately in **Settings → Network sign-ins** to remove its live sign-in history. The administrator can remove the three script files from `C:\Program Files\Panoptes-NPS` if nothing else uses them.
+## Check or remove
+
+In the same administrator console, check when Panoptes last accepted a report, how the last run ended and the last error, if any.
+
+```powershell
+.\Get-PanoptesSignIns.ps1
+```
+
+**Working** means installation finished, the task is enabled, the last run succeeded or is still running, and Panoptes answered within three minutes. Check **Last heard** and **Record counts** in Settings too. The Security log is the only buffer. If Windows overwrites events during an outage, Settings shows a gap.
+
+If an installation stops during its test, for example because the server restarts, the sender sends no sign-ins until you run the installer again. The only exception is a test that Panoptes had already confirmed, unless the task was disabled before. Running the installer again clears what an interrupted update left, keeps the bookmark and leaves a disabled task disabled. Only if one of its two main folders is missing does it ask you to run the removal command below first. That discards the bookmark, so sign-ins that weren't sent yet are skipped, and the new task is enabled. Revoke abandoned keys.
+
+To stop reporting, choose **Revoke key** in Settings. Then remove the local task, scripts, key and bookmarks.
+
+```powershell
+.\Remove-PanoptesSignIns.ps1
+```
+
+Revocation keeps existing records. **Delete the server** removes its records from the live database. Backups can still contain account names, devices and sign-in times.
+
+## Delivery
+
+Each run starts two PowerShell processes. Windows may log their starts and scripts. At 60 KB a minute a 15 MB PowerShell log holds about four hours. Check retention on this server.
+
+The sender locks its state directory for up to 45 seconds and follows no HTTP redirects. Each run sends a heartbeat first and reads up to the newest record captured before the scan. Even a page with no sign-ins moves the bookmark forward. The reader filters on 6272 and 6273 and checkpoints at 4,096 matching events or 100 relevant records, whichever comes first. If the bookmark is unreadable, the sender reports a gap and starts again at the newest record. If the bookmark's record is now another event, for example in a restored log, it reports a gap and reads the log from its oldest record. After a clear or overwrite it resumes at the oldest available record. Only a complete answer for every post on that page replaces the previous bookmark. A failed post can repeat records and increase the received count. It cannot count a sign-in twice. Each request takes at most ten seconds and carries at most 100 records or 64 KiB.
 
 ## Trusting a private authority
 
-For scheduled use prefer Windows trust. The optional certificate handler compiles on every run. It checks the pinned authority, the host name and the chain without online revocation checks. Obtain the public root certificate and its SHA-256 fingerprint independently from the administrator. Verify the fingerprint against the DER certificate. On .NET Framework 4.7.1 or newer with per-handler certificate validation, put `Authority.cs` next to the sender and pass `-Authority C:\Panoptes\root.cer -Fingerprint $sha256` with the 64 hexadecimal digits. Only this client trusts that authority. Windows still checks the server name. The check fails closed if the feature is unavailable or the chain cannot be verified.
+The scheduled task uses Windows trust. For a manual run of `Send-NetworkSignIns.ps1`, you can instead specify a private authority. The optional certificate handler compiles on every run. It checks the pinned authority, the host name and the chain without online revocation checks. Obtain the public root certificate and its SHA-256 fingerprint independently from the administrator. Verify the fingerprint against the DER certificate. On .NET Framework 4.7.1 or newer with per-handler certificate validation, put `Authority.cs` next to the sender and pass `-Authority C:\Panoptes\root.cer -Fingerprint $sha256` with the 64 hexadecimal digits. Only this client trusts that authority. Windows still checks the server name. The check fails closed if the feature is unavailable or the chain cannot be verified.
 
 For older runtimes or a managed trust store, an administrator can deploy the verified root through Group Policy, or open `certlm.msc`, select **Trusted Root Certification Authorities → Certificates → All Tasks → Import** and import only the verified public root. This trusts the authority for the machine. Omit both optional parameters when using Windows trust.
 
@@ -122,15 +109,19 @@ For older runtimes or a managed trust store, an administrator can deploy the ver
 
 Each JSON post contains the time of the oldest Security event, an optional gap with start and end times, and a list of records. A record carries the event ID, time, record number, client MAC, port type, NAS identifier and address, authentication method and provider. A successful sign-in also carries the resolved account, SID, policy and two flags indicating a trailing dollar sign or a host/ prefix in the supplied name. A resolved domain account or UPN takes precedence. For a canonical directory path a supplied trailing dollar sign identifies a computer, a host/ prefix gives only an unverified name, and other names are shown by the last path component. A refused computer contributes only its supplied host name as identity. That name is unverified. Panoptes takes Ethernet and Wi-Fi only.
 
+A successful wireless sign-in also carries what the access point sent as `Called-Station-Id`, if that's no longer than 512 bytes. By [RFC 3580](https://www.rfc-editor.org/rfc/rfc3580#section-3.20) that's the MAC address of its radio, a colon and the name of the Wi-Fi. Panoptes keeps the name of the last Wi-Fi each MAC address signed in to, since when, and the NAS that asked, for up to 90 days. The name has to be 1 to 32 bytes of printable text behind a MAC address. With anything else the sign-in still counts and only the name is missing. An older Panoptes ignores the field, and a script that doesn't send it yet still works.
+
 Panoptes accepts up to 5,000 new records per key in a rolling minute. Replays do not spend the record budget. An empty or hint-only post costs at least one. Refused computer names have a separate allowance of 5,000 per minute. Excess hints are skipped so that successful sign-ins can continue. After ten minutes without a report, Settings marks the server silent and device pages warn that newer sign-ins may be missing. It refuses records over seven days old or over ten minutes ahead, with one exception. When an event is 50 to 70 minutes ahead, Panoptes uses its arrival time and warns about the server clock. Deduplication still uses the original timestamp. A valid response gives counts for accepted and refused records without disclosing inventory matches. Unrecognized addresses wait up to a day, with space for 20,000 pending records per server. At most 2,000 new people per server can be recorded in a UTC day. A server can add up to 50,000 new daily rows each UTC day, including at most 5,000 rows of refused computer names. Only the latest such name per MAC address, server and UTC day is kept. Up to 1,000 pending records can be hints. Up to four named policies are kept per identity, MAC address, server and UTC day. Additional policies and names longer than 100 characters share the reserved “(other)” group. Settings shows the last time a storage limit was reached and up to 100 log gaps per server. The doctor reports skipped records for 24 hours. Visitors and ambiguous addresses are excluded. Daily totals use UTC days. Those of people stay with the device, up to the last 150 days with a sign-in for each account, because [whose a device is](whose-devices.md) is worked out from them. Those of computers and refused names stay for 90 days. Sign-ins do not create, merge or mark devices as seen.
 
-## Offline delivery checks
+## Delivery checks
 
-From the repository root, run the following in a disposable container. The delivery test makes a temporary copy with synthetic Windows events and an HTTP listener on loopback. It uses the sender’s HTTP client, lock file, process limit and bookmark replacement. This does not test Windows event filtering, certificate trust or the Windows PowerShell runtime.
+On disposable GitHub-hosted Windows servers, the installation test runs the actual SYSTEM task against an HTTPS receiver on loopback. It checks the first and automatic reports and that the bookmark moves on, changes the key, removes the task and files and removes the temporary test certificate. One refused sign-in with a made-up name gives the Security log something new, and the sender's own search has to find it after an older bookmark. It covers no real NPS events.
+
+From the repository root, run the following in a disposable container. The delivery test makes a temporary copy with synthetic Windows events and an HTTP listener on loopback. The installer tests use a fake scheduler and temporary folders. The delivery test uses the sender’s HTTP client, lock file, process limit and bookmark replacement. This does not test Windows event filtering, certificate trust or the Windows PowerShell runtime.
 
 ```sh
 docker run --rm --network none --memory 750m --cpus 2 \
   -v "$PWD/tools/nps:/nps:ro" -e POWERSHELL_TELEMETRY_OPTOUT=1 \
   mcr.microsoft.com/powershell@sha256:62300a213a9293916333df2b014cd3a8f22fb0b0b65f2bb446aaf436bcf8c868 \
-  pwsh -NoProfile -NonInteractive -Command '& /nps/Test-TaskFiles.ps1; . /nps/Test-NetworkSignIns.ps1; & /nps/Test-Authority.ps1; & /nps/Test-Delivery.ps1'
+  pwsh -NoProfile -NonInteractive -Command '& /nps/Test-TaskFiles.ps1; & /nps/Test-PanoptesSignIns.ps1; . /nps/Test-NetworkSignIns.ps1; & /nps/Test-Authority.ps1; & /nps/Test-Delivery.ps1'
 ```

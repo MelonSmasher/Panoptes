@@ -328,10 +328,11 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		}
 		job := r.newJob(org, d.space, d, now, longer[inSpace{d.device, d.space}], inParts)
 		if !d.off {
-			if job.Targets, job.NearTargets, err = targets(ctx, tx, org, d.space, d.device, exclusions[d.space]); err != nil {
+			here, err := at.here(ctx, tx, org, d.device, d.lane)
+			if err != nil {
 				return false, err
 			}
-			if err := at.keep(ctx, tx, org, d.device, d.lane, &job.Targets, &job.NearTargets); err != nil {
+			if job.Targets, job.NearTargets, err = targets(ctx, tx, org, d.space, d.device, exclusions[d.space], here); err != nil {
 				return false, err
 			}
 		}
@@ -489,8 +490,8 @@ func (r *Results) exclusions(ctx context.Context, tx pgx.Tx, org, space string) 
 // targets returns the addresses that a device has in an address space, without the ones that
 // several hosts are using right now or keep taking from each other, the ones that are excluded, and those
 // that could be a stranger's. near are those that could be, but not if they turn out to be on the worker's
-// own network.
-func targets(ctx context.Context, tx pgx.Tx, org, space, device string, exclusions []netip.Prefix) (all, near []*enrichv1.Target, err error) {
+// own network. Unless here is nil, it's only those that it has: see desk.here.
+func targets(ctx context.Context, tx pgx.Tx, org, space, device string, exclusions []netip.Prefix, here map[netip.Addr]bool) (all, near []*enrichv1.Target, err error) {
 	rows, _ := tx.Query(ctx, `
 		SELECT b.ip, b.generation, NOT `+inventory.Ours+` AS near FROM bindings b
 		WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.device_id = $3 AND b.closed_at IS NULL AND NOT b.contested AND b.generation > 0 AND `+settled+` AND `+scannable+` AND `+invited+`
@@ -506,7 +507,7 @@ func targets(ctx context.Context, tx pgx.Tx, org, space, device string, exclusio
 	}
 	for _, a := range list {
 		ip := a.IP.Unmap()
-		if ip.IsLinkLocalUnicast() || slices.ContainsFunc(exclusions, func(p netip.Prefix) bool { return p.Contains(ip) }) || len(all)+len(near) == contract.MaxTargets {
+		if here != nil && !here[ip] || ip.IsLinkLocalUnicast() || slices.ContainsFunc(exclusions, func(p netip.Prefix) bool { return p.Contains(ip) }) || len(all)+len(near) == contract.MaxTargets {
 			continue
 		}
 		t := &enrichv1.Target{Ip: ip.AsSlice(), Generation: a.Generation}
@@ -698,12 +699,15 @@ func (r *Results) fillSchedule(ctx context.Context, now time.Time) error {
 	// Where the firewall guard on a worker's host has kept it out, it's different as soon as somebody has changed that.
 	// Until then, there's a try now and then. It starts to count anew, too: one more that's refused isn't the eighth in a row. Whatever can't be
 	// scanned at all is due at no time, and the first of the statements above sees to that.
-	if _, err := r.pool.Exec(ctx, `UPDATE enrichment_schedule s SET due_at = $1, refused_looks = 0 WHERE s.refused_looks > 0 AND s.outcome = 'refused' AND s.due_at > $1 AND s.due_at <> 'infinity' AND s.finished_at >= s.issued_at
+	// It can be hundreds of rows, so it takes them in the order in which everybody does.
+	if _, err := r.pool.Exec(ctx, `WITH wake AS (SELECT s.org_id, s.device_id, s.address_space_id FROM enrichment_schedule s WHERE s.refused_looks > 0 AND s.outcome = 'refused' AND s.due_at > $1 AND s.due_at <> 'infinity' AND s.finished_at >= s.issued_at
 		AND s.refusals @> '[{"why": "guarded"}]' AND EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id)
 			WHERE a.org_id = s.org_id AND a.address_space_id = s.address_space_id 
 				-- Or one has got its sites since. Before, whoever came first took the job, and could have been at the wrong site. Until all of
 				-- them have heard of the sites, that goes on for a moment.
-				AND (w.guard_reach_at > s.finished_at OR EXISTS (SELECT 1 FROM worker_sites l WHERE l.org_id = w.org_id AND l.worker_id = w.worker_id AND l.added_at + interval '2 minutes' > s.finished_at)))`, now); err != nil {
+				AND (w.guard_reach_at > s.finished_at OR EXISTS (SELECT 1 FROM worker_sites l WHERE l.org_id = w.org_id AND l.worker_id = w.worker_id AND l.added_at + interval '2 minutes' > s.finished_at)))
+			ORDER BY s.org_id COLLATE "C", s.device_id COLLATE "C", s.address_space_id COLLATE "C" FOR UPDATE)
+		UPDATE enrichment_schedule s SET due_at = $1, refused_looks = 0 FROM wake WHERE s.org_id = wake.org_id AND s.device_id = wake.device_id AND s.address_space_id = wake.address_space_id`, now); err != nil {
 		return fmt.Errorf("results: looking where workers get to by now: %w", err)
 	}
 	// The ones that are part of another device now. A retired one can come back, and keeps when it was

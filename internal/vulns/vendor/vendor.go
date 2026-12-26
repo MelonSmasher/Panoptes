@@ -74,7 +74,7 @@ func Read(statements []Statement) []match.Configuration {
 			continue
 		}
 		c := match.Configuration{Nodes: []match.Node{{Operator: "OR", Criteria: criteria}}, Closed: closed}
-		if on := s.systems(); len(on) > 0 {
+		if on := s.systems(p); len(on) > 0 {
 			c.Operator = "AND"
 			c.Nodes = append(c.Nodes, match.Node{Operator: "OR", Criteria: on})
 		}
@@ -142,7 +142,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 	}
 
 	for _, a := range lines(p, affected) {
-		c := match.Criterion{Vulnerable: true, Criteria: cpe.Name{Part: "a", Vendor: p.Vendor, Product: p.Name, SoftwareEdition: a.edition}.String()}
+		c := match.Criterion{Vulnerable: true, Criteria: cpe.Name{Part: p.Part(), Vendor: p.Vendor, Product: p.Name, SoftwareEdition: a.edition}.String()}
 		if a.fromOpen {
 			c.StartExcluding = a.from
 		} else {
@@ -159,7 +159,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		case a.unclear:
 			c.Caveat = match.Branches
 		}
-		if s.oddModule() || s.oddPlatform() {
+		if s.oddModule() || s.oddPlatform(p) {
 			c.Caveat = match.Conditional
 		}
 		if !slices.Contains(out, c) {
@@ -305,10 +305,13 @@ var (
 )
 
 // plain returns a version that's nothing but one.
-func plain(s string) (string, bool) {
+func plain(p cpe.Product, s string) (string, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if len(s) > 1 && s[0] == 'v' {
 		s = s[1:]
+	}
+	if v, ok := cpe.ReadEXOS(s); ok && p == cpe.EXOS {
+		return s, len(s) <= maxLength && !v.Odd
 	}
 	return s, len(s) <= maxLength && number.MatchString(s)
 }
@@ -336,12 +339,12 @@ func (v *Version) spans(p cpe.Product) (list []span, ok bool) {
 	}
 	s := span{toOpen: v.LessThan != ""}
 	if !nothing(v.Version) {
-		if s.from, ok = plain(v.Version); !ok {
+		if s.from, ok = plain(p, v.Version); !ok {
 			return nil, false
 		}
 	}
 	if to := v.LessThan + v.LessThanOrEqual; strings.TrimSpace(to) != "*" {
-		if s.to, ok = plain(to); !ok {
+		if s.to, ok = plain(p, to); !ok {
 			return nil, false
 		}
 	}
@@ -357,7 +360,7 @@ func (v *Version) repairs(p cpe.Product, s span) ([]span, bool) {
 	at := func(s string) cpe.Version { return cpe.ParseVersion(p, s) }
 	var fixes []string
 	for _, c := range v.Changes {
-		fix, ok := plain(c.At)
+		fix, ok := plain(p, c.At)
 		if !ok || !strings.EqualFold(v.Status, "affected") || !strings.EqualFold(c.Status, "unaffected") ||
 			s.to != "" && at(fix).Compare(at(s.to)) > 0 {
 			return nil, false
@@ -392,7 +395,7 @@ func (v *Version) words(p cpe.Product) ([]span, bool) {
 	if len(v.Changes) > 0 || len(v.Version) > maxLength {
 		return nil, false
 	}
-	if one, ok := plain(v.Version); ok && !nothing(one) {
+	if one, ok := plain(p, v.Version); ok && !nothing(one) {
 		return []span{{from: one, to: one}}, true
 	}
 	if m := branch.FindStringSubmatch(strings.ToLower(strings.TrimSpace(v.Version))); m != nil {
@@ -404,7 +407,7 @@ func (v *Version) words(p cpe.Product) ([]span, bool) {
 		if m == nil {
 			return nil, false
 		}
-		n, ok := plain(m[2])
+		n, ok := plain(p, m[2])
 		if !ok {
 			return nil, false
 		}
@@ -471,9 +474,12 @@ var (
 )
 
 // systems returns the operating systems that the statement is for, if it's only for some.
-func (s *Statement) systems() []match.Criterion {
+func (s *Statement) systems(of cpe.Product) []match.Criterion {
 	var list []match.Criterion
 	for _, p := range s.Platforms {
+		if s.itself(of, p) {
+			continue
+		}
 		p = strings.ToLower(strings.TrimSpace(p))
 		if slices.Contains(machines, p) {
 			continue
@@ -492,9 +498,19 @@ func (s *Statement) systems() []match.Criterion {
 	return list
 }
 
+// itself reports whether a platform is only another name of the product. Extreme's statements about Switch Engine say that
+// it's for the platform Switch Engine, and that narrows nothing down.
+func (s *Statement) itself(of cpe.Product, platform string) bool {
+	p, ok := Product(s.Vendor, platform)
+	return ok && p == of
+}
+
 // oddPlatform reports whether the statement is for something that can't be checked.
-func (s *Statement) oddPlatform() bool {
+func (s *Statement) oddPlatform(of cpe.Product) bool {
 	return slices.ContainsFunc(s.Platforms, func(p string) bool {
+		if s.itself(of, p) {
+			return false
+		}
 		p = strings.ToLower(strings.TrimSpace(p))
 		return len(systems[p]) == 0 && !slices.Contains(anywhere, p) && !slices.Contains(machines, p)
 	})

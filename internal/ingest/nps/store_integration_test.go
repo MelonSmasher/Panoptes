@@ -20,8 +20,6 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 )
 
-const testMAC = "02:00:5e:00:53:01"
-
 func setup(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t).App
@@ -35,9 +33,7 @@ func setup(t *testing.T) *pgxpool.Pool {
 	}
 	return pool
 }
-func sample(at time.Time) Record {
-	return Record{Event: 6272, At: at, Number: 1, MAC: testMAC, Port: "Wi-Fi", Account: `EXAMPLE\sam`, SID: "S-1-5-21-1-2-3-4", NASAddress: "192.0.2.1"}
-}
+func sample(at time.Time) Record { return sampleRecord(at) }
 func post(t *testing.T, records ...Record) Post {
 	p := Post{Oldest: time.Now().Add(-day)}
 	for _, r := range records {

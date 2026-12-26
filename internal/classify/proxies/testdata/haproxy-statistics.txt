@@ -1,0 +1,30 @@
+HAProxy 3.4.10, its statistics
+
+HTTP/1.1 200 OK
+cache-control: no-cache
+content-type: text/html
+transfer-encoding: chunked
+
+<!DOCTYPE html>
+<html lang="en"><head><title>Statistics Report for HAProxy</title>
+<link rel="icon" href="data:,">
+<meta http-equiv="content-type" content="text/html; charset=iso-8859-1">
+<style type="text/css"><!--
+body { font-family: arial, helvetica, sans-serif; font-size: 12px; font-weight: normal; color: black; background: white;}
+th,td { font-size: 10px;}
+h1 { font-size: x-large; margin-bottom: 0.5em;}
+h2 { font-family: helvetica, arial; font-size: x-large; font-weight: bold; font-style: italic; color: #6020a0; margin-top: 0em; margin-bottom: 0em;}
+h3 { font-family: helvetica, arial; font-size: 16px; font-weight: bold; color: #b00040; background: #e8e8d0; margin-top: 0em; margin-bottom: 0em;}
+li { margin-top: 0.25em; margin-right: 2em;}
+.hr {margin-top: 0.25em; border-color: black; border-bottom-style: solid;}
+.titre	{background: #20D0D0;color: #000000; font-weight: bold; text-align: center;}
+.total	{background: #20D0D0;color: #ffff80;}
+.frontend	{background: #e8e8d0;}
+.socket	{background: #d0d0d0;}
+.backend	{background: #e8e8d0;}
+.active_down		{background: #ff9090;}
+.active_going_up		{background: #ffd020;}
+.active_going_down	{background: #ffffa0;}
+.active_up		{background: #c0ffc0;}
+.active_nolb		{background: #20a0ff;}
+.active_draining		{background:

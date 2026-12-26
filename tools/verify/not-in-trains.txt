@@ -11,7 +11,7 @@ internal/api TestIntegrationResultsLoad takes minutes
 internal/api TestIntegrationMapLoad takes minutes
 internal/api TestIntegrationPullLoad measures a site with 9,600 devices, and takes minutes: ws soak runs it, as its comment says. TestIntegrationPullStaysBatched is its small version, and always runs
 internal/ingest TestIntegrationLoad takes hours
-internal/ingest TestMeasureSilentGear measures 5,000 switches and 700,000 days of history on dedicated PostgreSQL under ws soak with PANOPTES_MEASURE_SILENCE=1
+internal/ingest TestMeasureSilentGear measures 5,000 devices with up to 700,000 uplink forwarding rows on dedicated PostgreSQL under ws soak with PANOPTES_MEASURE_SILENCE=1
 internal/trends TestIntegrationCountingLoad takes minutes
 internal/api TestMeasureLooksFreePerformance only measures how long a /24 and a /16 take, and runs when it is asked for
 internal/ingest/deletion TestIntegrationDeletingAmongMany takes minutes with the 5,000 devices that it is for: ws soak runs it, as its comment says

@@ -101,13 +101,22 @@ func TestWindowsScripts(t *testing.T) {
 	}
 	_, rest, ok := strings.Cut(string(raw), "\n  windows-scripts:\n")
 	job, _, _ := strings.Cut(rest, "\n\n")
-	if !ok || !strings.Contains(job, "runs-on: windows-latest") || !strings.Contains(job, "permissions:\n      contents: read") ||
+	if !ok || !strings.Contains(job, "permissions:\n      contents: read") ||
 		strings.Contains(job, "secrets.") || strings.Contains(job, "write") || regexp.MustCompile(`(?m)^ +needs:.*windows-scripts`).Match(raw) {
 		t.Fatal("the Windows checks need their own read-only job, independent of the images")
+	}
+	if !strings.Contains(job, "runs-on: ${{ matrix.os }}") || !strings.Contains(job, "os: [windows-2022, windows-2025]") {
+		t.Fatal("run script checks on both Windows Server images")
 	}
 	for _, shell := range []string{"powershell", "pwsh"} {
 		_, commands, found := strings.Cut(job, "shell: "+shell+"\n")
 		commands, _, _ = strings.Cut(commands, "\n      - ")
+		if strings.Contains(commands, "PANOPTES_NPS_INSTALL_TEST: '1'") != (shell == "powershell") {
+			t.Errorf("only the Windows PowerShell step should run the installer on %s", shell)
+		}
+		if shell == "powershell" && !strings.Contains(commands, "}\n          if ($env:PANOPTES_NPS_INSTALL_TEST -ne 'done') { throw") {
+			t.Error("Windows PowerShell must fail without the installation test")
+		}
 		if !found || !strings.Contains(commands, "Get-ChildItem -Path './tools/*/Test-*.ps1' -File") ||
 			!strings.Contains(commands, "if (!$tests.Count)") || !strings.Contains(commands, "& $test.FullName") {
 			t.Errorf("%s must run every script test and report an empty list", shell)

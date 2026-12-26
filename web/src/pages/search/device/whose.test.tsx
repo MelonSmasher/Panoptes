@@ -35,6 +35,8 @@ test.each<[string, Partial<Whose>, string, string]>([
   ["nobody has answered", { computer: "EXAMPLE\\PC-042$", computersUnanswered: true }, "Nobody knows yet whose it is.", "The computer PC-042 signed in with its own account. Whether that makes it the company's, nobody has said yet."],
   ["after a server was deleted", { use: "early", days: 2, lastDay: ago(0), countsFrom: ago(3) }, "Nobody knows yet whose it is.", "are missing here, so they don't count. A sign-in server was deleted then, or another device had the same MAC address until then."],
   ["some that weren't stored", { person: "EXAMPLE\\sam", use: "main", personDays: 7, days: 7, lastDay: ago(0), notStored: ago(3) }, "Mainly used by EXAMPLE\\sam.", "weren't stored, so it can't be said for sure that it's personal. EXAMPLE\\sam signed in on 7 of the last 7 days with a sign-in."],
+  ["a gap after four days", { use: "early", days: 4, lastDay: ago(0), gapUntil: ago(0) }, "Nobody knows yet whose it is.", "had a gap that ended today. It takes at least 1 more day with a sign-in through a personal policy"],
+  ["a gap after two days", { use: "early", days: 2, lastDay: ago(0), gapUntil: ago(1) }, "Nobody knows yet whose it is.", "had a gap that ended yesterday. It takes at least 3 more days with a sign-in through a personal policy"],
   ["the first run", { workingOut: true }, "Whose it is is being worked out.", "Panoptes is going through the sign-ins for the first time."],
   ["by hand", { ownership: "company", ownershipByHand: { by: "alma", at: ago(3) }, person: "Room 12", personByHand: { by: "alma", at: ago(3) } }, "The company's, Room 12 has it.", "alma said 3 days ago whose it is."],
   ["long ago", { ownership: "personal", person: "EXAMPLE\\sam", use: "main", personDays: 20, days: 20, lastDay: ago(60) }, "Personal, EXAMPLE\\sam's.", "That's from the last sign-in, on "],
@@ -53,6 +55,11 @@ test("says that sign-ins are missing, also if there are none at all any more", a
   expect(says).toContain("It's too early to say who mainly uses it");
   expect(says).toContain("are missing here, so they don't count.");
   expect(document.querySelector(".device__whose")!.textContent).toBe("Nobody knows yet whose it is.");
+});
+
+test("says nothing of a gap once somebody has said whose it is", async () => {
+  show({ ownership: "personal", ownershipByHand: { by: "alma", at: ago(3) }, person: "EXAMPLE\\sam", use: "early", personDays: 4, days: 4, lastDay: ago(0), gapUntil: ago(3) });
+  expect((await block()).textContent).not.toContain("had a gap");
 });
 
 test("doesn't say that on a dock, where days don't matter", async () => {

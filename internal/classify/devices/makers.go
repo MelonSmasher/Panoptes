@@ -14,7 +14,8 @@ import (
 	"github.com/melonsmasher/panoptes/internal/oui"
 )
 
-// builtIn knows the locally administered addresses that software gives out, such as Docker's. Nobody's hardware has those.
+// builtIn knows the locally administered addresses that nobody has to guess about: those that software gives out, such as
+// Docker's, and those of stacks of switches, whose maker is known.
 var builtIn = identity.NewMACRules()
 
 // guess is who probably made a device, by one of its addresses, and what else speaks for it.

@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { Face, faceSizes, frontOf, layOutFace, socketOf, type Front } from "./Face";
+import { Face, faceSizes, frontOf, frontsOf, layOutFace, socketOf, type Front } from "./Face";
 
 afterEach(cleanup);
 
@@ -64,4 +64,10 @@ test("of a stack, it's the switch with the port, without what no cable goes into
   expect(names(frontOf([port("1"), port("2"), port("sfp1")], "2"))).toEqual([["1", "2"], ["sfp1"]]);
   expect(frontOf([], "x")).toEqual({ ports: [], uplinks: [] });
   expect(["Gi1/0/14", "7", "mgmt"].map(socketOf)).toEqual(["14", "7", "mgmt"]);
+});
+
+test("each switch with colon-numbered ports keeps its sockets and can be chosen", () => {
+  const stack = [1, 2, 3, 4].flatMap((unit) => Array.from({ length: 56 }, (_, i) => port(`${unit}:${i + 1}`)));
+  expect(frontsOf(stack).map((front) => front.ports.length)).toEqual([56, 56, 56, 56]);
+  expect(frontOf(stack, "4:53").ports[55]?.name).toBe("4:56");
 });

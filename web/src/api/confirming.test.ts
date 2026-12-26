@@ -6,7 +6,7 @@ import { InfrastructureService } from "../gen/panoptes/api/v1/infrastructure_pb"
 import { ScanService } from "../gen/panoptes/api/v1/scan_pb";
 import { confirming, type Question } from "./confirming";
 
-test("allowing pictures says what a picture can show, and then goes on", async () => {
+test("allowing pictures says that there will be more, and then goes on", async () => {
   let confirmed = false;
   const answer = () => {
     if (confirmed) return {};
@@ -21,8 +21,8 @@ test("allowing pictures says what a picture can show, and then goes on", async (
   const scans = createClient(ScanService, confirming(server, async (question) => (asked.push(question), (confirmed = true))));
   for (const [allow, says] of [
     [() => scans.allowVncPictures({ deviceId: "dev", allowed: true }), /password, and it's taken again each day, so this takes your password once more/],
-    [() => scans.allowCameraPictures({ deviceId: "dev", allowed: true }), /a room with people in it/],
-    [() => scans.updatePictureSettings({ camerasAllowed: true }), /all cameras/],
+    [() => scans.allowCameraPictures({ deviceId: "dev", allowed: true }), /one picture a day/],
+    [() => scans.updatePictureSettings({ camerasAllowed: true }), /one picture a day of each camera/],
   ] as const) {
     confirmed = false;
     await allow();

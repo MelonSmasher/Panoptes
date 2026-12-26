@@ -12,14 +12,15 @@
 #
 #   COMPOSE_PROFILES      optional parts, separated by commas: search (OpenSearch), eye, worker,
 #                         which finds out what devices run, and screenshots, with which the worker
-#                         takes pictures of their web pages. setup.sh starts with search.
+#                         takes pictures of their web pages. The decoder profile needs a local image
+#                         for camera video (docs/install.md, step 9). setup.sh starts with search.
 #   PANOPTES_OPENSEARCH_URL  where OpenSearch is. Empty turns search off. setup.sh starts with
 #                         http://opensearch:9200, which is what the profile search runs.
 #   PANOPTES_UI_PORT      the web UI's port, on the management address (default 8443)
 #   PANOPTES_VERSION      the image tag to run (default dev)
 #   PANOPTES_REGISTRY     where the images come from (default ghcr.io/melonsmasher)
 #   PANOPTES_NATS_PORT    the NATS port on the management address (default 4222)
-#   PANOPTES_ENROLL_PORT  where eyes enroll, on the management address (default 8444)
+#   PANOPTES_ENROLL_PORT  where eyes and workers enroll, on the management address (default 8444)
 #   PANOPTES_ENROLL_URL   where eyes and workers enroll, if that's through something in front, such as
 #                         https://enroll.panoptes.example.com (default: the management address and the port above)
 #   PANOPTES_EYE_NATS_URLS  where they find NATS then, always with the port: tls://bus.panoptes.example.com:443,
@@ -60,6 +61,8 @@
 #   PANOPTES_INGEST_EYE_BYTES_PER_HOUR  how much an eye may send every hour, in bytes, if an alert says that
 #                         yours sends unusually much and that's how it should be
 #                         (default 209715200, plus 50331648 for each switch that it reads)
+#   PANOPTES_OUTBOX_MAX_AGE  how long an eye keeps unsent observations (default and maximum 168h).
+#                         On a separate host, set it in the .env next to eye.yaml.
 #   PANOPTES_ROUTERS_EVERY_MINUTE  0 has an eye read routers every five minutes, and not every minute
 #                         (default 1). On another host, it goes into the .env next to eye.yaml.
 #   PANOPTES_SWITCH_ROWS, PANOPTES_SWITCH_TIMEOUT and PANOPTES_SWITCHES_AT_ONCE  how gently an eye reads
@@ -97,10 +100,8 @@
 #   PANOPTES_HOSTGUARD_DIR  where hostguard writes its status, on the host of an eye or a worker
 #                         (default /var/lib/panoptes-hostguard)
 #
-# The volume nats-auth has keys that every eye depends on. Once it's up, copy them, and keep
-# them as safe as secrets/:
-#
-#   docker compose -f deploy/compose/compose.yaml cp nats-auth:/var/lib/panoptes nats-keys
+# After setup, run deploy/compose/backup.sh. The encrypted backup includes the message bus
+# keys that eyes and workers depend on. Keep the backup and its key separately, off this host.
 #
 # For Matrix, make an account for the bot on your homeserver, and sign in as the bot once, for
 # Panoptes alone:

@@ -21,9 +21,8 @@ test("somebody allows it for this one, and takes it back", async () => {
     cameras = { ...off, ...said, allowed };
   });
   renderSearch(at, { scans: async () => ({ ...none, cameras }), allowCamera });
-  expect(await says(/It may be a camera/)).toMatch(/It never logs in\. A picture can show a room with people in it\.$/);
+  expect(await says(/It may be a camera/)).toMatch(/If it asks for no login, Panoptes can take one picture a day\.$/);
   const button = screen.getByRole("button", { name: "Allow pictures of its camera" });
-  expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toBe("A picture can show a room with people in it.");
   await user.click(button);
   await screen.findByText(/Nobody has asked its camera for a picture yet/);
   expect(screen.getByText(/allowed this/).textContent).toBe("alma allowed this on January 2.");

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+
+	"github.com/melonsmasher/panoptes/internal/oui"
 )
 
 // MACClass says how far a MAC address can be trusted to name one device.
@@ -13,7 +15,7 @@ const (
 	// MACUniversal is an address its manufacturer assigned: one device per organization.
 	MACUniversal MACClass = iota
 	// MACKnownLocal is locally administered, but follows a known convention (virtual
-	// machines, containers, clusters), so it isn't randomized.
+	// machines, containers, clusters, stacks of switches), so it isn't randomized.
 	MACKnownLocal
 	// MACRandomized is any other locally administered address, such as a phone's.
 	MACRandomized
@@ -159,6 +161,9 @@ func (r *MACRules) Classify(m MAC) MACClass {
 		if p.Contains(m) {
 			return MACKnownLocal
 		}
+	}
+	if oui.Embedded().Lookup(m).Name != "" { // a stack of switches made it from one of its members'
+		return MACKnownLocal
 	}
 	return MACRandomized
 }

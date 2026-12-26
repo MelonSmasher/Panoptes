@@ -21,7 +21,14 @@ test("setup, silence and reasons for skipped records are visible to administrato
   await user.click(within(east).getByText("Why records aren't taken"));
   expect(east.textContent).toContain("visitors");
   await user.click(screen.getByRole("link", { name: "How to set it up" }));
-  expect(await screen.findByText("Event Log Readers")).toBeTruthy();
+  const command = await screen.findByRole("group", { name: "Install in Windows PowerShell" });
+  expect(command.querySelector("code")?.textContent).toBe(".\\Install-PanoptesSignIns.ps1");
+  expect(screen.getByText("Where to send sign-ins")).toBeTruthy();
+  expect(screen.getByText("The key")).toBeTruthy();
+  expect(screen.getByText(/Panoptes source folder/)).toBeTruthy();
+  expect(screen.getByText(/certificate authority/)).toBeTruthy();
+  expect(screen.getByText(/64-bit Windows PowerShell/)).toBeTruthy();
+  expect(screen.queryByText(/Event Log Readers|batch job|StateDirectory/)).toBeNull();
 });
 
 test("warns on a device about missing reports and counts days", async () => {

@@ -22,14 +22,14 @@ function Setup() {
     <Section title="Set up network sign-ins">
       <div className="stack">
         <p><Link to="/settings/sign-in-servers">Network sign-ins</Link></p>
+        <p>Windows must trust the Panoptes certificate. If Panoptes uses its own certificate authority, ask your administrator to verify its public certificate and add it to the trusted roots for the local computer.</p>
         <ol className="stack">
-          <li>Add each NPS server separately and copy its key. Keep the key private.</li>
-          <li>On the Windows server, use a dedicated account with <strong>Event Log Readers</strong> and <strong>Log on as a batch job</strong>.</li>
-          <li>Copy <code>tools/nps/Send-NetworkSignIns.ps1</code> from the installation into a folder only administrators can change. Give the account its own empty folder for bookmarks.</li>
-          <li>Run the script in Windows PowerShell 5.1 with the HTTPS address and the bookmark folder. It asks for the key. The first run starts with the newest event.</li>
-          <li>Check when the server last reported. Schedule the script every minute with the key from your secret store. See <code>docs/network-signins.md</code> for certificate and account setup.</li>
+          <li>Add each NPS server separately. Keep its key private.</li>
+          <li>Copy the <code>tools/nps</code> folder from the Panoptes source folder to the NPS server. Put it where only administrators can change it. Open 64-bit Windows PowerShell 5.1 as an administrator in that folder and run this command.</li>
         </ol>
-        <CopyText label="Try it in Windows PowerShell" text={`.\\Send-NetworkSignIns.ps1 -Endpoint https://${window.location.host}/api/v1/network-signins -StateDirectory C:\\Panoptes\\State`} />
+        <CopyText label="Install in Windows PowerShell" text={".\\Install-PanoptesSignIns.ps1"} />
+        <p>When asked for the address, paste <strong>Where to send sign-ins</strong>. Then paste <strong>The key</strong>. PowerShell hides it as you type.</p>
+        <p>The installer sends a test report. Check that Windows logs NPS sign-ins too. The task runs as SYSTEM and sends new sign-ins every minute.</p>
       </div>
     </Section>
   );

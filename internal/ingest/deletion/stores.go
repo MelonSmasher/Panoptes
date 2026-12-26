@@ -123,6 +123,7 @@ var Stores = append([]Store{
 	// that one is. The mark in signin_taken stays with it.
 	goes("signin_days", "network sign-ins and refused computer names", "t.mac IN (SELECT mac FROM macs)", "mac"),
 	goes("signin_seen", "who and what has signed in on it", "t.mac IN (SELECT mac FROM macs)", "mac", "account", "policies"),
+	goes("signin_wifi", "which Wi-Fi it signed in to last", "t.mac IN (SELECT mac FROM macs)", "mac", "nas_address"),
 	goes("signin_taken", "that something is missing of who signed in on it", mac("mac"), "mac"),
 	goes("signin_names_dismissed", "that somebody has looked at the computer's name that it gave", mac("mac"), "mac"),
 	goes("device_whose", "whose it is, and who mainly uses it", device("device_id"), "device_id", "computer", "policies"),

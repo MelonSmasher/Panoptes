@@ -155,7 +155,8 @@ func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.T
 		if err := noteAll(ctx, tx, org, since, now); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO whose_runs (org_id, seen_at, pruned_at) VALUES ($1, $2, $3) ON CONFLICT (org_id) DO UPDATE SET seen_at = EXCLUDED.seen_at`, org, now, last); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO whose_runs AS r (org_id, seen_at, pruned_at, gap_until) VALUES ($1, $2, $3, (SELECT max(until_at) FROM signin_gaps WHERE org_id = $1 AND until_at <= $4))
+			ON CONFLICT (org_id) DO UPDATE SET seen_at = EXCLUDED.seen_at, gap_until = greatest(CASE WHEN r.gap_until <= $4 THEN r.gap_until END, EXCLUDED.gap_until)`, org, now, last, now.Add(ahead)); err != nil {
 			return fmt.Errorf("whose: writing when this run was: %w", err)
 		}
 		return nil
@@ -312,7 +313,7 @@ func (r *row) same(o *row) bool {
 
 // load reads everything about some devices. A MAC address that two devices have says nothing about either, but that something may be
 // missing, and visitors have no part in this.
-func load(ctx context.Context, q db.Querier, org identity.OrgID, ids []string) (map[string]*one, error) {
+func load(ctx context.Context, q db.Querier, org identity.OrgID, ids []string, now time.Time) (map[string]*one, error) {
 	devices, owner := map[string]*one{}, map[string]*one{}
 	for _, id := range ids {
 		devices[id] = &one{id: id, names: map[string]Account{}}
@@ -381,6 +382,15 @@ func load(ctx context.Context, q db.Querier, org identity.OrgID, ids []string) (
 	}); err != nil {
 		return nil, fail("what's missing", err)
 	}
+	gap, err := LastGap(ctx, q, org, now)
+	if err != nil {
+		return nil, err
+	}
+	if gap != nil {
+		for _, d := range devices {
+			d.Gap = *gap
+		}
+	}
 
 	var fact, said string
 	rows, _ = q.Query(ctx, `SELECT device_id, fact, value FROM device_whose_choices_now WHERE org_id = $1 AND device_id = ANY ($2)`, org, ids)
@@ -407,6 +417,16 @@ func load(ctx context.Context, q db.Querier, org identity.OrgID, ids []string) (
 		devices[o.id].stored = o.stored
 	}
 	return devices, nil
+}
+
+// LastGap returns when the last gap in any sign-in server's log ended, or nil.
+func LastGap(ctx context.Context, q db.Querier, org identity.OrgID, now time.Time) (at *time.Time, err error) {
+	// Those that came since the last run aren't written down in whose_runs yet.
+	if err := q.QueryRow(ctx, `SELECT max(at) FROM (SELECT gap_until AS at FROM whose_runs WHERE org_id = $1 UNION ALL SELECT until_at FROM signin_gaps WHERE org_id = $1) g WHERE at <= $2`,
+		org, now.Add(ahead)).Scan(&at); err != nil {
+		return nil, fmt.Errorf("whose: reading the gaps: %w", err)
+	}
+	return at, nil
 }
 
 // result is what's to be written of a device.
@@ -450,7 +470,7 @@ func work(ctx context.Context, pool *pgxpool.Pool, store *inventory.Store, org i
 		if err != nil {
 			return nil, err
 		}
-		devices, err := load(ctx, q, org, ids)
+		devices, err := load(ctx, q, org, ids, now)
 		if err != nil {
 			return nil, err
 		}

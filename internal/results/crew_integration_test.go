@@ -601,9 +601,47 @@ func TestIntegrationOneRangeAtTwoSites(t *testing.T) {
 	}
 
 	// The other eye has seen it last. It could be at either, so it stays where its job is.
-	w.exec(`UPDATE devices SET site_id = 'harbor' WHERE device_id = 'b'`)
+	w.exec(`UPDATE devices SET site_id = CASE device_id WHEN 'a' THEN 'mill' ELSE 'harbor' END`)
 	w.clean()
 	w.want("taken back", `SELECT count(*) FROM enrichment_jobs WHERE recalled`, "0")
+	w.exec(`UPDATE ranges SET site_id = 'mill' WHERE range_id = 'r1'`) // now it's only at the mill, which has its own worker
+	w.clean()
+	w.want("taken back once there's no doubt", `SELECT device_id FROM enrichment_jobs WHERE recalled`, "a")
+}
+
+// The job is at one without sites, since the device's site has no worker of its own. Then somebody enters a smaller network at a site that has one.
+// The larger one still has the address, but it doesn't count any more.
+func TestIntegrationASmallerRangeComesLater(t *testing.T) {
+	t.Parallel()
+	w := twoSites(t)
+	w.exec(`DELETE FROM ranges WHERE range_id = 'r2'`)
+	w.exec(`DELETE FROM worker_sites WHERE worker_id = 'east'`)
+	w.exec(`INSERT INTO worker_sites VALUES ('acme', 'east', 'depot')`)
+	w.comesTo("a", "192.0.2.130")
+	if got := w.goTo(); got != "a=" {
+		t.Fatal(got)
+	}
+	w.clean()
+	w.want("before", `SELECT recalled FROM enrichment_jobs`, "false")
+	w.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES ('acme', 'r2', 'mill', 'lan', 'e1', 'attached', '192.0.2.128/28', 'eth1')`)
+	w.clean()
+	w.want("after", `SELECT recalled FROM enrichment_jobs`, "true")
+}
+
+// A job has 256 addresses at most. A device can have more at another site, with newer ones first, and they don't push out the one that's here.
+func TestIntegrationHundredsOfAddressesElsewhere(t *testing.T) {
+	t.Parallel()
+	w := twoSites(t)
+	w.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES ('acme', 'big', 'mill', 'lan', 'e1', 'attached', '10.9.0.0/16', 'eth9')`)
+	w.comesTo("a", "192.0.2.10")
+	for i := range 300 {
+		w.bind("a", "lan", fmt.Sprintf("10.9.%d.%d", i/200, i%200+1))
+	}
+	w.exec(`UPDATE bindings SET last_observed = last_observed + interval '1 hour' WHERE ip <<= '10.9.0.0/16'`)
+	w.exec(`UPDATE devices SET site_id = 'harbor'`)
+	if got := w.addresses(); !slices.Equal(got, []string{"192.0.2.10"}) {
+		t.Errorf("harbor's worker gets %d addresses, the first is %v", len(got), got[:min(1, len(got))])
+	}
 }
 
 // Whatever addresses a device has, wherever its page says that it is and whoever the workers are: if any address can be scanned, it is.
@@ -644,7 +682,7 @@ func TestIntegrationNobodyDropsOut(t *testing.T) {
 		}
 		for i := range 60 {
 			id := fmt.Sprintf("d%02d", i)
-			all, near, err := targets(t.Context(), tx, "acme", "lan", id, not)
+			all, near, err := targets(t.Context(), tx, "acme", "lan", id, not, nil)
 			if err != nil {
 				return err
 			}

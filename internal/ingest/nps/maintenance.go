@@ -35,6 +35,7 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		// with more than 90 days ago is gone.
 		{"signin_days", "last_at<$1 AND kind<>'person'", trusted.Add(-90 * day)},
 		{"signin_gaps", "until_at<$1", trusted.Add(-90 * day)},
+		{"signin_wifi", "last_at<$1", trusted.Add(-90 * day)},
 		{"signin_posts", "posted<=$1", now.Add(-time.Minute)},
 	} {
 		// Only the fixed identifiers and predicates above are interpolated.

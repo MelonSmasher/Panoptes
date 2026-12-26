@@ -4,6 +4,7 @@ package cpe
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -206,6 +207,18 @@ var same = [][]Product{
 	{{"memcached", "memcached"}, {"memcachedb", "memcached"}},
 	{{"elastic", "kibana"}, {"elasticsearch", "kibana"}},
 	{{"busybox", "busybox"}, {"rob_landley", "busybox"}},
+	{EXOS, {"extremenetworks", "extremexos"}},
+}
+
+// ofSystems are the products that the NVD has as an operating system.
+var ofSystems = []Product{EXOS}
+
+// Part returns what the NVD has a product as: o for an operating system, and a for everything else.
+func (p Product) Part() string {
+	if slices.Contains(ofSystems, p.Canonical()) {
+		return "o"
+	}
+	return "a"
 }
 
 var aliases = func() map[Product][]Product {

@@ -176,7 +176,7 @@ function HowSure({ whose }: { whose: Answer }): ReactNode {
 }
 
 function Why({ whose }: { whose: Answer }) {
-  const { ownership, ownershipByHand, personByHand, use, days, computer, computerDay, computersUnanswered, lastDay, countsFrom, notStored } = whose;
+  const { ownership, ownershipByHand, personByHand, use, days, computer, computerDay, computersUnanswered, lastDay, countsFrom, notStored, gapUntil } = whose;
   const parts: ReactNode[] = [];
   if (ownershipByHand) parts.push(<>{by(ownershipByHand)} whose it is.</>);
   else if (use === "adapter" && ownership === "company") parts.push("Computers signed in on it with their own accounts, and only the company's computers are in the domain.");
@@ -190,6 +190,10 @@ function Why({ whose }: { whose: Answer }) {
   } else if (computer) parts.push(<>The computer {short(computer)} signed in with its own account, and other people's computers are in the domain, too.</>);
   else if (ownership === "personal") parts.push(`Everybody who signed in on ${days === 1 ? "the last day" : `the last ${days} days`} with a sign-in came through a policy that's only for personal devices.`);
   if (notStored && !ownershipByHand) parts.push(<>Some sign-ins, the last one {dayOf(notStored)}, weren't stored, so it can't be said for sure that it's personal.</>);
+  if (gapUntil && !ownershipByHand && days < 5) {
+    const more = 5 - days;
+    parts.push(<>The log of a sign-in server had a gap that ended {dayOf(gapUntil)}. It takes at least {more} more {more === 1 ? "day" : "days"} with a sign-in through a personal policy to call this device personal.</>);
+  }
   const sure = HowSure({ whose });
   if (sure) parts.push(sure);
   // Once there are enough new days, it makes no difference any more.

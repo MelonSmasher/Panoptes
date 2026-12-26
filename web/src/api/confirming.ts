@@ -67,8 +67,8 @@ const calls: Record<string, [why: string, act: string, then: string]> = {
   RevokeEye: [looking, "Revoke the eye", "the eye is revoked"],
   MergeDevices: [settling, "Make them one device", "they're one device"],
   AllowVncPictures: ["A picture shows what's on the screen at that moment, which can be a password, and it's taken again each day", "Allow pictures", "pictures of this screen are allowed"],
-  AllowCameraPictures: ["A picture can show a room with people in it, and it's taken again each day", "Allow pictures", "pictures of this camera are allowed"],
-  UpdatePictureSettings: ["Pictures of all cameras can show rooms with people in them, and they're taken again each day", "Allow pictures", "pictures of cameras are allowed"],
+  AllowCameraPictures: ["Panoptes takes one picture a day until somebody stops it", "Allow pictures", "pictures of this camera are allowed"],
+  UpdatePictureSettings: ["Panoptes takes one picture a day of each camera until somebody stops it", "Allow pictures", "pictures of cameras are allowed"],
   UndoDecision: [settling, "Undo it", "it's undone"],
 };
 
