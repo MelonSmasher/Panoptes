@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -37,7 +38,8 @@ type ByName struct {
 	// Version is empty if the service doesn't say it. Then the CVEs are those of the last 90 days. Otherwise
 	// they're those whose versions can't be read.
 	Version string
-	Ports   []int
+	// Ports is empty if it's what the device runs itself.
+	Ports []int
 	// Total is how many CVEs there are, and Exploited how many of them attackers use. CVEs has the worst.
 	Total, Exploited int
 	CVEs             []NamedCVE
@@ -49,7 +51,7 @@ type NamedCVE struct {
 	CVSSVersion, CVSSVector   *string
 	CVSS, EPSS                *float32
 	Published                 time.Time
-	// OpenPorts are those of the software's ports where nobody has suppressed it.
+	// OpenPorts are those of the software's ports where nobody has suppressed it. What the device runs itself has none.
 	OpenPorts []int
 	// Says is what the vendor writes about the versions, or empty.
 	Says string
@@ -65,18 +67,100 @@ type Exploited struct {
 	Ransomware   bool
 }
 
+// named returns the CVEs that attackers use and that name software of the device, while nobody can tell whether its
+// version has them. It leaves out those that people have been told of, those that somebody has suppressed, and those in
+// about, which the device has for sure. Software counts if it says its version and is really there: not if a proxy
+// passes it on, because then it may run on another machine. What the device was last known to run counts while nobody
+// can see what it runs now, as for matches. And so does what the device runs itself, such as EXOS.
+func (v *visit) named(ctx context.Context, about map[string]*known) ([]*known, error) {
+	at := map[cpe.Product]map[int]software{} // by the number of the service
+	var vendors, products []string
+	for i, s := range v.services {
+		if s.warm { // the same port is in there already, with what runs there now
+			continue
+		}
+		for _, name := range s.cpes {
+			said, err := cpe.Parse(name)
+			if err != nil || said.Part != "a" && s.clue == "" || slices.Contains(s.passedOn, name) {
+				continue
+			}
+			n := said.Normalize()
+			if !n.HasVersion() {
+				continue
+			}
+			if at[n.Key()] == nil {
+				at[n.Key()] = map[int]software{}
+				vendors, products = append(vendors, n.Vendor), append(products, n.Product)
+			}
+			called, version := ownName(said, len(s.cpes) == 1, s.product, s.version)
+			at[n.Key()][i] = software{called, version}
+		}
+	}
+	if len(at) == 0 {
+		return nil, nil
+	}
+	rows, _ := v.Query(ctx, `
+		SELECT n.vendor, n.product, n.cve_id, n.says, c.severity, c.cvss, e.score
+		FROM unnest($3::text[], $4::text[]) AS p (vendor, product) JOIN vuln_cve_named n USING (vendor, product) JOIN vuln_kev k USING (cve_id)
+		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id)
+		WHERE NOT EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $2 AND d.cve_id = n.cve_id AND d.told_kev)`,
+		v.org, v.id, vendors, products)
+	type one struct {
+		product cpe.Product
+		known
+	}
+	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (o one, err error) {
+		return o, row.Scan(&o.product.Vendor, &o.product.Name, &o.id, &o.says, &o.severity, &o.cvss, &o.epss)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("looking for what attackers use by name: %w", err)
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+	hidden, err := suppressedOn(ctx, v.Tx, v.org, v.id, v.now)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*known{}
+	for _, o := range found {
+		if about[o.id] != nil {
+			continue
+		}
+		for _, i := range slices.Sorted(maps.Keys(at[o.product])) {
+			s := v.services[i]
+			if hidden[onPort{o.id, 0}] || hidden[onPort{o.id, s.port}] {
+				continue
+			}
+			k := byID[o.id]
+			if k == nil {
+				k = &known{id: o.id, severity: o.severity, cvss: o.cvss, epss: o.epss, says: o.says, kev: true, fresh: true, news: v.news[o.id], called: map[int]software{}}
+				byID[o.id] = k
+			}
+			k.fresh, k.news = k.fresh && s.fresh, k.news || v.news[s.String()]
+			if len(k.places) < maxPlaces && !slices.Contains(k.places, i) {
+				k.places, k.called[i] = append(k.places, i), at[o.product][i]
+			}
+		}
+	}
+	return slices.SortedFunc(maps.Values(byID), worst), nil
+}
+
 // NamedFor returns what there is by name for the software of a device, the worst first. Nothing about it is kept:
 // these are no matches, so they're in no count, no search and no trend. What a proxy passes on is left out, because it
-// may run on another machine, and people would look on the wrong one.
+// may run on another machine, and people would look on the wrong one. While nobody can see what the device runs now, it's
+// what it was last known to run.
 func NamedFor(ctx context.Context, q db.Querier, org, device string, now time.Time) ([]ByName, error) {
 	type key struct {
 		product cpe.Product // under the name that Panoptes has for it
 		version string
 	}
 	software := map[key]*ByName{}
-	rows, _ := q.Query(ctx, `SELECT s.product, s.version, s.port, s.cpes, CASE WHEN s.protocol = 'http' THEN s.service END FROM (`+ServicesOf+`) o
-		JOIN active_services s ON s.org_id = $1 AND (s.address_space_id, s.ip, s.transport, s.port) = (o.address_space_id, o.ip, o.transport, o.port)
-		WHERE s.cpes <> '{}' ORDER BY s.port, s.ip`, org, device)
+	rows, _ := q.Query(ctx, `SELECT product, version, port, cpes, whole FROM (
+		SELECT s.product, s.version, s.port, s.ip, s.cpes, CASE WHEN s.protocol = 'http' THEN s.service END AS whole FROM (`+ServicesOf+`) o
+			JOIN active_services s ON s.org_id = $1 AND (s.address_space_id, s.ip, s.transport, s.port) = (o.address_space_id, o.ip, o.transport, o.port)
+		UNION ALL SELECT l.product, l.version, l.port, l.ip, l.cpes, l.signs FROM device_last_services_now l WHERE l.org_id = $1 AND l.device_id = $2 AND l.in_use
+		) x WHERE cpes <> '{}' ORDER BY port, ip`, org, device)
 	var product, version string
 	var port int
 	var cpes []string
@@ -89,18 +173,8 @@ func NamedFor(ctx context.Context, q db.Querier, org, device string, now time.Ti
 				continue
 			}
 			n := said.Normalize()
-			k, called := key{product: n.Key()}, strings.ReplaceAll(n.Product, "_", " ")
-			if n.HasVersion() {
-				k.version = said.Version
-			}
-			// A service is called after the application, and that comes with a web server: nginx in front of Jenkins has
-			// the names of both, and says "Jenkins 2.440". So its own words only count if it's just one thing.
-			if len(cpes) == 1 {
-				called = cmp.Or(product, called)
-				if n.HasVersion() {
-					k.version = cmp.Or(version, said.Version)
-				}
-			}
+			called, its := ownName(said, len(cpes) == 1, product, version)
+			k := key{product: n.Key(), version: its}
 			one := software[k]
 			if one == nil {
 				one = &ByName{Product: called, Version: k.version}
@@ -113,6 +187,15 @@ func NamedFor(ctx context.Context, q db.Querier, org, device string, now time.Ti
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("vulns: reading a device's software: %w", err)
+	}
+	system, err := systemOf(ctx, q, org, device)
+	if err != nil {
+		return nil, fmt.Errorf("vulns: %w", err)
+	}
+	if system != nil {
+		if said, err := cpe.Parse(system.cpes[0]); err == nil {
+			software[key{said.Normalize().Key(), system.version}] = &ByName{Product: system.product, Version: system.version}
+		}
 	}
 	if len(software) == 0 {
 		return nil, nil
@@ -144,7 +227,7 @@ func NamedFor(ctx context.Context, q db.Querier, org, device string, now time.Ti
 		FROM about a JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
 		WHERE c.published_at > $4 OR a.unread AND (c.published_at > $5 OR k.cve_id IS NOT NULL)`,
 		vendors, products, calls, now.Add(-newFor), now.Add(-namedFor), maxText, silent)
-	_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		var called string
 		var f found
 		var name, action *string
@@ -178,7 +261,7 @@ func NamedFor(ctx context.Context, q db.Querier, org, device string, now time.Ti
 					f.OpenPorts = append(f.OpenPorts, port)
 				}
 			}
-			if len(f.OpenPorts) == 0 {
+			if len(f.OpenPorts) == 0 && (len(one.Ports) > 0 || hidden[onPort{f.ID, 0}]) {
 				continue
 			}
 			one.CVEs = append(one.CVEs, f.NamedCVE)
@@ -199,8 +282,26 @@ func NamedFor(ctx context.Context, q db.Querier, org, device string, now time.Ti
 	return out, nil
 }
 
+// ownName returns what to call a piece of software that a service has, and its version, or "" if it doesn't say one. A
+// service is called after the application, and that comes with a web server: nginx in front of Jenkins has the names of
+// both, and says "Jenkins 2.440". So its own words only count if it's just one thing.
+func ownName(said cpe.Name, alone bool, product, version string) (called, its string) {
+	n := said.Normalize()
+	called = strings.ReplaceAll(n.Product, "_", " ")
+	if n.HasVersion() {
+		its = said.Version
+	}
+	if alone {
+		called = cmp.Or(product, called)
+		if its != "" {
+			its = cmp.Or(version, its)
+		}
+	}
+	return called, its
+}
+
 // passedOnAt returns those of a service's CPE names that a proxy on its port surely passes on. whole is all that was
-// found there.
+// found there, or proxies.Signs of it.
 func passedOnAt(whole []byte, cpes []string) []string {
 	x := &enrichv1.Service{}
 	if len(whole) == 0 || proto.Unmarshal(whole, x) != nil {

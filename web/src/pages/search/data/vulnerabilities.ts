@@ -69,6 +69,7 @@ export interface SoftwareByName {
   product: string;
   /** Not set if the service doesn't say it. Then these are the ones of the last 90 days, and otherwise those that can't be compared. */
   version?: string;
+  /** None if it's what the device runs itself. */
   ports: number[];
   /** How many there are, and how many of them are known to be exploited. */
   total: number;

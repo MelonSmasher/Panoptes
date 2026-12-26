@@ -62,6 +62,8 @@ const (
 	NewVuln   Trigger = "new_vuln"
 	KEVMatch  Trigger = "kev_match"
 	EPSSAlarm Trigger = "epss_alarm"
+	// KEVNamed is for software that attackers know a way into, while it isn't clear whether this version of it is affected.
+	KEVNamed Trigger = "kev_named"
 )
 
 // Triggers lists them, in the order to show them.
@@ -70,7 +72,7 @@ func Triggers() []Trigger {
 		NewDevice, DeviceGone, IPChanged, IPConflict, MACConflict, HostnameChanged, RogueDHCP, NewGateway, Guessing, DHCPFull, EyeOffline, NetworkGear,
 		MACMoved, VLANChanged, NewOnPort, SwitchOnPort,
 		NewService, ServiceGone, Uncommon, OpenDatabase, CertChanged, CertExpiring, HostkeyChanged, PageChanged, EveryPort,
-		KEVMatch, NewVuln, EPSSAlarm,
+		KEVMatch, KEVNamed, NewVuln, EPSSAlarm,
 	}
 }
 
@@ -143,6 +145,8 @@ func (t Trigger) Name() string {
 		return "New vulnerability"
 	case KEVMatch:
 		return "Exploited vulnerability"
+	case KEVNamed:
+		return "Exploited vulnerability, not confirmed"
 	case EPSSAlarm:
 		return "Vulnerability likely to be exploited"
 	}

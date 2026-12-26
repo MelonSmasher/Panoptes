@@ -96,6 +96,8 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.NewVuln
 	case *eventsv1.Event_VulnKev:
 		return alert.KEVMatch
+	case *eventsv1.Event_VulnNamed:
+		return alert.KEVNamed
 	case *eventsv1.Event_VulnEpss:
 		return alert.EPSSAlarm
 	case *eventsv1.Event_RuleMatched:

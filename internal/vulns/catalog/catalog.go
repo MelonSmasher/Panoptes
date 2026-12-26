@@ -775,6 +775,17 @@ func (c *Catalog) applyIncoming(ctx context.Context, tx pgx.Tx, everything, firs
 		return nil, err
 	}
 
+	// Those that attackers use, and that name software of a device since now.
+	named, err := devicesOf(ctx, tx, `
+		WITH changed AS (
+			SELECT i.cve_id, n.vendor, n.product FROM vuln_kev k JOIN vuln_nvd_incoming i USING (cve_id), jsonb_to_recordset(i.named) AS n (vendor text, product text)
+			WHERE NOT EXISTS (SELECT 1 FROM vuln_cve_named o WHERE (o.vendor, o.product, o.cve_id) = (n.vendor, n.product, i.cve_id))
+		)
+		SELECT d.org_id, d.device_id, array_agg(DISTINCT changed.cve_id) FROM changed JOIN vuln_device_products d USING (vendor, product) GROUP BY 1, 2`)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, sql := range []string{
 		`DELETE FROM vuln_cve_products p USING vuln_nvd_incoming i, vuln_cves c
 			WHERE p.cve_id = i.cve_id AND c.cve_id = i.cve_id AND c.match_hash <> i.match_hash`,
@@ -782,7 +793,8 @@ func (c *Catalog) applyIncoming(ctx context.Context, tx pgx.Tx, everything, firs
 			ON CONFLICT (cve_id) DO UPDATE SET ` + cveUpdates,
 		`INSERT INTO vuln_cve_products (vendor, product, cve_id)
 			SELECT p.vendor, p.product, i.cve_id FROM vuln_nvd_incoming i, unnest(i.vendors, i.products) AS p (vendor, product) ON CONFLICT DO NOTHING`,
-		// These only say what somebody can't tell yet. No device is compared or indexed again for that: its page asks.
+		// These only say what somebody can't tell yet. No device is compared for that: its page asks. Only if attackers use
+		// one, it's looked at.
 		`DELETE FROM vuln_cve_named n USING vuln_nvd_incoming i WHERE n.cve_id = i.cve_id`,
 		`INSERT INTO vuln_cve_named (vendor, product, cve_id, says)
 			SELECT n.vendor, n.product, i.cve_id, coalesce(n.says, '') FROM vuln_nvd_incoming i, jsonb_to_recordset(i.named) AS n (vendor text, product text, says text)`,
@@ -810,7 +822,7 @@ func (c *Catalog) applyIncoming(ctx context.Context, tx pgx.Tx, everything, firs
 	for _, list := range []struct {
 		devices          []device
 		rematch, reindex bool
-	}{{rematch, true, false}, {shown, false, true}} {
+	}{{rematch, true, false}, {shown, false, true}, {named, false, true}} {
 		for _, d := range list.devices {
 			about[[2]string{d.org, d.id}] = true
 		}
@@ -1012,12 +1024,11 @@ func (c *Catalog) enqueueChanged(ctx context.Context, tx pgx.Tx, cves []string, 
 	if len(cves) == 0 {
 		return nil
 	}
-	if err := tx.QueryRow(ctx, `
-		SELECT count(DISTINCT cve_id) FROM (
-			SELECT cve_id FROM vuln_matches WHERE cve_id = ANY ($1)
-			UNION ALL
-			SELECT cve_id FROM vuln_device_matches WHERE cve_id = ANY ($1)
-		) u`, cves).Scan(&out.Changed); err != nil {
+	// Who has software that a CVE only names hears of it once attackers use that.
+	const byName = `FROM vuln_cve_named n JOIN vuln_device_products d USING (vendor, product) WHERE n.cve_id = ANY ($1)`
+	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT cve_id) FROM (SELECT cve_id FROM vuln_matches WHERE cve_id = ANY ($1)
+		UNION ALL SELECT cve_id FROM vuln_device_matches WHERE cve_id = ANY ($1)
+		UNION ALL SELECT n.cve_id `+byName+` AND $2) x`, cves, rematch).Scan(&out.Changed); err != nil {
 		return err
 	}
 	out.Bulk = bulk || out.Changed > c.cfg.Bulk
@@ -1025,7 +1036,23 @@ func (c *Catalog) enqueueChanged(ctx context.Context, tx pgx.Tx, cves []string, 
 	if err != nil {
 		return err
 	}
-	out.Devices = len(devices)
+	about := map[[2]string]bool{}
+	for _, d := range devices {
+		about[[2]string{d.org, d.id}] = true
+	}
+	if rematch {
+		named, err := devicesOf(ctx, tx, `SELECT d.org_id, d.device_id, array_agg(DISTINCT n.cve_id) `+byName+` GROUP BY 1, 2`, cves)
+		if err != nil {
+			return err
+		}
+		for _, d := range named {
+			about[[2]string{d.org, d.id}] = true
+		}
+		if err := enqueue(ctx, tx, named, false, true, out.Bulk); err != nil {
+			return err
+		}
+	}
+	out.Devices = len(about)
 	return enqueue(ctx, tx, devices, rematch, true, out.Bulk)
 }
 

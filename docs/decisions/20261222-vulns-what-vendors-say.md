@@ -68,8 +68,13 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   service is called "Jenkins 2.440". What a proxy surely passes on is left out, because people would look on the wrong machine.
 - **A device's page asks for it when its list is opened,** in a call of its own. Nothing is written for the device, so new data costs nothing, however many
   devices there are. The page also has what's new for software that doesn't say its version.
-- **It's no match.** It's in no count, no search, no trend and no export, and it causes no alerts. All of those mean that a
+- **It's no match.** It's in no count, no search, no trend and no export. All of those mean that a
   version fits. Otherwise, everything with an Apache httpd that hides its version would turn up in them from one day to the next.
+- **It causes no alerts, unless attackers use it.** If CISA's catalog has one that names software of a device, that's an
+  alert of its own, `kev_named`, once for each device. The software has to say its version, and not be passed on by a proxy.
+  Whoever is told of that isn't told again when the versions come and this one is among them: it counts as told in
+  `vuln_device_cves`. Whoever heard of exploited vulnerabilities before hears of these too, until they choose otherwise.
+  What was there on the day of the upgrade goes into a digest: `match.Rules` went up for that.
 - **It doesn't stay forever:** 180 days for what can't be read, because the NVD had looked into all of it after five months, and
   90 days for software without a version, because the page isn't a list of everything that it ever had. What attackers use
   stays, if nobody can read its versions.

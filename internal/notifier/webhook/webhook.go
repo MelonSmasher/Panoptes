@@ -246,7 +246,7 @@ type Event struct {
 	//	ssh_hostkey_changed  old_fingerprint, new_fingerprint
 	//	page_changed         old_title, old_app, old_login, new_title, new_app, new_login
 	//
-	// new_vuln, kev_match and epss_alarm have total, and vulnerabilities: a list of the worst
+	// new_vuln, kev_match, kev_named and epss_alarm have total, and vulnerabilities: a list of the worst
 	// ones, with id, severity, cvss, epss, kev and services. Those have address_space, ip, port,
 	// transport, product and version.
 	//

@@ -81,8 +81,8 @@ function Read-DhcpLeaseList {
 }
 
 # How full the networks are. It runs beside the script, so that a server that takes too long with it still sends its leases.
-# One network without a failover partner makes the whole call with -Failover fail, so first ask without it. Only then ask for the
-# totals of both partners, and if that fails too, for one network at a time.
+# First come the plain numbers of all networks. Then those that have a failover partner get the totals of the pair: all in one call,
+# or one at a time if that fails. The call with -Failover would fail for all of them if just one had no partner, so it only names those.
 $readScopeUse = {
     $ErrorActionPreference = 'Stop'
     function ConvertTo-ScopeUse($statistics, $failover, $counted) {

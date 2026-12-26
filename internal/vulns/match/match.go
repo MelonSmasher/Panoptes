@@ -271,7 +271,10 @@ func parse(s Service) []name {
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
-const Rules = 14
+//
+// It also goes up when people begin to hear of something that can have been there all along, as with names that
+// attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
+const Rules = 15
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.

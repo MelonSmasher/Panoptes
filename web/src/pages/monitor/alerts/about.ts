@@ -23,6 +23,7 @@ export const about: Record<string, { when: string; event: string }> = {
   switch_on_port: { when: "Another switch, or something else with many devices, is on a port now", event: "switch.on_port" },
   new_vuln: { when: "The version of a device's software turned out to have a known vulnerability", event: "vuln.new" },
   kev_match: { when: "A device is likely affected by a vulnerability that's exploited elsewhere", event: "vuln.kev" },
+  kev_named: { when: "Attackers use a vulnerability in software that a device has, but its version isn't confirmed", event: "vuln.named" },
   epss_alarm: { when: "A device is likely affected by a vulnerability that attackers are expected to use soon", event: "vuln.epss" },
   password_guessing: { when: "Many names were tried on one device within an hour, or one person's name on many devices", event: "signin.guessing" },
   eye_offline: { when: "Something is wrong with Panoptes itself or with what reaches it, such as an eye that went offline or a disk that's filling up", event: "eye.offline" },

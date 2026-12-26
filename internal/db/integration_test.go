@@ -1271,6 +1271,61 @@ func TestIntegrationUpgradeBackfillsContestHeldAt(t *testing.T) {
 	}
 }
 
+// Whoever hears of exploited vulnerabilities also hears of those that nobody can confirm, over the same channels and for the
+// same sites.
+func TestIntegrationUpgradeExploitedByName(t *testing.T) {
+	t.Parallel()
+	d := dbtest.Empty(t)
+	owner := d.Owner(t)
+	sqlDB := stdlib.OpenDB(*owner.Config().ConnConfig)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The trains give it another number, so it goes by its name.
+	before := int64(0)
+	for _, s := range provider.ListSources() {
+		if strings.HasSuffix(s.Path, "_vulns_exploited_by_name.sql") {
+			break
+		}
+		before = s.Version
+	}
+	if _, err := provider.UpTo(t.Context(), before); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`,
+		`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`,
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`,
+		`INSERT INTO notification_channels (org_id, channel_id, name, kind, config) VALUES ('acme', 'all', 'All', 'webhook', '{}'), ('acme', 'hq', 'HQ', 'webhook', '{}'), ('acme', 'other', 'Other', 'webhook', '{}')`,
+		`INSERT INTO notification_subscriptions (org_id, trigger, channel_id, all_sites, randomized) VALUES
+			('acme', 'kev_match', 'all', true, 'ignore'), ('acme', 'kev_match', 'hq', false, 'digest'), ('acme', 'new_vuln', 'other', true, 'digest')`,
+		`INSERT INTO notification_subscription_sites (org_id, trigger, channel_id, site_id) VALUES ('acme', 'kev_match', 'hq', 'hq')`,
+	} {
+		if _, err := owner.Exec(t.Context(), sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	check := func(want ...string) {
+		t.Helper()
+		rows, _ := owner.Query(t.Context(), `SELECT concat_ws(' ', channel_id, all_sites, randomized, (SELECT string_agg(site_id, ',') FROM notification_subscription_sites x
+			WHERE (x.org_id, x.trigger, x.channel_id) = (s.org_id, s.trigger, s.channel_id))) FROM notification_subscriptions s WHERE trigger = 'kev_named' ORDER BY 1`)
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("subscribed to it are %q, %v; want %q", got, err, want)
+		}
+	}
+	if _, err := provider.UpByOne(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check("all t ignore", "hq f digest hq")
+	if _, err := provider.Down(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
 func TestIntegrationUpgradeSupportChoice(t *testing.T) {
 	t.Parallel()
 	d := dbtest.Empty(t)

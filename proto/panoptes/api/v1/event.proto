@@ -131,7 +131,7 @@ message Event {
     RuleMatched rule_matched = 24;
     // For rule.failing and rule.works_again.
     RuleTrouble rule_trouble = 101;
-    // For vuln.new, vuln.kev and vuln.epss.
+    // For vuln.new, vuln.kev, vuln.named and vuln.epss.
     Vulnerabilities vulnerabilities = 25;
     // For eye.offline, eye.online, eye.unapproved and eye.copied.
     Eyes eyes = 30;

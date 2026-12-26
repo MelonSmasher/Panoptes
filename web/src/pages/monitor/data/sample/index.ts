@@ -39,6 +39,7 @@ const types = [
   "service.hostkey_changed",
   "vuln.new",
   "vuln.kev",
+  "vuln.named",
   "vuln.epss",
   "rule.matched",
   "rule.failing",
@@ -194,6 +195,8 @@ function sampleAlerts(now: number, empty: boolean): Notifications & { deliveries
     { id: "ssh_hostkey_changed", name: "SSH host key changed", perDevice: false, to: to.ssh_hostkey_changed ?? [] },
     { id: "open_database", name: "Open database", perDevice: false, to: to.open_database ?? [] },
     { id: "uncommon", name: "Uncommon port", perDevice: false, to: [] },
+    { id: "kev_match", name: "Exploited vulnerability", perDevice: false, to: [] },
+    { id: "kev_named", name: "Exploited vulnerability, not confirmed", perDevice: false, to: [] },
   ];
   if (empty) return { channels: [], triggers: triggers({}), deliveries: [] };
   const channels: Channel[] = [

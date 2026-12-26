@@ -31,6 +31,7 @@ const names: Record<string, string> = {
   "service.uncommon": "Uncommon ports",
   "vuln.new": "Known vulnerabilities",
   "vuln.kev": "Vulnerabilities that are exploited elsewhere",
+  "vuln.named": "Exploited vulnerabilities, not confirmed",
   "vuln.epss": "Vulnerabilities that are expected to be exploited soon",
   "rule.matched": "Matches of alert rules",
   "rule.failing": "Alert rules that stopped working",

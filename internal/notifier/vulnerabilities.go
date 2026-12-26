@@ -31,6 +31,8 @@ func vulnerabilitiesOf(ev *eventsv1.Event) vulnerabilityList {
 		return d.VulnKev
 	case *eventsv1.Event_VulnEpss:
 		return d.VulnEpss
+	case *eventsv1.Event_VulnNamed:
+		return d.VulnNamed
 	}
 	return nil
 }
@@ -53,7 +55,15 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 	total := max(int(v.GetTotal()), len(list))
 	many := total != 1
 	var title string
+	note := "this goes by the version that the software gives; nobody has tested it"
 	switch ev.GetDetail().(type) {
+	case *eventsv1.Event_VulnNamed:
+		title = "Exploited vulnerability, not confirmed"
+		note = "it's in software that's on this device, but it isn't clear whether the version here has it"
+		if many {
+			title = fmt.Sprintf("%d exploited vulnerabilities, not confirmed,", total)
+			note = "they're in software that's on this device, but it isn't clear whether the version here has them"
+		}
 	case *eventsv1.Event_VulnKev:
 		title = "Exploited vulnerability"
 		if many {
@@ -154,12 +164,16 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 				}
 			}
 		}
+		if s := x.GetVendorSays(); s != "" {
+			about = join(about, "; about the versions, the vendor writes: ", alert.From(s))
+			details[len(details)-1]["vendor_says"] = s
+		}
 		fact(x.GetCveId(), about)
 	}
 	if rest := total - len(details); rest > 0 {
 		fact("And", fmt.Sprintf("%d more", rest))
 	}
-	fact("Note", "this goes by the version that the software gives; nobody has tested it")
+	fact("Note", note)
 	what.Details["total"], what.Details["vulnerabilities"] = total, details
 	return nil
 }

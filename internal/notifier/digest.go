@@ -162,7 +162,7 @@ func summarize(ctx context.Context, tx pgx.Tx, p pile) (*alert.Summary, error) {
 	rows, err = tx.Query(ctx, `
 		SELECT content FROM alert_digest_items
 		WHERE org_id = $1 AND channel_id = $2 AND reason = $3 AND alert_id IS NULL
-		ORDER BY trigger NOT IN ('ip_conflict', 'rogue_dhcp', 'ssh_hostkey_changed', 'open_database', 'kev_match'), occurred_at, event_id LIMIT $4`, p.OrgID, p.ChannelID, p.Reason, maxListed)
+		ORDER BY trigger NOT IN ('ip_conflict', 'rogue_dhcp', 'ssh_hostkey_changed', 'open_database', 'kev_match', 'kev_named'), occurred_at, event_id LIMIT $4`, p.OrgID, p.ChannelID, p.Reason, maxListed)
 	if err != nil {
 		return nil, err
 	}

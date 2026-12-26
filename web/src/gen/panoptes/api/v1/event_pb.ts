@@ -377,7 +377,7 @@ export type Event = Message<"panoptes.api.v1.Event"> & {
     case: "ruleTrouble";
   } | {
     /**
-     * For vuln.new, vuln.kev and vuln.epss.
+     * For vuln.new, vuln.kev, vuln.named and vuln.epss.
      *
      * @generated from field: panoptes.api.v1.Event.Vulnerabilities vulnerabilities = 25;
      */

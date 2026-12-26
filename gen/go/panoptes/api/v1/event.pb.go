@@ -1057,7 +1057,7 @@ type Event_RuleTrouble_ struct {
 }
 
 type Event_Vulnerabilities_ struct {
-	// For vuln.new, vuln.kev and vuln.epss.
+	// For vuln.new, vuln.kev, vuln.named and vuln.epss.
 	Vulnerabilities *Event_Vulnerabilities `protobuf:"bytes,25,opt,name=vulnerabilities,proto3,oneof"`
 }
 

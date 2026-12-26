@@ -601,24 +601,34 @@ func (v *visit) load(ctx context.Context) error {
 	return v.loadSystem(ctx)
 }
 
-// loadSystem reads what the device runs itself, if it has said so in one voice and its versions can be compared. If somebody
-// says that it's another system, that counts, and nobody knows the version of that one.
+// loadSystem adds what the device runs itself to its services.
 func (v *visit) loadSystem(ctx context.Context) error {
+	s, err := systemOf(ctx, v.Tx, string(v.org), string(v.id))
+	if s != nil {
+		v.services = append(v.services, s)
+	}
+	return err
+}
+
+// systemOf returns what a device runs itself, if it has said so in one voice and its versions can be compared, or nil. If
+// somebody says that it's another system, that counts, and nobody knows the version of that one.
+func systemOf(ctx context.Context, q db.Querier, org, device string) (*service, error) {
 	var system, version, clue string
-	err := v.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT f.value, f.version, f.clue FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
 		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact = 'os' AND NOT f.probably AND f.version <> '' AND n.value = f.value`,
-		v.org, v.id).Scan(&system, &version, &clue)
+		org, device).Scan(&system, &version, &clue)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("reading the system: %w", err)
+		return nil, fmt.Errorf("reading the system: %w", err)
 	}
-	if name, ok := match.Runs(system, version); ok {
-		v.services = append(v.services, &service{product: classify.SystemName(system), version: version, clue: cmp.Or(clue, "device"), cpes: []string{name}, matches: map[string]found{}})
+	name, ok := match.Runs(system, version)
+	if !ok {
+		return nil, nil
 	}
-	return nil
+	return &service{product: classify.SystemName(system), version: version, clue: cmp.Or(clue, "device"), cpes: []string{name}, matches: map[string]found{}}, nil
 }
 
 // matchesOf reads the matches that some of the services have.
@@ -1050,11 +1060,18 @@ type known struct {
 	passedOn bool
 	// resetOnly keeps an earlier EPSS alarm from staying high while there are other doubts about the match.
 	resetOnly bool
+	// says is what the vendor writes about the versions, if nobody can tell whether this one is among them.
+	says string
+	// called has the software at each of the places, if that isn't what the service itself is called.
+	called map[int]software
 
 	// What people were told already, and whether anything about that has to be written.
 	toldNew, toldKEV, high bool
 	change                 bool
 }
+
+// software is a program and its version, as people call them.
+type software struct{ product, version string }
 
 // likely returns the CVEs that the device has for sure, as far as its versions tell, and that nobody has
 // suppressed. There can be hundreds of thousands of matches, so it only keeps what the events need of them. While new
@@ -1142,10 +1159,16 @@ func (v *visit) tell(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	maybe, err := v.named(ctx, about)
+	if err != nil {
+		return err
+	}
 	// Once a score is calm again, it can be news again. That also holds while the match is only possible, or suppressed.
+	// But whoever was told of one that nobody can compare yet isn't told again when it turns out to be true.
 	if _, err := v.Exec(ctx, `
 		UPDATE vuln_device_cves d SET epss_high = false WHERE d.org_id = $1 AND d.device_id = $2 AND d.epss_high
-			AND NOT EXISTS (SELECT 1 FROM vuln_epss e WHERE e.cve_id = d.cve_id AND e.score >= $3::real)`, v.org, v.id, v.engine.cfg.Alarm*calm); err != nil {
+			AND NOT EXISTS (SELECT 1 FROM vuln_epss e WHERE e.cve_id = d.cve_id AND e.score >= $3::real)
+			AND NOT EXISTS (SELECT 1 FROM vuln_cve_named n WHERE n.cve_id = d.cve_id)`, v.org, v.id, v.engine.cfg.Alarm*calm); err != nil {
 		return fmt.Errorf("noting which scores have fallen: %w", err)
 	}
 	rows, _ := v.Query(ctx, `
@@ -1167,28 +1190,24 @@ func (v *visit) tell(ctx context.Context) error {
 	slices.SortFunc(list, worst)
 
 	news := false
-	if slices.ContainsFunc(list, func(k *known) bool { return k.fresh }) {
+	if slices.ContainsFunc(slices.Concat(list, maybe), func(k *known) bool { return k.fresh }) {
 		if news, err = v.arrivalWasNews(ctx); err != nil {
 			return err
 		}
 	}
 	// Those that are told of together.
-	var fresh, exploited, likely [5][]*known
-	for _, k := range list {
-		// What comes from the first look at an address, or from a bulk change, is no news about this one
-		// device. But if the device itself was, then somebody has just connected it, and if attackers know a
-		// way into it, that can't wait.
-		why := loud
-		switch {
-		case k.fresh && news:
-			why = firstScan
-		case k.fresh:
-			why = baseline
-		case v.bulk && !k.news:
-			why = newData
-		case v.renewed && !k.news:
-			why = newRules
+	var fresh, exploited, likely, unclear [5][]*known
+	for _, k := range maybe {
+		why := v.why(k, news)
+		if why == firstScan {
+			why = loud
 		}
+		// Once it's clear that the version has it, that's no news any more, whatever its score is by then. If the score
+		// is low, the next look takes the last one back without a word.
+		unclear[why], k.toldNew, k.toldKEV, k.high, k.change = append(unclear[why], k), true, true, true, true
+	}
+	for _, k := range list {
+		why := v.why(k, news)
 		firstDirect := !k.toldNew && !k.passedOn
 		if firstDirect {
 			fresh[why], k.toldNew, k.change = append(fresh[why], k), true, true
@@ -1223,8 +1242,31 @@ func (v *visit) tell(ctx context.Context) error {
 				}}
 			})
 		}
+		if list := unclear[why]; len(list) > 0 {
+			v.event(reason(why), func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_VulnNamed{VulnNamed: &eventsv1.VulnNamed{Vulnerabilities: v.describe(list), Total: uint32(len(list))}} //nolint:gosec // few
+			})
+		}
 	}
-	return v.remember(ctx, list)
+	return v.remember(ctx, slices.Concat(list, maybe))
+}
+
+// why returns why people don't hear of a CVE at once, if they don't. news says that the device itself was news.
+func (v *visit) why(k *known, news bool) reason {
+	// What comes from the first look at an address, or from a bulk change, is no news about this one
+	// device. But if the device itself was, then somebody has just connected it, and if attackers know a
+	// way into it, that can't wait.
+	switch {
+	case k.fresh && news:
+		return firstScan
+	case k.fresh:
+		return baseline
+	case v.bulk && !k.news:
+		return newData
+	case v.renewed && !k.news:
+		return newRules
+	}
+	return loud
 }
 
 // reason is why people don't hear of something at once.
@@ -1292,12 +1334,16 @@ func (v *visit) event(why reason, detail func(*eventsv1.Event)) {
 func (v *visit) describe(list []*known) []*eventsv1.Vulnerability {
 	var out []*eventsv1.Vulnerability
 	for _, k := range list[:min(len(list), maxNamed)] {
-		one := &eventsv1.Vulnerability{CveId: k.id, Severity: k.severity, Cvss: k.cvss, Epss: k.epss, Kev: k.kev, Unrepaired: k.unrepaired, PassedOn: k.passedOn}
+		one := &eventsv1.Vulnerability{CveId: k.id, Severity: k.severity, Cvss: k.cvss, Epss: k.epss, Kev: k.kev, Unrepaired: k.unrepaired, PassedOn: k.passedOn, VendorSays: k.says}
 		for _, i := range k.places {
 			s := v.services[i]
 			if s.clue != "" {
 				one.Software = s.product + " " + s.version
 				continue
+			}
+			called, ok := k.called[i]
+			if !ok {
+				called = software{s.product, s.version}
 			}
 			ip, _ := netip.ParseAddr(s.ip) // Postgres only has valid ones
 			transport := eventsv1.Transport_TRANSPORT_TCP
@@ -1305,7 +1351,7 @@ func (v *visit) describe(list []*known) []*eventsv1.Vulnerability {
 				transport = eventsv1.Transport_TRANSPORT_UDP
 			}
 			one.Services = append(one.Services, &eventsv1.VulnerableService{
-				AddressSpaceId: s.space, Ip: ip.AsSlice(), Transport: transport, Port: uint32(s.port), Product: s.product, Version: s.version, //nolint:gosec // a port
+				AddressSpaceId: s.space, Ip: ip.AsSlice(), Transport: transport, Port: uint32(s.port), Product: called.product, Version: called.version, //nolint:gosec // a port
 			})
 		}
 		out = append(out, one)

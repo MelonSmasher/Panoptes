@@ -109,6 +109,20 @@ func TestIntegrationWhatAlertsAboutVulnerabilitiesSay(t *testing.T) {
 				`{"address_space":{"id":"lan","name":"LAN"},"ip":"192.0.2.7","port":443,"product":"Apache httpd","transport":"tcp","version":"2.4.49"}],"severity":"high","unrepaired":false}]}`,
 		},
 		{
+			"one that nobody can tell", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_VulnNamed{VulnNamed: &eventsv1.VulnNamed{Total: 1, Vulnerabilities: []*eventsv1.Vulnerability{
+					{CveId: "CVE-2026-0005", Severity: "high", Kev: true, VendorSays: "before build 7, see evil.example.com @room", Services: []*eventsv1.VulnerableService{service("192.0.2.7", 443, "nginx", "1.24.0")}},
+				}}}
+			}),
+			[]string{
+				"Exploited vulnerability, not confirmed: CVE-2026-0005 on Front Desk Printer", device, "IP address: 192.0.2.7",
+				"CVE-2026-0005: high, known to be exploited, on 192.0.2.7:443/tcp with nginx 1.24.0; about the versions, the vendor writes: before build 7, see evil[.]example[.]com [@]room",
+				"Note: it's in software that's on this device, but it isn't clear whether the version here has it", site,
+			},
+			`{"total":1,"vulnerabilities":[{"cvss":null,"epss":null,"id":"CVE-2026-0005","kev":true,"services":[` +
+				`{"address_space":{"id":"lan","name":"LAN"},"ip":"192.0.2.7","port":443,"product":"nginx","transport":"tcp","version":"1.24.0"}],"severity":"high","unrepaired":false,"vendor_says":"before build 7, see evil.example.com @room"}]}`,
+		},
+		{
 			"one of what the device runs itself", w.event("printer", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_VulnNew{VulnNew: &eventsv1.VulnNew{Total: 1, Vulnerabilities: []*eventsv1.Vulnerability{
 					{CveId: "CVE-2026-0004", Severity: "high", Software: "ExtremeXOS 30.7.1.1"},

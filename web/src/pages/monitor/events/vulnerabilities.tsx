@@ -12,8 +12,8 @@ export function vulnerabilities(type: string, { worst, total }: Extract<EventDet
   const several = total > 1;
   return (
     <>
-      {worst.some((v) => v.passedOn) ? "Software here or behind this proxy may have " : "Is likely affected by "}
-      {type === "vuln.kev" && `${several ? elsewhereMany : elsewhere}: `}
+      {type === "vuln.named" ? "May be affected by " : worst.some((v) => v.passedOn) ? "Software here or behind this proxy may have " : "Is likely affected by "}
+      {(type === "vuln.kev" || type === "vuln.named") && `${several ? elsewhereMany : elsewhere}: `}
       {type === "vuln.epss" && (several ? "vulnerabilities that attackers are expected to use soon: " : "a vulnerability that attackers are expected to use soon: ")}
       {worst.map((one, i) => (
         <span key={one.id}>

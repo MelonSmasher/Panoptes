@@ -125,6 +125,11 @@ func TestIntegrationWhatOnlyARemovedServerSaid(t *testing.T) {
 	l.says(20, "two", macA, "worst", macB, "same")
 	l.names("before", macA+" worst lease", macB+" same lease")
 	version := l.query(t, `SELECT sum(version) AS a FROM devices`)
+	// Both have the first network, and only the second server has the other one.
+	const full = `SELECT network AS a FROM dhcp_scopes_full ORDER BY 1`
+	l.exec(t, `INSERT INTO dhcp_scopes (org_id, server_id, network, first_ip, last_ip, active, paired, in_use, free, reserved, read_at)
+		SELECT 'acme', x.server, x.network::cidr, x.network::cidr, x.network::cidr, true, true, 95, 5, 0, $1 FROM (VALUES ('one', '192.0.2.0/24'), ('two', '192.0.2.0/24'), ('two', '198.51.100.0/24')) x (server, network)`, l.at(20))
+	l.exec(t, `INSERT INTO dhcp_scopes_full (org_id, address_space_id, network, since) VALUES ('acme', 'lan', '192.0.2.0/24', $1), ('acme', 'lan', '198.51.100.0/24', $1)`, l.at(20))
 	l.exec(t, `UPDATE lease_servers SET removed_at = $1 WHERE server_id = 'two'`, l.at(36))
 	if err := l.i.takeLeaseNames(t.Context(), "acme", 1, 1); err != nil {
 		t.Fatal(err)
@@ -135,11 +140,13 @@ func TestIntegrationWhatOnlyARemovedServerSaid(t *testing.T) {
 	}
 	l.passes(37)
 	l.names("the other one's", macA+" right lease", macB+" same lease")
+	l.want(t, "the full network that the other one has too", full, "192.0.2.0/24")
 
 	// Without another server, nothing is left.
 	l.exec(t, `UPDATE lease_servers SET removed_at = $1`, l.at(38))
 	l.passes(39)
 	l.names("after the last one")
+	l.want(t, "full networks after the last one", full)
 	l.want(t, "the history", `SELECT DISTINCT mac AS a, name AS b FROM device_name_history WHERE source = 'lease' ORDER BY 1, 2`, macA+" right", macA+" worst", macB+" same")
 	l.want(t, "what's left of them", `SELECT (SELECT count(*) FROM lease_servers) + (SELECT count(*) FROM lease_names) + (SELECT count(*) FROM dhcp_leases) AS a`, "0")
 }
@@ -416,10 +423,12 @@ func TestIntegrationLeasesAreTidied(t *testing.T) {
 	l.says(15, "one", macA, "second", macB, "pc2")
 	l.arrives(16, "two", macA)
 	l.want(t, "before", namesOfAll, macA+" first", macA+" second", macB+" pc2")
+	l.exec(t, `INSERT INTO dhcp_scope_days (org_id, address_space_id, network, day, in_use, free) SELECT 'acme', 'lan', '192.0.2.0/24', ($1::timestamptz AT TIME ZONE 'UTC')::date - n, n, 0 FROM unnest(ARRAY[0, 400, 401]) n`, l.at(70))
 	if err := l.i.tidy(t.Context(), "acme", l.at(70)); err != nil {
 		t.Fatal(err)
 	}
 	l.want(t, "a name that nobody has any more goes", namesOfAll, macA+" second", macB+" pc2")
+	l.want(t, "how full a network was more than 400 days ago", `SELECT in_use AS a FROM dhcp_scope_days ORDER BY in_use`, "0", "400")
 	l.want(t, "the rest of the list can still come", partsOfAll, macA)
 	if err := l.i.tidy(t.Context(), "acme", l.at(77)); err != nil {
 		t.Fatal(err)

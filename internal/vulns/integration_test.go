@@ -246,6 +246,8 @@ func (w *world) events() []string {
 			named, total = d.VulnKev.GetVulnerabilities(), d.VulnKev.GetTotal()
 		case *eventsv1.Event_VulnEpss:
 			named, total = d.VulnEpss.GetVulnerabilities(), d.VulnEpss.GetTotal()
+		case *eventsv1.Event_VulnNamed:
+			named, total = d.VulnNamed.GetVulnerabilities(), d.VulnNamed.GetTotal()
 		}
 		var ids []string
 		for _, v := range named {

@@ -96,6 +96,7 @@ message Event {
     VulnNew vuln_new = 140;
     VulnKev vuln_kev = 141;
     VulnEpss vuln_epss = 142;
+    VulnNamed vuln_named = 208;
 
     // From the notifier.
     NotificationFailed notification_failed = 116;
@@ -1101,6 +1102,9 @@ message Vulnerability {
   bool passed_on = 8;
   // What the device runs itself, such as "ExtremeXOS 30.7.1.1", if that has it. Otherwise empty.
   string software = 9;
+  // What the vendor, or whoever else gave out the ID, writes about the versions. Only set in VulnNamed, and empty if
+  // that's nothing. It's somebody else's text.
+  string vendor_says = 10;
 }
 
 message VulnerableService {
@@ -1128,6 +1132,13 @@ message VulnNew {
 // A device has vulnerabilities that are known to be exploited (CISA's KEV catalog). Each one is
 // reported once for a device: when it's found, or when it gets into the catalog.
 message VulnKev {
+  repeated Vulnerability vulnerabilities = 1; // as in VulnNew
+  uint32 total = 2;
+}
+
+// Vulnerabilities that are known to be exploited name software that a device has, but nobody can tell whether its version
+// has them. Each one is reported once for a device. Once it's clear that the version has it, nothing more is said.
+message VulnNamed {
   repeated Vulnerability vulnerabilities = 1; // as in VulnNew
   uint32 total = 2;
 }

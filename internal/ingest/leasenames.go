@@ -244,6 +244,11 @@ func (i *Ingest) dropLeaseServers(ctx context.Context, org string, removed []str
 				return fmt.Errorf("ingest: removing DHCP servers: %w", err)
 			}
 		}
+		// Or nobody would hear of it if a network that they had comes back full.
+		if _, err := tx.Exec(ctx, `DELETE FROM dhcp_scopes_full f WHERE org_id = $1 AND NOT EXISTS (SELECT 1 FROM dhcp_networks n
+			WHERE n.org_id = f.org_id AND n.address_space_id = f.address_space_id AND n.network = f.network)`, org); err != nil {
+			return fmt.Errorf("ingest: forgetting the full networks of removed DHCP servers: %w", err)
+		}
 		return nil
 	})
 }

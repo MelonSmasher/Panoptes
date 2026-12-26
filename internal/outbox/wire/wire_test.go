@@ -95,6 +95,7 @@ func TestEventTypes(t *testing.T) {
 		140: "vuln.new",
 		141: "vuln.kev",
 		142: "vuln.epss",
+		208: "vuln.named",
 		211: "dhcp.network_full",
 		212: "dhcp.network_freed",
 	}

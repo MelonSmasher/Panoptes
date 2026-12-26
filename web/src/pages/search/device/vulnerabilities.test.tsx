@@ -355,7 +355,7 @@ test("what nobody can tell yet is folded, and counts nowhere", async () => {
     software({ product: "PostgreSQL", version: undefined, ports: [5432], vulnerabilities: Array.from({ length: 30 }, (_, i) => named(`CVE-2999-${100 + i}`)), total: 130 }),
   ], [cve("CVE-2999-9")]));
   const part = await list(/^Not known yet \(132\)/);
-  expect(part.textContent).toContain("It isn't clear whether the versions on this device have these, so they cause no alerts.");
+  expect(part.textContent).toContain("It isn't clear whether the versions on this device have these, so they only cause an alert if attackers use one.");
   const first = (await entry("nginx 1.24.0")).textContent;
   expect(first).toContain("2 vulnerabilities have been reported in it without clear versions. It's on ports 80 and 443.");
   expect(first).toContain("One of them is known to be exploited elsewhere.");
@@ -386,6 +386,18 @@ test("a single one that nobody can tell is said as one", async () => {
   expect(text).toContain("It's known to be exploited elsewhere.");
   expect(text).toContain("One vulnerability in it became known in the last 90 days.");
   expect(text).toContain("Show it");
+});
+
+test("what nobody can tell about the device's own system has no port", async () => {
+  const user = userEvent.setup();
+  renderSearch(at, maybe([software({ product: "ExtremeXOS", version: "30.7.1.1", ports: [], vulnerabilities: [named("CVE-2999-1", { openPorts: [] })] })]));
+  const own = await entry("ExtremeXOS 30.7.1.1");
+  expect(own.textContent).toContain("One vulnerability has been reported in it without clear versions. It's what the device runs itself.");
+  expect(own.textContent).not.toMatch(/\bports?\b/);
+  await user.click(within(own).getByText("Show it"));
+  await user.click(within(own).getByRole("button", { name: /^Suppress/ }));
+  expect(within(own).queryByLabelText("Where")).toBeNull();
+  expect(within(own).getByLabelText("For how long")).toBeDefined();
 });
 
 test("if there's nothing that nobody can tell, the page doesn't mention it", async () => {

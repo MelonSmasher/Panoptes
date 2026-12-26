@@ -1,7 +1,7 @@
 import type { Event } from "../data/types";
 
 /** The types that can be urgent. They're few, so a page asks for all of them to draw them in red. */
-export const urgentTypes = ["vuln.kev", "service.database_open", "device.ip_conflict", "dhcp.rogue_server", "signin.guessing", "eye.offline", "eye.unapproved", "eye.copied", "bus.suspended", "bus.unguarded", "worker.unguarded", "switch.unread"];
+export const urgentTypes = ["vuln.kev", "vuln.named", "service.database_open", "device.ip_conflict", "dhcp.rogue_server", "signin.guessing", "eye.offline", "eye.unapproved", "eye.copied", "bus.suspended", "bus.unguarded", "worker.unguarded", "switch.unread"];
 
 /** Whether somebody should see to it now. The home page and the results go by the same. */
 export const isUrgent = ({ type, detail }: Event): boolean => urgentTypes.includes(type) && (detail?.kind !== "eyes" || type !== "eye.offline" || detail.wholeSite) && !(detail?.kind === "rogue_dhcp" && detail.allowed);

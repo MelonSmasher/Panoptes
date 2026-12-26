@@ -24,13 +24,13 @@ export function NotKnownYet({ deviceId }: { deviceId: string }) {
   return (
     <Part
       title={`Not known yet (${software.reduce((n, s) => n + s.total, 0).toLocaleString("en")})`}
-      intro="It isn't clear whether the versions on this device have these, so they cause no alerts."
+      intro="It isn't clear whether the versions on this device have these, so they only cause an alert if attackers use one."
     >
       <Entries>
         {software.map((s) => (
           <Entry key={`${s.product} ${s.version ?? ""}`} name={`${s.product} ${s.version ?? ""}`.trim()}>
             <p>
-              {sentence(s)} It's on {s.ports.length > 1 ? "ports" : "port"}{" "}
+              {sentence(s)} {s.ports.length === 0 ? "It's what the device runs itself" : `It's on ${s.ports.length > 1 ? "ports" : "port"} `}
               {s.ports.map((port, i, all) => (
                 <span key={port}>
                   {i > 0 && (i === all.length - 1 ? " and " : ", ")}

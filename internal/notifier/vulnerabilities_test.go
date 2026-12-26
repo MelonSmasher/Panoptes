@@ -27,8 +27,8 @@ func TestEveryVulnerabilityEventIsDescribed(t *testing.T) {
 			t.Errorf("%s is about vulnerabilities, but nobody can subscribe to it, or its alerts don't name them", f.Name())
 		}
 	}
-	if about != 3 {
-		t.Errorf("there are %d events about vulnerabilities, want 3", about)
+	if about != 4 {
+		t.Errorf("there are %d events about vulnerabilities, want 4", about)
 	}
 }
 

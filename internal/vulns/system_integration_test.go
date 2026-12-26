@@ -17,6 +17,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion/deletiontest"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
+	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
 // onSystem makes a CVE about versions of EXOS before one.
@@ -36,6 +37,56 @@ func (w *world) runs(device, system, version string) {
 }
 
 const ownMatches = `SELECT device_id, cve_id, kind, confidence, product, version, source_clue FROM active_device_vulns ORDER BY 1, 2, 3`
+
+// A CVE can name the system without versions that anybody can compare. If attackers use it, people hear of it once, as for a
+// service, and the device's page has it.
+func TestIntegrationSystemByName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.kev("CVE-2024-9999") // the first list is a quiet baseline, the next one is news
+	for id, version := range map[string]string{"switch": "30.7.1.1", "unsure": "30.7.1.1", "unread": "lab-build"} {
+		w.device(id)
+		w.runs(id, "exos", version)
+	}
+	w.exec(`UPDATE device_facts SET probably = true WHERE device_id = 'unsure'`)
+	w.device("other")
+	w.runs("other", "windows", "11 23H2")
+	named := func(id string) feed.CVE {
+		c := w.record(id, "", "", "high")
+		c.Status, c.Named = "Received", []vendor.Named{{Vendor: "extremenetworks", Product: "exos", Says: "before the newest"}}
+		return c
+	}
+	w.load(named("CVE-2024-0001"), named("CVE-2024-0002"))
+	w.want("nobody uses any", w.drain())
+	w.want("on its page", w.byName("switch"), `ExtremeXOS "30.7.1.1" on []: 2, 0 exploited: 0002 0001`)
+	for _, id := range []string{"unsure", "unread", "other"} {
+		w.want("on the page of "+id, w.byName(id))
+	}
+	w.want("the matches", w.lines(ownMatches))
+
+	w.step(time.Hour)
+	w.kev("CVE-2024-9999", "CVE-2024-0001")
+	w.want("attackers use one", w.drain(), "switch vuln.named false CVE-2024-0001 in ExtremeXOS 30.7.1.1")
+	w.want("with one that's exploited", w.byName("switch"), `ExtremeXOS "30.7.1.1" on []: 2, 1 exploited: 0001! 0002`)
+	w.step(time.Hour)
+	w.exec(`INSERT INTO vuln_queue (org_id, device_id, rematch, baseline) VALUES ('acme', 'switch', true, false)`)
+	w.want("once more", w.drain())
+
+	if _, err := w.suppress(Suppression{DeviceID: "switch", CVE: "CVE-2024-0002"}); err != nil {
+		t.Fatal(err)
+	}
+	w.want("suppressed", w.byName("switch"), `ExtremeXOS "30.7.1.1" on []: 1, 1 exploited: 0001!`)
+	w.step(time.Hour)
+	w.kev("CVE-2024-9999", "CVE-2024-0001", "CVE-2024-0002")
+	w.want("nobody hears of what's suppressed", w.drain())
+
+	// The versions come, and this one is among them.
+	w.step(time.Hour)
+	w.load(w.onSystem("CVE-2024-0001", "30.7.2", "high"))
+	w.want("it turns out to be true", w.drain())
+	w.want("the match", w.lines(ownMatches), "switch CVE-2024-0001 system likely ExtremeXOS 30.7.1.1 snmp")
+	w.want("it's no name any more", w.byName("switch"))
+}
 
 func TestIntegrationWhatADeviceRunsItself(t *testing.T) {
 	t.Parallel()
