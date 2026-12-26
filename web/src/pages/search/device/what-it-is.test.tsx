@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { createSampleApi } from "../data/sample";
 import type { Device, Fact, Facts, LastScan, Scans, System } from "../data/types";
@@ -28,10 +28,20 @@ test("a product line goes before the type, and what it's built on goes with the 
 
 test("a serial number and an asset ID can be searched for, and are its own word", async () => {
   show({ model: fact("EX 411"), firmware: fact("5.9.7"), serial: fact("X-77"), asset: fact("IT-0042") }, { kind: kind("VoIP phone"), macs: [] });
-  expect(await said()).toEqual(["Model: EX 411", "Serial: X-77", "Asset ID: IT-0042", "Type: desk phone", "Firmware: 5.9.7"]);
+  expect(await said()).toEqual(["Model: EX 411", "Serial number: X-77", "Asset ID: IT-0042", "Type: desk phone", "Firmware: 5.9.7"]);
   expect(screen.getByRole("link", { name: "X-77" }).getAttribute("href")).toBe("/?q=device.serial%3AX-77");
   expect(screen.getByRole("link", { name: "IT-0042" }).getAttribute("href")).toBe("/?q=device.asset%3AIT-0042");
   expect(screen.getByText(/^That's what it says itself/)).toBeTruthy();
+});
+
+test("a printer's serial number shows once in the facts", async () => {
+  const reading = { kind: "printer", object: "prtGeneralTable", sequence: 1n, onBattery: false, at: new Date(), stale: false, other: false, label: "Serial number", value: "SN-PRN-1" };
+  show({}, { kind: kind("printer"), macs: [], readings: [reading] });
+  expect(await said()).toEqual(["Serial number: SN-PRN-1", "Type: printer"]);
+  cleanup();
+  show({ serial: fact("SN-LLDP-1") }, { kind: kind("printer"), macs: [], readings: [reading] });
+  expect(await said()).toEqual(["Serial number: SN-LLDP-1", "Type: printer"]);
+  expect(screen.queryByText("SN-PRN-1")).toBeNull();
 });
 
 test("what's only probable says so, and the maker of its network card is another matter", async () => {

@@ -71,12 +71,15 @@ func supply(r row) Line {
 		switch unit {
 		case 19:
 			maximum = 100
-		case 3, 4, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18:
+		case 1, 2, 3, 4, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18:
 		default:
 			return Line{}
 		}
-		if maximum <= 0 || maximum > math.MaxInt32 || level < 0 || level > maximum {
+		if maximum <= 0 || maximum > math.MaxInt32 || level < 0 || level > maximum+maximum/5 {
 			return Line{}
+		}
+		if level > maximum {
+			level = maximum
 		}
 		value = percent(level, maximum)
 		ratio = percentage(level, maximum)
@@ -87,7 +90,7 @@ func percentage(n, d int64) *float64 {
 	p := 100 * float64(n) / float64(d)
 	return &p
 }
-func percent(n, d int64) string { return fmt.Sprintf("%.0f %%", *percentage(n, d)) }
+func percent(n, d int64) string { return fmt.Sprintf("%.0f%%", *percentage(n, d)) }
 
 func storage(r row) Line {
 	typ := strings.TrimPrefix(r["hrStorageType"].GetOid(), ".")
@@ -96,8 +99,11 @@ func storage(r row) Line {
 		return Line{}
 	}
 	size, used, unit := r.number("hrStorageSize"), r.number("hrStorageUsed"), r.number("hrStorageAllocationUnits")
-	if size <= 0 || used < 0 || used > size || unit <= 0 {
+	if size <= 0 || used < 0 || unit <= 0 || (used > size && used-size > size/5) {
 		return Line{}
+	}
+	if used > size {
+		used = size
 	}
 	l := Line{Label: r.label("hrStorageDescr", "Volume")}
 	ram := typ == prefix+"2"
@@ -118,12 +124,7 @@ func storage(r row) Line {
 		}
 		return l
 	}
-	l.Other = size*unit < 1<<30
-	for _, prefix := range []string{"/dev", "/run", "/proc", "/sys", "/tmp"} {
-		if l.Label == prefix || strings.HasPrefix(l.Label, prefix+"/") {
-			l.Other = true
-		}
-	}
+	l.Other = size*unit < 1<<30 || singlemib.OtherDisk(l.Label)
 	l.Percent = percentage(used, size)
 	l.Number, l.Field = l.Percent, "volume"
 	l.Value = percent(used, size) + " full"
@@ -160,6 +161,9 @@ func scalar(name string, r row) Line {
 			return Line{Label: "On battery", Value: fmt.Sprintf("At least %d min", n/60)}
 		}
 	case "upsEstimatedMinutesRemaining":
+		if n == 0 {
+			return Line{Label: "Time left", Value: "Less than 1 min"}
+		}
 		if n > 0 {
 			return Line{Label: "Time left", Value: fmt.Sprintf("About %d min", n)}
 		}

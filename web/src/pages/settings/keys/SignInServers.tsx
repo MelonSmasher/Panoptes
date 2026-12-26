@@ -90,7 +90,7 @@ function Servers() {
               {s.refused > 0n && (
                 <details className="more">
                   <summary>Why records aren't taken</summary>
-                  <p>Left out are visitors, addresses that several devices share, accounts that can't be identified, and records that can't be read, are too old or are over the limits.</p>
+                  <p>Visitors, shared addresses, unknown accounts, and records that can't be read, are too old or are over the limits.</p>
                 </details>
               )}
               {s.gaps.length > 0 && <details className="more">

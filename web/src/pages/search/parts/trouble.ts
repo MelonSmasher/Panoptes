@@ -40,7 +40,7 @@ export function useDevicesOn(id?: string): { hits: Hit[]; missing?: string; look
       ? "What's new or wrong isn't marked, because the search doesn't answer."
       : [
           error && `What's new or wrong is as of ${whenWords(new Date(dataUpdatedAt)).replace(/^(at|on) /, "")}, because the search doesn't answer any more.`,
-          data && data.unasked > 0 && `What's new or wrong may be missing for ${counted(data.unasked, "device")}: there are too many on this switch to look at all of them.`,
+          data && data.unasked > 0 && `What's new or wrong may be missing for ${counted(data.unasked, "device")}.`,
         ]
           .filter(Boolean)
           .join(" ") || undefined;

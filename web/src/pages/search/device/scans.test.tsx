@@ -217,13 +217,13 @@ describe("scanning every port", () => {
   test.each<[string, Partial<BlockCoverage>, string]>([
     ["nothing yet", {}, "Only the usual TCP ports have been scanned so far."],
     ["some", { triedPorts: 41000, estimatedDone: hours(72) }, `41,000 of 65,535 TCP ports have been scanned so far, all of them by about ${day(hours(72))}. That's at 192.0.2.10.`],
-    ["some, at 250 a day", { triedPorts: 2500, estimatedDone: hours(24 * 252) }, "2,500 of 65,535 TCP ports have been scanned so far. At this pace, all of them take about 8 more months. That's at 192.0.2.10."],
-    ["next to none", { triedPorts: 250, estimatedDone: hours(24 * 500) }, "250 of 65,535 TCP ports have been scanned so far. At this pace, all of them take more than a year. That's at 192.0.2.10."],
+    ["some, at 250 a day", { triedPorts: 2500, estimatedDone: hours(24 * 252) }, "2,500 of 65,535 TCP ports have been scanned so far. That's at 192.0.2.10."],
+    ["next to none", { triedPorts: 250, estimatedDone: hours(24 * 500) }, "250 of 65,535 TCP ports have been scanned so far. That's at 192.0.2.10."],
     ["all", { triedPorts: 65535, complete: true, lastRoundEnded: hours(-24) }, `All 65,535 TCP ports have been scanned, the last time by ${day(hours(-24))}. That's at 192.0.2.10.`],
     [
       "all, and nobody knows who answered",
       { triedPorts: 65535, complete: true, unchecked: true, lastRoundEnded: hours(-24) },
-      `All 65,535 TCP ports have been scanned, the last time by ${day(hours(-24))}. That's at 192.0.2.10.No open port answered, so a firewall may have said which ones are closed.`,
+      `All 65,535 TCP ports have been scanned, the last time by ${day(hours(-24))}. That's at 192.0.2.10.No open port answered.`,
     ],
     ["under way", { triedPorts: 9362, manualRunning: true }, "Every TCP port is being scanned, 9,362 of 65,535 so far. That's at 192.0.2.10."],
     ["just begun", { manualRunning: true }, "Every TCP port is being scanned. That's at 192.0.2.10."],
@@ -295,7 +295,6 @@ describe("scanning every port", () => {
     renderSearch(at, with_({ whyNot: "takes_everything", mayAllow: true }));
     await user.click(await screen.findByRole("button", { name: "Allow scanning every port again" }));
     const panel = screen.getByRole("group", { name: "Allow scanning every port again" });
-    expect(panel.textContent).toContain("a firewall still takes connections on nearly every port");
     expect(panel.textContent).not.toContain("stopped answering");
   });
 

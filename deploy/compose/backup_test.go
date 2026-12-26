@@ -241,6 +241,8 @@ func TestRestoreOnANewHost(t *testing.T) {
 
 	if _, said, err := to.run(t, "restore.sh", file, "--key-file", key); err != nil {
 		t.Fatalf("%v\n%s", err, said)
+	} else if !strings.Contains(said, "2 printers, battery backups or storage boxes aren't read over SNMP for now") {
+		t.Errorf("it doesn't say that they pause:\n%s", said)
 	}
 	if got := changed(before, tree(t, filepath.Join(to.dir, "secrets"))); len(got) > 0 {
 		t.Errorf("these secrets aren't as they were: %q", got)

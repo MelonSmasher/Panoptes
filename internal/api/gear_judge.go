@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -364,9 +365,11 @@ type gearTry struct {
 	entered, made                            time.Time
 	ended                                    *time.Time
 	looksLike                                *apiv1.Named
-	inUse                                    bool // and that's in service, and at its address
-	signed                                   bool // it has answered with this login
-	settled                                  bool // it wasn't clear what it is, and that may have changed. See tender.settle
+	inUse                                    bool      // and that's in service, and at its address
+	signed                                   bool      // it has answered with this login
+	signedAt                                 time.Time // when it last did
+	engine                                   []byte    // which one was asked
+	judgedAs                                 string    // if it was ended because that had become clear: as what
 }
 
 func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, orgID string, m *apiv1.ManagementNetwork, round *gearRound) (*gearNetwork, error) {
@@ -435,20 +438,24 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	}); err != nil {
 		return nil, fmt.Errorf("reading what somebody has said about gear: %w", err)
 	}
-	rows, _ = tx.Query(ctx, `SELECT t.ip, t.try_id, t.login_id, t.eye_id, e.name, t.state, coalesce(t.mac::text, ''), t.why, t.login_entered_at, t.made_at, t.ended_at, coalesce(t.hand_over, ''), d.infrastructure_device_id, d.name, coalesce(`+inventory.InService("d")+`, false), t.answered_at IS NOT NULL, t.state = 'dropped' AND t.judged_as IS NOT NULL
+	rows, _ = tx.Query(ctx, `SELECT t.ip, t.try_id, t.login_id, t.eye_id, e.name, t.state, coalesce(t.mac::text, ''), t.why, t.login_entered_at, t.made_at, t.ended_at, coalesce(t.hand_over, ''), d.infrastructure_device_id, d.name, coalesce(`+inventory.InService("d")+`, false), t.answered_at IS NOT NULL, coalesce(t.answered_at, 'epoch'), coalesce(t.judged_as, ''), t.engine_id
 		FROM gear_tries t JOIN eyes e USING (org_id, eye_id) LEFT JOIN infrastructure_devices d ON d.org_id = t.org_id AND d.infrastructure_device_id = t.looks_like
 		WHERE t.org_id = $1 AND t.management_network_id = $2 ORDER BY t.made_at DESC, t.try_id`, orgID, id)
 	var ip netip.Addr
 	var t gearTry
 	var likeID, likeName *string
-	if _, err := pgx.ForEachRow(rows, []any{&ip, &t.id, &t.login, &t.eye, &t.eyeName, &t.state, &t.mac, &t.why, &t.entered, &t.made, &t.ended, &t.handOver, &likeID, &likeName, &t.inUse, &t.signed, &t.settled}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &t.id, &t.login, &t.eye, &t.eyeName, &t.state, &t.mac, &t.why, &t.entered, &t.made, &t.ended, &t.handOver, &likeID, &likeName, &t.inUse, &t.signed, &t.signedAt, &t.judgedAs, &t.engine}, func() error {
 		if t.looksLike = nil; likeID != nil {
 			t.looksLike = &apiv1.Named{Id: *likeID, Name: *likeName}
 		}
 		n.tries[ip.Unmap()] = append(n.tries[ip.Unmap()], t)
+		t.engine = nil
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading what was tried on gear: %w", err)
+	}
+	for _, all := range n.tries {
+		slices.SortStableFunc(all, n.lastFirst)
 	}
 	if n.running, err = round.runningIn(ctx, tx, orgID); err != nil {
 		return nil, err
@@ -553,25 +560,56 @@ func engineMaker(id []byte) string {
 // that.
 const openMarks = 7 * 24 * time.Hour
 
-// isOpen says that whoever was tried last at an address has signed and isn't known, because it may be a device that's known.
-func (n *gearNetwork) isOpen(ip netip.Addr) bool {
-	// The last one that has come to anything counts, whatever that was. If somebody else has been there since, or a person has
-	// said that it's to be left alone, there's nothing open any more. That nobody has answered, or that we've ended a try
-	// before anybody has, says nothing about who's there.
+// openTry is the last try at an address that has come to anything, if something has signed there and it isn't settled which device that is.
+func (n *gearNetwork) openTry(ip netip.Addr) *gearTry {
+	// If somebody else has been there since, or a person has said that it's to be left alone, there's nothing open any more. That nobody has
+	// answered, or that we've ended a try before anybody has, says nothing about who's there.
 	i := slices.IndexFunc(n.tries[ip], func(t gearTry) bool {
 		return t.handOver == "" && (t.signed || t.state != "trying" && t.state != "silent" && t.state != "dropped")
 	})
 	if i < 0 {
-		return false
+		return nil
 	}
-	t := n.tries[ip][i]
+	t := &n.tries[ip][i]
 	for _, c := range n.choices {
 		// It can have been said at another address of the same device.
 		if c.wanted == "leave" && (c.ip.Unmap() == ip || t.mac != "" && c.about == t.mac) && c.at.After(t.made) {
-			return false
+			return nil
 		}
 	}
-	return t.looksLike != nil && (t.ended == nil || n.trusted.Sub(*t.ended) < openMarks) && (t.state == "unclear" || t.state == "trying" || t.state == "dropped")
+	if t.looksLike == nil || t.state != "unclear" && t.state != "trying" && t.state != "dropped" {
+		return nil
+	}
+	return t
+}
+
+// isOpen says that whoever has an address now has signed there and isn't known, because it may be a device that's known. So it's gear, and the
+// network's login may go there again. mac is who has the address, or "", and answers are what answers there. If an eye sees that it's the same
+// one, that holds as long as it's there. Otherwise only its engine says so, if that isn't made from the address, and not for long.
+func (n *gearNetwork) isOpen(ip netip.Addr, mac string, answers []engineAnswer) bool {
+	t := n.openTry(ip)
+	switch {
+	case t == nil:
+		return false
+	case mac != "" && t.mac != "":
+		return mac == t.mac
+	case len(answers) == 0 || ofAnAddress(t.engine) || slices.ContainsFunc(answers, func(a engineAnswer) bool { return !bytes.Equal(a.engine, t.engine) }):
+		return false
+	}
+	return t.ended == nil || n.trusted.Sub(t.signedAt) < openMarks
+}
+
+// wasOpen says that something has signed at an address lately that isn't known, whoever has it now. That can still be the same one, so nothing
+// goes there that anybody could read, and it's in the list.
+func (n *gearNetwork) wasOpen(ip netip.Addr) bool {
+	t := n.openTry(ip)
+	return t != nil && (t.ended == nil || n.trusted.Sub(*t.ended) < openMarks)
+}
+
+// ofAnAddress says that an SNMPv3 engine ID is made from an IP address (RFC 3411, section 5, formats 1 and 2). Whoever gets the address next has
+// the same one, if it's of the same maker.
+func ofAnAddress(engine []byte) bool {
+	return len(engine) >= 5 && engine[0]&0x80 != 0 && (engine[4] == 1 && len(engine) == 9 || engine[4] == 2 && len(engine) == 21)
 }
 
 // about is what a choice about it is remembered by: its MAC address if that's known, otherwise its address. The MAC
@@ -837,7 +875,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		case "refused", "silent", "other":
 			inVain++
 		case "dropped":
-			if t.signed {
+			if t.signed && t.judgedAs == "" { // what it was dropped for otherwise is that it's asked again, see settle
 				inVain++
 			}
 		}
@@ -889,6 +927,10 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	case choice.wanted == "wait":
 		f.Why, f.Help = "it was there when somebody chose what to read, and wasn't in the list like this", "tick it to have it read"
 		return
+	case f.single && !f.pressed:
+		f.Why = "it has answered as a printer, a battery backup or a storage box"
+		f.Help = "tick it if it's to be read as a switch, a router or an access point all the same"
+		return
 	case !f.strong && !f.pressed && f.engineOf != nil:
 		f.Why = "it answers with the SNMPv3 engine ID of " + f.engineOf.name + ", and no eye sees its MAC address. It can be that one, or have a copy of its configuration"
 		f.Help, f.LooksLike = "tick it to have it read here", &apiv1.Named{Id: f.engineOf.id, Name: f.engineOf.name}
@@ -903,8 +945,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	}
 	f.login = login.id
 	// The next answer to the question for its engine shows that it's still there, and which engine it has now.
-	// What has become clear doesn't have to wait.
-	if last != nil && open && last.ended != nil && !last.settled {
+	if last != nil && open && last.ended != nil && !future(*last.ended, n.now) {
 		if next := last.ended.Add(betweenTries); n.now.Before(next) {
 			f.login, f.NextTryAt = "", timestamp(&next)
 		} else if (last.state == "silent" || last.state == "other") && !f.target.at.After(*last.ended) {
@@ -962,8 +1003,25 @@ func (n *gearNetwork) triesOf(f *find) (all []triedAt) {
 			}
 		}
 	}
-	slices.SortStableFunc(all, func(a, b triedAt) int { return b.made.Compare(a.made) })
+	slices.SortStableFunc(all, func(a, b triedAt) int { return n.lastFirst(a.gearTry, b.gearTry) })
 	return all
+}
+
+// lastFirst puts what was tried last first. What's from the future was written while the clock was wrong. Nobody knows when that was, so
+// whatever has been tried since comes before it.
+func (n *gearNetwork) lastFirst(a, b gearTry) int {
+	if x, y := future(a.made, n.now), future(b.made, n.now); x != y {
+		if x {
+			return 1
+		}
+		return -1
+	}
+	return b.made.Compare(a.made)
+}
+
+// answersNow says that a try was made with a login that the network has, as it's entered now, and by one of its eyes.
+func (n *gearNetwork) answersNow(t *triedAt) bool {
+	return slices.Contains(n.GetSettings().GetEyeIds(), t.eye) && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == t.login && l.entered.Equal(t.entered) })
 }
 
 func (n *gearNetwork) lastTry(f *find) *triedAt {

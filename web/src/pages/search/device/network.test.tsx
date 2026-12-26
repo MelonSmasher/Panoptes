@@ -103,15 +103,15 @@ describe("a device that's plugged in", () => {
     expect(await sure("Connected through", { behind: { ...behind, silent: false, notRead: true } })).toContain("No eye reads ap-hall, so this can be Wi-Fi or a cable.");
     expect(await sure("Connected through", { behind: { ...behind, others: others.slice(0, 1) } })).toContain("ap-barn is behind it too, so this one can be connected to either of them, on Wi-Fi or by a cable.");
     expect(await sure("Connected through", { behind: { ...behind, others } })).toContain("ap-barn and 2 others are behind it too, so this one can be connected to any of them");
-    expect(await sure("Connected through", { behind: { ...behind, accessPoint: false } })).toContain("ap-hall doesn't tell who's connected to it, so nobody knows more than that.");
-    expect(await sure("Connected somewhere behind", { behind: undefined, several: true })).toMatch(/sw-office Gi1\/0\/2.*Several devices announce themselves on that port, an access point among them/);
+    expect(await sure("Connected through", { behind: { ...behind, accessPoint: false } })).toContain("ap-hall doesn't tell who's connected to it.");
+    expect(await sure("Connected somewhere behind", { behind: undefined, several: true })).toMatch(/sw-office Gi1\/0\/2.*Several devices are on that port, so nobody knows which one this is connected through/);
     const { at } = device.locations[0]!;
     expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true } })).toMatch(/sw-office Gi1\/0\/2.*A switch or something like it is at the other end of that port, and no eye reads it\./);
     expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true, crowded: true } })).toContain("Something with many devices is on this port, such as a switch that no eye reads.");
-    expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true, nothingBetween: true } })).toContain("The switch once seen on this port is no longer visible, so this device may now be plugged in directly.");
+    expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true, nothingBetween: true } })).toContain("The switch once seen on this port is gone.");
     expect(await sure("Connected through", { at: { ...at, somewhereBehind: true } })).toContain("ap-hall"); // that says more
     expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true })).toMatch(/The access point saw it there .* ago\. The access point has it on a radio, so it's on Wi-Fi\./);
-    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true })).toContain("doesn't say that this port is a radio, so it can be on Wi-Fi or on a cable.");
+    expect(await sure("Connected to", { behind: undefined, onAccessPoint: true })).toContain("It can be on Wi-Fi or on a cable.");
     expect(await sure("Last connected through", { current: false })).toContain("ap-hall");
     // The name of the Wi-Fi is a person's word, and with two of them nobody claims either.
     expect(await sure("Connected through", { vlan: 50, wifiNames: ["Guests"] })).toMatch(/so this can be Wi-Fi or a cable\. If it's on Wi-Fi, that's Guests, by the name that somebody entered for VLAN 50\./);

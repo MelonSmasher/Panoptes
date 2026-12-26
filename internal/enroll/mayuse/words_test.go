@@ -53,12 +53,14 @@ func variants() map[string]About {
 	const right, other = "00:00:5e:00:53:01", "00:00:5e:00:53:02"
 	all := map[string]About{}
 	for _, record := range []bool{false, true} {
-		for _, v2c := range []bool{false, true} {
-			for _, approved := range [][]string{nil, {right}, {right, "00:00:5e:00:53:03"}} {
-				for _, current := range []string{"", other} {
-					for _, at := range []netip.Addr{{}, netip.MustParseAddr("192.0.2.7")} {
-						a := About{Record: record, V2C: v2c, Approved: approved, Current: current, Excluded: at, At: at}
-						all[fmt.Sprintf("%+v", a)] = a
+		for _, single := range []bool{false, true} {
+			for _, v2c := range []bool{false, true} {
+				for _, approved := range [][]string{nil, {right}, {right, "00:00:5e:00:53:03"}} {
+					for _, current := range []string{"", other} {
+						for _, at := range []netip.Addr{{}, netip.MustParseAddr("192.0.2.7")} {
+							a := About{Record: record, Single: single, V2C: v2c, Approved: approved, Current: current, Excluded: at, At: at}
+							all[fmt.Sprintf("%+v", a)] = a
+						}
 					}
 				}
 			}

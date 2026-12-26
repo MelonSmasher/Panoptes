@@ -72,7 +72,8 @@
               "column": "hrStorageUsed",
               "number": "9100000"
             }
-          ]
+          ],
+          "leftOut": 2
         }
       ]
     }

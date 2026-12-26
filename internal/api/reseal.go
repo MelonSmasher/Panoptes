@@ -21,6 +21,14 @@ func (s *Server) reseal(ctx context.Context) {
 	case done > 0:
 		s.log.InfoContext(ctx, "encrypted the SNMP credentials with the newest key", "secrets", done)
 	}
+	switch done, lost, err := s.singleAccess.Reseal(ctx, s.pool); {
+	case err != nil && ctx.Err() == nil:
+		s.log.WarnContext(ctx, "couldn't encrypt the single-device SNMP logins with the newest key", "error", err)
+	case lost > 0:
+		s.log.ErrorContext(ctx, "some single-device SNMP logins can't be opened with PANOPTES_SECRETS_KEY; somebody has to enter them again", "lost", lost, "encrypted_again", done)
+	case done > 0:
+		s.log.InfoContext(ctx, "encrypted the single-device SNMP logins with the newest key", "secrets", done)
+	}
 	switch done, lost, err := s.resealSignOns(ctx); {
 	case err != nil && ctx.Err() == nil:
 		s.log.WarnContext(ctx, "couldn't encrypt the secrets for signing in with the newest key", "error", err)

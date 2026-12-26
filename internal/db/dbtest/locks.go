@@ -59,9 +59,8 @@ var order = []string{
 	"device_macs", "bindings", "infrastructure_devices", "gear_tries", "infrastructure_children",
 	"enrichment_schedule", "web_pages",
 	"dhcp_leases", "lease_names", "lease_parts",
+	"single_approvals", "eyes",
 	"clock_state",
-	// Reserved for single-device SNMP:
-	// "single_approvals", "eyes",
 }
 
 var (

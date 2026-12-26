@@ -121,7 +121,7 @@ export function details(p: Pulled): string[] {
     const ways = p.ways.filter((w) => !w.workedOut);
     const tail =
       ways.length > 0 && ways.every((w) => w.stpBlocked)
-        ? " Spanning tree holds it in reserve, so it can take over."
+        ? " It's held in reserve."
         : ways.length > 0 && ways.every((w) => w.stpUnknown === false && !w.stpBlocked)
           ? ""
           : " It depends on spanning tree, which isn't known here.";
@@ -176,7 +176,3 @@ const why: Record<Pulled["unknown"][number]["reason"], string> = {
 
 const port = (w: { name: string; port: string }) => (w.port ? `${visible(w.port)} of ${visible(w.name)}` : `a port of ${visible(w.name)}`);
 const through = (ways: PulledWay[]) => (ways.length > 0 ? `, through ${list(ways.map((w) => `${port(w)} to ${visible(w.to)}`))}` : "");
-
-/** It's always true, whatever was found. */
-export const always =
-  "This is worked out from what's known: a cable that nobody reports is missing, and switches, access points, routers and eyes aren't counted.";

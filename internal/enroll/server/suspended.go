@@ -71,8 +71,12 @@ func Tell(ctx context.Context, tx pgx.Tx, events []*eventsv1.Event) error {
 		if err != nil {
 			return fmt.Errorf("enroll: encoding an event: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO events (org_id, event_id, occurred_at, type, event) VALUES ($1, $2, $3, $4, $5)`,
-			ev.GetOrgId(), ev.GetEventId(), ev.GetOccurredAt().AsTime(), wire.EventType(ev), raw); err != nil {
+		var devID *string
+		if ev.DeviceId != nil && *ev.DeviceId != "" {
+			devID = ev.DeviceId
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO events (org_id, event_id, occurred_at, type, device_id, event) VALUES ($1, $2, $3, $4, $5, $6)`,
+			ev.GetOrgId(), ev.GetEventId(), ev.GetOccurredAt().AsTime(), wire.EventType(ev), devID, raw); err != nil {
 			return fmt.Errorf("enroll: logging an event: %w", err)
 		}
 	}

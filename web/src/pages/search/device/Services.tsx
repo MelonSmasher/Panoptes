@@ -126,7 +126,7 @@ function Details({ service, device, bad, busy }: { service: Service; device: str
         )}
       </p>
       {service.passedOn && <p><strong>Passed on by this proxy,</strong> so it may run on another machine.</p>}
-      {busy && <p>It refused the last look, as many machines do while somebody else is connected.</p>}
+      {busy && <p>It refused the last look.</p>}
       {service.noLogin && <p className="entry__alarm">Anyone who can reach it can read what's in it: it asks for no login.</p>}
       {service.protocol === "vnc" && service.screenshot && <p className="entry__alarm">Anyone on this network can see this screen: it asks for no password.</p>}
       {service.protocol === "rtsp" && service.screenshot && <p className="entry__alarm">Anyone on this network can watch this camera: it asks for no login.</p>}

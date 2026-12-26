@@ -70,13 +70,16 @@ type find struct {
 	// engineOf is the device that has signed with the engine ID that answers here, if no eye sees who that is. Engine IDs
 	// come along with a configuration, and nobody has signed this, so it only puts it into the list.
 	engineOf *engineOwner
-	// open says that something has signed at its address, and it isn't settled which device that is. That stays so until
-	// somebody says it, or something signs there that says it, also if another MAC address is seen there meanwhile.
-	open bool
+	// open says that it has signed at its address, and that it isn't settled which device it is. That stays so until somebody says it, or
+	// it signs again and that says it. wasOpen is the same for whoever had the address then: that may be another one by now.
+	open, wasOpen bool
 	// other says that it's known to be something else than gear.
 	other bool
 	// classified says that it has been worked out what it is, as far as anybody can tell, or that it isn't in the inventory.
 	classified bool
+	// single says that it has answered as a printer, a battery backup or a storage box when it was read as one. Such a box can announce
+	// that it's a bridge. So no login of a network goes there unless somebody presses for it.
+	single bool
 	// somebodyElse says that who has the address can't be what has announced it. See canHaveAnnounced.
 	somebodyElse bool
 	// trace is the device that's read elsewhere whose MAC address was seen here. nil: none's.
@@ -558,6 +561,37 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		}
 	}
 
+	// Exclude devices or addresses explicitly approved as single-device SNMP targets.
+	singleDevices := map[string]bool{}
+	singleIPs := map[netip.Addr]bool{}
+	sRows, err := tx.Query(ctx, `
+		SELECT sa.device_id, sa.ip FROM single_approvals sa
+		WHERE sa.org_id = $1 AND sa.address_space_id = $2
+		UNION ALL
+		SELECT a.old_device_id, sa.ip FROM single_approvals sa
+		JOIN device_aliases a ON a.org_id = sa.org_id AND a.new_device_id = sa.device_id
+		WHERE sa.org_id = $1 AND sa.address_space_id = $2`, orgID, space)
+	if err != nil {
+		return nil, fmt.Errorf("checking single-device SNMP approvals for gear: %w", err)
+	}
+	var sDev string
+	var sIP netip.Addr
+	if _, err := pgx.ForEachRow(sRows, []any{&sDev, &sIP}, func() error {
+		singleDevices[sDev] = true
+		singleIPs[sIP.Unmap()] = true
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("checking single-device SNMP approvals for gear: %w", err)
+	}
+
+	// What has answered as one of those stays one, whether anybody still reads it or not.
+	singleKinds := map[string]bool{}
+	rows, _ = tx.Query(ctx, `SELECT device_id FROM single_kinds WHERE org_id = $1
+		UNION SELECT a.new_device_id FROM single_kinds k JOIN device_aliases a ON a.org_id = k.org_id AND a.old_device_id = k.device_id WHERE k.org_id = $1`, orgID)
+	if _, err := pgx.ForEachRow(rows, []any{&sDev}, func() error { singleKinds[sDev] = true; return nil }); err != nil {
+		return nil, fmt.Errorf("reading what has answered as a single device: %w", err)
+	}
+
 	// Who answers over SNMPv3, and what's an address of something that's read already, by its own word.
 	answers, err := n.answers(ctx, tx, orgID)
 	if err != nil {
@@ -597,7 +631,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			}
 		}
 		maker := engineMaker(list[0].engine)
-		if f == nil && (maker != "" || n.isOpen(ip)) && reads[ip] == nil {
+		if f == nil && (maker != "" || (n.wasOpen(ip) || n.isOpen(ip, who[ip].mac, list)) && !who[ip].other) && reads[ip] == nil {
 			f = add(partAt(ip), ip)
 		}
 		if f == nil {
@@ -672,7 +706,11 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	list := make([]*find, 0, len(finds))
 	for _, f := range finds {
 		slices.SortFunc(f.at, netip.Addr.Compare)
+		conflict := false
 		for _, at := range f.at {
+			if singleIPs[at] {
+				conflict = true
+			}
 			f.IpAddresses = append(f.IpAddresses, at.String())
 			w := who[at]
 			f.parts = append(f.parts, parts[partOf[at]]...)
@@ -682,6 +720,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 				f.FirstSeenAt = timestamp(&w.first)
 			}
 			f.other = f.other || w.other
+			f.single = f.single || singleKinds[w.device]
 			f.classified = f.classified || w.classified || w.device == ""
 			if w.device != "" && f.Device == nil {
 				f.Device = &apiv1.Named{Id: w.device, Name: w.name}
@@ -690,6 +729,9 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 				f.LastSeenAt = timestamp(&w.seen)
 			}
 		}
+		if conflict || f.Device != nil && singleDevices[f.Device.GetId()] {
+			continue
+		}
 		list = append(list, f)
 	}
 	slices.SortFunc(list, func(a, b *find) int {
@@ -697,8 +739,9 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	})
 	for _, f := range list {
 		f.strong = slices.ContainsFunc(f.Marks, networkMarked) || f.trace != nil || f.home
-		f.open = f.Record == nil && slices.ContainsFunc(f.at, n.isOpen)
-		f.strong = f.strong || f.open
+		f.open = f.Record == nil && !f.other && slices.ContainsFunc(f.at, func(ip netip.Addr) bool { return n.isOpen(ip, who[ip].mac, answers[ip]) })
+		f.wasOpen = f.Record == nil && slices.ContainsFunc(f.at, n.wasOpen)
+		f.strong = (f.strong || f.open) && !f.single
 	}
 	if err := s.judgeGear(ctx, tx, orgID, n, list); err != nil {
 		return nil, err

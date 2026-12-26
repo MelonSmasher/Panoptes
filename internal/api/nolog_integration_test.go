@@ -51,6 +51,9 @@ func TestIntegrationNothingHappensWithoutTheLog(t *testing.T) {
 			if name == "NotificationService/RetryDeliveries" || name == "InfrastructureService/RestoreInfrastructureSuggestion" || name == "SettingsService/RestoreRangeOffer" {
 				continue // nothing has failed, and nobody has dismissed anything
 			}
+			if name == "InfrastructureService/TestSingleSnmp" || name == "InfrastructureService/StopSingleSnmp" {
+				continue // there's no bus to test over, so nothing is sent, and nothing is read that could be stopped
+			}
 			if status, code := s.try(s.admin, name); code != "failed_precondition" {
 				t.Errorf("%s: %d %s", name, status, code)
 			}

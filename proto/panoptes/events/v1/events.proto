@@ -134,6 +134,8 @@ message Event {
     WorkerShutOut worker_shut_out = 157;
     RangeRoundsStopped range_rounds_stopped = 158;
     DeviceRoundsOff device_rounds_off = 159;
+    DeviceSingleUnread device_single_unread = 200;
+    DeviceSingleReadAgain device_single_read_again = 201;
     // From the role disk.
     DiskFilling disk_filling = 138;
     DiskFreed disk_freed = 139;
@@ -984,6 +986,21 @@ message DeviceRoundsOff {
   // the device was still silent in the next usual scan.
   google.protobuf.Timestamp until = 4;
 }
+
+// Nobody has read an approved single device (printer, UPS, storage) for an hour.
+// The device itself is named by Event.device_id. DeviceSingleReadAgain ends it.
+message DeviceSingleUnread {
+  // The eye assigned to read it.
+  string eye_id = 1;
+  string eye_name = 2;
+  // Why, in plain words without a trailing period.
+  string why = 3;
+  // Last successful reading, or when the approval was issued if never read. Always set.
+  google.protobuf.Timestamp since = 4;
+}
+
+// An approved single device is being read again. Event.device_id names the device.
+message DeviceSingleReadAgain {}
 
 // An eye or a worker flooded the message bus, was cut off, and did it again, or it logged in there under
 // another name than its own. So it's shut out for a while. Then it can come back by itself. An honest one

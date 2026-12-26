@@ -2212,7 +2212,7 @@ export const PreviewExclusionResponseSchema: GenMessage<PreviewExclusionResponse
  */
 export type PreviewExclusionResponse_Stopped = Message<"panoptes.api.v1.PreviewExclusionResponse.Stopped"> & {
   /**
-   * Its record among the infrastructure devices.
+   * Its record among the infrastructure devices, or its device ID and name for a single device.
    *
    * @generated from field: panoptes.api.v1.Named switch = 1;
    */
@@ -3483,8 +3483,8 @@ export const SettingsService: GenService<{
     output: typeof CreateExclusionResponseSchema;
   },
   /**
-   * PreviewExclusion says which switches, routers and access points an exclusion stops from being read, before somebody
-   * adds it. It changes nothing.
+   * PreviewExclusion says which switches, routers, access points and single devices (printers, battery backups, storage
+   * boxes) an exclusion stops from being read, before somebody adds it. It changes nothing.
    *
    * @generated from rpc panoptes.api.v1.SettingsService.PreviewExclusion
    */

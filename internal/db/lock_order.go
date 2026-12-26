@@ -22,7 +22,13 @@ package db
 //     For silence, lock infrastructure_devices by ID, then infrastructure_contact by ID,
 //     then infrastructure_silent_days by ID and day. The timer also takes the switches lock.
 //     infrastructure_unanswered_days belongs to SNMPv2c alone. The timer never touches it.
-//  6. clock_state, a single row for the whole installation. Whoever looks at the clock (observe_clock) does it in
+//  6. single_approvals by device_id, then eyes by eye_id. A trigger marks the eye
+//     when an approval changes or goes, and writing an eye's config takes all of
+//     its approvals. So lock those of every eye involved before the first change
+//     (single.LockEyes), or leave the config to the Finisher. A change of the
+//     inventory can do both by triggers, so ingest takes in readings of single
+//     devices in a transaction of their own.
+//  7. clock_state, a single row for the whole installation. Whoever looks at the clock (observe_clock) does it in
 //     a statement of its own and holds nothing. After it, there's only what's logged or queued.
 //
 // Whoever writes gear_tries holds switches (3): ingest notes what a first look
@@ -40,4 +46,10 @@ package db
 // Existing exceptions include absence decisions (bindings first), polled
 // inventory and late version bumps in inventory.Tx.finish. Keep retries at
 // the outer transaction boundary until those paths can prelock their sets.
+// Another one is a batch of bindings or addresses that ends several
+// single_approvals: triggers take them in the order of the batch, and the eye
+// after the first. Taking them beforehand would cost every batch of every
+// installation a query for what hardly ever happens. So ingest and every change
+// of settings (Server.change) try again instead. The import of switches doesn't:
+// somebody confirms it in between, and can run it again.
 // See dbtest's lock tracer for the subset checked during integration tests.

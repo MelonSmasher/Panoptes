@@ -96,7 +96,7 @@ test("what's wrong comes with what to do about it, the worst first", () => {
   const words = (shared: ReturnType<typeof share>[]) => wrongWith({ ...bench, services: [], shared }).map((w) => `${w.what}. ${w.then}`);
   expect(words([share("192.0.2.52", tv)])).toEqual(["A device without a name uses 192.0.2.52 too. Give one of them another address."]);
   expect(words([share("192.0.2.52", pi), share("192.0.2.53", pi, false), share("192.0.2.60", tv, false)])).toEqual([
-    "Shares 192.0.2.52 and 192.0.2.53 with spare-pi. That's mostly one machine with two network cards, or somebody answering for both.",
+    "Shares 192.0.2.52 and 192.0.2.53 with spare-pi. That's mostly one machine with two network cards.",
     "Uses 192.0.2.60 too, which a device without a name has. Give one of them another address.",
   ]);
 
@@ -299,13 +299,13 @@ test("the ports come before when they're scanned, and fields have plain names", 
 
 test("readings keep their own age and other disks stay folded", async () => {
   const at = new Date();
-  const recent = { kind: "printer", sequence: 1n, onBattery: false, object: "prtMarkerSuppliesTable", label: "Black toner", value: "12 %", at, stale: false, other: false };
-  show({ readings: [recent, { ...recent, label: "Cyan toner", sequence: 2n, value: "Some left", at: new Date(+at - 172800000), stale: true }, { ...recent, label: "/boot", value: "6 % full", other: true }] });
+  const recent = { kind: "printer", sequence: 1n, onBattery: false, object: "prtMarkerSuppliesTable", label: "Black toner", value: "12%", at, stale: false, other: false };
+  show({ readings: [recent, { ...recent, label: "Cyan toner", sequence: 2n, value: "Some left", at: new Date(+at - 172800000), stale: true }, { ...recent, label: "/boot", value: "6% full", other: true }] });
   const section = within(await screen.findByRole("region", { name: "Toner and pages" }));
   expect(section.getByText("Some left")).toBeTruthy();
   expect(section.getByText("Last reading")).toBeTruthy();
   expect(section.getByText("/boot").closest("details")?.open).toBe(false);
-  expect(section.getByText("12 %")).toBeTruthy();
+  expect(section.getByText("12%")).toBeTruthy();
 });
 
 test("a device without readings has no section or control", async () => {
@@ -331,20 +331,20 @@ test("on battery leads with only the runtime from that poll", async () => {
 });
 
 test("only fresh, measured levels get warnings, before rounding", async () => {
-  const disk = { kind: "storage", sequence: 1n, object: "hrStorageTable", onBattery: false, label: "Archive", value: "90 % full", at: new Date(), stale: false, other: false };
-  show({ readings: [{ ...disk, percent: 90.1 }, { ...disk, percent: 90 }, { ...disk, value: "Too large for this device to report" }] });
+  const disk = { kind: "storage", sequence: 1n, object: "hrStorageTable", onBattery: false, label: "Archive", value: "90% full", at: new Date(), stale: false, other: false };
+  show({ readings: [{ ...disk, percent: 90 }, { ...disk, percent: 89.9 }, { ...disk, value: "Too large for this device to report" }] });
   const disks = await screen.findByRole("region", { name: "Disks" });
   expect(disks.querySelectorAll(".reading-bar")).toHaveLength(2);
   expect(within(disks).getAllByText("Nearly full")).toHaveLength(1);
   cleanup();
-  const toner = { ...disk, object: "prtMarkerSuppliesTable", kind: "printer", label: "Black toner", value: "15 %", percent: 14.9 };
+  const toner = { ...disk, object: "prtMarkerSuppliesTable", kind: "printer", label: "Black toner", value: "15%", percent: 14.9 };
   show({ readings: [toner, { ...toner, percent: 15 }, { ...toner, stale: true, sequence: 2n, at: new Date(0) }, { ...toner, percent: undefined, value: "Some left" }] });
   const printer = await screen.findByRole("region", { name: "Toner and pages" });
   expect(within(printer).getAllByText("Low")).toHaveLength(1);
   expect(printer.querySelectorAll(".reading-bar")).toHaveLength(3);
 });
 
-test("one poll has one age, with muted old readings and the serial last", async () => {
+test("one poll has one age, with muted old readings and the serial in the facts", async () => {
   const at = new Date(Date.now() - 172800000);
   const serial = { kind: "printer", object: "prtGeneralTable", sequence: 4n, onBattery: false, at, stale: true, other: false, label: "Serial number", value: "AB123" };
   show({ readings: [serial, { ...serial, at: new Date(+at + 20), object: "prtMarkerSuppliesTable", label: "Black toner", value: "Some left" }] });
@@ -352,19 +352,20 @@ test("one poll has one age, with muted old readings and the serial last", async 
   expect(region.querySelectorAll(".reading")).toHaveLength(1);
   expect(region.querySelector(".reading-old")).toBeTruthy();
   expect(region.querySelector("dt")?.textContent).toContain("Black toner");
-  expect(within(region).getByText("AB123").closest("bdi")).toBeTruthy();
+  expect(within(region).queryByText("AB123")).toBeNull();
+  expect(screen.getByText("AB123").closest("bdi")).toBeTruthy();
+  expect(screen.getAllByText("Serial number")).toHaveLength(1);
 });
 
 test("headings describe the reported readings and the UPS notice is prose", async () => {
   for (const [kind, object, label, title] of [
-    ["printer", "prtMarkerSuppliesTable", "Cyan ink", "Ink and pages"],
-    ["printer", "prtGeneralTable", "Serial number", "Printer"],
+    ["printer", "prtMarkerSuppliesTable", "950XL Black", "Ink and pages"],
     ["printer", "sysUpTime", "SNMP running for", "Printer"],
     ["storage", "hrStorageTable", "Memory", "Storage"],
     ["ups", "poll", "UPS", "Battery backup"],
   ] as const) {
     const value = "This device reports no standard UPS readings.";
-    show({ readings: [{ kind, object, label, value, sequence: 1n, at: new Date(), stale: false, other: false, onBattery: false }] });
+    show({ readings: [{ kind, object, label, value, sequence: 1n, at: new Date(), stale: false, other: false, onBattery: false, measure: title.startsWith("Ink") ? "ink" : undefined }] });
     const section = await screen.findByRole("region", { name: title });
     if (object === "poll") expect(within(section).getByText(value).closest("p")).toBeTruthy();
     cleanup();
@@ -372,15 +373,16 @@ test("headings describe the reported readings and the UPS notice is prose", asyn
 });
 
 test("disk choices stay folded and the alert link fills the disk rule", async () => {
-  const disk = { kind: "storage", object: "hrStorageTable", sequence: 1n, label: "Archive", value: "80 % full", percent: 80, at: new Date(), other: false, onBattery: false, stale: false, diskToken: "disk1" };
+  const disk = { kind: "storage", object: "hrStorageTable", sequence: 1n, label: "Archive", value: "80% full", percent: 80, at: new Date(), other: false, onBattery: false, stale: false, diskToken: "disk1" };
   show({ readings: [disk] });
   const disks = within(await screen.findByRole("region", { name: "Disks" }));
-  expect(disks.getByText("Hide disk").closest("details")?.open).toBe(false);
+  expect(disks.getByRole("button", { name: "Hide Archive", hidden: true }).closest("details")?.open).toBe(false);
   expect(disks.queryByText(/Hidden disks stay/)).toBeNull();
   expect(disks.getByRole("link", { name: /Alert me/ }).getAttribute("href")).toBe("/monitor/rules/add?reading=volume");
   cleanup();
   show({ readings: [{ ...disk, hidden: true }] });
   expect(await screen.findByText(/Hidden disks stay/)).toBeTruthy();
-  expect(screen.getByText("Show disk").closest("details")?.open).toBe(false);
+  expect(screen.getByText("1 disk is hidden")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Show Archive", hidden: true }).closest("details")?.open).toBe(false);
   expect(screen.queryByRole("link", { name: /Alert me/ })).toBeNull();
 });

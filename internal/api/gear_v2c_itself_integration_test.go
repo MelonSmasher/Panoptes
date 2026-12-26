@@ -118,6 +118,20 @@ func TestIntegrationV2CByItself(t *testing.T) {
 	refused(t, "without a community string", p.b.infrastructure().UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: p.network, Settings: p.set}, connect.CodeInvalidArgument, "no login with SNMPv2c")
 }
 
+// What has answered as a printer, a battery backup or a storage box gets no community string by itself, also if it announces itself as a bridge
+// and nothing else says any more what it is.
+func TestIntegrationNoCommunityStringForWhatHasAnsweredAsAStorageBox(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.there("30", extreme+"30", "", true)
+	p.there("31", extreme+"31", "", true)
+	p.there("32", extreme+"32", "", true) // one that somebody has made one with such a box
+	p.merged("acme", "box", "there-32")
+	p.exec(`INSERT INTO single_kinds (org_id, device_id, kind, since) VALUES ('acme', 'there-30', 3, $1), ('acme', 'box', 1, $1)`, noon)
+	p.save(true)
+	p.is("two have answered as something else", "10.0.0.31")
+}
+
 // answers has a device say what it is: its name, a serial number, and which addresses it has besides the one where it's read.
 func (p *itself) answers(x, name, serial string, own ...string) {
 	p.t.Helper()

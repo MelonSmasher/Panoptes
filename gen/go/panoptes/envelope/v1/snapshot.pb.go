@@ -1405,12 +1405,14 @@ func (x *SingleRows) GetGroups() []*Group {
 
 // One standard MIB table or scalar. Complete with no cells means absent.
 type Group struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MibObject     string                 `protobuf:"bytes,1,opt,name=mib_object,json=mibObject,proto3" json:"mib_object,omitempty"`
-	Sequence      uint64                 `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	Complete      bool                   `protobuf:"varint,4,opt,name=complete,proto3" json:"complete,omitempty"`
-	Cells         []*Cell                `protobuf:"bytes,5,rep,name=cells,proto3" json:"cells,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	MibObject  string                 `protobuf:"bytes,1,opt,name=mib_object,json=mibObject,proto3" json:"mib_object,omitempty"`
+	Sequence   uint64                 `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	ObservedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	Complete   bool                   `protobuf:"varint,4,opt,name=complete,proto3" json:"complete,omitempty"`
+	Cells      []*Cell                `protobuf:"bytes,5,rep,name=cells,proto3" json:"cells,omitempty"`
+	// How many disks of a storage box aren't in here, because there are more than one reading has room for.
+	LeftOut       uint32 `protobuf:"varint,6,opt,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1478,6 +1480,13 @@ func (x *Group) GetCells() []*Cell {
 		return x.Cells
 	}
 	return nil
+}
+
+func (x *Group) GetLeftOut() uint32 {
+	if x != nil {
+		return x.LeftOut
+	}
+	return 0
 }
 
 type Cell struct {
@@ -1694,7 +1703,7 @@ const file_panoptes_envelope_v1_snapshot_proto_rawDesc = "" +
 	"\n" +
 	"SingleRows\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x123\n" +
-	"\x06groups\x18\x02 \x03(\v2\x1b.panoptes.envelope.v1.GroupR\x06groups\"\xcd\x01\n" +
+	"\x06groups\x18\x02 \x03(\v2\x1b.panoptes.envelope.v1.GroupR\x06groups\"\xe8\x01\n" +
 	"\x05Group\x12\x1d\n" +
 	"\n" +
 	"mib_object\x18\x01 \x01(\tR\tmibObject\x12\x1a\n" +
@@ -1702,7 +1711,8 @@ const file_panoptes_envelope_v1_snapshot_proto_rawDesc = "" +
 	"\vobserved_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"observedAt\x12\x1a\n" +
 	"\bcomplete\x18\x04 \x01(\bR\bcomplete\x120\n" +
-	"\x05cells\x18\x05 \x03(\v2\x1a.panoptes.envelope.v1.CellR\x05cells\"\x81\x01\n" +
+	"\x05cells\x18\x05 \x03(\v2\x1a.panoptes.envelope.v1.CellR\x05cells\x12\x19\n" +
+	"\bleft_out\x18\x06 \x01(\rR\aleftOut\"\x81\x01\n" +
 	"\x04Cell\x12\x14\n" +
 	"\x05index\x18\x01 \x03(\rR\x05index\x12\x16\n" +
 	"\x06column\x18\x02 \x01(\tR\x06column\x12\x18\n" +

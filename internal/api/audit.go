@@ -218,6 +218,8 @@ var auditActions = []string{
 	"eye.changed", "eye.revoked", "eye.asked_to_collect", "enrollment_token.created", "enrollment_token.revoked",
 	"switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back", "switch.mac_approved", "switch.read_by_press", "switch.mac_removed", "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "suggestion.dismissed", "suggestion.restored",
 	"snmp_login.created", "snmp_login.changed", "snmp_login.deleted", "snmp_login.put_together",
+	"single_snmp_login.created", "single_snmp_login.changed", "single_snmp_login.deleted",
+	"single_snmp.tested", "single_snmp.saved", "single_snmp.stopped",
 	"management_network.added", "management_network.asked", "management_network.changed", "management_network.gear_chosen", "management_network.deleted",
 	"script_key.created", "script_key.revoked", "script_key.woken",
 	"signin_server.created", "signin_server.revoked", "signin_server.deleted",

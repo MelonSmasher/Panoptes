@@ -263,3 +263,4 @@ The passwords and keys stay in `deploy/compose/.env` and `deploy/compose/secrets
 | The eye finds nothing on a VLAN | Give the interface an address in that network. |
 | The worker finds nothing on a VLAN | Add the interface to `[worker]` in `/etc/panoptes/hostguard.toml`, and run `sudo ./install.sh`. |
 | A range's anchor is in a network of containers | Set `default-address-pools` in `/etc/docker/daemon.json` to a network that you don't use, restart Docker, and make that Docker network anew. |
+| A device with several addresses doesn't answer over SNMP | Have Panoptes ask it at the address that it answers from. |

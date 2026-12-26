@@ -6,7 +6,7 @@ import type { TagRuleApi } from "./tagRules";
 import type { ManyUndone } from "../../search/data/many";
 import type { Identity, Link, Role } from "../../../auth/auth";
 import type { Decided, Decision } from "../../search/data/same";
-import type { Named, SpeaksForOthers } from "../../search/data/types";
+import type { DeviceReading, Named, SpeaksForOthers } from "../../search/data/types";
 
 export type { Decision, Named, Role, SpeaksForOthers };
 
@@ -207,6 +207,23 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   deleteLogin(id: string): Promise<void>;
   /** Has switches with the same credentials share them, under a new name or with a login that has the same. Changes nothing about how they're read. */
   shareLogin(switchIds: string[], into: { name: string } | { loginId: string }): Promise<Login>;
+
+  /** The logins for single devices. */
+  singleLogins(signal?: AbortSignal): Promise<SingleLogin[]>;
+  createSingleLogin(name: string, access: SnmpCredentials): Promise<SingleLogin>;
+  /** New credentials go to every device that takes it, and each is read anew. SNMPv2c and v3 can't be exchanged while one does. */
+  updateSingleLogin(id: string, name: string, access?: SnmpCredentials): Promise<SingleLogin>;
+  /** Stops reading every device that takes it. */
+  deleteSingleLogin(id: string): Promise<void>;
+  /** How a device is read, or why it isn't any more. Neither is set if nobody has ever wanted it, or somebody has stopped it. */
+  single(deviceId: string, signal?: AbortSignal): Promise<{ reading?: SingleReading; ended?: SingleEnding }>;
+  /** Asks the device once. Takes up to half a minute, and saves nothing. */
+  testSingle(target: SingleTarget): Promise<SingleTest>;
+  /** Reads it from now on. What was read before starts over. */
+  /** Returns what whoever has saved it should know about where the login goes. */
+  saveSingle(target: SingleTarget): Promise<string[]>;
+  /** Its readings go too, and so does why it ended. */
+  stopSingle(deviceId: string): Promise<void>;
   /** Where switches, routers and access points are managed, as somebody has said. */
   managementNetworks(signal?: AbortSignal): Promise<ManagementNetwork[]>;
   /** Whether gear in such networks can be read here at all. Otherwise it's only listed, and nobody asks there sooner than once a day. */
@@ -654,6 +671,8 @@ export interface Eye extends Named {
   status?: EyeStatus;
   /** The machines that it has noticed to answer or speak for others. Only set by eye(). */
   speaksForOthers: SpeaksForOthers[];
+  /** Nobody has let in the keys that it has now, so it gets no login. */
+  unapproved?: boolean;
 }
 
 export interface EyeSettings {
@@ -908,6 +927,80 @@ export interface Login extends Named {
   /** Who takes it. */
   switches: LoginSwitch[];
 }
+
+/** What Panoptes reads of a single device decides what it asks for, and how often. */
+export type SingleKind = "printer" | "ups" | "storage";
+
+/** A login for printers, battery backups and storage boxes. Switches never take one, and these never take a switch's. */
+export interface SingleLogin extends Named {
+  access: ShownAccess;
+  warnings: string[];
+  /** Who's read with it, by address. Their names can be text from the device. */
+  devices: SingleLoginDevice[];
+}
+
+export interface SingleLoginDevice extends Named {
+  /** It isn't asked since a backup was restored. A new login has it asked again. */
+  restored?: boolean;
+  address: string;
+  /** It said no, so nobody asks it any more. */
+  refused: boolean;
+}
+
+/** Where a login goes, and what for. */
+export interface SingleTarget {
+  deviceId: string;
+  kind: SingleKind;
+  spaceId: string;
+  address: string;
+  port: number;
+  eyeId: string;
+  loginId: string;
+}
+
+/** How a device is read, as an administrator has said. */
+export interface SingleReading {
+  kind: SingleKind;
+  space: Named;
+  address: string;
+  port: number;
+  eye: Named;
+  login: Named;
+  /** The device said no to the login. Nobody asks it again before somebody corrects that. */
+  refused: boolean;
+  /** Why the login is kept back now. Empty if it isn't. */
+  waits: string;
+  /** What helps about that. */
+  waitsHelp: string;
+  /** Why its eye has stopped reading it. Empty if it hasn't. */
+  stopped: string;
+  /** Since when nobody has heard from its eye. What that said last is from before. */
+  eyeOffline?: Date;
+  /** Since when it has said no each time. Until that has gone on for an hour, it's still asked. */
+  refusedSince?: Date;
+  /** What the eye said about that. */
+  refusedWhy: string;
+  /** Since when something with another SNMPv3 identity answers there. That gets no login. */
+  otherSince?: Date;
+  since: Date;
+}
+
+/** Why it isn't read any more, although nobody has stopped that. */
+export type SingleEnd = "address_taken" | "other_mac" | "contested" | "eye" | "switch" | "changed" | "other_device" | "login";
+
+export interface SingleEnding {
+  kind: SingleKind;
+  /** Where it was read. */
+  address: string;
+  /** A newer server can have a reason that this app doesn't know. */
+  why: SingleEnd | "";
+  at: Date;
+}
+
+/** Why a test didn't work: refused, no answer, no way there, somebody else at that address, or anything else. */
+export type SingleProblem = "auth" | "timeout" | "no_route" | "other_device" | "error";
+
+export type SingleTest = { problem: SingleProblem; message: string } | { problem?: undefined; readings: DeviceReading[] };
 
 export interface LoginSwitch extends Named {
   address: string;

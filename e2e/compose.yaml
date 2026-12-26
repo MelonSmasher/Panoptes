@@ -87,6 +87,57 @@ services:
     <<: *host
     command: [lab, host, --mac, "00:11:d8:00:00:20", --ip, 192.0.2.32/24, --more, "11", --off]
 
+  # Single-device SNMP lab on its own isolated L2 bridge (single-cable + vlan40, 203.0.113.0/24)
+  # so TestSingleDevices never shares L2 broadcasts/CDP/LLDP with switches on the main cable network.
+  label-printer:
+    <<: *host
+    networks: &single-lab
+      single-cable: {interface_name: cable0}
+      control: {interface_name: control0}
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:60", --ip, 203.0.113.10/24, --name, label-printer, --single-agent, printer]
+  ups:
+    <<: *host
+    networks: *single-lab
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:61", --ip, 203.0.113.11/24, --name, ups, --single-agent, ups]
+  storage-box:
+    <<: *host
+    networks: *single-lab
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:62", --ip, 203.0.113.12/24, --name, storage-box, --single-agent, storage]
+  printer-replacement:
+    <<: *host
+    networks: *single-lab
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:64", --ip, 203.0.113.10/24, --name, printer-replacement, --single-agent, newcomer, --off]
+
+  single-eye-host:
+    <<: *host
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:6f", --ip, 203.0.113.2/24, --guard-status, /var/lib/panoptes-hostguard]
+    volumes: ["single-guard:/var/lib/panoptes-hostguard"]
+    networks:
+      single-cable: {interface_name: cable0}
+      control: {interface_name: control0, aliases: [single-eye-control]}
+      doors: {interface_name: mgmt0}
+  single-eye:
+    image: ${PANOPTES_REGISTRY}/e2e:${PANOPTES_VERSION}
+    profiles: [late]
+    network_mode: service:single-eye-host
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    command: [single-eye, supervisor]
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      GOMEMLIMIT: 400MiB
+      PANOPTES_ALLOW_CONTAINER_INTERFACES: "1"
+      PANOPTES_STATE_DIR: /var/lib/panoptes
+    depends_on:
+      single-eye-host: {condition: service_healthy}
+    volumes:
+      - single-eye:/var/lib/panoptes
+      - single-guard:/var/lib/panoptes-hostguard:ro
+
   # ------------------------------------------------------------ the eye, and its host
   # The interfaces, which the eye uses as if this were its host, and a stand-in for hostguard.
   # The real one makes network namespaces, which takes more privileges than anything here
@@ -182,6 +233,10 @@ services:
       PANOPTES_NOTIFIER_STORM_ALERTS: "3"
       PANOPTES_NOTIFIER_STORM_WINDOW: 1m
 
+  # It fetches nothing here, so it needs no way to the internet.
+  vulndata:
+    networks: !override [data]
+
   # ------------------------------------------------------------ the tests
   test:
     image: ${PANOPTES_REGISTRY}/e2e:${PANOPTES_VERSION}
@@ -212,6 +267,7 @@ services:
     volumes:
       - eye:/var/lib/panoptes
       - barn:/var/lib/panoptes-barn
+      - single-eye:/var/lib/panoptes-single
       - worker:/var/lib/panoptes-worker
       - type: volume
         source: nats-auth
@@ -220,8 +276,9 @@ services:
         volume: {subpath: api}
 
 networks:
-  # Nothing uses it here, and there can be eight.
+  # Nothing uses these two here.
   worker: !reset null
+  internet: !reset null
   doors:
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
@@ -230,6 +287,9 @@ networks:
     driver_opts: &isolated
       com.docker.network.bridge.gateway_mode_ipv4: isolated
       com.docker.network.bridge.gateway_mode_ipv6: isolated
+  single-cable:
+    internal: true
+    driver_opts: *isolated
   control:
     internal: true
     driver_opts: *isolated
@@ -238,4 +298,6 @@ volumes:
   hostguard:
   barn:
   barn-guard:
+  single-eye:
+  single-guard:
   scanner-guard:

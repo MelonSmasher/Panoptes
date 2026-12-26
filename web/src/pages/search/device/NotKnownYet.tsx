@@ -24,7 +24,7 @@ export function NotKnownYet({ deviceId }: { deviceId: string }) {
   return (
     <Part
       title={`Not known yet (${software.reduce((n, s) => n + s.total, 0).toLocaleString("en")})`}
-      intro="It isn't clear whether the versions on this device have these, so they only cause an alert if attackers use one."
+      intro="It isn't clear whether the versions on this device have these."
     >
       <Entries>
         {software.map((s) => (

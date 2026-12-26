@@ -23,7 +23,6 @@ export function AddEye() {
   return (
     <Section
       title="Add an eye"
-      intro="An eye runs on any x86-64 Linux host with Docker and systemd."
     >
       <Loaded query={partQuery(api, "network")} what="the sites">
         {({ sites }) =>

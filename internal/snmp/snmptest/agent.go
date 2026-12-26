@@ -43,6 +43,7 @@ const (
 const (
 	TooBig             = 1
 	GenErr             = 5
+	NoAccess           = 6
 	AuthorizationError = 16
 	notWritable        = 17
 )

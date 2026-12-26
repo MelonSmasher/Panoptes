@@ -240,7 +240,7 @@ export function said({ type, device, site, detail }: Event): Said {
         who: bus,
         what: (
           <>
-            Nobody looks for floods, so one stolen eye or worker could stop all of Panoptes.{" "}
+            Nobody looks for floods.{" "}
             {detail.lastLooked ? (
               <>
                 The last look was <Ago date={detail.lastLooked} />
@@ -308,7 +308,7 @@ export function said({ type, device, site, detail }: Event): Said {
         who: who ?? <Untrusted text={called(detail.switch, "switch")} />,
         what:
           detail.units.length > 0 ? (
-            `${unitsSaid(detail.units)}, so there's hardly any power left for more devices`
+            unitsSaid(detail.units)
           ) : (
             <>
               Refuses power on {detail.total > 1 ? "ports" : "port"} <Untrusted text={detail.total > detail.ports.length ? `${detail.ports.join(", ")} and ${detail.total - detail.ports.length} more` : list(detail.ports)} />
@@ -347,6 +347,16 @@ export function said({ type, device, site, detail }: Event): Said {
     case "rounds_off":
       return { who, what: <RoundsOff {...detail} /> };
     case "unread":
+      if (!detail.switch) {
+        return {
+          who,
+          what: (
+            <>
+              Hasn't been read over SNMP{detail.since && <> since <At date={detail.since} /></>}: <Untrusted text={detail.why} />
+            </>
+          ),
+        };
+      }
       return {
         who: <Untrusted text={detail.switch.name || detail.switch.id} />,
         what: detail.why ? `Isn't read now, because ${detail.why}` : "Is read again",
@@ -421,7 +431,7 @@ const often = (times: number) => (times < 2 ? "" : times === 2 ? "twice now " : 
 
 /** A device that isn't tried on every port any more, for a while or until somebody allows it. */
 function RoundsOff({ usualScans, times, until }: Extract<EventDetail, { kind: "rounds_off" }>) {
-  if (usualScans) return "Stopped answering in three usual scans in a row, so only the usual ports are scanned until an administrator allows the others again. Check that it works";
+  if (usualScans) return "Stopped answering in three usual scans in a row. Check that it works";
   return (
     <>
       Stopped answering {often(times)}while all of its ports were being scanned
@@ -430,7 +440,7 @@ function RoundsOff({ usualScans, times, until }: Extract<EventDetail, { kind: "r
           , so the other ports are left alone until <At date={until} />. Check that it works
         </>
       ) : (
-        `${times < 3 ? ", and was still silent in the next usual scan" : ""}. Check that it works. Only the usual ports are scanned until an administrator allows the others again`
+        `${times < 3 ? ", and was still silent in the next usual scan" : ""}. Check that it works`
       )}
     </>
   );
@@ -445,6 +455,7 @@ const plain: Record<string, string> = {
   "device.returned": "Is back",
   "device.stale": "Isn't seen any more",
   "device.retired": "Hidden, because nobody had seen it for a while",
+  "device.single_read_again": "Is read over SNMP again",
   "device.updated": "What's known about it was put right",
   "search.reliable": "Is all right again",
 };
@@ -486,7 +497,7 @@ function TooMuch({ of, interface: iface, everywhere, device, refused, early, lou
         </>
       );
     case "changes":
-      return `Reports far more changes than its hosts can account for: ${changes?.count.toLocaleString("en")} in a day, for about ${changes?.hosts.toLocaleString("en")} hosts with IPv4`;
+      return `Reports ${changes?.count.toLocaleString("en")} changes in a day, for about ${changes?.hosts.toLocaleString("en")} hosts`;
     case "sent":
       return early ? "Sends unusually much. Nothing is ignored so far" : "Sends far too much. What it sends is ignored for a while";
   }

@@ -281,7 +281,7 @@ func TestIntegrationWhatEndsAMark(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
 	ip, other := netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("10.0.0.2")
-	unclear := gearTry{state: "unclear", signed: true, looksLike: &apiv1.Named{}, made: at, mac: "00:00:5e:00:01:01"}
+	unclear := gearTry{state: "unclear", signed: true, looksLike: &apiv1.Named{}, made: at, mac: "00:00:5e:00:01:01", engine: []byte(engineNo(1))}
 	leaves := func(about string) map[string]gearChoice {
 		return map[string]gearChoice{about: {about: about, wanted: "leave", ip: other, at: at.Add(time.Hour)}}
 	}
@@ -289,8 +289,14 @@ func TestIntegrationWhatEndsAMark(t *testing.T) {
 		since   string
 		signed  bool
 		choices map[string]gearChoice
+		mac     string // who has the address now
+		engine  string // what answers there, if that's another one
 		open    bool
 	}{
+		"somebody else has the address now":        {since: "silent", mac: "00:00:5e:00:09:01"},
+		"another engine, and nobody sees who":      {since: "silent", engine: engineNo(7)},
+		"another engine of the same one":           {since: "silent", mac: "00:00:5e:00:01:01", engine: engineNo(7), open: true},
+		"it's still there":                         {since: "silent", mac: "00:00:5e:00:01:01", open: true},
 		"nobody has answered since":                {since: "silent", open: true},
 		"we have ended one since":                  {since: "dropped", open: true},
 		"somebody has turned the login down since": {since: "refused"},
@@ -300,7 +306,7 @@ func TestIntegrationWhatEndsAMark(t *testing.T) {
 		"another device is left alone at that one": {since: "silent", choices: leaves("00:00:5e:00:02:01"), open: true},
 	} {
 		n := &gearNetwork{trusted: at.Add(2 * time.Hour), choices: test.choices, tries: map[netip.Addr][]gearTry{ip: {{state: test.since, signed: test.signed, made: at.Add(time.Minute)}, unclear}}}
-		if is := n.isOpen(ip); is != test.open {
+		if is := n.isOpen(ip, test.mac, []engineAnswer{{engine: []byte(or(test.engine, engineNo(1)))}}); is != test.open {
 			t.Errorf("%s: the address is marked: %t", what, is)
 		}
 	}
@@ -435,25 +441,40 @@ func TestIntegrationAPartOutOfServiceGoesOn(t *testing.T) {
 // tried again all the same.
 func TestIntegrationWhatBecomesClearLate(t *testing.T) {
 	t.Parallel()
-	y := newYard(t)
-	y.first()
-	y.exec(`UPDATE infrastructure_hardware SET serial_numbers = '{A,B}', port_macs = '{00:00:5e:00:10:01}'`)
-	y.clock.advance(3 * time.Hour)
-	y.failed()
-	y.there(9, "10.0.0.9", true)
-	y.answers("10.0.0.9", engineNo(9))
-	y.tend()
-	y.says(9, "10.0.0.9", "10.0.0.9")
-	y.exec(`UPDATE gear_tries SET serial_numbers = '{B}' WHERE ip = '10.0.0.9' AND state = 'trying'`)
-	y.tend()
-	y.state("only half of it", "10.0.0.9", apiv1.GearState_GEAR_STATE_UNCLEAR, "ap-1")
-	y.exec(`DELETE FROM device_types`)
-	y.clock.advance(9 * 24 * time.Hour)
-	y.exec(`UPDATE infrastructure_hardware SET serial_numbers = '{A}'`)
-	y.answered()
-	y.answers("10.0.0.9", engineNo(9))
-	y.tend()
-	y.tries("it's clear now", "10.0.0.9")
+	for name, shows := range map[string]bool{"it has a MAC address of its own": false, "it shows one of the device that it looked like": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			y := newYard(t)
+			y.first()
+			y.exec(`UPDATE infrastructure_hardware SET serial_numbers = '{A,B}', port_macs = '{00:00:5e:00:10:01}'`)
+			y.clock.advance(3 * time.Hour)
+			y.failed()
+			if shows {
+				y.shows("10.0.0.9")
+			} else {
+				y.there(9, "10.0.0.9", true)
+			}
+			y.answers("10.0.0.9", engineNo(9))
+			y.tend()
+			y.says(9, "10.0.0.9", "10.0.0.9")
+			y.exec(`UPDATE gear_tries SET serial_numbers = '{B}' WHERE ip = '10.0.0.9' AND state = 'trying'`)
+			y.tend()
+			y.state("only half of it", "10.0.0.9", apiv1.GearState_GEAR_STATE_UNCLEAR, "ap-1")
+			y.exec(`DELETE FROM device_types`)
+			y.clock.advance(9 * 24 * time.Hour)
+			y.exec(`UPDATE infrastructure_hardware SET serial_numbers = '{A}'`)
+			y.answered() // it's still where it was
+			if shows {
+				y.shows("10.0.0.9")
+			}
+			y.answers("10.0.0.9", engineNo(9))
+			y.tend()
+			y.tries("it's clear now, and five minutes have to be over, as after any try")
+			y.clock.advance(betweenTries)
+			y.tend()
+			y.tries("it's clear now", "10.0.0.9")
+		})
+	}
 }
 
 // The last switch of a stack waits at the stack's address until everybody else was asked. Meanwhile, somebody claims that address, so

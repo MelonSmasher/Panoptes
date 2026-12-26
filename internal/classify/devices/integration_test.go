@@ -982,6 +982,45 @@ func TestIntegrationCooldownRollback(t *testing.T) {
 	}
 }
 
+// What a printer, a battery backup or a storage box answers when it's read says what it is, also after nobody reads it any
+// more. What a person says still counts more.
+func TestIntegrationWhatItAnswersAs(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("ups", 10, "")
+	w.want("ups", "unknown")
+	answers := func(id string, kind int) {
+		t.Helper()
+		w.exec(`INSERT INTO single_kinds (org_id, device_id, kind, since) VALUES ('acme', $1, $2, $3) ON CONFLICT (org_id, device_id) DO UPDATE SET kind = EXCLUDED.kind`, id, kind, w.now)
+	}
+	answers("ups", 2)
+	w.want("ups", "power-device")
+	if n := w.count(`SELECT count(*) FROM device_types WHERE device_id = 'ups' AND rule = 'read-as-ups' AND confidence >= 0.9`); n != 1 {
+		t.Error("it isn't sure, or not because of that")
+	}
+	w.choose("ups", "specialized")
+	w.want("ups", "specialized, chosen")
+
+	w.device("label", 11, "")
+	answers("label", 1)
+	w.want("label", "printer")
+
+	// Every computer can say how full its disks are. So something surer about it counts more, and a printer with a disk
+	// stays a printer.
+	w.device("nas", 12, "")
+	answers("nas", 3)
+	w.want("nas", "storage-misc")
+	w.device("disky", 13, "")
+	w.says(13, "mdns", "office", printer)
+	answers("disky", 3)
+	w.want("disky", "printer")
+
+	// It's a part of another one now.
+	w.device("whole", 14, "")
+	w.merge("label", "whole")
+	w.want("whole", "printer")
+}
+
 // network_type is always stored on every classification (even without user-given names or facts),
 // and Renew enqueues any active/stale row whose network_type is still NULL even at the current rules_version.
 func TestIntegrationNetworkTypeAlwaysStoredAndRenewed(t *testing.T) {

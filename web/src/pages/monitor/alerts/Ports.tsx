@@ -85,7 +85,6 @@ export function PortsField({ ports, onChange }: { ports: SubscriptionPort[]; onC
           </button>
         </div>
       )}
-      <small>Only a device that has never been on that port before counts, and a switch counts once with all that's behind it.</small>
     </fieldset>
   );
 }

@@ -362,8 +362,9 @@ func (s infrastructureService) UpdateSnmpLogin(ctx context.Context, req *connect
 	if err != nil {
 		return nil, err
 	}
-	resp := &apiv1.UpdateSnmpLoginResponse{}
+	resp, entered := &apiv1.UpdateSnmpLoginResponse{}, a
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+		a = entered // this can be tried again
 		old, err := s.getLogin(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -462,7 +463,7 @@ func (s infrastructureService) DeleteSnmpLogin(ctx context.Context, req *connect
 
 // PutSnmpLoginsTogether implements the service.
 func (s infrastructureService) PutSnmpLoginsTogether(ctx context.Context, req *connect.Request[apiv1.PutSnmpLoginsTogetherRequest]) (*connect.Response[apiv1.PutSnmpLoginsTogetherResponse], error) {
-	who, id := caller(ctx), req.Msg.GetLoginId()
+	who, id, known := caller(ctx), req.Msg.GetLoginId(), req.Msg.GetLoginId()
 	ids := slices.Compact(slices.Sorted(slices.Values(req.Msg.GetInfrastructureDeviceIds())))
 	if len(ids) == 0 {
 		return nil, refuse(connect.CodeInvalidArgument, "choose the devices that are to share a login")
@@ -476,6 +477,7 @@ func (s infrastructureService) PutSnmpLoginsTogether(ctx context.Context, req *c
 	}
 	resp := &apiv1.PutSnmpLoginsTogetherResponse{}
 	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+		id = known // one that was made for a try that failed is gone with it
 		devices, err := loginDevices(ctx, tx, who.orgID)
 		if err != nil {
 			return err

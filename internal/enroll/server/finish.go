@@ -125,7 +125,7 @@ func (f *Finisher) watch(ctx context.Context) error {
 	}
 	for {
 		// What was marked before anyone listened is here too.
-		if err := errors.Join(f.tellSuspended(ctx), f.tellUnguarded(ctx), f.tellUnguardedWorkers(ctx), f.Finish(ctx), f.changesAgain(ctx), f.lookAgain(ctx), f.askAtOnce(ctx), f.tellUnread(ctx)); err != nil {
+		if err := errors.Join(f.tellSuspended(ctx), f.tellUnguarded(ctx), f.tellUnguardedWorkers(ctx), f.Finish(ctx), f.changesAgain(ctx), f.lookAgain(ctx), f.askAtOnce(ctx), f.tellUnread(ctx), f.tellSingleUnread(ctx)); err != nil {
 			return err
 		}
 		wait, cancel := context.WithTimeout(ctx, every)
@@ -154,7 +154,8 @@ func (f *Finisher) Finish(ctx context.Context) error {
 	}
 	rows, err := f.Pool.Query(ctx, `
 		SELECT org_id, eye_id, EXISTS (SELECT 1 FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-				WHERE d.org_id = e.org_id AND d.poller_eye_id = e.eye_id),
+				WHERE d.org_id = e.org_id AND d.poller_eye_id = e.eye_id)
+			OR EXISTS (SELECT 1 FROM single_approvals sa WHERE sa.org_id = e.org_id AND sa.eye_id = e.eye_id AND NOT sa.auth_failed),
 			EXISTS (SELECT 1 FROM eye_configs c JOIN eye_keys k ON k.org_id = c.org_id AND k.eye_id = c.eye_id AND k.revoked_at IS NULL
 				WHERE c.org_id = e.org_id AND c.eye_id = e.eye_id AND c.created_at >= k.enrolled_at AND c.payload <> '')
 		FROM eyes e WHERE `+needsConfig+` ORDER BY config_incomplete_since`)

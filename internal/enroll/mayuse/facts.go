@@ -289,10 +289,16 @@ func inNetwork(space, ip, eye, login string) string {
 }
 
 // aboutAddress has the columns that say what speaks against an address, for SQL expressions of its address space and of
-// itself: excluded, contested, unsettled, virtual and our_own. $1 is the organization.
+// itself: excluded, contested, contested_silent, unsettled, virtual and our_own. $1 is the organization.
 // The expressions mustn't use the names a, b, c, e, n, r, sw or x, which are taken in here.
 func aboutAddress(space, ip string) string {
 	return aboutAddressHeld(space, ip, silentContested(space, ip))
+}
+
+// aboutAddressDest returns the scan destinations for aboutAddress and aboutAddressHeld, in the exact column order they
+// produce. Every query that embeds either helper uses this so a new column can't be missed.
+func aboutAddressDest(a *Asked) []any {
+	return []any{&a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn}
 }
 
 // aboutAddressHeld is the same with another condition for contested_silent, which can also go by when a login was held back.
@@ -370,9 +376,11 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 	var network Network
 	var currentMAC net.HardwareAddr
 	var a Device
-	if _, err := pgx.ForEachRow(rows, []any{
-		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
-	}, func() error {
+	if _, err := pgx.ForEachRow(rows, slices.Concat(
+		[]any{&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent},
+		aboutAddressDest(&a.Asked),
+		[]any{&a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
+	), func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in
 		// service, also when its engine has to be learnt again, because the login was changed.
@@ -480,7 +488,7 @@ func AtAddresses(ctx context.Context, q db.Querier, orgID, space string, ips []n
 	all := map[netip.Addr]Asked{}
 	var ip netip.Addr
 	var a Asked
-	if _, err := pgx.ForEachRow(rows, []any{&ip, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn}, func() error {
+	if _, err := pgx.ForEachRow(rows, slices.Concat([]any{&ip}, aboutAddressDest(&a)), func() error {
 		all[ip.Unmap()] = a
 		return nil
 	}); err != nil {
@@ -506,7 +514,12 @@ func InContest(ctx context.Context, q db.Querier, orgID string, devices ...strin
 		WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND `+contestedSwitch("d.address_space_id", "d.address")+` AND (d.device_id = ANY ($2)
 			OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.device_id = ANY ($2))
 			OR EXISTS (SELECT 1 FROM addresses n, jsonb_array_elements(n.contests) c, device_macs m WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address
-				AND m.org_id = $1 AND m.address_space_id IN ('', d.address_space_id) AND m.device_id = ANY ($2) AND c -> 'macs' ? m.mac::text)))`, orgID, devices).Scan(&is); err != nil {
+				AND m.org_id = $1 AND m.address_space_id IN ('', d.address_space_id) AND m.device_id = ANY ($2) AND c -> 'macs' ? m.mac::text)))
+		OR EXISTS (SELECT 1 FROM single_approvals a
+		WHERE a.org_id = $1 AND NOT a.auth_failed AND `+contested("a.address_space_id", "a.ip")+` AND (a.device_id = ANY ($2)
+			OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = a.address_space_id AND b.ip = a.ip AND b.device_id = ANY ($2))
+			OR EXISTS (SELECT 1 FROM addresses n, jsonb_array_elements(n.contests) c, device_macs m WHERE n.org_id = $1 AND n.address_space_id = a.address_space_id AND n.ip = a.ip
+				AND m.org_id = $1 AND m.address_space_id IN ('', a.address_space_id) AND m.device_id = ANY ($2) AND c -> 'macs' ? m.mac::text)))`, orgID, devices).Scan(&is); err != nil {
 		return false, fmt.Errorf("mayuse: looking who has the addresses of what's read: %w", err)
 	}
 	return is, nil
@@ -516,8 +529,114 @@ func InContest(ctx context.Context, q db.Querier, orgID string, devices ...strin
 // stored login, other than the eye except.
 func ContestedIn(ctx context.Context, q db.Querier, orgID, space string, n netip.Prefix, except string) (is bool, err error) {
 	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-		WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND d.poller_eye_id <> $4 AND d.address_space_id = $2 AND d.address <<= $3::cidr AND `+contestedSwitch("d.address_space_id", "d.address")+`)`, orgID, space, n, except).Scan(&is); err != nil {
+		WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND d.poller_eye_id <> $4 AND d.address_space_id = $2 AND d.address <<= $3::cidr AND `+contestedSwitch("d.address_space_id", "d.address")+`)
+		OR EXISTS (SELECT 1 FROM single_approvals a
+		WHERE a.org_id = $1 AND NOT a.auth_failed AND a.eye_id <> $4 AND a.address_space_id = $2 AND a.ip <<= $3::cidr AND `+contested("a.address_space_id", "a.ip")+`)`, orgID, space, n, except).Scan(&is); err != nil {
 		return false, fmt.Errorf("mayuse: looking for devices in %v whose address several have: %w", n, err)
 	}
 	return is, nil
+}
+
+// SingleDevice is an explicitly approved printer, UPS, or storage box with the facts May asks about.
+type SingleDevice struct {
+	DeviceID   string
+	Generation string
+	Eye        string
+	Space      string
+	IP         netip.Addr
+	Port       uint32
+	LoginID    string
+	Kind       int32
+	AuthFailed bool
+	Asked
+	Withheld Reason
+	Engine   []byte
+	MAC      net.HardwareAddr
+	Told     Only
+}
+
+// Only returns the pinned v3 engine ID (always enforced once pinned) or the v2c OnlyMac (on
+// attached IPv4 networks where the eye can WhoHas).
+func (d SingleDevice) Only() Only {
+	if d.AuthFailed || May(d.Asked) != Yes {
+		return Only{}
+	}
+	if d.Login != V2C {
+		return Only{Engine: d.Engine}
+	}
+	if len(d.MAC) == 0 {
+		return Only{}
+	}
+	return Only{MACs: []net.HardwareAddr{d.MAC}}
+}
+
+var singleFactsSQL = `
+	SELECT sa.device_id, sa.generation, sa.eye_id, sa.address_space_id, sa.ip, sa.port, sa.login_id, sa.kind, sa.auth_failed,
+		sa.withheld, l.version, l.priv_protocol,
+		EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = sa.eye_id AND k.revoked_at IS NULL AND k.approved) AS let_in,
+		EXISTS (SELECT 1 FROM eye_addresses ea WHERE ea.org_id = $1 AND ea.eye_id = sa.eye_id) AS says_where,
+		` + aboutAddress("sa.address_space_id", "sa.ip") + `,
+		sa.engine_id, sa.told_engine, sa.told_mac, sa.restored_at IS NOT NULL,
+		CASE WHEN sa.check_mac THEN sa.approved_mac END AS mac, sa.approved_mac,
+		(family(sa.ip) = 4 AND EXISTS (SELECT 1 FROM ranges r
+			WHERE r.org_id = $1 AND r.address_space_id = sa.address_space_id AND r.kind = 'attached' AND r.cidr >>= sa.ip)) AS attached_space,
+		(family(sa.ip) = 4 AND EXISTS (SELECT 1 FROM ranges r
+			WHERE r.org_id = $1 AND r.eye_id = sa.eye_id AND r.address_space_id = sa.address_space_id AND r.kind = 'attached' AND r.cidr >>= sa.ip)) AS attached_poller,
+		(SELECT b.mac FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = sa.address_space_id AND b.ip = sa.ip
+			AND b.closed_at IS NULL AND NOT b.contested AND family(b.ip) = 4 AND b.mac IS NOT NULL
+			AND NOT (jsonb_array_length(b.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))
+			LIMIT 1) AS current_mac
+	FROM single_approvals sa
+	JOIN single_snmp_logins l ON l.org_id = sa.org_id AND l.login_id = sa.login_id
+	WHERE sa.org_id = $1 AND ($2 = '' OR sa.eye_id = $2)
+	ORDER BY sa.device_id COLLATE "C"`
+
+// SingleFacts returns eligibility facts for each approved single device on eyeID (or all eyes if empty).
+//
+// AddressOver isn't among them, as for gear that was set by hand: if a device with SNMPv2c is taken away and nobody sees who has its
+// address, because there's a router in between, its community string goes on being sent there until an eye sees somebody else there.
+// Whoever approves one reads that before. To end it after a week without an answer, somebody would have to note on which days it was asked,
+// as noteUnanswered does for gear.
+func SingleFacts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]SingleDevice, error) {
+	rows, _ := q.Query(ctx, singleFactsSQL, orgID, eyeID)
+	var all []SingleDevice
+	var version, encryption string
+	var toldMAC, approvedMAC, currentMAC net.HardwareAddr
+	var attachedSpace, attachedPoller bool
+	var a SingleDevice
+	if _, err := pgx.ForEachRow(rows, slices.Concat(
+		[]any{
+			&a.DeviceID, &a.Generation, &a.Eye, &a.Space, &a.IP, &a.Port, &a.LoginID, &a.Kind, &a.AuthFailed,
+			&a.Withheld, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere,
+		},
+		aboutAddressDest(&a.Asked),
+		[]any{&a.Engine, &a.Told.Engine, &toldMAC, &a.Restored, &a.MAC, &approvedMAC, &attachedSpace, &attachedPoller, &currentMAC},
+	), func() error {
+		a.IP = a.IP.Unmap()
+		a.ByHand = true
+		a.Asked.Port = int(a.Port)
+		if len(toldMAC) > 0 {
+			a.Told.MACs = []net.HardwareAddr{slices.Clone(toldMAC)}
+		} else {
+			a.Told.MACs = nil
+		}
+		switch {
+		case version != "v3":
+			a.Login = V2C
+		case encryption == "none" || encryption == "":
+			a.Login = V3Open
+		default:
+			a.Login = V3
+		}
+		a.Proven = len(a.Engine) > 0 && a.Login != V2C
+		a.TookV3 = len(a.Engine) > 0
+		a.NoApprovedMAC = a.Login == V2C && attachedSpace && len(approvedMAC) == 0
+		a.OtherMAC = a.Login == V2C && attachedSpace && len(approvedMAC) > 0 && len(currentMAC) > 0 && !bytes.Equal(approvedMAC, currentMAC)
+		a.NotSeenNow = a.Login == V2C && attachedSpace && !attachedPoller && len(approvedMAC) > 0 && len(currentMAC) == 0
+		all = append(all, a)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("mayuse: reading single-device approval facts for eye %s: %w", eyeID, err)
+	}
+	return all, nil
 }

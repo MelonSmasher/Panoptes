@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package panoptes.eye.v1;
 
+import "google/protobuf/timestamp.proto";
 import "panoptes/enroll/v1/config.proto";
 import "panoptes/envelope/v1/network.proto";
 import "panoptes/envelope/v1/snapshot.proto";
@@ -9,10 +10,12 @@ import "panoptes/envelope/v1/snmp.proto";
 
 // Command asks an eye to do something now. It's a request on cmd.<org>.<eye>, as a bare
 // message. The eye answers with a CommandReply, in the area_message of an Envelope, within
-// seconds: it doesn't wait until the work is done. Only a TestDevice takes longer. An eye that
-// isn't connected doesn't answer at all, and never gets to see the command.
+// seconds: it doesn't wait until the work is done. Only a TestDevice or TestSingleDevice takes
+// longer. An eye that isn't connected doesn't answer at all, and never gets to see the command.
 //
-// Commands aren't encrypted, and eyes log them. What's secret goes in the config.
+// Eyes log only command kind, request ID, and outcome (never verbatim bodies). One-shot
+// single-device login tests carry their endpoint and credentials double-sealed to the eye's
+// current curve key inside TestSingleDevice.sealed.
 message Command {
   // An eye that finds this unset has been sent a command that it's too old for.
   oneof command {
@@ -20,6 +23,7 @@ message Command {
     Reload reload = 2;
     TestDevice test_device = 3;
     AfterSweep after_sweep = 4;
+    TestSingleDevice test_single_device = 5;
   }
 }
 
@@ -65,6 +69,32 @@ message AfterSweep {
   bool routed = 4;
 }
 
+// TestSingleDevice runs one bounded read of a single device (printer, UPS, or storage box) using
+// credentials sealed for this one test only. The eye accepts each sealed test at most once using
+// its current curve key, never caches the request or credentials, and returns a sanitized preview.
+message TestSingleDevice {
+  // Double-sealed SingleDeviceTestPayload (anonymous NaCl box to the eye inside an API-authenticated
+  // outer box, using single-test-only domain separation labels).
+  bytes sealed = 1;
+  // Unsecret identifier for logging and correlation.
+  string request_id = 2;
+}
+
+// SingleDeviceTestPayload is the plaintext sealed inside TestSingleDevice.sealed.
+message SingleDeviceTestPayload {
+  string org_id = 1;
+  string eye_id = 2;
+  string address_space_id = 3;
+  bytes ip = 4;
+  uint32 port = 5;
+  panoptes.enroll.v1.SingleDevice.Kind kind = 6;
+  panoptes.enroll.v1.SnmpCredentials credentials = 7;
+  bytes engine_id = 8;
+  bytes only_mac = 9;
+  bytes nonce = 10;
+  google.protobuf.Timestamp expires_at = 11;
+}
+
 message CommandReply {
   CommandOutcome outcome = 1;
   // One line for a person to read. It can be empty.
@@ -75,6 +105,15 @@ message CommandReply {
   uint32 already_running = 4;
   // For TestDevice, if the outcome is ACCEPTED.
   DeviceTest device_test = 5;
+  // For TestSingleDevice, if the outcome is ACCEPTED.
+  SingleDeviceTest single_device_test = 6;
+}
+
+// SingleDeviceTest is the sanitized result of a one-shot TestSingleDevice check.
+message SingleDeviceTest {
+  panoptes.envelope.v1.SnapshotError failure = 1;
+  panoptes.envelope.v1.SnmpEngine snmp_engine = 2;
+  repeated panoptes.envelope.v1.Group groups = 3;
 }
 
 message DeviceTest {

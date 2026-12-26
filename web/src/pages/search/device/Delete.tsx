@@ -103,7 +103,7 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
             </ul>
           </section>
         </div>
-        <p>If it returns, it counts as new, and pictures that you refused may be allowed again.</p>
+        <p>If it returns, it counts as new.</p>
         <p><strong>This can't be undone.</strong></p>
       </Form>
     </>

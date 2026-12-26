@@ -367,12 +367,12 @@ func (i *Ingest) dropLists(ctx context.Context, org string, now time.Time) error
 
 // tidy moves old bindings to the history, and deletes what nobody will ask for again.
 func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
-	// How fresh a reading is has nothing to do with what's old enough to be deleted.
-	if err := single.Expire(ctx, i.pool, org, now); err != nil {
-		return err
-	}
 	now, err := i.cfg.trusted(ctx, i.pool, now)
 	if err != nil {
+		return err
+	}
+	// With a storage box's readings goes what people have said about its disks.
+	if err := single.Expire(ctx, i.pool, org, now); err != nil {
 		return err
 	}
 	if err := i.store.Archive(ctx, identity.OrgID(org), now.Add(-inventory.EvidenceKept)); err != nil {

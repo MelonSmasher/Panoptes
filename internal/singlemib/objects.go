@@ -5,6 +5,7 @@ package singlemib
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	cfg "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 )
@@ -22,6 +23,7 @@ const (
 type Column struct {
 	Name, OID string
 	Kind      ValueKind
+	Optional  bool
 }
 
 type Object struct {
@@ -38,7 +40,11 @@ const (
 )
 
 func column(name, suffix string, kind ValueKind) Column {
-	return Column{name, "1.3.6.1.2.1." + suffix, kind}
+	return Column{Name: name, OID: "1.3.6.1.2.1." + suffix, Kind: kind}
+}
+
+func optionalColumn(name, suffix string, kind ValueKind) Column {
+	return Column{Name: name, OID: "1.3.6.1.2.1." + suffix, Kind: kind, Optional: true}
 }
 
 func object(kind cfg.SingleDevice_Kind, name string, width int, columns ...Column) Object {
@@ -53,8 +59,8 @@ func definitions() []Object {
 	// RFC 3805, RFC 2790, RFC 1628 and SNMPv2-MIB.
 	list := []Object{
 		object(printer, "prtMarkerSuppliesTable", 2,
-			column("prtMarkerSuppliesMarkerIndex", "43.11.1.1.2", Number),
-			column("prtMarkerSuppliesColorantIndex", "43.11.1.1.3", Number),
+			optionalColumn("prtMarkerSuppliesMarkerIndex", "43.11.1.1.2", Number),
+			optionalColumn("prtMarkerSuppliesColorantIndex", "43.11.1.1.3", Number),
 			column("prtMarkerSuppliesClass", "43.11.1.1.4", Number),
 			column("prtMarkerSuppliesType", "43.11.1.1.5", Number),
 			column("prtMarkerSuppliesDescription", "43.11.1.1.6", Text),
@@ -108,4 +114,25 @@ func Objects() []Object {
 		out[i].Columns = maps.Clone(out[i].Columns)
 	}
 	return out
+}
+
+// OtherDisk is whether a disk by this description is one of the system's own, or of its containers, and not one that people fill.
+// The page folds those, and the eye leaves them out where there are too many.
+func OtherDisk(label string) bool {
+	for _, prefix := range []string{"/dev", "/run", "/proc", "/sys", "/tmp", "/var/lib/docker", "/var/lib/containerd", "/mnt/.ix-apps", "/snap"} {
+		if label == prefix || strings.HasPrefix(label, prefix+"/") {
+			return true
+		}
+	}
+	if rest, ok := strings.CutPrefix(label, "/mnt/"); ok { // /mnt/POOL/ix-applications, where TrueNAS had its containers before /mnt/.ix-apps
+		if _, after, ok := strings.Cut(rest, "/"); ok && (after == "ix-applications" || strings.HasPrefix(after, "ix-applications/")) {
+			return true
+		}
+	}
+	if rest, ok := strings.CutPrefix(label, "/volume"); ok {
+		if _, after, ok := strings.Cut(rest, "/"); ok {
+			return after == "@docker" || strings.HasPrefix(after, "@docker/")
+		}
+	}
+	return false
 }

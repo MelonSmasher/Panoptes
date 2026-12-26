@@ -52,7 +52,7 @@ const cases: [what: string, of: Partial<Pulled>, says: string[]][] = [
   ]],
   ["another way held in reserve by spanning tree", { anotherWay: 6, ways: [{ ...way, stpBlocked: true }] }, [
     "6 devices depend on another way.",
-    "There's another way for 6 devices, through Te1/2 of sw-b to sw-c. Spanning tree holds it in reserve, so it can take over.",
+    "There's another way for 6 devices, through Te1/2 of sw-b to sw-c. It's held in reserve.",
   ]],
   ["a link blocked by spanning tree", { stpBlocked: true }, [
     "Spanning tree blocks this link, so nothing goes through it now.",

@@ -1,8 +1,12 @@
 package hardware
 
 import (
+	"maps"
+	"net/netip"
 	"slices"
 	"time"
+
+	"github.com/melonsmasher/panoptes/internal/identity"
 )
 
 // Known is a device that has been read before, as it was at its last reading.
@@ -107,6 +111,64 @@ const (
 	reasonHere      = "it's at the address of %s, and says too little about its hardware to tell whether it's still that one"
 	reasonNoList    = "it looks like %s, which doesn't say which addresses it has. If nobody says otherwise, it has moved here once nobody was at its old address for 7 days"
 )
+
+// An Index finds the few known devices that something can be. Comparing it with all of them takes long if there are thousands.
+type Index struct {
+	all              []Known
+	serials, engines map[string][]int
+	ports            map[identity.MAC][]int
+	at               map[place][]int
+}
+
+type place struct {
+	space string
+	ip    netip.Addr
+}
+
+// NewIndex makes one of known devices, which mustn't change after that.
+func NewIndex(all []Known) *Index {
+	x := &Index{all: all, serials: map[string][]int{}, engines: map[string][]int{}, ports: map[identity.MAC][]int{}, at: map[place][]int{}}
+	for i := range all {
+		k := &all[i]
+		for _, s := range k.Serials {
+			x.serials[s] = append(x.serials[s], i)
+		}
+		for _, m := range own(k.Ports) { // the others are made up, and many can have the same
+			x.ports[m] = append(x.ports[m], i)
+		}
+		if k.Engine != "" {
+			x.engines[k.Engine] = append(x.engines[k.Engine], i)
+		}
+		x.at[place{k.Space, k.At}] = append(x.at[place{k.Space, k.At}], i)
+	}
+	return x
+}
+
+// Near returns those that Who can find for something, in the same order: they have a serial number, a port or the engine ID in common with
+// it, or its address. Who says the same with them as with all.
+func (x *Index) Near(f Found) []Known {
+	near := map[int]bool{}
+	add := func(list []int) {
+		for _, i := range list {
+			near[i] = true
+		}
+	}
+	for _, s := range f.Serials {
+		add(x.serials[s])
+	}
+	for _, m := range f.Ports {
+		add(x.ports[m])
+	}
+	if f.Engine != "" {
+		add(x.engines[f.Engine])
+	}
+	add(x.at[place{f.Space, f.At}])
+	var out []Known
+	for _, i := range slices.Sorted(maps.Keys(near)) {
+		out = append(out, x.all[i])
+	}
+	return out
+}
 
 // StackStarts is how long the switches of a stack can take to start, one after the other. Until then, what's missing says
 // nothing.
@@ -331,6 +393,12 @@ func (a Facts) HasPart(f Facts) (is, known bool) {
 	ports, _ := inCommon(own(a.Ports), own(f.Ports))
 	all, _ := inCommon(own(a.Ports), own(a.Ports))
 	return ports > 0 && ports < all, false
+}
+
+// MayBePart says that Who goes by what else has answered, and by whether everything was looked for, if it compares this with something.
+func (k *Known) MayBePart(f Facts) bool {
+	part, _ := k.HasPart(f)
+	return part || k.PartOnly(f)
 }
 
 // PartOnly says that this is at most half of what's known as one device. More than half is always the larger part.

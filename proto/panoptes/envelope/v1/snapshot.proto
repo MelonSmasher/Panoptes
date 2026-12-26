@@ -298,6 +298,8 @@ message Group {
   google.protobuf.Timestamp observed_at = 3;
   bool complete = 4;
   repeated Cell cells = 5;
+  // How many disks of a storage box aren't in here, because there are more than one reading has room for.
+  uint32 left_out = 6;
 }
 
 message Cell {

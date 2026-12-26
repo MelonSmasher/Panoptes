@@ -4408,8 +4408,10 @@ type Device_Reading struct {
 	Percent   *float64 `protobuf:"fixed64,9,opt,name=percent,proto3,oneof" json:"percent,omitempty"`
 	OnBattery bool     `protobuf:"varint,10,opt,name=on_battery,json=onBattery,proto3" json:"on_battery,omitempty"`
 	// Set only on fixed disks, invalidated on row replacement or restart.
-	DiskToken     string `protobuf:"bytes,11,opt,name=disk_token,json=diskToken,proto3" json:"disk_token,omitempty"`
-	Hidden        bool   `protobuf:"varint,12,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	DiskToken string `protobuf:"bytes,11,opt,name=disk_token,json=diskToken,proto3" json:"disk_token,omitempty"`
+	Hidden    bool   `protobuf:"varint,12,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	// What it counts as in a search, such as toner or ink. Empty if nobody can search for it.
+	Measure       string `protobuf:"bytes,13,opt,name=measure,proto3" json:"measure,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4526,6 +4528,13 @@ func (x *Device_Reading) GetHidden() bool {
 		return x.Hidden
 	}
 	return false
+}
+
+func (x *Device_Reading) GetMeasure() string {
+	if x != nil {
+		return x.Measure
+	}
+	return ""
 }
 
 // Dispute is an address about which two eyes contradict each other, or two switches or routers that one
@@ -8596,7 +8605,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12-\n" +
 	"\x04days\x18\x02 \x03(\x0e2\x19.panoptes.api.v1.DayStateR\x04days\"D\n" +
 	"\x11GetDeviceResponse\x12/\n" +
-	"\x06device\x18\x01 \x01(\v2\x17.panoptes.api.v1.DeviceR\x06device\"\x8b-\n" +
+	"\x06device\x18\x01 \x01(\v2\x17.panoptes.api.v1.DeviceR\x06device\"\xa5-\n" +
 	"\x06Device\x12;\n" +
 	"\breadings\x18) \x03(\v2\x1f.panoptes.api.v1.Device.ReadingR\breadings\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -8635,7 +8644,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"notWatched\x12\x15\n" +
 	"\x06is_new\x18\x1d \x01(\bR\x05isNew\x12@\n" +
 	"\n" +
-	"search_gap\x18\x18 \x01(\v2!.panoptes.api.v1.Device.SearchGapR\tsearchGap\x1a\xf7\x02\n" +
+	"search_gap\x18\x18 \x01(\v2!.panoptes.api.v1.Device.SearchGapR\tsearchGap\x1a\x91\x03\n" +
 	"\aReading\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12;\n" +
@@ -8654,7 +8663,8 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	" \x01(\bR\tonBattery\x12\x1d\n" +
 	"\n" +
 	"disk_token\x18\v \x01(\tR\tdiskToken\x12\x16\n" +
-	"\x06hidden\x18\f \x01(\bR\x06hiddenB\n" +
+	"\x06hidden\x18\f \x01(\bR\x06hidden\x12\x18\n" +
+	"\ameasure\x18\r \x01(\tR\ameasureB\n" +
 	"\n" +
 	"\b_percent\x1a\x87\x03\n" +
 	"\aDispute\x12\x0e\n" +

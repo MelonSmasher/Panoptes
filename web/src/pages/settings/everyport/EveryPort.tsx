@@ -167,7 +167,7 @@ function Estimate({ of, on, named }: { of: EveryPortEstimate; on: boolean; named
       )}
       {silent > 0 && (
         <p>
-          {counted(silent, "device")} {silent === 1 ? "answers" : "answer"} nothing but an eye, so a round takes about 9 months there.
+          {counted(silent, "device")} {silent === 1 ? "answers" : "answer"} nothing but an eye.
         </p>
       )}
       {possible && !measured && <p className="rounds__aside">An estimate, because no scan has ended here yet.</p>}

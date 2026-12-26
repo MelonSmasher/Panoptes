@@ -85,6 +85,8 @@ func TestEventTypes(t *testing.T) {
 		159: "device.rounds_off",
 		190: "device.whose_changed",
 		191: "gear.question",
+		200: "device.single_unread",
+		201: "device.single_read_again",
 		202: "rule.failing",
 		203: "rule.works_again",
 		204: "switch.on_port",

@@ -11,6 +11,7 @@ import (
 	v1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -147,10 +148,12 @@ func (CommandOutcome) EnumDescriptor() ([]byte, []int) {
 
 // Command asks an eye to do something now. It's a request on cmd.<org>.<eye>, as a bare
 // message. The eye answers with a CommandReply, in the area_message of an Envelope, within
-// seconds: it doesn't wait until the work is done. Only a TestDevice takes longer. An eye that
-// isn't connected doesn't answer at all, and never gets to see the command.
+// seconds: it doesn't wait until the work is done. Only a TestDevice or TestSingleDevice takes
+// longer. An eye that isn't connected doesn't answer at all, and never gets to see the command.
 //
-// Commands aren't encrypted, and eyes log them. What's secret goes in the config.
+// Eyes log only command kind, request ID, and outcome (never verbatim bodies). One-shot
+// single-device login tests carry their endpoint and credentials double-sealed to the eye's
+// current curve key inside TestSingleDevice.sealed.
 type Command struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// An eye that finds this unset has been sent a command that it's too old for.
@@ -161,6 +164,7 @@ type Command struct {
 	//	*Command_Reload
 	//	*Command_TestDevice
 	//	*Command_AfterSweep
+	//	*Command_TestSingleDevice
 	Command       isCommand_Command `protobuf_oneof:"command"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -239,6 +243,15 @@ func (x *Command) GetAfterSweep() *AfterSweep {
 	return nil
 }
 
+func (x *Command) GetTestSingleDevice() *TestSingleDevice {
+	if x != nil {
+		if x, ok := x.Command.(*Command_TestSingleDevice); ok {
+			return x.TestSingleDevice
+		}
+	}
+	return nil
+}
+
 type isCommand_Command interface {
 	isCommand_Command()
 }
@@ -259,6 +272,10 @@ type Command_AfterSweep struct {
 	AfterSweep *AfterSweep `protobuf:"bytes,4,opt,name=after_sweep,json=afterSweep,proto3,oneof"`
 }
 
+type Command_TestSingleDevice struct {
+	TestSingleDevice *TestSingleDevice `protobuf:"bytes,5,opt,name=test_single_device,json=testSingleDevice,proto3,oneof"`
+}
+
 func (*Command_CollectNow) isCommand_Command() {}
 
 func (*Command_Reload) isCommand_Command() {}
@@ -266,6 +283,8 @@ func (*Command_Reload) isCommand_Command() {}
 func (*Command_TestDevice) isCommand_Command() {}
 
 func (*Command_AfterSweep) isCommand_Command() {}
+
+func (*Command_TestSingleDevice) isCommand_Command() {}
 
 // CollectNow runs methods right away. The next scheduled run of each is an interval later.
 type CollectNow struct {
@@ -512,6 +531,189 @@ func (x *AfterSweep) GetRouted() bool {
 	return false
 }
 
+// TestSingleDevice runs one bounded read of a single device (printer, UPS, or storage box) using
+// credentials sealed for this one test only. The eye accepts each sealed test at most once using
+// its current curve key, never caches the request or credentials, and returns a sanitized preview.
+type TestSingleDevice struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Double-sealed SingleDeviceTestPayload (anonymous NaCl box to the eye inside an API-authenticated
+	// outer box, using single-test-only domain separation labels).
+	Sealed []byte `protobuf:"bytes,1,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	// Unsecret identifier for logging and correlation.
+	RequestId     string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestSingleDevice) Reset() {
+	*x = TestSingleDevice{}
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestSingleDevice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestSingleDevice) ProtoMessage() {}
+
+func (x *TestSingleDevice) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestSingleDevice.ProtoReflect.Descriptor instead.
+func (*TestSingleDevice) Descriptor() ([]byte, []int) {
+	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *TestSingleDevice) GetSealed() []byte {
+	if x != nil {
+		return x.Sealed
+	}
+	return nil
+}
+
+func (x *TestSingleDevice) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+// SingleDeviceTestPayload is the plaintext sealed inside TestSingleDevice.sealed.
+type SingleDeviceTestPayload struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrgId          string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	EyeId          string                 `protobuf:"bytes,2,opt,name=eye_id,json=eyeId,proto3" json:"eye_id,omitempty"`
+	AddressSpaceId string                 `protobuf:"bytes,3,opt,name=address_space_id,json=addressSpaceId,proto3" json:"address_space_id,omitempty"`
+	Ip             []byte                 `protobuf:"bytes,4,opt,name=ip,proto3" json:"ip,omitempty"`
+	Port           uint32                 `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
+	Kind           v11.SingleDevice_Kind  `protobuf:"varint,6,opt,name=kind,proto3,enum=panoptes.enroll.v1.SingleDevice_Kind" json:"kind,omitempty"`
+	Credentials    *v11.SnmpCredentials   `protobuf:"bytes,7,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	EngineId       []byte                 `protobuf:"bytes,8,opt,name=engine_id,json=engineId,proto3" json:"engine_id,omitempty"`
+	OnlyMac        []byte                 `protobuf:"bytes,9,opt,name=only_mac,json=onlyMac,proto3" json:"only_mac,omitempty"`
+	Nonce          []byte                 `protobuf:"bytes,10,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SingleDeviceTestPayload) Reset() {
+	*x = SingleDeviceTestPayload{}
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SingleDeviceTestPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SingleDeviceTestPayload) ProtoMessage() {}
+
+func (x *SingleDeviceTestPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SingleDeviceTestPayload.ProtoReflect.Descriptor instead.
+func (*SingleDeviceTestPayload) Descriptor() ([]byte, []int) {
+	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SingleDeviceTestPayload) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SingleDeviceTestPayload) GetEyeId() string {
+	if x != nil {
+		return x.EyeId
+	}
+	return ""
+}
+
+func (x *SingleDeviceTestPayload) GetAddressSpaceId() string {
+	if x != nil {
+		return x.AddressSpaceId
+	}
+	return ""
+}
+
+func (x *SingleDeviceTestPayload) GetIp() []byte {
+	if x != nil {
+		return x.Ip
+	}
+	return nil
+}
+
+func (x *SingleDeviceTestPayload) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *SingleDeviceTestPayload) GetKind() v11.SingleDevice_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return v11.SingleDevice_Kind(0)
+}
+
+func (x *SingleDeviceTestPayload) GetCredentials() *v11.SnmpCredentials {
+	if x != nil {
+		return x.Credentials
+	}
+	return nil
+}
+
+func (x *SingleDeviceTestPayload) GetEngineId() []byte {
+	if x != nil {
+		return x.EngineId
+	}
+	return nil
+}
+
+func (x *SingleDeviceTestPayload) GetOnlyMac() []byte {
+	if x != nil {
+		return x.OnlyMac
+	}
+	return nil
+}
+
+func (x *SingleDeviceTestPayload) GetNonce() []byte {
+	if x != nil {
+		return x.Nonce
+	}
+	return nil
+}
+
+func (x *SingleDeviceTestPayload) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 type CommandReply struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Outcome CommandOutcome         `protobuf:"varint,1,opt,name=outcome,proto3,enum=panoptes.eye.v1.CommandOutcome" json:"outcome,omitempty"`
@@ -522,14 +724,16 @@ type CommandReply struct {
 	Started        uint32 `protobuf:"varint,3,opt,name=started,proto3" json:"started,omitempty"`
 	AlreadyRunning uint32 `protobuf:"varint,4,opt,name=already_running,json=alreadyRunning,proto3" json:"already_running,omitempty"`
 	// For TestDevice, if the outcome is ACCEPTED.
-	DeviceTest    *DeviceTest `protobuf:"bytes,5,opt,name=device_test,json=deviceTest,proto3" json:"device_test,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DeviceTest *DeviceTest `protobuf:"bytes,5,opt,name=device_test,json=deviceTest,proto3" json:"device_test,omitempty"`
+	// For TestSingleDevice, if the outcome is ACCEPTED.
+	SingleDeviceTest *SingleDeviceTest `protobuf:"bytes,6,opt,name=single_device_test,json=singleDeviceTest,proto3" json:"single_device_test,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CommandReply) Reset() {
 	*x = CommandReply{}
-	mi := &file_panoptes_eye_v1_command_proto_msgTypes[5]
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -541,7 +745,7 @@ func (x *CommandReply) String() string {
 func (*CommandReply) ProtoMessage() {}
 
 func (x *CommandReply) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_command_proto_msgTypes[5]
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -554,7 +758,7 @@ func (x *CommandReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandReply.ProtoReflect.Descriptor instead.
 func (*CommandReply) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CommandReply) GetOutcome() CommandOutcome {
@@ -592,6 +796,74 @@ func (x *CommandReply) GetDeviceTest() *DeviceTest {
 	return nil
 }
 
+func (x *CommandReply) GetSingleDeviceTest() *SingleDeviceTest {
+	if x != nil {
+		return x.SingleDeviceTest
+	}
+	return nil
+}
+
+// SingleDeviceTest is the sanitized result of a one-shot TestSingleDevice check.
+type SingleDeviceTest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Failure       *v1.SnapshotError      `protobuf:"bytes,1,opt,name=failure,proto3" json:"failure,omitempty"`
+	SnmpEngine    *v1.SnmpEngine         `protobuf:"bytes,2,opt,name=snmp_engine,json=snmpEngine,proto3" json:"snmp_engine,omitempty"`
+	Groups        []*v1.Group            `protobuf:"bytes,3,rep,name=groups,proto3" json:"groups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SingleDeviceTest) Reset() {
+	*x = SingleDeviceTest{}
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SingleDeviceTest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SingleDeviceTest) ProtoMessage() {}
+
+func (x *SingleDeviceTest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SingleDeviceTest.ProtoReflect.Descriptor instead.
+func (*SingleDeviceTest) Descriptor() ([]byte, []int) {
+	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SingleDeviceTest) GetFailure() *v1.SnapshotError {
+	if x != nil {
+		return x.Failure
+	}
+	return nil
+}
+
+func (x *SingleDeviceTest) GetSnmpEngine() *v1.SnmpEngine {
+	if x != nil {
+		return x.SnmpEngine
+	}
+	return nil
+}
+
+func (x *SingleDeviceTest) GetGroups() []*v1.Group {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
 type DeviceTest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why the device can't be read at all: it doesn't answer, or it doesn't take the credentials.
@@ -609,7 +881,7 @@ type DeviceTest struct {
 
 func (x *DeviceTest) Reset() {
 	*x = DeviceTest{}
-	mi := &file_panoptes_eye_v1_command_proto_msgTypes[6]
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -621,7 +893,7 @@ func (x *DeviceTest) String() string {
 func (*DeviceTest) ProtoMessage() {}
 
 func (x *DeviceTest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_command_proto_msgTypes[6]
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -634,7 +906,7 @@ func (x *DeviceTest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceTest.ProtoReflect.Descriptor instead.
 func (*DeviceTest) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeviceTest) GetFailure() *v1.SnapshotError {
@@ -680,7 +952,7 @@ type DeviceCheck struct {
 
 func (x *DeviceCheck) Reset() {
 	*x = DeviceCheck{}
-	mi := &file_panoptes_eye_v1_command_proto_msgTypes[7]
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -692,7 +964,7 @@ func (x *DeviceCheck) String() string {
 func (*DeviceCheck) ProtoMessage() {}
 
 func (x *DeviceCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_command_proto_msgTypes[7]
+	mi := &file_panoptes_eye_v1_command_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -705,7 +977,7 @@ func (x *DeviceCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceCheck.ProtoReflect.Descriptor instead.
 func (*DeviceCheck) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_eye_v1_command_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeviceCheck) GetMethod() v1.Method {
@@ -740,7 +1012,7 @@ var File_panoptes_eye_v1_command_proto protoreflect.FileDescriptor
 
 const file_panoptes_eye_v1_command_proto_rawDesc = "" +
 	"\n" +
-	"\x1dpanoptes/eye/v1/command.proto\x12\x0fpanoptes.eye.v1\x1a\x1fpanoptes/enroll/v1/config.proto\x1a\"panoptes/envelope/v1/network.proto\x1a#panoptes/envelope/v1/snapshot.proto\x1a\x1fpanoptes/envelope/v1/snmp.proto\"\x87\x02\n" +
+	"\x1dpanoptes/eye/v1/command.proto\x12\x0fpanoptes.eye.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fpanoptes/enroll/v1/config.proto\x1a\"panoptes/envelope/v1/network.proto\x1a#panoptes/envelope/v1/snapshot.proto\x1a\x1fpanoptes/envelope/v1/snmp.proto\"\xda\x02\n" +
 	"\aCommand\x12>\n" +
 	"\vcollect_now\x18\x01 \x01(\v2\x1b.panoptes.eye.v1.CollectNowH\x00R\n" +
 	"collectNow\x121\n" +
@@ -748,7 +1020,8 @@ const file_panoptes_eye_v1_command_proto_rawDesc = "" +
 	"\vtest_device\x18\x03 \x01(\v2\x1b.panoptes.eye.v1.TestDeviceH\x00R\n" +
 	"testDevice\x12>\n" +
 	"\vafter_sweep\x18\x04 \x01(\v2\x1b.panoptes.eye.v1.AfterSweepH\x00R\n" +
-	"afterSweepB\t\n" +
+	"afterSweep\x12Q\n" +
+	"\x12test_single_device\x18\x05 \x01(\v2!.panoptes.eye.v1.TestSingleDeviceH\x00R\x10testSingleDeviceB\t\n" +
 	"\acommand\"\xbd\x01\n" +
 	"\n" +
 	"CollectNow\x12\x1b\n" +
@@ -770,14 +1043,38 @@ const file_panoptes_eye_v1_command_proto_rawDesc = "" +
 	"\avlan_id\x18\x03 \x01(\rH\x00R\x06vlanId\x88\x01\x01\x12\x16\n" +
 	"\x06routed\x18\x04 \x01(\bR\x06routedB\n" +
 	"\n" +
-	"\b_vlan_id\"\xe4\x01\n" +
+	"\b_vlan_id\"I\n" +
+	"\x10TestSingleDevice\x12\x16\n" +
+	"\x06sealed\x18\x01 \x01(\fR\x06sealed\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"\xa0\x03\n" +
+	"\x17SingleDeviceTestPayload\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x15\n" +
+	"\x06eye_id\x18\x02 \x01(\tR\x05eyeId\x12(\n" +
+	"\x10address_space_id\x18\x03 \x01(\tR\x0eaddressSpaceId\x12\x0e\n" +
+	"\x02ip\x18\x04 \x01(\fR\x02ip\x12\x12\n" +
+	"\x04port\x18\x05 \x01(\rR\x04port\x129\n" +
+	"\x04kind\x18\x06 \x01(\x0e2%.panoptes.enroll.v1.SingleDevice.KindR\x04kind\x12E\n" +
+	"\vcredentials\x18\a \x01(\v2#.panoptes.enroll.v1.SnmpCredentialsR\vcredentials\x12\x1b\n" +
+	"\tengine_id\x18\b \x01(\fR\bengineId\x12\x19\n" +
+	"\bonly_mac\x18\t \x01(\fR\aonlyMac\x12\x14\n" +
+	"\x05nonce\x18\n" +
+	" \x01(\fR\x05nonce\x129\n" +
+	"\n" +
+	"expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xb5\x02\n" +
 	"\fCommandReply\x129\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2\x1f.panoptes.eye.v1.CommandOutcomeR\aoutcome\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +
 	"\astarted\x18\x03 \x01(\rR\astarted\x12'\n" +
 	"\x0falready_running\x18\x04 \x01(\rR\x0ealreadyRunning\x12<\n" +
 	"\vdevice_test\x18\x05 \x01(\v2\x1b.panoptes.eye.v1.DeviceTestR\n" +
-	"deviceTest\"\xfa\x01\n" +
+	"deviceTest\x12O\n" +
+	"\x12single_device_test\x18\x06 \x01(\v2!.panoptes.eye.v1.SingleDeviceTestR\x10singleDeviceTest\"\xc9\x01\n" +
+	"\x10SingleDeviceTest\x12=\n" +
+	"\afailure\x18\x01 \x01(\v2#.panoptes.envelope.v1.SnapshotErrorR\afailure\x12A\n" +
+	"\vsnmp_engine\x18\x02 \x01(\v2 .panoptes.envelope.v1.SnmpEngineR\n" +
+	"snmpEngine\x123\n" +
+	"\x06groups\x18\x03 \x03(\v2\x1b.panoptes.envelope.v1.GroupR\x06groups\"\xfa\x01\n" +
 	"\n" +
 	"DeviceTest\x12=\n" +
 	"\afailure\x18\x01 \x01(\v2#.panoptes.envelope.v1.SnapshotErrorR\afailure\x12<\n" +
@@ -818,44 +1115,60 @@ func file_panoptes_eye_v1_command_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_eye_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_panoptes_eye_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_panoptes_eye_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_panoptes_eye_v1_command_proto_goTypes = []any{
-	(DeviceCheckState)(0),     // 0: panoptes.eye.v1.DeviceCheckState
-	(CommandOutcome)(0),       // 1: panoptes.eye.v1.CommandOutcome
-	(*Command)(nil),           // 2: panoptes.eye.v1.Command
-	(*CollectNow)(nil),        // 3: panoptes.eye.v1.CollectNow
-	(*Reload)(nil),            // 4: panoptes.eye.v1.Reload
-	(*TestDevice)(nil),        // 5: panoptes.eye.v1.TestDevice
-	(*AfterSweep)(nil),        // 6: panoptes.eye.v1.AfterSweep
-	(*CommandReply)(nil),      // 7: panoptes.eye.v1.CommandReply
-	(*DeviceTest)(nil),        // 8: panoptes.eye.v1.DeviceTest
-	(*DeviceCheck)(nil),       // 9: panoptes.eye.v1.DeviceCheck
-	(v1.Method)(0),            // 10: panoptes.envelope.v1.Method
-	(*v1.IpPrefix)(nil),       // 11: panoptes.envelope.v1.IpPrefix
-	(*v1.SnapshotError)(nil),  // 12: panoptes.envelope.v1.SnapshotError
-	(*v1.SnmpSystemRows)(nil), // 13: panoptes.envelope.v1.SnmpSystemRows
-	(v11.SnmpProfile)(0),      // 14: panoptes.enroll.v1.SnmpProfile
+	(DeviceCheckState)(0),           // 0: panoptes.eye.v1.DeviceCheckState
+	(CommandOutcome)(0),             // 1: panoptes.eye.v1.CommandOutcome
+	(*Command)(nil),                 // 2: panoptes.eye.v1.Command
+	(*CollectNow)(nil),              // 3: panoptes.eye.v1.CollectNow
+	(*Reload)(nil),                  // 4: panoptes.eye.v1.Reload
+	(*TestDevice)(nil),              // 5: panoptes.eye.v1.TestDevice
+	(*AfterSweep)(nil),              // 6: panoptes.eye.v1.AfterSweep
+	(*TestSingleDevice)(nil),        // 7: panoptes.eye.v1.TestSingleDevice
+	(*SingleDeviceTestPayload)(nil), // 8: panoptes.eye.v1.SingleDeviceTestPayload
+	(*CommandReply)(nil),            // 9: panoptes.eye.v1.CommandReply
+	(*SingleDeviceTest)(nil),        // 10: panoptes.eye.v1.SingleDeviceTest
+	(*DeviceTest)(nil),              // 11: panoptes.eye.v1.DeviceTest
+	(*DeviceCheck)(nil),             // 12: panoptes.eye.v1.DeviceCheck
+	(v1.Method)(0),                  // 13: panoptes.envelope.v1.Method
+	(*v1.IpPrefix)(nil),             // 14: panoptes.envelope.v1.IpPrefix
+	(v11.SingleDevice_Kind)(0),      // 15: panoptes.enroll.v1.SingleDevice.Kind
+	(*v11.SnmpCredentials)(nil),     // 16: panoptes.enroll.v1.SnmpCredentials
+	(*timestamppb.Timestamp)(nil),   // 17: google.protobuf.Timestamp
+	(*v1.SnapshotError)(nil),        // 18: panoptes.envelope.v1.SnapshotError
+	(*v1.SnmpEngine)(nil),           // 19: panoptes.envelope.v1.SnmpEngine
+	(*v1.Group)(nil),                // 20: panoptes.envelope.v1.Group
+	(*v1.SnmpSystemRows)(nil),       // 21: panoptes.envelope.v1.SnmpSystemRows
+	(v11.SnmpProfile)(0),            // 22: panoptes.enroll.v1.SnmpProfile
 }
 var file_panoptes_eye_v1_command_proto_depIdxs = []int32{
 	3,  // 0: panoptes.eye.v1.Command.collect_now:type_name -> panoptes.eye.v1.CollectNow
 	4,  // 1: panoptes.eye.v1.Command.reload:type_name -> panoptes.eye.v1.Reload
 	5,  // 2: panoptes.eye.v1.Command.test_device:type_name -> panoptes.eye.v1.TestDevice
 	6,  // 3: panoptes.eye.v1.Command.after_sweep:type_name -> panoptes.eye.v1.AfterSweep
-	10, // 4: panoptes.eye.v1.CollectNow.methods:type_name -> panoptes.envelope.v1.Method
-	11, // 5: panoptes.eye.v1.AfterSweep.prefix:type_name -> panoptes.envelope.v1.IpPrefix
-	1,  // 6: panoptes.eye.v1.CommandReply.outcome:type_name -> panoptes.eye.v1.CommandOutcome
-	8,  // 7: panoptes.eye.v1.CommandReply.device_test:type_name -> panoptes.eye.v1.DeviceTest
-	12, // 8: panoptes.eye.v1.DeviceTest.failure:type_name -> panoptes.envelope.v1.SnapshotError
-	13, // 9: panoptes.eye.v1.DeviceTest.system:type_name -> panoptes.envelope.v1.SnmpSystemRows
-	14, // 10: panoptes.eye.v1.DeviceTest.profile:type_name -> panoptes.enroll.v1.SnmpProfile
-	9,  // 11: panoptes.eye.v1.DeviceTest.checks:type_name -> panoptes.eye.v1.DeviceCheck
-	10, // 12: panoptes.eye.v1.DeviceCheck.method:type_name -> panoptes.envelope.v1.Method
-	0,  // 13: panoptes.eye.v1.DeviceCheck.state:type_name -> panoptes.eye.v1.DeviceCheckState
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	7,  // 4: panoptes.eye.v1.Command.test_single_device:type_name -> panoptes.eye.v1.TestSingleDevice
+	13, // 5: panoptes.eye.v1.CollectNow.methods:type_name -> panoptes.envelope.v1.Method
+	14, // 6: panoptes.eye.v1.AfterSweep.prefix:type_name -> panoptes.envelope.v1.IpPrefix
+	15, // 7: panoptes.eye.v1.SingleDeviceTestPayload.kind:type_name -> panoptes.enroll.v1.SingleDevice.Kind
+	16, // 8: panoptes.eye.v1.SingleDeviceTestPayload.credentials:type_name -> panoptes.enroll.v1.SnmpCredentials
+	17, // 9: panoptes.eye.v1.SingleDeviceTestPayload.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 10: panoptes.eye.v1.CommandReply.outcome:type_name -> panoptes.eye.v1.CommandOutcome
+	11, // 11: panoptes.eye.v1.CommandReply.device_test:type_name -> panoptes.eye.v1.DeviceTest
+	10, // 12: panoptes.eye.v1.CommandReply.single_device_test:type_name -> panoptes.eye.v1.SingleDeviceTest
+	18, // 13: panoptes.eye.v1.SingleDeviceTest.failure:type_name -> panoptes.envelope.v1.SnapshotError
+	19, // 14: panoptes.eye.v1.SingleDeviceTest.snmp_engine:type_name -> panoptes.envelope.v1.SnmpEngine
+	20, // 15: panoptes.eye.v1.SingleDeviceTest.groups:type_name -> panoptes.envelope.v1.Group
+	18, // 16: panoptes.eye.v1.DeviceTest.failure:type_name -> panoptes.envelope.v1.SnapshotError
+	21, // 17: panoptes.eye.v1.DeviceTest.system:type_name -> panoptes.envelope.v1.SnmpSystemRows
+	22, // 18: panoptes.eye.v1.DeviceTest.profile:type_name -> panoptes.enroll.v1.SnmpProfile
+	12, // 19: panoptes.eye.v1.DeviceTest.checks:type_name -> panoptes.eye.v1.DeviceCheck
+	13, // 20: panoptes.eye.v1.DeviceCheck.method:type_name -> panoptes.envelope.v1.Method
+	0,  // 21: panoptes.eye.v1.DeviceCheck.state:type_name -> panoptes.eye.v1.DeviceCheckState
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_eye_v1_command_proto_init() }
@@ -868,16 +1181,17 @@ func file_panoptes_eye_v1_command_proto_init() {
 		(*Command_Reload)(nil),
 		(*Command_TestDevice)(nil),
 		(*Command_AfterSweep)(nil),
+		(*Command_TestSingleDevice)(nil),
 	}
 	file_panoptes_eye_v1_command_proto_msgTypes[4].OneofWrappers = []any{}
-	file_panoptes_eye_v1_command_proto_msgTypes[7].OneofWrappers = []any{}
+	file_panoptes_eye_v1_command_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_eye_v1_command_proto_rawDesc), len(file_panoptes_eye_v1_command_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   8,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

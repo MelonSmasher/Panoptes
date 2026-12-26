@@ -63,6 +63,8 @@ const (
 	outboxFile  = "outbox.db"
 	// switchesFile is what reading switches has to remember.
 	switchesFile = "switches.json"
+	// singleFile durably stores per-generation sequence counters for single-device SNMP polling.
+	singleFile = "single.json"
 	// loginsFile is how far the changes of their logins are. There's no login in it.
 	loginsFile = "logins.json"
 	// askedFile is when each network was last asked for SNMPv3.

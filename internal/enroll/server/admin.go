@@ -195,6 +195,12 @@ func (c Configs) write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, abov
 	if err := LockSettings(ctx, tx, orgID); err != nil {
 		return 0, err
 	}
+	// Lock this eye's single-device approvals before lockEye so Configs.Write and ingest
+	// always acquire single_approvals before eyes (preventing a 40P01 deadlock between
+	// single_refresh and noteSingleTold).
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM single_approvals WHERE org_id = $1 AND eye_id = $2 ORDER BY device_id COLLATE "C" FOR NO KEY UPDATE`, orgID, eyeID); err != nil {
+		return 0, fmt.Errorf("enroll: locking single-device approvals for eye %s: %w", eyeID, err)
+	}
 	var had int64 // when it enrolled
 	err := tx.QueryRow(ctx, `SELECT config_above FROM eyes WHERE org_id = $1 AND eye_id = $2`, orgID, eyeID).Scan(&had)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -202,9 +208,10 @@ func (c Configs) write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, abov
 	}
 	var config *enrollv1.EyeConfig
 	var to recipient
+	var singlePending bool
 	version, err := outbox.WriteEyeConfig(ctx, tx, orgID, eyeID, max(above, uint64(had)), //nolint:gosec // not negative
 		func(ctx context.Context, tx pgx.Tx, version uint64) (_ outbox.EyeConfig, err error) {
-			if config, to, err = c.build(ctx, tx, orgID, eyeID); err != nil {
+			if config, to, singlePending, err = c.build(ctx, tx, orgID, eyeID); err != nil {
 				return nil, err
 			}
 			config.Version = version
@@ -224,7 +231,7 @@ func (c Configs) write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, abov
 			return 0, err
 		}
 	}
-	pending := slices.ContainsFunc(config.GetInfrastructureDevices(), (*enrollv1.InfrastructureDevice).GetCredentialsPending)
+	pending := singlePending || slices.ContainsFunc(config.GetInfrastructureDevices(), (*enrollv1.InfrastructureDevice).GetCredentialsPending)
 	return version, markIncomplete(ctx, tx, orgID, eyeID, pending, to.enrolledAt, clearEnrollment)
 }
 
@@ -258,7 +265,7 @@ func decide(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig, to recip
 }
 
 // build reads what an eye should do, and the key to seal it to.
-func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*enrollv1.EyeConfig, recipient, error) {
+func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*enrollv1.EyeConfig, recipient, bool, error) {
 	config := &enrollv1.EyeConfig{OrgId: orgID, EyeId: eyeID}
 	var to recipient
 	err := tx.QueryRow(ctx, `
@@ -269,34 +276,38 @@ func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*en
 		WHERE e.org_id = $1 AND e.eye_id = $2`, orgID, eyeID).
 		Scan(&config.SiteId, &to.eyeName, &config.RoutedPacketsPerSecond, &to.nkey, &to.curveKey, &to.enrolledAt, &to.approved, &to.undecided)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, to, ErrNotEnrolled
+		return nil, to, false, ErrNotEnrolled
 	}
 	if err != nil {
-		return nil, to, fmt.Errorf("reading the eye: %w", err)
+		return nil, to, false, fmt.Errorf("reading the eye: %w", err)
 	}
 	if err := addRanges(ctx, tx, config); err != nil {
-		return nil, to, fmt.Errorf("reading the ranges: %w", err)
+		return nil, to, false, fmt.Errorf("reading the ranges: %w", err)
 	}
 	if err := c.addDevices(ctx, tx, config, !to.approved); err != nil {
-		return nil, to, fmt.Errorf("reading the infrastructure devices: %w", err)
+		return nil, to, false, fmt.Errorf("reading the infrastructure devices: %w", err)
+	}
+	singlePending, err := c.addSingleDevices(ctx, tx, config, !to.approved)
+	if err != nil {
+		return nil, to, false, fmt.Errorf("reading the single devices: %w", err)
 	}
 	if to.approved {
 		if err := addDiscoveries(ctx, tx, config); err != nil {
-			return nil, to, fmt.Errorf("reading the management networks: %w", err)
+			return nil, to, false, fmt.Errorf("reading the management networks: %w", err)
 		}
 		if c.ReadsGear {
 			if err := addLooks(ctx, tx, config); err != nil {
-				return nil, to, fmt.Errorf("reading whom to ask at once: %w", err)
+				return nil, to, false, fmt.Errorf("reading whom to ask at once: %w", err)
 			}
 		}
 		if err := c.addTries(ctx, tx, config); err != nil {
-			return nil, to, fmt.Errorf("reading which gear to try: %w", err)
+			return nil, to, false, fmt.Errorf("reading which gear to try: %w", err)
 		}
 	}
 
 	rows, err := tx.Query(ctx, `SELECT cidr FROM owned_networks WHERE org_id = $1 ORDER BY cidr`, orgID)
 	if err != nil {
-		return nil, to, fmt.Errorf("reading the owned networks: %w", err)
+		return nil, to, false, fmt.Errorf("reading the owned networks: %w", err)
 	}
 	config.OwnedSpace, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*envelopev1.IpPrefix, error) {
 		var cidr netip.Prefix
@@ -304,7 +315,7 @@ func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*en
 		return prefix(cidr), err
 	})
 	if err != nil {
-		return nil, to, fmt.Errorf("reading the owned networks: %w", err)
+		return nil, to, false, fmt.Errorf("reading the owned networks: %w", err)
 	}
 
 	// Only what matters to this eye. It has no business knowing the rest.
@@ -313,10 +324,11 @@ func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*en
 		WHERE org_id = $1 AND (address_space_id IS NULL OR address_space_id IN (
 			SELECT address_space_id FROM ranges WHERE org_id = $1 AND eye_id = $2
 			UNION SELECT address_space_id FROM infrastructure_devices WHERE org_id = $1 AND poller_eye_id = $2
+			UNION SELECT address_space_id FROM single_approvals WHERE org_id = $1 AND eye_id = $2
 			UNION SELECT m.address_space_id FROM management_networks m JOIN management_network_eyes e USING (org_id, management_network_id) WHERE m.org_id = $1 AND e.eye_id = $2))
 		ORDER BY exclusion_id`, orgID, eyeID)
 	if err != nil {
-		return nil, to, fmt.Errorf("reading the exclusions: %w", err)
+		return nil, to, false, fmt.Errorf("reading the exclusions: %w", err)
 	}
 	config.Exclusions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*enrollv1.Exclusion, error) {
 		x := &enrollv1.Exclusion{}
@@ -328,9 +340,9 @@ func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*en
 		return x, nil
 	})
 	if err != nil {
-		return nil, to, fmt.Errorf("reading the exclusions: %w", err)
+		return nil, to, false, fmt.Errorf("reading the exclusions: %w", err)
 	}
-	return config, to, nil
+	return config, to, singlePending, nil
 }
 
 // AsksV3 is an SQL condition for the row m of management_networks: its eyes ask there who answers over SNMPv3. Without a login for that,

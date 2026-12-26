@@ -37,7 +37,7 @@ test.each<[string, Partial<Whose>, string, string]>([
   ["some that weren't stored", { person: "EXAMPLE\\sam", use: "main", personDays: 7, days: 7, lastDay: ago(0), notStored: ago(3) }, "Mainly used by EXAMPLE\\sam.", "Some sign-ins weren't stored, the last one "],
   ["a gap after four days", { use: "early", days: 4, lastDay: ago(0), gapUntil: ago(0) }, "Nobody knows yet whose it is.", "had a gap that ended today."],
   ["a gap after two days", { use: "early", days: 2, lastDay: ago(0), gapUntil: ago(1) }, "Nobody knows yet whose it is.", "had a gap that ended yesterday."],
-  ["the first run", { workingOut: true }, "Whose it is is being worked out.", "Going through the sign-ins for the first time takes a few minutes."],
+  ["the first run", { workingOut: true }, "Whose it is is being worked out.", "It's still being worked out."],
   ["by hand", { ownership: "company", ownershipByHand: { by: "alma", at: ago(3) }, person: "Room 12", personByHand: { by: "alma", at: ago(3) } }, "The company's, Room 12 has it.", "alma said 3 days ago whose it is."],
   ["long ago", { ownership: "personal", person: "EXAMPLE\\sam", use: "main", personDays: 20, days: 20, lastDay: ago(60) }, "Personal, EXAMPLE\\sam's.", "That's from the last sign-in, on "],
 ])("says whose it is at the top, and why further down: %s", async (_, whose, answer, why) => {

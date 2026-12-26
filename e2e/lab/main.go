@@ -79,6 +79,8 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return h.serveControl(ctx)
+	case "supervisor":
+		return runSupervisor(ctx, args[1:])
 	case "healthcheck":
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1"+controlPort+"/healthz", nil)
 		if err != nil {
@@ -120,6 +122,7 @@ type host struct {
 	routeTo      netip.Prefix // a network that it reaches through routeVia
 	routeVia     netip.Addr
 	switches     *network
+	single       *singleAgent
 }
 
 // service is what a host announces.
@@ -172,6 +175,7 @@ func parseHost(args []string) (*host, error) {
 	annex := flags.String("annex", "", "the router's address in the network behind it")
 	route := flags.String("route", "", "a network and the router that leads there, such as 198.51.100.0/24,192.0.2.1")
 	switches := flags.Bool("switches", false, "play two switches")
+	singleKind := flags.String("single-agent", "", "answer over SNMP as a single device (printer, ups, storage, or newcomer)")
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
@@ -198,6 +202,11 @@ func parseHost(args []string) (*host, error) {
 			return nil, errors.New("the switches are two hosts, so it takes --more 1")
 		}
 		h.switches = newNetwork(h)
+	}
+	if *singleKind != "" {
+		if h.single, err = newSingleAgent(*singleKind); err != nil {
+			return nil, err
+		}
 	}
 	if *isRouter {
 		behind := netip.Prefix{}
@@ -272,6 +281,9 @@ func (h *host) run(ctx context.Context) error {
 	}
 	if h.switches != nil {
 		start("the switches", func(ctx context.Context) error { return h.switches.run(ctx, h) })
+	}
+	if h.single != nil {
+		start("the single-device SNMP agent", func(ctx context.Context) error { return h.single.run(ctx, h.ip.Addr()) })
 	}
 	start("control", h.serveControl)
 	select {
@@ -357,6 +369,43 @@ func (h *host) serveControl(ctx context.Context) error {
 		}
 		return h.addAddress(p)
 	}))
+	mux.HandleFunc("POST /readdress", do("moved to another address", func(r *http.Request) error {
+		oldP, err := netip.ParsePrefix(r.URL.Query().Get("old"))
+		if err != nil {
+			return err
+		}
+		newP, err := netip.ParsePrefix(r.URL.Query().Get("new"))
+		if err != nil {
+			return err
+		}
+		if h.single != nil {
+			h.single.close()
+		}
+		if err := h.removeAddress(oldP); err != nil {
+			return err
+		}
+		if err := h.addAddress(newP); err != nil {
+			return err
+		}
+		h.ip = newP
+		if h.single != nil {
+			return h.single.listen(newP.Addr())
+		}
+		return nil
+	}))
+	mux.HandleFunc("POST /single", do("changed single-device SNMP state", func(r *http.Request) error {
+		if h.single == nil {
+			return errors.New("this host has no single-device SNMP agent")
+		}
+		return h.single.setMode(r.URL.Query().Get("mode"))
+	}))
+	mux.HandleFunc("GET /snmp-hits", func(w http.ResponseWriter, _ *http.Request) {
+		if h.single == nil {
+			http.Error(w, "this host has no single-device SNMP agent", http.StatusBadRequest)
+			return
+		}
+		_, _ = fmt.Fprint(w, h.single.hits.Load())
+	})
 	mux.HandleFunc("POST /dhcp", do("asked for an address", func(r *http.Request) error { return h.getAddress(r.Context()) }))
 	mux.HandleFunc("POST /open", do("opened a port", func(r *http.Request) error {
 		return h.open(ctx, r.URL.Query().Get("port"), r.URL.Query().Get("as")) // for longer than the request

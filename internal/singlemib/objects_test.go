@@ -22,6 +22,14 @@ func TestPublishedObjects(t *testing.T) {
 			switch name {
 			case "prtMarkerSuppliesIndex", "prtMarkerColorantIndex", "prtMarkerIndex":
 				t.Fatal(name)
+			case "prtMarkerSuppliesMarkerIndex", "prtMarkerSuppliesColorantIndex":
+				if !c.Optional {
+					t.Fatalf("%s must be optional", name)
+				}
+			default:
+				if c.Optional {
+					t.Fatalf("%s must not be optional", name)
+				}
 			}
 		}
 		clear(o.Columns)

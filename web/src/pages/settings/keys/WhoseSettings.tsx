@@ -90,7 +90,6 @@ function Policies({ policies }: { policies: Data["policies"] }) {
                 },
               ]}
             >
-              {p.name === other && <p>Some devices used more policies in one day than are kept apart, so these don't count.</p>}
               <p>{p.personal ? <strong>Only for personal devices.</strong> : "Doesn't say whose a device is."}{p.marked && <> {said(p.marked)}</>}</p>
               <p className="entry__aside">
                 {p.lastDay ? `${count(p.devices, "device", "devices")} and ${count(p.people, "person", "people")} in the last 90 days, last ${dayOf(p.lastDay)}` : "No device is left that it was used on"}, through <Untrusted text={p.server} />

@@ -176,7 +176,7 @@ function HowSure({ whose }: { whose: Answer }): ReactNode {
   if (use === "shared") return "Nobody signed in much more often than the others.";
   if (use === "early") return `It's too early to say who mainly uses it, with ${days} of 5 days that have a sign-in.`;
   if (whose.countsFrom && use === "") return "It's too early to say who mainly uses it.";
-  if (whose.workingOut && use === "") return "Going through the sign-ins for the first time takes a few minutes.";
+  if (whose.workingOut && use === "") return "It's still being worked out.";
   return null;
 }
 

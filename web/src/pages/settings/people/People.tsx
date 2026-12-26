@@ -238,7 +238,7 @@ function ChangeRole({ user, you, close }: { user: User; you: boolean; close: () 
           ) : groups.data ? (
             groups.data.atSignIn ? (
               <p>
-                They keep this role until their next sign-in, within 12 hours. If they&rsquo;re in none of the groups then, they don&rsquo;t get in.{user.role === "admin" && " If they aren't an administrator any more, their keys and tokens pause."}
+                They keep this role until their next sign-in.
               </p>
             ) : groups.data.role ? (
               <p>

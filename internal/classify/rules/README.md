@@ -24,6 +24,7 @@ Each file is a list of rules. A rule says what a device is if something about it
 - **`yields`** is for a rule that only counts if the others don't settle what the device is, or only that it's a computer.
 - **`if`** has the conditions. All have to fit. In a list, one is enough. What's within one `mdns`, `upnp`, `service` or
   `lldp` has to fit the same service, announcement or neighbor.
+- **`answers_as`** is `printer`, `ups` or `storage`: what a device has given values for when it was read by itself over SNMP.
 - **`unless`** is an exception, in the same form.
 - **`yes` and `no`** are examples, and the tests go through them. Every rule needs one that it fits.
 

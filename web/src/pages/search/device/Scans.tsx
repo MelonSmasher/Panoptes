@@ -95,10 +95,8 @@ export function Scans({ id, services = [] }: { id: string; services?: Service[] 
                         close();
                       }}
                     >
-                      {data.scans.some(({ blocks }) => blocks?.mayAllow && blocks.whyNot !== "takes_everything") ? (
+                      {data.scans.some(({ blocks }) => blocks?.mayAllow && blocks.whyNot !== "takes_everything") && (
                         <p>It stopped answering before, and may have to be switched off and on by hand if that happens again.</p>
-                      ) : (
-                        <p>If a firewall still takes connections on nearly every port, the scan ends the same way again.</p>
                       )}
                     </Form>
                   ),
@@ -205,10 +203,7 @@ const monthDayFormat = new Intl.DateTimeFormat("en", { month: "long", day: "nume
 
 /** About when all of them have been tried. Nobody can promise a day that's months away. */
 function doneWords(date: Date): string {
-  const days = (date.getTime() - Date.now()) / 86_400_000;
-  if (days > 365) return ". At this pace, all of them take more than a year";
-  if (days > 45) return `. At this pace, all of them take about ${Math.round(days / 30.4)} more months`;
-  return `, all of them by about ${dayLabel(date)}`;
+  return date.getTime() - Date.now() > 45 * 86_400_000 ? "" : `, all of them by about ${dayLabel(date)}`;
 }
 
 function dayLabel(date: Date): string {
@@ -250,15 +245,15 @@ function WhyNot({ blocks: { whyNot, blocker, mayAllow }, admin }: { blocks: Bloc
         </>
       );
     case "paused":
-      return "Scanning every TCP port is paused here, because the device stopped answering. It goes on by itself.";
+      return "Scanning every TCP port is paused here, because the device stopped answering.";
     case "refusing":
       return "Scanning every TCP port is paused here, because every port that was open refuses connections now.";
     case "shut_out":
-      return "Scanning every TCP port is paused here, because several devices refuse everything from the worker. A firewall may be shutting it out.";
+      return "Scanning every TCP port is paused here, because several devices refuse everything from the worker.";
     case "range_off":
       return `${usual}somebody left this range out of that.`;
     case "range_stopped":
-      return "Scanning every TCP port is paused in this range, because several devices stopped answering. It goes on by itself.";
+      return "Scanning every TCP port is paused in this range, because several devices stopped answering.";
     case "takes_everything":
       return "Nobody can tell which ports are open here, because something takes connections on most of them, most likely a firewall.";
     case "not_in_trial":
@@ -310,7 +305,7 @@ function AllPorts({ blocks, admin }: { blocks: BlockCoverage; admin: boolean }) 
           </>
         )}
       </p>
-      {doubt && <p>No open port answered, so a firewall may have said which ones are closed.</p>}
+      {doubt && <p>No open port answered.</p>}
       {!whyNot && some && (
         <div className="scans__bar" role="progressbar" aria-label="TCP ports scanned" aria-valuenow={triedPorts} aria-valuemin={0} aria-valuemax={totalPorts} aria-valuetext={`${tried} of ${total}`}>
           <span className="scans__bar-fill" style={{ width: `${Math.min(100, (triedPorts / totalPorts) * 100)}%` }} />

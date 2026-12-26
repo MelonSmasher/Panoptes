@@ -19,7 +19,8 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 	if NewDeviceSecrets(f.Configs.Secrets).Usable() != nil {
 		return nil //nolint:nilerr // see above
 	}
-	rows, _ := f.Pool.Query(ctx, `SELECT DISTINCT org_id FROM infrastructure_devices WHERE poller_eye_id IS NOT NULL ORDER BY 1`)
+	rows, _ := f.Pool.Query(ctx, `SELECT DISTINCT org_id FROM infrastructure_devices WHERE poller_eye_id IS NOT NULL
+		UNION SELECT DISTINCT org_id FROM single_approvals ORDER BY 1`)
 	orgs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return fmt.Errorf("enroll: looking for eyes with logins: %w", err)
@@ -41,8 +42,26 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 				holdOnly = append(holdOnly, d)
 			}
 		}
-		for _, eye := range slices.Sorted(maps.Keys(changed)) {
-			if err := f.giveOrTake(ctx, org, eye, changed[eye]); err != nil {
+		singleAll, err := mayuse.SingleFacts(ctx, f.Pool, org, "")
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		singleChanged := map[string][]mayuse.SingleDevice{}
+		for _, d := range singleAll {
+			if !d.AuthFailed && (mayuse.May(d.Asked) != d.Withheld || !d.Only().Equal(d.Told)) {
+				singleChanged[d.Eye] = append(singleChanged[d.Eye], d)
+			}
+		}
+		eyesSet := map[string]bool{}
+		for eye := range changed {
+			eyesSet[eye] = true
+		}
+		for eye := range singleChanged {
+			eyesSet[eye] = true
+		}
+		for _, eye := range slices.Sorted(maps.Keys(eyesSet)) {
+			if err := f.giveOrTake(ctx, org, eye, changed[eye], singleChanged[eye]); err != nil {
 				problems = append(problems, err) // the others can still have theirs
 			}
 		}
@@ -76,7 +95,7 @@ func (f *Finisher) changesAgain(ctx context.Context) error {
 	}
 	var problems []error
 	f.again = slices.DeleteFunc(f.again, func(e changingEye) bool {
-		err := f.giveOrTake(ctx, e.Org, e.ID, nil)
+		err := f.giveOrTake(ctx, e.Org, e.ID, nil, nil)
 		if err != nil {
 			problems = append(problems, err) // the others can still have theirs, and this one is tried again
 		}
@@ -112,18 +131,22 @@ func (f *Finisher) syncHeld(ctx context.Context, orgID string) error {
 }
 
 // giveOrTake writes an eye's config again. It decides anew: what was read before may have changed.
-func (f *Finisher) giveOrTake(ctx context.Context, orgID, eyeID string, changed []mayuse.Device) error {
+func (f *Finisher) giveOrTake(ctx context.Context, orgID, eyeID string, changed []mayuse.Device, singleChanged []mayuse.SingleDevice) error {
 	var version uint64
 	err := pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) (err error) {
 		if version, err = f.Configs.Write(ctx, tx, orgID, eyeID, 0); errors.Is(err, ErrNotEnrolled) {
 			// It's shut out, and gets a config when it enrolls again. Configs.Write already holds LockSettings;
-			// re-read Facts inside the lock so we never write stale pre-lock state.
+			// re-read Facts and SingleFacts inside the lock so we never write stale pre-lock state.
 			version = 0
 			fresh, err := mayuse.Facts(ctx, tx, orgID, eyeID)
 			if err != nil {
 				return err
 			}
-			return noteTold(ctx, tx, orgID, fresh)
+			freshSingle, err := mayuse.SingleFacts(ctx, tx, orgID, eyeID)
+			if err != nil {
+				return err
+			}
+			return errors.Join(noteTold(ctx, tx, orgID, fresh), noteSingleTold(ctx, tx, orgID, freshSingle))
 		}
 		return err
 	})
@@ -134,6 +157,11 @@ func (f *Finisher) giveOrTake(ctx context.Context, orgID, eyeID string, changed 
 		only, given := d.Only(), d.Given()
 		f.Log.InfoContext(ctx, "a login may be used again, or may not any more, or is for somebody else", "infrastructure_device", d.ID, "eye", eyeID,
 			"withheld", string(given.Why), "new_one_withheld", string(given.NextWhy), "only_one_engine", only.Engine != nil, "only_macs", len(only.MACs), "version", version)
+	}
+	for _, d := range singleChanged {
+		only := d.Only()
+		f.Log.InfoContext(ctx, "a single-device login may be used again, or may not any more, or is for somebody else", "device", d.DeviceID, "eye", eyeID,
+			"withheld", string(mayuse.May(d.Asked)), "only_one_engine", only.Engine != nil, "only_one_mac", len(only.MACs) > 0, "version", version)
 	}
 	return nil
 }

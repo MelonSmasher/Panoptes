@@ -129,7 +129,6 @@ test("a port that leads to another switch says so where somebody chooses it", as
   await user.selectOptions(await details.findByLabelText("Switch"), "sw-office");
   await details.findByRole("option", { name: "Gi1/0/2, to a switch, storage rack" });
   expect(details.getByRole("option", { name: "Gi1/0/3, many devices" })).toBeTruthy();
-  expect(details.getByText(/a switch counts once with all that's behind it/)).toBeTruthy();
 });
 
 test("roaming is left out unless somebody asks for it", async () => {

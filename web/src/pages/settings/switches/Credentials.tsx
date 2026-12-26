@@ -5,6 +5,7 @@ import type { Fields } from "../../../parts/useSubmit";
 import { visible } from "../../../text/untrusted";
 import type { ShownAccess, SnmpCredentials, SwitchSuggestion } from "../data/types";
 import { guess, kinds, type KindOfSwitch } from "./kinds";
+import "./switches.css";
 
 export const describe = ({ version, user, priv }: ShownAccess) =>
   version === "v3" ? `SNMPv3 as ${visible(user)}, ${priv === "none" ? "not encrypted" : "encrypted"}` : "a community string for SNMPv2c";
@@ -16,6 +17,8 @@ interface Options {
   suggestion?: SwitchSuggestion;
   /** It's for all in a network, which is asked for first. */
   many?: boolean;
+  /** Why it stays with the version of SNMP that it has. */
+  sameVersion?: string;
   /** It goes to whatever is found in a network. So it's encrypted, and better made up than thought up. */
   forNetwork?: boolean;
 }
@@ -31,7 +34,7 @@ interface Credentials {
 }
 
 /** Asks for the credentials of one switch, or of a login that several take. */
-export function useCredentials({ saved, isNew, suggestion, many = false, forNetwork = false }: Options): Credentials {
+export function useCredentials({ saved, isNew, suggestion, many = false, sameVersion, forNetwork = false }: Options): Credentials {
   const [version, setVersion] = useState<"v3" | "v2c">(saved?.version === "v2c" ? "v2c" : "v3");
   // Nobody knows what a new one is before somebody says so, and its credentials depend on it.
   const [kind, setKind] = useState<KindOfSwitch | undefined>(isNew ? guess(suggestion) : "other");
@@ -82,7 +85,7 @@ export function useCredentials({ saved, isNew, suggestion, many = false, forNetw
   );
   const fields = about && (
     <>
-      <Choice
+      {sameVersion ? <p>{sameVersion}</p> : <Choice
         label="How it's asked"
         name="version"
         value={version}
@@ -91,7 +94,7 @@ export function useCredentials({ saved, isNew, suggestion, many = false, forNetw
           { value: "v3", label: "SNMPv3", hint: "With a user, and encrypted" },
           { value: "v2c", label: "SNMPv2c", hint: forNetwork ? "With a community string that anyone on the way can read. For gear that can't do better: nobody gets it before you've chosen them, and nothing new gets it by itself" : "With a community string that anyone on the way can read. For devices that can't do better" },
         ]}
-      />
+      />}
       {version === "v3" ? (
         <UserFields user={saved?.user} onePassword={about.onePassword} auth={auth} setAuth={setAuth} priv={priv} setPriv={setPriv} secrets={forNetwork ? secrets : undefined} setSecrets={setSecrets} />
       ) : (

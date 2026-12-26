@@ -7,7 +7,7 @@ const results: Record<string, (provider: string) => string> = {
   disabled: () => "Your account here is disabled. An administrator can enable it again.",
   no_group: (provider) => `${provider} knows who you are, but none of your groups there lets you in here any more. Ask an administrator, or whoever looks after those groups.`,
   unclear_groups: (provider) => `${provider} didn't say which groups you're in. Your role here depends on them, so you can't go on. Ask an administrator, or whoever looks after ${provider}.`,
-  too_many_groups: (provider) => `You're in more groups than ${provider} can name, so nobody here knows which role you have. Whoever looks after it can have it send app roles, or only the groups that count here.`,
+  too_many_groups: (provider) => `You're in more groups than ${provider} can name. Ask an administrator.`,
   other_domain: (provider) => `That account at ${provider} isn't from the organization that uses this. Choose another one there.`,
   fewer_rights: () => "Your groups give you less here than before, so you've been signed out. Sign in again to go on with what you have now.",
   cancelled: (provider) => `You didn't finish signing in at ${provider}.`,

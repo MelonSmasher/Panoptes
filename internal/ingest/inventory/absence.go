@@ -156,6 +156,17 @@ func (l absenceLoader) Reached(ctx context.Context, org identity.OrgID, bindings
 		GROUP BY 1`, func(x *absence.Reach, at time.Time) { x.Last = at }); err != nil {
 		return nil, fmt.Errorf("inventory: loading whom routers reach: %w", err)
 	}
+	// Whoever answers an eye over SNMP is there too. A printer that's read every 15 minutes may never be "reachable" just when
+	// its router is read, and that's all the router says of it.
+	if err := signs(`SELECT k.id, a.last_read_at FROM `+wanted+` JOIN bindings b ON b.org_id = $1 AND b.binding_id = k.id
+			JOIN single_approvals a ON a.org_id = $1 AND a.device_id = b.device_id AND a.address_space_id = k.space AND a.ip = k.ip
+		WHERE a.last_read_at IS NOT NULL`, func(x *absence.Reach, at time.Time) {
+		if at.After(x.Last) {
+			x.Last = at
+		}
+	}); err != nil {
+		return nil, fmt.Errorf("inventory: loading who answers an eye: %w", err)
+	}
 	return out, nil
 }
 

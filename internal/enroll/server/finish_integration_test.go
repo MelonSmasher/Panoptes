@@ -19,6 +19,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/protobuf/proto"
 
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
@@ -655,4 +656,61 @@ func TestIntegrationNobodyGuardsAWorker(t *testing.T) {
 	later(10)
 	exec(`UPDATE worker_keys SET revoked_at = now() WHERE worker_id = 'w2'`)
 	want("about a revoked worker", gone, back, gone, back)
+}
+
+// A config whose only pending credentials belong to a single device must still mark the eye
+// incomplete until the encryption key is available to seal that login.
+func TestIntegrationSinglePendingKeepsEyeIncomplete(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	eye, err := enrollWith(t, dial(t, i), newKeys(t).request(t, i.Token(t, server.TokenRequest{SiteID: "hq"}), "East"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := eye.GetEyeId()
+	i.SetAPI(false)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := i.DB.App.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE eyes SET config_incomplete_since = NULL WHERE org_id = 'acme' AND eye_id = $1`, id)
+	sg := server.NewSingleSecrets(enrolltest.Secrets(t))
+	blob, err := sg.SealLogin(&enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_User{User: &enrollv1.SnmpUser{
+		Name: "printer-ro", AuthProtocol: enrollv1.SnmpAuthProtocol_SNMP_AUTH_PROTOCOL_SHA256, AuthPassphrase: "auth-password",
+		PrivProtocol: enrollv1.SnmpPrivProtocol_SNMP_PRIV_PROTOCOL_AES128, PrivPassphrase: "priv-password",
+	}}}, "acme", "login-prn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen)
+		VALUES ('acme', 'prn-pending', 1, 'mac', 'active', now(), false, now(), now(), now())`)
+	exec(`INSERT INTO single_snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol)
+		VALUES ('acme', 'login-prn', 'Printers', $1, 'v3', 'printer-ro', 'sha256', 'aes128')`, blob)
+	exec(`INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3)
+		VALUES ('acme', 'prn-pending', 'gen-1', 'home', '192.0.2.71', 161, $1, 'login-prn', 1, true)`, id)
+
+	// Without Secrets, addSingleDevices cannot seal the login and must mark the eye incomplete.
+	withoutKey := server.Configs{Key: i.Configs.Key}
+	if err := pgx.BeginFunc(t.Context(), i.DB.App, func(tx pgx.Tx) error {
+		_, err := withoutKey.Write(t.Context(), tx, "acme", id, 0)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !incomplete(t, i, id) {
+		t.Fatal("eye with a single device waiting for its login was marked complete")
+	}
+
+	// Once Secrets is available again, writing the config seals the login and clears incomplete.
+	if err := pgx.BeginFunc(t.Context(), i.DB.App, func(tx pgx.Tx) error {
+		_, err := i.Configs.Write(t.Context(), tx, "acme", id, 0)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if incomplete(t, i, id) {
+		t.Fatal("eye stayed incomplete after its single-device login was sealed")
+	}
 }

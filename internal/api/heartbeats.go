@@ -20,6 +20,7 @@ import (
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/eye/bus"
+	"github.com/melonsmasher/panoptes/internal/ingest/single"
 	"github.com/melonsmasher/panoptes/internal/natsauth/permissions"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
@@ -544,6 +545,9 @@ func (h *heartbeats) reconcile(ctx context.Context, orgID, eyeID string, now tim
 	var version uint64
 	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		if err := server.LockSettings(ctx, tx, orgID); err != nil {
+			return err
+		}
+		if err := single.LockEyes(ctx, tx, orgID, single.Whose{Eyes: []string{eyeID}}); err != nil {
 			return err
 		}
 		// Of several processes, one acts.

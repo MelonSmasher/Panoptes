@@ -496,7 +496,7 @@ func singleExample() example {
 	target := &envelopev1.Target{Target: &envelopev1.Target_Single{Single: &envelopev1.SingleTarget{
 		DeviceId: "storage", AddressSpaceId: "office", Ip: ip("192.0.2.73"), Port: 161, ApprovalGeneration: id(912),
 	}}}
-	g := &envelopev1.Group{MibObject: "hrStorageTable", Sequence: 1, ObservedAt: at(time.Second), Complete: true, Cells: []*envelopev1.Cell{
+	g := &envelopev1.Group{MibObject: "hrStorageTable", Sequence: 1, ObservedAt: at(time.Second), Complete: true, LeftOut: 2, Cells: []*envelopev1.Cell{
 		{Index: []uint32{1}, Column: "hrStorageType", Value: &envelopev1.Cell_Oid{Oid: "1.3.6.1.2.1.25.2.1.4"}},
 		{Index: []uint32{1}, Column: "hrStorageDescr", Value: &envelopev1.Cell_Text{Text: "Volume 1"}},
 		{Index: []uint32{1}, Column: "hrStorageAllocationUnits", Value: &envelopev1.Cell_Number{Number: 4096}},

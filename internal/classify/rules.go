@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 37
+const Version = 38
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -115,7 +115,8 @@ type Condition struct {
 	MED        *onMED    `yaml:"med"`
 	Answer     *onAnswer `yaml:"answer"`
 	SNMP       *onSNMP   `yaml:"snmp"`
-	Does       list      `yaml:"does"` // forwards, routes, radios, ports, gateway: all of them
+	AnswersAs  list      `yaml:"answers_as"` // printer, ups or storage: what a device that's read by itself has values for
+	Does       list      `yaml:"does"`       // forwards, routes, radios, ports, gateway: all of them
 }
 
 // does are what a polled device can do or have, and what an eye says of its gateway, with the names that rules and
@@ -256,7 +257,7 @@ func (c *Condition) sources() (s source) {
 		from source
 	}{
 		{len(c.Vendor) > 0 || c.Company != "" || c.Makes != "" || len(c.Guest) > 0, fromVendor}, {len(c.Name) > 0, fromName}, {c.DHCP != nil || c.DHCPv6 != nil, fromDHCP}, {c.MDNS != nil || len(c.Announces) > 0, fromMDNS}, {c.UPnP != nil, fromUPnP},
-		{c.Service != nil || len(c.Ports) > 0 || c.Answer != nil, fromScan}, {c.LLDP != nil || c.MED != nil, fromNeighbor}, {c.SNMP != nil || len(c.Does) > 0, fromSNMP},
+		{c.Service != nil || len(c.Ports) > 0 || c.Answer != nil, fromScan}, {c.LLDP != nil || c.MED != nil, fromNeighbor}, {c.SNMP != nil || len(c.Does) > 0 || len(c.AnswersAs) > 0, fromSNMP},
 		{c.Randomized != nil, fromVendor},
 	} {
 		if x.used {

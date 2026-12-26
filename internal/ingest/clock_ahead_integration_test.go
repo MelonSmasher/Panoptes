@@ -55,6 +55,28 @@ func TestIntegrationCleaningUpWithAClockThatIsAhead(t *testing.T) {
 	clean("once somebody has said that the date is right", now, "3")
 }
 
+// Which disks of a storage box somebody has hidden goes with its readings, after a month without any. A clock that's ahead doesn't make them old.
+func TestIntegrationWhatWasSaidAboutDisksWithAClockThatIsAhead(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
+	i := w.ingest(t, Config{trusted: inventory.Trusted})
+	w.deliver(t, w.ingest(t, Config{}), w.sweep(w.at(0), macA+" 192.0.2.10"))
+	w.approves(t, map[string]string{w.query(t, `SELECT device_id FROM bindings WHERE ip = '192.0.2.10'`)[0]: "192.0.2.10"})
+	now := time.Now().UTC()
+	clean := func(what string, read, at time.Time, kept string) {
+		t.Helper()
+		w.exec(t, `UPDATE single_approvals SET last_read_at = $1, disks = '{"1": {"Identity": "/data", "Hidden": true}}', stamps = jsonb_build_object('hrStorageTable', jsonb_build_object('At', $1::timestamptz))`, read)
+		if err := i.tidy(t.Context(), "acme", at); err != nil {
+			t.Fatal(err)
+		}
+		w.want(t, what, `SELECT count(*) FROM single_approvals WHERE disks <> '{}'`, kept)
+	}
+	clean("on an ordinary day", now.Add(-time.Hour), now, "1")
+	clean("with a clock that's a year ahead", now.Add(-time.Hour), now.AddDate(1, 0, 0), "1")
+	clean("after more than a month without a reading", now.AddDate(0, 0, -40), now, "0")
+}
+
 // Somebody deletes a device, and then the clock jumps ahead by 12 days. What was seen before the deletion is still dropped when it comes, and
 // what's left of the device is looked for once more when a week is really over.
 func TestIntegrationADeletionBeforeTheClockJumped(t *testing.T) {

@@ -107,9 +107,9 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 		switch {
 		case f.GetRecord() != nil:
 			return again[f.GetRecord().GetId()] != ""
-		case f.trace.moved() && !f.open && !f.home && f.engineOf == nil && len(n.excludedOf(f, n.choice(f))) == 0:
+		case f.trace.moved() && !f.wasOpen && !f.home && f.engineOf == nil && len(n.excludedOf(f, n.choice(f))) == 0:
 			return true
-		case f.open, f.home, f.trace != nil, f.engineOf != nil:
+		case f.wasOpen, f.home, f.trace != nil, f.engineOf != nil:
 			// Something has signed there, or it may be one that has. It isn't settled which one, so nothing goes there that
 			// anybody could read.
 			return false

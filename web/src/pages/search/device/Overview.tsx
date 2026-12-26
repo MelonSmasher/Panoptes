@@ -1,8 +1,5 @@
-import { mayEdit } from "../../../auth/auth";
-import { useSession } from "../../../auth/SessionGate";
 import { useLeases, type Lease } from "../../../api/dhcpLeases";
-import { describeError } from "../../../api/errors";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Face, frontOf } from "../../../parts/Face";
@@ -11,7 +8,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import type { Location } from "../data/network";
 import { portsQuery } from "../data/queries";
-import type { Device, DeviceReading, Service } from "../data/types";
+import type { Device, Service } from "../data/types";
 import { Ago, shortTime } from "../parts/Ago";
 import { excerpt } from "../parts/excerpt";
 import { howSure, Point, SawItThere } from "../parts/accessPoints";
@@ -24,8 +21,10 @@ import { Thumbnail, pictured } from "../parts/Screenshot";
 import { about, isBad, PortPlate, ServiceName } from "../results/ServiceLine";
 import { Belongs } from "./Belongs";
 import { ConnectedInShort } from "./Connected";
-import { Edits, ToNotes, useSaving } from "./Edits";
+import { Edits, ToNotes } from "./Edits";
 import { Provenance } from "./Provenance";
+import { Readings } from "./Readings";
+import { useReadOverSnmp } from "./ReadOverSnmp";
 import { cardsOf, WhatItIs } from "./WhatItIs";
 import { Whose } from "./Whose";
 import { RefusedLately } from "../../../parts/RefusedLately";
@@ -36,13 +35,16 @@ import { RefusedLately } from "../../../parts/RefusedLately";
  */
 export function Overview({ device, title, exploited, deciding }: { device: Device; title: string; exploited: Set<number>; deciding: Deciding }) {
   const here = device.locations.filter((l) => !l.to);
+  const snmp = useReadOverSnmp(device);
   return (
     <>
       <div className="overview">
         <div className="overview__about">
           {device.polled ? <Front device={device} /> : here.length > 0 && <Plugged locations={here} />}
           {device.accessPoint && <ConnectedInShort id={device.id} />}
-          <Readings device={device} />
+          {/* That nobody reads it any more comes before what was read. */}
+          <Readings device={device} trouble={snmp.first} />
+          {!device.readings?.length && snmp.first}
           <Facts device={device} title={title} />
           <Whose id={device.id} />
           <RefusedLately deviceId={device.id} />
@@ -53,6 +55,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
         <div className="overview__ours">
           <Edits device={device} />
           <Belongs device={device} deciding={deciding} />
+          {snmp.last}
         </div>
       </div>
       <Provenance device={device} />
@@ -367,128 +370,4 @@ function Answers({ device, title, exploited }: { device: Device; title: string; 
       )}
     </section>
   );
-}
-
-/** The disk cut-off follows Doctor. A supply is low below 15% of capacity.
- * Compare the measured share before rounding it for the page. */
-function warning(r: DeviceReading) {
-  if (r.stale || r.percent === undefined) return "";
-  if (r.kind === "storage" && r.percent > 90) return "Nearly full";
-  if (r.kind === "printer" && r.percent < 15) return r.percent === 0 ? "Empty" : "Low";
-  return "";
-}
-
-// Put the main measurement before counters and identification within each poll.
-function priority(r: DeviceReading) {
-  switch (r.object) {
-    case "upsOutputSource":
-    case "prtMarkerSuppliesTable":
-    case "hrStorageTable": return 0;
-    case "upsEstimatedMinutesRemaining": return 1;
-    case "hrSystemUptime":
-    case "sysUpTime": return 3;
-    case "prtGeneralTable": return 4;
-    default: return 2;
-  }
-}
-
-function readingTitle(rows: readonly DeviceReading[]) {
-  const kind = rows[0]!.kind;
-  if (kind === "ups") return "Battery backup";
-  const measured = rows.filter((r) => r.value !== "Not reported" && r.value !== "Couldn’t read");
-  if (kind === "storage") {
-    return measured.some((r) => r.object === "hrStorageTable" && r.label !== "Memory") ? "Disks" : "Storage";
-  }
-  const supplies = measured.filter((r) => r.object === "prtMarkerSuppliesTable");
-  if (supplies.some((r) => /\bink\b/i.test(r.label))) return "Ink and pages";
-  return supplies.length || measured.some((r) => r.object === "prtMarkerTable") ? "Toner and pages" : "Printer";
-}
-
-function Readings({ device }: { device: Device }) {
-  const { readings } = device;
-  const { session } = useSession();
-  const edit = mayEdit(session);
-  const change = useMutation(useSaving(device));
-  const toggle = (r: DeviceReading) => r.diskToken && edit && (
-    <button type="button" className="word" disabled={change.isPending}
-      onClick={() => change.mutate({ disk: { token: r.diskToken!, hidden: !r.hidden } })}>
-      {r.hidden ? "Show disk" : "Hide disk"}
-    </button>
-  );
-  if (!readings?.length || (!edit && readings.every((r) => r.hidden))) return null;
-  const title = readingTitle(readings);
-  const power = readings.find((r) => r.onBattery && !r.stale);
-  const left = power && readings.find((r) => r.object === "upsEstimatedMinutesRemaining" && r.sequence === power.sequence && !r.stale && r.value.startsWith("About "));
-  const hidden = readings.filter((r) => r.hidden);
-  const rest = readings.filter((r) => !r.hidden && r !== power && r !== left);
-  const other = rest.filter((r) => r.other);
-  const disks = readings.filter((r) => r.diskToken);
-  const alert = session.role === "admin" && (
-    rest.some((r) => r.object === "upsOutputSource") || power
-      ? <Link to="/monitor/rules/add?reading=power">Alert me when it runs on battery</Link>
-      : disks.some((r) => !r.hidden) && <Link to="/monitor/rules/add?reading=volume">Alert me when it’s nearly full</Link>
-  );
-  return (
-    <section aria-labelledby="readings">
-      <h2 id="readings">{title}</h2>
-      {power && (
-        <div className="reading-alert">
-          <strong>On battery</strong>
-          {left && <p><Untrusted text={left.value} /> left</p>}
-          <p className="quiet">Read <Ago date={power.at} /></p>
-        </div>
-      )}
-      <ReadingRows list={rest.filter((r) => !r.other)} shown={power?.sequence} />
-      {other.length > 0 && <details className="other-disks"><summary>Other disks</summary><ReadingRows list={other} /></details>}
-      {alert && <p><span className="quiet">{alert}</span></p>}
-      {edit && disks.length > 0 && (
-        <details className="other-disks">
-          <summary>{hidden.length ? `Choose disks (${hidden.length} hidden)` : "Choose disks"}</summary>
-          {hidden.length > 0 && <p className="quiet">Hidden disks stay out of searches and alerts.</p>}
-          <ul className="disk-choices">
-            {disks.map((r) => (
-              <li key={r.diskToken}>
-                <span><Untrusted text={r.label} />, <Untrusted text={r.value} /></span>
-                {toggle(r)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {change.error && <p role="alert">{describeError(change.error).title}. {describeError(change.error).detail}</p>}
-    </section>
-  );
-}
-
-function ReadingRows({ list, shown }: { list: DeviceReading[]; shown?: bigint }) {
-  const polls = Map.groupBy(list.toSorted((a, b) => Number(a.stale) - Number(b.stale) || priority(a) - priority(b)), (r) => r.sequence);
-  return Array.from(polls, ([sequence, group]) => {
-    const at = new Date(Math.min(...group.map((r) => r.at.getTime())));
-    const stale = group.some((r) => r.stale);
-    return (
-      <div key={sequence.toString()} className={stale ? "reading reading-old" : "reading"}>
-        {sequence !== shown && <p className="quiet">{stale ? <strong>Last reading </strong> : "Read "}<Ago date={at} /></p>}
-        {group.filter((r) => r.object === "poll").map((r, index) => (
-          <p key={index}><Untrusted text={r.value} /></p>
-        ))}
-        <dl>
-          {group.filter((r) => r.object !== "poll").map((r, index) => {
-            const alert = warning(r);
-            return (
-              <div key={index} className={alert ? "reading-low" : undefined}>
-                <dt>
-                  <Untrusted text={r.label} />
-                  {alert && <strong>{alert}</strong>}
-                </dt>
-                <dd>
-                  {r.percent !== undefined && <span className="reading-bar" aria-hidden="true"><span style={{ width: `${r.percent}%` }} /></span>}
-                  <Untrusted text={r.value} />
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      </div>
-    );
-  });
 }

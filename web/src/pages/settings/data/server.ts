@@ -46,6 +46,7 @@ import {
   type Site as ApiSite,
 } from "../../../gen/panoptes/api/v1/settings_pb";
 import { WorkerService, WorkerState as ApiWorkerState, type Worker as ApiWorker, type WorkerToken } from "../../../gen/panoptes/api/v1/worker_pb";
+import { singleApi } from "./single";
 import { collector, switchesApi } from "./switches";
 import { speaker } from "../../search/data/speakers";
 import { signInServer } from "./signInServer";
@@ -67,6 +68,7 @@ export function serverApi(transport: Transport): t.SettingsApi {
     ...tagRulesServer(transport),
     ...signInServer(transport),
     ...switchesApi(transport),
+    ...singleApi(transport),
     users: async (signal) => (await users.listUsers({}, { signal })).users.map(user),
     async createUser({ username, password, role }) {
       const created = await users.createUser({ username, password, role: apiRoles[role] });
@@ -597,6 +599,7 @@ const eye = (from: ApiEye): t.Eye => ({
   upToDate: from.appliedConfigVersion === from.newestConfigVersion,
   status: from.status && status(from.status),
   speaksForOthers: from.speaksForOthers.map(speaker),
+  unapproved: from.unapproved,
 });
 
 function status({ guard, collectors, backlog, conntrack }: ApiEyeStatus): t.EyeStatus {

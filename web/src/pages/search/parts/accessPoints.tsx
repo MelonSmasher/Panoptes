@@ -39,12 +39,12 @@ function wifiCalled({ vlan, wifiNames = [], onRadio }: Location): string | undef
 }
 
 function whatItIsOn({ at, behind, several, onAccessPoint, onRadio }: Location): string | undefined {
-  if (several) return "Several devices announce themselves on that port, an access point among them. So there's something in between, and nobody knows what this one is connected through.";
-  if (onAccessPoint) return onRadio ? "The access point has it on a radio, so it's on Wi-Fi." : "The access point doesn't say that this port is a radio, so it can be on Wi-Fi or on a cable.";
-  if (!behind && at.nothingBetween) return "The switch once seen on this port is no longer visible, so this device may now be plugged in directly.";
+  if (several) return "Several devices are on that port, so nobody knows which one this is connected through.";
+  if (onAccessPoint) return onRadio ? "The access point has it on a radio, so it's on Wi-Fi." : "It can be on Wi-Fi or on a cable.";
+  if (!behind && at.nothingBetween) return "The switch once seen on this port is gone.";
   if (!behind && at.crowded) return "Something with many devices is on this port, such as a switch that no eye reads.";
   if (!behind && at.somewhereBehind) return "A switch or something like it is at the other end of that port, and no eye reads it.";
-  if (!behind?.accessPoint) return behind?.silent ? `${called(behind.device)} doesn't tell who's connected to it, so nobody knows more than that.` : undefined;
+  if (!behind?.accessPoint) return behind?.silent ? `${called(behind.device)} doesn't tell who's connected to it.` : undefined;
   const { others = [] } = behind;
   const point = called(behind.device, "access point");
   if (others.length > 0) {

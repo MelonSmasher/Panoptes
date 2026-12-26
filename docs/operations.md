@@ -68,7 +68,8 @@ If the host has another address than before, add `--address 192.0.2.20`, and enr
 To go back to a backup on the host that's running, add `--replace`. **It deletes what's there now.**
 
 What was found since the backup is lost, and so are all screenshots. **People, eyes, workers and keys that you've removed since are back,** so remove
-them again. Two things stay off until you turn them on again under **Settings**: deleting old devices, and reading new network gear by itself.
+them again. Three things stay off until you turn them on again under **Settings**: deleting old devices, reading new network gear by itself, and
+reading printers, battery backups and storage boxes over SNMP.
 
 ## Upgrading
 

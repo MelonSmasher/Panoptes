@@ -19,7 +19,7 @@ test("setup, silence and reasons for skipped records are visible to administrato
   expect(screen.getByText(/The server clock was about an hour ahead/)).toBeTruthy();
   expect(screen.getByText("Silent for over 10 minutes")).toBeTruthy();
   await user.click(within(east).getByText("Why records aren't taken"));
-  expect(east.textContent).toContain("visitors");
+  expect(east.textContent).toContain("Visitors");
   await user.click(screen.getByRole("link", { name: "Update the scripts" }));
   expect(await screen.findByRole("link", { name: "Download" })).toBeTruthy();
   expect(screen.getByRole("group", { name: "The command that installs the scripts" })).toBeTruthy();

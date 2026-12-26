@@ -217,7 +217,14 @@ in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$d
 	IF to_regclass('public.sign_on_lower_roles') IS NOT NULL THEN
 		DELETE FROM public.sign_on_lower_roles;
 	END IF;
+	-- A login that goes to one printer, battery backup or storage box was for whoever had its address then.
+	IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'single_approvals' AND column_name = 'restored_at') THEN
+		UPDATE public.single_approvals SET restored_at = now();
+		UPDATE public.eyes e SET config_incomplete_since = now()
+			WHERE config_incomplete_since IS NULL AND EXISTS (SELECT FROM public.single_approvals a WHERE a.org_id = e.org_id AND a.eye_id = e.eye_id);
+	END IF;
 END \$do\$" >/dev/null
+waiting=$(in_database psql -U panoptes_owner -d panoptes -qAtXc "SELECT count(*) FROM public.single_approvals" 2>/dev/null) || waiting=0 # there may be no such table yet
 # A server that reports sign-ins never sends again what it had sent after the backup. So that's a gap, from when the
 # backup last heard from it. Without this note, nobody could see that something is missing.
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$do\$ BEGIN
@@ -264,6 +271,7 @@ done
 say "starting everything"
 COMPOSE_PROFILES=$search compose up --detach --wait
 say "restored, as it was at $(about made). The web UI is at $(get_env PANOPTES_PUBLIC_URL | grep . || echo "https://$(get_env PANOPTES_MGMT_HOST):$(get_env PANOPTES_UI_PORT | grep . || echo 8443)")."
+[[ ! $waiting =~ ^[1-9][0-9]*$ ]] || say "$waiting printers, battery backups or storage boxes aren't read over SNMP for now, because other devices can have their addresses since the backup. Each one's page says how it goes on. To go on with all that take one login, enter that login again under Settings, SNMP logins."
 say "Old devices aren't deleted by themselves any more, whatever was set. Look at what has come back first. docs/operations.md, \"Deleting devices\", says how to turn it on again."
 [[ $(get_env COMPOSE_PROFILES) != *search* ]] || say "Search is empty until its index is built again, which takes a few minutes."
 if [[ -n $rest ]]; then

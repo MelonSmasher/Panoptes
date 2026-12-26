@@ -349,10 +349,7 @@ function AttachedFields({ reach, listen, setListen, overruled }: { reach: Attach
         label="Ask for services and names"
         name="ask"
         minutes={reach.askMinutes}
-        hint={hintOf(
-          "askMinutes",
-          "Over mDNS, SSDP and NetBIOS, of those that it listens for.",
-        )}
+        hint={hintOf("askMinutes")}
       />
     </>
   );

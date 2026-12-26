@@ -1,5 +1,7 @@
 // Every page of the app, for tests that go through all of them with the sample's data.
 
+import { singleDevicesShown } from "../pages/settings/single/shown";
+
 /** The day of the newest of them. Shortly after midnight, all that the sample has is from the day before. */
 const newest = /^(Today|Yesterday)$/;
 
@@ -58,6 +60,7 @@ export const pages: [at: string, heading: string | RegExp][] = [
   ["/settings/ranges/add", "Ranges"],
   ["/settings/switches", "sw-office"],
   ["/settings/switches/add", "sw-office"],
+  ...(singleDevicesShown ? ([["/settings/snmp-logins", "Printers"]] satisfies [string, string][]) : []),
   ["/settings/exclusions", "Exclusions"],
   ["/settings/dhcp", "DHCP servers"],
   ["/settings/wifi", "Wi-Fi names"],

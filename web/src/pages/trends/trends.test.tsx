@@ -55,8 +55,8 @@ describe("the charts", () => {
     const chart = await screen.findByRole("figure", { name: "Active: 7 on " + utcDayWords(new Date(last)) + ", so far, between 4 and 7, 5 on average" });
     // Solid for the days that are over, and hollow for today.
     expect(barsOf(chart)).toEqual(["0 day", "2 day", "3 part"]);
-    expect(screen.getByText("A gap in every chart is a day on which nobody counted.")).toBeTruthy();
-    expect(screen.queryByText(/too few devices/)).toBeNull();
+    expect(screen.getByText("A gap is a day without a count.")).toBeTruthy();
+    expect(screen.queryByText(/[Nn]ot listed/)).toBeNull();
     const table = screen.getByRole("table", { name: "Devices by status", hidden: true });
     expect(within(table).getAllByRole("cell", { hidden: true }).map((c) => c.textContent)).toEqual(["7", "6", "Nobody counted", "4"]);
   });
@@ -77,7 +77,7 @@ describe("the charts", () => {
     const chart = await screen.findByRole("figure");
     pointAt(chart, 150);
     expect(chart.querySelector(".trend__when")!.textContent).toMatch(/: not listed$/);
-    expect(screen.getByText("A gap in one chart is a day with too few devices to list.")).toBeTruthy();
+    expect(screen.getByText("A gap is a day without a count.")).toBeTruthy();
     expect(screen.queryByText(/nobody counted/)).toBeNull();
   });
 
@@ -90,7 +90,7 @@ describe("the charts", () => {
     renderTrends("/trends?compare=1", { course: async () => ({ period: { ...period, days: days.map((d) => ({ ...d, counted: new Date() })) }, compared: before, changes: [] }) });
     expect((await screen.findByText(/In the time before, an eye was offline too/)).textContent).toMatch(/: eye-1 for 10 hours on /);
     expect(screen.queryByText(/On the days with a mark/)).toBeNull();
-    expect(screen.getByText("A gap in every chart is a day on which nobody counted.")).toBeTruthy();
+    expect(screen.getByText("A gap is a day without a count.")).toBeTruthy();
     const table = screen.getByRole("table", { name: "Devices by status, the time before", hidden: true });
     expect(within(table).getAllByRole("cell", { hidden: true }).map((c) => c.textContent)).toEqual(["4", "3", "Nobody counted", "1"]);
   });
@@ -99,14 +99,11 @@ describe("the charts", () => {
     const lines = Array.from({ length: 10 }, (_, i) => ({ value: `v${i}`, label: `Vendor ${i}`, query: `vendor:v${i}`, devices: [1, 1, 1, 1], average: 1 }));
     renderTrends("/trends?of=vendor", { course: async () => ({ period: { days, lines }, changes: [] }) });
     await screen.findByText("These are the 10 with the most devices.");
-    expect(screen.getByText("Each chart has a scale of its own.")).toBeTruthy();
-    expect(screen.getByText(/A device counts for every day on which it was seen/)).toBeTruthy();
   });
 
   test("a tracked search has what it found when it ran", async () => {
     renderTrends("/trends?of=saved_remote");
-    await screen.findByText(/Each number is what the search found at the end of that day/);
-    expect(screen.queryByText(/A device counts for every day/)).toBeNull();
+    await screen.findAllByRole("figure");
     expect(screen.queryByText(/with the most devices/)).toBeNull();
   });
 
@@ -393,13 +390,14 @@ test("a viewer sees what's tracked, and can't change it", async () => {
 });
 
 test("on a phone, what to know about the charts is folded, and beside them it isn't", async () => {
-  renderTrends();
-  expect((await screen.findByText(/^A device counts for every day/)).closest("details")).toBeNull();
+  const gap = { course: async () => course([4, undefined, 6, 7]) };
+  renderTrends("/trends", gap);
+  expect((await screen.findByText(/^A gap is a day/)).closest("details")).toBeNull();
   cleanup();
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })));
-  renderTrends();
+  renderTrends("/trends", gap);
   const fold = (await screen.findByText("How to read the charts")).closest("details")!;
   expect(fold.open).toBe(false);
-  expect(within(fold).getByText(/^A device counts for every day/)).toBeTruthy();
+  expect(within(fold).getByText(/^A gap is a day/)).toBeTruthy();
   vi.unstubAllGlobals();
 });

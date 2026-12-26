@@ -197,7 +197,7 @@ function How({ vlans, scan = false, askNames = false, suggested = false }: Parti
         defaultValue={vlans?.join(", ")}
         hint={suggested ? "As your switches say." : undefined}
       />
-      <CheckField label="Scan visitors" name="scan" defaultChecked={scan} hint="Otherwise only the network's own switches, routers and access points are scanned." />
+      <CheckField label="Scan visitors" name="scan" defaultChecked={scan} />
       <CheckField label="Ask what they're called" name="askNames" defaultChecked={askNames} hint="Otherwise the eyes only hear the names that devices announce." />
     </>
   );

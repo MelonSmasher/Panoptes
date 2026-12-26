@@ -3,6 +3,7 @@
 package ingest
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -179,4 +180,105 @@ func TestIntegrationReadingPrinterRestart(t *testing.T) {
 	capacity = 200
 	poll(4, 50)
 	w.want(t, "different cartridge", active, "false")
+}
+
+// On mains, many battery backups say 0 minutes, or nothing. That ends an alert about the time left, or the next outage would have none.
+func TestIntegrationReadingTimeLeftOnMains(t *testing.T) {
+	for what, says := range map[string]bool{"it says 0": true, "it says nothing": false} {
+		t.Run(what, func(t *testing.T) {
+			w := newWorld(t)
+			w.deliver(t, w.ingest(t, Config{}), w.arp(w.at(2), macA, "192.0.2.19"))
+			id := w.query(t, "SELECT device_id FROM bindings WHERE ip='192.0.2.19'")[0]
+			w.exec(t, `INSERT INTO eye_keys(org_id,eye_id,nkey,curve_key,approved) VALUES('acme','east','U'||repeat('A',55),'X'||repeat('A',55),true)`)
+			w.exec(t, `INSERT INTO single_approvals(org_id,device_id,generation,address_space_id,ip,port,eye_id,login_id,kind,v3) VALUES('acme',$1,'current','lan','192.0.2.19',161,'east','meter',2,false)`, id)
+			readingRules(t, w, 1, "runtime:<10")
+			at, seq := time.Now().UTC(), uint64(0)
+			poll := func(source, left int64) {
+				t.Helper()
+				at, seq = at.Add(time.Minute), seq+1
+				target := &pb.SingleTarget{DeviceId: id, ApprovalGeneration: "current", AddressSpaceId: "lan", Ip: []byte{192, 0, 2, 19}, Port: 161}
+				rows := &pb.SingleRows{Sequence: seq}
+				for name, n := range map[string]int64{"upsEstimatedMinutesRemaining": left, "upsOutputSource": source} {
+					g := &pb.Group{MibObject: name, Sequence: seq, Complete: true, ObservedAt: timestamppb.New(at)}
+					if name == "upsOutputSource" || source == 5 || says {
+						g.Cells = []*pb.Cell{{Column: name, Value: &pb.Cell_Number{Number: n}}}
+					}
+					rows.Groups = append(rows.Groups, g)
+				}
+				c := &pb.SnapshotChunk{Header: &pb.SnapshotHeader{Target: &pb.Target{Target: &pb.Target_Single{Single: target}}, StartedAt: timestamppb.New(at), CompletedAt: timestamppb.New(at), Complete: true}, Rows: &pb.SnapshotChunk_Single{Single: rows}}
+				if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+					return single.Accept(t.Context(), tx, "acme", "east", c, at, at)
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			told := func(want string) {
+				t.Helper()
+				runner := rules.Runner{Pool: w.pool, Now: func() time.Time { return at }}
+				if err := runner.Check(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				w.want(t, "alerts", "SELECT count(*) FROM events WHERE type='rule.matched'", want)
+			}
+			const active = "SELECT states->'[]'->>'Active' FROM single_alerts"
+			poll(5, 8)
+			poll(5, 6)
+			told("1")
+			poll(3, 0)
+			w.want(t, "once on mains may be a moment", active, "true")
+			poll(3, 0)
+			w.want(t, "twice on mains", active, "false")
+			told("1")
+			poll(5, 8)
+			poll(5, 6)
+			told("2")
+			// What it runs on isn't known, so it's no better either.
+			poll(1, 0)
+			poll(1, 0)
+			w.want(t, "an unknown source", active, "true")
+		})
+	}
+}
+
+// If a full disk is left out of a reading, nobody knows how it is. So its alert neither ends nor comes again.
+func TestIntegrationReadingOfADiskThatsLeftOut(t *testing.T) {
+	w := newWorld(t)
+	w.deliver(t, w.ingest(t, Config{}), w.arp(w.at(2), macA, "192.0.2.19"))
+	id := w.query(t, "SELECT device_id FROM bindings WHERE ip='192.0.2.19'")[0]
+	w.exec(t, `INSERT INTO eye_keys(org_id,eye_id,nkey,curve_key,approved) VALUES('acme','east','U'||repeat('A',55),'X'||repeat('A',55),true)`)
+	w.exec(t, `INSERT INTO single_approvals(org_id,device_id,generation,address_space_id,ip,port,eye_id,login_id,kind,v3) VALUES('acme',$1,'current','lan','192.0.2.19',161,'east','box',3,false)`, id)
+	readingRules(t, w, 1, "volume:>=90")
+	at, seq := time.Now().UTC(), uint64(0)
+	poll := func(left uint32, full bool) {
+		t.Helper()
+		at, seq = at.Add(5*time.Minute), seq+1
+		g := &pb.Group{MibObject: "hrStorageTable", Sequence: seq, Complete: true, ObservedAt: timestamppb.New(at), LeftOut: left}
+		for index, used := range map[uint32]int64{1: 10, 2: 95} {
+			if index == 2 && !full {
+				continue
+			}
+			row := []uint32{index}
+			g.Cells = append(g.Cells, &pb.Cell{Index: row, Column: "hrStorageType", Value: &pb.Cell_Oid{Oid: "1.3.6.1.2.1.25.2.1.4"}}, &pb.Cell{Index: row, Column: "hrStorageDescr", Value: &pb.Cell_Text{Text: "/mnt/tank" + strings.Repeat("/deep", int(index)-1)}})
+			for column, n := range map[string]int64{"AllocationUnits": 1 << 30, "Size": 100, "Used": used} {
+				g.Cells = append(g.Cells, &pb.Cell{Index: row, Column: "hrStorage" + column, Value: &pb.Cell_Number{Number: n}})
+			}
+		}
+		target := &pb.SingleTarget{DeviceId: id, ApprovalGeneration: "current", AddressSpaceId: "lan", Ip: []byte{192, 0, 2, 19}, Port: 161}
+		c := &pb.SnapshotChunk{Header: &pb.SnapshotHeader{Target: &pb.Target{Target: &pb.Target_Single{Single: target}}, StartedAt: timestamppb.New(at), CompletedAt: timestamppb.New(at), Complete: true}, Rows: &pb.SnapshotChunk_Single{Single: &pb.SingleRows{Sequence: seq, Groups: []*pb.Group{g}}}}
+		if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+			return single.Accept(t.Context(), tx, "acme", "east", c, at, at)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const active = "SELECT coalesce(states->'[2]'->>'Active','gone') FROM single_alerts"
+	poll(0, true)
+	poll(0, true)
+	poll(0, true)
+	w.want(t, "it's full", active, "true")
+	poll(7, false)
+	poll(7, false)
+	w.want(t, "left out", active, "true")
+	poll(0, false)
+	w.want(t, "it's gone from the device", active, "gone")
 }

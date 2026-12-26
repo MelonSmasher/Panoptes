@@ -1,0 +1,25 @@
+/* Who is read with a login, a line each. */
+.takers {
+  max-width: 34rem;
+}
+
+.takers li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  align-items: baseline;
+  padding-block: 0.1875rem;
+}
+
+.takers li > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 43.75rem) {
+  .takers li {
+    min-height: 2.75rem;
+    align-items: center;
+    align-content: center;
+  }
+}

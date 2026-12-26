@@ -54,16 +54,16 @@ func TestIntegrationSingleFleet(t *testing.T) {
 		groups []*pb.Group
 		want   []string
 	}{
-		{"laser", 1, []*pb.Group{supply(3, 12, "Toner"), group("prtMarkerColorantTable", []uint32{1, 1}, map[string]any{"prtMarkerColorantMarkerIndex": 1, "prtMarkerColorantValue": "black"}), group("prtMarkerTable", []uint32{1, 1}, map[string]any{"prtMarkerCounterUnit": 7, "prtMarkerLifeCount": 48210})}, []string{"Black toner 12 %", "Impressions 48,210"}},
+		{"laser", 1, []*pb.Group{supply(3, 12, "Toner"), group("prtMarkerColorantTable", []uint32{1, 1}, map[string]any{"prtMarkerColorantMarkerIndex": 1, "prtMarkerColorantValue": "black"}), group("prtMarkerTable", []uint32{1, 1}, map[string]any{"prtMarkerCounterUnit": 7, "prtMarkerLifeCount": 48210})}, []string{"Black toner 12%", "Impressions 48,210"}},
 		{"inkjet", 1, []*pb.Group{supply(5, -3, "Cyan ink")}, []string{"Cyan ink Some left"}},
 		{"thermal label", 1, []*pb.Group{group("prtGeneralTable", []uint32{1}, map[string]any{"prtGeneralSerialNumber": "LABEL-42"})}, []string{"Serial number LABEL-42"}},
 		{"print server", 1, []*pb.Group{missing, uptime}, []string{"SNMP running for 12 days, 3 hours"}},
-		{"UPS on mains", 2, []*pb.Group{scalar("upsOutputSource", 3), scalar("upsSecondsOnBattery", 0), scalar("upsEstimatedChargeRemaining", 100)}, []string{"Power On mains", "Charge 100 %"}},
+		{"UPS on mains", 2, []*pb.Group{scalar("upsOutputSource", 3), scalar("upsSecondsOnBattery", 0), scalar("upsEstimatedChargeRemaining", 100)}, []string{"Power On mains", "Charge 100%"}},
 		{"UPS without standard readings", 2, []*pb.Group{uptime, group("upsOutputSource", nil, nil)}, []string{"SNMP running for 12 days, 3 hours", "UPS This device reports no standard UPS readings."}},
-		{"DSM", 3, []*pb.Group{disk("/volume1", 4, 1000000, 910000)}, []string{"/volume1 91 % full"}},
+		{"DSM", 3, []*pb.Group{disk("/volume1", 4, 1000000, 910000)}, []string{"/volume1 91% full"}},
 		{"QTS", 3, []*pb.Group{disk("/share/CACHEDEV1_DATA", 4, 2147483647, 910000)}, []string{"/share/CACHEDEV1_DATA Too large for this device to report"}},
-		{"TrueNAS", 3, []*pb.Group{disk("/mnt/tank", 4, 1000000, 430000)}, []string{"/mnt/tank 43 % full"}},
-		{"Linux", 3, []*pb.Group{disk("Physical memory", 2, 1000000, 630000), scalar("hrSystemUptime", 104760000)}, []string{"Memory 63 % used, with cache", "Running for 12 days, 3 hours"}},
+		{"TrueNAS", 3, []*pb.Group{disk("/mnt/tank", 4, 1000000, 430000)}, []string{"/mnt/tank 43% full"}},
+		{"Linux", 3, []*pb.Group{disk("Physical memory", 2, 1000000, 630000), scalar("hrSystemUptime", 104760000)}, []string{"Memory 63% used, with cache", "Running for 12 days, 3 hours"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			id := fmt.Sprintf("dev%d", j)

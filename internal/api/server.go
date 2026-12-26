@@ -160,6 +160,8 @@ type Server struct {
 	channels *channel.Store
 	// access opens and seals the credentials of switches and routers.
 	access server.DeviceSecrets
+	// singleAccess opens and seals the credentials of single-device SNMP logins (separate key purpose).
+	singleAccess server.SingleSecrets
 	// inventory and engine change which device is which.
 	inventory *inventory.Store
 	engine    *identity.Engine
@@ -248,7 +250,8 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{
 		whose: make(chan struct{}, 1),
-		cfg:   cfg, pool: cfg.Pool, channels: channel.NewStore(cfg.Pool, cfg.Secrets, cfg.now), access: server.NewDeviceSecrets(cfg.Secrets),
+		cfg:   cfg, pool: cfg.Pool, channels: channel.NewStore(cfg.Pool, cfg.Secrets, cfg.now),
+		access: server.NewDeviceSecrets(cfg.Secrets), singleAccess: server.NewSingleSecrets(cfg.Secrets),
 		searches: make(chan struct{}, searching), exports: make(chan struct{}, exporting),
 		scriptSearches: make(chan struct{}, scriptsSearching), scriptReads: make(chan struct{}, scriptsReading),
 		scriptExports: make(chan struct{}, scriptsExporting), log: cfg.Log, now: cfg.now, started: cfg.now(),

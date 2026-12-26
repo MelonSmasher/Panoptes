@@ -22,6 +22,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/eye/bus"
+	"github.com/melonsmasher/panoptes/internal/ingest/single"
 )
 
 const (
@@ -186,6 +187,7 @@ func (r *eyeRow) assess(now time.Time) {
 		return
 	}
 	e.State = apiv1.EyeState_EYE_STATE_ONLINE
+	e.Unapproved = r.unapproved
 	if e.Problems = r.problems(now); len(e.GetProblems()) > 0 || r.unapproved {
 		e.State = apiv1.EyeState_EYE_STATE_DEGRADED
 	}
@@ -410,6 +412,15 @@ func (s eyeService) UpdateEye(ctx context.Context, req *connect.Request[apiv1.Up
 		if _, err := getSpace(ctx, tx, who.orgID, r.GetRoutedAddressSpaceId()); err != nil {
 			return err
 		}
+		// First the devices, then what it reads, and then the eye. See internal/db/lock_order.go.
+		if old.GetName() != name {
+			if err := reindex(ctx, tx, who.orgID, devicesKnownBy, old.GetEyeId()); err != nil {
+				return err
+			}
+		}
+		if err := single.LockEyes(ctx, tx, who.orgID, single.Whose{Eyes: []string{old.GetEyeId()}}); err != nil {
+			return fmt.Errorf("locking what an eye reads: %w", err)
+		}
 		_, err = tx.Exec(ctx, `UPDATE eyes SET name = $3, site_id = $4, routed_address_space_id = $5, routed_packets_per_second = $6 WHERE org_id = $1 AND eye_id = $2`,
 			who.orgID, old.GetEyeId(), name, r.GetSiteId(), r.GetRoutedAddressSpaceId(), rate)
 		var pe *pgconn.PgError
@@ -430,11 +441,6 @@ func (s eyeService) UpdateEye(ctx context.Context, req *connect.Request[apiv1.Up
 		}
 		if err := stillRead(ctx, tx, who.orgID); err != nil {
 			return err
-		}
-		if old.GetName() != name {
-			if err := reindex(ctx, tx, who.orgID, devicesKnownBy, old.GetEyeId()); err != nil {
-				return err
-			}
 		}
 		// Neither its name nor its address space is in its config.
 		if old.GetSite().GetId() != r.GetSiteId() || old.GetRoutedPacketsPerSecond() != rate {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
@@ -102,15 +103,41 @@ func guardState(err error) eyev1.GuardState {
 	return eyev1.GuardState_GUARD_STATE_MISSING
 }
 
-// lookAround reads what a plan has to know about the host from the kernel, which needs no
-// privileges. targets are the addresses whose egress matters. If management is empty, nobody
-// has said which the management interfaces are. Then they're the ones with a default route: a
-// VLAN interface never has one, and hostguard's own check insists on that.
-func lookAround(management []string, targets []netip.Addr) (surroundings, error) {
+const egressRefresh = 30 * time.Second
+
+// hostLooker caches per-target RouteGet results across 1s look ticks so unchanged targets do not
+// repeat netlink route lookups every second. Cache entries invalidate when host links or
+// management interfaces change, or after egressRefresh.
+type hostLooker struct {
+	linkList  func() ([]netlink.Link, error)
+	routeList func() ([]netlink.Route, error)
+	routeGet  func(net.IP) ([]netlink.Route, error)
+	now       func() time.Time
+
+	mu             sync.Mutex
+	refreshedAt    time.Time
+	prevNames      map[int]string
+	prevManagement []string
+	egress         map[netip.Addr]string
+}
+
+func newHostLooker() *hostLooker {
+	return &hostLooker{
+		linkList: func() ([]netlink.Link, error) { return dump.Whole(netlink.LinkList) },
+		routeList: func() ([]netlink.Route, error) {
+			return dump.Whole(func() ([]netlink.Route, error) { return netlink.RouteList(nil, netlink.FAMILY_ALL) })
+		},
+		routeGet: netlink.RouteGet,
+		now:      time.Now,
+		egress:   map[netip.Addr]string{},
+	}
+}
+
+func (h *hostLooker) look(management []string, targets []netip.Addr) (surroundings, error) {
 	around := surroundings{
 		Management: slices.Clone(management), Parents: map[string]string{}, Egress: map[netip.Addr]string{},
 	}
-	links, err := dump.Whole(netlink.LinkList)
+	links, err := h.linkList()
 	if err != nil {
 		return around, fmt.Errorf("listing the host's interfaces: %w", err)
 	}
@@ -125,7 +152,7 @@ func lookAround(management []string, targets []netip.Addr) (surroundings, error)
 	}
 	around.Tags = tags(links, around.Parents)
 	if len(management) == 0 {
-		routes, err := dump.Whole(func() ([]netlink.Route, error) { return netlink.RouteList(nil, netlink.FAMILY_ALL) })
+		routes, err := h.routeList()
 		if err != nil {
 			return around, fmt.Errorf("listing the host's routes: %w", err)
 		}
@@ -144,14 +171,50 @@ func lookAround(management []string, targets []netip.Addr) (surroundings, error)
 	}
 	slices.Sort(around.Management)
 	around.Management = slices.Compact(around.Management)
+
+	now := h.now()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	stale := h.refreshedAt.IsZero() ||
+		now.Sub(h.refreshedAt) >= egressRefresh ||
+		!maps.Equal(names, h.prevNames) ||
+		!slices.Equal(around.Management, h.prevManagement)
+	if stale {
+		clear(h.egress)
+		h.prevNames = names
+		h.prevManagement = slices.Clone(around.Management)
+		h.refreshedAt = now
+	}
 	for _, a := range targets {
-		if routes, err := netlink.RouteGet(a.AsSlice()); err == nil && len(routes) > 0 {
-			if name := names[routes[0].LinkIndex]; name != "" {
-				around.Egress[a] = name
+		name, ok := h.egress[a]
+		if !ok {
+			if routes, err := h.routeGet(a.AsSlice()); err == nil && len(routes) > 0 {
+				name = names[routes[0].LinkIndex]
 			}
+			h.egress[a] = name
+		}
+		if name != "" {
+			around.Egress[a] = name
 		}
 	}
+	if len(h.egress) > len(targets)+64 {
+		keep := make(map[netip.Addr]string, len(targets))
+		for _, a := range targets {
+			if name, ok := h.egress[a]; ok {
+				keep[a] = name
+			}
+		}
+		h.egress = keep
+	}
 	return around, nil
+}
+
+// lookAround reads what a plan has to know about the host from the kernel, which needs no
+// privileges. targets are the addresses whose egress matters. If management is empty, nobody
+// has said which the management interfaces are. Then they're the ones with a default route: a
+// VLAN interface never has one, and hostguard's own check insists on that.
+func lookAround(management []string, targets []netip.Addr) (surroundings, error) {
+	return newHostLooker().look(management, targets)
 }
 
 // tags returns the numbers of the VLANs that VLAN interfaces are for, by the interface's name.

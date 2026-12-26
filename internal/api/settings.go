@@ -18,6 +18,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/ingest/single"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 	scanning "github.com/melonsmasher/panoptes/internal/results"
 )
@@ -31,8 +32,12 @@ type settingsService struct{ *Server }
 
 // change is write for a change to the settings. All of an organization's take turns, so what fn has
 // checked stays true until it's done.
+//
+// If Postgres ends it because it and another one waited for each other, fn is called again, up to three times: ingest can have the eyes and what they
+// read in another order (see internal/db/lock_order.go). So fn mustn't leave anything behind outside of the database that a second time
+// would trip over. TestIntegrationEveryChangeIsTriedAgain calls every one of them twice.
 func (s *Server) change(ctx context.Context, orgID string, fn func(tx pgx.Tx) error) error {
-	return s.write(ctx, func(tx pgx.Tx) error {
+	return s.writeAgain(ctx, func(tx pgx.Tx) error {
 		if err := server.LockSettings(ctx, tx, orgID); err != nil {
 			return err
 		}
@@ -61,6 +66,10 @@ func (s infrastructureService) changeSwitch(ctx context.Context, orgID string, f
 // tellEyes writes new configs for these eyes, in the transaction that changes what's in them.
 func (s *Server) tellEyes(ctx context.Context, tx pgx.Tx, orgID string, eyeIDs ...string) error {
 	slices.Sort(eyeIDs) // everyone locks them in this order
+	// And before the first of them, what all of them read.
+	if err := single.LockEyes(ctx, tx, orgID, single.Whose{Eyes: eyeIDs}); err != nil {
+		return fmt.Errorf("locking what the eyes read: %w", err)
+	}
 	for _, id := range slices.Compact(eyeIDs) {
 		if s.cfg.Configs == nil {
 			var enrolled bool
@@ -88,6 +97,7 @@ func eyesIn(ctx context.Context, tx pgx.Tx, orgID string, space *string) ([]stri
 		SELECT eye_id FROM eyes e WHERE org_id = $1
 			AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.eye_id = e.eye_id AND r.address_space_id = $2)
 				OR EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.poller_eye_id = e.eye_id AND d.address_space_id = $2)
+				OR EXISTS (SELECT 1 FROM single_approvals sa WHERE sa.org_id = $1 AND sa.eye_id = e.eye_id AND sa.address_space_id = $2)
 				OR EXISTS (SELECT 1 FROM management_networks m JOIN management_network_eyes x USING (org_id, management_network_id) WHERE m.org_id = $1 AND x.eye_id = e.eye_id AND m.address_space_id = $2))`, orgID, space)
 	if err != nil {
 		return nil, fmt.Errorf("listing eyes: %w", err)
@@ -667,10 +677,21 @@ func (s settingsService) PreviewExclusion(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	// The one that a device is read at, or for gear in a management network, just one of its others: see mayuse.
-	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (lower(d.name), d.infrastructure_device_id) d.infrastructure_device_id, d.name, host(d.address), host(coalesce(a.ip, d.address))
-		FROM infrastructure_devices d LEFT JOIN infrastructure_addresses a ON a.org_id = d.org_id AND a.infrastructure_device_id = d.infrastructure_device_id AND d.by_network AND a.ip <> d.address AND host(a.ip)::cidr = $3::cidr AND ($2::text IS NULL OR a.address_space_id = $2)
-		WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND `+inventory.InService("d")+` AND (a.ip IS NOT NULL OR d.address <<= $3::cidr AND ($2::text IS NULL OR d.address_space_id = $2))
-		ORDER BY lower(d.name), d.infrastructure_device_id, a.ip`, caller(ctx).orgID, x.space, x.cidr)
+	// Single devices (printers, battery backups, storage boxes) whose active approval is covered are named too.
+	rows, _ := s.pool.Query(ctx, `SELECT id, name, address, excluded FROM (
+			SELECT id, name, address, excluded FROM (
+				SELECT DISTINCT ON (lower(d.name), d.infrastructure_device_id)
+					d.infrastructure_device_id AS id, d.name AS name, host(d.address) AS address, host(coalesce(a.ip, d.address)) AS excluded
+				FROM infrastructure_devices d LEFT JOIN infrastructure_addresses a ON a.org_id = d.org_id AND a.infrastructure_device_id = d.infrastructure_device_id AND d.by_network AND a.ip <> d.address AND host(a.ip)::cidr = $3::cidr AND ($2::text IS NULL OR a.address_space_id = $2)
+				WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND `+inventory.InService("d")+` AND (a.ip IS NOT NULL OR d.address <<= $3::cidr AND ($2::text IS NULL OR d.address_space_id = $2))
+				ORDER BY lower(d.name), d.infrastructure_device_id, a.ip
+			) gear
+			UNION ALL
+			SELECT sa.device_id AS id, coalesce(`+calledName+`, '') AS name, host(sa.ip) AS address, host(sa.ip) AS excluded
+			FROM single_approvals sa JOIN devices d ON d.org_id = sa.org_id AND d.device_id = sa.device_id
+			WHERE sa.org_id = $1 AND NOT sa.auth_failed AND sa.restored_at IS NULL AND sa.ip <<= $3::cidr AND ($2::text IS NULL OR sa.address_space_id = $2)
+		) stopped
+		ORDER BY lower(name), id`, caller(ctx).orgID, x.space, x.cidr)
 	resp := &apiv1.PreviewExclusionResponse{}
 	if resp.Stopped, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.PreviewExclusionResponse_Stopped, error) {
 		one := &apiv1.PreviewExclusionResponse_Stopped{Switch: &apiv1.Named{}}

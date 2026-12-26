@@ -50,7 +50,7 @@ const (
 func (n *gearNetwork) wantsV2C(f *find) bool {
 	offer := f.GetV2C()
 	// Whoever announces that it's a switch can be a computer. That's known once it has been worked out what it is.
-	if f.Record != nil || offer == nil || offer.GetCannot() != "" || f.other || !f.classified || n.choice(f).wanted == "leave" || len(f.deleted) > 0 {
+	if f.Record != nil || offer == nil || offer.GetCannot() != "" || f.other || f.single || !f.classified || n.choice(f).wanted == "leave" || len(f.deleted) > 0 {
 		return false
 	}
 	if (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {

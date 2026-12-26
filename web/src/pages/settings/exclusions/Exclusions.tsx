@@ -136,7 +136,7 @@ function Stops({ stopped, more }: StoppedSwitches) {
   return (
     <p className="excludes" role="status">
       <strong>
-        {stopped.length + more} switches, routers or access points won't be read any more:
+        {stopped.length + more} devices won't be read any more:
       </strong>{" "}
       <Untrusted text={rest > 0 ? `${names.join(", ")} and ${rest} more` : list(names)} name />.
     </p>

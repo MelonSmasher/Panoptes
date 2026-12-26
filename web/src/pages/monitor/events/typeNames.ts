@@ -49,6 +49,8 @@ const names: Record<string, string> = {
   "switch.port_errors": "Ports with many errors",
   "switch.power_short": "Switches that are short of power",
   "switch.power_refused": "Ports that refuse power",
+  "device.single_unread": "Printers, battery backups and storage that nobody reads",
+  "device.single_read_again": "Printers, battery backups and storage that are read again",
   "eye.overrun": "Too much from an eye",
   "bus.filling": "Streams that are filling up",
   "bus.set_aside": "Messages that were put aside",

@@ -111,6 +111,30 @@ const (
 	// InfrastructureServiceReadGearOverV2CProcedure is the fully-qualified name of the
 	// InfrastructureService's ReadGearOverV2C RPC.
 	InfrastructureServiceReadGearOverV2CProcedure = "/panoptes.api.v1.InfrastructureService/ReadGearOverV2C"
+	// InfrastructureServiceListSingleSnmpLoginsProcedure is the fully-qualified name of the
+	// InfrastructureService's ListSingleSnmpLogins RPC.
+	InfrastructureServiceListSingleSnmpLoginsProcedure = "/panoptes.api.v1.InfrastructureService/ListSingleSnmpLogins"
+	// InfrastructureServiceCreateSingleSnmpLoginProcedure is the fully-qualified name of the
+	// InfrastructureService's CreateSingleSnmpLogin RPC.
+	InfrastructureServiceCreateSingleSnmpLoginProcedure = "/panoptes.api.v1.InfrastructureService/CreateSingleSnmpLogin"
+	// InfrastructureServiceUpdateSingleSnmpLoginProcedure is the fully-qualified name of the
+	// InfrastructureService's UpdateSingleSnmpLogin RPC.
+	InfrastructureServiceUpdateSingleSnmpLoginProcedure = "/panoptes.api.v1.InfrastructureService/UpdateSingleSnmpLogin"
+	// InfrastructureServiceDeleteSingleSnmpLoginProcedure is the fully-qualified name of the
+	// InfrastructureService's DeleteSingleSnmpLogin RPC.
+	InfrastructureServiceDeleteSingleSnmpLoginProcedure = "/panoptes.api.v1.InfrastructureService/DeleteSingleSnmpLogin"
+	// InfrastructureServiceGetSingleSnmpProcedure is the fully-qualified name of the
+	// InfrastructureService's GetSingleSnmp RPC.
+	InfrastructureServiceGetSingleSnmpProcedure = "/panoptes.api.v1.InfrastructureService/GetSingleSnmp"
+	// InfrastructureServiceTestSingleSnmpProcedure is the fully-qualified name of the
+	// InfrastructureService's TestSingleSnmp RPC.
+	InfrastructureServiceTestSingleSnmpProcedure = "/panoptes.api.v1.InfrastructureService/TestSingleSnmp"
+	// InfrastructureServiceSaveSingleSnmpProcedure is the fully-qualified name of the
+	// InfrastructureService's SaveSingleSnmp RPC.
+	InfrastructureServiceSaveSingleSnmpProcedure = "/panoptes.api.v1.InfrastructureService/SaveSingleSnmp"
+	// InfrastructureServiceStopSingleSnmpProcedure is the fully-qualified name of the
+	// InfrastructureService's StopSingleSnmp RPC.
+	InfrastructureServiceStopSingleSnmpProcedure = "/panoptes.api.v1.InfrastructureService/StopSingleSnmp"
 )
 
 // InfrastructureServiceClient is a client for the panoptes.api.v1.InfrastructureService service.
@@ -201,6 +225,17 @@ type InfrastructureServiceClient interface {
 	// sees MAC addresses, it's for whoever has the address, until an hour in which that doesn't answer. What has ever answered
 	// over SNMPv3 with a signature isn't read this way.
 	ReadGearOverV2C(context.Context, *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error)
+	// Separate named read-only SNMP logins for individual devices (printers, UPSes, storage).
+	// Kept strictly apart from switch logins: neither picker accepts the other kind of login ID.
+	ListSingleSnmpLogins(context.Context, *connect.Request[v1.ListSingleSnmpLoginsRequest]) (*connect.Response[v1.ListSingleSnmpLoginsResponse], error)
+	CreateSingleSnmpLogin(context.Context, *connect.Request[v1.CreateSingleSnmpLoginRequest]) (*connect.Response[v1.CreateSingleSnmpLoginResponse], error)
+	UpdateSingleSnmpLogin(context.Context, *connect.Request[v1.UpdateSingleSnmpLoginRequest]) (*connect.Response[v1.UpdateSingleSnmpLoginResponse], error)
+	DeleteSingleSnmpLogin(context.Context, *connect.Request[v1.DeleteSingleSnmpLoginRequest]) (*connect.Response[v1.DeleteSingleSnmpLoginResponse], error)
+	// Per-device SNMP polling settings for one printer, UPS, or storage box.
+	GetSingleSnmp(context.Context, *connect.Request[v1.GetSingleSnmpRequest]) (*connect.Response[v1.GetSingleSnmpResponse], error)
+	TestSingleSnmp(context.Context, *connect.Request[v1.TestSingleSnmpRequest]) (*connect.Response[v1.TestSingleSnmpResponse], error)
+	SaveSingleSnmp(context.Context, *connect.Request[v1.SaveSingleSnmpRequest]) (*connect.Response[v1.SaveSingleSnmpResponse], error)
+	StopSingleSnmp(context.Context, *connect.Request[v1.StopSingleSnmpRequest]) (*connect.Response[v1.StopSingleSnmpResponse], error)
 }
 
 // NewInfrastructureServiceClient constructs a client for the panoptes.api.v1.InfrastructureService
@@ -370,6 +405,54 @@ func NewInfrastructureServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithSchema(infrastructureServiceMethods.ByName("ReadGearOverV2C")),
 			connect.WithClientOptions(opts...),
 		),
+		listSingleSnmpLogins: connect.NewClient[v1.ListSingleSnmpLoginsRequest, v1.ListSingleSnmpLoginsResponse](
+			httpClient,
+			baseURL+InfrastructureServiceListSingleSnmpLoginsProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("ListSingleSnmpLogins")),
+			connect.WithClientOptions(opts...),
+		),
+		createSingleSnmpLogin: connect.NewClient[v1.CreateSingleSnmpLoginRequest, v1.CreateSingleSnmpLoginResponse](
+			httpClient,
+			baseURL+InfrastructureServiceCreateSingleSnmpLoginProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("CreateSingleSnmpLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		updateSingleSnmpLogin: connect.NewClient[v1.UpdateSingleSnmpLoginRequest, v1.UpdateSingleSnmpLoginResponse](
+			httpClient,
+			baseURL+InfrastructureServiceUpdateSingleSnmpLoginProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("UpdateSingleSnmpLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSingleSnmpLogin: connect.NewClient[v1.DeleteSingleSnmpLoginRequest, v1.DeleteSingleSnmpLoginResponse](
+			httpClient,
+			baseURL+InfrastructureServiceDeleteSingleSnmpLoginProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("DeleteSingleSnmpLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		getSingleSnmp: connect.NewClient[v1.GetSingleSnmpRequest, v1.GetSingleSnmpResponse](
+			httpClient,
+			baseURL+InfrastructureServiceGetSingleSnmpProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("GetSingleSnmp")),
+			connect.WithClientOptions(opts...),
+		),
+		testSingleSnmp: connect.NewClient[v1.TestSingleSnmpRequest, v1.TestSingleSnmpResponse](
+			httpClient,
+			baseURL+InfrastructureServiceTestSingleSnmpProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("TestSingleSnmp")),
+			connect.WithClientOptions(opts...),
+		),
+		saveSingleSnmp: connect.NewClient[v1.SaveSingleSnmpRequest, v1.SaveSingleSnmpResponse](
+			httpClient,
+			baseURL+InfrastructureServiceSaveSingleSnmpProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("SaveSingleSnmp")),
+			connect.WithClientOptions(opts...),
+		),
+		stopSingleSnmp: connect.NewClient[v1.StopSingleSnmpRequest, v1.StopSingleSnmpResponse](
+			httpClient,
+			baseURL+InfrastructureServiceStopSingleSnmpProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("StopSingleSnmp")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -401,6 +484,14 @@ type infrastructureServiceClient struct {
 	listGear                             *connect.Client[v1.ListGearRequest, v1.ListGearResponse]
 	readGear                             *connect.Client[v1.ReadGearRequest, v1.ReadGearResponse]
 	readGearOverV2C                      *connect.Client[v1.ReadGearOverV2CRequest, v1.ReadGearOverV2CResponse]
+	listSingleSnmpLogins                 *connect.Client[v1.ListSingleSnmpLoginsRequest, v1.ListSingleSnmpLoginsResponse]
+	createSingleSnmpLogin                *connect.Client[v1.CreateSingleSnmpLoginRequest, v1.CreateSingleSnmpLoginResponse]
+	updateSingleSnmpLogin                *connect.Client[v1.UpdateSingleSnmpLoginRequest, v1.UpdateSingleSnmpLoginResponse]
+	deleteSingleSnmpLogin                *connect.Client[v1.DeleteSingleSnmpLoginRequest, v1.DeleteSingleSnmpLoginResponse]
+	getSingleSnmp                        *connect.Client[v1.GetSingleSnmpRequest, v1.GetSingleSnmpResponse]
+	testSingleSnmp                       *connect.Client[v1.TestSingleSnmpRequest, v1.TestSingleSnmpResponse]
+	saveSingleSnmp                       *connect.Client[v1.SaveSingleSnmpRequest, v1.SaveSingleSnmpResponse]
+	stopSingleSnmp                       *connect.Client[v1.StopSingleSnmpRequest, v1.StopSingleSnmpResponse]
 }
 
 // ListInfrastructureDevices calls panoptes.api.v1.InfrastructureService.ListInfrastructureDevices.
@@ -542,6 +633,46 @@ func (c *infrastructureServiceClient) ReadGearOverV2C(ctx context.Context, req *
 	return c.readGearOverV2C.CallUnary(ctx, req)
 }
 
+// ListSingleSnmpLogins calls panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins.
+func (c *infrastructureServiceClient) ListSingleSnmpLogins(ctx context.Context, req *connect.Request[v1.ListSingleSnmpLoginsRequest]) (*connect.Response[v1.ListSingleSnmpLoginsResponse], error) {
+	return c.listSingleSnmpLogins.CallUnary(ctx, req)
+}
+
+// CreateSingleSnmpLogin calls panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin.
+func (c *infrastructureServiceClient) CreateSingleSnmpLogin(ctx context.Context, req *connect.Request[v1.CreateSingleSnmpLoginRequest]) (*connect.Response[v1.CreateSingleSnmpLoginResponse], error) {
+	return c.createSingleSnmpLogin.CallUnary(ctx, req)
+}
+
+// UpdateSingleSnmpLogin calls panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin.
+func (c *infrastructureServiceClient) UpdateSingleSnmpLogin(ctx context.Context, req *connect.Request[v1.UpdateSingleSnmpLoginRequest]) (*connect.Response[v1.UpdateSingleSnmpLoginResponse], error) {
+	return c.updateSingleSnmpLogin.CallUnary(ctx, req)
+}
+
+// DeleteSingleSnmpLogin calls panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin.
+func (c *infrastructureServiceClient) DeleteSingleSnmpLogin(ctx context.Context, req *connect.Request[v1.DeleteSingleSnmpLoginRequest]) (*connect.Response[v1.DeleteSingleSnmpLoginResponse], error) {
+	return c.deleteSingleSnmpLogin.CallUnary(ctx, req)
+}
+
+// GetSingleSnmp calls panoptes.api.v1.InfrastructureService.GetSingleSnmp.
+func (c *infrastructureServiceClient) GetSingleSnmp(ctx context.Context, req *connect.Request[v1.GetSingleSnmpRequest]) (*connect.Response[v1.GetSingleSnmpResponse], error) {
+	return c.getSingleSnmp.CallUnary(ctx, req)
+}
+
+// TestSingleSnmp calls panoptes.api.v1.InfrastructureService.TestSingleSnmp.
+func (c *infrastructureServiceClient) TestSingleSnmp(ctx context.Context, req *connect.Request[v1.TestSingleSnmpRequest]) (*connect.Response[v1.TestSingleSnmpResponse], error) {
+	return c.testSingleSnmp.CallUnary(ctx, req)
+}
+
+// SaveSingleSnmp calls panoptes.api.v1.InfrastructureService.SaveSingleSnmp.
+func (c *infrastructureServiceClient) SaveSingleSnmp(ctx context.Context, req *connect.Request[v1.SaveSingleSnmpRequest]) (*connect.Response[v1.SaveSingleSnmpResponse], error) {
+	return c.saveSingleSnmp.CallUnary(ctx, req)
+}
+
+// StopSingleSnmp calls panoptes.api.v1.InfrastructureService.StopSingleSnmp.
+func (c *infrastructureServiceClient) StopSingleSnmp(ctx context.Context, req *connect.Request[v1.StopSingleSnmpRequest]) (*connect.Response[v1.StopSingleSnmpResponse], error) {
+	return c.stopSingleSnmp.CallUnary(ctx, req)
+}
+
 // InfrastructureServiceHandler is an implementation of the panoptes.api.v1.InfrastructureService
 // service.
 type InfrastructureServiceHandler interface {
@@ -631,6 +762,17 @@ type InfrastructureServiceHandler interface {
 	// sees MAC addresses, it's for whoever has the address, until an hour in which that doesn't answer. What has ever answered
 	// over SNMPv3 with a signature isn't read this way.
 	ReadGearOverV2C(context.Context, *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error)
+	// Separate named read-only SNMP logins for individual devices (printers, UPSes, storage).
+	// Kept strictly apart from switch logins: neither picker accepts the other kind of login ID.
+	ListSingleSnmpLogins(context.Context, *connect.Request[v1.ListSingleSnmpLoginsRequest]) (*connect.Response[v1.ListSingleSnmpLoginsResponse], error)
+	CreateSingleSnmpLogin(context.Context, *connect.Request[v1.CreateSingleSnmpLoginRequest]) (*connect.Response[v1.CreateSingleSnmpLoginResponse], error)
+	UpdateSingleSnmpLogin(context.Context, *connect.Request[v1.UpdateSingleSnmpLoginRequest]) (*connect.Response[v1.UpdateSingleSnmpLoginResponse], error)
+	DeleteSingleSnmpLogin(context.Context, *connect.Request[v1.DeleteSingleSnmpLoginRequest]) (*connect.Response[v1.DeleteSingleSnmpLoginResponse], error)
+	// Per-device SNMP polling settings for one printer, UPS, or storage box.
+	GetSingleSnmp(context.Context, *connect.Request[v1.GetSingleSnmpRequest]) (*connect.Response[v1.GetSingleSnmpResponse], error)
+	TestSingleSnmp(context.Context, *connect.Request[v1.TestSingleSnmpRequest]) (*connect.Response[v1.TestSingleSnmpResponse], error)
+	SaveSingleSnmp(context.Context, *connect.Request[v1.SaveSingleSnmpRequest]) (*connect.Response[v1.SaveSingleSnmpResponse], error)
+	StopSingleSnmp(context.Context, *connect.Request[v1.StopSingleSnmpRequest]) (*connect.Response[v1.StopSingleSnmpResponse], error)
 }
 
 // NewInfrastructureServiceHandler builds an HTTP handler from the service implementation. It
@@ -796,6 +938,54 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 		connect.WithSchema(infrastructureServiceMethods.ByName("ReadGearOverV2C")),
 		connect.WithHandlerOptions(opts...),
 	)
+	infrastructureServiceListSingleSnmpLoginsHandler := connect.NewUnaryHandler(
+		InfrastructureServiceListSingleSnmpLoginsProcedure,
+		svc.ListSingleSnmpLogins,
+		connect.WithSchema(infrastructureServiceMethods.ByName("ListSingleSnmpLogins")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceCreateSingleSnmpLoginHandler := connect.NewUnaryHandler(
+		InfrastructureServiceCreateSingleSnmpLoginProcedure,
+		svc.CreateSingleSnmpLogin,
+		connect.WithSchema(infrastructureServiceMethods.ByName("CreateSingleSnmpLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceUpdateSingleSnmpLoginHandler := connect.NewUnaryHandler(
+		InfrastructureServiceUpdateSingleSnmpLoginProcedure,
+		svc.UpdateSingleSnmpLogin,
+		connect.WithSchema(infrastructureServiceMethods.ByName("UpdateSingleSnmpLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceDeleteSingleSnmpLoginHandler := connect.NewUnaryHandler(
+		InfrastructureServiceDeleteSingleSnmpLoginProcedure,
+		svc.DeleteSingleSnmpLogin,
+		connect.WithSchema(infrastructureServiceMethods.ByName("DeleteSingleSnmpLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceGetSingleSnmpHandler := connect.NewUnaryHandler(
+		InfrastructureServiceGetSingleSnmpProcedure,
+		svc.GetSingleSnmp,
+		connect.WithSchema(infrastructureServiceMethods.ByName("GetSingleSnmp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceTestSingleSnmpHandler := connect.NewUnaryHandler(
+		InfrastructureServiceTestSingleSnmpProcedure,
+		svc.TestSingleSnmp,
+		connect.WithSchema(infrastructureServiceMethods.ByName("TestSingleSnmp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceSaveSingleSnmpHandler := connect.NewUnaryHandler(
+		InfrastructureServiceSaveSingleSnmpProcedure,
+		svc.SaveSingleSnmp,
+		connect.WithSchema(infrastructureServiceMethods.ByName("SaveSingleSnmp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceStopSingleSnmpHandler := connect.NewUnaryHandler(
+		InfrastructureServiceStopSingleSnmpProcedure,
+		svc.StopSingleSnmp,
+		connect.WithSchema(infrastructureServiceMethods.ByName("StopSingleSnmp")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.InfrastructureService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case InfrastructureServiceListInfrastructureDevicesProcedure:
@@ -850,6 +1040,22 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 			infrastructureServiceReadGearHandler.ServeHTTP(w, r)
 		case InfrastructureServiceReadGearOverV2CProcedure:
 			infrastructureServiceReadGearOverV2CHandler.ServeHTTP(w, r)
+		case InfrastructureServiceListSingleSnmpLoginsProcedure:
+			infrastructureServiceListSingleSnmpLoginsHandler.ServeHTTP(w, r)
+		case InfrastructureServiceCreateSingleSnmpLoginProcedure:
+			infrastructureServiceCreateSingleSnmpLoginHandler.ServeHTTP(w, r)
+		case InfrastructureServiceUpdateSingleSnmpLoginProcedure:
+			infrastructureServiceUpdateSingleSnmpLoginHandler.ServeHTTP(w, r)
+		case InfrastructureServiceDeleteSingleSnmpLoginProcedure:
+			infrastructureServiceDeleteSingleSnmpLoginHandler.ServeHTTP(w, r)
+		case InfrastructureServiceGetSingleSnmpProcedure:
+			infrastructureServiceGetSingleSnmpHandler.ServeHTTP(w, r)
+		case InfrastructureServiceTestSingleSnmpProcedure:
+			infrastructureServiceTestSingleSnmpHandler.ServeHTTP(w, r)
+		case InfrastructureServiceSaveSingleSnmpProcedure:
+			infrastructureServiceSaveSingleSnmpHandler.ServeHTTP(w, r)
+		case InfrastructureServiceStopSingleSnmpProcedure:
+			infrastructureServiceStopSingleSnmpHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -961,4 +1167,36 @@ func (UnimplementedInfrastructureServiceHandler) ReadGear(context.Context, *conn
 
 func (UnimplementedInfrastructureServiceHandler) ReadGearOverV2C(context.Context, *connect.Request[v1.ReadGearOverV2CRequest]) (*connect.Response[v1.ReadGearOverV2CResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ReadGearOverV2C is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) ListSingleSnmpLogins(context.Context, *connect.Request[v1.ListSingleSnmpLoginsRequest]) (*connect.Response[v1.ListSingleSnmpLoginsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) CreateSingleSnmpLogin(context.Context, *connect.Request[v1.CreateSingleSnmpLoginRequest]) (*connect.Response[v1.CreateSingleSnmpLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) UpdateSingleSnmpLogin(context.Context, *connect.Request[v1.UpdateSingleSnmpLoginRequest]) (*connect.Response[v1.UpdateSingleSnmpLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) DeleteSingleSnmpLogin(context.Context, *connect.Request[v1.DeleteSingleSnmpLoginRequest]) (*connect.Response[v1.DeleteSingleSnmpLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) GetSingleSnmp(context.Context, *connect.Request[v1.GetSingleSnmpRequest]) (*connect.Response[v1.GetSingleSnmpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.GetSingleSnmp is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) TestSingleSnmp(context.Context, *connect.Request[v1.TestSingleSnmpRequest]) (*connect.Response[v1.TestSingleSnmpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.TestSingleSnmp is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) SaveSingleSnmp(context.Context, *connect.Request[v1.SaveSingleSnmpRequest]) (*connect.Response[v1.SaveSingleSnmpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.SaveSingleSnmp is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) StopSingleSnmp(context.Context, *connect.Request[v1.StopSingleSnmpRequest]) (*connect.Response[v1.StopSingleSnmpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.StopSingleSnmp is not implemented"))
 }

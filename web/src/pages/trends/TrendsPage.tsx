@@ -197,8 +197,6 @@ export function startOf({ period, compared }: Course, firstDay: string, filter: 
 
 /** How many lines there are if there could be more. */
 const mostLines = 10;
-/** These count whoever was seen on a day. The others have words of their own. */
-const seenSeries = new Set(["status", "site", "vendor", "product", "port", "type", "vulnerability", "certificate", "visitors"]);
 
 /** What to know about the lines before drawing conclusions from them. */
 function Notes({ course: { period, compared, changes }, trend, filter, firstDay }: { course: Course; trend: Trend; filter: string; firstDay: string }) {
@@ -212,19 +210,10 @@ function Notes({ course: { period, compared, changes }, trend, filter, firstDay 
   const phone = usePhone();
   const notes = (
     <ul className="trends__notes">
-      {period.lines.length > 1 && <li>Each chart has a scale of its own.</li>}
-      {trend.search ? (
-        <li>Each number is what the search found at the end of that day.</li>
-      ) : (
-        seenSeries.has(trend.id) && <li>A device counts for every day on which it was seen.</li>
-      )}
-      {(trend.id === "product" || trend.id === "vulnerability") && <li>These counts include software that answers through a reverse proxy. It may run on another machine.</li>}
-      {trend.id === "visitors" && <li>A phone that changes its address counts again.</li>}
       {period.lines.length === mostLines && <li>These are the {mostLines} with the most devices.</li>}
       {compared && <li>The marks across the bars are the time before.</li>}
       {gaps.has("Not counted yet") && <li>This has been counted since {longDay(firstDay)}.</li>}
-      {gaps.has("Nobody counted") && <li>A gap in every chart is a day on which nobody counted.</li>}
-      {gaps.has("Not listed") && <li>A gap in one chart is a day with too few devices to list.</li>}
+      {(gaps.has("Nobody counted") || gaps.has("Not listed")) && <li>A gap is a day without a count.</li>}
       {parts.length > 0 && (
         <li>
           {parts.length === 1 ? "A hollow bar is a day that wasn't" : "Hollow bars are days that weren't"} counted to the end:{" "}

@@ -6189,7 +6189,7 @@ func (x *RangeSettings_Routed) GetTcpPorts() []uint32 {
 
 type PreviewExclusionResponse_Stopped struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Its record among the infrastructure devices.
+	// Its record among the infrastructure devices, or its device ID and name for a single device.
 	Switch *Named `protobuf:"bytes,1,opt,name=switch,proto3" json:"switch,omitempty"`
 	// Where it's read now, and which of its addresses the exclusion is about. Those aren't the same if it's read because
 	// of a management network, and somebody excludes another address of it: that means the whole switch.

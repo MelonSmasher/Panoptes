@@ -1,0 +1,128 @@
+{
+  "ended": {
+    "ended": {
+      "kind": "SINGLE_DEVICE_KIND_PRINTER",
+      "address": "10.0.0.81",
+      "why": "address_taken",
+      "endedAt": "2026-03-01T12:00:00Z"
+    }
+  },
+  "logins": {
+    "logins": [
+      {
+        "loginId": "the-login",
+        "name": "Printers",
+        "access": {
+          "version": "v3",
+          "username": "ro",
+          "authProtocol": "sha256",
+          "privProtocol": "aes128"
+        },
+        "createdAt": "2026-03-01T12:00:00Z",
+        "enteredAt": "2026-03-01T12:00:00Z",
+        "deviceCount": 1,
+        "devices": [
+          {
+            "deviceId": "printer",
+            "name": "10.0.0.81",
+            "address": "10.0.0.81",
+            "authFailed": true
+          }
+        ]
+      }
+    ]
+  },
+  "never": {},
+  "offline": {
+    "approval": {
+      "deviceId": "printer",
+      "kind": "SINGLE_DEVICE_KIND_PRINTER",
+      "addressSpace": {
+        "id": "lan",
+        "name": "acme LAN"
+      },
+      "address": "10.0.0.81",
+      "port": 161,
+      "eye": {
+        "id": "east",
+        "name": "acme East"
+      },
+      "login": {
+        "id": "the-login",
+        "name": "Printers"
+      },
+      "generation": "g",
+      "issuedAt": "2026-03-01T12:00:00Z",
+      "stopped": "hostguard doesn't cover interface eth1",
+      "eyeOfflineSince": "2026-03-01T12:00:00Z"
+    }
+  },
+  "refused": {
+    "approval": {
+      "deviceId": "printer",
+      "kind": "SINGLE_DEVICE_KIND_PRINTER",
+      "addressSpace": {
+        "id": "lan",
+        "name": "acme LAN"
+      },
+      "address": "10.0.0.81",
+      "port": 161,
+      "eye": {
+        "id": "east",
+        "name": "acme East"
+      },
+      "login": {
+        "id": "the-login",
+        "name": "Printers"
+      },
+      "generation": "g",
+      "authFailed": true,
+      "issuedAt": "2026-03-01T12:00:00Z"
+    }
+  },
+  "saved": {
+    "approval": {
+      "deviceId": "printer",
+      "kind": "SINGLE_DEVICE_KIND_PRINTER",
+      "addressSpace": {
+        "id": "lan",
+        "name": "acme LAN"
+      },
+      "address": "10.0.0.81",
+      "port": 161,
+      "eye": {
+        "id": "east",
+        "name": "acme East"
+      },
+      "login": {
+        "id": "the-login",
+        "name": "Printers"
+      },
+      "generation": "g",
+      "issuedAt": "2026-03-01T12:00:00Z"
+    }
+  },
+  "stopped": {
+    "approval": {
+      "deviceId": "printer",
+      "kind": "SINGLE_DEVICE_KIND_PRINTER",
+      "addressSpace": {
+        "id": "lan",
+        "name": "acme LAN"
+      },
+      "address": "10.0.0.81",
+      "port": 161,
+      "eye": {
+        "id": "east",
+        "name": "acme East"
+      },
+      "login": {
+        "id": "the-login",
+        "name": "Printers"
+      },
+      "generation": "g",
+      "issuedAt": "2026-03-01T12:00:00Z",
+      "stopped": "hostguard doesn't cover interface eth1"
+    }
+  }
+}

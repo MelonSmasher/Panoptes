@@ -355,7 +355,7 @@ test("what nobody can tell yet is folded, and counts nowhere", async () => {
     software({ product: "PostgreSQL", version: undefined, ports: [5432], vulnerabilities: Array.from({ length: 30 }, (_, i) => named(`CVE-2999-${100 + i}`)), total: 130 }),
   ], [cve("CVE-2999-9")]));
   const part = await list(/^Not known yet \(132\)/);
-  expect(part.textContent).toContain("It isn't clear whether the versions on this device have these, so they only cause an alert if attackers use one.");
+  expect(part.textContent).toContain("It isn't clear whether the versions on this device have these.");
   const first = (await entry("nginx 1.24.0")).textContent;
   expect(first).toContain("2 vulnerabilities have been reported in it without clear versions. It's on ports 80 and 443.");
   expect(first).toContain("One of them is known to be exploited elsewhere.");

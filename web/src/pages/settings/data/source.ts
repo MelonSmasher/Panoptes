@@ -6,7 +6,7 @@ import { sampled, sampleIsByHand, sampleIsFull, sampleIsNew, sampleTriesEveryPor
 import type { VisitorCheck, VisitorNetwork } from "./types";
 import { createSampleSettings } from "./sample";
 import { serverApi } from "./server";
-import type { ChangeFilter, EnrollmentToken, EveryPort, OldDevices, Eye, Logins, LookupKey, ScriptKey, Network, RangeCheck, RangeOffers, RangeSettings, SettingsApi, SiteScans, Switch, SwitchSuggestion, User, Worker, WaitingPerson } from "./types";
+import type { ChangeFilter, EnrollmentToken, EveryPort, OldDevices, Eye, Logins, LookupKey, ScriptKey, SingleLogin, Network, RangeCheck, RangeOffers, RangeSettings, SettingsApi, SiteScans, Switch, SwitchSuggestion, User, Worker, WaitingPerson } from "./types";
 import type { SignInSettings } from "./signIn";
 import type { TagRule, TagRuleSettings } from "./tagRules";
 
@@ -39,6 +39,7 @@ interface Parts {
   outOfService: Switch[];
   suggestions: { open: SwitchSuggestion[]; dismissed: SwitchSuggestion[] };
   logins: Logins;
+  singleLogins: SingleLogin[];
   tagRules: TagRule[];
   visitors: VisitorNetwork[];
   oldDevices: OldDevices;
@@ -82,6 +83,10 @@ export const gearQuery = (api: SettingsApi, id: string) =>
       return soon ? eyesRefresh : 60_000;
     },
   });
+
+/** How one printer, battery backup or storage box is read. */
+export const singleQuery = (api: SettingsApi, deviceId: string) =>
+  queryOptions({ queryKey: ["settings", "single", deviceId], queryFn: ({ signal }) => api.single(deviceId, signal), refetchInterval: 30_000 });
 
 export const workersQuery = (api: SettingsApi) => ({ ...partQuery(api, "workers"), refetchInterval: eyesRefresh });
 

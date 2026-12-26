@@ -50,6 +50,8 @@ type Asked struct {
 	// Unreachable is why the eye can't or mustn't reach the address in that address space, or "".
 	Unreachable string
 
+	// Restored says that this is from a backup, and that nobody has said since then that it still holds.
+	Restored bool
 	// Excluded, by an exclusion.
 	Excluded bool
 	// ExcludedOther says that another address of the device is excluded, by an exclusion of just that address: whoever has
@@ -108,6 +110,7 @@ type Reason string
 const (
 	Yes             Reason = ""
 	NotLetIn        Reason = "eye_not_let_in"
+	Restored        Reason = "restored_from_a_backup"
 	Unreachable     Reason = "unreachable"
 	Excluded        Reason = "excluded"
 	Contested       Reason = "contested_address"
@@ -139,7 +142,7 @@ const (
 
 // Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
-	NotLetIn, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther, Deleted,
+	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther, Deleted,
 }
 
 // May says whether the login may be used, and if not, why.
@@ -152,6 +155,8 @@ func May(a Asked) Reason {
 	switch {
 	case !a.EyeLetIn:
 		return NotLetIn
+	case a.Restored:
+		return Restored
 	case a.Unreachable != "":
 		return Unreachable
 	case a.Excluded:

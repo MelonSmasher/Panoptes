@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"maps"
 	"math/big"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -194,6 +195,12 @@ var changesToTry = map[string]string{
 	"InfrastructureService/ReadGear":                             `{"managementNetworkId": "{management}", "networkRevision": "{revision}", "shortPassphrasesAccepted": true}`,
 	"InfrastructureService/DeleteManagementNetwork":              `{"managementNetworkId": "{management}"}`,
 	"InfrastructureService/DeleteSnmpLogin":                      `{"loginId": "{login}"}`,
+	"InfrastructureService/CreateSingleSnmpLogin":                `{"name": "Printers", "access": {"community": {"community": "correct horse"}}}`,
+	"InfrastructureService/UpdateSingleSnmpLogin":                `{"loginId": "{singleLogin}", "name": "Printers-2"}`,
+	"InfrastructureService/DeleteSingleSnmpLogin":                `{"loginId": "{singleLogin}"}`,
+	"InfrastructureService/TestSingleSnmp":                       `{"target": {"deviceId": "dev", "kind": "SINGLE_DEVICE_KIND_UPS", "addressSpaceId": "lan", "address": "10.0.0.9", "port": 161, "eyeId": "east", "loginId": "{singleLogin}"}}`,
+	"InfrastructureService/SaveSingleSnmp":                       `{"target": {"deviceId": "dev", "kind": "SINGLE_DEVICE_KIND_UPS", "addressSpaceId": "lan", "address": "10.0.0.9", "port": 161, "eyeId": "east", "loginId": "{singleLogin}"}}`,
+	"InfrastructureService/StopSingleSnmp":                       `{"deviceId": "dev"}`,
 
 	"WorkerService/CreateWorker":      `{"name": "New", "addressSpaceIds": ["lan"]}`,
 	"WorkerService/CreateWorkerToken": `{"workerId": "w-lan"}`,
@@ -202,7 +209,7 @@ var changesToTry = map[string]string{
 }
 
 // needAnEye are the calls that can't end well without an eye that answers, or a provider of single sign-on.
-var needAnEye = []string{"SignInSettingsService/StartSignInTest", "EyeService/CollectNow", "InfrastructureService/TestInfrastructureDevice", "InfrastructureService/PollInfrastructureDevice"}
+var needAnEye = []string{"SignInSettingsService/StartSignInTest", "EyeService/CollectNow", "InfrastructureService/TestInfrastructureDevice", "InfrastructureService/PollInfrastructureDevice", "InfrastructureService/TestSingleSnmp"}
 
 // changesInTable are the calls that change something, the way that they're written here.
 func changesInTable() []string {
@@ -292,6 +299,7 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	call(t, b.infrastructure().ApproveInfrastructureMac, &apiv1.ApproveInfrastructureMacRequest{InfrastructureDeviceId: s.ids["switch"], Mac: "00:00:5e:00:53:88"})
 	s.ids["login"] = call(t, b.infrastructure().CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Old", Access: v3("other")}).GetLogin().GetLoginId()
 	s.ids["login2"] = call(t, b.infrastructure().CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Gear", Access: v3("gear")}).GetLogin().GetLoginId()
+	s.ids["singleLogin"] = call(t, b.infrastructure().CreateSingleSnmpLogin, &apiv1.CreateSingleSnmpLoginRequest{Name: "UPS", Access: v3("ups-ro")}).GetLogin().GetLoginId()
 	s.ids["management"] = call(t, b.infrastructure().CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: &apiv1.ManagementNetworkSettings{
 		Cidr: "10.0.0.192/27", AddressSpaceId: "lan", LoginIds: []string{s.ids["login2"]}, EyeIds: []string{"east"},
 	}}).GetNetwork().GetManagementNetworkId()
@@ -498,5 +506,58 @@ func TestIntegrationEveryChangeAsksAgain(t *testing.T) {
 				before[table] = now
 			}
 		}
+	}
+}
+
+// notTriedAgain are the changes about eyes, gear and settings that aren't tried again. None of them writes the config of an eye.
+var notTriedAgain = []string{
+	"SettingsService/AllowDhcpServer", "SettingsService/RemoveDhcpServer", "SettingsService/SetCommonPorts", "EyeService/CreateEnrollmentToken", "EyeService/RevokeEnrollmentToken",
+	"EyeService/CollectNow", "InfrastructureService/TestInfrastructureDevice", "InfrastructureService/PollInfrastructureDevice",
+}
+
+// Ingest can have locks in another order than a change of the settings. If Postgres ends the change for that, it's tried again. The first
+// time must leave nothing behind that the second one trips over, including any extra rows in the log. So each is ended here when
+// it's nearly done.
+func TestIntegrationEveryChangeIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	s := newStage(t)
+	s.delivers()
+	s.exec(`INSERT INTO alerts (org_id, alert_id, type, created_at, content) VALUES ('acme', 'late', 'alert', $1, '{}')`, noon)
+	s.exec(`INSERT INTO alert_deliveries (org_id, alert_id, channel_id, target, created_at, state, queued_at, finished_at) VALUES ('acme', 'late', $1, '', $2, 'failed', $2, $2)`, s.ids["channel"], noon)
+	s.owner(`CREATE SEQUENCE tries; CREATE FUNCTION waits_for_another() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+		IF nextval('public.tries') = 1 THEN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF; RETURN NEW; END $$;
+		CREATE TRIGGER waits_for_another BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION waits_for_another()`)
+	s.entries()
+	again := 0
+	for _, name := range inOrder() {
+		service, _, _ := strings.Cut(name, "/")
+		if service == "SessionService" {
+			continue // these end the session that the rest is made with
+		}
+		s.owner(`ALTER SEQUENCE tries RESTART`)
+		status, code := s.try(s.admin, name)
+		var tries int
+		if err := s.db.Owner(t).QueryRow(t.Context(), `SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM tries`).Scan(&tries); err != nil {
+			t.Fatal(err)
+		}
+		rows := s.entries()
+		switch {
+		case tries == 0: // it hasn't come to a row, as if there's no eye
+		case tries == 1:
+			if (service == "SettingsService" || service == "InfrastructureService" || service == "EyeService") && !slices.Contains(notTriedAgain, name) {
+				t.Errorf("%s isn't tried again: %d %s", name, status, code)
+			}
+			s.try(s.admin, name) // the others need it
+			s.entries()
+		case status != http.StatusOK && (!slices.Contains(needAnEye, name) || code != "unavailable"):
+			t.Errorf("%s, the second time: %d %s", name, status, code)
+		case len(rows) != 1+strings.Count(rowsOfChanges[name], "\n"): // confirming the clock writes one row per organization
+			t.Errorf("%s, the second time: the log has %q", name, rows)
+		default:
+			again++
+		}
+	}
+	if again < 40 {
+		t.Errorf("only %d were tried again, so this says little", again)
 	}
 }

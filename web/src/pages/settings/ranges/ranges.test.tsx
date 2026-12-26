@@ -184,12 +184,12 @@ describe("adding a range", () => {
     renderSettings("/settings/ranges", { api: { network: async () => ({ ...network, ranges }) } });
     await user.click(await screen.findByRole("button", { name: "Edit 192.0.2.0/24" }));
     const ask = await screen.findByLabelText("Ask for services and names");
-    const said = () => document.getElementById(ask.getAttribute("aria-describedby")!)!.textContent;
-    expect(said()).toMatch(/^Over mDNS/);
+    const said = () => document.getElementById(ask.getAttribute("aria-describedby") ?? "")?.textContent;
+    expect(said()).toBeUndefined();
     await user.selectOptions(ask, "Never");
     expect(said()).toBe("198.51.100.0/25 on the same interface still asks, so the eye does too.");
     await user.selectOptions(ask, "Every hour");
-    expect(said()).toMatch(/^Over mDNS/);
+    expect(said()).toBeUndefined();
     // Nobody else asks for IPv6 hosts on that interface.
     const six = screen.getByLabelText("Ask IPv6 hosts to answer");
     await user.selectOptions(six, "Never");

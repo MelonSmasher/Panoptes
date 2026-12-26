@@ -21,6 +21,7 @@ import (
 	"github.com/nats-io/nkeys"
 
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
+	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/enroll"
 	"github.com/melonsmasher/panoptes/internal/natsauth"
 )
@@ -42,12 +43,13 @@ const (
 
 // Eye is an eye that has enrolled. Its methods are safe to use at the same time.
 type Eye struct {
-	dir  string
-	log  *slog.Logger
-	user nkeys.KeyPair
-	nkey string
-	open enroll.Opener
-	tls  *tls.Config
+	dir         string
+	log         *slog.Logger
+	user        nkeys.KeyPair
+	nkey        string
+	open        enroll.Opener
+	singleTests *enroll.SingleTestOpener
+	tls         *tls.Config
 
 	// early says that the JWT is no good any more: NATS didn't take it, or it's for another site or other
 	// address spaces.
@@ -106,6 +108,12 @@ func open(dir string, id Identity, log *slog.Logger) (*Eye, error) {
 	e := &Eye{
 		dir: dir, log: log, user: user, nkey: nkey, id: id, early: make(chan struct{}, 1), asked: make(chan struct{}),
 		open: enroll.Opener{OrgID: id.OrgID, EyeID: id.EyeID, Key: curve, API: id.APICurveKey},
+		singleTests: &enroll.SingleTestOpener{
+			OrgID: id.OrgID,
+			EyeID: id.EyeID,
+			Key:   func() (nkeys.KeyPair, error) { return curve, nil },
+			API:   id.APICurveKey,
+		},
 	}
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM([]byte(id.CA)) // checked above
@@ -156,6 +164,12 @@ func checkAccess(nkey, token string, natsURLs []string) error {
 		return errors.New("it doesn't say where NATS is")
 	}
 	return nil
+}
+
+// OpenSingleTest verifies and opens a one-shot sealed single-device login test using ONLY the
+// eye's current curve key. Each sealed test is accepted at most once.
+func (e *Eye) OpenSingleTest(sealed []byte) (*eyev1.SingleDeviceTestPayload, error) {
+	return e.singleTests.Open(sealed)
 }
 
 // Identity returns who the eye is. The site can change when the JWT is renewed.

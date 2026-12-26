@@ -103,6 +103,14 @@ func (s deviceService) DeleteDevice(ctx context.Context, req *connect.Request[ap
 		} else if err != nil {
 			return fmt.Errorf("reading a device: %w", err)
 		}
+		var hadSingle bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM single_approvals sa
+			WHERE sa.org_id = $1 AND (sa.device_id = $2 OR sa.device_id = ANY($3)
+				OR sa.device_id IN (SELECT old_device_id FROM device_aliases WHERE org_id = $1 AND new_device_id = $2))
+		)`, who.orgID, id, req.Msg.GetPartIds()).Scan(&hadSingle); err != nil {
+			return fmt.Errorf("checking single-device approvals before deletion: %w", err)
+		}
 		if _, on, err := deletion.Allowed(ctx, tx, who.orgID); err != nil {
 			return err
 		} else if !on {
@@ -136,6 +144,12 @@ func (s deviceService) DeleteDevice(ctx context.Context, req *connect.Request[ap
 		// Tell eyes after deletion.Delete so deleting and devices are locked before eyes and infrastructure_snmp (lock_order.go).
 		if err := s.tellEyes(ctx, tx, who.orgID, eyes...); err != nil {
 			return err
+		}
+		if hadSingle {
+			// single_refresh already marked eyes.config_incomplete_since = now(); wake Finisher after commit.
+			if _, err := tx.Exec(ctx, `SELECT pg_notify('eye_config_incomplete', '')`); err != nil {
+				return fmt.Errorf("waking config finisher after single-device deletion: %w", err)
+			}
 		}
 		// Its name can have the end of its MAC address in it, and the log stays for years.
 		return s.record(ctx, tx, logged{"device.deleted", id, "", compare(nil, facts{"first_seen": first.UTC().Format(time.DateOnly), "last_seen": last.UTC().Format(time.DateOnly)})})

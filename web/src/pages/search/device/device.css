@@ -793,12 +793,6 @@ p + .answer__said {
   letter-spacing: -0.04em;
 }
 
-.reading-alert > strong,
-.reading-low strong,
-.reading-low dd {
-  color: var(--look);
-}
-
 .reading-alert strong + p,
 .reading-low strong,
 .reading-low dd {
@@ -810,7 +804,17 @@ p + .answer__said {
 }
 
 .reading-low strong {
-  display: block;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* The square is what's red: letters of this size are hard to read in it. */
+.reading-low strong::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--look);
 }
 
 .reading dd:has(.reading-bar) {
@@ -847,16 +851,22 @@ p + .answer__said {
   background: currentColor;
 }
 
+.disk-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
 .disk-choices li {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: var(--space-4);
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
   padding-block: var(--space-2);
   border-top: var(--rule);
   overflow-wrap: anywhere;
 }
 
 .disk-choices button {
-  flex: none;
+  justify-self: end;
 }

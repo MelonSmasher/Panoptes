@@ -301,7 +301,9 @@ func (s infrastructureService) saveManagementNetwork(ctx context.Context, id str
 	if isNew {
 		id = db.NewID()
 	}
+	entered := m
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+		m = entered // place fills in its site and address space, and does so anew each time that this is tried
 		var old *apiv1.ManagementNetwork
 		if !isNew {
 			if old, err = getManagementNetwork(ctx, tx, who.orgID, id); err != nil {
@@ -412,7 +414,8 @@ func opensManagement(ctx context.Context, tx pgx.Tx, orgID string, was, now *api
 		space = &a.Id
 	}
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM management_networks WHERE org_id = $1 AND ($2::text IS NULL OR address_space_id = $2) AND cidr && $3::cidr)
-		OR EXISTS (SELECT 1 FROM infrastructure_devices WHERE org_id = $1 AND ($2::text IS NULL OR address_space_id = $2) AND address <<= $3::cidr AND poller_eye_id IS NOT NULL)`, orgID, space, was.GetCidr()).Scan(&opens); err != nil {
+		OR EXISTS (SELECT 1 FROM infrastructure_devices WHERE org_id = $1 AND ($2::text IS NULL OR address_space_id = $2) AND address <<= $3::cidr AND poller_eye_id IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM single_approvals WHERE org_id = $1 AND ($2::text IS NULL OR address_space_id = $2) AND ip <<= $3::cidr AND NOT auth_failed)`, orgID, space, was.GetCidr()).Scan(&opens); err != nil {
 		return false, fmt.Errorf("looking for management networks: %w", err)
 	}
 	return opens, nil

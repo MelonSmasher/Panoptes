@@ -1,0 +1,106 @@
+/* How a printer, a battery backup or a storage box is read. It goes on where its readings end. */
+.snmp,
+.snmp__offer {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.snmp__offer .button {
+  min-height: var(--control-height);
+}
+
+.overview .snmp + :is(.reading, .reading-alert) {
+  margin-top: var(--space-4);
+}
+
+.overview .snmp > h2 {
+  margin-bottom: 0;
+}
+
+.snmp__offer > p,
+.snmp__trouble {
+  font: var(--reading);
+}
+
+/* Something that could be one, so it's a line among the others. */
+.snmp__perhaps {
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: var(--rule);
+}
+
+.snmp__perhaps .button--quiet {
+  margin-left: calc(-1 * var(--space-2));
+  text-decoration: underline var(--thin);
+  text-underline-offset: 3px;
+}
+
+.snmp__trouble,
+.snmp__help,
+.snmp__result {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.snmp__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+
+/* Next to the readings, there's less room than in the settings. */
+.snmp .panel {
+  min-width: 0;
+  margin-block: 0;
+  padding: var(--space-4);
+}
+
+.snmp__ask[hidden] {
+  display: none;
+}
+
+.snmp :is(.snmp__help, .snmp__result) ul {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.snmp :is(.snmp__help, .snmp__result) li {
+  padding-left: var(--space-3);
+  border-left: var(--rule);
+}
+
+.snmp__result {
+  gap: var(--space-3);
+}
+
+.snmp__result .word {
+  justify-self: start;
+  white-space: normal;
+  text-align: left;
+}
+
+/* The words that say what's wrong are on a plate, like a mistake in a field. */
+.snmp__result--bad h3 {
+  padding: var(--space-2) var(--space-3);
+  background: var(--look);
+  color: var(--on-look);
+}
+
+/* Three plates fit next to each other here, on a small phone too. */
+.snmp .pick label {
+  padding-inline: 0.5625rem;
+}
+
+.snmp__offer > .entry__alarm {
+  font-weight: var(--strong);
+}
+
+/* What isn't the one thing to do. */
+.snmp__offer > .form__buttons .button + .button {
+  background: none;
+  box-shadow: var(--hollow);
+  color: var(--ink);
+}

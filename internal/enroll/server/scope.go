@@ -64,7 +64,7 @@ func (f *Finisher) noteScopes(ctx context.Context) error {
 			if err := LockSettings(ctx, tx, e.OrgID); err != nil {
 				return err
 			}
-			config, _, err := f.Configs.build(ctx, tx, e.OrgID, e.EyeID)
+			config, _, _, err := f.Configs.build(ctx, tx, e.OrgID, e.EyeID)
 			if errors.Is(err, ErrNotEnrolled) {
 				return nil // shut out in the meantime
 			}

@@ -76,6 +76,6 @@ test("a machine's port that refused the last look says why, and only that one", 
   const busy = [{ ip: "192.0.2.10", port: 502, since, last: since }];
   renderSearch(at, { ...showing({ busy }), device: async (id) => ({ ...(await sample.device(id)), services: [quiet(502), quiet(9999)] }) });
   const port = (n: number) => screen.findByRole("region", { name: `Port ${n}, unknown protocol` });
-  await waitFor(async () => expect((await port(502)).textContent).toContain("It refused the last look, as many machines do while somebody else is connected."));
+  await waitFor(async () => expect((await port(502)).textContent).toContain("It refused the last look."));
   expect((await port(9999)).textContent).not.toContain("refused");
 });

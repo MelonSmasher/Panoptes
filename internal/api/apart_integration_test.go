@@ -138,6 +138,8 @@ var readsToTry = map[string]string{
 	"InfrastructureService/ListGear":                      `{"managementNetworkId": "{management}"}`,
 	"InfrastructureService/ListManagementNetworks":        `{}`,
 	"InfrastructureService/ListSnmpLogins":                `{}`,
+	"InfrastructureService/ListSingleSnmpLogins":          `{}`,
+	"InfrastructureService/GetSingleSnmp":                 "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
 }
 
 // Every call that shows something is tried here. Whoever adds one adds a line to readsToTry.

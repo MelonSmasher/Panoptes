@@ -87,7 +87,7 @@ func TestSecretsAreMarked(t *testing.T) {
 		"Device.Reading.disk_token", "UpdateDeviceRequest.Disk.token",
 
 		"CreateEnrollmentTokenResponse.server_url", "WorkerToken.server_url", // where to connect to
-		"Issue.code", "Service.key", "HitFact.key", "Device.Fact.key", "ListSystemsResponse.System.key", // which problem, which service, and which system
+		"Issue.code", "TestSingleSnmpResponse.failure_code", "Service.key", "HitFact.key", "Device.Fact.key", "ListSystemsResponse.System.key", // which problem, which service, and which system
 		"Gear.key", "ReadGearRequest.Choice.key", // which row of the list was meant, as it was then. It opens nothing: whoever presses confirms who they are
 		"Gear.hand_over_key",      // the same, for one that was set by hand
 		"VulnerabilityNotice.url", // a maker's notice, which anybody can read

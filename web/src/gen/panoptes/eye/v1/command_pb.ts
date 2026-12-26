@@ -4,13 +4,15 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { SnmpProfile } from "../../enroll/v1/config_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { SingleDevice_Kind, SnmpCredentials, SnmpProfile } from "../../enroll/v1/config_pb";
 import { file_panoptes_enroll_v1_config } from "../../enroll/v1/config_pb";
 import type { IpPrefix } from "../../envelope/v1/network_pb";
 import { file_panoptes_envelope_v1_network } from "../../envelope/v1/network_pb";
-import type { Method, SnapshotError } from "../../envelope/v1/snapshot_pb";
+import type { Group, Method, SnapshotError } from "../../envelope/v1/snapshot_pb";
 import { file_panoptes_envelope_v1_snapshot } from "../../envelope/v1/snapshot_pb";
-import type { SnmpSystemRows } from "../../envelope/v1/snmp_pb";
+import type { SnmpEngine, SnmpSystemRows } from "../../envelope/v1/snmp_pb";
 import { file_panoptes_envelope_v1_snmp } from "../../envelope/v1/snmp_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -18,15 +20,17 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/eye/v1/command.proto.
  */
 export const file_panoptes_eye_v1_command: GenFile = /*@__PURE__*/
-  fileDesc("Ch1wYW5vcHRlcy9leWUvdjEvY29tbWFuZC5wcm90bxIPcGFub3B0ZXMuZXllLnYxItsBCgdDb21tYW5kEjIKC2NvbGxlY3Rfbm93GAEgASgLMhsucGFub3B0ZXMuZXllLnYxLkNvbGxlY3ROb3dIABIpCgZyZWxvYWQYAiABKAsyFy5wYW5vcHRlcy5leWUudjEuUmVsb2FkSAASMgoLdGVzdF9kZXZpY2UYAyABKAsyGy5wYW5vcHRlcy5leWUudjEuVGVzdERldmljZUgAEjIKC2FmdGVyX3N3ZWVwGAQgASgLMhsucGFub3B0ZXMuZXllLnYxLkFmdGVyU3dlZXBIAEIJCgdjb21tYW5kIoUBCgpDb2xsZWN0Tm93EhEKCXJhbmdlX2lkcxgBIAMoCRISCgppbnRlcmZhY2VzGAIgAygJEi0KB21ldGhvZHMYAyADKA4yHC5wYW5vcHRlcy5lbnZlbG9wZS52MS5NZXRob2QSIQoZaW5mcmFzdHJ1Y3R1cmVfZGV2aWNlX2lkcxgEIAMoCSIICgZSZWxvYWQiRgoKVGVzdERldmljZRIgChhpbmZyYXN0cnVjdHVyZV9kZXZpY2VfaWQYASABKAkSFgoOY29uZmlnX3ZlcnNpb24YAiABKAQikQEKCkFmdGVyU3dlZXASIQoZaW5mcmFzdHJ1Y3R1cmVfZGV2aWNlX2lkcxgBIAMoCRIuCgZwcmVmaXgYAiABKAsyHi5wYW5vcHRlcy5lbnZlbG9wZS52MS5JcFByZWZpeBIUCgd2bGFuX2lkGAMgASgNSACIAQESDgoGcm91dGVkGAQgASgIQgoKCF92bGFuX2lkIq0BCgxDb21tYW5kUmVwbHkSMAoHb3V0Y29tZRgBIAEoDjIfLnBhbm9wdGVzLmV5ZS52MS5Db21tYW5kT3V0Y29tZRIPCgdtZXNzYWdlGAIgASgJEg8KB3N0YXJ0ZWQYAyABKA0SFwoPYWxyZWFkeV9ydW5uaW5nGAQgASgNEjAKC2RldmljZV90ZXN0GAUgASgLMhsucGFub3B0ZXMuZXllLnYxLkRldmljZVRlc3Qi2AEKCkRldmljZVRlc3QSNAoHZmFpbHVyZRgBIAEoCzIjLnBhbm9wdGVzLmVudmVsb3BlLnYxLlNuYXBzaG90RXJyb3ISNAoGc3lzdGVtGAIgASgLMiQucGFub3B0ZXMuZW52ZWxvcGUudjEuU25tcFN5c3RlbVJvd3MSMAoHcHJvZmlsZRgDIAEoDjIfLnBhbm9wdGVzLmVucm9sbC52MS5Tbm1wUHJvZmlsZRIsCgZjaGVja3MYBCADKAsyHC5wYW5vcHRlcy5leWUudjEuRGV2aWNlQ2hlY2simAEKC0RldmljZUNoZWNrEiwKBm1ldGhvZBgBIAEoDjIcLnBhbm9wdGVzLmVudmVsb3BlLnYxLk1ldGhvZBIQCgN2cmYYAiABKAlIAIgBARIwCgVzdGF0ZRgDIAEoDjIhLnBhbm9wdGVzLmV5ZS52MS5EZXZpY2VDaGVja1N0YXRlEg8KB21lc3NhZ2UYBCABKAlCBgoEX3ZyZirOAQoQRGV2aWNlQ2hlY2tTdGF0ZRIiCh5ERVZJQ0VfQ0hFQ0tfU1RBVEVfVU5TUEVDSUZJRUQQABIZChVERVZJQ0VfQ0hFQ0tfU1RBVEVfT0sQARIcChhERVZJQ0VfQ0hFQ0tfU1RBVEVfRU1QVFkQAhIeChpERVZJQ0VfQ0hFQ0tfU1RBVEVfTUlTU0lORxADEh0KGURFVklDRV9DSEVDS19TVEFURV9GQUlMRUQQBBIeChpERVZJQ0VfQ0hFQ0tfU1RBVEVfU0tJUFBFRBAFKrsBCg5Db21tYW5kT3V0Y29tZRIfChtDT01NQU5EX09VVENPTUVfVU5TUEVDSUZJRUQQABIcChhDT01NQU5EX09VVENPTUVfQUNDRVBURUQQARIhCh1DT01NQU5EX09VVENPTUVfTk9UX0lOX0NPTkZJRxACEiIKHkNPTU1BTkRfT1VUQ09NRV9OT1RfQ09MTEVDVElORxADEiMKH0NPTU1BTkRfT1VUQ09NRV9VTktOT1dOX0NPTU1BTkQQBELAAQoTY29tLnBhbm9wdGVzLmV5ZS52MUIMQ29tbWFuZFByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9leWUvdjE7ZXlldjGiAgNQRViqAg9QYW5vcHRlcy5FeWUuVjHKAg9QYW5vcHRlc1xFeWVcVjHiAhtQYW5vcHRlc1xFeWVcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6RXllOjpWMWIGcHJvdG8z", [file_panoptes_enroll_v1_config, file_panoptes_envelope_v1_network, file_panoptes_envelope_v1_snapshot, file_panoptes_envelope_v1_snmp]);
+  fileDesc("Ch1wYW5vcHRlcy9leWUvdjEvY29tbWFuZC5wcm90bxIPcGFub3B0ZXMuZXllLnYxIpwCCgdDb21tYW5kEjIKC2NvbGxlY3Rfbm93GAEgASgLMhsucGFub3B0ZXMuZXllLnYxLkNvbGxlY3ROb3dIABIpCgZyZWxvYWQYAiABKAsyFy5wYW5vcHRlcy5leWUudjEuUmVsb2FkSAASMgoLdGVzdF9kZXZpY2UYAyABKAsyGy5wYW5vcHRlcy5leWUudjEuVGVzdERldmljZUgAEjIKC2FmdGVyX3N3ZWVwGAQgASgLMhsucGFub3B0ZXMuZXllLnYxLkFmdGVyU3dlZXBIABI/ChJ0ZXN0X3NpbmdsZV9kZXZpY2UYBSABKAsyIS5wYW5vcHRlcy5leWUudjEuVGVzdFNpbmdsZURldmljZUgAQgkKB2NvbW1hbmQihQEKCkNvbGxlY3ROb3cSEQoJcmFuZ2VfaWRzGAEgAygJEhIKCmludGVyZmFjZXMYAiADKAkSLQoHbWV0aG9kcxgDIAMoDjIcLnBhbm9wdGVzLmVudmVsb3BlLnYxLk1ldGhvZBIhChlpbmZyYXN0cnVjdHVyZV9kZXZpY2VfaWRzGAQgAygJIggKBlJlbG9hZCJGCgpUZXN0RGV2aWNlEiAKGGluZnJhc3RydWN0dXJlX2RldmljZV9pZBgBIAEoCRIWCg5jb25maWdfdmVyc2lvbhgCIAEoBCKRAQoKQWZ0ZXJTd2VlcBIhChlpbmZyYXN0cnVjdHVyZV9kZXZpY2VfaWRzGAEgAygJEi4KBnByZWZpeBgCIAEoCzIeLnBhbm9wdGVzLmVudmVsb3BlLnYxLklwUHJlZml4EhQKB3ZsYW5faWQYAyABKA1IAIgBARIOCgZyb3V0ZWQYBCABKAhCCgoIX3ZsYW5faWQiNgoQVGVzdFNpbmdsZURldmljZRIOCgZzZWFsZWQYASABKAwSEgoKcmVxdWVzdF9pZBgCIAEoCSLAAgoXU2luZ2xlRGV2aWNlVGVzdFBheWxvYWQSDgoGb3JnX2lkGAEgASgJEg4KBmV5ZV9pZBgCIAEoCRIYChBhZGRyZXNzX3NwYWNlX2lkGAMgASgJEgoKAmlwGAQgASgMEgwKBHBvcnQYBSABKA0SMwoEa2luZBgGIAEoDjIlLnBhbm9wdGVzLmVucm9sbC52MS5TaW5nbGVEZXZpY2UuS2luZBI4CgtjcmVkZW50aWFscxgHIAEoCzIjLnBhbm9wdGVzLmVucm9sbC52MS5Tbm1wQ3JlZGVudGlhbHMSEQoJZW5naW5lX2lkGAggASgMEhAKCG9ubHlfbWFjGAkgASgMEg0KBW5vbmNlGAogASgMEi4KCmV4cGlyZXNfYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIuwBCgxDb21tYW5kUmVwbHkSMAoHb3V0Y29tZRgBIAEoDjIfLnBhbm9wdGVzLmV5ZS52MS5Db21tYW5kT3V0Y29tZRIPCgdtZXNzYWdlGAIgASgJEg8KB3N0YXJ0ZWQYAyABKA0SFwoPYWxyZWFkeV9ydW5uaW5nGAQgASgNEjAKC2RldmljZV90ZXN0GAUgASgLMhsucGFub3B0ZXMuZXllLnYxLkRldmljZVRlc3QSPQoSc2luZ2xlX2RldmljZV90ZXN0GAYgASgLMiEucGFub3B0ZXMuZXllLnYxLlNpbmdsZURldmljZVRlc3QirAEKEFNpbmdsZURldmljZVRlc3QSNAoHZmFpbHVyZRgBIAEoCzIjLnBhbm9wdGVzLmVudmVsb3BlLnYxLlNuYXBzaG90RXJyb3ISNQoLc25tcF9lbmdpbmUYAiABKAsyIC5wYW5vcHRlcy5lbnZlbG9wZS52MS5Tbm1wRW5naW5lEisKBmdyb3VwcxgDIAMoCzIbLnBhbm9wdGVzLmVudmVsb3BlLnYxLkdyb3VwItgBCgpEZXZpY2VUZXN0EjQKB2ZhaWx1cmUYASABKAsyIy5wYW5vcHRlcy5lbnZlbG9wZS52MS5TbmFwc2hvdEVycm9yEjQKBnN5c3RlbRgCIAEoCzIkLnBhbm9wdGVzLmVudmVsb3BlLnYxLlNubXBTeXN0ZW1Sb3dzEjAKB3Byb2ZpbGUYAyABKA4yHy5wYW5vcHRlcy5lbnJvbGwudjEuU25tcFByb2ZpbGUSLAoGY2hlY2tzGAQgAygLMhwucGFub3B0ZXMuZXllLnYxLkRldmljZUNoZWNrIpgBCgtEZXZpY2VDaGVjaxIsCgZtZXRob2QYASABKA4yHC5wYW5vcHRlcy5lbnZlbG9wZS52MS5NZXRob2QSEAoDdnJmGAIgASgJSACIAQESMAoFc3RhdGUYAyABKA4yIS5wYW5vcHRlcy5leWUudjEuRGV2aWNlQ2hlY2tTdGF0ZRIPCgdtZXNzYWdlGAQgASgJQgYKBF92cmYqzgEKEERldmljZUNoZWNrU3RhdGUSIgoeREVWSUNFX0NIRUNLX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVREVWSUNFX0NIRUNLX1NUQVRFX09LEAESHAoYREVWSUNFX0NIRUNLX1NUQVRFX0VNUFRZEAISHgoaREVWSUNFX0NIRUNLX1NUQVRFX01JU1NJTkcQAxIdChlERVZJQ0VfQ0hFQ0tfU1RBVEVfRkFJTEVEEAQSHgoaREVWSUNFX0NIRUNLX1NUQVRFX1NLSVBQRUQQBSq7AQoOQ29tbWFuZE91dGNvbWUSHwobQ09NTUFORF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHAoYQ09NTUFORF9PVVRDT01FX0FDQ0VQVEVEEAESIQodQ09NTUFORF9PVVRDT01FX05PVF9JTl9DT05GSUcQAhIiCh5DT01NQU5EX09VVENPTUVfTk9UX0NPTExFQ1RJTkcQAxIjCh9DT01NQU5EX09VVENPTUVfVU5LTk9XTl9DT01NQU5EEARCwAEKE2NvbS5wYW5vcHRlcy5leWUudjFCDENvbW1hbmRQcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvZXllL3YxO2V5ZXYxogIDUEVYqgIPUGFub3B0ZXMuRXllLlYxygIPUGFub3B0ZXNcRXllXFYx4gIbUGFub3B0ZXNcRXllXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkV5ZTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_enroll_v1_config, file_panoptes_envelope_v1_network, file_panoptes_envelope_v1_snapshot, file_panoptes_envelope_v1_snmp]);
 
 /**
  * Command asks an eye to do something now. It's a request on cmd.<org>.<eye>, as a bare
  * message. The eye answers with a CommandReply, in the area_message of an Envelope, within
- * seconds: it doesn't wait until the work is done. Only a TestDevice takes longer. An eye that
- * isn't connected doesn't answer at all, and never gets to see the command.
+ * seconds: it doesn't wait until the work is done. Only a TestDevice or TestSingleDevice takes
+ * longer. An eye that isn't connected doesn't answer at all, and never gets to see the command.
  *
- * Commands aren't encrypted, and eyes log them. What's secret goes in the config.
+ * Eyes log only command kind, request ID, and outcome (never verbatim bodies). One-shot
+ * single-device login tests carry their endpoint and credentials double-sealed to the eye's
+ * current curve key inside TestSingleDevice.sealed.
  *
  * @generated from message panoptes.eye.v1.Command
  */
@@ -60,6 +64,12 @@ export type Command = Message<"panoptes.eye.v1.Command"> & {
      */
     value: AfterSweep;
     case: "afterSweep";
+  } | {
+    /**
+     * @generated from field: panoptes.eye.v1.TestSingleDevice test_single_device = 5;
+     */
+    value: TestSingleDevice;
+    case: "testSingleDevice";
   } | { case: undefined; value?: undefined };
 };
 
@@ -202,6 +212,106 @@ export const AfterSweepSchema: GenMessage<AfterSweep> = /*@__PURE__*/
   messageDesc(file_panoptes_eye_v1_command, 4);
 
 /**
+ * TestSingleDevice runs one bounded read of a single device (printer, UPS, or storage box) using
+ * credentials sealed for this one test only. The eye accepts each sealed test at most once using
+ * its current curve key, never caches the request or credentials, and returns a sanitized preview.
+ *
+ * @generated from message panoptes.eye.v1.TestSingleDevice
+ */
+export type TestSingleDevice = Message<"panoptes.eye.v1.TestSingleDevice"> & {
+  /**
+   * Double-sealed SingleDeviceTestPayload (anonymous NaCl box to the eye inside an API-authenticated
+   * outer box, using single-test-only domain separation labels).
+   *
+   * @generated from field: bytes sealed = 1;
+   */
+  sealed: Uint8Array;
+
+  /**
+   * Unsecret identifier for logging and correlation.
+   *
+   * @generated from field: string request_id = 2;
+   */
+  requestId: string;
+};
+
+/**
+ * Describes the message panoptes.eye.v1.TestSingleDevice.
+ * Use `create(TestSingleDeviceSchema)` to create a new message.
+ */
+export const TestSingleDeviceSchema: GenMessage<TestSingleDevice> = /*@__PURE__*/
+  messageDesc(file_panoptes_eye_v1_command, 5);
+
+/**
+ * SingleDeviceTestPayload is the plaintext sealed inside TestSingleDevice.sealed.
+ *
+ * @generated from message panoptes.eye.v1.SingleDeviceTestPayload
+ */
+export type SingleDeviceTestPayload = Message<"panoptes.eye.v1.SingleDeviceTestPayload"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string eye_id = 2;
+   */
+  eyeId: string;
+
+  /**
+   * @generated from field: string address_space_id = 3;
+   */
+  addressSpaceId: string;
+
+  /**
+   * @generated from field: bytes ip = 4;
+   */
+  ip: Uint8Array;
+
+  /**
+   * @generated from field: uint32 port = 5;
+   */
+  port: number;
+
+  /**
+   * @generated from field: panoptes.enroll.v1.SingleDevice.Kind kind = 6;
+   */
+  kind: SingleDevice_Kind;
+
+  /**
+   * @generated from field: panoptes.enroll.v1.SnmpCredentials credentials = 7;
+   */
+  credentials?: SnmpCredentials | undefined;
+
+  /**
+   * @generated from field: bytes engine_id = 8;
+   */
+  engineId: Uint8Array;
+
+  /**
+   * @generated from field: bytes only_mac = 9;
+   */
+  onlyMac: Uint8Array;
+
+  /**
+   * @generated from field: bytes nonce = 10;
+   */
+  nonce: Uint8Array;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 11;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message panoptes.eye.v1.SingleDeviceTestPayload.
+ * Use `create(SingleDeviceTestPayloadSchema)` to create a new message.
+ */
+export const SingleDeviceTestPayloadSchema: GenMessage<SingleDeviceTestPayload> = /*@__PURE__*/
+  messageDesc(file_panoptes_eye_v1_command, 6);
+
+/**
  * @generated from message panoptes.eye.v1.CommandReply
  */
 export type CommandReply = Message<"panoptes.eye.v1.CommandReply"> & {
@@ -236,6 +346,13 @@ export type CommandReply = Message<"panoptes.eye.v1.CommandReply"> & {
    * @generated from field: panoptes.eye.v1.DeviceTest device_test = 5;
    */
   deviceTest?: DeviceTest | undefined;
+
+  /**
+   * For TestSingleDevice, if the outcome is ACCEPTED.
+   *
+   * @generated from field: panoptes.eye.v1.SingleDeviceTest single_device_test = 6;
+   */
+  singleDeviceTest?: SingleDeviceTest | undefined;
 };
 
 /**
@@ -243,7 +360,36 @@ export type CommandReply = Message<"panoptes.eye.v1.CommandReply"> & {
  * Use `create(CommandReplySchema)` to create a new message.
  */
 export const CommandReplySchema: GenMessage<CommandReply> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_command, 5);
+  messageDesc(file_panoptes_eye_v1_command, 7);
+
+/**
+ * SingleDeviceTest is the sanitized result of a one-shot TestSingleDevice check.
+ *
+ * @generated from message panoptes.eye.v1.SingleDeviceTest
+ */
+export type SingleDeviceTest = Message<"panoptes.eye.v1.SingleDeviceTest"> & {
+  /**
+   * @generated from field: panoptes.envelope.v1.SnapshotError failure = 1;
+   */
+  failure?: SnapshotError | undefined;
+
+  /**
+   * @generated from field: panoptes.envelope.v1.SnmpEngine snmp_engine = 2;
+   */
+  snmpEngine?: SnmpEngine | undefined;
+
+  /**
+   * @generated from field: repeated panoptes.envelope.v1.Group groups = 3;
+   */
+  groups: Group[];
+};
+
+/**
+ * Describes the message panoptes.eye.v1.SingleDeviceTest.
+ * Use `create(SingleDeviceTestSchema)` to create a new message.
+ */
+export const SingleDeviceTestSchema: GenMessage<SingleDeviceTest> = /*@__PURE__*/
+  messageDesc(file_panoptes_eye_v1_command, 8);
 
 /**
  * @generated from message panoptes.eye.v1.DeviceTest
@@ -284,7 +430,7 @@ export type DeviceTest = Message<"panoptes.eye.v1.DeviceTest"> & {
  * Use `create(DeviceTestSchema)` to create a new message.
  */
 export const DeviceTestSchema: GenMessage<DeviceTest> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_command, 6);
+  messageDesc(file_panoptes_eye_v1_command, 9);
 
 /**
  * DeviceCheck is whether a device has what a method reads.
@@ -322,7 +468,7 @@ export type DeviceCheck = Message<"panoptes.eye.v1.DeviceCheck"> & {
  * Use `create(DeviceCheckSchema)` to create a new message.
  */
 export const DeviceCheckSchema: GenMessage<DeviceCheck> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_command, 7);
+  messageDesc(file_panoptes_eye_v1_command, 10);
 
 /**
  * @generated from enum panoptes.eye.v1.DeviceCheckState

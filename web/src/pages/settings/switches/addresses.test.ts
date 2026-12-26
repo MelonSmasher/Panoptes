@@ -14,6 +14,15 @@ test.each([
   ["2001:db8::7", "192.0.2.0/24", false],
   ["192.0.2.300", "192.0.2.0/24", false],
   ["", "192.0.2.0/24", false],
+  ["2001:db8::7", "2001:db8::/64", true],
+  ["2001:DB8:0:0:1::7", "2001:db8::/64", true],
+  ["2001:db8:0:1::7", "2001:db8::/64", false],
+  ["2001:db8:0:1::7", "2001:db8::/63", true],
+  ["fe80::1", "::/0", true],
+  ["2001:db8::7", "2001:db8::7/128", true],
+  ["2001:db8::8", "2001:db8::7/128", false],
+  ["2001:db8:::7", "2001:db8::/64", false],
+  ["2001:db8::x", "2001:db8::/64", false],
 ])("whether %s is in %s", (address, cidr, is) => expect(inNetwork(address, cidr)).toBe(is));
 
 test("half an address isn't one yet", () => expect(["192.0.2", "192.0.2.", "192.0.2.1"].map(isAddress)).toEqual([false, false, true]));

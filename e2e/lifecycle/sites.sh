@@ -8,7 +8,7 @@
 # e2e/sites_test.go has the tests, and says how the hours pass.
 . "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
-# run.sh gives the stack a block of 8 networks, and the stack takes them all. So the mill's is from another block that nobody has right now, found
+# run.sh only knows the networks of the stack itself. So the mill's is from another block that nobody has right now, found
 # the way that run.sh finds its own.
 used=$(docker network ls -q --filter name=panoptes-e2e- | xargs -r docker network inspect --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' 2>/dev/null || true)
 used+=$(ip -4 route show 2>/dev/null || true)

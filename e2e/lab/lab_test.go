@@ -16,9 +16,11 @@ import (
 	"github.com/gopacket/gopacket/layers"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/enrich/probe"
 	"github.com/melonsmasher/panoptes/internal/hostguard/status"
+	"github.com/melonsmasher/panoptes/internal/ingest/single"
 	"github.com/melonsmasher/panoptes/internal/parsers/dhcp"
 	"github.com/melonsmasher/panoptes/internal/parsers/lldpcdp"
 	"github.com/melonsmasher/panoptes/internal/parsers/mdns"
@@ -377,5 +379,79 @@ func TestOpeningAPortTwice(t *testing.T) {
 	}
 	if err := h.open(t.Context(), port, "nothing"); err == nil {
 		t.Error("something that there isn't is behind a port")
+	}
+}
+
+// The lab's simulated printer, UPS, and storage box agents must answer the eye's real single-device
+// reader and produce the expected single.Measure lines.
+func TestSingleAgents(t *testing.T) {
+	t.Parallel()
+	v3 := snmp.Credentials{User: &snmp.User{
+		Name:           singleV3User,
+		Auth:           snmp.AuthSHA256,
+		AuthPassphrase: snmp.NewSecret(singleV3Auth),
+		Priv:           snmp.PrivAES128,
+		PrivPassphrase: snmp.NewSecret(singleV3Priv),
+	}}
+	v2 := snmp.Credentials{Community: snmp.NewSecret(singleV2Community)}
+	read := func(sa *singleAgent, kind enrollv1.SingleDevice_Kind, creds snmp.Credentials) string {
+		t.Helper()
+		conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		go sa.agent.Answer(conn)
+		addr := conn.LocalAddr().(*net.UDPAddr).AddrPort()
+		rep, err := snmp.TestSingle(t.Context(), snmp.SingleTestOptions{
+			Device: snmp.SingleDevice{Kind: kind, Address: addr, Credentials: creds},
+			Guard:  func() error { return nil },
+		})
+		if err != nil || rep.Failure != nil {
+			t.Fatalf("%s TestSingle failed: err=%v failure=%v", sa.kind, err, rep.Failure)
+		}
+		var lines []string
+		for _, g := range rep.Groups {
+			for _, l := range single.Measure(g) {
+				lines = append(lines, l.Label+": "+l.Value)
+			}
+		}
+		return strings.Join(lines, "; ")
+	}
+
+	prt, err := newSingleAgent("printer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(prt, enrollv1.SingleDevice_KIND_PRINTER, v3); !strings.Contains(got, "Black Toner: 42%") || !strings.Contains(got, "Impressions: 12,345") || !strings.Contains(got, "Serial number: LAB-PRT-001") {
+		t.Errorf("printer lines = %q", got)
+	}
+	if err := prt.setMode("refilled"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(prt, enrollv1.SingleDevice_KIND_PRINTER, v3); !strings.Contains(got, "Black Toner: 95%") {
+		t.Errorf("refilled printer lines = %q", got)
+	}
+
+	ups, err := newSingleAgent("ups")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(ups, enrollv1.SingleDevice_KIND_UPS, v3); !strings.Contains(got, "Power: On mains") || !strings.Contains(got, "Charge: 100%") {
+		t.Errorf("mains ups lines = %q", got)
+	}
+	if err := ups.setMode("battery"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(ups, enrollv1.SingleDevice_KIND_UPS, v3); !strings.Contains(got, "Power: On battery") || !strings.Contains(got, "Charge: 74%") {
+		t.Errorf("battery ups lines = %q", got)
+	}
+
+	sto, err := newSingleAgent("storage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(sto, enrollv1.SingleDevice_KIND_STORAGE, v2); !strings.Contains(got, "/volume1: 45% full") || !strings.Contains(got, "Memory: 62% used") {
+		t.Errorf("storage lines = %q", got)
 	}
 }

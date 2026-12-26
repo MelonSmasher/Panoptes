@@ -23,6 +23,8 @@ const worker = "Whoever has this token can run a worker, which connects to the d
 
 const login = "The eye that reads a switch gets its login, and sends it to whoever is at that address";
 
+const single = "The eye sends this login to whoever is at that address";
+
 const looking = "The login of a switch isn't sent while two devices have its address, and is sent again once nobody looks there as before";
 const settling = "The login of a switch isn't sent while two devices have its address, and once they're one, its eye sends it there again";
 
@@ -45,6 +47,9 @@ const calls: Record<string, [why: string, act: string, then: string]> = {
   ReadGearOverV2C: ["The community string then goes to each of these devices, and anybody on the way can read it", "Read them over SNMPv2c", "they're read from now on"],
   UpdateSnmpLogin: ["Whatever is entered here goes to every device that takes this login, now or later", "Save the login", "the login is saved"],
   PutSnmpLoginsTogether: ["Whatever anybody enters for this login later goes to the address of each of these switches", "Make it one login", "they share one login"],
+  UpdateSingleSnmpLogin: ["Whatever is entered here goes to every device that takes this login, now or later", "Save the login", "the login is saved"],
+  TestSingleSnmp: [single, "Test it", "it's tested"],
+  SaveSingleSnmp: [single, "Save it", "it's saved"],
   CreateUser: [account, "Add the user", "the user is added"],
   SetUserRole: ["They keep these rights after you've signed out", "Change the role", "the role is changed"],
   LetIn: [account, "Let them in", "they're let in"],

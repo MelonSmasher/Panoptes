@@ -520,9 +520,9 @@ func (s *Server) writeLockedAgain(ctx context.Context, lock, fn func(pgx.Tx) err
 		if try == manyTries || !retryChange(err) {
 			return err
 		}
-		// Nothing of the last try is there any more, but that it has counted.
+		// Nothing of the last try is there any more, but that it has counted. Whether it takes the password is decided anew as well.
 		c := ctx.Value(progressKey{}).(*inProgress)
-		c.recorded, c.again = false, true
+		c.recorded, c.decided, c.again = false, false, true
 	}
 }
 

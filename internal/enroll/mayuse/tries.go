@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,9 @@ type Try struct {
 	Made time.Time
 	// Stale says that somebody has entered other credentials for the login since.
 	Stale bool
+	// SingleApproved says that the address, or the device with an open binding there, is read as a single device
+	// (printer, battery backup or storage box).
+	SingleApproved bool
 }
 
 // Tries returns the ones that an eye makes now, or those of all eyes if eyeID is empty. May says whether each may go on.
@@ -34,7 +38,10 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 			l.version = 'v3', l.priv_protocol NOT IN ('', 'none'),
 			EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = t.eye_id AND k.revoked_at IS NULL AND k.approved),
 			EXISTS (SELECT 1 FROM eye_addresses o WHERE o.org_id = $1 AND o.eye_id = t.eye_id), `+
-		aboutAddress("t.address_space_id", "t.ip")+`, `+inNetwork("t.address_space_id", "t.ip", "t.eye_id", "t.login_id")+`
+		aboutAddress("t.address_space_id", "t.ip")+`, `+inNetwork("t.address_space_id", "t.ip", "t.eye_id", "t.login_id")+`,
+			EXISTS (SELECT 1 FROM single_approvals sa WHERE sa.org_id = $1
+				AND ((sa.address_space_id = t.address_space_id AND sa.ip = t.ip)
+					OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = t.address_space_id AND b.ip = t.ip AND b.closed_at IS NULL AND b.device_id = sa.device_id)))
 		FROM gear_tries t JOIN snmp_logins l USING (org_id, login_id)
 		WHERE t.org_id = $1 AND t.state = 'trying' AND ($2 = '' OR t.eye_id = $2) ORDER BY t.try_id COLLATE "C"`, orgID, eyeID)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Try, error) {
@@ -42,8 +49,11 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 		var v3, encrypted, in bool
 		var n Network
 		t.Port = Port
-		if err := row.Scan(&t.ID, &t.Eye, &t.LoginID, &t.Space, &t.NetworkID, &t.At, &t.Engine, &t.Made, &t.Pressed, &t.Stale, &t.Deleted, &v3, &encrypted, &t.EyeLetIn, &t.EyeSaysWhere,
-			&t.Excluded, &t.Contested, &t.ContestedSilent, &t.Unsettled, &t.Virtual, &t.OurOwn, &in, &n.HasLogin, &n.HasEye); err != nil {
+		if err := row.Scan(slices.Concat(
+			[]any{&t.ID, &t.Eye, &t.LoginID, &t.Space, &t.NetworkID, &t.At, &t.Engine, &t.Made, &t.Pressed, &t.Stale, &t.Deleted, &v3, &encrypted, &t.EyeLetIn, &t.EyeSaysWhere},
+			aboutAddressDest(&t.Asked),
+			[]any{&in, &n.HasLogin, &n.HasEye, &t.SingleApproved},
+		)...); err != nil {
 			return t, err
 		}
 		t.At = t.At.Unmap()

@@ -119,6 +119,9 @@ type Evidence struct {
 	// software, nobody would know which one it has.
 	MED  []MED
 	SNMP SNMP
+	// AnswersAs is what a device that's read by itself has given values for over SNMP: printer, ups or storage. Empty if
+	// it never has. It's not what somebody took it for: a printer that's asked for its battery has none.
+	AnswersAs string
 	// Interfaces are what it calls those that say something about what it runs on, if it's polled: "vmxnet3 Ethernet Adapter".
 	Interfaces []string
 	// PolledAt is when it last said what's in SNMP.

@@ -17,6 +17,7 @@ import (
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 )
 
 // yard is an organization with a management network, 10.0.0.0/24, whose gear can be read by itself.
@@ -1046,5 +1047,143 @@ func TestIntegrationAPauseIsForStrangers(t *testing.T) {
 	five(true)
 	if p := y.list().GetPaused(); len(p) != 0 {
 		t.Errorf("the same five pause it again: %v", p)
+	}
+}
+
+// Approving a device as a single device (printer/UPS/storage) while a management-network try is
+// in progress drops the try immediately, keeps it out of the eye's config, and prevents TendGear
+// from admitting the device as a switch (which would otherwise revoke the single approval).
+func TestIntegrationSingleApprovalDropsGearTry(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	call(t, y.admin.settings().CreateRange, &apiv1.CreateRangeRequest{Settings: onVLAN("east", "eth0", "10.0.0.0/24")})
+	y.there(1, "10.0.0.1", true)
+	y.answers("10.0.0.1", engineNo(1))
+	y.press(y.list())
+	y.tries("before single approval", "10.0.0.1")
+
+	singleLogin := call(t, y.s.CreateSingleSnmpLogin, &apiv1.CreateSingleSnmpLoginRequest{Name: "UPSes", Access: v3("ups-ro")}).GetLogin().GetLoginId()
+	call(t, y.s.SaveSingleSnmp, &apiv1.SaveSingleSnmpRequest{Target: &apiv1.SingleSnmpTarget{
+		DeviceId: "dev-1", Kind: apiv1.SingleDeviceKind_SINGLE_DEVICE_KIND_UPS, AddressSpaceId: "lan", Address: "10.0.0.1", Port: 161, EyeId: "east", LoginId: singleLogin,
+	}})
+
+	// 1. SaveSingleSnmp immediately drops the active try and removes it from the eye's config.
+	y.tries("after SaveSingleSnmp")
+	var state, why string
+	if err := y.pool.QueryRow(t.Context(), `SELECT state, why FROM gear_tries WHERE org_id = 'acme' AND ip = '10.0.0.1'`).Scan(&state, &why); err != nil {
+		t.Fatal(err)
+	}
+	if state != "dropped" || why != singleTryDroppedWhy {
+		t.Errorf("dropped try = (%q, %q), want (%q, %q)", state, why, "dropped", singleTryDroppedWhy)
+	}
+	cfg := y.east.config()
+	if len(cfg.GetInfrastructureDevices()) != 0 {
+		t.Errorf("eye config still has gear tries: %v", cfg.GetInfrastructureDevices())
+	}
+	if len(cfg.GetSingleDevices()) != 1 || cfg.GetSingleDevices()[0].GetTarget().GetDeviceId() != "dev-1" {
+		t.Errorf("eye config missing single device: %v", cfg.GetSingleDevices())
+	}
+
+	// 2. Even if an in-flight trying row exists (or its answer arrives) while approved as a single
+	// device, mayuse.Tries marks SingleApproved, Configs.Write omits it, and TendGear drops it
+	// without admitting a switch or deleting single_approvals.
+	y.exec(`UPDATE gear_tries SET state = 'trying', why = '', ended_at = NULL, put_away = false WHERE org_id = 'acme' AND ip = '10.0.0.1'`)
+	tries, err := mayuse.Tries(t.Context(), y.pool, "acme", "east")
+	if err != nil || len(tries) != 1 || !tries[0].SingleApproved {
+		t.Fatalf("mayuse.Tries = (%+v, %v), want 1 try with SingleApproved=true", tries, err)
+	}
+	if err := pgx.BeginFunc(t.Context(), y.pool, func(tx pgx.Tx) error {
+		_, err := y.srv.cfg.Configs.Write(t.Context(), tx, "acme", "east", 0)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if d := y.east.config().GetInfrastructureDevices(); len(d) != 0 {
+		t.Errorf("Configs.Write included a try for a single-approved device: %v", d)
+	}
+	y.says(1, "10.0.0.1", "10.0.0.1")
+	y.tend()
+	y.tries("after TendGear on answered try")
+	y.read("no switch admitted")
+	if got := call(t, y.s.GetSingleSnmp, &apiv1.GetSingleSnmpRequest{DeviceId: "dev-1"}); got.GetApproval() == nil {
+		t.Errorf("TendGear revoked the single-device approval: ended=%v", got.GetEnded())
+	}
+
+	// 3. A try at another IP whose own_addresses include the single-approved IP is dropped in admit().
+	y.there(2, "10.0.0.2", true)
+	y.answers("10.0.0.2", engineNo(2))
+	y.tend()
+	y.tries("second IP trying", "10.0.0.2")
+	y.says(2, "10.0.0.2", "10.0.0.2", "10.0.0.1")
+	y.tend()
+	y.read("admit refused device owning single-approved IP")
+	if got := call(t, y.s.GetSingleSnmp, &apiv1.GetSingleSnmpRequest{DeviceId: "dev-1"}); got.GetApproval() == nil {
+		t.Errorf("admit on second IP revoked the single-device approval: ended=%v", got.GetEnded())
+	}
+}
+
+// A storage box can say over LLDP that it's a bridge. Once it has answered as a storage box, no login of its network goes there by itself:
+// neither after somebody has stopped reading it, nor after its approval has ended by itself. A press for it still counts.
+func TestIntegrationWhatHasAnsweredAsAStorageBoxIsNotTriedByItself(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		pressed bool // somebody had pressed for it before
+		ends    func(y *yard)
+		ip      string // where it is afterwards
+	}{
+		"somebody stops it": {ends: func(y *yard) {
+			call(t, y.s.StopSingleSnmp, &apiv1.StopSingleSnmpRequest{DeviceId: "dev-1"})
+		}, ip: "10.0.0.1"},
+		"somebody stops it, and had pressed before": {pressed: true, ends: func(y *yard) {
+			call(t, y.s.StopSingleSnmp, &apiv1.StopSingleSnmpRequest{DeviceId: "dev-1"})
+		}, ip: "10.0.0.1"},
+		"another one gets its address": {ends: func(y *yard) {
+			y.there(2, "10.0.0.1", false)
+			if e := call(t, y.s.GetSingleSnmp, &apiv1.GetSingleSnmpRequest{DeviceId: "dev-1"}); e.GetApproval() != nil || e.GetEnded().GetWhy() != "address_taken" {
+				t.Fatalf("its approval hasn't ended by itself: %v", e)
+			}
+			y.there(1, "10.0.0.3", true)
+		}, ip: "10.0.0.3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			y := newYard(t)
+			call(t, y.admin.settings().CreateRange, &apiv1.CreateRangeRequest{Settings: onVLAN("east", "eth0", "10.0.0.0/24")})
+			// Its network reads by itself.
+			y.there(9, "10.0.0.9", true)
+			y.answers("10.0.0.9", engineNo(9))
+			if c.pressed {
+				y.there(1, "10.0.0.1", true)
+				y.answers("10.0.0.1", engineNo(1))
+			}
+			y.press(y.list())
+
+			if !c.pressed {
+				y.there(1, "10.0.0.1", true)
+			}
+			login := call(t, y.s.CreateSingleSnmpLogin, &apiv1.CreateSingleSnmpLoginRequest{Name: "Storage", Access: v3("storage-ro")}).GetLogin().GetLoginId()
+			call(t, y.s.SaveSingleSnmp, &apiv1.SaveSingleSnmpRequest{Target: &apiv1.SingleSnmpTarget{
+				DeviceId: "dev-1", Kind: apiv1.SingleDeviceKind_SINGLE_DEVICE_KIND_STORAGE, AddressSpaceId: "lan", Address: "10.0.0.1", Port: 161, EyeId: "east", LoginId: login,
+			}})
+			// Ingest writes that down once it has given the values of one.
+			y.exec(`INSERT INTO single_kinds (org_id, device_id, kind, since) VALUES ('acme', 'dev-1', 3, $1)`, y.clock.now())
+			y.answers("10.0.0.1", engineNo(1))
+			y.tend()
+			y.tries("while it's read as a storage box", "10.0.0.9")
+
+			c.ends(y)
+			y.clock.advance(time.Minute)
+			y.answers(c.ip, engineNo(1))
+			y.tend()
+			y.tries("after that", "10.0.0.9")
+			y.state("after that", c.ip, apiv1.GearState_GEAR_STATE_WAITS, "it has answered as a printer, a battery backup or a storage box")
+			g := y.gear(c.ip)
+			if g.GetTicked() || g.GetKey() == "" {
+				t.Fatalf("in the list, it's ticked, or can't be: %v", g)
+			}
+
+			call(t, y.s.ReadGear, &apiv1.ReadGearRequest{ManagementNetworkId: y.id, NetworkRevision: y.list().GetNetworkRevision(), Choices: []*apiv1.ReadGearRequest_Choice{{Key: g.GetKey(), Read: true}}})
+			y.tries("somebody has pressed for it", c.ip, "10.0.0.9")
+		})
 	}
 }

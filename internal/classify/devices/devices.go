@@ -474,6 +474,14 @@ func evidence(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.De
 	}
 	slices.SortStableFunc(e.MDNS, func(a, b classify.MDNS) int { return cmp.Compare(a.Service, b.Service) })
 
+	// It stays after nobody reads it any more: it was one.
+	err = tx.QueryRow(ctx, `SELECT CASE kind WHEN 1 THEN 'printer' WHEN 2 THEN 'ups' ELSE 'storage' END FROM single_kinds
+		WHERE org_id = $1 AND (device_id = $2 OR device_id IN (SELECT old_device_id FROM device_aliases WHERE org_id = $1 AND new_device_id = $2))
+		ORDER BY since DESC, device_id LIMIT 1`, org, id).Scan(&e.AnswersAs)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fail("what it answers as", err)
+	}
+
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM eye_gateways WHERE org_id = $1 AND device_id = $2)`, org, id).Scan(&e.Gateway); err != nil {
 		return fail("the eyes' gateways", err)
 	}

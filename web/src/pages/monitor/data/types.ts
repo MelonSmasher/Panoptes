@@ -153,13 +153,13 @@ export type EventDetail =
   | { kind: "rounds_off"; usualScans: boolean; times: number; until?: Date }
   /** Many names were tried on one device within an hour, or one person's name on many devices: then there's an account. */
   | { kind: "guessing"; mac: string; names: number; account: string; devices: number; at: string; wifi: string }
-  /** A switch that nobody reads, because its login is kept back, or that's read again: then there's no reason. */
   | { kind: "gear"; network: string; cause: string; gear: { address: string; name: string; why: string }[]; total: number; why: string; help: string }
   /** Ports of a switch that had next to no errors, and now have many. The worst come first, and only a few of them. */
   | { kind: "port_errors"; switch: Named; ports: { port: string; errors: number; damaged: number; since: Date }[]; total: number }
   /** A switch that gives nearly all the power that it has, or one that refuses it to somebody. */
   | { kind: "port_power"; switch: Named; units: PowerUnit[]; ports: string[]; total: number }
-  | { kind: "unread"; switch: Named; why: string; help: string; since?: Date }
+  /** A switch that nobody reads, because its login is kept back, or that's read again: then there's no reason. Without a switch, it's the event's device, such as a printer. */
+  | { kind: "unread"; switch?: Named; why: string; help: string; since?: Date }
   /** Alert rules that don't work, or that work again: then they have no problem. */
   | { kind: "rule_trouble"; rules: { rule: Named; problem: string }[] }
   /** An eye or a worker that flooded the message bus. One of the two is set. */

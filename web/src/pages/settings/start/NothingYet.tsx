@@ -186,14 +186,11 @@ function WhichPorts() {
     {
       value: "all",
       label: "All of them",
-      hint: `All ${allPorts.toLocaleString("en")} TCP ports, a seventh of them a day. A security system may take that for an attack.`,
+      hint: `All ${allPorts.toLocaleString("en")} TCP ports, a seventh of them a day.`,
     },
   ] as const;
   return (
     <>
-      <p>
-        Printers, machines and medical devices only ever get the usual ones.
-      </p>
       <div className="panel">
         <Form action="Save the answer" busyAction="Saving it…" disabled={choice === undefined} submit={() => decide(choice === "all")}>
           <fieldset className="field choices">

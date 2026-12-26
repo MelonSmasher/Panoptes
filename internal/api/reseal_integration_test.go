@@ -23,7 +23,7 @@ const (
 // bytesIn has every column with bytes. Whoever adds one says here whether it's sealed with a key of the installation. If it is, it has to
 // be sealed again once there's another key: without that, everything in it is lost with the old one.
 var bytesIn = map[string]string{
-	"infrastructure_snmp.credentials": byAPI, "infrastructure_snmp.old_credentials": byAPI, "infrastructure_vrfs.snmp_community": byAPI, "snmp_logins.credentials": byAPI,
+	"infrastructure_snmp.credentials": byAPI, "infrastructure_snmp.old_credentials": byAPI, "infrastructure_vrfs.snmp_community": byAPI, "snmp_logins.credentials": byAPI, "single_snmp_logins.credentials": byAPI,
 	"sign_on_providers.secret": byAPI, "sign_on_drafts.secret": byAPI, "sign_on_provider_drafts.secret": byAPI,
 	"directory_computer_sources.secret": byAPI,
 	"notification_channels.secret":      byOwn + "store_integration_test.go of notifier/channel", "notification_channels.address": byOwn + "the same",
@@ -72,7 +72,7 @@ func TestIntegrationEverySealedColumn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.srv.cfg.Secrets, s.srv.access = ring, server.NewDeviceSecrets(ring)
+		s.srv.cfg.Secrets, s.srv.access, s.srv.singleAccess = ring, server.NewDeviceSecrets(ring), server.NewSingleSecrets(ring)
 		s.srv.reseal(t.Context())
 	}
 	head := func(key string) []byte {
@@ -124,7 +124,7 @@ var notSealed = []string{
 	"gear_choices.engine_id", "gear_tries.engine_id",
 	"eye_configs.payload_sha256", "eye_heartbeats.applied_config_sha256", "eye_heartbeats.heartbeat", "infrastructure_hardware.engine_id",
 	"infrastructure_snapshots.snapshot", "infrastructure_snmp.engine_id", "infrastructure_snmp.told_engine", "outbox.payload",
-	"passive_records.address", "passive_records.record", "sessions.confirmed_by", "sign_on_tries.account", "single_approvals.engine_id",
+	"passive_records.address", "passive_records.record", "sessions.confirmed_by", "sign_on_tries.account", "single_approvals.engine_id", "single_approvals.told_engine",
 	"snapshot_chunks.chunk", "stand_ins.answer",
 }
 

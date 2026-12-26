@@ -181,8 +181,8 @@ type SettingsServiceClient interface {
 	DismissRangeOffer(context.Context, *connect.Request[v1.DismissRangeOfferRequest]) (*connect.Response[v1.DismissRangeOfferResponse], error)
 	RestoreRangeOffer(context.Context, *connect.Request[v1.RestoreRangeOfferRequest]) (*connect.Response[v1.RestoreRangeOfferResponse], error)
 	CreateExclusion(context.Context, *connect.Request[v1.CreateExclusionRequest]) (*connect.Response[v1.CreateExclusionResponse], error)
-	// PreviewExclusion says which switches, routers and access points an exclusion stops from being read, before somebody
-	// adds it. It changes nothing.
+	// PreviewExclusion says which switches, routers, access points and single devices (printers, battery backups, storage
+	// boxes) an exclusion stops from being read, before somebody adds it. It changes nothing.
 	PreviewExclusion(context.Context, *connect.Request[v1.PreviewExclusionRequest]) (*connect.Response[v1.PreviewExclusionResponse], error)
 	UpdateExclusion(context.Context, *connect.Request[v1.UpdateExclusionRequest]) (*connect.Response[v1.UpdateExclusionResponse], error)
 	DeleteExclusion(context.Context, *connect.Request[v1.DeleteExclusionRequest]) (*connect.Response[v1.DeleteExclusionResponse], error)
@@ -752,8 +752,8 @@ type SettingsServiceHandler interface {
 	DismissRangeOffer(context.Context, *connect.Request[v1.DismissRangeOfferRequest]) (*connect.Response[v1.DismissRangeOfferResponse], error)
 	RestoreRangeOffer(context.Context, *connect.Request[v1.RestoreRangeOfferRequest]) (*connect.Response[v1.RestoreRangeOfferResponse], error)
 	CreateExclusion(context.Context, *connect.Request[v1.CreateExclusionRequest]) (*connect.Response[v1.CreateExclusionResponse], error)
-	// PreviewExclusion says which switches, routers and access points an exclusion stops from being read, before somebody
-	// adds it. It changes nothing.
+	// PreviewExclusion says which switches, routers, access points and single devices (printers, battery backups, storage
+	// boxes) an exclusion stops from being read, before somebody adds it. It changes nothing.
 	PreviewExclusion(context.Context, *connect.Request[v1.PreviewExclusionRequest]) (*connect.Response[v1.PreviewExclusionResponse], error)
 	UpdateExclusion(context.Context, *connect.Request[v1.UpdateExclusionRequest]) (*connect.Response[v1.UpdateExclusionResponse], error)
 	DeleteExclusion(context.Context, *connect.Request[v1.DeleteExclusionRequest]) (*connect.Response[v1.DeleteExclusionResponse], error)

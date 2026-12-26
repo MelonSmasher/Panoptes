@@ -475,7 +475,11 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 		}
 		var repetitions uint32
 		if l != nil {
-			repetitions = [tries]uint32{l.repetitions, l.repetitions, max(1, l.repetitions/4), 1, 1}[try]
+			if s.tries == 3 {
+				repetitions = [3]uint32{l.repetitions, max(1, l.repetitions/4), 1}[try]
+			} else {
+				repetitions = [tries]uint32{l.repetitions, l.repetitions, max(1, l.repetitions/4), 1, 1}[try]
+			}
 		}
 		if alone {
 			repetitions = 1
@@ -757,10 +761,12 @@ var countersPrefix = []byte{0x06, 0x0a, 0x2b, 0x06, 0x01, 0x06, 0x03, 0x0f, 0x01
 
 func (w *wire) Read(b []byte) (int, error) {
 	n, err := w.Conn.Read(b)
-	if at := bytes.Index(b[:n], countersPrefix); at >= 0 && at+len(countersPrefix) < n {
-		w.late = w.late || b[at+len(countersPrefix)] == notInTime
-		if msg := refusals[b[at+len(countersPrefix)]]; msg != "" {
-			w.refusal = msg
+	if w.v3 {
+		if at := bytes.Index(b[:n], countersPrefix); at >= 0 && at+len(countersPrefix) < n {
+			w.late = w.late || b[at+len(countersPrefix)] == notInTime
+			if msg := refusals[b[at+len(countersPrefix)]]; msg != "" {
+				w.refusal = msg
+			}
 		}
 	}
 	return n, err

@@ -22,6 +22,9 @@ export const cardsOf = ({ macs, facts: { maker } }: Device): string[] => registe
 /** Who made it, which model it is, what kind of device, and what it runs. What it says itself is a claim. */
 export function WhatItIs({ device }: { device: Device }) {
   const { maker, model, firmware, serial, asset, system } = device.facts;
+  const readingSerial = !serial
+    ? device.readings?.find((r) => r.object === "prtGeneralTable" && r.label === "Serial number" && r.value && r.value !== "Not reported" && r.value !== "Couldn’t read")
+    : undefined;
   const onPorts = [...new Set(device.services.flatMap((s) => s.fields.filter((f) => f.filter === "service.os").map((f) => f.value)))];
   // A system that's called like the product line isn't one that people know. What it's built on is.
   const named = system && !system.product ? system : undefined;
@@ -44,9 +47,9 @@ export function WhatItIs({ device }: { device: Device }) {
         </Row>
       )}
       {/* Whoever calls the maker needs both, and the company's own sticker has the other. */}
-      {serial && (
-        <Row name="Serial">
-          <Pivot filter="device.serial" value={serial.value} />
+      {(serial || readingSerial) && (
+        <Row name="Serial number">
+          {serial ? <Pivot filter="device.serial" value={serial.value} /> : <Untrusted text={readingSerial!.value} />}
         </Row>
       )}
       {asset && (

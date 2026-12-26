@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"path/filepath"
 	"reflect"
@@ -13,9 +14,11 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/collect"
 	"github.com/melonsmasher/panoptes/internal/enroll/client"
@@ -72,12 +75,17 @@ type service struct {
 	records *recorder
 	engine  engine
 	runner  *runner
-	// switches reads infrastructure devices, and tests has a token for each test in progress.
-	switches switches
-	asker    *asker
-	tests    chan struct{}
-	courier  *courier
-	nc       *nats.Conn
+	// switches reads infrastructure devices, singles reads explicitly approved single devices, and
+	// tests has a token for each test in progress.
+	switches    switches
+	singles     singles
+	singleLocks *snmp.SingleLocks
+	asker       *asker
+	tests       chan struct{}
+	// singleTest runs a one-shot single-device test (replaced in unit tests).
+	singleTest func(context.Context, snmp.SingleTestOptions) (snmp.SingleTestReport, error)
+	courier    *courier
+	nc         *nats.Conn
 
 	// news wakes the loop up before its next turn: there's a new config, or a command.
 	news chan struct{}
@@ -87,24 +95,25 @@ type service struct {
 	now    situation
 
 	// Only the loop uses the rest.
-	reports    reporter
-	planned    inputs // what the plan in force was made from
-	around     func(management []string, targets []netip.Addr) (surroundings, error)
-	exits      func() ([]*eyev1.DefaultGateway, error)
-	cards      func() ([][]byte, error)
-	addresses  func() ([]*eyev1.HostAddress, error)
-	blind      bool      // around has failed the last time
-	asked      bool      // the eye goes by its config, and doesn't wait for a newer one any more
-	linked     time.Time // when there was last a connection, or when the eye started
-	said       string    // the gist of the last heartbeat
-	saidAt     time.Time
-	gateways   []*eyev1.DefaultGateway
-	macs       [][]byte
-	own        []*eyev1.HostAddress
-	gatewaysAt time.Time // when all three were read
-	wroteAt    time.Time
-	healthy    bool
-	problems   string
+	reports     reporter
+	planned     inputs // what the plan in force was made from
+	lastTargets []netip.Addr
+	around      func(management []string, targets []netip.Addr) (surroundings, error)
+	exits       func() ([]*eyev1.DefaultGateway, error)
+	cards       func() ([][]byte, error)
+	addresses   func() ([]*eyev1.HostAddress, error)
+	blind       bool      // around has failed the last time
+	asked       bool      // the eye goes by its config, and doesn't wait for a newer one any more
+	linked      time.Time // when there was last a connection, or when the eye started
+	said        string    // the gist of the last heartbeat
+	saidAt      time.Time
+	gateways    []*eyev1.DefaultGateway
+	macs        [][]byte
+	own         []*eyev1.HostAddress
+	gatewaysAt  time.Time // when all three were read
+	wroteAt     time.Time
+	healthy     bool
+	problems    string
 }
 
 // situation is what the eye is doing.
@@ -148,7 +157,9 @@ type inputs struct {
 func newService(o Options, eye identity) *service {
 	return &service{
 		o: o, eye: eye, log: o.Log, started: time.Now(), sentry: &sentry{dir: o.GuardDir, chosen: len(o.Management) > 0},
-		news: make(chan struct{}, 1), tests: make(chan struct{}, maxTests), linked: time.Now(), around: lookAround, exits: defaultGateways, cards: hostMACs, addresses: hostAddresses,
+		singleLocks: snmp.NewSingleLocks(),
+		news:        make(chan struct{}, 1), tests: make(chan struct{}, maxTests), linked: time.Now(),
+		around: newHostLooker().look, exits: defaultGateways, cards: hostMACs, addresses: hostAddresses,
 	}
 }
 
@@ -182,6 +193,18 @@ func (s *service) run(ctx context.Context) (err error) {
 	s.runner = newRunner(s.engine, s.sentry.check, s.collected, s.log)
 	if s.switches == nil {
 		s.switches, err = snmp.NewPoller(s.reading())
+		if err != nil {
+			return err
+		}
+	}
+	if s.singles == nil {
+		s.singles, err = snmp.NewSinglePoller(snmp.SingleOptions{
+			Guard: s.sentry.check, Report: s.polledSingle, Log: s.log, Locks: s.singleLocks, StateFile: filepath.Join(s.o.StateDir, singleFile), WhoHas: collect.WhoHas,
+			Way: func(to netip.Addr, w snmp.Ways) (int, error) {
+				way, err := wayOut(s.sentry, collect.WayTo, to, w)
+				return way.Index, err
+			},
+		})
 		if err != nil {
 			return err
 		}
@@ -229,6 +252,7 @@ func (s *service) run(ctx context.Context) (err error) {
 	// that as possible to the bus.
 	s.runner.stop()
 	s.switches.Stop()
+	s.singles.Stop()
 	s.asker.stop()
 	stop(nil)
 	working.Wait()
@@ -373,7 +397,12 @@ func (s *service) look(ctx context.Context) {
 	if len(management) == 0 {
 		management = guard.Management
 	}
-	around, err := s.around(management, targets(config))
+	sameConfig := config == s.planned.config
+	tgts := s.lastTargets
+	if !sameConfig {
+		tgts = targets(config)
+	}
+	around, err := s.around(management, tgts)
 	if err != nil {
 		if !s.blind {
 			s.log.ErrorContext(ctx, "couldn't look at the host's network; until that works again, the eye goes by what it last saw of it", "error", err)
@@ -392,7 +421,7 @@ func (s *service) look(ctx context.Context) {
 	around.Central = s.central.addresses()
 	now.management = around.Management
 	next := inputs{config, around}
-	if !again && reflect.DeepEqual(next, s.planned) {
+	if !again && (sameConfig || proto.Equal(config, s.planned.config)) && reflect.DeepEqual(around, s.planned.around) {
 		if now.refused == nil {
 			s.sentry.hold(false)
 			now.activity = eyev1.Activity_ACTIVITY_COLLECTING
@@ -400,6 +429,7 @@ func (s *service) look(ctx context.Context) {
 		return
 	}
 	s.planned = next
+	s.lastTargets = tgts
 	if again {
 		s.runner.stop() // or what's the same as before would just go on
 	}
@@ -407,6 +437,9 @@ func (s *service) look(ctx context.Context) {
 	stopOthers := sync.OnceFunc(func() {
 		s.sentry.hold(true)
 		s.switches.Stop()
+		if s.singles != nil {
+			s.singles.Stop()
+		}
 		s.asker.stop()
 	})
 	now.plan, now.refused = makePlan(config, around)
@@ -416,6 +449,9 @@ func (s *service) look(ctx context.Context) {
 	}
 	if now.refused == nil {
 		now.refused = s.switches.Apply(now.plan.snmp)
+	}
+	if now.refused == nil && s.singles != nil {
+		now.refused = s.singles.Apply(now.plan.single)
 	}
 	if now.refused == nil {
 		s.asker.apply(now.plan.snmp.Version, now.plan.asks)
@@ -447,6 +483,11 @@ func targets(config *enrollv1.EyeConfig) []netip.Addr {
 	}
 	for _, d := range config.GetInfrastructureDevices() {
 		if a, ok := netip.AddrFromSlice(d.GetIp()); ok {
+			out = append(out, a.Unmap())
+		}
+	}
+	for _, d := range config.GetSingleDevices() {
+		if a, ok := netip.AddrFromSlice(d.GetTarget().GetIp()); ok {
 			out = append(out, a.Unmap())
 		}
 	}
@@ -511,6 +552,8 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 		Version:  s.o.Version, StartedAt: timestamppb.New(s.started),
 		AppliedConfig: s.eye.Applied(), Activity: now.activity, ConfigProblems: configProblems(now.plan.problems),
 		DefaultGateways: s.gateways, OwnMacs: s.macs, HostAddresses: s.own,
+		SingleDevices:        true,
+		SingleDeviceProblems: s.singleDeviceProblems(now),
 		Guard: &eyev1.GuardStatus{
 			State: guardState(now.unguarded), RuleSet: now.guard.RuleSet,
 			VlanInterfaces: now.guard.VLANs, ManagementInterfaces: now.management,
@@ -541,6 +584,40 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 		h.Outbox.Problem = limited(err.Error())
 	}
 	return h
+}
+
+func (s *service) singleDeviceProblems(now situation) []*eyev1.SingleDeviceProblem {
+	stopped := map[string]string{}
+	if now.unguarded != nil {
+		for _, d := range s.eye.Config().GetSingleDevices() {
+			if id := d.GetTarget().GetDeviceId(); id != "" {
+				stopped[id] = "hostguard isn't running on the eye's host"
+			}
+		}
+	}
+	for id, msg := range now.plan.singleStopped {
+		if msg != "" {
+			stopped[id] = msg
+		}
+	}
+	if s.singles != nil {
+		for id, msg := range s.singles.Stopped() {
+			if msg != "" {
+				stopped[id] = msg
+			}
+		}
+	}
+	if len(stopped) == 0 {
+		return nil
+	}
+	out := make([]*eyev1.SingleDeviceProblem, 0, len(stopped))
+	for _, id := range slices.Sorted(maps.Keys(stopped)) {
+		out = append(out, &eyev1.SingleDeviceProblem{
+			DeviceId: id,
+			Message:  limited(strings.TrimRight(stopped[id], ".")),
+		})
+	}
+	return out
 }
 
 // health says in one line what a person at the host should know.
@@ -575,8 +652,8 @@ func (s *service) listenForCommands(ctx context.Context, id client.Identity) err
 	_, err = s.nc.Subscribe(natsauth.EyeSubject(subject), func(m *nats.Msg) {
 		got, err := reader.Decode(subject, m.Header, m.Data)
 		if err != nil {
-			s.log.Warn("got a command that makes no sense", "error", err)
-			s.answer(m, &eyev1.CommandReply{Outcome: eyev1.CommandOutcome_COMMAND_OUTCOME_UNKNOWN_COMMAND, Message: limited(err.Error())})
+			s.log.Warn("got a command that makes no sense", "kind", "unknown", "outcome", eyev1.CommandOutcome_COMMAND_OUTCOME_UNKNOWN_COMMAND.String())
+			s.answer(m, &eyev1.CommandReply{Outcome: eyev1.CommandOutcome_COMMAND_OUTCOME_UNKNOWN_COMMAND, Message: "the command couldn't be decoded"})
 			return
 		}
 		command := got.Body.(*eyev1.Command)
@@ -586,10 +663,14 @@ func (s *service) listenForCommands(ctx context.Context, id client.Identity) err
 			if command.GetAfterSweep() != nil {
 				level = slog.LevelDebug // nobody asked for it, and it comes all day long
 			}
-			s.log.Log(ctx, level, "got a command", "command", command, "outcome", reply.GetOutcome().String(), "started", reply.GetStarted())
+			attrs := []any{"kind", commandKind(command), "outcome", reply.GetOutcome().String()}
+			if reqID := commandRequestID(command); reqID != "" {
+				attrs = append(attrs, "request_id", reqID)
+			}
+			s.log.Log(ctx, level, "got a command", attrs...)
 			s.answer(m, reply)
 		}
-		if command.GetTestDevice() != nil {
+		if command.GetTestDevice() != nil || command.GetTestSingleDevice() != nil {
 			go do() // it takes a while, and other commands don't wait for it
 		} else {
 			do()
@@ -624,6 +705,8 @@ func (s *service) obey(ctx context.Context, command *eyev1.Command) *eyev1.Comma
 		return s.collectNow(c.CollectNow)
 	case *eyev1.Command_TestDevice:
 		return s.testDevice(ctx, c.TestDevice)
+	case *eyev1.Command_TestSingleDevice:
+		return s.testSingleDevice(ctx, c.TestSingleDevice)
 	case *eyev1.Command_AfterSweep:
 		return s.afterSweep(c.AfterSweep)
 	}
@@ -648,6 +731,10 @@ func (s *service) collectNow(c *eyev1.CollectNow) *eyev1.CommandReply {
 	})
 	devices, busy := s.pollNow(c, everywhere)
 	started, already = started+devices, already+busy
+	if s.singles != nil && everywhere && (len(c.GetMethods()) == 0 || slices.Contains(c.GetMethods(), envelopev1.Method_METHOD_SINGLE)) {
+		sStarted, sAlready := s.singles.PollNow()
+		started, already = started+sStarted, already+sAlready
+	}
 	reply.Outcome = eyev1.CommandOutcome_COMMAND_OUTCOME_ACCEPTED
 	reply.Started, reply.AlreadyRunning = uint32(started), uint32(already) //nolint:gosec // small
 	if started+already == 0 {

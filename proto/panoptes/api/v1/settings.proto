@@ -55,8 +55,8 @@ service SettingsService {
   rpc RestoreRangeOffer(RestoreRangeOfferRequest) returns (RestoreRangeOfferResponse);
 
   rpc CreateExclusion(CreateExclusionRequest) returns (CreateExclusionResponse);
-  // PreviewExclusion says which switches, routers and access points an exclusion stops from being read, before somebody
-  // adds it. It changes nothing.
+  // PreviewExclusion says which switches, routers, access points and single devices (printers, battery backups, storage
+  // boxes) an exclusion stops from being read, before somebody adds it. It changes nothing.
   rpc PreviewExclusion(PreviewExclusionRequest) returns (PreviewExclusionResponse);
   rpc UpdateExclusion(UpdateExclusionRequest) returns (UpdateExclusionResponse);
   rpc DeleteExclusion(DeleteExclusionRequest) returns (DeleteExclusionResponse);
@@ -703,7 +703,7 @@ message PreviewExclusionResponse {
   uint32 more = 2;
 
   message Stopped {
-    // Its record among the infrastructure devices.
+    // Its record among the infrastructure devices, or its device ID and name for a single device.
     Named switch = 1;
     // Where it's read now, and which of its addresses the exclusion is about. Those aren't the same if it's read because
     // of a management network, and somebody excludes another address of it: that means the whole switch.

@@ -66,10 +66,25 @@ message Heartbeat {
   // give this eye anything.
   repeated HostAddress host_addresses = 13;
 
+  // Whether this eye supports reading individual devices (printers, UPSes, storage) and the
+  // TestSingleDevice command. Older eyes leave this false.
+  bool single_devices = 14;
+
+  // Individual devices that the eye has stopped reading or left out of its plan, with the reason
+  // in plain words without a trailing period. Empty while a device is being read.
+  repeated SingleDeviceProblem single_device_problems = 15;
+
   // How far each device is whose login is being changed. There's one for every login_change in the config, also before
   // anything was tried, so an eye that has the config and says nothing about it is too old to try. It has nothing of a
   // login in it.
   repeated LoginChange login_changes = 18;
+}
+
+// SingleDeviceProblem explains why an eye is not currently reading an approved individual device.
+message SingleDeviceProblem {
+  string device_id = 1;
+  // One sentence in plain words without a trailing period.
+  string message = 2;
 }
 
 // LoginChange is what an eye knows about a device whose login is being changed. This is the only place where it says that a

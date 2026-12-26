@@ -31,7 +31,7 @@ func (c Configs) addTries(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeCo
 	keys := NewDeviceSecrets(c.Secrets)
 	for _, t := range tries {
 		t.EyeLetIn = true // it may only be decided in this transaction, and nobody calls this otherwise
-		if t.Stale || mayuse.MayTry(t) != mayuse.Yes || len(t.Engine) == 0 {
+		if t.Stale || t.SingleApproved || mayuse.MayTry(t) != mayuse.Yes || len(t.Engine) == 0 {
 			continue
 		}
 		var sealed []byte

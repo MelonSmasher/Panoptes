@@ -131,7 +131,11 @@ type tender struct {
 	// ended is how the last try has ended that was looked at, or "" if it goes on.
 	ended string
 	// round is what's read once for all networks.
-	round       *gearRound
+	round *gearRound
+	// devices are all that are known since keepParts, and index finds among them. Nothing changes them after that but tries. See settle.
+	devices []knownGear
+	index   *hardware.Index
+	// gearChanged says that something was recognized that somebody has deleted.
 	gearChanged bool
 }
 
@@ -182,7 +186,7 @@ func (t *tender) tend(ctx context.Context) error {
 		// first says that nothing may be tried unless this has worked.
 		first bool
 	}{
-		{"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false}, {"looking again at what wasn't clear", t.settle, false},
+		{"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
 		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false},
 	} {
 		if (step.what == "starting tries" || step.what == "reading gear over SNMPv2c by itself") && !sure {
@@ -435,11 +439,17 @@ func (t *tender) end(ctx context.Context) error {
 	return t.exec(ctx, "putting tries away", `UPDATE gear_tries SET put_away = true WHERE org_id = $1 AND state <> 'trying' AND NOT put_away`)
 }
 
+// singleTryDroppedWhy is why a management-network try is dropped when the device or address is read as a single device.
+const singleTryDroppedWhy = "it's read as a printer, battery backup or storage box"
+
 // whyNot says why a try can't go on, or "".
 func (t *tender) whyNot(ctx context.Context, x mayuse.Try) (string, error) {
 	p, err := t.round.planOf(ctx, t.tx, t.org)
 	if err != nil {
 		return "", err
+	}
+	if x.SingleApproved {
+		return singleTryDroppedWhy, nil
 	}
 	if x.Stale {
 		return "somebody has entered something else for the login", nil
@@ -485,17 +495,17 @@ type knownGear struct {
 	hardware.Known
 }
 
-// answeredTries returns what the tries have found that something has answered. which is an SQL condition for the row x.
-func (t *tender) answeredTries(ctx context.Context, which string) ([]answeredTry, error) {
+// answeredTries returns what the tries have found that something has answered. which is an SQL condition for the row x, with args from $2 on.
+func (t *tender) answeredTries(ctx context.Context, which string, args ...any) ([]answeredTry, error) {
 	rows, _ := t.tx.Query(ctx, `SELECT x.try_id, x.eye_id, x.login_id, x.system_name, coalesce(CASE WHEN x.trace_of IS NULL THEN x.mac::text END, ''), x.management_network_id, m.site_id, x.address_space_id, x.as_new, coalesce(x.hand_over, ''), x.hand_over_at, coalesce(x.first_answered_at, x.answered_at), x.answered_at, x.interfaces_at, x.addresses_at, x.units_at,
 			x.ip, x.engine_id, coalesce(x.boots, 0), coalesce(x.started_at, 'epoch'), x.serial_numbers, x.port_macs, x.own_addresses,
 			-- A try that we've ended ourselves, because of a contest, say, doesn't start its time anew, if it was the same one that
 			-- answered then, and nobody else has since.
-			(SELECT min(coalesce(e.first_answered_at, e.answered_at)) FROM gear_tries e WHERE e.org_id = $1 AND e.address_space_id = x.address_space_id AND e.ip = x.ip AND e.made_at < x.made_at
+			(SELECT min(coalesce(e.first_answered_at, e.answered_at)) FROM gear_tries e WHERE e.org_id = $1 AND e.management_network_id = x.management_network_id AND e.address_space_id = x.address_space_id AND e.ip = x.ip AND e.made_at < x.made_at
 				AND e.state = 'dropped' AND e.answered_at IS NOT NULL AND e.engine_id = x.engine_id AND e.serial_numbers = x.serial_numbers AND e.port_macs = x.port_macs AND cardinality(x.serial_numbers) > 0
-				AND NOT EXISTS (SELECT 1 FROM gear_tries o WHERE o.org_id = $1 AND o.address_space_id = x.address_space_id AND o.ip = x.ip AND o.made_at > e.made_at AND o.made_at < x.made_at
+				AND NOT EXISTS (SELECT 1 FROM gear_tries o WHERE o.org_id = $1 AND o.management_network_id = x.management_network_id AND o.address_space_id = x.address_space_id AND o.ip = x.ip AND o.made_at > e.made_at AND o.made_at < x.made_at
 					AND (o.state <> 'dropped' OR o.answered_at IS NOT NULL AND (o.engine_id, o.serial_numbers, o.port_macs) IS DISTINCT FROM (x.engine_id, x.serial_numbers, x.port_macs))))
-		FROM gear_tries x JOIN management_networks m USING (org_id, management_network_id) WHERE x.org_id = $1 AND x.answered_at IS NOT NULL AND `+which+` ORDER BY x.made_at, x.try_id`, t.org)
+		FROM gear_tries x JOIN management_networks m USING (org_id, management_network_id) WHERE x.org_id = $1 AND x.answered_at IS NOT NULL AND `+which+` ORDER BY x.made_at, x.try_id`, append([]any{t.org}, args...)...)
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a answeredTry, err error) {
 		var macs []net.HardwareAddr
 		var boots int64
@@ -526,7 +536,7 @@ func (t *tender) decide(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	slices.SortStableFunc(all, func(a, b answeredTry) int { return a.first.Compare(b.first) })
+	slices.SortFunc(all, answeredFirst)
 	// What it has shown counts for the login that it was shown for, if that may still go there. The step that ends tries can
 	// have failed for some. Nobody can change that while this holds the lock of the settings.
 	tries, err := mayuse.Tries(ctx, t.tx, t.org, "")
@@ -537,7 +547,7 @@ func (t *tender) decide(ctx context.Context) error {
 	// something went wrong with them, or if they wait.
 	placed := map[string]bool{}
 	var devices []knownGear
-	for i, a := range all {
+	for _, a := range all {
 		whole := a.interfaces != nil && a.addresses != nil && (a.units != nil || t.at.Sub(*a.interfaces) >= unitsWithin)
 		more := !whole && t.at.Sub(a.first) < lookWithin
 		// Its ports can say who it is before all the tables have arrived.
@@ -555,27 +565,9 @@ func (t *tender) decide(ctx context.Context) error {
 				return err
 			}
 		}
-		for j, o := range all {
-			if j != i && !placed[o.id] {
-				a.Others = append(a.Others, o.Facts)
-				if j < i {
-					a.Before++
-				}
-			}
-		}
-		a.Split = splitSince(a.Since(), a.Facts, devices)
-		if a.Looked, err = t.looked(ctx, a.Split); err != nil {
+		waiting := slices.DeleteFunc(slices.Clone(all), func(o answeredTry) bool { return placed[o.id] })
+		if err := t.amongOthers(ctx, &a, waiting, knownOnes(devices), devices); err != nil {
 			return err
-		}
-		// The same for a part that answers at the stack's own address, and that has been looked at anew there.
-		for i := range devices {
-			if k := &devices[i]; a.Looked && k.At == a.At && k.Space == a.Space && k.LessThanHalf(a.Facts) {
-				seen, err := t.shownElsewhere(ctx, k.ID, a.Split)
-				if err != nil {
-					return err
-				}
-				a.Looked = !seen
-			}
 		}
 		t.ended = ""
 		worked, err := t.worked(ctx, "deciding which device it is", a.id+" at "+a.At.String(), func(ctx context.Context) error {
@@ -601,68 +593,166 @@ func (t *tender) decide(ctx context.Context) error {
 	return nil
 }
 
-// settle looks again at what nobody could tell, if something has changed about the device that it may be, or about
-// who's at either address: the stack that it looked like is back with other switches, say, or a printer has the old
-// address. It goes by what's known already, and sends nothing. If that's clear now, it's tried again like anything
-// else, and that decides. What a person has said isn't looked at again.
-func (t *tender) settle(ctx context.Context) error {
-	rows, _ := t.tx.Query(ctx, `SELECT x.try_id, now.what FROM gear_tries x LEFT JOIN infrastructure_devices d ON d.org_id = x.org_id AND d.infrastructure_device_id = x.looks_like
-			CROSS JOIN LATERAL (SELECT concat_ws('|', d.address_space_id, d.address, d.displaced_at IS NOT NULL, d.other_at IS NOT NULL, d.out_of_service_at IS NOT NULL, `+inventory.AnswersNow("d", "$2")+`,
-				(SELECT md5(h.serial_numbers::text || h.port_macs::text) FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1),
-				-- How its eye's readings end: nobody is there, or somebody who turns down the login.
-				(SELECT string_agg(DISTINCT c.last_ok || split_part(c.last_error, ':', 1), ',') FROM collection_coverage c WHERE c.org_id = $1 AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id AND c.eye_id = d.poller_eye_id),
-				-- Who has its address, and whether that has been so for long enough to count. See Known.Replaced.
-				(SELECT string_agg(b.mac || ' ' || b.contested || ' ' || (b.opened_at <= $2::timestamptz - interval '20 minutes'), ',' ORDER BY b.mac) FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL),
-				(SELECT string_agg(b.mac::text, ',' ORDER BY b.mac) FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = x.address_space_id AND b.ip = x.ip AND b.closed_at IS NULL)) AS what) now
-		WHERE x.org_id = $1 AND x.state = 'unclear' AND x.answered_at IS NOT NULL AND x.hand_over IS NULL AND x.judged_as IS DISTINCT FROM now.what
-			AND NOT EXISTS (SELECT 1 FROM gear_tries n WHERE n.org_id = $1 AND n.address_space_id = x.address_space_id AND n.ip = x.ip AND n.made_at > x.made_at)
-			-- If it was tried again because of all that already, it was no use.
-			AND NOT EXISTS (SELECT 1 FROM gear_tries n WHERE n.org_id = $1 AND n.address_space_id = x.address_space_id AND n.ip = x.ip AND n.state = 'dropped' AND n.judged_as = now.what)
-			AND NOT EXISTS (SELECT 1 FROM gear_choices c WHERE c.org_id = $1 AND c.management_network_id = x.management_network_id AND (c.ip = x.ip OR c.mac = x.mac) AND c.chosen_at > x.made_at)`, t.org, t.at)
-	is := map[string]string{}
-	var id, what string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &what}, func() error { is[id] = what; return nil }); err != nil {
-		return fmt.Errorf("looking for what may have become clear: %w", err)
+// amongOthers fills in what only counts for a part of a stack: what else has answered and has no place yet, and whether everything was looked
+// for since the stack has split. Whoever decides about an answer has to go by the same as whoever asks later whether that still holds, or the one
+// would call clear what the other can't tell, again and again. waiting is what's being tried and has answered, in the order of answeredFirst,
+// and near are the devices that it can be.
+func (t *tender) amongOthers(ctx context.Context, a *answeredTry, waiting []answeredTry, near []hardware.Known, devices []knownGear) (err error) {
+	if !slices.ContainsFunc(near, func(k hardware.Known) bool { return k.MayBePart(a.Facts) }) {
+		return nil // nothing goes by it, and it takes the database a while
 	}
-	if len(is) == 0 {
-		return nil
+	for _, o := range waiting {
+		if o.id == a.id {
+			continue
+		}
+		if a.Others = append(a.Others, o.Facts); answeredFirst(o, *a) < 0 {
+			a.Before++
+		}
 	}
-	open, err := t.answeredTries(ctx, "x.state = 'unclear'")
-	if err != nil {
+	a.Split = splitSince(a.Since(), a.Facts, devices)
+	if a.Looked, err = t.looked(ctx, a.Split); err != nil {
 		return err
 	}
-	devices, err := t.known(ctx)
-	if err != nil {
-		return err
-	}
-	var all []hardware.Known
-	byID := map[string]*knownGear{}
+	// The same for a part that answers at the stack's own address, and that has been looked at anew there.
 	for i := range devices {
-		if byID[devices[i].ID] = &devices[i]; devices[i].partOf == "" {
+		if k := &devices[i]; a.Looked && k.At == a.At && k.Space == a.Space && k.LessThanHalf(a.Facts) {
+			seen, err := t.shownElsewhere(ctx, k.ID, a.Split)
+			if err != nil {
+				return err
+			}
+			a.Looked = !seen
+		}
+	}
+	return nil
+}
+
+// answeredFirst sorts answers by which of them was there first, also if that was in an earlier try.
+func answeredFirst(a, b answeredTry) int {
+	return cmp.Or(a.Since().Compare(b.Since()), a.first.Compare(b.first), strings.Compare(a.id, b.id))
+}
+
+// knownOnes are the devices that something can be. What a person has made a part of another one isn't one of its own.
+func knownOnes(devices []knownGear) (all []hardware.Known) {
+	for i := range devices {
+		if devices[i].partOf == "" {
 			all = append(all, devices[i].Known)
 		}
 	}
-	for _, a := range open {
-		what, ok := is[a.id]
-		if !ok {
+	return all
+}
+
+// inVainFor is for how long it's remembered that something was asked again because it was clear what it is, and that this was no use.
+const inVainFor = 24 * time.Hour
+
+// settle looks again at what nobody could tell in a network: in each round, with what's known by then about all devices. The stack that it looked
+// like can be back with other switches, say, or a printer has the old address, or somebody has put one of two records away. It sends nothing. If
+// it's clear now, it's tried again like anything else, and that decides. Otherwise it only says what it looks like now, and why nobody can tell.
+//
+// It's about what the list calls unclear, and about nothing else: only that is held up by it. So what was tried there last, and what a person has
+// said about it, is the same for both. If both have answered at the same time, only a person can say more, and that doesn't change by itself.
+func (t *tender) settle(ctx context.Context, n *gearNetwork, list []*find) error {
+	type unclear struct {
+		*triedAt
+		inVain []string
+	}
+	held := map[string]unclear{}
+	var ids []string
+	for _, f := range list {
+		last := n.lastTry(f)
+		if f.GetState() != apiv1.GearState_GEAR_STATE_UNCLEAR || last == nil || last.state != "unclear" {
 			continue
 		}
-		// What somebody has set by hand doesn't move by itself, however clear that is. See place.
-		where, who, _ := hardware.Who(a.Found, all, t.at)
-		if where != hardware.New && where != hardware.AlsoAt && (where != hardware.Moved || byID[who] == nil || !byID[who].byNetwork) {
-			if err := t.exec(ctx, "noting that it still isn't clear", `UPDATE gear_tries SET judged_as = $3 WHERE org_id = $1 AND try_id = $2`, a.id, what); err != nil {
+		u := unclear{triedAt: last}
+		for _, x := range n.triesOf(f) {
+			// While there's doubt about the clock, no day is over. One that was written while it was ahead says nothing.
+			if x.state == "dropped" && x.judgedAs != "" && x.ended != nil && !future(*x.ended, n.now) && n.trusted.Sub(*x.ended) < inVainFor {
+				u.inVain = append(u.inVain, x.judgedAs)
+			}
+		}
+		held[last.id], ids = u, append(ids, last.id)
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	all, err := t.answeredTries(ctx, "x.try_id = ANY ($2)", ids)
+	if err != nil {
+		return err
+	}
+	waiting, err := t.answeredTries(ctx, "x.state = 'trying'")
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(waiting, answeredFirst)
+	if t.devices == nil {
+		if t.devices, err = t.known(ctx); err != nil {
+			return err
+		}
+	}
+	byID := map[string]*knownGear{}
+	for i := range t.devices {
+		byID[t.devices[i].ID] = &t.devices[i]
+	}
+	if t.index == nil {
+		t.index = hardware.NewIndex(knownOnes(t.devices))
+	}
+	for _, a := range all {
+		u, near := held[a.id], t.index.Near(a.Found)
+		if err := t.amongOthers(ctx, &a, waiting, near, t.devices); err != nil {
+			return err
+		}
+		where, who, why := hardware.Who(a.Found, near, t.at)
+		// It has answered a login that isn't the network's any more, or not like this. Another one can show more. But if the device that it
+		// looks like has answered since as well, one of them is a copy, and it doesn't become the only one by that.
+		if k := byID[who]; !n.answersNow(u.triedAt) && (k == nil || k.Read.Before(a.Read)) {
+			if err := t.askAgain(ctx, n, u.triedAt, "login", "somebody has changed the login, or who may use it, so it can be asked again"); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := t.exec(ctx, "noting that something has become clear", `UPDATE gear_tries SET state = 'dropped', ended_at = $4, judged_as = $3, why = 'it wasn''t clear which device it is, and it may be now, so it''s asked again' WHERE org_id = $1 AND try_id = $2`, a.id, what, t.at); err != nil {
-			return err
+		// What somebody has set by hand doesn't move by itself, however clear that is. See place.
+		clear := where == hardware.New || where == hardware.AlsoAt || where == hardware.Moved && byID[who].byNetwork
+		if judged := strings.TrimSpace(where.String() + " " + who); clear && !slices.Contains(u.inVain, judged) {
+			if err := t.askAgain(ctx, n, u.triedAt, judged, "it wasn't clear which device it is, and it may be now, so it can be asked again"); err != nil {
+				return err
+			}
+			continue
 		}
-		if err := t.exec(ctx, "forgetting that people were asked", `DELETE FROM gear_told WHERE org_id = $1 AND management_network_id = $2 AND cause = 'unclear' AND about = $3`, a.network, a.At.String()); err != nil {
-			return err
+		switch {
+		case where == hardware.Doubtful:
+			if strings.Contains(why, "%s") {
+				why = fmt.Sprintf(why, byID[who].name)
+			}
+		case where == hardware.OutOfService:
+			why = outOfService(byID[who].name)
+		case where == hardware.Moved && !clear:
+			why = setByHandElsewhere(byID[who].name)
+		default:
+			continue // it takes a while to know, or it was no use the last time
+		}
+		if u.looksLike.GetId() != who || u.why != why {
+			if err := t.exec(ctx, "noting what it looks like now", `UPDATE gear_tries SET looks_like = $3, why = $4 WHERE org_id = $1 AND try_id = $2`, a.id, who, why); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// askAgain has something tried again that nobody could tell. The next try comes five minutes later at the earliest, by every rule. If it waits for
+// a person, as chosen, that stays so, and why mustn't promise more. If it's unclear again, people are asked again.
+func (t *tender) askAgain(ctx context.Context, n *gearNetwork, x *triedAt, judged, why string) error {
+	if err := t.exec(ctx, "having something asked again", `UPDATE gear_tries SET state = 'dropped', ended_at = $3, judged_as = $4, why = $5 WHERE org_id = $1 AND try_id = $2 AND state = 'unclear'`, x.id, t.at, judged, why); err != nil {
+		return err
+	}
+	return t.exec(ctx, "forgetting that people were asked", `DELETE FROM gear_told WHERE org_id = $1 AND management_network_id = $2 AND cause = 'unclear' AND about = $3`, n.GetManagementNetworkId(), x.ip.String())
+}
+
+func outOfService(name string) string {
+	return fmt.Sprintf("it's %s, which is out of service; bring that back to have it read", name)
+}
+
+func setByHandElsewhere(name string) string {
+	return fmt.Sprintf("it's %s, whose address was set up by hand; change it in its settings", name)
 }
 
 // splitSince is when somebody has first noticed that a stack has split of which this is a part.
@@ -721,8 +811,8 @@ func (t *tender) keepParts(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("reading the parts of stacks: %w", err)
 	}
-	for i := range devices {
-		k := &devices[i]
+	t.devices, t.index = devices, nil
+	for _, k := range devices {
 		if k.splitInto == "" || k.Here == nil || !k.Displaced || k.Out {
 			continue
 		}
@@ -744,6 +834,7 @@ func (t *tender) keepParts(ctx context.Context) error {
 					return err
 				}
 			}
+			t.devices = nil
 			// The device that the part was read as becomes a part of it, and keeps what was read meanwhile.
 			if err := t.exec(ctx, "putting a part of a stack away", `UPDATE infrastructure_devices SET out_of_service_at = $3, same_as = $4, device_id = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, k.splitInto, t.at, k.ID); err != nil {
 				return err
@@ -973,11 +1064,11 @@ func (t *tender) place(ctx context.Context, a answeredTry, devices []knownGear) 
 	case hardware.AlsoAt:
 		return t.finish(ctx, a.id, a.eye, "done", "", who)
 	case hardware.OutOfService:
-		return doubt(fmt.Sprintf("it's %s, which is out of service; bring that back to have it read", is.name))
+		return doubt(outOfService(is.name))
 	case hardware.Moved:
 		if !is.byNetwork {
 			// Its address was set by hand, with the password. Nobody changes that by itself.
-			return doubt(fmt.Sprintf("it's %s, whose address was set up by hand; change it in its settings", is.name))
+			return doubt(setByHandElsewhere(is.name))
 		}
 		return t.move(ctx, a, is)
 	}
@@ -1039,6 +1130,16 @@ func (t *tender) useTried(ctx context.Context, a answeredTry) (*access, error) {
 
 // admit has something read from now on that nobody has read before.
 func (t *tender) admit(ctx context.Context, a answeredTry) error {
+	var singleConflict bool
+	if err := t.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM single_approvals sa
+		WHERE sa.org_id = $1 AND ((sa.address_space_id = $2 AND (sa.ip = $3::inet OR sa.ip = ANY ($4::inet[])))
+			OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.device_id = sa.device_id AND b.closed_at IS NULL AND b.address_space_id = $2 AND (b.ip = $3::inet OR b.ip = ANY ($4::inet[])))))`,
+		t.org, a.space, a.At, append([]netip.Addr{}, a.Own...)).Scan(&singleConflict); err != nil {
+		return fmt.Errorf("looking whether a device is read as a single device: %w", err)
+	}
+	if singleConflict {
+		return t.finish(ctx, a.id, a.eye, "dropped", singleTryDroppedWhy, "")
+	}
 	x, err := t.useTried(ctx, a)
 	if err != nil {
 		return err
@@ -1257,6 +1358,10 @@ func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (start
 		return 0, err
 	}
 	id := m.GetManagementNetworkId()
+	// Nothing that's asked again because of this is asked in this round, so the list still holds.
+	if err := t.alone(ctx, "looking again at what wasn't clear", id, func(ctx context.Context) error { return t.settle(ctx, n, list) }); err != nil {
+		return 0, err
+	}
 	// Those that somebody has pressed for come first, then those that are sure.
 	slices.SortStableFunc(list, func(a, b *find) int {
 		rank := func(f *find) int {

@@ -212,13 +212,9 @@ function RemoveServer({ server, segment, close }: { server: string; segment: Dhc
         close();
       }}
     >
-      <p>
-        {last
-          ? "It's the only one, so there are no more alerts about DHCP servers on this network."
-          : segment.learning
-            ? "Alerts begin once another one has been heard a few times."
-            : "The next time it's heard, there's an alert about it."}
-      </p>
+      {(last || !segment.learning) && (
+        <p>{last ? "It's the only one, so there are no more alerts about DHCP servers on this network." : "The next time it's heard, there's an alert about it."}</p>
+      )}
     </Form>
   );
 }

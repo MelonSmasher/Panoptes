@@ -13,7 +13,7 @@ import (
 
 func TestReadingMessage(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	for _, sample := range []struct{ label, value string }{{"Black toner", "14 %"}, {"Archive", "91 % full"}, {"Power", "On battery"}} {
+	for _, sample := range []struct{ label, value string }{{"Black toner", "14%"}, {"Archive", "91% full"}, {"Power", "On battery"}} {
 		n := Notifier{cfg: Config{PublicURL: "https://example.org"}}
 		what := &alert.Event{Details: map[string]any{}, Device: &alert.Device{ID: "meter"}}
 		m := &events.RuleMatched_Match{DeviceId: "meter", ReadingLabel: sample.label, ReadingValue: sample.value, ObservedAt: timestamppb.New(now)}

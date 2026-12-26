@@ -148,3 +148,13 @@
     ports: 9100
   yes:
     - {vendor: "SEH COMPUTERTECHNIK GMBH", services: [{port: 9100}]}
+- id: read-as-printer
+  type: printer
+  strength: certain
+  why: It answers as one over SNMP. Only printers have values in the standard table for toner, pages and their serial number.
+  if:
+    answers_as: printer
+  yes:
+    - answers_as: printer
+  no:
+    - answers_as: storage

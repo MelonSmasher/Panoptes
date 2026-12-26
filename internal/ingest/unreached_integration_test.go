@@ -118,6 +118,32 @@ func TestIntegrationWhomARouterReaches(t *testing.T) {
 	}
 }
 
+// An eye reads a printer over SNMP that only a router lists, and that's never reachable just when the router is read. It was gone after
+// a day, although it answered all along. Now it's gone a day after it has stopped answering.
+func TestIntegrationWhoAnswersAnEyeIsThere(t *testing.T) {
+	t.Parallel()
+	still := absence.StillThere.Minutes()
+	w, _, _, read := onlyKnownToARouter(t, 4, -3000)
+	read(0, true, stale)
+	w.exec(t, `INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3, approved_mac)
+		SELECT 'acme', device_id, 'printer', 'lan', ip, 161, 'east', 'printers', 1, false, mac FROM bindings WHERE ip = '192.0.2.50'`)
+	stop := still + 200
+	for m := 20.0; m <= stop; m += 20 {
+		w.exec(t, `UPDATE single_approvals SET last_read_at = $1 WHERE generation = 'printer'`, w.at(m-5))
+		read(m, true, stale)
+	}
+	w.want(t, "while it answers", bothMACs, macB+" active", macC+" active")
+	for m := stop + 20; m < stop+still; m += 20 {
+		read(m, true, stale)
+	}
+	w.want(t, "less than a day after that", bothMACs, macB+" active", macC+" active")
+	for m := stop + still; m <= stop+still+60; m += 20 {
+		read(m, true, stale)
+	}
+	w.want(t, "after that day", bothMACs, macB+" stale", macC+" active")
+	w.want(t, "whether it may still be read", `SELECT generation AS a FROM single_approvals`, "printer")
+}
+
 // A router reached a host for long, couldn't be read for two days, and then didn't reach it. What it had said before
 // was thrown away by then, so the host was gone at once.
 func TestIntegrationARouterThatCouldntBeRead(t *testing.T) {

@@ -140,7 +140,7 @@ export function AllReachable({ rangeId, data: { cidr, allReachable }, close, don
         close();
       }}
     >
-      <p>This holds for 90 days, and only if client isolation and private VLANs are off here.</p>
+      <p>This holds for 90 days.</p>
       {allReachable && (
         <Choice
           label="Reachability"

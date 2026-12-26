@@ -423,6 +423,12 @@ func (c *Condition) fits(m matcher, x *taken) (trail, bool) {
 	}) {
 		return nil, false
 	}
+	if len(c.AnswersAs) > 0 {
+		if !c.AnswersAs.has(m.AnswersAs) {
+			return nil, false
+		}
+		t.add("snmp.answers_as", m.AnswersAs)
+	}
 	if d := c.SNMP; d != nil && len(d.Interface) > 0 && !one(&t, x, m.Interfaces, func(v string) []check { return []check{words("snmp.interface", d.Interface, v)} }) {
 		return nil, false
 	}

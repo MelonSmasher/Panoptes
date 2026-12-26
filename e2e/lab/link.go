@@ -82,6 +82,14 @@ func (h *host) addAddress(p netip.Prefix) error {
 	return netlink.AddrReplace(link, address(p))
 }
 
+func (h *host) removeAddress(p netip.Prefix) error {
+	link, err := netlink.LinkByName(h.iface)
+	if err != nil {
+		return err
+	}
+	return netlink.AddrDel(link, address(p))
+}
+
 func address(p netip.Prefix) *netlink.Addr {
 	return &netlink.Addr{IPNet: &net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())}}
 }

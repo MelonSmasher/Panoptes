@@ -22,6 +22,8 @@ import { People } from "./people/People";
 import { Ports } from "./ports/Ports";
 import { Ranges } from "./ranges/Ranges";
 import { SignIn } from "./sign-in/SignIn";
+import { DeviceLogins } from "./single/DeviceLogins";
+import { singleDevicesShown } from "./single/shown";
 import { Sites } from "./sites/Sites";
 import { Switches } from "./switches/Switches";
 import { Tags } from "./tags/Tags";
@@ -51,6 +53,7 @@ const forAdmins: AreaPart[][] = [
     { path: "sites", name: "Sites", page: <Sites /> },
     { path: "ranges", name: "Ranges", page: <Ranges /> },
     { path: "switches", name: "Network gear", page: <Switches /> },
+    ...(singleDevicesShown ? [{ path: "snmp-logins", name: "SNMP logins", page: <DeviceLogins /> }] : []),
     { path: "exclusions", name: "Exclusions", page: <Exclusions /> },
   ],
   [

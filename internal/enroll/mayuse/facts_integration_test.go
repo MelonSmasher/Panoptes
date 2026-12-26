@@ -318,3 +318,150 @@ func TestIntegrationFacts(t *testing.T) {
 		t.Errorf("all eyes read %+v: %v", all, err)
 	}
 }
+
+// SingleFacts scans all 6 aboutAddress columns (including ContestedSilent) and handles both
+// eyes with no single device and single devices held back by a silent-eye contest.
+func TestIntegrationSingleFactsSilentContest(t *testing.T) {
+	t.Parallel()
+	app := dbtest.New(t).App
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := app.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, sql := range []string{
+		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`,
+		`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`,
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`,
+		`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'east', 'hq', 'East', 'lan')`,
+		`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), true)`,
+		`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'prn', 1, 'mac', 'active', now(), false, now(), now(), now())`,
+		`INSERT INTO single_snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l1', 'Printers', 'x', 'v2c', '', '', '')`,
+	} {
+		exec(sql)
+	}
+	// Eye with no single device succeeds cleanly.
+	empty, err := SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("SingleFacts with no single device = (%+v, %v), want empty nil", empty, err)
+	}
+	exec(`INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3, approved_mac, check_mac, told_mac)
+		VALUES ('acme', 'prn', 'g1', 'lan', '192.0.2.21', 161, 'east', 'l1', 1, false, '00:00:5e:00:53:21', true, '00:00:5e:00:53:21')`)
+	exec(`WITH c AS (INSERT INTO arp_coverage (org_id, range_id, covered_from, covered_until, address_space_id, cidr, sweep_interval, ended_silent)
+			VALUES ('acme', 'r', now() - interval '2 days', now() - interval '1 day', 'lan', '192.0.2.0/24', '30 minutes', true))
+		INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '192.0.2.21', now() - interval '1 day')`)
+
+	got, err := SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil {
+		t.Fatalf("SingleFacts: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("len(SingleFacts) = %d, want 1", len(got))
+	}
+	if !got[0].ContestedSilent || May(got[0].Asked) != ContestedSilent {
+		t.Errorf("ContestedSilent=%t May=%q, want true / %q", got[0].ContestedSilent, May(got[0].Asked), ContestedSilent)
+	}
+	if got[0].Told.FirstMAC().String() != "00:00:5e:00:53:21" {
+		t.Errorf("Told.FirstMAC() = %v, want 00:00:5e:00:53:21", got[0].Told.FirstMAC())
+	}
+}
+
+// SingleFacts enforces v2c MAC-safety rules (NotSeenNow, OtherMAC, NoApprovedMAC) when another
+// eye has an attached IPv4 range on the space.
+func TestIntegrationSingleFactsV2CSafety(t *testing.T) {
+	t.Parallel()
+	app := dbtest.New(t).App
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := app.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, sql := range []string{
+		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`,
+		`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`,
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`,
+		`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'east', 'hq', 'East', 'lan'), ('acme', 'west', 'hq', 'West', 'lan')`,
+		`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, approved) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), true)`,
+		`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-west', 'west', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`,
+		`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'ups', 1, 'mac', 'active', now(), false, now(), now(), now())`,
+		`INSERT INTO single_snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l-v2', 'UPS-V2', 'x', 'v2c', '', '', '')`,
+		`INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3, approved_mac, check_mac)
+			VALUES ('acme', 'ups', 'g1', 'lan', '192.0.2.22', 161, 'east', 'l-v2', 2, false, '00:00:5e:00:53:22', false)`,
+	} {
+		exec(sql)
+	}
+	// Routed eye east, attached eye west on same space, no open binding -> NotSeen.
+	got, err := SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("SingleFacts = (%+v, %v)", got, err)
+	}
+	if !got[0].NotSeenNow || May(got[0].Asked) != NotSeen {
+		t.Errorf("routed v2c without open binding: NotSeenNow=%t May=%q, want true / %q", got[0].NotSeenNow, May(got[0].Asked), NotSeen)
+	}
+	// Open binding with approved MAC -> Yes.
+	exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+		VALUES ('acme', 'b1', 'lan', '192.0.2.22', '00:00:5e:00:53:22', 'ups', 1, now(), now(), now(), '5 minutes')`)
+	got, err = SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("SingleFacts with matching binding = (%+v, %v)", got, err)
+	}
+	if May(got[0].Asked) != Yes {
+		t.Errorf("routed v2c with matching binding: May=%q, want Yes", May(got[0].Asked))
+	}
+	// Open binding with another MAC -> OtherMAC. (Test inside a rolled-back tx with approved_mac changed on single_approvals so bindings trigger doesn't delete it.)
+	exec(`UPDATE single_approvals SET approved_mac = '00:00:5e:00:53:99' WHERE org_id = 'acme' AND device_id = 'ups'`)
+	got, err = SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("SingleFacts with mismatched MAC = (%+v, %v)", got, err)
+	}
+	if !got[0].OtherMAC || May(got[0].Asked) != OtherMAC {
+		t.Errorf("v2c with another MAC: OtherMAC=%t May=%q, want true / %q", got[0].OtherMAC, May(got[0].Asked), OtherMAC)
+	}
+	// Missing approved MAC on attached space -> NoApprovedMAC.
+	exec(`UPDATE single_approvals SET approved_mac = NULL WHERE org_id = 'acme' AND device_id = 'ups'`)
+	got, err = SingleFacts(t.Context(), app, "acme", "east")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("SingleFacts without approved_mac = (%+v, %v)", got, err)
+	}
+	if !got[0].NoApprovedMAC || May(got[0].Asked) != NoApprovedMAC {
+		t.Errorf("v2c without approved MAC: NoApprovedMAC=%t May=%q, want true / %q", got[0].NoApprovedMAC, May(got[0].Asked), NoApprovedMAC)
+	}
+}
+
+// InContest and ContestedIn handle single_approvals using contested() (never contestedSwitch(),
+// which references infrastructure_snmp alias s).
+func TestIntegrationSingleContestChecks(t *testing.T) {
+	t.Parallel()
+	app := dbtest.New(t).App
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := app.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, sql := range []string{
+		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`,
+		`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`,
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`,
+		`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'east', 'hq', 'East', 'lan'), ('acme', 'west', 'hq', 'West', 'lan')`,
+		`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'prn', 1, 'mac', 'active', now(), false, now(), now(), now())`,
+		`INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3, engine_id)
+			VALUES ('acme', 'prn', 'g1', 'lan', '192.0.2.23', 161, 'east', 'l1', 1, true, '\x80001f8801020304'::bytea)`,
+		`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, contested, last_bound, last_observed, source_interval)
+			VALUES ('acme', 'b1', 'lan', '192.0.2.23', '00:00:5e:00:53:23', 'prn', 1, now(), true, now(), now(), '5 minutes')`,
+	} {
+		exec(sql)
+	}
+	if in, err := InContest(t.Context(), app, "acme", "prn"); err != nil || !in {
+		t.Errorf("InContest(prn) = (%t, %v), want (true, nil)", in, err)
+	}
+	prefix := netip.MustParsePrefix("192.0.2.0/24")
+	if got, err := ContestedIn(t.Context(), app, "acme", "lan", prefix, "west"); err != nil || !got {
+		t.Errorf("ContestedIn(except west) = (%t, %v), want (true, nil)", got, err)
+	}
+	if got, err := ContestedIn(t.Context(), app, "acme", "lan", prefix, "east"); err != nil || got {
+		t.Errorf("ContestedIn(except east) = (%t, %v), want (false, nil)", got, err)
+	}
+}

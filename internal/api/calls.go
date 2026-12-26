@@ -374,6 +374,14 @@ var calls = map[string]rule{
 	apiv1connect.InfrastructureServiceStartAskingManagementNetworkProcedure:         {least: admins, changes: true, asks: startAsking},
 	apiv1connect.InfrastructureServiceDeleteManagementNetworkProcedure:              {least: admins, changes: true},
 	apiv1connect.InfrastructureServiceReadGearProcedure:                             {least: admins, changes: true, asks: readingGear},
+	apiv1connect.InfrastructureServiceListSingleSnmpLoginsProcedure:                 {least: admins},
+	apiv1connect.InfrastructureServiceCreateSingleSnmpLoginProcedure:                {least: admins, changes: true},
+	apiv1connect.InfrastructureServiceUpdateSingleSnmpLoginProcedure:                {least: admins, changes: true, mayAsk: true},
+	apiv1connect.InfrastructureServiceDeleteSingleSnmpLoginProcedure:                {least: admins, changes: true},
+	apiv1connect.InfrastructureServiceGetSingleSnmpProcedure:                        {least: admins},
+	apiv1connect.InfrastructureServiceTestSingleSnmpProcedure:                       {least: admins, changes: true, mayAsk: true},
+	apiv1connect.InfrastructureServiceSaveSingleSnmpProcedure:                       {least: admins, changes: true, mayAsk: true},
+	apiv1connect.InfrastructureServiceStopSingleSnmpProcedure:                       {least: admins, changes: true},
 }
 
 const (

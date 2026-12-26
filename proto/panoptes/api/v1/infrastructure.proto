@@ -3,6 +3,7 @@ syntax = "proto3";
 package panoptes.api.v1;
 
 import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/device.proto";
 import "panoptes/api/v1/eye.proto";
 import "panoptes/api/v1/search.proto";
 
@@ -101,6 +102,19 @@ service InfrastructureService {
   // sees MAC addresses, it's for whoever has the address, until an hour in which that doesn't answer. What has ever answered
   // over SNMPv3 with a signature isn't read this way.
   rpc ReadGearOverV2C(ReadGearOverV2CRequest) returns (ReadGearOverV2CResponse);
+
+  // Separate named read-only SNMP logins for individual devices (printers, UPSes, storage).
+  // Kept strictly apart from switch logins: neither picker accepts the other kind of login ID.
+  rpc ListSingleSnmpLogins(ListSingleSnmpLoginsRequest) returns (ListSingleSnmpLoginsResponse);
+  rpc CreateSingleSnmpLogin(CreateSingleSnmpLoginRequest) returns (CreateSingleSnmpLoginResponse);
+  rpc UpdateSingleSnmpLogin(UpdateSingleSnmpLoginRequest) returns (UpdateSingleSnmpLoginResponse);
+  rpc DeleteSingleSnmpLogin(DeleteSingleSnmpLoginRequest) returns (DeleteSingleSnmpLoginResponse);
+
+  // Per-device SNMP polling settings for one printer, UPS, or storage box.
+  rpc GetSingleSnmp(GetSingleSnmpRequest) returns (GetSingleSnmpResponse);
+  rpc TestSingleSnmp(TestSingleSnmpRequest) returns (TestSingleSnmpResponse);
+  rpc SaveSingleSnmp(SaveSingleSnmpRequest) returns (SaveSingleSnmpResponse);
+  rpc StopSingleSnmp(StopSingleSnmpRequest) returns (StopSingleSnmpResponse);
 }
 
 message ManagementNetwork {
@@ -889,3 +903,149 @@ message PutSnmpLoginsTogetherRequest {
 message PutSnmpLoginsTogetherResponse {
   SnmpLogin login = 1;
 }
+
+enum SingleDeviceKind {
+  SINGLE_DEVICE_KIND_UNSPECIFIED = 0;
+  SINGLE_DEVICE_KIND_PRINTER = 1;
+  SINGLE_DEVICE_KIND_UPS = 2;
+  SINGLE_DEVICE_KIND_STORAGE = 3;
+}
+
+message SingleSnmpLogin {
+  message Device {
+    string device_id = 1;
+    // What people call it. Empty if it has no name. It can be text from the device.
+    string name = 2;
+    string address = 3;
+    // The device has refused the login, so it isn't read before somebody corrects that.
+    bool auth_failed = 4;
+    // It isn't asked since a backup was restored, because somebody else can have its address by now. A new login for all
+    // that take this one has it asked again.
+    bool waits_since_restore = 5;
+  }
+  string login_id = 1;
+  string name = 2;
+  InfrastructureDevice.Access access = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp entered_at = 5;
+  repeated string warnings = 6;
+  uint32 device_count = 7;
+  // The devices that are read with it, by address.
+  repeated Device devices = 8;
+}
+
+message ListSingleSnmpLoginsRequest {}
+message ListSingleSnmpLoginsResponse {
+  repeated SingleSnmpLogin logins = 1;
+}
+
+message CreateSingleSnmpLoginRequest {
+  string name = 1;
+  SnmpAccess access = 2;
+}
+message CreateSingleSnmpLoginResponse {
+  SingleSnmpLogin login = 1;
+}
+
+message UpdateSingleSnmpLoginRequest {
+  string login_id = 1;
+  string name = 2;
+  // Unset to keep existing credentials (rename only). Replacing credentials keeps existing
+  // approvals with fresh generations, resetting their counts and readings. Switching between
+  // SNMPv2c and SNMPv3 while approvals use this login is refused.
+  SnmpAccess access = 3;
+}
+message UpdateSingleSnmpLoginResponse {
+  SingleSnmpLogin login = 1;
+}
+
+message DeleteSingleSnmpLoginRequest {
+  string login_id = 1;
+}
+message DeleteSingleSnmpLoginResponse {}
+
+message SingleSnmpApproval {
+  string device_id = 1;
+  SingleDeviceKind kind = 2;
+  Named address_space = 3;
+  string address = 4;
+  uint32 port = 5;
+  Named eye = 6;
+  Named login = 7;
+  string generation = 8;
+  bool auth_failed = 9;
+  bool engine_pinned = 10;
+  google.protobuf.Timestamp issued_at = 11;
+  // Why the login is kept back at the moment, in a sentence without a period. Empty if it isn't.
+  string waits = 12;
+  // Why the eye has stopped reading this device, in plain words without a trailing period.
+  // Empty while the eye is reading it.
+  string stopped = 13;
+  // Since when nobody has heard from the eye. Unset while it's there. What it said last is from before that.
+  google.protobuf.Timestamp eye_offline_since = 14;
+  // Since when the device has refused the login each time. Unset once it lets the eye in. With auth_failed, nobody asks any more.
+  google.protobuf.Timestamp refused_since = 15;
+  // What the eye said about that, in words.
+  string refused_why = 16;
+  // Since when something with another SNMPv3 engine answers there. It gets no login. That's so after a reset, or it's
+  // another device.
+  google.protobuf.Timestamp other_identity_since = 17;
+  // What helps while the login is kept back, as sentences without the last period. Empty if it isn't.
+  string waits_help = 18;
+}
+
+message GetSingleSnmpRequest {
+  string device_id = 1;
+}
+message GetSingleSnmpResponse {
+  SingleSnmpApproval approval = 1;
+  // Why it isn't read any more, although nobody has stopped that. Only set without an approval. SaveSingleSnmp and
+  // StopSingleSnmp take it away.
+  SingleSnmpEnding ended = 2;
+}
+
+message SingleSnmpEnding {
+  SingleDeviceKind kind = 1;
+  // Where it was read.
+  string address = 2;
+  // address_taken: another device has the address. other_mac: the device there has another MAC address. contested: two
+  // use the address. eye: the eye was shut out, or has new keys. switch: it's read as network gear. changed: it was
+  // merged with another device, or split. other_device: another one answered. login: the login was deleted.
+  string why = 3;
+  google.protobuf.Timestamp ended_at = 4;
+}
+
+message SingleSnmpTarget {
+  string device_id = 1;
+  SingleDeviceKind kind = 2;
+  string address_space_id = 3;
+  string address = 4;
+  uint32 port = 5;
+  string eye_id = 6;
+  string login_id = 7;
+}
+
+message TestSingleSnmpRequest {
+  SingleSnmpTarget target = 1;
+}
+message TestSingleSnmpResponse {
+  bool ok = 1;
+  string failure_code = 2;
+  string failure_message = 3;
+  repeated string warnings = 5;
+  // What GetDevice would say right after this reading.
+  repeated Device.Reading readings = 7;
+}
+
+message SaveSingleSnmpRequest {
+  SingleSnmpTarget target = 1;
+}
+message SaveSingleSnmpResponse {
+  SingleSnmpApproval approval = 1;
+  repeated string warnings = 2;
+}
+
+message StopSingleSnmpRequest {
+  string device_id = 1;
+}
+message StopSingleSnmpResponse {}

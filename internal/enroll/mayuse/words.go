@@ -10,6 +10,8 @@ import (
 type About struct {
 	// Record says that the device has settings of its own, so it was read, or should be. Whatever is only found has none.
 	Record bool
+	// Single says that the device is an approved printer, battery backup or storage box rather than network gear.
+	Single bool
 	// V2C says that its login is a community string.
 	V2C bool
 	// Approved are the MAC addresses that somebody has approved for that, and Current is the one that has its address now,
@@ -33,6 +35,7 @@ func (r Reason) Because(a About) string {
 	}
 	return map[Reason]string{
 		NotLetIn:        "nobody has let in its eye yet",
+		Restored:        "a backup was restored, and its address can be another device's by now",
 		Unreachable:     "its eye can't get there",
 		Excluded:        "its address is excluded",
 		Contested:       "two devices have its address, and nobody knows which of them would get the login",
@@ -66,7 +69,7 @@ func (r Reason) Because(a About) string {
 func (r Reason) ByItself(a About) bool {
 	switch r {
 	case Contested: // without an approved MAC address, a community string still waits for that
-		return !a.V2C || len(a.Approved) > 0
+		return a.Single || !a.V2C || len(a.Approved) > 0
 	case NotSeen, MACNotSeen, Unsettled:
 		return true
 	}
@@ -92,14 +95,19 @@ func (r Reason) help(a About) string {
 	switch r {
 	case NotLetIn:
 		return "let the eye in under Settings, Eyes"
+	case Restored:
+		return "if it's still the same device, press \"Change how it's read\", test it and save it. For all devices with this login at once, enter the login again under Settings, SNMP logins"
 	case Unreachable:
+		if a.Single {
+			return "choose an eye that has a network there"
+		}
 		return "choose an eye that has a network there " + device
 	case Excluded:
 		return "take the exclusion back " + exclusions + ", if it should be read"
 	case Contested:
 		const find = "find out which two have the address, and give one of them another"
 		switch {
-		case !a.V2C: // a pair is only known by its approved MAC addresses, and only a community string goes by those
+		case a.Single || !a.V2C: // a pair is only known by its approved MAC addresses, and only a community string goes by those
 			return find
 		case len(a.Approved) == 0:
 			return find + ". Then approve the MAC address of the right one, or both if they're a pair that shares it on purpose, " + device
@@ -108,11 +116,17 @@ func (r Reason) help(a About) string {
 	case ContestedSilent:
 		return "bring that eye back, or shut it out under Settings, Eyes, if it's gone for good. If the two are one device, merge them"
 	case NoApprovedMAC:
+		if a.Single {
+			return "once the device is seen on the network with its MAC address, press \"Change how it's read\", test it and save it"
+		}
 		if a.Current != "" {
 			return a.Current + " holds its address now. Approve it " + device + ", if that's the device"
 		}
 		return "approve its MAC address " + device + ", once it has been seen"
 	case OtherMAC:
+		if a.Single {
+			return "if the device was replaced, press \"Change how it's read\", test it and save it"
+		}
 		return "if that's still the same device, for example with new hardware, approve the new MAC address " + device + ". If not, find out what has its address"
 	case NotSeen:
 		return "check that the device is on, and that the eye in its network is online. If that eye is gone for good, delete its network under Settings, Ranges"

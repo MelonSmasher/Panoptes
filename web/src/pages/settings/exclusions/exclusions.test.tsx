@@ -74,7 +74,7 @@ test("its own address, and a network with several of them", async () => {
   expect(one).not.toContain("either");
   await user.clear(cidr);
   await user.type(cidr, "192.0.2.0/24");
-  await waitFor(() => expect(screen.getByText(/won't be read any more:/).closest("p")!.textContent).toMatch(/^9 switches, routers or access points won't be read any more: .*sw-4 and 4 more\./));
+  await waitFor(() => expect(screen.getByText(/won't be read any more:/).closest("p")!.textContent).toMatch(/^9 devices won't be read any more: .*sw-4 and 4 more\./));
 });
 
 test("whoever is faster than the answer has to press again", async () => {

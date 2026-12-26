@@ -20,7 +20,7 @@ test("says before what goes and what stays, and then it's gone", async () => {
   const form = await question();
   await within(form).findByRole("heading", { name: "Delete tank for good?" });
   expect(form.textContent).toMatch(/It was seen at .*/);
-  expect(form.textContent).toContain("pictures that you refused may be allowed again");
+  expect(form.textContent).toContain("If it returns, it counts as new.");
   const goes = within(form).getByRole("region", { name: "What goes" }).textContent!;
   expect(goes).toMatch(/Its history since .*, with \d+ address(es)?, \d+ services, .* and \d+ events/);
   expect(goes).toContain("Who signed in with it on the network");
@@ -120,7 +120,7 @@ test("a failed journal write is distinct from a restore that protects somebody e
   renderSearch("/device/dev_02", { previewDeletion: async () => deletion, deleteDevice: async () => ({ staysDeleted: false, journalFailed: true }) });
   await user.click(await button("Delete it for good"));
   await user.click(await within(await question()).findByRole("button", { name: "Delete it for good" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("The deletion record couldn’t be saved, so an older backup can bring this device back.");
+  expect((await screen.findByRole("alert")).textContent).toContain("An older backup can bring this device back, because the record of its deletion couldn't be saved.");
   expect(screen.getByRole("status").textContent).toContain("is gone");
 });
 

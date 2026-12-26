@@ -81,6 +81,9 @@ message Eye {
   // The machines that this eye has noticed to answer or speak for others, the latest first. Only GetEye sets
   // it. The server stops after a hundred.
   repeated SpeaksForOthers speaks_for_others = 19;
+
+  // No administrator has let in the keys that it has now, so it gets no login.
+  bool unapproved = 20;
 }
 
 // EyeStatus is what an eye says about itself.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,12 +31,30 @@ type delivery struct {
 
 var errPendingVisitors = errors.New("visitor networks need review")
 
-// apply works a batch of one organization's messages into the inventory, in one transaction.
-// If a message can't be used, its delivery says so, and the others count all the same.
+// apply works a batch of one organization's messages into the database. If a message can't be used, its delivery says so, and the
+// others count all the same.
 func (i *Ingest) apply(ctx context.Context, org string, list []*delivery) error {
-	return i.applyBatch(ctx, org, list, nil)
+	var rest, singles []*delivery
+	for _, d := range list {
+		if d.snapshot.GetSingle() != nil {
+			singles = append(singles, d)
+		} else {
+			rest = append(rest, d)
+		}
+	}
+	if len(rest) > 0 || len(singles) == 0 {
+		if err := i.applyBatch(ctx, org, rest, nil); err != nil {
+			return err
+		}
+	}
+	if len(singles) == 0 {
+		return nil
+	}
+	return i.applySingles(ctx, org, singles)
 }
 
+// applyBatch works everything into the inventory that says something about it, in one transaction.
+//
 // A timed release has no new delivery. It uses the same transaction, deletion checks,
 // accounting and identity work as the table that would have completed the reading.
 func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, due *dueVLANs) error {
@@ -205,37 +224,67 @@ func stepsOf(times []time.Time, step time.Duration) []time.Time {
 	return out
 }
 
+// applySingles takes in what was read from single devices, in a transaction of its own. A change of the inventory can end an approval,
+// and marks its eye. Whoever writes that eye's config has the approvals before the eye, so they can't be taken after that.
+//
+// handle gives every snapshot a transaction anyway, so a reading that fails here comes again alone. Its sequence says whether it's been
+// here before.
+func (i *Ingest) applySingles(ctx context.Context, org string, list []*delivery) error {
+	of := func(d *delivery) string { return d.snapshot.GetHeader().GetTarget().GetSingle().GetDeviceId() }
+	devices := make([]string, len(list))
+	for n, d := range list {
+		devices[n] = of(d)
+	}
+	// Those of one device stay in the order in which they came.
+	slices.SortStableFunc(list, func(a, b *delivery) int { return strings.Compare(of(a), of(b)) })
+	return i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
+		if err := single.LockAll(ctx, tx, org, devices); err != nil {
+			return err
+		}
+		t := &taking{Tx: tx}
+		for _, d := range list {
+			d.refused = nil
+			if err := t.takeSingle(ctx, d.message, i.cfg.caps, i.cfg.Now()); reasonOf(err) != "" {
+				d.refused = err
+			} else if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (t *taking) takeSingle(ctx context.Context, m *message, c caps, now time.Time) error {
+	ok, err := single.Lock(ctx, t.Tx, m.org, m.site, m.eye, m.snapshot.GetHeader().GetTarget().GetSingle(), m.snapshot.GetSingle().GetSequence())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return reject(Reason("single_approval"), "single-device reading refused")
+	}
+	ok, err = t.allowedUnderConfig(ctx, newRun(m.origin, m.configVersion, m.received, m.snapshot))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return reject(Reason("single_scope"), "single-device reading refused")
+	}
+	r, err := takeChunk(ctx, t.Tx, m, c)
+	if err != nil || r == nil {
+		return err
+	}
+	err = single.Accept(ctx, t.Tx, r.org, r.eye, r.rows, r.received, now)
+	var why single.Refusal
+	if errors.As(err, &why) {
+		return reject(Reason("single_"+string(why)), "single-device reading refused")
+	}
+	return err
+}
+
 // take takes in one message. A rejection is about that message alone.
 func (t *taking) take(ctx context.Context, m *message) error {
 	if _, ok := t.net.eyes[m.eye]; !ok {
 		return reject(ReasonUnknownEye, "there's no eye %q", m.eye)
-	}
-	if rows := m.snapshot.GetSingle(); rows != nil {
-		h := m.snapshot.GetHeader()
-		ok, err := single.Lock(ctx, t.Tx, m.org, m.site, m.eye, h.GetTarget().GetSingle(), rows.GetSequence())
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return reject(Reason("single_approval"), "single-device reading refused")
-		}
-		ok, err = t.allowedUnderConfig(ctx, newRun(m.origin, m.configVersion, m.received, m.snapshot))
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return reject(Reason("single_scope"), "single-device reading refused")
-		}
-		r, err := takeChunk(ctx, t.Tx, m, t.net.caps)
-		if err != nil || r == nil {
-			return err
-		}
-		err = single.Accept(ctx, t.Tx, r.org, r.eye, r.rows, r.received, t.evidence.cfg.Now())
-		var why single.Refusal
-		if errors.As(err, &why) {
-			return reject(Reason("single_"+string(why)), "single-device reading refused")
-		}
-		return err
 	}
 	if m.gap == nil { // a marker goes ahead of what was collected before it was made
 		t.received[m.eye] = latestOf(t.received[m.eye], m.received)

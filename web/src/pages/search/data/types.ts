@@ -1025,4 +1025,6 @@ export interface DeviceReading {
   at: Date;
   stale: boolean;
   other: boolean;
+  /** What it counts as in a search, such as toner or ink. */
+  measure?: string;
 }

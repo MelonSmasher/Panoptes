@@ -374,8 +374,9 @@ func (s settingsService) CreateRange(ctx context.Context, req *connect.Request[a
 		return nil, err
 	}
 	r.id = db.NewID()
-	resp := &apiv1.CreateRangeResponse{}
+	resp, entered := &apiv1.CreateRangeResponse{}, r
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+		r = entered // place fills in its site and address space, and does so anew each time that this is tried
 		if _, err := r.place(ctx, tx, who.orgID); err != nil {
 			return err
 		}
@@ -413,8 +414,9 @@ func (s settingsService) UpdateRange(ctx context.Context, req *connect.Request[a
 		return nil, err
 	}
 	r.id = req.Msg.GetRangeId()
-	resp := &apiv1.UpdateRangeResponse{}
+	resp, entered := &apiv1.UpdateRangeResponse{}, r
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+		r = entered // as in CreateRange
 		old, err := getRange(ctx, tx, who.orgID, r.id, s.now())
 		if err != nil {
 			return err
@@ -481,7 +483,9 @@ func (s settingsService) CheckRange(ctx context.Context, req *connect.Request[ap
 		return nil, err
 	}
 	resp := &apiv1.CheckRangeResponse{}
+	entered := r
 	err = s.change(ctx, orgID, func(tx pgx.Tx) error {
+		r = entered // as in CreateRange
 		if r.id = req.Msg.GetRangeId(); r.id != "" {
 			if _, err := getRange(ctx, tx, orgID, r.id, s.now()); err != nil {
 				return err

@@ -51,7 +51,7 @@ func asked(err error) (with apiv1.ConfirmationNeeded_With, why string) {
 var asksForConfirmation = []string{
 	"NetworkSignInService/CreateSignInServer", "NetworkSignInService/DeleteSignInServer",
 	"DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
-	"EyeService/CreateEnrollmentToken", "WorkerService/CreateWorker", "WorkerService/CreateWorkerToken", "LookupKeyService/CreateLookupKey", "ScriptKeyService/CreateScriptKey", "ScriptKeyService/WakeScriptKey", "InfrastructureService/CreateInfrastructureDevice", "InfrastructureService/UpdateInfrastructureDevice", "InfrastructureService/PutSnmpLoginsTogether", "InfrastructureService/UpdateSnmpLogin",
+	"EyeService/CreateEnrollmentToken", "WorkerService/CreateWorker", "WorkerService/CreateWorkerToken", "LookupKeyService/CreateLookupKey", "ScriptKeyService/CreateScriptKey", "ScriptKeyService/WakeScriptKey", "InfrastructureService/CreateInfrastructureDevice", "InfrastructureService/UpdateInfrastructureDevice", "InfrastructureService/PutSnmpLoginsTogether", "InfrastructureService/UpdateSnmpLogin", "InfrastructureService/UpdateSingleSnmpLogin",
 	"SessionService/ConfirmLink", "UserService/CreateUser", "UserService/SetUserRole", "UserService/LetIn", "UserService/ResetPassword", "UserService/RemoveLink", "UserService/EnableUser", "UserService/RemoveUser",
 	"NotificationService/CreateChannel", "NotificationService/UpdateChannel",
 	"SignInSettingsService/CreateSignInDraft", "SignInSettingsService/UpdateSignInDraft", "SignInSettingsService/DeleteSignInDraft", "SignInSettingsService/TestSignInDraft", "SignInSettingsService/StartSignInTest", "SignInSettingsService/TurnOnDirectory", "SignInSettingsService/EditDirectory",
@@ -61,7 +61,7 @@ var asksForConfirmation = []string{
 	"SettingsService/CreateRange", "SettingsService/UpdateRange", "SettingsService/DeleteRange", "EyeService/RevokeEye",
 	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion", "SettingsService/ConfirmClock",
 	"InfrastructureService/BringInfrastructureDeviceBack", "InfrastructureService/ApproveInfrastructureMac", "InfrastructureService/CreateManagementNetwork", "InfrastructureService/UpdateManagementNetwork",
-	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C",
+	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C", "InfrastructureService/SaveSingleSnmp", "InfrastructureService/TestSingleSnmp",
 	"ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/UpdatePictureSettings",
 }
 
@@ -73,10 +73,10 @@ var asksForNothing = map[string][]string{
 		"SettingsService/UnmarkVisitorNetwork",
 		"SessionService/SignOutEverywhere", "UserService/DisableUser", "UserService/TurnAway", "LookupKeyService/RevokeLookupKey", "ScriptKeyService/RevokeScriptKey", "NetworkSignInService/RevokeSignInServer", "EyeService/RevokeEnrollmentToken", "WorkerService/RevokeWorker",
 		"SettingsService/DeleteSite", "SettingsService/RemoveMacConvention", "SettingsService/RemoveWifiName", "SettingsService/DeleteAddressSpace", "SettingsService/RemoveOwnedNetwork", "SettingsService/RemoveDhcpServer",
-		"InfrastructureService/DeleteInfrastructureDevice", "InfrastructureService/RemoveInfrastructureMac", "InfrastructureService/DeleteManagementNetwork", "InfrastructureService/TakeInfrastructureDeviceOutOfService", "InfrastructureService/DeleteSnmpLogin", "NotificationService/DeleteChannel", "SignInSettingsService/TurnOffDirectory", "SignInSettingsService/RemoveDirectory", "DirectoryComputersService/TurnOffDirectoryComputerSource", "AlertRuleService/DeleteAlertRule", "SavedSearchService/DeleteSavedSearch",
+		"InfrastructureService/DeleteInfrastructureDevice", "InfrastructureService/RemoveInfrastructureMac", "InfrastructureService/DeleteManagementNetwork", "InfrastructureService/TakeInfrastructureDeviceOutOfService", "InfrastructureService/DeleteSnmpLogin", "InfrastructureService/DeleteSingleSnmpLogin", "InfrastructureService/StopSingleSnmp", "NotificationService/DeleteChannel", "SignInSettingsService/TurnOffDirectory", "SignInSettingsService/RemoveDirectory", "DirectoryComputersService/TurnOffDirectoryComputerSource", "AlertRuleService/DeleteAlertRule", "SavedSearchService/DeleteSavedSearch",
 	},
 	"it takes the password itself":                                      {"SessionService/ChangePassword"},
-	"whoever makes it enters the credentials, and no call returns them": {"InfrastructureService/CreateSnmpLogin"},
+	"whoever makes it enters the credentials, and no call returns them": {"InfrastructureService/CreateSnmpLogin", "InfrastructureService/CreateSingleSnmpLogin"},
 	"credentials go where they always go": {
 		"InfrastructureService/TestInfrastructureDevice", "InfrastructureService/PollInfrastructureDevice", "DirectoryComputersService/ReadDirectoryComputersNow",
 	},
@@ -361,6 +361,13 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		asks[askingAnyway+", with "+kind.name] = change(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.CarefulNeighbors = carefulAnyway })
 		asks["giving the login of a switch to another eye, a login of "+kind.name] = change(func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
 	}
+	single := func(name string, a *apiv1.SnmpAccess) func(*browser) error {
+		return func(b *browser) error {
+			_, err := b.infrastructure().UpdateSingleSnmpLogin(ctx, connect.NewRequest(&apiv1.UpdateSingleSnmpLoginRequest{LoginId: s.ids["singleLogin"], Name: name, Access: a}))
+			return err
+		}
+	}
+	asks[changingLogin+", for every printer that takes it"] = single("Printers", v2c("known to a thief", nil))
 	// Somebody else can have the address by the time that a switch comes back. Without an eye, nothing is sent.
 	back := func(eye, address string) func(*browser) error {
 		id := call(t, admin.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy(eye, "Away "+address, address), Access: v3("reader")}).GetDevice().GetInfrastructureDeviceId()
@@ -422,6 +429,7 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 			_, err := b.infrastructure().UpdateSnmpLogin(ctx, connect.NewRequest(&apiv1.UpdateSnmpLoginRequest{LoginId: s.ids["login"], Name: "Older"}))
 			return err
 		},
+		"another name for a login of printers": single("Older printers", nil),
 		"a switch at another site": func(b *browser) error {
 			s.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'barn', 'Barn', 'lan') ON CONFLICT DO NOTHING`)
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.SiteId = "barn" })

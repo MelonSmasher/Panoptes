@@ -125,6 +125,7 @@ type plan struct {
 	collect collect.Config
 	tasks   []task
 	snmp    snmp.Config
+	single  snmp.SingleConfig
 	asks    []asked
 	tags    map[string]uint32
 	off     []collector // what the config turns off
@@ -134,6 +135,8 @@ type plan struct {
 	// That's worth knowing, but nothing is broken.
 	deaf     map[collector]string
 	problems []problem
+	// singleStopped maps approved single-device IDs left out of the plan to plain-words reasons without a trailing period.
+	singleStopped map[string]string
 	// waiting are the infrastructure devices whose credentials are on their way.
 	waiting []string
 	// unknown are those whose new login the eye doesn't know how to use, while they go on with the old one.
@@ -165,7 +168,7 @@ type planner struct {
 func makePlan(cfg *enrollv1.EyeConfig, around surroundings) (plan, error) {
 	p := &planner{around: around, interfaces: map[string]*enrollv1.Interface{}, ranges: cfg.GetRanges(), named: interfacesOf(cfg)}
 	p.failed, p.deaf = map[collector]string{}, map[collector]string{}
-	p.collect.Version, p.snmp.Version, p.tags = cfg.GetVersion(), cfg.GetVersion(), around.Tags
+	p.collect.Version, p.snmp.Version, p.single.Version, p.tags = cfg.GetVersion(), cfg.GetVersion(), cfg.GetVersion(), around.Tags
 	p.collect.RoutedRate = int(cfg.GetRoutedPacketsPerSecond())
 	for _, a := range around.Central {
 		p.collect.CentralServices = append(p.collect.CentralServices, netip.PrefixFrom(a, a.BitLen()))
@@ -212,6 +215,9 @@ func makePlan(cfg *enrollv1.EyeConfig, around surroundings) (plan, error) {
 		if around.RoutersEveryMinute {
 			p.scannedNear(d)
 		}
+	}
+	for _, d := range cfg.GetSingleDevices() {
+		p.addSingleDevice(d, cfg.GetExclusions())
 	}
 	for _, d := range cfg.GetEngineDiscoveries() {
 		p.addDiscovery(d, cfg.GetRanges(), cfg.GetExclusions())

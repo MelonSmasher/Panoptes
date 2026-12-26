@@ -94,7 +94,7 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
         )}
         <NotKnownYet deviceId={id} />
         {hidden.length + without.length > 0 && (
-          <List title="Suppressed" intro="No search finds the device by these, and they cause no alerts." vulnerabilities={hidden} {...props}>
+          <List title="Suppressed" vulnerabilities={hidden} {...props}>
             {without.map((s) => (
               <Entry key={s.id} name={s.vulnerability} actions={edits ? [useless(s)] : []} past>
                 <Suppressed suppression={s} />

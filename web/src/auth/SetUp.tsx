@@ -13,7 +13,7 @@ export function SetUp({ onSignIn }: { onSignIn: (session: Session) => void }) {
   return (
     <EntryForm
       title="Set up"
-      intro={<p>This installation is new. Set it up by creating its first user, who can then add the others.</p>}
+      intro={<p>Create the first user.</p>}
       action="Create the administrator"
       busyAction="Setting up…"
       submit={(field) =>

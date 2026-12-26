@@ -231,9 +231,9 @@ const states: Partial<Record<InfrastructureState, t.SwitchState>> = {
   [InfrastructureState.EXCLUDED]: "excluded",
 };
 
-const named = (from?: ApiNamed): t.Named => ({ id: from?.id ?? "", name: from?.name ?? "" });
+export const named = (from?: ApiNamed): t.Named => ({ id: from?.id ?? "", name: from?.name ?? "" });
 
-const shown = (from?: InfrastructureDevice_Access): t.ShownAccess => ({
+export const shown = (from?: InfrastructureDevice_Access): t.ShownAccess => ({
   version: from?.version ?? "",
   user: from?.username ?? "",
   auth: from?.authProtocol ?? "",
@@ -311,7 +311,7 @@ const writeSettings = ({ spaceId, eyeId, vrfs, ...rest }: t.SwitchSettings) => (
   vrfs: vrfs.map((vrf) => ({ name: vrf.name, addressSpaceId: vrf.spaceId, context: vrf.context })),
 });
 
-function writeAccess(access: t.SnmpAccess) {
+export function writeAccess(access: t.SnmpAccess) {
   if (access.version === "login") return { kind: { case: "loginId" as const, value: access.id } };
   if (access.version === "v2c") return { kind: { case: "community" as const, value: { community: access.community, byVrf: access.byVrf } } };
   const { user, auth, authPassphrase, priv, privPassphrase } = access;

@@ -425,7 +425,7 @@ test("the timeline says when somebody took a router's address, and when it can b
   expect(said).toEqual([
     "Uses the address of a router: 192.0.2.254. It belongs to a virtual gateway, VRRP group 10. If that's no mistake, somebody may be reading everybody's traffic",
     "Another device started using 192.0.2.254: printer. It belongs to a switch or router. If that's no mistake, somebody may be reading everybody's traffic",
-    "Another device started using 192.0.2.254: tv. They share 192.0.2.8 too. That's mostly one machine with two network cards, or somebody answering for both",
+    "Another device started using 192.0.2.254: tv. They share 192.0.2.8 too. That's mostly one machine with two network cards",
   ]);
 });
 

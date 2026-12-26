@@ -661,9 +661,9 @@ func TestIntegrationGearIsHandedOver(t *testing.T) {
 	users("it isn't tried again", "3 gear false", "4 reader false", "5 reader false")
 }
 
-// A switch has moved, and signs at its new address while it isn't clear yet whether it has left the old one. Then it gets
-// another MAC address and another engine, and nothing else says that it's gear. Its address stays marked, so it's looked at
-// again, and found.
+// A switch has moved, and signs at its new address while it isn't clear yet whether it has left the old one. Its address stays marked for it.
+// Then something has another MAC address and another engine there. That can be the switch or anybody else, so nobody asks it before
+// something says that it's gear.
 func TestIntegrationWhatIsOpenStaysMarked(t *testing.T) {
 	t.Parallel()
 	y := newYard(t)
@@ -683,6 +683,11 @@ func TestIntegrationWhatIsOpenStaysMarked(t *testing.T) {
 	y.answers("10.0.0.9", engineNo(12))
 	y.failed()
 	y.tend()
+	if d := y.tried()["10.0.0.9"]; string(d.GetEngineId()) != engineNo(1) {
+		t.Errorf("anybody can be there, and it's %v", d)
+	}
+	y.exec(`INSERT INTO device_types (org_id, device_id, type, network_type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', 'dev-12', 'WAP', 'WAP', 0.85, 'r', '{}', 1, $1)`, y.clock.now())
+	y.tend()
 	if d := y.tried()["10.0.0.9"]; d == nil || string(d.GetEngineId()) != engineNo(12) {
 		t.Fatalf("with another MAC address, it's %v", d)
 	}
@@ -695,9 +700,14 @@ func TestIntegrationWhatIsOpenStaysMarked(t *testing.T) {
 		after time.Duration
 		open  bool
 	}{{6 * 24 * time.Hour, true}, {8 * 24 * time.Hour, false}} {
-		n := &gearNetwork{trusted: y.clock.now().Add(test.after), tries: map[netip.Addr][]gearTry{{}: {{state: "unclear", signed: true, looksLike: &apiv1.Named{}, ended: ptr(y.clock.now())}}}}
-		if is := n.isOpen(netip.Addr{}); is != test.open {
+		n := &gearNetwork{trusted: y.clock.now().Add(test.after), tries: map[netip.Addr][]gearTry{{}: {{state: "unclear", signed: true, looksLike: &apiv1.Named{}, signedAt: y.clock.now(), ended: ptr(y.clock.now().Add(test.after))}}}}
+		if is := n.isOpen(netip.Addr{}, "", []engineAnswer{{}}); is != test.open {
 			t.Errorf("after %s, the address is marked: %t", test.after, is)
+		}
+		// If an eye sees that it's still the same one, that doesn't end.
+		n.tries[netip.Addr{}][0].mac = "00:00:5e:00:01:01"
+		if !n.isOpen(netip.Addr{}, "00:00:5e:00:01:01", nil) {
+			t.Errorf("after %s, it's still there, and it isn't marked", test.after)
 		}
 	}
 	unclear := gearTry{state: "unclear", signed: true, looksLike: &apiv1.Named{}, made: y.clock.now()}
@@ -705,7 +715,7 @@ func TestIntegrationWhatIsOpenStaysMarked(t *testing.T) {
 		"somebody else has turned the login down there since": {trusted: y.clock.now(), tries: map[netip.Addr][]gearTry{{}: {{state: "refused", made: y.clock.now().Add(time.Hour)}, unclear}}},
 		"a person has said to leave it alone":                 {trusted: y.clock.now(), tries: map[netip.Addr][]gearTry{{}: {unclear}}, choices: map[string]gearChoice{"x": {wanted: "leave", at: y.clock.now().Add(time.Hour)}}},
 	} {
-		if n.isOpen(netip.Addr{}) {
+		if n.isOpen(netip.Addr{}, "", []engineAnswer{{}}) {
 			t.Errorf("%s, and the address is still marked", what)
 		}
 	}
@@ -1055,6 +1065,10 @@ func TestIntegrationUnclearSettlesByItself(t *testing.T) {
 	y.exec(`UPDATE infrastructure_hardware SET serial_numbers = '{A}'`)
 	y.answered()
 	y.tend()
+	y.tries("the stack is back with the other one, and there are five minutes between two tries")
+	y.clock.advance(betweenTries)
+	y.answered()
+	y.tend()
 	y.tries("the stack is back with the other one", "10.0.0.9")
 	says()
 	y.tend()
@@ -1116,6 +1130,10 @@ func TestIntegrationThePrinterTurnsUpLater(t *testing.T) {
 	turnsDown()
 	y.shows("10.0.0.9")
 	y.answers("10.0.0.9", engineNo(1))
+	y.tend()
+	y.tries("it's a printer, and there are five minutes between two tries")
+	y.clock.advance(betweenTries)
+	turnsDown()
 	y.tend()
 	y.tries("it's a printer", "10.0.0.9")
 	y.says(1, "10.0.0.9", "10.0.0.9")

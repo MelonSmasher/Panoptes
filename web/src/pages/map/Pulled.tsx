@@ -9,7 +9,7 @@ import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
 import { pullQuery, useMapApi } from "./data/source";
 import type { Pick, Pulled, PulledGroup, SiteMap } from "./data/types";
-import { always, details, headline } from "./pulled";
+import { details, headline } from "./pulled";
 import "./pulled.css";
 
 /** Asks the question. While there's an answer it's gone: the bar above that, which stays in sight, has the only way back. */
@@ -126,7 +126,6 @@ export function PulledAnswer({ pick, what, close }: Props) {
                 ))}
               </ul>
             )}
-            <p className="quiet">{always}</p>
           </>
         ) : error ? (
           <ErrorNotice error={error} onRetry={() => void refetch()} />

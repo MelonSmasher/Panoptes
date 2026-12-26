@@ -134,7 +134,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 	case f.target.eye == "":
 		f.Why, f.Help = "no eye of the network has got an answer from it over SNMPv3 yet"+asBefore, "turn on SNMPv3 on the device, and wait for the eyes, which ask each address once a day"
 		return true
-	case last != nil && last.ended != nil && n.now.Before(last.ended.Add(betweenTries)):
+	case last != nil && last.ended != nil && !future(*last.ended, n.now) && n.now.Before(last.ended.Add(betweenTries)):
 		next := last.ended.Add(betweenTries)
 		f.Why, f.NextTryAt = "the network's login is tried on it again in a few minutes"+asBefore, timestamp(&next)
 	default:

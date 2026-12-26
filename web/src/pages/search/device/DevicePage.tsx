@@ -62,7 +62,7 @@ export default function DevicePage() {
           <p role="status">
             <Untrusted text={deleted.name || "The device"} /> is gone, with everything that was known about it.{!deleted.stays && !deleted.journalFailed && " An older backup can bring it back."}
           </p>
-          {deleted.journalFailed && <p role="alert">The deletion record couldn’t be saved, so an older backup can bring this device back. Check the deletion journal before restoring.</p>}
+          {deleted.journalFailed && <p role="alert">An older backup can bring this device back, because the record of its deletion couldn't be saved.</p>}
         </Notice>
       ) : error && ConnectError.from(error).code === Code.NotFound ? (
         <Notice heading="h1" title="There's no such device" actions={<Link to="/">Search your devices</Link>}>

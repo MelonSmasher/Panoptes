@@ -291,6 +291,49 @@ func (d *infrastructure) placeIn(ctx context.Context, tx pgx.Tx, orgID string, p
 	if excluded {
 		return refuse(connect.CodeInvalidArgument, "%s is excluded, so it can't be read", d.address)
 	}
+	// Mutual exclusion with single-device SNMP approvals under LockSettings: reject if the address,
+	// any open binding at the address (including aliases), or the linked infrastructure device (and
+	// its addresses/aliases) has an active single_approvals row.
+	var singleConflict bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM single_approvals sa
+			WHERE sa.org_id = $1 AND (
+				(sa.address_space_id = $2 AND sa.ip = $3::inet)
+				OR sa.device_id IN (
+					SELECT b.device_id FROM bindings b
+					WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = $3::inet AND b.closed_at IS NULL AND b.device_id IS NOT NULL
+					UNION SELECT a.new_device_id FROM bindings b
+						JOIN device_aliases a ON a.org_id = b.org_id AND a.old_device_id = b.device_id
+						WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = $3::inet AND b.closed_at IS NULL
+					UNION SELECT a.old_device_id FROM bindings b
+						JOIN device_aliases a ON a.org_id = b.org_id AND a.new_device_id = b.device_id
+						WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = $3::inet AND b.closed_at IS NULL
+				)
+				OR ($4 <> '' AND (
+					sa.device_id IN (
+						SELECT i.device_id FROM infrastructure_devices i
+						WHERE i.org_id = $1 AND i.infrastructure_device_id = $4 AND i.device_id IS NOT NULL
+						UNION SELECT a.new_device_id FROM infrastructure_devices i
+							JOIN device_aliases a ON a.org_id = i.org_id AND a.old_device_id = i.device_id
+							WHERE i.org_id = $1 AND i.infrastructure_device_id = $4
+						UNION SELECT a.old_device_id FROM infrastructure_devices i
+							JOIN device_aliases a ON a.org_id = i.org_id AND a.new_device_id = i.device_id
+							WHERE i.org_id = $1 AND i.infrastructure_device_id = $4
+					)
+					OR EXISTS (
+						SELECT 1 FROM infrastructure_addresses ia
+						WHERE ia.org_id = $1 AND ia.infrastructure_device_id = $4
+							AND ia.address_space_id = sa.address_space_id AND ia.ip = sa.ip
+					)
+				))
+			)
+		)`, orgID, d.space, d.address, d.id).Scan(&singleConflict); err != nil {
+		return fmt.Errorf("checking single-device SNMP approvals: %w", err)
+	}
+	if singleConflict {
+		return refuse(connect.CodeFailedPrecondition, "%s is already read as an individual device over SNMP; stop reading it there first", d.address)
+	}
 	return nil
 }
 
@@ -317,6 +360,22 @@ func (p *plan) unreadable(eyeID string, address netip.Addr, space, spaceName str
 		return fmt.Sprintf("%s is on the internet; if it belongs to you, add its network to the owned networks first", address)
 	case ok && space != eye.Routed:
 		return fmt.Sprintf("%s can't reach %s in %s; it only gets there through its routes, which are in another address space", eye.Name, address, spaceName)
+	}
+	return ""
+}
+
+// unreadableSingle is unreadable for an explicitly approved single device: in addition to the
+// general address-space and ownership rules, single-device approval requires a configured range on
+// the eye covering the address in that address space.
+func (p *plan) unreadableSingle(eyeID string, address netip.Addr, space, spaceName string) string {
+	if why := p.unreadable(eyeID, address, space, spaceName); why != "" {
+		return why
+	}
+	covered := slices.ContainsFunc(p.ranges, func(r planRange) bool {
+		return r.eye == eyeID && r.space == space && r.cidr.Contains(address)
+	})
+	if !covered {
+		return fmt.Sprintf("%s has no range covering %s in %s", p.eyes[eyeID].Name, address, spaceName)
 	}
 	return ""
 }
@@ -363,6 +422,21 @@ func stillRead(ctx context.Context, tx pgx.Tx, orgID string) error {
 	if _, err := pgx.ForEachRow(rows, []any{&name, &address, &space, &spaceName, &eye}, func() error {
 		if why := p.unreadable(eye, address.Unmap(), space, spaceName); why != "" {
 			return refuse(connect.CodeFailedPrecondition, "%s reads %s over SNMP, and couldn't after this: %s. Choose another eye for %s first, or none", p.eyes[eye].Name, name, why, name)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT sa.device_id, sa.ip, sa.address_space_id, a.name, sa.eye_id
+		FROM single_approvals sa JOIN address_spaces a USING (org_id, address_space_id)
+		WHERE sa.org_id = $1 ORDER BY sa.device_id COLLATE "C"`, orgID)
+	if err != nil {
+		return fmt.Errorf("reading which single devices are polled: %w", err)
+	}
+	if _, err := pgx.ForEachRow(rows, []any{&name, &address, &space, &spaceName, &eye}, func() error {
+		if why := p.unreadableSingle(eye, address.Unmap(), space, spaceName); why != "" {
+			return refuse(connect.CodeFailedPrecondition, "%s reads a device at %s over SNMP, and couldn't after this: %s. Stop reading it over SNMP first", p.eyes[eye].Name, address.Unmap(), why)
 		}
 		return nil
 	}); err != nil {

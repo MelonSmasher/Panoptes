@@ -62,7 +62,7 @@ func TestIntegrationWhatWasTriedOutlastsAClockThatJumps(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if is := n.isOpen(netip.MustParseAddr("10.0.0.9")); is != open {
+			if is := n.isOpen(netip.MustParseAddr("10.0.0.9"), "", []engineAnswer{{engine: []byte(engineNo(1))}}); is != open {
 				t.Errorf("%s, the address where nobody could tell is marked: %t", what, is)
 			}
 			if err := tender.forget(t.Context()); err != nil {

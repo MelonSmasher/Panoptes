@@ -198,6 +198,8 @@ message Device {
     // Set only on fixed disks, invalidated on row replacement or restart.
     string disk_token = 11;
     bool hidden = 12;
+    // What it counts as in a search, such as toner or ink. Empty if nobody can search for it.
+    string measure = 13;
   }
   repeated Reading readings = 41;
   string device_id = 1;

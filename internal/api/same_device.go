@@ -97,12 +97,22 @@ func (s *Server) preview(ctx context.Context, fn func(ctx context.Context, tx *i
 func (s *Server) decide(ctx context.Context, fn func(ctx context.Context, tx *inventory.Tx) error) error {
 	// Whoever signed in on one of them has signed in on another one now.
 	defer s.whoseSoon()
-	return s.inventory.Update(ctx, identity.OrgID(caller(ctx).orgID), func(ctx context.Context, tx *inventory.Tx) error {
+	orgID := caller(ctx).orgID
+	return s.inventory.Update(ctx, identity.OrgID(orgID), func(ctx context.Context, tx *inventory.Tx) error {
+		// The caller first and then the settings, as everybody does.
 		return writeIn(ctx, tx, lockCaller(ctx), func(pgx.Tx) error {
-			if err := server.LockSettings(ctx, tx, caller(ctx).orgID); err != nil {
+			if err := server.LockSettings(ctx, tx, orgID); err != nil {
 				return err
 			}
-			return fn(ctx, tx)
+			if err := fn(ctx, tx); err != nil {
+				return err
+			}
+			// If a device was read over SNMP, that's over, and its eye is marked. Its config is for the Finisher, as when a device
+			// is deleted: writing it takes everything that the eye reads, and devices are locked here already.
+			if _, err := tx.Exec(ctx, `SELECT pg_notify('eye_config_incomplete', '') WHERE EXISTS (SELECT FROM eyes WHERE org_id = $1 AND config_incomplete_since IS NOT NULL)`, orgID); err != nil {
+				return fmt.Errorf("having the configs of eyes finished: %w", err)
+			}
+			return nil
 		})
 	})
 }

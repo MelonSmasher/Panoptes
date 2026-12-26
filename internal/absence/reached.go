@@ -11,7 +11,7 @@ import (
 
 // Some routers say of each entry in their cache how sure they are of it. "Reachable" takes an answer from the host just
 // before. Everything else says nothing: a printer that nobody prints on is "stale" for hours, and so is a laptop that has
-// left. So a host that only routers know is there for as long as one of them reaches it now and then.
+// left. A host stays while a router reaches it now and then or an eye reads it directly over SNMP.
 //
 // This is only about those: nobody else has noticed the host for longer than that, and no switch has it on a port. Where an
 // eye would find it, remembered.go decides, and that's sooner.
@@ -27,9 +27,9 @@ const StillThere = 24 * time.Hour
 // round is one transaction. The next round goes on.
 const atOnce = 500
 
-// Reach is what's known of a binding's host from the routers that list it.
+// Reach is what's known of a host listed by routers, including direct SNMP readings at this address.
 type Reach struct {
-	// Last is when one of them had just reached the host, or zero.
+	// Last is the latest time a router reached the host or an eye read it over SNMP. Zero if neither.
 	Last time.Time
 	// Forgotten is until when a router kept it that doesn't list it any more, or isn't read any more, and that couldn't say by then
 	// that it didn't reach the host. Zero if there's none. The host may have been there until then, but nobody knows.

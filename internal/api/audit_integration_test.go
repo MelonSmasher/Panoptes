@@ -99,6 +99,12 @@ var rowsOfChanges = map[string]string{
 	"InfrastructureService/UpdateSnmpLogin":                 `snmp_login.changed snmp_login {login} "Old" {"name": ["Old", "Spare"]}`,
 	"InfrastructureService/PutSnmpLoginsTogether":           `snmp_login.put_together snmp_login * "Everywhere" {"switches": {"added": 1, "removed": 0}}`,
 	"InfrastructureService/DeleteSnmpLogin":                 `snmp_login.deleted snmp_login {login} "Spare" {"name": "Spare", "snmp": "v3"}`,
+	"InfrastructureService/CreateSingleSnmpLogin":           `single_snmp_login.created single_snmp_login * "Printers" {"name": "Printers", "snmp": "v2c"}`,
+	"InfrastructureService/UpdateSingleSnmpLogin":           `single_snmp_login.changed single_snmp_login {singleLogin} "UPS" {"name": ["UPS", "Printers-2"]}`,
+	"InfrastructureService/DeleteSingleSnmpLogin":           `single_snmp_login.deleted single_snmp_login {singleLogin} "Printers-2" {"name": "Printers-2", "snmp": "v3"}`,
+	"InfrastructureService/TestSingleSnmp":                  `single_snmp.tested single_snmp dev "10.0.0.9" {"eye": "east", "port": "161", "login": "{singleLogin}", "address": "10.0.0.9"}`,
+	"InfrastructureService/SaveSingleSnmp":                  `single_snmp.saved single_snmp dev "10.0.0.9" {"eye": "east", "port": "161", "login": "{singleLogin}", "address": "10.0.0.9"}`,
+	"InfrastructureService/StopSingleSnmp":                  `single_snmp.stopped single_snmp dev "" {}`,
 	"SameDeviceService/KeepApart":                           `device.kept_apart device {wired} "den-laptop" {"other": "Den-Laptop.local", "addresses": "00:00:5e:00:53:a2"}`,
 	"SameDeviceService/MergeDevices":                        `device.merged device {wired} "den-laptop" {"other": "Den-Laptop.local", "addresses": "00:00:5e:00:53:a2"}`,
 	"SameDeviceService/UndoDecision":                        `device.decision_undone device * "10.0.0.23" {"was": "merge", "other": "10.0.0.24", "addresses": "00:00:5e:00:53:a4"}`,
@@ -188,12 +194,16 @@ func TestIntegrationEveryChangeIsLogged(t *testing.T) {
 			if again == 1 && !slices.ContainsFunc(repeat, func(verb string) bool { return strings.HasPrefix(method, verb) }) {
 				break
 			}
-			if status, code := s.try(s.admin, name); status != http.StatusOK && (!slices.Contains(needAnEye, name) || code != "unavailable") {
+			status, code := s.try(s.admin, name)
+			if status != http.StatusOK && (!slices.Contains(needAnEye, name) || code != "unavailable") {
 				t.Errorf("%s: %d %s", name, status, code)
 			}
 			var want []string
 			if again == 0 {
 				want = strings.Split(rowsOfChanges[name], "\n") // the clock is everybody's, so the other organization has a row, too
+			}
+			if name == "InfrastructureService/TestSingleSnmp" && code == "unavailable" {
+				want = nil // there's no bus here, so no test has run. TestIntegrationSingleSnmpOneShotTestAndV2CWarnings has one
 			}
 			got := s.entries()
 			for i := range got {
@@ -225,7 +235,7 @@ var inTheLog = []string{
 	"AddWifiNameRequest.name", "RemoveWifiNameRequest.name", "CreateWorkerRequest.name", "UpdateWorkerRequest.name", "UpdateEyeRequest.name", "UpdateDeviceRequest.name", "UpdateDeviceRequest.type", "UpdateDeviceRequest.maker", "UpdateDeviceRequest.model", "UpdateDeviceRequest.system", "UpdateDeviceRequest.Tags.tags", "TagRuleSettings.tag", "UpdateDevicesRequest.add_tag", "UpdateDevicesRequest.remove_tag", "SavedSearchSettings.name",
 	"SignInDraftSettings.name", "LdapSettings.domain", "LdapSettings.ca", // that can only be a certificate, which is public
 	"DirectoryComputerSourceSettings.name", "DirectoryComputerSourceSettings.ca",
-	"EmailSettings.host", "InfrastructureSettings.name", "InfrastructureSettings.address", "CreateSnmpLoginRequest.name", "UpdateSnmpLoginRequest.name", "PutSnmpLoginsTogetherRequest.name", "RangeSettings.cidr", "RangeSettings.Attached.interface", "RangeSettings.Routed.anchor",
+	"EmailSettings.host", "InfrastructureSettings.name", "InfrastructureSettings.address", "CreateSnmpLoginRequest.name", "UpdateSnmpLoginRequest.name", "PutSnmpLoginsTogetherRequest.name", "CreateSingleSnmpLoginRequest.name", "UpdateSingleSnmpLoginRequest.name", "SingleSnmpTarget.address", "RangeSettings.cidr", "RangeSettings.Attached.interface", "RangeSettings.Routed.anchor",
 	// These can only be one of a few.
 	"UpdateDeviceRequest.reverse_proxy",                               // with what it answers for others, or that it doesn't; anything else is refused
 	"UpdateDeviceRequest.virtual",                                     // what it runs on, or that it is none; anything else is refused
@@ -276,6 +286,8 @@ var withMarkers = []struct{ name, body string }{
 		"vrfs": [{"name": "m4rk3r", "addressSpaceId": "lan"}]}, "access": {"community": {"community": "m4rk3r", "byVrf": {"m4rk3r": "m4rk3r too"}}}}`},
 	{"InfrastructureService/CreateSnmpLogin", `{"name": "Annex", "access": {"user": {"name": "m4rk3r", "authPassphrase": "m4rk3r m4rk3r", "privPassphrase": "m4rk3r m4rk3r"}}}`},
 	{"InfrastructureService/UpdateSnmpLogin", `{"loginId": "{login}", "name": "Old", "access": {"community": {"community": "m4rk3r"}}}`},
+	{"InfrastructureService/CreateSingleSnmpLogin", `{"name": "SingleAnnex", "access": {"user": {"name": "m4rk3r", "authPassphrase": "m4rk3r m4rk3r", "privPassphrase": "m4rk3r m4rk3r"}}}`},
+	{"InfrastructureService/UpdateSingleSnmpLogin", `{"loginId": "{singleLogin}", "name": "UPS", "access": {"community": {"community": "m4rk3r"}}}`},
 	{"SavedSearchService/UpdateSavedSearch", `{"savedSearchId": "{search}", "settings": {"name": "SSH", "query": "vendor:m4rk3r", "description": "m4rk3r", "shared": true}}`},
 	{"VulnerabilityService/SuppressVulnerability", `{"deviceId": "dev", "cveId": "CVE-2024-0002", "reason": "SUPPRESSION_REASON_ACCEPTED", "note": "m4rk3r"}`},
 	{"DeviceService/UpdateDevice", `{"deviceId": "dev", "name": "Till", "notes": "m4rk3r", "tags": {"tags": ["shop"]}}`},

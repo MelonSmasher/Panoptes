@@ -93,6 +93,7 @@ type Example struct {
 		Model    string `yaml:"model"`
 		Software string `yaml:"software"`
 	} `yaml:"units"`
+	AnswersAs string `yaml:"answers_as"`
 	// Acts can have what rules know as does, and proxy_arp, which nobody passes on yet: others can
 	// make it look as if a device did that.
 	Acts list `yaml:"acts"`
@@ -101,7 +102,7 @@ type Example struct {
 // Evidence returns what the device shows.
 func (x *Example) Evidence() Evidence {
 	e := Evidence{
-		Randomized: x.Randomized, Given: x.Given,
+		Randomized: x.Randomized, Given: x.Given, AnswersAs: x.AnswersAs,
 		SNMP: SNMP{Name: x.SNMP.Name, Description: x.SNMP.Description, ObjectID: x.SNMP.OID}, Interfaces: x.SNMP.Interfaces,
 		Forwards: x.Acts.has("forwards"), Routes: x.Acts.has("routes"), Radios: x.Acts.has("radios"), Ports: x.Acts.has("ports"), Gateway: x.Acts.has("gateway"),
 	}

@@ -1,5 +1,5 @@
 import { called, capital, list } from "../../../parts/words";
-import type { Device, SharedAddress } from "../data/types";
+import type { Device, DeviceReading, SharedAddress } from "../data/types";
 import type { DeviceVulnerabilities } from "../data/vulnerabilities";
 import { likelyAffected } from "../parts/affected";
 import { few, twoCards } from "../parts/contest";
@@ -38,11 +38,15 @@ export function wrongWith(device: Device, vulnerabilities?: DeviceVulnerabilitie
   return [...onBattery(device), ...exploited, ...open, ...contested(device)];
 }
 
+/** How long the battery lasts, said in the same reading. */
+export const timeLeft = (readings: readonly DeviceReading[], power?: DeviceReading) =>
+  power && readings.find((r) => r.object === "upsEstimatedMinutesRemaining" && r.sequence === power.sequence && !r.stale && r.value !== "Not reported" && r.value !== "Couldn’t read");
+
 /** Somebody has minutes for that, and not days. */
 function onBattery({ id, readings = [] }: Device): Wrong[] {
   const power = readings.find((r) => r.onBattery && !r.stale);
   if (!power) return [];
-  const left = readings.find((r) => r.object === "upsEstimatedMinutesRemaining" && r.sequence === power.sequence && !r.stale && r.value.startsWith("About "));
+  const left = timeLeft(readings, power);
   return [{ what: "It runs on battery", then: `${left ? `${left.value} left. ` : ""}Look at the power that it's plugged into.`, tab: "", to: `/device/${encodeURIComponent(id)}` }];
 }
 

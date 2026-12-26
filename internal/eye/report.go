@@ -235,6 +235,7 @@ func small(h *eyev1.Heartbeat) *eyev1.Heartbeat {
 	}
 	h = proto.CloneOf(h)
 	h.ConfigProblems = h.ConfigProblems[:min(len(h.ConfigProblems), 100)]
+	h.SingleDeviceProblems = h.SingleDeviceProblems[:min(len(h.SingleDeviceProblems), 100)]
 	for _, c := range h.Collectors {
 		if c.State == stateOK {
 			c.LastStartedAt, c.LastFinishedAt, c.Interval = nil, nil, nil
@@ -263,6 +264,9 @@ func gist(h *eyev1.Heartbeat) string {
 	fmt.Fprintln(&b, h.GetActivity(), h.GetAppliedConfig().GetVersion(), h.GetGuard().GetState(), h.GetOutbox().GetProblem() != "")
 	for _, p := range h.GetConfigProblems() {
 		fmt.Fprintln(&b, p.GetRangeId(), p.GetInterface(), p.GetInfrastructureDeviceId(), p.GetMessage())
+	}
+	for _, p := range h.GetSingleDeviceProblems() {
+		fmt.Fprintln(&b, p.GetDeviceId(), p.GetMessage())
 	}
 	for _, c := range h.GetCollectors() {
 		fmt.Fprintln(&b, c.GetMethod(), c.GetProtocol(), c.GetTarget(), c.GetState(), c.GetEgressInterface())

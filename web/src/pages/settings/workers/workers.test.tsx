@@ -226,7 +226,7 @@ describe("the sites", () => {
     expect((await place("Annex")).textContent).toContain("Nobody scans its devices in lab, because no worker for that address space is for this site");
     // To choose the site for a worker would take that away from the others, and wouldn't help here.
     expect((await place("Island")).textContent).toContain("Nobody scans this site, because no worker is for the address space Far. Choose it for one under “Edit”");
-    expect((await place("Wharf")).textContent).toContain("worker-a was last heard 2 hours ago. Workers without sites take over as soon as one has been there for an hour");
+    expect((await place("Wharf")).textContent).toContain("worker-a was last heard 2 hours ago");
     expect((await place("Pier")).textContent).toContain("worker-a was last heard 20 minutes ago, and there's no worker without sites to take over");
     expect((await place("At no site")).textContent).toMatch(/Nobody scans (them|the others): their networks are in no range/);
   });

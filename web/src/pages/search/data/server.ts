@@ -2,7 +2,7 @@ import { pageChange } from "../parts/PageChange";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { durationMs, timestampDate } from "@bufbuild/protobuf/wkt";
 import { createClient, type Transport } from "@connectrpc/connect";
-import { DayState as ApiDayState, Device_SearchGap_Lacks, DeviceService, type Device as ApiDevice, type Device_Fact, type Device_Facts, type Device_Reason, type Report as ApiReport, type TimelineEntry as ApiEntry, type TimelineEntry_AddressContested as ApiContested, type VirtualGateway as ApiGateway } from "../../../gen/panoptes/api/v1/device_pb";
+import { DayState as ApiDayState, Device_SearchGap_Lacks, DeviceService, type Device as ApiDevice, type Device_Fact, type Device_Facts, type Device_Reading, type Device_Reason, type Report as ApiReport, type TimelineEntry as ApiEntry, type TimelineEntry_AddressContested as ApiContested, type VirtualGateway as ApiGateway } from "../../../gen/panoptes/api/v1/device_pb";
 import { OccupancyService } from "../../../gen/panoptes/api/v1/occupancy_pb";
 import { SavedSearchService, type SavedSearch as ApiSaved } from "../../../gen/panoptes/api/v1/saved_search_pb";
 import { CameraPictureOutcome, VncOutcome, ScanOutcome, ScanRefusal, ScanService, ScanState as ApiScanState, Withheld_Reason, type DeviceScan } from "../../../gen/panoptes/api/v1/scan_pb";
@@ -519,16 +519,19 @@ function facts({ maker, model, firmware, serialNumber: serial, assetId: asset, s
   return { maker: maker && fact(maker), model: model && fact(model), firmware: firmware && fact(firmware), serial: serial && fact(serial), asset: asset && fact(asset), system: runs && system(runs), virtual: virtual && { ...fact(virtual), key: virtual.key, onProbably: virtual.valueProbably }, reverseProxy: reverseProxy && { ...fact(reverseProxy), key: reverseProxy.key }, logo: logo(name) };
 }
 
+/** What was read from a single device over SNMP. */
+export const reading = (r: Device_Reading): t.DeviceReading => ({
+  kind: r.kind, object: r.mibObject, sequence: r.sequence, onBattery: r.onBattery, percent: r.percent,
+  label: r.label, value: r.value, at: date(r.observedAt), stale: r.stale, other: r.otherDisk, diskToken: r.diskToken || undefined, hidden: r.hidden, measure: r.measure,
+});
+
 function device(from?: ApiDevice): t.Device {
   if (!from) throw new Error("the server's answer has no device in it");
   const { name = "", tags = [], notes = "", known = false, type = "", maker = "", model = "", system: runs = "", virtual = "", reverseProxy = "" } = from.edits ?? {};
   const { type: counts = "", workedOut = "", confidence = 0, reasons = [] } = from.kind ?? {};
   return {
     id: from.deviceId,
-    readings: from.readings?.map((r) => ({
-      kind: r.kind, object: r.mibObject, sequence: r.sequence, onBattery: r.onBattery, percent: r.percent,
-      label: r.label, value: r.value, at: date(r.observedAt), stale: r.stale, other: r.otherDisk, diskToken: r.diskToken || undefined, hidden: r.hidden,
-    })),
+    readings: from.readings.map(reading),
     name: from.name || undefined,
     status: statuses[from.status] ?? "active",
     site: maybeNamed(from.site),

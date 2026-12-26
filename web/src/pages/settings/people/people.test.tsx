@@ -279,7 +279,7 @@ describe("a role that comes from a group", () => {
     renderSettings("/settings/people", { api: { users: async () => users, roleByGroup: async () => ({ group: "", atSignIn: true }), leaveRoleToGroups } });
     await user.click(await screen.findByRole("button", { name: "Change role ash" }));
     await user.selectOptions(screen.getByLabelText("Role"), "By group");
-    expect((await screen.findByText(/^They keep this role/)).textContent).toMatch(/until their next sign-in, within 12 hours.*don.t get in.*keys and tokens pause/);
+    expect((await screen.findByText(/^They keep this role/)).textContent).toMatch(/until their next sign-in\.$/);
     // That's no answer that they're in none.
     expect(screen.queryByText(/in none of the groups that give a role/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Change the role" }));

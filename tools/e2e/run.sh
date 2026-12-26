@@ -247,18 +247,18 @@ while read -r filter; do
 $bad"
 done < <(jq -r '.services[] | .security_opt // [] | .[] | select(startswith("seccomp=")) | ltrimstr("seccomp=") | ltrimstr("./")' "$work/config.json" | sort -u)
 
-# subnets: 8 networks of 32 addresses each, that no other run of this has right now. Docker's
+# subnets: 16 networks of 32 addresses each, that no other run of this has right now. Docker's
 # own pools run out on a busy host. 198.18.0.0/15 is for benchmarks, so nothing real is there.
 subnets() {
-	local n used try block
+	local n used try block next
 	used=$(docker network ls -q --filter name=panoptes-e2e- | xargs -r docker network inspect --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' 2>/dev/null || true)
 	used+=$(ip -4 route show 2>/dev/null || true)
 	for ((try = 0; try < 512; try++)); do
-		n=$((($$ + try) % 511 + 1)) # not 198.18.0, which is for installations
-		block=198.$((18 + n / 256)).$((n % 256))
-		[[ $used == *"$block."* ]] || break
+		n=$((($$ + try) % 255 * 2 + 2)) # not 198.18.0, which is for installations
+		block=198.$((18 + n / 256)).$((n % 256)) next=198.$((18 + n / 256)).$((n % 256 + 1))
+		[[ $used == *"$block."* || $used == *"$next."* ]] || break
 	done
-	for n in 0 32 64 96 128 160 192 224; do echo "$block.$n/27"; done
+	for n in 0 32 64 96 128 160 192 224; do printf '%s/27\n' "$block.$n" "$next.$n"; done
 }
 
 # Every network gets its addresses from here, and every service its limits. One that sets how much

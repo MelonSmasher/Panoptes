@@ -421,7 +421,7 @@ What has been found since then is lost:
   $here/restore.sh ${made:-<file>} --replace"
 	rm -f -- "$dir/.previous"
 	let_go
-	say "back at $from. The database keeps its newer schema, which the version before can work with."
+	say "back at $from. The database keeps its newer schema, which the version before can work with. If there are tables that it doesn't know, no device can be deleted until the next upgrade, neither by hand nor by its age: it can't tell what belongs to one."
 	git -C "$top" cat-file -e "$from:cmd/panoptes/clock.go" 2>/dev/null ||
 		say "That version doesn't look at the clock, so no old history is deleted while it runs, and the disk fills up. Don't stay on it for months."
 	exit 0

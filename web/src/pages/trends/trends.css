@@ -125,6 +125,12 @@
   color: var(--quiet);
 }
 
+/* Most of the time, there's nothing to say. */
+.trends__notes:empty,
+.trends__fold:has(.trends__notes:empty) {
+  display: none;
+}
+
 .trends__fold .trends__notes {
   padding-bottom: var(--space-3);
 }

@@ -451,6 +451,8 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"active_service_history":   with(map[string]any{"address_space_id": "lan", "ip": ip, "transport": "tcp", "port": 443, "end_reason": "closed"}),
 		"tried_ports":              place,
 		"doubted_closings":         place,
+		"single_endings":           with(map[string]any{"kind": 1, "ip": ip, "why": "address_taken"}),
+		"single_kinds":             with(map[string]any{"kind": 1}),
 		"web_pages":                place,
 		"enrichment_schedule":      with(map[string]any{"address_space_id": "lan"}),
 		"enrichment_jobs":          with(map[string]any{"job_id": job}),

@@ -212,12 +212,19 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 	if err != nil {
 		return nil, err
 	}
+	d.Readings = readingsOut(readings)
+	return d, s.macs(ctx, orgID, d, doc.Randomized, bySource, eyes)
+}
+
+func readingsOut(readings []single.Reading) []*apiv1.Device_Reading {
+	out := make([]*apiv1.Device_Reading, 0, len(readings))
 	for _, r := range readings {
-		d.Readings = append(d.Readings, &apiv1.Device_Reading{Label: r.Label, Value: r.Value, ObservedAt: timestamp(&r.At), Stale: r.Stale, OtherDisk: r.Other,
-			Kind: r.Kind, MibObject: r.Object, Sequence: r.Sequence, Percent: r.Percent, OnBattery: r.OnBattery, DiskToken: r.Token, Hidden: r.Hidden,
+		out = append(out, &apiv1.Device_Reading{
+			Label: r.Label, Value: r.Value, ObservedAt: timestamp(&r.At), Stale: r.Stale, OtherDisk: r.Other,
+			Kind: r.Kind, MibObject: r.Object, Sequence: r.Sequence, Percent: r.Percent, OnBattery: r.OnBattery, DiskToken: r.Token, Hidden: r.Hidden, Measure: r.Field,
 		})
 	}
-	return d, s.macs(ctx, orgID, d, doc.Randomized, bySource, eyes)
+	return out
 }
 
 var gapLacks = map[string]apiv1.Device_SearchGap_Lacks{

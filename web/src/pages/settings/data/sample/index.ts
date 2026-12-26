@@ -24,6 +24,7 @@ import { sampleChanges } from "./changes";
 import { sampleDhcp } from "./dhcp";
 import { sampleEveryPort } from "./everyPort";
 import { sampleSignIn } from "./signIn";
+import { sampleSingle } from "./single";
 import { sampleSwitches } from "./switches";
 import { sampleTagRules } from "./tagRules";
 import { sampleWorkers } from "./workers";
@@ -263,6 +264,7 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
     ...sampleTagRules({ now, empty }),
     ...sampleDhcp(now, () => eyes, () => network.ranges),
     ...switches,
+    ...sampleSingle({ now, empty, network, eyes }),
     ...sampleWorkers({ now, empty, enrollAfter, network }),
     users: async () => structuredClone(users),
     async createUser({ username, role }) {
