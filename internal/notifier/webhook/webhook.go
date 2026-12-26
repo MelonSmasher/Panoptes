@@ -229,6 +229,10 @@ type Event struct {
 	// ones, with id, severity, cvss, epss, kev and services. Those have address_space, ip, port,
 	// transport, product and version.
 	//
+	// If alert rules don't work, or do again, that has state: rule_failing or rule_works_again; and rules, a list of id, name and
+	// since, for rule_failing also with problem, and last_worked if they ever did. The trigger is the first one's, or
+	// eye_offline if nobody gets their alerts.
+	//
 	// And those of alert rules have rule, total, and matches. That's a list of the first few, with
 	// device_id, name, and for a service, port, transport, protocol, and ip if it's known.
 	Details map[string]any `json:"details,omitempty"`

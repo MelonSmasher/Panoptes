@@ -158,7 +158,8 @@ test("afterwards, each state says what's the matter and what helps", async () =>
   expect(unreachable.textContent).toMatch(/eye-office tried 192\.0\.2\.16 just now, and tries again in \d+ minutes/);
   const unclear = screen.getByRole("region", { name: "1 may be known already" });
   expect(within(unclear).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office");
-  expect(screen.getByRole("region", { name: "3 can't be read now" }).textContent).toContain("Only the switch that it's plugged into knows it");
+  expect(screen.getByRole("region", { name: "2 can't be read now" }).textContent).not.toContain("ap-stairs");
+  expect(screen.getByRole("region", { name: "1 known, and not read" }).textContent).toMatch(/ap-stairs/);
   expect(screen.getByRole("region", { name: "4 are read" })).toBeTruthy();
   const left = screen.getByRole("region", { name: "2 left out" });
   expect(left.textContent).toContain("Somebody has left it out.");
@@ -184,6 +185,41 @@ async function later(change: (list: GearList) => GearList) {
   const list = change(await all.api.gear(all.network.id));
   return { ...all, list, api: { ...all.api, gear: vi.fn(async () => list) } };
 }
+
+/** So many access points that a controller manages. */
+const managed = (l: GearList, n: number) => Array.from({ length: n }, (_, i) => ({ ...l.all.find((g) => g.state === "known")!, name: `ap-${i}`, addresses: [`198.51.100.${i}`] }));
+
+test("access points that a controller manages haven't failed: the reason is said once, and they're folded away", async () => {
+  const user = userEvent.setup();
+  const { api, at } = await later((l) => ({ ...l, goesOn: { ...l.goesOn, since: new Date() }, all: [...l.all.filter((g) => g.state === "read"), ...managed(l, 30)] }));
+  renderSettings(at, { api });
+  const known = await screen.findByRole("region", { name: "30 known, and not read" });
+  expect(known.querySelector(".entry__alarm")).toBeNull();
+  expect(known.textContent!.match(/with a controller/g)).toHaveLength(1);
+  expect(known.textContent).not.toMatch(/doesn't answer|turn on SNMPv3/i);
+  const all = within(known).getByText("Show all 30").closest("details")!;
+  expect(all.open).toBe(false);
+  await user.click(within(known).getByText("Show all 30"));
+  expect(all.open).toBe(true);
+  expect(within(all).getAllByRole("listitem")).toHaveLength(30);
+  expect(screen.queryByRole("region", { name: /can't be read now|answer/ })).toBeNull();
+  const { violations } = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+});
+
+test("whoever presses sees them too, because they're read as soon as they answer", async () => {
+  const { api, at } = await later((l) => ({ ...l, all: managed(l, 2) }));
+  renderSettings(at, { api });
+  const notNow = await screen.findByRole("region", { name: "Can't be read now" });
+  expect(notNow.textContent).toMatch(/Can't be read now, 2ap-0.*as is usual for an access point with a controller\..*ap-1/);
+  expect(within(notNow).queryByRole("checkbox")).toBeNull();
+  screen.getByRole("heading", { name: "2 haven't answered over SNMPv3" });
+  cleanup();
+  // A community string is offered for the switch then, and not for them.
+  const more = await later((l) => ({ ...l, all: [...managed(l, 2), ...l.all.filter((g) => g.name === "sw-dock")] }));
+  renderSettings(more.at, { api: more.api });
+  await screen.findByRole("heading", { name: "One hasn't answered over SNMPv3" });
+});
 
 test("a later choice only sends what it's about", async () => {
   const user = userEvent.setup();

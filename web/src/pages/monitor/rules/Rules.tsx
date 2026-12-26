@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { counted, every, list } from "../../../parts/words";
@@ -50,6 +50,7 @@ export function Rules() {
 
 function RuleEntry({ rule }: { rule: Rule }) {
   const { settings, search, checked, matches, lastMatched, problem } = rule;
+  const here = useLocation().hash === `#${rule.id}`; // a message about it leads to it
   const { data: searches } = useQuery(savedQuery(useSearchApi()));
   const { data: notifications } = useQuery(notificationsQuery(useMonitorApi()));
   const query = searches?.find((s) => s.id === search.id)?.normalized;
@@ -59,6 +60,7 @@ function RuleEntry({ rule }: { rule: Rule }) {
     <Entry
       name={settings.name}
       past={!settings.enabled}
+      here={here}
       actions={[
         { name: "Edit", panel: (close) => <EditRule rule={rule} close={close} /> },
         { name: "Delete", panel: (close) => <DeleteRule rule={rule} close={close} /> },

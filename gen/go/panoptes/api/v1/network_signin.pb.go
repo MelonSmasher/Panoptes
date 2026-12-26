@@ -374,7 +374,9 @@ type SignInServer struct {
 	LimitedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=limited_at,json=limitedAt,proto3" json:"limited_at,omitempty"`
 	ClockAheadAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=clock_ahead_at,json=clockAheadAt,proto3" json:"clock_ahead_at,omitempty"`
 	// On how many devices somebody or something has signed in through it. If it's deleted, whose those are is worked out anew.
-	Devices       uint32 `protobuf:"varint,14,opt,name=devices,proto3" json:"devices,omitempty"`
+	Devices uint32 `protobuf:"varint,14,opt,name=devices,proto3" json:"devices,omitempty"`
+	// The username of whoever added it. Empty if nobody knows.
+	AddedBy       string `protobuf:"bytes,15,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -505,6 +507,13 @@ func (x *SignInServer) GetDevices() uint32 {
 		return x.Devices
 	}
 	return 0
+}
+
+func (x *SignInServer) GetAddedBy() string {
+	if x != nil {
+		return x.AddedBy
+	}
+	return ""
 }
 
 type SignInGap struct {
@@ -752,7 +761,7 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\x1aDeleteSignInServerResponse\"\x1a\n" +
 	"\x18ListSignInServersRequest\"T\n" +
 	"\x19ListSignInServersResponse\x127\n" +
-	"\aservers\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInServerR\aservers\"\x86\x04\n" +
+	"\aservers\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInServerR\aservers\"\xa1\x04\n" +
 	"\fSignInServer\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x120\n" +
@@ -769,7 +778,8 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\n" +
 	"limited_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tlimitedAt\x12@\n" +
 	"\x0eclock_ahead_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fclockAheadAt\x12\x18\n" +
-	"\adevices\x18\x0e \x01(\rR\adevices\"o\n" +
+	"\adevices\x18\x0e \x01(\rR\adevices\x12\x19\n" +
+	"\badded_by\x18\x0f \x01(\tR\aaddedBy\"o\n" +
 	"\tSignInGap\x120\n" +
 	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
 	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"7\n" +

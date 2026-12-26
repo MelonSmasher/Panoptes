@@ -310,6 +310,28 @@ export function said({ type, device, site, detail }: Event): Said {
         who: <Untrusted text={detail.switch.name || detail.switch.id} />,
         what: detail.why ? `Isn't read now, because ${detail.why}` : "Is read again",
       };
+    case "rule_trouble": {
+      const [first] = detail.rules;
+      if (!first) return { who: "Alert rules", what: "Changed" };
+      const failing = first.problem !== "";
+      if (detail.rules.length === 1) {
+        return {
+          who: <Link to={`/monitor/rules#${first.rule.id}`}><Untrusted text={called(first.rule, "alert rule")} /></Link>,
+          what: failing ? (
+            <>
+              Has stopped working: <Untrusted text={first.problem} />. Nobody hears of what it would find
+            </>
+          ) : (
+            "Works again"
+          ),
+        };
+      }
+      const names = <Untrusted text={list(detail.rules.map((r) => called(r.rule, "alert rule")))} />;
+      return {
+        who: <Link to="/monitor/rules">{counted(detail.rules.length, "alert rule")}</Link>,
+        what: failing ? <>Have stopped working: {names}. Nobody hears of what they would find</> : <>Work again: {names}</>,
+      };
+    }
     case "suspended":
       return {
         who: detail.eye ? eyeOf(detail.eye) : <Untrusted text={detail.worker?.name || detail.worker?.id || "A worker"} />,

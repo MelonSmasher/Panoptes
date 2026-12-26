@@ -55,7 +55,7 @@ function Servers() {
               {s.silent && <p><strong>Silent for over 10 minutes</strong></p>}
               <p>{s.heard ? <>Last heard <Ago date={s.heard} /></> : "No reports yet."}</p>
               {s.oldest && <p>The Windows log goes back to <At date={s.oldest} />.</p>}
-              <p className="entry__aside">{s.stored.toLocaleString()} sign-ins{s.refused > 0n && <>, {s.refused.toLocaleString()} not taken</>}</p>
+              <p className="entry__aside">{s.stored.toLocaleString()} sign-ins{s.refused > 0n && <>, {s.refused.toLocaleString()} not taken</>}{s.addedBy && <>, added by <Untrusted text={s.addedBy} /></>}</p>
               <details className="more">
                 <summary>Record counts</summary>
                 <p>{s.received.toLocaleString()} received including retries, {s.stored.toLocaleString()} stored, {s.waiting.toLocaleString()} waiting for a device</p>

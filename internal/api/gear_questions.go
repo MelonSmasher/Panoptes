@@ -67,6 +67,9 @@ func (t *tender) questionsIn(ctx context.Context, n *gearNetwork, list []*find) 
 		case apiv1.GearState_GEAR_STATE_REFUSED:
 			cause = causeRefused
 		case apiv1.GearState_GEAR_STATE_UNREACHABLE:
+			if n.knownOnly(f) {
+				break // there's nothing to do about it
+			}
 			if cause = causeWaits; f.GetTriedAt() != nil {
 				cause = causeRefused
 			}

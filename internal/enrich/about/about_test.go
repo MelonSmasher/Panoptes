@@ -167,7 +167,9 @@ func TestHostilePages(t *testing.T) {
 	} {
 		start := time.Now()
 		Default().Page(&Page{Title: strings.Repeat("a", 1000), HTML: page, Header: http.Header{"Set-Cookie": {strings.Repeat("x", 60_000)}}})
-		if took := time.Since(start); took > 2*time.Second {
+		// Usually it's far below a second, and 3 on a machine that's busy with other tests. A reader that goes back for each of
+		// these would take minutes.
+		if took := time.Since(start); took > 20*time.Second {
 			t.Errorf("%s: it took %v", name, took)
 		}
 	}

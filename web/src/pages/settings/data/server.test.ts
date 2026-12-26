@@ -45,6 +45,7 @@ test("users", async () => {
             { id: "t2", kind: UserAccess_Kind.WORKER_TOKEN, name: "scanner", createdAt },
             { id: "x", kind: 9 as UserAccess_Kind, name: "newer", createdAt },
           ],
+          servers: ["DHCP East"],
         }),
         setUserRole(req) {
           changed.push({ ...req });
@@ -64,7 +65,9 @@ test("users", async () => {
   expect(await api.createUser({ username: "ash", password: "correct horse battery", role: "member" })).toMatchObject({ id: "u3", role: "member" });
   expect(await api.enableUser("u2")).toMatchObject({ id: "u2", disabled: false });
   expect(seen[0]).toMatchObject({ username: "ash", password: "correct horse battery", role: Role.MEMBER });
-  expect(await api.userAccess("u2")).toEqual([
+  const { made, servers } = await api.userAccess("u2");
+  expect(servers).toEqual(["DHCP East"]);
+  expect(made).toEqual([
     { id: "u2-key", kind: "key", name: "firewall", created: at, lastUsed: at, expires: undefined },
     { id: "t1", kind: "eye_token", name: "Office", created: at, lastUsed: undefined, expires: at },
     { id: "t2", kind: "worker_token", name: "scanner", created: at, lastUsed: undefined, expires: undefined },

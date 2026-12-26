@@ -181,8 +181,8 @@ In Panoptes, enter the groups as they're called in Keycloak.
 linked to the provider can't come back while they're disabled here, whatever it says. Somebody with a password here isn't linked: take them out of
 the group there too.
 
-**The keys of servers that report something to Panoptes,** such as [network sign-ins](network-signins.md), aren't on that list, and go on working. The
-[log of changes](operations.md#the-log-of-changes) says who made each of them, for two years. Look there before you remove somebody, because you can't choose them there afterwards.
+**Servers that they added go on reporting** [network sign-ins](network-signins.md) or [leases](dhcp-leases.md), whether you disable or remove somebody, because the key belongs to the server.
+The page says which ones these are. If somebody may have kept a key, revoke it or delete the server where it's listed.
 
 **Removing them takes them off the list for good,** and revokes their keys. The searches that they saved only for themselves are deleted, and shared
 ones stay. Their username is free again, and the log still says what they did, with "(removed)" behind their name. But then Panoptes doesn't know them any more: if the provider still

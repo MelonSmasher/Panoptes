@@ -25,7 +25,7 @@ var names = func() map[name]cpe.Product {
 }()
 
 // rules goes up when Read makes something else out of the same statements.
-const rules = "5"
+const rules = "6"
 
 // Edition stands for what Read makes of a statement. Statements that were read with another one
 // have to be fetched again, because only what came out of them is kept.

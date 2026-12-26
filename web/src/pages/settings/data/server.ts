@@ -88,7 +88,10 @@ export function serverApi(transport: Transport): t.SettingsApi {
     async resetPassword(userId, newPassword) {
       await users.resetPassword({ userId, newPassword });
     },
-    userAccess: async (userId, signal) => (await users.listUserAccess({ userId }, { signal })).access.map(access),
+    async userAccess(userId, signal) {
+      const { access: made, servers } = await users.listUserAccess({ userId }, { signal });
+      return { made: made.map(access), servers };
+    },
     setUserRole: async (userId, role, revokeIds) => (await users.setUserRole({ userId, role: apiRoles[role], revokeIds })).left.map(access),
     disableUser: async (userId, revokeIds) => (await users.disableUser({ userId, revokeIds })).left.map(access),
     enableUser: async (userId) => user(needed((await users.enableUser({ userId })).user)),

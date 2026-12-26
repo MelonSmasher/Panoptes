@@ -108,10 +108,11 @@ const selectRules = `
 // Check runs every rule that's due.
 func (r *Runner) Check(ctx context.Context) error {
 	r.start.Do(func() { r.started = r.now() })
+	began := r.now()
 	// If a rule ran while the clock was ahead, it's due as well.
 	rows, err := r.Pool.Query(ctx, selectRules+`
-		AND (r.tried_at IS NULL OR r.tried_at <= $1 OR r.tried_at > $2) ORDER BY r.tried_at NULLS FIRST, r.org_id, r.rule_id`,
-		r.now().Add(-r.every()), r.now().Add(r.every()))
+		AND (r.tried_at IS NULL OR r.tried_at <= $1 OR r.tried_at > $2 OR r.problem = $3) ORDER BY r.tried_at NULLS FIRST, r.org_id, r.rule_id`,
+		r.now().Add(-r.every()), r.now().Add(r.every()), somethingWrong)
 	if err != nil {
 		return fmt.Errorf("rules: looking for rules: %w", err)
 	}
@@ -127,7 +128,7 @@ func (r *Runner) Check(ctx context.Context) error {
 				continue
 			}
 		}
-		err := r.check(ctx, one)
+		err := r.check(ctx, one, checkTime)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("rule %s: %w", one.ID, err))
 		}
@@ -141,37 +142,47 @@ func (r *Runner) Check(ctx context.Context) error {
 	err = errors.Join(problems...)
 	if errors.Is(err, ErrNoIndex) && ctx.Err() == nil {
 		// Per-row rules can deliver from Postgres while the index is unavailable.
+		// What was wrong with the others before isn't known any more, unless it's the search's text.
 		if _, e := r.Pool.Exec(ctx, `UPDATE alert_rules r SET problem = $1 FROM saved_searches s
- WHERE r.org_id=s.org_id AND r.search_id=s.search_id AND r.enabled AND r.problem = ''
- AND s.normalized !~ '^(power|runtime|toner|ink|volume|snmp):'`, ErrNoIndex.Error()); e != nil {
+ WHERE r.org_id=s.org_id AND r.search_id=s.search_id AND r.enabled AND r.problem <> $1 AND r.problem <> $2 AND NOT starts_with(r.problem, $3)
+ AND s.normalized !~ '^(power|runtime|toner|ink|volume|snmp):'`, ErrNoIndex.Error(), mixedReadings, unreadable); e != nil {
 			return errors.Join(err, fmt.Errorf("rules: noting a problem: %w", e))
 		}
 	}
-	return err
+	if ctx.Err() != nil {
+		return err
+	}
+	return errors.Join(err, r.tellTrouble(ctx, began))
 }
 
 // check runs one rule. What's wrong with the rule itself is stored with it, and isn't an error.
-func (r *Runner) check(ctx context.Context, one rule) error {
+func (r *Runner) check(ctx context.Context, one rule, limit time.Duration) error {
 	all := ctx
-	ctx, cancel := context.WithTimeout(ctx, checkTime)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	now := r.now().UTC().Truncate(time.Microsecond) // which is as fine as it's stored
 	q := Parse(one.Query)
 	if len(q.Errors) > 0 {
-		return r.broken(ctx, one, now, "the search doesn't work any more: "+q.Errors[0].Message)
+		return r.broken(ctx, one, now, unreadable+q.Errors[0].Message)
 	}
 	var found []Match
 	var err error
 	if term, mixed := q.ReadingRule(); mixed {
-		return r.broken(ctx, one, now, "use one reading filter by itself for an alert")
+		return r.broken(ctx, one, now, mixedReadings)
 	} else if term.Field == nil {
 		found, err = r.Index.Find(ctx, one.OrgID, q, now)
 	}
 	if errors.Is(err, ErrTooMany) || errors.Is(err, ErrLate) {
-		return r.broken(ctx, one, now, err.Error())
+		// A later page may have used up the search deadline. The pass can still record the failure.
+		return r.broken(all, one, now, err.Error())
 	}
 	if errors.Is(err, ErrNoIndex) {
-		return err
+		if !r.Index.answers(all) {
+			return err
+		}
+		// It's only this search, and the other rules can go on.
+		r.Log.WarnContext(all, "the search index can't answer the search of an alert rule", "rule", one.ID, "error", err)
+		return r.broken(all, one, now, noAnswer)
 	}
 	if err == nil {
 		if err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error { return r.apply(ctx, tx, one, found, now) }); err != nil {
@@ -180,19 +191,22 @@ func (r *Runner) check(ctx context.Context, one rule) error {
 	}
 	if err != nil && all.Err() == nil {
 		// Whoever counts on the rule has to see that nothing comes of it. It's tried again right away.
-		if _, e := r.Pool.Exec(all, `UPDATE alert_rules SET problem = $3 WHERE org_id = $1 AND rule_id = $2 AND problem = ''`, one.OrgID, one.ID, "something went wrong with this rule; the server's log says what"); e != nil {
+		if e := r.broken(all, one, now, somethingWrong); e != nil {
 			return errors.Join(err, e)
 		}
 	}
 	return err
 }
 
+// asItWas is the condition that nobody has changed a rule or its search since it was read.
+const asItWas = `r.org_id = $1 AND r.rule_id = $2 AND r.updated_at = $4
+	AND EXISTS (SELECT 1 FROM saved_searches s WHERE s.org_id = r.org_id AND s.search_id = r.search_id AND s.normalized = $5)`
+
 // broken notes why a rule doesn't work. It's tried again when it's due the next time. What it knows
 // stays, and then it goes on from there.
 func (r *Runner) broken(ctx context.Context, one rule, now time.Time, problem string) error {
 	if _, err := r.Pool.Exec(ctx, `
-		UPDATE alert_rules SET problem = $3, tried_at = $4 WHERE org_id = $1 AND rule_id = $2 AND updated_at = $5`,
-		one.OrgID, one.ID, problem, now, one.Updated); err != nil {
+		UPDATE alert_rules r SET problem = $3, tried_at = $6 WHERE `+asItWas, one.OrgID, one.ID, problem, one.Updated, one.Query, now); err != nil {
 		return fmt.Errorf("rules: noting a problem: %w", err)
 	}
 	return nil

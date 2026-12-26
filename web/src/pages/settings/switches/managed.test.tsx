@@ -28,8 +28,8 @@ test("what's there is in the order in which there's something to do, each with i
   renderSettings("/settings/switches", { api });
   const one = await entry("192.0.2.0/24");
   await within(one).findByText("8 aren't read yet");
-  expect(within(one).getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["8 aren't read yet", "3 can't be read now", "1 is read"]);
-  const alone = within(one).getByRole("region", { name: "3 can't be read now" });
+  expect(within(one).getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["8 aren't read yet", "2 can't be read now", "1 known, and not read", "1 is read"]);
+  const alone = within(one).getByRole("region", { name: "2 can't be read now" });
   expect(alone.textContent).toContain("ap-hallAccess point192.0.2.15Two devices have its address, and nobody knows which of them would get the login.");
   // What helps is about ticking and trying, and there's none of that here.
   expect(alone.textContent).not.toContain("Give one of them another address");

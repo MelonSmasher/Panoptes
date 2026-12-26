@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTitle } from "../shell/useTitle";
 import { Untrusted } from "../text/Untrusted";
@@ -130,6 +130,8 @@ interface EntryProps {
   startWith?: string;
   /** Set for something that's no longer in use. */
   past?: boolean;
+  /** Set for the one that a link is about, to go there. */
+  here?: boolean;
 }
 
 export function Entries({ children }: { children: ReactNode }) {
@@ -137,7 +139,11 @@ export function Entries({ children }: { children: ReactNode }) {
 }
 
 /** One thing in a list, with what can be done to it. */
-export function Entry({ name, title, mark, tick, picture, children, actions = [], startWith, past = false }: EntryProps) {
+export function Entry({ name, title, mark, tick, picture, children, actions = [], startWith, past = false, here = false }: EntryProps) {
+  const self = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (here) self.current?.focus(); // which brings it into view
+  }, [here]);
   const { buttons, panel } = usePanels(actions, name, startWith);
   const Heading = useContext(Inside) ? "h3" : "h2";
   const heading = (
@@ -147,7 +153,7 @@ export function Entry({ name, title, mark, tick, picture, children, actions = []
     </Heading>
   );
   return (
-    <li className={past ? "entry entry--past" : "entry"}>
+    <li ref={self} tabIndex={here ? -1 : undefined} className={past ? "entry entry--past" : "entry"}>
       {tick ? (
         <div className="entry__ticked">
           {tick}

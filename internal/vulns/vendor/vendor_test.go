@@ -59,6 +59,11 @@ func TestRead(t *testing.T) {
 		"never repaired":               {`{"version":"1.2","lessThan":"*","status":"affected"}`, ``, "[1.2..] unrepaired"},
 		"a branch":                     {`{"version":"1.9.x","status":"affected"}`, ``, "[1.9..1.10)"},
 		"limits in words":              {`{"version":">= 1.2, < 1.3.5","status":"affected"},{"version":"<= 0.9","status":"affected"}`, ``, "[1.2..1.3.5) [..0.9] branches"},
+		"the first and the last":       {`{"version":"1.24.0-1.24.3","status":"affected"},{"version":"1.26.0 - 1.26.2","status":"affected"}`, ``, "[1.24.0..1.24.3] [1.26.0..1.26.2]"},
+		"a version with a dash":        {`{"version":"1.24.3-4","status":"affected"},{"version":"1.24.3-1","status":"affected"}`, ``, ""},
+		"across branches":              {`{"version":"1.24.0-1.26.3","status":"affected"},{"version":"1.24-1.26","status":"affected"}`, ``, ""},
+		"the last one first":           {`{"version":"1.24.3-1.24.0","status":"affected"}`, ``, ""},
+		"three of them":                {`{"version":"1.24.0-1.24.3-1.24.5","status":"affected"},{"version":"-1.24.5","status":"affected"},{"version":"1.24.0-","status":"affected"}`, ``, ""},
 		"one of the limits":            {`{"version":"> 1.2","status":"affected"},{"version":"< 1.4","status":"affected"}`, ``, "[..1.4) branches"},
 		"a change is the repair":       {`{"version":"1.0","lessThan":"*","status":"affected","changes":[{"at":"1.4.2","status":"unaffected"}]}`, ``, "[1.0..1.4) branches [1.4..1.4.2)"},
 		"a repair in each branch":      {`{"version":"1.5.13","lessThan":"*","status":"affected","changes":[{"at":"1.27.1","status":"unaffected"},{"at":"1.26.2","status":"unaffected"}]}`, ``, "[1.5.13..1.26.2) [1.27..1.27.1)"},
@@ -77,12 +82,14 @@ func TestRead(t *testing.T) {
 		"only on Unix":                 {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Unix","macOS"]`, "[1.0..1.4) branches on linux_kernel freebsd netbsd openbsd macos"},
 		"on some processors":           {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["x86","ARM"]`, "[1.0..1.4) branches"},
 		"everywhere":                   {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Windows","All"]`, "[1.0..1.4) branches"},
-		"on what nobody can tell":      {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"platforms":["Solaris 11"]`, "[1.0..1.4) conditional"},
+		"on what nobody can tell":      {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"platforms":["Solaris 11"]`, "[1.4.0..1.4.2) conditional"},
 		"only on itself":               {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"platforms":["NGINX"]`, "[1.4.0..1.4.2)"},
 		"only the core":                {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"modules":["ngx_http_core_module"]`, "[1.4.0..1.4.2)"},
 		"where all of it began":        {`{"version":"1.31.0","lessThan":"1.31.7","status":"affected"},{"version":"1.30.0","lessThan":"1.30.6","status":"affected"},{"version":"1.23.3","lessThan":"*","status":"affected"}`, ``, "[1.31.0..1.31.7) [1.30.0..1.30.6) [1.23.3..1.30.6)"},
 		"sorted like packages":         {`{"version":"1.16","lessThan":"1.16.12","status":"affected","versionType":"rpm"}`, `,"defaultStatus":"unaffected"`, "[1.16..1.16.12) closed"},
-		"only a module":                {`{"version":"1.0","lessThan":"1.4","status":"affected"}`, `,"modules":["ngx_http_mp4_module"]`, "[1.0..1.4) conditional"},
+		"only a module":                {`{"version":"1.4.0","lessThan":"1.4.2","status":"affected"}`, `,"modules":["ngx_http_mp4_module"]`, "[1.4.0..1.4.2) conditional"},
+		"a module without a repair":    {`{"version":"1.4.0","lessThan":"*","status":"affected"}`, `,"modules":["ngx_http_mp4_module"]`, "[1.4.0..] conditional"},
+		"a module, behind a repair":    {`{"version":"1.29.2","lessThan":"1.31.6","status":"affected"},{"version":"1.30.4","lessThan":"1.30.5","status":"affected"}`, `,"modules":["ngx_http_v3_module"]`, "[1.29.2..1.30.5) conditional (1.30.5..1.31) branches [1.31..1.31.6) conditional [1.30.4..1.30.5) conditional"},
 		"twice the same":               {`{"version":"1.0","lessThan":"2.0","status":"affected"},{"version":"1.0","lessThan":"2.0","status":"affected"}`, ``, "[1.0..2.0)"},
 		"every version":                {`{"version":"0","lessThan":"*","status":"affected"}`, ``, ""},
 		"an exception inside":          {`{"version":"1.0","lessThan":"1.4","status":"affected"},{"version":"1.2.5","status":"unaffected"}`, ``, ""},
@@ -116,6 +123,9 @@ func TestBranchesWithoutAStart(t *testing.T) {
 		"MySQL": {`{"vendor":"Oracle Corporation","product":"MySQL Server","versions":[{"version":"*","status":"affected","lessThanOrEqual":"8.0.39"},
 			{"version":"*","status":"affected","lessThanOrEqual":"8.4.2"},{"version":"*","status":"affected","lessThanOrEqual":"9.0.1"}]}`,
 			"oracle:mysql", "5.7.44:possible 8.0.39:likely 8.0.40:possible 8.4.1:likely 8.4.3:possible 9.0.1:likely 9.0.2:no"},
+		"MySQL, since it names both ends": {`{"vendor":"Oracle Corporation","product":"MySQL Server","versions":[{"version":"8.4.0-8.4.13","status":"affected"},
+			{"version":"9.7.0-9.7.4","status":"affected"},{"version":"26.10","status":"affected"}]}`,
+			"oracle:mysql", "5.7.44:no 8.0.46:no 8.4.0:likely 8.4.13:likely 8.4.14:no 9.7.4:likely 9.7.5:no 26.10.0:no"},
 		"Jenkins": {`{"vendor":"Jenkins Project","product":"Jenkins","defaultStatus":"unaffected","versions":[{"version":"0","status":"affected","lessThanOrEqual":"2.426.2","versionType":"maven"},
 			{"version":"0","status":"affected","lessThanOrEqual":"2.441","versionType":"maven"}]}`,
 			"jenkins:jenkins", "2.401.3:possible 2.426.2:likely 2.441:likely 2.442:no"},
@@ -146,6 +156,34 @@ func TestBranchesWithoutAStart(t *testing.T) {
 		}
 		if got := strings.Join(got, " "); got != tt.versions {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, tt.versions)
+		}
+	}
+}
+
+// If only a module has it, and a branch was repaired on the way, the NVD can still settle that. This is CVE-2026-42055.
+func TestARepairedBranchOfAModule(t *testing.T) {
+	t.Parallel()
+	var s Statement
+	if err := json.Unmarshal([]byte(`{"vendor":"F5","product":"NGINX Open Source","defaultStatus":"unknown","modules":["ngx_http_proxy_v2_module","ngx_http_grpc_module"],
+		"versions":[{"version":"1.13.10","lessThan":"1.31.2","versionType":"semver","status":"affected"},{"version":"1.30.2","lessThan":"1.30.3","versionType":"semver","status":"affected"}]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	criterion := func(from, to string) match.Criterion {
+		return match.Criterion{Vulnerable: true, Criteria: "cpe:2.3:a:f5:nginx_open_source:*:*:*:*:*:*:*:*", StartIncluding: from, EndIncluding: to}
+	}
+	nvd := []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{criterion("1.0.0", "1.30.2"), criterion("1.31.0", "1.31.1")}}}}}
+	for version, want := range map[string][2]string{ // by the vendor alone, and together with the NVD
+		"1.29.0": {"possible", "likely"}, "1.30.2": {"possible", "likely"}, "1.30.3": {"no", "no"}, "1.30.5": {"possible", "no"}, "1.31.1": {"possible", "likely"}, "1.31.2": {"no", "no"},
+	} {
+		software := match.New(match.Service{CPEs: []string{"cpe:2.3:a:f5:nginx:" + version + ":*:*:*:*:*:*:*"}})
+		for i, by := range [][]match.Configuration{nil, nvd} {
+			got := "no"
+			if m, ok := software.Weigh(by, Read([]Statement{s})); ok {
+				got = string(m.Confidence)
+			}
+			if got != want[i] {
+				t.Errorf("%s with %d configurations of the NVD is %s, want %s", version, len(by), got, want[i])
+			}
 		}
 	}
 }

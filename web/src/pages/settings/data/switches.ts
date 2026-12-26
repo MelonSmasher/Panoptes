@@ -153,6 +153,7 @@ const gearStates: Partial<Record<GearState, t.GearState>> = {
   [GearState.UNREACHABLE]: "unreachable",
   [GearState.UNCLEAR]: "unclear",
   [GearState.NOT_WANTED]: "left",
+  [GearState.KNOWN]: "known",
 };
 const gearGroups: Partial<Record<GearGroup, t.Gear["group"]>> = { [GearGroup.SURE]: "sure", [GearGroup.MAYBE]: "maybe", [GearGroup.NOT_NOW]: "not_now" };
 const gearMarks: Partial<Record<GearMark, t.GearMark>> = {

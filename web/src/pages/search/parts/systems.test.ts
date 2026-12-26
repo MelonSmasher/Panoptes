@@ -14,3 +14,9 @@ test("a system is found by its families, and called by its name", () => {
   expect(withFamilies("proxmox")).toEqual(["proxmox", "debian", "linux"]);
   expect([nameFor("os", "macos"), nameFor("os.probably", "ios-or-ipados"), nameFor("service.os", "macos"), nameFor("os", "new-one")]).toEqual(["macOS", "iOS or iPadOS", "macos", "new-one"]);
 });
+
+test("phone and access point systems have their product names in search", () => {
+  expect(nameFor("os", "polycom-uc")).toBe("Polycom UC Software");
+  expect(nameFor("os.probably", "cisco-phoneos")).toBe("Cisco PhoneOS");
+  expect(nameFor("os", "hiveos")).toBe("HiveOS (IQ Engine)");
+});

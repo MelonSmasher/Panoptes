@@ -155,7 +155,10 @@ func (x Index) Find(ctx context.Context, orgID string, q *query.Query, now time.
 			} `json:"hits"`
 		}
 		if err := x.Client.Do(ctx, http.MethodPost, "/"+name+"/_search?allow_partial_search_results=false", body, &answer); err != nil {
-			if ctx.Err() != nil {
+			switch {
+			case errors.Is(ctx.Err(), context.DeadlineExceeded) && len(all) > 0:
+				return nil, ErrLate // it does answer, but not soon enough
+			case ctx.Err() != nil && !errors.Is(ctx.Err(), context.DeadlineExceeded):
 				return nil, ctx.Err()
 			}
 			return nil, fmt.Errorf("%w: %w", ErrNoIndex, err)
@@ -192,6 +195,21 @@ func (x Index) Find(ctx context.Context, orgID string, q *query.Query, now time.
 		}
 		body["search_after"], body["track_total_hits"] = answer.Hits.Hits[n-1].Sort, false
 	}
+}
+
+// answers reports whether there's an index that can be searched at all.
+func (x Index) answers(ctx context.Context) bool {
+	if x.Client == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var answer struct {
+		Late bool `json:"timed_out"`
+	}
+	path := "/" + cmp.Or(x.Name, indexer.Alias) + "/_search?allow_partial_search_results=false"
+	err := x.Client.Do(ctx, http.MethodPost, path, hostindex.Object{"size": 1, "_source": false, "timeout": "5s"}, &answer)
+	return err == nil && !answer.Late
 }
 
 // FindDevices returns the IDs of the devices that a search finds, or an error if that's too many. If only isn't nil, it

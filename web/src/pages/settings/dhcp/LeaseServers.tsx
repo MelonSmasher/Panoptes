@@ -49,7 +49,7 @@ export function LeaseServers() {
 }
 
 function Server({ server, admin }: { server: LeaseServer; admin: boolean }) {
-  const { name, space, heard, leases, known, refused, unread } = server;
+  const { name, space, heard, leases, known, refused, unread, addedBy } = server;
   const unused = Object.entries(refused).filter(([, n]) => n > 0);
   return (
     <Entry name={name} actions={admin ? [{ name: "Delete", panel: (close) => <Remove server={server} close={close} /> }] : []}>
@@ -74,6 +74,7 @@ function Server({ server, admin }: { server: LeaseServer; admin: boolean }) {
         {heard && <>Last heard <Ago date={heard} />, in </>}
         {!heard && "In "}
         the address space <Pivot filter="aspace" value={space.name} />
+        {addedBy && <>, added by <Untrusted text={addedBy} /></>}
       </p>
     </Entry>
   );

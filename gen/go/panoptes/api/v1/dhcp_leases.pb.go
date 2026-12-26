@@ -116,7 +116,9 @@ type LeaseServer struct {
 	// How many of them couldn't be used, by reason: no_mac, bad_address, twice or visitors.
 	Refused map[string]uint32 `protobuf:"bytes,7,rep,name=refused,proto3" json:"refused,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	// The networks that it couldn't read itself.
-	Unread        []string `protobuf:"bytes,8,rep,name=unread,proto3" json:"unread,omitempty"`
+	Unread []string `protobuf:"bytes,8,rep,name=unread,proto3" json:"unread,omitempty"`
+	// The username of whoever added it. Empty if nobody knows.
+	AddedBy       string `protobuf:"bytes,9,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -205,6 +207,13 @@ func (x *LeaseServer) GetUnread() []string {
 		return x.Unread
 	}
 	return nil
+}
+
+func (x *LeaseServer) GetAddedBy() string {
+	if x != nil {
+		return x.AddedBy
+	}
+	return ""
 }
 
 type CreateLeaseServerRequest struct {
@@ -581,7 +590,7 @@ const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
 	"!panoptes/api/v1/dhcp_leases.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x19\n" +
 	"\x17ListLeaseServersRequest\"R\n" +
 	"\x18ListLeaseServersResponse\x126\n" +
-	"\aservers\x18\x01 \x03(\v2\x1c.panoptes.api.v1.LeaseServerR\aservers\"\xf9\x02\n" +
+	"\aservers\x18\x01 \x03(\v2\x1c.panoptes.api.v1.LeaseServerR\aservers\"\x94\x03\n" +
 	"\vLeaseServer\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12;\n" +
@@ -590,7 +599,8 @@ const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
 	"\x06leases\x18\x05 \x01(\rR\x06leases\x12\x14\n" +
 	"\x05known\x18\x06 \x01(\rR\x05known\x12C\n" +
 	"\arefused\x18\a \x03(\v2).panoptes.api.v1.LeaseServer.RefusedEntryR\arefused\x12\x16\n" +
-	"\x06unread\x18\b \x03(\tR\x06unread\x1a:\n" +
+	"\x06unread\x18\b \x03(\tR\x06unread\x12\x19\n" +
+	"\badded_by\x18\t \x01(\tR\aaddedBy\x1a:\n" +
 	"\fRefusedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"X\n" +

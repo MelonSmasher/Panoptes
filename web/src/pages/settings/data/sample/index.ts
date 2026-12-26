@@ -295,7 +295,7 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       find(waiting, id);
       waiting = waiting.filter((p) => p.id !== id);
     },
-    userAccess: async (id) => madeBy(find(users, id).id),
+    userAccess: async (id) => ({ made: madeBy(find(users, id).id), servers: !empty && id === "user_ash" ? ["DHCP East", "East"] : [] }),
     async setUserRole(id, role, revoke) {
       const user = find(users, id);
       if (role !== "admin") anotherOne(user);

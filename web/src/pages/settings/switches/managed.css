@@ -48,9 +48,14 @@
   grid-column: 1 / -1;
 }
 
-.gear__why {
+.gear__why,
+.gear__about {
   margin: 0;
   max-width: 47.5rem;
+}
+
+.gear__about {
+  margin-bottom: var(--space-2);
 }
 
 @media (max-width: 40rem) {

@@ -24,12 +24,12 @@ type dhcpLeaseService struct{ *Server }
 
 // ListLeaseServers implements the service.
 func (s dhcpLeaseService) ListLeaseServers(ctx context.Context, _ *connect.Request[apiv1.ListLeaseServersRequest]) (*connect.Response[apiv1.ListLeaseServersResponse], error) {
-	rows, _ := s.pool.Query(ctx, `SELECT s.server_id, s.name, s.address_space_id, a.name, s.heard_at, s.leases, s.known, s.refused, s.unread
-		FROM lease_servers s JOIN address_spaces a USING (org_id, address_space_id) WHERE s.org_id = $1 AND s.removed_at IS NULL ORDER BY lower(s.name), s.server_id`, caller(ctx).orgID)
+	rows, _ := s.pool.Query(ctx, `SELECT s.server_id, s.name, s.address_space_id, a.name, s.heard_at, s.leases, s.known, s.refused, s.unread, coalesce(u.username, '')
+		FROM lease_servers s JOIN address_spaces a USING (org_id, address_space_id) LEFT JOIN users u ON u.org_id = s.org_id AND u.user_id = s.created_by WHERE s.org_id = $1 AND s.removed_at IS NULL ORDER BY lower(s.name), s.server_id`, caller(ctx).orgID)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.LeaseServer, error) {
 		v := &apiv1.LeaseServer{AddressSpace: &apiv1.Named{}}
 		var heard *time.Time
-		err := row.Scan(&v.ServerId, &v.Name, &v.AddressSpace.Id, &v.AddressSpace.Name, &heard, &v.Leases, &v.Known, &v.Refused, &v.Unread)
+		err := row.Scan(&v.ServerId, &v.Name, &v.AddressSpace.Id, &v.AddressSpace.Name, &heard, &v.Leases, &v.Known, &v.Refused, &v.Unread, &v.AddedBy)
 		v.HeardAt = timestamp(heard)
 		return v, err
 	})
@@ -62,7 +62,7 @@ func (s dhcpLeaseService) CreateLeaseServer(ctx context.Context, req *connect.Re
 		if there >= maxLeaseServers {
 			return refuse(connect.CodeResourceExhausted, "there are %d DHCP servers already", there)
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO lease_servers (org_id, server_id, name, address_space_id, key_hash) VALUES ($1, $2, $3, $4, $5)`, org, id, name, req.Msg.GetAddressSpaceId(), nps.Hash(secret))
+		_, err = tx.Exec(ctx, `INSERT INTO lease_servers (org_id, server_id, name, address_space_id, key_hash, created_by) VALUES ($1, $2, $3, $4, $5, $6)`, org, id, name, req.Msg.GetAddressSpaceId(), nps.Hash(secret), caller(ctx).id)
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.Code == "23505" {
 			return refuse(connect.CodeAlreadyExists, "another DHCP server has that name")

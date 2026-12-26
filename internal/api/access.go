@@ -70,7 +70,14 @@ func (s userService) ListUserAccess(ctx context.Context, req *connect.Request[ap
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.ListUserAccessResponse{Access: list}), nil
+	// The keys of these belong to the servers. They only take reports, which don't stop because somebody leaves.
+	rows, _ := s.pool.Query(ctx, `SELECT name FROM signin_servers WHERE org_id = $1 AND created_by = $2 AND key_hash IS NOT NULL
+		UNION ALL SELECT name FROM lease_servers WHERE org_id = $1 AND created_by = $2 AND key_hash IS NOT NULL ORDER BY name`, orgID, id)
+	servers, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing the servers that a user has added: %w", err)
+	}
+	return connect.NewResponse(&apiv1.ListUserAccessResponse{Access: list, Servers: servers}), nil
 }
 
 // revokeAccess revokes some of what a user has made, with a row in the log for each. What has been used up

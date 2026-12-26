@@ -17,7 +17,7 @@ import { v2cCandidates } from "./V2cPress";
 import "./managed.css";
 
 /** What somebody can do something about comes first, and what's done last. */
-const groups: { state: GearState | "excluded"; title: (n: number) => string; alarm?: boolean; folded?: boolean }[] = [
+const groups: { state: GearState | "excluded"; title: (n: number) => string; about?: string; alarm?: boolean; folded?: boolean }[] = [
   { state: "refused", title: (n) => `${n} refused the login`, alarm: true },
   { state: "unreachable", title: (n) => `${n} ${n === 1 ? "doesn't" : "don't"} answer`, alarm: true },
   { state: "unclear", title: (n) => `${n} may be known already` },
@@ -25,6 +25,7 @@ const groups: { state: GearState | "excluded"; title: (n: number) => string; ala
   { state: "waits", title: (n) => `${n} ${n === 1 ? "isn't" : "aren't"} read yet` }, // some wait for a person, and some for their turn: each says so
   { state: "alone", title: (n) => `${n} can't be read now` },
   { state: "excluded", title: (n) => `${n} excluded` },
+  { state: "known", title: (n) => `${n} known, and not read`, about: "Access points with a controller usually don't answer over SNMP." },
   { state: "read", title: (n) => `${n} ${n === 1 ? "is" : "are"} read`, folded: true },
   { state: "left", title: (n) => `${n} left out`, folded: true },
   { state: "away", title: (n) => `${n} out of service`, folded: true },
@@ -84,7 +85,7 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
       {data.all.length === 0 && (
         <p>Panoptes doesn't know of a switch, router or access point there yet. It lists one as soon as it announces itself over LLDP, CDP or EDP, or looks like one. If you know one, <Link to="/settings/switches/add">add a single one</Link>.</p>
       )}
-      {groups.map(({ state, title, alarm, folded }) => {
+      {groups.map(({ state, title, about, alarm, folded }) => {
         const some = data.all.filter((g) => groupOf(g, v2c) === state);
         if (some.length === 0) return null;
         const choice = (state === "waits" ? canChoose(data) : some.some((g) => v2c.has(g))) && (
@@ -95,7 +96,7 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
         const rows = (
           <ul className="gear__list">
             {some.map((g) => (
-              <StateRow key={g.addresses[0]} one={g} network={network} data={data} />
+              <StateRow key={g.addresses[0]} one={about ? { ...g, why: "", help: "" } : g} network={network} data={data} />
             ))}
           </ul>
         );
@@ -114,7 +115,15 @@ export function GearStates({ network, choose, Heading = "h3" }: Props) {
               <Heading className={alarm ? "gear__title entry__alarm" : "gear__title"}>{title(some.length)}</Heading>
               {choice}
             </div>
-            {rows}
+            {about && <p className="gear__about">{about}</p>}
+            {about && some.length > mostShown ? (
+              <details className="more">
+                <summary>Show all {some.length.toLocaleString("en")}</summary>
+                {rows}
+              </details>
+            ) : (
+              rows
+            )}
           </section>
         );
       })}

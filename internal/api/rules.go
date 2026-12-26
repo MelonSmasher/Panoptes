@@ -425,7 +425,7 @@ func (s *Server) wouldMatch(ctx context.Context, orgID string, q *query.Query) (
 	}
 	found, err := rules.Index{Client: s.cfg.Search, Name: s.cfg.Index}.Find(ctx, orgID, q, s.now().UTC())
 	switch {
-	case errors.Is(err, rules.ErrTooMany):
+	case errors.Is(err, rules.ErrTooMany), errors.Is(err, rules.ErrLate):
 		return nil, refuse(connect.CodeFailedPrecondition, "%s", err)
 	case errors.Is(err, rules.ErrNoIndex):
 		s.log.WarnContext(ctx, "the search index doesn't answer", "error", err)

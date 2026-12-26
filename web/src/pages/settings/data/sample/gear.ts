@@ -10,8 +10,13 @@ const one = (id: string, address: string, more: Partial<Gear> = {}): Gear => ({
 const perhaps: Partial<Gear> = { kind: "", group: "maybe", ticked: false, why: "only its maker says that it's network gear", help: "choose it if you know that it is" };
 const notNow = (why: string, help: string): Partial<Gear> => ({ key: "", group: "not_now", ticked: false, state: "alone", why, help });
 
+/** One that a controller manages, and that answers nobody else. */
+const managed: Partial<Gear> = { ...notNow("it hasn't answered over SNMPv3, as is usual for an access point with a controller", ""), state: "known" };
+
 /** Many of a kind, for a list that's longer than a window. */
 const many = (n: number) => Array.from({ length: n }, (_, i) => one((0x10 + i).toString(16).padStart(2, "0"), `192.0.2.${30 + i}`, { key: `key_many-${i}`, name: `sw-floor-${Math.floor(i / 12) + 1}-${(i % 12) + 1}`, marks: i % 5 ? ["lldp"] : ["cdp", "classified"] }));
+
+const manyManaged = (n: number) => Array.from({ length: n }, (_, i) => one((0xd0 + i).toString(16), `192.0.2.${222 + i}`, { ...managed, name: `ap-floor-${Math.floor(i / 7) + 1}-${(i % 7) + 1}`, kind: "access point" }));
 
 const found = (): Gear[] => [
   one("d1", "192.0.2.2", { name: "gw-edge", kind: "router", marks: ["lldp", "classified"] }),
@@ -24,7 +29,7 @@ const found = (): Gear[] => [
   one("d6", "192.0.2.18", { ...perhaps, name: "prn-copy-room", marks: ["mac_maker", "engine_maker"] }),
   one("d7", "192.0.2.19", { name: "sw-dock", ...notNow("it hasn't answered over SNMPv3", "turn on SNMPv3 on the device, and let the eye's address in if it only answers certain ones"), state: "unreachable" }),
   one("cc", "192.0.2.15", { name: "ap-hall", kind: "access point", ...notNow("two devices have its address, and nobody knows which of them would get the login", "find out which two have the address, and give one of them another") }),
-  one("d8", "192.0.2.20", { name: "ap-stairs", kind: "access point", ...notNow("only the switch that it's plugged into knows it: it doesn't answer itself, as is usual with a controller", "") }),
+  one("d8", "192.0.2.20", { name: "ap-stairs", kind: "access point", ...managed }),
 ];
 
 const old = notNow("it hasn't answered over SNMPv3", "turn on SNMPv3 on the device, and let the eye's address in if it only answers certain ones");
@@ -45,7 +50,8 @@ const oldGear = (): Gear[] => [
 function overV2c(g: Gear, logins: Named[], eye: Named): Gear["v2c"] {
   const [address = ""] = g.addresses;
   const there = { address, mac: g.mac, logins, eye, routed: false, forAddress: false, answersV3: g.key !== "", cannot: "", help: "" };
-  if (g.name === "ap-hall" || g.name === "ap-stairs") return { ...there, cannot: g.why, help: g.help || "look at the switch that it's plugged into" };
+  if (g.name === "ap-hall") return { ...there, cannot: g.why, help: g.help };
+  if (g.name === "ap-stairs") return { ...there, cannot: "nobody has seen yet which MAC address it has, and a community string is only for one device", help: "wait until the eye in its network has seen it" };
   if (g.name === "sw-taken") return { ...there, cannot: "it has answered over SNMPv3 before, with a signature", help: "look at its settings" };
   if (g.name.startsWith("sw-yard")) return { ...there, routed: true };
   return g.mac === "" ? { ...there, routed: true, forAddress: true } : there;
@@ -67,7 +73,7 @@ interface World {
 
 /** The press for the sample's networks. What's read is among the switches from then on. */
 export function sampleGear({ read, add, isV2c }: World, full = false) {
-  const all = [...found(), ...oldGear(), ...(full ? many(192) : [])];
+  const all = [...found(), ...oldGear(), ...(full ? [...many(192), ...manyManaged(28)] : [])];
   const since = new Map<string, Date>();
   const paused = new Map<string, Date>();
   /** Those that somebody has had Panoptes look after. */
@@ -99,6 +105,8 @@ export function sampleGear({ read, add, isV2c }: World, full = false) {
           .filter((g) => inTrouble(g.addresses[0]!) || !known.some((s) => s.address === g.addresses[0]))
           .map((g): Gear => {
             const v2c = plain.length > 0 && g.state !== "unclear" ? overV2c(g, plain, network.eyes[0]!) : undefined;
+            // With a community string, nobody knows before it was asked with that.
+            if (v2c && g.state === "known") g = { ...g, ...old, state: "unreachable" };
             return v3 ? { ...g, v2c } : { ...g, v2c, key: "", ticked: false, group: "not_now" };
           }),
       ],

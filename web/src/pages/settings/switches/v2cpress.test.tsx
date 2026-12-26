@@ -202,3 +202,18 @@ test("a newer list is said once, wherever the first press is, and what speaks ED
     cleanup();
   }
 }, 40_000);
+
+test("one that hasn't answered the community string is known, and somebody can still have it asked again", async () => {
+  const user = userEvent.setup();
+  const { api, at, network } = await named();
+  const found = await api.gear(network.id);
+  const ap = { ...found.all.find((g) => g.name === "ap-gate-1")!, state: "known" as const, why: "w", triedBy: network.eyes[0], triedAddress: "198.51.100.140", triedAt: new Date(), nextTry: new Date(Date.now() + 86_400_000) };
+  // Without a login for SNMPv3 as well, the page would begin with the choice.
+  const list: GearList = { ...found, canRead: true, goesOn: { ...found.goesOn, since: new Date() }, all: [ap, ...found.all.filter((g) => g.name === "sw-f1-01")] };
+  renderSettings(at, { api: { ...api, gear: async () => list } });
+  const known = await screen.findByRole("region", { name: "1 known, and not read" });
+  expect(known.textContent).toMatch(/eye-warehouse tried 198\.51\.100\.140 just now, and tries again/);
+  expect(screen.queryByRole("region", { name: /doesn't answer/ })).toBeNull();
+  await user.click(within(known).getByRole("button", { name: "Choose which to read" }));
+  expect(((await screen.findByRole("checkbox", { name: /ap-gate-1/ })) as HTMLInputElement).checked).toBe(false);
+});

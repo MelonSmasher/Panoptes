@@ -96,6 +96,8 @@ func TestReadVendors(t *testing.T) {
 		// Microsoft names the year, the line and its newest update. The second one has both lines begin with the year.
 		{"CVE-2026-133377", "microsoft:sql_server", "14.0.2150:likely 14.0.2160:no 14.0.3500:likely 14.0.3580:no 15.0.2100:likely 16.0.1100:likely 16.0.1230:no 16.0.4305:likely 16.0.4335:no 17.0.5075:no"},
 		{"CVE-2026-47296", "microsoft:sql_server", "14.0.2110:likely 14.0.2120:no 14.0.3530:likely 14.0.3540:no 15.0.2170:likely 15.0.2180:no 15.0.4470:likely 15.0.4480:no"},
+		// Oracle writes "8.4.0-8.4.13" as one version.
+		{"CVE-2026-114952", "oracle:mysql", "8.0.46:no 8.4.13:likely 8.4.14:no 9.7.4:likely 9.7.5:no"},
 		// These are the versions that repaired it.
 		{"CVE-2017-12151", "samba:samba", "4.4.15:no 4.4.16:no"},
 		// One range in two halves, which would mean everything.

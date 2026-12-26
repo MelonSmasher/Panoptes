@@ -98,6 +98,14 @@ func TestIntegrationEventsAboutTrouble(t *testing.T) {
 			&apiv1.Event{Type: "switch.read_again", Detail: &apiv1.Event_Unread_{Unread: &apiv1.Event_Unread{Switch: &apiv1.Named{Id: "core", Name: "Core"}}}},
 		},
 		{
+			&eventsv1.Event{Detail: &eventsv1.Event_RuleFailing{RuleFailing: &eventsv1.RuleFailing{Rules: []*eventsv1.TroubledRule{{RuleId: "r1", RuleName: "Telnet", Problem: "a test", Help: "wait", Since: timestamppb.New(noon)}}}}},
+			&apiv1.Event{Type: "rule.failing", Detail: &apiv1.Event_RuleTrouble_{RuleTrouble: &apiv1.Event_RuleTrouble{Rules: []*apiv1.Event_RuleTrouble_Rule{{AlertRule: &apiv1.Named{Id: "r1", Name: "Telnet"}, Problem: "a test", Help: "wait", Since: timestamppb.New(noon)}}}}},
+		},
+		{
+			&eventsv1.Event{Detail: &eventsv1.Event_RuleWorksAgain{RuleWorksAgain: &eventsv1.RuleWorksAgain{Rules: []*eventsv1.TroubledRule{{RuleId: "r1", RuleName: "Telnet"}}}}},
+			&apiv1.Event{Type: "rule.works_again", Detail: &apiv1.Event_RuleTrouble_{RuleTrouble: &apiv1.Event_RuleTrouble{Rules: []*apiv1.Event_RuleTrouble_Rule{{AlertRule: &apiv1.Named{Id: "r1", Name: "Telnet"}}}}}},
+		},
+		{
 			&eventsv1.Event{Detail: &eventsv1.Event_WorkerUnguarded{WorkerUnguarded: &eventsv1.WorkerUnguarded{WorkerId: "w1", Name: "Scanner", Problem: "a test", Since: timestamppb.New(noon)}}},
 			&apiv1.Event{Type: "worker.unguarded", Detail: &apiv1.Event_WorkerGuard_{WorkerGuard: &apiv1.Event_WorkerGuard{Worker: &apiv1.Named{Id: "w1", Name: "Scanner"}, Problem: "a test", Since: timestamppb.New(noon)}}},
 		},

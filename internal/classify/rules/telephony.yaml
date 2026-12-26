@@ -174,3 +174,70 @@
     service: {title: [Session Border Controller, SBC, Unity Connection, Voicemail, Cisco Unity]}
   yes:
     - services: [{port: 443, title: Example Session Border Controller}]
+
+# The SIP line was renamed UC Software with 3.3. UP is the updater. The CX phones have Microsoft's software.
+- id: polycom-uc-by-lldp
+  strength: certain
+  why: These Polycom telephones give their UC Software release after SIP in the description they send their switch.
+  if:
+    lldp:
+      description:
+        - "Polycom;SoundPointIP-SPIP_*;{_:*};SIP/{version:3.3.*}/"
+        - "Polycom;SoundPointIP-SPIP_*;{_:*};SIP/{version:4.*.*}/"
+        - "Polycom;SoundStationIP-SSIP_*;{_:*};SIP/{version:3.3.*}/"
+        - "Polycom;SoundStationIP-SSIP_*;{_:*};SIP/{version:4.*.*}/"
+        - "Polycom;VVX-VVX_*;{_:*};SIP/{version:4.*.*}/"
+        - "Polycom;VVX-VVX_*;{_:*};SIP/{version:5.*.*}/"
+        - "Polycom;VVX-VVX_*;{_:*};SIP/{version:6.*.*}/"
+  says: {os: polycom-uc, version: $version}
+  yes:
+    - lldp: {description: "Polycom;SoundPointIP-SPIP_999;2345-99999-001,1;SIP/4.0.98.7654/05-Jan-28 10:00;UP/4.0.91.1234/05-Jan-28 10:00;"}
+    - lldp: {description: "Polycom;SoundStationIP-SSIP_9999;Example;SIP/3.3.9.8765/05-Jan-28 10:00;"}
+    - lldp: {description: "Polycom;VVX-VVX_999;Example;SIP/6.4.9.8765/05-Jan-28 10:00;"}
+  no:
+    - lldp: {description: "Polycom;SoundPointIP-SPIP_999;Example;UP/4.0.98.7654/05-Jan-28 10:00;"}
+    - lldp: {description: "Polycom;SoundPointIP-SPIP_999;Example;SIP/3.2.9.8765/05-Jan-28 10:00;"}
+    - lldp: {description: "Polycom;CX999;Example;SIP/4.0.98.7654/05-Jan-28 10:00;"}
+
+# A phone's own firmware release is not the version of Android or Linux underneath it.
+- id: yealink-prime-by-lldp
+  strength: strong
+  why: Yealink lists Linux for these T5 Prime desk phones. Other T5 phones run Android.
+  if:
+    lldp: {capability: telephone, description: [Yealink SIP-T53, Yealink SIP-T53W, Yealink SIP-T54W, Yealink SIP-T57W]}
+  says: {os: linux}
+  yes:
+    - lldp: {capabilities: [telephone], description: Yealink SIP-T54W 99.98.0.7}
+  no:
+    - lldp: {capabilities: [telephone], description: Yealink SIP-T58A}
+- id: yealink-video-by-lldp
+  strength: strong
+  why: Yealink lists Android for these video phones.
+  if:
+    lldp: {capability: telephone, description: [Yealink SIP-T58A, Yealink VP59, Yealink SIP-VP59]}
+  says: {os: android}
+  yes:
+    - lldp: {capabilities: [telephone], description: Yealink VP59}
+  no:
+    - lldp: {capabilities: [telephone], description: Yealink SIP-T53}
+- id: grandstream-video-by-lldp
+  strength: strong
+  why: These Grandstream video phones run Android.
+  if:
+    lldp: {capability: telephone, description: [Grandstream GXV3350, Grandstream GXV3370, Grandstream GXV3380]}
+  says: {os: android}
+  yes:
+    - lldp: {capabilities: [telephone], description: Grandstream GXV3370 1.2.3.4}
+  no:
+    - lldp: {capabilities: [telephone], description: Grandstream GXP2170}
+- id: cisco-phoneos-by-lldp
+  strength: strong
+  why: Cisco documents PhoneOS on the Video Phone 8875 and the 9800 series desk phones.
+  if:
+    lldp: {capability: telephone, description: [Cisco Video Phone 8875, Cisco Desk Phone 9841, Cisco Desk Phone 9851, Cisco Desk Phone 9861, Cisco Desk Phone 9871]}
+  says: {os: cisco-phoneos}
+  yes:
+    - lldp: {capabilities: [telephone], description: "Cisco Desk Phone 9851,V9"}
+  no:
+    - lldp: {capabilities: [telephone], description: Cisco IP Phone 8845}
+    - lldp: {capabilities: [bridge], description: Cisco Desk Phone 9851}

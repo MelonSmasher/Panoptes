@@ -38,6 +38,8 @@ const types = [
   "vuln.kev",
   "vuln.epss",
   "rule.matched",
+  "rule.failing",
+  "rule.works_again",
   "device.updated",
   "device.merged",
   "device.retired",
@@ -305,6 +307,16 @@ function sampleEvents(now: number, full: boolean): Event[] {
     baseline: false,
     detail: { kind: "notification_failed", channel: { id: "channel_hook", name: "On call" }, error: "the answer was 502 Bad Gateway" },
   });
+  const noisy = { id: "rule_anything", name: "Anything new" };
+  out.push(
+    {
+      type: "rule.failing",
+      at: new Date(now - 28 * hour),
+      baseline: false,
+      detail: { kind: "rule_trouble", rules: [{ rule: noisy, problem: "the search finds more than 10000 devices; make it narrower" }] },
+    },
+    { type: "rule.works_again", at: new Date(now - 26 * hour), baseline: false, detail: { kind: "rule_trouble", rules: [{ rule: noisy, problem: "" }] } },
+  );
   const warehouse = { baseline: false, site: { id: "site_warehouse", name: "Warehouse" } };
   const eyes: Named[] = [{ id: "eye_eye-warehouse", name: "eye-warehouse" }];
   const lastHeard = new Date(now - 31 * hour);

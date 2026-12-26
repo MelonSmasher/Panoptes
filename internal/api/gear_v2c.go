@@ -22,10 +22,6 @@ import (
 // with the password, and that's for the one with that MAC address. Behind a router
 // where nobody sees MAC addresses, it's for whoever has the address, until that hasn't answered for a week: see mayuse.AddressOver.
 
-// knownThroughNeighbor is GEAR_STATE_KNOWN_THROUGH_NEIGHBOR: nobody ever got an answer from it, and LLDP or CDP speaks of it. Its
-// name comes with ws/api/known-not-read.
-const knownThroughNeighbor = apiv1.GearState(10)
-
 // v2cReader is an eye of a management network that could read an address there.
 type v2cReader struct {
 	id, name     string
@@ -123,7 +119,7 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 			return false // whoever excludes one of its addresses means the whole device
 		}
 		return slices.Contains([]apiv1.GearState{
-			apiv1.GearState_GEAR_STATE_WAITS, apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearState_GEAR_STATE_UNREACHABLE, apiv1.GearState_GEAR_STATE_REFUSED, apiv1.GearState_GEAR_STATE_NOT_WANTED, knownThroughNeighbor,
+			apiv1.GearState_GEAR_STATE_WAITS, apiv1.GearState_GEAR_STATE_LEFT_ALONE, apiv1.GearState_GEAR_STATE_UNREACHABLE, apiv1.GearState_GEAR_STATE_REFUSED, apiv1.GearState_GEAR_STATE_NOT_WANTED,
 		}, f.GetState())
 	}
 	var ips []netip.Addr

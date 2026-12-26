@@ -143,6 +143,14 @@ func TestIntegrationSavedSearchOfAnAlertRule(t *testing.T) {
 	if _, err := change(sam, "Old logins", "port:23,2323"); err != nil {
 		t.Errorf("the owner can't change the name: %v", err)
 	}
+	trouble := func(when, want string) {
+		t.Helper()
+		var got string
+		if err := f.pool.QueryRow(t.Context(), `SELECT problem || CASE WHEN tried_at IS NULL THEN ', to be tried' ELSE '' END FROM alert_rules`).Scan(&got); err != nil || got != want {
+			t.Errorf("%s, the rule says %q, %v, want %q", when, got, err, want)
+		}
+	}
+	f.exec(`UPDATE alert_rules SET problem = 'too late', tried_at = $1`, noon)
 	if _, err := change(sam, "Old logins", " port:23,2323  "); err != nil {
 		t.Errorf("a space more makes a difference: %v", err)
 	}
@@ -152,11 +160,13 @@ func TestIntegrationSavedSearchOfAnAlertRule(t *testing.T) {
 		t.Errorf("after a change of the settings, the owner can't save it: %v", err)
 	}
 	is("after another name", "Old logins", "port:23,2323")
+	trouble("after another name", "too late")
 	f.srv.cfg.WindowDays = 30
 	if _, err := change(admin, "Old logins", "port:23"); err != nil {
 		t.Errorf("an administrator can't change the query: %v", err)
 	}
 	is("after an administrator changed it", "Old logins", "port:23")
+	trouble("after another query", ", to be tried")
 	f.exec(`DELETE FROM alert_rules`)
 	if _, err := change(sam, "Old logins", "port:9"); err != nil {
 		t.Errorf("after the rule is gone: %v", err)

@@ -93,6 +93,8 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.EPSSAlarm
 	case *eventsv1.Event_RuleMatched:
 		return alert.ForRule(ev.GetRuleMatched().GetRuleId())
+	case *eventsv1.Event_RuleFailing, *eventsv1.Event_RuleWorksAgain:
+		return alert.EyeOffline // or that of a rule: see tellOfRules
 	}
 	return ""
 }
@@ -350,6 +352,9 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		if err := n.matched(ctx, q, ev.GetOrgId(), detail.RuleMatched, devices, what); err != nil {
 			return nil, false, err
 		}
+
+	case *eventsv1.Event_RuleFailing, *eventsv1.Event_RuleWorksAgain:
+		n.aboutTroubledRules(ev, what)
 
 	case *eventsv1.Event_EyeUnapproved:
 		if err := n.aboutUnapproved(ctx, q, ev.GetOrgId(), detail.EyeUnapproved, what); err != nil {

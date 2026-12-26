@@ -49,6 +49,8 @@ message SignInServer {
   google.protobuf.Timestamp clock_ahead_at = 13;
   // On how many devices somebody or something has signed in through it. If it's deleted, whose those are is worked out anew.
   uint32 devices = 14;
+  // The username of whoever added it. Empty if nobody knows.
+  string added_by = 15;
 }
 message SignInGap {
   google.protobuf.Timestamp since = 1;

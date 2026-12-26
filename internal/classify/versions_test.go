@@ -590,6 +590,10 @@ func TestSystemVersionRules(t *testing.T) {
 		e       Evidence
 		os, ver string
 	}{
+		"polycom-uc-by-lldp":     {Evidence{Neighbors: []Neighbor{{Description: "Polycom;SoundPointIP-SPIP_999;Example;SIP/4.0.98.7654/05-Jan-28 10:00;"}}}, "polycom-uc", "4.0.98.7654"},
+		"hiveos-version-by-page": {Evidence{Services: []Service{{Port: 443, Protocol: "http", Cert: hiveAP, App: "hiveos", Version: "99.8r7a"}}}, "hiveos", "99.8r7a"},
+		"hiveos-by-snmp":         {Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.26928.1.999", Description: "AP999C, HiveOS 99.8r7a build-123456"}}, "hiveos", "99.8r7a"},
+
 		// SNMP gear rules
 		"routeros-on-a-computer": {Evidence{SNMP: SNMP{Description: "RouterOS CHR 7.24.2 (stable)"}}, "routeros", "7.24.2"}, //nolint:misspell // its name
 

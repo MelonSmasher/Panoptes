@@ -142,7 +142,7 @@ test("the press sends what was chosen, and reads what the server says about each
   const api = switchesApi(
     createRouterTransport(({ service }) => {
       service(InfrastructureService, {
-        listGear: () => ({ gear: [gear, { ipAddresses: ["192.0.2.10"], state: 99 as GearState }], canRead: true, networkRevision: "r", goesOn: { logins: [{ id: "l", name: "L" }] }, paused: [{ login: { id: "l", name: "L" }, until: timestampFromDate(at), refusedBy: 5 }], shortLogins: [{ id: "l", name: "L" }] }),
+        listGear: () => ({ gear: [gear, { ipAddresses: ["192.0.2.10"], state: 99 as GearState }, { ipAddresses: ["192.0.2.11"], state: GearState.KNOWN }], canRead: true, networkRevision: "r", goesOn: { logins: [{ id: "l", name: "L" }] }, paused: [{ login: { id: "l", name: "L" }, until: timestampFromDate(at), refusedBy: 5 }], shortLogins: [{ id: "l", name: "L" }] }),
         readGear({ managementNetworkId, networkRevision, choices, tryAgainLoginIds, shortPassphrasesAccepted, handOverKeys }) {
           seen.push([managementNetworkId, networkRevision, choices.map((c) => [c.key, c.read]), tryAgainLoginIds, shortPassphrasesAccepted, handOverKeys]);
           return { reading: 1, changed: [gear] };
@@ -154,6 +154,7 @@ test("the press sends what was chosen, and reads what the server says about each
   expect(list).toMatchObject({ canRead: true, revision: "r", goesOn: { since: undefined, logins: [{ id: "l", name: "L" }], eyes: [] }, paused: [{ until: at, refusedBy: 5 }], shortLogins: [{ id: "l", name: "L" }] });
   expect(list.all[0]).toMatchObject({ key: "k", group: "maybe", marks: ["edp", "mac_maker"], state: "unreachable", why: "w", help: "h", maker: "M", triedAt: at, nextTry: undefined, looksLike: { id: "d", name: "other" }, bothAnswer: true, handOverKey: "hk", handOverProblem: "hp" });
   expect(list.all[1]).toMatchObject({ key: "", group: undefined, state: "alone" });
+  expect(list.all[2]!.state).toBe("known");
   const { reading, changed } = await api.readGear("m", "r", [{ key: "k", read: true }, { key: "x", read: false }], ["l"], true, ["hand"]);
   expect([reading, changed.map((g) => g.name)]).toEqual([1, ["sw"]]);
   expect(seen).toEqual([["m", "r", [["k", true], ["x", false]], ["l"], true, ["hand"]]]);

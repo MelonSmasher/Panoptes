@@ -28,7 +28,7 @@ export const calledGear = (g: Gear) => g.name || g.addresses[0]!;
 export const Sentence = ({ text }: { text: string }) => text && <Untrusted text={`${capital(text)}.`} />;
 
 /** What the list is about. Those that were tried already have a button of their own among the others. */
-const offered = (g: Gear) => g.state === "waits" || g.state === "left" || g.state === "alone" || neverTried(g);
+const offered = (g: Gear) => g.state === "waits" || g.state === "left" || g.state === "alone" || g.state === "known" || neverTried(g);
 
 /** What somebody has set up by hand has a place of its own on the page, also while its login isn't sent. */
 const setUp = (g: Gear) => g.handOverKey !== "" || g.handOverProblem !== "";
@@ -120,7 +120,8 @@ export function Press({ network, done }: { network: ManagementNetwork; done(): v
 
 /** Many can't do better than SNMPv2c. Without a login for that, there'd be nothing to do about them here. */
 function OnlyV2c({ network, found }: { network: ManagementNetwork; found: GearList }) {
-  const silent = found.all.filter(neverTried).length;
+  // Access points that a controller manages don't take one either. It's only for them if there's nothing else that it could be for.
+  const silent = found.all.filter(neverTried).length || found.all.filter((g) => g.state === "known").length;
   const { buttons, panel } = usePanels([{ name: "Add a community string", panel: (close) => <AddString network={network} close={close} /> }], "", null, "button");
   if (silent === 0 || network.logins.length > found.goesOn.logins.length) return null;
   return (

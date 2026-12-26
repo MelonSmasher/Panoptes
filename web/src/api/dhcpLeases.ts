@@ -20,6 +20,8 @@ export type LeaseServer = {
   refused: Record<string, number>;
   /** The networks that the server couldn't read itself. */
   unread: string[];
+  /** The username of whoever added it, if anybody knows. */
+  addedBy?: string;
 };
 
 export type Lease = {
@@ -50,8 +52,8 @@ export const [useLeases, LeasesSource] = defineSource<Source>((transport) => {
   return {
     async servers(signal) {
       const { servers } = await client.listLeaseServers({}, { signal });
-      return servers.map(({ serverId: id, name, addressSpace, heardAt, leases, known, refused, unread }) => ({
-        id, name, space: named(addressSpace), heard: heardAt && timestampDate(heardAt), leases, known, refused, unread,
+      return servers.map(({ serverId: id, name, addressSpace, heardAt, leases, known, refused, unread, addedBy }) => ({
+        id, name, space: named(addressSpace), heard: heardAt && timestampDate(heardAt), leases, known, refused, unread, addedBy: addedBy || undefined,
       }));
     },
     async device(deviceId, signal) {
@@ -70,7 +72,7 @@ export function createSampleLeases(): Source {
   const main = { id: "aspace_main", name: "main" };
   let servers: LeaseServer[] = sampleIsNew()
     ? []
-    : [{ id: "lease_1", name: "DHCP East", space: main, heard: from(-12), leases: 1840, known: 1212, refused: { no_mac: 3, visitors: 210 }, unread: [] }];
+    : [{ id: "lease_1", name: "DHCP East", space: main, heard: from(-12), leases: 1840, known: 1212, refused: { no_mac: 3, visitors: 210 }, unread: [], addedBy: "ash" }];
   if (sampleIsFull()) {
     servers.push({ id: "lease_2", name: "DHCP North", space: main, heard: from(-3 * 1440), leases: 96_400, known: 80_112, refused: { bad_address: 2, twice: 1 }, unread: ["198.51.100.0/25", "203.0.113.0/24"] });
   }

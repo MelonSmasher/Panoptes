@@ -36,6 +36,8 @@ message LeaseServer {
   map<string, uint32> refused = 7;
   // The networks that it couldn't read itself.
   repeated string unread = 8;
+  // The username of whoever added it. Empty if nobody knows.
+  string added_by = 9;
 }
 
 message CreateLeaseServerRequest {

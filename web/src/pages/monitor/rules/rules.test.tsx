@@ -37,6 +37,12 @@ test("a rule that can't see everything says so", async () => {
   expect((await row("Certificates to renew")).textContent).not.toContain("It may miss");
 });
 
+test("a link to a rule leads to it", async () => {
+  renderMonitor("/monitor/rules#rule_cameras");
+  const cameras = await row("Cameras at the warehouse");
+  await waitFor(() => expect(document.activeElement).toBe(cameras));
+});
+
 describe("making one", () => {
   test("from a search, with what matches now, and what to ignore about it", async () => {
     const user = userEvent.setup();

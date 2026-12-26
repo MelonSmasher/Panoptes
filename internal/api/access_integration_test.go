@@ -4,6 +4,7 @@ package api
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 )
 
 // Keys and tokens outlive whoever made them. Whoever shuts somebody out sees which ones, and takes along
@@ -40,6 +42,11 @@ func TestIntegrationWhatSomebodyLeavesBehind(t *testing.T) {
 	revoked := token(second, &apiv1.CreateEnrollmentTokenRequest{For: &apiv1.CreateEnrollmentTokenRequest_SiteId{SiteId: "hq"}})
 	call(t, second.eyes().RevokeEnrollmentToken, &apiv1.RevokeEnrollmentTokenRequest{TokenId: revoked})
 	call(t, second.workers().CreateWorkerToken, &apiv1.CreateWorkerTokenRequest{WorkerId: "w-lan"})
+	signIns := call(t, second.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "NPS East"}).GetServerId()
+	call(t, second.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "DHCP East", AddressSpaceId: "lan"})
+	gone := call(t, second.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "Deleted", AddressSpaceId: "lan"}).GetServerId()
+	call(t, second.dhcpLeases().DeleteLeaseServer, &apiv1.DeleteLeaseServerRequest{ServerId: gone})
+	call(t, s.admin.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "The other one's", AddressSpaceId: "lan"})
 	s.exec(`UPDATE enrollment_tokens SET used_at = now(), used_by_eye_id = 'east' WHERE token_id = $1`, token(second, &apiv1.CreateEnrollmentTokenRequest{For: &apiv1.CreateEnrollmentTokenRequest_EyeId{EyeId: "east"}}))
 	mine := key(s.admin, "The other one's")
 
@@ -88,7 +95,7 @@ func TestIntegrationWhatSomebodyLeavesBehind(t *testing.T) {
 
 	// Somebody else's isn't theirs, and then nothing happens at all.
 	s.entries()
-	for what, ids := range map[string][]string{"another's key": {firewall.GetKey().GetKeyId(), mine.GetKey().GetKeyId()}, "one that isn't there": {"x"}, "too many": make([]string, maxRevoked+1)} {
+	for what, ids := range map[string][]string{"another's key": {firewall.GetKey().GetKeyId(), mine.GetKey().GetKeyId()}, "one that isn't there": {"x"}, "a server": {signIns}, "too many": make([]string, maxRevoked+1)} {
 		code := connect.CodeNotFound
 		if len(ids) > maxRevoked {
 			code = connect.CodeInvalidArgument
@@ -133,6 +140,10 @@ func TestIntegrationWhatSomebodyLeavesBehind(t *testing.T) {
 	}
 	if n := says(call(t, users.ListUserAccess, &apiv1.ListUserAccessRequest{UserId: "second"}).GetAccess()); n != "EYE_TOKEN acme HQ, LOOKUP_KEY DNS server (used)" {
 		t.Errorf("somebody who's disabled has made %s", n)
+	}
+	// The servers that they added go on, and it says so.
+	if got := call(t, users.ListUserAccess, &apiv1.ListUserAccessRequest{UserId: "second"}).GetServers(); !slices.Equal(got, []string{"DHCP East", "NPS East"}) {
+		t.Errorf("the servers that they added are %v", got)
 	}
 	// A token that has expired opens nothing.
 	s.owner(`UPDATE enrollment_tokens SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 second' WHERE token_id = '` + forSite + `'`)
@@ -179,5 +190,28 @@ func TestIntegrationSameUserIDInTwoOrganizations(t *testing.T) {
 	var role string
 	if err := f.pool.QueryRow(t.Context(), `SELECT role FROM users WHERE org_id='other' AND user_id='acme-member'`).Scan(&role); err != nil || role != roleMember {
 		t.Errorf("the other member's role is %q, %v", role, err)
+	}
+}
+
+// For servers from before anybody wrote down who added them, the log of changes knows.
+func TestIntegrationWhoAddedServersBefore(t *testing.T) {
+	t.Parallel()
+	d := before(t, "api_who_made_server_keys")
+	old := &fixture{t: t, pool: d.Owner(t), clock: newClock()}
+	old.owned()
+	old.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'home', 'Home')`)
+	old.exec(`INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'east', 'East', 'a'), ('acme', 'west', 'West', 'b')`)
+	old.exec(`INSERT INTO lease_servers (org_id, server_id, name, address_space_id, key_hash) VALUES ('acme', 'east', 'East', 'home', 'c'), ('acme', 'west', 'West', 'home', 'd')`)
+	old.exec(`INSERT INTO audit_log (org_id, entry_id, at, actor_kind, actor_id, action, object_kind, object_id) VALUES
+		('acme', '1', now(), 'user', 'acme-admin', 'signin_server.created', 'signin_server', 'east'),
+		('acme', '2', now(), 'user', 'acme-admin', 'lease_server.created', 'lease_server', 'west'),
+		('acme', '3', now(), 'user', 'acme-admin', 'signin_server.revoked', 'signin_server', 'west'),
+		('acme', '4', now(), 'user', 'nobody-here', 'lease_server.created', 'lease_server', 'east')`)
+	if err := db.Migrate(t.Context(), d.OwnerURL, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	const by = `SELECT (SELECT string_agg(concat(server_id, ' ', created_by), ', ' ORDER BY server_id) FROM signin_servers) || '; ' || (SELECT string_agg(concat(server_id, ' ', created_by), ', ' ORDER BY server_id) FROM lease_servers)`
+	if got, want := old.text(by), "east acme-admin, west ; east , west acme-admin"; got != want {
+		t.Errorf("they were added by %s, want %s", got, want)
 	}
 }

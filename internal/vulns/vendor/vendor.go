@@ -159,7 +159,9 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		case a.unclear:
 			c.Caveat = match.Branches
 		}
-		if s.oddModule() || s.oddPlatform(p) {
+		// What's left behind a repair is no less unclear if only a part of the software has it. The NVD can settle
+		// which branch was repaired, and nobody has to stay possible for good who has the repair.
+		if c.Caveat != match.Branches && (s.oddModule() || s.oddPlatform(p)) {
 			c.Caveat = match.Conditional
 		}
 		if !slices.Contains(out, c) {
@@ -300,6 +302,8 @@ var (
 	number = regexp.MustCompile(`^\d{1,9}(\.\d{1,9}){0,5}([-_.]?(p|rc|beta|alpha|b|a|pre|m|cr|sp|s)[-_.]?\d{0,4}|[a-z]{1,2})?$`)
 	// branch is every version that starts like that.
 	branch = regexp.MustCompile(`^(\d{1,9}(?:\.\d{1,9}){0,3})\.[x*]$`)
+	// ends are the first and the last version of a range, in one text.
+	ends = regexp.MustCompile(`^([\d.]+)\s*-\s*([\d.]+)$`)
 	// limit is one end of a range in words of its own.
 	limit = regexp.MustCompile(`^(<=|>=|<|>|=)\s*(\S+)$`)
 )
@@ -389,8 +393,8 @@ func (v *Version) repairs(p cpe.Product, s span) ([]span, bool) {
 	return list, true
 }
 
-// words reads an entry that has all of it in one text: a version, a branch such as 2.4.x, or
-// limits such as ">= 1.2, < 1.3.5".
+// words reads an entry that has all of it in one text: a version, a branch such as 2.4.x, limits such
+// as ">= 1.2, < 1.3.5", or the first and the last version, such as Oracle's "8.4.0-8.4.13".
 func (v *Version) words(p cpe.Product) ([]span, bool) {
 	if len(v.Changes) > 0 || len(v.Version) > maxLength {
 		return nil, false
@@ -400,6 +404,16 @@ func (v *Version) words(p cpe.Product) ([]span, bool) {
 	}
 	if m := branch.FindStringSubmatch(strings.ToLower(strings.TrimSpace(v.Version))); m != nil {
 		return []span{{from: m[1], to: after(m[1]), toOpen: true, whole: true}}, true
+	}
+	if m := ends.FindStringSubmatch(strings.TrimSpace(v.Version)); m != nil {
+		from, ok := plain(p, m[1])
+		to, ok2 := plain(p, m[2])
+		// In one branch it can't mean anything else. 1.2.3-4 is a version, and 8.0.0-9.6.0 leaves out what was
+		// repaired on the way.
+		if b := p.Branch(from); !ok || !ok2 || b == "" || b != p.Branch(to) {
+			return nil, false
+		}
+		return span{from: from, to: to}.sane(p)
 	}
 	var s span
 	for _, part := range strings.Split(v.Version, ",") {

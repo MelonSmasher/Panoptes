@@ -29,6 +29,8 @@ const names: Record<string, string> = {
   "vuln.kev": "Vulnerabilities that are exploited elsewhere",
   "vuln.epss": "Vulnerabilities that are expected to be exploited soon",
   "rule.matched": "Matches of alert rules",
+  "rule.failing": "Alert rules that stopped working",
+  "rule.works_again": "Alert rules that work again",
   "eye.offline": "Eyes that went offline",
   "eye.online": "Eyes that came back",
   "eye.unapproved": "Eyes that nobody let in",

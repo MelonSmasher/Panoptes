@@ -22,8 +22,8 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   createUser(user: NewUser): Promise<User>;
   /** Ends the user's sessions too. */
   resetPassword(id: string, password: string): Promise<void>;
-  /** What a user has made that still opens something, by kind, the newest first. */
-  userAccess(id: string, signal?: AbortSignal): Promise<UserAccess[]>;
+  /** What a user has made that still opens something, by kind, the newest first, and the names of the servers that they added. Those go on. */
+  userAccess(id: string, signal?: AbortSignal): Promise<{ made: UserAccess[]; servers: string[] }>;
   /** The owner and the last administrator keep their role. Revokes some of what the user made at the same time, and returns what still works. */
   setUserRole(id: string, role: Role, revoke: string[]): Promise<UserAccess[]>;
   /** What the directory says right now. Without a role, none of their groups gives them one. With atSignIn, there's nobody to ask, and only their next sign-in says. */
@@ -926,9 +926,10 @@ export interface ManagementNetwork {
 
 /**
  * read, away for out of service, waits for somebody to choose it, alone if no login may go there now, trying for the first
- * time, refused the login, unreachable, unclear whether it's one that's known already, and left out by somebody.
+ * time, refused the login, unreachable, unclear whether it's one that's known already, left out by somebody, and known: an
+ * access point that doesn't answer, as is usual with a controller.
  */
-export type GearState = "read" | "away" | "waits" | "alone" | "trying" | "refused" | "unreachable" | "unclear" | "left";
+export type GearState = "read" | "away" | "waits" | "alone" | "trying" | "refused" | "unreachable" | "unclear" | "left" | "known";
 
 /** What says that it's gear. Those of makers and of a person are weak: that maker has other things too, and a person's word isn't
  * the device's. in_network says nothing: it's only there, and gear with nothing but SNMPv2c is silent until it's asked. */

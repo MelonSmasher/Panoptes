@@ -176,6 +176,7 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 	if err := s.soonWords(ctx, tx, orgID, n, list); err != nil {
 		return nil, err
 	}
+	n.sayKnown(list) // last, because the others go by the state that this replaces
 	resp := &apiv1.ListGearResponse{NetworkRevision: n.revision(), CanRead: true, GoesOn: &apiv1.ListGearResponse_GoesOn{Since: m.GetReadsByItselfSince(), Eyes: m.GetEyes()}}
 	for _, l := range n.logins {
 		if l.v3 {

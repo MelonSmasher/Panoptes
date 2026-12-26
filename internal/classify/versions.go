@@ -6,6 +6,8 @@ import (
 )
 
 var (
+	hiveRelease    = regexp.MustCompile(`^\d+\.\d+r\d+[a-z]?(?:\.\d+)*$`)
+	ucRelease      = regexp.MustCompile(`^\d+\.\d+\.\d+(?:\.\d+)?$`)
 	aosCXVersion   = regexp.MustCompile(`^[A-Za-z]{2}\.(\d+\.\d+(?:\.\d+)*)$`)
 	dottedVersion  = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)*$`)
 	appleVersion   = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)?$`)
@@ -35,6 +37,16 @@ func systemVersion(osKey, raw string) string {
 		v = v[1:]
 	}
 	switch osKey {
+	case "hiveos":
+		if hiveRelease.MatchString(v) {
+			return v
+		}
+		return ""
+	case "polycom-uc":
+		if ucRelease.MatchString(v) {
+			return v
+		}
+		return ""
 	case "windows":
 		return windowsRelease(v)
 	case "arubaos-cx":

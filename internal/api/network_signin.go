@@ -25,7 +25,7 @@ func (s networkSignInService) CreateSignInServer(ctx context.Context, req *conne
 	}
 	id, secret := db.NewID(), newSecret("nps_")
 	err := s.write(ctx, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO signin_servers(org_id,server_id,name,key_hash) VALUES($1,$2,$3,$4)`, caller(ctx).orgID, id, name, nps.Hash(secret))
+		_, err := tx.Exec(ctx, `INSERT INTO signin_servers(org_id,server_id,name,key_hash,created_by) VALUES($1,$2,$3,$4,$5)`, caller(ctx).orgID, id, name, nps.Hash(secret), caller(ctx).id)
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.Code == "23505" {
 			return refuse(connect.CodeAlreadyExists, "a sign-in server already has that name")
@@ -95,6 +95,7 @@ func (s networkSignInService) ListSignInServers(ctx context.Context, _ *connect.
  (SELECT count(DISTINCT m.device_id) FROM (SELECT mac FROM signin_seen WHERE org_id=$1 AND server_id=s.server_id AND kind<>'hint'
   UNION SELECT mac FROM signin_days WHERE org_id=$1 AND server_id=s.server_id AND kind<>'hint'
    AND last_at>=coalesce((SELECT seen_at-interval '1 day' FROM whose_runs WHERE org_id=$1),'-infinity')) x JOIN device_macs m ON m.org_id=$1 AND m.mac=x.mac),
+ coalesce((SELECT u.username FROM signin_servers v JOIN users u ON u.org_id=v.org_id AND u.user_id=v.created_by WHERE v.org_id=$1 AND v.server_id=s.server_id),''),
  g.since,g.until_at FROM (SELECT * FROM signin_status WHERE org_id=$1 ORDER BY name LIMIT 100) s LEFT JOIN LATERAL (
  SELECT since,until_at FROM signin_gaps WHERE org_id=s.org_id AND server_id=s.server_id
  ORDER BY since DESC,until_at DESC LIMIT 100
@@ -109,7 +110,7 @@ func (s networkSignInService) ListSignInServers(ctx context.Context, _ *connect.
 	for rows.Next() {
 		server := &apiv1.SignInServer{}
 		var ahead, limited, heard, oldest, since, until *time.Time
-		if err = rows.Scan(&server.ServerId, &server.Name, &server.Silent, &server.Revoked, &ahead, &limited, &heard, &oldest, &server.Received, &server.Stored, &server.Refused, &server.Waiting, &server.Devices, &since, &until); err != nil {
+		if err = rows.Scan(&server.ServerId, &server.Name, &server.Silent, &server.Revoked, &ahead, &limited, &heard, &oldest, &server.Received, &server.Stored, &server.Refused, &server.Waiting, &server.Devices, &server.AddedBy, &since, &until); err != nil {
 			return nil, err
 		}
 		if current == nil || current.ServerId != server.ServerId {

@@ -388,6 +388,29 @@ rules:
     no:
       - title: OctoPrint
 
+  # The page of an access point itself. Some versions put the word "Engine" where the number should be. Then nobody knows it.
+  - id: hiveos
+    revision: 1
+    name: Extreme NetConfig UI
+    about: application
+    signs:
+      - title: '^Extreme NetConfig UI$'
+        html: '<input [^>]{0,100}\bname="miniHiveUI"'
+    version:
+      - html: '<form action="login\.php5\?version=(\d+\.\d+r\d+[a-z]?(?:\.\d+){0,2})"'
+    source: its own login page, 10.6
+    yes:
+      - title: Extreme NetConfig UI
+        html: <form action="login.php5?version=99.8r7a" method="post"><input type="hidden" name="miniHiveUI" id="miniHiveUI" value="1">
+        version: 99.8r7a
+      - title: Extreme NetConfig UI
+        html: <form action="login.php5?version=Engine" method="post"><input type="hidden" name="miniHiveUI" id="miniHiveUI" value="1">
+    no:
+      - title: Example
+        html: <input type="hidden" name="miniHiveUI" value="1">
+      - title: Extreme NetConfig UI
+        html: <p>How to open login.php5?version=99.8r7a on an access point</p>
+
 # Questions are a request of their own, one GET each unless there's code for it, for what a device or an application says about itself to anybody.
 # One is only here if its maker has documented it for reading, or if its own pages ask for it before a login, and nothing
 # happens on the device by it. It's only sent where a first sign fits, once a day at most, and never again to a

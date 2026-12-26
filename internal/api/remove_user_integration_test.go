@@ -33,6 +33,8 @@ func TestIntegrationRemoveAUser(t *testing.T) {
 		call(t, sam.keys().CreateLookupKey, &apiv1.CreateLookupKeyRequest{Name: name, AddressSpaceIds: []string{"home"}})
 	}
 	call(t, sam.scripts().CreateScriptKey, &apiv1.CreateScriptKeyRequest{Name: "Report"})
+	call(t, sam.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "NPS East"})
+	call(t, sam.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "DHCP East", AddressSpaceId: "home"})
 	for name, shared := range map[string]bool{"Mine": false, "Ours": true} {
 		call(t, sam.saved().CreateSavedSearch, &apiv1.CreateSavedSearchRequest{Settings: &apiv1.SavedSearchSettings{Name: name, Query: "port:22", Shared: shared}})
 	}
@@ -49,12 +51,22 @@ func TestIntegrationRemoveAUser(t *testing.T) {
 	f.srv.changed = newLimiter(1, time.Hour, f.clock.now)
 	call(t, users.RemoveUser, remove("sam"))
 	f.srv.changed = usual
+	var goOn bool
 	rows := f.logOf("acme")
 	if last := strings.Join(rows[len(rows)-4:], "\n"); strings.Count(last, "lookup_key.revoked") != 2 || !strings.Contains(last, "script_key.revoked") || !strings.HasSuffix(last, "user.removed sam Sam") {
 		t.Errorf("the log ends with\n%s", last)
 	}
 	if left := call(t, users.ListUserAccess, &apiv1.ListUserAccessRequest{UserId: "sam"}).GetAccess(); len(left) != 0 {
 		t.Errorf("there's still %v", left)
+	}
+	// The servers that they added go on reporting, and it still says whose they were.
+	signIns := call(t, f.as("acme-admin").networkSignIns().ListSignInServers, &apiv1.ListSignInServersRequest{}).GetServers()
+	leases := call(t, f.as("acme-admin").dhcpLeases().ListLeaseServers, &apiv1.ListLeaseServersRequest{}).GetServers()
+	if len(signIns) != 1 || signIns[0].GetRevoked() || signIns[0].GetAddedBy() != "Sam (removed)" || len(leases) != 1 || leases[0].GetAddedBy() != "Sam (removed)" {
+		t.Errorf("the servers are %v and %v", signIns, leases)
+	}
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) = 1 FROM lease_servers WHERE key_hash IS NOT NULL`).Scan(&goOn); err != nil || !goOn {
+		t.Errorf("the key of the DHCP server still works: %v, %v", goOn, err)
 	}
 	names := func() (all []string) {
 		for _, u := range call(t, users.ListUsers, &apiv1.ListUsersRequest{}).GetUsers() {

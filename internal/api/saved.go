@@ -194,6 +194,10 @@ func (s savedSearchService) UpdateSavedSearch(ctx context.Context, req *connect.
 		if err := takeTurns(ctx, tx, who.orgID); err != nil {
 			return err
 		}
+		// Its rules come before it, as when they run.
+		if _, err := tx.Exec(ctx, `SELECT FROM alert_rules WHERE org_id = $1 AND search_id = $2 ORDER BY rule_id FOR UPDATE`, who.orgID, id); err != nil {
+			return fmt.Errorf("locking the alert rules of a search: %w", err)
+		}
 		old, err := editSaved(ctx, tx, id)
 		if err != nil {
 			return err
@@ -247,6 +251,12 @@ func (s savedSearchService) UpdateSavedSearch(ctx context.Context, req *connect.
 		}
 		if err != nil {
 			return fmt.Errorf("changing a saved search: %w", err)
+		}
+		if normalized != old.GetNormalized() {
+			// What was wrong with the search before says nothing about it now.
+			if _, err := tx.Exec(ctx, `UPDATE alert_rules SET tried_at = NULL, problem = '' WHERE org_id = $1 AND search_id = $2`, who.orgID, id); err != nil {
+				return fmt.Errorf("having alert rules try a changed search: %w", err)
+			}
 		}
 		if resp.Search, err = getSaved(ctx, tx, who, id); err != nil {
 			return err

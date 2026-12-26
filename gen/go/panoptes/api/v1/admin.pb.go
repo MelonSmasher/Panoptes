@@ -787,7 +787,10 @@ func (x *ListUserAccessRequest) GetUserId() string {
 type ListUserAccessResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// By kind, the newest first.
-	Access        []*UserAccess `protobuf:"bytes,1,rep,name=access,proto3" json:"access,omitempty"`
+	Access []*UserAccess `protobuf:"bytes,1,rep,name=access,proto3" json:"access,omitempty"`
+	// The names of the servers that they added for network sign-ins or leases, and that go on reporting. Nothing here
+	// revokes their keys.
+	Servers       []string `protobuf:"bytes,2,rep,name=servers,proto3" json:"servers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -825,6 +828,13 @@ func (*ListUserAccessResponse) Descriptor() ([]byte, []int) {
 func (x *ListUserAccessResponse) GetAccess() []*UserAccess {
 	if x != nil {
 		return x.Access
+	}
+	return nil
+}
+
+func (x *ListUserAccessResponse) GetServers() []string {
+	if x != nil {
+		return x.Servers
 	}
 	return nil
 }
@@ -2584,9 +2594,10 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\x12CreateUserResponse\x12)\n" +
 	"\x04user\x18\x01 \x01(\v2\x15.panoptes.api.v1.UserR\x04user\"0\n" +
 	"\x15ListUserAccessRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"M\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"g\n" +
 	"\x16ListUserAccessResponse\x123\n" +
-	"\x06access\x18\x01 \x03(\v2\x1b.panoptes.api.v1.UserAccessR\x06access\"\xc6\x03\n" +
+	"\x06access\x18\x01 \x03(\v2\x1b.panoptes.api.v1.UserAccessR\x06access\x12\x18\n" +
+	"\aservers\x18\x02 \x03(\tR\aservers\"\xc6\x03\n" +
 	"\n" +
 	"UserAccess\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2 .panoptes.api.v1.UserAccess.KindR\x04kind\x12\x0e\n" +

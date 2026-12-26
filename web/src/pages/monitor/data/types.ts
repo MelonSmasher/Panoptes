@@ -151,6 +151,8 @@ export type EventDetail =
   /** A switch that nobody reads, because its login is kept back, or that's read again: then there's no reason. */
   | { kind: "gear"; network: string; cause: string; gear: { address: string; name: string; why: string }[]; total: number; why: string; help: string }
   | { kind: "unread"; switch: Named; why: string; help: string; since?: Date }
+  /** Alert rules that don't work, or that work again: then they have no problem. */
+  | { kind: "rule_trouble"; rules: { rule: Named; problem: string }[] }
   /** An eye or a worker that flooded the message bus. One of the two is set. */
   | { kind: "suspended"; eye?: Named; worker?: Named; until: Date; messages: number; bytes: number; heartbeats?: boolean; otherName?: boolean }
   /** A disk that Panoptes keeps its data on. The type says whether it fills up, or has room again. */

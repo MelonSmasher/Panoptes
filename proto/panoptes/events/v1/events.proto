@@ -38,7 +38,7 @@ message Event {
   // The device this is about. For device.ip_conflict, that's the one that holds the address. If a virtual
   // gateway does, it's the first other one, and unset if there's none.
   // Unset only for dhcp.rogue_server, whose server needn't be a known device, sometimes for gateway.new, for
-  // notification.failed, the eye.*, bus.*, worker.* and range.* events, and for a rule.matched about several.
+  // notification.failed, the eye.*, bus.*, worker.* and range.* events, and for the rule.* events, unless a rule.matched is about just one.
   optional string device_id = 5;
 
   // Why it's baseline, if that isn't because of new coverage. At most one of these is set, and only
@@ -131,6 +131,8 @@ message Event {
     DiskFilling disk_filling = 138;
     DiskFreed disk_freed = 139;
     RuleMatched rule_matched = 122;
+    RuleFailing rule_failing = 202;
+    RuleWorksAgain rule_works_again = 203;
 
     // From whoever works out whose devices are.
     DeviceWhoseChanged device_whose_changed = 190;
@@ -426,6 +428,36 @@ message RuleMatched {
     google.protobuf.Timestamp observed_at = 8;
     google.protobuf.Timestamp restored_at = 9;
   }
+}
+
+// Alert rules haven't worked for a while, so nobody hears of what they would find. It's sent once for each, with all that are due
+// at that moment. Once they work again, there's a RuleWorksAgain.
+message RuleFailing {
+  // Never empty.
+  repeated TroubledRule rules = 1;
+}
+
+// Alert rules work again.
+message RuleWorksAgain {
+  // Never empty. They have no problem.
+  repeated TroubledRule rules = 1;
+}
+
+// A rule that doesn't work, or didn't.
+message TroubledRule {
+  // Never empty.
+  string rule_id = 1;
+  // What it was called at the time. Never empty.
+  string rule_name = 2;
+  // Why, and what somebody can do about it. A part of the search can be in there.
+  string problem = 3;
+  string help = 4;
+  // It has failed at least since then. Always set.
+  google.protobuf.Timestamp since = 5;
+  // Unset if it never has, or if it does now.
+  google.protobuf.Timestamp last_worked = 6;
+  // Somebody has changed the rule or its search since then.
+  bool changed = 7;
 }
 
 // The classifier decided what kind of device this is.

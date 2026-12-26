@@ -103,7 +103,7 @@ func (r *Runner) silence(ctx context.Context, tx pgx.Tx, one rule, now time.Time
 		return err
 	}
 	waiting := func() error {
-		_, err := tx.Exec(ctx, `UPDATE alert_rules SET tried_at=$3,problem='Waiting for readings to catch up' WHERE org_id=$1 AND rule_id=$2`, one.OrgID, one.ID, now)
+		_, err := tx.Exec(ctx, `UPDATE alert_rules SET tried_at=$3,problem=$4 WHERE org_id=$1 AND rule_id=$2`, one.OrgID, one.ID, now, waitsForReadings)
 		return err
 	}
 	if since == nil {

@@ -127,6 +127,9 @@ message ListUserAccessRequest {
 message ListUserAccessResponse {
   // By kind, the newest first.
   repeated UserAccess access = 1;
+  // The names of the servers that they added for network sign-ins or leases, and that go on reporting. Nothing here
+  // revokes their keys.
+  repeated string servers = 2;
 }
 
 // UserAccess is something that a user has made, and that whoever has it can still use.

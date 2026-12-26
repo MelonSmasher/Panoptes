@@ -192,6 +192,9 @@ func (n *Notifier) event(ctx context.Context, ev *eventsv1.Event) error {
 				return err
 			}
 		}
+		if len(troubledRules(ev)) > 0 {
+			return n.tellOfRules(ctx, tx, ev)
+		}
 		subs, err := subscribers(ctx, tx, orgID, trigger)
 		if f := ev.GetNotificationFailed(); err == nil && f != nil {
 			subs, err = n.others(ctx, tx, orgID, f, subs)

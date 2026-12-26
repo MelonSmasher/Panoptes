@@ -17,7 +17,7 @@ export const v2cCandidates = ({ all }: GearList): Candidate[] =>
   all.filter((g): g is Candidate => {
     if (!g.v2c || g.v2c.cannot !== "") return false;
     if (g.state === "waits" || g.state === "left" || g.state === "alone") return g.key === "";
-    return g.state === "unreachable" || g.state === "refused";
+    return g.state === "unreachable" || g.state === "refused" || g.state === "known";
   });
 
 /** Its own word, or how it behaves. A maker makes other things too, and a person's word isn't the device's. */

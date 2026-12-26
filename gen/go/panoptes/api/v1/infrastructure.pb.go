@@ -173,21 +173,25 @@ const (
 	GearState_GEAR_STATE_UNCLEAR GearState = 8
 	// Somebody has said that it isn't to be read.
 	GearState_GEAR_STATE_NOT_WANTED GearState = 9
+	// It's an access point that doesn't answer, as is usual for one that a controller manages. What's known of it comes from
+	// the devices around it. That's no failure, and once it answers, it's treated like any other.
+	GearState_GEAR_STATE_KNOWN GearState = 10
 )
 
 // Enum value maps for GearState.
 var (
 	GearState_name = map[int32]string{
-		0: "GEAR_STATE_UNSPECIFIED",
-		1: "GEAR_STATE_READ",
-		2: "GEAR_STATE_OUT_OF_SERVICE",
-		3: "GEAR_STATE_WAITS",
-		4: "GEAR_STATE_LEFT_ALONE",
-		5: "GEAR_STATE_TRYING",
-		6: "GEAR_STATE_REFUSED",
-		7: "GEAR_STATE_UNREACHABLE",
-		8: "GEAR_STATE_UNCLEAR",
-		9: "GEAR_STATE_NOT_WANTED",
+		0:  "GEAR_STATE_UNSPECIFIED",
+		1:  "GEAR_STATE_READ",
+		2:  "GEAR_STATE_OUT_OF_SERVICE",
+		3:  "GEAR_STATE_WAITS",
+		4:  "GEAR_STATE_LEFT_ALONE",
+		5:  "GEAR_STATE_TRYING",
+		6:  "GEAR_STATE_REFUSED",
+		7:  "GEAR_STATE_UNREACHABLE",
+		8:  "GEAR_STATE_UNCLEAR",
+		9:  "GEAR_STATE_NOT_WANTED",
+		10: "GEAR_STATE_KNOWN",
 	}
 	GearState_value = map[string]int32{
 		"GEAR_STATE_UNSPECIFIED":    0,
@@ -200,6 +204,7 @@ var (
 		"GEAR_STATE_UNREACHABLE":    7,
 		"GEAR_STATE_UNCLEAR":        8,
 		"GEAR_STATE_NOT_WANTED":     9,
+		"GEAR_STATE_KNOWN":          10,
 	}
 )
 
@@ -5780,7 +5785,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\rGEAR_MARK_EDP\x10\x05\x12\x17\n" +
 	"\x13GEAR_MARK_MAC_MAKER\x10\x06\x12\x1a\n" +
 	"\x16GEAR_MARK_ENGINE_MAKER\x10\a\x12\x18\n" +
-	"\x14GEAR_MARK_IN_NETWORK\x10\b*\x8a\x02\n" +
+	"\x14GEAR_MARK_IN_NETWORK\x10\b*\xa0\x02\n" +
 	"\tGearState\x12\x1a\n" +
 	"\x16GEAR_STATE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fGEAR_STATE_READ\x10\x01\x12\x1d\n" +
@@ -5791,7 +5796,9 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x12GEAR_STATE_REFUSED\x10\x06\x12\x1a\n" +
 	"\x16GEAR_STATE_UNREACHABLE\x10\a\x12\x16\n" +
 	"\x12GEAR_STATE_UNCLEAR\x10\b\x12\x19\n" +
-	"\x15GEAR_STATE_NOT_WANTED\x10\t*\xfd\x01\n" +
+	"\x15GEAR_STATE_NOT_WANTED\x10\t\x12\x14\n" +
+	"\x10GEAR_STATE_KNOWN\x10\n" +
+	"*\xfd\x01\n" +
 	"\x13InfrastructureState\x12$\n" +
 	" INFRASTRUCTURE_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INFRASTRUCTURE_STATE_OFF\x10\x01\x12 \n" +

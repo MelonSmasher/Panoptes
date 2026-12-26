@@ -1,0 +1,49 @@
+# Extreme now calls Aerohive's HiveOS IQ Engine. Its switches and routers can have the same software.
+- id: wap-certificate
+  type: WAP
+  strength: strong
+  why: Aerohive's access points come with a certificate that names the product and its maker.
+  if:
+    service:
+      protocol: http
+      cert: &hiveap ["CN=HiveAP,{_:*},O=Aerohive,", "CN=HiveAP,O=Aerohive,"]
+  yes:
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Aerohive,ST=California,C=US"}]
+  no:
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Other,C=US"}]
+- id: hiveos-by-certificate
+  strength: certain
+  why: The factory certificate for the HiveAP management page identifies HiveOS. It carries no software version.
+  if:
+    service: {protocol: http, cert: *hiveap}
+  says: {maker: Extreme Networks, os: hiveos}
+  yes:
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Aerohive,ST=California,C=US"}]
+  no:
+    - services: [{port: 443, protocol: http, cert: "CN=Example,OU=HiveAP,O=Aerohive,C=US"}]
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Aerohive Labs,C=US"}]
+- id: hiveos-version-by-page
+  strength: certain
+  why: The login form gives the HiveOS release on the same service that presents the HiveAP certificate.
+  if:
+    service: {protocol: http, cert: *hiveap, app: hiveos, version: "{firmware:*.*r*}"}
+  says: {os: hiveos, firmware: $firmware}
+  yes:
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Aerohive,C=US", app: hiveos, version: 99.8r7a}]
+  no:
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Aerohive,C=US", app: hiveos}]
+    - services: [{port: 443, protocol: http, app: hiveos, version: 99.8r7a}]
+    - services: [{port: 443, protocol: http, cert: "CN=HiveAP,OU=Example,O=Aerohive,C=US", app: other, version: 99.8r7a}]
+- id: hiveos-by-snmp
+  strength: certain
+  why: Under Aerohive's enterprise number the device gives its system and release before the build identifier.
+  if:
+    snmp:
+      under: 1.3.6.1.4.1.26928.1
+      description: [", HiveOS {firmware:*.*r*} build-", ", IQ Engine {firmware:*.*r*} build-"]
+  says: {maker: Extreme Networks, os: hiveos, firmware: $firmware}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.26928.1.999, description: "AP999C, HiveOS 99.8r7a build-123456"}
+    - snmp: {oid: 1.3.6.1.4.1.26928.1.999, description: "AP999C, IQ Engine 99.8r7 build-abcdef0"}
+  no:
+    - snmp: {oid: 1.3.6.1.4.1.32473, description: "AP999C, HiveOS 99.8r7a build-123456"}

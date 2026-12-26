@@ -93,7 +93,7 @@ test("whoever gives up the settings doesn't see them any more", async () => {
   const auth = fakeAuth({ signedIn: {} });
   let role: Role = "admin";
   const state = async () => ({ setupNeeded: false, session: { username: "sam", role, organization: "Fernwood", owner: false, searchOff: false } });
-  renderSettings("/settings/people", { auth: { ...auth, state }, api: { users: async () => users, userAccess: async () => [], setUserRole: async (_, next) => { role = next; return []; } } });
+  renderSettings("/settings/people", { auth: { ...auth, state }, api: { users: async () => users, userAccess: async () => ({ made: [], servers: [] }), setUserRole: async (_, next) => { role = next; return []; } } });
   await user.click(await screen.findByRole("button", { name: "Change role sam" }));
   await user.click(screen.getByLabelText("Editor"));
   expect(screen.getByText(/You won't see these settings any more/)).toBeTruthy();
@@ -303,7 +303,7 @@ describe("a role that comes from a group", () => {
       { id: "k1", kind: "key" as const, name: "Firewall", created: new Date(), paused: true, takesAdmin: true },
       { id: "k2", kind: "key" as const, name: "Only paused", created: new Date(), paused: true },
     ];
-    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => made } });
+    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => ({ made, servers: [] }) } });
     await user.click(await screen.findByRole("button", { name: "Change role robin" }));
     await user.click(screen.getByLabelText("Viewer"));
     expect(screen.queryByText(/on working/)).toBeNull();
@@ -316,7 +316,7 @@ describe("a role that comes from a group", () => {
     const user = userEvent.setup();
     const users = await byGroup();
     const removeLink = vi.fn(createSampleSettings().resetPassword as never);
-    renderSettings("/settings/people", { api: { users: async () => users.map((u) => ({ ...u, takeAdmin: 1 })), removeLink, userAccess: async () => [{ id: "k1", kind: "key", name: "Firewall", created: new Date(), paused: true, takesAdmin: true }] } });
+    renderSettings("/settings/people", { api: { users: async () => users.map((u) => ({ ...u, takeAdmin: 1 })), removeLink, userAccess: async () => ({ made: [{ id: "k1", kind: "key", name: "Firewall", created: new Date(), paused: true, takesAdmin: true }], servers: [] }) } });
     await user.click(await screen.findByRole("button", { name: "Give a password robin" }));
     // As an administrator, what waits for that goes on, and it says so before.
     await user.click(screen.getByLabelText("Administrator"));
@@ -340,7 +340,7 @@ describe("keys that pause", () => {
   test("go on with a password instead of the directory, and it says so before", async () => {
     const user = userEvent.setup();
     const users = await withPaused("robin", { link: { issuer: "ldap:5a80c06f", since: new Date() } });
-    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => made } });
+    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => ({ made, servers: [] }) } });
     await user.click(await screen.findByRole("button", { name: "Give a password robin" }));
     expect((await screen.findByText(/^2 keys and 1 enrollment token go on working\./)).textContent).toContain("revoke them first");
     expect(screen.getByText("Lookup key Firewall")).toBeTruthy();
@@ -351,7 +351,7 @@ describe("keys that pause", () => {
     const user = userEvent.setup();
     const users = await withPaused("lee", {});
     const enableUser = vi.fn(createSampleSettings().enableUser);
-    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => made, enableUser } });
+    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => ({ made, servers: [] }), enableUser } });
     await user.click(await screen.findByRole("button", { name: "Enable lee" }));
     await screen.findByText(/^2 keys and 1 enrollment token go on working\./);
     expect(enableUser).not.toHaveBeenCalled();
@@ -363,7 +363,7 @@ describe("keys that pause", () => {
     const user = userEvent.setup();
     const users = await withPaused("lee", { shutOut: true, link: { issuer: "ldap:5a80c06f", since: new Date() } });
     const enableUser = vi.fn(createSampleSettings().enableUser);
-    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => made, enableUser } });
+    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => ({ made, servers: [] }), enableUser } });
     await user.click(await screen.findByRole("button", { name: "Enable lee" }));
     await waitFor(() => expect(enableUser).toHaveBeenCalledWith("user_lee"));
     expect(screen.queryByText(/go on working/)).toBeNull();
@@ -372,7 +372,7 @@ describe("keys that pause", () => {
   test("aren't among what still works once somebody is disabled", async () => {
     const user = userEvent.setup();
     const users = await withPaused("ash", {});
-    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => made, disableUser: async () => made } });
+    renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => ({ made, servers: [] }), disableUser: async () => made } });
     await user.click(await screen.findByRole("button", { name: "Disable ash" }));
     await user.click(await screen.findByRole("button", { name: "Disable the account" }));
     await screen.findByText("ash can't sign in any more. What they made still works: lookup key Not paused.");
@@ -420,6 +420,9 @@ test("somebody who's disabled can be removed, and it says before what goes with 
   const goes = (await screen.findByText("These keys and tokens stop working for good:")).nextElementSibling!;
   expect(goes.textContent).toContain("Lookup key Log enrichment");
   expect(goes.children.length).toBe(3);
+  const goOn = screen.getByText("Servers that they added go on reporting:");
+  expect([...goOn.nextElementSibling!.children].map((li) => li.textContent)).toEqual(["DHCP East", "East"]);
+  expect(goes.compareDocumentPosition(goOn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByText(/They can come back/)).toBeNull();
   expect(removeUser).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Remove the user" }));
@@ -432,14 +435,14 @@ test("nobody can be removed before it says what stops working", async () => {
   const user = userEvent.setup();
   const sample = createSampleSettings();
   await sample.disableUser("user_ash", []);
-  let answer = (_: UserAccess[]) => {};
-  const userAccess = vi.fn(() => new Promise<UserAccess[]>((resolve) => (answer = resolve)));
+  let answer = (_: { made: UserAccess[]; servers: string[] }) => {};
+  const userAccess = vi.fn(() => new Promise<Parameters<typeof answer>[0]>((resolve) => (answer = resolve)));
   renderSettings("/settings/people", { api: { ...sample, userAccess } });
   await user.click(await screen.findByRole("button", { name: "Remove ash" }));
   const remove = await screen.findByRole<HTMLButtonElement>("button", { name: "Remove the user" });
   expect(remove.disabled).toBe(true);
   await waitFor(() => expect(userAccess).toHaveBeenCalled());
-  answer([]);
+  answer({ made: [], servers: [] });
   await waitFor(() => expect(remove.disabled).toBe(false));
   await user.click(remove);
   await screen.findByText("ash is removed.");

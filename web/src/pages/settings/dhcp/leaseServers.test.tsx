@@ -25,7 +25,7 @@ test("a server that sends its leases has its counts, and what couldn't be used",
   show();
   const east = await server("DHCP East");
   expect(east.textContent).toContain("1,840 leases, 1,212 of them for devices that Panoptes knows");
-  expect(east.textContent).toContain("Last heard 12 minutes ago, in the address space main");
+  expect(east.textContent).toContain("Last heard 12 minutes ago, in the address space main, added by ash");
   await userEvent.click(within(east).getByText("213 leases not used"));
   expect(within(east).getByText("210 in networks for visitors")).toBeTruthy();
 });

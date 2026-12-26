@@ -31,6 +31,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
     has no branches, so there it's all of them.
   - Ranges that end within one another, or that have no end, are only possible. If others in the same
     statement do end, the open one only says where all of it began (NGINX).
+  - "8.4.0-8.4.13" is a range if both ends are in one branch. Oracle writes MySQL's like that. Otherwise the dash can
+    belong to the version, or there were repairs on the way.
   - Commits, packages of distributions, and words such as "1.2 and earlier" aren't read.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.

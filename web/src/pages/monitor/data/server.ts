@@ -209,6 +209,8 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
       return { kind: "rounds_off", usualScans: from.value.usualScans, times: from.value.times, until: maybeDate(from.value.until) };
     case "unread":
       return { kind: "unread", switch: named(from.value.switch), why: from.value.why, help: from.value.help, since: maybeDate(from.value.since) };
+    case "ruleTrouble":
+      return { kind: "rule_trouble", rules: from.value.rules.map((r) => ({ rule: named(r.alertRule), problem: r.problem })) };
     case "suspended": {
       const { eye, worker, until, messagesPerSecond, bytesPerSecond, heartbeats, otherName } = from.value;
       return {

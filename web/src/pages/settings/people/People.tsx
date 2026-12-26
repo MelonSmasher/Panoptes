@@ -148,8 +148,8 @@ function WhatGoesOn({ user, admin = false }: { user: User; admin?: boolean }) {
   const api = useSettingsApi();
   return (
     <Loaded query={accessQuery(api, user.id)} what="what they made">
-      {(access) => {
-        const paused = access.filter((one) => one.paused && !!one.takesAdmin === admin);
+      {({ made }) => {
+        const paused = made.filter((one) => one.paused && !!one.takesAdmin === admin);
         if (paused.length === 0) return null;
         const keys = paused.filter((one) => one.kind === "key" || one.kind === "other").length;
         const tokens = paused.length - keys;
@@ -288,23 +288,37 @@ function WhatTheyMade({ user, you = false, revoke, onChange }: { user: User; you
   const api = useSettingsApi();
   return (
     <Loaded query={accessQuery(api, user.id)} what="what they made">
-      {(access) =>
-        access.length === 0 ? (
-          <p>{you ? "You haven't" : "They haven't"} made a key or a token that still works.</p>
-        ) : (
-          <Checks
-            label={`Revoke what ${you ? "you" : "they"} made, for good`}
-            name="revoke"
-            value={revoke}
-            onChange={onChange}
-            hint="Whatever you leave goes on working for anybody who has it."
-            options={access.map((one) => ({ value: one.id, label: <Untrusted text={capital(nameOf(one))} />, hint: <Used one={one} /> }))}
-          />
-        )
-      }
+      {({ made, servers }) => (
+        <>
+          {made.length === 0 ? (
+            <p>{you ? "You haven't" : "They haven't"} made a key or a token that still works.</p>
+          ) : (
+            <Checks
+              label={`Revoke what ${you ? "you" : "they"} made, for good`}
+              name="revoke"
+              value={revoke}
+              onChange={onChange}
+              hint="Whatever you leave goes on working for anybody who has it."
+              options={made.map((one) => ({ value: one.id, label: <Untrusted text={capital(nameOf(one))} />, hint: <Used one={one} /> }))}
+            />
+          )}
+          <GoOn servers={servers} you={you} />
+        </>
+      )}
     </Loaded>
   );
 }
+
+/** The servers that somebody added. Their keys belong to them, and end where they're listed. */
+const GoOn = ({ servers, you = false }: { servers: string[]; you?: boolean }) =>
+  servers.length > 0 && (
+    <>
+      <p>Servers that {you ? "you" : "they"} added go on reporting:</p>
+      <ul>
+        {servers.map((name, i) => <li key={i}><Untrusted text={name} /></li>)}
+      </ul>
+    </>
+  );
 
 /** What helps to decide whether something can be revoked. */
 function Used({ one: { kind, created, lastUsed, expires, paused } }: { one: UserAccess }) {
@@ -545,7 +559,7 @@ function Remove({ user, close }: { user: User; close: () => void }) {
       disabled={!made.data}
       onCancel={close}
       submit={async () => {
-        const gone = made.data?.length ?? 0;
+        const gone = made.data?.made.length ?? 0;
         await remove(user.id);
         done(`${user.username} is removed.${gone > 0 ? ` Revoked with them: ${counted(gone, "key or token", "keys and tokens")}.` : ""}`);
         close();
@@ -554,20 +568,23 @@ function Remove({ user, close }: { user: User; close: () => void }) {
       <p><Untrusted text={user.username} /> goes off this list for good.</p>
       {user.link && <p>They can come back as long as <Untrusted text={placeOf(user.link.issuer, directories)} /> lets them sign in.</p>}
       <Loaded query={accessQuery(api, user.id)} what="what they made">
-        {(access) =>
-          access.length > 0 && (
-            <>
-              <p className="entry__alarm">These keys and tokens stop working for good:</p>
-              <ul>
-                {access.map((one) => (
-                  <li key={one.id}>
-                    <Untrusted text={capital(nameOf(one))} />. <Used one={one} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        }
+        {({ made, servers }) => (
+          <>
+            {made.length > 0 && (
+              <>
+                <p className="entry__alarm">These keys and tokens stop working for good:</p>
+                <ul>
+                  {made.map((one) => (
+                    <li key={one.id}>
+                      <Untrusted text={capital(nameOf(one))} />. <Used one={one} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <GoOn servers={servers} />
+          </>
+        )}
       </Loaded>
     </Form>
   );

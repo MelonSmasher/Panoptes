@@ -1,7 +1,7 @@
 {
- "resultsPerPage": 14,
+ "resultsPerPage": 15,
  "startIndex": 0,
- "totalResults": 14,
+ "totalResults": 15,
  "format": "NVD_CVE",
  "version": "2.0",
  "timestamp": "2026-12-22T12:56:29.916",
@@ -1323,6 +1323,70 @@
           "version": "17.0.1050.2",
           "lessThan": "17.0.1165.4",
           "versionType": "custom",
+          "status": "affected"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "metrics": {},
+    "references": []
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-114952",
+    "sourceIdentifier": "secalert_us@oracle.com",
+    "published": "2026-11-17T22:18:25.530",
+    "lastModified": "2026-12-17T16:35:50.113",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "(shortened)"
+     }
+    ],
+    "affected": [
+     {
+      "source": "secalert_us@oracle.com",
+      "affectedData": [
+       {
+        "vendor": "Oracle Corporation",
+        "product": "MySQL Server",
+        "versions": [
+         {
+          "version": "8.4.0-8.4.13",
+          "status": "affected"
+         },
+         {
+          "version": "9.7.0-9.7.4",
+          "status": "affected"
+         },
+         {
+          "version": "26.10",
+          "status": "affected"
+         }
+        ]
+       },
+       {
+        "vendor": "Oracle Corporation",
+        "product": "MySQL Cluster",
+        "versions": [
+         {
+          "version": "8.0.0-8.0.50",
+          "status": "affected"
+         },
+         {
+          "version": "8.4.0-8.4.13",
+          "status": "affected"
+         },
+         {
+          "version": "9.7.0-9.7.4",
+          "status": "affected"
+         },
+         {
+          "version": "26.10",
           "status": "affected"
          }
         ]
