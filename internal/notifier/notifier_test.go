@@ -205,3 +205,16 @@ func TestANoticeAheadOfTimeIsntUrgent(t *testing.T) {
 		}
 	}
 }
+
+func TestRecoveryDigest(t *testing.T) {
+	t.Parallel()
+	s := &alert.Summary{
+		Reason: alert.Storm, Total: 1,
+		Counts: []alert.Count{{Trigger: alert.EyeOffline, Count: 1}},
+		Events: []alert.Event{{Trigger: alert.EyeOffline, Title: alert.Say("Reading the switch again")}},
+	}
+	a := &alert.Alert{Type: alert.Digest, Title: digestTitle(s), Summary: s}
+	if got := a.Plain(0); !strings.Contains(got, "1 more alert: Panoptes health") || !strings.Contains(got, "Panoptes health: 1") {
+		t.Errorf("a recovery should not announce an outage:\n%s", got)
+	}
+}

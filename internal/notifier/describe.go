@@ -330,6 +330,9 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		if err := rogue(ctx, q, ev.GetOrgId(), detail.DhcpRogueServer, what); err != nil {
 			return nil, false, err
 		}
+		if n.cfg.PublicURL != "" {
+			what.URL = n.cfg.PublicURL + "/monitor/events?type=dhcp.rogue_server"
+		}
 
 	case *eventsv1.Event_GatewayNew:
 		if err := gateway(ctx, q, ev.GetOrgId(), detail.GatewayNew, d, what); err != nil {

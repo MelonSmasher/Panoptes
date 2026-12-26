@@ -200,3 +200,14 @@ func TestEveryTriggerHasAName(t *testing.T) {
 		seen[name] = trigger
 	}
 }
+
+// Recoveries are counted under the trigger for outages, so a count can't be called one.
+func TestCountOfRecoveriesIsNoOutage(t *testing.T) {
+	t.Parallel()
+	if got := (alert.Count{Trigger: alert.EyeOffline, Count: 1}).Name(); got != "Panoptes health" {
+		t.Errorf("the count is called %q", got)
+	}
+	if got := (alert.Count{Trigger: alert.NewDevice, Count: 1}).Name(); got != alert.NewDevice.Name() {
+		t.Errorf("the count of new devices is called %q", got)
+	}
+}

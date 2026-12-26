@@ -816,6 +816,9 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 		if raw, err := json.Marshal(got.Details); err != nil || string(raw) != tt.details {
 			t.Errorf("%s has the details %s, %v\nwant %s", tt.what, raw, err, tt.details)
 		}
+		if tt.event.GetDhcpRogueServer() != nil && a.URL() != "https://panoptes.example.com/monitor/events?type=dhcp.rogue_server" {
+			t.Errorf("%s leads to %q, want the list of unknown DHCP servers", tt.what, a.URL())
+		}
 		if got.Device != nil && got.Device.URL != "https://panoptes.example.com/device/"+got.Device.ID {
 			t.Errorf("%s leads to %q", tt.what, got.Device.URL)
 		}

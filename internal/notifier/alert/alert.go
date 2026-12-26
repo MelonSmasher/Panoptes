@@ -269,6 +269,10 @@ func (c Count) Name() string {
 	if c.Rule != "" {
 		return Say(From(c.Rule)).Plain()
 	}
+	// Recoveries and problems with workers, disks and the message bus share this trigger.
+	if c.Trigger == EyeOffline {
+		return "Panoptes health"
+	}
 	return c.Trigger.Name()
 }
 
