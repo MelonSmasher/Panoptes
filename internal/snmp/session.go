@@ -75,6 +75,8 @@ type limits struct {
 	// numbered is when the reading of its interfaces began that its forwarding tables go by. It's zero
 	// if there hasn't been a complete one.
 	numbered time.Time
+	// madeOf is what it was made of. It outlives these limits.
+	madeOf madeOf
 	// extras are how it went with what it was asked for if it had time to spare.
 	extras map[string]*extra
 	// tried is whether its interfaces have been read with these limits, and strained whether that was

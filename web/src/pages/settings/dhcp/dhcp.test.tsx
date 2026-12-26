@@ -101,7 +101,7 @@ test("networks with a stranger come first, and those with nothing to say are one
     },
   });
   await screen.findByRole("heading", { name: "Nothing heard yet on 30 other networks" });
-  expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby") && within(r).getAllByRole("heading")[0]!.textContent).filter(Boolean)).toEqual(["b of eye-north", "192.0.2.0/25", "Nothing heard yet on 30 other networks"]);
+  expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby") && within(r).getAllByRole("heading")[0]!.textContent).filter(Boolean)).toEqual(["b of eye-north", "192.0.2.0/25", "Nothing heard yet on 30 other networks", "Names from leases"]);
   // What needs somebody to decide comes first there, too.
   expect(within(screen.getByRole("region", { name: "b of eye-north" })).getAllByRole("listitem").map((li) => li.querySelector("h3")!.textContent)).toEqual(["192.0.2.9", "192.0.2.1"]);
   expect(screen.getByText(/^And 14 more that nobody knows, heard longer ago\./)).toBeTruthy();

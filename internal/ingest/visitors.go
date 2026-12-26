@@ -328,8 +328,10 @@ func (i *Ingest) reviewRevision(ctx context.Context, org string, now time.Time, 
 		if find == nobodysVisitors {
 			args = append(args, now)
 		}
+		var clean, cleaned bool
 		for more := true; more; {
 			if err := i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
+				clean = false
 				current, err := visitorRevision(ctx, tx, org)
 				if err != nil {
 					return err
@@ -351,6 +353,11 @@ func (i *Ingest) reviewRevision(ctx context.Context, org string, now time.Time, 
 					}
 				}
 				if more = len(ids) > 0; more {
+					cleaned = false
+					return nil
+				}
+				if find == becomeVisitors && !cleaned {
+					more, clean = true, true // and then look once more
 					return nil
 				}
 				if find == becomeVisitors {
@@ -363,6 +370,14 @@ func (i *Ingest) reviewRevision(ctx context.Context, org string, now time.Time, 
 				return nil
 			}); err != nil {
 				return err
+			}
+			if clean {
+				// What DHCP servers have said about visitors goes, also if they never send another list. This waits for the lists that
+				// began before the mark was there, so nothing about it holds devices.
+				if err := i.forgetVisitorLeases(ctx, org, true); err != nil {
+					return err
+				}
+				cleaned = true
 			}
 		}
 	}

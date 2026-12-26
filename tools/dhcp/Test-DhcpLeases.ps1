@@ -1,0 +1,203 @@
+#requires -Version 5.1
+# Offline checks, with made-up leases. Only the loopback receiver below gets any posts.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$errors = $null
+$tokens = $null
+$file = Join-Path $PSScriptRoot 'Send-DhcpLeases.ps1'
+$tree = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
+
+# It calls nothing but these. Whoever adds a command has to think about it here.
+$allowed = 'Get-DhcpServerv4Scope', 'Get-DhcpServerv4Lease', 'New-Object', 'Add-Type', 'ConvertTo-Json', 'ConvertFrom-Json',
+    'Read-Host', 'Write-Output', 'Set-StrictMode', 'Start-Sleep'
+$own = @($tree.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true))
+foreach ($function in $own) {
+    if ($function.Name -notmatch '^[A-Z][a-z]+-[A-Z][A-Za-z0-9]{4,}$') { throw "A short name: $($function.Name)" }
+    if (Get-Alias -Name $function.Name -ErrorAction SilentlyContinue) { throw "An alias has the name $($function.Name)" }
+}
+foreach ($command in $tree.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true)) {
+    $name = $command.GetCommandName()
+    if ($null -eq $name) { throw "A command without a fixed name: $($command.Extent.Text)" }
+    if ($name -cnotin $allowed -and $name -cnotin $own.Name) { throw "It calls $name" }
+    # Windows can write into its log what a command is called with. Only the question for the key may know its variable.
+    foreach ($variable in $command.FindAll({ param($node) $node -is [Management.Automation.Language.VariableExpressionAst] }, $true)) {
+        if ($variable.VariablePath.UserPath -in 'Key', 'secret') { throw "$name gets the key" }
+    }
+}
+foreach ($function in $own) { . ([scriptblock]::Create($function.Extent.Text)) }
+
+$script:asked = @()
+function Get-DhcpServerv4Scope {
+    [CmdletBinding()] param()
+    $script:asked += 'scopes'
+    [pscustomobject]@{ ScopeId = [Net.IPAddress]'192.0.2.0'; SubnetMask = [Net.IPAddress]'255.255.255.0'; Name = 'secret'; Description = 'secret' }
+    [pscustomobject]@{ ScopeId = [Net.IPAddress]'198.51.100.0'; SubnetMask = [Net.IPAddress]'255.255.255.192'; Name = 'secret'; Description = 'secret' }
+    [pscustomobject]@{ ScopeId = [Net.IPAddress]'203.0.113.0'; SubnetMask = [Net.IPAddress]'255.255.255.128'; Name = 'secret'; Description = 'secret' }
+}
+function New-MadeUpLease($address, $client, $name, $state, $until) {
+    return [pscustomobject]@{ IPAddress = [Net.IPAddress]$address; ClientId = $client; HostName = $name; AddressState = $state; LeaseExpiryTime = $until; Description = 'secret'; PolicyName = 'secret' }
+}
+$until = [datetime]::new(2026, 12, 25, 12, 0, 0, [DateTimeKind]::Utc).ToLocalTime()
+function Get-DhcpServerv4Lease {
+    [CmdletBinding()] param([Parameter(Mandatory)]$ScopeId)
+    $script:asked += "leases of $ScopeId"
+    if ("$ScopeId" -eq '203.0.113.0') {
+        New-MadeUpLease '203.0.113.5' '00-00-5e-00-53-0d' 'partial' 'Active' $until
+        Write-Error 'Access denied'
+        return
+    }
+    if ("$ScopeId" -ne '192.0.2.0') { return }
+    New-MadeUpLease '192.0.2.5' '00-00-5e-00-53-0a' 'pc1.example.org' 'Active' $until
+    New-MadeUpLease '192.0.2.6' '00-00-5e-00-53-0b' 'printer' 'ActiveReservation' $null
+    New-MadeUpLease '192.0.2.7' '00-00-5e-00-53-0c' 'Typed in by somebody' 'InactiveReservation' $null
+    New-MadeUpLease '192.0.2.8' '' 'BAD_ADDRESS' 'Declined' $until
+    New-MadeUpLease '192.0.2.9' '00-00-5e-00-53-0e' 'gone' 'Expired' $until
+    New-MadeUpLease '192.0.2.10' '00-00-5e-00-53-0f' $null 'Active' $until
+}
+
+# A module can write an error and continue unless the caller explicitly stops it.
+$ErrorActionPreference = 'Continue'
+try { $list = Read-DhcpLeaseList } finally { $ErrorActionPreference = 'Stop' }
+if (($script:asked -join ', ') -ne 'scopes, leases of 192.0.2.0, leases of 198.51.100.0, leases of 203.0.113.0') { throw "It asked for $($script:asked -join ', ')" }
+if ($list.Networks -ne 3 -or ($list.Unread -join ' ') -ne '203.0.113.0/25') { throw "It couldn't read $($list.Unread -join ' ')" }
+
+function Read-Packed($packed) {
+    $reader = New-Object IO.StreamReader((New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(, $packed)), [IO.Compression.CompressionMode]::Decompress)))
+    return $reader.ReadToEnd()
+}
+$posts = New-PostList $list '2026-12-25T08:00:00Z' 5000
+if ($posts.Length -ne 1) { throw "$($posts.Length) posts" }
+$text = Read-Packed (ConvertTo-PackedJson $posts[0])
+if ($text -match '203\.0\.113\.5|partial') { throw 'A lease from an unread network reached the post' }
+if ($text -match 'secret|Typed in|BAD_ADDRESS|gone') { throw "Something is sent that shouldn't be: $text" }
+if ($text -notmatch '"unread":\["203.0.113.0/25"\]') { throw "The network that couldn't be read isn't named: $text" }
+if ($text -notmatch '"until":"2026-12-25T12:00:00Z"') { throw "The time: $text" }
+$post = ConvertFrom-Json $text
+$leases = @($post.leases)
+if ($post.form -ne 1 -or $post.part -ne 1 -or $post.parts -ne 1 -or -not $post.snapshot -or $leases.Count -ne 4) { throw "The post: $text" }
+if (($leases.state -join ' ') -ne 'active reserved_active reserved_inactive active') { throw "States: $($leases.state -join ' ')" }
+if ($leases[0].name -ne 'pc1.example.org' -or $leases[0].network -ne '192.0.2.0/24' -or $leases[2].name -ne '' -or $leases[3].name -ne '') { throw "Names: $text" }
+if ($null -ne $leases[1].until) { throw 'A reservation without an end' }
+foreach ($lease in $leases) {
+    $fields = (@($lease.PSObject.Properties.Name) | Sort-Object) -join ' '
+    if ($fields -ne 'ip mac name network state until') { throw "Fields: $fields" }
+}
+
+# In parts, nothing is lost and nothing comes twice. A part with one lease, or none that couldn't be read, still has lists.
+$posts = New-PostList $list '2026-12-25T08:00:00Z' 3
+if (($posts[0].unread -join ' ') -ne '203.0.113.0/25' -or $posts[1].unread.Length -ne 0) { throw 'Unread networks must come once' }
+if ($posts.Length -ne 2 -or $posts[0].snapshot -ne $posts[1].snapshot -or $posts[1].part -ne 2 -or $posts[1].parts -ne 2) { throw 'Parts' }
+$addresses = @($posts | ForEach-Object { $_.leases } | ForEach-Object { $_.ip }) -join ' '
+if ($addresses -ne '192.0.2.5 192.0.2.6 192.0.2.7 192.0.2.10') { throw "Addresses: $addresses" }
+$text = Read-Packed (ConvertTo-PackedJson $posts[1])
+if ($text -notmatch '"leases":\[\{' -or $text -notmatch '"unread":\[\]') { throw "Lists: $text" }
+
+# If nothing can be read, nothing is sent.
+function Get-DhcpServerv4Lease { [CmdletBinding()] param($ScopeId) Write-Error 'Access denied' }
+$stopped = $false
+$ErrorActionPreference = 'Continue'
+try { $null = Read-DhcpLeaseList } catch { $stopped = $true } finally { $ErrorActionPreference = 'Stop' }
+if (-not $stopped) { throw 'It went on without a single network' }
+
+function Get-DhcpServerv4Scope {
+    [CmdletBinding()] param()
+    [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0' }
+    Write-Error 'Scope list incomplete'
+}
+$stopped = $false
+$ErrorActionPreference = 'Continue'
+try { $null = Read-DhcpLeaseList } catch { $stopped = $_.Exception.Message -match 'Scope list incomplete' } finally { $ErrorActionPreference = 'Stop' }
+if (-not $stopped) { throw 'It used an incomplete list of scopes' }
+
+# Whoever starts it over SSH can lose the connection, and the process stays. So it ends itself: while a command hangs, and while
+# it waits for a key. The input stays open here, as if somebody were still there.
+function Start-Reader($before, $arguments, $after) {
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    $code = "$before; & '$file' -Endpoint 'https://inventory.example.net/api/v1/dhcp-leases' $arguments; $after"
+    $start.Arguments = '-NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $process = [Diagnostics.Process]::Start($start)
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $itself = $process.WaitForExit(20000)
+    if (-not $itself) { $process.Kill(); $process.WaitForExit() }
+    return @{ Itself = $itself; Code = $process.ExitCode; Output = $output.Result }
+}
+$scope = "function Get-DhcpServerv4Scope { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0' } }"
+$hangs = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) [Threading.Thread]::Sleep(60000) }" '-CountOnly -MostSeconds 3' ''
+if (-not $hangs.Itself -or $hangs.Code -eq 0) { throw 'It stayed while a command hung' }
+$asks = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) }" '-MostSeconds 3' ''
+if (-not $asks.Itself -or $asks.Code -eq 0 -or $asks.Output -notmatch '0 leases in 1 networks') { throw "It stayed while it waited for a key: $($asks.Output)" }
+# Once it's done, the limit is over, too. Otherwise it would end the window of whoever has run it.
+$done = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) }" '-CountOnly -MostSeconds 3' "[Threading.Thread]::Sleep(5000); 'still here'"
+if ($done.Code -ne 0 -or $done.Output -notmatch 'still here') { throw "It ended the session that ran it: $($done.Code)" }
+
+# The whole way, to a server on this computer. Only for this, the script may send without HTTPS, and waits a second.
+if ((Get-RetryDelay 503 1) -ne 5 -or (Get-RetryDelay 429 2) -ne 30 -or (Get-RetryDelay 503 3) -ne 0 -or (Get-RetryDelay 401 1) -ne 0) { throw 'How long it waits' }
+$source = [IO.File]::ReadAllText($file)
+foreach ($change in @(("-ne 'https'", "-ne 'http'"), ('{ return 5 }', '{ return 1 }'), ('{ return 30 }', '{ return 1 }'))) {
+    if (-not $source.Contains($change[0])) { throw "The script has no $($change[0])" }
+    $source = $source.Replace($change[0], $change[1])
+}
+$folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$null = [IO.Directory]::CreateDirectory($folder)
+$copy = Join-Path $folder 'Send-DhcpLeases.ps1'
+[IO.File]::WriteAllText($copy, $source)
+$address = 'http://127.0.0.1:18924/'
+$listener = [Net.HttpListener]::new()
+$listener.Prefixes.Add($address)
+$listener.Start()
+# Runs the script against a list of answers, and returns how it ended and what came.
+function Test-Upload([int]$count, [int[]]$answers) {
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    $code = "function Get-DhcpServerv4Scope { [pscustomobject]@{ ScopeId = '10.0.0.0'; SubnetMask = '255.255.0.0' } }
+        function Get-DhcpServerv4Lease { param(`$ScopeId) foreach (`$n in 1..$count) { [pscustomobject]@{ IPAddress = '10.0.' + [int][Math]::Floor(`$n / 256) + '.' + (`$n % 256); ClientId = '00-00-5e-00-53-0a'; HostName = 'pc'; AddressState = 'Active'; LeaseExpiryTime = `$null } } }
+        & '$copy' -Endpoint '$address' -Key (ConvertTo-SecureString 'dhcp_example' -AsPlainText -Force) -MostSeconds 60"
+    $start.Arguments = '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($start)
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $errors = $process.StandardError.ReadToEndAsync()
+    $came = @()
+    foreach ($answer in $answers) {
+        $waiting = $listener.GetContextAsync()
+        while (-not $waiting.Wait(200)) { if ($process.HasExited) { throw "It ended after $($came.Count) posts: $($errors.Result)" } }
+        $context = $waiting.Result
+        $body = New-Object IO.MemoryStream
+        $context.Request.InputStream.CopyTo($body)
+        $came += @{ Key = $context.Request.Headers['Authorization']; Kind = $context.Request.ContentType; Packed = $context.Request.Headers['Content-Encoding']
+            Way = $context.Request.HttpMethod; Post = ConvertFrom-Json (Read-Packed $body.ToArray()) }
+        $context.Response.StatusCode = $answer
+        if ($answer -eq 302) { $context.Response.RedirectLocation = $address + 'elsewhere' }
+        $context.Response.Close()
+    }
+    $extra = $listener.GetContextAsync()
+    if (-not $process.WaitForExit(30000)) { $process.Kill(); throw 'It goes on' }
+    if ($extra.IsCompleted) { throw "It sends more than $($answers.Count) times" }
+    $listener.Stop(); $listener.Start() # nobody waits for the extra one any more
+    return @{ Code = $process.ExitCode; Output = $output.Result; Errors = $errors.Result; Came = $came }
+}
+try {
+    $run = Test-Upload 5001 @(200, 503, 200)
+    if ($run.Code -ne 0 -or $run.Output -notmatch 'Each part was accepted\.') { throw "It didn't get through: $($run.Errors)" }
+    foreach ($one in $run.Came) {
+        if ($one.Key -cne 'Bearer dhcp_example' -or $one.Kind -ne 'application/json' -or $one.Packed -ne 'gzip' -or $one.Way -ne 'POST') { throw "Headers: $($one.Key), $($one.Kind), $($one.Packed), $($one.Way)" }
+    }
+    if ((@($run.Came | ForEach-Object { "$($_.Post.part)/$($_.Post.parts):$(@($_.Post.leases).Count)" }) -join ' ') -ne '1/2:5000 2/2:1 2/2:1') { throw 'Which parts came' }
+    foreach ($case in @(@{ Answers = 429, 429, 429 }, @{ Answers = , 401 }, @{ Answers = , 302 })) {
+        $run = Test-Upload 5001 $case.Answers
+        if ($run.Code -eq 0 -or $run.Output -match 'Each part was accepted\.' -or $run.Errors -notmatch "answered $($case.Answers[0]) to part 1 of 2") { throw "After $($case.Answers -join ', '): exit $($run.Code), $($run.Errors)" }
+        if ("$($run.Output) $($run.Errors)" -match 'dhcp_example') { throw 'It shows the key' }
+    }
+} finally {
+    $listener.Close()
+    [IO.Directory]::Delete($folder, $true)
+}
+Write-Output 'All checks passed.'

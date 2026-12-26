@@ -75,6 +75,10 @@ func TestCases(t *testing.T) {
 		},
 		"7. somebody's computer that's called iPhone": {
 			Evidence{Names: []string{"iPhone"}, Services: []Service{{Port: 22, Product: "Dropbear sshd"}}},
+			"phone?: -, -, -, linux?",
+		},
+		"8. the same name without a clue from its SSH server": {
+			Evidence{Names: []string{"iPhone"}, Services: []Service{{Port: 22}}},
 			"phone?: -, -, -, -",
 		},
 		"9. a switch of an unknown maker": {

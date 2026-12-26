@@ -21,6 +21,11 @@ type Example struct {
 		Class   string `yaml:"class"`
 		Options string `yaml:"options"`
 	} `yaml:"dhcp"`
+	DHCPv6 struct {
+		Enterprise string `yaml:"enterprise"`
+		Class      string `yaml:"class"`
+		Options    string `yaml:"options"`
+	} `yaml:"dhcpv6"`
 	NetBIOS struct {
 		Name      string `yaml:"name"`
 		Workgroup string `yaml:"workgroup"`
@@ -38,18 +43,26 @@ type Example struct {
 		Model        string `yaml:"model"`
 	} `yaml:"upnp"`
 	Services []struct {
-		Port     int    `yaml:"port"`
-		UDP      bool   `yaml:"udp"`
-		Protocol string `yaml:"protocol"`
-		Product  string `yaml:"product"`
-		OS       string `yaml:"os"`
-		App      string `yaml:"app"`
-		Version  string `yaml:"version"`
-		Title    string `yaml:"title"`
-		Server   string `yaml:"server"`
-		Cert     string `yaml:"cert"`
-		Issuer   string `yaml:"issuer"`
-		Text     string `yaml:"data"`
+		Port        int      `yaml:"port"`
+		UDP         bool     `yaml:"udp"`
+		Protocol    string   `yaml:"protocol"`
+		Product     string   `yaml:"product"`
+		OS          string   `yaml:"os"`
+		App         string   `yaml:"app"`
+		Version     string   `yaml:"version"`
+		Title       string   `yaml:"title"`
+		Server      string   `yaml:"server"`
+		Cert        string   `yaml:"cert"`
+		Issuer      string   `yaml:"issuer"`
+		Text        string   `yaml:"data"`
+		Hassh       string   `yaml:"hassh"`
+		KeyType     string   `yaml:"key_type"`
+		Kex         []string `yaml:"kex"`
+		HostKeys    []string `yaml:"host_keys"`
+		Ciphers     []string `yaml:"ciphers"`
+		MACs        []string `yaml:"macs"`
+		SMBVersions []string `yaml:"smb_versions"`
+		SMBSigning  string   `yaml:"smb_signing"`
 	} `yaml:"services"`
 	Answers []struct {
 		Maker    string `yaml:"maker"`
@@ -95,6 +108,9 @@ func (x *Example) Evidence() Evidence {
 	if x.DHCP.Class != "" || x.DHCP.Options != "" {
 		e.DHCP = []DHCP{{Class: x.DHCP.Class, Options: x.DHCP.Options}}
 	}
+	if x.DHCPv6.Enterprise != "" || x.DHCPv6.Class != "" || x.DHCPv6.Options != "" {
+		e.DHCPv6 = []DHCPv6{{Enterprise: x.DHCPv6.Enterprise, Class: x.DHCPv6.Class, Options: x.DHCPv6.Options}}
+	}
 	if x.Guest != "" {
 		e.Guests = []string{x.Guest}
 	}
@@ -119,6 +135,7 @@ func (x *Example) Evidence() Evidence {
 	for _, s := range x.Services {
 		e.Services = append(e.Services, Service{
 			Port: s.Port, UDP: s.UDP, Protocol: s.Protocol, Product: s.Product, OS: s.OS, App: s.App, Version: s.Version, Title: s.Title, Server: s.Server, Cert: s.Cert, Issuer: s.Issuer, Text: s.Text,
+			Hassh: s.Hassh, KeyType: s.KeyType, Kex: s.Kex, HostKeys: s.HostKeys, Ciphers: s.Ciphers, MACs: s.MACs, SMBVersions: s.SMBVersions, SMBSigning: s.SMBSigning,
 		})
 	}
 	for _, a := range x.Answers {

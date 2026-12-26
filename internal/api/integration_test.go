@@ -638,7 +638,7 @@ func TestIntegrationEveryCallNeedsItsCaller(t *testing.T) {
 	forAdmins := []string{
 		"UserService", "NetworkSignInService", "WhoseService", "LookupKeyService", "ScriptKeyService", "SettingsService", "EyeService", "NotificationService", "SignInSettingsService", "AlertRuleService", "InfrastructureService", "WorkerService", "AuditService",
 		"ScanService/ScanNow", "ScanService/ScanAllPorts", "ScanService/AllowAllPorts", "ScanService/CancelScan", "ScanService/UpdateScanSettings", "ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/GetPictureSettings", "ScanService/UpdatePictureSettings",
-		"DeviceService/PreviewDeletion", "DeviceService/DeleteDevice",
+		"DeviceService/PreviewDeletion", "DeviceService/DeleteDevice", "DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
 		"TagRuleService/PreviewTagRule", "TagRuleService/CreateTagRule", "TagRuleService/UpdateTagRule", "TagRuleService/DeleteTagRule",
 	}
 	forEditors := []string{
@@ -646,7 +646,7 @@ func TestIntegrationEveryCallNeedsItsCaller(t *testing.T) {
 		"DeviceService/UpdateDevice", "ScanService/SetOwnPort", "VulnerabilityService/SuppressVulnerability", "VulnerabilityService/UnsuppressVulnerability", "TrendService/TrackSearch", "TrendService/UntrackSearch",
 		"DeviceService/UpdateDevices", "DeviceService/UndoUpdateDevices",
 		"AddressService/ReserveAddresses", "AddressService/CancelReservation", "AddressService/SetDhcpPart", "AddressService/LetGoOfAddress", "AddressService/SetAllReachable", "AddressService/LookUpNames",
-		"SettingsService/ListDhcpServers", "SettingsService/AllowDhcpServer", "SettingsService/RemoveDhcpServer",
+		"SettingsService/ListDhcpServers", "SettingsService/AllowDhcpServer", "SettingsService/RemoveDhcpServer", "DhcpLeaseService/ListLeaseServers",
 		"SameDeviceService/PreviewMerge", "SameDeviceService/MergeDevices", "SameDeviceService/KeepApart", "SameDeviceService/PreviewSplit", "SameDeviceService/SplitDevice", "SameDeviceService/UndoDecision",
 	}
 	// In a service for administrators, and for everybody all the same.

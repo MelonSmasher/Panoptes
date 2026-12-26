@@ -122,6 +122,9 @@ var Stores = append([]Store{
 	// Also if another device has the MAC address: nobody can tell which of the two these sign-ins were on, so they mustn't say whose
 	// that one is. The mark in signin_taken stays with it.
 	goes("signin_days", "network sign-ins and refused computer names", "t.mac IN (SELECT mac FROM macs)", "mac"),
+	goes("dhcp_leases", "what DHCP servers have leased to it", "t.mac IN (SELECT mac FROM macs)", "ip", "mac"),
+	goes("lease_names", "the names that DHCP servers have had for it", "t.mac IN (SELECT mac FROM macs)", "mac"),
+	goes("lease_parts", "a DHCP server's list that's still arriving", "EXISTS (SELECT 1 FROM macs x WHERE position(x.mac::text IN t.known::text) > 0)", "refused", "known", "unread"),
 	goes("signin_seen", "who and what has signed in on it", "t.mac IN (SELECT mac FROM macs)", "mac", "account", "policies"),
 	goes("signin_wifi", "which Wi-Fi it signed in to last", "t.mac IN (SELECT mac FROM macs)", "mac", "nas_address"),
 	goes("signin_taken", "that something is missing of who signed in on it", mac("mac"), "mac"),
@@ -246,6 +249,7 @@ var Stores = append([]Store{
 
 	// What names it and stays.
 	stays("audit_log", "who did what in Panoptes. What's older than the deletion stays for as long as the log is kept, and the page says so before", "details"),
+	stays("lease_servers", "DHCP servers that send their leases. Of what couldn't be used, it only has how many there were, by reason", "refused"),
 	stays("outbox", "what waits for the message bus. It's gone in moments, and nobody may count on the device still being there", "payload"),
 	stays("bus_set_aside", "messages that nobody could work on, for 30 days at the most", "data"),
 	stays("snapshot_chunks", "parts of a list that hasn't arrived in full, for 7 days at the most", "chunk"),

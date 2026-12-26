@@ -121,6 +121,8 @@ var changesToTry = map[string]string{
 	"WhoseService/AnswerComputers":            `{"onlyCompany": true}`,
 	"WhoseService/MarkAccount":                `{"accountId": "S-1-5-21-1-2-3-9", "person": false}`,
 	"NetworkSignInService/DeleteSignInServer": `{"serverId":"{npsDelete}"}`,
+	"DhcpLeaseService/CreateLeaseServer":      `{"name":"DHCP 1","addressSpaceId":"lan"}`,
+	"DhcpLeaseService/DeleteLeaseServer":      `{"serverId":"{leaseServer}"}`,
 	"NetworkSignInService/RevokeSignInServer": `{"serverId":"{nps}"}`,
 	"ScriptKeyService/CreateScriptKey":        `{"name": "Report", "notes": true}`,
 	"ScriptKeyService/RevokeScriptKey":        `{"keyId": "{script}"}`,
@@ -324,6 +326,7 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	f.bind("acme", "dev", "lan", "10.0.0.77", daysAgo(200), "absent", daysAgo(100))
 	s.ids["key"] = call(t, b.keys().CreateLookupKey, &apiv1.CreateLookupKeyRequest{Name: "DNS", AddressSpaceIds: []string{"lan"}}).GetKey().GetKeyId()
 	s.ids["script"] = call(t, b.scripts().CreateScriptKey, &apiv1.CreateScriptKeyRequest{Name: "Backup"}).GetKey().GetKeyId()
+	s.ids["leaseServer"] = call(t, b.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "DHCP 2", AddressSpaceId: "lan"}).GetServerId()
 	s.ids["npsDelete"] = call(t, b.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "North"}).GetServerId()
 	s.ids["nps"] = call(t, b.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "West"}).GetServerId()
 	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '02:00:5e:00:53:77', 'dev')`)

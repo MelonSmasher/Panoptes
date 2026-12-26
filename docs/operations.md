@@ -134,7 +134,8 @@ After that:
 - **Devices that somebody has deleted stay deleted**, even if they're in the backup, as long as it's the same host. So a
   restore there doesn't bring back what was deleted by mistake. To get such a device back, restore on another host. In an
   older backup, it can be one with a device that stays. Then it does come back, and stays until somebody deletes it again. Whoever
-  deleted it was told that before.
+  deleted it was told that before. What was deleted together with a device that stays comes back too, and the page can't always
+  say that beforehand.
 - **A device that was only there after the backup, and was deleted since, can come back** if an eye still sends what it saw then. Eyes
   keep that for up to a week if they can't reach Panoptes.
 - **Everybody has to sign in again.** Whoever was shut out here since the backup isn't any more, and neither is their key

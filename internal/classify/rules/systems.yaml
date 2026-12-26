@@ -32,6 +32,38 @@
   says: {os: windows}
   yes:
     - dhcp: {class: MSFT 5.0}
+- id: windows-by-dhcpv6
+  strength: strong
+  why: Windows sends Microsoft's IANA enterprise number (311) in DHCPv6 option 16 (MS-DHCPV6).
+  if:
+    dhcpv6: {enterprise: "311"}
+  says: {os: windows}
+  yes:
+    - dhcpv6: {enterprise: "311", class: MSFT 5.0, options: "24,23,17,39"}
+  no:
+    - dhcpv6: {enterprise: "3561", class: dslforum.org}
+- id: windows-by-httpapi
+  strength: hint
+  yields: true
+  why: Microsoft-HTTPAPI is the Windows kernel HTTP Server API (http.sys).
+  if:
+    service: {server: Microsoft-HTTPAPI}
+  says: {os: windows}
+  yes:
+    - services: [{port: 5357, protocol: http, server: Microsoft-HTTPAPI/2.0}]
+  no:
+    - services: [{port: 80, protocol: http, server: nginx/1.24.0}]
+- id: windows-by-smb-product
+  strength: hint
+  yields: true
+  why: Windows SMB servers are identified by the worker when the NTLM challenge names a Windows build.
+  if:
+    service: {port: 445, product: Microsoft Windows SMB}
+  says: {os: windows}
+  yes:
+    - services: [{port: 445, protocol: smb, product: Microsoft Windows SMB}]
+  no:
+    - services: [{port: 445, protocol: smb, product: Samba smbd}]
 - id: windows-by-upnp
   strength: likely
   why: Windows names itself when it announces the media that it shares.
@@ -473,6 +505,128 @@
   says: {os: $os}
   yes:
     - services: [{port: 80, protocol: http, os: Ubuntu}, {port: 5432, os: Alpine Linux}]
+- id: dropbear-ssh
+  strength: likely
+  yields: true
+  why: Dropbear is used on embedded Linux and OpenWrt devices; yields to any specific system.
+  if:
+    service: {port: 22, product: Dropbear sshd}
+  says: {os: linux}
+  yes:
+    - services: [{port: 22, protocol: ssh, product: Dropbear sshd, data: SSH-2.0-dropbear_2020.99}]
+  no:
+    - services: [{port: 2222, protocol: ssh, product: Dropbear sshd, data: SSH-2.0-dropbear_2020.99}]
+    - services: [{port: 22, protocol: ssh, product: OpenSSH, data: SSH-2.0-OpenSSH_9.2p1}]
+- id: huawei-vrp-ssh
+  strength: likely
+  yields: true
+  why: Huawei VRP switches and routers announce HUAWEI in their SSH banner.
+  if:
+    service: {port: 22, product: Huawei VRP sshd}
+  says: {maker: Huawei, os: vrp}
+  yes:
+    - services: [{port: 22, protocol: ssh, product: Huawei VRP sshd, data: SSH-2.0-HUAWEI-1.5}]
+  no:
+    - services: [{port: 22, protocol: ssh, product: OpenSSH, data: SSH-2.0-OpenSSH_9.2p1}]
+- id: snmpv3-synology
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries Synology's IANA enterprise number 6574.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 6574"}
+  says: {maker: Synology, os: dsm}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 800019ae0300005e005301\nenterprise: 6574 (Synology)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-qnap
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries QNAP's IANA enterprise number 24681.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 24681"}
+  says: {maker: QNAP, os: qts}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 800060690300005e005301\nenterprise: 24681 (QNAP)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-mikrotik
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries MikroTik's IANA enterprise number 14988.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 14988"}
+  says: {os: routeros}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80003a8c0300005e005301\nenterprise: 14988 (MikroTik)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-fortinet
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries Fortinet's IANA enterprise number 12356.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 12356"}
+  says: {maker: Fortinet, os: fortios}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 800030440300005e005301\nenterprise: 12356 (Fortinet)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-juniper
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries Juniper's IANA enterprise number 2636.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 2636"}
+  says: {maker: Juniper, os: junos}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80000a4c0300005e005301\nenterprise: 2636 (Juniper)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-arista
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries Arista's IANA enterprise number 30065.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 30065"}
+  says: {maker: Arista, os: eos}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 800075710300005e005301\nenterprise: 30065 (Arista)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-vmware
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries VMware's IANA enterprise number 6876.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 6876"}
+  says: {os: esxi}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001adc0300005e005301\nenterprise: 6876 (VMware)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-palo-alto
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries Palo Alto Networks' IANA enterprise number 25461.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 25461"}
+  says: {maker: Palo Alto Networks, os: pan-os}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 800063750300005e005301\nenterprise: 25461 (Palo Alto Networks)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
+- id: snmpv3-h3c
+  strength: hint
+  yields: true
+  why: RFC 3411 SNMPv3 engine ID carries H3C's IANA enterprise number 25506.
+  if:
+    service: {port: udp/161, protocol: snmp, text: "enterprise: 25506"}
+  says: {os: comware}
+  yes:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 800063a20300005e005301\nenterprise: 25506 (H3C)"}]
+  no:
+    - services: [{port: 161, udp: true, protocol: snmp, data: "SNMPv3\nengine ID: 80001f88804a3a7145\nenterprise: 8072 (net-snmp)"}]
 - id: proxmox-version-by-page
   strength: likely
   why: Proxmox's management page on port 8006 includes its version in its script address.
@@ -598,3 +752,143 @@
   says: {maker: Philips, model: Hue Bridge}
   yes:
     - services: [{port: 1900, udp: true, protocol: upnp, data: "SERVER: Hue/1.0 UPnP/1.0 IpBridge/1.2.0"}]
+
+# --- Products whose maker documents what they run ---
+- id: hue-bridge-v2-by-answer
+  strength: certain
+  why: The sources that Signify publishes for the second Hue Bridge (BSB002) are those of OpenWrt. Software that pretends to be one has another company's address.
+  if:
+    vendor: [Philips Lighting, Signify]
+    answer: {maker: [Philips, Signify], model: BSB002}
+  says: {os: openwrt}
+  yes:
+    - {vendor: Signify B.V., answers: [{maker: Signify, model: BSB002}]}
+  no:
+    - {vendor: Signify B.V., answers: [{maker: Signify, model: BSB001}]}
+    - {vendor: Signify B.V., answers: [{maker: Signify, model: BSB003}]}
+    - {vendor: Intel Corporate, answers: [{maker: Signify, model: BSB002}]}
+- id: hue-bridge-v2-by-answer-of-nginx
+  strength: certain
+  why: The second Hue Bridge answers through nginx, which others have as a proxy. At an address of Signify's, it's the bridge's own.
+  if:
+    vendor: [Philips Lighting, Signify]
+    answer: {proxied: true, maker: [Philips, Signify], model: BSB002}
+  says: {os: openwrt}
+  yes:
+    - {vendor: Signify B.V., answers: [{maker: Signify, model: BSB002, proxied: true}]}
+  no:
+    - {vendor: Signify B.V., answers: [{maker: Signify, model: BSB003, proxied: true}]}
+    - {vendor: Intel Corporate, answers: [{maker: Signify, model: BSB002, proxied: true}]}
+- id: axis-camera-by-mdns
+  strength: strong
+  group: axis-camera-os
+  why: Axis Communications documents AXIS OS as Linux-based across its network cameras.
+  if:
+    mdns: {service: _axis-video._tcp}
+  says: {os: linux}
+  yes:
+    - mdns: [{service: _axis-video._tcp, name: Gate}]
+  no:
+    - mdns: [{service: _rtsp._tcp, name: Gate}]
+- id: axis-camera-by-upnp
+  strength: strong
+  group: axis-camera-os
+  why: Axis Communications documents AXIS OS as Linux-based across its network cameras.
+  if:
+    upnp: {type: axis-com}
+  says: {maker: Axis, os: linux}
+  yes:
+    - upnp: [{type: "urn:axis-com:service:BasicService:1"}]
+  no:
+    - upnp: [{type: "urn:schemas-upnp-org:device:DigitalSecurityCamera:1"}]
+- id: sonos-by-mdns
+  strength: strong
+  group: sonos-os
+  why: Sonos GPL open-source compliance disclosures document Linux on Sonos speakers and players.
+  if:
+    mdns: {service: _sonos._tcp}
+  says: {os: linux}
+  yes:
+    - mdns: [{service: _sonos._tcp, name: Den}]
+  no:
+    - mdns: [{service: _spotify-connect._tcp, name: Den}]
+- id: sonos-by-upnp
+  strength: strong
+  group: sonos-os
+  why: Sonos GPL open-source compliance disclosures document Linux on Sonos ZonePlayers.
+  if:
+    upnp: {type: "device:ZonePlayer"}
+  says: {maker: Sonos, os: linux}
+  yes:
+    - upnp: [{type: "urn:schemas-upnp-org:device:ZonePlayer:1"}]
+  no:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1"}]
+- id: roku-by-mdns
+  strength: strong
+  group: roku-os
+  why: Roku publishes the sources of the Linux that its players run, and so do the televisions of others that have its system.
+  if:
+    mdns: {service: _roku-rcp._tcp}
+  says: {os: linux}
+  yes:
+    - mdns: [{service: _roku-rcp._tcp, name: Den}]
+  no:
+    - mdns: [{service: _airplay._tcp, name: Den}]
+- id: roku-by-upnp
+  strength: strong
+  group: roku-os
+  why: Roku publishes the sources of the Linux that its players run, and so do the televisions of others that have its system.
+  if:
+    upnp: {type: "roku:ecp"}
+  says: {os: linux}
+  yes:
+    - upnp: [{type: "roku:ecp"}]
+  no:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1"}]
+- id: fire-tv-by-mdns
+  strength: strong
+  why: Fire TVs have Fire OS, which is made from Android, or Vega OS. Both are built on Linux. Televisions of others have them too.
+  if:
+    mdns: {service: _amzn-wplay._tcp}
+  says: {os: linux}
+  yes:
+    - mdns: [{service: _amzn-wplay._tcp, name: Den}]
+  no:
+    - mdns: [{service: _googlecast._tcp, name: Den}]
+- id: chromecast-by-mdns
+  strength: strong
+  why: Google publishes the sources of the Linux that Chromecasts run. The one with Google TV can call itself just that, too, and Android is built on Linux. Google's displays have a system that isn't.
+  if:
+    mdns: {service: _googlecast._tcp, text: {md: ["Chromecast", "Chromecast Ultra", "Chromecast Audio"]}}
+  unless:
+    mdns: {service: _googlecast._tcp, text: {md: ["Google TV", "Android", "Hub", "built-in", "HD", "4K", "TV", "Speaker", "Display", "Chromecast Group", "Soundbar", "Receiver"]}}
+  says: {maker: Google, os: linux}
+  yes:
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast Ultra}}]
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast}}]
+  no:
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast with Google TV}}]
+    - mdns: [{service: _googlecast._tcp, name: Kitchen, txt: {md: Google Nest Hub}}]
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast built-in}}]
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast Group}}]
+- id: nvidia-shield-by-mdns
+  strength: strong
+  why: NVIDIA SHIELD documentation states SHIELD TV runs Android TV.
+  if:
+    mdns: {service: _googlecast._tcp, text: {md: ["SHIELD Android TV", "SHIELD TV"]}}
+  says: {maker: NVIDIA, os: android}
+  yes:
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: SHIELD Android TV}}]
+  no:
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: Chromecast Ultra}}]
+    - mdns: [{service: _googlecast._tcp, name: Den, txt: {md: SHIELD Speaker}}]
+- id: lg-webos-by-upnp
+  strength: strong
+  why: webOS is built on Linux. LG sells it to other makers of televisions, too.
+  if:
+    upnp: {type: webos-second-screen}
+  says: {os: linux}
+  yes:
+    - upnp: [{type: "urn:lge-com:service:webos-second-screen:1"}]
+  no:
+    - upnp: [{type: "urn:schemas-upnp-org:device:MediaRenderer:1"}]

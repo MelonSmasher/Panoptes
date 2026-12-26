@@ -313,6 +313,26 @@ func TestIntegrationACloneKeepsItsPart(t *testing.T) {
 	}
 }
 
+// A part of a list of leases goes with a device whose MAC address another one has by now. It can't be told whose it was.
+func TestIntegrationAPartOfAListGoesWithASharedAddress(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	const shared = "da:a1:19:00:53:01"
+	f.device("acme", "going", "retired", true, 200*day, nil)
+	f.device("acme", "staying", "active", true, 0, nil)
+	f.exec(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id) VALUES ('acme', $1, 'lan', 'going'), ('acme', $1, 'lab', 'staying')`, shared)
+	f.exec(`INSERT INTO lease_servers (org_id, server_id, name, address_space_id) VALUES ('acme', 'one', 'DHCP 1', 'lan')`)
+	f.exec(`INSERT INTO lease_parts (org_id, server_id, snapshot_id, part, parts, sent_at, received_at, leases, refused, unread, known)
+		VALUES ('acme', 'one', 'x', 1, 2, now(), now(), 1, '{}', '{}', jsonb_build_array(jsonb_build_object('mac', $1::text)))`, shared)
+	f.settle()
+	if why := f.delete(Order{Org: "acme", Device: "going", How: ByAge}); why != "" {
+		t.Fatal(why)
+	}
+	if n := f.count("lease_parts"); n != 0 {
+		t.Errorf("%d parts are left", n)
+	}
+}
+
 // keep says that a row in there keeps its device, so nothing of one that would go is ever in it.
 func keep(table string) bool {
 	return table == "single_alerts" || table == "single_approvals" || table == "single_values" || table == "device_tags" || table == "device_type_choices" || table == "device_fact_choices" || table == "device_whose_choices" || table == "enrichment_settings" || table == "own_ports" || table == "picture_choices"
@@ -393,6 +413,9 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"eye_disagreements":        {"eye_id": "east-" + which, "device_ids": "{somebody," + id + "}"},
 		"eye_gateways":             {"eye_id": "east-" + which, "next_mac": mac, "next_since": "2026-06-01T00:00:00Z"},
 		"dhcp_servers":             {"eye_id": "east-" + which, "named_by": mac},
+		"dhcp_leases":              {"mac": mac, "ip": ip},
+		"lease_names":              {"mac": mac},
+		"lease_parts":              {"snapshot_id": "list-" + which, "known": fmt.Sprintf(`[{"mac": "%s", "ip": "%s"}]`, mac, ip)},
 		"infrastructure_claims":    {"mac": mac},
 		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac},
 		"signin_seen": {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},

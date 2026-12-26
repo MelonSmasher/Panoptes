@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -121,32 +123,52 @@ func (i *Ingest) deleteAgain(ctx context.Context, org string, _ time.Time) error
 // keptBack says that a device which people had deleted is back after a restore, and stays. The journal forgets it, so that it
 // doesn't go later without anybody being asked, and so this is only said once.
 func (i *Ingest) keptBack(ctx context.Context, org, device, why string) error {
-	if err := (deletion.Journal{Dir: i.cfg.Deletions}).Forget(ctx, i.pool, org, device); err != nil {
+	elsewhere, err := (deletion.Journal{Dir: i.cfg.Deletions}).Forget(ctx, i.pool, org, device)
+	if err != nil {
 		return err
 	}
-	i.restoreKept = append(i.restoreKept, org+"/"+device+" ("+why+")")
-	i.log.Warn("a restore has brought back a device that was deleted, and it isn't deleted again by itself. If it should go, delete it once more", "org", org, "device", device, "why", why)
+	note, args := org+"/"+device+" ("+why+")", []any{"org", org, "device", device, "why", why}
+	if len(elsewhere) > 0 {
+		others := "not in this backup, and an older one would bring them back: " + strings.Join(elsewhere, ", ")
+		note += "; deleted together with it, " + others
+		args = append(args, "deleted_together_with_it", others)
+	}
+	i.restoreKept = append(i.restoreKept, note)
+	i.log.Warn("a restore has brought back a device that was deleted, and it isn't deleted again by itself. If it should go, delete it once more", args...)
 	return nil
 }
 
+// errRefused undoes what a transaction has deleted, because something that goes with it has to stay.
+var errRefused = errors.New("refused")
+
+// delete deletes devices, and those that only go together in one transaction. There are only such after a restore, when nobody else
+// is at work: several in one don't keep to the order of locks (see deletion.Delete).
 func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order) error {
 	n := map[deletion.Refusal]int{}
 	var errs []error
-	for _, o := range orders {
+	for _, all := range deletion.Together(orders) {
 		var why deletion.Refusal
+		var refused deletion.Order
 		var err error
 		for range deletion.Attempts {
 			if err = pgx.BeginFunc(ctx, i.pool, func(tx pgx.Tx) (err error) {
-				why, err = deletion.Delete(ctx, tx, o)
-				return err
+				for _, o := range all {
+					if why, err = deletion.Delete(ctx, tx, o); err != nil {
+						return err
+					} else if why != "" {
+						refused = o
+						return errRefused
+					}
+				}
+				return nil
 			}); !deletion.Retry(err) {
 				break
 			}
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, errRefused) {
 			// After a rollback the database may know more tables than we do. Refuse
 			// deletion, but let the hourly pass finish. Restore must still fail.
-			if o.How == deletion.ByAge && errors.Is(err, deletion.ErrLists) {
+			if all[0].How == deletion.ByAge && errors.Is(err, deletion.ErrLists) {
 				break
 			}
 			errs = append(errs, err)
@@ -156,14 +178,17 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 			}
 			continue
 		}
-		n[why]++
-		if o.How == deletion.Again && why != "" {
+		n[why] += len(all)
+		if refused.How == deletion.Again {
 			reason := map[deletion.Refusal]string{deletion.InSettings: "it is a network device in the settings", deletion.InUse: "devices still count as plugged into this switch", deletion.NotBefore: "the deletion time is outside this restore interval", deletion.Changed: "the owners have changed"}[why]
 			if reason == "" {
-				return fmt.Errorf("restore refused deletion of %s: %s", o.Device, why)
+				return fmt.Errorf("restore refused deletion of %s: %s", refused.Device, why)
 			}
-			if err := i.keptBack(ctx, org, o.Device, reason); err != nil {
-				errs = append(errs, err)
+			others := slices.DeleteFunc(slices.Clone(all), func(o deletion.Order) bool { return o.Device == refused.Device })
+			for _, l := range append([]deletion.Left{{Device: refused.Device, Why: reason}}, deletion.With(refused, others)...) {
+				if err := i.keptBack(ctx, org, l.Device, l.Why); err != nil {
+					errs = append(errs, err)
+				}
 			}
 		}
 	}

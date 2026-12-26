@@ -50,6 +50,7 @@ func asked(err error) (with apiv1.ConfirmationNeeded_With, why string) {
 // whatever the role, credentials, or a place that alerts go to. It also does if it destroys what nobody can put back, or shows what's on a screen or in a room. The others say why they don't.
 var asksForConfirmation = []string{
 	"NetworkSignInService/CreateSignInServer", "NetworkSignInService/DeleteSignInServer",
+	"DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
 	"EyeService/CreateEnrollmentToken", "WorkerService/CreateWorker", "WorkerService/CreateWorkerToken", "LookupKeyService/CreateLookupKey", "ScriptKeyService/CreateScriptKey", "ScriptKeyService/WakeScriptKey", "InfrastructureService/CreateInfrastructureDevice", "InfrastructureService/UpdateInfrastructureDevice", "InfrastructureService/PutSnmpLoginsTogether", "InfrastructureService/UpdateSnmpLogin",
 	"SessionService/ConfirmLink", "UserService/CreateUser", "UserService/SetUserRole", "UserService/LetIn", "UserService/ResetPassword", "UserService/RemoveLink", "UserService/EnableUser",
 	"NotificationService/CreateChannel", "NotificationService/UpdateChannel",

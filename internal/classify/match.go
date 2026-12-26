@@ -25,6 +25,12 @@ func (e Evidence) polled() bool {
 	return e.SNMP != (SNMP{}) || len(e.Units) > 0 || !e.PolledAt.IsZero()
 }
 
+// preferPoll is decided for each description. A new observation of one description
+// cannot make an older one on another switch current again.
+func (e Evidence) preferPoll(over Origin) bool {
+	return e.polled() && (e.PolledAt.IsZero() || e.Now.Before(e.PolledAt.Add(recent)) || !over.At.After(e.PolledAt))
+}
+
 // newMatcher cuts the evidence. keys are those of TXT records that a rule asks for.
 //
 // If there's too much, what says the most about a device in the fewest bytes goes first, and the
@@ -34,7 +40,7 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 		e.MED = nil // it's asked itself, and that's worth more than what it calls out to its switch
 	}
 	e.Vendors, e.Names = first(e.Vendors), first(e.Names)
-	e.DHCP, e.MDNS, e.UPnP, e.Services, e.Neighbors = first(e.DHCP), first(e.MDNS), first(e.UPnP), first(e.Services), first(e.Neighbors)
+	e.DHCP, e.DHCPv6, e.MDNS, e.UPnP, e.Services, e.Neighbors = first(e.DHCP), first(e.DHCPv6), first(e.MDNS), first(e.UPnP), first(e.Services), first(e.Neighbors)
 	e.Units, e.Answers, e.MED = first(e.Units), first(e.Answers), first(e.MED)
 	e.Guests, e.Interfaces = first(e.Guests), first(e.Interfaces)
 	left := maxTotal
@@ -49,6 +55,9 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 	take(&e.Given, &e.SNMP.Name, &e.SNMP.Description, &e.SNMP.ObjectID)
 	for i := range e.DHCP {
 		take(&e.DHCP[i].Class, &e.DHCP[i].Options)
+	}
+	for i := range e.DHCPv6 {
+		take(&e.DHCPv6[i].Enterprise, &e.DHCPv6[i].Class, &e.DHCPv6[i].Options)
 	}
 	for i := range e.Units {
 		take(&e.Units[i].Model, &e.Units[i].Software)
@@ -99,10 +108,20 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 	}
 	for i := range e.Services {
 		s := &e.Services[i]
-		take(&s.Protocol, &s.Product, &s.OS, &s.App, &s.Version, &s.Title, &s.Server, &s.Cert, &s.Issuer)
+		take(&s.Protocol, &s.Product, &s.OS, &s.App, &s.Version, &s.Title, &s.Server, &s.Cert, &s.Issuer, &s.Hassh, &s.KeyType, &s.SMBSigning)
 	}
 	for i := range e.Services {
 		take(&e.Services[i].Text)
+	}
+	// Somebody can offer any number of algorithms, and those mustn't take the place of what others say.
+	for i := range e.Services {
+		s := &e.Services[i]
+		for _, list := range []*[]string{&s.SMBVersions, &s.Kex, &s.HostKeys, &s.Ciphers, &s.MACs} {
+			*list = first(*list)
+			for k := range *list {
+				take(&(*list)[k])
+			}
+		}
 	}
 	return matcher{e}
 }
@@ -219,17 +238,14 @@ func exactly(what string, l list, value string) check {
 
 // one looks for an item that everything fits. If the rule takes something out, it does so from all of them.
 func one[T any](t *trail, x *taken, items []T, checks func(T) []check) bool {
-	found := false
+	found, took := false, false
 	var newest Origin
 	for _, item := range items {
 		all := checks(item)
 		if slices.ContainsFunc(all, func(c check) bool { return c.wanted && !c.fits }) {
 			continue
 		}
-		from, _ := any(item).(interface{ origin() Origin })
-		if from != nil && (!found || from.origin().At.After(newest.At)) {
-			newest = from.origin()
-		}
+		hasParts := false
 		for _, c := range all {
 			if !c.wanted {
 				continue
@@ -238,7 +254,17 @@ func one[T any](t *trail, x *taken, items []T, checks func(T) []check) bool {
 				t.add(c.what, c.value)
 			}
 			if x.wanted && c.by != nil {
-				x.add(c.by.parts(c.value))
+				parts := c.by.parts(c.value)
+				hasParts = hasParts || len(parts) != 0
+				x.add(parts)
+			}
+		}
+		// A newer description that merely names the system cannot refresh an older version.
+		if from, ok := any(item).(interface{ origin() Origin }); ok {
+			if hasParts && !took {
+				newest, took = from.origin(), true
+			} else if hasParts == took && (!found || from.origin().At.After(newest.At)) {
+				newest = from.origin()
 			}
 		}
 		found = true
@@ -290,6 +316,11 @@ func (c *Condition) fits(m matcher, x *taken) (trail, bool) {
 	}) {
 		return nil, false
 	}
+	if d := c.DHCPv6; d != nil && !one(&t, x, m.DHCPv6, func(x DHCPv6) []check {
+		return []check{exactly("dhcpv6.enterprise", d.Enterprise, x.Enterprise), words("dhcpv6.class", d.Class, x.Class), exactly("dhcpv6.options", d.Options, x.Options)}
+	}) {
+		return nil, false
+	}
 	if d := c.MDNS; d != nil && !one(&t, x, m.MDNS, func(x MDNS) []check {
 		all := []check{exactly("mdns.service", d.Service, x.Service), words("mdns.name", d.Name, x.Name)}
 		keys := make([]string, 0, len(d.Text))
@@ -314,10 +345,25 @@ func (c *Condition) fits(m matcher, x *taken) (trail, bool) {
 	}
 	if d := c.Service; d != nil && !one(&t, x, m.Services, func(x Service) []check {
 		at := port{x.UDP, x.Port}
+		hasAny := func(what string, want list, have []string) check {
+			if len(want) == 0 {
+				return check{}
+			}
+			i := slices.IndexFunc(have, want.has)
+			c := check{what: what, wanted: true, fits: i >= 0}
+			if i >= 0 {
+				c.value = have[i]
+			}
+			return c
+		}
 		return []check{
 			{"port", at.String(), len(d.Port) > 0, slices.Contains(d.Port, at), nil}, exactly("protocol", d.Protocol, x.Protocol),
 			words("product", d.Product, x.Product), words("os", d.OS, x.OS), exactly("app", d.App, x.App), words("version", d.Version, x.Version),
 			words("title", d.Title, x.Title), words("server", d.Server, x.Server), words("cert", d.Cert, x.Cert), words("issuer", d.Issuer, x.Issuer), words("banner", d.Text, x.Text),
+			exactly("ssh.hassh", d.Hassh, x.Hassh), exactly("ssh.key_type", d.KeyType, x.KeyType),
+			hasAny("ssh.kex", d.Kex, x.Kex), hasAny("ssh.host_key", d.HostKeys, x.HostKeys),
+			hasAny("ssh.cipher", d.Ciphers, x.Ciphers), hasAny("ssh.mac", d.MACs, x.MACs),
+			hasAny("smb.version", d.SMBVersion, x.SMBVersions), exactly("smb.signing", d.SMBSigning, x.SMBSigning),
 		}
 	}) {
 		return nil, false

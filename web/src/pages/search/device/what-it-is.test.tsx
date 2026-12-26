@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { createSampleApi } from "../data/sample";
-import type { Device, Fact, Facts, System } from "../data/types";
+import type { Device, Fact, Facts, LastScan, Scans, System } from "../data/types";
 import { renderSearch } from "../testing";
 
 const tank = await createSampleApi().device("dev_02");
@@ -146,4 +146,51 @@ test("all editions have ended", async () => {
 test("the condition goes with the guessed firmware", async () => {
   show({ firmware: fact("17.9.4a", { probably: true }), system: runs("Cisco IOS XE", { support: { end: "2026-09-30", ended: false, probable: true } }) });
   expect((await screen.findByText("If this is the release, support ends in September 2026, according to endoflife.date.")).closest("dd")?.textContent).toContain("17.9.4a");
+});
+
+const report = (method: string) => ({ method, eye: { id: "east", name: "east" }, firstSeen: new Date(), lastSeen: new Date() });
+const scanned = (last?: Partial<LastScan>): Scans => ({
+  settings: { off: false, everyHours: 0, allPorts: false },
+  scans: [{ space: { id: "lan", name: "LAN" }, state: "planned", again: false, cancelled: false, last: last && { finished: new Date(), outcome: "complete", cancelled: false, stopped: 0, left: [], silent: false, ...last } }],
+  inPlace: [],
+  forNetworks: [],
+  ownPorts: [],
+  busy: [],
+});
+const quiet: Partial<Device> = { kind: kind(""), dhcp: [], polled: false, macs: [{ mac: "00:00:5e:00:53:01", vendor: "Espressif", randomized: false, reports: [report("arp_sweep")] }], bindings: [], hostnames: [] };
+const showSilent = (scans: Scans, facts: Facts = {}, more: Partial<Device> = {}) =>
+  renderSearch("/device/dev_02", { device: async () => ({ ...tank, services: [], facts, ...quiet, ...more }), scans: async () => scans });
+
+test("a device that shows nothing says why its system isn't known, and doesn't guess it from its maker", async () => {
+  showSilent(scanned({}), { maker: fact("Nest", { from: "address", readAt: undefined }) });
+  expect((await screen.findByText("No open port, nothing heard.")).closest("dd")!.previousElementSibling!.textContent).toBe("System");
+  expect(await said()).toEqual(["Made by: Nest", "Type: Not known", "System: No open port, nothing heard."]);
+});
+
+test.each<[string, Partial<LastScan> | undefined, string]>([
+  ["nothing answered the scan", { silent: true }, "It doesn't answer, and nothing was heard."],
+  ["the scan was cut short", { outcome: "cut_short" }, "Nothing heard, and no complete scan yet."],
+  ["there was no scan", undefined, "Nothing heard, and no complete scan yet."],
+])("it only says that no port is open if a scan found that: %s", async (_, last, want) => {
+  showSilent(scanned(last));
+  expect((await screen.findByText(want)).closest("dd")!.previousElementSibling!.textContent).toBe("System");
+  expect((await said()).filter((row) => row.startsWith("System"))).toEqual([`System: ${want}`]);
+});
+
+test.each<[string, Facts, Partial<Device>]>([
+  ["DHCP", {}, { dhcp: [{ filter: "dhcp.fingerprint", value: "1,3,6,15" }] }],
+  ["DHCPv6", {}, { macs: [{ mac: "00:00:5e:00:53:01", vendor: "Espressif", randomized: false, reports: [report("arp_sweep"), report("dhcpv6")] }] }],
+  ["a name over mDNS", {}, { hostnames: [{ name: "den.local", primary: true, reports: [report("mdns")] }] }],
+  ["its maker, from itself", { maker: fact("Example") }, {}],
+  ["its product line", { system: runs("Edge", { product: true }) }, {}],
+  ["what it says when it's read", {}, { polled: true }],
+])("it doesn't say that nothing was heard if there's %s", async (_, facts, more) => {
+  showSilent(scanned({}), facts, more);
+  expect((await said()).filter((row) => row.startsWith("System"))).toEqual([]);
+});
+
+test.each(["lldp.capability", "med.class"])("a switch heard the device via %s even without a local report", async (clue) => {
+  const reason = { rule: "phone", type: "VoIP phone", because: [clue + ' "telephone"'], overruled: false, why: "The switch heard a phone." };
+  showSilent(scanned(undefined), {}, { kind: { ...kind("VoIP phone"), reasons: [reason] } });
+  expect((await said()).filter((row) => row.startsWith("System"))).toEqual([]);
 });

@@ -14,6 +14,7 @@ import { partQuery, useSettingsApi } from "../data/source";
 import type { DhcpSegment, DhcpServer } from "../data/types";
 import { Loaded } from "../parts";
 import { belongs, useServerChange } from "./allow";
+import { LeaseServers } from "./LeaseServers";
 
 /** What a network is called: by its addresses if they're known, or else by where it's heard. */
 const networkName = ({ cidrs, interface: iface, eye }: DhcpSegment) => (cidrs.length > 0 ? list(cidrs) : `${visible(iface)} of ${visible(called(eye, "eye"))}`);
@@ -32,6 +33,7 @@ export function DhcpServers() {
       <Loaded query={partQuery(useSettingsApi(), "dhcp")} what="the DHCP servers">
         {(segments) => <Networks segments={segments} />}
       </Loaded>
+      <LeaseServers />
     </Section>
   );
 }

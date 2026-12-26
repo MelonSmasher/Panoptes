@@ -31,7 +31,8 @@ for good. But what's deleted can't be brought back, and a leftover that points t
   come back.
 - **But nobody else's history may go because of that.** If the device has parts in the backup that nobody deleted, or something in
   it is a device's that stays, it stays too, and the log says so. The volume then forgets it: people use it again, and it mustn't
-  go months later, once that's over.
+  go months later, once that's over. What was deleted together with it stays as well, whichever of them the backup has, because it
+  would take along what they had in common. The page can't always say so beforehand.
 - **If something of a device is another one's now, its ID is never written down** (`parted_devices`), because somebody has split it,
   or a rule has given one of its MAC addresses away. A backup from before has it all in one, and can't tell. Whoever deletes it is told
   before that a restore can bring it back. They're also told if it was there already when somebody restored a backup: a newer

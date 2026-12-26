@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 30
+const Version = 31
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -105,6 +105,7 @@ type Condition struct {
 	Name       patterns  `yaml:"name"`
 	Randomized *bool     `yaml:"randomized"`
 	DHCP       *onDHCP   `yaml:"dhcp"`
+	DHCPv6     *onDHCPv6 `yaml:"dhcpv6"`
 	MDNS       *onMDNS   `yaml:"mdns"`
 	UPnP       *onUPnP   `yaml:"upnp"`
 	Service    *onScan   `yaml:"service"`
@@ -132,6 +133,12 @@ type onDHCP struct {
 	Options list     `yaml:"options"` // the whole list
 }
 
+type onDHCPv6 struct {
+	Enterprise list     `yaml:"enterprise"`
+	Class      patterns `yaml:"class"`
+	Options    list     `yaml:"options"` // the whole list
+}
+
 type onMDNS struct {
 	Service list                `yaml:"service"`
 	Name    patterns            `yaml:"name"`
@@ -146,17 +153,25 @@ type onUPnP struct {
 }
 
 type onScan struct {
-	Port     ports    `yaml:"port"`
-	Protocol list     `yaml:"protocol"`
-	Product  patterns `yaml:"product"`
-	OS       patterns `yaml:"os"`
-	App      list     `yaml:"app"`
-	Version  patterns `yaml:"version"`
-	Title    patterns `yaml:"title"`
-	Server   patterns `yaml:"server"`
-	Cert     patterns `yaml:"cert"`
-	Issuer   patterns `yaml:"issuer"`
-	Text     patterns `yaml:"text"`
+	Port       ports    `yaml:"port"`
+	Protocol   list     `yaml:"protocol"`
+	Product    patterns `yaml:"product"`
+	OS         patterns `yaml:"os"`
+	App        list     `yaml:"app"`
+	Version    patterns `yaml:"version"`
+	Title      patterns `yaml:"title"`
+	Server     patterns `yaml:"server"`
+	Cert       patterns `yaml:"cert"`
+	Issuer     patterns `yaml:"issuer"`
+	Text       patterns `yaml:"text"`
+	Hassh      list     `yaml:"hassh"`
+	KeyType    list     `yaml:"key_type"`
+	Kex        list     `yaml:"kex"`
+	HostKeys   list     `yaml:"host_keys"`
+	Ciphers    list     `yaml:"ciphers"`
+	MACs       list     `yaml:"macs"`
+	SMBVersion list     `yaml:"smb_version"`
+	SMBSigning list     `yaml:"smb_signing"`
 }
 
 type onAnswer struct {
@@ -204,6 +219,9 @@ func (c *Condition) names() (list []string) {
 	if d := c.DHCP; d != nil {
 		add(d.Class)
 	}
+	if d := c.DHCPv6; d != nil {
+		add(d.Class)
+	}
 	if d := c.MDNS; d != nil {
 		add(d.Name)
 		for _, p := range d.Text {
@@ -237,7 +255,7 @@ func (c *Condition) sources() (s source) {
 		used bool
 		from source
 	}{
-		{len(c.Vendor) > 0 || c.Company != "" || c.Makes != "" || len(c.Guest) > 0, fromVendor}, {len(c.Name) > 0, fromName}, {c.DHCP != nil, fromDHCP}, {c.MDNS != nil || len(c.Announces) > 0, fromMDNS}, {c.UPnP != nil, fromUPnP},
+		{len(c.Vendor) > 0 || c.Company != "" || c.Makes != "" || len(c.Guest) > 0, fromVendor}, {len(c.Name) > 0, fromName}, {c.DHCP != nil || c.DHCPv6 != nil, fromDHCP}, {c.MDNS != nil || len(c.Announces) > 0, fromMDNS}, {c.UPnP != nil, fromUPnP},
 		{c.Service != nil || len(c.Ports) > 0 || c.Answer != nil, fromScan}, {c.LLDP != nil || c.MED != nil, fromNeighbor}, {c.SNMP != nil || len(c.Does) > 0, fromSNMP},
 		{c.Randomized != nil, fromVendor},
 	} {

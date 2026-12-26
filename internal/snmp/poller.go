@@ -696,7 +696,7 @@ func (d *polled) readDue(ctx context.Context) {
 		fresh := newLimits(d.device.MaxRepetitions)
 		fresh.enterprise, fresh.enterpriseSet = d.enterprise, d.enterpriseSet
 		if l := d.limits; l != nil {
-			fresh.exos, fresh.ios, fresh.told, fresh.toldAt = l.exos, l.ios, l.told, l.toldAt
+			fresh.exos, fresh.ios, fresh.madeOf, fresh.told, fresh.toldAt = l.exos, l.ios, l.madeOf, l.told, l.toldAt
 			fresh.uptime, fresh.uptimeAt, fresh.repeated, fresh.numbered = l.uptime, l.uptimeAt, l.repeated, l.numbered
 			if l.most < fresh.most {
 				more, fresh.repetitions, fresh.most = fresh.most, l.repetitions, l.most

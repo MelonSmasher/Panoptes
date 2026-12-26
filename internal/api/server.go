@@ -294,6 +294,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(apiv1connect.NewLookupKeyServiceHandler(lookupKeyService{s}, opts...))
 	mux.Handle(apiv1connect.NewScriptKeyServiceHandler(scriptKeyService{s}, opts...))
 	mux.Handle(apiv1connect.NewNetworkSignInServiceHandler(networkSignInService{s}, opts...))
+	mux.Handle(apiv1connect.NewDhcpLeaseServiceHandler(dhcpLeaseService{s}, opts...))
 	mux.Handle(apiv1connect.NewWhoseServiceHandler(whoseService{s}, opts...))
 	mux.Handle(apiv1connect.NewSettingsServiceHandler(settingsService{s}, opts...))
 	mux.Handle(apiv1connect.NewEyeServiceHandler(eyeService{s}, opts...))

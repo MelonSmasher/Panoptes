@@ -127,6 +127,8 @@ var rowsOfChanges = map[string]string{
 	"EyeService/RevokeEnrollmentToken":                      `enrollment_token.revoked enrollment_token {token} "" {}`,
 	"EyeService/RevokeEye":                                  `eye.revoked eye east "Orient" {}`,
 	"LookupKeyService/RevokeLookupKey":                      `lookup_key.revoked lookup_key {key} "DNS" {}`,
+	"DhcpLeaseService/CreateLeaseServer":                    `lease_server.created lease_server * "DHCP 1" {"address_space": "acme LAN"}`,
+	"DhcpLeaseService/DeleteLeaseServer":                    `lease_server.deleted lease_server {leaseServer} "DHCP 2" {}`,
 	"WhoseService/SetWhose":                                 `device.whose_set device dev "Till" {"person": ["", "Room 12"], "ownership": ["", "company"]}`,
 	"WhoseService/MarkPolicy":                               `signin_policy.marked signin_policy {nps} "Own" {"server": ["", "West"], "personal": ["no", "yes"]}`,
 	"WhoseService/DismissNames":                             `devices.names_dismissed devices dev "" {"devices": "1"}`,
@@ -205,7 +207,7 @@ var inTheLog = []string{
 	"LdapGroup.name",                                                                                                                                 // who is let in by which group
 	"OidcSettings.issuer", "OidcSettings.client_id", "OidcSettings.hosts", "OidcSettings.scopes", "OidcSettings.groups_claim", "OidcSettings.domain", // where people come from, and none of it is a secret
 	"LdapGroup.name", // who is let in by which group
-	"CreateSignInServerRequest.name",
+	"CreateSignInServerRequest.name", "CreateLeaseServerRequest.name",
 	"SetWhoseRequest.person", "MarkPolicyRequest.policy",
 	"ManagementNetworkSettings.cidr",
 	"AddMacConventionRequest.prefix", "RemoveMacConventionRequest.prefix", // hexadecimal digits

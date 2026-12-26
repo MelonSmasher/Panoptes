@@ -105,6 +105,7 @@ type Evidence struct {
 
 	// DHCP are its last requests that weren't the same, of each of its hardware addresses.
 	DHCP     []DHCP
+	DHCPv6   []DHCPv6
 	MDNS     []MDNS
 	UPnP     []UPnP
 	Services []Service
@@ -154,6 +155,14 @@ type DHCP struct {
 	Origin
 }
 
+// DHCPv6 is what a device said directly on its link when it asked for an IPv6 address or settings.
+type DHCPv6 struct {
+	Enterprise string // option 16 enterprise number, such as 311
+	Class      string // option 16 vendor class string
+	Options    string // option 6 (ORO), in order: 23,24,39,17
+	Origin
+}
+
 // MDNS is a service that the device announced over mDNS.
 type MDNS struct {
 	Service string // such as _ipp._tcp
@@ -183,18 +192,26 @@ type Answer struct {
 
 // Service is a port that a worker found open.
 type Service struct {
-	Port     int
-	UDP      bool
-	Protocol string
-	Product  string
-	OS       string
-	App      string // rule ID from internal/enrich/about when not behind a proxy
-	Version  string // its version, if the page said it
-	Title    string // of the web page
-	Server   string // the web server's header
-	Cert     string // the subject of the certificate
-	Issuer   string // and who issued it
-	Text     string // the banner
+	Port        int
+	UDP         bool
+	Protocol    string
+	Product     string
+	OS          string
+	App         string   // rule ID from internal/enrich/about when not behind a proxy
+	Version     string   // its version, if the page said it
+	Title       string   // of the web page
+	Server      string   // the web server's header
+	Cert        string   // the subject of the certificate
+	Issuer      string   // and who issued it
+	Text        string   // the banner
+	Hassh       string   // SSH server HASSH fingerprint
+	KeyType     string   // SSH host key type
+	Kex         []string // SSH key exchange algorithms
+	HostKeys    []string // SSH host key algorithms
+	Ciphers     []string // SSH encryption algorithms
+	MACs        []string // SSH MAC algorithms
+	SMBVersions []string // negotiated SMB versions, such as 3.0.2
+	SMBSigning  string   // off, optional or required
 	// Behind says that a proxy on this port surely passes on what something behind it says: see package proxies. Then only the
 	// port and the certificate are the device's.
 	Behind bool

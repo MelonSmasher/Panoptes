@@ -614,7 +614,12 @@ func announcements(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identi
 		}
 		switch kind {
 		case "dhcp":
-			e.DHCP = append(e.DHCP, classify.DHCP{Class: s.Class, Options: s.Options, Origin: from})
+			if s.Class != "" || s.Options != "" {
+				e.DHCP = append(e.DHCP, classify.DHCP{Class: s.Class, Options: s.Options, Origin: from})
+			}
+			if s.V6Enterprise != "" || s.V6Class != "" || s.V6Options != "" {
+				e.DHCPv6 = append(e.DHCPv6, classify.DHCPv6{Enterprise: s.V6Enterprise, Class: s.V6Class, Options: s.V6Options, Origin: from})
+			}
 		case "mdns":
 			e.MDNS = append(e.MDNS, classify.MDNS{Service: s.Service, Name: s.Label, Text: s.Text, Origin: from})
 		case "upnp":
@@ -633,6 +638,22 @@ func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin)
 	out := classify.Service{
 		Port: int(s.GetPort()), UDP: s.GetTransport() == enrichv1.Transport_TRANSPORT_UDP, Protocol: s.GetProtocol(), Product: s.GetProduct(), OS: s.GetOs(),
 		Title: s.GetHttp().GetTitle(), Server: s.GetHttp().GetServer(), Cert: s.GetSsl().GetCert().GetSubject(), Issuer: s.GetSsl().GetCert().GetIssuer(), Text: s.GetData(), Behind: proxy.Behind(), Origin: from,
+	}
+	if ssh := s.GetSsh(); ssh != nil {
+		out.Hassh, out.KeyType = ssh.GetHassh(), ssh.GetType()
+		out.Kex, out.HostKeys = ssh.GetKexAlgorithms(), ssh.GetHostKeyAlgorithms()
+		out.Ciphers, out.MACs = ssh.GetCiphers(), ssh.GetMacs()
+	}
+	if smb := s.GetSmb(); smb != nil {
+		out.SMBVersions = smb.GetVersions()
+		switch smb.GetSigning() {
+		case enrichv1.SmbSigning_SMB_SIGNING_OFF:
+			out.SMBSigning = "off"
+		case enrichv1.SmbSigning_SMB_SIGNING_OPTIONAL:
+			out.SMBSigning = "optional"
+		case enrichv1.SmbSigning_SMB_SIGNING_REQUIRED:
+			out.SMBSigning = "required"
+		}
 	}
 	for _, a := range s.GetAbout() {
 		if a.GetSubject() == enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION && proxy.Level == proxies.No && out.App == "" && a.GetRule() != "" {

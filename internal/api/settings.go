@@ -159,7 +159,7 @@ func parseNetwork(s string, single bool) (netip.Prefix, error) {
 var inUseBy = map[string]string{
 	"sites": "a site", "eyes": "an eye", "ranges": "a range", "exclusions": "an exclusion", "lookup_key_spaces": "a lookup key",
 	"infrastructure_devices": "a switch or router", "infrastructure_vrfs": "a VRF of a router",
-	"alert_rules": "an alert rule", "worker_sites": "a worker",
+	"alert_rules": "an alert rule", "worker_sites": "a worker", "lease_servers": "a DHCP server",
 }
 
 // inUse turns the failure to delete something that's referred to into an answer.

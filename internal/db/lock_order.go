@@ -8,6 +8,7 @@ package db
 //     people lock after users when admitting or linking an identity.
 //  3. Organization settings, catalog, support, deleting, switches, job issuer
 //     (advisory). Take the relevant gate before reading the state it protects.
+//     Then visitor_networks by visitor_network_id, and lease_servers by server_id.
 //  4. engine_looks by (management_network_id, eye_id, ip) (taken after
 //     settings in enroll and after switches before inventory in ingest.apply),
 //     existing enrichment_jobs by job_id, addresses by (address_space_id, ip),
@@ -15,6 +16,7 @@ package db
 //  5. Device MACs by (mac, address_space_id), bindings by binding_id,
 //     infrastructure_devices before their children, enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
+//     Then dhcp_leases, lease_names and lease_parts, as a deletion does.
 //     For silence, lock infrastructure_devices by ID, then infrastructure_contact by ID,
 //     then infrastructure_silent_days by ID and day. The timer also takes the switches lock.
 //     infrastructure_unanswered_days belongs to SNMPv2c alone. The timer never touches it.

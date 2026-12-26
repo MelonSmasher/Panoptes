@@ -85,30 +85,31 @@ func TestEXOSUnitsWithoutWalks(t *testing.T) {
 		serve func(*view)
 		walks bool
 		want  []string
+		held  bool // for half an hour, because a member is down
 	}{
 		"22.5": {"ExtremeXOS (X000-24t) version 22.5.1.99 22.5.1.99 by release-manager", func(v *view) {
 			entity(v, 1, one, "X000-24t", "800999-00-01", "EXAMPLE1")
-		}, false, []string{chassis, module}},
+		}, false, []string{chassis, module}, false},
 		"22.5, without a serial number in there": {"ExtremeXOS (X000-24t) version 22.5.1.99 22.5.1.99 by release-manager", func(v *view) {
 			v.Set(extremeSystemID.String(), snmptest.Str("800999-00-01 1234N-56789"))
 			entity(v, 1, one, "X000-24t", "", "")
-		}, false, []string{`index=1 class=CHASSIS description="X000-24t" model="800999-00-01" serial_number="1234N-56789"`}},
+		}, false, []string{`index=1 class=CHASSIS description="X000-24t" model="800999-00-01" serial_number="1234N-56789"`}, false},
 		"22.5, a stack with a member that's down": {"ExtremeXOS (Stack) version 22.5.1.99 22.5.1.99 by release-manager", func(v *view) {
 			for slot, i := range []int64{1, 200, 0} {
 				v.Row(extremeStackMemberTable.entry.String(), fmt.Sprint(slot+1), columns{5: snmptest.Int(i)})
 			}
 			entity(v, 1, one, "X000-24t", "800999-00-01", "EXAMPLE1")
 			entity(v, 200, one[:1], "X000-48t", "800999-00-02", "EXAMPLE2")
-		}, false, []string{chassis, module, `index=200 class=CHASSIS description="X000-48t" model="800999-00-02" serial_number="EXAMPLE2"`}},
+		}, false, []string{chassis, module, `index=200 class=CHASSIS description="X000-48t" model="800999-00-02" serial_number="EXAMPLE2"`}, true},
 		"a version that nobody knows": {"ExtremeXOS (X000-24t)", func(v *view) {
 			entity(v, 1, one, "X000-24t", "800999-00-01", "EXAMPLE1")
-		}, false, []string{chassis, module}},
+		}, false, []string{chassis, module}, false},
 		"16.2": {"ExtremeXOS (X000-24t) version 16.2.5.99 16.2.5.99-patch1-22 by release-manager", func(v *view) {
 			entity(v, 1, one[:3], "X000-24t", "800999-00-01", "EXAMPLE1")
-		}, true, []string{chassis, module}},
+		}, true, []string{chassis, module}, false},
 		"32.5": {"ExtremeXOS (X000-24t) version 32.5.1.99 32.5.1.99 by release-manager", func(v *view) {
 			entity(v, 1, one[:3], "X000-24t", "800999-00-01", "EXAMPLE1")
-		}, true, []string{chassis, module}},
+		}, true, []string{chassis, module}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -119,6 +120,13 @@ func TestEXOSUnitsWithoutWalks(t *testing.T) {
 				s := open(t, testDevice(), a)
 				s.limits.tried = true
 				chunk, _ := s.read(t.Context(), envelopev1.Method_METHOD_SNMP_SYSTEM, extremeEXOS{}, place{})
+				if test.held {
+					if n := len(chunk.GetSnmpSystem().GetUnits()); n > 0 {
+						t.Errorf("a member is down, and it says at once that it's made of %d units", n)
+					}
+					time.Sleep(stillMissing)
+					chunk, _ = s.read(t.Context(), envelopev1.Method_METHOD_SNMP_SYSTEM, extremeEXOS{}, place{})
+				}
 				var got []string
 				for _, u := range chunk.GetSnmpSystem().GetUnits() {
 					got = append(got, message(u.ProtoReflect()))

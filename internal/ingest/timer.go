@@ -16,6 +16,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity/conventions"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/ingest/leases"
 	"github.com/melonsmasher/panoptes/internal/ingest/single"
 )
 
@@ -62,7 +63,7 @@ func (i *Ingest) keepTime(ctx context.Context) error {
 					partitioned = now
 				}
 			}
-			steps := []step{i.indexReadings, i.syncCoverage, i.passTime, i.expireServices, i.forgetCharges, i.reviewVisitors, i.tellUnsure}
+			steps := []step{i.indexReadings, i.syncCoverage, i.passTime, i.expireServices, i.forgetCharges, i.reviewVisitors, i.tellUnsure, i.nameByLease}
 			quiet, tidy := now.Sub(listened) >= min(quietEvery, i.cfg.Freshness/10), now.Sub(tidied) >= hourly
 			if quiet {
 				steps = append(steps, i.noticeQuiet, i.reviewSwitches, i.noticeSilentGear, i.recordDeletions)
@@ -372,6 +373,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 		before    time.Time
 	}{
 		{"chunks", `DELETE FROM snapshot_chunks WHERE org_id = $1 AND received_at < $2`, now.Add(-chunksKept)},
+		{"parts of lists of leases", `DELETE FROM lease_parts WHERE org_id = $1 AND received_at < $2`, now.Add(-leases.PartsKept)},
 		{"gaps", `DELETE FROM collection_gaps WHERE org_id = $1 AND lost_to < $2`, now.Add(-inventory.MissedKept)},
 		{"days of ranges", `DELETE FROM range_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"days of routers", `DELETE FROM router_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
@@ -422,7 +424,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 			return fmt.Errorf("ingest: deleting old %s: %w", s.what, err)
 		}
 	}
-	return nil
+	return i.forgetVisitorLeases(ctx, org, false)
 }
 
 // indexReadings takes device locks before draining the queue to match the

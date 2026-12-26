@@ -143,7 +143,7 @@ func facts(m matcher, all []said, typ string) ([]Fact, time.Time) {
 	runs := chosen(m, OS, system) // a person's word on that it's a computer counts too
 	rest, lost = belowOthers(m, all, rest, runs)
 	rest = withoutCards(rest, system, typ, byNumber)
-	maker, model := pick(Maker, rest, nil, byNumber, false, false), pick(Model, rest, m.Units, nil, chipMakers.under(m.SNMP.ObjectID), false)
+	maker, model := m.pick(Maker, rest, nil, byNumber, false), m.pick(Model, rest, m.Units, nil, chipMakers.under(m.SNMP.ObjectID))
 	if maker != nil && model != nil { // "HP LaserJet", by HP
 		if n := len(maker.Value) + 1; len(model.Value) > n && strings.EqualFold(model.Value[:n], maker.Value+" ") {
 			model.Value = model.Value[n:]
@@ -155,9 +155,9 @@ func facts(m matcher, all []said, typ string) ([]Fact, time.Time) {
 	}
 	add(chosen(m, Maker, maker))
 	add(chosen(m, Model, model))
-	add(pick(Firmware, rest, m.Units, nil, false, m.polled()))
-	add(pick(Serial, rest, nil, nil, false, false))
-	add(pick(Asset, rest, nil, nil, false, false))
+	add(m.pick(Firmware, rest, m.Units, nil, false))
+	add(m.pick(Serial, rest, nil, nil, false))
+	add(m.pick(Asset, rest, nil, nil, false))
 	add(runs)
 	add(chosen(m, Virtual, virtual(all, runs)))
 	return out, again
@@ -363,7 +363,7 @@ func modelFromDescription(r *Rule) bool {
 // pick takes a fact from the best source. If the units of a stack differ, that's what it is, and nothing else is looked
 // at: the rest only describes one of them. Otherwise a rule that's certain knows best, because it has the name that the
 // maker sells a device by. Some have another one in the ENTITY-MIB.
-func pick(fact string, all []said, units []Unit, last *Fact, chipMaker, polled bool) *Fact {
+func (m *matcher) pick(fact string, all []said, units []Unit, last *Fact, chipMaker bool) *Fact {
 	var each []string
 	parts := map[string][]string{}
 	for _, u := range units {
@@ -408,7 +408,7 @@ func pick(fact string, all []said, units []Unit, last *Fact, chipMaker, polled b
 	var reasons []FactReason
 	for i := range all {
 		x := &all[i]
-		if x.says[fact] == "" || fact == Firmware && polled && x.rule.If.LLDP != nil {
+		if x.says[fact] == "" || fact == Firmware && x.rule.If.LLDP != nil && m.preferPoll(x.from) {
 			continue
 		}
 		strength := x.rule.strength()
@@ -416,7 +416,7 @@ func pick(fact string, all []said, units []Unit, last *Fact, chipMaker, polled b
 			strength = min(strength, strengths["likely"])
 		}
 		reasons = append(reasons, FactReason{x.rule.ID, x.says[fact], strength, x.because, false})
-		if strength > sure {
+		if strength > sure || fact == Firmware && strength == sure && best != nil && best.from.Clue == ClueSNMP && x.rule.If.LLDP != nil && x.from.At.After(best.from.At) {
 			best, sure = x, strength
 		}
 	}
@@ -497,6 +497,9 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 	forwards := m.Gateway || slices.Contains(passesOn, typ)
 	for i, x := range all {
 		key := x.says[OS]
+		if key != "" && x.rule.If.LLDP != nil && !m.PolledAt.IsZero() && x.from.At.After(m.PolledAt) && !m.Now.IsZero() && m.Now.Before(m.PolledAt.Add(recent)) {
+			again = m.PolledAt.Add(recent)
+		}
 		counts[i] = key != "" && (!forwards || x.rule.sources != fromScan || slices.Contains(ofGear, key)) && (typ != "game console" || !within(key, "windows"))
 	}
 	apart := func(a, b said) bool { return !within(a.says[OS], b.says[OS]) && !within(b.says[OS], a.says[OS]) }
@@ -599,9 +602,11 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 			if x.rule.strength() > best || x.rule.strength() == best && polled && f.Clue == ClueNeighbor && x.rule.If.LLDP == nil {
 				best, f.Rule, f.Clue = x.rule.strength(), x.rule.ID, x.from.Clue
 			}
-			if k == key && x.says[OS] == key && len(several) == 0 && len(unitVersions) <= 1 && (!x.rule.Yields || f.Probably) && (!polled || x.rule.If.LLDP == nil) {
+			if k == key && x.says[OS] == key && len(several) == 0 && len(unitVersions) <= 1 && (!x.rule.Yields || f.Probably) && (x.rule.If.LLDP == nil || !m.preferPoll(x.from)) {
 				raw := x.says[version]
 				switch {
+				case k == "esxi" && raw != "":
+					raw = x.says[Firmware] + "-build-" + raw
 				case k == "comware" && raw != "" && x.says[Firmware] != "":
 					raw = comwareVersion(x.says[Firmware], raw)
 				case k == "exos" && raw != "":
@@ -623,8 +628,9 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 						bestConflict = true
 						continue
 					case !x.rule.Yields && !bestYielding && !versionAt.IsZero() && !x.from.At.IsZero() && !x.from.At.Equal(versionAt):
-						// Equally reliable answers can straddle an upgrade.
-						if x.from.At.Before(versionAt) {
+						// A shorter answer can still describe the same release. Keep its detail
+						// in either rule order. Otherwise the newer answer wins.
+						if lessPrecise(v, f.Version) || !lessPrecise(f.Version, v) && x.from.At.Before(versionAt) {
 							continue
 						}
 						if s == best && v != f.Version {
@@ -637,7 +643,7 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 					f.Version, versionAt = v, x.from.At
 				}
 			}
-		case slices.Contains(above, k) && polled && x.rule.If.LLDP != nil:
+		case slices.Contains(above, k) && x.rule.If.LLDP != nil && m.preferPoll(x.from):
 			// Once a device is polled, stale neighbor LLDP gives neither version nor "on".
 		case slices.Contains(above, k) && systems[k].in == "" && (x.says[version] == "" || x.says[OS] != k):
 			// "Debian on Linux" says nothing.
@@ -655,7 +661,7 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 	if bestConflict {
 		f.Version = ""
 	}
-	if len(several) == 0 && f.Version == "" && !bestConflict && len(unitVersions) == 1 && !IsFamily(key) && f.Clue == ClueSNMP {
+	if len(several) == 0 && f.Version == "" && !bestConflict && len(unitVersions) == 1 && !IsFamily(key) && polled && f.Clue == ClueSNMP {
 		f.Version = unitVersion(key, unitVersions[0])
 	}
 	slices.SortStableFunc(f.Reasons, func(a, b FactReason) int {

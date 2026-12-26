@@ -161,10 +161,21 @@ func (r *reading) units(rows *envelopev1.SnmpSystemRows) {
 	if l.strained {
 		limit = maxExtra
 	}
+	down := false // whether a member of a stack isn't there
+	defer func() {
+		if len(rows.Units) > 0 && !l.firstLook && !l.madeOf.believes(rows.Units, down) {
+			rows.Units = nil
+			delete(l.extras, unitsExtra) // so it's read again soon, see polled.finished
+		}
+	}()
 	if !walks {
 		r.extra(unitsExtra, limit, func(x *reading) bool {
-			rows.Units = x.exosUnits(rows.GetSysDescr())
-			return !x.over()
+			units, lacks, ok := x.exosUnits(rows.GetSysDescr())
+			if !ok || x.over() {
+				return false
+			}
+			rows.Units, down = units, lacks
+			return true
 		})
 		return
 	}
@@ -211,6 +222,8 @@ func (r *reading) units(rows *envelopev1.SnmpSystemRows) {
 			// A switch that isn't there can have a place in the list, with nothing in it.
 			if class[i] == isStack || u.SerialNumber != nil || class[i] == isChassis && u.Model != nil {
 				found[i] = u
+			} else if class[i] == isChassis && l.exos != nil {
+				down = true // others keep a place for a member that never comes
 			}
 		}
 		if x.over() {
@@ -231,6 +244,10 @@ func (r *reading) units(rows *envelopev1.SnmpSystemRows) {
 		}
 		maps.DeleteFunc(found, func(i uint32, u *envelopev1.PhysicalUnitRow) bool {
 			return class[i] == isStack && u.SerialNumber == nil && !around[i]
+		})
+		// A single switch can have a chassis without a word about it, which says nothing about a stack.
+		down = down && slices.ContainsFunc(slices.Collect(maps.Values(found)), func(u *envelopev1.PhysicalUnitRow) bool {
+			return u.Class == envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS && u.SerialNumber != nil
 		})
 		rows.Units = sorted(found)
 		return true

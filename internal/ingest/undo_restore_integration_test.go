@@ -34,6 +34,9 @@ func (h *history) journalIDs(t *testing.T) map[string]bool {
 		if !ok {
 			t.Fatalf("invalid journal line %q", line)
 		}
+		if id == "@group" {
+			continue
+		}
 		if id == "@key" {
 			key = at
 			continue

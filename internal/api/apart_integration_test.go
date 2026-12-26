@@ -103,6 +103,8 @@ var readsToTry = map[string]string{
 	"LookupKeyService/ListLookupKeys":                     `{}`,
 	"ScriptKeyService/ListScriptKeys":                     `{}`,
 	"NetworkSignInService/ListSignInServers":              `{}`,
+	"DhcpLeaseService/ListLeaseServers":                   `{}`,
+	"DhcpLeaseService/ListDeviceLeases":                   `{"deviceId":"dev"}`,
 	"WhoseService/GetDeviceWhose":                         `{"deviceId":"dev"}`,
 	"WhoseService/ListPeople":                             `{}`,
 	"WhoseService/GetPerson":                              `{"name":"x"}`,
@@ -464,7 +466,7 @@ func TestIntegrationNothingOfAnotherOrganization(t *testing.T) {
 
 // once are the things that are different each time: IDs, times and secrets, and what's calculated from IDs. That the revision of a list of
 // gear doesn't go by another organization shows where it's only read: there, both answers are about the same network.
-var once = regexp.MustCompile(`(\b|_)(?i:01[0-9A-HJKMNP-TV-Z]{24})\b|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[.\d]*(Z|\+00)?|nps_[A-Za-z0-9_-]{43}|panoptes[a-z0-9_]*_[A-Za-z0-9_-]{20,}|"networkRevision":"[0-9a-f]{32}"`)
+var once = regexp.MustCompile(`(\b|_)(?i:01[0-9A-HJKMNP-TV-Z]{24})\b|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[.\d]*(Z|\+00)?|(nps|dhcp)_[A-Za-z0-9_-]{43}|panoptes[a-z0-9_]*_[A-Za-z0-9_-]{20,}|"networkRevision":"[0-9a-f]{32}"`)
 
 // Nobody can change anything of another organization either. What comes of a change, and what the log of
 // changes says about it, is the same as if there were no other organization.

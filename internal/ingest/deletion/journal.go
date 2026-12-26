@@ -22,8 +22,8 @@ import (
 )
 
 // Journal has the IDs of the devices that somebody deleted, in a directory that no backup of the database has in it. After a
-// restore, those devices are back, and this says that they shouldn't be. Keys are separate lines, invisible to older readers. An ID
-// with a dash is one to forget.
+// restore, those devices are back, and this says that they shouldn't be. Keys and groups are separate lines, invisible to older
+// readers. An ID with a dash is one to forget.
 type Journal struct{ Dir string }
 
 // Note is one of them. At is when it was noted down, right after the deletion.
@@ -31,6 +31,7 @@ type Note struct {
 	Device string
 	At     time.Time
 	Key    string
+	Group  string
 }
 
 var plain = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -58,7 +59,7 @@ func (j Journal) Write(ctx context.Context, pool *pgxpool.Pool, org, device stri
 	} else if err != nil {
 		return false, fmt.Errorf("deletion: %w", err)
 	}
-	if err := j.all(ctx, pool, org, `device_id = $2 OR part_of = $2`, device); err != nil {
+	if err := j.all(ctx, pool, org, `x.device_id = $2 OR x.part_of = $2`, device); err != nil {
 		return false, err
 	}
 	return !returns, nil
@@ -89,8 +90,14 @@ func (j Journal) all(ctx context.Context, pool *pgxpool.Pool, org, which string,
 // The time is the one now, and not when the deletion began. That one had to wait for others, and a backup that was made
 // meanwhile still has the device. By now it's committed, so every backup that has it began before this.
 func (j Journal) write(ctx context.Context, pool *pgxpool.Pool, org, which string, args ...any) (n int, err error) {
-	rows, _ := pool.Query(ctx, `SELECT device_id, clock_timestamp(), deletion_id::text FROM deleted_devices WHERE org_id = $1 AND recorded_at IS NULL AND how = 'hand' AND NOT parted AND (`+which+`)
-		ORDER BY deleted_at, device_id LIMIT `+strconv.Itoa(atOnce), append([]any{org}, args...)...)
+	rows, _ := pool.Query(ctx, `SELECT x.device_id, clock_timestamp(), x.deletion_id::text,
+			CASE WHEN x.part_of IS NOT NULL OR EXISTS (
+				SELECT 1 FROM deleted_devices c WHERE c.org_id = x.org_id AND c.part_of = x.device_id AND c.deleted_at = x.deleted_at
+			) THEN coalesce(r.deletion_id, x.deletion_id)::text ELSE '' END
+		FROM deleted_devices x
+		LEFT JOIN deleted_devices r ON r.org_id = x.org_id AND r.device_id = x.part_of AND r.deleted_at = x.deleted_at
+		WHERE x.org_id = $1 AND x.recorded_at IS NULL AND x.how = 'hand' AND NOT x.parted AND (`+which+`)
+		ORDER BY x.deleted_at, x.device_id LIMIT `+strconv.Itoa(atOnce), append([]any{org}, args...)...)
 	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Note])
 	if err != nil {
 		return 0, fmt.Errorf("deletion: %w", err)
@@ -99,7 +106,7 @@ func (j Journal) write(ctx context.Context, pool *pgxpool.Pool, org, which strin
 		return 0, nil
 	}
 	seen := map[string]bool{}
-	if _, _, err := j.entries(org, seen); err != nil {
+	if _, _, _, err := j.entries(org, seen); err != nil {
 		return 0, err
 	}
 	var ids []string
@@ -108,9 +115,14 @@ func (j Journal) write(ctx context.Context, pool *pgxpool.Pool, org, which strin
 		ids = append(ids, n.Key)
 		// An old reader cannot deduplicate a repeated key after cancellation.
 		if !seen[n.Key] {
+			// Put @group before @key so older readers that only know @key skip @group without dropping the pending key.
+			if n.Group != "" {
+				text.WriteString("@group " + n.Group + "\n")
+			}
 			text.WriteString("@key " + n.Key + "\n" + n.Device + " " + n.At.UTC().Format(time.RFC3339Nano) + "\n")
 		}
 	}
+	// Also if all of it is there already: whoever wrote it may have ended before it was on the disk.
 	if err := j.add(org, text.String()); err != nil {
 		return 0, err
 	}
@@ -151,10 +163,11 @@ func (j Journal) add(org, lines string) (err error) {
 }
 
 // Forget has the journal forget a device that a restore has brought back and that stays, with those of its parts that somebody
-// had deleted with it. People use it again from now on. Without this, it would go months later, as soon as what keeps it is over. If
-// somebody deletes it again, it's in the journal again.
-func (j Journal) Forget(ctx context.Context, pool *pgxpool.Pool, org, device string) error {
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+// had deleted with it, and any other parts that were deleted together with any of them in the same deletion. People use it
+// again from now on. Without this, it would go months later, as soon as what keeps it is over. If somebody deletes it again,
+// it's in the journal again. It returns those among the others that aren't in this backup. An older one would bring them back.
+func (j Journal) Forget(ctx context.Context, pool *pgxpool.Pool, org, device string) (elsewhere []string, err error) {
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		// With this lock, nobody can delete it before this is written, and have it noted down in between.
 		rows, _ := tx.Query(ctx, `SELECT device_id FROM devices WHERE org_id = $1 AND device_id = ANY (device_parts($1, $2)) ORDER BY device_id COLLATE "C" FOR KEY SHARE`, org, device)
 		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
@@ -164,24 +177,44 @@ func (j Journal) Forget(ctx context.Context, pool *pgxpool.Pool, org, device str
 		if len(ids) == 0 {
 			return nil
 		}
-		_, keys, err := j.entries(org)
+		_, keys, groups, err := j.entries(org)
 		if err != nil {
 			return err
 		}
-		var lines strings.Builder
+		forgetGroups := map[string]bool{}
+		forget := map[string]bool{}
 		for _, id := range ids {
-			if key, ok := keys[id]; ok {
-				if key != "" {
-					lines.WriteString("@key " + key + "\n")
+			if _, ok := keys[id]; ok {
+				forget[id] = true
+				if g := groups[id]; g != "" {
+					forgetGroups[g] = true
 				}
-				lines.WriteString(id + " -\n")
 			}
 		}
-		if lines.Len() == 0 {
+		for id, g := range groups {
+			if forgetGroups[g] {
+				if _, ok := keys[id]; ok {
+					forget[id] = true
+				}
+			}
+		}
+		if len(forget) == 0 {
 			return nil
+		}
+		rows, _ = tx.Query(ctx, `SELECT x FROM unnest($2::text[]) x WHERE NOT EXISTS (SELECT 1 FROM devices d WHERE d.org_id = $1 AND d.device_id = x) ORDER BY x COLLATE "C"`, org, slices.Collect(maps.Keys(forget)))
+		if elsewhere, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return fmt.Errorf("deletion: %w", err)
+		}
+		var lines strings.Builder
+		for _, id := range slices.Sorted(maps.Keys(forget)) {
+			if key := keys[id]; key != "" {
+				lines.WriteString("@key " + key + "\n")
+			}
+			lines.WriteString(id + " -\n")
 		}
 		return j.add(org, lines.String())
 	})
+	return elsewhere, err
 }
 
 // syncDir makes sure that a new file is still there after a power failure.
@@ -203,7 +236,7 @@ func (j Journal) Again(ctx context.Context, q db.Querier, org string) (orders []
 	if j.Dir == "" {
 		return nil, nil, nil
 	}
-	at, err := j.read(org)
+	at, _, groups, err := j.entries(org)
 	if err != nil || len(at) == 0 {
 		return nil, nil, err
 	}
@@ -216,33 +249,145 @@ func (j Journal) Again(ctx context.Context, q db.Querier, org string) (orders []
 	if err != nil {
 		return nil, nil, fmt.Errorf("deletion: %w", err)
 	}
+	kept := newStaying()
 	var id, whole string
 	var parts, others []string
 	if _, err := pgx.ForEachRow(rows, []any{&id, &whole, &parts, &others}, func() error {
 		_, both := at[whole]
 		alone := func(p string) bool { _, ok := at[p]; return !ok }
 		stranger := slices.IndexFunc(parts, alone)
+		o := Order{Org: org, Device: id, How: Again, At: at[id], Parts: slices.Clone(parts), Links: slices.Clone(others)}
+		for _, d := range append([]string{id}, parts...) {
+			if g := groups[d]; g != "" && !slices.Contains(o.Groups, g) {
+				o.Groups = append(o.Groups, g)
+			}
+		}
+		stays := func(why string) {
+			left = append(left, Left{id, why})
+			kept.add(o)
+		}
 		switch {
 		case whole != "" && both: // it goes with that one
 		case whole != "":
-			left = append(left, Left{id, "it's a part of " + whole + " again, which nobody has deleted"})
+			stays("it's a part of " + whole + " again, which nobody has deleted")
 		case stranger >= 0:
-			left = append(left, Left{id, parts[stranger] + " is a part of it again, which nobody has deleted"})
+			stays(parts[stranger] + " is a part of it again, which nobody has deleted")
 		case slices.ContainsFunc(others, alone): // that was after an older backup had been restored, and before somebody deleted it there
-			left = append(left, Left{id, "it has had something in this backup that's another one's, or the other way round"})
+			stays(hasOthers)
 		default:
-			orders = append(orders, Order{Org: org, Device: id, How: Again, At: at[id], Parts: slices.Clone(parts), Links: slices.Clone(others)})
+			orders = append(orders, o)
 		}
 		return nil
 	}); err != nil {
 		return nil, nil, fmt.Errorf("deletion: %w", err)
 	}
-	return orders, left, nil
+	orders, more := kept.with(orders)
+	return orders, append(left, more...), nil
+}
+
+const hasOthers = "it has had something in this backup that's another one's, or the other way round"
+
+// staying is what stays after a restore, though somebody had deleted it: the deletions that it was in, with one device of each,
+// and the devices.
+type staying struct {
+	groups  map[string]string
+	devices map[string]bool
+}
+
+func newStaying() staying { return staying{map[string]string{}, map[string]bool{}} }
+
+func (s staying) add(o Order) {
+	for _, d := range append([]string{o.Device}, o.Parts...) {
+		s.devices[d] = true
+	}
+	for _, g := range o.Groups {
+		if s.groups[g] == "" {
+			s.groups[g] = o.Device
+		}
+	}
+}
+
+// with takes out the orders for what stays too: whatever was deleted together with something that stays, and whatever has had
+// something of it. Otherwise what stays would lose what it had in common with them. That goes on until there's no other.
+func (s staying) with(orders []Order) (rest []Order, left []Left) {
+	for again := true; again; orders, rest = rest, nil {
+		again = false
+		for _, o := range orders {
+			g := slices.IndexFunc(o.Groups, func(g string) bool { return s.groups[g] != "" })
+			switch {
+			case g >= 0:
+				left = append(left, Left{o.Device, "it was deleted together with " + s.groups[o.Groups[g]] + ", which stays"})
+			case slices.ContainsFunc(o.Links, func(d string) bool { return s.devices[d] }):
+				left = append(left, Left{o.Device, hasOthers})
+			default:
+				rest = append(rest, o)
+				continue
+			}
+			s.add(o)
+			again = true
+		}
+	}
+	return orders, left
+}
+
+// With returns those of some orders that aren't carried out because another one was refused.
+func With(refused Order, others []Order) []Left {
+	s := newStaying()
+	s.add(refused)
+	_, left := s.with(others)
+	return left
+}
+
+// Together sorts orders into those that are only carried out together, or not at all: for devices that somebody deleted in one go,
+// and for those of which one has had something of the other.
+func Together(orders []Order) (all [][]Order) {
+	in := make([]int, len(orders)) // the first order of those that each one goes with
+	root := func(n int) int {
+		for in[n] != n {
+			n = in[n]
+		}
+		return n
+	}
+	join := func(a, b int) {
+		a, b = root(a), root(b)
+		in[max(a, b)] = min(a, b)
+	}
+	groups, devices := map[string]int{}, map[string]int{}
+	for n, o := range orders {
+		in[n] = n
+		for _, d := range append([]string{o.Device}, o.Parts...) {
+			devices[d] = n
+		}
+		for _, g := range o.Groups {
+			if first, ok := groups[g]; ok {
+				join(first, n)
+			} else {
+				groups[g] = n
+			}
+		}
+	}
+	for n, o := range orders {
+		for _, d := range o.Links {
+			if other, ok := devices[d]; ok {
+				join(other, n)
+			}
+		}
+	}
+	at := map[int]int{}
+	for n, o := range orders {
+		r := root(n)
+		if _, ok := at[r]; !ok {
+			at[r] = len(all)
+			all = append(all, nil)
+		}
+		all[at[r]] = append(all[at[r]], o)
+	}
+	return all
 }
 
 // read returns the devices in the journal, and when each was deleted.
 func (j Journal) read(org string) (map[string]time.Time, error) {
-	at, _, err := j.entries(org)
+	at, _, _, err := j.entries(org)
 	return at, err
 }
 
@@ -282,39 +427,49 @@ func checkFile(name string) error {
 
 // A restored copy of an unacknowledged deletion can append its entry
 // again after a cancellation. Only the first occurrence of a key counts.
-// Old two-field journals keep their original append ordering.
-func (j Journal) entries(org string, collected ...map[string]bool) (map[string]time.Time, map[string]string, error) {
+// Old two-field journals and journals without group IDs keep their original behavior.
+//
+// Once one of a deletion is forgotten, all of it is. Whoever forgets one writes that for each of them. But the version before only
+// knows of the one, and the disk can be full after the first line.
+func (j Journal) entries(org string, collected ...map[string]bool) (map[string]time.Time, map[string]string, map[string]string, error) {
 	name, err := j.file(org)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := checkFile(name); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	f, err := os.Open(name) //nolint:gosec // checked organization
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer func() { _ = f.Close() }()
 	at := map[string]time.Time{}
 	keys := map[string]string{}
+	groups := map[string]string{}
+	over := map[string]bool{} // the groups of which one was forgotten
 	seen := map[string]bool{}
 	if len(collected) > 0 {
 		seen = collected[0]
 	}
-	var pending string
+	var pendingKey, pendingGroup string
 	lines := bufio.NewScanner(f)
 	for lines.Scan() {
-		key := pending
-		pending = ""
 		fields := strings.Fields(lines.Text())
-		if len(fields) == 2 && fields[0] == "@key" && len(fields[1]) == 36 {
-			pending = fields[1]
+		if len(fields) == 2 && fields[0] == "@group" && len(fields[1]) == 36 {
+			pendingGroup = fields[1]
+			pendingKey = ""
 			continue
 		}
+		if len(fields) == 2 && fields[0] == "@key" && len(fields[1]) == 36 {
+			pendingKey = fields[1]
+			continue
+		}
+		key, group := pendingKey, pendingGroup
+		pendingKey, pendingGroup = "", ""
 		if len(fields) < 2 || len(fields) > 3 || !plain.MatchString(fields[0]) {
 			continue
 		}
@@ -327,8 +482,12 @@ func (j Journal) entries(org string, collected ...map[string]bool) (map[string]t
 		}
 		if stamp == "-" {
 			if key == "" || keys[id] == key {
+				if g := groups[id]; g != "" {
+					over[g] = true
+				}
 				delete(at, id)
 				delete(keys, id)
+				delete(groups, id)
 			}
 			if key != "" {
 				seen[key] = true
@@ -337,8 +496,20 @@ func (j Journal) entries(org string, collected ...map[string]bool) (map[string]t
 		}
 		if when, err := time.Parse(time.RFC3339Nano, stamp); err == nil && (key == "" || !seen[key]) {
 			at[id], keys[id] = when, key
+			if group != "" {
+				groups[id] = group
+			} else {
+				delete(groups, id)
+			}
 			seen[key] = true
 		}
 	}
-	return at, keys, lines.Err()
+	for id, g := range groups {
+		if over[g] {
+			delete(at, id)
+			delete(keys, id)
+			delete(groups, id)
+		}
+	}
+	return at, keys, groups, lines.Err()
 }

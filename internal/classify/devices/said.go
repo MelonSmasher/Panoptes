@@ -18,9 +18,12 @@ import (
 
 // Said is something that a device said about itself. Which fields are set goes by the kind.
 type Said struct {
-	Hostname string `json:"hostname,omitempty"` // dhcp, netbios
-	Class    string `json:"class,omitempty"`    // dhcp: option 60
-	Options  string `json:"options,omitempty"`  // dhcp: option 55, such as 1,3,6,15
+	Hostname     string `json:"hostname,omitempty"`      // dhcp, netbios
+	Class        string `json:"class,omitempty"`         // dhcp: option 60
+	Options      string `json:"options,omitempty"`       // dhcp: option 55, such as 1,3,6,15
+	V6Enterprise string `json:"v6_enterprise,omitempty"` // dhcpv6: option 16 enterprise number
+	V6Class      string `json:"v6_class,omitempty"`      // dhcpv6: option 16 vendor class
+	V6Options    string `json:"v6_options,omitempty"`    // dhcpv6: option 6 (ORO), such as 23,24,39,17
 
 	Service string            `json:"service,omitempty"` // mdns: such as _ipp._tcp
 	Label   string            `json:"label,omitempty"`   // mdns: the instance's own part of its name
@@ -45,7 +48,7 @@ const (
 	// maxSaid is how many announcements are kept of each kind for an address. The newest stay.
 	maxSaid = 100
 	// maxAsked is the same for requests over DHCP that differ. A machine can get another system, and two laptops can
-	// share a dock.
+	// share a dock. DHCPv4 and DHCPv6 each keep up to maxAsked.
 	maxAsked  = 2
 	maxName   = 512
 	maxLength = 512
@@ -55,6 +58,11 @@ const (
 
 // requestName tells requests over DHCP apart that aren't the same. The migration that began with it has it in SQL.
 func requestName(s Said) string { return s.Class + " " + s.Options }
+
+// requestV6Name tells client DHCPv6 requests apart from DHCPv4 and from each other.
+func requestV6Name(s Said) string {
+	return "v6:" + s.V6Enterprise + "/" + s.V6Class + "/" + s.V6Options
+}
 
 func short(s string, n int) string {
 	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
@@ -73,8 +81,13 @@ func Note(ctx context.Context, tx pgx.Tx, org identity.OrgID, all []Announcement
 	type key struct{ space, mac, kind, name string }
 	newest := map[key]Announcement{}
 	for _, a := range all {
-		if a.Kind == "dhcp" && a.Options != "" {
-			a.Name = requestName(a.Said)
+		if a.Kind == "dhcp" {
+			switch {
+			case a.V6Enterprise != "" || a.V6Class != "" || a.V6Options != "":
+				a.Name = requestV6Name(a.Said)
+			case a.Options != "":
+				a.Name = requestName(a.Said)
+			}
 		}
 		k := key{a.Space, a.MAC.String(), a.Kind, short(a.Name, maxName)}
 		if old, ok := newest[k]; !a.MAC.IsZero() && (!ok || a.At.After(old.At)) {
@@ -92,7 +105,7 @@ func Note(ctx context.Context, tx pgx.Tx, org identity.OrgID, all []Announcement
 	for _, k := range keys {
 		a := newest[k]
 		s := a.Said
-		for _, f := range []*string{&s.Hostname, &s.Class, &s.Options, &s.Service, &s.Label, &s.Type, &s.Server} {
+		for _, f := range []*string{&s.Hostname, &s.Class, &s.Options, &s.V6Enterprise, &s.V6Class, &s.V6Options, &s.Service, &s.Label, &s.Type, &s.Server} {
 			*f = short(*f, maxLength)
 		}
 		s.Text = nil
@@ -120,13 +133,19 @@ func Note(ctx context.Context, tx pgx.Tx, org identity.OrgID, all []Announcement
 		if done.RowsAffected() == 0 || k.name == "" {
 			continue
 		}
-		most := maxSaid
 		if k.kind == "dhcp" {
-			most = maxAsked
+			v6 := a.V6Enterprise != "" || a.V6Class != "" || a.V6Options != ""
+			if _, err := tx.Exec(ctx, `DELETE FROM device_announcements o WHERE (o.org_id, o.mac, o.address_space_id, o.kind) = ($1, $2::text::macaddr, $3, $4)
+				AND o.name IN (SELECT n.name FROM device_announcements n WHERE (n.org_id, n.mac, n.address_space_id, n.kind) = ($1, $2::text::macaddr, $3, $4) AND n.name <> ''
+					AND (n.said ?| ARRAY['v6_enterprise', 'v6_class', 'v6_options']) = $6
+					ORDER BY n.heard_at DESC, n.name OFFSET $5)`, org, k.mac, k.space, k.kind, maxAsked, v6); err != nil {
+				return fmt.Errorf("classify: forgetting announcements: %w", err)
+			}
+			continue
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM device_announcements o WHERE (o.org_id, o.mac, o.address_space_id, o.kind) = ($1, $2::text::macaddr, $3, $4)
 			AND o.name IN (SELECT n.name FROM device_announcements n WHERE (n.org_id, n.mac, n.address_space_id, n.kind) = ($1, $2::text::macaddr, $3, $4) AND n.name <> ''
-				ORDER BY n.heard_at DESC, n.name OFFSET $5)`, org, k.mac, k.space, k.kind, most); err != nil {
+				ORDER BY n.heard_at DESC, n.name OFFSET $5)`, org, k.mac, k.space, k.kind, maxSaid); err != nil {
 			return fmt.Errorf("classify: forgetting announcements: %w", err)
 		}
 	}

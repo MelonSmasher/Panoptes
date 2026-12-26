@@ -613,6 +613,9 @@ func TestIntegrationDeletingSettings(t *testing.T) {
 	s := f.as("acme-admin").settings()
 	refused(t, "a site with an eye", s.DeleteSite, &apiv1.DeleteSiteRequest{SiteId: "hq"}, connect.CodeFailedPrecondition, "an eye still uses this site")
 	refused(t, "an address space with a site", s.DeleteAddressSpace, &apiv1.DeleteAddressSpaceRequest{AddressSpaceId: "lan"}, connect.CodeFailedPrecondition, "still uses this address space")
+	far := call(t, s.CreateAddressSpace, &apiv1.CreateAddressSpaceRequest{Name: "Far away"}).GetAddressSpace()
+	call(t, f.as("acme-admin").dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "DHCP far away", AddressSpaceId: far.GetAddressSpaceId()})
+	refused(t, "an address space with a server that sends leases", s.DeleteAddressSpace, &apiv1.DeleteAddressSpaceRequest{AddressSpaceId: far.GetAddressSpaceId()}, connect.CodeFailedPrecondition, "a DHCP server still uses this address space")
 	refused(t, "a site that isn't there", s.DeleteSite, &apiv1.DeleteSiteRequest{SiteId: "x"}, connect.CodeNotFound, "")
 
 	site := call(t, s.CreateSite, &apiv1.CreateSiteRequest{Name: "Annex", AddressSpaceId: "lab"}).GetSite()

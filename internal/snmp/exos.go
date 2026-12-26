@@ -178,48 +178,57 @@ func (v exosVersion) before(other exosVersion) bool { return slices.Compare(v, o
 // exosUnits finds out what a switch is made of without walking ENTITY-MIB. The first entry of a switch is its chassis, and
 // the next two are its only slot and the module in there. After that come the ports, and what's plugged into them. In a
 // stack, extremeStackMemberTable has the number of each member's first entry.
-func (r *reading) exosUnits(descr string) []*envelopev1.PhysicalUnitRow {
+//
+// down is whether a member isn't there, and ok whether this is all of them: a stack that doesn't list its members isn't one switch.
+func (r *reading) exosUnits(descr string) (units []*envelopev1.PhysicalUnitRow, down, ok bool) {
 	const isStack, isChassis, isModule = envelopev1.PhysicalClass_PHYSICAL_CLASS_STACK, envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS, envelopev1.PhysicalClass_PHYSICAL_CLASS_MODULE
 	stack := strings.Contains(descr, "(Stack)")
 	var first []uint32
 	if stack {
 		r.each(extremeStackMemberTable, 5, func(_ oid.OID, v value) bool {
-			i, ok := v.uint32()
-			if ok && i != 0 && !slices.Contains(first, i) && len(first) < maxChassis { // a member that's down has none
+			i, isNumber := v.uint32()
+			if isNumber && i == 0 {
+				down = true // it has no entry then
+			} else if isNumber && !slices.Contains(first, i) && len(first) < maxChassis {
 				first = append(first, i)
 			}
-			return ok
+			return isNumber
 		})
+	}
+	if stack && len(first) == 0 {
+		return nil, down, false
 	}
 	if len(first) == 0 {
 		first = []uint32{1}
 	}
-	var units []*envelopev1.PhysicalUnitRow
 	serial := false
 	for _, i := range first {
 		at := func(n uint32) oid.OID { return entPhysicalTree.entry.Append(5, i+n) }
+		there := false
 		for n, v := range r.several(at(0), at(1), at(2)) {
-			class, ok := enum(v, envelopev1.PhysicalClass_PHYSICAL_CLASS_STACK)
-			if !ok || class != isStack && class != isChassis && class != isModule {
+			class, isClass := enum(v, envelopev1.PhysicalClass_PHYSICAL_CLASS_STACK)
+			if !isClass || class != isStack && class != isChassis && class != isModule {
 				continue
 			}
 			u := r.unit(i+uint32(n), class) //nolint:gosec // one of three
-			if u.SerialNumber == nil && class != isChassis {
+			if u.SerialNumber == nil && (class != isChassis || stack && u.Model == nil) {
 				continue
 			}
+			there = true
 			if class == isModule {
 				u.ContainedIn = &i
 			}
 			units, serial = append(units, u), serial || u.SerialNumber != nil
 		}
+		down = down || stack && !there // it's listed, and hasn't said anything about itself yet
 	}
 	if serial || stack || r.over() {
-		return units // what follows is only about one switch
+		return units, down, true // what follows is only about one switch
 	}
 	id, _ := r.several(extremeSystemID)[0].text()
 	fields := strings.Fields(id) // the part number, and the serial number
 	if len(fields) == 0 {
-		return units
+		return units, false, true
 	}
 	u := &envelopev1.PhysicalUnitRow{Index: 1, Class: isChassis, SerialNumber: proto.String(fields[len(fields)-1])}
 	if len(fields) == 2 {
@@ -228,5 +237,5 @@ func (r *reading) exosUnits(descr string) []*envelopev1.PhysicalUnitRow {
 	if m := exosModel.FindStringSubmatch(descr); m != nil {
 		u.Description = &m[1]
 	}
-	return []*envelopev1.PhysicalUnitRow{u}
+	return []*envelopev1.PhysicalUnitRow{u}, false, true
 }

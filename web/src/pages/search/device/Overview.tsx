@@ -1,5 +1,6 @@
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
+import { useLeases, type Lease } from "../../../api/dhcpLeases";
 import { describeError } from "../../../api/errors";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -140,6 +141,36 @@ function Few({ what, children }: { what: string; children: ReactNode[] }) {
 
 const mostFew = 4;
 
+/** What DHCP servers have leased to it or set aside for it. That's their word, and no sign that it's there. */
+function Leases({ id }: { id: string }) {
+  const api = useLeases();
+  const { data } = useQuery({ queryKey: ["dhcp-leases", "device", id], queryFn: ({ signal }) => api.device(id, signal), refetchInterval: 60_000, retry: false });
+  const rows = (leases: Lease[]) => (
+    <dd>
+      <Few what="leases">
+        {leases.map(({ ip, mac, space, server, until }) => (
+          <div key={`${space.id} ${ip} ${mac}`}>
+            <Pivot filter="ip" value={ip} />
+            <span className="facts__plain">
+              {" "}
+              by <Untrusted text={server} />
+              {until && <>, until <time dateTime={until.toISOString()}>{shortTime(until)}</time></>}
+            </span>
+          </div>
+        ))}
+      </Few>
+    </dd>
+  );
+  const leased = data?.filter((l) => l.inUse) ?? [];
+  const aside = data?.filter((l) => !l.inUse) ?? [];
+  return (
+    <>
+      {leased.length > 0 && <><dt>Leased</dt>{rows(leased)}</>}
+      {aside.length > 0 && <><dt>Set aside</dt>{rows(aside)}</>}
+    </>
+  );
+}
+
 function Facts({ device, title }: { device: Device; title: string }) {
   const held = device.bindings.filter((b) => !b.to);
   // One that only answers at somebody else's addresses has none of its own, but it isn't quiet either.
@@ -182,6 +213,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
             <span className="facts__plain">{device.locations.some((l) => !l.to) ? "None that anybody has seen. Only a switch knows it, by its MAC address." : "None yet"}</span>
           )}
         </dd>
+        <Leases id={device.id} />
         <dt>MAC</dt>
         <dd>
           <Few what="MAC addresses">

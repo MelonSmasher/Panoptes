@@ -33,6 +33,8 @@ const calls: Record<string, [why: string, act: string, then: string]> = {
   CreateLookupKey: ["A lookup key goes on working after you've signed out, for anybody who has it", "Create the key", "the key is created"],
   CreateSignInServer: ["Whoever has the key can send sign-ins for this server", "Create the key", "the key is created"],
   RevokeSignInServer: ["Removing the server permanently deletes its sign-ins", "Remove the server", "the server is removed"],
+  CreateLeaseServer: ["Whoever has the key can name devices for this server", "Create the key", "the key is created"],
+  DeleteLeaseServer: ["Its leases go then, and the names that only it gave move to the history", "Delete the server", "the server is deleted"],
   CreateScriptKey: ["A script key goes on working after you've signed out, for anybody who has it", "Create the key", "the key is created"],
   WakeScriptKey: ["Whoever has this key can use it from then on", "Wake the key", "the key is awake"],
   CreateInfrastructureDevice: [login, "Add the gear", "the gear is added"],

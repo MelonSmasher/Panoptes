@@ -168,9 +168,9 @@ func TestSystemVersions(t *testing.T) {
 			Evidence{Neighbors: []Neighbor{{Description: "Rocky Linux 9.8 (Example) Linux 5.98.7-100.el9.x86_64 #1 SMP x86_64", Capabilities: []string{"station_only"}}}},
 			"-, -, -, linux 5.98.7-100.el9.x86_64",
 		},
-		"Ubuntu over LLDP takes kernel version, not build tag": {
+		"Ubuntu over LLDP separates the series from the kernel": {
 			Evidence{Neighbors: []Neighbor{{Description: "Ubuntu 20.04.99 LTS Linux 5.98.7-101-generic #111~20.04.1-Ubuntu SMP x86_64", Capabilities: []string{"station_only"}}}},
-			"-, -, -, linux 5.98.7-101-generic",
+			"-, -, -, ubuntu 20.04 on linux 5.98.7-101-generic",
 		},
 		"Alpine over LLDP does not take distro release as kernel version": {
 			Evidence{Neighbors: []Neighbor{{Description: "Alpine Linux v3.98 Linux 6.98.7-0-virt #1-Alpine SMP x86_64", Capabilities: []string{"station_only"}}}},
@@ -437,7 +437,7 @@ func TestSystemVersions(t *testing.T) {
 		},
 		"UniFi gateway over LLDP keeps Linux kernel version": {
 			Evidence{Neighbors: []Neighbor{{Description: "Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000", Capabilities: []string{"bridge", "router"}}}},
-			"-, -, -, linux 4.19.0",
+			"Ubiquiti, UDM-Example?, 1.2.3, unifi 1.2.3 on linux 4.19.0",
 		},
 		"hash-less uname over LLDP keeps Linux kernel version": {
 			Evidence{Neighbors: []Neighbor{{Description: "Linux node01 5.15.0 x86_64", Capabilities: []string{"station_only"}}}},
@@ -591,6 +591,13 @@ func TestSystemVersionRules(t *testing.T) {
 		os, ver string
 	}{
 		// SNMP gear rules
+		"routeros-on-a-computer": {Evidence{SNMP: SNMP{Description: "RouterOS CHR 7.24.2 (stable)"}}, "routeros", "7.24.2"}, //nolint:misspell // its name
+
+		"routeros-runs":         {Evidence{SNMP: SNMP{Description: "RouterOS CCR0000-Example 7.24.2 (stable)"}}, "routeros", "7.24.2"}, //nolint:misspell // its name
+		"unifi-gateway-by-lldp": {Evidence{Neighbors: []Neighbor{{Description: "Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000"}}}, "unifi", "1.2.3"},
+		"debian-by-lldp":        {Evidence{Neighbors: []Neighbor{{Description: "Debian GNU/Linux 12 (bookworm) Linux 6.1.0-18-amd64 #1 SMP x86_64"}}}, "debian", "12"},
+		"ubuntu-by-lldp":        {Evidence{Neighbors: []Neighbor{{Description: "Ubuntu 22.04.4 LTS Linux 5.15.0-101-generic #111-Ubuntu SMP x86_64"}}}, "ubuntu", "22.04"},
+
 		"unifi-switch-runs":       {Evidence{SNMP: SNMP{Description: "USW-Example-8-PoE, 1.2.3.4, Linux 3.9.8"}}, "unifi", "1.2.3.4"},
 		"unifi-access-point-runs": {Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.41112", Description: "U6-Example 1.2.3.4"}}, "unifi", "1.2.3.4"},
 		"unifi-gateway-runs":      {Evidence{SNMP: SNMP{Description: "Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000"}}, "unifi", "1.2.3"},
@@ -612,12 +619,12 @@ func TestSystemVersionRules(t *testing.T) {
 		"swos-runs":               {Evidence{SNMP: SNMP{Description: "CSS326-24G-2S+ SwOS v9.87"}}, "swos", "9.87"},
 		"comware-runs":            {Evidence{SNMP: SNMP{Description: "HPE Comware Platform Software, Software Version 9.8.765, Release 4321P09"}}, "comware", "9.8.765-R4321P09"},
 		"vrp-runs":                {Evidence{SNMP: SNMP{Description: "S0000-28X-AC \nHuawei Versatile Routing Platform Software \nVRP (R) software,Version 9.876 (S0000 V900R008C07SPC600)"}}, "vrp", ""},
-		"ruckus-switch-runs":      {Evidence{SNMP: SNMP{Description: "Ruckus Wireless, Inc. ICX0000-48-POE, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020 at 10:00:00 labeled as SPS09876a"}}, "ironware", "09.8.76aT543"},
-		"brocade-switch-runs":     {Evidence{SNMP: SNMP{Description: "Brocade Communications Systems, Inc. ICX0000-24, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020 at 10:00:00 labeled as ICX00S09876a"}}, "ironware", "09.8.76aT543"},
+		"ruckus-switch-runs":      {Evidence{SNMP: SNMP{Description: "Ruckus Wireless, Inc. ICX0000-48-POE, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020 at 10:00:00 labeled as SPS09876a"}}, "ironware", "09.8.76a"},
+		"brocade-switch-runs":     {Evidence{SNMP: SNMP{Description: "Brocade Communications Systems, Inc. ICX0000-24, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020 at 10:00:00 labeled as ICX00S09876a"}}, "ironware", "09.8.76a"},
 		"pfsense-runs":            {Evidence{SNMP: SNMP{Description: "pfSense fw.example.org 2.9.8-RELEASE-p9 FreeBSD 11.3-STABLE amd64"}}, "pfsense", "2.9.8-p9"},
 		"freebsd-runs":            {Evidence{SNMP: SNMP{Description: "FreeBSD fw01 13.2-RELEASE-p9 amd64"}}, "freebsd", "13.2-p9"},
 		"windows-runs":            {Evidence{SNMP: SNMP{Description: "Hardware: Intel64 - Software: Windows Version 6.3 (Build 17763 Multiprocessor Free)"}}, "windows", "10 1809 or Server 2019"},
-		"esxi-runs":               {Evidence{SNMP: SNMP{Description: "VMware ESXi 9.8.7 build-12345678 VMware, Inc. x86_64"}}, "esxi", "9.8.7"},
+		"esxi-runs":               {Evidence{SNMP: SNMP{Description: "VMware ESXi 9.8.7 build-12345678 VMware, Inc. x86_64"}}, "esxi", "9.8.7-build-12345678"},
 		"vyos-runs":               {Evidence{SNMP: SNMP{Description: "VyOS 1.9.8"}}, "vyos", "1.9.8"},
 		"cumulus-runs":            {Evidence{SNMP: SNMP{Description: "Cumulus Linux 3.9.8 (Linux Kernel 4.1.0-1+cl3.9.8u1)"}}, "cumulus", "3.9.8"},
 		// LLDP gear rules
@@ -705,11 +712,113 @@ func TestNewerSystemVersion(t *testing.T) {
 	}
 	check(windows(then, now), "11 25H2", "smb")
 	check(windows(now, then), "10 22H2", ClueSNMP)
+	short := windows(then, now)
+	short.Services[0].OS = "Windows 10.0.10240"
+	check(short, "10 22H2", ClueSNMP)
 	check(windows(time.Time{}, now), "10 22H2", ClueSNMP)
 	check(windows(then, time.Time{}), "10 22H2", ClueSNMP)
 	check(windows(now, now), "10 22H2", ClueSNMP)
-	check(Evidence{MDNS: []MDNS{
-		{Service: "_airplay._tcp", Text: map[string]string{"model": "Mac10,1", "osvers": "98.6"}, Origin: Origin{"airplay", then}},
-		{Service: "_raop._tcp", Text: map[string]string{"am": "Mac10,1", "ov": "98.7"}, Origin: Origin{"raop", now}},
-	}}, "98.7", "raop")
+	mac := func(airplay, raop string, a, r time.Time) Evidence {
+		return Evidence{MDNS: []MDNS{
+			{Service: "_airplay._tcp", Text: map[string]string{"model": "Mac10,1", "osvers": airplay}, Origin: Origin{"airplay", a}},
+			{Service: "_raop._tcp", Text: map[string]string{"am": "Mac10,1", "ov": raop}, Origin: Origin{"raop", r}},
+		}}
+	}
+	check(mac("98.6", "98.7", then, now), "98.7", "raop")
+	check(mac("15.3.1", "15.3", then, now), "15.3.1", "airplay")
+	check(mac("15.3", "15.3.1", now, then), "15.3.1", "raop")
+	check(mac("15.30", "15.3", then, now), "15.3", "raop")
+}
+
+func TestReleaseAndKernel(t *testing.T) {
+	t.Parallel()
+	check := func(e Evidence, want string) {
+		t.Helper()
+		d := Default().Classify(e)
+		got := ""
+		if f := d.Fact(OS); f != nil {
+			got = f.Value
+			if f.Version != "" {
+				got += " " + f.Version
+			}
+			if f.On != "" {
+				got += " on " + f.On + " " + f.OnVersion
+			}
+		}
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	snmp := func(text string) Evidence { return Evidence{SNMP: SNMP{Description: text}} }
+	lldp := func(text string) Evidence { return Evidence{Neighbors: []Neighbor{{Description: text}}} }
+	check(snmp("Cumulus Linux 3.5.3 (Linux Kernel 4.1.33-1+cl3.5.3u1)"), "cumulus 3.5.3")
+	check(snmp("Alpine Linux 3.19 x86_64"), "linux")
+	check(snmp("Cumulus-linux 5.9.2 (Linux Kernel 6.1.94-1+cl5.9.2u6)"), "cumulus 5.9.2")
+	check(snmp("Ubiquiti UniFi UCG-Example 5.0.12 Linux 5.4.213 ipq9574"), "unifi 5.0.12 on linux 5.4.213")
+	check(snmp("Linux 3.10.14"), "linux")
+	check(snmp("EdgeSwitch 24-Port Example, 1.2.3.4567, Linux 3.9.8-0123abcd, 1.0.0.1"), "linux 3.9.8-0123abcd")
+	check(snmp("Linux 2.6.21.5-lvl7-dev, Cisco Small Business WAP121, Version 1.0.6.5"), "linux 2.6.21.5-lvl7-dev")
+	check(snmp("Opengear CM7116-2-DAC, Linux 5.17.0-ac0 armv7l, OpenGear/CM71xx Version 5.1.1"), "linux 5.17.0-ac0")
+	check(snmp("BIG-IP Virtual Edition : Linux 3.10.0-862.14.4.el7.ve.x86_64 : BIG-IP software release 14.1.5.1"), "linux 3.10.0-862.14.4.el7.ve.x86_64")
+	check(snmp("TrueNAS-SCALE-24.04.2.2. Software: Linux 6.6.32-production+truenas (revision #1 SMP)"), "linux 6.6.32-production+truenas")
+	check(snmp("Linux release:2.6.32-573.18.1.el6.x86_64 machine:x86_64"), "linux 2.6.32-573.18.1.el6.x86_64")
+	check(snmp("Ubuntu 18.04 Linux 4.4.31 flash: 3.34G software: PowerAlert 20.1.0"), "linux 4.4.31")
+	check(snmp("Linux example 2.6.34-GIGAMONsmp-gvhc2 GigaVUE-OS 5.16.00 #327068"), "linux 2.6.34-GIGAMONsmp-gvhc2")
+	check(snmp("VMware ESXi 7.0.3 build-18644231 VMware, Inc. x86_64"), "esxi 7.0.3-build-18644231")
+	check(snmp("VMware ESXi 7.0.3 build-23794027 VMware, Inc. x86_64"), "esxi 7.0.3-build-23794027")
+	check(snmp("VMware ESXi 7.0.3 VMware, Inc. x86_64"), "esxi")
+	check(snmp("Ruckus Wireless, Inc. Example, IronWare Version 08.0.95fT233 Compiled on Jan 05 2020"), "ironware 08.0.95f")
+	check(snmp("Ruckus Wireless, Inc. Example, IronWare Version 09.0.10j_cd2T211 Compiled"), "ironware 09.0.10j_cd2")
+	check(snmp("Ruckus Wireless, Inc. Example, IronWare Version 09.0.10j_cd7T231 Compiled"), "ironware 09.0.10j_cd7")
+	check(snmp("Ruckus Wireless, Inc. Example, IronWare Version 10.0.10g_cd11T253 Compiled"), "ironware 10.0.10g_cd11")
+	check(snmp("USW-Example, *14, Linux 3.9.8"), "unifi on linux 3.9.8")
+	check(snmp("USW-Example, develop.10723, Linux 3.9.8"), "unifi on linux 3.9.8")
+	check(snmp("RouterOS CCR0000-Example 7.24.2 (stable)"), "routeros 7.24.2") //nolint:misspell // its name
+	check(Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.12356.101.1.10006"}, Units: []Unit{{Software: "FortiGate-Example v7.4.13,build2933,240918 (GA.M)"}}}, "fortios 7.4.13")
+	check(Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.12356.101.1.10006"}, Units: []Unit{{Software: "FortiWiFi-60D v5.6.5,build1600b1600,180620 (GA)"}}}, "fortios 5.6.5")
+	check(Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.12356.101.1.10006"}, Units: []Unit{{Software: "FortiGateRugged-60F-3G4G v6.4.8,build1914,211117 (GA)"}}}, "fortios 6.4.8")
+	check(lldp("Cisco Nexus Operating System (NX-OS) Software, Version 10.4(5)"), "nx-os 10.4(5)")
+	check(lldp("Debian GNU/Linux 12 (bookworm) Linux 6.1.0-18-amd64 #1 SMP x86_64"), "debian 12 on linux 6.1.0-18-amd64")
+	check(lldp("Ubuntu 22.04.4 LTS Linux 5.15.0-101-generic #111-Ubuntu SMP x86_64"), "ubuntu 22.04 on linux 5.15.0-101-generic")
+	check(lldp("Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000"), "unifi 1.2.3 on linux 4.19.0")
+}
+
+func TestOldPollAndNewerNeighbor(t *testing.T) {
+	t.Parallel()
+	poll := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	end := poll.Add(7 * 24 * time.Hour)
+	check := func(now, heard time.Time, want string, again time.Time) {
+		t.Helper()
+		d := Default().Classify(Evidence{
+			Now: now, PolledAt: poll,
+			SNMP:      SNMP{Description: "USW-Example, 1.2.3, Linux 3.9.8"},
+			Neighbors: []Neighbor{{Description: "USW-Example, 1.2.4, Linux 3.9.8", Origin: Origin{At: heard}}},
+		})
+		f, firmware := d.Fact(OS), d.Fact(Firmware)
+		if f == nil || f.Version != want || firmware == nil || firmware.Value != want || !d.Again.Equal(again) {
+			t.Errorf("got %s, again %v, want %s for both and again %v", told(d), d.Again, want, again)
+		}
+	}
+	check(end.Add(-time.Second), poll.Add(time.Hour), "1.2.3", end)
+	check(end, poll.Add(time.Hour), "1.2.4", time.Time{})
+	check(end, poll.Add(-time.Hour), "1.2.3", time.Time{})
+	d := Default().Classify(Evidence{
+		Now: end, PolledAt: poll, SNMP: SNMP{Description: "RouterOS CRS000-Example"},
+		Neighbors: []Neighbor{
+			{Description: "MikroTik RouterOS 7.24.2 (stable) CRS000-Example", Origin: Origin{At: poll.Add(-time.Hour)}},
+			{Description: "Another description", Origin: Origin{At: end}},
+		},
+	})
+	if f := d.Fact(OS); f == nil || f.Version != "" || d.Fact(Firmware) != nil {
+		t.Errorf("a newer unrelated description revived old firmware: %s", told(d))
+	}
+	// The short description fits the very same rule but contributes no firmware.
+	old := Neighbor{Description: "Cisco NX-OS(tm) n9000, Version 9.8(7), RELEASE SOFTWARE", Origin: Origin{At: poll.Add(-time.Hour)}}
+	fresh := Neighbor{Description: "Cisco NX-OS", Origin: Origin{At: end}}
+	for _, pair := range [][]Neighbor{{old, fresh}, {fresh, old}} {
+		d := Default().Classify(Evidence{Now: end, PolledAt: poll, SNMP: SNMP{Description: "Cisco NX-OS"}, Neighbors: pair})
+		if f := d.Fact(OS); f == nil || f.Version != "" || d.Fact(Firmware) != nil {
+			t.Errorf("a shorter description revived old firmware: %s", told(d))
+		}
+	}
 }

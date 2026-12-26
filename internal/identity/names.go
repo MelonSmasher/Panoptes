@@ -14,6 +14,7 @@ type NameSource string
 const (
 	NameUser    NameSource = "user"    // set by a user
 	NameDHCP    NameSource = "dhcp"    // DHCP option 12
+	NameLease   NameSource = "lease"   // what a DHCP server has in its list of leases: the same, but second-hand
 	NameMDNS    NameSource = "mdns"    // the mDNS host name
 	NameNetBIOS NameSource = "netbios" // the NetBIOS name
 	NameRDNS    NameSource = "rdns"    // reverse DNS, by way of the device's bindings
@@ -21,7 +22,7 @@ const (
 
 // nameSources is in order of priority: the first source that has a name gives the
 // device's primary one.
-var nameSources = []NameSource{NameUser, NameDHCP, NameMDNS, NameNetBIOS, NameRDNS}
+var nameSources = []NameSource{NameUser, NameDHCP, NameLease, NameMDNS, NameNetBIOS, NameRDNS}
 
 func (s NameSource) rank() int { return slices.Index(nameSources, s) }
 
@@ -263,13 +264,17 @@ func namesFor(names []Name, s sighting) []Name {
 }
 
 // announceName emits device.hostname_changed if a device's primary name changed. Its first
-// name isn't a change, and neither is what a user calls it: that's a device.updated event.
+// name isn't a change, and neither is what a user calls it: that's a device.updated event. Nor is its first name from a
+// lease. All devices get those in the minute in which somebody adds a DHCP server.
 func (r *run) announceName(base, d *Device) {
 	if base == nil || base.Kind != d.Kind || d.Status == StatusMerged || r.byUser {
 		return // a promoted device starts over with the names inside the window
 	}
 	before, after := base.PrimaryName(), d.PrimaryName()
 	if before.Name == "" || after.Source == NameUser || r.comparable(before.Name) == r.comparable(after.Name) {
+		return
+	}
+	if after.Source == NameLease && !slices.ContainsFunc(base.Names, func(n Name) bool { return n.Source == NameLease }) {
 		return
 	}
 	at := after.Last

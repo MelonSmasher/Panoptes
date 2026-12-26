@@ -25,6 +25,12 @@ type dhcpClient struct {
 	vendorClass, fingerprint, hostname string
 }
 
+// dhcpv6Client is what a DHCPv6 client said about itself directly on its link (never relayed or from a server).
+type dhcpv6Client struct {
+	heard
+	enterprise, class, options string
+}
+
 // writeClient keeps the newest of each thing a client says.
 func (c dhcpClient) write(ctx context.Context, tx *inventory.Tx) error {
 	if c.vendorClass == "" && c.fingerprint == "" {

@@ -814,3 +814,199 @@ func TestIntegrationDeletionWorldsByAge(t *testing.T) {
 		}
 	}
 }
+
+// Somebody deletes a device with its parts. If one of them stays after a restore, the journal has to forget all of them.
+// Otherwise a later restore of an older backup, from before the device was split, deletes the others again, with what was seen of
+// the one that stayed.
+func TestIntegrationWhatWasDeletedTogetherStaysTogether(t *testing.T) {
+	t.Parallel()
+	restoreNamed := func(t *testing.T, h *history, all []backup, name string) string {
+		t.Helper()
+		idx := slices.IndexFunc(all, func(b backup) bool { return b.name == name })
+		if idx < 0 {
+			t.Fatalf("backup %s not found", name)
+		}
+		h.backups = []backup{all[idx]}
+		h.restores(t)
+		h.backups = all
+		return h.log.String()
+	}
+
+	t.Run("in one backup after the other", func(t *testing.T) {
+		t.Parallel()
+		h := newHistory(t, 41)
+		ctx := t.Context()
+		const macA, macB = "00:00:5e:00:53:14", "00:00:5e:00:53:16"
+		h.deliver(t, h.ingest, h.arp(h.at(10), macA, "192.0.2.21"), h.arp(h.at(12), macB, "192.0.2.22"))
+		idA := h.query(t, `SELECT device_id FROM device_macs WHERE mac = $1`, macA)[0]
+		idB := h.query(t, `SELECT device_id FROM device_macs WHERE mac = $1`, macB)[0]
+		if _, err := h.same.MergeDevices(ctx, connect.NewRequest(&apiv1.MergeDevicesRequest{DeviceId: idB, OtherDeviceId: idA})); err != nil {
+			t.Fatal(err)
+		}
+		h.there = h.facts(t)
+		h.ever = maps.Clone(h.there)
+		h.backsUp(t) // backup0: B (with part A) holds both macA and macB.
+
+		// Split macB off B into C (parted_devices(B, C)), then take backup1.
+		splitResp, err := h.same.SplitDevice(ctx, connect.NewRequest(&apiv1.SplitDeviceRequest{
+			DeviceId: idB,
+			Off:      &apiv1.SplitOff{Macs: []*apiv1.SplitOff_Mac{{Mac: macB}}},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		idC := splitResp.Msg.GetNewDeviceId()
+		h.there = h.facts(t)
+		h.ever = maps.Clone(h.there)
+		h.backsUp(t) // backup1: B (with A) and C alive, parted.
+
+		// On one branch, delete B (anonymizing B in parted_devices(C, '-'||md5(B))), then take backup2.
+		h.minute = 40
+		h.root(t, `UPDATE test.clock SET at = $1`, h.at(h.minute))
+		h.exec(t, `UPDATE sessions SET confirmed_at = now()`)
+		pB, err := h.devices.PreviewDeletion(ctx, connect.NewRequest(&apiv1.PreviewDeletionRequest{DeviceId: idB}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.devices.DeleteDevice(ctx, connect.NewRequest(&apiv1.DeleteDeviceRequest{
+			DeviceId: idB, PartIds: pB.Msg.GetPartIds(), OwnershipRevision: pB.Msg.GetOwnershipRevision(),
+		})); err != nil {
+			t.Fatal(err)
+		}
+		h.there = h.facts(t)
+		h.ever = maps.Clone(h.there)
+		h.backsUp(t) // backup2: C alive with macB and '-'||md5(B), no B.
+		allBackups := slices.Clone(h.backups)
+
+		// Restore backup1 (both B and C alive), merge B back into C, and delete [C, B, A].
+		restoreNamed(t, h, allBackups, "backup1")
+		if _, err := h.same.MergeDevices(ctx, connect.NewRequest(&apiv1.MergeDevicesRequest{DeviceId: idC, OtherDeviceId: idB})); err != nil {
+			t.Fatal(err)
+		}
+		h.minute = 80
+		h.root(t, `UPDATE test.clock SET at = $1`, h.at(h.minute))
+		h.exec(t, `UPDATE sessions SET confirmed_at = now()`)
+		pC, err := h.devices.PreviewDeletion(ctx, connect.NewRequest(&apiv1.PreviewDeletionRequest{DeviceId: idC}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !pC.Msg.GetReturns() {
+			t.Errorf("PreviewDeletion(C).Returns = false, want true so the page says a restore can bring it back")
+		}
+		delC, err := h.devices.DeleteDevice(ctx, connect.NewRequest(&apiv1.DeleteDeviceRequest{
+			DeviceId: idC, PartIds: pC.Msg.GetPartIds(), OwnershipRevision: pC.Msg.GetOwnershipRevision(),
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if delC.Msg.GetStaysDeleted() {
+			t.Errorf("DeleteDevice(C).StaysDeleted = true, want false")
+		}
+		for f := range h.there {
+			h.maybe[f] = true
+		}
+		h.there = h.facts(t)
+		noted := h.journalIDs(t)
+		for _, id := range []string{idC, idB, idA} {
+			if !noted[id] {
+				t.Fatalf("expected %s in journal after deleting [C, B, A], got %v", id, noted)
+			}
+		}
+
+		// Restore backup2 (C alive with '-'||md5(B)): C is kept alive and ALL of [C, B, A] must be forgotten.
+		restoreLog := restoreNamed(t, h, allBackups, "backup2")
+		if got := h.query(t, `SELECT device_id FROM devices WHERE device_id = $1`, idC); !slices.Equal(got, []string{idC}) {
+			t.Fatalf("C after backup2 restore = %v, want [%s]", got, idC)
+		}
+		if !strings.Contains(restoreLog, idC) || !strings.Contains(restoreLog, idB) || !strings.Contains(restoreLog, idA) {
+			t.Errorf("restore log should report C kept and siblings B, A forgotten, got:\n%s", restoreLog)
+		}
+		afterForget := h.journalIDs(t)
+		for _, id := range []string{idC, idB, idA} {
+			if afterForget[id] {
+				t.Errorf("device %s remained in journal after C was kept alive in backup2", id)
+			}
+		}
+
+		// Restore backup0 (pre-split B with part A holding macB): B, A, and macB's sighting must stay.
+		restoreNamed(t, h, allBackups, "backup0")
+		if got := h.query(t, `SELECT device_id FROM devices WHERE device_id IN ($1, $2) ORDER BY 1`, idA, idB); len(got) != 2 {
+			t.Errorf("expected both A and B alive after restoring backup0, got %v", got)
+		}
+		if n := h.query(t, `SELECT count(*) FROM sightings WHERE mac = $1`, macB); len(n) != 1 || n[0] != "1" {
+			t.Errorf("sighting for %s was lost on backup0 restore: count=%v", macB, n)
+		}
+		h.exec(t, `UPDATE sessions SET confirmed_at = now()`)
+		pAfter, err := h.devices.PreviewDeletion(ctx, connect.NewRequest(&apiv1.PreviewDeletionRequest{DeviceId: idB}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !pAfter.Msg.GetReturns() {
+			t.Errorf("PreviewDeletion(B) after restore: Returns = false, want true")
+		}
+	})
+
+	t.Run("in the same backup", func(t *testing.T) {
+		t.Parallel()
+		h := newHistory(t, 42)
+		ctx := t.Context()
+		const macA, macB, macX = "00:00:5e:00:53:14", "00:00:5e:00:53:15", "00:00:5e:00:53:16"
+		h.deliver(t, h.ingest, h.arp(h.at(10), macA, "192.0.2.21"), h.arp(h.at(11), macB, "192.0.2.22"), h.arp(h.at(12), macX, "192.0.2.23"))
+		idA := h.query(t, `SELECT device_id FROM device_macs WHERE mac = $1`, macA)[0]
+		idB := h.query(t, `SELECT device_id FROM device_macs WHERE mac = $1`, macB)[0]
+		idX := h.query(t, `SELECT device_id FROM device_macs WHERE mac = $1`, macX)[0]
+		if _, err := h.same.MergeDevices(ctx, connect.NewRequest(&apiv1.MergeDevicesRequest{DeviceId: idX, OtherDeviceId: idA})); err != nil {
+			t.Fatal(err)
+		}
+		h.there = h.facts(t)
+		h.ever = maps.Clone(h.there)
+		h.backsUp(t) // backup0: X holds part A; B is standalone.
+		allBackups := slices.Clone(h.backups)
+
+		// Undo A->X, merge A into B, and delete [B, A].
+		decID := h.query(t, `SELECT decision_id FROM device_decisions WHERE kind = 'merge' AND undone_at IS NULL`)[0]
+		if _, err := h.same.UndoDecision(ctx, connect.NewRequest(&apiv1.UndoDecisionRequest{DecisionId: decID})); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.same.MergeDevices(ctx, connect.NewRequest(&apiv1.MergeDevicesRequest{DeviceId: idB, OtherDeviceId: idA})); err != nil {
+			t.Fatal(err)
+		}
+		h.minute = 50
+		h.root(t, `UPDATE test.clock SET at = $1`, h.at(h.minute))
+		h.exec(t, `UPDATE sessions SET confirmed_at = now()`)
+		pB, err := h.devices.PreviewDeletion(ctx, connect.NewRequest(&apiv1.PreviewDeletionRequest{DeviceId: idB}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !pB.Msg.GetReturns() {
+			t.Errorf("PreviewDeletion(B).Returns = false, want true")
+		}
+		delB, err := h.devices.DeleteDevice(ctx, connect.NewRequest(&apiv1.DeleteDeviceRequest{
+			DeviceId: idB, PartIds: pB.Msg.GetPartIds(), OwnershipRevision: pB.Msg.GetOwnershipRevision(),
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if delB.Msg.GetStaysDeleted() {
+			t.Errorf("DeleteDevice(B).StaysDeleted = true, want false")
+		}
+		for f := range h.there {
+			if f.mac == macA || f.mac == macB {
+				h.maybe[f] = true
+			}
+		}
+		h.there = h.facts(t)
+
+		// Restore backup0: A is a part of X (which stays), so B (deleted together with A) must also stay.
+		restoreLog := restoreNamed(t, h, allBackups, "backup0")
+		if got := h.query(t, `SELECT device_id FROM devices WHERE device_id IN ($1, $2, $3) ORDER BY 1`, idA, idB, idX); len(got) != 3 {
+			t.Errorf("expected A, B, and X all alive after restoring backup0, got %v", got)
+		}
+		if !strings.Contains(restoreLog, "deleted together with "+idA) {
+			t.Errorf("restore log should state that B stays because it was deleted together with A, got:\n%s", restoreLog)
+		}
+		if ids := h.journalIDs(t); ids[idA] || ids[idB] {
+			t.Errorf("neither A nor B may remain in journal, got %v", ids)
+		}
+	})
+}

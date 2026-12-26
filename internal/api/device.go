@@ -274,7 +274,7 @@ func (s *Server) eyes(ctx context.Context, orgID string) (map[string]string, err
 	if err != nil {
 		return nil, fmt.Errorf("reading eyes: %w", err)
 	}
-	names := map[string]string{}
+	names := map[string]string{"lease": "the leases of DHCP servers"} // see ingest.leaseReporter
 	var id, name string
 	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil }); err != nil {
 		return nil, fmt.Errorf("reading eyes: %w", err)

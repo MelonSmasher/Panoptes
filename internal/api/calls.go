@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/ingest/leases"
 	"github.com/melonsmasher/panoptes/internal/ingest/nps"
 )
 
@@ -285,6 +286,11 @@ var calls = map[string]rule{
 	apiv1connect.SettingsServiceUnmarkVisitorNetworkProcedure: {least: admins, changes: true},
 
 	// Whoever looks after the devices sees the alert, and knows whether the server is theirs.
+	apiv1connect.DhcpLeaseServiceListLeaseServersProcedure:  {least: editors},
+	apiv1connect.DhcpLeaseServiceCreateLeaseServerProcedure: {least: admins, changes: true, asks: "adding a DHCP server that sends its leases"},
+	apiv1connect.DhcpLeaseServiceDeleteLeaseServerProcedure: {least: admins, changes: true, asks: "removing a DHCP server"},
+	apiv1connect.DhcpLeaseServiceListDeviceLeasesProcedure:  {least: viewers},
+
 	apiv1connect.SettingsServiceListDhcpServersProcedure:  {least: editors},
 	apiv1connect.SettingsServiceAllowDhcpServerProcedure:  {least: editors, changes: true},
 	apiv1connect.SettingsServiceRemoveDhcpServerProcedure: {least: editors, changes: true},
@@ -323,6 +329,7 @@ var calls = map[string]rule{
 	lookupOnePattern:   {least: programs},
 	lookupManyPattern:  {least: programs},
 	networkPostPattern: {least: programs},
+	leasesPattern:      {least: programs},
 
 	scriptSearchPattern: {least: programs},
 	scriptCountPattern:  {least: programs},
@@ -358,6 +365,7 @@ const (
 	lookupOnePattern   = "GET /api/v1/lookup/{ip}"
 	lookupManyPattern  = "POST /api/v1/lookup"
 	networkPostPattern = "POST /api/v1/network-signins"
+	leasesPattern      = "POST /api/v1/dhcp-leases"
 
 	scriptSearchPattern = "GET /api/v1/search"
 	scriptCountPattern  = "GET /api/v1/count"
@@ -379,6 +387,7 @@ func (s *Server) routes() map[string]http.HandlerFunc {
 	all := map[string]http.HandlerFunc{
 		lookupOnePattern: s.lookupOne, lookupManyPattern: s.lookupMany, exportAddressesPattern: s.exportAddresses,
 		networkPostPattern:  nps.Handler(s.pool, s.networkSignInAttempt, s.log),
+		leasesPattern:       leases.Handler(s.pool, s.networkSignInAttempt, s.log, s.now),
 		scriptSearchPattern: s.scriptSearch, scriptCountPattern: s.scriptCount, scriptDevicePattern: s.scriptDevice, scriptExportPattern: s.scriptExport,
 		exportPattern: s.export, exportPortsPattern: s.exportPorts, screenshotPattern: s.screenshot, logoPattern: s.logo, signOnPattern: s.cameBack, signOnToPattern: s.cameBack, noCallPattern: http.NotFound,
 	}

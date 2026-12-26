@@ -4,6 +4,7 @@ package ingest
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -341,5 +342,80 @@ func TestIntegrationRestoreEmptyVolumeBeforeDeletion(t *testing.T) {
 	}
 	if !strings.Contains(h.log.String(), "check the deletions volume") || !strings.Contains(h.log.String(), "recorded_deletions=0") {
 		t.Fatalf("no warning for an empty volume: %s", h.log.String())
+	}
+}
+
+// What was deleted together goes together, or stays together, whichever of them is asked about first. The same goes for two devices
+// of which one has had something of the other. Everything else that somebody had deleted still goes.
+func TestIntegrationARestoreKeepsAllOrNone(t *testing.T) {
+	h := newHistory(t, 21)
+	devices := []string{"a1", "a2", "b1", "b2", "c", "d1", "d2"}
+	for _, id := range devices {
+		h.exec(t, `INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
+			VALUES('acme',$1,1,'mac','active',now(),false,now(),now(),now())`, id)
+	}
+	// Somebody has set up a2, b1 and d2 to be read since. So those three have to stay.
+	for n, id := range []string{"a2", "b1", "d2"} {
+		h.exec(t, `INSERT INTO infrastructure_devices(org_id,infrastructure_device_id,name,address,site_id,address_space_id,poller_eye_id,device_id)
+			VALUES('acme',$1,$1,$2::inet,'hq','lan','east',$1)`, id, fmt.Sprintf("192.0.2.%d", 60+n))
+	}
+	h.exec(t, `INSERT INTO parted_devices(org_id,device_id,other_device_id) VALUES('acme','d1','d2'),('acme','d2','d1')`)
+	at := time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339Nano)
+	var journal strings.Builder
+	for n, id := range devices {
+		if group := map[byte]int{'a': 1, 'b': 2}[id[0]]; group != 0 {
+			fmt.Fprintf(&journal, "@group 00000000-0000-4000-8000-0000000001%02d\n", group)
+		}
+		fmt.Fprintf(&journal, "@key 00000000-0000-4000-8000-0000000002%02d\n%s %s\n", n, id, at)
+	}
+	if err := os.WriteFile(filepath.Join(h.dir, "acme"), []byte(journal.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000006", h.ingest.log); err != nil {
+		t.Fatal(err)
+	}
+	h.want(t, "who's there", `SELECT device_id FROM devices ORDER BY 1`, "a1", "a2", "b1", "b2", "d1", "d2")
+	if ids := h.journalIDs(t); len(ids) != 1 || !ids["c"] {
+		t.Errorf("the journal has %v, want only c", ids)
+	}
+	for _, says := range []string{"deleted together with a2, which stays", "deleted together with b1, which stays"} {
+		if !strings.Contains(h.log.String(), says) {
+			t.Errorf("nobody says %q:\n%s", says, h.log.String())
+		}
+	}
+	if strings.Contains(h.log.String(), "not in this backup") {
+		t.Errorf("all of them are in this backup, and it says that some aren't:\n%s", h.log.String())
+	}
+}
+
+// Once one of a deletion is forgotten, all of it is, even if the journal only says so of the one. The others mustn't go with the next
+// restore, and take along what they had in common with it.
+func TestIntegrationARestoreAfterHalfOfADeletionWasForgotten(t *testing.T) {
+	at := time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339Nano)
+	const group = "@group 00000000-0000-4000-8000-000000000101\n"
+	key := func(n int) string { return fmt.Sprintf("@key 00000000-0000-4000-8000-00000000020%d\n", n) }
+	noted := group + key(1) + "a " + at + "\n" + group + key(2) + "b " + at + "\n" + group + key(3) + "c " + at + "\n" + key(4) + "alone " + at + "\n"
+	for name, forgotten := range map[string]string{
+		"by the version before, which only knows of the one": key(3) + "c -\n",
+		"and then the disk was full":                         "\n" + key(3) + "c -\n" + key(1) + "a",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHistory(t, 22)
+			// A backup from before c was split off b. a is a part of b.
+			for _, x := range [][2]any{{"b", nil}, {"a", "b"}, {"alone", nil}} {
+				h.exec(t, `INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen,merged_into)
+					VALUES('acme',$1,1,'mac',CASE WHEN $2::text IS NULL THEN 'active' ELSE 'merged' END,now(),false,now(),now(),now(),$2)`, x[0], x[1])
+			}
+			h.exec(t, `INSERT INTO device_aliases(org_id,old_device_id,new_device_id,merged_at) VALUES('acme','a','b',now())`)
+			if err := os.WriteFile(filepath.Join(h.dir, "acme"), []byte(noted+forgotten), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for n, replay := range []string{"00000000-0000-4000-9000-000000000007", "00000000-0000-4000-9000-000000000008"} { // also if it's repeated
+				if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), replay, h.ingest.log); err != nil {
+					t.Fatal(err)
+				}
+				h.want(t, fmt.Sprintf("restore %d", n+1), `SELECT device_id FROM devices ORDER BY 1`, "a", "b")
+			}
+		})
 	}
 }

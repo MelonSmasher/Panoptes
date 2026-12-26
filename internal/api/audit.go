@@ -220,6 +220,7 @@ var auditActions = []string{
 	"management_network.added", "management_network.asked", "management_network.changed", "management_network.gear_chosen", "management_network.deleted",
 	"script_key.created", "script_key.revoked", "script_key.woken",
 	"signin_server.created", "signin_server.revoked", "signin_server.deleted",
+	"lease_server.created", "lease_server.deleted",
 	"worker.created", "worker.changed", "worker.token_created", "worker.token_revoked", "worker.revoked",
 	"installation.whole_blocks_changed",
 }

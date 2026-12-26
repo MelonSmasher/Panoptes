@@ -18,6 +18,7 @@ const actions = [
   "script_key.created", "script_key.revoked", "script_key.woken",
   "device.whose_set", "devices.whose_set", "devices.names_dismissed", "signin_policy.marked", "signin_account.marked", "domain_computers.answered",
   "signin_server.created", "signin_server.revoked", "signin_server.deleted",
+  "lease_server.created", "lease_server.deleted",
   "address_space.created", "address_space.changed", "address_space.deleted", "range.created", "range.changed", "range.deleted", "range.every_port_off", "range.every_port_on", "exclusion.created", "exclusion.changed", "exclusion.deleted",
   "dhcp_server.allowed", "dhcp_server.removed",
   "owned_network.added", "owned_network.removed", "mac_convention.added", "mac_convention.removed", "clock.confirmed", "wifi_name.added", "wifi_name.removed", "eye.changed", "eye.revoked", "eye.asked_to_collect", "enrollment_token.created", "enrollment_token.revoked", "switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back",

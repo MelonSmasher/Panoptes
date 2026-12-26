@@ -10,7 +10,10 @@ var (
 	dottedVersion  = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)*$`)
 	appleVersion   = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)?$`)
 	digitsOnly     = regexp.MustCompile(`^\d+$`)
-	ubuntuVersion  = regexp.MustCompile(`^\d+\.\d{2}$`)
+	ubuntuVersion  = regexp.MustCompile(`^(\d+\.\d{2})(?:\.\d+)?$`)
+	ironVersion    = regexp.MustCompile(`^(\d+\.\d+\.\d+[a-z]*\d*(?:_cd\d+)?)(?:T\w+)?$`)
+	fortiUnit      = regexp.MustCompile(`^Forti(?:Gate(?:Rugged)?|WiFi)-\S+ v(\d+\.\d+\.\d+),build\d+(?:b\d+)?(?:,| |$)`)
+	esxiVersion    = regexp.MustCompile(`^\d+\.\d+\.\d+-build-\d+$`)
 	edgeOSVersion  = regexp.MustCompile(`^(\d+\.\d+\.\d+(?:\.\d{1,2})?(?:[-+](?:hotfix|beta|rc)\.\d+)?)(?:\.\d{4,}\.\d{6}\.\d{4})?$`)
 	exosVersion    = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)*(?:-patch[0-9A-Za-z-]+)?$`)
 	exosBuild      = regexp.MustCompile(`^v\d+b\d+(?:-(patch[0-9A-Za-z-]+))?$`)
@@ -88,13 +91,35 @@ func systemVersion(osKey, raw string) string {
 		}
 		return ""
 	case "ubuntu":
-		if ubuntuVersion.MatchString(v) {
+		if m := ubuntuVersion.FindStringSubmatch(v); m != nil {
+			return m[1]
+		}
+		return ""
+	case "ironware":
+		if m := ironVersion.FindStringSubmatch(v); m != nil {
+			return m[1]
+		}
+		return ""
+	case "unifi":
+		if dottedVersion.MatchString(v) {
+			return v
+		}
+		return ""
+	case "esxi":
+		if esxiVersion.MatchString(v) {
 			return v
 		}
 		return ""
 	default:
 		return v
 	}
+}
+
+// lessPrecise reports a prefix of whole at a release boundary, such as 15.3 in 15.3.1 or 10 in 10 22H2.
+// The last digit matters too, so 15.3 is a different release from 15.30.
+func lessPrecise(part, whole string) bool {
+	rest, ok := strings.CutPrefix(whole, part)
+	return ok && (strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, " "))
 }
 
 // exosRelease puts an ExtremeXOS version together from the release and the build after it, which says how far it's patched:
@@ -117,6 +142,11 @@ func exosRelease(release, build string) string {
 // unitVersion is a system's version by what a unit says that it runs. ExtremeXOS says in its description how far it's
 // patched. If that can't be read there, a unit's release doesn't count without its patches either.
 func unitVersion(osKey, software string) string {
+	if osKey == "fortios" {
+		if m := fortiUnit.FindStringSubmatch(software); m != nil {
+			return m[1]
+		}
+	}
 	if osKey == "exos" && !strings.Contains(software, "-patch") {
 		return ""
 	}

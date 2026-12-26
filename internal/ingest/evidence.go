@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -52,10 +54,11 @@ type evidence struct {
 
 	batch identity.Batch
 	// services, clients and servers are for after the engine.
-	services []announcement
-	clients  []dhcpClient
-	servers  []dhcpServer
-	dns      []namedDNS
+	services  []announcement
+	clients   []dhcpClient
+	v6clients []dhcpv6Client
+	servers   []dhcpServer
+	dns       []namedDNS
 	// askers are the DHCP clients that use no address yet. See settleAskers.
 	askers []asker
 	// grants are addresses that DHCP servers have given to clients, and hearsay is what others have
@@ -600,6 +603,50 @@ func (e *evidence) addDHCPv6(h heard, d *envelopev1.Dhcpv6Event) {
 	}
 	if duid := d.GetServerDuid(); len(duid) > 0 {
 		e.servers = append(e.servers, dhcpServer{heard: h, duid: duid})
+	}
+	// Only a direct client message carries the sender's own options and vendor class. Relayed packets
+	// have the relay's MAC as source, and server replies belong to the server, not the client.
+	if !relayed && fromClientV6(d.GetType()) && !h.srcMAC.IsZero() {
+		if _, gateway := identity.ParseVirtualGateway(h.srcMAC); !gateway {
+			opts := dhcp.Fingerprint(d.GetOptionRequestList())
+			vcs := d.GetVendorClasses()
+			if len(vcs) == 0 {
+				if opts != "" {
+					e.v6clients = append(e.v6clients, dhcpv6Client{heard: h, options: opts})
+				}
+			} else {
+				for _, vc := range vcs {
+					var ent string
+					if n := vc.GetEnterpriseNumber(); n > 0 {
+						ent = strconv.FormatUint(uint64(n), 10)
+					}
+					var parts []string
+					for _, s := range vc.GetClasses() {
+						if s = clean(s); s != "" {
+							parts = append(parts, s)
+						}
+					}
+					cls := strings.Join(parts, " ")
+					if opts != "" || ent != "" || cls != "" {
+						e.v6clients = append(e.v6clients, dhcpv6Client{heard: h, enterprise: ent, class: cls, options: opts})
+					}
+				}
+			}
+		}
+	}
+}
+
+func fromClientV6(t envelopev1.Dhcpv6MessageType) bool {
+	switch t {
+	case envelopev1.Dhcpv6MessageType_DHCPV6_MESSAGE_TYPE_SOLICIT,
+		envelopev1.Dhcpv6MessageType_DHCPV6_MESSAGE_TYPE_REQUEST,
+		envelopev1.Dhcpv6MessageType_DHCPV6_MESSAGE_TYPE_CONFIRM,
+		envelopev1.Dhcpv6MessageType_DHCPV6_MESSAGE_TYPE_RENEW,
+		envelopev1.Dhcpv6MessageType_DHCPV6_MESSAGE_TYPE_REBIND,
+		envelopev1.Dhcpv6MessageType_DHCPV6_MESSAGE_TYPE_INFORMATION_REQUEST:
+		return true
+	default:
+		return false
 	}
 }
 

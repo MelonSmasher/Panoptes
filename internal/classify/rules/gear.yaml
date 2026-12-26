@@ -69,13 +69,42 @@
   strength: certain
   why: The kernel's own description, or a maker's that ends with the kernel's version. Whatever is built on Linux is known better by another rule.
   if:
-    snmp: {description: ["Linux {_:*} {version:*.*} #", "Linux {version:*.*},", "Linux {_:*} {version:*.*} ", "Linux {_:*} {version:*.*}", "Linux {version:*.*} ", "Linux {version:*.*}"]}
+    snmp:
+      description:
+        - "Linux {version:*.*},"
+        - "({_:*}) Linux {version:*.*} #"
+        - "Linux {version:*.*} #"
+        - "Ubiquiti UniFi {_:*} Linux {version:*.*.*} "
+        - "Ubiquiti UniFi {_:*} Linux {version:*.*.*}"
+        - "Linux release:{version:*.*} machine:"
+        - "Linux {_:*} {version:*.*.*} "
+        - "Linux {version:*.*.*-*} "
+        - "Linux {version:*.*.*} :"
+        - "Linux {version:*.*.*} |"
+        - "Linux {version:*.*.*} flash:"
+        - "Linux {_:*} {version:*.*} #"
+        - "Linux {_:*} {version:*.*}"
+        - ", Linux {version:*.*}"
   says: {os: linux, version: $version}
   yes:
     - snmp: {description: "Linux floor-2 4.14.9 #0 SMP Sun Jan 5 10:00:00 2020 mips"}
     - snmp: {description: "Linux node01 5.15.0 x86_64"}
     - snmp: {description: "USW-Example-8, 1.2.3.4, Linux 3.9.8"}
     - snmp: {description: Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000}
+  no:
+    - snmp: {description: "Cumulus Linux 3.5.3 (Linux Kernel 4.1.33-1+cl3.5.3u1)"}
+    - snmp: {description: "Alpine Linux 3.19 x86_64"}
+- id: linux-in-description
+  strength: certain
+  why: A release after Linux can belong to the distribution. It still tells us the system.
+  if:
+    snmp: {description: ["Linux {_:*} {_:*.*} #", "Linux {_:*.*},", "Linux {_:*} {_:*.*} ", "Linux {_:*} {_:*.*}", "Linux {_:*.*} ", "Linux {_:*.*}"]}
+  says: {os: linux}
+  yes:
+    - snmp: {description: "Alpine Linux 3.19 x86_64"}
+    - snmp: {description: "Linux 3.10.14"}
+  no:
+    - snmp: {description: "Linux Foundation"}
 - id: linux-by-number
   strength: strong
   why: Net-SNMP's number for Linux.
@@ -262,12 +291,13 @@
   strength: certain
   why: MikroTik's RouterOS says so, and then the model.
   if:
-    snmp: {description: "RouterOS {model:*}"}
+    snmp: {description: ["RouterOS {model:*} {version:*.*} ({_:*})", "RouterOS {model:*}"]}
   unless:
     snmp: {description: [RouterOS x86, RouterOS CHR, Linux, FreeBSD, OpenBSD, NetBSD, Darwin]}
-  says: {maker: MikroTik, model: $model, os: routeros}
+  says: {maker: MikroTik, model: $model, os: routeros, version: $version}
   yes:
     - snmp: {description: RouterOS CRS326-24G-2S+}
+    - snmp: {description: "RouterOS CCR0000-Example 7.24.2 (stable)"}
   no:
     - snmp: {description: RouterOS x86}
     - snmp: {description: "FreeBSD routeros 13.2-RELEASE amd64"}
@@ -277,8 +307,8 @@
   strength: certain
   why: RouterOS says this on a computer or in a virtual machine, which MikroTik hasn't made. It's no model.
   if:
-    snmp: {description: [RouterOS x86, RouterOS CHR]}
-  says: {os: routeros}
+    snmp: {description: ["RouterOS x86 {version:*.*} ({_:*})", "RouterOS CHR {version:*.*} ({_:*})", "RouterOS x86 {version:*.*}", "RouterOS CHR {version:*.*}", RouterOS x86, RouterOS CHR]}
+  says: {os: routeros, version: $version}
   yes:
     - snmp: {description: RouterOS x86}
     - snmp: {description: RouterOS CHR}
@@ -397,8 +427,8 @@
   strength: certain
   why: VMware's hypervisor says so.
   if:
-    snmp: {description: "VMware ESXi {firmware:*} "}
-  says: {firmware: $firmware, os: esxi}
+    snmp: {description: ["VMware ESXi {firmware:*} build-{version:*} ", "VMware ESXi {firmware:*} build-{version:*}", "VMware ESXi {firmware:*} "]}
+  says: {firmware: $firmware, os: esxi, version: $version}
   yes:
     - snmp: {description: "VMware ESXi 7.0.3 build-12345678 VMware, Inc. x86_64"}
 - id: vyos-runs
@@ -413,7 +443,7 @@
   strength: certain
   why: Cumulus Linux says so.
   if:
-    snmp: {description: ["Cumulus Linux {firmware:*} ", Cumulus Linux]}
+    snmp: {description: ["Cumulus Linux {firmware:*} ", "Cumulus-Linux {firmware:*} ", Cumulus Linux]}
   says: {firmware: $firmware, os: cumulus}
   yes:
     - snmp: {description: "Cumulus Linux 3.9.8 (Linux Kernel 4.1.0-1+cl3.9.8u1)"}
@@ -427,6 +457,14 @@
     - snmp: {description: "Linux OpenWrt 4.14.9 #0 SMP Sun Jan 5 10:00:00 2020 armv7l"}
 
 # --- What network gear tells its neighbor over LLDP ---
+- id: unifi-gateway-by-lldp
+  strength: certain
+  why: UniFi gateways announce the same model, firmware and kernel to their switch as when polled.
+  if:
+    lldp: {description: "Ubiquiti UniFi {model:*} {firmware:*} Linux"}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware, os: unifi}
+  yes:
+    - lldp: {description: "Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000", capabilities: [bridge, router]}
 - id: unifi-switch-by-lldp
   strength: certain
   why: UniFi switches put their model, firmware and Linux version into their LLDP description.
@@ -479,7 +517,7 @@
   strength: certain
   why: Cisco NX-OS puts its description and version into LLDP.
   if:
-    lldp: {description: ["Cisco Nexus Operating System (NX-OS) Software {firmware:*} ", "Cisco Nexus Operating System (NX-OS) Software {firmware:*}", "Cisco NX-OS{_:*}, Version {firmware:*},", "Cisco NX-OS"]}
+    lldp: {description: ["Cisco Nexus Operating System (NX-OS) Software, Version {firmware:*},", "Cisco Nexus Operating System (NX-OS) Software, Version {firmware:*} ", "Cisco Nexus Operating System (NX-OS) Software, Version {firmware:*}", "Cisco Nexus Operating System (NX-OS) Software {firmware:*} ", "Cisco Nexus Operating System (NX-OS) Software {firmware:*}", "Cisco NX-OS{_:*}, Version {firmware:*},", "Cisco NX-OS"]}
   says: {maker: Cisco, firmware: $firmware, os: nx-os}
   yes:
     - lldp: {description: "Cisco NX-OS(tm) n9000, Software (n9000-dk9), Version 9.8(7), RELEASE SOFTWARE", capabilities: [bridge, router]}
@@ -592,6 +630,26 @@
   no:
     - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) CRS000-24G-2S+", capabilities: [bridge, router]}
     - lldp: {description: "Linux routeros 6.1.0-18-amd64 #1 SMP x86_64", capabilities: [station_only]}
+- id: debian-by-lldp
+  strength: certain
+  why: Debian names its release and codename before the Linux kernel in its LLDP description.
+  if:
+    lldp: {description: "Debian GNU/Linux {version:*} ({_:*}) Linux "}
+  says: {os: debian, version: $version}
+  yes:
+    - lldp: {description: "Debian GNU/Linux 12 (bookworm) Linux 6.1.0-18-amd64 #1 SMP x86_64"}
+  no:
+    - lldp: {description: "Linux debian 6.1.0 #1 SMP x86_64"}
+- id: ubuntu-by-lldp
+  strength: certain
+  why: Ubuntu names its release before the kernel. A point release belongs to the same Ubuntu series.
+  if:
+    lldp: {description: ["Ubuntu {version:*.*} LTS Linux ", "Ubuntu {version:*.*} Linux "]}
+  says: {os: ubuntu, version: $version}
+  yes:
+    - lldp: {description: "Ubuntu 22.04.4 LTS Linux 5.15.0-101-generic #111-Ubuntu SMP x86_64"}
+  no:
+    - lldp: {description: "Linux ubuntu 5.15.0-101-generic #111-Ubuntu SMP x86_64"}
 - id: linux-by-lldp
   strength: certain
   why: Switches and Linux hosts often include the Linux kernel version in their LLDP description.

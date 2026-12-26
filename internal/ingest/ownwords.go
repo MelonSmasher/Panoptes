@@ -72,5 +72,8 @@ func (e *evidence) ownWords(who holders, reflectors map[place]bool) []devices.An
 			add(c.heard, "dhcp", "", devices.Said{Hostname: c.hostname, Class: c.vendorClass, Options: c.fingerprint})
 		}
 	}
+	for _, c := range e.v6clients {
+		add(c.heard, "dhcp", "", devices.Said{V6Enterprise: c.enterprise, V6Class: c.class, V6Options: c.options})
+	}
 	return all
 }

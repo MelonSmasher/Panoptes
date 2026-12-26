@@ -53,6 +53,8 @@ func TestFactsOfPolledDevices(t *testing.T) {
 		"Linux host named routeros":                {SNMP{Description: "Linux routeros 6.1.0-18-amd64 #1 SMP x86_64", ObjectID: linux}, nil, "-, -, -, linux 6.1.0-18-amd64"}, //nolint:misspell // its name
 		"router's system on a computer":            {SNMP{Description: "RouterOS x86"}, nil, "-, -, -, routeros"},                                                             //nolint:misspell // its name
 		"RouterOS x86 with MikroTik number":        {SNMP{Description: "RouterOS x86", ObjectID: "1.3.6.1.4.1.14988.1"}, nil, "-, -, -, routeros"},                            //nolint:misspell // its name
+		"RouterOS x86 with version":                {SNMP{Description: "RouterOS x86 7.24.2 (stable)"}, nil, "-, -, -, routeros 7.24.2"},                                      //nolint:misspell // its name
+		"RouterOS CHR with version":                {SNMP{Description: "RouterOS CHR 7.24.2"}, nil, "-, -, -, routeros 7.24.2"},                                               //nolint:misspell // its name
 		"RouterOS CHR with MikroTik number":        {SNMP{Description: "RouterOS CHR", ObjectID: "1.3.6.1.4.1.14988.1"}, nil, "-, -, -, routeros"},                            //nolint:misspell // its name
 		"not a UniFi access point":                 {SNMP{Description: "E700 1.2.3", ObjectID: "1.3.6.1.4.1.32473.1"}, nil, "-, -, -, -"},
 		"Ubiquiti UISP under enterprise number":    {SNMP{Description: "UISP-R 1.2.3", ObjectID: "1.3.6.1.4.1.41112"}, nil, "Ubiquiti?, -, -, -"},
@@ -80,7 +82,7 @@ func TestFactsOfPolledDevices(t *testing.T) {
 		"ENTITY-MIB under a chip maker":   {SNMP{Description: "Example 24-port Smart Switch", ObjectID: "1.3.6.1.4.1.4413.1"}, []Unit{unit("BRD-24", "1.2.3")}, "-, BRD-24?, 1.2.3, -"},
 		"one of a known maker":            {SNMP{Description: "Example 24-port Smart Switch", ObjectID: "1.3.6.1.4.1.11863.5.1"}, []Unit{unit("EX-24", "")}, "TP-Link?, EX-24, -, -"},
 		"firewall on FreeBSD":             {SNMP{Description: "pfSense fw.example.org 2.4.5-RELEASE FreeBSD 11.3-STABLE amd64"}, nil, "-, -, 2.4.5-RELEASE, pfsense 2.4.5 on freebsd 11.3-STABLE"},
-		"stack of its maker's":            {SNMP{Description: "Ruckus Wireless, Inc. Stacking System ICX0000-48-POE, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020"}, nil, "Ruckus, -, 09.8.76aT543, ironware 09.8.76aT543"},
+		"stack of its maker's":            {SNMP{Description: "Ruckus Wireless, Inc. Stacking System ICX0000-48-POE, IronWare Version 09.8.76aT543 Compiled on Jan 05 2020"}, nil, "Ruckus, -, 09.8.76aT543, ironware 09.8.76a"},
 		"model that isn't tried":          {SNMP{Description: "Meraki MS000-8P Cloud Managed PoE Switch"}, nil, "Meraki, MS000-8P?, -, -"},
 		"one that says it elsewhere too":  {SNMP{Description: "Meraki MS000-8P Cloud Managed PoE Switch"}, []Unit{unit("MS000-8P-HW", "")}, "Meraki, MS000-8P-HW, -, -"},
 		"Arista switch":                   {SNMP{Description: "Arista Networks EOS version 4.98.7F running on an Arista Networks DCS-7050TX-64"}, nil, "Arista, DCS-7050TX-64?, 4.98.7F, eos 4.98.7F"},

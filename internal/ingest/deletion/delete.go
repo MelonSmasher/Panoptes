@@ -57,6 +57,8 @@ type Order struct {
 	Parts []string
 	// Links are outside owners accounted for by the journal at planning time.
 	Links []string
+	// Groups are the deletion group IDs of the device and its parts in the journal, if any.
+	Groups []string
 	// Revision is required for a confirmation from the device page.
 	Revision *string
 }
@@ -74,7 +76,9 @@ const Attempts = 5
 // Delete deletes a device, with everything that Stores says goes with it, and tells the search index. The database looks for
 // itself whether the device may go. If it may not, the Refusal says why, and nothing has changed.
 //
-// The transaction holds the device and its addresses until it ends, so it should have nothing else to do.
+// The transaction holds the device and its addresses until it ends, so it should have nothing else to do. Only a restore deletes
+// several in one, because nobody else is at work then: the second one's addresses come after the first one's device, which isn't
+// the order of locks (see internal/db/lock_order.go).
 func Delete(ctx context.Context, tx pgx.Tx, o Order) (Refusal, error) {
 	if sql, err := differences(ctx, tx); err != nil {
 		return "", err

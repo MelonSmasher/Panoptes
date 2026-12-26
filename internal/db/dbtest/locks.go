@@ -48,6 +48,8 @@ var order = []string{
 	"pictures",
 	"users", "people", "sessions",
 	"settings", "catalog", "support", "deleting", "switches", "issuer",
+	// By server_id. A list of leases holds its server before it looks up devices.
+	"lease_servers",
 	// enroll.Configs.AskAtOnce locks settings then engine_looks (ordered by
 	// management_network_id, eye_id, ip) before writing eye configs; ingest.apply
 	// locks pictures, deleting, switches then engine_looks before sw.work and
@@ -56,6 +58,7 @@ var order = []string{
 	"enrichment_jobs", "addresses", "devices",
 	"device_macs", "bindings", "infrastructure_devices", "infrastructure_children",
 	"enrichment_schedule", "web_pages",
+	"dhcp_leases", "lease_names", "lease_parts",
 	"clock_state",
 	// Reserved for single-device SNMP:
 	// "single_approvals", "eyes",

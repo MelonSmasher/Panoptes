@@ -1,6 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { capital, counted, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
+import { useSearchApi } from "../data/context";
+import { scansQuery } from "../data/queries";
 import type { Device, Fact, Facts, System } from "../data/types";
 import { Ago } from "../parts/Ago";
 import { isMaker } from "../parts/makers";
@@ -74,6 +77,11 @@ export function WhatItIs({ device }: { device: Device }) {
           {named.version && named.support && <Support date={named.support} />}
         </Row>
       )}
+      {!system && !firmware && saysNothing(device) && (
+        <Row name="System">
+          <Silent id={device.id} />
+        </Row>
+      )}
       <Said of={device.facts} />
       {onPorts.length > 0 && (
         <Row name="On its ports">
@@ -93,6 +101,31 @@ export function WhatItIs({ device }: { device: Device }) {
       )}
     </dl>
   );
+}
+
+/** How something is heard that a device says about itself. That it answers ARP, say, doesn't tell what it is. */
+const inItsWords = new Set(["dhcp", "dhcpv6", "mdns", "ssdp", "netbios", "lldp", "cdp"]);
+
+/** Whether all that's known is its addresses. */
+function saysNothing({ polled, kind, services, dhcp, macs, bindings, hostnames, facts }: Device): boolean {
+  const neighbor = kind.reasons.some(({ because }) => because.some((clue) => clue.startsWith("lldp.") || clue.startsWith("med.")));
+  const heard = [...macs, ...bindings, ...hostnames].some(({ reports }) => reports.some(({ method }) => inItsWords.has(method)));
+  const known = [facts.maker, facts.model, facts.serial, facts.asset, facts.virtual].some((f) => f && f.from !== "address");
+  return !polled && services.length === 0 && dhcp.length === 0 && !heard && !neighbor && !known;
+}
+
+/** Why nobody knows its system. That it has no open port is only true if a scan has got through and something answered. */
+function Silent({ id }: { id: string }) {
+  const { data } = useQuery(scansQuery(useSearchApi(), id));
+  const complete = data?.scans.flatMap(({ last }) => (last?.outcome === "complete" ? [last] : [])) ?? [];
+  const why = complete.some(({ silent }) => !silent)
+    ? "No open port, nothing heard."
+    : complete.length > 0
+      ? "It doesn't answer, and nothing was heard."
+      : data
+        ? "Nothing heard, and no complete scan yet."
+        : "Nothing heard.";
+  return <span className="facts__aside">{why}</span>;
 }
 
 function Row({ name, children }: { name: string; children: ReactNode }) {

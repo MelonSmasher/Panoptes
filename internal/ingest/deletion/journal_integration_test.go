@@ -134,7 +134,7 @@ func TestIntegrationThreeBackupCancellation(t *testing.T) {
 	if err != nil || len(orders) != 0 || len(left) != 1 {
 		t.Fatalf("merged: %v %v %v", orders, left, err)
 	}
-	if err := j.Forget(t.Context(), f.app, "acme", "a"); err != nil {
+	if _, err := j.Forget(t.Context(), f.app, "acme", "a"); err != nil {
 		t.Fatal(err)
 	}
 	if legacyHas(t, j, "a") {
@@ -208,11 +208,167 @@ func TestIntegrationRestoreNestedParts(t *testing.T) {
 		t.Fatalf("unexpected replay %v %v", orders, err)
 	}
 	for _, kept := range left {
-		if err := j.Forget(t.Context(), f.app, "acme", kept.Device); err != nil {
+		if _, err := j.Forget(t.Context(), f.app, "acme", kept.Device); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if remaining, err := j.read("acme"); err != nil || len(remaining) != 0 {
 		t.Fatalf("would delete after undo: %v %v", remaining, err)
+	}
+}
+
+// A deletion of several parts shares one group ID in the journal. If one part
+// stays alive after a restore, every part of that deletion is forgotten together,
+// even when the other parts are absent from the restored backup.
+func TestIntegrationJournalGroupForgetsTogether(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.boss()
+	j := Journal{Dir: t.TempDir()}
+	f.device("acme", "whole", "active", false, 0, nil)
+	for _, part := range []string{"part1", "part2"} {
+		f.device("acme", part, "merged", false, 0, "whole")
+		f.exec(`INSERT INTO device_aliases (org_id, old_device_id, new_device_id, merged_at) VALUES ('acme', $1, 'whole', now())`, part)
+	}
+	o := Order{Org: "acme", Device: "whole", How: ByHand, By: "boss"}
+	if why := f.delete(o); why != "" {
+		t.Fatal(why)
+	}
+	f.super("CREATE TABLE unrecorded AS TABLE deleted_devices")
+	if stays, err := j.Write(t.Context(), f.app, "acme", "whole"); err != nil || !stays {
+		t.Fatalf("stays=%v err=%v", stays, err)
+	}
+	text, err := os.ReadFile(filepath.Join(j.Dir, "acme"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "@group ") {
+		t.Fatalf("expected @group in multi-part journal:\n%s", text)
+	}
+	for _, id := range []string{"whole", "part1", "part2"} {
+		if !legacyHas(t, j, id) {
+			t.Errorf("legacy reader missed %s after grouped write", id)
+		}
+	}
+	// Restore a backup that only has part1 (whole and part2 absent).
+	f.super("DELETE FROM deleted_devices")
+	f.device("acme", "part1", "active", false, 0, nil)
+	also, err := j.Forget(t.Context(), f.app, "acme", "part1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(also, ",") != "part2,whole" {
+		t.Errorf("also forgotten = %v, want [part2 whole]", also)
+	}
+	if remaining, err := j.read("acme"); err != nil || len(remaining) != 0 {
+		t.Fatalf("expected empty journal after group forget, got %v (%v)", remaining, err)
+	}
+	for _, id := range []string{"whole", "part1", "part2"} {
+		if legacyHas(t, j, id) {
+			t.Errorf("legacy reader still has %s after group forget", id)
+		}
+	}
+	// An unacknowledged copy of deleted_devices from before Write must not resurrect any part.
+	f.super("INSERT INTO deleted_devices SELECT * FROM unrecorded")
+	if err := j.CatchUp(t.Context(), f.app, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if remaining, err := j.read("acme"); err != nil || len(remaining) != 0 {
+		t.Fatalf("CatchUp resurrected cancelled group: %v (%v)", remaining, err)
+	}
+	for _, id := range []string{"whole", "part1", "part2"} {
+		if legacyHas(t, j, id) {
+			t.Errorf("legacy reader saw %s resurrected by CatchUp", id)
+		}
+	}
+	// Re-deleting the same group later records a fresh group.
+	f.super("DELETE FROM deleted_devices; DELETE FROM devices")
+	f.device("acme", "whole", "active", false, 0, nil)
+	for _, part := range []string{"part1", "part2"} {
+		f.device("acme", part, "merged", false, 0, "whole")
+		f.exec(`INSERT INTO device_aliases (org_id, old_device_id, new_device_id, merged_at) VALUES ('acme', $1, 'whole', now())`, part)
+	}
+	if why := f.delete(o); why != "" {
+		t.Fatal(why)
+	}
+	if stays, err := j.Write(t.Context(), f.app, "acme", "whole"); err != nil || !stays {
+		t.Fatalf("re-delete stays=%v err=%v", stays, err)
+	}
+	if notes, err := j.read("acme"); err != nil || len(notes) != 3 {
+		t.Fatalf("expected 3 entries after re-delete, got %v (%v)", notes, err)
+	}
+}
+
+// Old journals without @group lines (plain two-field lines or @key-only lines)
+// continue to replay and forget individual entries exactly as before.
+func TestIntegrationJournalLegacyWithoutGroup(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	j := Journal{Dir: t.TempDir()}
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	legacy := strings.Join([]string{
+		"plain1 " + ts,
+		"plain2 " + ts,
+		"@key 00000000-0000-4000-8000-000000000001",
+		"keyed1 " + ts,
+		"@key 00000000-0000-4000-8000-000000000002",
+		"keyed2 " + ts,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(j.Dir, "acme"), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"plain1", "plain2", "keyed1", "keyed2"} {
+		f.device("acme", id, "active", false, 0, nil)
+	}
+	orders, left, err := j.Again(t.Context(), f.app, "acme")
+	if err != nil || len(orders) != 4 || len(left) != 0 {
+		t.Fatalf("Again on legacy journal: orders=%d left=%d err=%v", len(orders), len(left), err)
+	}
+	if also, err := j.Forget(t.Context(), f.app, "acme", "plain1"); err != nil || len(also) != 0 {
+		t.Fatalf("Forget(plain1): also=%v err=%v", also, err)
+	}
+	if also, err := j.Forget(t.Context(), f.app, "acme", "keyed1"); err != nil || len(also) != 0 {
+		t.Fatalf("Forget(keyed1): also=%v err=%v", also, err)
+	}
+	remaining, err := j.read("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 2 || remaining["plain2"].IsZero() || remaining["keyed2"].IsZero() {
+		t.Fatalf("expected only plain2 and keyed2 remaining, got %v", remaining)
+	}
+}
+
+// Whoever wrote a line may have ended before it was on the disk for sure, and before the journal was marked as one that has to be
+// there. A deletion only counts as noted once all of that is done, also if the line is there already.
+func TestIntegrationALineThatIsThereAlreadyIsMadeSure(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.boss()
+	f.device("acme", "phone", "active", false, 0, nil)
+	if why := f.delete(Order{Org: "acme", Device: "phone", How: ByHand, By: "boss"}); why != "" {
+		t.Fatal(why)
+	}
+	j := Journal{Dir: t.TempDir()}
+	if _, err := j.Write(t.Context(), f.app, "acme", "phone"); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(j.Dir, "acme")
+	if err := os.Remove(name + ".required"); err != nil {
+		t.Fatal(err)
+	}
+	f.super(`UPDATE deleted_devices SET recorded_at = NULL`)
+	if err := j.CatchUp(t.Context(), f.app, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(name + ".required"); err != nil {
+		t.Errorf("it counts as noted, and nothing says that the journal has to be there: %v", err)
+	}
+	text, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(text), "phone "); n != 1 {
+		t.Errorf("the phone is in there %d times", n)
 	}
 }

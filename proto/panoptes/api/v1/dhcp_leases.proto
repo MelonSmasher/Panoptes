@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
+
+// DhcpLeaseService is about DHCP servers that send their leases themselves, to POST /api/v1/dhcp-leases with a key of their
+// own. The servers that eyes have heard are in SettingsService.
+service DhcpLeaseService {
+  rpc ListLeaseServers(ListLeaseServersRequest) returns (ListLeaseServersResponse);
+  // CreateLeaseServer returns the key. It isn't shown again.
+  rpc CreateLeaseServer(CreateLeaseServerRequest) returns (CreateLeaseServerResponse);
+  // DeleteLeaseServer ends the key at once. The names that only this server gave go into the history within a minute.
+  rpc DeleteLeaseServer(DeleteLeaseServerRequest) returns (DeleteLeaseServerResponse);
+  // ListDeviceLeases says what DHCP servers have leased to a device, or set aside for it. That's no sign that it's there.
+  rpc ListDeviceLeases(ListDeviceLeasesRequest) returns (ListDeviceLeasesResponse);
+}
+
+message ListLeaseServersRequest {}
+message ListLeaseServersResponse {
+  // By name.
+  repeated LeaseServer servers = 1;
+}
+
+message LeaseServer {
+  string server_id = 1;
+  string name = 2;
+  Named address_space = 3;
+  // When its last whole list was here. Unset: never.
+  google.protobuf.Timestamp heard_at = 4;
+  // How many leases it had then, and how many of them are of devices that are known. Nothing else is kept of the others.
+  uint32 leases = 5;
+  uint32 known = 6;
+  // How many of them couldn't be used, by reason: no_mac, bad_address, twice or visitors.
+  map<string, uint32> refused = 7;
+  // The networks that it couldn't read itself.
+  repeated string unread = 8;
+}
+
+message CreateLeaseServerRequest {
+  string name = 1;
+  // Where all of its addresses are.
+  string address_space_id = 2;
+}
+message CreateLeaseServerResponse {
+  string server_id = 1;
+  string secret = 2 [debug_redact = true];
+}
+
+message DeleteLeaseServerRequest {
+  string server_id = 1;
+}
+message DeleteLeaseServerResponse {}
+
+message ListDeviceLeasesRequest {
+  string device_id = 1;
+}
+message ListDeviceLeasesResponse {
+  repeated DeviceLease leases = 1;
+}
+
+message DeviceLease {
+  string ip = 1;
+  string mac = 2;
+  Named address_space = 3;
+  Named server = 4;
+  // Unset: it doesn't end, or the server doesn't say.
+  google.protobuf.Timestamp until = 5;
+  // The address is set aside for it. If it isn't in_use, the server hasn't given it out now.
+  bool reserved = 6;
+  bool in_use = 7;
+}
