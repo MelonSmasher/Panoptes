@@ -110,7 +110,7 @@ const unknownServers = (segments: DhcpSegment[]): { strangers: Stranger[]; crowd
   return {
     // Somebody makes them up, so what they're called says nothing.
     crowds: crowded.map(({ eye, interface: iface, cidrs, site, unknown, more }) => ({
-      key: `rogue ${eye.id} ${iface}`, urgent: true, who: `${(unknown.length + more).toLocaleString("en")} DHCP servers`, what: `Hand out addresses${heardOn(cidrs, eye)}${atSite(site)}, and nobody has said that they belong there`, at: unknown[0]?.first, to: "/monitor/events",
+      key: `rogue ${eye.id} ${iface}`, urgent: true, who: `${(unknown.length + more).toLocaleString("en")} DHCP servers`, what: `Are unknown${heardOn(cidrs, eye)}${atSite(site)}`, at: unknown[0]?.first, to: "/monitor/events",
     })),
     strangers: all.filter((s) => !crowded.includes(s)).flatMap(({ eye, cidrs, site, unknown }) => unknown.map(({ server, first, last }) => ({ server, on: heardOn(cidrs, eye), site, first, last }))),
   };
@@ -134,7 +134,7 @@ function rogues(strangers: Stranger[]): Item[] {
       key: `rogue ${server}`,
       urgent: true,
       who: server,
-      what: `Hands out addresses${where}, and nobody has said that it belongs there${last !== undefined && Date.now() - last > day ? `. It was last heard ${whenWords(new Date(last))}` : ""}`,
+      what: `Is an unknown DHCP server${where}${last !== undefined && Date.now() - last > day ? `. It was last heard ${whenWords(new Date(last))}` : ""}`,
       at: firsts.length > 0 ? new Date(Math.min(...firsts)) : undefined,
       to: "/monitor/events",
     };
@@ -144,11 +144,11 @@ function rogues(strangers: Stranger[]): Item[] {
 /** Where to look for a device. The port of the switch isn't its own if it's behind something else: whoever unplugs that cuts off the others too. */
 function whereabouts({ locations, site }: Device): string {
   const [place] = locations.filter((l) => !l.to);
-  if (!place) return site ? `. At ${site.name}` : "";
+  if (!place) return site ? `, at ${site.name}` : "";
   const port = `${called(place.at.device, "switch")} ${place.at.port}`;
-  if (place.onAccessPoint) return `. On ${called(place.at.device, "access point")}`;
-  if (place.behind) return `. Behind ${called(place.behind.device, "access point")}, on ${port}`;
-  return place.several ? `. Somewhere behind ${port}` : `. On ${port}`;
+  if (place.onAccessPoint) return `, on ${called(place.at.device, "access point")}`;
+  if (place.behind) return `, behind ${called(place.behind.device, "access point")}, on ${port}`;
+  return place.several ? `, somewhere behind ${port}` : `, on ${port}`;
 }
 
 /** What's urgent first. Then one of each kind before the second of any, so that many of one kind don't push out another. */
@@ -231,7 +231,7 @@ export function itemsOf({ exploited, exploitedCount, expired, events, devices, r
         add({ key: `conflict ${detail.space.id} ${detail.ip}`, urgent: true, first: isRouters(detail), who: detail.ip, what: contestWords(about, detail), at, to: searchPath(termFor("ip", detail.ip)) });
       }
     } else if (type === "device.new" && !device.edits.known && fresh++ < mostNew) {
-      add({ key: `new ${device.id}`, urgent: false, who: called(about), what: `Is new, and nobody has said that it belongs here${whereabouts(device)}`, at, to: devicePath(device.id) });
+      add({ key: `new ${device.id}`, urgent: false, who: called(about), what: `Is new${whereabouts(device)}`, at, to: devicePath(device.id) });
     }
   }
 

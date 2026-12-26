@@ -19,12 +19,8 @@ import "./rules.css";
 
 const reading = /^\s*(power|runtime|ink|toner|volume):/i;
 const overdue = /^\s*snmp:stale$/i;
-function existingMatches(query: string) {
-  if (/^\s*power:/i.test(query)) return "The rule alerts if the next reading still shows battery power.";
-  if (reading.test(query)) return "The rule alerts if the next two readings still match.";
-  if (overdue.test(query)) return "The rule alerts about devices that are still overdue when it checks.";
-  return "The first check records matches without sending alerts.";
-}
+/** What a rule does about what matches already. One about readings tells of it, too. */
+const existingMatches = (query: string) => (reading.test(query) || overdue.test(query) ? "Those send an alert too, if they still match." : "Only new matches send an alert.");
 
 const usualRepeats = [1, 6, 24, 72, 168, 720];
 const usualRepeat = 24;
@@ -70,7 +66,7 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
   const query = draft?.query ?? chosen?.query ?? "";
   const again = reading.test(query) ? "Two normal readings let it alert again"
     : overdue.test(query) ? "A new reading lets it alert again"
-    : "Something that's gone for less than a day isn't new when it's back";
+    : "What's back within a day isn't new";
   const repeats = [...new Set([...usualRepeats, settings?.repeatHours || usualRepeat])].sort((a, b) => a - b);
   const frequency = (
     <>
@@ -81,7 +77,7 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
         onChange={(next) => setMode(next as RuleSettings["mode"])}
         options={[
           { value: "new", label: "Once, when something starts to match", hint: again },
-          { value: "every_time", label: "Again and again, for as long as it matches", hint: "For what somebody has to do something about" },
+          { value: "every_time", label: "Again and again, for as long as it matches" },
         ]}
       />
       {mode === "every_time" && (
@@ -108,7 +104,7 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
       }}
     >
       {settings && (
-        <CheckField label="Turned on" name="enabled" defaultChecked={settings.enabled} hint="Turning it on again starts over with what matches then." />
+        <CheckField label="Turned on" name="enabled" defaultChecked={settings.enabled} />
       )}
       {readings && (
         <Choices
@@ -136,10 +132,9 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
       )}
       {draft ? (
         <>
-        {first && <p>This watches all your {target}.</p>}
-        <p>{choice === "power"
-          ? "The first reading on battery triggers an alert, even if power comes back before the alert goes out."
-          : choice === "stale" ? "Alert after five missed readings, at least 10 minutes since the last one."
+        <p>{first && `This watches all your ${target}. `}{choice === "power"
+          ? "The first reading on battery triggers an alert."
+          : choice === "stale" ? "Five missed readings trigger an alert."
           : "Two readings in a row trigger an alert."}</p>
         {valid && (
           <p role="status">
@@ -167,7 +162,6 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
         name="name"
         value={name ?? searchName}
         onChange={(event) => setName(event.target.value)}
-        hint="It's what the alerts are called."
         maxLength={100}
         required
       />
@@ -226,7 +220,7 @@ function Preview({ searchId, query, ignored, onIgnore }: { searchId: string; que
       </p>
       {!services && bareWords && (
         <p>
-          This rule is about devices; with <code>service.text:</code> in front of the words, it's about each service.
+          Put <code>service.text:</code> in front of the words to alert about each service.
         </p>
       )}
       <Incomplete devices={incomplete} />
@@ -350,7 +344,6 @@ function IgnoreList({ ignored, onChange }: { ignored: Ignored[]; onChange(ignore
           Ignore it
         </button>
       </div>
-      <p className="entry__aside">An address that's typed in is ignored in every address space.</p>
       {mistake && (
         <p className="entry__alarm" role="alert">
           {mistake}

@@ -105,17 +105,12 @@ runs_this_config() {
 	[[ $runs == "$wants" ]]
 }
 
-# note_user_namespaces: the worker's browser needs these from phase 7 on. Nothing else does,
-# so it isn't an error.
+# note_user_namespaces: the worker's browser needs these. Nothing else does, so it isn't an error. AppArmor's own limit on them
+# (kernel.apparmor_restrict_unprivileged_userns) doesn't hold for containers with Docker's usual profile.
 note_user_namespaces() {
-	local max restricted
+	local max
 	max=$(cat /proc/sys/user/max_user_namespaces 2>/dev/null || echo 0)
-	restricted=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)
-	if [[ $max == 0 ]]; then
-		say "note: user namespaces are off on this host (user.max_user_namespaces). A worker here can't take screenshots."
-	elif [[ $restricted != 0 ]]; then
-		say "note: AppArmor restricts user namespaces on this host. A worker here needs an AppArmor profile that allows them to take screenshots."
-	fi
+	[[ $max != 0 ]] || say "note: user namespaces are off on this host (user.max_user_namespaces). A worker here can't take screenshots."
 }
 
 do_install() {

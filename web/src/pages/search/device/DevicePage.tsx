@@ -12,7 +12,7 @@ import { useTitle } from "../../../shell/useTitle";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { deviceQuery, likelySameQuery, vulnerabilitiesQuery } from "../data/queries";
-import type { Binding, Device, SearchGap, SpeaksForOthers } from "../data/types";
+import type { Device, SearchGap, SpeaksForOthers } from "../data/types";
 import { Ago } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { Absence, isHere, nobodyLooks, notItself } from "../parts/presence";
@@ -60,9 +60,9 @@ export default function DevicePage() {
       {deleted?.id === id ? (
         <Notice heading="h1" title="It's deleted" actions={<Link to="/">Search your devices</Link>}>
           <p role="status">
-            <Untrusted text={deleted.name || "The device"} /> is gone, with everything that was known about it.{!deleted.stays && !deleted.journalFailed && " If an older backup brings it back, you can delete it again."}
+            <Untrusted text={deleted.name || "The device"} /> is gone, with everything that was known about it.{!deleted.stays && !deleted.journalFailed && " An older backup can bring it back."}
           </p>
-          {deleted.journalFailed && <p role="alert">The deletion record couldn’t be saved outside the database. An older backup can bring this device back. Check the deletion journal before restoring.</p>}
+          {deleted.journalFailed && <p role="alert">The deletion record couldn’t be saved, so an older backup can bring this device back. Check the deletion journal before restoring.</p>}
         </Notice>
       ) : error && ConnectError.from(error).code === Code.NotFound ? (
         <Notice heading="h1" title="There's no such device" actions={<Link to="/">Search your devices</Link>}>
@@ -131,13 +131,11 @@ function Now({ device: { status, site, lastSeen, firstSeen, notWatched, notOurs,
   );
 }
 
-/** The routers that have said that it has these addresses. */
-const knownTo = (bindings: Binding[]): string[] => [...new Set(bindings.flatMap((b) => b.reports).map((r) => called(r.eye, "router")))].sort();
 
-const missed: Record<SearchGap, [what: string, means: string]> = {
-  some: ["There's more about this device than the search can hold.", "Searches and alert rules go by a part of it."],
-  details: ["The search only has the outline of this device.", "Searches and alert rules miss it if they're about its services or names."],
-  all: ["The search doesn't have this device as it is now.", "Searches and alert rules may miss it."],
+const missed: Record<SearchGap, string> = {
+  some: "Searches and alerts only know a part of this device.",
+  details: "Searches and alerts don't know this device's services and names.",
+  all: "Searches and alerts don't know this device as it is now.",
 };
 
 /** Why it seems to have so many addresses or services, and why none of them are here. */
@@ -163,12 +161,11 @@ function ForOthers({ said: [last, ...others] }: { said: SpeaksForOthers[] }) {
 function ToKnow({ device: { hidden, goes, unwatchedBy, disputes, speaksForOthers, searchGap, notOurs, bindings } }: { device: Device }) {
   const [dispute, ...others] = disputes;
   const admin = useSession().session.role === "admin";
-  const routers = knownTo(bindings);
   return (
     <>
       {notOurs && (
         <p className="device__know">
-          <strong>It's probably not yours.</strong> Only <Untrusted text={list(routers)} /> {routers.length > 1 ? "know" : "knows"} it, at an address on the internet that's in none of your networks. If it's yours, {admin ? <Link to="/settings/ranges">add its network</Link> : "an administrator can add its network"}.
+          <strong>It's probably not yours.</strong> Its address is on the internet, in none of your networks. If it's yours, {admin ? <Link to="/settings/ranges">add its network</Link> : "an administrator can add its network"}.
         </p>
       )}
       {hidden && (
@@ -211,7 +208,7 @@ function ToKnow({ device: { hidden, goes, unwatchedBy, disputes, speaksForOthers
           ) : (
             "says that nothing is there"
           )}
-          . The address stays with {dispute.hasIt ? "this device" : dispute.gateway ? "the gateway" : "the other device"} until they agree.{others.length > 0 && ` It's the same with ${counted(others.length, "more address", "more addresses")}.`}
+          .{others.length > 0 && ` It's the same with ${counted(others.length, "more address", "more addresses")}.`}
         </p>
       )}
       {(["answers", "repeats"] as const).map((how) => (
@@ -219,7 +216,7 @@ function ToKnow({ device: { hidden, goes, unwatchedBy, disputes, speaksForOthers
       ))}
       {searchGap && (
         <p className="device__know">
-          <strong>{missed[searchGap][0]}</strong> {missed[searchGap][1]}
+          <strong>{missed[searchGap]}</strong>
         </p>
       )}
     </>

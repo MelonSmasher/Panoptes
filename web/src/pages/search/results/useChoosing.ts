@@ -39,7 +39,7 @@ const reasons: Record<LeftAlone["devices"][number]["why"], (n: number) => string
   gone: (n) => verb(n, "isn't there any more", "aren't there any more"),
   merged: (n) => `${verb(n, "was", "were")} merged or split since, ${stays(n)}`,
   changed: (n) => `${verb(n, "was", "were")} changed again since, ${stays(n)}`,
-  again: (n) => verb(n, "stays as it is, because somebody has said the same of it again since", "stay as they are, because somebody has said the same of them again since"),
+  again: (n) => verb(n, "stays as it is, because somebody has said the same since", "stay as they are, because somebody has said the same since"),
   full: (n) => verb(n, "has as many tags as a device can have", "have as many tags as a device can have"),
   other: (n) => verb(n, "was left out", "were left out"),
 };
@@ -70,7 +70,7 @@ export function doneWords(change: ManyChange, changed: number, unchanged: number
         : change.known
           ? [`${now(changed, "belongs", "belong")} here now.`, "did already"]
           : [`${now(changed, "doesn't", "don't")} belong here now.`, "didn't before either"];
-  if (changed === 0 && left === 0) return ["Nothing is different: all of them were like that already."];
+  if (changed === 0 && left === 0) return ["All of them were like that already."];
   const already = unchanged > 0 ? [`${unchanged.toLocaleString("en")} ${changed > 0 ? was : verb(unchanged, "was like that already", "were like that already")}.`] : [];
   return [changed > 0 ? did : "Nothing was changed.", ...already];
 }

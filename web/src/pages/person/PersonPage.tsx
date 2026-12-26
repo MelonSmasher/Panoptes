@@ -39,12 +39,10 @@ export default function PersonPage() {
         <QueryBar />
       </TopBar>
       {!admin ? (
-        <Notice heading="h1" title="Only administrators see who has which device" actions={<Link to="/">Search your devices</Link>}>
-          <p>That comes from the sign-ins to the network.</p>
-        </Notice>
+        <Notice heading="h1" title="Only administrators see who has which device" actions={<Link to="/">Search your devices</Link>} />
       ) : nobody ? (
         <Notice heading="h1" title="Nobody is called that here" actions={<Link to="/">Search your devices</Link>}>
-          <p>No account with that name has signed in to the network, and nobody has said that a device is theirs.</p>
+          <p>No account with that name has signed in to the network.</p>
         </Notice>
       ) : error ? (
         <>
@@ -86,22 +84,22 @@ function Loaded({ person: { name, accountId, counts, decided, devices, total, to
             </span>
           </p>
         ) : (
-          <p className="device__now">{accountId ? "Hasn't signed in on any device that's still here" : <span className="quiet">A name that somebody has said by hand, and no account</span>}</p>
+          <p className="device__now">{accountId ? "Hasn't signed in on any device that's still here" : <span className="quiet">Entered by hand, and no account</span>}</p>
         )}
         {counts === false && (
           <p className="device__know">
-            <strong>This account is left out.</strong> Nothing is theirs unless somebody says so.{" "}
+            <strong>This account is left out.</strong>{" "}
             {decided && <><Untrusted text={decided.by || "Somebody"} /> said so <Ago date={decided.at} />. </>}
             <Link to="/settings/whose">See the settings</Link>
           </p>
         )}
         {othersHadIt && (
           <p className="device__know">
-            Others have had the name <strong><Untrusted text={asked} /></strong> before. Their devices aren't on this page.
+            Others have had the name <strong><Untrusted text={asked} /></strong> before.
           </p>
         )}
       </header>
-      <Part title="Their devices" empty="Nothing says that a device is theirs, or that they mainly use one." devices={theirs}>
+      <Part title="Their devices" empty="No device is known to be theirs." devices={theirs}>
         {theirs.length > 0 && (
           <p className="somebody__search">
             <Link to={searchPath(search)}>Show in the search</Link> <span className="quiet">only those seen lately</span>
@@ -143,7 +141,7 @@ function Part({ title, devices, empty, children }: { title: string; devices: Has
                 )}
               </p>{" "}
               <p className="quiet">
-                {[d.type && kindName(d.type), d.site?.name, d.hidden && "hidden, since nobody has seen it for long"].filter((w) => w).map((w, i) => (
+                {[d.type && kindName(d.type), d.site?.name, d.hidden && "hidden"].filter((w) => w).map((w, i) => (
                   <span key={i}>
                     {i > 0 && ", "}
                     <Untrusted text={w as string} />

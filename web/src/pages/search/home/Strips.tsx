@@ -48,7 +48,7 @@ export function Strips() {
                 {range.parts.length > 0 ? <Strip range={range} /> : <p>{inWords(range)}</p>}
                 {range.notWatched && (
                   <p className="strips__missed">
-                    <Untrusted text={`${nobodyLooks(range.notWatched)}. This is how it was.`} />
+                    <Untrusted text={nobodyLooks(range.notWatched)} />
                   </p>
                 )}
               </div>

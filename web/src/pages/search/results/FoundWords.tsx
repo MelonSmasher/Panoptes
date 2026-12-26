@@ -75,7 +75,7 @@ export function EitherWay({ query, parsed }: { query: string; parsed: ParsedQuer
   const names = inNames(query, parsed);
   return (
     <>
-      {words.length === 1 ? `${read(words[0]!)} is` : `${list(words.map(read))} are each`} what a device is called here, or what the service in question says.
+      {list(words.map(read))} can be in a name, or in what the service says.
       {names !== query && (
         <>
           {" "}

@@ -23,7 +23,7 @@ test("the list says what each rule does, who's told, and what it found", async (
   await waitFor(() => expect(renew.textContent).toContain("Nobody is told"));
   expect(renew.textContent).toContain("Alerts every 7 days about whatever matches Certificates that expire soon");
   expect(renew.textContent).toContain("Ignores 192.0.2.1:443 in main");
-  expect(renew.textContent).toContain("3 matches when it last looked, 2 minutes ago. Last had something to alert about 3 days ago");
+  expect(renew.textContent).toContain("3 matches when it last looked, 2 minutes ago. Last alert 3 days ago");
   await waitFor(() =>
     expect(within(renew).getByRole("link", { name: "Certificates that expire soon" }).getAttribute("href")).toMatch(/^\/\?q=ssl\.cert\.expires/),
   );
@@ -51,7 +51,7 @@ describe("making one", () => {
     // It's called what the search is called, until somebody calls it something else.
     expect((await screen.findByLabelText<HTMLInputElement>("Name")).value).toBe("Remote desktops");
     const preview = within(await screen.findByRole("region", { name: "What matches now" }));
-    expect(preview.getByRole("status").textContent).toBe("9 services match now. The first check records matches without sending alerts.");
+    expect(preview.getByRole("status").textContent).toBe("9 services match now. Only new matches send an alert.");
 
     await user.click(preview.getByRole("button", { name: "Ignore 192.0.2.100:3389 in main" }));
     await waitFor(() => expect(preview.getByRole("status").textContent).toContain("8 services match now, and 1 more is ignored."));
@@ -147,8 +147,8 @@ describe("making one", () => {
     await user.selectOptions(await screen.findByLabelText("Search", { selector: "select" }), "Mine");
     const preview = within(await screen.findByRole("region", { name: "What matches now" }));
     await waitFor(() => expect(preview.getByRole("status").textContent).toMatch(says || query.startsWith("tag") ? /device/ : /service/));
-    if (says) await preview.findByText(/^This rule is about devices/);
-    else expect(preview.queryByText(/^This rule is about devices/)).toBeNull();
+    if (says) await preview.findByText(/in front of the words to alert about each service/);
+    else expect(preview.queryByText(/in front of the words to alert about each service/)).toBeNull();
   });
 
   test("that nobody could be told isn't a reason to make it twice", async () => {
@@ -157,7 +157,7 @@ describe("making one", () => {
     renderMonitor("/monitor/rules/add?search=saved_remote", { api });
     await user.click(await screen.findByLabelText("On call"));
     await user.click(screen.getByRole("button", { name: "Add the rule" }));
-    await screen.findByText("Added Remote desktops, but couldn't set who's told. The alerts page can.");
+    await screen.findByText("Added Remote desktops, but couldn't set who's told. Choose them under Alerts.");
   });
 
   test("a preview that fails says why, and the rule can still be saved", async () => {
@@ -274,7 +274,7 @@ test("a disk preset reuses a shared search and explains current matches in its p
   const { api, createRule } = setUp({ previewRule: async () => ({ services: false, matches: 1, ignored: 0, incomplete: 0, examples: [] }) });
   renderMonitor("/monitor/rules/add?reading=volume", { api, search });
   await user.click(await screen.findByLabelText("A saved search finds a match"));
-  await screen.findByText(/The rule alerts if the next two readings still match/);
+  await screen.findByText(/Those send an alert too, if they still match/);
   await user.click(screen.getByLabelText("A disk is nearly full"));
   await user.click(screen.getByRole("button", { name: "Add the rule" }));
   await waitFor(() => expect(createRule).toHaveBeenCalledWith(expect.objectContaining({ searchId: base!.id })));
@@ -290,7 +290,7 @@ test("reading choices preview the size of the alert before saving", async () => 
   expect((await screen.findByLabelText<HTMLInputElement>("A battery backup runs on battery")).checked).toBe(true);
   await userEvent.click(screen.getByLabelText("Toner or ink is low"));
   await screen.findByText(/12 devices match now/);
-  expect(screen.getByText(/The rule alerts if the next two readings still match/)).toBeTruthy();
+  expect(screen.getByText(/Those send an alert too, if they still match/)).toBeTruthy();
   expect(screen.getByLabelText("Alert below this percent left")).toBeTruthy();
   expect((await screen.findByLabelText<HTMLInputElement>(channels[0]!.settings.name)).checked).toBe(true);
   expect(screen.getByText("How often to alert: once", { selector: "summary" }).closest("details")!.open).toBe(false);
@@ -327,12 +327,13 @@ test("the preview explains when an existing battery or overdue device alerts", a
   const count = search.count;
   search.count = async (request, signal) => ({ ...await count(request, signal), devices: 1 });
   renderMonitor("/monitor/rules/add", { search });
-  await screen.findByText(/The rule alerts if the next reading still shows battery power/);
+  await screen.findByText(/Those send an alert too, if they still match/);
   await userEvent.click(screen.getByLabelText("Readings have stopped"));
-  await screen.findByText(/The rule alerts about devices that are still overdue when it checks/);
+  await screen.findByText(/Five missed readings trigger an alert/);
+  await screen.findByText(/Those send an alert too, if they still match/);
 });
 
-test("the alerts that are there anyway don't take a rule", async () => {
+test("without a rule, it says what one is for", async () => {
   renderMonitor("/monitor/rules", { api: { rules: async () => [] } });
-  await screen.findByText(/work without a rule/);
+  await screen.findByText(/Add one to be told what a saved search finds/);
 });

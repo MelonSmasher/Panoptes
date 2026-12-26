@@ -170,28 +170,28 @@ test("every kind of event is a sentence", async () => {
   ]);
   renderMonitor("/monitor/events", { api });
   const all = await rows();
-  const joined = /^tank: New Is in a network that isn't for visitors, for the first time\. It had been a visitor since January 5/;
+  const joined = /^tank: New Is in a network that isn't for visitors\. It had been a visitor since January 5/;
   const sentences = all.filter((s) => !joined.test(s));
   expect(all.length - sentences.length, all.slice(0, 5).join("; ")).toBe(1);
   expect(sentences[1]).toMatch(/^tank: Is back, after being away since January 5/);
   expect(sentences.filter((_, i) => i !== 1)).toEqual([
     "tank: New Seen for the first time",
-    "tank: Isn't seen any more, though somebody is looking. Last seen 3 hours ago",
-    "tank: Nobody looks for it any more since eye-north left, so nobody knows whether it's there. Last seen 3 hours ago",
+    "tank: Isn't seen any more. Last seen 3 hours ago",
+    "tank: Nobody looks for it any more since eye-north left. Last seen 3 hours ago",
     "tank: Went from 192.0.2.4 to 192.0.2.5",
     "tank: Got the address 192.0.2.5",
     "192.0.2.5: Is used by two devices: tank and a device without a name",
     "192.0.2.1: Is the address of core-1, a switch or router, and tank uses it too. If that's no mistake, somebody may be reading everybody's traffic",
-    "192.0.2.254: New Is a virtual gateway that nobody had seen before, VRRP group 10. Heard on vlan10 of eye-north, announced by 00:00:5e:00:53:01 on Gi1/0/1 of sw-1. That's fine if somebody has set up routers that share this address",
-    "192.0.2.253: New Is a virtual gateway that nobody had seen before, HSRP group 5. Seen by eye-north, announced by tank. That's fine if somebody has set up routers that share this address",
-    "eye-north: Hasn't been heard for too long, and nothing else watches there. Nobody looks for 1 device any more because of that, and it may still be there",
+    "192.0.2.254: New Is a virtual gateway that nobody had seen before, VRRP group 10. Heard on vlan10 of eye-north, announced by 00:00:5e:00:53:01 on Gi1/0/1 of sw-1",
+    "192.0.2.253: New Is a virtual gateway that nobody had seen before, HSRP group 5. Seen by eye-north, announced by tank",
+    "eye-north: Hasn't been heard for too long, and nothing else watches there. Nobody looks for 1 device any more",
     "eye-north: Was shut out, and nothing else watches there",
-    "eye-north and eye-west: Contradict each other about 2 addresses and the name of 1 device, such as 192.0.2.9, where they see tank and printer. Everything stays with the device that had it",
-    "sw-1: Says that the MAC address of tank is its own, 00:00:5e:00:53:02 on Vlan10. That device is on Gi1/0/2 of sw-1. It stays a device of its own",
+    "eye-north and eye-west: Contradict each other about 2 addresses and the name of 1 device, such as 192.0.2.9, where they see tank and printer",
+    "sw-1: Says that the MAC address of tank is its own, 00:00:5e:00:53:02 on Vlan10. That device is on Gi1/0/2 of sw-1",
     "tank: Changed its name from nas to tank",
     "tank: Lost its name, nas",
-    "192.0.2.66: Hands out addresses on 192.0.2.0/24, and nobody knows this DHCP server. Heard on vlan10 of eye-office",
-    "0001000a: Hands out addresses, and nobody knew this DHCP server then. Somebody has said since that it belongs there. Heard on vlan10 of eye-office",
+    "192.0.2.66: Is an unknown DHCP server on 192.0.2.0/24. Heard on vlan10 of eye-office",
+    "0001000a: Was an unknown DHCP server, and somebody has said since that it belongs there. Heard on vlan10 of eye-office",
     "tank: Has a MAC address that's in several networks: 00:00:5e:00:53:01 is in main and lab",
     "tank: sam edited its tags and whether it's supposed to be there",
     "tank: Somebody edited what kind of device it is",
@@ -207,45 +207,45 @@ test("every kind of event is a sentence", async () => {
     "eye-north: Went offline, so nothing is watching Office any more. The last sign of life was 3 hours ago",
     "eye-north and an eye without a name: Went offline",
     "eye-north: Came back. an eye without a name is still offline",
-    "eye-north: Got new keys without an administrator's token. Nobody let it in, so it gets no logins of switches",
-    "eye-north: Two machines use its keys: somebody has copied its machine, or stolen them. Only one of the two hears of each change",
+    "eye-north: Got new keys without an administrator's token, so it gets no logins of switches",
+    "eye-north: Two machines use its keys: somebody has copied its machine, or stolen them",
     "eye-north: Reports too many new devices on vlan30, so 1,200 were left out by then",
     "eye-north: Reports too many new devices on core, so 1 was left out by then",
-    "eye-north: Reports more new devices than usual on vlan30. None is left out, but the next ones wait their turn for a first scan",
+    "eye-north: Reports more new devices than usual on vlan30. The next ones wait longer for a first scan",
     "eye-north: Hears far too much on vlan30, about 97% of it from 00:00:5e:00:53:0b. What it overhears there is ignored for a while",
     "eye-north: Hears unusually much on one of its networks. Nothing is ignored so far",
     "eye-north: Hears unusually much on all of its networks together. Nothing is ignored so far",
-    "eye-north: Reports more new addresses of known devices on vlan30 than there's room for, so 300 were left out by then. Each turns up when it's seen again",
-    "eye-north: Reports more new addresses of known devices on vlan30 than there's room for, so 300 were left out by then, about 97% of them from 00:00:5e:00:53:0b. Each turns up when it's seen again",
+    "eye-north: Reports more new addresses of known devices on vlan30 than there's room for, so 300 were left out by then",
+    "eye-north: Reports more new addresses of known devices on vlan30 than there's room for, so 300 were left out by then, about 97% of them from 00:00:5e:00:53:0b",
     "eye-north: Reports far more changes than its hosts can account for: 504,000 in a day, for about 254 hosts with IPv4",
     "eye-north: Sends far too much. What it sends is ignored for a while",
     "eye-north: Sends unusually much. Nothing is ignored so far",
     "Stream OBS: Is filling up: it's 75% full, because its reader can't keep up or has stopped",
-    "Stream OBS: Put a message aside, because work on it failed 3 times without an end: obs.acme.hq.east.snapshot. What it was about is missing",
+    "Stream OBS: Put a message aside, because work on it failed 3 times: obs.acme.hq.east.snapshot. What it was about is missing",
     "The message bus: Nobody looks for floods, so one stolen eye or worker could stop all of Panoptes. The last look was 3 hours ago",
     "The message bus: Nobody looks for floods, so one stolen eye or worker could stop all of Panoptes. Nobody ever has",
     "The message bus: Somebody looks for floods again",
     "scanner: May reach every network that its host does, because the table is gone",
     "scanner: Is held back by its host's firewall guard again",
-    expect.stringMatching(/^scanner: Seems to be shut out: every port that was open on 3 devices has refused it since .+\. Look for its address in your firewall or security system\. Until a port answers again, those count as open$/),
-    expect.stringMatching(/^192\.0\.2\.0\/24: 3 devices stopped answering within a day while scanner scanned all of their ports, so that stops there until .+\. Check that they work\. The usual scans go on$/),
+    expect.stringMatching(/^scanner: Seems to be shut out: every port that was open on 3 devices has refused it since .+\. Look for its address in your firewall$/),
+    expect.stringMatching(/^192\.0\.2\.0\/24: 3 devices stopped answering within a day while scanner scanned all of their ports, so that stops there until .+\. Check that they work$/),
     expect.stringMatching(/^Several networks: 4 devices stopped answering/),
-    "192.0.2.0/24: 4 devices stopped answering while a worker scanned all of their ports, so only the usual ones are scanned until an administrator allows it again. With so many, it's mostly a firewall or a security system that shuts the worker out",
-    expect.stringMatching(/^tank: Stopped answering while all of its ports were being scanned\. Check that it works\. The other ports are left alone until .+, and then it goes on more slowly$/),
+    "192.0.2.0/24: 4 devices stopped answering while a worker scanned all of their ports, so only the usual ones are scanned until an administrator allows it again",
+    expect.stringMatching(/^tank: Stopped answering while all of its ports were being scanned, so the other ports are left alone until .+\. Check that it works$/),
     "tank: Stopped answering while all of its ports were being scanned, and was still silent in the next usual scan. Check that it works. Only the usual ports are scanned until an administrator allows the others again",
     "tank: Stopped answering 3 times now while all of its ports were being scanned. Check that it works. Only the usual ports are scanned until an administrator allows the others again",
     "tank: Stopped answering in three usual scans in a row, so only the usual ports are scanned until an administrator allows the others again. Check that it works",
     "core: Isn't read now, because two devices have its address",
     "attic: It has refused every login of the network",
     "core: Is read again",
-    "Telnet: Has stopped working: the search takes too long. Nobody hears of what it would find",
-    "3 alert rules: Have stopped working: Telnet, FTP, and Guests. Nobody hears of what they would find",
+    "Telnet: Has stopped working: the search takes too long",
+    "3 alert rules: Have stopped working: Telnet, FTP, and Guests",
     "Telnet: Works again",
     "2 alert rules: Work again: Telnet and FTP",
-    "eye-north: Was shut out for flooding the message bus. It sent 60,000 messages and 7 MB a second, was cut off, and did it again. It's let in again after a while",
+    "eye-north: Was shut out for flooding the message bus. It sent 60,000 messages and 7 MB a second. It's let in again after a while",
     "eye-north: Was shut out for flooding the message bus. It sent 100 heartbeats a second. It's let in again after a while",
-    "scanner: Was shut out for flooding the message bus. It sent 60,000 messages and 7 MB a second, was cut off, and did it again. It's let in again after a while",
-    "eye-north: Was shut out for logging in to the message bus under another name, which an honest one never does. It's let in again after a while",
+    "scanner: Was shut out for flooding the message bus. It sent 60,000 messages and 7 MB a second. It's let in again after a while",
+    "eye-north: Was shut out for logging in to the message bus under another name. It's let in again after a while",
     "The disk with the database, and messages on their way: Is filling up: it's at 60%, and at this pace, there's no room left in 9 days. What grows fastest is the history in the database",
     "The disk with the search index: Is nearly full: it's at 92%. Far more than usual came from eye-north",
     "The disk with the search index: Has room again: it's 40% full",
@@ -495,7 +495,7 @@ test.each([
   ["new_data", "Nothing changed on the device: the vulnerability became known"],
   ["new_rules", "Nothing changed on the device: versions are compared by better rules now"],
   ["visitor", "It's a visitor"],
-  ["update", "This had been so for a while. It only turned out with an update of Panoptes"],
+  ["update", "It had been so before, and an update of Panoptes noticed it"],
   [undefined, "It wasn't news"],
 ] as const)("what's no news says why: %s", async (quietBecause, why) => {
   const { api } = showing([{ device: tank, baseline: true, quietBecause }]);
@@ -564,7 +564,7 @@ test("an editor says right there that a DHCP server belongs, and then it isn't u
   await user.click(button);
   await screen.findByText(/^There are 100 servers on this list already/);
   await user.click(screen.getByRole("button", { name: /^This server belongs here/ }));
-  await screen.findByText(/Somebody has said since that it belongs there/);
+  await screen.findByText(/Was an unknown DHCP server, and somebody has said since that it belongs there/);
   expect(allowDhcpServer).toHaveBeenLastCalledWith({ eye: detail.eye, interface: "vlan10" }, "192.0.2.66");
   expect(document.querySelector(".log__urgent")).toBeNull();
   expect(screen.queryByRole("button", { name: /^This server belongs here/ })).toBeNull();
@@ -573,7 +573,7 @@ test("an editor says right there that a DHCP server belongs, and then it isn't u
 test("a viewer can't say that a DHCP server belongs somewhere", async () => {
   const { api } = showing([{ type: "dhcp.rogue_server", detail: { kind: "rogue_dhcp", server: "192.0.2.66", eye: { id: "e", name: "eye-office" }, interface: "vlan10", cidr: "", allowed: false } }]);
   renderMonitor("/monitor/events", { api, auth: fakeAuth({ signedIn: { role: "viewer" } }) });
-  await screen.findByText(/nobody knows this DHCP server/);
+  await screen.findByText(/Is an unknown DHCP server/);
   expect(screen.queryByRole("button", { name: /^This server belongs here/ })).toBeNull();
 });
 

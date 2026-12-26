@@ -20,7 +20,7 @@ export function Channels() {
   return (
     <Section
       title="Channels"
-      intro="A channel is somewhere that alerts can go: a chat, somebody's mailbox or a program of yours. The alerts page says what goes where."
+      intro="Where alerts can go: a chat, a mailbox or a program of yours."
       add={{ name: "Add a channel", panel: (close) => <AddChannel close={close} /> }}
       adding={adding}
     >
@@ -37,7 +37,7 @@ export function Channels() {
             </>
           ) : (
             <Notice title="No channels yet">
-              <p>Add one, send a test message through it, and then choose which alerts it gets.</p>
+              <p>Without one, alerts only show up under Events.</p>
             </Notice>
           )
         }
@@ -105,10 +105,10 @@ function outcome(kind: ChannelKind, deliveries: Delivery[]): string {
     const where = failed.target ? ` for ${failed.target}` : "";
     throw new Mistake(`The test failed${where}: ${failed.error || `the answer was ${failed.statusCode}`}.`);
   }
-  if (deliveries.some((d) => d.state === "waiting")) return "The test is on its way. If it doesn't arrive, look here again in a minute.";
+  if (deliveries.some((d) => d.state === "waiting")) return "The test is on its way.";
   // Teams only says that a workflow has the message, and not whether that posted it.
   if (kind === "teams") return "The workflow took the test. See if it shows up in Teams.";
-  return "The test went through. See if it has arrived.";
+  return "The test went through.";
 }
 
 function Where({ target }: { target: ChannelSettings["target"] }): ReactNode {
@@ -150,7 +150,7 @@ function AddChannel({ close }: { close: () => void }) {
       onCancel={close}
       submit={async (field) => {
         const { settings } = await create({ name: field("name").trim(), enabled: true, target: read[kind](field) }, secretOf(kind, field));
-        done(`Added ${settings.name}. Send a test through it, and then choose its alerts.`);
+        done(`Added ${settings.name}. Now choose its alerts.`);
         close();
       }}
     >
@@ -162,7 +162,7 @@ function AddChannel({ close }: { close: () => void }) {
         options={[
           { value: "webhook", label: "Webhook", hint: "Signed requests to a program of yours" },
           { value: "email", label: "E-mail", hint: "Through your own mail server" },
-          { value: "matrix", label: "Matrix", hint: "End-to-end encrypted, from a bot account that the server is set up with" },
+          { value: "matrix", label: "Matrix", hint: "End-to-end encrypted, from the server's bot account" },
           { value: "slack", label: "Slack", hint: "To one channel. Slack can read the alerts too" },
           { value: "teams", label: "Microsoft Teams", hint: "To one channel, through a workflow. Microsoft can read the alerts too" },
         ]}
@@ -219,7 +219,7 @@ function WebhookFields({ target, hasSecret }: { target?: Webhook; hasSecret: boo
       <NewSecretField
         label="Secret to sign with"
         name="secret"
-        hint={hasSecret ? keeps : "The program at the other end needs it too, to tell that a request is from Panoptes."}
+        hint={hasSecret ? keeps : "The program at the other end needs it too."}
         minLength={16}
         required={!hasSecret}
         makeUp={madeUpPassword}
@@ -228,7 +228,7 @@ function WebhookFields({ target, hasSecret }: { target?: Webhook; hasSecret: boo
         label="Allow plain HTTP"
         name="plainHttp"
         defaultChecked={target?.plainHttp}
-        hint="Anyone on the way can read the alerts then, though not change them."
+        hint="Anyone on the way can read the alerts then."
       />
     </>
   );
@@ -242,7 +242,7 @@ function EmailFields({ target, hasSecret }: { target?: Email; hasSecret: boolean
         name="recipients"
         placeholder={"oncall@example.com\nsam@example.com"}
         defaultValue={target?.recipients.join("\n")}
-        hint="One address on each line. Each gets a message of their own."
+        hint="One address on each line."
         required
       />
       <CodeField label="From" name="from" placeholder="Panoptes <panoptes@example.com>" defaultValue={target?.from} required />
@@ -250,7 +250,7 @@ function EmailFields({ target, hasSecret }: { target?: Email; hasSecret: boolean
         <CodeField label="Mail server" name="host" placeholder="mail.example.com" defaultValue={target?.host} required />
         <TextField label="Port" name="port" type="number" min={1} max={65535} defaultValue={target?.port ?? 465} required />
       </div>
-      <SelectField label="Encryption" name="security" defaultValue={target?.security ?? "tls"} hint="Panoptes never sends mail without it.">
+      <SelectField label="Encryption" name="security" defaultValue={target?.security ?? "tls"}>
         <option value="tls">TLS from the start, mostly on port 465</option>
         <option value="starttls">STARTTLS, mostly on port 587</option>
       </SelectField>
@@ -270,7 +270,7 @@ function MatrixFields({ target }: { target?: Matrix }) {
         name="rooms"
         placeholder="!abcdef:example.com"
         defaultValue={target?.rooms.join("\n")}
-        hint="The ID of one room on each line. It's in the room's advanced settings. Every room has to be encrypted, and the bot has to be in it."
+        hint="One room ID on each line. The rooms have to be encrypted, with the bot in them."
         required
       />
       <LinesField
@@ -278,7 +278,7 @@ function MatrixFields({ target }: { target?: Matrix }) {
         name="users"
         placeholder="@sam:example.com"
         defaultValue={target?.allowedUsers.join("\n")}
-        hint="One user on each line. Nobody else gets the keys, even if they're in the room."
+        hint="One user on each line. Nobody else in the room can read them."
         required
       />
     </>
@@ -288,11 +288,11 @@ function MatrixFields({ target }: { target?: Matrix }) {
 const chats: Record<Chat["kind"], { name: string; how: string }> = {
   slack: {
     name: "Slack",
-    how: "Make an app at api.slack.com/apps, turn on Incoming Webhooks, and add one for the channel. It starts with https://hooks.slack.com/services/.",
+    how: "Make an app at api.slack.com/apps, turn on Incoming Webhooks, and add one for the channel.",
   },
   teams: {
     name: "Teams",
-    how: "In the channel's menu, choose Workflows, then \"Send webhook alerts to a channel\", and copy the URL it gives you. Anyone has to be allowed to trigger it.",
+    how: "In the channel's menu, choose Workflows, then \"Send webhook alerts to a channel\", let anyone trigger it, and copy the URL.",
   },
 };
 
@@ -342,7 +342,7 @@ function DeleteChannel({ channel, close }: { channel: Channel; close: () => void
         close();
       }}
     >
-      <p>No alerts go there any more, and those that haven't arrived yet are dropped. Its secret is deleted too.</p>
+      <p>Alerts that haven't arrived yet are dropped.</p>
     </Form>
   );
 }

@@ -52,7 +52,7 @@ export function Reserve({ rangeId, start, close, done }: { rangeId: string; star
       <CodeField label="Up to" name="last" defaultValue={start && start.last !== start.first ? start.last : ""} onBlur={meant} hint="Leave it empty for only one." />
       <TextField label="What it's for" name="purpose" maxLength={200} required autoFocus={start !== undefined} placeholder="The new file server" />
       {one && <InDns rangeId={rangeId} ip={one} />}
-      <p>No DHCP server hears of this. If one gives out these addresses, take them out of its part.</p>
+      <p>A DHCP server can still give these addresses out.</p>
     </Form>
   );
 }
@@ -65,13 +65,13 @@ function InDns({ rangeId, ip }: { rangeId: string; ip: string }) {
   if (data.names.length > 0) {
     return (
       <p className="reserve__names" role="status">
-        <strong>DNS has a name for it:</strong> {ip} is {visible(list(data.names))}. Somebody may still use it.
+        <strong>DNS has a name for it:</strong> {ip} is {visible(list(data.names))}.
       </p>
     );
   }
   return (
     <p className="quiet" role="status">
-      {data.unanswered ? "DNS didn't answer, so nobody knows whether there's a name." : `DNS has no name for ${ip}.`}
+      {data.unanswered ? "DNS didn't answer." : `DNS has no name for ${ip}.`}
     </p>
   );
 }
@@ -117,7 +117,7 @@ export function DhcpPart({ rangeId, data: { cidr, dhcpPart, dhcpHeard }, close, 
           name="spans"
           defaultValue={dhcpPart?.spans.map(spanText).join("\n")}
           placeholder="192.0.2.100 to 192.0.2.199"
-          hint={`One part in each line, as it's set in the DHCP server.${dhcpHeard ? ` Lately, it was heard giving out addresses from ${dhcpHeard.first} to ${dhcpHeard.last}. There can be more.` : ""}`}
+          hint={`One part in each line.${dhcpHeard ? ` It was heard giving out some from ${dhcpHeard.first} to ${dhcpHeard.last}.` : ""}`}
         />
       )}
     </Form>
@@ -140,7 +140,7 @@ export function AllReachable({ rangeId, data: { cidr, allReachable }, close, don
         close();
       }}
     >
-      <p>Say this only if devices here aren't kept apart by client isolation or private VLANs. It holds for 90 days, and ends sooner if the gateway or network changes.</p>
+      <p>This holds for 90 days, and only if client isolation and private VLANs are off here.</p>
       {allReachable && (
         <Choice
           label="Reachability"

@@ -31,7 +31,7 @@ export default function SavedPage() {
       <TopBar>
         <QueryBar />
       </TopBar>
-      <Section title="Saved searches" intro="To save another one, search for it first. The button is above its results.">
+      <Section title="Saved searches" intro="To save another one, search for it first.">
         {searches ? (
           searches.length > 0 ? (
             <Entries>
@@ -40,9 +40,7 @@ export default function SavedPage() {
               ))}
             </Entries>
           ) : (
-            <Notice title="Nothing is saved yet" actions={<Link to={searchPath("")}>See every device</Link>}>
-              <p>Save a search that you run often, and it's one click away from then on.</p>
-            </Notice>
+            <Notice title="Nothing is saved yet" actions={<Link to={searchPath("")}>See every device</Link>} />
           )
         ) : error ? (
           <ErrorNotice error={error} onRetry={() => void refetch()} />
@@ -162,14 +160,9 @@ function DeleteSaved({ search, close }: { search: SavedSearch; close: () => void
         close();
       }}
     >
-      <p>{search.settings.shared ? "It's gone for everybody." : "Only you had it."}</p>
-      {trend ? (
-        <p className="entry__alarm">
-          {trend.firstDay ? `Its daily numbers since ${longDay(trend.firstDay)} are deleted too, and nobody can work them out again.` : "It isn't counted every day any more, either."}
-        </p>
-      ) : (
-        !trends.data && <p className="entry__alarm">If it's counted every day, those numbers are deleted too.</p>
-      )}
+      {search.settings.shared && <p>It's gone for everybody.</p>}
+      {trend?.firstDay && <p className="entry__alarm">Its daily numbers since {longDay(trend.firstDay)} are deleted for good.</p>}
+      {!trend && !trends.data && <p className="entry__alarm">If it's counted every day, those numbers are deleted too.</p>}
     </Form>
   );
 }

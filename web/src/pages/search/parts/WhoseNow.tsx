@@ -13,7 +13,7 @@ export function WhoseNow({ ownership, before, account, accountBefore }: WhoseCha
   const who = <PersonLink name={account} />;
   const other = account !== "" && account !== accountBefore;
   const instead = accountBefore && other ? <>, and not <PersonLink name={accountBefore} /></> : null;
-  if (ownership !== before && ownership === "unknown" && before) return <>Nobody can tell any more whose it is. Until then, it was {before === "personal" ? "personal" : "the company's"}</>;
+  if (ownership !== before && ownership === "unknown" && before) return <>Nobody can tell any more whose it is. It was {before === "personal" ? "personal" : "the company's"}</>;
   if (ownership !== before && ownership !== "unknown") {
     const has = account && (ownership === "personal" ? <>. It belongs to {who}{instead}</> : <>. {who} mainly uses it{instead}</>);
     return <>It turned out to be {ownership === "personal" ? "personal" : "the company's"}{has}</>;

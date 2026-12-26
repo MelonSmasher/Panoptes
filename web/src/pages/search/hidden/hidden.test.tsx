@@ -17,7 +17,7 @@ test("lists the devices that nobody has seen for long, by the day on which they 
   expect(days[0]).toMatch(/^Since [A-Z][a-z]+ \d+$/);
   const [first] = screen.getAllByRole("listitem");
   expect(first!.textContent).toMatch(/^ws-gorse192\.0\.2\.171 in main00:00:5e:00:5.:..Corvid SystemsLast seen [A-Z][a-z]+ \d+$/);
-  expect(screen.getByText(/^Nobody has seen them for 90 days/)).toBeTruthy();
+  expect(screen.getByText(/^Not seen for 90 days/)).toBeTruthy();
   expect(within(first!).getByRole("link", { name: "192.0.2.171" }).getAttribute("href")).toBe("/address/192.0.2.171");
 });
 
@@ -114,8 +114,7 @@ test("visitors are by themselves, because so many of them are hidden every day",
   const user = userEvent.setup();
   const { location } = renderSearch("/hidden");
   await heading("4 hidden devices");
-  expect(screen.getByText(/11 visitors are hidden too/)).toBeTruthy();
-  await user.click(screen.getByRole("link", { name: "Show those" }));
+  await user.click(screen.getByRole("link", { name: "Show 11 hidden visitors" }));
   await heading("11 hidden visitors");
   expect(location()).toBe("/hidden?visitors=yes");
   await user.type(screen.getByRole("searchbox", { name: "Find one of them" }), "galaxy");
@@ -123,5 +122,5 @@ test("visitors are by themselves, because so many of them are hidden every day",
   expect(location()).toBe("/hidden?visitors=yes&q=galaxy");
   await user.click(screen.getByRole("link", { name: "Show the other hidden devices" }));
   await screen.findByRole("heading", { name: "No hidden device matches" });
-  expect(screen.getByText(/A visitor is hidden too/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Show 1 hidden visitor" })).toBeTruthy();
 });

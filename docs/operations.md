@@ -152,8 +152,8 @@ docker compose -f deploy/compose/compose.yaml exec panoptes /app matrix-setup
 
 Without the recovery key, `matrix-setup --new` gives it a new identity, and everybody has to verify it again.
 
-**A worker on the central host** has to enroll again on a new host, and `restore.sh` says how. For screenshots on a system with AppArmor, such as
-Ubuntu, load the [profile for the browser](install.md#9-add-a-worker) there.
+**A worker on the central host** has to enroll again on a new host, and `restore.sh` says how. If you use the [AppArmor profile for the
+browser](install.md#9-add-a-worker), load it there.
 
 Try a restore once before you need it, on another machine and with `--address`. Whoever gets alerts hears from the copy as well, so tell
 them, and remove the copy when you're done.

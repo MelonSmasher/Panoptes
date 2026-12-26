@@ -12,7 +12,6 @@ import { useSearchApi } from "../data/context";
 import type { Location } from "../data/network";
 import { portsQuery } from "../data/queries";
 import type { Device, DeviceReading, Service } from "../data/types";
-import { elsewhere } from "../parts/affected";
 import { Ago, shortTime } from "../parts/Ago";
 import { excerpt } from "../parts/excerpt";
 import { howSure, Point, SawItThere } from "../parts/accessPoints";
@@ -210,7 +209,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
             </div>
           ))}
           {last.length + borrowed.length === 0 && (
-            <span className="facts__plain">{device.locations.some((l) => !l.to) ? "None that anybody has seen. Only a switch knows it, by its MAC address." : "None yet"}</span>
+            <span className="facts__plain">{device.locations.some((l) => !l.to) ? "None that anybody has seen" : "None yet"}</span>
           )}
         </dd>
         <Leases id={device.id} />
@@ -230,7 +229,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
               {list(registered.map((name) => <Pivot key={name} filter="vendor" value={name} />))}
             </div>
           )}
-          {device.macs.length === 0 && <span className="facts__plain">Not seen, because it's behind a router. It could turn out to be a device that's already listed.</span>}
+          {device.macs.length === 0 && <span className="facts__plain">Not seen, because it's behind a router</span>}
         </dd>
         {names.length > 0 && (
           <>
@@ -246,10 +245,10 @@ function Facts({ device, title }: { device: Device; title: string }) {
             <span className="facts__plain">
               {device.visitorSince ? (
                 <>
-                  Since {shortTime(device.visitorSince)}. It has only been seen in networks for visitors, so searches leave it out, and nobody is told what it does.
+                  Since {shortTime(device.visitorSince)}. Searches and alerts leave it out.
                 </>
               ) : (
-                <>Until {shortTime(device.joined!)}, when it was in another network for the first time.</>
+                <>Until {shortTime(device.joined!)}</>
               )}
             </span>
           </dd>
@@ -293,7 +292,7 @@ function Answers({ device, title, exploited }: { device: Device; title: string; 
               </h3>
               {(words.length > 0 || exploited.has(s.port)) && (
                 <p>
-                  {exploited.has(s.port) && <Link to={`/device/${encodeURIComponent(device.id)}/vulnerabilities`}>This version likely has {elsewhere}</Link>}
+                  {exploited.has(s.port) && <Link to={`/device/${encodeURIComponent(device.id)}/vulnerabilities`}>Exploited elsewhere</Link>}
                   {words.map((word, i) => (
                     <span key={i}>
                       {(i > 0 || exploited.has(s.port)) && ". "}
@@ -418,7 +417,7 @@ function Readings({ device }: { device: Device }) {
           <ul className="disk-choices">
             {disks.map((r) => (
               <li key={r.diskToken}>
-                <span><Untrusted text={r.label} /> · <Untrusted text={r.value} /></span>
+                <span><Untrusted text={r.label} />, <Untrusted text={r.value} /></span>
                 {toggle(r)}
               </li>
             ))}

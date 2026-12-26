@@ -1,7 +1,7 @@
 .sources {
   display: grid;
   gap: 0.125rem;
-  max-width: 48rem;
+  max-width: 72rem;
   color: var(--quiet);
   font-size: 0.8125rem;
 }

@@ -56,7 +56,7 @@ test("text from the network stays text there", async () => {
 test("next to a filter on services, a word can be either, and the page says so", async () => {
   renderSearch(resultsFor("tank port:445"));
   const link = await screen.findByRole("link", { name: "Only look in names" });
-  expect(link.closest("div")!.textContent).toContain("tank is what a device is called here, or what the service in question says.");
+  expect(link.closest("div")!.textContent).toContain("tank can be in a name, or in what the service says.");
   expect(new URL(link.getAttribute("href")!, "http://x").searchParams.get("q")).toBe("name:tank port:445");
 });
 

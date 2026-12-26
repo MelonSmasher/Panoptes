@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
 import { usePanels, type Action } from "../../../parts/Panels";
+import { useChoices } from "../../../parts/useChoices";
 import { list as listed } from "../../../parts/words";
 import { useParams, useSearchParams } from "react-router";
 import { ErrorNotice } from "../../../shell/Notice";
@@ -88,7 +89,7 @@ function Blocks({ data: { blocks, block }, choose }: { data: RangeAddresses; cho
 }
 
 /** What somebody has said about DHCP, reachability, and what's still missing for "looks free". */
-function Context({ data: { dhcpPart, dhcpHeard, allReachable, reliedOnReach, routed, lacks = [], daysLeft = 0 } }: { data: RangeAddresses }) {
+function Context({ data: { dhcpPart, dhcpHeard, allReachable, lacks = [], daysLeft = 0 } }: { data: RangeAddresses }) {
   // The first line says that already.
   const others = lacks.filter((l) => l !== "dhcp_unknown" || dhcpPart);
   return (
@@ -96,30 +97,22 @@ function Context({ data: { dhcpPart, dhcpHeard, allReachable, reliedOnReach, rou
       <p>
         {!dhcpPart ? (
           <>
-            Nobody has said which addresses DHCP gives out{dhcpHeard ? `. It was heard giving out some from ${spanText(dhcpHeard)}` : ""}.{routed ? " DHCP isn't overheard here." : ""}
+            Nobody has said which addresses DHCP gives out{dhcpHeard ? `. It was heard giving out some from ${spanText(dhcpHeard)}` : ""}.
           </>
         ) : (
           <>
-            {dhcpPart.spans.length > 0 ? `DHCP gives out ${listed(dhcpPart.spans.map(spanText))}` : "There's no DHCP here"}. <Untrusted text={dhcpPart.by.name} /> said so <Ago date={dhcpPart.at} />.{routed ? " DHCP isn't overheard here, so this relies on their word." : ""}
+            {dhcpPart.spans.length > 0 ? `DHCP gives out ${listed(dhcpPart.spans.map(spanText))}` : "There's no DHCP here"}. <Untrusted text={dhcpPart.by.name} /> said so <Ago date={dhcpPart.at} />.
           </>
         )}
       </p>
       {allReachable && (
         <p>
-          {reliedOnReach ? (
-            <>
-              No router verified that devices here can reach each other. Relying on <Untrusted text={allReachable.by.name} />, who said so <Ago date={allReachable.at} />.
-            </>
-          ) : (
-            <>
-              <Untrusted text={allReachable.by.name} /> said <Ago date={allReachable.at} /> that all devices here can reach each other.
-            </>
-          )}
+          <Untrusted text={allReachable.by.name} /> said <Ago date={allReachable.at} /> that all devices here can reach each other.
         </p>
       )}
       {lacks.length > 0 && (
         <p>
-          {others.length > 0 ? `Nothing here looks free yet. ${others.map((l) => `${lackWords(l, daysLeft)}.`).join(" ")}` : "Until somebody does, nothing here looks free."}
+          {others.length > 0 ? `Nothing here looks free yet. ${others.map((l) => `${lackWords(l, daysLeft)}.`).join(" ")}` : "Until then, nothing here looks free."}
         </p>
       )}
     </div>
@@ -131,7 +124,7 @@ function Caveats({ occupancy: { notWatched, marks, wrong, isNew } }: { occupancy
   const both = marks.filter((m) => m.wrong && m.isNew).length;
   return (
     <>
-      {notWatched && <p className="range__missed"><Untrusted text={nobodyLooks(notWatched)} />. This is how it was.</p>}
+      {notWatched && <p className="range__missed"><Untrusted text={nobodyLooks(notWatched)} />.</p>}
       {marks.length < wrong + isNew - both && <p className="range__missed">There's more that's new or wrong than what's red here.</p>}
     </>
   );
@@ -157,14 +150,15 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
     null,
     "word",
   );
-  const [only, setOnly] = useState<Shown>();
+  const [chosen, choose] = useChoices("only");
+  const only = states.find(({ state }) => state === chosen.only)?.state;
   const [at, setAt] = useState<string>();
   const list = useRef<HTMLUListElement>(null);
   const counts = countOf(stretches, notWatched);
   const shown = stretches.filter((s) => !only || shownAs(s, notWatched) === only);
 
   function show(stretch: Stretch) {
-    if (only && shownAs(stretch, notWatched) !== only) setOnly(undefined);
+    if (only && shownAs(stretch, notWatched) !== only) choose("only", "");
     setAt(stretch.first);
     // The list may have to show it first.
     setTimeout(() => list.current?.querySelector(`[data-first="${stretch.first}"]`)?.scrollIntoView({ block: "center" }));
@@ -175,7 +169,7 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
       <div className="wall__key" role="group" aria-label="What to list">
         {/* What nobody has said anything about needs no key, and neither does somebody who's away if everybody is there. */}
         {states.filter(({ state }) => (state !== "reserved" && state !== "dhcp" && state !== "away") || (counts.get(state) ?? 0) > 0).map(({ state, name }) => (
-          <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? undefined : state)}>
+          <button key={state} type="button" aria-pressed={only === state} onClick={() => choose("only", only === state ? "" : state)}>
             <i className={`address address--${state}`} aria-hidden="true" />
             {name} <span className="num">{(counts.get(state) ?? 0).toLocaleString("en")}</span>
           </button>
@@ -188,7 +182,7 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
       {occupancy && <Caveats occupancy={occupancy} />}
       <Plates stretches={stretches} shownAs={(s) => shownAs(s, notWatched)} marks={marks} only={only} at={at} onChoose={show} />
       <p className="range__limit">
-        <strong>What's switched off can't be seen,</strong> and neither can what never answers. Before you use an address, ask the people who might know.
+        <strong>What's switched off can't be seen,</strong> so ask around before you use an address.
       </p>
       {editor && <div className="range__say">{buttons}</div>}
       {panel}
@@ -236,7 +230,7 @@ function useSay(id: string, stretch: Stretch, done: (message: string) => void): 
       name: "No longer needed",
       run: async () => {
         await letGo(first);
-        done(`Whoever had ${first} doesn't need it any more. From today on, it says since when nobody has answered.`);
+        done(`${first} is no longer needed.`);
       },
     });
   }

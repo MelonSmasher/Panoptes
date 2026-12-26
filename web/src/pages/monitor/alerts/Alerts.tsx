@@ -41,7 +41,7 @@ export function Alerts() {
                 ))}
               </Entries>
               <p>
-                Any saved search can be a reason for an alert too: <Link to="/monitor/rules/add">add a rule for one</Link>
+                <Link to="/monitor/rules/add">Add a rule for a saved search</Link>
               </p>
             </>
           )
@@ -231,7 +231,6 @@ function Details({ channel, subscription, sites, perDevice, hasPorts, hasRoaming
           name="roaming"
           checked={subscription.roaming ?? false}
           onChange={(event) => onChange({ ...subscription, roaming: event.target.checked })}
-          hint="Phones do that all day."
         />
       )}
       {perDevice && (
@@ -240,7 +239,7 @@ function Details({ channel, subscription, sites, perDevice, hasPorts, hasRoaming
           name="randomized"
           value={randomized}
           onChange={(event) => onChange({ ...subscription, randomized: event.target.value as Randomized })}
-          hint={explain && "Phones use a different address in each network, so they often look new."}
+          hint={explain && "Phones use another address in each network."}
         >
           <option value="digest">Sum them up in a digest</option>
           <option value="alert">Alert about each one</option>

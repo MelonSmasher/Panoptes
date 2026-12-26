@@ -32,7 +32,7 @@ test("there are tabs only for what there is data for", async () => {
 test("a device known only by address says why", async () => {
   renderSearch("/device/dev_10");
   await screen.findByRole("heading", { level: 1, name: "198.51.100.200" });
-  expect(screen.getByText(/only its IP address is known/)).toBeTruthy();
+  expect(screen.getByText(/^None seen, because it's behind a router/)).toBeTruthy();
 });
 
 test("renaming it changes the heading", async () => {
@@ -246,9 +246,9 @@ test("outdated encryption is said in words, with a way to all that have it", asy
   expect(within(shares).getByRole("link", { name: "SMB 1" }).getAttribute("href")).toBe("/?q=smb.version%3A1");
   // Only the newest version was tried here, so nothing is said to be fine.
   const database = screen.getByRole("region", { name: "Port 5432, postgresql" });
-  expect(database.textContent).toContain("It agreed on TLS 1.3. Whether it takes older versions too wasn't tried.");
+  expect(database.textContent).toContain("It agreed on TLS 1.3. Older versions weren't tried.");
   const web = screen.getByRole("region", { name: "Port 443, http" });
-  expect(web.textContent).not.toMatch(/outdated|wasn't tried/);
+  expect(web.textContent).not.toMatch(/outdated|weren't tried/);
 });
 
 test.each([
@@ -266,7 +266,7 @@ test.each([
   });
   const [service] = await screen.findAllByRole("region", { name: /^Port/ });
   expect(service!.textContent).toContain(says);
-  expect(service!.textContent).not.toContain("wasn't tried");
+  expect(service!.textContent).not.toContain("weren't tried");
 });
 
 test("a database that asks for no login is pointed out", async () => {
@@ -425,7 +425,7 @@ test("the timeline says when somebody took a router's address, and when it can b
   expect(said).toEqual([
     "Uses the address of a router: 192.0.2.254. It belongs to a virtual gateway, VRRP group 10. If that's no mistake, somebody may be reading everybody's traffic",
     "Another device started using 192.0.2.254: printer. It belongs to a switch or router. If that's no mistake, somebody may be reading everybody's traffic",
-    "Another device started using 192.0.2.254: tv. They share 192.0.2.8 too. That's mostly one machine with two network cards, but somebody who answers for both looks the same",
+    "Another device started using 192.0.2.254: tv. They share 192.0.2.8 too. That's mostly one machine with two network cards, or somebody answering for both",
   ]);
 });
 
@@ -465,29 +465,29 @@ test("what Panoptes can't know for sure is said below the name", async () => {
   expect((await screen.findByRole("link", { name: "add its network" })).getAttribute("href")).toBe("/settings/ranges");
   expect(document.querySelector(".device__now")!.textContent).toMatch(/^Here now, seen /); // and not at one of our sites
   expect(known()).toEqual([
-    "It's probably not yours. Only gw-lab and gw-office know it, at an address on the internet that's in none of your networks. If it's yours, add its network.",
+    "It's probably not yours. Its address is on the internet, in none of your networks. If it's yours, add its network.",
   ]);
   cleanup();
 
   const dispute = { ip: "192.0.2.9", space: { id: "a", name: "main" }, hasIt: true, other: { id: "p", name: "printer" }, gateway: false, eye: north, otherEye: west, since: new Date() };
   showing({ disputes: [dispute, dispute] });
   expect((await screen.findByRole("link", { name: "printer" })).getAttribute("href")).toBe("/device/p");
-  expect(known()).toEqual(["Two eyes contradict each other. eye-north sees it at 192.0.2.9, and eye-west sees printer there. The address stays with this device until they agree. It's the same with 1 more address."]);
+  expect(known()).toEqual(["Two eyes contradict each other. eye-north sees it at 192.0.2.9, and eye-west sees printer there. It's the same with 1 more address."]);
   cleanup();
 
   showing({ disputes: [{ ...dispute, hasIt: false, other: undefined }] });
   await screen.findByText(/contradict each other/);
-  expect(known()[0]).toContain("eye-west says that nothing is there. The address stays with the other device until they agree.");
+  expect(known()[0]).toContain("eye-west says that nothing is there.");
   cleanup();
 
   showing({ disputes: [{ ...dispute, otherEye: north }] });
   await screen.findByText(/^Two switches or routers/);
-  expect(known()).toEqual(["Two switches or routers contradict each other. eye-north reads both. One has it at 192.0.2.9, and the other one sees printer there. The address stays with this device until they agree."]);
+  expect(known()).toEqual(["Two switches or routers contradict each other. eye-north reads both. One has it at 192.0.2.9, and the other one sees printer there."]);
   cleanup();
 
   showing({ disputes: [{ ...dispute, hasIt: false, other: undefined, gateway: true }] });
   await screen.findByText(/virtual gateway/);
-  expect(known()[0]).toContain("eye-west sees a virtual gateway there, which several routers share. The address stays with the gateway until they agree.");
+  expect(known()[0]).toContain("eye-west sees a virtual gateway there, which several routers share.");
   cleanup();
 
   const other = { mac: "00:00:5e:00:53:01", eye: north, addresses: 0, last: new Date() };
@@ -502,8 +502,7 @@ test("what Panoptes can't know for sure is said below the name", async () => {
   cleanup();
 
   showing({ searchGap: "details" });
-  await screen.findByText(/only has the outline of this device/);
-  expect(known()[0]).toContain("about its services or names");
+  await screen.findByText("Searches and alerts don't know this device's services and names.");
   cleanup();
 
   // Usually there's nothing to say.
@@ -582,5 +581,5 @@ test("only the service behind a proxy gets the explanation", async () => {
   const device = await createSampleApi().device("dev_02");
   const services = device.services.map((s, i) => ({ ...s, passedOn: i === 0 }));
   renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
-  expect((await screen.findByText("Passed on by this proxy.")).parentElement?.textContent).toContain("This may run on another machine, or on this one.");
+  expect((await screen.findByText("Passed on by this proxy,")).parentElement?.textContent).toContain("so it may run on another machine.");
 });

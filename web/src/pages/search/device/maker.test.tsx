@@ -14,7 +14,7 @@ const madeBy = async () => (await screen.findByText("Made by", { selector: "dt" 
 test("a maker that isn't certain is only probable, says why, and has a filter of its own", async () => {
   show([mac("01", { probably: theirs }), mac("02", { probably: theirs })]);
   const fact = await madeBy();
-  expect(fact.textContent).toBe('Probably Example NetworksWhyIts MAC address is one of theirs with one bit changed, as with many routers and access points.It has a web page called "Example OS".');
+  expect(fact.textContent).toBe('Probably Example NetworksWhyIts MAC address is one of theirs with one bit changed.It has a web page called "Example OS".');
   expect(within(fact).getByRole("link", { name: "Example Networks" }).getAttribute("href")).toContain("vendor.probably%3A%22Example+Networks%22");
   expect(screen.queryByText(/randomized by the device/)).toBeNull();
 });

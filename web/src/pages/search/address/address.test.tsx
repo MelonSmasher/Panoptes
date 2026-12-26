@@ -59,7 +59,7 @@ test("a line from a log is enough, and the link can be passed on", async () => {
   const { who, why, all } = await answer();
   expect(holders).toHaveBeenLastCalledWith("192.0.2.7", { at: at(12) }, expect.anything());
   expect(who).toEqual(["tablet"]);
-  expect(why).toEqual(["It was seen with the address 2 minutes before, and again 3 minutes after. Its MAC address there was 00:00:5e:00:53:07."]);
+  expect(why).toEqual(["It was seen with the address 2 minutes before, and again 3 minutes after."]);
   expect(all).toContain("On November 12, 2026"); // whoever misread the time zone sees it
   expect(all).toContain("UTC");
   expect(app.location()).toContain("192.0.2.7");
@@ -78,7 +78,7 @@ test("a time without a zone can be in UTC", async () => {
   expect(holders).toHaveBeenLastCalledWith("192.0.2.7", { at: new Date(Date.UTC(2026, 10, 12, 12)) }, expect.anything());
 });
 
-test.each([["yesterday", /can't read that as a time/], ["2999-01-01 00:00", /still to come/]])("%s isn't a time to ask about, and it says so", async (text, says) => {
+test.each([["yesterday", /^That isn't a time\. Write it like/], ["2999-01-01 00:00", /still to come/]])("%s isn't a time to ask about, and it says so", async (text, says) => {
   const user = userEvent.setup();
   const holders = saying({});
   renderSearch("/address/192.0.2.7", { holders });
@@ -95,8 +95,8 @@ test("what speaks against it is said: who else used it, and when nobody was look
   expect(who).toEqual(["tablet or printer"]);
   expect(why).toEqual([
     expect.stringMatching(/^tablet: It was seen with the address 3 hours before, and again 2 hours after\./),
-    expect.stringMatching(/^printer used the address too, from November 12 at 11:00.AM to 1:00.PM\. Nobody can say which of them it was\.$/),
-    expect.stringMatching(/^No eye was looking at this address from November 12 at 9:00.AM to 2:00.PM: eye-lab was offline, or lost what it saw\. Nobody would have noticed another device there\.$/),
+    expect.stringMatching(/^printer used the address too, from November 12 at 11:00.AM to 1:00.PM\.$/),
+    expect.stringMatching(/^No eye was looking at this address from November 12 at 9:00.AM to 2:00.PM: eye-lab was offline, or lost what it saw\.$/),
   ]);
 });
 
@@ -106,8 +106,8 @@ test("after it was last seen, the next one could have been there already", async
   expect(who).toEqual(["Probably tablet"]);
   expect(why).toEqual([
     expect.stringMatching(/^It was last seen with the address on November 15 at 12:00.PM, 2 days before\./),
-    "nas was first seen with it 3 days after, so it could have been that one already.",
-    "Whether an eye was looking then isn't known any more. That's kept for three months.",
+    "nas was first seen with it 3 days after.",
+    "Whether an eye was looking then is only kept for three months.",
   ]);
 });
 
@@ -115,7 +115,7 @@ test("if nobody was seen with it, nobody knows, and it says who had it before an
   renderSearch(link(at(9, 18)), { holders: saying({ others: [tablet, phone] }) });
   const { who, why } = await answer();
   expect(who).toEqual(["Nobody knows"]);
-  expect(why).toEqual(["Nobody was seen with the address at that time.", "tablet was first seen with it 18 hours after.", expect.stringMatching(/was last seen with it 6 hours before\.$/)]);
+  expect(why).toEqual(["Nobody was seen with it then.", "tablet was first seen with it 18 hours after.", expect.stringMatching(/was last seen with it 6 hours before\.$/)]);
 });
 
 test("the same address in two networks is two answers", async () => {
@@ -128,7 +128,7 @@ test("the same address in two networks is two answers", async () => {
 
 test("an address that nobody ever had, and a link with a time that isn't one", async () => {
   renderSearch("/address/192.0.2.9?at=yesterday", { holders: () => Promise.resolve({ holders: [] }) });
-  await screen.findByText(/has never seen anybody with this address/);
+  await screen.findByText("Nobody was ever seen with this address.");
   expect(document.querySelector(".held__answer")).toBeNull();
 });
 
@@ -202,7 +202,7 @@ test("when it was seen, in words", () => {
   expect(seen({ ...h, seenBefore: at(15) }, at(16))).toBe("It was seen with the address 24 hours before, and never again after that.");
   expect(seen({ ...h, to: undefined, seenBefore: at(15) }, at(15, 12, 20))).toBe("It was seen with the address 20 minutes before, and not since.");
   expect(seen({ ...h, seenAfter: at(12, 12, 20) }, at(12))).toBe("It was seen with the address 20 minutes after.");
-  expect(seen(h, at(12))).toMatch(/^It was seen with the address from November 10 .* on, and last on November 15 .*isn't kept/);
+  expect(seen(h, at(12))).toMatch(/^It was seen with the address from November 10 .* on, and last on November 15 [^.]*\.$/);
   expect(span(at(3), at(3))).toMatch(/^on November 3 at 12:00.PM$/);
   expect(span(at(3), at(4))).toMatch(/^from November 3 at 12:00.PM to November 4 at 12:00.PM$/);
   expect(missed({ space: lan, to: at(3), eyes: [] })).toMatch(/^No eye was meant to look at this address before November 3/);

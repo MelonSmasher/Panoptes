@@ -287,8 +287,8 @@ describe("addresses that wait for a router", () => {
     const rows = within(await screen.findByRole("table", { name: "Addresses that are waiting" })).getAllByRole("row").slice(1);
     expect(rows[0]!.textContent).toMatch(/^192\.0\.2\.77<b>gw<\/b>3 hours agoJanuary 5, 2030/);
     expect(rows[1]!.textContent).toContain("Nothing any more");
-    expect(screen.getByText(/only the router knows who/).textContent).toContain("<b>gw</b> was last read 4 hours ago. Once it answers again, they become devices.");
-    expect(screen.getByText("And 1,000 more, which haven't waited as long.")).toBeTruthy();
+    expect(screen.getByText(/Only the router knows who/).textContent).toContain("<b>gw</b> was last read 4 hours ago.");
+    expect(screen.getByText("And 1,000 more.")).toBeTruthy();
     expect(document.querySelector("main b")).toBeNull();
   });
 
@@ -300,15 +300,14 @@ describe("addresses that wait for a router", () => {
     await user.click(await screen.findByText("2 addresses are waiting for this router"));
     const table = await screen.findByRole("table", { name: "Addresses that are waiting" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Address", "Since", "A device anyway on"]);
-    expect(screen.getByText(/only the router knows who/).textContent).toContain("<b>gw</b> has never been read.");
+    expect(screen.getByText(/Only the router knows who/).textContent).toContain("<b>gw</b> has never been read.");
   });
 
   test("that no router knows are only waiting for time to pass", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network", { waiting: async () => ({ total: 1, ranges: [], routers: [], addresses: [address("192.0.2.77", [])] }) });
     await user.click(await screen.findByText("1 address is waiting for this router"));
-    expect((await screen.findByText(/no router that has been read since knows who/)).textContent).toContain("It becomes a device without a MAC address after a day.");
-    expect(screen.queryByText(/Once it answers/)).toBeNull();
+    await screen.findByText("No router that has been read since knows who's at this address.");
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(expect.arrayContaining(["Address", "Since", "A device anyway on"]));
     expect(screen.queryByRole("columnheader", { name: "Waiting for" })).toBeNull();
   });
@@ -364,7 +363,7 @@ describe("an access point", () => {
       ], latelyCount: 3,
     });
     const now = (await screen.findByRole("heading", { name: "2 devices connected through it" })).closest("section")!;
-    expect(now.textContent).toMatch(/On port 0\/2 of sw-1, read 3 minutes ago\. A device stays in the switch's table for some minutes after it has left\. The switch can't tell Wi-Fi from a cable\./);
+    expect(now.textContent).toMatch(/On port 0\/2 of sw-1, read 3 minutes ago\./);
     const [, phone, unknown] = within(now).getAllByRole("row");
     expect(phone!.textContent).toMatch(/^phone50 guests02:00:5e:00:53:01/);
     expect(unknown!.textContent).toMatch(/^Not in the inventory yetNot known02:00:5e:00:53:02/);
@@ -382,15 +381,14 @@ describe("an access point", () => {
   test("has them in its own table, or others behind it", async () => {
     await show("/network", { places: [{ at, read: minutes(1), own: true, others: [] }], now: [one("phone", { onRadio: true })], nowCount: 1 });
     const now = (await screen.findByRole("heading", { name: "1 device connected through it" })).closest("section")!;
-    expect(now.textContent).toContain("The access point has them in its own table, read 1 minute ago. A device stays in that table");
+    expect(now.textContent).toContain("The access point has them in its own table, read 1 minute ago.");
     expect(now.textContent).toContain(", on Wi-Fi");
-    expect(now.textContent).not.toContain("can't tell");
     cleanup();
     await show("/network", { places: [{ at, read: minutes(1), own: false, others: [{ id: "b", name: "ap-barn" }] }], now: [one("phone")], nowCount: 1 });
     expect((await screen.findByText(/^On port/)).textContent).toContain("ap-barn is on that port too, so some of these can be connected to that one.");
     cleanup();
     await show("/network", { now: [one("phone", { wifiNames: ["Guests", "Lab"] }), one("desk", { vlan: 10, wifiNames: ["Staff"] }), one("printer", { vlan: 7 })], nowCount: 3 });
-    expect((await screen.findByText(/^On port/)).textContent).toMatch(/By the names that somebody entered, the Wi-Fi is Staff in VLAN 10, Guests and Lab in VLAN 50\.$/);
+    expect((await screen.findByText(/^On port/)).textContent).toMatch(/The Wi-Fi is Staff in VLAN 10, Guests and Lab in VLAN 50\.$/);
   });
 
   test("says that nobody knows, if no switch hears it or it's behind another one", async () => {

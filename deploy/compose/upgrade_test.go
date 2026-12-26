@@ -314,6 +314,61 @@ func TestBackWithoutBuildx(t *testing.T) {
 	}
 }
 
+// The images of a version come some minutes after its source. Until then, it's the newest version that has them, and not one that has
+// to be built here, unless somebody asks for it or never gets images from the registry.
+func TestUpgradeWaitsForTheImages(t *testing.T) {
+	t.Parallel()
+	const old, middle, newest = 0, 1, 2
+	for name, tt := range map[string]struct {
+		there  []int // the versions that have images
+		args   func(newest string) []string
+		want   int
+		says   string
+		builds bool
+		stops  bool
+	}{
+		"the one before has them":  {there: []int{old, middle}, want: middle, says: "so this takes the one before"},
+		"the newest has them":      {there: []int{old, middle, newest}, want: newest, says: "upgraded to"},
+		"only what's running does": {there: []int{old}, want: old, says: "Try again in half an hour", stops: true},
+		"none ever does":           {want: newest, builds: true, says: "building the images"},
+		"somebody wants to build":  {there: []int{old, middle}, args: func(string) []string { return []string{"--build"} }, want: newest, builds: true, says: "building the images"},
+		"somebody asks for it":     {there: []int{old, middle}, args: func(newest string) []string { return []string{newest} }, want: newest, builds: true, says: "building the images"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCheckout(t)
+			origin := git(t, c.top, "remote", "get-url", "origin")
+			git(t, origin, "tag", "--delete", "v1.4.0")
+			git(t, origin, "commit", "--quiet", "--allow-empty", "--message", "newest")
+			versions := []string{c.old, c.new, git(t, origin, "rev-parse", "HEAD")}
+			var there strings.Builder
+			for _, i := range tt.there {
+				there.WriteString(versions[i][:12] + "\n")
+			}
+			c.write(t, "there", there.String())
+			if !tt.builds {
+				c.write(t, "registry", versions[tt.want])
+			}
+			var args []string
+			if tt.args != nil {
+				args = tt.args(versions[newest])
+			}
+			said, err := c.upgrade(t, args...)
+			if (err != nil) != tt.stops || !strings.Contains(said, tt.says) {
+				t.Fatalf("%v\n%s", err, said)
+			}
+			c.at(t, versions[tt.want])
+			log := read(t, c.fake, "log")
+			if got := strings.Contains(log, "\nbuildx bake "); got != tt.builds {
+				t.Errorf("it builds: %v, want %v\n%s", got, tt.builds, log)
+			}
+			if tt.stops && (strings.Contains(log, " up ") || strings.Contains(log, " pg_dump ")) {
+				t.Errorf("it has begun all the same:\n%s", log)
+			}
+		})
+	}
+}
+
 // Any other version than a release goes by its commit, and without the plugin that builds, there's still a way.
 func TestUpgradeToACommit(t *testing.T) {
 	t.Parallel()

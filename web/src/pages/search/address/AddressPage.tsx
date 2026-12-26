@@ -54,7 +54,7 @@ export default function AddressPage() {
         <>
           <When ip={ip} at={at} />
           {holders.length === 0 ? (
-            <p className="held__nobody">Panoptes has never seen anybody with this address.</p>
+            <p className="held__nobody">Nobody was ever seen with this address.</p>
           ) : (
             <Everybody holders={holders} rivals={rivals} at={at} />
           )}
@@ -124,7 +124,7 @@ function When({ ip, at }: { ip: string; at?: Date }) {
   function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const when = timeIn(String(new FormData(event.currentTarget).get("at")), utc);
-    if (!when) return setMistake("Panoptes can't read that as a time. Write it like 2026-12-23 14:05:12, or paste the line from the log.");
+    if (!when) return setMistake("That isn't a time. Write it like 2026-12-23 14:05:12.");
     if (when.getTime() > Date.now()) return setMistake(`That's ${momentWords(when)}, which is still to come. Is the log in another time zone?`);
     setMistake(undefined);
     setParams({ at: when.toISOString() });
@@ -172,7 +172,7 @@ function Answers({ at, said: { holders, others = [], unwatched = [], forgotten =
       {spaces.length === 0 && (
         <>
           <p className="held__answer">Nobody knows</p>
-          <p>Panoptes has never seen anybody with this address, neither before that time nor after it.</p>
+          <p>Nobody was seen with it then.</p>
         </>
       )}
       {spaces.map((space) => (
@@ -191,7 +191,7 @@ export function seen({ from, lastSeen, to, seenBefore, seenAfter }: Holder, at: 
   if (seenBefore && seenAfter) return `It was seen with the address ${apart(at, seenBefore)} before, and again ${apart(seenAfter, at)} after.`;
   if (seenBefore) return `It was seen with the address ${apart(at, seenBefore)} before${to ? ", and never again after that" : ", and not since"}.`;
   if (seenAfter) return `It was seen with the address ${apart(seenAfter, at)} after.`;
-  if (lastSeen >= at) return `It was seen with the address from ${momentWords(from)} on, and last on ${momentWords(lastSeen)}. When exactly in between isn't kept for longer than two weeks.`;
+  if (lastSeen >= at) return `It was seen with the address from ${momentWords(from)} on, and last on ${momentWords(lastSeen)}.`;
   return `It was last seen with the address on ${momentWords(lastSeen)}, ${apart(at, lastSeen)} before.`;
 }
 
@@ -225,23 +225,22 @@ function Answer({ at, space, holders, others, unwatched, forgotten }: About) {
       </p>
       <Around at={at} holders={holders} others={others} unwatched={unwatched} />
       <ul className="held__why">
-        {holders.length === 0 && <li>Nobody was seen with the address at that time.</li>}
+        {holders.length === 0 && <li>Nobody was seen with it then.</li>}
         {holders.map((h) => (
           <li key={h.from.getTime()}>
             {holders.length + rivals.length > 1 && <><DeviceLink device={h.device} />: </>}
             {seen(h, at)}
-            {h.mac && <> Its MAC address there was <span className="mono">{visible(h.mac)}</span>.</>}
           </li>
         ))}
         {rivals.map((o) => (
           <li key={o.device.id}>
-            <DeviceLink device={o.device} /> used the address too, {span(o.from, o.to)}. Nobody can say which of them it was.
+            <DeviceLink device={o.device} /> used the address too, {span(o.from, o.to)}.
           </li>
         ))}
-        {unwatched && <li>{missed(unwatched)} Nobody would have noticed another device there.</li>}
+        {unwatched && <li>{missed(unwatched)}</li>}
         {later && (
           <li>
-            <DeviceLink device={later.device} /> was first seen with it {apart(later.from, at)} after{holders.length > 0 && ", so it could have been that one already"}.
+            <DeviceLink device={later.device} /> was first seen with it {apart(later.from, at)} after.
           </li>
         )}
         {earlier && (
@@ -249,7 +248,7 @@ function Answer({ at, space, holders, others, unwatched, forgotten }: About) {
             <DeviceLink device={earlier.device} /> was last seen with it {apart(at, earlier.lastSeen)} before.
           </li>
         )}
-        {forgotten && <li>Whether an eye was looking then isn't known any more. That's kept for three months.</li>}
+        {forgotten && <li>Whether an eye was looking then is only kept for three months.</li>}
       </ul>
     </div>
   );

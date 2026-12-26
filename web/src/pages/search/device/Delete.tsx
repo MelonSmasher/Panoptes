@@ -40,7 +40,7 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
       <>
         <h2>It's in the settings</h2>
         <p>
-          Eyes read this network device or one of its parts. <Link to="/settings/switches">Remove it in the settings</Link> first. Then it can be deleted here.
+          Eyes still read it. <Link to="/settings/switches">Remove it in the settings</Link> first.
         </p>
       </>
     );
@@ -83,8 +83,8 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
                 Its history since {dayWords(data.firstSeen)}
                 {counts(data).length > 0 && `, with ${list(counts(data))}`}
               </li>
-              <li>Its name, tags, notes, scan settings and picture decisions. Picture files go later.</li>
-              <li>Who signed in with it on the network, with the names of their accounts, if servers report that</li>
+              <li>Its name, tags, notes, settings and pictures</li>
+              <li>Who signed in with it on the network</li>
               {data.parts.map((id, i) => (
                 <li key={id}>Also <DeviceName text={data.partNames[i] || id} name /></li>
               ))}
@@ -93,14 +93,14 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
           <section aria-labelledby="stays">
             <h3 id="stays">What stays</h3>
             <ul>
-              <li>Your backups and a record of deletion. {data.returns ? "A restore can bring it back to protect another device’s history." : "A restore needs this installation’s deletion record to remove it again."}</li>
-              <li>Sent messages, and messages naming several devices for up to 90 days</li>
-              <li>The log of changes, for 2 years. Other timelines can identify it until cleanup.</li>
-              {data.mentions > 0 && <li>{counted(data.mentions, "conflict")} in the timelines of others, with the time and the address, and no longer with who it was</li>}
+              <li>{data.returns ? "Your backups, which can bring it back" : "Your backups, and a record of the deletion"}</li>
+              <li>Messages that were sent</li>
+              <li>The log of changes, for 2 years</li>
+              {data.mentions > 0 && <li>{counted(data.mentions, "conflict")} in the timelines of others, without its name</li>}
             </ul>
           </section>
         </div>
-        <p>If it returns, it starts fresh. Current defaults may allow camera pictures you refused.</p>
+        <p>If it returns, it counts as new, and pictures that you refused may be allowed again.</p>
         <p><strong>Nobody can undo this.</strong></p>
       </Form>
     </>
@@ -127,8 +127,8 @@ function Changes({ before, after }: { before: Deletion; after: Deletion }) {
   return (
     <div role="status">
       <strong>Check the updated list before deleting.</strong>
-      {more.length > 0 && <p>Now included — <Untrusted text={list(more)} /></p>}
-      {fewer.length > 0 && <p>No longer included — <Untrusted text={list(fewer)} /></p>}
+      {more.length > 0 && <p>Now included: <Untrusted text={list(more)} /></p>}
+      {fewer.length > 0 && <p>No longer included: <Untrusted text={list(fewer)} /></p>}
       {!more.length && !fewer.length && <p>The same addresses are listed, but their ownership or history changed.</p>}
     </div>
   );

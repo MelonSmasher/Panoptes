@@ -17,8 +17,8 @@ export function Explanation({ query, parsed, error }: Props) {
   if (!query.trim()) {
     return (
       <p>
-        Type words to look for in what devices are called and in what their services say, or a filter such as <Example query="vendor:apple" /> or{" "}
-        <Example query="port:631" />. An empty search lists every device seen lately. <Link to="/filters">See every filter</Link>
+        Type a name, an address, or a filter such as <Example query="vendor:apple" /> or{" "}
+        <Example query="port:631" />. <Link to="/filters">See every filter</Link>
       </p>
     );
   }

@@ -40,7 +40,7 @@ test("only a refused host name is not a sign-in", async () => {
   const block = await screen.findByRole("region", { name: "Whose it is" });
   expect(block.textContent).toContain("Calls itself PC-043, but the server refused that 2 minutes ago.");
   expect(block.textContent).not.toContain("Last signed in");
-  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing, because there's a gap in a server's log\./);
+  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing\./);
 });
 
 test("stopping reports keeps the records and shows when a limit was reached", async () => {

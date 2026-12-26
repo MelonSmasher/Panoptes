@@ -9,7 +9,7 @@ export function WhatToUpdate({ updates }: { updates: Update[] }) {
   return (
     <Part
       title="What to update"
-      intro="To the lowest version that has nothing likely, as far as anybody knows today."
+      intro="The lowest versions without a likely vulnerability."
     >
       <Entries>
         {updates.map((u) => (
@@ -31,13 +31,12 @@ export function WhatToUpdate({ updates }: { updates: Update[] }) {
             </p>
             {u.oldestCounted && (
               <p>
-                The maker only looks at versions from <Untrusted text={u.oldestCounted} /> on, so this one can have more than what's listed here.
+                The maker only looks at versions from <Untrusted text={u.oldestCounted} /> on.
               </p>
             )}
           </Entry>
         ))}
       </Entries>
-      <p className="entry__aside vulnerabilities__how">What's part of a device comes with its maker's next firmware.</p>
     </Part>
   );
 }

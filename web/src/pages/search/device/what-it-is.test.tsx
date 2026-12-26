@@ -108,7 +108,7 @@ test("what somebody says is no virtual machine is a computer", async () => {
 
 test("one that says two things about its system has both", async () => {
   show({ system: runs("", { several: ["macOS", "Windows"] }) }, { kind: kind("general purpose"), macs: [] });
-  expect(await said()).toEqual(["Type: computer", "System: macOS and Windows. It shows signs of both: it has two, or it was changed in the last week"]);
+  expect(await said()).toEqual(["Type: computer", "System: macOS and Windows. It shows signs of both"]);
 });
 
 test("a stack of different models has all of them", async () => {

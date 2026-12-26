@@ -29,7 +29,7 @@ describe("adding one", () => {
     await user.type(screen.getByLabelText("URL"), "https://chat.example.com/hook");
     await user.click(screen.getByRole("button", { name: "Make one up" }));
     await user.click(screen.getByRole("button", { name: "Add the channel" }));
-    await screen.findByText(/^Added Chat bridge\. Send a test/);
+    await screen.findByText(/^Added Chat bridge\. Now choose its alerts/);
     const [settings, secret] = createChannel.mock.calls[0]!;
     expect(settings).toEqual({ name: "Chat bridge", enabled: true, target: { kind: "webhook", url: "https://chat.example.com/hook", plainHttp: false } });
     expect(secret.length).toBeGreaterThanOrEqual(16);
@@ -147,7 +147,7 @@ test("a test message says what came of it", async () => {
   const user = userEvent.setup();
   renderMonitor("/monitor/channels");
   await user.click(await screen.findByRole("button", { name: "Send a test Front desk" }));
-  await screen.findByText("The test went through. See if it has arrived.");
+  await screen.findByText("The test went through.");
   await user.click(screen.getByRole("button", { name: "Send a test On call" }));
   expect((await screen.findByRole("alert")).textContent).toBe("The test failed: the answer was 502 Bad Gateway.");
 });

@@ -289,7 +289,7 @@ test("it says what has changed and what hasn't", () => {
   expect(doneWords({ addTag: "a" }, 1, 0)).toEqual(["1 device has the tag a now."]);
   expect(doneWords({ removeTag: "a" }, 1200, 2)).toEqual(["1,200 devices don't have the tag a any more.", "2 didn't have it."]);
   expect(doneWords({ known: false }, 2, 1)).toEqual(["2 devices don't belong here now.", "1 didn't before either."]);
-  expect(doneWords({ known: true }, 0, 4)).toEqual(["Nothing is different: all of them were like that already."]);
+  expect(doneWords({ known: true }, 0, 4)).toEqual(["All of them were like that already."]);
   expect(doneWords({ known: true }, 0, 0, 2)).toEqual(["Nothing was changed."]);
   expect(doneWords({ known: true }, 0, 1, 2)).toEqual(["Nothing was changed.", "1 was like that already."]);
   const one = (name: string, why: LeftAlone["devices"][number]["why"]) => ({ device: { id: "x", name }, why });
@@ -297,7 +297,7 @@ test("it says what has changed and what hasn't", () => {
     "2 aren't there any more.", "1 was merged or split since, so it stays as it is: tank.", "27 more were left out.",
   ]);
   expect(leftWords({ total: 5, devices: ["a", "b", "c", "d", "e"].map((name) => one(name, "again")) })).toEqual([
-    "5 stay as they are, because somebody has said the same of them again since: a, b, c and 2 more.",
+    "5 stay as they are, because somebody has said the same since: a, b, c and 2 more.",
   ]);
 });
 

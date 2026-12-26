@@ -29,7 +29,7 @@ export function KindOfDevice({ kind, chosen, line, virtual }: { kind: Kind; chos
         {machine && <VirtualMachine of={virtual} starts />}
         {!machine && !chosen && type && unsure(confidence) && <span className="facts__plain">Probably </span>}
         {line && type && !line.probably && <><Untrusted text={line.words} /> </>}
-        {!machine && (type ? <Pivot filter="device.type" value={type} /> : "Not known. What it shows of itself doesn't settle it")}
+        {!machine && (type ? <Pivot filter="device.type" value={type} /> : "Not known")}
         {line?.probably && type && <span className="facts__aside">, <Untrusted text={maybe(line)} /></span>}
         {chosen && (
           <span className="facts__aside">
@@ -40,7 +40,7 @@ export function KindOfDevice({ kind, chosen, line, virtual }: { kind: Kind; chos
                 <Untrusted text={kindName(workedOut)} />
               </>
             ) : (
-              "set by hand. Panoptes doesn't know"
+              "set by hand"
             )}
           </span>
         )}

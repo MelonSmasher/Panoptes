@@ -56,9 +56,9 @@ test("whoever may not change anything only reads it, and hostile text is only te
 test("during the week in which the search doesn't find it, it says so", async () => {
   const hour = 3_600_000;
   for (const [missed, says] of [
-    [hour / 2, "because port:5025 found it. It hasn't for 1 hour, and after 7 days the tag goes"],
-    [30 * hour, "It hasn't for 30 hours,"],
-    [80 * hour, "It hasn't for 3 days,"],
+    [hour / 2, "because port:5025 found it until 1 hour ago"],
+    [30 * hour, "found it until 30 hours ago"],
+    [80 * hour, "found it until 3 days ago"],
     [7 * 24 * hour, "until it's clear whether port:5025 finds it"],
   ] as const) {
     renderSearch(page, having({ missed }));

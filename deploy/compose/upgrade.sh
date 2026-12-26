@@ -16,7 +16,7 @@ usage: upgrade.sh [<version>] [--build] [--to <directory>] [--no-backup] [--from
        upgrade.sh --back [--restore] [--build] [--index-deleted] [--dir <directory>]
 
   <version>    A tag, a branch or a commit. Default: the newest of the branch that's checked out,
-               or of the main one if there's none.
+               or of the main one if there's none. If its images aren't there yet, the one before.
   --build      Build the images here. Without this, they're downloaded if the registry has them for this
                very version, and only built if it doesn't.
   --back       Return to the version before the last upgrade. The data stays as it is.
@@ -120,6 +120,26 @@ download() {
 			drop "${there[i]}"
 		done
 		return 0
+	done
+	return 1
+}
+
+# there VERSION: whether the registry has that version's images, going by the one of the central services.
+there() {
+	local name
+	name=$(names | grep -m 1 '/panoptes:') && docker manifest inspect "${name%:*}:sha-${1:0:12}" >/dev/null 2>&1
+}
+
+# with_images: the newest version up to $version that the registry has the images of. Those come some minutes after the source. Where
+# it doesn't have the images of what's running either, they're built here, and it's $version itself.
+with_images() {
+	local one
+	if [[ -z $from || $version == "$from" ]] || there "$version" || ! there "$from"; then
+		echo "$version"
+		return
+	fi
+	for one in $(git -C "$top" rev-list --first-parent --max-count=10 "$from..$version^"); do
+		! there "$one" || { echo "$one" && return; }
 	done
 	return 1
 }
@@ -231,7 +251,7 @@ forget_the_search() {
 # Bash reads a script as it runs it, and the source changes on the way. So everything is in
 # functions, which it has read by then.
 upgrade() {
-	local revision name made wanted before returning=--back keep=false
+	local revision name made wanted newest before returning=--back keep=false
 	[[ -f $env_file && -n $(compose ps --status running --quiet panoptes) ]] || die "there's no installation running from $dir"
 	if [[ -z $continue ]]; then
 		[[ -z $(git -C "$top" status --porcelain --untracked-files=no) ]] || die "there are changed files in $top. Put them away first: git stash"
@@ -246,6 +266,11 @@ upgrade() {
 			[[ -n $from ]] || say "There's no telling which version is running now, so --back can't return to it afterwards. If you know which it is, stop this, and add --from <version>."
 		else
 			from=$(git -C "$top" rev-parse --verify --quiet "$from^{commit}") || die "--from isn't a version"
+		fi
+		if [[ -z $asked ]] && ! $building; then
+			newest=$version
+			version=$(with_images) || die "the images of the newest version aren't there yet. Try again in half an hour, or build them here with --build."
+			[[ $version == "$newest" ]] || say "The images of the newest version aren't there yet, so this takes the one before."
 		fi
 		[[ -z $from ]] || (($(format_of "$version") >= $(format_of "$from"))) ||
 			die "that version is older, and can't use the data that's here. Only a backup from its time can return to it."
@@ -393,7 +418,7 @@ What has been found since then is lost:
 	exit 0
 }
 
-version="" from="" to="" backup=true back=false restore=false building=false index_deleted=false continue=""
+version="" asked="" from="" to="" backup=true back=false restore=false building=false index_deleted=false continue=""
 while (($#)); do
 	case $1 in
 	--from | --to | --dir)
@@ -414,7 +439,7 @@ while (($#)); do
 	-*) usage >&2 && exit 2 ;;
 	*)
 		[[ -z $version ]] || { usage >&2 && exit 2; }
-		version=$1
+		version=$1 asked=1
 		shift
 		;;
 	esac

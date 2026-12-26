@@ -76,7 +76,7 @@ export function said({ type, device, site, detail }: Event): Said {
           <>
             Is a virtual gateway that nobody had seen before, {gatewayName(gateway)}. {iface ? <>Heard on <Untrusted text={iface} /> of {eyeOf(eye)}</> : <>Seen by {eyeOf(eye)}</>}
             {saidBy && <>, announced by {device ? <Device of={device} /> : <Pivot filter="mac" value={saidBy} />}</>}
-            {pluggedIn && <> on <Port at={pluggedIn} /></>}. That's fine if somebody has set up routers that share this address
+            {pluggedIn && <> on <Port at={pluggedIn} /></>}
           </>
         ),
       };
@@ -84,7 +84,7 @@ export function said({ type, device, site, detail }: Event): Said {
     case "last_watch":
       return {
         who: eyeOf(detail.eye),
-        what: `${{ revoked: "Was shut out", silent: "Hasn't been heard for too long", unassigned: "Lost its ranges there", other: "Is gone for good" }[detail.reason]}, and nothing else watches there${detail.devices > 0 ? `. Nobody looks for ${counted(detail.devices, "device")} any more because of that, and ${detail.devices === 1 ? "it" : "they"} may still be there` : ""}`,
+        what: `${{ revoked: "Was shut out", silent: "Hasn't been heard for too long", unassigned: "Lost its ranges there", other: "Is gone for good" }[detail.reason]}, and nothing else watches there${detail.devices > 0 ? `. Nobody looks for ${counted(detail.devices, "device")} any more` : ""}`,
       };
     case "disagreement": {
       const { eyes, addresses, names, ip, devices } = detail;
@@ -94,7 +94,7 @@ export function said({ type, device, site, detail }: Event): Said {
         what: (
           <>
             Contradict each other about {about}
-            {devices.length > 0 && <>, such as {ip && <><Pivot filter="ip" value={ip} />, where they see </>}<Pieces of={devices.flatMap((d, i) => (i === 0 ? [d] : [" and ", d]))} /></>}. Everything stays with the device that had it
+            {devices.length > 0 && <>, such as {ip && <><Pivot filter="ip" value={ip} />, where they see </>}<Pieces of={devices.flatMap((d, i) => (i === 0 ? [d] : [" and ", d]))} /></>}
           </>
         ),
       };
@@ -105,7 +105,7 @@ export function said({ type, device, site, detail }: Event): Said {
         what: (
           <>
             Says that the MAC address of <Device of={detail.device} /> is its own, <Pivot filter="mac" value={detail.mac} />{detail.interface && <> on <Untrusted text={detail.interface} /></>}
-            {detail.pluggedIn && <>. That device is on <Port at={detail.pluggedIn} /></>}. It stays a device of its own
+            {detail.pluggedIn && <>. That device is on <Port at={detail.pluggedIn} /></>}
           </>
         ),
       };
@@ -131,14 +131,14 @@ export function said({ type, device, site, detail }: Event): Said {
         who: <DhcpServerName server={detail.server} />,
         what: (
           <>
-            Hands out addresses
+            {detail.allowed ? "Was" : "Is"} an unknown DHCP server
             {detail.cidr && (
               <>
                 {" "}
                 on <Pivot filter="net" value={detail.cidr} />
               </>
             )}
-            , and nobody {detail.allowed ? "knew this DHCP server then. Somebody has said since that it belongs there" : "knows this DHCP server"}. Heard on <Untrusted text={detail.interface} /> of {eyeOf(detail.eye)}
+            {detail.allowed && ", and somebody has said since that it belongs there"}. Heard on <Untrusted text={detail.interface} /> of {eyeOf(detail.eye)}
           </>
         ),
       };
@@ -147,7 +147,7 @@ export function said({ type, device, site, detail }: Event): Said {
         who,
         what: (
           <>
-            Is in a network that isn't for visitors, for the first time. It had been a visitor since <At date={detail.visitorSince} />
+            Is in a network that isn't for visitors. It had been a visitor since <At date={detail.visitorSince} />
           </>
         ),
       };
@@ -165,11 +165,11 @@ export function said({ type, device, site, detail }: Event): Said {
         who,
         what: detail.unwatchedBy.length > 0 ? (
           <>
-            Nobody looks for it any more since {eyesOf(detail.unwatchedBy)} left, so nobody knows whether it's there. Last seen <Ago date={detail.lastSeen} />
+            Nobody looks for it any more since {eyesOf(detail.unwatchedBy)} left. Last seen <Ago date={detail.lastSeen} />
           </>
         ) : (
           <>
-            Isn't seen any more, though somebody is looking. Last seen <Ago date={detail.lastSeen} />
+            Isn't seen any more. Last seen <Ago date={detail.lastSeen} />
           </>
         ),
       };
@@ -225,7 +225,7 @@ export function said({ type, device, site, detail }: Event): Said {
         what:
           type === "bus.set_aside" ? (
             <>
-              Put a message aside, because work on it failed {counted(detail.attempts, "time")} without an end: <Untrusted text={detail.subject} />. What it was about is
+              Put a message aside, because work on it failed {counted(detail.attempts, "time")}: <Untrusted text={detail.subject} />. What it was about is
               missing
             </>
           ) : (
@@ -284,8 +284,7 @@ export function said({ type, device, site, detail }: Event): Said {
         who: <Untrusted text={detail.worker.name || detail.worker.id} />,
         what: (
           <>
-            Seems to be shut out: every port that was open on {counted(detail.devices, "device")} has refused it since <At date={detail.since} />. Look for its address in your firewall or security system. Until a port answers again, those
-            count as open
+            Seems to be shut out: every port that was open on {counted(detail.devices, "device")} has refused it since <At date={detail.since} />. Look for its address in your firewall
           </>
         ),
       };
@@ -294,13 +293,11 @@ export function said({ type, device, site, detail }: Event): Said {
         who: detail.cidr ? <Pivot filter="net" value={detail.cidr} /> : "Several networks",
         what: !detail.until ? (
           <>
-            {counted(detail.devices, "device")} stopped answering while <Untrusted text={detail.worker.name || "a worker"} /> scanned all of their ports, so only the usual ones are scanned until an administrator allows it again. With so many, it's mostly
-            a firewall or a security system that shuts the worker out
+            {counted(detail.devices, "device")} stopped answering while <Untrusted text={detail.worker.name || "a worker"} /> scanned all of their ports, so only the usual ones are scanned until an administrator allows it again
           </>
         ) : (
           <>
-            {counted(detail.devices, "device")} stopped answering within a day while <Untrusted text={detail.worker.name || "a worker"} /> scanned all of their ports, so that stops there until <At date={detail.until} />. Check that they
-            work. The usual scans go on
+            {counted(detail.devices, "device")} stopped answering within a day while <Untrusted text={detail.worker.name || "a worker"} /> scanned all of their ports, so that stops there until <At date={detail.until} />. Check that they work
           </>
         ),
       };
@@ -320,7 +317,7 @@ export function said({ type, device, site, detail }: Event): Said {
           who: <Link to={`/monitor/rules#${first.rule.id}`}><Untrusted text={called(first.rule, "alert rule")} /></Link>,
           what: failing ? (
             <>
-              Has stopped working: <Untrusted text={first.problem} />. Nobody hears of what it would find
+              Has stopped working: <Untrusted text={first.problem} />
             </>
           ) : (
             "Works again"
@@ -330,7 +327,7 @@ export function said({ type, device, site, detail }: Event): Said {
       const names = <Untrusted text={list(detail.rules.map((r) => called(r.rule, "alert rule")))} />;
       return {
         who: <Link to="/monitor/rules">{counted(detail.rules.length, "alert rule")}</Link>,
-        what: failing ? <>Have stopped working: {names}. Nobody hears of what they would find</> : <>Work again: {names}</>,
+        what: failing ? <>Have stopped working: {names}</> : <>Work again: {names}</>,
       };
     }
     case "suspended":
@@ -338,11 +335,11 @@ export function said({ type, device, site, detail }: Event): Said {
         who: detail.eye ? eyeOf(detail.eye) : <Untrusted text={detail.worker?.name || detail.worker?.id || "A worker"} />,
         what: `Was shut out for ${
           detail.otherName
-            ? "logging in to the message bus under another name, which an honest one never does"
+            ? "logging in to the message bus under another name"
             : `flooding the message bus. It sent ${
                 detail.heartbeats
                   ? `${detail.messages.toLocaleString("en")} heartbeats a second`
-                  : `${detail.messages.toLocaleString("en")} messages and ${Math.floor(detail.bytes / 1e6)} MB a second, was cut off, and did it again`
+                  : `${detail.messages.toLocaleString("en")} messages and ${Math.floor(detail.bytes / 1e6)} MB a second`
               }`
         }. It's let in again after a while`,
       };
@@ -383,7 +380,7 @@ function RoundsOff({ usualScans, times, until }: Extract<EventDetail, { kind: "r
       Stopped answering {often(times)}while all of its ports were being scanned
       {until ? (
         <>
-          . Check that it works. The other ports are left alone until <At date={until} />, and then it goes on more slowly
+          , so the other ports are left alone until <At date={until} />. Check that it works
         </>
       ) : (
         `${times < 3 ? ", and was still silent in the next usual scan" : ""}. Check that it works. Only the usual ports are scanned until an administrator allows the others again`
@@ -404,8 +401,8 @@ const plain: Record<string, string> = {
   "device.updated": "What's known about it was put right",
 };
 
-const copied = "Two machines use its keys: somebody has copied its machine, or stolen them. Only one of the two hears of each change";
-const unapproved = "Got new keys without an administrator's token. Nobody let it in, so it gets no logins of switches";
+const copied = "Two machines use its keys: somebody has copied its machine, or stolen them";
+const unapproved = "Got new keys without an administrator's token, so it gets no logins of switches";
 
 /** Whether it was worked out or somebody said so isn't known here. That's an edit, with an entry of its own. */
 export function classified({ from, to }: { from: string; to: string }): ReactNode {
@@ -438,7 +435,6 @@ function TooMuch({ of, interface: iface, everywhere, device, refused, early, lou
               , about {loudest.percent}% of them from <Pivot filter="mac" value={loudest.mac} />
             </>
           )}
-          . Each turns up when it's seen again
         </>
       );
     case "changes":
@@ -450,7 +446,7 @@ function TooMuch({ of, interface: iface, everywhere, device, refused, early, lou
     const where = device ? called(device, "switch") : iface;
     return (
       <>
-        Reports more new devices than usual on {where ? <Untrusted text={where} /> : "one of its networks"}. None is left out, but the next ones wait their turn for a first scan
+        Reports more new devices than usual on {where ? <Untrusted text={where} /> : "one of its networks"}. The next ones wait longer for a first scan
       </>
     );
   }

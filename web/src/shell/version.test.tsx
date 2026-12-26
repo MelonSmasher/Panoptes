@@ -37,10 +37,10 @@ test("pages from before an upgrade say so, and can be loaded again", async () =>
   };
   renderSettings("/settings/account", { auth });
   await screen.findByRole("navigation", { name: "Settings" });
-  expect(screen.queryByRole("link", { name: "Load the new ones" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Load the new pages" })).toBeNull();
   running = { ...version, name: "v1.5.0" };
   await user.click(screen.getByRole("button", { name: "sam" }));
-  const [link] = await screen.findAllByRole("link", { name: "Load the new ones" });
+  const [link] = await screen.findAllByRole("link", { name: "Load the new pages" });
   expect(link!.getAttribute("href")).toBe("/settings/account");
   await waitFor(() => expect(screen.getAllByText("v1.5.0").length).toBeGreaterThan(0));
 });

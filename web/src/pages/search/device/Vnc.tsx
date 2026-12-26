@@ -30,8 +30,8 @@ export function Vnc({ id, vnc, pictured }: { id: string; vnc?: State; pictured?:
     onSuccess: (_, allowed) =>
       setDone(
         allowed
-          ? "Allowed. The next scan takes a picture, if there's no password."
-          : "Stopped. The pictures are deleted. A scan that's underway may still look, and that picture is thrown away.",
+          ? "Allowed."
+          : "Stopped. The pictures are deleted.",
       ),
     onSettled: () => Promise.all(["scans", "device", "document"].map((key) => queries.invalidateQueries({ queryKey: [key] }))),
   });
@@ -47,12 +47,12 @@ export function Vnc({ id, vnc, pictured }: { id: string; vnc?: State; pictured?:
     <div className="inplace">
       {ports.length > 0 && !allowed && (
         <p>
-          <strong>It shares its screen over VNC, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> If that takes no password, Panoptes can take a picture of it once a day.
+          <strong>It shares its screen over VNC, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> Panoptes can take one picture a day, and never tries a password.
         </p>
       )}
       {allowed && looks.length === 0 && (
         <p>
-          <strong>Nobody has looked at its VNC screen yet.</strong> The next scan does that, if there's no password.
+          <strong>The next scan takes a picture of its screen,</strong> and never tries a password.
         </p>
       )}
       {allowed && looks.map((l) => <Look key={`${l.space.id} ${l.port}`} look={l} hasPicture={pictured?.has(l.port) ?? false} />)}
@@ -96,7 +96,7 @@ function Look({ look: { port, outcome, reason, width, height, at, gone }, hasPic
   if (gone) {
     return (
       <p>
-        <strong>VNC on port {port} stopped answering after the last {outcome === "seen" ? "picture" : "look at it"}.</strong> That was <Ago date={at} />. Its server may have ended because a viewer left. Nobody looks again until somebody allows it once more.
+        <strong>VNC on port {port} stopped answering after the last {outcome === "seen" ? "picture" : "look at it"}.</strong> That was <Ago date={at} />.
       </p>
     );
   }
@@ -104,27 +104,25 @@ function Look({ look: { port, outcome, reason, width, height, at, gone }, hasPic
     case "seen":
       return (
         <p>
-          <strong>Anyone on this network can see the screen on port {port}.</strong> VNC asks for no password there. The picture was taken <Ago date={at} />, and is with the port under Services.
-          {(width > widest || height > highest) && ` The screen has ${width} by ${height} pixels, and the picture only shows its upper left part.`}
+          <strong>Anyone on this network can see the screen on port {port},</strong> because VNC asks for no password. The picture from <Ago date={at} /> is under Services.
+          {(width > widest || height > highest) && " It only shows the upper left part of the screen."}
         </p>
       );
     case "password":
       return (
         <p>
-          <strong>VNC on port {port} asks for a password,</strong> so there's no picture. None was tried. Looked at <Ago date={at} />.
+          <strong>VNC on port {port} asks for a password,</strong> so there's no picture. It was asked <Ago date={at} />.
         </p>
       );
     case "turned_away":
       return (
         <p>
           <strong>VNC on port {port} let nobody in <Ago date={at} />.</strong>{" "}
-          {reason ? (
+          {reason && (
             <>
-              It said: "<Untrusted text={reason} />".
+              It said: "<Untrusted text={reason} />".{" "}
             </>
-          ) : (
-            "Most likely, somebody was watching and doesn't share."
-          )}{" "}
+          )}
           The next try is a day later.
         </p>
       );

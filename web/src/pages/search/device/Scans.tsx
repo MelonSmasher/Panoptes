@@ -96,9 +96,9 @@ export function Scans({ id, services = [] }: { id: string; services?: Service[] 
                       }}
                     >
                       {data.scans.some(({ blocks }) => blocks?.mayAllow && blocks.whyNot !== "takes_everything") ? (
-                        <p>It stopped answering before, and that can happen again. Some devices then have to be switched off and on by hand.</p>
+                        <p>It stopped answering before, and may have to be switched off and on by hand if that happens again.</p>
                       ) : (
-                        <p>Something took connections on nearly every port, so nothing could be learned. If that was a firewall and it still does, the next part of the scan ends the same way.</p>
+                        <p>If a firewall still takes connections on nearly every port, the scan ends the same way again.</p>
                       )}
                     </Form>
                   ),
@@ -152,14 +152,14 @@ export function Scans({ id, services = [] }: { id: string; services?: Service[] 
                       {site && <> at <Pivot filter="site" value={site.name} /></>}
                     </Fragment>
                   ))}{" "}
-                  {scan.elsewhere.length === 1 ? "isn't" : "aren't"} scanned, because the scans are only for {scan.elsewhere.every((e) => e.site) ? "what's at the other site" : "what's at one site"}. What's known of the ports there can be old.
+                  {scan.elsewhere.length === 1 ? "isn't" : "aren't"} scanned, because the scans are only for {scan.elsewhere.every((e) => e.site) ? "what's at the other site" : "what's at one site"}.
                 </p>
               )}
               {scan.blocks?.enabled && <AllPorts blocks={scan.blocks} admin={admin} />}
             </Fragment>
           ))
         )}
-        {settings.allPorts && !settings.off && !replaced && <p className="scans__aside">Every TCP port is scanned, and not only the usual ones.</p>}
+        {settings.allPorts && !settings.off && !replaced && <p className="scans__aside">Every TCP port is scanned.</p>}
         {done && <p className="scans__aside">{done}</p>}
       </div>
       {admin && <div className="scans__buttons">{buttons}</div>}
@@ -181,17 +181,17 @@ function NotAsked({ why, ip }: NonNullable<Scan["notAsked"]>) {
     return (
       <span className="scans__aside">
         {" "}
-        It wasn't asked for its model and the like, because the last scan didn't try every port that a machine can have. The next full scan asks.
+        The next full scan asks for its model.
       </span>
     );
   }
   const because = {
     machine: "it may be a machine or a medical device",
     unclassified: "nobody knows yet what kind of device it is",
-    address: ip ? <>its address <Pivot filter="ip" value={ip} /> isn't scanned, and a machine could be behind it</> : "one of its addresses isn't scanned",
+    address: ip ? <>its address <Pivot filter="ip" value={ip} /> isn't scanned</> : "one of its addresses isn't scanned",
     other: "it may be one that mustn't be asked",
   }[why];
-  return <span className="scans__aside"> It isn't asked for its model and the like, because {because}.</span>;
+  return <span className="scans__aside"> It isn't asked for its model, because {because}.</span>;
 }
 
 /** There's a scan that hasn't ended or begun yet, and nobody has cancelled it, or there's another one after it. */
@@ -206,7 +206,7 @@ const monthDayFormat = new Intl.DateTimeFormat("en", { month: "long", day: "nume
 /** About when all of them have been tried. Nobody can promise a day that's months away. */
 function doneWords(date: Date): string {
   const days = (date.getTime() - Date.now()) / 86_400_000;
-  if (days > 365) return ". At this pace, it won't get through all of them in the foreseeable future";
+  if (days > 365) return ". At this pace, all of them take more than a year";
   if (days > 45) return `. At this pace, all of them take about ${Math.round(days / 30.4)} more months`;
   return `, all of them by about ${dayLabel(date)}`;
 }
@@ -223,9 +223,9 @@ function WhyNot({ blocks: { whyNot, blocker, mayAllow }, admin }: { blocks: Bloc
     case "old_worker":
       return "Every TCP port can be scanned once all workers here run the current version.";
     case "machine":
-      return `${usual}this may be a machine or a medical device. Those can come to harm from more connections.`;
+      return `${usual}this may be a machine or a medical device.`;
     case "printer":
-      return `${usual}it's a printer. Some of those print whatever reaches them.`;
+      return `${usual}it's a printer, and some print whatever reaches them.`;
     case "range_controller":
       return (
         <>
@@ -245,26 +245,26 @@ function WhyNot({ blocks: { whyNot, blocker, mayAllow }, admin }: { blocks: Bloc
       return (
         <>
           {usual}
-          {whyNot === "harm_suspected" ? "it stopped answering while all of them were scanned" : "it stopped answering in three scans in a row"}. Some small devices can't take that many connections.
+          {whyNot === "harm_suspected" ? "it stopped answering while all of them were scanned" : "it stopped answering in three scans in a row"}.
           {mayAllow && !admin && " An administrator can allow it again."}
         </>
       );
     case "paused":
-      return "Scanning every TCP port is paused here, because the device stopped answering. It goes on by itself, and more slowly if that may have been too much for it.";
+      return "Scanning every TCP port is paused here, because the device stopped answering. It goes on by itself.";
     case "refusing":
-      return "Scanning every TCP port is paused here, because the device refuses connections on every port that was open. Something may be shutting the worker out. It goes on once one of them is open again.";
+      return "Scanning every TCP port is paused here, because every port that was open refuses connections now.";
     case "shut_out":
-      return "Scanning every TCP port is paused here, because several devices refuse everything from the worker. A firewall or a security system may be shutting it out. It goes on once they answer again.";
+      return "Scanning every TCP port is paused here, because several devices refuse everything from the worker. A firewall may be shutting it out.";
     case "range_off":
       return `${usual}somebody left this range out of that.`;
     case "range_stopped":
       return "Scanning every TCP port is paused in this range, because several devices stopped answering. It goes on by itself.";
     case "takes_everything":
-      return "Nobody can tell which ports are really open here. Something takes connections on so many of them, without a word, that it's most likely a firewall.";
+      return "Nobody can tell which ports are open here, because something takes connections on most of them, most likely a firewall.";
     case "not_in_trial":
-      return "Only the usual TCP ports are scanned here. Scanning all of them is on trial with a few devices for now, and this isn't one of them.";
+      return `${usual}scanning all of them is on trial with a few other devices.`;
     case "range_not_scanned":
-      return "Every TCP port can be scanned once each device in this range has had a usual scan, or in three days at the latest. It might be next to a machine or a medical device that nobody has recognized yet.";
+      return "Every TCP port can be scanned once each device in this range has had a usual scan, or in three days at the latest.";
     case "no_address":
       return "Not every TCP port can be scanned right now, because it has no address of its own.";
     default:
@@ -295,7 +295,7 @@ function AllPorts({ blocks, admin }: { blocks: BlockCoverage; admin: boolean }) 
   } else if (some) {
     summary = `${tried} of ${total} TCP ports have been scanned so far${estimatedDone ? doneWords(estimatedDone) : ""}.`;
   } else {
-    summary = `Only the usual TCP ports have been scanned so far, and not all ${total}.`;
+    summary = "Only the usual TCP ports have been scanned so far.";
   }
   const doubt = unchecked && triedPorts > 0;
 
@@ -310,18 +310,13 @@ function AllPorts({ blocks, admin }: { blocks: BlockCoverage; admin: boolean }) 
           </>
         )}
       </p>
-      {doubt && <p>No open port answered along the way. So it isn't certain that the device itself said which ones are closed: a firewall can do that in its place.</p>}
+      {doubt && <p>No open port answered, so a firewall may have said which ones are closed.</p>}
       {!whyNot && some && (
         <div className="scans__bar" role="progressbar" aria-label="TCP ports scanned" aria-valuenow={triedPorts} aria-valuemin={0} aria-valuemax={totalPorts} aria-valuetext={`${tried} of ${total}`}>
           <span className="scans__bar-fill" style={{ width: `${Math.min(100, (triedPorts / totalPorts) * 100)}%` }} />
         </div>
       )}
-      {udpAsked > 0 && (
-        <details className="more">
-          <summary>What about UDP?</summary>
-          <p>Over UDP, {udpAsked} services were asked. Whether there are others can't be told from here.</p>
-        </details>
-      )}
+      {udpAsked > 0 && <p>Over UDP, {udpAsked} services were asked.</p>}
     </div>
   );
 }
@@ -331,7 +326,7 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
   const before = last ? <Last last={last} /> : "Not scanned yet.";
   switch (state) {
     case "underway":
-      if (scan.cancelled) return <>The scan is cancelled. The worker stops within about a minute, and what it has found stays.{again && " There's another scan after that."}</>;
+      if (scan.cancelled) return <>The scan is cancelled, and stops within about a minute.{again && " There's another scan after that."}</>;
       return <>A worker is scanning it, or about to.{again && " There's another scan after that."}</>;
     case "planned": {
       const left = due ? (due.getTime() - Date.now()) / 1000 : 0;
@@ -361,14 +356,14 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
     case "not_ours":
       return (
         <>
-          {before} It isn't scanned, because it could be somebody else's: its addresses are on the internet, and in none of{" "}
+          {before} It isn't scanned, because its addresses are on the internet, and in none of{" "}
           {admin ? <Link to="/settings/ranges">your networks</Link> : "your networks"}.
         </>
       );
     case "too_far":
       return (
         <>
-          {before} It isn't scanned, because the worker is on another network, and its addresses are on the internet. If the network is yours, add it to{" "}
+          {before} It isn't scanned, because its addresses are on the internet, and the worker is on another network. If the network is yours, add it to{" "}
           {admin ? <Link to="/settings/ranges">your networks</Link> : "your networks"}.
         </>
       );
@@ -385,11 +380,11 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
         </>
       );
     case "unsettled":
-      return <>{before} It isn't scanned right now, because its address keeps changing hands between hosts. That can take a day to settle.</>;
+      return <>{before} It isn't scanned right now, because its address keeps changing hands between hosts.</>;
     case "no_worker_at_site":
       return scan.nobodyAt ? (
         <>
-          {before} It isn't scanned, because no worker is for its site <Pivot filter="site" value={scan.nobodyAt.name} />: {admin ? <Link to="/settings/workers">every one</Link> : "every one"} is only for others.
+          {before} It isn't scanned, because {admin ? <Link to="/settings/workers">no worker</Link> : "no worker"} is for its site <Pivot filter="site" value={scan.nobodyAt.name} />.
         </>
       ) : (
         <>
@@ -426,12 +421,12 @@ function Left({ left }: { left: LeftAlone[] }) {
   ));
 }
 
-function Last({ last: { finished, outcome, worker, left, silent, cancelled, stopped } }: { last: LastScan }) {
+function Last({ last: { finished, outcome, worker, left, silent, stopped } }: { last: LastScan }) {
   if (outcome === "refused" && left.length > 0) {
     return (
       <>
         {worker ? <Untrusted text={called(worker, "worker")} /> : "A worker"} was to scan it <Ago date={finished} />, and connected to nothing.
-        <Left left={left} /> What's known about its ports is from before that.
+        <Left left={left} />
       </>
     );
   }
@@ -445,7 +440,7 @@ function Last({ last: { finished, outcome, worker, left, silent, cancelled, stop
   if (outcome === "cancelled") {
     return (
       <>
-        The last scan was cancelled <Ago date={finished} />. What it had found by then stays.
+        The last scan was cancelled <Ago date={finished} />.
       </>
     );
   }
@@ -460,9 +455,7 @@ function Last({ last: { finished, outcome, worker, left, silent, cancelled, stop
       )}
       {stopped > 0 ? ", until the device stopped answering." : outcome === "cut_short" ? ", which didn't get to every port." : "."}
       {stopped > 1 && ` That's ${stopped} scans in a row.`}
-      {stopped > 0 && " Some small devices can't take that many connections, and a firewall may have shut the worker out."}
-      {cancelled && " Somebody cancelled that scan, but it was done by then."}
-      {silent && " Nothing answered, not even to say that a port is closed. It may be asleep or have a firewall, or something on the way there drops what the worker sends."}
+      {silent && " Nothing answered. It may be asleep, or behind a firewall."}
       <Left left={left} />
     </>
   );
@@ -483,7 +476,7 @@ function Settings({ settings, replaced, close, save }: { settings: ScanSettings;
         close();
       }}
     >
-      <CheckField label="Scan this device" name="on" defaultChecked={!off} hint="Otherwise, no worker connects to it, and a scan that's running stops within two minutes." />
+      <CheckField label="Scan this device" name="on" defaultChecked={!off} hint="Otherwise, no worker connects to it." />
       <SelectField label="How often" name="every" defaultValue={everyHours}>
         <option value={0}>As often as other devices</option>
         {hours.map((n) => (
@@ -492,7 +485,7 @@ function Settings({ settings, replaced, close, save }: { settings: ScanSettings;
           </option>
         ))}
       </SelectField>
-      {!replaced && <CheckField label="Scan every port" name="all" defaultChecked={allPorts} hint="All 65,535 TCP ports, and not only the usual ones. That takes a lot longer." />}
+      {!replaced && <CheckField label="Scan every port" name="all" defaultChecked={allPorts} hint="All 65,535 TCP ports, which takes a lot longer." />}
     </Form>
   );
 }

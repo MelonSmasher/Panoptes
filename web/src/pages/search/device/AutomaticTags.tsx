@@ -23,7 +23,7 @@ export function AutomaticTags({ device: { id, automaticTags, edits: { tags } } }
     mutationFn: ({ ruleId, declined }: AutomaticTag) => api.declineTag(ruleId, id, !declined),
     onMutate: () => setSaid(""),
     onSuccess: (_, { tag, declined }) => {
-      setSaid(declined ? `It gets the tag ${tag} again within a few minutes, if the search still finds it.` : `This search won't give it the tag ${tag} again.`);
+      setSaid(declined ? `It gets the tag ${tag} again within a few minutes.` : `This search won't give it the tag ${tag} again.`);
       for (const key of ["device", "search", "count", "document"]) void queries.invalidateQueries({ queryKey: [key] });
     },
   });
@@ -94,7 +94,7 @@ function Why({ tag: { query, missed } }: { tag: AutomaticTag }) {
   const hours = Math.max(1, Math.floor(missed / 3_600_000));
   return (
     <>
-      because <Rule query={query} /> found it. It hasn't for {hours < 48 ? counted(hours, "hour") : counted(Math.floor(hours / 24), "day")}, and after 7 days the tag goes
+      because <Rule query={query} /> found it until {hours < 48 ? counted(hours, "hour") : counted(Math.floor(hours / 24), "day")} ago
     </>
   );
 }

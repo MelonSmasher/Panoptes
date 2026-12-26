@@ -77,7 +77,7 @@ test("a range that nobody is watching is the first one, says since when and why,
   since.setHours(0, 5, 0, 0);
   show([range("Office"), range("Lab", { wrong: 0, marks: [], notWatched: { since, watchers: [{ who: { id: "e", name: "eye-lab" }, offline: true }] } })]);
   await strip("Lab, 198.51.100.0/24: 2 of 254 in use when somebody last looked, 1 not seen lately");
-  const row = screen.getByText(/^Nobody has looked since 12:05\sAM, because eye-lab is offline\. This is how it was\.$/).closest("li")!;
+  const row = screen.getByText(/^Nobody has looked since 12:05\sAM, because eye-lab is offline$/).closest("li")!;
   expect(row.className).toContain("strips__range--was");
   expect(document.querySelectorAll(".strips__range--was")).toHaveLength(1);
   expect(document.querySelectorAll(".bars__was")).toHaveLength(1);

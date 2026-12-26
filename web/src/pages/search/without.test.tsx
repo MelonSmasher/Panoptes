@@ -35,7 +35,7 @@ test("the home page has the network, and says that there's no search", async () 
   await waitFor(() => expect(within(look).getAllByRole("listitem").length).toBeGreaterThan(0));
   // The log and the marks in the ranges say who can be affected, and the device whether it is. What takes a search is missing, and that's said.
   await waitFor(() => expect(look.textContent).toMatch(/2 devices.*likely affected by a vulnerability that's exploited elsewhere: gw-office and tank/));
-  expect(look.textContent).toContain("expired certificates aren't in here at all");
+  expect(look.textContent).toContain("Expired certificates only show up here with the search on.");
   noSearch();
   expect(refuse).not.toHaveBeenCalled();
 });
@@ -75,7 +75,7 @@ test.each([resultsFor("port:22"), "/report?q=&by=vendor", "/images?q="])("a link
   const { refuse, calls } = noIndex();
   renderSearch(at, calls, without());
   await screen.findByRole("heading", { level: 1, name: "Search is off here" });
-  expect(screen.getByRole("main").textContent).toContain("which setup.sh --search turns on");
+  expect(screen.getByRole("main").textContent).toContain("setup.sh --search turns it on.");
   const works = screen.getByRole("list", { name: "What works without it" });
   expect(within(works).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/map", "/trends", "/monitor/events", "/settings"]);
   noSearch();

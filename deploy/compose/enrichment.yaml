@@ -97,8 +97,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     # The filter is narrower than Docker's own, except that it allows Chromium to make the namespaces
-    # of its sandbox. Without a sandbox, there are no pictures. If the host restricts user namespaces
-    # with AppArmor, it takes a profile that allows them, such as the one in deploy/images/chromium.
+    # of its sandbox. Without a sandbox, there are no pictures. Docker's usual profile for AppArmor
+    # lets it. Where another one doesn't, there's one that does in deploy/images/chromium.
     security_opt: ["no-new-privileges:true", "seccomp=seccomp/browser.json", "apparmor=${PANOPTES_BROWSER_APPARMOR:-docker-default}"]
     mem_limit: 1g
     memswap_limit: 1g

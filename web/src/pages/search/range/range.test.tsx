@@ -71,14 +71,28 @@ test("says whose word it relies on, what's missing, and lets editors confirm rea
   });
   await screen.findByRole("heading", { level: 1 });
   const text = document.querySelector("main")!.textContent!;
-  expect(text).toContain("There's no DHCP here. kim said so 5 days ago. DHCP isn't overheard here, so this relies on their word.");
-  expect(text).toContain("No router verified that devices here can reach each other. Relying on sam, who said so 5 days ago.");
+  expect(text).toContain("There's no DHCP here. kim said so 5 days ago.");
+  expect(text).toContain("sam said 5 days ago that all devices here can reach each other.");
   expect(text).toContain("Nothing here looks free yet. 7 more days still have to count. What was said about DHCP needs to be confirmed again.");
   expect(row(/^192\.0\.2\.0/).textContent).toContain("No host can have it");
   expect(within(row(/^192\.0\.2\.0/)).queryByRole("button", { name: /^Reserve/ })).toBeNull();
   expect(row(/^192\.0\.2\.1/).textContent).toContain("Looks free since November 10");
   // Even on a mixed range (routed=true), an existing allReachable word keeps the button visible so it can be taken back.
   expect(screen.getByRole("button", { name: "All devices reach each other" })).toBeTruthy();
+});
+
+test("which addresses are listed is in the page's address, so that a reload keeps it", async () => {
+  const user = userEvent.setup();
+  const { location } = renderSearch("/range/range_office?only=reserved");
+  const reserved = await screen.findByRole("button", { name: /^Reserved \d/ });
+  expect(reserved.getAttribute("aria-pressed")).toBe("true");
+  const lines = () => [...document.querySelectorAll(".stretches > li")].map((li) => li.textContent);
+  expect(lines().length).toBeGreaterThan(0);
+  for (const line of lines()) expect(line).toContain("Reserved for");
+  await user.click(screen.getByRole("button", { name: /^In use \d/ }));
+  await waitFor(() => expect(location()).toBe("/range/range_office?only=in_use"));
+  await user.click(screen.getByRole("button", { name: /^In use \d/ }));
+  await waitFor(() => expect(location()).toBe("/range/range_office"));
 });
 
 test("mixed ranges show the reachability button when a word exists or reachability is lacking, purely routed ranges hide it", async () => {
@@ -221,7 +235,7 @@ test.each([
   [{ since: "2026-12-14", daysLooked: 10, longestGap: 0 }, "Looked at on all 10 days"],
   // Nobody has to have looked yet today.
   [{ since: "2026-12-13", daysLooked: 10, longestGap: 0 }, "Looked at on all 10 days"],
-  [{ since: "2026-12-04", daysLooked: 12, longestGap: 7 }, "Looked at on 12 of 19 days, and not at all for 7 days in a row"],
+  [{ since: "2026-12-04", daysLooked: 12, longestGap: 7 }, "Looked at on 12 of 19 days"],
   [{ since: "2026-12-04", daysLooked: 18, longestGap: 1 }, "Looked at on 18 of 19 days"],
 ])("%o is said as %s", (looked, want) => expect(lookedWords(looked, now)).toBe(want));
 
@@ -230,10 +244,10 @@ test.each<[Partial<Stretch>, string]>([
   [{ state: "in_use", holder: "router", who: { id: "", name: "core-1" } }, "The router core-1"],
   [{ state: "in_use", holder: "virtual_gateway" }, "A gateway that several routers share"],
   [{ state: "in_use", holder: "somebody", on: "2026-12-20" }, "Somebody answered on December 20, and nobody knows who"],
-  [{ state: "in_use", holder: "device", who: { id: "nb", name: "nb-1" }, lastSeen: new Date(), remembered: new Date(2025, 10, 21, 14, 18) }, "nb-1Only the router still says so. Nobody has seen the device itself since November 21, 2025"],
+  [{ state: "in_use", holder: "device", who: { id: "nb", name: "nb-1" }, lastSeen: new Date(), remembered: new Date(2025, 10, 21, 14, 18) }, "nb-1Nobody has seen the device itself since November 21, 2025"],
   [{ state: "unsure", doubt: "entered", mac: "00:00:5e:00:53:09" }, "Somebody has entered it in a router by handFor 00:00:5e:00:53:09"],
   [{ state: "unsure", doubt: "leased", on: "2026-12-20" }, "Somebody got it from DHCP, or wanted it on December 20Nobody answered"],
-  [{ state: "unsure", doubt: "asked_for", on: "2026-12-20", who: { id: "nb", name: "nb-1" } }, "nb-1 still asked for it on December 20So there may be something there that's switched off"],
+  [{ state: "unsure", doubt: "asked_for", on: "2026-12-20", who: { id: "nb", name: "nb-1" } }, "nb-1 still asked for it on December 20It may be switched off"],
   [{ state: "unsure", doubt: "spoken_for" }, "Something answers there that answers for others as well"],
   [{ state: "unsure", doubt: "left_out" }, "It's excluded, so nobody looks there"],
   [{ state: "unsure", doubt: "not_looked_at" }, "Nobody has looked there yet"],
@@ -257,7 +271,7 @@ test("addresses can be reserved, and DNS is asked before that", async () => {
   await user.click(await screen.findByRole("button", { name: "Reserve addresses" }));
   await user.type(screen.getByLabelText("Address"), "192.0.2.40");
   await user.tab();
-  expect((await screen.findByText(/DNS has a name for it/)).closest("p")!.textContent).toContain("192.0.2.40 is old-files.office.example.com. Somebody may still use it.");
+  expect((await screen.findByText(/DNS has a name for it/)).closest("p")!.textContent).toContain("192.0.2.40 is old-files.office.example.com.");
   await user.type(screen.getByLabelText("What it's for"), "Label printer");
   await user.click(screen.getByRole("button", { name: "Reserve" }));
   await screen.findByText("Reserved 192.0.2.40.");
@@ -388,7 +402,7 @@ test("a device that only a router still has isn't there, whatever the router sai
 
 test("if nobody is looking there, it says since when and why, and nothing is solid", async () => {
   with_({ notWatched: { since: new Date(Date.now() - 600_000), watchers: [{ who: eye, offline: true }] } });
-  expect((await screen.findByText(/This is how it was\.$/)).textContent).toMatch(/^Nobody has looked since .*, because eye-lab is offline\. This is how it was\.$/);
+  expect((await screen.findByText(/^Nobody has looked since/)).closest("p")!.textContent).toMatch(/^Nobody has looked since .*, because eye-lab is offline\.$/);
   expect(document.querySelector(".address--in_use:not(.wall__key i)")).toBeNull();
 });
 
@@ -408,7 +422,7 @@ test("that nobody has said what DHCP gives out is there once, with what follows 
   await screen.findByRole("heading", { level: 1 });
   const text = document.querySelector("main")!.textContent!;
   expect(text.match(/Nobody has said which addresses DHCP gives out/g)).toHaveLength(1);
-  expect(text).toContain("Until somebody does, nothing here looks free.");
+  expect(text).toContain("Until then, nothing here looks free.");
   cleanup();
   renderSearch("/range/r1", { rangeAddresses: async () => range({ dhcpPart: undefined, lacks: ["dhcp_unknown", "kept_apart"] }) });
   await screen.findByText("Nothing here looks free yet. Some devices here can't reach the eye.");

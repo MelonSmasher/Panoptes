@@ -226,7 +226,7 @@ export function limits(query: string, parsed: ParsedQuery, pathOf: (query: strin
     // Even these aren't all of them.
     (query.includes(everyStatus) && (
       <>
-        Hidden devices aren't among them. <Link to={hiddenPath(query)}>Look through the hidden ones</Link>
+        <Link to={hiddenPath(query)}>Look through the hidden ones</Link>
       </>
     ))
   );
@@ -242,7 +242,7 @@ export function usedTwice(hits: Hit[]): string | undefined {
 function UsedTwice({ ip }: { ip: string }) {
   return (
     <span className="found__twice">
-      More than one device uses {ip}. <Link to={`/address/${encodeURIComponent(ip)}`}>See who had it, and when</Link>
+      More than one device uses {ip}. <Link to={`/address/${encodeURIComponent(ip)}`}>See who had it when</Link>
     </span>
   );
 }
@@ -256,11 +256,7 @@ function NothingFound({ query, parsed }: { query: string; parsed: ParsedQuery })
   const cve = askedCve(parsed);
   const visitors = useLeftOut(query, parsed, 0);
   if (visitors > 0) {
-    return (
-      <Notice title="Only visitors match" actions={<ShowThem query={query} visitors={visitors} />}>
-        <p>Searches leave out devices that have only been in networks for visitors.</p>
-      </Notice>
-    );
+    return <Notice title="Only visitors match" actions={<ShowThem query={query} visitors={visitors} />} />;
   }
   if (cve) return <NobodyKnown cve={cve} more={days && <Link to={pathOf(addTerm(query, everyStatus))}>Search devices that weren't seen in the last {days} days too</Link>} />;
   return (
@@ -275,7 +271,7 @@ function NothingFound({ query, parsed }: { query: string; parsed: ParsedQuery })
       <p>
         {days
           ? `Only devices seen in the last ${days} days were searched.`
-          : "Every device was searched, except for those that are hidden because nobody has seen them for a while. Use Explain in the search bar to check what the query asks for."}
+          : "Every device was searched, except for the hidden ones."}
       </p>
       {isAddress(query.trim()) && (
         <p>

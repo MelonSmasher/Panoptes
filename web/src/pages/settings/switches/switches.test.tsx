@@ -607,7 +607,7 @@ test("a router says which addresses are waiting for it", async () => {
   renderSettings("/settings/switches");
   const warehouse = await row("sw-warehouse");
   await user.click(await within(warehouse).findByText("4 addresses are waiting for it"));
-  expect((await within(warehouse).findByText(/only the router knows who/)).textContent).toContain("sw-warehouse was last read 2 hours ago.");
+  expect((await within(warehouse).findByText(/Only the router knows who/)).textContent).toContain("sw-warehouse was last read 2 hours ago.");
   expect(within(await row("sw-office")).queryByText(/waiting/)).toBeNull();
 });
 

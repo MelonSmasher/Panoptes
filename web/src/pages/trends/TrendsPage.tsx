@@ -33,7 +33,7 @@ export default function TrendsPage() {
   return (
     <div className="trends area">
       <SearchBar />
-      <Section title="Trends" intro="How many devices there were each day. Days are in UTC." add={edits ? { name: "Track a search", panel: (close) => <Track close={close} /> } : undefined}>
+      <Section title="Trends" intro="How many devices there were each day, in UTC." add={edits ? { name: "Track a search", panel: (close) => <Track close={close} /> } : undefined}>
         <Loaded query={trendsQuery(useTrendsApi())} what="the trends">
           {({ trends, keptDays }) =>
             trends.some((t) => t.firstDay) ? (
@@ -199,8 +199,6 @@ export function startOf({ period, compared }: Course, firstDay: string, filter: 
 const mostLines = 10;
 /** These count whoever was seen on a day. The others have words of their own. */
 const seenSeries = new Set(["status", "site", "vendor", "product", "port", "type", "vulnerability", "certificate", "visitors"]);
-/** Searches for these go by words, so one for "Example" finds "Example Labs" too. */
-const byWords = new Set(["vendor", "product"]);
 
 /** What to know about the lines before drawing conclusions from them. */
 function Notes({ course: { period, compared, changes }, trend, filter, firstDay }: { course: Course; trend: Trend; filter: string; firstDay: string }) {
@@ -214,48 +212,44 @@ function Notes({ course: { period, compared, changes }, trend, filter, firstDay 
   const phone = usePhone();
   const notes = (
     <ul className="trends__notes">
-      <li>Each chart has a scale of its own, from 0 up.</li>
+      {period.lines.length > 1 && <li>Each chart has a scale of its own.</li>}
       {trend.search ? (
-        <li>
-          Each number is what the search found at the end of that day.
-        </li>
+        <li>Each number is what the search found at the end of that day.</li>
       ) : (
-        seenSeries.has(trend.id) && <li>A device counts for every day on which it was seen, however briefly.</li>
+        seenSeries.has(trend.id) && <li>A device counts for every day on which it was seen.</li>
       )}
       {(trend.id === "product" || trend.id === "vulnerability") && <li>These counts include software that answers through a reverse proxy. It may run on another machine.</li>}
-      {trend.id === "visitors" && <li>Phones change their address now and then, so this isn't how many people there were.</li>}
-      {period.lines.length === mostLines && <li>These are the {mostLines} with the most devices in that time.</li>}
-      {byWords.has(filter || trend.id) && <li>A search for a {filter || trend.id} goes by the words in its name, so it can find more devices than the number says.</li>}
+      {trend.id === "visitors" && <li>A phone that changes its address counts again.</li>}
+      {period.lines.length === mostLines && <li>These are the {mostLines} with the most devices.</li>}
       {compared && <li>The marks across the bars are the time before.</li>}
       {gaps.has("Not counted yet") && <li>This has been counted since {longDay(firstDay)}.</li>}
       {gaps.has("Nobody counted") && <li>A gap in every chart is a day on which nobody counted.</li>}
-      {gaps.has("Not listed") && <li>A gap in one chart is a day on which it was among the small numbers, which aren't kept.</li>}
+      {gaps.has("Not listed") && <li>A gap in one chart is a day with too few devices to list.</li>}
       {parts.length > 0 && (
         <li>
-          {parts.length === 1 ? "A hollow bar is a day that wasn't" : "Hollow bars are days that weren't"} counted to the end, so there may have been more devices:{" "}
+          {parts.length === 1 ? "A hollow bar is a day that wasn't" : "Hollow bars are days that weren't"} counted to the end:{" "}
           {list(parts.slice(-mostParts).map((d) => longDay(d.day)))}
           {parts.length > mostParts && `, and ${parts.length - mostParts} before that`}.
         </li>
       )}
       {partsBefore.length > 0 && (
         <li>
-          In the time before, {list(partsBefore.slice(-mostParts).map((d) => longDay(d.day)))} {partsBefore.length === 1 ? "wasn't" : "weren't"} counted to the end, so there may have been more devices then.
+          In the time before, {list(partsBefore.slice(-mostParts).map((d) => longDay(d.day)))} {partsBefore.length === 1 ? "wasn't" : "weren't"} counted to the end.
         </li>
       )}
       {outages.length > 0 && (
         <li>
-          On the days with a mark below them an eye was offline, so fewer devices may have been seen: <Outages days={outages} />.
+          On the days with a mark below them, an eye was offline: <Outages days={outages} />.
         </li>
       )}
       {outagesBefore.length > 0 && (
         <li>
-          In the time before, an eye was offline too, so what looks like growth may not be any: <Outages days={outagesBefore} />.
+          In the time before, an eye was offline too: <Outages days={outagesBefore} />.
         </li>
       )}
       {changes.map(({ day, query }) => (
         <li key={day}>
-          The search was changed on {longDay(day)}, {period.days.some((d) => d.day === day) ? "where the upright line is" : "in the time before"}, so the numbers from before that
-          are about something else. Since then it's{" "}
+          The search was changed on {longDay(day)}, {period.days.some((d) => d.day === day) ? "where the upright line is" : "in the time before"}. Since then it's{" "}
           <Highlighted query={query} filters={index} />
         </li>
       ))}
@@ -356,11 +350,11 @@ function Changes({ trends }: { trends: Trend[] }) {
               d &&
               inPart(d) && (
                 <p key={d.day} className="entry__alarm">
-                  {d.day < today() ? `${longDay(d.day)} wasn't counted to its end, so there may have been more devices than it says.` : "Today isn't over, so its numbers can still grow."}
+                  {d.day < today() ? `${longDay(d.day)} wasn't counted to its end.` : "Today isn't over yet."}
                 </p>
               ),
           )}
-          {[data.from, data.until].some((d) => d?.outages.length) && <p className="entry__alarm">An eye was offline on one of these days, so a smaller number may only mean that nobody looked.</p>}
+          {[data.from, data.until].some((d) => d?.outages.length) && <p className="entry__alarm">An eye was offline on one of these days.</p>}
           {data.differences.length > 0 ? (
             <Table label="What changed" columns={["What", "Before", "After", "Difference"]}>
               {data.differences.map((d) => (
@@ -397,9 +391,6 @@ function Changes({ trends }: { trends: Trend[] }) {
             data.from?.counted && data.until?.counted && <p>All of the numbers are the same.</p>
           )}
           {data.more && <p className="entry__aside">There are more, smaller differences.</p>}
-          {data.differences.some((d) => byWords.has(d.filter || d.trendId)) && (
-            <p className="entry__aside">Searches for vendors and products go by the words in their names, so they can find more devices than the numbers say.</p>
-          )}
         </>
       )}
     </Part>
@@ -457,7 +448,7 @@ function TrackForm({ searches, tracked, close }: { searches: SavedSearch[]; trac
       onCancel={close}
       submit={async () => {
         await track(search, chosen, lost);
-        done(lost.length > 0 ? `Saved, and the numbers by ${list(lost)} are deleted.` : now ? "Saved. What's new is counted from today on." : "It's counted from today on. The first line shows up tomorrow.");
+        done(lost.length > 0 ? `Saved, and the numbers by ${list(lost)} are deleted.` : now ? "Saved." : "It's counted from today on.");
         close();
       }}
     >
@@ -478,7 +469,7 @@ function TrackForm({ searches, tracked, close }: { searches: SavedSearch[]; trac
           </option>
         ))}
       </SelectField>
-      <Checks label="Break it down by" name="filters" {...choices} options={usual.map((name) => ({ value: name, label: name }))} hint={`Up to ${mostFilters}. Nothing is fine too.`} />
+      <Checks label="Break it down by" name="filters" {...choices} options={usual.map((name) => ({ value: name, label: name }))} hint={`Up to ${mostFilters}.`} />
       {others.length > 0 && (
         <details className="more" open={now?.filters.some((f) => others.includes(f))}>
           <summary>More to break it down by</summary>
@@ -487,7 +478,7 @@ function TrackForm({ searches, tracked, close }: { searches: SavedSearch[]; trac
       )}
       {lost.length > 0 && (
         <p className="entry__alarm" role="status">
-          The numbers by {list(lost)} so far are deleted, and nobody can work them out again.
+          The numbers by {list(lost)} so far are deleted for good.
         </p>
       )}
     </Form>
@@ -529,7 +520,7 @@ function Untrack({ trend, close }: { trend: Trend; close: () => void }) {
         close();
       }}
     >
-      <p>Its numbers are deleted, and nobody can work them out again.</p>
+      <p>Its numbers are deleted for good.</p>
     </Form>
   );
 }

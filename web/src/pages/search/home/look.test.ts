@@ -59,8 +59,8 @@ test("that alerts reach nobody comes before everything else", () => {
 
 test("whoever hands out addresses without being known is urgent", () => {
   const rogue = (cidr = "", allowed = false) => event(1, "dhcp.rogue_server", { detail: { kind: "rogue_dhcp", server: "192.0.2.66", eye: { id: "e", name: "north" }, interface: "eth0", cidr, allowed } });
-  expect(words({ events: [rogue("192.0.2.0/24")] })).toEqual(["!192.0.2.66: Hands out addresses on 192.0.2.0/24, and nobody has said that it belongs there > /monitor/events"]);
-  expect(words({ events: [rogue()] })[0]).toContain("Hands out addresses, says north, and nobody has said that it belongs there");
+  expect(words({ events: [rogue("192.0.2.0/24")] })).toEqual(["!192.0.2.66: Is an unknown DHCP server on 192.0.2.0/24 > /monitor/events"]);
+  expect(words({ events: [rogue()] })[0]).toContain("Is an unknown DHCP server, says north");
   // Somebody has said since that it belongs there.
   expect(words({ events: [rogue("", true)] })).toEqual([]);
   expect(words({ events: [rogue("", true), rogue()] })).toHaveLength(1);
@@ -72,25 +72,25 @@ const segment = (...servers: ReturnType<typeof heard>[]) => ({ eye: named("north
 test("every DHCP server that nobody has allowed is there, however long ago it turned up", () => {
   const all = words({ dhcp: [segment(heard("192.0.2.1", 0, true), heard("192.0.2.66", 0), heard("192.0.2.67", 20)), { ...segment(heard("198.51.100.9", 0)), interface: "eth1", learning: true }] });
   expect(all).toHaveLength(2);
-  expect(all[0]).toBe("!192.0.2.66: Hands out addresses on 192.0.2.0/24 at Office, and nobody has said that it belongs there > /monitor/events");
-  expect(all[1]).toMatch(/^!192\.0\.2\.67: .* belongs there\. It was last heard on .+ > \/monitor\/events$/);
+  expect(all[0]).toBe("!192.0.2.66: Is an unknown DHCP server on 192.0.2.0/24 at Office > /monitor/events");
+  expect(all[1]).toMatch(/^!192\.0\.2\.67: .* DHCP server .*\. It was last heard on .+ > \/monitor\/events$/);
   // Somebody can make them up, and they mustn't push out everything else.
   const made = { ...segment(...Array.from({ length: 20 }, (_, i) => heard(`192.0.2.${100 + i}`, 0))), more: 7 };
-  expect(words({ dhcp: [made] })).toEqual(["!27 DHCP servers: Hand out addresses on 192.0.2.0/24 at Office, and nobody has said that they belong there > /monitor/events"]);
+  expect(words({ dhcp: [made] })).toEqual(["!27 DHCP servers: Are unknown on 192.0.2.0/24 at Office > /monitor/events"]);
 });
 
 test("the same DHCP server at many sites is one line, and says where", () => {
   const at_ = (n: number, server = "192.0.2.66") => ({ ...segment(heard(server, 0)), site: named(`Branch ${n}`), eye: named(`eye-${n}`) });
-  expect(words({ dhcp: [at_(1)] })[0]).toContain("Hands out addresses on 192.0.2.0/24 at Branch 1, and");
-  expect(words({ dhcp: [at_(1), at_(2), at_(3)] })).toEqual([expect.stringContaining("at 3 sites: Branch 1, Branch 2, and Branch 3, and nobody")]);
-  expect(words({ dhcp: Array.from({ length: 17 }, (_, i) => at_(i)) })).toEqual([expect.stringContaining("at 17 sites: Branch 0, Branch 1, and 15 more, and nobody")]);
+  expect(words({ dhcp: [at_(1)] })[0]).toContain("Is an unknown DHCP server on 192.0.2.0/24 at Branch 1 >");
+  expect(words({ dhcp: [at_(1), at_(2), at_(3)] })).toEqual([expect.stringContaining("at 3 sites: Branch 1, Branch 2, and Branch 3 >")]);
+  expect(words({ dhcp: Array.from({ length: 17 }, (_, i) => at_(i)) })).toEqual([expect.stringContaining("at 17 sites: Branch 0, Branch 1, and 15 more >")]);
 });
 
 test("a new device behind an access point isn't said to be in the switch's port", () => {
   const place = tank!.locations.filter((l) => !l.to)[0]!;
   const fresh = (more: object) => words({ events: [event(1, "device.new", on(tank!.id, "tank"))], devices: new Map([[tank!.id, { ...tank!, edits: { ...tank!.edits, known: false }, locations: [{ ...place, ...more }] }]]) })[0];
-  expect(fresh({ behind: { device: named("ap-lobby"), silent: true } })).toContain("belongs here. Behind ap-lobby, on sw-office Gi1/0/2 >");
-  expect(fresh({ several: true })).toContain("belongs here. Somewhere behind sw-office Gi1/0/2 >");
+  expect(fresh({ behind: { device: named("ap-lobby"), silent: true } })).toContain("Is new, behind ap-lobby, on sw-office Gi1/0/2 >");
+  expect(fresh({ several: true })).toContain("Is new, somewhere behind sw-office Gi1/0/2 >");
 });
 
 test("the log is read to its end, and says so if that's too far", async () => {
@@ -129,8 +129,8 @@ test("whoever has a router's address comes before everything else", () => {
 test("a new device needs a look until somebody says that it belongs here", () => {
   const fresh = event(1, "device.new", on(tank!.id, "tank"));
   const with_ = (known: boolean, more: Partial<Device> = {}) => ({ events: [fresh], devices: new Map([[tank!.id, { ...tank!, ...more, edits: { ...tank!.edits, known } }]]) });
-  expect(words(with_(false))).toEqual(["tank: Is new, and nobody has said that it belongs here. On sw-office Gi1/0/2 > /device/dev_02"]);
-  expect(words(with_(false, { locations: [] }))[0]).toContain("belongs here. At Office");
+  expect(words(with_(false))).toEqual(["tank: Is new, on sw-office Gi1/0/2 > /device/dev_02"]);
+  expect(words(with_(false, { locations: [] }))[0]).toContain("Is new, at Office");
   expect(words(with_(true))).toEqual([]);
 });
 

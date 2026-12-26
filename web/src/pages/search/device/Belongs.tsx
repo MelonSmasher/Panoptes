@@ -166,7 +166,7 @@ function Merge({ device, deciding, onClose }: FormProps) {
             {preview.data.swapped && ", because this one can only become a part of the other"}:
           </p>
           <In outline={preview.data.merged} />
-          <p>Their histories and your notes on both come together too. You can undo it.</p>
+          <p>Their histories and notes come together too, and you can undo it.</p>
         </div>
       )}
       <SameFailed failed={deciding.failed} at={device.id} from="form" />
@@ -216,7 +216,7 @@ function partsOf({ macs, ips }: Outline): Choice[] {
       const at = ips.filter((a) => a.mac === mac).map((a) => a.ip);
       return { key: `${mac} ${space?.id}`, part: { mac, space: space?.id }, title: mac, about: [at.length > 0 ? `at ${list(at)}` : "at no address now", vendor, space && `only in ${space.name}`].filter(Boolean).join(", ") };
     }),
-    ...ips.filter((a) => !a.mac).map(({ ip, space }): Choice => ({ key: `${ip} ${space.id}`, part: { ip, space: space.id }, title: ip, about: "nobody knows a MAC address for it" })),
+    ...ips.filter((a) => !a.mac).map(({ ip, space }): Choice => ({ key: `${ip} ${space.id}`, part: { ip, space: space.id }, title: ip, about: "without a MAC address" })),
   ];
 }
 
@@ -258,7 +258,7 @@ function Split({ device, parts, deciding, onClose }: FormProps & { parts: Choice
           </label>
         ))}
       </fieldset>
-      {all && <p>Leave at least one, or nothing would be left of this device.</p>}
+      {all && <p>Leave at least one.</p>}
       {preview.error && (
         <p role="alert" className="form__error">
           That can't be split off. {visible(describeError(preview.error).detail)}
@@ -266,7 +266,7 @@ function Split({ device, parts, deciding, onClose }: FormProps & { parts: Choice
       )}
       {preview.data && !all && off.length > 0 && (
         <p>
-          It would be a device of its own, called <strong><Untrusted text={called(preview.data.off)} /></strong>. What has answered there goes along, and your notes and tags stay here. You can undo it.
+          It would be a device of its own, called <strong><Untrusted text={called(preview.data.off)} /></strong>. Your notes and tags stay here, and you can undo it.
           <NotCertain shared={preview.data.shared} />
         </p>
       )}

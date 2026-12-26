@@ -34,7 +34,7 @@ Behind an ingress or another reverse proxy, port 443 alone can do: [Everything t
 On Ubuntu Server 24.04, this installs all of it, on the central host and on an eye's:
 
 ```sh
-sudo apt install docker.io docker-compose-v2 git openssl nftables
+sudo apt update && sudo apt install docker.io docker-compose-v2 git openssl nftables
 ```
 
 For other systems, see [Docker's instructions](https://docs.docker.com/engine/install/).
@@ -178,8 +178,8 @@ running. Install it in the directory `eye-host`:
 
 It stops if the rules would lock you out. `sudo panoptes-hostguard status` says whether the guard is in place.
 
-**To add an interface later,** write it into `/etc/panoptes/hostguard.toml`, and run `sudo ./install.sh` without
-options.
+**To add an interface later,** write it into `/etc/panoptes/hostguard.toml`, a VLAN into `vlan_interfaces` and any other into
+`management_interfaces`, and run `sudo ./install.sh` without options.
 
 > **If you've turned off `panoptes-hostguard` at startup,** as this guide said for a while: run `sudo ./install.sh` of the newest version, and
 > then `sudo systemctl enable panoptes-hostguard`.
@@ -322,8 +322,8 @@ PANOPTES_WORKER_NEEDS_GUARD=true
 Such a worker stops within 10 seconds when hostguard says that its rules are gone, and within 40 if hostguard itself has stopped.
 
 Then add the worker in the web UI, under **Settings**, and choose the address spaces that it's
-for. That gives you a command with a token. On the central host, enroll it like this, add `worker`
-to `COMPOSE_PROFILES` in `deploy/compose/.env`, and start it:
+for. That gives you two commands for the directory `eye-host`. On the central host, run these in the directory `panoptes` instead, and
+`upgrade.sh` updates the worker too. Between them, add `worker` to `COMPOSE_PROFILES` in `deploy/compose/.env`, such as `search,worker`:
 
 ```sh
 docker compose -f deploy/compose/compose.yaml run --rm worker enroll --server https://192.0.2.10:8444 --token panoptes1_...
@@ -345,14 +345,7 @@ The first devices show what runs on them within a few minutes.
 screenshots`. On another host, that takes the images `panoptes-browser` and `panoptes-ocr`, and the
 directory `seccomp` next to `enrichment.yaml`. Up to three pages of each device get a picture once a day, and each can open 400 connections at most.
 
-The browser is cut off from every network, and only works if its sandbox does. On Ubuntu 24.04 and the like, load the AppArmor profile once, and
-name it in `.env`. On a worker's own host, `apparmor-panoptes-browser` is in the directory `eye-host`, and you make `.env` there:
-
-```sh
-sudo install -m 0644 deploy/images/chromium/apparmor-panoptes-browser /etc/apparmor.d/panoptes-browser
-sudo apparmor_parser -r /etc/apparmor.d/panoptes-browser
-echo PANOPTES_BROWSER_APPARMOR=panoptes-browser >>deploy/compose/.env
-```
+The browser is cut off from every network, and only works if its sandbox does.
 
 If screenshots are missing, run these in `eye-host` on a separate worker. For a worker started with
 the central services, run them from the repository root with `-f deploy/compose/compose.yaml` instead.
@@ -363,8 +356,16 @@ docker compose -f enrichment.yaml --profile screenshots ps -a
 docker compose -f enrichment.yaml --profile screenshots logs browser
 ```
 
-If Chromium can't start its sandbox, or Docker reports `unable to apply apparmor profile`, check that the profile named in `.env` is loaded. Don't
-give the container more rights instead.
+If Chromium can't start its sandbox, load the AppArmor profile that allows it, name it in `.env`, and start the browser again. On a worker's own
+host, `apparmor-panoptes-browser` is in the directory `eye-host`, and `.env` is there too. Don't give the container more rights instead.
+
+```sh
+sudo install -m 0644 deploy/images/chromium/apparmor-panoptes-browser /etc/apparmor.d/panoptes-browser
+sudo apparmor_parser -r /etc/apparmor.d/panoptes-browser
+echo PANOPTES_BROWSER_APPARMOR=panoptes-browser >>deploy/compose/.env
+```
+
+If Docker reports `unable to apply apparmor profile`, the profile named in `.env` isn't loaded.
 
 **Pictures of VNC screens** come with the same profile, once you set `PANOPTES_VNC_PICTURES=1` in `deploy/compose/.env` (it's
 `0` by default) and run `docker compose -f deploy/compose/compose.yaml up -d`. An administrator has to allow them for each device, on its page,

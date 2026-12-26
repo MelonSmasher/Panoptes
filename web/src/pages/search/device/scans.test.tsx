@@ -27,20 +27,20 @@ test.each<[Partial<Scan>, string]>([
   [{ last, due: hours(20.9) }, "Scanned 3 hours ago by worker-office. The next scan is in 21 hours."],
   [{ due: hours(-1) }, "Not scanned yet. It's in the queue."],
   [{ last: { ...last, outcome: "cut_short", worker: undefined }, due: hours(-1) }, "Scanned 3 hours ago, which didn't get to every port. It's in the queue."],
-  [{ last: { ...last, outcome: "cancelled", cancelled: true }, due: hours(20.9) }, "The last scan was cancelled 3 hours ago. What it had found by then stays. The next scan is in 21 hours."],
-  [{ last: { ...last, cancelled: true }, due: hours(20.9) }, "Scanned 3 hours ago by worker-office. Somebody cancelled that scan, but it was done by then. The next scan is in 21 hours."],
+  [{ last: { ...last, outcome: "cancelled", cancelled: true }, due: hours(20.9) }, "The last scan was cancelled 3 hours ago. The next scan is in 21 hours."],
+  [{ last: { ...last, cancelled: true }, due: hours(20.9) }, "Scanned 3 hours ago by worker-office. The next scan is in 21 hours."],
   [
     { last: { ...last, outcome: "cut_short", stopped: 1 }, due: hours(20.9) },
-    "Scanned 3 hours ago by worker-office, until the device stopped answering. Some small devices can't take that many connections, and a firewall may have shut the worker out. The next scan is in 21 hours.",
+    "Scanned 3 hours ago by worker-office, until the device stopped answering. The next scan is in 21 hours.",
   ],
   [
     { last: { ...last, outcome: "cut_short", stopped: 3 }, due: hours(20.9) },
-    "Scanned 3 hours ago by worker-office, until the device stopped answering. That's 3 scans in a row. Some small devices can't take that many connections, and a firewall may have shut the worker out. The next scan is in 21 hours.",
+    "Scanned 3 hours ago by worker-office, until the device stopped answering. That's 3 scans in a row. The next scan is in 21 hours.",
   ],
   [{ last: { ...last, outcome: "refused" }, due: hours(-1) }, "The last scan was called off 3 hours ago, because its turn came too late. It's in the queue."],
   [
     { last: { ...last, outcome: "refused", left: [{ ip: "192.0.2.7", why: "forbidden" }] }, due: hours(0.1) },
-    "worker-office was to scan it 3 hours ago, and connected to nothing. It left 192.0.2.7 alone, because its own settings keep it from there. What's known about its ports is from before that. The next scan is in 6 minutes.",
+    "worker-office was to scan it 3 hours ago, and connected to nothing. It left 192.0.2.7 alone, because its own settings keep it from there. The next scan is in 6 minutes.",
   ],
   [
     { last: { ...last, left: [{ ip: "192.0.2.7", why: "unreachable" }, { ip: "2001:db8::7", why: "too_far" }, { ip: "192.0.2.8", why: "unreachable" }] }, due: hours(20.9) },
@@ -48,41 +48,41 @@ test.each<[Partial<Scan>, string]>([
   ],
   [
     { last: { ...last, silent: true }, due: hours(20.9) },
-    "Scanned 3 hours ago by worker-office. Nothing answered, not even to say that a port is closed. It may be asleep or have a firewall, or something on the way there drops what the worker sends. The next scan is in 21 hours.",
+    "Scanned 3 hours ago by worker-office. Nothing answered. It may be asleep, or behind a firewall. The next scan is in 21 hours.",
   ],
   [
     { last, due: hours(20.9), notAsked: { why: "address", ip: "192.0.2.12" } },
-    "Scanned 3 hours ago by worker-office. The next scan is in 21 hours. It isn't asked for its model and the like, because its address 192.0.2.12 isn't scanned, and a machine could be behind it.",
+    "Scanned 3 hours ago by worker-office. The next scan is in 21 hours. It isn't asked for its model, because its address 192.0.2.12 isn't scanned.",
   ],
   [
     { last, due: hours(20.9), notAsked: { why: "machine", ip: "" } },
-    "Scanned 3 hours ago by worker-office. The next scan is in 21 hours. It isn't asked for its model and the like, because it may be a machine or a medical device.",
+    "Scanned 3 hours ago by worker-office. The next scan is in 21 hours. It isn't asked for its model, because it may be a machine or a medical device.",
   ],
   [
     { last, due: hours(20.9), notAsked: { why: "ports", ip: "" } },
-    "Scanned 3 hours ago by worker-office. The next scan is in 21 hours. It wasn't asked for its model and the like, because the last scan didn't try every port that a machine can have. The next full scan asks.",
+    "Scanned 3 hours ago by worker-office. The next scan is in 21 hours. The next full scan asks for its model.",
   ],
   [{ due: hours(-1), notAsked: { why: "unclassified", ip: "" } }, "Not scanned yet. It's in the queue."],
   [{ last, state: "underway" }, "A worker is scanning it, or about to."],
   [{ last, state: "underway", again: true }, "A worker is scanning it, or about to. There's another scan after that."],
-  [{ last, state: "underway", cancelled: true }, "The scan is cancelled. The worker stops within about a minute, and what it has found stays."],
+  [{ last, state: "underway", cancelled: true }, "The scan is cancelled, and stops within about a minute."],
   [{ last, state: "off" }, "Scanned 3 hours ago by worker-office. Scanning is switched off for this device."],
   [{ state: "no_address" }, "Not scanned yet. It can't be scanned right now, because it has no address of its own."],
   [{ state: "excluded" }, "Not scanned yet. It isn't scanned, because its addresses are excluded."],
-  [{ state: "not_ours" }, "Not scanned yet. It isn't scanned, because it could be somebody else's: its addresses are on the internet, and in none of your networks."],
-  [{ state: "too_far" }, "Not scanned yet. It isn't scanned, because the worker is on another network, and its addresses are on the internet. If the network is yours, add it to your networks."],
+  [{ state: "not_ours" }, "Not scanned yet. It isn't scanned, because its addresses are on the internet, and in none of your networks."],
+  [{ state: "too_far" }, "Not scanned yet. It isn't scanned, because its addresses are on the internet, and the worker is on another network. If the network is yours, add it to your networks."],
   [
     { last, state: "unsettled" },
-    "Scanned 3 hours ago by worker-office. It isn't scanned right now, because its address keeps changing hands between hosts. That can take a day to settle.",
+    "Scanned 3 hours ago by worker-office. It isn't scanned right now, because its address keeps changing hands between hosts.",
   ],
   [{ state: "visiting" }, "Not scanned yet. It isn't scanned, because it's in a network for visitors. Mark it as belonging here if it's no visitor."],
   [{ state: "range_off" }, "Not scanned yet. It isn't scanned, because that's switched off for the range it's in."],
   [
     { last: { ...last, outcome: "refused", left: [{ ip: "192.0.2.7", why: "guarded" }] }, due: hours(0.1) },
-    "worker-office was to scan it 3 hours ago, and connected to nothing. It left 192.0.2.7 alone, because the firewall guard on its host doesn't let it there. What's known about its ports is from before that. The next scan is in 6 minutes.",
+    "worker-office was to scan it 3 hours ago, and connected to nothing. It left 192.0.2.7 alone, because the firewall guard on its host doesn't let it there. The next scan is in 6 minutes.",
   ],
   [{ state: "no_worker" }, "Not scanned yet. It isn't scanned, because no worker is for the address space main."],
-  [{ state: "no_worker_at_site", nobodyAt: { id: "s", name: "Harbor" } }, "Not scanned yet. It isn't scanned, because no worker is for its site Harbor: every one is only for others."],
+  [{ state: "no_worker_at_site", nobodyAt: { id: "s", name: "Harbor" } }, "Not scanned yet. It isn't scanned, because no worker is for its site Harbor."],
   [{ state: "no_worker_at_site" }, "Not scanned yet. Nobody scans it: its network is in no range."],
   [{ last, due: hours(-0.5), waitsFor: { worker: { id: "w", name: "worker-harbor" }, guard: true } }, "Scanned 3 hours ago by worker-office. It waits for worker-harbor, which waits for the firewall guard on its host."],
   [{ last, due: hours(-0.5), waitsFor: { worker: { id: "w", name: "worker-harbor" }, heard: hours(-2) } }, "Scanned 3 hours ago by worker-office. It waits for worker-harbor, which was last heard 2 hours ago."],
@@ -93,7 +93,7 @@ test.each<[Partial<Scan>, string]>([
 
 test("says which addresses aren't scanned, because they're at another site", async () => {
   renderSearch(at, showing(answer({ last, due: hours(20), elsewhere: [{ ip: "198.51.100.10", site: { id: "s", name: "Mill" } }] })));
-  expect(await words()).toContain("198.51.100.10 at Mill isn't scanned, because the scans are only for what's at the other site. What's known of the ports there can be old.");
+  expect(await words()).toContain("198.51.100.10 at Mill isn't scanned, because the scans are only for what's at the other site.");
 });
 
 test("with several address spaces, each has its own scans", async () => {
@@ -180,7 +180,7 @@ describe("administrators", () => {
     await user.selectOptions(screen.getByLabelText("How often"), "Every 6 hours");
     await user.click(screen.getByLabelText("Scan every port"));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Every TCP port is scanned, and not only the usual ones.");
+    await screen.findByText("Every TCP port is scanned.");
     expect(updateScans).toHaveBeenLastCalledWith("dev_02", { off: false, everyHours: 6, allPorts: true });
 
     await user.click(screen.getByRole("button", { name: "Change how it's scanned" }));
@@ -215,22 +215,22 @@ describe("scanning every port", () => {
   });
 
   test.each<[string, Partial<BlockCoverage>, string]>([
-    ["nothing yet", {}, "Only the usual TCP ports have been scanned so far, and not all 65,535."],
+    ["nothing yet", {}, "Only the usual TCP ports have been scanned so far."],
     ["some", { triedPorts: 41000, estimatedDone: hours(72) }, `41,000 of 65,535 TCP ports have been scanned so far, all of them by about ${day(hours(72))}. That's at 192.0.2.10.`],
     ["some, at 250 a day", { triedPorts: 2500, estimatedDone: hours(24 * 252) }, "2,500 of 65,535 TCP ports have been scanned so far. At this pace, all of them take about 8 more months. That's at 192.0.2.10."],
-    ["next to none", { triedPorts: 250, estimatedDone: hours(24 * 500) }, "250 of 65,535 TCP ports have been scanned so far. At this pace, it won't get through all of them in the foreseeable future. That's at 192.0.2.10."],
+    ["next to none", { triedPorts: 250, estimatedDone: hours(24 * 500) }, "250 of 65,535 TCP ports have been scanned so far. At this pace, all of them take more than a year. That's at 192.0.2.10."],
     ["all", { triedPorts: 65535, complete: true, lastRoundEnded: hours(-24) }, `All 65,535 TCP ports have been scanned, the last time by ${day(hours(-24))}. That's at 192.0.2.10.`],
     [
       "all, and nobody knows who answered",
       { triedPorts: 65535, complete: true, unchecked: true, lastRoundEnded: hours(-24) },
-      `All 65,535 TCP ports have been scanned, the last time by ${day(hours(-24))}. That's at 192.0.2.10.No open port answered along the way. So it isn't certain that the device itself said which ones are closed: a firewall can do that in its place.`,
+      `All 65,535 TCP ports have been scanned, the last time by ${day(hours(-24))}. That's at 192.0.2.10.No open port answered, so a firewall may have said which ones are closed.`,
     ],
     ["under way", { triedPorts: 9362, manualRunning: true }, "Every TCP port is being scanned, 9,362 of 65,535 so far. That's at 192.0.2.10."],
     ["just begun", { manualRunning: true }, "Every TCP port is being scanned. That's at 192.0.2.10."],
-    ["off after some", { triedPorts: 41000, whyNot: "machine" }, "Only the usual TCP ports are scanned here, because this may be a machine or a medical device. Those can come to harm from more connections. 41,000 of 65,535 had been scanned before that."],
+    ["off after some", { triedPorts: 41000, whyNot: "machine" }, "Only the usual TCP ports are scanned here, because this may be a machine or a medical device. 41,000 of 65,535 had been scanned before that."],
   ])("says how far it got: %s", async (_, blocks, text) => {
     renderSearch(at, with_(blocks));
-    expect(await words()).toBe(`Scanned 3 hours ago by worker-office. The next scan is in 21 hours.${text}What about UDP?Over UDP, 6 services were asked. Whether there are others can't be told from here.`);
+    expect(await words()).toBe(`Scanned 3 hours ago by worker-office. The next scan is in 21 hours.${text}Over UDP, 6 services were asked.`);
   });
 
   test("has a bar while some are left", async () => {
@@ -295,7 +295,7 @@ describe("scanning every port", () => {
     renderSearch(at, with_({ whyNot: "takes_everything", mayAllow: true }));
     await user.click(await screen.findByRole("button", { name: "Allow scanning every port again" }));
     const panel = screen.getByRole("group", { name: "Allow scanning every port again" });
-    expect(panel.textContent).toContain("Something took connections on nearly every port");
+    expect(panel.textContent).toContain("a firewall still takes connections on nearly every port");
     expect(panel.textContent).not.toContain("stopped answering");
   });
 

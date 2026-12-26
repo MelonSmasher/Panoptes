@@ -9,7 +9,7 @@ export const offTitle = "Search is off here";
 export function WhyOff() {
   return (
     <p>
-      This installation runs without a search index, which <code>setup.sh --search</code> turns on.
+      <code>setup.sh --search</code> turns it on.
     </p>
   );
 }

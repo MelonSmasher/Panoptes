@@ -39,7 +39,7 @@ export function Rules() {
             </Entries>
           ) : (
             <Notice title="No rules yet">
-              <p>The alerts that Panoptes comes with work without a rule.</p>
+              <p>Add one to be told what a saved search finds.</p>
             </Notice>
           )
         }
@@ -106,10 +106,10 @@ function RuleEntry({ rule }: { rule: Rule }) {
         )}
         {lastMatched ? (
           <>
-            . Last had something to alert about <Ago date={lastMatched} />
+            . Last alert <Ago date={lastMatched} />
           </>
         ) : (
-          ". Nothing to alert about so far"
+          ". No alert so far"
         )}
       </p>
     </Entry>
@@ -173,7 +173,7 @@ function AddRule({ searchId, close }: { searchId?: string; close: () => void }) 
               void client.invalidateQueries({ queryKey: savedQuery(search).queryKey });
             }
             const { rule, told } = await create(settings, channelIds);
-            done(told ? `Added ${rule.settings.name}.` : `Added ${rule.settings.name}, but couldn't set who's told. The alerts page can.`);
+            done(told ? `Added ${rule.settings.name}.` : `Added ${rule.settings.name}, but couldn't set who's told. Choose them under Alerts.`);
             close();
           }}
         />

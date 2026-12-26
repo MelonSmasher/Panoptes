@@ -20,6 +20,8 @@ case "$*" in
 "buildx version") [[ ! -e $FAKE/no-buildx ]] ;;
 # registry has the version that the images on the registry say they're from. Without it, there are none.
 "pull "*) [[ -s $FAKE/registry ]] && echo "$3" >>"$FAKE/pulled" ;;
+# there lists the versions that have images on the registry, for whoever asks without getting them.
+"manifest inspect registry.example.com/panoptes:sha-"*) grep -qxF "${3##*:sha-}" "$FAKE/there" 2>/dev/null ;;
 "image inspect --format {{index "*) cat "$FAKE/registry" ;;
 "image inspect registry.example.com/panoptes:dev") [[ ! -e $FAKE/no-image || -e $FAKE/pulled ]] ;;
 "buildx bake "*) echo "$REVISION" >"$FAKE/built" && echo "$PANOPTES_RELEASE" >"$FAKE/release" ;;

@@ -159,7 +159,7 @@
 }
 
 .device__know {
-  max-width: 47.5rem;
+  max-width: 72rem;
 }
 
 .device__tab {
@@ -578,7 +578,7 @@ p + .answer__said {
 .inplace {
   display: grid;
   gap: var(--space-4);
-  max-width: 47.5rem;
+  max-width: 72rem;
 }
 
 .inplace:not(:first-child) {

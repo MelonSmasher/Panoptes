@@ -49,12 +49,12 @@ const Who = ({ who }: { who: Stretch["who"] }) =>
   );
 
 /** On how many of the days since then somebody has looked. All of them is what people expect, and still worth saying. */
-export function lookedWords({ since, daysLooked, longestGap }: Pick<Stretch, "since" | "daysLooked" | "longestGap">, now = new Date()): string {
+export function lookedWords({ since, daysLooked }: Pick<Stretch, "since" | "daysLooked">, now = new Date()): string {
   if (!since) return "";
   // Today isn't over, so nobody has to have looked yet.
   const days = Math.max(daysLooked, Math.floor(now.getTime() / day) - Math.floor(date(since).getTime() / day));
   if (daysLooked >= days) return daysLooked === 1 ? "Looked at on one day so far" : `Looked at on all ${daysLooked} days`;
-  return `Looked at on ${daysLooked} of ${days} days${longestGap > 1 ? `, and not at all for ${longestGap} days in a row` : ""}`;
+  return `Looked at on ${daysLooked} of ${days} days`;
 }
 
 /** What's known, and what else there is to say about it. It only says what was seen: nobody can know that an address is free. */
@@ -72,7 +72,7 @@ export function about(s: Stretch): { said: ReactNode; more?: ReactNode } {
         case "somebody":
           return { said: `Somebody answered${onDay(s.on)}, and nobody knows who` };
         default:
-          if (s.remembered) return { said: <Who who={s.who} />, more: `Only the router still says so. ${notItself(s.remembered)}` };
+          if (s.remembered) return { said: <Who who={s.who} />, more: notItself(s.remembered) };
           return { said: <Who who={s.who} />, more: seen && <>Last seen {seen}</> };
       }
     case "had":
@@ -90,7 +90,7 @@ export function about(s: Stretch): { said: ReactNode; more?: ReactNode } {
         case "leased":
           return { said: `Somebody got it from DHCP, or wanted it${onDay(s.on)}`, more: "Nobody answered" };
         case "asked_for":
-          return { said: <><Who who={s.who} /> still asked for it{onDay(s.on)}</>, more: "So there may be something there that's switched off" };
+          return { said: <><Who who={s.who} /> still asked for it{onDay(s.on)}</>, more: "It may be switched off" };
         case "spoken_for":
           return { said: "Something answers there that answers for others as well", more: s.on && `Last${onDay(s.on)}` };
         case "left_out":
@@ -104,7 +104,7 @@ export function about(s: Stretch): { said: ReactNode; more?: ReactNode } {
         return { said: s.freeSince ? `Looks free since ${utcDayWords(date(s.freeSince))}` : "Looks free", more: looked };
       }
       if (s.noHost) {
-        return { said: s.since ? `No answer since ${utcDayWords(date(s.since))}` : "No answer", more: looked ? `No host can have it. ${looked}` : "No host can have it" };
+        return { said: s.since ? `No answer since ${utcDayWords(date(s.since))}` : "No answer", more: "No host can have it" };
       }
       return { said: s.since ? `No answer since ${utcDayWords(date(s.since))}` : "No answer", more: looked };
     }
@@ -125,13 +125,13 @@ export function lackWords(lack: Lack, daysLeft = 0): string {
     case "router_startless":
       return "A router doesn't say when it started";
     case "router_other":
-      return "The routers know too few of the devices that answer, so there may be another router";
+      return "There may be another router, which isn't read";
     case "router_untested":
       return "Too few devices answer to tell whether the routers know everybody";
     case "kept_apart":
       return "Some devices here can't reach the eye";
     case "nobody_says_reach":
-      return "No router says whether devices here can reach each other, and nobody has said so";
+      return "Nobody has said whether devices here can reach each other";
     case "not_looked_at":
       return "No eye has gone through this range since yesterday";
     case "too_few_days":

@@ -26,8 +26,8 @@ export function Version() {
       )}
       {outdated && (
         <p>
-          These pages are still the old ones. {/* Not a <Link>: the browser has to get them again. */}
-          <a href={fromTop(pathname + search)}>Load the new ones</a>
+          {/* Not a <Link>: the browser has to get them again. */}
+          <a href={fromTop(pathname + search)}>Load the new pages</a>
         </p>
       )}
     </div>

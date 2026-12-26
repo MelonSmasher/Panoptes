@@ -29,12 +29,6 @@
   font-weight: var(--strong);
 }
 
-/* Under the lines, where it's read once somebody knows what to update. */
-.vulnerabilities__how {
-  max-width: 48rem;
-  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
-}
-
 .vulnerabilities__more {
   justify-self: start;
   margin-left: calc(-1 * var(--space-2));

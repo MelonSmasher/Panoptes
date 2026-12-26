@@ -22,25 +22,25 @@ test("somebody allows it, knowing what it can do, and takes it back", async () =
     vnc = allowed ? on : { ...off, by: on.by, at: on.at };
   });
   renderSearch(at, { scans: async () => ({ ...none, vnc }), allowVnc });
-  expect(await says(/It shares its screen over VNC, on port 5900/)).toMatch(/once a day\.$/);
+  expect(await says(/It shares its screen over VNC, on port 5900/)).toMatch(/one picture a day, and never tries a password\.$/);
   const button = screen.getByRole("button", { name: "Allow pictures of its screen" });
   // The warning belongs to the button, also for whoever can't see that it's next to it.
   expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(/^Some VNC servers end when a viewer leaves/);
   await user.click(button);
-  expect(await says(/Nobody has looked at its VNC screen yet/)).toMatch(/The next scan does that/);
+  expect(await says(/The next scan takes a picture of its screen/)).toMatch(/never tries a password\.$/);
   expect(screen.getByText(/allowed this/).textContent).toBe("alma allowed this on January 2.");
-  expect(document.activeElement).toBe(screen.getByText(/^Allowed\. The next scan/));
+  expect(document.activeElement).toBe(screen.getByText("Allowed."));
   await user.click(screen.getByRole("button", { name: "Stop, and delete the pictures" }));
-  await screen.findByText("Stopped. The pictures are deleted. A scan that's underway may still look, and that picture is thrown away.");
+  await screen.findByText("Stopped. The pictures are deleted.");
   await waitFor(() => expect(screen.getByRole("button", { name: "Allow pictures of its screen" })).toBeTruthy());
   expect(allowVnc.mock.calls).toEqual([["dev_02", true], ["dev_02", false]]);
 });
 
 test.each<[string, Partial<VncLook>, RegExp]>([
-  ["a picture", {}, /^Anyone on this network can see the screen on port 5900\. VNC asks for no password there\. .*under Services\.$/],
-  ["two screens next to each other", { width: 5120, height: 1440 }, /has 5120 by 1440 pixels, and the picture only shows its upper left part\.$/],
-  ["a password", { outcome: "password" }, /asks for a password, so there's no picture\. None was tried\./],
-  ["somebody who doesn't share", { outcome: "turned_away" }, /Most likely, somebody was watching and doesn't share\. The next try is a day later\.$/],
+  ["a picture", {}, /^Anyone on this network can see the screen on port 5900, because VNC asks for no password\. .*under Services\.$/],
+  ["two screens next to each other", { width: 5120, height: 1440 }, /It only shows the upper left part of the screen\.$/],
+  ["a password", { outcome: "password" }, /asks for a password, so there's no picture\. It was asked /],
+  ["somebody who doesn't share", { outcome: "turned_away" }, /let nobody in .*\. The next try is a day later\.$/],
   ["a reason", { outcome: "turned_away", reason: "<b>busy</b>" }, /It said: "<b>busy<\/b>"\./],
   ["it didn't work", { outcome: "failed" }, /The last try .* didn't work\. The next one is a day later\.$/],
 ])("what came of it: %s", async (_, change, want) => {
@@ -51,7 +51,7 @@ test.each<[string, Partial<VncLook>, RegExp]>([
 
 test("a server that ended takes another yes", async () => {
   renderSearch(at, showing({ ...on, ports: [], looks: [{ ...look, gone: true }] }));
-  expect(await says(/stopped answering after the last picture/)).toMatch(/Nobody looks again until somebody allows it once more\.$/);
+  expect(await says(/stopped answering after the last picture/)).toMatch(/That was /);
   expect(screen.getByRole("button", { name: "Allow pictures again" })).toBeTruthy();
   expect(screen.getByText(/end when a viewer leaves/)).toBeTruthy();
 });

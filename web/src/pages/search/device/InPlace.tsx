@@ -31,7 +31,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
     mutationFn: async ({ port, transports, own }: { port: number; transports: Transport[]; own: boolean }) => {
       for (const transport of transports) await api.setOwnPort(id, transport, port, own);
     },
-    onSuccess: (_, { port, own }) => setDone(own ? `Port ${port} isn't compared from the next scan on.` : `Port ${port} is compared again from the next scan on.`),
+    onSuccess: (_, { port, own }) => setDone(own ? `Port ${port} counts from the next scan on.` : `Port ${port} is checked again from the next scan on.`),
     onSettled: () => queries.invalidateQueries({ queryKey: ["scans", id] }),
   });
   // The button that had the focus is gone then.
@@ -51,7 +51,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
       {forNetworks.length > 0 && (
         <div>
           <p>
-            <strong>Something may answer here in place of other devices.</strong> Their ports aren't counted where an address that nobody has gave the same answer.
+            <strong>Something may answer here in place of other devices,</strong> so these ports aren't counted.
           </p>
           <ul className="inplace__networks">
             {forNetworks.map(({ network, transport, port, protocol, addresses }) => (
@@ -72,7 +72,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
               <strong>
                 <Untrusted text={named(port, protocol)} /> {listed ? `can't be checked since ${dayWords(since)}.` : "isn't counted."}
               </strong>{" "}
-              An address in the same network that nobody has gave the same answer over {over(transports)}, last on {dayWords(last)}, so something in between may be answering, such as the router.
+              An unused address in the same network gave the same answer over {over(transports)}, last on {dayWords(last)}.
             </p>
             {edits && !listed && (
               <button className="button button--quiet" type="button" disabled={say.isPending} onClick={() => say.mutate({ port, transports: [...new Set(transports)], own: true })}>
@@ -84,7 +84,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
       })}
       {everything && (
         <p>
-          <strong>TCP ports that say nothing aren't counted, unless they were found before.</strong> At an address that nobody has, even unused ports took connections.
+          <strong>TCP ports that say nothing aren't counted,</strong> because an unused address took connections on them too.
         </p>
       )}
       {own.map((same) => (
@@ -109,7 +109,7 @@ function Own({ same, busy, takeBack }: { same: OwnPort[]; busy: boolean; takeBac
   return (
     <div>
       <p>
-        <Untrusted text={by.name || "Somebody"} /> said on {dayWords(at)} that this device really has port {port}, over {over(same.map((p) => p.transport))}. So it isn't compared.
+        <Untrusted text={by.name || "Somebody"} /> said on {dayWords(at)} that this device really has port {port}, over {over(same.map((p) => p.transport))}.
       </p>
       {takeBack && (
         <button className="button button--quiet" type="button" disabled={busy} onClick={takeBack}>

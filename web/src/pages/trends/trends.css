@@ -122,7 +122,6 @@
 .trends__notes {
   display: grid;
   gap: var(--space-1);
-  max-width: 48rem;
   color: var(--quiet);
 }
 

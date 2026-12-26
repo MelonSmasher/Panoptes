@@ -78,6 +78,8 @@ export function Whose({ id }: { id: string }) {
   const { entries: all, reportsMissing, gap } = people.data;
   const [last, ...others] = all.filter((e) => e.kind === "person");
   const hint = all.find((e) => e.kind === "hint" || e.kind === "uncertain");
+  // The main user is mostly the last one, too. Then one line says both.
+  const once = last !== undefined && last.account === data.person && byDays(data);
   return (
     <section className="whose" aria-labelledby={heading}>
       <h2 id={heading} className={nothing ? "visually-hidden" : undefined}>
@@ -85,11 +87,12 @@ export function Whose({ id }: { id: string }) {
       </h2>
       {!nothing && (
         <div className="whose__words">
-          <Why whose={data} />
+          <Why whose={data} counted={once} />
           {reportsMissing && <p>Newer sign-ins may be missing, because a sign-in server has stopped reporting.</p>}
           {last && (
             <p>
-              Last signed in: <Account entry={last} leftOut={data.leftOut} />
+              {!once && "Last signed in: "}
+              <Account entry={last} leftOut={data.leftOut} main={once} />
             </p>
           )}
           {others.length > 0 && (
@@ -106,7 +109,7 @@ export function Whose({ id }: { id: string }) {
           )}
           {hint?.kind === "uncertain" && (
             <p>
-              It may be the computer <Untrusted text={hint.account} />: something signed in under that name <Ago date={hint.last} />, and the sign-in server couldn't say whether that's a computer's account.
+              It may be the computer <Untrusted text={hint.account} />: something signed in under that name <Ago date={hint.last} />.
             </p>
           )}
           {hint?.kind === "hint" && (
@@ -120,12 +123,12 @@ export function Whose({ id }: { id: string }) {
               <Link to={`/device/${data.namesake.id}`}>
                 <Untrusted text={data.namesake.name || "another device"} />
               </Link>
-              . They may be one: a laptop has an address for its cable and another for Wi-Fi.
+              . They may be one.
             </p>
           )}
           {all.length > 0 && gap && (
             <p className="quiet">
-              Sign-ins from <At date={gap.since} /> to <At date={gap.until} /> may be missing, because there's a gap in a server's log.
+              Sign-ins from <At date={gap.since} /> to <At date={gap.until} /> may be missing.
             </p>
           )}
         </div>
@@ -154,50 +157,50 @@ function Summary({ whose }: { whose: Answer }) {
   return whose.workingOut ? "Whose it is is being worked out." : "Nobody knows yet whose it is.";
 }
 
+/** Whether somebody is the main user because of the days on which they signed in. */
+const byDays = ({ person, personByHand, use, days }: Answer): boolean => person !== "" && !personByHand && use !== "adapter" && use !== "early" && !(use === "main" && days < 5);
+
 /** On how many days somebody signed in, or why nobody is named. */
 function HowSure({ whose }: { whose: Answer }): ReactNode {
-  const { person, personByHand, use, personDays, days, computers, maybeSetUpAgain } = whose;
-  const some = days === 1 ? "is 1 day" : `are ${days} days`;
+  const { person, personByHand, use, personDays, days, maybeSetUpAgain } = whose;
   if (person && personByHand) return null;
   if (use === "adapter") {
     return maybeSetUpAgain
-      ? "A second computer signed in on it within the last two weeks. If the first one doesn't come back, it was only set up again."
-      : `${computers} computers sign in on it in turn, as on an adapter or a dock. So nobody can tell who had it when.`;
+      ? "A second computer signed in on it within the last two weeks."
+      : null;
   }
   // It takes 5 days to become the main user. With fewer than that, it's from before a long break.
-  if (person && use === "main" && days < 5) return <><Untrusted text={person} /> used it before a long break. Since then, there {some} with a sign-in.</>;
-  if (person && use === "early") return <><Untrusted text={person} /> was the first to sign in on it. There {some} with a sign-in so far.</>;
+  if (person && use === "main" && days < 5) return <><Untrusted text={person} /> used it before a long break.</>;
+  if (person && use === "early") return <><Untrusted text={person} /> was the first to sign in on it.</>;
   if (person) return <><Untrusted text={person} /> signed in on {personDays} of the last {days} days with a sign-in.</>;
-  if (use === "shared") return `On the last ${days} days with a sign-in, nobody was there much more than the others.`;
-  if (use === "early") return `It's too early to say who mainly uses it: there ${some} with a sign-in so far, and it takes 5.`;
-  if (whose.countsFrom && use === "") return "It's too early to say who mainly uses it: there's no day with a sign-in that counts so far, and it takes 5.";
-  if (whose.workingOut && use === "") return "Panoptes is going through the sign-ins for the first time. That takes a few minutes.";
+  if (use === "shared") return "Nobody signed in much more often than the others.";
+  if (use === "early") return `It's too early to say who mainly uses it, with ${days} of 5 days that have a sign-in.`;
+  if (whose.countsFrom && use === "") return "It's too early to say who mainly uses it.";
+  if (whose.workingOut && use === "") return "Going through the sign-ins for the first time takes a few minutes.";
   return null;
 }
 
-function Why({ whose }: { whose: Answer }) {
+/** counted: the days on which the main user signed in are said somewhere else. */
+function Why({ whose, counted }: { whose: Answer; counted: boolean }) {
   const { ownership, ownershipByHand, personByHand, use, days, computer, computerDay, computersUnanswered, lastDay, countsFrom, notStored, gapUntil } = whose;
   const parts: ReactNode[] = [];
   if (ownershipByHand) parts.push(<>{by(ownershipByHand)} whose it is.</>);
-  else if (use === "adapter" && ownership === "company") parts.push("Computers signed in on it with their own accounts, and only the company's computers are in the domain.");
-  else if (computer && ownership === "company") parts.push(<>The computer {short(computer)} signed in with its own account{computerDay && <>, last {dayOf(computerDay)}</>}, and only the company's computers are in the domain.</>);
+  else if (use === "adapter" && ownership === "company") parts.push("The company's computers signed in on it with their own accounts.");
+  else if (computer && ownership === "company") parts.push(<>The computer {short(computer)} from the company's domain signed in{computerDay && <>, last {dayOf(computerDay)}</>}.</>);
   else if (computer && computersUnanswered) {
     parts.push(
       <>
-        The computer {short(computer)} signed in with its own account. Whether that makes it the company's, <Link to="/settings/whose">nobody has said yet</Link>.
+        The computer {short(computer)} signed in with its own account. <Link to="/settings/whose">Say whether that makes it the company's</Link>
       </>,
     );
-  } else if (computer) parts.push(<>The computer {short(computer)} signed in with its own account, and other people's computers are in the domain, too.</>);
-  else if (ownership === "personal") parts.push(`Everybody who signed in on ${days === 1 ? "the last day" : `the last ${days} days`} with a sign-in came through a policy that's only for personal devices.`);
-  if (notStored && !ownershipByHand) parts.push(<>Some sign-ins, the last one {dayOf(notStored)}, weren't stored, so it can't be said for sure that it's personal.</>);
-  if (gapUntil && !ownershipByHand && days < 5) {
-    const more = 5 - days;
-    parts.push(<>The log of a sign-in server had a gap that ended {dayOf(gapUntil)}. It takes at least {more} more {more === 1 ? "day" : "days"} with a sign-in through a personal policy to call this device personal.</>);
-  }
-  const sure = HowSure({ whose });
+  } else if (computer) parts.push(<>The computer {short(computer)} signed in, but other people's computers are in the domain, too.</>);
+  else if (ownership === "personal") parts.push("Everybody signed in through a policy that's only for personal devices.");
+  if (notStored && !ownershipByHand) parts.push(<>Some sign-ins weren't stored, the last one {dayOf(notStored)}.</>);
+  if (gapUntil && !ownershipByHand && days < 5) parts.push(<>The log of a sign-in server had a gap that ended {dayOf(gapUntil)}.</>);
+  const sure = counted ? null : HowSure({ whose });
   if (sure) parts.push(sure);
   // Once there are enough new days, it makes no difference any more.
-  if (countsFrom && days < 5 && use !== "adapter") parts.push(<>Sign-ins before {dayOf(countsFrom).replace(/^on /, "")} are missing here, so they don't count. A sign-in server was deleted then, or another device had the same MAC address until then.</>);
+  if (countsFrom && days < 5 && use !== "adapter") parts.push(<>Sign-ins before {dayOf(countsFrom).replace(/^on /, "")} don't count.</>);
   if (personByHand && (!ownershipByHand || personByHand.at.getTime() !== ownershipByHand.at.getTime())) parts.push(<>{by(personByHand)} who has it.</>);
   if (lastDay && Date.now() - lastDay.getTime() > old * 86_400_000) parts.push(<>That's from the last sign-in, {dayOf(lastDay)}.</>);
   if (parts.length === 0) return null;
@@ -219,13 +222,13 @@ const by = ({ by, at }: ByHand) => (
 /** A computer's account without its domain and the dollar sign, as people know it. */
 const short = (account: string) => <Untrusted text={account.replace(/^.*[\\/]/, "").replace(/\$$/, "")} />;
 
-function Account({ entry: { account, last, days }, leftOut }: { entry: SignIn; leftOut: string[] }) {
+function Account({ entry: { account, last, days }, leftOut, main = false }: { entry: SignIn; leftOut: string[]; main?: boolean }) {
   const today = last.toDateString() === new Date().toDateString();
   return (
     <>
       <PersonLink name={account} />, <Ago date={last} words={today ? "today" : dayWords(last)} />
-      <span className="quiet">, on {days} of the last 90 days</span>
-      {leftOut.includes(account) && <span className="quiet">. It doesn't count: that account is left out.</span>}
+      <span className="quiet">, {main && "and "}on {days} of the last 90 days</span>
+      {leftOut.includes(account) && <span className="quiet">. That account is left out.</span>}
     </>
   );
 }
@@ -262,7 +265,7 @@ function Say({ now, close, save }: { now: Answer; close(): void; save(said: { ow
             <option key={one} value={one} label={visible(one)} />
           ))}
         </datalist>
-        <small id={`${id}-hint`}>An account that has signed in, or any name. Empty leaves it to the sign-ins.</small>
+        <small id={`${id}-hint`}>Empty leaves it to the sign-ins.</small>
       </div>
     </Form>
   );

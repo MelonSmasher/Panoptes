@@ -89,9 +89,7 @@ function Found({ query, wanted, page, result }: { query: string; wanted: string;
         )}
         {devices === 0 && (
           <Notice title="No screenshots here" actions={<Link to={searchPath(query)}>See the devices instead</Link>}>
-            <p>
-              Workers take them of the web pages that they find, once a day, if screenshots are turned on.
-            </p>
+            <p>Workers take them of web pages once a day, if screenshots are turned on.</p>
           </Notice>
         )}
         {devices > 0 && hits.length === 0 && (

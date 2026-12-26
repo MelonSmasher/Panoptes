@@ -7,6 +7,7 @@ import { TextField } from "../../../parts/fields";
 import { Headline } from "../../../parts/Headline";
 import { useChoices } from "../../../parts/useChoices";
 import { useSettled } from "../../../parts/useSettled";
+import { counted } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { TopBar } from "../../../shell/TopBar";
 import { useTitle } from "../../../shell/useTitle";
@@ -50,15 +51,15 @@ export default function HiddenPage() {
         below={
           visiting ? (
             <>
-              They've only been in networks for visitors, and nobody has seen them for a day. <Link to={q ? `/hidden?${new URLSearchParams({ q })}` : "/hidden"}>Show the other hidden devices</Link>
+              Not seen for a day. <Link to={q ? `/hidden?${new URLSearchParams({ q })}` : "/hidden"}>Show the other hidden devices</Link>
             </>
           ) : (
             <>
-              Nobody has seen them for 90 days, for 30 if their MAC address is randomized, or for one if they never had an IP address either.
+              Not seen for 90 days, or for 30 with a randomized MAC address.
               {data && data.visitors > 0 && (
                 <>
                   {" "}
-                  {data.visitors === 1 ? "A visitor is" : `${data.visitors.toLocaleString("en")} visitors are`} hidden too. <Link to={`/hidden?${new URLSearchParams({ ...(q && { q }), visitors: "yes" })}`}>Show {data.visitors === 1 ? "that one" : "those"}</Link>
+                  <Link to={`/hidden?${new URLSearchParams({ ...(q && { q }), visitors: "yes" })}`}>Show {counted(data.visitors, "hidden visitor")}</Link>
                 </>
               )}
             </>
@@ -79,9 +80,7 @@ export default function HiddenPage() {
         ) : data.total > 0 ? (
           <Notice title="The list doesn't go this far" actions={<Link to={pathOf({})}>Back to the first page</Link>} />
         ) : q ? (
-          <Notice title={`No hidden ${visiting ? "visitor" : "device"} matches`} actions={<Link to={visiting ? "/hidden?visitors=yes" : "/hidden"}>See all hidden {visiting ? "visitors" : "devices"}</Link>}>
-            <p>This looks for names, MAC addresses and the IP addresses that they had.</p>
-          </Notice>
+          <Notice title={`No hidden ${visiting ? "visitor" : "device"} matches`} actions={<Link to={visiting ? "/hidden?visitors=yes" : "/hidden"}>See all hidden {visiting ? "visitors" : "devices"}</Link>} />
         ) : (
           <Notice title={visiting ? "No visitor is hidden" : data.visitors > 0 ? "Only visitors are hidden" : "Nothing is hidden"}>
             <p>{visiting ? "The visitors of the last day are in the search, with visitor:true." : `Every ${data.visitors > 0 ? "other " : ""}device that Panoptes knows is in the search.`}</p>

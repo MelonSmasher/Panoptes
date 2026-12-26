@@ -48,14 +48,12 @@ function Addresses({ filter }: { filter: WaitingFilter }) {
     <div className="waiting__list">
       {routers.length === 0 ? (
         <p>
-          Somebody answers at {one ? "this address" : "these addresses"}, and no router that has been read since knows who. {one ? "It" : "Each"} becomes a device
-          without a MAC address after a day.
+          No router that has been read since knows who's at {one ? "this address" : "these addresses"}.
         </p>
       ) : (
         <p>
-          Somebody answers at {one ? "this address" : "these addresses"}, and only the {routers.length === 1 ? "router knows" : "routers know"} who.
-          <LastRead routers={routers} /> Once {routers.length === 1 ? "it answers" : "they answer"} again, {one ? "it becomes a device" : "they become devices"}. Without that,{" "}
-          {one ? "it" : "each"} becomes a device without a MAC address after a day.
+          Only the {routers.length === 1 ? "router knows" : "routers know"} who's at {one ? "this address" : "these addresses"}.
+          <LastRead routers={routers} />
         </p>
       )}
       <Table label="Addresses that are waiting" columns={["Address", ...(differ ? ["Waiting for"] : []), "Since", "A device anyway on"]}>
@@ -72,7 +70,7 @@ function Addresses({ filter }: { filter: WaitingFilter }) {
           </tr>
         ))}
       </Table>
-      {total > addresses.length && <p>And {(total - addresses.length).toLocaleString("en")} more, which haven't waited as long.</p>}
+      {total > addresses.length && <p>And {(total - addresses.length).toLocaleString("en")} more.</p>}
     </div>
   );
 }

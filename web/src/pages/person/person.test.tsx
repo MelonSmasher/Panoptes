@@ -40,7 +40,7 @@ test("has a person's devices, and those that they've only signed in on", async (
 test("says of an account that it's left out, and of a name that it's only that", async () => {
   show("EXAMPLE\\help-desk");
   expect((await screen.findByText("This account is left out.")).parentElement!.textContent).toMatch(/sam said so (30 days|1 month) ago\. See the settings/);
-  expect((await part("Their devices")).textContent).toMatch(/Nothing says that a device is theirs, or that they mainly use one\.$/);
+  expect((await part("Their devices")).textContent).toMatch(/No device is known to be theirs\.$/);
   // On a phone, both are on one line.
   expect(row(await part("Also signed in on"), "ws-willow").textContent).toContain("The company's. computer, Lab");
   expect(row(await part("Also signed in on"), "ws-cedar")).toBeTruthy();
@@ -49,12 +49,12 @@ test("says of an account that it's left out, and of a name that it's only that",
 test("a name that somebody has said by hand has a page, too", async () => {
   show("Laboratory of applied acoustics, second floor, room 2.114");
   expect(row(await part("Their devices"), "ws-elm").textContent).toContain("The company's, they have it. alma said so 9 days ago.");
-  expect(screen.getByText("A name that somebody has said by hand, and no account")).toBeTruthy();
+  expect(screen.getByText("Entered by hand, and no account")).toBeTruthy();
 });
 
 test("says that others have had a name, in the way that it was asked for", async () => {
   show("example\\ROBIN");
-  expect((await screen.findByText(/^Others have had the name/)).textContent).toBe("Others have had the name example\\ROBIN before. Their devices aren't on this page.");
+  expect((await screen.findByText(/^Others have had the name/)).textContent).toBe("Others have had the name example\\ROBIN before.");
   expect(screen.getByRole("heading", { level: 1, name: "EXAMPLE\\robin" })).toBeTruthy();
 });
 

@@ -36,7 +36,7 @@ It reads switches over SNMP, never sets anything, and never guesses a password.
 
 ## Run it yourself
 
-You need an x86-64 Linux host with Docker Engine 28+, Compose 2.24+, Git and OpenSSL. It takes 6 GB of free memory, and 20 GB of disk for
+You need an x86-64 Linux host with Docker Engine 28+, Compose 2.24+, Git and OpenSSL, and a user who may use Docker. It takes 6 GB of free memory, and 20 GB of disk for
 500 devices. Replace `192.0.2.10` with the host's own address.
 
 ```sh

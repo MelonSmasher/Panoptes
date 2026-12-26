@@ -21,15 +21,15 @@ test("a device that's probably another one says why, and what that doesn't prove
   const text = (await hint()).textContent;
   expect(text).toContain(`Probably the same device as ${laptop} at 192.0.2.161`);
   expect(text).toContain(`Both call themselves ${laptop}, and both are here at the same time`);
-  expect(text).toContain("Any device can take that name, so only say yes if you know that it's one.");
+  expect(text).toContain("Any device can take that name.");
 });
 
 test("two that answer for each other's addresses are probably one, or somebody is faking it", async () => {
   renderSearch("/device/dev_10");
   const text = (await hint()).textContent;
   expect(text).toContain("Probably the same device as scale-4.dc.example.net at 198.51.100.204");
-  expect(text).toContain("Both answer for 198.51.100.200 and 198.51.100.204, as a computer does that's connected twice to one network");
-  expect(text).toContain("somebody taking over an address looks just the same");
+  expect(text).toContain("Both answer for 198.51.100.200 and 198.51.100.204.");
+  expect(text).toContain("Somebody taking over an address looks the same.");
   expect(text).not.toContain("call themselves");
 });
 
@@ -37,8 +37,7 @@ test("the eye's own computer is asked about on the eye's word, and says so", asy
   const user = userEvent.setup();
   renderSearch("/device/dev_0e");
   const text = (await hint()).textContent;
-  expect(text).toContain("The eye eye-office says that both are network cards of the computer that it runs on.");
-  expect(text).toContain("Only say yes if this is the computer that you've installed it on.");
+  expect(text).toContain("The eye eye-office says that it runs on both.");
   await user.click(within(await hint()).getByRole("button", { name: "No, they're two" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Probably one device" })).toBeNull());
 });
@@ -48,11 +47,11 @@ test("several reasons are all there, and the best one is first", async () => {
   const pair = { id: cable!, other: { id: "x", name: "den" }, sharedIps: ["192.0.2.3", "192.0.2.4"], atOnce: true };
   renderSearch(`/device/${cable}`, { likelySame: () => Promise.resolve([{ ...pair, name: "den", eye }, { ...pair, other: { id: "y", name: "hall" }, name: "hall" }]) });
   const [first, second] = (await screen.findAllByRole("region", { name: "Probably one device" })).map((r) => r.textContent!);
-  expect(first).toMatch(/The eye .*says that both are network cards.* They also both answer for 192\.0\.2\.3 and 192\.0\.2\.4\. Both call themselves den\./);
+  expect(first).toMatch(/The eye .*says that it runs on both\. They also both answer for 192\.0\.2\.3 and 192\.0\.2\.4\. Both call themselves den\./);
   expect(first).not.toContain("\u202e");
   // The other one has none of the addresses, and is here all the same.
   expect(document.querySelectorAll(".twin__one--gone")).toHaveLength(0);
-  expect(second).toMatch(/Both answer for 192\.0\.2\.3 and 192\.0\.2\.4, .* They also call themselves hall\./);
+  expect(second).toMatch(/Both answer for 192\.0\.2\.3 and 192\.0\.2\.4\. .* They also call themselves hall\./);
 });
 
 test("one that a router lists as its own interface is asked about on the router's word, on both pages", async () => {
@@ -65,12 +64,10 @@ test("one that a router lists as its own interface is asked about on the router'
     return text;
   };
   const host = await on({ listed });
-  expect(host).toMatch(/edge lists this device as an interface of its own, ge-0\/0\/1.*\. It also lists 192\.0\.2\.61, where an eye has seen that interface\./);
-  expect(host).toContain("Only the other one says so");
+  expect(host).toMatch(/edge lists this device as an interface of its own, ge-0\/0\/1.*, next to 192\.0\.2\.61\./);
   expect(host).not.toContain("\u202e");
   const router = await on({ listed: { ...listed, byOther: false, name: undefined } });
-  expect(router).toContain("This device lists the other one as an interface of its own. It also lists 192.0.2.61");
-  expect(router).toContain("Only this device says");
+  expect(router).toContain("This device lists the other one as an interface of its own, next to 192.0.2.61.");
   // It goes along with a better reason.
   expect(await on({ listed, eye: { id: "e", name: "east" } })).toMatch(/The eye east says .* edge lists this device/);
 });
@@ -94,7 +91,7 @@ test("one press says that they're two, and nobody is asked again", async () => {
   const user = userEvent.setup();
   renderSearch(`/device/${cable}`);
   await user.click(within(await hint()).getByRole("button", { name: "No, they're two" }));
-  await screen.findByText(/Panoptes won't ask about these two again/);
+  await screen.findByText(/They stay two devices/);
   await waitFor(() => expect(screen.queryByRole("region", { name: "Probably one device" })).toBeNull());
   await waitFor(async () => expect((await belongs()).textContent).toContain(`It isn't the same as ${laptop}`));
 });
@@ -158,12 +155,12 @@ test("a part can be split off, but not everything", async () => {
   expect(split).toHaveProperty("disabled", true);
   await user.click(first!);
   await user.click(second!);
-  expect(form.textContent).toContain("nothing would be left");
+  expect(form.textContent).toContain("Leave at least one.");
   expect(split).toHaveProperty("disabled", true);
   await user.click(first!);
   await waitFor(() => expect(split).toHaveProperty("disabled", false));
   await user.click(split);
-  await screen.findByText(/It stays one, whatever is seen of it/);
+  await screen.findByRole("link", { name: "a device of its own" });
   const section = await belongs();
   await waitFor(() => expect(section.textContent).toMatch(/was split off by hand, and is ws-birch now/));
   // The merge can only be undone once the split is.
@@ -181,9 +178,9 @@ test("undoing a merge says which address nobody can tell apart, and since when",
   await user.click(within(await hint()).getByRole("button", { name: "Yes, it's one device" }));
   await user.click((await screen.findAllByRole("button", { name: /^Undo/ }))[0]!);
   const news = (await screen.findByText(/That's undone/)).textContent;
-  expect(news).toContain("Both used 192.0.2.7 while they were one device. Nobody can say which of them had that address between November 3 at 9:30");
+  expect(news).toContain("Nobody can say which of them had 192.0.2.7 between November 3 at 9:30");
   expect(news).toMatch(/ and November 9 at 1:05.PM\.\s*$/);
-  expect(news).not.toContain("as it was before");
+  expect(news).not.toMatch(/undone\.\s*$/);
 });
 
 test("in the sample, a laptop's cable and its Wi-Fi had the same address while they were one", async () => {
@@ -201,7 +198,7 @@ test("undoing a split that had undone a merge makes them one again, and that can
   await user.click((await screen.findAllByRole("button", { name: /^Undo/ }))[0]!);
   const news = await screen.findByText(/They're one device again/);
   await user.click(within(news).getByRole("button", { name: "Undo" }));
-  await screen.findByText("That's undone. Everything is as it was before.");
+  await screen.findByText("That's undone.");
   expect(undo).toHaveBeenLastCalledWith("again");
 });
 
@@ -215,7 +212,7 @@ test("before a part is split off, the page says which addresses nobody can tell 
   await user.click(await screen.findByRole("button", { name: "A part of it is another one" }));
   const form = screen.getByRole("form", { name: "What isn't a part of it?" });
   await user.click(within(form).getAllByRole("checkbox")[0]!);
-  await waitFor(() => expect(form.textContent).toMatch(/Both used 192\.0\.2\.7 and 2001:db8::7 while .* had those addresses between November 2 at 8:00.AM and November 9 at 1:05.PM\./));
+  await waitFor(() => expect(form.textContent).toMatch(/Nobody can say which of them had 192\.0\.2\.7 and 2001:db8::7 between November 2 at 8:00.AM and November 9 at 1:05.PM\./));
 });
 
 test.each(["Full", "One line each"])("a list says it once for the two, and it takes one press there too (%s)", async (view) => {
@@ -224,9 +221,9 @@ test.each(["Full", "One line each"])("a list says it once for the two, and it ta
   await user.click(await screen.findByRole("button", { name: view }));
   const yes = await screen.findByRole("button", { name: "Yes, it's one, 192.0.2.101 and 192.0.2.161" });
   expect(screen.getAllByText(/^Probably the same device as/)).toHaveLength(1);
-  expect(screen.getByText(/but so could any other device/).textContent).toContain(`Both call themselves ${laptop}`);
+  expect(screen.getByText(/Both call themselves/).textContent).toContain(`Both call themselves ${laptop}`);
   await user.click(yes);
-  const news = await screen.findByText(/That stays, whatever is seen of it/);
+  const news = await screen.findByText(/^They're .*now\.$/);
   await waitFor(() => expect(document.activeElement).toBe(news));
   await waitFor(() => expect(screen.getAllByRole("link", { name: laptop })).toHaveLength(1));
   await user.click(within(news).getByRole("button", { name: "Undo" }));
@@ -236,7 +233,7 @@ test.each(["Full", "One line each"])("a list says it once for the two, and it ta
 
 test("a list says in short why two are probably one", async () => {
   renderSearch(resultsFor("site:Warehouse"));
-  expect((await screen.findByText(/^Both answer for|\. Both answer for/)).textContent).toMatch(/Both answer for 198\.51\.100\.200 and 198\.51\.100\.204, as one does that has two network cards, or somebody who's faking it\./);
+  expect((await screen.findByText(/^Both answer for|\. Both answer for/)).textContent).toMatch(/Both answer for 198\.51\.100\.200 and 198\.51\.100\.204\./);
 });
 
 test("a no in a list is remembered on the pages of both", async () => {
@@ -244,7 +241,7 @@ test("a no in a list is remembered on the pages of both", async () => {
   const api = createSampleApi();
   renderSearch(resultsFor(`hostname:${laptop}`), api);
   await user.click(await screen.findByRole("button", { name: /^No, they're two/ }));
-  await screen.findByText(/Panoptes won't ask about these two again/);
+  await screen.findByText(/They stay two devices/);
   const { hits } = await api.search({ query: `hostname:${laptop}`, page: 1, pageSize: 9, facets: [] });
   expect(await api.likelySame(hits.map((h) => h.id))).toEqual([]);
   for (const { id } of hits) expect((await api.decisions(id)).decisions.map((d) => d.what)).toEqual(["kept_apart"]);

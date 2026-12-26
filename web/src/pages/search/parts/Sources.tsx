@@ -26,7 +26,7 @@ function trouble({ asOf, problem }: DataSource, now: number): ReactNode {
     </>
   );
   if (!asOf) return <>nobody has loaded this yet{why}</>;
-  if (now - asOf.getTime() > tooOld) return <>this is from <Ago date={asOf} />, so what came after that is missing{why}</>;
+  if (now - asOf.getTime() > tooOld) return <>this is from <Ago date={asOf} />{why}</>;
   return problem ? <>the last update failed: <Untrusted text={problem} /></> : undefined;
 }
 
@@ -64,13 +64,12 @@ export function Sources({ data: { sources, attributions, exploitedWithoutSoftwar
   return (
     <div className="sources">
       <Problems sources={sources} now={now} />
-      {supportEnded > 0 && <p>Across your inventory, support has ended for <Pivot filter="support" value="ended" label={counted(supportEnded, "device", "devices")} />.</p>}
-      {supportEnding > 0 && <p>Across your inventory, regular support ends in the next six months for <Pivot filter="support" value="ending" label={counted(supportEnding, "device", "devices")} />.</p>}
-      {supportPaid > 0 && <p>Across your inventory, regular support has ended and paid updates for businesses remain for <Pivot filter="support" value="paid" label={counted(supportPaid, "device", "devices")} />.</p>}
+      {supportEnded > 0 && <p>In your inventory, support has ended for <Pivot filter="support" value="ended" label={counted(supportEnded, "device", "devices")} />.</p>}
+      {supportEnding > 0 && <p>In your inventory, regular support ends within six months for <Pivot filter="support" value="ending" label={counted(supportEnding, "device", "devices")} />.</p>}
+      {supportPaid > 0 && <p>In your inventory, only paid updates remain for <Pivot filter="support" value="paid" label={counted(supportPaid, "device", "devices")} />.</p>}
       {exploitedWithoutSoftware > 0 && (
         <p>
-          {counted(exploitedWithoutSoftware, "more exploited vulnerability", "more exploited vulnerabilities")} can't be compared with your devices yet, because nobody has published which
-          versions have them.
+          Nobody has published the affected versions of {counted(exploitedWithoutSoftware, "more exploited vulnerability", "more exploited vulnerabilities")}.
         </p>
       )}
       <p>
@@ -85,7 +84,7 @@ export function Sources({ data: { sources, attributions, exploitedWithoutSoftwar
             .{" "}
           </>
         )}
-        {unread && `${unread.toLocaleString("en")} of the NVD's records can't be read, so ${unread === 1 ? "it" : "they"} may be missing here, or out of date. `}
+        {unread && `${unread.toLocaleString("en")} of the NVD's records can't be read. `}
         <Untrusted text={attributions.map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(" ")} />
       </p>
     </div>

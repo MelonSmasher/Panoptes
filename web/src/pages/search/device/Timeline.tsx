@@ -98,7 +98,7 @@ function sentence(entry: TimelineEntry): ReactNode {
     case "appeared":
       return entry.visitorSince ? (
         <>
-          In a network that isn't for visitors, for the first time. It had been a visitor since <At date={entry.visitorSince} />
+          In a network that isn't for visitors. It had been a visitor since <At date={entry.visitorSince} />
         </>
       ) : (
         "Seen for the first time"
@@ -106,10 +106,10 @@ function sentence(entry: TimelineEntry): ReactNode {
     case "went_stale":
       return entry.unwatchedBy.length > 0 ? (
         <>
-          Nobody looks for it any more since <Untrusted text={list(entry.unwatchedBy.map((eye) => called(eye, "eye")))} /> left, so nobody knows whether it's there
+          Nobody looks for it any more since <Untrusted text={list(entry.unwatchedBy.map((eye) => called(eye, "eye")))} /> left
         </>
       ) : (
-        "Not seen for a while, though somebody was looking"
+        "Not seen for a while"
       );
     case "returned":
       return (
@@ -204,7 +204,7 @@ function sentence(entry: TimelineEntry): ReactNode {
     case "merged":
       return (
         <>
-          Turned out to be the same device as <Untrusted text={entry.other} />, which became part of it
+          Turned out to be the same device as <Untrusted text={entry.other} />
         </>
       );
     case "decided":

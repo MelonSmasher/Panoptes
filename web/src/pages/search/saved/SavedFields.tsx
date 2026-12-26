@@ -16,7 +16,7 @@ export function SavedFields({ settings }: { settings?: SavedSettings }) {
         label="Show it on the home page"
         name="tile"
         defaultChecked={settings?.tile}
-        hint={`With the number of devices that it finds.${shares ? " If it's shared, that's on everybody's." : ""}`}
+        hint={shares ? "If it's shared, that's on everybody's." : undefined}
       />
     </>
   );

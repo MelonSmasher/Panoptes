@@ -333,7 +333,7 @@ test.each(["192.0.2.52", "ip:192.0.2.52"])("a search for %s says that more than 
   renderSearch(resultsFor(query));
   const says = await screen.findByText(/^More than one device uses 192\.0\.2\.52/);
   expect(screen.getByText("No password")).toBeTruthy();
-  expect(within(says).getByRole("link", { name: "See who had it, and when" }).getAttribute("href")).toBe("/address/192.0.2.52");
+  expect(within(says).getByRole("link", { name: "See who had it when" }).getAttribute("href")).toBe("/address/192.0.2.52");
 });
 
 test("a search for anything else doesn't speak of one address", async () => {

@@ -23,9 +23,9 @@ export function Cameras({ id, cameras, pictured }: { id: string; cameras?: State
     onMutate: () => setDone(""),
     onSuccess: (_, allowed) =>
       setDone(
-        allowed === "retry" ? "The next scan asks again if pictures are still allowed." : allowed
-          ? "Allowed. The next scan takes a picture, if it asks for no login."
-          : "Stopped. The pictures are deleted. A scan that's underway may still look, and that picture is thrown away.",
+        allowed === "retry" ? "The next scan asks again." : allowed
+          ? "Allowed."
+          : "Stopped. The pictures are deleted.",
       ),
     onSettled: () => Promise.all(["scans", "device", "document"].map((key) => queries.invalidateQueries({ queryKey: [key] }))),
   });
@@ -42,12 +42,12 @@ export function Cameras({ id, cameras, pictured }: { id: string; cameras?: State
     <div className="inplace">
       {ports.length > 0 && !allowed && (
         <p>
-          <strong>It may be a camera: it speaks RTSP, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> If it asks for no login, Panoptes can take one picture a day.
+          <strong>It may be a camera: it speaks RTSP, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> Panoptes can take one picture a day, and never logs in.
         </p>
       )}
       {allowed && known && looks.length === 0 && (
         <p>
-          <strong>Nobody has asked its camera for a picture yet.</strong> The next scan does that, and never logs in.
+          <strong>The next scan asks its camera for a picture,</strong> and never logs in.
         </p>
       )}
       {allowed && looks.map((l) => <Look key={`${l.space.id} ${l.port}`} look={l} hasPicture={pictured?.has(l.port) ?? false} />)}
@@ -94,40 +94,38 @@ function Look({ look: { port, outcome, codec, at }, hasPicture }: { look: Camera
     case "seen":
       return (
         <p>
-          <strong>Anyone on this network can watch the camera on port {port}.</strong> It asks for no login. The picture was taken <Ago date={at} />, and is with the port under Services.
+          <strong>Anyone on this network can watch the camera on port {port},</strong> because it asks for no login. The picture from <Ago date={at} /> is under Services.
         </p>
       );
     case "login":
       return (
         <p>
-          <strong>The camera on port {port} asks for a login,</strong> so there's no picture. No login was tried. That was <Ago date={at} />, and nobody asks again until somebody says so.
+          <strong>The camera on port {port} asks for a login,</strong> so there's no picture. It was asked <Ago date={at} />.
         </p>
       );
     case "no_stream":
       return (
         <p>
-          <strong>{missing} of the camera on port {port}.</strong> It has no video at the address that it announces, or at "/" if it announces none. Panoptes doesn't guess others. It was asked <Ago date={at} />.
+          <strong>{missing} of the camera on port {port}.</strong> It sent no video when it was asked <Ago date={at} />.
         </p>
       );
     case "no_decoder":
       return (
         <p>
-          <strong>
-            This camera sends <Untrusted text={codec || "H.264"} />.
-          </strong>{" "}
-          Panoptes needs a decoder for that, which you build yourself: see step 9 of the installation guide. Even so, anyone on this network can watch the camera on port {port}, because it asks for no login.
+          <strong>Anyone on this network can watch the camera on port {port},</strong> because it asks for no login. For a picture, Panoptes needs the decoder for{" "}
+          <Untrusted text={codec || "H.264"} /> from step 9 of the installation guide.
         </p>
       );
     case "unknown_format":
       return (
         <p>
-          <strong>{missing} of the camera on port {port}.</strong> What it sends isn't video, or in a format that Panoptes doesn't know. It was asked <Ago date={at} />.
+          <strong>{missing} of the camera on port {port}.</strong> It sent something that Panoptes can't read when it was asked <Ago date={at} />.
         </p>
       );
     case "failed":
       return (
         <p>
-          <strong>{missing} of the camera on port {port}.</strong> The last try <Ago date={at} /> didn't work. Perhaps too many others were watching. The next one is a day later.
+          <strong>{missing} of the camera on port {port}.</strong> The last try <Ago date={at} /> didn't work. The next one is a day later.
         </p>
       );
   }

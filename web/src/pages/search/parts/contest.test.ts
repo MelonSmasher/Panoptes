@@ -11,7 +11,7 @@ test("two devices, or more, with the same address", () => {
   expect(contestWords(printer, contest({ others: [laptop] }))).toBe("Is used by two devices: printer and a device without a name");
   expect(contestWords(printer, contest({ others: [core, laptop] }))).toBe("Is used by 3 devices: printer, core-1 and a device without a name");
   expect(isRouters(contest({ others: [laptop] }))).toBe(false);
-  const cards = "That's mostly one machine with two network cards, but somebody who answers for both looks the same";
+  const cards = "That's mostly one machine with two network cards, or somebody answering for both";
   expect(contestWords(printer, contest({ others: [laptop], also: ["192.0.2.8"] }))).toBe(`Is used by two devices: printer and a device without a name. They share 192.0.2.8 too. ${cards}`);
   expect(contestWords(printer, contest({ others: [laptop], also: ["192.0.2.8", "192.0.2.9", "192.0.2.10", "192.0.2.11"] }))).toContain("They share 192.0.2.8, 192.0.2.9, and 2 more too.");
 });

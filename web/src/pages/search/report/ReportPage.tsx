@@ -162,7 +162,7 @@ function Shown({ breakdown, by, devices, filters }: { breakdown: Breakdown; by: 
   if (rows.length === 0) {
     return (
       <Notice title={devices === 0 ? "No device matches" : `None of them has a value for ${filter || by[0]}`}>
-        <p>{devices === 0 ? "There's nothing to break down." : "Try another filter above."}</p>
+        {devices > 0 && <p>Try another filter above.</p>}
       </Notice>
     );
   }
@@ -199,7 +199,7 @@ function Shown({ breakdown, by, devices, filters }: { breakdown: Breakdown; by: 
       {!everyDeviceOnce && (
         <p className="report__note">
           {more && "There are more values than these. "}
-          A device can have several values, or none, so the numbers needn't add up.
+          A device can have several of them, or none.
         </p>
       )}
     </>

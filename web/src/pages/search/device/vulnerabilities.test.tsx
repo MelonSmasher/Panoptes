@@ -70,7 +70,6 @@ test("says first what to update, in one line for each piece of software", async 
   expect(boa).not.toContain("exploited");
   expect(exim).toContain("One of its vulnerabilities is known to be exploited elsewhere.");
   expect(exim).toContain("That ends 4 of its 5 likely vulnerabilities. No repair is known for the other one, which attackers use.");
-  expect(part.textContent).toMatch(/What's part of a device comes with its maker's next firmware\.$/);
   // It comes before the list.
   expect(part.compareDocumentPosition(await list(/^Likely \(1\)/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -203,8 +202,8 @@ test("a device without any says what that means, and an old copy says that it is
   const old: VulnerabilityData = { sources: [{ name: "nvd", asOf: new Date(Date.now() - 9 * 86_400_000), problem: "no route", unread: 1200 }], exploitedWithoutSoftware: 0, attributions: ["Thanks."] };
   renderSearch(at, { ...showing([]), vulnerabilityData: async () => old });
   await screen.findByText(/None of its services gives a version that's known to be vulnerable\./);
-  expect(screen.getByText(/^Known vulnerabilities, from the NVD/).textContent).toBe("Known vulnerabilities, from the NVD: this is from 9 days ago, so what came after that is missing. The last update failed: no route");
-  expect(screen.getByText(/of the NVD's records can't be read/).textContent).toContain("1,200 of the NVD's records can't be read, so they may be missing here");
+  expect(screen.getByText(/^Known vulnerabilities, from the NVD/).textContent).toBe("Known vulnerabilities, from the NVD: this is from 9 days ago. The last update failed: no route");
+  expect(screen.getByText(/of the NVD's records can't be read/).textContent).toContain("1,200 of the NVD's records can't be read.");
   // Nobody has loaded the other two, and that's no smaller matter.
   expect(screen.getByText(/^Exploited ones, from CISA's catalog/).textContent).toBe("Exploited ones, from CISA's catalog: nobody has loaded this yet");
   expect(screen.getByText(/, from EPSS/).textContent).toMatch(/: nobody has loaded this yet$/);
@@ -214,7 +213,7 @@ test("a device without any says what that means, and an old copy says that it is
 test("the page about a device says what can't be compared with it, as the home page does", async () => {
   const some: VulnerabilityData = { sources: ["nvd", "kev", "epss"].map((name) => ({ name, asOf: new Date() })), exploitedWithoutSoftware: 31, attributions: [] };
   renderSearch(at, { ...showing([]), vulnerabilityData: async () => some });
-  await screen.findByText(/^31 more exploited vulnerabilities can't be compared/);
+  await screen.findByText(/affected versions of 31 more exploited vulnerabilities\.$/);
   expect(document.querySelector(".sources__problem")).toBeNull();
   expect(document.querySelector(".sources")!.textContent).toContain("The NVD's records are from just now, CISA's list of exploited ones is from just now, and EPSS's odds for the others are from just now.");
 });
@@ -281,7 +280,7 @@ test("inventory support counts link to the same three searches", async () => {
   expect((await screen.findByRole("link", { name: "1 device" })).getAttribute("href")).toBe("/?q=support%3Aended");
   expect(screen.getByRole("link", { name: "7 devices" }).getAttribute("href")).toBe("/?q=support%3Aending");
   expect(screen.getByRole("link", { name: "4 devices" }).getAttribute("href")).toBe("/?q=support%3Apaid");
-  expect(screen.getAllByText(/^Across your inventory,/)).toHaveLength(3);
+  expect(screen.getAllByText(/^In your inventory,/)).toHaveLength(3);
   expect(screen.getByText(/Support dates from endoflife.date are/)).toBeDefined();
 });
 

@@ -10,25 +10,24 @@ test("a search says how many visitors aren't among what it found, and shows them
   const user = userEvent.setup();
   const { location } = renderSearch(resultsFor("switch:sw-office switch.port:Gi1/0/24"));
   await found(/^2 devices on sw-office/);
-  expect((await screen.findByText(/visitors aren't among them/)).textContent).toContain("12 visitors aren't among them. Show visitors too");
-  await user.click(screen.getByRole("link", { name: "Show visitors too" }));
+  await user.click(await screen.findByRole("link", { name: "Show 12 visitors too" }));
   await found(/^14 devices/);
   expect(location()).toBe("/?q=switch%3Asw-office+switch.port%3AGi1%2F0%2F24+visitor%3Atrue%2Cfalse");
-  expect(screen.queryByText(/among them\. Show/)).toBeNull();
+  expect(screen.queryByRole("link", { name: /visitors too/ })).toBeNull();
 });
 
 test("the visitor count has its own line apart from the age limit", async () => {
   renderSearch(resultsFor(""));
-  const visitors = await screen.findByText(/visitors aren't among them/);
+  const visitors = (await screen.findByRole("link", { name: /^Show \d+ visitors too$/ })).parentElement!;
+  expect(visitors.className).toBe("found__visitors");
   expect(visitors.textContent).not.toContain("Include older devices");
-  expect(visitors.contains(screen.getByRole("link", { name: "Show visitors too" }))).toBe(true);
 });
 
 test("if only visitors match, it says that rather than that nobody does", async () => {
   const user = userEvent.setup();
   renderSearch(resultsFor("name:pixel"));
   await screen.findByRole("heading", { name: "Only visitors match" });
-  await user.click(screen.getByRole("link", { name: "Show visitors too" }));
+  await user.click(screen.getByRole("link", { name: /^Show \d+ visitors? too$/ }));
   await found(/^[1-9]\d* devices match$/);
 });
 

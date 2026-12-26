@@ -62,11 +62,11 @@ export function AskedLine({ hit }: { hit: Hit }) {
 /** How sure a search for a CVE is, below the number of devices that it finds. */
 export function HowSure({ query, devices, likely }: { query: string; devices: number; likely: number }): ReactNode {
   const only = <Link to={searchPath(addTerm(query, likelyOnly))}>{likely.toLocaleString("en")}</Link>;
-  if (likely >= devices) return "Likely, going by the versions that they give. Nobody has tested them.";
-  if (likely === 0) return `Only possible for ${devices === 1 ? "it" : "each of them"}: something speaks against it, often a distribution that repairs old versions.`;
+  if (likely >= devices) return "Likely, going by their versions.";
+  if (likely === 0) return "Only possible, because something speaks against it.";
   return (
     <>
-      Likely for {only} of them, going by their versions, and only possible for the other {(devices - likely).toLocaleString("en")}.
+      Likely for {only} of them, going by their versions, and possible for the other {(devices - likely).toLocaleString("en")}.
     </>
   );
 }
@@ -82,23 +82,20 @@ export function NobodyKnown({ cve, more }: { cve: string; more: ReactNode }) {
     return (
       <Notice title={`Nobody can say who has ${cve}`}>
         <p>
-          There's nothing to compare the versions of your software with yet. That data comes from the internet, so it's only fetched once
-          whoever runs this installation turns it on: <code>setup.sh --vulnerabilities</code>
+          <code>setup.sh --vulnerabilities</code> fetches the known vulnerabilities from the internet.
         </p>
       </Notice>
     );
   }
   return (
     <Notice title={`No device is known to have ${cve}`} actions={more}>
-      {unchecked !== undefined && unchecked > 0 ? (
+      {unchecked !== undefined && unchecked > 0 && (
         <p>
           <Link to={searchPath(uncheckedQuery)}>
             {unchecked.toLocaleString("en")} {unchecked === 1 ? "device" : "devices"}
           </Link>{" "}
-          {unchecked === 1 ? "has" : "have"} software that doesn't say its version, so nobody can say whether {unchecked === 1 ? "it has" : "they have"} it.
+          {unchecked === 1 ? "has" : "have"} software that doesn't say its version.
         </p>
-      ) : (
-        <p>None of your devices gives a version that has it, or that may have it.</p>
       )}
     </Notice>
   );

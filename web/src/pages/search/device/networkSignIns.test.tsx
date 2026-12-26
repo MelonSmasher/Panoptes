@@ -11,9 +11,9 @@ test("the refused name stays separate from the people who signed in", async () =
   const user = userEvent.setup();
   renderSearch("/device/dev_02");
   const block = await screen.findByRole("region", { name: "Whose it is" });
-  expect(block.textContent).toContain("Last signed in: EXAMPLE\\sam, today, on 8 of the last 90 days");
+  expect(block.textContent).toContain("EXAMPLE\\sam, today, and on 8 of the last 90 days");
   expect(block.textContent).toContain("Calls itself PC-042, but the server refused that");
-  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing, because there's a gap in a server's log\./);
+  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing\./);
   await user.click(within(block).getByText("Who else signed in (1)"));
   expect(within(block).getByRole("listitem").textContent).toContain("EXAMPLE\\lee");
 });

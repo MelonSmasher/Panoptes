@@ -174,10 +174,10 @@ describe("the list", () => {
     const remote = await row("Remote desktops");
     await within(remote).findByRole("link", { name: /^30 days, up to 9: saved_remote/ });
     await user.click(screen.getByRole("button", { name: "Delete Remote desktops" }));
-    expect(screen.getByText(/^Its daily numbers since January 5(, 2026)? are deleted too, and nobody can work them out again\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Its daily numbers since January 5(, 2026)? are deleted for good\.$/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Delete Not seen lately" }));
-    expect(screen.getByText("It isn't counted every day any more, either.")).toBeTruthy();
+    expect(screen.queryByText(/every day|daily/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Delete Dashboards" }));
     expect(screen.queryByText(/every day|daily/)).toBeNull();
@@ -249,7 +249,7 @@ describe("downloading results", () => {
     const link = screen.getByRole("link", { name: "CSV of the services" });
     expect([link.getAttribute("href"), link.getAttribute("download")]).toEqual(["/file.service.csv", "panoptes-services.csv"]);
     expect(exportUrl).toHaveBeenCalledWith({ query: "vendor:northgate", format: "json", per: "device" });
-    expect(screen.queryByText(/A download stops at/)).toBeNull();
+    expect(screen.queryByText(/devices seen last are in it/)).toBeNull();
   });
 
   test("says when it won't have everything", async () => {
@@ -257,7 +257,7 @@ describe("downloading results", () => {
     const sample = createSampleApi();
     renderSearch(resultsFor(""), { search: async (request) => ({ ...(await sample.search(request)), devices: 12_345, exportLimit: 10_000 }) });
     await user.click(await screen.findByRole("button", { name: "Download the results" }));
-    expect(screen.getByText(/^The search finds 12,345 devices\. A download stops at the 10,000/)).toBeTruthy();
+    expect(screen.getByText(/^Only the 10,000 devices seen last are in it\.$/)).toBeTruthy();
   });
 
   test("there's nothing to download or to break down without a device", async () => {

@@ -17,13 +17,13 @@ test("a port that isn't counted, once for both transports", async () => {
   renderSearch(at, showing({ inPlace: [dns, { ...dns, transport: "tcp" }] }));
   const words = (await screen.findByText(/isn't counted/)).closest("p")!.textContent;
   expect(words).toBe(
-    "DNS on port 53 isn't counted. An address in the same network that nobody has gave the same answer over TCP and UDP, last on January 4, so something in between may be answering, such as the router.",
+    "DNS on port 53 isn't counted. An unused address in the same network gave the same answer over TCP and UDP, last on January 4.",
   );
 });
 
 test("one that stays listed has nothing to say about it", async () => {
   renderSearch(at, showing({ inPlace: [{ ...dns, listed: true }] }));
-  expect((await screen.findByText(/can't be checked since January 2/)).closest("p")!.textContent).toMatch(/such as the router\.$/);
+  expect((await screen.findByText(/can't be checked since January 2/)).closest("p")!.textContent).toMatch(/An unused address in the same network gave the same answer/);
   expect(screen.queryByRole("button", { name: "This device really has it" })).toBeNull();
 });
 
@@ -36,13 +36,13 @@ test("only one of the two stays listed", async () => {
 
 test("a firewall that takes every connection", async () => {
   renderSearch(at, showing({ inPlace: [{ ...dns, transport: "tcp", port: 0, protocol: "" }] }));
-  await screen.findByText("TCP ports that say nothing aren't counted, unless they were found before.");
+  await screen.findByText("TCP ports that say nothing aren't counted,");
   expect(screen.queryByRole("button", { name: "This device really has it" })).toBeNull();
 });
 
 test("the router's page names the networks", async () => {
   renderSearch(at, showing({ forNetworks: [{ network: "198.51.100.0/24", transport: "udp", port: 53, protocol: "<b>dns</b>", addresses: 1 }] }));
-  await screen.findByText("Something may answer here in place of other devices.");
+  await screen.findByText("Something may answer here in place of other devices,");
   expect(screen.getByRole("link", { name: /198\.51\.100\.0\/24/ }).closest("li")!.textContent).toBe("198.51.100.0/24: <b>dns</b> on port 53, over UDP, at 1 address");
 });
 
@@ -54,9 +54,9 @@ test("somebody can say that the device really has it, and take that back", async
   });
   renderSearch(at, { scans: async () => ({ ...none, inPlace: [dns, { ...dns, transport: "tcp" as const }], ownPorts }), setOwnPort });
   await user.click(await screen.findByRole("button", { name: "This device really has it" }));
-  expect((await screen.findByText(/that this device really has port 53/)).closest("p")!.textContent).toBe("alma said on January 2 that this device really has port 53, over TCP and UDP. So it isn't compared.");
+  expect((await screen.findByText(/that this device really has port 53/)).closest("p")!.textContent).toBe("alma said on January 2 that this device really has port 53, over TCP and UDP.");
   expect(setOwnPort.mock.calls).toEqual([["dev_02", "udp", 53, true], ["dev_02", "tcp", 53, true]]);
-  expect(document.activeElement).toBe(screen.getByText("Port 53 isn't compared from the next scan on."));
+  expect(document.activeElement).toBe(screen.getByText("Port 53 counts from the next scan on."));
   expect(screen.queryByText(/isn't counted/)).toBeNull();
   await user.click(screen.getByRole("button", { name: "Take that back" }));
   await screen.findByText(/isn't counted/);
@@ -76,6 +76,6 @@ test("a machine's port that refused the last look says why, and only that one", 
   const busy = [{ ip: "192.0.2.10", port: 502, since, last: since }];
   renderSearch(at, { ...showing({ busy }), device: async (id) => ({ ...(await sample.device(id)), services: [quiet(502), quiet(9999)] }) });
   const port = (n: number) => screen.findByRole("region", { name: `Port ${n}, unknown protocol` });
-  await waitFor(async () => expect((await port(502)).textContent).toContain("It refused the last look. That's normal while somebody else is connected"));
+  await waitFor(async () => expect((await port(502)).textContent).toContain("It refused the last look, as many machines do while somebody else is connected."));
   expect((await port(9999)).textContent).not.toContain("refused");
 });

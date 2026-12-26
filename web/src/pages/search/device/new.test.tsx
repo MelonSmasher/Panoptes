@@ -13,7 +13,7 @@ test("a new device's page says so, and one press says that it belongs here", asy
   const user = userEvent.setup();
   renderSearch(at);
   const said = await bar();
-  expect(said.textContent).toMatch(/^New in 24 hours\. It was first seen (yesterday )?at \d+:\d\d [AP]M, and nobody has said that it belongs here\./);
+  expect(said.textContent).toMatch(/^New in 24 hours, first seen (yesterday )?at \d+:\d\d [AP]M\./);
   await user.click(within(said).getByRole("button", { name: "It belongs here" }));
   const done = await screen.findByText(/^It belongs here now/);
   await waitFor(() => expect(document.activeElement).toBe(done));

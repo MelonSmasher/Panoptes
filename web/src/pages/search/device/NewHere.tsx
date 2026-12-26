@@ -25,7 +25,7 @@ export function NewHere({ device }: { device: Device }) {
   if (done) {
     return (
       <p ref={status} className="device__belongs" role="status" tabIndex={-1}>
-        It belongs here now. You can take that back in the notes on it.
+        It belongs here now.
       </p>
     );
   }
@@ -33,7 +33,7 @@ export function NewHere({ device }: { device: Device }) {
   return (
     <div className="device__new bleed" role="group" aria-label="It's new">
       <p>
-        <strong>New in 24 hours.</strong> It was first seen {whenWords(device.firstSeen)}, and nobody has said that it belongs here.
+        <strong>New in 24 hours,</strong> first seen {whenWords(device.firstSeen)}.
       </p>
       {edits && (
         <button className="button" type="button" disabled={known.isPending} onClick={() => known.mutate({ known: true }, { onSuccess: () => setSaid(true) })}>

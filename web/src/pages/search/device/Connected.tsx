@@ -127,14 +127,13 @@ function HowKnown({ data }: { data: Connected }) {
         </Fragment>
       ))}
       {read && <>, read <Ago date={read} /></>}.
-      {data.nowCount > 0 && ` A device stays in ${ports.length > 0 ? "the switch's" : "that"} table for some minutes after it has left.${ports.length > 0 ? " The switch can't tell Wi-Fi from a cable." : ""}`}
       {data.nowCount > 0 && others.length > 0 && (
         <>
           {" "}
           <Untrusted text={list(others.map((o) => called(o, "access point")))} /> {others.length > 1 ? "are" : "is"} on that port too, so some of these can be connected to {others.length > 1 ? "those" : "that one"}.
         </>
       )}
-      {wifi.length > 0 && <Untrusted text={` By the names that somebody entered, the Wi-Fi is ${wifi.join(", ")}.`} />}
+      {wifi.length > 0 && <Untrusted text={` The Wi-Fi is ${wifi.join(", ")}.`} />}
     </p>
   );
 }
@@ -145,12 +144,12 @@ function NoPlace({ device: { locations } }: { device: Device }) {
     <section className="network">
       <h2>Its devices show up on another access point</h2>
       <p>
-        This one is connected through <Point of={through.device} />, so a switch has its devices on the same port as those of that one. Nobody can tell them apart.
+        This one is connected through <Point of={through.device} />, so nobody can tell their devices apart.
       </p>
     </section>
   ) : (
     <Notice title="Nobody knows who's connected through it">
-      <p>No switch that's read hears this access point on one of its ports. Once an eye reads the switch that it's plugged into, and the access point announces itself there over LLDP or CDP, its devices show up here.</p>
+      <p>An eye has to read its switch, and the access point has to announce itself there over LLDP or CDP.</p>
     </Notice>
   );
 }

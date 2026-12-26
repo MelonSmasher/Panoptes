@@ -61,7 +61,7 @@ function PageCrashed() {
         <p>
           {outdated
             ? "Panoptes may have been updated, or the server can't be reached."
-            : "It's a bug in Panoptes. Reloading usually helps; the browser's console has the details."}
+            : "It's a bug in Panoptes, and reloading usually helps."}
         </p>
       </Notice>
     </div>

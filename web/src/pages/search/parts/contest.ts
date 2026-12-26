@@ -31,7 +31,7 @@ export const isRouters = ({ gateways, polled }: Contest): boolean => gateways.le
 export const interception = "If that's no mistake, somebody may be reading everybody's traffic";
 
 /** What it mostly means if two devices share several addresses, and what else it can mean. */
-export const twoCards = "That's mostly one machine with two network cards, but somebody who answers for both looks the same";
+export const twoCards = "That's mostly one machine with two network cards, or somebody answering for both";
 
 /** Some addresses, as a phrase. */
 export const few = (ips: string[]): string => list(ips.length > 3 ? [...ips.slice(0, 2), `${ips.length - 2} more`] : ips);

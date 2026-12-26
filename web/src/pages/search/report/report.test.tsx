@@ -75,7 +75,7 @@ test("three filters are a grid for each value of the first", async () => {
   renderSearch("/report?q=&by=site&by=vendor&by=port&size=5");
   const warehouse = await screen.findByRole("region", { name: "site Warehouse" });
   expect(within(warehouse).getByRole("heading").textContent).toBe("Warehouse 12");
-  expect(screen.getByText(/needn't add up/)).toBeTruthy();
+  expect(screen.getByText(/A device can have several of them, or none/)).toBeTruthy();
   expect(within(warehouse).getByRole("table", { name: "Devices by vendor and open port" })).toBeTruthy();
   expect(screen.queryAllByLabelText("Then by")).toHaveLength(2);
 });
@@ -100,7 +100,7 @@ test("a time is a chart, whose numbers are in a table too", async () => {
   // What has no start or no end stands for any length, so it's apart from the others, and always named.
   expect([...chart.querySelectorAll(".columns__open .columns__label")].map((l) => l.textContent)).toEqual(["Before Mar 1", "From Mar 8"]);
   expect(rows).toEqual(["WhenDevices", "Before Mar 1, 20262", "Mar 1, 2026 to Mar 8, 20264", "From Mar 8, 20261"]);
-  expect(screen.queryByText(/needn't add up/)).toBeNull();
+  expect(screen.queryByText(/A device can have several of them, or none/)).toBeNull();
 });
 
 test("the sample cuts time into stretches that cover every device once", async () => {

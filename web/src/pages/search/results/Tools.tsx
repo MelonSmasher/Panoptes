@@ -81,15 +81,15 @@ function Save({ query, shared = false, onSaved, close }: { query: string; shared
         close();
       }}
     >
-      {shared && <p>An alert goes by a search that's saved and shared. Give this one a name, and the next page is about the alert.</p>}
+      {shared && <p>An alert needs a search that's saved and shared.</p>}
       <SavedFields settings={shared ? { name: "", description: "", query, shared: true, tile: false } : undefined} />
     </Form>
   );
 }
 
 const kinds: { per: ExportRequest["per"]; title: string; about: string }[] = [
-  { per: "device", title: "Devices", about: "One row for each, with its names, addresses, vendor, site and tags" },
-  { per: "service", title: "Services", about: "One row for each service that the search is about, with its port, software and banner" },
+  { per: "device", title: "Devices", about: "Names, addresses, vendor, site and tags" },
+  { per: "service", title: "Services", about: "Port, software and banner of each one that matches" },
 ];
 
 function Download({ query, result: { devices, exportLimit } }: { query: string; result: SearchResult }) {
@@ -98,8 +98,7 @@ function Download({ query, result: { devices, exportLimit } }: { query: string; 
     <div className="stack">
       {devices > exportLimit && (
         <p>
-          The search finds {devices.toLocaleString("en")} devices. A download stops at the {exportLimit.toLocaleString("en")} that
-          were seen last.
+          Only the {exportLimit.toLocaleString("en")} devices seen last are in it.
         </p>
       )}
       <dl className="tools__downloads">

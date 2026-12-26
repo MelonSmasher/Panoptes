@@ -21,27 +21,27 @@ test("somebody allows it for this one, and takes it back", async () => {
     cameras = { ...off, ...said, allowed };
   });
   renderSearch(at, { scans: async () => ({ ...none, cameras }), allowCamera });
-  expect(await says(/It may be a camera/)).toMatch(/If it asks for no login, Panoptes can take one picture a day\.$/);
+  expect(await says(/It may be a camera/)).toMatch(/Panoptes can take one picture a day, and never logs in\.$/);
   const button = screen.getByRole("button", { name: "Allow pictures of its camera" });
   await user.click(button);
-  await screen.findByText(/Nobody has asked its camera for a picture yet/);
+  await screen.findByText(/The next scan asks its camera for a picture/);
   expect(screen.getByText(/allowed this/).textContent).toBe("alma allowed this on January 2.");
-  expect(document.activeElement).toBe(screen.getByText(/^Allowed\. The next scan/));
+  expect(document.activeElement).toBe(screen.getByText("Allowed."));
   await user.click(screen.getByRole("button", { name: "Stop for this device, and delete the pictures" }));
-  await screen.findByText("Stopped. The pictures are deleted. A scan that's underway may still look, and that picture is thrown away.");
+  await screen.findByText("Stopped. The pictures are deleted.");
   await waitFor(() => expect(screen.getByRole("button", { name: "Allow pictures of its camera" })).toBeTruthy());
   expect(allowCamera.mock.calls).toEqual([["dev_02", true], ["dev_02", false]]);
 });
 
 test.each<[CameraLook["outcome"], string, RegExp]>([
-  ["seen", "JPEG", /^Anyone on this network can watch the camera on port 554\. It asks for no login\./],
-  ["no_stream", "", /no video at the address that it announces, or at "\/" if it announces none\. Panoptes doesn't guess others\./],
-  ["no_decoder", "H.264", /^This camera sends H\.264\. Panoptes needs a decoder for that, which you build yourself: see step 9 of the installation guide\. Even so, anyone/],
-  ["unknown_format", "", /a format that Panoptes doesn't know/],
+  ["seen", "JPEG", /^Anyone on this network can watch the camera on port 554, because it asks for no login\./],
+  ["no_stream", "", /^There's no picture of the camera on port 554\. It sent no video/],
+  ["no_decoder", "H.264", /^Anyone on this network can watch the camera on port 554, because it asks for no login\. .*decoder for H\.264 from step 9 of the installation guide\.$/],
+  ["unknown_format", "", /something that Panoptes can't read/],
   ["failed", "", /The next one is a day later\.$/],
 ])("what came of it: %s", async (outcome, codec, want) => {
   renderSearch(at, showing({ ...off, allowed: true, looks: [{ ...look, outcome, codec }] }));
-  expect(await says(outcome === "no_decoder" ? /This camera sends/ : /port 554/)).toMatch(want);
+  expect(await says(/port 554/)).toMatch(want);
   expect(screen.getByText(/allowed for all cameras/).textContent).toBe("This is allowed for all cameras, in the settings.");
   expect(screen.queryByRole("button", { name: /^(Allow|Ask)/ })).toBeNull();
 });
@@ -50,7 +50,7 @@ test("one that wants a login is asked again when somebody says so", async () => 
   const user = userEvent.setup();
   const allowCamera = vi.fn(async () => {});
   renderSearch(at, { ...showing({ ...off, allowed: true, looks: [{ ...look, outcome: "login" }] }), allowCamera });
-  expect(await says(/asks for a login/)).toMatch(/No login was tried\..*nobody asks again until somebody says so\.$/);
+  expect(await says(/asks for a login/)).toMatch(/so there's no picture\. It was asked /);
   await user.click(screen.getByRole("button", { name: "Ask the camera again" }));
   expect(allowCamera).toHaveBeenCalledWith("dev_02", true, true);
 });

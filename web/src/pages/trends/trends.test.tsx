@@ -56,7 +56,7 @@ describe("the charts", () => {
     // Solid for the days that are over, and hollow for today.
     expect(barsOf(chart)).toEqual(["0 day", "2 day", "3 part"]);
     expect(screen.getByText("A gap in every chart is a day on which nobody counted.")).toBeTruthy();
-    expect(screen.queryByText(/small numbers/)).toBeNull();
+    expect(screen.queryByText(/too few devices/)).toBeNull();
     const table = screen.getByRole("table", { name: "Devices by status", hidden: true });
     expect(within(table).getAllByRole("cell", { hidden: true }).map((c) => c.textContent)).toEqual(["7", "6", "Nobody counted", "4"]);
   });
@@ -64,7 +64,7 @@ describe("the charts", () => {
   test("a drop on a day without an eye is explained, and so is a changed search", async () => {
     const out = days.map((d, i) => (i === 2 ? { ...d, outages: [{ eye: "eye-2", site: "Lab", minutes: 20 }, { eye: "<b>eye</b>", site: "Office", minutes: 90 }] } : d));
     renderTrends("/trends", { course: async () => ({ ...course([4, 5, 1, 5], { changes: [{ day: days[1]!.day, query: "port:22" }] }), period: { ...course([4, 5, 1, 5]).period, days: out } }) });
-    expect((await screen.findByText(/On the days with a mark below them an eye was offline/)).textContent).toMatch(/: <b>eye<\/b> for 2 hours and eye-2 for 20 minutes on [A-Z][a-z]+ \d+(, \d{4})?\.$/);
+    expect((await screen.findByText(/On the days with a mark below them, an eye was offline/)).textContent).toMatch(/: <b>eye<\/b> for 2 hours and eye-2 for 20 minutes on [A-Z][a-z]+ \d+(, \d{4})?\.$/);
     expect(document.querySelectorAll(".bars-of__outage")).toHaveLength(1);
     expect(document.querySelectorAll(".bars-of__change")).toHaveLength(1);
     expect(screen.getByText(/The search was changed on/).textContent).toContain("port:22");
@@ -77,7 +77,7 @@ describe("the charts", () => {
     const chart = await screen.findByRole("figure");
     pointAt(chart, 150);
     expect(chart.querySelector(".trend__when")!.textContent).toMatch(/: not listed$/);
-    expect(screen.getByText(/which aren't kept/)).toBeTruthy();
+    expect(screen.getByText("A gap in one chart is a day with too few devices to list.")).toBeTruthy();
     expect(screen.queryByText(/nobody counted/)).toBeNull();
   });
 
@@ -98,8 +98,8 @@ describe("the charts", () => {
   test("the notes say what the numbers are about", async () => {
     const lines = Array.from({ length: 10 }, (_, i) => ({ value: `v${i}`, label: `Vendor ${i}`, query: `vendor:v${i}`, devices: [1, 1, 1, 1], average: 1 }));
     renderTrends("/trends?of=vendor", { course: async () => ({ period: { days, lines }, changes: [] }) });
-    await screen.findByText("These are the 10 with the most devices in that time.");
-    expect(screen.getByText(/A search for a vendor goes by the words in its name/)).toBeTruthy();
+    await screen.findByText("These are the 10 with the most devices.");
+    expect(screen.getByText("Each chart has a scale of its own.")).toBeTruthy();
     expect(screen.getByText(/A device counts for every day on which it was seen/)).toBeTruthy();
   });
 
@@ -128,7 +128,7 @@ describe("the charts", () => {
     const long = (day: string) => utcDayWords(new Date(day));
     // Only days on the chart have bars.
     expect(screen.getByText(/A hollow bar is a day that wasn't counted to the end/).textContent).toMatch(new RegExp(`: ${long(some[1]!.day)}\\.$`));
-    expect(screen.getByText(`In the time before, ${long(before.days[0]!.day)} wasn't counted to the end, so there may have been more devices then.`)).toBeTruthy();
+    expect(screen.getByText(`In the time before, ${long(before.days[0]!.day)} wasn't counted to the end.`)).toBeTruthy();
     const table = screen.getByRole("table", { name: "Devices by status", hidden: true });
     expect(within(table).getAllByRole("rowheader", { hidden: true }).map((c) => c.textContent)).toEqual([`${long(last)}, so far`, long(some[2]!.day), `${long(some[1]!.day)}, counted in part`, long(some[0]!.day)]);
 
@@ -143,7 +143,7 @@ describe("the charts", () => {
   test("a search that was changed in the time before has no line to point to", async () => {
     const before = { days: days.map((d) => ({ ...d, day: addDays(d.day, -4) })), lines: course([1, 2, 3, 4]).period.lines };
     renderTrends("/trends?compare=1", { course: async () => ({ ...course([4, 5, 6, 7]), compared: before, changes: [{ day: before.days[1]!.day, query: "port:22" }] }) });
-    expect((await screen.findByText(/The search was changed on/)).textContent).toMatch(/, in the time before, so the numbers from before that are about something else/);
+    expect((await screen.findByText(/The search was changed on/)).textContent).toMatch(/, in the time before\. Since then it's port:22/);
     expect(document.querySelector(".bars-of__change")).toBeNull();
     // Whoever can't point at the chart hears about the time before, too.
     expect(screen.getByRole("figure").getAttribute("aria-label")).toMatch(/\. In the time before, between 1 and 4, 5 on average$/);
@@ -193,8 +193,8 @@ describe("what changed between two days", () => {
   test("says if one of them wasn't counted to its end", async () => {
     const compare = vi.fn<TrendsApi["compare"]>(async () => ({ from: { ...days[0]!, complete: false }, until: days[3], more: false, newQuery: "", goneQuery: "", differences: [] }));
     renderTrends("/trends", { compare });
-    expect((await screen.findByText(/wasn't counted to its end/)).textContent).toMatch(/^[A-Z][a-z]+ \d+(, \d{4})? wasn't counted to its end, so there may have been more devices than it says\.$/);
-    expect(screen.getByText("Today isn't over, so its numbers can still grow.")).toBeTruthy();
+    expect((await screen.findByText(/wasn't counted to its end/)).textContent).toMatch(/^[A-Z][a-z]+ \d+(, \d{4})? wasn't counted to its end\.$/);
+    expect(screen.getByText("Today isn't over yet.")).toBeTruthy();
   });
 
   test("the days have to be in order", async () => {
@@ -233,7 +233,7 @@ describe("tracked searches", () => {
     await user.click(screen.getByLabelText("vendor"));
     expect(screen.queryByText(/are deleted/)).toBeNull();
     await user.click(site);
-    expect(screen.getByText("The numbers by site so far are deleted, and nobody can work them out again.")).toBeTruthy();
+    expect(screen.getByText("The numbers by site so far are deleted for good.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     await user.click(site);
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -279,7 +279,7 @@ describe("tracked searches", () => {
     const user = userEvent.setup();
     renderTrends();
     await user.click(await screen.findByRole("button", { name: "Stop tracking Remote desktops" }));
-    expect(screen.getByText(/nobody can work them out again/)).toBeTruthy();
+    expect(screen.getByText(/^Its numbers are deleted for good\.$/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Stop tracking it" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Tracked searches" })).toBeNull());
   });
@@ -394,12 +394,12 @@ test("a viewer sees what's tracked, and can't change it", async () => {
 
 test("on a phone, what to know about the charts is folded, and beside them it isn't", async () => {
   renderTrends();
-  expect((await screen.findByText(/^Each chart has a scale of its own/)).closest("details")).toBeNull();
+  expect((await screen.findByText(/^A device counts for every day/)).closest("details")).toBeNull();
   cleanup();
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })));
   renderTrends();
   const fold = (await screen.findByText("How to read the charts")).closest("details")!;
   expect(fold.open).toBe(false);
-  expect(within(fold).getByText(/^Each chart has a scale of its own/)).toBeTruthy();
+  expect(within(fold).getByText(/^A device counts for every day/)).toBeTruthy();
   vi.unstubAllGlobals();
 });

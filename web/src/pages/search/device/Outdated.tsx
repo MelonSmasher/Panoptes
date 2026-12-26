@@ -48,7 +48,7 @@ export function Untried({ service }: { service: Service }) {
   if (!service.otherTlsUntried || !agreed || oldTls.has(agreed)) return null;
   return (
     <p className="service__seen">
-      It agreed on <Untrusted text={tlsNames[agreed] ?? agreed} />. Whether it takes older versions too wasn't tried.
+      It agreed on <Untrusted text={tlsNames[agreed] ?? agreed} />. Older versions weren't tried.
     </p>
   );
 }

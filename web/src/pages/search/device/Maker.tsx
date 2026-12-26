@@ -24,7 +24,7 @@ export function Maker({ macs, said }: Pick<Device, "macs"> & { said?: Fact }) {
       <details>
         <summary>Why</summary>
         <ul className="kind__reasons">
-          <li>Its MAC address is one of theirs with one bit changed, as with many routers and access points.</li>
+          <li>Its MAC address is one of theirs with one bit changed.</li>
           <li>
             <Untrusted text={evidence(maker)} />
           </li>

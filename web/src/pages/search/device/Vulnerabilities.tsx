@@ -57,9 +57,7 @@ export function Vulnerabilities({ id }: { id: string }) {
     return (
       <Notice title="There's nothing to compare it with yet">
         <p>
-          Panoptes can look up which known vulnerabilities a device's software has. The data for that comes from the internet, so it's only
-          fetched once whoever runs this installation turns that on: <code>setup.sh --vulnerabilities</code>. After that, the first load
-          takes a while.
+          <code>setup.sh --vulnerabilities</code> fetches the known vulnerabilities from the internet.
         </p>
       </Notice>
     );
@@ -75,18 +73,17 @@ export function Vulnerabilities({ id }: { id: string }) {
         </p>
         {likely.length + possible.length === 0 ? (
           <p className="device__about">
-            None of its services gives a version that's known to be vulnerable{hidden.length > 0 && ", apart from those below"}. A service that
-            doesn't say its version can't be compared.
+            None of its services gives a version that's known to be vulnerable{hidden.length > 0 && ", apart from those below"}.
           </p>
         ) : (
-          <p className="device__about">These go by the versions that its services give. Nobody has tested them.</p>
+          <p className="device__about">These go by the versions that its services give.</p>
         )}
         <WhatToUpdate updates={data.updates ?? []} />
         {likely.length > 0 && <List title="Likely" vulnerabilities={likely} {...props} />}
         {possible.length > 0 && (
           <List
             title="Possible"
-            intro="These are less certain. A proxy may pass on an answer from another machine. Panoptes can still warn you if attackers exploit that vulnerability elsewhere."
+            intro="These are less certain, because something speaks against them."
             vulnerabilities={possible}
             {...props}
           />
@@ -404,7 +401,7 @@ export function Suppress({ ports, days: usual = 0, close, save }: { ports: numbe
           <option value={365}>A year</option>
         </SelectField>
       </div>
-      <TextField label="Note" name="note" maxLength={1000} hint="For whoever wonders about it later. You can leave it empty." />
+      <TextField label="Note" name="note" maxLength={1000} />
     </Form>
   );
 }

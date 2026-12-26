@@ -68,10 +68,7 @@ export function Provenance({ device }: { device: Device }) {
         ) : (
           <section>
             <h2>MAC addresses</h2>
-            <p>
-              None seen yet. The device answers on a routed network, so only its IP address is known. It could turn out to
-              be a device that's already listed.
-            </p>
+            <p>None seen, because it's behind a router.</p>
           </section>
         )}
         {device.hostnames.length > 0 && (

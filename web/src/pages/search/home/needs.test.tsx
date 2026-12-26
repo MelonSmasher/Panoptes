@@ -38,7 +38,7 @@ test.each([
   ["the ranges", { occupancy: fails }, {}, "who is watching your ranges"],
 ] satisfies [string, Partial<SearchApi>, Partial<MonitorApi>, string][])("if %s doesn't answer, it says what's missing", async (_, search, monitor, what) => {
   const said = await look(search, monitor);
-  expect(said).toContain(`Nobody can say right now. There's no answer about ${what}.`);
+  expect(said).toContain(`There's no answer about ${what}.`);
   expect(said).not.toContain("Nothing does right now");
 });
 
@@ -67,14 +67,14 @@ test("200 new devices don't push out a foreign DHCP server from six days ago", a
   const search: Partial<SearchApi> = { device: async (id) => ({ ...tank!, id, edits: { ...tank!.edits, known: false } }), count: async () => ({ devices: 200, facets: [] }) as unknown as Awaited<ReturnType<SearchApi["count"]>> };
   const dhcp: SettingsApi["dhcp"] = async () => [{ eye: north, site: { id: "s", name: "Office" }, interface: "eth0", cidrs: ["192.0.2.0/24"], learning: false, more: 0, servers: [{ server: "192.0.2.66", allowed: false, first: foreign.at, last: new Date() }] }];
   const said = await look(search, log, { dhcp });
-  expect(said).toContain("192.0.2.66Hands out addresses on 192.0.2.0/24 at Office, and nobody has said that it belongs there");
+  expect(said).toContain("192.0.2.66Is an unknown DHCP server on 192.0.2.0/24 at Office");
   // Three of them have a line, and that isn't all.
   expect(said).toContain("197 more devices turned up in the last 7 days");
 });
 
 test("a viewer hears of that server too, from the log", async () => {
   const viewer = fakeAuth({ signedIn: { username: "kit", role: "viewer" } });
-  expect(await look({}, log, {}, viewer)).toContain("192.0.2.66Hands out addresses on 192.0.2.0/24");
+  expect(await look({}, log, {}, viewer)).toContain("192.0.2.66Is an unknown DHCP server on 192.0.2.0/24");
 });
 
 test("what doesn't fit is counted, and one press away, and one of each kind comes before the second of any", async () => {
@@ -130,7 +130,7 @@ test("it only speaks of the data about vulnerabilities if that's too old, and th
   cleanup();
   await look({ vulnerabilityData: async () => data(9) }, {});
   const section = screen.getByRole("region", { name: "Needs a look" });
-  await waitFor(() => expect(section.textContent).toContain("Known vulnerabilities, from the NVD: this is from 9 days ago, so what came after that is missing"));
+  await waitFor(() => expect(section.textContent).toContain("Known vulnerabilities, from the NVD: this is from 9 days ago"));
   expect(section.textContent).not.toContain(notice);
 });
 

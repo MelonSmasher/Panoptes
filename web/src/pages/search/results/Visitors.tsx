@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useContext } from "react";
 import { Link } from "react-router";
+import { counted } from "../../../parts/words";
 import { useSearchApi } from "../data/context";
 import { countQuery } from "../data/queries";
 import type { ParsedQuery } from "../data/types";
@@ -25,12 +26,12 @@ export function useLeftOut(query: string, parsed: ParsedQuery, devices: number):
 export function LeftOut({ query, visitors }: { query: string; visitors: number }) {
   return (
     <span className="found__visitors">
-      {visitors === 1 ? "A visitor isn't" : `${visitors.toLocaleString("en")} visitors aren't`} among them. <ShowThem query={query} visitors={visitors} />
+      <ShowThem query={query} visitors={visitors} />
     </span>
   );
 }
 
 export function ShowThem({ query, visitors }: { query: string; visitors: number }) {
   const pathOf = useContext(LeadsTo);
-  return <Link to={pathOf(addTerm(query, withVisitors))}>Show {visitors === 1 ? "the visitor" : "visitors"} too</Link>;
+  return <Link to={pathOf(addTerm(query, withVisitors))}>Show {counted(visitors, "visitor")} too</Link>;
 }

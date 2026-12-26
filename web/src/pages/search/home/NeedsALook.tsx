@@ -122,16 +122,16 @@ export default function NeedsALook() {
           )}
         </p>
       )}
-      {cut && <p className="lines__none" role="status">This may not be all: there's more than could be looked through here. <Link to="/monitor/events">See the events</Link></p>}
+      {cut && <p className="lines__none" role="status">This may not be all. <Link to="/monitor/events">See the events</Link></p>}
       {/* Only if everything could be asked and looked through, nothing found means that there's nothing. */}
       {missing.length > 0 ? (
         <p className="lines__none" role="status">
-          <strong>{items.length > 0 ? "This may not be all." : "Nobody can say right now."}</strong> There's no answer about {list(missing)}.
+          {items.length > 0 && <strong>This may not be all. </strong>}There's no answer about {list(missing)}.
         </p>
       ) : items.length > 0 || (cut && !waiting) ? null : (
         <p className="lines__none">{waiting ? "Looking…" : "Nothing does right now."}</p>
       )}
-      {searchOff && <p className="lines__none quiet">Search is off. So vulnerabilities that are exploited elsewhere go by the log and by what's red in your networks, and expired certificates aren't in here at all.</p>}
+      {searchOff && <p className="lines__none quiet">Expired certificates only show up here with the search on.</p>}
       {sources && <Outdated data={sources} />}
     </section>
   );

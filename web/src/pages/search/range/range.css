@@ -222,7 +222,7 @@ i.address--reserved {
 
 .stretch {
   display: grid;
-  grid-template-columns: 16.5rem minmax(0, 1fr) minmax(0, 1.1fr) 12rem;
+  grid-template-columns: 16.5rem minmax(0, 1fr) minmax(0, 1.1fr) 13.5rem;
   gap: var(--space-1) var(--space-6);
   align-items: center;
   padding: var(--space-2) 0;

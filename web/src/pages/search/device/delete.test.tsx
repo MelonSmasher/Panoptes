@@ -20,12 +20,12 @@ test("says before what goes and what stays, and then it's gone", async () => {
   const form = await question();
   await within(form).findByRole("heading", { name: "Delete tank for good?" });
   expect(form.textContent).toMatch(/It was seen at .*/);
-  expect(form.textContent).toContain("Current defaults may allow camera pictures you refused");
+  expect(form.textContent).toContain("pictures that you refused may be allowed again");
   const goes = within(form).getByRole("region", { name: "What goes" }).textContent!;
   expect(goes).toMatch(/Its history since .*, with \d+ address(es)?, \d+ services, .* and \d+ events/);
-  expect(goes).toContain("Who signed in with it on the network, with the names of their accounts");
+  expect(goes).toContain("Who signed in with it on the network");
   const stays = within(form).getByRole("region", { name: "What stays" }).textContent!;
-  for (const word of ["Your backups", "up to 90 days", "log of changes, for 2 years"]) expect(stays).toContain(word);
+  for (const word of ["Your backups", "Messages that were sent", "log of changes, for 2 years"]) expect(stays).toContain(word);
   expect(stays).not.toContain("timelines of others");
   // Pressing Enter twice deletes nothing.
   expect(document.activeElement?.textContent).toBe("Keep it");
@@ -63,12 +63,12 @@ test("says before if a restore can bring it back", async () => {
   let returns = false;
   renderSearch("/device/dev_02", { previewDeletion: async () => ({ ...deletion, returns }) });
   await user.click(await button("Delete it for good"));
-  await screen.findByText(/A restore needs this installation/);
+  await screen.findByText("Your backups, and a record of the deletion");
   await user.click(within(await question()).getByRole("button", { name: "Keep it" }));
   returns = true;
   await user.click(await button("Delete it for good"));
-  await screen.findByText(/A restore can bring it back to protect another device/);
-  expect(screen.queryByText(/A restore needs this installation/)).toBeNull();
+  await screen.findByText("Your backups, which can bring it back");
+  expect(screen.queryByText(/a record of the deletion/)).toBeNull();
 });
 
 test("sends whoever wants to delete a switch to the settings", async () => {
@@ -110,7 +110,7 @@ test("says so if a restore would bring it back", async () => {
   renderSearch("/device/dev_02", { previewDeletion: async () => ({ ...deletion, parts: ["a", "b"] }), deleteDevice: async (_, sent, revision) => { expect(revision).toBe("preview"); parts = sent; return { staysDeleted: false, journalFailed: false }; } });
   await user.click(await button("Delete it for good"));
   await user.click(await within(await question()).findByRole("button", { name: "Delete it for good" }));
-  expect((await screen.findByRole("status")).textContent).toContain("If an older backup brings it back, you can delete it again.");
+  expect((await screen.findByRole("status")).textContent).toContain("An older backup can bring it back.");
   // The server refuses if it's others by now.
   expect(parts).toEqual(["a", "b"]);
 });
@@ -120,7 +120,7 @@ test("a failed journal write is distinct from a restore that protects somebody e
   renderSearch("/device/dev_02", { previewDeletion: async () => deletion, deleteDevice: async () => ({ staysDeleted: false, journalFailed: true }) });
   await user.click(await button("Delete it for good"));
   await user.click(await within(await question()).findByRole("button", { name: "Delete it for good" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("The deletion record couldn’t be saved outside the database.");
+  expect((await screen.findByRole("alert")).textContent).toContain("The deletion record couldn’t be saved, so an older backup can bring this device back.");
   expect(screen.getByRole("status").textContent).toContain("is gone");
 });
 
@@ -142,7 +142,7 @@ test("a refused confirmation shows changes and the next attempt uses the new rev
   await user.click(confirm);
   await screen.findByText("Check the updated list before deleting.");
   expect((await question()).textContent).toContain("Desk and 192.0.2.2");
-  expect((await question()).textContent).toContain("No longer included — 192.0.2.1");
+  expect((await question()).textContent).toContain("No longer included: 192.0.2.1");
   await user.click(confirm);
   await screen.findByRole("heading", { name: "It's deleted" });
   expect(attempts).toEqual(["preview", "again"]);

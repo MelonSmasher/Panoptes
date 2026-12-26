@@ -24,20 +24,20 @@ beforeEach(() => vi.clearAllMocks());
 
 test.each<[string, Partial<Whose>, string, string]>([
   ["a laptop", { ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 18, days: 20, computer: "EXAMPLE\\PC-042$", lastDay: ago(0) }, "The company's, mainly used by EXAMPLE\\sam.",
-    "The computer PC-042 signed in with its own account, and only the company's computers are in the domain. EXAMPLE\\sam signed in on 18 of the last 20 days with a sign-in."],
-  ["a phone", { ownership: "personal", person: "EXAMPLE\\sam", use: "early", personDays: 1, days: 1, lastDay: ago(0) }, "Personal, EXAMPLE\\sam's.", "Everybody who signed in on the last day with a sign-in came through a policy that's only for personal devices. EXAMPLE\\sam was the first to sign in on it. There is 1 day with a sign-in so far."],
-  ["one policy for everything", { person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0) }, "Mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam signed in on 6 of the last 6 days with a sign-in."],
-  ["a room", { ownership: "company", use: "shared", days: 20, computer: "PC-1$", lastDay: ago(0) }, "The company's, and several people use it.", "On the last 20 days with a sign-in, nobody was there much more than the others."],
-  ["too early", { use: "early", days: 3, lastDay: ago(0) }, "Nobody knows yet whose it is.", "It's too early to say who mainly uses it: there are 3 days with a sign-in so far, and it takes 5."],
-  ["a dock", { ownership: "company", use: "adapter", computers: 2 }, "The company's, an adapter that 2 computers use.", "2 computers sign in on it in turn, as on an adapter or a dock. So nobody can tell who had it when."],
-  ["set up again", { ownership: "company", use: "adapter", computers: 2, maybeSetUpAgain: true }, "The company's, set up again, or an adapter that 2 computers use.", "If the first one doesn't come back, it was only set up again."],
-  ["after a long break", { ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 0, days: 1, computer: "PC-1$", lastDay: ago(0) }, "The company's, mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam used it before a long break. Since then, there is 1 day with a sign-in."],
-  ["nobody has answered", { computer: "EXAMPLE\\PC-042$", computersUnanswered: true }, "Nobody knows yet whose it is.", "The computer PC-042 signed in with its own account. Whether that makes it the company's, nobody has said yet."],
-  ["after a server was deleted", { use: "early", days: 2, lastDay: ago(0), countsFrom: ago(3) }, "Nobody knows yet whose it is.", "are missing here, so they don't count. A sign-in server was deleted then, or another device had the same MAC address until then."],
-  ["some that weren't stored", { person: "EXAMPLE\\sam", use: "main", personDays: 7, days: 7, lastDay: ago(0), notStored: ago(3) }, "Mainly used by EXAMPLE\\sam.", "weren't stored, so it can't be said for sure that it's personal. EXAMPLE\\sam signed in on 7 of the last 7 days with a sign-in."],
-  ["a gap after four days", { use: "early", days: 4, lastDay: ago(0), gapUntil: ago(0) }, "Nobody knows yet whose it is.", "had a gap that ended today. It takes at least 1 more day with a sign-in through a personal policy"],
-  ["a gap after two days", { use: "early", days: 2, lastDay: ago(0), gapUntil: ago(1) }, "Nobody knows yet whose it is.", "had a gap that ended yesterday. It takes at least 3 more days with a sign-in through a personal policy"],
-  ["the first run", { workingOut: true }, "Whose it is is being worked out.", "Panoptes is going through the sign-ins for the first time."],
+    "The computer PC-042 from the company's domain signed in.EXAMPLE\\sam, today, and on 1 of the last 90 days"],
+  ["a phone", { ownership: "personal", person: "EXAMPLE\\sam", use: "early", personDays: 1, days: 1, lastDay: ago(0) }, "Personal, EXAMPLE\\sam's.", "Everybody signed in through a policy that's only for personal devices. EXAMPLE\\sam was the first to sign in on it."],
+  ["one policy for everything", { person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0) }, "Mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam, today, and on 1 of the last 90 days"],
+  ["a room", { ownership: "company", use: "shared", days: 20, computer: "PC-1$", lastDay: ago(0) }, "The company's, and several people use it.", "Nobody signed in much more often than the others."],
+  ["too early", { use: "early", days: 3, lastDay: ago(0) }, "Nobody knows yet whose it is.", "It's too early to say who mainly uses it, with 3 of 5 days that have a sign-in."],
+  ["a dock", { ownership: "company", use: "adapter", computers: 2 }, "The company's, an adapter that 2 computers use.", "The company's computers signed in on it with their own accounts."],
+  ["set up again", { ownership: "company", use: "adapter", computers: 2, maybeSetUpAgain: true }, "The company's, set up again, or an adapter that 2 computers use.", "A second computer signed in on it within the last two weeks."],
+  ["after a long break", { ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 0, days: 1, computer: "PC-1$", lastDay: ago(0) }, "The company's, mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam used it before a long break."],
+  ["nobody has answered", { computer: "EXAMPLE\\PC-042$", computersUnanswered: true }, "Nobody knows yet whose it is.", "The computer PC-042 signed in with its own account. Say whether that makes it the company's"],
+  ["after a server was deleted", { use: "early", days: 2, lastDay: ago(0), countsFrom: ago(3) }, "Nobody knows yet whose it is.", " don't count."],
+  ["some that weren't stored", { person: "EXAMPLE\\sam", use: "main", personDays: 7, days: 7, lastDay: ago(0), notStored: ago(3) }, "Mainly used by EXAMPLE\\sam.", "Some sign-ins weren't stored, the last one "],
+  ["a gap after four days", { use: "early", days: 4, lastDay: ago(0), gapUntil: ago(0) }, "Nobody knows yet whose it is.", "had a gap that ended today."],
+  ["a gap after two days", { use: "early", days: 2, lastDay: ago(0), gapUntil: ago(1) }, "Nobody knows yet whose it is.", "had a gap that ended yesterday."],
+  ["the first run", { workingOut: true }, "Whose it is is being worked out.", "Going through the sign-ins for the first time takes a few minutes."],
   ["by hand", { ownership: "company", ownershipByHand: { by: "alma", at: ago(3) }, person: "Room 12", personByHand: { by: "alma", at: ago(3) } }, "The company's, Room 12 has it.", "alma said 3 days ago whose it is."],
   ["long ago", { ownership: "personal", person: "EXAMPLE\\sam", use: "main", personDays: 20, days: 20, lastDay: ago(60) }, "Personal, EXAMPLE\\sam's.", "That's from the last sign-in, on "],
 ])("says whose it is at the top, and why further down: %s", async (_, whose, answer, why) => {
@@ -53,7 +53,7 @@ test("says that sign-ins are missing, also if there are none at all any more", a
   show({ countsFrom: ago(3) });
   const says = (await block()).textContent;
   expect(says).toContain("It's too early to say who mainly uses it");
-  expect(says).toContain("are missing here, so they don't count.");
+  expect(says).toMatch(/Sign-ins before .* don't count\./);
   expect(document.querySelector(".device__whose")!.textContent).toBe("Nobody knows yet whose it is.");
 });
 
@@ -64,7 +64,7 @@ test("says nothing of a gap once somebody has said whose it is", async () => {
 
 test("doesn't say that on a dock, where days don't matter", async () => {
   show({ ownership: "company", use: "adapter", computers: 2, countsFrom: ago(3) });
-  expect((await block()).textContent).not.toContain("are missing here");
+  expect((await block()).textContent).not.toContain("don't count");
 });
 
 test("who signed in stays apart from who it belongs to, and a refused name from both", async () => {
@@ -87,7 +87,9 @@ test("an account that's left out doesn't count, and says so", async () => {
     { kind: "person", account: "EXAMPLE\\sam", last: ago(1), days: 6 },
   ]);
   const here = await block();
-  expect(here.textContent).toContain("Last signed in: EXAMPLE\\help-desk, today, on 2 of the last 90 days. It doesn't count: that account is left out.");
+  expect(here.textContent).toContain("Last signed in: EXAMPLE\\help-desk, today, on 2 of the last 90 days. That account is left out.");
+  // Somebody else was the last one, so the main user's days have a sentence of their own.
+  expect(here.textContent).toContain("EXAMPLE\\sam signed in on 6 of the last 6 days with a sign-in.");
   expect(within(here).getByRole("listitem", { hidden: true }).textContent).not.toContain("left out");
 });
 

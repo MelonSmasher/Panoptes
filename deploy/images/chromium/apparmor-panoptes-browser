@@ -1,5 +1,5 @@
-# AppArmor profile for the browser's container, for hosts that restrict user namespaces
-# (kernel.apparmor_restrict_unprivileged_userns=1), such as Ubuntu 24.04. It's Docker's own template
+# AppArmor profile for the browser's container, for hosts where Docker's usual one doesn't allow user
+# namespaces. With Docker 28 and 29 on Ubuntu 24.04, that one does. This is Docker's own template
 # (github.com/moby/profiles, Apache-2.0), plus user namespaces, which Chromium's sandbox is made of,
 # and minus mounts. docs/install.md says how to load it.
 abi <abi/4.0>,

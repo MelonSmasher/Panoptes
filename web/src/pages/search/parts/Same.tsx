@@ -66,10 +66,10 @@ export function useDeciding(): Deciding {
           const { id, decision } = await api.merge(at, other);
           // Sometimes only the other one can stay.
           const one = id === at ? "one device" : <Link to={`/device/${encodeURIComponent(id)}`}>one device</Link>;
-          return { said: <>They're {one} now. That stays, whatever is seen of it.</>, undo: decision };
+          return { said: <>They're {one} now.</>, undo: decision };
         },
       }),
-    keepApart: (at, other) => mutate({ at, from: "hint", decide: async () => ({ said: "They're two devices. Panoptes won't ask about these two again.", undo: await api.keepApart(at, other) }) }),
+    keepApart: (at, other) => mutate({ at, from: "hint", decide: async () => ({ said: "They stay two devices.", undo: await api.keepApart(at, other) }) }),
     split: (at, off, done) =>
       mutate({
         at,
@@ -77,7 +77,7 @@ export function useDeciding(): Deciding {
         done,
         async decide() {
           const { id, decision, shared } = await api.split(at, off);
-          return { said: <>That's <Link to={`/device/${encodeURIComponent(id)}`}>a device of its own</Link> now. It stays one, whatever is seen of it.<NotCertain shared={shared} /></>, undo: decision };
+          return { said: <>That's <Link to={`/device/${encodeURIComponent(id)}`}>a device of its own</Link> now.<NotCertain shared={shared} /></>, undo: decision };
         },
       }),
     undo: (at, decision, from) =>
@@ -88,7 +88,7 @@ export function useDeciding(): Deciding {
           const { decision: again, shared } = await api.undo(decision);
           if (again) return { said: "That's undone. They're one device again.", undo: again };
           // With an address that both have used since, that would be too much to say.
-          return { said: shared.length > 0 ? <>That's undone.<NotCertain shared={shared} /></> : "That's undone. Everything is as it was before." };
+          return { said: shared.length > 0 ? <>That's undone.<NotCertain shared={shared} /></> : "That's undone." };
         },
       }),
   };
@@ -102,7 +102,7 @@ export function NotCertain({ shared }: { shared: SharedTime[] }) {
   return (
     <>
       {" "}
-      Both used <span className="mono">{visible(few(ips))}</span> while they were one device. Nobody can say which of them had {ips.length > 1 ? "those addresses" : "that address"} {from === to ? `on ${from}` : `between ${from} and ${to}`}.
+      Nobody can say which of them had <span className="mono">{visible(few(ips))}</span> {from === to ? `on ${from}` : `between ${from} and ${to}`}.
     </>
   );
 }
@@ -166,7 +166,7 @@ function Lists({ hint: { listed, other } }: { hint: LikelySame }) {
   return (
     <>
       {byOther ? <><strong><Untrusted text={called(other)} /></strong> lists this device</> : <>This device lists the other one</>} as an interface of its own
-      {name && <>, <strong className="mono"><Untrusted text={name} /></strong></>}. It also lists <strong className="mono">{visible(ip)}</strong>, where an eye has seen that interface.
+      {name && <>, <strong className="mono"><Untrusted text={name} /></strong></>}, next to <strong className="mono">{visible(ip)}</strong>.
     </>
   );
 }
@@ -178,56 +178,44 @@ function Why({ hint }: { hint: LikelySame }) {
   const answers = sharedIps.length > 0;
   if (eye) {
     return (
-      <>
-        <p>
-          The eye <strong><Untrusted text={eye.name} /></strong> says that both are network cards of the computer that it runs on.
-          {answers && <> They also both answer for {ips}.</>}
-          {listed && <> <Lists hint={hint} /></>}
-          {name && <> Both call themselves {called}.</>}
-        </p>
-        <p>Only say yes if this is the computer that you've installed it on.</p>
-      </>
+      <p>
+        The eye <strong><Untrusted text={eye.name} /></strong> says that it runs on both.
+        {answers && <> They also both answer for {ips}.</>}
+        {listed && <> <Lists hint={hint} /></>}
+        {name && <> Both call themselves {called}.</>}
+      </p>
     );
   }
   if (answers) {
     return (
-      <>
-        <p>
-          Both answer for {ips}, as a computer does that's connected twice to one network, such as by cable and over Wi-Fi.
-          {listed && <> <Lists hint={hint} /></>}
-          {name && <> They also call themselves {called}.</>}
-        </p>
-        <p>Only say yes if you know that it's one: somebody taking over an address looks just the same.</p>
-      </>
+      <p>
+        Both answer for {ips}. Somebody taking over an address looks the same.
+        {listed && <> <Lists hint={hint} /></>}
+        {name && <> They also call themselves {called}.</>}
+      </p>
     );
   }
   if (listed) {
     return (
-      <>
-        <p>
-          <Lists hint={hint} />
-          {name && <> Both call themselves {called}.</>}
-        </p>
-        <p>
-          Only {listed.byOther ? "the other one" : "this device"} says so, so only say yes if you know that it's one.
-        </p>
-      </>
+      <p>
+        <Lists hint={hint} />
+        {name && <> Both call themselves {called}.</>}
+      </p>
     );
   }
   return (
     <p>
-      Both call themselves {called}, {atOnce ? "and both are here at the same time, as a laptop's cable and Wi-Fi are" : "and they haven't been here at the same time, as with a phone that has randomized its address again"}.
-      Any device can take that name, so only say yes if you know that it's one.
+      Both call themselves {called}, {atOnce ? "and both are here at the same time" : "and they haven't been here at the same time"}. Any device can take that name.
     </p>
   );
 }
 
 /** The best reason in one sentence. */
 function InShort({ hint: { eye, sharedIps, listed, name, other } }: { hint: LikelySame }) {
-  if (eye) return <>The eye <Untrusted text={eye.name} /> says that it runs on both, and that's only its word.</>;
-  if (sharedIps.length > 0) return <>Both answer for <span className="mono">{visible(few(sharedIps))}</span>, as one does that has two network cards, or somebody who's faking it.</>;
-  if (listed) return <>{listed.byOther ? <><Untrusted text={called(other)} /> lists this one</> : "This one lists the other"} as an interface of its own, and that's only its word.</>;
-  return <>Both call themselves <Untrusted text={name ?? ""} />, but so could any other device.</>;
+  if (eye) return <>The eye <Untrusted text={eye.name} /> says that it runs on both.</>;
+  if (sharedIps.length > 0) return <>Both answer for <span className="mono">{visible(few(sharedIps))}</span>.</>;
+  if (listed) return <>{listed.byOther ? <><Untrusted text={called(other)} /> lists this one</> : "This one lists the other"} as an interface of its own.</>;
+  return <>Both call themselves <Untrusted text={name ?? ""} />.</>;
 }
 
 /** Two that are probably one, why that is, and what it doesn't prove. Nobody but a person decides. */

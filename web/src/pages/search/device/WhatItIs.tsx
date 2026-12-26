@@ -159,7 +159,7 @@ function TwoThings({ of }: { of: string[] }) {
   return (
     <>
       <Untrusted text={list(of)} />
-      <span className="facts__aside">. It shows signs of both: it has two, or it was changed in the last week</span>
+      <span className="facts__aside">. It shows signs of both</span>
     </>
   );
 }

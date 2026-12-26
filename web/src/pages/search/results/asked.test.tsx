@@ -46,13 +46,13 @@ test("above the results, it says for how many of them it's likely", async () => 
   const count = async (likely: number) => {
     const api: Partial<SearchApi> = { count: async ({ query }) => ({ ...found, devices: query === "vuln:CVE-2999-10004 vuln.confidence:likely" ? likely : found.devices }) };
     renderSearch(resultsFor("vuln:CVE-2999-10004"), api);
-    const said = (await screen.findByText(/nobody has tested|only possible/i)).textContent;
+    const said = (await screen.findByText(/going by their versions|only possible/i)).textContent;
     cleanup();
     return said;
   };
-  expect(await count(0)).toContain("Only possible for each of them: something speaks against it");
-  expect(await count(1)).toContain(`Likely for 1 of them, going by their versions, and only possible for the other ${found.devices - 1}.`);
-  expect(await count(found.devices)).toContain("Nobody has tested them.");
+  expect(await count(0)).toContain("Only possible, because something speaks against it.");
+  expect(await count(1)).toContain(`Likely for 1 of them, going by their versions, and possible for the other ${found.devices - 1}.`);
+  expect(await count(found.devices)).toContain("Likely, going by their versions.");
 });
 
 test("if nobody is known to have it, it says who couldn't be compared, or that there's nothing to compare with", async () => {
@@ -60,7 +60,7 @@ test("if nobody is known to have it, it says who couldn't be compared, or that t
   await screen.findByRole("heading", { name: "No device is known to have CVE-2999-99999" });
   const unchecked = await screen.findByRole("link", { name: "1 device" });
   expect(unchecked.getAttribute("href")).toBe("/?q=vuln.unchecked%3Atrue");
-  expect(unchecked.closest("p")!.textContent).toBe("1 device has software that doesn't say its version, so nobody can say whether it has it.");
+  expect(unchecked.closest("p")!.textContent).toBe("1 device has software that doesn't say its version.");
   cleanup();
   const data = await createSampleApi().vulnerabilityData();
   renderSearch(resultsFor("vuln:CVE-2999-99999"), { vulnerabilityData: async () => ({ ...data, sources: data.sources.map((s) => ({ ...s, asOf: undefined })) }) });

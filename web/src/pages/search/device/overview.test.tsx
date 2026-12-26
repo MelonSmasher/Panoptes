@@ -96,7 +96,7 @@ test("what's wrong comes with what to do about it, the worst first", () => {
   const words = (shared: ReturnType<typeof share>[]) => wrongWith({ ...bench, services: [], shared }).map((w) => `${w.what}. ${w.then}`);
   expect(words([share("192.0.2.52", tv)])).toEqual(["A device without a name uses 192.0.2.52 too. Give one of them another address."]);
   expect(words([share("192.0.2.52", pi), share("192.0.2.53", pi, false), share("192.0.2.60", tv, false)])).toEqual([
-    "Shares 192.0.2.52 and 192.0.2.53 with spare-pi. That's mostly one machine with two network cards, but somebody who answers for both looks the same.",
+    "Shares 192.0.2.52 and 192.0.2.53 with spare-pi. That's mostly one machine with two network cards, or somebody answering for both.",
     "Uses 192.0.2.60 too, which a device without a name has. Give one of them another address.",
   ]);
 
@@ -114,8 +114,8 @@ test("a visitor says that it's one, and one that was says until when", async () 
     return text;
   };
   const day = new Date(2020, 2, 4, 12);
-  expect(await about({ visitorSince: day })).toBe("Since March 4, 2020. It has only been seen in networks for visitors, so searches leave it out, and nobody is told what it does.");
-  expect(await about({ joined: day })).toBe("Until March 4, 2020, when it was in another network for the first time.");
+  expect(await about({ visitorSince: day })).toBe("Since March 4, 2020. Searches and alerts leave it out.");
+  expect(await about({ joined: day })).toBe("Until March 4, 2020");
   show({});
   await screen.findByText("MAC");
   expect(screen.queryByText("Visitor")).toBeNull();
@@ -127,7 +127,7 @@ test("a device without an address says why nobody knows one", async () => {
   expect((await address()).textContent).toBe("None yet");
   cleanup();
   show({ bindings: [] });
-  expect((await address()).textContent).toBe("None that anybody has seen. Only a switch knows it, by its MAC address.");
+  expect((await address()).textContent).toBe("None that anybody has seen");
   cleanup();
   const other = { id: "dev_33", name: "spare-pi" };
   const space = tank.bindings[0]!.space;
