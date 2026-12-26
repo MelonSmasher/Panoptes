@@ -298,7 +298,7 @@ describe("logins", () => {
     const shareLogin = vi.fn(api.shareLogin);
     renderSettings("/settings/switches", { api: { ...api, shareLogin } });
     const offer = within(await screen.findByRole("region", { name: "3 devices with the same login" }));
-    expect(screen.getByRole("region", { name: "3 devices with the same login" }).textContent).toContain("when the passphrase changes, you enter it once and not 3 times. They can go apart again later.SNMPv3 as panoptes, encrypted: ap-loft, sw-cellar, and sw-office");
+    expect(screen.getByRole("region", { name: "3 devices with the same login" }).textContent).toContain("As one login, a new passphrase is entered once, not 3 times.SNMPv3 as panoptes, encrypted: ap-loft, sw-cellar, and sw-office");
     expect(shareLogin).not.toHaveBeenCalled();
     await user.click(offer.getByRole("button", { name: "Make it one login" }));
     const rows = within(offer.getByRole("table", { name: "These devices" })).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent));
@@ -307,7 +307,6 @@ describe("logins", () => {
       ["sw-cellar", "10.9.9.9", "In none of the ranges", "eye-office"],
       ["sw-office", "192.0.2.8", "192.0.2.0/24", "eye-office"],
     ]);
-    expect(offer.getByText(/Nothing changes about how they're read/)).toBeTruthy();
     // It's called like the place where they are, so one press will do.
     expect(offer.getByLabelText<HTMLInputElement>("Name").value).toBe("Office");
     await user.keyboard("{Enter}");
@@ -385,13 +384,11 @@ describe("logins", () => {
     await user.click(await screen.findByRole("button", { name: "Edit Office 2" }));
     await user.click(await screen.findByLabelText("Enter a new login"));
     // Whoever does it the other way round can't read any of them in between.
-    const order = screen.getByText("First the devices, then Panoptes.").closest(".stack")!.textContent;
-    expect(order).toContain("Enter it on all 3 of them, and save it here after that.");
-    expect(order).toContain("ap-loft, sw-cellar, and sw-office");
+    expect(screen.getByText(/before you save it here/).textContent).toBe("Enter it on all 3 devices before you save it here.");
     await user.type(screen.getByLabelText("Passphrase for authentication"), "first secret");
     await user.type(screen.getByLabelText("Passphrase for encryption"), "second secret");
     await user.click(screen.getByRole("button", { name: "Save the login" }));
-    await screen.findByText("Saved Office 2. All 3 devices are read with it from now on.");
+    await screen.findByText("Saved Office 2. All 3 devices are read with it now.");
     expect(updateLogin.mock.calls[1]![2]).toEqual({ ...office, authPassphrase: "first secret", privPassphrase: "second secret" });
     expect(document.body.innerHTML).not.toContain("secret\"");
   });
@@ -422,7 +419,7 @@ describe("logins", () => {
     await user.type(screen.getByLabelText("Name"), "Home");
     await user.type(screen.getByLabelText("User"), "reader");
     await user.type(screen.getByLabelText("Password"), "only secret{Enter}");
-    await screen.findByText(/^Added Home\. Nothing is read with it/);
+    await screen.findByText("Added Home.");
     expect(createLogin).toHaveBeenCalledWith("Home", { version: "v3", user: "reader", auth: "sha1", authPassphrase: "only secret", priv: "aes128", privPassphrase: "only secret" });
   });
 
@@ -546,7 +543,7 @@ describe("suggestions", () => {
     expect([address.value, space.value, eye.value]).toEqual(["", "", ""]);
     const hint = (of: HTMLElement) => document.getElementById(of.getAttribute("aria-describedby")!)!.textContent;
     expect(hint(address)).toBe("It says that it's at 198.51.100.14 and 2001:db8:a::14.");
-    expect(hint(space)).toBe("It was heard by eye-office, which serves several networks, so choose the one it's in.");
+    expect(hint(space)).toBe("It was heard by eye-office, which serves several.");
 
     await user.type(address, "198.51.100.14");
     await credentials(user);
@@ -563,12 +560,12 @@ describe("suggestions", () => {
     expect(createSwitch.mock.calls[0]![0]).toMatchObject({ address: "198.51.100.14", spaceId: "aspace_lab", eyeId: "eye_eye-office" });
   });
 
-  test("say who heard it and where the credentials go, before anybody sends them", async () => {
+  test("say where the credentials go, before anybody sends them", async () => {
     const user = userEvent.setup();
     renderSettings("/settings/switches");
     await user.click(within(await row("sw-lab")).getByRole("button", { name: "Add sw-lab" }));
-    const warning = await screen.findByText(/anybody could have made it up/);
-    expect(warning.textContent).toBe("sw-office heard about it on Gi1/0/23, where anybody could have made it up. Once you add it, its login goes to 192.0.2.9, whoever that is.");
+    const warning = await screen.findByText(/^Anybody could have announced it/);
+    expect(warning.textContent).toBe("Anybody could have announced it, and its login goes to 192.0.2.9, whoever that is.");
     // It's right above the button, and about what's in the form now.
     expect(warning.compareDocumentPosition(screen.getByRole("button", { name: "Add the gear" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.clear(screen.getByLabelText("Address"));
@@ -579,7 +576,7 @@ describe("suggestions", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Add a single one" }));
     await screen.findByLabelText("Address");
-    expect(screen.queryByText(/anybody could have made it up/)).toBeNull();
+    expect(screen.queryByText(/^Anybody could have announced it/)).toBeNull();
   });
 
   test("can be read by nobody, if somebody says so", async () => {
@@ -615,13 +612,13 @@ test("one that was never read can be deleted right away, and one with a history 
   renderSettings("/settings/switches", { api: sample });
   await user.click(await screen.findByRole("button", { name: "Delete sw-typo" }));
   await user.click(screen.getByRole("button", { name: "Delete it" }));
-  await screen.findByText("sw-typo isn't read any more.");
+  await screen.findByText("Deleted sw-typo.");
   expect(within(await row("sw-office")).queryByRole("button", { name: /^Delete/ })).toBeNull();
 
   await user.click(screen.getByRole("link", { name: "2 more are out of service" }));
   await user.click(await screen.findByRole("button", { name: "Delete sw-office-old" }));
   await user.click(screen.getByRole("button", { name: "Delete it" }));
-  await screen.findByText("sw-office-old can't be brought back any more.");
+  await screen.findByText("Deleted sw-office-old.");
 });
 
 test("a router says which addresses are waiting for it", async () => {

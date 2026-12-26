@@ -140,8 +140,8 @@ function Key({ of: key }: { of: ScriptKey }) {
 }
 
 const extras = [
-  { value: "vulnerabilities", label: "Known vulnerabilities", hint: "Without this, a search for them is refused." },
-  { value: "notes", label: "Notes about devices", hint: "Without this, a search for them is refused." },
+  { value: "vulnerabilities", label: "Known vulnerabilities" },
+  { value: "notes", label: "Notes about devices" },
 ];
 
 /** The end of a day that somebody has picked, where they are. */
@@ -181,7 +181,7 @@ function CreateKey({ close }: { close: () => void }) {
         name="until"
         type="date"
         min={today()}
-        hint="Leave this empty if it should work until somebody revokes it."
+        hint="Empty means until somebody revokes it."
       />
       <p>
         Whoever has it can find every device in every address space.

@@ -172,7 +172,7 @@ function UserFields({ user, onePassword, auth, setAuth, priv, setPriv, secrets, 
     return (
       <>
         {name}
-        <NewSecretField label="Password" name="authPassphrase" hint="The one that you entered there. Panoptes uses it with SHA-1 and AES-128, because there's nothing else to choose." minLength={8} required />
+        <NewSecretField label="Password" name="authPassphrase" hint="The one that you entered there." minLength={8} required />
       </>
     );
   }
@@ -232,7 +232,7 @@ function MadeUp({ protocols, onePassword, secrets, setSecrets }: MadeUpProps) {
         <button className="button button--quiet" type="button" aria-pressed={shown} onClick={() => setShown(!shown)}>
           Show
         </button>
-        <p>{onePassword ? "Enter it there too." : "Enter them on every device."} Panoptes never shows {onePassword ? "it" : "them"} again after this step, so keep a copy.</p>
+        <p>{onePassword ? "Enter it there too, and keep a copy. It isn't shown again." : "Enter them on every device, and keep a copy. They aren't shown again."}</p>
       </div>
       {onePassword ? (
         field("Password", "auth", "authPassphrase")
@@ -248,7 +248,7 @@ function MadeUp({ protocols, onePassword, secrets, setSecrets }: MadeUpProps) {
       )}
       {typed && (
         <p role="status">
-          <strong>Better let Panoptes make {onePassword ? "it" : "them"} up.</strong> A device that only acts like a switch would get a message signed with this, and could try words on it for as long as it likes.
+          <strong>Better let Panoptes make {onePassword ? "it" : "them"} up.</strong> A device that only acts like a switch could guess yours.
         </p>
       )}
       {short && <CheckField key="short" label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" required />}

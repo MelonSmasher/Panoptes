@@ -23,7 +23,7 @@ test("shows who hands out addresses, and who nobody knows", async () => {
   expect(within(unknown).getByText("Not approved: nobody has said that it belongs here")).toBeTruthy();
   expect(within(unknown).queryByRole("button", { name: /^Take it off/ })).toBeNull();
   expect((await row("0003000100005e005301")).textContent).toContain("Its ID has the MAC address 00:00:5e:00:53:01 in it");
-  expect(screen.getByRole("region", { name: "203.0.113.0/24" }).textContent).toMatch(/It's still finding out who belongs here/);
+  expect(screen.getByRole("region", { name: "203.0.113.0/24" }).textContent).toMatch(/No alerts yet/);
 });
 
 test("one press says that a server belongs there, and another takes it off again", async () => {
@@ -32,7 +32,7 @@ test("one press says that a server belongs there, and another takes it off again
   const allowDhcpServer = vi.fn(sample.allowDhcpServer);
   renderSettings("/settings/dhcp", { api: { ...sample, allowDhcpServer } });
   await user.click(await screen.findByRole("button", { name: "This server belongs here 192.0.2.66" }));
-  await screen.findByText("192.0.2.66 belongs on 192.0.2.0/24 and 2001:db8:10::/64 from now on, so there are no more alerts about it.");
+  await screen.findByText("192.0.2.66 belongs on 192.0.2.0/24 and 2001:db8:10::/64 from now on.");
   expect(allowDhcpServer.mock.calls[0]![0]).toMatchObject({ interface: "vlan10", eye: { name: "eye-office" } });
   await user.click(await screen.findByRole("button", { name: "Take it off the list 192.0.2.66" }));
   expect(screen.getByText("The next time it's heard, there's an alert about it.")).toBeTruthy();
@@ -54,22 +54,22 @@ test("says so before the last one goes, and once there's none", async () => {
     },
   });
   await user.click(await screen.findByRole("button", { name: /^Take it off/ }));
-  expect(screen.getByText(/^It's the only one on the list\. Without any, nobody is alerted/)).toBeTruthy();
+  expect(screen.getByText(/^It's the only one, so there are no more alerts/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Take it off the list" }));
-  await screen.findByText(/Nobody belongs here, so there are no alerts about any of them\./);
+  await screen.findByText(/Nobody belongs here, so there are no alerts\./);
 });
 
 test("whoever adds the right server ends the time in which everybody counts", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/dhcp");
   const network = await screen.findByRole("region", { name: "203.0.113.0/24" });
-  expect(network.textContent).toContain("Add the right server to end that now.");
+  expect(network.textContent).toContain("or you add the right one.");
   await user.click(screen.getByRole("button", { name: "Add a server" }));
   await user.selectOptions(await screen.findByLabelText("Network"), screen.getByRole("option", { name: /^203\.0\.113\.0\/24/ }));
   await user.type(screen.getByLabelText("Server"), "203.0.113.2{Enter}");
   await screen.findByText("203.0.113.2 belongs on 203.0.113.0/24 from now on.");
   await row("203.0.113.2");
-  expect(screen.getByRole("region", { name: "203.0.113.0/24" }).textContent).not.toContain("It's still finding out");
+  expect(screen.getByRole("region", { name: "203.0.113.0/24" }).textContent).not.toContain("No alerts yet");
 });
 
 test("a server can be there before anybody has heard it", async () => {
@@ -120,10 +120,9 @@ test("says that somebody makes up servers, and puts that network first", async (
     },
   });
   const network = await screen.findByRole("region", { name: "192.0.2.128/25" });
-  expect(network.textContent).toContain("A device there seems to make up DHCP servers. There was no room for a new one 1,284 times, the last time 4 minutes ago.");
-  expect(network.textContent).toContain("a real one can be missing here");
+  expect(network.textContent).toContain("A device there seems to make up DHCP servers. There was no room for a new one 1,284 times, the last time 4 minutes ago, so a real one can be missing here.");
   // Also where none is known yet.
-  expect(screen.getByRole("region", { name: "198.51.100.0/24" }).textContent).toContain("There was no room for a new one once, the last time 9 minutes ago.");
+  expect(screen.getByRole("region", { name: "198.51.100.0/24" }).textContent).toContain("There was no room for a new one once, the last time 9 minutes ago,");
   expect(screen.getByRole("region", { name: "192.0.2.0/25" }).textContent).not.toContain("make up");
   expect(screen.getAllByRole("region").map((r) => within(r).queryAllByRole("heading")[0]?.textContent).filter((h) => h?.includes("/2"))).toEqual(["192.0.2.128/25", "198.51.100.0/24", "192.0.2.0/25"]);
 });

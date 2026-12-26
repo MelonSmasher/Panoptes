@@ -20,7 +20,7 @@ export function Secret({ name, secret, example, close }: SecretProps) {
       <h2>
         The key for <Untrusted text={name} />
       </h2>
-      <p>Copy it now. Panoptes only keeps a hash of it, so nobody can see it again.</p>
+      <p>Copy it now. It isn't shown again.</p>
       <CopyText label="The key" text={secret} />
       <p>To try it out:</p>
       <CopyText label="A request with the key" text={example} />

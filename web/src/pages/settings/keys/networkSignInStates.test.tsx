@@ -51,6 +51,6 @@ test("stopping reports keeps the records and shows when a limit was reached", as
   expect(east.textContent).toContain("A limit was reached");
   await user.click(within(east).getByRole("button", { name: /Revoke/ }));
   await user.click(screen.getByRole("button", { name: "Revoke the key" }));
-  expect(await screen.findByText("Key revoked. Past sign-ins are still available.")).toBeTruthy();
+  expect(await screen.findByText("Key revoked.")).toBeTruthy();
   expect((await screen.findByRole("heading", { name: "East" })).closest("li")!.textContent).toContain("256 stored");
 });

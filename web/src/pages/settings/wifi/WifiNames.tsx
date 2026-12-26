@@ -20,7 +20,7 @@ export function WifiNames() {
   return (
     <Section
       title="Wi-Fi names"
-      intro="A switch says in which VLAN a device is, and not on which Wi-Fi. If each of your VLANs has a Wi-Fi of its own, say what it's called, and the pages of devices behind access points have the name. They show it as something that a person has said."
+      intro="Say which Wi-Fi each VLAN belongs to, and devices behind access points show its name."
       add={data && data.sites.length > 0 ? { name: "Add a name", panel: (close) => <AddName close={close} sites={data.sites} /> } : undefined}
     >
       <Loaded query={partQuery(api, "network")} what="the names">
@@ -56,7 +56,7 @@ function NameEntry({ of, all }: { of: WifiName; all: WifiName[] }) {
       </p>
       {others.length > 0 && (
         <p className="entry__aside">
-          <Untrusted text={list(others)} /> {others.length > 1 ? "are" : "is"} in that VLAN too, so nobody can tell which one a device is on. Its page has all of them.
+          <Untrusted text={list(others)} /> {others.length > 1 ? "are" : "is"} in that VLAN too, so nobody can tell which one a device is on.
         </p>
       )}
     </Entry>
@@ -84,7 +84,7 @@ function AddName({ sites, close }: { sites: { id: string; name: string }[]; clos
       <TextField label="Name of the Wi-Fi" name="name" placeholder="Guests" maxLength={32} required autoFocus />
       <CodeField label="VLAN" name="vlan" type="number" min={1} max={4094} step={1} placeholder="20" required />
       {sites.length > 1 ? (
-        <SelectField label="Site" name="site" hint="The same VLAN can be another Wi-Fi elsewhere.">
+        <SelectField label="Site" name="site">
           {sites.map(({ id, name }) => (
             <option key={id} value={id}>
               {visible(name)}
@@ -113,7 +113,7 @@ function RemoveName({ of: { site, vlan, name }, close }: { of: WifiName; close: 
         close();
       }}
     >
-      <p>The pages of devices in VLAN {vlan} don't have this name any more. Nothing else changes.</p>
+      <p>The pages of devices in VLAN {vlan} don't have this name any more.</p>
     </Form>
   );
 }

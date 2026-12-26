@@ -14,6 +14,7 @@ import { CheckField, CodeField, LinesField, NewSecretField, SelectField, TextFie
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { Table } from "../../../parts/Table";
+import { useChoices } from "../../../parts/useChoices";
 import type { Fields } from "../../../parts/useSubmit";
 import { counted, duration } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
@@ -132,10 +133,10 @@ function SourceEntry({ source, signInOptions }: { source: ComputerSource; signIn
       </p>
       {source.secretLost ? (
         <p className="entry__alarm">
-          Its login password can't be read any more, because the server has another key for secrets now. Press Edit, and enter it again.
+          Its login password can't be read any more. Press Edit, and enter it again.
         </p>
       ) : source.signInRemoved ? (
-        <p className="entry__alarm">The directory from Signing in was removed. Press Edit and enter a login of its own.</p>
+        <p className="entry__alarm">The directory from Signing in was removed. Press Edit and enter another login.</p>
       ) : source.lastError && (source.on || !source.turnedOff) ? (
         <p className="entry__alarm">
           {source.lastError}
@@ -145,7 +146,7 @@ function SourceEntry({ source, signInOptions }: { source: ComputerSource; signIn
       ) : null}
       {source.lastTruncated && (
         <p className="entry__alarm">
-          The last read stopped at the 50,000-computer limit, so missing computers weren't marked gone. Narrow the base to a smaller organizational unit.
+          The last read stopped at the limit of 50,000 computers. Narrow the base to a smaller organizational unit.
         </p>
       )}
       {source.dropHeldAt && (
@@ -156,7 +157,7 @@ function SourceEntry({ source, signInOptions }: { source: ComputerSource; signIn
         </p>
       )}
       <p className="entry__aside">
-        {source.reading && <span role="status">{lastGood ? "Reading again now. " : "Reading now. The computers show up here by themselves."}</span>}
+        {source.reading && <span role="status">{lastGood ? "Reading again now. " : "Reading now."}</span>}
         {lastGood ? (
           <>
             {/* What the last read found isn't always all that the list has. If it's much less, that's said above. */}
@@ -278,7 +279,6 @@ function SourceForm({
             name="signInId"
             value={signInId}
             onChange={(e) => pickSignIn(e.target.value)}
-            hint="Its domain controllers and their certificate count here too."
           >
             <option value="">Enter servers by hand</option>
             {signInOptions.map((opt) => (
@@ -293,11 +293,6 @@ function SourceForm({
               name="reuseLogin"
               checked={reuseLogin}
               onChange={(e) => setReuseLogin(e.target.checked)}
-              hint={
-                signInOptions.some((o) => o.id === signInId && !o.on)
-                  ? "It's turned off under Signing in, and its login works here all the same."
-                  : "One account for both."
-              }
             />
           )}
         </>
@@ -318,7 +313,6 @@ function SourceForm({
             name="encryption"
             value={startTls ? "starttls" : "tls"}
             onChange={(e) => setStartTls(e.target.value === "starttls")}
-            hint="Panoptes never sends a password without encryption."
           >
             <option value="tls">From the start (LDAPS), on port 636</option>
             <option value="starttls">StartTLS, on port 389</option>
@@ -359,7 +353,7 @@ function SourceForm({
               placeholder="-----BEGIN CERTIFICATE-----"
               value={caText}
               onChange={(e) => setCaText(e.target.value)}
-              hint="Paste only public PEM certificates if your domain controllers use a private certificate authority."
+              hint="Only if your domain controllers use a private certificate authority."
             />
           </div>
         </details>
@@ -397,7 +391,7 @@ function TurnOff({ source, close }: { source: ComputerSource; close: () => void 
       onCancel={close}
       submit={async () => {
         await api.turnOffSource(source.id);
-        done(`Turned off ${source.settings.name}. Computers already read stay in the list.`);
+        done(`Turned off ${source.settings.name}.`);
         await cache.invalidateQueries({ queryKey: ["directory-computers"] });
         close();
       }}
@@ -431,13 +425,19 @@ function Remove({ source, close }: { source: ComputerSource; close: () => void }
   );
 }
 
+/** What can be in the address. Anything else there counts as all of them. */
+const states = ["active", "disabled", "gone"] as const;
+const systems = ["windows", "other"] as const;
+
 function ComputerList({ sources }: { sources: ComputerSource[] }) {
   const api = useDirectoryComputers();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [state, setState] = useState<ComputerStateFilter>("all");
-  const [system, setSystem] = useState<ComputerSystemFilter>("all");
-  const [sourceId, setSourceId] = useState("");
+  // They're in the page's address, so that a reload keeps them. What's typed stays out of it, because it's mostly somebody's computer.
+  const [chosen, choose] = useChoices("state", "system", "directory");
+  const state: ComputerStateFilter = states.find((one) => one === chosen.state) ?? "all";
+  const system: ComputerSystemFilter = systems.find((one) => one === chosen.system) ?? "all";
+  const sourceId = sources.find((s) => s.id === chosen.directory)?.id ?? "";
   const [offset, setOffset] = useState(0);
 
   useEffect(() => {
@@ -483,7 +483,7 @@ function ComputerList({ sources }: { sources: ComputerSource[] }) {
           name="state"
           value={state}
           onChange={(e) => {
-            setState(e.target.value as ComputerStateFilter);
+            choose("state", e.target.value === "all" ? "" : e.target.value);
             resetPage();
           }}
         >
@@ -497,7 +497,7 @@ function ComputerList({ sources }: { sources: ComputerSource[] }) {
           name="system"
           value={system}
           onChange={(e) => {
-            setSystem(e.target.value as ComputerSystemFilter);
+            choose("system", e.target.value === "all" ? "" : e.target.value);
             resetPage();
           }}
         >
@@ -511,7 +511,7 @@ function ComputerList({ sources }: { sources: ComputerSource[] }) {
             name="source"
             value={sourceId}
             onChange={(e) => {
-              setSourceId(e.target.value);
+              choose("directory", e.target.value);
               resetPage();
             }}
           >
@@ -534,7 +534,7 @@ function ComputerList({ sources }: { sources: ComputerSource[] }) {
           <p>
             {search || state !== "all" || system !== "all"
               ? "Try another search or show all states."
-              : "They show up here by themselves after the first read."}
+              : "They show up here after the first read."}
           </p>
         </Notice>
       ) : (

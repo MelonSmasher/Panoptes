@@ -107,9 +107,8 @@ function GuardSteps({ change: { kind, interface: name, network, noWorkerSection 
           In <code>{guardFile}</code> on that host, add <code>"{visible(name)}"</code> to the list <code>vlan_interfaces</code> {kind === "eye_vlan" ? "at the top" : "in the section [worker]"}.
         </p>
       )}
-      <p>Then have the guard check it, and use it:</p>
+      <p>Then apply it:</p>
       <CopyText label="The command that applies it" text={applyGuard} />
-      <p className="entry__aside">Only root on that host can change this. Reload this page a minute later.</p>
     </div>
   );
 }

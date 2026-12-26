@@ -114,7 +114,7 @@ function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteSca
     >
       <p className={state === "offline" || suspended ? "entry__alarm" : undefined}>{standing(worker)}</p>
       {tooOld && state !== "revoked" && (
-        <p className="entry__alarm">Its version is too old for this one of the central services, so what it finds gets lost. Upgrade it</p>
+        <p className="entry__alarm">Its version is too old, so what it finds gets lost. Upgrade it</p>
       )}
       {spaces.length > 0 ? (
         <p>
@@ -202,15 +202,15 @@ function standing({ waitsForGuard, state, scanning, tokenExpires, suspended, oth
       <>
         Shut out until <Until date={suspended} />, because it{" "}
         {otherName
-          ? "logged in to the message bus under another name. An honest worker never does that, so revoke it, unless you know who did it"
-          : "flooded the message bus. If somebody else may be using its host, revoke it"}
+          ? "logged in to the message bus under another name. Revoke it, unless you know who did it"
+          : "flooded the message bus. Revoke it if somebody else may be using its host"}
       </>
     );
   }
   switch (state) {
     case "online":
       if (waitsForGuard) return "Online, but it scans nothing";
-      return scanning > 0 ? `Online, and scanning ${counted(scanning, "device")}` : "Online, with nothing to scan right now";
+      return scanning > 0 ? `Online, and scanning ${counted(scanning, "device")}` : "Online, with nothing to scan";
     case "waiting":
       return "Enrolled, not heard from yet";
     case "offline":
@@ -297,7 +297,7 @@ function EditWorker({ worker, close }: { worker: Worker; close: () => void }) {
           onCancel={close}
           submit={async (field) => {
             const { name } = await update(worker.id, { name: field("name").trim(), spaceIds: chosen, siteIds: chose ? at : undefined });
-            done(`Saved ${name}. It knows within a minute.`);
+            done(`Saved ${name}.`);
             close();
           }}
         >
@@ -316,7 +316,7 @@ function NewKeys({ worker, close }: { worker: Worker; close: () => void }) {
     <Form action="Make a token" busyAction="Making it…" onCancel={close} submit={async () => setCreated(await create(worker.id))}>
       <p>
         {worker.state === "revoked"
-          ? "The worker gets new keys, and keeps its address spaces."
+          ? "The worker gets new keys."
           : worker.state === "not_enrolled"
             ? "The worker enrolls with it, once."
             : "Its old keys stop working once the new ones are in use."}
@@ -339,7 +339,7 @@ function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => v
       {!enrolled && (
         <>
           <p>
-            Run these on a Linux host with Docker, in the directory <code>eye-host</code> that step 6 of the installation guide gets there. Some controllers stop working when a worker connects to them: <Link to="/settings/exclusions">exclude those first</Link>.
+            Run these on a Linux host with Docker, in the directory <code>eye-host</code> from step 6 of the installation guide. First, <Link to="/settings/exclusions">exclude controllers that a connection could stop</Link>.
           </p>
           <ol className="addeye__steps">
             {replace && (
@@ -355,7 +355,7 @@ function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => v
               </p>
               {!serverUrl && (
                 <p>
-                  Panoptes doesn't know its own address. Put the server's in place of <code>{usualServer}</code>.
+                  Put the server's address in place of <code>{usualServer}</code>.
                 </p>
               )}
               <CopyText label="The command that enrolls the worker" text={enrollCommand({ serverUrl, secret, replace })} />
@@ -372,7 +372,7 @@ function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => v
         one={enrolled}
         expires={expires}
         again={<Form action="Make another token" busyAction="Making it…" submit={async () => setCreated(await renew(worker.id))} />}
-        next={<p>What it finds out shows up on the pages of the devices.</p>}
+        next={null}
       />
       <div className="form__buttons">
         <button className={enrolled ? "button" : "button button--quiet"} type="button" onClick={close}>
@@ -402,7 +402,7 @@ function RevokeWorker({ worker, close }: { worker: Worker; close: () => void }) 
       <p>
         {isNew
           ? "Its token stops working."
-          : "Within seconds, it's shut out and connects to nothing any more."}
+          : "It's shut out within seconds."}
       </p>
     </Form>
   );

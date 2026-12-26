@@ -21,7 +21,7 @@ const mostFirst: Record<Role, number> = { admin: 0, member: 1, viewer: 2 };
 export function SecretLost({ what, on }: { what: string; on: boolean }) {
   return (
     <p className="entry__alarm">
-      Its {what} can't be read any more, because the server has another key for secrets now. {on && "Nobody can sign in through it. "}Press Edit, and enter it again.
+      Its {what} can't be read any more{on && ", so nobody can sign in through it"}. Press Edit, and enter it again.
     </p>
   );
 }
@@ -66,7 +66,7 @@ export function TurnOff({ directory: { id, settings, people, keys }, close }: { 
       }}
     >
       <p>
-        {people === 0 ? "Nobody signs in through it." : `${counted(people, "person", "people")} can't sign in any more, and whoever is signed in like that is signed out now.`}
+        {people === 0 ? "Nobody signs in through it." : `${counted(people, "person is", "people are")} signed out now, and can't sign in any more.`}
       </p>
       {keys > 0 && provider && (
         <p>
@@ -109,7 +109,6 @@ export function RemoveDirectory({ directory: { id, settings }, close, then }: { 
 /** What another client ID does. Entra ID says that what it calls somebody is only for one client, and Google that it's the same for all. */
 function strangers(preset: Preset, people: number): string {
   const they = people === 1 ? "they'd be a stranger" : "they'd all be strangers";
-  if (preset === "google") return "Google calls everybody the same with each one, so they stay who they are.";
   return preset === "entra" ? `Entra ID calls everybody something else for each one, so ${they} here.` : `If the provider calls everybody something else for each one, ${they} here.`;
 }
 
@@ -135,31 +134,26 @@ export function TurnOn({ draft, close }: { draft: SignInDraft; close: () => void
         <p>These settings take the place of the ones that are on.</p>
       ) : (
         <p>
-          It appears on the sign-in page. {grouped ? "Whoever is in one of the groups comes in at once. Everybody else" : "Whoever comes for the first time"} waits until you give them a role.
+          It appears on the sign-in page, and {grouped ? "whoever is in none of the groups" : "whoever comes for the first time"} waits until you give them a role.
         </p>
       )}
       <Groups groups={draft.settings.groups} />
-      {draft.otherClient > 0 && draft.settings.kind === "oidc" && (
+      {draft.otherClient > 0 && draft.settings.kind === "oidc" && draft.settings.preset !== "google" && (
         <p className="entry__alarm">
           {capital(counted(draft.otherClient, "person signs", "people sign"))} in there with another client ID now. {strangers(draft.settings.preset, draft.otherClient)}
         </p>
       )}
       {draft.loseAdmin > 0 && (
         <p className="entry__alarm">
-          {capital(counted(draft.loseAdmin, "administrator"))} {draft.loseAdmin === 1 ? "becomes a viewer" : "become viewers"} right away{draft.youLoseAdmin && (draft.loseAdmin === 1 ? ", and that's you" : ", and so do you")}. Their keys and tokens pause until they're administrators again.
+          {capital(counted(draft.loseAdmin, "administrator"))} {draft.loseAdmin === 1 ? "becomes a viewer" : "become viewers"} right away{draft.youLoseAdmin && (draft.loseAdmin === 1 ? ", and that's you" : ", and so do you")}. Their keys and tokens pause.
         </p>
       )}
-      {draft.byGroup > 0 &&
-        (grouped ? (
-          <p>
-            {capital(counted(draft.byGroup, "person has", "people have"))} their role by group now. Whoever has less by these groups gets that {provider ? "with their next sign-in, which is after 12 hours at the latest" : "within half an hour"}, and whoever is in none of them is out{provider && " then"}.
-          </p>
-        ) : (
-          <p>{capital(counted(draft.byGroup, "person has", "people have"))} their role by group now. {draft.loseAdmin > 0 ? "All others keep" : "They keep"} it.</p>
-        ))}
-      {grouped && <p>Whoever was given a role under People keeps it.</p>}
+      {draft.byGroup > 0 && grouped && (
+        <p>
+          {capital(counted(draft.byGroup, "person has", "people have"))} their role by group. It follows these groups {provider ? "from their next sign-in, within 12 hours" : "within half an hour"}, and whoever is in none of them is out.
+        </p>
+      )}
       {provider && <p className="sign-in__limits">Whoever is shut out there stays signed in here for up to 12 hours.</p>}
-      {draft.settings.kind === "oidc" && draft.settings.preset === "google" && <p>{googleCant}</p>}
     </Form>
   );
 }
@@ -211,13 +205,13 @@ const mostGroups = 30;
 const roleChoices: Record<Role, string> = { viewer: "a viewer", member: "an editor", admin: "an administrator" };
 
 /** Each is a sentence: whoever is in this group is that. */
-export function GroupRoles({ hint, example, groups, onChange, children }: { hint: ReactNode; example: string; groups: GroupRow[]; onChange(groups: GroupRow[]): void; /** More about these groups, once there's one. */ children?: ReactNode }) {
+export function GroupRoles({ hint, example, groups, onChange, children }: { hint?: ReactNode; example: string; groups: GroupRow[]; onChange(groups: GroupRow[]): void; /** More about these groups, once there's one. */ children?: ReactNode }) {
   const change = (key: number, more: Partial<GroupRow>) => onChange(groups.map((g) => (g.key === key ? { ...g, ...more } : g)));
   return (
     <fieldset className="field choices group-roles">
       <legend>Roles by group</legend>
       <small>
-        Whoever is in one of these groups comes in with that role, without waiting. {hint}
+        Whoever is in one of these groups comes in without waiting. {hint}
       </small>
       {groups.map((group) => (
         <div className="group-roles__row" key={group.key} role="group" aria-label={group.name || "A new group"}>

@@ -61,8 +61,6 @@ function useChange() {
 /** What the server calls all policies that there was no room for. */
 const other = "(other)";
 
-const soon = "The devices follow within a few minutes.";
-
 function Policies({ policies }: { policies: Data["policies"] }) {
   const api = useWhose();
   const change = useChange();
@@ -86,7 +84,7 @@ function Policies({ policies }: { policies: Data["policies"] }) {
                     <Mark
                       policy={p}
                       close={close}
-                      save={() => change(() => api.markPolicy(p.serverId, p.name, !p.personal), p.personal ? `That policy doesn't say whose a device is any more. ${soon}` : `Devices that only use that policy are personal now. ${soon}`)}
+                      save={() => change(() => api.markPolicy(p.serverId, p.name, !p.personal), p.personal ? "That policy doesn't say whose a device is any more." : "Devices that only use that policy are personal now.")}
                     />
                   ),
                 },
@@ -95,7 +93,7 @@ function Policies({ policies }: { policies: Data["policies"] }) {
               {p.name === other && <p>Some devices used more policies in one day than are kept apart, so these don't count.</p>}
               <p>{p.personal ? <strong>Only for personal devices.</strong> : "Doesn't say whose a device is."}{p.marked && <> {said(p.marked)}</>}</p>
               <p className="entry__aside">
-                {p.lastDay ? `${count(p.devices, "device", "devices")} and ${count(p.people, "person", "people")} in the last 90 days, last ${dayOf(p.lastDay)}` : "No device is left that it was used on, but it still counts for the next one"}, through <Untrusted text={p.server} />
+                {p.lastDay ? `${count(p.devices, "device", "devices")} and ${count(p.people, "person", "people")} in the last 90 days, last ${dayOf(p.lastDay)}` : "No device is left that it was used on"}, through <Untrusted text={p.server} />
               </p>
             </Entry>
           ))}
@@ -127,11 +125,6 @@ function Mark({ policy: { serverId, name, personal }, close, save }: { policy: P
             </>
           )}
         </p>
-        {!personal && (
-          <p className="entry__aside">
-            The company's own phones, tablets and PCs that only ever use this policy become personal, too.
-          </p>
-        )}
       </div>
     </Form>
   );
@@ -142,10 +135,10 @@ function Computers({ data: { onlyCompanyComputers: only, answered, computers } }
   const change = useChange();
   const answer = (yes: boolean) => ({
     name: yes ? "Only the company's" : "Others, too",
-    run: () => change(() => api.answerComputers(yes), yes ? `Computers of the domain are the company's now. ${soon}` : `A computer of the domain doesn't say whose it is. ${soon}`),
+    run: () => change(() => api.answerComputers(yes), yes ? "Computers of the domain are the company's now." : "A computer of the domain doesn't say whose it is."),
   });
   return (
-    <Part title="Computers of the domain" intro="Say whether only the company's computers can join.">
+    <Part title="Computers of the domain">
       <Entries>
         <Entry
           name="Are only the company's computers joined to the domain?"
@@ -186,7 +179,7 @@ function IntroducedDevices({ list, total }: { list: Introduced[]; total: number 
         let changed = 0;
         await change(async () => ({ changed } = await api.set(ids, { ownership: "company" })), () => `${count(changed, "device is", "devices are")} the company's now.${changed < ids.length ? ` ${count(ids.length - changed, "stays as it is, because it's hidden or gone", "stay as they are, because they're hidden or gone")}.` : ""}`);
       }
-      else await change(() => api.dismiss(ids), `${count(ids.length, "name", "names")} won't be offered again. That says nothing about whose the ${ids.length === 1 ? "device is" : "devices are"}.`);
+      else await change(() => api.dismiss(ids), `${count(ids.length, "name", "names")} won't be offered again.`);
       setChosen(new Set());
     } catch (err) {
       setError(explainFailure(err).message);
@@ -220,7 +213,7 @@ function IntroducedDevices({ list, total }: { list: Introduced[]; total: number 
           ))}
         </ul>
         <p id={`${id}-count`} className="entry__aside">
-          {total > list.length ? `The first ${list.length} of ${total.toLocaleString("en")}. The next ones come once you've decided about these.` : `${count(total, "device", "devices")}.`}
+          {total > list.length ? `The first ${list.length} of ${total.toLocaleString("en")}.` : `${count(total, "device", "devices")}.`}
         </p>
         <div className="introduced__do">
           <button className="button" type="button" disabled={busy || here.length === 0} onClick={() => void decide(true)}>
@@ -275,9 +268,9 @@ function OneAccount({ account: { id, name, devices, some, person, decided } }: {
       name={name}
       title={<PersonLink name={name} />}
       actions={[
-        ...(person === false ? [] : [{ name: "Leave it out", run: () => change(() => api.markAccount(id, false), `That account doesn't count any more. ${soon}`) }]),
+        ...(person === false ? [] : [{ name: "Leave it out", run: () => change(() => api.markAccount(id, false), "That account doesn't count any more.") }]),
         // A teacher in many rooms is a person all the same, and needn't be offered again.
-        ...(person === false || (person === undefined && many) ? [{ name: "Count it", run: () => change(() => api.markAccount(id, true), `That account counts like any other. ${soon}`) }] : []),
+        ...(person === false || (person === undefined && many) ? [{ name: "Count it", run: () => change(() => api.markAccount(id, true), "That account counts like any other.") }] : []),
       ]}
     >
       <p>

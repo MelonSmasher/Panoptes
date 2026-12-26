@@ -24,7 +24,7 @@ test("a changed password leaves nothing in the form", async () => {
   const change = vi.spyOn(auth, "changePassword");
   renderSettings("/settings/account", { auth });
   await fill("old password", "correct horse battery");
-  await screen.findByText(/^Your password is changed\./);
+  await screen.findByText("Your password is changed, and you're signed out everywhere else.");
   expect(change).toHaveBeenCalledWith("old password", "correct horse battery");
   expect(screen.getByLabelText<HTMLInputElement>("Current password").value).toBe("");
   expect(screen.getByLabelText<HTMLInputElement>("New password").value).toBe("");
@@ -83,7 +83,7 @@ describe("signing in through a provider", () => {
     const app = renderSettings("/settings/account?result=link", { auth: fakeAuth({ signedIn: robin, provider: "Example ID", pending: identity }) });
     const panel = (await screen.findByRole("heading", { name: "Is this you?" })).parentElement!;
     expect(panel.textContent).toContain("Atlogin.example.comUsernamer.fernNameRobin FernE-mailrobin@example.com");
-    expect(panel.textContent).toContain("Whoever is that there is robin here from now on. Your password is gone after this");
+    expect(panel.textContent).toContain("After this, that account signs in as robin, your password is gone");
     expect(screen.queryByRole("heading", { name: "Change your password" })).toBeNull();
     // Enter pressed twice mustn't do it.
     expect(document.activeElement?.textContent).toBe("No, that's somebody else");
@@ -115,7 +115,7 @@ describe("signing in through a provider", () => {
     expect((await screen.findByText(/signs in as that person already/)).textContent).toBe("Somebody here signs in as that person already.");
     cleanup();
     renderSettings("/settings/account?result=link", { auth: auth() });
-    expect((await screen.findByText(/nothing to confirm any more/)).textContent).toContain("within ten minutes");
+    await screen.findByText(/nothing to confirm any more/);
     expect(screen.getByRole("link", { name: "Start again" }).getAttribute("href")).toBe("/settings/account");
   });
 

@@ -22,7 +22,7 @@ export function LoginList() {
   return (
     <Part
       title="Logins"
-      intro="Switches, routers and access points can share one. Then a new passphrase is entered once, and not for each of them."
+      intro="Devices that share a login only need a new passphrase entered once."
       add={{ name: "Add a login", panel: (close) => <AddLogin close={close} /> }}
     >
       {logins.all.length > 0 && (
@@ -76,7 +76,7 @@ function AddLogin({ close }: { close: () => void }) {
       onCancel={close}
       submit={async (field) => {
         const { name } = await create(field("name").trim(), credentials.read(field));
-        done(`Added ${name}. Nothing is read with it before a device takes it.`);
+        done(`Added ${name}.`);
         close();
       }}
     >
@@ -88,7 +88,7 @@ function AddLogin({ close }: { close: () => void }) {
 }
 
 const NameField = ({ name }: { name?: string }) => (
-  <TextField label="Name" name="name" defaultValue={name} placeholder="Office switches" hint="It helps if each site has a login of its own." maxLength={100} required autoFocus={name !== undefined} />
+  <TextField label="Name" name="name" defaultValue={name} placeholder="Office switches" maxLength={100} required autoFocus={name !== undefined} />
 );
 
 function EditLogin({ one, close }: { one: Login; close: () => void }) {
@@ -109,7 +109,7 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
       onInput={(field) => setShort(["authPassphrase", "privPassphrase"].some((name) => field(name) !== "" && field(name).length < longEnough))}
       submit={async (field) => {
         const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, field("short") !== "");
-        done(fresh && takers > 0 ? `Saved ${name}. ${takers === 1 ? "The device that takes it is" : `All ${takers} devices are`} read with it from now on.` : `Saved ${name}.`);
+        done(fresh && takers > 0 ? `Saved ${name}. ${takers === 1 ? "Its device is" : `All ${takers} devices are`} read with it now.` : `Saved ${name}.`);
         close();
       }}
     >
@@ -119,24 +119,19 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
         name="fresh"
         checked={fresh}
         onChange={(event) => setFresh(event.target.checked)}
-        hint={`It has one: ${describe(one.access)}. It can't be shown.`}
+        hint={`Now it's ${describe(one.access)}.`}
       />
       {fresh && (
         <>
           {takers > 0 && (
-            <div className="stack">
-              <p>
-                <strong>First {takers === 1 ? "the device" : "the devices"}, then Panoptes.</strong> Enter it on {takers === 1 ? <Untrusted text={one.switches[0]!.name} name /> : <>all {takers} of them</>}, and save it here after that.
-              </p>
-              <p>
-                From then on, {takers === 1 ? "it's" : "they're"} read with this login only{takers > 1 && <>: <Untrusted text={some(one.switches)} /></>}. One that doesn't know it yet can't be read until it does.
-              </p>
-            </div>
+            <p>
+              Enter it on {takers === 1 ? <Untrusted text={one.switches[0]!.name} name /> : <>all {takers} devices</>} before you save it here.
+            </p>
           )}
           {credentials.whatItIs}
           {credentials.fields}
           {reads && byItself && short && credentials.version === "v3" && (
-            <CheckField label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" hint="A network's new gear gets this login by itself, and so does a device that only acts like a switch." required />
+            <CheckField label={`I know that a passphrase under ${longEnough} characters can be guessed`} name="short" hint="A device that only acts like a switch gets this login by itself, too." required />
           )}
         </>
       )}
@@ -179,7 +174,7 @@ export function SameLogins() {
 
 function SameLogin({ one }: { one: Logins["same"][number] }) {
   const { switches, login, access } = one;
-  const { buttons, panel } = usePanels([{ name: login ? "Have it share the login" : "Make it one login", panel: (close) => <Share one={one} close={close} /> }], "", null, "button");
+  const { buttons, panel } = usePanels([{ name: login ? "Have it share the login" : "Make it one login", panel: (close) => <Share one={one} close={close} /> }]);
   const several = switches.length > 1;
   return (
     <section className="samelogin" aria-label={`${counted(switches.length, "device")} with the same login`}>
@@ -189,21 +184,20 @@ function SameLogin({ one }: { one: Logins["same"][number] }) {
       </h2>
       <p>
         {several
-          ? `Somebody entered it for each of them. Put them together, and when ${secretOf(access)} changes, you enter it once and not ${switches.length} times.`
-          : `Somebody entered it again for this one. Let it share the login, and when ${secretOf(access)} changes, you enter it once for all.`}{" "}
-        They can go apart again later.
+          ? `As one login, a new ${secretOf(access)} is entered once, not ${switches.length} times.`
+          : `If it shares the login, a new ${secretOf(access)} is entered once for all.`}
       </p>
       <p>
         {capital(describe(access))}: <Untrusted text={some(switches)} />
       </p>
-      <p>{buttons}</p>
+      <div className="form__buttons">{buttons}</div>
       {panel}
     </section>
   );
 }
 
 /** What people know the secret of a login as. */
-const secretOf = ({ version }: ShownAccess) => (version === "v2c" ? "the community string" : "the passphrase");
+const secretOf = ({ version }: ShownAccess) => (version === "v2c" ? "community string" : "passphrase");
 
 function Share({ one: { switches, login }, close }: { one: Logins["same"][number]; close: () => void }) {
   const share = useChange((api, into: { name: string } | { loginId: string }) => api.shareLogin(switches.map((s) => s.id), into));
@@ -225,7 +219,7 @@ function Share({ one: { switches, login }, close }: { one: Logins["same"][number
         close();
       }}
     >
-      {!login && <TextField label="Name" name="name" defaultValue={name} placeholder="Office switches" hint="So that you find it again, under Logins." maxLength={100} required autoFocus />}
+      {!login && <TextField label="Name" name="name" defaultValue={name} placeholder="Office switches" maxLength={100} required autoFocus />}
       <Table label="These devices" columns={["Name", "Address", "Network", "Read by"]}>
         {switches.map((s) => (
           <tr key={s.id}>
@@ -238,7 +232,6 @@ function Share({ one: { switches, login }, close }: { one: Logins["same"][number
           </tr>
         ))}
       </Table>
-      <p>Nothing changes about how they're read: the same eyes send the same login to the same addresses. Nothing is sent to them for this.</p>
     </Form>
   );
 }

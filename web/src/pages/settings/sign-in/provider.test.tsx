@@ -202,12 +202,17 @@ test("another client ID can make strangers of everybody, and it says so before",
     const draft = all.drafts.find((d) => d.id === "draft_3") as ProviderDraft;
     return { ...all, drafts: [{ ...draft, otherClient: 6, directory: "provider_1", tested: { at: new Date(), passed: true, signedIn: true }, settings: { ...draft.settings, preset } }] };
   };
-  for (const [preset, words] of [["entra", /^6 people sign in there with another client ID now\. Entra ID calls everybody something else.*strangers here/], ["google", /Google calls everybody the same/], ["keycloak", /If the provider calls everybody something else/]] as const) {
+  for (const [preset, words] of [["entra", /^6 people sign in there with another client ID now\. Entra ID calls everybody something else.*strangers here/], ["keycloak", /If the provider calls everybody something else/]] as const) {
     renderSettings("/settings/sign-in", { api: { signIn: () => drafts(preset) } });
     await user.click(await screen.findByRole("button", { name: "Turn on Partner login" }));
     expect(screen.getByText(words)).toBeTruthy();
     cleanup();
   }
+  // At Google, everybody stays who they are, so there's nothing to say.
+  renderSettings("/settings/sign-in", { api: { signIn: () => drafts("google") } });
+  await user.click(await screen.findByRole("button", { name: "Turn on Partner login" }));
+  expect(screen.queryByText(/with another client ID now/)).toBeNull();
+  cleanup();
   renderSettings("/settings/sign-in", { api: { signIn: () => drafts("entra") } });
   await user.click(await screen.findByRole("button", { name: "Edit Partner login" }));
   expect(screen.getByText(/^With another one, nobody here may be recognized/)).toBeTruthy();
@@ -229,18 +234,18 @@ test("says if Panoptes is open at another address than people are sent back to",
     return { ...all, fromFiles: { ...all.fromFiles!, returnAddress: `${origin}/api/v1/sign-on/return` }, directories: all.directories.map((d) => ({ ...d, returnAddress: d.returnAddress && returnAddress })), drafts: all.drafts.map((d) => ({ ...d, returnAddress: d.returnAddress && returnAddress })) };
   };
   renderSettings("/settings/sign-in", { api: { ...sample, signIn: at("https://panoptes.example.com") } });
-  for (const name of ["Example Login", "Fernwood ID", "Partner login"]) expect((await row(name)).textContent).toMatch(new RegExp(`opened Panoptes at ${window.location.origin}, and the provider sends people back to https://panoptes\\.example\\.com\\. To sign in with it, open Panoptes there`));
+  for (const name of ["Example Login", "Fernwood ID", "Partner login"]) expect((await row(name)).textContent).toContain("To sign in with it, open Panoptes at https://panoptes.example.com, where the provider sends people back to.");
   // The changes to one that's on don't say it again.
   await userEvent.setup().click(screen.getByRole("button", { name: "Edit Fernwood ID" }));
   await screen.findByRole("group", { name: "Edit Fernwood ID" });
-  expect(screen.getAllByText(/You have opened Panoptes at/)).toHaveLength(3);
+  expect(screen.getAllByText(/^To sign in with it, open Panoptes at/)).toHaveLength(3);
   cleanup();
   renderSettings("/settings/sign-in", { api: { signIn: at(window.location.origin) } });
   await row("Partner login");
   expect(screen.queryByText(/PANOPTES_PUBLIC_URL/)).toBeNull();
 });
 
-test("without any groups left, it says who stays out", async () => {
+test("without any groups left, nobody loses their role, and it doesn't say so", async () => {
   const user = userEvent.setup();
   const sample = createSampleSettings();
   const signIn = async (): Promise<SignInSettings> => {
@@ -250,7 +255,8 @@ test("without any groups left, it says who stays out", async () => {
   };
   renderSettings("/settings/sign-in", { api: { signIn } });
   await user.click(await screen.findByRole("button", { name: "Turn on Partner login" }));
-  expect(screen.getByText(/^3 people have their role by group now/).textContent).toMatch(/They keep it\.$/);
+  expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
+  expect(screen.queryByText(/their role by group/)).toBeNull();
 });
 
 test("says at Google that it won't send anybody back to an address like this", async () => {
@@ -262,7 +268,7 @@ test("says at Google that it won't send anybody back to an address like this", a
     await user.click(await screen.findByRole("button", { name: "Add a provider" }));
     expect(screen.queryByText(/Google doesn't send anybody back/)).toBeNull(); // it's only about Google
     await user.selectOptions(screen.getByLabelText("Provider"), "Google");
-    expect(screen.queryAllByText(/People open Panoptes at/).map((p) => p.textContent)).toEqual(says ? [expect.stringContaining("https://192.0.2.10:8443. Google doesn't")] : []);
+    expect(screen.queryAllByText(/^Google doesn't send anybody back/).map((p) => p.textContent)).toEqual(says ? [expect.stringContaining("back to https://192.0.2.10:8443. Put a public name into")] : []);
     cleanup();
   }
   expect(["https://panoptes.lan:8443", "https://panoptes", "https://[2001:db8::1]:8443", "https://a.b.internal"].map(refusedByGoogle)).toEqual([true, true, true, true]);
@@ -277,11 +283,11 @@ test("says if a secret can't be read any more, and then takes no draft without a
     return { ...all, directories: all.directories.map((d) => ({ ...d, secretLost: true })), drafts: all.drafts.map((d) => ({ ...d, secretLost: true })) };
   };
   renderSettings("/settings/sign-in", { api: { ...sample, signIn } });
-  expect((await row("Fernwood ID")).textContent).toContain("Its client secret can't be read any more, because the server has another key for secrets now. Nobody can sign in through it.");
+  expect((await row("Fernwood ID")).textContent).toContain("Its client secret can't be read any more, so nobody can sign in through it.");
   const draft = await row("Partner login");
   expect(draft.textContent).toContain("Its client secret can't be read any more");
-  expect(draft.textContent).not.toContain("Nobody can sign in through it");
+  expect(draft.textContent).not.toContain("nobody can sign in through it");
   await user.click(screen.getByRole("button", { name: "Edit Partner login" }));
   expect(screen.getByLabelText<HTMLInputElement>("Client secret").required).toBe(true);
-  expect(screen.queryByText(/Leave this empty/)).toBeNull();
+  expect(screen.queryByText(/^Empty keeps the one/)).toBeNull();
 });

@@ -41,7 +41,7 @@ test("says what it takes before somebody presses anything", async () => {
   renderSettings(at, { api: { ...sample, setEveryPort } });
   const text = await page();
   expect(text).toContain("7 days for a round over 214 devices");
-  expect(text).toContain("About 83,480 connections an hour go through your router for this, and up to 30 a second.");
+  expect(text).toContain("About 83,480 more connections an hour through your router, and up to 30 a second.");
   expect(text).toContain("It's off.");
   const parts = within(screen.getByRole("list", { name: "The parts of a round" })).getAllByRole("listitem");
   expect(parts).toHaveLength(7);
@@ -51,7 +51,7 @@ test("says what it takes before somebody presses anything", async () => {
   const button = screen.getByRole("button", { name: "Scan every port" });
   // Whether it's on comes first, and what it takes after that.
   expect(button.compareDocumentPosition(screen.getByText("7 days")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(/^A security system may take this for an attack\..*this takes its place for good\.$/);
+  expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(/^A security system may take this for an attack\..*for good\.$/);
   await user.click(button);
   expect(setEveryPort).toHaveBeenCalledWith(true);
   await screen.findByRole("button", { name: "Stop scanning every port" });
@@ -81,15 +81,15 @@ test("who's left out, why, and a range that somebody leaves out", async () => {
 
 test.each<[string, Partial<EveryPortEstimate>, string[], string[]]>([
   ["workers that are busy", { days: 21, limit: "workers", workersNeeded: 3 }, ["21 days for a round", "It takes 3 workers for a round in about 7 days."], []],
-  ["workers without any time", { days: 0, limit: "workers", workers: 2, workersNeeded: 6, perHour: 0 }, ["No round yet", "2 workers are busy with the usual scans here, so there's no time for this. It takes 6 workers"], ["connections an hour"]],
+  ["workers without any time", { days: 0, limit: "workers", workers: 2, workersNeeded: 6, perHour: 0 }, ["No round yet", "2 workers are busy with the usual scans. It takes 6 workers"], ["connections an hour"]],
   ["routers", { days: 60, limit: "routers" }, ["60 days for a round", "It only goes faster with a worker in the same network as the devices."], ["It takes"]],
-  ["routers without any room", { days: 0, limit: "routers", perHour: 0 }, ["No round yet", "this takes a worker in the same network as the devices"], ["connections an hour"]],
+  ["routers without any room", { days: 0, limit: "routers", perHour: 0 }, ["No round yet", "This takes a worker in the same network as the devices."], ["connections an hour"]],
   ["no worker", { days: 0, workers: 0, problem: "no_worker" }, ["No worker is there for these devices"], ["connections an hour"]],
   ["an old worker", { days: 0, problem: "old_worker" }, ["It begins once every worker for these devices has this version."], ["connections an hour"]],
-  ["devices next to a worker", { routed: 40, perHour: 15_600 }, ["About 15,600 connections an hour go through your router"], []],
-  ["no router at all", { routed: 0, perHour: 0 }, ["7 days for a round", "Nothing of this goes through a router"], ["connections an hour"]],
+  ["devices next to a worker", { routed: 40, perHour: 15_600 }, ["About 15,600 more connections an hour through your router"], []],
+  ["no router at all", { routed: 0, perHour: 0 }, ["7 days for a round"], ["connections an hour"]],
   ["devices that answer nobody", { silent: 1 }, ["1 device answers nothing but an eye", "about 9 months"], []],
-  ["nothing measured", { measured: false }, ["No scan has ended here yet"], []],
+  ["nothing measured", { measured: false }, ["no scan has ended here yet"], []],
 ])("is honest about %s", async (_, some, says, not) => {
   showing({ estimates: [{ ...usual, ...some }] });
   const text = await page();
@@ -107,7 +107,7 @@ test("a round that takes longer has longer parts", async () => {
 test("says that it's a trial, with whom, and that some IDs are wrong", async () => {
   showing({ trial: { total: 2, first: [{ id: "a", name: "tank" }, { id: "b", name: "plug" }], unknown: 1, missing: [{ id: "old-part", name: "nas" }] } });
   const text = await page();
-  expect(text).toContain("This is a trial with 2 devices. All others only get their usual scan");
+  expect(text).toContain("This is a trial with 2 devices.");
   expect(text).toContain("tank, plug");
   expect(text).toContain("One ID in the trial's setting is no device's.");
   expect(text).toContain("nas was merged from several, and doesn't take part until old-part is in the trial's setting, too.");
@@ -120,10 +120,10 @@ test("can't be switched on while the setting has changed without a restart, and 
   const setEveryPort = vi.fn(async () => {});
   showing({ trial, settingDiffers: true }, { setEveryPort });
   const text = await page();
-  expect(text).toContain("This can't be switched on until all of Panoptes is restarted.");
+  expect(text).toContain("Restart all of Panoptes to switch this on.");
   const button = screen.getByRole<HTMLButtonElement>("button", { name: "Scan every port" });
   expect(button.disabled).toBe(true);
-  expect(button.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent).join()).toContain("This can't be switched on until all of Panoptes is restarted.");
+  expect(button.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent).join()).toContain("Restart all of Panoptes to switch this on.");
 });
 
 test("can be switched off all the same", async () => {

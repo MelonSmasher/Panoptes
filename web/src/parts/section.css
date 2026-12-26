@@ -96,6 +96,15 @@
   color: var(--ink);
 }
 
+/* A page has one filled button: its own at the top, or that of its only section. Those of the other sections are outlined. */
+.section__head:has(.section__add) ~ .section__body .section--part .section__add .button--quiet,
+.section--part:has(.section__add) ~ .section--part .section__add .button--quiet,
+.section--part:has(~ .section--part .section__add) .section__add .button--quiet {
+  background: none;
+  box-shadow: var(--hollow);
+  color: var(--ink);
+}
+
 .section__done:empty,
 .section__done:has(> .untrusted:empty) {
   display: none;

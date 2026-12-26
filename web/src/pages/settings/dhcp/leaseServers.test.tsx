@@ -33,7 +33,7 @@ test("a server that sends its leases has its counts, and what couldn't be used",
 test("it says which networks a server couldn't read", async () => {
   const [east] = await createSampleLeases().servers();
   show({ servers: async () => [{ ...east!, unread: ["198.51.100.0/25"] }] });
-  expect((await server("DHCP East")).textContent).toContain("The server couldn't read 198.51.100.0/25. The previous leases stay.");
+  expect((await server("DHCP East")).textContent).toContain("The server couldn't read 198.51.100.0/25.");
 });
 
 test("adding one shows the key once, with what to run", async () => {
@@ -61,9 +61,9 @@ test("deleting one says what goes with it", async () => {
   const remove = vi.fn(async () => {});
   show({ remove });
   await user.click(within(await server("DHCP East")).getByRole("button", { name: /^Delete/ }));
-  expect((await server("DHCP East")).textContent).toContain("the names that only DHCP East gave move to the history");
+  expect((await server("DHCP East")).textContent).toContain("Its key stops working and its leases are deleted.");
   await user.click(screen.getByRole("button", { name: "Delete the server" }));
-  await screen.findByText("Deleted DHCP East. Within a minute, its leases go, and the names that only it gave move to the history.");
+  await screen.findByText("Deleted DHCP East.");
   expect(remove).toHaveBeenCalledWith("lease_1");
 });
 

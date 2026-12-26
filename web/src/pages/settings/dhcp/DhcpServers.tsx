@@ -27,7 +27,7 @@ export function DhcpServers() {
   return (
     <Section
       title="DHCP servers"
-      intro="They give devices their addresses, and a wrong one can lead everybody's traffic somewhere else. The first that are heard on a network count as the ones that belong there. Any other sets off an alert, until somebody says that it belongs there too."
+      intro="The first servers heard on a network belong there, and any other sets off an alert."
       add={{ name: "Add a server", panel: (close) => <AddServer close={close} /> }}
     >
       <Loaded query={partQuery(useSettingsApi(), "dhcp")} what="the DHCP servers">
@@ -85,15 +85,14 @@ function Network({ segment }: { segment: DhcpSegment }) {
         <p>
           {where}{" "}
           {learning
-            ? "It's still finding out who belongs here: whoever is heard counts, and nobody is alerted. Add the right server to end that now. Otherwise it ends once one of them has been heard a few times."
-            : !servers.some((s) => s.allowed) && "Nobody belongs here, so there are no alerts about any of them."}
+            ? "No alerts yet, until one of them has been heard a few times or you add the right one."
+            : !servers.some((s) => s.allowed) && "Nobody belongs here, so there are no alerts."}
         </p>
       }
     >
       {refused && (
         <p className="entry__alarm">
-          A device there seems to make up DHCP servers. There was no room for a new one {refused.times === 1 ? "once" : `${refused.times.toLocaleString("en")} times`}, the last time <Ago date={refused.last} />. At most 5 new ones a day
-          count from one device, and 20 on the whole network, so a real one can be missing here.
+          A device there seems to make up DHCP servers. There was no room for a new one {refused.times === 1 ? "once" : `${refused.times.toLocaleString("en")} times`}, the last time <Ago date={refused.last} />, so a real one can be missing here.
         </p>
       )}
       <Entries>
@@ -101,7 +100,7 @@ function Network({ segment }: { segment: DhcpSegment }) {
           <Server key={server.server} server={server} segment={segment} />
         ))}
       </Entries>
-      {more > 0 && <p className="entry__aside">And {counted(more, "more that nobody knows", "more that nobody knows")}, heard longer ago. A device can make them up.</p>}
+      {more > 0 && <p className="entry__aside">And {counted(more, "more that nobody knows", "more that nobody knows")}, heard longer ago.</p>}
     </Part>
   );
 }
@@ -121,7 +120,7 @@ function Server({ server: { server, allowed, first, last }, segment }: { server:
               name: belongs,
               run: async () => {
                 await allow(server);
-                done(`${server} belongs on ${networkName(segment)} from now on, so there are no more alerts about it.`);
+                done(`${server} belongs on ${networkName(segment)} from now on.`);
               },
             },
       ]}
@@ -157,7 +156,7 @@ function AddServer({ close }: { close: () => void }) {
     <Loaded query={partQuery(useSettingsApi(), "dhcp")} what="the networks">
       {(segments) =>
         segments.length === 0 ? (
-          <p>There's no network to add it to: no eye has a range on one yet.</p>
+          <p>No eye has a range on a network yet.</p>
         ) : (
           <Form
             action="Add the server"
@@ -183,7 +182,7 @@ function AddServer({ close }: { close: () => void }) {
               label="Server"
               name="server"
               placeholder="192.0.2.1"
-              hint="Its address. A DHCPv6 server goes by its DUID, in hexadecimal: its own settings show that."
+              hint="Its address, or for DHCPv6 its DUID in hexadecimal."
               maxLength={400}
               required
               autoFocus={segments.length === 1}
@@ -213,9 +212,9 @@ function RemoveServer({ server, segment, close }: { server: string; segment: Dhc
     >
       <p>
         {last
-          ? "It's the only one on the list. Without any, nobody is alerted about DHCP servers on this network, not even about this one."
+          ? "It's the only one, so there are no more alerts about DHCP servers on this network."
           : segment.learning
-            ? "It doesn't get back on by itself. Alerts begin once another one has been heard a few times."
+            ? "Alerts begin once another one has been heard a few times."
             : "The next time it's heard, there's an alert about it."}
       </p>
     </Form>

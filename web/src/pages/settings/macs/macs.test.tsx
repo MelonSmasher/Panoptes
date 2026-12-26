@@ -27,7 +27,7 @@ test("adding one says from when it counts", async () => {
   await user.click(await screen.findByRole("button", { name: "Add a block" }));
   await user.type(screen.getByLabelText("How the addresses begin"), " 0A-00-5E ");
   await user.type(screen.getByLabelText("Who gives them out"), "The hypervisor{Enter}");
-  await screen.findByText(/^Added 0a:00:5e\. Devices there are kept like any other/);
+  await screen.findByText("Added 0a:00:5e.");
   expect(addMacBlock).toHaveBeenCalledWith("0A-00-5E", "The hypervisor");
   expect((await row("0a:00:5e")).textContent).toContain("The hypervisor");
 });

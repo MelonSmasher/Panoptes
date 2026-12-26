@@ -75,7 +75,7 @@ function Marked({ of, spaces }: { of: VisitorNetwork; spaces: Named[] }) {
         <p role="status">Going through the devices that are there…</p>
       )}
       <p className="entry__aside">
-        {vlans.length > 0 ? `VLAN ${list(vlans.map(String))}` : "VLAN unknown, so a guest that only a switch has seen can set off an alert"}
+        {vlans.length > 0 ? `VLAN ${list(vlans.map(String))}` : "VLAN unknown"}
         {spaces.length > 1 && <Untrusted text={`, in ${space.name}`} />}
         {eyes.length > 0 ? <Untrusted text={`, seen by ${list(eyes.map((e) => e.name))}`} /> : ". No range is in it any more"}
       </p>
@@ -117,7 +117,7 @@ function Mark({ network, close }: { network: Network; close: () => void }) {
       submit={async (field) => {
         const known = field.all("known");
         const made = await mark(space, cidr, read(field), known);
-        done(`${made.cidr} is for visitors from now on.${known.length > 0 ? ` ${counted(known.length, "device")} there ${known.length > 1 ? "are" : "is"} known, and stay${known.length > 1 ? "" : "s"} as ${known.length > 1 ? "they are" : "it is"}.` : ""}`);
+        done(`${made.cidr} is for visitors from now on.`);
         close();
       }}
     >
@@ -132,7 +132,7 @@ function Mark({ network, close }: { network: Network; close: () => void }) {
       </SelectField>
       {!range && (
         <div className="form__pair">
-          <CodeField label="Its address" name="cidr" placeholder="10.50.0.0/16" hint="The mark goes for everything in it." value={typed.cidr} onChange={(event) => type({ ...typed, cidr: event.target.value.trim() })} required />
+          <CodeField label="Its address" name="cidr" placeholder="10.50.0.0/16" value={typed.cidr} onChange={(event) => type({ ...typed, cidr: event.target.value.trim() })} required />
           {network.spaces.length > 1 && (
             <SelectField label="Address space" name="space" value={typed.space} onChange={(event) => type({ ...typed, space: event.target.value })}>
               {network.spaces.map((s) => (
@@ -156,12 +156,11 @@ function Mark({ network, close }: { network: Network; close: () => void }) {
   );
 }
 
-function Found({ check: { visitors, ordinary, vlans, residents } }: { check: VisitorCheck }) {
+function Found({ check: { visitors, vlans, residents } }: { check: VisitorCheck }) {
   return (
     <>
       <p role="status">
         <strong>{counted(visitors, "device")}</strong> {visitors === 1 ? "becomes a visitor" : "become visitors"}.
-        {ordinary > 0 && ` ${ordinary === 1 ? "Another one has" : `${ordinary.toLocaleString("en")} others have`} been in another network too, and stay${ordinary === 1 ? "s" : ""} as ${ordinary === 1 ? "it is" : "they are"}.`}
       </p>
       {residents.length > 0 && (
         <fieldset className="field choices visitors__residents">
@@ -180,7 +179,6 @@ function Found({ check: { visitors, ordinary, vlans, residents } }: { check: Vis
               }
             />
           ))}
-          <small>These stay in the lists, and are scanned as before.</small>
         </fieldset>
       )}
       <How vlans={vlans} suggested={vlans.length > 0} />
@@ -197,10 +195,10 @@ function How({ vlans, scan = false, askNames = false, suggested = false }: Parti
         name="vlans"
         placeholder="50"
         defaultValue={vlans?.join(", ")}
-        hint={suggested ? "As your switches say." : "With this, a switch can tell that a device is a guest."}
+        hint={suggested ? "As your switches say." : undefined}
       />
       <CheckField label="Scan visitors" name="scan" defaultChecked={scan} hint="Otherwise only the network's own switches, routers and access points are scanned." />
-      <CheckField label="Ask what they're called" name="askNames" defaultChecked={askNames} hint="Otherwise the eyes only hear the names that devices announce by themselves." />
+      <CheckField label="Ask what they're called" name="askNames" defaultChecked={askNames} hint="Otherwise the eyes only hear the names that devices announce." />
     </>
   );
 }

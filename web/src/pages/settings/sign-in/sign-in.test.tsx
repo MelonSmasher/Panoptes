@@ -10,7 +10,7 @@ const row = async (name: string) => (await screen.findByRole("heading", { name }
 
 test("says what there is, and what doesn't work", async () => {
   renderSettings("/settings/sign-in");
-  expect((await row("Example Login")).textContent).toContain("set up in the files on this server");
+  expect((await row("Example Login")).textContent).toContain("Set up in the files on this server");
   expect((await row("Fernwood directory")).textContent).toMatch(/Active Directory at dc1\.fernwood\.example, dc2\.fernwood\.example.*14 people sign in through it/);
   expect((await row("Fernwood, with a third server")).textContent).toMatch(/Changes to Fernwood directory, not turned on yet\. Active Directory at .*Passed its test/);
   expect((await row("Old campus")).textContent).toContain("Not tested since it was saved");
@@ -62,9 +62,8 @@ test("adding a directory", async () => {
   const createSignInDraft = vi.fn(createSampleSettings().createSignInDraft);
   renderSettings("/settings/sign-in", { api: { createSignInDraft } });
   await user.click(await screen.findByRole("button", { name: "Add a directory" }));
-  expect(screen.getByText(/Protected Users probably can.t/)).toBeTruthy();
+  expect(screen.getByLabelText("Short name of the domain")).toBeTruthy();
   await user.click(screen.getByLabelText("OpenLDAP"));
-  expect(screen.queryByText(/Protected Users/)).toBeNull();
   expect(screen.queryByLabelText("Short name of the domain")).toBeNull();
   await user.type(screen.getByLabelText("Name"), " Lab ");
   await user.type(screen.getByLabelText("Servers"), "ldap1.example.com{Enter}ldap2.example.com:1636");
@@ -116,7 +115,7 @@ test("turning one off says who's affected, and it can only be removed without pe
   const user = userEvent.setup();
   renderSettings("/settings/sign-in");
   await user.click(await screen.findByRole("button", { name: "Turn off Fernwood directory" }));
-  expect(screen.getByText(/^14 people can't sign in any more/)).toBeTruthy();
+  expect(screen.getByText(/^14 people are signed out now/)).toBeTruthy();
   expect(screen.getByText(/made 3 keys and tokens that go on working/)).toBeTruthy();
   // Programs that stop are nothing to decide for somebody.
   expect(screen.getByLabelText<HTMLInputElement>("Have them pause").checked).toBe(false);
@@ -201,8 +200,7 @@ test("before a draft is on, it says which groups give what, and who loses someth
   renderSettings("/settings/sign-in", { auth: fakeAuth({ signedIn: {} }), api: { ...sample, signIn } });
   expect((await row("Fernwood, with a third server")).textContent).toContain("Roles by group: IT (administrator) and Help desk (editor).");
   await turnOn();
-  expect(screen.getByText(/^14 people have their role by group now\./).textContent).toMatch(/whoever is in none of them is out/);
-  expect(screen.getByText(/given a role under People keeps it/)).toBeTruthy();
+  expect(screen.getByText(/^14 people have their role by group\./).textContent).toMatch(/within half an hour, and whoever is in none of them is out/);
   expect(screen.queryByText(/become viewers/)).toBeNull();
   cleanup();
 
@@ -210,7 +208,7 @@ test("before a draft is on, it says which groups give what, and who loses someth
   renderSettings("/settings/sign-in", { auth: fakeAuth({ signedIn: {} }), api: { ...sample, signIn } });
   await turnOn();
   expect(screen.getByText(/^3 administrators become viewers right away, and so do you\./).textContent).toContain("keys and tokens pause");
-  expect(screen.getByText(/^14 people have their role by group now\./).textContent).toMatch(/All others keep it\.$/);
+  expect(screen.queryByText(/their role by group/)).toBeNull();
 });
 
 test("what few people change is folded, unless somebody has, or it's wrong", async () => {

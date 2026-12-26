@@ -92,8 +92,8 @@ export function Offers({ spaces }: { spaces: number }) {
                 />
               ))}
             </Entries>
-            <div className="ranges__add-known">
-              <button type="button" className="button" disabled={busy || chosen.length === 0} onClick={() => void addChosen()}>
+            <div className="form__buttons ranges__add-known">
+              <button type="button" className="button button--quiet" disabled={busy || chosen.length === 0} onClick={() => void addChosen()}>
                 {busy ? "Adding…" : chosen.length === 0 ? "Tick a network to add it" : `Add ${counted(chosen.length, "network")}`}
               </button>
               {chosen.length > 0 && <p>{whatHappens(chosen)}</p>}
@@ -203,7 +203,7 @@ function doubtWords(doubt: OfferDoubt, { router, eye, addresses }: RangeOffer): 
     case "size":
       return addresses > 256 ? "It's a large network, and something is sent to every address." : "A network this small is often a line to somebody else, such as a partner.";
     case "exclusion":
-      return "A part of it is excluded, and stays that way.";
+      return "A part of it is excluded.";
     case "same_network":
       return `It may be another network with the same addresses: ${eye.name} hasn't met ${router.name} there.`;
     case "host":

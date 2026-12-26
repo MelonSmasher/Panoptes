@@ -85,7 +85,7 @@ test("whoever changes one from SNMPv3 to SNMPv2c is told once what that means", 
   const office = await entry("sw-office");
   await user.click(within(office).getByRole("button", { name: "Edit sw-office" }));
   await user.click(await within(office).findByLabelText("Enter a new login"));
-  const warning = /With SNMPv2c, its community string goes over the network/;
+  const warning = /With SNMPv2c, anybody on the way can read its community string/;
   if (within(office).queryByLabelText("What is it?")) await user.selectOptions(within(office).getByLabelText("What is it?"), "Something else");
   expect(within(office).queryByText(warning)).toBeNull();
   await user.click(within(office).getByRole("radio", { name: /SNMPv2c/ }));
@@ -245,7 +245,7 @@ test("one that isn't at its address has no eye to choose, unless somebody knows 
   const office = await entry("sw-office");
   expect(office.textContent).toContain("Nobody reads it: other hardware answers at its address");
   await user.click(within(office).getByRole("button", { name: "Edit sw-office" }));
-  await within(office).findByText("There's no eye to choose now.");
+  await within(office).findByText(/^It isn't at this address any more/);
   expect(within(office).queryByLabelText("Read by")).toBeNull();
   await user.type(within(office).getByLabelText("Address"), "8");
   expect(within(office).getByLabelText("Read by")).toBeTruthy();

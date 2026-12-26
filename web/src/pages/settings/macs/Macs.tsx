@@ -81,7 +81,7 @@ function AddBlock({ close }: { close: () => void }) {
       explain={(err) => (aboutPrefix.includes(ConnectError.from(err).code) ? { ...explainFailure(err), field: "prefix" } : undefined)}
       submit={async (field) => {
         const { prefix } = await add(field("prefix").trim(), field("note").trim());
-        done(`Added ${prefix}. Devices there are kept like any other.`);
+        done(`Added ${prefix}.`);
         close();
       }}
     >

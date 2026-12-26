@@ -25,7 +25,7 @@ test("marking one asks who there is no visitor, with the gateway chosen", async 
   const network = screen.getByLabelText("Network");
   expect(within(network).queryByRole("option", { name: /203\.0\.113\.0\/24/ })).toBeNull();
   await user.selectOptions(network, "198.51.100.0/24, Warehouse, main");
-  expect((await screen.findByText(/become visitors/)).textContent).toContain("26 devices become visitors. 2 others have been in another network too, and stay as they are.");
+  expect((await screen.findByText(/become visitors/)).textContent).toBe("26 devices become visitors.");
   const residents = screen.getByRole("group", { name: "Which of these are no visitors?" });
   const box = (name: string) => within(residents).getByRole<HTMLInputElement>("checkbox", { name });
   expect([box("gw-warehouse").checked, box("lobby-tv").checked]).toEqual([true, false]);
@@ -36,7 +36,7 @@ test("marking one asks who there is no visitor, with the gateway chosen", async 
   await user.type(screen.getByLabelText("VLANs"), "31, 30 31");
   await user.click(screen.getByLabelText("Scan visitors"));
   await user.click(screen.getByRole("button", { name: "Mark the network" }));
-  await screen.findByText("198.51.100.0/24 is for visitors from now on. 2 devices there are known, and stay as they are.");
+  await screen.findByText("198.51.100.0/24 is for visitors from now on.");
   expect(markVisitors).toHaveBeenCalledWith(expect.stringContaining("main"), "198.51.100.0/24", { vlans: [30, 31], scan: true, askNames: false }, ["dev_11", "dev_12"]);
   expect((await row("198.51.100.0/24")).textContent).toContain("Going through the devices that are there");
 });

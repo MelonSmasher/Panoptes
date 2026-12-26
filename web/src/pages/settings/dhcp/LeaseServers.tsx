@@ -74,7 +74,7 @@ function Server({ server, admin }: { server: LeaseServer; admin: boolean }) {
       {unread.length > 0 && (
         <p>
           The server couldn't read <Untrusted text={list(unread.slice(0, 5))} />
-          {unread.length > 5 && ` and ${counted(unread.length - 5, "other network")}`}. The previous leases stay.
+          {unread.length > 5 && ` and ${counted(unread.length - 5, "other network")}`}.
         </p>
       )}
       {unused.length > 0 && (
@@ -115,7 +115,7 @@ function Add({ close }: { close(): void }) {
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
       {({ spaces }) =>
-        spaces.length === 0 ? <p>A server's addresses are in an address space, and there isn't one yet. Adding a site makes the first one.</p> : (
+        spaces.length === 0 ? <p>There's no address space yet. Adding a site makes the first one.</p> : (
           <Form action="Create the key" busyAction="Creating it…" onCancel={close} submit={async (field) => {
             const name = field("name").trim();
             const secret = await api.add(name, spaces.find((s) => s.id === field("space")) ?? spaces[0]!);
@@ -129,7 +129,7 @@ function Add({ close }: { close(): void }) {
                 {spaces.map(({ id, name }) => <option key={id} value={id}>{visible(name)}</option>)}
               </SelectField>
             )}
-            <p>Whoever has the key can name devices for this server. The key can't read your inventory.</p>
+            <p>Whoever has the key can name devices for this server.</p>
           </Form>
         )
       }
@@ -144,11 +144,11 @@ function Remove({ server, close }: { server: LeaseServer; close(): void }) {
   return (
     <Form action="Delete the server" busyAction="Deleting it…" danger onCancel={close} submit={async () => {
       await api.remove(server.id);
-      done(`Deleted ${server.name}. Within a minute, its leases go, and the names that only it gave move to the history.`);
+      done(`Deleted ${server.name}.`);
       close();
       await cache.invalidateQueries({ queryKey });
     }}>
-      <p>Its key stops working. Its leases go, and the names that only <Untrusted text={server.name} /> gave move to the history.</p>
+      <p>Its key stops working and its leases are deleted.</p>
     </Form>
   );
 }

@@ -24,7 +24,7 @@ test("sign-in servers report gaps, show a key once and remove all its records", 
   const west = (await screen.findByRole("heading", { name: "West" })).closest("li")!;
   await user.click(within(east).getByRole("button", { name: /Delete/ }));
   expect(await screen.findByText("9 devices have sign-ins from it.")).toBeTruthy();
-  expect(screen.getByText(/^If the server has only retired, revoke its key instead/)).toBeTruthy();
+  expect(screen.getByText(/are deleted for good\.$/).textContent).toBe("East, its sign-ins and its computer names are deleted for good.");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await user.click(within(west).getByRole("button", { name: /Delete/ }));
   await user.click(screen.getByRole("button", { name: "Delete the server" }));

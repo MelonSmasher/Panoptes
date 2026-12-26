@@ -167,7 +167,7 @@ function Confirm() {
   if (!identity) {
     return (
       <p className="entry__alarm" role="status">
-        There's nothing to confirm any more. It has to be done within ten minutes. <Link to="/settings/account">Start again</Link>
+        There's nothing to confirm any more. <Link to="/settings/account">Start again</Link>
       </p>
     );
   }
@@ -207,7 +207,7 @@ function Confirm() {
           ]}
         />
         <p>
-          Whoever is that there is <strong><Untrusted text={session.username} /></strong> here from now on. Your password is gone after this, and you're signed out everywhere else.
+          After this, that account signs in as <strong><Untrusted text={session.username} /></strong>, your password is gone, and you're signed out everywhere else.
         </p>
       </Form>
     </div>
@@ -229,7 +229,7 @@ function ChangePassword() {
         submit={async (field) => {
           await auth.changePassword(field("current"), field("next"));
           setTimes(times + 1);
-          done("Your password is changed. Anywhere else you were signed in, you'll have to sign in again.");
+          done("Your password is changed, and you're signed out everywhere else.");
         }}
         explain={wrongPassword("current")}
       >

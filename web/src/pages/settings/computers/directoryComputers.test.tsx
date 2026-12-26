@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { DirectoryComputersSource, type ComputerSource } from "../../../api/directoryComputers";
@@ -266,7 +266,6 @@ test("a directory that's off under Signing in is filled in all the same", async 
   await screen.findByText(/to read with the login from Signing in/);
   await user.click(screen.getByRole("button", { name: "Add a directory" }));
   expect((screen.getByLabelText("Reuse its login as well") as HTMLInputElement).checked).toBe(true);
-  expect(screen.getByText(/turned off under Signing in, and its login works here all the same/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Save directory" }));
   await waitFor(() => expect(createSource).toHaveBeenCalledTimes(1));
   expect(createSource.mock.calls[0]![0]).toMatchObject({ name: "Office AD", signInDirectoryId: "ad", reuseLogin: true, base: "" });
@@ -274,4 +273,33 @@ test("a directory that's off under Signing in is filled in all the same", async 
   await screen.findByText("Nothing answers there.");
   await user.click(screen.getByLabelText("Reuse its login as well"));
   expect((screen.getByLabelText("Servers") as HTMLTextAreaElement).value).toBe("dc1.example.com");
+});
+
+test("the filters of the list are in the page's address, and what's typed isn't", async () => {
+  const user = userEvent.setup();
+  const at = "/settings/directory-computers";
+  const open = (search = "") => renderApp([page(at, DirectoryComputers, { label: "Settings", to: at, order: 1 })], { at: at + search });
+  const app = open();
+  const rows = async () => within(await screen.findByRole("table", { name: "Computers in the directory" }));
+  await (await rows()).findByText("WKSTN-042");
+  await user.selectOptions(screen.getByLabelText("State"), "disabled");
+  await user.selectOptions(screen.getByLabelText("System"), "windows");
+  await user.type(screen.getByLabelText("Search"), "RETIRED");
+  await waitFor(async () => expect((await rows()).queryByText("WKSTN-042")).toBeNull());
+  expect(app.location()).toBe(`${at}?state=disabled&system=windows`);
+  await user.selectOptions(screen.getByLabelText("System"), "all");
+  expect(app.location()).toBe(`${at}?state=disabled`);
+  cleanup();
+
+  // As after a reload.
+  open("?state=disabled&system=windows");
+  expect(await (await rows()).findByText("RETIRED-PC-09")).toBeTruthy();
+  expect((await rows()).queryByText("WKSTN-042")).toBeNull();
+  expect(["State", "System"].map((label) => screen.getByLabelText<HTMLSelectElement>(label).value)).toEqual(["disabled", "windows"]);
+  cleanup();
+
+  // Whatever nobody can choose counts as all of them.
+  open("?state=nonsense&system=nonsense&directory=nonsense");
+  expect(await (await rows()).findByText("WKSTN-042")).toBeTruthy();
+  expect(screen.getByLabelText<HTMLSelectElement>("State").value).toBe("all");
 });

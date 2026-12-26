@@ -36,7 +36,7 @@ test("a new one shows who would get it before anybody can add it", async () => {
   expect((await changes()).textContent).toBe("3 devices get the tag industrialplc-pressplc-ovenplc-conveyor");
   await waitFor(() => expect(add()).toHaveProperty("disabled", false));
   await user.click(add());
-  expect(await screen.findByText(/^Added\. The devices have the tag industrial/)).toBeTruthy();
+  expect(await screen.findByText("Added industrial.")).toBeTruthy();
   expect(createTagRule).toHaveBeenCalledWith({ tag: "industrial", query: "port:502", enabled: true });
   expect((await entry("industrial")).textContent).toContain("3 devices have it");
 });

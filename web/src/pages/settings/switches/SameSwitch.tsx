@@ -119,7 +119,7 @@ export function SameSwitch() {
       title="Is it the same device?"
       intro={
         <>
-          <p>When somebody adds a switch again, Panoptes has it twice, each time with a part of its history. If you say that they're one, the two parts come together.</p>
+          <p>Join the two entries of a switch that was added twice.</p>
           <p>
             <Link to={root}>Gear in use</Link>, <Link to={`${root}/out-of-service`}>out of service</Link>
           </p>
@@ -181,7 +181,7 @@ function Nobody({ one }: { one: Switch }) {
     <Notice title="There's nothing it could be the same as">
       <p>
         {one.deviceId === ""
-          ? "It has never been read, so it has no history to bring along. If it's there twice, delete this one."
+          ? "It was never read, so it has no history. If it's there twice, delete this one."
           : "Both have to be at the same site, and have been read once."}
       </p>
     </Notice>
@@ -248,32 +248,19 @@ function Compare({ one, other, busy, yes, no }: CompareProps) {
       {data && (
         <>
           <div className="pair__think">
-            {data.atOnce && <p className="entry__alarm">Both were seen at the same time, so they're most likely two. If you make them one, they stay one even while both answer, until you undo it.</p>}
+            {data.atOnce && <p className="entry__alarm">Both were seen at the same time, so they're most likely two.</p>}
             <p>
-              <strong>Only say yes if it's the same device.</strong> {shared ? `Having the same ${shared} doesn't prove it: a replacement mostly gets that from the one before it.` : "They have neither the address nor the name in common."} A replacement is a different device.
+              {shared ? `A replacement is a different device, even with the same ${shared}.` : "They have neither the address nor the name in common."}
             </p>
           </div>
           <h2>If they're one</h2>
           <ul className="pair__then">
             <li>
-              They have one page, called <strong><Untrusted text={data.name} name /></strong>, with both histories: what was plugged in where, and when each port changed.
+              They have one page, called <strong><Untrusted text={data.name} name /></strong>, with the history, notes and tags of both.
             </li>
-            <li>Your notes and tags on both come together.</li>
-            <li>What you've said about its ports counts for both. Where the two differ, <Untrusted text={kept.settings.name} name /> wins.</li>
             <li>
               <strong><Untrusted text={kept.settings.name} name /></strong>{" "}
-              {kept.outSince ? "stays, and stays out of service. It was added first." : "goes on being read as it is, with the same address, eye and login."}{" "}
-              {stopped ? (
-                <>
-                  It was added first. <strong><Untrusted text={stopped.settings.name} name /></strong> isn't read any more, and goes from the list.
-                </>
-              ) : (
-                "The other entry goes from the list."
-              )}
-            </li>
-            <li>
-              You can undo it here, or later on its page, under "One device, or two?".
-              {stopped && <> Then <Untrusted text={stopped.settings.name} name /> is out of service until you bring it back, which takes your password.</>}
+              {kept.outSince ? "stays out of service, and the other entry goes." : stopped ? <>goes on being read, and <strong><Untrusted text={stopped.settings.name} name /></strong> isn't read any more.</> : "goes on being read, and the other entry goes."}
             </li>
           </ul>
           <div className="form__buttons">

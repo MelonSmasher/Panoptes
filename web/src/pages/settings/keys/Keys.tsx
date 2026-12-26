@@ -142,7 +142,6 @@ function KeyForm({ spaces, onCreated, close }: { spaces: Named[]; onCreated(crea
         value={chosen}
         onChange={setChosen}
         options={spaces.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))}
-        hint="It gets no answers about any other address space."
       />
       {chosen.length > 1 && (
         <SelectField label="Where it looks if a request doesn't say" name="first">

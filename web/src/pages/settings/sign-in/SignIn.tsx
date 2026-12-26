@@ -83,7 +83,7 @@ function DirectoryEntry({ directory, onEdit }: { directory: Directory; onEdit(dr
       {directory.secretLost && <SecretLost what="service account's password" on={on} />}
       {waitsUntil && (
         <p className="entry__alarm">
-          It refuses the service account, so nobody can sign in through it. Panoptes tries its password again <At date={waitsUntil} />, or once a new one is entered.
+          It refuses the service account, so nobody can sign in through it. Enter a new password, or wait for the next try <At date={waitsUntil} />.
         </p>
       )}
       {on && unaskedSince && (
@@ -94,7 +94,7 @@ function DirectoryEntry({ directory, onEdit }: { directory: Directory; onEdit(dr
       <Groups groups={settings.groups} />
       <p className="entry__aside">
         {people === 0 ? "Nobody signs in through it yet. " : `${counted(people, "person signs", "people sign")} in through it. `}
-        {on && (asked ? <>Asked about them <Ago date={asked} />, and every 15 minutes.</> : people > 0 && "It's asked about them every 15 minutes.")}
+        {on && asked && <>Asked about them <Ago date={asked} />.</>}
       </p>
     </Entry>
   );
@@ -216,11 +216,6 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
         onChange={(next) => setKind(next as DirectoryKind)}
         options={(Object.keys(kindNames) as DirectoryKind[]).map((value) => ({ value, label: kindNames[value] }))}
       />
-      {kind === "activeDirectory" && (
-        <p className="sign-in__limits">
-          People in the group Protected Users probably can't sign in this way.
-        </p>
-      )}
       <TextField label="Name" name="name" placeholder="Example directory" autoFocus={!!draft} defaultValue={was?.name} hint="It will be on the sign-in page." maxLength={40} required />
       <LinesField
         label="Servers"
@@ -230,15 +225,15 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
         hint="One on each line, up to five, as they're called in their certificates."
         required
       />
-      <SelectField label="Encryption" name="encryption" defaultValue={was?.startTls ? "starttls" : "tls"} hint="Panoptes never sends a password without it.">
+      <SelectField label="Encryption" name="encryption" defaultValue={was?.startTls ? "starttls" : "tls"}>
         <option value="tls">From the start (LDAPS), on port 636</option>
         <option value="starttls">StartTLS, on port 389</option>
       </SelectField>
-      <CodeField label="Service account" name="serviceAccount" placeholder={hints[kind].account} defaultValue={was?.serviceAccount} hint="Panoptes looks people up with it, so it only needs to read." required />
+      <CodeField label="Service account" name="serviceAccount" placeholder={hints[kind].account} defaultValue={was?.serviceAccount} hint="It only needs to read." required />
       <NewSecretField
         label="Its password"
         name="password"
-        hint={draft && !draft.secretLost ? "Leave this empty to keep the one it has. Another server, encryption, authority or account needs it again." : undefined}
+        hint={draft && !draft.secretLost ? "Empty keeps the one it has, unless the server, encryption, authority or account changes." : undefined}
         required={!draft || draft.secretLost}
       />
       <CodeField label="Where people are" name="base" placeholder={hints[kind].base} defaultValue={was?.base} hint="Only people below this place can sign in." required />
@@ -252,13 +247,13 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
       <details className="more sign-in__more" ref={more} open={unusual} onInvalidCapture={unfold}>
         <summary>{kind === "activeDirectory" ? "Certificate, limits and domain" : "Certificate and limits"}</summary>
         <div className="sign-in__details">
-          <CheckField label="It uses a private certificate authority" name="ownCa" defaultChecked={!!was?.ca} hint="Paste that authority's certificate below." />
+          <CheckField label="It uses a private certificate authority" name="ownCa" defaultChecked={!!was?.ca} />
           <LinesField label="Certificate of the authority" name="ca" className="input input--code sign-in__ca" placeholder={"-----BEGIN CERTIFICATE-----"} defaultValue={was?.ca} />
           <div className="form__pair">
             <TextField label="Wrong passwords for an account" name="tries" type="number" min={1} max={usual.tries} defaultValue={was?.tries ?? usual.tries} hint="Fewer than lock it in the directory." required />
             <TextField label="Then wait this many minutes" name="quietMinutes" type="number" min={usual.quietMinutes} max={1440} defaultValue={was?.quietMinutes ?? usual.quietMinutes} hint="Longer than the directory remembers them." required />
           </div>
-          {kind === "activeDirectory" && <CodeField label="Short name of the domain" name="domain" placeholder="EXAMPLE" defaultValue={was?.domain} hint={"For people who type EXAMPLE\\name. It can stay empty."} maxLength={15} />}
+          {kind === "activeDirectory" && <CodeField label="Short name of the domain" name="domain" placeholder="EXAMPLE" defaultValue={was?.domain} hint={"For people who type EXAMPLE\\name."} maxLength={15} />}
         </div>
       </details>
     </Form>

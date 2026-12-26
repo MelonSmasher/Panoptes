@@ -56,13 +56,13 @@ describe("the list", () => {
   test("says who's shut out for flooding the message bus, and what to do", async () => {
     const [worker] = await still().workers();
     renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker!, name: "w", suspended: new Date(Date.now() + 600_000) }] } });
-    expect((await row("w")).textContent).toMatch(/Shut out until .*, because it flooded the message bus\. If somebody else may be using its host, revoke it/);
+    expect((await row("w")).textContent).toMatch(/Shut out until .*, because it flooded the message bus\. Revoke it if somebody else may be using its host/);
   });
 
   test("says who's shut out for another name", async () => {
     const [worker] = await still().workers();
     renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker!, name: "w", suspended: new Date(Date.now() + 600_000), otherName: true }] } });
-    expect((await row("w")).textContent).toMatch(/Shut out until .*, because it logged in to the message bus under another name\. An honest worker never does that, so revoke it, unless you know who did it/);
+    expect((await row("w")).textContent).toMatch(/Shut out until .*, because it logged in to the message bus under another name\. Revoke it, unless you know who did it/);
   });
 
   test("says which one is too old, unless it's revoked", async () => {
@@ -99,8 +99,8 @@ describe("adding one", () => {
     await user.click(screen.getByRole("button", { name: "Add the worker" }));
 
     const enroll = await command("The command that enrolls the worker");
-    expect(screen.getByRole("link", { name: "exclude those first" }).getAttribute("href")).toBe("/settings/exclusions");
-    expect(screen.getByText(/^Run these on a Linux host with Docker/).textContent).toContain("in the directory eye-host that step 6 of the installation guide gets there");
+    expect(screen.getByRole("link", { name: "exclude controllers that a connection could stop" }).getAttribute("href")).toBe("/settings/exclusions");
+    expect(screen.getByText(/^Run these on a Linux host with Docker/).textContent).toContain("in the directory eye-host from step 6 of the installation guide");
     expect(enroll).toContain("--server https://panoptes.example:8444");
     expect(enroll).toMatch(/--token panoptes1_\S+$/);
     expect(screen.queryByRole("group", { name: "The command that stops the worker" })).toBeNull();
@@ -164,7 +164,7 @@ test("editing one changes its name and what it's for", async () => {
   await user.click(await screen.findByRole("button", { name: "Edit worker-office" }));
   await user.click(await screen.findByLabelText("guest"));
   await user.click(screen.getByRole("button", { name: "Save the worker" }));
-  await screen.findByText("Saved worker-office. It knows within a minute.");
+  await screen.findByText("Saved worker-office.");
   const [, settings] = updateWorker.mock.calls[0]!;
   expect(settings.name).toBe("worker-office");
   expect(settings.spaceIds.toSorted()).toEqual(["aspace_guest", "aspace_main"]);
@@ -218,7 +218,7 @@ describe("the sites", () => {
         ],
       },
     });
-    expect((await place("Harbor")).textContent).toMatch(/7 by worker-a and 2 by worker-b.*worker-a was last heard 20 minutes ago\. The devices here wait for it for up to an hour/);
+    expect((await place("Harbor")).textContent).toMatch(/7 by worker-a and 2 by worker-b.*worker-a was last heard 20 minutes ago\. After an hour, workers without sites take over/);
     expect((await place("Mill")).textContent).toMatch(/None scanned in the last 24 hours.*The site's own worker was last heard 2 hours ago, so worker-b scans here until it's back/);
     expect((await place("Depot")).textContent).toContain("Nobody scans this site, because every worker is only for others");
     expect((await place("Empty")).textContent).toContain("No device to scan here yet. worker-a scans here now");

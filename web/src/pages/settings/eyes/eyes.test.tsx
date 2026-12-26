@@ -58,8 +58,8 @@ describe("adding an eye", () => {
     const command = async (name: string) => (await screen.findByRole("group", { name })).querySelector("code")!.textContent;
     expect(await command("The command that installs the guard")).toBe("sudo ./install.sh --vlan vlan10 --vlan vlan20");
     const enroll = await command("The command that enrolls the eye");
-    expect(screen.getByText(/^The host needs the directory/).textContent).toBe(
-      "The host needs the directory eye-host. Step 6 of the installation guide gets it there, and step 7 says what to look out for before you put up the guard. Then run these in that directory.",
+    expect(screen.getByText(/^Run these in the directory/).textContent).toBe(
+      "Run these in the directory eye-host from step 6 of the installation guide, and read step 7 before you put up the guard.",
     );
     expect(enroll).toContain("--server https://panoptes.example:8444");
     expect(enroll).toMatch(/--token panoptes1_\S+/);
@@ -132,7 +132,7 @@ describe("adding an eye", () => {
     const sample = createSampleSettings({ enrollAfter: 1e9 });
     renderSettings("/settings/eyes/add", { api: { ...sample, createToken: async (who) => ({ ...(await sample.createToken(who)), serverUrl: "" }) } });
     await user.type(await screen.findByLabelText("What to call the eye"), "x{Enter}");
-    await screen.findByText(/Panoptes doesn't know its own address/);
+    await screen.findByText(/^Put the server's address in place of/);
   });
 
   test("without a site, it leads to adding one", async () => {
@@ -175,7 +175,7 @@ describe("one eye", () => {
   test("what one that's offline said last isn't told as if it were now", async () => {
     renderSettings("/settings/eyes/eye_eye-lab");
     expect(await screen.findByRole("heading", { name: "How that went" })).toBeTruthy();
-    expect(screen.getByText(/is what it said/).textContent).toBe("This, and what's below, is what it said 3 hours ago. Nobody has heard from it since.");
+    expect(screen.getByText(/is what it said/).textContent).toBe("This, and what's below, is what it said 3 hours ago.");
     const table = screen.getByRole("table", { name: "What it collects" });
     expect(within(table).getByRole("columnheader", { name: "How it went" })).toBeTruthy();
     expect(table.textContent).not.toContain("minutes ago");

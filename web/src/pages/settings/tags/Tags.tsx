@@ -188,7 +188,7 @@ function AddTag({ close }: { close: () => void }) {
       close={close}
       save={async (settings) => {
         await create(settings);
-        done(`Added. The devices have the tag ${settings.tag} within a minute or so.`);
+        done(`Added ${settings.tag}.`);
         close();
       }}
     />
@@ -206,7 +206,7 @@ function EditTag({ rule, close }: { rule: TagRule; close: () => void }) {
       close={close}
       save={async (settings) => {
         await update(settings);
-        done("Saved. The devices have it like that within a minute or so.");
+        done(`Saved ${settings.tag}.`);
         close();
       }}
     />

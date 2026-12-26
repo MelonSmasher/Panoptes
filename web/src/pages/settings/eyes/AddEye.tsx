@@ -110,7 +110,6 @@ export function EnrollEye({ sites, at, next, Heading }: { sites: Site[]; /** The
           label="What to call the eye"
           name="name"
           placeholder="eye-office"
-          hint="You'll see it next to everything that it reports."
           maxLength={100}
           spellCheck={false}
           autoCapitalize="off"
@@ -154,13 +153,13 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
       {!eye && (
         <>
           <p>
-            The host needs the directory <code>eye-host</code>. Step 6 of the installation guide gets it there
+            Run these in the directory <code>eye-host</code> from step 6 of the installation guide
             {interfaces && (
               <>
-                , and step 7 says what to look out for <strong>before you put up the guard</strong>
+                , and read step 7 <strong>before you put up the guard</strong>
               </>
             )}
-            . Then run these in that directory.
+            .
           </p>
           <ol className="addeye__steps">
             {!interfaces && (
@@ -173,7 +172,7 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
               <li>
                 <Heading>Put up the guard</Heading>
                 <p className="addeye__aside">
-                  A firewall on the host. An eye collects nothing without it.
+                  An eye collects nothing without this firewall.
                 </p>
                 <CopyText label="The command that installs the guard" text={guardCommand(interfaces)} />
               </li>
@@ -185,7 +184,7 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
               </p>
               {!serverUrl && (
                 <p>
-                  Panoptes doesn't know its own address. Put the server's in place of <code>{usualServer}</code>.
+                  Put the server's address in place of <code>{usualServer}</code>.
                 </p>
               )}
               <CopyText label="The command that enrolls the eye" text={enrollCommand({ serverUrl, secret, name })} />

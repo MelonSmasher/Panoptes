@@ -49,7 +49,7 @@ export function Providers({ fromFiles, providers, drafts, editing, onEdit }: Pro
               </p>
               {!instead && <OtherAddress returnAddress={fromFiles.returnAddress} />}
               <p className="entry__aside">
-                It's set up in the files on this server. The provider sends people back to <Untrusted text={fromFiles.returnAddress} />
+                Set up in the files on this server, with the return address <Untrusted text={fromFiles.returnAddress} />
               </p>
             </Entry>
           )}
@@ -105,7 +105,7 @@ function ProviderEntry({ provider, hides, onEdit }: { provider: Provider; /** Th
         {people === 0 ? "Nobody signs in through it yet. " : `${counted(people, "person signs", "people sign")} in through it. `}
         {returnAddress && (
           <>
-            It sends people back to <Untrusted text={returnAddress} />
+            Return address: <Untrusted text={returnAddress} />
           </>
         )}
       </p>
@@ -120,7 +120,7 @@ function OtherAddress({ returnAddress }: { returnAddress?: string }) {
   if (sample || !returnAddress || !URL.canParse(returnAddress) || new URL(returnAddress).origin === here) return null;
   return (
     <p className="entry__alarm">
-      You have opened Panoptes at <Untrusted text={here} />, and the provider sends people back to <Untrusted text={new URL(returnAddress).origin} />. To sign in with it, open Panoptes there.
+      To sign in with it, open Panoptes at <Untrusted text={new URL(returnAddress).origin} />, where the provider sends people back to.
     </p>
   );
 }
@@ -226,9 +226,7 @@ function Test({ draft, close }: { draft: ProviderDraft; close: () => void }) {
         if (now.tested?.passed) setAnswers(true);
         else close();
       }}
-    >
-      <p>First Panoptes asks the provider about itself, then you sign in there.</p>
-    </Form>
+    />
   );
 }
 
@@ -245,7 +243,7 @@ function NotForGoogle({ address }: { address: string }) {
   if (!refusedByGoogle(address)) return null;
   return (
     <p className="entry__alarm">
-      People open Panoptes at <Untrusted text={new URL(address).origin} />. Google doesn't send anybody back there: it takes a public name in <span className="mono">PANOPTES_PUBLIC_URL</span> on the server.
+      Google doesn't send anybody back to <Untrusted text={new URL(address).origin} />. Put a public name into <span className="mono">PANOPTES_PUBLIC_URL</span> on the server.
     </p>
   );
 }
@@ -352,7 +350,7 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
       {preset === "google" ? (
         <CodeField label="Your organization's domain" name="domain" placeholder="example.com" defaultValue={was?.domain} hint="Only accounts of this Google Workspace or Cloud organization come in." required />
       ) : (
-        <CodeField label="Address" name="issuer" type="url" placeholder={words.issuer} defaultValue={was?.preset === "google" ? undefined : was?.issuer} hint={draft?.directory ? "It stays the same. Another address is another provider." : "Exactly as the provider says it itself, under issuer."} readOnly={!!draft?.directory} required />
+        <CodeField label="Address" name="issuer" type="url" placeholder={words.issuer} defaultValue={was?.preset === "google" ? undefined : was?.issuer} hint={draft?.directory ? "Another address is another provider." : "Exactly as the provider says it itself, under issuer."} readOnly={!!draft?.directory} required />
       )}
       <CodeField
         label="Client ID"
@@ -369,15 +367,15 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
         }
         required
       />
-      <NewSecretField label="Client secret" name="secret" hint={draft && !draft.secretLost ? "Leave this empty to keep the one it has. Another address, client ID or host needs it again." : undefined} required={!draft || draft.secretLost} />
+      <NewSecretField label="Client secret" name="secret" hint={draft && !draft.secretLost ? "Empty keeps the one it has, unless the address, client ID or hosts change." : undefined} required={!draft || draft.secretLost} />
       {preset === "google" ? (
         <>
           <NotForGoogle address={draft?.returnAddress ?? fromFiles?.returnAddress ?? window.location.origin} />
-          <p className="sign-in__limits">{googleCant} Everybody waits until you give them a role.</p>
+          <p className="sign-in__limits">{googleCant}</p>
         </>
       ) : (
         words.groups && (
-          <GroupRoles example={words.groups.example} groups={groups} onChange={setGroups} hint="A role changes when somebody signs in.">
+          <GroupRoles example={words.groups.example} groups={groups} onChange={setGroups}>
             <CodeField key={preset} label="Claim with the groups" name="claim" defaultValue={(was?.preset === preset && was.groupsClaim) || words.groups.claim} hint={`${words.groups.hint}`} required />
           </GroupRoles>
         )

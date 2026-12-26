@@ -33,7 +33,7 @@ export function AddRange({ eyeId = "", offer, close }: { eyeId?: string; offer?:
           onCancel={close}
           save={async (settings) => {
             const { settings: saved, eye } = await create(settings);
-            done(`${eye.name} starts to scan ${saved.cidr} within seconds. What it finds shows up in the search.`);
+            done(`${eye.name} starts to scan ${saved.cidr} within seconds.`);
             close();
           }}
         />
@@ -58,7 +58,7 @@ export function EditRange({ range, network, close }: { range: Range; network: Ne
           onCancel={close}
           save={async (settings) => {
             const { settings: saved } = await update(range.id, settings);
-            done(`Saved ${saved.cidr}. The eye hears about it within seconds.`);
+            done(`Saved ${saved.cidr}.`);
             close();
           }}
         />
@@ -249,7 +249,7 @@ function Check({ draft, rangeId, eye }: { draft?: RangeSettings; rangeId?: strin
       ) : (
         check && (
           <>
-            <p className="entry__aside">{check.sweepSeconds === 0 ? "It's never swept like this." : `A sweep takes up to ${duration(check.sweepSeconds)}, if nothing answers.`}</p>
+            <p className="entry__aside">{check.sweepSeconds === 0 ? "It's never swept like this." : `A sweep takes up to ${duration(check.sweepSeconds)}.`}</p>
             {check.visitorNetwork && (
               <p className="entry__aside">
                 It's in {check.visitorNetwork}, so new devices there are <Link to="/settings/visitors">visitors</Link>.
@@ -366,7 +366,7 @@ function RoutedFields({ reach }: { reach: Routed }) {
         label="Ports to try"
         name="ports"
         defaultValue={reach.tcpPorts.join(", ")}
-        hint="On addresses that don't answer pings, one by one until one does."
+        hint="On addresses that don't answer pings."
       />
     </div>
   );

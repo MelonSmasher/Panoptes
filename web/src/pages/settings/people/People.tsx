@@ -24,7 +24,6 @@ export function People() {
   return (
     <Section
       title="People"
-      intro="Viewers see everything but the settings. Editors also change what's said about devices. Administrators also have these settings."
       add={{ name: "Add a user", panel: (close) => <AddUser close={close} /> }}
     >
       <Loaded query={partQuery(api, "users")} what="the users">
@@ -94,12 +93,12 @@ function Person({ user }: { user: User }) {
       </p>
       {user.owner && (
         <p className="entry__aside">
-          No other administrator can disable the owner, or change their role or password. To make somebody else the owner, run <span className="mono">panoptes owner-password</span> on the server.
+          To make somebody else the owner, run <span className="mono">panoptes owner-password</span> on the server.
         </p>
       )}
       {user.shutOut && (
         <p className="entry__alarm">
-          <Untrusted text={capital(placeOf(user.link?.issuer ?? "", directories))} /> has shut them out. Their keys pause, and they come back when it lets them sign in again.
+          <Untrusted text={capital(placeOf(user.link?.issuer ?? "", directories))} /> has shut them out, so their keys pause.
         </p>
       )}
       {user.link && (
@@ -121,7 +120,7 @@ function Person({ user }: { user: User }) {
   );
 }
 
-const canAgain = (user: User) => `${user.username} can sign in again, ${user.link ? "the way they did" : "with the password from"} before.`;
+const canAgain = (user: User) => `${user.username} can sign in again.`;
 
 /** For somebody whose keys pause and go on by this, which has to be said before. */
 function Enable({ user, close }: { user: User; close: () => void }) {
@@ -157,18 +156,7 @@ function WhatGoesOn({ user, admin = false }: { user: User; admin?: boolean }) {
         return (
           <>
             <p className="entry__alarm">
-              {some} {paused.length === 1 ? "goes" : "go"} on working. {paused.length === 1 ? "It pauses" : "They pause"} now, because{" "}
-              {admin ? (
-                <>
-                  <Untrusted text={user.username} /> isn&rsquo;t an administrator any more
-                </>
-              ) : (
-                <>
-                  the directory had shut <Untrusted text={user.username} /> out, or hasn&rsquo;t been asked about them
-                </>
-              )}
-              .{" "}
-              If nobody should use {paused.length === 1 ? "it" : "them"} any more, revoke {paused.length === 1 ? "it" : "them"} first.
+              {some} {paused.length === 1 ? "goes" : "go"} on working. Revoke {paused.length === 1 ? "it" : "them"} first if nobody should use {paused.length === 1 ? "it" : "them"}.
             </p>
             <ul>
               {paused.map((one) => (
@@ -186,14 +174,17 @@ function WhatGoesOn({ user, admin = false }: { user: User; admin?: boolean }) {
 
 /** What each role is for, the least first. */
 const roles: { value: Role; label: string; hint: string }[] = [
-  { value: "viewer", label: roleNames.viewer, hint: "Sees everything but the settings, and changes nothing that others see" },
-  { value: "member", label: roleNames.member, hint: "Also says what devices are, dismisses vulnerabilities, and shares and tracks searches" },
-  { value: "admin", label: roleNames.admin, hint: "Also changes what's scanned, who hears of it, and who can sign in" },
+  { value: "viewer", label: roleNames.viewer, hint: "Sees everything but the settings" },
+  { value: "member", label: roleNames.member, hint: "Also edits devices, dismisses vulnerabilities, and shares searches" },
+  { value: "admin", label: roleNames.admin, hint: "Also has these settings" },
 ];
 
 function RoleChoice({ value, onChange }: { value: Role; onChange(role: Role): void }) {
   return <Choice label="Role" name="role" value={value} onChange={(next) => onChange(next as Role)} options={roles} />;
 }
+
+/** Whether one role allows less than another. */
+const isLess = (role: Role, than: Role) => roles.findIndex((r) => r.value === role) < roles.findIndex((r) => r.value === than);
 
 const aRole: Record<Role, string> = { viewer: "a viewer", member: "an editor", admin: "an administrator" };
 
@@ -238,7 +229,7 @@ function ChangeRole({ user, you, close }: { user: User; you: boolean; close: () 
         name="role"
         value={choice}
         onChange={(next) => setChoice(next as Role | "group")}
-        options={user.groupsThere || user.roleByGroup ? [...roles, { value: "group", label: "By group", hint: "Whatever their groups there give them, for as long as they're in them" }] : roles}
+        options={user.groupsThere || user.roleByGroup ? [...roles, { value: "group", label: "By group", hint: "Whatever their groups there give them" }] : roles}
       />
       {byGroup && (
         <div role="status">
@@ -247,15 +238,15 @@ function ChangeRole({ user, you, close }: { user: User; you: boolean; close: () 
           ) : groups.data ? (
             groups.data.atSignIn ? (
               <p>
-                Panoptes can&rsquo;t ask <Untrusted text={placeOf(user.link!.issuer, directories)} /> about their groups. So they keep this role until they sign in the next time, which is after 12 hours at the latest. If they&rsquo;re in none of the groups then, or the provider doesn&rsquo;t say, they don&rsquo;t get in.{user.role === "admin" && " If they aren't an administrator any more, their keys and tokens pause."}
+                They keep this role until their next sign-in, within 12 hours. If they&rsquo;re in none of the groups then, they don&rsquo;t get in.{user.role === "admin" && " If they aren't an administrator any more, their keys and tokens pause."}
               </p>
             ) : groups.data.role ? (
               <p>
-                Right now, they&rsquo;re in <Untrusted text={groups.data.group} />, which makes them {aRole[groups.data.role]}. That counts from their next sign-in{groups.data.role === user.role ? "" : ", or within half an hour if it's less than now"}.
-                {user.role === "admin" && groups.data.role !== "admin" && " Their keys and tokens pause then, until they're an administrator again."}
+                They&rsquo;re in <Untrusted text={groups.data.group} />, which makes them {aRole[groups.data.role]}, {isLess(groups.data.role, user.role) ? "within half an hour" : "from their next sign-in"}.
+                {user.role === "admin" && groups.data.role !== "admin" && " Their keys and tokens pause then."}
               </p>
             ) : (
-              <p className="entry__alarm">They&rsquo;re in none of the groups that give a role, so they&rsquo;re out within half an hour, and their keys and tokens pause. Put them in one of the groups first.</p>
+              <p className="entry__alarm">They&rsquo;re in none of the groups that give a role, so they&rsquo;re out within half an hour, and their keys and tokens pause.</p>
             )
           ) : (
             groups.error && <ErrorNotice error={groups.error} onRetry={() => void groups.refetch()} />
@@ -263,7 +254,7 @@ function ChangeRole({ user, you, close }: { user: User; you: boolean; close: () 
         </div>
       )}
       {role === "admin" && user.role !== "admin" && !!user.takeAdmin && <WhatGoesOn user={user} admin />}
-      {demoted && you && <p>That's you. You won't see these settings any more, and only another administrator can give them back.</p>}
+      {demoted && you && <p>That's you. Only another administrator can give these settings back to you.</p>}
       {demoted && !byGroup && <WhatTheyMade user={user} you={you} revoke={revoke} onChange={setRevoke} />}
     </Form>
   );
@@ -358,7 +349,7 @@ function Everybody({ users, alone }: { users: User[]; alone: boolean }) {
 function Waiting({ people }: { people: WaitingPerson[] }) {
   if (people.length === 0) return null;
   return (
-    <Part title="Waiting to be let in" intro="They signed in through the provider, and nobody here knows them. What they're called is what they chose there.">
+    <Part title="Waiting to be let in" intro="They signed in through the provider, with names that they chose there.">
       <Entries>
         {people.map((person) => (
           <WaitingEntry key={person.id} person={person} />
@@ -382,7 +373,7 @@ function WaitingEntry({ person: { id, identity, username, firstSeen, lastSeen } 
           name: "Turn away",
           run: async () => {
             await turnAway(id);
-            done(`${username} isn't waiting any more. If they sign in again, they wait again.`);
+            done(`${username} isn't waiting any more.`);
           },
         },
       ]}
@@ -421,7 +412,7 @@ function LetIn({ id, username, close }: { id: string; username: string; close: (
       onCancel={close}
       submit={async () => {
         await letIn(id, role);
-        done(`${username} can sign in now, the same way as before.`);
+        done(`${username} can sign in now.`);
         close();
       }}
     >
@@ -441,7 +432,7 @@ function AddUser({ close }: { close: () => void }) {
       onCancel={close}
       submit={async (field) => {
         const { username } = await create({ username: field("username").trim(), password: field("password"), role });
-        done(`${username} can sign in now. Give them the password you chose; they can change it themselves.`);
+        done(`${username} can sign in now. Give them the password.`);
         close();
       }}
       explain={(err) => {
@@ -498,16 +489,16 @@ function GivePassword({ user, close }: { user: User; close: () => void }) {
       onCancel={close}
       submit={async (field) => {
         await remove(user.id, field("password"), user.roleByGroup ? role : undefined);
-        done(user.disabled ? `${user.username} stays disabled. Once somebody enables them, they sign in with this password.` : `${user.username} signs in with a password now, and is signed out everywhere. Give it to them.`);
+        done(user.disabled ? `${user.username} has a password now, and stays disabled.` : `${user.username} signs in with a password now, and is signed out everywhere. Give it to them.`);
         close();
       }}
     >
       <p>
-        After this, <Untrusted text={user.username} /> can't sign in through <Untrusted text={placeOf(user.link!.issuer, directories)} /> any more. They keep {user.roleByGroup ? "" : "their role, "}their username and all they made.{user.disabled && " They stay disabled."}
+        After this, <Untrusted text={user.username} /> can't sign in through <Untrusted text={placeOf(user.link!.issuer, directories)} /> any more.
       </p>
       {user.roleByGroup && (
         <>
-          <p>Their role came from a group, and no group counts for them after this. Choose the one that they have from now on.</p>
+          <p>No group counts for them after this, so choose their role.</p>
           <RoleChoice value={role} onChange={setRole} />
           {role === "admin" && !!user.takeAdmin && !user.disabled && <WhatGoesOn user={user} admin />}
         </>
@@ -536,8 +527,7 @@ function Disable({ user, close }: { user: User; close: () => void }) {
       }}
     >
       <p>
-        <Untrusted text={user.username} /> is signed out right away, and can't sign in until somebody enables the account
-        again.
+        <Untrusted text={user.username} /> is signed out right away, and can't sign in any more.
       </p>
       <WhatTheyMade user={user} revoke={revoke} onChange={setRevoke} />
     </Form>

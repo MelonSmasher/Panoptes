@@ -90,7 +90,6 @@ function ExclusionFields({ exclusion, spaces }: { exclusion?: Exclusion; spaces:
         name="reason"
         placeholder="Restarts when it's probed"
         defaultValue={exclusion?.reason}
-        hint="For whoever wonders later."
         maxLength={500}
       />
     </>

@@ -96,7 +96,7 @@ test("whoever gives up the settings doesn't see them any more", async () => {
   renderSettings("/settings/people", { auth: { ...auth, state }, api: { users: async () => users, userAccess: async () => ({ made: [], servers: [] }), setUserRole: async (_, next) => { role = next; return []; } } });
   await user.click(await screen.findByRole("button", { name: "Change role sam" }));
   await user.click(screen.getByLabelText("Editor"));
-  expect(screen.getByText(/You won't see these settings any more/)).toBeTruthy();
+  expect(screen.getByText("That's you. Only another administrator can give these settings back to you.")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Change the role" }));
   await screen.findByRole("heading", { name: "Only administrators can see this" });
 });
@@ -159,7 +159,7 @@ test("somebody who was disabled can be let in again", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/people");
   await user.click(await screen.findByRole("button", { name: "Enable lee" }));
-  await screen.findByText("lee can sign in again, with the password from before.");
+  await screen.findByText("lee can sign in again.");
   expect(within(await row("lee")).getByRole("button", { name: "Disable lee" })).toBeTruthy();
 });
 
@@ -199,7 +199,7 @@ describe("people who come through a provider", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Viewer").checked).toBe(true);
     await user.click(screen.getByLabelText("Editor"));
     await user.click(screen.getByRole("button", { name: "Let them in" }));
-    await screen.findByText("wren can sign in now, the same way as before.");
+    await screen.findByText("wren can sign in now.");
     expect(letIn).toHaveBeenCalledWith("waiting_wren", "member");
   });
 
@@ -208,7 +208,7 @@ describe("people who come through a provider", () => {
     renderSettings("/settings/people");
     for (const name of ["wren", "ash-2"]) {
       await user.click(await screen.findByRole("button", { name: `Turn away ${name}` }));
-      await screen.findByText(`${name} isn't waiting any more. If they sign in again, they wait again.`);
+      await screen.findByText(`${name} isn't waiting any more.`);
     }
     await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting to be let in" })).toBeNull());
   });
@@ -221,7 +221,7 @@ describe("people who come through a provider", () => {
     expect(kit.textContent).toContain("Signs in through login.example.com");
     expect(within(kit).queryByRole("button", { name: /^Reset password/ })).toBeNull();
     await user.click(within(kit).getByRole("button", { name: "Give a password kit@example.com" }));
-    expect(screen.getByText(/can't sign in through/).textContent).toContain("They keep their role, their username and all they made.");
+    expect(screen.getByText(/can't sign in through/).textContent).toBe("After this, kit@example.com can't sign in through login.example.com any more.");
     await user.type(screen.getByLabelText("New password"), "correct horse battery");
     await user.click(screen.getByRole("button", { name: "Give them this password" }));
     await screen.findByText(/^kit@example.com signs in with a password now/);
@@ -262,7 +262,7 @@ describe("a role that comes from a group", () => {
     await user.click(screen.getByRole("button", { name: "Change role ash" }));
     expect(roleByGroup).not.toHaveBeenCalled();
     await user.selectOptions(screen.getByLabelText("Role"), "By group");
-    expect((await screen.findByText(/^Right now, they.re in/)).textContent).toMatch(/Help desk, which makes them an editor\..*keys and tokens pause then/);
+    expect((await screen.findByText(/^They.re in/)).textContent).toMatch(/Help desk, which makes them an editor, within half an hour\..*keys and tokens pause then/);
     await user.click(screen.getByRole("button", { name: "Change the role" }));
     await waitFor(() => expect(leaveRoleToGroups).toHaveBeenCalledWith("user_ash"));
 
@@ -279,7 +279,7 @@ describe("a role that comes from a group", () => {
     renderSettings("/settings/people", { api: { users: async () => users, roleByGroup: async () => ({ group: "", atSignIn: true }), leaveRoleToGroups } });
     await user.click(await screen.findByRole("button", { name: "Change role ash" }));
     await user.selectOptions(screen.getByLabelText("Role"), "By group");
-    expect((await screen.findByText(/^Panoptes can.t ask/)).textContent).toMatch(/can.t ask login\.example\.com about their groups.*keep this role until they sign in the next time.*don.t get in.*keys and tokens pause/);
+    expect((await screen.findByText(/^They keep this role/)).textContent).toMatch(/until their next sign-in, within 12 hours.*don.t get in.*keys and tokens pause/);
     // That's no answer that they're in none.
     expect(screen.queryByText(/in none of the groups that give a role/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Change the role" }));
@@ -308,7 +308,7 @@ describe("a role that comes from a group", () => {
     await user.click(screen.getByLabelText("Viewer"));
     expect(screen.queryByText(/on working/)).toBeNull();
     await user.click(screen.getByLabelText("Administrator"));
-    expect((await screen.findByText(/^1 key goes on working/)).textContent).toMatch(/because robin isn.t an administrator any more/);
+    expect((await screen.findByText(/^1 key goes on working/)).textContent).toMatch(/Revoke it first if nobody should use it/);
     expect(screen.queryByText("Lookup key Only paused")).toBeNull();
   });
 
@@ -342,7 +342,7 @@ describe("keys that pause", () => {
     const users = await withPaused("robin", { link: { issuer: "ldap:5a80c06f", since: new Date() } });
     renderSettings("/settings/people", { api: { users: async () => users, userAccess: async () => ({ made, servers: [] }) } });
     await user.click(await screen.findByRole("button", { name: "Give a password robin" }));
-    expect((await screen.findByText(/^2 keys and 1 enrollment token go on working\./)).textContent).toContain("revoke them first");
+    expect((await screen.findByText(/^2 keys and 1 enrollment token go on working\./)).textContent).toContain("Revoke them first if nobody should use them.");
     expect(screen.getByText("Lookup key Firewall")).toBeTruthy();
     expect(screen.queryByText("Lookup key Not paused")).toBeNull();
   });
@@ -385,7 +385,7 @@ test("whom the directory has shut out looks different, and an administrator can 
   const users = (await sample.users()).map((u) => (u.username === "ash" ? { ...u, disabled: true, shutOut: true, link: { issuer: "ldap:5a80c06f", since: new Date() } } : u));
   const disableUser = vi.fn(async () => []);
   renderSettings("/settings/people", { auth: fakeAuth({ signedIn: {}, directories: [{ id: "dir_1", name: "Campus", issuer: "ldap:5a80c06f" }] }), api: { users: async () => users, disableUser } });
-  expect((await row("ash")).textContent).toMatch(/Campus has shut them out\. Their keys pause.*Signs in through Campus/);
+  expect((await row("ash")).textContent).toMatch(/Campus has shut them out, so their keys pause.*Signs in through Campus/);
   await user.click(screen.getByRole("button", { name: "Disable here too ash" }));
   await user.click(await screen.findByRole("button", { name: "Disable the account" }));
   await waitFor(() => expect(disableUser).toHaveBeenCalledWith("user_ash", []));
@@ -400,12 +400,11 @@ test("somebody who's disabled can have a password instead of their link, and sta
   await user.click(await screen.findByRole("button", { name: "Give a password ash" }));
   // Without a link, there's nothing that this would change.
   expect(screen.queryByRole("button", { name: "Give a password lee" })).toBeNull();
-  expect(screen.getByText(/They stay disabled\./)).toBeTruthy();
   // Nothing goes on by this.
   expect(screen.queryByText(/on working/)).toBeNull();
   await user.type(screen.getByLabelText("New password"), "correct horse battery");
   await user.click(screen.getByRole("button", { name: "Give them this password" }));
-  await screen.findByText(/^ash stays disabled\. Once somebody enables them/);
+  await screen.findByText("ash has a password now, and stays disabled.");
   expect(removeLink).toHaveBeenCalledWith("user_ash", "correct horse battery");
 });
 

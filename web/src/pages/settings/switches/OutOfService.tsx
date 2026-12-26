@@ -35,7 +35,7 @@ export function OutOfService() {
       title="Out of service"
       intro={
         <>
-          <p>No eye reads this gear, and it isn't on the map. Its page, its history, your notes and its login all stay, so you can bring it back as it was. Its name and address are free for something else.</p>
+          <p>This gear is off the map, but its history, notes and login are saved.</p>
           <p>
             <Link to="/settings/switches">Back to the gear in use</Link>
           </p>
@@ -52,7 +52,7 @@ export function OutOfService() {
             </Entries>
           ) : (
             <Notice title="Nothing is out of service">
-              <p>When you unplug a switch for good, choose "Take out of service" next to it. It then waits here with everything that's known of it.</p>
+              <p>When you unplug a switch for good, choose "Take out of service" next to it.</p>
             </Notice>
           )
         }
@@ -73,13 +73,15 @@ function OutEntry({ one }: { one: Switch }) {
         { name: "Delete", panel: (close) => <DeleteSwitch one={one} close={close} /> },
       ]}
     >
-      <p>{one.retiredAfterDays ? `Panoptes took it out of service after ${one.retiredAfterDays} days without a sign.` : "A person took it out of service."}</p>
-      <p>{outSince && <>Out of service for <Ago date={outSince} words={forHowLong(outSince)} /></>}</p>
+      <p>
+        {outSince && <>Out of service for <Ago date={outSince} words={forHowLong(outSince)} /></>}
+        {one.retiredAfterDays ? `, after ${one.retiredAfterDays} days without a sign` : ""}
+      </p>
       <p>
         It was at <Pivot filter="ip" value={settings.address} />
         {settings.port !== 161 && `, port ${settings.port}`}, at <Pivot filter="site" value={site.name} />
       </p>
-      {deviceId ? <AskIfSame one={one} always /> : <p>It was never read, so there's no history.</p>}
+      {deviceId ? <AskIfSame one={one} always /> : <p>It was never read.</p>}
     </Entry>
   );
 }
@@ -103,17 +105,16 @@ function BringBack({ one, close }: { one: Switch; close: () => void }) {
         <p>
           <strong>
             <Untrusted text={other.settings.name} name /> has its {same ? "address" : "name"} now.
-          </strong>{" "}
-          Only one of them can have it.
+          </strong>
         </p>
         <ul className="ways">
           {one.deviceId && other.deviceId && (
             <li>
-              If they're the same device, <Link to={samePath(one, other)}>make them one</Link>. Then there's nothing to bring back.
+              If they're the same device, <Link to={samePath(one, other)}>make them one</Link>.
             </li>
           )}
           <li>
-            If they're two, give the other one {same ? "its new address" : "another name"} under <Link to="/settings/switches">Network gear</Link>, or take it out of service. Then come back here.
+            If they're two, give the other one {same ? "its new address" : "another name"} or take it out of service, under <Link to="/settings/switches">Network gear</Link>.
           </li>
         </ul>
         <div className="form__buttons">
@@ -131,17 +132,17 @@ function BringBack({ one, close }: { one: Switch; close: () => void }) {
       onCancel={close}
       submit={async (field) => {
         const { poller, settings } = await bring(field("eye"));
-        done(poller ? `${settings.name} is back in service. ${poller.name} reads it within a minute.` : `${settings.name} is back in service. Nobody reads it until you choose an eye for it.`, { name: "Look at it", to: "/settings/switches" });
+        done(poller ? `${settings.name} is back in service.` : `${settings.name} is back in service. Nobody reads it until you choose an eye.`, { name: "Look at it", to: "/settings/switches" });
         close();
       }}
     >
       <p>
         {one.access ? (
           <>
-            An eye sends its login to <span className="mono">{visible(address)}</span> again. Make sure that it's really {visible(name)} that has this address, and not something that came later.
+            An eye sends its login to <span className="mono">{visible(address)}</span> again, so make sure that {visible(name)} still has that address.
           </>
         ) : (
-          "It has no login any more, so nobody can read it until you enter one."
+          "It has no login, so nobody can read it until you enter one."
         )}
       </p>
       <SelectField label="Read by" name="eye" defaultValue="">
@@ -170,8 +171,7 @@ export function TakeOut({ one, close }: { one: Switch; close: () => void }) {
         close();
       }}
     >
-      <p>For a switch that you've unplugged. No eye reads it any more, it goes from the map, and its name and address are free for another one.</p>
-      <p>Its page, its history, your notes and its login stay. You can bring it back whenever you like, or delete it there.</p>
+      <p>No eye reads it any more, but its history, notes and login stay, so you can bring it back.</p>
     </Form>
   );
 }
@@ -179,7 +179,6 @@ export function TakeOut({ one, close }: { one: Switch; close: () => void }) {
 export function DeleteSwitch({ one, close }: { one: Switch; close: () => void }) {
   const remove = useChange((api, id: string) => api.deleteSwitch(id));
   const done = useDone();
-  const out = one.outSince !== undefined;
   // One that others may take as well isn't deleted with it. Without any, there's nothing to say.
   const shared = one.access?.login;
   const stays = shared && <> The login <Untrusted text={shared.name} name /> stays.</>;
@@ -192,15 +191,11 @@ export function DeleteSwitch({ one, close }: { one: Switch; close: () => void })
       onCancel={close}
       submit={async () => {
         await remove(one.id);
-        done(out ? `${one.settings.name} can't be brought back any more.` : `${one.settings.name} isn't read any more.`);
+        done(`Deleted ${one.settings.name}.`);
         close();
       }}
     >
-      {out ? (
-        <p>{own ? "Its login is deleted with it, and it can't be brought back." : "It can't be brought back."}{stays} What it said about where devices were plugged in stays.</p>
-      ) : (
-        <p>{own ? "Nobody reads it any more, and its login is deleted with it." : "Nobody reads it any more."}{stays} It was never read, so nothing else is lost.</p>
-      )}
+      <p>{own ? "Its login is deleted with it, and it can't be brought back." : "It can't be brought back."}{stays}</p>
     </Form>
   );
 }

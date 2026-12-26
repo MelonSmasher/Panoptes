@@ -56,12 +56,12 @@ function Trial({ of, differs }: { of: NonNullable<Everything["trial"]>; differs:
   return (
     <div className="rounds__trial">
       <p>
-        <strong>This is a trial with {counted(total, "device")}.</strong> All others only get their usual scan.
+        <strong>This is a trial with {counted(total, "device")}.</strong>
       </p>
       {total > 0 && <Devices of={of} />}
       {differs && (
         <p id={differsId}>
-          <strong>The trial's setting has changed.</strong> This can't be switched on until all of Panoptes is restarted.
+          <strong>The trial's setting has changed.</strong> Restart all of Panoptes to switch this on.
         </p>
       )}
       {unknown > 0 && <p>{unknown === 1 ? "One ID in the trial's setting is" : `${unknown} IDs in the trial's setting are`} no device's.</p>}
@@ -91,7 +91,7 @@ function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everythi
           onClick={() =>
             void run(async () => {
               await decide(!enabled);
-              done(enabled ? "It's off, and what was found stays." : "It's on, and begins with each device's next daily scans.");
+              done(enabled ? "Stopped. What was found stays." : "It begins with each device's next daily scans.");
             })
           }
         >
@@ -109,7 +109,7 @@ function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everythi
       )}
       {!enabled && (
         <p id={warning} className="rounds__warning">
-          <strong>A security system may take this for an attack.</strong> Where "Scan every port" is chosen for a single device, this takes its place for good.
+          <strong>A security system may take this for an attack.</strong> It replaces "Scan every port" on single devices for good.
         </p>
       )}
     </div>
@@ -157,12 +157,11 @@ function Estimate({ of, on, named }: { of: EveryPortEstimate; on: boolean; named
       </p>
       <Week days={days} solid={on && possible} />
       <Why of={of} />
-      {possible && routed === 0 && <p>Nothing of this goes through a router, because a worker is in the same network as all of these devices.</p>}
       {possible && routed > 0 && (
         <details className="more">
           <summary>What it means for your router</summary>
           <p>
-            About {perHour.toLocaleString("en")} connections an hour go through your router for this, and up to {Math.round(mostPerHour / 3600).toLocaleString("en")} a second.
+            About {perHour.toLocaleString("en")} more connections an hour through your router, and up to {Math.round(mostPerHour / 3600).toLocaleString("en")} a second.
           </p>
         </details>
       )}
@@ -171,7 +170,7 @@ function Estimate({ of, on, named }: { of: EveryPortEstimate; on: boolean; named
           {counted(silent, "device")} {silent === 1 ? "answers" : "answer"} nothing but an eye, so a round takes about 9 months there.
         </p>
       )}
-      {possible && !measured && <p className="rounds__aside">No scan has ended here yet, so this goes by how long they usually take.</p>}
+      {possible && !measured && <p className="rounds__aside">An estimate, because no scan has ended here yet.</p>}
     </section>
   );
 }
@@ -193,13 +192,13 @@ function Week({ days, solid }: { days: number; solid: boolean }) {
 /** What keeps a round from ending within a week, and what would help. */
 function Why({ of: { days, limit, workers, workersNeeded, problem } }: { of: EveryPortEstimate }): ReactNode {
   const toWorkers = <Link to="/settings/workers">Go to the workers</Link>;
-  if (problem === "no_worker") return <p>No worker is there for these devices at the moment, so nobody could do it. {toWorkers}</p>;
+  if (problem === "no_worker") return <p>No worker is there for these devices. {toWorkers}</p>;
   if (problem === "old_worker") return <p>It begins once every worker for these devices has this version. {toWorkers}</p>;
   if (limit === "workers") {
     const busy = workers === 1 ? "One worker is" : `${workers} workers are`;
     return (
       <p>
-        {days === 0 && `${busy} busy with the usual scans here, so there's no time for this. `}It takes{" "}
+        {days === 0 && `${busy} busy with the usual scans. `}It takes{" "}
         {counted(workersNeeded, "worker")} for a round in about 7 days. {toWorkers}
       </p>
     );
@@ -207,7 +206,7 @@ function Why({ of: { days, limit, workers, workersNeeded, problem } }: { of: Eve
   if (limit === "routers")
     return (
       <p>
-        {days > 0 ? "It only goes faster with a worker in the same network as the devices." : "The usual scans need all that may go through routers, so this takes a worker in the same network as the devices."}
+        {days > 0 ? "It only goes faster with a worker in the same network as the devices." : "This takes a worker in the same network as the devices."}
       </p>
     );
   return null;
@@ -218,14 +217,14 @@ function LeftOutByItself({ all: { machines, printers, troubled, unscanned, neigh
   const because = ranges.filter((r) => r.because);
   const nobody = machines.total + printers.total + troubled.total + unscanned.total === 0;
   return (
-    <Part title="Left out by themselves" intro="They still get their usual scan each day.">
+    <Part title="Left out by themselves">
       {nobody ? (
         <p>No device here is known to be a machine, a medical device or a printer.</p>
       ) : (
         <Entries>
           {machines.total > 0 && (
             <Entry name={counted(machines.total, "machine or medical device", "machines and medical devices")}>
-              <p>Some of them stop working when somebody connects to a port where they don't expect it.</p>
+              <p>An unexpected connection can stop some of them.</p>
               <Devices of={machines} />
             </Entry>
           )}
@@ -249,14 +248,14 @@ function LeftOutByItself({ all: { machines, printers, troubled, unscanned, neigh
           )}
           {troubled.total > 0 && (
             <Entry name={`${counted(troubled.total, "device")} with trouble`}>
-              <p>{troubled.total === 1 ? "It" : "They"} stopped answering or accepted every connection, and can be allowed again on the device's page.</p>
+              <p>{troubled.total === 1 ? "It" : "They"} stopped answering or accepted every connection. Allow {troubled.total === 1 ? "it" : "them"} again on the device's page.</p>
               <Devices of={troubled} />
             </Entry>
           )}
           {unscanned.total > 0 && (
             <Entry name={`${counted(unscanned.total, "device")} that no scan gets through`}>
               <p>
-                {unscanned.total === 1 ? "Its usual scan never gets" : "Their usual scans never get"} to the end, so nobody knows whether {unscanned.total === 1 ? "it's a machine" : "they're machines"}.
+                Nobody knows whether {unscanned.total === 1 ? "it's a machine" : "they're machines"}.
               </p>
               <Devices of={unscanned} />
             </Entry>
@@ -289,7 +288,7 @@ function Devices({ of: { total, first } }: { of: LeftOut }) {
 function Ranges({ ranges }: { ranges: EveryPortRange[] }) {
   const several = new Set(ranges.map((r) => r.space.id)).size > 1;
   return (
-    <Part title="Your ranges" intro="Leave out a range if something there doesn't take it well.">
+    <Part title="Your ranges">
       {ranges.length === 0 ? (
         <p>
           There are none yet. <Link to="/settings/ranges">Add one</Link>
@@ -317,7 +316,7 @@ function RangeEntry({ range: { id, cidr, space, off, because }, named }: { range
           name: off ? "Include it" : "Leave it out",
           run: async () => {
             await leave(id, !off);
-            done(off ? `${cidr} takes part again.` : `${cidr} is left out. What's running there ends within about a minute.`);
+            done(off ? `${cidr} takes part again.` : `${cidr} is left out.`);
           },
         },
       ]}

@@ -35,7 +35,7 @@ export function Sites() {
             )}
             <Part
               title="Address spaces"
-              intro="Sites that use the same addresses for different devices each have an address space of their own."
+              intro="For sites that use the same addresses for different devices."
               add={{ name: "Add an address space", panel: (close) => <AddSpace close={close} /> }}
             >
               {network.spaces.length > 0 && (
@@ -82,11 +82,7 @@ export function SiteFields({ site, spaces }: { site?: Site; spaces: Named[] }) {
           label="Address space"
           name="space"
           defaultValue={site?.space.id ?? ""}
-          hint={
-            site
-              ? "Only counts for ranges and eyes that you add from now on."
-              : "Pick one that's there if the new site can reach its networks."
-          }
+          hint={site && "Only counts for ranges and eyes that you add from now on."}
         >
           <option value="">{site ? "A new one, with the site's name" : "Its own, with the site's name"}</option>
           {spaces.map((space) => (
@@ -244,7 +240,7 @@ function DeleteSpace({ space, close }: { space: Named; close: () => void }) {
         close();
       }}
     >
-      <p>That only works as long as no site uses it, and nothing has ever been found in it.</p>
+      <p>That only works if no site uses it and nothing was ever found in it.</p>
     </Form>
   );
 }

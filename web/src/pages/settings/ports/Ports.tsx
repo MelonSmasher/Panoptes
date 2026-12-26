@@ -90,7 +90,7 @@ function AddList({ close }: { close: () => void }) {
               close();
             }}
           >
-            <SelectField label="Site" name="site" hint="It starts with the ports that are common everywhere.">
+            <SelectField label="Site" name="site">
               {free.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {visible(name)}
@@ -115,7 +115,7 @@ function EditList({ list, close }: { list: CommonPorts; close: () => void }) {
       onCancel={close}
       submit={async (field) => {
         await set(list.site?.id, read(field));
-        done("Saved. It counts from the next look at a device on.");
+        done("Saved.");
         close();
       }}
     >

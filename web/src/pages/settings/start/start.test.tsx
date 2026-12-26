@@ -48,7 +48,7 @@ test("leads from nothing to a range that's being scanned, one step at a time", a
   const eye: Eye = { ...likeIt!, id: "eye_1", site: site!, routedSpace: site!.space };
   eyes = [{ ...eye, state: "waiting" }];
   // Once it has enrolled, what's left is to start it.
-  await screen.findByText(/hasn't been heard from yet/, {}, { timeout: 5000 });
+  await screen.findByText(/hasn't started yet/, {}, { timeout: 5000 });
   expect(screen.queryByRole("group", { name: "The command that enrolls the eye" })).toBeNull();
 }, 15_000);
 
@@ -88,7 +88,7 @@ test("asks which ports are tried, with nothing chosen beforehand, before anythin
   await sample.createToken({ siteId: site.id });
   const setEveryPort = vi.fn(sample.setEveryPort);
   renderStart({ ...sample, setEveryPort });
-  await screen.findByText(/These steps lead to the first one/);
+  await screen.findByText(/^Panoptes finds devices through eyes/);
   expect((await step(/^Decide which ports are scanned \(Next\)/)).getAttribute("aria-current")).toBe("step");
   const choices = screen.getAllByRole<HTMLInputElement>("radio");
   expect(choices.map((c) => c.checked)).toEqual([false, false]);
@@ -103,7 +103,7 @@ test("asks which ports are tried, with nothing chosen beforehand, before anythin
 
 test("asks nothing about ports in a version that has no choice", async () => {
   renderStart(createSampleSettings({ empty: true }));
-  await screen.findByText(/These steps lead to the first one/);
+  await screen.findByText(/^Panoptes finds devices through eyes/);
   expect(screen.queryByRole("heading", { name: /which ports/ })).toBeNull();
 });
 

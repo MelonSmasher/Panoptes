@@ -69,15 +69,15 @@ function Servers() {
     <Section title="Network sign-ins" intro={<>Your NPS servers can tell who signed in to the network on which device.{!!data?.length && <> <Link to="/settings/sign-in-servers/setup">Update the scripts</Link></>}</>}
       add={{ name: "Add a server", panel: (close) => <Add close={close} /> }}>
       {error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : !data ? <p role="status">Loading servers…</p> : !data.length ? (
-        <Notice title="No sign-in servers yet"><p>See who last signed in on each device's page. You have to be an administrator on the Windows server with NPS.</p></Notice>
+        <Notice title="No sign-in servers yet"><p>Add your Windows server with NPS to see who signed in on each device.</p></Notice>
       ) : (
         <Entries>
           {data.map((s) => (
             <Entry key={s.id} name={s.name} actions={[
               ...s.revoked ? [] : [{ name: "Revoke key", panel: (close: () => void) => <Revoke server={s} close={close} /> }],
               { name: "Delete", panel: (close) => <Remove server={s} close={close} /> }]}>
-              {s.revoked && <p>Key revoked. Past sign-ins are still available.</p>}
-              {s.clockAhead && <p>The server clock was about an hour ahead <Ago date={s.clockAhead} />. Panoptes used the time the records arrived.</p>}
+              {s.revoked && <p>Key revoked.</p>}
+              {s.clockAhead && <p>The server clock was about an hour ahead <Ago date={s.clockAhead} />.</p>}
               {s.limited && <p>A limit was reached <Ago date={s.limited} />. Some records were skipped.</p>}
               {s.silent && <p><strong>Silent for over 10 minutes</strong></p>}
               <p>{s.heard ? <>Last heard <Ago date={s.heard} /></> : "No reports yet."}</p>
@@ -90,7 +90,7 @@ function Servers() {
               {s.refused > 0n && (
                 <details className="more">
                   <summary>Why records aren't taken</summary>
-                  <p>Panoptes leaves out visitors and addresses shared by different devices. It also skips unreadable records, unsupported ports, accounts it can't identify, records outside the time window and records over the storage limits.</p>
+                  <p>Left out are visitors, addresses that several devices share, accounts that can't be identified, and records that can't be read, are too old or are over the limits.</p>
                 </details>
               )}
               {s.gaps.length > 0 && <details className="more">
@@ -117,7 +117,7 @@ function Add({ close }: { close(): void }) {
       void cache.invalidateQueries({ queryKey });
     }}>
       <TextField label="Server name" name="name" placeholder="East" maxLength={100} required autoFocus />
-      <p>Anyone with this key can add sign-ins. The key can't read your inventory.</p>
+      <p>Anyone with this key can add sign-ins.</p>
     </Form>
   );
 }
@@ -133,13 +133,12 @@ function Remove({ server, close }: { server: Server; close(): void }) {
       close();
       await cache.invalidateQueries({ queryKey: ["network-signins"] });
     }}>
-      <p>Permanently delete <Untrusted text={server.name} /> and all its sign-ins and computer names? Its key will no longer work.</p>
+      <p><Untrusted text={server.name} />, its sign-ins and its computer names are deleted for good.</p>
       {server.devices > 0 && (
         <p>
-          <strong>{server.devices === 1 ? "1 device has" : `${server.devices.toLocaleString("en")} devices have`} sign-ins from it.</strong> Whose {server.devices === 1 ? "it is, and who mainly uses it, is" : "they are, and who mainly uses them, is"} worked out anew from later sign-ins only. What somebody has said by hand stays.
+          <strong>{server.devices === 1 ? "1 device has" : `${server.devices.toLocaleString("en")} devices have`} sign-ins from it.</strong> Whose {server.devices === 1 ? "it is" : "they are"} is worked out anew from later ones.
         </p>
       )}
-      <p>{server.revoked ? "Its key is revoked already. If you leave it like that, everything stays." : "If the server has only retired, revoke its key instead. That keeps everything."}</p>
     </Form>
   );
 }
@@ -153,7 +152,7 @@ function Revoke({ server, close }: { server: Server; close(): void }) {
       close();
       await cache.invalidateQueries({ queryKey: ["network-signins"] });
     }}>
-      <p>Stop reports from <Untrusted text={server.name} />? You can still read its past sign-ins.</p>
+      <p><Untrusted text={server.name} /> can't report any more.</p>
     </Form>
   );
 }

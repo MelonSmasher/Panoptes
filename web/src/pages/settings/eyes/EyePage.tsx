@@ -39,7 +39,7 @@ function Details({ eye }: { eye: Eye }) {
   // It can still be at work, if it's only the way here that's broken.
   const asOf = offline && eye.lastHeard && (
     <p>
-      This, and what's below, is what it said <Ago date={eye.lastHeard} />. Nobody has heard from it since.
+      This, and what's below, is what it said <Ago date={eye.lastHeard} />.
     </p>
   );
   return (
@@ -51,7 +51,7 @@ function Details({ eye }: { eye: Eye }) {
           {eyeWords(eye.state)} at <Untrusted text={eye.site.name} />.{" "}
           {revoked && eye.revoked ? (
             <>
-              Shut out <Ago date={eye.revoked} />. What it found is still there.
+              Shut out <Ago date={eye.revoked} />.
             </>
           ) : eye.lastHeard ? (
             <>
@@ -186,7 +186,7 @@ function EditEye({ eye, network, close }: { eye: Eye; network: Network; close: (
       }}
     >
       <TextField label="Name" name="name" defaultValue={eye.name} maxLength={100} required autoFocus />
-      <SelectField label="Site" name="site" defaultValue={eye.site.id} hint="Moving the eye doesn't move its ranges, or what it found.">
+      <SelectField label="Site" name="site" defaultValue={eye.site.id}>
         {options(network.sites)}
       </SelectField>
       <div className="form__pair">
@@ -240,8 +240,8 @@ function NewKeys({ eye, close }: { eye: Eye; close: () => void }) {
     >
       <p>
         {eye.state === "revoked"
-          ? "The eye gets new keys, and keeps its ranges."
-          : "The eye keeps its name and ranges, and its old keys stop working once the new ones are in use."}
+          ? "The eye gets new keys."
+          : "Its old keys stop working once the new ones are in use."}
       </p>
     </Form>
   );

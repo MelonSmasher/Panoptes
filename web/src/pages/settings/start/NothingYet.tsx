@@ -29,7 +29,7 @@ export function NothingYet() {
   if (role === "admin") return <FirstSteps />;
   return (
     <Notice title="No devices yet">
-      <p>They'll appear here as soon as an eye reports what it sees. The first sweep of a network takes a few minutes.</p>
+      <p>They'll appear here as soon as an eye reports what it sees.</p>
     </Notice>
   );
 }
@@ -103,7 +103,7 @@ function Steps({ network, eyes, everyPort }: { network: Network; eyes: Eye[]; ev
         <p>
           {now === -1
             ? "The first devices show up here by themselves, usually within minutes."
-            : "Panoptes finds devices through eyes, which run inside your networks. These steps lead to the first one, and to the ports they're plugged into."}
+            : "Panoptes finds devices through eyes, which run inside your networks."}
         </p>
         <span className="start__none loud num" aria-hidden="true">
           0
@@ -156,7 +156,7 @@ function FirstSite() {
   const create = useChange((api, site: SiteSettings) => api.createSite(site));
   return (
     <>
-      <p>A site is a place with networks of its own, such as home or an office. You can add others later.</p>
+      <p>A site is a place with networks of its own, such as home or an office.</p>
       <div className="panel">
         <Form action="Add the site" busyAction="Adding it…" submit={(field) => create({ name: field("name").trim(), spaceId: "" })}>
           <SiteFields spaces={[]} />
@@ -170,8 +170,7 @@ function StartEye({ eye }: { eye: Eye }) {
   return (
     <>
       <p>
-        <Untrusted text={eye.name} /> has enrolled, and hasn't been heard from yet. If it isn't running, start it in the
-        directory <code>eye-host</code> on its host:
+        <Untrusted text={eye.name} /> hasn't started yet. Start it in the directory <code>eye-host</code> on its host:
       </p>
       <CopyText label="The command that starts the eye" text={startCommand} />
     </>
@@ -183,18 +182,17 @@ function WhichPorts() {
   const [choice, setChoice] = useState<"usual" | "all">();
   const decide = useChange((api, on: boolean) => api.setEveryPort(on));
   const options = [
-    { value: "usual", label: "The usual ones", hint: "About 1,300 ports of each device, once a day. That's where services mostly are. One on an unusual port stays unnoticed." },
+    { value: "usual", label: "The usual ones", hint: "About 1,300 ports of each device, once a day." },
     {
       value: "all",
       label: "All of them",
-      hint: `All ${allPorts.toLocaleString("en")} TCP ports, a seventh a day on top of the usual ones, so a round takes at least a week. A security system may take that for an attack, so tell it about the worker's address first.`,
+      hint: `All ${allPorts.toLocaleString("en")} TCP ports, a seventh of them a day. A security system may take that for an attack.`,
     },
   ] as const;
   return (
     <>
       <p>
-        Once there's a worker, it connects to the devices to see what runs on them. Which of their ports should it scan? Printers, machines and medical devices only ever get the usual ones, and so does everything in a range with a machine or a
-        medical device.
+        Printers, machines and medical devices only ever get the usual ones.
       </p>
       <div className="panel">
         <Form action="Save the answer" busyAction="Saving it…" disabled={choice === undefined} submit={() => decide(choice === "all")}>
@@ -210,7 +208,6 @@ function WhichPorts() {
           </fieldset>
         </Form>
       </div>
-      <p>You can change this at any time in the settings, under "Every port". It also says there how long a round takes with your devices.</p>
     </>
   );
 }
@@ -220,12 +217,7 @@ function FirstRange({ network, eyes }: { network: Network; eyes: Eye[] }) {
   return (
     <>
       <p>
-        Start with a network that the eye's host is on. The eye asks for every address in it, and listens to what devices there say
-        by themselves.
-      </p>
-      <p>
-        <strong>Is there anything that must be left alone,</strong> such as an old printer or an industrial controller? <Link to="/settings/exclusions">Exclude it first</Link>, because the
-        eye begins within seconds of this step.
+        <strong>Must an old printer or an industrial controller be left alone?</strong> <Link to="/settings/exclusions">Exclude it first</Link>, because the eye begins within seconds.
       </p>
       <div className="panel">
         <RangeForm action="Start looking" busyAction="Telling the eye…" network={network} eyes={eyes} save={create} />

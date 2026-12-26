@@ -109,7 +109,7 @@ function whyNobody({ devices, scanned, inCharge, own, ownSilentSince, standIn, n
         {!own ? <>, so {are(inCharge.filter((w) => forAll(w.id) !== false), "scans", "scan")} here until it's back</> : !standIn ? (
           ", and there's no worker without sites to take over"
         ) : Date.now() - ownSilentSince.getTime() < 3_600_000 ? (
-          ". The devices here wait for it for up to an hour. Then workers without sites scan them"
+          ". After an hour, workers without sites take over"
         ) : (
           ". Workers without sites take over as soon as one has been there for an hour"
         )}

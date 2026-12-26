@@ -29,7 +29,7 @@ export function GuardSection({ worker, close }: { worker: Worker; close: () => v
         return (
           <div className="guard">
             <p>
-              <Untrusted text={worker.name} /> only gets scans for its sites, and with this its host doesn't let it anywhere else either.
+              With this, its host only lets <Untrusted text={worker.name} /> into the networks of its sites.
             </p>
             {networks.length === 0 ? (
               <p>
@@ -38,11 +38,11 @@ export function GuardSection({ worker, close }: { worker: Worker; close: () => v
             ) : (
               <>
                 <p>
-                  Put {networks.length === 1 ? "this" : `these ${counted(networks.length, "section")}`} at the end of <code>{guardFile}</code>, below its section <code>[worker]</code>. If there's none, take it from <code>hostguard.example.toml</code> first. In place of each question mark, put
-                  the interface that <code>ip route get</code> names after “dev” for an address in that network. Leave out networks that are in <code>vlan_interfaces</code> already.
+                  Put {networks.length === 1 ? "this" : `these ${counted(networks.length, "section")}`} at the end of <code>{guardFile}</code>, below its section <code>[worker]</code>. If there's none, take it from <code>hostguard.example.toml</code>. Each question mark is the
+                  interface that <code>ip route get</code> names after “dev” for that network. Leave out networks that are in <code>vlan_interfaces</code>.
                 </p>
                 <CopyText label="The sections for its networks" text={section(networks)} />
-                <p>Then have the guard check it, and use it:</p>
+                <p>Then apply it:</p>
                 <CopyText label="The command that applies it" text={applyGuard} />
               </>
             )}

@@ -210,7 +210,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           name="login"
           value={loginId ?? ""}
           onChange={(event) => setLoginId(event.target.value)}
-          hint={loginId === own ? "Only this one is read with it." : "The same for every device that takes it."}
+          hint={loginId === own ? undefined : "The same for every device that takes it."}
           autoFocus={!saved}
           required
         >
@@ -243,7 +243,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
             onChange={(event) => setSpaceId(event.target.value)}
             hint={
               <span>
-                It was heard by <Untrusted text={suggestion.heard[0]?.by.name || "something"} />, which serves several networks, so choose the one it's in.
+                It was heard by <Untrusted text={suggestion.heard[0]?.by.name || "something"} />, which serves several.
               </span>
             }
             required
@@ -258,10 +258,10 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
       {/* Only whoever knows where it is now has an eye to choose. If it still has one, it's for a person to say what becomes of it. */}
       {saved?.displaced && settings.eyeId === "" && address.trim() === settings.address ? (
         <p>
-          <strong>There's no eye to choose now.</strong> It isn't at its address, and goes on being read by itself once it's found. If you know where it is, enter that address.
+          It isn't at this address any more. If you know the new one, enter it.
         </p>
       ) : (
-        <SelectField label="Read by" name="eye" value={eyeId === "" ? nobody : (eyeId ?? "")} onChange={(event) => setEyeId(event.target.value === nobody ? "" : event.target.value)} hint={unclear ? "Choose an eye whose host reaches that address in that network." : "The eye's host has to reach that address."} required>
+        <SelectField label="Read by" name="eye" value={eyeId === "" ? nobody : (eyeId ?? "")} onChange={(event) => setEyeId(event.target.value === nobody ? "" : event.target.value)} hint="The eye's host has to reach that address." required>
           {eyeId === undefined && (
             <option value="" disabled>
               Choose one
@@ -283,14 +283,14 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           checked={asks}
           disabled={elsewhere}
           onChange={(event) => setFresh(event.target.checked)}
-          hint={elsewhere ? "It's needed again, because the address, its address space or the port changed." : `It has one: ${describe(saved.access)}. It can't be shown.`}
+          hint={elsewhere ? "It's needed again, because the address, its address space or the port changed." : `Now it's ${describe(saved.access)}.`}
         />
       )}
       {saved && asks && credentials.whatItIs}
       {asks && credentials.fields}
       {saved?.answeredV3 && saved.access?.version !== "v2c" && willBe === "v2c" && (
         <p role="status">
-          <strong>This device has answered over SNMPv3.</strong> With SNMPv2c, its community string goes over the network where anybody on the way can read it. If you save it, that's how it's read.
+          <strong>This device has answered over SNMPv3.</strong> With SNMPv2c, anybody on the way can read its community string.
         </p>
       )}
       {willBe === "v2c" && routedV4 && <p>Nobody sees this device's MAC address, so the login goes to whoever has this address.</p>}
@@ -303,8 +303,8 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           defaultValue={settings.carefulNeighbors}
           hint={
             careful === "EDP"
-              ? "Older versions of EXOS can crash when somebody asks for them, so Panoptes only asks newer ones. Asking anyway can restart the switch."
-              : "Some versions of Cisco IOS can restart when somebody asks for them, so Panoptes only asks the others. Asking anyway can restart the switch."
+              ? "Older versions of EXOS can crash when they're asked."
+              : "Some versions of Cisco IOS can restart when they're asked."
           }
         >
           <option value="">Where that's safe</option>
@@ -322,7 +322,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
               <Options label="Address space" name="space" value={spaceId} onChange={setSpaceId} optional={!settings.spaceId} options={network.spaces} empty="The site's" />
             )}
           </div>
-          <SelectField label="How it's read" name="profile" defaultValue={settings.profile} hint="Which tables it keeps things in.">
+          <SelectField label="How it's read" name="profile" defaultValue={settings.profile}>
             <option value="auto">Find out</option>
             <option value="standard">One that follows the standards</option>
             <option value="cisco-ios">Cisco IOS</option>
@@ -335,7 +335,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           </div>
           <Rows
             title="VRFs"
-            hint="Other routing tables of a router. What it says about one that isn't here is left out."
+            hint="Routing tables of a router that aren't listed here are left out."
             add="Add a VRF"
             rows={vrfs}
             onAdd={() => setVrfs([...vrfs, keyed({ name: "", spaceId: network.spaces[0]?.id ?? "", context: "" })])}
@@ -357,7 +357,6 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           </Rows>
           <Rows
             title="Ports that Panoptes gets wrong"
-            hint="It works out by itself which ports lead to other switches."
             add="Add a port"
             rows={ports}
             onAdd={() => setPorts([...ports, keyed({ name: "", treatAs: "edge" as const })])}
@@ -379,24 +378,16 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
         </div>
       </details>
 
-      {suggestion && <Hearsay suggestion={suggestion} address={address.trim()} />}
+      {suggestion && <Hearsay address={address.trim()} />}
     </Form>
   );
 }
 
 /** Who says that there's such a switch. That's worth a sentence before anybody sends it a password. */
-function Hearsay({ suggestion: { heard }, address }: { suggestion: SwitchSuggestion; address: string }) {
-  const [first] = heard;
+function Hearsay({ address }: { address: string }) {
   return (
     <p className="switchform__hearsay">
-      {first ? (
-        <>
-          <Untrusted text={first.by.name || "Something"} /> heard about it{first.port && <> on <Untrusted text={first.port} /></>}, where anybody could have made it up.
-        </>
-      ) : (
-        "It announced itself, and anybody could have made it up."
-      )}{" "}
-      Once you add it, its login goes to {address ? <span className="mono"><Untrusted text={address} /></span> : "the address above"}, whoever that is.
+      Anybody could have announced it, and its login goes to {address ? <span className="mono"><Untrusted text={address} /></span> : "the address above"}, whoever that is.
     </p>
   );
 }
@@ -449,7 +440,7 @@ function Interval({ label, name, minutes }: { label: string; name: string; minut
 
 interface RowsProps<T> {
   title: string;
-  hint: string;
+  hint?: string;
   add: string;
   rows: T[];
   onAdd(): void;
@@ -465,7 +456,7 @@ function Rows<T extends { key: number; name: string }>({ title, hint, add, rows,
   return (
     <fieldset className="field choices">
       <legend>{title}</legend>
-      <small>{hint}</small>
+      {hint && <small>{hint}</small>}
       {rows.map((row, i) => (
         <div key={row.key} className="switchform__row" role="group" aria-label={`${title}, ${i + 1}`}>
           {children(row, i + 1)}

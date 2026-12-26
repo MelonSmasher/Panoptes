@@ -15,7 +15,7 @@ test("a switch goes out of service, waits with what's known of it, and comes bac
   renderSettings("/settings/switches", { api });
   const warehouse = await row("sw-warehouse");
   await user.click(within(warehouse).getByRole("button", { name: "Take out of service sw-warehouse" }));
-  expect(warehouse.textContent).toContain("Its page, its history, your notes and its login stay.");
+  expect(warehouse.textContent).toContain("its history, notes and login stay");
   await user.click(within(warehouse).getByRole("button", { name: "Take it out of service" }));
   await user.click(await screen.findByRole("link", { name: "See what's out of service" }));
 
@@ -26,7 +26,7 @@ test("a switch goes out of service, waits with what's known of it, and comes bac
   await user.click(within(gone).getByRole("button", { name: "Bring it back sw-warehouse" }));
   expect(gone.textContent).toContain("An eye sends its login to 198.51.100.8 again");
   await user.click(within(gone).getByRole("button", { name: "Bring it back" }));
-  await screen.findByText(/^sw-warehouse is back in service\. eye-warehouse reads it/);
+  await screen.findByText("sw-warehouse is back in service.");
   expect((await api.switches()).map((s) => s.settings.name)).toContain("sw-warehouse");
   expect((await api.outOfService()).map((s) => s.settings.name)).not.toContain("sw-warehouse");
 });
@@ -97,8 +97,8 @@ test("two entries become one, with what comes of it said before, and it can be u
   expect(before!.textContent).toContain("00:00:5e:00:53:f3");
   expect(before!.textContent).toContain("Out of service for 12 days");
   expect(now!.textContent).toContain("In use, read by eye-office");
-  expect(pair.textContent).toContain("Having the same address doesn't prove it");
-  expect(pair.textContent).toContain("sw-office goes on being read as it is");
+  expect(pair.textContent).toContain("A replacement is a different device, even with the same address.");
+  expect(pair.textContent).toContain("sw-office goes on being read");
   await user.click(yes);
   const said = await screen.findByText(/now, with both histories/);
   await waitFor(() => expect(document.activeElement).toBe(said.closest("[role=status]")));
@@ -143,7 +143,7 @@ test("whoever comes back to undo a merge finds it, and isn't told that there's n
   expect((await api.outOfService()).map((s) => s.settings.name)).toContain("sw-office-old");
 });
 
-test("of two in use, it says beforehand which one isn't read any more, and what undoing it leaves", async () => {
+test("of two in use, it says beforehand which one isn't read any more, and afterwards what undoing it leaves", async () => {
   const user = userEvent.setup();
   const sample = createSampleSettings();
   const twin = await sample.createSwitch({ ...(await sample.switches())[0]!.settings, name: "sw-twin", address: "192.0.2.30" }, { version: "v2c", community: "c", byVrf: {} });
@@ -153,8 +153,7 @@ test("of two in use, it says beforehand which one isn't read any more, and what 
   renderSettings(`/settings/switches/same/${twin.id}?with=switch_office`, { api: { ...sample, switches: all, compareSwitches: async () => pair, joinSwitches, undoSwitchDecision: async () => {} } });
   await user.click(await screen.findByRole("button", { name: /^Yes/ }).then((yes) => {
     const said = screen.getByRole("region", { name: "sw-twin and sw-office" }).textContent;
-    expect(said).toContain("sw-office goes on being read as it is, with the same address, eye and login. It was added first. sw-twin isn't read any more, and goes from the list.");
-    expect(said).toContain("Then sw-twin is out of service until you bring it back, which takes your password.");
+    expect(said).toContain("sw-office goes on being read, and sw-twin isn't read any more.");
     return yes;
   }));
   expect(joinSwitches).toHaveBeenCalledWith("dev_twin", "dev_sw_office");
@@ -178,13 +177,13 @@ test("of two that are both out of service, the one that was added first goes on"
   const pair = { one: { deviceId: old!.deviceId, macs: [] }, other: { deviceId: other.deviceId, macs: [] }, name: "sw-attic", atOnce: false };
   renderSettings(`/settings/switches/same/${old!.id}?with=${other.id}`, { api: { ...sample, outOfService: async () => [old!, other], compareSwitches: async () => pair } });
   await screen.findByRole("button", { name: /^Yes/ });
-  expect(screen.getByRole("region", { name: "sw-office-old and sw-attic" }).textContent).toContain("sw-attic stays, and stays out of service. It was added first. The other entry goes from the list.");
+  expect(screen.getByRole("region", { name: "sw-office-old and sw-attic" }).textContent).toContain("sw-attic stays out of service, and the other entry goes.");
 });
 
 test("two that were there at once are most likely two", async () => {
   const sample = createSampleSettings();
   renderSettings("/settings/switches/same/switch_office?with=switch_office_before", { api: { ...sample, compareSwitches: async (a, b) => ({ ...(await sample.compareSwitches(a, b)), atOnce: true }) } });
-  await screen.findByText(/they stay one even while both answer, until you undo it/);
+  await screen.findByText(/^Both were seen at the same time/);
 });
 
 test.each([out, "/settings/switches/same/switch_office?with=switch_office_before"])("nothing on %s is out of reach", async (at) => {
@@ -196,15 +195,14 @@ test.each([out, "/settings/switches/same/switch_office?with=switch_office_before
 });
 
 const v3 = { version: "v3", user: "panoptes", auth: "sha256", priv: "aes128" };
-const [plugged, never] = ["What it said about where devices were plugged in stays.", "It was never read, so nothing else is lost."];
 
 test.each([
-  ["with a login of its own", true, v3, `Its login is deleted with it, and it can't be brought back. ${plugged}`],
-  ["with a shared one", true, { ...v3, login: { id: "l", name: "Office switches" } }, `It can't be brought back. The login Office switches stays. ${plugged}`],
-  ["without any", true, undefined, `It can't be brought back. ${plugged}`],
-  ["with a login of its own, and never read", false, v3, `Nobody reads it any more, and its login is deleted with it. ${never}`],
-  ["with a shared one, and never read", false, { ...v3, login: { id: "l", name: "Office\u202e" } }, `Nobody reads it any more. The login Office\\u202e stays. ${never}`],
-  ["without any, and never read", false, undefined, `Nobody reads it any more. ${never}`],
+  ["with a login of its own", true, v3, "Its login is deleted with it, and it can't be brought back."],
+  ["with a shared one", true, { ...v3, login: { id: "l", name: "Office switches" } }, "It can't be brought back. The login Office switches stays."],
+  ["without any", true, undefined, "It can't be brought back."],
+  ["with a login of its own, and never read", false, v3, "Its login is deleted with it, and it can't be brought back."],
+  ["with a shared one, and never read", false, { ...v3, login: { id: "l", name: "Office\u202e" } }, "It can't be brought back. The login Office\\u202e stays."],
+  ["without any, and never read", false, undefined, "It can't be brought back."],
 ])("whoever deletes one %s reads what becomes of its login", async (_, isOut, access, says) => {
   const user = userEvent.setup();
   const sample = createSampleSettings();
@@ -217,9 +215,9 @@ test.each([
   expect(panel.querySelector("p")!.textContent).toBe(says);
 });
 
-test("the list says who took each switch out of service", async () => {
+test("the list says which one went out of service by itself", async () => {
   const [old, attic] = await createSampleSettings().outOfService();
   renderSettings(out, { api: { outOfService: async () => [{ ...old!, retiredAfterDays: 14 }, attic!] } });
-  expect((await row(old!.settings.name)).textContent).toContain("Panoptes took it out of service after 14 days without a sign.");
-  expect((await row(attic!.settings.name)).textContent).toContain("A person took it out of service.");
+  expect((await row(old!.settings.name)).textContent).toContain("Out of service for 12 days, after 14 days without a sign");
+  expect((await row(attic!.settings.name)).textContent).not.toContain("without a sign");
 });

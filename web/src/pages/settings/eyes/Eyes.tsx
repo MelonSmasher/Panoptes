@@ -39,7 +39,7 @@ export function Eyes() {
                 <Notice
                   title="Nobody is looking"
                   actions={
-                    <Link className="button" to="/settings/eyes/add">
+                    <Link to="/settings/eyes/add">
                       Add the first eye
                     </Link>
                   }

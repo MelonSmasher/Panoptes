@@ -158,7 +158,7 @@ describe("adding a range", () => {
     await user.type(network, "198.51.100.0/22");
     await user.type(screen.getByLabelText("The host's interface on it"), "vlan40");
     await user.selectOptions(screen.getByLabelText("Address space"), "guest");
-    await screen.findByText("A sweep takes up to 11 seconds, if nothing answers.");
+    await screen.findByText("A sweep takes up to 11 seconds.");
     await user.selectOptions(screen.getByLabelText("Address space"), "main");
     await screen.findByText("It overlaps 198.51.100.0/24, which eye-warehouse collects from.");
     // It's only a check: nothing was saved, and nothing is wrong yet.
