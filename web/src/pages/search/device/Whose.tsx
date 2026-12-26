@@ -141,10 +141,10 @@ export function Whose({ id }: { id: string }) {
 
 /** Whose it is and who has it, in one short line. How sure that is comes further down the page. */
 function Summary({ whose }: { whose: Answer }) {
-  const { ownership, person, personByHand, use, computers, maybeSetUpAgain } = whose;
-  const who = <PersonLink name={person} />;
+  const { ownership, person, personFullName, personByHand, use, computers, maybeSetUpAgain } = whose;
+  const who = <PersonLink name={person} fullName={personFullName} />;
   const several = `${computers} computers use`;
-  if (person && ownership === "personal") return <>Personal, {who}'s.</>;
+  if (person && ownership === "personal") return personFullName ? <>Personal, {who}.</> : <>Personal, {who}'s.</>;
   let rest: ReactNode = "";
   if (person) rest = personByHand ? <>{who} has it</> : <>mainly used by {who}</>;
   else if (use === "adapter") rest = maybeSetUpAgain ? `set up again, or an adapter that ${several}` : `an adapter that ${several}`;
@@ -162,7 +162,8 @@ const byDays = ({ person, personByHand, use, days }: Answer): boolean => person 
 
 /** On how many days somebody signed in, or why nobody is named. */
 function HowSure({ whose }: { whose: Answer }): ReactNode {
-  const { person, personByHand, use, personDays, days, maybeSetUpAgain } = whose;
+  const { person: account, personFullName, personByHand, use, personDays, days, maybeSetUpAgain } = whose;
+  const person = personFullName || account;
   if (person && personByHand) return null;
   if (use === "adapter") {
     return maybeSetUpAgain
@@ -222,11 +223,11 @@ const by = ({ by, at }: ByHand) => (
 /** A computer's account without its domain and the dollar sign, as people know it. */
 const short = (account: string) => <Untrusted text={account.replace(/^.*[\\/]/, "").replace(/\$$/, "")} />;
 
-function Account({ entry: { account, last, days }, leftOut, main = false }: { entry: SignIn; leftOut: string[]; main?: boolean }) {
+function Account({ entry: { account, fullName, last, days }, leftOut, main = false }: { entry: SignIn; leftOut: string[]; main?: boolean }) {
   const today = last.toDateString() === new Date().toDateString();
   return (
     <>
-      <PersonLink name={account} />, <Ago date={last} words={today ? "today" : dayWords(last)} />
+      <PersonLink name={account} fullName={fullName} />, <Ago date={last} words={today ? "today" : dayWords(last)} />
       <span className="quiet">, {main && "and "}on {days} of the last 90 days</span>
       {leftOut.includes(account) && <span className="quiet">. That account is left out.</span>}
     </>
@@ -262,7 +263,7 @@ function Say({ now, close, save }: { now: Answer; close(): void; save(said: { ow
         <input id={id} className="input" name="person" defaultValue={person} list={`${id}-people`} maxLength={200} autoComplete="off" onChange={(event) => setTyped(event.target.value)} aria-describedby={`${id}-hint`} />
         <datalist id={`${id}-people`}>
           {people.map((one) => (
-            <option key={one} value={one} label={visible(one)} />
+            <option key={one.name} value={one.name} label={visible(one.fullName ? `${one.fullName} (${one.name})` : one.name)} />
           ))}
         </datalist>
         <small id={`${id}-hint`}>Empty leaves it to the sign-ins.</small>

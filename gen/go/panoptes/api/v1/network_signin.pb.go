@@ -677,10 +677,12 @@ func (x *ListDeviceSignInsResponse) GetGap() *SignInGap {
 type NetworkSignIn struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// person, computer, hint or uncertain. A hint is only a refused, unverified host name.
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Account       string                 `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
-	Last          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last,proto3" json:"last,omitempty"`
-	Days          int32                  `protobuf:"varint,4,opt,name=days,proto3" json:"days,omitempty"`
+	Kind    string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Account string                 `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
+	Last    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last,proto3" json:"last,omitempty"`
+	Days    int32                  `protobuf:"varint,4,opt,name=days,proto3" json:"days,omitempty"`
+	// A person's full name in the directory that computers are read from. Empty if nobody knows it.
+	FullName      string `protobuf:"bytes,5,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -741,6 +743,13 @@ func (x *NetworkSignIn) GetDays() int32 {
 		return x.Days
 	}
 	return 0
+}
+
+func (x *NetworkSignIn) GetFullName() string {
+	if x != nil {
+		return x.FullName
+	}
+	return ""
 }
 
 type ListRefusalsRequest struct {
@@ -958,6 +967,8 @@ type Refusal struct {
 	First   *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=first,proto3" json:"first,omitempty"`
 	Last    *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=last,proto3" json:"last,omitempty"`
 	Times   uint64                 `protobuf:"varint,18,opt,name=times,proto3" json:"times,omitempty"`
+	// The person's full name in the directory that computers are read from. Empty if nobody knows it.
+	FullName string `protobuf:"bytes,19,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
 	// What the sign-in server calls the policy that it went by last. Empty if none fits, or if it didn't say.
 	Policy        string `protobuf:"bytes,20,opt,name=policy,proto3" json:"policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1120,6 +1131,13 @@ func (x *Refusal) GetTimes() uint64 {
 	return 0
 }
 
+func (x *Refusal) GetFullName() string {
+	if x != nil {
+		return x.FullName
+	}
+	return ""
+}
+
 func (x *Refusal) GetPolicy() string {
 	if x != nil {
 		return x.Policy
@@ -1172,12 +1190,13 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\x19ListDeviceSignInsResponse\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.panoptes.api.v1.NetworkSignInR\aentries\x12'\n" +
 	"\x0freports_missing\x18\x02 \x01(\bR\x0ereportsMissing\x12,\n" +
-	"\x03gap\x18\x03 \x01(\v2\x1a.panoptes.api.v1.SignInGapR\x03gap\"\x81\x01\n" +
+	"\x03gap\x18\x03 \x01(\v2\x1a.panoptes.api.v1.SignInGapR\x03gap\"\x9e\x01\n" +
 	"\rNetworkSignIn\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\aaccount\x18\x02 \x01(\tR\aaccount\x12.\n" +
 	"\x04last\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12\x12\n" +
-	"\x04days\x18\x04 \x01(\x05R\x04days\"\xf8\x01\n" +
+	"\x04days\x18\x04 \x01(\x05R\x04days\x12\x1b\n" +
+	"\tfull_name\x18\x05 \x01(\tR\bfullName\"\xf8\x01\n" +
 	"\x13ListRefusalsRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x1d\n" +
@@ -1193,7 +1212,7 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\brefusals\x18\x01 \x03(\v2\x18.panoptes.api.v1.RefusalR\brefusals\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\x12!\n" +
-	"\fonly_counted\x18\x03 \x01(\x04R\vonlyCounted\"\x8a\x04\n" +
+	"\fonly_counted\x18\x03 \x01(\x04R\vonlyCounted\"\xa7\x04\n" +
 	"\aRefusal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
@@ -1215,7 +1234,8 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\bnas_port\x18\x0f \x01(\x04R\anasPort\x120\n" +
 	"\x05first\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\x05first\x12.\n" +
 	"\x04last\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12\x14\n" +
-	"\x05times\x18\x12 \x01(\x04R\x05times\x12\x16\n" +
+	"\x05times\x18\x12 \x01(\x04R\x05times\x12\x1b\n" +
+	"\tfull_name\x18\x13 \x01(\tR\bfullName\x12\x16\n" +
 	"\x06policy\x18\x14 \x01(\tR\x06policy2\x98\x05\n" +
 	"\x14NetworkSignInService\x12m\n" +
 	"\x12CreateSignInServer\x12*.panoptes.api.v1.CreateSignInServerRequest\x1a+.panoptes.api.v1.CreateSignInServerResponse\x12m\n" +

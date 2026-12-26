@@ -54,7 +54,10 @@ export function useQueryEditor({ query, hint, label, onSubmit, classes }: Option
   const valuesOf = useEffectEvent(async (filter: string, typed: string) => {
     try {
       // There can be thousands of them, and some have no device.
-      if (filter === "person") return await queries.fetchQuery(peopleQuery(whose, typed));
+      if (filter === "person") {
+        const people = await queries.fetchQuery(peopleQuery(whose, typed));
+        return people.map(({ name, fullName }) => (fullName && !name.toLowerCase().includes(typed.toLowerCase()) ? fullName : name));
+      }
       const { facets } = await queries.fetchQuery(countQuery(api, { query: "", facets: [{ filter, size: 100 }] }));
       return facets[0]?.buckets.map((b) => b.value) ?? [];
     } catch {

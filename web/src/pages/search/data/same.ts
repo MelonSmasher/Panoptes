@@ -83,6 +83,8 @@ export interface Decision {
   ips: string[];
   /** Nothing newer is in the way. */
   canUndo: boolean;
+  /** Nobody has decided it: Panoptes found it out. */
+  itself?: boolean;
 }
 
 export interface Decisions {

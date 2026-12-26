@@ -59,14 +59,14 @@ func TestDevicesInAPlan(t *testing.T) {
 	t.Parallel()
 	router := infra("router", "192.0.2.1")
 	router.Port, router.Profile, router.CarefulNeighbors = 1161, enrollv1.SnmpProfile_SNMP_PROFILE_CISCO_IOS, enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY
-	router.PortHealth = true
+	router.PortHealth, router.KnownMaker = true, "Synology"
 	router.Vrfs = []*enrollv1.SnmpVrf{{Name: "guests", Context: "vrf-guests", Community: hush + " guests"}}
 	router.Schedules = []*enrollv1.Schedule{every(snmpFDB, 10*time.Minute), off(envelopev1.Method_METHOD_SNMP_CDP), {Method: snmpInterfaces}}
 	old := infra("old", "2001:db8::2")
 	old.Credentials = &enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_Community{Community: &enrollv1.SnmpCommunity{Community: hush}}}
 	old.CarefulNeighbors = enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_NEVER
 	elsewhere := infra("elsewhere", "198.51.100.7")
-	elsewhere.CarefulNeighbors = 9
+	elsewhere.CarefulNeighbors, elsewhere.KnownMaker = 9, "somebody whom only a newer eye knows"
 	elsewhere.AddressSpaceId = "dmz"
 
 	// Its credentials come later, and that's no problem.
@@ -130,6 +130,8 @@ func TestDevicesInAPlan(t *testing.T) {
 			t.Errorf("%s is asked for the neighbors that can harm it as %v, want %v", d.ID, d.Careful, want)
 		} else if d.PortHealth != (n == 0) {
 			t.Errorf("%s is asked how its ports are doing: %v", d.ID, d.PortHealth)
+		} else if (d.KnownMaker == "Synology") != (n == 0) || n > 0 && d.KnownMaker != "" {
+			t.Errorf("%s is known to be from %q", d.ID, d.KnownMaker)
 		}
 	}
 	if o := p.snmp.Devices[1]; o.Credentials.User != nil || !reflect.DeepEqual(o.Credentials.Community, snmp.NewSecret(hush)) {

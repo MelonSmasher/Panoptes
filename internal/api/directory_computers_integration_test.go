@@ -589,6 +589,24 @@ type pagedMockAD struct {
 	page2Once  sync.Once
 	binds      atomic.Int32
 	filterBase bool
+	// people are a full name and a department for the last number of a permanent ID, and asked of whom of them it was asked.
+	people map[uint32][2]string
+	asked  []uint32
+	// noPeople refuses to answer about them.
+	noPeople bool
+}
+
+// ridsIn returns the last numbers of the permanent IDs that a filter names.
+func ridsIn(filter *ber.Packet) (out []uint32) {
+	if filter.Tag == ldap.FilterEqualityMatch && len(filter.Children) == 2 && filter.Children[0].Data.String() == "objectSid" {
+		if raw := filter.Children[1].Data.Bytes(); len(raw) == 28 {
+			return []uint32{binary.LittleEndian.Uint32(raw[24:])}
+		}
+	}
+	for _, c := range filter.Children {
+		out = append(out, ridsIn(c)...)
+	}
+	return out
 }
 
 func startPagedMockAD(t *testing.T, password string, list []mockADComputer) *pagedMockAD {
@@ -743,8 +761,20 @@ func startPagedMockAD(t *testing.T, password string, list []mockADComputer) *pag
 						hold2 := m.holdPage2
 						drop2 := m.dropPage2
 						filterBase := m.filterBase
+						rids := ridsIn(op.Children[6])
+						m.asked = append(m.asked, rids...)
+						people, noPeople := maps.Clone(m.people), m.noPeople
 						m.mu.Unlock()
 						switch {
+						case len(rids) > 0 && noPeople:
+							out = []*ber.Packet{res(id, ldap.ApplicationSearchResultDone, ldap.LDAPResultBusy, nil)}
+						case len(rids) > 0:
+							for _, rid := range rids {
+								if p, ok := people[rid]; ok {
+									out = append(out, entry(id, fmt.Sprintf("CN=%d,OU=People,DC=example,DC=test", rid), map[string]string{"objectSid": makeSID(rid), "displayName": p[0], "department": p[1]}))
+								}
+							}
+							out = append(out, res(id, ldap.ApplicationSearchResultDone, 0, nil))
 						case base == "":
 							out = []*ber.Packet{
 								entry(id, "", map[string]string{"defaultNamingContext": "DC=example,DC=test"}),

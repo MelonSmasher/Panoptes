@@ -17,7 +17,9 @@ var (
 	// ErrProvisionalTarget means the device to keep is provisional. It has no MAC, so it
 	// wouldn't recognise the other one's evidence. Merge them the other way round.
 	ErrProvisionalTarget = errors.New("identity: can't merge into a provisional device")
-	ErrNotOwned          = errors.New("identity: the device doesn't own that MAC")
+	// ErrDecided means that a user has merged or split the device, so only a user can change that.
+	ErrDecided  = errors.New("identity: a user has decided what this device is")
+	ErrNotOwned = errors.New("identity: the device doesn't own that MAC")
 	// ErrOneAddress means that several addresses would make a device without a MAC. It has just one.
 	ErrOneAddress = errors.New("identity: only one address can be split off without a MAC")
 	ErrNotMerged  = errors.New("identity: the device hasn't been merged into another")
@@ -143,6 +145,79 @@ func (e *Engine) join(st *State, from, into DeviceID, polled bool, at time.Time)
 	}
 	r.merge(f, t)
 	r.joined = t.ID
+	r.collect()
+	return &r.out, nil
+}
+
+// Join makes a device a part of a polled one that it has turned out to be: one that was known by a MAC of the polled one's
+// hardware, or by nothing but an address where that answers. Nobody has said so, so nothing is marked as decided. Whoever
+// calls this has compared what the two say of themselves, and keeps a record as for Merge: a user can take it back with
+// Unmerge. That marks the MACs of what comes out. One without any can't be marked, so the caller has to remember it.
+func (e *Engine) Join(st *State, from, into DeviceID, at time.Time) (*Changes, error) {
+	if st.used {
+		return nil, errors.New("identity: state already used")
+	}
+	f, t := st.devices[from], st.devices[into]
+	switch {
+	case f == nil:
+		return nil, notLoaded("device", from)
+	case t == nil:
+		return nil, notLoaded("device", into)
+	case f == t:
+		return nil, ErrSameDevice
+	case f.Status == StatusMerged || t.Status == StatusMerged:
+		return nil, ErrMerged
+	case t.Kind != KindInfrastructure:
+		return nil, ErrNotInfrastructure
+	case f.Kind == KindInfrastructure:
+		return nil, ErrInfrastructure
+	case f.byHand():
+		return nil, ErrDecided
+	}
+	r := e.start(st, at)
+	r.merge(f, t)
+	r.joined = t.ID
+	r.collect()
+	return &r.out, nil
+}
+
+// Announce tells of a device that came quietly, because it was taken for something that people know. st comes from LoadDevices.
+func (e *Engine) Announce(st *State, id DeviceID, at AddrKey, now time.Time) (*Changes, error) {
+	if st.used {
+		return nil, errors.New("identity: state already used")
+	}
+	r := e.start(st, now)
+	d := st.devices[id]
+	switch {
+	case d == nil:
+		return nil, notLoaded("device", id)
+	case d.Status == StatusMerged:
+		return nil, ErrMerged
+	}
+	r.emit(Event{Type: EventNew, At: r.now, Space: at.Space, IP: at.IP}, d)
+	r.collect()
+	return &r.out, nil
+}
+
+// Leave takes an address from a polled device that has it without a MAC, because something else answers there now. Whoever that is becomes a
+// device of its own with its next answer. st comes from LoadDevices.
+func (e *Engine) Leave(st *State, id DeviceID, at AddrKey, now time.Time) (*Changes, error) {
+	if st.used {
+		return nil, errors.New("identity: state already used")
+	}
+	r := e.start(st, now)
+	d := st.devices[id]
+	switch {
+	case d == nil:
+		return nil, notLoaded("device", id)
+	case d.Kind != KindInfrastructure:
+		return nil, ErrNotInfrastructure
+	}
+	for _, b := range slices.Clone(st.holds[id]) {
+		if b.Open() && b.MAC.IsZero() && b.Addr == at {
+			r.close(b, r.now, CloseRetired)
+		}
+	}
 	r.collect()
 	return &r.out, nil
 }
@@ -431,7 +506,7 @@ func (e *Engine) parting(st *State, id DeviceID, off SplitOff, was *Past, twoPol
 	switch {
 	case len(off.MACs)+len(off.Addrs) == 0 && was == nil:
 		return nil, nil, ErrNotOwned
-	case left == 0 && !twoPolled:
+	case left == 0 && !twoPolled && (was == nil || d.Kind != KindInfrastructure): // what's polled is known by that, and may have had none before
 		return nil, nil, ErrLastMAC
 	case was == nil && len(off.MACs) > 0 && d.Kind != KindInfrastructure && !d.seenWithout(off):
 		return nil, nil, ErrNothingSeen

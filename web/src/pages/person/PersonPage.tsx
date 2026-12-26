@@ -32,7 +32,7 @@ export default function PersonPage() {
     refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 1 ? false : 60_000),
   });
   const person = data && { ...data.pages.at(-1)!, devices: data.pages.flatMap((page) => page.devices) };
-  useTitle(person?.name ?? (name || "Person"));
+  useTitle(person ? person.fullName || person.name : name || "Person");
   const nobody = !name || (error && ConnectError.from(error).code === Code.NotFound);
   return (
     <>
@@ -60,7 +60,7 @@ export default function PersonPage() {
 }
 
 /** asked is the name that led here. The account can have another one by now. */
-function Loaded({ person: { name, accountId, counts, decided, devices, total, totalOthers, last, othersHadIt }, asked, waits, onMore }: { person: Person; asked: string; waits: boolean; onMore: () => void }) {
+function Loaded({ person: { name, fullName, department, goneAt, accountId, counts, decided, devices, total, totalOthers, last, othersHadIt }, asked, waits, onMore }: { person: Person; asked: string; waits: boolean; onMore: () => void }) {
   const theirs = devices.filter((d) => d.theirs);
   const others = devices.filter((d) => !d.theirs);
   // A device can be somebody's by their account, or by their name if somebody typed that before they ever signed in.
@@ -75,7 +75,7 @@ function Loaded({ person: { name, accountId, counts, decided, devices, total, to
   return (
     <article className="somebody">
       <header className="device__head">
-        <Name name={name} />
+        <Name name={fullName || name} />
         {last ? (
           <p className="device__now">
             Last signed in <Ago date={last.last!} />
@@ -86,6 +86,17 @@ function Loaded({ person: { name, accountId, counts, decided, devices, total, to
           </p>
         ) : (
           <p className="device__now">{accountId ? "Hasn't signed in on any device that's still here" : <span className="quiet">Entered by hand, and no account</span>}</p>
+        )}
+        {(fullName || department || goneAt) && (
+          <p className="somebody__who">
+            {fullName && <Untrusted text={name} />}
+            {department && (
+              <Link to={searchPath(termFor("department", department))}>
+                <Untrusted text={department} />
+              </Link>
+            )}
+            {goneAt && <span className="quiet">Not in the directory any more</span>}
+          </p>
         )}
         {counts === false && (
           <p className="device__know">

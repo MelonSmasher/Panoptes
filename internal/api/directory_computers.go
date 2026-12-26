@@ -94,6 +94,8 @@ type computerSourceRow struct {
 	disabledCount   int
 	unknownCount    int
 	goneCount       int
+	// domainSID is the domain that its computers are in, and "" if that isn't known.
+	domainSID string
 }
 
 const computerSourceSelect = `
@@ -106,7 +108,7 @@ const computerSourceSelect = `
 		(SELECT count(*) FROM directory_computers c WHERE c.org_id = s.org_id AND c.source_id = s.source_id AND c.gone_at IS NULL AND NOT c.disabled),
 		(SELECT count(*) FROM directory_computers c WHERE c.org_id = s.org_id AND c.source_id = s.source_id AND c.gone_at IS NULL AND c.disabled),
 		(SELECT count(*) FROM directory_computers c WHERE c.org_id = s.org_id AND c.source_id = s.source_id AND c.gone_at IS NULL AND c.disabled IS NULL),
-		(SELECT count(*) FROM directory_computers c WHERE c.org_id = s.org_id AND c.source_id = s.source_id AND c.gone_at IS NOT NULL)
+		(SELECT count(*) FROM directory_computers c WHERE c.org_id = s.org_id AND c.source_id = s.source_id AND c.gone_at IS NOT NULL), s.domain_sid
 	FROM directory_computer_sources s
 	LEFT JOIN sign_on_providers p ON p.org_id = s.org_id AND p.provider_id = s.sign_in_id`
 
@@ -119,7 +121,7 @@ func scanComputerSource(row pgx.CollectableRow) (*computerSourceRow, error) {
 		&r.directoryRoot,
 		&r.lastRead, &r.lastComplete, &r.lastGood, &r.lastGoodCount, &r.readRequested, &r.readingSince, &r.nextRead, &r.failingSince, &r.lastError, &r.lastTruncated,
 		&r.dropHeldAt, &r.dropHeldCount, &r.dropHeldTotal, &r.dropHeldReads,
-		&r.enabledCount, &r.disabledCount, &r.unknownCount, &r.goneCount,
+		&r.enabledCount, &r.disabledCount, &r.unknownCount, &r.goneCount, &r.domainSID,
 	); err != nil {
 		return nil, err
 	}
@@ -1044,6 +1046,9 @@ type computerFetch struct {
 	errMsg         string
 	refused        bool
 	directoryRoot  string
+	// domain is the one that the computers are in, and people what the directory said about those whom Panoptes knows there.
+	domain string
+	people peopleAnswer
 }
 
 // watchDirectoryComputers polls enabled sources once a day and runs requested reads within a minute.
@@ -1069,7 +1074,10 @@ func (s *Server) checkDirectoryComputers(ctx context.Context) (err error) {
 			err = fmt.Errorf("a mistake in Panoptes: %T\n%s", p, debug.Stack())
 		}
 	}()
-	return db.Alone(ctx, s.pool, computerChecksLock, s.syncDueComputerSources)
+	return db.Alone(ctx, s.pool, computerChecksLock, func(ctx context.Context) error {
+		// Whose name was deleted loses it in the search first, however long the directories take.
+		return errors.Join(s.forgetPeople(ctx), s.indexChangedPeople(ctx), s.syncDueComputerSources(ctx), s.askForNewcomers(ctx))
+	})
 }
 
 func (s *Server) syncDueComputerSources(ctx context.Context) error {
@@ -1130,6 +1138,9 @@ func (s *Server) fetchComputerSource(ctx context.Context, r *computerSourceRow, 
 	}
 	out.truncated = read.Truncated
 	out.invalidSkipped = read.InvalidSkipped
+	if out.domain = directory.DomainOf(out.batch); out.domain != "" {
+		out.people = s.askForPeople(syncCtx, session, r, out.domain, false)
+	}
 	return out
 }
 
@@ -1173,7 +1184,10 @@ func (s *Server) syncComputerSource(ctx context.Context, r *computerSourceRow, o
 		}
 		return out, nil
 	}
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, s.storePeople(ctx, r, attempt, fetched.people)
 }
 
 // behind says whether what was read, EXCLUDED, is older than what's there, d. Then it's from a domain controller that lags, and its
@@ -1283,10 +1297,11 @@ func (s *Server) applyComputerSourceFetch(ctx context.Context, tx pgx.Tx, r *com
 		SET last_read_at = $3, last_good_at = $3, last_good_count = $4, last_complete_at = CASE WHEN $5 THEN $3 ELSE last_complete_at END,
 			read_requested_at = NULL, next_read_at = $6, directory_root = $7, base_changed = base_changed AND NOT $5,
 			failing_since = NULL, last_error = $8, last_truncated = $9,
-			drop_held_at = $10, drop_held_counted_at = $11, drop_held_reads = $12, drop_held_count = $13, drop_held_total = $14
+			drop_held_at = $10, drop_held_counted_at = $11, drop_held_reads = $12, drop_held_count = $13, drop_held_total = $14,
+			domain_sid = CASE WHEN $15 = '' THEN domain_sid ELSE $15 END, people_next_at = NULL
 		WHERE org_id = $1 AND source_id = $2`,
 		r.orgID, r.id, f.began, len(f.batch), complete, f.began.Add(computerSyncEvery), f.directoryRoot, note, f.truncated,
-		held.at, held.counted, held.reads, held.count, held.total)
+		held.at, held.counted, held.reads, held.count, held.total, f.domain)
 	return out, err
 }
 

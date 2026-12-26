@@ -106,6 +106,9 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
     case "person.id":
       return [sampleWhose(device.id).person ?? []].flat(); // the sample has no account's ID in its searches
     case "person":
+      return [sampleWhose(device.id).person ?? [], sampleWhose(device.id).personFullName ?? []].flat();
+    case "department":
+      return [sampleWhose(device.id).personDepartment ?? []].flat();
     case "ownership":
     case "use":
       return [sampleWhose(device.id)[filter.name] ?? []].flat();

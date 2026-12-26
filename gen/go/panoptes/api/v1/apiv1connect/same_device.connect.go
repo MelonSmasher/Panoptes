@@ -91,8 +91,9 @@ type SameDeviceServiceClient interface {
 	SplitDevice(context.Context, *connect.Request[v1.SplitDeviceRequest]) (*connect.Response[v1.SplitDeviceResponse], error)
 	// ListDecisions returns what people have decided about a device, the newest first.
 	ListDecisions(context.Context, *connect.Request[v1.ListDecisionsRequest]) (*connect.Response[v1.ListDecisionsResponse], error)
-	// UndoDecision takes one back. It's FAILED_PRECONDITION if there's a newer one about one of its devices:
-	// that has to be undone first.
+	// UndoDecision takes one back. It's FAILED_PRECONDITION if somebody has decided something newer about one of its devices:
+	// that has to be undone first. What Panoptes has found out itself since then isn't in the way. It's taken back as well, and comes
+	// again with the next reading if it's still so.
 	UndoDecision(context.Context, *connect.Request[v1.UndoDecisionRequest]) (*connect.Response[v1.UndoDecisionResponse], error)
 }
 
@@ -242,8 +243,9 @@ type SameDeviceServiceHandler interface {
 	SplitDevice(context.Context, *connect.Request[v1.SplitDeviceRequest]) (*connect.Response[v1.SplitDeviceResponse], error)
 	// ListDecisions returns what people have decided about a device, the newest first.
 	ListDecisions(context.Context, *connect.Request[v1.ListDecisionsRequest]) (*connect.Response[v1.ListDecisionsResponse], error)
-	// UndoDecision takes one back. It's FAILED_PRECONDITION if there's a newer one about one of its devices:
-	// that has to be undone first.
+	// UndoDecision takes one back. It's FAILED_PRECONDITION if somebody has decided something newer about one of its devices:
+	// that has to be undone first. What Panoptes has found out itself since then isn't in the way. It's taken back as well, and comes
+	// again with the next reading if it's still so.
 	UndoDecision(context.Context, *connect.Request[v1.UndoDecisionRequest]) (*connect.Response[v1.UndoDecisionResponse], error)
 }
 

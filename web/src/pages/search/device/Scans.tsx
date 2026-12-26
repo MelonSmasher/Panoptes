@@ -259,7 +259,7 @@ function WhyNot({ blocks: { whyNot, blocker, mayAllow }, admin }: { blocks: Bloc
     case "not_in_trial":
       return `${usual}scanning all of them is on trial with a few other devices.`;
     case "range_not_scanned":
-      return "Every TCP port can be scanned once each device in this range has had a usual scan, or in three days at the latest.";
+      return "Every TCP port can be scanned once each device in this range has had a usual scan, or within a day.";
     case "no_address":
       return "Not every TCP port can be scanned right now, because it has no address of its own.";
     default:

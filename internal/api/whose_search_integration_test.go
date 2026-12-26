@@ -38,6 +38,9 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 		f.device("acme", id, "active")
 		return searchable("acme", id, time.Hour, func(d *indexer.Device) {
 			d.Person, d.PersonID, d.Ownership, d.Use, d.Note = person, keys[person], ownership, use, "by the window"
+			if id == "laptop" { // a directory knows them
+				d.PersonName, d.PersonDepartment = "Samuel Leeward", "Library Services"
+			}
 			if id == "phone" {
 				d.SigninRefused, d.SigninReasons = noon.Add(-48*time.Hour), []string{"password expired", "wrong password"}
 			}
@@ -50,6 +53,8 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 		"use:shared,early": "room tablet", "-ownership:company": "booth phone printer tablet",
 		// The page of an account leads to its own devices, and not to those of whoever has a longer name.
 		"person.id:S-1-5-21-1-1-1-7": "phone", `person.id:S-1-5-21-1-1-1-8,"example\\SAM"`: "laptop", `person.id:"---"`: "booth", "all:sam": "", "sam": "",
+		"person:leeward": "laptop", `person:"samuel leeward"`: "laptop", "person:sam -person:samuel": "phone", "department:library": "laptop", `department:"Library Services"`: "laptop",
+		"person:library": "", "department:sam": "", "all:leeward": "", "leeward": "", "all:library": "",
 		"signin.refused:<7d": "phone", "signin.refused:<1d": "", `signin.reason:"password expired"`: "phone", `signin.reason:"account locked"`: "", "all:expired": "", "expired": "",
 	} {
 		_, ids := admin.find(&apiv1.SearchRequest{Query: text})
@@ -57,12 +62,21 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 			t.Errorf("%s finds %q, want %s", text, got, want)
 		}
 	}
+	if resp, _ := admin.find(&apiv1.SearchRequest{Query: "department:library"}); resp.GetHits()[0].GetPersonFullName() != "Samuel Leeward" || resp.GetHits()[0].GetPerson() != `EXAMPLE\sam.lee` {
+		t.Errorf("a hit with a full name: %v", resp.GetHits()[0])
+	}
+	// Whoever counts by person has everybody once.
+	for _, b := range call(t, admin.search().Count, &apiv1.CountRequest{Facets: []*apiv1.FacetRequest{{Filter: "person", Size: 9}}}).GetFacets()[0].GetBuckets() {
+		if strings.Contains(b.GetValue(), "Leeward") {
+			t.Errorf("by person, there's %s, too", b.GetValue())
+		}
+	}
 	resp, _ := admin.find(&apiv1.SearchRequest{Query: "ownership:personal"})
 	if h := resp.GetHits(); len(h) != 1 || h[0].GetPerson() != `EXAMPLE\sam` || h[0].GetOwnership() != "personal" || h[0].GetUse() != "main" {
 		t.Errorf("a hit: %v", h)
 	}
 
-	for _, text := range []string{"person:sam", "person.id:S-1-5-21-1-1-1-7", "ownership:company", "-use:shared", "signin.refused:<7d", `signin.reason:"password expired"`} {
+	for _, text := range []string{"person:sam", "person.id:S-1-5-21-1-1-1-7", "department:library", "ownership:company", "-use:shared", "signin.refused:<7d", `signin.reason:"password expired"`} {
 		resp, _ := member.find(&apiv1.SearchRequest{Query: text})
 		filter, _, _ := strings.Cut(strings.TrimPrefix(text, "-"), ":")
 		if e := resp.GetQuery().GetErrors(); len(e) != 1 || e[0].GetMessage() != "Only administrators can search for "+filter+":" || len(resp.GetHits()) != 0 {
@@ -86,7 +100,7 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 			t.Errorf("%q finds %d for a member", text, len(resp.GetHits()))
 		}
 		for _, h := range resp.GetHits() {
-			if h.GetPerson() != "" || h.GetOwnership() != "" || h.GetUse() != "" {
+			if h.GetPerson() != "" || h.GetPersonFullName() != "" || h.GetOwnership() != "" || h.GetUse() != "" {
 				t.Errorf("with %q, a member sees %v", text, h)
 			}
 		}
@@ -94,7 +108,7 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 	refused(t, "a facet", member.search().Count, &apiv1.CountRequest{Facets: []*apiv1.FacetRequest{{Filter: "person", Size: 5}}}, connect.CodeInvalidArgument, "")
 	refused(t, "a report", member.search().Report, &apiv1.ReportRequest{Filters: []string{"person"}}, connect.CodeInvalidArgument, "")
 	for _, one := range call(t, member.search().ListFilters, &apiv1.ListFiltersRequest{}).GetFilters() {
-		if slices.Contains(indexer.People, one.GetName()) || strings.HasPrefix(one.GetName(), "signin.") {
+		if slices.Contains(indexer.People, one.GetName()) || one.GetName() == "department" || strings.HasPrefix(one.GetName(), "signin.") {
 			t.Errorf("a member is offered %s:", one.GetName())
 		}
 	}
@@ -112,12 +126,15 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 	if doc := call(t, member.devices().GetDocument, &apiv1.GetDocumentRequest{DeviceId: "phone"}).GetJson(); strings.Contains(doc, "sam") || strings.Contains(doc, "S-1-5") || strings.Contains(doc, "personal") || strings.Contains(doc, "expired") || strings.Contains(doc, "signin") {
 		t.Errorf("the raw data has %s", doc)
 	}
+	if doc := call(t, member.devices().GetDocument, &apiv1.GetDocumentRequest{DeviceId: "laptop"}).GetJson(); strings.Contains(doc, "sam") || strings.Contains(doc, "Leeward") || strings.Contains(doc, "Library") {
+		t.Errorf("the raw data with a full name has %s", doc)
+	}
 	if doc := call(t, admin.devices().GetDocument, &apiv1.GetDocumentRequest{DeviceId: "phone"}).GetJson(); !strings.Contains(doc, `EXAMPLE\\sam`) {
 		t.Errorf("an administrator's has %s", doc)
 	}
 	for who, b := range map[string]*browser{"a member": member, "an administrator": admin} {
 		body := b.file("", "json", "device")
-		if strings.Contains(body, "sam") != (b == admin) || strings.Contains(body, "S-1-5") != (b == admin) {
+		if strings.Contains(body, "sam") != (b == admin) || strings.Contains(body, "S-1-5") != (b == admin) || strings.Contains(body, "Leeward") != (b == admin) || strings.Contains(body, "Library") != (b == admin) {
 			t.Errorf("the file for %s: %s", who, body)
 		}
 	}
@@ -245,7 +262,7 @@ func TestIntegrationTrackedThenAboutPeople(t *testing.T) {
 		return b.saved().UpdateSavedSearch(t.Context(), connect.NewRequest(&apiv1.UpdateSavedSearchRequest{SavedSearchId: id, Settings: &apiv1.SavedSearchSettings{Name: "Laptops", Query: text, Shared: shared}}))
 	}
 	id := admin.save("Laptops", "port:22", false)
-	for _, filter := range []string{"person", "person.id", "ownership", "use"} {
+	for _, filter := range []string{"person", "person.id", "department", "ownership", "use"} {
 		refused(t, "tracking by "+filter, admin.trends().TrackSearch, &apiv1.TrackSearchRequest{SavedSearchId: id, Filters: []string{filter}}, connect.CodeInvalidArgument, "only administrators")
 	}
 	call(t, admin.trends().TrackSearch, &apiv1.TrackSearchRequest{SavedSearchId: id, Filters: []string{"vendor"}})

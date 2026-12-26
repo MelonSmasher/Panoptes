@@ -352,6 +352,8 @@ message Hit {
   string person = 44;
   string ownership = 45;
   string use = 46;
+  // The person's full name in the directory that computers are read from. Empty if nobody knows it, and for everybody but administrators.
+  string person_full_name = 49;
   // It isn't the organization's, going by all that's known: see Device.not_ours.
   bool not_ours = 27;
   // The vulnerabilities that the query names with vuln:, as this device has them, in the query's order. The

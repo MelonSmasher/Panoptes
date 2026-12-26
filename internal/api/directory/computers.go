@@ -14,7 +14,7 @@ import (
 )
 
 // Reading computer entries from a directory, paged and bounded. Nothing is written there, and no
-// passwords, LAPS attributes, groups or people are ever requested. Active Directory is implemented
+// passwords, LAPS attributes, groups or people are ever requested with them. Active Directory is implemented
 // first behind ComputerReader; other directory kinds can join later.
 
 const (

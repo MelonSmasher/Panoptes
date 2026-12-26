@@ -57,6 +57,11 @@ const (
 	tagWordsPath = "tag_words"
 	notePath     = "note"
 
+	// personPath has the account of whoever has a device, and personNamePath their full name. The filter person: looks in both. They stay apart, or
+	// whoever counts devices by person would have everybody twice.
+	personPath     = "person"
+	personNamePath = "person_name"
+
 	// partPath is, below a hardware address, where parts of it are found.
 	partPath = "part"
 
@@ -211,6 +216,9 @@ func properties(reg *query.Registry, phase int) Object {
 		// What's copied to a field isn't copied on, so the ones from Panoptes don't get there.
 		root[tagPath].(Object)["copy_to"] = []string{allPath, tagWordsPath}
 		put(root, tagWordsPath, Object{"type": "text", "analyzer": "words", "norms": false})
+	}
+	if root[personPath] != nil {
+		put(root, personNamePath, Object{"type": "text", "analyzer": "words", "norms": false})
 	}
 	put(root, notePath, Object{"type": "text", "analyzer": "words", "norms": false})
 	return root

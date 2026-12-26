@@ -1,7 +1,8 @@
 # Whose a device is, and who mainly uses it
 
 Panoptes can tell the company's devices from personal ones, and say who has them. It goes by [who signs in to the network](network-signins.md), and only administrators
-see it.
+see it. Their full names and departments come from
+[Active Directory](operations.md#computers-from-active-directory), if it reads computers from there.
 
 ## What to set up
 

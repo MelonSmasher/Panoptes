@@ -274,6 +274,9 @@ func checkTarget(t *enrichv1.TargetResult) error {
 	})
 }
 
+// MinEngineID and MaxEngineID are the standard's limits for the ID of an SNMP engine (RFC 3411, section 5).
+const MinEngineID, MaxEngineID = 5, 32
+
 // CheckService makes sure that what a result says about one service is fit to be stored. A worker
 // checks each one before it sends a result, because one bad service spoils all of that.
 func CheckService(s *enrichv1.Service) error {
@@ -294,6 +297,14 @@ func CheckService(s *enrichv1.Service) error {
 		}
 		if len(c.GetSha1()) != 20 || len(c.GetSha256()) != 32 {
 			return malformed("the certificate has no fingerprints")
+		}
+	}
+	if e := s.GetSnmpEngine(); e != nil {
+		if n := len(e.GetId()); n < MinEngineID || n > MaxEngineID {
+			return malformed("an SNMP engine ID of %d bytes", n)
+		}
+		if at := e.GetStartedAt(); at != nil && at.CheckValid() != nil {
+			return malformed("the SNMP engine has started at a time that isn't one")
 		}
 	}
 	if p := s.GetScreenshot(); p != nil && (!natsauth.ValidID(p.GetUploadId()) || p.GetTakenAt().CheckValid() != nil) {

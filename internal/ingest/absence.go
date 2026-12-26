@@ -80,12 +80,12 @@ func noteProbes(ctx context.Context, tx pgx.Tx, r *run) error {
 
 // decideAbsence closes the bindings that are over and marks the devices that are gone, going
 // by runs that just finished, or without any, by what has been quiet for a while.
-func (i *Ingest) decideAbsence(ctx context.Context, tx *inventory.Tx, org string, now time.Time, runs []absence.Run) error {
+func (i *Ingest) decideAbsence(ctx context.Context, tx *inventory.Tx, loader absence.Loader, org string, now time.Time, runs []absence.Run) error {
 	var since, states *time.Time
 	if err := tx.QueryRow(ctx, `SELECT max(since) FILTER (WHERE rule = 'remembered'), max(since) FILTER (WHERE rule = 'reached') FROM rules_since`).Scan(&since, &states); err != nil {
 		return fmt.Errorf("ingest: reading since when a router's cache is no sign of a host: %w", err)
 	}
-	gone, err := i.rules.Decide(ctx, tx.Absence(now), absence.Batch{Org: identity.OrgID(org), Now: now, Runs: runs, RuleSince: timeOf(since), StatesSince: timeOf(states)})
+	gone, err := i.rules.Decide(ctx, loader, absence.Batch{Org: identity.OrgID(org), Now: now, Runs: runs, RuleSince: timeOf(since), StatesSince: timeOf(states)})
 	if err != nil || len(gone.Closed)+len(gone.Stale) == 0 {
 		return err
 	}

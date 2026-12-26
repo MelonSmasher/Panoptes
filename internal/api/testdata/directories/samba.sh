@@ -54,6 +54,10 @@ updates = [
         "operatingSystem": "Windows 10 Enterprise",
         "operatingSystemVersion": "10.0 (19045)",
     }),
+    ("CN=sam,OU=Staff,DC=example,DC=test", {
+        "displayName": "Sam Rivers",
+        "department": "Library",
+    }),
     ("CN=weird-pc,OU=Workstations,DC=example,DC=test", {
         "operatingSystem": "Windows 11 Enterprise " * 15,
     }),

@@ -19,6 +19,7 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/collect"
+	"github.com/melonsmasher/panoptes/internal/singlemib/makers"
 	"github.com/melonsmasher/panoptes/internal/snmp"
 	"github.com/melonsmasher/panoptes/internal/snmp/rules"
 )
@@ -113,6 +114,7 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 	}
 	out := snmp.Device{ID: id, Address: netip.AddrPortFrom(address, uint16(d.GetPort())), Intervals: map[envelopev1.Method]time.Duration{}} //nolint:gosec // checked above
 	out.EngineID, out.FirstLook, out.PortHealth = d.GetEngineId(), d.GetFirstLook(), d.GetPortHealth()
+	out.KnownMaker = makers.Known(d.GetKnownMaker()) // this eye may be older than the center
 	if out.FirstLook && len(out.EngineID) == 0 {
 		leave("the server wants a first look at a device without saying which SNMPv3 engine it is")
 		return

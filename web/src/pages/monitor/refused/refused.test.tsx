@@ -16,7 +16,7 @@ const all: Refusal[] = [
   one("3", { reason: "password expired", port: "", at: "", wifi: "", policy: "Staff on Wi-Fi" }),
   one("4", { reason: "account locked", port: "Ethernet", wifi: "", at: "sw-attic", portNumber: 12 }),
   one("5", { reason: "other", code: 23, account: evil, at: evil, wifi: evil, policy: evil }),
-  one("6", { reason: "other" }),
+  one("6", { reason: "other", fullName: "Sam Rivers" }),
 ];
 const computer = one("7", { kind: "computer", account: "PC-042", accountId: "", reason: "not allowed" });
 
@@ -51,6 +51,7 @@ test("says who was refused, why, on what and where", async () => {
   expect(list[4]).toContain("Another reason, number 23 on the sign-in server");
   expect(list[4]).not.toContain("\u202E");
   expect(list[5]).toContain("The sign-in server gave no reason");
+  expect(list[5]).toMatch(/^Sam Rivers \(EXAMPLE\\sam\)/);
   expect(screen.getAllByRole("link", { name: "EXAMPLE\\sam" })[0]!.getAttribute("href")).toBe("/person?name=EXAMPLE%5Csam");
   expect(screen.getByRole("link", { name: "phone-sam" }).getAttribute("href")).toBe("/device/dev_1");
   expect(document.querySelector(".log__urgent")).toBeNull();

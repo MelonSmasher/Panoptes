@@ -1275,8 +1275,11 @@ type Decision struct {
 	// The MAC addresses that it was about, and the addresses without one.
 	Macs []string `protobuf:"bytes,7,rep,name=macs,proto3" json:"macs,omitempty"`
 	Ips  []string `protobuf:"bytes,10,rep,name=ips,proto3" json:"ips,omitempty"`
-	// Nothing newer is in the way of undoing it.
-	CanUndo       bool `protobuf:"varint,8,opt,name=can_undo,json=canUndo,proto3" json:"can_undo,omitempty"`
+	// Nothing newer that somebody has decided is in the way of undoing it.
+	CanUndo bool `protobuf:"varint,8,opt,name=can_undo,json=canUndo,proto3" json:"can_undo,omitempty"`
+	// Nobody has decided it: Panoptes has found out by itself that this one was a part of gear that it reads. It can be
+	// undone like any other.
+	Itself        bool `protobuf:"varint,11,opt,name=itself,proto3" json:"itself,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1392,6 +1395,13 @@ func (x *Decision) GetIps() []string {
 func (x *Decision) GetCanUndo() bool {
 	if x != nil {
 		return x.CanUndo
+	}
+	return false
+}
+
+func (x *Decision) GetItself() bool {
+	if x != nil {
+		return x.Itself
 	}
 	return false
 }
@@ -1887,7 +1897,7 @@ const file_panoptes_api_v1_same_device_proto_rawDesc = "" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\x88\x01\n" +
 	"\x15ListDecisionsResponse\x127\n" +
 	"\tdecisions\x18\x01 \x03(\v2\x19.panoptes.api.v1.DecisionR\tdecisions\x126\n" +
-	"\x06device\x18\x02 \x01(\v2\x1e.panoptes.api.v1.DeviceOutlineR\x06device\"\xa9\x03\n" +
+	"\x06device\x18\x02 \x01(\v2\x1e.panoptes.api.v1.DeviceOutlineR\x06device\"\xc1\x03\n" +
 	"\bDecision\x12\x1f\n" +
 	"\vdecision_id\x18\x01 \x01(\tR\n" +
 	"decisionId\x129\n" +
@@ -1904,7 +1914,8 @@ const file_panoptes_api_v1_same_device_proto_rawDesc = "" +
 	"\x04macs\x18\a \x03(\tR\x04macs\x12\x10\n" +
 	"\x03ips\x18\n" +
 	" \x03(\tR\x03ips\x12\x19\n" +
-	"\bcan_undo\x18\b \x01(\bR\acanUndoB\x06\n" +
+	"\bcan_undo\x18\b \x01(\bR\acanUndo\x12\x16\n" +
+	"\x06itself\x18\v \x01(\bR\x06itselfB\x06\n" +
 	"\x04what\"6\n" +
 	"\x13UndoDecisionRequest\x12\x1f\n" +
 	"\vdecision_id\x18\x01 \x01(\tR\n" +

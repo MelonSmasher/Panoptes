@@ -499,7 +499,7 @@ var statuses = map[string]apiv1.Status{
 func hit(d indexer.Document, matches []hostindex.Match, marks *hostindex.Highlight, now time.Time) *apiv1.Hit {
 	h := &apiv1.Hit{
 		DeviceId: d.DeviceID, Status: statuses[d.Status], Site: named(d.Site), Vendors: d.Vendors, ProbableVendors: d.ProbableVendors,
-		Randomized: d.Randomized, HasVuln: d.HasVuln, Macs: d.MACs, Tags: d.Tags, RuleTags: d.RuleTags, IsNew: d.IsNew(now), Person: d.Person, Ownership: d.Ownership, Use: d.Use,
+		Randomized: d.Randomized, HasVuln: d.HasVuln, Macs: d.MACs, Tags: d.Tags, RuleTags: d.RuleTags, IsNew: d.IsNew(now), Person: d.Person, PersonFullName: d.PersonName, Ownership: d.Ownership, Use: d.Use,
 		FirstSeenAt: timestamp(&d.FirstSeen), LastSeenAt: timestamp(&d.LastSeen),
 		AddressCount: count(d.Bindings), ServiceCount: count(d.Services), LocationCount: count(d.Locations),
 	}

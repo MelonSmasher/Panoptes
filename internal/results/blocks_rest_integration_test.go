@@ -4,6 +4,7 @@ package results
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
+	"github.com/melonsmasher/panoptes/internal/identity"
 )
 
 // Somebody asks for every port of a device, and the one next to it hasn't been scanned yet. It could be a controller.
@@ -41,6 +43,45 @@ func TestIntegrationBlocksWaitForTheRange(t *testing.T) {
 	why(BlockWhyNone, "once is enough")
 	w.newcomer("far", "198.51.100.11")
 	why(BlockWhyNone, "one in another network")
+	w.newcomer("phone", "192.0.2.12")
+	why("range_not_scanned", "another one hasn't been scanned")
+	w.exec(`UPDATE devices SET randomized = true WHERE device_id = 'phone'`)
+	why(BlockWhyNone, "it makes up its MAC address")
+}
+
+// The center and an eye are in the same network as a computer, and nobody ever scans the two. The computer's second usual scan has its first part.
+func TestIntegrationBlocksPanoptesItselfHoldsNobodyUp(t *testing.T) {
+	t.Parallel()
+	w := blocksWorld(t, true)
+	hosts := map[string]string{"center": "192.0.2.20", "eye": "192.0.2.21"}
+	for id, ip := range hosts {
+		w.r.cfg.Never = append(w.r.cfg.Never, netip.PrefixFrom(netip.MustParseAddr(ip), 32))
+		w.newcomer(id, ip)
+		if err := pgx.BeginFunc(t.Context(), dbtest.AppOf(w.pool), func(tx pgx.Tx) error {
+			return Ask(t.Context(), tx, "acme", identity.DeviceID(id), "lan", identity.EnrichNewDevice)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.exec(`UPDATE enrichment_schedule SET due_at = $1, asked_at = $1`, w.now)
+	if jobs := w.issue(); len(jobs) > 0 {
+		t.Fatalf("%d jobs for Panoptes' own hosts", len(jobs))
+	}
+	w.newcomer("d1", home)
+	if j := w.looksAt("d1", usualTwo); j.GetBlock() != nil {
+		t.Error("the first scan has a part, and nobody knew yet what the device is")
+	}
+	if why := w.whyNot("d1"); why != BlockWhyNone {
+		t.Errorf("after its first scan, it's %q", why)
+	}
+	if err := w.pool.QueryRow(t.Context(), `SELECT due_at FROM enrichment_schedule WHERE device_id = 'd1'`).Scan(&w.now); err != nil {
+		t.Fatal(err)
+	}
+	jobs := w.issue()
+	if len(jobs) != 1 || jobs[0].GetDeviceId() != "d1" || jobs[0].GetBlock() == nil {
+		t.Fatalf("the second usual scan comes to %v, want one for d1 with a part", jobs)
+	}
+	w.want("who's never due", `SELECT string_agg(device_id, ' ' ORDER BY device_id) FROM enrichment_schedule WHERE due_at = 'infinity'`, "center eye")
 }
 
 // A usual scan has been waiting for more than an hour. Then there are no blocks, by hand or daily.

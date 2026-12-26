@@ -261,6 +261,9 @@ message InfrastructureDevice {
   SnmpLoginChange login_change = 20;
   // The eye asks once an hour how many frames went wrong on each port, and how much power each gives.
   bool port_health = 21;
+  // Who made it, as people call that company, if something else has shown it and its devices say their version in a place of their own.
+  // The eye asks there once a day, together with what the device is made of. Empty: it doesn't ask anywhere like that.
+  string known_maker = 22;
 }
 
 // SnmpLoginChange is a new login that takes the place of a device's credentials as soon as it has worked once.
@@ -368,4 +371,6 @@ message SingleDevice {
   bytes engine_id = 4;
   bytes only_mac = 5;
   uint32 interval_seconds = 6;
+  // As in InfrastructureDevice, for storage. The eye asks there once a day, and after the device has started anew.
+  string known_maker = 7;
 }

@@ -153,6 +153,10 @@ const (
 	beside // with a neighbor
 )
 
+// copied is how a test gets its copy of a template: file by file. By itself, Postgres writes all of it to its log, page by page, 21 MB each
+// time. With 24 tests side by side, a copy took 200 ms that way, and takes 26 ms like this, though each one makes a checkpoint.
+const copied = " STRATEGY FILE_COPY"
+
 func create(t testing.TB, from template) *DB {
 	t.Helper()
 	s, err := shared()
@@ -175,12 +179,12 @@ func create(t testing.TB, from template) *DB {
 	switch from {
 	case empty:
 	case migrated:
-		stmt += " TEMPLATE " + s.template
+		stmt += " TEMPLATE " + s.template + copied
 	case beside:
 		if err := s.makeBeside(); err != nil {
 			t.Fatalf("dbtest: %v", err)
 		}
-		stmt += " TEMPLATE " + s.withNeighbor()
+		stmt += " TEMPLATE " + s.withNeighbor() + copied
 	}
 	if _, err := s.admin.Exec(t.Context(), stmt); err != nil {
 		t.Fatalf("dbtest: creating a database: %v", err)

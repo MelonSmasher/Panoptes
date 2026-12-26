@@ -80,14 +80,37 @@ func TestIntegrationWhatADirectorySays(t *testing.T) {
 	w.exec(`DELETE FROM active_services WHERE port = 3389`)
 	again("and closed", "files.example.test", "10.0.14393", server, classify.ClueDirectory)
 
-	// Another computer at the same adapter, as at a dock.
+	// Another computer was at the same adapter, as at a dock, or this one had another name before. What it says now decides.
 	w.exec(`INSERT INTO directory_computers (org_id, source_id, object_id, dn, dns_host_name, cn, os, os_version, release, is_windows, disabled, first_read_at, last_read_at)
 		VALUES ('acme', 'ad', 'c2', 'CN=TWO,DC=example,DC=test', 'two.example.test', 'TWO', 'Windows 11 Pro', '10.0 (26100)', 'Windows 11 24H2', true, false, $1, $1)`, w.now)
 	place("c2", 1, w.now.Add(time.Minute))
-	is("two computers at one adapter", either, "port")
+	is("two computers at one adapter", server, classify.ClueDirectory)
+	again("the other one is there", "two.example.test", "10.0.26100", "11 24H2", classify.ClueDirectory)
+	again("and gone", "files.example.test", "10.0.14393", server, classify.ClueDirectory)
 	w.exec(`DELETE FROM directory_computer_places WHERE object_id = 'c2'`)
 	w.queued("files")
 	is("the other one is forgotten", server, classify.ClueDirectory)
+
+	// This computer is switched off, and another one has its adapter. DNS still leads here, and nobody has found the other one yet.
+	again("another one with the same build", "new.example.test", "10.0.14393", either, "port")
+	w.exec(`DELETE FROM active_services WHERE device_id = 'files'`)
+	w.exec(`INSERT INTO classify_queue (org_id, device_id, baseline) VALUES ('acme', 'files', true) ON CONFLICT DO NOTHING`)
+	w.now = w.now.Add(cooldown)
+	w.work()
+	if n := w.count(`SELECT count(*) FROM device_facts WHERE device_id = 'files' AND (clue = $1 OR version <> '')`, classify.ClueDirectory); n != 0 {
+		t.Errorf("another one that says nothing has %d facts of the one that's off", n)
+	}
+	again("the first one is on again", "files.example.test", "10.0.14393", server, classify.ClueDirectory)
+
+	// Somebody turns the directory off, and on again.
+	w.exec(`UPDATE directory_computer_sources SET enabled = false`)
+	w.queued("files")
+	is("turned off", either, "port")
+	w.exec(`UPDATE directory_computer_sources SET enabled = true`)
+	w.queued("files")
+	is("turned on", server, classify.ClueDirectory)
+	w.exec(`UPDATE directory_computer_sources SET last_good_at = now()`)
+	w.queued() // that it has been read is nothing new
 
 	// The computer moves on to another device. What it is there, that one has to say itself.
 	w.exec(`UPDATE directory_computer_places SET ended_at = $1 WHERE object_id = 'c1'`, w.now)
@@ -99,6 +122,18 @@ func TestIntegrationWhatADirectorySays(t *testing.T) {
 	w.exec(`DELETE FROM directory_computer_places WHERE mac = $1::text::macaddr`, macOf(2).String())
 	w.exec(`UPDATE directory_computer_places SET ended_at = NULL`)
 	is("back", server, classify.ClueDirectory)
+
+	// Two servers swap their names, as when one takes over from the other. Both are looked at in one go.
+	w.exec(`INSERT INTO directory_computer_places (org_id, object_id, mac, first_at, last_at) SELECT 'acme', 'c2', $1::text::macaddr, $2, $2`, macOf(2).String(), w.now)
+	w.work()
+	w.exec(`UPDATE directory_computer_places SET ended_at = $1`, w.now)
+	w.queued("files", "other")
+	w.exec(`INSERT INTO directory_computer_places (org_id, object_id, mac, first_at, last_at) VALUES ('acme', 'c1', $1::text::macaddr, $3, $3), ('acme', 'c2', $2::text::macaddr, $3, $3)
+		ON CONFLICT (org_id, object_id, mac) DO UPDATE SET last_at = EXCLUDED.last_at, ended_at = NULL`, macOf(2).String(), macOf(1).String(), w.now.Add(3*time.Hour))
+	again("the new name", "two.example.test", "10.0.26100", "11 24H2", classify.ClueDirectory)
+	w.exec(`DELETE FROM directory_computer_places WHERE object_id = 'c2' OR ended_at IS NOT NULL`)
+	w.exec(`UPDATE directory_computer_places SET mac = $1::text::macaddr`, macOf(1).String())
+	again("and back", "files.example.test", "10.0.14393", server, classify.ClueDirectory)
 
 	// Somebody deletes the directory from Panoptes.
 	w.exec(`DELETE FROM directory_computer_sources`)

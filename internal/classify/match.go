@@ -437,7 +437,9 @@ func (c *Condition) fits(m matcher, x *taken) (trail, bool) {
 	if d := c.SNMP; d != nil && len(d.Interface) > 0 && !one(&t, x, m.Interfaces, func(v string) []check { return []check{words("snmp.interface", d.Interface, v)} }) {
 		return nil, false
 	}
-	if d := c.SNMP; d != nil && len(d.Model) > 0 && !one(&t, x, m.Units, func(u Unit) []check { return []check{words("entity.model", d.Model, u.Model)} }) {
+	if d := c.SNMP; d != nil && len(d.Model)+len(d.Software) > 0 && !one(&t, x, m.Units, func(u Unit) []check {
+		return []check{words("entity.model", d.Model, u.Model), words("entity.software", d.Software, u.Software)}
+	}) {
 		return nil, false
 	}
 	for _, d := range c.Does {

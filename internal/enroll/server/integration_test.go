@@ -276,13 +276,13 @@ func TestIntegrationEnrollAgain(t *testing.T) {
 	}
 
 	// Re-enrollment replaces the key under a restricted search path.
-	// The old approval must disappear and its eye refresh must still run.
+	// The old approval must disappear and its eye refresh must still run, also if the device has said its version.
 	if _, err := i.DB.App.Exec(t.Context(), `INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
  VALUES('acme','meter',1,'mac','active',now(),false,now(),now(),now())`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.DB.App.Exec(t.Context(), `INSERT INTO single_approvals(org_id,device_id,generation,address_space_id,ip,port,eye_id,login_id,kind,v3)
- VALUES('acme','meter','gen','home','192.0.2.55',161,$1,'meter',2,true)`, eyeID); err != nil {
+	if _, err := i.DB.App.Exec(t.Context(), `INSERT INTO single_approvals(org_id,device_id,generation,address_space_id,ip,port,eye_id,login_id,kind,v3,said_version)
+ VALUES('acme','meter','gen','home','192.0.2.55',161,$1,'meter',3,true,'DSM 9.8-98765')`, eyeID); err != nil {
 		t.Fatal(err)
 	}
 	after := newKeys(t)

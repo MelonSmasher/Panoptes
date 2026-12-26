@@ -73,6 +73,9 @@ type Query struct {
 	QuietSince time.Time
 	// ListedSince is set for one if hosts can be over that a router still lists.
 	ListedSince time.Time
+	// Most is how many bindings are looked at because of ListedSince alone. If there are more, the loader takes them in turn, so that each
+	// one comes up again after as many rounds as it takes to go through all of them, whatever the rules say of the others.
+	Most int
 }
 
 // Selects reports whether a binding belongs in the result of Loader.Bindings: it's open and
@@ -80,7 +83,8 @@ type Query struct {
 // alive since a run that probed its address began. If it never has been, it takes an ARP sweep. For a timer's batch,
 // it's also an IPv6 one that nobody but a router has observed since QuietSince. That can be left out if the device still has
 // an IPv4 address in the same address space, because nothing comes of it then. And if ListedSince is set, it's an IPv4 one that
-// nobody but a router has observed since then. That can be left out if a router has reached the host since, or doesn't tell.
+// nobody but a router has observed since then. That can be left out if a router has reached the host since, or doesn't tell, and for now if
+// there are more than Most.
 func (q Query) Selects(b identity.Binding) bool {
 	if !b.Open() || b.Contested {
 		return false
@@ -104,7 +108,7 @@ func (q Query) Selects(b identity.Binding) bool {
 // must run in the transaction in which the decision is carried out, after the evidence that
 // came with the batch has been written.
 type Loader interface {
-	// Bindings returns every binding that q.Selects.
+	// Bindings returns every binding that q.Selects, apart from what can be left out.
 	Bindings(ctx context.Context, q Query) ([]identity.Binding, error)
 	// Devices returns the devices with one of the IDs, plus, if quietSince isn't zero, every
 	// active one that was last seen then or earlier and has no open binding.
@@ -145,7 +149,7 @@ func (r *Rules) Decide(ctx context.Context, l Loader, b Batch) (identity.Absence
 	if len(b.Runs) == 0 {
 		q.QuietSince = now.Add(-r.cfg.Freshness)
 		if !b.StatesSince.IsZero() && !b.StatesSince.After(now.Add(-StillThere)) {
-			q.ListedSince = now.Add(-StillThere)
+			q.ListedSince, q.Most = now.Add(-StillThere), atOnce
 		}
 	}
 	ended := map[identity.BindingID]ending{}

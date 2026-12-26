@@ -5,6 +5,7 @@ package directory
 import (
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -328,13 +329,37 @@ func computers(t *testing.T, base Settings, _ string) {
 		t.Errorf("the whole domain is %q, %v", root, err)
 	}
 	found := map[string]bool{}
+	var list []Computer
 	read, err := all.ReadComputers(ctx, ComputerOptions{PageSize: 2, Pause: -1}, func(c Computer) error {
+		list = append(list, c)
 		found[strings.ToLower(c.CN)] = true
 		return nil
 	})
 	// The four of the test, and the domain controller itself, which is in another place.
 	if err != nil || read.Count != 5 || read.InvalidSkipped != 0 || read.Truncated || !found["wkstn-01"] || !found["old-pc"] {
 		t.Errorf("the whole domain: %+v, %v, %v", read, found, err)
+	}
+	// People by their permanent IDs, among them Sam, whose department is known. The groups have such IDs, too, and aren't people.
+	var ids []string
+	for n := range 100 {
+		ids = append(ids, DomainOf(list)+"-"+strconv.Itoa(1100+n))
+	}
+	ids = append(ids, "S-1-5-21-1-2-3-1100") // another domain's
+	var asked int
+	sams := 0
+	if err := all.ReadPeople(ctx, ids, 0, func(some []string, people []KnownPerson) error {
+		asked += len(some)
+		for _, p := range people {
+			if p.FullName == "Inner" || p.FullName == "Outer" {
+				t.Errorf("a group is a person: %+v", p)
+			}
+			if p.FullName == "Sam Rivers" && p.Department == "Library" {
+				sams++
+			}
+		}
+		return nil
+	}); err != nil || asked != len(ids) || sams != 1 {
+		t.Errorf("asked about %d of %d, Sam was there %d times, %v", asked, len(ids), sams, err)
 	}
 	missing := open(func(s *Settings) { s.Base = "OU=Missing,DC=example,DC=test" }, secret)
 	if _, err := missing.ReadComputers(ctx, ComputerOptions{Pause: -1}, nil); WhyOf(err) != WrongBase {

@@ -27,15 +27,16 @@ export function People({ query, parsed }: { query: string; parsed: ParsedQuery }
   const found = useQueries({ queries: names.map((name) => ({ ...peopleQuery(api, name), enabled })) });
   // Each name that was asked for gets its turn before any of them has a second one.
   const lists = found.map(({ data = [] }) => data);
-  const all = [...new Set(Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat())];
+  const turns = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat();
+  const all = turns.filter((one, i) => turns.findIndex((o) => o.name === one.name) === i);
   if (all.length === 0) return null;
   return (
     <p className="results__people">
       {all.length === 1 ? "Person: " : "People: "}
       {all.slice(0, most).map((one, i) => (
-        <span key={one}>
+        <span key={one.name}>
           {i > 0 && ", "}
-          <PersonLink name={one} />
+          <PersonLink {...one} />
         </span>
       ))}
       {(all.length > most || asked.length > most) && ` and ${asked.length > most || lists.some((l) => l.length >= 20) ? "more" : `${all.length - most} more`}`}
@@ -50,9 +51,9 @@ export const knowsWhose = ({ person, ownership, use }: Pick<Hit, "person" | "own
   Boolean(person || (ownership && names[ownership]) || use === "shared" || use === "adapter");
 
 /** Whose a result is and who has it, as far as that's known. */
-export function WhoseIs({ hit: { person, ownership, use } }: { hit: Pick<Hit, "person" | "ownership" | "use"> }) {
+export function WhoseIs({ hit: { person, personFullName, ownership, use } }: { hit: Pick<Hit, "person" | "personFullName" | "ownership" | "use"> }) {
   const is = ownership ? names[ownership] : "";
-  const who = person ? <PersonLink name={person} /> : use === "shared" ? "shared" : use === "adapter" ? "an adapter that several computers use" : null;
+  const who = person ? <PersonLink name={person} fullName={personFullName} /> : use === "shared" ? "shared" : use === "adapter" ? "an adapter that several computers use" : null;
   if (!is && !who) return null;
   return (
     <>
@@ -64,4 +65,4 @@ export function WhoseIs({ hit: { person, ownership, use } }: { hit: Pick<Hit, "p
 }
 
 /** Whether a query asks for that, so that even one line has to say it. */
-export const asksWhose = (parsed: ParsedQuery): boolean => parsed.alternatives.some((way) => way.device.some((t) => ["person", "person.id", "ownership", "use"].includes(t.filter)));
+export const asksWhose = (parsed: ParsedQuery): boolean => parsed.alternatives.some((way) => way.device.some((t) => ["person", "person.id", "department", "ownership", "use"].includes(t.filter)));

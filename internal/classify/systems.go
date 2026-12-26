@@ -51,9 +51,11 @@ var systems = map[string]system{
 	"airos":         {"airOS", "linux"},
 	"dsm":           {"DSM", "linux"},
 	"qts":           {"QTS", "linux"},
+	"quts-hero":     {"QuTS hero", "linux"},
 	"eos":           {"Arista EOS", "linux"},
 	"dell-os10":     {"Dell OS10", "debian"},
 	"pan-os":        {"PAN-OS", "linux"},
+	"sfos":          {"Sophos Firewall OS", "linux"},
 	"dd-os":         {"DD OS", "linux"},
 	"purity-fa":     {"Purity//FA", "linux"},
 

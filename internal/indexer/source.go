@@ -112,6 +112,8 @@ type Device struct {
 	// that's read for somebody who may only see some address spaces has none.
 	// PersonID is the permanent ID of their account, or the name again if somebody has only typed that.
 	Person, PersonID, Ownership, Use string
+	// PersonName and PersonDepartment are what a directory says about them.
+	PersonName, PersonDepartment string
 	// SigninRefused is when somebody was last refused on it as they signed in to the network, and SigninReasons are all reasons, in the last 90
 	// days. It's for administrators only as well. That a computer introduces itself at its login screen and is refused is ordinary, and isn't here.
 	SigninRefused time.Time

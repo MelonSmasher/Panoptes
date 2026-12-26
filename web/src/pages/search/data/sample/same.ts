@@ -138,7 +138,7 @@ export function sampleSame(devices: SampleDevice[], byId: (id: string) => Sample
           const other = first ? two : one;
           return {
             id: decision, at, by, macs, ips, other: { id: other.id, name: other.name ?? "" }, what: kind === "merge" ? "merged" : kind === "apart" ? "kept_apart" : first ? "split_off" : "split_from",
-            canUndo: kind === "apart" || !list.slice(0, i).some((m) => m.kind !== "apart"),
+            canUndo: kind === "apart" || !list.slice(0, i).some((m) => m.kind !== "apart" && !m.itself),
           };
         }),
       });

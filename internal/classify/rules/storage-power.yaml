@@ -71,6 +71,38 @@
   no:
     - mdns: [{service: _http._tcp, name: files, txt: {vendor: Example, model: DS999+}}]
     - mdns: [{service: _device-info._tcp, name: files, txt: {vendor: Synology, model: DS999+}}]
+- id: dsm-by-snmp
+  strength: certain
+  # These three are before what the same devices announce, because they have the whole version, and the first one counts. None of them
+  # says who made it: they're only asked because that's known, and an old answer mustn't be the reason to go on asking.
+  why: Synology's storage says so, at a place that Synology has for that. The build is behind the release, and which update is installed isn't said.
+  if:
+    snmp: {software: ["DSM {firmware:*} {_:*}", "DSM {firmware:*}"]}
+  says: {firmware: $firmware, os: dsm}
+  yes:
+    - units: [{model: DS999+, software: DSM 9.8-98765}]
+  no:
+    - units: [{model: DS999+, software: 9.8-98765}]
+- id: qts-by-snmp
+  strength: certain
+  why: QNAP's two systems each have a place of their own for their version. This one is that of QTS.
+  if:
+    snmp: {software: ["QTS {firmware:*} {_:*}", "QTS {firmware:*}"]}
+  says: {firmware: $firmware, os: qts}
+  yes:
+    - units: [{model: TS-999A, software: QTS 9.8.7.6543}]
+  no:
+    - units: [{model: TS-999A, software: QuTS hero h9.8.7.6543}]
+- id: quts-hero-by-snmp
+  strength: certain
+  why: The other one is that of QuTS hero, which runs on the same models.
+  if:
+    snmp: {software: ["QuTS hero {firmware:*} {_:*}", "QuTS hero {firmware:*}"]}
+  says: {firmware: $firmware, os: quts-hero}
+  yes:
+    - units: [{model: TS-999A, software: QuTS hero h9.8.7.6543}]
+  no:
+    - units: [{model: TS-999A, software: QTS 9.8.7.6543}]
 - id: dsm-by-mdns
   strength: certain
   why: Synology's storage says its version there, in three fields. The build is behind it as Synology writes it, and which update is installed isn't said. Its routers count in another way in the same fields, so only the names of its storage are in here.

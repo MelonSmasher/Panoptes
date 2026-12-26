@@ -625,7 +625,9 @@ func (s *Server) split(ctx context.Context, tx *inventory.Tx, id string, off ide
 		return nil, err
 	case d != nil:
 		made, x.undid = d.Other, d
-		x.shared, err = s.unmerge(ctx, tx, id, d, prepare)
+		if _, err = s.takeAlong(ctx, tx, d); err == nil {
+			x.shared, err = s.unmerge(ctx, tx, id, d, prepare)
+		}
 	default:
 		if err = s.operate(ctx, tx, []string{id}, prepare, func(e *identity.Engine, st *identity.State) (*identity.Changes, error) {
 			n, ch, err := e.Split(st, identity.DeviceID(id), off, s.now())
@@ -908,11 +910,65 @@ func (s *Server) undone(ctx context.Context, tx pgx.Tx, id string, shared []shar
 	return nil
 }
 
-// newerSQL is an SQL condition: that there's a decision after d which is about one of its devices, and stands.
-// It has to be undone first. That two devices are two changes nothing about them, unless that has undone a merge: taking it
-// back merges them again, with all that they're a part of by then.
-const newerSQL = `((d.kind <> 'apart' OR d.instead IS NOT NULL) AND EXISTS (SELECT 1 FROM device_decisions n WHERE n.org_id = d.org_id AND n.undone_at IS NULL AND n.kind <> 'apart'
-	AND (n.decided_at, n.decision_id) > (d.decided_at, d.decision_id) AND (n.device_id IN (d.device_id, d.other_device_id) OR n.other_device_id IN (d.device_id, d.other_device_id))))`
+// sinceSQL is an SQL condition: that n is a decision after d which is about one of its devices, and stands. That two devices are two
+// changes nothing about them, unless that has undone a merge: taking it back merges them again, with all that they're a part of by then.
+const sinceSQL = `((d.kind <> 'apart' OR d.instead IS NOT NULL) AND n.org_id = d.org_id AND n.undone_at IS NULL AND n.kind <> 'apart'
+	AND (n.decided_at, n.decision_id) > (d.decided_at, d.decision_id) AND (n.device_id IN (d.device_id, d.other_device_id) OR n.other_device_id IN (d.device_id, d.other_device_id)))`
+
+// newerSQL is an SQL condition: that a person has made such a decision after d. It has to be undone first. What Panoptes has found out itself
+// since then isn't in the way: see takeAlong.
+const newerSQL = `EXISTS (SELECT 1 FROM device_decisions n WHERE n.decided_by IS NOT NULL AND ` + sinceSQL + `)`
+
+// takeAlong takes back what Panoptes has found out itself since a decision about its devices, the newest first, before that one is undone. Each
+// merge is undone by what was so before it, so they have to go in that order. Nobody has said that these are wrong, so it's only remembered for the
+// one that was meant: ingest makes the others again at the next reading, if they're still right. It returns how many there were.
+func (s *Server) takeAlong(ctx context.Context, tx *inventory.Tx, d *decision) (n int, err error) {
+	who := caller(ctx)
+	for ; ; n++ {
+		x := decision{Kind: "merge"}
+		err := tx.QueryRow(ctx, `SELECT n.decision_id, n.device_id, n.other_device_id, n.other_name, n.had, n.past, n.said, n.record, n.decided_at FROM device_decisions d JOIN device_decisions n ON `+sinceSQL+`
+			WHERE d.org_id = $1 AND d.decision_id = $2 AND n.decided_by IS NULL ORDER BY n.decided_at DESC, n.decision_id DESC LIMIT 1`, who.orgID, d.ID).
+			Scan(&x.ID, &x.Device, &x.Other, &x.OtherName, &x.Had, &x.Past, &x.Said, &x.Record, &x.At)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return n, nil
+		}
+		if err != nil {
+			return n, fmt.Errorf("looking for what was found out since a decision: %w", err)
+		}
+		from, err := resolve(ctx, tx, who.orgID, x.Device)
+		if err != nil {
+			return n, err
+		}
+		first := func() error {
+			var stands bool
+			if err := tx.QueryRow(ctx, `SELECT undone_at IS NULL FROM device_decisions WHERE org_id = $1 AND decision_id = $2`, who.orgID, x.ID).Scan(&stands); err != nil {
+				return fmt.Errorf("reading a decision: %w", err)
+			}
+			if !stands {
+				return inventory.ErrConflict
+			}
+			return nil
+		}
+		now, err := had(ctx, tx, who.orgID, from)
+		if err != nil {
+			return n, err
+		}
+		if len(x.Had.MACs) == 0 || len(x.Had.Left(now.MACs).MACs) > 0 { // otherwise, others have all that it was by now
+			if _, err := s.unmerge(ctx, tx, from, &x, first); err != nil {
+				return n, err
+			}
+		}
+		if err := s.undone(ctx, tx, x.ID, nil); err != nil {
+			return n, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE device_decisions SET because = because || jsonb_build_object('along', $3::text) WHERE org_id = $1 AND decision_id = $2`, who.orgID, x.ID, d.ID); err != nil {
+			return n, fmt.Errorf("noting why a decision was taken back: %w", err)
+		}
+		if err := undecide(ctx, tx, who.orgID, []string{x.Other}); err != nil {
+			return n, err
+		}
+	}
+}
 
 // concerns is an SQL condition: that the decision d is about the device $2 of the organization $1, or about
 // one that's a part of it now.
@@ -929,20 +985,23 @@ func (s sameDeviceService) ListDecisions(ctx context.Context, req *connect.Reque
 	}
 	rows, _ := s.pool.Query(ctx, itsParts+`
 		SELECT d.decision_id, CASE WHEN d.instead IS NOT NULL THEN 'split' ELSE d.kind END, d.other_name,
-			coalesce(d.had, (SELECT i.had FROM device_decisions i WHERE i.org_id = $1 AND i.decision_id = d.instead)), u.username, d.decided_at, NOT `+newerSQL+`,
-			d.device_id IN (SELECT id FROM ids), x.now, coalesce((SELECT `+calledNameOf("x.now")+`), '')
-		FROM device_decisions d JOIN users u ON u.org_id = d.org_id AND u.user_id = d.decided_by
+			coalesce(d.had, (SELECT i.had FROM device_decisions i WHERE i.org_id = $1 AND i.decision_id = d.instead)), coalesce(u.username, ''), d.decided_at, NOT `+newerSQL+`,
+			d.device_id IN (SELECT id FROM ids), x.now, coalesce((SELECT `+calledNameOf("x.now")+`), ''), d.decided_by IS NULL
+		FROM device_decisions d LEFT JOIN users u ON u.org_id = d.org_id AND u.user_id = d.decided_by
 		-- The one of the two that isn't this device, as it is now.
 		CROSS JOIN LATERAL (SELECT coalesce((SELECT a.new_device_id FROM device_aliases a WHERE a.org_id = $1 AND a.old_device_id = o.id), o.id) AS now
 			FROM (SELECT CASE WHEN d.kind = 'merge' OR d.device_id IN (SELECT id FROM ids) THEN d.other_device_id ELSE d.device_id END AS id) o) x
-		WHERE `+concerns+` ORDER BY d.decided_at DESC, d.decision_id DESC LIMIT $3`, orgID, id, maxDecisions)
+		WHERE `+concerns+`
+			-- An address that isn't the device's any more: there's nothing left to undo.
+			AND NOT (d.because IS NOT NULL AND NOT d.because ? 'mac' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(d.because -> 'at') a WHERE NOT a ? 'left'))
+		ORDER BY d.decided_at DESC, d.decision_id DESC LIMIT $3`, orgID, id, maxDecisions)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.Decision, error) {
 		var kind, name, now, called string
 		var off *identity.SplitOff
 		var at time.Time
 		var first bool
 		d := &apiv1.Decision{}
-		if err := row.Scan(&d.DecisionId, &kind, &name, &off, &d.DecidedBy, &at, &d.CanUndo, &first, &now, &called); err != nil {
+		if err := row.Scan(&d.DecisionId, &kind, &name, &off, &d.DecidedBy, &at, &d.CanUndo, &first, &now, &called, &d.Itself); err != nil {
 			return nil, err
 		}
 		d.DecidedAt = timestamp(&at)
@@ -1012,14 +1071,28 @@ func (s sameDeviceService) UndoDecision(ctx context.Context, req *connect.Reques
 		}
 		// Once the devices are locked, nobody can decide anything else about them.
 		first := func() error {
-			var newer bool
-			if err := tx.QueryRow(ctx, `SELECT `+newerSQL+` FROM device_decisions d WHERE d.org_id = $1 AND d.decision_id = $2`, who.orgID, d.ID).Scan(&newer); err != nil {
+			var newer, found bool
+			if err := tx.QueryRow(ctx, `SELECT `+newerSQL+`, EXISTS (SELECT 1 FROM device_decisions n WHERE n.decided_by IS NULL AND `+sinceSQL+`) FROM device_decisions d WHERE d.org_id = $1 AND d.decision_id = $2`,
+				who.orgID, d.ID).Scan(&newer, &found); err != nil {
 				return fmt.Errorf("looking for newer decisions: %w", err)
 			}
-			if newer {
+			switch {
+			case newer:
 				return refuse(connect.CodeFailedPrecondition, "somebody has merged or split one of these devices since; undo that first")
+			case found:
+				return inventory.ErrConflict // just now, so this starts over
 			}
 			return nil
+		}
+		if n, err := s.takeAlong(ctx, tx, &d); err != nil {
+			return err
+		} else if n > 0 { // the two can be parts of others now
+			if a, err = resolve(ctx, tx, who.orgID, d.Device); err != nil {
+				return err
+			}
+			if b, err = resolve(ctx, tx, who.orgID, d.Other); err != nil {
+				return err
+			}
 		}
 		var shared []sharedTime
 		switch {
@@ -1256,7 +1329,7 @@ func undecide(ctx context.Context, tx *inventory.Tx, orgID string, ids []string)
 		if err := tx.QueryRow(ctx, itsParts+`SELECT EXISTS (SELECT 1 FROM device_decisions d WHERE d.kind <> 'apart' AND `+concerns+`)
 			OR EXISTS (SELECT 1 FROM device_decisions d JOIN infrastructure_devices i ON i.org_id = $1
 					AND i.device_id = coalesce((SELECT a.new_device_id FROM device_aliases a WHERE a.org_id = $1 AND a.old_device_id = d.device_id), d.device_id)
-				WHERE d.org_id = $1 AND d.kind = 'merge' AND d.undone_at IS NOT NULL AND NOT coalesce(d.record ? 'Polled', false) AND d.other_device_id IN (SELECT id FROM ids) AND i.device_id <> $2)`, orgID, id).Scan(&decided); err != nil {
+				WHERE d.org_id = $1 AND d.kind = 'merge' AND d.undone_at IS NOT NULL AND NOT coalesce(d.record ? 'Polled', false) AND NOT coalesce(d.because ? 'along', false) AND d.other_device_id IN (SELECT id FROM ids) AND i.device_id <> $2)`, orgID, id).Scan(&decided); err != nil {
 			return fmt.Errorf("looking for other decisions: %w", err)
 		}
 		if decided {

@@ -212,9 +212,11 @@ type GetDeviceWhoseResponse struct {
 	// Set if it would be personal, but for sign-ins that the import didn't store, as for visitors or above a limit. This is when the last one was.
 	NotStored *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=not_stored,json=notStored,proto3" json:"not_stored,omitempty"`
 	// Set instead if it would be personal, but for a gap in a sign-in server's log. This is when the last one ended.
-	GapUntil      *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=gap_until,json=gapUntil,proto3" json:"gap_until,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	GapUntil *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=gap_until,json=gapUntil,proto3" json:"gap_until,omitempty"`
+	// The person's full name in the directory that computers are read from. Empty if nobody knows it.
+	PersonFullName string `protobuf:"bytes,20,opt,name=person_full_name,json=personFullName,proto3" json:"person_full_name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetDeviceWhoseResponse) Reset() {
@@ -378,6 +380,13 @@ func (x *GetDeviceWhoseResponse) GetGapUntil() *timestamppb.Timestamp {
 		return x.GapUntil
 	}
 	return nil
+}
+
+func (x *GetDeviceWhoseResponse) GetPersonFullName() string {
+	if x != nil {
+		return x.PersonFullName
+	}
+	return ""
 }
 
 type ByHand struct {
@@ -636,7 +645,12 @@ type GetPersonResponse struct {
 	// Where they signed in last of all, whichever page that's on. Unset if they have never signed in on any that's still here.
 	Last *GetPersonResponse_Has `protobuf:"bytes,8,opt,name=last,proto3" json:"last,omitempty"`
 	// Another account has had the name that was asked for as well. What's here is of whoever signed in with it last, and nothing of the others.
-	OthersHadIt   bool `protobuf:"varint,9,opt,name=others_had_it,json=othersHadIt,proto3" json:"others_had_it,omitempty"`
+	OthersHadIt bool `protobuf:"varint,9,opt,name=others_had_it,json=othersHadIt,proto3" json:"others_had_it,omitempty"`
+	// From the directory that computers are read from. Each is empty if nobody knows it.
+	FullName   string `protobuf:"bytes,10,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
+	Department string `protobuf:"bytes,11,opt,name=department,proto3" json:"department,omitempty"`
+	// Set if they aren't in the directory any more. Then it's what it said last.
+	GoneAt        *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=gone_at,json=goneAt,proto3" json:"gone_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -734,9 +748,30 @@ func (x *GetPersonResponse) GetOthersHadIt() bool {
 	return false
 }
 
+func (x *GetPersonResponse) GetFullName() string {
+	if x != nil {
+		return x.FullName
+	}
+	return ""
+}
+
+func (x *GetPersonResponse) GetDepartment() string {
+	if x != nil {
+		return x.Department
+	}
+	return ""
+}
+
+func (x *GetPersonResponse) GetGoneAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.GoneAt
+	}
+	return nil
+}
+
 type ListPeopleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// A part of the account.
+	// A part of the account or of the full name.
 	Search        string `protobuf:"bytes,1,opt,name=search,proto3" json:"search,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -782,7 +817,9 @@ func (x *ListPeopleRequest) GetSearch() string {
 type ListPeopleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// By name, 20 at most.
-	Accounts      []string `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
+	Accounts []string `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
+	// For each of these, the full name, or "" if nobody knows it.
+	FullNames     []string `protobuf:"bytes,2,rep,name=full_names,json=fullNames,proto3" json:"full_names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -820,6 +857,13 @@ func (*ListPeopleResponse) Descriptor() ([]byte, []int) {
 func (x *ListPeopleResponse) GetAccounts() []string {
 	if x != nil {
 		return x.Accounts
+	}
+	return nil
+}
+
+func (x *ListPeopleResponse) GetFullNames() []string {
+	if x != nil {
+		return x.FullNames
 	}
 	return nil
 }
@@ -1070,8 +1114,10 @@ type SignInAccount struct {
 	// A few of them.
 	Some []*Named `protobuf:"bytes,4,rep,name=some,proto3" json:"some,omitempty"`
 	// What somebody has decided. Unset: nobody has.
-	Person        *bool   `protobuf:"varint,5,opt,name=person,proto3,oneof" json:"person,omitempty"`
-	Decided       *ByHand `protobuf:"bytes,6,opt,name=decided,proto3" json:"decided,omitempty"`
+	Person  *bool   `protobuf:"varint,5,opt,name=person,proto3,oneof" json:"person,omitempty"`
+	Decided *ByHand `protobuf:"bytes,6,opt,name=decided,proto3" json:"decided,omitempty"`
+	// As in GetPersonResponse.
+	FullName      string `protobuf:"bytes,7,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1146,6 +1192,13 @@ func (x *SignInAccount) GetDecided() *ByHand {
 		return x.Decided
 	}
 	return nil
+}
+
+func (x *SignInAccount) GetFullName() string {
+	if x != nil {
+		return x.FullName
+	}
+	return ""
 }
 
 type Introduced struct {
@@ -1967,7 +2020,7 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\n" +
 	"\x1bpanoptes/api/v1/whose.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"4\n" +
 	"\x15GetDeviceWhoseRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xf1\a\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\x9b\b\n" +
 	"\x16GetDeviceWhoseResponse\x128\n" +
 	"\townership\x18\x01 \x01(\x0e2\x1a.panoptes.api.v1.OwnershipR\townership\x12C\n" +
 	"\x11ownership_by_hand\x18\x02 \x01(\v2\x17.panoptes.api.v1.ByHandR\x0fownershipByHand\x12\x16\n" +
@@ -1992,7 +2045,8 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"countsFrom\x129\n" +
 	"\n" +
 	"not_stored\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tnotStored\x127\n" +
-	"\tgap_until\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\bgapUntil\"\\\n" +
+	"\tgap_until\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\bgapUntil\x12(\n" +
+	"\x10person_full_name\x18\x14 \x01(\tR\x0epersonFullName\"\\\n" +
 	"\x03Use\x12\x13\n" +
 	"\x0fUSE_UNSPECIFIED\x10\x00\x12\f\n" +
 	"\bUSE_MAIN\x10\x01\x12\x0e\n" +
@@ -2019,7 +2073,7 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\bbatch_id\x18\x04 \x01(\tR\abatchId\":\n" +
 	"\x10GetPersonRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04page\x18\x02 \x01(\rR\x04page\"\xd3\x06\n" +
+	"\x04page\x18\x02 \x01(\rR\x04page\"\xc5\a\n" +
 	"\x11GetPersonResponse\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
@@ -2030,7 +2084,13 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\x05total\x18\x06 \x01(\rR\x05total\x12!\n" +
 	"\ftotal_others\x18\a \x01(\rR\vtotalOthers\x12:\n" +
 	"\x04last\x18\b \x01(\v2&.panoptes.api.v1.GetPersonResponse.HasR\x04last\x12\"\n" +
-	"\rothers_had_it\x18\t \x01(\bR\vothersHadIt\x1a\xd4\x03\n" +
+	"\rothers_had_it\x18\t \x01(\bR\vothersHadIt\x12\x1b\n" +
+	"\tfull_name\x18\n" +
+	" \x01(\tR\bfullName\x12\x1e\n" +
+	"\n" +
+	"department\x18\v \x01(\tR\n" +
+	"department\x123\n" +
+	"\agone_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x06goneAt\x1a\xd4\x03\n" +
 	"\x03Has\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12*\n" +
@@ -2047,9 +2107,11 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\x04days\x18\v \x01(\rR\x04daysB\t\n" +
 	"\a_counts\"+\n" +
 	"\x11ListPeopleRequest\x12\x16\n" +
-	"\x06search\x18\x01 \x01(\tR\x06search\"0\n" +
+	"\x06search\x18\x01 \x01(\tR\x06search\"O\n" +
 	"\x12ListPeopleResponse\x12\x1a\n" +
-	"\baccounts\x18\x01 \x03(\tR\baccounts\"\x19\n" +
+	"\baccounts\x18\x01 \x03(\tR\baccounts\x12\x1d\n" +
+	"\n" +
+	"full_names\x18\x02 \x03(\tR\tfullNames\"\x19\n" +
 	"\x17GetWhoseSettingsRequest\"\xb5\x03\n" +
 	"\x18GetWhoseSettingsResponse\x129\n" +
 	"\bpolicies\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInPolicyR\bpolicies\x129\n" +
@@ -2071,7 +2133,7 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\x06marked\x18\x05 \x01(\v2\x17.panoptes.api.v1.ByHandR\x06marked\x12\x18\n" +
 	"\adevices\x18\x06 \x01(\rR\adevices\x12\x16\n" +
 	"\x06people\x18\a \x01(\rR\x06people\x125\n" +
-	"\blast_day\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\alastDay\"\xe9\x01\n" +
+	"\blast_day\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\alastDay\"\x86\x02\n" +
 	"\rSignInAccount\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x18\n" +
@@ -2079,7 +2141,8 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\adevices\x18\x03 \x01(\rR\adevices\x12*\n" +
 	"\x04some\x18\x04 \x03(\v2\x16.panoptes.api.v1.NamedR\x04some\x12\x1b\n" +
 	"\x06person\x18\x05 \x01(\bH\x00R\x06person\x88\x01\x01\x121\n" +
-	"\adecided\x18\x06 \x01(\v2\x17.panoptes.api.v1.ByHandR\adecidedB\t\n" +
+	"\adecided\x18\x06 \x01(\v2\x17.panoptes.api.v1.ByHandR\adecided\x12\x1b\n" +
+	"\tfull_name\x18\a \x01(\tR\bfullNameB\t\n" +
 	"\a_person\"\x88\x01\n" +
 	"\n" +
 	"Introduced\x12.\n" +
@@ -2207,52 +2270,53 @@ var file_panoptes_api_v1_whose_proto_depIdxs = []int32{
 	4,  // 13: panoptes.api.v1.GetPersonResponse.decided:type_name -> panoptes.api.v1.ByHand
 	28, // 14: panoptes.api.v1.GetPersonResponse.devices:type_name -> panoptes.api.v1.GetPersonResponse.Has
 	28, // 15: panoptes.api.v1.GetPersonResponse.last:type_name -> panoptes.api.v1.GetPersonResponse.Has
-	13, // 16: panoptes.api.v1.GetWhoseSettingsResponse.policies:type_name -> panoptes.api.v1.SignInPolicy
-	4,  // 17: panoptes.api.v1.GetWhoseSettingsResponse.computers_answered:type_name -> panoptes.api.v1.ByHand
-	14, // 18: panoptes.api.v1.GetWhoseSettingsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
-	15, // 19: panoptes.api.v1.GetWhoseSettingsResponse.introduced:type_name -> panoptes.api.v1.Introduced
-	4,  // 20: panoptes.api.v1.SignInPolicy.marked:type_name -> panoptes.api.v1.ByHand
-	30, // 21: panoptes.api.v1.SignInPolicy.last_day:type_name -> google.protobuf.Timestamp
-	31, // 22: panoptes.api.v1.SignInAccount.some:type_name -> panoptes.api.v1.Named
-	4,  // 23: panoptes.api.v1.SignInAccount.decided:type_name -> panoptes.api.v1.ByHand
-	31, // 24: panoptes.api.v1.Introduced.device:type_name -> panoptes.api.v1.Named
-	30, // 25: panoptes.api.v1.Introduced.last:type_name -> google.protobuf.Timestamp
-	29, // 26: panoptes.api.v1.PreviewPolicyResponse.kinds:type_name -> panoptes.api.v1.PreviewPolicyResponse.Kind
-	14, // 27: panoptes.api.v1.FindAccountsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
-	31, // 28: panoptes.api.v1.GetPersonResponse.Has.device:type_name -> panoptes.api.v1.Named
-	31, // 29: panoptes.api.v1.GetPersonResponse.Has.site:type_name -> panoptes.api.v1.Named
-	0,  // 30: panoptes.api.v1.GetPersonResponse.Has.ownership:type_name -> panoptes.api.v1.Ownership
-	30, // 31: panoptes.api.v1.GetPersonResponse.Has.since:type_name -> google.protobuf.Timestamp
-	4,  // 32: panoptes.api.v1.GetPersonResponse.Has.by_hand:type_name -> panoptes.api.v1.ByHand
-	30, // 33: panoptes.api.v1.GetPersonResponse.Has.first:type_name -> google.protobuf.Timestamp
-	30, // 34: panoptes.api.v1.GetPersonResponse.Has.last:type_name -> google.protobuf.Timestamp
-	2,  // 35: panoptes.api.v1.WhoseService.GetDeviceWhose:input_type -> panoptes.api.v1.GetDeviceWhoseRequest
-	5,  // 36: panoptes.api.v1.WhoseService.SetWhose:input_type -> panoptes.api.v1.SetWhoseRequest
-	7,  // 37: panoptes.api.v1.WhoseService.GetPerson:input_type -> panoptes.api.v1.GetPersonRequest
-	9,  // 38: panoptes.api.v1.WhoseService.ListPeople:input_type -> panoptes.api.v1.ListPeopleRequest
-	11, // 39: panoptes.api.v1.WhoseService.GetWhoseSettings:input_type -> panoptes.api.v1.GetWhoseSettingsRequest
-	16, // 40: panoptes.api.v1.WhoseService.MarkPolicy:input_type -> panoptes.api.v1.MarkPolicyRequest
-	18, // 41: panoptes.api.v1.WhoseService.PreviewPolicy:input_type -> panoptes.api.v1.PreviewPolicyRequest
-	24, // 42: panoptes.api.v1.WhoseService.AnswerComputers:input_type -> panoptes.api.v1.AnswerComputersRequest
-	20, // 43: panoptes.api.v1.WhoseService.FindAccounts:input_type -> panoptes.api.v1.FindAccountsRequest
-	26, // 44: panoptes.api.v1.WhoseService.MarkAccount:input_type -> panoptes.api.v1.MarkAccountRequest
-	22, // 45: panoptes.api.v1.WhoseService.DismissNames:input_type -> panoptes.api.v1.DismissNamesRequest
-	3,  // 46: panoptes.api.v1.WhoseService.GetDeviceWhose:output_type -> panoptes.api.v1.GetDeviceWhoseResponse
-	6,  // 47: panoptes.api.v1.WhoseService.SetWhose:output_type -> panoptes.api.v1.SetWhoseResponse
-	8,  // 48: panoptes.api.v1.WhoseService.GetPerson:output_type -> panoptes.api.v1.GetPersonResponse
-	10, // 49: panoptes.api.v1.WhoseService.ListPeople:output_type -> panoptes.api.v1.ListPeopleResponse
-	12, // 50: panoptes.api.v1.WhoseService.GetWhoseSettings:output_type -> panoptes.api.v1.GetWhoseSettingsResponse
-	17, // 51: panoptes.api.v1.WhoseService.MarkPolicy:output_type -> panoptes.api.v1.MarkPolicyResponse
-	19, // 52: panoptes.api.v1.WhoseService.PreviewPolicy:output_type -> panoptes.api.v1.PreviewPolicyResponse
-	25, // 53: panoptes.api.v1.WhoseService.AnswerComputers:output_type -> panoptes.api.v1.AnswerComputersResponse
-	21, // 54: panoptes.api.v1.WhoseService.FindAccounts:output_type -> panoptes.api.v1.FindAccountsResponse
-	27, // 55: panoptes.api.v1.WhoseService.MarkAccount:output_type -> panoptes.api.v1.MarkAccountResponse
-	23, // 56: panoptes.api.v1.WhoseService.DismissNames:output_type -> panoptes.api.v1.DismissNamesResponse
-	46, // [46:57] is the sub-list for method output_type
-	35, // [35:46] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	30, // 16: panoptes.api.v1.GetPersonResponse.gone_at:type_name -> google.protobuf.Timestamp
+	13, // 17: panoptes.api.v1.GetWhoseSettingsResponse.policies:type_name -> panoptes.api.v1.SignInPolicy
+	4,  // 18: panoptes.api.v1.GetWhoseSettingsResponse.computers_answered:type_name -> panoptes.api.v1.ByHand
+	14, // 19: panoptes.api.v1.GetWhoseSettingsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
+	15, // 20: panoptes.api.v1.GetWhoseSettingsResponse.introduced:type_name -> panoptes.api.v1.Introduced
+	4,  // 21: panoptes.api.v1.SignInPolicy.marked:type_name -> panoptes.api.v1.ByHand
+	30, // 22: panoptes.api.v1.SignInPolicy.last_day:type_name -> google.protobuf.Timestamp
+	31, // 23: panoptes.api.v1.SignInAccount.some:type_name -> panoptes.api.v1.Named
+	4,  // 24: panoptes.api.v1.SignInAccount.decided:type_name -> panoptes.api.v1.ByHand
+	31, // 25: panoptes.api.v1.Introduced.device:type_name -> panoptes.api.v1.Named
+	30, // 26: panoptes.api.v1.Introduced.last:type_name -> google.protobuf.Timestamp
+	29, // 27: panoptes.api.v1.PreviewPolicyResponse.kinds:type_name -> panoptes.api.v1.PreviewPolicyResponse.Kind
+	14, // 28: panoptes.api.v1.FindAccountsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
+	31, // 29: panoptes.api.v1.GetPersonResponse.Has.device:type_name -> panoptes.api.v1.Named
+	31, // 30: panoptes.api.v1.GetPersonResponse.Has.site:type_name -> panoptes.api.v1.Named
+	0,  // 31: panoptes.api.v1.GetPersonResponse.Has.ownership:type_name -> panoptes.api.v1.Ownership
+	30, // 32: panoptes.api.v1.GetPersonResponse.Has.since:type_name -> google.protobuf.Timestamp
+	4,  // 33: panoptes.api.v1.GetPersonResponse.Has.by_hand:type_name -> panoptes.api.v1.ByHand
+	30, // 34: panoptes.api.v1.GetPersonResponse.Has.first:type_name -> google.protobuf.Timestamp
+	30, // 35: panoptes.api.v1.GetPersonResponse.Has.last:type_name -> google.protobuf.Timestamp
+	2,  // 36: panoptes.api.v1.WhoseService.GetDeviceWhose:input_type -> panoptes.api.v1.GetDeviceWhoseRequest
+	5,  // 37: panoptes.api.v1.WhoseService.SetWhose:input_type -> panoptes.api.v1.SetWhoseRequest
+	7,  // 38: panoptes.api.v1.WhoseService.GetPerson:input_type -> panoptes.api.v1.GetPersonRequest
+	9,  // 39: panoptes.api.v1.WhoseService.ListPeople:input_type -> panoptes.api.v1.ListPeopleRequest
+	11, // 40: panoptes.api.v1.WhoseService.GetWhoseSettings:input_type -> panoptes.api.v1.GetWhoseSettingsRequest
+	16, // 41: panoptes.api.v1.WhoseService.MarkPolicy:input_type -> panoptes.api.v1.MarkPolicyRequest
+	18, // 42: panoptes.api.v1.WhoseService.PreviewPolicy:input_type -> panoptes.api.v1.PreviewPolicyRequest
+	24, // 43: panoptes.api.v1.WhoseService.AnswerComputers:input_type -> panoptes.api.v1.AnswerComputersRequest
+	20, // 44: panoptes.api.v1.WhoseService.FindAccounts:input_type -> panoptes.api.v1.FindAccountsRequest
+	26, // 45: panoptes.api.v1.WhoseService.MarkAccount:input_type -> panoptes.api.v1.MarkAccountRequest
+	22, // 46: panoptes.api.v1.WhoseService.DismissNames:input_type -> panoptes.api.v1.DismissNamesRequest
+	3,  // 47: panoptes.api.v1.WhoseService.GetDeviceWhose:output_type -> panoptes.api.v1.GetDeviceWhoseResponse
+	6,  // 48: panoptes.api.v1.WhoseService.SetWhose:output_type -> panoptes.api.v1.SetWhoseResponse
+	8,  // 49: panoptes.api.v1.WhoseService.GetPerson:output_type -> panoptes.api.v1.GetPersonResponse
+	10, // 50: panoptes.api.v1.WhoseService.ListPeople:output_type -> panoptes.api.v1.ListPeopleResponse
+	12, // 51: panoptes.api.v1.WhoseService.GetWhoseSettings:output_type -> panoptes.api.v1.GetWhoseSettingsResponse
+	17, // 52: panoptes.api.v1.WhoseService.MarkPolicy:output_type -> panoptes.api.v1.MarkPolicyResponse
+	19, // 53: panoptes.api.v1.WhoseService.PreviewPolicy:output_type -> panoptes.api.v1.PreviewPolicyResponse
+	25, // 54: panoptes.api.v1.WhoseService.AnswerComputers:output_type -> panoptes.api.v1.AnswerComputersResponse
+	21, // 55: panoptes.api.v1.WhoseService.FindAccounts:output_type -> panoptes.api.v1.FindAccountsResponse
+	27, // 56: panoptes.api.v1.WhoseService.MarkAccount:output_type -> panoptes.api.v1.MarkAccountResponse
+	23, // 57: panoptes.api.v1.WhoseService.DismissNames:output_type -> panoptes.api.v1.DismissNamesResponse
+	47, // [47:58] is the sub-list for method output_type
+	36, // [36:47] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_whose_proto_init() }

@@ -37,6 +37,35 @@ func (w *world) unit(id string, n int, class, model, software string) {
 		ON CONFLICT (org_id, infrastructure_device_id, unit) DO UPDATE SET model = EXCLUDED.model, software_version = EXCLUDED.software_version`, id, n, class, model, software)
 }
 
+// A storage box that's read by itself has said what it is at a place of its maker's own.
+func TestIntegrationFactsOfAStorageBox(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("box", 10, "")
+	w.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'east', 'office', 'East', 'lan')`)
+	w.exec(`INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3) VALUES ('acme', 'box', 'g', 'lan', '192.0.2.10', 161, 'east', 'login', 3, true)`)
+	for _, step := range []struct {
+		what, sql string
+		want      []string
+	}{
+		{"nothing yet", `SELECT 1`, nil},
+		{"it has said it", `UPDATE single_approvals SET said_model = 'TS-999A', said_version = 'QuTS hero h9.8.7.6543'`, []string{"model TS-999A", "firmware h9.8.7.6543", "os quts-hero"}},
+		{"an update", `UPDATE single_approvals SET said_version = 'QuTS hero h9.8.8.6789'`, []string{"model TS-999A", "firmware h9.8.8.6789", "os quts-hero"}},
+		{"it isn't read any more", `DELETE FROM single_approvals`, nil},
+	} {
+		w.exec(step.sql)
+		got := w.facts("box")
+		if step.want == nil && got != "" {
+			t.Errorf("%s: %s", step.what, got)
+		}
+		for _, want := range step.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %s, want %s", step.what, got, want)
+			}
+		}
+	}
+}
+
 func TestIntegrationFacts(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

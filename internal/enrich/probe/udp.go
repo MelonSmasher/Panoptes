@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -23,6 +24,7 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 	"golang.org/x/crypto/cryptobyte/asn1"
 	"golang.org/x/net/html/charset"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
@@ -252,11 +254,17 @@ func askSNMP() question {
 		0x30, 0x12, 0x04, 0x00, 0x04, 0x00, 0xa0, 0x0c, 0x02, 0x02, 0x50, 0x4e, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00, 0x30, 0x00, // get nothing
 	}
 	return question{b, func(answer []byte) *enrichv1.Service {
-		engine, ok := snmpEngine(answer)
+		engine, boots, up, ok := snmpEngine(answer)
 		if !ok {
 			return nil
 		}
 		s := &enrichv1.Service{Protocol: "snmp", Data: "SNMPv3\nengine ID: " + hex.EncodeToString(engine)}
+		if n := len(engine); n >= contract.MinEngineID && n <= contract.MaxEngineID {
+			s.SnmpEngine = &enrichv1.SnmpEngine{Id: bytes.Clone(engine), Boots: boots}
+			if up > 0 { // some leave out both as long as nobody signs in
+				s.SnmpEngine.StartedAt = timestamppb.New(time.Now().Add(-up))
+			}
+		}
 		if len(engine) >= 5 && engine[0]&0x80 != 0 {
 			number := binary.BigEndian.Uint32(engine) &^ (1 << 31)
 			s.Data += fmt.Sprintf("\nenterprise: %d", number)
@@ -280,17 +288,22 @@ var enterprises = map[uint32]string{
 	25461: "Palo Alto Networks", 25506: "H3C", 30065: "Arista", 41112: "Ubiquiti",
 }
 
-// snmpEngine reads the engine's ID from a report.
-func snmpEngine(b []byte) ([]byte, bool) {
+// snmpEngine reads the engine's ID from a report, how often it has started, and for how long it has been running. Only the ID has to
+// be there.
+func snmpEngine(b []byte) (id []byte, boots uint32, up time.Duration, ok bool) {
 	in := cryptobyte.String(b)
 	var message, header, parameters, usm, engine cryptobyte.String
 	var version int
 	if !in.ReadASN1(&message, asn1.SEQUENCE) || !message.ReadASN1Integer(&version) || version != 3 ||
 		!message.ReadASN1(&header, asn1.SEQUENCE) || !message.ReadASN1(&parameters, asn1.OCTET_STRING) ||
 		!parameters.ReadASN1(&usm, asn1.SEQUENCE) || !usm.ReadASN1(&engine, asn1.OCTET_STRING) {
-		return nil, false
+		return nil, 0, 0, false
 	}
-	return engine, true
+	var starts, seconds int64
+	if !usm.ReadASN1Integer(&starts) || !usm.ReadASN1Integer(&seconds) || starts < 0 || starts > math.MaxInt32 || seconds < 0 || seconds > math.MaxInt32 {
+		return engine, 0, 0, true // RFC 3414 has no other numbers
+	}
+	return engine, uint32(starts), time.Duration(seconds) * time.Second, true
 }
 
 // ---------------------------------------------------------------- SSDP and UPnP

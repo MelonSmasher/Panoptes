@@ -551,7 +551,7 @@ func evidence(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.De
 	if e.Units, err = units(ctx, tx, org, id); err != nil {
 		return fail("what it's made of", err)
 	}
-	if e.Directory, err = inDirectory(ctx, tx, org, id, e.Services, now); err != nil {
+	if e.Directory, err = inDirectory(ctx, tx, org, id, e.Services); err != nil {
 		return e, false, err
 	}
 	return e, moved, nil

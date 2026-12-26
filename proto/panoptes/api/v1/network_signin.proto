@@ -75,6 +75,8 @@ message NetworkSignIn {
   string account = 2;
   google.protobuf.Timestamp last = 3;
   int32 days = 4;
+  // A person's full name in the directory that computers are read from. Empty if nobody knows it.
+  string full_name = 5;
 }
 message ListRefusalsRequest {
   // Whatever is set has to fit. One device:
@@ -138,6 +140,8 @@ message Refusal {
   google.protobuf.Timestamp first = 16;
   google.protobuf.Timestamp last = 17;
   uint64 times = 18;
+  // The person's full name in the directory that computers are read from. Empty if nobody knows it.
+  string full_name = 19;
   // What the sign-in server calls the policy that it went by last. Empty if none fits, or if it didn't say.
   string policy = 20;
 }

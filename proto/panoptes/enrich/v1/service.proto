@@ -37,6 +37,7 @@ message Service {
   Ssh ssh = 12;
   Upnp upnp = 13;
   Smb smb = 18;
+  SnmpEngine snmp_engine = 23;
 
   // What it tells of the things behind it, such as the application that its web page belongs to. That's apart from
   // product and version, which are about the server software, and it's no reason to take it for another service.
@@ -72,6 +73,17 @@ message Service {
   // It closed the connection right after the first message of TLS, without a word, and nothing else is known of it. That's how
   // some web servers answer whoever doesn't name a site. It's only said of ports 443 and 8443.
   bool hangs_up = 25;
+}
+
+// SnmpEngine is what an SNMP agent says about itself before anybody has signed in. Nobody signs that, so whoever has read it there can
+// say the same. A copied configuration or a cloned machine can have the same ID, but it hasn't started at the same moment.
+message SnmpEngine {
+  // 5 to 32 bytes.
+  bytes id = 1;
+  // How often it has started, and when it did the last time, by the worker's clock. started_at is unset if it doesn't say: some only
+  // tell those who sign in.
+  uint32 boots = 2;
+  google.protobuf.Timestamp started_at = 3;
 }
 
 // About is something that a rule read in an answer. The rules are data: internal/enrich/about/rules.yaml.

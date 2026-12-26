@@ -47,8 +47,9 @@ service SameDeviceService {
 
   // ListDecisions returns what people have decided about a device, the newest first.
   rpc ListDecisions(ListDecisionsRequest) returns (ListDecisionsResponse);
-  // UndoDecision takes one back. It's FAILED_PRECONDITION if there's a newer one about one of its devices:
-  // that has to be undone first.
+  // UndoDecision takes one back. It's FAILED_PRECONDITION if somebody has decided something newer about one of its devices:
+  // that has to be undone first. What Panoptes has found out itself since then isn't in the way. It's taken back as well, and comes
+  // again with the next reading if it's still so.
   rpc UndoDecision(UndoDecisionRequest) returns (UndoDecisionResponse);
 }
 
@@ -258,8 +259,11 @@ message Decision {
   // The MAC addresses that it was about, and the addresses without one.
   repeated string macs = 7;
   repeated string ips = 10;
-  // Nothing newer is in the way of undoing it.
+  // Nothing newer that somebody has decided is in the way of undoing it.
   bool can_undo = 8;
+  // Nobody has decided it: Panoptes has found out by itself that this one was a part of gear that it reads. It can be
+  // undone like any other.
+  bool itself = 11;
 }
 
 message UndoDecisionRequest {

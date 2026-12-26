@@ -209,6 +209,22 @@ func (s *switches) judged(ctx context.Context, p *polled, poll *identity.Poll) (
 		x.Elsewhere = true
 		poll.Seen[m] = x
 	}
+	joined, err := s.joinedMACs(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if len(joined) == 0 {
+		return listed, nil
+	}
+	looks, err := s.looks(ctx, p, p.Device)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range joined {
+		x := poll.Seen[m]
+		x.Joined, x.Apart = true, apart(looks, m)
+		poll.Seen[m] = x
+	}
 	return listed, nil
 }
 

@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 42
+const Version = 43
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -201,6 +201,7 @@ type onSNMP struct {
 	Description patterns `yaml:"description"`
 	Interface   patterns `yaml:"interface"` // what it calls one of its interfaces
 	Model       patterns `yaml:"model"`     // of what it's made of, by the ENTITY-MIB
+	Software    patterns `yaml:"software"`  // and what that runs
 }
 
 // names are those of all parts that the condition takes out.
@@ -245,7 +246,7 @@ func (c *Condition) names() (list []string) {
 		add(d.Maker, d.Model, d.Firmware)
 	}
 	if d := c.SNMP; d != nil {
-		add(d.Description, d.Interface, d.Model)
+		add(d.Description, d.Interface, d.Model, d.Software)
 	}
 	slices.Sort(list)
 	return slices.Compact(list)

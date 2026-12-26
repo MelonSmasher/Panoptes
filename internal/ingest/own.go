@@ -76,7 +76,7 @@ const anotherHas = `EXISTS (SELECT 1 FROM bindings b LEFT JOIN devices h USING (
 			AND NOT EXISTS (SELECT 1 FROM bindings n WHERE n.org_id = $1 AND n.address_space_id = b.address_space_id AND n.ip = b.ip AND n.opened_at > b.closed_at AND n.device_id = d.device_id)))`
 
 // claimAddresses makes the address records name the device that has the address itself. If two
-// say they have it, the first one keeps it. Where a device is polled, it has the address also if its
+// say they have it, the first one keeps it. An address where an eye has seen it, and that has turned out to be its own, is as good as one that it lists (see foundItsOwn). Where a device is polled, it has the address also if its
 // list can't be read, unless it's displaced (then something else is there) or found by a network
 // and its list of addresses has been read (then takeAddresses kept the address only if it's the
 // device's own, and left it out if a host may be forwarding SNMP to it). A virtual gateway's stays
@@ -87,11 +87,14 @@ func claimAddresses(ctx context.Context, tx pgx.Tx, org string, now time.Time) e
 		`UPDATE addresses a SET router_device_id = NULL WHERE org_id = $1 AND router_device_id IS NOT NULL AND $2::timestamptz IS NOT NULL AND $3::interval IS NOT NULL
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_addresses i JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
 				WHERE i.org_id = $1 AND i.address_space_id = a.address_space_id AND i.ip = a.ip AND d.device_id = a.router_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM (` + foundItsOwn + `) i JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+				WHERE i.address_space_id = a.address_space_id AND i.ip = a.ip AND d.device_id = a.router_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.address_space_id = a.address_space_id AND d.address = a.ip AND d.device_id = a.router_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL
 				AND (NOT d.by_network OR NOT EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.addresses_at IS NOT NULL)))`,
 		`INSERT INTO addresses AS a (org_id, address_space_id, ip, router_device_id)
 			SELECT DISTINCT ON (i.address_space_id COLLATE "C", i.ip) i.org_id, i.address_space_id, i.ip, d.device_id
 			FROM (SELECT org_id, infrastructure_device_id, address_space_id, ip FROM infrastructure_addresses WHERE org_id = $1
+				UNION ALL SELECT org_id, infrastructure_device_id, address_space_id, ip FROM (` + foundItsOwn + `) own
 				UNION ALL SELECT d.org_id, d.infrastructure_device_id, d.address_space_id, d.address FROM infrastructure_devices d WHERE d.org_id = $1
 					AND (NOT d.by_network OR NOT EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.addresses_at IS NOT NULL))) i
 			JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)

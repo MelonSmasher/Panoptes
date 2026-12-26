@@ -107,10 +107,17 @@ func units(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.Devic
 		SELECT u.model, u.software_version, u.description, coalesce(s.object_id, '') FROM infrastructure_units u JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
 		LEFT JOIN infrastructure_state s USING (org_id, infrastructure_device_id)
 		WHERE i.org_id = $1 AND i.device_id = $2 AND u.class = 'chassis' ORDER BY i.infrastructure_device_id, u.unit LIMIT 200`, org, id)
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (u classify.Unit, err error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (u classify.Unit, err error) {
 		var model, description, objectID string
 		err = row.Scan(&model, &u.Software, &description, &objectID)
 		u.Model, u.Part = classify.UnitModel(objectID, model, description)
 		return u, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	// A storage box that's read by itself has no units, but it can have said what it is at a place of its maker's own.
+	rows, _ = tx.Query(ctx, `SELECT said_model, said_version FROM single_approvals WHERE org_id = $1 AND device_id = $2 AND said_version <> ''`, org, id)
+	boxes, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (u classify.Unit, err error) { return u, row.Scan(&u.Model, &u.Software) })
+	return append(all, boxes...), err
 }

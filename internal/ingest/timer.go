@@ -155,6 +155,12 @@ func (i *Ingest) passTime(ctx context.Context, org string, now time.Time) error 
 // noticeQuiet closes the bindings that nobody has seen for too long, though their collectors
 // were listening, or because nobody is left to look, and marks the devices that are gone.
 func (i *Ingest) noticeQuiet(ctx context.Context, org string, now time.Time) error {
+	if i.turns == nil {
+		i.turns = map[string]*inventory.Turn{}
+	}
+	if i.turns[org] == nil {
+		i.turns[org] = inventory.NewTurn()
+	}
 	return i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
 		n, err := loadNetwork(ctx, tx, org)
 		if err != nil {
@@ -166,7 +172,7 @@ func (i *Ingest) noticeQuiet(ctx context.Context, org string, now time.Time) err
 		if err := tx.TellDisagreements(ctx, now); err != nil {
 			return err
 		}
-		return i.decideAbsence(ctx, tx, org, now, nil)
+		return i.decideAbsence(ctx, tx, tx.AbsenceInTurn(now, i.turns[org]), org, now, nil)
 	})
 }
 

@@ -821,6 +821,71 @@ func TestIntegrationSingleExpireWaitsForNobody(t *testing.T) {
 	w.want(t, "and later the other", left)
 }
 
+// What a storage box says at its maker's own place isn't a reading that people see. It goes to what the device is.
+func TestIntegrationSingleSaysWhatItIs(t *testing.T) {
+	w := newWorld(t)
+	i := w.ingest(t, Config{})
+	w.deliver(t, i, w.arp(w.at(2), macA, "192.0.2.19"))
+	device := w.query(t, "SELECT device_id FROM bindings WHERE ip='192.0.2.19'")[0]
+	target := w.approves(t, map[string]string{device: "192.0.2.19"})[device]
+	w.exec(t, "UPDATE single_approvals SET kind = 3, told_maker = 'Synology'")
+	text := func(s string) *pb.Cell { return &pb.Cell{Value: &pb.Cell_Text{Text: s}} }
+	seq := uint64(0)
+	reads := func(own map[string]*pb.Cell) *pb.Envelope {
+		seq++
+		at := time.Now().UTC()
+		return w.run("east", at, pb.Method_METHOD_SINGLE, &pb.Target{Target: &pb.Target_Single{Single: target}}, func(c *pb.SnapshotChunk) {
+			group := func(name string, cell *pb.Cell) *pb.Group {
+				cell.Column = name
+				return &pb.Group{MibObject: name, Complete: true, ObservedAt: timestamppb.New(at), Sequence: seq, Cells: []*pb.Cell{cell}}
+			}
+			r := &pb.SingleRows{Sequence: seq, Groups: []*pb.Group{group("hrSystemUptime", &pb.Cell{Value: &pb.Cell_Number{Number: 5000 + int64(seq)}})}} //nolint:gosec // small
+			for name, cell := range own {
+				r.Groups = append(r.Groups, group(name, cell))
+			}
+			c.Header.CompletedAt = timestamppb.New(at)
+			c.Rows = &pb.SnapshotChunk_Single{Single: r}
+		})
+	}
+	const said = "SELECT said_model || ' / ' || said_version FROM single_approvals"
+	for _, step := range []struct {
+		what string
+		own  map[string]*pb.Cell
+		want string
+		news string // whether it's looked at again
+	}{
+		{"nothing yet", nil, " / ", "0"},
+		{"a version", map[string]*pb.Cell{"ownModel": text("DS999+"), "ownVersion": text("DSM 9.8-98765")}, "DS999+ / DSM 9.8-98765", "1"},
+		{"it isn't asked each time", nil, "DS999+ / DSM 9.8-98765", "0"},
+		{"the same", map[string]*pb.Cell{"ownModel": text("DS999+"), "ownVersion": text("DSM 9.8-98765")}, "DS999+ / DSM 9.8-98765", "0"},
+		{"a newer one", map[string]*pb.Cell{"ownModel": text("DS999+"), "ownVersion": text("DSM 9.9-99123")}, "DS999+ / DSM 9.9-99123", "1"},
+	} {
+		w.exec(t, "DELETE FROM classify_queue")
+		w.deliver(t, i, reads(step.own))
+		w.want(t, step.what, said, step.want)
+		w.want(t, step.what+", for the rules", "SELECT count(*) FROM classify_queue WHERE device_id = '"+device+"'", step.news)
+	}
+	lines, err := single.Current(t.Context(), w.pool, "acme", device, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lines {
+		if strings.HasPrefix(l.Object, "own") || strings.Contains(l.Value, "DSM") {
+			t.Errorf("it's a reading: %+v", l)
+		}
+	}
+	for what, cell := range map[string]*pb.Cell{"a number": {Value: &pb.Cell_Number{Number: 9}}, "a long text": text(strings.Repeat("9", 201)), "a row of a table": {Index: []uint32{1}, Value: &pb.Cell_Text{Text: "DSM 9.8-98765"}}} {
+		if d := w.deliver(t, i, reads(map[string]*pb.Cell{"ownVersion": cell}))[0]; reasonOf(d.refused) != "single_cell" {
+			t.Errorf("%s is taken in: %v", what, d.refused)
+		}
+	}
+	w.exec(t, "UPDATE single_approvals SET kind = 2")
+	if d := w.deliver(t, i, reads(map[string]*pb.Cell{"ownVersion": text("DSM 9.8-98765")}))[0]; d.refused == nil {
+		t.Error("a battery backup says it, too")
+	}
+	w.want(t, "after all that", said, "DS999+ / DSM 9.9-99123")
+}
+
 // approves has an eye read some devices, by its config as well.
 func (w *world) approves(t *testing.T, addresses map[string]string) map[string]*pb.SingleTarget {
 	t.Helper()

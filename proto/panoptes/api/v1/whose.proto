@@ -94,6 +94,8 @@ message GetDeviceWhoseResponse {
   google.protobuf.Timestamp not_stored = 18;
   // Set instead if it would be personal, but for a gap in a sign-in server's log. This is when the last one ended.
   google.protobuf.Timestamp gap_until = 19;
+  // The person's full name in the directory that computers are read from. Empty if nobody knows it.
+  string person_full_name = 20;
 }
 
 message ByHand {
@@ -165,16 +167,23 @@ message GetPersonResponse {
   Has last = 8;
   // Another account has had the name that was asked for as well. What's here is of whoever signed in with it last, and nothing of the others.
   bool others_had_it = 9;
+  // From the directory that computers are read from. Each is empty if nobody knows it.
+  string full_name = 10;
+  string department = 11;
+  // Set if they aren't in the directory any more. Then it's what it said last.
+  google.protobuf.Timestamp gone_at = 12;
 }
 
 message ListPeopleRequest {
-  // A part of the account.
+  // A part of the account or of the full name.
   string search = 1;
 }
 
 message ListPeopleResponse {
   // By name, 20 at most.
   repeated string accounts = 1;
+  // For each of these, the full name, or "" if nobody knows it.
+  repeated string full_names = 2;
 }
 
 message GetWhoseSettingsRequest {}
@@ -219,6 +228,8 @@ message SignInAccount {
   // What somebody has decided. Unset: nobody has.
   optional bool person = 5;
   ByHand decided = 6;
+  // As in GetPersonResponse.
+  string full_name = 7;
 }
 
 message Introduced {

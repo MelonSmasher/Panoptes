@@ -9,7 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+	"github.com/melonsmasher/panoptes/internal/singlemib/makers"
 )
 
 // lookAgain writes a config for each eye that has a login which may not be used any more, or is for somebody else now, or
@@ -69,6 +71,32 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 			if err := f.syncHeld(ctx, org); err != nil {
 				problems = append(problems, err)
 			}
+		}
+	}
+	return errors.Join(problems...)
+}
+
+// makersAgain writes a config for each eye that reads a device of which it's only known now who made it, or that it's somebody else, if
+// the eye can ask that maker's devices for more. See package makers.
+func (f *Finisher) makersAgain(ctx context.Context) error {
+	if NewDeviceSecrets(f.Configs.Secrets).Usable() != nil {
+		return nil //nolint:nilerr // as in lookAgain
+	}
+	rows, _ := f.Pool.Query(ctx, `WITH told AS (
+			SELECT d.org_id, d.poller_eye_id AS eye_id, d.device_id, s.told_maker FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+			UNION ALL SELECT a.org_id, a.eye_id, a.device_id, a.told_maker FROM single_approvals a JOIN single_snmp_logins USING (org_id, login_id) WHERE a.kind = $2)
+		SELECT DISTINCT t.org_id, t.eye_id FROM told t LEFT JOIN device_facts_now f ON f.org_id = t.org_id AND f.device_id = t.device_id AND f.fact = 'maker'
+		WHERE t.told_maker <> CASE WHEN f.value = ANY ($1) THEN f.value ELSE '' END
+			AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = t.org_id AND k.eye_id = t.eye_id AND k.revoked_at IS NULL) ORDER BY 1, 2`,
+		makers.All(), int32(enrollv1.SingleDevice_KIND_STORAGE))
+	eyes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[changingEye])
+	if err != nil {
+		return fmt.Errorf("enroll: looking for devices whose maker is known now: %w", err)
+	}
+	var problems []error
+	for _, e := range eyes {
+		if err := f.giveOrTake(ctx, e.Org, e.ID, nil, nil); err != nil {
+			problems = append(problems, err) // the others can still have theirs
 		}
 	}
 	return errors.Join(problems...)

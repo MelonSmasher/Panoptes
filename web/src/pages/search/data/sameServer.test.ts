@@ -42,6 +42,7 @@ test("reads decisions, and leaves out what a newer server has decided", async ()
         { decisionId: "3", decidedAt: at, what: { case: "splitFrom", value: other } },
         { decisionId: "4", decidedAt: at, what: { case: "keptApart", value: other } },
         { decisionId: "5", decidedAt: at },
+        { decisionId: "6", decidedAt: at, itself: true, what: { case: "merged", value: other }, canUndo: true },
       ],
       device: {
         device: { id: "a", name: "den" }, status: Status.STALE, names: ["den"], tags: ["t"], macAddresses: [{ mac: "m", vendor: "V" }, { mac: "n", addressSpace: { id: "lab", name: "Lab" } }],
@@ -50,7 +51,8 @@ test("reads decisions, and leaves out what a newer server has decided", async ()
     }),
   });
   const { decisions, device } = await api.decisions("a");
-  expect(decisions.map((d) => [d.id, d.what, d.by, d.canUndo, d.at])).toEqual([["1", "merged", "sam", true, noon], ["2", "split_off", "", false, noon], ["3", "split_from", "", false, noon], ["4", "kept_apart", "", false, noon]]);
+  expect(decisions.map((d) => [d.id, d.what, d.by, d.canUndo, d.at])).toEqual([["1", "merged", "sam", true, noon], ["2", "split_off", "", false, noon], ["3", "split_from", "", false, noon], ["4", "kept_apart", "", false, noon], ["6", "merged", "", true, noon]]);
+  expect(decisions.map((d) => d.itself)).toEqual([undefined, undefined, undefined, undefined, true]);
   const lan = { id: "lan", name: "LAN" };
   expect(device).toEqual({
     id: "a", name: "den", status: "stale", names: ["den"], tags: ["t"], macs: [{ mac: "m", vendor: "V", space: undefined }, { mac: "n", vendor: undefined, space: { id: "lab", name: "Lab" } }],

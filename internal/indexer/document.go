@@ -24,7 +24,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 29
+const projection = 30
 
 // largest is as much as the index has room for in a number. With more in any of them, OpenSearch would refuse the whole document, and nobody
 // would find the device any more. TestNumbersFitIntoTheIndex has all of them.
@@ -102,10 +102,12 @@ type Document struct {
 	// Note is what users wrote about it.
 	Note string `json:"note,omitempty"`
 	// Person, Ownership and Use are for administrators only. Whoever gives a document to anybody else leaves out People.
-	Person    string `json:"person,omitempty"`
-	PersonID  string `json:"person_id,omitempty"`
-	Ownership string `json:"ownership,omitempty"`
-	Use       string `json:"use,omitempty"`
+	Person           string `json:"person,omitempty"`
+	PersonID         string `json:"person_id,omitempty"`
+	PersonName       string `json:"person_name,omitempty"` // The filter person: finds this one, too.
+	PersonDepartment string `json:"person_department,omitempty"`
+	Ownership        string `json:"ownership,omitempty"`
+	Use              string `json:"use,omitempty"`
 	// SigninRefused is when somebody was last refused as they signed in to the network on it, and SigninReasons why, since then and before. These
 	// are for administrators only, too.
 	SigninRefused time.Time `json:"signin_refused,omitzero"`
@@ -145,7 +147,7 @@ type Document struct {
 }
 
 // People are the parts of a document that only administrators get to see.
-var People = []string{"person", "person_id", "ownership", "use", "signin_refused", "signin_reason"}
+var People = []string{"person", "person_id", "person_name", "person_department", "ownership", "use", "signin_refused", "signin_reason"}
 
 // Kind is what kind of device something is.
 type Kind struct {
@@ -372,7 +374,7 @@ func Project(d Device) Document {
 	doc := Document{Reading: d.Reading, SupportEnd: d.SupportEnd, SupportRegular: d.SupportRegular,
 		OrgID: d.OrgID, DeviceID: d.DeviceID, Version: d.Version,
 		Status: d.status(), Randomized: d.Randomized, Known: d.Known, Visitor: d.Visitor,
-		MACs: sorted(d.MACs), Vendors: sorted(d.Vendors), Site: d.Site, Tags: sorted(d.Tags), Note: d.Note, Person: d.Person, PersonID: d.PersonID, Ownership: d.Ownership, Use: d.Use,
+		MACs: sorted(d.MACs), Vendors: sorted(d.Vendors), Site: d.Site, Tags: sorted(d.Tags), Note: d.Note, Person: d.Person, PersonID: d.PersonID, PersonName: d.PersonName, PersonDepartment: d.PersonDepartment, Ownership: d.Ownership, Use: d.Use,
 		SigninRefused: d.SigninRefused, SigninReasons: d.SigninReasons,
 		FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, ArrivedAt: d.ArrivedAt,
 	}

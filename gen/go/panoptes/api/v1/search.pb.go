@@ -1855,6 +1855,8 @@ type Hit struct {
 	Person    string `protobuf:"bytes,44,opt,name=person,proto3" json:"person,omitempty"`
 	Ownership string `protobuf:"bytes,45,opt,name=ownership,proto3" json:"ownership,omitempty"`
 	Use       string `protobuf:"bytes,46,opt,name=use,proto3" json:"use,omitempty"`
+	// The person's full name in the directory that computers are read from. Empty if nobody knows it, and for everybody but administrators.
+	PersonFullName string `protobuf:"bytes,49,opt,name=person_full_name,json=personFullName,proto3" json:"person_full_name,omitempty"`
 	// It isn't the organization's, going by all that's known: see Device.not_ours.
 	NotOurs bool `protobuf:"varint,27,opt,name=not_ours,json=notOurs,proto3" json:"not_ours,omitempty"`
 	// The vulnerabilities that the query names with vuln:, as this device has them, in the query's order. The
@@ -2109,6 +2111,13 @@ func (x *Hit) GetOwnership() string {
 func (x *Hit) GetUse() string {
 	if x != nil {
 		return x.Use
+	}
+	return ""
+}
+
+func (x *Hit) GetPersonFullName() string {
+	if x != nil {
+		return x.PersonFullName
 	}
 	return ""
 }
@@ -3821,7 +3830,7 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\bwatchers\x18\x02 \x03(\v2#.panoptes.api.v1.NotWatched.WatcherR\bwatchers\x1aM\n" +
 	"\aWatcher\x12(\n" +
 	"\x03who\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x03who\x12\x18\n" +
-	"\aoffline\x18\x02 \x01(\bR\aoffline\"\x9b\r\n" +
+	"\aoffline\x18\x02 \x01(\bR\aoffline\"\xc5\r\n" +
 	"\x03Hit\x12'\n" +
 	"\x0freading_summary\x18( \x03(\tR\x0ereadingSummary\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -3857,7 +3866,8 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"foundWords\x12\x16\n" +
 	"\x06person\x18, \x01(\tR\x06person\x12\x1c\n" +
 	"\townership\x18- \x01(\tR\townership\x12\x10\n" +
-	"\x03use\x18. \x01(\tR\x03use\x12\x19\n" +
+	"\x03use\x18. \x01(\tR\x03use\x12(\n" +
+	"\x10person_full_name\x181 \x01(\tR\x0epersonFullName\x12\x19\n" +
 	"\bnot_ours\x18\x1b \x01(\bR\anotOurs\x12X\n" +
 	"\x15asked_vulnerabilities\x18\x1c \x03(\v2#.panoptes.api.v1.AskedVulnerabilityR\x14askedVulnerabilities\x12.\n" +
 	"\x05maker\x18\x1d \x01(\v2\x18.panoptes.api.v1.HitFactR\x05maker\x12.\n" +

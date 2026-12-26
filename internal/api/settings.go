@@ -134,6 +134,11 @@ func reindex(ctx context.Context, tx pgx.Tx, orgID, which, id string) error {
 	if err != nil {
 		return fmt.Errorf("finding the devices to index again: %w", err)
 	}
+	return indexAgain(ctx, tx, orgID, ids)
+}
+
+// indexAgain is reindex for devices that are known already, and that this transaction holds.
+func indexAgain(ctx context.Context, tx pgx.Tx, orgID string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}

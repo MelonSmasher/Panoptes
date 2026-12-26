@@ -184,7 +184,7 @@ func (r *reading) units(rows *envelopev1.SnmpSystemRows) {
 		})
 		return
 	}
-	r.extra(unitsExtra, limit, func(x *reading) bool {
+	walk := func(x *reading) bool {
 		numbers := func(column uint32) (map[uint32]uint32, []uint32) {
 			out := map[uint32]uint32{}
 			var order []uint32
@@ -255,6 +255,13 @@ func (r *reading) units(rows *envelopev1.SnmpSystemRows) {
 			return u.Class == envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS && u.SerialNumber != nil
 		})
 		rows.Units = sorted(found)
+		return true
+	}
+	r.extra(unitsExtra, limit, func(x *reading) bool {
+		if !walk(x) {
+			return false
+		}
+		x.ownPlaces(rows)
 		return true
 	})
 }

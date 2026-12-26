@@ -8014,7 +8014,9 @@ type TimelineEntry_Decided struct {
 	//	*TimelineEntry_Decided_SplitOff
 	//	*TimelineEntry_Decided_SplitFrom
 	//	*TimelineEntry_Decided_KeptApart
-	What          isTimelineEntry_Decided_What `protobuf_oneof:"what"`
+	What isTimelineEntry_Decided_What `protobuf_oneof:"what"`
+	// Nobody has decided it: Panoptes has found it out by itself.
+	Itself        bool `protobuf:"varint,8,opt,name=itself,proto3" json:"itself,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8113,6 +8115,13 @@ func (x *TimelineEntry_Decided) GetKeptApart() *Named {
 		}
 	}
 	return nil
+}
+
+func (x *TimelineEntry_Decided) GetItself() bool {
+	if x != nil {
+		return x.Itself
+	}
+	return false
 }
 
 type isTimelineEntry_Decided_What interface {
@@ -9222,7 +9231,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x14ListTimelineResponse\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.panoptes.api.v1.TimelineEntryR\aentries\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xb3'\n" +
+	"nextCursor\"\xcb'\n" +
 	"\rTimelineEntry\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12E\n" +
 	"\bappeared\x18\x02 \x01(\v2'.panoptes.api.v1.TimelineEntry.AppearedH\x00R\bappeared\x12I\n" +
@@ -9332,7 +9341,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x06undone\x18\x05 \x01(\bR\x06undoneB\x06\n" +
 	"\x04what\x1a%\n" +
 	"\x06Merged\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x1a\xcf\x02\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x1a\xe7\x02\n" +
 	"\aDecided\x12\x0e\n" +
 	"\x02by\x18\x01 \x01(\tR\x02by\x12\x16\n" +
 	"\x06undone\x18\x02 \x01(\bR\x06undone\x120\n" +
@@ -9343,7 +9352,8 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\n" +
 	"split_from\x18\x06 \x01(\v2\x16.panoptes.api.v1.NamedH\x00R\tsplitFrom\x127\n" +
 	"\n" +
-	"kept_apart\x18\a \x01(\v2\x16.panoptes.api.v1.NamedH\x00R\tkeptApartB\x06\n" +
+	"kept_apart\x18\a \x01(\v2\x16.panoptes.api.v1.NamedH\x00R\tkeptApart\x12\x16\n" +
+	"\x06itself\x18\b \x01(\bR\x06itselfB\x06\n" +
 	"\x04what\x1a\t\n" +
 	"\aRetired\x1a\xd5\x02\n" +
 	"\x05Moved\x12,\n" +

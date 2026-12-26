@@ -1334,7 +1334,10 @@ type InfrastructureDevice struct {
 	// The login that the device takes is being changed, and nobody knows yet whether it has the new one. Unset: it isn't.
 	LoginChange *SnmpLoginChange `protobuf:"bytes,20,opt,name=login_change,json=loginChange,proto3" json:"login_change,omitempty"`
 	// The eye asks once an hour how many frames went wrong on each port, and how much power each gives.
-	PortHealth    bool `protobuf:"varint,21,opt,name=port_health,json=portHealth,proto3" json:"port_health,omitempty"`
+	PortHealth bool `protobuf:"varint,21,opt,name=port_health,json=portHealth,proto3" json:"port_health,omitempty"`
+	// Who made it, as people call that company, if something else has shown it and its devices say their version in a place of their own.
+	// The eye asks there once a day, together with what the device is made of. Empty: it doesn't ask anywhere like that.
+	KnownMaker    string `protobuf:"bytes,22,opt,name=known_maker,json=knownMaker,proto3" json:"known_maker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1493,6 +1496,13 @@ func (x *InfrastructureDevice) GetPortHealth() bool {
 		return x.PortHealth
 	}
 	return false
+}
+
+func (x *InfrastructureDevice) GetKnownMaker() string {
+	if x != nil {
+		return x.KnownMaker
+	}
+	return ""
 }
 
 // SnmpLoginChange is a new login that takes the place of a device's credentials as soon as it has worked once.
@@ -1849,8 +1859,10 @@ type SingleDevice struct {
 	EngineId        []byte                 `protobuf:"bytes,4,opt,name=engine_id,json=engineId,proto3" json:"engine_id,omitempty"`
 	OnlyMac         []byte                 `protobuf:"bytes,5,opt,name=only_mac,json=onlyMac,proto3" json:"only_mac,omitempty"`
 	IntervalSeconds uint32                 `protobuf:"varint,6,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// As in InfrastructureDevice, for storage. The eye asks there once a day, and after the device has started anew.
+	KnownMaker    string `protobuf:"bytes,7,opt,name=known_maker,json=knownMaker,proto3" json:"known_maker,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SingleDevice) Reset() {
@@ -1923,6 +1935,13 @@ func (x *SingleDevice) GetIntervalSeconds() uint32 {
 		return x.IntervalSeconds
 	}
 	return 0
+}
+
+func (x *SingleDevice) GetKnownMaker() string {
+	if x != nil {
+		return x.KnownMaker
+	}
+	return ""
 }
 
 var File_panoptes_enroll_v1_config_proto protoreflect.FileDescriptor
@@ -2000,7 +2019,7 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\x11_address_space_id\"D\n" +
 	"\x10AppliedEyeConfig\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12\x16\n" +
-	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\xcc\x06\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\xed\x06\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12\x12\n" +
@@ -2022,7 +2041,9 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\x11careful_neighbors\x18\x10 \x01(\x0e2$.panoptes.enroll.v1.CarefulNeighborsR\x10carefulNeighbors\x12F\n" +
 	"\flogin_change\x18\x14 \x01(\v2#.panoptes.enroll.v1.SnmpLoginChangeR\vloginChange\x12\x1f\n" +
 	"\vport_health\x18\x15 \x01(\bR\n" +
-	"portHealth\"\x97\x01\n" +
+	"portHealth\x12\x1f\n" +
+	"\vknown_maker\x18\x16 \x01(\tR\n" +
+	"knownMaker\"\x97\x01\n" +
 	"\x0fSnmpLoginChange\x12\x1b\n" +
 	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x12L\n" +
 	"\x0fnew_credentials\x18\x02 \x01(\v2#.panoptes.enroll.v1.SnmpCredentialsR\x0enewCredentials\x12\x19\n" +
@@ -2042,14 +2063,16 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\aSnmpVrf\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\acontext\x18\x02 \x01(\tR\acontext\x12!\n" +
-	"\tcommunity\x18\x03 \x01(\tB\x03\x80\x01\x01R\tcommunity\"\xff\x02\n" +
+	"\tcommunity\x18\x03 \x01(\tB\x03\x80\x01\x01R\tcommunity\"\xa0\x03\n" +
 	"\fSingleDevice\x12:\n" +
 	"\x06target\x18\x01 \x01(\v2\".panoptes.envelope.v1.SingleTargetR\x06target\x129\n" +
 	"\x04kind\x18\x02 \x01(\x0e2%.panoptes.enroll.v1.SingleDevice.KindR\x04kind\x12E\n" +
 	"\vcredentials\x18\x03 \x01(\v2#.panoptes.enroll.v1.SnmpCredentialsR\vcredentials\x12\x1b\n" +
 	"\tengine_id\x18\x04 \x01(\fR\bengineId\x12\x19\n" +
 	"\bonly_mac\x18\x05 \x01(\fR\aonlyMac\x12)\n" +
-	"\x10interval_seconds\x18\x06 \x01(\rR\x0fintervalSeconds\"N\n" +
+	"\x10interval_seconds\x18\x06 \x01(\rR\x0fintervalSeconds\x12\x1f\n" +
+	"\vknown_maker\x18\a \x01(\tR\n" +
+	"knownMaker\"N\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fKIND_PRINTER\x10\x01\x12\f\n" +

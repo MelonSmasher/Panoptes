@@ -105,6 +105,10 @@ func definitions() []Object {
 	return list
 }
 
+// OwnModel and OwnVersion are what a storage box says at a place of its maker's own. Which place that is goes by package makers, so they
+// aren't among the Objects. The version has the name of the system in front.
+const OwnModel, OwnVersion = "ownModel", "ownVersion"
+
 var objects = definitions()
 
 // Objects returns an independent copy, with uptime listed under each kind.

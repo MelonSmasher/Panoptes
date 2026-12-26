@@ -28,6 +28,38 @@ func join(lists ...[]identity.MAC) (out []identity.MAC) {
 	return out
 }
 
+// Two looks at an SNMP engine say that it's one device, that it's two, or neither.
+func TestRuns(t *testing.T) {
+	t.Parallel()
+	at := func(minutes float64) time.Time {
+		return time.Date(2028, 5, 14, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes * float64(time.Minute)))
+	}
+	was := Run{Engine: "e", Boots: 3, Started: at(-1000), At: at(0)}
+	for name, test := range map[string]struct {
+		is         Run
+		one, isNot bool
+	}{
+		"the same":                                   {Run{"e", 3, at(-1000).Add(4 * time.Second), at(10)}, true, false},
+		"by a clock that's off by a minute":          {Run{"e", 3, at(-999), at(10)}, false, false},
+		"a copy that has started at another time":    {Run{"e", 3, at(-990), at(10)}, false, true},
+		"a copy that has started more often":         {Run{"e", 4, at(-1000), at(10)}, false, true},
+		"another engine":                             {Run{"f", 3, at(-1000), at(10)}, false, true},
+		"another engine that doesn't say when":       {Run{"f", 0, time.Time{}, at(-10)}, false, true},
+		"the same, and it doesn't say when":          {Run{"e", 0, time.Time{}, at(-10)}, false, false},
+		"another engine that doesn't say when later": {Run{"f", 0, time.Time{}, at(10)}, false, false},
+		"it has started again since":                 {Run{"e", 4, at(5), at(10)}, false, false},
+		"another engine that has started since":      {Run{"f", 1, at(5), at(10)}, false, false},
+		"before its last start":                      {Run{"e", 2, at(-3000), at(-2000)}, false, false},
+		"nothing answered":                           {Run{At: at(10)}, false, false},
+	} {
+		for _, pair := range [][2]Run{{was, test.is}, {test.is, was}} {
+			if one, isNot := pair[0].Is(pair[1]), pair[0].IsNot(pair[1]); one != test.one || isNot != test.isNot {
+				t.Errorf("%s: one %v, two %v, want %v and %v", name, one, isNot, test.one, test.isNot)
+			}
+		}
+	}
+}
+
 func TestCompare(t *testing.T) {
 	t.Parallel()
 	one, two, three := ports(1, 24), ports(2, 24), ports(3, 24)

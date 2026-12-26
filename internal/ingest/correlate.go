@@ -134,7 +134,7 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 			}
 		}
 		if len(t.runs) > 0 {
-			if err := i.decideAbsence(ctx, tx, org, now, t.runs); err != nil {
+			if err := i.decideAbsence(ctx, tx, tx.Absence(now), org, now, t.runs); err != nil {
 				return err
 			}
 		}
@@ -505,7 +505,7 @@ func (l loader) BindingsAt(ctx context.Context, addrs []identity.AddrSince) ([]i
 // correlate runs the engine on the evidence and writes what follows, then everything that
 // depends on who is who.
 func (i *Ingest) correlate(ctx context.Context, tx *inventory.Tx, e *evidence, reflectors map[place]bool) error {
-	for _, settle := range []func(context.Context, pgx.Tx) error{e.settleChassis, e.dropRefused, e.settleAskers, e.settleGrants, e.settleLinks, e.thinUsers, e.admitNew, e.checkClaims} {
+	for _, settle := range []func(context.Context, pgx.Tx) error{e.settleChassis, e.dropRefused, e.settleAskers, e.settleGrants, e.settleLinks, e.thinUsers, e.admitNew, e.checkClaims, e.knowGears} {
 		if err := settle(ctx, tx); err != nil {
 			return err
 		}

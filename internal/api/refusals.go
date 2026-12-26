@@ -75,6 +75,7 @@ func (s networkSignInService) ListRefusals(ctx context.Context, req *connect.Req
 			return nil, refuse(connect.CodeInvalidArgument, "a name has up to 100 characters")
 		}
 		fits := `position(lower(?) IN lower(r.account)) > 0
+			OR r.kind = 'person' AND r.identity_key IN (SELECT p.identity_key FROM directory_people p WHERE p.org_id = $1 AND position(lower(?) IN lower(p.full_name)) > 0)
 			OR r.mac IN (SELECT m.mac FROM device_names n JOIN device_macs m USING (org_id, device_id) WHERE n.org_id = $1 AND position(lower(?) IN lower(n.name)) > 0)`
 		if digits := partOfMAC(who); digits != "" {
 			fits += ` OR position('` + digits + `' IN replace(r.mac::text, ':', '')) > 0`
@@ -100,7 +101,8 @@ func (s networkSignInService) ListRefusals(ctx context.Context, req *connect.Req
 	}
 	rows, _ := s.pool.Query(ctx, `
 		SELECT r.refusal_id, r.kind, r.account, r.identity_key, r.mac::text, r.reason, r.code, s.name, r.port, r.nas, r.nas_address, r.wifi, r.nas_port, r.first_at, r.last_at, r.total, r.policy,
-			(SELECT CASE WHEN count(DISTINCT m.device_id) = 1 THEN min(m.device_id) ELSE '' END FROM device_macs m WHERE m.org_id = r.org_id AND m.mac = r.mac)
+			(SELECT CASE WHEN count(DISTINCT m.device_id) = 1 THEN min(m.device_id) ELSE '' END FROM device_macs m WHERE m.org_id = r.org_id AND m.mac = r.mac),
+			coalesce((SELECT p.full_name FROM directory_people p WHERE p.org_id = r.org_id AND p.identity_key = r.identity_key AND r.kind = 'person'), '')
 		FROM signin_refusals r JOIN signin_servers s USING (org_id, server_id)
 		WHERE `+where+` ORDER BY r.last_at DESC, r.refusal_id DESC LIMIT `+strconv.Itoa(size+1), args...)
 	resp := &apiv1.ListRefusalsResponse{}
@@ -111,7 +113,7 @@ func (s networkSignInService) ListRefusals(ctx context.Context, req *connect.Req
 		var id int64
 		var from, until time.Time
 		var device string
-		if err := rows.Scan(&id, &one.Kind, &one.Account, &one.AccountId, &one.Mac, &one.Reason, &one.Code, &one.Server, &one.Port, &one.Nas, &one.NasAddress, &one.Wifi, &one.NasPort, &from, &until, &one.Times, &one.Policy, &device); err != nil {
+		if err := rows.Scan(&id, &one.Kind, &one.Account, &one.AccountId, &one.Mac, &one.Reason, &one.Code, &one.Server, &one.Port, &one.Nas, &one.NasAddress, &one.Wifi, &one.NasPort, &from, &until, &one.Times, &one.Policy, &device, &one.FullName); err != nil {
 			return nil, fmt.Errorf("reading who was refused: %w", err)
 		}
 		if len(resp.GetRefusals()) == size {

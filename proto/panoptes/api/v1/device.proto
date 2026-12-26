@@ -1195,6 +1195,8 @@ message TimelineEntry {
       Named split_from = 6;
       Named kept_apart = 7;
     }
+    // Nobody has decided it: Panoptes has found it out by itself.
+    bool itself = 8;
   }
 
   // It was hidden, because nobody had seen it for long.

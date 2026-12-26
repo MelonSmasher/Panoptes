@@ -66,6 +66,11 @@ type Seen struct {
 	// Elsewhere says that another switch has it on a port that doesn't lead to the device, or had it there last,
 	// or that the device has it on one of its own ports.
 	Elsewhere bool
+	// Joined says that what had it has turned out to be the device (see Engine.Join), and that nobody has taken that back.
+	Joined bool
+	// Apart is when somebody has looked at both, and what answers with it wasn't what answers where the device is polled. It's zero if there's
+	// no such look, or if it hasn't joined.
+	Apart time.Time
 }
 
 // Whose is what's known about whom a MAC belongs to.
@@ -92,6 +97,10 @@ func (w Whose) String() string {
 //	 2  it's been seen where the device is polled                               the device's
 //	 3  it has a name that isn't the device's                                   somebody else's
 //	 4  it's kin to what answers where the device is polled                     the device's
+//	12  what had it has turned out to be the device (see Engine.Join), and it
+//	    hasn't been seen since the device stopped listing it. If it has, row 6
+//	    counts for it, whatever addresses the device lists                      the device's
+//	    Only that somebody has looked since, and they were two after all        somebody else's
 //	 5  it's been seen at addresses, but never at one that the device lists     somebody else's, or not known if
 //	                                                                            the device lists none of that kind
 //	 6  the device has stopped listing it, and it's been seen since             somebody else's
@@ -106,7 +115,7 @@ func (w Whose) String() string {
 //	11  anything else                                                           not known
 //
 // So where a device is plugged in never takes a MAC away from another: a firewall can have each of its legs on
-// another port of a switch. Rows 3, 5 and 6 only count once two readings have begun after what they're about.
+// another port of a switch. Rows 3, 5, 6 and the end of 12 only count once two readings have begun after what they're about.
 // Until then, it's not known: an address that has just been set up isn't in the device's list yet.
 //
 // docs/decisions/20261223-ingest-whose-a-mac-is.md has what an honest network pays for this, and what somebody
@@ -146,6 +155,12 @@ func (p Poll) whose(st *State, m MAC, who *Device) (Whose, int) {
 		return settled(3, named, p.Interfaces)
 	case kin(answers, m):
 		return TheDevices, 4
+	case own && seen.Joined && !seen.Apart.IsZero():
+		return settled(12, seen.Apart, p.Interfaces)
+	case own && seen.Joined && seen.Left.IsZero():
+		return TheDevices, 12
+	case own && seen.Joined: // that the device listed it was one of the reasons
+		return settled(6, seen.Left, p.Interfaces)
 	case seen.Anywhere && !seen.Listed && seen.Strange.IsZero():
 		return NotKnown, 5
 	case seen.Anywhere && !seen.Listed:

@@ -78,12 +78,12 @@ func (s whoseService) GetDeviceWhose(ctx context.Context, req *connect.Request[a
 	var unsure bool
 	err = s.pool.QueryRow(ctx, `
 		SELECT n.ownership, n.account, coalesce(w.use, ''), coalesce(w.points, 0), coalesce(w.days, 0), w.last_at, coalesce(w.computer, ''), w.proved_at, coalesce(w.computers, 0), coalesce(w.maybe_anew, false),
-			ou.username, o.chosen_at, pu.username, p.chosen_at, NOT EXISTS (SELECT 1 FROM whose_settings WHERE org_id = $1), coalesce(w.unsure, false)
-		FROM device_whose_now n LEFT JOIN device_whose w USING (org_id, device_id)
+			ou.username, o.chosen_at, pu.username, p.chosen_at, NOT EXISTS (SELECT 1 FROM whose_settings WHERE org_id = $1), coalesce(w.unsure, false), coalesce(dp.full_name, '')
+		FROM device_whose_now n LEFT JOIN device_whose w USING (org_id, device_id) LEFT JOIN directory_people dp ON dp.org_id = n.org_id AND dp.identity_key = n.person AND n.person <> ''
 		LEFT JOIN device_whose_choices_now o ON o.org_id = n.org_id AND o.device_id = n.device_id AND o.fact = 'ownership' LEFT JOIN users ou ON ou.org_id = o.org_id AND ou.user_id = o.chosen_by
 		LEFT JOIN device_whose_choices_now p ON p.org_id = n.org_id AND p.device_id = n.device_id AND p.fact = 'person' LEFT JOIN users pu ON pu.org_id = p.org_id AND pu.user_id = p.chosen_by
 		WHERE n.org_id = $1 AND n.device_id = $2`, org, id).
-		Scan(&ownership, &resp.Person, &use, &points, &days, &lastDay, &resp.Computer, &computerDay, &computers, &resp.MaybeSetUpAgain, &ownedBy, &ownedAt, &personBy, &personAt, &resp.ComputersUnanswered, &unsure)
+		Scan(&ownership, &resp.Person, &use, &points, &days, &lastDay, &resp.Computer, &computerDay, &computers, &resp.MaybeSetUpAgain, &ownedBy, &ownedAt, &personBy, &personAt, &resp.ComputersUnanswered, &unsure, &resp.PersonFullName)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("reading whose a device is: %w", err)
 	}
@@ -397,9 +397,9 @@ func (s whoseService) DismissNames(ctx context.Context, req *connect.Request[api
 func (s whoseService) FindAccounts(ctx context.Context, req *connect.Request[apiv1.FindAccountsRequest]) (*connect.Response[apiv1.FindAccountsResponse], error) {
 	org, search := caller(ctx).orgID, strings.TrimSpace(req.Msg.GetSearch())
 	if search == "" {
-		return nil, refuse(connect.CodeInvalidArgument, "write a part of the account")
+		return nil, refuse(connect.CodeInvalidArgument, "write a part of the account or of the full name")
 	}
-	accounts, err := s.accounts(ctx, org, `position(lower($5) IN lower(coalesce(o.account, a.account))) > 0`, `lower(coalesce(o.account, a.account)), 1`, shownPeople, search)
+	accounts, err := s.accounts(ctx, org, `position(lower($5) IN lower(coalesce(o.account, a.account))) > 0 OR position(lower($5) IN lower(coalesce(dp.full_name, ''))) > 0`, `lower(coalesce(o.account, a.account)), 1`, shownPeople, search)
 	if err != nil {
 		return nil, err
 	}
@@ -413,9 +413,10 @@ func (s whoseService) accounts(ctx context.Context, org, which, order string, mo
 		WITH o AS (SELECT identity_key, count(DISTINCT m.device_id) AS devices, (array_agg(d.account ORDER BY d.last_at DESC))[1] AS account,
 				(array_agg(DISTINCT m.device_id) FILTER (WHERE m.device_id IS NOT NULL))[1:5] AS some
 			FROM signin_seen d LEFT JOIN device_macs m ON m.org_id = d.org_id AND m.mac = d.mac AND d.last_at >= $2
-			WHERE d.org_id = $1 AND d.kind = 'person' AND CASE WHEN $5 = '' THEN d.last_at >= $2 ELSE position(lower($5) IN lower(d.account)) > 0 END GROUP BY identity_key)
-		SELECT coalesce(o.identity_key, a.identity_key), coalesce(o.account, a.account), coalesce(o.devices, 0), coalesce(o.some, '{}'), a.person, u.username, a.set_at
-		FROM o FULL JOIN (SELECT * FROM signin_accounts WHERE org_id = $1) a USING (identity_key) LEFT JOIN users u ON u.org_id = a.org_id AND u.user_id = a.set_by
+			WHERE d.org_id = $1 AND d.kind = 'person' AND CASE WHEN $5 = '' THEN d.last_at >= $2 ELSE position(lower($5) IN lower(d.account)) > 0
+				OR d.identity_key IN (SELECT p.identity_key FROM directory_people p WHERE p.org_id = $1 AND position(lower($5) IN lower(p.full_name)) > 0) END GROUP BY identity_key)
+		SELECT coalesce(o.identity_key, a.identity_key), coalesce(o.account, a.account), coalesce(o.devices, 0), coalesce(o.some, '{}'), a.person, u.username, a.set_at, coalesce(dp.full_name, '')
+		FROM o FULL JOIN (SELECT * FROM signin_accounts WHERE org_id = $1) a USING (identity_key) LEFT JOIN directory_people dp ON dp.org_id = $1 AND dp.identity_key = coalesce(o.identity_key, a.identity_key) LEFT JOIN users u ON u.org_id = a.org_id AND u.user_id = a.set_by
 		WHERE $3::integer > 0 AND (`+which+`) ORDER BY `+order+` LIMIT $4`, org, week, everybodysAccount, most, search)
 	some := map[*apiv1.SignInAccount][]string{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.SignInAccount, error) {
@@ -423,7 +424,7 @@ func (s whoseService) accounts(ctx context.Context, org, which, order string, mo
 		var by *string
 		var at *time.Time
 		var ids []string
-		err := row.Scan(&a.AccountId, &a.Account, &a.Devices, &ids, &a.Person, &by, &at)
+		err := row.Scan(&a.AccountId, &a.Account, &a.Devices, &ids, &a.Person, &by, &at, &a.FullName)
 		a.Decided, some[a] = whoseByHand(by, at), ids
 		return a, err
 	})
@@ -494,6 +495,12 @@ func (s whoseService) GetPerson(ctx context.Context, req *connect.Request[apiv1.
 		return nil, fmt.Errorf("looking up a person: %w", err)
 	}
 	resp.Decided = whoseByHand(by, at)
+	var gone *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT full_name, department, gone_at FROM directory_people WHERE org_id = $1 AND identity_key = $2 AND found_at IS NOT NULL`, org, resp.GetAccountId()).
+		Scan(&resp.FullName, &resp.Department, &gone); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("looking up what a directory says about a person: %w", err)
+	}
+	resp.GoneAt = stamp(gone)
 	// Which devices it could be comes first, and only then what's known about them now: the views work that out for each device.
 	rows, _ := s.pool.Query(ctx, `
 		WITH maybe AS (`+chosenFor(`c.person <> '' AND c.person = $2 OR c.person = '' AND lower(c.value) = lower($3)`)+`
@@ -561,20 +568,34 @@ func chosenFor(fits string) string {
 		WHERE c.org_id = $1 AND c.fact = 'person' AND NOT c.set_aside AND (` + fits + `)`
 }
 
+// whoHas is a query for the permanent ID of whoever signed in last with an account, which is given in small letters. An account can be somebody
+// else's than before.
+func whoHas(account string) string {
+	return `SELECT o.identity_key FROM signin_seen o WHERE o.org_id = $1 AND o.kind = 'person' AND lower(o.account) = ` + account + ` ORDER BY o.last_at DESC LIMIT 1`
+}
+
 // ListPeople implements the service.
 func (s whoseService) ListPeople(ctx context.Context, req *connect.Request[apiv1.ListPeopleRequest]) (*connect.Response[apiv1.ListPeopleResponse], error) {
 	const fits = `position(lower($2) IN lower(`
-	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (lower(account)) account FROM (SELECT account, false AS typed FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND `+fits+`account)) > 0
+	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (lower(account)) account, coalesce((SELECT p.full_name FROM (`+whoHas("lower(x.account)")+`) s JOIN directory_people p ON p.org_id = $1 AND p.identity_key = s.identity_key), '')
+		FROM (SELECT account, false AS typed FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND `+fits+`account)) > 0
+			UNION SELECT a.account, false FROM directory_people p
+				CROSS JOIN LATERAL (SELECT s.account FROM signin_seen s WHERE s.org_id = p.org_id AND s.kind = 'person' AND s.identity_key = p.identity_key ORDER BY s.last_at DESC LIMIT 1) a
+				WHERE p.org_id = $1 AND p.full_name <> '' AND `+fits+`p.full_name)) > 0 AND p.identity_key = (`+whoHas("lower(a.account)")+`)
 			UNION ALL SELECT account, false FROM signin_refusals WHERE org_id = $1 AND kind = 'person' AND `+fits+`account)) > 0
 			-- Somebody can write an account in other letters than it signs in with. It's still one person.
 			UNION SELECT n.value, true FROM (`+chosenFor(fits+`c.value)) > 0`)+`) m CROSS JOIN LATERAL (SELECT value FROM device_whose_choices_now n WHERE n.org_id = $1 AND n.device_id = m.device_id AND n.fact = 'person' AND `+fits+`n.value)) > 0 OFFSET 0) n) x
 		ORDER BY lower(account), typed, account LIMIT $3`,
 		caller(ctx).orgID, strings.TrimSpace(req.Msg.GetSearch()), shownPeople)
-	accounts, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
+	resp := &apiv1.ListPeopleResponse{}
+	var account, full string
+	if _, err := pgx.ForEachRow(rows, []any{&account, &full}, func() error {
+		resp.Accounts, resp.FullNames = append(resp.Accounts, account), append(resp.FullNames, full)
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("looking for people: %w", err)
 	}
-	return connect.NewResponse(&apiv1.ListPeopleResponse{Accounts: accounts}), nil
+	return connect.NewResponse(resp), nil
 }
 
 // GetWhoseSettings implements the service.

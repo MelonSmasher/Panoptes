@@ -3,6 +3,7 @@ package inventory
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"slices"
@@ -16,11 +17,17 @@ import (
 
 // Absence returns the loader of the absence rules. It locks the bindings and devices that it
 // returns, so that nobody can hear from them between a decision and its execution.
-func (t *Tx) Absence(now time.Time) absence.Loader { return absenceLoader{t, now} }
+func (t *Tx) Absence(now time.Time) absence.Loader { return t.AbsenceInTurn(now, NewTurn()) }
+
+// AbsenceInTurn is the same for the timer, which goes on where its last round stopped.
+func (t *Tx) AbsenceInTurn(now time.Time, turn *Turn) absence.Loader {
+	return absenceLoader{t, now, turn}
+}
 
 type absenceLoader struct {
 	*Tx
-	now time.Time
+	now  time.Time
+	turn *Turn
 }
 
 // Pair is a pair that an ARP refresh asked about, as collection_runs has it.
@@ -29,8 +36,71 @@ type Pair struct {
 	MAC identity.MAC `json:"mac"`
 }
 
+// Turn is how far the timer has got with the hosts that only routers list. They're in a fixed order, by a hash of the binding's ID, and
+// each round goes on where the last one stopped. It's only in memory: after a restart, it begins anywhere.
+type Turn struct{ after int64 }
+
+// NewTurn begins anywhere, so that a process that often restarts doesn't always see the same ones.
+func NewTurn() *Turn { return &Turn{int64(rand.Uint64())} } //nolint:gosec // it's no secret, and any number will do
+
+// unreached are up to $5 open bindings that can be over although a router still lists them, from $6 on in the order of a Turn. $2 is absence.Query's
+// QuietSince, $3 its ListedSince, and $4 the time.
+//
+// Loading and locking thousands of them takes seconds in each round, for hosts that all stay. So this leaves out those that Rules.unreached would
+// keep. It must never leave out one that's over by that: whoever changes one has to change the other. The rules look at all of it once more.
+var unreached = `SELECT c.binding_id, c.pos FROM (
+		SELECT binding_id, address_space_id, ip, mac, device_id, source_interval, hashtextextended(binding_id, 0) AS pos, hashtextextended(binding_id, 0) <= $6 AS later FROM bindings
+		WHERE org_id = $1 AND closed_at IS NULL AND NOT contested AND family(ip) = 4 AND device_id IS NOT NULL
+			-- Whatever has been quiet for longer is looked at anyway.
+			AND last_observed > $2 AND generation_at <= $3 AND sources @> '[{"method": "snmp_neighbors"}]'
+			AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $3)
+			-- No index of router_reached begins with the address, so it's read once for all of them.
+			AND (address_space_id, ip, mac) NOT IN (SELECT address_space_id, ip, mac FROM router_reached WHERE org_id = $1 AND last_at > $3)
+		-- What's below is only looked up until there are enough.
+		ORDER BY later, pos OFFSET 0
+	) c
+	-- Every router that lists the host has told for long enough whom it reaches, and has been read lately. If none of them has reached anybody
+	-- at all for that long, that says nothing of anybody.
+	WHERE (SELECT bool_and(coalesce(d.told_from <= $3 AND t.stated_from <= $3 AND d.reached_at > greatest(d.told_from, t.stated_from)
+				AND d.told_until >= least($2::timestamptz, $4::timestamptz - 2 * c.source_interval), false)) AND bool_or(d.reached_at > $3)
+			FROM router_listings t LEFT JOIN router_states d USING (org_id, infrastructure_device_id, context)
+			WHERE t.org_id = $1 AND t.address_space_id = c.address_space_id AND t.ip = c.ip AND t.mac = c.mac AND t.end_at IS NULL AND ` + stillRead("t") + `)
+		-- One that doesn't list it any more may have kept it until lately.
+		AND NOT EXISTS (SELECT 1 FROM router_listings l WHERE l.org_id = $1 AND l.address_space_id = c.address_space_id AND l.ip = c.ip AND l.mac = c.mac
+			AND (l.end_at > $3 OR l.end_at IS NULL AND NOT (` + stillRead("l") + `)) AND ` + LastWord + ` > $3)
+		-- It answers an eye over SNMP.
+		AND NOT EXISTS (SELECT 1 FROM single_approvals a WHERE a.org_id = $1 AND a.device_id = c.device_id AND a.address_space_id = c.address_space_id AND a.ip = c.ip AND a.last_read_at > $3)
+		-- A switch has it on a port, or somebody has noticed it elsewhere.
+		AND NOT EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = $1 AND m.device_id = c.device_id AND m.mac = c.mac
+			AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.presence) p CROSS JOIN jsonb_array_elements(p -> 'sources') s
+				WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $3))
+	ORDER BY c.later, c.pos LIMIT $5`
+
+// next returns the bindings whose turn it is. It moves on even if the round fails afterwards, so that one that can't be worked on doesn't hold
+// up the others.
+func (l absenceLoader) next(ctx context.Context, q absence.Query) ([]string, error) {
+	if q.ListedSince.IsZero() {
+		return nil, nil
+	}
+	rows, _ := l.Query(ctx, unreached, l.org, q.QuietSince, q.ListedSince, l.now, q.Most, l.turn.after)
+	var ids []string
+	var id string
+	var pos int64
+	if _, err := pgx.ForEachRow(rows, []any{&id, &pos}, func() error { ids = append(ids, id); return nil }); err != nil {
+		return nil, fmt.Errorf("inventory: finding hosts that no router reaches: %w", err)
+	}
+	if len(ids) > 0 {
+		l.turn.after = pos
+	}
+	return ids, nil
+}
+
 // Bindings implements absence.Loader.
 func (l absenceLoader) Bindings(ctx context.Context, q absence.Query) ([]identity.Binding, error) {
+	listed, err := l.next(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	var spaces []string
 	var nets []netip.Prefix
 	var started []time.Time
@@ -45,13 +115,8 @@ func (l absenceLoader) Bindings(ctx context.Context, q absence.Query) ([]identit
 				AND NOT EXISTS (SELECT 1 FROM bindings o WHERE o.org_id = $1 AND o.device_id = b.device_id AND o.mac = b.mac AND o.address_space_id = b.address_space_id
 					AND o.closed_at IS NULL AND family(o.ip) = 4)
 				AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $2)
-			OR $6::timestamptz IS NOT NULL AND family(b.ip) = 4 AND b.device_id IS NOT NULL AND b.sources @> '[{"method": "snmp_neighbors"}]'
-				AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $6)
-				AND NOT EXISTS (SELECT 1 FROM router_reached r WHERE r.org_id = $1 AND r.address_space_id = b.address_space_id AND r.ip = b.ip AND r.mac = b.mac AND r.last_at > $6)
-				AND EXISTS (SELECT 1 FROM router_listings t JOIN router_states d USING (org_id, infrastructure_device_id, context)
-					WHERE t.org_id = $1 AND t.address_space_id = b.address_space_id AND t.ip = b.ip AND t.mac = b.mac AND t.end_at IS NULL
-						AND d.told_from <= $6 AND t.stated_from <= $6 AND d.reached_at > $6))
-		ORDER BY b.binding_id COLLATE "C" FOR UPDATE OF b`, l.org, timeOrNull(q.QuietSince), spaces, nets, started, timeOrNull(q.ListedSince))
+			OR b.binding_id = ANY ($6::text[]))
+		ORDER BY b.binding_id COLLATE "C" FOR UPDATE OF b`, l.org, timeOrNull(q.QuietSince), spaces, nets, started, listed)
 	list, err := collect(rows, err, "bindings", scanBinding)
 	return slices.DeleteFunc(list, func(b identity.Binding) bool { return !q.Selects(b) }), err
 }

@@ -36,7 +36,7 @@ export function Belongs({ device, deciding }: { device: Device; deciding: Decidi
                 <What decision={d} />
                 <span className="quiet">
                   {" "}
-                  <Untrusted text={d.by || "Somebody"} />, <time dateTime={d.at.toISOString()}>{dayWords(d.at)}</time>
+                  {d.itself ? "Panoptes found that out" : <Untrusted text={d.by || "Somebody"} />}, <time dateTime={d.at.toISOString()}>{dayWords(d.at)}</time>
                 </span>
               </p>
               {editor &&

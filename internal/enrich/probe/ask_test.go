@@ -435,6 +435,39 @@ func TestUDPServices(t *testing.T) {
 	}
 }
 
+// The same answer has how often an SNMP engine has started, and for how long it has been running. Some leave that out until somebody signs in.
+func TestWhenAnSNMPEngineHasStarted(t *testing.T) {
+	t.Parallel()
+	real := recordedAnswer(t, "snmp-engine")
+	numbers := []byte{2, 1, 1, 2, 1, 5} // the boots and the seconds of the one that was recorded
+	with := func(b ...byte) []byte { return bytes.Replace(real, numbers, b, 1) }
+	if bytes.Count(real, numbers) != 1 {
+		t.Fatal("the recorded answer is another one")
+	}
+	for name, c := range map[string]struct {
+		answer []byte
+		boots  uint32
+		up     time.Duration // 0: it doesn't say
+	}{
+		"as it was recorded":   {real, 1, 5 * time.Second},
+		"later":                {with(2, 1, 7, 2, 1, 90), 7, 90 * time.Second},
+		"it says neither":      {with(2, 1, 0, 2, 1, 0), 0, 0},
+		"it doesn't say when":  {with(2, 1, 7, 2, 1, 0), 7, 0},
+		"less than nothing":    {with(2, 1, 0xff, 2, 1, 90), 0, 0},
+		"something else there": {with(4, 1, 7, 2, 1, 90), 0, 0},
+	} {
+		before := time.Now()
+		e := askSNMP().read(c.answer).GetSnmpEngine()
+		if hex.EncodeToString(e.GetId()) != "80001f88804a3a71450b2b2a6b00000000" || e.GetBoots() != c.boots || (e.GetStartedAt() != nil) != (c.up > 0) {
+			t.Errorf("%s: %v", name, e)
+			continue
+		}
+		if started := e.GetStartedAt().AsTime(); c.up > 0 && (started.Before(before.Add(-c.up)) || started.After(time.Now().Add(-c.up))) {
+			t.Errorf("%s: it started at %s", name, started)
+		}
+	}
+}
+
 // flooded is a connection to a service that says more than anyone wants to know.
 type flooded struct{ net.Conn }
 
@@ -527,6 +560,9 @@ func FuzzAnswers(f *testing.F) {
 		for _, q := range questions {
 			s1 := q.read(slices.Clone(b))
 			s2 := q.read(slices.Clone(b))
+			if e1, e2 := s1.GetSnmpEngine(), s2.GetSnmpEngine(); e1.GetStartedAt() != nil && e2.GetStartedAt() != nil {
+				e2.StartedAt = e1.StartedAt // it's counted back from now, and that's another moment for each
+			}
 			if !proto.Equal(s1, s2) {
 				t.Fatal("nondeterministic UDP question read")
 			}

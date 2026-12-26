@@ -377,7 +377,7 @@ var deviceVulnsSQL = wanted + snapBatchCTE + `
 	ORDER BY m.cve_id, m.confidence`
 
 // whoseIs is whose a device is, and who has it.
-type whoseIs struct{ person, personID, ownership, use string }
+type whoseIs struct{ person, personID, ownership, use, name, department string }
 
 // refusal is why nobody was let into the network from a device.
 type refusal struct {
@@ -531,12 +531,17 @@ var parts = []part{
 	},
 	{
 		sql: wanted + `
-			SELECT n.org_id, n.device_id, n.account, coalesce(nullif(n.person, ''), n.account), n.ownership, CASE WHEN n.person_chosen THEN 'main' ELSE coalesce(w.use, '') END
-			FROM device_whose_now n JOIN k USING (org_id, device_id) LEFT JOIN device_whose w USING (org_id, device_id) WHERE $3::text[] IS NULL`,
+			SELECT n.org_id, n.device_id, n.account, coalesce(nullif(n.person, ''), n.account), n.ownership, CASE WHEN n.person_chosen THEN 'main' ELSE coalesce(w.use, '') END,
+				coalesce(p.full_name, ''), coalesce(p.department, '')
+			FROM device_whose_now n JOIN k USING (org_id, device_id) LEFT JOIN device_whose w USING (org_id, device_id)
+				LEFT JOIN directory_people p ON p.org_id = n.org_id AND p.identity_key = n.person AND n.person <> '' WHERE $3::text[] IS NULL`,
 		scan: of(
-			func(w *whoseIs) []any { return []any{&w.person, &w.personID, &w.ownership, &w.use} },
+			func(w *whoseIs) []any {
+				return []any{&w.person, &w.personID, &w.ownership, &w.use, &w.name, &w.department}
+			},
 			func(d *Device, w whoseIs) {
 				d.Person, d.PersonID, d.Ownership, d.Use = w.person, w.personID, w.ownership, w.use
+				d.PersonName, d.PersonDepartment = w.name, w.department
 			}),
 	},
 	{

@@ -286,8 +286,8 @@ function together(by: string | undefined, { others, change, undone }: Together):
 }
 
 /** What somebody said about this device and another one, in words that also fit after it was undone. */
-function decided({ what, other, by, undone }: Extract<TimelineEntry, { kind: "decided" }>): ReactNode {
-  const who = <Untrusted text={by ?? "Somebody"} />;
+function decided({ what, other, by, undone, itself }: Extract<TimelineEntry, { kind: "decided" }>): ReactNode {
+  const who = itself ? "Panoptes" : <Untrusted text={by ?? "Somebody"} />;
   const name = <Untrusted text={called(other)} />;
   const it = other.id ? <Link to={`/device/${encodeURIComponent(other.id)}`}>{name}</Link> : name;
   switch (what) {

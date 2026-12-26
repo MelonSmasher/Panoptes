@@ -22,6 +22,13 @@ import (
 // devicePages signs in at an API with this database, and returns the service behind the devices' pages.
 func (w *world) devicePages(t *testing.T) apiv1connect.DeviceServiceClient {
 	t.Helper()
+	client, url := w.signsIn(t)
+	return apiv1connect.NewDeviceServiceClient(client, url)
+}
+
+// signsIn sets up an API with this database, and signs somebody in there.
+func (w *world) signsIn(t *testing.T) (*http.Client, string) {
+	t.Helper()
 	const code = "ABCDEFGHJKLMNPQR"
 	srv, err := api.New(api.Config{Pool: w.pool, SetupCode: code, Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
@@ -39,7 +46,7 @@ func (w *world) devicePages(t *testing.T) apiv1connect.DeviceServiceClient {
 	})); err != nil {
 		t.Fatal(err)
 	}
-	return apiv1connect.NewDeviceServiceClient(client, web.URL)
+	return client, web.URL
 }
 
 // A device's page shows the days on which it wasn't there, and that's only true if somebody was looking.

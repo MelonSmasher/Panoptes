@@ -29,6 +29,7 @@ import (
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/singlemib"
+	"github.com/melonsmasher/panoptes/internal/singlemib/makers"
 	"github.com/melonsmasher/panoptes/internal/snmp/oid"
 )
 
@@ -123,6 +124,37 @@ type SingleDevice struct {
 	Ways        Ways
 	Interval    time.Duration
 	Timeout     time.Duration
+	// KnownMaker is who made it, if it's one of package makers.
+	KnownMaker string
+
+	asked *ownAsked // when it was last asked at that maker's place. Without one, it always is.
+}
+
+// ownGroups are the answers from a maker's own place, if there are any. Without one, nothing is said about it.
+func (r *reading) ownGroups(d *SingleDevice, groups []*envelopev1.Group, seq uint64) (out []*envelopev1.Group) {
+	up := uint64(0)
+	for _, g := range groups {
+		if g.GetMibObject() == "sysUpTime" && g.GetComplete() && len(g.GetCells()) == 1 {
+			up = uint64(max(g.GetCells()[0].GetNumber(), 0)) //nolint:gosec // it's never negative
+		}
+	}
+	if len(makers.Of(d.KnownMaker)) == 0 || !d.asked.due(up, 0) {
+		return nil
+	}
+	d.asked.begins()
+	model, version := r.own(d.KnownMaker)
+	if d.asked.ends(!r.over()); r.over() {
+		return nil
+	}
+	for _, x := range []struct{ name, text string }{{singlemib.OwnVersion, version}, {singlemib.OwnModel, model}} {
+		if x.text != "" {
+			out = append(out, &envelopev1.Group{
+				MibObject: x.name, Sequence: seq, ObservedAt: timestamppb.Now(), Complete: true,
+				Cells: []*envelopev1.Cell{{Column: x.name, Value: &envelopev1.Cell_Text{Text: trimUTF8Bytes(x.text, 200)}}},
+			})
+		}
+	}
+	return out
 }
 
 func (d *SingleDevice) address() netip.AddrPort {
@@ -578,7 +610,8 @@ func sameSingleDevice(a, b SingleDevice) bool {
 		bytes.Equal(a.MAC, b.MAC) &&
 		reflect.DeepEqual(a.Ways, b.Ways) &&
 		a.Interval == b.Interval &&
-		a.Timeout == b.Timeout
+		a.Timeout == b.Timeout &&
+		a.KnownMaker == b.KnownMaker
 }
 
 // PollNow wakes every active, non-halted single device so it polls as soon as a concurrency slot is
@@ -634,6 +667,7 @@ type singlePolled struct {
 	sentry   *sentry
 	limits   *limits
 	pinned   []byte // locally pinned verified v3 engine ID
+	asked    ownAsked
 	failures int
 	halted   bool
 
@@ -748,7 +782,7 @@ func (sp *singlePolled) pollOnce(ctx context.Context, interval time.Duration) ti
 	sp.poller.mu.Unlock()
 
 	d := sp.device
-	d.EngineID = sp.pinned
+	d.EngineID, d.asked = sp.pinned, &sp.asked
 	chunk, outcome := readSingle(readCtx, d, seq, sp.limits, sp.sentry, sp.poller.opts.WhoHas, sp.poller.opts.Way, sp.poller.opts.dial)
 	if ctx.Err() != nil {
 		return 0
@@ -1014,6 +1048,9 @@ func readSingle(
 	complete := allComplete && len(errs) == 0 && ctx.Err() == nil
 	if !complete && !anyComplete && !out.authFailed && !out.otherDevice && !out.guardFailed {
 		out.transportFailed = true
+	}
+	if complete && anyRead {
+		groups = append(groups, r.ownGroups(&d, groups, seq)...) // whatever comes of this, the rest is what it is
 	}
 	// Header.SnmpEngine is set ONLY when at least one verified, signed SNMPv3 response arrived.
 	if s.engine != nil {

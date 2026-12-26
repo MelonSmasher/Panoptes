@@ -97,17 +97,21 @@ end_run() {
 	done
 }
 
-# is_sure PACKAGE TEST: whether it fails twice in a row by itself.
-is_sure() {
-	local n
-	rm -f "$events.sure"
+# sure_ones PACKAGE TEST...: which of these fail twice in a row without the rest of the package. Nothing if one of them ends the program.
+sure_ones() {
+	local pkg=$1 left n
+	shift
+	left=$(printf '%s\n' "$@")
 	for n in 1 2; do
 		# Not longer than this: the tier waits for it. One that hangs is left to the end of the tier.
-		! packages=$1 run "$events.sure" "${flags[@]}" -count=1 -timeout "${SURE_WITHIN:-3m}" -run "^($2)\$" >"$events.sure.log" 2>&1 || return 1
+		! packages=$pkg run "$events.sure" "${flags[@]}" -count=1 -timeout "${SURE_WITHIN:-3m}" -run "^($(paste -sd '|' <<<"$left"))\$" >"$events.sure.log" 2>&1 || return 0
 		# If it can't be found, or doesn't get that far, that's no failure of this test. A data race has rules of its own.
-		jq -eRn --arg t "$2" '[inputs | fromjson?] | any(.[]; .Action == "fail" and .Test == $t)
-			and (any(.[]; .Action == "output" and (.Output | test("^WARNING: DATA RACE|^panic: |^fatal error: |signal: "))) | not)' "$events.sure" >/dev/null || return 1
+		left=$(jq -rRn --arg left "$left" '[inputs | fromjson?]
+			| if any(.[]; .Action == "output" and (.Output | test("^WARNING: DATA RACE|^panic: |^fatal error: |signal: "))) then empty
+			  else ([.[] | select(.Action == "fail" and .Test) | {(.Test): true}] | add // {}) as $bad | $left | split("\n")[] | select($bad[.]) end' "$events.sure")
+		[[ -n $left ]] || return 0
 	done
+	echo "$left"
 }
 
 # new_failures: the tests that have failed since the last call, and that nobody has looked into, as lines of "<package> <test>".
@@ -124,22 +128,26 @@ new_failures() {
 	sort -u "$events.failed"
 }
 
-# look_into: makes sure of each new failure. Adds those that are sure to SURE.
+# look_into: makes sure of each new failure. Adds those that are sure to SURE. Those of one package run together: they can be two entries' doing, and
+# each would cost a train of its own.
 SURE=()
 look_into() {
-	local pkg test
-	while read -r pkg test; do
-		[[ -n $test && -z ${seen[$pkg $test]:-} ]] || continue
-		# So many are no single test's doing, and the end of the tier sorts it out.
-		((${#seen[@]} < many)) || return 0
-		# Once one of a package is sure, its others are most likely the same entry's doing, and there can be hundreds.
-		[[ " ${SURE[*]} " != *" $pkg "* ]] || continue
-		seen[$pkg $test]=1
-		if is_sure "$pkg" "$test"; then
-			SURE+=("$pkg $test")
-			cat "$events.sure" >>"$events.sures"
-		fi
-	done < <(new_failures)
+	local pkg tests test sure
+	local -a new
+	while read -r pkg tests; do
+		new=()
+		for test in $tests; do
+			# So many are no single test's doing, and the end of the tier sorts it out.
+			[[ -z ${seen[$pkg $test]:-} ]] && ((${#seen[@]} < many)) || continue
+			seen[$pkg $test]=1 new+=("$test")
+		done
+		((${#new[@]} > 0)) || continue
+		sure=$(sure_ones "$pkg" "${new[@]}")
+		if [[ -z $sure ]] && ((${#new[@]} > 1)); then sure=$(sure_ones "$pkg" "${new[0]}"); fi
+		[[ -n $sure ]] || continue
+		mapfile -t -O "${#SURE[@]}" SURE < <(sed "s|^|$pkg |" <<<"$sure")
+		cat "$events.sure" >>"$events.sures"
+	done < <(new_failures | awk '!($1 in t) { order[++n] = $1 } { t[$1] = t[$1] " " $2 } END { for (i = 1; i <= n; i++) print order[i] t[order[i]] }')
 }
 
 # until_sure PID: watches the events for as long as that process lives. Returns 0 if failures are sure, and 2 if only the other tier

@@ -16,6 +16,7 @@ type madeOf struct {
 	parts map[string]bool // by serial number, or if there's none, by place
 	// lackingSince is since when some of it is missing, or a member of a stack is down.
 	lackingSince time.Time
+	own          ownSaid
 }
 
 // believes is whether a list of all units can be passed on. Whoever gets it takes what isn't in it for gone, and what a device is made of

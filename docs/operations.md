@@ -238,6 +238,8 @@ Panoptes' own can sign in.
 Under **Settings > Directory computers**, Panoptes reads the list of computers once a day, with the login from **Signing in** or with an account of its own.
 An ordinary domain account is enough. If this server uses the domain's DNS servers, the names in the list lead to their devices, and a server shows its edition and until when Microsoft supports it.
 
+Panoptes also reads the full name and the department of [people who have signed in to the network](whose-devices.md), and of nobody else.
+
 ## Confirming who you are
 
 Some changes ask for your password again if you haven't signed in within the last ten minutes. If the page says that your provider doesn't show that you've

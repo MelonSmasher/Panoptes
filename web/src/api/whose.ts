@@ -4,7 +4,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { sampled, sampleIsNew } from "../auth/sample";
 import { GetDeviceWhoseResponse_Use as Use, Ownership as WireOwnership, WhoseService, type ByHand as WireByHand, type GetPersonResponse_Has, type SignInAccount } from "../gen/panoptes/api/v1/whose_pb";
 import { defineSource } from "./source";
-import { sampleDevices, sampleSaid, sampleSignIns } from "./whoseSample";
+import { sampleDevices, samplePeople, sampleSaid, sampleSignIns } from "./whoseSample";
 
 export type Ownership = "company" | "personal" | "unknown";
 export type ByHand = { by: string; at: Date };
@@ -16,6 +16,8 @@ export type Whose = {
   ownershipByHand?: ByHand;
   /** The owner of a personal device, the main user of any other, or nobody. */
   person: string;
+  /** Their full name, if a directory has said it. */
+  personFullName?: string;
   personByHand?: ByHand;
   use: "" | "main" | "shared" | "early" | "adapter";
   /** On how many of the last days with a sign-in it was that person, out of how many. */
@@ -43,7 +45,7 @@ export type Whose = {
 };
 
 export type Policy = { serverId: string; server: string; name: string; personal: boolean; marked?: ByHand; devices: number; people: number; lastDay?: Date };
-export type Account = { id: string; name: string; devices: number; some: Named[]; person?: boolean; decided?: ByHand };
+export type Account = { id: string; name: string; fullName?: string; devices: number; some: Named[]; person?: boolean; decided?: ByHand };
 export type Preview = { devices: number; kinds: { type: string; devices: number }[] };
 export type Introduced = { device: Named; computer: string; last: Date };
 export type WhoseSettings = {
@@ -87,6 +89,11 @@ export type HasDevice = {
 /** An account, or a name that somebody has said by hand. Its devices come in pages: some of theirs, and then some of the others. */
 export type Person = {
   name: string;
+  /** What a directory says about them. */
+  fullName?: string;
+  department?: string;
+  /** They aren't in the directory any more, and that's what it said last. */
+  goneAt?: Date;
   accountId: string;
   counts?: boolean;
   decided?: ByHand;
@@ -100,6 +107,9 @@ export type Person = {
   othersHadIt?: boolean;
 };
 
+/** An account, or a name that somebody has said by hand. */
+export type Found = { name: string; fullName?: string };
+
 /** What somebody says by hand. What's left out stays as it is. "unknown" and "" leave it to the sign-ins again. */
 export type Said = { ownership?: Ownership; person?: string };
 
@@ -108,7 +118,7 @@ interface Source {
   set(ids: string[], said: Said): Promise<{ changed: number }>;
   /** Says that the computers' names that these devices gave mean nothing. */
   dismiss(ids: string[]): Promise<void>;
-  people(search: string, signal?: AbortSignal): Promise<string[]>;
+  people(search: string, signal?: AbortSignal): Promise<Found[]>;
   person(name: string, page?: number, signal?: AbortSignal): Promise<Person>;
   settings(signal?: AbortSignal): Promise<WhoseSettings>;
   markPolicy(serverId: string, policy: string, personal: boolean): Promise<void>;
@@ -126,7 +136,7 @@ export const wireOwnership: Record<Ownership, WireOwnership> = { unknown: WireOw
 
 const date = (t?: Timestamp) => t && timestampDate(t);
 const byHand = (h?: WireByHand): ByHand | undefined => h && { by: h.by, at: timestampDate(h.at!) };
-const account = (a: SignInAccount): Account => ({ id: a.accountId, name: a.account, devices: a.devices, some: a.some.map(named), person: a.person, decided: byHand(a.decided) });
+const account = (a: SignInAccount): Account => ({ id: a.accountId, name: a.account, fullName: a.fullName || undefined, devices: a.devices, some: a.some.map(named), person: a.person, decided: byHand(a.decided) });
 const named = (n: { id: string; name: string }): Named => ({ id: n.id, name: n.name });
 
 export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
@@ -136,7 +146,7 @@ export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
     async device(deviceId, signal) {
       const w = await client.getDeviceWhose({ deviceId }, { signal });
       return {
-        ownership: ownerships[w.ownership] ?? "unknown", ownershipByHand: byHand(w.ownershipByHand), person: w.person, personByHand: byHand(w.personByHand),
+        ownership: ownerships[w.ownership] ?? "unknown", ownershipByHand: byHand(w.ownershipByHand), person: w.person, personFullName: w.personFullName || undefined, personByHand: byHand(w.personByHand),
         use: uses[w.use] ?? "", personDays: w.personDays, days: w.days, lastDay: date(w.lastDay), computer: w.computer, computerDay: date(w.computerDay),
         computers: w.computers, maybeSetUpAgain: w.maybeSetUpAgain, leftOut: w.leftOut, computersUnanswered: w.computersUnanswered, workingOut: w.workingOut, countsFrom: date(w.countsFrom), notStored: date(w.notStored), gapUntil: date(w.gapUntil), namesake: w.namesake && named(w.namesake),
       };
@@ -144,7 +154,10 @@ export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
     async set(deviceIds, { ownership, person }) {
       return client.setWhose({ deviceIds, person, ownership: ownership && wireOwnership[ownership] });
     },
-    async people(search, signal) { return (await client.listPeople({ search }, { signal })).accounts; },
+    async people(search, signal) {
+      const { accounts, fullNames } = await client.listPeople({ search }, { signal });
+      return accounts.map((name, i) => ({ name, fullName: fullNames[i] || undefined }));
+    },
     async person(name, page = 1, signal) {
       const p = await client.getPerson({ name, page }, { signal });
       const has = (d: GetPersonResponse_Has): HasDevice => ({
@@ -152,7 +165,7 @@ export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
         since: date(d.since), atLeast: d.atLeast, byHand: byHand(d.byHand), first: date(d.first), last: date(d.last), days: d.days,
       });
       return {
-        name: p.name, accountId: p.accountId, counts: p.counts, decided: byHand(p.decided), total: p.total, totalOthers: p.totalOthers,
+        name: p.name, fullName: p.fullName || undefined, department: p.department || undefined, goneAt: date(p.goneAt), accountId: p.accountId, counts: p.counts, decided: byHand(p.decided), total: p.total, totalOthers: p.totalOthers,
         devices: p.devices.map(has), last: p.last && has(p.last), othersHadIt: p.othersHadIt,
       };
     },
@@ -193,7 +206,7 @@ function sample(): Source {
     : [
         { id: "S-1", name: "EXAMPLE\\copier", devices: 14, some: [{ id: "dev_04", name: "prn-accounts" }, { id: "dev_05", name: "prn-labels" }] },
         { id: "S-2", name: "EXAMPLE\\help-desk", devices: 2, some: [{ id: "dev_16", name: "ws-cedar" }, { id: "dev_1f", name: "ws-willow" }], person: false, decided: { by: "sam", at: ago(30) } },
-        ...["alma", "jo", "lee", "robin", "sam"].map((name, i) => ({ id: `S-${i + 3}`, name: `EXAMPLE\\${name}`, devices: i % 3 + 1, some: [] })),
+        ...["alma", "jo", "lee", "robin", "sam", "kim"].map((name, i) => ({ id: `S-${i + 3}`, name: `EXAMPLE\\${name}`, fullName: samplePeople[name]?.fullName, devices: i % 3 + 1, some: [] })),
       ];
   let settings: WhoseSettings = sampleIsNew()
     ? { policies: [], computers: 0, accounts: [], introduced: [], introducedTotal: 0 }
@@ -221,7 +234,7 @@ function sample(): Source {
       const { ownership, person, by } = said.get(id) ?? {};
       const is = { ...none, ...signIns[id]?.whose };
       if (is.computer && settings.onlyCompanyComputers !== true) Object.assign(is, { ownership: "unknown", computersUnanswered: settings.onlyCompanyComputers === undefined });
-      return { ...is, ...(ownership && ownership !== "unknown" && { ownership, ownershipByHand: by }), ...(person && { person, personByHand: by }) };
+      return { ...is, ...(ownership && ownership !== "unknown" && { ownership, ownershipByHand: by }), ...(person && { person, personFullName: undefined, personByHand: by }) };
     },
     async set(ids, what) {
       for (const id of ids) said.set(id, { ...said.get(id), ...what, by: me() });
@@ -229,7 +242,10 @@ function sample(): Source {
       return { changed: ids.length };
     },
     async dismiss(ids) { decide(ids); },
-    async people(search) { return ["alma", "help-desk", "jo", "lee", "robin", "sam"].map((n) => `EXAMPLE\\${n}`).filter((p) => p.toLowerCase().includes(search.toLowerCase())); },
+    async people(search) {
+      const all = ["alma", "help-desk", "jo", "kim", "lee", "robin", "sam"].map((n) => ({ name: `EXAMPLE\\${n}`, fullName: samplePeople[n]?.fullName }));
+      return all.filter((p) => [p.name, p.fullName ?? ""].some((n) => n.toLowerCase().includes(search.toLowerCase())));
+    },
     async person(name) {
       const same = (other: string) => other.toLowerCase() === name.toLowerCase();
       const has = await Promise.all(
@@ -244,11 +260,11 @@ function sample(): Source {
       const account = accounts.find((a) => same(a.name));
       const devices = has.flat().toSorted((a, b) => Number(b.theirs) - Number(a.theirs) || (b.last?.getTime() ?? 0) - (a.last?.getTime() ?? 0));
       if (!account && devices.length === 0) throw new ConnectError("nobody called that has signed in, or has a device", Code.NotFound);
-      return { name: account?.name ?? name, accountId: account?.id ?? "", counts: account?.person, decided: account?.decided, devices, total: devices.filter((d) => d.theirs).length, totalOthers: devices.filter((d) => !d.theirs).length, last: devices.filter((d) => d.last).toSorted((a, b) => b.last!.getTime() - a.last!.getTime())[0], othersHadIt: same("EXAMPLE\\robin") };
+      return { name: account?.name ?? name, ...samplePeople[(account?.name ?? "").replace("EXAMPLE\\", "")], accountId: account?.id ?? "", counts: account?.person, decided: account?.decided, devices, total: devices.filter((d) => d.theirs).length, totalOthers: devices.filter((d) => !d.theirs).length, last: devices.filter((d) => d.last).toSorted((a, b) => b.last!.getTime() - a.last!.getTime())[0], othersHadIt: same("EXAMPLE\\robin") };
     },
     async settings() { return { ...settings, accounts: accounts.filter((a) => a.devices > 10 || a.person !== undefined) }; },
     async previewPolicy(_, name) { return name === "Staff" ? { devices: 41, kinds: [{ type: "phone", devices: 28 }, { type: "general purpose", devices: 11 }, { type: "", devices: 2 }] } : { devices: 173, kinds: [{ type: "phone", devices: 149 }, { type: "PDA", devices: 24 }] }; },
-    async accounts(search) { return accounts.filter((a) => a.name.toLowerCase().includes(search.trim().toLowerCase())); },
+    async accounts(search) { return accounts.filter((a) => [a.name, a.fullName ?? ""].some((n) => n.toLowerCase().includes(search.trim().toLowerCase()))); },
     async markPolicy(serverId, name, personal) { settings = { ...settings, policies: settings.policies.map((p) => (p.serverId === serverId && p.name === name ? { ...p, personal, marked: me() } : p)) }; },
     async answerComputers(onlyCompanyComputers) { settings = { ...settings, onlyCompanyComputers, answered: onlyCompanyComputers === undefined ? undefined : me() }; },
     async markAccount(id, person) {

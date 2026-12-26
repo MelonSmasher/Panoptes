@@ -404,6 +404,96 @@ func TestIntegrationPeopleHearOfUnreadSwitches(t *testing.T) {
 	told("that's said once", silent+", Router is read")
 }
 
+// An eye is told who made a device as soon as that's known, if there are places to ask for more. It takes one config for each change.
+func TestIntegrationWhoMadeWhatAnEyeReads(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	k := newKeys(t)
+	eye, err := enrollWith(t, dial(t, i), k.request(t, i.Token(t, server.TokenRequest{SiteID: "hq"}), "East"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := eye.GetEyeId()
+	i.SetAPI(false) // this test has one of its own
+	addDevices(t, i, server.NewDeviceSecrets(enrolltest.Secrets(t)), id)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := i.DB.App.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'd', 1, 'mac', 'active', now(), false, now(), now(), now())`)
+	exec(`UPDATE infrastructure_devices SET device_id = 'd' WHERE infrastructure_device_id = 'router'`)
+	// A storage box and a printer, which are read by themselves.
+	login, err := server.NewSingleSecrets(enrolltest.Secrets(t)).SealLogin(user("box"), "acme", "login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i.DB.App.Exec(t.Context(), `INSERT INTO single_snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'login', 'Boxes', $1, 'v3', 'box', 'sha256', 'aes128')`, login); err != nil {
+		t.Fatal(err)
+	}
+	for n, one := range []string{"box", "printer"} {
+		exec(fmt.Sprintf(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', '%s', 1, 'mac', 'active', now(), false, now(), now(), now())`, one))
+		exec(fmt.Sprintf(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+			VALUES ('acme', 'b-%[1]s', 'home', '192.0.2.3%[2]d', '00:00:5e:00:53:3%[2]d', '%[1]s', 1, now(), now(), now(), '30 minutes')`, one, n))
+		exec(fmt.Sprintf(`INSERT INTO single_approvals (org_id, device_id, generation, address_space_id, ip, port, eye_id, login_id, kind, v3, approved_mac, check_mac, engine_id, said_version)
+			VALUES ('acme', '%[1]s', 'gen-%[1]s', 'home', '192.0.2.3%[2]d', 161, '%[3]s', 'login', %[4]d, true, '00:00:5e:00:53:3%[2]d', false, '\x80001f8801020304'::bytea, '')`, one, n, id, 3-2*n))
+	}
+	i.Tx(t, func(tx pgx.Tx) error {
+		_, err := i.Configs.Write(t.Context(), tx, "acme", id, 0)
+		return err
+	})
+	made := func() string {
+		t.Helper()
+		got, err := config(t, i, id, k, eye.GetApiCurveKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, d := range got.GetInfrastructureDevices() {
+			all = append(all, d.GetInfrastructureDeviceId()+" "+d.GetKnownMaker())
+		}
+		for _, d := range got.GetSingleDevices() {
+			all = append(all, d.GetTarget().GetDeviceId()+" "+d.GetKnownMaker())
+		}
+		return strings.Join(all, ", ")
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	f := &server.Finisher{Configs: i.Configs, Pool: i.DB.App, Log: slog.New(slog.DiscardHandler), Every: 50 * time.Millisecond}
+	go func() { defer close(done); f.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	for _, step := range []struct {
+		what, sql, want string
+		configs         int
+	}{
+		{"nobody knows", `SELECT 1`, "router , switch , box , printer ", 0},
+		{"by a rule", `INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'd', 'maker', 'Synology', 0.7, true, 'vendor', '', '[]')`, "router Synology, switch , box , printer ", 1},
+		{"it's surer", `UPDATE device_facts SET confidence = 1, probably = false`, "router Synology, switch , box , printer ", 0},
+		{"somebody without places", `UPDATE device_facts SET value = 'Example'`, "router , switch , box , printer ", 1},
+		{"another one", `UPDATE device_facts SET value = 'Example Two'`, "router , switch , box , printer ", 0},
+		{"and back", `UPDATE device_facts SET value = 'QNAP'`, "router QNAP, switch , box , printer ", 1},
+		{"a storage box and a printer", `INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) SELECT 'acme', d, 'maker', 'Synology', 1, false, 'mdns', '', '[]' FROM unnest(ARRAY['box', 'printer']) AS d`,
+			"router QNAP, switch , box Synology, printer ", 1},
+		{"it says something there", `UPDATE single_approvals SET said_model = 'DS999+', said_version = 'DSM 9.8-98765' WHERE device_id = 'box'`, "router QNAP, switch , box Synology, printer ", 0},
+		{"it was somebody else's", `UPDATE device_facts SET value = 'Example' WHERE device_id = 'box'`, "router QNAP, switch , box , printer ", 1},
+		{"its login is gone", `WITH gone AS (DELETE FROM single_snmp_logins) UPDATE device_facts SET value = 'Synology' WHERE device_id = 'box'`, "router QNAP, switch , box , printer ", 0},
+	} {
+		before := configsWritten(t, i, id)
+		exec(step.sql)
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && made() != step.want; time.Sleep(20 * time.Millisecond) {
+		}
+		time.Sleep(300 * time.Millisecond)
+		if got, n := made(), configsWritten(t, i, id)-before; got != step.want || n != step.configs {
+			t.Errorf("%s: %q after %d configs, want %q after %d", step.what, got, n, step.want, step.configs)
+		}
+	}
+	var said string
+	if err := i.DB.App.QueryRow(t.Context(), `SELECT said_model || said_version FROM single_approvals WHERE device_id = 'box'`).Scan(&said); err != nil || said != "" {
+		t.Errorf("what it said at another maker's place is still there: %q, %v", said, err)
+	}
+}
+
 // While two devices have a switch's address, its login is only for the engine that has signed there. A community string is
 // only for whoever had the address when it was last clear, if the eye can ask for that. Nothing else narrows it down: an
 // access point can make up another engine ID whenever it starts.

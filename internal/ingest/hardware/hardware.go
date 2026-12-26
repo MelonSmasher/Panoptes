@@ -152,7 +152,7 @@ func Together(a, b Answer) (v Verdict, listed bool) {
 		return Another, false
 	}
 	ab, ba := slices.Contains(a.Own, b.At), slices.Contains(b.Own, a.At)
-	engine := a.Engine != "" && a.Engine == b.Engine && a.Boots == b.Boots && !a.Started.IsZero() && !b.Started.IsZero() && a.Started.Sub(b.Started).Abs() <= startedTogether
+	engine := Run{Engine: a.Engine, Boots: a.Boots, Started: a.Started}.Is(Run{Engine: b.Engine, Boots: b.Boots, Started: b.Started})
 	switch {
 	case ab && ba:
 		return made, true // if the hardware contradicts itself, that they list each other doesn't settle it
@@ -162,6 +162,36 @@ func Together(a, b Answer) (v Verdict, listed bool) {
 		return Unclear, false
 	}
 	return Another, false
+}
+
+// Run is what an SNMP engine said at one address about the time since its last start: its ID, how often it has started, and when that was.
+// Started is zero if it doesn't say, and At is when it was asked.
+type Run struct {
+	Engine      string
+	Boots       uint32
+	Started, At time.Time
+}
+
+// startedAlike is how far apart the start of one engine can seem in two looks that are days apart, by the clocks of two machines. Within that,
+// they don't contradict each other.
+const startedAlike = 5 * time.Minute
+
+// Is says whether two answers are about the same time since the same start, so that one device has given both. A copy of the configuration or
+// of the whole disk has the same ID, but it doesn't start at the same moment for the same time.
+func (r Run) Is(o Run) bool {
+	return r.Engine != "" && r.Engine == o.Engine && r.Boots == o.Boots && !r.Started.IsZero() && !o.Started.IsZero() && r.Started.Sub(o.Started).Abs() <= startedTogether
+}
+
+// IsNot says whether two devices must have given these answers: one of them was running all the time between the two looks, and the other look
+// shows another engine, or another start. If there was a start in between, or it isn't known, nobody can tell.
+func (r Run) IsNot(o Run) bool {
+	if r.At.Before(o.At) {
+		r, o = o, r
+	}
+	if r.Engine == "" || o.Engine == "" || r.Started.IsZero() || !r.Started.Add(startedAlike).Before(o.At) {
+		return false
+	}
+	return r.Engine != o.Engine || !o.Started.IsZero() && (r.Boots != o.Boots || r.Started.Sub(o.Started).Abs() > startedAlike)
 }
 
 // OneSwitch reports whether what's read at two addresses is one switch, where nobody has signed anything: by its hardware, or because each

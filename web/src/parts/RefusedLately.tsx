@@ -50,4 +50,4 @@ export function RefusedLately({ deviceId, accountId }: { deviceId?: string; acco
   );
 }
 
-const Who = ({ of: { kind, account } }: { of: Refusal }) => (kind === "person" ? <PersonLink name={account} /> : kind === "unknown" ? <>An unknown name</> : <>The computer <Untrusted text={account} /></>);
+const Who = ({ of: { kind, account, fullName } }: { of: Refusal }) => (kind === "person" ? <PersonLink name={account} fullName={fullName} /> : kind === "unknown" ? <>An unknown name</> : <>The computer <Untrusted text={account} /></>);

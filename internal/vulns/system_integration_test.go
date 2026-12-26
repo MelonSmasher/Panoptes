@@ -341,6 +341,28 @@ func TestIntegrationSupportOfServersAfterAnUpgrade(t *testing.T) {
 	w.want("nobody hears of it", w.drain())
 }
 
+// That somebody has found out which Windows it is doesn't mean that it's another one now.
+func TestIntegrationTheSameWindows(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("server")
+	w.runs("server", "windows", "10 1607 or Server 2016")
+	for _, tt := range []struct {
+		version string
+		news    bool
+	}{
+		{"Server 2016 Standard", false}, {"Server 2016", false}, {"10 1607 or Server 2016", false}, {"10 1607", false},
+		{"10 1809 or Server 2019", true}, {"Server 2019 Datacenter", false}, {"Server 2022 Datacenter", true},
+		{"Server 2012", true}, {"Server 2012 R2 Standard", true}, {"8.1 or Server 2012 R2", false}, {"11 24H2 or Server 2025", true}, {"11 25H2", true}, {"10", true}, {"10 1607", true},
+	} {
+		w.exec(`DELETE FROM vuln_news`)
+		w.runs("server", "windows", tt.version)
+		if got := len(w.lines(`SELECT what FROM vuln_news`)) > 0; got != tt.news {
+			t.Errorf("that it's %s now is news: %t", tt.version, got)
+		}
+	}
+}
+
 // A printer says its firmware, and nothing about a system. Who made it and which model it is decide what that means.
 func TestIntegrationTheFirmwareOfAPrinter(t *testing.T) {
 	t.Parallel()

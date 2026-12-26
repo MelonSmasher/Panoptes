@@ -19,6 +19,7 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+	"github.com/melonsmasher/panoptes/internal/singlemib/makers"
 )
 
 // DeviceSecrets encrypts what it takes to read infrastructure devices, for the database. What's
@@ -196,7 +197,8 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		return err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every, coalesce(s.login_change_id, ''), CASE WHEN `+mayuse.OldInUse("s")+` THEN s.old_credentials END, s.careful_neighbors, s.port_health
+		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every, coalesce(s.login_change_id, ''), CASE WHEN `+mayuse.OldInUse("s")+` THEN s.old_credentials END, s.careful_neighbors, s.port_health,
+			coalesce((SELECT f.value FROM device_facts_now f WHERE f.org_id = d.org_id AND f.device_id = d.device_id AND f.fact = 'maker'), '')
 		FROM infrastructure_devices d
 		JOIN infrastructure_snmp s ON s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id
 		WHERE d.org_id = $1 AND d.poller_eye_id = $2 ORDER BY d.infrastructure_device_id`, config.GetOrgId(), config.GetEyeId())
@@ -209,11 +211,12 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		var profile, change string
 		var sealed, old []byte
 		var topology, fdb, neighbors *time.Duration
-		var careful string
-		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors, &change, &old, &careful, &d.PortHealth); err != nil {
+		var careful, maker string
+		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors, &change, &old, &careful, &d.PortHealth, &maker); err != nil {
 			return nil, err
 		}
 		d.Ip, d.CarefulNeighbors = address.Unmap().AsSlice(), carefulNeighbors[careful]
+		d.KnownMaker = makers.Known(maker)
 		d.Profile = max(snmpProfiles[profile], enrollv1.SnmpProfile_SNMP_PROFILE_AUTO)
 		// One that isn't among the facts can't be: they were read in the same transaction, under the same lock.
 		mays, known := may[d.GetInfrastructureDeviceId()]
@@ -269,6 +272,9 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 	if err != nil {
 		return err
 	}
+	if err := noteMakers(ctx, tx, config); err != nil {
+		return err
+	}
 
 	rows, err = tx.Query(ctx, `
 		SELECT v.infrastructure_device_id, v.vrf, v.snmp_context, v.snmp_community FROM infrastructure_vrfs v
@@ -298,6 +304,19 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		return nil
 	})
 	return err
+}
+
+// noteMakers writes down which makers the config that's being written names.
+func noteMakers(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig) error {
+	var ids, told []string
+	for _, d := range config.GetInfrastructureDevices() {
+		ids, told = append(ids, d.GetInfrastructureDeviceId()), append(told, d.GetKnownMaker())
+	}
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET told_maker = n.maker FROM unnest($2::text[], $3::text[]) AS n (id, maker)
+		WHERE s.org_id = $1 AND s.infrastructure_device_id = n.id AND s.told_maker <> n.maker`, config.GetOrgId(), ids, told); err != nil {
+		return fmt.Errorf("enroll: noting who made what an eye reads: %w", err)
+	}
+	return nil
 }
 
 // noteTold writes down what the config that's being written says about the logins of some devices: why one isn't in it,

@@ -20,6 +20,7 @@ import (
 	cfg "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	pb "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/singlemib"
 )
 
 const lifetime = 30 * 24 * time.Hour
@@ -63,6 +64,26 @@ func accepts(k cfg.SingleDevice_Kind, name string) bool {
 		}
 	}
 	return false
+}
+
+func isOwn(name string) bool { return name == singlemib.OwnModel || name == singlemib.OwnVersion }
+
+// takeOwn takes what a box says at its maker's own place out of the groups. That's no reading with an age that people see, but goes to
+// what the device is. It's not ok if there's something in it that no eye sends.
+func takeOwn(groups map[string]*pb.Group) (model, version string, ok bool) {
+	for name, to := range map[string]*string{singlemib.OwnModel: &model, singlemib.OwnVersion: &version} {
+		g := groups[name]
+		delete(groups, name)
+		if len(g.GetCells()) == 0 {
+			continue
+		}
+		c := g.GetCells()[0]
+		if _, text := c.GetValue().(*pb.Cell_Text); len(g.GetCells()) != 1 || !text || c.GetColumn() != name || len(c.GetIndex()) != 0 || len(c.GetText()) > 200 {
+			return "", "", false
+		}
+		*to = strings.TrimSpace(plain(c.GetText()))
+	}
+	return model, version, true
 }
 
 // forgetIdleRuntime drops "0 minutes left" unless the same reading says that it runs on battery. The standard has no 0 there. Some
@@ -192,7 +213,7 @@ func Accept(ctx context.Context, tx pgx.Tx, org, eye string, c *pb.SnapshotChunk
 		whole = whole && g.GetComplete()
 		name := g.GetMibObject()
 		at := g.GetObservedAt().AsTime()
-		if !accepts(a.Kind, name) || g.GetSequence() != seq || !valid(at, issued, received) || at.Before(start) || at.After(end) || len(g.GetCells()) > 4096 {
+		if !accepts(a.Kind, name) && (a.Kind != cfg.SingleDevice_KIND_STORAGE || !isOwn(name)) || g.GetSequence() != seq || !valid(at, issued, received) || at.Before(start) || at.After(end) || len(g.GetCells()) > 4096 {
 			return Refusal("group")
 		}
 		if prev := groups[name]; prev != nil {
@@ -203,6 +224,10 @@ func Accept(ctx context.Context, tx pgx.Tx, org, eye string, c *pb.SnapshotChunk
 		} else {
 			groups[name] = g
 		}
+	}
+	ownModel, ownVersion, ok := takeOwn(groups)
+	if !ok {
+		return Refusal("cell")
 	}
 	for _, g := range groups {
 		if !validCells(g) {
@@ -368,6 +393,13 @@ func Accept(ctx context.Context, tx pgx.Tx, org, eye string, c *pb.SnapshotChunk
 	} else {
 		if _, err = tx.Exec(ctx, `UPDATE single_approvals SET stamps=$3, high_sequence=$4, disks=$5, projection=$6, last_read_at=$7, refresh_after=$8, disks_forgotten=$9 WHERE org_id=$1 AND device_id=$2`,
 			org, a.Device, s.Stamps, seq, s.Disks, projection, last, next, s.Forgotten); err != nil {
+			return err
+		}
+	}
+	if success && ownVersion != "" {
+		// A trigger has the device classified anew. If the eye says nothing about it, it hasn't asked this time, or got no answer.
+		if _, err = tx.Exec(ctx, `UPDATE single_approvals SET said_model=$3, said_version=$4 WHERE org_id=$1 AND device_id=$2 AND told_maker<>'' AND (said_model,said_version) IS DISTINCT FROM ($3,$4)`,
+			org, a.Device, ownModel, ownVersion); err != nil {
 			return err
 		}
 	}

@@ -395,6 +395,7 @@ function hit(from: ApiHit): t.Hit {
     tags,
     ruleTags,
     person: from.person || undefined,
+    personFullName: from.personFullName || undefined,
     ownership: from.ownership === "company" || from.ownership === "personal" || from.ownership === "unknown" ? from.ownership : undefined,
     use: from.use || undefined,
     firstSeen: date(from.firstSeenAt),
@@ -629,9 +630,9 @@ function entry({ at: when, what }: ApiEntry): t.TimelineEntry[] {
     case "merged":
       return [{ at, kind: "merged", other: what.value.deviceId }];
     case "decided": {
-      const { by, undone, what: said } = what.value;
+      const { by, undone, itself, what: said } = what.value;
       const kinds = { merged: "merged", mergedInto: "merged_into", splitOff: "split_off", splitFrom: "split_from", keptApart: "kept_apart" } as const;
-      return said.case ? [{ at, kind: "decided", what: kinds[said.case], other: named(said.value), by: by || undefined, undone }] : [];
+      return said.case ? [{ at, kind: "decided", what: kinds[said.case], other: named(said.value), by: by || undefined, undone, itself: itself || undefined }] : [];
     }
     case "portsFound":
       return [{ at, kind: "ports_found", ports: what.value.ports.map(({ port, protocol, label }) => ({ port, protocol, label })), total: what.value.total }];

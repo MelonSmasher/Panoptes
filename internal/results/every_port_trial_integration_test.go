@@ -145,7 +145,7 @@ func TestIntegrationTheOldChoiceStaysForTheOthers(t *testing.T) {
 	}
 }
 
-// The usual scans of a device never get to their end. The others in its range wait for it for three days, and then the settings name it.
+// The usual scans of a device never get to their end. The others in its range wait for it until their own next scan, and then the settings name it.
 func TestIntegrationNobodyWaitsForGood(t *testing.T) {
 	t.Parallel()
 	w := blocksWorld(t, true)
@@ -177,7 +177,7 @@ func TestIntegrationNobodyWaitsForGood(t *testing.T) {
 			w.apply(w.found(w.askAlone("breaks", "lan"), 0, cutShort, usualTwo, nil, nil))
 		}
 		want, list := BlockWhyRangeUnknown, []string{}
-		if d >= 3 {
+		if d > 0 {
 			want, list = BlockWhyNone, []string{"breaks"}
 		}
 		if got := w.whyNot("d1"); got != want {
@@ -197,6 +197,14 @@ func TestIntegrationNobodyWaitsForGood(t *testing.T) {
 	w.newcomer("new", "192.0.2.12")
 	if got := w.whyNot("d1"); got != BlockWhyRangeUnknown {
 		t.Errorf("with a new one there: %q", got)
+	}
+	w.step(19 * time.Hour)
+	if got := w.whyNot("d1"); got != BlockWhyRangeUnknown {
+		t.Errorf("19 hours after a new one has come: %q", got)
+	}
+	w.step(2 * time.Hour)
+	if got := w.whyNot("d1"); got != BlockWhyNone {
+		t.Errorf("21 hours after a new one has come: %q", got)
 	}
 	w.looksAt("new", usualTwo)
 	w.looksAt("breaks", usualTwo)

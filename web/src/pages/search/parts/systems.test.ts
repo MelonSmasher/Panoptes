@@ -25,4 +25,5 @@ test("storage systems are found by what's behind them", () => {
   expect(withFamilies("onefs")).toEqual(["onefs", "freebsd", "bsd"]);
   expect(withFamilies("dd-os")).toEqual(["dd-os", "linux"]);
   expect([nameFor("os", "ontap"), nameFor("os", "purity-fa")]).toEqual(["ONTAP", "Purity//FA"]);
+  expect([withFamilies("quts-hero"), withFamilies("sfos")]).toEqual([["quts-hero", "linux"], ["sfos", "linux"]]);
 });

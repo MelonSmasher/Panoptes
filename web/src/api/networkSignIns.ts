@@ -5,7 +5,7 @@ import { NetworkSignInService } from "../gen/panoptes/api/v1/network_signin_pb";
 import { defineSource } from "./source";
 import { sampleRefusals, sampleSignIns } from "./whoseSample";
 
-export type SignIn = { account: string; kind: string; last: Date; days: number };
+export type SignIn = { account: string; kind: string; last: Date; days: number; /** A person's, if a directory has said it. */ fullName?: string };
 export type Gap = { since: Date; until: Date };
 export type Server = {
   id: string;
@@ -39,6 +39,8 @@ export type Refusal = {
   kind: "person" | "unknown" | "computer";
   /** The person's account, or the name that a computer gave. */
   account: string;
+  /** A person's, if a directory has said it. */
+  fullName?: string;
   /** The account's permanent ID, for a person. */
   accountId: string;
   /** Not set if no device has the address, or two have it. */
@@ -88,13 +90,13 @@ export const [useSignIns] = defineSource<Source>((transport) => {
     },
     async device(deviceId, signal) {
       const { entries, reportsMissing, gap } = await client.listDeviceSignIns({ deviceId }, { signal });
-      return { reportsMissing, gap: gap && { since: timestampDate(gap.since!), until: timestampDate(gap.until!) }, entries: entries.map((e) => ({ account: e.account, kind: e.kind, days: e.days, last: timestampDate(e.last!) })) };
+      return { reportsMissing, gap: gap && { since: timestampDate(gap.since!), until: timestampDate(gap.until!) }, entries: entries.map((e) => ({ account: e.account, kind: e.kind, days: e.days, last: timestampDate(e.last!), fullName: e.fullName || undefined })) };
     },
     async refused({ reason, ...filter }, cursor, signal) {
       const { refusals, nextCursor, onlyCounted } = await client.listRefusals({ ...filter, reasons: reason ? [reason] : [], cursor }, { signal });
       return {
         refusals: refusals.map((r) => ({
-          id: r.id, kind: r.kind as Refusal["kind"], account: r.account, accountId: r.accountId, device: r.device && { id: r.device.id, name: r.device.name }, mac: r.mac, vendor: r.vendor, reason: r.reason, code: r.code,
+          id: r.id, kind: r.kind as Refusal["kind"], account: r.account, fullName: r.fullName || undefined, accountId: r.accountId, device: r.device && { id: r.device.id, name: r.device.name }, mac: r.mac, vendor: r.vendor, reason: r.reason, code: r.code,
           port: r.port, at: r.nas || r.nasAddress, wifi: r.wifi, portNumber: Number(r.nasPort), policy: r.policy, first: timestampDate(r.first!), last: timestampDate(r.last!), times: Number(r.times),
         })),
         next: nextCursor, onlyCounted: Number(onlyCounted),
@@ -128,7 +130,7 @@ function sample(): Source {
       const all = servers.length ? sampleRefusals() : [];
       const fits = (r: Refusal) =>
         (!deviceId || r.device?.id === deviceId) && (!mac || r.mac === mac) && (!accountId || r.accountId === accountId) && (!reason || r.reason === reason) &&
-        `${r.at} ${r.wifi}`.toLowerCase().includes(place.toLowerCase()) && `${r.account} ${r.device?.name ?? ""} ${r.mac}`.toLowerCase().includes(who.toLowerCase()) && (computers || who || r.kind !== "computer");
+        `${r.at} ${r.wifi}`.toLowerCase().includes(place.toLowerCase()) && `${r.account} ${r.fullName ?? ""} ${r.device?.name ?? ""} ${r.mac}`.toLowerCase().includes(who.toLowerCase()) && (computers || who || r.kind !== "computer");
       return { refusals: all.filter(fits), next: "", onlyCounted: sampleIsFull() ? 41_312 : 0 };
     },
     async device(id) {

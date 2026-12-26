@@ -32,6 +32,9 @@ func (s *Server) facts(ctx context.Context, orgID, id string) (*apiv1.Device_Fac
 				WHEN 'announcement' THEN (SELECT a.heard_at FROM device_announcements a WHERE (a.org_id, a.mac, a.address_space_id, a.kind, a.name) =
 					(f.org_id, (f.place->>'mac')::macaddr, f.place->>'space', f.place->>'kind', coalesce(f.place->>'name', '')))
 				WHEN 'neighbor' THEN NULL -- see below
+				WHEN 'directory' THEN (SELECT max(d.last_good_at) FROM device_macs m JOIN directory_computer_places p ON p.org_id = m.org_id AND p.mac = m.mac AND p.ended_at IS NULL
+					JOIN directory_computers c ON c.org_id = p.org_id AND c.object_id = p.object_id JOIN directory_computer_sources d ON d.org_id = c.org_id AND d.source_id = c.source_id AND d.enabled
+					WHERE m.org_id = f.org_id AND m.device_id = f.device_id)
 				ELSE (SELECT CASE f.clue WHEN 'units' THEN t.units_at WHEN 'snmp' THEN t.system_at END
 					FROM infrastructure_devices i JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 					WHERE i.org_id = f.org_id AND i.device_id = f.device_id ORDER BY t.answered_at DESC LIMIT 1)

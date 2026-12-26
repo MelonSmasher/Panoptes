@@ -202,6 +202,7 @@ func TestIntegrationScriptsCantTellWhatTheyArentFor(t *testing.T) {
 		if hidden == 1 {
 			a.Note = "the password is swordfish"
 			a.Person, a.PersonID, a.Ownership, a.Use = `EXAMPLE\swordfish`, "S-1-5-21-1-1-1-7", "personal", "main"
+			a.PersonName, a.PersonDepartment = "Sam Swordfish", "Department of swordfish"
 			sv := &a.Services[0]
 			sv.Vulns = []indexer.Vulnerability{{ID: "CVE-2024-0001", KEV: true, Severity: "critical", Confidence: "likely"}}
 			for n := range 10_000 { // more than fit
@@ -223,7 +224,7 @@ func TestIntegrationScriptsCantTellWhatTheyArentFor(t *testing.T) {
 		http.StatusOK: {"swordfish", "-swordfish", "ssh", "service.text:swordfish", "-service.text:swordfish", "data:swordfish", "tag:login", "ocr"},
 		http.StatusForbidden: {
 			"note:password", "-note:password", "all:swordfish", "all:cve", "has_vuln:true", "has_vuln:false", "-has_vuln:true", "vuln:CVE-2024-0001", "vuln.kev:true", "vuln.unchecked:true", "vuln.suppressed:true",
-			"person:swordfish", "-person:swordfish", "person.id:S-1-5-21-1-1-1-7", "ownership:personal", "-use:main", "port:22 OR use:main",
+			"person:swordfish", "-person:swordfish", "person.id:S-1-5-21-1-1-1-7", "department:swordfish", "ownership:personal", "-use:main", "port:22 OR use:main",
 			"has_screenshot:true", "screenshot.label:login", "screenshot.ocr_text:swordfish", "port:22 OR has_vuln:true",
 		},
 		http.StatusBadRequest: {"has_vulm:true", "vulns:x"},

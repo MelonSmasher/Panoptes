@@ -15,6 +15,7 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/collect"
+	"github.com/melonsmasher/panoptes/internal/singlemib/makers"
 	"github.com/melonsmasher/panoptes/internal/snmp"
 )
 
@@ -125,6 +126,7 @@ func (p *planner) addSingleDevice(d *enrollv1.SingleDevice, exclusions []*enroll
 		EngineID:    slices.Clone(d.GetEngineId()),
 		MAC:         slices.Clone(d.GetOnlyMac()),
 		Ways:        waysTo(address, nearIn(p.ranges, space, hostPrefix), p.named.elsewhere(space)),
+		KnownMaker:  makers.Known(d.GetKnownMaker()),
 	}
 	if sec := d.GetIntervalSeconds(); sec > 0 {
 		out.Interval = time.Duration(sec) * time.Second

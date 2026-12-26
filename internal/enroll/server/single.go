@@ -14,6 +14,7 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+	"github.com/melonsmasher/panoptes/internal/singlemib/makers"
 )
 
 // SingleSecrets encrypts named SNMP logins for single devices (printers, UPSes, storage) under a
@@ -119,6 +120,10 @@ func (c Configs) addSingleDevices(ctx context.Context, tx pgx.Tx, config *enroll
 	if len(facts) == 0 {
 		return false, nil
 	}
+	made, err := noteSingleMakers(ctx, tx, config.GetOrgId(), facts)
+	if err != nil {
+		return false, err
+	}
 
 	// Load encrypted single-device logins referenced by these approvals.
 	loginIDs := make([]string, 0, len(facts))
@@ -175,9 +180,35 @@ func (c Configs) addSingleDevices(ctx context.Context, tx pgx.Tx, config *enroll
 			EngineId:        slices.Clone(only.Engine),
 			OnlyMac:         slices.Clone(only.FirstMAC()),
 			IntervalSeconds: singleIntervalSeconds(kind),
+			KnownMaker:      made[f.DeviceID],
 		})
 	}
 	return pending, nil
+}
+
+// noteSingleMakers returns who made the storage boxes among these, if there are places to ask for more, and writes down that the eye is
+// told so. What a box has said at another maker's place goes: it wasn't one of theirs.
+func noteSingleMakers(ctx context.Context, tx pgx.Tx, orgID string, facts []mayuse.SingleDevice) (map[string]string, error) {
+	made := map[string]string{}
+	var ids, told []string
+	for _, f := range facts {
+		if enrollv1.SingleDevice_Kind(f.Kind) == enrollv1.SingleDevice_KIND_STORAGE {
+			ids = append(ids, f.DeviceID)
+		}
+	}
+	rows, _ := tx.Query(ctx, `SELECT device_id, value FROM device_facts_now WHERE org_id = $1 AND device_id = ANY ($2) AND fact = 'maker'`, orgID, ids)
+	var id, maker string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &maker}, func() error { made[id] = makers.Known(maker); return nil }); err != nil {
+		return nil, fmt.Errorf("enroll: looking who made single devices: %w", err)
+	}
+	for _, id := range ids {
+		told = append(told, made[id])
+	}
+	if _, err := tx.Exec(ctx, `UPDATE single_approvals a SET told_maker = n.maker, said_model = '', said_version = '' FROM unnest($2::text[], $3::text[]) AS n (id, maker)
+		WHERE a.org_id = $1 AND a.device_id = n.id AND a.told_maker <> n.maker`, orgID, ids, told); err != nil {
+		return nil, fmt.Errorf("enroll: noting who made single devices: %w", err)
+	}
+	return made, nil
 }
 
 func noteSingleTold(ctx context.Context, tx pgx.Tx, orgID string, facts []mayuse.SingleDevice) error {

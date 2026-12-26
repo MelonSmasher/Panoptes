@@ -134,6 +134,8 @@ type polled struct {
 	// listed are the addresses that it said are its own, just now.
 	listed []listing
 	macs   []identity.MAC
+	// notOwn are the devices that have some of those MACs, and aren't known to be this one.
+	notOwn []string
 	// baselineUntil is when its first cycle ended. Zero: it hasn't.
 	baselineUntil time.Time
 	// enrolled says that it has just got its place in the inventory. Until then, nobody could be said to be at its ports.
@@ -1366,6 +1368,9 @@ func (s *switches) settle(ctx context.Context) error {
 		if err := s.storeState(ctx, p); err != nil {
 			return err
 		}
+		if err := s.joinItself(ctx, p); err != nil {
+			return err
+		}
 		if err := s.storeClock(ctx, p); err != nil {
 			return err
 		}
@@ -1406,6 +1411,12 @@ func (s *switches) enroll(ctx context.Context, p *polled) error {
 		return err
 	}
 	s.renamed = s.renamed || len(ch.Aliases) > 0 // what was somebody else's is its own now
+	p.notOwn = p.notOwn[:0]
+	for _, c := range ch.NotItsOwn {
+		if id := string(c.Device); !slices.Contains(p.notOwn, id) {
+			p.notOwn = append(p.notOwn, id)
+		}
+	}
 	if err := s.noteClaims(ctx, p, device, ch.NotItsOwn); err != nil {
 		return err
 	}

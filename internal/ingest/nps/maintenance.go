@@ -161,6 +161,8 @@ type SignIn struct {
 	Account string    `json:"account"`
 	Last    time.Time `json:"last"`
 	Days    int32     `json:"days"`
+	// FullName is a person's, if a directory has said it.
+	FullName string `json:"full_name"`
 }
 
 // Device resolves ownership afresh, including after a merge, a split or a key
@@ -171,7 +173,8 @@ func Device(ctx context.Context, pool *pgxpool.Pool, org, id string) ([]SignIn, 
  WHERE m.org_id=$1 AND m.device_id=$2 AND NOT is_visitor($1,$2)
  AND NOT EXISTS(SELECT FROM device_macs o WHERE o.org_id=$1 AND o.mac=m.mac AND o.device_id<>$2))
  SELECT CASE WHEN (array_agg(uncertain ORDER BY ticks DESC,number DESC,server_id,account))[1] THEN 'uncertain' ELSE kind END,(array_agg(account ORDER BY ticks DESC,number DESC,server_id,account))[1],
- max(last_at),count(DISTINCT day) FROM signin_days JOIN eligible USING(mac)
+ max(last_at),count(DISTINCT day),coalesce((SELECT p.full_name FROM directory_people p WHERE p.org_id=$1 AND p.identity_key=signin_days.identity_key AND signin_days.kind='person'),'')
+ FROM signin_days JOIN eligible USING(mac)
  WHERE org_id=$1 AND last_at>=now()-interval '90 days'
  GROUP BY kind,identity_key ORDER BY max(ticks) DESC,kind,identity_key LIMIT 100`, org, id)
 	if err != nil {

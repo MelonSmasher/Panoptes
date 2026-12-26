@@ -133,7 +133,7 @@ func TestFieldValues(t *testing.T) {
 		MACs: []string{"00:00:5e:00:53:01", "00:00:5e:00:53:02"}, Site: &indexer.Ref{ID: "s-1", Name: "Office"}, Randomized: true,
 		DHCP: &indexer.DHCP{Fingerprint: "1,3"},
 		// These are only for administrators, and whoever calls this doesn't say for whom it is.
-		Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", Ownership: "personal", Use: "main",
+		Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", PersonName: "Sam Rivers", PersonDepartment: "Library", Ownership: "personal", Use: "main",
 	}
 	got := map[string][]string{}
 	for _, v := range fieldValues(doc, nil, "status", "vendor", "has_vuln") {
@@ -260,8 +260,9 @@ func TestListFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(resp.Msg.GetFilters()) - len(others.Msg.GetFilters()); n != len(indexer.People) {
-		t.Errorf("a viewer is offered %d fewer than an administrator, and not %d", n, len(indexer.People))
+	// Each part of the index that's only for administrators has a filter, but for the full name: person: looks in that, too.
+	if n, want := len(resp.Msg.GetFilters())-len(others.Msg.GetFilters()), len(indexer.People)-1; n != want {
+		t.Errorf("a viewer is offered %d fewer than an administrator, and not %d", n, want)
 	}
 	filters := map[string]*apiv1.Filter{}
 	for _, f := range resp.Msg.GetFilters() {

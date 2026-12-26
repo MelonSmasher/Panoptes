@@ -598,6 +598,10 @@ func TestSystemVersionRules(t *testing.T) {
 		e       Evidence
 		os, ver string
 	}{
+		"dsm-by-snmp":            {Evidence{Units: []Unit{{Model: "DS999+", Software: "DSM 9.8-98765"}}}, "dsm", "9.8-98765"},
+		"qts-by-snmp":            {Evidence{Units: []Unit{{Model: "TS-999A", Software: "QTS 9.8.7.6543"}}}, "qts", "9.8.7.6543"},
+		"quts-hero-by-snmp":      {Evidence{Units: []Unit{{Model: "TS-999A", Software: "QuTS hero h9.8.7.6543"}}}, "quts-hero", "h9.8.7.6543"},
+		"sfos-by-snmp":           {Evidence{Units: []Unit{{Software: "SFOS 98.7.6 MR-6-Build543"}}}, "sfos", "98.7.6"},
 		"dsm-by-mdns":            {Evidence{MDNS: []MDNS{{Service: "_http._tcp", Text: map[string]string{"vendor": "Synology", "model": "DS999+", "version_major": "9", "version_minor": "8", "version_build": "98765"}}}}, "dsm", "9.8-98765"},
 		"polycom-uc-by-lldp":     {Evidence{Neighbors: []Neighbor{{Description: "Polycom;SoundPointIP-SPIP_999;Example;SIP/4.0.98.7654/05-Jan-28 10:00;"}}}, "polycom-uc", "4.0.98.7654"},
 		"hiveos-version-by-page": {Evidence{Services: []Service{{Port: 443, Protocol: "http", Cert: hiveAP, App: "hiveos", Version: "99.8r7a"}}}, "hiveos", "99.8r7a"},

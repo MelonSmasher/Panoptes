@@ -17,7 +17,7 @@ func TestWhatKeysMayUse(t *testing.T) {
 		}
 	}
 	for use, want := range map[KeyUse]string{
-		NoKey:         "all has_screenshot ink ownership person person.id power runtime screenshot.hash screenshot.label screenshot.ocr_text signin.reason signin.refused snmp toner use volume",
+		NoKey:         "all department has_screenshot ink ownership person person.id power runtime screenshot.hash screenshot.label screenshot.ocr_text signin.reason signin.refused snmp toner use volume",
 		KeysWithVulns: "has_vuln vuln vuln.confidence vuln.cvss vuln.epss vuln.kev vuln.severity vuln.suppressed vuln.unchecked",
 		KeysWithNotes: "note",
 	} {
@@ -73,7 +73,7 @@ func TestRegistryOfAUser(t *testing.T) {
 			only = append(only, f.Name)
 		}
 	}
-	if got := strings.Join(only, " "); got != "person person.id ownership use signin.refused signin.reason" {
+	if got := strings.Join(only, " "); got != "person department person.id ownership use signin.refused signin.reason" {
 		t.Errorf("only administrators can use %s", got)
 	}
 }

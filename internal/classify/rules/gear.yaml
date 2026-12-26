@@ -393,6 +393,17 @@
   says: {maker: MikroTik, model: $model, firmware: $firmware, os: swos}
   yes:
     - snmp: {description: CSS326-24G-2S+ SwOS v9.87}
+- id: sfos-by-snmp
+  strength: certain
+  why: Sophos' firewalls say so, at a place that Sophos has for that. Their description only says Linux.
+  if:
+    snmp: {software: ["SFOS {firmware:*} {_:*}", "SFOS {firmware:*}"]}
+  says: {firmware: $firmware, os: sfos}
+  yes:
+    - units: [{software: SFOS 98.7.6 MR-6-Build543}]
+    - units: [{software: SFOS 98.7.6}]
+  no:
+    - units: [{software: 98.7.6 MR-6-Build543}]
 - id: meraki-named
   strength: certain
   untried: true

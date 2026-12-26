@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,13 +27,22 @@ const OnlyOnce = `NOT EXISTS (SELECT 1 FROM directory_computers o
 
 // ProbablyItsDevice is the device that's probably a computer c, by the same rules as for one that has signed in to the network: where it was last, and none if another
 // computer was there since it first came, or within two weeks, or if another one has signed in there with its own account.
-const ProbablyItsDevice = `coalesce((SELECT ` + TheOne + ` FROM (SELECT (` + TheDeviceAt + `
+const ProbablyItsDevice = foundAt + `
 		AND NOT EXISTS (SELECT 1 FROM directory_computer_places o WHERE o.org_id = c.org_id AND o.mac = x.mac AND o.object_id <> c.object_id
 			AND (o.last_at >= x.first_at OR o.last_at > $8::timestamptz - interval '14 days'))
 		AND NOT EXISTS (SELECT 1 FROM signin_seen o WHERE o.org_id = c.org_id AND o.mac = x.mac AND o.kind = 'computer' AND o.identity_key <> c.object_sid
-			AND o.last_at > $8::timestamptz - interval '14 days')) AS device
+			AND o.last_at > $8::timestamptz - interval '14 days')` + last
+
+// whereItIs is the device at which a computer c was found last, whoever else was there. It only counts for a device that says right now which
+// computer it is: then it doesn't matter who had its adapter before, or which name it had.
+const whereItIs = foundAt + last
+
+const (
+	foundAt = `coalesce((SELECT ` + TheOne + ` FROM (SELECT (` + TheDeviceAt
+	last    = `) AS device
 	FROM (SELECT s.mac, s.first_at, s.last_at, max(s.last_at) OVER () AS newest FROM directory_computer_places s WHERE s.org_id = c.org_id AND s.object_id = c.object_id AND s.ended_at IS NULL
 		AND c.disabled IS NOT TRUE AND c.gone_at IS NULL) x WHERE x.last_at = x.newest) y), '')`
+)
 
 // TheOne is the device of all rows y, if it's one and the same for each of them.
 const TheOne = `CASE WHEN count(y.device) = count(*) AND count(DISTINCT y.device) = 1 THEN min(y.device) END`
@@ -74,18 +82,18 @@ func callsItself(services []classify.Service) (all []computer) {
 
 // inDirectory returns what a directory says about a device, if it's certainly one of the computers there. Three things have to hold: the device
 // says the computer's full name itself, with the build that the directory has, DNS leads from that name to this device, and the computer is
-// enabled. A name alone proves nothing, because anybody can give a laptop any name.
-func inDirectory(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.DeviceID, services []classify.Service, now time.Time) (*classify.Directory, error) {
+// enabled. A directory that's turned off says nothing. A name alone proves nothing, because anybody can give a laptop any name.
+func inDirectory(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.DeviceID, services []classify.Service) (*classify.Directory, error) {
 	said := callsItself(services)
 	if len(said) == 0 || slices.ContainsFunc(said, func(c computer) bool { return c != said[0] }) {
 		return nil, nil //nolint:nilnil // it says nothing, as most do, or one of its ports leads to another machine
 	}
 	rows, _ := tx.Query(ctx, `SELECT lower(c.dns_host_name), substring(c.os_version FROM '([0-9]{4,5})(?:\.[0-9]+)?\)?$')::int, c.os
-		FROM directory_computers c
-		WHERE c.org_id = $1 AND c.gone_at IS NULL AND c.disabled IS FALSE AND c.is_windows AND c.os_version ~ '[0-9]{4,5}(\.[0-9]+)?\)?$' AND `+OnlyOnce+`
+		FROM directory_computers c JOIN directory_computer_sources d ON d.org_id = c.org_id AND d.source_id = c.source_id
+		WHERE c.org_id = $1 AND d.enabled AND c.gone_at IS NULL AND c.disabled IS FALSE AND c.is_windows AND c.os_version ~ '[0-9]{4,5}(\.[0-9]+)?\)?$' AND `+OnlyOnce+`
 			AND c.object_id IN (SELECT x.object_id FROM directory_computer_places x JOIN device_macs m ON m.org_id = x.org_id AND m.mac = x.mac
 				WHERE x.org_id = $1 AND x.ended_at IS NULL AND m.device_id = $2)
-			AND `+strings.ReplaceAll(ProbablyItsDevice, "$8", "$3")+` = $2`, org, id, now)
+			AND `+whereItIs+` = $2`, org, id)
 	var out []classify.Directory
 	var c computer
 	var system string

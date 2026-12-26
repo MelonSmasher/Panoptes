@@ -285,6 +285,28 @@ test("the timeline says who decided that, and who took it back", async () => {
   expect(screen.getAllByRole("link", { name: "hall" })[0]!.getAttribute("href")).toBe("/device/x");
 });
 
+test("what Panoptes found out by itself isn't said to be anybody's decision, and can be undone", async () => {
+  const at = new Date(2026, 10, 20);
+  const other = { id: "", name: "den" };
+  renderSearch(`/device/${cable}`, {
+    decisions: async (id: string) => ({
+      ...(await createSampleApi().decisions(id)),
+      decisions: [{ id: "1", at, by: "", what: "merged" as const, other, macs: [], ips: ["198.51.100.1"], canUndo: true, itself: true }],
+    }),
+  });
+  const said = await belongs();
+  expect(said.textContent).toContain("Panoptes found that out");
+  expect(said.textContent).not.toContain("Somebody");
+  expect(within(said).getByRole("button", { name: /^Undo/ })).toBeTruthy();
+});
+
+test("the timeline doesn't say that somebody did it, either", async () => {
+  const entries = [{ kind: "decided" as const, at: new Date(2026, 10, 20), what: "merged" as const, other: { id: "", name: "den" }, undone: false, itself: true }];
+  renderSearch(`/device/${cable}/timeline`, { timeline: () => Promise.resolve({ entries }) });
+  await screen.findByText("den");
+  expect(screen.getAllByRole("listitem").map((li) => li.textContent!).filter((t) => t.includes("merged"))).toEqual([expect.stringMatching(/Panoptes merged den into it$/)]);
+});
+
 test("in the sample, both timelines tell of it", async () => {
   const api = createSampleApi();
   const { hits } = await api.search({ query: `hostname:${laptop}`, page: 1, pageSize: 9, facets: [] });

@@ -440,11 +440,12 @@ type Service struct {
 	// out by whoever stores it.
 	Data string `protobuf:"bytes,9,opt,name=data,proto3" json:"data,omitempty"`
 	// Unset if it doesn't speak that.
-	Http *Http `protobuf:"bytes,10,opt,name=http,proto3" json:"http,omitempty"`
-	Ssl  *Ssl  `protobuf:"bytes,11,opt,name=ssl,proto3" json:"ssl,omitempty"`
-	Ssh  *Ssh  `protobuf:"bytes,12,opt,name=ssh,proto3" json:"ssh,omitempty"`
-	Upnp *Upnp `protobuf:"bytes,13,opt,name=upnp,proto3" json:"upnp,omitempty"`
-	Smb  *Smb  `protobuf:"bytes,18,opt,name=smb,proto3" json:"smb,omitempty"`
+	Http       *Http       `protobuf:"bytes,10,opt,name=http,proto3" json:"http,omitempty"`
+	Ssl        *Ssl        `protobuf:"bytes,11,opt,name=ssl,proto3" json:"ssl,omitempty"`
+	Ssh        *Ssh        `protobuf:"bytes,12,opt,name=ssh,proto3" json:"ssh,omitempty"`
+	Upnp       *Upnp       `protobuf:"bytes,13,opt,name=upnp,proto3" json:"upnp,omitempty"`
+	Smb        *Smb        `protobuf:"bytes,18,opt,name=smb,proto3" json:"smb,omitempty"`
+	SnmpEngine *SnmpEngine `protobuf:"bytes,23,opt,name=snmp_engine,json=snmpEngine,proto3" json:"snmp_engine,omitempty"`
 	// What it tells of the things behind it, such as the application that its web page belongs to. That's apart from
 	// product and version, which are about the server software, and it's no reason to take it for another service.
 	About []*About `protobuf:"bytes,19,rep,name=about,proto3" json:"about,omitempty"`
@@ -606,6 +607,13 @@ func (x *Service) GetSmb() *Smb {
 	return nil
 }
 
+func (x *Service) GetSnmpEngine() *SnmpEngine {
+	if x != nil {
+		return x.SnmpEngine
+	}
+	return nil
+}
+
 func (x *Service) GetAbout() []*About {
 	if x != nil {
 		return x.About
@@ -676,6 +684,71 @@ func (x *Service) GetHangsUp() bool {
 	return false
 }
 
+// SnmpEngine is what an SNMP agent says about itself before anybody has signed in. Nobody signs that, so whoever has read it there can
+// say the same. A copied configuration or a cloned machine can have the same ID, but it hasn't started at the same moment.
+type SnmpEngine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 5 to 32 bytes.
+	Id []byte `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// How often it has started, and when it did the last time, by the worker's clock. started_at is unset if it doesn't say: some only
+	// tell those who sign in.
+	Boots         uint32                 `protobuf:"varint,2,opt,name=boots,proto3" json:"boots,omitempty"`
+	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnmpEngine) Reset() {
+	*x = SnmpEngine{}
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnmpEngine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnmpEngine) ProtoMessage() {}
+
+func (x *SnmpEngine) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnmpEngine.ProtoReflect.Descriptor instead.
+func (*SnmpEngine) Descriptor() ([]byte, []int) {
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SnmpEngine) GetId() []byte {
+	if x != nil {
+		return x.Id
+	}
+	return nil
+}
+
+func (x *SnmpEngine) GetBoots() uint32 {
+	if x != nil {
+		return x.Boots
+	}
+	return 0
+}
+
+func (x *SnmpEngine) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
 // About is something that a rule read in an answer. The rules are data: internal/enrich/about/rules.yaml.
 type About struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -706,7 +779,7 @@ type About struct {
 
 func (x *About) Reset() {
 	*x = About{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[1]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +791,7 @@ func (x *About) String() string {
 func (*About) ProtoMessage() {}
 
 func (x *About) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[1]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +804,7 @@ func (x *About) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use About.ProtoReflect.Descriptor instead.
 func (*About) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{1}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *About) GetSubject() AboutSubject {
@@ -828,7 +901,7 @@ type Reading struct {
 
 func (x *Reading) Reset() {
 	*x = Reading{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[2]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -840,7 +913,7 @@ func (x *Reading) String() string {
 func (*Reading) ProtoMessage() {}
 
 func (x *Reading) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[2]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -853,7 +926,7 @@ func (x *Reading) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reading.ProtoReflect.Descriptor instead.
 func (*Reading) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{2}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Reading) GetKind() ReadingKind {
@@ -896,7 +969,7 @@ type Asked struct {
 
 func (x *Asked) Reset() {
 	*x = Asked{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[3]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -908,7 +981,7 @@ func (x *Asked) String() string {
 func (*Asked) ProtoMessage() {}
 
 func (x *Asked) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[3]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -921,7 +994,7 @@ func (x *Asked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Asked.ProtoReflect.Descriptor instead.
 func (*Asked) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Asked) GetRule() string {
@@ -955,7 +1028,7 @@ type Screenshot struct {
 
 func (x *Screenshot) Reset() {
 	*x = Screenshot{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[4]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -967,7 +1040,7 @@ func (x *Screenshot) String() string {
 func (*Screenshot) ProtoMessage() {}
 
 func (x *Screenshot) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[4]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -980,7 +1053,7 @@ func (x *Screenshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Screenshot.ProtoReflect.Descriptor instead.
 func (*Screenshot) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{4}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Screenshot) GetUploadId() string {
@@ -1044,7 +1117,7 @@ type Http struct {
 
 func (x *Http) Reset() {
 	*x = Http{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[5]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1056,7 +1129,7 @@ func (x *Http) String() string {
 func (*Http) ProtoMessage() {}
 
 func (x *Http) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[5]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1069,7 +1142,7 @@ func (x *Http) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Http.ProtoReflect.Descriptor instead.
 func (*Http) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Http) GetStatus() uint32 {
@@ -1176,7 +1249,7 @@ type Favicon struct {
 
 func (x *Favicon) Reset() {
 	*x = Favicon{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[6]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1188,7 +1261,7 @@ func (x *Favicon) String() string {
 func (*Favicon) ProtoMessage() {}
 
 func (x *Favicon) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[6]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1201,7 +1274,7 @@ func (x *Favicon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Favicon.ProtoReflect.Descriptor instead.
 func (*Favicon) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Favicon) GetHash() int32 {
@@ -1229,7 +1302,7 @@ type HttpComponent struct {
 
 func (x *HttpComponent) Reset() {
 	*x = HttpComponent{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[7]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1241,7 +1314,7 @@ func (x *HttpComponent) String() string {
 func (*HttpComponent) ProtoMessage() {}
 
 func (x *HttpComponent) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[7]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1254,7 +1327,7 @@ func (x *HttpComponent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpComponent.ProtoReflect.Descriptor instead.
 func (*HttpComponent) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *HttpComponent) GetName() string {
@@ -1296,7 +1369,7 @@ type Ssl struct {
 
 func (x *Ssl) Reset() {
 	*x = Ssl{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[8]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1308,7 +1381,7 @@ func (x *Ssl) String() string {
 func (*Ssl) ProtoMessage() {}
 
 func (x *Ssl) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[8]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1321,7 +1394,7 @@ func (x *Ssl) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ssl.ProtoReflect.Descriptor instead.
 func (*Ssl) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{8}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Ssl) GetCert() *Certificate {
@@ -1391,7 +1464,7 @@ type Cipher struct {
 
 func (x *Cipher) Reset() {
 	*x = Cipher{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[9]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1476,7 @@ func (x *Cipher) String() string {
 func (*Cipher) ProtoMessage() {}
 
 func (x *Cipher) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[9]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1489,7 @@ func (x *Cipher) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cipher.ProtoReflect.Descriptor instead.
 func (*Cipher) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{9}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Cipher) GetName() string {
@@ -1472,7 +1545,7 @@ type Certificate struct {
 
 func (x *Certificate) Reset() {
 	*x = Certificate{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[10]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1484,7 +1557,7 @@ func (x *Certificate) String() string {
 func (*Certificate) ProtoMessage() {}
 
 func (x *Certificate) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[10]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1497,7 +1570,7 @@ func (x *Certificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Certificate.ProtoReflect.Descriptor instead.
 func (*Certificate) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{10}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Certificate) GetSubjectCn() string {
@@ -1626,7 +1699,7 @@ type Ssh struct {
 
 func (x *Ssh) Reset() {
 	*x = Ssh{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[11]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1638,7 +1711,7 @@ func (x *Ssh) String() string {
 func (*Ssh) ProtoMessage() {}
 
 func (x *Ssh) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[11]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1651,7 +1724,7 @@ func (x *Ssh) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ssh.ProtoReflect.Descriptor instead.
 func (*Ssh) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{11}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Ssh) GetType() string {
@@ -1715,7 +1788,7 @@ type Smb struct {
 
 func (x *Smb) Reset() {
 	*x = Smb{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[12]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1727,7 +1800,7 @@ func (x *Smb) String() string {
 func (*Smb) ProtoMessage() {}
 
 func (x *Smb) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[12]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1740,7 +1813,7 @@ func (x *Smb) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Smb.ProtoReflect.Descriptor instead.
 func (*Smb) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{12}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Smb) GetVersions() []string {
@@ -1770,7 +1843,7 @@ type Upnp struct {
 
 func (x *Upnp) Reset() {
 	*x = Upnp{}
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[13]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1782,7 +1855,7 @@ func (x *Upnp) String() string {
 func (*Upnp) ProtoMessage() {}
 
 func (x *Upnp) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[13]
+	mi := &file_panoptes_enrich_v1_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1795,7 +1868,7 @@ func (x *Upnp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Upnp.ProtoReflect.Descriptor instead.
 func (*Upnp) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{13}
+	return file_panoptes_enrich_v1_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Upnp) GetDeviceType() string {
@@ -1830,7 +1903,7 @@ var File_panoptes_enrich_v1_service_proto protoreflect.FileDescriptor
 
 const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\n" +
-	" panoptes/enrich/v1/service.proto\x12\x12panoptes.enrich.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\a\n" +
+	" panoptes/enrich/v1/service.proto\x12\x12panoptes.enrich.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe0\a\n" +
 	"\aService\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12;\n" +
 	"\ttransport\x18\x02 \x01(\x0e2\x1d.panoptes.enrich.v1.TransportR\ttransport\x12;\n" +
@@ -1847,7 +1920,9 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\x03ssl\x18\v \x01(\v2\x17.panoptes.enrich.v1.SslR\x03ssl\x12)\n" +
 	"\x03ssh\x18\f \x01(\v2\x17.panoptes.enrich.v1.SshR\x03ssh\x12,\n" +
 	"\x04upnp\x18\r \x01(\v2\x18.panoptes.enrich.v1.UpnpR\x04upnp\x12)\n" +
-	"\x03smb\x18\x12 \x01(\v2\x17.panoptes.enrich.v1.SmbR\x03smb\x12/\n" +
+	"\x03smb\x18\x12 \x01(\v2\x17.panoptes.enrich.v1.SmbR\x03smb\x12?\n" +
+	"\vsnmp_engine\x18\x17 \x01(\v2\x1e.panoptes.enrich.v1.SnmpEngineR\n" +
+	"snmpEngine\x12/\n" +
 	"\x05about\x18\x13 \x03(\v2\x19.panoptes.enrich.v1.AboutR\x05about\x12!\n" +
 	"\fabout_looked\x18\x14 \x01(\bR\vaboutLooked\x12/\n" +
 	"\x05asked\x18\x15 \x03(\v2\x19.panoptes.enrich.v1.AskedR\x05asked\x126\n" +
@@ -1861,7 +1936,13 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"unfinished\x12\x1a\n" +
 	"\bcompared\x18\x11 \x01(\bR\bcompared\x12\x19\n" +
 	"\basked_as\x18\x18 \x01(\tR\aaskedAs\x12\x19\n" +
-	"\bhangs_up\x18\x19 \x01(\bR\ahangsUp\"\x84\x03\n" +
+	"\bhangs_up\x18\x19 \x01(\bR\ahangsUp\"m\n" +
+	"\n" +
+	"SnmpEngine\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\fR\x02id\x12\x14\n" +
+	"\x05boots\x18\x02 \x01(\rR\x05boots\x129\n" +
+	"\n" +
+	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\"\x84\x03\n" +
 	"\x05About\x12:\n" +
 	"\asubject\x18\x01 \x01(\x0e2 .panoptes.enrich.v1.AboutSubjectR\asubject\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x1a\n" +
@@ -2038,7 +2119,7 @@ func file_panoptes_enrich_v1_service_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_enrich_v1_service_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_panoptes_enrich_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_panoptes_enrich_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_panoptes_enrich_v1_service_proto_goTypes = []any{
 	(ReadingKind)(0),              // 0: panoptes.enrich.v1.ReadingKind
 	(Question)(0),                 // 1: panoptes.enrich.v1.Question
@@ -2048,52 +2129,55 @@ var file_panoptes_enrich_v1_service_proto_goTypes = []any{
 	(Transport)(0),                // 5: panoptes.enrich.v1.Transport
 	(SmbSigning)(0),               // 6: panoptes.enrich.v1.SmbSigning
 	(*Service)(nil),               // 7: panoptes.enrich.v1.Service
-	(*About)(nil),                 // 8: panoptes.enrich.v1.About
-	(*Reading)(nil),               // 9: panoptes.enrich.v1.Reading
-	(*Asked)(nil),                 // 10: panoptes.enrich.v1.Asked
-	(*Screenshot)(nil),            // 11: panoptes.enrich.v1.Screenshot
-	(*Http)(nil),                  // 12: panoptes.enrich.v1.Http
-	(*Favicon)(nil),               // 13: panoptes.enrich.v1.Favicon
-	(*HttpComponent)(nil),         // 14: panoptes.enrich.v1.HttpComponent
-	(*Ssl)(nil),                   // 15: panoptes.enrich.v1.Ssl
-	(*Cipher)(nil),                // 16: panoptes.enrich.v1.Cipher
-	(*Certificate)(nil),           // 17: panoptes.enrich.v1.Certificate
-	(*Ssh)(nil),                   // 18: panoptes.enrich.v1.Ssh
-	(*Smb)(nil),                   // 19: panoptes.enrich.v1.Smb
-	(*Upnp)(nil),                  // 20: panoptes.enrich.v1.Upnp
-	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(*SnmpEngine)(nil),            // 8: panoptes.enrich.v1.SnmpEngine
+	(*About)(nil),                 // 9: panoptes.enrich.v1.About
+	(*Reading)(nil),               // 10: panoptes.enrich.v1.Reading
+	(*Asked)(nil),                 // 11: panoptes.enrich.v1.Asked
+	(*Screenshot)(nil),            // 12: panoptes.enrich.v1.Screenshot
+	(*Http)(nil),                  // 13: panoptes.enrich.v1.Http
+	(*Favicon)(nil),               // 14: panoptes.enrich.v1.Favicon
+	(*HttpComponent)(nil),         // 15: panoptes.enrich.v1.HttpComponent
+	(*Ssl)(nil),                   // 16: panoptes.enrich.v1.Ssl
+	(*Cipher)(nil),                // 17: panoptes.enrich.v1.Cipher
+	(*Certificate)(nil),           // 18: panoptes.enrich.v1.Certificate
+	(*Ssh)(nil),                   // 19: panoptes.enrich.v1.Ssh
+	(*Smb)(nil),                   // 20: panoptes.enrich.v1.Smb
+	(*Upnp)(nil),                  // 21: panoptes.enrich.v1.Upnp
+	(*timestamppb.Timestamp)(nil), // 22: google.protobuf.Timestamp
 }
 var file_panoptes_enrich_v1_service_proto_depIdxs = []int32{
 	5,  // 0: panoptes.enrich.v1.Service.transport:type_name -> panoptes.enrich.v1.Transport
-	21, // 1: panoptes.enrich.v1.Service.observed_at:type_name -> google.protobuf.Timestamp
-	12, // 2: panoptes.enrich.v1.Service.http:type_name -> panoptes.enrich.v1.Http
-	15, // 3: panoptes.enrich.v1.Service.ssl:type_name -> panoptes.enrich.v1.Ssl
-	18, // 4: panoptes.enrich.v1.Service.ssh:type_name -> panoptes.enrich.v1.Ssh
-	20, // 5: panoptes.enrich.v1.Service.upnp:type_name -> panoptes.enrich.v1.Upnp
-	19, // 6: panoptes.enrich.v1.Service.smb:type_name -> panoptes.enrich.v1.Smb
-	8,  // 7: panoptes.enrich.v1.Service.about:type_name -> panoptes.enrich.v1.About
-	10, // 8: panoptes.enrich.v1.Service.asked:type_name -> panoptes.enrich.v1.Asked
-	1,  // 9: panoptes.enrich.v1.Service.settled:type_name -> panoptes.enrich.v1.Question
-	4,  // 10: panoptes.enrich.v1.Service.access:type_name -> panoptes.enrich.v1.Access
-	11, // 11: panoptes.enrich.v1.Service.screenshot:type_name -> panoptes.enrich.v1.Screenshot
-	3,  // 12: panoptes.enrich.v1.About.subject:type_name -> panoptes.enrich.v1.AboutSubject
-	21, // 13: panoptes.enrich.v1.About.observed_at:type_name -> google.protobuf.Timestamp
-	9,  // 14: panoptes.enrich.v1.About.readings:type_name -> panoptes.enrich.v1.Reading
-	0,  // 15: panoptes.enrich.v1.Reading.kind:type_name -> panoptes.enrich.v1.ReadingKind
-	2,  // 16: panoptes.enrich.v1.Asked.outcome:type_name -> panoptes.enrich.v1.AskedOutcome
-	21, // 17: panoptes.enrich.v1.Screenshot.taken_at:type_name -> google.protobuf.Timestamp
-	13, // 18: panoptes.enrich.v1.Http.favicon:type_name -> panoptes.enrich.v1.Favicon
-	14, // 19: panoptes.enrich.v1.Http.components:type_name -> panoptes.enrich.v1.HttpComponent
-	17, // 20: panoptes.enrich.v1.Ssl.cert:type_name -> panoptes.enrich.v1.Certificate
-	16, // 21: panoptes.enrich.v1.Ssl.cipher:type_name -> panoptes.enrich.v1.Cipher
-	21, // 22: panoptes.enrich.v1.Certificate.not_before:type_name -> google.protobuf.Timestamp
-	21, // 23: panoptes.enrich.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
-	6,  // 24: panoptes.enrich.v1.Smb.signing:type_name -> panoptes.enrich.v1.SmbSigning
-	25, // [25:25] is the sub-list for method output_type
-	25, // [25:25] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	22, // 1: panoptes.enrich.v1.Service.observed_at:type_name -> google.protobuf.Timestamp
+	13, // 2: panoptes.enrich.v1.Service.http:type_name -> panoptes.enrich.v1.Http
+	16, // 3: panoptes.enrich.v1.Service.ssl:type_name -> panoptes.enrich.v1.Ssl
+	19, // 4: panoptes.enrich.v1.Service.ssh:type_name -> panoptes.enrich.v1.Ssh
+	21, // 5: panoptes.enrich.v1.Service.upnp:type_name -> panoptes.enrich.v1.Upnp
+	20, // 6: panoptes.enrich.v1.Service.smb:type_name -> panoptes.enrich.v1.Smb
+	8,  // 7: panoptes.enrich.v1.Service.snmp_engine:type_name -> panoptes.enrich.v1.SnmpEngine
+	9,  // 8: panoptes.enrich.v1.Service.about:type_name -> panoptes.enrich.v1.About
+	11, // 9: panoptes.enrich.v1.Service.asked:type_name -> panoptes.enrich.v1.Asked
+	1,  // 10: panoptes.enrich.v1.Service.settled:type_name -> panoptes.enrich.v1.Question
+	4,  // 11: panoptes.enrich.v1.Service.access:type_name -> panoptes.enrich.v1.Access
+	12, // 12: panoptes.enrich.v1.Service.screenshot:type_name -> panoptes.enrich.v1.Screenshot
+	22, // 13: panoptes.enrich.v1.SnmpEngine.started_at:type_name -> google.protobuf.Timestamp
+	3,  // 14: panoptes.enrich.v1.About.subject:type_name -> panoptes.enrich.v1.AboutSubject
+	22, // 15: panoptes.enrich.v1.About.observed_at:type_name -> google.protobuf.Timestamp
+	10, // 16: panoptes.enrich.v1.About.readings:type_name -> panoptes.enrich.v1.Reading
+	0,  // 17: panoptes.enrich.v1.Reading.kind:type_name -> panoptes.enrich.v1.ReadingKind
+	2,  // 18: panoptes.enrich.v1.Asked.outcome:type_name -> panoptes.enrich.v1.AskedOutcome
+	22, // 19: panoptes.enrich.v1.Screenshot.taken_at:type_name -> google.protobuf.Timestamp
+	14, // 20: panoptes.enrich.v1.Http.favicon:type_name -> panoptes.enrich.v1.Favicon
+	15, // 21: panoptes.enrich.v1.Http.components:type_name -> panoptes.enrich.v1.HttpComponent
+	18, // 22: panoptes.enrich.v1.Ssl.cert:type_name -> panoptes.enrich.v1.Certificate
+	17, // 23: panoptes.enrich.v1.Ssl.cipher:type_name -> panoptes.enrich.v1.Cipher
+	22, // 24: panoptes.enrich.v1.Certificate.not_before:type_name -> google.protobuf.Timestamp
+	22, // 25: panoptes.enrich.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
+	6,  // 26: panoptes.enrich.v1.Smb.signing:type_name -> panoptes.enrich.v1.SmbSigning
+	27, // [27:27] is the sub-list for method output_type
+	27, // [27:27] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_enrich_v1_service_proto_init() }
@@ -2101,16 +2185,16 @@ func file_panoptes_enrich_v1_service_proto_init() {
 	if File_panoptes_enrich_v1_service_proto != nil {
 		return
 	}
-	file_panoptes_enrich_v1_service_proto_msgTypes[2].OneofWrappers = []any{}
-	file_panoptes_enrich_v1_service_proto_msgTypes[5].OneofWrappers = []any{}
-	file_panoptes_enrich_v1_service_proto_msgTypes[8].OneofWrappers = []any{}
+	file_panoptes_enrich_v1_service_proto_msgTypes[3].OneofWrappers = []any{}
+	file_panoptes_enrich_v1_service_proto_msgTypes[6].OneofWrappers = []any{}
+	file_panoptes_enrich_v1_service_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_enrich_v1_service_proto_rawDesc), len(file_panoptes_enrich_v1_service_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

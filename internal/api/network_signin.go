@@ -169,7 +169,7 @@ func (s networkSignInService) ListDeviceSignIns(ctx context.Context, req *connec
 		}
 	}
 	for _, e := range entries {
-		result.Entries = append(result.Entries, &apiv1.NetworkSignIn{Kind: e.Kind, Account: e.Account, Last: timestamppb.New(e.Last), Days: e.Days})
+		result.Entries = append(result.Entries, &apiv1.NetworkSignIn{Kind: e.Kind, Account: e.Account, Last: timestamppb.New(e.Last), Days: e.Days, FullName: e.FullName})
 	}
 	return connect.NewResponse(result), nil
 }

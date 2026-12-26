@@ -150,6 +150,8 @@ type Device struct {
 	// PortHealth has it asked once an hour how many frames went wrong on each port, and how much power each gives. If only this is
 	// different in another config, the device goes on undisturbed.
 	PortHealth bool
+	// KnownMaker is who made it, if it's one of package makers.
+	KnownMaker string
 }
 
 // Ways says through which of the host's interfaces something may be sent to an address.

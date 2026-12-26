@@ -78,7 +78,7 @@ function outline(from?: DeviceOutline): t.Outline {
 const kinds = { merged: "merged", splitOff: "split_off", splitFrom: "split_from", keptApart: "kept_apart" } as const;
 
 /** One of a kind that this app doesn't know, from a newer server, is left out. */
-function decision({ decisionId, decidedAt, decidedBy, what, macs, ips, canUndo }: ApiDecision): t.Decision[] {
+function decision({ decisionId, decidedAt, decidedBy, what, macs, ips, canUndo, itself }: ApiDecision): t.Decision[] {
   if (!what.case) return [];
-  return [{ id: decisionId, at: decidedAt ? timestampDate(decidedAt) : new Date(0), by: decidedBy, what: kinds[what.case], other: named(what.value), macs, ips, canUndo }];
+  return [{ id: decisionId, at: decidedAt ? timestampDate(decidedAt) : new Date(0), by: decidedBy, what: kinds[what.case], other: named(what.value), macs, ips, canUndo, itself: itself || undefined }];
 }

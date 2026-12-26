@@ -372,6 +372,9 @@ func (c *compiler) term(t query.Term) Object {
 		var ways []Object
 		for _, f := range c.textFields(t.Field) {
 			ways = append(ways, phrases(f.IndexPath(), t.Values)...)
+			if f.IndexPath() == personPath {
+				ways = append(ways, phrases(personNamePath, t.Values)...)
+			}
 		}
 		return either(ways)
 	case query.Name:

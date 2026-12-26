@@ -648,6 +648,24 @@ func TestTextLetsGo(t *testing.T) {
 	}
 }
 
+func TestAnSNMPEngineIsOne(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		engine *enrichv1.SnmpEngine
+		ok     bool
+	}{
+		"as short as it can be":          {&enrichv1.SnmpEngine{Id: make([]byte, 5), Boots: 3, StartedAt: timestamppb.New(noon)}, true},
+		"it doesn't say when it began":   {&enrichv1.SnmpEngine{Id: make([]byte, 32)}, true},
+		"too short":                      {&enrichv1.SnmpEngine{Id: make([]byte, 4)}, false},
+		"too long":                       {&enrichv1.SnmpEngine{Id: make([]byte, 33)}, false},
+		"it began at an impossible time": {&enrichv1.SnmpEngine{Id: make([]byte, 5), StartedAt: &timestamppb.Timestamp{Nanos: -1}}, false},
+	} {
+		if err := CheckService(&enrichv1.Service{ObservedAt: timestamppb.New(noon), SnmpEngine: tt.engine}); (err == nil) != tt.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestWhatBecameOfQuestions(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {

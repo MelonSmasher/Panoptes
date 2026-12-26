@@ -366,6 +366,8 @@ export interface Hit {
   ruleTags: string[];
   /** Who has it or mainly uses it, whose it is, and how many use it. Only administrators get to see that. Not set if nobody has signed in on it. */
   person?: string;
+  /** Their full name, if a directory has said it. */
+  personFullName?: string;
   ownership?: "company" | "personal" | "unknown";
   use?: string;
   firstSeen: Date;
@@ -825,7 +827,7 @@ export type TimelineEntry = { at: Date } & (
   | { kind: "edited"; by?: string; fields: string[]; together?: Together }
   | { kind: "merged"; other: string }
   /** Somebody said so, or took it back. The other one has no ID if it's a part of this one. */
-  | { kind: "decided"; what: Decision["what"] | "merged_into"; other: Named; by?: string; undone: boolean }
+  | { kind: "decided"; what: Decision["what"] | "merged_into"; other: Named; by?: string; undone: boolean; itself?: boolean }
   | { kind: "retired" }
   /** Its versions turned out to have these, they were found to be exploited, or have become likely to be. */
   | { kind: "vulnerable" | "exploited" | "likely_exploited"; worst: FoundVulnerability[]; total: number }

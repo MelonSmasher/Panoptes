@@ -466,15 +466,17 @@ func rangeController(ctx context.Context, q db.Querier, org, space, device strin
 	return "", "", nil
 }
 
-// unscannedFor is how long the others in a range wait for a device whose scans never get to their end: since it's been there, and since the
-// one that waits had its own first scan with blocks switched on.
-const unscannedFor = 3 * 24 * time.Hour
+// unscannedFor is how long the others in a range wait for a device that hasn't had a whole scan: since it's been there, and since the one that waits
+// had its own first scan with blocks switched on. Usual scans are more than 21 hours apart, so by the next one that's over.
+const unscannedFor = 20 * time.Hour
 
-// neverScanned is an SQL condition: that the device of a binding b hasn't had a scan of all ports that only machines have, though somebody could
-// scan it, and it's not one that never answers. Whether it has a line of its own that says so is up to the query.
+// neverScanned is an SQL condition: that the device of a binding b hasn't had a scan of all ports that only machines have, though somebody is going to
+// scan it, and it's not one that never answers. Nobody ever scans the hosts of Panoptes itself, and they aren't due at any time. A phone that makes up
+// its MAC address is no machine: those have the one that they were made with. Whether it has a line of its own that says so is up to the query.
 func neverScanned(space string) string {
 	return `NOT EXISTS (SELECT 1 FROM device_aliases o JOIN device_block_state l ON l.org_id = o.org_id AND l.device_id = o.old_device_id AND l.address_space_id = ` + space + ` WHERE o.org_id = $1 AND o.new_device_id = b.device_id AND l.looked_at IS NOT NULL)
-		AND NOT EXISTS (SELECT 1 FROM enrichment_schedule s WHERE s.org_id = $1 AND s.device_id = b.device_id AND s.address_space_id = ` + space + ` AND s.outcome = 'complete' AND s.silent)
+		AND NOT EXISTS (SELECT 1 FROM enrichment_schedule s WHERE s.org_id = $1 AND s.device_id = b.device_id AND s.address_space_id = ` + space + ` AND (s.due_at = 'infinity' OR s.outcome = 'complete' AND s.silent))
+		AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.org_id = $1 AND d.device_id = b.device_id AND d.randomized)
 		AND NOT EXISTS (SELECT 1 FROM enrichment_choices e WHERE e.org_id = $1 AND e.device_id = b.device_id AND e.off)
 		AND NOT EXISTS (SELECT 1 FROM exclusions x WHERE x.org_id = b.org_id AND (x.address_space_id IS NULL OR x.address_space_id = b.address_space_id) AND x.cidr >>= b.ip)
 		AND ` + settled + ` AND ` + scannable + ` AND ` + wanted + ` AND ` + invited

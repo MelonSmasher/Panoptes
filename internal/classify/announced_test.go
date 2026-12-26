@@ -52,3 +52,25 @@ func TestVersionsThatAreAnnounced(t *testing.T) {
 		}
 	}
 }
+
+// The same device can say its version over SNMP as well, and has the whole one there.
+func TestVersionsThatAreAnnouncedAndRead(t *testing.T) {
+	t.Parallel()
+	synology := MDNS{Service: "_http._tcp", Name: "files", Text: map[string]string{"vendor": "Synology", "model": "DS999+", "version_major": "9", "version_minor": "8", "version_build": "98765"}}
+	qnap := MDNS{Service: "_qdiscover._tcp", Name: "files", Text: map[string]string{"displaymodel": "TS-999A", "fwver": "9.8.7", "fwbuildnum": "20200105"}}
+	for software, tt := range map[string]struct {
+		says MDNS
+		want string
+	}{
+		"DSM 9.8-98765 Update 2":            {synology, "Synology, DS999+, 9.8-98765, dsm 9.8-98765"},
+		"QTS 9.8.7.6543":                    {qnap, "QNAP, TS-999A, 9.8.7.6543, qts 9.8.7.6543"},
+		"QTS 9.8.7.6543 Build 20200105":     {qnap, "QNAP, TS-999A, 9.8.7.6543, qts 9.8.7.6543"},
+		"QuTS hero h9.8.7.6543":             {qnap, "QNAP, TS-999A, h9.8.7.6543, quts-hero h9.8.7.6543"},
+		"QuTS hero h9.8.7.6543 build 98765": {qnap, "QNAP, TS-999A, h9.8.7.6543, quts-hero h9.8.7.6543"},
+	} {
+		d := Default().Classify(Evidence{MDNS: []MDNS{tt.says}, Units: []Unit{{Model: tt.says.Text["model"] + tt.says.Text["displaymodel"], Software: software}}})
+		if got := told(d); got != tt.want {
+			t.Errorf("%s: %s, want %s", software, got, tt.want)
+		}
+	}
+}

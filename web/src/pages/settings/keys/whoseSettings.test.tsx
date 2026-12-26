@@ -49,8 +49,8 @@ test("policies, computers, names and accounts can each be decided", async () => 
   await user.click(within(accounts).getByRole("button", { name: /^Leave it out.*copier/ }));
   await screen.findByText(/That account doesn't count any more/);
   // Any other account can be found, however few devices it's on.
-  await user.type(within(accounts).getByLabelText("Find an account"), "LEE");
-  const lee = (await within(accounts).findByRole("heading", { name: "EXAMPLE\\lee" })).closest("li")!;
+  await user.type(within(accounts).getByLabelText("Find an account"), "NOVAK");
+  const lee = (await within(accounts).findByRole("heading", { name: "Lee Novak (EXAMPLE\\lee)" })).closest("li")!;
   expect(within(accounts).queryByRole("heading", { name: "EXAMPLE\\copier" })).toBeNull();
   await user.click(within(lee).getByRole("button", { name: /^Leave it out/ }));
   expect(await within(accounts).findByText("Left out.")).toBeTruthy();

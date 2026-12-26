@@ -14,6 +14,7 @@ has to give back. The first row that fits counts:
 | 2 | An eye has seen it at the address where the device is polled | The device's |
 | 3 | It has a name that isn't the device's | Somebody else's |
 | 4 | It's kin to what answers where the device is polled | The device's |
+| 12 | What had it has turned out to be the device, nobody has taken that back (see below), and it hasn't been seen since the device stopped listing it. If it has, row 6 counts for it, whatever addresses the device lists. If a worker has looked at both since, and they were two after all, it's somebody else's | The device's |
 | 5 | An eye has seen it at addresses, but never at one that the device lists | Somebody else's. Not known if the device lists no address of that kind besides the one where it's polled |
 | 6 | The device has stopped listing it, and an eye has seen it at an address since | Somebody else's |
 | 7 | No eye has ever seen what answers. The device is new here, or the MAC address is. And no eye has seen the MAC address at any address, or one has at an address that the device lists for just that interface, and it has no name that only the device itself says is its own | The device's |
@@ -33,7 +34,7 @@ has to give back. The first row that fits counts:
   had seen there before. Whoever is seen there only later has it from somebody else.
 - **Where something is plugged in never takes a MAC address away.** A firewall can have each of its interfaces on
   another port of a switch.
-- **A device never loses its last MAC address,** and one that a user has merged something into keeps all of them.
+- **A device never loses its last MAC address** by a reading, and one that a user has merged something into keeps all of them.
 - **Names:** the one from the settings is the device's, and so are those that an eye has heard from what answers. What
   the device calls itself (sysName) is only its word. That speaks neither for it nor against it. Only if no eye has seen
   what answers, nor the MAC address at any address, is it all there is, and counts. Names from reverse DNS, and those
@@ -60,8 +61,56 @@ has to give back. The first row that fits counts:
 - If a device lists some of its addresses but not all, an interface that isn't kin and that's only ever seen at one of
   the others is a device of its own.
 
+**A host that turns out to be the device** becomes a part of it, whatever row says that it's not known or somebody else's. That
+takes both sides, because the device's word isn't enough: a wireless controller can list the MAC addresses of its access points,
+and a computer those of its virtual machines. All of these have to be so:
+
+- All of the host's MAC addresses are on the device's interfaces, and nothing contradicts that it's one piece of hardware.
+- What answers where an eye has seen it has an SNMP engine with that MAC address in its ID.
+- Another polled device hears that MAC address over LLDP, CDP or EDP under the device's own system name, or the device signs
+  with that same engine.
+- Nothing speaks against it: a user's word, a name of its own, another serial number, another site, another engine or start than
+  the device's at the same time, or than another such host's, or another MAC address under the device's name that it doesn't list. That such a neighbor was taken
+  for the device by its name proves nothing: two new switches of one model have the same one. Its address does.
+
+**An address without a MAC address** is the device's if two looks of workers, one there and one at an address of the device's own, show the
+following. Its own is where it's polled, and where an eye has seen one of its MAC addresses. That it lists an address isn't enough: another
+router can share it, and answer there.
+
+- the same SNMP engine, with a MAC address of the device in its ID,
+- that it has started equally often and at the same moment, and
+- the same SSH host key.
+
+The engine and the key aren't enough, not even both. Machines that were made from one image have both, and so does a switch that got
+the configuration of another one. They haven't started at the same moment for the same time. An engine that doesn't say when it has started
+decides nothing.
+
+What a worker has found counts by the fields that it fills in itself. Whoever answers writes the text of the answer, such as the banner of an
+SSH server, so nothing that's read out of that counts.
+
+**The address where an eye has seen such a host** is the device's own from then on, although the device doesn't list it, for as long as
+it lists the MAC address, an eye has seen it there in the last 30 days, and nobody has taken that back. The same goes for the host's other
+addresses where it gives the same signs. At any other address that it doesn't list, a MAC address of a polled device still says nothing:
+it can answer for others.
+
+**An address without a MAC address leaves the device again** once two looks prove that something else is there: another engine, or another
+start, while one of the two was running the whole time between the looks. Routers can share an address that moves. Another SSH host key proves it
+too, if the device still had its own after that, where it's polled. If nothing answers there, or the device has started again in between, that
+proves nothing, and nothing changes. It also leaves once the MAC address in the engine's ID isn't the device's any more.
+
+All of that is kept like a merge that a user has decided, with what it went by, and a user can undo it. Then it isn't done again. Merges have to be
+undone in their order, so what was found out later about the same device is taken back along with it. That's not remembered as wrong, and the next
+reading does it again if it's still so. What a user has merged later is in the way, and has to be undone first. They can also split off just that part, which counts the same.
+
+If a device has been silent at such an address for long, whoever answers next is a device of its own until a worker has looked at it. Nobody is told
+that there's something new until then. If it's somebody else, they are. If it's another polled device, such as the other one of two routers that share
+the address, they aren't.
+
 If nobody can tell, and an eye has seen the MAC address at an address that the device lists, `infrastructure_claims` has
 that address (`listed_ip`). It's there so that people can be asked whether the two are one. What they say stays.
+
+**What a relay gains.** A machine that passes on SNMP and SSH to the device looks just like it, if no eye sees a MAC address there. It's taken for an
+address of the device. Its other services are then shown as the device's.
 
 **What somebody gains who has broken into a switch.** Whoever adds a switch trusts it this far:
 
@@ -86,6 +135,8 @@ that address (`listed_ip`). It's there so that people can be asked whether the t
   like that.
 - **It keeps a nameless host after it has stopped listing the host's address,** if an eye had seen the host there before.
   That's the price of keeping an honest device together whose list has changed.
+- **By copying the name of gear that isn't polled,** and listing its MAC address, it can take that one device in, if it announces
+  that name itself and has an SNMP engine with its MAC address in the ID.
 - Otherwise, it never gets a host that an eye has already seen at an address and heard by a name of its own, not even by
   calling itself that. Nor one that was there before with an address that the switch doesn't list, though it lists others of that kind.
   Only a host whose MAC address is kin to what answers for the switch isn't safe from that.

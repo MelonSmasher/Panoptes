@@ -1023,14 +1023,17 @@ func TestIntegrationPostgresReadsWhose(t *testing.T) {
 	exec(t, pool, `INSERT INTO device_whose (org_id, device_id, ownership, use, person, account, at_least, points, days, computer, computers, maybe_anew, policies, barred, unsure, changed_at)
 		VALUES ('acme', 'phone', 'personal', 'main', 'S-1', 'EXAMPLE\sam', false, 5, 5, '', 0, false, '[]', false, false, now()), ('acme', 'room', 'unknown', 'shared', '', '', false, 0, 9, '', 0, false, '[]', false, false, now())`)
 	exec(t, pool, `INSERT INTO device_whose_choices (org_id, device_id, fact, value, chosen_by, chosen_at) VALUES ('acme', 'room', 'person', 'Room 12', 'whose', now()), ('acme', 'room', 'ownership', 'company', 'whose', now())`)
+	// What a directory says about somebody who isn't named here stays out.
+	exec(t, pool, `INSERT INTO directory_computer_sources (org_id, source_id, name, config, secret) VALUES ('acme', 'ad', 'Office AD', '{}', 'x')`)
+	exec(t, pool, `INSERT INTO directory_people (org_id, identity_key, source_id, full_name, department, asked_at, found_at) VALUES ('acme', 'S-1', 'ad', 'Sam Rivers', 'Library', now(), now()), ('acme', 'S-2', 'ad', 'Lee Novak', 'Registrar', now(), now())`)
 	keys := []Key{{"acme", "phone"}, {"acme", "room"}, {"acme", "printer"}}
 	devices, err := NewPostgres(dbtest.AppOf(pool)).Devices(t.Context(), keys)
 	if err != nil || len(devices) != 3 {
 		t.Fatalf("%d devices, %v", len(devices), err)
 	}
-	want := map[string][4]string{"phone": {`EXAMPLE\sam`, "S-1", "personal", "main"}, "room": {"Room 12", "Room 12", "company", "main"}, "printer": {}}
+	want := map[string][6]string{"phone": {`EXAMPLE\sam`, "S-1", "personal", "main", "Sam Rivers", "Library"}, "room": {"Room 12", "Room 12", "company", "main"}, "printer": {}}
 	for _, d := range devices {
-		if got := [4]string{d.Person, d.PersonID, d.Ownership, d.Use}; got != want[d.DeviceID] {
+		if got := [6]string{d.Person, d.PersonID, d.Ownership, d.Use, d.PersonName, d.PersonDepartment}; got != want[d.DeviceID] {
 			t.Errorf("%s: %q, want %q", d.DeviceID, got, want[d.DeviceID])
 		}
 	}

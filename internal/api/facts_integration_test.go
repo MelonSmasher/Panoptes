@@ -205,6 +205,27 @@ func TestIntegrationCorrectingFacts(t *testing.T) {
 	}
 }
 
+// The page says how old the directory's word is: as old as the last time that it could be read.
+func TestIntegrationWhatADirectorySaysHasATime(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	mac, read := f.at("files", "192.0.2.10"), noon.Add(-3*time.Hour)
+	f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, version, clue, rule, reasons)
+		VALUES ('acme', 'files', 'os', 'windows', 0.95, false, 'Server 2016 Standard', 'directory', 'windows-by-directory', '[{"rule": "windows-by-directory", "says": "windows", "strength": 0.95, "because": ["active directory"]}]')`)
+	f.exec(`INSERT INTO directory_computer_sources (org_id, source_id, name, config, secret, enabled, last_read_at, last_good_at) VALUES ('acme', 'ad', 'Office AD', '{}', '\x00', true, $1, $2)`, noon, read)
+	f.exec(`INSERT INTO directory_computers (org_id, source_id, object_id, dn, os, first_read_at, last_read_at) VALUES ('acme', 'ad', 'c1', 'CN=FILES,DC=example,DC=test', 'Windows Server 2016 Standard', $1, $1)`, read)
+	f.exec(`INSERT INTO directory_computer_places (org_id, object_id, mac, first_at, last_at) VALUES ('acme', 'c1', $1::text::macaddr, $2, $2)`, mac, read)
+	d, err := f.as("acme-member").device("files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := d.GetFacts().GetSystem()
+	if s.GetSource() != "directory" || !s.GetReadAt().AsTime().Equal(read) || s.GetVersion() != "Server 2016 Standard" || len(s.GetReasons()) != 1 || s.GetReasons()[0].GetWhy() == "" {
+		t.Errorf("the system is %v, want it as read at %v", s, read)
+	}
+}
+
 func TestIntegrationSupportDates(t *testing.T) {
 	f, public := vulnerable(t)
 	f.device("acme", "desk", "stale")

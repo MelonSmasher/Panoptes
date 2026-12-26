@@ -67,7 +67,7 @@ var timelineParts = []string{
 // decisionTimes is for what people have said about which devices are one. first says whether this device is, or
 // has in it, the first one of the decision. The other one can be a part of it as well, and then it has no page.
 func decisionTimes(verb, also string) string {
-	return `SELECT d.` + verb + `_at, '` + verb + `' || d.decision_id, 'decided', jsonb_build_object('by', u.username, 'undone', '` + verb + `' = 'undone',
+	return `SELECT d.` + verb + `_at, '` + verb + `' || d.decision_id, 'decided', jsonb_build_object('by', u.username, 'undone', '` + verb + `' = 'undone', 'itself', '` + verb + `' = 'decided' AND d.decided_by IS NULL,
 			'what', CASE WHEN d.kind = 'merge' AND x.first THEN 'merged' WHEN d.kind = 'merge' THEN 'merged_into' WHEN d.kind = 'apart' AND d.instead IS NULL THEN 'kept_apart' WHEN x.first THEN 'split_off' ELSE 'split_from' END,
 			'device', CASE WHEN NOT x.first THEN d.device_id WHEN d.other_device_id NOT IN (SELECT device_id FROM ids) THEN d.other_device_id END, 'name', d.other_name), NULL::bytea
 		FROM device_decisions d CROSS JOIN LATERAL (SELECT d.device_id IN (SELECT device_id FROM ids) AS first) x LEFT JOIN users u ON u.org_id = d.org_id AND u.user_id = d.` + verb + `_by
@@ -276,7 +276,7 @@ func (t *timeline) change(kind string, detail []byte) (*apiv1.TimelineEntry, err
 		Port, Others               uint32
 		By                         string
 		Fields                     []string
-		Silent, Undone             bool
+		Silent, Undone, Itself     bool
 		What, Device, Name         string
 		Total                      uint32
 		Ports                      []struct {
@@ -305,7 +305,7 @@ func (t *timeline) change(kind string, detail []byte) (*apiv1.TimelineEntry, err
 		if d.Device != "" {
 			other = refTo(t.names, d.Device)
 		}
-		return decided(d.What, d.By, d.Undone, other), nil
+		return decided(d.What, d.By, d.Undone, d.Itself, other), nil
 	case "found":
 		found := &apiv1.TimelineEntry_PortsFound{Total: d.Total}
 		for _, p := range d.Ports {
@@ -335,8 +335,8 @@ func together(what, tag string, others uint32, undone bool) *apiv1.TimelineEntry
 }
 
 // decided describes what somebody said about this device and another one.
-func decided(what, by string, undone bool, other *apiv1.Named) *apiv1.TimelineEntry {
-	d := &apiv1.TimelineEntry_Decided{By: by, Undone: undone}
+func decided(what, by string, undone, itself bool, other *apiv1.Named) *apiv1.TimelineEntry {
+	d := &apiv1.TimelineEntry_Decided{By: by, Undone: undone, Itself: itself}
 	switch what {
 	case "merged":
 		d.What = &apiv1.TimelineEntry_Decided_Merged{Merged: other}

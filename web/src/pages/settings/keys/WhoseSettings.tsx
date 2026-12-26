@@ -257,7 +257,7 @@ function Accounts({ offered }: { offered: Account[] }) {
   );
 }
 
-function OneAccount({ account: { id, name, devices, some, person, decided } }: { account: Account }) {
+function OneAccount({ account: { id, name, fullName, devices, some, person, decided } }: { account: Account }) {
   const api = useWhose();
   const change = useChange();
   const many = devices > 10;
@@ -265,7 +265,7 @@ function OneAccount({ account: { id, name, devices, some, person, decided } }: {
   return (
     <Entry
       name={name}
-      title={<PersonLink name={name} />}
+      title={<PersonLink name={name} fullName={fullName} />}
       actions={[
         ...(person === false ? [] : [{ name: "Leave it out", run: () => change(() => api.markAccount(id, false), "That account doesn't count any more.") }]),
         // A teacher in many rooms is a person all the same, and needn't be offered again.

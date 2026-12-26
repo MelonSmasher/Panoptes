@@ -42,7 +42,7 @@ func everything() Device {
 		MACs:  []string{"00:00:5e:00:53:02", "00:00:5e:00:53:01"}, Randomized: true, Vendors: []string{"Example Printers"}, Type: "printer",
 		ProbableVendors: []string{"Example Printers", "Example Networks", "Example Networks"}, // one of them is certain
 		Site:            &Ref{"s-1", "Office"}, Eyes: []Ref{{"e-2", "eye-south"}, {"e-1", "eye-north"}},
-		Tags: []string{"iot", "approved"}, Note: "Spare for the kitchen", Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", Ownership: "personal", Use: "main", SigninRefused: noon, SigninReasons: []string{"password expired", "wrong password"}, Known: true, Visitor: true,
+		Tags: []string{"iot", "approved"}, Note: "Spare for the kitchen", Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", PersonName: "Sam Rivers", PersonDepartment: "Library", Ownership: "personal", Use: "main", SigninRefused: noon, SigninReasons: []string{"password expired", "wrong password"}, Known: true, Visitor: true,
 		FirstSeen: noon.Add(-time.Hour), LastSeen: noon, ArrivedAt: noon.Add(-time.Hour),
 		Names: []Name{
 			{"printer.home.arpa", "rdns", noon}, {"PRINTER", "netbios", noon}, {"printer.local", "mdns", noon.Add(-time.Minute)},
@@ -173,7 +173,7 @@ func TestDocumentHasEveryField(t *testing.T) {
 		"services.ssl.cert.issued": true, "services.ssl.cert.expires": true, "services.ssl.only_agreed": true, "locations.since": true,
 		"services.self.reading.kind": true, "services.self.reading.name": true, "services.self.reading.value": true, "services.self.reading.some": true, "services.self.read_at": true,
 		// Searched, but not by a filter that has it for itself.
-		"locations.port.description": true, "org_id": true, "bindings.state": true, "rule_tags": true, "note": true,
+		"locations.port.description": true, "org_id": true, "bindings.state": true, "rule_tags": true, "note": true, "person_name": true,
 	}
 	for _, f := range query.Default().Fields(Phase + 1) {
 		if f.Phase > Phase || !f.IsStored() {
@@ -259,7 +259,7 @@ func TestProject(t *testing.T) {
  "rule_tags": ["cert-expired", "self-signed"],
  "first_seen": "2026-12-10T11:00:00Z",
  "last_seen": "2026-12-10T12:00:00Z",
- "note": "Spare for the kitchen", "person": "EXAMPLE\\sam", "person_id": "S-1-5-21-1-1-1-7", "ownership": "personal", "use": "main", "wifi": ["Guests"],
+ "note": "Spare for the kitchen", "person": "EXAMPLE\\sam", "person_id": "S-1-5-21-1-1-1-7", "person_name": "Sam Rivers", "person_department": "Library", "ownership": "personal", "use": "main", "wifi": ["Guests"],
  "signin_refused": "2026-12-10T12:00:00Z", "signin_reason": ["password expired", "wrong password"],
  "arrived_at": "2026-12-10T11:00:00Z",
  "dhcp": {"hostname": "Printer", "vendor_class": "Example Printer 5", "fingerprint": "1,3,6,15"},

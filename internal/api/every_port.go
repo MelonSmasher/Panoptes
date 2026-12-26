@@ -270,7 +270,7 @@ func whyNotEveryPort(e *scanning.ErrBlocksNotEligible) string {
 	case scanning.BlockWhyNotInTrial:
 		return "scanning every port is on trial with a few devices for now, and this isn't one of them"
 	case "range_not_scanned": // it's on its way
-		return "each device in this range needs a usual scan first, or three days, because one of them may be a machine or a medical device"
+		return "each device in this range needs a usual scan first, or a day, because one of them may be a machine or a medical device"
 	}
 	return "not every port of this device can be scanned right now"
 }

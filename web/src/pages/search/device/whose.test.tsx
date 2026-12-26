@@ -8,7 +8,7 @@ import { renderSearch, strayImages } from "../testing";
 
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
 const none: Whose = { ownership: "unknown", person: "", use: "", personDays: 0, days: 0, computer: "", computers: 0, computersUnanswered: false, leftOut: [] };
-const api = vi.hoisted(() => ({ device: vi.fn(), set: vi.fn(async () => ({ changed: 1 })), people: vi.fn(async () => ["EXAMPLE\\alma", "EXAMPLE\\sam"]) }));
+const api = vi.hoisted(() => ({ device: vi.fn(), set: vi.fn(async () => ({ changed: 1 })), people: vi.fn(async () => [{ name: "EXAMPLE\\alma", fullName: "Alma Reyes" }, { name: "EXAMPLE\\sam" }]) }));
 const signIns = vi.hoisted(() => ({ device: vi.fn(), refused: vi.fn(async (): Promise<RefusalPage> => ({ refusals: [], next: "", onlyCounted: 0 })) }));
 vi.mock("../../../api/whose", async (real) => ({ ...(await real<object>()), useWhose: () => api }));
 vi.mock("../../../api/networkSignIns", async (real) => ({ ...(await real<object>()), useSignIns: () => signIns }));
@@ -39,6 +39,7 @@ test.each<[string, Partial<Whose>, string, string]>([
   ["a gap after two days", { use: "early", days: 2, lastDay: ago(0), gapUntil: ago(1) }, "Nobody knows yet whose it is.", "had a gap that ended yesterday."],
   ["the first run", { workingOut: true }, "Whose it is is being worked out.", "It's still being worked out."],
   ["by hand", { ownership: "company", ownershipByHand: { by: "alma", at: ago(3) }, person: "Room 12", personByHand: { by: "alma", at: ago(3) } }, "The company's, Room 12 has it.", "alma said 3 days ago whose it is."],
+  ["a full name", { ownership: "personal", person: "EXAMPLE\\sam", personFullName: "Sam Rivers", use: "early", personDays: 1, days: 1, lastDay: ago(0) }, "Personal, Sam Rivers (EXAMPLE\\sam).", "Sam Rivers was the first to sign in on it."],
   ["long ago", { ownership: "personal", person: "EXAMPLE\\sam", use: "main", personDays: 20, days: 20, lastDay: ago(60) }, "Personal, EXAMPLE\\sam's.", "That's from the last sign-in, on "],
 ])("says whose it is at the top, and why further down: %s", async (_, whose, answer, why) => {
   // Without a sign-in, there's nothing to work out, and the page says nothing.
@@ -152,13 +153,14 @@ test("members don't see any of it", async () => {
 
 test("says who was refused on it, why and where, and leads to the rest", async () => {
   const one: Refusal = { id: "1", kind: "person", account: "EXAMPLE\\sam", accountId: "S-7", mac: "02:00:5e:00:53:01", vendor: "", reason: "password expired", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, policy: "", first: ago(1), last: ago(1), times: 3 };
-  signIns.refused.mockResolvedValue({ refusals: [one, { ...one, id: "2", kind: "unknown", account: "", reason: "wrong password", times: 1 }, ...["3", "4", "5", "6"].map((id) => ({ ...one, id }))], next: "", onlyCounted: 0 });
+  signIns.refused.mockResolvedValue({ refusals: [one, { ...one, id: "2", kind: "unknown", account: "", reason: "wrong password", times: 1 }, ...["3", "4", "5", "6"].map((id) => ({ ...one, id, fullName: "Sam Rivers" }))], next: "", onlyCounted: 0 });
   show({});
   const refused = await screen.findByRole("region", { name: "Refused sign-ins" });
   const rows = within(refused).getAllByRole("listitem");
   expect(rows).toHaveLength(5);
   expect(rows[0]!.textContent).toBe("Password expired 1 day ago, 3 times that dayEXAMPLE\\sam, at ap-lobby, Wi-Fi Staff");
   expect(rows[1]!.textContent).toBe("Wrong name or password 1 day agoAn unknown name, at ap-lobby, Wi-Fi Staff");
+  expect(rows[2]!.textContent).toContain("Sam Rivers (EXAMPLE\\sam), at ap-lobby");
   expect(within(refused).getByRole("link", { name: "See them all" }).getAttribute("href")).toBe("/monitor/refused?device=dev_02");
   expect(signIns.refused).toHaveBeenCalledWith({ deviceId: "dev_02", accountId: undefined }, "", expect.anything());
 });

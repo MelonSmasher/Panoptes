@@ -115,8 +115,8 @@ export function Refused() {
   );
 }
 
-function Who({ of: { kind, account } }: { of: Refusal }) {
-  if (kind === "person") return <PersonLink name={account} />;
+function Who({ of: { kind, account, fullName } }: { of: Refusal }) {
+  if (kind === "person") return <PersonLink name={account} fullName={fullName} />;
   if (kind === "unknown") return <span className="quiet">An unknown name</span>;
   return account ? <>The computer <Untrusted text={account} /></> : <span className="quiet">The device itself</span>;
 }
