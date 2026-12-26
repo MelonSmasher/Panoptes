@@ -39,7 +39,7 @@ func TestIntegrationTelephoneOverLLDPMED(t *testing.T) {
 		f.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, port_mac, med, first_seen, last_seen, current) VALUES
 			($1, 'i1', '1:9', 'lldp', '192.0.2.78', '00:00:5e:00:53:02', '00:00:5e:00:53:02', '{"model": "x"}', $2, $2, true)`, org, noon)
 		f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, several, confidence, probably, version, clue, rule, reasons) VALUES
-			($1, 'phone', 'firmware', '5.9.7', '{}', 0.95, false, '', 'neighbor', '', '[]'), ($1, 'phone', 'serial', 'X-77', '{}', 0.95, false, '', 'neighbor', '', '[]'), ($1, 'phone', 'asset', 'A-1', '{}', 0.95, false, '', 'neighbor', '', '[]')`, org)
+			($1, 'phone', 'firmware', '5.9.7', '{}', 0.95, false, '', 'neighbor', '', '[]'), ($1, 'phone', 'serial', 'X-77', '{}', 0.95, false, '', 'neighbor', '', '[{"rule": "tells-its-switch-its-serial-number", "says": "X-77", "strength": 0.95}]'), ($1, 'phone', 'asset', 'A-1', '{}', 0.95, false, '', 'neighbor', '', '[]')`, org)
 	}
 	f.exec(`INSERT INTO forwarding_runs (org_id, infrastructure_device_id, mac, vlan, port, first_at) VALUES ('acme', 'i1', '00:00:5e:00:53:02', 1, '1:7', $1)`, noon)
 	b := f.as("acme-member")
@@ -71,6 +71,8 @@ func TestIntegrationTelephoneOverLLDPMED(t *testing.T) {
 				return &apiv1.Device_Fact{Value: v, ReadAt: at(2 * time.Hour), Source: "neighbor"}
 			}
 			want = &apiv1.Device_Facts{Firmware: fact("5.9.7"), SerialNumber: fact("X-77"), AssetId: fact("A-1")}
+			const rule = "tells-its-switch-its-serial-number"
+			want.SerialNumber.Reasons = []*apiv1.Device_Reason{{Rule: rule, Type: "X-77", Why: whyRules()[rule]}}
 		}
 		if diff := cmp.Diff(want, d.GetFacts(), protocmp.Transform()); diff != "" {
 			t.Errorf("the %s (-want +got):\n%s", id, diff)
@@ -81,4 +83,8 @@ func TestIntegrationTelephoneOverLLDPMED(t *testing.T) {
 	f.exec(`DELETE FROM device_facts WHERE org_id = 'acme' AND device_id = 'phone'`)
 	med.ItsOwn = false
 	at7("the dock's port", call(t, b.devices().GetSwitch, &apiv1.GetSwitchRequest{DeviceId: "sw"}).GetPorts()[0].GetNeighbors())
+	// That its system is known from its description doesn't make the dock's words its own.
+	f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, several, confidence, probably, version, clue, rule, reasons) VALUES
+		('acme', 'phone', 'os', 'linux', '{}', 0.95, false, '6.98.7', 'neighbor', 'linux-by-lldp', '[{"rule": "linux-by-lldp", "says": "linux", "strength": 0.95}]')`)
+	at7("the dock's port, with a laptop that says its system", call(t, b.devices().GetSwitch, &apiv1.GetSwitchRequest{DeviceId: "sw"}).GetPorts()[0].GetNeighbors())
 }

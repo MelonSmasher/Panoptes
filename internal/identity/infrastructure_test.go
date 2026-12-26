@@ -306,7 +306,7 @@ func (l *lab) openAt(ip string, id identity.DeviceID) (out []string) {
 	return out
 }
 
-// atDevice returns the MACs that a device has had at an address.
+// atDevice returns the MACs that a device has had at an address, as far as it's known which.
 func (l *lab) atDevice(ip string, id identity.DeviceID) []string {
 	var out []string
 	for _, b := range l.store.AllBindings() {
@@ -314,7 +314,9 @@ func (l *lab) atDevice(ip string, id identity.DeviceID) []string {
 			continue
 		}
 		for _, m := range append([]identity.MAC{b.MAC}, b.Earlier...) {
-			out = append(out, m.String())
+			if !m.IsZero() {
+				out = append(out, m.String())
+			}
 		}
 	}
 	slices.Sort(out)
@@ -431,6 +433,7 @@ func TestSomebodyGetsAPolledDevicesOldAddress(t *testing.T) {
 				if d, ok := l.find(macA); !ok || d.ID == id || !d.LastSeen.Equal(at(minute)) || b.Device == id && b.MAC == mac(macA) {
 					t.Fatalf("minute %d: the printer is %+v, and the address is with %s at %s", minute, d, b.MAC, b.Device)
 				}
+				l.want(fmt.Sprintf("whether it has the address at minute %d", minute), b.Device == l.device(macA).ID, minute > 92)
 			}
 			rows := 0
 			for _, b := range l.store.AllBindings() {
@@ -438,9 +441,58 @@ func TestSomebodyGetsAPolledDevicesOldAddress(t *testing.T) {
 					rows++
 				}
 			}
-			l.want("how many rows it takes", rows, 1)
+			l.want("how many rows it takes: one while the device could still be there, and one since then", rows, 2)
+			l.want("ip_changed events", l.count(identity.EventIPChanged), map[bool]int{true: 1}[known])
 			l.want("the device was seen last", l.byID(id).LastSeen, at(2))
 			l.want("ip_conflict events", l.count(identity.EventIPConflict), 0)
+
+			// The device is back, and the printer is still there.
+			l.apply(arp(610, ip1, macC))
+			l.want("who has the address when the device is back", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macC)})
+			l.apply(arp(620, ip1, macA))
+			l.want("who has it in the contest", []any{l.holder(ip1).Device, l.holder(ip1).Contested}, []any{id, true})
+			l.want("ip_conflict events then", l.count(identity.EventIPConflict), 1)
+		})
+	}
+}
+
+// Somebody has a polled device's old address. The device comes back to it for a while, is read there, and leaves again.
+// What it answered then doesn't make the other one the device.
+func TestAPolledDeviceComesBackForAWhile(t *testing.T) {
+	t.Parallel()
+	for name, swept := range map[string]bool{"swept": true, "only overheard": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l, id := polled(t)
+			if !swept {
+				l = newLab(t)
+				id, _ = l.pollOf(identity.Poll{Address: key(ip1), New: true, At: at(0)}, macC, macC2)
+				l.store.PutAddress(identity.Address{Key: key(ip1), Router: id, Answered: at(0)})
+			}
+			l.apply(arp(1, ip3, macA), arp(2, ip1, macC))
+			for minute := 30; minute <= 1200; minute += 30 {
+				there := []string{macA}
+				if minute >= 480 && minute < 600 {
+					there = append(there, macC)
+				}
+				if swept {
+					l.sweep(minute, there...)
+				} else {
+					for _, hw := range there {
+						l.apply(arp(minute, ip1, hw))
+					}
+				}
+				if len(there) > 1 {
+					l.answered(minute + 5)
+				}
+				for _, b := range l.store.AllBindings() {
+					if b.Addr == key(ip1) && b.Device == id && (b.MAC == mac(macA) || slices.Contains(b.Earlier, mac(macA))) {
+						t.Fatalf("minute %d: the other one is taken for the device: %+v", minute, b)
+					}
+				}
+			}
+			b := l.holder(ip1)
+			l.want("who has the address in the end", []any{b.Device == l.device(macA).ID, b.Contested}, []any{true, false})
 		})
 	}
 }
@@ -509,7 +561,8 @@ func TestSomebodyIsNoLongerTakenForAPolledDevice(t *testing.T) {
 	l.want("who's taken for the device", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macA)})
 	l.apply(arp(630, ip1, macA))
 	b, d := l.holder(ip1), l.device(macA)
-	l.want("what's left at the device", []any{b.Device, b.MAC, slices.Contains(b.Earlier, mac(macA))}, []any{id, mac(macC), false})
+	l.want("who has the address", b.Device, d.ID)
+	l.want("what's left at the device", l.atDevice(ip1, id), []string{macC})
 	l.want("the other one", []any{d.ID == id, d.LastSeen}, []any{false, at(630)})
 }
 
@@ -518,8 +571,8 @@ func TestSomebodyIsNoLongerTakenForADeviceWithoutMACs(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
 		before string // what the device was seen with
-		want   identity.MAC
-	}{"it was never seen": {"", identity.MAC{}}, "it was seen": {macC, mac(macC)}} {
+		want   []string
+	}{"it was never seen": {"", nil}, "it was seen": {macC, []string{macC}}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			l := newSwept(t)
@@ -537,7 +590,8 @@ func TestSomebodyIsNoLongerTakenForADeviceWithoutMACs(t *testing.T) {
 			for minute := 630; minute <= 900; minute += 30 {
 				l.apply(arp(minute, ip1, macA))
 				b, d := l.holder(ip1), l.device(macA)
-				l.want("what's left at the device", []any{b.Device, b.MAC, len(b.Earlier)}, []any{id, tt.want, 0})
+				l.want("who has the address", b.Device, d.ID)
+				l.want("what's left at the device", l.atDevice(ip1, id), tt.want)
 				l.want("the other one", []any{d.ID == id, d.LastSeen}, []any{false, at(minute)})
 			}
 			// The device is back, with a MAC that nobody has.
@@ -582,39 +636,102 @@ func TestAnAnswerComesInAfterTheSighting(t *testing.T) {
 	}
 }
 
-// Whatever order the sightings come in, and however often, and whether the device was read before or after it was
-// seen for the last time: none of what's seen of the one who has got its address goes to the device.
+// Whatever order the sightings come in, none of what's seen of the one who has got a polled device's address goes to the
+// device. Who has the address can depend on the order for as long as something about the device comes late, and as long
+// as it's in dispute. After that, and one more sighting, it's the same in every order. That stays so if all of it comes again.
 func TestSomebodyGetsAPolledDevicesOldAddressInAnyOrder(t *testing.T) {
 	t.Parallel()
-	for _, read := range []int{1, 10} {
-		for seed := range uint64(40) {
-			l, id := polled(t)
-			l.answered(read)
-			l.apply(arp(1, ip3, macA))
-			all := []identity.Observation{arp(2, ip1, macC), arp(5, ip1, macC2)}
-			for minute := 20; minute <= 400; minute += 30 {
-				all = append(all, arp(minute, ip1, macA))
-			}
-			r := rand.New(rand.NewPCG(seed, 14))
-			switch seed {
-			case 0:
-			case 1:
-				slices.Reverse(all)
-			default:
-				r.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
-			}
-			for _, o := range append(slices.Clone(all), all...) {
-				l.apply(o)
-				for _, b := range l.store.AllBindings() {
-					if b.Addr == key(ip1) && b.Device == id && (b.MAC == mac(macA) || slices.Contains(b.Earlier, mac(macA))) {
-						t.Fatalf("read at %d, seed %d: the other one is taken for the device: %+v", read, seed, b)
+	for name, tt := range map[string]struct {
+		read  int
+		also  []identity.Observation // when the device was there for a while
+		again bool                   // whether it's there in the end
+	}{
+		"read before it was seen last":   {read: 1},
+		"read after that":                {read: 10},
+		"it was there for a moment":      {read: 10, also: []identity.Observation{arp(200, ip1, macC), arp(205, ip1, macC2)}},
+		"it's back in the end":           {read: 10, also: []identity.Observation{arp(200, ip1, macC)}, again: true},
+		"it hasn't been there meanwhile": {read: 10, again: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for seed := range uint64(60) {
+				l, id := polled(t)
+				l.answered(tt.read)
+				l.apply(arp(1, ip3, macA))
+				all := append([]identity.Observation{arp(2, ip1, macC), arp(5, ip1, macC2)}, tt.also...)
+				for minute := 20; minute <= 400; minute += 30 {
+					all = append(all, arp(minute, ip1, macA))
+				}
+				r := rand.New(rand.NewPCG(seed, 14))
+				switch seed {
+				case 0:
+					slices.SortStableFunc(all, func(a, b identity.Observation) int { return a.ObservedAt.Compare(b.ObservedAt) })
+				case 1:
+					slices.SortStableFunc(all, func(a, b identity.Observation) int { return b.ObservedAt.Compare(a.ObservedAt) })
+				default:
+					r.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
+				}
+				apply := func(o identity.Observation) {
+					t.Helper()
+					l.apply(o)
+					if slices.Contains(l.atDevice(ip1, id), macA) {
+						t.Fatalf("seed %d: the other one is taken for the device", seed)
 					}
 				}
+				for _, o := range all {
+					apply(o)
+				}
+				for minute := 420; minute <= 600; minute += 30 { // which ends what's in dispute
+					l.sweep(minute, macA)
+				}
+				last := arp(610, ip1, macA)
+				if tt.again {
+					last = arp(610, ip1, macC)
+				}
+				apply(last)
+				check := func(when string) {
+					t.Helper()
+					b := l.holder(ip1)
+					l.want(fmt.Sprintf("who has the address %s, seed %d", when, seed), []any{b.Device == id, b.Device == l.device(macA).ID, b.Contested}, []any{tt.again, !tt.again, false})
+				}
+				check("after one more sighting")
+				for _, o := range all {
+					apply(o)
+					check("when all of it comes again")
+				}
+				l.want("whose MAC it is", l.device(macA).ID == id, false)
 			}
-			l.want("whose MAC it is, and when it was seen last", []any{l.device(macA).ID == id, l.device(macA).LastSeen}, []any{false, at(380)})
-			l.want("when the device was seen last", l.byID(id).LastSeen, at(5))
-		}
+		})
 	}
+}
+
+// Two others who had a polled device's old address one after the other must not get in each other's way for an hour
+// and a half as if either of them could be the device.
+func TestAPolledDevicesOldAddressChangesHands(t *testing.T) {
+	t.Parallel()
+	for _, order := range [][]int{{0, 1}, {1, 0}} {
+		l, _ := polled(t)
+		l.apply(arp(1, ip3, macA), arp(1, ip2, macB), arp(2, ip1, macC))
+		all := []identity.Observation{arp(100, ip1, macA), arp(120, ip1, macB)}
+		for _, n := range order {
+			l.apply(all[n])
+		}
+		l.want(fmt.Sprintf("who has the address, in the order %v", order), l.holder(ip1).Device, l.device(macB).ID)
+	}
+}
+
+// If a polled device was read at its address before it was seen there, whoever was seen in between must leave the
+// device's row once the device is seen there, even if they aren't seen there again.
+func TestSomebodyIsSeenBetweenTheAnswerAndTheDevice(t *testing.T) {
+	t.Parallel()
+	l, id := polled(t)
+	l.apply(arp(1, ip3, macA), arp(100, ip1, macA))
+	l.answered(120)
+	l.apply(arp(125, ip1, macA))
+	l.want("who's taken for the device", l.atDevice(ip1, id), []string{macA})
+	l.apply(arp(130, ip1, macC)) // in a message of its own: together, it would be known at once
+	l.want("what the device has had there", l.atDevice(ip1, id), []string{macC})
+	l.want("who has the address", l.holder(ip1).Device, id)
 }
 
 // Somebody was at a polled device's address in turns with it. After a power cut, another polled device
@@ -965,4 +1082,39 @@ func TestRelease(t *testing.T) {
 	l.want("its MAC counts again", l.holder(ip1).Device, id)
 	again, _ := l.poll("", 30, macA)
 	l.want("when it's polled again", again, id)
+}
+
+// Evidence absorbed from an earlier contested binding can have src.First before b.OpenedAt. Clamping it to
+// b.OpenedAt keeps an answer from before the binding opened from looking newer than the current holder.
+func TestAbsorbedContestSourceDoesNotMakeSwitchClaimNewHolder(t *testing.T) {
+	t.Parallel()
+	l := newSwept(t)
+	l.sweep(10, macA)
+	l.sweep(12, macB)
+	l.sweep(14, macA)
+	l.sweep(16, macB)
+	l.sweep(18, macA)
+	l.sweep(48, macB)
+	l.sweep(78)
+	// A 5-minute sweep ends the contest at minute 113 while observing macB at minute 108, so macB's winning
+	// binding opens at 113 after absorbing its earlier contested source from minute 16 (whose LastBound is 108).
+	endSweep := sweepOf(108)
+	endSweep.FinishedAt = at(113)
+	l.batch(identity.Batch{Org: "org1", Now: at(114), Sweeps: []identity.Sweep{endSweep}, Observations: []identity.Observation{arp(108, ip1, macB)}})
+	b := l.holder(ip1)
+	l.want("winner holds the address after the contest ends", []any{b.Device == l.device(macB).ID, b.Contested}, []any{true, false})
+	l.want("absorbed source precedes OpenedAt", b.OpenedAt.Equal(at(113)) && len(b.Sources) > 0 && b.Sources[0].First.Before(b.OpenedAt), true)
+
+	l.apply(arp(140, ip1, macB), arp(170, ip1, macB), arp(195, ip1, macB))
+
+	// At minute 200 (window back to 110), the old contested binding (LastBound 108) is outside the window, while
+	// the switch answered at 111: after the absorbed source (16), within the window (>= 110), and before OpenedAt (113).
+	id, _ := l.pollOf(identity.Poll{Address: key(ip1), New: true, At: at(0)}, macC, macC2)
+	a := l.store.Address(key(ip1))
+	a.Router, a.Answered, a.Polled = id, at(111), true
+	l.store.PutAddress(a)
+
+	l.apply(arp(200, ip1, macB))
+	l.want("winner keeps the address on the next sighting", l.holder(ip1).Device, l.device(macB).ID)
+	l.want("the switch does not take the holder's MAC", l.holder(ip1).Device == id, false)
 }

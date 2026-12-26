@@ -142,6 +142,41 @@ func TestIntegrationWhoseWordsOverLLDPMED(t *testing.T) {
 	}
 }
 
+// What a device says in its description counts even if two words over LLDP-MED contradict each other, and so does when it said it.
+func TestIntegrationWhenItToldItsSwitch(t *testing.T) {
+	t.Parallel()
+	w := newOffice(t)
+	w.device("host", 5, "")
+	w.neighbor("port 5", 5, "station_only")
+	at := func(what string, want *time.Time) {
+		t.Helper()
+		got, err := ToldSwitchAt(w.ctx, w.pool, "acme", "host", w.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got == nil) != (want == nil) || got != nil && !got.Equal(*want) {
+			t.Errorf("%s: it last said something at %v, want %v", what, got, want)
+		}
+	}
+	at("without any description", nil)
+
+	said := w.now.Add(-2 * time.Hour)
+	w.exec(`UPDATE infrastructure_neighbors SET description = 'Linux host01 6.98.7 #1 SMP x86_64', first_seen = $1, last_seen = $1`, said)
+	at("with one", &said)
+	if got := w.facts("host"); got != "os linux (neighbor)" {
+		t.Errorf("it's %s", got)
+	}
+
+	w.now = w.now.Add(time.Hour)
+	w.exec(`UPDATE infrastructure_neighbors SET med = '{"serial": "its own"}'`)
+	w.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, mac, med, first_seen, last_seen, current)
+		VALUES ('acme', 'i1', 'port 5', 'lldp', 'another', '1', $1::text::macaddr, '{"serial": "somebody else''s"}', $2, $2, true)`, macOf(5).String(), w.now)
+	if got := w.facts("host"); got != "os linux (neighbor)" {
+		t.Errorf("with two serial numbers, it's %s", got)
+	}
+	at("with two serial numbers", &said)
+}
+
 // Somebody who plugs in where a device was, or beside it, and says that they are that device, gives it no serial number.
 func TestIntegrationNobodyElsesWordsOverLLDPMED(t *testing.T) {
 	t.Parallel()

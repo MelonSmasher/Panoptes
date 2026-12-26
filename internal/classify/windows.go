@@ -37,12 +37,15 @@ var windowsBuilds = map[int]struct{ client, server string }{
 // either is between two releases that have the same build. Whoever has no room for both says neither.
 const either = " or "
 
-// windowsRelease returns the release of a version such as 10.0.22631: "11 23H2". It's "11 24H2 or Server 2025" if both have
-// that build, and empty if nobody here knows it.
+// windowsRelease returns the release of a version such as 10.0.22631 or a bare build number such as 17763: "11 23H2".
+// It's "11 24H2 or Server 2025" if both have that build, and empty if nobody here knows it.
 func windowsRelease(v string) string {
 	parts := strings.Split(v, ".")
+	if len(parts) != 1 && len(parts) != 3 {
+		return ""
+	}
 	n, err := strconv.Atoi(parts[len(parts)-1])
-	if err != nil || len(parts) != 3 {
+	if err != nil {
 		return ""
 	}
 	r := windowsBuilds[n]

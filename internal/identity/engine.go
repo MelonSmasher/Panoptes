@@ -407,10 +407,13 @@ func (r *run) observe(s sighting) error {
 	// A sighting inside what's already known of this MAC at this address can't change who
 	// had it when. That was decided with the sightings around it.
 	if addr != nil && addr.Router != "" && !gateway && idOf(dev) != idOf(r.st.device(addr.Router)) {
-		r.intrude(addr, dev, s)
-		return nil
+		if !r.st.hasLeft(addr, dev, s) {
+			r.intrude(addr, dev, s)
+			return nil
+		}
+		r.outOf(addr, dev, s) // and from here on, it has the address like anybody else
 	}
-	if addr != nil && addr.Router != "" && !gateway {
+	if addr != nil && addr.Router != "" && !gateway && idOf(dev) == idOf(r.st.device(addr.Router)) {
 		r.unmask(addr, s) // before it's bound: what goes to somebody else can't take this one along
 	}
 	if addr != nil && !r.st.known(s) {

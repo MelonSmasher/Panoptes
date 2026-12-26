@@ -477,7 +477,7 @@ func (st *State) stillAnswers(addr *Address, s sighting) bool {
 		}
 		for _, src := range b.Sources {
 			if src.Method.showsUse() && src.Method != MethodSNMPAddresses {
-				since = earliest(since, src.First)
+				since = earliest(since, latest(src.First, b.OpenedAt))
 			}
 		}
 	}
@@ -485,6 +485,31 @@ func (st *State) stillAnswers(addr *Address, s sighting) bool {
 		since = latest(since, itself.Add(window))
 	}
 	return addr.Answered.After(since) && !addr.Answered.Before(s.at.Add(-window))
+}
+
+// hasLeft reports whether a polled device is no longer at its own address when somebody else is seen there: for as
+// long as contests look back, it hasn't answered a reading there, and nothing has been seen there that could be it.
+// Its record can go on naming the address for weeks. Whoever has the address meanwhile has it like any other. If it
+// turns out late that the device had been there after all, whoever has it by then keeps it until the device is seen
+// there again.
+func (st *State) hasLeft(addr *Address, dev *Device, s sighting) bool {
+	if dev == nil || !s.key.IP.Is4() {
+		return false
+	}
+	open := st.openAt(addr.Key)
+	if open != nil && !open.MAC.IsZero() && st.holder(open) == dev.ID && !s.at.Before(open.OpenedAt) {
+		return true
+	}
+	if addr.contestAt(s.at) != nil {
+		return false
+	}
+	window, _ := st.contestWindow(addr.Key, s.at)
+	from, router := s.at.Add(-3*window), idOf(st.device(addr.Router))
+	return addr.Answered.Before(from) && !slices.ContainsFunc(st.seenAround(addr.Key, s.at), func(o Sighting) bool {
+		_, gateway := ParseVirtualGateway(o.MAC)
+		return !o.At.After(s.at) && o.MAC != s.mac && (gateway || st.lists(addr, o.MAC) || st.owner(o.MAC, addr.Key.Space) == nil ||
+			open != nil && st.holder(open) == router && open.has(o.MAC))
+	})
 }
 
 // sides returns which side each sighting in the log of an address is on (see who). At a polled device's own
@@ -570,6 +595,7 @@ func (r *run) intrude(addr *Address, dev *Device, s sighting) {
 
 // unmask makes others at a polled device's own address somebody else, if the device was seen there before they were,
 // and that's only known now. If all of it had come in time, they'd have been that from then on (see atHome).
+// Somebody who has a device of their own was somebody else before that, too.
 func (r *run) unmask(addr *Address, s sighting) {
 	k, router := addr.Key, idOf(r.st.device(addr.Router))
 	if s.method == MethodSNMPAddresses || !r.st.lists(addr, s.mac) {
@@ -577,7 +603,7 @@ func (r *run) unmask(addr *Address, s sighting) {
 	}
 	for _, o := range slices.Clone(r.st.seenAround(k, s.at)) {
 		_, gateway := ParseVirtualGateway(o.MAC)
-		if gateway || !o.At.After(s.at) || r.st.lists(addr, o.MAC) {
+		if gateway || r.st.lists(addr, o.MAC) || !o.At.After(s.at) && r.st.owner(o.MAC, k.Space) == nil {
 			continue
 		}
 		i := slices.IndexFunc(r.st.at[k], func(b *Binding) bool { return b.has(o.MAC) && r.st.holder(b) == router })

@@ -138,7 +138,9 @@ func (s *Server) neighbors(ctx context.Context, orgID string, polledIDs ...strin
 		SELECT n.infrastructure_device_id, n.port, coalesce(p.lag, ''), n.protocol, n.system_name, n.description, n.capabilities, n.remote_port, n.remote_port_description, coalesce(n.mac::text, ''),
 			ARRAY(SELECT host(a) FROM unnest(n.addresses) a), n.last_seen, coalesce(r.device_id, ''), coalesce(r.name, ''), n.remote_interface,
 			coalesce(d.device_id, ''), coalesce(`+calledName+`, ''), n.med,
-			EXISTS (SELECT 1 FROM device_facts f WHERE f.org_id = n.org_id AND f.device_id = d.device_id AND f.clue = '`+classify.ClueNeighbor+`')
+			-- What's only from its description says nothing about whose word this is.
+			EXISTS (SELECT 1 FROM device_facts f WHERE f.org_id = n.org_id AND f.device_id = d.device_id AND f.clue = '`+classify.ClueNeighbor+`'
+				AND jsonb_path_exists(f.reasons, '$[*] ? (@.rule starts with "`+classify.ToldOverMED+`" && !(@.overruled == true))'))
 		FROM infrastructure_neighbors n
 		JOIN infrastructure_devices w ON w.org_id = n.org_id AND w.infrastructure_device_id = n.infrastructure_device_id
 		LEFT JOIN infrastructure_interfaces p ON p.org_id = n.org_id AND p.infrastructure_device_id = n.infrastructure_device_id AND p.name = n.port

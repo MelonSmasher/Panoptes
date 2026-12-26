@@ -309,7 +309,7 @@ func FuzzClassify(f *testing.F) {
 			Vendors: []string{vendor}, Names: []string{name}, Given: title, DHCP: []DHCP{{Class: class, Options: value}},
 			MDNS: []MDNS{{Service: service, Name: name, Text: map[string]string{key: value}}}, UPnP: []UPnP{{Type: upnp, Server: vendor}},
 			Services:  []Service{{Port: port, UDP: port%2 == 0, Title: title, Text: value, Server: vendor, Cert: name}},
-			Neighbors: []Neighbor{{name, title, []string{key}}}, SNMP: SNMP{Description: value, ObjectID: class},
+			Neighbors: []Neighbor{{Name: name, Description: title, Capabilities: []string{key}}}, SNMP: SNMP{Description: value, ObjectID: class},
 		}
 		d := Default().Classify(e)
 		if d.Type != Unknown && (types[d.Type] == "" || d.Rule == "" || d.Confidence < enough) || d.Confidence < 0 || d.Confidence > 1 {
@@ -346,8 +346,12 @@ func TestHugeEvidence(t *testing.T) {
 func TestManyLongBanners(t *testing.T) {
 	t.Parallel()
 	for want, says := range map[string]func(*Evidence){
-		"VoIP phone": func(e *Evidence) { e.Neighbors = []Neighbor{{"desk", "Example", []string{"telephone"}}} },
-		"WAP":        func(e *Evidence) { e.Neighbors = []Neighbor{{"hall", "", []string{"wlan_access_point"}}} },
+		"VoIP phone": func(e *Evidence) {
+			e.Neighbors = []Neighbor{{Name: "desk", Description: "Example", Capabilities: []string{"telephone"}}}
+		},
+		"WAP": func(e *Evidence) {
+			e.Neighbors = []Neighbor{{Name: "hall", Capabilities: []string{"wlan_access_point"}}}
+		},
 		"phone": func(e *Evidence) {
 			e.MDNS = []MDNS{{Service: "_companion-link._tcp", Name: "x", Text: map[string]string{"rpmd": "iPhone14,5"}}}
 		},

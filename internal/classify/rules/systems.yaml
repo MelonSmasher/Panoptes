@@ -42,6 +42,28 @@
     - upnp: [{type: "upnp:rootdevice", server: Microsoft-Windows/10.0 UPnP/1.0}]
 
 # --- Apple ---
+- id: mac-version-by-airplay
+  strength: certain
+  why: Macs announce both their model and macOS version over AirPlay.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: ["{model:MacBook*}", "{model:Macmini*}", "{model:iMac*}", "{model:MacPro*}", "{model:Mac1*}", "{model:Mac2*}"], osvers: "{version:*.*}"}}
+  says: {maker: Apple, model: $model, os: macos, version: $version}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "Mac10,1", osvers: "98.7"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: files, txt: {model: "MacPro0,1", osvers: "98.7"}}]
+    - mdns: [{service: _airplay._tcp, name: Desk, txt: {model: "Mac10,1", osvers: "98"}}]
+- id: mac-version-by-raop
+  strength: certain
+  why: Macs announce both their model and macOS version over AirPlay audio.
+  if:
+    mdns: {service: _raop._tcp, text: {am: ["{model:MacBook*}", "{model:Macmini*}", "{model:iMac*}", "{model:MacPro*}", "{model:Mac1*}", "{model:Mac2*}"], ov: "{version:*.*}"}}
+  says: {maker: Apple, model: $model, os: macos, version: $version}
+  yes:
+    - mdns: [{service: _raop._tcp, name: Desk, txt: {am: "MacBookPro0,1", ov: "98.7"}}]
+  no:
+    - mdns: [{service: _raop._tcp, name: Speaker, txt: {am: "ShairportSync", ov: "98.7"}}]
+    - mdns: [{service: _raop._tcp, name: Desk, txt: {am: "Mac10,1", ov: "98"}}]
 - id: mac-by-model
   strength: certain
   why: Macs say over AirPlay which model they are.
@@ -84,14 +106,61 @@
   says: {maker: Apple, model: $model, os: tvos}
   yes:
     - mdns: [{service: _companion-link._tcp, name: Den, txt: {rpmd: "AppleTV11,1"}}]
+- id: apple-tv-version-by-airplay
+  strength: strong
+  group: apple-tv-airplay
+  why: Apple TVs announce their model and tvOS version over AirPlay. Software that takes AirPlay can claim the model too.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: "{model:AppleTV*}", osvers: "{version:*.*}"}}
+  says: {maker: Apple, model: $model, os: tvos, version: $version}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AppleTV0,1", osvers: "98.7"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: Den, txt: {model: "AppleTV0,1", osvers: "98.7"}}]
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AppleTV0,1", osvers: "98"}}]
+- id: apple-tv-version-by-raop
+  strength: strong
+  group: apple-tv-airplay
+  why: Apple TVs announce their model and tvOS version over AirPlay audio.
+  if:
+    mdns: {service: _raop._tcp, text: {am: "{model:AppleTV*}", ov: "{version:*.*}"}}
+  says: {maker: Apple, model: $model, os: tvos, version: $version}
+  yes:
+    - mdns: [{service: _raop._tcp, name: Den, txt: {am: "AppleTV0,1", ov: "98.7.6"}}]
+  no:
+    - mdns: [{service: _raop._tcp, name: Den, txt: {am: "ShairportSync", ov: "98.7"}}]
+    - mdns: [{service: _raop._tcp, name: Den, txt: {am: "AppleTV0,1", ov: "98"}}]
 - id: apple-tv-by-airplay-model
   strength: strong
+  group: apple-tv-airplay
   why: Software that takes AirPlay on a computer says that it's an Apple TV, too.
   if:
     mdns: {service: _airplay._tcp, text: {model: "{model:AppleTV*}"}}
   says: {maker: Apple, model: $model, os: tvos}
   yes:
     - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AppleTV11,1"}}]
+- id: homepod-version-by-airplay
+  strength: strong
+  why: HomePods announce their model and software version over AirPlay.
+  if:
+    mdns: {service: _airplay._tcp, text: {model: "{model:AudioAccessory*}", osvers: "{version:*.*}"}}
+  says: {maker: Apple, model: $model, os: apple, version: $version}
+  yes:
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AudioAccessory0,1", osvers: "98.7"}}]
+  no:
+    - mdns: [{service: _device-info._tcp, name: Den, txt: {model: "AudioAccessory0,1", osvers: "98.7"}}]
+    - mdns: [{service: _airplay._tcp, name: Den, txt: {model: "AudioAccessory0,1", osvers: "98"}}]
+- id: homepod-version-by-raop
+  strength: strong
+  why: HomePods announce their model and software version over AirPlay audio.
+  if:
+    mdns: {service: _raop._tcp, text: {am: "{model:AudioAccessory*}", ov: "{version:*.*}"}}
+  says: {maker: Apple, model: $model, os: apple, version: $version}
+  yes:
+    - mdns: [{service: _raop._tcp, name: Den, txt: {am: "AudioAccessory0,1", ov: "98.7"}}]
+  no:
+    - mdns: [{service: _raop._tcp, name: Den, txt: {am: "ShairportSync", ov: "98.7"}}]
+    - mdns: [{service: _raop._tcp, name: Den, txt: {am: "AudioAccessory0,1", ov: "98"}}]
 - id: homepod-by-model
   strength: certain
   why: Apple's model names.
@@ -264,6 +333,125 @@
     - upnp: [{type: "upnp:rootdevice", server: Linux/5.15.0 UPnP/1.1 Example/1.0}]
 
 # --- What ports say ---
+- id: login-names-debian-release
+  strength: likely
+  yields: true
+  why: Debian's updated OpenSSH packages include the Debian release number (+debNu or ~debNu) in the SSH banner.
+  if:
+    service: {port: 22, text: ["SSH-2.0-OpenSSH_{_:*} Debian-{_:*}+deb{version:*}u*", "SSH-2.0-OpenSSH_{_:*} Debian-{_:*}~deb{version:*}u*"]}
+  unless:
+    service: {port: 22, text: "~bpo*"}
+  says: {os: debian, version: $version}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Debian, data: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u99"}]
+    - services: [{port: 22, protocol: ssh, os: Debian, data: "SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Debian, data: "SSH-2.0-OpenSSH_10.0p2 Debian-7"}]
+    - services: [{port: 22, protocol: ssh, os: Debian, data: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u99~bpo11+1"}]
+    - services: [{port: 22, protocol: ssh, os: Raspbian, data: "SSH-2.0-OpenSSH_9.2p1 Raspbian-2+deb12u99"}]
+- id: login-names-raspbian-release
+  strength: likely
+  yields: true
+  why: Raspbian's updated OpenSSH packages include the Debian release number (+debNu or ~debNu) in the SSH banner.
+  if:
+    service: {port: 22, text: ["SSH-2.0-OpenSSH_{_:*} Raspbian-{_:*}+deb{version:*}u*", "SSH-2.0-OpenSSH_{_:*} Raspbian-{_:*}~deb{version:*}u*"]}
+  unless:
+    service: {port: 22, text: "~bpo*"}
+  says: {os: raspbian, version: $version}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Raspbian, data: "SSH-2.0-OpenSSH_9.2p1 Raspbian-2+deb12u99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Raspbian, data: "SSH-2.0-OpenSSH_9.2p1 Raspbian-2"}]
+    - services: [{port: 22, protocol: ssh, os: Raspbian, data: "SSH-2.0-OpenSSH_9.2p1 Raspbian-2+deb12u99~bpo11+1"}]
+    - services: [{port: 22, protocol: ssh, os: Debian, data: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u99"}]
+- id: login-names-ubuntu-18-04
+  strength: likely
+  yields: true
+  why: OpenSSH 7.6p1 Ubuntu-4 packages were built for Ubuntu 18.04.
+  if:
+    service: {port: 22, text: ["SSH-2.0-OpenSSH_7.6p1 Ubuntu-4ubuntu0", "SSH-2.0-OpenSSH_7.6p1 Ubuntu-4"]}
+  says: {os: ubuntu, version: "18.04"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_7.6p1 Ubuntu-4ubuntu0.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.99"}]
+- id: login-names-ubuntu-20-04
+  strength: likely
+  yields: true
+  why: OpenSSH 8.2p1 Ubuntu-4 packages were built for Ubuntu 20.04.
+  if:
+    service: {port: 22, text: ["SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0", "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4"]}
+  says: {os: ubuntu, version: "20.04"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.99"}]
+- id: login-names-ubuntu-22-04
+  strength: likely
+  yields: true
+  why: OpenSSH 8.9p1 Ubuntu-3 packages were built for Ubuntu 22.04.
+  if:
+    service: {port: 22, text: ["SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0", "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3"]}
+  says: {os: ubuntu, version: "22.04"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.99"}]
+- id: login-names-ubuntu-24-04
+  strength: likely
+  yields: true
+  why: OpenSSH 9.6p1 Ubuntu-3ubuntu13 packages were built for Ubuntu 24.04.
+  if:
+    service: {port: 22, text: "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"}
+  says: {os: ubuntu, version: "24.04"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu1"}]
+- id: login-names-ubuntu-24-10
+  strength: likely
+  yields: true
+  why: OpenSSH 9.7p1 Ubuntu-7ubuntu4 packages were built for Ubuntu 24.10.
+  if:
+    service: {port: 22, text: "SSH-2.0-OpenSSH_9.7p1 Ubuntu-7ubuntu4"}
+  says: {os: ubuntu, version: "24.10"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.7p1 Ubuntu-7ubuntu4.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.7p1 Ubuntu-7ubuntu1"}]
+- id: login-names-ubuntu-25-04
+  strength: likely
+  yields: true
+  why: OpenSSH 9.9p1 Ubuntu-3ubuntu3 packages were built for Ubuntu 25.04.
+  if:
+    service: {port: 22, text: "SSH-2.0-OpenSSH_9.9p1 Ubuntu-3ubuntu3"}
+  says: {os: ubuntu, version: "25.04"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.9p1 Ubuntu-3ubuntu3.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_9.9p1 Ubuntu-3ubuntu1"}]
+- id: login-names-ubuntu-25-10
+  strength: likely
+  yields: true
+  why: OpenSSH 10.0p1/10.0p2 Ubuntu-5ubuntu5 packages were built for Ubuntu 25.10.
+  if:
+    service: {port: 22, text: ["SSH-2.0-OpenSSH_10.0p1 Ubuntu-5ubuntu5", "SSH-2.0-OpenSSH_10.0p2 Ubuntu-5ubuntu5"]}
+  says: {os: ubuntu, version: "25.10"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_10.0p1 Ubuntu-5ubuntu5.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u99"}]
+- id: login-names-ubuntu-26-04
+  strength: likely
+  yields: true
+  why: OpenSSH 10.2p1 Ubuntu-2ubuntu3 packages were built for Ubuntu 26.04.
+  if:
+    service: {port: 22, text: "SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu3"}
+  says: {os: ubuntu, version: "26.04"}
+  yes:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu3.99"}]
+  no:
+    - services: [{port: 22, protocol: ssh, os: Ubuntu, data: "SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu1"}]
 - id: login-names-a-system
   strength: likely
   yields: true
@@ -285,14 +473,29 @@
   says: {os: $os}
   yes:
     - services: [{port: 80, protocol: http, os: Ubuntu}, {port: 5432, os: Alpine Linux}]
+- id: proxmox-version-by-page
+  strength: likely
+  why: Proxmox's management page on port 8006 includes its version in its script address.
+  if:
+    service: {port: 8006, app: proxmox-ve, version: "{version:*.*.*}"}
+  says: {os: proxmox, version: $version}
+  yes:
+    - services: [{port: 8006, protocol: http, app: proxmox-ve, version: 9.8.7}]
+  no:
+    - services: [{port: 8006, protocol: http, app: proxmox-ve}]
+    - services: [{port: 8006, protocol: http, app: proxmox-ve, version: 7.4}]
+    - services: [{port: 443, protocol: http, app: proxmox-ve, version: 9.8.7}]
+    - services: [{port: 80, protocol: http, app: grafana, version: 9.8.7}]
 - id: proxmox-page
   strength: likely
-  why: A page of the product itself.
+  why: A page of the product itself on port 8006.
   if:
-    service: {title: Proxmox Virtual Environment}
+    service: {port: 8006, title: Proxmox Virtual Environment}
   says: {os: proxmox}
   yes:
     - services: [{port: 8006, title: pve - Proxmox Virtual Environment}]
+  no:
+    - services: [{port: 443, title: pve - Proxmox Virtual Environment}]
 - id: esxi-page
   strength: likely
   why: A page of the product itself.

@@ -3,13 +3,17 @@
 package ingest
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"golang.org/x/crypto/argon2"
@@ -18,6 +22,7 @@ import (
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
+	"github.com/melonsmasher/panoptes/internal/snmp/snmptest"
 )
 
 const labCommunity = "made-up community"
@@ -343,4 +348,94 @@ func TestIntegrationOldGearMoves(t *testing.T) {
 	if got := l.page(); got != "attic with 3 ports of 11" {
 		t.Errorf("its page says: %s", got)
 	}
+}
+
+// Nobody but the eye talks to a switch, so it drops out of everybody's ARP tables while it's read all the time. It keeps its login, and
+// what it says goes on being kept. One whose login was taken for that gets it back by itself. Other hardware at its address still ends it.
+func TestIntegrationOldGearThatNobodyElseSees(t *testing.T) {
+	t.Parallel()
+	l := newOldLab(t)
+	const at = "192.0.2.40"
+	// Its eye is behind a router, so it can't look itself who has the address.
+	l.exec(t, `UPDATE ranges SET kind = 'routed', interface = NULL, anchor = '192.0.2.1' WHERE cidr = '192.0.2.0/24'`)
+	l.exec(t, `INSERT INTO owned_networks (org_id, cidr) VALUES ('acme', '192.0.2.0/24')`)
+	l.stands(at, "attic", 1)
+	l.press(at)
+	l.exec(t, `UPDATE infrastructure_snmp SET address_approved_at = now() - interval '1 day'`)
+	l.reads()
+	kept := `SELECT DISTINCT method AS a FROM infrastructure_snapshots WHERE started_at > (SELECT max(last_observed) FROM bindings WHERE closed_at IS NOT NULL) ORDER BY 1`
+	l.exec(t, `UPDATE bindings SET closed_at = now(), last_observed = now(), close_reason = 'absent', relevant_until = now() WHERE closed_at IS NULL`)
+	l.exec(t, `DELETE FROM infrastructure_snapshots`)
+
+	l.writesConfig()
+	if n := l.asks(); n != 1 {
+		t.Fatalf("nobody else sees it, and the eye has a login for %d", n)
+	}
+	l.reads()
+	tables := l.query(t, kept)
+	if len(tables) < 3 || !slices.Contains(tables, "snmp_neighbors") {
+		t.Errorf("of what it says, only this is kept: %v", tables)
+	}
+	if got := l.page(); got != "attic with 3 ports of 11" {
+		t.Errorf("its page says: %s", got)
+	}
+
+	// As the version before has left it: the login was taken hours ago, and nobody has asked it since.
+	l.exec(t, `UPDATE infrastructure_state SET answered_at = now() - interval '5 hours'`)
+	l.exec(t, `UPDATE infrastructure_hardware SET first_at = now() - interval '6 hours', last_at = now() - interval '5 hours'`)
+	l.exec(t, `UPDATE infrastructure_snmp SET withheld = 'mac_not_seen', withheld_since = now() - interval '5 hours'`)
+	before := l.config().GetVersion()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&server.Finisher{Configs: l.configs, Pool: l.pool, Log: slog.New(slog.DiscardHandler), Every: 50 * time.Millisecond}).Run(ctx)
+	}()
+	for end := time.Now().Add(20 * time.Second); l.config().GetVersion() == before; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("nobody gives the eye the login back")
+		}
+	}
+	stop()
+	<-done
+	l.want(t, "whether it's kept back", `SELECT withheld AS a FROM infrastructure_snmp`, "")
+	if n := l.asks(); n != 1 {
+		t.Fatalf("it's to be read again, and the eye has a login for %d", n)
+	}
+
+	// A virtual machine takes the address, and the same community string. Its MAC addresses are made up, so they don't say that it's another
+	// device. They don't say that it's this one either, so nothing renews the login, and after a day it ends.
+	l.reads()
+	made := `SELECT port_macs::text AS a, last_at AS b FROM infrastructure_hardware`
+	its := l.query(t, made)
+	v := snmptest.NewView()
+	v.Set("1.3.6.1.2.1.1.1.0", snmptest.Str("Example Host 2")).Set("1.3.6.1.2.1.1.2.0", snmptest.OID("1.3.6.1.4.1.32473.1.9")).Set("1.3.6.1.2.1.1.5.0", snmptest.Str("machine"))
+	v.Row("1.3.6.1.2.1.2.2.1", "1", snmptest.Columns{
+		1: snmptest.Int(1), 2: snmptest.Str("eth0"), 3: snmptest.Int(6), 4: snmptest.Int(1500), 5: snmptest.Gauge(1_000_000_000), 6: snmptest.Bytes(2, 0, 0x5e, 0, 0x53, 1), 7: snmptest.Int(1), 8: snmptest.Int(1),
+	})
+	attic := l.agents[at]
+	l.agents[at] = snmptest.New(t, snmptest.Options{Community: l.community, Contexts: map[string]*snmptest.View{"": v}})
+	l.reads()
+	l.want(t, "what it's made of, and since when that's known", made, its...)
+	l.want(t, "whose ports there are", `SELECT DISTINCT substr(mac::text, 13, 2) AS a FROM infrastructure_interfaces`, "11")
+	l.exec(t, `UPDATE infrastructure_hardware SET first_at = first_at - interval '25 hours', last_at = last_at - interval '25 hours'`)
+	l.reads()
+	l.writesConfig()
+	if n := l.asks(); n != 0 {
+		t.Errorf("for a day, nobody has said that it's this device, and the eye has a login for %d", n)
+	}
+	l.exec(t, `UPDATE infrastructure_hardware SET last_at = now()`)
+	l.agents[at] = attic
+	l.writesConfig()
+	l.reads()
+
+	l.plugs(at, "stranger", 2, "", "", at)
+	l.reads()
+	l.writesConfig()
+	if n := l.asks(); n != 0 {
+		t.Errorf("other hardware is there, and the eye has a login for %d", n)
+	}
+	l.want(t, "whose ports there are", `SELECT DISTINCT substr(mac::text, 13, 2) AS a FROM infrastructure_interfaces`, "11")
+	l.want(t, "what it's made of", `SELECT port_macs::text AS a FROM infrastructure_hardware WHERE port_macs <> '{}'`, "{00:00:5e:00:11:01,00:00:5e:00:11:02,00:00:5e:00:11:03}")
 }

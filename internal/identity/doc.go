@@ -90,7 +90,9 @@
 //     leave a few out. One that another device has only does if the polled one has answered a reading
 //     there since (Address.Answered). Or else it has left, and somebody else has got its address.
 //     If a listed one is seen there as well, or another one, or a gateway, it's somebody else, who takes
-//     part in a contest but never gets the address: the device answers there.
+//     part in a contest but doesn't get the address: the device answers there.
+//   - Once the device hasn't answered there, and nothing has been seen there that could be it, for as long as contests
+//     look back, whoever is there has the address like any other host, until the device is seen there again.
 //   - Somebody else who's seen there first counts as the device until then. That's put right when
 //     they're seen again. If it's them, then the device, and then them again, that's a contest.
 //

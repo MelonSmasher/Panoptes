@@ -325,6 +325,9 @@ func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, e
 	}
 	is, table := madeOfWhat(r)
 	if !hardware.Comparable(was, is) {
+		if len(is.Ports) > 0 && !hardware.TellsNothing(was.Ports) {
+			return false, nil // it had ports that say which device it is, and these don't
+		}
 		return stands, nil
 	}
 	switch hardware.CompareHere(was, is) {

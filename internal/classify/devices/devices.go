@@ -468,8 +468,14 @@ func evidence(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.De
 		return fail("the eyes' gateways", err)
 	}
 
-	rows, _ = tx.Query(ctx, `SELECT DISTINCT n.system_name, n.description, n.capabilities `+asNeighbor+` ORDER BY 1, 2, 3 LIMIT 50`, org, id, recent, now)
-	if e.Neighbors, err = pgx.CollectRows(rows, pgx.RowToStructByPos[classify.Neighbor]); err != nil {
+	rows, _ = tx.Query(ctx, `SELECT n.system_name, n.description, n.capabilities, max(n.last_seen) `+asNeighbor+`
+		GROUP BY 1, 2, 3 ORDER BY 1, 2, 3 LIMIT 50`, org, id, recent, now)
+	e.Neighbors, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (classify.Neighbor, error) {
+		var n classify.Neighbor
+		err := row.Scan(&n.Name, &n.Description, &n.Capabilities, &n.At)
+		return n, err
+	})
+	if err != nil {
 		return fail("neighbors", err)
 	}
 	if e.MED, err = toldSwitch(ctx, tx, org, id, now); err != nil {
@@ -545,13 +551,19 @@ func toldSwitch(ctx context.Context, q db.Querier, org identity.OrgID, id identi
 	}}, nil
 }
 
-// ToldSwitchAt returns when a device last told its switch what's known about it over LLDP-MED, or nil.
+// ToldSwitchAt returns when a device last told its switch what's known about it over LLDP-MED or, if none of that counts, in its
+// description, or nil.
 func ToldSwitchAt(ctx context.Context, q db.Querier, org identity.OrgID, id identity.DeviceID, now time.Time) (*time.Time, error) {
 	list, err := toldSwitch(ctx, q, org, id, now)
-	if err != nil || len(list) == 0 {
+	if err != nil {
 		return nil, err
 	}
-	return &list[0].At, nil
+	if len(list) > 0 {
+		return &list[0].At, nil
+	}
+	var at *time.Time
+	err = q.QueryRow(ctx, `SELECT max(n.last_seen) `+asNeighbor+` AND n.description <> ''`, org, id, recent, now).Scan(&at)
+	return at, err
 }
 
 // asNeighbor are the neighbors n that are the device $2, going by the MAC address that it announces for itself, or for its own port, as
@@ -619,12 +631,15 @@ var serviceType = regexp.MustCompile(`^_[A-Za-z0-9-]+\._(tcp|udp)$`)
 var passesOn = regexp.MustCompile(`(?i)\b(nginx|openresty|caddy|traefik|haproxy|envoy|varnish|squid)\b`)
 
 func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin) {
+	proxied := passesOn.MatchString(s.GetProduct())
 	out := classify.Service{
 		Port: int(s.GetPort()), UDP: s.GetTransport() == enrichv1.Transport_TRANSPORT_UDP, Protocol: s.GetProtocol(), Product: s.GetProduct(), OS: s.GetOs(),
 		Title: s.GetHttp().GetTitle(), Server: s.GetHttp().GetServer(), Cert: s.GetSsl().GetCert().GetSubject(), Issuer: s.GetSsl().GetCert().GetIssuer(), Text: s.GetData(), Origin: from,
 	}
-	e.Services = append(e.Services, out)
 	for _, a := range s.GetAbout() {
+		if a.GetSubject() == enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION && !proxied && out.App == "" && a.GetRule() != "" {
+			out.App, out.Version = a.GetRule(), a.GetVersion()
+		}
 		if a.GetSubject() != enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE {
 			continue
 		}
@@ -632,8 +647,9 @@ func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin)
 		if at := a.GetObservedAt(); at.IsValid() {
 			read.At = at.AsTime()
 		}
-		e.Answers = append(e.Answers, classify.Answer{Rule: a.GetRule(), Maker: a.GetMaker(), Model: a.GetModel(), Firmware: a.GetFirmware(), Proxied: passesOn.MatchString(s.GetProduct()), Origin: read})
+		e.Answers = append(e.Answers, classify.Answer{Rule: a.GetRule(), Maker: a.GetMaker(), Model: a.GetModel(), Firmware: a.GetFirmware(), Proxied: proxied, Origin: read})
 	}
+	e.Services = append(e.Services, out)
 	if u := s.GetUpnp(); u != nil {
 		e.UPnP = append(e.UPnP, classify.UPnP{Type: u.GetDeviceType(), Manufacturer: u.GetManufacturer(), Model: u.GetModelName(), Origin: from})
 	}

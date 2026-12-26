@@ -244,6 +244,98 @@ func TestIntegrationOwnAnswers(t *testing.T) {
 	}
 }
 
+func TestIntegrationSystemVersions(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	osVer := func(id string) string {
+		w.t.Helper()
+		w.work()
+		var val, ver, on, onVer, clue string
+		var prob bool
+		err := w.pool.QueryRow(w.ctx, `SELECT value, probably, version, built_on, built_on_version, clue
+			FROM device_facts WHERE org_id = 'acme' AND device_id = $1 AND fact = 'os'`, id).
+			Scan(&val, &prob, &ver, &on, &onVer, &clue)
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		out := val
+		if prob {
+			out += "?"
+		}
+		if ver != "" {
+			out += " " + ver
+		}
+		if on != "" {
+			out += " on " + strings.TrimSpace(on+" "+onVer)
+		}
+		return out + " (" + clue + ")"
+	}
+
+	w.polled("unifi-sw", 1, "USW-Example-24-PoE, 1.2.3.4, Linux 3.9.8", "1.3.6.1.4.1.4413")
+	if got, want := osVer("unifi-sw"), "unifi 1.2.3.4 on linux 3.9.8 (snmp)"; got != want {
+		t.Errorf("unifi-sw: got %q, want %q", got, want)
+	}
+
+	w.polled("exos-sw", 2, "ExtremeXOS (X000-48t) version 30.9.8.7 30.9.8.7-patch1-2 by release-manager on Sun Jan 5 10:00:00 EST 2020", "1.3.6.1.4.1.1916.2.9999")
+	if got, want := osVer("exos-sw"), "exos 30.9.8.7-patch1-2 (snmp)"; got != want {
+		t.Errorf("exos-sw: got %q, want %q", got, want)
+	}
+
+	w.polled("mikrotik", 3, "RouterOS CRS000-24G-2S+", "1.3.6.1.4.1.14988.1")
+	w.unit("mikrotik", 1, "chassis", "CRS000-24G-2S+", "7.98.7")
+	if got, want := osVer("mikrotik"), "routeros 7.98.7 (snmp)"; got != want { //nolint:misspell // its name
+		t.Errorf("mikrotik: got %q, want %q", got, want)
+	}
+
+	w.device("appletv", 4, "Apple")
+	w.says(4, "mdns", "den._companion-link._tcp", Said{Service: "_companion-link._tcp", Label: "Den", Text: map[string]string{"rpmd": "AppleTV0,1"}})
+	w.says(4, "mdns", "den._airplay._tcp", Said{Service: "_airplay._tcp", Label: "Den", Text: map[string]string{"model": "AppleTV0,1", "osvers": "98.7.6"}})
+	if got, want := osVer("appletv"), "tvos 98.7.6 (announcement)"; got != want {
+		t.Errorf("appletv: got %q, want %q", got, want)
+	}
+
+	w.device("pve", 5, "")
+	w.service("pve", 5, &enrichv1.Service{Port: 22, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "ssh", Product: "OpenSSH", Os: "Debian", Data: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u99"})
+	w.service("pve", 5, &enrichv1.Service{
+		Port: 8006, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http",
+		Http:  &enrichv1.Http{Title: protoString("pve - Proxmox Virtual Environment")},
+		About: []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, Rule: "proxmox-ve", Name: "Proxmox VE", Version: "9.8.7"}},
+	})
+	if got, want := osVer("pve"), "proxmox? 9.8.7 on debian 12 (port)"; got != want {
+		t.Errorf("pve: got %q, want %q", got, want)
+	}
+
+	// Proxmox behind a reverse proxy (nginx on 443 or 8006, or headerless HAProxy on 443) must not claim the proxy runs Proxmox.
+	w.device("proxied-pve", 6, "")
+	w.service("proxied-pve", 6, &enrichv1.Service{
+		Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Product: "nginx",
+		Http:  &enrichv1.Http{Title: protoString("pve - Proxmox Virtual Environment")},
+		About: []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, Rule: "proxmox-ve", Name: "Proxmox VE", Version: "9.8.7"}},
+	})
+	w.device("proxied-pve-8006", 9, "")
+	w.service("proxied-pve-8006", 9, &enrichv1.Service{
+		Port: 8006, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Product: "nginx",
+		About: []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, Rule: "proxmox-ve", Name: "Proxmox VE", Version: "9.8.7"}},
+	})
+	w.device("haproxy-pve", 8, "")
+	w.service("haproxy-pve", 8, &enrichv1.Service{Port: 22, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "ssh", Product: "OpenSSH", Os: "Ubuntu", Data: "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.99"})
+	w.service("haproxy-pve", 8, &enrichv1.Service{
+		Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http",
+		Http:  &enrichv1.Http{Title: protoString("pve - Proxmox Virtual Environment")},
+		About: []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, Rule: "proxmox-ve", Name: "Proxmox VE", Version: "9.8.7"}},
+	})
+	w.work()
+	if n := w.count(`SELECT count(*) FROM device_facts WHERE org_id = 'acme' AND device_id = 'proxied-pve' AND fact = 'os'`); n != 0 {
+		t.Errorf("proxied Proxmox got %d os facts, want 0", n)
+	}
+	if n := w.count(`SELECT count(*) FROM device_facts WHERE org_id = 'acme' AND device_id = 'proxied-pve-8006' AND fact = 'os'`); n != 0 {
+		t.Errorf("nginx on 8006 got %d os facts, want 0", n)
+	}
+	if got, want := osVer("haproxy-pve"), "ubuntu? 24.04 (port)"; got != want {
+		t.Errorf("haproxy-pve: got %q, want %q", got, want)
+	}
+}
+
 // A hostile device that varies its announcements every few seconds mustn't make us classify and index it over and over:
 // once its initial burst is spent, it's checked at most once per cooldown, while a user's choice still applies right away.
 func TestIntegrationHostileChurnIsPaced(t *testing.T) {
@@ -348,4 +440,22 @@ func TestIntegrationUserEditDuringCooldown(t *testing.T) {
 	if got := w.facts("desk"); !strings.Contains(got, "model Fourth") {
 		t.Errorf("clearing type left evidence deferred: %s", got)
 	}
+}
+
+func TestIntegrationNeighborTimes(t *testing.T) {
+	t.Parallel()
+	w := newOffice(t)
+	w.device("host", 5, "")
+	w.neighbor("port 5", 5, "station_only")
+	w.exec(`UPDATE infrastructure_neighbors SET description = 'Linux host01 6.1.0 #1 SMP x86_64'`)
+	w.now = w.now.Add(time.Hour)
+	w.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, mac, capabilities, description, first_seen, last_seen, current)
+		SELECT org_id, infrastructure_device_id, port, protocol, 'second', remote_port, mac, capabilities, description, $1, $1, true FROM infrastructure_neighbors`, w.now)
+	w.tx(func(tx pgx.Tx) error {
+		e, _, err := evidence(w.ctx, tx, "acme", "host", w.now)
+		if err == nil && (len(e.Neighbors) != 1 || !e.Neighbors[0].At.Equal(w.now)) {
+			t.Errorf("got %+v, want one description last heard at %v", e.Neighbors, w.now)
+		}
+		return err
+	})
 }

@@ -117,10 +117,11 @@
   strength: certain
   why: IOS XE says the same as IOS, with the name of its release in brackets, or an image that only it has.
   if:
-    snmp: {description: ["Cisco IOS Software [{_:*}], {_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOSXE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}LINUX_IOSD{_:*}, Version {firmware:*},", "Cisco IOS{_:*}CAT3K_CAA{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*} ", "Cisco IOS Software [IOSXE]", "Cisco IOS XE"]}
+    snmp: {description: ["Cisco IOS Software [{_:*}], {_:*}, Version {firmware:*},", "Cisco IOS Software [{_:*}], {_:*}, Version {firmware:*} ", "Cisco IOS{_:*}IOSXE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOSXE{_:*}, Version {firmware:*} ", "Cisco IOS{_:*}LINUX_IOSD{_:*}, Version {firmware:*},", "Cisco IOS{_:*}LINUX_IOSD{_:*}, Version {firmware:*} ", "Cisco IOS{_:*}CAT3K_CAA{_:*}, Version {firmware:*},", "Cisco IOS{_:*}CAT3K_CAA{_:*}, Version {firmware:*} ", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*} ", "Cisco IOS Software [IOSXE]", "Cisco IOS XE"]}
   says: {maker: Cisco, firmware: $firmware, os: ios-xe}
   yes:
     - snmp: {description: "Cisco IOS Software [Gibraltar], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.98.7, RELEASE SOFTWARE (fc5)"}
+    - snmp: {description: "Cisco IOS Software, Catalyst L3 Switch Software (CAT3K_CAA-UNIVERSALK9-M), Version 03.06.06E RELEASE SOFTWARE (fc1)"}
     - snmp: {description: "Cisco IOS Software, ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 15.9(8)S7b, RELEASE SOFTWARE (fc1)"}
   no:
     - snmp: {description: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.9(8)E7, RELEASE SOFTWARE (fc2)"}
@@ -211,12 +212,15 @@
   untried: true
   why: Switches with AOS-CX say their part number, model and a version, which begins with two letters and 10.
   if:
-    snmp: {description: ["Aruba J* {model:*} {firmware:*L.10.*}", "HPE ANW J* {model:*} {firmware:*L.10.*}", "Aruba J* {firmware:*L.10.*}", ArubaOS-CX, AOS-CX]}
+    snmp: {description: ["HPE ANW *  {firmware:*L.10.*}", "Aruba *  {firmware:*L.10.*}", "Aruba * {model:* * * * * *} {firmware:*L.10.*}", "Aruba * {model:* * * * *} {firmware:*L.10.*}", "Aruba * {model:* * * *} {firmware:*L.10.*}", "Aruba * {model:* * *} {firmware:*L.10.*}", "Aruba * {model:* *} {firmware:*L.10.*}", "Aruba * {model:*} {firmware:*L.10.*}", "HPE ANW * {model:* * * * * *} {firmware:*L.10.*}", "HPE ANW * {model:* * * * *} {firmware:*L.10.*}", "HPE ANW * {model:* * * *} {firmware:*L.10.*}", "HPE ANW * {model:* * *} {firmware:*L.10.*}", "HPE ANW * {model:* *} {firmware:*L.10.*}", "HPE ANW * {model:*} {firmware:*L.10.*}", "HPE ANW * {firmware:*L.10.*}", "Aruba * {firmware:*L.10.*}", ArubaOS-CX, AOS-CX]}
   unless:
     snmp: {description: "Switch, revision"}
   says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos-cx}
   yes:
     - snmp: {description: Aruba JL000A 8325 GL.10.98.7654}
+    - snmp: {description: Aruba R0A00A 6000 24G 4SFP PL.10.98.7654}
+    - snmp: {description: Aruba JL000A 6100 48G CL4 4SFP+ PL.10.98.7654}
+    - snmp: {description: "HPE ANW JL000A  PL.10.98.7654"}
     - snmp: {description: ArubaOS-CX Example}
 - id: aos-cx-by-number
   strength: certain
@@ -236,12 +240,16 @@
     - snmp: {description: "ArubaOS (MODEL: Aruba7005), Version 9.8.7.6 (54321)"}
 - id: exos-runs
   strength: certain
-  why: Extreme's switches say the model in brackets, and then the version. A stack says so, and its members say their models.
+  why: Extreme's switches say the model in brackets, then the release, and then the build with its patches. A stack says so, and its members say their models.
   if:
-    snmp: {description: ["ExtremeXOS (Stack) version {firmware:*} ", "Switch Engine (Stack) version {firmware:*} ", "({model:*}-SwitchEngine) version {firmware:*} ", "ExtremeXOS ({model:*}) version {firmware:*} ", "Switch Engine ({model:*}) version {firmware:*} ", "ExtremeXOS version {firmware:*} ", ExtremeXOS]}
-  says: {maker: Extreme Networks, model: $model, firmware: $firmware, os: exos}
+    snmp: {description: ["ExtremeXOS (Stack) version {firmware:*} {version:*} ", "ExtremeXOS (Stack) version {firmware:*} {version:*}", "ExtremeXOS (Stack) version {firmware:*} ", "Switch Engine (Stack) version {firmware:*} {version:*} ", "Switch Engine (Stack) version {firmware:*} {version:*}", "Switch Engine (Stack) version {firmware:*} ", "({model:*}-SwitchEngine) version {firmware:*} {version:*} ", "({model:*}-SwitchEngine) version {firmware:*} {version:*}", "({model:*}-SwitchEngine) version {firmware:*} ", "ExtremeXOS ({model:*}) version {firmware:*} {version:*} ", "ExtremeXOS ({model:*}) version {firmware:*} {version:*}", "ExtremeXOS ({model:*}) version {firmware:*} ", "Switch Engine ({model:*}) version {firmware:*} {version:*} ", "Switch Engine ({model:*}) version {firmware:*} {version:*}", "Switch Engine ({model:*}) version {firmware:*} ", "ExtremeXOS version {firmware:*} {version:*} ", "ExtremeXOS version {firmware:*} {version:*}", "ExtremeXOS version {firmware:*} ", ExtremeXOS]}
+  says: {maker: Extreme Networks, model: $model, firmware: $firmware, os: exos, version: $version}
   yes:
     - snmp: {description: "ExtremeXOS (X000-48t) version 30.9.8.7 30.9.8.7-patch1-2 by release-manager on Sun Jan 5 10:00:00 EST 2020"}
+    - snmp: {description: "ExtremeXOS (X000-24x(10G4X)) version 15.9.8.7 v1598b7-patch1-9 by release-manager on Sun Jan 5 10:00:00 EST 2020"}
+    - snmp: {description: "ExtremeXOS (X000-24t) version 30.9.8.7 30.9.8.7 by release-manager on Sun Jan 5 10:00:00 EST 2020"}
+  no:
+    - snmp: {description: "Linux exos-lab 6.1.0 #1 SMP x86_64"}
 - id: arista-runs
   strength: certain
   why: Arista's switches say so.
@@ -313,12 +321,16 @@
     - snmp: {description: Meraki MS000-8P Cloud Managed PoE Switch}
 - id: comware-runs
   strength: certain
-  why: Comware is on switches of H3C and HPE, and says so.
+  why: Comware is on switches of H3C and HPE, and says its version and release code.
   if:
-    snmp: {description: ["Comware Platform Software, Software Version {firmware:*},", "Comware Software, Version {firmware:*},", "Comware Platform Software"]}
-  says: {firmware: $firmware, os: comware}
+    snmp: {description: ["Comware Platform Software, Software Version {firmware:*}, Release {version:*} ", "Comware Platform Software, Software Version {firmware:*}, Release {version:*}", "Comware Platform Software, Software Version {firmware:*} Release {version:*} ", "Comware Platform Software, Software Version {firmware:*} Release {version:*}", "Comware Software, Version {firmware:*}, Release {version:*} ", "Comware Software, Version {firmware:*}, Release {version:*}", "Comware Software, Version {firmware:*} Release {version:*} ", "Comware Software, Version {firmware:*} Release {version:*}", "Comware Platform Software, Software Version {firmware:*},", "Comware Software, Version {firmware:*},", "Comware Platform Software"]}
+  says: {firmware: $firmware, os: comware, version: $version}
   yes:
     - snmp: {description: "HPE Comware Platform Software, Software Version 9.8.765, Release 4321P09"}
+    - snmp: {description: "HPE Comware Platform Software, Software Version 9.8.765 Release 4321P09"}
+    - snmp: {description: "HPE Comware Platform Software, Software Version 9.8.765, Release 4321P09 HPE FF 0000-48G-4XG-2QSFP+ Switch"}
+  no:
+    - snmp: {description: "Linux comware-lab 6.1.0 #1 SMP x86_64"}
 - id: vrp-runs
   strength: certain
   why: Huawei's switches and routers say so.
@@ -357,10 +369,11 @@
   strength: certain
   why: pfSense says its name, the host's, its version and FreeBSD's.
   if:
-    snmp: {description: "pfSense {_:*} {firmware:*} FreeBSD"}
+    snmp: {description: ["pfSense {_:*} {firmware:*} pfSense FreeBSD", "pfSense {_:*} {firmware:*} FreeBSD"]}
   says: {firmware: $firmware, os: pfsense}
   yes:
     - snmp: {description: pfSense fw.example.org 2.4.5-RELEASE FreeBSD 11.3-STABLE amd64}
+    - snmp: {description: pfSense fw.example.org 2.9.8-RELEASE-p9 pfSense FreeBSD 11.3-STABLE amd64}
 - id: freebsd-runs
   strength: certain
   why: FreeBSD's own description, or that of something built on it.
@@ -372,12 +385,14 @@
     - snmp: {description: FreeBSD fw01 13.2-RELEASE amd64}
 - id: windows-runs
   strength: certain
-  why: Windows' own description, "Hardware" and then "Software".
+  why: Windows' own description, "Hardware" and then "Software", including its build number.
   if:
-    snmp: {description: "Software: Windows"}
-  says: {os: windows}
+    snmp: {description: ["Software: Windows Version {_:*} (Build {version:*} ", "Software: Windows Version {_:*} (Build {version:*})", "Software: Windows"]}
+  says: {os: windows, version: $version}
   yes:
     - snmp: {description: "Hardware: Intel64 Family 6 Model 1 Stepping 1 AT/AT COMPATIBLE - Software: Windows Version 6.3 (Build 12345 Multiprocessor Free)"}
+  no:
+    - snmp: {description: "Linux windows-backup 6.1.0 #1 SMP x86_64"}
 - id: esxi-runs
   strength: certain
   why: VMware's hypervisor says so.
@@ -410,3 +425,189 @@
   says: {os: openwrt}
   yes:
     - snmp: {description: "Linux OpenWrt 4.14.9 #0 SMP Sun Jan 5 10:00:00 2020 armv7l"}
+
+# --- What network gear tells its neighbor over LLDP ---
+- id: unifi-switch-by-lldp
+  strength: certain
+  why: UniFi switches put their model, firmware and Linux version into their LLDP description.
+  if:
+    lldp: {description: ["{model:USW-*}, {firmware:*}, Linux", "{model:US-*}, {firmware:*}, Linux", "{model:USL*}, {firmware:*}, Linux", "{model:USW*}, {firmware:*}, Linux", "{model:USPM*}, {firmware:*}, Linux", "{model:USW-*}, {firmware:*}"]}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware, os: unifi}
+  yes:
+    - lldp: {description: "USW-Example-24-PoE, 1.2.3.4, Linux 3.9.8", capabilities: [bridge]}
+  no:
+    - lldp: {description: "UBNT-EX8", capabilities: [bridge]}
+- id: unifi-access-point-by-lldp
+  strength: certain
+  why: UniFi access points put their model and firmware into their LLDP description.
+  if:
+    vendor: Ubiquiti
+    lldp: {description: ["{model:U6*}, {firmware:*}", "{model:U7*}, {firmware:*}", "{model:UAP*}, {firmware:*}", "{model:UAL*}, {firmware:*}", "{model:E7*}, {firmware:*}", "{model:U6*} {firmware:*}", "{model:U7*} {firmware:*}", "{model:UAP*} {firmware:*}"]}
+  unless:
+    lldp: {description: Linux}
+  says: {maker: Ubiquiti, model: $model, firmware: $firmware, os: unifi}
+  yes:
+    - {vendor: Ubiquiti, lldp: {description: "U6-Example, 1.2.3.4", capabilities: [bridge]}}
+  no:
+    - {vendor: Ubiquiti, lldp: {description: "Linux U6 6.1.0 #1 SMP x86_64", capabilities: [station_only]}}
+    - lldp: {description: "Dell Latitude E7450, A28", capabilities: [station_only]}
+    - lldp: {description: "Calix E7-2, 3.9.8.7", capabilities: [bridge]}
+- id: cisco-ios-by-lldp
+  strength: certain
+  why: Cisco IOS puts its description and version into LLDP.
+  if:
+    lldp: {description: ["Cisco IOS Software, {_:*}, Version {firmware:*},", "IOS (tm) {_:*}, Version {firmware:*},", Cisco IOS Software, Cisco Internetwork Operating System Software]}
+  unless:
+    lldp: {description: [IOSXE, IOS-XE, IOS XE, LINUX_IOSD, CAT3K_CAA, "IOS Software ["]}
+  says: {maker: Cisco, firmware: $firmware, os: cisco-ios}
+  yes:
+    - lldp: {description: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.9(8)E7, RELEASE SOFTWARE (fc2)", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Cisco IOS Software [Gibraltar], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.98.7, RELEASE SOFTWARE (fc5)", capabilities: [bridge]}
+- id: ios-xe-by-lldp
+  strength: certain
+  why: Cisco IOS XE puts its description and version into LLDP.
+  if:
+    lldp: {description: ["Cisco IOS Software [{_:*}], {_:*}, Version {firmware:*},", "Cisco IOS Software [{_:*}], {_:*}, Version {firmware:*} ", "Cisco IOS{_:*}IOSXE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOSXE{_:*}, Version {firmware:*} ", "Cisco IOS{_:*}LINUX_IOSD{_:*}, Version {firmware:*},", "Cisco IOS{_:*}LINUX_IOSD{_:*}, Version {firmware:*} ", "Cisco IOS{_:*}CAT3K_CAA{_:*}, Version {firmware:*},", "Cisco IOS{_:*}CAT3K_CAA{_:*}, Version {firmware:*} ", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*},", "Cisco IOS{_:*}IOS-XE{_:*}, Version {firmware:*} ", "Cisco IOS Software [IOSXE]", "Cisco IOS XE"]}
+  says: {maker: Cisco, firmware: $firmware, os: ios-xe}
+  yes:
+    - lldp: {description: "Cisco IOS Software [Gibraltar], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.98.7, RELEASE SOFTWARE (fc5)", capabilities: [bridge]}
+    - lldp: {description: "Cisco IOS Software, Catalyst L3 Switch Software (CAT3K_CAA-UNIVERSALK9-M), Version 03.06.06E RELEASE SOFTWARE (fc1)", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.9(8)E7, RELEASE SOFTWARE (fc2)", capabilities: [bridge]}
+- id: nx-os-by-lldp
+  strength: certain
+  why: Cisco NX-OS puts its description and version into LLDP.
+  if:
+    lldp: {description: ["Cisco Nexus Operating System (NX-OS) Software {firmware:*} ", "Cisco Nexus Operating System (NX-OS) Software {firmware:*}", "Cisco NX-OS{_:*}, Version {firmware:*},", "Cisco NX-OS"]}
+  says: {maker: Cisco, firmware: $firmware, os: nx-os}
+  yes:
+    - lldp: {description: "Cisco NX-OS(tm) n9000, Software (n9000-dk9), Version 9.8(7), RELEASE SOFTWARE", capabilities: [bridge, router]}
+    - lldp: {description: "Cisco Nexus Operating System (NX-OS) Software 9.8(7)I6(5)", capabilities: [bridge, router]}
+  no:
+    - lldp: {description: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.9(8)E7, RELEASE SOFTWARE (fc2)", capabilities: [bridge]}
+- id: exos-by-lldp
+  strength: certain
+  why: ExtremeXOS puts its model, release and build with its patches into LLDP.
+  if:
+    lldp: {description: ["ExtremeXOS (Stack) version {firmware:*} {version:*} ", "ExtremeXOS (Stack) version {firmware:*} {version:*}", "ExtremeXOS (Stack) version {firmware:*} ", "Switch Engine (Stack) version {firmware:*} {version:*} ", "Switch Engine (Stack) version {firmware:*} {version:*}", "Switch Engine (Stack) version {firmware:*} ", "({model:*}-SwitchEngine) version {firmware:*} {version:*} ", "({model:*}-SwitchEngine) version {firmware:*} {version:*}", "({model:*}-SwitchEngine) version {firmware:*} ", "ExtremeXOS ({model:*}) version {firmware:*} {version:*} ", "ExtremeXOS ({model:*}) version {firmware:*} {version:*}", "ExtremeXOS ({model:*}) version {firmware:*} ", "Switch Engine ({model:*}) version {firmware:*} {version:*} ", "Switch Engine ({model:*}) version {firmware:*} {version:*}", "Switch Engine ({model:*}) version {firmware:*} ", "ExtremeXOS version {firmware:*} {version:*} ", "ExtremeXOS version {firmware:*} {version:*}", "ExtremeXOS version {firmware:*} ", ExtremeXOS]}
+  says: {maker: Extreme Networks, model: $model, firmware: $firmware, os: exos, version: $version}
+  yes:
+    - lldp: {description: "ExtremeXOS (X000-48t) version 30.9.8.7 30.9.8.7-patch1-2 by release-manager on Sun Jan 5 10:00:00 EST 2020", capabilities: [bridge]}
+    - lldp: {description: "ExtremeXOS (X000-24x(10G4X)) version 15.9.8.7 v1598b7-patch1-9 by release-manager on Sun Jan 5 10:00:00 EST 2020", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Linux exos-lab 6.1.0 #1 SMP x86_64", capabilities: [station_only]}
+- id: junos-by-lldp
+  strength: certain
+  why: Junos puts its model and version into LLDP.
+  if:
+    lldp: {description: ["Juniper Networks, Inc. internet router, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. internet router, kernel JUNOS {firmware:*} ", "Juniper Networks, Inc. {_:*} [{model:*}] {_:*}, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. {model:*} {_:*}, kernel JUNOS {firmware:*},", "Juniper Networks, Inc. {model:*} {_:*}, kernel JUNOS {firmware:*} ", "kernel JUNOS {firmware:*},", "kernel JUNOS {firmware:*} "]}
+  unless:
+    lldp: {description: [Linux, "Juniper Networks, Inc. DELL"]}
+  says: {maker: Juniper, model: $model, firmware: $firmware, os: junos}
+  yes:
+    - lldp: {description: "Juniper Networks, Inc. ex3400-48p Ethernet Switch, kernel JUNOS 98.7R6-S5.4, Build date: 2020-01-05 10:00:00 UTC", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Linux junos-backup 6.1.0-18-amd64 #1 SMP x86_64", capabilities: [station_only]}
+- id: aruba-switch-by-lldp
+  strength: certain
+  untried: true
+  why: Aruba AOS-Switch puts its model and revision into LLDP.
+  if:
+    lldp: {description: "Aruba J* {model:*} Switch, revision {firmware:*},"}
+  says: {maker: Aruba, model: $model, firmware: $firmware, os: aos-switch}
+  yes:
+    - lldp: {description: "Aruba JL000A 2930F-48G-PoE+-4SFP+ Switch, revision WC.98.76.0005, ROM WC.98.01.0006", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Aruba JL000A 8325 GL.10.98.7654", capabilities: [bridge]}
+- id: procurve-by-lldp
+  strength: certain
+  why: HP ProCurve puts its model and revision into LLDP.
+  if:
+    lldp: {description: ["HP J* {model:*} Switch, revision {firmware:*},", "HP J* ProCurve Switch {model:*}, revision {firmware:*},", "HP J* Switch {model:*}, revision {firmware:*},", "ProCurve J* Switch {model:*}, revision {firmware:*},"]}
+  says: {maker: HP, model: $model, firmware: $firmware, os: aos-switch}
+  yes:
+    - lldp: {description: "HP J0000A 2530-48G Switch, revision YA.98.76.0005, ROM YA.98.70", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Aruba JL000A 2930F-48G-PoE+-4SFP+ Switch, revision WC.98.76.0005, ROM WC.98.01.0006", capabilities: [bridge]}
+- id: aos-cx-by-lldp
+  strength: certain
+  untried: true
+  why: Aruba AOS-CX puts its model and release into LLDP.
+  if:
+    lldp: {description: ["HPE ANW *  {firmware:*L.10.*}", "Aruba *  {firmware:*L.10.*}", "Aruba * {model:* * * * * *} {firmware:*L.10.*}", "Aruba * {model:* * * * *} {firmware:*L.10.*}", "Aruba * {model:* * * *} {firmware:*L.10.*}", "Aruba * {model:* * *} {firmware:*L.10.*}", "Aruba * {model:* *} {firmware:*L.10.*}", "Aruba * {model:*} {firmware:*L.10.*}", "HPE ANW * {model:* * * * * *} {firmware:*L.10.*}", "HPE ANW * {model:* * * * *} {firmware:*L.10.*}", "HPE ANW * {model:* * * *} {firmware:*L.10.*}", "HPE ANW * {model:* * *} {firmware:*L.10.*}", "HPE ANW * {model:* *} {firmware:*L.10.*}", "HPE ANW * {model:*} {firmware:*L.10.*}", "HPE ANW * {firmware:*L.10.*}", "Aruba * {firmware:*L.10.*}", ArubaOS-CX, AOS-CX]}
+  unless:
+    lldp: {description: "Switch, revision"}
+  says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos-cx}
+  yes:
+    - lldp: {description: "Aruba JL000A 8325 GL.10.98.7654", capabilities: [bridge]}
+    - lldp: {description: "Aruba R0A00A 6000 24G 4SFP PL.10.98.7654", capabilities: [bridge]}
+    - lldp: {description: "HPE ANW JL000A  PL.10.98.7654", capabilities: [bridge]}
+  no:
+    - lldp: {description: "Aruba JL000A 2930F-48G-PoE+-4SFP+ Switch, revision WC.98.76.0005, ROM WC.98.01.0006", capabilities: [bridge]}
+- id: arubaos-by-lldp
+  strength: certain
+  why: ArubaOS puts its model and version into LLDP.
+  if:
+    lldp: {description: ["ArubaOS (MODEL: {model:*}), Version {firmware:*} ", "ArubaOS (MODEL: {model:*}), Version {firmware:*}", "ArubaOS Version {firmware:*}"]}
+  says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos}
+  yes:
+    - lldp: {description: "ArubaOS (MODEL: Aruba7005), Version 9.8.7.6 (54321)", capabilities: [wlan_access_point]}
+  no:
+    - lldp: {description: "Aruba JL000A 8325 GL.10.98.7654", capabilities: [bridge]}
+- id: arista-by-lldp
+  strength: certain
+  why: Arista EOS puts its version and model into LLDP.
+  if:
+    lldp: {description: ["Arista Networks EOS version {firmware:*} running on an Arista Networks {model:*}", "Arista Networks EOS"]}
+  says: {maker: Arista, model: $model, firmware: $firmware, os: eos}
+  yes:
+    - lldp: {description: "Arista Networks EOS version 4.98.7F running on an Arista Networks DCS-7050TX-64", capabilities: [bridge, router]}
+  no:
+    - lldp: {description: "Linux arista-lab 6.1.0 #1 SMP x86_64", capabilities: [station_only]}
+- id: routeros-by-lldp
+  strength: certain
+  why: MikroTik RouterOS puts its name and version into LLDP.
+  if:
+    lldp: {description: ["MikroTik RouterOS {firmware:*} ", "MikroTik RouterOS {firmware:*}"]}
+  unless:
+    lldp: {description: [CHR, x86]}
+  says: {maker: MikroTik, firmware: $firmware, os: routeros}
+  yes:
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) CRS000-24G-2S+", capabilities: [bridge, router]}
+  no:
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) CHR", capabilities: [bridge, router]}
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) x86", capabilities: [bridge, router]}
+    - lldp: {description: "Linux routeros 6.1.0-18-amd64 #1 SMP x86_64", capabilities: [station_only]}
+- id: routeros-on-a-computer-by-lldp
+  strength: certain
+  why: RouterOS also runs on virtual machines and ordinary PCs, where MikroTik isn't the maker.
+  if:
+    lldp: {description: ["MikroTik RouterOS {firmware:*} {_:*} CHR", "MikroTik RouterOS {firmware:*} {_:*} x86", "MikroTik RouterOS {firmware:*} CHR", "MikroTik RouterOS {firmware:*} x86"]}
+  says: {firmware: $firmware, os: routeros}
+  yes:
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) CHR", capabilities: [bridge, router]}
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) 2020-01-05 10:00:00 CHR", capabilities: [bridge, router]}
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) x86", capabilities: [bridge, router]}
+  no:
+    - lldp: {description: "MikroTik RouterOS 7.98.7 (stable) CRS000-24G-2S+", capabilities: [bridge, router]}
+    - lldp: {description: "Linux routeros 6.1.0-18-amd64 #1 SMP x86_64", capabilities: [station_only]}
+- id: linux-by-lldp
+  strength: certain
+  why: Switches and Linux hosts often include the Linux kernel version in their LLDP description.
+  if:
+    lldp: {description: ["({_:*}) Linux {version:*.*} #", "Linux {_:*} {version:*.*} #", "Linux {version:*.*} #", "Ubiquiti UniFi {_:*} Linux {version:*.*.*} ", "Ubiquiti UniFi {_:*} Linux {version:*.*.*}", "Linux {_:*} {version:*.*.*} x86_64", "Linux {_:*} {version:*.*.*} aarch64", "Linux {_:*} {version:*.*.*} arm*", "Linux {_:*} {version:*.*.*} i686", "Linux {_:*} {version:*.*.*} mips*", "Linux {_:*} {version:*.*.*} ppc64*", "Linux {_:*} {version:*.*.*} riscv64", "Linux {_:*} {version:*.*.*} s390x", ", Linux {version:*.*},", ", Linux {version:*.*}"]}
+  says: {os: linux, version: $version}
+  yes:
+    - lldp: {description: "USW-Example-8, 1.2.3.4, Linux 3.9.8", capabilities: [bridge]}
+    - lldp: {description: "Linux host01 6.1.0 #1 SMP x86_64", capabilities: [station_only]}
+    - lldp: {description: "Linux node01 5.15.0 x86_64", capabilities: [station_only]}
+    - lldp: {description: "Ubiquiti UniFi UDM-Example 1.2.3 Linux 4.19.0 al000", capabilities: [bridge, router]}
+    - lldp: {description: "Rocky Linux 9.8 (Example) Linux 5.98.7-100.el9.x86_64 #1 SMP x86_64", capabilities: [station_only]}
+    - lldp: {description: "Ubuntu 20.04.99 LTS Linux 5.98.7-101-generic #111~20.04.1-Ubuntu SMP x86_64", capabilities: [station_only]}
+  no:
+    - lldp: {description: "UBNT-EX8", capabilities: [bridge]}
+    - lldp: {description: "Microsoft Azure Linux 3.0", capabilities: [station_only]}
+    - lldp: {description: "Cumulus Linux 5.6.0", capabilities: [bridge]}
+    - lldp: {description: "Alpine Linux 3.19", capabilities: [station_only]}
+    - lldp: {description: "Rocky Linux 9.3", capabilities: [station_only]}

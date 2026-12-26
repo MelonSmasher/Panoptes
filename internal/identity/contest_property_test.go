@@ -624,7 +624,7 @@ func TestPropertyContestsWithAThirdHost(t *testing.T) {
 // has gone to another address, whoever gets this one is somebody else.
 func TestPropertyPolledAddresses(t *testing.T) {
 	t.Parallel()
-	heirs := 0
+	heirs, holds := 0, 0
 	for seed := range seeds(t, 150) {
 		r := rand.New(rand.NewPCG(seed, 11))
 		s := schedule{hold: 24 * time.Hour, coverage: []identity.Coverage{covered(0, 0)}}
@@ -650,6 +650,7 @@ func TestPropertyPolledAddresses(t *testing.T) {
 		// is new, or was known at another one.
 		moving := rand.New(rand.NewPCG(seed, 13))
 		const heir = "00:00:5e:00:53:99"
+		otherAt, deviceAt := 0, 0
 		readAt, every, leaves, heirKnown := 0, 5+moving.IntN(30), 2000, false
 		if moving.IntN(2) == 0 {
 			leaves = 100 + moving.IntN(500)
@@ -703,7 +704,20 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			}
 			b, held := w.store.Holder(key(ip1))
 			_, isGateway := b.Gateway()
-			if !held || b.Device != "router" && !isGateway {
+			// Once the device has been gone for as long as contests look back, whoever is there has the address.
+			if hw != heir && !known || hw == listed || hw == vrrp {
+				deviceAt = minute // that could be it
+			}
+			if hw != heir {
+				otherAt = minute
+			}
+			gone, theirs := minute-deviceAt > 90 && minute-readAt > 90, held && b.Device == w.owner(heir) && b.MAC == mac(heir)
+			if hw == heir && known && gone && minute-otherAt > 90 && !w.store.Address(key(ip1)).Contested() {
+				holds++
+				if !theirs {
+					t.Fatalf("seed %d, minute %d: the address is held by %v (%v), and not by who has got it", seed, minute, b.MAC, held)
+				}
+			} else if !held || b.Device != "router" && !isGateway && (!gone || !theirs) {
 				t.Fatalf("seed %d, minute %d: the address is held by %v (%v)", seed, minute, b.MAC, held)
 			}
 			d, _ := w.store.Device("router")
@@ -712,7 +726,7 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			}
 			if hw == heir && known {
 				heirs++
-				if o := w.owner(hw); o == "" || o == "router" || b.MAC == mac(hw) || slices.Contains(b.Earlier, mac(hw)) {
+				if o := w.owner(hw); o == "" || o == "router" || b.Device == "router" && (b.MAC == mac(hw) || slices.Contains(b.Earlier, mac(hw))) {
 					t.Fatalf("seed %d, minute %d: who has got the address is taken for the device, which left at %d", seed, minute, leaves)
 				}
 				if x, _ := w.store.Device(w.owner(hw)); !x.LastSeen.Equal(at(minute)) {
@@ -727,7 +741,11 @@ func TestPropertyPolledAddresses(t *testing.T) {
 				}
 			}
 		}
-		if n := w.count(identity.EventIPChanged) + w.count(identity.EventMerged); n > 0 {
+		changed := 0
+		if heirKnown {
+			changed = 1 // it had another address before
+		}
+		if n := w.count(identity.EventIPChanged) + w.count(identity.EventMerged); n > changed {
 			t.Errorf("seed %d: %d addresses seem to have changed", seed, n)
 		}
 		// Without a listed MAC, there can still be two others. It's a different conflict if the device's side
@@ -749,7 +767,7 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			}
 		}
 	}
-	if os.Getenv(seedRounds) == "" && heirs == 0 {
+	if os.Getenv(seedRounds) == "" && (heirs == 0 || holds == 0) {
 		t.Error("nobody has got the address of a device that left")
 	}
 }

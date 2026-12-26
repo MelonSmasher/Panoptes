@@ -61,13 +61,16 @@ func collect[T any](rows pgx.Rows, queryErr error, what string, scan func(pgx.Co
 	return list, nil
 }
 
-// routerAnswered is when the polled device that an address record a names last answered there. At an address that it
-// isn't polled at, that's when it last listed it. What's read of a displaced one was said by something else.
-var routerAnswered = `(SELECT max(CASE WHEN d.address_space_id = a.address_space_id AND d.address = a.ip THEN t.answered_at
-		WHEN EXISTS (SELECT 1 FROM infrastructure_addresses i WHERE i.org_id = d.org_id AND i.infrastructure_device_id = d.infrastructure_device_id
-			AND i.address_space_id = a.address_space_id AND i.ip = a.ip) THEN t.addresses_at END)
-	FROM infrastructure_devices d JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
-	WHERE d.org_id = a.org_id AND d.device_id = a.router_device_id AND ` + InService("d") + `)`
+// routerAnswered is when the polled device that an address record a names last answered, if it's polled there or its last
+// list has the address. When it listed it doesn't matter: the list is read far less often than the rest, and even less if
+// that has failed, while the device goes on answering. If a host turns up at an address that's only listed, the record
+// doesn't name the device any more by then (see checkClaims in package ingest). What's read of a displaced one was said by
+// something else.
+var routerAnswered = `(SELECT max(t.answered_at) FROM infrastructure_devices d JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
+	WHERE d.org_id = a.org_id AND d.device_id = a.router_device_id AND ` + InService("d") + `
+		AND (d.address_space_id = a.address_space_id AND d.address = a.ip
+			OR EXISTS (SELECT 1 FROM infrastructure_addresses i WHERE i.org_id = d.org_id AND i.infrastructure_device_id = d.infrastructure_device_id
+				AND i.address_space_id = a.address_space_id AND i.ip = a.ip)))`
 
 // readThere is whether some polled device is read at the address of an address record a, by what's in the settings: it
 // may not have answered yet, or be out of service or displaced for now. So this doesn't ask for InService, on purpose.

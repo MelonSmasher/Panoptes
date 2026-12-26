@@ -1,6 +1,7 @@
 package classify
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestCases(t *testing.T) {
 			"general purpose: -, -, -, [macos windows]",
 		},
 		"2. a Linux server with containers": {
-			Evidence{Services: []Service{ssh("Debian"), page(80, "", "Alpine Linux"), page(8080, "", "Ubuntu")}},
+			Evidence{Services: []Service{{Port: 22, Protocol: "ssh", Product: "OpenSSH", OS: "Debian", Text: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u99"}, page(80, "", "Alpine Linux"), page(8080, "", "Ubuntu")}},
 			"general purpose?: -, -, -, linux?",
 		},
 		"2. the same without SSH": {
@@ -62,7 +63,7 @@ func TestCases(t *testing.T) {
 		},
 		"4. a UniFi switch": {
 			Evidence{SNMP: SNMP{Description: "USW-Example-8, 1.2.3, Linux 3.9.8"}, Services: []Service{{Port: 22, Product: "Dropbear sshd"}}},
-			"switch: Ubiquiti, USW-Example-8?, 1.2.3, unifi on linux 3.9.8",
+			"switch: Ubiquiti, USW-Example-8?, 1.2.3, unifi 1.2.3 on linux 3.9.8",
 		},
 		"5. a television with Android": {
 			Evidence{DHCP: asks("android-dhcp-12", "1,3,6"), MDNS: []MDNS{{Service: "_googlecast._tcp"}, {Service: "_androidtvremote2._tcp"}}},
@@ -98,7 +99,7 @@ func TestCases(t *testing.T) {
 		},
 		"14. a stack of different switches": {
 			Evidence{SNMP: SNMP{Description: "Juniper Networks, Inc. ex3400-48p Ethernet Switch, kernel JUNOS 98.7R6-S5.4, Build date: 2021"}, Units: []Unit{{Model: "EX3400-48P"}, {Model: "EX3400-24T"}, {Model: "EX4300-48T"}}},
-			"switch?: Juniper, [EX3400-24T EX3400-48P EX4300-48T], 98.7R6-S5.4, junos",
+			"switch?: Juniper, [EX3400-24T EX3400-48P EX4300-48T], 98.7R6-S5.4, junos 98.7R6-S5.4",
 		},
 		"15. a plug with a card of Espressif's": {
 			Evidence{Vendors: []string{"Espressif"}},
@@ -142,12 +143,18 @@ func TestCaseReinstalled(t *testing.T) {
 	linux := func(at time.Time) Evidence {
 		return Evidence{DHCP: append([]DHCP{{Class: "dhcpcd-9.4.1:Linux-6.1.0:x86_64:x", Origin: Origin{"new", at}}}, windows...), Services: smb}
 	}
+	fromSwitch := Evidence{
+		Neighbors: []Neighbor{{Description: "Linux host01 6.1.0 #1 SMP x86_64", Origin: Origin{At: then}}},
+		Services:  []Service{{Port: 445, OS: "Windows 10.0.20348", Origin: Origin{"smb", then.Add(day)}}},
+	}
 	for name, tc := range map[string]struct {
 		e     Evidence
 		after time.Duration
 		want  string
 		again time.Duration
 	}{
+		"old LLDP":               {fromSwitch, 6 * day, "[linux windows]", 7 * day},
+		"LLDP after a week":      {fromSwitch, 7 * day, "windows Server 2022", 0},
 		"before":                 {Evidence{DHCP: windows, Services: smb}, day, "windows 10 22H2", 0},
 		"long before":            {Evidence{DHCP: windows, Services: smb}, 60 * day, "windows 10 22H2", 0},
 		"the next day":           {linux(then.Add(day)), day, "[linux windows]", 7 * day},
@@ -193,10 +200,48 @@ func TestClues(t *testing.T) {
 	}
 }
 
+func TestWindowsBuilds(t *testing.T) {
+	t.Parallel()
+	releases := map[int]string{
+		7601:  "7 or Server 2008 R2",
+		9200:  "8 or Server 2012",
+		9600:  "8.1 or Server 2012 R2",
+		10240: "10",
+		10586: "10 1511",
+		14393: "10 1607 or Server 2016",
+		15063: "10 1703",
+		16299: "10 1709 or Server 1709",
+		17134: "10 1803 or Server 1803",
+		17763: "10 1809 or Server 2019",
+		18362: "10 1903 or Server 1903",
+		18363: "10 1909 or Server 1909",
+		19041: "10 2004 or Server 2004",
+		19042: "10 20H2 or Server 20H2",
+		19043: "10 21H1",
+		19044: "10 21H2",
+		19045: "10 22H2",
+		20348: "Server 2022",
+		22000: "11 21H2",
+		22621: "11 22H2",
+		22631: "11 23H2",
+		25398: "Server 23H2",
+		26100: "11 24H2 or Server 2025",
+		26200: "11 25H2",
+	}
+	if len(releases) != len(windowsBuilds) {
+		t.Errorf("checked %d releases for %d builds", len(releases), len(windowsBuilds))
+	}
+	for build, want := range releases {
+		if got := windowsRelease(strconv.Itoa(build)); got != want {
+			t.Errorf("build %d: got %q, want %q", build, got, want)
+		}
+	}
+}
+
 func TestWindowsReleases(t *testing.T) {
 	t.Parallel()
 	for v, want := range map[string]string{
-		"10.0.22631": "11 23H2", "10.0.26100": "11 24H2 or Server 2025", "10.0.20348": "Server 2022", "10.0.99999": "", "": "", "10": "", "10.0.x": "",
+		"10.0.22631": "11 23H2", "10.0.26100": "11 24H2 or Server 2025", "10.0.20348": "Server 2022", "17763": "10 1809 or Server 2019", "10.0.99999": "", "": "", "10": "", "10.0.x": "",
 	} {
 		if got := windowsRelease(v); got != want {
 			t.Errorf("%s: %q, want %q", v, got, want)

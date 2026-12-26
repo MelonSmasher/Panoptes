@@ -148,7 +148,8 @@ func (e *evidence) checkClaims(ctx context.Context, tx pgx.Tx) error {
 				AND NOT EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.device_id = a.router_device_id AND ` + inventory.InService("d") + `
 					AND (d.address_space_id = a.address_space_id AND d.address = a.ip
 						OR NOT o.virtual AND (EXISTS (SELECT 1 FROM seen x WHERE x.space = d.address_space_id AND x.ip = d.address AND x.mac = o.mac)
-							OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND b.mac = o.mac))
+							OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND b.mac = o.mac
+								AND (b.device_id = d.device_id OR EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at > b.opened_at))))
 							AND NOT ` + atAround("d.address_space_id", "d.address", "g.device_id = d.device_id") + `))`,
 		seen + `INSERT INTO addresses AS a (org_id, address_space_id, ip, router_device_id)
 			SELECT DISTINCT ON (i.address_space_id COLLATE "C", i.ip) $1::text, i.address_space_id, i.ip, d.device_id

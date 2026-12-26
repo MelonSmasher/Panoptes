@@ -61,8 +61,8 @@ type Asked struct {
 	Contested, ContestedSilent, Unsettled bool
 	// NoApprovedMAC says that an SNMPv2c device on an attached IPv4 network has no approved MAC address yet.
 	NoApprovedMAC bool
-	// MACNotSeen says that nobody sees an approved MAC address at the address of an SNMPv2c device in a management network, and
-	// that its eye can't look itself, because there's a router in between.
+	// MACNotSeen says that nobody sees an approved MAC address at the address of an SNMPv2c device in a management network,
+	// that its eye can't look itself, because there's a router in between, and that the device doesn't go on answering there either.
 	MACNotSeen bool
 	// OtherMAC says that a different MAC address holds the address now than any approved MAC for SNMPv2c on an attached IPv4 network, or
 	// anywhere if the device is read after a press.

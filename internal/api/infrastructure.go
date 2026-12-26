@@ -399,6 +399,13 @@ func (d *infrastructure) taken(err error) error {
 
 // save writes everything about a device. Without access, what's there of that stays.
 func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string, d *infrastructure, a *access) error {
+	// Whether it has been read at this address before. One whose interfaces can't be read answers without having a device.
+	var knownThere bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices d LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND d.infrastructure_device_id = $2 AND d.address_space_id = $3 AND d.address = $4 AND (d.device_id IS NOT NULL OR t.answered_at IS NOT NULL))`,
+		orgID, d.id, d.space, d.address.Unmap()).Scan(&knownThere); err != nil {
+		return fmt.Errorf("looking whether a device was read at this address before: %w", err)
+	}
 	var eye *string
 	if d.eye != "" {
 		eye = &d.eye
@@ -428,7 +435,11 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 		}
 		var approved []net.HardwareAddr
 		if a.version == "v2c" && (a.login == "" || d.eye != "") {
-			if approved, err = autoApproveMAC(ctx, tx, orgID, d.space, d.address); err != nil {
+			forInfra := ""
+			if knownThere {
+				forInfra = d.id
+			}
+			if approved, err = autoApproveMAC(ctx, tx, orgID, d.space, d.address, forInfra); err != nil {
 				return err
 			}
 		}
@@ -954,7 +965,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 			// entered credentials or confirmed with the password.
 			var approved []net.HardwareAddr
 			if d.eye != "" || (a != nil && a.login == "") {
-				if approved, err = autoApproveMAC(ctx, tx, who.orgID, d.space, d.address); err != nil {
+				if approved, err = autoApproveMAC(ctx, tx, who.orgID, d.space, d.address, ""); err != nil {
 					return err
 				}
 			}
@@ -1021,12 +1032,15 @@ func (d *infrastructure) setByHand(ctx context.Context, tx pgx.Tx, orgID string)
 	return nil
 }
 
-// leaveAlone keeps a device that somebody deletes from being read again by itself in a minute.
+// leaveAlone keeps a device that somebody deletes from being read again by itself in a minute. That goes by its MAC address, in
+// every network, so it has to be the device's own and not that of whoever has got its address since. A record can have
+// answered without a device. Then only an approved MAC address is known to be its own.
 func (s infrastructureService) leaveAlone(ctx context.Context, tx pgx.Tx, orgID, id, by string) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by)
 		SELECT d.org_id, m.management_network_id, coalesce(b.mac::text, host(d.address)), d.address, b.mac, 'leave', $3, $4
 		FROM infrastructure_devices d JOIN management_networks m ON m.org_id = d.org_id AND m.address_space_id = d.address_space_id AND m.cidr >>= d.address
-			LEFT JOIN LATERAL (SELECT mac FROM bindings b WHERE b.org_id = d.org_id AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested AND b.mac IS NOT NULL LIMIT 1) b ON true
+			LEFT JOIN LATERAL (SELECT mac FROM bindings b WHERE b.org_id = d.org_id AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested AND b.mac IS NOT NULL AND (b.device_id = d.device_id
+				OR d.device_id IS NULL AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND cardinality(s.approved_macs) > 0 AND b.mac <> ALL (s.approved_macs))) LIMIT 1) b ON true
 		WHERE d.org_id = $1 AND d.infrastructure_device_id = $2 AND d.by_network AND d.displaced_at IS NULL
 		ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET wanted = 'leave', as_new = false, chosen_at = EXCLUDED.chosen_at, chosen_by = EXCLUDED.chosen_by`, orgID, id, s.now(), by); err != nil {
 		return fmt.Errorf("noting that a device isn't to be read again: %w", err)
@@ -1182,8 +1196,13 @@ func parseUnicastMAC(raw string) (string, error) {
 }
 
 // autoApproveMAC returns the single uncontested, unicast, non-self-reported IPv4 binding MAC
-// at (space, addr) to auto-approve on a password-confirmed save or move, or nil.
-func autoApproveMAC(ctx context.Context, tx pgx.Tx, orgID, space string, addr netip.Addr) ([]net.HardwareAddr, error) {
+// at (space, addr) to auto-approve on a password-confirmed save or move, or nil. When forInfraID
+// is set, that record has been read at this address before, so only a MAC counts that's surely the
+// device's: in its own binding, and either listed by the device, or seen there by an eye since that
+// began and before the device answered last. A MAC that nobody has goes into the device's binding too
+// if it turns up there after the device has left, and so does whoever had the address before it. The
+// binding and its sources can be far older than that.
+func autoApproveMAC(ctx context.Context, tx pgx.Tx, orgID, space string, addr netip.Addr, forInfraID string) ([]net.HardwareAddr, error) {
 	if !addr.Unmap().Is4() {
 		return nil, nil
 	}
@@ -1200,7 +1219,12 @@ func autoApproveMAC(ctx context.Context, tx pgx.Tx, orgID, space string, addr ne
 			AND b.closed_at IS NULL AND NOT b.contested AND family(b.ip) = 4 AND b.mac IS NOT NULL
 			AND (b.mac & '01:00:00:00:00:00'::macaddr) = '00:00:00:00:00:00'::macaddr AND b.mac <> '00:00:00:00:00:00'::macaddr
 			AND NOT (jsonb_array_length(b.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) src WHERE src ->> 'method' <> 'snmp_addresses'))
-		LIMIT 1`, orgID, space, addr).Scan(&mac)
+			AND ($4 = '' OR EXISTS (SELECT 1 FROM infrastructure_devices d
+				WHERE d.org_id = b.org_id AND d.infrastructure_device_id = $4 AND b.device_id = d.device_id
+					AND (EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = d.org_id AND m.device_id = d.device_id AND m.mac = b.mac)
+						OR EXISTS (SELECT 1 FROM infrastructure_state t JOIN sightings g ON g.org_id = t.org_id AND g.address_space_id = b.address_space_id AND g.ip = b.ip AND g.mac = b.mac AND g.seen_at >= b.opened_at AND g.seen_at < t.answered_at
+							WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at > b.opened_at))))
+		LIMIT 1`, orgID, space, addr, forInfraID).Scan(&mac)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

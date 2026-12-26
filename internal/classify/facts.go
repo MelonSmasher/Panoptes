@@ -64,6 +64,9 @@ const (
 	ClueNeighbor = "neighbor"
 )
 
+// ToldOverMED is what the IDs of the rules begin with that take something from LLDP-MED.
+const ToldOverMED = "tells-its-switch-"
+
 // FactReason is something that speaks for a value of a fact.
 type FactReason struct {
 	Rule     string   `json:"rule,omitempty"`
@@ -132,13 +135,15 @@ func facts(m matcher, all []said, typ string) ([]Fact, time.Time) {
 	}
 	byNumber := madeByNumber(m)
 	// MikroTik's system on x86 or CHR sends MikroTik's enterprise number from hardware MikroTik didn't make.
-	if byNumber != nil && byNumber.Value == "MikroTik" && slices.ContainsFunc(rest, func(x said) bool { return x.rule.ID == "routeros-on-a-computer" }) { //nolint:misspell // rule name
+	if byNumber != nil && byNumber.Value == "MikroTik" && slices.ContainsFunc(rest, func(x said) bool {
+		return x.rule.ID == "routeros-on-a-computer" || x.rule.ID == "routeros-on-a-computer-by-lldp" //nolint:misspell // rule name
+	}) {
 		byNumber = nil
 	}
 	runs := chosen(m, OS, system) // a person's word on that it's a computer counts too
 	rest, lost = belowOthers(m, all, rest, runs)
 	rest = withoutCards(rest, system, typ, byNumber)
-	maker, model := pick(Maker, rest, nil, byNumber, false), pick(Model, rest, m.Units, nil, chipMakers.under(m.SNMP.ObjectID))
+	maker, model := pick(Maker, rest, nil, byNumber, false, false), pick(Model, rest, m.Units, nil, chipMakers.under(m.SNMP.ObjectID), false)
 	if maker != nil && model != nil { // "HP LaserJet", by HP
 		if n := len(maker.Value) + 1; len(model.Value) > n && strings.EqualFold(model.Value[:n], maker.Value+" ") {
 			model.Value = model.Value[n:]
@@ -150,9 +155,9 @@ func facts(m matcher, all []said, typ string) ([]Fact, time.Time) {
 	}
 	add(chosen(m, Maker, maker))
 	add(chosen(m, Model, model))
-	add(pick(Firmware, rest, m.Units, nil, false))
-	add(pick(Serial, rest, nil, nil, false))
-	add(pick(Asset, rest, nil, nil, false))
+	add(pick(Firmware, rest, m.Units, nil, false, m.polled()))
+	add(pick(Serial, rest, nil, nil, false, false))
+	add(pick(Asset, rest, nil, nil, false, false))
 	add(runs)
 	add(chosen(m, Virtual, virtual(all, runs)))
 	return out, again
@@ -358,7 +363,7 @@ func modelFromDescription(r *Rule) bool {
 // pick takes a fact from the best source. If the units of a stack differ, that's what it is, and nothing else is looked
 // at: the rest only describes one of them. Otherwise a rule that's certain knows best, because it has the name that the
 // maker sells a device by. Some have another one in the ENTITY-MIB.
-func pick(fact string, all []said, units []Unit, last *Fact, chipMaker bool) *Fact {
+func pick(fact string, all []said, units []Unit, last *Fact, chipMaker, polled bool) *Fact {
 	var each []string
 	parts := map[string][]string{}
 	for _, u := range units {
@@ -403,7 +408,7 @@ func pick(fact string, all []said, units []Unit, last *Fact, chipMaker bool) *Fa
 	var reasons []FactReason
 	for i := range all {
 		x := &all[i]
-		if x.says[fact] == "" {
+		if x.says[fact] == "" || fact == Firmware && polled && x.rule.If.LLDP != nil {
 			continue
 		}
 		strength := x.rule.strength()
@@ -425,7 +430,7 @@ func pick(fact string, all []said, units []Unit, last *Fact, chipMaker bool) *Fa
 		hasCard := slices.ContainsFunc(all, func(x said) bool { return fromCard(x) && strings.EqualFold(x.says[Maker], best.says[Maker]) })
 		var other *said
 		for i := range all {
-			if y := &all[i]; y.rule.ID != "apple-tv-by-airplay-model" && y.rule.sources&fromVendor == 0 && !passedOn(*y) && y.rule.strength() >= enough && strings.EqualFold(y.says[Maker], best.says[Maker]) {
+			if y := &all[i]; y.rule.Group != "apple-tv-airplay" && y.rule.ID != "apple-tv-by-airplay-model" && y.rule.sources&fromVendor == 0 && !passedOn(*y) && y.rule.strength() >= enough && strings.EqualFold(y.says[Maker], best.says[Maker]) {
 				if other == nil || y.rule.strength() > other.rule.strength() {
 					other = y
 				}
@@ -562,8 +567,20 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 	is := func(k string) bool {
 		return within(k, key) && key != "" || slices.ContainsFunc(several, func(s string) bool { return within(k, s) || within(s, k) })
 	}
+	var unitVersions []string
+	for _, u := range m.Units {
+		if v := fits(u.Software); v != "" && strings.ContainsAny(v, "0123456789") && !slices.Contains(unitVersions, v) {
+			unitVersions = append(unitVersions, v)
+		}
+	}
+	polled := m.polled()
 	above := SystemsAbove(key)
 	best := -1.0
+	bestVer := -1.0
+	var versionAt time.Time
+	bestExplicit := false
+	bestYielding := false
+	bestConflict := false
 	for i, x := range all {
 		k := x.says[OS]
 		if counts[i] {
@@ -578,22 +595,67 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 		f.Reasons = append(f.Reasons, FactReason{x.rule.ID, k, x.rule.strength(), x.because, !is(k) && !slices.Contains(above, k)})
 		switch {
 		case is(k):
-			if x.rule.strength() > best {
+			if x.rule.strength() > best || x.rule.strength() == best && polled && f.Clue == ClueNeighbor && x.rule.If.LLDP == nil {
 				best, f.Rule, f.Clue = x.rule.strength(), x.rule.ID, x.from.Clue
 			}
-			if k == key && len(several) == 0 && f.Version == "" {
-				f.Version = x.says[version]
-				if k == "windows" {
-					f.Version = windowsRelease(f.Version)
+			if k == key && x.says[OS] == key && len(several) == 0 && len(unitVersions) <= 1 && (!x.rule.Yields || f.Probably) && (!polled || x.rule.If.LLDP == nil) {
+				raw := x.says[version]
+				switch {
+				case k == "comware" && raw != "" && x.says[Firmware] != "":
+					raw = comwareVersion(x.says[Firmware], raw)
+				case k == "exos" && raw != "":
+					raw = exosRelease(x.says[Firmware], raw)
+				case x.rule.Says.Version == "" && !IsFamily(k):
+					// A rule that takes out both has the firmware without the patches, say. If only the version is
+					// missing, because two neighbors heard different ones, the firmware can't stand in for it.
+					raw = x.says[Firmware]
+				}
+				if v := systemVersion(k, raw); v != "" {
+					s := x.rule.strength()
+					explicit := x.says[version] != ""
+					switch {
+					case s > bestVer:
+						bestConflict = false
+					case s < bestVer:
+						continue
+					case x.rule.Yields && bestYielding && v != f.Version:
+						bestConflict = true
+						continue
+					case !x.rule.Yields && !bestYielding && !versionAt.IsZero() && !x.from.At.IsZero() && !x.from.At.Equal(versionAt):
+						// Equally reliable answers can straddle an upgrade.
+						if x.from.At.Before(versionAt) {
+							continue
+						}
+						if s == best && v != f.Version {
+							f.Rule, f.Clue = x.rule.ID, x.from.Clue
+						}
+					case !explicit || bestExplicit || bestConflict:
+						continue
+					}
+					bestVer, bestExplicit, bestYielding = s, explicit, x.rule.Yields
+					f.Version, versionAt = v, x.from.At
 				}
 			}
-		case slices.Contains(above, k) && systems[k].in == "" && x.says[version] == "":
+		case slices.Contains(above, k) && polled && x.rule.If.LLDP != nil:
+			// Once a device is polled, stale neighbor LLDP gives neither version nor "on".
+		case slices.Contains(above, k) && systems[k].in == "" && (x.says[version] == "" || x.says[OS] != k):
 			// "Debian on Linux" says nothing.
-		case slices.Contains(above, k) && (f.On == "" || within(k, f.On) && k != f.On || f.OnVersion == "" && x.says[version] != ""):
-			f.On, f.OnVersion = k, x.says[version]
+		case slices.Contains(above, k) && (f.On == "" || within(k, f.On) && k != f.On || f.OnVersion == "" && x.says[version] != "" && x.says[OS] == k && (!x.rule.Yields || f.Probably)):
+			f.On = k
+			if x.says[OS] == k && (!x.rule.Yields || f.Probably) {
+				f.OnVersion = systemVersion(k, x.says[version])
+			} else {
+				f.OnVersion = ""
+			}
 		default:
 			counts[i] = false
 		}
+	}
+	if bestConflict {
+		f.Version = ""
+	}
+	if len(several) == 0 && f.Version == "" && !bestConflict && len(unitVersions) == 1 && !IsFamily(key) && f.Clue == ClueSNMP {
+		f.Version = unitVersion(key, unitVersions[0])
 	}
 	slices.SortStableFunc(f.Reasons, func(a, b FactReason) int {
 		return cmp.Or(cmp.Compare(b.Strength, a.Strength), cmp.Compare(a.Rule, b.Rule))

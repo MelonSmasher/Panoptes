@@ -1211,3 +1211,282 @@ func TestIntegrationV2CApprovedMacMoreOrdersOfEvents(t *testing.T) {
 	call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
 	call(t, settings.DeleteRange, &apiv1.DeleteRangeRequest{RangeId: rLan})
 }
+
+// After a switch leaves its address and another host becomes the open holder, switching the switch from SNMPv3 to v2c
+// at the same address must not auto-approve the other host's MAC or send it the community string.
+func TestIntegrationSwitchV3ToV2CDoesNotAutoApproveNewHoldersMAC(t *testing.T) {
+	t.Parallel()
+	const (
+		swIP, otherIP = "192.0.2.10", "192.0.2.11"
+		swMAC         = "00:00:5e:00:53:01"
+		printerMAC    = "00:00:5e:00:53:02"
+		otherMAC      = "00:00:5e:00:53:03"
+	)
+	for name, useLogin := range map[string]bool{"inline community string": false, "shared v2c login": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, withKey(t), keepsSecrets(t))
+			f.networks()
+			east := f.enrolled("acme", "east")
+			f.exec(`UPDATE eye_keys SET approved = true`)
+			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
+			f.exec(`INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'east', 'eth0', '192.0.2.250', 24, true, false, now())`)
+
+			t0 := time.Date(2020, 1, 5, 10, 0, 0, 0, time.UTC)
+			at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+
+			// t=0: S is read over SNMPv3 at swIP and linked to sw-dev.
+			f.device("acme", "sw-dev", "active")
+			f.exec(`UPDATE devices SET kind = 'infrastructure' WHERE device_id = 'sw-dev'`)
+			f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'sw-dev')`, swMAC)
+			f.device("acme", "printer-dev", "active")
+			f.device("acme", "other-dev", "active")
+
+			admin := f.as("acme-admin")
+			s := admin.infrastructure()
+			created := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{
+				Settings: readBy("east", "Closet", swIP),
+				Access:   v3("secret-v3"),
+			}).GetDevice()
+			id := created.GetInfrastructureDeviceId()
+			f.exec(`UPDATE infrastructure_devices SET device_id = 'sw-dev' WHERE infrastructure_device_id = $1`, id)
+			f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', $1, $2)`, id, at(0))
+			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, closed_at, close_reason, last_bound, last_observed, source_interval, relevant_until)
+				VALUES ('acme', 'b-sw', 'lan', $1::text::inet, $2::text::macaddr, 'sw-dev', 1, $3, $4, 'taken', $3, $3, '30 minutes', $4)`,
+				swIP, swMAC, at(0), at(110))
+
+			// t=20, 50, 80: P gets closed contested rows while S's window hasn't elapsed yet.
+			for i, m := range []int{20, 50, 80} {
+				f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, closed_at, close_reason, last_bound, last_observed, source_interval, relevant_until)
+					VALUES ('acme', $1, 'lan', $2::text::inet, $3::text::macaddr, 'printer-dev', 0, $4, $4, 'contested', $4, $4, '30 minutes', $4)`,
+					fmt.Sprintf("b-c-%d", i), swIP, printerMAC, at(m))
+			}
+
+			// t=110: hasLeft is true, so P gets the open uncontested binding at swIP.
+			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+				VALUES ('acme', 'b-printer', 'lan', $1::text::inet, $2::text::macaddr, 'printer-dev', 2, $3, $3, $3, '30 minutes')`,
+				swIP, printerMAC, at(110))
+
+			// t=120: admin switches S from v3 to v2c at the same address.
+			access := v2c("secret-v2c", nil)
+			if useLogin {
+				loginID := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "V2C", Access: v2c("shared-v2c", nil)}).GetLogin().GetLoginId()
+				access = &apiv1.SnmpAccess{Kind: &apiv1.SnmpAccess_LoginId{LoginId: loginID}}
+			}
+			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+			updated := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
+				InfrastructureDeviceId: id,
+				Settings:               readBy("east", "Closet", swIP),
+				Access:                 access,
+			}).GetDevice()
+			if len(updated.GetApprovedMacs()) != 0 {
+				t.Fatalf("printer MAC was auto-approved on v3->v2c switch: %v", updated.GetApprovedMacs())
+			}
+			devs := east.config().GetInfrastructureDevices()
+			if len(devs) != 1 || devs[0].GetCredentials() != nil || devs[0].GetWithheldBecause() == "" {
+				t.Fatalf("eye config = %+v, want nil credentials with withheld_because set", devs)
+			}
+			var withheld string
+			if err := f.pool.QueryRow(t.Context(), `SELECT coalesce(withheld, '') FROM infrastructure_snmp WHERE infrastructure_device_id = $1`, id).Scan(&withheld); err != nil || withheld != "no_approved_mac" {
+				t.Fatalf("withheld = %q (%v), want no_approved_mac", withheld, err)
+			}
+
+			// If S itself is back, but with a MAC that it doesn't list, and hasn't answered since, still nothing is approved.
+			f.exec(`DELETE FROM device_macs WHERE mac = $1::text::macaddr`, swMAC)
+			f.exec(`UPDATE infrastructure_snmp SET version = 'v3', username = 'reader', auth_protocol = 'sha256', priv_protocol = 'aes128', approved_macs = '{}' WHERE infrastructure_device_id = $1`, id)
+			f.exec(`UPDATE bindings SET device_id = 'sw-dev', mac = $1::text::macaddr WHERE binding_id = 'b-printer'`, swMAC)
+			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+			noAns := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
+				InfrastructureDeviceId: id,
+				Settings:               readBy("east", "Closet", swIP),
+				Access:                 v2c("secret-v2c-2", nil),
+			}).GetDevice()
+			if len(noAns.GetApprovedMacs()) != 0 {
+				t.Fatalf("binding opened after last answer was auto-approved: %v", noAns.GetApprovedMacs())
+			}
+
+			// Once S has answered after an eye saw it there, switching v3->v2c at the same address approves S's own MAC.
+			f.exec(`INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES ('acme', 'lan', $1::text::inet, $2, $3::text::macaddr)`, swIP, at(110), swMAC)
+			f.exec(`UPDATE infrastructure_snmp SET version = 'v3', username = 'reader', auth_protocol = 'sha256', priv_protocol = 'aes128', approved_macs = '{}' WHERE infrastructure_device_id = $1`, id)
+			f.exec(`UPDATE infrastructure_state SET answered_at = $2 WHERE infrastructure_device_id = $1`, id, at(115))
+			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+			ownAns := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
+				InfrastructureDeviceId: id,
+				Settings:               readBy("east", "Closet", swIP),
+				Access:                 v2c("secret-v2c-3", nil),
+			}).GetDevice()
+			if !slices.Equal(ownAns.GetApprovedMacs(), []string{swMAC}) {
+				t.Fatalf("own answered binding was not auto-approved: %v", ownAns.GetApprovedMacs())
+			}
+
+			// Moving S to a new address still auto-approves the uncontested MAC there as before.
+			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+				VALUES ('acme', 'b-other', 'lan', $1::text::inet, $2::text::macaddr, 'other-dev', 1, $3, $3, $3, '30 minutes')`,
+				otherIP, otherMAC, at(120))
+			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+			moved := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
+				InfrastructureDeviceId: id,
+				Settings:               readBy("east", "Closet", otherIP),
+				Access:                 v2c("secret-v2c-4", nil),
+			}).GetDevice()
+			if !slices.Equal(moved.GetApprovedMacs(), []string{otherMAC}) {
+				t.Fatalf("moving to new address did not auto-approve: %v", moved.GetApprovedMacs())
+			}
+		})
+	}
+}
+
+// A MAC that nobody has counts as the switch when it turns up at its address after the switch has left. It gets into the
+// row that the switch has had for long, so that the switch answered since the row began says nothing about it.
+func TestIntegrationSwitchV3ToV2CDoesNotAutoApproveAStrangersMAC(t *testing.T) {
+	t.Parallel()
+	const swIP, listed, stranger = "192.0.2.10", "00:00:5e:00:53:01", "00:00:5e:00:53:02"
+	t0 := time.Date(2020, 1, 5, 10, 0, 0, 0, time.UTC)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	for name, tt := range map[string]struct {
+		mac     string
+		earlier []string
+		method  string // how something was noticed there first, besides what the switch says itself
+		first   int    // and when
+		seen    int    // when an eye saw the MAC there for the first time
+		opened  int    // when the row began; the switch answered last at 60
+		want    []string
+	}{
+		"it came after a listed one":                      {stranger, []string{listed}, "arp", 0, 200, 0, nil},
+		"it came where no MAC had been seen":              {stranger, nil, "arp", 200, 200, 0, nil},
+		"something had answered there without a MAC":      {stranger, nil, "ip_sweep", -30, 75, -30, nil},
+		"the one before it turned out to be somebody's":   {stranger, nil, "arp", 0, 200, 0, nil},
+		"one that had the address before the switch":      {stranger, nil, "arp", 70, -20, 0, nil},
+		"one that isn't listed was there before":          {stranger, nil, "arp", 10, 10, 0, []string{stranger}},
+		"one that isn't listed is back after a while":     {stranger, nil, "arp", 180, 10, 180, nil},
+		"a listed one came after one that isn't":          {listed, []string{stranger}, "arp", 0, 200, 0, []string{listed}},
+		"a listed one is back, and hasn't answered since": {listed, nil, "arp", 180, 180, 180, []string{listed}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, withKey(t), keepsSecrets(t))
+			f.networks()
+			f.enrolled("acme", "east")
+			f.exec(`UPDATE eye_keys SET approved = true`)
+			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
+			f.device("acme", "sw-dev", "active")
+			f.exec(`UPDATE devices SET kind = 'infrastructure' WHERE device_id = 'sw-dev'`)
+			f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'sw-dev')`, listed)
+			admin := f.as("acme-admin")
+			s := admin.infrastructure()
+			id := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Closet", swIP), Access: v3("secret-v3")}).GetDevice().GetInfrastructureDeviceId()
+			f.exec(`UPDATE infrastructure_devices SET device_id = 'sw-dev' WHERE infrastructure_device_id = $1`, id)
+			f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', $1, $2)`, id, at(60))
+			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, earlier_macs, device_id, generation, opened_at, last_bound, last_observed, source_interval, sources)
+				VALUES ('acme', 'b-sw', 'lan', $1::text::inet, $2::text::macaddr, coalesce($3::text[], '{}')::macaddr[], 'sw-dev', 1, $4, $6, $6, '30 minutes',
+					jsonb_build_array(jsonb_build_object('method', 'snmp_addresses', 'reporter', 'east', 'first', $4::timestamptz, 'last', $4::timestamptz),
+						jsonb_build_object('method', $7::text, 'reporter', 'east', 'first', $5::timestamptz, 'last', $6::timestamptz)))`,
+				swIP, tt.mac, tt.earlier, at(tt.opened), at(tt.first), at(230), tt.method)
+			f.exec(`INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES ('acme', 'lan', $1::text::inet, $2, $3::text::macaddr)`, swIP, at(tt.seen), tt.mac)
+
+			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+			got := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
+				InfrastructureDeviceId: id, Settings: readBy("east", "Closet", swIP), Access: v2c("secret-v2c", nil),
+			}).GetDevice().GetApprovedMacs()
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("approved by itself: %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A switch whose interfaces can't be read answers for months without having a device. It has been at its address all the
+// same, so whoever is there now isn't taken for it. Only if it has never answered, naming the address means whoever is there.
+func TestIntegrationSwitchV3ToV2CWithoutADevice(t *testing.T) {
+	t.Parallel()
+	const swIP, printerMAC = "192.0.2.10", "00:00:5e:00:53:02"
+	for name, answered := range map[string]bool{"it has answered": true, "it never has": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, withKey(t), keepsSecrets(t))
+			f.networks()
+			f.enrolled("acme", "east")
+			f.exec(`UPDATE eye_keys SET approved = true`)
+			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
+			f.device("acme", "printer-dev", "active")
+			admin := f.as("acme-admin")
+			s := admin.infrastructure()
+			id := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Closet", swIP), Access: v3("secret-v3")}).GetDevice().GetInfrastructureDeviceId()
+			if answered {
+				f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', $1, now() - interval '3 hours')`, id)
+			}
+			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+				VALUES ('acme', 'b-printer', 'lan', $1::text::inet, $2::text::macaddr, 'printer-dev', 1, now() - interval '1 hour', now(), now(), '30 minutes')`, swIP, printerMAC)
+			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
+			got := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
+				InfrastructureDeviceId: id, Settings: readBy("east", "Closet", swIP), Access: v2c("secret-v2c", nil),
+			}).GetDevice().GetApprovedMacs()
+			var want []string
+			if !answered {
+				want = []string{printerMAC}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("approved by itself: %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Deleting a by_network switch while another host holds its old address must store "leave" under the address, not
+// under the other host's MAC. If the switch has never answered, nobody else is known to be there, so it's stored under the
+// MAC, and whatever gets the address later isn't left alone for it.
+func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T) {
+	t.Parallel()
+	const (
+		swIP       = "192.0.2.20"
+		swMAC      = "00:00:5e:00:53:11"
+		printerMAC = "00:00:5e:00:53:12"
+	)
+	for name, tt := range map[string]struct{ device, approved, holder, mac, about string }{
+		"printer holds address":                           {"sw-dev", "", "printer-dev", printerMAC, swIP},
+		"switch holds its own address":                    {"sw-dev", "", "sw-dev", swMAC, swMAC},
+		"it has never answered":                           {"", "", "printer-dev", printerMAC, printerMAC},
+		"without a device, and its approved MAC is there": {"", swMAC, "sw-dev", swMAC, swMAC},
+		"without a device, and another MAC is there":      {"", swMAC, "printer-dev", printerMAC, swIP},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, withKey(t), keepsSecrets(t))
+			f.networks()
+			f.enrolled("acme", "east")
+			f.exec(`UPDATE eye_keys SET approved = true`)
+			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
+			f.device("acme", "sw-dev", "active")
+			f.exec(`UPDATE devices SET kind = 'infrastructure' WHERE device_id = 'sw-dev'`)
+			f.device("acme", "printer-dev", "active")
+
+			admin := f.as("acme-admin")
+			s := admin.infrastructure()
+			loginID := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Net", Access: v3("secret-v3")}).GetLogin().GetLoginId()
+			f.exec(`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks)
+				VALUES ('acme', 'mn-1', 'lan', '192.0.2.0/24', 'hq', false)`)
+			id := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{
+				Settings: readBy("east", "Closet", swIP),
+				Access:   &apiv1.SnmpAccess{Kind: &apiv1.SnmpAccess_LoginId{LoginId: loginID}},
+			}).GetDevice().GetInfrastructureDeviceId()
+			f.exec(`UPDATE infrastructure_devices SET by_network = true, device_id = nullif($2, '') WHERE infrastructure_device_id = $1`, id, tt.device)
+			if tt.approved != "" {
+				f.exec(`UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY[$2::text::macaddr] WHERE infrastructure_device_id = $1`, id, tt.approved)
+			}
+			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+				VALUES ('acme', 'b-1', 'lan', $1::text::inet, $2::text::macaddr, $3, 1, now(), now(), now(), '30 minutes')`,
+				swIP, tt.mac, tt.holder)
+
+			call(t, s.DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: id})
+
+			var about string
+			var mac *string
+			if err := f.pool.QueryRow(t.Context(), `SELECT about, mac::text FROM gear_choices WHERE org_id = 'acme' AND management_network_id = 'mn-1'`).Scan(&about, &mac); err != nil {
+				t.Fatalf("reading gear_choices: %v", err)
+			}
+			if about != tt.about || (mac != nil) != (tt.about == tt.mac) || mac != nil && *mac != tt.mac {
+				t.Errorf("left alone is %q with the MAC %v, want %q", about, mac, tt.about)
+			}
+		})
+	}
+}

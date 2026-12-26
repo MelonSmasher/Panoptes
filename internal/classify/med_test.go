@@ -9,6 +9,11 @@ import (
 // or what a person says.
 func TestFactsOverLLDPMED(t *testing.T) {
 	t.Parallel()
+	for _, r := range Default().Rules() {
+		if r.Says != nil && (r.If.MED != nil) != strings.HasPrefix(r.ID, ToldOverMED) {
+			t.Errorf("the switch's page goes by the ID of %s to know whether it's about LLDP-MED", r.ID)
+		}
+	}
 	phone := MED{Class: 3, Maker: "Example Phones Inc.", Model: "EX 411", Firmware: "5.9.7", Serial: "02005E005301", Asset: "IT-0042"}
 	dock := MED{Class: 1, Maker: "Dell Inc.", Model: "WD19TB", Firmware: "1.0.4", Serial: "D-1"}
 	exos := SNMP{Description: "ExtremeXOS (X000-24t) version 30.9.8.7 30.9.8.7 by release-manager on Sun Jan 5 10:00:00 EST 2020", ObjectID: "1.3.6.1.4.1.1916.2.9999"}
@@ -25,7 +30,7 @@ func TestFactsOverLLDPMED(t *testing.T) {
 		"only a serial number":                  {Evidence{MED: []MED{{Serial: "1"}}}, "-, -, -, -", Unknown, "1"},
 		"a switch that's polled": {
 			Evidence{MED: []MED{{Class: 4, Maker: "Example", Model: "EX 1", Firmware: "9.9", Serial: "1"}}, SNMP: exos},
-			"Extreme Networks, X000-24t?, 30.9.8.7, exos", "switch", "",
+			"Extreme Networks, X000-24t?, 30.9.8.7, exos 30.9.8.7", "switch", "",
 		},
 		"one that only has units": {
 			Evidence{MED: []MED{{Model: "EX 1", Firmware: "9.9"}}, SNMP: SNMP{ObjectID: "1.3.6.1.4.1.4413"}, Units: []Unit{{Model: "BOARD-1", Software: "1.1"}}},

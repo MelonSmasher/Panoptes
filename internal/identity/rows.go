@@ -420,7 +420,7 @@ type Address struct {
 	// Router is the infrastructure device that has this address on one of its own
 	// interfaces, if any. The caller fills it in; the engine never changes it.
 	Router DeviceID
-	// Answered is when that device last answered a reading at this address, or last listed it as its own. Zero:
+	// Answered is when that device last answered a reading, if it's read at this address or lists it as its own. Zero:
 	// never. The caller fills it in too, and the engine never changes it.
 	Answered time.Time
 	// Polled says that a device is read here, also if it hasn't answered yet, or is out of service for now: whoever

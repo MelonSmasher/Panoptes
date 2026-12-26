@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 27
+const Version = 28
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -150,6 +150,8 @@ type onScan struct {
 	Protocol list     `yaml:"protocol"`
 	Product  patterns `yaml:"product"`
 	OS       patterns `yaml:"os"`
+	App      list     `yaml:"app"`
+	Version  patterns `yaml:"version"`
 	Title    patterns `yaml:"title"`
 	Server   patterns `yaml:"server"`
 	Cert     patterns `yaml:"cert"`
@@ -212,7 +214,7 @@ func (c *Condition) names() (list []string) {
 		add(d.Type, d.Server, d.Manufacturer, d.Model)
 	}
 	if d := c.Service; d != nil {
-		add(d.Product, d.OS, d.Title, d.Server, d.Cert, d.Issuer, d.Text)
+		add(d.Product, d.OS, d.Version, d.Title, d.Server, d.Cert, d.Issuer, d.Text)
 	}
 	if d := c.LLDP; d != nil {
 		add(d.Description)

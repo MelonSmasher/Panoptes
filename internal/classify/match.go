@@ -20,12 +20,17 @@ func cut(s string) string {
 
 func first[T any](l []T) []T { return slices.Clone(l[:min(len(l), maxItems)]) }
 
+// polled reports whether the device answered SNMP itself.
+func (e Evidence) polled() bool {
+	return e.SNMP != (SNMP{}) || len(e.Units) > 0 || !e.PolledAt.IsZero()
+}
+
 // newMatcher cuts the evidence. keys are those of TXT records that a rule asks for.
 //
 // If there's too much, what says the most about a device in the fewest bytes goes first, and the
 // banners go last. The order is always the same, so that the same evidence is always cut the same way.
 func newMatcher(e Evidence, keys map[string]bool) matcher {
-	if e.SNMP != (SNMP{}) || len(e.Units) > 0 || !e.PolledAt.IsZero() {
+	if e.polled() {
 		e.MED = nil // it's asked itself, and that's worth more than what it calls out to its switch
 	}
 	e.Vendors, e.Names = first(e.Vendors), first(e.Names)
@@ -56,6 +61,7 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 	}
 	for i := range e.Neighbors {
 		n := &e.Neighbors[i]
+		n.Clue = ClueNeighbor
 		n.Capabilities = first(n.Capabilities)
 		take(&n.Name, &n.Description)
 	}
@@ -93,7 +99,7 @@ func newMatcher(e Evidence, keys map[string]bool) matcher {
 	}
 	for i := range e.Services {
 		s := &e.Services[i]
-		take(&s.Protocol, &s.Product, &s.OS, &s.Title, &s.Server, &s.Cert, &s.Issuer)
+		take(&s.Protocol, &s.Product, &s.OS, &s.App, &s.Version, &s.Title, &s.Server, &s.Cert, &s.Issuer)
 	}
 	for i := range e.Services {
 		take(&e.Services[i].Text)
@@ -296,8 +302,8 @@ func (c *Condition) fits(m matcher, x *taken) (trail, bool) {
 		at := port{x.UDP, x.Port}
 		return []check{
 			{"port", at.String(), len(d.Port) > 0, slices.Contains(d.Port, at), nil}, exactly("protocol", d.Protocol, x.Protocol),
-			words("product", d.Product, x.Product), words("os", d.OS, x.OS), words("title", d.Title, x.Title),
-			words("server", d.Server, x.Server), words("cert", d.Cert, x.Cert), words("issuer", d.Issuer, x.Issuer), words("banner", d.Text, x.Text),
+			words("product", d.Product, x.Product), words("os", d.OS, x.OS), exactly("app", d.App, x.App), words("version", d.Version, x.Version),
+			words("title", d.Title, x.Title), words("server", d.Server, x.Server), words("cert", d.Cert, x.Cert), words("issuer", d.Issuer, x.Issuer), words("banner", d.Text, x.Text),
 		}
 	}) {
 		return nil, false

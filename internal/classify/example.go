@@ -43,6 +43,8 @@ type Example struct {
 		Protocol string `yaml:"protocol"`
 		Product  string `yaml:"product"`
 		OS       string `yaml:"os"`
+		App      string `yaml:"app"`
+		Version  string `yaml:"version"`
 		Title    string `yaml:"title"`
 		Server   string `yaml:"server"`
 		Cert     string `yaml:"cert"`
@@ -116,14 +118,14 @@ func (x *Example) Evidence() Evidence {
 	}
 	for _, s := range x.Services {
 		e.Services = append(e.Services, Service{
-			Port: s.Port, UDP: s.UDP, Protocol: s.Protocol, Product: s.Product, OS: s.OS, Title: s.Title, Server: s.Server, Cert: s.Cert, Issuer: s.Issuer, Text: s.Text,
+			Port: s.Port, UDP: s.UDP, Protocol: s.Protocol, Product: s.Product, OS: s.OS, App: s.App, Version: s.Version, Title: s.Title, Server: s.Server, Cert: s.Cert, Issuer: s.Issuer, Text: s.Text,
 		})
 	}
 	for _, a := range x.Answers {
 		e.Answers = append(e.Answers, Answer{Maker: a.Maker, Model: a.Model, Firmware: a.Firmware, Proxied: a.Proxied})
 	}
 	if x.LLDP.Name != "" || x.LLDP.Description != "" || len(x.LLDP.Capabilities) > 0 {
-		e.Neighbors = []Neighbor{{x.LLDP.Name, x.LLDP.Description, x.LLDP.Capabilities}}
+		e.Neighbors = []Neighbor{{Name: x.LLDP.Name, Description: x.LLDP.Description, Capabilities: x.LLDP.Capabilities}}
 	}
 	if m := x.MED; m.Class != 0 || m.Maker+m.Model+m.Firmware+m.Serial+m.Asset != "" {
 		e.MED = []MED{{Class: m.Class, Maker: m.Maker, Model: m.Model, Firmware: m.Firmware, Serial: m.Serial, Asset: m.Asset}}

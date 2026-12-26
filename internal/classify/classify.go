@@ -188,6 +188,8 @@ type Service struct {
 	Protocol string
 	Product  string
 	OS       string
+	App      string // rule ID from internal/enrich/about when not behind a proxy
+	Version  string // its version, if the page said it
 	Title    string // of the web page
 	Server   string // the web server's header
 	Cert     string // the subject of the certificate
@@ -200,6 +202,7 @@ type Service struct {
 type Neighbor struct {
 	Name, Description string
 	Capabilities      []string // bridge, router, telephone, wlan_access_point, …
+	Origin
 }
 
 // MED is what a telephone, an access point or a dock says over LLDP-MED, in fields that are there for that.
