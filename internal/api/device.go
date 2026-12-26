@@ -169,6 +169,9 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 	if err := s.hostnames(ctx, orgID, d, doc.Hostnames, eyes); err != nil {
 		return nil, err
 	}
+	if err := s.ownWifi(ctx, orgID, d); err != nil {
+		return nil, err
+	}
 	if err := s.locations(ctx, orgID, d); err != nil {
 		return nil, err
 	}

@@ -285,6 +285,7 @@ var calls = map[string]rule{
 	apiv1connect.SettingsServiceRemoveMacConventionProcedure: {least: admins, changes: true},
 	apiv1connect.SettingsServiceAddWifiNameProcedure:         {least: admins, changes: true},
 	apiv1connect.SettingsServiceRemoveWifiNameProcedure:      {least: admins, changes: true},
+	apiv1connect.SettingsServiceListWifiNamesProcedure:       {least: admins},
 	apiv1connect.SettingsServiceSetCommonPortsProcedure:      {least: admins, changes: true},
 	apiv1connect.SettingsServiceSetWholeBlocksProcedure:      {least: admins, changes: true},
 	apiv1connect.SettingsServiceGetEveryPortProcedure:        {least: admins},

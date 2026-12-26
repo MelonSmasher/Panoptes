@@ -252,6 +252,12 @@ virtual:vmware,proxmox os:linux
 -virtual:yes
 virtual:toaster
 
+# The Wi-Fi that a device is on.
+@phase 6
+wifi:Guests
+wifi:"2nd floor",Guests vlan:30
+-wifi:Lab
+
 # Reverse proxies.
 reverse_proxy:yes
 reverse_proxy:traefik,haproxy device.type:firewall
@@ -297,3 +303,8 @@ lobby
 lobby switch:core-1
 @phase 5
 lobby port:22
+
+# The same host key on several devices.
+@phase 5
+ssh.shared:true
+ssh.shared:true port:22 -product:dropbear

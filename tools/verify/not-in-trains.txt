@@ -9,6 +9,7 @@ internal/eye TestMeasureSlowLine measures how an outbox drains over a slow line:
 internal/api TestIntegrationSearchLoad takes minutes
 internal/api TestIntegrationResultsLoad takes minutes
 internal/api TestIntegrationMapLoad takes minutes
+internal/api TestIntegrationWifiLoad measures the names of Wi-Fi with 50,000 devices, and takes minutes: ws soak runs it, as its comment says
 internal/api TestIntegrationPullLoad measures a site with 9,600 devices, and takes minutes: ws soak runs it, as its comment says. TestIntegrationPullStaysBatched is its small version, and always runs
 internal/ingest TestIntegrationLoad takes hours
 internal/ingest TestMeasureSilentGear measures 5,000 devices with up to 700,000 uplink forwarding rows on dedicated PostgreSQL under ws soak with PANOPTES_MEASURE_SILENCE=1

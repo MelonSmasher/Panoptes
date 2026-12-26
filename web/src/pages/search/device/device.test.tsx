@@ -199,6 +199,28 @@ test("a probed service says what it is, what it shows and until when its certifi
   expect(within(web).getByText("Web technology").closest("div")!.textContent).toBe("Web technologyReactTamarind Station");
 });
 
+test("a key that others have too leads to all of them", async () => {
+  const sample = createSampleApi();
+  const show = async (sameKey?: number) => {
+    renderSearch(`${tank}/services`, {
+      async device(id) {
+        const device = await sample.device(id);
+        return { ...device, services: device.services.map((s) => (s.protocol === "ssh" ? { ...s, sameKey } : s)) };
+      },
+    });
+    return screen.findByRole("region", { name: "Port 22, ssh" });
+  };
+  const ssh = await show(3);
+  expect(ssh.textContent).toContain("The same key is on 3 other devices.");
+  const others = within(ssh).getByRole("link", { name: "3 other devices" });
+  expect(others.getAttribute("href")).toMatch(/^\/\?q=ssh\.fingerprint%3ASHA256/);
+  expect(others.className).toBe("pivot"); // these are words, and not a fingerprint
+  cleanup();
+  expect((await show(1)).textContent).toContain("The same key is on 1 other device.");
+  cleanup();
+  expect((await show()).textContent).not.toContain("same key");
+});
+
 test("fingerprints find other devices with the same thing", async () => {
   const user = userEvent.setup();
   renderSearch(`${tank}/services`);

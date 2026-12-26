@@ -630,8 +630,13 @@ func TestHistory(t *testing.T) {
 // site is a View for tests. Ports are edges unless they're in roles.
 type site struct {
 	roles map[Place]Role
-	hosts map[Place]int
-	lags  map[Place]Place
+	leads map[Place]string
+	since map[Place]time.Time // of the uplinks
+	// partners share the LAGs on these ports, and unread are switches that haven't been asked for long.
+	partners map[Place]string
+	unread   map[string]bool
+	hosts    map[Place]int
+	lags     map[Place]Place
 }
 
 func (s site) Place(device, port string) Place {
@@ -647,6 +652,15 @@ func (s site) Role(device, port string) Role {
 	}
 	return Edge
 }
+
+func (s site) LeadsTo(device, port string) string { return s.leads[Place{device, port}] }
+
+func (s site) Partner(device, port string) (string, bool) {
+	other := s.partners[Place{device, port}]
+	return other, other != "" && !s.unread[other]
+}
+
+func (s site) LeadsSince(p Place) time.Time { return s.since[p] }
 
 func (s site) Hosts(p Place) int { return s.hosts[p] }
 

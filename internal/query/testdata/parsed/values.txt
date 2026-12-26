@@ -812,6 +812,20 @@
 > virtual:toaster
   error 8-15 bad_value: virtual: is one of yes, no, bhyve, hyper-v, kvm, nutanix, parallels, proxmox, virtualbox, vmware, xen, not "toaster"
 
+# The Wi-Fi that a device is on.
+
+> wifi:Guests
+  = wifi:Guests
+  device[wifi:Guests]
+
+> wifi:"2nd floor",Guests vlan:30
+  = wifi:"2nd floor",Guests vlan:30
+  device[wifi:"2nd floor",Guests] location[vlan:30]
+
+> -wifi:Lab
+  = -wifi:Lab
+  device[-wifi:Lab]
+
 # Reverse proxies.
 
 > reverse_proxy:yes
@@ -943,4 +957,14 @@
   = lobby port:22
   device[lobby] service[port:22]
   service[lobby port:22]
+
+# The same host key on several devices.
+
+> ssh.shared:true
+  = ssh.shared:true
+  service[ssh.shared:true]
+
+> ssh.shared:true port:22 -product:dropbear
+  = ssh.shared:true port:22 -product:dropbear
+  service[ssh.shared:true port:22 -product:dropbear]
 

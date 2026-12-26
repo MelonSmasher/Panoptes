@@ -464,6 +464,17 @@
 > -virtual:yes
   {0: -virtual is "yes"}
 
+# The Wi-Fi that a device is on.
+
+> wifi:Guests
+  {0: +wifi is "Guests"}
+
+> wifi:"2nd floor",Guests vlan:30
+  {0: +wifi in ["2nd floor", "Guests"] +locations#0.location.0[locations.vlan is 30]}
+
+> -wifi:Lab
+  {0: -wifi is "Lab"}
+
 # Reverse proxies.
 
 > reverse_proxy:yes
@@ -535,4 +546,12 @@
 > lobby port:22
   {0: +((hostname.words has "lobby" OR hostname.starts begins with "lobby" OR hostname.inside begins with "lobby") OR (note has "lobby" OR note begins with "lobby") OR (tag_words has "lobby" OR tag_words begins with "lobby") OR locations[(locations.port.description.words has "lobby" OR locations.port.description.starts begins with "lobby" OR locations.port.description.inside begins with "lobby")]) +services#0.service.0[services.port is 22]}
   {1: +services#1.service.0[{+services.data has "lobby" +services.port is 22}]}
+
+# The same host key on several devices.
+
+> ssh.shared:true
+  {0: +services#0.service.0[services.ssh.shared is true]}
+
+> ssh.shared:true port:22 -product:dropbear
+  {0: +services#0.service.0[{+services.ssh.shared is true +services.port is 22 -services.product has "dropbear"}]}
 

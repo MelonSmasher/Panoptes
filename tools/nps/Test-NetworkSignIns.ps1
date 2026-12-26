@@ -57,7 +57,7 @@ function Set-Field($name, $value) {
 Set-Field 'SubjectUserName' 'sam'
 $row = Convert-Event $sample.Event
 if ($row.Event -ne 6273 -or $row.Name -cne 'sam' -or $row.Account -cne 'EXAMPLE\sam' -or $row.SID -ne 'S-1-5-21-1-2-3-4' -or $row.MAC -ne '02-00-5E-00-53-01') { throw 'Refused person' }
-if ($row.CalledStationID -ne '02-00-5E-00-53-10:Example' -or $row.ContainsKey('Policy') -or $row.ContainsKey('Host')) { throw 'Where a person was refused' }
+if ($row.CalledStationID -ne '02-00-5E-00-53-10:Example' -or $row.Policy -ne '' -or $row.ContainsKey('Host')) { throw 'Where a person was refused' }
 if ($row.ContainsKey('Reason')) { throw 'A reason that NPS did not give' }
 Set-Field 'ReasonCode' '16'
 Set-Field 'NASPort' '12'
@@ -76,6 +76,17 @@ Set-Field 'ReasonCode' '48'
 Set-Field 'SubjectUserName' 'host/PC-042.example.net'
 $row = Convert-Event $sample.Event
 if ($row.Host -ne 'host/PC-042.example.net' -or $row.Reason -ne 48 -or $row.ContainsKey('Name') -or $row.ContainsKey('SID') -or $row.ContainsKey('Account')) { throw 'Refused computer' }
+
+# The policy that NPS went by goes along with a computer's refusal and a person's. A very long name costs only itself.
+Set-Field 'NetworkPolicyName' 'Staff on Wi-Fi'
+if ((Convert-Event $sample.Event).Policy -cne 'Staff on Wi-Fi') { throw 'Policy of a refused computer' }
+Set-Field 'SubjectUserName' 'sam'
+if ((Convert-Event $sample.Event).Policy -cne 'Staff on Wi-Fi') { throw 'Policy of a refused person' }
+Set-Field 'NetworkPolicyName' ('a' * 513)
+$row = Convert-Event $sample.Event
+if ($row.Policy -ne '' -or $row.Name -cne 'sam') { throw 'A long name of a policy costs the refusal' }
+Set-Field 'NetworkPolicyName' '-'
+Set-Field 'SubjectUserName' 'host/PC-042.example.net'
 
 # NPS on Windows Server 2022 writes an account with its domain for one reason and as a path for another. Both go along as they are.
 Set-Field 'NASPortType' 'Wireless - IEEE 802.11'

@@ -24,7 +24,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 26
+const projection = 28
 
 // largest is as much as the index has room for in a number. With more in any of them, OpenSearch would refuse the whole document, and nobody
 // would find the device any more. TestNumbersFitIntoTheIndex has all of them.
@@ -117,6 +117,10 @@ type Document struct {
 	// was first looked at, or if the event about it is gone. Whoever wants to know whether a device is
 	// new compares it with the time.
 	ArrivedAt time.Time `json:"arrived_at,omitzero"`
+
+	// WiFi is what the Wi-Fi is called that it's on: by its own sign-in, or else by the VLANs that it's in behind an access
+	// point. One VLAN can have several, and then it's on one of them.
+	WiFi []string `json:"wifi,omitempty"`
 
 	DHCP *DHCP `json:"dhcp,omitempty"`
 	// SNMP is only there for a polled device.
@@ -243,6 +247,9 @@ type Location struct {
 	// plugged in there itself, but connected through something else.
 	Port  *PortRuns `json:"port,omitempty"`
 	Since time.Time `json:"since,omitzero"`
+	// WiFi is what the Wi-Fi of the VLAN is called, if there's an access point on the port. The document has it for the device
+	// as a whole.
+	WiFi []string `json:"-"`
 }
 
 // PortRuns is how a port runs, as long as something is connected to it, and what an administrator has written on it.
@@ -400,6 +407,7 @@ func Project(d Device) Document {
 	doc.Services, cut[2] = d.services()
 	doc.MissingServices = len(d.Services) - len(doc.Services)
 	doc.Locations, cut[3] = d.locations()
+	doc.WiFi = d.wifi()
 	doc.Vulns = unionVulns(d.Services, d.DeviceVulns)
 	doc.HasVuln = slices.ContainsFunc(doc.Vulns, func(v Vulnerability) bool { return !v.Suppressed })
 	doc.WorstVuln = worstOf(doc.Vulns)
@@ -507,6 +515,7 @@ func (d Device) locations() (list []Location, cut bool) {
 	})
 	list = slices.CompactFunc(list, func(a, b Location) bool { return compare(a, b) == 0 })
 	for i := range list {
+		list[i].WiFi = nil // the document has it for the device as a whole
 		// Some switches say the largest number there is if they don't know how fast a port runs.
 		if p := list[i].Port; p != nil && max(p.Speed, p.Errors) > largest {
 			runs := *p
@@ -515,6 +524,17 @@ func (d Device) locations() (list []Location, cut bool) {
 		}
 	}
 	return list, cut
+}
+
+// wifi returns what the Wi-Fi is called that it's on.
+func (d Device) wifi() (names []string) {
+	if d.OwnWiFi != "" {
+		return []string{d.OwnWiFi}
+	}
+	for _, l := range d.Locations {
+		names = append(names, l.WiFi...)
+	}
+	return sorted(names)
 }
 
 func (d Device) services() (list []Service, cut bool) {

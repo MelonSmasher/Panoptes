@@ -2,7 +2,7 @@
 // for examples.
 
 import { branches } from "../../../search/data/sample/devices";
-import type { Attached, Collector, CommonPorts, Eye, EyeStatus, MacBlock, Named, Network, PortScan, Range, RangeOffer, RangeSettings, Routed, Site, VisitorNetwork } from "../types";
+import type { Attached, Collector, CommonPorts, Eye, EyeStatus, MacBlock, Named, Network, PortScan, Range, RangeOffer, RangeSettings, Routed, Site, VisitorNetwork, WifiPlace } from "../types";
 
 const second = 1000;
 const minute = 60 * second;
@@ -87,7 +87,7 @@ export function sampleOffers({ network, eyes }: { network: Network; eyes: Eye[] 
   ];
 }
 
-export function sampleNetwork(now: number, full = false): { network: Network; eyes: Eye[]; visitors: VisitorNetwork[] } {
+export function sampleNetwork(now: number, full = false): { network: Network; eyes: Eye[]; visitors: VisitorNetwork[]; wifi: WifiPlace[] } {
   const ago = (ms: number) => new Date(now - ms);
   const [main, guest, lab] = ["main", "guest", "lab"].map((name): Named => ({ id: `aspace_${name}`, name })) as [Named, Named, Named];
   const site = (name: string, space: Named): Site => ({ id: `site_${name.toLowerCase()}`, name, space });
@@ -186,8 +186,20 @@ export function sampleNetwork(now: number, full = false): { network: Network; ey
   }
 
   const officeEye = eyes.find((e) => e.name === "eye-office")!;
+  // The sign-in server puts who works here and who studies here into different VLANs of one Wi-Fi.
+  const leads = (name: string, at: Site, vlan: number, vlanName: string, now: number, learned = true): WifiPlace => ({ name, site: { id: at.id, name: at.name }, vlan, vlanName, now, learned });
   return {
     eyes,
+    wifi: [
+      leads("Guests", office, 50, "guests", 17),
+      leads("Northgate", office, 10, "clients", 41),
+      // Somebody had entered it before the sign-ins said it.
+      leads("Northgate", office, 10, "clients", 41, false),
+      leads("Northgate", office, 20, "students", 212),
+      leads("Northgate", warehouse, 70, "clients", 9),
+      leads("Scanners", warehouse, 30, "", 12),
+      ...(full ? [] : [leads("Workshop", office, 60, "", 0, false), leads("Workshop", warehouse, 61, "tools", 4, false)]),
+    ],
     visitors: [{
       id: "visitors_guest", space: guest, cidr: "203.0.113.0/24", vlans: [50], scan: false, askNames: false, marked: ago(80 * day), reviewed: true,
       eyes: [{ id: officeEye.id, name: officeEye.name }], now: 12, week: 118, cameSince: 431,
@@ -202,12 +214,6 @@ export function sampleNetwork(now: number, full = false): { network: Network; ey
       ],
       owned: [{ cidr: "203.0.113.0/24", note: "Assigned by the provider" }],
       macBlocks: [...builtInBlocks, { prefix: "02:00:5e:10:00:00/28", note: "", builtIn: false }, { prefix: "06:00:5e", note: "Pods of the cluster in the lab", builtIn: false }],
-      wifiNames: [
-        { site: { id: office.id, name: office.name }, vlan: 10, name: "Northgate" },
-        { site: { id: office.id, name: office.name }, vlan: 50, name: "Guests" },
-        { site: { id: office.id, name: office.name }, vlan: 50, name: "Guests 5 GHz" },
-        { site: { id: warehouse.id, name: warehouse.name }, vlan: 30, name: "Scanners" },
-      ],
       commonPorts: [builtInPorts, { site: { id: labSite.id, name: labSite.name }, tcp: [22, 80, 443, 3000, 5025, 8000, 8001, 8002, 8003, 9090], udp: [53, 123, 5353], builtIn: false }],
       defaults,
     },

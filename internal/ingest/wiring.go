@@ -114,7 +114,7 @@ type neighborState struct {
 
 // wiringOf is all that rewire reads about some devices, as one value, to see whether a reading has changed any of it. It has whole rows,
 // so that what's added to them counts too. Only the moments of the last readings are left out, except for whether there was one, and
-// whether what goes by them still holds.
+// whether what goes by them still holds. How much power a neighbor asks for can change all the time, and says nothing about cables.
 func (s *switches) wiringOf(ctx context.Context, devices []string) (string, error) {
 	var sum string
 	if err := s.QueryRow(ctx, `SELECT coalesce(md5(string_agg(x.line, E'\n' ORDER BY x.line)), '') FROM (
@@ -125,7 +125,7 @@ func (s *switches) wiringOf(ctx context.Context, devices []string) (string, erro
 			UNION ALL SELECT 'interface ' || to_jsonb(t)::text FROM infrastructure_interfaces t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
 			UNION ALL SELECT 'port ' || (to_jsonb(t) - 'last_change')::text FROM port_states t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
 			UNION ALL SELECT 'tree ' || to_jsonb(t)::text FROM stp_port_states t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
-			UNION ALL SELECT 'neighbor ' || (to_jsonb(t) - 'last_seen')::text FROM infrastructure_neighbors t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT 'neighbor ' || ((to_jsonb(t) - 'last_seen') #- '{med,power}')::text FROM infrastructure_neighbors t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
 			UNION ALL SELECT 'address ' || to_jsonb(t)::text FROM infrastructure_addresses t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)) x (line)`,
 		s.org, devices, linksKept).Scan(&sum); err != nil {
 		return "", fmt.Errorf("ingest: comparing what a switch says about how it's wired: %w", err)
@@ -276,6 +276,7 @@ func (s *switches) rewire(ctx context.Context) error {
 	}
 	var news []portNews
 	leading := map[topology.Place]lead{}
+	s.leadsAt = map[topology.Place]time.Time{}
 	for _, x := range interfaces {
 		on := s.wiring.Place(x.device, x.port.Name)
 		if _, done := leading[on]; done {
@@ -293,6 +294,7 @@ func (s *switches) rewire(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		s.leadsAt[on] = now.seenAt
 		if leading[on] = now; n != nil {
 			news = append(news, *n)
 		}

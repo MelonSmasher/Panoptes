@@ -105,6 +105,9 @@ const (
 	// SettingsServiceRemoveWifiNameProcedure is the fully-qualified name of the SettingsService's
 	// RemoveWifiName RPC.
 	SettingsServiceRemoveWifiNameProcedure = "/panoptes.api.v1.SettingsService/RemoveWifiName"
+	// SettingsServiceListWifiNamesProcedure is the fully-qualified name of the SettingsService's
+	// ListWifiNames RPC.
+	SettingsServiceListWifiNamesProcedure = "/panoptes.api.v1.SettingsService/ListWifiNames"
 	// SettingsServiceForecastDeletionProcedure is the fully-qualified name of the SettingsService's
 	// ForecastDeletion RPC.
 	SettingsServiceForecastDeletionProcedure = "/panoptes.api.v1.SettingsService/ForecastDeletion"
@@ -204,6 +207,8 @@ type SettingsServiceClient interface {
 	// ALREADY_EXISTS for one that's there.
 	AddWifiName(context.Context, *connect.Request[v1.AddWifiNameRequest]) (*connect.Response[v1.AddWifiNameResponse], error)
 	RemoveWifiName(context.Context, *connect.Request[v1.RemoveWifiNameRequest]) (*connect.Response[v1.RemoveWifiNameResponse], error)
+	// ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins and from people.
+	ListWifiNames(context.Context, *connect.Request[v1.ListWifiNamesRequest]) (*connect.Response[v1.ListWifiNamesResponse], error)
 	// ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
 	// and there's no call that turns it on.
 	ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error)
@@ -401,6 +406,12 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("RemoveWifiName")),
 			connect.WithClientOptions(opts...),
 		),
+		listWifiNames: connect.NewClient[v1.ListWifiNamesRequest, v1.ListWifiNamesResponse](
+			httpClient,
+			baseURL+SettingsServiceListWifiNamesProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ListWifiNames")),
+			connect.WithClientOptions(opts...),
+		),
 		forecastDeletion: connect.NewClient[v1.ForecastDeletionRequest, v1.ForecastDeletionResponse](
 			httpClient,
 			baseURL+SettingsServiceForecastDeletionProcedure,
@@ -514,6 +525,7 @@ type settingsServiceClient struct {
 	removeMacConvention  *connect.Client[v1.RemoveMacConventionRequest, v1.RemoveMacConventionResponse]
 	addWifiName          *connect.Client[v1.AddWifiNameRequest, v1.AddWifiNameResponse]
 	removeWifiName       *connect.Client[v1.RemoveWifiNameRequest, v1.RemoveWifiNameResponse]
+	listWifiNames        *connect.Client[v1.ListWifiNamesRequest, v1.ListWifiNamesResponse]
 	forecastDeletion     *connect.Client[v1.ForecastDeletionRequest, v1.ForecastDeletionResponse]
 	confirmClock         *connect.Client[v1.ConfirmClockRequest, v1.ConfirmClockResponse]
 	listVisitorNetworks  *connect.Client[v1.ListVisitorNetworksRequest, v1.ListVisitorNetworksResponse]
@@ -650,6 +662,11 @@ func (c *settingsServiceClient) RemoveWifiName(ctx context.Context, req *connect
 	return c.removeWifiName.CallUnary(ctx, req)
 }
 
+// ListWifiNames calls panoptes.api.v1.SettingsService.ListWifiNames.
+func (c *settingsServiceClient) ListWifiNames(ctx context.Context, req *connect.Request[v1.ListWifiNamesRequest]) (*connect.Response[v1.ListWifiNamesResponse], error) {
+	return c.listWifiNames.CallUnary(ctx, req)
+}
+
 // ForecastDeletion calls panoptes.api.v1.SettingsService.ForecastDeletion.
 func (c *settingsServiceClient) ForecastDeletion(ctx context.Context, req *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error) {
 	return c.forecastDeletion.CallUnary(ctx, req)
@@ -775,6 +792,8 @@ type SettingsServiceHandler interface {
 	// ALREADY_EXISTS for one that's there.
 	AddWifiName(context.Context, *connect.Request[v1.AddWifiNameRequest]) (*connect.Response[v1.AddWifiNameResponse], error)
 	RemoveWifiName(context.Context, *connect.Request[v1.RemoveWifiNameRequest]) (*connect.Response[v1.RemoveWifiNameResponse], error)
+	// ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins and from people.
+	ListWifiNames(context.Context, *connect.Request[v1.ListWifiNamesRequest]) (*connect.Response[v1.ListWifiNamesResponse], error)
 	// ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
 	// and there's no call that turns it on.
 	ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error)
@@ -968,6 +987,12 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("RemoveWifiName")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceListWifiNamesHandler := connect.NewUnaryHandler(
+		SettingsServiceListWifiNamesProcedure,
+		svc.ListWifiNames,
+		connect.WithSchema(settingsServiceMethods.ByName("ListWifiNames")),
+		connect.WithHandlerOptions(opts...),
+	)
 	settingsServiceForecastDeletionHandler := connect.NewUnaryHandler(
 		SettingsServiceForecastDeletionProcedure,
 		svc.ForecastDeletion,
@@ -1102,6 +1127,8 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceAddWifiNameHandler.ServeHTTP(w, r)
 		case SettingsServiceRemoveWifiNameProcedure:
 			settingsServiceRemoveWifiNameHandler.ServeHTTP(w, r)
+		case SettingsServiceListWifiNamesProcedure:
+			settingsServiceListWifiNamesHandler.ServeHTTP(w, r)
 		case SettingsServiceForecastDeletionProcedure:
 			settingsServiceForecastDeletionHandler.ServeHTTP(w, r)
 		case SettingsServiceConfirmClockProcedure:
@@ -1233,6 +1260,10 @@ func (UnimplementedSettingsServiceHandler) AddWifiName(context.Context, *connect
 
 func (UnimplementedSettingsServiceHandler) RemoveWifiName(context.Context, *connect.Request[v1.RemoveWifiNameRequest]) (*connect.Response[v1.RemoveWifiNameResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.SettingsService.RemoveWifiName is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ListWifiNames(context.Context, *connect.Request[v1.ListWifiNamesRequest]) (*connect.Response[v1.ListWifiNamesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.SettingsService.ListWifiNames is not implemented"))
 }
 
 func (UnimplementedSettingsServiceHandler) ForecastDeletion(context.Context, *connect.Request[v1.ForecastDeletionRequest]) (*connect.Response[v1.ForecastDeletionResponse], error) {

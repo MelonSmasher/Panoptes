@@ -157,6 +157,14 @@ func (w *Wiring) Role(device, port string) Role {
 // the port. Hosts that get there are only somewhere behind it.
 func (w *Wiring) LeadsOn(device, port string) bool { return w.assigned[device][port].LeadsOn }
 
+// LeadsTo returns the polled device that a port leads to, if it's an uplink.
+func (w *Wiring) LeadsTo(device, port string) string {
+	if a := w.assigned[device][port]; a.Role == Uplink {
+		return a.Device
+	}
+	return ""
+}
+
 // Assigned returns the role of a device's port, and the reason for it.
 func (w *Wiring) Assigned(device, port string) Assignment { return w.assigned[device][port] }
 

@@ -118,8 +118,10 @@ func takeScopes(ctx context.Context, tx pgx.Tx, org, server, space string, list 
 // in any more is no news. first says that the server hasn't said anything about its networks before.
 func tellOfScopes(ctx context.Context, tx pgx.Tx, org, space string, networks []netip.Prefix, first bool, now time.Time) error {
 	const where = ` WHERE org_id = $1 AND address_space_id = $2 AND network = ANY ($3::cidr[])`
-	if _, err := tx.Exec(ctx, `DELETE FROM dhcp_scopes_full f`+where+` AND NOT EXISTS (SELECT 1 FROM dhcp_networks n WHERE n.org_id = f.org_id AND n.address_space_id = f.address_space_id AND n.network = f.network)`,
-		org, space, networks); err != nil {
+	// Not only this server's: if two partners drop a network in the same second, neither sees that the other one has. The next list does.
+	if _, err := tx.Exec(ctx, `DELETE FROM dhcp_scopes_full WHERE (org_id, address_space_id, network) IN (SELECT f.org_id, f.address_space_id, f.network FROM dhcp_scopes_full f
+		WHERE f.org_id = $1 AND f.address_space_id = $2 AND NOT EXISTS (SELECT 1 FROM dhcp_networks n WHERE n.org_id = f.org_id AND n.address_space_id = f.address_space_id AND n.network = f.network)
+		FOR UPDATE SKIP LOCKED)`, org, space); err != nil {
 		return fmt.Errorf("leases: forgetting full networks: %w", err)
 	}
 	var out outbox.Batch

@@ -1,72 +1,114 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
+import { Link } from "react-router";
 import { CodeField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
-import { Entries, Entry, Section, useDone } from "../../../parts/Section";
+import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { explainFailure } from "../../../parts/useSubmit";
-import { list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { visible } from "../../../text/untrusted";
 import { Pivot } from "../../search/parts/Pivot";
+import { searchPath, termFor } from "../../search/query/build";
 import { partQuery, useChange, useSettingsApi } from "../data/source";
-import type { WifiName } from "../data/types";
+import type { WifiPlace } from "../data/types";
 import { Loaded } from "../parts";
 
-/** What the Wi-Fi of each VLAN is called. Panoptes can't know, so somebody says it. */
+/** Which Wi-Fi leads to which VLAN. Sign-ins say it by themselves, and people can add what nobody signs in to. */
 export function WifiNames() {
   const api = useSettingsApi();
-  const { data } = useQuery(partQuery(api, "network"));
   return (
-    <Section
-      title="Wi-Fi names"
-      intro="Say which Wi-Fi each VLAN belongs to, and devices behind access points show its name."
-      add={data && data.sites.length > 0 ? { name: "Add a name", panel: (close) => <AddName close={close} sites={data.sites} /> } : undefined}
-    >
-      <Loaded query={partQuery(api, "network")} what="the names">
-        {({ wifiNames, sites }) =>
-          wifiNames.length > 0 ? (
-            <Entries>
-              {wifiNames.map((name) => (
-                <NameEntry key={`${name.site.id} ${name.vlan} ${name.name}`} of={name} all={wifiNames} />
-              ))}
-            </Entries>
-          ) : (
-            <Notice title="No names yet">
-              <p>{sites.length > 0 ? "Your access points' settings say which Wi-Fi is in which VLAN." : "Names belong to a site. Add one first, under Sites."}</p>
-            </Notice>
-          )
-        }
+    <Section title="Wi-Fi names" intro="Learned from sign-ins: which Wi-Fi leads to which VLAN.">
+      <Loaded query={partQuery(api, "wifi")} what="the names">
+        {(places) => {
+          const learned = places.filter((p) => p.learned);
+          return (
+            <>
+              {learned.length > 0 ? (
+                <Entries>
+                  {byWifi(learned).map(({ name, places }) => (
+                    <Entry key={name} name={name} title={<Pivot filter="wifi" value={name} />}>
+                      <Places of={places} />
+                    </Entry>
+                  ))}
+                </Entries>
+              ) : (
+                <Notice title="No Wi-Fi names yet">
+                  <p>
+                    They appear by themselves once a <Link to="/settings/sign-in-servers">sign-in server</Link> reports them.
+                  </p>
+                </Notice>
+              )}
+              <ByHand places={places.filter((p) => !p.learned)} learned={learned} />
+            </>
+          );
+        }}
       </Loaded>
     </Section>
   );
 }
 
-function NameEntry({ of, all }: { of: WifiName; all: WifiName[] }) {
-  const { site, vlan, name } = of;
-  const others = all.filter((o) => o !== of && o.site.id === site.id && o.vlan === vlan).map((o) => o.name);
+/** One Wi-Fi can lead to several VLANs. It's one entry all the same, or it would look like a mistake. */
+function byWifi(places: WifiPlace[]): { name: string; places: WifiPlace[] }[] {
+  return [...Map.groupBy(places, (p) => p.name)].map(([name, all]) => ({ name, places: all }));
+}
+
+/** The VLANs of a Wi-Fi, site by site. */
+function Places({ of }: { of: WifiPlace[] }) {
+  return [...Map.groupBy(of, (p) => p.site.id)].map(([id, vlans]) => (
+    <p key={id}>
+      <Untrusted text={vlans[0]!.site.name} />:{" "}
+      {vlans.map((v, i) => (
+        <Fragment key={v.vlan}>
+          {i > 0 && ", "}
+          <Vlan of={v} />
+        </Fragment>
+      ))}
+    </p>
+  ));
+}
+
+function Vlan({ of: { site, vlan, vlanName, now } }: { of: WifiPlace }) {
+  const devices = searchPath(`${termFor("vlan", String(vlan))} ${termFor("site", site.name)}`);
   return (
-    <Entry
-      name={`${name}, VLAN ${vlan} at ${site.name}`}
-      title={<Untrusted text={name} />}
-      actions={[{ name: "Remove", panel: (close) => <RemoveName of={of} close={close} /> }]}
+    <>
+      {vlanName && `VLAN ${vlan} `}
+      <Link className="pivot" to={devices}>
+        {vlanName ? <Untrusted text={vlanName} /> : `VLAN ${vlan}`}
+      </Link>{" "}
+      ({now.toLocaleString("en")} now)
+    </>
+  );
+}
+
+function ByHand({ places, learned }: { places: WifiPlace[]; learned: WifiPlace[] }) {
+  const { data } = useQuery(partQuery(useSettingsApi(), "network"));
+  if (!data) return null;
+  const { sites } = data;
+  return (
+    <Part
+      title="Added by hand"
+      intro={sites.length > 0 ? "For a Wi-Fi without sign-ins." : "Names belong to a site, and there's none yet."}
+      add={sites.length > 0 ? { name: "Add a name", panel: (close) => <AddName close={close} sites={sites} learned={learned} /> } : undefined}
     >
-      <p>
-        VLAN <Pivot filter="vlan" value={String(vlan)} /> at <Pivot filter="site" value={site.name} />
-      </p>
-      {others.length > 0 && (
-        <p className="entry__aside">
-          <Untrusted text={list(others)} /> {others.length > 1 ? "are" : "is"} in that VLAN too, so nobody can tell which one a device is on.
-        </p>
+      {places.length > 0 && (
+        <Entries>
+          {byWifi(places).map(({ name, places: all }) => (
+            <Entry key={name} name={name} title={<Pivot filter="wifi" value={name} />} actions={[{ name: "Remove", panel: (close) => <RemoveName places={all} close={close} /> }]}>
+              <Places of={all} />
+            </Entry>
+          ))}
+        </Entries>
       )}
-    </Entry>
+    </Part>
   );
 }
 
 /** What the server says with these is about the name, and belongs right below it. */
 const aboutName = [Code.InvalidArgument, Code.AlreadyExists];
 
-function AddName({ sites, close }: { sites: { id: string; name: string }[]; close: () => void }) {
+function AddName({ sites, learned, close }: { sites: { id: string; name: string }[]; learned: WifiPlace[]; close: () => void }) {
   const add = useChange((api, siteId: string, vlan: number, name: string) => api.addWifiName(siteId, vlan, name));
   const done = useDone();
   return (
@@ -77,7 +119,8 @@ function AddName({ sites, close }: { sites: { id: string; name: string }[]; clos
       explain={(err) => (aboutName.includes(ConnectError.from(err).code) ? { ...explainFailure(err), field: "name" } : undefined)}
       submit={async (field) => {
         const added = await add(field("site"), Number(field("vlan")), field("name").trim());
-        done(`Added ${visible(added.name)} for VLAN ${added.vlan}.`);
+        const known = learned.some((l) => l.site.id === added.site.id && l.vlan === added.vlan && l.name === added.name);
+        done(`Added ${visible(added.name)} for VLAN ${added.vlan}${known ? ", as sign-ins say too" : ""}.`);
         close();
       }}
     >
@@ -98,22 +141,38 @@ function AddName({ sites, close }: { sites: { id: string; name: string }[]; clos
   );
 }
 
-function RemoveName({ of: { site, vlan, name }, close }: { of: WifiName; close: () => void }) {
+/** Takes the name from one VLAN. If it has several, somebody says which. */
+function RemoveName({ places, close }: { places: WifiPlace[]; close: () => void }) {
   const remove = useChange((api, siteId: string, vlan: number, name: string) => api.removeWifiName(siteId, vlan, name));
   const done = useDone();
+  const [first] = places;
   return (
     <Form
       action="Remove the name"
       busyAction="Removing it…"
       danger
       onCancel={close}
-      submit={async () => {
+      submit={async (field) => {
+        const { site, vlan, name } = places[Number(field("place"))]!;
         await remove(site.id, vlan, name);
-        done(`Removed ${visible(name)}.`);
+        done(`Removed ${visible(name)} from VLAN ${vlan}.`);
         close();
       }}
     >
-      <p>The pages of devices in VLAN {vlan} don't have this name any more.</p>
+      {places.length > 1 ? (
+        <SelectField label="VLAN" name="place">
+          {places.map(({ site, vlan }, i) => (
+            <option key={`${site.id} ${vlan}`} value={i}>
+              {`${vlan} at ${visible(site.name)}`}
+            </option>
+          ))}
+        </SelectField>
+      ) : (
+        <>
+          <input type="hidden" name="place" value="0" />
+          <p>Devices in VLAN {first!.vlan} lose this name.</p>
+        </>
+      )}
     </Form>
   );
 }

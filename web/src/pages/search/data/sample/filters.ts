@@ -68,6 +68,7 @@ export const filters: SampleFilter[] = [
   filter("device", "visitor", "bool", "true", "Whether the device has only been seen in networks for visitors, which searches leave out otherwise", one),
   filter("device", "new", "bool", "true", "Whether the device arrived in the last 24 hours", { single: true, facet: false }),
   filter("device", "arrived", "time", "<7d", "When the device arrived, after its network was first looked at: a date, or an age", one),
+  filter("device", "wifi", "keyword", "Guests", "The Wi-Fi the device is on, by its own sign-in or by its VLAN"),
   filter("device", "person", "words", "sam", "Words in the account or the name of whoever has the device or mainly uses it"),
   filter("device", "person.id", "keyword", "S-1-5-21-1000-1000-1000-1107", "Whoever has the device or mainly uses it, by the permanent ID of their account or by a whole name that somebody typed", one),
   filter("device", "ownership", "keyword", "personal", "Whose the device is, if somebody has signed in on it: the company's, personal, or unknown", { single: true, values: ["company", "personal", "unknown"] }),
@@ -154,6 +155,7 @@ export const filters: SampleFilter[] = [
   filter("service", "ssl.jarm", "exact", "0".repeat(62), "The server's JARM fingerprint", one),
   filter("service", "ssh.type", "keyword", "ssh-ed25519", "The type of the SSH host key", one),
   filter("service", "ssh.fingerprint", "exact", "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU", "The fingerprint of the SSH host key", one),
+  filter("service", "ssh.shared", "bool", "true", "Whether other devices have the same SSH host key", one),
   filter("service", "ssh.hassh", "exact", "d41d8cd98f00b204e9800998ecf8427e", "The fingerprint of the SSH server's algorithms", one),
 
   filter("service", "ssh.weak", "keyword", "3des-cbc", "An outdated algorithm the SSH server still offers"),

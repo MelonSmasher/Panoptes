@@ -23,6 +23,7 @@ test("where a device is plugged in", () => {
     onAccessPoint: false,
     onRadio: false,
     wifiNames: [],
+    learnedWifiNames: [],
     neighbors: [{ protocol: "lldp", name: "phone", description: "", capabilities: ["telephone"], port: "", mac: "", ips: [], device: port }],
   });
   expect(location(create(Device_LocationSchema, { port, speedBps: 100_000_000n, duplex: "half", portDescription: "Room 2.114" }))).toMatchObject({ bitsPerSecond: 1e8, duplex: "half", written: "Room 2.114" });

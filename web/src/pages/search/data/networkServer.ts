@@ -3,6 +3,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 import {
   GetSwitchResponse_Role as Role,
   type Device_Location,
+  type Device_OwnWifi,
   type GetSwitchResponse,
   type ListConnectedResponse,
   type ListConnectedResponse_Connected,
@@ -52,11 +53,24 @@ export const location = (from: Device_Location): t.Location => ({
   onAccessPoint: from.onAccessPoint,
   onRadio: from.onRadio,
   wifiNames: from.wifiNames,
+  learnedWifiNames: from.learnedWifiNames,
   bitsPerSecond: Number(from.speedBps) || undefined,
   duplex: duplex(from.duplex),
   written: from.portDescription || undefined,
   power: portPower(from.power),
 });
+
+export const ownWifi = (from?: Device_OwnWifi): t.OwnWifi | undefined =>
+  from && {
+    name: from.name,
+    since: date(from.since),
+    last: date(from.lastAt),
+    still: from.still,
+    vlan: from.vlan,
+    vlanName: from.vlanName,
+    mac: from.mac,
+    askedBy: { name: from.askedByName, address: from.askedByAddress, device: from.askedBy && named(from.askedBy), accessPoint: from.askedByAccessPoint },
+  };
 
 export const behind = (from?: ApiBehind): t.Behind | undefined =>
   from && { device: named(from.device), type: from.type || undefined, silent: from.tellsNobody, accessPoint: from.accessPoint, notRead: from.notRead, others: from.otherAccessPoints.map(named) };
@@ -88,6 +102,7 @@ const connectedDevice = (from: ListConnectedResponse_Connected): t.ConnectedDevi
   at: portRef(from.port) ?? { device: named(), port: "" },
   onRadio: from.onRadio,
   wifiNames: from.wifiNames,
+  learnedWifiNames: from.learnedWifiNames,
   since: date(from.since),
   lastSeen: date(from.lastSeenAt),
   nowAt: portRef(from.nowOn),

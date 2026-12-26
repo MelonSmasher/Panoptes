@@ -138,4 +138,6 @@ message Refusal {
   google.protobuf.Timestamp first = 16;
   google.protobuf.Timestamp last = 17;
   uint64 times = 18;
+  // What the sign-in server calls the policy that it went by last. Empty if none fits, or if it didn't say.
+  string policy = 20;
 }

@@ -36,7 +36,12 @@ func TestIntegrationWiredOnlyIfSomethingIsNew(t *testing.T) {
 		of     []envelopev1.Method
 		wired  bool
 	}{
-		"the same neighbors":      {of: []envelopev1.Method{lldp}},
+		"the same neighbors": {of: []envelopev1.Method{lldp}},
+		"a neighbor that asks for less power": {change: func(t *testing.T, w *world, _ *lan) {
+			w.exec(t, `UPDATE infrastructure_neighbors SET med = '{"power": 6500}' WHERE infrastructure_device_id = 'access-1'`)
+		}, says: func(_ *testing.T, x *envelopev1.SnapshotChunk) {
+			core(x).Med = &envelopev1.LldpMed{PowerRequired: proto.Uint32(3800)}
+		}, of: []envelopev1.Method{lldp}},
 		"the same interfaces":     {of: []envelopev1.Method{interfaces}},
 		"the same addresses":      {of: []envelopev1.Method{addresses}},
 		"the same name":           {of: []envelopev1.Method{system}},

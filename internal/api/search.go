@@ -824,6 +824,9 @@ func service(s indexer.Service) *apiv1.Service {
 		}
 		out.ReadingsAt = timestamp(s.Self.ReadAt)
 	}
+	if s.SSH != nil {
+		out.SshKeyOthers = uint32(s.SSH.Others) //nolint:gosec // it's a count of devices
+	}
 	out.OtherTlsVersionsUntried = s.SSL != nil && s.SSL.OnlyAgreed
 	if s.SSL != nil && s.SSL.Cert != nil {
 		c := s.SSL.Cert

@@ -452,6 +452,7 @@ type activeRow struct {
 	Service
 	found             []byte
 	expired, expiring bool
+	others            int
 }
 
 type dhcpRow struct{ class, fingerprint *string }
@@ -643,22 +644,24 @@ var parts = []part{
 		sql: wanted + snapBatchCTE + `, found AS (
 			SELECT DISTINCT ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port)
 				h.org_id, h.device_id, s.transport, s.port, host(s.ip) AS ip, s.address_space_id, s.service, s.hash, s.access, s.cert_expired, coalesce(s.cert_warned_for = s.cert_not_after, false) AS cert_expiring,
-				s.first_seen, s.last_seen, s.protocol, s.product, s.version, ` + vulnsOf + ` AS vulns
+				s.first_seen, s.last_seen, s.protocol, s.product, s.version, ` + vulnsOf + ` AS vulns,
+				-- Whoever may only see some address spaces isn't told of devices in the others.
+				CASE WHEN s.protocol = 'ssh' AND $3::text[] IS NULL THEN (SELECT x.others FROM shared_host_keys x WHERE x.org_id = h.org_id AND x.device_id = h.device_id AND x.fingerprint = ` + tables.HostKey("s") + `) END AS others
 			FROM service_holders h JOIN k USING (org_id, device_id)
 			JOIN active_services s ON s.org_id = h.org_id AND s.address_space_id = h.address_space_id AND s.ip = h.ip AND s.generation = h.generation
 			WHERE ` + within("h.address_space_id") + `
 			ORDER BY s.org_id, s.address_space_id, s.ip, s.transport, s.port, h.closed_at DESC NULLS FIRST, h.device_id)
 			SELECT org_id, device_id, transport, port, ip, address_space_id,
 				CASE WHEN sum(octet_length(service)) OVER (PARTITION BY org_id, device_id ORDER BY last_seen DESC, address_space_id, ip, transport, port) <= ` + strconv.Itoa(maxFound) + ` THEN service END,
-				hash, access, cert_expired, cert_expiring, first_seen, last_seen, vulns, protocol, product, version
+				hash, access, cert_expired, cert_expiring, first_seen, last_seen, vulns, protocol, product, version, coalesce(others, 0)
 			FROM found ORDER BY address_space_id, ip, transport, port`,
 		scan: of(
 			func(a *activeRow) []any {
-				return []any{&a.Transport, &a.Port, &a.IP, &a.SpaceID, &a.found, &a.Hash, &a.Access, &a.expired, &a.expiring, &a.FirstSeen, &a.LastSeen, &a.Vulns, &a.Protocol, &a.Product, &a.Version}
+				return []any{&a.Transport, &a.Port, &a.IP, &a.SpaceID, &a.found, &a.Hash, &a.Access, &a.expired, &a.expiring, &a.FirstSeen, &a.LastSeen, &a.Vulns, &a.Protocol, &a.Product, &a.Version, &a.others}
 			},
 			func(d *Device, a activeRow) {
 				a.Source = "active"
-				a.describe(a.found, a.expired, a.expiring)
+				a.describe(a.found, a.expired, a.expiring, a.others)
 				d.Services = append(d.Services, a.Service)
 			}),
 	},
@@ -687,19 +690,24 @@ var parts = []part{
 			here AS MATERIALIZED (SELECT DISTINCT org_id, infrastructure_device_id, port FROM placed),
 			through AS MATERIALIZED (
 				SELECT h.*, CASE WHEN x.itself THEN i.device_id WHEN n.how_many = 1 AND n.access_point THEN n.device_id END AS ap, x.itself OR n.how_many = 1 AND n.access_point AND n.polled IS NOT NULL AS polled,
-					CASE WHEN x.itself THEN i.name WHEN n.how_many = 1 AND n.access_point THEN n.name END AS ap_name,
+					CASE WHEN x.itself THEN i.name WHEN n.how_many = 1 AND n.access_point THEN n.name END AS ap_name, i.site_id, x.itself OR coalesce(n.access_point, false) AS there,
 					NOT x.itself AND coalesce(n.how_many = 1 OR NOT n.access_point, true) AS plugged, n.how_many = 1 AND (n.access_point OR n.polled IS NOT NULL AND n.device_id IS NOT NULL) AS only_one, n.device_id AS one,
 					r.speed, r.duplex, r.description, r.up_by, r.leads_on, bad.errors
 				FROM here h JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
 				CROSS JOIN LATERAL (SELECT is_access_point(h.org_id, h.infrastructure_device_id) AS itself) x
 				LEFT JOIN LATERAL announced_on_port(h.org_id, h.infrastructure_device_id, h.port, NULL) n ON true
 				LEFT JOIN LATERAL (` + tables.PortRuns("h") + `) r ON true
-				CROSS JOIN LATERAL (` + tables.PortErrors("h") + `) bad)
+				CROSS JOIN LATERAL (` + tables.PortErrors("h") + `) bad),
+			called AS MATERIALIZED (
+				SELECT v.*, w.names FROM (SELECT DISTINCT t.org_id, t.site_id, l.vlan FROM placed l
+					JOIN through t ON t.org_id = l.org_id AND t.infrastructure_device_id = l.infrastructure_device_id AND t.port = l.port WHERE t.there AND l.vlan > 0) v
+				CROSS JOIN LATERAL (SELECT array_agg(w.name) AS names FROM wifi_called w WHERE w.org_id = v.org_id AND w.site_id = v.site_id AND w.vlan = v.vlan) w)
 			SELECT l.org_id, l.device_id, l.switch_device_id, i.name, l.port, l.vlan, l.since,
 				CASE WHEN t.polled THEN coalesce(t.ap, '') ELSE '' END, CASE WHEN t.ap IS DISTINCT FROM l.device_id THEN coalesce(t.ap_name, '') ELSE '' END, n.names, n.capabilities,
 				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN trunc(coalesce(t.speed, 0) / 1000000) ELSE 0 END::bigint,
 				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN coalesce(t.duplex, '') ELSE '' END, CASE WHEN ` + pluggedIn + ` THEN coalesce(t.description, '') ELSE '' END,
-				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN t.errors ELSE 0 END
+				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN t.errors ELSE 0 END,
+				(SELECT w.names FROM called w WHERE t.there AND l.current AND w.org_id = l.org_id AND w.site_id = t.site_id AND w.vlan = l.vlan)
 			FROM placed l
 			JOIN through t ON t.org_id = l.org_id AND t.infrastructure_device_id = l.infrastructure_device_id AND t.port = l.port
 			JOIN infrastructure_devices i ON i.org_id = l.org_id AND i.infrastructure_device_id = l.infrastructure_device_id
@@ -715,7 +723,7 @@ var parts = []part{
 				ELSE i.address_space_id = l.address_space_id END`,
 		scan: of(
 			func(l *locationRow) []any {
-				return []any{&l.Switch.ID, &l.Switch.Name, &l.Switch.Port, &l.vlan, &l.Since, &l.ap.ID, &l.ap.Name, &l.lldp.Names, &l.lldp.Capabilities, &l.runs.Speed, &l.runs.Duplex, &l.runs.Description, &l.runs.Errors}
+				return []any{&l.Switch.ID, &l.Switch.Name, &l.Switch.Port, &l.vlan, &l.Since, &l.ap.ID, &l.ap.Name, &l.lldp.Names, &l.lldp.Capabilities, &l.runs.Speed, &l.runs.Duplex, &l.runs.Description, &l.runs.Errors, &l.WiFi}
 			},
 			func(d *Device, l locationRow) {
 				if l.vlan != 0 {
@@ -732,6 +740,14 @@ var parts = []part{
 				}
 				d.Locations = append(d.Locations, l.Location)
 			}),
+	},
+	{
+		// A sign-in isn't about any address space, so only somebody who may see all of them gets to know it.
+		sql: wanted + `
+			SELECT k.org_id, k.device_id, w.name FROM k CROSS JOIN LATERAL device_wifi(k.org_id, k.device_id) w WHERE w.is_now AND $3::text[] IS NULL`,
+		scan: of(
+			func(w *string) []any { return []any{w} },
+			func(d *Device, w string) { d.OwnWiFi = w }),
 	},
 	{
 		sql: wanted + `

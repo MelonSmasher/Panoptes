@@ -168,6 +168,53 @@ func TestIntegrationPostgresReadsWhatWorkersFound(t *testing.T) {
 	}
 }
 
+// Whether others have a server's host key is what package results has written down. How many isn't in the index.
+func TestIntegrationPostgresReadsSharedHostKeys(t *testing.T) {
+	t.Parallel()
+	pool := inventory(t)
+	device(t, pool, "acme", "dev", "mac", "active")
+	bind(t, pool, binding{org: "acme", device: "dev", space: "lan", ip: "192.0.2.5", held: noon, reporter: "east"})
+	for port, key := range map[int]string{22: "SHA256:shared", 2222: "SHA256:own", 2223: ""} {
+		data := "SSH-2.0-x"
+		if key != "" {
+			data += "\nFingerprint: " + key
+		}
+		service, err := proto.Marshal(&enrichv1.Service{Protocol: "ssh", Data: data, Ssh: &enrichv1.Ssh{Type: "ssh-ed25519", Fingerprint: key}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(t, pool, `INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, data, service, worker_id, first_seen, since, last_seen)
+			VALUES ('acme', 'lan', '192.0.2.5', 'tcp', $1, 1, 'dev', 'ssh', $2, $3, 'w1', $4, $4, $4)`, port, data, service, noon)
+	}
+	exec(t, pool, `INSERT INTO shared_host_keys (org_id, device_id, fingerprint, others) VALUES ('acme', 'dev', 'SHA256:shared', 3)`)
+	p := NewPostgres(dbtest.AppOf(pool))
+	for spaces, want := range map[string]string{"": "true 3, false 0, nil", "lan": "false 0, false 0, nil"} { // the others can be anywhere
+		var within []string
+		if spaces != "" {
+			within = []string{spaces}
+		}
+		devices, err := p.devices(t.Context(), []Key{{"acme", "dev"}}, within)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := Project(devices[0])
+		var got []string
+		for _, s := range doc.Services {
+			if s.SSH.Shared == nil {
+				got = append(got, "nil")
+				continue
+			}
+			got = append(got, fmt.Sprint(*s.SSH.Shared, " ", s.SSH.Others))
+		}
+		if is := strings.Join(got, ", "); is != want {
+			t.Errorf("within %q: %s, want %s", spaces, is, want)
+		}
+		if raw, err := doc.encode(); err != nil || strings.Contains(string(raw), "thers") {
+			t.Errorf("the document says how many: %s, %v", raw, err)
+		}
+	}
+}
+
 // Everything that a device can say is more than there's memory for. Its services are there anyway.
 func TestIntegrationPostgresLoadsOnlySoMuch(t *testing.T) {
 	t.Parallel()

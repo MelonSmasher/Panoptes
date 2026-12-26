@@ -17,6 +17,7 @@ import type {
   Site,
   SiteSettings,
   User, UserAccess, VisitorCheck, VisitorNetwork, WaitingPerson,
+  WifiPlace,
 } from "../types";
 import { builtInBlocks, builtInPorts, defaults, sampleNetwork, sampleOffers, sampleScans } from "./network";
 import { branches } from "../../../search/data/sample/devices";
@@ -61,8 +62,10 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
 
   const sample = sampleNetwork(now, full);
   const network: Network = empty
-    ? { sites: [], spaces: [], ranges: [], exclusions: [], owned: [], macBlocks: [...builtInBlocks], wifiNames: [], commonPorts: [builtInPorts], defaults }
+    ? { sites: [], spaces: [], ranges: [], exclusions: [], owned: [], macBlocks: [...builtInBlocks], commonPorts: [builtInPorts], defaults }
     : sample.network;
+  // Where everything was set up by hand, no server reports sign-ins yet.
+  const wifi: WifiPlace[] = empty || byHand ? [] : sample.wifi;
   const eyes: Eye[] = empty ? [] : sample.eyes;
   const offers: RangeOffer[] = empty ? [] : sampleOffers(sample, now);
   const visitors: VisitorNetwork[] = empty ? [] : sample.visitors;
@@ -489,19 +492,20 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       if (!block) throw refuse("it isn't in the list any more", Code.NotFound);
       remove(network.macBlocks, block);
     },
+    wifi: async () => structuredClone(wifi.filter((w) => w.learned || !wifi.some((o) => o.learned && o.name === w.name && o.site.id === w.site.id && o.vlan === w.vlan))),
     async addWifiName(siteId, vlan, name) {
       const site = named(find(network.sites, siteId));
       if (!name || new TextEncoder().encode(name).length > 32) throw refuse("the name of a Wi-Fi is one line of up to 32 bytes, which is as many letters without accents");
-      if (network.wifiNames.some((w) => w.site.id === siteId && w.vlan === vlan && w.name === name)) throw refuse(`VLAN ${vlan} has that name already`, Code.AlreadyExists);
-      const added = { site, vlan, name };
-      network.wifiNames.push(added);
-      network.wifiNames.sort((a, b) => a.site.name.localeCompare(b.site.name) || a.vlan - b.vlan || (a.name < b.name ? -1 : 1));
-      return structuredClone(added);
+      if (wifi.some((w) => !w.learned && w.site.id === siteId && w.vlan === vlan && w.name === name)) throw refuse(`VLAN ${vlan} has that name already`, Code.AlreadyExists);
+      const known = wifi.find((w) => w.site.id === siteId && w.vlan === vlan);
+      wifi.push({ site, vlan, name, vlanName: known?.vlanName ?? "", now: known?.now ?? 0, learned: false });
+      wifi.sort((a, b) => a.name.localeCompare(b.name) || a.site.name.localeCompare(b.site.name) || a.vlan - b.vlan);
+      return { site, vlan, name };
     },
     async removeWifiName(siteId, vlan, name) {
-      const old = network.wifiNames.find((w) => w.site.id === siteId && w.vlan === vlan && w.name === name);
+      const old = wifi.find((w) => !w.learned && w.site.id === siteId && w.vlan === vlan && w.name === name);
       if (!old) throw refuse("that name isn't in the list", Code.NotFound);
-      remove(network.wifiNames, old);
+      remove(wifi, old);
     },
 
     canMarkVisitors: async () => true,

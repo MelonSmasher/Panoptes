@@ -99,13 +99,14 @@ func (w *writer) join(ctx context.Context, records []Record) error {
 			addresses[i] = &a
 		}
 	}
-	// One that arrives late says nothing about now.
+	// One that arrives late says nothing about now. told is what the search index has. If the device was elsewhere meanwhile, nobody knows.
 	_, err := w.Exec(ctx, `INSERT INTO signin_wifi AS t (org_id, mac, server_id, name, since, last_at, number, ticks, nas, nas_address)
  SELECT $1, x.mac, $2, x.name, x.since, x.last_at, x.number, x.ticks, x.nas, x.nas_address
  FROM unnest($3::text[]::macaddr[], $4::text[], $5::timestamptz[], $6::boolean[], $7::timestamptz[], $8::bigint[], $9::bigint[], $10::text[], $11::inet[])
   x (mac, name, since, always, last_at, number, ticks, nas, nas_address) ORDER BY x.mac
  ON CONFLICT (org_id, mac) DO UPDATE SET server_id=excluded.server_id, name=excluded.name, last_at=excluded.last_at, number=excluded.number,
-  ticks=excluded.ticks, nas=excluded.nas, nas_address=excluded.nas_address,
+  ticks=excluded.ticks, nas=excluded.nas, nas_address=excluded.nas_address, 
+  told=CASE WHEN t.name=excluded.name AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.org_id=t.org_id AND l.mac=t.mac AND l.since>t.last_at) THEN t.told END,
   since=CASE WHEN t.name=excluded.name AND (SELECT a.always FROM unnest($3::text[]::macaddr[], $6::boolean[]) a (mac, always) WHERE a.mac=excluded.mac)
    THEN least(t.since, excluded.since) ELSE excluded.since END
  WHERE (excluded.ticks, excluded.number) > (t.ticks, t.number)`,

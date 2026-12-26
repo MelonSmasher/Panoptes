@@ -340,7 +340,7 @@ test("reads what's known about a probed service, and which ports are open", asyn
   const services = [
     { service: https },
     { service: { key: "k2", port: 53, transport: "udp", protocol: "dns", source: "active" } },
-    { service: { key: "k3", port: 53, transport: "tcp", protocol: "dns", source: "active" } },
+    { service: { key: "k3", port: 22, transport: "tcp", protocol: "ssh", source: "active", sshKeyOthers: 2 } },
     { service: { key: "k4", port: 5353, transport: "udp", protocol: "mdns", source: "passive" } },
   ];
   const openPorts = [
@@ -360,7 +360,8 @@ test("reads what's known about a probed service, and which ports are open", asyn
     noLogin: true,
     ip: "192.0.2.10",
   });
-  expect(hit!.services[1]!.service).toMatchObject({ product: undefined, page: undefined, certificate: undefined, noLogin: false, ip: undefined });
+  expect(hit!.services[1]!.service).toMatchObject({ product: undefined, page: undefined, certificate: undefined, noLogin: false, ip: undefined, sameKey: undefined });
+  expect(hit!.services[2]!.service).toMatchObject({ sameKey: 2 });
   expect(hit!.open).toEqual([
     { port: 53, transport: "tcp", matched: true },
     { port: 443, transport: "tcp", matched: false, wrong: "login" },

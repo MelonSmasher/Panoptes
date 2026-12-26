@@ -34,6 +34,8 @@ var hostFields = []*Field{
 		Doc:    "Whether the device is active, stale (not seen lately) or provisional (known only by an address)"},
 	{Name: "visitor", Keys: AnyKey, Type: Bool, Phase: 3, Single: true, Example: "true",
 		Doc: "Whether the device has only been seen in networks for visitors, which searches leave out otherwise"},
+	{Name: "wifi", Keys: AnyKey, Type: Keyword, Phase: 6, Example: "Guests",
+		Doc: "The Wi-Fi the device is on, by its own sign-in or by its VLAN"},
 	{Name: "person", Admins: true, Type: Words, Phase: 6, Example: "sam",
 		Doc: "Words in the account or the name of whoever has the device or mainly uses it"},
 	{Name: "person.id", Admins: true, Type: Keyword, Phase: 6, Single: true, Path: "person_id", Example: "S-1-5-21-1000-1000-1000-1107",

@@ -81,6 +81,8 @@ service SettingsService {
   // ALREADY_EXISTS for one that's there.
   rpc AddWifiName(AddWifiNameRequest) returns (AddWifiNameResponse);
   rpc RemoveWifiName(RemoveWifiNameRequest) returns (RemoveWifiNameResponse);
+  // ListWifiNames lists which Wi-Fi leads to which VLAN, from sign-ins and from people.
+  rpc ListWifiNames(ListWifiNamesRequest) returns (ListWifiNamesResponse);
 
   // ForecastDeletion says which devices would be deleted by themselves, now and later, if that were turned on. It changes nothing,
   // and there's no call that turns it on.
@@ -778,6 +780,27 @@ message WifiName {
   uint32 vlan = 2;
   string name = 3;
   google.protobuf.Timestamp created_at = 4;
+}
+
+message ListWifiNamesRequest {}
+
+message ListWifiNamesResponse {
+  // Place is a VLAN at a site that a Wi-Fi leads to. One Wi-Fi can lead to several, if the sign-in server decides who gets
+  // into which.
+  message Place {
+    // The Wi-Fi's.
+    string name = 1;
+    Named site = 2;
+    uint32 vlan = 3;
+    // What most switches at that site call the VLAN. Empty if none of them has a name for it.
+    string vlan_name = 4;
+    // How many devices the switches have there now, on Wi-Fi or not.
+    uint32 devices_now = 5;
+    // Sign-ins say so. Otherwise, only a person has.
+    bool learned = 6;
+  }
+  // By name, site and VLAN. What both sign-ins and a person say is there once, as learned.
+  repeated Place places = 1;
 }
 
 message AddWifiNameRequest {

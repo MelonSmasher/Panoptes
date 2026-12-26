@@ -142,14 +142,20 @@ func (s *switches) forgetStarts(ctx context.Context) error {
 // findUnsure adds the hosts that several switches have on ports where hosts are plugged in.
 // Who's right can depend on how many others are there, and on how long ago each was asked. It also adds
 // those that have no location although a switch has them on such a port: they counted as a polled device's
-// own until now.
+// own until now. Those that switches only have on uplinks can be between two of them. That takes an hour to tell, and it's looked at
+// again for as long as they're there: nobody else says when it's over.
 func (s *switches) findUnsure(ctx context.Context) error {
 	rows, _ := s.Query(ctx, `SELECT mac FROM (SELECT DISTINCT r.mac, r.infrastructure_device_id FROM forwarding_runs r
 			JOIN infrastructure_interfaces i ON i.org_id = r.org_id AND i.infrastructure_device_id = r.infrastructure_device_id AND i.name = r.port
 			WHERE r.org_id = $1 AND i.role = 'edge' AND `+inService("r")+`) e
 		GROUP BY mac HAVING count(*) > 1
 		UNION SELECT r.mac FROM forwarding_runs r JOIN infrastructure_interfaces i ON i.org_id = r.org_id AND i.infrastructure_device_id = r.infrastructure_device_id AND i.name = r.port
-			WHERE r.org_id = $1 AND r.last_at IS NULL AND i.role = 'edge' AND `+inService("r")+` AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.org_id = $1 AND l.mac = r.mac)`, s.org)
+			WHERE r.org_id = $1 AND r.last_at IS NULL AND i.role = 'edge' AND `+inService("r")+` AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.org_id = $1 AND l.mac = r.mac)
+		UNION SELECT r.mac FROM forwarding_runs r JOIN infrastructure_interfaces i ON i.org_id = r.org_id AND i.infrastructure_device_id = r.infrastructure_device_id AND i.name = r.port
+			WHERE r.org_id = $1 AND r.last_at IS NULL AND r.first_at <= $2 AND i.role = 'uplink' AND `+inService("r")+` AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.org_id = $1 AND l.mac = r.mac)
+				AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces o WHERE o.org_id = $1 AND o.mac = r.mac)
+		UNION SELECT l.mac FROM locations l JOIN infrastructure_interfaces i ON i.org_id = l.org_id AND i.infrastructure_device_id = l.infrastructure_device_id AND i.name = l.port
+			WHERE l.org_id = $1 AND i.role = 'uplink'`, s.org, s.evidence.batch.Now.Add(-topology.Linger))
 	return s.addHosts(rows)
 }
 

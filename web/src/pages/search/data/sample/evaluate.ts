@@ -100,6 +100,9 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
       return device.site ? [device.site.name] : [];
     case "tag":
       return [...new Set([...device.edits.tags, ...device.ruleTags])];
+    case "wifi":
+      if (device.ownWifi?.still) return [device.ownWifi.name];
+      return [...new Set(device.locations.filter((l) => !l.to).flatMap((l) => [...(l.wifiNames ?? []), ...(l.learnedWifiNames ?? [])]))];
     case "person.id":
       return [sampleWhose(device.id).person ?? []].flat(); // the sample has no account's ID in its searches
     case "person":

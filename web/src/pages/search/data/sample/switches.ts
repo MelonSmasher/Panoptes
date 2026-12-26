@@ -35,7 +35,7 @@ function roam(guest: SampleDevice, other: SampleDevice, now: number) {
 export function connectedTo(ap: SampleDevice, devices: SampleDevice[], ports: Map<string, SwitchPorts>, now: number): Connected {
   const place = ap.locations.find((l) => !l.to);
   if (!place) return { places: [], now: [], nowCount: 0, lately: [], latelyCount: 0 };
-  const seen = (d: SampleDevice, l: Location): ConnectedDevice => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: l.mac, vlan: l.vlan, vlanName: l.vlanName, at: l.at, onRadio: false, wifiNames: l.wifiNames, since: l.from, lastSeen: l.lastSeen });
+  const seen = (d: SampleDevice, l: Location): ConnectedDevice => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: l.mac, vlan: l.vlan, vlanName: l.vlanName, at: l.at, onRadio: false, wifiNames: l.wifiNames, learnedWifiNames: l.learnedWifiNames, since: l.from, lastSeen: l.lastSeen });
   const here = devices.flatMap((d) => d.locations.filter((l) => !l.to && l.current && l.behind?.device.id === ap.id).map((l) => seen(d, l))).sort((a, b) => b.since.getTime() - a.since.getTime());
   const left = devices
     .flatMap((d) =>
@@ -133,7 +133,10 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       }
       const behind = host === lobby ? guests : [];
       if (phone?.includes("wlan_access_point")) host.accessPoint = true;
-      for (const guest of behind) guest.locations.push({ ...here, power: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, vlan: 50, vlanName: "guests", wifiNames: ["Guests", "Guests 5 GHz"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, notRead: true, others: [] } });
+      // The one that isn't a visitor has signed in itself. Of visitors, nobody is told that.
+      const signedIn = behind.find((d) => !d.visitorSince);
+      if (signedIn) signedIn.ownWifi = { name: "Guests", since: signedIn.firstSeen, last: ago(20 * 60_000), still: true, vlan: 50, vlanName: "guests", mac: signedIn.macs[0]!.mac, askedBy: { name: host.name!, address: host.bindings[0]?.ip ?? "", device: { id: host.id, name: host.name! }, accessPoint: true } };
+      for (const guest of behind) guest.locations.push({ ...here, power: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, vlan: 50, vlanName: "guests", learnedWifiNames: ["Guests"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, notRead: true, others: [] } });
       const attached = [host, ...behind].map((d) => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: d.macs[0]!.mac, vlan: d === host ? plan.vlan : 50, current: d !== host || current, lastSeen: d.lastSeen }));
       return port(name, {
         status: current ? "up" : "down",

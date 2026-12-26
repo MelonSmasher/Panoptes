@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { called, counted, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
-import type { Location } from "../data/network";
+import type { Location, OwnWifi } from "../data/network";
 import type { Named } from "../data/types";
-import { Ago } from "./Ago";
+import { Ago, At } from "./Ago";
 import { Pivot } from "./Pivot";
 
 /** An access point by its name, with its page. One that isn't in the inventory has none, but a search finds who's on it. */
@@ -22,25 +22,66 @@ const namesOf = (points: Named[]): string => {
   return list([first, ...(more.length > 1 ? [counted(more.length, "other")] : more)]);
 };
 
+/** Whether this is where a device is on a Wi-Fi, by its own sign-in. Then nothing is left to guess. An older place, or another card's, isn't. */
+export const isSure = (location: Location, own?: OwnWifi): own is OwnWifi => !!own?.still && location.current && own.mac === location.mac && own.vlan === location.vlan;
+
 /**
  * How far it's known that a device is on Wi-Fi, and on which access point. The switch only sees the port that leads
- * there, so everything else is left open.
+ * there, so everything else is left open, unless the device has signed in to a Wi-Fi itself.
  */
-export function howSure(location: Location): string | undefined {
-  const sentences = [whatItIsOn(location), wifiCalled(location)].filter(Boolean);
+export function howSure(location: Location, own?: OwnWifi): string | undefined {
+  const sure = isSure(location, own);
+  const sentences = [whatItIsOn(location, sure), sure ? undefined : wifiCalled(location)].filter(Boolean);
   return sentences.length > 0 ? sentences.join(" ") : undefined;
 }
 
-/** The name of its Wi-Fi is somebody's word for a VLAN, and nothing that was measured. */
-function wifiCalled({ vlan, wifiNames = [], onRadio }: Location): string | undefined {
-  if (wifiNames.length === 0) return undefined;
-  if (wifiNames.length === 1) return `${onRadio ? "That's" : "If it's on Wi-Fi, that's"} ${wifiNames[0]}, by the name that somebody entered for VLAN ${vlan}.`;
-  return `Somebody entered ${wifiNames.length} names for the Wi-Fi of VLAN ${vlan}, ${list(wifiNames)}, so nobody knows which one ${onRadio ? "it's on" : "that would be"}.`;
+/** What the Wi-Fi of a VLAN is called, from other devices' sign-ins or from somebody's word. Neither was measured on this device. */
+function wifiCalled({ wifiNames: said = [], learnedWifiNames: learned = [] }: Location): string | undefined {
+  const more = said.filter((name) => !learned.includes(name));
+  if (learned.length === 0) return more.length > 0 ? `Somebody entered ${list(more)} as this VLAN's Wi-Fi.` : undefined;
+  return `Devices in this VLAN sign in to ${list(learned)}${more.length > 0 ? `, and somebody entered ${list(more)}` : ""}.`;
 }
 
-function whatItIsOn({ at, behind, several, onAccessPoint, onRadio }: Location): string | undefined {
+const day = 24 * 60 * 60 * 1000;
+
+/** The VLAN by its number, and by the name that its switch has for it. */
+export function Vlan({ id, name }: { id: number; name: string }) {
+  return (
+    <>
+      <Pivot filter="vlan" value={String(id)} />
+      {name && (
+        <>
+          {" "}
+          (<Untrusted text={name} />)
+        </>
+      )}
+    </>
+  );
+}
+
+/** Since when a device signs in to its Wi-Fi, when it last did, and through what, unless the page says already that it's connected through that. */
+export function SignedIn({ own: { last, since, askedBy }, place }: { own: OwnWifi; place?: Location }) {
+  const { device, name, address } = askedBy;
+  const through = device && device.id === place?.behind?.device.id ? undefined : device ? <Point of={device} /> : name || address ? <Untrusted text={name || address} /> : undefined;
+  return (
+    <>
+      {last.getTime() - since.getTime() > day ? (
+        <>
+          Since <At date={since} />, last signed in <Ago date={last} />
+        </>
+      ) : (
+        <>
+          Signed in <Ago date={last} />
+        </>
+      )}
+      {through && <> through {through}</>}.
+    </>
+  );
+}
+
+function whatItIsOn({ at, behind, several, onAccessPoint, onRadio }: Location, wireless: boolean): string | undefined {
   if (several) return "Several devices are on that port, so nobody knows which one this is connected through.";
-  if (onAccessPoint) return onRadio ? "The access point has it on a radio, so it's on Wi-Fi." : "It can be on Wi-Fi or on a cable.";
+  if (onAccessPoint) return wireless ? undefined : onRadio ? "The access point has it on a radio, so it's on Wi-Fi." : "It can be on Wi-Fi or on a cable.";
   if (!behind && at.nothingBetween) return "The switch once seen on this port is gone.";
   if (!behind && at.crowded) return "Something with many devices is on this port, such as a switch that no eye reads.";
   if (!behind && at.somewhereBehind) return "A switch or something like it is at the other end of that port, and no eye reads it.";
@@ -48,8 +89,9 @@ function whatItIsOn({ at, behind, several, onAccessPoint, onRadio }: Location): 
   const { others = [] } = behind;
   const point = called(behind.device, "access point");
   if (others.length > 0) {
-    return `${namesOf(others)} ${others.length > 1 ? "are" : "is"} behind it too, so this one can be connected to ${others.length > 1 ? "any" : "either"} of them, on Wi-Fi or by a cable.`;
+    return `${namesOf(others)} ${others.length > 1 ? "are" : "is"} behind it too, so this one can be connected to ${others.length > 1 ? "any" : "either"} of them${wireless ? "" : ", on Wi-Fi or by a cable"}.`;
   }
+  if (wireless) return undefined;
   return `${behind.notRead ? `No eye reads ${point}` : behind.silent ? `${point} doesn't tell who's connected to it` : "The switch only sees the port"}, so this can be Wi-Fi or a cable.`;
 }
 

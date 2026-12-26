@@ -184,18 +184,18 @@ func (s deviceService) ListConnected(ctx context.Context, req *connect.Request[a
 	if err != nil {
 		return nil, err
 	}
-	var on []string
+	var on []vlanAt
 	all := slices.Concat(resp.GetNow(), resp.GetLately())
 	for _, c := range all {
-		on = append(on, c.GetPort().GetDevice().GetId())
+		on = append(on, vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()})
 	}
-	slices.Sort(on)
-	wifi, err := s.wifiNames(ctx, orgID, slices.Compact(on)...)
+	wifi, err := s.wifiNames(ctx, orgID, on...)
 	if err != nil {
 		return nil, err
 	}
 	for _, c := range all {
-		c.WifiNames = wifi[vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()}]
+		called := wifi[vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()}]
+		c.WifiNames, c.LearnedWifiNames = called.said, called.learned
 	}
 	for _, c := range resp.GetLately() {
 		if c.GetNowOn() != nil {

@@ -105,6 +105,27 @@ func readMED(m *envelopev1.LldpMed) *MED {
 	return &out
 }
 
+// Message is what a device has sent that says this.
+func (m *MED) Message() *envelopev1.LldpMed {
+	text := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	out := &envelopev1.LldpMed{
+		Manufacturer: text(m.Maker), Model: text(m.Model), HardwareRevision: text(m.Hardware), FirmwareRevision: text(m.Firmware),
+		SoftwareRevision: text(m.Software), SerialNumber: text(m.Serial), AssetId: text(m.Asset),
+	}
+	if m.Class >= 1 && m.Class <= 4 {
+		out.DeviceClass = envelopev1.LldpMedDeviceClass(m.Class + 1)
+	}
+	if power := m.Power; power > 0 {
+		out.PowerRequired = &power
+	}
+	return out
+}
+
 // key orders neighbors, and tells them apart.
 func (n Neighbor) key() [4]string { return [4]string{n.Port, string(n.Protocol), n.ID, n.RemotePort} }
 

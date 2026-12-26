@@ -124,6 +124,7 @@ var readsToTry = map[string]string{
 	"SettingsService/ListDhcpServers":                     `{}`,
 	"SettingsService/ForecastDeletion":                    `{}`,
 	"SettingsService/ListVisitorNetworks":                 `{}`,
+	"SettingsService/ListWifiNames":                       `{}`,
 	"SettingsService/CheckVisitorNetwork":                 `{"addressSpaceId": "lan", "cidr": "10.0.0.0/25"}`,
 	"SettingsService/ListRangeOffers":                     `{}`,
 	"SettingsService/CheckRange":                          "{\"settings\": {\"eyeId\": \"east\", \"cidr\": \"10.0.0.0/24\", \"siteId\": \"hq\", \"addressSpaceId\": \"lan\", \"attached\": {\"interface\": \"eth0\", \"sweepMinutes\": 10}}}\n{\"rangeId\": \"{range}\"}",

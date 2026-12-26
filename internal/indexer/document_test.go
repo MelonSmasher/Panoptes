@@ -64,7 +64,7 @@ func everything() Device {
 		},
 		Locations: []Location{
 			{Switch: SwitchPort{"sw-1", "core-1", "0/12"}, Since: noon},
-			{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, VLAN: vlan(30), AP: &AccessPoint{"ap-1", "Lobby"}, LLDP: &LLDP{[]string{"phone-20"}, []string{"bridge", "telephone"}}, Port: &PortRuns{100, "half", "Lobby 2.114", 1240}, Since: noon},
+			{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, VLAN: vlan(30), AP: &AccessPoint{"ap-1", "Lobby"}, LLDP: &LLDP{[]string{"phone-20"}, []string{"bridge", "telephone"}}, Port: &PortRuns{100, "half", "Lobby 2.114", 1240}, Since: noon, WiFi: []string{"Guests"}},
 		},
 		SNMP: SNMP{Name: "core-2", Description: "Example Switch 8", Location: "rack 4", Contact: "helpdesk", StartedAt: noon.AddDate(-2, 0, 0)},
 	}
@@ -107,7 +107,7 @@ func found() Service {
 		panic(err)
 	}
 	row := activeRow{Service: Service{Port: 443, Transport: "tcp", Source: "active", IP: "192.0.2.5", SpaceID: "a-1", Hash: n, Access: "open", FirstSeen: noon, LastSeen: noon}}
-	row.describe(service, true, true)
+	row.describe(service, true, true, 2)
 	score := func(v float64) *float64 { return &v }
 	row.Vulns = []Vulnerability{
 		{ID: "CVE-2024-0002", KEV: true, EPSS: score(0.5), CVSS: score(9.8), Severity: "critical", Confidence: "likely"},
@@ -208,7 +208,7 @@ func TestNumbersFitIntoTheIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := activeRow{Service: Service{Port: 443, Transport: "tcp", Source: "active", FirstSeen: noon, LastSeen: noon}}
-	row.describe(service, false, false)
+	row.describe(service, false, false, 0)
 	doc.Services = []Service{row.Service}
 	got := leaves(t, Project(doc))
 	const small = "it can't be any larger where it comes from"
@@ -259,7 +259,7 @@ func TestProject(t *testing.T) {
  "rule_tags": ["cert-expired", "self-signed"],
  "first_seen": "2026-12-10T11:00:00Z",
  "last_seen": "2026-12-10T12:00:00Z",
- "note": "Spare for the kitchen", "person": "EXAMPLE\\sam", "person_id": "S-1-5-21-1-1-1-7", "ownership": "personal", "use": "main",
+ "note": "Spare for the kitchen", "person": "EXAMPLE\\sam", "person_id": "S-1-5-21-1-1-1-7", "ownership": "personal", "use": "main", "wifi": ["Guests"],
  "signin_refused": "2026-12-10T12:00:00Z", "signin_reason": ["password expired", "wrong password"],
  "arrived_at": "2026-12-10T11:00:00Z",
  "dhcp": {"hostname": "Printer", "vendor_class": "Example Printer 5", "fingerprint": "1,3,6,15"},
@@ -292,7 +292,7 @@ func TestProject(t *testing.T) {
     "cert": {"subject": {"cn": ["nas.example", "files.example"], "dn": "CN=nas.example"}, "issuer": {"cn": "Example Root CA", "dn": "CN=Example Root CA"},
      "expired": true, "fingerprint": ["0102", "0304"], "serial": "12", "alg": "sha256WithRSAEncryption", "pubkey": {"type": "rsa", "bits": 2048},
      "extension": ["subjectAltName"], "self_signed": true, "expiring": false, "issued": "2026-12-10T11:00:00Z", "expires": "2026-12-10T12:00:00Z"}},
-   "ssh": {"type": "ssh-ed25519", "fingerprint": "SHA256:x", "hassh": "d41d", "weak": ["3des-cbc"]},
+   "ssh": {"type": "ssh-ed25519", "fingerprint": "SHA256:x", "shared": true, "hassh": "d41d", "weak": ["3des-cbc"]},
    "smb": {"version": ["1", "3.0.2"], "signing": "optional"},
    "upnp": {"device_type": "MediaRenderer", "manufacturer": "Example Corp", "model_name": "Speaker One", "friendly_name": "Living Room"},
    "has_screenshot": true, "screenshot": {"hash": -5, "label": ["login"], "ocr_text": "Log in\nPassword", "id": "shot-1", "taken_at": "2026-12-10T12:00:00Z"},
@@ -336,7 +336,7 @@ func TestWhatAWorkerFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := activeRow{}
-	row.describe(long, false, false)
+	row.describe(long, false, false, 0)
 	if n := len(row.HTTP.HTML); n > maxHTML || n < maxHTML-2 || !utf8.ValidString(row.HTTP.HTML) {
 		t.Errorf("a long page has %d bytes in the index", n)
 	}
@@ -347,7 +347,7 @@ func TestWhatAWorkerFound(t *testing.T) {
 		t.Errorf("a service without a screenshot: %v, %+v", row.HasScreenshot, row.Screenshot)
 	}
 	broken := activeRow{Service: Service{Port: 80, Source: "active"}}
-	if broken.describe([]byte{0xff}, false, false); broken.Port != 80 || broken.HTTP != nil {
+	if broken.describe([]byte{0xff}, false, false, 0); broken.Port != 80 || broken.HTTP != nil {
 		t.Errorf("one that can't be read: %+v", broken.Service)
 	}
 }
@@ -369,7 +369,7 @@ func TestUnchecked(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := activeRow{}
-		row.describe(found, false, false)
+		row.describe(found, false, false, 0)
 		got := "nobody knows"
 		if row.Unchecked != nil {
 			got = strconv.FormatBool(*row.Unchecked)
@@ -611,7 +611,7 @@ func TestPassedOnService(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := activeRow{}
-		row.describe(raw, false, false)
+		row.describe(raw, false, false, 0)
 		if row.PassedOn != tc.passed || row.Product != "Example" || tc.passed && row.Self != nil || !tc.passed && (row.Self == nil || row.Self.Serial != "EX-1") {
 			t.Errorf("%s: %+v", tc.header, row.Service)
 		}

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { whenWords } from "../../../parts/dates";
+import { counted } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { visible } from "../../../text/untrusted";
@@ -141,6 +142,7 @@ function Details({ service, device, bad, busy }: { service: Service; device: str
         </div>
       )}
       <Outdated service={service} />
+      <SameKey service={service} />
       <Fields groups={about} />
       <Banner data={service.data} />
       {service.certificate && <CertificateDetails certificate={service.certificate} />}
@@ -224,6 +226,17 @@ function Readings({ of: { read, list } }: { of: NonNullable<Service["readings"]>
         </Fragment>
       ))}
       , read <Ago date={read} words={whenWords(read)} />.
+    </p>
+  );
+}
+
+/** Whoever has the key of one of them can pass for the others. */
+function SameKey({ service: { fields, sameKey } }: { service: Service }) {
+  const key = fields.find((f) => f.filter === "ssh.fingerprint")?.value;
+  if (!sameKey || !key) return null;
+  return (
+    <p>
+      The same key is on <Pivot filter="ssh.fingerprint" value={key} label={counted(sameKey, "other device")} />.
     </p>
   );
 }

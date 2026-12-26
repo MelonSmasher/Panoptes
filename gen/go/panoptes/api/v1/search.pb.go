@@ -2967,6 +2967,8 @@ type Service struct {
 	ReadingsAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=readings_at,json=readingsAt,proto3" json:"readings_at,omitempty"`
 	// The answer came through a reverse proxy.
 	PassedOn bool `protobuf:"varint,19,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
+	// How many other devices have the same SSH host key. Addresses and parts of the same gear don't count.
+	SshKeyOthers uint32 `protobuf:"varint,20,opt,name=ssh_key_others,json=sshKeyOthers,proto3" json:"ssh_key_others,omitempty"`
 	// Unset if there's none.
 	Screenshot    *Screenshot `protobuf:"bytes,30,opt,name=screenshot,proto3" json:"screenshot,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3134,6 +3136,13 @@ func (x *Service) GetPassedOn() bool {
 		return x.PassedOn
 	}
 	return false
+}
+
+func (x *Service) GetSshKeyOthers() uint32 {
+	if x != nil {
+		return x.SshKeyOthers
+	}
+	return 0
 }
 
 func (x *Service) GetScreenshot() *Screenshot {
@@ -3941,7 +3950,7 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"HitService\x122\n" +
 	"\aservice\x18\x01 \x01(\v2\x18.panoptes.api.v1.ServiceR\aservice\x12\x18\n" +
 	"\amatched\x18\x02 \x01(\bR\amatched\x120\n" +
-	"\x05marks\x18\x03 \x03(\v2\x1a.panoptes.api.v1.TextRangeR\x05marks\"\xc1\x06\n" +
+	"\x05marks\x18\x03 \x03(\v2\x1a.panoptes.api.v1.TextRangeR\x05marks\"\xe7\x06\n" +
 	"\aService\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1c\n" +
@@ -3965,7 +3974,8 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\breadings\x18\x11 \x03(\v2\x18.panoptes.api.v1.ReadingR\breadings\x12;\n" +
 	"\vreadings_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"readingsAt\x12\x1b\n" +
-	"\tpassed_on\x18\x13 \x01(\bR\bpassedOn\x12;\n" +
+	"\tpassed_on\x18\x13 \x01(\bR\bpassedOn\x12$\n" +
+	"\x0essh_key_others\x18\x14 \x01(\rR\fsshKeyOthers\x12;\n" +
 	"\n" +
 	"screenshot\x18\x1e \x01(\v2\x1b.panoptes.api.v1.ScreenshotR\n" +
 	"screenshot\"\xf3\x01\n" +

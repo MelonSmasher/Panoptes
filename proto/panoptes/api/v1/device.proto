@@ -227,6 +227,8 @@ message Device {
   bool polled = 14;
   // It's an access point, so ListConnected has who's connected through it.
   bool access_point = 30;
+  // Unset if no sign-in server has ever reported one with a name.
+  OwnWifi own_wifi = 50;
   // Since when lists and the search leave it out, if its status is STATUS_RETIRED. Unset otherwise.
   google.protobuf.Timestamp hidden_at = 32;
   // Since when it's a visitor: it has only been seen in networks that are marked as being for visitors, and nobody has
@@ -444,6 +446,9 @@ message Device {
     // What people call the Wi-Fi of the VLAN at that site, if there's an access point on the port. It's their word, and
     // it only means something if the device is on Wi-Fi. If there are several, nobody knows which one it's on.
     repeated string wifi_names = 14;
+    // The same from sign-ins: other devices in that VLAN at that site have signed in to these lately, and a switch had them
+    // there. A name can be in both lists.
+    repeated string learned_wifi_names = 15;
     // How the port runs, and what an administrator has written on it. They're only there for a device that's plugged in there
     // itself, and not for one that's connected through something else, nor for where it was before. The first two are 0 and
     // empty if something else is connected to the port by now, or nothing.
@@ -453,6 +458,30 @@ message Device {
     string port_description = 18;
     // What power it gets there. Unset if it gets none, or if somebody else on the port can be the one who does.
     PortPower power = 19;
+  }
+
+  // OwnWifi is the Wi-Fi that the device has signed in to last, in the words of the access point that asked for it. A sign-in
+  // server has reported it, so this one is certain, unlike what the Wi-Fi of a VLAN is called.
+  message OwnWifi {
+    string name = 1;
+    // The first sign-in to it without one to another Wi-Fi in between, and the last one.
+    google.protobuf.Timestamp since = 2;
+    google.protobuf.Timestamp last_at = 3;
+    // It's on it now, as far as anybody can tell: no sign-in over a cable since, and no switch that has it on another network.
+    // If this isn't set, it's what was. A search for that Wi-Fi goes by the same.
+    bool still = 4;
+    string mac = 5;
+    // Who asked the sign-in server: an access point, or what speaks for several of them. Both are what it said of itself, and
+    // can be empty.
+    string asked_by_name = 6;
+    string asked_by_address = 7;
+    // The device in the inventory that has that address. Unset if there's none, or more than one.
+    Named asked_by = 8;
+    // And that's an access point.
+    bool asked_by_access_point = 9;
+    // The VLAN that it's in on that Wi-Fi, with the switch's name for it. Unset if no switch says so for sure.
+    optional uint32 vlan = 10;
+    string vlan_name = 11;
   }
 
   message Mac {
@@ -647,6 +676,8 @@ message ListConnectedResponse {
     Behind now_behind = 10;
     // As in Device.Location.
     repeated string wifi_names = 11;
+    // The same from other devices' sign-ins, see Device.Location.
+    repeated string learned_wifi_names = 12;
   }
 }
 

@@ -55,6 +55,8 @@ export type Refusal = {
   wifi: string;
   /** The number that a switch gave for its port, or 0. */
   portNumber: number;
+  /** The policy of the sign-in server that it went by, in its administrator's words. */
+  policy: string;
   first: Date;
   last: Date;
   times: number;
@@ -93,7 +95,7 @@ export const [useSignIns] = defineSource<Source>((transport) => {
       return {
         refusals: refusals.map((r) => ({
           id: r.id, kind: r.kind as Refusal["kind"], account: r.account, accountId: r.accountId, device: r.device && { id: r.device.id, name: r.device.name }, mac: r.mac, vendor: r.vendor, reason: r.reason, code: r.code,
-          port: r.port, at: r.nas || r.nasAddress, wifi: r.wifi, portNumber: Number(r.nasPort), first: timestampDate(r.first!), last: timestampDate(r.last!), times: Number(r.times),
+          port: r.port, at: r.nas || r.nasAddress, wifi: r.wifi, portNumber: Number(r.nasPort), policy: r.policy, first: timestampDate(r.first!), last: timestampDate(r.last!), times: Number(r.times),
         })),
         next: nextCursor, onlyCounted: Number(onlyCounted),
       };

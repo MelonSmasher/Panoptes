@@ -6,12 +6,12 @@ import { Face, frontOf } from "../../../parts/Face";
 import { called, capital, counted, list as listed } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
-import type { Location } from "../data/network";
+import type { Location, OwnWifi } from "../data/network";
 import { portsQuery } from "../data/queries";
 import type { Device, Service } from "../data/types";
 import { Ago, shortTime } from "../parts/Ago";
 import { excerpt } from "../parts/excerpt";
-import { howSure, Point, SawItThere } from "../parts/accessPoints";
+import { howSure, isSure, Point, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
 import { Pivot } from "../parts/Pivot";
 import { Runs } from "../parts/ports";
 import { isHere } from "../parts/presence";
@@ -40,7 +40,12 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
     <>
       <div className="overview">
         <div className="overview__about">
-          {device.polled ? <Front device={device} /> : here.length > 0 && <Plugged locations={here} />}
+          {device.polled ? <Front device={device} /> : (
+            <>
+              {device.ownWifi && <OnWifi own={device.ownWifi} place={here.find((l) => isSure(l, device.ownWifi))} />}
+              {here.length > 0 && <Plugged locations={here} own={device.ownWifi} />}
+            </>
+          )}
           {device.accessPoint && <ConnectedInShort id={device.id} />}
           {/* That nobody reads it any more comes before what was read. */}
           <Readings device={device} trouble={snmp.first} />
@@ -63,12 +68,32 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
   );
 }
 
+/** The Wi-Fi that it has signed in to itself. That's what its access point told the sign-in server, so there's nothing to guess. */
+function OnWifi({ own, place }: { own: OwnWifi; place?: Location }) {
+  return (
+    <section aria-labelledby="wifi">
+      <h2 id="wifi">{own.still ? "On the Wi-Fi" : "Last on the Wi-Fi"}</h2>
+      <p className="overview__at">
+        <Pivot filter="wifi" value={own.name} />
+      </p>
+      <p className="quiet">
+        {own.vlan !== undefined && (
+          <>
+            In VLAN <Vlan id={own.vlan} name={own.vlanName} />.{" "}
+          </>
+        )}
+        <SignedIn own={own} place={place} />
+      </p>
+    </section>
+  );
+}
+
 /** The socket that the device is in, on the switch itself, or the one that leads to what it's connected through. */
-function Plugged({ locations }: { locations: Location[] }) {
+function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
   const [first, ...others] = locations;
   const { data } = useQuery({ ...portsQuery(useSearchApi(), first!.at.device.id), retry: false });
   const { at, vlan, vlanName, from, current, behind, several, onAccessPoint, bitsPerSecond, duplex, written } = first!;
-  const sure = howSure(first!);
+  const sure = howSure(first!, own);
   const socket = (
     <>
       <Link to={`/device/${encodeURIComponent(at.device.id)}/network`}>
@@ -91,7 +116,7 @@ function Plugged({ locations }: { locations: Location[] }) {
       )}
       <p className="quiet">
         {behind && <>On {socket}, </>}
-        {vlan !== undefined && (
+        {vlan !== undefined && !isSure(first!, own) && (
           <>
             VLAN <Pivot filter="vlan" value={String(vlan)} />
             {vlanName && <Untrusted text={` ${vlanName}`} />},{" "}

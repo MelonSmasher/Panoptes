@@ -716,6 +716,7 @@
             "properties": {
               "fingerprint": {"copy_to": "all", "ignore_above": 1024, "type": "keyword"},
               "hassh": {"copy_to": "all", "ignore_above": 1024, "type": "keyword"},
+              "shared": {"type": "boolean"},
               "type": {
                 "copy_to": "all",
                 "doc_values": false,
@@ -1230,6 +1231,17 @@
           "suppressed": {"type": "boolean"}
         },
         "type": "nested"
+      },
+      "wifi": {
+        "copy_to": "all",
+        "doc_values": false,
+        "fields": {
+          "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+          "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+        },
+        "ignore_above": 1024,
+        "normalizer": "lowercase",
+        "type": "keyword"
       }
     }
   },

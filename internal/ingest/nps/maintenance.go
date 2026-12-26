@@ -38,6 +38,7 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		{"signin_days", "last_at<$1 AND kind<>'person'", trusted.Add(-90 * day)},
 		{"signin_gaps", "until_at<$1", trusted.Add(-90 * day)},
 		{"signin_wifi", "last_at<$1", trusted.Add(-90 * day)},
+		{"wifi_seen", "last_at<$1", trusted.Add(-90 * day)},
 		{"signin_let_in", "last_at<$1", trusted.Add(-90 * day)},
 		{"signin_posts", "posted<=$1", now.Add(-time.Minute)},
 		{"signin_refused_days", "day<$1", trusted.AddDate(0, 0, -refusedDays).Format(time.DateOnly)},

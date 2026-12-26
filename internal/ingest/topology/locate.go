@@ -33,6 +33,13 @@ type View interface {
 	Place(device, port string) Place
 	// Role returns the role of a port.
 	Role(device, port string) Role
+	// LeadsTo returns the polled device that a port leads to, if it's an uplink.
+	LeadsTo(device, port string) string
+	// LeadsSince returns since when a place is known to lead to another switch. Zero: that's not known, so it's long ago.
+	LeadsSince(Place) time.Time
+	// Partner returns the switch that shares a LAG with this one, if the port is part of such a LAG, and whether its table has been read
+	// within an hour of this one's.
+	Partner(device, port string) (other string, read bool)
 	// Hosts returns how many addresses are at a place now, apart from the switches' own.
 	Hosts(Place) int
 }
@@ -44,15 +51,20 @@ type candidate struct {
 	// the last time it did, wasn't long before the switch was asked last, nor long before any
 	// switch had the address: one that stopped answering doesn't know what happened since.
 	current, fresh bool
+	// on and port are where a switch has it on an uplink, and to is the switch that this leads to. partner shares the LAG with it, if any.
+	on, port, to, partner string
 }
 
 // Locate says where a MAC address is, from its runs on every switch. There's at most one
 // location in each VLAN.
 //
+// If every switch that has it has it on an uplink, it can be between two of them, on something that nobody reads: see between.
+//
 // waiting means that some switch has the address on a port whose role isn't known yet. If
 // there's no location then, that says nothing, and what was known before still holds.
 func Locate(runs []Run, view View) (found []Location, waiting bool) {
 	perVLAN := map[uint32][]candidate{}
+	var passing []candidate
 	type table struct {
 		device string
 		vlan   uint32
@@ -75,11 +87,9 @@ func Locate(runs []Run, view View) (found []Location, waiting bool) {
 				newest = r
 			}
 		}
-		switch view.Role(newest.Device, newest.Port) {
-		case Unknown:
+		role := view.Role(newest.Device, newest.Port)
+		if role == Unknown {
 			waiting = true
-			continue
-		case Uplink:
 			continue
 		}
 		c := candidate{
@@ -87,6 +97,11 @@ func Locate(runs []Run, view View) (found []Location, waiting bool) {
 			current:  newest.Current, fresh: newest.Polled.Sub(newest.Last) <= Linger && heard.Sub(newest.Last) <= Linger,
 		}
 		c.Since = stayedSince(list, runs, c.Location, view)
+		if role == Uplink {
+			c.on, c.port, c.to = newest.Device, newest.Port, view.LeadsTo(newest.Device, newest.Port)
+			passing = append(passing, c)
+			continue
+		}
 		perVLAN[k.vlan] = append(perVLAN[k.vlan], c)
 	}
 
@@ -94,7 +109,60 @@ func Locate(runs []Run, view View) (found []Location, waiting bool) {
 	for vlan, list := range perVLAN {
 		best[vlan] = pick(list, view)
 	}
+	if len(best) == 0 && !waiting {
+		for _, c := range between(passing, runs, heard, view) {
+			best[c.VLAN] = c
+		}
+	}
 	return settle(best), waiting
+}
+
+// between says where an address is that switches only have on uplinks, by the ports that they have it on. Behind one of those, the switch
+// at the other end should know better. If that hasn't had it for an hour, or only on its way back, the address is on something between
+// the two that nobody reads, and so somewhere behind the port. Until then, the other switch may only not have been asked yet, or have
+// forgotten it for a moment. The same goes for a port that has only just become an uplink, at either end:
+// whoever is on it was plugged in there before.
+// If it could be in several places, nobody knows.
+//
+// Two switches that share a LAG tell each other who's on it. If only one of them has the address, that's an old entry that never went
+// away, and nobody has to be there.
+func between(passing []candidate, runs []Run, heard time.Time, view View) []candidate {
+	recent := func(device string, is func(Run) bool) bool {
+		return slices.ContainsFunc(runs, func(r Run) bool { return r.Device == device && heard.Sub(r.Last) <= Linger && is(r) })
+	}
+	var list []candidate
+	for _, c := range passing {
+		if c.to == "" || !c.current || heard.Sub(c.Since) < Linger || heard.Sub(view.LeadsSince(c.Place)) < Linger {
+			continue
+		}
+		other, read := view.Partner(c.on, c.port)
+		if read && !recent(other, func(r Run) bool { return view.Place(r.Device, r.Port) == c.Place }) {
+			continue
+		}
+		c.partner = other
+		knows := func(r Run) bool {
+			to, since := view.LeadsTo(r.Device, r.Port), view.LeadsSince(view.Place(r.Device, r.Port))
+			return to == "" || to != c.on && to != other || heard.Sub(since) < Linger
+		}
+		if !recent(c.to, knows) {
+			list = append(list, c)
+		}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	// The two ends of one cable are the same place, and the first one stands for it.
+	first := slices.MinFunc(list, func(a, b candidate) int { return a.compare(b.Place) })
+	var out []candidate
+	for _, c := range list {
+		switch {
+		case c.Place == first.Place:
+			out = append(out, c)
+		case c.on != first.to && c.partner != first.to || c.to != first.on && c.to != first.partner:
+			return nil
+		}
+	}
+	return out
 }
 
 // stayedSince returns when an address got to the place where it is: going back from its newest

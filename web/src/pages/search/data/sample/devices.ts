@@ -366,7 +366,7 @@ for (let i = 0; i < 6; i++) {
     probably: i < 5 ? undefined : { name: "Northgate Networks", sign: "title", said: "Northgate AP" },
     dhcp: { vendorClass: "northgate-ap", fingerprint: "1,3,6,12,15,43" },
     says: i < 5 ? ["NG-AP7 6.7.1", { maker: "Northgate", model: "NG-AP7", firmware: "6.7.1", product: "Northgate Edge" }] : undefined,
-    answers: [openssh(`ap-${i}`, "8.4p1", "", "Linux", ["diffie-hellman-group14-sha1", "ssh-rsa"]), web(443, { title: "Northgate AP", product: "nginx", version: "1.22.1", cpe: "f5:nginx", tls: selfSigned("northgate-ap", Infinity) })],
+    answers: [openssh(i < 3 ? "northgate-ap" : `ap-${i}`, "8.4p1", "", "Linux", ["diffie-hellman-group14-sha1", "ssh-rsa"]), web(443, { title: "Northgate AP", product: "nginx", version: "1.22.1", cpe: "f5:nginx", tls: selfSigned("northgate-ap", Infinity) })],
   });
 }
 // These haven't been seen in longer than a search covers unless it's asked to.
@@ -547,5 +547,18 @@ function crowd(): Blueprint[] {
 }
 
 export function sampleDevices(now: number, full = false): SampleDevice[] {
-  return [...blueprints, ...(full ? crowd() : []), ...hiddenOnes].map((plan, i) => build(plan, i + 1, now));
+  return sharingKeys([...blueprints, ...(full ? crowd() : []), ...hiddenOnes].map((plan, i) => build(plan, i + 1, now)));
+}
+
+/** Says of every SSH host key how many others have it. The office's access points came with the same one. */
+function sharingKeys(devices: SampleDevice[]): SampleDevice[] {
+  const shown = devices.flatMap(({ id, services }) => services.map((service) => ({ id, service, at: service.fields.findIndex((f) => f.filter === "ssh.fingerprint") }))).filter(({ at }) => at >= 0);
+  for (const all of Map.groupBy(shown, ({ service, at }) => service.fields[at]!.value).values()) {
+    const others = new Set(all.map(({ id }) => id)).size - 1;
+    for (const { service, at } of all) {
+      service.fields.splice(at + 1, 0, { filter: "ssh.shared", value: String(others > 0) });
+      if (others > 0) service.sameKey = others;
+    }
+  }
+  return devices;
 }

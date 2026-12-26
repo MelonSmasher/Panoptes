@@ -236,6 +236,15 @@ func TestIntegrationWhoIsOnAnAccessPoint(t *testing.T) {
 	if resp, err := list("attic-dev"); err != nil || len(resp.GetNow()[0].GetWifiNames()) != 2 || len(resp.GetLately()[0].GetWifiNames()) != 2 {
 		t.Errorf("the access point's list has no names of Wi-Fi: %v", err)
 	}
+	// What sign-ins say stands apart from that, also if it's the same.
+	f.exec(`INSERT INTO wifi_learned (org_id, site_id, vlan, name) VALUES ('acme', 'hq', 30, 'Guests'), ('acme', 'annex', 30, 'Elsewhere'), ('other', 'hq', 30, 'Not theirs')`)
+	d, err := b.device("phone")
+	if err != nil || !slices.Equal(d.GetLocations()[0].GetLearnedWifiNames(), []string{"Guests"}) || len(d.GetLocations()[0].GetWifiNames()) != 2 {
+		t.Errorf("the phone is at %v: %v", d.GetLocations(), err)
+	}
+	if resp, err := list("attic-dev"); err != nil || !slices.Equal(resp.GetNow()[0].GetLearnedWifiNames(), []string{"Guests"}) {
+		t.Errorf("the access point's list has no names from sign-ins: %v", err)
+	}
 
 	// A crowd is counted, and only the first of it are listed.
 	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current)

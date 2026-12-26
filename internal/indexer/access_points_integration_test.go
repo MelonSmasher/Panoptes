@@ -5,8 +5,10 @@ package indexer
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 )
@@ -108,6 +110,24 @@ func TestIntegrationAccessPointsOfManyMakers(t *testing.T) {
 	exec(t, pool, `INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ($1, '02:00:5e:00:00:06', 1, 'core', 'core-dev', $3, $2, $2, true)`, org, noon, known)
 	want["porch"] = ""
 
+	// at_access_point says the same as announced_on_port for every port, though it doesn't ask it about most. One of them is a LAG that
+	// another switch shares, and only that one has heard the access point.
+	exec(t, pool, `INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, twin_device, twin_port) VALUES ($1, 'other', 'lag9', 60, 161, false, 'core', 'lag1')`, org)
+	var shared bool
+	if err := pool.QueryRow(t.Context(), `SELECT at_access_point($1, 'other', 'lag9')`, org).Scan(&shared); err != nil || !shared {
+		t.Errorf("a LAG that two switches share has an access point: %t, %v", shared, err)
+	}
+	var ports, there, wrong int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE a), count(*) FILTER (WHERE a IS DISTINCT FROM b) FROM (
+			SELECT at_access_point(p.org_id, p.infrastructure_device_id, p.port) AS a, coalesce(is_access_point(p.org_id, p.infrastructure_device_id), false)
+				OR EXISTS (SELECT 1 FROM announced_on_port(p.org_id, p.infrastructure_device_id, p.port, NULL) x WHERE x.access_point) AS b
+			FROM (SELECT org_id, infrastructure_device_id, name AS port FROM infrastructure_interfaces UNION SELECT org_id, infrastructure_device_id, port FROM locations) p) x`).Scan(&ports, &there, &wrong); err != nil {
+		t.Fatal(err)
+	}
+	if wrong != 0 || there < 5 || there > ports-3 {
+		t.Errorf("of %d ports, %d have an access point, and for %d it's not what announced_on_port says", ports, there, wrong)
+	}
+
 	var keys []Key
 	names := map[string]string{}
 	for k := range want {
@@ -164,5 +184,68 @@ func TestIntegrationWhoWasOnThePort(t *testing.T) {
 		if got != want {
 			t.Errorf("after %s hours, there's %q on the port, want %q", hours, got, want)
 		}
+	}
+}
+
+// What the Wi-Fi is called that a device is on: by its own sign-in, or else by its VLAN, if there's an access point.
+func TestIntegrationNamesOfWiFi(t *testing.T) {
+	t.Parallel()
+	pool := inventory(t)
+	const org = "acme"
+	device(t, pool, org, "core-dev", "infrastructure", "active")
+	exec(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES ($1, 'core', 'Core', '192.0.2.1', 'hq', 'lan', 'core-dev')`, org)
+	exec(t, pool, `INSERT INTO infrastructure_state (org_id, infrastructure_device_id, system_name, answered_at) VALUES ($1, 'core', 'core', $2)`, org, noon)
+	exec(t, pool, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current) VALUES
+		($1, 'core', 'ap', 'lldp', 'a', 'eth0', 'ap-a', '{wlan_access_point}', $2, $2, true),
+		($1, 'core', 'two', 'lldp', 'b', 'eth0', 'ap-b', '{wlan_access_point}', $2, $2, true), ($1, 'core', 'two', 'lldp', 'c', 'eth0', 'ap-c', '{wlan_access_point}', $2, $2, true)`, org, noon)
+	exec(t, pool, `INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ($1, 'nps', 'NPS', 'x')`, org)
+	exec(t, pool, `INSERT INTO wifi_names (org_id, site_id, vlan, name) VALUES ($1, 'hq', 30, 'Guests'), ($1, 'hq', 30, 'Lab')`, org)
+	exec(t, pool, `INSERT INTO wifi_learned (org_id, site_id, vlan, name) VALUES ($1, 'hq', 30, 'Lab'), ($1, 'hq', 30, 'Staff')`, org)
+	want := map[string][]string{}
+	n := 0
+	at := func(id, port string, vlan int, names ...string) (mac string) {
+		n++
+		mac = fmt.Sprintf("00:00:5e:00:53:%02x", n)
+		device(t, pool, org, id, "mac", "active")
+		exec(t, pool, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ($1, $2::text::macaddr, $3)`, org, mac, id)
+		exec(t, pool, `INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ($1, $2::text::macaddr, $3, 'core', 'core-dev', $4, $5, $5, true)`,
+			org, mac, vlan, port, noon)
+		want[id] = names
+		return mac
+	}
+	at("by-its-VLAN", "ap", 30, "Guests", "Lab", "Staff")
+	at("behind-one-of-two", "two", 30, "Guests", "Lab", "Staff")
+	at("on-a-cable", "desk", 30)
+	at("in-a-VLAN-without-a-name", "ap", 31)
+	at("in-an-unknown-VLAN", "ap", 0)
+	gone := at("was-there", "ap", 30)
+	exec(t, pool, `UPDATE locations SET current = false WHERE mac = $1::text::macaddr`, gone)
+	own := at("by-its-own-sign-in", "ap", 30, "Staff")
+	cable := at("signed-in-and-on-a-cable-now", "desk", 30)
+	for _, mac := range []string{own, cable} {
+		exec(t, pool, `INSERT INTO signin_wifi (org_id, mac, server_id, name, since, last_at, number, ticks, nas) VALUES ($1, $2::text::macaddr, 'nps', 'Staff', $3, $3, 1, 1, '')`, org, mac, noon)
+	}
+	exec(t, pool, `INSERT INTO signin_days (org_id, server_id, mac, kind, identity_key, policy, day, first_at, last_at, total, number, ticks, account, nas, nas_address, port, authentication, provider)
+		VALUES ($1, 'nps', $2::text::macaddr, 'person', 'S-1-5-21-1', '', $3::timestamptz::date, $3, $3, 1, 2, 2, 'EXAMPLE\sam', '', '', 'Ethernet', '', '')`, org, cable, noon.Add(time.Minute))
+	var keys []Key
+	for id := range want {
+		keys = append(keys, Key{org, id})
+	}
+	source := NewPostgres(dbtest.AppOf(pool))
+	devices, err := source.Devices(t.Context(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, d := range devices {
+		got[d.DeviceID] = Project(d).WiFi
+	}
+	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
+	}
+	// A sign-in isn't about any address space.
+	some, err := source.DevicesWithin(t.Context(), []Key{{org, "by-its-own-sign-in"}}, []string{"lan"})
+	if err != nil || len(some) != 1 || some[0].OwnWiFi != "" {
+		t.Errorf("somebody who may only see the LAN gets %+v, %v", some, err)
 	}
 }

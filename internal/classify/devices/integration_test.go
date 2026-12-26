@@ -3,6 +3,7 @@
 package devices
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1045,4 +1046,40 @@ func TestIntegrationNetworkTypeAlwaysStoredAndRenewed(t *testing.T) {
 		t.Fatalf("Renew: %v", err)
 	}
 	w.queued("plain")
+}
+
+// Whoever answers DHCP in a network can become an eye's gateway. So that alone makes a device a router for people, and nothing that a
+// login goes to. What else the network says about it counts as before.
+func TestIntegrationAGatewayAloneIsNoGear(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'east', 'office', 'East', 'lan')`)
+	const ap = `INSERT INTO device_announcements (org_id, mac, address_space_id, kind, name, said, heard_at) VALUES ('acme', $1::text::macaddr, 'lan', 'dhcp', '', '{"hostname": "U7-Example"}', $2)`
+	w.device("only-gateway", 1, "")
+	w.device("access-point", 2, "")
+	w.exec(ap, macOf(2).String(), w.now)
+	w.device("printer", 3, "")
+	w.says(3, "mdns", "office", printer)
+	w.device("no-gateway", 4, "")
+	w.exec(ap, macOf(4).String(), w.now)
+	for n, id := range []string{"only-gateway", "access-point", "printer"} {
+		w.exec(`INSERT INTO eye_gateways (org_id, eye_id, interface, ip, mac, said_at, device_id) VALUES ('acme', 'east', 'eth0', $1::text::inet, $2::text::macaddr, $3, $4)`,
+			fmt.Sprintf("192.0.2.%d", n+1), macOf(n+1).String(), w.now, id)
+	}
+	for id, want := range map[string][2]string{
+		"only-gateway": {"router", "unknown"}, "access-point": {"WAP", "WAP"}, "printer": {"printer", "printer"}, "no-gateway": {"WAP", "WAP"},
+	} {
+		w.want(id, want[0])
+		var stored, now string
+		w.tx(func(tx pgx.Tx) (err error) {
+			if err := tx.QueryRow(w.ctx, `SELECT network_type FROM device_types WHERE org_id = 'acme' AND device_id = $1`, id).Scan(&stored); err != nil {
+				return err
+			}
+			now, err = NetworkType(w.ctx, tx, "acme", identity.DeviceID(id), w.now)
+			return err
+		})
+		if stored = cmp.Or(stored, "unknown"); stored != want[1] || cmp.Or(now, "unknown") != want[1] {
+			t.Errorf("for a login, %s is stored as %s, and is %s now, want %s", id, stored, cmp.Or(now, "unknown"), want[1])
+		}
+	}
 }

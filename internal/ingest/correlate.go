@@ -343,8 +343,10 @@ func (t *taking) chunkSpace(m *message) string {
 			}
 		}
 		return target.Range.GetAddressSpaceId()
-	case *envelopev1.Target_Interface:
-		return t.net.eyes[m.eye].Routed
+	case *envelopev1.Target_Interface: // as target has it, once all of the list is there
+		return target.Interface.GetAddressSpaceId()
+	case *envelopev1.Target_Addresses:
+		return target.Addresses.GetAddressSpaceId()
 	case *envelopev1.Target_Device:
 		for _, d := range t.net.devices {
 			if d.ID == target.Device.GetInfrastructureDeviceId() {

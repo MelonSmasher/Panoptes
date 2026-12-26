@@ -117,6 +117,8 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   removeMacBlock(prefix: string): Promise<void>;
 
   /** Says what the Wi-Fi of a VLAN at a site is called. A VLAN can have several. */
+  /** Which Wi-Fi leads to which VLAN, by name, site and VLAN. */
+  wifi(signal?: AbortSignal): Promise<WifiPlace[]>;
   addWifiName(siteId: string, vlan: number, name: string): Promise<WifiName>;
   removeWifiName(siteId: string, vlan: number, name: string): Promise<void>;
 
@@ -265,8 +267,6 @@ export interface Network {
   owned: OwnedNetwork[];
   /** The built-in ones first. */
   macBlocks: MacBlock[];
-  /** By site, VLAN and name. */
-  wifiNames: WifiName[];
   /** The list for every site first, and then those of sites that have one of their own. */
   commonPorts: CommonPorts[];
   /** What to fill in for a new range of either kind. */
@@ -647,6 +647,16 @@ export interface WifiName {
   site: Named;
   vlan: number;
   name: string;
+}
+
+/** A VLAN at a site that a Wi-Fi leads to. */
+export interface WifiPlace extends WifiName {
+  /** What the switches there call the VLAN. Empty if they don't. */
+  vlanName: string;
+  /** How many devices are in it now. */
+  now: number;
+  /** Sign-ins say so. Otherwise, only a person has. */
+  learned: boolean;
 }
 
 // --- Eyes ---

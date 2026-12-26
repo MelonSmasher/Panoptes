@@ -51,7 +51,7 @@ const (
 
 // tick issues jobs, and does what else happens by itself, until ctx is cancelled.
 func (r *Results) tick(ctx context.Context) {
-	var cleaned, maintained, swept time.Time
+	var cleaned, maintained, swept, shared time.Time
 	last, takenBack := "", false
 	for {
 		var err error
@@ -65,6 +65,10 @@ func (r *Results) tick(ctx context.Context) {
 		if err == nil && time.Since(cleaned) >= cleanEvery {
 			cleaned = time.Now()
 			err = r.clean(ctx)
+		}
+		if err == nil && time.Since(shared) >= shareEvery {
+			shared = time.Now()
+			err = r.noteSharedKeys(ctx)
 		}
 		if err == nil && time.Since(maintained) >= 12*time.Hour {
 			maintained = time.Now()

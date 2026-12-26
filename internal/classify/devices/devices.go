@@ -74,6 +74,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
@@ -301,10 +302,8 @@ func (e *Engine) decide(ctx context.Context, tx *inventory.Tx, j job, now time.T
 		d.Again = soon
 	}
 	netType := d.Type
-	if ev.Given != "" || len(ev.Chosen) > 0 {
-		evNet := ev
-		evNet.Given, evNet.Chosen = "", nil
-		netType = e.rules.Classify(evNet).Type
+	if ev.Given != "" || len(ev.Chosen) > 0 || ev.Gateway {
+		netType = networkType(e.rules, ev)
 	}
 	if err := guessMakers(ctx, tx, j, ev, d); err != nil {
 		return fmt.Errorf("working out who made it: %w", err)
@@ -415,16 +414,32 @@ func touchConnected(ctx context.Context, tx *inventory.Tx, j job) error {
 // (ifType 71): for many, it's Ethernet like any other.
 const radioName = `^(ra|rai|rax|rae|ath|wifi|wl|wlan|phy[0-9]+-ap|dot11radio)[0-9]`
 
-// NetworkType classifies a device from the network's own evidence alone, ignoring any name or
-// facts that a person entered. It is used when a device_types row predates the network_type column
+// networkType is what the network itself says a device is, which is what a network's login goes by. A name or facts that a
+// person entered don't count. Being an eye's default gateway doesn't either: anybody can have that who answers DHCP there. If
+// nothing else says that it's gear, it isn't known what it is.
+func networkType(rules *classify.Set, ev classify.Evidence) string {
+	ev.Given, ev.Chosen = "", nil
+	is := rules.Classify(ev).Type
+	if !ev.Gateway {
+		return is
+	}
+	ev.Gateway = false
+	without := rules.Classify(ev).Type
+	if without == is || slices.Contains(deletion.GearTypes, without) {
+		return without
+	}
+	return classify.Unknown
+}
+
+// NetworkType is networkType for a device as it is now. It is used when a device_types row predates the network_type column
 // and a user-given name is present.
 func NetworkType(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.DeviceID, now time.Time) (string, error) {
 	ev, _, err := evidence(ctx, tx, org, id, now)
 	if err != nil {
 		return "", err
 	}
-	ev.Now, ev.Given, ev.Chosen = now, "", nil
-	return classify.Default().Classify(ev).Type, nil
+	ev.Now = now
+	return networkType(classify.Default(), ev), nil
 }
 
 // evidence reads everything that a device showed of itself. moved is whether some of that is from the port that it was on before.

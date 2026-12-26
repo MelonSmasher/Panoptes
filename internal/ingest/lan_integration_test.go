@@ -246,8 +246,16 @@ func (b *box) logical(port int) (ifIndex, bridgePort int) {
 	return b.first - 1 + port, port
 }
 
-// towards returns the port of one box that leads to another, or 0.
+// towards returns the port of one box that leads to another, or 0. A cable between the two comes first.
 func (n *lan) towards(from, to string) int {
+	for _, c := range n.cables {
+		switch {
+		case c.a == from && c.b == to:
+			return c.aPort
+		case c.b == from && c.a == to:
+			return c.bPort
+		}
+	}
 	seen := map[string]bool{from: true}
 	var reaches func(at string) bool
 	reaches = func(at string) bool {

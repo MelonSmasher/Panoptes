@@ -108,14 +108,19 @@ function Row({ device: { device, mac, vlan, vlanName }, children }: { device: Co
   );
 }
 
+/** "Northgate in VLAN 10 and 20", for each Wi-Fi. */
+function byWifi(all: [name: string, vlan: number][]): string[] {
+  const vlans = Map.groupBy(all, ([name]) => name);
+  return [...vlans].sort(([a], [b]) => a.localeCompare(b)).map(([name, of]) => `${name} in VLAN ${list([...new Set(of.map(([, vlan]) => vlan))].sort((a, b) => a - b).map(String))}`);
+}
+
 /** Where all of this is from, how old it is, and what it doesn't say. */
 function HowKnown({ data }: { data: Connected }) {
   const own = data.places.filter((p) => p.own);
   const ports = data.places.filter((p) => !p.own);
   const others = [...new Map(ports.flatMap((p) => p.others).map((o) => [o.id, o])).values()];
   const [read] = readTimes(data);
-  const byVlan = new Map(data.now.flatMap(({ vlan, wifiNames = [] }) => (vlan !== undefined && wifiNames.length > 0 ? [[vlan, wifiNames] as const] : [])));
-  const wifi = [...byVlan].sort(([a], [b]) => a - b).map(([vlan, names]) => `${list(names)} in VLAN ${vlan}`);
+  const wifi = byWifi(data.now.flatMap(({ vlan, wifiNames = [], learnedWifiNames = [] }) => (vlan === undefined ? [] : [...learnedWifiNames, ...wifiNames].map((name): [string, number] => [name, vlan]))));
   return (
     <p className="network__aside">
       {own.length > 0 && "The access point has them in its own table"}

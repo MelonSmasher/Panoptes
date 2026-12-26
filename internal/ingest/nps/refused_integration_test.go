@@ -570,6 +570,36 @@ func TestIntegrationLaptopsRefusedAllDay(t *testing.T) {
 	}
 }
 
+// Which policy it was helps whoever has to put it right. It's the last one's, also if an older record arrives later.
+func TestIntegrationRefusedByAPolicy(t *testing.T) {
+	y := refusingOn(t)
+	try := func(policy string, ago time.Duration) Record {
+		r := y.record("", testMAC, 65, ago)
+		r.Host, r.Account, r.SID, r.Policy = "host/PC-042.example.net", "", "", policy
+		return r
+	}
+	const stored = `SELECT concat_ws(' ', total, '"' || policy || '"') FROM signin_refusals WHERE kind = 'computer'`
+	y.send(try("Staff on Wi-Fi", 9*time.Minute))
+	y.want("by a policy", stored, `1 "Staff on Wi-Fi"`)
+	y.send(try("Everybody else", 5*time.Minute), try("Staff on Wi-Fi", 7*time.Minute))
+	y.want("by another one since", stored, `3 "Everybody else"`)
+	y.send(try("Staff on Wi-Fi", 8*time.Minute))
+	y.want("a late record", stored, `4 "Everybody else"`)
+	y.send(try("-", 4*time.Minute))
+	y.want("none fits", stored, `5 ""`)
+	y.send(try(strings.Repeat("a", 200), 3*time.Minute))
+	y.want("a very long name", stored, `6 "(other)"`)
+
+	person := y.record("kim", testMAC, 66, time.Minute)
+	person.SID, person.Policy = "S-1-5-21-1-2-3-9", "Staff on Wi-Fi"
+	y.send(person)
+	y.want("a person", `SELECT policy FROM signin_refusals WHERE kind = 'person'`, "Staff on Wi-Fi")
+	unknown := try("Staff on Wi-Fi", time.Minute)
+	unknown.MAC = macOf(7)
+	y.send(unknown)
+	y.want("what waits says nothing of it", `SELECT DISTINCT record->>'Policy' FROM signin_waiting`, "")
+}
+
 // Many laptops that nobody knows are refused all day. Each waits once, with the last name that it gave, and nobody hears of a limit: the list has all of
 // them, whether they wait or not. People's sign-ins wait beside them as before.
 func TestIntegrationSignInsOfLaptopsThatNobodyKnows(t *testing.T) {

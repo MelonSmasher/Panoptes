@@ -27,7 +27,7 @@ import {
   type TextRange as ApiRange,
 } from "../../../gen/panoptes/api/v1/search_pb";
 import { TagRuleService } from "../../../gen/panoptes/api/v1/tag_rule_pb";
-import { behind, connected, location, move, switchOnPort, switchPorts, waiting } from "./networkServer";
+import { behind, connected, location, move, ownWifi, switchOnPort, switchPorts, waiting } from "./networkServer";
 import type { DayState } from "./occupancy";
 import { occupied } from "./occupancyServer";
 import { notWatched } from "./watching";
@@ -469,6 +469,7 @@ function service(from: ApiService): t.Service {
     noLogin: from.access === "open",
     passedOn: from.passedOn || undefined,
     otherTlsUntried: from.otherTlsVersionsUntried || undefined,
+    sameKey: from.sshKeyOthers || undefined,
     readings: readings(from),
     ip: from.ip || undefined,
     fields: from.fields.map(value),
@@ -578,6 +579,7 @@ function device(from?: ApiDevice): t.Device {
     locations: from.locations.map(location),
     polled: from.polled,
     accessPoint: from.accessPoint,
+    ownWifi: ownWifi(from.ownWifi),
     visitorSince: maybeDate(from.visitorSince),
     joined: maybeDate(from.joinedAt),
     remembered: maybeDate(from.rememberedSince),

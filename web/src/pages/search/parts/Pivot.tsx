@@ -18,24 +18,25 @@ interface Props {
   label?: string;
 }
 
-/** What only machines read. It's in their type, and names are in ours. */
+/** What only machines read. It's in their type, and names and words are in ours. */
 const machine = /(^|\.)(ip|net|mac|hash|fingerprint|serial|jarm|ja3s|hassh|epid)$|_hash$/;
 
 /** A value that finds the devices sharing it. */
-export function Pivot({ filter, value, label = nameFor(filter, value) }: Props) {
+export function Pivot({ filter, value, label }: Props) {
   const query = useContext(NarrowsQuery);
   const pathOf = useContext(LeadsTo);
-  const className = machine.test(filter) ? "pivot mono" : "pivot";
+  const className = machine.test(filter) && label === undefined ? "pivot mono" : "pivot";
+  const text = label ?? nameFor(filter, value);
   if (hasTerm(query, termFor(filter, value))) {
     return (
       <span className={className}>
-        <Untrusted text={label} />
+        <Untrusted text={text} />
       </span>
     );
   }
   return (
     <Link className={className} to={pathOf(narrow(query, filter, value))}>
-      <Untrusted text={label} />
+      <Untrusted text={text} />
     </Link>
   );
 }

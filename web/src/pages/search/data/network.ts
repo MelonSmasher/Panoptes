@@ -38,6 +38,8 @@ export interface Location {
   onRadio?: boolean;
   /** What somebody calls the Wi-Fi of its VLAN, if there's an access point on the port. */
   wifiNames?: string[];
+  /** What other devices in that VLAN have signed in to. */
+  learnedWifiNames?: string[];
   /** How the port runs, and what's written on it. Only for a device that's plugged in there itself, and the first two only if it still is. */
   bitsPerSecond?: number;
   duplex?: Duplex;
@@ -47,6 +49,22 @@ export interface Location {
 }
 
 export type Duplex = "half" | "full";
+
+/** The Wi-Fi that a device has signed in to last, as a sign-in server says. */
+export interface OwnWifi {
+  name: string;
+  /** All sign-ins since then were to this one. */
+  since: Date;
+  last: Date;
+  /** It's on it now, as far as anybody can tell. */
+  still: boolean;
+  /** Where it's on it, with the switch's name for the VLAN. Not set if no switch says so for sure. */
+  vlan?: number;
+  vlanName: string;
+  mac: string;
+  /** Who asked the server: what it calls itself, its address, and the device that has that, if there's one. */
+  askedBy: { name: string; address: string; device?: Named; accessPoint: boolean };
+}
 
 /** Another switch is on a port, or something else with many devices. */
 export interface SwitchOnPort {
@@ -107,6 +125,8 @@ export interface ConnectedDevice {
   onRadio: boolean;
   /** As in Location. */
   wifiNames?: string[];
+  /** The same from other devices' sign-ins. */
+  learnedWifiNames?: string[];
   since: Date;
   lastSeen: Date;
   /** Where it is now, for one that left. Not set if nobody has seen it since. */

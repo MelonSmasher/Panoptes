@@ -151,7 +151,7 @@ test("members don't see any of it", async () => {
 });
 
 test("says who was refused on it, why and where, and leads to the rest", async () => {
-  const one: Refusal = { id: "1", kind: "person", account: "EXAMPLE\\sam", accountId: "S-7", mac: "02:00:5e:00:53:01", vendor: "", reason: "password expired", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, first: ago(1), last: ago(1), times: 3 };
+  const one: Refusal = { id: "1", kind: "person", account: "EXAMPLE\\sam", accountId: "S-7", mac: "02:00:5e:00:53:01", vendor: "", reason: "password expired", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, policy: "", first: ago(1), last: ago(1), times: 3 };
   signIns.refused.mockResolvedValue({ refusals: [one, { ...one, id: "2", kind: "unknown", account: "", reason: "wrong password", times: 1 }, ...["3", "4", "5", "6"].map((id) => ({ ...one, id }))], next: "", onlyCounted: 0 });
   show({});
   const refused = await screen.findByRole("region", { name: "Refused sign-ins" });

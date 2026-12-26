@@ -96,6 +96,8 @@ var enrichmentFields = []*Field{
 		Doc: "The type of the SSH host key"},
 	{Name: "ssh.fingerprint", Keys: AnyKey, Group: Service, Type: Exact, Phase: 5, Single: true, Example: "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU",
 		Doc: "The fingerprint of the SSH host key"},
+	{Name: "ssh.shared", Keys: AnyKey, Group: Service, Type: Bool, Phase: 5, Single: true, Example: "true",
+		Doc: "Whether other devices have the same SSH host key"},
 	{Name: "ssh.hassh", Keys: AnyKey, Group: Service, Type: Exact, Phase: 5, Single: true, Example: "d41d8cd98f00b204e9800998ecf8427e",
 		Doc: "The fingerprint of the SSH server's algorithms"},
 	{Name: "ssh.weak", Keys: AnyKey, Group: Service, Type: Keyword, Phase: 5, Example: "3des-cbc",

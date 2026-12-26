@@ -135,7 +135,6 @@ export function serverApi(transport: Transport): t.SettingsApi {
         exclusions: all.exclusions.map(exclusion),
         owned: all.ownedNetworks.map(({ cidr, note }) => ({ cidr, note })),
         macBlocks: all.macConventions.map(macBlock),
-        wifiNames: all.wifiNames.map(wifiName),
         commonPorts: all.commonPorts.map(({ site: at, tcp, udp, builtIn }) => ({ site: at && { id: at.id, name: at.name }, tcp, udp, builtIn })),
         defaults: {
           attached: rangeSettings(needed(all.attachedDefaults), "attached"),
@@ -250,6 +249,10 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     async removeMacBlock(prefix) {
       await settings.removeMacConvention({ prefix });
+    },
+    async wifi(signal) {
+      const { places } = await settings.listWifiNames({}, { signal });
+      return places.map(({ name, site: at, vlan, vlanName, devicesNow, learned }) => ({ name, site: { id: at?.id ?? "", name: at?.name ?? "" }, vlan, vlanName, now: devicesNow, learned }));
     },
     addWifiName: async (siteId, vlan, name) => wifiName(needed((await settings.addWifiName({ siteId, vlan, name })).wifiName)),
     async removeWifiName(siteId, vlan, name) {

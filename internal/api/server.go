@@ -170,6 +170,8 @@ type Server struct {
 
 	// whose gets a word when whose devices are is to be worked out right away.
 	whose chan struct{}
+	// wifi does the same for the names of Wi-Fi: see learnWifi.
+	wifi chan struct{}
 
 	searches chan struct{} // one for each that's running
 	exports  chan struct{}
@@ -252,6 +254,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{
 		whose: make(chan struct{}, 1),
+		wifi:  make(chan struct{}, 1),
 		cfg:   cfg, pool: cfg.Pool, channels: channel.NewStore(cfg.Pool, cfg.Secrets, cfg.now),
 		access: server.NewDeviceSecrets(cfg.Secrets), singleAccess: server.NewSingleSecrets(cfg.Secrets),
 		searches: make(chan struct{}, searching), exports: make(chan struct{}, exporting),

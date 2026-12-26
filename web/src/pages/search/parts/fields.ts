@@ -17,7 +17,7 @@ export interface Group {
 }
 
 /** These have places of their own on the page. */
-const elsewhere = new Set(["product", "version", "app", "app.version", "self.maker", "self.model", "self.serial", "self.firmware", "http.title", "http.status", "has_ssl", "ssh.weak"]);
+const elsewhere = new Set(["product", "version", "app", "app.version", "self.maker", "self.model", "self.serial", "self.firmware", "http.title", "http.status", "has_ssl", "ssh.weak", "ssh.shared"]);
 
 const fingerprints = new Set([
   "hash",

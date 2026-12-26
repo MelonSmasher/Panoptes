@@ -888,6 +888,11 @@ func TestIntegrationReadsWhatWasWritten(t *testing.T) {
 	r.src.change(Key{"acme", "dev1"}, func(d *Device) {
 		all := everything()
 		all.State = d.State
+		for _, s := range all.Services {
+			if s.SSH != nil {
+				s.SSH.Others = 0 // the index only has whether there are any
+			}
+		}
 		*d = all
 	})
 	x := r.indexer(quick)

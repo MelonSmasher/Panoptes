@@ -102,6 +102,8 @@ type switches struct {
 	neighborLinks map[string][]topology.Place
 	deviceMACs    map[string][]string
 	lapsed        map[topology.Place]bool
+	// leadsAt is since when the places are known that lead on.
+	leadsAt map[topology.Place]time.Time
 }
 
 // relinked is a port that's up now as before, only that it was thought to be so since another time.
@@ -612,8 +614,14 @@ func (s *switches) fillMED(ctx context.Context, p *polled, r *run, now *envelope
 		return nil
 	}
 	kept, chunks, err := s.kept(ctx, p, r.method(), false)
-	if err != nil || len(chunks) == 0 || !kept[0].Started.Before(r.started) {
+	if err != nil {
 		return err
+	}
+	if len(chunks) == 0 {
+		return s.recallMED(ctx, p, r, now)
+	}
+	if !kept[0].Started.Before(r.started) {
+		return nil
 	}
 	type place struct{ port, index uint32 }
 	before := map[place]*envelopev1.LldpSystem{}
@@ -628,6 +636,29 @@ func (s *switches) fillMED(ctx context.Context, p *polled, r *run, now *envelope
 		med := proto.CloneOf(was.Med)
 		proto.Merge(med, is.GetMed())
 		is.Med = med
+	}
+	return nil
+}
+
+// recallMED is fillMED if there's no reading from before any more: it named a device that somebody has deleted since. What the others said is still
+// known of each of them.
+func (s *switches) recallMED(ctx context.Context, p *polled, r *run, now *envelopev1.SnmpLldpRows) error {
+	type port struct{ neighbor, port string }
+	before := map[port]*topology.MED{}
+	rows, _ := s.Query(ctx, `SELECT neighbor, remote_port, med FROM infrastructure_neighbors
+		WHERE org_id = $1 AND infrastructure_device_id = $2 AND protocol = $3 AND med IS NOT NULL AND last_seen < $4 ORDER BY last_seen`, s.org, p.ID, topology.LLDP, r.started)
+	var at port
+	var med *topology.MED
+	if _, err := pgx.ForEachRow(rows, []any{&at.neighbor, &at.port, &med}, func() error { before[at], med = med, nil; return nil }); err != nil {
+		return fmt.Errorf("ingest: reading what neighbors said over LLDP-MED: %w", err)
+	}
+	for _, x := range now.GetNeighbors() {
+		n := topology.FromLLDP("", x.GetSystem())
+		if was := before[port{n.ID, n.RemotePort}]; x.GetSystem() != nil && was != nil {
+			said := was.Message()
+			proto.Merge(said, x.GetSystem().GetMed())
+			x.System.Med = said
+		}
 	}
 	return nil
 }

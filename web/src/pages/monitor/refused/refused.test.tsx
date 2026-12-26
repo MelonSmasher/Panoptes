@@ -7,15 +7,15 @@ import { renderMonitor } from "../testing";
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 const one = (id: string, about: Partial<Refusal>): Refusal => ({
-  id, kind: "person", account: "EXAMPLE\\sam", accountId: "S-7", mac: "02:00:5e:00:53:01", vendor: "", reason: "wrong password", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, first: at(5), last: at(1), times: 1, ...about,
+  id, kind: "person", account: "EXAMPLE\\sam", accountId: "S-7", mac: "02:00:5e:00:53:01", vendor: "", reason: "wrong password", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, policy: "", first: at(5), last: at(1), times: 1, ...about,
 });
 const evil = "\u202Eevil\u0007";
 const all: Refusal[] = [
   one("1", { device: { id: "dev_1", name: "phone-sam" }, times: 212 }),
   one("2", { kind: "unknown", account: "", accountId: "", vendor: "Example Phones", times: 2 }),
-  one("3", { reason: "password expired", port: "", at: "", wifi: "" }),
+  one("3", { reason: "password expired", port: "", at: "", wifi: "", policy: "Staff on Wi-Fi" }),
   one("4", { reason: "account locked", port: "Ethernet", wifi: "", at: "sw-attic", portNumber: 12 }),
-  one("5", { reason: "other", code: 23, account: evil, at: evil, wifi: evil }),
+  one("5", { reason: "other", code: 23, account: evil, at: evil, wifi: evil, policy: evil }),
   one("6", { reason: "other" }),
 ];
 const computer = one("7", { kind: "computer", account: "PC-042", accountId: "", reason: "not allowed" });
@@ -46,7 +46,7 @@ test("says who was refused, why, on what and where", async () => {
   expect(list[0]).toBe("EXAMPLE\\samWrong password, on phone-sam, at ap-lobby, Wi-Fi Staff212 times");
   // The server doesn't say which of the two it was.
   expect(list[1]).toBe("An unknown nameWrong name or password, on 02:00:5e:00:53:01, Example Phones, at ap-lobby, Wi-Fi StaffTwice");
-  expect(list[2]).toContain("Password expired, on 02:00:5e:00:53:01, at other places");
+  expect(list[2]).toContain("Password expired, on 02:00:5e:00:53:01, at other places, policy Staff on Wi-Fi");
   expect(list[3]).toContain("Account locked, on 02:00:5e:00:53:01, at sw-attic, port 12");
   expect(list[4]).toContain("Another reason, number 23 on the sign-in server");
   expect(list[4]).not.toContain("\u202E");

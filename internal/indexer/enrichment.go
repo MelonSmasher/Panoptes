@@ -107,7 +107,11 @@ type Cipher struct {
 type SSH struct {
 	Type        string `json:"type,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
-	HASSH       string `json:"hassh,omitempty"`
+	// Shared says that other devices have the same key. It's nil if the server hasn't shown any. How many Others isn't in the
+	// index: that changes with each of them.
+	Shared *bool  `json:"shared,omitempty"`
+	Others int    `json:"-"`
+	HASSH  string `json:"hassh,omitempty"`
 	// Weak are the outdated ones among its algorithms, in order.
 	Weak []string `json:"weak,omitempty"`
 }
@@ -216,7 +220,7 @@ var (
 // describe fills in what a worker found out, from the form that it's stored in. If that can't be
 // read, the service is still there with its port, rather than keeping the device out of the
 // index.
-func (a *activeRow) describe(found []byte, expired, expiring bool) {
+func (a *activeRow) describe(found []byte, expired, expiring bool, others int) {
 	s := &enrichv1.Service{}
 	if found == nil || proto.Unmarshal(found, s) != nil {
 		return
@@ -246,6 +250,10 @@ func (a *activeRow) describe(found []byte, expired, expiring bool) {
 	}
 	if k := s.GetSsh(); k != nil {
 		a.SSH = &SSH{Type: k.GetType(), Fingerprint: k.GetFingerprint(), HASSH: k.GetHassh(), Weak: weakIn(k)}
+		if k.GetFingerprint() != "" {
+			shared := others > 0
+			a.SSH.Shared, a.SSH.Others = &shared, others
+		}
 	}
 	if f := s.GetSmb(); f != nil {
 		a.SMB = &SMB{Versions: f.GetVersions(), Signing: signing[f.GetSigning()]}

@@ -6,7 +6,7 @@ import { sampled, sampleIsByHand, sampleIsFull, sampleIsNew, sampleTriesEveryPor
 import type { VisitorCheck, VisitorNetwork } from "./types";
 import { createSampleSettings } from "./sample";
 import { serverApi } from "./server";
-import type { ChangeFilter, EnrollmentToken, EveryPort, OldDevices, Eye, Logins, LookupKey, ScriptKey, SingleLogin, Network, RangeCheck, RangeOffers, RangeSettings, SettingsApi, SiteScans, Switch, SwitchSuggestion, User, Worker, WaitingPerson } from "./types";
+import type { ChangeFilter, EnrollmentToken, EveryPort, OldDevices, Eye, Logins, LookupKey, ScriptKey, SingleLogin, Network, RangeCheck, RangeOffers, RangeSettings, SettingsApi, SiteScans, Switch, SwitchSuggestion, User, Worker, WaitingPerson, WifiPlace } from "./types";
 import type { SignInSettings } from "./signIn";
 import type { TagRule, TagRuleSettings } from "./tagRules";
 
@@ -27,6 +27,7 @@ interface Parts {
   keys: LookupKey[];
   scriptKeys: ScriptKey[];
   network: Network;
+  wifi: WifiPlace[];
   rangeOffers: RangeOffers;
   dhcp: Awaited<ReturnType<SettingsApi["dhcp"]>>;
   eyes: Eye[];

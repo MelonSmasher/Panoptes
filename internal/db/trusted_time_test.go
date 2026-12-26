@@ -37,6 +37,7 @@ var byTheClockAlone = map[string]string{
 	// What's going on right now.
 	"internal/ingest/inventory/waiting.go address_answers":  "the answers of one claim, from its first to its last, when somebody has it forgotten. It isn't about their age",
 	"internal/ingest/own.go addresses":                      "whether a switch still has an address where a host was seen: it has answered since the host got it. That compares two times that are written down, and it isn't about their age",
+	"internal/ingest/wifi/wifi.go wifi_learned":             "which names count, worked out anew each time. Its 14 days end when a switch last saw somebody there, so it compares times that are written down",
 	"internal/ingest/nps/store.go signin_posts":             "how many messages came in the last minute",
 	"internal/ingest/leases/scopes.go dhcp_scopes_full":     "a network that has room again, by the number of its addresses. No time is compared",
 	"internal/ingest/leases/store.go lease_parts":           "only parts waiting for the rest of a list, for up to an hour. The previous complete list stays",

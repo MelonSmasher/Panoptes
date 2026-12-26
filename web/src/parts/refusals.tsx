@@ -29,14 +29,14 @@ export function why({ kind, reason, code }: Pick<Refusal, "kind" | "reason" | "c
   return reasonName(reason);
 }
 
-/** The access point or the switch, and the Wi-Fi or the port there. */
-export function Where({ of: { at, wifi, port, portNumber } }: { of: Refusal }) {
-  if (!port) return <>at other places</>;
+/** The access point or the switch, the Wi-Fi or the port there, and the server's policy. */
+export function Where({ of: { at, wifi, port, portNumber, policy } }: { of: Refusal }) {
   return (
     <>
-      at <Untrusted text={at || "an unnamed access point"} />
-      {wifi && <>, Wi-Fi <Untrusted text={wifi} /></>}
-      {portNumber > 0 && `, port ${portNumber}`}
+      {port ? <>at <Untrusted text={at || "an unnamed access point"} /></> : "at other places"}
+      {port && wifi && <>, Wi-Fi <Untrusted text={wifi} /></>}
+      {port && portNumber > 0 && `, port ${portNumber}`}
+      {policy && <>, policy <Untrusted text={policy} /></>}
     </>
   );
 }

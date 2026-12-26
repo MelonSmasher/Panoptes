@@ -34,6 +34,7 @@ const phrases: Record<string, (value: string) => string> = {
   "port.errors": (v) => `on a switch port with ${v} errors in 7 days`,
   "port.description": (v) => `with ${v} written on their switch port`,
   vlan: (v) => `in VLAN ${v}`,
+  wifi: (v) => `on the Wi-Fi ${v}`,
   net: (v) => `in ${v}`,
   aspace: (v) => `in ${v}`,
   hostname: (v) => `called ${v}`,
@@ -59,6 +60,7 @@ const whole: Record<string, string> = {
   "has_vuln:true": "that may have a known vulnerability",
   "randomized:true": "with a randomized MAC address",
   "ssl.cert.expired:true": "with an expired certificate",
+  "ssh.shared:true": "with the same SSH host key as others",
 };
 
 const mostTerms = 3;

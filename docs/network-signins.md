@@ -56,9 +56,13 @@ The scripts that you download from Panoptes trust its certificate by themselves.
 
 A refused name is only kept if there's an account for it, because people type their password there by mistake.
 
+## Which Wi-Fi a device is on
+
+A sign-in names the Wi-Fi and a switch the VLAN, so Panoptes learns which Wi-Fi leads to which VLAN. A name counts for a VLAN once two devices confirm it and a quarter of the devices behind access points there have signed in. `wifi:"Example"` finds the devices, including those that are only in such a VLAN behind an access point.
+
 ## Refused sign-ins
 
-**Monitor > Refused sign-ins** lists who wasn't let in, on which device, where and why. In the search, `signin.refused:<7d` and
+**Monitor > Refused sign-ins** lists who wasn't let in, on which device, where, why and by which policy. In the search, `signin.refused:<7d` and
 `signin.reason:"password expired"` find the devices.
 
 The alert "Password guessing" goes off when, within an hour, 10 names were refused on one device, or one person's on 10 devices.

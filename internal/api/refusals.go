@@ -99,7 +99,7 @@ func (s networkSignInService) ListRefusals(ctx context.Context, req *connect.Req
 		and("(r.last_at, r.refusal_id) < ($"+strconv.Itoa(at)+", ?)", key)
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT r.refusal_id, r.kind, r.account, r.identity_key, r.mac::text, r.reason, r.code, s.name, r.port, r.nas, r.nas_address, r.wifi, r.nas_port, r.first_at, r.last_at, r.total,
+		SELECT r.refusal_id, r.kind, r.account, r.identity_key, r.mac::text, r.reason, r.code, s.name, r.port, r.nas, r.nas_address, r.wifi, r.nas_port, r.first_at, r.last_at, r.total, r.policy,
 			(SELECT CASE WHEN count(DISTINCT m.device_id) = 1 THEN min(m.device_id) ELSE '' END FROM device_macs m WHERE m.org_id = r.org_id AND m.mac = r.mac)
 		FROM signin_refusals r JOIN signin_servers s USING (org_id, server_id)
 		WHERE `+where+` ORDER BY r.last_at DESC, r.refusal_id DESC LIMIT `+strconv.Itoa(size+1), args...)
@@ -111,7 +111,7 @@ func (s networkSignInService) ListRefusals(ctx context.Context, req *connect.Req
 		var id int64
 		var from, until time.Time
 		var device string
-		if err := rows.Scan(&id, &one.Kind, &one.Account, &one.AccountId, &one.Mac, &one.Reason, &one.Code, &one.Server, &one.Port, &one.Nas, &one.NasAddress, &one.Wifi, &one.NasPort, &from, &until, &one.Times, &device); err != nil {
+		if err := rows.Scan(&id, &one.Kind, &one.Account, &one.AccountId, &one.Mac, &one.Reason, &one.Code, &one.Server, &one.Port, &one.Nas, &one.NasAddress, &one.Wifi, &one.NasPort, &from, &until, &one.Times, &one.Policy, &device); err != nil {
 			return nil, fmt.Errorf("reading who was refused: %w", err)
 		}
 		if len(resp.GetRefusals()) == size {

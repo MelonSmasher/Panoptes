@@ -7,10 +7,10 @@ import { called, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
-import type { Location, Neighbor } from "../data/network";
+import type { Location, Neighbor, OwnWifi } from "../data/network";
 import { waitingQuery } from "../data/queries";
 import type { Device, Named } from "../data/types";
-import { howSure, Point, SawItThere } from "../parts/accessPoints";
+import { howSure, isSure, Point, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
 import { At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { Port, Runs } from "../parts/ports";
@@ -33,7 +33,7 @@ export function Network({ device }: { device: Device }) {
         <section className="network">
           <h2>{here.every((l) => l.behind || l.several || l.onAccessPoint || l.at.somewhereBehind) ? "Where it's connected" : "Where it's plugged in"}</h2>
           {here.map((l) => (
-            <Here key={keyOf(l)} location={l} />
+            <Here key={keyOf(l)} location={l} own={device.ownWifi} />
           ))}
         </section>
       )}
@@ -81,22 +81,9 @@ function WaitingForIt({ id }: { id: string }) {
 
 const keyOf = (l: Location) => `${l.at.device.id} ${l.at.port} ${l.vlan} ${l.mac} ${l.from.getTime()}`;
 
-function Vlan({ id, name }: { id: number; name: string }) {
-  return (
-    <>
-      <Pivot filter="vlan" value={String(id)} />
-      {name && (
-        <>
-          {" "}
-          (<Untrusted text={name} />)
-        </>
-      )}
-    </>
-  );
-}
-
-function Here({ location: l }: { location: Location }) {
-  const sure = howSure(l);
+function Here({ location: l, own }: { location: Location; own?: OwnWifi }) {
+  const sure = howSure(l, own);
+  const wifi = isSure(l, own) ? own : undefined;
   const power = l.power && powerSaid(l.power);
   const port = (
     <>
@@ -134,13 +121,24 @@ function Here({ location: l }: { location: Location }) {
             , at <Runs of={l} />
           </>
         )}
-        {l.vlan !== undefined && (
+        {l.vlan !== undefined && !wifi && (
           <>
             , in VLAN <Vlan id={l.vlan} name={l.vlanName} />
           </>
         )}
         , with <Pivot filter="mac" value={l.mac} />
       </p>
+      {wifi && (
+        <p>
+          On the Wi-Fi <Pivot filter="wifi" value={wifi.name} />
+          {l.vlan !== undefined && (
+            <>
+              , in VLAN <Vlan id={l.vlan} name={l.vlanName} />
+            </>
+          )}
+          . <SignedIn own={wifi} place={l} />
+        </p>
+      )}
       <p className="network__aside">
         Since <At date={l.from} />. <SawItThere location={l} />
         {power && ` ${power}.`}

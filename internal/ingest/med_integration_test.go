@@ -209,9 +209,10 @@ func TestIntegrationGapsInLLDPMEDAreFilledFromBefore(t *testing.T) {
 	cycle := n.read(t, w, w.at(0), "access-1")
 	port := ifIndexIn(t, cycle, "0/1")
 	w.one(t, i, only(cycle, interfaces)...)
-	w.one(t, i, medReading(w, 40, port, phone, &envelopev1.LldpMed{Model: proto.String("EX 411")}))
+	w.one(t, i, medReading(w, 40, port, phone, &envelopev1.LldpMed{Model: proto.String("EX 411"), PowerRequired: proto.Uint32(6490)}))
 	unread := &envelopev1.SnapshotError{Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT, Message: "no", Subject: proto.String("lldpXMedRemInventoryTable")}
-	for minutes, want := range map[float64]string{20: "", 60: "EX 411"} {
+	filled := func(minutes float64, want string, power uint32) {
+		t.Helper()
 		c := medReading(w, minutes, port, phone, nil, unread).GetSnapshot()
 		if err := inventory.New(w.pool, inventory.Config{}).Try(t.Context(), "acme", func(ctx context.Context, tx *inventory.Tx) error {
 			s := newSwitches(tx, "acme", &network{}, nil, newEvidence("acme", w.at(61), &network{}, &Config{}, nil))
@@ -219,10 +220,16 @@ func TestIntegrationGapsInLLDPMEDAreFilledFromBefore(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if got := c.GetSnmpLldp().Neighbors[0].System.GetMed().GetModel(); got != want {
-			t.Errorf("a reading of minute %v has %q, want %q", minutes, got, want)
+		if med := c.GetSnmpLldp().Neighbors[0].System.GetMed(); med.GetModel() != want || med.GetPowerRequired() != power {
+			t.Errorf("a reading of minute %v has %q and asks for %d mW, want %q and %d", minutes, med.GetModel(), med.GetPowerRequired(), want, power)
 		}
 	}
+	filled(20, "", 0)
+	filled(60, "EX 411", 6490)
+	// Somebody deletes another neighbor, and the reading that named both goes.
+	w.exec(t, `DELETE FROM infrastructure_snapshots WHERE method = 'snmp_lldp'`)
+	filled(20, "", 0)
+	filled(60, "EX 411", 6490)
 }
 
 // An eye heard a telephone before that was deleted, and only the ID of its port has its MAC address: something else passed the frame on.

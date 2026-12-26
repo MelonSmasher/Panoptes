@@ -99,6 +99,9 @@ type Device struct {
 	Type string
 	// Facts are its maker, its model and what it runs, as far as it says so itself.
 	Facts []Fact
+	// OwnWiFi is the Wi-Fi that it's on by its own sign-in. A device that's read for somebody who may only see some address
+	// spaces has none.
+	OwnWiFi string
 	// Known says that a user has marked it as known.
 	Known bool
 	// Visitor says that it has only been seen in networks for visitors, and that nobody has decided anything about it.

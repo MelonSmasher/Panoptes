@@ -44,6 +44,7 @@ const words: Record<string, string> = {
   "ssl.cert.issuer.cn": "who issued their certificates",
   "smb.signing": "whether file sharing is signed",
   "smb.version": "version of file sharing",
+  "ssh.shared": "whether others have their SSH host key",
   "ssh.weak": "outdated SSH algorithm",
   "ssl.version": "TLS version",
   switch: "switch",
@@ -55,6 +56,7 @@ const words: Record<string, string> = {
   vuln: "vulnerability",
   "vuln.kev": "whether a vulnerability is exploited elsewhere",
   "vuln.severity": "how severe their vulnerabilities are",
+  wifi: "Wi-Fi",
 };
 
 export const filterWords = (filter: string): string => words[filter] ?? filter;

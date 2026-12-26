@@ -68,3 +68,14 @@ func TestReadMEDThatNobodyFilledIn(t *testing.T) {
 		}
 	}
 }
+
+// What's stored of a neighbor can be put back into a later reading of it, and then the same is read again.
+func TestWhatIsStoredOfMEDIsReadAgain(t *testing.T) {
+	t.Parallel()
+	all := MED{Class: 3, Maker: "Example", Model: "EX 411", Hardware: "A2", Firmware: "1.1", Software: "2.2", Serial: "SN-1", Asset: "Desk 4", Power: 6490}
+	for _, m := range []MED{all, {Class: 1}, {Class: 4, Model: "AP 9"}, {Serial: "SN-2"}, {Power: 3840}} {
+		if got := readMED(m.Message()); got == nil || *got != m {
+			t.Errorf("%+v is read as %+v", m, got)
+		}
+	}
+}

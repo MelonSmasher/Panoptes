@@ -305,7 +305,7 @@ func TestServiceDetails(t *testing.T) {
 		Self: &indexer.Self{Maker: "Signify", Model: "BSB002", Serial: "00005EFFFE005301", Firmware: "1978827000", ReadAt: &issued, Readings: []indexer.Reading{
 			{Kind: indexer.SupplyLeft, Name: "Black toner", Value: new(int64(40))}, {Kind: indexer.SupplyLeft, Name: "Drum", Some: true}, {Kind: indexer.WasteFull, Value: new(int64(75))}, {Kind: indexer.PagesPrinted, Value: new(int64(12408))},
 		}},
-		SSH: &indexer.SSH{Weak: []string{"3des-cbc"}}, SMB: &indexer.SMB{Versions: []string{"1"}, Signing: "off"},
+		SSH: &indexer.SSH{Weak: []string{"3des-cbc"}, Shared: new(true), Others: 2}, SMB: &indexer.SMB{Versions: []string{"1"}, Signing: "off"},
 		SSL: &indexer.SSL{Text: "every word", OnlyAgreed: true, Cert: &indexer.Certificate{
 			Subject: indexer.Subject{Names: []string{"nas.example.com"}, DN: "CN=nas.example.com"}, Issuer: indexer.Issuer{Name: "Example CA", DN: "CN=Example CA"},
 			Issued: issued, Expires: expires, SelfSigned: true,
@@ -324,7 +324,7 @@ func TestServiceDetails(t *testing.T) {
 		}
 	}
 	for filter, want := range map[string]string{"http.status": "301", "http.title": "Moved", "ssl.cert.subject.cn": "nas.example.com", "ssl.cert.issuer.cn": "Example CA",
-		"has_screenshot": "", "ssh.weak": "3des-cbc", "smb.version": "1", "smb.signing": "off", "app": "Nextcloud", "app.version": "35.0.4",
+		"has_screenshot": "", "ssh.weak": "3des-cbc", "ssh.shared": "true", "smb.version": "1", "smb.signing": "off", "app": "Nextcloud", "app.version": "35.0.4",
 		"self.maker": "Signify", "self.model": "BSB002", "self.serial": "00005EFFFE005301", "self.firmware": "1978827000"} {
 		if fields[filter] != want {
 			t.Errorf("%s is %q, want %q", filter, fields[filter], want)
@@ -333,7 +333,7 @@ func TestServiceDetails(t *testing.T) {
 	got.Key, got.Fields = "", nil
 	want := &apiv1.Service{
 		Port: 443, Transport: "tcp", Protocol: "http", Source: "active", Ip: "192.0.2.5", Access: "open", HttpServer: "nginx", HttpLocation: "https://nas.example.com/",
-		FirstSeenAt: timestamppb.New(issued), OtherTlsVersionsUntried: true,
+		FirstSeenAt: timestamppb.New(issued), OtherTlsVersionsUntried: true, SshKeyOthers: 2,
 		Certificate: &apiv1.Certificate{IssuedAt: timestamppb.New(issued), ExpiresAt: timestamppb.New(expires), SelfSigned: true, Subject: "CN=nas.example.com", Issuer: "CN=Example CA"},
 		Screenshot:  &apiv1.Screenshot{Id: "shot", TakenAt: timestamppb.New(issued), OcrText: "a long text"},
 		ReadingsAt:  timestamppb.New(issued), Readings: []*apiv1.Reading{

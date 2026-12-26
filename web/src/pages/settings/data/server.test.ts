@@ -251,7 +251,6 @@ test("where the networks are", async () => {
           exclusions: [{ exclusionId: "x1", cidr: "192.0.2.9/32", reason: "Fragile" }],
           ownedNetworks: [{ cidr: "203.0.113.0/24", note: "Ours" }],
           macConventions: [{ prefix: "02:42", note: "Docker's containers", builtIn: true }, { prefix: "06:00:5e", note: "The cluster", createdAt }],
-          wifiNames: [{ site: office, vlan: 50, name: "Guests", createdAt }],
           commonPorts: [{ tcp: [22, 80], udp: [53], builtIn: true }, { site: office, tcp: [22] }],
           attachedDefaults: { reverseDns: true, reach: { case: "attached", value: attached } },
           routedDefaults: { reverseDns: true, reach: { case: "routed", value: { sweepMinutes: 30, tcpPorts: [22] } } },
@@ -283,7 +282,6 @@ test("where the networks are", async () => {
     { prefix: "02:42", note: "Docker's containers", builtIn: true },
     { prefix: "06:00:5e", note: "The cluster", builtIn: false },
   ]);
-  expect(network.wifiNames).toEqual([{ site: office, vlan: 50, name: "Guests" }]);
   expect(network.commonPorts).toEqual([
     { site: undefined, tcp: [22, 80], udp: [53], builtIn: true },
     { site: office, tcp: [22], udp: [], builtIn: false },

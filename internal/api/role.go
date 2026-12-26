@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/nats-io/nkeys"
 	"golang.org/x/sync/errgroup"
@@ -21,9 +22,11 @@ import (
 	"github.com/melonsmasher/panoptes/internal/blob"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/indexer/opensearch"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/nps"
+	"github.com/melonsmasher/panoptes/internal/ingest/wifi"
 	"github.com/melonsmasher/panoptes/internal/notifier/outbound"
 	storedqueries "github.com/melonsmasher/panoptes/internal/query/stored"
 	"github.com/melonsmasher/panoptes/internal/roles"
@@ -344,16 +347,48 @@ func (s *Server) upkeep(ctx context.Context, keepLookups time.Duration) {
 	}
 }
 
-// A server may be offline while its records wait for the inventory to catch up.
+// A server may be offline while its records wait for the inventory to catch up. What sign-ins and switches say together about the
+// Wi-Fi of a VLAN is worked out right after that.
 func (s *Server) maintainNetworkSignIns(ctx context.Context) {
 	for {
 		if err := nps.Maintain(ctx, s.pool, s.now()); err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "couldn’t update network sign-ins", "error", err)
 		}
+		if err := s.learnWifi(ctx); err != nil && ctx.Err() == nil {
+			s.log.WarnContext(ctx, "couldn't work out which Wi-Fi is in which VLAN", "error", err)
+		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.wifi:
 		case <-time.After(10 * time.Minute):
 		}
 	}
+}
+
+// wifiSoon has the devices indexed again right away that have another name of a Wi-Fi now, instead of within 10 minutes.
+func (s *Server) wifiSoon() {
+	select {
+	case s.wifi <- struct{}{}:
+	default: // it's about to happen already
+	}
+}
+
+func (s *Server) learnWifi(ctx context.Context) error {
+	rows, _ := s.pool.Query(ctx, `SELECT org_id FROM organizations ORDER BY org_id`)
+	orgs, err := pgx.CollectRows(rows, pgx.RowTo[identity.OrgID])
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, org := range orgs {
+		c, err := wifi.Run(ctx, s.pool, org, s.now())
+		if err != nil { // the others have theirs all the same
+			errs = append(errs, fmt.Errorf("%s: %w", org, err))
+		}
+		if c.VLANs > 0 {
+			s.log.InfoContext(ctx, "the Wi-Fi of some VLANs is called something else now", "org", org, "vlans", c.VLANs)
+		}
+	}
+	return errors.Join(errs...)
 }

@@ -133,3 +133,35 @@ func TestIntegrationSignInFieldsNobodyKnows(t *testing.T) {
 		t.Errorf("%d sign-ins, on %q, %v", total, name, err)
 	}
 }
+
+// told is what the search index has. If the device was somewhere else since its last sign-in, nobody knows what that is.
+func TestIntegrationSignInAfterAMove(t *testing.T) {
+	pool, ctx, now := setup(t), t.Context(), time.Now().UTC().Truncate(time.Second)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	number := int64(0)
+	again := func(when string, ago time.Duration, want string) {
+		t.Helper()
+		r := sample(now.Add(-ago))
+		number++
+		r.Number, r.CalledStationID = number, "02-00-5E-00-53-10:Staff"
+		if _, err := Import(ctx, pool, "one", post(t, r), now); err != nil {
+			t.Fatal(err)
+		}
+		var told string
+		if err := pool.QueryRow(ctx, `SELECT coalesce(told, '?') FROM signin_wifi`).Scan(&told); err != nil || told != want {
+			t.Errorf("%s: told is %q, want %q, %v", when, told, want, err)
+		}
+		exec(`UPDATE signin_wifi SET told = 'Staff'`)
+	}
+	exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'switch', 1, 'infrastructure', 'active', now(), false, now(), now(), now())`)
+	again("the first one", 60*time.Minute, "?")
+	again("the same again", 50*time.Minute, "Staff")
+	exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ('acme', $1::text::macaddr, 40, 'sw', 'switch', '1', $2, $2, true)`, testMAC, now.Add(-45*time.Minute))
+	again("it was somewhere else", 40*time.Minute, "?")
+	again("and stays there", 30*time.Minute, "Staff")
+}

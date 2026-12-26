@@ -55,7 +55,8 @@ for good. But what's deleted can't be brought back, and a leftover that points t
   the switch's own data back, and nothing else counts as gone or moved in between. Dropping a chunk of a snapshot that is still
   arriving loses that one reading for the other devices in it until the next poll, and its other chunks age out within 7 days. If a
   switch's neighbor table is dropped when its only neighbor is deleted and an older out-of-order reading arrives before the next poll,
-  a neighbor that had left can briefly count as current until the next poll clears it.
+  a neighbor that had left can briefly count as current until the next poll clears it. Raw readings are only searched for MAC addresses
+  and IDs, and not for the device's name or serial number.
 - **What stays:** older entries in the log of changes, script queries (`script_log`) for 90 days, the event bus stream (`evt.>`)
   for 7 days, set-aside messages for up to 30 days if they arrive after the deletion, messages that were sent, digests that name the
   device among others for up to 90 days, and backups.

@@ -7,7 +7,7 @@ import type { PageChange } from "../parts/PageChange";
 import type { NotWatched } from "./watching";
 import type { Contest } from "../parts/contest";
 import type { TextRange } from "../../../text/untrusted";
-import type { Behind, Connected, Location, Move, SwitchOnPort, SwitchPorts, Waiting, WaitingFilter } from "./network";
+import type { Behind, Connected, Location, Move, OwnWifi, SwitchOnPort, SwitchPorts, Waiting, WaitingFilter } from "./network";
 import type { Vulnerability as FoundVulnerability } from "../../monitor/data/types";
 import type { DeviceDays, Occupancy } from "./occupancy";
 import type { AddressApi } from "./address";
@@ -454,6 +454,8 @@ export interface Service {
   noLogin: boolean;
   /** Set if only the version of TLS that was agreed on is known, because nobody tried whether it takes others too. */
   otherTlsUntried?: boolean;
+  /** How many other devices have the same SSH host key. Not set if there are none. */
+  sameKey?: number;
   /** What the device keeps count of by itself, such as a printer's toner. Not set if there's nothing. */
   readings?: { read: Date; list: Reading[] };
   /** The address that it was found at. Not set if it was overheard. */
@@ -608,6 +610,8 @@ export interface Device {
   polled: boolean;
   /** It's an access point, so connected() has who's connected through it. */
   accessPoint?: boolean;
+  /** Not set if no sign-in server has ever reported one. */
+  ownWifi?: OwnWifi;
   /** Since when it's a visitor: it has only been seen in networks for visitors. */
   visitorSince?: Date;
   /** When a visitor was in another network for the first time. */

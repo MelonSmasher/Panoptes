@@ -51,6 +51,8 @@ type refusal struct {
 	key, account string
 	reason       refusals.Reason
 	code         int
+	// policy is the server's own name for the policy that it went by, or "".
+	policy string
 	// tried is the number for the name, if this can have been a guess.
 	tried int32
 }
@@ -69,6 +71,7 @@ func (n *Importer) refused(org, typed string, r Record, known *accounts) (f refu
 	}
 	f = refusal{at: r.At, number: r.Number, mac: r.MAC, kind: refusals.Unknown, place: r.place()}
 	f.reason, f.code = why(r.Reason)
+	f.policy = policyName(r.Policy)
 	name := bare(typed)
 	if r.Host != "" {
 		match := host.FindStringSubmatch(r.Host)
@@ -102,6 +105,17 @@ func (n *Importer) refused(org, typed string, r Record, known *accounts) (f refu
 		f.tried = n.number(org, r.MAC, name)
 	}
 	return f, true
+}
+
+// policyName is what a policy is called, or "" if there was none: Windows writes a dash then. A very long name gets the one that all of those share.
+func policyName(name string) string {
+	switch name = strings.TrimSpace(name); {
+	case name == "-":
+		return ""
+	case len([]rune(name)) > 100:
+		return otherPolicy
+	}
+	return name
 }
 
 // directoryName is an account as signin_days has it, if a directory can have put it like that: with its domain, or the last part of its path there.
@@ -186,9 +200,10 @@ func (f refusal) same() same {
 type daily struct {
 	same
 	place
-	account     string
-	first, last time.Time
-	total       int64
+	// account and policy are those of the last one.
+	account, policy string
+	first, last     time.Time
+	total           int64
 }
 
 // deviceDay is what a server has stored of a MAC address and a day.
@@ -251,7 +266,7 @@ func (w *writer) add(f refusal) {
 		r.first = f.at
 	}
 	if !f.at.Before(r.last) {
-		r.last, r.account = f.at, f.account
+		r.last, r.account, r.policy = f.at, f.account, f.policy
 	}
 }
 
@@ -413,10 +428,11 @@ func (w *writer) writeRefusals(ctx context.Context) error {
 }
 
 func queue(batch *pgx.Batch, w *writer, d *daily) {
-	batch.Queue(`INSERT INTO signin_refusals AS r (org_id, server_id, day, mac, kind, identity_key, account, reason, code, nas, nas_address, port, wifi, nas_port, first_at, last_at, total)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+	batch.Queue(`INSERT INTO signin_refusals AS r (org_id, server_id, day, mac, kind, identity_key, account, reason, code, nas, nas_address, port, wifi, nas_port, first_at, last_at, total, policy)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		ON CONFLICT (org_id, server_id, day, mac, kind, identity_key, reason, code, nas, nas_address, port, wifi, nas_port) DO UPDATE SET
 			account = CASE WHEN excluded.last_at >= r.last_at THEN excluded.account ELSE r.account END,
+			policy = CASE WHEN excluded.last_at >= r.last_at THEN excluded.policy ELSE r.policy END,
 			first_at = least(r.first_at, excluded.first_at), last_at = greatest(r.last_at, excluded.last_at), total = r.total + excluded.total`,
-		w.org, w.server, d.day, d.mac, d.kind, d.key, d.account, d.reason, d.code, d.nas, d.address, d.port, d.wifi, d.nasPort, d.first, d.last, d.total)
+		w.org, w.server, d.day, d.mac, d.kind, d.key, d.account, d.reason, d.code, d.nas, d.address, d.port, d.wifi, d.nasPort, d.first, d.last, d.total, d.policy)
 }

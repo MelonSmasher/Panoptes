@@ -565,6 +565,8 @@ message Service {
   google.protobuf.Timestamp readings_at = 18;
   // The answer came through a reverse proxy.
   bool passed_on = 19;
+  // How many other devices have the same SSH host key. Addresses and parts of the same gear don't count.
+  uint32 ssh_key_others = 20;
   // Unset if there's none.
   Screenshot screenshot = 30;
 }

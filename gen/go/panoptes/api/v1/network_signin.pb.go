@@ -954,10 +954,12 @@ type Refusal struct {
 	// What the Wi-Fi is called, if that's known.
 	Wifi string `protobuf:"bytes,14,opt,name=wifi,proto3" json:"wifi,omitempty"`
 	// The number that a switch gave for its port. 0: it didn't.
-	NasPort       uint64                 `protobuf:"varint,15,opt,name=nas_port,json=nasPort,proto3" json:"nas_port,omitempty"`
-	First         *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=first,proto3" json:"first,omitempty"`
-	Last          *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=last,proto3" json:"last,omitempty"`
-	Times         uint64                 `protobuf:"varint,18,opt,name=times,proto3" json:"times,omitempty"`
+	NasPort uint64                 `protobuf:"varint,15,opt,name=nas_port,json=nasPort,proto3" json:"nas_port,omitempty"`
+	First   *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=first,proto3" json:"first,omitempty"`
+	Last    *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=last,proto3" json:"last,omitempty"`
+	Times   uint64                 `protobuf:"varint,18,opt,name=times,proto3" json:"times,omitempty"`
+	// What the sign-in server calls the policy that it went by last. Empty if none fits, or if it didn't say.
+	Policy        string `protobuf:"bytes,20,opt,name=policy,proto3" json:"policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1118,6 +1120,13 @@ func (x *Refusal) GetTimes() uint64 {
 	return 0
 }
 
+func (x *Refusal) GetPolicy() string {
+	if x != nil {
+		return x.Policy
+	}
+	return ""
+}
+
 var File_panoptes_api_v1_network_signin_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
@@ -1184,7 +1193,7 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\brefusals\x18\x01 \x03(\v2\x18.panoptes.api.v1.RefusalR\brefusals\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\x12!\n" +
-	"\fonly_counted\x18\x03 \x01(\x04R\vonlyCounted\"\xf2\x03\n" +
+	"\fonly_counted\x18\x03 \x01(\x04R\vonlyCounted\"\x8a\x04\n" +
 	"\aRefusal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
@@ -1206,7 +1215,8 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\bnas_port\x18\x0f \x01(\x04R\anasPort\x120\n" +
 	"\x05first\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\x05first\x12.\n" +
 	"\x04last\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12\x14\n" +
-	"\x05times\x18\x12 \x01(\x04R\x05times2\x98\x05\n" +
+	"\x05times\x18\x12 \x01(\x04R\x05times\x12\x16\n" +
+	"\x06policy\x18\x14 \x01(\tR\x06policy2\x98\x05\n" +
 	"\x14NetworkSignInService\x12m\n" +
 	"\x12CreateSignInServer\x12*.panoptes.api.v1.CreateSignInServerRequest\x1a+.panoptes.api.v1.CreateSignInServerResponse\x12m\n" +
 	"\x12RevokeSignInServer\x12*.panoptes.api.v1.RevokeSignInServerRequest\x1a+.panoptes.api.v1.RevokeSignInServerResponse\x12m\n" +

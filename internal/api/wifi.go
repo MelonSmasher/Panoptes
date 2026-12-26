@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -80,6 +81,7 @@ func (s settingsService) AddWifiName(ctx context.Context, req *connect.Request[a
 	if err != nil {
 		return nil, err
 	}
+	s.wifiSoon()
 	s.log.InfoContext(ctx, "added the name of a Wi-Fi", "site", n.GetSite().GetId(), "vlan", vlan, "by", who.id)
 	return connect.NewResponse(&apiv1.AddWifiNameResponse{WifiName: n}), nil
 }
@@ -106,6 +108,7 @@ func (s settingsService) RemoveWifiName(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
+	s.wifiSoon()
 	s.log.InfoContext(ctx, "removed the name of a Wi-Fi", "site", siteID, "vlan", vlan, "by", who.id)
 	return connect.NewResponse(&apiv1.RemoveWifiNameResponse{}), nil
 }
@@ -116,18 +119,93 @@ type vlanAt struct {
 	vlan   uint32
 }
 
-// wifiNames returns what people call the Wi-Fi of the VLANs of these switches, by the sites that the switches are at.
-func (s *Server) wifiNames(ctx context.Context, orgID string, switches ...string) (map[vlanAt][]string, error) {
-	if len(switches) == 0 {
+// calledWifi is what the Wi-Fi of a VLAN is called: by people, and by the sign-ins of devices in it.
+type calledWifi struct{ said, learned []string }
+
+// wifiNames returns that for VLANs of switches, by the sites that the switches are at.
+func (s *Server) wifiNames(ctx context.Context, orgID string, places ...vlanAt) (map[vlanAt]calledWifi, error) {
+	devices, vlans := []string{}, []uint32{}
+	for _, p := range places {
+		if p.device != "" && p.vlan != 0 {
+			devices, vlans = append(devices, p.device), append(vlans, p.vlan)
+		}
+	}
+	if len(devices) == 0 {
 		return nil, nil
 	}
-	rows, _ := s.pool.Query(ctx, `SELECT i.device_id, w.vlan, w.name FROM infrastructure_devices i JOIN wifi_names w ON w.org_id = $1 AND w.site_id = i.site_id
-		WHERE i.org_id = $1 AND i.device_id = ANY ($2) ORDER BY w.name COLLATE "C"`, orgID, switches)
-	names := map[vlanAt][]string{}
+	// Each VLAN is asked about by itself, or else the view would go through all sign-ins.
+	rows, _ := s.pool.Query(ctx, `SELECT x.device, x.vlan, coalesce(said.names, '{}'), coalesce(learned.names, '{}')
+		FROM (SELECT DISTINCT * FROM unnest($2::text[], $3::integer[]) x (device, vlan)) x JOIN infrastructure_devices i ON i.org_id = $1 AND i.device_id = x.device
+		CROSS JOIN LATERAL (SELECT array_agg(w.name ORDER BY w.name COLLATE "C") AS names FROM wifi_names w WHERE w.org_id = $1 AND w.site_id = i.site_id AND w.vlan = x.vlan) said
+		CROSS JOIN LATERAL (SELECT array_agg(w.name ORDER BY w.name COLLATE "C") AS names FROM wifi_learned w WHERE w.org_id = $1 AND w.site_id = i.site_id AND w.vlan = x.vlan) learned`, orgID, devices, vlans)
+	names := map[vlanAt]calledWifi{}
 	var at vlanAt
-	var name string
-	if _, err := pgx.ForEachRow(rows, []any{&at.device, &at.vlan, &name}, func() error { names[at] = append(names[at], name); return nil }); err != nil {
+	var said, learned []string
+	if _, err := pgx.ForEachRow(rows, []any{&at.device, &at.vlan, &said, &learned}, func() error {
+		names[at] = calledWifi{slices.Clone(said), slices.Clone(learned)}
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("reading the names of Wi-Fi: %w", err)
 	}
 	return names, nil
+}
+
+// maxWifiPlaces is how many the settings show.
+const maxWifiPlaces = 5000
+
+// ListWifiNames implements the service.
+func (s settingsService) ListWifiNames(ctx context.Context, _ *connect.Request[apiv1.ListWifiNamesRequest]) (*connect.Response[apiv1.ListWifiNamesResponse], error) {
+	rows, _ := s.pool.Query(ctx, `
+		WITH w AS MATERIALIZED (SELECT x.site_id, x.vlan, x.name, bool_or(x.learned) AS learned FROM (
+				SELECT site_id, vlan, name, true AS learned FROM wifi_learned WHERE org_id = $1 UNION ALL SELECT site_id, vlan, name, false FROM wifi_names WHERE org_id = $1) x GROUP BY 1, 2, 3),
+		called AS (SELECT DISTINCT ON (i.site_id, v.vlan) i.site_id, v.vlan, v.name FROM infrastructure_devices i
+				JOIN infrastructure_vlans v ON v.org_id = $1 AND v.infrastructure_device_id = i.infrastructure_device_id
+			WHERE i.org_id = $1 AND v.name <> '' GROUP BY i.site_id, v.vlan, v.name ORDER BY i.site_id, v.vlan, count(*) DESC, v.name COLLATE "C"),
+		here AS (SELECT i.site_id, l.vlan, count(DISTINCT m.device_id) AS devices FROM infrastructure_devices i
+				JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = i.infrastructure_device_id AND l.current
+				JOIN device_macs m ON m.org_id = $1 AND m.mac = l.mac AND m.address_space_id IN ('', i.address_space_id)
+			WHERE i.org_id = $1 AND (i.site_id, l.vlan) IN (SELECT site_id, vlan FROM w) GROUP BY 1, 2)
+		SELECT w.name, w.site_id, s.name, w.vlan, coalesce(c.name, ''), coalesce(h.devices, 0), w.learned
+		FROM w JOIN sites s ON s.org_id = $1 AND s.site_id = w.site_id LEFT JOIN called c ON c.site_id = w.site_id AND c.vlan = w.vlan LEFT JOIN here h ON h.site_id = w.site_id AND h.vlan = w.vlan
+		ORDER BY lower(w.name), w.name COLLATE "C", lower(s.name), w.site_id, w.vlan LIMIT $2`, caller(ctx).orgID, maxWifiPlaces)
+	places, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.ListWifiNamesResponse_Place, error) {
+		p := &apiv1.ListWifiNamesResponse_Place{Site: &apiv1.Named{}}
+		return p, row.Scan(&p.Name, &p.Site.Id, &p.Site.Name, &p.Vlan, &p.VlanName, &p.DevicesNow, &p.Learned)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing which Wi-Fi leads to which VLAN: %w", err)
+	}
+	return connect.NewResponse(&apiv1.ListWifiNamesResponse{Places: places}), nil
+}
+
+// ownWifi fills in which Wi-Fi the device has signed in to last.
+func (s *Server) ownWifi(ctx context.Context, orgID string, d *apiv1.Device) error {
+	w := &apiv1.Device_OwnWifi{}
+	var since, last time.Time
+	var id, name string
+	// A device that's polled lists its addresses itself. Two address spaces can have the same one, and then it's nobody's.
+	err := s.pool.QueryRow(ctx, `
+		SELECT w.name, w.since, w.last_at, w.is_now, w.vlan, coalesce(v.name, ''), w.mac::text, w.nas, coalesce(host(w.nas_address), ''), coalesce(d.device_id, ''), coalesce(`+calledName+`, ''),
+			coalesce(t.type = 'WAP', false) OR EXISTS (SELECT 1 FROM infrastructure_devices i WHERE i.org_id = $1 AND i.device_id = d.device_id AND is_access_point($1, i.infrastructure_device_id))
+		FROM device_wifi($1, $2) w LEFT JOIN infrastructure_vlans v ON v.org_id = $1 AND v.infrastructure_device_id = w.switch AND v.vlan = w.vlan
+		LEFT JOIN LATERAL (SELECT min(x.device_id) AS device_id FROM (
+				SELECT b.device_id FROM address_spaces p JOIN bindings b ON b.org_id = $1 AND b.address_space_id = p.address_space_id AND b.ip = w.nas_address
+					WHERE p.org_id = $1 AND b.closed_at IS NULL AND NOT b.contested
+				UNION SELECT i.device_id FROM address_spaces p JOIN infrastructure_addresses a ON a.org_id = $1 AND a.address_space_id = p.address_space_id AND a.ip = w.nas_address
+					JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = a.infrastructure_device_id WHERE p.org_id = $1 AND i.device_id IS NOT NULL) x HAVING count(*) = 1) k ON true
+		LEFT JOIN devices d ON d.org_id = $1 AND d.device_id = k.device_id
+		LEFT JOIN device_types_now t ON t.org_id = $1 AND t.device_id = d.device_id`, orgID, d.GetDeviceId()).
+		Scan(&w.Name, &since, &last, &w.Still, &w.Vlan, &w.VlanName, &w.Mac, &w.AskedByName, &w.AskedByAddress, &id, &name, &w.AskedByAccessPoint)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading which Wi-Fi a device has signed in to: %w", err)
+	}
+	w.Since, w.LastAt = timestamp(&since), timestamp(&last)
+	if id != "" {
+		w.AskedBy = &apiv1.Named{Id: id, Name: name}
+	}
+	d.OwnWifi = w
+	return nil
 }

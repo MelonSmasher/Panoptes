@@ -199,7 +199,11 @@ function Convert-Event($event) {
     if ($port -eq 'Wi-Fi' -and $station -and [Text.Encoding]::UTF8.GetByteCount($station) -le 512) {
         $row.CalledStationID = $station
     }
+    $row.Policy = [string]$fields['NetworkPolicyName']
+    if (-not $row.Policy) { $row.Policy = [string]$fields['PolicyName'] }
     if ($id -eq 6273) {
+        # It costs only the name of the policy if that is too long.
+        if ([Text.Encoding]::UTF8.GetByteCount($row.Policy) -gt 512) { $row.Policy = '' }
         if ([string]$fields['ReasonCode'] -match '^[0-9]{1,6}$') { $row.Reason = [int]$fields['ReasonCode'] }
         if ($port -eq 'Ethernet' -and [string]$fields['NASPort'] -match '^[0-9]{1,10}$') { $row.NASPort = [long]$fields['NASPort'] }
         if ($sent -match '^host/') { $row.Host = $sent }
@@ -219,8 +223,6 @@ function Convert-Event($event) {
         $row.HostSyntax = $sent -match '^host/'
         $row.SID = [string]$fields['SubjectUserSid']
         $row.Account = [string]$fields['FullyQualifiedSubjectUserName']
-        $row.Policy = [string]$fields['NetworkPolicyName']
-        if (-not $row.Policy) { $row.Policy = [string]$fields['PolicyName'] }
     }
     foreach ($value in $row.Values) {
         if ($value -is [string] -and [Text.Encoding]::UTF8.GetByteCount($value) -gt 512) {

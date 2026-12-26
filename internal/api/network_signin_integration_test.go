@@ -240,7 +240,7 @@ func TestIntegrationRefusals(t *testing.T) {
 	post(nps.Record{At: now.Add(-5 * time.Minute), MAC: wired, Name: "kim", Account: `EXAMPLE\kim`, SID: kim, Reason: 33},
 		nps.Record{At: now.Add(-4 * time.Minute), MAC: stranger, Name: "kim", Account: `EXAMPLE\kim`, SID: kim, Reason: 36},
 		nps.Record{At: now.Add(-3 * time.Minute), MAC: wireless, Name: "Correct-Horse", Account: `EXAMPLE\Correct-Horse`, SID: "S-1-0-0", Reason: 16},
-		nps.Record{At: now.Add(-2 * time.Minute), MAC: wired, Host: "host/PC-042.example.net", Reason: 48},
+		nps.Record{At: now.Add(-2 * time.Minute), MAC: wired, Host: "host/PC-042.example.net", Reason: 48, Policy: "Staff on Wi-Fi"},
 		nps.Record{At: now.Add(-time.Minute), MAC: stranger, Name: "Correct-Horse", Account: `EXAMPLE\Correct-Horse`, SID: "S-1-0-0", Reason: 23})
 	list := func(req *apiv1.ListRefusalsRequest) string {
 		t.Helper()
@@ -254,7 +254,7 @@ func TestIntegrationRefusals(t *testing.T) {
 			if r.GetDevice() != nil {
 				on = r.GetDevice().GetId()
 			}
-			if r.GetServer() != "East" || r.GetNas() != "ap-lobby" || r.GetWifi() != "Staff" || r.GetTimes() != 1 || r.GetLast() == nil || r.GetFirst() == nil {
+			if r.GetServer() != "East" || r.GetNas() != "ap-lobby" || r.GetWifi() != "Staff" || r.GetTimes() != 1 || r.GetLast() == nil || r.GetFirst() == nil || (r.GetPolicy() == "Staff on Wi-Fi") != (r.GetAccount() == "PC-042") {
 				t.Errorf("a refusal: %v", r)
 			}
 			all = append(all, strings.TrimSuffix(who+", "+on+", "+r.GetReason()+" "+strconv.Itoa(int(r.GetCode())), " 0"))

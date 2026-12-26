@@ -60,10 +60,18 @@ func (s networkSignInService) RevokeSignInServer(ctx context.Context, req *conne
 	return connect.NewResponse(&apiv1.RevokeSignInServerResponse{}), nil
 }
 
+// signedInThrough is the condition for reindex: that a device d is on a Wi-Fi because the server $2 says so.
+const signedInThrough = `EXISTS (SELECT 1 FROM signin_wifi w JOIN device_macs m ON m.org_id = w.org_id AND m.mac = w.mac
+	WHERE w.org_id = d.org_id AND w.server_id = $2 AND m.device_id = d.device_id)`
+
 func (s networkSignInService) DeleteSignInServer(ctx context.Context, req *connect.Request[apiv1.DeleteSignInServerRequest]) (*connect.Response[apiv1.DeleteSignInServerResponse], error) {
 	id := req.Msg.GetServerId()
 	err := s.writeAgain(ctx, func(tx pgx.Tx) error {
 		var name string
+		// The search has the Wi-Fi of these devices from this server.
+		if err := reindex(ctx, tx, caller(ctx).orgID, signedInThrough, id); err != nil {
+			return err
+		}
 		err := tx.QueryRow(ctx, `DELETE FROM signin_servers WHERE org_id=$1 AND server_id=$2 RETURNING name`, caller(ctx).orgID, id).Scan(&name)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return refuse(connect.CodeNotFound, "there is no such sign-in server")
@@ -77,6 +85,7 @@ func (s networkSignInService) DeleteSignInServer(ctx context.Context, req *conne
 		return nil, tooManySignIns(err)
 	}
 	s.whoseSoon() // what followed from its records goes with them
+	s.wifiSoon()
 	return connect.NewResponse(&apiv1.DeleteSignInServerResponse{}), nil
 }
 

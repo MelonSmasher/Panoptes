@@ -209,6 +209,19 @@ type view struct {
 	*topology.Wiring
 	hosts map[topology.Place]int
 	asked map[topology.Place]bool
+	read  map[string]tablesRead
+	leads map[topology.Place]time.Time
+}
+
+func (v view) LeadsSince(p topology.Place) time.Time { return v.leads[p] }
+
+func (v view) Partner(device, port string) (string, bool) {
+	for _, p := range v.Parts(topology.Place{Device: device, Port: port}) {
+		if p.Device != device {
+			return p.Device, v.read[device].forwarding.Sub(v.read[p.Device].forwarding) <= topology.Linger
+		}
+	}
+	return "", false
 }
 
 func (v view) Hosts(p topology.Place) int {
@@ -252,7 +265,7 @@ func (s *switches) relocate(ctx context.Context) error {
 		return err
 	}
 
-	v := view{Wiring: s.wiring, hosts: map[topology.Place]int{}, asked: map[topology.Place]bool{}}
+	v := view{Wiring: s.wiring, hosts: map[topology.Place]int{}, asked: map[topology.Place]bool{}, read: s.read, leads: s.leadsAt}
 	for m := range s.hosts {
 		topology.Locate(runs[m], v) // only to find out what it asks for
 	}
@@ -356,7 +369,7 @@ func (s *switches) settleExact(ctx context.Context, m *move) error {
 		}
 		if old := knownAt(m.was, n.Location); old != nil {
 			switch {
-			case old.exact():
+			case old.exact() && s.wiring.Role(n.Device, n.Port) != topology.Uplink:
 				// A shared crowd can be known only after its second half
 				// arrives. Keep earlier stays exact, and the announcer itself.
 				if since, ok := s.sharedSince[n.Place]; !ok || old.Since.Before(since) {
@@ -728,6 +741,9 @@ func (s *switches) storeLocations(ctx context.Context) error {
 // announce says which devices moved, now that it's known whose the addresses are. The search
 // index hears of every device whose location, or whose neighbors on the port, look different.
 func (s *switches) announce(ctx context.Context) error {
+	if err := s.touchWireless(ctx); err != nil {
+		return err
+	}
 	var macs, spaces []string
 	for _, m := range s.moves {
 		if m.differs || len(m.found) > 0 {
@@ -1091,6 +1107,27 @@ func (s *switches) announceNewcomers(ctx context.Context, list []newcomer) error
 		})
 	}
 	return nil
+}
+
+// touchWireless has those indexed again that a switch doesn't have any more where they were, or has again, if they may be on a Wi-Fi:
+// the search only says that of one that's there. There's nothing else in the index about it.
+func (s *switches) touchWireless(ctx context.Context) error {
+	var macs []string
+	for _, m := range s.moves {
+		if !m.differs && slices.ContainsFunc(m.now, func(n located) bool {
+			return slices.ContainsFunc(m.was, func(l located) bool { return l.VLAN == n.VLAN && l.Place == n.Place && l.wasCurrent != n.Current })
+		}) {
+			macs = append(macs, m.mac.String())
+		}
+	}
+	if len(macs) == 0 {
+		return nil
+	}
+	rows, _ := s.Query(ctx, `SELECT DISTINCT m.device_id FROM unnest($2::macaddr[]) k (mac) JOIN device_macs m ON m.org_id = $1 AND m.mac = k.mac
+		WHERE EXISTS (SELECT 1 FROM signin_wifi w WHERE w.org_id = $1 AND w.mac = k.mac)
+			OR EXISTS (SELECT 1 FROM locations l JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = l.infrastructure_device_id
+				JOIN wifi_told t ON t.org_id = $1 AND t.site_id = i.site_id AND t.vlan = l.vlan WHERE l.org_id = $1 AND l.mac = k.mac)`, s.org, macs)
+	return s.touchAll(rows)
 }
 
 // touchRelabeled has the devices indexed again that are on a port with other neighbors, or on one that runs differently.
