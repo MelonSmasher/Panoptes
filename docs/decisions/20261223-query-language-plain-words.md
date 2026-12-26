@@ -32,4 +32,5 @@ what a server that was still running has stored meanwhile. No rule starts over, 
 A test compiles more than 300 queries as they were before and as they're rewritten, and compares the searches.
 
 **What isn't covered.** Bookmarks have the new meaning. If somebody saves a search with a server of the old version during
-the seconds of an upgrade that has already rewritten it, that search gets the new meaning.
+the seconds of an upgrade that has already rewritten it, that search gets the new meaning. Since `query.Meaning` 4, `version:1.18` finds 1.18.0
+too and a stored one is written as `version:"1.18"`, so one that's saved in those seconds finds more until the next upgrade.

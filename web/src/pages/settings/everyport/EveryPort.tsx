@@ -196,11 +196,7 @@ function Estimate({ of, on, named }: { of: EveryPortEstimate; on: boolean; named
           </p>
         </details>
       )}
-      {silent > 0 && (
-        <p>
-          {counted(silent, "device")} {silent === 1 ? "answers" : "answer"} nothing but an eye.
-        </p>
-      )}
+      {silent > 0 && <p>{counted(silent, "device")} can't be reached by a worker.</p>}
       {possible && !measured && <p className="rounds__aside">An estimate, because no scan has ended here yet.</p>}
     </section>
   );

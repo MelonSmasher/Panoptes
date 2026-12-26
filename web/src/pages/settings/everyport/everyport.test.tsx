@@ -88,7 +88,8 @@ test.each<[string, Partial<EveryPortEstimate>, string[], string[]]>([
   ["an old worker", { days: 0, problem: "old_worker" }, ["It begins once every worker for these devices has this version."], ["connections an hour"]],
   ["devices next to a worker", { routed: 40, perHour: 15_600 }, ["About 15,600 more connections an hour through your router"], []],
   ["no router at all", { routed: 0, perHour: 0 }, ["7 days for a round"], ["connections an hour"]],
-  ["devices that answer nobody", { silent: 1 }, ["1 device answers nothing but an eye."], []],
+  ["a device that no worker can reach", { silent: 1 }, ["1 device can't be reached by a worker."], []],
+  ["devices that no worker can reach", { silent: 2 }, ["2 devices can't be reached by a worker."], []],
   ["nothing measured", { measured: false }, ["no scan has ended here yet"], []],
 ])("is honest about %s", async (_, some, says, not) => {
   showing({ estimates: [{ ...usual, ...some }] });

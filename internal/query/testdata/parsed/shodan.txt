@@ -51,6 +51,7 @@
   service[ssl.version:tlsv1.3 HTTP]
 
 > ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
+  warning 12-17 never_matches: Only TLS 1.0 and newer are looked for, so nothing has sslv2
   = ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3
   service[ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3]
 

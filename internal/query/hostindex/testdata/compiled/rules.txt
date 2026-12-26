@@ -64,7 +64,7 @@
   {0: +status is "active" +vendor has "acme" +(site.name is "office" OR site.id is "office")}
 
 > product:nginx version:1.24.0 product:openssh version:9.6
-  {0: +services#0.service.0[{+services.product has "nginx" +services.version is "1.24.0"}] +services#0.service.1[{+services.product has "openssh" +services.version is "9.6"}]}
+  {0: +services#0.service.0[{+services.product has "nginx" +{"regexp": {"services.version": {"flags": "NONE", "value": "1\\.24\\.0([^0-9].*)?"}}}}] +services#0.service.1[{+services.product has "openssh" +{"regexp": {"services.version": {"flags": "NONE", "value": "9\\.6([^0-9].*)?"}}}}]}
 
 > port:22 port:3389 "remote desktop"
   {0: +(hostname.words has "remote desktop" OR note has "remote desktop" OR tag_words has "remote desktop" OR locations[locations.port.description.words has "remote desktop"]) +services#0.service.0[services.port is 22] +services#0.service.1[services.port is 3389]}

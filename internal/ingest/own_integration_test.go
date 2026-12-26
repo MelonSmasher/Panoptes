@@ -716,6 +716,7 @@ func TestIntegrationSomebodyNewGetsAnAccessPointsAddress(t *testing.T) {
 		"its eye is off, and it was asked before that":   {"eye", "infrastructure true", false},
 		"its eye can't reach it, whoever may be there":   {"path", "infrastructure true", false},
 		"it gives everything but one table, and is read": {"table", "infrastructure true", false},
+		"it has just answered all but one table":         {"just answered", "infrastructure true", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -727,6 +728,9 @@ func TestIntegrationSomebodyNewGetsAnAccessPointsAddress(t *testing.T) {
 			w.exec(t, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, version, credentials) VALUES ('acme', 'core-1', 'v2c', '\x01')`)
 			at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
 			w.one(t, i, n.read(t, w, at(0), "core-1")...)
+			if tt.why == "just answered" {
+				w.one(t, i, n.read(t, w, at(195), "core-1")...)
+			}
 
 			w.one(t, i, w.sweep(at(200), newcomer+" 192.0.2.1"))
 			w.want(t, "who has the address at first", holder, "infrastructure true")
@@ -737,6 +741,9 @@ func TestIntegrationSomebodyNewGetsAnAccessPointsAddress(t *testing.T) {
 				w.doesNotAnswer(t, "core-1", w.at(190), "timeout: nobody")
 			case "path":
 				w.doesNotAnswer(t, "core-1", w.at(210), "path: no route")
+			case "just answered":
+				w.exec(t, `INSERT INTO infrastructure_contact AS c (org_id, infrastructure_device_id, unanswered_at) VALUES ('acme', 'core-1', $1)
+					ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET unanswered_at = EXCLUDED.unanswered_at`, w.at(210))
 			case "table":
 				w.exec(t, `UPDATE collection_coverage SET last_started_at = $1, last_ok = false, last_error = 'timeout: nobody' WHERE target = 'core-1' AND method = 'snmp_fdb'`, w.at(210))
 			default:

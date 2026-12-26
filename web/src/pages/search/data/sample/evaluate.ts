@@ -8,6 +8,7 @@ import type { SampleDevice } from "./devices";
 import { called, freeText, lookup, says, type SampleFilter } from "./filters";
 import { contains, hasMac, parseAddress, parseMacPart, parseNetwork } from "./net";
 import { vulnerabilitiesOf, vulnerabilityValues, type Known } from "./vulnerabilities";
+import { forVersions, isVersion } from "../../query/build";
 import { findsVisitors, type SampleAlternative, type SampleObject, type SampleTerm } from "./parse";
 import { withFamilies } from "../../parts/systems";
 import { withTLS } from "../../parts/protocols";
@@ -246,7 +247,7 @@ function equal(filter: SampleFilter, have: string, want: string): boolean {
     case "exact":
       return have === want;
     default:
-      return a === b;
+      return forVersions.test(filter.name) ? isVersion(have, want) : a === b;
   }
 }
 

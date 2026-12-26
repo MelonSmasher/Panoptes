@@ -368,7 +368,7 @@ test("a web page says what it belongs to, apart from the server that serves it",
   const web = await screen.findByRole("region", { name: "Port 443, http" });
   expect(within(web).getByRole("heading", { level: 2 }).textContent).toBe("443nginx 1.24.0 Web over TLS");
   expect(web.textContent).toContain("The page belongs to Tamarind Station 7.2.");
-  expect(within(web).getByRole("link", { name: "7.2" }).getAttribute("href")).toBe("/?q=app.version%3A7.2");
+  expect(within(web).getByRole("link", { name: "7.2" }).getAttribute("href")).toBe("/?q=app.version%3A%227.2%22");
   // It's in the sentence, so it isn't among the fields again.
   expect(within(web).queryByText("app")).toBeNull();
   expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("belongs to");
@@ -414,7 +414,7 @@ test("outdated encryption is said in words, with a way to all that have it", asy
   const shares = await screen.findByRole("region", { name: "Port 445, smb" });
   expect(shares.textContent).toContain("It still takes SMB 1, which is outdated.");
   expect(shares.textContent).toContain("It doesn't insist on signed messages, so somebody in between could change them.");
-  expect(within(shares).getByRole("link", { name: "SMB 1" }).getAttribute("href")).toBe("/?q=smb.version%3A1");
+  expect(within(shares).getByRole("link", { name: "SMB 1" }).getAttribute("href")).toBe("/?q=smb.version%3A%221%22");
   // Only the newest version was tried here, so nothing is said to be fine.
   const database = screen.getByRole("region", { name: "Port 5432, postgresql" });
   expect(database.textContent).toContain("It agreed on TLS 1.3. Older versions weren't tried.");

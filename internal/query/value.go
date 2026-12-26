@@ -45,9 +45,9 @@ func parseValue(f *Field, s string) (Value, error) {
 		return Value{Float: x}, nil
 	case Bool:
 		switch strings.ToLower(s) {
-		case "true":
+		case "true", "yes", "1":
 			return Value{Bool: true}, nil
-		case "false":
+		case "false", "no", "0":
 			return Value{}, nil
 		}
 		return Value{}, fmt.Errorf("%s: takes true or false, not %q", f.Name, brief(s))
@@ -71,7 +71,7 @@ func parseValue(f *Field, s string) (Value, error) {
 		}
 		return Value{Time: m}, nil
 	case Name:
-		name := strings.TrimFunc(s, func(r rune) bool { return r == '.' || unicode.IsSpace(r) })
+		name := trimName(s)
 		if name == "" {
 			return Value{}, fmt.Errorf("%s: takes a name, not %q", f.Name, brief(s))
 		}
@@ -89,11 +89,22 @@ func parseValue(f *Field, s string) (Value, error) {
 			return f.fixed(all[0]), nil // spellOut has made one of each already
 		}
 		if len(f.Values) > 0 {
+			if len(f.Values) > maxListed {
+				return Value{}, fmt.Errorf("%s: takes a value such as %s, not %q", f.Name, f.Example, brief(s))
+			}
 			return Value{}, fmt.Errorf("%s: is one of %s, not %q", f.Name, strings.Join(f.Values, ", "), brief(s))
 		}
 		return Value{Str: s}, nil
 	}
 }
+
+// trimName leaves out the dots and spaces around a name.
+func trimName(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return r == '.' || unicode.IsSpace(r) })
+}
+
+// maxListed is how many values a message lists at most.
+const maxListed = 12
 
 // valueItself finds one of a fixed set of values by what it's stored as, in any case.
 func (f *Field) valueItself(s string) (string, bool) {
@@ -160,13 +171,14 @@ func (f *Field) fixed(s string) Value {
 }
 
 // closest finds the word for a value that's most like a mistyped one, or that s is the beginning of: without quotes, only the "access"
-// of an access point belongs to the filter. What the pages have for a value goes before its other words. It returns "" if none is close.
+// of an access point belongs to the filter. It can also be what s begins with, as "Windows 10" does. What the pages have for a value goes
+// before its other words. It returns "" if none is close.
 func (f *Field) closest(s string) string {
 	if f.Spellings == nil {
 		return ""
 	}
 	s = strings.ToLower(strings.TrimSpace(s))
-	begun, named, best, limit := "", false, "", 3
+	begun, named, longer, best, limit := "", false, "", "", 3
 	if len(s) < 6 {
 		limit = 2
 	}
@@ -176,12 +188,15 @@ func (f *Field) closest(s string) string {
 			if s != "" && strings.HasPrefix(lower, s+" ") && (begun == "" || name && !named || name == named && len(w) < len(begun)) {
 				begun, named = w, name
 			}
+			if strings.HasPrefix(s, lower+" ") && len(w) > len(longer) {
+				longer = w
+			}
 			if d := editDistance(s, lower, limit); d < limit {
 				best, limit = w, d
 			}
 		}
 	}
-	return cmp.Or(begun, best)
+	return cmp.Or(begun, longer, best)
 }
 
 // parseSpeed reads a speed in Mbit/s, which can also be written as people say it: 100M or 2.5G.

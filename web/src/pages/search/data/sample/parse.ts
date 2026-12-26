@@ -3,6 +3,7 @@
 
 import { withTLS } from "../../parts/protocols";
 import { valuesCalled } from "../../parts/spellings";
+import { forVersions, isVersion } from "../../query/build";
 import type { Alternative, Issue, ParsedQuery, QueryObject } from "../types";
 import { called, dropped, freeText, later, lookup, says, type SampleFilter } from "./filters";
 import { contains, isMacPart, parseAddress, parseMac, parseMacPart, parseNetwork } from "./net";
@@ -164,7 +165,12 @@ class Reader {
     this.terms++;
     const start = this.at;
     const nothing: Node = { op: "and", kids: [] };
-    const negated = this.take(/-/y) !== "";
+    const not = this.take(/NOT(?=[\s()"]|$)\s*/y) !== "";
+    if (not && (this.at >= this.text.length || this.next(/\)|(?:AND|OR)(?=[\s()"]|$)/y))) {
+      this.fail("syntax", start, start + 3, "NOT needs a term after it", 'to search for the word itself, write "NOT" in quotes');
+      return nothing;
+    }
+    const negated = not || this.take(/-/y) !== "";
     if (negated && (this.at >= this.text.length || this.next(/[\s)]/y))) {
       this.fail("syntax", start, this.at, "This minus has nothing to exclude", "write it right before the term, like -port:22");
       return nothing;
@@ -261,7 +267,9 @@ class Reader {
       values.push({ op: op || undefined, value, at: from, end: this.at, quoted });
     } while (this.take(/,/y));
     if (!this.ends()) return undefined;
-    const filter = lookup(name);
+    const found = lookup(name);
+    // An address can be a range as well.
+    const filter = found?.name === "ip" && values.some((v) => !parseAddress(v.value)) && values.every((v) => !v.op && parseNetwork(v.value)) ? lookup("net") : found;
     if (filter) return this.build(filter, start, negated, values);
     this.unknown(name, at, at + colon);
     return undefined;
@@ -308,7 +316,10 @@ class Reader {
     }
   }
 
-  private build(filter: SampleFilter, start: number, negated: boolean, written: Written[]): SampleTerm | undefined {
+  private build(filter: SampleFilter, start: number, negated: boolean, given: Written[]): SampleTerm | undefined {
+    // port:1-1024 is two comparisons.
+    const [, from, to] = (given.length === 1 && !given[0]!.op && /^(port|vlan|http\.status)$/.test(filter.name) && /^(\d+)-(\d+)$/.exec(given[0]!.value)) || [];
+    const written: Written[] = from && to && Number(from) <= Number(to) ? [{ ...given[0]!, op: ">=", value: from }, { ...given[0]!, op: "<=", value: to }] : given;
     const compared = written.filter((v) => v.op).length;
     if (compared > 0 && !filter.comparable) {
       this.fail("no_comparison", start, this.at, `${filter.name}: can't be compared with < or >`, "if the value really starts with < or >, put it in quotes");
@@ -328,7 +339,8 @@ class Reader {
         });
     const built: SampleTerm = { filter, negated, values: [], bounds: [], implied: false };
     const mistakes = this.errors.length;
-    for (const { op, value, at, end, quoted } of values as Written[]) {
+    for (const { op, value: written, at, end, quoted } of values as Written[]) {
+      const value = filter.type === "name" && !quoted ? written.replace(/^\*\./, "") : written; // a domain finds what's in it
       const read = readValue(filter, value, op !== undefined);
       if (typeof read !== "string") {
         this.fail("bad_value", at, end, `${filter.name}: ${read.wants}, not "${value}"`);
@@ -339,7 +351,7 @@ class Reader {
         if (!built.bounds.some((b) => b.op === op && b.value === read)) built.bounds.push({ op, value: read });
       } else {
         // Quotes make it whole words, so they stay. Without them, there can't be any in it.
-        const kept = filter.type === "part" && quoted ? `"${read}` : read;
+        const kept = (filter.type === "part" || forVersions.test(filter.name)) && quoted ? `"${read}` : read;
         if (!built.values.includes(kept)) built.values.push(kept);
       }
     }
@@ -386,7 +398,7 @@ function readValue(filter: SampleFilter, value: string, compared: boolean): stri
       return n >= least && n <= most ? String(n) : { wants: `takes a number from ${least} to ${most}` };
     }
     case "bool":
-      return /^(true|false)$/i.test(value) ? value.toLowerCase() : { wants: "takes true or false" };
+      return /^(true|yes|1)$/i.test(value) ? "true" : /^(false|no|0)$/i.test(value) ? "false" : { wants: "takes true or false" };
     case "ip":
       return parseAddress(value)?.text ?? { wants: "takes an IP address" };
     case "net":
@@ -469,6 +481,7 @@ export function writeTerm(term: SampleTerm): string {
   if (term.apart && term.negated) return `-(${[{ ...term, negated: false }, ...(term.with ?? [])].map(writeTerm).join(" ")})`;
   const quote = (v: string) => `"${v.replace(/[\\"]/g, "\\$&")}"`;
   const plain = (v: string) => {
+    if (forVersions.test(term.filter.name)) return v.startsWith('"') ? quote(v.slice(1)) : v;
     if (/^(part|plain)$/.test(term.filter.type) || term.filter === says) return v.startsWith('"') ? quote(v.slice(1)) : v;
     return term.filter.type === "mac" || /^[\p{L}\p{Nd}_][\p{L}\p{Nd}_./+:@-]*$/u.test(v) ? v : quote(v);
   };
@@ -613,6 +626,7 @@ function allows(term: SampleTerm, filter: SampleFilter, value: string): boolean 
       return contains(a, b) || contains(b, a);
     }
     if (/^(words|text)$/.test(filter.type)) return ` ${split(mine)} `.includes(` ${split(value)} `) || ` ${split(value)} `.includes(` ${split(mine)} `);
+    if (forVersions.test(filter.name)) return isVersion(mine.replace(/^"/, ""), value) || isVersion(value.replace(/^"/, ""), mine);
     // What's http and uses TLS is http too.
     const same = (v: string) => (filter.name === "protocol" ? v.replace(withTLS, "") : v).toLowerCase();
     return same(mine) === same(value);

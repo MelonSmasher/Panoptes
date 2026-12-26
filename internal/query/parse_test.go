@@ -150,34 +150,42 @@ func FuzzParse(f *testing.F) {
 		}
 	}
 	f.Add("(a OR b) "+strings.Repeat("port:>1 ", 399), 3, 30) // the defaults are one too many
-	f.Fuzz(func(t *testing.T, text string, phase, window int) {
-		opts := Options{Phase: phase, WindowDays: window}
-		q := Parse(text, opts)
-		for _, is := range slices.Concat(q.Errors, q.Warnings) {
-			if is.Span.Start < 0 || is.Span.Start > is.Span.End || is.Span.End > len(text) {
-				t.Errorf("%v is outside the query", is)
-			}
+	for _, text := range []string{"version:4.96~rc", "'-ssh", "'192.0.2.10", "a 'OR b", "-'-ssh", "'NOT ssh", "name:'a b", "host:.192.0.2.1", "title:‘a b’ ’c"} {
+		f.Add(text, lastPhase, 0)
+	}
+	f.Fuzz(func(t *testing.T, text string, phase, window int) { readsBack(t, text, phase, window) })
+}
+
+// readsBack checks that a query's normalized form means the same as the query, and returns whether there is one.
+func readsBack(t *testing.T, text string, phase, window int) bool {
+	t.Helper()
+	opts := Options{Phase: phase, WindowDays: window}
+	q := Parse(text, opts)
+	for _, is := range slices.Concat(q.Errors, q.Warnings) {
+		if is.Span.Start < 0 || is.Span.Start > is.Span.End || is.Span.End > len(text) {
+			t.Errorf("%v is outside the query", is)
 		}
-		if q.Err() != nil {
-			return
+	}
+	if q.Err() != nil {
+		return false
+	}
+	// The defaults are written out, so they hold even if the settings change.
+	for _, o := range []Options{opts, {Phase: phase}, {Phase: phase, WindowDays: 7}} {
+		if window <= 0 && o.WindowDays > 0 {
+			continue // there was no default to write out
 		}
-		// The defaults are written out, so they hold even if the settings change.
-		for _, o := range []Options{opts, {Phase: phase}, {Phase: phase, WindowDays: 7}} {
-			if window <= 0 && o.WindowDays > 0 {
-				continue // there was no default to write out
-			}
-			again := Parse(q.Normalized, o)
-			if err := again.Err(); err != nil {
-				t.Fatalf("%q was normalized to %q, which doesn't parse: %v", text, q.Normalized, err)
-			}
-			if again.Normalized != q.Normalized {
-				t.Errorf("%q was normalized to %q, and that to %q", text, q.Normalized, again.Normalized)
-			}
-			if diff := cmp.Diff(q.Alternatives, again.Alternatives, cmp.Comparer(Term.is)); diff != "" {
-				t.Errorf("%q and its normalized form %q differ:\n%s", text, q.Normalized, diff)
-			}
+		again := Parse(q.Normalized, o)
+		if err := again.Err(); err != nil {
+			t.Fatalf("%q was normalized to %q, which doesn't parse: %v", text, q.Normalized, err)
 		}
-	})
+		if again.Normalized != q.Normalized {
+			t.Errorf("%q was normalized to %q, and that to %q", text, q.Normalized, again.Normalized)
+		}
+		if diff := cmp.Diff(q.Alternatives, again.Alternatives, cmp.Comparer(Term.is)); diff != "" {
+			t.Errorf("%q and its normalized form %q differ:\n%s", text, q.Normalized, diff)
+		}
+	}
+	return true
 }
 
 func TestQuoted(t *testing.T) {

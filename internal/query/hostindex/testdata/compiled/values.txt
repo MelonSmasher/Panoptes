@@ -15,6 +15,9 @@
 > port:"22"
   {0: +services#0.service.0[services.port is 22]}
 
+> port:22-80
+  {0: +services#0.service.0[services.port {"gte": 22, "lte": 80}]}
+
 # Comparisons.
 
 > port:>1024
@@ -45,6 +48,9 @@
 # Yes or no.
 
 > has_ipv6:true
+  {0: +has_ipv6 is true}
+
+> has_ipv6:yes
   {0: +has_ipv6 is true}
 
 > new:true
@@ -86,6 +92,9 @@
 
 > ip:::ffff:192.0.2.1
   {0: +bindings#0.binding.0[bindings.ip is "192.0.2.1"]}
+
+> ip:192.0.2.0/24
+  {0: +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
 
 > net:192.0.2.0/24
   {0: +bindings#0.binding.0[bindings.ip is "192.0.2.0/24"]}
@@ -426,7 +435,7 @@
   {0: +services#0.service.0[{+services.ssh.weak is "ssh-dss" +services.product has "openssh"}]}
 
 > smb.version:1 -smb.version:3.0.2
-  {0: +services#0.service.0[{+services.smb.version is "1" -services.smb.version is "3.0.2"}]}
+  {0: +services#0.service.0[{+{"regexp": {"services.smb.version": {"flags": "NONE", "value": "1([^0-9].*)?"}}} -{"regexp": {"services.smb.version": {"flags": "NONE", "value": "3\\.0\\.2([^0-9].*)?"}}}}]}
 
 > smb.signing:optional,off
   {0: +services#0.service.0[services.smb.signing in ["optional", "off"]]}
@@ -440,7 +449,7 @@
   {0: +services#0.service.0[{+services.app.name has "proxmox ve" +services.product has "nginx"}]}
 
 > app:grafana -app.version:13.4.1
-  {0: +services#0.service.0[{+services.app.name has "grafana" -services.app.version is "13.4.1"}]}
+  {0: +services#0.service.0[{+services.app.name has "grafana" -{"regexp": {"services.app.version": {"flags": "NONE", "value": "13\\.4\\.1([^0-9].*)?"}}}}]}
 
 # What a device says of itself.
 

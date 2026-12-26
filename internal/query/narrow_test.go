@@ -20,6 +20,8 @@ func TestNarrow(t *testing.T) {
 		// A value that says more than what's asked for takes its place, and one that says less is there already.
 		{"port:443 product:nginx", `product:"nginx plus"`, `port:443 product:"nginx plus"`},
 		{`port:443 product:"nginx plus"`, "product:nginx", `port:443 product:"nginx plus"`},
+		{"port:22 version:9", `version:"9.6"`, `port:22 version:"9.6"`},
+		{"port:22 version:9,10", `version:"9.6"`, `port:22 version:"9.6"`},
 		// It's about another service, or about nothing that's there.
 		{"port:22,23", "port:80", "port:22,23 port:80"},
 		{"-port:22,23", "port:22", "-(port:22,23) port:22"},

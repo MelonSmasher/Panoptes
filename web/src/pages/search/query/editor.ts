@@ -79,7 +79,7 @@ export function completions(valuesOf: ValueSource) {
     if (name === undefined) {
       if (!typed && !context.explicit) return null;
       const starts = list.filter((f) => f.name.startsWith(typed));
-      const within = list.filter((f) => !f.name.startsWith(typed) && f.name.includes(`.${typed}`));
+      const within = list.filter((f) => !f.name.startsWith(typed) && (f.name.includes(`.${typed}`) || f.aliases.some((a) => a.startsWith(typed))));
       return result(from, [...starts, ...within].map(filterOption));
     }
 

@@ -43,7 +43,7 @@ func TestUpdateRenames(t *testing.T) {
 	if got, want := Update("os:windows -OS:linux", 2), "service.os:windows -service.os:linux"; got != want {
 		t.Errorf("what services say they run becomes %q, want %q", got, want)
 	}
-	later := append(slices.Clone(changes), change{meaning: 4, renamed: map[string]string{"product": "service.os", "title": "data"}})
+	later := append(slices.Clone(changes), change{meaning: 5, renamed: map[string]string{"product": "service.os", "title": "data"}})
 	for text, want := range map[string]string{
 		"product:windows nas -PRODUCT:linux,bsd": "service.os:windows service.text:nas -service.os:linux,bsd",
 		`port:22 (TITLE:"a b" OR x)`:             `port:22 (data:"a b" OR service.text:x)`,

@@ -8,7 +8,7 @@ import (
 
 // Meaning is the number of what queries mean now. It goes up when something that could be typed before comes to mean
 // something else. Whoever stores a query stores this with it, so that Update can say the same in today's words.
-const Meaning = 3
+const Meaning = 4
 
 // maxStored is the longest query that's stored, in bytes. It's more than what can be typed, because updating one makes
 // it longer.
@@ -21,6 +21,8 @@ type change struct {
 	plain string
 	// renamed are filters that mean something else now, and what means the same as they did.
 	renamed map[string]string
+	// quoted is set if some values find more than themselves now, unless they're in quotes.
+	quoted bool
 }
 
 var changes = []change{
@@ -28,6 +30,8 @@ var changes = []change{
 	{meaning: 2, plain: "service.text"},
 	// This was only about what services say, and now it's what the device runs.
 	{meaning: 3, renamed: map[string]string{"os": "service.os"}},
+	// A version was only itself, and now 1.18 finds 1.18.0 too. "*.example.com" was a name, and now it's a domain.
+	{meaning: 4, quoted: true},
 }
 
 // Update writes a query that was stored with an older meaning so that it means the same today. Whatever else is in it
@@ -49,7 +53,7 @@ type edit struct {
 }
 
 func (c change) apply(text string) string {
-	p := &parser{text: text, reg: Default(), phase: lastPhase, limit: maxStored, stored: true, renamed: c.renamed}
+	p := &parser{text: text, reg: Default(), phase: lastPhase, limit: maxStored, stored: true, renamed: c.renamed, quoting: c.quoted}
 	tree := p.parse()
 	if len(p.errors) > 0 {
 		return text

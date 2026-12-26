@@ -40,6 +40,32 @@ func parseMAC(s string) (string, bool) {
 	return mac.String(), true
 }
 
+// withZeros completes an address of which every pair is there, for the systems that leave out the zeros in front: 0:0:5e:0:53:1.
+// Anything else stays as it is. In a stored query, half a pair at the end is only a part of an address.
+func withZeros(s string) string {
+	groups := strings.Split(s, ":")
+	if len(groups) != 6 {
+		return s
+	}
+	for i, g := range groups {
+		if len(g) == 1 {
+			groups[i] = "0" + g
+		}
+	}
+	if whole, ok := parseMAC(strings.Join(groups, ":")); ok {
+		return whole
+	}
+	return s
+}
+
+// writeMAC writes a value so that it reads back as it is. With colons, eleven digits would look like a whole address without its zero.
+func writeMAC(v Value) string {
+	if text, end, whole := v.MACPart(); !end && !whole && strings.Count(text, ":") == 5 {
+		return strings.ReplaceAll(text, ":", "")
+	}
+	return v.Str
+}
+
 // parseMACOrPart also accepts a part of an address, written in any of these ways: 53:01, 53-01,
 // 5e00.53 or 5e0053. Four or five digits without anything between them are the last ones, because
 // that's what people read off a label, and elsewhere they'd be in too many addresses.

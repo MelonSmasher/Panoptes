@@ -138,10 +138,22 @@ func implies(f *Field, v Value, g *Field, w Value) bool {
 	case MAC:
 		return macImplies(v, w)
 	case Keyword, Ref:
+		if f.Dotted && g.Dotted && !w.Quoted {
+			return isVersion(v.Str, w.Str)
+		}
+		if f.Dotted && !v.Quoted {
+			return false // it finds longer ones too, and w doesn't
+		}
 		return strings.EqualFold(v.Str, w.Str) && (v.WithTLS || !w.WithTLS)
 	default:
 		return v == w
 	}
+}
+
+// isVersion reports whether a version is another one, or begins with it: 1.18.0 and 1.18-r2 are 1.18, and 1.180 isn't.
+func isVersion(version, of string) bool {
+	rest, ok := strings.CutPrefix(strings.ToLower(version), strings.ToLower(of))
+	return ok && (rest == "" || rest[0] < '0' || rest[0] > '9')
 }
 
 func prefix(f *Field, v Value) netip.Prefix {

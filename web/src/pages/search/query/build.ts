@@ -10,9 +10,20 @@ export function writeValue(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&").replaceAll("\n", "\\u000a").replaceAll("\r", "\\u000d")}"`;
 }
 
+/** Filters for versions: 1.18 finds 1.18.0 too, unless it's in quotes. */
+export const forVersions = /^(?:app\.|smb\.)?version$/;
+
+/** Whether a version is the one that's wanted, or begins with it: 1.18.0 and 1.18-r2 are 1.18, and 1.180 isn't. In quotes, it's only that one. */
+export function isVersion(have: string, want: string): boolean {
+  if (want.startsWith('"')) return have.toLowerCase() === want.slice(1).toLowerCase();
+  return have.toLowerCase().startsWith(want.toLowerCase()) && !/^\d/.test(have.slice(want.length));
+}
+
+const writeOne = (filter: string, value: string): string => (forVersions.test(filter) && !writeValue(value).startsWith('"') ? `"${value}"` : writeValue(value));
+
 /** The term that finds devices with a value. */
 export function termFor(filter: string, value: string): string {
-  return `${filter}:${writeValue(value)}`;
+  return `${filter}:${writeOne(filter, value)}`;
 }
 
 /** The names of the filter for types. */
@@ -32,14 +43,17 @@ export function addTerm(query: string, term: string): string {
 
 /**
  * Limits a query to devices with a value. If the query already lists the value among others, as
- * in port:22,445, it takes the place of the list.
+ * in port:22,445, it takes the place of the list. So does a version that begins with the one that's
+ * there: a service has only one, so a second one would be about another service.
  */
 export function narrow(query: string, filter: string, value: string): string {
   const term = termFor(filter, value);
   for (const { tokens, start, end } of requiredTerms(query)) {
-    const values = tokens.filter((t) => t.kind === "value").map((t) => asRead(filter, query.slice(t.start, t.end)));
+    const written = tokens.filter((t) => t.kind === "value").map((t) => query.slice(t.start, t.end));
+    const values = written.map((v) => asRead(filter, v));
     const list = tokens[0]!.kind === "name" && filterOf(tokens[0]!.filter) === filter && tokens.every((t) => t.kind !== "comparison");
-    if (list && values.length > 1 && values.includes(writeValue(value).toLowerCase())) {
+    const longer = forVersions.test(filter) && written.some((v) => unquote(v) === v && isVersion(value, v.replace(/[.*]+$/, "")));
+    if (list && (longer || (values.length > 1 && values.includes(writeOne(filter, value).toLowerCase())))) {
       return query.slice(0, start) + term + query.slice(end);
     }
   }
@@ -65,7 +79,7 @@ interface WrittenTerm {
 /** The terms that every device a query finds has to match: those outside of any OR or group. */
 function requiredTerms(query: string): WrittenTerm[] {
   const tokens = tokenize(query);
-  const isOr = (t?: Token) => t?.kind === "operator" && query.slice(t.start, t.end) === "OR";
+  const is = (word: string, t?: Token) => t?.kind === "operator" && query.slice(t.start, t.end) === word;
   const out: WrittenTerm[] = [];
   let depth = 0;
   for (let i = 0; i < tokens.length; i++) {
@@ -75,7 +89,7 @@ function requiredTerms(query: string): WrittenTerm[] {
     // Tokens with no space between them are one term.
     const first = i;
     while (tokens[i + 1]?.start === tokens[i]!.end && tokens[i + 1]!.kind !== "paren") i++;
-    if (depth === 0 && !isOr(tokens[first - 1]) && !isOr(tokens[i + 1])) {
+    if (depth === 0 && !is("OR", tokens[first - 1]) && !is("NOT", tokens[first - 1]) && !is("OR", tokens[i + 1])) {
       out.push({ tokens: tokens.slice(first, i + 1), start: token.start, end: tokens[i]!.end });
     }
   }

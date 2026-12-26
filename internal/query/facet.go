@@ -52,10 +52,13 @@ func (p *parser) facet(item string, start, size int) (Facet, bool) {
 	f := p.reg.Lookup(name)
 	switch {
 	case name == "":
-		p.fail(CodeSyntax, start, end, "write facets as port:10,vendor:5", "A facet needs the name of a filter")
+		p.fail(CodeSyntax, start, end, facetsHint, "A facet needs the name of a filter")
 		return Facet{}, false
 	case f == nil:
 		p.unknownFilter(name, start, nameEnd)
+		if last := &p.errors[len(p.errors)-1]; last.Hint == quoteColonHint {
+			last.Hint = facetsHint
+		}
 		return Facet{}, false
 	case !f.in(p.phase):
 		p.fail(CodeNotAvailable, start, nameEnd, "", "%s: isn't available yet; it comes with %s", f.Name, phaseNames[f.Phase])
@@ -75,6 +78,8 @@ func (p *parser) facet(item string, start, size int) (Facet, bool) {
 	return Facet{Field: f, Size: size}, true
 }
 
+const facetsHint = "write facets as port:10,vendor:5"
+
 // facetHints say what to count instead of a field that can't be.
 var facetHints = map[Type]string{
 	Net:        "ip counts addresses, and aspace counts address spaces",
@@ -82,6 +87,11 @@ var facetHints = map[Type]string{
 	Part:       "hostname counts names",
 }
 
-// With writes a filter for one value of the field, quoted if it has to be. Adding the
+// With writes a filter for one value of the field, quoted if it has to be, or if it would find longer ones too. Adding the
 // result to any query limits it to that value.
-func (f *Field) With(value string) string { return f.Name + ":" + quoteValue(value) }
+func (f *Field) With(value string) string {
+	if f.Dotted {
+		return f.Name + ":" + quote(value)
+	}
+	return f.Name + ":" + quoteValue(value)
+}

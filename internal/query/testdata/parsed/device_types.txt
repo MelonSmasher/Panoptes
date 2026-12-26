@@ -21,7 +21,7 @@
   device[-device.type:phone vendor:apple]
 
 > device.type:toaster
-  error 12-19 bad_value: device.type: is one of 3D printer, bridge, broadband router, firewall, game console, general purpose, hub, load balancer, media device, PBX, PDA, phone, power-device, print server, printer, proxy server, remote management, router, security-misc, specialized, storage-misc, switch, telecom-misc, terminal, terminal server, VoIP adapter, VoIP phone, WAP, webcam, not "toaster"
+  error 12-19 bad_value: device.type: takes a value such as printer, not "toaster"
 
 # People go by what the pages call it, by several of them, and by other words for it.
 
@@ -65,13 +65,13 @@
 # One that's mistyped, and one without its quotes.
 
 > type:camra
-  error 5-10 bad_value: device.type: is one of 3D printer, bridge, broadband router, firewall, game console, general purpose, hub, load balancer, media device, PBX, PDA, phone, power-device, print server, printer, proxy server, remote management, router, security-misc, specialized, storage-misc, switch, telecom-misc, terminal, terminal server, VoIP adapter, VoIP phone, WAP, webcam, not "camra" (did you mean camera?)
+  error 5-10 bad_value: device.type: takes a value such as printer, not "camra" (did you mean camera?)
 
 > type:printer,camra
-  error 13-18 bad_value: device.type: is one of 3D printer, bridge, broadband router, firewall, game console, general purpose, hub, load balancer, media device, PBX, PDA, phone, power-device, print server, printer, proxy server, remote management, router, security-misc, specialized, storage-misc, switch, telecom-misc, terminal, terminal server, VoIP adapter, VoIP phone, WAP, webcam, not "camra" (did you mean camera?)
+  error 13-18 bad_value: device.type: takes a value such as printer, not "camra" (did you mean camera?)
 
 > type:access point
-  error 5-11 bad_value: device.type: is one of 3D printer, bridge, broadband router, firewall, game console, general purpose, hub, load balancer, media device, PBX, PDA, phone, power-device, print server, printer, proxy server, remote management, router, security-misc, specialized, storage-misc, switch, telecom-misc, terminal, terminal server, VoIP adapter, VoIP phone, WAP, webcam, not "access" (did you mean "access point"?)
+  error 5-11 bad_value: device.type: takes a value such as printer, not "access" (did you mean "access point"?)
 
 # So do protocols, systems and the like. "Mail" is several protocols.
 
@@ -150,11 +150,11 @@
 # A protocol that no scan knows.
 
 > protocol:htpp
-  error 9-13 bad_value: protocol: is one of asterisk-ami, dns, ftp, http, imap, irc, jetdirect, mdns, memcached, mongodb, mpd, mssql, mysql, netbios, netbios-ssn, nntp, ntp, pop3, postgresql, rdp, redis, rsync, rtsp, sieve, smb, smtp, snmp, ssh, ssl, telnet, upnp, vmware-auth, vnc, ftp+ssl, http+ssl, imap+ssl, pop3+ssl, smtp+ssl, not "htpp" (did you mean http?)
+  error 9-13 bad_value: protocol: takes a value such as ssh, not "htpp" (did you mean http?)
 
 > protocol:ldaps
-  error 9-14 bad_value: protocol: is one of asterisk-ami, dns, ftp, http, imap, irc, jetdirect, mdns, memcached, mongodb, mpd, mssql, mysql, netbios, netbios-ssn, nntp, ntp, pop3, postgresql, rdp, redis, rsync, rtsp, sieve, smb, smtp, snmp, ssh, ssl, telnet, upnp, vmware-auth, vnc, ftp+ssl, http+ssl, imap+ssl, pop3+ssl, smtp+ssl, not "ldaps"
+  error 9-14 bad_value: protocol: takes a value such as ssh, not "ldaps"
 
 > protocol:nonsense
-  error 9-17 bad_value: protocol: is one of asterisk-ami, dns, ftp, http, imap, irc, jetdirect, mdns, memcached, mongodb, mpd, mssql, mysql, netbios, netbios-ssn, nntp, ntp, pop3, postgresql, rdp, redis, rsync, rtsp, sieve, smb, smtp, snmp, ssh, ssl, telnet, upnp, vmware-auth, vnc, ftp+ssl, http+ssl, imap+ssl, pop3+ssl, smtp+ssl, not "nonsense"
+  error 9-17 bad_value: protocol: takes a value such as ssh, not "nonsense"
 

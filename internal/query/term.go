@@ -29,7 +29,7 @@ func (o Op) String() string { return [...]string{"", "<", "<=", ">", ">="}[o] }
 type Value struct {
 	// Str holds a Keyword, Exact, Words, Text, Name, Ref, MAC, Part or Everything value.
 	Str string
-	// Quoted is set on a Part or a bare word that was in quotes, which make it whole words.
+	// Quoted is set on a Part or a bare word that was in quotes, which make it whole words, and on a version that's only itself.
 	Quoted bool
 	// WithTLS is set on the value of a field that has a WithTLS, if it's only about what uses TLS.
 	WithTLS bool
@@ -129,7 +129,7 @@ func formatValue(f *Field, v Value) string {
 	case Time:
 		return v.Time.String()
 	case MAC:
-		return v.Str
+		return writeMAC(v)
 	case Part:
 		if !v.Quoted {
 			return v.Str // it could be typed like that, and quotes would change what it means
@@ -138,6 +138,12 @@ func formatValue(f *Field, v Value) string {
 	default:
 		if f.CommasInValue {
 			return quote(v.Str) // or two short values would read as one
+		}
+		if f.Dotted && v.Quoted {
+			return quote(v.Str)
+		}
+		if f.Dotted {
+			return v.Str // it could be typed like that, and quotes would change what it means
 		}
 		if v.WithTLS {
 			return quoteValue(v.Str + classify.OverTLS)

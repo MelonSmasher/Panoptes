@@ -190,6 +190,14 @@ type Field struct {
 	InPlain bool
 	// AnyText is set on the filter that looks where a bare word does.
 	AnyText bool
+	// Read turns what people write for a value into what the index has, and says whether it's a value at all. Takes says for people what is.
+	// What's stored has been read already.
+	Read  func(string) (string, bool)
+	Takes string
+	// TLS is set on what has a version of TLS.
+	TLS bool
+	// Dotted is set on a Keyword that's a version. "1.18" also finds 1.18.0 then, but not 1.180. In quotes, it's only itself.
+	Dotted bool
 	// CommasInValue is set when the value itself is a comma-separated list, so that an
 	// unquoted one isn't split.
 	CommasInValue bool
@@ -309,6 +317,8 @@ func checkField(f *Field) error {
 		return fmt.Errorf("no range of values")
 	case len(f.Values) > 0 && f.Type != Keyword:
 		return fmt.Errorf("only a keyword can have a fixed set of values")
+	case (f.Read != nil || f.Dotted) && (f.Type != Keyword && f.Type != Exact || len(f.Values) > 0):
+		return fmt.Errorf("only a keyword without a fixed set of values can be read in its own way")
 	case f.Spellings != nil && len(f.Values) == 0:
 		return fmt.Errorf("only a fixed set of values can have other words for them")
 	case f.Always != "" && (f.Type != Bool || f.Group == nil):
@@ -456,8 +466,26 @@ func (r *Registry) AlwaysFields(phase int) []*Field {
 	return slices.DeleteFunc(r.Fields(phase), func(f *Field) bool { return f.Always == "" })
 }
 
-// suggest finds the available filter whose name is closest to a mistyped one.
+// suggest finds the available filter whose name is closest to a mistyped one, or that somebody has written a part of: "cvss" for
+// vuln.cvss, and "ssl.cert.issuer" for ssl.cert.issuer.cn.
 func (r *Registry) suggest(name string, phase int) string {
+	if len(name) > 2 {
+		var ends, begins []string
+		for _, f := range r.Fields(phase) {
+			if strings.HasSuffix(f.Name, "."+name) {
+				ends = append(ends, f.Name)
+			}
+			if strings.Contains("."+f.Name, "."+name+".") {
+				begins = append(begins, f.Name)
+			}
+		}
+		if len(ends) == 1 {
+			return ends[0]
+		}
+		if len(ends) == 0 && len(begins) == 1 {
+			return begins[0]
+		}
+	}
 	best, bestDist := "", 3
 	if len(name) < 5 {
 		bestDist = 2

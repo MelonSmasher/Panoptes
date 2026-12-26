@@ -314,6 +314,12 @@ func TestIntegrationSearch(t *testing.T) {
 		{text: "ssl.cert.subject.cn:example.com", want: "mail"},
 		{text: "ssl.cert.subject.cn:example.com -HTTP", want: "mail"},
 		{text: "ssl.cert.subject.cn:www.example.com -HTTP", want: ""},
+		{text: "version:9.6", want: "workstation"}, // it's 9.6p1
+		{text: "version:9.6P1", want: "workstation"},
+		{text: `version:"9.6"`, want: ""},
+		{text: "version:9", want: "workstation"},
+		{text: "version:9.6p", want: ""},
+		{text: "product:openssh -version:9.6", want: "mixed"}, // nobody knows its version
 		{text: "ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3", want: "mail"},
 		{text: "ssl.version:sslv2 -ssl.version:tlsv1,tlsv1.2,tlsv1.3 port:993", want: ""},
 		{text: "ssl.version:sslv2 ssl.version:tlsv1.2 port:8443", want: ""},

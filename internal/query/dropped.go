@@ -32,6 +32,8 @@ var droppedFilters = []Dropped{
 	{Name: "http.dom_hash", Hint: "try http.html_hash: or http.favicon.hash:"},
 	{Name: "http.securitytxt", Hint: "security.txt isn't fetched"},
 	{Name: "http.waf", Hint: "firewalls in front of websites aren't detected; try http.component:"},
+	{Name: "category", Hint: "try device.type:"},
+	{Name: "vuln.verified", Hint: "vulnerabilities aren't tried out; try vuln.confidence:likely"},
 	{Name: "asset", Hint: "use tag: to group devices"},
 	{Name: "link", Hint: "Shodan doesn't say what it does"},
 	{Name: "scan", Hint: "scans aren't searchable; try last_seen: or source:active"},

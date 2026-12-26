@@ -23,6 +23,10 @@ describe("tokenize", () => {
     ["net:2001:db8::/32", ["name net:", "value 2001:db8::/32"]],
     ["mdns.service:_ipp._tcp", ["name mdns.service:", "value _ipp._tcp"]],
     ["- a", ["text -", "text a"]],
+    ["NOT port:22", ["operator NOT", "name port:", "value 22"]],
+    ["title:“Staff Login” x", ["name title:", "value “Staff Login”", "text x"]],
+    ["'two words' o'brien 'half", ["text 'two words'", "text o'brien", "text 'half"]],
+    ["title:'Bob's Burgers' ‘two words’ x", ["name title:", "value 'Bob's Burgers'", "text ‘two words’", "text x"]],
     ["port:", ["name port:"]],
     ["", []],
   ])("reads %s", (query, want) => {

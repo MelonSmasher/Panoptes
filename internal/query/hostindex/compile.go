@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/melonsmasher/panoptes/internal/query"
@@ -418,6 +419,10 @@ func (c *compiler) keywords(path string, t query.Term) Object {
 	var plain []query.Value
 	var ways []Object
 	for _, v := range t.Values {
+		if t.Field.Dotted && !v.Quoted && len(v.Str) <= maxVersion {
+			ways = append(ways, Object{"regexp": Object{path: Object{"value": versions(v.Str), "flags": "NONE"}}})
+			continue
+		}
 		if !v.WithTLS {
 			plain = append(plain, v)
 			continue
@@ -429,6 +434,21 @@ func (c *compiler) keywords(path string, t query.Term) Object {
 		ways = append([]Object{oneOf(path, plain, str)}, ways...)
 	}
 	return either(ways)
+}
+
+// maxVersion is the longest version that longer ones are found for. The index takes no pattern over 1000 characters.
+const maxVersion = 100
+
+// versions is a pattern for a version and all that begin with it: 1.18.0 and 1.18-r2 for 1.18, but not 1.180.
+func versions(v string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(v) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String() + "([^0-9].*)?"
 }
 
 func str(v query.Value) any { return v.Str }

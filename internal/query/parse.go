@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -113,6 +114,8 @@ type parser struct {
 	// renamed are filters to take for others, for a query from when they meant something else. edits are where they were.
 	renamed map[string]string
 	edits   []edit
+	// quoting puts quotes around values that would find more without them now, for a query from before that.
+	quoting bool
 
 	errors   []Issue
 	warnings []Issue
@@ -150,14 +153,78 @@ func (p *parser) peek() byte {
 
 func (p *parser) atEnd() bool { return p.pos >= len(p.text) }
 
+// skipSpace goes to where the next term begins.
 func (p *parser) skipSpace() {
 	p.pos += len(p.text[p.pos:]) - len(strings.TrimLeftFunc(p.text[p.pos:], unicode.IsSpace))
+	p.skipLoneQuotes()
 }
 
-// ahead returns the text up to the next space, parenthesis or quote, or to one of the
+// These are what a document or a phone makes of quotes.
+const (
+	curlyQuotes  = "“”„‟″"
+	singleQuotes = "'‘’‚‛"
+)
+
+// quoteAt returns how many bytes the quote takes that's at i, or 0 if none begins there. Single quotes only count if they're around
+// something, because names can begin with one or have one in them. What's stored has only straight double quotes.
+func (p *parser) quoteAt(i int) int {
+	r, size := utf8.DecodeRuneInString(p.text[i:])
+	switch {
+	case r == '"':
+		return size
+	case p.stored:
+		return 0
+	case strings.ContainsRune(curlyQuotes, r):
+		return size
+	}
+	if end, _ := singleQuoted(p.text[i:]); end > 0 {
+		return size
+	}
+	return 0
+}
+
+// singleQuoted returns where the single quote is that closes the one that s begins with, and how many bytes it takes, or 0. A space, a
+// comma or a parenthesis comes after it, or nothing. A straight one is only closed by another one.
+func singleQuoted(s string) (end, size int) {
+	first, open := utf8.DecodeRuneInString(s)
+	if !strings.ContainsRune(singleQuotes, first) {
+		return 0, 0
+	}
+	for i, r := range s {
+		if i <= open || r != '\'' && (first == '\'' || !strings.ContainsRune(singleQuotes, r)) {
+			continue
+		}
+		size := utf8.RuneLen(r)
+		if next, _ := utf8.DecodeRuneInString(s[i+size:]); i+size == len(s) || unicode.IsSpace(next) || strings.ContainsRune("(),", next) {
+			return i, size
+		}
+	}
+	return 0, 0
+}
+
+// skipLoneQuotes skips single quotes that nothing closes, in front of a term. They aren't a part of it. If they stayed, what comes after
+// them would be a word here, and a minus or an address once it's been written out without them.
+func (p *parser) skipLoneQuotes() {
+	at := p.pos
+	for !p.stored {
+		r, size := utf8.DecodeRuneInString(p.text[at:])
+		if size == 0 || !strings.ContainsRune(singleQuotes, r) || p.quoteAt(at) > 0 {
+			break
+		}
+		at += size
+	}
+	if r, size := utf8.DecodeRuneInString(p.text[at:]); size > 0 && !unicode.IsSpace(r) && r != ')' {
+		p.pos = at
+	}
+}
+
+// ahead returns the text up to the next space, parenthesis or double quote, or to one of the
 // extra characters.
 func (p *parser) ahead(extra string) string {
 	rest := p.text[p.pos:]
+	if !p.stored {
+		extra += curlyQuotes
+	}
 	i := strings.IndexFunc(rest, func(r rune) bool {
 		return unicode.IsSpace(r) || strings.ContainsRune(`()"`, r) || strings.ContainsRune(extra, r)
 	})
@@ -231,12 +298,29 @@ func (p *parser) any(depth int) *node {
 	}
 }
 
-// one reads a term or a group in parentheses, with an optional minus in front.
+// one reads a term or a group in parentheses, with an optional minus or NOT in front.
 func (p *parser) one(depth int) *node {
 	start := p.pos
+	if !p.stored && p.ahead("") == "NOT" { // it was a word once, and that's what it is in a stored query
+		p.pos += len("NOT")
+		p.skipSpace()
+		switch next := p.ahead(""); {
+		case p.atEnd() || p.peek() == ')' || p.operator() != "":
+			p.fail(CodeSyntax, start, start+len("NOT"), `to search for the word itself, write "NOT" in quotes`, "NOT needs a term after it")
+			return nil
+		case next == "NOT" || p.peek() == '-':
+			p.pos += max(1, len(next))
+			p.fail(CodeSyntax, start, p.pos, "", "A term can only be excluded once")
+			return nil
+		case p.peek() == '(':
+			return p.apart(start, p.group(start, depth+1))
+		}
+		return p.termAt(start, true)
+	}
 	negated := p.peek() == '-'
 	if negated {
 		p.pos++
+		p.skipLoneQuotes()
 		switch r, _ := utf8.DecodeRuneInString(p.text[p.pos:]); {
 		case p.atEnd() || unicode.IsSpace(r) || r == ')':
 			p.fail(CodeSyntax, start, p.pos, "write it right before the term, like -port:22",
@@ -283,7 +367,7 @@ func (p *parser) group(start, depth int) *node {
 // termAt reads one term: a filter, a bare address, or free text. The span begins at start,
 // which is before any minus.
 func (p *parser) termAt(start int, negated bool) *node {
-	if p.peek() == '"' {
+	if p.quoteAt(p.pos) > 0 {
 		s, ok := p.quoted()
 		if !ok || !p.endOfTerm() {
 			return nil
@@ -292,7 +376,7 @@ func (p *parser) termAt(start int, negated bool) *node {
 	}
 	at := p.pos
 	w := p.ahead("")
-	if f, values := p.address(w); f != nil && p.after(w) != '"' {
+	if f, values := p.address(w); f != nil && p.quoteAt(p.pos+len(w)) == 0 {
 		p.pos += len(w)
 		n := p.build(f, start, negated, values)
 		if n != nil {
@@ -310,7 +394,7 @@ func (p *parser) termAt(start int, negated bool) *node {
 			p.warn(CodeLooksLikeOperator, at, p.pos, hint, "%q is searched for as a word", w)
 		}
 		if strings.Contains(w, "*") {
-			p.wildcard(at)
+			p.wildcard(at, anywhereHint)
 		}
 		return p.freeText(start, w, negated, false)
 	}
@@ -320,14 +404,6 @@ func (p *parser) termAt(start int, negated bool) *node {
 		return nil
 	}
 	return p.filter(name, at, start, negated, values)
-}
-
-// after returns the byte that follows w, which starts at the current position.
-func (p *parser) after(w string) byte {
-	if i := p.pos + len(w); i < len(p.text) {
-		return p.text[i]
-	}
-	return 0
 }
 
 // endOfTerm checks that a term ends here, and skips to where it does if not.
@@ -347,20 +423,32 @@ func (p *parser) endOfTerm() bool {
 func (p *parser) skipTerm() {
 	for !p.atEnd() {
 		p.pos += len(p.ahead(""))
-		if p.peek() != '"' {
+		n := p.quoteAt(p.pos)
+		if n == 0 {
 			return
 		}
-		p.pos++
-		for !p.atEnd() && p.peek() != '"' {
+		curly := n > 1
+		p.pos += n
+		for !p.atEnd() {
+			if n := p.closes(curly); n > 0 {
+				p.pos += n
+				break
+			}
 			if p.peek() == '\\' && p.pos+1 < len(p.text) {
 				p.pos++
 			}
 			p.pos++
 		}
-		if !p.atEnd() {
-			p.pos++
-		}
 	}
+}
+
+// closes returns how many bytes the quote takes that ends a quoted text here, or 0. One that began with a curly quote can end with any.
+func (p *parser) closes(curly bool) int {
+	r, size := utf8.DecodeRuneInString(p.text[p.pos:])
+	if r == '"' || curly && strings.ContainsRune(curlyQuotes, r) {
+		return size
+	}
+	return 0
 }
 
 // quoted reads a string in double quotes. A backslash only means something before a quote or another
@@ -368,14 +456,22 @@ func (p *parser) skipTerm() {
 // UI shows characters that can't be seen, and the only way to have a line break in a query.
 func (p *parser) quoted() (string, bool) {
 	start := p.pos
-	p.pos++
+	open := p.quoteAt(start)
+	if end, size := singleQuoted(p.text[start:]); end > 0 && !p.stored {
+		p.pos = start + end + size
+		return p.text[start+open : start+end], true
+	}
+	curly := open > 1
+	p.pos += open
 	var b strings.Builder
 	for !p.atEnd() {
+		if n := p.closes(curly); n > 0 {
+			p.pos += n
+			return b.String(), true
+		}
 		c := p.text[p.pos]
 		p.pos++
 		switch {
-		case c == '"':
-			return b.String(), true
 		case c == '\\' && (p.peek() == '"' || p.peek() == '\\'):
 			b.WriteByte(p.peek())
 			p.pos++
@@ -416,17 +512,27 @@ func operatorLike(w string) string {
 	case "NOT":
 		return "write a minus right before a term to exclude it"
 	}
+	if len(w) > 1 && w[0] == '!' {
+		return "write a minus right before a term to exclude it"
+	}
 	return ""
 }
 
-func (p *parser) wildcard(start int) {
-	p.warn(CodeWildcard, start, p.pos, "words and domains already match without one",
-		"* isn't a wildcard, so it's taken as it is")
+// symbolHints are for what stands for AND and OR elsewhere.
+var symbolHints = map[string]string{
+	"|": "write OR to look for either of two terms", "||": "write OR to look for either of two terms",
+	"&": "a space already means both terms", "&&": "a space already means both terms", "+": "a space already means both terms",
+}
+
+const anywhereHint = "words and domains already match without one"
+
+func (p *parser) wildcard(start int, hint string) {
+	p.warn(CodeWildcard, start, p.pos, hint, "* isn't a wildcard, so it's taken as it is")
 }
 
 func (p *parser) freeText(start int, s string, negated, quoted bool) *node {
 	if !hasWord(s) {
-		p.fail(CodeNothingToFind, start, p.pos, "", "%q has no letters or digits to search for", brief(s))
+		p.fail(CodeNothingToFind, start, p.pos, symbolHints[s], "%q has no letters or digits to search for", brief(s))
 		return nil
 	}
 	return &node{term: Term{
@@ -437,7 +543,7 @@ func (p *parser) freeText(start int, s string, negated, quoted bool) *node {
 // address recognizes a word that is an address, a range or a hardware address, or a part of
 // one, or a list of one of them, and returns the filter it stands for.
 func (p *parser) address(w string) (*Field, []rawValue) {
-	name := addressFilter(w)
+	name := addressFilter(w, !p.stored)
 	f := p.reg.Lookup(name)
 	if f == nil {
 		return nil, nil
@@ -452,8 +558,9 @@ func (p *parser) address(w string) (*Field, []rawValue) {
 }
 
 // addressFilter names the filter that a bare address or a list of them stands for, or
-// returns "" if w isn't one. A list with both addresses and ranges is a list of ranges.
-func addressFilter(w string) string {
+// returns "" if w isn't one. A list with both addresses and ranges is a list of ranges. typed says whether other ways to
+// write them count as well, which a stored query has as words.
+func addressFilter(w string, typed bool) string {
 	name := ""
 	for i, s := range strings.Split(w, ",") {
 		var n string
@@ -461,6 +568,10 @@ func addressFilter(w string) string {
 			n = "ip"
 		} else if _, err := netip.ParsePrefix(s); err == nil {
 			n = "net"
+		} else if typed && len(addressRange(s)) > 0 {
+			n = "net"
+		} else if typed && withZeros(s) != s {
+			n = "mac"
 		} else if _, ok := parseMAC(s); ok && len(s) > 12 || macPartWithColons(s) { // twelve digits may be anything
 			n = "mac"
 		}
@@ -499,7 +610,7 @@ func (p *parser) values(name string) ([]rawValue, bool) {
 				break
 			}
 		}
-		if p.peek() == '"' {
+		if p.quoteAt(p.pos) > 0 {
 			var ok bool
 			if v.text, ok = p.quoted(); !ok {
 				return nil, false
@@ -554,7 +665,56 @@ func (p *parser) filter(name string, at, start int, negated bool, values []rawVa
 		p.fail(CodeNotAvailable, at, end, "", "%s: isn't available yet; it comes with %s", f.Name, phaseNames[f.Phase])
 		return nil
 	}
+	if f.Type == IP && !p.stored && areRanges(values) {
+		if net := p.reg.Lookup("net"); net != nil {
+			f = net // in Shodan, the two are the same filter
+		}
+	}
+	if f.Called && !p.stored {
+		f, values = p.byAddress(f, values)
+	}
 	return p.build(f, start, negated, values)
+}
+
+// byAddress returns the filter for addresses or for ranges instead of the one for names, if that's all there is: "host" is an address too
+// for Shodan's own tools, and no device has a name like that. What a name is written out without doesn't count, or ".192.0.2.1" would be
+// a name now, and an address once it's saved.
+func (p *parser) byAddress(names *Field, given []rawValue) (*Field, []rawValue) {
+	values := slices.Clone(given)
+	for i, v := range values {
+		if !v.quoted {
+			v.text = strings.TrimPrefix(v.text, "*.")
+		}
+		values[i].text = trimName(v.text)
+	}
+	name := "ip"
+	if areRanges(values) {
+		name = "net"
+	} else if slices.ContainsFunc(values, func(v rawValue) bool { _, err := netip.ParseAddr(v.text); return err != nil || v.op != Equal }) {
+		return names, given
+	}
+	if f := p.reg.Lookup(name); f != nil {
+		return f, values
+	}
+	return names, given
+}
+
+// areRanges reports whether values are addresses and ranges, with at least one range.
+func areRanges(values []rawValue) bool {
+	ranges := false
+	for _, v := range values {
+		if v.op != Equal {
+			return false
+		}
+		if _, err := netip.ParseAddr(v.text); err == nil {
+			continue
+		}
+		if _, err := netip.ParsePrefix(v.text); err != nil && len(addressRange(v.text)) == 0 {
+			return false
+		}
+		ranges = true
+	}
+	return ranges
 }
 
 // phaseNames say what later filters are waiting for.
@@ -576,13 +736,85 @@ func (p *parser) unknownFilter(name string, at, end int) {
 		return
 	}
 	w := p.text[at:p.pos]
-	hint := "to search for text with a colon in it, put it in quotes"
-	if a, err := netip.ParseAddrPort(w); err == nil {
+	hint := quoteColonHint
+	if other := p.elsewhere(strings.ToLower(name)); other != "" {
+		hint = other
+	} else if a, err := netip.ParseAddrPort(w); err == nil {
 		hint = fmt.Sprintf("for an address and a port, write ip:%s port:%d", a.Addr(), a.Port())
 	} else if s := p.reg.suggest(strings.ToLower(name), p.phase); s != "" {
 		hint = "did you mean " + s + ":?"
 	}
 	p.fail(CodeUnknownFilter, at, end, hint, "There's no filter called %q", brief(name))
+}
+
+const quoteColonHint = "to search for text with a colon in it, put it in quotes"
+
+// otherWays are for filters that people look for, and that something else answers.
+var otherWays = map[string]string{
+	"server":      `try product:nginx, or "Server: nginx" in quotes for the header`,
+	"http.server": `try product:nginx, or "Server: nginx" in quotes for the header`,
+	"header":      `write the header in quotes, like "Server: nginx"`, "headers": `write the header in quotes, like "Server: nginx"`,
+	"http.header": `write the header in quotes, like "Server: nginx"`, "http.headers": `write the header in quotes, like "Server: nginx"`,
+}
+
+// elsewhere returns a hint for the name of a filter that isn't one, in lower case.
+func (p *parser) elsewhere(name string) string {
+	if rest := strings.TrimLeft(name, "!"); rest != name {
+		if rest != "" && (p.reg.Lookup(rest) != nil || rest == "before" || rest == "after") {
+			return "to exclude something, write a minus right before it, like -port:22"
+		}
+		return ""
+	}
+	if hint := otherWays[name]; hint != "" {
+		return hint
+	}
+	if what, ok := strings.CutPrefix(name, "has_"); ok {
+		return p.tryProtocol(what)
+	}
+	return ""
+}
+
+// tryProtocol returns a hint if a word is a protocol's.
+func (p *parser) tryProtocol(word string) string {
+	if f := p.reg.Lookup("protocol"); f != nil && len(f.valuesCalled(word)) > 0 {
+		return "try " + f.With(strings.ToLower(word))
+	}
+	return ""
+}
+
+// valueHint returns a hint for a value that a filter doesn't take.
+func (p *parser) valueHint(f *Field, v rawValue, negated bool) string {
+	s := v.text
+	if _, _, ok := f.numbersFrom(s); ok {
+		if negated {
+			return "take the range out of the list: -" + f.Name + ":" + s
+		}
+		return "take the range out of the list: OR " + f.Name + ":" + s
+	}
+	if w := f.closest(s); w != "" {
+		return "did you mean " + quoteValue(w) + "?"
+	}
+	if len(s) > 1 && (s[0] == '!' || s[0] == '-') && v.op == Equal && f.Type != Time {
+		if _, err := parseValue(f, s[1:]); err == nil {
+			return "to exclude it, write -" + f.Name + ":" + quoteValue(s[1:])
+		}
+	}
+	lower := strings.ToLower(s)
+	switch f.Name {
+	case "port":
+		return p.tryProtocol(s)
+	case "status":
+		if n, err := strconv.Atoi(s); err == nil && n >= 100 && n <= 999 && p.reg.Lookup("http.status") != nil {
+			return "try http.status:" + s
+		}
+	case "vuln":
+		if severity := p.reg.Lookup("vuln.severity"); lower == "true" || lower == "yes" || lower == "*" {
+			return "try has_vuln:true"
+		} else if severity != nil && slices.Contains(severity.Values, lower) {
+			return "try " + severity.With(lower)
+		}
+	}
+	return ""
 }
 
 // dateFilters are Shodan's older way to ask for a time range.
@@ -605,6 +837,9 @@ func (p *parser) dateFilter(name string, op Op, start int, negated bool, values 
 // build applies the field's type to the values.
 func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *node {
 	t := Term{Field: f, Negated: negated, Span: Span{start, p.pos}}
+	if !p.stored {
+		values = f.spread(values)
+	}
 	compared := 0
 	for _, v := range values {
 		if v.op != Equal {
@@ -613,7 +848,11 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 	}
 	switch {
 	case compared > 0 && !f.Type.Comparable():
-		p.fail(CodeNoComparison, start, p.pos, `if the value really starts with < or >, put it in quotes`,
+		hint := `if the value really starts with < or >, put it in quotes`
+		if f.Dotted {
+			hint = "list the versions with commas, like " + f.Name + ":1.18,1.20"
+		}
+		p.fail(CodeNoComparison, start, p.pos, hint,
 			"%s: can't be compared with < or >", f.Name)
 		return nil
 	case compared > 0 && compared < len(values):
@@ -629,7 +868,28 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 	}
 	failed := false
 	for _, v := range values {
-		val, err := parseValue(f, v.text)
+		if longer := f.Dotted || f.Type == Name && strings.HasPrefix(v.text, "*."); longer && !v.quoted {
+			if p.quoting {
+				p.edits = append(p.edits, edit{v.span, quote(v.text)})
+			} else if !p.stored && f.Type == Name {
+				v.text = v.text[len("*."):] // a domain finds what's in it
+			} else if !p.stored {
+				v.text = versionStart(v.text)
+			}
+		}
+		if f.Type == Part && !v.quoted && !p.stored {
+			v.text = strings.TrimLeft(v.text, singleQuotes) // it's written out without quotes, and could be taken for one then
+		}
+		read := v.text
+		if f.Read != nil && !p.stored {
+			var ok bool
+			if read, ok = f.Read(v.text); !ok {
+				p.fail(CodeBadValue, v.span.Start, v.span.End, p.valueHint(f, v, negated), "%s: takes %s, not %q", f.Name, f.Takes, brief(v.text))
+				failed = true
+				continue
+			}
+		}
+		val, err := parseValue(f, read)
 		if err == nil && f.Type == Time && v.op == Equal && val.Time.IsAge() {
 			if err = fmt.Errorf("%s: needs < or > before an age, such as <%s", f.Name, val.Time); f.Days {
 				err = fmt.Errorf("%s: needs < or > before the days, such as >%s", f.Name, val.Time)
@@ -642,18 +902,17 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 			val, err = f.fixed(s), nil
 		}
 		if err != nil {
-			hint := ""
-			if w := f.closest(v.text); w != "" {
-				hint = "did you mean " + quoteValue(w) + "?"
-			}
-			p.fail(CodeBadValue, v.span.Start, v.span.End, hint, "%s", err)
+			p.fail(CodeBadValue, v.span.Start, v.span.End, p.valueHint(f, v, negated), "%s", err)
 			failed = true
 			continue
 		}
 		if (f.Type.IsString() || f.Type == Everything) && !v.quoted && strings.Contains(v.text, "*") {
-			p.wildcard(v.span.Start)
+			p.wildcard(v.span.Start, f.wildcardHint())
 		}
-		val.Quoted = v.quoted && f.Type == Part
+		if f.TLS && !p.stored && !negated && strings.HasPrefix(val.Str, "sslv") {
+			p.warn(CodeNeverMatches, v.span.Start, v.span.End, "", "Only TLS 1.0 and newer are looked for, so nothing has %s", val.Str)
+		}
+		val.Quoted = v.quoted && (f.Type == Part || f.Dotted)
 		if v.op != Equal {
 			t.Bounds = addUnique(t.Bounds, Bound{v.op, val})
 		} else {
@@ -664,6 +923,18 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 		return nil
 	}
 	return &node{term: t}
+}
+
+func (f *Field) wildcardHint() string {
+	switch {
+	case f.Dotted:
+		return f.Name + ":1.18 also finds 1.18.0"
+	case f.Called:
+		return "name: finds a part of a name"
+	case f.Type == Keyword || f.Type == Exact || f.Type == Ref:
+		return f.Name + ": takes the whole value"
+	}
+	return anywhereHint
 }
 
 func addUnique[T comparable](list []T, v T) []T {

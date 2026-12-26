@@ -63,6 +63,10 @@ describe("hasTerm", () => {
     ['protocol:"Remote Desktop"', "protocol:rdp", true],
     ["protocol:mail", "protocol:imap", false], // it's others too
     ["port:22", "PORT:22", true],
+    ["NOT port:22", "port:22", false],
+    // A longer version can be in there, too.
+    ["version:1.18", termFor("version", "1.18"), false],
+    ['version:"1.18"', termFor("version", "1.18"), true],
   ])("%s has %s: %s", (query, term, want) => {
     expect(hasTerm(query, term)).toBe(want);
   });
@@ -74,6 +78,11 @@ describe("narrow", () => {
     ["takes the place of a list that has the value", "a port:22,445 b", "port", "445", "a port:445 b"],
     ["finds the value in quotes too", 'vendor:"Acme, Inc.",other', "vendor", "Acme, Inc.", 'vendor:"Acme, Inc."'],
     ["finds a type by any word for it", 'x type:"IP camera",printers', "device.type", "webcam", "x device.type:webcam"],
+    ["takes the place of a version that it begins with", "product:openssh version:9", "version", "9.6", 'product:openssh version:"9.6"'],
+    ["takes the place of a list with one", "version:8,9.* x", "version", "9.6p1", 'version:"9.6p1" x'],
+    ["keeps a version that it doesn't begin with", "version:9.6", "version", "9.60", 'version:9.6 version:"9.60"'],
+    ["keeps a whole version", 'version:"9"', "version", "9.6", 'version:"9" version:"9.6"'],
+    ["keeps an excluded version", "-version:9", "version", "9.6", '-version:9 version:"9.6"'],
     ["keeps a list without the value", "port:22,445", "port", "80", "port:22,445 port:80"],
     ["keeps an excluded list", "-port:22,445", "port", "22", "-port:22,445 port:22"],
     ["keeps a list that is only one way to match", "port:22,445 OR x", "port", "22", "port:22,445 OR x port:22"],

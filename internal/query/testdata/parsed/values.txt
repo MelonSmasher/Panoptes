@@ -24,17 +24,18 @@
   error 5-10 bad_value: port: takes a number from 0 to 65535, not "65536"
 
 > port:-1
-  error 5-7 bad_value: port: takes a number from 0 to 65535, not "-1"
+  error 5-7 bad_value: port: takes a number from 0 to 65535, not "-1" (to exclude it, write -port:1)
 
 > port:ssh
-  error 5-8 bad_value: port: takes a number from 0 to 65535, not "ssh"
+  error 5-8 bad_value: port: takes a number from 0 to 65535, not "ssh" (try protocol:ssh)
 
 > port:22-80
-  error 5-10 bad_value: port: takes a number from 0 to 65535, not "22-80"
+  = port:>=22,<=80
+  service[port:>=22,<=80]
 
 > port:22,ssh,telnet
-  error 8-11 bad_value: port: takes a number from 0 to 65535, not "ssh"
-  error 12-18 bad_value: port: takes a number from 0 to 65535, not "telnet"
+  error 8-11 bad_value: port: takes a number from 0 to 65535, not "ssh" (try protocol:ssh)
+  error 12-18 bad_value: port: takes a number from 0 to 65535, not "telnet" (try protocol:telnet)
 
 > port:99999999999999999999
   error 5-25 bad_value: port: takes a number from 0 to 65535, not "99999999999999999999"
@@ -135,7 +136,8 @@
   device[has_ipv6:true]
 
 > has_ipv6:yes
-  error 9-12 bad_value: has_ipv6: takes true or false, not "yes"
+  = has_ipv6:true
+  device[has_ipv6:true]
 
 > new:true
   = new:true
@@ -205,7 +207,8 @@
   error 3-10 bad_value: ip: takes an IP address, not "192.0.2"
 
 > ip:192.0.2.0/24
-  error 3-15 bad_value: ip: takes one address; for a range, use net:192.0.2.0/24
+  = net:192.0.2.0/24
+  binding[net:192.0.2.0/24]
 
 > net:192.0.2.0/24
   = net:192.0.2.0/24
@@ -586,7 +589,7 @@
   error 7-12 bad_value: "***" has no letters or digits to search for
 
 > tag:***
-  warning 4-7 wildcard: * isn't a wildcard, so it's taken as it is (words and domains already match without one)
+  warning 4-7 wildcard: * isn't a wildcard, so it's taken as it is (tag: takes the whole value)
   = tag:"***"
   device[tag:"***"]
 
@@ -791,7 +794,7 @@
   service[self.serial:00005EFFFE005301]
 
 > self.firmware:7.5.*
-  warning 14-19 wildcard: * isn't a wildcard, so it's taken as it is (words and domains already match without one)
+  warning 14-19 wildcard: * isn't a wildcard, so it's taken as it is (self.firmware: takes the whole value)
   = self.firmware:"7.5.*"
   service[self.firmware:"7.5.*"]
 
@@ -909,7 +912,7 @@
   error 11-14 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "1.5"
 
 > port.speed:-100
-  error 11-15 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "-100"
+  error 11-15 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "-100" (to exclude it, write -port.speed:100)
 
 > port.speed:1e3
   error 11-14 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "1e3"

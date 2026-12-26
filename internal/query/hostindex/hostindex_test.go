@@ -131,6 +131,14 @@ func checkQuery(v any, mapped map[string]string) (int, error) {
 				}
 			}
 			return 1, nil
+		case "regexp":
+			for path, value := range b {
+				m, _ := value.(map[string]any)
+				if pattern, _ := m["value"].(string); len(b) != 1 || len(m) != 2 || m["flags"] != "NONE" || pattern == "" || len(pattern) > 1000 || mapped[path] != "keyword" {
+					return 0, fmt.Errorf("a regexp for %s on %q, which is %q", oneLine(value), path, mapped[path])
+				}
+			}
+			return 1, nil
 		default:
 			return 0, fmt.Errorf("unexpected query %q", kind)
 		}
@@ -160,8 +168,8 @@ func FuzzCompile(f *testing.F) {
 		}
 	}
 	for _, field := range query.Default().Fields(7) {
-		f.Add("vuln:x "+field.With(field.Example), 7, 0)
-		f.Add("vuln:x "+field.Name+":"+field.Example, 7, 0)
+		f.Add("vuln:CVE-2014-0160 "+field.With(field.Example), 7, 0)
+		f.Add("vuln:CVE-2014-0160 "+field.Name+":"+field.Example, 7, 0)
 	}
 	f.Add(`"\"}}]}" -"{\"match_all\":{}}" vendor:"*" tag:"/.*/"`, 3, 30)
 	f.Fuzz(func(t *testing.T, text string, phase, window int) {

@@ -57,7 +57,7 @@ export const filters: SampleFilter[] = [
   filter("device", "mac", "mac", "00:00:5e:00:53:01", "A MAC address, or a part of one"),
   filter("device", "vendor", "words", "apple", "Words in the name of the company that registered the MAC address"),
   filter("device", "vendor.probably", "words", "apple", "Words in the name of the company that probably made the device, if nobody registered its MAC address"),
-  filter("device", "hostname", "name", "nas", "The first label of any of the device's names, or a domain it's in", { aliases: ["domain"] }),
+  filter("device", "hostname", "name", "nas", "The first label of any of the device's names, or a domain it's in", { aliases: ["domain", "host"] }),
   filter("device", "name", "part", "finance", "Part of any of the device's names, or whole words in quotes"),
   filter("device", "note", "part", "spare", "What words in the notes about the device begin with, from three characters, or whole words in quotes"),
   filter("device", "site", "ref", "office", "The site the device was found at", one),
@@ -105,7 +105,7 @@ export const filters: SampleFilter[] = [
 
   filter("service", "port", "int", "22", "The port the service is on", one),
   filter("service", "transport", "keyword", "udp", "The transport the service uses", { single: true, values: ["tcp", "udp"] }),
-  filter("service", "protocol", "keyword", "ssh", "The application protocol the service speaks", { single: true, aliases: ["shodan.module"], values: [...protocols, ...overTLS] }),
+  filter("service", "protocol", "keyword", "ssh", "The application protocol the service speaks", { single: true, aliases: ["shodan.module", "module", "service"], values: [...protocols, ...overTLS] }),
   filter("service", "source", "keyword", "passive", "Whether the service was overheard (passive) or probed (active)", { single: true, values: ["passive", "active"] }),
   filter("service", "data", "text", "OpenSSH", "Words in the service's banner"),
   filter("service", "service.text", "text", "OpenSSH", "Words in the service's banner, or in the text on its screenshot"),

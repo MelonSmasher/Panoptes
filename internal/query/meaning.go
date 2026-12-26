@@ -295,6 +295,13 @@ func (t Term) clauses(size sizes) int {
 		n += len(t.Values)
 	default:
 		n += min(len(t.Values), 1) // a list is one condition
+		if t.Field.Dotted {
+			for _, v := range t.Values {
+				if !v.Quoted {
+					n++ // but each of these is a pattern of its own
+				}
+			}
+		}
 	}
 	return n
 }

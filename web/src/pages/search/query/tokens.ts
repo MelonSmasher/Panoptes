@@ -21,26 +21,28 @@ export function tokenize(query: string): Token[] {
     at += length;
     return true;
   };
-  const quoted = /"(?:\\["\\]|[^"])*(?:"|$)/y;
+  // Curly quotes come from documents and phones. Single ones only count around something, because names have them too.
+  const quoted = /"(?:\\["\\]|[^"])*(?:"|$)|[“”„‟″][^"“”„‟″]*(?:["“”„‟″]|$)|'[^]+?'(?=[\s(),]|$)|[‘’‚‛][^]+?['‘’‚‛](?=[\s(),]|$)/y;
 
   while (at < query.length) {
     if (/\s/.test(query[at]!)) {
       at++;
       continue;
     }
-    if (take(/[()]/y, "paren") || take(/(?:AND|OR)(?=[\s()"]|$)/y, "operator")) continue;
+    if (take(/[()]/y, "paren") || take(/(?:AND|OR|NOT)(?=[\s()"]|$)/y, "operator")) continue;
     if (query[at] === "-" && /^-[^\s)]/.test(query.slice(at, at + 2))) take(/-/y, "minus");
     // Addresses and parts of them have colons too, but no filter's name looks like one.
     if (take(/(?:[0-9a-f]*:[0-9a-f]*:[0-9a-f:./,]*|·?[0-9a-f]{1,2}:[0-9a-f]{2}[0-9a-f:,·]*)(?=[\s()"]|$)/iy, "text")) continue;
-    if (!take(/[^\s()":]*:/y, "name")) {
-      if (!take(quoted, "text")) take(/[^\s()"]+/y, "text");
+    if (take(quoted, "text")) continue;
+    if (!take(/[^\s()"“”„‟″:]*:/y, "name")) {
+      take(/[^\s()"“”„‟″]+/y, "text");
       continue;
     }
     const name = out.at(-1)!;
     const filter = (name.filter = query.slice(name.start, name.end - 1).toLowerCase());
     do {
       take(/[<>]=?/y, "comparison", filter);
-      if (!take(quoted, "value", filter)) take(/[^\s()",]+/y, "value", filter);
+      if (!take(quoted, "value", filter)) take(/[^\s()",“”„‟″]+/y, "value", filter);
     } while (take(/,/y, "comma", filter));
   }
   return out;
@@ -71,7 +73,7 @@ export function typingAt(query: string, cursor: number): Typing {
 
 /** The value inside quotes, even if they aren't closed yet. internal/query reads them the same way. */
 export function unquote(s: string): string {
-  const inside = /^"((?:\\["\\]|[^"])*)"?$/.exec(s)?.[1];
+  const inside = /^"((?:\\["\\]|[^"])*)"?$/.exec(s)?.[1] ?? /^(?:[“”„‟″]([^"“”„‟″]*)["“”„‟″]?|'([^]+)'|[‘’‚‛]([^]+)['‘’‚‛])$/.exec(s)?.slice(1).find((text) => text !== undefined);
   return (
     inside?.replace(/\\(?:(["\\])|u([0-9a-f]{4}))/gi, (all, char?: string, number?: string) => {
       if (char) return char;

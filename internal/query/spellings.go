@@ -1,6 +1,11 @@
 package query
 
-import "github.com/melonsmasher/panoptes/internal/classify/proxies"
+import (
+	"slices"
+
+	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
+)
 
 // These are the words that people have for the values of some filters. The first is what the pages show. The pages have the same words in
 // web/src/pages/search/parts/spellings.ts, and its test compares them with these. Package classify has those for types, systems and protocols.
@@ -25,4 +30,13 @@ func proxySpellings(key string) []string {
 		return []string{name}
 	}
 	return nil
+}
+
+// systemSpellings has what older versions of a system were called, too.
+func systemSpellings(key string) []string {
+	words := classify.SystemSpellings(key)
+	if key == "macos" {
+		words = append(slices.Clone(words), "Mac OS X", "OS X", "Mac OS")
+	}
+	return words
 }

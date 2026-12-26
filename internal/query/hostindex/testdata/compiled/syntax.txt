@@ -84,13 +84,13 @@
   {0: +((hostname.words has "not" OR hostname.starts begins with "not") OR (note has "not" OR note begins with "not") OR (tag_words has "not" OR tag_words begins with "not") OR services#0.word0.service.0[services.data has "not"]) +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services#0.word1.service.0[services.data has "ssh"])}
 
 > NOT ssh
-  {0: +((hostname.words has "NOT" OR hostname.starts begins with "not") OR (note has "NOT" OR note begins with "not") OR (tag_words has "NOT" OR tag_words begins with "not") OR services#0.word0.service.0[services.data has "NOT"]) +((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services#0.word1.service.0[services.data has "ssh"])}
+  {0: -((hostname.words has "ssh" OR hostname.starts begins with "ssh") OR (note has "ssh" OR note begins with "ssh") OR (tag_words has "ssh" OR tag_words begins with "ssh") OR services[services.data has "ssh"])}
 
 > nas*
   {0: |(hostname.words has "nas*" OR hostname.starts begins with "nas") |(note has "nas*" OR note begins with "nas") |(tag_words has "nas*" OR tag_words begins with "nas") |services#0.word0.service.0[services.data has "nas*"]}
 
 > hostname:*.example.com
-  {0: +hostname matches "*.example.com"}
+  {0: +hostname matches "example.com"}
 
 > tag:"*"
   {0: +tag is "*"}

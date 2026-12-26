@@ -34,20 +34,20 @@ func TestApartRefusals(t *testing.T) {
 func TestToNarrow(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"":                                 "",
-		"port:80 tag:a -site:b":            "port:80 tag:a -site:b",
-		"-product:nginx":                   "-(product:nginx)",
-		"tag:a  -port:22,23 site:b":        "tag:a  -(port:22,23) site:b", // the rest stays as it was typed
-		"-port:22 -product:nginx":          "-(port:22) -(product:nginx)",
-		"-(port:22) -product:nginx":        "-(port:22) -(product:nginx)",
-		"-port:24 -(port:22 OR port:23)":   "-(port:24) -(port:22 OR port:23)",
-		"port:80 -product:nginx":           "port:80 -product:nginx", // that's about what's on 80
-		"-(port:22) port:80 -product:a":    "-(port:22) port:80 -product:a",
-		"-vuln.kev:true":                   "-(vuln.kev:true)",
-		"-vuln:CVE-1 vuln.suppressed:true": "-(vuln:CVE-1) vuln.suppressed:true",
-		"-vlan:3 port:22":                  "-(vlan:3) port:22",
-		"-nginx":                           "-(nginx)",
-		"-nginx -port:22":                  "-(service.text:nginx) -(port:22)",
+		"":                                         "",
+		"port:80 tag:a -site:b":                    "port:80 tag:a -site:b",
+		"-product:nginx":                           "-(product:nginx)",
+		"tag:a  -port:22,23 site:b":                "tag:a  -(port:22,23) site:b", // the rest stays as it was typed
+		"-port:22 -product:nginx":                  "-(port:22) -(product:nginx)",
+		"-(port:22) -product:nginx":                "-(port:22) -(product:nginx)",
+		"-port:24 -(port:22 OR port:23)":           "-(port:24) -(port:22 OR port:23)",
+		"port:80 -product:nginx":                   "port:80 -product:nginx", // that's about what's on 80
+		"-(port:22) port:80 -product:a":            "-(port:22) port:80 -product:a",
+		"-vuln.kev:true":                           "-(vuln.kev:true)",
+		"-vuln:CVE-2014-0001 vuln.suppressed:true": "-(vuln:CVE-2014-0001) vuln.suppressed:true",
+		"-vlan:3 port:22":                          "-(vlan:3) port:22",
+		"-nginx":                                   "-(nginx)",
+		"-nginx -port:22":                          "-(service.text:nginx) -(port:22)",
 		// A bare word can be the device's name or something the service says.
 		"openssh -port:22":    "openssh -port:22",
 		"-nginx port:80":      "-nginx port:80",

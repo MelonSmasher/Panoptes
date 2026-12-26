@@ -76,12 +76,12 @@ func TestMeaning(t *testing.T) {
 		"kitchen net:192.0.2.0/24": {"device[kitchen] binding[net:192.0.2.0/24]"},
 
 		// Next to a filter on services, it's called so, or it's that service that says it.
-		"nas port:22":          {"device[nas] service[port:22]", "service[nas port:22]"},
-		"port:22 nas":          {"device[nas] service[port:22]", "service[port:22 nas]"},
-		"nas -port:22":         {"device[nas] no service[port:22]", "service[nas -port:22]"},
-		"nas vuln:CVE-1":       {"device[nas] service[vulnerability[vuln:CVE-1 vuln.suppressed:false*]]", "service[nas vulnerability[vuln:CVE-1 vuln.suppressed:false*]]"},
-		"nas ssh port:22":      {"device[nas ssh] service[port:22]", "device[ssh] service[nas port:22]", "device[nas] service[ssh port:22]", "service[nas ssh port:22]"},
-		"nas service.text:ssh": {"device[nas] service[service.text:ssh]", "service[nas service.text:ssh]"},
+		"nas port:22":            {"device[nas] service[port:22]", "service[nas port:22]"},
+		"port:22 nas":            {"device[nas] service[port:22]", "service[port:22 nas]"},
+		"nas -port:22":           {"device[nas] no service[port:22]", "service[nas -port:22]"},
+		"nas vuln:CVE-2014-0001": {"device[nas] service[vulnerability[vuln:CVE-2014-0001 vuln.suppressed:false*]]", "service[nas vulnerability[vuln:CVE-2014-0001 vuln.suppressed:false*]]"},
+		"nas ssh port:22":        {"device[nas ssh] service[port:22]", "device[ssh] service[nas port:22]", "device[nas] service[ssh port:22]", "service[nas ssh port:22]"},
+		"nas service.text:ssh":   {"device[nas] service[service.text:ssh]", "service[nas service.text:ssh]"},
 		// Excluded, it's only about that service.
 		"port:22 -ssh": {"service[port:22 -ssh]"},
 		// Each alternative counts on its own.
@@ -89,11 +89,11 @@ func TestMeaning(t *testing.T) {
 		"nas (tag:a OR port:22)": {"device[nas tag:a]", "device[nas] service[port:22]", "service[nas port:22]"},
 
 		// Vulnerabilities are inside services, and suppressed ones don't count.
-		"port:443 vuln:CVE-1 vuln:CVE-2": {
-			"service[port:443 vulnerability[vuln:CVE-1 vuln.suppressed:false*] vulnerability[vuln:CVE-2 vuln.suppressed:false*]]"},
-		"-vuln:CVE-1":                      {"no service[vulnerability[vuln:CVE-1 vuln.suppressed:false*]]"},
-		"port:443 -vuln:CVE-1":             {"service[port:443 no vulnerability[vuln:CVE-1 vuln.suppressed:false*]]"},
-		"-vuln:CVE-1 vuln.suppressed:true": {"no service[vulnerability[vuln:CVE-1 vuln.suppressed:true]]"},
+		"port:443 vuln:CVE-2014-0001 vuln:CVE-2014-0002": {
+			"service[port:443 vulnerability[vuln:CVE-2014-0001 vuln.suppressed:false*] vulnerability[vuln:CVE-2014-0002 vuln.suppressed:false*]]"},
+		"-vuln:CVE-2014-0001":                      {"no service[vulnerability[vuln:CVE-2014-0001 vuln.suppressed:false*]]"},
+		"port:443 -vuln:CVE-2014-0001":             {"service[port:443 no vulnerability[vuln:CVE-2014-0001 vuln.suppressed:false*]]"},
+		"-vuln:CVE-2014-0001 vuln.suppressed:true": {"no service[vulnerability[vuln:CVE-2014-0001 vuln.suppressed:true]]"},
 	} {
 		q := Parse(text, Options{Phase: phase})
 		if err := q.Err(); err != nil {
@@ -166,8 +166,8 @@ func TestOrderIndependence(t *testing.T) {
 		{"port:22,2222", "-port:22,80", "-protocol:telnet", "net:192.0.2.0/24"},
 		{"port:>1024", "port:<6000", "-port:3389", "-port:80"},
 		{"-port:22", "-product:openssh", "-telnet", "-vendor:acme"},
-		{"port:443", "vuln.kev:true", "-vuln:CVE-1", "vuln.suppressed:true"},
-		{"-port:22", "-vuln:CVE-1", "vlan:30", "-switch:core-1"},
+		{"port:443", "vuln.kev:true", "-vuln:CVE-2014-0001", "vuln.suppressed:true"},
+		{"-port:22", "-vuln:CVE-2014-0001", "vlan:30", "-switch:core-1"},
 		{"ip:192.0.2.1", "-net:198.51.100.0/24", "aspace:main", "-aspace:guest"},
 	} {
 		want := ""
@@ -367,7 +367,8 @@ func TestNeverMatches(t *testing.T) {
 		"last_seen:>7d,<1d":                                false, // left alone; it depends on the clock
 		"status:active -status:stale":                      false,
 		"has_vuln:true -has_vuln:false":                    false,
-		"ssl.cert.fingerprint:ab -ssl.cert.fingerprint:AB": false, // case matters here
+		"ssh.fingerprint:ab -ssh.fingerprint:AB":           false, // case matters here
+		"ssl.cert.fingerprint:ab -ssl.cert.fingerprint:AB": true,  // and not in hexadecimal
 		"tag:Web -tag:web":                                 true,
 	} {
 		q := Parse(text, Options{Phase: 7})
