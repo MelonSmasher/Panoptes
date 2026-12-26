@@ -10,6 +10,9 @@ a counter says nothing on its own.
   snmp-decoders-extras), so a switch that struggles is asked once a day, and one that fails twice is left alone. It's never asked twice
   within 55 minutes, whatever anybody does. After a start of the switch, or of an eye that doesn't know when it last asked, that's an
   hour later at the earliest.
+- **An eye that starts goes on from what the one before knew.** Eyes start with every update, which can be several times an hour. So the
+  file that remembers what was too much for the eye also says when each switch was last asked, whether that was hard for it, and what the
+  neighbors asked for. It's written before the first question, so being ended in the middle counts as having asked.
 - **Off until somebody turns it on, and off within a minute.** `panoptes port-health on|off` writes the eyes' configs in the same
   transaction. The eye stops between two questions, and doesn't read the switch anew because of it. After a restore it's off.
 - **Only for ports, by GET.** VLANs and LAGs count nothing of their own that matters here, and a switch can have more of those than of

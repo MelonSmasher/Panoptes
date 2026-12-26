@@ -90,11 +90,29 @@ type portHealth struct {
 	// asks is what neighbors ask for over LLDP-MED, in milliwatts, by the whole index of their row, and who are the ones to ask about.
 	asks map[string]uint32
 	who  []oid.OID
+	// keep writes all of this down, for the time after a restart of the eye. Eyes are updated often, and somebody who only counted from
+	// their own start might never get to ask.
+	keep func()
+	// rest is until when an eye that starts again leaves the device alone, because it was hard for it or didn't work twice. This one knows
+	// that by the device's limits. until is what the one before has said about it.
+	rest, until time.Time
 }
 
-// due is whether it's time to ask, and asked notes that it was done.
-func (h *portHealth) due() bool { return h.on.Load() && time.Since(h.at) >= healthEvery }
-func (h *portHealth) asked()    { h.at = time.Now() }
+// due is whether it's time to ask, and asked notes that it's being done. If the eye is ended in the middle, that counts too.
+func (h *portHealth) due() bool {
+	return h.on.Load() && time.Since(h.at) >= healthEvery && !time.Now().Before(h.until)
+}
+
+func (h *portHealth) asked() {
+	h.at = time.Now()
+	h.kept()
+}
+
+func (h *portHealth) kept() {
+	if h.keep != nil && h.on.Load() {
+		h.keep()
+	}
+}
 
 var errHealthOff = &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_INTERNAL, msg: "somebody has turned it off"}
 
@@ -106,6 +124,7 @@ func (r *reading) health(rows *envelopev1.SnmpInterfacesRows, interfaces map[uin
 	}
 	s.health.asked()
 	hard := r.hard() // what one of them takes says nothing about the other
+	asks := s.limits.worthwhile(errorsExtra, hard) || s.limits.worthwhile(powerExtra, hard)
 	r.extraIf(errorsExtra, healthTime, hard, func(x *reading) bool {
 		x.frameErrors(rows, interfaces)
 		return !x.over() // a port has its numbers or it doesn't, so those that were read are as good as ever
@@ -121,6 +140,14 @@ func (r *reading) health(rows *envelopev1.SnmpInterfacesRows, interfaces map[uin
 	if !s.health.on.Load() { // that's not the device's fault
 		delete(s.limits.extras, errorsExtra)
 		delete(s.limits.extras, powerExtra)
+		return
+	}
+	if asks { // or else it still has its rest, from when it was asked
+		s.health.rest, s.health.until = time.Time{}, time.Time{}
+		if hard || !s.limits.worthwhile(errorsExtra, false) || !s.limits.worthwhile(powerExtra, false) {
+			s.health.rest = s.health.at.Add(relearn)
+		}
+		s.health.kept()
 	}
 }
 
@@ -375,10 +402,14 @@ func (r *reading) power(interfaces map[uint32]*envelopev1.InterfaceRow) (ports [
 }
 
 // askedFor reads what the neighbors that speak LLDP-MED ask for. That's only of use if the switch doesn't say what it gives. Who they
-// are is known from the last time that its neighbors were read, and they get it the next time.
+// are is known from the last time that its neighbors were read, and they get it the next time. If the eye has started and not read them yet,
+// what they asked for before still counts.
 func (r *reading) askedFor() {
 	h := r.session.health
 	asks, who := map[string]uint32{}, h.who
+	if len(who) == 0 {
+		return
+	}
 	r.single(who, nil, &picked{table: lldpXMedRemXPoEPDTable, column: 1, take: func(i int, v value) bool {
 		n, ok := v.uint32()
 		if ok = ok && n <= mostMilliwatts/100; ok && n > 0 { // tenths of a watt
@@ -388,6 +419,7 @@ func (r *reading) askedFor() {
 	}})
 	if !r.over() {
 		h.asks = asks
+		h.kept()
 	}
 }
 

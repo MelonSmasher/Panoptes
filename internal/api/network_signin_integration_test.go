@@ -195,6 +195,20 @@ func TestIntegrationNetworkSignInSilence(t *testing.T) {
 	}
 }
 
+// As the doctor does, the page says for a day that a limit was reached.
+func TestIntegrationNetworkSignInLimit(t *testing.T) {
+	f := newFixture(t)
+	f.networks()
+	client := f.as("acme-admin").networkSignIns()
+	call(t, client.CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "East"})
+	for ago, says := range map[string]bool{"23 hours": true, "25 hours": false} {
+		f.exec("UPDATE signin_servers SET limited_at=now()-$1::interval", ago)
+		if servers := call(t, client.ListSignInServers, &apiv1.ListSignInServersRequest{}).GetServers(); len(servers) != 1 || (servers[0].GetLimitedAt() != nil) != says {
+			t.Errorf("%s later: %v", ago, servers)
+		}
+	}
+}
+
 // Why somebody can't get on: for administrators, on every page that they'd look at, and also for whoever was never let in.
 func TestIntegrationRefusals(t *testing.T) {
 	f := newFixture(t)

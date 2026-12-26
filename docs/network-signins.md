@@ -152,7 +152,7 @@ Panoptes takes Ethernet and Wi-Fi only. Visitors and ambiguous addresses are lef
 | Computers, refused sign-ins, and the last Wi-Fi of an address | 90 days |
 | On which MAC addresses each person was let in, also of visitors and of devices that aren't in the inventory | 90 days |
 
-Days are UTC days. Settings shows the last time a limit was reached, and the doctor reports skipped records for 24 hours. After ten minutes without
+Days are UTC days. For 24 hours after a limit was reached, Settings and the doctor say so. After ten minutes without
 a report, Settings marks the server silent, and device pages warn that newer sign-ins may be missing.
 
 ## Refused sign-ins

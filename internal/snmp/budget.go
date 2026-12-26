@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"hash/maphash"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -145,6 +146,8 @@ type hold struct {
 	Reading bool `json:"reading,omitempty"`
 	// Quiet is in how many runs in a row the device went quiet over it. See maxQuiet.
 	Quiet int `json:"quiet,omitempty"`
+	// Asks is what neighbors asked for then. See portHealth.
+	Asks map[string]uint32 `json:"asks,omitempty"`
 }
 
 func (h *hold) failed(now time.Time) {
@@ -168,10 +171,10 @@ func openHolds(path string) *holds {
 	for key, run := range h.runs {
 		switch {
 		case run != nil && strings.HasSuffix(key, healthKey):
-			if gone := now.Sub(run.At); gone >= healthEvery {
-				delete(h.runs, key)
+			if gone := now.Sub(run.At); gone > maxHold {
+				delete(h.runs, key) // the device may not even be in the config any more
 			} else if gone < 0 { // the clock was wrong
-				run.At = now
+				run.At, run.Until = now, time.Time{}
 			}
 		case run == nil, !run.Reading && run.Quiet < maxQuiet && now.Sub(run.Until) > maxHold:
 			delete(h.runs, key) // long over
@@ -187,28 +190,30 @@ func openHolds(path string) *holds {
 
 func holdKey(device string, m envelopev1.Method) string { return device + " " + m.String() }
 
-// healthKey is what the key of a hold ends with that says when a device was last asked how its ports are doing. That's its At, and the rest
-// of it is empty.
+// healthKey is what the key of a hold ends with that says when a device was last asked how its ports are doing. That's its At, its
+// Until when an eye that starts leaves it alone all the same, and besides Asks, the rest is empty.
 const healthKey = " port health"
 
-// healthAt returns when a device was last asked how its ports are doing. If nobody knows, it could have been just now.
-func (h *holds) healthAt(device string) time.Time {
+// healthOf returns when a device was last asked how its ports are doing, and what its neighbors asked for. If nobody knows, it could have
+// been just now.
+func (h *holds) healthOf(device string) *portHealth {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	out := &portHealth{at: time.Now()}
 	if run := h.runs[device+healthKey]; run != nil {
-		return run.At
+		out.at, out.asks, out.until = run.At, run.Asks, run.Until
 	}
-	return time.Now()
+	out.keep = func() { h.askedHealth(device, hold{At: out.at, Until: latest(out.rest, out.until), Asks: out.asks}) }
+	return out
 }
 
-// askedHealth remembers that for a while.
-func (h *holds) askedHealth(device string, at time.Time) {
+func (h *holds) askedHealth(device string, is hold) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if run := h.runs[device+healthKey]; run != nil && run.At.Equal(at) || time.Since(at) >= healthEvery {
+	if run := h.runs[device+healthKey]; run != nil && run.At.Equal(is.At) && run.Until.Equal(is.Until) && maps.Equal(run.Asks, is.Asks) {
 		return
 	}
-	h.runs[device+healthKey] = &hold{At: at}
+	h.runs[device+healthKey] = &is
 	h.save()
 }
 

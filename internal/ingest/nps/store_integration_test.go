@@ -326,6 +326,52 @@ func TestIntegrationSignInLimits(t *testing.T) {
 	}
 }
 
+// A sign-in that waits for a device in vain, and one whose device somebody deletes while it's being filed, have reached no limit.
+func TestIntegrationSignInWithoutADeviceIsNoLimit(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	none := func(what string) {
+		t.Helper()
+		var waiting, limited int
+		if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM signin_waiting),(SELECT count(*) FROM signin_servers WHERE limited_at IS NOT NULL)").Scan(&waiting, &limited); err != nil || waiting != 0 || limited != 0 {
+			t.Errorf("%s: %d still wait, %d servers have reached a limit, %v", what, waiting, limited, err)
+		}
+	}
+	a := sample(now)
+	a.MAC = "02:00:5e:00:53:04"
+	wait := func() {
+		t.Helper()
+		a.Number++
+		if result, err := Import(ctx, pool, "one", post(t, a), now); err != nil || result.Accepted != 1 {
+			t.Fatal(result, err)
+		}
+	}
+	wait()
+	if _, err := pool.Exec(ctx, "UPDATE signin_waiting SET expires=expires-interval '25 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Maintain(ctx, pool, now); err != nil {
+		t.Fatal(err)
+	}
+	none("it has waited for a day")
+
+	wait()
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		w := writer{Tx: tx, org: "acme", server: "one", now: now}
+		if err := w.batch(ctx, []Record{a}, nil, false); err != nil {
+			return err
+		}
+		if w.discarded != 1 {
+			t.Errorf("%d are left out", w.discarded)
+		}
+		return w.finish(ctx, 0, 0, nil)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	none("its device is gone")
+}
+
 func TestIntegrationSignInLostReply(t *testing.T) {
 	pool := setup(t)
 	ctx := t.Context()

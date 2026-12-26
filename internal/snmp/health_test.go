@@ -3,6 +3,7 @@ package snmp
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -686,17 +687,30 @@ func healthBench(t *testing.T, state string) (*bench, *snmptest.Agent, Device) {
 	return b, a, d
 }
 
-// healthAt is when it was asked for errors, in minutes since a moment. Questions that follow each other count once.
-func healthAt(a *snmptest.Agent, since time.Time) (all []int) {
+// forErrors is whether a request asks for errors.
+func forErrors(r snmptest.Request) bool {
+	return r.PDU == snmptest.Get && slices.ContainsFunc(r.OIDs, func(o oid.OID) bool { return o.HasPrefix(ifTable.entry.Append(14)) })
+}
+
+// healthTimes is when it was asked for errors. Questions that follow each other count once.
+func healthTimes(a *snmptest.Agent) (all []time.Time) {
 	var last time.Time
 	for _, r := range a.Requests() {
-		if !slices.ContainsFunc(r.OIDs, func(o oid.OID) bool { return o.HasPrefix(ifTable.entry.Append(14)) && r.PDU == snmptest.Get }) {
+		if !forErrors(r) {
 			continue
 		}
 		if r.At.Sub(last) > 2*time.Minute {
-			all = append(all, int(r.At.Sub(since).Round(time.Minute).Minutes()))
+			all = append(all, r.At)
 		}
 		last = r.At
+	}
+	return all
+}
+
+// healthAt is the same in minutes since a moment.
+func healthAt(a *snmptest.Agent, since time.Time) (all []int) {
+	for _, at := range healthTimes(a) {
+		all = append(all, int(at.Sub(since).Round(time.Minute).Minutes()))
 	}
 	return all
 }
@@ -770,29 +784,163 @@ func TestTurningPortHealthOffMeanwhile(t *testing.T) {
 	})
 }
 
-// An eye that starts again and again doesn't ask each time.
+// An eye that starts again and again doesn't ask each time, but it does get to ask, however often that is.
 func TestPortHealthAfterTheEyeRestarts(t *testing.T) {
+	t.Parallel()
+	const hour = 60
+	for name, test := range map[string]struct {
+		runs  []int                  // how long the eye runs each time, in minutes
+		off   time.Duration          // how long it doesn't in between
+		file  func(is []byte) []byte // what becomes of its file then
+		times int                    // how often it asks at least
+		waits bool                   // whether it doesn't know after a start when it last asked
+	}{
+		"now and then":        {runs: []int{70, 20, 20, 20, 90}, times: 3},
+		"every 20 minutes":    {runs: slices.Repeat([]int{20}, 12), times: 3},
+		"every 10 minutes":    {runs: slices.Repeat([]int{10}, 24), times: 3},
+		"after three hours":   {runs: []int{hour + 10, 10}, off: 3 * time.Hour, times: 2},
+		"after two days":      {runs: []int{hour + 10, hour + 10}, off: 48 * time.Hour, times: 2, waits: true},
+		"without its file":    {runs: []int{hour + 10, hour + 10}, file: func([]byte) []byte { return nil }, times: 2, waits: true},
+		"with a damaged file": {runs: []int{hour + 10, hour + 10}, file: func(is []byte) []byte { return is[:len(is)/2] }, times: 2, waits: true},
+		"and the clock is set back": {runs: []int{hour + 10, hour + 10}, times: 2, waits: true, file: func(is []byte) []byte {
+			year := fmt.Sprint(time.Now().Year())
+			return []byte(strings.ReplaceAll(string(is), `"at":"`+year, `"at":"2`+year[1:3]+"9"))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			state := filepath.Join(t.TempDir(), "state")
+			synctest.Test(t, func(t *testing.T) {
+				var all []time.Time
+				for i, minutes := range test.runs {
+					if i > 0 {
+						time.Sleep(test.off)
+						is, err := os.ReadFile(state)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if test.file != nil {
+							if err := os.WriteFile(state, test.file(is), 0o600); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					started := time.Now()
+					b, a, d := healthBench(t, state)
+					d.PortHealth = true
+					b.apply(1, d)
+					time.Sleep(time.Duration(minutes) * time.Minute)
+					b.Stop()
+					asked := healthTimes(a)
+					if test.waits && len(asked) > 0 && asked[0].Sub(started) < healthEvery {
+						t.Errorf("start %d: it asks after %v", i, asked[0].Sub(started))
+					}
+					all = append(all, asked...)
+				}
+				if len(all) < test.times {
+					t.Errorf("it asked %d times: %v", len(all), all)
+				}
+				for i := 1; i < len(all); i++ {
+					if gap := all[i].Sub(all[i-1]); gap < healthEvery || test.off == 0 && !test.waits && gap > healthEvery+20*time.Minute {
+						t.Errorf("it asked again after %v", gap)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A switch that has enough to do is asked once a day. That's no different if the eye starts again and again.
+func TestPortHealthOfASlowSwitchAfterTheEyeRestarts(t *testing.T) {
 	t.Parallel()
 	state := filepath.Join(t.TempDir(), "state")
 	synctest.Test(t, func(t *testing.T) {
 		began := time.Now()
 		var all []int
-		for _, minutes := range []int{70, 20, 20, 20, 90} {
+		for range 30 * 3 { // hours
 			b, a, d := healthBench(t, state)
-			d.PortHealth = true
+			a.SetFaults(snmptest.Slow(2 * time.Second))
+			d.PortHealth, d.Timeout = true, 5*time.Second
 			b.apply(1, d)
-			time.Sleep(time.Duration(minutes) * time.Minute)
+			time.Sleep(20 * time.Minute)
 			b.Stop()
 			all = append(all, healthAt(a, began)...)
 		}
-		// The first time, nobody knows when it was last asked, so it's an hour later. Then it's an hour from that, although the eye began at
-		// 70, 90, 110 and 130.
-		for i, want := range []int{60, 125, 190} {
-			if i >= len(all) || all[i] < want-5 || all[i] > want+15 {
-				t.Fatalf("it was asked after %v minutes", all)
+		if len(all) != 2 || all[1]-all[0] < 24*60 {
+			t.Errorf("it was asked after %v minutes", all)
+		}
+	})
+}
+
+// If the eye is ended while it asks, without being able to do anything about it, that counts as asked. Otherwise, a switch that's too much
+// for it would be asked again right away, over and over.
+func TestPortHealthWhenTheEyeIsKilled(t *testing.T) {
+	t.Parallel()
+	state := filepath.Join(t.TempDir(), "state")
+	synctest.Test(t, func(t *testing.T) {
+		b, a, d := healthBench(t, state)
+		d.PortHealth = true
+		var then atomic.Pointer[[]byte] // its file, when it asks
+		a.SetFaults(func(r snmptest.Request, _ *snmptest.Reply) {
+			if is, err := os.ReadFile(state); err == nil && forErrors(r) {
+				then.CompareAndSwap(nil, &is)
 			}
-			if i > 0 && all[i]-all[i-1] < 55 {
-				t.Errorf("it was asked again after %d minutes", all[i]-all[i-1])
+		})
+		b.apply(1, d)
+		time.Sleep(70 * time.Minute)
+		b.Stop()
+		asked := healthTimes(a)
+		if len(asked) != 1 || then.Load() == nil {
+			t.Fatalf("it asked at %v", asked)
+		}
+		if err := os.WriteFile(state, *then.Load(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b, a, d = healthBench(t, state)
+		d.PortHealth = true
+		b.apply(1, d)
+		time.Sleep(70 * time.Minute)
+		b.Stop()
+		if again := healthTimes(a); len(again) != 1 || again[0].Sub(asked[0]) < healthEvery {
+			t.Errorf("it asked at %v, and again at %v", asked[0], again)
+		}
+	})
+}
+
+// What neighbors ask for is still known after a restart, until it's asked again.
+func TestPowerThatANeighborAsksForAfterTheEyeRestarts(t *testing.T) {
+	t.Parallel()
+	state := filepath.Join(t.TempDir(), "state")
+	synctest.Test(t, func(t *testing.T) {
+		v := snmptest.NewView().Set("1.3.6.1.2.1.1.1.0", snmptest.Str("a made-up switch")).Set("1.3.6.1.2.1.1.2.0", snmptest.OID(fmt.Sprintf("1.3.6.1.4.1.%d.1", penJuniper))).Set("1.3.6.1.2.1.1.3.0", snmptest.Ticks(1))
+		v.Row(lldpRemTable.entry.String(), "700.1.1", columns{4: snmptest.Int(7), 5: snmptest.Str("a"), 6: snmptest.Int(7), 7: snmptest.Str("1")})
+		v.Row(lldpXMedRemCapabilitiesTable.entry.String(), "700.1.1", columns{3: snmptest.Int(3)})
+		v.Row(lldpXMedRemXPoEPDTable.entry.String(), "700.1.1", columns{1: snmptest.Gauge(64), 2: snmptest.Int(2), 3: snmptest.Int(3)})
+		port(v, 1, 6, "ge-0/0/0")
+		powered(v, "1.1", delivering, 3, 0)
+		for i, run := range []struct{ off, on time.Duration }{
+			{0, 100 * time.Minute},
+			{0, 10 * time.Minute},
+			// Now the hour is over at the start already. The interfaces come first, and nobody knows yet who the neighbors are.
+			{2 * time.Hour, 50 * time.Minute},
+		} {
+			time.Sleep(run.off)
+			b := newBench(t, 0)
+			b.holds = openHolds(state)
+			d := testDevice()
+			d.ID, d.Off, d.PortHealth = "switch", []envelopev1.Method{fdb, neighbors, envelopev1.Method_METHOD_SNMP_ADDRESSES}, true
+			b.agents["switch"] = testAgent(t, map[string]*view{"": v})
+			b.apply(1, d)
+			time.Sleep(run.on)
+			b.Stop()
+			var asks []uint32
+			for _, r := range b.taken() {
+				for _, n := range r.Snapshot.GetSnmpLldp().GetNeighbors() {
+					asks = append(asks, n.System.Med.GetPowerRequired())
+				}
+			}
+			if len(asks) == 0 || asks[len(asks)-1] != 6400 || i > 0 && slices.Contains(asks, 0) {
+				t.Errorf("start %d: the neighbor asks for %v", i, asks)
 			}
 		}
 	})

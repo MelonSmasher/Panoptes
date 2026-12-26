@@ -459,7 +459,7 @@ func (p *Poller) start(d Device, begin time.Time) *polled {
 	out := &polled{
 		poller: p, device: d, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1),
 		sentry: newSentry(p.opts.Guard), turn: make(chan struct{}, 1),
-		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{}, health: &portHealth{at: p.holds.healthAt(d.ID)},
+		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{}, health: p.holds.healthOf(d.ID),
 	}
 	out.health.on.Store(d.PortHealth)
 	// What the device is comes first, because the rest depends on it.
@@ -988,8 +988,8 @@ func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bo
 		how = notDone
 	}
 	hold := d.poller.holds.end(d.device.ID, m, how)
-	if m == envelopev1.Method_METHOD_SNMP_INTERFACES && d.health.on.Load() {
-		d.poller.holds.askedHealth(d.device.ID, d.health.at)
+	if m == envelopev1.Method_METHOD_SNMP_INTERFACES {
+		d.health.kept() // also if it wasn't asked: then it's since when it has waited for that
 	}
 	again := errors.Is(err, errRestarted)
 	if again {

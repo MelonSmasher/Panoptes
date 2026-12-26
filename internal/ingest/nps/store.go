@@ -439,7 +439,7 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 		if !found {
 			if !queue || w.waiting >= 20000 {
 				w.discarded++
-				w.limited = true
+				w.limited = w.limited || queue // or somebody has deleted the device since it was found, and that's no limit
 				continue
 			}
 			w.waiting++
