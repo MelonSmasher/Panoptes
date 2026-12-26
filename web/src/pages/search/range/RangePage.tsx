@@ -1,7 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { useLeases } from "../../../api/dhcpLeases";
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
+import { DhcpFill } from "../../../parts/DhcpFill";
 import { usePanels, type Action } from "../../../parts/Panels";
 import { useChoices } from "../../../parts/useChoices";
 import { list as listed } from "../../../parts/words";
@@ -53,11 +55,28 @@ export default function RangePage() {
               </span>
             </p>
           </div>
+          <Fill id={id} />
           {data.blocks.length > 1 && <Blocks data={data} choose={(part) => setParams({ part })} />}
           <Block key={data.block} id={id} data={data} occupancy={occupancy} file={api.rangeFile(id)} />
         </>
       )}
     </>
+  );
+}
+
+/** How much DHCP has left to give out there, if a server says so. */
+function Fill({ id }: { id: string }) {
+  const api = useLeases();
+  const { data } = useQuery({ queryKey: ["dhcp-leases", "networks", id], queryFn: ({ signal }) => api.networks({ rangeId: id, days: 90 }, signal), refetchInterval: 60_000 });
+  if (!data || data.networks.length === 0) return null;
+  return (
+    <ul className="fills" aria-label="What DHCP has given out">
+      {data.networks.map((n) => (
+        <li key={n.network}>
+          <DhcpFill of={n} days={90} name={<>DHCP <span className="mono">{spanText(n)}</span></>} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

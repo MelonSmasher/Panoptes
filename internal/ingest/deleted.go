@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -247,5 +248,77 @@ func without[Row any](ctx context.Context, c dropping, rows *[]Row, mac func(Row
 		}
 		return ok
 	})
+	return nil
+}
+
+// dropRemembered takes those entries out of a reading of a router's cache that it had when somebody deleted their device, and has had
+// ever since. Many routers never forget one, so it says nothing of the host. It counts again from the reading on in which the router has
+// reached the host, or if a device has that MAC address again, because somebody else has seen it. Once the router has forgotten it,
+// whatever it lists after that is new. leftOut are the entries that the router has, too, and that don't count for something else: it
+// hasn't forgotten those either.
+func (s *switches) dropRemembered(ctx context.Context, poll *identity.CachePoll, leftOut []identity.CacheEntry, at time.Time) error {
+	t := poll.Table
+	var hasEntries bool
+	if err := s.QueryRow(ctx, `SELECT has_deleted_entries($1, $2, $3)`, s.org, t.Router, t.Context).Scan(&hasEntries); err != nil {
+		return fmt.Errorf("ingest: looking for deleted devices in a router's cache: %w", err)
+	}
+	if !hasEntries {
+		return nil
+	}
+	var spaces, macs []string
+	var ips []netip.Addr
+	add := func(space string, x identity.CacheEntry) {
+		spaces, ips, macs = append(spaces, space), append(ips, x.IP), append(macs, x.MAC.String())
+	}
+	for _, x := range poll.Entries {
+		add(string(x.Space), x)
+	}
+	var all []string
+	if slices.ContainsFunc(leftOut, func(x identity.CacheEntry) bool { return x.Space == "" }) {
+		rows, _ := s.Query(ctx, `SELECT address_space_id FROM address_spaces WHERE org_id = $1`, s.org)
+		var err error
+		if all, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return fmt.Errorf("ingest: loading the address spaces: %w", err)
+		}
+	}
+	for _, x := range leftOut {
+		if x.Space != "" {
+			add(string(x.Space), x)
+			continue
+		}
+		for _, space := range all { // it was in one of them when its VRF was known
+			add(space, x)
+		}
+	}
+	rows, _ := s.Query(ctx, `SELECT place, entry_id, until, known FROM deleted_entries_among($1, $2, $3, $4, $5, $6::text[]::macaddr[])`, s.org, t.Router, t.Context, spaces, ips, macs)
+	listed, back, old := []int64{}, []int64{}, map[int]bool{}
+	var place, id int64
+	var until *time.Time
+	var known bool
+	if _, err := pgx.ForEachRow(rows, []any{&place, &id, &until, &known}, func() error {
+		listed = append(listed, id)
+		switch n := int(place) - 1; {
+		case known || n < len(poll.Entries) && poll.Entries[n].Reached:
+			back = append(back, id)
+		case n >= len(poll.Entries): // it's left out anyway
+		case until == nil || at.Before(*until):
+			old[n] = true
+			s.evidence.ignore("deleted_device")
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("ingest: asking which entries of a router are of deleted devices: %w", err)
+	}
+	// A reading from before the deletion doesn't have them either, because dropDeleted has taken them out.
+	if _, err := s.Exec(ctx, `SELECT release_deleted_entries($1, $2, $3, $4, $5, $6, $7)`, s.org, t.Router, t.Context, at, back, listed, at.Add(-clockTolerance)); err != nil {
+		return fmt.Errorf("ingest: noting that a router has forgotten a deleted device: %w", err)
+	}
+	var left []identity.CacheEntry
+	for n, x := range poll.Entries {
+		if !old[n] {
+			left = append(left, x)
+		}
+	}
+	poll.Entries = left
 	return nil
 }

@@ -74,6 +74,11 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 	var entries []statedEntry
 	var said absence.Said
 	var hosts []reached
+	// leftOut are the entries that say nothing of a host now, though the router has them. Without a space, their VRF is unknown.
+	var leftOut []identity.CacheEntry
+	leave := func(row *envelopev1.RouterNeighborRow, space string) {
+		leftOut = append(leftOut, identity.CacheEntry{Space: identity.SpaceID(space), IP: ipOf(row.GetIp()).Unmap(), MAC: macOf(row.GetMac())})
+	}
 	for _, row := range rows.GetEntries() {
 		switch row.GetType() {
 		case envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_INVALID, envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_LOCAL:
@@ -96,19 +101,23 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 				hosts = append(hosts, reached{p.ID, instance, space, ipOf(row.GetIp()), macOf(row.GetMac()), heldAt})
 			}
 		}
-		switch row.GetType() {
-		case envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_INVALID, envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_STATIC,
-			envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_LOCAL:
-			continue // it's no evidence that anyone is there
-		}
 		space := own
 		if vrf := row.GetVrf(); vrf != "" {
-			if space = p.VRFs[vrf]; space == "" {
-				s.evidence.ignore("unknown_vrf")
-				continue
-			}
-			spaces[space] = true
+			space = p.VRFs[vrf]
 		}
+		switch row.GetType() {
+		case envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_INVALID:
+			continue // the router doesn't use it any more
+		case envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_STATIC, envelopev1.RouterNeighborType_ROUTER_NEIGHBOR_TYPE_LOCAL:
+			leave(row, space)
+			continue // it's no evidence that anyone is there
+		}
+		if space == "" {
+			s.evidence.ignore("unknown_vrf")
+			leave(row, space)
+			continue
+		}
+		spaces[space] = true
 		x := identity.CacheEntry{Space: identity.SpaceID(space), IP: ipOf(row.GetIp()).Unmap(), MAC: macOf(row.GetMac())}
 		// Only for IPv4 is it written down whom a router reaches (see noteReached).
 		x.Reached = x.IP.Is4() && row.GetState() == envelopev1.RouterNeighborState_ROUTER_NEIGHBOR_STATE_REACHABLE
@@ -119,6 +128,7 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 		}
 		if s.evidence.proxies[place{space, x.MAC}] {
 			s.evidence.ignore("proxy_arp")
+			leave(row, space)
 			continue
 		}
 		x.Site = identity.SiteID(s.net.siteOf(space, x.IP, p.Site))
@@ -142,6 +152,9 @@ func (s *switches) takeCache(ctx context.Context, p *polled, instance string, ro
 	}
 	for i := range poll.Entries {
 		poll.Entries[i].Reached = poll.Entries[i].Reached && means
+	}
+	if err := s.dropRemembered(ctx, &poll, leftOut, heldAt); err != nil {
+		return err
 	}
 	s.evidence.batch.CachePolls = append(s.evidence.batch.CachePolls, poll)
 	for _, space := range slices.Sorted(maps.Keys(spaces)) {

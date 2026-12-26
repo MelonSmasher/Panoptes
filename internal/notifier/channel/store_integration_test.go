@@ -433,6 +433,15 @@ func TestIntegrationSubscriptions(t *testing.T) {
 	set := func(subs ...Subscription) error {
 		return s.Subscribe(t.Context(), "acme", alert.NewDevice, subs)
 	}
+	// A new channel hears of networks that are nearly full, and of nothing else, until somebody says otherwise.
+	if first, err := s.Subscriptions(t.Context(), "acme"); err != nil || len(first) != 1 || len(first[alert.DHCPFull]) != 2 || !first[alert.DHCPFull][0].AllSites || !first[alert.DHCPFull][1].AllSites {
+		t.Errorf("from the start, there's %+v, %v", first, err)
+	}
+	for _, org := range []string{"acme", "other"} {
+		if err := s.Subscribe(t.Context(), org, alert.DHCPFull, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := set(Subscription{ChannelID: a.ID, AllSites: true}, Subscription{ChannelID: b.ID, Sites: []string{"lab", "hq"}, Randomized: Ignored}); err != nil {
 		t.Fatal(err)
 	}

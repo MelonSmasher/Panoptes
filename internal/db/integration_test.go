@@ -670,8 +670,9 @@ var installation = map[string]string{
 
 // unread are the tables that the application can't even read, and why. Functions do that for it.
 var unread = map[string]string{
-	"deletion_keys": "with it, anybody could try all MAC addresses on the hashes in deleted_macs",
-	"deleted_macs":  "nobody should be able to list what was deleted",
+	"deletion_keys":   "with it, anybody could try all MAC addresses on the hashes in deleted_macs",
+	"deleted_macs":    "nobody should be able to list what was deleted",
+	"deleted_entries": "nobody should be able to list what was deleted",
 }
 
 // narrow lists the only columns that the roles outside AppRole may touch, by role, table and

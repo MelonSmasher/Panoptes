@@ -91,6 +91,8 @@ func TestEventTypes(t *testing.T) {
 		140: "vuln.new",
 		141: "vuln.kev",
 		142: "vuln.epss",
+		211: "dhcp.network_full",
+		212: "dhcp.network_freed",
 	}
 	shape := regexp.MustCompile(`^[a-z]+\.[a-z]+(_[a-z]+)*$`) // <object>.<what>
 	fields := (&eventsv1.Event{}).ProtoReflect().Descriptor().Oneofs().ByName("detail").Fields()

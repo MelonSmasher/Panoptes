@@ -7,6 +7,7 @@ export const about: Record<string, { when: string; event: string }> = {
   mac_conflict: { when: "One MAC address is in two networks at once", event: "device.conflict" },
   hostname_changed: { when: "A device goes by another name than before", event: "device.hostname_changed" },
   rogue_dhcp: { when: "Something hands out addresses that never did before", event: "dhcp.rogue_server" },
+  dhcp_full: { when: "90% of a network's DHCP addresses are taken, or there's room again", event: "dhcp.network_full" },
   new_gateway: { when: "Routers share an address that nobody had seen before", event: "gateway.new" },
   new_service: { when: "A port started to answer", event: "service.opened" },
   service_gone: { when: "A port stopped answering, though its device still does", event: "service.closed" },

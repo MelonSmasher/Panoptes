@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/dhcp_leases.proto.
  */
 export const file_panoptes_api_v1_dhcp_leases: GenFile = /*@__PURE__*/
-  fileDesc("CiFwYW5vcHRlcy9hcGkvdjEvZGhjcF9sZWFzZXMucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIZChdMaXN0TGVhc2VTZXJ2ZXJzUmVxdWVzdCJJChhMaXN0TGVhc2VTZXJ2ZXJzUmVzcG9uc2USLQoHc2VydmVycxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5MZWFzZVNlcnZlciK4AgoLTGVhc2VTZXJ2ZXISEQoJc2VydmVyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSLQoNYWRkcmVzc19zcGFjZRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIsCghoZWFyZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGbGVhc2VzGAUgASgNEg0KBWtub3duGAYgASgNEjoKB3JlZnVzZWQYByADKAsyKS5wYW5vcHRlcy5hcGkudjEuTGVhc2VTZXJ2ZXIuUmVmdXNlZEVudHJ5Eg4KBnVucmVhZBgIIAMoCRIQCghhZGRlZF9ieRgJIAEoCRouCgxSZWZ1c2VkRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgNOgI4ASJCChhDcmVhdGVMZWFzZVNlcnZlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIYChBhZGRyZXNzX3NwYWNlX2lkGAIgASgJIkMKGUNyZWF0ZUxlYXNlU2VydmVyUmVzcG9uc2USEQoJc2VydmVyX2lkGAEgASgJEhMKBnNlY3JldBgCIAEoCUIDgAEBIi0KGERlbGV0ZUxlYXNlU2VydmVyUmVxdWVzdBIRCglzZXJ2ZXJfaWQYASABKAkiGwoZRGVsZXRlTGVhc2VTZXJ2ZXJSZXNwb25zZSIsChdMaXN0RGV2aWNlTGVhc2VzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkiSAoYTGlzdERldmljZUxlYXNlc1Jlc3BvbnNlEiwKBmxlYXNlcxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5EZXZpY2VMZWFzZSLKAQoLRGV2aWNlTGVhc2USCgoCaXAYASABKAkSCwoDbWFjGAIgASgJEi0KDWFkZHJlc3Nfc3BhY2UYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoGc2VydmVyGAQgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEikKBXVudGlsGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghyZXNlcnZlZBgGIAEoCBIOCgZpbl91c2UYByABKAgyvAMKEERoY3BMZWFzZVNlcnZpY2USZwoQTGlzdExlYXNlU2VydmVycxIoLnBhbm9wdGVzLmFwaS52MS5MaXN0TGVhc2VTZXJ2ZXJzUmVxdWVzdBopLnBhbm9wdGVzLmFwaS52MS5MaXN0TGVhc2VTZXJ2ZXJzUmVzcG9uc2USagoRQ3JlYXRlTGVhc2VTZXJ2ZXISKS5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlTGVhc2VTZXJ2ZXJSZXF1ZXN0GioucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZUxlYXNlU2VydmVyUmVzcG9uc2USagoRRGVsZXRlTGVhc2VTZXJ2ZXISKS5wYW5vcHRlcy5hcGkudjEuRGVsZXRlTGVhc2VTZXJ2ZXJSZXF1ZXN0GioucGFub3B0ZXMuYXBpLnYxLkRlbGV0ZUxlYXNlU2VydmVyUmVzcG9uc2USZwoQTGlzdERldmljZUxlYXNlcxIoLnBhbm9wdGVzLmFwaS52MS5MaXN0RGV2aWNlTGVhc2VzUmVxdWVzdBopLnBhbm9wdGVzLmFwaS52MS5MaXN0RGV2aWNlTGVhc2VzUmVzcG9uc2VCwwEKE2NvbS5wYW5vcHRlcy5hcGkudjFCD0RoY3BMZWFzZXNQcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvYXBpL3YxO2FwaXYxogIDUEFYqgIPUGFub3B0ZXMuQXBpLlYxygIPUGFub3B0ZXNcQXBpXFYx4gIbUGFub3B0ZXNcQXBpXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkFwaTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
+  fileDesc("CiFwYW5vcHRlcy9hcGkvdjEvZGhjcF9sZWFzZXMucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIZChdMaXN0TGVhc2VTZXJ2ZXJzUmVxdWVzdCJJChhMaXN0TGVhc2VTZXJ2ZXJzUmVzcG9uc2USLQoHc2VydmVycxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5MZWFzZVNlcnZlciK4AgoLTGVhc2VTZXJ2ZXISEQoJc2VydmVyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSLQoNYWRkcmVzc19zcGFjZRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIsCghoZWFyZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGbGVhc2VzGAUgASgNEg0KBWtub3duGAYgASgNEjoKB3JlZnVzZWQYByADKAsyKS5wYW5vcHRlcy5hcGkudjEuTGVhc2VTZXJ2ZXIuUmVmdXNlZEVudHJ5Eg4KBnVucmVhZBgIIAMoCRIQCghhZGRlZF9ieRgJIAEoCRouCgxSZWZ1c2VkRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgNOgI4ASJCChhDcmVhdGVMZWFzZVNlcnZlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIYChBhZGRyZXNzX3NwYWNlX2lkGAIgASgJIkMKGUNyZWF0ZUxlYXNlU2VydmVyUmVzcG9uc2USEQoJc2VydmVyX2lkGAEgASgJEhMKBnNlY3JldBgCIAEoCUIDgAEBIi0KGERlbGV0ZUxlYXNlU2VydmVyUmVxdWVzdBIRCglzZXJ2ZXJfaWQYASABKAkiGwoZRGVsZXRlTGVhc2VTZXJ2ZXJSZXNwb25zZSIsChdMaXN0RGV2aWNlTGVhc2VzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkiSAoYTGlzdERldmljZUxlYXNlc1Jlc3BvbnNlEiwKBmxlYXNlcxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5EZXZpY2VMZWFzZSLKAQoLRGV2aWNlTGVhc2USCgoCaXAYASABKAkSCwoDbWFjGAIgASgJEi0KDWFkZHJlc3Nfc3BhY2UYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoGc2VydmVyGAQgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEikKBXVudGlsGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghyZXNlcnZlZBgGIAEoCBIOCgZpbl91c2UYByABKAgiOQoXTGlzdERoY3BOZXR3b3Jrc1JlcXVlc3QSEAoIcmFuZ2VfaWQYASABKAkSDAoEZGF5cxgCIAEoDSJZChhMaXN0RGhjcE5ldHdvcmtzUmVzcG9uc2USLgoIbmV0d29ya3MYASADKAsyHC5wYW5vcHRlcy5hcGkudjEuRGhjcE5ldHdvcmsSDQoFdG90YWwYAiABKA0ilAMKC0RoY3BOZXR3b3JrEi0KDWFkZHJlc3Nfc3BhY2UYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSDwoHbmV0d29yaxgCIAEoCRINCgVmaXJzdBgDIAEoCRIMCgRsYXN0GAQgASgJEg4KBmluX3VzZRgFIAEoDRIMCgRmcmVlGAYgASgNEhAKCHJlc2VydmVkGAcgASgNEisKB3JlYWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKB3NlcnZlcnMYCSADKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSLgoKZnVsbF9zaW5jZRgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmFuZ2VfaWQYCyABKAkSLgoEZGF5cxgMIAMoCzIgLnBhbm9wdGVzLmFwaS52MS5EaGNwTmV0d29yay5EYXkaMAoDRGF5EgsKA2RheRgBIAEoCRIOCgZpbl91c2UYAiABKA0SDAoEZnJlZRgDIAEoDTKlBAoQRGhjcExlYXNlU2VydmljZRJnChBMaXN0TGVhc2VTZXJ2ZXJzEigucGFub3B0ZXMuYXBpLnYxLkxpc3RMZWFzZVNlcnZlcnNSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLkxpc3RMZWFzZVNlcnZlcnNSZXNwb25zZRJqChFDcmVhdGVMZWFzZVNlcnZlchIpLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVMZWFzZVNlcnZlclJlcXVlc3QaKi5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlTGVhc2VTZXJ2ZXJSZXNwb25zZRJqChFEZWxldGVMZWFzZVNlcnZlchIpLnBhbm9wdGVzLmFwaS52MS5EZWxldGVMZWFzZVNlcnZlclJlcXVlc3QaKi5wYW5vcHRlcy5hcGkudjEuRGVsZXRlTGVhc2VTZXJ2ZXJSZXNwb25zZRJnChBMaXN0RGV2aWNlTGVhc2VzEigucGFub3B0ZXMuYXBpLnYxLkxpc3REZXZpY2VMZWFzZXNSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLkxpc3REZXZpY2VMZWFzZXNSZXNwb25zZRJnChBMaXN0RGhjcE5ldHdvcmtzEigucGFub3B0ZXMuYXBpLnYxLkxpc3REaGNwTmV0d29ya3NSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLkxpc3REaGNwTmV0d29ya3NSZXNwb25zZULDAQoTY29tLnBhbm9wdGVzLmFwaS52MUIPRGhjcExlYXNlc1Byb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * @generated from message panoptes.api.v1.ListLeaseServersRequest
@@ -277,6 +277,175 @@ export const DeviceLeaseSchema: GenMessage<DeviceLease> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_dhcp_leases, 9);
 
 /**
+ * @generated from message panoptes.api.v1.ListDhcpNetworksRequest
+ */
+export type ListDhcpNetworksRequest = Message<"panoptes.api.v1.ListDhcpNetworksRequest"> & {
+  /**
+   * Only those in a range, wholly or in part.
+   *
+   * @generated from field: string range_id = 1;
+   */
+  rangeId: string;
+
+  /**
+   * How many days to say how full they were on, up to today. At most 400.
+   *
+   * @generated from field: uint32 days = 2;
+   */
+  days: number;
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListDhcpNetworksRequest.
+ * Use `create(ListDhcpNetworksRequestSchema)` to create a new message.
+ */
+export const ListDhcpNetworksRequestSchema: GenMessage<ListDhcpNetworksRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_dhcp_leases, 10);
+
+/**
+ * @generated from message panoptes.api.v1.ListDhcpNetworksResponse
+ */
+export type ListDhcpNetworksResponse = Message<"panoptes.api.v1.ListDhcpNetworksResponse"> & {
+  /**
+   * @generated from field: repeated panoptes.api.v1.DhcpNetwork networks = 1;
+   */
+  networks: DhcpNetwork[];
+
+  /**
+   * How many there are altogether. No more than 1000 are listed.
+   *
+   * @generated from field: uint32 total = 2;
+   */
+  total: number;
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListDhcpNetworksResponse.
+ * Use `create(ListDhcpNetworksResponseSchema)` to create a new message.
+ */
+export const ListDhcpNetworksResponseSchema: GenMessage<ListDhcpNetworksResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_dhcp_leases, 11);
+
+/**
+ * DhcpNetwork is a network that DHCP gives out addresses in. Several servers can do that together, and it's still one network.
+ *
+ * @generated from message panoptes.api.v1.DhcpNetwork
+ */
+export type DhcpNetwork = Message<"panoptes.api.v1.DhcpNetwork"> & {
+  /**
+   * @generated from field: panoptes.api.v1.Named address_space = 1;
+   */
+  addressSpace?: Named | undefined;
+
+  /**
+   * Such as 192.0.2.0/24.
+   *
+   * @generated from field: string network = 2;
+   */
+  network: string;
+
+  /**
+   * The first and the last address that DHCP gives out.
+   *
+   * @generated from field: string first = 3;
+   */
+  first: string;
+
+  /**
+   * @generated from field: string last = 4;
+   */
+  last: string;
+
+  /**
+   * @generated from field: uint32 in_use = 5;
+   */
+  inUse: number;
+
+  /**
+   * @generated from field: uint32 free = 6;
+   */
+  free: number;
+
+  /**
+   * How many addresses are set aside for somebody.
+   *
+   * @generated from field: uint32 reserved = 7;
+   */
+  reserved: number;
+
+  /**
+   * When a server last said so.
+   *
+   * @generated from field: google.protobuf.Timestamp read_at = 8;
+   */
+  readAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: repeated panoptes.api.v1.Named servers = 9;
+   */
+  servers: Named[];
+
+  /**
+   * Since when it's been nearly full, if it is.
+   *
+   * @generated from field: google.protobuf.Timestamp full_since = 10;
+   */
+  fullSince?: Timestamp | undefined;
+
+  /**
+   * The range that's there. Empty if there's none.
+   *
+   * @generated from field: string range_id = 11;
+   */
+  rangeId: string;
+
+  /**
+   * In their order. Days on which nobody said anything are missing.
+   *
+   * @generated from field: repeated panoptes.api.v1.DhcpNetwork.Day days = 12;
+   */
+  days: DhcpNetwork_Day[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.DhcpNetwork.
+ * Use `create(DhcpNetworkSchema)` to create a new message.
+ */
+export const DhcpNetworkSchema: GenMessage<DhcpNetwork> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_dhcp_leases, 12);
+
+/**
+ * Day is the most that was in use on a day, in UTC.
+ *
+ * @generated from message panoptes.api.v1.DhcpNetwork.Day
+ */
+export type DhcpNetwork_Day = Message<"panoptes.api.v1.DhcpNetwork.Day"> & {
+  /**
+   * Such as 2026-03-04.
+   *
+   * @generated from field: string day = 1;
+   */
+  day: string;
+
+  /**
+   * @generated from field: uint32 in_use = 2;
+   */
+  inUse: number;
+
+  /**
+   * @generated from field: uint32 free = 3;
+   */
+  free: number;
+};
+
+/**
+ * Describes the message panoptes.api.v1.DhcpNetwork.Day.
+ * Use `create(DhcpNetwork_DaySchema)` to create a new message.
+ */
+export const DhcpNetwork_DaySchema: GenMessage<DhcpNetwork_Day> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_dhcp_leases, 12, 0);
+
+/**
  * DhcpLeaseService is about DHCP servers that send their leases themselves, to POST /api/v1/dhcp-leases with a key of their
  * own. The servers that eyes have heard are in SettingsService.
  *
@@ -320,6 +489,16 @@ export const DhcpLeaseService: GenService<{
     methodKind: "unary";
     input: typeof ListDeviceLeasesRequestSchema;
     output: typeof ListDeviceLeasesResponseSchema;
+  },
+  /**
+   * ListDhcpNetworks says how full the networks are that these servers give out addresses in. The fullest come first.
+   *
+   * @generated from rpc panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks
+   */
+  listDhcpNetworks: {
+    methodKind: "unary";
+    input: typeof ListDhcpNetworksRequestSchema;
+    output: typeof ListDhcpNetworksResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_dhcp_leases, 0);

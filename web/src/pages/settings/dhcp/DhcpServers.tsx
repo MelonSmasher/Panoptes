@@ -14,6 +14,7 @@ import { partQuery, useSettingsApi } from "../data/source";
 import type { DhcpSegment, DhcpServer } from "../data/types";
 import { Loaded } from "../parts";
 import { belongs, useServerChange } from "./allow";
+import { HowFull } from "./HowFull";
 import { LeaseServers } from "./LeaseServers";
 
 /** What a network is called: by its addresses if they're known, or else by where it's heard. */
@@ -34,6 +35,7 @@ export function DhcpServers() {
         {(segments) => <Networks segments={segments} />}
       </Loaded>
       <LeaseServers />
+      <HowFull />
     </Section>
   );
 }

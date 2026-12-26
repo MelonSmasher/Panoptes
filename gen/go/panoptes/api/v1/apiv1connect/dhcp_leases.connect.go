@@ -45,6 +45,9 @@ const (
 	// DhcpLeaseServiceListDeviceLeasesProcedure is the fully-qualified name of the DhcpLeaseService's
 	// ListDeviceLeases RPC.
 	DhcpLeaseServiceListDeviceLeasesProcedure = "/panoptes.api.v1.DhcpLeaseService/ListDeviceLeases"
+	// DhcpLeaseServiceListDhcpNetworksProcedure is the fully-qualified name of the DhcpLeaseService's
+	// ListDhcpNetworks RPC.
+	DhcpLeaseServiceListDhcpNetworksProcedure = "/panoptes.api.v1.DhcpLeaseService/ListDhcpNetworks"
 )
 
 // DhcpLeaseServiceClient is a client for the panoptes.api.v1.DhcpLeaseService service.
@@ -56,6 +59,8 @@ type DhcpLeaseServiceClient interface {
 	DeleteLeaseServer(context.Context, *connect.Request[v1.DeleteLeaseServerRequest]) (*connect.Response[v1.DeleteLeaseServerResponse], error)
 	// ListDeviceLeases says what DHCP servers have leased to a device, or set aside for it. That's no sign that it's there.
 	ListDeviceLeases(context.Context, *connect.Request[v1.ListDeviceLeasesRequest]) (*connect.Response[v1.ListDeviceLeasesResponse], error)
+	// ListDhcpNetworks says how full the networks are that these servers give out addresses in. The fullest come first.
+	ListDhcpNetworks(context.Context, *connect.Request[v1.ListDhcpNetworksRequest]) (*connect.Response[v1.ListDhcpNetworksResponse], error)
 }
 
 // NewDhcpLeaseServiceClient constructs a client for the panoptes.api.v1.DhcpLeaseService service.
@@ -93,6 +98,12 @@ func NewDhcpLeaseServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(dhcpLeaseServiceMethods.ByName("ListDeviceLeases")),
 			connect.WithClientOptions(opts...),
 		),
+		listDhcpNetworks: connect.NewClient[v1.ListDhcpNetworksRequest, v1.ListDhcpNetworksResponse](
+			httpClient,
+			baseURL+DhcpLeaseServiceListDhcpNetworksProcedure,
+			connect.WithSchema(dhcpLeaseServiceMethods.ByName("ListDhcpNetworks")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -102,6 +113,7 @@ type dhcpLeaseServiceClient struct {
 	createLeaseServer *connect.Client[v1.CreateLeaseServerRequest, v1.CreateLeaseServerResponse]
 	deleteLeaseServer *connect.Client[v1.DeleteLeaseServerRequest, v1.DeleteLeaseServerResponse]
 	listDeviceLeases  *connect.Client[v1.ListDeviceLeasesRequest, v1.ListDeviceLeasesResponse]
+	listDhcpNetworks  *connect.Client[v1.ListDhcpNetworksRequest, v1.ListDhcpNetworksResponse]
 }
 
 // ListLeaseServers calls panoptes.api.v1.DhcpLeaseService.ListLeaseServers.
@@ -124,6 +136,11 @@ func (c *dhcpLeaseServiceClient) ListDeviceLeases(ctx context.Context, req *conn
 	return c.listDeviceLeases.CallUnary(ctx, req)
 }
 
+// ListDhcpNetworks calls panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks.
+func (c *dhcpLeaseServiceClient) ListDhcpNetworks(ctx context.Context, req *connect.Request[v1.ListDhcpNetworksRequest]) (*connect.Response[v1.ListDhcpNetworksResponse], error) {
+	return c.listDhcpNetworks.CallUnary(ctx, req)
+}
+
 // DhcpLeaseServiceHandler is an implementation of the panoptes.api.v1.DhcpLeaseService service.
 type DhcpLeaseServiceHandler interface {
 	ListLeaseServers(context.Context, *connect.Request[v1.ListLeaseServersRequest]) (*connect.Response[v1.ListLeaseServersResponse], error)
@@ -133,6 +150,8 @@ type DhcpLeaseServiceHandler interface {
 	DeleteLeaseServer(context.Context, *connect.Request[v1.DeleteLeaseServerRequest]) (*connect.Response[v1.DeleteLeaseServerResponse], error)
 	// ListDeviceLeases says what DHCP servers have leased to a device, or set aside for it. That's no sign that it's there.
 	ListDeviceLeases(context.Context, *connect.Request[v1.ListDeviceLeasesRequest]) (*connect.Response[v1.ListDeviceLeasesResponse], error)
+	// ListDhcpNetworks says how full the networks are that these servers give out addresses in. The fullest come first.
+	ListDhcpNetworks(context.Context, *connect.Request[v1.ListDhcpNetworksRequest]) (*connect.Response[v1.ListDhcpNetworksResponse], error)
 }
 
 // NewDhcpLeaseServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -166,6 +185,12 @@ func NewDhcpLeaseServiceHandler(svc DhcpLeaseServiceHandler, opts ...connect.Han
 		connect.WithSchema(dhcpLeaseServiceMethods.ByName("ListDeviceLeases")),
 		connect.WithHandlerOptions(opts...),
 	)
+	dhcpLeaseServiceListDhcpNetworksHandler := connect.NewUnaryHandler(
+		DhcpLeaseServiceListDhcpNetworksProcedure,
+		svc.ListDhcpNetworks,
+		connect.WithSchema(dhcpLeaseServiceMethods.ByName("ListDhcpNetworks")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.DhcpLeaseService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DhcpLeaseServiceListLeaseServersProcedure:
@@ -176,6 +201,8 @@ func NewDhcpLeaseServiceHandler(svc DhcpLeaseServiceHandler, opts ...connect.Han
 			dhcpLeaseServiceDeleteLeaseServerHandler.ServeHTTP(w, r)
 		case DhcpLeaseServiceListDeviceLeasesProcedure:
 			dhcpLeaseServiceListDeviceLeasesHandler.ServeHTTP(w, r)
+		case DhcpLeaseServiceListDhcpNetworksProcedure:
+			dhcpLeaseServiceListDhcpNetworksHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -199,4 +226,8 @@ func (UnimplementedDhcpLeaseServiceHandler) DeleteLeaseServer(context.Context, *
 
 func (UnimplementedDhcpLeaseServiceHandler) ListDeviceLeases(context.Context, *connect.Request[v1.ListDeviceLeasesRequest]) (*connect.Response[v1.ListDeviceLeasesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.DhcpLeaseService.ListDeviceLeases is not implemented"))
+}
+
+func (UnimplementedDhcpLeaseServiceHandler) ListDhcpNetworks(context.Context, *connect.Request[v1.ListDhcpNetworksRequest]) (*connect.Response[v1.ListDhcpNetworksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks is not implemented"))
 }

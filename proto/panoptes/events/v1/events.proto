@@ -38,7 +38,7 @@ message Event {
   // The device this is about. For device.ip_conflict, that's the one that holds the address. If a virtual
   // gateway does, it's the first other one, and unset if there's none.
   // Unset only for dhcp.rogue_server, whose server needn't be a known device, sometimes for gateway.new, for
-  // notification.failed, the eye.*, bus.*, worker.* and range.* events, and for the rule.* events, unless a rule.matched is about just one.
+  // dhcp.network_full, dhcp.network_freed, notification.failed, the eye.*, bus.*, worker.* and range.* events, and for the rule.* events, unless a rule.matched is about just one.
   optional string device_id = 5;
 
   // Why it's baseline, if that isn't because of new coverage. At most one of these is set, and only
@@ -141,6 +141,9 @@ message Event {
 
     // From whoever works out whose devices are.
     DeviceWhoseChanged device_whose_changed = 190;
+    // From whoever takes in what DHCP servers send.
+    DhcpNetwork dhcp_network_full = 211;
+    DhcpNetwork dhcp_network_freed = 212;
   }
 }
 
@@ -877,6 +880,20 @@ message RangeRoundsStopped {
   // The devices are left alone until somebody allows them again, however long that takes. Then `until` isn't set. That it's so many
   // mostly means that something shuts the worker out.
   bool for_good = 9;
+}
+
+// A DHCP server has nearly run out of addresses in a network, or has room again after that. If several servers give out addresses there,
+// it's one network, and it's about all of them.
+message DhcpNetwork {
+  string address_space_id = 1;
+  // Such as 192.0.2.0/24.
+  string network = 2;
+  // How many of the addresses that they can give out are taken, and how many aren't.
+  uint32 in_use = 3;
+  uint32 free = 4;
+  // The range that's there, and its site. Empty if there's none.
+  string range_id = 5;
+  string site_id = 6;
 }
 
 // A device isn't tried on every port any more, for a while or until somebody allows it again.

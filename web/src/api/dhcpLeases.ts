@@ -35,7 +35,30 @@ export type Lease = {
   inUse: boolean;
 };
 
+/** A network that DHCP gives out addresses in, however many servers do that. */
+export type DhcpNetwork = {
+  network: string;
+  space: Space;
+  /** The first and the last address that DHCP gives out. */
+  first: string;
+  last: string;
+  taken: number;
+  /** How many addresses there are to give out, taken or not. */
+  all: number;
+  /** How many are set aside for somebody. */
+  reserved: number;
+  read: Date;
+  servers: string[];
+  /** Since when it's been nearly full, if it is. */
+  fullSince?: Date;
+  rangeId: string;
+  /** The most that was taken on each day, in UTC. Days without word are missing. */
+  days: { day: string; taken: number; all: number }[];
+};
+
 interface Source {
+  /** The fullest come first. */
+  networks(of: { rangeId?: string; days: number }, signal?: AbortSignal): Promise<{ networks: DhcpNetwork[]; total: number }>;
   servers(signal?: AbortSignal): Promise<LeaseServer[]>;
   device(id: string, signal?: AbortSignal): Promise<Lease[]>;
   /** Gives the key, which can't be seen again. */
@@ -62,6 +85,16 @@ export const [useLeases, LeasesSource] = defineSource<Source>((transport) => {
         ip, mac, space: named(addressSpace), server: server?.name ?? "", until: until && timestampDate(until), reserved, inUse,
       }));
     },
+    async networks({ rangeId, days }, signal) {
+      const { networks, total } = await client.listDhcpNetworks({ rangeId, days }, { signal });
+      return {
+        total,
+        networks: networks.map(({ network, addressSpace, first, last, inUse, free, reserved, readAt, servers, fullSince, rangeId, days }) => ({
+          network, space: named(addressSpace), first, last, taken: inUse, all: inUse + free, reserved, read: readAt ? timestampDate(readAt) : new Date(0), servers: servers.map((s) => s.name),
+          fullSince: fullSince && timestampDate(fullSince), rangeId, days: days.map(({ day, inUse, free }) => ({ day, taken: inUse, all: inUse + free })),
+        })),
+      };
+    },
     async add(name, { id }) { return (await client.createLeaseServer({ name, addressSpaceId: id })).secret; },
     async remove(serverId) { await client.deleteLeaseServer({ serverId }); },
   };
@@ -76,8 +109,26 @@ export function createSampleLeases(): Source {
   if (sampleIsFull()) {
     servers.push({ id: "lease_2", name: "DHCP North", space: main, heard: from(-3 * 1440), leases: 96_400, known: 80_112, refused: { bad_address: 2, twice: 1 }, unread: ["198.51.100.0/25", "203.0.113.0/24"] });
   }
+  const network = (network: string, rangeId: string, taken: number, all: number, more: Partial<DhcpNetwork> = {}): DhcpNetwork => ({
+    network, rangeId, taken, all, space: main, first: network.replace(/0\/.*$/, "10"), last: network.replace(/0\/.*$/, String(9 + all)), reserved: 6, read: from(-12), servers: ["DHCP East"],
+    // It fills up over the weeks, and is emptier on weekends.
+    days: Array.from({ length: 90 }, (_, i) => {
+      const at = new Date(Date.now() - (89 - i) * 86_400_000);
+      return { day: at.toISOString().slice(0, 10), all, taken: i === 89 ? taken : Math.round(taken * (0.7 + (0.3 * i) / 89) * (at.getUTCDay() % 6 === 0 ? 0.6 : 1)) };
+    }).filter((_, i) => i !== 71),
+    ...more,
+  });
+  const networks = [
+    network("192.0.2.0/24", "range_office", 93, 100, { first: "192.0.2.100", last: "192.0.2.199", fullSince: from(-2 * 1440), servers: ["DHCP East", "DHCP West"] }),
+    network("198.51.100.0/24", "range_warehouse", 96, 200),
+    network("203.0.113.0/24", "", 3, 241, { reserved: 0 }),
+  ];
   return {
     async servers() { return servers; },
+    async networks({ rangeId, days }) {
+      const some = servers.length === 0 ? [] : networks.filter((n) => !rangeId || n.rangeId === rangeId).map((n) => ({ ...n, days: n.days.slice(-days) }));
+      return { networks: some, total: some.length };
+    },
     async device(id) {
       if (!servers.some((s) => s.id === "lease_1")) return [];
       const lease = { space: main, server: "DHCP East", reserved: false, inUse: true };

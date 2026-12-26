@@ -56,6 +56,10 @@ type box struct {
 	hears map[string][]byte
 	// claims are MACs that it lists as its interfaces', with the address that it says is there, or "".
 	claims [][2]string
+	// cut says that its ARP cache can't be read to the end.
+	cut bool
+	// vrf is the one that the host at 192.0.2.50 is in, if it isn't the router's own.
+	vrf string
 	// serves is the address that a router has in a network that's behind it, and cache is its ARP
 	// cache for that one: the MACs by address.
 	serves string

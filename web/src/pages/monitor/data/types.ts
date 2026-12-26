@@ -146,6 +146,8 @@ export type EventDetail =
   | { kind: "shut_out"; worker: Named; devices: number; since: Date }
   /** Several devices had trouble while all of their ports were being tried. Without a network, they were in several. Without an end, they're left alone until somebody allows them again. */
   | { kind: "rounds_stopped"; cidr: string; worker: Named; devices: number; until?: Date }
+  /** How much of what DHCP can give out in a network was taken. */
+  | { kind: "dhcp_network"; network: string; taken: number; all: number; rangeId: string }
   /** Nobody tries every port of a device any more. It had trouble in the usual scans, or else so many times while that was being done. Without an end, it takes somebody to allow it again. */
   | { kind: "rounds_off"; usualScans: boolean; times: number; until?: Date }
   /** A switch that nobody reads, because its login is kept back, or that's read again: then there's no reason. */

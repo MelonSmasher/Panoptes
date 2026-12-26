@@ -52,7 +52,7 @@ func TestEveryTriggerHasItsEvent(t *testing.T) {
 		m := ev.ProtoReflect()
 		m.Set(fields.Get(i), m.NewField(fields.Get(i)))
 		if trigger := triggerOf(ev); trigger != "" && !trigger.IsRule() {
-			if seen[trigger] != "" && trigger != alert.EyeOffline && trigger != alert.EveryPort {
+			if seen[trigger] != "" && trigger != alert.EyeOffline && trigger != alert.EveryPort && trigger != alert.DHCPFull {
 				t.Errorf("%s is set off by %s and by %s", trigger, seen[trigger], fields.Get(i).Name())
 			}
 			seen[trigger] = string(fields.Get(i).Name())
@@ -98,6 +98,16 @@ func TestStoppedRoundsAreNotUrgent(t *testing.T) {
 	t.Parallel()
 	for _, ev := range []*eventsv1.Event{{Detail: &eventsv1.Event_WorkerShutOut{}}, {Detail: &eventsv1.Event_RangeRoundsStopped{}}, {Detail: &eventsv1.Event_DeviceRoundsOff{}}} {
 		if trigger := triggerOf(ev); trigger != alert.EveryPort || urgent[trigger] {
+			t.Errorf("%T sets off %q, and that's urgent: %t", ev.GetDetail(), trigger, urgent[trigger])
+		}
+	}
+}
+
+// Somebody should see to it in the next days.
+func TestFullNetworksAreNotUrgent(t *testing.T) {
+	t.Parallel()
+	for _, ev := range []*eventsv1.Event{{Detail: &eventsv1.Event_DhcpNetworkFull{}}, {Detail: &eventsv1.Event_DhcpNetworkFreed{}}} {
+		if trigger := triggerOf(ev); trigger != alert.DHCPFull || urgent[trigger] {
 			t.Errorf("%T sets off %q, and that's urgent: %t", ev.GetDetail(), trigger, urgent[trigger])
 		}
 	}

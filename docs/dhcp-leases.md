@@ -7,9 +7,14 @@ where no eye hears DHCP.
 A name that somebody has typed in comes first, then one that an eye has heard over DHCP, and then the one from a lease. If several servers name
 the same device, the name that changed last counts.
 
+**It also says how full each network is.** **Settings → DHCP servers** and the page of the range show how many of the addresses that DHCP can give
+out are taken, and the most of each day for 400 days. There's an alert when 90% are taken, and another once it's below 85% again. Addresses
+that are set aside count as taken. A failover pair is one network. Without failover, what each server gives out is added up.
+
 **What's read and sent:** the address, its network, the MAC address, the name, until when the lease lasts, and whether the
 address is reserved. That's for all leases, also those of visitors and strangers. Panoptes drops these on arrival, and only keeps how many
-belong to nobody it knows. Descriptions, policies and DNS settings stay on the server. Nothing is changed there.
+belong to nobody it knows. Of each network, it's the first and the last address that's given out, and how many are taken, free and
+set aside. Descriptions, policies and DNS settings stay on the server. Nothing is changed there.
 
 ## Windows Server
 
@@ -30,7 +35,8 @@ Unblock-File .\panoptes-leases-dev.zip -ErrorAction Stop; Expand-Archive .\panop
 
 The installer creates **Panoptes DHCP Leases**, a task that runs as SYSTEM. It stops before contacting Panoptes if it can't read the leases of
 every IPv4 scope. Otherwise it checks the key and the address without sending leases. The first scheduled run sends them.
-The task only reads DHCP with `Get-DhcpServerv4Scope` and `Get-DhcpServerv4Lease`. The installer changes no groups,
+The task only reads DHCP, with `Get-DhcpServerv4Scope`, `Get-DhcpServerv4Lease`, `Get-DhcpServerv4ScopeStatistics` and
+`Get-DhcpServerv4Failover`. The installer changes no groups,
 DHCP settings, certificate trust or script policies. It keeps the scripts, encrypted key and status under
 `Program Files\Panoptes-DHCP`, accessible to administrators and SYSTEM.
 
@@ -54,6 +60,7 @@ Without `-CountOnly`, it asks for the key and sends the list. It writes no files
 
 - Names appear about a minute after a complete list.
 - If a network can't be read, Panoptes keeps what it knew of it. If none can be read, nothing is sent.
+- If the server takes longer than 20 seconds to say how full its networks are, the leases are sent without that.
 - A lease stops competing with other names a day after it ends, and one without an end 30 days after the server last confirmed it. If there is
   no other name, the device keeps its last one.
 
@@ -69,6 +76,7 @@ Content-Encoding: gzip
 
 {"form": 1, "snapshot": "6f1c…", "part": 1, "parts": 1, "sent_at": "2026-12-25T08:00:00Z",
  "unread": ["198.51.100.0/24"],
+ "scopes": [{"network": "192.0.2.0/24", "from": "192.0.2.10", "to": "192.0.2.250", "active": true, "failover": true, "in_use": 219, "free": 22, "reserved": 6}],
  "leases": [
   {"mac": "00:00:5e:00:53:0a", "ip": "192.0.2.5", "name": "pc1.example.org", "state": "active", "until": "2026-12-25T16:00:00Z"},
   {"mac": "00:00:5e:00:53:0b", "ip": "192.0.2.6", "name": "printer", "state": "reserved_active"}]}
@@ -80,11 +88,14 @@ Content-Encoding: gzip
 | `part`, `parts` | A long list can come in up to 1,000 parts. It counts once all of them are there, within an hour |
 | `sent_at` | When the list was read. A list that's older than the last one is refused |
 | `unread` | The networks that couldn't be read, up to 10,000, in the first part. Without that, their leases count as ended |
+| `scopes` | Can be there, in one of the parts: all networks that the server gives out addresses in, up to 10,000. One that's missing isn't given out any more |
+| `failover` | Another server gives out the same network, and both count all of it |
+| `in_use`, `free`, `reserved` | How many addresses are taken, can still be given out, and are set aside. Without them, what the server said before stays |
 | `state` | `active`, `reserved_active`, or `reserved_inactive` for an address that's set aside and not in use. The name isn't used then |
 | `until` | When the lease ends. Without it, it doesn't end |
-| `network`, `client_id` | Can be there. Nothing goes by them yet |
+| `network` and `client_id` of a lease, `counted` of a network | Can be there. Nothing goes by them yet |
 
-A post can have 1 MiB, and 16 MiB unpacked. A list can have 100,000 leases. A server can send one list a minute, and 2,000,000 leases an hour.
+A post can have 1 MiB, and 16 MiB unpacked. A list can have 100,000 leases. A server can send one list a minute, and 2,000,000 leases and networks an hour.
 The answer only says `{"accepted": true}` or `{"accepted": false}`, with one of these:
 
 | Status | What it means |

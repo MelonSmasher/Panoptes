@@ -171,7 +171,7 @@ func TestIntegrationAlertRules(t *testing.T) {
 
 	call(t, admin.rules().DeleteAlertRule, &apiv1.DeleteAlertRuleRequest{AlertRuleId: id})
 	var left int
-	if err := f.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM notification_subscriptions) + (SELECT count(*) FROM alert_rule_ignored)`).Scan(&left); err != nil || left != 0 || trigger() != nil {
+	if err := f.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM notification_subscriptions WHERE trigger <> 'dhcp_full') + (SELECT count(*) FROM alert_rule_ignored)`).Scan(&left); err != nil || left != 0 || trigger() != nil {
 		t.Errorf("%d rows of the rule are left, %v, and the trigger %v", left, err, trigger())
 	}
 	refused(t, "deleting it again", admin.rules().DeleteAlertRule, &apiv1.DeleteAlertRuleRequest{AlertRuleId: id}, connect.CodeNotFound, "alert rule")

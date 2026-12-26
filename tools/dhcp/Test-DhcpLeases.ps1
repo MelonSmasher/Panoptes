@@ -11,7 +11,7 @@ if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
 
 # It calls nothing but these. Whoever adds a command has to think about it here.
 $allowed = 'Get-DhcpServerv4Scope', 'Get-DhcpServerv4Lease', 'New-Object', 'Add-Type', 'ConvertTo-Json', 'ConvertFrom-Json',
-    'Read-Host', 'Write-Output', 'Set-StrictMode', 'Start-Sleep'
+    'Read-Host', 'Write-Output', 'Set-StrictMode', 'Start-Sleep', 'ForEach-Object', 'Get-DhcpServerv4ScopeStatistics', 'Get-DhcpServerv4Failover'
 $own = @($tree.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true))
 foreach ($function in $own) {
     if ($function.Name -notmatch '^[A-Z][a-z]+-[A-Z][A-Za-z0-9]{4,}$') { throw "A short name: $($function.Name)" }
@@ -32,9 +32,9 @@ $script:asked = @()
 function Get-DhcpServerv4Scope {
     [CmdletBinding()] param()
     $script:asked += 'scopes'
-    [pscustomobject]@{ ScopeId = [Net.IPAddress]'192.0.2.0'; SubnetMask = [Net.IPAddress]'255.255.255.0'; Name = 'secret'; Description = 'secret' }
-    [pscustomobject]@{ ScopeId = [Net.IPAddress]'198.51.100.0'; SubnetMask = [Net.IPAddress]'255.255.255.192'; Name = 'secret'; Description = 'secret' }
-    [pscustomobject]@{ ScopeId = [Net.IPAddress]'203.0.113.0'; SubnetMask = [Net.IPAddress]'255.255.255.128'; Name = 'secret'; Description = 'secret' }
+    [pscustomobject]@{ ScopeId = [Net.IPAddress]'192.0.2.0'; SubnetMask = [Net.IPAddress]'255.255.255.0'; StartRange = [Net.IPAddress]'192.0.2.10'; EndRange = [Net.IPAddress]'192.0.2.250'; State = 'Active'; Name = 'secret'; Description = 'secret' }
+    [pscustomobject]@{ ScopeId = [Net.IPAddress]'198.51.100.0'; SubnetMask = [Net.IPAddress]'255.255.255.192'; StartRange = [Net.IPAddress]'198.51.100.1'; EndRange = [Net.IPAddress]'198.51.100.62'; State = 'Active'; Name = 'secret'; Description = 'secret' }
+    [pscustomobject]@{ ScopeId = [Net.IPAddress]'203.0.113.0'; SubnetMask = [Net.IPAddress]'255.255.255.128'; StartRange = [Net.IPAddress]'203.0.113.1'; EndRange = [Net.IPAddress]'203.0.113.126'; State = 'InActive'; Name = 'secret'; Description = 'secret' }
 }
 function New-MadeUpLease($address, $client, $name, $state, $until) {
     return [pscustomobject]@{ IPAddress = [Net.IPAddress]$address; ClientId = $client; HostName = $name; AddressState = $state; LeaseExpiryTime = $until; Description = 'secret'; PolicyName = 'secret' }
@@ -60,6 +60,8 @@ function Get-DhcpServerv4Lease {
 # A module can write an error and continue unless the caller explicitly stops it.
 $ErrorActionPreference = 'Continue'
 try { $list = Read-DhcpLeaseList } finally { $ErrorActionPreference = 'Stop' }
+if ((@($list.Scopes | ForEach-Object { "$($_.id) $($_.network) $($_.from) $($_.to) $($_.active)" }) -join ', ') -cne
+    '192.0.2.0 192.0.2.0/24 192.0.2.10 192.0.2.250 True, 198.51.100.0 198.51.100.0/26 198.51.100.1 198.51.100.62 True, 203.0.113.0 203.0.113.0/25 203.0.113.1 203.0.113.126 False') { throw 'The networks' }
 if (($script:asked -join ', ') -ne 'scopes, leases of 192.0.2.0, leases of 198.51.100.0, leases of 203.0.113.0') { throw "It asked for $($script:asked -join ', ')" }
 if ($list.Networks -ne 3 -or ($list.Unread -join ' ') -ne '203.0.113.0/25') { throw "It couldn't read $($list.Unread -join ' ')" }
 
@@ -103,7 +105,7 @@ if (-not $stopped) { throw 'It went on without a single network' }
 
 function Get-DhcpServerv4Scope {
     [CmdletBinding()] param()
-    [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0' }
+    [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0'; StartRange = '192.0.2.10'; EndRange = '192.0.2.250'; State = 'Active' }
     Write-Error 'Scope list incomplete'
 }
 $stopped = $false
@@ -127,7 +129,7 @@ function Start-Reader($before, $arguments, $after) {
     if (-not $itself) { $process.Kill(); $process.WaitForExit() }
     return @{ Itself = $itself; Code = $process.ExitCode; Output = $output.Result }
 }
-$scope = "function Get-DhcpServerv4Scope { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0' } }"
+$scope = "function Get-DhcpServerv4Scope { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0'; StartRange = '192.0.2.10'; EndRange = '192.0.2.250'; State = 'Active' } }"
 $hangs = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) [Threading.Thread]::Sleep(60000) }" '-CountOnly -MostSeconds 3' ''
 if (-not $hangs.Itself -or $hangs.Code -eq 0) { throw 'It stayed while a command hung' }
 $asks = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) }" '-MostSeconds 3' ''
@@ -169,8 +171,8 @@ function Test-Upload([int]$count, [int[]]$answers, [string]$Mode = '', [string]$
     $start.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
     $code = "function Get-DhcpServerv4Scope {
             if ('$Mode' -and [Diagnostics.Process]::GetCurrentProcess().PriorityClass -ne 'BelowNormal') { throw 'Wrong process priority' }
-            [pscustomobject]@{ ScopeId = '10.0.0.0'; SubnetMask = '255.255.0.0' }
-            if ('$Mode' -eq 'denied') { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0' } }
+            [pscustomobject]@{ ScopeId = '10.0.0.0'; SubnetMask = '255.255.0.0'; StartRange = '10.0.0.1'; EndRange = '10.0.255.254'; State = 'Active' }
+            if ('$Mode' -eq 'denied') { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0'; StartRange = '192.0.2.10'; EndRange = '192.0.2.250'; State = 'Active' } }
         }
         function Get-DhcpServerv4Lease { param(`$ScopeId) $denied foreach (`$n in 1..$count) { [pscustomobject]@{ IPAddress = '10.0.' + [int][Math]::Floor(`$n / 256) + '.' + (`$n % 256); ClientId = '00-00-5e-00-53-0a'; HostName = 'pc'; AddressState = 'Active'; LeaseExpiryTime = `$null } } }
         $prefix& '$copy' $options -Endpoint '$address' -Key (ConvertTo-SecureString 'dhcp_example' -AsPlainText -Force) -MostSeconds 60$after"

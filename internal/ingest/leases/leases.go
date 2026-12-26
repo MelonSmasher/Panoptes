@@ -37,6 +37,8 @@ type Post struct {
 	// Unread are the networks that couldn't be read. What was known of them stays.
 	Unread []string
 	Leases []Lease
+	// Scopes are all networks that the server gives out addresses in. nil: this part, or this script, doesn't say. One part has them all.
+	Scopes []Scope
 }
 
 // Lease is one lease as the server has it, or a reservation.

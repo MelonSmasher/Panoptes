@@ -18,6 +18,7 @@ package db
 //     infrastructure tables, enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
 //     Then dhcp_leases, lease_names and lease_parts, as a deletion does.
+//     Then dhcp_scopes, dhcp_scope_days and dhcp_scopes_full, each by network.
 //     For silence, lock infrastructure_devices by ID, then infrastructure_contact by ID,
 //     then infrastructure_silent_days by ID and day. The timer also takes the switches lock.
 //     infrastructure_unanswered_days belongs to SNMPv2c alone. The timer never touches it.

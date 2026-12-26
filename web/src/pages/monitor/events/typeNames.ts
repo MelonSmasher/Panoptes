@@ -13,6 +13,8 @@ const names: Record<string, string> = {
   "switch.on_port": "Another switch on a port",
   "dhcp.rogue_server": "Unknown DHCP servers",
   "gateway.new": "New virtual gateways",
+  "dhcp.network_full": "Networks that DHCP has nearly filled",
+  "dhcp.network_freed": "Networks where DHCP has room again",
   "service.opened": "Opened ports",
   "service.closed": "Ports that closed or went silent",
   "device.classified": "Recognized kinds of device",

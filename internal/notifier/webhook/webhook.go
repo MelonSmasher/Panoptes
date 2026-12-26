@@ -204,6 +204,8 @@ type Event struct {
 	//	                  hardware answers where one was; changed, if nothing new is read until
 	//	                  somebody presses again; or paused, if a login isn't tried on anything new
 	//	                  for now. There can be others later
+	//	dhcp_full         state: full or freed; network; address_space; in_use and free, how many addresses
+	//	                  of those that DHCP can give out there
 	//	every_port        state: worker_shut_out, if everything has been refused to a worker for a
 	//	                  day; workers; devices, how many; since. Or state: rounds_stopped, if
 	//	                  several devices had trouble; workers; devices; until; address_space;

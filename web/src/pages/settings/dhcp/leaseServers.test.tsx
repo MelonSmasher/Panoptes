@@ -81,3 +81,31 @@ test("the installer is available again without issuing a key", async () => {
   expect(screen.getByRole("link", { name: "Download" }).getAttribute("download")).toBe("panoptes-leases-v1.4.0.zip");
   expect(screen.queryByRole("group", { name: "The key" })).toBeNull();
 });
+
+test("says how full each network is, the fullest first, and which one is nearly full", async () => {
+  show();
+  const rows = within(await screen.findByRole("region", { name: "How full each network is" })).getAllByRole("listitem");
+  expect(rows).toHaveLength(3);
+  expect(rows[0]!.textContent).toMatch(/^192\.0\.2\.0\/24 ?93%Nearly full for 2 days93 of 100 addresses taken, 6 reservedDHCP East and DHCP West30 days, up to \d+% on /);
+  expect(within(rows[0]!).getByRole("link", { name: "192.0.2.0/24" }).getAttribute("href")).toBe("/range/range_office");
+  expect(rows[1]!.textContent).not.toContain("Nearly full");
+  expect(within(rows[2]!).queryByRole("link")).toBeNull();
+});
+
+test("lists ten networks until somebody wants all, and says when a server went silent", async () => {
+  const [first] = (await createSampleLeases().networks({ days: 1 })).networks;
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...first!, network: `10.0.${i}.0/24`, days: [], read: new Date(Date.now() - 3 * 86_400_000) }));
+  show({ networks: async () => ({ networks: many, total: 14 }) });
+  const part = within(await screen.findByRole("region", { name: "How full each network is" }));
+  expect(part.getAllByRole("listitem")).toHaveLength(10);
+  expect(part.getAllByRole("listitem")[0]!.textContent).toContain("heard 3 days ago");
+  await userEvent.click(part.getByRole("button", { name: "Show all 12" }));
+  expect(part.getAllByRole("listitem")).toHaveLength(12);
+  expect(part.getByText("And 2 more that are emptier.")).toBeTruthy();
+});
+
+test("says nothing of networks before a server does", async () => {
+  show({ networks: async () => ({ networks: [], total: 0 }) });
+  await block();
+  expect(screen.queryByRole("region", { name: "How full each network is" })).toBeNull();
+});

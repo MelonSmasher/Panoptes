@@ -26,6 +26,8 @@ const types = [
   "device.vlan_changed",
   "device.new_on_port",
   "dhcp.rogue_server",
+  "dhcp.network_full",
+  "dhcp.network_freed",
   "service.opened",
   "service.closed",
   "service.uncommon",
@@ -180,6 +182,7 @@ function sampleAlerts(now: number, empty: boolean): Notifications & { deliveries
     { id: "vlan_changed", name: "VLAN changed", perDevice: true, to: [] },
     { id: "new_on_port", name: "New device on a port", perDevice: true, hasPorts: true, to: to.new_on_port ?? [] },
     { id: "switch_on_port", name: "Another switch on a port", perDevice: false, to: to.switch_on_port ?? [] },
+    { id: "dhcp_full", name: "DHCP network nearly full", perDevice: false, to: to.dhcp_full ?? [] },
     { id: "rogue_dhcp", name: "Unknown DHCP server", perDevice: false, to: to.rogue_dhcp ?? [] },
     { id: "new_service", name: "New service", perDevice: false, to: [] },
     { id: "service_gone", name: "Service gone", perDevice: false, to: [] },
@@ -238,6 +241,11 @@ function sampleAlerts(now: number, empty: boolean): Notifications & { deliveries
       cert_expiring: [{ channelId: mail, randomized: "digest" }],
       ssh_hostkey_changed: [{ channelId: hook, randomized: "digest" }],
       open_database: [{ channelId: hook, randomized: "digest" }],
+      dhcp_full: [
+        { channelId: hook, randomized: "digest" },
+        { channelId: room, randomized: "digest" },
+        { channelId: mail, randomized: "digest" },
+      ],
       rogue_dhcp: [
         { channelId: hook, randomized: "digest" },
         { channelId: room, randomized: "digest" },
@@ -332,6 +340,7 @@ function sampleEvents(now: number, full: boolean): Event[] {
     of && out.push({ type, at: new Date(now - ago), baseline: false, device: { id: of.id, name: of.name ?? "" }, site: of.site, detail });
   const at = (ip: string, port: number, protocol: string) => ({ ip, space: main, port, transport: "tcp", protocol });
   happened(31 * minute, bench, "service.closed", { kind: "service", place: { ...at("192.0.2.52", 8080, ""), silent: true } });
+  out.push({ type: "dhcp.network_full", at: new Date(now - 48 * hour), baseline: false, site: tank?.site, detail: { kind: "dhcp_network", network: "192.0.2.0/24", taken: 91, all: 100, rangeId: "range_office" } });
   const vrrp = { protocol: "vrrp", group: 10, mac: "00:00:5e:00:01:0a" };
   out.push({ type: "gateway.new", at: new Date(now - 2.4 * hour), baseline: false, site: tank?.site, detail: { kind: "gateway", ip: "192.0.2.254", space: main, gateway: vrrp, eye: { id: "eye_eye-office", name: "eye-office" }, interface: "vlan10", saidBy: "00:00:5e:00:53:01", pluggedIn: { device: { id: "dev_sw_office", name: "sw-office" }, port: "Gi1/0/1" } } });
   // It has been put right since, so nothing needs a look any more.

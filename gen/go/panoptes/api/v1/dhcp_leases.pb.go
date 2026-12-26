@@ -583,6 +583,315 @@ func (x *DeviceLease) GetInUse() bool {
 	return false
 }
 
+type ListDhcpNetworksRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Only those in a range, wholly or in part.
+	RangeId string `protobuf:"bytes,1,opt,name=range_id,json=rangeId,proto3" json:"range_id,omitempty"`
+	// How many days to say how full they were on, up to today. At most 400.
+	Days          uint32 `protobuf:"varint,2,opt,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDhcpNetworksRequest) Reset() {
+	*x = ListDhcpNetworksRequest{}
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDhcpNetworksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDhcpNetworksRequest) ProtoMessage() {}
+
+func (x *ListDhcpNetworksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDhcpNetworksRequest.ProtoReflect.Descriptor instead.
+func (*ListDhcpNetworksRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListDhcpNetworksRequest) GetRangeId() string {
+	if x != nil {
+		return x.RangeId
+	}
+	return ""
+}
+
+func (x *ListDhcpNetworksRequest) GetDays() uint32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+type ListDhcpNetworksResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Networks []*DhcpNetwork         `protobuf:"bytes,1,rep,name=networks,proto3" json:"networks,omitempty"`
+	// How many there are altogether. No more than 1000 are listed.
+	Total         uint32 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDhcpNetworksResponse) Reset() {
+	*x = ListDhcpNetworksResponse{}
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDhcpNetworksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDhcpNetworksResponse) ProtoMessage() {}
+
+func (x *ListDhcpNetworksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDhcpNetworksResponse.ProtoReflect.Descriptor instead.
+func (*ListDhcpNetworksResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListDhcpNetworksResponse) GetNetworks() []*DhcpNetwork {
+	if x != nil {
+		return x.Networks
+	}
+	return nil
+}
+
+func (x *ListDhcpNetworksResponse) GetTotal() uint32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+// DhcpNetwork is a network that DHCP gives out addresses in. Several servers can do that together, and it's still one network.
+type DhcpNetwork struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	AddressSpace *Named                 `protobuf:"bytes,1,opt,name=address_space,json=addressSpace,proto3" json:"address_space,omitempty"`
+	// Such as 192.0.2.0/24.
+	Network string `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
+	// The first and the last address that DHCP gives out.
+	First string `protobuf:"bytes,3,opt,name=first,proto3" json:"first,omitempty"`
+	Last  string `protobuf:"bytes,4,opt,name=last,proto3" json:"last,omitempty"`
+	InUse uint32 `protobuf:"varint,5,opt,name=in_use,json=inUse,proto3" json:"in_use,omitempty"`
+	Free  uint32 `protobuf:"varint,6,opt,name=free,proto3" json:"free,omitempty"`
+	// How many addresses are set aside for somebody.
+	Reserved uint32 `protobuf:"varint,7,opt,name=reserved,proto3" json:"reserved,omitempty"`
+	// When a server last said so.
+	ReadAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=read_at,json=readAt,proto3" json:"read_at,omitempty"`
+	Servers []*Named               `protobuf:"bytes,9,rep,name=servers,proto3" json:"servers,omitempty"`
+	// Since when it's been nearly full, if it is.
+	FullSince *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=full_since,json=fullSince,proto3" json:"full_since,omitempty"`
+	// The range that's there. Empty if there's none.
+	RangeId string `protobuf:"bytes,11,opt,name=range_id,json=rangeId,proto3" json:"range_id,omitempty"`
+	// In their order. Days on which nobody said anything are missing.
+	Days          []*DhcpNetwork_Day `protobuf:"bytes,12,rep,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DhcpNetwork) Reset() {
+	*x = DhcpNetwork{}
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DhcpNetwork) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DhcpNetwork) ProtoMessage() {}
+
+func (x *DhcpNetwork) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DhcpNetwork.ProtoReflect.Descriptor instead.
+func (*DhcpNetwork) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DhcpNetwork) GetAddressSpace() *Named {
+	if x != nil {
+		return x.AddressSpace
+	}
+	return nil
+}
+
+func (x *DhcpNetwork) GetNetwork() string {
+	if x != nil {
+		return x.Network
+	}
+	return ""
+}
+
+func (x *DhcpNetwork) GetFirst() string {
+	if x != nil {
+		return x.First
+	}
+	return ""
+}
+
+func (x *DhcpNetwork) GetLast() string {
+	if x != nil {
+		return x.Last
+	}
+	return ""
+}
+
+func (x *DhcpNetwork) GetInUse() uint32 {
+	if x != nil {
+		return x.InUse
+	}
+	return 0
+}
+
+func (x *DhcpNetwork) GetFree() uint32 {
+	if x != nil {
+		return x.Free
+	}
+	return 0
+}
+
+func (x *DhcpNetwork) GetReserved() uint32 {
+	if x != nil {
+		return x.Reserved
+	}
+	return 0
+}
+
+func (x *DhcpNetwork) GetReadAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReadAt
+	}
+	return nil
+}
+
+func (x *DhcpNetwork) GetServers() []*Named {
+	if x != nil {
+		return x.Servers
+	}
+	return nil
+}
+
+func (x *DhcpNetwork) GetFullSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FullSince
+	}
+	return nil
+}
+
+func (x *DhcpNetwork) GetRangeId() string {
+	if x != nil {
+		return x.RangeId
+	}
+	return ""
+}
+
+func (x *DhcpNetwork) GetDays() []*DhcpNetwork_Day {
+	if x != nil {
+		return x.Days
+	}
+	return nil
+}
+
+// Day is the most that was in use on a day, in UTC.
+type DhcpNetwork_Day struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Such as 2026-03-04.
+	Day           string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+	InUse         uint32 `protobuf:"varint,2,opt,name=in_use,json=inUse,proto3" json:"in_use,omitempty"`
+	Free          uint32 `protobuf:"varint,3,opt,name=free,proto3" json:"free,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DhcpNetwork_Day) Reset() {
+	*x = DhcpNetwork_Day{}
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DhcpNetwork_Day) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DhcpNetwork_Day) ProtoMessage() {}
+
+func (x *DhcpNetwork_Day) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DhcpNetwork_Day.ProtoReflect.Descriptor instead.
+func (*DhcpNetwork_Day) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{12, 0}
+}
+
+func (x *DhcpNetwork_Day) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *DhcpNetwork_Day) GetInUse() uint32 {
+	if x != nil {
+		return x.InUse
+	}
+	return 0
+}
+
+func (x *DhcpNetwork_Day) GetFree() uint32 {
+	if x != nil {
+		return x.Free
+	}
+	return 0
+}
+
 var File_panoptes_api_v1_dhcp_leases_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
@@ -624,12 +933,38 @@ const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
 	"\x06server\x18\x04 \x01(\v2\x16.panoptes.api.v1.NamedR\x06server\x120\n" +
 	"\x05until\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x1a\n" +
 	"\breserved\x18\x06 \x01(\bR\breserved\x12\x15\n" +
-	"\x06in_use\x18\a \x01(\bR\x05inUse2\xbc\x03\n" +
+	"\x06in_use\x18\a \x01(\bR\x05inUse\"H\n" +
+	"\x17ListDhcpNetworksRequest\x12\x19\n" +
+	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x12\n" +
+	"\x04days\x18\x02 \x01(\rR\x04days\"j\n" +
+	"\x18ListDhcpNetworksResponse\x128\n" +
+	"\bnetworks\x18\x01 \x03(\v2\x1c.panoptes.api.v1.DhcpNetworkR\bnetworks\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\"\x8c\x04\n" +
+	"\vDhcpNetwork\x12;\n" +
+	"\raddress_space\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\faddressSpace\x12\x18\n" +
+	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x14\n" +
+	"\x05first\x18\x03 \x01(\tR\x05first\x12\x12\n" +
+	"\x04last\x18\x04 \x01(\tR\x04last\x12\x15\n" +
+	"\x06in_use\x18\x05 \x01(\rR\x05inUse\x12\x12\n" +
+	"\x04free\x18\x06 \x01(\rR\x04free\x12\x1a\n" +
+	"\breserved\x18\a \x01(\rR\breserved\x123\n" +
+	"\aread_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x06readAt\x120\n" +
+	"\aservers\x18\t \x03(\v2\x16.panoptes.api.v1.NamedR\aservers\x129\n" +
+	"\n" +
+	"full_since\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tfullSince\x12\x19\n" +
+	"\brange_id\x18\v \x01(\tR\arangeId\x124\n" +
+	"\x04days\x18\f \x03(\v2 .panoptes.api.v1.DhcpNetwork.DayR\x04days\x1aB\n" +
+	"\x03Day\x12\x10\n" +
+	"\x03day\x18\x01 \x01(\tR\x03day\x12\x15\n" +
+	"\x06in_use\x18\x02 \x01(\rR\x05inUse\x12\x12\n" +
+	"\x04free\x18\x03 \x01(\rR\x04free2\xa5\x04\n" +
 	"\x10DhcpLeaseService\x12g\n" +
 	"\x10ListLeaseServers\x12(.panoptes.api.v1.ListLeaseServersRequest\x1a).panoptes.api.v1.ListLeaseServersResponse\x12j\n" +
 	"\x11CreateLeaseServer\x12).panoptes.api.v1.CreateLeaseServerRequest\x1a*.panoptes.api.v1.CreateLeaseServerResponse\x12j\n" +
 	"\x11DeleteLeaseServer\x12).panoptes.api.v1.DeleteLeaseServerRequest\x1a*.panoptes.api.v1.DeleteLeaseServerResponse\x12g\n" +
-	"\x10ListDeviceLeases\x12(.panoptes.api.v1.ListDeviceLeasesRequest\x1a).panoptes.api.v1.ListDeviceLeasesResponseB\xc3\x01\n" +
+	"\x10ListDeviceLeases\x12(.panoptes.api.v1.ListDeviceLeasesRequest\x1a).panoptes.api.v1.ListDeviceLeasesResponse\x12g\n" +
+	"\x10ListDhcpNetworks\x12(.panoptes.api.v1.ListDhcpNetworksRequest\x1a).panoptes.api.v1.ListDhcpNetworksResponseB\xc3\x01\n" +
 	"\x13com.panoptes.api.v1B\x0fDhcpLeasesProtoP\x01Z=github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1;apiv1\xa2\x02\x03PAX\xaa\x02\x0fPanoptes.Api.V1\xca\x02\x0fPanoptes\\Api\\V1\xe2\x02\x1bPanoptes\\Api\\V1\\GPBMetadata\xea\x02\x11Panoptes::Api::V1b\x06proto3"
 
 var (
@@ -644,7 +979,7 @@ func file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_dhcp_leases_proto_rawDescData
 }
 
-var file_panoptes_api_v1_dhcp_leases_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_panoptes_api_v1_dhcp_leases_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_panoptes_api_v1_dhcp_leases_proto_goTypes = []any{
 	(*ListLeaseServersRequest)(nil),   // 0: panoptes.api.v1.ListLeaseServersRequest
 	(*ListLeaseServersResponse)(nil),  // 1: panoptes.api.v1.ListLeaseServersResponse
@@ -656,32 +991,44 @@ var file_panoptes_api_v1_dhcp_leases_proto_goTypes = []any{
 	(*ListDeviceLeasesRequest)(nil),   // 7: panoptes.api.v1.ListDeviceLeasesRequest
 	(*ListDeviceLeasesResponse)(nil),  // 8: panoptes.api.v1.ListDeviceLeasesResponse
 	(*DeviceLease)(nil),               // 9: panoptes.api.v1.DeviceLease
-	nil,                               // 10: panoptes.api.v1.LeaseServer.RefusedEntry
-	(*Named)(nil),                     // 11: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),     // 12: google.protobuf.Timestamp
+	(*ListDhcpNetworksRequest)(nil),   // 10: panoptes.api.v1.ListDhcpNetworksRequest
+	(*ListDhcpNetworksResponse)(nil),  // 11: panoptes.api.v1.ListDhcpNetworksResponse
+	(*DhcpNetwork)(nil),               // 12: panoptes.api.v1.DhcpNetwork
+	nil,                               // 13: panoptes.api.v1.LeaseServer.RefusedEntry
+	(*DhcpNetwork_Day)(nil),           // 14: panoptes.api.v1.DhcpNetwork.Day
+	(*Named)(nil),                     // 15: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),     // 16: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_dhcp_leases_proto_depIdxs = []int32{
 	2,  // 0: panoptes.api.v1.ListLeaseServersResponse.servers:type_name -> panoptes.api.v1.LeaseServer
-	11, // 1: panoptes.api.v1.LeaseServer.address_space:type_name -> panoptes.api.v1.Named
-	12, // 2: panoptes.api.v1.LeaseServer.heard_at:type_name -> google.protobuf.Timestamp
-	10, // 3: panoptes.api.v1.LeaseServer.refused:type_name -> panoptes.api.v1.LeaseServer.RefusedEntry
+	15, // 1: panoptes.api.v1.LeaseServer.address_space:type_name -> panoptes.api.v1.Named
+	16, // 2: panoptes.api.v1.LeaseServer.heard_at:type_name -> google.protobuf.Timestamp
+	13, // 3: panoptes.api.v1.LeaseServer.refused:type_name -> panoptes.api.v1.LeaseServer.RefusedEntry
 	9,  // 4: panoptes.api.v1.ListDeviceLeasesResponse.leases:type_name -> panoptes.api.v1.DeviceLease
-	11, // 5: panoptes.api.v1.DeviceLease.address_space:type_name -> panoptes.api.v1.Named
-	11, // 6: panoptes.api.v1.DeviceLease.server:type_name -> panoptes.api.v1.Named
-	12, // 7: panoptes.api.v1.DeviceLease.until:type_name -> google.protobuf.Timestamp
-	0,  // 8: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:input_type -> panoptes.api.v1.ListLeaseServersRequest
-	3,  // 9: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:input_type -> panoptes.api.v1.CreateLeaseServerRequest
-	5,  // 10: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:input_type -> panoptes.api.v1.DeleteLeaseServerRequest
-	7,  // 11: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:input_type -> panoptes.api.v1.ListDeviceLeasesRequest
-	1,  // 12: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:output_type -> panoptes.api.v1.ListLeaseServersResponse
-	4,  // 13: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:output_type -> panoptes.api.v1.CreateLeaseServerResponse
-	6,  // 14: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:output_type -> panoptes.api.v1.DeleteLeaseServerResponse
-	8,  // 15: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:output_type -> panoptes.api.v1.ListDeviceLeasesResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	15, // 5: panoptes.api.v1.DeviceLease.address_space:type_name -> panoptes.api.v1.Named
+	15, // 6: panoptes.api.v1.DeviceLease.server:type_name -> panoptes.api.v1.Named
+	16, // 7: panoptes.api.v1.DeviceLease.until:type_name -> google.protobuf.Timestamp
+	12, // 8: panoptes.api.v1.ListDhcpNetworksResponse.networks:type_name -> panoptes.api.v1.DhcpNetwork
+	15, // 9: panoptes.api.v1.DhcpNetwork.address_space:type_name -> panoptes.api.v1.Named
+	16, // 10: panoptes.api.v1.DhcpNetwork.read_at:type_name -> google.protobuf.Timestamp
+	15, // 11: panoptes.api.v1.DhcpNetwork.servers:type_name -> panoptes.api.v1.Named
+	16, // 12: panoptes.api.v1.DhcpNetwork.full_since:type_name -> google.protobuf.Timestamp
+	14, // 13: panoptes.api.v1.DhcpNetwork.days:type_name -> panoptes.api.v1.DhcpNetwork.Day
+	0,  // 14: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:input_type -> panoptes.api.v1.ListLeaseServersRequest
+	3,  // 15: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:input_type -> panoptes.api.v1.CreateLeaseServerRequest
+	5,  // 16: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:input_type -> panoptes.api.v1.DeleteLeaseServerRequest
+	7,  // 17: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:input_type -> panoptes.api.v1.ListDeviceLeasesRequest
+	10, // 18: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:input_type -> panoptes.api.v1.ListDhcpNetworksRequest
+	1,  // 19: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:output_type -> panoptes.api.v1.ListLeaseServersResponse
+	4,  // 20: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:output_type -> panoptes.api.v1.CreateLeaseServerResponse
+	6,  // 21: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:output_type -> panoptes.api.v1.DeleteLeaseServerResponse
+	8,  // 22: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:output_type -> panoptes.api.v1.ListDeviceLeasesResponse
+	11, // 23: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:output_type -> panoptes.api.v1.ListDhcpNetworksResponse
+	19, // [19:24] is the sub-list for method output_type
+	14, // [14:19] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_dhcp_leases_proto_init() }
@@ -696,7 +1043,7 @@ func file_panoptes_api_v1_dhcp_leases_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_dhcp_leases_proto_rawDesc), len(file_panoptes_api_v1_dhcp_leases_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

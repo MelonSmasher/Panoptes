@@ -51,6 +51,8 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.RogueDHCP
 	case *eventsv1.Event_GatewayNew:
 		return alert.NewGateway
+	case *eventsv1.Event_DhcpNetworkFull, *eventsv1.Event_DhcpNetworkFreed:
+		return alert.DHCPFull
 	case *eventsv1.Event_EyeOffline, *eventsv1.Event_EyeOnline, *eventsv1.Event_EyeUnapproved, *eventsv1.Event_EyeCopied, *eventsv1.Event_EyeOverrun,
 		*eventsv1.Event_EyeLastWatch, *eventsv1.Event_EyeDisagreement, *eventsv1.Event_SwitchClaimsHost, *eventsv1.Event_BusFilling, *eventsv1.Event_BusSetAside, *eventsv1.Event_DiskFilling, *eventsv1.Event_DiskFreed,
 		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone,
@@ -436,6 +438,14 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		aboutDisk(detail.DiskFilling, what)
 	case *eventsv1.Event_DiskFreed:
 		aboutRoom(detail.DiskFreed, what)
+	case *eventsv1.Event_DhcpNetworkFull:
+		if err := n.aboutDHCPNetwork(ctx, q, ev.GetOrgId(), detail.DhcpNetworkFull, true, what); err != nil {
+			return nil, false, err
+		}
+	case *eventsv1.Event_DhcpNetworkFreed:
+		if err := n.aboutDHCPNetwork(ctx, q, ev.GetOrgId(), detail.DhcpNetworkFreed, false, what); err != nil {
+			return nil, false, err
+		}
 	case *eventsv1.Event_DeletionAnnounced:
 		n.aboutDeletion(detail.DeletionAnnounced, what)
 	case *eventsv1.Event_DeletionDone:

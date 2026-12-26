@@ -28,6 +28,8 @@ const (
 	HostnameChanged Trigger = "hostname_changed"
 	RogueDHCP       Trigger = "rogue_dhcp"
 	NewGateway      Trigger = "new_gateway"
+	// DHCPFull is for a network in which DHCP has nearly run out of addresses, and for when it has room again.
+	DHCPFull Trigger = "dhcp_full"
 	// EyeOffline is also for when it's back, and for an eye that got new keys without permission.
 	EyeOffline Trigger = "eye_offline"
 	// NetworkGear is for what somebody has to know or to say about switches, routers and access points in management networks.
@@ -63,7 +65,7 @@ const (
 // Triggers lists them, in the order to show them.
 func Triggers() []Trigger {
 	return []Trigger{
-		NewDevice, DeviceGone, IPChanged, IPConflict, MACConflict, HostnameChanged, RogueDHCP, NewGateway, EyeOffline, NetworkGear,
+		NewDevice, DeviceGone, IPChanged, IPConflict, MACConflict, HostnameChanged, RogueDHCP, NewGateway, DHCPFull, EyeOffline, NetworkGear,
 		MACMoved, VLANChanged, NewOnPort, SwitchOnPort,
 		NewService, ServiceGone, Uncommon, OpenDatabase, CertChanged, CertExpiring, HostkeyChanged, PageChanged, EveryPort,
 		KEVMatch, NewVuln, EPSSAlarm,
@@ -101,6 +103,8 @@ func (t Trigger) Name() string {
 		return "Unknown DHCP server"
 	case NewGateway:
 		return "New virtual gateway"
+	case DHCPFull:
+		return "DHCP network nearly full"
 	case EyeOffline:
 		return "Eye offline"
 	case NetworkGear:

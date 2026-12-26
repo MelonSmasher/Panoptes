@@ -25,6 +25,7 @@ DECLARE
     theirs text;
     same text;
     numbered boolean;
+    other_key int2[];
     v text;
     key_columns int2[];
     unique_columns int2[];
@@ -38,6 +39,16 @@ BEGIN
     LOOP
         EXECUTE format('CREATE VIEW seen.%I AS SELECT * FROM public.%I WHERE org_id <> ''neighbor''', t.relname, t.relname);
         SELECT i.indkey::int2[] INTO key_columns FROM pg_index i WHERE i.indrelid = t.oid AND i.indisprimary;
+        -- Its key can be a number that the database gives it, so the neighbor's row has another one. Then it's found by what else is unique.
+        -- A number that isn't the key is only one more column.
+        numbered := EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attidentity <> '' AND a.attnum = ANY (key_columns));
+        other_key := NULL;
+        IF numbered THEN
+            SELECT i.indkey::int2[] INTO other_key FROM pg_index i WHERE i.indrelid = t.oid AND i.indisunique AND i.indpred IS NULL AND i.indexprs IS NULL
+                AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attidentity <> '' AND a.attnum = ANY (i.indkey::int2[]))
+                ORDER BY i.indexrelid LIMIT 1;
+            key_columns := coalesce(other_key, key_columns);
+        END IF;
         SELECT coalesce(array_agg(k), '{}') INTO unique_columns FROM pg_index i, unnest(i.indkey::int2[]) k WHERE i.indrelid = t.oid AND i.indisunique;
         SELECT coalesce(array_agg(k), '{}') INTO global_columns FROM pg_index i, unnest(i.indkey::int2[]) k
             WHERE i.indrelid = t.oid AND i.indisunique AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'org_id' AND a.attnum = ANY (i.indkey::int2[]));
@@ -47,11 +58,9 @@ BEGIN
         SELECT coalesce(array_agg(k), '{}') INTO checked FROM pg_constraint x, unnest(x.conkey) k WHERE x.conrelid = t.oid AND x.contype = 'c';
         checked := checked || (SELECT coalesce(array_agg(a.attnum), '{}') FROM pg_attribute a JOIN pg_index i ON i.indrelid = a.attrelid
             WHERE a.attrelid = t.oid AND a.attnum > 0 AND i.indisunique AND pg_get_expr(i.indpred, i.indrelid) ~ ('\m' || a.attname || '\M'));
-        cols := ''; vals := ''; sets := ''; theirs := ''; same := ''; numbered := false;
+        cols := ''; vals := ''; sets := ''; theirs := ''; same := '';
         FOR c IN SELECT a.attnum, a.attname, a.atttypid::regtype::text AS type, a.attidentity, a.attgenerated FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LOOP
-            -- A number that isn't the key is only one more column, which the database fills in.
-            numbered := numbered OR c.attidentity <> '' AND c.attnum = ANY (key_columns);
-            CONTINUE WHEN c.attidentity <> '' OR c.attgenerated <> '';
+            CONTINUE WHEN c.attidentity <> '' OR c.attgenerated <> ''; -- the database fills these in
             v := format('row_f.%I', c.attname);
             v := CASE
                 WHEN c.attname = 'org_id' THEN quote_literal('neighbor')
@@ -72,7 +81,7 @@ BEGIN
             END IF;
         END LOOP;
         cols := substr(cols, 3); vals := substr(vals, 3); sets := substr(sets, 3);
-        IF numbered THEN -- its key is a number of its own, as in the outbox
+        IF numbered AND other_key IS NULL THEN -- nothing else is unique, as in the outbox: its messages have an ID, though
             theirs := ' AND row_n.org_id = ''neighbor'' AND row_n.id = neighbor.id(row_f.id)';
             same := ' AND row_n.org_id = row_f.org_id AND row_n.id = row_f.id';
             vals := replace(vals, 'neighbor.other(row_f.id)', 'neighbor.id(row_f.id)');

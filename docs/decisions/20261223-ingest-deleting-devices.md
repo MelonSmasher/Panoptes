@@ -25,6 +25,12 @@ for good. But what's deleted can't be brought back, and a leftover that points t
 - **Evidence from before the deletion doesn't bring it back.** An eye's outbox can be a week behind, so for that long the
   database keeps a keyed hash of each MAC address. That also goes for tables of switches that were stored before, and for
   neighbors that name it. Without a MAC address, as behind a router, nothing can tell, and the address gets a new device.
+- **What a router still has in its cache doesn't bring it back either.** Many never forget an entry. So the database keeps which entries
+  routers had when the device was deleted (`deleted_entries`, with the hash instead of the MAC address), for as long as they have them.
+  Such an entry counts again once the router has just reached the device, or has forgotten it and lists it anew, or somebody else has
+  seen it. A router that doesn't say whom it reaches has to forget it first. Only a complete reading shows that it has, and an entry that
+  says nothing of the host now, because of proxy ARP or an unknown VRF, is still there. One gap is left: if a router garbles the MAC
+  address or the index of an entry once, the eye leaves that entry out and doesn't say which, so the device comes back.
 - **Ingest asks twice whether somebody was deleted:** before it works on a batch, and at its very end. One deletion runs at a time in
   an organization, under a lock. If one came in between, the batch is done again, and this time it keeps deletions out until it's
   over.

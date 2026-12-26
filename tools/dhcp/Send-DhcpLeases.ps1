@@ -64,10 +64,12 @@ function ConvertTo-LeaseEntry($lease, $network) {
 function Read-DhcpLeaseList {
     $entries = New-Object 'Collections.Generic.List[object]'
     $unread = New-Object 'Collections.Generic.List[string]'
+    $scopes = New-Object 'Collections.Generic.List[object]'
     $networks = 0
     foreach ($scope in @(Get-DhcpServerv4Scope -ErrorAction Stop)) {
         $network = ConvertTo-NetworkText $scope.ScopeId $scope.SubnetMask
         $networks++
+        $scopes.Add(@{ id = [string]$scope.ScopeId; network = $network; from = [string]$scope.StartRange; to = [string]$scope.EndRange; active = [string]$scope.State -eq 'Active' })
         try { $leases = @(Get-DhcpServerv4Lease -ScopeId $scope.ScopeId -ErrorAction Stop) } catch { $unread.Add($network); continue }
         foreach ($lease in $leases) {
             $entry = ConvertTo-LeaseEntry $lease $network
@@ -75,7 +77,50 @@ function Read-DhcpLeaseList {
         }
     }
     if ($networks -eq $unread.Count) { throw 'No network could be read.' }
-    return @{ Networks = $networks; Unread = $unread.ToArray(); Leases = $entries.ToArray() }
+    return @{ Networks = $networks; Unread = $unread.ToArray(); Leases = $entries.ToArray(); Scopes = $scopes.ToArray() }
+}
+
+# How full the networks are. It runs beside the script, so that a server that takes too long with it still sends its leases.
+# One network without a failover partner makes the whole call with -Failover fail, so first ask without it. Only then ask for the
+# totals of both partners, and if that fails too, for one network at a time.
+$readScopeUse = {
+    $ErrorActionPreference = 'Stop'
+    function ConvertTo-ScopeUse($statistics, $failover, $counted) {
+        foreach ($one in $statistics) {
+            @{ id = [string]$one.ScopeId; in_use = [int]$one.AddressesInUse; free = [int]$one.AddressesFree; reserved = [int]$one.ReservedAddress
+                failover = $failover -contains [string]$one.ScopeId; counted = $counted }
+        }
+    }
+    $plain = @(Get-DhcpServerv4ScopeStatistics)
+    $ids = @(Get-DhcpServerv4Failover | ForEach-Object -Process { $_.ScopeId } | ForEach-Object -Process { [string]$_ })
+    ConvertTo-ScopeUse $plain $ids 'server'
+    if (-not $ids.Count) { return }
+    try { $both = @(Get-DhcpServerv4ScopeStatistics -ScopeId $ids -Failover) }
+    catch {
+        $both = $null
+        foreach ($id in $ids) { try { ConvertTo-ScopeUse @(Get-DhcpServerv4ScopeStatistics -ScopeId $id -Failover) $ids 'pair' } catch { continue } }
+    }
+    if ($both) { ConvertTo-ScopeUse $both $ids 'pair' }
+}
+
+# Adds that to the networks, as far as it came in time. Later answers for a network take the place of earlier ones.
+function Add-ScopeUse($scopes, [int]$seconds) {
+    $reader = [PowerShell]::Create()
+    $answers = New-Object 'Management.Automation.PSDataCollection[psobject]'
+    $nothing = New-Object 'Management.Automation.PSDataCollection[psobject]'
+    $nothing.Complete()
+    $waiting = $reader.AddScript($readScopeUse.ToString()).BeginInvoke($nothing, $answers)
+    # Never wait for it to stop: a command that hangs doesn't.
+    if ($waiting.AsyncWaitHandle.WaitOne($seconds * 1000)) { $reader.Dispose() } else { $null = $reader.BeginStop($null, $null) }
+    $uses = @{}
+    foreach ($answer in $answers.ReadAll()) { $uses[$answer.id] = $answer }
+    if (-not $uses.Count) { return }
+    foreach ($scope in $scopes) {
+        $use = $uses[$scope.id]
+        if ($use) { foreach ($name in 'in_use','free','reserved','failover','counted') { $scope[$name] = $use[$name] } }
+        $scope.Remove('id')
+        $scope
+    }
 }
 
 # Splits the list into posts of a size that proxies let through.
@@ -84,13 +129,17 @@ function New-PostList($list, $sentAt, [int]$most) {
     $parts = [Math]::Max(1, [int][Math]::Ceiling($list.Leases.Length / $most))
     $snapshot = [guid]::NewGuid().ToString()
     $unread = $list.Unread
+    $scopes = $list.Scopes
     for ($part = 1; $part -le $parts; $part++) {
         $first = ($part - 1) * $most
         $count = [Math]::Min($most, $list.Leases.Length - $first)
         $some = [object[]]::new($count)
         [Array]::Copy($list.Leases, $first, $some, 0, $count)
-        $posts.Add(@{ form = 1; snapshot = $snapshot; part = $part; parts = $parts; sent_at = $sentAt; unread = $unread; leases = $some })
-        $unread = @() # only the first part lists the networks that could not be read
+        $post = @{ form = 1; snapshot = $snapshot; part = $part; parts = $parts; sent_at = $sentAt; unread = $unread; leases = $some }
+        if ($scopes) { $post.scopes = $scopes }
+        $posts.Add($post)
+        $unread = @() # only the first part has the networks
+        $scopes = $null
     }
     return ,$posts.ToArray()
 }
@@ -172,6 +221,7 @@ try {
     $sentAt = ConvertTo-UtcText ([datetime]::UtcNow)
     try { $list = Read-DhcpLeaseList } catch { if ($Scheduled) { return 10 }; throw }
     if ($CheckOnly -and $list.Unread.Length) { return 10 }
+    if (-not $CheckOnly) { $list.Scopes = @(Add-ScopeUse $list.Scopes 20) }
     if (-not $Scheduled) {
         Write-Output "$($list.Leases.Length) leases in $($list.Networks) networks, of which $($list.Unread.Length) couldn't be read."
     }

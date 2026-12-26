@@ -60,9 +60,13 @@ func Import(ctx context.Context, pool *pgxpool.Pool, hash string, p Post, now ti
 	if err != nil {
 		return err
 	}
+	scopes, nets, err := readScopes(p.Scopes)
+	if err != nil {
+		return err
+	}
 	for n := 1; ; n++ {
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			return take(ctx, tx, hash, p, whole{list, unread, maps.Clone(refused), len(p.Leases)}, now)
+			return take(ctx, tx, hash, p, whole{list, unread, maps.Clone(refused), len(p.Leases), scopes, nets}, now)
 		})
 		var pe *pgconn.PgError
 		if n == tries || !errors.As(err, &pe) || pe.Code != "40P01" {
@@ -77,6 +81,9 @@ type whole struct {
 	unread  []netip.Prefix
 	refused map[string]int
 	all     int
+	// How full the networks are that this part says something about, and all networks of the server.
+	scopes []scope
+	nets   []netip.Prefix
 }
 
 func take(ctx context.Context, tx pgx.Tx, hash string, p Post, w whole, now time.Time) error {
@@ -108,18 +115,31 @@ func take(ctx context.Context, tx pgx.Tx, hash string, p Post, w whole, now time
 	if hour == nil || now.Sub(*hour) >= time.Hour || now.Before(*hour) {
 		hour, taken = &now, 0
 	}
-	if taken += 1 + w.all + len(w.unread); taken > anHour {
+	if taken += 1 + w.all + len(w.unread) + len(p.Scopes); taken > anHour {
 		return errBusy
 	}
 	if _, err := tx.Exec(ctx, `UPDATE lease_servers SET hour_began = $3, hour_taken = $4 WHERE org_id = $1 AND server_id = $2`, org, server, hour, taken); err != nil {
 		return fmt.Errorf("leases: counting what a server sends: %w", err)
 	}
 	if p.Parts > 1 {
-		if last, err := part(ctx, tx, org, server, space, p, &w, now); err != nil || !last {
+		if last, err := part(ctx, tx, org, server, space, p, &w, now); err != nil {
 			return err
+		} else if !last {
+			return w.takeScopes(ctx, tx, org, server, space, p, now)
 		}
 	}
-	return finish(ctx, tx, org, server, space, p, w, heard, now)
+	if err := finish(ctx, tx, org, server, space, p, w, heard, now); err != nil {
+		return err
+	}
+	return w.takeScopes(ctx, tx, org, server, space, p, now)
+}
+
+// takeScopes doesn't wait for the other parts: one of them has all networks.
+func (w whole) takeScopes(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, now time.Time) error {
+	if p.Scopes == nil {
+		return nil
+	}
+	return takeScopes(ctx, tx, org, server, space, w.scopes, w.nets, now)
 }
 
 // part keeps a part until all are there. The last one isn't kept: it adds the others to w, and says so. They're only counted
@@ -512,7 +532,7 @@ func answer(ctx context.Context, pool *pgxpool.Pool, hash string, w http.Respons
 	// The task has checked its own read access. Its first post verifies only the key and address.
 	// Keep the last complete list, pending parts, timestamps and rate limit untouched.
 	if err == nil && p.Check {
-		if p.Form != form || p.Snapshot != "" || p.Part != 0 || p.Parts != 0 || !p.SentAt.IsZero() || p.Unread != nil || p.Leases != nil {
+		if p.Form != form || p.Snapshot != "" || p.Part != 0 || p.Parts != 0 || !p.SentAt.IsZero() || p.Unread != nil || p.Leases != nil || p.Scopes != nil {
 			return http.StatusBadRequest, errPost
 		}
 		return http.StatusOK, nil

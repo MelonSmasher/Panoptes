@@ -1,0 +1,97 @@
+/* Solid is taken. What's hollow can still be given out. */
+.fill {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr) 4.5rem minmax(10rem, 13rem);
+  gap: var(--space-2) var(--space-5);
+  align-items: center;
+}
+
+.fill__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fill__plate {
+  height: 1.875rem;
+  box-shadow: var(--hollow);
+}
+
+.fill__plate i {
+  display: block;
+  height: 100%;
+  background: var(--solid);
+}
+
+.fill--full .fill__plate i {
+  background: var(--look);
+}
+
+.fill__percent {
+  font: var(--loud) var(--size-label) / 1 var(--sans);
+  text-align: right;
+}
+
+.fill__said {
+  grid-column: 2 / 4;
+  grid-row: 2;
+}
+
+.fill__full {
+  font-weight: 600;
+}
+
+.fill__days {
+  grid-column: 4;
+  grid-row: 1 / 3;
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.fill__days svg {
+  display: block;
+  width: 100%;
+  height: 2.5rem;
+}
+
+.fill__days rect {
+  fill: var(--ink);
+}
+
+.fill__days path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.fills {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fills > li {
+  padding-top: var(--space-4);
+  border-top: var(--rule);
+}
+
+@media (width <= 47.5rem) {
+  .fill {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fill__plate,
+  .fill__said,
+  .fill__days {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .fill__percent {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

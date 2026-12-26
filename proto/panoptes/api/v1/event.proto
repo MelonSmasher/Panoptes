@@ -181,6 +181,8 @@ message Event {
     TimelineEntry.Appeared appeared = 43;
     // For service.page_changed.
     TimelineEntry.PageChanged page_changed = 44;
+    // For dhcp.network_full and dhcp.network_freed.
+    DhcpNetworkUse dhcp_network = 107;
   }
 
   // Everything has been refused to a worker for a day, on devices that had open ports.
@@ -344,6 +346,16 @@ message Event {
     // For changes: how many there were in 24 hours, and how many hosts there are about.
     uint64 changes = 10;
     uint32 hosts = 11;
+  }
+
+  // DhcpNetworkUse is how full a network was then, of what DHCP can give out there.
+  message DhcpNetworkUse {
+    // Such as 192.0.2.0/24.
+    string network = 1;
+    uint32 in_use = 2;
+    uint32 free = 3;
+    // The range that's there. Empty if there's none.
+    string range_id = 4;
   }
 
   // Unread is a switch, a router or an access point that nobody reads, because its login is kept back, or that's read

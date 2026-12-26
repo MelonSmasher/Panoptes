@@ -2,6 +2,7 @@
 
 import { EditorView } from "@codemirror/view";
 import { act, waitFor } from "@testing-library/react";
+import { createSampleLeases, LeasesSource } from "../../api/dhcpLeases";
 import type { Auth } from "../../auth/auth";
 import { page, renderApp, type Rendered } from "../../test/render";
 import { createSampleMonitor } from "../monitor/data/sample";
@@ -38,6 +39,7 @@ export function renderSearch(at: string, overrides: Partial<SearchApi> = {}, aut
   const settings: SettingsApi = { ...createSampleSettings({ empty: true }), ...settingsOverrides };
   const trends: TrendsApi = { ...createSampleTrends(), ...trendsOverrides };
   const monitor: MonitorApi = { ...createSampleMonitor({ search: api }), ...monitorOverrides };
+  const leases = createSampleLeases();
   const provide = (Page: React.ComponentType) => () => (
     <SearchApiProvider value={api}>
       <SettingsApiProvider value={settings}>
@@ -55,7 +57,7 @@ export function renderSearch(at: string, overrides: Partial<SearchApi> = {}, aut
       page("/device/:id/:tab?", provide(DevicePage)),
       page("/address/:ip", provide(AddressPage)),
       page("/searches", provide(SavedPage)),
-      page("/range/:id", provide(RangePage)),
+      page("/range/:id", provide(() => <LeasesSource value={leases}><RangePage /></LeasesSource>)),
       page("/report", provide(ReportPage)),
       page("/images", provide(ImagesPage)),
       page("/hidden", provide(HiddenPage)),

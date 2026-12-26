@@ -205,6 +205,8 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
       return { kind: "shut_out", worker: named(from.value.worker), devices: from.value.devices, since: date(from.value.since) };
     case "roundsStopped":
       return { kind: "rounds_stopped", cidr: from.value.cidr, worker: named(from.value.worker), devices: from.value.devices, until: maybeDate(from.value.until) };
+    case "dhcpNetwork":
+      return { kind: "dhcp_network", network: from.value.network, taken: from.value.inUse, all: from.value.inUse + from.value.free, rangeId: from.value.rangeId };
     case "roundsOff":
       return { kind: "rounds_off", usualScans: from.value.usualScans, times: from.value.times, until: maybeDate(from.value.until) };
     case "unread":

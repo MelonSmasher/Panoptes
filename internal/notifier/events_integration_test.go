@@ -715,6 +715,22 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"address_space":{"id":"lan","name":"LAN"},"devices":3,"network":"192.0.2.0/24","state":"rounds_stopped","until":"2026-03-04T05:06:00Z","workers":[{"id":"w1","name":"Scanner"}]}`,
 		},
 		{
+			what: "a network that DHCP has nearly filled",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_DhcpNetworkFull{DhcpNetworkFull: &eventsv1.DhcpNetwork{AddressSpaceId: "lan", Network: "192.0.2.0/24", InUse: 219, Free: 24, SiteId: "hq", RangeId: "office"}}
+			}),
+			says:    []string{"DHCP is 90% full in 192.0.2.0/24", "Free: 24 of 243 addresses", "Site: Main Office"},
+			details: `{"address_space":{"id":"lan","name":"LAN"},"free":24,"in_use":219,"network":"192.0.2.0/24","state":"full"}`,
+		},
+		{
+			what: "a network where DHCP has room again",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_DhcpNetworkFreed{DhcpNetworkFreed: &eventsv1.DhcpNetwork{AddressSpaceId: "lan", Network: "192.0.2.0/24", InUse: 100, Free: 143}}
+			}),
+			says:    []string{"DHCP has room again in 192.0.2.0/24", "Free: 143 of 243 addresses"},
+			details: `{"address_space":{"id":"lan","name":"LAN"},"free":143,"in_use":100,"network":"192.0.2.0/24","state":"freed"}`,
+		},
+		{
 			what: "a device that has stopped answering for the first time",
 			event: w.event("phone", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_DeviceRoundsOff{DeviceRoundsOff: &eventsv1.DeviceRoundsOff{AddressSpaceId: "lan", Reason: eventsv1.DeviceRoundsOff_REASON_ROUNDS, Times: 1, Until: timestamppb.New(time.Date(2026, 3, 4, 5, 6, 0, 0, time.UTC))}}

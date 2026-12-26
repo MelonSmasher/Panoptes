@@ -436,7 +436,7 @@ func TestIntegrationPostsOfLeases(t *testing.T) {
 		}
 	}
 	probe := []byte(`{"form":1,"check":true}`)
-	for _, body := range []string{`{"form":2,"check":true}`, `{"form":1,"check":true,"leases":[]}`, `{"form":1,"check":true,"unread":["192.0.2.0/24"]}`, strings.Replace(string(good()), "{", `{"check":true,`, 1)} {
+	for _, body := range []string{`{"form":2,"check":true}`, `{"form":1,"check":true,"leases":[]}`, `{"form":1,"check":true,"scopes":[]}`, `{"form":1,"check":true,"unread":["192.0.2.0/24"]}`, strings.Replace(string(good()), "{", `{"check":true,`, 1)} {
 		if got := post(key, bytes.NewBufferString(body), ""); got.Code != http.StatusBadRequest {
 			t.Errorf("mixed check and list: answered %d", got.Code)
 		}

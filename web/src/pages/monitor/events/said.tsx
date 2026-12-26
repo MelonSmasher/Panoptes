@@ -288,6 +288,13 @@ export function said({ type, device, site, detail }: Event): Said {
           </>
         ),
       };
+    case "dhcp_network": {
+      const { network, taken, all, rangeId } = detail;
+      return {
+        who: rangeId ? <Link className="mono" to={`/range/${rangeId}`}>{network}</Link> : <Pivot filter="net" value={network} />,
+        what: `${type === "dhcp.network_full" ? "DHCP is nearly out of addresses here" : "DHCP has addresses again here"}: ${taken.toLocaleString("en")} of ${all.toLocaleString("en")} are taken`,
+      };
+    }
     case "rounds_stopped":
       return {
         who: detail.cidr ? <Pivot filter="net" value={detail.cidr} /> : "Several networks",

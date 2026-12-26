@@ -48,7 +48,13 @@ func onlyKnownToARouter(t *testing.T, days int, updated float64) (w *world, i *I
 		t.Helper()
 		envs := n.read(t, w, w.at(minute), "router-1")
 		for _, env := range envs {
+			if r.cut && env.GetSnapshot().GetSnmpNeighbors() != nil {
+				w.failed(env, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT)
+			}
 			for _, row := range env.GetSnapshot().GetSnmpNeighbors().GetEntries() {
+				if r.vrf != "" && ipOf(row.GetIp()).String() == "192.0.2.50" {
+					row.Vrf = &r.vrf
+				}
 				switch row.State = envelopev1.RouterNeighborState_ROUTER_NEIGHBOR_STATE_REACHABLE.Enum(); {
 				case !tells:
 					row.State = nil

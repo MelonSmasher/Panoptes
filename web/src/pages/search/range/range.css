@@ -1,3 +1,8 @@
+/* What DHCP has left stands above the plates, with room before their line. */
+.device__head ~ .fills {
+  margin-bottom: var(--space-6);
+}
+
 /* --- What the plates mean, which also chooses what's listed --- */
 
 .wall__key {

@@ -398,6 +398,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 	}{
 		{"chunks", `DELETE FROM snapshot_chunks WHERE org_id = $1 AND received_at < $2`, now.Add(-chunksKept)},
 		{"parts of lists of leases", `DELETE FROM lease_parts WHERE org_id = $1 AND received_at < $2`, now.Add(-leases.PartsKept)},
+		{"how full networks were", `DELETE FROM dhcp_scope_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-leases.ScopeDaysKept)},
 		{"gaps", `DELETE FROM collection_gaps WHERE org_id = $1 AND lost_to < $2`, now.Add(-inventory.MissedKept)},
 		{"days of ranges", `DELETE FROM range_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"days of routers", `DELETE FROM router_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
@@ -417,6 +418,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 		{"who only seemed to be hidden", `DELETE FROM hidden_hosts h WHERE h.org_id = $1 AND EXISTS (SELECT 1 FROM rules_since WHERE rule = 'reached' AND since < $2 AND h.hidden_on <= (since AT TIME ZONE 'UTC')::date)
 			AND (SELECT bool_or(s.reaches) AND NOT bool_or(s.shown) FROM router_listings l JOIN router_states s USING (org_id, infrastructure_device_id, context)
 				WHERE l.org_id = h.org_id AND l.address_space_id = h.address_space_id AND l.ip = h.ip AND l.mac = h.mac)`, now.Add(-24 * time.Hour)},
+		{"what routers still had of deleted devices", `SELECT tidy_deleted_entries($1, $2)`, now.Add(-lateReadings)},
 		{"when devices started", `DELETE FROM infrastructure_starts WHERE org_id = $1 AND started_at < $2`, now.Add(-inventory.LookedKept)},
 		{"passive records", `DELETE FROM passive_records WHERE org_id = $1 AND expires_at < $2`, now},
 		{"watches", `DELETE FROM eye_watches WHERE org_id = $1 AND watched_until < $2`, now.Add(-inventory.EvidenceKept)},

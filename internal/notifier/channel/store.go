@@ -153,6 +153,9 @@ func get(ctx context.Context, q db.Querier, orgID, id, lock string) (*Channel, e
 	return c, nil
 }
 
+// fromTheStart is what a new channel gets by itself. Everything else has to be chosen for it.
+var fromTheStart = []alert.Trigger{alert.DHCPFull}
+
 // Create adds a channel. Without a secret where one is needed, that's an InvalidError.
 func (s *Store) Create(ctx context.Context, orgID string, settings Settings, secret string) (*Channel, error) {
 	kind, raw, err := settings.check()
@@ -188,6 +191,11 @@ func (s *Store) Create(ctx context.Context, orgID string, settings Settings, sec
 			INSERT INTO notification_channels (org_id, channel_id, name, kind, enabled, config, secret, address, created_at, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`, orgID, id, settings.Name, kind, settings.Enabled, raw, sealed, address, s.now()); err != nil {
 			return err
+		}
+		for _, trigger := range fromTheStart {
+			if _, err := tx.Exec(ctx, `INSERT INTO notification_subscriptions (org_id, trigger, channel_id, all_sites, created_at) VALUES ($1, $2, $3, true, $4)`, orgID, trigger, id, s.now()); err != nil {
+				return err
+			}
 		}
 		c, err = get(ctx, tx, orgID, id, "")
 		return err

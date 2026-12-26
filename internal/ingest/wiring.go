@@ -1110,7 +1110,10 @@ func (s *switches) loadStates(ctx context.Context, index map[string]int, switche
 
 // loadLinks finds out who the neighbors are, and writes that down if it's news.
 func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches []topology.Switch, resolver *topology.Resolver) error {
-	rows, _ := s.Query(ctx, `SELECT n.infrastructure_device_id, n.port, n.protocol, n.neighbor, n.remote_port, n.remote_port_description, n.mac, n.port_mac, n.system_name, n.capabilities, n.addresses,
+	// Many neighbors are the same few switches, so each of those is only looked at once.
+	rows, _ := s.Query(ctx, `WITH access_points AS MATERIALIZED (SELECT x.id FROM (SELECT DISTINCT remote_device_id AS id FROM infrastructure_neighbors
+			WHERE org_id = $1 AND remote_device_id IS NOT NULL) x WHERE is_access_point($1, x.id))
+		SELECT n.infrastructure_device_id, n.port, n.protocol, n.neighbor, n.remote_port, n.remote_port_description, n.mac, n.port_mac, n.system_name, n.capabilities, n.addresses,
 			coalesce(n.announced_since, n.first_seen), n.last_seen, n.current, coalesce(n.remote_device_id, ''), n.remote_interface,
 			'bridge' = ANY (n.capabilities), n.capabilities && '{telephone,wlan_access_point}'
 				-- Desk phones that only announce bridge still give themselves away by LLDP-MED class III.
@@ -1124,7 +1127,7 @@ func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches
 						AND (greatest(coalesce(n.announced_since, n.first_seen), CASE WHEN ps.link = 'up' THEN ps.link_by END)
 							> greatest(st.forwarding_at, n.last_seen) - interval '1 hour' OR EXISTS (SELECT 1 FROM forwarding_runs f
 							WHERE f.org_id = n.org_id AND f.infrastructure_device_id = n.infrastructure_device_id AND f.mac = m.mac AND f.port IN (n.port, i.lag))))
-				OR coalesce(is_access_point(n.org_id, n.remote_device_id), false)
+				OR coalesce(n.remote_device_id IN (SELECT id FROM access_points), false)
 		FROM infrastructure_neighbors n JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
 		LEFT JOIN infrastructure_state st USING (org_id, infrastructure_device_id)
 		LEFT JOIN infrastructure_interfaces i ON i.org_id = n.org_id AND i.infrastructure_device_id = n.infrastructure_device_id AND i.name = n.port

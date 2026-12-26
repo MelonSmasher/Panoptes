@@ -427,3 +427,13 @@ test("that nobody has said what DHCP gives out is there once, with what follows 
   renderSearch("/range/r1", { rangeAddresses: async () => range({ dhcpPart: undefined, lacks: ["dhcp_unknown", "kept_apart"] }) });
   await screen.findByText("Nothing here looks free yet. Some devices here can't reach the eye.");
 });
+
+test("says how much DHCP has given out there, and nothing where no server says so", async () => {
+  renderSearch("/range/range_warehouse");
+  const fill = await screen.findByRole("list", { name: "What DHCP has given out" });
+  expect(fill.textContent).toMatch(/^DHCP 198\.51\.100\.10 to 198\.51\.100\.209 ?48%96 of 200 addresses taken, 6 reservedDHCP East90 days, up to \d+% on /);
+  cleanup();
+  renderSearch("/range/range_lab");
+  await screen.findByRole("heading", { level: 1 });
+  expect(screen.queryByRole("list", { name: "What DHCP has given out" })).toBeNull();
+});

@@ -253,6 +253,7 @@ var Stores = append([]Store{
 	// What names it and stays.
 	stays("audit_log", "who did what in Panoptes. What's older than the deletion stays for as long as the log is kept, and the page says so before", "details"),
 	stays("lease_servers", "DHCP servers that send their leases. Of what couldn't be used, it only has how many there were, by reason", "refused"),
+	stays("dhcp_scopes", "how full the networks of DHCP servers are. The addresses are the first and the last that a server gives out, whoever has them", "first_ip", "last_ip"),
 	stays("outbox", "what waits for the message bus. It's gone in moments, and nobody may count on the device still being there", "payload"),
 	stays("bus_set_aside", "messages that nobody could work on, for 30 days at the most", "data"),
 	stays("snapshot_chunks", "parts of a list that hasn't arrived in full, for 7 days at the most", "chunk"),
@@ -260,6 +261,7 @@ var Stores = append([]Store{
 	stays("infrastructure_dismissals", "a suggestion that somebody turned down. Without it, it would be made again"),
 	stays("deleted_devices", "that a device was deleted, when and by whom. It has its ID and nothing else of it", "device_id", "took"),
 	stays("deleted_macs", "which MAC addresses were deleted, for 11 days, so that what eyes send late doesn't bring them back. They can't be read from it", "hash"),
+	stays("deleted_entries", "at which IP addresses routers still had a deleted device, so that this doesn't bring it back. Its MAC address can't be read from it", "infrastructure_device_id", "ip", "hash"),
 	stays("eye_cards", "the network cards of an eye's own host. They're there for as long as the eye", "mac"),
 	stays("collection_runs", "when each look began and ended, for 14 days", "errors", "silent"),
 	stays("script_log", "what scripts asked for, for 90 days. It has their queries, and the ID of a device if they asked for one"),
@@ -367,6 +369,7 @@ var Stores = append([]Store{
 		"saved_searches", "alert_rules", "tag_rules", "notification_subscriptions", "notification_subscription_sites", "trend_searches", "trend_search_queries", "wifi_names", "lookup_key_spaces", "sign_on_links", "sign_on_waiting"),
 	apart("eyes and workers, and how they are", "eyes", "eye_keys", "engine_lists", "eye_allowances", "eye_charges", "eye_collector_status", "eye_outages", "eye_pauses", "eye_reception", "eye_usage", "eye_watches", "dhcp_segments",
 		"worker_address_spaces", "worker_sites", "worker_keys", "watch_posts"),
+	apart("how full the networks of DHCP servers were each day, and which ones are nearly full", "dhcp_scope_days", "dhcp_scopes_full"),
 	apart("which networks were looked at, and when", "arp_coverage", "arp_sweeps", "collection_coverage", "collection_run_counts"),
 	apart("whom the last sweep of a management network has missed, by the ID of a binding. Without that, it's gone within a minute", "missed_bindings"),
 	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_named", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),
