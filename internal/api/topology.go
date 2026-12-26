@@ -83,6 +83,28 @@ var (
 		WHERE x.org_id = $1 AND ` + inventory.InService("xd")
 )
 
+// shortName is a system name without the domain and in lower case, as in internal/ingest/topology.
+func shortName(name string) string {
+	return `(CASE WHEN btrim(` + name + `) ~ '^[0-9]+([.][0-9]+){3}$' THEN btrim(` + name + `) ELSE split_part(lower(btrim(` + name + `)), '.', 1) END)`
+}
+
+// listedAndNamed is the polled device that a neighbor (n) of an eye is, if the MAC address that it announces belongs to another device in the
+// inventory. It's the only one that lists the address, and it's called the same, by itself or by an administrator. Neither is enough alone.
+// Ingest has the same rule for what polled devices hear: see Resolve in internal/ingest/topology. A core can have one address on all of its
+// interfaces, which are hundreds.
+var listedAndNamed = `(SELECT min(x.id) FROM (SELECT DISTINCT xi.infrastructure_device_id AS id FROM infrastructure_interfaces xi WHERE xi.org_id = n.org_id AND xi.mac = n.mac) x
+	JOIN infrastructure_devices xd ON xd.org_id = n.org_id AND xd.infrastructure_device_id = x.id AND ` + inventory.InService("xd") + `
+	LEFT JOIN infrastructure_state xs ON xs.org_id = n.org_id AND xs.infrastructure_device_id = x.id
+	HAVING count(*) = 1
+		AND bool_or(` + shortName("n.system_name") + ` <> '' AND ` + shortName("n.system_name") + ` IN (` + shortName("xd.name") + `, ` + shortName("xs.system_name") + `)))`
+
+// farPort is the port of a polled device (o.id) that a neighbor (n) of an eye announces: by its name or its description, or else the only one
+// that takes a cable and ends in the bare number that it says, such as 1:23 for 23.
+const farPort = `coalesce((SELECT i.name FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = o.id AND n.remote_port IN (i.name, i.description)
+		ORDER BY i.name <> n.remote_port, i.if_index LIMIT 1),
+	(SELECT min(i.name) FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = o.id AND i.physical AND n.remote_port ~ '^[0-9]+$'
+		AND right(i.name, length(n.remote_port) + 1) IN (':' || n.remote_port, '/' || n.remote_port) HAVING count(*) = 1), '')`
+
 // wiredTo has the polled devices of some sites ($2), and those elsewhere that one of them is connected to.
 var wiredTo = `
 		WITH mine AS (SELECT infrastructure_device_id AS id FROM infrastructure_devices WHERE org_id = $1 AND site_id = ANY ($2) AND ` + inventory.InService("infrastructure_devices") + `),
@@ -92,6 +114,8 @@ var wiredTo = `
 			UNION SELECT infrastructure_device_id FROM infrastructure_neighbors WHERE org_id = $1 AND remote_device_id IN (SELECT id FROM mine)
 			UNION SELECT i.infrastructure_device_id FROM eyes e JOIN eye_neighbors n USING (org_id, eye_id) JOIN (` + believedMACs + `) i ON i.mac = n.mac
 				WHERE e.org_id = $1 AND e.site_id = ANY ($2)
+			UNION SELECT x.id FROM eyes e JOIN eye_neighbors n USING (org_id, eye_id) CROSS JOIN LATERAL (SELECT ` + listedAndNamed + ` AS id) x
+				WHERE e.org_id = $1 AND e.site_id = ANY ($2) AND x.id IS NOT NULL
 			UNION SELECT i.infrastructure_device_id FROM eyes e JOIN eye_neighbors n USING (org_id, eye_id) JOIN infrastructure_devices i ON i.org_id = $1 AND i.address_space_id = ` + eyeSpace + ` AND i.address = ANY (n.addresses)
 				WHERE e.org_id = $1 AND e.site_id = ANY ($2)
 			UNION SELECT jsonb_object_keys(carries) FROM infrastructure_state WHERE org_id = $1 AND infrastructure_device_id IN (SELECT id FROM mine)
@@ -176,13 +200,13 @@ func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string,
 			d.address_space_id, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.first_seen, n.last_seen, n.current
 		FROM infrastructure_neighbors n JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) WHERE n.org_id = $1 AND n.infrastructure_device_id = ANY ($2)
 		UNION ALL SELECT true, n.eye_id, n.interface, n.protocol, coalesce(o.id, ''),
-			CASE WHEN o.id IS NULL THEN n.remote_port ELSE coalesce((SELECT i.name FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = o.id AND n.remote_port IN (i.name, i.description)
-				ORDER BY i.name <> n.remote_port, i.if_index LIMIT 1), '') END,
+			CASE WHEN o.id IS NULL THEN n.remote_port ELSE `+farPort+` END,
 			x.space, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.first_seen, n.last_seen, n.last_seen > $4
 		FROM eye_neighbors n JOIN eyes e USING (org_id, eye_id)
 		CROSS JOIN LATERAL (SELECT `+eyeSpace+` AS space) x
 		LEFT JOIN LATERAL (SELECT coalesce(
 			(SELECT min(i.infrastructure_device_id) FROM (`+believedMACs+`) i WHERE i.mac = n.mac HAVING count(DISTINCT i.infrastructure_device_id) = 1),
+			`+listedAndNamed+`,
 			(SELECT min(i.infrastructure_device_id) FROM infrastructure_devices i WHERE i.org_id = $1 AND i.address_space_id = x.space AND i.address = ANY (n.addresses) AND `+inventory.InService("i")+`)) AS id) o ON true
 		WHERE n.org_id = $1 AND e.site_id = ANY ($3)`, orgID, ids, sites, now.Add(-quietTalker))
 	var macs, spaces []string

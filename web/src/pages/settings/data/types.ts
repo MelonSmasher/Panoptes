@@ -25,13 +25,13 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   /** What a user has made that still opens something, by kind, the newest first, and the names of the servers that they added. Those go on. */
   userAccess(id: string, signal?: AbortSignal): Promise<{ made: UserAccess[]; servers: string[] }>;
   /** The owner and the last administrator keep their role. Revokes some of what the user made at the same time, and returns what still works. */
-  setUserRole(id: string, role: Role, revoke: string[]): Promise<UserAccess[]>;
+  setUserRole(id: string, role: Role, revoke: string[], revision?: string): Promise<UserAccess[]>;
   /** What the directory says right now. Without a role, none of their groups gives them one. With atSignIn, there's nobody to ask, and only their next sign-in says. */
   roleByGroup(id: string, signal?: AbortSignal): Promise<{ role?: Role; group: string; atSignIn?: boolean }>;
   /** Leaves their role to their groups. It stays as it is until they sign in, or until the directory was asked twice. */
-  leaveRoleToGroups(id: string): Promise<void>;
+  leaveRoleToGroups(id: string, revision?: string): Promise<void>;
   /** Has somebody sign in with a password again, and ends their sessions. */
-  removeLink(id: string, password: string, role?: Role): Promise<User>;
+  removeLink(id: string, password: string, role?: Role, revision?: string): Promise<User>;
   /** Makes whoever is signed in the owner, as long as there's none. Somebody without a password chooses one, and signs in with it from then on. */
   becomeOwner(password?: string): Promise<User>;
   /** Shuts the user out right away, which can't be done to the owner or the last administrator. Revokes and returns as setUserRole does. */
@@ -60,12 +60,12 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   network(signal?: AbortSignal): Promise<Network>;
 
   createSite(site: SiteSettings): Promise<Site>;
-  updateSite(id: string, site: SiteSettings): Promise<Site>;
+  updateSite(id: string, site: SiteSettings, revision?: string): Promise<Site>;
   /** Fails with FailedPrecondition while the site has eyes or ranges. */
   deleteSite(id: string): Promise<void>;
 
   createSpace(name: string): Promise<Named>;
-  updateSpace(id: string, name: string): Promise<Named>;
+  updateSpace(id: string, name: string, revision?: string): Promise<Named>;
   /** Fails with FailedPrecondition once anything has been found there. */
   deleteSpace(id: string): Promise<void>;
 
@@ -80,12 +80,12 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   /** Stops offering a network, or takes that back. */
   dismissOffer(spaceId: string, cidr: string): Promise<void>;
   restoreOffer(spaceId: string, cidr: string): Promise<void>;
-  updateRange(id: string, range: RangeSettings): Promise<Range>;
+  updateRange(id: string, range: RangeSettings, revision?: string): Promise<Range>;
   /** What was found there stays, and goes stale. */
   deleteRange(id: string): Promise<void>;
 
   /** Says what's common at a site, or without one, wherever there's no other list. */
-  setCommonPorts(siteId: string | undefined, ports: Ports): Promise<void>;
+  setCommonPorts(siteId: string | undefined, ports: Ports, revision?: string): Promise<void>;
   /** Makes the site go by the list for every site again, and that one by what's built in. */
   resetCommonPorts(siteId: string | undefined): Promise<void>;
 
@@ -98,7 +98,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   setRangeEveryPort(rangeId: string, off: boolean): Promise<void>;
 
   createExclusion(exclusion: ExclusionSettings): Promise<Exclusion>;
-  updateExclusion(id: string, exclusion: ExclusionSettings): Promise<Exclusion>;
+  updateExclusion(id: string, exclusion: ExclusionSettings, revision?: string): Promise<Exclusion>;
   deleteExclusion(id: string): Promise<void>;
 
   /** Where DHCP servers can be heard, and which are. These three take an editor. */
@@ -128,19 +128,21 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   visitors(signal?: AbortSignal): Promise<VisitorNetwork[]>;
   /** Which devices would be deleted, if that were turned on. It changes nothing. */
   oldDevices(signal?: AbortSignal): Promise<OldDevices>;
+  /** Whether old devices are deleted by themselves, and whether administrators can delete one. Only the owner can turn either on. */
+  setDeletion(what: { byAge?: boolean; byHand?: boolean }): Promise<void>;
   /** Whether the server supports marking guest networks. */
   canMarkVisitors(signal?: AbortSignal): Promise<boolean>;
   /** What marking a network as being for visitors would do. Fails as marking it would. */
   checkVisitors(spaceId: string, cidr: string, signal?: AbortSignal): Promise<VisitorCheck>;
   /** The known are devices there that are no visitors. */
   markVisitors(spaceId: string, cidr: string, how: VisitorSettings, known: string[]): Promise<VisitorNetwork>;
-  updateVisitors(id: string, how: VisitorSettings): Promise<VisitorNetwork>;
+  updateVisitors(id: string, how: VisitorSettings, revision?: string): Promise<VisitorNetwork>;
   unmarkVisitors(id: string): Promise<void>;
 
   /** By name, the revoked ones last. They come without their status. */
   eyes(signal?: AbortSignal): Promise<Eye[]>;
   eye(id: string, signal?: AbortSignal): Promise<Eye>;
-  updateEye(id: string, eye: EyeSettings): Promise<Eye>;
+  updateEye(id: string, eye: EyeSettings, revision?: string): Promise<Eye>;
   /** Shuts it out within seconds. A new token lets it back in. */
   revokeEye(id: string): Promise<void>;
   /** Collects right away, on one range or on all of them. Fails with Unavailable if it doesn't answer. */
@@ -163,7 +165,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   createWorker(worker: WorkerSettings): Promise<CreatedWorker>;
   /** Moves a worker to another host, or lets it back in. Its old keys work until this is used. */
   createWorkerToken(id: string): Promise<CreatedWorker>;
-  updateWorker(id: string, worker: WorkerSettings): Promise<Worker>;
+  updateWorker(id: string, worker: WorkerSettings, revision?: string): Promise<Worker>;
   /** Shuts it out within seconds. Its tokens stop working too. */
   revokeWorker(id: string): Promise<void>;
 
@@ -171,7 +173,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   switches(signal?: AbortSignal): Promise<Switch[]>;
   createSwitch(settings: SwitchSettings, access: SnmpAccess): Promise<Switch>;
   /** Keeps the credentials without new ones. Another address or port needs them again. */
-  updateSwitch(id: string, settings: SwitchSettings, access?: SnmpAccess): Promise<Switch>;
+  updateSwitch(id: string, settings: SwitchSettings, access?: SnmpAccess, revision?: string): Promise<Switch>;
   /** What was learned from it stays, and goes stale. */
   deleteSwitch(id: string): Promise<void>;
   /** Those that aren't in use any more, the last one first. One that has become a part of another isn't here. */
@@ -206,7 +208,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
    * Changes it for every switch that takes it. Keeps the credentials without new ones. A passphrase that can be guessed has to be
    * accepted if new gear gets it by itself. Each switch is read with the one that worked last until it has taken the new one.
    */
-  updateLogin(id: string, name: string, access?: SnmpCredentials, shortAccepted?: boolean): Promise<Login>;
+  updateLogin(id: string, name: string, access?: SnmpCredentials, shortAccepted?: boolean, revision?: string): Promise<Login>;
   /** Fails with FailedPrecondition while a switch takes it. */
   deleteLogin(id: string): Promise<void>;
   /** Has switches with the same credentials share them, under a new name or with a login that has the same. Changes nothing about how they're read. */
@@ -267,7 +269,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
 export interface Network {
   sites: Site[];
   /** Networks in which each IP address stands for one host. */
-  spaces: Named[];
+  spaces: (Named & { revision?: string })[];
   ranges: Range[];
   exclusions: Exclusion[];
   owned: OwnedNetwork[];
@@ -286,6 +288,8 @@ export interface Ports {
 
 /** The open ports that are nothing special. */
 export interface CommonPorts extends Ports {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   /** Not set for the list that counts wherever a site has none of its own. */
   site?: Named;
   /** Nobody has changed it. */
@@ -293,6 +297,8 @@ export interface CommonPorts extends Ports {
 }
 
 export interface Site extends Named {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   /** The one that its networks are in, unless a range says otherwise. */
   space: Named;
 }
@@ -380,6 +386,8 @@ export interface LeftOut {
 
 /** A network that an eye collects from. */
 export interface Range {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   settings: RangeSettings;
   eye: Named;
@@ -535,6 +543,8 @@ export interface DhcpServer {
 }
 
 export interface Exclusion {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   cidr: string;
   /** Not set if it's excluded in every address space. */
@@ -632,6 +642,8 @@ export interface DeletionForecast {
 
 /** A network for visitors. The mark goes for everything in it. */
 export interface VisitorNetwork extends VisitorSettings {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   space: Named;
   cidr: string;
@@ -692,6 +704,8 @@ export interface WifiPlace extends WifiName {
 export type EyeState = "waiting" | "online" | "degraded" | "offline" | "revoked";
 
 export interface Eye extends Named {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   site: Named;
   /** The address space of its routed ranges. A host has one routing table, so there's only one. */
   routedSpace: Named;
@@ -786,6 +800,8 @@ export interface WorkerSettings {
 }
 
 export interface Worker extends Named {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   spaces: Named[];
   sites: Named[];
   /** Its version doesn't know about sites, so they don't count yet. */
@@ -945,6 +961,7 @@ export interface Switch {
   displaced?: Date;
   /** Since when it's out of service. */
   outSince?: Date;
+  revision?: string;
   retiredAfterDays?: number;
 }
 
@@ -979,6 +996,7 @@ export interface Login extends Named {
   warnings: string[];
   /** Who takes it. */
   switches: LoginSwitch[];
+  revision?: string;
 }
 
 /** What Panoptes reads of a single device decides what it asks for, and how often. */
@@ -1267,6 +1285,8 @@ export interface SwitchSuggestion {
 // --- Access ---
 
 export interface User {
+  /** What their role is right now, to send back with another one. */
+  revision?: string;
   id: string;
   username: string;
   role: Role;

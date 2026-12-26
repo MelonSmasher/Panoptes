@@ -596,6 +596,9 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 func (n *gearNetwork) revision() string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%s|%s|%s", n.GetManagementNetworkId(), n.space, n.cidr)
+	if n.sendsV2C {
+		_, _ = h.Write([]byte("|true"))
+	}
 	if n.GetLeftAloneAt() != nil {
 		_, _ = fmt.Fprint(h, "|left alone")
 	}

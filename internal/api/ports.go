@@ -43,7 +43,11 @@ func listCommonPorts(ctx context.Context, q db.Querier, orgID string) ([]*apiv1.
 	if err != nil {
 		return fail(err)
 	}
-	return append([]*apiv1.CommonPorts{all}, sites...), nil
+	list := append([]*apiv1.CommonPorts{all}, sites...)
+	for _, p := range list {
+		p.Revision = revisionOf(p.GetTcp(), p.GetUdp(), p.GetBuiltIn())
+	}
+	return list, nil
 }
 
 func unsigned(ports []int32) []uint32 {
@@ -85,6 +89,31 @@ func (s settingsService) SetCommonPorts(ctx context.Context, req *connect.Reques
 		return nil, refuse(connect.CodeInvalidArgument, "either set a list or take it away")
 	}
 	err = s.write(ctx, func(tx pgx.Tx) error {
+		if err := takeTurns(ctx, tx, who.orgID); err != nil {
+			return err
+		}
+		if r.GetSiteId() != "" {
+			site, err := tx.Exec(ctx, `SELECT FROM sites WHERE org_id = $1 AND site_id = $2 FOR KEY SHARE`, who.orgID, r.GetSiteId())
+			if err != nil {
+				return err
+			}
+			if site.RowsAffected() == 0 {
+				return errNoSite
+			}
+		}
+		lists, err := listCommonPorts(ctx, tx, who.orgID)
+		if err != nil {
+			return err
+		}
+		is := noneYet
+		for _, p := range lists {
+			if p.GetSite().GetId() == r.GetSiteId() {
+				is = p.GetRevision()
+			}
+		}
+		if err := unchanged(r.GetRevision(), is); err != nil {
+			return err
+		}
 		if err := s.recordPorts(ctx, tx, who.orgID, r.GetSiteId(), !r.GetReset_(), tcp, udp); err != nil {
 			return err
 		}
@@ -97,13 +126,6 @@ func (s settingsService) SetCommonPorts(ctx context.Context, req *connect.Reques
 				INSERT INTO common_ports (org_id, tcp, udp, updated_at) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (org_id) DO UPDATE SET tcp = $2, udp = $3, updated_at = $4`, who.orgID, tcp, udp, s.now())
 			return err
-		}
-		site, err := tx.Exec(ctx, `SELECT FROM sites WHERE org_id = $1 AND site_id = $2 FOR KEY SHARE`, who.orgID, r.GetSiteId())
-		if err != nil {
-			return err
-		}
-		if site.RowsAffected() == 0 {
-			return errNoSite
 		}
 		if r.GetReset_() {
 			_, err := tx.Exec(ctx, `DELETE FROM site_common_ports WHERE org_id = $1 AND site_id = $2`, who.orgID, r.GetSiteId())

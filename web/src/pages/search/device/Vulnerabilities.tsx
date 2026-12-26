@@ -6,6 +6,7 @@ import { useSession } from "../../../auth/SessionGate";
 import { utcDayWords } from "../../../parts/dates";
 import { Choice, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import type { Action } from "../../../parts/Panels";
 import { Entries, Entry, Part } from "../../../parts/Section";
 import { capital } from "../../../parts/words";
@@ -401,7 +402,8 @@ function Suppressed({ suppression: { reason, by, since, port, expires, note } }:
 }
 
 /** days is how long it's for unless somebody chooses something else. 0: until somebody changes it. */
-export function Suppress({ ports, days: usual = 0, close, save }: { ports: number[]; days?: 0 | 90; close: () => void; save(settings: Omit<NewSuppression, "deviceId" | "vulnerability">): Promise<void> }) {
+export function Suppress({ ports: current, days: usual = 0, close, save }: { ports: number[]; days?: 0 | 90; close: () => void; save(settings: Omit<NewSuppression, "deviceId" | "vulnerability">): Promise<void> }) {
+  const ports = useKeptOptions(current.map((port) => ({ id: String(port), port })));
   const [reason, setReason] = useState("accepted");
   return (
     <Form
@@ -433,7 +435,7 @@ export function Suppress({ ports, days: usual = 0, close, save }: { ports: numbe
         {ports.length > 0 && (
           <SelectField label="Where" name="port">
             <option value={0}>On every port</option>
-            {ports.map((port) => (
+            {ports.map(({ port }) => (
               <option key={port} value={port}>
                 Only on port {port}
               </option>

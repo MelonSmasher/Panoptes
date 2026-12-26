@@ -113,6 +113,8 @@ type Worker struct {
 	GuardProblem string `protobuf:"bytes,14,opt,name=guard_problem,json=guardProblem,proto3" json:"guard_problem,omitempty"`
 	// It's shut out because it logged in to the message bus under another name than its own.
 	SuspendedForOtherName bool `protobuf:"varint,15,opt,name=suspended_for_other_name,json=suspendedForOtherName,proto3" json:"suspended_for_other_name,omitempty"`
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision string `protobuf:"bytes,16,opt,name=revision,proto3" json:"revision,omitempty"`
 	// The sites that it's only for, by name. Without any, it's for everything in its address spaces that no other worker has as its
 	// site's own.
 	Sites []*Named `protobuf:"bytes,17,rep,name=sites,proto3" json:"sites,omitempty"`
@@ -269,6 +271,13 @@ func (x *Worker) GetSuspendedForOtherName() bool {
 		return x.SuspendedForOtherName
 	}
 	return false
+}
+
+func (x *Worker) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 func (x *Worker) GetSites() []*Named {
@@ -708,6 +717,9 @@ type UpdateWorkerRequest struct {
 	WorkerId        string                 `protobuf:"bytes,1,opt,name=worker_id,json=workerId,proto3" json:"worker_id,omitempty"`
 	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	AddressSpaceIds []string               `protobuf:"bytes,3,rep,name=address_space_ids,json=addressSpaceIds,proto3" json:"address_space_ids,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	// Unset leaves them as they are: without its sites, a worker would be for everything.
 	Sites         *WorkerSites `protobuf:"bytes,5,opt,name=sites,proto3" json:"sites,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -763,6 +775,13 @@ func (x *UpdateWorkerRequest) GetAddressSpaceIds() []string {
 		return x.AddressSpaceIds
 	}
 	return nil
+}
+
+func (x *UpdateWorkerRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 func (x *UpdateWorkerRequest) GetSites() *WorkerSites {
@@ -1287,7 +1306,7 @@ var File_panoptes_api_v1_worker_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpanoptes/api/v1/worker.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\x1a\x1epanoptes/api/v1/settings.proto\"\xd4\t\n" +
+	"\x1cpanoptes/api/v1/worker.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\x1a\x1epanoptes/api/v1/settings.proto\"\xf0\t\n" +
 	"\x06Worker\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12=\n" +
@@ -1307,7 +1326,8 @@ const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\x0fsuspended_until\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x0esuspendedUntil\x12\x17\n" +
 	"\atoo_old\x18\r \x01(\bR\x06tooOld\x12#\n" +
 	"\rguard_problem\x18\x0e \x01(\tR\fguardProblem\x127\n" +
-	"\x18suspended_for_other_name\x18\x0f \x01(\bR\x15suspendedForOtherName\x12,\n" +
+	"\x18suspended_for_other_name\x18\x0f \x01(\bR\x15suspendedForOtherName\x12\x1a\n" +
+	"\brevision\x18\x10 \x01(\tR\brevision\x12,\n" +
 	"\x05sites\x18\x11 \x03(\v2\x16.panoptes.api.v1.NamedR\x05sites\x12#\n" +
 	"\rignores_sites\x18\x12 \x01(\bR\fignoresSites\x12&\n" +
 	"\x0fwaits_for_guard\x18\x13 \x01(\tR\rwaitsForGuard\x12$\n" +
@@ -1342,11 +1362,12 @@ const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\aminutes\x18\x02 \x01(\rR\aminutes\"\x80\x01\n" +
 	"\x19CreateWorkerTokenResponse\x12/\n" +
 	"\x06worker\x18\x01 \x01(\v2\x17.panoptes.api.v1.WorkerR\x06worker\x122\n" +
-	"\x05token\x18\x02 \x01(\v2\x1c.panoptes.api.v1.WorkerTokenR\x05token\"\xa6\x01\n" +
+	"\x05token\x18\x02 \x01(\v2\x1c.panoptes.api.v1.WorkerTokenR\x05token\"\xc2\x01\n" +
 	"\x13UpdateWorkerRequest\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12*\n" +
-	"\x11address_space_ids\x18\x03 \x03(\tR\x0faddressSpaceIds\x122\n" +
+	"\x11address_space_ids\x18\x03 \x03(\tR\x0faddressSpaceIds\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\x122\n" +
 	"\x05sites\x18\x05 \x01(\v2\x1c.panoptes.api.v1.WorkerSitesR\x05sites\"(\n" +
 	"\vWorkerSites\x12\x19\n" +
 	"\bsite_ids\x18\x01 \x03(\tR\asiteIds\"G\n" +

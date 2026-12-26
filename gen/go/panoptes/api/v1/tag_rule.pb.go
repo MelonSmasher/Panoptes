@@ -153,7 +153,9 @@ type TagRule struct {
 	Problem   string                 `protobuf:"bytes,6,opt,name=problem,proto3" json:"problem,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// It was changed, and not every device has or has lost the tag yet.
-	Underway      bool `protobuf:"varint,8,opt,name=underway,proto3" json:"underway,omitempty"`
+	Underway bool `protobuf:"varint,8,opt,name=underway,proto3" json:"underway,omitempty"`
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision      string `protobuf:"bytes,9,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -242,6 +244,13 @@ func (x *TagRule) GetUnderway() bool {
 		return x.Underway
 	}
 	return false
+}
+
+func (x *TagRule) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ListTagRulesRequest struct {
@@ -708,9 +717,12 @@ func (x *CreateTagRuleResponse) GetRule() *TagRule {
 }
 
 type UpdateTagRuleRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TagRuleId     string                 `protobuf:"bytes,1,opt,name=tag_rule_id,json=tagRuleId,proto3" json:"tag_rule_id,omitempty"`
-	Settings      *TagRuleSettings       `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	TagRuleId string                 `protobuf:"bytes,1,opt,name=tag_rule_id,json=tagRuleId,proto3" json:"tag_rule_id,omitempty"`
+	Settings  *TagRuleSettings       `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -757,6 +769,13 @@ func (x *UpdateTagRuleRequest) GetSettings() *TagRuleSettings {
 		return x.Settings
 	}
 	return nil
+}
+
+func (x *UpdateTagRuleRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateTagRuleResponse struct {
@@ -1041,7 +1060,7 @@ const file_panoptes_api_v1_tag_rule_proto_rawDesc = "" +
 	"\x0fTagRuleSettings\x12\x10\n" +
 	"\x03tag\x18\x01 \x01(\tR\x03tag\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x18\n" +
-	"\aenabled\x18\x03 \x01(\bR\aenabled\"\xcd\x02\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\"\xe9\x02\n" +
 	"\aTagRule\x12\x1e\n" +
 	"\vtag_rule_id\x18\x01 \x01(\tR\ttagRuleId\x12<\n" +
 	"\bsettings\x18\x02 \x01(\v2 .panoptes.api.v1.TagRuleSettingsR\bsettings\x12\x18\n" +
@@ -1054,7 +1073,8 @@ const file_panoptes_api_v1_tag_rule_proto_rawDesc = "" +
 	"\aproblem\x18\x06 \x01(\tR\aproblem\x129\n" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1a\n" +
-	"\bunderway\x18\b \x01(\bR\bunderway\"\x15\n" +
+	"\bunderway\x18\b \x01(\bR\bunderway\x12\x1a\n" +
+	"\brevision\x18\t \x01(\tR\brevision\"\x15\n" +
 	"\x13ListTagRulesRequest\"F\n" +
 	"\x14ListTagRulesResponse\x12.\n" +
 	"\x05rules\x18\x01 \x03(\v2\x18.panoptes.api.v1.TagRuleR\x05rules\"o\n" +
@@ -1084,10 +1104,11 @@ const file_panoptes_api_v1_tag_rule_proto_rawDesc = "" +
 	"\x14CreateTagRuleRequest\x12<\n" +
 	"\bsettings\x18\x01 \x01(\v2 .panoptes.api.v1.TagRuleSettingsR\bsettings\"E\n" +
 	"\x15CreateTagRuleResponse\x12,\n" +
-	"\x04rule\x18\x01 \x01(\v2\x18.panoptes.api.v1.TagRuleR\x04rule\"t\n" +
+	"\x04rule\x18\x01 \x01(\v2\x18.panoptes.api.v1.TagRuleR\x04rule\"\x90\x01\n" +
 	"\x14UpdateTagRuleRequest\x12\x1e\n" +
 	"\vtag_rule_id\x18\x01 \x01(\tR\ttagRuleId\x12<\n" +
-	"\bsettings\x18\x02 \x01(\v2 .panoptes.api.v1.TagRuleSettingsR\bsettings\"E\n" +
+	"\bsettings\x18\x02 \x01(\v2 .panoptes.api.v1.TagRuleSettingsR\bsettings\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\tR\brevision\"E\n" +
 	"\x15UpdateTagRuleResponse\x12,\n" +
 	"\x04rule\x18\x01 \x01(\v2\x18.panoptes.api.v1.TagRuleR\x04rule\"6\n" +
 	"\x14DeleteTagRuleRequest\x12\x1e\n" +

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { momentWords } from "../../../parts/dates";
+import { Keep, useForms, useSteady } from "../../../parts/Kept";
 import { usePanels, type Action } from "../../../parts/Panels";
 import { useDone } from "../../../parts/Section";
 import { Mistake } from "../../../parts/useSubmit";
@@ -29,22 +30,27 @@ export const Details = createContext<(one: Switch) => ReactNode>(() => null);
 
 /** How each device of a network does, and what helps. What somebody can do something about comes first. */
 export function GearStates({ network, data, devices }: { network: ManagementNetwork; data: GearList; devices?: Map<string, Switch> }) {
+  const [forms, onForms] = useForms();
+  const [listed, known] = useSteady([data.all, devices] as const, forms);
+  const latest = new Map(data.all.map((g) => [g.addresses[0], g]));
   return (
+    <Keep onForms={onForms} gone={false}>
     <div className="gear">
       {!data.canRead && data.cannotRead && !data.stopped && <p><Sentence text={data.cannotRead} /></p>}
       {data.seesLittle && <p><Sentence text={data.seesLittle} /></p>}
       {data.paused.map((paused) => (
         <Paused key={paused.login.id} network={network} data={data} paused={paused} />
       ))}
-      {byDoing(data.all).map(({ what, gear }) => (
+      {byDoing(listed).map(({ what, gear }) => (
         <Group key={what} title={titleOf(what, gear.length)} about={what === "known" ? "Access points with a controller usually don't answer over SNMP." : ""} folded={folds.includes(what) && gear.length > mostShown}>
           {gear.map((g) => (
-            <Row key={g.addresses[0]} one={g} network={network} data={data} device={g.record && devices?.get(g.record.id)} />
+            <Row key={g.addresses[0]} one={latest.get(g.addresses[0]) ?? g} network={network} data={data} device={g.record && (devices?.get(g.record.id) ?? known?.get(g.record.id))} />
           ))}
         </Group>
       ))}
       {data.more > 0 && <p>{data.more} more {data.more === 1 ? "doesn't" : "don't"} fit in this list. Add smaller networks to see {data.more === 1 ? "it" : "them"}.</p>}
     </div>
+    </Keep>
   );
 }
 

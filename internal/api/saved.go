@@ -62,6 +62,7 @@ func listSaved(ctx context.Context, q db.Querier, who user, id string) ([]*apiv1
 		}
 		s.Editable = who.edits(ownerID, set.GetShared())
 		s.CreatedAt, s.UpdatedAt = timestamp(&created), timestamp(&updated)
+		s.Revision = revisionOf(set)
 		if err := parseSaved(s.GetNormalized()).Err(); err != nil {
 			s.Problem = err.Error()
 		}
@@ -200,6 +201,9 @@ func (s savedSearchService) UpdateSavedSearch(ctx context.Context, req *connect.
 		}
 		old, err := editSaved(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		who := caller(ctx)

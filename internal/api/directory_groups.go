@@ -306,7 +306,7 @@ func (s userService) GetRoleByGroup(ctx context.Context, req *connect.Request[ap
 
 // leaveRoleToGroups has the groups decide about somebody again. Their role stays as it is until they sign in the next time, or
 // until the directory was asked about them twice.
-func (s userService) leaveRoleToGroups(ctx context.Context, id string) (*connect.Response[apiv1.SetUserRoleResponse], error) {
+func (s userService) leaveRoleToGroups(ctx context.Context, id, revision string) (*connect.Response[apiv1.SetUserRoleResponse], error) {
 	who, resp := caller(ctx), &apiv1.SetUserRoleResponse{}
 	if err := s.writeLocked(ctx, func(tx pgx.Tx) error {
 		// The directories before the users, as everywhere.
@@ -321,6 +321,9 @@ func (s userService) leaveRoleToGroups(ctx context.Context, id string) (*connect
 		}
 		if resp.User, err = scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE org_id = $1 AND user_id = $2`, who.orgID, id)); err != nil {
 			return fmt.Errorf("looking up a user: %w", err)
+		}
+		if err := unchanged(revision, resp.User.GetRevision()); err != nil {
+			return err
 		}
 		if !resp.User.GetGroupsThere() {
 			return errNoGroups

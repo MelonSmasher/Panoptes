@@ -34,17 +34,17 @@ export function Ranges() {
         {(network) => (
           <>
             <MoreNetworks />
-            {network.ranges.length > 0 ? (
-              <Entries>
-                {network.ranges.map((range) => (
-                  <RangeEntry key={range.id} range={range} network={network} />
-                ))}
-              </Entries>
-            ) : (
-              <Notice title="Nothing is scanned yet">
-                <p>Devices appear minutes after the first network is added.</p>
-              </Notice>
-            )}
+            <Entries
+              empty={
+                <Notice title="Nothing is scanned yet">
+                  <p>Devices appear minutes after the first network is added.</p>
+                </Notice>
+              }
+            >
+              {network.ranges.map((range) => (
+                <RangeEntry key={range.id} range={range} network={network} />
+              ))}
+            </Entries>
             <Offers spaces={network.spaces.length} />
             <Owned networks={network.owned} />
           </>

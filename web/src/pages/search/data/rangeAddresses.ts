@@ -14,7 +14,7 @@ export interface RangeAddresses {
   /** In order, without a gap. */
   stretches: Stretch[];
   /** What DHCP gives out, as somebody has said. No spans if there's no DHCP. Not set if nobody has said it. */
-  dhcpPart?: { spans: Span[]; by: Named; at: Date };
+  dhcpPart?: { spans: Span[]; by: Named; at: Date; revision?: string };
   /** From where to where DHCP was heard giving out addresses lately. There can be more. */
   dhcpHeard?: Span;
   /** Why no address in the block can look free, if that's so for all of them. */

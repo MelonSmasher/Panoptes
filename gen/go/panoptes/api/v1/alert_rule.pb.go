@@ -92,8 +92,10 @@ type AlertRule struct {
 	// How many devices had more services than a search can see, when it last ran. The rule may miss
 	// some of theirs. That takes thousands of them on one device.
 	IncompleteDevices uint32 `protobuf:"varint,10,opt,name=incomplete_devices,json=incompleteDevices,proto3" json:"incomplete_devices,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision      string `protobuf:"bytes,11,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AlertRule) Reset() {
@@ -194,6 +196,13 @@ func (x *AlertRule) GetIncompleteDevices() uint32 {
 		return x.IncompleteDevices
 	}
 	return 0
+}
+
+func (x *AlertRule) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type AlertRuleSettings struct {
@@ -526,9 +535,12 @@ func (x *CreateAlertRuleResponse) GetRule() *AlertRule {
 }
 
 type UpdateAlertRuleRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AlertRuleId   string                 `protobuf:"bytes,1,opt,name=alert_rule_id,json=alertRuleId,proto3" json:"alert_rule_id,omitempty"`
-	Settings      *AlertRuleSettings     `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	AlertRuleId string                 `protobuf:"bytes,1,opt,name=alert_rule_id,json=alertRuleId,proto3" json:"alert_rule_id,omitempty"`
+	Settings    *AlertRuleSettings     `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -575,6 +587,13 @@ func (x *UpdateAlertRuleRequest) GetSettings() *AlertRuleSettings {
 		return x.Settings
 	}
 	return nil
+}
+
+func (x *UpdateAlertRuleRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateAlertRuleResponse struct {
@@ -959,7 +978,7 @@ var File_panoptes_api_v1_alert_rule_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_alert_rule_proto_rawDesc = "" +
 	"\n" +
-	" panoptes/api/v1/alert_rule.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xe1\x03\n" +
+	" panoptes/api/v1/alert_rule.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xfd\x03\n" +
 	"\tAlertRule\x12\"\n" +
 	"\ralert_rule_id\x18\x01 \x01(\tR\valertRuleId\x12>\n" +
 	"\bsettings\x18\x02 \x01(\v2\".panoptes.api.v1.AlertRuleSettingsR\bsettings\x129\n" +
@@ -973,7 +992,8 @@ const file_panoptes_api_v1_alert_rule_proto_rawDesc = "" +
 	"\x0flast_matched_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rlastMatchedAt\x12\x18\n" +
 	"\aproblem\x18\t \x01(\tR\aproblem\x12-\n" +
 	"\x12incomplete_devices\x18\n" +
-	" \x01(\rR\x11incompleteDevices\"\xfb\x01\n" +
+	" \x01(\rR\x11incompleteDevices\x12\x1a\n" +
+	"\brevision\x18\v \x01(\tR\brevision\"\xfb\x01\n" +
 	"\x11AlertRuleSettings\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12&\n" +
 	"\x0fsaved_search_id\x18\x02 \x01(\tR\rsavedSearchId\x122\n" +
@@ -992,10 +1012,11 @@ const file_panoptes_api_v1_alert_rule_proto_rawDesc = "" +
 	"\x16CreateAlertRuleRequest\x12>\n" +
 	"\bsettings\x18\x01 \x01(\v2\".panoptes.api.v1.AlertRuleSettingsR\bsettings\"I\n" +
 	"\x17CreateAlertRuleResponse\x12.\n" +
-	"\x04rule\x18\x01 \x01(\v2\x1a.panoptes.api.v1.AlertRuleR\x04rule\"|\n" +
+	"\x04rule\x18\x01 \x01(\v2\x1a.panoptes.api.v1.AlertRuleR\x04rule\"\x98\x01\n" +
 	"\x16UpdateAlertRuleRequest\x12\"\n" +
 	"\ralert_rule_id\x18\x01 \x01(\tR\valertRuleId\x12>\n" +
-	"\bsettings\x18\x02 \x01(\v2\".panoptes.api.v1.AlertRuleSettingsR\bsettings\"I\n" +
+	"\bsettings\x18\x02 \x01(\v2\".panoptes.api.v1.AlertRuleSettingsR\bsettings\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\tR\brevision\"I\n" +
 	"\x17UpdateAlertRuleResponse\x12.\n" +
 	"\x04rule\x18\x01 \x01(\v2\x1a.panoptes.api.v1.AlertRuleR\x04rule\"<\n" +
 	"\x16DeleteAlertRuleRequest\x12\"\n" +

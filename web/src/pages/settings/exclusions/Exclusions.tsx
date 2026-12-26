@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { CodeField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { Notice } from "../../../shell/Notice";
 import { Mistake, type Fields } from "../../../parts/useSubmit";
@@ -12,6 +13,7 @@ import { Pivot } from "../../search/parts/Pivot";
 import { exclusionPreviewQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Exclusion, ExclusionSettings, Named, StoppedSwitches } from "../data/types";
 import { Loaded } from "../parts";
+import { useOpened } from "../../../parts/useOpened";
 import "./exclusions.css";
 
 /** What nothing is ever sent to. */
@@ -23,17 +25,17 @@ export function Exclusions() {
       add={{ name: "Exclude something", panel: (close) => <AddExclusion close={close} /> }}
     >
       <Loaded query={partQuery(useSettingsApi(), "network")} what="the exclusions">
-        {({ exclusions, spaces }) =>
-          exclusions.length > 0 ? (
-            <Entries>
-              {exclusions.map((exclusion) => (
-                <ExclusionEntry key={exclusion.id} exclusion={exclusion} spaces={spaces} />
-              ))}
-            </Entries>
-          ) : (
-            <Notice title="Nothing is excluded" />
-          )
-        }
+        {({ exclusions, spaces }) => (
+          <Entries
+            empty={
+              <Notice title="Nothing is excluded" />
+            }
+          >
+            {exclusions.map((exclusion) => (
+              <ExclusionEntry key={exclusion.id} exclusion={exclusion} spaces={spaces} />
+            ))}
+          </Entries>
+        )}
       </Loaded>
     </Section>
   );
@@ -64,7 +66,8 @@ function ExclusionEntry({ exclusion, spaces }: { exclusion: Exclusion; spaces: N
   );
 }
 
-function ExclusionFields({ exclusion, spaces }: { exclusion?: Exclusion; spaces: Named[] }) {
+function ExclusionFields({ exclusion, spaces: current }: { exclusion?: Exclusion; spaces: Named[] }) {
+  const spaces = useKeptOptions(current, exclusion?.space && [exclusion.space]);
   return (
     <>
       <CodeField
@@ -171,28 +174,33 @@ function AddExclusion({ close }: { close: () => void }) {
 }
 
 function EditExclusion({ exclusion, spaces, close }: { exclusion: Exclusion; spaces: Named[]; close: () => void }) {
-  const update = useChange((api, id: string, settings: ExclusionSettings) => api.updateExclusion(id, settings));
+  const update = useChange((api, id: string, settings: ExclusionSettings, revision?: string) => api.updateExclusion(id, settings, revision));
+  const api = useSettingsApi();
   const stops = useStops();
   const done = useDone();
   // With only one address space, there's no choice to read.
-  const spaceOf = (field: Fields) => (spaces.length > 1 ? field("space") : (exclusion.space?.id ?? ""));
+  const spaceOf = (field: Fields) => field.all("space")[0] ?? opened.first.space?.id ?? "";
   // What it's about already has stopped. So only another address, or another address space, is news.
-  const isNews = (cidr: string, spaceId: string) => cidr !== exclusion.cidr || spaceId !== (exclusion.space?.id ?? "");
+  const isNews = (cidr: string, spaceId: string) => cidr !== opened.first.cidr || spaceId !== (opened.first.space?.id ?? "");
+  const opened = useOpened(exclusion, async () => (await api.network()).exclusions.find(({ id }) => id === exclusion.id), (now) => [
+    { label: "Network", value: now.cidr }, { label: "Address space", value: now.space?.name ?? "Every one" }, { label: "Reason", value: now.reason || "None" },
+  ]);
   return (
     <Form
       action="Save the exclusion"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
       onInput={(field) => stops.onChange(isNews(field("cidr").trim(), spaceOf(field)) ? field("cidr").trim() : "", spaceOf(field))}
       submit={async (field) => {
         const spaceId = spaceOf(field);
         if (isNews(field("cidr").trim(), spaceId)) await stops.confirm({ cidr: field("cidr").trim(), spaceId });
-        const { cidr } = await update(exclusion.id, { cidr: field("cidr").trim(), spaceId, reason: field("reason").trim() });
+        const { cidr } = await update(exclusion.id, { cidr: field("cidr").trim(), spaceId, reason: field("reason").trim() }, opened.revision());
         done(`Saved ${cidr}.`);
         close();
       }}
     >
-      <ExclusionFields exclusion={exclusion} spaces={spaces} />
+      <ExclusionFields exclusion={opened.first} spaces={spaces} />
       {stops.said}
     </Form>
   );

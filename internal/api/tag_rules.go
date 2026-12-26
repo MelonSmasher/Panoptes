@@ -40,6 +40,7 @@ func listTagRules(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1
 		var checked *time.Time
 		err := row.Scan(&r.TagRuleId, &set.Tag, &set.Query, &set.Enabled, &created, &checked, &r.Problem, &r.Underway, &r.Devices, &r.Exceptions)
 		r.CreatedAt, r.CheckedAt = timestamp(&created), timestamp(checked)
+		r.Revision = revisionOf(set)
 		return r, err
 	})
 	if err != nil {
@@ -445,6 +446,9 @@ func (s tagRuleService) UpdateTagRule(ctx context.Context, req *connect.Request[
 		}
 		old, err := editTagRule(ctx, tx, who.orgID, id)
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		if set.GetEnabled() {

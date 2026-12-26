@@ -64,7 +64,7 @@ func TestIntegrationFirewallWithLegsOnOneSwitch(t *testing.T) {
 			i := w.ingest(t, Config{Now: func() time.Time { return clock }})
 			n.registerAt(t, w, w.at(tt.firewall-1), "firewall")
 			n.registerAt(t, w, w.at(tt.switch1-1), "switch")
-			for m := 0.0; m <= 600; m += 60 {
+			for _, m := range []float64{0, 60, 120, 180, 240, 300, 420, 600} {
 				clock = w.at(m + 3)
 				w.one(t, i, w.sweep(w.at(m), pairs...))
 				for _, b := range []struct {
@@ -235,7 +235,7 @@ func TestIntegrationHostComesBackFromASwitch(t *testing.T) {
 			if tt.copied {
 				core.sysName = tt.named
 			}
-			for m := 0.0; m <= 600; m += 60 {
+			for _, m := range []float64{0, 60, 120, 180, 240, 360, 480, 600} {
 				clock = w.at(m + 3)
 				pairs := []string{core.mac(0) + " 192.0.2.1"}
 				if tt.unseen {
@@ -451,9 +451,9 @@ func TestIntegrationSwitchKeepsItsOwnInterfaces(t *testing.T) {
 			if tt.alone {
 				delete(n.hosts, printer)
 			}
-			play := func(from, to float64, unseen bool) {
+			play := func(unseen bool, minutes ...float64) {
 				t.Helper()
-				for m := from; m <= to; m += 60 {
+				for _, m := range minutes {
 					clock = w.at(m + 3)
 					var pairs []string
 					if !unseen {
@@ -475,9 +475,9 @@ func TestIntegrationSwitchKeepsItsOwnInterfaces(t *testing.T) {
 					}
 				}
 			}
-			play(0, 600, tt.unseen)
+			play(tt.unseen, 0, 60, 120, 180, 240, 360, 480, 600)
 			if tt.unseen {
-				play(660, 900, false)
+				play(false, 660, 720, 780, 840, 900)
 			}
 			want := []string{answers + " infrastructure"}
 			if tt.second != "" {

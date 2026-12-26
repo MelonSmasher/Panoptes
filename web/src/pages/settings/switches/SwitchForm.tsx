@@ -3,16 +3,18 @@ import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CheckField, CodeField, NewSecretField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { KeptOptions, useKeptOptions } from "../../../parts/Kept";
 import { useDone } from "../../../parts/Section";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import type { Fields } from "../../../parts/useSubmit";
 import { capital, every, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import { visible } from "../../../text/untrusted";
 import { eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { Eye, Login, Named, Network, PortRole, SnmpAccess, Switch, SwitchSettings, SwitchSuggestion, Vrf } from "../data/types";
+import type { Eye, Login, Named, Network, PortRole, ShownAccess, SnmpAccess, Switch, SwitchSettings, SwitchSuggestion, Vrf } from "../data/types";
 import { Loaded } from "../parts";
 import { inNetwork, isAddress } from "./addresses";
-import { describe, useCredentials } from "./Credentials";
+import { describe, describeInNotice, useCredentials } from "./Credentials";
 import "./switches.css";
 import { canReadByVLAN } from "./nexus";
 
@@ -66,31 +68,102 @@ export function AddSwitch({ suggestion, given, close }: { suggestion?: SwitchSug
   );
 }
 
+const profileWords: Record<string, string> = {
+  auto: "Find out",
+  standard: "One that follows the standards",
+  "cisco-ios": "Cisco IOS",
+  "extreme-exos": "Extreme EXOS",
+};
+
+const intervalWords = (minutes: number) => (minutes ? capital(every(minutes)) : "As often as the eye thinks");
+
 /** port is one that somebody wants to say something about, so it's in the form already. */
 export function EditSwitch({ one, port, close }: { one: Switch; port?: string; close: () => void }) {
-  const update = useChange((api, id: string, settings: SwitchSettings, access?: SnmpAccess) => api.updateSwitch(id, settings, access));
+  const update = useChange((api, id: string, settings: SwitchSettings, access?: SnmpAccess, revision?: string) => api.updateSwitch(id, settings, access, revision));
+  const api = useSettingsApi();
   const done = useDone();
   return (
     <WithEyes>
-      {(network, eyes, logins) => (
-        <SwitchForm
-          action="Save"
-          busyAction="Saving it…"
-          network={network}
-          eyes={eyes}
-          logins={logins}
-          settings={one.settings}
-          saved={one}
-          asked={port}
-          onCancel={close}
-          save={async (settings, access) => {
-            const { settings: saved } = await update(one.id, settings, access);
-            done(`Saved ${saved.name}.`);
-            close();
-          }}
-        />
-      )}
+      {(network, eyes, logins) => <EditSwitchForm one={one} port={port} network={network} eyes={eyes} logins={logins} update={update} api={api} done={done} close={close} />}
     </WithEyes>
+  );
+}
+
+function EditSwitchForm({
+  one,
+  port,
+  network,
+  eyes,
+  logins,
+  update,
+  api,
+  done,
+  close,
+}: {
+  one: Switch;
+  port?: string;
+  network: Network;
+  eyes: Eye[];
+  logins: Login[];
+  update(id: string, settings: SwitchSettings, access?: SnmpAccess, revision?: string): Promise<Switch>;
+  api: ReturnType<typeof useSettingsApi>;
+  done(message: string): void;
+  close(): void;
+}) {
+  const byVLAN = canReadByVLAN(one);
+  const carefulKind = one.collectors.find((c) => c.method === "snmp_lldp")?.message.startsWith("not asked, because ")
+    ? "LLDP"
+    : one.collectors.some((c) => c.method === "snmp_edp") || one.settings.profile === "extreme-exos"
+      ? "EDP"
+      : undefined;
+  const carefulLabel = byVLAN ? "Read the devices of each VLAN" : carefulKind ? `Ask for its neighbors over ${carefulKind}` : "Ask for its neighbors";
+  const carefulWords: Record<SwitchSettings["carefulNeighbors"], string> = {
+    "": "Where that's safe",
+    anyway: byVLAN ? "Anyway, even if that can crash its SNMP" : "Anyway, even if it can restart the switch",
+    never: byVLAN ? "Never, only those of VLAN 1" : "Never",
+  };
+  const opened = useOpened(
+    { ...one, spaces: network.spaces },
+    async () => {
+      const [all, net] = await Promise.all([api.switches(), api.network().catch(() => undefined)]);
+      const found = all.find(({ id }) => id === one.id);
+      return found && { ...found, spaces: net?.spaces ?? network.spaces };
+    },
+    ({ settings, access, poller, site, space, spaces }) => [
+      { label: "Login", value: access ? (access.login ? access.login.name : capital(describeInNotice(access))) : "None" },
+      { label: "Name", value: settings.name },
+      { label: "Address", value: settings.port === 161 ? settings.address : `${settings.address}, port ${settings.port}` },
+      { label: "Read by", value: poller?.name ?? "Nobody, for now" },
+      { label: "What's plugged in is at", value: site.name },
+      { label: "Address space", value: space.name },
+      { label: "How it's read", value: profileWords[settings.profile] ?? settings.profile },
+      { label: carefulLabel, value: carefulWords[settings.carefulNeighbors] ?? settings.carefulNeighbors },
+      { label: "Read ports and VLANs", value: intervalWords(settings.topologyMinutes) },
+      { label: "Read what's plugged in", value: intervalWords(settings.fdbMinutes) },
+      { label: "Read who has which address", value: intervalWords(settings.neighborsMinutes) },
+      { label: "VRFs", value: settings.vrfs.map((v) => `${v.name} in ${spaces.find((s) => s.id === v.spaceId)?.name ?? v.spaceId}${v.context ? ` (${v.context})` : ""}`).join("\n") || "None" },
+      { label: "Ports that Panoptes gets wrong", value: settings.ports.map((p) => `${p.name}: ${p.treatAs === "uplink" ? "It leads to another switch" : "Devices are plugged in there"}`).join("\n") || "None" },
+    ],
+  );
+  return (
+    <SwitchForm
+      action="Save"
+      busyAction="Saving it…"
+      network={network}
+      eyes={eyes}
+      logins={logins}
+      settings={opened.first.settings}
+      saved={opened.shown()}
+      asked={port}
+      displaced={one.displaced && !one.settings.eyeId ? one.settings.address : undefined}
+      opened={opened}
+      onCancel={close}
+      save={async (settings, access) => {
+        const { settings: saved } = await update(one.id, settings, access, opened.revision());
+        done(`Saved ${saved.name}.`);
+        close();
+      }}
+    />
   );
 }
 
@@ -100,17 +173,19 @@ function WithEyes({ children }: { children(network: Network, eyes: Eye[], logins
     <Loaded query={partQuery(api, "network")} what="the sites">
       {(network) => (
         <Loaded query={eyesQuery(api)} what="the eyes">
-          {(eyes) =>
-            network.sites.length > 0 ? (
-              <Loaded query={partQuery(api, "logins")} what="the logins">
-                {({ all }) => children(network, eyes.filter((eye) => eye.state !== "revoked"), all)}
-              </Loaded>
-            ) : (
-              <p>
-                A switch is at a site, and there isn't one yet. <Link to="/settings/sites/add">Add a site</Link>
-              </p>
-            )
-          }
+          {(eyes) => (
+            <KeptOptions options={network.sites}>
+              {(sites) => sites.length > 0 ? (
+                <Loaded query={partQuery(api, "logins")} what="the logins">
+                  {({ all }) => children({ ...network, sites }, eyes.filter((eye) => eye.state !== "revoked"), all)}
+                </Loaded>
+              ) : (
+                <p>
+                  A switch is at a site, and there isn't one yet. <Link to="/settings/sites/add">Add a site</Link>
+                </p>
+              )}
+            </KeptOptions>
+          )}
         </Loaded>
       )}
     </Loaded>
@@ -126,10 +201,13 @@ interface Props {
   settings: SwitchSettings;
   /** The switch as it is, unless it's new. */
   saved?: Switch;
+  /** The latest address at which the eye no longer finds this switch. */
+  displaced?: string;
   /** What a new one is suggested by. */
   suggestion?: SwitchSuggestion;
   /** The login to begin with. */
   startWith?: string;
+  opened?: Opened<Switch>;
   /** The port that it's about. */
   asked?: string;
   onCancel(): void;
@@ -148,7 +226,13 @@ const riskOf = {
   VLANs: "Older versions of NX-OS have bugs that can crash their SNMP.",
 };
 
-function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved, suggestion, startWith, asked, onCancel, save }: Props) {
+function SwitchForm({ action, busyAction, network, eyes: there, logins: available, settings, saved, displaced, suggestion, startWith, asked, opened, onCancel, save }: Props) {
+  // What it's set to, which the lists of choices can lack. Its site is its eye's if it has none of its own.
+  const present = opened?.first;
+  const eyes = useKeptOptions<Named & { site?: Named }>(there, present?.poller && [{ ...present.poller, site: present.settings.siteId ? undefined : present.site }]);
+  const sites = useKeptOptions<Named & { space: Named }>(network.sites, present && [{ ...present.site, space: present.space }]);
+  const spaces = useKeptOptions<Named>(network.spaces, present && [present.space]);
+  const logins = useKeptOptions<Named & { access: ShownAccess }>(available, present?.access?.login && [{ ...present.access.login, access: present.access }]);
   // The server can't tell in which address space it is, and so not who reaches it. With a wrong guess,
   // its credentials would go to whoever has the address in another one, so that's for people to say.
   const readsGear = useQuery(partQuery(useSettingsApi(), "readsGear")).data;
@@ -160,17 +244,17 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
   const [fresh, setFresh] = useState(!saved?.access);
   const [vrfs, setVrfs] = useState(settings.vrfs.map(keyed));
   const [ports, setPorts] = useState((asked === undefined || settings.ports.some((p) => p.name === asked) ? settings.ports : [...settings.ports, { name: asked, treatAs: "edge" as const }]).map(keyed));
-  const [eyeId, setEyeId] = useState(unclear ? undefined : settings.eyeId);
+  const [eyeId, setEyeId] = useState(unclear || (settings.eyeId !== "" && !eyes.some((eye) => eye.id === settings.eyeId)) ? undefined : settings.eyeId);
   const [siteId, setSiteId] = useState(settings.siteId);
   const [spaceId, setSpaceId] = useState(settings.spaceId);
   // The one that it's in, if it isn't given: its site's, which can be its eye's.
-  const site = network.sites.find((s) => s.id === (siteId || eyes.find((eye) => eye.id === eyeId)?.site.id));
+  const site = sites.find((s) => s.id === (siteId || eyes.find((eye) => eye.id === eyeId)?.site?.id));
   const space = spaceId || site?.space.id;
   // The same address in another address space is another device. And otherwise, whoever can change the
   // address could have the credentials sent to a device of their own.
-  const elsewhere = saved?.access !== undefined && (address.trim() !== settings.address || Number(port) !== settings.port || space !== saved.space.id);
+  const elsewhere = saved?.access !== undefined && (address.trim() !== saved.settings.address || Number(port) !== saved.settings.port || space !== saved.space.id);
   // With a login that others take too, the server asks for the password instead.
-  const [loginId, setLoginId] = useState(saved?.access ? (saved.access.login?.id ?? own) : startWith && logins.some((l) => l.id === startWith) ? startWith : logins.length > 1 ? undefined : (logins[0]?.id ?? own));
+  const [loginId, setLoginId] = useState(saved?.access ? (saved.access.login?.id ?? own) : startWith && logins.some((l) => l.id === startWith) ? startWith : logins.length > 1 || (startWith && logins.length > 0) ? undefined : (logins[0]?.id ?? own));
   const asks = loginId === own && (saved?.access?.login !== undefined || fresh || elsewhere);
   const credentials = useCredentials({ saved: saved?.access, isNew: !saved, suggestion });
   const willBe = loginId === own ? (asks ? credentials.version : saved?.access?.version) : logins.find((l) => l.id === loginId)?.access.version;
@@ -183,13 +267,15 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
 
   // Only Extreme's switches speak EDP, only some of Cisco's can restart over LLDP, and only a Nexus is read VLAN by VLAN. Nobody else has to read about it.
   const says = (method: string) => saved?.collectors.find((c) => c.method === method)?.message.startsWith("not asked, because ");
-  const careful = canReadByVLAN(saved)
+  const [careful] = useState<keyof typeof riskOf | "">(() => canReadByVLAN(saved)
     ? "VLANs"
     : says("snmp_lldp")
       ? "LLDP"
       : saved?.collectors.some((c) => c.method === "snmp_edp") || settings.profile === "extreme-exos"
         ? "EDP"
-        : settings.carefulNeighbors && "LLDP";
+        : settings.carefulNeighbors && "LLDP");
+
+  const noEye = address.trim() === displaced || (saved?.displaced && !saved.settings.eyeId && address.trim() === saved.settings.address);
 
   function read(field: Fields): SwitchSettings {
     return {
@@ -198,7 +284,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
       port: Number(port),
       siteId,
       spaceId,
-      eyeId: eyeId ?? "",
+      eyeId: noEye ? "" : (eyeId ?? ""),
       profile: field("profile"),
       vrfs: vrfs.map(({ key: _, name, spaceId, context }) => ({ name: name.trim(), spaceId, context: context.trim() })),
       topologyMinutes: Number(field("topology")),
@@ -209,7 +295,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
     };
   }
   function readAccess(field: Fields): SnmpAccess | undefined {
-    if (loginId !== own) return loginId === saved?.access?.login?.id ? undefined : { version: "login", id: loginId! };
+    if (loginId !== own) return loginId === opened?.shown().access?.login?.id ? undefined : { version: "login", id: loginId! };
     if (!asks) return undefined;
     const access = credentials.read(field);
     if (access.version !== "v2c") return access;
@@ -218,7 +304,18 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
   }
 
   return (
-    <Form action={action} busyAction={busyAction} onCancel={onCancel} submit={(field) => save(read(field), readAccess(field))}>
+    <Form
+      action={action}
+      busyAction={busyAction}
+      opened={opened}
+      keepsSecret={loginId === own}
+      onCancel={onCancel}
+      onInput={(_, name) => {
+        // If the new address is saved elsewhere, the login is no longer required, but it is still being edited.
+        if (asks && (["version", "auth", "priv", "authPassphrase", "privPassphrase", "community", "user"].includes(name) || name.startsWith("community-"))) setFresh(true);
+      }}
+      submit={(field) => save(read(field), readAccess(field))}
+    >
       {logins.length > 0 && (
         <SelectField
           label="Login"
@@ -267,12 +364,12 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
             <option value="" disabled>
               Choose one
             </option>
-            {network.spaces.map(option)}
+            {spaces.map(option)}
           </SelectField>
         </>
       )}
       {/* Only whoever knows where it is now has an eye to choose. If it still has one, it's for a person to say what becomes of it. */}
-      {saved?.displaced && settings.eyeId === "" && address.trim() === settings.address ? (
+      {noEye ? (
         <p>
           It isn't at this address any more. If you know the new one, enter it.
         </p>
@@ -285,7 +382,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
           )}
           {eyes.map((eye) => (
             <option key={eye.id} value={eye.id}>
-              {visible(eye.name)} at {visible(eye.site.name)}
+              {visible(eye.name)}{eye.site && ` at ${visible(eye.site.name)}`}
             </option>
           ))}
           <option value={nobody}>Nobody, for now</option>
@@ -329,9 +426,9 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
         <summary>Site, intervals, VRFs and ports</summary>
         <div className="switchform__details">
           <div className="form__pair">
-            <Options label="What's plugged in is at" name="site" value={siteId} onChange={setSiteId} optional={!settings.siteId} options={network.sites} empty="The eye's site" />
-            {network.spaces.length > 1 && !unclear && (
-              <Options label="Address space" name="space" value={spaceId} onChange={setSpaceId} optional={!settings.spaceId} options={network.spaces} empty="The site's" />
+            <Options label="What's plugged in is at" name="site" value={siteId} onChange={setSiteId} optional={!settings.siteId} options={sites} empty="The eye's site" />
+            {spaces.length > 1 && !unclear && (
+              <Options label="Address space" name="space" value={spaceId} onChange={setSpaceId} optional={!settings.spaceId} options={spaces} empty="The site's" />
             )}
           </div>
           <SelectField label="How it's read" name="profile" defaultValue={settings.profile}>
@@ -359,7 +456,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
                 <>
                   <CodeField label="Name on the router" name={`vrf-${n}`} value={vrf.name} onChange={(event) => change({ name: event.target.value })} />
                   <SelectField label="Address space" name={`vrf-space-${n}`} value={vrf.spaceId} onChange={(event) => change({ spaceId: event.target.value })}>
-                    {network.spaces.map(option)}
+                    {spaces.map(option)}
                   </SelectField>
                   <CodeField label="SNMP context" name={`vrf-context-${n}`} value={vrf.context} onChange={(event) => change({ context: event.target.value })} hint="Empty if it's called like the VRF." />
                   {asks && credentials.version === "v2c" && <NewSecretField label="Community string of its own" name={`community-${vrf.key}`} hint="Empty if it has none." />}

@@ -5,6 +5,7 @@ import { Away } from "../../../auth/Away";
 import { CopyText } from "../../../parts/CopyText";
 import { Choice, CodeField, LinesField, NewSecretField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import { Entries, Entry, Part, useDone } from "../../../parts/Section";
 import type { Fields } from "../../../parts/useSubmit";
 import { counted } from "../../../parts/words";
@@ -14,9 +15,9 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { useServices } from "../../../services";
 import { useChange, useSettingsApi } from "../data/source";
-import type { Preset, Provider, ProviderDraft, ProviderSettings, SignInSettings } from "../data/signIn";
+import { ofProvider, type Preset, type Provider, type ProviderDraft, type ProviderSettings, type SignInSettings } from "../data/signIn";
 import { daysLeft, endsSoon } from "./ends";
-import { DeleteDraft, googleCant, GroupRoles, Groups, readGroups, RemoveDirectory, rowsOf, SecretLost, Steps, TurnOff, TurnOn, type GroupRow } from "./parts";
+import { DeleteDraft, googleCant, GroupRoles, Groups, groupsSay, readGroups, RemoveDirectory, rowsOf, SecretLost, Steps, TurnOff, TurnOn, type GroupRow } from "./parts";
 
 interface Props {
   fromFiles: SignInSettings["fromFiles"];
@@ -35,36 +36,32 @@ export function Providers({ fromFiles, providers, drafts, editing, onEdit }: Pro
     <Part
       title="Single sign-on (OpenID Connect)"
       intro="People sign in at a provider such as Entra ID, Google or Keycloak."
-      add={{ name: "Add a provider", panel: (close) => <ProviderForm close={close} fromFiles={fromFiles} /> }}
+      add={{ name: "Add a provider", panel: (close) => <AddProvider close={close} fromFiles={fromFiles} /> }}
     >
-      {fromFiles || providers.length + drafts.length > 0 ? (
-        <Entries>
-          {fromFiles && (
-            <Entry name={fromFiles.name} past={!!instead}>
-              <p>
-                At <Untrusted text={fromFiles.issuer} />
-                {instead && (
-                  <>
-                    . Not used: <Untrusted text={instead.settings.name} /> has taken its place
-                  </>
-                )}
-              </p>
-              {!instead && <OtherAddress returnAddress={fromFiles.returnAddress} />}
-              <p className="entry__aside">
-                Set up in the files on this server, with the return address <Untrusted text={fromFiles.returnAddress} />
-              </p>
-            </Entry>
-          )}
-          {providers.map((provider) => (
-            <ProviderEntry key={provider.id} provider={provider} hides={provider === instead ? fromFiles?.name : undefined} onEdit={onEdit} />
-          ))}
-          {drafts.map((draft) => (
-            <DraftEntry key={draft.id === editing ? `${draft.id}, open` : draft.id} draft={draft} of={providers.find((p) => p.id === draft.directory)} open={draft.id === editing} />
-          ))}
-        </Entries>
-      ) : (
-        <Notice title="No provider yet" />
-      )}
+      <Entries empty={<Notice title="No provider yet" />}>
+        {fromFiles && (
+          <Entry name={fromFiles.name} past={!!instead}>
+            <p>
+              At <Untrusted text={fromFiles.issuer} />
+              {instead && (
+                <>
+                  . Not used: <Untrusted text={instead.settings.name} /> has taken its place
+                </>
+              )}
+            </p>
+            {!instead && <OtherAddress returnAddress={fromFiles.returnAddress} />}
+            <p className="entry__aside">
+              Set up in the files on this server, with the return address <Untrusted text={fromFiles.returnAddress} />
+            </p>
+          </Entry>
+        )}
+        {providers.map((provider) => (
+          <ProviderEntry key={provider.id} provider={provider} hides={provider === instead ? fromFiles?.name : undefined} onEdit={onEdit} />
+        ))}
+        {drafts.map((draft) => (
+          <DraftEntry key={draft.id === editing ? `${draft.id}, open` : draft.id} draft={draft} of={providers.find((p) => p.id === draft.directory)} open={draft.id === editing} />
+        ))}
+      </Entries>
     </Part>
   );
 }
@@ -166,7 +163,7 @@ function DraftEntry({ draft, of, open }: { draft: ProviderDraft; /** The provide
       actions={[
         { name: "Test", panel: (close) => <Test draft={draft} close={close} /> },
         ...(ready ? [{ name: "Turn on", panel: (close: () => void) => <TurnOn draft={draft} close={close} /> }] : []),
-        { name: "Edit", panel: (close) => <ProviderForm draft={draft} close={close} /> },
+        { name: "Edit", panel: (close) => <EditProvider draft={draft} close={close} /> },
         { name: "Delete", panel: (close) => <DeleteDraft draft={draft} close={close} /> },
       ]}
     >
@@ -204,7 +201,9 @@ function DraftEntry({ draft, of, open }: { draft: ProviderDraft; /** The provide
 }
 
 /** Two steps: Panoptes asks the provider about itself, and then somebody signs in there. The second one only makes sense after the first. */
-function Test({ draft, close }: { draft: ProviderDraft; close: () => void }) {
+function Test({ draft: current, close }: { draft: ProviderDraft; close: () => void }) {
+  // Both steps are about the one that this was opened for. If somebody has changed it since, the test is refused.
+  const [draft] = useState(current);
   const api = useSettingsApi();
   const queries = useQueryClient();
   const test = useChange((api, id: string, revision: number) => api.testSignInDraft(id, revision));
@@ -322,9 +321,33 @@ const presets: Record<Preset, PresetWords> = {
   },
 };
 
-function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; close: () => void; fromFiles?: SignInSettings["fromFiles"] }) {
+function AddProvider({ close, fromFiles }: { close: () => void; fromFiles?: SignInSettings["fromFiles"] }) {
   const create = useChange((api, settings: ProviderSettings, secret: string) => api.createSignInDraft(settings, secret));
-  const update = useChange((api, id: string, revision: number, settings: ProviderSettings, secret?: string) => api.updateSignInDraft(id, revision, settings, secret));
+  return <ProviderForm close={close} fromFiles={fromFiles} save={create} />;
+}
+
+function EditProvider({ draft, close }: { draft: ProviderDraft; close: () => void }) {
+  const api = useSettingsApi();
+  const update = useChange((api, revision: number, settings: ProviderSettings, secret?: string) => api.updateSignInDraft(draft.id, revision, settings, secret));
+  const opened = useOpened(draft, async () => (await api.signIn()).drafts.filter(ofProvider).find(({ id }) => id === draft.id), ({ settings: s }) => [
+    { label: "Provider", value: presets[s.preset].name }, { label: "Name", value: s.name }, { label: "Address", value: s.issuer },
+    { label: "Your organization's domain", value: s.domain || "None" }, { label: "Client ID", value: s.clientId },
+    { label: "The secret ends on", value: s.secretEnds || "None" },
+    { label: "Roles by group", value: groupsSay(s.groups) }, { label: "Claim with the groups", value: s.groupsClaim || "None" },
+    { label: "More scopes", value: s.scopes.join("\n") || "None" }, { label: "Other hosts", value: s.hosts.join("\n") || "None" },
+  ]);
+  return <ProviderForm draft={opened.first} opened={opened} close={close} save={(settings, secret) => update(opened.revision(), settings, secret || undefined)} />;
+}
+
+interface ProviderFormProps {
+  draft?: ProviderDraft;
+  opened?: Opened;
+  fromFiles?: SignInSettings["fromFiles"];
+  save(settings: ProviderSettings, secret: string): Promise<unknown>;
+  close: () => void;
+}
+
+function ProviderForm({ draft, opened, fromFiles, save, close }: ProviderFormProps) {
   const done = useDone();
   const was = draft?.settings;
   const [preset, setPreset] = useState<Preset>(was?.preset ?? "entra");
@@ -342,6 +365,8 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
       action="Save the draft"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
+      keepsSecret
       onInput={(field) => {
         if (another || !field("secret")) return;
         setAnother(true);
@@ -349,8 +374,7 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
       }}
       submit={async (field) => {
         const settings = read(preset, field, groups);
-        if (draft) await update(draft.id, draft.revision, settings, field("secret") || undefined);
-        else await create(settings, field("secret"));
+        await save(settings, field("secret"));
         done(draft ? `Saved ${settings.name}. Test it now.` : `Saved ${settings.name}. Enter its return address at the provider, and then test it.`);
         close();
       }}

@@ -182,7 +182,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		}
 		// What's left behind a repair is no less unclear if only a part of the software has it. The NVD can settle
 		// which branch was repaired, and nobody has to stay possible for good who has the repair.
-		if c.Caveat != match.Branches && (s.oddModule() || s.oddPlatform(p)) {
+		if c.Caveat != match.Branches && (s.oddModule() || s.oddPlatform(p) || slices.Contains(unsure, p)) {
 			c.Caveat = match.Conditional
 		}
 		if !slices.Contains(out, c) {
@@ -477,6 +477,9 @@ func (v *Version) spans(p cpe.Product, structured bool) (list []span, ok bool) {
 	if slices.Contains(notVersions, strings.ToLower(v.Type)) {
 		return nil, false
 	}
+	if n, ok := numberings[p]; ok {
+		return v.releases(p, n)
+	}
 	if v.LessThan == "" && v.LessThanOrEqual == "" {
 		return v.words(p)
 	}
@@ -497,6 +500,9 @@ func (v *Version) spans(p cpe.Product, structured bool) (list []span, ok bool) {
 	}
 	if len(v.Changes) > 0 {
 		return v.repairs(p, s)
+	}
+	if p == eos && !s.toOpen && s.to != "" && strings.Trim(s.to, "0123456789.") == "" {
+		s.to, s.toOpen = after(s.to), true // 4.26.0F is meant by "up to and including 4.26.0" too
 	}
 	return s.sane(p)
 }

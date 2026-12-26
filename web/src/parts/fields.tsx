@@ -103,6 +103,7 @@ interface NewSecretProps extends FieldProps {
   maxLength?: number;
   required?: boolean;
   autoFocus?: boolean;
+  readOnly?: boolean;
   /** Offers to make one up. Not set if it's somebody else who decides what it is. */
   makeUp?: () => string;
 }

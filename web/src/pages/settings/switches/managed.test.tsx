@@ -116,6 +116,30 @@ test.each([true, false])("a network whose eye was revoked asks for a replacement
   await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledWith(was!.id, expect.objectContaining({ eyeIds: ["eye_eye-warehouse"] }), expect.any(String)));
 });
 
+test.each(["its eye", "every eye"])("an open network form keeps the draft and the selected eye when %s is revoked", async (which) => {
+  const user = userEvent.setup();
+  const { api, sample } = await named();
+  let revoked = false;
+  const eyes = vi.fn(async () => (await sample.eyes()).map((e) => (revoked && (which === "every eye" || e.id === "eye_eye-office") ? { ...e, state: "revoked" as const, revoked: new Date() } : e)));
+  const updateManagementNetwork = vi.fn((..._given: Parameters<typeof sample.updateManagementNetwork>) => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted)));
+  renderSettings("/settings/switches", { api: { ...api, eyes, updateManagementNetwork } });
+  const one = await entry("192.0.2.0/24");
+  await user.click(within(one).getByRole("button", { name: "Edit 192.0.2.0/24" }));
+  const network = await within(one).findByLabelText<HTMLInputElement>("Network");
+  await user.clear(network);
+  await user.type(network, "192.0.2.0/25");
+  revoked = true;
+  const before = eyes.mock.calls.length;
+  // It's refused, and the page reads everything again.
+  await user.click(within(one).getByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(eyes.mock.calls.length).toBeGreaterThan(before));
+  await user.click(await within(one).findByRole("button", { name: "Save mine anyway" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledTimes(2));
+  expect([network.isConnected, network.value]).toEqual([true, "192.0.2.0/25"]);
+  expect(within(one).getByLabelText<HTMLSelectElement>("Read by").value).toBe("eye_eye-office");
+  expect(updateManagementNetwork.mock.calls[1]![1].eyeIds).toEqual(["eye_eye-office"]);
+});
+
 test("one that isn't at its address has no eye to choose, unless somebody knows where it is", async () => {
   const user = userEvent.setup();
   const sample = createSampleSettings();
@@ -138,6 +162,36 @@ test("one that something else has replaced, and that still has its eye, keeps th
   const office = await entry("sw-office");
   await user.click(within(office).getByRole("button", { name: "Edit sw-office" }));
   expect((await within(office).findByLabelText<HTMLSelectElement>("Read by")).value).toBe("eye_eye-office");
+});
+
+test("when somebody else changes a network first, it shows what's different and saves anyway", async () => {
+  const user = userEvent.setup();
+  const { api, sample } = await named();
+  const old = await sample.createLogin("Old switches", { version: "v2c", community: "a secret", byVrf: {} });
+  const [was] = await sample.managementNetworks();
+  let rev = "r1";
+  const managementNetworks = async () => (await sample.managementNetworks()).map((m) => (m.id === was!.id ? { ...m, revision: rev } : m));
+  const updateManagementNetwork = vi.fn(async (...[id, settings, seen]: Parameters<typeof sample.updateManagementNetwork>) => {
+    if (seen !== rev) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+    rev = "r3";
+    return sample.updateManagementNetwork(id, settings);
+  });
+  renderSettings("/settings/switches", { api: { ...api, managementNetworks, updateManagementNetwork } });
+  const one = await entry("192.0.2.0/24");
+  await user.click(within(one).getByRole("button", { name: "Edit 192.0.2.0/24" }));
+  const cidr = await within(one).findByLabelText<HTMLInputElement>("Network");
+  await user.clear(cidr);
+  await user.type(cidr, "192.0.2.0/25");
+  await sample.updateManagementNetwork(was!.id, { ...was!.settings, cidr: "192.0.2.128/25", loginIds: [...was!.settings.loginIds, old.id], sendsV2c: true });
+  rev = "r2";
+  await user.click(within(one).getByRole("button", { name: "Save the network" }));
+  const notice = (await within(one).findByRole("alert")).textContent;
+  expect(notice).toContain("Network192.0.2.128/25");
+  expect(notice).toContain("Community string sent by itselfOld switches");
+  expect(cidr.value).toBe("192.0.2.0/25");
+  await user.click(within(one).getByRole("button", { name: "Save mine anyway" }));
+  await screen.findByText("Saved 192.0.2.0/25.");
+  expect(updateManagementNetwork.mock.calls.at(-1)![2]).toBe("r2");
 });
 
 test("adding a device with the keyboard starts with the network's login, eye and address", async () => {
@@ -191,4 +245,19 @@ test("an address approved for the first time under SNMPv3 can be removed again",
   await screen.findByText(`Removed ${mac} from sw-office.`);
   expect(removeSwitchMac).toHaveBeenCalledWith("switch_office", mac);
   expect(office.textContent).not.toContain("Approved MAC address");
+});
+
+test("saving another field keeps the community string choice while the question is hidden", async () => {
+  const user = userEvent.setup();
+  const { sample } = await named();
+  const login = await sample.createLogin("Older gear", { version: "v2c", community: "a secret", byVrf: {} });
+  const [one] = await sample.managementNetworks();
+  await sample.updateManagementNetwork(one!.id, { ...one!.settings, loginIds: [login.id], sendsV2c: true });
+  const updateManagementNetwork = vi.fn(sample.updateManagementNetwork);
+  renderSettings("/settings/switches", { api: { ...sample, readsGear: async () => false, updateManagementNetwork } });
+  await user.click(await screen.findByRole("button", { name: "Edit 192.0.2.0/24" }));
+  await user.selectOptions(await screen.findByLabelText("Read by"), "eye_eye-warehouse");
+  expect(screen.queryByRole("checkbox", { name: /by itself/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sendsV2c: true }), expect.any(String)));
 });

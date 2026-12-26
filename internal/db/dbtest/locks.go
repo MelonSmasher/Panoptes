@@ -47,7 +47,7 @@ type lockSet map[string]string
 var order = []string{
 	"pictures",
 	"users", "people", "sessions",
-	"settings", "catalog", "support", "deleting", "switches", "issuer",
+	"settings", "catalog", "support", "deleting", "switches", "issuer", "organizations",
 	// By server_id. A list of leases holds its server before it looks up devices.
 	"lease_servers",
 	// enroll.Configs.AskAtOnce locks settings then engine_looks (ordered by

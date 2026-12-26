@@ -81,6 +81,10 @@ eclipse:mosquitto = eclipse foundation | the eclipse foundation | eclipse ; mosq
 
 # What devices run. Switch Engine is what EXOS is called now. Kaba's "exos 9300" is something else.
 extremenetworks:exos = extreme networks ; switch engine exos | switch engine | extremexos | exos
+paloaltonetworks:pan-os = palo alto networks ; pan os!
+juniper:junos = juniper networks | juniper ; junos os! | junos!
+juniper:junos_os_evolved = juniper networks | juniper ; junos os evolved!
+arista:eos = arista networks ; eos | arista eos
 # VMware calls it ESX again since 9.0.
 vmware:esxi = vmware ; esxi! | vmware esxi! | vmware vsphere esxi! | esx | vmware esx!
 

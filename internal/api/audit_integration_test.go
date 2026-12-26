@@ -71,6 +71,7 @@ var rowsOfChanges = map[string]string{
 	"UserService/SetUserRole":                               `user.role_changed user acme-member "acme-member" {"role": ["member", "viewer"]}`,
 	"SettingsService/AddOwnedNetwork":                       `owned_network.added owned_network 203.0.113.0/24 "203.0.113.0/24" {}`,
 	"SettingsService/AddMacConvention":                      `mac_convention.added mac_convention 02:00:5e:10 "02:00:5e:10" {}`,
+	"SettingsService/SetDeletion":                           `old_devices.off old_devices old_devices "Old devices" {}`,
 	"SettingsService/ConfirmClock":                          "nobody  from : clock.confirmed clock {today} \"{today}\" {}\nclock.confirmed clock {today} \"{today}\" {}",
 	"SettingsService/RemoveMacConvention":                   `mac_convention.removed mac_convention 02:00:5e:20 "02:00:5e:20" {}`,
 	"AddressService/ReserveAddresses":                       `address.reserved address * "10.0.0.200 to 10.0.0.203" {}`,
@@ -237,7 +238,7 @@ var inTheLog = []string{
 	"ConfirmClockRequest.day", // a date
 	"AddOwnedNetworkRequest.cidr", "RemoveOwnedNetworkRequest.cidr", "DismissRangeOfferRequest.cidr", "RestoreRangeOfferRequest.cidr", "AlertRuleSettings.name", "ChannelSettings.name", "CreateAddressSpaceRequest.name", "UpdateAddressSpaceRequest.name",
 	"CreateExclusionRequest.cidr", "UpdateExclusionRequest.cidr", "CreateLookupKeyRequest.name", "CreateSiteRequest.name", "UpdateSiteRequest.name", "CreateUserRequest.username",
-	"AddWifiNameRequest.name", "RemoveWifiNameRequest.name", "CreateWorkerRequest.name", "UpdateWorkerRequest.name", "UpdateEyeRequest.name", "UpdateDeviceRequest.name", "UpdateDeviceRequest.type", "UpdateDeviceRequest.maker", "UpdateDeviceRequest.model", "UpdateDeviceRequest.system", "UpdateDeviceRequest.Tags.tags", "TagRuleSettings.tag", "UpdateDevicesRequest.add_tag", "UpdateDevicesRequest.remove_tag", "SavedSearchSettings.name",
+	"AddWifiNameRequest.name", "RemoveWifiNameRequest.name", "CreateWorkerRequest.name", "UpdateWorkerRequest.name", "UpdateEyeRequest.name", "UpdateDeviceRequest.name", "UpdateDeviceRequest.type", "UpdateDeviceRequest.maker", "UpdateDeviceRequest.model", "UpdateDeviceRequest.system", "UpdateDeviceRequest.Tags.tags", "UpdateDeviceRequest.ChangeTags.add", "UpdateDeviceRequest.ChangeTags.remove", "TagRuleSettings.tag", "UpdateDevicesRequest.add_tag", "UpdateDevicesRequest.remove_tag", "SavedSearchSettings.name",
 	"SignInDraftSettings.name", "LdapSettings.domain", "LdapSettings.ca", // that can only be a certificate, which is public
 	"DirectoryComputerSourceSettings.name", "DirectoryComputerSourceSettings.ca",
 	"EmailSettings.host", "InfrastructureSettings.name", "InfrastructureSettings.address", "CreateSnmpLoginRequest.name", "UpdateSnmpLoginRequest.name", "PutSnmpLoginsTogetherRequest.name", "CreateSingleSnmpLoginRequest.name", "UpdateSingleSnmpLoginRequest.name", "SingleSnmpTarget.address", "RangeSettings.cidr", "RangeSettings.Attached.interface", "RangeSettings.Routed.anchor",
@@ -305,6 +306,27 @@ var withMarkers = []struct{ name, body string }{
 var refusedWithMarkers = []struct{ name, body, code string }{
 	{"InfrastructureService/UpdateManagementNetwork", `{"managementNetworkId": "{management}", "settings": {"cidr": "10.0.0.192/27", "addressSpaceId": "lan", "loginIds": ["{login2}"], "eyeIds": ["east"]}, "revision": "m4rk3r"}`, "aborted"},
 	{"DeviceService/DeleteDevice", `{"deviceId": "dev", "ownershipRevision": "m4rk3r"}`, "failed_precondition"},
+	{"DeviceService/UpdateDevice", `{"deviceId": "dev", "name": "Till", "revision": "m4rk3r"}`, "aborted"},
+	{"AddressService/SetDhcpPart", `{"rangeId": "{range}", "spans": [{"first": "10.0.0.100", "last": "10.0.0.199"}], "revision": "m4rk3r"}`, "aborted"},
+	{"ScanService/UpdateScanSettings", `{"deviceId": "dev", "settings": {"everyHours": 48}, "revision": "m4rk3r"}`, "aborted"},
+	{"SavedSearchService/UpdateSavedSearch", `{"savedSearchId": "{search}", "settings": {"name": "SSH", "query": "port:2222", "shared": true}, "revision": "m4rk3r"}`, "aborted"},
+	{"TagRuleService/UpdateTagRule", `{"tagRuleId": "{tagrule}", "settings": {"tag": "industrial", "query": "port:102", "enabled": false}, "revision": "m4rk3r"}`, "aborted"},
+	{"AlertRuleService/UpdateAlertRule", `{"alertRuleId": "{rule}", "settings": {"name": "Changed", "savedSearchId": "{watched}", "mode": "ALERT_RULE_MODE_NEW"}, "revision": "m4rk3r"}`, "aborted"},
+	{"NotificationService/UpdateChannel", `{"channelId": "{channel}", "settings": {"name": "Other", "webhook": {"url": "https://hooks.example.com/panoptes"}}, "revision": "m4rk3r"}`, "aborted"},
+	{"NotificationService/SetSubscriptions", `{"trigger": "new_device", "subscriptions": [{"channelId": "{channel}", "allSites": true}], "revision": "m4rk3r"}`, "aborted"},
+	{"SettingsService/UpdateSite", `{"siteId": "{site}", "name": "Barn", "addressSpaceId": "lan", "revision": "m4rk3r"}`, "aborted"},
+	{"SettingsService/UpdateAddressSpace", `{"addressSpaceId": "{space}", "name": "Visitors", "revision": "m4rk3r"}`, "aborted"},
+	{"SettingsService/UpdateRange", `{"rangeId": "{range}", "settings": {"eyeId": "east", "cidr": "10.0.0.0/24", "siteId": "hq", "addressSpaceId": "lan", "attached": {"interface": "eth0", "sweepMinutes": 20}}, "revision": "m4rk3r"}`, "aborted"},
+	{"SettingsService/UpdateExclusion", `{"exclusionId": "{exclusion}", "cidr": "10.0.0.67", "addressSpaceId": "lan", "revision": "m4rk3r"}`, "aborted"},
+	{"SettingsService/UpdateVisitorNetwork", `{"visitorNetworkId": "{visitors}", "scan": true, "revision": "m4rk3r"}`, "aborted"},
+	{"SettingsService/SetCommonPorts", `{"siteId": "hq", "tcp": [22, 443], "revision": "m4rk3r"}`, "aborted"},
+	{"EyeService/UpdateEye", `{"eyeId": "east", "name": "Orient", "siteId": "hq", "routedAddressSpaceId": "lan", "revision": "m4rk3r"}`, "aborted"},
+	{"InfrastructureService/UpdateInfrastructureDevice", `{"infrastructureDeviceId": "{switch}", "settings": {"name": "Center", "address": "10.0.0.1", "port": 161, "siteId": "hq", "addressSpaceId": "lan", "pollerEyeId": "east", "profile": "auto"}, "revision": "m4rk3r"}`, "aborted"},
+	{"InfrastructureService/UpdateSnmpLogin", `{"loginId": "{login}", "name": "Spare", "revision": "m4rk3r"}`, "aborted"},
+	{"InfrastructureService/UpdateManagementNetwork", `{"managementNetworkId": "{management}", "settings": {"cidr": "10.0.0.192/27", "addressSpaceId": "lan", "loginIds": ["{login2}"], "eyeIds": ["east"]}, "revision": "m4rk3r"}`, "aborted"},
+	{"WorkerService/UpdateWorker", `{"workerId": "w-lan", "name": "Other", "addressSpaceIds": ["lan", "lab"], "revision": "m4rk3r"}`, "aborted"},
+	{"UserService/SetUserRole", `{"userId": "acme-member", "role": "ROLE_VIEWER", "revision": "m4rk3r"}`, "aborted"},
+	{"UserService/RemoveLink", `{"userId": "linked", "newPassword": "another password", "revision": "m4rk3r"}`, "failed_precondition"}, // the link is gone by then
 	{"UserService/BecomeOwner", `{"newPassword": "m4rk3r m4rk3r"}`, "invalid_argument"}, // they have one already
 }
 

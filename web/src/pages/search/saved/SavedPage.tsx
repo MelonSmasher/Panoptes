@@ -21,6 +21,7 @@ import { searchPath } from "../query/build";
 import { Highlighted } from "../query/Highlighted";
 import { QueryBar } from "../query/QueryBar";
 import { readSaved, SavedFields } from "./SavedFields";
+import { useOpened } from "../../../parts/useOpened";
 
 /** Every search that somebody has saved, or that came with the installation. */
 export default function SavedPage() {
@@ -33,15 +34,15 @@ export default function SavedPage() {
       </TopBar>
       <Section title="Saved searches" intro="To save another one, search for it first.">
         {searches ? (
-          searches.length > 0 ? (
-            <Entries>
-              {searches.map((search) => (
-                <SavedEntry key={search.id} search={search} trend={tracked.get(search.id)} />
-              ))}
-            </Entries>
-          ) : (
-            <Notice title="Nothing is saved yet" actions={<Link to={searchPath("")}>See every device</Link>} />
-          )
+          <Entries
+            empty={
+              <Notice title="Nothing is saved yet" actions={<Link to={searchPath("")}>See every device</Link>} />
+            }
+          >
+            {searches.map((search) => (
+              <SavedEntry key={search.id} search={search} trend={tracked.get(search.id)} />
+            ))}
+          </Entries>
         ) : error ? (
           <ErrorNotice error={error} onRetry={() => void refetch()} />
         ) : (
@@ -122,21 +123,31 @@ function SavedEntry({ search, trend }: { search: SavedSearch; trend?: Trend }) {
 }
 
 function EditSaved({ search, close }: { search: SavedSearch; close: () => void }) {
-  const update = useSavedChange((api, id: string, settings: SavedSettings) => api.updateSaved(id, settings));
+  const update = useSavedChange((api, id: string, settings: SavedSettings, revision?: string) => api.updateSaved(id, settings, revision));
+  const api = useSearchApi();
   const done = useDone();
+  const opened = useOpened(
+    search,
+    async () => (await api.saved()).find(({ id }) => id === search.id),
+    ({ settings: { name, description, query, shared, tile } }) => [
+      { label: "Name", value: name }, { label: "Description", value: description || "None" }, { label: "Query", value: query || "Everything" },
+      { label: "Shared", value: shared ? "Yes" : "No" }, { label: "On the home page", value: tile ? "Yes" : "No" },
+    ],
+  );
   return (
     <Form
       action="Save the search"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
-        const { settings } = await update(search.id, readSaved(field, field("query").trim()));
+        const { settings } = await update(search.id, readSaved(field, field("query").trim()), opened.revision());
         done(`Saved ${settings.name}.`);
         close();
       }}
     >
-      <SavedFields settings={search.settings} />
-      <CodeField label="Query" name="query" defaultValue={search.settings.query} />
+      <SavedFields settings={opened.first.settings} />
+      <CodeField label="Query" name="query" defaultValue={opened.first.settings.query} />
     </Form>
   );
 }

@@ -371,6 +371,27 @@ describe("the sites", () => {
     expect(await says("both")).toEqual(["It gets into 1 of 1,200 networks at Mill and 2 of 3 at Harbor"]);
   });
 
+  test("are those in the form if somebody saves theirs over another choice", async () => {
+    const api = still();
+    const real = api.workers.bind(api);
+    const [office, mill] = [{ id: "site_office", name: "Office" }, { id: "site_mill", name: "Mill" }];
+    let now = { revision: "r1", sites: [office] };
+    const updateWorker = vi.fn(async (_id: string, _settings: WorkerSettings, revision?: string) => {
+      if (revision !== now.revision) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+      return (await real())[0]!;
+    });
+    const user = userEvent.setup();
+    renderSettings("/settings/workers", { api: { workers: async () => (await real()).map((w) => (w.name === "worker-office" ? { ...w, ...now } : w)), updateWorker } });
+    await user.click(within(await row("worker-office")).getByRole("button", { name: /^Edit/ }));
+    const box = within(await screen.findByRole("group", { name: "Only at these sites" })).getByRole<HTMLInputElement>("checkbox", { name: "Office" });
+    now = { revision: "r2", sites: [mill] };
+    await user.click(screen.getByRole("button", { name: "Save the worker" }));
+    await user.click(await screen.findByRole("button", { name: "Save mine anyway" }));
+    await waitFor(() => expect(updateWorker).toHaveBeenCalledTimes(2));
+    expect(box.checked).toBe(true);
+    expect(updateWorker.mock.calls.map(([, settings, revision]) => [settings.siteIds, revision])).toEqual([[undefined, "r1"], [["site_office"], "r2"]]);
+  });
+
   test("say why nobody had to choose them", async () => {
     const [worker] = await still().workers();
     const [mill, harbor] = [{ id: "s", name: "Mill" }, { id: "h", name: "Harbor" }];

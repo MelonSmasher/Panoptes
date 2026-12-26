@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { TextField } from "../../../parts/fields";
+import { Keep, useForms, useSteady } from "../../../parts/Kept";
 import { Form } from "../../../parts/Form";
 import { usePanels, type Action } from "../../../parts/Panels";
 import { Pivots } from "../../../parts/Pivots";
@@ -92,7 +93,8 @@ function AllGear() {
   const added = (useLocation().state as { added?: string[] } | null)?.added;
   // Without any, the page is the form that begins it. Whoever wants to add a single one still can.
   const [draft, setDraft] = useState(false);
-  const empty = !added && (draft || (networks?.length === 0 && switches?.length === 0));
+  const [forms, onForms] = useForms();
+  const empty = !added && forms === 0 && (draft || (networks?.length === 0 && switches?.length === 0));
   const single = { name: "Add a single one", panel: (close: () => void) => <AddSwitch close={close} /> };
   return (
     <Section
@@ -110,7 +112,7 @@ function AllGear() {
           </Part>
         </>
       ) : (
-        <>
+        <Keep onForms={onForms} gone={false}>
           <Networks added={added} />
           <Part title="Set up by hand" add={single} adding={adding}>
             <Loaded query={all} what="the switches">
@@ -118,7 +120,7 @@ function AllGear() {
             </Loaded>
             <OutOfServiceLink />
           </Part>
-        </>
+        </Keep>
       )}
       <Suggestions />
       <SameLogins />
@@ -140,7 +142,10 @@ function Added({ ids }: { ids: string[] }) {
 }
 
 /** Those that no network has in its list, or each would be on the page twice. What isn't as it should be comes first, and of many that are fine, the rest is folded away. */
-function Devices({ all, others: inNetworks }: { all: Switch[]; others: boolean }) {
+function Devices({ all: now, others: inNetworks }: { all: Switch[]; others: boolean }) {
+  const [forms, onForms] = useForms();
+  const all = useSteady(now, forms);
+  const latest = new Map(now.map((one) => [one.id, one]));
   const own = all.filter((one) => !one.found);
   // Their network is left alone, or gone.
   const found = all.filter((one) => one.found);
@@ -150,12 +155,12 @@ function Devices({ all, others: inNetworks }: { all: Switch[]; others: boolean }
   const entries = (some: Switch[]) => (
     <Entries>
       {some.map((one) => (
-        <SwitchEntry key={one.id} one={one} />
+        <SwitchEntry key={one.id} one={latest.get(one.id) ?? one} />
       ))}
     </Entries>
   );
   return (
-    <>
+    <Keep onForms={onForms} gone={false}>
       {open && <p>SNMPv2c isn't encrypted, so whoever can listen in can read the community string.</p>}
       {own.length === 0 && <p>Nothing {inNetworks && "else "}is set up by hand.</p>}
       {own.length > 0 && (fine.length <= mostFine ? entries(own) : others.length > 0 && entries(others))}
@@ -163,7 +168,7 @@ function Devices({ all, others: inNetworks }: { all: Switch[]; others: boolean }
         <Folded title={`${fine.length} are read without trouble`}>{() => entries(fine)}</Folded>
       )}
       {found.length > 0 && <Folded title={`${found.length} found by Panoptes, and not read`}>{() => entries(found)}</Folded>}
-    </>
+    </Keep>
   );
 }
 
@@ -538,28 +543,32 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
 function Suggestions() {
   const { data } = useQuery(partQuery(useSettingsApi(), "suggestions"));
   const networks = useNetworks();
+  const [forms, onForms] = useForms();
+  const [leftOut, onLeftOut] = useForms();
   if (!data || !networks) return null;
   // What's in a network with gear is in the list of that, with its reason. That also goes for one that's left alone.
   const elsewhere = ({ settings, addresses }: SwitchSuggestion) => !networks.some((n) => (!settings.spaceId || settings.spaceId === n.space.id) && [settings.address, ...addresses].some((ip) => inNetwork(ip, n.settings.cidr)));
   const open = data.open.filter(elsewhere);
-  if (open.length + data.dismissed.length === 0) return null;
+  if (open.length + data.dismissed.length + forms + leftOut === 0) return null;
   return (
     <Part title="Found on your networks" intro="They say they're network gear, in networks where Panoptes doesn't look for it.">
-      {open.length > 0 && (
+      <Keep onForms={onForms} gone={false}>
         <Entries>
           {open.map((one) => (
             <SuggestionEntry key={one.id} one={one} />
           ))}
         </Entries>
-      )}
-      {data.dismissed.length > 0 && (
+      </Keep>
+      {(data.dismissed.length > 0 || leftOut > 0) && (
         <details className="more">
           <summary>Left out ({data.dismissed.length})</summary>
-          <Entries>
-            {data.dismissed.map((one) => (
-              <SuggestionEntry key={one.id} one={one} dismissed />
-            ))}
-          </Entries>
+          <Keep onForms={onLeftOut} gone={false}>
+            <Entries>
+              {data.dismissed.map((one) => (
+                <SuggestionEntry key={one.id} one={one} dismissed />
+              ))}
+            </Entries>
+          </Keep>
         </details>
       )}
     </Part>

@@ -120,8 +120,8 @@ export const checkQuery = (api: SettingsApi, range: RangeSettings | undefined, i
   });
 
 /** What would change if a rule for a tag were like that, or weren't there. It isn't asked for again after a change: a rule can be gone then. */
-export const tagRulePreviewQuery = (api: SettingsApi, id: string | undefined, settings: TagRuleSettings | undefined) =>
-  queryOptions({ queryKey: ["tagRulePreview", id, settings], queryFn: ({ signal }) => api.previewTagRule(id, settings, signal), retry: false, staleTime: 0 });
+export const tagRulePreviewQuery = (api: SettingsApi, id: string | undefined, settings: TagRuleSettings | undefined, revision?: string) =>
+  queryOptions({ queryKey: ["tagRulePreview", id, settings, revision], queryFn: ({ signal }) => api.previewTagRule(id, settings, signal), retry: false, staleTime: 0 });
 
 export const tagRuleDevicesQuery = (api: SettingsApi, id: string, exceptions: boolean, page: number) =>
   queryOptions({ queryKey: ["settings", "tagRuleDevices", id, exceptions, page], queryFn: ({ signal }) => api.tagRuleDevices(id, exceptions, page, signal) });

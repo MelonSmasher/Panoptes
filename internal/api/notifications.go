@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
 	"github.com/melonsmasher/panoptes/internal/notifier/channel"
@@ -58,12 +60,25 @@ func channelProblem(err error) error {
 // GetNotifications implements the service.
 func (s notificationService) GetNotifications(ctx context.Context, _ *connect.Request[apiv1.GetNotificationsRequest]) (*connect.Response[apiv1.GetNotificationsResponse], error) {
 	orgID := caller(ctx).orgID
-	channels, err := s.channels.List(ctx, orgID)
-	if err != nil {
-		return nil, err
-	}
-	subs, err := s.channels.Subscriptions(ctx, orgID)
-	if err != nil {
+	var channels []*channel.Channel
+	var revisions map[alert.Trigger]string
+	var subs map[alert.Trigger][]channel.Subscription
+	var all []*apiv1.AlertRule
+	// All of one moment. Otherwise, somebody could get a revision with recipients that it isn't of, and save those.
+	if err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (err error) {
+		on := s.channels.On(tx)
+		if channels, err = on.List(ctx, orgID); err != nil {
+			return err
+		}
+		if revisions, err = subscriptionRevisions(ctx, tx, orgID); err != nil {
+			return err
+		}
+		if subs, err = on.Subscriptions(ctx, orgID); err != nil {
+			return err
+		}
+		all, err = listRules(ctx, tx, orgID, "")
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	resp := &apiv1.GetNotificationsResponse{}
@@ -76,18 +91,15 @@ func (s notificationService) GetNotifications(ctx context.Context, _ *connect.Re
 			HasRandomMacPolicy: channel.HasRandomized(trigger), HasRoaming: channel.HasRoaming(trigger), HasPorts: channel.HasPorts(trigger),
 		})
 	}
-	all, err := listRules(ctx, s.pool, orgID, "")
-	if err != nil {
-		return nil, err
-	}
 	for _, r := range all {
 		resp.Triggers = append(resp.Triggers, &apiv1.Trigger{Trigger: r.GetTrigger(), Name: r.GetSettings().GetName(), AlertRuleId: r.GetAlertRuleId()})
 	}
 	for _, t := range resp.GetTriggers() {
+		t.Revision = cmp.Or(revisions[alert.Trigger(t.GetTrigger())], nobodyYet)
 		for _, sub := range subs[alert.Trigger(t.GetTrigger())] {
 			d := &apiv1.Subscription{ChannelId: sub.ChannelID, AllSites: sub.AllSites, SiteIds: sub.Sites, IncludeRoaming: sub.Roaming}
 			for _, p := range sub.Ports {
-				d.Ports = append(d.Ports, &apiv1.SubscriptionPort{SwitchId: p.SwitchID, Port: p.Name})
+				d.Ports = append(d.Ports, &apiv1.SubscriptionPort{SwitchId: p.SwitchID, InfrastructureDeviceId: p.InfrastructureID, Port: p.Name})
 			}
 			if t.GetHasRandomMacPolicy() {
 				d.RandomMacs = policies[sub.Randomized]
@@ -134,6 +146,8 @@ func describeChannel(c *channel.Channel) *apiv1.Channel {
 	case c.Teams != nil:
 		d.Settings.Kind = &apiv1.ChannelSettings_Teams{Teams: &apiv1.TeamsSettings{}}
 	}
+	// A new secret, or another path behind the same host, isn't in the settings. Only people change what updated_at stands for.
+	d.Revision = revisionOf(d.GetSettings(), c.UpdatedAt.UnixMicro())
 	return d
 }
 
@@ -183,9 +197,15 @@ func (s notificationService) UpdateChannel(ctx context.Context, req *connect.Req
 	who := caller(ctx)
 	var c *channel.Channel
 	if err := s.write(ctx, func(tx pgx.Tx) (err error) {
+		if err := takeTurns(ctx, tx, who.orgID); err != nil {
+			return err
+		}
 		on := s.channels.On(tx)
 		old, err := on.Get(ctx, who.orgID, req.Msg.GetChannelId())
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), describeChannel(old).GetRevision()); err != nil {
 			return err
 		}
 		settings := channelSettings(req.Msg.GetSettings())
@@ -278,6 +298,55 @@ func (s notificationService) TestChannel(ctx context.Context, req *connect.Reque
 	}
 }
 
+// nobodyYet is the revision of a trigger that nobody gets alerts of.
+var nobodyYet = subscriptionRevision(nil)
+
+func subscriptionRevision(subs []*apiv1.Subscription) string {
+	return revisionOf(&apiv1.Trigger{Subscriptions: subs})
+}
+
+// subscriptionRevisions returns the revision of who gets the alerts of each trigger. Channels and switches are listed by their names,
+// and ingest can find out that a switch is another device, or none that it knows. None of that is a change to who gets alerts. So this
+// goes by the channels' IDs, and by those that the switches have in the settings.
+func subscriptionRevisions(ctx context.Context, q db.Querier, orgID string) (map[alert.Trigger]string, error) {
+	rows, _ := q.Query(ctx, `
+		SELECT s.trigger, s.channel_id, s.all_sites, s.randomized, s.roaming,
+			ARRAY(SELECT site_id FROM notification_subscription_sites t
+				WHERE (t.org_id, t.trigger, t.channel_id) = (s.org_id, s.trigger, s.channel_id) ORDER BY site_id COLLATE "C"),
+			(SELECT coalesce(json_agg(json_build_object('switch_id', p.infrastructure_device_id, 'port', p.port)
+					ORDER BY p.infrastructure_device_id COLLATE "C", p.port COLLATE "C"), '[]')
+				FROM notification_subscription_ports p WHERE (p.org_id, p.trigger, p.channel_id) = (s.org_id, s.trigger, s.channel_id))
+		FROM notification_subscriptions s JOIN notification_channels c USING (org_id, channel_id)
+		WHERE s.org_id = $1 AND c.deleted_at IS NULL ORDER BY s.trigger, s.channel_id COLLATE "C"`, orgID)
+	subs := map[alert.Trigger][]*apiv1.Subscription{}
+	var trigger alert.Trigger
+	var id string
+	var everywhere, roaming bool
+	var randomized channel.Randomized
+	var sites []string
+	var ports []struct {
+		SwitchID string `json:"switch_id"`
+		Port     string `json:"port"`
+	}
+	_, err := pgx.ForEachRow(rows, []any{&trigger, &id, &everywhere, &randomized, &roaming, &sites, &ports}, func() error {
+		sub := &apiv1.Subscription{ChannelId: id, AllSites: everywhere, SiteIds: slices.Clone(sites), IncludeRoaming: roaming, RandomMacs: policies[randomized]}
+		for _, p := range ports {
+			sub.Ports = append(sub.Ports, &apiv1.SubscriptionPort{SwitchId: p.SwitchID, Port: p.Port})
+		}
+		subs[trigger] = append(subs[trigger], sub)
+		ports = nil
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading what gives the subscriptions their revision: %w", err)
+	}
+	revisions := map[alert.Trigger]string{}
+	for trigger, all := range subs {
+		revisions[trigger] = subscriptionRevision(all)
+	}
+	return revisions, nil
+}
+
 // SetSubscriptions implements the service.
 func (s notificationService) SetSubscriptions(ctx context.Context, req *connect.Request[apiv1.SetSubscriptionsRequest]) (*connect.Response[apiv1.SetSubscriptionsResponse], error) {
 	who := caller(ctx)
@@ -285,7 +354,7 @@ func (s notificationService) SetSubscriptions(ctx context.Context, req *connect.
 	for _, r := range req.Msg.GetSubscriptions() {
 		sub := channel.Subscription{ChannelID: r.GetChannelId(), AllSites: r.GetAllSites(), Sites: r.GetSiteIds(), Roaming: r.GetIncludeRoaming()}
 		for _, p := range r.GetPorts() {
-			sub.Ports = append(sub.Ports, channel.Port{SwitchID: p.GetSwitchId(), Name: p.GetPort()})
+			sub.Ports = append(sub.Ports, channel.Port{SwitchID: p.GetSwitchId(), InfrastructureID: p.GetInfrastructureDeviceId(), Name: p.GetPort()})
 		}
 		if p := r.GetRandomMacs(); p != apiv1.RandomMacPolicy_RANDOM_MAC_POLICY_UNSPECIFIED {
 			sub.Randomized = "unknown"
@@ -298,7 +367,7 @@ func (s notificationService) SetSubscriptions(ctx context.Context, req *connect.
 		subs = append(subs, sub)
 	}
 	if err := s.write(ctx, func(tx pgx.Tx) error {
-		return s.subscribe(ctx, tx, who.orgID, alert.Trigger(req.Msg.GetTrigger()), subs)
+		return s.subscribe(ctx, tx, who.orgID, alert.Trigger(req.Msg.GetTrigger()), subs, req.Msg.GetRevision())
 	}); err != nil {
 		return nil, channelProblem(err)
 	}
@@ -307,11 +376,58 @@ func (s notificationService) SetSubscriptions(ctx context.Context, req *connect.
 }
 
 // subscribe decides who gets the alerts of a trigger, and writes it down.
-func (s notificationService) subscribe(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger, subs []channel.Subscription) error {
+func (s notificationService) subscribe(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger, subs []channel.Subscription, revision string) error {
+	if err := takeTurns(ctx, tx, orgID); err != nil {
+		return err
+	}
+	// A switch deletion also deletes its watches. Wait for it before comparing revisions.
+	if channel.HasPorts(trigger) {
+		if _, err := tx.Exec(ctx, `
+			SELECT FROM infrastructure_devices i JOIN notification_subscription_ports p USING (org_id, infrastructure_device_id)
+			WHERE i.org_id = $1 AND p.trigger = $2
+			ORDER BY i.infrastructure_device_id COLLATE "C" FOR KEY SHARE OF i`, orgID, trigger); err != nil {
+			return err
+		}
+	}
 	on := s.channels.On(tx)
 	before, err := on.Subscriptions(ctx, orgID)
 	if err != nil {
 		return err
+	}
+	name := trigger.Name()
+	if trigger.IsRule() {
+		all, err := listRules(ctx, tx, orgID, "")
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(all, func(r *apiv1.AlertRule) bool { return r.GetTrigger() == string(trigger) })
+		if i < 0 {
+			return errNoRule
+		}
+		name = all[i].GetSettings().GetName()
+	}
+	revisions, err := subscriptionRevisions(ctx, tx, orgID)
+	if err != nil {
+		return err
+	}
+	if err := unchanged(revision, cmp.Or(revisions[trigger], nobodyYet)); err != nil {
+		return err
+	}
+	// Older pages never saw a switch without a device, and can't ask to remove it. One that's still open after an update gets such a
+	// watch, and sends it back without either ID.
+	if revision == "" && channel.HasPorts(trigger) {
+		for i := range subs {
+			subs[i].Ports = slices.DeleteFunc(subs[i].Ports, func(p channel.Port) bool { return p.SwitchID == "" && p.InfrastructureID == "" })
+			for _, old := range before[trigger] {
+				if old.ChannelID == subs[i].ChannelID {
+					for _, p := range old.Ports {
+						if p.SwitchID == "" && !slices.Contains(subs[i].Ports, p) {
+							subs[i].Ports = append(subs[i].Ports, p)
+						}
+					}
+				}
+			}
+		}
 	}
 	if err := on.Subscribe(ctx, orgID, trigger, subs); err != nil {
 		return err
@@ -327,18 +443,6 @@ func (s notificationService) subscribe(ctx context.Context, tx pgx.Tx, orgID str
 		}
 		raw, _ := json.Marshal(subs) //nolint:errchkjson // it's only text and choices
 		return facts{"channels": channels, "limits": long(raw)}
-	}
-	name := string(trigger)
-	if trigger.IsRule() {
-		all, err := listRules(ctx, tx, orgID, "")
-		if err != nil {
-			return err
-		}
-		if i := slices.IndexFunc(all, func(r *apiv1.AlertRule) bool { return r.GetTrigger() == name }); i >= 0 {
-			name = all[i].GetSettings().GetName()
-		}
-	} else {
-		name = trigger.Name()
 	}
 	return s.recordChange(ctx, tx, "trigger.changed", string(trigger), name, about(before[trigger]), about(after[trigger]))
 }

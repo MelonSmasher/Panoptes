@@ -205,6 +205,7 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 	}
 	d.Edits.Maker, d.Edits.Model, d.Edits.System, d.Edits.Virtual = said[classify.Maker], said[classify.Model], said[classify.OS], said[classify.Virtual]
 	d.Edits.ReverseProxy = said[classify.ReverseProxy]
+	d.Edits.Revision = editsRevision(d.GetEdits())
 	if d.SearchGap, err = s.searchGap(ctx, orgID, id); err != nil {
 		return nil, err
 	}
@@ -523,6 +524,15 @@ func (s deviceService) UpdateDevice(ctx context.Context, req *connect.Request[ap
 			return noDevice(req.Msg.GetDeviceId())
 		}
 		id = list[0].id
+		if req.Msg.GetRevision() != "" {
+			is, err := editsOf(ctx, tx, who.orgID, id)
+			if err != nil {
+				return err
+			}
+			if err := unchangedFields(req.Msg.GetRevision(), editsRevision(is), e.fields()); err != nil {
+				return err
+			}
+		}
 		if disk := req.Msg.GetDisk(); disk != nil {
 			ok, err := single.HideDisk(ctx, tx, who.orgID, id, disk.GetToken(), disk.GetHidden(), s.now())
 			if err != nil {
@@ -552,6 +562,40 @@ type edit struct {
 	facts       []choice // the same for its maker, model, system, and whether it's a virtual machine or a reverse proxy
 	tags        []string // sorted
 	setTags     bool
+	add, remove []string // tags, whatever others there are
+}
+
+// fields lists what's set, by the names that Edits has for them. Tags aren't among them: see unchangedFields.
+func (e edit) fields() (list []string) {
+	for name, set := range map[string]bool{"name": e.name != nil, "notes": e.notes != nil, "known": e.known != nil, "type": e.kind != nil} {
+		if set {
+			list = append(list, name)
+		}
+	}
+	for _, c := range e.facts {
+		list = append(list, c.field)
+	}
+	return list
+}
+
+// editsOf returns what people have said about a device, but for its tags.
+func editsOf(ctx context.Context, tx pgx.Tx, orgID, id string) (*apiv1.Edits, error) {
+	e := &apiv1.Edits{}
+	if err := tx.QueryRow(ctx, `SELECT notes, known, coalesce((SELECT name FROM device_names n WHERE n.org_id = $1 AND n.device_id = $2 AND n.source = 'user'), '')
+		FROM devices WHERE org_id = $1 AND device_id = $2`, orgID, id).Scan(&e.Notes, &e.Known, &e.Name); err != nil {
+		return nil, fmt.Errorf("reading what people say about a device: %w", err)
+	}
+	org, device := identity.OrgID(orgID), identity.DeviceID(id)
+	var err error
+	if e.Type, err = devices.Chosen(ctx, tx, org, device); err != nil {
+		return nil, err
+	}
+	said, err := devices.ChosenFacts(ctx, tx, org, device)
+	if err != nil {
+		return nil, err
+	}
+	e.Maker, e.Model, e.System, e.Virtual, e.ReverseProxy = said[classify.Maker], said[classify.Model], said[classify.OS], said[classify.Virtual], said[classify.ReverseProxy]
+	return e, nil
 }
 
 // choice is what a user says about a device besides its type.
@@ -607,17 +651,36 @@ func checkEdit(r *apiv1.UpdateDeviceRequest) (edit, error) {
 		}
 		e.facts = append(e.facts, choice{c.fact, c.field, value})
 	}
-	if r.Tags != nil {
-		e.setTags = true
-		for _, tag := range r.GetTags().GetTags() {
+	checkTags := func(list []string) (tags []string, err error) {
+		for _, tag := range list {
 			tag = strings.TrimSpace(tag)
 			if !printable(tag, maxTag) {
-				return e, refuse(connect.CodeInvalidArgument, "a tag has from 1 to %d characters", maxTag)
+				return nil, refuse(connect.CodeInvalidArgument, "a tag has from 1 to %d characters", maxTag)
 			}
 			// Searches don't tell tags apart by case either.
-			if !slices.ContainsFunc(e.tags, func(t string) bool { return sameTag(t, tag) }) {
-				e.tags = append(e.tags, tag)
+			if !slices.ContainsFunc(tags, func(t string) bool { return sameTag(t, tag) }) {
+				tags = append(tags, tag)
 			}
+		}
+		return tags, nil
+	}
+	if c := r.GetChangeTags(); c != nil {
+		if r.Tags != nil {
+			return e, refuse(connect.CodeInvalidArgument, "either replace the tags, or add and remove some")
+		}
+		var err error
+		if e.add, err = checkTags(c.GetAdd()); err != nil {
+			return e, err
+		}
+		if e.remove, err = checkTags(c.GetRemove()); err != nil {
+			return e, err
+		}
+	}
+	if r.Tags != nil {
+		e.setTags = true
+		var err error
+		if e.tags, err = checkTags(r.GetTags().GetTags()); err != nil {
+			return e, err
 		}
 		if len(e.tags) > maxTags {
 			return e, refuse(connect.CodeInvalidArgument, "a device can have up to %d tags", maxTags)
@@ -648,11 +711,24 @@ func (s *Server) edit(ctx context.Context, tx pgx.Tx, who user, id string, e edi
 			before["name"], after["name"] = old, *e.name
 		}
 	}
-	if e.setTags {
+	if e.setTags || len(e.add)+len(e.remove) > 0 {
 		rows, _ := tx.Query(ctx, `SELECT tag FROM device_tags WHERE org_id = $1 AND device_id = $2`, who.orgID, id)
 		old, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
 			return fmt.Errorf("tagging a device: %w", err)
+		}
+		if !e.setTags {
+			among := func(list []string) func(string) bool {
+				return func(tag string) bool {
+					return slices.ContainsFunc(list, func(t string) bool { return sameTag(t, tag) })
+				}
+			}
+			e.tags = slices.DeleteFunc(slices.Clone(old), among(e.remove))
+			e.tags = append(e.tags, slices.DeleteFunc(slices.Clone(e.add), among(e.tags))...)
+			if len(e.tags) > maxTags {
+				return refuse(connect.CodeInvalidArgument, "a device can have up to %d tags", maxTags)
+			}
+			slices.Sort(e.tags)
 		}
 		changed, err := setTags(ctx, tx, who.orgID, id, e.tags, now)
 		if err != nil {

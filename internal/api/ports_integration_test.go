@@ -30,7 +30,7 @@ func TestIntegrationCommonPorts(t *testing.T) {
 	}
 	want := func(what string, want ...*apiv1.CommonPorts) {
 		t.Helper()
-		if diff := cmp.Diff(want, call(t, s.GetSettings, &apiv1.GetSettingsRequest{}).GetCommonPorts(), protocmp.Transform()); diff != "" {
+		if diff := cmp.Diff(want, call(t, s.GetSettings, &apiv1.GetSettingsRequest{}).GetCommonPorts(), protocmp.Transform(), protocmp.IgnoreFields(&apiv1.CommonPorts{}, "revision")); diff != "" {
 			t.Errorf("%s (-want +got):\n%s", what, diff)
 		}
 	}

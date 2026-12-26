@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Checks, SelectField, TextField } from "../../../parts/fields";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Pivots } from "../../../parts/Pivots";
 import { Entry } from "../../../parts/Section";
 import type { Fields } from "../../../parts/useSubmit";
@@ -59,7 +60,7 @@ export function LookupKeyEntry({ of: key }: { of: LookupKey }) {
 export function useNewLookupKey() {
   const create = useChange((api, key: NewLookupKey) => api.createKey(key));
   const network = useQuery(partQuery(useSettingsApi(), "network"));
-  const spaces = network.data?.spaces ?? [];
+  const spaces = useKeptOptions(network.data?.spaces ?? []);
   const [ticked, setTicked] = useState<string[]>();
   const [seen, setSeen] = useState<string[]>([]);
   // If there's only one, there's nothing to choose.

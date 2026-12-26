@@ -38,9 +38,9 @@ export function switchesApi(transport: Transport): SwitchesApi {
     switches: async (signal) => (await api.listInfrastructureDevices({}, { signal })).devices.map(device),
     createSwitch: async (settings, access) =>
       device((await api.createInfrastructureDevice({ settings: writeSettings(settings), access: writeAccess(access) })).device),
-    updateSwitch: async (infrastructureDeviceId, settings, access) =>
+    updateSwitch: async (infrastructureDeviceId, settings, access, revision) =>
       device(
-        (await api.updateInfrastructureDevice({ infrastructureDeviceId, settings: writeSettings(settings), access: access && writeAccess(access) })).device,
+        (await api.updateInfrastructureDevice({ infrastructureDeviceId, settings: writeSettings(settings), access: access && writeAccess(access), revision })).device,
       ),
     async deleteSwitch(infrastructureDeviceId) {
       await api.deleteInfrastructureDevice({ infrastructureDeviceId });
@@ -86,8 +86,8 @@ export function switchesApi(transport: Transport): SwitchesApi {
       return { all: logins.map(login), same: same.map((one) => ({ switches: one.devices.map(loginSwitch), access: shown(one.access), login: one.login && named(one.login) })) };
     },
     createLogin: async (name, access) => login((await api.createSnmpLogin({ name, access: writeAccess(access) })).login),
-    updateLogin: async (loginId, name, access, shortPassphrasesAccepted = false) =>
-      login((await api.updateSnmpLogin({ loginId, name, access: access && writeAccess(access), shortPassphrasesAccepted })).login),
+    updateLogin: async (loginId, name, access, shortPassphrasesAccepted = false, revision) =>
+      login((await api.updateSnmpLogin({ loginId, name, access: access && writeAccess(access), shortPassphrasesAccepted, revision })).login),
     async deleteLogin(loginId) {
       await api.deleteSnmpLogin({ loginId });
     },
@@ -274,7 +274,7 @@ const loginSwitch = (from: SnmpLogin_Device): t.LoginSwitch => ({
 
 function login(from?: SnmpLogin): t.Login {
   if (!from) throw new Error("the server's answer is missing what it's about");
-  return { id: from.loginId, name: from.name, access: shown(from.access), warnings: from.warnings, switches: from.devices.map(loginSwitch) };
+  return { id: from.loginId, name: from.name, access: shown(from.access), warnings: from.warnings, switches: from.devices.map(loginSwitch), revision: from.revision || undefined };
 }
 
 function device(from?: InfrastructureDevice): t.Switch {
@@ -302,6 +302,7 @@ function device(from?: InfrastructureDevice): t.Switch {
     retiredAfterDays: from.retiredAfterDays || undefined,
     needsPerson: from.needsPerson,
     outSince: from.outOfServiceAt && timestampDate(from.outOfServiceAt),
+    revision: from.revision || undefined,
   };
 }
 

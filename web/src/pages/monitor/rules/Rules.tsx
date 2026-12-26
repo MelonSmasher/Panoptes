@@ -1,22 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { KeptOptions } from "../../../parts/Kept";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
-import { counted, every, list } from "../../../parts/words";
+import { capital, counted, every, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../../search/data/context";
 import { filtersQuery, savedQuery } from "../../search/data/queries";
-import type { SavedSearch } from "../../search/data/types";
 import { Ago } from "../../search/parts/Ago";
 import { searchPath } from "../../search/query/build";
 import { Loaded } from "../../settings/parts";
 import { notificationsQuery, rulesQuery, useMonitorApi, useMonitorChange } from "../data/source";
-import type { Rule, RuleSettings, Subscription } from "../data/types";
+import type { Named, Rule, RuleSettings, Subscription } from "../data/types";
 import { saveReadingSearch } from "./readings";
 import { placeOf } from "./address";
-import { Incomplete, RuleForm } from "./RuleForm";
+import { Incomplete, RuleForm, type Searchable } from "./RuleForm";
+import { useOpened } from "../../../parts/useOpened";
 
 /** Saved searches that somebody is alerted about. */
 export function Rules() {
@@ -30,19 +31,19 @@ export function Rules() {
       adding={adding}
     >
       <Loaded query={rulesQuery(useMonitorApi())} what="the rules">
-        {(rules) =>
-          rules.length > 0 ? (
-            <Entries>
-              {rules.map((rule) => (
-                <RuleEntry key={rule.id} rule={rule} />
-              ))}
-            </Entries>
-          ) : (
-            <Notice title="No rules yet">
-              <p>Add one to be told what a saved search finds.</p>
-            </Notice>
-          )
-        }
+        {(rules) => (
+          <Entries
+            empty={
+              <Notice title="No rules yet">
+                <p>Add one to be told what a saved search finds.</p>
+              </Notice>
+            }
+          >
+            {rules.map((rule) => (
+              <RuleEntry key={rule.id} rule={rule} />
+            ))}
+          </Entries>
+        )}
       </Loaded>
     </Section>
   );
@@ -117,18 +118,18 @@ function RuleEntry({ rule }: { rule: Rule }) {
 }
 
 /** Rules can only go by shared searches. */
-function WithSearches({ readings, children }: { readings?: boolean; children(searches: SavedSearch[]): ReactNode }) {
+function WithSearches({ readings, present, children }: { readings?: boolean; /** The one that a rule goes by already. */ present?: Named; children(searches: Searchable[]): ReactNode }) {
   return (
     <Loaded query={savedQuery(useSearchApi())} what="the searches">
-      {(all) => {
-        const shared = all.filter((s) => s.settings.shared);
-        if (readings || shared.length > 0) return children(shared);
-        return (
-          <p>
-            A rule needs a search that's saved and shared, and there's none. <Link to="/searches">Saved searches</Link>
-          </p>
-        );
-      }}
+      {(all) => (
+        <KeptOptions<Searchable> options={all.filter((s) => s.settings.shared)} present={present && [{ id: present.id, settings: { name: present.name } }]}>
+          {(shared) => readings || shared.length > 0 ? children(shared) : (
+            <p>
+              A rule needs a search that's saved and shared, and there's none. <Link to="/searches">Saved searches</Link>
+            </p>
+          )}
+        </KeptOptions>
+      )}
     </Loaded>
   );
 }
@@ -183,19 +184,32 @@ function AddRule({ searchId, close }: { searchId?: string; close: () => void }) 
 }
 
 function EditRule({ rule, close }: { rule: Rule; close: () => void }) {
-  const update = useMonitorChange((api, id: string, settings: RuleSettings) => api.updateRule(id, settings));
+  const update = useMonitorChange((api, id: string, settings: RuleSettings, revision?: string) => api.updateRule(id, settings, revision));
+  const api = useMonitorApi();
   const done = useDone();
+  const opened = useOpened(
+    rule,
+    async () => (await api.rules()).find(({ id }) => id === rule.id),
+    ({ search, settings: { name, mode, repeatHours, enabled, ignored } }) => [
+      { label: "Turned on", value: enabled ? "Yes" : "No" },
+      { label: "Search", value: search.name },
+      { label: "How often to alert", value: mode === "new" ? "Once" : capital(every((repeatHours || 24) * 60)) },
+      { label: "Ignored", value: ignored.map((i) => `${placeOf(i)}${i.note && `, ${i.note}`}`).join("\n") || "Nothing" },
+      { label: "Name", value: name },
+    ],
+  );
   return (
-    <WithSearches>
+    <WithSearches present={opened.first.search}>
       {(searches) => (
         <RuleForm
           action="Save the rule"
           busyAction="Saving it…"
           searches={searches}
-          settings={rule.settings}
+          settings={opened.first.settings}
+          opened={opened}
           onCancel={close}
           save={async (settings) => {
-            await update(rule.id, settings);
+            await update(rule.id, settings, opened.revision());
             done(`Saved ${settings.name}.`);
             close();
           }}

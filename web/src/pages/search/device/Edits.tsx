@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
-import { describeError } from "../../../api/errors";
+import { useParams } from "react-router";
+import { describeError, isChanged, isGone } from "../../../api/errors";
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
+import { Gone, useKept } from "../../../parts/Kept";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { deviceQuery, filtersQuery, systemsQuery } from "../data/queries";
-import type { Device, DeviceChanges } from "../data/types";
+import type { Device, DeviceChanges, DeviceEdits } from "../data/types";
 import { kindName } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
 import { proxies } from "../parts/reverseProxy";
@@ -15,7 +17,9 @@ import { hypervisors } from "../parts/virtual";
 
 /** What people say about the device. Whoever may change it can do so in place. */
 export function Edits({ device }: { device: Device }) {
-  return mayEdit(useSession().session) ? <Editable key={device.id} device={device} /> : <Noted device={device} />;
+  const { id } = useParams();
+  // Key by the address bar ID so a background merge doesn't remount an open form.
+  return mayEdit(useSession().session) ? <Editable key={id ?? device.id} device={device} /> : <Noted device={device} />;
 }
 
 /** Whether anybody has said anything about it. */
@@ -78,21 +82,44 @@ function Noted({ device }: { device: Device }) {
 export function useSaving(device: Device) {
   const api = useSearchApi();
   const queries = useQueryClient();
+  const { id } = useParams();
   return {
     mutationFn: (changes: DeviceChanges) => api.update(device.id, changes),
     onSuccess: (updated: Device) => {
       queries.setQueryData(deviceQuery(api, device.id).queryKey, updated);
+      if (id && id !== device.id) queries.setQueryData(deviceQuery(api, id).queryKey, updated);
       for (const key of ["search", "count", "timeline", "document"]) void queries.invalidateQueries({ queryKey: [key] });
+    },
+    // Refresh so pressing Cancel and Edit opens the other person's version.
+    onError: (err: Error) => {
+      if (isChanged(err)) void queries.invalidateQueries({ queryKey: ["device"] });
     },
   };
 }
 
 function Editable({ device }: { device: Device }) {
   const change = useMutation(useSaving(device));
-  const save = (changes: DeviceChanges) => change.mutateAsync(changes);
+  const api = useSearchApi();
+  const queries = useQueryClient();
+  const { name, tags, notes, known, type, maker, model, system, virtual, reverseProxy, revision } = device.edits;
+  /** For what's chosen with one click. Whoever does that has seen what's on the page right now. */
+  const choose = (changes: DeviceChanges) =>
+    change.mutate({ ...changes, revision }, { onError: (err) => isChanged(err) && void queries.invalidateQueries({ queryKey: deviceQuery(api, device.id).queryKey }) });
+  /** An older server knows nothing about adding and removing, and would only say that it's done. */
+  const changeTags = (one: TagChange, { addTags = [], removeTags = [] } = one) =>
+    change.mutateAsync(revision ? one : { tags: [...tags.filter((t) => !removeTags.includes(t)), ...addTags] });
+  /** For what takes a while to write. seen is what was there at the start. */
+  const write = (field: TextEdit): Writes => ({
+    revision,
+    save: (value, seen) => change.mutateAsync({ [field]: value, revision: seen }),
+    now: async () => {
+      const { edits } = await api.device(device.id);
+      return { value: edits[field], revision: edits.revision };
+    },
+  });
+  const theirs = change.error && isChanged(change.error) ? Object.keys(change.variables ?? {}).some((f) => texts.includes(f as TextEdit)) ? "written" : "chosen" : undefined;
   // It stays as it was once somebody has chosen a type, or the fields would close under their hands.
   const [unknown] = useState(device.kind.type === "");
-  const { name, tags, notes, known, type, maker, model, system, virtual, reverseProxy } = device.edits;
   return (
     <section className="edits" id="notes" aria-labelledby="edits-title">
       <h2 id="edits-title">Notes on it</h2>
@@ -101,26 +128,31 @@ function Editable({ device }: { device: Device }) {
           type="checkbox"
           checked={known}
           disabled={change.isPending}
-          onChange={(event) => change.mutate({ known: event.target.checked })}
+          onChange={(event) => choose({ known: event.target.checked })}
         />
         It belongs here
       </label>
-      <EditableText label="Name" value={name} empty="Uses the name it reports" onSave={(next) => save({ name: next })} />
-      <Tags tags={tags} busy={change.isPending} onSave={(next) => save({ tags: next })} />
-      <EditableText label="Notes" value={notes} empty="None yet" long onSave={(next) => save({ notes: next })} />
+      <EditableText label="Name" value={name} empty="Uses the name it reports" writes={write("name")} />
+      <Tags tags={tags} busy={change.isPending} onChange={changeTags} />
+      <EditableText label="Notes" value={notes} empty="None yet" long writes={write("notes")} />
       {/* It's all above already, and seldom wrong. If nobody knows what it is, somebody here may. */}
       <details className="edits__correct" open={unknown}>
         <summary>Correct what it is</summary>
         <div>
-          <EditableText label="Made by" value={maker} empty={rules} most={64} onSave={(next) => save({ maker: next })} />
-          <EditableText label="Model" value={model} empty={rules} most={64} onSave={(next) => save({ model: next })} />
-          <KindChoice type={type} busy={change.isPending} onChange={(next) => change.mutate({ type: next })} />
-          <SystemChoice system={system} busy={change.isPending} onChange={(next) => change.mutate({ system: next })} />
-          <VirtualChoice virtual={virtual} busy={change.isPending} onChange={(next) => change.mutate({ virtual: next })} />
-          <ProxyChoice proxy={reverseProxy} busy={change.isPending} onChange={(next) => change.mutate({ reverseProxy: next })} />
+          <EditableText label="Made by" value={maker} empty={rules} most={64} writes={write("maker")} />
+          <EditableText label="Model" value={model} empty={rules} most={64} writes={write("model")} />
+          <KindChoice type={type} busy={change.isPending} onChange={(next) => choose({ type: next })} />
+          <SystemChoice system={system} busy={change.isPending} onChange={(next) => choose({ system: next })} />
+          <VirtualChoice virtual={virtual} busy={change.isPending} onChange={(next) => choose({ virtual: next })} />
+          <ProxyChoice proxy={reverseProxy} busy={change.isPending} onChange={(next) => choose({ reverseProxy: next })} />
         </div>
       </details>
-      {change.error && (
+      {theirs === "chosen" && (
+        <p role="alert" className="edits__error">
+          This has changed since you opened it. It shows what's there now. Choose again if yours is right.
+        </p>
+      )}
+      {change.error && !theirs && (
         <p role="alert" className="edits__error">
           That wasn't saved. {describeError(change.error).title}. {visible(describeError(change.error).detail)}
         </p>
@@ -131,6 +163,18 @@ function Editable({ device }: { device: Device }) {
 
 const rules = "What Panoptes finds";
 
+const texts = ["name", "notes", "maker", "model"] as const;
+type TextEdit = (typeof texts)[number];
+
+/** How a text is saved. */
+interface Writes {
+  /** What the device's edits are right now. */
+  revision: DeviceEdits["revision"];
+  save(value: string, seen: DeviceEdits["revision"]): Promise<unknown>;
+  /** Fetches what's there now. */
+  now(): Promise<{ value: string; revision: DeviceEdits["revision"] }>;
+}
+
 interface EditableProps {
   label: string;
   value: string;
@@ -139,13 +183,18 @@ interface EditableProps {
   long?: boolean;
   /** How many characters it can have. */
   most?: number;
-  onSave(value: string): Promise<unknown>;
+  writes: Writes;
 }
 
-function EditableText({ label, value, empty, long = false, most, onSave }: EditableProps) {
+function EditableText({ label, value, empty, long = false, most, writes }: EditableProps) {
+  // What was there when somebody began to write, and what they've been shown since.
+  const [first, setFirst] = useState(value);
+  const [seen, setSeen] = useState<{ revision: DeviceEdits["revision"]; theirs?: string }>();
   const id = useId();
   const [mode, setMode] = useState<"initial" | "editing" | "closed">("initial");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  const gone = useKept(mode === "editing");
 
   if (mode !== "editing") {
     return (
@@ -154,7 +203,12 @@ function EditableText({ label, value, empty, long = false, most, onSave }: Edita
         <p className={value ? undefined : "edits__empty"}>
           {value ? <Untrusted text={value} multiline={long} /> : empty}
         </p>
-        <button className="button button--quiet" type="button" autoFocus={mode === "closed"} onClick={() => setMode("editing")}>
+        <button className="button button--quiet" type="button" autoFocus={mode === "closed"} onClick={() => {
+            setFirst(value);
+            setSeen({ revision: writes.revision });
+            setFailed("");
+            setMode("editing");
+          }}>
           Edit <span className="visually-hidden">{label.toLowerCase()}</span>
         </button>
       </div>
@@ -165,17 +219,21 @@ function EditableText({ label, value, empty, long = false, most, onSave }: Edita
     event.preventDefault();
     const next = String(new FormData(event.currentTarget).get("value")).trim();
     setBusy(true);
+    setFailed("");
     try {
-      await onSave(next);
+      await writes.save(next, seen?.revision);
       setMode("closed");
-    } catch {
-      // The section says what went wrong. The form stays, so that nothing typed is lost.
+    } catch (err) {
+      // The section says what went wrong, but for this. The form stays, so that nothing typed is lost.
+      if (isChanged(err)) await writes.now().then((now) => setSeen({ revision: now.revision, theirs: now.value }), (why) =>
+        setFailed(isGone(why) ? "That wasn't saved, because the device is gone." : "That wasn't saved, because it has changed since you opened it. What it says now couldn't be fetched. Try again in a moment."),
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const field = { id, name: "value", className: "input", defaultValue: value, autoFocus: true };
+  const field = { id, name: "value", className: "input", defaultValue: first, autoFocus: true };
   return (
     <form
       className="edits__form"
@@ -184,9 +242,26 @@ function EditableText({ label, value, empty, long = false, most, onSave }: Edita
     >
       <label htmlFor={id}>{label}</label>
       {long ? <textarea {...field} rows={5} maxLength={10_000} /> : <input {...field} maxLength={most ?? 200} />}
+      {seen?.theirs !== undefined && (
+        <div className="form__changed" role="alert">
+          <p>This has changed since you opened it.</p>
+          <dl>
+            <div>
+              <dt>{label}</dt>
+              <dd>{seen.theirs ? <Untrusted text={seen.theirs} multiline={long} /> : empty}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
+      {gone && !busy && seen?.theirs === undefined && <Gone />}
+      {failed && (
+        <p role="alert" className="edits__error">
+          {failed}
+        </p>
+      )}
       <div className="form__buttons">
         <button className="button" type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Save"}
+          {busy ? "Saving…" : seen?.theirs !== undefined ? "Save mine anyway" : "Save"}
         </button>
         <button className="button button--quiet" type="button" onClick={() => setMode("closed")}>
           Cancel
@@ -280,16 +355,36 @@ function ProxyChoice({ proxy, busy, onChange }: { proxy: string; busy: boolean; 
   );
 }
 
-function Tags({ tags, busy, onSave }: { tags: string[]; busy: boolean; onSave(tags: string[]): Promise<unknown> }) {
+interface TagChange {
+  addTags?: string[];
+  removeTags?: string[];
+}
+
+function Tags({ tags, busy, onChange }: { tags: string[]; busy: boolean; onChange(change: TagChange): Promise<Device> }) {
   const [draft, setDraft] = useState("");
+  const [failed, setFailed] = useState<"added" | "removed">();
+  const gone = useKept(draft !== "");
+  const has = (all: string[], tag: string) => all.some((t) => t.toLowerCase() === tag.toLowerCase());
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const tag = draft.trim();
     if (!tag) return;
+    setFailed(undefined);
     try {
-      if (!tags.some((t) => t.toLowerCase() === tag.toLowerCase())) await onSave([...tags, tag]);
-      setDraft("");
+      // An older server doesn't know about adding, and answers as if it had been done.
+      if (has(tags, tag) || has((await onChange({ addTags: [tag] })).edits.tags, tag)) setDraft("");
+      else setFailed("added");
+    } catch {
+      // As above.
+    }
+  }
+
+  async function remove(tag: string) {
+    setFailed(undefined);
+    try {
+      // An older server ignores remove_tags and returns the tag still there.
+      if (has((await onChange({ removeTags: [tag] })).edits.tags, tag)) setFailed("removed");
     } catch {
       // As above.
     }
@@ -307,7 +402,7 @@ function Tags({ tags, busy, onSave }: { tags: string[]; busy: boolean; onSave(ta
                 type="button"
                 disabled={busy}
                 aria-label={`Take the tag ${visible(tag)} off`}
-                onClick={() => void onSave(tags.filter((t) => t !== tag)).catch(() => {})}
+                onClick={() => void remove(tag)}
               >
                 ×
               </button>
@@ -328,6 +423,12 @@ function Tags({ tags, busy, onSave }: { tags: string[]; busy: boolean; onSave(ta
           Add
         </button>
       </form>
+      {gone && <Gone />}
+      {failed && (
+        <p role="alert" className="edits__error">
+          The tag wasn't {failed}. Load the page again, and then try once more.
+        </p>
+      )}
     </div>
   );
 }

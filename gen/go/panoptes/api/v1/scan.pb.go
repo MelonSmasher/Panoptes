@@ -1077,9 +1077,11 @@ type GetDeviceScansResponse struct {
 	// The same for cameras, which are the ports with RTSP.
 	Cameras *CameraPictures `protobuf:"bytes,7,opt,name=cameras,proto3" json:"cameras,omitempty"`
 	// Ports of machines that refused the last look, and most likely only because somebody else was connected.
-	BusyPorts     []*BusyPort `protobuf:"bytes,8,rep,name=busy_ports,json=busyPorts,proto3" json:"busy_ports,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	BusyPorts []*BusyPort `protobuf:"bytes,8,rep,name=busy_ports,json=busyPorts,proto3" json:"busy_ports,omitempty"`
+	// The same for the settings: see UpdateScanSettings.
+	SettingsRevision string `protobuf:"bytes,9,opt,name=settings_revision,json=settingsRevision,proto3" json:"settings_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetDeviceScansResponse) Reset() {
@@ -1166,6 +1168,13 @@ func (x *GetDeviceScansResponse) GetBusyPorts() []*BusyPort {
 		return x.BusyPorts
 	}
 	return nil
+}
+
+func (x *GetDeviceScansResponse) GetSettingsRevision() string {
+	if x != nil {
+		return x.SettingsRevision
+	}
+	return ""
 }
 
 // BusyPort is a TCP port that only machines, medical devices and adapters have. Many of them take one connection at a time, and refuse
@@ -2784,9 +2793,12 @@ func (x *CancelScanResponse) GetScans() []*DeviceScan {
 }
 
 type UpdateScanSettingsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Settings      *ScanSettings          `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Settings *ScanSettings          `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2835,12 +2847,20 @@ func (x *UpdateScanSettingsRequest) GetSettings() *ScanSettings {
 	return nil
 }
 
+func (x *UpdateScanSettingsRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 type UpdateScanSettingsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Settings      *ScanSettings          `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
-	Scans         []*DeviceScan          `protobuf:"bytes,2,rep,name=scans,proto3" json:"scans,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Settings         *ScanSettings          `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	Scans            []*DeviceScan          `protobuf:"bytes,2,rep,name=scans,proto3" json:"scans,omitempty"`
+	SettingsRevision string                 `protobuf:"bytes,3,opt,name=settings_revision,json=settingsRevision,proto3" json:"settings_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateScanSettingsResponse) Reset() {
@@ -2885,6 +2905,13 @@ func (x *UpdateScanSettingsResponse) GetScans() []*DeviceScan {
 		return x.Scans
 	}
 	return nil
+}
+
+func (x *UpdateScanSettingsResponse) GetSettingsRevision() string {
+	if x != nil {
+		return x.SettingsRevision
+	}
+	return ""
 }
 
 var File_panoptes_api_v1_scan_proto protoreflect.FileDescriptor
@@ -2955,7 +2982,7 @@ const file_panoptes_api_v1_scan_proto_rawDesc = "" +
 	"\x0eREASON_ADDRESS\x10\x03\x12\x10\n" +
 	"\fREASON_PORTS\x10\x04\"4\n" +
 	"\x15GetDeviceScansRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xfb\x03\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xa8\x04\n" +
 	"\x16GetDeviceScansResponse\x129\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1d.panoptes.api.v1.ScanSettingsR\bsettings\x121\n" +
 	"\x05scans\x18\x02 \x03(\v2\x1b.panoptes.api.v1.DeviceScanR\x05scans\x12L\n" +
@@ -2965,7 +2992,8 @@ const file_panoptes_api_v1_scan_proto_rawDesc = "" +
 	"\x03vnc\x18\x06 \x01(\v2\x1c.panoptes.api.v1.VncPicturesR\x03vnc\x129\n" +
 	"\acameras\x18\a \x01(\v2\x1f.panoptes.api.v1.CameraPicturesR\acameras\x128\n" +
 	"\n" +
-	"busy_ports\x18\b \x03(\v2\x19.panoptes.api.v1.BusyPortR\tbusyPorts\"\xd2\x01\n" +
+	"busy_ports\x18\b \x03(\v2\x19.panoptes.api.v1.BusyPortR\tbusyPorts\x12+\n" +
+	"\x11settings_revision\x18\t \x01(\tR\x10settingsRevision\"\xd2\x01\n" +
 	"\bBusyPort\x12;\n" +
 	"\raddress_space\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\faddressSpace\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\tR\x02ip\x12\x12\n" +
@@ -3068,13 +3096,15 @@ const file_panoptes_api_v1_scan_proto_rawDesc = "" +
 	"\x11CancelScanRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"G\n" +
 	"\x12CancelScanResponse\x121\n" +
-	"\x05scans\x18\x01 \x03(\v2\x1b.panoptes.api.v1.DeviceScanR\x05scans\"s\n" +
+	"\x05scans\x18\x01 \x03(\v2\x1b.panoptes.api.v1.DeviceScanR\x05scans\"\x8f\x01\n" +
 	"\x19UpdateScanSettingsRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x129\n" +
-	"\bsettings\x18\x02 \x01(\v2\x1d.panoptes.api.v1.ScanSettingsR\bsettings\"\x8a\x01\n" +
+	"\bsettings\x18\x02 \x01(\v2\x1d.panoptes.api.v1.ScanSettingsR\bsettings\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\tR\brevision\"\xb7\x01\n" +
 	"\x1aUpdateScanSettingsResponse\x129\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1d.panoptes.api.v1.ScanSettingsR\bsettings\x121\n" +
-	"\x05scans\x18\x02 \x03(\v2\x1b.panoptes.api.v1.DeviceScanR\x05scans*\xda\x02\n" +
+	"\x05scans\x18\x02 \x03(\v2\x1b.panoptes.api.v1.DeviceScanR\x05scans\x12+\n" +
+	"\x11settings_revision\x18\x03 \x01(\tR\x10settingsRevision*\xda\x02\n" +
 	"\tScanState\x12\x1a\n" +
 	"\x16SCAN_STATE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SCAN_STATE_PLANNED\x10\x01\x12\x17\n" +

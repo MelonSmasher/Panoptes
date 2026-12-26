@@ -183,7 +183,7 @@ test("editing one keeps what isn't changed, and can turn it off", async () => {
     repeatHours: 168,
     enabled: false,
     ignored: [{ ip: "192.0.2.1", port: 443, space: { id: "aspace_main", name: "main" }, note: "The gateway makes its own, and nobody checks it" }],
-  });
+  }, undefined);
   expect((await row("Certificates to renew")).textContent).toContain("Turned off");
 });
 

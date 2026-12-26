@@ -616,6 +616,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 			(family(d.address) = 4 AND EXISTS (SELECT 1 FROM ranges r
 				WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address)),
 			i.version, coalesce((`+mayuse.VersionInUse("i")+`) = 'v2c', false), coalesce(i.username, ''), coalesce(i.auth_protocol, ''), coalesce(i.priv_protocol, ''), l.login_id, l.name,
+			CASE WHEN i.login_copy IS DISTINCT FROM i.credentials THEN i.credentials END,
 			coalesce(i.port, $3), coalesce(i.profile, 'auto'), `+minutes(`topology_every`)+`, `+minutes(`fdb_every`)+`, `+minutes(`neighbors_every`)+`, coalesce(i.careful_neighbors, ''), coalesce(CASE WHEN d.retirement_waiting_since IS NULL THEN d.retirement_question END,'')
 		FROM infrastructure_devices d
 		JOIN sites s ON s.org_id = d.org_id AND s.site_id = d.site_id
@@ -631,6 +632,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	byID, pollers := map[string]*apiv1.InfrastructureDevice{}, map[string]bool{}
 	warningsByID := map[string]string{}
 	keptBack, others, overV2C := map[string]mayuse.Reason{}, map[string]bool{}, map[string]bool{}
+	ownSealed, vrfSealed := map[string][]byte{}, map[string][][]byte{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.InfrastructureDevice, error) {
 		set := &apiv1.InfrastructureSettings{}
 		d := &apiv1.InfrastructureDevice{Settings: set, Site: &apiv1.Named{}, AddressSpace: &apiv1.Named{}}
@@ -641,11 +643,12 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var other bool
 		var withheld mayuse.Reason
 		var attachedSpace, v2c bool // v2c is for the login that it's read with now
+		var sealed []byte
 		var question string
 		a := &apiv1.InfrastructureDevice_Access{}
 		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &displacedAt, &d.Found, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
-			&version, &v2c, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
+			&version, &v2c, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &sealed, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
 			return nil, err
 		}
 		d.OutOfServiceAt = timestamp(outAt)
@@ -676,7 +679,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		if question != "" {
 			warningsByID[d.GetInfrastructureDeviceId()] = question
 		}
-		byID[d.GetInfrastructureDeviceId()], keptBack[d.GetInfrastructureDeviceId()], overV2C[d.GetInfrastructureDeviceId()] = d, withheld, v2c
+		byID[d.GetInfrastructureDeviceId()], keptBack[d.GetInfrastructureDeviceId()], overV2C[d.GetInfrastructureDeviceId()], ownSealed[d.GetInfrastructureDeviceId()] = d, withheld, v2c, sealed
 		return d, nil
 	})
 	if err != nil {
@@ -684,22 +687,23 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	}
 
 	rows, err = q.Query(ctx, `
-		SELECT infrastructure_device_id, vrf, address_space_id, snmp_context, snmp_community IS NOT NULL FROM infrastructure_vrfs
+		SELECT infrastructure_device_id, vrf, address_space_id, snmp_context, snmp_community FROM infrastructure_vrfs
 		WHERE org_id = $1 AND ($2 = '' OR infrastructure_device_id = $2) ORDER BY infrastructure_device_id, vrf`, orgID, id)
 	if err != nil {
 		return nil, fmt.Errorf("listing VRFs: %w", err)
 	}
 	var of, vrf, space, snmpContext string
-	var own bool
-	if _, err := pgx.ForEachRow(rows, []any{&of, &vrf, &space, &snmpContext, &own}, func() error {
+	var vrfSecret []byte
+	if _, err := pgx.ForEachRow(rows, []any{&of, &vrf, &space, &snmpContext, &vrfSecret}, func() error {
 		d := byID[of]
 		if d == nil {
 			return nil // it was added just now
 		}
 		d.Settings.Vrfs = append(d.Settings.Vrfs, &apiv1.InfrastructureSettings_Vrf{Name: vrf, AddressSpaceId: space, Context: snmpContext})
-		if own && d.GetAccess() != nil {
+		if len(vrfSecret) > 0 && d.GetAccess() != nil {
 			d.Access.Vrfs = append(d.Access.Vrfs, vrf)
 		}
+		vrfSealed[of] = append(vrfSealed[of], slices.Clone(vrfSecret))
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("listing VRFs: %w", err)
@@ -717,6 +721,16 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("listing ports: %w", err)
+	}
+
+	for _, d := range list {
+		id := d.GetInfrastructureDeviceId()
+		access := d.GetAccess()
+		if access.GetLogin() != nil {
+			// A shared login's user or protocols belong to the login, not to each switch that takes it.
+			access = &apiv1.InfrastructureDevice_Access{Login: access.GetLogin(), Vrfs: access.GetVrfs()}
+		}
+		d.Revision = revisionOf(d.GetSettings(), access, ownSealed[id], vrfSealed[id])
 	}
 
 	eyes := map[string]*eyeRow{}
@@ -1019,6 +1033,9 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 		}
 		if old.GetOutOfServiceAt() != nil {
 			return refuse(connect.CodeFailedPrecondition, "%s is out of service; bring it back first", old.GetSettings().GetName())
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
+			return err
 		}
 		if a == nil && old.GetAccess() == nil {
 			return refuse(connect.CodeInvalidArgument, "it needs a login: a shared one, an SNMPv3 user, or a community string")

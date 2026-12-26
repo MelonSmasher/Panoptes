@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Link } from "react-router";
 import { useTitle } from "../shell/useTitle";
 import { Untrusted } from "../text/Untrusted";
+import { useKeptItems } from "./Kept";
 import { Menu } from "./Menu";
 import { usePanels, type Action } from "./Panels";
 import "./form.css";
@@ -134,8 +135,10 @@ interface EntryProps {
   here?: boolean;
 }
 
-export function Entries({ children }: { children: ReactNode }) {
-  return <ul className="entries">{children}</ul>;
+/** A list of things. One that has a form open stays until that's closed, even if somebody has deleted it. */
+export function Entries({ empty = null, children }: { /** What to show if there's nothing in it. */ empty?: ReactNode; children: ReactNode }) {
+  const items = useKeptItems(children);
+  return items.length > 0 ? <ul className="entries">{items}</ul> : empty;
 }
 
 /** One thing in a list, with what can be done to it. */

@@ -1,6 +1,7 @@
 import { useParams } from "react-router";
 import { SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { counted, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
@@ -10,6 +11,7 @@ import { Pivot } from "../../search/parts/Pivot";
 import { partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Named, Network, Site, SiteSettings } from "../data/types";
 import { Loaded } from "../parts";
+import { useOpened } from "../../../parts/useOpened";
 
 /** The places, and the address spaces that they're in. */
 export function Sites() {
@@ -24,27 +26,25 @@ export function Sites() {
       <Loaded query={partQuery(useSettingsApi(), "network")} what="the sites">
         {(network) => (
           <>
-            {network.sites.length > 0 ? (
-              <Entries>
-                {network.sites.map((site) => (
-                  <SiteEntry key={site.id} site={site} network={network} />
-                ))}
-              </Entries>
-            ) : (
-              <Notice title="No sites yet" />
-            )}
+            <Entries
+              empty={
+                <Notice title="No sites yet" />
+              }
+            >
+              {network.sites.map((site) => (
+                <SiteEntry key={site.id} site={site} network={network} />
+              ))}
+            </Entries>
             <Part
               title="Address spaces"
               intro="For sites that use the same addresses for different devices."
               add={{ name: "Add an address space", panel: (close) => <AddSpace close={close} /> }}
             >
-              {network.spaces.length > 0 && (
-                <Entries>
-                  {network.spaces.map((space) => (
-                    <SpaceEntry key={space.id} space={space} network={network} />
-                  ))}
-                </Entries>
-              )}
+              <Entries>
+                {network.spaces.map((space) => (
+                  <SpaceEntry key={space.id} space={space} network={network} />
+                ))}
+              </Entries>
             </Part>
           </>
         )}
@@ -73,7 +73,8 @@ function SiteEntry({ site, network }: { site: Site; network: Network }) {
 }
 
 /** What a site consists of. The first one doesn't need to know about address spaces. */
-export function SiteFields({ site, spaces }: { site?: Site; spaces: Named[] }) {
+export function SiteFields({ site, spaces: current }: { site?: Site; spaces: Named[] }) {
+  const spaces = useKeptOptions(current, site && [site.space]);
   return (
     <>
       <TextField label="Name" name="name" placeholder="Office" defaultValue={site?.name} maxLength={100} required autoFocus />
@@ -119,20 +120,23 @@ function AddSite({ close }: { close: () => void }) {
 }
 
 function EditSite({ site, network, close }: { site: Site; network: Network; close: () => void }) {
-  const update = useChange((api, id: string, settings: SiteSettings) => api.updateSite(id, settings));
+  const update = useChange((api, id: string, settings: SiteSettings, revision?: string) => api.updateSite(id, settings, revision));
+  const api = useSettingsApi();
   const done = useDone();
+  const opened = useOpened(site, async () => (await api.network()).sites.find(({ id }) => id === site.id), (now) => [{ label: "Name", value: now.name }, { label: "Address space", value: now.space.name }]);
   return (
     <Form
       action="Save the site"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
-        const { name } = await update(site.id, { name: field("name").trim(), spaceId: field("space") });
+        const { name } = await update(site.id, { name: field("name").trim(), spaceId: field("space") }, opened.revision());
         done(`Saved ${name}.`);
         close();
       }}
     >
-      <SiteFields site={site} spaces={network.spaces} />
+      <SiteFields site={opened.first} spaces={network.spaces} />
     </Form>
   );
 }
@@ -205,21 +209,24 @@ function AddSpace({ close }: { close: () => void }) {
   );
 }
 
-function RenameSpace({ space, close }: { space: Named; close: () => void }) {
-  const update = useChange((api, id: string, name: string) => api.updateSpace(id, name));
+function RenameSpace({ space, close }: { space: Network["spaces"][number]; close: () => void }) {
+  const update = useChange((api, id: string, name: string, revision?: string) => api.updateSpace(id, name, revision));
+  const api = useSettingsApi();
   const done = useDone();
+  const opened = useOpened(space, async () => (await api.network()).spaces.find(({ id }) => id === space.id), (now) => [{ label: "Name", value: now.name }]);
   return (
     <Form
       action="Rename it"
       busyAction="Renaming it…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
-        const { name } = await update(space.id, field("name").trim());
+        const { name } = await update(space.id, field("name").trim(), opened.revision());
         done(`${space.name} is now called ${name}.`);
         close();
       }}
     >
-      <TextField label="Name" name="name" defaultValue={space.name} maxLength={100} required autoFocus />
+      <TextField label="Name" name="name" defaultValue={opened.first.name} maxLength={100} required autoFocus />
     </Form>
   );
 }

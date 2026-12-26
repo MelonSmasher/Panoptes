@@ -121,6 +121,8 @@ type Eye struct {
 	SpeaksForOthers []*SpeaksForOthers `protobuf:"bytes,19,rep,name=speaks_for_others,json=speaksForOthers,proto3" json:"speaks_for_others,omitempty"`
 	// No administrator has let in the keys that it has now, so it gets no login.
 	Unapproved bool `protobuf:"varint,20,opt,name=unapproved,proto3" json:"unapproved,omitempty"`
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision string `protobuf:"bytes,21,opt,name=revision,proto3" json:"revision,omitempty"`
 	// How many switches, routers and access points it has the login of, by its newest config.
 	SwitchLogins  uint32 `protobuf:"varint,22,opt,name=switch_logins,json=switchLogins,proto3" json:"switch_logins,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -295,6 +297,13 @@ func (x *Eye) GetUnapproved() bool {
 		return x.Unapproved
 	}
 	return false
+}
+
+func (x *Eye) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 func (x *Eye) GetSwitchLogins() uint32 {
@@ -553,8 +562,11 @@ type UpdateEyeRequest struct {
 	RoutedAddressSpaceId string `protobuf:"bytes,4,opt,name=routed_address_space_id,json=routedAddressSpaceId,proto3" json:"routed_address_space_id,omitempty"`
 	// 0 means 1000. Up to 10000.
 	RoutedPacketsPerSecond uint32 `protobuf:"varint,5,opt,name=routed_packets_per_second,json=routedPacketsPerSecond,proto3" json:"routed_packets_per_second,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,6,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateEyeRequest) Reset() {
@@ -620,6 +632,13 @@ func (x *UpdateEyeRequest) GetRoutedPacketsPerSecond() uint32 {
 		return x.RoutedPacketsPerSecond
 	}
 	return 0
+}
+
+func (x *UpdateEyeRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateEyeResponse struct {
@@ -1609,7 +1628,7 @@ var File_panoptes_api_v1_eye_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_eye_proto_rawDesc = "" +
 	"\n" +
-	"\x19panoptes/api/v1/eye.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x80\b\n" +
+	"\x19panoptes/api/v1/eye.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x9c\b\n" +
 	"\x03Eye\x12\x15\n" +
 	"\x06eye_id\x18\x01 \x01(\tR\x05eyeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12*\n" +
@@ -1637,7 +1656,8 @@ const file_panoptes_api_v1_eye_proto_rawDesc = "" +
 	"\x11speaks_for_others\x18\x13 \x03(\v2 .panoptes.api.v1.SpeaksForOthersR\x0fspeaksForOthers\x12\x1e\n" +
 	"\n" +
 	"unapproved\x18\x14 \x01(\bR\n" +
-	"unapproved\x12#\n" +
+	"unapproved\x12\x1a\n" +
+	"\brevision\x18\x15 \x01(\tR\brevision\x12#\n" +
 	"\rswitch_logins\x18\x16 \x01(\rR\fswitchLogins\"\xdd\t\n" +
 	"\tEyeStatus\x126\n" +
 	"\x05guard\x18\x01 \x01(\v2 .panoptes.api.v1.EyeStatus.GuardR\x05guard\x12D\n" +
@@ -1683,13 +1703,14 @@ const file_panoptes_api_v1_eye_proto_rawDesc = "" +
 	"\rGetEyeRequest\x12\x15\n" +
 	"\x06eye_id\x18\x01 \x01(\tR\x05eyeId\"8\n" +
 	"\x0eGetEyeResponse\x12&\n" +
-	"\x03eye\x18\x01 \x01(\v2\x14.panoptes.api.v1.EyeR\x03eye\"\xc8\x01\n" +
+	"\x03eye\x18\x01 \x01(\v2\x14.panoptes.api.v1.EyeR\x03eye\"\xe4\x01\n" +
 	"\x10UpdateEyeRequest\x12\x15\n" +
 	"\x06eye_id\x18\x01 \x01(\tR\x05eyeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
 	"\asite_id\x18\x03 \x01(\tR\x06siteId\x125\n" +
 	"\x17routed_address_space_id\x18\x04 \x01(\tR\x14routedAddressSpaceId\x129\n" +
-	"\x19routed_packets_per_second\x18\x05 \x01(\rR\x16routedPacketsPerSecond\";\n" +
+	"\x19routed_packets_per_second\x18\x05 \x01(\rR\x16routedPacketsPerSecond\x12\x1a\n" +
+	"\brevision\x18\x06 \x01(\tR\brevision\";\n" +
 	"\x11UpdateEyeResponse\x12&\n" +
 	"\x03eye\x18\x01 \x01(\v2\x14.panoptes.api.v1.EyeR\x03eye\")\n" +
 	"\x10RevokeEyeRequest\x12\x15\n" +

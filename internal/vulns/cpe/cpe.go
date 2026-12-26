@@ -234,7 +234,8 @@ var ofSystems = []Product{
 	{"adtran", "sdg_smartos"}, {"arubanetworks", "arubaos"}, {"hp", "instantos"}, {"hpe", "arubaos-cx"}, {"hpe", "arubaos-switch"}, {"fortinet", "fortios"},
 	{"hp", "futuresmart_3"}, {"hp", "futuresmart_4"}, {"hp", "futuresmart_5"},
 	{"mikrotik", "routeros"}, //nolint:misspell // its name
-	{"sonicwall", "sonicos"}, {"watchguard", "fireware"},
+	{"sonicwall", "sonicos"}, {"watchguard", "fireware"}, {"paloaltonetworks", "pan-os"},
+	{"juniper", "junos"}, {"juniper", "junos_os_evolved"}, {"arista", "eos"},
 	{"synology", "diskstation_manager"}, {"synology", "router_manager"}, {"synology", "beestation_os"},
 	{"qnap", "qts"}, {"qnap", "quts_hero"}, {"qnap", "qutscloud"}, {"qnap", "qurouter"},
 	{"netapp", "clustered_data_ontap"}, {"dell", "powerstoreos"}, {"dell", "powerscale_onefs"}, {"dell", "data_domain_operating_system"},

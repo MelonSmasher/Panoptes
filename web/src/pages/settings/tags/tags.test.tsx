@@ -199,3 +199,41 @@ test("whoever makes a rule hears which keys can't search for its tag any more", 
   await user.type(screen.getByLabelText("Tag"), "!");
   await waitFor(async () => expect((await changes()).textContent).toContain("No key can search for this tag any more."));
 });
+
+test("if somebody else has changed the search, there's a way on, and none is needed if both have written the same", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let theirs: string | undefined;
+  let revision = "r1";
+  const previewTagRule = vi.fn(sample.previewTagRule);
+  const updateTagRule = vi.fn(async (...[id, settings, seen]: Parameters<typeof sample.updateTagRule>) => {
+    if (seen !== revision) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+    await sample.updateTagRule(id, settings);
+  });
+  const tagRules = async () => (await sample.tagRules()).map((r) => (r.settings.tag === "instrument" ? { ...r, revision, settings: { ...r.settings, query: theirs ?? r.settings.query } } : r));
+  renderSettings("/settings/tags", { api: { ...sample, tagRules, updateTagRule, previewTagRule } });
+  const search = () => screen.getByLabelText("Search that finds the devices");
+  const press = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole("button", { name })).toHaveProperty("disabled", false));
+    await user.click(screen.getByRole("button", { name }));
+  };
+  await user.click(await screen.findByRole("button", { name: "Edit instrument" }));
+  await user.clear(search());
+  await user.type(search(), "port:502");
+  [theirs, revision] = ["port:23", "r2"];
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save the tag" })).toHaveProperty("disabled", false));
+  const previewsBefore = previewTagRule.mock.calls.length;
+  await user.click(screen.getByRole("button", { name: "Save the tag" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Searchport:23");
+  // The preview is asked for anew against what's there now.
+  await waitFor(() => expect(previewTagRule.mock.calls.length).toBeGreaterThan(previewsBefore));
+  // Back to what it was at first is a change now.
+  await user.clear(search());
+  await user.type(search(), "port:5025");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save mine anyway" })).toHaveProperty("disabled", false));
+  // A third person has done just that.
+  [theirs, revision] = ["port:5025", "r3"];
+  await press("Save mine anyway");
+  expect(await screen.findByText("It's already saved like that.")).toBeTruthy();
+  expect(screen.queryByLabelText("Search that finds the devices")).toBeNull();
+});

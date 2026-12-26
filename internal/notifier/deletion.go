@@ -15,7 +15,7 @@ func (n *Notifier) aboutDeletion(ev *eventsv1.DeletionAnnounced, what *alert.Eve
 	what.Facts = append(what.Facts,
 		alert.Fact{Label: "Why", Value: alert.Say(fmt.Sprintf("automatic deletion is on, and nobody has seen them for %d days, or for %d if their MAC address is randomized", ev.GetKeptDays(), ev.GetRandomizedDays()))},
 		alert.Fact{Label: "To keep one", Value: alert.Say("give it a name, a tag or a note, or mark it as known. It also stays if it's seen again until then")},
-		alert.Fact{Label: "To stop it", Value: alert.Say(`docs/operations.md, "Deleting devices", has the command`)},
+		alert.Fact{Label: "To stop it", Value: alert.Say("turn it off under Settings, Old devices")},
 	)
 	if n := ev.GetWaiting(); n > 0 {
 		what.Facts = append(what.Facts, alert.Fact{Label: "Not among them", Value: alert.Say(fmt.Sprintf("%s in networks that nobody is looking at now", oldDevices(n)))})

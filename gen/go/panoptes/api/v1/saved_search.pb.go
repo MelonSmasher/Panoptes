@@ -38,7 +38,9 @@ type SavedSearch struct {
 	// How many alert rules use it.
 	AlertRules uint32 `protobuf:"varint,8,opt,name=alert_rules,json=alertRules,proto3" json:"alert_rules,omitempty"`
 	// What's wrong with it now, though it was fine once: a filter may be gone. Empty if it runs.
-	Problem       string `protobuf:"bytes,9,opt,name=problem,proto3" json:"problem,omitempty"`
+	Problem string `protobuf:"bytes,9,opt,name=problem,proto3" json:"problem,omitempty"`
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision      string `protobuf:"bytes,10,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +134,13 @@ func (x *SavedSearch) GetAlertRules() uint32 {
 func (x *SavedSearch) GetProblem() string {
 	if x != nil {
 		return x.Problem
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetRevision() string {
+	if x != nil {
+		return x.Revision
 	}
 	return ""
 }
@@ -390,6 +399,9 @@ type UpdateSavedSearchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SavedSearchId string                 `protobuf:"bytes,1,opt,name=saved_search_id,json=savedSearchId,proto3" json:"saved_search_id,omitempty"`
 	Settings      *SavedSearchSettings   `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -436,6 +448,13 @@ func (x *UpdateSavedSearchRequest) GetSettings() *SavedSearchSettings {
 		return x.Settings
 	}
 	return nil
+}
+
+func (x *UpdateSavedSearchRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateSavedSearchResponse struct {
@@ -566,7 +585,7 @@ var File_panoptes_api_v1_saved_search_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_saved_search_proto_rawDesc = "" +
 	"\n" +
-	"\"panoptes/api/v1/saved_search.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x92\x03\n" +
+	"\"panoptes/api/v1/saved_search.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xae\x03\n" +
 	"\vSavedSearch\x12&\n" +
 	"\x0fsaved_search_id\x18\x01 \x01(\tR\rsavedSearchId\x12@\n" +
 	"\bsettings\x18\x02 \x01(\v2$.panoptes.api.v1.SavedSearchSettingsR\bsettings\x12\x1e\n" +
@@ -581,7 +600,9 @@ const file_panoptes_api_v1_saved_search_proto_rawDesc = "" +
 	"updated_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1f\n" +
 	"\valert_rules\x18\b \x01(\rR\n" +
 	"alertRules\x12\x18\n" +
-	"\aproblem\x18\t \x01(\tR\aproblem\"\x8d\x01\n" +
+	"\aproblem\x18\t \x01(\tR\aproblem\x12\x1a\n" +
+	"\brevision\x18\n" +
+	" \x01(\tR\brevision\"\x8d\x01\n" +
 	"\x13SavedSearchSettings\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x14\n" +
@@ -594,10 +615,11 @@ const file_panoptes_api_v1_saved_search_proto_rawDesc = "" +
 	"\x18CreateSavedSearchRequest\x12@\n" +
 	"\bsettings\x18\x01 \x01(\v2$.panoptes.api.v1.SavedSearchSettingsR\bsettings\"Q\n" +
 	"\x19CreateSavedSearchResponse\x124\n" +
-	"\x06search\x18\x01 \x01(\v2\x1c.panoptes.api.v1.SavedSearchR\x06search\"\x84\x01\n" +
+	"\x06search\x18\x01 \x01(\v2\x1c.panoptes.api.v1.SavedSearchR\x06search\"\xa0\x01\n" +
 	"\x18UpdateSavedSearchRequest\x12&\n" +
 	"\x0fsaved_search_id\x18\x01 \x01(\tR\rsavedSearchId\x12@\n" +
-	"\bsettings\x18\x02 \x01(\v2$.panoptes.api.v1.SavedSearchSettingsR\bsettings\"Q\n" +
+	"\bsettings\x18\x02 \x01(\v2$.panoptes.api.v1.SavedSearchSettingsR\bsettings\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\tR\brevision\"Q\n" +
 	"\x19UpdateSavedSearchResponse\x124\n" +
 	"\x06search\x18\x01 \x01(\v2\x1c.panoptes.api.v1.SavedSearchR\x06search\"B\n" +
 	"\x18DeleteSavedSearchRequest\x12&\n" +

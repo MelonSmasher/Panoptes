@@ -5,6 +5,7 @@ package api
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/go-cmp/cmp"
@@ -220,4 +221,50 @@ func TestIntegrationTrackedSearches(t *testing.T) {
 	refused(t, "stopping somebody else's", member.trends().UntrackSearch, &apiv1.UntrackSearchRequest{SavedSearchId: shared}, connect.CodePermissionDenied, "")
 	call(t, admin.trends().UntrackSearch, &apiv1.UntrackSearchRequest{SavedSearchId: shared})
 	refused(t, "stopping it twice", admin.trends().UntrackSearch, &apiv1.UntrackSearchRequest{SavedSearchId: shared}, connect.CodeNotFound, "isn't tracked")
+}
+
+// Whoever changes a saved search waits for their turn first, and then for the search. Whoever has it counted every day has to do
+// the same, or the two wait for each other.
+func TestIntegrationTrackingWaitsForItsTurn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	a := f.as("acme-admin")
+	id := a.save("Telnet", "port:23", true)
+	ctx := t.Context()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var me int32
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid() FROM organizations WHERE org_id = 'acme' FOR NO KEY UPDATE`).Scan(&me); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.trends().TrackSearch(ctx, connect.NewRequest(&apiv1.TrackSearchRequest{SavedSearchId: id}))
+		done <- err
+	}()
+	for start := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		var waiting bool
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY (pg_blocking_pids(pid)))`, me).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Since(start) > 20*time.Second {
+			t.Fatal("it doesn't wait for its turn")
+		}
+	}
+	if _, err := tx.Exec(ctx, `SELECT FROM saved_searches WHERE org_id = 'acme' AND search_id = $1 FOR UPDATE NOWAIT`, id); err != nil {
+		t.Errorf("it has the search already, while it waits for its turn: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { Keep, useForms, useKeptOptions } from "../../../parts/Kept";
 import type { Action } from "../../../parts/Panels";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { FactList, Table } from "../../../parts/Table";
@@ -12,12 +13,13 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { Pivot } from "../../search/parts/Pivot";
 import { eyeQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { Collector, CreatedToken, Eye, EyeSettings, EyeStatus, Network, SpeaksForOthers } from "../data/types";
+import type { Collector, CreatedToken, Eye, EyeSettings, EyeStatus, Named, Network, SpeaksForOthers } from "../data/types";
 import { methodName } from "../methods";
 import { Loaded } from "../parts";
 import { RangeEntry } from "../ranges/Ranges";
 import { Enrollment } from "./AddEye";
 import { eyeWords, EyeStatusMark } from "./EyeStatusMark";
+import { useOpened } from "../../../parts/useOpened";
 import "./eyes.css";
 
 /** One eye: how it's doing, and what it does. */
@@ -34,6 +36,7 @@ export function EyePage() {
 function Details({ eye }: { eye: Eye }) {
   const network = useQuery(partQuery(useSettingsApi(), "network"));
   const ranges = network.data?.ranges.filter((r) => r.eye.id === eye.id) ?? [];
+  const [rangeForms, onRangeForms] = useForms();
   const revoked = eye.state === "revoked";
   const offline = eye.state === "offline";
   // It can still be at work, if it's only the way here that's broken.
@@ -72,20 +75,20 @@ function Details({ eye }: { eye: Eye }) {
         </ul>
       )}
       <Manage eye={eye} network={network.data} />
-      {!revoked && (
-        <Part
-          title="What it scans"
-          intro={ranges.length === 0 && network.data ? "Nothing yet, so it finds nothing." : undefined}
-          add={{ name: "Add a range", to: `/settings/ranges/add?eye=${encodeURIComponent(eye.id)}` }}
-        >
-          {ranges.length > 0 && (
+      {(!revoked || rangeForms > 0) && (
+        <Keep onForms={onRangeForms} gone={revoked}>
+          <Part
+            title="What it scans"
+            intro={ranges.length === 0 && network.data ? "Nothing yet, so it finds nothing." : undefined}
+            add={revoked ? undefined : { name: "Add a range", to: `/settings/ranges/add?eye=${encodeURIComponent(eye.id)}` }}
+          >
             <Entries>
               {ranges.map((range) => (
                 <RangeEntry key={range.id} range={range} network={network.data!} />
               ))}
             </Entries>
-          )}
-        </Part>
+          </Part>
+        </Keep>
       )}
       {!revoked && eye.status && (
         <>
@@ -115,25 +118,35 @@ function Details({ eye }: { eye: Eye }) {
 function Manage({ eye, network }: { eye: Eye; network?: Network }) {
   const collect = useChange((api, id: string) => api.collectNow(id));
   const done = useDone();
+  const [forms, onForms] = useForms();
+  const revoked = eye.state === "revoked";
+  const edit: Action | undefined = network && {
+    name: "Edit",
+    // Only this form is kept. Others are about an eye that's revoked.
+    panel: (close) => (
+      <Keep onForms={onForms} gone={revoked}>
+        <EditEye eye={eye} network={network} close={close} />
+      </Keep>
+    ),
+  };
   const newKeys: Action = {
-    name: eye.state === "revoked" ? "Let it back in" : "Give it new keys",
+    name: revoked ? "Let it back in" : "Give it new keys",
     panel: (close) => <NewKeys eye={eye} close={close} />,
   };
-  const actions: Action[] =
-    eye.state === "revoked"
-      ? [newKeys]
-      : [
-          {
-            name: "Collect now",
-            run: async () => {
-              const { started, running } = await collect(eye.id);
-              done(`${eye.name} started ${counted(started, "run")}${running > 0 ? `, and ${running} were going on already` : ""}.`);
-            },
+  const actions: Action[] = revoked
+    ? [...(forms > 0 && edit ? [edit] : []), newKeys]
+    : [
+        {
+          name: "Collect now",
+          run: async () => {
+            const { started, running } = await collect(eye.id);
+            done(`${eye.name} started ${counted(started, "run")}${running > 0 ? `, and ${running} were going on already` : ""}.`);
           },
-          ...(network ? [{ name: "Edit", panel: (close: () => void) => <EditEye eye={eye} network={network} close={close} /> }] : []),
-          newKeys,
-          { name: "Revoke", panel: (close) => <RevokeEye eye={eye} close={close} /> },
-        ];
+        },
+        ...(edit ? [edit] : []),
+        newKeys,
+        { name: "Revoke", panel: (close) => <RevokeEye eye={eye} close={close} /> },
+      ];
   return (
     <Entries>
       <Entry name={eye.name} title="Manage it" actions={actions}>
@@ -146,7 +159,7 @@ function Manage({ eye, network }: { eye: Eye; network?: Network }) {
           {eye.version && (
             <>
               Runs version <Untrusted text={eye.version} />
-              {eye.started && eye.state !== "revoked" && eye.state !== "offline" && (
+              {eye.started && !revoked && eye.state !== "offline" && (
                 <>
                   , started <Ago date={eye.started} />
                 </>
@@ -161,8 +174,15 @@ function Manage({ eye, network }: { eye: Eye; network?: Network }) {
 }
 
 function EditEye({ eye, network, close }: { eye: Eye; network: Network; close: () => void }) {
-  const update = useChange((api, id: string, settings: EyeSettings) => api.updateEye(id, settings));
+  const update = useChange((api, id: string, settings: EyeSettings, revision?: string) => api.updateEye(id, settings, revision));
+  const api = useSettingsApi();
   const done = useDone();
+  const opened = useOpened(eye, async () => api.eye(eye.id), (now) => [
+    { label: "Name", value: now.name }, { label: "Site", value: now.site.name }, { label: "Address space behind its router", value: now.routedSpace.name },
+    { label: "Packets a second", value: String(now.routedPacketsPerSecond) },
+  ]);
+  const sites = useKeptOptions<Named>(network.sites, [opened.first.site]);
+  const spaces = useKeptOptions<Named>(network.spaces, [opened.first.routedSpace]);
   const options = (all: { id: string; name: string }[]) =>
     all.map(({ id, name }) => (
       <option key={id} value={id}>
@@ -174,29 +194,30 @@ function EditEye({ eye, network, close }: { eye: Eye; network: Network; close: (
       action="Save the eye"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
         const { name } = await update(eye.id, {
           name: field("name").trim(),
           siteId: field("site"),
           routedSpaceId: field("space"),
           routedPacketsPerSecond: Number(field("rate")),
-        });
+        }, opened.revision());
         done(`Saved ${name}.`);
         close();
       }}
     >
-      <TextField label="Name" name="name" defaultValue={eye.name} maxLength={100} required autoFocus />
-      <SelectField label="Site" name="site" defaultValue={eye.site.id}>
-        {options(network.sites)}
+      <TextField label="Name" name="name" defaultValue={opened.first.name} maxLength={100} required autoFocus />
+      <SelectField label="Site" name="site" defaultValue={opened.first.site.id}>
+        {options(sites)}
       </SelectField>
       <div className="form__pair">
         <SelectField
           label="Address space behind its router"
           name="space"
-          defaultValue={eye.routedSpace.id}
+          defaultValue={opened.first.routedSpace.id}
           hint="It can't change while the eye has ranges there."
         >
-          {options(network.spaces)}
+          {options(spaces)}
         </SelectField>
         <TextField
           label="Packets a second to those networks"
@@ -204,7 +225,7 @@ function EditEye({ eye, network, close }: { eye: Eye; network: Network; close: (
           type="number"
           min={1}
           max={10_000}
-          defaultValue={eye.routedPacketsPerSecond}
+          defaultValue={opened.first.routedPacketsPerSecond}
           hint="At most, for all of them together."
           required
         />

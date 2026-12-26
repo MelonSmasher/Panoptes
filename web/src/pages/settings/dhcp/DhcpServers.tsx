@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { CodeField, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { KeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { called, counted, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
@@ -156,42 +157,46 @@ function AddServer({ close }: { close: () => void }) {
   const done = useDone();
   return (
     <Loaded query={partQuery(useSettingsApi(), "dhcp")} what="the networks">
-      {(segments) =>
-        segments.length === 0 ? (
-          <p>No eye has a range on a network yet.</p>
-        ) : (
-          <Form
-            action="Add the server"
-            busyAction="Adding it…"
-            onCancel={close}
-            submit={async (field) => {
-              const segment = segments.find((s) => keyOf(s) === field("network")) ?? segments[0]!;
-              const { server } = await allow(segment, field("server").trim());
-              done(`${server} belongs on ${networkName(segment)} from now on.`);
-              close();
-            }}
-          >
-            {segments.length > 1 && (
-              <SelectField label="Network" name="network" autoFocus>
-                {segments.map((segment) => (
-                  <option key={keyOf(segment)} value={keyOf(segment)}>
-                    {segment.cidrs.length > 0 ? `${networkName(segment)}, ${visible(segment.interface)} of ${visible(called(segment.eye, "eye"))}` : networkName(segment)}
-                  </option>
-                ))}
-              </SelectField>
-            )}
-            <CodeField
-              label="Server"
-              name="server"
-              placeholder="192.0.2.1"
-              hint="Its address, or for DHCPv6 its DUID in hexadecimal."
-              maxLength={400}
-              required
-              autoFocus={segments.length === 1}
-            />
-          </Form>
-        )
-      }
+      {(segments) => (
+        <KeptOptions options={segments.map((segment) => ({ id: keyOf(segment), segment }))}>
+          {(choices) =>
+            choices.length === 0 ? (
+              <p>No eye has a range on a network yet.</p>
+            ) : (
+              <Form
+                action="Add the server"
+                busyAction="Adding it…"
+                onCancel={close}
+                submit={async (field) => {
+                  const { segment } = choices.find((s) => s.id === field("network")) ?? choices[0]!;
+                  const { server } = await allow(segment, field("server").trim());
+                  done(`${server} belongs on ${networkName(segment)} from now on.`);
+                  close();
+                }}
+              >
+                {choices.length > 1 && (
+                  <SelectField label="Network" name="network" autoFocus>
+                    {choices.map(({ id, segment }) => (
+                      <option key={id} value={id}>
+                        {segment.cidrs.length > 0 ? `${networkName(segment)}, ${visible(segment.interface)} of ${visible(called(segment.eye, "eye"))}` : networkName(segment)}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+                <CodeField
+                  label="Server"
+                  name="server"
+                  placeholder="192.0.2.1"
+                  hint="Its address, or for DHCPv6 its DUID in hexadecimal."
+                  maxLength={400}
+                  required
+                  autoFocus={choices.length === 1}
+                />
+              </Form>
+            )
+          }
+        </KeptOptions>
+      )}
     </Loaded>
   );
 }

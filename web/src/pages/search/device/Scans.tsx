@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { isChanged } from "../../../api/errors";
 import { useSession } from "../../../auth/SessionGate";
 import { CheckField, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
@@ -10,12 +11,13 @@ import { ErrorNotice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { scansQuery } from "../data/queries";
-import type { BlockCoverage, LastScan, LeftAlone, Scan, ScanSettings, Service } from "../data/types";
+import type { BlockCoverage, LastScan, LeftAlone, Scan, Scans as ScansOf, ScanSettings, Service } from "../data/types";
 import { Ago } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { Cameras } from "./Cameras";
 import { InPlace } from "./InPlace";
 import { Vnc } from "./Vnc";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import "../../../parts/section.css"; // for the panel
 
 /** When workers look at what runs on the device. Administrators can ask for it, and change how. */
@@ -106,12 +108,18 @@ export function Scans({ id, services = [] }: { id: string; services?: Service[] 
           {
             name: "Change how it's scanned",
             panel: (close) => (
-              <Settings
-                settings={data.settings}
+              <OpenSettings
+                id={id}
+                data={data}
                 replaced={replaced}
                 close={close}
-                save={async (settings) => {
-                  await api.updateScans(id, settings);
+                save={async (settings, revision) => {
+                  try {
+                    await api.updateScans(id, settings, revision);
+                  } catch (err) {
+                    if (isChanged(err)) void refetch();
+                    throw err;
+                  }
                   await refetch();
                   setDone("Saved.");
                 }}
@@ -462,7 +470,16 @@ function Last({ last: { finished, outcome, worker, left, silent, stopped } }: { 
 
 const choices = [6, 12, 24, 72, 168, 720, 2160];
 
-function Settings({ settings, replaced, close, save }: { settings: ScanSettings; replaced: boolean; close: () => void; save(settings: ScanSettings): Promise<void> }) {
+function OpenSettings({ id, data, replaced, close, save }: { id: string; data: ScansOf; replaced: boolean; close: () => void; save(settings: ScanSettings, revision?: string): Promise<void> }) {
+  const api = useSearchApi();
+  const [wasReplaced] = useState(replaced);
+  const opened = useOpened(data, () => api.scans(id), ({ settings: { off, everyHours, allPorts } }) => [
+    { label: "This device is scanned", value: off ? "No" : "Yes" }, { label: "How often", value: everyHours ? capital(every(everyHours * 60)) : "As often as other devices" }, { label: "Every TCP port", value: allPorts ? "Yes" : "No" },
+  ]);
+  return <Settings settings={opened.first.settings} replaced={wasReplaced} opened={opened} close={close} save={(settings) => save(settings, opened.revision())} />;
+}
+
+function Settings({ settings, replaced, opened, close, save }: { settings: ScanSettings; replaced: boolean; opened: Opened; close: () => void; save(settings: ScanSettings): Promise<void> }) {
   const { off, everyHours, allPorts } = settings;
   const hours = everyHours && !choices.includes(everyHours) ? [...choices, everyHours].sort((a, b) => a - b) : choices;
   return (
@@ -470,8 +487,9 @@ function Settings({ settings, replaced, close, save }: { settings: ScanSettings;
       action="Save"
       busyAction="Saving…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
-        await save({ off: field("on") !== "on", everyHours: Number(field("every")), allPorts: field("all") === "on" });
+        await save({ off: field("on") !== "on", everyHours: Number(field("every")), allPorts: replaced ? allPorts : field("all") === "on" });
         close();
       }}
     >

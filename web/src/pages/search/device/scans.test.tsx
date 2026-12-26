@@ -181,14 +181,14 @@ describe("administrators", () => {
     await user.click(screen.getByLabelText("Scan every port"));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Every TCP port is scanned.");
-    expect(updateScans).toHaveBeenLastCalledWith("dev_02", { off: false, everyHours: 6, allPorts: true });
+    expect(updateScans).toHaveBeenLastCalledWith("dev_02", { off: false, everyHours: 6, allPorts: true }, undefined);
 
     await user.click(screen.getByRole("button", { name: "Change how it's scanned" }));
     await user.click(screen.getByLabelText("Scan this device"));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText(/Scanning is turned off for this device/);
     // The rest is kept for when it's switched on again.
-    expect(updateScans).toHaveBeenLastCalledWith("dev_02", { off: true, everyHours: 6, allPorts: true });
+    expect(updateScans).toHaveBeenLastCalledWith("dev_02", { off: true, everyHours: 6, allPorts: true }, undefined);
     expect(screen.queryByRole("button", { name: "Scan now" })).toBeNull();
   });
 
@@ -199,7 +199,7 @@ describe("administrators", () => {
     await user.click(await screen.findByRole("button", { name: "Change how it's scanned" }));
     expect(screen.getByLabelText<HTMLSelectElement>("How often").selectedOptions[0]!.textContent).toBe("Every 30 hours");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateScans).toHaveBeenCalledWith("dev_02", { off: false, everyHours: 30, allPorts: false }));
+    await waitFor(() => expect(updateScans).toHaveBeenCalledWith("dev_02", { off: false, everyHours: 30, allPorts: false }, undefined));
   });
 });
 
@@ -329,15 +329,16 @@ describe("scanning every port", () => {
     expect(within(screen.getByRole("region", { name: "Scans" })).queryByRole("button")).toBeNull();
   });
 
-  test("takes the place of the old choice, which is gone after the next change", async () => {
+  test("hides the old choice without clearing it when a scan interval changes", async () => {
     const user = userEvent.setup();
     const updateScans = vi.fn(async () => {});
     renderSearch(at, { ...createSampleApi(), ...showing({ ...answer({ last, due: hours(20), blocks: ports }), settings: { ...usual, allPorts: true } }), updateScans });
     await user.click(await screen.findByRole("button", { name: "Change how it's scanned" }));
     expect(screen.queryByLabelText("Scan every port")).toBeNull();
     expect(await words()).not.toContain("Every TCP port is scanned");
+    await user.selectOptions(screen.getByLabelText("How often"), "Every 6 hours");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateScans).toHaveBeenCalledWith("dev_02", usual));
+    await waitFor(() => expect(updateScans).toHaveBeenCalledWith("dev_02", { ...usual, everyHours: 6, allPorts: true }, undefined));
   });
 
   test("shows what was found as it goes on, before the scan ends", async () => {
@@ -351,4 +352,21 @@ describe("scanning every port", () => {
     await screen.findByText(/18,724 of/, {}, { timeout: 7000 });
     await waitFor(() => expect(device.mock.calls.length).toBeGreaterThan(asked));
   }, 10_000);
+});
+
+test("the open scan form stays on the original address while the device merges", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  let merged = false;
+  const device = async () => ({ ...(await sample.device("dev_02")), id: merged ? "dev_merged" : "dev_02" });
+  const scans = vi.fn(async (id: string) => id === "dev_02" ? answer({}) : new Promise<Scans>(() => {}));
+  const updateScans = vi.fn(async () => {});
+  const page = renderSearch(at, { device, scans, updateScans });
+  await user.click(await screen.findByRole("button", { name: "Change how it's scanned" }));
+  await user.selectOptions(screen.getByLabelText("How often"), "Every 6 hours");
+  merged = true;
+  await page.refresh();
+  expect(scans.mock.calls.map(([id]) => id)).not.toContain("dev_merged");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(updateScans).toHaveBeenCalledWith("dev_02", { ...usual, everyHours: 6 }, undefined));
 });

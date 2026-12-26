@@ -282,6 +282,7 @@ func (s *Server) listRanges(ctx context.Context, q db.Querier, orgID, id string,
 			sweeps.FinishedAt, sweeps.LastOkAt = timestamp(last), timestamp(lastOK)
 			r.LastSweep = sweeps
 		}
+		r.Revision = revisionOf(set)
 		return r, nil
 	})
 	if err != nil {
@@ -419,6 +420,9 @@ func (s settingsService) UpdateRange(ctx context.Context, req *connect.Request[a
 		r = entered // as in CreateRange
 		old, err := s.getRange(ctx, tx, who.orgID, r.id, s.now())
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		if _, err := r.place(ctx, tx, who.orgID); err != nil {

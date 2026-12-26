@@ -36,8 +36,11 @@ func scanUser(row pgx.Row) (*apiv1.User, error) {
 	err := row.Scan(&u.UserId, &u.Username, &role, &created, &signedIn, &u.Disabled, &u.Owner, &issuer, &linked, &u.ShutOut, &u.Paused, &u.RoleByGroup, &u.TakeAdmin, &u.GroupsThere)
 	u.Link = linkOf(issuer, linked)
 	u.Role, u.CreatedAt, u.LastSignedInAt = roleNames[role], timestamp(&created), timestamp(signedIn)
+	u.Revision = roleRevision(role, u.RoleByGroup)
 	return u, err
 }
+
+func roleRevision(role string, byGroup bool) string { return revisionOf(role, byGroup) }
 
 // ListUsers implements the service.
 func (s userService) ListUsers(ctx context.Context, _ *connect.Request[apiv1.ListUsersRequest]) (*connect.Response[apiv1.ListUsersResponse], error) {
@@ -169,7 +172,7 @@ func notTheLast(ctx context.Context, tx pgx.Tx, orgID, userID string) error {
 func (s userService) SetUserRole(ctx context.Context, req *connect.Request[apiv1.SetUserRoleRequest]) (*connect.Response[apiv1.SetUserRoleResponse], error) {
 	who, id, role := caller(ctx), req.Msg.GetUserId(), roleCalled(req.Msg.GetRole())
 	if req.Msg.GetByGroup() {
-		return s.leaveRoleToGroups(ctx, id)
+		return s.leaveRoleToGroups(ctx, id, req.Msg.GetRevision())
 	}
 	if role == "" {
 		return nil, errNoRole
@@ -185,6 +188,9 @@ func (s userService) SetUserRole(ctx context.Context, req *connect.Request[apiv1
 		var by string
 		if err := tx.QueryRow(ctx, `SELECT role_by FROM users WHERE org_id = $1 AND user_id = $2`, who.orgID, id).Scan(&by); err != nil {
 			return fmt.Errorf("looking up a user: %w", err)
+		}
+		if err := unchanged(req.Msg.GetRevision(), roleRevision(was.role, by == "group")); err != nil {
+			return err
 		}
 		if by == "group" && id == who.id {
 			return errOwnRole
@@ -286,7 +292,7 @@ func (s userService) RemoveLink(ctx context.Context, req *connect.Request[apiv1.
 		if u.issuer == "" {
 			return refuse(connect.CodeFailedPrecondition, "this user signs in with a password already")
 		}
-		if err := s.roleWithoutGroups(ctx, tx, u, roleCalled(req.Msg.GetRole())); err != nil {
+		if err := s.roleWithoutGroups(ctx, tx, u, roleCalled(req.Msg.GetRole()), req.Msg.GetRevision()); err != nil {
 			return err
 		}
 		if err := s.record(ctx, tx, logged{"user.link_removed", id, u.name, compare(nil, facts{"provider": link(u.issuer)})}); err != nil {
@@ -323,10 +329,13 @@ func (s userService) RemoveLink(ctx context.Context, req *connect.Request[apiv1.
 }
 
 // roleWithoutGroups gives somebody the role that an administrator has chosen for them, now that no group decides about it.
-func (s *Server) roleWithoutGroups(ctx context.Context, tx pgx.Tx, u *user, role string) error {
+func (s *Server) roleWithoutGroups(ctx context.Context, tx pgx.Tx, u *user, role, revision string) error {
 	var byGroup bool
 	if err := tx.QueryRow(ctx, `SELECT role_by = 'group' FROM users WHERE org_id = $1 AND user_id = $2`, u.orgID, u.id).Scan(&byGroup); err != nil {
 		return fmt.Errorf("looking up a user: %w", err)
+	}
+	if err := unchanged(revision, roleRevision(u.role, byGroup)); err != nil {
+		return err
 	}
 	switch {
 	case byGroup && u.id == caller(ctx).id:

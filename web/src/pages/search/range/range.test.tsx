@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
@@ -348,11 +348,32 @@ test("what DHCP gives out can be said, a part in each line", async () => {
   await user.clear(screen.getByLabelText("Which ones"));
   await user.type(screen.getByLabelText("Which ones"), "192.0.2.2 to 192.0.2.4\n192.0.2.6");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(setDhcpPart).toHaveBeenCalledWith("r1", [{ first: "192.0.2.2", last: "192.0.2.4" }, { first: "192.0.2.6", last: "192.0.2.6" }]));
+  await waitFor(() => expect(setDhcpPart).toHaveBeenCalledWith("r1", [{ first: "192.0.2.2", last: "192.0.2.4" }, { first: "192.0.2.6", last: "192.0.2.6" }], "none"));
   await user.click(await screen.findByRole("button", { name: "What DHCP gives out" }));
   await user.click(screen.getByLabelText("There's none here"));
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(setDhcpPart).toHaveBeenLastCalledWith("r1", []));
+  await waitFor(() => expect(setDhcpPart).toHaveBeenLastCalledWith("r1", [], "none"));
+});
+
+test("what DHCP gives out stays while somebody writes it, even if the range is gone", async () => {
+  const user = userEvent.setup();
+  let gone = false;
+  const rangeAddresses = async () => {
+    if (gone) throw new ConnectError("there's no such range", Code.NotFound);
+    return range();
+  };
+  renderSearch("/range/r1", { rangeAddresses, setDhcpPart: async () => { throw new ConnectError("there's no such range", Code.NotFound); } });
+  await user.click(await screen.findByRole("button", { name: "What DHCP gives out" }));
+  await user.type(screen.getByLabelText("Which ones"), "192.0.2.2 to 192.0.2.4");
+  gone = true;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60_000 }); // what the page has is old by now
+  try {
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    await screen.findByText(/^This is gone now/);
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Which ones").value).toBe("192.0.2.2 to 192.0.2.4");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("viewers only look", async () => {
@@ -426,6 +447,24 @@ test("that nobody has said what DHCP gives out is there once, with what follows 
   cleanup();
   renderSearch("/range/r1", { rangeAddresses: async () => range({ dhcpPart: undefined, lacks: ["dhcp_unknown", "kept_apart"] }) });
   await screen.findByText("Nothing here looks free yet. Some devices here can't reach the eye.");
+});
+
+test("a new first block and a reservation do not discard open range forms", async () => {
+  const user = userEvent.setup();
+  let data = range();
+  const page = renderSearch("/range/r1", { rangeAddresses: async () => data });
+  await user.click(await screen.findByRole("button", { name: "What DHCP gives out" }));
+  await user.type(screen.getByLabelText("Which ones"), "192.0.2.3");
+  await user.click(within(row("had it")).getByRole("button", { name: /^Reserve/ }));
+  await user.type(screen.getByLabelText("What it's for"), "Printer");
+  data = range({ block: "192.0.2.0/28", stretches: [stretch({ first: "192.0.2.5", last: "192.0.2.5", state: "in_use" })] });
+  await page.refresh();
+  await screen.findByText(/^This is gone now/);
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Which ones").value).toBe("192.0.2.3");
+  expect(screen.getByLabelText<HTMLInputElement>("What it's for").value).toBe("Printer");
+  data = range({ stretches: [] });
+  await page.refresh();
+  expect(screen.getByLabelText<HTMLInputElement>("What it's for").value).toBe("Printer");
 });
 
 test("says how much DHCP has given out there, and nothing where no server says so", async () => {

@@ -179,21 +179,8 @@ docker compose -f deploy/compose/compose.yaml exec panoptes /app clock --today 2
 
 ### Deleting devices
 
-This lets administrators delete a device on its page. **What's deleted is gone for good.**
-
-```sh
-docker compose -f deploy/compose/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c \
-  "INSERT INTO deletion_settings (org_id, by_hand, by_age, set_at) SELECT org_id, true, false, now() FROM organizations
-   ON CONFLICT (org_id) DO UPDATE SET by_hand = EXCLUDED.by_hand, by_age = EXCLUDED.by_age, set_at = now()"
-```
-
-With `true, true`, Panoptes also deletes devices by itself that nobody has seen for 800 days, or for 450 if they make up their MAC address.
-**Settings > Old devices** shows what would go. This stops it:
-
-```sh
-docker compose -f deploy/compose/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c \
-  "UPDATE deletion_settings SET by_age = false, set_at = now()"
-```
+Under **Settings > Old devices**, the owner lets administrators delete a device on its page, and has Panoptes delete devices by itself that nobody
+has seen for 800 days, or for 450 if they make up their MAC address. **What's deleted is gone for good.**
 
 ### When it's full
 

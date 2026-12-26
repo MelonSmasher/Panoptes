@@ -116,22 +116,23 @@ export function serverApi(transport: Transport): t.SearchApi {
     exportUrl: ({ query, format, per }) => `/api/v1/export?${new URLSearchParams({ q: query, format, per })}`,
     saved: async (signal) => (await saved.listSavedSearches({}, { signal })).searches.map(savedSearch),
     save: async (settings) => savedSearch((await saved.createSavedSearch({ settings })).search),
-    updateSaved: async (savedSearchId, settings) => savedSearch((await saved.updateSavedSearch({ savedSearchId, settings })).search),
+    updateSaved: async (savedSearchId, settings, revision) => savedSearch((await saved.updateSavedSearch({ savedSearchId, settings, revision })).search),
     async deleteSaved(savedSearchId) {
       await saved.deleteSavedSearch({ savedSearchId });
     },
     async systems(signal) {
       return (await devices.listSystems({}, { signal })).systems.map(({ key, name }) => ({ key, name }));
     },
-    async update(id, { tags, ...changes }) {
-      const updated = await devices.updateDevice({ deviceId: id, ...changes, tags: tags && { tags } });
+    async update(id, { tags, addTags: add, removeTags: remove, ...changes }) {
+      const updated = await devices.updateDevice({ deviceId: id, ...changes, tags: tags && { tags }, changeTags: (add || remove) && { add, remove } });
       return device(updated.device);
     },
     async scans(deviceId, signal) {
-      const { settings, scans: all, answeredInPlace, mayAnswerFor, ownPorts, busyPorts, vnc, cameras } = await scans.getDeviceScans({ deviceId }, { signal });
+      const { settings, scans: all, answeredInPlace, mayAnswerFor, ownPorts, busyPorts, vnc, cameras, settingsRevision } = await scans.getDeviceScans({ deviceId }, { signal });
       const { off = false, everyHours = 0, allPorts = false } = settings ?? {};
       return {
         settings: { off, everyHours, allPorts },
+        revision: settingsRevision || undefined,
         scans: all.map(scan),
         inPlace: answeredInPlace.map(({ ip, transport, port, protocol, since, lastAt, listed }) => ({ ip, transport: transportOf(transport), port, protocol, since: date(since), last: date(lastAt), listed })),
         forNetworks: mayAnswerFor.map(({ network, transport, port, protocol, addresses }) => ({ network, transport: transportOf(transport), port, protocol, addresses })),
@@ -167,8 +168,8 @@ export function serverApi(transport: Transport): t.SearchApi {
     async cancelScan(deviceId) {
       await scans.cancelScan({ deviceId });
     },
-    async updateScans(deviceId, settings) {
-      await scans.updateScanSettings({ deviceId, settings });
+    async updateScans(deviceId, settings, revision) {
+      await scans.updateScanSettings({ deviceId, settings, revision });
     },
     async setOwnPort(deviceId, transport, port, own) {
       await scans.setOwnPort({ deviceId, transport, port, own });
@@ -335,6 +336,7 @@ function savedSearch(from?: ApiSaved): t.SavedSearch {
   const { name = "", description = "", query = "", shared = false, tile = false } = from.settings ?? {};
   return {
     id: from.savedSearchId,
+    revision: from.revision || undefined,
     settings: { name, description, query, shared, tile },
     normalized: from.normalized,
     owner: maybeNamed(from.owner),
@@ -529,7 +531,7 @@ export const reading = (r: Device_Reading): t.DeviceReading => ({
 
 function device(from?: ApiDevice): t.Device {
   if (!from) throw new Error("the server's answer has no device in it");
-  const { name = "", tags = [], notes = "", known = false, type = "", maker = "", model = "", system: runs = "", virtual = "", reverseProxy = "" } = from.edits ?? {};
+  const { name = "", tags = [], notes = "", known = false, type = "", maker = "", model = "", system: runs = "", virtual = "", reverseProxy = "", revision } = from.edits ?? {};
   const { type: counts = "", workedOut = "", confidence = 0, reasons = [] } = from.kind ?? {};
   return {
     id: from.deviceId,
@@ -543,7 +545,7 @@ function device(from?: ApiDevice): t.Device {
     goes: maybeDate(from.goesAt),
     deletable: from.deletable,
     isNew: from.isNew,
-    edits: { name, tags, notes, known, type, maker, model, system: runs, virtual, reverseProxy },
+    edits: { name, tags, notes, known, type, maker, model, system: runs, virtual, reverseProxy, revision: revision || undefined },
     ruleTags: from.ruleTags,
     automaticTags: from.automaticTags.map(({ tag, tagRuleId, query, since, declined, missed }) => ({ tag, ruleId: tagRuleId, query, since: date(since), declined, missed: missed ? durationMs(missed) : 0 })),
     unwatchedBy: from.unwatchedBy.map(named),

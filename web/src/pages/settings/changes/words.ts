@@ -128,6 +128,10 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "mac_convention.added": ["Added {} to the MAC addresses that are given out here", "Added"],
   "mac_convention.removed": ["Removed {} from the MAC addresses that are given out here", "Removed"],
   "clock.confirmed": ["Said that {} is the right date", "Confirmed"],
+  "old_devices.on": ["Turned on that old devices are deleted by themselves", "Turned on"],
+  "old_devices.off": ["Turned off that old devices are deleted by themselves", "Turned off"],
+  "device_deletion.on": ["Let administrators delete devices", "Turned on"],
+  "device_deletion.off": ["Kept administrators from deleting devices", "Turned off"],
   "wifi_name.added": ["Named a Wi-Fi {}", "Named"],
   "wifi_name.removed": ["Removed the Wi-Fi name {}", "Removed"],
   "visitor_network.marked": ["Marked {} as being for visitors", "Marked"],
@@ -224,6 +228,8 @@ const kinds: Record<string, string> = {
   management_network: "Management networks",
   worker: "Workers",
   camera_pictures: "Pictures of cameras",
+  old_devices: "Deleting old devices",
+  device_deletion: "Deleting devices by hand",
   installation: "Every port",
 };
 

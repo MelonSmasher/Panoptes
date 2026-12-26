@@ -147,6 +147,7 @@ func TestIntegrationDevice(t *testing.T) {
 		}},
 		NotWatched: unwatched(0, watcher("east", "acme East", true)), // it has never been heard from here
 	}
+	want.Edits.Revision = editsRevision(want.GetEdits())
 	b := f.as("acme-member")
 	for _, id := range []string{"dev", "ghost"} {
 		got, err := b.device(id)
@@ -350,7 +351,7 @@ func TestIntegrationUpdateDevice(t *testing.T) {
 	d := update(&apiv1.UpdateDeviceRequest{Name: proto.String("NAS"), Notes: proto.String("In the attic\nTop shelf"), Known: proto.Bool(true), Tags: tags("b", "a")},
 		"name", "tags", "notes", "known")
 	want := &apiv1.Edits{Name: "NAS", Notes: "In the attic\nTop shelf", Known: true, Tags: []string{"a", "b"}}
-	if diff := cmp.Diff(want, d.GetEdits(), protocmp.Transform()); diff != "" || d.GetName() != "NAS" {
+	if diff := cmp.Diff(want, d.GetEdits(), protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Edits{}, "revision")); diff != "" || d.GetName() != "NAS" {
 		t.Errorf("the name is %q, and the edits (-want +got):\n%s", d.GetName(), diff)
 	}
 	update(&apiv1.UpdateDeviceRequest{})
@@ -362,7 +363,7 @@ func TestIntegrationUpdateDevice(t *testing.T) {
 	update(&apiv1.UpdateDeviceRequest{DeviceId: "ghost", Known: proto.Bool(false)}, "known")
 	update(&apiv1.UpdateDeviceRequest{Name: proto.String("Storage")}, "name")
 	d = update(&apiv1.UpdateDeviceRequest{Name: proto.String(""), Tags: tags(), Notes: proto.String("")}, "name", "tags", "notes")
-	if diff := cmp.Diff(&apiv1.Edits{}, d.GetEdits(), protocmp.Transform()); diff != "" || d.GetName() != "dev.local" {
+	if diff := cmp.Diff(&apiv1.Edits{}, d.GetEdits(), protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Edits{}, "revision")); diff != "" || d.GetName() != "dev.local" {
 		t.Errorf("the name is %q, and the edits (-want +got):\n%s", d.GetName(), diff)
 	}
 	var old []string

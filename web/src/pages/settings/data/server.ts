@@ -83,10 +83,10 @@ export function serverApi(transport: Transport): t.SettingsApi {
       const { role, group, atSignIn } = await users.getRoleByGroup({ userId }, { signal });
       return { role: role === ApiRole.UNSPECIFIED ? undefined : readRole(role), group, atSignIn };
     },
-    async leaveRoleToGroups(userId) {
-      await users.setUserRole({ userId, byGroup: true });
+    async leaveRoleToGroups(userId, revision) {
+      await users.setUserRole({ userId, byGroup: true, revision });
     },
-    removeLink: async (userId, newPassword, role) => user(needed((await users.removeLink({ userId, newPassword, role: role && apiRoles[role] })).user)),
+    removeLink: async (userId, newPassword, role, revision) => user(needed((await users.removeLink({ userId, newPassword, role: role && apiRoles[role], revision })).user)),
     becomeOwner: async (newPassword) => user(needed((await users.becomeOwner({ newPassword })).user)),
     async resetPassword(userId, newPassword) {
       await users.resetPassword({ userId, newPassword });
@@ -95,7 +95,7 @@ export function serverApi(transport: Transport): t.SettingsApi {
       const { access: made, servers } = await users.listUserAccess({ userId }, { signal });
       return { made: made.map(access), servers };
     },
-    setUserRole: async (userId, role, revokeIds) => (await users.setUserRole({ userId, role: apiRoles[role], revokeIds })).left.map(access),
+    setUserRole: async (userId, role, revokeIds, revision) => (await users.setUserRole({ userId, role: apiRoles[role], revokeIds, revision })).left.map(access),
     disableUser: async (userId, revokeIds) => (await users.disableUser({ userId, revokeIds })).left.map(access),
     enableUser: async (userId) => user(needed((await users.enableUser({ userId })).user)),
     async removeUser(userId) {
@@ -131,27 +131,27 @@ export function serverApi(transport: Transport): t.SettingsApi {
       const all = await settings.getSettings({}, { signal });
       return {
         sites: all.sites.map(site),
-        spaces: all.addressSpaces.map(({ addressSpaceId, name }) => ({ id: addressSpaceId, name })),
+        spaces: all.addressSpaces.map(({ addressSpaceId, name, revision }) => ({ id: addressSpaceId, name, revision: revision || undefined })),
         ranges: all.ranges.map(range),
         exclusions: all.exclusions.map(exclusion),
         owned: all.ownedNetworks.map(({ cidr, note }) => ({ cidr, note })),
         macBlocks: all.macConventions.map(macBlock),
-        commonPorts: all.commonPorts.map(({ site: at, tcp, udp, builtIn }) => ({ site: at && { id: at.id, name: at.name }, tcp, udp, builtIn })),
+        commonPorts: all.commonPorts.map(({ site: at, tcp, udp, builtIn, revision }) => ({ revision: revision || undefined, site: at && { id: at.id, name: at.name }, tcp, udp, builtIn })),
         defaults: {
           attached: rangeSettings(needed(all.attachedDefaults), "attached"),
           routed: rangeSettings(needed(all.routedDefaults), "routed"),
         },
       };
     },
-    async setCommonPorts(siteId, { tcp, udp }) {
-      await settings.setCommonPorts({ siteId, tcp, udp });
+    async setCommonPorts(siteId, { tcp, udp }, revision) {
+      await settings.setCommonPorts({ siteId, tcp, udp, revision });
     },
     async resetCommonPorts(siteId) {
       await settings.setCommonPorts({ siteId, reset: true });
     },
     createSite: async ({ name, spaceId }) => site(needed((await settings.createSite({ name, addressSpaceId: spaceId })).site)),
-    updateSite: async (siteId, { name, spaceId }) =>
-      site(needed((await settings.updateSite({ siteId, name, addressSpaceId: spaceId })).site)),
+    updateSite: async (siteId, { name, spaceId }, revision) =>
+      site(needed((await settings.updateSite({ siteId, name, addressSpaceId: spaceId, revision })).site)),
     async deleteSite(siteId) {
       await settings.deleteSite({ siteId });
     },
@@ -159,8 +159,8 @@ export function serverApi(transport: Transport): t.SettingsApi {
       const { addressSpaceId, ...space } = needed((await settings.createAddressSpace({ name })).addressSpace);
       return { id: addressSpaceId, name: space.name };
     },
-    async updateSpace(addressSpaceId, name) {
-      const space = needed((await settings.updateAddressSpace({ addressSpaceId, name })).addressSpace);
+    async updateSpace(addressSpaceId, name, revision) {
+      const space = needed((await settings.updateAddressSpace({ addressSpaceId, name, revision })).addressSpace);
       return { id: space.addressSpaceId, name: space.name };
     },
     async deleteSpace(addressSpaceId) {
@@ -181,8 +181,8 @@ export function serverApi(transport: Transport): t.SettingsApi {
     async restoreOffer(addressSpaceId, cidr) {
       await settings.restoreRangeOffer({ addressSpaceId, cidr });
     },
-    updateRange: async (rangeId, given) =>
-      range(needed((await settings.updateRange({ rangeId, settings: writeRange(given) })).range)),
+    updateRange: async (rangeId, given, revision) =>
+      range(needed((await settings.updateRange({ rangeId, settings: writeRange(given), revision })).range)),
     async deleteRange(rangeId) {
       await settings.deleteRange({ rangeId });
     },
@@ -220,8 +220,8 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     createExclusion: async ({ cidr, spaceId, reason }) =>
       exclusion(needed((await settings.createExclusion({ cidr, addressSpaceId: spaceId, reason })).exclusion)),
-    updateExclusion: async (exclusionId, { cidr, spaceId, reason }) =>
-      exclusion(needed((await settings.updateExclusion({ exclusionId, cidr, addressSpaceId: spaceId, reason })).exclusion)),
+    updateExclusion: async (exclusionId, { cidr, spaceId, reason }, revision) =>
+      exclusion(needed((await settings.updateExclusion({ exclusionId, cidr, addressSpaceId: spaceId, reason, revision })).exclusion)),
     async deleteExclusion(exclusionId) {
       await settings.deleteExclusion({ exclusionId });
     },
@@ -273,6 +273,9 @@ export function serverApi(transport: Transport): t.SettingsApi {
         forecasts: forecasts.map(({ at, goes, first, kept, alerted }) => ({ at: date(at), goes: Number(goes), first: first.map(named), kept: Number(kept), alerted: Number(alerted) })),
       };
     },
+    async setDeletion(what) {
+      await settings.setDeletion(what);
+    },
     canMarkVisitors: async (signal) => (await settings.listVisitorNetworks({}, { signal })).canMark,
     async checkVisitors(addressSpaceId, cidr, signal) {
       const { visitors, ordinary, vlans, residents } = await settings.checkVisitorNetwork({ addressSpaceId, cidr }, { signal });
@@ -283,15 +286,15 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     markVisitors: async (addressSpaceId, cidr, how, knownDeviceIds) =>
       visitorNetwork(needed((await settings.markVisitorNetwork({ addressSpaceId, cidr, ...how, knownDeviceIds })).network)),
-    updateVisitors: async (visitorNetworkId, how) => visitorNetwork(needed((await settings.updateVisitorNetwork({ visitorNetworkId, ...how })).network)),
+    updateVisitors: async (visitorNetworkId, how, revision) => visitorNetwork(needed((await settings.updateVisitorNetwork({ visitorNetworkId, ...how, revision })).network)),
     async unmarkVisitors(visitorNetworkId) {
       await settings.unmarkVisitorNetwork({ visitorNetworkId });
     },
 
     eyes: async (signal) => (await eyes.listEyes({}, { signal })).eyes.map(eye),
     eye: async (eyeId, signal) => eye(needed((await eyes.getEye({ eyeId }, { signal })).eye)),
-    updateEye: async (eyeId, { name, siteId, routedSpaceId, routedPacketsPerSecond }) =>
-      eye(needed((await eyes.updateEye({ eyeId, name, siteId, routedAddressSpaceId: routedSpaceId, routedPacketsPerSecond })).eye)),
+    updateEye: async (eyeId, { name, siteId, routedSpaceId, routedPacketsPerSecond }, revision) =>
+      eye(needed((await eyes.updateEye({ eyeId, name, siteId, routedAddressSpaceId: routedSpaceId, routedPacketsPerSecond, revision })).eye)),
     async revokeEye(eyeId) {
       await eyes.revokeEye({ eyeId });
     },
@@ -322,8 +325,8 @@ export function serverApi(transport: Transport): t.SettingsApi {
       return createdWorker(await workers.createWorker({ name, addressSpaceIds: spaceIds, siteIds }));
     },
     createWorkerToken: async (workerId) => createdWorker(await workers.createWorkerToken({ workerId })),
-    updateWorker: async (workerId, { name, spaceIds, siteIds }) =>
-      worker(needed((await workers.updateWorker({ workerId, name, addressSpaceIds: spaceIds, sites: siteIds && { siteIds } })).worker)),
+    updateWorker: async (workerId, { name, spaceIds, siteIds }, revision) =>
+      worker(needed((await workers.updateWorker({ workerId, name, addressSpaceIds: spaceIds, sites: siteIds && { siteIds }, revision })).worker)),
     async revokeWorker(workerId) {
       await workers.revokeWorker({ workerId });
     },
@@ -354,6 +357,7 @@ const user = (from: ApiUser): t.User => ({
   shutOut: from.shutOut || undefined,
   paused: from.paused || undefined,
   roleByGroup: from.roleByGroup || undefined,
+  revision: from.revision || undefined,
   groupsThere: from.groupsThere || undefined,
   takeAdmin: from.takeAdmin || undefined,
 });
@@ -440,11 +444,11 @@ const scriptKey = ({ keyId, name, vulnerabilities, notes, ...from }: ApiScriptKe
 
 const named = (from?: ApiNamed): t.Named => ({ id: from?.id ?? "", name: from?.name ?? "" });
 
-const site = (from: ApiSite): t.Site => ({ id: from.siteId, name: from.name, space: named(from.addressSpace) });
+const site = (from: ApiSite): t.Site => ({ revision: from.revision || undefined, id: from.siteId, name: from.name, space: named(from.addressSpace) });
 
 const wifiName = ({ site: at, vlan, name }: ApiWifiName): t.WifiName => ({ site: { id: at?.id ?? "", name: at?.name ?? "" }, vlan, name });
 const visitorNetwork = (from: ApiVisitorNetwork): t.VisitorNetwork => ({
-  id: from.visitorNetworkId, space: named(from.addressSpace), cidr: from.cidr, vlans: from.vlans, scan: from.scan, askNames: from.askNames,
+  revision: from.revision || undefined, id: from.visitorNetworkId, space: named(from.addressSpace), cidr: from.cidr, vlans: from.vlans, scan: from.scan, askNames: from.askNames,
   marked: date(from.markedAt), reviewed: from.reviewed, eyes: from.eyes.map(named), now: from.now, week: from.thisWeek, cameSince: from.cameSince,
 });
 const macBlock = ({ prefix, note, builtIn }: ApiMacConvention): t.MacBlock => ({ prefix, note, builtIn });
@@ -458,6 +462,7 @@ const dhcpServer = (from: ApiDhcpServer): t.DhcpServer => ({
 
 const exclusion = (from: ApiExclusion): t.Exclusion => ({
   id: from.exclusionId,
+  revision: from.revision || undefined,
   cidr: from.cidr,
   space: from.addressSpace && named(from.addressSpace),
   reason: from.reason,
@@ -467,6 +472,7 @@ function range(from: ApiRange): t.Range {
   const { lastSweep: sweep } = from;
   return {
     id: from.rangeId,
+    revision: from.revision || undefined,
     settings: rangeSettings(needed(from.settings), "attached"),
     eye: named(from.eye),
     site: named(from.site),
@@ -588,6 +594,7 @@ const eyeStates: Partial<Record<ApiEyeState, t.EyeState>> = {
 };
 
 const eye = (from: ApiEye): t.Eye => ({
+  revision: from.revision || undefined,
   id: from.eyeId,
   name: from.name,
   site: named(from.site),
@@ -658,6 +665,7 @@ const cameraPictures = (from?: PictureSettings): t.CameraPictures => ({
 });
 
 const worker = (from: ApiWorker): t.Worker => ({
+  revision: from.revision || undefined,
   id: from.workerId,
   name: from.name,
   spaces: from.addressSpaces.map(named),

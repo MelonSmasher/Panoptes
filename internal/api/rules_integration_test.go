@@ -55,7 +55,7 @@ func TestIntegrationAlertRules(t *testing.T) {
 	want := &apiv1.AlertRule{
 		AlertRuleId: id, Settings: settings(nil), SavedSearch: &apiv1.Named{Id: telnet, Name: "Telnet"}, Trigger: "rule_" + strings.ToLower(id), CreatedAt: made.GetCreatedAt(),
 	}
-	if diff := cmp.Diff(want, made, protocmp.Transform()); diff != "" || made.GetCreatedAt() == nil {
+	if diff := cmp.Diff(want, made, protocmp.Transform(), protocmp.IgnoreFields(&apiv1.AlertRule{}, "revision")); diff != "" || made.GetCreatedAt() == nil {
 		t.Errorf("the rule isn't as it was asked for (-want +got):\n%s", diff)
 	}
 	if list := call(t, other.rules().ListAlertRules, &apiv1.ListAlertRulesRequest{}).GetRules(); len(list) != 0 {
@@ -124,7 +124,7 @@ func TestIntegrationAlertRules(t *testing.T) {
 		}
 		return nil
 	}
-	if diff := cmp.Diff(&apiv1.Trigger{Trigger: made.GetTrigger(), Name: "Telnet is open", AlertRuleId: id, Subscriptions: subs}, trigger(), protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(&apiv1.Trigger{Trigger: made.GetTrigger(), Name: "Telnet is open", AlertRuleId: id, Subscriptions: subs}, trigger(), protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Trigger{}, "revision")); diff != "" {
 		t.Errorf("the trigger (-want +got):\n%s", diff)
 	}
 
@@ -175,7 +175,7 @@ func TestIntegrationAlertRules(t *testing.T) {
 		t.Errorf("%d rows of the rule are left, %v, and the trigger %v", left, err, trigger())
 	}
 	refused(t, "deleting it again", admin.rules().DeleteAlertRule, &apiv1.DeleteAlertRuleRequest{AlertRuleId: id}, connect.CodeNotFound, "alert rule")
-	refused(t, "subscribing to it", n.SetSubscriptions, &apiv1.SetSubscriptionsRequest{Trigger: made.GetTrigger(), Subscriptions: subs}, connect.CodeInvalidArgument, "no such trigger")
+	refused(t, "subscribing to it", n.SetSubscriptions, &apiv1.SetSubscriptionsRequest{Trigger: made.GetTrigger(), Subscriptions: subs}, connect.CodeNotFound, "no such alert rule")
 	call(t, admin.saved().DeleteSavedSearch, &apiv1.DeleteSavedSearchRequest{SavedSearchId: telnet})
 
 	f.exec(`INSERT INTO alert_rules (org_id, rule_id, name, search_id, mode, enabled) SELECT 'acme', 'r' || i, 'Rule ' || i, $1, 'new', false FROM generate_series(1, $2::integer) i`, web, maxRules)

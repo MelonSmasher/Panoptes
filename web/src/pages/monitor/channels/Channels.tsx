@@ -13,6 +13,7 @@ import { Ago } from "../../search/parts/Ago";
 import { Loaded } from "../../settings/parts";
 import { deliveriesQuery, notificationsQuery, useMonitorApi, useMonitorChange } from "../data/source";
 import type { Channel, ChannelKind, ChannelSettings, Chat, Delivery, Email, Matrix, Webhook } from "../data/types";
+import { useOpened, type Says } from "../../../parts/useOpened";
 
 /** Where alerts can go. */
 export function Channels() {
@@ -25,22 +26,22 @@ export function Channels() {
       adding={adding}
     >
       <Loaded query={notificationsQuery(useMonitorApi())} what="the channels">
-        {({ channels }) =>
-          channels.length > 0 ? (
-            <>
-              <Entries>
-                {channels.map((channel) => (
-                  <ChannelEntry key={channel.id} channel={channel} />
-                ))}
-              </Entries>
-              <Failures />
-            </>
-          ) : (
-            <Notice title="No channels yet">
-              <p>Without one, alerts only show up under Events.</p>
-            </Notice>
-          )
-        }
+        {({ channels }) => (
+          <>
+            <Entries
+              empty={
+                <Notice title="No channels yet">
+                  <p>Without one, alerts only show up under Events.</p>
+                </Notice>
+              }
+            >
+              {channels.map((channel) => (
+                <ChannelEntry key={channel.id} channel={channel} />
+              ))}
+            </Entries>
+            {channels.length > 0 && <Failures />}
+          </>
+        )}
       </Loaded>
     </Section>
   );
@@ -174,17 +175,25 @@ function AddChannel({ close }: { close: () => void }) {
 }
 
 function EditChannel({ channel, close }: { channel: Channel; close: () => void }) {
-  const update = useMonitorChange((api, id: string, settings: ChannelSettings, secret?: string) => api.updateChannel(id, settings, secret));
+  const update = useMonitorChange((api, id: string, settings: ChannelSettings, secret?: string, revision?: string) => api.updateChannel(id, settings, secret, revision));
+  const api = useMonitorApi();
   const done = useDone();
-  const { name, enabled, target } = channel.settings;
+  const opened = useOpened(
+    channel,
+    async () => (await api.notifications()).channels.find(({ id }) => id === channel.id),
+    ({ settings: { name, enabled, target } }) => [{ label: "Turned on", value: enabled ? "Yes" : "No" }, { label: "Name", value: name }, ...saysOf(target)],
+  );
+  const { name, enabled, target } = opened.first.settings;
   return (
     <Form
       action="Save the channel"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
+      keepsSecret
       submit={async (field) => {
         const settings = { name: field("name").trim(), enabled: field("enabled") === "on", target: read[target.kind](field) };
-        await update(channel.id, settings, secretOf(target.kind, field) || undefined);
+        await update(channel.id, settings, secretOf(target.kind, field) || undefined, opened.revision());
         done(`Saved ${settings.name}.`);
         close();
       }}
@@ -194,6 +203,26 @@ function EditChannel({ channel, close }: { channel: Channel; close: () => void }
       <TargetFields kind={target.kind} target={target} hasSecret={channel.hasSecret} />
     </Form>
   );
+}
+
+/** What can be set about where a channel's alerts go, as its fields call it. */
+function saysOf(target: ChannelSettings["target"]): Says[] {
+  switch (target.kind) {
+    case "webhook":
+      return [{ label: "URL", value: target.url }, { label: "Plain HTTP is allowed", value: target.plainHttp ? "Yes" : "No" }];
+    case "email":
+      return [
+        { label: "To", value: target.recipients.join("\n") },
+        { label: "From", value: target.from },
+        { label: "Mail server", value: `${target.host}, port ${target.port}` },
+        { label: "Encryption", value: target.security === "tls" ? "TLS from the start" : "STARTTLS" },
+        { label: "Username", value: target.username || "None" },
+      ];
+    case "matrix":
+      return [{ label: "Rooms", value: target.rooms.join("\n") }, { label: "Who can read them", value: target.allowedUsers.join("\n") }];
+    default:
+      return []; // there's only the URL, which is a secret
+  }
 }
 
 interface TargetProps {

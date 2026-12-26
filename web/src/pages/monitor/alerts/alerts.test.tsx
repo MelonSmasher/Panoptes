@@ -1,7 +1,9 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { fakeAuth } from "../../../test/render";
+import { createSampleSettings } from "../../settings/data/sample";
 import { createSampleApi } from "../../search/data/sample";
 import { createSampleMonitor } from "../data/sample";
 import type { Trigger } from "../data/types";
@@ -42,7 +44,7 @@ test("somebody can be told, only about some sites", async () => {
   await screen.findByText("Device not seen any more: alerts go to On call.");
   expect(subscribe).toHaveBeenCalledWith("device_gone", [
     { channelId: "channel_hook", siteIds: ["site_lab", "site_warehouse"], randomized: "ignore" },
-  ]);
+  ], undefined);
   expect((await row("Device not seen any more")).textContent).toContain("only for Lab and Warehouse");
 });
 
@@ -90,6 +92,8 @@ test("members only have the log", async () => {
 test("an alert about ports needs some, and asks for each new device by itself", async () => {
   const user = userEvent.setup();
   const { api, subscribe } = withSubscribe();
+  const switches = await createSampleSettings().switches();
+  const idOf = (name: string) => switches.find((s) => s.settings.name === name)!.id;
   renderMonitor("/monitor/alerts", { api });
   expect((await row("New device on a port")).textContent).toContain("To Network room, only on Gi1/0/2 of");
   await user.click(await screen.findByRole("button", { name: "Change New device on a port" }));
@@ -112,7 +116,7 @@ test("an alert about ports needs some, and asks for each new device by itself", 
   expect(to.find((s) => s.channelId === "channel_hook")).toEqual({
     channelId: "channel_hook",
     randomized: "alert",
-    ports: [{ switchId: "dev_sw_office", port: "Gi1/0/3" }, { switchId: "dev_sw_warehouse", port: "" }],
+    ports: [{ switchId: "dev_sw_office", infrastructureDeviceId: idOf("sw-office"), port: "Gi1/0/3" }, { switchId: "dev_sw_warehouse", infrastructureDeviceId: idOf("sw-warehouse"), port: "" }],
   });
   // What the other channel had is still there.
   expect(to.find((s) => s.channelId === "channel_room")!.ports).toHaveLength(2);
@@ -141,7 +145,7 @@ test("roaming is left out unless somebody asks for it", async () => {
   expect(roaming.checked).toBe(false);
   await user.click(roaming);
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(subscribe).toHaveBeenCalledWith("mac_moved", [{ channelId: "channel_hook", randomized: "digest", roaming: true }]));
+  await waitFor(() => expect(subscribe).toHaveBeenCalledWith("mac_moved", [{ channelId: "channel_hook", randomized: "digest", roaming: true }], undefined));
 });
 
 test("a subscription whose switches aren't read any more says so", async () => {
@@ -155,4 +159,77 @@ test("each kind of alert says when it goes off", async () => {
   const { triggers } = await createSampleMonitor().notifications();
   expect(triggers.filter((trigger) => !trigger.ruleId && !about[trigger.id]).map((trigger) => trigger.id)).toEqual([]);
   expect(about.mac_conflict!.event).toBe("device.conflict");
+});
+
+test("if somebody else was first, it names the ports that they chose", async () => {
+  const user = userEvent.setup();
+  const { api } = withSubscribe();
+  const refuse = () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderMonitor("/monitor/alerts", { api: { ...api, subscribe: refuse } });
+  await user.click(await screen.findByRole("button", { name: "Change New device on a port" }));
+  // As many as before, but others.
+  await api.subscribe("new_on_port", [
+    { channelId: "channel_room", randomized: "alert", ports: [{ switchId: "dev_sw_office", port: "Gi1/0/3" }, { switchId: "dev_sw_warehouse", port: "" }] },
+  ]);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("on Gi1/0/3 of sw-office and all of sw-warehouse");
+});
+
+test("if somebody else added a new channel or site and chose it, the notice names it", async () => {
+  const user = userEvent.setup();
+  const { api } = withSubscribe();
+  const settings = createSampleSettings();
+  const refuse = () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderMonitor("/monitor/alerts", { api: { ...api, subscribe: refuse }, settings });
+  await user.click(await screen.findByRole("button", { name: "Change Device not seen any more" }));
+  const added = await api.createChannel(
+    { name: "Night pager", enabled: true, target: { kind: "webhook", url: "https://hooks.example.com/night", plainHttp: false } },
+    "secret-night-pager",
+  );
+  const site = await settings.createSite({ name: "Annex", spaceId: "aspace_main" });
+  await api.subscribe("device_gone", [{ channelId: added.id, siteIds: [site.id], randomized: "digest" }]);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const alert = (await screen.findByRole("alert")).textContent;
+  expect(alert).toContain("Night pager");
+  expect(alert).not.toContain(added.id);
+  expect(alert).toContain("Annex");
+  expect(alert).not.toContain(site.id);
+});
+
+test("if somebody else added a new switch and watched its port, the notice names it", async () => {
+  const user = userEvent.setup();
+  const { api } = withSubscribe();
+  const settings = createSampleSettings();
+  let extra = false;
+  const switches = async () => {
+    const base = await settings.switches();
+    return extra ? [...base, { ...base[0]!, id: "sw_annex", deviceId: "dev_sw_annex", settings: { ...base[0]!.settings, name: "sw-annex" } }] : base;
+  };
+  const refuse = () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderMonitor("/monitor/alerts", { api: { ...api, subscribe: refuse }, settings: { ...settings, switches } });
+  await user.click(await screen.findByRole("button", { name: "Change New device on a port" }));
+  extra = true;
+  await api.subscribe("new_on_port", [{ channelId: "channel_room", randomized: "alert", ports: [{ switchId: "dev_sw_annex", port: "Gi1/0/9" }] }]);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("on Gi1/0/9 of sw-annex");
+});
+
+test("a new watch is of the switch that was chosen, whichever device that is by now", async () => {
+  const user = userEvent.setup();
+  const { api, subscribe } = withSubscribe();
+  const settings = createSampleSettings();
+  let undone = false;
+  const switches = async () => (await settings.switches()).map((s) => (undone && s.settings.name === "sw-office" ? { ...s, deviceId: "dev_other" } : s));
+  const page = renderMonitor("/monitor/alerts", { api, settings: { ...settings, switches } });
+  await user.click(await screen.findByRole("button", { name: "Change New device on a port" }));
+  await user.click(screen.getByLabelText("On call"));
+  const details = within(screen.getByRole("group", { name: "On call" }));
+  await user.selectOptions(await details.findByLabelText("Switch"), "sw-office");
+  await user.click(details.getByRole("button", { name: "Add the port" }));
+  undone = true;
+  await page.refresh();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(subscribe).toHaveBeenCalled());
+  const chosen = (await settings.switches()).find((s) => s.settings.name === "sw-office")!;
+  expect(subscribe.mock.calls[0]![1].find((s) => s.channelId === "channel_hook")!.ports).toEqual([{ switchId: chosen.deviceId, infrastructureDeviceId: chosen.id, port: "" }]);
 });

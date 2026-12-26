@@ -6,8 +6,10 @@ import { placeOf, roleNames } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
 import { Checks, Choice, NewPasswordField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { KeptOptions } from "../../../parts/Kept";
 import { usePanels, type Action } from "../../../parts/Panels";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
+import { useOpened } from "../../../parts/useOpened";
 import { capital, counted, list } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
@@ -229,12 +231,23 @@ const isLess = (role: Role, than: Role) => roles.findIndex((r) => r.value === ro
 
 const aRole: Record<Role, string> = { viewer: "a viewer", member: "an editor", admin: "an administrator" };
 
-function ChangeRole({ user, you, close }: { user: User; you: boolean; close: () => void }) {
+/** Their role as somebody has opened it, for a form that gives them another one. */
+function useOpenedRole(user: User) {
   const api = useSettingsApi();
-  const change = useChange((api, id: string, role: Role, revoke: string[]) => api.setUserRole(id, role, revoke));
-  const leave = useChange((api, id: string) => api.leaveRoleToGroups(id));
+  return useOpened(user, async () => (await api.users()).find(({ id }) => id === user.id), (now) => [
+    { label: "Role", value: `${roleNames[now.role]}${now.roleByGroup ? ", by group" : ""}` },
+  ]);
+}
+
+function ChangeRole({ user: current, you, close }: { user: User; you: boolean; close: () => void }) {
+  const api = useSettingsApi();
+  const change = useChange((api, id: string, role: Role, revoke: string[], revision?: string) => api.setUserRole(id, role, revoke, revision));
+  const leave = useChange((api, id: string, revision?: string) => api.leaveRoleToGroups(id, revision));
   const { refresh, directories } = useSession();
   const done = useDone();
+  // What another role would mean depends on the one that they have, so all of this is about the one that somebody was shown.
+  const opened = useOpenedRole(current);
+  const user = opened.shown();
   const was = user.roleByGroup ? "group" : user.role;
   const [choice, setChoice] = useState<Role | "group">(was);
   const [revoke, setRevoke] = useState<string[]>([]);
@@ -251,13 +264,14 @@ function ChangeRole({ user, you, close }: { user: User; you: boolean; close: () 
       danger={demoted}
       disabled={byGroup && !groups.data}
       onCancel={close}
+      opened={opened}
       submit={async () => {
         if (choice === was) return close();
         if (byGroup) {
-          await leave(user.id);
+          await leave(user.id, opened.revision());
           done(`From now on, their groups decide what ${user.username} is.`);
         } else {
-          const left = await change(user.id, role, demoted ? revoke : []);
+          const left = await change(user.id, role, demoted ? revoke : [], opened.revision());
           done(`${user.username} is ${aRole[role]} now.${demoted ? stillWork(left, you) : ""}`);
         }
         close();
@@ -322,18 +336,20 @@ function WhatTheyMade({ user, you = false, revoke, onChange }: { user: User; you
     <Loaded query={accessQuery(api, user.id)} what="what they made">
       {({ made, servers }) => (
         <>
-          {made.length === 0 ? (
-            <p>{you ? "You haven't" : "They haven't"} made a key or a token that still works.</p>
-          ) : (
-            <Checks
-              label={`Revoke what ${you ? "you" : "they"} made, for good`}
-              name="revoke"
-              value={revoke}
-              onChange={onChange}
-              hint="Whatever you leave goes on working for anybody who has it."
-              options={made.map((one) => ({ value: one.id, label: <Untrusted text={capital(nameOf(one))} />, hint: <Used one={one} /> }))}
-            />
-          )}
+          <KeptOptions options={made}>
+            {(made) => made.length === 0 ? (
+              <p>{you ? "You haven't" : "They haven't"} made a key or a token that still works.</p>
+            ) : (
+              <Checks
+                label={`Revoke what ${you ? "you" : "they"} made, for good`}
+                name="revoke"
+                value={revoke}
+                onChange={onChange}
+                hint="Whatever you leave goes on working for anybody who has it."
+                options={made.map((one) => ({ value: one.id, label: <Untrusted text={capital(nameOf(one))} />, hint: <Used one={one} /> }))}
+              />
+            )}
+          </KeptOptions>
           <GoOn servers={servers} you={you} />
         </>
       )}
@@ -517,10 +533,12 @@ function ResetPassword({ user, close }: { user: User; close: () => void }) {
   );
 }
 
-function GivePassword({ user, close }: { user: User; close: () => void }) {
+function GivePassword({ user: current, close }: { user: User; close: () => void }) {
   const { directories } = useSession();
-  const remove = useChange((api, id: string, password: string, role?: Role) => (role ? api.removeLink(id, password, role) : api.removeLink(id, password)));
+  const remove = useChange((api, id: string, password: string, role?: Role, revision?: string) => (role ? api.removeLink(id, password, role, revision) : api.removeLink(id, password)));
   const done = useDone();
+  const opened = useOpenedRole(current);
+  const user = opened.shown();
   const [role, setRole] = useState(user.role);
   return (
     <Form
@@ -528,8 +546,9 @@ function GivePassword({ user, close }: { user: User; close: () => void }) {
       busyAction="Changing it…"
       danger
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
-        await remove(user.id, field("password"), user.roleByGroup ? role : undefined);
+        await remove(user.id, field("password"), user.roleByGroup ? role : undefined, opened.revision());
         done(user.disabled ? `${user.username} has a password now, and stays disabled.` : `${user.username} signs in with a password now, and is signed out everywhere. Give it to them.`);
         close();
       }}

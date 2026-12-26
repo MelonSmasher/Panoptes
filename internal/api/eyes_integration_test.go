@@ -133,7 +133,7 @@ func TestIntegrationHeartbeats(t *testing.T) {
 			},
 		},
 	}
-	if diff := cmp.Diff(want, e, protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(want, e, protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Eye{}, "revision")); diff != "" {
 		t.Errorf("wrong eye (-want +got):\n%s", diff)
 	}
 	// Ingest looks these up by its own names.

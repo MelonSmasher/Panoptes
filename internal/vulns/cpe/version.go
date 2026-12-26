@@ -50,7 +50,12 @@ var (
 	jetty     = Product{"eclipse", "jetty"}
 	sqlServer = Product{"microsoft", "sql_server"}
 	openSSH   = Product{"openbsd", "openssh"}
+	junos     = Product{"juniper", "junos"}
+	evolved   = Product{"juniper", "junos_os_evolved"}
 )
+
+// spin is the number that Juniper gives a build of a release: 23.2R1.14. A release that's repaired later on is 23.2R1-S2.
+var spin = regexp.MustCompile(`^(\d+\.\d+r\d+)(\.\d+)$`)
 
 // parts takes a version apart, with all of its zeros.
 func (p Product) parts(s string) []part {
@@ -75,6 +80,10 @@ func (p Product) parts(s string) []part {
 		if s = release + cmp.Or(third, ".0") + "-" + build; update != "" {
 			s += "-" + update
 		}
+	}
+	if canonical == junos || canonical == evolved {
+		// 23.2R1.14 is what came before 23.2R1-S1, and not after it.
+		s = spin.ReplaceAllString(strings.TrimSuffix(s, "-evo"), "$1-s0$2")
 	}
 	short := abbreviated[canonical]
 	var parts []part

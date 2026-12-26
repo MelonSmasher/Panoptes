@@ -3,16 +3,18 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { CheckField, Checks, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { called, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { Loaded } from "../../settings/parts";
-import { partQuery, useSettingsApi } from "../../settings/data/source";
+import { partQuery, switchesQuery, useSettingsApi } from "../../settings/data/source";
 import { notificationsQuery, useMonitorApi, useMonitorChange } from "../data/source";
-import type { Channel, Named, Randomized, Subscription, Trigger } from "../data/types";
+import type { Channel, Named, Randomized, Subscription, SubscriptionPort, Trigger } from "../data/types";
 import { about } from "./about";
-import { PortNames, PortsField } from "./Ports";
+import { formatPortName, PortNames, PortsField } from "./Ports";
+import { useOpened } from "../../../parts/useOpened";
 import "./alerts.css";
 
 /** Who's told about what. */
@@ -21,31 +23,33 @@ export function Alerts() {
   return (
     <Section title="Alerts" intro="What somebody is told about right away, and how.">
       <Loaded query={notificationsQuery(useMonitorApi())} what="the alerts">
-        {({ channels, triggers }) =>
-          channels.length === 0 ? (
-            <Notice
-              title="There's nowhere to send alerts yet"
-              actions={
-                <Link className="button" to="/monitor/channels/add">
-                  Add a channel
-                </Link>
+        {({ channels, triggers }) => (
+          <>
+            <Entries
+              empty={
+                channels.length === 0 && (
+                  <Notice
+                    title="There's nowhere to send alerts yet"
+                    actions={
+                      <Link className="button" to="/monitor/channels/add">
+                        Add a channel
+                      </Link>
+                    }
+                  >
+                    <p>A channel is a chat, a mailbox or a program of yours.</p>
+                  </Notice>
+                )
               }
             >
-              <p>A channel is a chat, a mailbox or a program of yours.</p>
-            </Notice>
-          ) : (
-            <>
-              <Entries>
-                {triggers.map((trigger) => (
-                  <TriggerEntry key={trigger.id} trigger={trigger} channels={channels} sites={network?.sites} />
-                ))}
-              </Entries>
+              {channels.length > 0 && triggers.map((trigger) => <TriggerEntry key={trigger.id} trigger={trigger} channels={channels} sites={network?.sites} />)}
+            </Entries>
+            {channels.length > 0 && (
               <p>
                 <Link to="/monitor/rules/add">Add a rule for a saved search</Link>
               </p>
-            </>
-          )
-        }
+            )}
+          </>
+        )}
       </Loaded>
     </Section>
   );
@@ -133,9 +137,30 @@ function Goes({ subscription, channel, sites }: { subscription: Subscription; ch
   );
 }
 
-function ChangeTrigger({ trigger, channels, sites, close }: Required<TriggerProps> & { close: () => void }) {
-  const subscribe = useMonitorChange((api, trigger: string, to: Subscription[]) => api.subscribe(trigger, to));
+function ChangeTrigger({ trigger, channels: available, sites: places, close }: Required<TriggerProps> & { close: () => void }) {
+  const channels = useKeptOptions(available);
+  const sites = useKeptOptions(places, trigger.to.flatMap((s) => s.siteIds ?? []).map((id) => ({ id, name: called({}, "site") })));
+  const subscribe = useMonitorChange((api, trigger: string, to: Subscription[], revision?: string) => api.subscribe(trigger, to, revision));
+  const api = useMonitorApi();
+  const settings = useSettingsApi();
   const done = useDone();
+  const { data: allSwitches } = useQuery({ ...switchesQuery(settings), enabled: trigger.hasPorts === true });
+  const namedSwitches = (list?: { id: string; deviceId: string; settings: { name: string } }[]) =>
+    list?.map(({ id, deviceId, settings: s }) => ({ id: deviceId, infrastructureDeviceId: id, name: s.name }));
+  const initialSwitches = namedSwitches(allSwitches);
+  const opened = useOpened(
+    { ...trigger, channels, sites, switches: initialSwitches },
+    async () => {
+      const [now, net, freshSwitches] = await Promise.all([
+        api.notifications(),
+        settings.network().catch(() => undefined),
+        trigger.hasPorts ? settings.switches().catch(() => undefined) : undefined,
+      ]);
+      const found = now.triggers.find((t) => t.id === trigger.id);
+      return found && { ...found, channels: now.channels, sites: net?.sites ?? sites, switches: namedSwitches(freshSwitches) ?? initialSwitches };
+    },
+    (now) => [{ label: "Who's told", value: now.to.map((s) => told(s, now.channels, now.sites, formatPortName(now.switches))).join("\n") || "Nobody" }],
+  );
   const { id, name, perDevice, hasPorts = false, hasRoaming = false } = trigger;
   const [to, setTo] = useState(trigger.to);
   const [incomplete] = to.filter((s) => s.siteIds?.length === 0 || (hasPorts && !s.ports?.length));
@@ -144,9 +169,10 @@ function ChangeTrigger({ trigger, channels, sites, close }: Required<TriggerProp
       action="Save"
       busyAction="Saving…"
       onCancel={close}
+      opened={opened}
       disabled={incomplete !== undefined}
       submit={async () => {
-        await subscribe(id, to);
+        await subscribe(id, to, opened.revision());
         const names = to.map((s) => channels.find((c) => c.id === s.channelId)?.settings.name ?? s.channelId);
         done(to.length > 0 ? `${name}: alerts go to ${list(names)}.` : `${name}: nobody is told.`);
         close();
@@ -176,6 +202,14 @@ function ChangeTrigger({ trigger, channels, sites, close }: Required<TriggerProp
         ))}
     </Form>
   );
+}
+
+/** One subscription in plain text. */
+function told({ channelId, siteIds, ports, roaming, randomized }: Subscription, channels: Channel[], sites: Named[], portName: (port: SubscriptionPort) => string): string {
+  const name = channels.find(({ id }) => id === channelId)?.settings.name ?? channelId;
+  const where = siteIds ? `at ${list(siteIds.map((id) => sites.find((s) => s.id === id)?.name ?? id)) || "no site"}` : "at every site";
+  const more = [ports?.length && `on ${list(ports.map(portName))}`, roaming && "also when a device goes from one access point to another", randomized !== "digest" && (randomized === "ignore" ? "but not about random addresses" : "also about random addresses")];
+  return [`${name} ${where}`, ...more.filter(Boolean)].join(", ");
 }
 
 /** Whoever watches a port wants to know who's there, and not in a digest. */

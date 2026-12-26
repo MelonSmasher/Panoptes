@@ -40,7 +40,7 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 			ARRAY(SELECT ARRAY[a.address_space_id, a.name] FROM worker_address_spaces x JOIN address_spaces a USING (org_id, address_space_id)
 				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(a.name), a.address_space_id),
 			ARRAY(SELECT ARRAY[l.site_id, l.name] FROM worker_sites x JOIN sites l USING (org_id, site_id)
-				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(l.name), l.site_id), w.knows_sites, w.waits_for_guard, w.site_choice = 'itself',
+				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(l.name), l.site_id), w.knows_sites, w.waits_for_guard, w.site_choice = 'itself', w.site_choice = 'people',
 			u.until, coalesce(u.other_name, false), coalesce(w.bus_names < $4, false), coalesce((w.guard_reach ->> 'allows')::boolean, false)
 		FROM workers w
 		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id
@@ -57,8 +57,8 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 		var created time.Time
 		var heard, enrolled, revoked, token, suspended *time.Time
 		var spaces, sites [][]string
-		var knows bool
-		if err := row.Scan(&w.WorkerId, &w.Name, &created, &heard, &w.SoftwareVersion, &w.Scanning, &w.GuardProblem, &enrolled, &revoked, &token, &spaces, &sites, &knows, &w.WaitsForGuard, &w.SiteByItself, &suspended, &w.SuspendedForOtherName, &w.TooOld, &w.GuardCanAllow); err != nil {
+		var knows, chosen bool
+		if err := row.Scan(&w.WorkerId, &w.Name, &created, &heard, &w.SoftwareVersion, &w.Scanning, &w.GuardProblem, &enrolled, &revoked, &token, &spaces, &sites, &knows, &w.WaitsForGuard, &w.SiteByItself, &chosen, &suspended, &w.SuspendedForOtherName, &w.TooOld, &w.GuardCanAllow); err != nil {
 			return nil, err
 		}
 		for _, a := range spaces {
@@ -69,6 +69,12 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 		}
 		w.SiteByItself = w.SiteByItself && len(sites) > 0
 		w.IgnoresSites = len(sites) > 0 && !knows && heard != nil
+		// Panoptes moves a worker whose sites nobody has chosen. That isn't somebody's change.
+		var chose []string
+		if chosen {
+			chose = slices.Sorted(slices.Values(namedIDs(w.GetSites())))
+		}
+		w.Revision = revisionOf(w.GetName(), slices.Sorted(slices.Values(namedIDs(w.GetAddressSpaces()))), chosen, chose)
 		w.CreatedAt, w.LastHeardAt, w.EnrolledAt, w.RevokedAt, w.TokenExpiresAt = timestamp(&created), timestamp(heard), timestamp(enrolled), timestamp(revoked), timestamp(token)
 		w.SuspendedUntil, w.GuardAddresses = timestamp(suspended), guardAddresses(s.cfg.EnrollURL, s.cfg.EyeNATSURLs)
 		w.State = workerState(now, heard, enrolled, revoked)
@@ -212,6 +218,9 @@ func (s workerService) UpdateWorker(ctx context.Context, req *connect.Request[ap
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getWorker(ctx, tx, who.orgID, r.GetWorkerId())
 		if err != nil {
+			return err
+		}
+		if err := unchanged(r.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		err = server.SetWorkerAddressSpaces(ctx, tx, who.orgID, r.GetWorkerId(), r.GetAddressSpaceIds())

@@ -508,7 +508,10 @@ type SetDhcpPartRequest struct {
 	// None if there's no DHCP there.
 	Spans []*AddressSpan `protobuf:"bytes,2,rep,name=spans,proto3" json:"spans,omitempty"`
 	// Forgets what was said, so that nobody has said anything.
-	Unknown       bool `protobuf:"varint,3,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	Unknown bool `protobuf:"varint,3,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// It's none if there was nothing yet. Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -562,6 +565,13 @@ func (x *SetDhcpPartRequest) GetUnknown() bool {
 		return x.Unknown
 	}
 	return false
+}
+
+func (x *SetDhcpPartRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type SetDhcpPartResponse struct {
@@ -1086,9 +1096,11 @@ func (x *AddressSpan) GetLast() string {
 type DhcpPart struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// None if there's no DHCP there.
-	Spans         []*AddressSpan         `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
-	By            *Named                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
-	At            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	Spans []*AddressSpan         `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
+	By    *Named                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
+	At    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1142,6 +1154,13 @@ func (x *DhcpPart) GetAt() *timestamppb.Timestamp {
 		return x.At
 	}
 	return nil
+}
+
+func (x *DhcpPart) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ListRangeAddressesRequest struct {
@@ -2049,11 +2068,12 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\vreservation\x18\x01 \x01(\v2\x1c.panoptes.api.v1.ReservationR\vreservation\"A\n" +
 	"\x18CancelReservationRequest\x12%\n" +
 	"\x0ereservation_id\x18\x01 \x01(\tR\rreservationId\"\x1b\n" +
-	"\x19CancelReservationResponse\"}\n" +
+	"\x19CancelReservationResponse\"\x99\x01\n" +
 	"\x12SetDhcpPartRequest\x12\x19\n" +
 	"\brange_id\x18\x01 \x01(\tR\arangeId\x122\n" +
 	"\x05spans\x18\x02 \x03(\v2\x1c.panoptes.api.v1.AddressSpanR\x05spans\x12\x18\n" +
-	"\aunknown\x18\x03 \x01(\bR\aunknown\"\x15\n" +
+	"\aunknown\x18\x03 \x01(\bR\aunknown\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"\x15\n" +
 	"\x13SetDhcpPartResponse\"Q\n" +
 	"\x16SetAllReachableRequest\x12\x19\n" +
 	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x1c\n" +
@@ -2084,11 +2104,12 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"7\n" +
 	"\vAddressSpan\x12\x14\n" +
 	"\x05first\x18\x01 \x01(\tR\x05first\x12\x12\n" +
-	"\x04last\x18\x02 \x01(\tR\x04last\"\x92\x01\n" +
+	"\x04last\x18\x02 \x01(\tR\x04last\"\xae\x01\n" +
 	"\bDhcpPart\x122\n" +
 	"\x05spans\x18\x01 \x03(\v2\x1c.panoptes.api.v1.AddressSpanR\x05spans\x12&\n" +
 	"\x02by\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x02by\x12*\n" +
-	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"L\n" +
+	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"L\n" +
 	"\x19ListRangeAddressesRequest\x12\x19\n" +
 	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x14\n" +
 	"\x05block\x18\x02 \x01(\tR\x05block\"\xcb\a\n" +

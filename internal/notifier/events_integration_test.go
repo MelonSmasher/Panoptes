@@ -623,7 +623,7 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			says: []string{
 				"312 old devices will be deleted for good from 2028-03-25 on", "Why: automatic deletion is on, and nobody has seen them for 800 days, or for 450 if their MAC address is randomized",
 				"To keep one: give it a name, a tag or a note, or mark it as known. It also stays if it's seen again until then",
-				`To stop it: docs/operations.md, "Deleting devices", has the command`,
+				`To stop it: turn it off under Settings, Old devices`,
 			},
 			details: `{"devices":312,"from":"2028-03-25T05:06:00Z","kept_days":800,"randomized_days":450,"state":"deletion_announced"}`,
 		},
@@ -637,7 +637,7 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			says: []string{
 				"1 old device will be deleted for good from 2028-03-25 on", "Why: automatic deletion is on, and nobody has seen them for 800 days, or for 450 if their MAC address is randomized",
 				"To keep one: give it a name, a tag or a note, or mark it as known. It also stays if it's seen again until then",
-				`To stop it: docs/operations.md, "Deleting devices", has the command`, "Not among them: 3000 old devices in networks that nobody is looking at now",
+				`To stop it: turn it off under Settings, Old devices`, "Not among them: 3000 old devices in networks that nobody is looking at now",
 			},
 			details: `{"devices":1,"from":"2028-03-25T05:06:00Z","kept_days":800,"randomized_days":450,"state":"deletion_announced","waiting":3000}`,
 		},

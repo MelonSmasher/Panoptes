@@ -17,6 +17,12 @@
   font: var(--loud) 2rem / var(--loud-height) var(--sans);
 }
 
+.old__state--hand {
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: var(--rule);
+}
+
 .old__state h2,
 .old__state > p {
   text-wrap: balance;

@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
@@ -92,6 +93,7 @@ func listRules(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.Al
 			}
 		}
 		set.SavedSearchId, r.Trigger = search.GetId(), string(alert.ForRule(r.GetAlertRuleId()))
+		r.Revision = ruleRevision(set)
 		r.CreatedAt, r.CheckedAt, r.LastMatchedAt = timestamp(&created), timestamp(checked), timestamp(matched)
 		return r, nil
 	})
@@ -99,6 +101,16 @@ func listRules(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.Al
 		return nil, fmt.Errorf("listing alert rules: %w", err)
 	}
 	return list, nil
+}
+
+// ruleRevision is the revision of a rule. What it leaves alone is listed by the names of address spaces, so another name for one can
+// change the order. Here it's by their IDs.
+func ruleRevision(set *apiv1.AlertRuleSettings) string {
+	set = proto.CloneOf(set)
+	slices.SortFunc(set.GetIgnored(), func(a, b *apiv1.IgnoredService) int {
+		return cmp.Or(cmp.Compare(a.GetIp(), b.GetIp()), cmp.Compare(a.GetPort(), b.GetPort()), cmp.Compare(a.GetAddressSpace().GetId(), b.GetAddressSpace().GetId()))
+	})
+	return revisionOf(set)
 }
 
 func getRule(ctx context.Context, q db.Querier, orgID, id string) (*apiv1.AlertRule, error) {
@@ -294,6 +306,9 @@ func (s alertRuleService) UpdateAlertRule(ctx context.Context, req *connect.Requ
 		}
 		if err != nil {
 			return fmt.Errorf("changing an alert rule: %w", err)
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
+			return err
 		}
 		if search != set.GetSavedSearchId() || set.GetEnabled() && !enabled {
 			// It's about something else, or nobody has looked for a while: what matches now is where it

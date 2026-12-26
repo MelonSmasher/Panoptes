@@ -248,7 +248,10 @@ type User struct {
 	GroupsThere bool `protobuf:"varint,12,opt,name=groups_there,json=groupsThere,proto3" json:"groups_there,omitempty"`
 	// How many of the keys and tokens that they've made pause until they're an administrator again: a group had made them one.
 	// SetUserRole has these go on with that role. Say so before.
-	TakeAdmin     uint32 `protobuf:"varint,13,opt,name=take_admin,json=takeAdmin,proto3" json:"take_admin,omitempty"`
+	TakeAdmin uint32 `protobuf:"varint,13,opt,name=take_admin,json=takeAdmin,proto3" json:"take_admin,omitempty"`
+	// What SetUserRole and RemoveLink take, so that nobody undoes a role that they haven't seen. It only changes with the role, and
+	// with whether that comes from a group.
+	Revision      string `protobuf:"bytes,14,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -372,6 +375,13 @@ func (x *User) GetTakeAdmin() uint32 {
 		return x.TakeAdmin
 	}
 	return 0
+}
+
+func (x *User) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ListUsersRequest struct {
@@ -1046,7 +1056,9 @@ type SetUserRoleRequest struct {
 	// Leaves their role to the directory's groups from now on. It's FAILED_PRECONDITION unless User.groups_there. The role in this
 	// request doesn't count then: they keep the one that they have until they sign in the next time, or until the directory was
 	// asked about them twice. Say before what GetRoleByGroup says: in none of the groups, they're out.
-	ByGroup       bool `protobuf:"varint,4,opt,name=by_group,json=byGroup,proto3" json:"by_group,omitempty"`
+	ByGroup bool `protobuf:"varint,4,opt,name=by_group,json=byGroup,proto3" json:"by_group,omitempty"`
+	// User.revision as it was seen. If it isn't that any more, this fails with ABORTED. Without one, it replaces whatever is there.
+	Revision      string `protobuf:"bytes,5,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1107,6 +1119,13 @@ func (x *SetUserRoleRequest) GetByGroup() bool {
 		return x.ByGroup
 	}
 	return false
+}
+
+func (x *SetUserRoleRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type GetRoleByGroupRequest struct {
@@ -1363,7 +1382,9 @@ type RemoveLinkRequest struct {
 	// At least 12 characters.
 	NewPassword string `protobuf:"bytes,2,opt,name=new_password,json=newPassword,proto3" json:"new_password,omitempty"`
 	// Which role they have from then on, if theirs came from a group. It has to be there then, and otherwise not.
-	Role          Role `protobuf:"varint,3,opt,name=role,proto3,enum=panoptes.api.v1.Role" json:"role,omitempty"`
+	Role Role `protobuf:"varint,3,opt,name=role,proto3,enum=panoptes.api.v1.Role" json:"role,omitempty"`
+	// As in SetUserRoleRequest.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1417,6 +1438,13 @@ func (x *RemoveLinkRequest) GetRole() Role {
 		return x.Role
 	}
 	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *RemoveLinkRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type RemoveLinkResponse struct {
@@ -2817,7 +2845,7 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\x12BecomeOwnerRequest\x12&\n" +
 	"\fnew_password\x18\x01 \x01(\tB\x03\x80\x01\x01R\vnewPassword\"@\n" +
 	"\x13BecomeOwnerResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.panoptes.api.v1.UserR\x04user\"\xde\x03\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.panoptes.api.v1.UserR\x04user\"\xfa\x03\n" +
 	"\x04User\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12)\n" +
@@ -2834,7 +2862,8 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\rrole_by_group\x18\v \x01(\bR\vroleByGroup\x12!\n" +
 	"\fgroups_there\x18\f \x01(\bR\vgroupsThere\x12\x1d\n" +
 	"\n" +
-	"take_admin\x18\r \x01(\rR\ttakeAdmin\"\x12\n" +
+	"take_admin\x18\r \x01(\rR\ttakeAdmin\x12\x1a\n" +
+	"\brevision\x18\x0e \x01(\tR\brevision\"\x12\n" +
 	"\x10ListUsersRequest\"z\n" +
 	"\x11ListUsersResponse\x12+\n" +
 	"\x05users\x18\x01 \x03(\v2\x15.panoptes.api.v1.UserR\x05users\x128\n" +
@@ -2889,13 +2918,14 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\x0fKIND_LOOKUP_KEY\x10\x01\x12\x12\n" +
 	"\x0eKIND_EYE_TOKEN\x10\x02\x12\x15\n" +
 	"\x11KIND_WORKER_TOKEN\x10\x03\x12\x13\n" +
-	"\x0fKIND_SCRIPT_KEY\x10\x04\"\x92\x01\n" +
+	"\x0fKIND_SCRIPT_KEY\x10\x04\"\xae\x01\n" +
 	"\x12SetUserRoleRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12)\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x15.panoptes.api.v1.RoleR\x04role\x12\x1d\n" +
 	"\n" +
 	"revoke_ids\x18\x03 \x03(\tR\trevokeIds\x12\x19\n" +
-	"\bby_group\x18\x04 \x01(\bR\abyGroup\"0\n" +
+	"\bby_group\x18\x04 \x01(\bR\abyGroup\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\tR\brevision\"0\n" +
 	"\x15GetRoleByGroupRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"w\n" +
 	"\x16GetRoleByGroupResponse\x12)\n" +
@@ -2909,11 +2939,12 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\x14ResetPasswordRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12&\n" +
 	"\fnew_password\x18\x02 \x01(\tB\x03\x80\x01\x01R\vnewPassword\"\x17\n" +
-	"\x15ResetPasswordResponse\"\x7f\n" +
+	"\x15ResetPasswordResponse\"\x9b\x01\n" +
 	"\x11RemoveLinkRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12&\n" +
 	"\fnew_password\x18\x02 \x01(\tB\x03\x80\x01\x01R\vnewPassword\x12)\n" +
-	"\x04role\x18\x03 \x01(\x0e2\x15.panoptes.api.v1.RoleR\x04role\"?\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x15.panoptes.api.v1.RoleR\x04role\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"?\n" +
 	"\x12RemoveLinkResponse\x12)\n" +
 	"\x04user\x18\x01 \x01(\v2\x15.panoptes.api.v1.UserR\x04user\"L\n" +
 	"\x12DisableUserRequest\x12\x17\n" +

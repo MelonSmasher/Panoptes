@@ -230,6 +230,68 @@ test("what few people change is folded, unless somebody has, or it's wrong", asy
   expect(fold().open).toBe(true);
 });
 
+test.each(["Fernwood, with a third server", "Partner login"])("a refresh cannot give the old groups of %s a new revision", async (name) => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const draft = (await sample.signIn()).drafts.find((d) => d.settings.name === name)!;
+  let drafts = [draft];
+  const signIn = async () => ({ ...(await sample.signIn()), directories: [], fromFiles: undefined, drafts });
+  const updateSignInDraft = vi.fn<typeof sample.updateSignInDraft>().mockRejectedValue(new ConnectError("somebody changed the draft", Code.Aborted));
+  const page = renderSettings("/settings/sign-in", { api: { signIn, updateSignInDraft } });
+  await user.click(await screen.findByRole("button", { name: `Edit ${name}` }));
+  const field = screen.getByLabelText<HTMLInputElement>("Name");
+  await user.type(field, " revised");
+  drafts = [{ ...draft, revision: draft.revision + 1, settings: { ...draft.settings, groups: [] } }];
+  await page.refresh();
+  await user.click(screen.getByRole("button", { name: "Save the draft" }));
+  await waitFor(() => expect(updateSignInDraft).toHaveBeenCalled());
+  expect(updateSignInDraft.mock.calls[0]![1]).toBe(draft.revision);
+  // It says what's different, and another press saves this one anyway.
+  const anyway = await screen.findByRole("button", { name: "Save mine anyway" });
+  expect(screen.getByRole("alert").textContent).toContain("Roles by groupNone");
+  await user.click(anyway);
+  await waitFor(() => expect(updateSignInDraft).toHaveBeenCalledTimes(2));
+  const [first, second] = updateSignInDraft.mock.calls;
+  expect(second).toEqual(first!.with(1, draft.revision + 1));
+  drafts = [];
+  await page.refresh();
+  expect(field.isConnected && field.value).toBe(`${name} revised`);
+});
+
+test.each([
+  ["Test Fernwood, with a third server", "Test", "testSignInDraft"],
+  ["Turn on Fernwood, with a third server", "Turn on", "turnOnDirectory"],
+  ["Delete Fernwood, with a third server", "Delete the draft", "deleteSignInDraft"],
+  ["Test Partner login", "Test", "testSignInDraft"],
+] as const)("%s goes with the draft that it was opened for, also after a refresh", async (open, press, call) => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let theirs = false;
+  const signIn = async () => {
+    const all = await sample.signIn();
+    return { ...all, drafts: all.drafts.map((d) => (theirs ? { ...d, revision: d.revision + 1, settings: { ...d.settings, ...(d.settings.kind === "oidc" ? { issuer: "https://theirs.example.com" } : { servers: ["theirs.example.com"] }) } } : d) as typeof d) };
+  };
+  const asked = vi.fn((..._args: unknown[]) => Promise.reject(new ConnectError("somebody has changed this draft in the meantime; look at it again", Code.Aborted)));
+  const page = renderSettings("/settings/sign-in", { api: { ...sample, signIn, [call]: asked } });
+  const name = open.replace(/^(Test|Turn on|Delete) /, "");
+  const draft = (await sample.signIn()).drafts.find((d) => d.settings.name === name)!;
+  await user.click(await screen.findByRole("button", { name: open }));
+  const password = screen.queryByLabelText("Your password there");
+  if (password) {
+    await user.type(screen.getByLabelText("Your username there"), "sam");
+    await user.type(password, "correct horse");
+  }
+  theirs = true;
+  await page.refresh();
+  const form = screen.getAllByRole("button", { name: press }).find((b) => b.getAttribute("type") === "submit")!;
+  await user.click(form);
+  await waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+  expect(asked.mock.calls[0]!.slice(0, 2)).toEqual([draft.id, draft.revision]);
+  // It's no offer to go on with something else. Somebody has to look at it again.
+  expect((await screen.findByRole("alert")).textContent).toMatch(/look at it again/);
+  expect(screen.queryByRole("button", { name: "Save mine anyway" })).toBeNull();
+});
+
 test("one that nobody signs in through can be deleted while it's on", async () => {
   const user = userEvent.setup();
   const sample = createSampleSettings();

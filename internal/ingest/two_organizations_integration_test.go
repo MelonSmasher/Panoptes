@@ -52,6 +52,13 @@ func theirs(env *envelopev1.Envelope) *envelopev1.Envelope {
 	return env
 }
 
+func theirsOf(envs []*envelopev1.Envelope) (list []*envelopev1.Envelope) {
+	for _, env := range envs {
+		list = append(list, theirs(env))
+	}
+	return list
+}
+
 // labels are what to call devices, bindings and the like instead of their IDs, which are made up as it goes.
 func (w *world) labels(t testing.TB) *strings.Replacer {
 	t.Helper()
@@ -313,8 +320,8 @@ func TestIntegrationAnEyeThatNamesOthersThings(t *testing.T) {
 	i := w.ingest(t, Config{DHCPSightings: 2})
 	d.MoveOut(t)
 	all := w.whole(t, rand.New(rand.NewPCG(1, 0x74776f)), 200, false)
-	for _, env := range all[:len(all)/2] {
-		w.deliverTo(t, i, neighbor, theirs(env))
+	for some := range slices.Chunk(all[:len(all)/2], 10) {
+		w.deliverTo(t, i, neighbor, theirsOf(some)...)
 	}
 	before, _ := w.all(t, neighbor)
 	refused := 0
@@ -359,9 +366,7 @@ func TestIntegrationTidyingUpLeavesOthersAlone(t *testing.T) {
 	for len(all) > 0 {
 		n := min(len(all), 10)
 		now = all[n-1].GetCreatedAt().AsTime()
-		for _, env := range all[:n] {
-			w.deliverTo(t, i, neighbor, theirs(env))
-		}
+		w.deliverTo(t, i, neighbor, theirsOf(all[:n])...)
 		all = all[n:]
 	}
 	for _, step := range steps[:5] {

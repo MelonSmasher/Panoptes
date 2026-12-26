@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { LinesField, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
@@ -5,9 +6,10 @@ import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import type { Fields } from "../../../parts/useSubmit";
 import { visible } from "../../../text/untrusted";
 import { partQuery, useChange, useSettingsApi } from "../data/source";
-import type { CommonPorts, Ports as PortLists } from "../data/types";
+import type { CommonPorts, Network, Ports as PortLists } from "../data/types";
 import { Loaded } from "../parts";
 import { readPorts, writePorts } from "./list";
+import { useOpened } from "../../../parts/useOpened";
 
 /** Which open ports are nothing special. */
 export function Ports() {
@@ -70,56 +72,71 @@ function PortFields({ ports }: { ports: PortLists }) {
 
 const read = (field: Fields): PortLists => ({ tcp: readPorts(field("tcp"), "tcp"), udp: readPorts(field("udp"), "udp") });
 
+const portsOf = ({ tcp, udp }: PortLists) => [{ label: "TCP", value: writePorts(tcp) || "None" }, { label: "UDP", value: writePorts(udp) || "None" }];
+
+/** What a site without a list of its own has. */
+const noList = { tcp: [], udp: [], revision: "none" };
+
 function AddList({ close }: { close: () => void }) {
-  const set = useChange((api, siteId: string, ports: PortLists) => api.setCommonPorts(siteId, ports));
-  const done = useDone();
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="the sites">
-      {({ sites, commonPorts }) => {
-        const free = sites.filter(({ id }) => !commonPorts.some((list) => list.site?.id === id));
-        const start = commonPorts.find((list) => !list.site) ?? { tcp: [], udp: [] };
-        if (free.length === 0) return <p>{sites.length > 0 ? "Every site has a list of its own already." : "There's no site yet."}</p>;
-        return (
-          <Form
-            action="Add the list"
-            busyAction="Adding it…"
-            onCancel={close}
-            submit={async (field) => {
-              await set(field("site"), read(field));
-              done(`Added a list for ${free.find(({ id }) => id === field("site"))?.name}.`);
-              close();
-            }}
-          >
-            <SelectField label="Site" name="site">
-              {free.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {visible(name)}
-                </option>
-              ))}
-            </SelectField>
-            <PortFields ports={start} />
-          </Form>
-        );
-      }}
+      {(network) => <NewList network={network} close={close} />}
     </Loaded>
   );
 }
 
-function EditList({ list, close }: { list: CommonPorts; close: () => void }) {
-  const set = useChange((api, siteId: string | undefined, ports: PortLists) => api.setCommonPorts(siteId, ports));
+function NewList({ network: { sites, commonPorts }, close }: { network: Network; close: () => void }) {
+  const set = useChange((api, siteId: string, ports: PortLists, revision?: string) => api.setCommonPorts(siteId, ports, revision));
+  const api = useSettingsApi();
   const done = useDone();
+  // Those without a list when this was opened. Somebody else can add one for the same site, and that's no reason to take the site away.
+  const [free] = useState(() => sites.filter(({ id }) => !commonPorts.some((list) => list.site?.id === id)));
+  const [siteId, setSiteId] = useState(free[0]?.id ?? "");
+  const [start] = useState(() => commonPorts.find((list) => !list.site) ?? noList);
+  const opened = useOpened<PortLists & { revision?: string }>(noList, async () => (await api.network()).commonPorts.find(({ site }) => site?.id === siteId) ?? noList, portsOf, siteId);
+  if (free.length === 0) return <p>{sites.length > 0 ? "Every site has a list of its own already." : "There's no site yet."}</p>;
+  return (
+    <Form
+      action="Add the list"
+      busyAction="Adding it…"
+      onCancel={close}
+      opened={opened}
+      submit={async (field) => {
+        await set(siteId, read(field), opened.revision());
+        done(`Added a list for ${free.find(({ id }) => id === siteId)?.name}.`);
+        close();
+      }}
+    >
+      <SelectField label="Site" name="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
+        {free.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {visible(name)}
+          </option>
+        ))}
+      </SelectField>
+      <PortFields ports={start} />
+    </Form>
+  );
+}
+
+function EditList({ list, close }: { list: CommonPorts; close: () => void }) {
+  const set = useChange((api, siteId: string | undefined, ports: PortLists, revision?: string) => api.setCommonPorts(siteId, ports, revision));
+  const api = useSettingsApi();
+  const done = useDone();
+  const opened = useOpened(list, async () => (await api.network()).commonPorts.find(({ site }) => site?.id === list.site?.id) ?? { ...list, ...noList }, portsOf);
   return (
     <Form
       action="Save the list"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
-        await set(list.site?.id, read(field));
+        await set(list.site?.id, read(field), opened.revision());
         done("Saved.");
         close();
       }}
     >
-      <PortFields ports={list} />
+      <PortFields ports={opened.first} />
     </Form>
   );
 }

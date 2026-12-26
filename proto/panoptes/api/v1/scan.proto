@@ -251,6 +251,8 @@ message GetDeviceScansResponse {
   CameraPictures cameras = 7;
   // Ports of machines that refused the last look, and most likely only because somebody else was connected.
   repeated BusyPort busy_ports = 8;
+  // The same for the settings: see UpdateScanSettings.
+  string settings_revision = 9;
 }
 
 // BusyPort is a TCP port that only machines, medical devices and adapters have. Many of them take one connection at a time, and refuse
@@ -476,9 +478,13 @@ message CancelScanResponse {
 message UpdateScanSettingsRequest {
   string device_id = 1;
   ScanSettings settings = 2;
+  // The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+  // Empty: whatever is there is replaced.
+  string revision = 3;
 }
 
 message UpdateScanSettingsResponse {
   ScanSettings settings = 1;
   repeated DeviceScan scans = 2;
+  string settings_revision = 3;
 }

@@ -271,7 +271,7 @@ func listSites(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.Si
 		site := &apiv1.Site{AddressSpace: &apiv1.Named{}}
 		var created time.Time
 		err := row.Scan(&site.SiteId, &site.Name, &created, &site.AddressSpace.Id, &site.AddressSpace.Name)
-		site.CreatedAt = timestamp(&created)
+		site.CreatedAt, site.Revision = timestamp(&created), revisionOf(site.GetName(), site.GetAddressSpace().GetId())
 		return site, err
 	})
 	if err != nil {
@@ -349,6 +349,9 @@ func (s settingsService) UpdateSite(ctx context.Context, req *connect.Request[ap
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := getSite(ctx, tx, who.orgID, r.GetSiteId())
 		if err != nil {
+			return err
+		}
+		if err := unchanged(r.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		if _, err := getSpace(ctx, tx, who.orgID, r.GetAddressSpaceId()); err != nil {
@@ -430,7 +433,7 @@ func listSpaces(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.A
 		space := &apiv1.AddressSpace{}
 		var created time.Time
 		err := row.Scan(&space.AddressSpaceId, &space.Name, &created)
-		space.CreatedAt = timestamp(&created)
+		space.CreatedAt, space.Revision = timestamp(&created), revisionOf(space.GetName())
 		return space, err
 	})
 	if err != nil {
@@ -487,6 +490,9 @@ func (s settingsService) UpdateAddressSpace(ctx context.Context, req *connect.Re
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := getSpace(ctx, tx, who.orgID, id)
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		if old.GetName() != name {
@@ -555,6 +561,7 @@ func listExclusions(ctx context.Context, q db.Querier, orgID, id string) ([]*api
 		if spaceID != nil {
 			x.AddressSpace = &apiv1.Named{Id: *spaceID, Name: *space}
 		}
+		x.Revision = revisionOf(x.GetCidr(), spaceID, x.GetReason())
 		return x, nil
 	})
 	if err != nil {
@@ -721,6 +728,9 @@ func (s settingsService) UpdateExclusion(ctx context.Context, req *connect.Reque
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := getExclusion(ctx, tx, who.orgID, r.GetExclusionId())
 		if err != nil {
+			return err
+		}
+		if err := unchanged(r.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		if err := s.makeRoom(ctx, tx, who.orgID, x); err != nil {

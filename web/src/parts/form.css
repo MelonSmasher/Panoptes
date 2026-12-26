@@ -47,6 +47,40 @@
   font-weight: var(--strong);
 }
 
+/* Somebody else has saved first. The plate says so, and under it is what's there now. */
+.form__changed {
+  border: var(--frame);
+  border-color: var(--look);
+  color: var(--ink);
+}
+
+.form__changed > p {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.form__changed > p:first-child {
+  background: var(--look);
+  color: var(--on-look);
+  font-weight: var(--strong);
+}
+
+.form__changed dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.form__changed dt {
+  color: var(--quiet);
+}
+
+.form__changed dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Fields that belong together, side by side where there's room. */
 .form__pair {
   display: grid;

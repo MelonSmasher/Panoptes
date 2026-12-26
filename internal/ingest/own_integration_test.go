@@ -898,6 +898,9 @@ func TestIntegrationASwitchThatIsReadLessKeepsItsAddress(t *testing.T) {
 	w.want(t, "who has the address at first", holder, "192.0.2.2 access-1 false")
 	w.one(t, i, w.arp(w.at(70), stranger, "192.0.2.177")) // a device of its own, at another address
 	for minutes := 90; minutes <= 50*60; minutes += 30 {
+		if minutes > 14*60 && minutes%60 != 0 {
+			continue // the stranger was heard four hours ago
+		}
 		at := float64(minutes)
 		w.one(t, i, only(n.read(t, w, w.at(at), "access-1"), envelopev1.Method_METHOD_SNMP_SYSTEM)...)
 		if minutes == 10*60 {

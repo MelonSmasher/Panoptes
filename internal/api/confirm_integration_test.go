@@ -60,7 +60,7 @@ var asksForConfirmation = []string{
 	"DeviceService/DeleteDevice",
 	"SameDeviceService/MergeDevices", "SameDeviceService/UndoDecision",
 	"SettingsService/CreateRange", "SettingsService/UpdateRange", "SettingsService/DeleteRange", "EyeService/RevokeEye",
-	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion", "SettingsService/ConfirmClock",
+	"SettingsService/UpdateExclusion", "SettingsService/DeleteExclusion", "SettingsService/ConfirmClock", "SettingsService/SetDeletion",
 	"InfrastructureService/BringInfrastructureDeviceBack", "InfrastructureService/ApproveInfrastructureMac", "InfrastructureService/CreateManagementNetwork", "InfrastructureService/UpdateManagementNetwork",
 	"InfrastructureService/AddManagementNetworks", "InfrastructureService/LeaveManagementNetworkAlone",
 	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C", "InfrastructureService/SaveSingleSnmp", "InfrastructureService/TestSingleSnmp",
@@ -171,6 +171,7 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 	s.linked("acme", "linked-admin", "linked-admin", provider, "sub-9")
 	s.exec(`UPDATE users SET role = 'admin' WHERE user_id = 'linked-admin'`)
 	s.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'west', 'hq', 'West', 'lan')`)
+	s.exec(`UPDATE deletion_settings SET by_age = false`) // on a stage it's on, and turning it on again asks nobody
 	move := func(b *browser, change func(*apiv1.UpdateInfrastructureDeviceRequest)) error {
 		r := &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: s.ids["switch"], Settings: readBy("east", "Core", "10.0.0.1")}
 		change(r)
@@ -283,6 +284,12 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		},
 		"giving the login of a switch to another eye": func(b *browser) error {
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
+		},
+		"having devices deleted": func(b *browser) error {
+			s.exec(`UPDATE users SET owner = false WHERE owner`)
+			s.exec(`UPDATE users SET owner = true WHERE user_id = 'second'`)
+			_, err := b.settings().SetDeletion(ctx, connect.NewRequest(&apiv1.SetDeletionRequest{ByAge: ptr(true)}))
+			return err
 		},
 		"becoming the owner": func(b *browser) error {
 			s.exec(`UPDATE users SET owner = false`)

@@ -199,7 +199,7 @@ var auditActions = []string{
 	"device.changed", "device.scan_requested", "device.scan_all_ports_requested", "device.all_ports_allowed", "device.scan_cancelled", "device.scans_changed", "device.port_own", "device.port_not_own", "device.vnc_pictures_on", "device.vnc_pictures_off", "device.camera_pictures_on", "device.camera_pictures_off", "camera_pictures.on", "camera_pictures.off", "device.vulnerability_suppressed", "device.vulnerability_unsuppressed",
 	"device.whose_set", "devices.whose_set", "devices.names_dismissed", "signin_policy.marked", "signin_account.marked", "domain_computers.answered",
 	"devices.tagged", "devices.untagged", "devices.known", "devices.not_known", "devices.change_undone",
-	"device.merged", "device.split", "device.kept_apart", "device.decision_undone", "device.deleted",
+	"device.merged", "device.split", "device.kept_apart", "device.decision_undone", "device.deleted", "old_devices.on", "old_devices.off", "device_deletion.on", "device_deletion.off",
 	"search.shared", "search.changed", "search.unshared", "search.deleted", "search.tracked", "search.untracked",
 	"device.tag_declined", "device.tag_allowed", "tag_rule.created", "tag_rule.changed", "tag_rule.deleted",
 	"alert_rule.created", "alert_rule.changed", "alert_rule.deleted",

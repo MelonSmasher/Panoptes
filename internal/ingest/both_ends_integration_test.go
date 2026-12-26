@@ -19,7 +19,8 @@ import (
 // forwarding table of any switch. Nothing has happened then, so nobody is told of anything, and the MAC address stays the gateway's.
 //
 // The other core only says that it's a router, hears nobody, and nobody has the address of any switch in a forwarding table. Then nothing
-// shows until the update that there's a switch on those ports, and a device on the core can seem to be on one of them.
+// shows until the update that there's a switch on those ports, and a device on the core can seem to be on one of them. The table that's right
+// at last can also be the core's own, and have that device again after it was quiet. That's no news either.
 func TestIntegrationBothEndsSaySo(t *testing.T) {
 	t.Parallel()
 	const itsMAC, gatewayAt, elsewhere = "00:00:5e:00:53:aa", "192.0.2.254", "198.51.100.1"
@@ -27,7 +28,13 @@ func TestIntegrationBothEndsSaySo(t *testing.T) {
 	const whose = `SELECT d.kind AS a, i.name AS b FROM device_macs m JOIN devices d USING (org_id, device_id) LEFT JOIN infrastructure_devices i USING (org_id, device_id) WHERE m.mac = '` + itsMAC + `'`
 	const where = `SELECT infrastructure_device_id || ':' || port AS a FROM locations WHERE mac = '` + pc2 + `'`
 	fromTheCore := []string{"core-1 1:1 pair-1 1:7", "core-1 1:2 pair-2 1:7"}
-	for name, hidden := range map[string]bool{"a switch": false, "a router that nobody sees": true} {
+	for name, tt := range map[string]struct {
+		hidden bool
+		first  string // whose table comes first after the update
+	}{
+		"a switch": {false, "access-1"}, "a router that nobody sees": {true, "access-1"}, "a router whose own table comes first": {true, "core-1"},
+	} {
+		hidden := tt.hidden
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w, n := newWorld(t), newLAN()
@@ -62,6 +69,7 @@ func TestIntegrationBothEndsSaySo(t *testing.T) {
 			n.connect("pair-2", 5, "named", 8)
 			n.connect("pair-2", 6, "copied", 8)
 			n.registerAt(t, w, w.at(-5000), names...)
+			quiet := false // the core has forgotten the last device on it for a moment
 			read := func(minutes ...float64) {
 				t.Helper()
 				for _, minute := range minutes {
@@ -72,6 +80,9 @@ func TestIntegrationBothEndsSaySo(t *testing.T) {
 						device := c.GetHeader().GetTarget().GetDevice().GetInfrastructureDeviceId()
 						if x := c.GetSnmpLldp(); x != nil && hidden && device == "core-1" {
 							x.Neighbors = nil
+						}
+						if x := c.GetSnmpFdb(); x != nil && quiet && device == "core-1" {
+							x.Entries = slices.DeleteFunc(x.Entries, func(e *envelopev1.FdbRow) bool { return macOf(e.Mac).String() == pc2 })
 						}
 						if x := c.GetSnmpFdb(); x != nil && hidden && device == "pair-1" { // it has the last one there, and none of the others
 							x.Entries = slices.DeleteFunc(x.Entries, func(e *envelopev1.FdbRow) bool {
@@ -85,7 +96,10 @@ func TestIntegrationBothEndsSaySo(t *testing.T) {
 			w.one(t, i, w.sweep(w.at(0), itsMAC+" "+gatewayAt))
 			read(5, 20, 120)
 			n.plug(pc2, "core-1", 3, 30)
-			read(200, 215)
+			read(200)
+			quiet = tt.first == "core-1"
+			read(215)
+			quiet = false
 			w.want(t, "whose the core's MAC address is", whose, "mac -")
 			const wrong = `SELECT infrastructure_device_id || ':' || name AS a, role AS b, role_reason AS c, leads_to AS d FROM infrastructure_interfaces WHERE name = '1:7' AND infrastructure_device_id LIKE 'pair-%' ORDER BY 1`
 			if hidden {
@@ -100,7 +114,7 @@ func TestIntegrationBothEndsSaySo(t *testing.T) {
 			w.exec(t, `UPDATE infrastructure_neighbors SET system_name = CASE system_name WHEN 'somebody' THEN 'core-1' ELSE system_name END, remote_interface = ''`)
 			told := w.query(t, news)
 			clock = w.at(222)
-			w.one(t, i, only(n.read(t, w, w.at(220), "access-1"), fdb)...)
+			w.one(t, i, only(n.read(t, w, w.at(220), tt.first), fdb)...)
 			want := []string{
 				"access-1 1:1 pair-1 1:8", "pair-1 1:7 core-1 1:1", "pair-1 1:8 access-1 1:1",
 				"pair-2 1:5 nobody ", "pair-2 1:6 nobody ", "pair-2 1:7 core-1 1:2",

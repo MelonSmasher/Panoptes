@@ -9,6 +9,8 @@ export interface TagRuleSettings {
 }
 
 export interface TagRule {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   settings: TagRuleSettings;
   /** How many have the tag because of this rule, and how many never get it. */
@@ -50,7 +52,7 @@ export interface TagRuleApi {
   /** What would change right now. Without an ID it's a new rule, and without settings it would be deleted. */
   previewTagRule(id: string | undefined, settings: TagRuleSettings | undefined, signal?: AbortSignal): Promise<TagRulePreview>;
   createTagRule(settings: TagRuleSettings): Promise<void>;
-  updateTagRule(id: string, settings: TagRuleSettings): Promise<void>;
+  updateTagRule(id: string, settings: TagRuleSettings, revision?: string): Promise<void>;
   deleteTagRule(id: string): Promise<void>;
   /** Says that a device never gets a rule's tag, or that it can again. */
   declineTag(id: string, deviceId: string, declined: boolean): Promise<void>;

@@ -294,6 +294,7 @@ var calls = map[string]rule{
 	apiv1connect.SettingsServiceSetRangeEveryPortProcedure:   {least: admins, changes: true},
 
 	apiv1connect.SettingsServiceForecastDeletionProcedure:     {least: admins},
+	apiv1connect.SettingsServiceSetDeletionProcedure:          {least: admins, changes: true, mayAsk: true},
 	apiv1connect.SettingsServiceConfirmClockProcedure:         {least: admins, changes: true, asks: "saying that the date is right"},
 	apiv1connect.SettingsServiceListVisitorNetworksProcedure:  {least: admins},
 	apiv1connect.SettingsServiceCheckVisitorNetworkProcedure:  {least: admins},

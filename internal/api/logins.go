@@ -198,14 +198,16 @@ type keptLogin struct {
 // listLogins returns one login, or all of them by name if id is empty.
 func listLogins(ctx context.Context, q db.Querier, orgID, id string, devices []loginDevice) ([]keptLogin, error) {
 	rows, _ := q.Query(ctx, `
-		SELECT login_id, name, credentials, version, username, auth_protocol, priv_protocol, created_at, entered_at FROM snmp_logins
+		SELECT login_id, name, credentials, version, username, auth_protocol, priv_protocol, created_at, entered_at, revision FROM snmp_logins
 		WHERE org_id = $1 AND ($2 = '' OR login_id = $2) ORDER BY lower(name), login_id`, orgID, id)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (keptLogin, error) {
 		l := keptLogin{SnmpLogin: &apiv1.SnmpLogin{Access: &apiv1.InfrastructureDevice_Access{}}}
 		var created, entered time.Time
+		var rev int
 		a := l.GetAccess()
-		err := row.Scan(&l.LoginId, &l.Name, &l.sealed, &a.Version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &created, &entered)
+		err := row.Scan(&l.LoginId, &l.Name, &l.sealed, &a.Version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &created, &entered, &rev)
 		l.CreatedAt, l.EnteredAt = timestamp(&created), timestamp(&entered)
+		l.Revision = revisionOf(l.GetName(), a, rev)
 		l.Warnings = warnings(a.GetVersion(), a.GetAuthProtocol(), a.GetPrivProtocol())
 		for _, d := range devices {
 			if d.login == l.GetLoginId() {
@@ -369,6 +371,9 @@ func (s infrastructureService) UpdateSnmpLogin(ctx context.Context, req *connect
 		a = entered // it can be the second try
 		old, err := s.getLogin(ctx, tx, who.orgID, id)
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		// Also if they're the ones that it has. Or somebody could find out which those are, by whether they're asked.

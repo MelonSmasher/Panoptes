@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { Link } from "react-router";
 import { CodeField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { explainFailure } from "../../../parts/useSubmit";
 import { Notice } from "../../../shell/Notice";
@@ -108,7 +109,8 @@ function ByHand({ places, learned }: { places: WifiPlace[]; learned: WifiPlace[]
 /** What the server says with these is about the name, and belongs right below it. */
 const aboutName = [Code.InvalidArgument, Code.AlreadyExists];
 
-function AddName({ sites, learned, close }: { sites: { id: string; name: string }[]; learned: WifiPlace[]; close: () => void }) {
+function AddName({ sites: current, learned, close }: { sites: { id: string; name: string }[]; learned: WifiPlace[]; close: () => void }) {
+  const sites = useKeptOptions(current);
   const add = useChange((api, siteId: string, vlan: number, name: string) => api.addWifiName(siteId, vlan, name));
   const done = useDone();
   return (

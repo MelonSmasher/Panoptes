@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -76,6 +77,7 @@ func (r *listedRange) readSaid(ctx context.Context, tx pgx.Tx, orgID string) err
 				of(ip).dhcp = true
 			}
 		}
+		part.Revision = revisionOf(firsts, lasts)
 		r.dhcpPart = part
 	}
 
@@ -225,6 +227,9 @@ func (s addressService) SetDhcpPart(ctx context.Context, req *connect.Request[ap
 		return nil, refuse(connect.CodeInvalidArgument, "say up to %d parts, or none", mostSpans)
 	}
 	err := s.changeRange(ctx, req.Msg.GetRangeId(), func(tx pgx.Tx, r *listedRange) error {
+		if err := unchanged(req.Msg.GetRevision(), cmp.Or(r.dhcpPart.GetRevision(), noneYet)); err != nil {
+			return err
+		}
 		type pair struct{ first, last netip.Addr }
 		var all []pair
 		for _, p := range spans {

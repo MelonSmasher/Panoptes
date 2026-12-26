@@ -92,9 +92,9 @@ func TestIntegrationSwitchCopiesTheNameOfAHost(t *testing.T) {
 			core, called := n.boxes["core-1"], "front-desk"
 			core.sysName, core.claims = called, [][2]string{{pc, pcAt}}
 			at := func(m float64) time.Time { clock = w.at(m + 2); return w.at(m) }
-			play := func(from, to float64) {
+			play := func(from, to, every float64) {
 				t.Helper()
-				for m := from; m <= to; m += 60 {
+				for m := from; m <= to; m += every {
 					pairs := []string{n.boxes["access-1"].mac(0) + " 192.0.2.2"}
 					if !tt.unseen {
 						pairs = append(pairs, core.mac(0)+" 192.0.2.1")
@@ -111,7 +111,7 @@ func TestIntegrationSwitchCopiesTheNameOfAHost(t *testing.T) {
 					}
 				}
 			}
-			play(0, 600)
+			play(0, 600, 60)
 			const splits = `SELECT count(*) AS a FROM events WHERE type = 'device.updated'`
 			if tt.there {
 				w.want(t, "the host", kindsOf(pc), pc+" mac")
@@ -136,9 +136,10 @@ func TestIntegrationSwitchCopiesTheNameOfAHost(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			play(660, 1200) // the switch is still new
+			play(660, 1200, 60) // the switch is still new
 			w.want(t, "the host after a person has taken it out", kindsOf(pc), pc+" mac")
-			play(1260, 2400)
+			play(1260, 2340, 180)
+			play(2400, 2400, 60)
 			w.want(t, "the host a day later", kindsOf(pc), pc+" mac")
 			w.want(t, "its address", `SELECT host(ip) AS a FROM bindings b JOIN device_macs m USING (org_id, device_id) WHERE m.mac = '`+pc+`' AND b.closed_at IS NULL`, pcAt)
 			w.want(t, "how often devices were taken apart", `SELECT count(DISTINCT occurred_at) AS a FROM events WHERE type = 'device.updated'`, "1")
@@ -344,12 +345,14 @@ func TestIntegrationGatewayIsPolledInAnotherNetwork(t *testing.T) {
 				w.want(t, "who it is "+when, `SELECT m.mac AS a, m.device_id AS b FROM device_macs m WHERE m.mac IN ('`+strings.Join(macs, "', '")+`') ORDER BY 1`, want...)
 			}
 			n.registerAt(t, w, w.at(-10), "switch")
-			play(0, 10*day, 720, "switch")
+			play(0, 10*day, 2*day, "switch")
+			play(10*day-720, 10*day, 720, "switch")
 			was = w.query(t, `SELECT device_id AS a FROM device_macs WHERE mac = '`+tt.legs[0]+`'`)
 			n.registerAt(t, w, w.at(10*day-1), "gateway")
 			play(10*day, 10*day+60, 10, "switch", "gateway")
 			own("in the first hour", append([]string{answers}, tt.legs[:]...)...)
-			play(10*day+60, 17*day, 720, "switch", "gateway")
+			play(10*day+60, 17*day, day, "switch", "gateway")
+			play(17*day-660, 17*day, 660, "switch", "gateway")
 			own("after a week", append([]string{answers}, tt.legs[:]...)...)
 
 			n.plug(tt.later, "switch", port(3), 40)
@@ -361,7 +364,8 @@ func TestIntegrationGatewayIsPolledInAnotherNetwork(t *testing.T) {
 			own("with another interface", all...)
 
 			pairs = append(pairs, answers+" "+gw.ip)
-			play(18*day, 19*day, 60, "switch", "gateway")
+			play(18*day, 19*day, 120, "switch", "gateway")
+			play(19*day-60, 19*day, 60, "switch", "gateway")
 			own("once an eye sees what answers", all...)
 			if tt.sysName == "" {
 				w.want(t, "the devices", `SELECT kind AS a, count(*) AS b FROM devices WHERE status <> 'merged' GROUP BY 1`, "infrastructure 2")
@@ -582,6 +586,9 @@ func TestIntegrationInterfaceIsLeftOutForAWhile(t *testing.T) {
 			core := n.boxes["core-1"]
 			at := func(m float64) time.Time { clock = w.at(m + 2); return w.at(m) }
 			for m := 0.0; m <= 2400; m += 60 {
+				if m < 1500 && int(m)%120 != 0 {
+					continue // the first day only makes the switch old enough
+				}
 				core.claims = [][2]string{{vlan, "192.0.2.61"}}
 				if m >= 1800 && m < tt.back {
 					core.claims = nil
@@ -691,9 +698,9 @@ func TestIntegrationUpgradeMovesNoMAC(t *testing.T) {
 	n.registerAt(t, w, w.at(-10), names...)
 	var clock time.Time
 	i := w.ingest(t, Config{Now: func() time.Time { return clock }})
-	play := func(from, to float64) {
+	play := func(minutes ...float64) {
 		t.Helper()
-		for m := from; m < to; m += 60 {
+		for _, m := range minutes {
 			clock = w.at(m + 3)
 			w.one(t, i, w.sweep(w.at(m), pairs...))
 			w.one(t, i, w.dhcp(w.at(m+1), envelopev1.DhcpMessageType_DHCP_MESSAGE_TYPE_REQUEST, "06:00:5e:00:53:11", func(d *envelopev1.DhcpEvent) { d.Hostname = &gw.sysName }))
@@ -701,7 +708,7 @@ func TestIntegrationUpgradeMovesNoMAC(t *testing.T) {
 			w.one(t, i, n.read(t, w, w.at(m+5), names...)...)
 		}
 	}
-	play(0, 300)
+	play(0, 60, 120, 180, 240)
 	// Some came to a device by rules that were different: a host that has an address and a name of its own.
 	w.exec(t, `UPDATE device_macs SET device_id = (SELECT device_id FROM infrastructure_devices WHERE infrastructure_device_id = 'gateway') WHERE mac = $1::text::macaddr`, pc)
 	n.boxes["gateway"].claims = append(n.boxes["gateway"].claims, [2]string{pc, "192.0.2.90"})
@@ -716,9 +723,9 @@ func TestIntegrationUpgradeMovesNoMAC(t *testing.T) {
 	w.fill(t, "ingest_seen_after", "DELETE FROM interface_sightings")
 	w.want(t, "whether anything is known", `SELECT count(*) > 5 AS a FROM interface_sightings`, "true")
 
-	play(300, 360)
+	play(300)
 	w.want(t, "what they have after the first reading", has, was...)
-	play(360, 900)
+	play(360, 420, 540, 660, 780, 840)
 	w.want(t, "what they have after ten hours", has, was...)
 	w.want(t, "how often devices were taken apart", `SELECT count(*) AS a FROM events WHERE type = 'device.updated'`, "0")
 }

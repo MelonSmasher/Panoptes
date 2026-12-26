@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
@@ -135,11 +136,73 @@ describe("editing one", () => {
     expect(updateChannel.mock.calls[0]!.slice(1)).toEqual([
       { name: "On call", enabled: false, target: { kind: "webhook", url: "https://hooks.example.com/panoptes", plainHttp: false } },
       undefined,
+      undefined, // the sample has no revisions
     ]);
     // Off is off, so what's wrong with it doesn't matter.
     const off = await row("On call");
     expect(off.textContent).toContain("Turned off");
     expect(off.textContent).not.toContain("Nothing has got through");
+  });
+
+  const refuse = () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+
+  test("says so if somebody has allowed plain HTTP meanwhile", async () => {
+    const user = userEvent.setup();
+    const { api } = setUp();
+    renderMonitor("/monitor/channels", { api: { ...api, updateChannel: refuse } });
+    await user.click(await screen.findByRole("button", { name: "Edit On call" }));
+    await user.type(screen.getByLabelText("Secret to sign with"), "a different secret for signing");
+    await api.updateChannel((await api.notifications()).channels.find((c) => c.settings.name === "On call")!.id, {
+      name: "On call", enabled: true, target: { kind: "webhook", url: "https://hooks.example.com/panoptes", plainHttp: true },
+    }, undefined);
+    await user.click(screen.getByRole("button", { name: "Save the channel" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/it\.Plain HTTP is allowedYes/);
+    expect(screen.getByRole("alert").textContent).toContain("A new secret replaces the current one");
+  });
+
+  test("keeps what was typed if the channel is gone", async () => {
+    const user = userEvent.setup();
+    const { api } = setUp();
+    renderMonitor("/monitor/channels", { api: { ...api, updateChannel: refuse } });
+    await user.click(await screen.findByRole("button", { name: "Edit On call" }));
+    const name = screen.getByLabelText<HTMLInputElement>("Name");
+    await user.type(name, " at night");
+    await api.deleteChannel((await api.notifications()).channels.find((c) => c.settings.name === "On call")!.id);
+    await user.click(screen.getByRole("button", { name: "Save the channel" }));
+    await screen.findByText(/^Nothing was saved\./);
+    await screen.findByText(/^This is gone now/);
+    expect(name.isConnected).toBe(true);
+    expect(name.value).toBe("On call at night");
+  });
+
+  test("after a conflict, Cancel and Edit opens the other person's version and saves cleanly", async () => {
+    const user = userEvent.setup();
+    const { api } = setUp();
+    let rev = "r1";
+    const id = (await api.notifications()).channels.find((c) => c.settings.name === "On call")!.id;
+    const notifications = async () => {
+      const now = await api.notifications();
+      return { ...now, channels: now.channels.map((c) => (c.id === id ? { ...c, revision: rev } : c)) };
+    };
+    const updateChannel = vi.fn(async (...[cid, settings, secret, seen]: Parameters<typeof api.updateChannel>) => {
+      if (seen !== rev) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+      rev = "r3";
+      return api.updateChannel(cid, settings, secret);
+    });
+    renderMonitor("/monitor/channels", { api: { ...api, notifications, updateChannel } });
+    await user.click(await screen.findByRole("button", { name: "Edit On call" }));
+    await api.updateChannel(id, { name: "On call, daytime", enabled: true, target: { kind: "webhook", url: "https://hooks.example.com/panoptes", plainHttp: false } }, undefined);
+    rev = "r2";
+    await user.click(screen.getByRole("button", { name: "Save the channel" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("On call, daytime");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Edit On call, daytime" }));
+    const field = screen.getByLabelText<HTMLInputElement>("Name");
+    expect(field.value).toBe("On call, daytime");
+    await user.type(field, " + night");
+    await user.click(screen.getByRole("button", { name: "Save the channel" }));
+    await screen.findByText("Saved On call, daytime + night.");
+    expect(updateChannel.mock.calls.at(-1)![3]).toBe("r2");
   });
 });
 

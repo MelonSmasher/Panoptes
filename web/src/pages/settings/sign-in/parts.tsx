@@ -1,6 +1,6 @@
 // What directories and providers of single sign-on have in common on the page about signing in.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { roleNames, type Role } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
 import { CheckField } from "../../../parts/fields";
@@ -112,7 +112,9 @@ function strangers(preset: Preset, people: number): string {
   return preset === "entra" ? `Entra ID calls everybody something else for each one, so ${they} here.` : `If the provider calls everybody something else for each one, ${they} here.`;
 }
 
-export function TurnOn({ draft, close }: { draft: SignInDraft; close: () => void }) {
+export function TurnOn({ draft: current, close }: { draft: SignInDraft; close: () => void }) {
+  // Whoever presses has read about this one. If somebody has changed it since, they have to look again.
+  const [draft] = useState(current);
   const grouped = draft.settings.groups.length > 0;
   const turnOn = useChange((api, id: string, revision: number) => api.turnOnDirectory(id, revision));
   const { refresh } = useSession();
@@ -251,11 +253,16 @@ export function GroupRoles({ hint, example, groups, onChange, children }: { hint
   );
 }
 
+/** The same for a notice. */
+export const groupsSay = (groups: GroupRole[]): string =>
+  groups.map((g) => `${g.name}: ${roleNames[g.role].toLowerCase()}${g.role === "admin" && !g.administrators ? ", not allowed yet" : ""}`).join("\n") || "None";
+
 export const rowsOf = (groups: GroupRole[] = []): GroupRow[] => groups.map((group, key) => ({ ...group, key }));
 
 export const readGroups = (groups: GroupRow[]): GroupRole[] => groups.map(({ id, name, role, administrators }) => ({ id, name: name.trim(), role, administrators: role === "admin" && administrators }));
 
-export function DeleteDraft({ draft, close }: { draft: SignInDraft; close: () => void }) {
+export function DeleteDraft({ draft: current, close }: { draft: SignInDraft; close: () => void }) {
+  const [draft] = useState(current); // as for TurnOn
   const remove = useChange((api, id: string, revision: number) => api.deleteSignInDraft(id, revision));
   const done = useDone();
   const { name, kind } = draft.settings;

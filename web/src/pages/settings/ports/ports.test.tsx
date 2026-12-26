@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
@@ -32,7 +33,7 @@ test("a new list starts with what's common everywhere", async () => {
   await user.click(screen.getByRole("button", { name: "Add the list" }));
   await screen.findByText("Added a list for Office.");
   const { tcp, udp } = commonPorts[0]!;
-  expect(setCommonPorts).toHaveBeenCalledWith(sites.find((s) => s.name === "Office")!.id, { tcp: [...tcp, 65535], udp });
+  expect(setCommonPorts).toHaveBeenCalledWith(sites.find((s) => s.name === "Office")!.id, { tcp: [...tcp, 65535], udp }, "none");
 });
 
 test("a mistake is pointed out before anything is saved", async () => {
@@ -67,4 +68,74 @@ test("a site without its own list goes by the one for every site", async () => {
   await screen.findByText("Lab goes by the list for every site again.");
   expect(await entry("Every site")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Lab" })).toBeNull();
+});
+
+const refusal = () => new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+
+test("a list that somebody has deleted meanwhile is empty now, and can still be saved", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const setCommonPorts = vi.fn((..._: Parameters<typeof sample.setCommonPorts>) => Promise.reject(refusal()));
+  let gone = false;
+  const network = async () => {
+    const now = await sample.network();
+    return gone ? { ...now, commonPorts: now.commonPorts.filter(({ site }) => site?.name !== "Lab") } : now;
+  };
+  renderSettings("/settings/ports", { api: { ...sample, network, setCommonPorts } });
+  await user.click(await screen.findByRole("button", { name: "Edit Lab" }));
+  const tcp = screen.getByLabelText<HTMLInputElement>("TCP");
+  await user.clear(tcp);
+  await user.type(tcp, "22, 2222");
+  gone = true;
+  await user.click(screen.getByRole("button", { name: "Save the list" }));
+  await screen.findByRole("button", { name: "Save mine anyway" });
+  // Only the conflict notice is shown, not a contradictory "gone" banner above it.
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.queryByText(/^This is gone now/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save mine anyway" }));
+  expect(tcp.isConnected).toBe(true);
+  expect(tcp.value).toBe("22, 2222");
+  expect(setCommonPorts.mock.calls.at(-1)![2]).toBe("none");
+});
+
+test("if somebody else has added lists for two sites, switching back still warns before saving", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const sites = (await sample.network()).sites;
+  const office = sites.find((s) => s.name === "Office")!;
+  const otherSite = sites.find((s) => s.name !== "Office" && s.name !== "Lab")!;
+  let theirs = false;
+  const setCommonPorts = vi.fn(async (...[siteId, ports, revision]: Parameters<typeof sample.setCommonPorts>) => {
+    if (theirs && siteId === office.id && revision !== "r1") throw refusal();
+    if (theirs && siteId === otherSite.id && revision !== "r2") throw refusal();
+    await sample.setCommonPorts(siteId, ports);
+  });
+  const network = async () => {
+    const now = await sample.network();
+    if (!theirs) return now;
+    const extra = [
+      { site: office, tcp: [8443], udp: [], builtIn: false, revision: "r1" },
+      { site: otherSite, tcp: [9443], udp: [], builtIn: false, revision: "r2" },
+    ].filter((e) => !now.commonPorts.some(({ site }) => site?.id === e.site.id));
+    return { ...now, commonPorts: [...now.commonPorts, ...extra] };
+  };
+  renderSettings("/settings/ports", { api: { ...sample, network, setCommonPorts } });
+  await user.click(await screen.findByRole("button", { name: "Add a list for a site" }));
+  await user.selectOptions(await screen.findByLabelText("Site"), office.id);
+  const tcp = screen.getByLabelText<HTMLInputElement>("TCP");
+  await user.clear(tcp);
+  await user.type(tcp, "2222");
+  theirs = true;
+  await user.click(screen.getByRole("button", { name: "Add the list" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("TCP8443");
+  // Conflict on a second site does not erase the conflict on the first.
+  await user.selectOptions(screen.getByLabelText("Site"), otherSite.id);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Add the list" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("TCP9443");
+  await user.selectOptions(screen.getByLabelText("Site"), office.id);
+  expect(screen.getByRole("alert").textContent).toContain("TCP8443");
+  await user.click(screen.getByRole("button", { name: "Save mine anyway" }));
+  await screen.findByText("Added a list for Office.");
+  expect(setCommonPorts.mock.calls.at(-1)).toEqual([office.id, { tcp: [2222], udp: expect.anything() }, "r1"]);
 });

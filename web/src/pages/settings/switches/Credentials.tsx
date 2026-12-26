@@ -10,6 +10,12 @@ import "./switches.css";
 export const describe = ({ version, user, priv }: ShownAccess) =>
   version === "v3" ? `SNMPv3 as ${visible(user)}, ${priv === "none" ? "not encrypted" : "encrypted"}` : "a community string for SNMPv2c";
 
+/** Describes a login for a conflict notice, including SNMPv3 protocols (never a passphrase or community). */
+export const describeInNotice = ({ version, user, auth, priv }: ShownAccess) =>
+  version === "v3"
+    ? `SNMPv3 as ${visible(user)}, ${auth || "sha256"}, ${priv === "none" ? "not encrypted" : priv || "aes128"}`
+    : "a community string for SNMPv2c";
+
 interface Options {
   /** What it's read with until now. */
   saved?: ShownAccess;
@@ -43,6 +49,7 @@ export function useCredentials({ saved, isNew, suggestion, sameVersion = false, 
   const about = shownAs && kinds[shownAs];
   const [auth, setAuth] = useState(saved?.auth || about?.auth || "");
   const [priv, setPriv] = useState(saved?.priv || about?.priv || "");
+  const [user] = useState(saved?.user);
   const [secrets, setSecrets] = useState<Secrets>({ user: "panoptes", auth: "", priv: "" });
 
   // For a network, it comes after the fields, with what's in them.
@@ -102,7 +109,7 @@ export function useCredentials({ saved, isNew, suggestion, sameVersion = false, 
         ]}
       />}
       {version === "v3" ? (
-        <UserFields user={saved?.user} onePassword={about.onePassword} auth={auth} setAuth={setAuth} priv={priv} setPriv={setPriv} secrets={forNetwork ? secrets : undefined} setSecrets={setSecrets} />
+        <UserFields user={user} onePassword={about.onePassword} auth={auth} setAuth={setAuth} priv={priv} setPriv={setPriv} secrets={forNetwork ? secrets : undefined} setSecrets={setSecrets} />
       ) : (
         <NewSecretField label="Community string" name="community" hint={forNetwork ? "One that can only read. Whoever can listen in these networks can read it." : "One that can only read."} required />
       )}

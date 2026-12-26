@@ -140,6 +140,7 @@ func (s scanService) GetDeviceScans(ctx context.Context, req *connect.Request[ap
 	if resp.Settings, err = s.settings(ctx, s.pool, who.orgID, id); err != nil {
 		return nil, err
 	}
+	resp.SettingsRevision = revisionOf(resp.GetSettings())
 	if resp.Scans, err = s.scans(ctx, s.pool, who.orgID, id); err != nil {
 		return nil, err
 	}
@@ -468,11 +469,20 @@ func (s scanService) UpdateScanSettings(ctx context.Context, req *connect.Reques
 	settings := scanning.Settings{Off: r.GetOff(), Every: time.Duration(r.GetEveryHours()) * time.Hour, Full: r.GetAllPorts()}
 	var id string
 	err := s.writeAgain(ctx, func(tx pgx.Tx) (err error) {
-		if id, err = resolve(ctx, tx, who.orgID, req.Msg.GetDeviceId()); err != nil {
+		// Somebody can be merging it just now. Then this is about what it's a part of.
+		list, _, err := lockMany(ctx, tx, who.orgID, []string{req.Msg.GetDeviceId()})
+		if err != nil {
 			return err
 		}
+		if len(list) != 1 {
+			return noDevice(req.Msg.GetDeviceId())
+		}
+		id = list[0].id
 		before, err := s.settings(ctx, tx, who.orgID, id)
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), revisionOf(before)); err != nil {
 			return err
 		}
 		if err := scanning.Configure(ctx, tx, identity.OrgID(who.orgID), identity.DeviceID(id), settings, s.now()); err != nil {
@@ -481,6 +491,7 @@ func (s scanService) UpdateScanSettings(ctx context.Context, req *connect.Reques
 		if resp.Settings, err = s.settings(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}
+		resp.SettingsRevision = revisionOf(resp.GetSettings())
 		if resp.Scans, err = s.scans(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}

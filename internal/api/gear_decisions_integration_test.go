@@ -65,7 +65,7 @@ func TestIntegrationNetworkDecisionAfterHandover(t *testing.T) {
 					t.Error("leaving the network alone did not change its revision")
 				}
 				refused(t, "older window", y.s.ReadGear, old, connect.CodeAborted, "look at the list again")
-				refused(t, "older network settings", y.s.UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: y.id, Settings: y.settings("10.0.0.0/24")}, connect.CodeAborted, "look at the list again")
+				refused(t, "older network settings", y.s.UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: y.id, Settings: y.settings("10.0.0.0/24")}, connect.CodeFailedPrecondition, "left this network alone")
 				refused(t, "older asking action", y.s.StartAskingManagementNetwork, &apiv1.StartAskingManagementNetworkRequest{ManagementNetworkId: y.id}, connect.CodeAborted, "look at the list again")
 			}
 			y.tend()

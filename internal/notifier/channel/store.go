@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 
@@ -241,9 +242,17 @@ func (s *Store) Update(ctx context.Context, orgID, id string, settings Settings,
 		case !settings.keepsSecret(&old.Settings):
 			return invalid("the password has to be entered again when the server or the user name changes")
 		}
+		// Whoever has the settings open sees by this that they've changed. A clock that's put back mustn't hide it.
+		at := s.now()
+		if at.Sub(old.UpdatedAt) < time.Microsecond {
+			at = old.UpdatedAt.Add(time.Microsecond)
+		}
+		if secret == nil && reflect.DeepEqual(settings, old.Settings) {
+			at = old.UpdatedAt // nothing is different
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE notification_channels SET name = $3, enabled = $4, config = $5, secret = $6, address = $7, updated_at = $8
-			WHERE org_id = $1 AND channel_id = $2`, orgID, id, settings.Name, settings.Enabled, raw, sealed, address, s.now()); err != nil {
+			WHERE org_id = $1 AND channel_id = $2`, orgID, id, settings.Name, settings.Enabled, raw, sealed, address, at); err != nil {
 			return err
 		}
 		c, err = get(ctx, tx, orgID, id, "")
@@ -377,9 +386,9 @@ func (s *Store) Subscriptions(ctx context.Context, orgID string) (map[alert.Trig
 		SELECT s.trigger, s.channel_id, s.all_sites, s.randomized, s.roaming,
 			ARRAY(SELECT site_id FROM notification_subscription_sites t
 				WHERE (t.org_id, t.trigger, t.channel_id) = (s.org_id, s.trigger, s.channel_id) ORDER BY site_id),
-			(SELECT coalesce(json_agg(json_build_object('SwitchID', i.device_id, 'Name', p.port) ORDER BY i.name, p.port COLLATE "C"), '[]')
+			(SELECT coalesce(json_agg(json_build_object('SwitchID', i.device_id, 'InfrastructureID', i.infrastructure_device_id, 'Name', p.port) ORDER BY i.name, p.port COLLATE "C"), '[]')
 				FROM notification_subscription_ports p JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
-				WHERE (p.org_id, p.trigger, p.channel_id) = (s.org_id, s.trigger, s.channel_id) AND i.device_id IS NOT NULL)
+				WHERE (p.org_id, p.trigger, p.channel_id) = (s.org_id, s.trigger, s.channel_id))
 		FROM notification_subscriptions s JOIN notification_channels c USING (org_id, channel_id)
 		WHERE s.org_id = $1 AND c.deleted_at IS NULL ORDER BY s.trigger, lower(c.name), c.channel_id`, orgID)
 	if err != nil {
@@ -465,6 +474,28 @@ func (s *Store) Subscribe(ctx context.Context, orgID string, trigger alert.Trigg
 		if len(found) != len(ids) {
 			return ErrNotFound
 		}
+		// An existing watch is kept by the switch's own ID, whatever has become of the switch. A new one
+		// has to pass the checks in watch. Keep the parent until the ports are back.
+		type watchKey struct{ channel, switchID, port string }
+		existing := make(map[watchKey]bool)
+		if HasPorts(trigger) {
+			rows, err := tx.Query(ctx, `
+				SELECT p.channel_id, p.infrastructure_device_id, p.port
+				FROM notification_subscription_ports p
+				JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
+				WHERE p.org_id = $1 AND p.trigger = $2
+				ORDER BY i.infrastructure_device_id COLLATE "C" FOR KEY SHARE OF i`, orgID, trigger)
+			if err != nil {
+				return err
+			}
+			var k watchKey
+			if _, err := pgx.ForEachRow(rows, []any{&k.channel, &k.switchID, &k.port}, func() error {
+				existing[k] = true
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM notification_subscriptions WHERE org_id = $1 AND trigger = $2`, orgID, trigger); err != nil {
 			return err
 		}
@@ -483,8 +514,11 @@ func (s *Store) Subscribe(ctx context.Context, orgID string, trigger alert.Trigg
 				}
 				return err
 			}
-			if err := watch(ctx, tx, orgID, trigger, sub); err != nil {
-				return err
+			for _, p := range sub.Ports {
+				kept := existing[watchKey{sub.ChannelID, p.InfrastructureID, p.Name}]
+				if err := watch(ctx, tx, orgID, trigger, sub.ChannelID, p, kept); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -492,17 +526,23 @@ func (s *Store) Subscribe(ctx context.Context, orgID string, trigger alert.Trigg
 	return named(err, "subscribing")
 }
 
-// watch stores the ports of a subscription.
-func watch(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger, sub Subscription) error {
-	for _, p := range sub.Ports {
-		// The lock keeps the switch there until this is done.
-		var id string
-		var there bool
+// watch stores one port of a subscription. kept says that it was there before, so nobody chooses it now.
+func watch(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger, channelID string, p Port, kept bool) error {
+	id := p.InfrastructureID
+	if !kept {
+		// Whoever chose it has seen a switch with a device. By now, that device can belong to another one, or to a record of this
+		// one that's out of service. A switch without a device can only be told by its own ID.
+		var inUse, there bool
 		err := tx.QueryRow(ctx, `
-			SELECT i.infrastructure_device_id, $3 = '' OR EXISTS (SELECT 1 FROM infrastructure_interfaces f
+			SELECT i.infrastructure_device_id, i.out_of_service_at IS NULL AND i.same_as IS NULL, $3 = '' OR EXISTS (SELECT 1 FROM infrastructure_interfaces f
 				WHERE f.org_id = i.org_id AND f.infrastructure_device_id = i.infrastructure_device_id AND f.name = $3)
-			FROM infrastructure_devices i WHERE i.org_id = $1 AND i.device_id = $2 FOR KEY SHARE OF i`, orgID, p.SwitchID, p.Name).Scan(&id, &there)
+			FROM infrastructure_devices i
+			WHERE i.org_id = $1 AND ($4 = '' OR i.infrastructure_device_id = $4)
+				AND ($2 = '' AND $4 <> '' OR i.device_id = coalesce((SELECT new_device_id FROM device_aliases WHERE org_id = $1 AND old_device_id = $2), $2))
+			FOR KEY SHARE OF i`, orgID, p.SwitchID, p.Name, p.InfrastructureID).Scan(&id, &inUse, &there)
 		switch {
+		case p.InfrastructureID != "" && (errors.Is(err, pgx.ErrNoRows) || err == nil && !inUse):
+			return invalid("one of the switches isn't the one that it was, or isn't read any more. Remove it here, and choose it again")
 		case errors.Is(err, pgx.ErrNoRows):
 			return invalid("one of the devices isn't a switch that Panoptes polls")
 		case err != nil:
@@ -510,13 +550,11 @@ func watch(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger, 
 		case !there:
 			return invalid("one of the switches has no port %q", p.Name)
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO notification_subscription_ports (org_id, trigger, channel_id, infrastructure_device_id, port)
-			VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, orgID, trigger, sub.ChannelID, id, p.Name); err != nil {
-			return err
-		}
 	}
-	return nil
+	_, err := tx.Exec(ctx, `
+		INSERT INTO notification_subscription_ports (org_id, trigger, channel_id, infrastructure_device_id, port)
+		VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, orgID, trigger, channelID, id, p.Name)
+	return err
 }
 
 // Watched returns the channels that want to know about a port, by the subscriptions of a trigger.

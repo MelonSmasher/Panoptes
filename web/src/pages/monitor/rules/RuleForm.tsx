@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { CheckField, Checks, Choice, Choices, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Table } from "../../../parts/Table";
 import { explainFailure } from "../../../parts/useSubmit";
 import { capital, counted, every } from "../../../parts/words";
@@ -15,6 +16,7 @@ import { previewQuery, useMonitorApi } from "../data/source";
 import type { Channel, Ignored, RuleMatch, RuleSettings } from "../data/types";
 import { isIgnored, placeOf, readPlace } from "./address";
 import { presets, readingSearch, type ReadingSearch } from "./readings";
+import type { Opened } from "../../../parts/useOpened";
 import "./rules.css";
 
 const reading = /^\s*(power|runtime|ink|toner|volume):/i;
@@ -25,11 +27,14 @@ const existingMatches = (query: string) => (reading.test(query) || overdue.test(
 const usualRepeats = [1, 6, 24, 72, 168, 720];
 const usualRepeat = 24;
 
+/** What a rule has to know of a search. Of one that isn't shared any more, only the name is known. */
+export type Searchable = Pick<SavedSearch, "id"> & { settings: Pick<SavedSearch["settings"], "name"> & Partial<SavedSearch["settings"]> };
+
 interface Props {
   action: string;
   busyAction: string;
   /** The shared searches available alongside the reading choices. */
-  searches: SavedSearch[];
+  searches: Searchable[];
   /** What the rule is now. Not set for a new one. */
   settings?: RuleSettings;
   /** Which search to start with. */
@@ -38,12 +43,14 @@ interface Props {
   preset?: string | null;
   /** Offers to choose who's told, if there's anywhere to send alerts. */
   channels?: Channel[];
+  opened?: Opened;
   onCancel(): void;
   save(settings: RuleSettings, channelIds: string[], draft?: ReadingSearch): Promise<unknown>;
 }
 
 /** What a rule consists of, with what it would match right now. */
-export function RuleForm({ action, busyAction, searches, settings, searchId, readings, preset, channels, onCancel, save }: Props) {
+export function RuleForm({ action, busyAction, searches, settings, searchId, readings, preset, channels: available, opened, onCancel, save }: Props) {
+  const channels = useKeptOptions(available ?? []);
   const [search, setSearch] = useState(settings?.searchId ?? searches.find((s) => s.id === searchId)?.id ?? searches[0]?.id ?? "");
   const first = readings && presets.find((p) => p.value === preset);
   const [choice, choose] = useState(first ? first.value : readings && !searchId && !settings ? "power" : "search");
@@ -97,6 +104,7 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
       disabled={!!draft && !valid}
       busyAction={busyAction}
       onCancel={onCancel}
+      opened={opened}
       submit={(field) => {
         const enabled = settings ? field("enabled") === "on" : true;
         const repeatHours = Number(field("repeat")) || usualRepeat;
@@ -176,7 +184,7 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
           <IgnoreList ignored={ignored} onChange={setIgnored} />
         </details>
       ) : <IgnoreList ignored={ignored} onChange={setIgnored} />}
-      {draft && channels?.length === 0 && (
+      {draft && available && channels.length === 0 && (
         <p>Nobody will get a message yet. <Link to="/monitor/channels/add">Add a channel</Link></p>
       )}
       {channels && channels.length > 0 && (

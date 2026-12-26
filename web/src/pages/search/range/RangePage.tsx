@@ -1,5 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { isGone } from "../../../api/errors";
+import { Keep, useForms, useKeptItems } from "../../../parts/Kept";
 import { useLeases } from "../../../api/dhcpLeases";
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
@@ -34,13 +36,14 @@ export default function RangePage() {
   const { data, error, refetch } = useQuery({ queryKey: ["range", id, block], queryFn: ({ signal }) => api.rangeAddresses(id, block, signal), placeholderData: keepPreviousData, retry: false });
   // Whether anybody is looking there, and what's new or wrong, is the same as on the first page.
   const occupancy = useQuery({ ...occupancyQuery(api), refetchInterval: 60_000 }).data?.ranges.find((r) => r.id === id);
+  const [forms, onForms] = useForms();
   useTitle(data ? `The addresses of ${data.cidr}` : "The addresses of a range");
   return (
     <>
       <TopBar>
         <QueryBar />
       </TopBar>
-      {error ? (
+      {error && !(data && forms > 0) ? (
         <ErrorNotice error={error} onRetry={() => void refetch()} />
       ) : !data ? (
         <p role="status">Looking up every address…</p>
@@ -57,7 +60,9 @@ export default function RangePage() {
           </div>
           <Fill id={id} />
           {data.blocks.length > 1 && <Blocks data={data} choose={(part) => setParams({ part })} />}
-          <Block key={data.block} id={id} data={data} occupancy={occupancy} file={api.rangeFile(id)} />
+          <Keep onForms={onForms} gone={isGone(error)}>
+            <Block key={id} id={id} data={data} occupancy={occupancy} file={api.rangeFile(id)} />
+          </Keep>
         </>
       )}
     </>
@@ -175,6 +180,9 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
   const list = useRef<HTMLUListElement>(null);
   const counts = countOf(stretches, notWatched);
   const shown = stretches.filter((s) => !only || shownAs(s, notWatched) === only);
+  const lines = useKeptItems(shown.map((s) => (
+    <Line key={s.first} id={id} stretch={s} as={shownAs(s, notWatched)} mark={marks.get(s.first)} here={at === s.first} editor={editor} done={say} />
+  )));
 
   function show(stretch: Stretch) {
     if (only && shownAs(stretch, notWatched) !== only) choose("only", "");
@@ -210,11 +218,9 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
       </p>
       <h2 className="visually-hidden">Address by address</h2>
       <ul ref={list} className="stretches">
-        {shown.map((s) => (
-          <Line key={s.first} id={id} stretch={s} as={shownAs(s, notWatched)} mark={marks.get(s.first)} here={at === s.first} editor={editor} done={say} />
-        ))}
+        {lines}
       </ul>
-      {shown.length === 0 && <p>There's none like that here.</p>}
+      {lines.length === 0 && <p>There's none like that here.</p>}
     </>
   );
 }
@@ -239,7 +245,7 @@ function Plates({ stretches, shownAs: as, marks, only, at, onChoose }: { stretch
 }
 
 /** What somebody can say about a stretch. One that's in use speaks for itself. */
-function useSay(id: string, stretch: Stretch, done: (message: string) => void): Action[] {
+function useSay(id: string, stretch: Stretch, done: (message: string) => void, editing: boolean) {
   const cancel = useSaid((api, reservation: string) => api.cancelReservation(reservation));
   const letGo = useSaid((api, ip: string) => api.letGo(id, ip));
   const { state, first, reservation } = stretch;
@@ -261,14 +267,17 @@ function useSay(id: string, stretch: Stretch, done: (message: string) => void): 
         done(`Canceled the reservation of ${spanText(reservation)}.`);
       },
     });
-  } else if (state !== "in_use" && !stretch.noHost) actions.push({ name: "Reserve", panel: (close) => <Reserve rangeId={id} start={stretch.last === first ? stretch : { first, last: first }} close={close} done={done} /> });
-  return actions;
+  }
+  const available = !reservation && state !== "in_use" && !stretch.noHost;
+  if (available || editing) actions.push({ name: "Reserve", panel: (close) => <Reserve rangeId={id} start={{ first, last: first }} close={close} done={done} /> });
+  return { actions, lost: editing && !available };
 }
 
 function Line({ id, stretch, as, mark, here, editor, done }: { id: string; stretch: Stretch; as: Shown; mark?: Mark; here: boolean; editor: boolean; done(message: string): void }) {
   const { from, count } = span(stretch);
   const { said, more } = about(stretch);
-  const actions = useSay(id, stretch, done);
+  const [forms, onForms] = useForms();
+  const { actions, lost } = useSay(id, stretch, done, forms > 0);
   const { buttons, panel } = usePanels(editor ? actions : [], stretch.first, null, "word");
   return (
     <li className={here ? "stretch stretch--at" : "stretch"} data-first={stretch.first}>
@@ -284,7 +293,7 @@ function Line({ id, stretch, as, mark, here, editor, done }: { id: string; stret
       </span>
       <span className="quiet">{more}</span>
       {editor && <span className="stretch__say">{buttons}</span>}
-      {panel}
+      <Keep onForms={onForms} gone={lost}>{panel}</Keep>
     </li>
   );
 }

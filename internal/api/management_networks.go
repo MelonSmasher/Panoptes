@@ -26,7 +26,11 @@ const (
 	maxManagementEyes   = 50
 )
 
-var errNoManagementNetwork = refuse(connect.CodeNotFound, "there's no such network with gear")
+var (
+	errNoManagementNetwork = refuse(connect.CodeNotFound, "there's no such network with gear")
+	// Not that it has changed: whoever then saves theirs anyway would be told the same again and again.
+	errLeftAlone = refuse(connect.CodeFailedPrecondition, "somebody has left this network alone; have Panoptes look for gear here again first")
+)
 
 // managementNetwork is one, as somebody has entered it.
 type managementNetwork struct {
@@ -330,7 +334,7 @@ func (s infrastructureService) saveManagementNetwork(ctx context.Context, id, re
 			}
 		}
 		if old.GetLeftAloneAt() != nil {
-			return errNetworkChanged
+			return errLeftAlone
 		}
 		if err := m.place(ctx, tx, who.orgID, id); err != nil {
 			return err

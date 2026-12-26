@@ -241,7 +241,7 @@ test("reads what a device is connected through, and that it isn't ours", async (
   expect(await api.device("d1")).toMatchObject({ notOurs: true, locations: [{ behind: { device: { id: "ap", name: "ap-hall" }, type: undefined, silent: false } }] });
 });
 
-test("sends only what was edited, and can remove the last tag", async () => {
+test("sends only what was edited, and what it was made from", async () => {
   const sent: UpdateDeviceRequest[] = [];
   const api = apiWith({}, {
     updateDevice(request) {
@@ -249,10 +249,10 @@ test("sends only what was edited, and can remove the last tag", async () => {
       return { device: { deviceId: "d1" } };
     },
   });
-  await api.update("d1", { tags: [] });
+  await api.update("d1", { removeTags: ["old"], revision: "r" });
   await api.update("d1", { name: "" });
   expect(sent).toEqual([
-    create(UpdateDeviceRequestSchema, { deviceId: "d1", tags: { tags: [] } }),
+    create(UpdateDeviceRequestSchema, { deviceId: "d1", changeTags: { remove: ["old"] }, revision: "r" }),
     create(UpdateDeviceRequestSchema, { deviceId: "d1", name: "" }),
   ]);
 });

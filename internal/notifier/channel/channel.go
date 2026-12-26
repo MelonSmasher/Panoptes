@@ -311,6 +311,8 @@ type Subscription struct {
 type Port struct {
 	// SwitchID is the switch's ID as a device.
 	SwitchID string
+	// InfrastructureID identifies an existing watch even when the switch has no device.
+	InfrastructureID string
 	// Name is what the switch calls the port. "" stands for all of them.
 	Name string
 }

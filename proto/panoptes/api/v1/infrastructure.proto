@@ -658,6 +658,9 @@ message InfrastructureDevice {
   // It isn't read as it should be, and that doesn't end by itself.
   bool needs_person = 45;
 
+  // What the settings and credentials are right now. Send it back with UpdateInfrastructureDevice.
+  string revision = 43;
+
   message ClaimedMac {
     string interface = 1;
     string mac = 2;
@@ -762,6 +765,8 @@ message UpdateInfrastructureDeviceRequest {
   // its address space or the port changes: otherwise, whoever can change those could have the credentials sent to a
   // device of their own. The address space can also change because the site's has, if it isn't set.
   SnmpAccess access = 3;
+  // The one that these changes were made from. ABORTED if somebody has changed the device since; empty replaces whatever is there.
+  string revision = 4;
 }
 
 message UpdateInfrastructureDeviceResponse {
@@ -894,6 +899,8 @@ message SnmpLogin {
   google.protobuf.Timestamp created_at = 6;
   // When its secrets or protocols were last changed.
   google.protobuf.Timestamp entered_at = 7;
+  // What the name and credentials are right now. Send it back with UpdateSnmpLogin.
+  string revision = 10;
 
   // Device is where the login goes.
   message Device {
@@ -967,6 +974,8 @@ message UpdateSnmpLoginRequest {
   // As in ReadGearRequest. Without it, a passphrase under 16 characters is INVALID_ARGUMENT for a login that goes to new
   // gear by itself, because a management network takes it that reads by itself.
   bool short_passphrases_accepted = 4;
+  // The one that these changes were made from. ABORTED if somebody has changed the login since; empty replaces whatever is there.
+  string revision = 6;
 }
 
 message UpdateSnmpLoginResponse {

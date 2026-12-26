@@ -221,7 +221,7 @@ test("e-mail never goes out as plain text by mistake", async () => {
 
 test("alerts about ports and roaming keep what they're for", async () => {
   const set: SetSubscriptionsRequest[] = [];
-  const ports = [{ switchId: "sw", port: "Gi1" }, { switchId: "sw-2", port: "" }];
+  const ports = [{ switchId: "sw", infrastructureDeviceId: "one", port: "Gi1" }, { switchId: "", infrastructureDeviceId: "two", port: "" }];
   const api = serverApi(
     createRouterTransport(({ service }) => {
       service(NotificationService, {

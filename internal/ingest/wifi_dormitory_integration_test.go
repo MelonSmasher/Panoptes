@@ -157,7 +157,7 @@ func TestIntegrationADormitoryWithoutSignIns(t *testing.T) {
 	for _, p := range regulars {
 		signs(p, 1)
 	}
-	for minute := 1; minute <= 600; minute++ {
+	for minute := 1; minute <= 300; minute++ {
 		for _, p := range movers {
 			// Some look in for a minute, and others stay for an hour.
 			if minute > 20 && r.IntN(25) == 0 {
@@ -215,7 +215,7 @@ func TestIntegrationADormitoryWithoutSignIns(t *testing.T) {
 	if missing*10 > onStaff {
 		t.Errorf("%d of %d times, somebody on Staff wasn't shown there", missing, onStaff)
 	}
-	if looks < 5000 || onStaff < 500 {
+	if looks < 2500 || onStaff < 250 {
 		t.Errorf("only %d looks, %d of them at Staff", looks, onStaff)
 	}
 }

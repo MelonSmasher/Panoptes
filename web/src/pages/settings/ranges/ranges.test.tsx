@@ -269,7 +269,30 @@ test("editing keeps what isn't changed", async () => {
   expect(updateRange).toHaveBeenCalledWith(guest.id, {
     ...guest.settings,
     reach: { ...guest.settings.reach, listen: ["arp", "dhcp", "mdns"] },
-  });
+  }, undefined);
+});
+
+test.each([["its eye", ["eye_eye-warehouse"]], ["every eye", undefined]])("a range that somebody is changing stays, and stays its eye's, when %s is revoked", async (_, only) => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let revoked = false;
+  const eyes = vi.fn(async () => (await sample.eyes()).map((e) => (revoked && (only ?? [e.id]).includes(e.id) ? { ...e, state: "revoked" as const, revoked: new Date() } : e)));
+  const updateRange = vi.fn((..._given: Parameters<typeof sample.updateRange>) => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted)));
+  renderSettings("/settings/ranges", { api: { ...sample, eyes, updateRange } });
+  await user.click(await screen.findByRole("button", { name: "Edit 198.51.100.0/24" }));
+  const network = await screen.findByLabelText<HTMLInputElement>("Network");
+  await user.clear(network);
+  await user.type(network, "198.51.100.0/25");
+  revoked = true;
+  const before = eyes.mock.calls.length;
+  // It's refused, and the page reads everything again.
+  await user.click(screen.getByRole("button", { name: "Save the range" }));
+  await waitFor(() => expect(eyes.mock.calls.length).toBeGreaterThan(before));
+  await user.click(await screen.findByRole("button", { name: "Save mine anyway" }));
+  await waitFor(() => expect(updateRange).toHaveBeenCalledTimes(2));
+  expect([network.isConnected, network.value]).toEqual([true, "198.51.100.0/25"]);
+  expect(screen.getByLabelText<HTMLSelectElement>("Eye").value).toBe("eye_eye-warehouse");
+  expect(updateRange.mock.calls[1]![1].eyeId).toBe("eye_eye-warehouse");
 });
 
 test("deleting a range says what happens to its devices", async () => {

@@ -86,6 +86,9 @@ message User {
   // How many of the keys and tokens that they've made pause until they're an administrator again: a group had made them one.
   // SetUserRole has these go on with that role. Say so before.
   uint32 take_admin = 13;
+  // What SetUserRole and RemoveLink take, so that nobody undoes a role that they haven't seen. It only changes with the role, and
+  // with whether that comes from a group.
+  string revision = 14;
 }
 
 message ListUsersRequest {}
@@ -182,6 +185,8 @@ message SetUserRoleRequest {
   // request doesn't count then: they keep the one that they have until they sign in the next time, or until the directory was
   // asked about them twice. Say before what GetRoleByGroup says: in none of the groups, they're out.
   bool by_group = 4;
+  // User.revision as it was seen. If it isn't that any more, this fails with ABORTED. Without one, it replaces whatever is there.
+  string revision = 5;
 }
 
 message GetRoleByGroupRequest {
@@ -216,6 +221,8 @@ message RemoveLinkRequest {
   string new_password = 2 [debug_redact = true];
   // Which role they have from then on, if theirs came from a group. It has to be there then, and otherwise not.
   Role role = 3;
+  // As in SetUserRoleRequest.
+  string revision = 4;
 }
 
 message RemoveLinkResponse {

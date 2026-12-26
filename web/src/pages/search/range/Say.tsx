@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FocusEvent } from "react";
+import { isChanged } from "../../../api/errors";
 import { Choice, CodeField, LinesField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Mistake } from "../../../parts/useSubmit";
@@ -8,12 +9,19 @@ import { visible } from "../../../text/untrusted";
 import { useSearchApi } from "../data/context";
 import type { RangeAddresses, Span } from "../data/rangeAddresses";
 import type { SearchApi } from "../data/types";
+import { useOpened } from "../../../parts/useOpened";
 
 /** Changes what's said about a range, and has the page look again. */
 export function useSaid<Args extends unknown[], Result>(change: (api: SearchApi, ...args: Args) => Promise<Result>) {
   const api = useSearchApi();
   const queries = useQueryClient();
-  const { mutateAsync } = useMutation({ mutationFn: (args: Args) => change(api, ...args), onSuccess: () => queries.invalidateQueries({ queryKey: ["range"] }) });
+  const { mutateAsync } = useMutation({
+    mutationFn: (args: Args) => change(api, ...args),
+    onSuccess: () => queries.invalidateQueries({ queryKey: ["range"] }),
+    onError: (err) => {
+      if (isChanged(err)) void queries.invalidateQueries({ queryKey: ["range"] });
+    },
+  });
   return (...args: Args) => mutateAsync(args);
 }
 
@@ -80,13 +88,20 @@ type Kind = "some" | "none" | "unknown";
 
 /** Says which part DHCP gives out. */
 export function DhcpPart({ rangeId, data: { cidr, dhcpPart, dhcpHeard }, close, done }: { rangeId: string; data: RangeAddresses; close(): void; done(message: string): void }) {
-  const set = useSaid((api, spans?: Span[]) => api.setDhcpPart(rangeId, spans));
+  const set = useSaid((api, spans?: Span[], revision?: string) => api.setDhcpPart(rangeId, spans, revision));
+  const api = useSearchApi();
+  const opened = useOpened<{ revision?: string; spans?: Span[] }>(
+    { revision: "none", ...dhcpPart },
+    async () => ({ revision: "none", ...(await api.rangeAddresses(rangeId)).dhcpPart }),
+    ({ spans }) => [{ label: "DHCP", value: !spans ? "Nobody has said" : spans.length > 0 ? spans.map(spanText).join("\n") : "There's none here" }],
+  );
   const [kind, setKind] = useState<Kind>(dhcpPart ? (dhcpPart.spans.length > 0 ? "some" : "none") : "some");
   return (
     <Form
       action="Save"
       busyAction="Saving…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
         const lines = field("spans").split("\n").filter((l) => l.trim());
         const spans = lines.map((line) => {
@@ -95,7 +110,7 @@ export function DhcpPart({ rangeId, data: { cidr, dhcpPart, dhcpHeard }, close, 
           return read;
         });
         if (kind === "some" && spans.length === 0) throw new Mistake("Say which addresses, or that there's no DHCP here.", "spans");
-        await set(kind === "unknown" ? undefined : kind === "none" ? [] : spans);
+        await set(kind === "unknown" ? undefined : kind === "none" ? [] : spans, opened.revision());
         done(kind === "unknown" ? `Nobody has said what DHCP gives out in ${cidr}.` : kind === "none" ? `There's no DHCP in ${cidr}.` : `DHCP gives out ${list(spans.map(spanText))}.`);
         close();
       }}
@@ -115,7 +130,7 @@ export function DhcpPart({ rangeId, data: { cidr, dhcpPart, dhcpHeard }, close, 
         <LinesField
           label="Which ones"
           name="spans"
-          defaultValue={dhcpPart?.spans.map(spanText).join("\n")}
+          defaultValue={opened.first.spans?.map(spanText).join("\n")}
           placeholder="192.0.2.100 to 192.0.2.199"
           hint={`One part in each line.${dhcpHeard ? ` It was heard giving out some from ${dhcpHeard.first} to ${dhcpHeard.last}.` : ""}`}
         />

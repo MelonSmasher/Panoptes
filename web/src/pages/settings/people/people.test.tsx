@@ -90,7 +90,7 @@ test("another role counts right away", async () => {
   expect(form.queryByText(/made/)).toBeNull();
   await user.click(form.getByRole("button", { name: "Change the role" }));
   await screen.findByText("robin is a viewer now.");
-  expect(setUserRole).toHaveBeenCalledWith("user_robin", "viewer", []);
+  expect(setUserRole).toHaveBeenCalledWith("user_robin", "viewer", [], undefined);
 });
 
 describe("what somebody made", () => {
@@ -285,7 +285,7 @@ describe("a role that comes from a group", () => {
     await user.selectOptions(screen.getByLabelText("Role"), "Editor");
     expect(screen.getByText(/whichever groups they.re in/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Change the role" }));
-    await waitFor(() => expect(setUserRole).toHaveBeenCalledWith("user_robin", "member", []));
+    await waitFor(() => expect(setUserRole).toHaveBeenCalledWith("user_robin", "member", [], undefined));
   });
 
   test("can be had back, and it says before what that means", async () => {
@@ -306,7 +306,7 @@ describe("a role that comes from a group", () => {
     await user.selectOptions(screen.getByLabelText("Role"), "By group");
     expect((await screen.findByText(/^They.re in/)).textContent).toMatch(/Help desk, which makes them an editor, within half an hour\..*keys and tokens pause then/);
     await user.click(screen.getByRole("button", { name: "Change the role" }));
-    await waitFor(() => expect(leaveRoleToGroups).toHaveBeenCalledWith("user_ash"));
+    await waitFor(() => expect(leaveRoleToGroups).toHaveBeenCalledWith("user_ash", undefined));
 
     answers.shift();
     await user.click(await screen.findByRole("button", { name: "Change role ash" }));
@@ -325,7 +325,7 @@ describe("a role that comes from a group", () => {
     // That's no answer that they're in none.
     expect(screen.queryByText(/in none of the groups that give a role/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Change the role" }));
-    await waitFor(() => expect(leaveRoleToGroups).toHaveBeenCalledWith("user_ash"));
+    await waitFor(() => expect(leaveRoleToGroups).toHaveBeenCalledWith("user_ash", undefined));
   });
 
   test("isn't left to groups that the directory doesn't say", async () => {
@@ -366,7 +366,7 @@ describe("a role that comes from a group", () => {
     await user.click(screen.getByLabelText("Viewer"));
     await user.type(screen.getByLabelText("New password"), "correct horse battery");
     await user.click(screen.getByRole("button", { name: "Give them this password" }));
-    await waitFor(() => expect(removeLink).toHaveBeenCalledWith("user_robin", "correct horse battery", "viewer"));
+    await waitFor(() => expect(removeLink).toHaveBeenCalledWith("user_robin", "correct horse battery", "viewer", undefined));
   });
 });
 
@@ -448,6 +448,24 @@ test("somebody who's disabled can have a password instead of their link, and sta
   await user.click(screen.getByRole("button", { name: "Give them this password" }));
   await screen.findByText("ash has a password now, and stays disabled.");
   expect(removeLink).toHaveBeenCalledWith("user_ash", "correct horse battery");
+});
+
+test("a role that nobody has touched isn't given again after somebody else has given another one", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let theirs = false;
+  const users = async () => (await sample.users()).map((u) => (u.username === "robin" ? { ...u, revision: theirs ? "r2" : "r1", role: theirs ? ("admin" as const) : ("viewer" as const) } : u));
+  const setUserRole = vi.fn(async () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted)));
+  const page = renderSettings("/settings/people", { api: { users, setUserRole } });
+  await user.click(await screen.findByRole("button", { name: "Change role robin" }));
+  theirs = true;
+  await page.refresh();
+  await user.click(screen.getByRole("button", { name: "Change the role" }));
+  expect(setUserRole).not.toHaveBeenCalled();
+  // Whoever has chosen one is told first, also what it takes away.
+  await user.click(screen.getByRole("button", { name: "Change role robin" }));
+  await user.click(screen.getByLabelText("Editor"));
+  expect(await screen.findByText("They haven't made a key or a token that still works.")).toBeTruthy();
 });
 
 test("somebody who's disabled can be removed, and it says before what goes with them", async () => {

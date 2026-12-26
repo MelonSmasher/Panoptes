@@ -1,20 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { useSession } from "../../../auth/SessionGate";
 import { DeviceName } from "../../../parts/DeviceName";
 import { dayWords, utcDayWords, whenWords } from "../../../parts/dates";
 import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
-import { Section } from "../../../parts/Section";
-import { called, counted } from "../../../parts/words";
+import { usePanels, type Action } from "../../../parts/Panels";
+import { Section, useDone } from "../../../parts/Section";
+import { called, capital, counted } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { notificationsQuery, useMonitorApi } from "../../monitor/data/source";
-import { partQuery, useSettingsApi } from "../data/source";
-import type { DeletionForecast, DoubtedClock, OldDevices as Old } from "../data/types";
+import { partQuery, useChange, useSettingsApi } from "../data/source";
+import type { DeletionForecast, DoubtedClock, OldDevices as Old, SettingsApi } from "../data/types";
 import { eyePath } from "../eyes/Eyes";
 import "./old.css";
 
-/** What would be deleted if devices didn't stay for good. Nothing can be turned on here: people see first what it would mean. */
+/** What would be deleted if devices didn't stay for good, and the switches for that. People see first what it would mean. */
 export function OldDevices() {
   const api = useSettingsApi();
   const { data, error, isFetching, refetch } = useQuery({ ...partQuery(api, "oldDevices"), staleTime: 0, refetchOnMount: "always", retry: false });
@@ -38,6 +41,7 @@ export function OldDevices() {
             </ol>
           )}
           <Rules of={data} />
+          <ByHand on={data.byHand} />
         </>
       )}
     </Section>
@@ -47,12 +51,15 @@ export function OldDevices() {
 const whens = ["Today", "In a year", "In three years"];
 
 /** Whether it's on, when the first ones go, what has gone already, and what holds it up. */
-function State({ of: { byAge, first, incomplete, waiting, ran, deleted, paused, devices } }: { of: Old }) {
+function State({ of: { byAge, first, incomplete, waiting, ran, deleted, paused, devices, keptDays, randomizedDays } }: { of: Old }) {
   return (
     <div className="old__state">
       <h2>Automatic deletion is {byAge ? "on" : "off"}</h2>
       {devices > 0 && (first || !incomplete) && <p>{when(byAge, first)}</p>}
       {incomplete && <p>There are too many devices to look at all of them right now.</p>}
+      <Switch on={byAge} name="automatic deletion" action="Turn on automatic deletion" set={(api, on) => api.setDeletion({ byAge: on })}>
+        Devices that nobody has seen for {keptDays} days{randomizedDays < keptDays && `, or ${randomizedDays} with a randomized MAC address`}, are deleted for good.
+      </Switch>
       {byAge && <ChannelWarning />}
       {ran && (
         <p>
@@ -81,6 +88,55 @@ function State({ of: { byAge, first, incomplete, waiting, ran, deleted, paused, 
         </p>
       )}
     </div>
+  );
+}
+
+/** The other way in which devices go: somebody deletes one on its page. */
+function ByHand({ on }: { on: boolean }) {
+  return (
+    <div className="old__state old__state--hand">
+      <h2>Deleting by hand is {on ? "on" : "off"}</h2>
+      <Switch on={on} name="deleting by hand" action="Turn on deleting by hand" set={(api, on) => api.setDeletion({ byHand: on })}>
+        Every administrator can delete a device for good, on its page.
+      </Switch>
+    </div>
+  );
+}
+
+interface SwitchProps {
+  on: boolean;
+  /** What it's about, for whoever only hears the button's name. */
+  name: string;
+  /** What the button says that turns it on. */
+  action: string;
+  set(api: SettingsApi, on: boolean): Promise<void>;
+  /** What it means, for whoever is about to turn it on. */
+  children: ReactNode;
+}
+
+/** Only the owner can turn one on. Any administrator turns it off, without another question. */
+function Switch({ on, name, action, set, children }: SwitchProps) {
+  const { owner } = useSession().session;
+  const change = useChange(set);
+  const done = useDone();
+  const say = (on: boolean) => done(`${capital(name)} is ${on ? "on" : "off"}.`);
+  const actions: Action[] = on
+    ? [{ name: "Turn it off", run: async () => { await change(false); say(false); } }]
+    : [{
+        name: "Turn it on",
+        panel: (close) => (
+          <Form action={action} busyAction="Turning it on…" danger onCancel={close} submit={async () => { await change(true); say(true); close(); }}>
+            <p>{children}</p>
+          </Form>
+        ),
+      }];
+  const { buttons, panel } = usePanels(on || owner ? actions : [], name);
+  if (!on && !owner) return <p>Only the owner can turn it on.</p>;
+  return (
+    <>
+      <div className="form__buttons">{buttons}</div>
+      {panel}
+    </>
   );
 }
 

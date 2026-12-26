@@ -14,9 +14,11 @@ import { useSettled } from "../../../parts/useSettled";
 import { counted } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
+import { isChanged } from "../../../api/errors";
 import { partQuery, tagRuleDevicesQuery, tagRulePreviewQuery, useChange, useSettingsApi } from "../data/source";
 import { tagRulePage, type Some, type TagRulePreview, type TagRule, type TagRuleSettings } from "../data/tagRules";
 import { Loaded } from "../parts";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import "./tags.css";
 
 /** Which tags devices get by themselves. Everybody can see that, and administrators change it. */
@@ -29,17 +31,17 @@ export function Tags() {
       add={admin ? { name: "Add a tag", panel: (close) => <AddTag close={close} /> } : undefined}
     >
       <Loaded query={{ ...partQuery(useSettingsApi(), "tagRules"), refetchInterval: (query) => (query.state.data?.some((r) => r.underway) ? 3_000 : 60_000) }} what="the automatic tags">
-        {(rules) =>
-          rules.length > 0 ? (
-            <Entries>
-              {rules.map((rule) => (
-                <RuleEntry key={rule.id} rule={rule} admin={admin} />
-              ))}
-            </Entries>
-          ) : (
-            <p>There's none yet. Everything that <code>port:502</code> finds could have the tag industrial, for example.</p>
-          )
-        }
+        {(rules) => (
+          <Entries
+            empty={
+              <p>There's none yet. Everything that <code>port:502</code> finds could have the tag industrial, for example.</p>
+            }
+          >
+            {rules.map((rule) => (
+              <RuleEntry key={rule.id} rule={rule} admin={admin} />
+            ))}
+          </Entries>
+        )}
       </Loaded>
     </Section>
   );
@@ -100,18 +102,19 @@ function Refused({ refusal, children }: { refusal?: Refusal; children: ReactNode
 }
 
 /** The fields of a rule, with who would get the tag and who would lose one. */
-function TagForm({ rule, action, busyAction, save, close }: { rule?: TagRule; action: string; busyAction: string; save(settings: TagRuleSettings): Promise<unknown>; close: () => void }) {
+function TagForm({ rule, first = true, action, busyAction, opened, save, close }: { /** What it was when somebody opened it, or what they've been shown since. */ rule?: TagRule; first?: boolean; opened?: Opened; action: string; busyAction: string; save(settings: TagRuleSettings): Promise<unknown>; close: () => void }) {
   const [settings, setSettings] = useState<TagRuleSettings>(rule?.settings ?? { tag: "", query: "", enabled: true });
   const settled = useSettled(settings, 400);
   const was = rule?.settings;
-  const same = was !== undefined && was.tag === settled.tag.trim() && was.query === settled.query.trim() && was.enabled === settled.enabled;
+  // After somebody else has changed it, it's for whoever is here to say how it stays, and there has to be a way on.
+  const same = first && was !== undefined && was.tag === settled.tag.trim() && was.query === settled.query.trim() && was.enabled === settled.enabled;
   const ready = settled.tag.trim() !== "" && settled.query.trim() !== "" && !same;
-  const { data, error, isPlaceholderData } = useQuery({ ...tagRulePreviewQuery(useSettingsApi(), rule?.id, settled), enabled: ready, placeholderData: keepPreviousData });
+  const { data, error, isPlaceholderData } = useQuery({ ...tagRulePreviewQuery(useSettingsApi(), rule?.id, settled, rule?.revision), enabled: ready, placeholderData: keepPreviousData });
   // Nobody should press the button before they've seen what it does.
   const seen = ready && settled === settings && data !== undefined && !isPlaceholderData && !error;
   const refusal = ready && error ? explain(error) : undefined;
   return (
-    <Form action={action} busyAction={busyAction} onCancel={close} disabled={!seen} explain={explain} submit={() => save({ ...settings, tag: settings.tag.trim(), query: settings.query.trim() })}>
+    <Form action={action} busyAction={busyAction} opened={opened} onCancel={close} disabled={!seen} explain={explain} submit={() => save({ ...settings, tag: settings.tag.trim(), query: settings.query.trim() })}>
       {rule && <CheckField label="Turned on" name="enabled" checked={settings.enabled} onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })} />}
       <Refused refusal={refusal}>
         <TextField label="Tag" name="tag" value={settings.tag} onChange={(event) => setSettings({ ...settings, tag: event.target.value })} maxLength={100} autoFocus={!rule} />
@@ -196,17 +199,39 @@ function AddTag({ close }: { close: () => void }) {
 }
 
 function EditTag({ rule, close }: { rule: TagRule; close: () => void }) {
-  const update = useChange((api, settings: TagRuleSettings) => api.updateTagRule(rule.id, settings));
+  const update = useChange((api, settings: TagRuleSettings, revision?: string) => api.updateTagRule(rule.id, settings, revision));
+  const api = useSettingsApi();
   const done = useDone();
+  // The list goes on being brought up to date, so rule can be another one by now.
+  const [seen, setSeen] = useState(rule);
+  const [first, setFirst] = useState(true);
+  const latest = async () => (await api.tagRules()).find(({ id }) => id === rule.id);
+  const show = async () => {
+    const now = await latest();
+    if (now) setSeen(now);
+    setFirst(false);
+    return now;
+  };
+  const opened = useOpened(rule, show, ({ settings: { tag, query, enabled } }) => [
+    { label: "Tag", value: tag }, { label: "Search", value: query }, { label: "Turned on", value: enabled ? "Yes" : "No" },
+  ]);
   return (
     <TagForm
-      rule={rule}
+      rule={seen}
+      first={first}
       action="Save the tag"
       busyAction="Saving it…"
       close={close}
+      opened={opened}
       save={async (settings) => {
-        await update(settings);
-        done(`Saved ${settings.tag}.`);
+        try {
+          await update(settings, opened.revision());
+          done(`Saved ${settings.tag}.`);
+        } catch (err) {
+          const now = isChanged(err) ? (await latest())?.settings : undefined;
+          if (!now || now.tag !== settings.tag || now.query !== settings.query || now.enabled !== settings.enabled) throw err;
+          done("It's already saved like that."); // both have done the same
+        }
         close();
       }}
     />

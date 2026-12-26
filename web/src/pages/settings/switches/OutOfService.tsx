@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useKeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { Notice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
@@ -94,7 +95,7 @@ function useInTheWay({ settings, space }: Switch) {
 
 function BringBack({ one, close }: { one: Switch; close: () => void }) {
   const bring = useChange((api, eyeId: string) => api.bringBack(one.id, eyeId));
-  const eyes = useQuery(eyesQuery(useSettingsApi())).data?.filter((eye) => eye.state !== "revoked") ?? [];
+  const eyes = useKeptOptions(useQuery(eyesQuery(useSettingsApi())).data?.filter((eye) => eye.state !== "revoked") ?? []);
   const other = useInTheWay(one);
   const done = useDone();
   const { name, address } = one.settings;

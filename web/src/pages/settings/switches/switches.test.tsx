@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -407,7 +408,7 @@ describe("logins", () => {
     await user.click(await screen.findByRole("button", { name: "Edit Office" }));
     await user.type(await screen.findByLabelText("Name"), " 2{Enter}");
     await screen.findByText("Saved Office 2.");
-    expect(updateLogin.mock.calls[0]!.slice(1)).toEqual(["Office 2", undefined, true]);
+    expect(updateLogin.mock.calls[0]!.slice(1)).toEqual(["Office 2", undefined, true, undefined]);
 
     await user.click(await screen.findByRole("button", { name: "Edit Office 2" }));
     await user.click(await screen.findByLabelText("Enter a new login"));
@@ -751,6 +752,67 @@ test("when two devices answer for the address at once, the page says so and not 
   expect(warehouse.textContent?.toLowerCase()).not.toContain("replaced");
 });
 
+test("when somebody else changes a switch first, it shows what's different and saves anyway", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let rev = "r1";
+  const switches = async () => (await sample.switches()).map((s) => (s.id === "switch_office" ? { ...s, revision: rev } : s));
+  const updateSwitch = vi.fn(async (...[id, settings, access, seen]: Parameters<typeof sample.updateSwitch>) => {
+    if (seen !== rev) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+    rev = "r3";
+    return sample.updateSwitch(id, settings, access);
+  });
+  renderSettings("/settings/switches", { api: { ...sample, switches, updateSwitch } });
+  await user.click(await screen.findByRole("button", { name: "Edit sw-office" }));
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  await user.clear(name);
+  await user.type(name, "sw-office-mine");
+  const current = (await sample.switches()).find((s) => s.id === "switch_office")!;
+  await sample.updateSwitch("switch_office", { ...current.settings, carefulNeighbors: "never", ports: [{ name: "Gi1/0/48", treatAs: "uplink" }] });
+  rev = "r2";
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const notice = (await screen.findByRole("alert")).textContent;
+  expect(notice).toContain("Gi1/0/48: It leads to another switch");
+  expect(notice).toContain("Ask for its neighborsNever");
+  expect(name.value).toBe("sw-office-mine");
+  await user.click(screen.getByRole("button", { name: "Save mine anyway" }));
+  await screen.findByText("Saved sw-office-mine.");
+  expect(updateSwitch.mock.calls.at(-1)![3]).toBe("r2");
+});
+
+test("when somebody else changes a login first, it shows what's different and saves anyway", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const created = await sample.createLogin("Office", { version: "v3", user: "reader", auth: "sha256", authPassphrase: "first secret", priv: "aes128", privPassphrase: "second secret" });
+  let rev = "r1";
+  const logins = async () => {
+    const all = await sample.logins();
+    return { ...all, all: all.all.map((l) => (l.id === created.id ? { ...l, revision: rev } : l)) };
+  };
+  const updateLogin = vi.fn(async (...[id, name, access, accepted, seen]: Parameters<typeof sample.updateLogin>) => {
+    if (seen !== rev) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+    rev = "r3";
+    return sample.updateLogin(id, name, access, accepted);
+  });
+  renderSettings("/settings/switches", { api: { ...sample, logins, updateLogin } });
+  await user.click(await screen.findByRole("button", { name: "Edit Office" }));
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  await user.clear(name);
+  await user.type(name, "Office mine");
+  await sample.updateLogin(created.id, "Office theirs", { version: "v3", user: "reader2", auth: "sha512", authPassphrase: "replacement auth phrase", priv: "aes256", privPassphrase: "replacement priv phrase" });
+  rev = "r2";
+  await user.click(screen.getByRole("button", { name: "Save the login" }));
+  const notice = (await screen.findByRole("alert")).textContent;
+  expect(notice).toContain("NameOffice theirs");
+  expect(notice).toContain("SNMPv3 as reader2, sha512, aes256");
+  expect(notice).not.toContain("replacement auth phrase");
+  expect(notice).not.toContain("replacement priv phrase");
+  expect(name.value).toBe("Office mine");
+  await user.click(screen.getByRole("button", { name: "Save mine anyway" }));
+  await screen.findByText("Saved Office mine.");
+  expect(updateLogin.mock.calls.at(-1)![4]).toBe("r2");
+});
+
 test("why a login isn't sent leads to where that can be changed", async () => {
   const sample = createSampleSettings();
   const list = await sample.switches();
@@ -822,4 +884,91 @@ test("the only approved MAC address can be removed for SNMPv3", async () => {
   await screen.findByText(`Removed ${mac} from sw-office.`);
   expect(removeSwitchMac).toHaveBeenCalledWith("switch_office", mac);
   expect(entry.textContent).not.toContain("Approved MAC address");
+});
+
+test("the last suggestion stays while somebody types a login", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let open = (await sample.suggestions()).open.filter((s) => s.name === "sw-lab");
+  const page = renderSettings("/settings/switches", { api: { ...sample, suggestions: async () => ({ open, dismissed: [] }) } });
+  await user.click(await screen.findByRole("button", { name: "Add sw-lab" }));
+  await screen.findByLabelText("Name");
+  await credentials(user);
+  open = [];
+  await page.refresh();
+  await screen.findByText(/^This is gone now/);
+  expect(screen.getByLabelText<HTMLInputElement>("Passphrase for authentication").value).toBe("first secret");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByText("Found on your networks")).toBeNull());
+});
+
+test("the login shown in the conflict counts even before the page has caught up", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const [office] = await sample.switches();
+  const login = (name: string) => sample.createLogin(name, { version: "v2c", community: "a secret", byVrf: {} });
+  const x = await login("Original");
+  const y = await login("Other");
+  let after = false;
+  let reads = 0;
+  const switches = async () => {
+    // The page refresh starts first. Only the form's own read has the change.
+    if (after && ++reads === 1) return new Promise<NonNullable<typeof office>[]>(() => {});
+    const current = after ? y : x;
+    return [{ ...office!, revision: after ? "b" : "a", access: { ...current.access, login: { id: current.id, name: current.name } } }];
+  };
+  const updateSwitch = vi.fn<typeof sample.updateSwitch>().mockRejectedValue(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderSettings("/settings/switches", { api: { ...sample, switches, updateSwitch } });
+  await user.click(await screen.findByRole("button", { name: "Edit sw-office" }));
+  await screen.findByLabelText("Login");
+  after = true;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await user.click(await screen.findByRole("button", { name: "Save mine anyway" }));
+  await waitFor(() => expect(updateSwitch).toHaveBeenCalledTimes(2));
+  expect(updateSwitch.mock.calls[1]!.slice(2)).toEqual([{ version: "login", id: x.id }, "b"]);
+});
+
+test("a login being entered stays when somebody else saves the new address first", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const [one] = await sample.switches();
+  const address = "192.0.2.80";
+  let moved = false;
+  const switches = async () => [moved ? { ...one!, settings: { ...one!.settings, address }, revision: "new" } : one!];
+  const updateSwitch = vi.fn<typeof sample.updateSwitch>().mockRejectedValue(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderSettings("/settings/switches", { api: { ...sample, switches, updateSwitch } });
+  await user.click(await screen.findByRole("button", { name: "Edit sw-office" }));
+  await user.type(await screen.findByLabelText("Address"), "0");
+  await user.type(screen.getByLabelText("Passphrase for authentication"), "first secret");
+  await user.type(screen.getByLabelText("Passphrase for encryption"), "second secret");
+  moved = true;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const anyway = await screen.findByRole("button", { name: "Save mine anyway" });
+  expect(screen.getByRole("alert").textContent).toContain("A new secret replaces the current one");
+  expect(screen.getByLabelText<HTMLInputElement>("Passphrase for authentication").value).toBe("first secret");
+  await user.click(anyway);
+  await waitFor(() => expect(updateSwitch).toHaveBeenCalledTimes(2));
+  expect(updateSwitch.mock.calls[1]![2]).toMatchObject({ authPassphrase: "first secret", privPassphrase: "second secret" });
+});
+
+test("new hardware at the address hides the eye and keeps the choice about asking for neighbors", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const [one] = await sample.switches();
+  let displaced = false;
+  const switches = async () => [displaced
+    ? { ...one!, displaced: new Date(), settings: { ...one!.settings, eyeId: "" }, poller: undefined, collectors: [], revision: "new" }
+    : { ...one!, collectors: one!.collectors.map((c) => c.method === "snmp_lldp" ? { ...c, message: "not asked, because this may restart it" } : c) }];
+  const updateSwitch = vi.fn<typeof sample.updateSwitch>().mockRejectedValue(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderSettings("/settings/switches", { api: { ...sample, switches, updateSwitch } });
+  await user.click(await screen.findByRole("button", { name: "Edit sw-office" }));
+  await user.selectOptions(await screen.findByLabelText("Ask for its neighbors over LLDP"), "never");
+  displaced = true;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const anyway = await screen.findByRole("button", { name: "Save mine anyway" });
+  expect(screen.queryByLabelText("Read by")).toBeNull();
+  expect(screen.getByLabelText<HTMLSelectElement>("Ask for its neighbors over LLDP").value).toBe("never");
+  await user.click(anyway);
+  await waitFor(() => expect(updateSwitch).toHaveBeenCalledTimes(2));
+  expect(updateSwitch.mock.calls[1]![1]).toMatchObject({ eyeId: "", carefulNeighbors: "never" });
 });

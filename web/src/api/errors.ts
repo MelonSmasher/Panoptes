@@ -32,6 +32,9 @@ export function describeError(err: unknown): Problem {
       };
     case Code.NotFound:
       return { title: "Not found", detail, retry: false };
+    // Somebody else was faster.
+    case Code.Aborted:
+      return { title: "Nothing was saved", detail, retry: true };
     case Code.InvalidArgument:
     case Code.FailedPrecondition:
       return { title: "The server turned this request down", detail, retry: false };
@@ -76,3 +79,9 @@ export function isTemporary(err: unknown): boolean {
 export function isOffline(err: unknown): boolean {
   return err instanceof TypeError || (err instanceof ConnectError && err.cause instanceof TypeError);
 }
+
+/** Whether what it was about isn't there, or not any more. */
+export const isGone = (err: unknown): boolean => ConnectError.from(err).code === Code.NotFound;
+
+/** Whether nothing was saved because somebody else was first. */
+export const isChanged = (err: unknown): boolean => ConnectError.from(err).code === Code.Aborted;

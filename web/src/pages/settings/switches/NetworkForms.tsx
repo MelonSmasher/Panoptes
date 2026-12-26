@@ -1,39 +1,49 @@
-import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Checks, CodeField, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { Keep, useForms, useKeptOptions } from "../../../parts/Kept";
 import { useDone } from "../../../parts/Section";
-import { Mistake } from "../../../parts/useSubmit";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import { visible } from "../../../text/untrusted";
 import { eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Eye, Login, ManagementNetwork, ManagementNetworkSettings, Named, Network } from "../data/types";
 import { canListen, isOpen } from "./networks";
+import { networkSays } from "./networkSays";
 
 /** Changes a network that somebody has added. */
 export function EditNetwork({ one, close }: { one: ManagementNetwork; close: () => void }) {
-  // The network as it was when somebody opened this, while the list below goes on.
-  const [opened] = useState(one);
-  const update = useChange((api, settings: ManagementNetworkSettings) => api.updateManagementNetwork(one.id, settings, opened.revision));
+  const api = useSettingsApi();
+  const update = useChange((api, settings: ManagementNetworkSettings, revision?: string) => api.updateManagementNetwork(one.id, settings, revision));
   const done = useDone();
+  const { data: logins } = useQuery(partQuery(api, "logins"));
+  const opened = useOpened(
+    { ...one, allLogins: logins?.all ?? [] },
+    async () => {
+      const [all, latest] = await Promise.all([api.managementNetworks(), api.logins().catch(() => undefined)]);
+      const found = all.find(({ id }) => id === one.id);
+      return found && { ...found, allLogins: latest?.all ?? [] };
+    },
+    (now) => networkSays(now, now.allLogins),
+  );
+  const { first } = opened;
   return (
     <WithChoices>
-      {(network, eyes, logins) => (
+      {(network, eyes, logins, revoked) => (
         <NetworkForm
           action="Save the network"
           busyAction="Saving it…"
           network={network}
           eyes={eyes}
           logins={logins}
-          settings={{ ...opened.settings, sendsV2c: opened.sendsV2c ?? opened.settings.sendsV2c }}
-          goesOn={opened.goesOn ?? (opened.since !== undefined)}
+          settings={{ ...first.settings, sendsV2c: first.sendsV2c ?? first.settings.sendsV2c }}
+          present={{ ...first, eyes: first.eyes.filter(({ id }) => first.settings.eyeIds.includes(id) && !revoked.includes(id)) }}
+          goesOn={first.goesOn ?? (first.since !== undefined)}
+          opened={opened}
           onCancel={close}
           save={async (settings) => {
-            const { settings: saved } = await update(settings).catch((err: unknown) => {
-              if (ConnectError.from(err).code !== Code.Aborted) throw err;
-              throw new Mistake("Somebody has changed this network since you opened it. Cancel, and edit it again.");
-            });
+            const { settings: saved } = await update(settings, opened.revision());
             done(`Saved ${saved.cidr}.`);
             close();
           }}
@@ -63,21 +73,27 @@ export function DeleteNetwork({ one, close }: { one: ManagementNetwork; close: (
   );
 }
 
-function WithChoices({ children }: { children(network: Network, eyes: Eye[], logins: Login[]): ReactNode }) {
+function WithChoices({ children }: { children(network: Network, eyes: Eye[], logins: Login[], revoked: string[]): ReactNode }) {
   const api = useSettingsApi();
   const { data: network } = useQuery(partQuery(api, "network"));
   const { data: eyes } = useQuery(eyesQuery(api));
   const { data: logins } = useQuery(partQuery(api, "logins"));
+  // Somebody can revoke the last eye while a form is open.
+  const [forms, onForms] = useForms();
   if (!network || !eyes || !logins) return null;
   const there = eyes.filter((eye) => eye.state !== "revoked");
-  if (there.length === 0) {
+  if (there.length === 0 && forms === 0) {
     return (
       <p>
         There's no eye yet. <Link to="/settings/eyes/add">Add an eye</Link>
       </p>
     );
   }
-  return children(network, there, logins.all);
+  return (
+    <Keep onForms={onForms} gone={false}>
+      {children(network, there, logins.all, eyes.filter((eye) => !there.includes(eye)).map(({ id }) => id))}
+    </Keep>
+  );
 }
 
 interface FormProps {
@@ -87,26 +103,34 @@ interface FormProps {
   eyes: Eye[];
   logins: Login[];
   settings: ManagementNetworkSettings;
+  /** What's in the settings already, which the lists of choices can lack. */
+  present: Pick<ManagementNetwork, "eyes" | "site" | "space" | "logins">;
+  opened: Opened;
   /** New gear there gets its logins by itself. */
   goesOn: boolean;
   onCancel(): void;
   save(settings: ManagementNetworkSettings): Promise<unknown>;
 }
 
-function NetworkForm({ action, busyAction, network, eyes, logins, settings, goesOn, onCancel, save }: FormProps) {
+function NetworkForm({ action, busyAction, network, eyes: there, logins: current, settings, present, opened, goesOn, onCancel, save }: FormProps) {
+  const eyes = useKeptOptions<Named & { site?: Named }>(there, present.eyes);
+  const sites = useKeptOptions<Named>(network.sites, [present.site]);
+  const spaces = useKeptOptions<Named>(network.spaces, [present.space]);
+  const logins = useKeptOptions<Named & { access?: Login["access"] }>(current, present.logins);
   const [loginIds, setLoginIds] = useState(settings.loginIds);
   // One that was revoked can't be kept, and nobody could untick it here.
-  const current = settings.eyeIds.filter((id) => eyes.some((eye) => eye.id === id));
-  const [eyeIds, setEyeIds] = useState(current.length === 0 && eyes.length === 1 ? [eyes[0]!.id] : current);
+  const [readBy] = useState(() => settings.eyeIds.filter((id) => eyes.some((eye) => eye.id === id)));
+  const [eyeIds, setEyeIds] = useState(readBy.length === 0 && eyes.length === 1 ? [eyes[0]!.id] : readBy);
   const [several, setSeveral] = useState(eyeIds.length > 1);
-  const eyeName = (eye: Eye) => `${visible(eye.name)} at ${visible(eye.site.name)}`;
+  const eyeName = (eye: (typeof eyes)[number]) => `${visible(eye.name)}${eye.site ? ` at ${visible(eye.site.name)}` : ""}`;
   return (
     <Form
       action={action}
       busyAction={busyAction}
       onCancel={onCancel}
+      opened={opened}
       submit={(field) =>
-        save({ cidr: field("cidr").trim(), spaceId: field("space"), siteId: field("site"), loginIds, eyeIds, sendsV2c: logins.some((l) => loginIds.includes(l.id) && l.access.version === "v2c" && (settings.sendsV2c || (goesOn && !settings.loginIds.includes(l.id)))) })
+        save({ cidr: field("cidr").trim(), spaceId: field("space"), siteId: field("site"), loginIds, eyeIds, sendsV2c: logins.some((l) => loginIds.includes(l.id) && (l.access?.version ?? "v2c") === "v2c" && (settings.sendsV2c || (goesOn && !settings.loginIds.includes(l.id)))) })
       }
     >
       <CodeField label="Network" name="cidr" defaultValue={settings.cidr} placeholder="192.0.2.0/24" list="managed-ranges" autoFocus required />
@@ -118,11 +142,11 @@ function NetworkForm({ action, busyAction, network, eyes, logins, settings, goes
         <Checks
           label="Logins"
           name="logins"
-          options={logins.map((l) => ({ value: l.id, label: visible(l.name), hint: isOpen(l) ? canListen : undefined }))}
+          options={logins.map((l) => ({ value: l.id, label: visible(l.name), hint: l.access && isOpen({ access: l.access }) ? canListen : undefined }))}
           value={loginIds}
           onChange={setLoginIds}
         />
-      {(eyes.length > 1 || current.length === 0) && !several && (
+      {(eyes.length > 1 || readBy.length === 0) && !several && (
         <>
           <SelectField label="Read by" name="eye" value={eyeIds[0] ?? ""} onChange={(event) => setEyeIds([event.target.value])} hint="An eye that can reach this network." required>
             {eyeIds.length === 0 && (
@@ -146,10 +170,10 @@ function NetworkForm({ action, busyAction, network, eyes, logins, settings, goes
         </>
       )}
       {several && <Checks label="Read by" name="eyes" options={eyes.map((eye) => ({ value: eye.id, label: eyeName(eye) }))} hint="Eyes that can reach this network." value={eyeIds} onChange={setEyeIds} />}
-      {(network.sites.length > 1 || network.spaces.length > 1) && (
+      {(sites.length > 1 || spaces.length > 1) && (
         <div className="form__pair">
-          <Options label="Site" name="site" value={settings.siteId} options={network.sites} />
-          {network.spaces.length > 1 && <Options label="Address space" name="space" value={settings.spaceId} options={network.spaces} />}
+          <Options label="Site" name="site" value={settings.siteId} options={sites} />
+          {spaces.length > 1 && <Options label="Address space" name="space" value={settings.spaceId} options={spaces} />}
         </div>
       )}
     </Form>

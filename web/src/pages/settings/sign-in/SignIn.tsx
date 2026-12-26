@@ -2,6 +2,7 @@ import { ConnectError } from "@connectrpc/connect";
 import { useRef, useState } from "react";
 import { CheckField, Choice, CodeField, LinesField, NewSecretField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import type { Fields } from "../../../parts/useSubmit";
 import { counted, duration } from "../../../parts/words";
@@ -11,7 +12,7 @@ import { Ago, At } from "../../search/parts/Ago";
 import { partQuery, useChange, useSettingsApi } from "../data/source";
 import { ofDirectory, ofProvider, usual, type Directory, type DirectoryDraft, type DirectoryKind, type DirectorySettings, type TestStep } from "../data/signIn";
 import { Loaded } from "../parts";
-import { DeleteDraft, GroupRoles, Groups, readGroups, RemoveDirectory, rowsOf, SecretLost, Steps, TurnOff, TurnOn, type GroupRow } from "./parts";
+import { DeleteDraft, GroupRoles, Groups, groupsSay, readGroups, RemoveDirectory, rowsOf, SecretLost, Steps, TurnOff, TurnOn, type GroupRow } from "./parts";
 import { Providers } from "./Provider";
 import "./sign-in.css";
 
@@ -34,20 +35,16 @@ export function SignIn() {
               <Part
                 title="Directory (LDAP, Active Directory)"
                 intro="People sign in with the name and password that they have there."
-                add={{ name: "Add a directory", panel: (close) => <DraftForm close={close} /> }}
+                add={{ name: "Add a directory", panel: (close) => <AddDraft close={close} /> }}
               >
-                {drafts.length + directories.length > 0 ? (
-                  <Entries>
-                    {directories.map((directory) => (
-                      <DirectoryEntry key={directory.id} directory={directory} onEdit={setEditing} />
-                    ))}
-                    {drafts.map((draft) => (
-                      <DraftEntry key={draft.id === editing ? `${draft.id}, open` : draft.id} draft={draft} of={directories.find((d) => d.id === draft.directory)} open={draft.id === editing} />
-                    ))}
-                  </Entries>
-                ) : (
-                  <Notice title="No directory yet" />
-                )}
+                <Entries empty={<Notice title="No directory yet" />}>
+                  {directories.map((directory) => (
+                    <DirectoryEntry key={directory.id} directory={directory} onEdit={setEditing} />
+                  ))}
+                  {drafts.map((draft) => (
+                    <DraftEntry key={draft.id === editing ? `${draft.id}, open` : draft.id} draft={draft} of={directories.find((d) => d.id === draft.directory)} open={draft.id === editing} />
+                  ))}
+                </Entries>
               </Part>
             </>
           );
@@ -122,7 +119,7 @@ function DraftEntry({ draft, of, open }: { draft: DirectoryDraft; /** The direct
           ),
         },
         ...(ready ? [{ name: "Turn on", panel: (close: () => void) => <TurnOn draft={draft} close={close} /> }] : []),
-        { name: "Edit", panel: (close) => <DraftForm draft={draft} close={close} /> },
+        { name: "Edit", panel: (close) => <EditDraft draft={draft} close={close} /> },
         { name: "Delete", panel: (close) => <DeleteDraft draft={draft} close={close} /> },
       ]}
     >
@@ -151,7 +148,9 @@ function DraftEntry({ draft, of, open }: { draft: DirectoryDraft; /** The direct
   );
 }
 
-function Test({ draft, close, onResult }: { draft: DirectoryDraft; close: () => void; onResult(steps: TestStep[], revision: number): void }) {
+function Test({ draft: current, close, onResult }: { draft: DirectoryDraft; close: () => void; onResult(steps: TestStep[], revision: number): void }) {
+  // Somebody's password goes to the servers that this was opened for. If somebody else has entered others since, it's refused.
+  const [draft] = useState(current);
   const test = useChange((api, id: string, revision: number, somebody?: { username: string; password: string }) => api.testSignInDraft(id, revision, somebody));
   return (
     <Form
@@ -179,9 +178,25 @@ const hints: Record<DirectoryKind, { account: string; base: string; group: strin
   freeipa: { account: "uid=panoptes,cn=sysaccounts,cn=etc,dc=example,dc=com", base: "cn=users,cn=accounts,dc=example,dc=com", group: "it-admins" },
 };
 
-function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void }) {
+function AddDraft({ close }: { close: () => void }) {
   const create = useChange((api, settings: DirectorySettings, password: string) => api.createSignInDraft(settings, password));
-  const update = useChange((api, id: string, revision: number, settings: DirectorySettings, password?: string) => api.updateSignInDraft(id, revision, settings, password));
+  return <DraftForm close={close} save={create} />;
+}
+
+function EditDraft({ draft, close }: { draft: DirectoryDraft; close: () => void }) {
+  const api = useSettingsApi();
+  const update = useChange((api, revision: number, settings: DirectorySettings, password?: string) => api.updateSignInDraft(draft.id, revision, settings, password));
+  const opened = useOpened(draft, async () => (await api.signIn()).drafts.filter(ofDirectory).find(({ id }) => id === draft.id), ({ settings: s }) => [
+    { label: "Kind", value: kindNames[s.kind] }, { label: "Name", value: s.name }, { label: "Servers", value: s.servers.join("\n") },
+    { label: "Encryption", value: s.startTls ? "StartTLS" : "From the start (LDAPS)" }, { label: "Service account", value: s.serviceAccount },
+    { label: "Where people are", value: s.base }, { label: "Roles by group", value: groupsSay(s.groups) },
+    { label: "Private certificate authority", value: s.ca ? "Yes" : "No" }, { label: "Wrong passwords for an account", value: String(s.tries) },
+    { label: "Then wait this many minutes", value: String(s.quietMinutes) }, { label: "Short name of the domain", value: s.domain || "None" },
+  ]);
+  return <DraftForm draft={opened.first} opened={opened} close={close} save={(settings, password) => update(opened.revision(), settings, password || undefined)} />;
+}
+
+function DraftForm({ draft, opened, save, close }: { draft?: DirectoryDraft; opened?: Opened; save(settings: DirectorySettings, password: string): Promise<unknown>; close: () => void }) {
   const done = useDone();
   const was = draft?.settings;
   const [kind, setKind] = useState<DirectoryKind>(was?.kind ?? "activeDirectory");
@@ -197,10 +212,11 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
       action="Save the draft"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
+      keepsSecret
       submit={async (field) => {
         const settings = read(kind, field, groups);
-        if (draft) await update(draft.id, draft.revision, settings, field("password") || undefined);
-        else await create(settings, field("password"));
+        await save(settings, field("password"));
         done(`Saved ${settings.name}. Test it now.`);
         close();
       }}

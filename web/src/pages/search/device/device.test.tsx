@@ -150,6 +150,136 @@ test("notes that couldn't be saved aren't lost", async () => {
   expect(screen.getByLabelText<HTMLTextAreaElement>("Notes").value).toContain("Really.");
 });
 
+/** The device as a server sends it that knows about revisions. The sample is like an older one. */
+const withRevision = (sample: ReturnType<typeof createSampleApi>) => async (id: string) => {
+  const device = await sample.device(id);
+  return { ...device, edits: { ...device.edits, revision: "r1" } };
+};
+
+test("an older server gets all the tags, because it only knows how to replace them", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  const { tags } = (await sample.device("dev_02")).edits;
+  const update = vi.fn(sample.update);
+  renderSearch(tank, { update, device: sample.device });
+  await user.type(await screen.findByLabelText("New tag"), "rack 4{Enter}");
+  await waitFor(() => expect(update).toHaveBeenCalledWith("dev_02", { tags: [...tags, "rack 4"] }));
+  await user.click(await screen.findByRole("button", { name: `Take the tag ${tags[0]} off` }));
+  await waitFor(() => expect(update).toHaveBeenLastCalledWith("dev_02", { tags: [...tags.slice(1), "rack 4"] }));
+});
+
+test.each([Code.NotFound, Code.Unavailable])("notes that somebody is writing stay when the page can't be brought up to date (%i)", async (code) => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  let down = false;
+  const asked = vi.fn((id: string) => (down ? Promise.reject(new ConnectError("it isn't there", code)) : sample.device(id)));
+  renderSearch(tank, { device: asked, update: () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted)) });
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+  await user.keyboard(" Really.");
+  down = true;
+  // Somebody else has ticked it, so the page asks for the device once more.
+  await user.click(screen.getByLabelText("It belongs here"));
+  if (code === Code.NotFound) await screen.findByText(/^This is gone now/);
+  else await waitFor(() => expect(asked).toHaveBeenCalledTimes(4), { timeout: 10_000 }); // it tries three times
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Notes").value).toContain("Really.");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Edit notes" })).toBeNull());
+});
+
+test("notes that somebody else has changed say so, even if theirs can't be fetched", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  let down = false;
+  renderSearch(tank, {
+    device: (id) => (down ? Promise.reject(new ConnectError("no answer", Code.Unavailable)) : sample.device(id)),
+    update: () => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted)),
+  });
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+  await user.keyboard(" Really.");
+  down = true;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^That wasn't saved, because it has changed/);
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Notes").value).toContain("Really.");
+});
+
+test("a tag that an older server didn't add or remove isn't silently lost", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  renderSearch(tank, { device: withRevision(sample), update: withRevision(sample) });
+  const field = await screen.findByLabelText<HTMLInputElement>("New tag");
+  await user.type(field, "rack 4{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toBe("The tag wasn't added. Load the page again, and then try once more.");
+  expect(field.value).toBe("rack 4");
+  await user.click(screen.getByRole("button", { name: "Take the tag critical off" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("The tag wasn't removed. Load the page again, and then try once more.");
+});
+
+test("after a conflict on notes, Save mine anyway saves and Cancel then Edit starts from theirs", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  let rev = "r1";
+  const device = async (id: string) => {
+    const d = await sample.device(id);
+    return { ...d, edits: { ...d.edits, revision: rev } };
+  };
+  const update = vi.fn(async (id: string, changes: Parameters<typeof sample.update>[1]) => {
+    if (changes.revision !== rev) throw new ConnectError("somebody has changed this since you opened it", Code.Aborted);
+    rev = rev === "r1" ? "r2" : `${rev}+`;
+    const d = await sample.update(id, changes);
+    return { ...d, edits: { ...d.edits, revision: rev } };
+  });
+  renderSearch(tank, { device, update });
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+  const notes = screen.getByLabelText<HTMLTextAreaElement>("Notes");
+  await user.clear(notes);
+  await user.type(notes, "Mine first");
+  await sample.update("dev_02", { notes: "Theirs first" });
+  rev = "r2";
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Theirs first");
+  // Cancel then Edit opens their version, and saving goes through with the fresh revision.
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByText("Theirs first");
+  await user.click(screen.getByRole("button", { name: "Edit notes" }));
+  const reopened = screen.getByLabelText<HTMLTextAreaElement>("Notes");
+  expect(reopened.value).toBe("Theirs first");
+  await user.clear(reopened);
+  await user.type(reopened, "Mine second");
+  await sample.update("dev_02", { notes: "Theirs second" });
+  rev = "r3";
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Theirs second");
+  await user.click(screen.getByRole("button", { name: "Save mine anyway" }));
+  await screen.findByText("Mine second");
+  expect(update.mock.calls.at(-1)![1]).toEqual({ notes: "Mine second", revision: "r3" });
+});
+
+test("notes that somebody is writing stay when the device merges into another", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  let merged = false;
+  const device = async (id: string) => {
+    const d = await sample.device(id === "dev_merged" ? "dev_02" : id);
+    return merged ? { ...d, id: "dev_merged" } : d;
+  };
+  const update = vi.fn(async (id: string, changes: Parameters<typeof sample.update>[1]) => {
+    const d = await sample.update(id === "dev_merged" ? "dev_02" : id, changes);
+    return merged ? { ...d, id: "dev_merged" } : d;
+  });
+  renderSearch(tank, { device, update });
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+  const notes = screen.getByLabelText<HTMLTextAreaElement>("Notes");
+  await user.clear(notes);
+  await user.type(notes, "Still typing during merge");
+  merged = true;
+  // Ticking "It belongs here" fetches the merged device ID; the open notes form must not remount.
+  await user.click(screen.getByLabelText("It belongs here"));
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Notes").value).toBe("Still typing during merge");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Still typing during merge");
+});
+
 test("tags can be added and removed", async () => {
   const user = userEvent.setup();
   renderSearch(tank);
@@ -162,14 +292,15 @@ test("tags can be added and removed", async () => {
 
 test("what Panoptes tagged it with is shown, and never saved as the user's", async () => {
   const user = userEvent.setup();
-  const update = vi.fn(createSampleApi().update);
-  renderSearch(tank, { update });
+  const sample = createSampleApi();
+  const update = vi.fn(sample.update);
+  renderSearch(tank, { update, device: withRevision(sample) });
   const ours = await screen.findByRole("list", { name: "Tags by Panoptes" });
   expect(ours.textContent).toBe("cert-expiringdatabase");
   expect(within(ours).getByRole("link", { name: "database" }).getAttribute("href")).toBe("/?q=tag%3Adatabase");
   expect(within(ours).queryByRole("button")).toBeNull();
   await user.type(screen.getByLabelText("New tag"), "rack 4{Enter}");
-  await waitFor(() => expect(update).toHaveBeenCalledWith("dev_02", { tags: ["storage", "critical", "rack 4"] }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith("dev_02", { addTags: ["rack 4"] }));
 });
 
 test("services list the ports once each, in order, with the whole banner", async () => {

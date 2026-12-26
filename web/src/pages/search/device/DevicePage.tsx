@@ -1,4 +1,3 @@
-import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -6,6 +5,8 @@ import { useSession } from "../../../auth/SessionGate";
 import { Tabs } from "../../../parts/Tabs";
 import { dayWords, whenWords } from "../../../parts/dates";
 import { called, capital, counted, list } from "../../../parts/words";
+import { isGone } from "../../../api/errors";
+import { Keep, useForms } from "../../../parts/Kept";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { TopBar } from "../../../shell/TopBar";
 import { useTitle } from "../../../shell/useTitle";
@@ -42,15 +43,19 @@ export default function DevicePage() {
   const { data: device, error, refetch } = useQuery(deviceQuery(useSearchApi(), id));
   useTitle(device ? titleOf(device) : "Device");
   const deciding = useDeciding();
+  const [forms, onForms] = useForms();
+  // What somebody is typing stays, whatever happens to the device.
+  const stays = device !== undefined && forms > 0;
   const [deleted, setDeleted] = useState<{ id: string; name: string; stays: boolean; journalFailed: boolean }>();
 
-  // A device that was merged answers to its old ID too. Links should have the current one.
+  // A device that was merged answers to its old ID too. Links should have the current one,
+  // unless somebody is typing in a form right now.
   const current = device?.id;
   useEffect(() => {
-    if (current && current !== id) {
+    if (current && current !== id && forms === 0) {
       void navigate(["/device", encodeURIComponent(current), tab].filter(Boolean).join("/"), { replace: true });
     }
-  }, [current, id, tab, navigate]);
+  }, [current, id, tab, forms, navigate]);
 
   return (
     <>
@@ -64,11 +69,11 @@ export default function DevicePage() {
           </p>
           {deleted.journalFailed && <p role="alert">An older backup can bring this device back, because the record of its deletion couldn't be saved.</p>}
         </Notice>
-      ) : error && ConnectError.from(error).code === Code.NotFound ? (
+      ) : isGone(error) && !stays ? (
         <Notice heading="h1" title="There's no such device" actions={<Link to="/">Search your devices</Link>}>
           <p>Somebody may have removed it, or the link is mistyped.</p>
         </Notice>
-      ) : error ? (
+      ) : error && !stays ? (
         <>
           <h1 className="visually-hidden">Device</h1>
           <ErrorNotice error={error} onRetry={() => void refetch()} />
@@ -77,7 +82,9 @@ export default function DevicePage() {
           </p>
         </>
       ) : device ? (
-        <Loaded device={device} tab={tab} deciding={deciding} onDeleted={(name, stays, journalFailed) => setDeleted({ id, name, stays, journalFailed })} />
+        <Keep onForms={onForms} gone={isGone(error)}>
+          <Loaded device={device} tab={tab} deciding={deciding} onDeleted={(name, stays, journalFailed) => setDeleted({ id, name, stays, journalFailed })} />
+        </Keep>
       ) : (
         <p role="status">Loading the device…</p>
       )}
@@ -240,6 +247,7 @@ function Same({ device, deciding }: { device: Device; deciding: Deciding }) {
 
 function Loaded({ device, tab, deciding, onDeleted }: { device: Device; tab: string; deciding: Deciding; onDeleted(name: string, stays: boolean, journalFailed: boolean): void }) {
   const { data: vulnerabilities } = useQuery(vulnerabilitiesQuery(useSearchApi(), device.id));
+  const { id = device.id } = useParams();
   const base = `/device/${encodeURIComponent(device.id)}`;
   // Without a switch that's read, there's nothing to say about it.
   const hasNetwork = device.polled || device.accessPoint || device.locations.length > 0;
@@ -290,7 +298,7 @@ function Loaded({ device, tab, deciding, onDeleted }: { device: Device; tab: str
         {tab === "services" ? (
           <>
             <ServicePorts services={device.services} exploited={exploitedPorts(vulnerabilities)} was={!isHere(device)} />
-            <Scans id={device.id} services={device.services} />
+            <Scans id={id} services={device.services} />
             <Services services={device.services} device={titleOf(device)} id={device.id} exploited={exploitedPorts(vulnerabilities)} was={!isHere(device)} />
           </>
         ) : tab === "vulnerabilities" ? (

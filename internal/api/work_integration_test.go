@@ -4,8 +4,10 @@ package api
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
@@ -121,5 +123,42 @@ func TestIntegrationManyEventsElsewhere(t *testing.T) {
 		if n := work(t, f.pool, sql, args...); n > c.most {
 			t.Errorf("%s: Postgres looks at %d rows, want at most %d", what, n, c.most)
 		}
+	}
+}
+
+// Who the neighbors of an eye are is found without going through all ports for each of them.
+func TestIntegrationManyNeighborsOfAnEye(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	f := newFixtureOn(t, d.App)
+	f.networks()
+	const switches, ports, coresPorts, neighbors = 300, 50, 500, 200
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id)
+		SELECT 'acme', 'sw' || i, 'sw-' || i, ('10.1.' || i / 200 || '.' || 1 + i % 200)::inet, 'hq', 'lan', 'east' FROM generate_series(0, $1::integer) i`, switches)
+	// The last one is a core with one address on all of its interfaces.
+	f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, mac)
+		SELECT 'acme', 'sw' || i, '1:' || p, 1000 + p, 6, true, ('02005e' || lpad(to_hex(i * 1000 + CASE WHEN i < $1 THEN p ELSE 0 END), 6, '0'))::macaddr
+		FROM generate_series(0, $1::integer) i, generate_series(1, $3::integer) p WHERE i = $1 OR p <= $2`, switches, ports, coresPorts)
+	f.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen)
+		SELECT 'acme', 'east', 'eth0', 'lldp', 'n' || i, '1', ('02005e' || lpad(to_hex(($1::integer - i) * 1000 + CASE i WHEN 0 THEN 0 ELSE 1 END), 6, '0'))::macaddr, 'sw-' || $1::integer - i, '{bridge}', '{}', $3, $3
+		FROM generate_series(0, $2::integer - 1) i`, switches, neighbors, noon)
+	analyze(t, d)
+	sql := `SELECT ` + listedAndNamed + ` IS NOT NULL FROM eye_neighbors n WHERE n.org_id = $1`
+	if n := work(t, f.pool, sql, "acme"); n > 5*coresPorts+20*neighbors {
+		t.Errorf("Postgres looks at %d rows for %d neighbors, and there are %d ports", n, neighbors, switches*ports+coresPorts)
+	}
+	var known int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM (`+sql+`) x (known) WHERE known`, "acme").Scan(&known); err != nil || known != neighbors {
+		t.Errorf("%d of the %d are known, %v", known, neighbors, err)
+	}
+	rows, _ := f.pool.Query(t.Context(), `EXPLAIN (COSTS OFF) `+sql, "acme")
+	plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if how := strings.Join(plan, "\n"); !strings.Contains(how, " infrastructure_interfaces_mac ") {
+		t.Errorf("it doesn't go by the index of MAC addresses:\n%s", how)
+	} else {
+		t.Logf("the plan:\n%s", how)
 	}
 }

@@ -111,6 +111,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 			&e.Ranges, &e.SwitchLogins, &r.enrolled, &r.revoked, &r.unapproved, &r.suspended, &r.flood, &r.floodBytes, &r.heartbeatFlood, &r.otherName, &r.heard, &r.clock, &r.behindSince, &r.twice, &raw, &r.appliedVersion, &r.newestConfig, &r.configCreated, &r.devices, &r.overrun, &r.overrunAddresses); err != nil {
 			return nil, err
 		}
+		e.Revision = revisionOf(e.GetName(), e.GetSite().GetId(), e.GetRoutedAddressSpace().GetId(), e.GetRoutedPacketsPerSecond())
 		if raw != nil {
 			r.reported = &eyev1.Heartbeat{}
 			if err := proto.Unmarshal(raw, r.reported); err != nil {
@@ -411,6 +412,9 @@ func (s eyeService) UpdateEye(ctx context.Context, req *connect.Request[apiv1.Up
 			return err
 		}
 		old := row.eye
+		if err := unchanged(r.GetRevision(), old.GetRevision()); err != nil {
+			return err
+		}
 		if _, err := getSite(ctx, tx, who.orgID, r.GetSiteId()); err != nil {
 			return err
 		}

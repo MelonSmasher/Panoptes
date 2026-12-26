@@ -603,9 +603,9 @@ func TestIntegrationSubscriptionsToPorts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	some := []Port{{"sw2", ""}, {"sw1", "0/1"}, {"sw1", "0/2"}}
+	some := []Port{{SwitchID: "sw2", Name: ""}, {SwitchID: "sw1", Name: "0/1"}, {SwitchID: "sw1", Name: "0/2"}}
 	if err := s.Subscribe(t.Context(), "acme", alert.NewOnPort, []Subscription{
-		{ChannelID: a.ID, AllSites: true, Ports: some}, {ChannelID: b.ID, AllSites: true, Ports: []Port{{"sw1", "0/1"}, {"sw1", "0/1"}}, Randomized: InDigest},
+		{ChannelID: a.ID, AllSites: true, Ports: some}, {ChannelID: b.ID, AllSites: true, Ports: []Port{{SwitchID: "sw1", Name: "0/1"}, {SwitchID: "sw1", Name: "0/1"}}, Randomized: InDigest},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -617,9 +617,10 @@ func TestIntegrationSubscriptionsToPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sub := range all[alert.NewOnPort] {
-		want, randomized := some, AsOthers // the default, for this trigger
+		want, randomized := slices.Clone(some), AsOthers // the default, for this trigger
+		want[0].InfrastructureID, want[1].InfrastructureID, want[2].InfrastructureID = "i2", "i1", "i1"
 		if sub.ChannelID == b.ID {
-			want, randomized = some[1:2], InDigest
+			want, randomized = want[1:2], InDigest
 		}
 		if !slices.Equal(sub.Ports, want) || sub.Randomized != randomized {
 			t.Errorf("the subscription is %+v, want the ports %v, and %s", sub, want, randomized)
@@ -645,7 +646,7 @@ func TestIntegrationSubscriptionsToPorts(t *testing.T) {
 		return names
 	}
 	for at, want := range map[Port]int{
-		{"sw1", "0/1"}: 2, {"sw1", "lag 1"}: 1, {"sw1", "0/3"}: 0, {"sw2", "0/1"}: 1, {"sw2", "anything"}: 1, {"old", "0/1"}: 1, {"nas", ""}: 0,
+		{SwitchID: "sw1", Name: "0/1"}: 2, {SwitchID: "sw1", Name: "lag 1"}: 1, {SwitchID: "sw1", Name: "0/3"}: 0, {SwitchID: "sw2", Name: "0/1"}: 1, {SwitchID: "sw2", Name: "anything"}: 1, {SwitchID: "old", Name: "0/1"}: 1, {SwitchID: "nas", Name: ""}: 0,
 	} {
 		if got := watched(at); len(got) != want {
 			t.Errorf("%v is watched by %q, want %d", at, got, want)
@@ -658,9 +659,10 @@ func TestIntegrationSubscriptionsToPorts(t *testing.T) {
 		sub     Subscription
 	}{
 		"no ports":                  {alert.NewOnPort, Subscription{}},
-		"a port that isn't there":   {alert.NewOnPort, Subscription{Ports: []Port{{"sw1", "0/9"}}}},
-		"a device that's no switch": {alert.NewOnPort, Subscription{Ports: []Port{{"nas", ""}}}},
-		"too many ports":            {alert.NewOnPort, Subscription{Ports: slices.Repeat([]Port{{"sw1", "0/1"}}, maxPorts+1)}},
+		"another port by stable ID": {alert.NewOnPort, Subscription{Ports: []Port{{InfrastructureID: "i1", Name: "0/9"}}}},
+		"a port that isn't there":   {alert.NewOnPort, Subscription{Ports: []Port{{SwitchID: "sw1", Name: "0/9"}}}},
+		"a device that's no switch": {alert.NewOnPort, Subscription{Ports: []Port{{SwitchID: "nas", Name: ""}}}},
+		"too many ports":            {alert.NewOnPort, Subscription{Ports: slices.Repeat([]Port{{SwitchID: "sw1", Name: "0/1"}}, maxPorts+1)}},
 		"ports for another one":     {alert.MACMoved, Subscription{Ports: some}},
 		"roaming for another one":   {alert.NewOnPort, Subscription{Ports: some, Roaming: true}},
 	} {
@@ -674,10 +676,10 @@ func TestIntegrationSubscriptionsToPorts(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `DELETE FROM infrastructure_devices WHERE infrastructure_device_id = 'i1'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := watched(Port{"sw1", "0/1"}); got != "" {
+	if got := watched(Port{SwitchID: "sw1", Name: "0/1"}); got != "" {
 		t.Errorf("a port of a switch that's gone is still watched by %s", got)
 	}
-	if got := watched(Port{"sw2", "0/1"}); got != "a" {
+	if got := watched(Port{SwitchID: "sw2", Name: "0/1"}); got != "a" {
 		t.Errorf("the other switch is watched by %q", got)
 	}
 }

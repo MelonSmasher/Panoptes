@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CheckField, Checks, Choice, CodeField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { Keep, useForms, useKeptOptions } from "../../../parts/Kept";
 import { useDone } from "../../../parts/Section";
 import { useSettled } from "../../../parts/useSettled";
 import { explainFailure, Mistake, type Fields } from "../../../parts/useSubmit";
@@ -10,10 +11,11 @@ import { capital, duration, every, list } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { checkQuery, eyeQuery, eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { Attached, Eye, Network, Range, RangeSettings, Routed } from "../data/types";
+import type { Attached, Eye, Named, Network, Range, RangeSettings, Routed } from "../data/types";
 import { methodName, protocols } from "../methods";
 import { Loaded } from "../parts";
 import { EyeGuard, PortScans } from "./PortScans";
+import { useOpened, type Opened } from "../../../parts/useOpened";
 import "./ranges.css";
 
 /** Asks for a new range, once there's an eye for it. An offer has it filled in. */
@@ -42,9 +44,27 @@ export function AddRange({ eyeId = "", offer, close }: { eyeId?: string; offer?:
   );
 }
 
+/** How an eye gets to a range and how often it looks, in plain text. */
+function way(reach: RangeSettings["reach"]): string {
+  const often = (what: string, minutes: number) => (minutes ? `${what} ${every(minutes)}` : `never ${what}`);
+  if (reach.kind === "routed") return [`Through ${reach.anchor}`, often("sweeps", reach.sweepMinutes), `TCP ports ${reach.tcpPorts.join(", ") || "none"}`].join("\n");
+  return [
+    `On ${reach.interface}`, often("sweeps", reach.sweepMinutes), often("asks known devices", reach.refreshMinutes), often("looks for IPv6", reach.ipv6ProbeMinutes),
+    often("reads its neighbor table", reach.neighborTableMinutes), often("asks for names", reach.askMinutes), `listens to ${reach.listen.join(", ") || "nothing"}`,
+  ].join("\n");
+}
+
 export function EditRange({ range, network, close }: { range: Range; network: Network; close: () => void }) {
-  const update = useChange((api, id: string, settings: RangeSettings) => api.updateRange(id, settings));
+  const update = useChange((api, id: string, settings: RangeSettings, revision?: string) => api.updateRange(id, settings, revision));
+  const api = useSettingsApi();
   const done = useDone();
+  const opened = useOpened(range, async () => (await api.network()).ranges.find(({ id }) => id === range.id), ({ eye, site, space, settings: s }) => [
+    { label: "Network", value: s.cidr }, { label: "Eye", value: eye.name }, { label: "Site", value: site.name }, { label: "Address space", value: space.name },
+    { label: "How the eye gets there", value: way(s.reach) },
+    { label: "Names from DNS", value: s.reverseDns ? `Yes${s.resolvers.length > 0 ? `, from ${s.resolvers.join(", ")}` : ""}` : "No" },
+    { label: "Packets a second", value: s.packetsPerSecond ? `At most ${s.packetsPerSecond}` : "No limit of its own" },
+    { label: "Devices are scanned", value: s.portScan ? "Yes" : "No" },
+  ]);
   return (
     <WithEyes>
       {(_, eyes) => (
@@ -53,11 +73,13 @@ export function EditRange({ range, network, close }: { range: Range; network: Ne
           busyAction="Saving it…"
           network={network}
           eyes={eyes}
-          settings={range.settings}
+          settings={opened.first.settings}
+          present={opened.first}
+          opened={opened}
           rangeId={range.id}
           onCancel={close}
           save={async (settings) => {
-            const { settings: saved } = await update(range.id, settings);
+            const { settings: saved } = await update(range.id, settings, opened.revision());
             done(`Saved ${saved.cidr}.`);
             close();
           }}
@@ -69,13 +91,15 @@ export function EditRange({ range, network, close }: { range: Range; network: Ne
 
 function WithEyes({ children }: { children(network: Network, eyes: Eye[]): ReactNode }) {
   const api = useSettingsApi();
+  const [forms, onForms] = useForms();
   return (
     <Loaded query={partQuery(api, "network")} what="the networks">
       {(network) => (
         <Loaded query={eyesQuery(api)} what="the eyes">
           {(all) => {
             const eyes = all.filter((eye) => eye.state !== "revoked");
-            if (eyes.length > 0) return children(network, eyes);
+            // Somebody can revoke the last one while a form is open.
+            if (eyes.length > 0 || forms > 0) return <Keep onForms={onForms} gone={false}>{children(network, eyes)}</Keep>;
             return (
               <p>
                 A range needs an eye that scans it. <Link to="/settings/eyes/add">Add an eye</Link>
@@ -95,9 +119,12 @@ interface Props {
   eyes: Eye[];
   /** What it's set to now, or what's filled in for a new one. Only one that's there has an ID. */
   settings?: RangeSettings;
+  /** What the settings of one that's there are called. */
+  present?: Pick<Range, "eye" | "site" | "space">;
   rangeId?: string;
   /** Which eye to start with. */
   eyeId?: string;
+  opened?: Opened;
   /** Whether a new one is port-scanned, unless somebody unticks it. */
   portScan?: boolean;
   onCancel?: () => void;
@@ -105,7 +132,10 @@ interface Props {
 }
 
 /** Everything that can be chosen about a range. What few people change is folded away. */
-export function RangeForm({ action, busyAction, network, eyes, settings, rangeId, eyeId, portScan = true, onCancel, save }: Props) {
+export function RangeForm({ action, busyAction, network, eyes: there, settings, present, rangeId, eyeId, portScan = true, opened, onCancel, save }: Props) {
+  const eyes = useKeptOptions<Named & { site?: Named }>(there, present && [present.eye]);
+  const sites = useKeptOptions<Named>(network.sites, present && [present.site]);
+  const spaces = useKeptOptions<Named>(network.spaces, present && [present.space]);
   const [eye, setEye] = useState(settings?.eyeId ?? (eyes.find((e) => e.id === eyeId) ?? eyes[0]!).id);
   const [kind, setKind] = useState<"attached" | "routed">(settings?.reach.kind ?? "attached");
   const defaults = network.defaults;
@@ -142,6 +172,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
       action={action}
       busyAction={busyAction}
       onCancel={onCancel}
+      opened={opened}
       onInput={check}
       submit={(field) => save(read(field))}
     >
@@ -149,7 +180,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
         <SelectField label="Eye" name="eye" value={eye} onChange={(event) => setEye(event.target.value)}>
           {eyes.map((e) => (
             <option key={e.id} value={e.id}>
-              {visible(e.name)} at {visible(e.site.name)}
+              {visible(e.name)}{e.site && ` at ${visible(e.site.name)}`}
             </option>
           ))}
         </SelectField>
@@ -191,16 +222,16 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
           <div className="form__pair">
             <SelectField label="Devices found there are at" name="site" defaultValue={settings?.siteId ?? ""}>
               {!rangeId && <option value="">The eye's site</option>}
-              {network.sites.map((site) => (
+              {sites.map((site) => (
                 <option key={site.id} value={site.id}>
                   {visible(site.name)}
                 </option>
               ))}
             </SelectField>
-            {network.spaces.length > 1 && (
+            {spaces.length > 1 && (
               <SelectField label="Address space" name="space" defaultValue={settings?.spaceId ?? ""} key={kind}>
                 {!rangeId && <option value="">{kind === "attached" ? "The site's" : "The eye's"}</option>}
-                {network.spaces.map((space) => (
+                {spaces.map((space) => (
                   <option key={space.id} value={space.id}>
                     {visible(space.name)}
                   </option>
@@ -231,7 +262,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
           </div>
         </div>
       </details>
-      <Check draft={draft} rangeId={rangeId} eye={eyes.find((e) => e.id === eye)} />
+      <Check draft={draft} rangeId={rangeId} eye={there.find((e) => e.id === eye)} />
     </Form>
   );
 }

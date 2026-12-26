@@ -12,7 +12,8 @@ const shutOuts: Partial<Record<ShutOut, TagRulePreview["shutOut"][number]>> = {
 };
 const date = (at?: Timestamp) => at && timestampDate(at);
 
-const rule = ({ tagRuleId, settings, devices, exceptions, checkedAt, problem, underway }: ApiRule): TagRule => ({
+const rule = ({ tagRuleId, settings, devices, exceptions, checkedAt, problem, underway, revision }: ApiRule): TagRule => ({
+  revision: revision || undefined,
   id: tagRuleId,
   settings: { tag: settings?.tag ?? "", query: settings?.query ?? "", enabled: settings?.enabled ?? false },
   devices,
@@ -37,8 +38,8 @@ export function tagRulesServer(transport: Transport): TagRuleApi {
     async createTagRule(settings) {
       await rules.createTagRule({ settings });
     },
-    async updateTagRule(tagRuleId, settings) {
-      await rules.updateTagRule({ tagRuleId, settings });
+    async updateTagRule(tagRuleId, settings, revision) {
+      await rules.updateTagRule({ tagRuleId, settings, revision });
     },
     async deleteTagRule(tagRuleId) {
       await rules.deleteTagRule({ tagRuleId });

@@ -968,6 +968,8 @@ message Edits {
   string system = 8;
   // What it runs on, as in Facts.virtual.key.
   string virtual = 9;
+  // What each of these but the tags is right now. Send it back with UpdateDevice.
+  string revision = 10;
   // The software that it answers for others with, as in Facts.reverse_proxy.key.
   string reverse_proxy = 11;
 }
@@ -1244,7 +1246,7 @@ message UpdateDeviceRequest {
   optional string name = 2;
   optional string notes = 3;
   optional bool known = 4;
-  // Replaces all of the tags.
+  // Replaces all of the tags. If two people do that, the last one wins, so rather use change_tags.
   Tags tags = 5;
   // One of the values of the filter device.type. Empty leaves it to the rules again.
   optional string type = 6;
@@ -1261,9 +1263,18 @@ message UpdateDeviceRequest {
   Disk disk = 10;
   // A value of the filter virtual, "other" for a virtual machine on something else, or "no" if it's none. Not "yes".
   optional string virtual = 11;
+  // Adds some tags and takes others away, whatever else there is by now. Not together with tags.
+  ChangeTags change_tags = 13;
+  // The one from Edits that these changes were made from. If somebody has changed one of the fields that are set here since,
+  // nothing is saved, and it's ABORTED. Other fields make no difference. Empty: whatever is there is replaced.
+  string revision = 14;
   // A value of the filter reverse_proxy, "other" for one that isn't there, or "no" if it's none. Not "yes".
   optional string reverse_proxy = 15;
 
+  message ChangeTags {
+    repeated string add = 1;
+    repeated string remove = 2;
+  }
   message Tags {
     repeated string tags = 1;
   }

@@ -81,9 +81,10 @@ message Eye {
   // The machines that this eye has noticed to answer or speak for others, the latest first. Only GetEye sets
   // it. The server stops after a hundred.
   repeated SpeaksForOthers speaks_for_others = 19;
-
   // No administrator has let in the keys that it has now, so it gets no login.
   bool unapproved = 20;
+  // What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+  string revision = 21;
   // How many switches, routers and access points it has the login of, by its newest config.
   uint32 switch_logins = 22;
 }
@@ -171,6 +172,9 @@ message UpdateEyeRequest {
   string routed_address_space_id = 4;
   // 0 means 1000. Up to 10000.
   uint32 routed_packets_per_second = 5;
+  // The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+  // Empty: whatever is there is replaced.
+  string revision = 6;
 }
 
 message UpdateEyeResponse {

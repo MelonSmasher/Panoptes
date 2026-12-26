@@ -498,7 +498,7 @@ test("a network that somebody else has changed since isn't saved, and nothing th
   await user.clear(network);
   await user.type(network, "192.0.2.0/25");
   await user.click(screen.getByRole("button", { name: "Save the network" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Somebody has changed this network since you opened it.");
+  expect((await screen.findByRole("alert")).textContent).toContain("This has changed since you opened it.");
   expect(updateManagementNetwork).toHaveBeenCalledWith("n0", expect.objectContaining({ cidr: "192.0.2.0/25" }), "first");
   expect(network.value).toBe("192.0.2.0/25");
 });
@@ -511,4 +511,44 @@ test("the page has one button that stands out", async () => {
   expect(own!.textContent).toBe("Add networks");
   expect(others.map((b) => b.closest(".section--part"))).not.toContain(null);
   expect(others.map((b) => b.textContent)).toEqual(expect.arrayContaining(["Add a single one ", "Add a login "]));
+});
+
+test.each(["leaves it alone", "deletes it"])("a network that's being edited stays there when somebody else %s", async (what) => {
+  const user = userEvent.setup();
+  const api = await withNetworks([{ list: listOf([one(1, "read")]) }]);
+  let theirs = false;
+  const managementNetworks = async () => (theirs ? (what === "deletes it" ? [] : (await api.managementNetworks()).map((n) => ({ ...n, leftAloneAt: new Date() }))) : api.managementNetworks());
+  const updateManagementNetwork = vi.fn<typeof api.updateManagementNetwork>().mockRejectedValue(new ConnectError("somebody has left this network alone; have Panoptes look for gear here again first", Code.FailedPrecondition));
+  const page = renderSettings("/settings/switches", { api: { ...api, managementNetworks, updateManagementNetwork } });
+  await user.click(await screen.findByRole("button", { name: "Edit 192.0.2.0/24" }));
+  const network = await screen.findByLabelText<HTMLInputElement>("Network");
+  await user.clear(network);
+  await user.type(network, "192.0.2.0/25");
+  theirs = true;
+  await page.refresh();
+  expect([network.isConnected, network.value]).toEqual([true, "192.0.2.0/25"]);
+  await user.click(screen.getByRole("button", { name: "Save the network" }));
+  await waitFor(() => expect(updateManagementNetwork).toHaveBeenCalled());
+  if (what === "leaves it alone") await screen.findByText(/^Somebody has left this network alone/);
+  // It's no change that can be overruled by pressing once more.
+  expect(screen.queryByRole("button", { name: "Save mine anyway" })).toBeNull();
+});
+
+test("what's typed about a device stays when that device gets into another group of the list", async () => {
+  const user = userEvent.setup();
+  const list = listOf([one(1, "read"), one(2, "read")]);
+  const api = await withNetworks([{ list }]);
+  let now = list;
+  const page = renderSettings("/settings/switches", { api: { ...api, gear: async () => now } });
+  await user.click(await screen.findByRole("button", { name: "Details sw-1" }));
+  const row = screen.getByRole("button", { name: "Details sw-1" }).closest("li")!;
+  await user.click(await within(row).findByRole("button", { name: /^Edit / }));
+  const name = await within(row).findByLabelText<HTMLInputElement>("Name");
+  await user.clear(name);
+  await user.type(name, "sw-typed");
+  now = { ...list, all: [{ ...list.all[0]!, state: "refused", needsPerson: true }, list.all[1]!] };
+  await page.refresh();
+  expect([name.isConnected, name.value]).toEqual([true, "sw-typed"]);
+  await user.click(within(row).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.getByRole("region", { name: "1 refused the login" }).textContent).toContain("sw-1"));
 });

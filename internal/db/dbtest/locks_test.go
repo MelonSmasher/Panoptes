@@ -19,6 +19,7 @@ func TestLockOrder(t *testing.T) {
 		"SELECT FROM devices ORDER BY device_id FOR NO KEY UPDATE":                                                                    "devices",
 		"SELECT FROM users WHERE user_id=$1 FOR SHARE":                                                                                "users",
 		"SELECT FROM devices FOR KEY SHARE":                                                                                           "devices",
+		"SELECT 1 FROM organizations WHERE org_id = $1 FOR NO KEY UPDATE":                                                             "organizations",
 		"SELECT FROM addresses a FOR UPDATE OF a":                                                                                     "addresses",
 		"SELECT count(*) FROM (SELECT 1 FROM engine_looks WHERE org_id = $1 ORDER BY management_network_id, eye_id, ip FOR UPDATE) l": "engine_looks",
 		"DELETE FROM public.web_pages":                                                                                                "web_pages",
@@ -40,6 +41,21 @@ func TestLockOrder(t *testing.T) {
 	s.take("pictures", "again", true, false, report)
 	s.take("devices", "results.(*Results).issueIn:204", true, false, report)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "sort before devices at results.(*Results).issueIn") {
+		t.Fatalf("warnings %v", warnings)
+	}
+	// Whoever takes turns with others in an organization does that before anything else is locked.
+	warnings = nil
+	s = lockSet{}
+	s.take("settings", "start", true, false, report)
+	s.take("organizations", "turn", true, false, report)
+	s.take("devices", "device", true, false, report)
+	if len(warnings) != 0 {
+		t.Fatalf("warnings %v", warnings)
+	}
+	s = lockSet{}
+	s.take("devices", "device", true, false, report)
+	s.take("organizations", "turn", true, false, report)
+	if len(warnings) != 1 {
 		t.Fatalf("warnings %v", warnings)
 	}
 }

@@ -64,7 +64,7 @@ export interface SearchApi extends VulnerabilityApi, SameDeviceApi, AddressApi, 
   /** Ends the scan that's underway, and takes back what was asked for. */
   cancelScan(id: string): Promise<void>;
   /** Replaces all of the device's settings. */
-  updateScans(id: string, settings: ScanSettings): Promise<void>;
+  updateScans(id: string, settings: ScanSettings, revision?: string): Promise<void>;
   /** Says that a port really is the device's, or takes that back. */
   setOwnPort(id: string, transport: Transport, port: number, own: boolean): Promise<void>;
   /** Whether pictures of its VNC screens may be taken. A no deletes them. */
@@ -81,7 +81,7 @@ export interface SearchApi extends VulnerabilityApi, SameDeviceApi, AddressApi, 
   saved(signal?: AbortSignal): Promise<SavedSearch[]>;
   save(search: SavedSettings): Promise<SavedSearch>;
   /** Replaces everything that can be set. */
-  updateSaved(id: string, search: SavedSettings): Promise<SavedSearch>;
+  updateSaved(id: string, search: SavedSettings, revision?: string): Promise<SavedSearch>;
   /** Fails with FailedPrecondition while an alert rule uses it. */
   deleteSaved(id: string): Promise<void>;
 }
@@ -254,6 +254,8 @@ export interface SavedSettings {
 }
 
 export interface SavedSearch {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   settings: SavedSettings;
   /** What to run. It's written out in full, so it goes on meaning the same. */
@@ -778,6 +780,8 @@ export interface HitFacts {
 }
 
 export interface DeviceEdits {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   /** Replaces the hostname everywhere. Empty for none. */
   name: string;
   tags: string[];
@@ -796,7 +800,8 @@ export interface DeviceEdits {
   reverseProxy: string;
 }
 
-export type DeviceChanges = Partial<DeviceEdits> & { disk?: { token: string; hidden: boolean } };
+/** tags replaces all of them, for a server that doesn't know about adding and removing. Such a one sends no revision either. */
+export type DeviceChanges = Partial<DeviceEdits> & { addTags?: string[]; removeTags?: string[]; disk?: { token: string; hidden: boolean } };
 
 export interface TimelinePage {
   entries: TimelineEntry[];
@@ -922,6 +927,8 @@ export interface BusyPort {
 }
 
 export interface Scans {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   settings: ScanSettings;
   scans: Scan[];
   inPlace: InPlace[];

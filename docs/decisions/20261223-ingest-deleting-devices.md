@@ -14,8 +14,8 @@ for good. But what's deleted can't be brought back, and a leftover that points t
 - **It goes by `device_stores`,** which has the same list as `internal/ingest/deletion/stores.go`: which rows of each table
   go, and which change. Only migrations write it. If the two lists aren't the same, nothing is deleted. A leftover that ingest
   would trip over can't happen: foreign keys refuse the whole deletion then.
-- **Both ways are off until somebody turns them on,** in `deletion_settings`. By hand, only administrators can, and they're asked
-  again who they are. A network device in the settings has to be removed there first.
+- **Both ways are off until the owner turns them on,** on the page about old devices. Any administrator can turn them off. By hand,
+  only administrators can delete, and they're asked again who they are. A network device in the settings has to be removed there first.
 - **By age, a mistake in the settings can't take what's in use.** The shortest is 180 days, or 90 for a device that makes up its MAC
   address, and it has to have been hidden for a week. Only days count on which all eyes at its site were there for at least 6
   hours (`watched_days`): otherwise everybody would go after an eye was broken for months.

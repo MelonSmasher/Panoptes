@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -18,6 +20,9 @@ import (
 // aren't that any more, nothing is saved. A page from before there were revisions sends none, and replaces whatever is there.
 //
 // A revision is a hash of the settings themselves. So it's only another one if they are, and not because a rule has run.
+
+// noneYet is the revision of something that nobody has said anything about yet.
+const noneYet = "none"
 
 var errChangedSince = refuse(connect.CodeAborted, "somebody has changed this since you opened it")
 
@@ -71,6 +76,32 @@ func withoutNames(m protoreflect.Message) {
 func unchanged(seen, is string) error {
 	if seen != "" && seen != is {
 		return errChangedSince
+	}
+	return nil
+}
+
+// editFields are the ones that the revision of Edits has a part for, in this order. New ones go at the end.
+var editFields = []string{"name", "notes", "known", "type", "maker", "model", "system", "virtual", "reverse_proxy"}
+
+// editsRevision has a part for each field, so that nobody is stopped by a change to one that they don't touch.
+func editsRevision(e *apiv1.Edits) string {
+	parts := make([]string, 0, len(editFields))
+	for _, value := range []any{e.GetName(), e.GetNotes(), e.GetKnown(), e.GetType(), e.GetMaker(), e.GetModel(), e.GetSystem(), e.GetVirtual(), e.GetReverseProxy()} {
+		parts = append(parts, revisionOf(value)[:8])
+	}
+	return strings.Join(parts, ".")
+}
+
+// unchangedFields is unchanged for some of the fields of Edits.
+func unchangedFields(seen, is string, fields []string) error {
+	if seen == "" {
+		return nil
+	}
+	before, now := strings.Split(seen, "."), strings.Split(is, ".")
+	for i, field := range editFields {
+		if slices.Contains(fields, field) && (i >= len(before) || before[i] != now[i]) {
+			return errChangedSince
+		}
 	}
 	return nil
 }

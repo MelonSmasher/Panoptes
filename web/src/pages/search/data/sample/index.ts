@@ -188,9 +188,10 @@ export function createSampleApi(now = Date.now(), empty = false, full = false, e
       const end = Number(cursor) + timelinePage;
       return { entries: timeline.slice(Number(cursor), end), next: end < timeline.length ? String(end) : undefined };
     },
-    async update(id, changes) {
+    async update(id, { addTags = [], removeTags = [], revision: _, ...changes }) {
       const device = find(id);
-      const fields = Object.keys(changes);
+      const fields = [...Object.keys(changes), ...(addTags.length + removeTags.length > 0 ? ["tags"] : [])];
+      device.edits.tags = [...device.edits.tags.filter((tag) => !removeTags.includes(tag)), ...addTags].toSorted();
       Object.assign(device.edits, changes);
       if (changes.name !== undefined) device.name = changes.name || device.hostnames.find((h) => h.primary)?.name;
       if (changes.type !== undefined) device.kind.type = changes.type || device.kind.workedOut;

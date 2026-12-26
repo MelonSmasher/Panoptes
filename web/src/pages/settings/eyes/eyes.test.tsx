@@ -250,4 +250,47 @@ describe("one eye", () => {
     });
     expect((await screen.findByRole("alert")).textContent).toContain("There's no such eye.");
   });
+
+  test("revoking an eye keeps an open edit form or range form with what was typed", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings();
+    let revoked = false;
+    const eye = async (id: string) => {
+      const e = await sample.eye(id);
+      return revoked ? { ...e, state: "revoked" as const, revoked: new Date() } : e;
+    };
+    const updateEye = vi.fn(() => Promise.reject(new ConnectError("somebody has changed this since you opened it", Code.Aborted)));
+    renderSettings("/settings/eyes/eye_eye-office", { api: { ...sample, eye, updateEye } });
+    await user.click(await screen.findByRole("button", { name: "Edit eye-office" }));
+    const name = screen.getByLabelText<HTMLInputElement>("Name");
+    await user.clear(name);
+    await user.type(name, "eye-office-mine");
+    // Open a range edit form on the same eye too.
+    const rangeEdit = (await screen.findAllByRole("button", { name: /^Edit / })).find((b) => b.getAttribute("aria-label") !== "Edit eye-office" && b.textContent !== "Edit eye-office")!;
+    await user.click(rangeEdit);
+    revoked = true;
+    // Submitting triggers a settings refetch via useChange on Aborted; both open forms stay mounted.
+    await user.click(screen.getByRole("button", { name: "Save the eye" }));
+    await screen.findByText(/^Revoked at/);
+    expect(name.isConnected).toBe(true);
+    expect(name.value).toBe("eye-office-mine");
+    expect(screen.getByRole("button", { name: "Save the range" })).toBeTruthy();
+    // The range's form says that its eye is gone. The other one says what has changed.
+    expect(screen.getAllByText(/^This is gone now/)).toHaveLength(1);
+    // Once they're closed, they're gone.
+    for (const cancel of screen.getAllByRole("button", { name: "Cancel" })) await user.click(cancel);
+    expect(screen.queryByRole("button", { name: "Edit eye-office" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "What it scans" })).toBeNull();
+  });
+
+  test("letting a revoked eye back in isn't editing it", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings();
+    const eye = async (id: string) => ({ ...(await sample.eye(id)), state: "revoked" as const, revoked: new Date() });
+    renderSettings("/settings/eyes/eye_eye-office", { api: { ...sample, eye } });
+    await user.click(await screen.findByRole("button", { name: "Let it back in eye-office" }));
+    expect(await screen.findByRole("button", { name: "Make a token" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit eye-office" })).toBeNull();
+    expect(screen.queryByText(/^This is gone now/)).toBeNull();
+  });
 });

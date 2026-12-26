@@ -364,10 +364,12 @@ type Channel struct {
 	ChannelId string                 `protobuf:"bytes,1,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	Settings  *ChannelSettings       `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
 	// The secret itself is never returned.
-	HasSecret     bool                   `protobuf:"varint,3,opt,name=has_secret,json=hasSecret,proto3" json:"has_secret,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	Health        *ChannelHealth         `protobuf:"bytes,6,opt,name=health,proto3" json:"health,omitempty"`
+	HasSecret bool                   `protobuf:"varint,3,opt,name=has_secret,json=hasSecret,proto3" json:"has_secret,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Health    *ChannelHealth         `protobuf:"bytes,6,opt,name=health,proto3" json:"health,omitempty"`
+	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	Revision      string `protobuf:"bytes,7,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -442,6 +444,13 @@ func (x *Channel) GetHealth() *ChannelHealth {
 		return x.Health
 	}
 	return nil
+}
+
+func (x *Channel) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ChannelSettings struct {
@@ -974,7 +983,9 @@ type Trigger struct {
 	// can't be asked for in its subscriptions.
 	HasRoaming bool `protobuf:"varint,6,opt,name=has_roaming,json=hasRoaming,proto3" json:"has_roaming,omitempty"`
 	// Whether its subscriptions are for certain ports of switches. Then each one needs some.
-	HasPorts      bool `protobuf:"varint,7,opt,name=has_ports,json=hasPorts,proto3" json:"has_ports,omitempty"`
+	HasPorts bool `protobuf:"varint,7,opt,name=has_ports,json=hasPorts,proto3" json:"has_ports,omitempty"`
+	// The same for its subscriptions.
+	Revision      string `protobuf:"bytes,8,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1056,6 +1067,13 @@ func (x *Trigger) GetHasPorts() bool {
 		return x.HasPorts
 	}
 	return false
+}
+
+func (x *Trigger) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type Subscription struct {
@@ -1154,9 +1172,11 @@ type SubscriptionPort struct {
 	SwitchId string `protobuf:"bytes,1,opt,name=switch_id,json=switchId,proto3" json:"switch_id,omitempty"`
 	// What the switch calls the port. Empty means all of them. For a port that belongs to a LAG,
 	// it's about whoever is on the LAG.
-	Port          string `protobuf:"bytes,2,opt,name=port,proto3" json:"port,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Port string `protobuf:"bytes,2,opt,name=port,proto3" json:"port,omitempty"`
+	// Send this back for an existing watch. The switch keeps it when its device changes or is unknown.
+	InfrastructureDeviceId string `protobuf:"bytes,3,opt,name=infrastructure_device_id,json=infrastructureDeviceId,proto3" json:"infrastructure_device_id,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SubscriptionPort) Reset() {
@@ -1199,6 +1219,13 @@ func (x *SubscriptionPort) GetSwitchId() string {
 func (x *SubscriptionPort) GetPort() string {
 	if x != nil {
 		return x.Port
+	}
+	return ""
+}
+
+func (x *SubscriptionPort) GetInfrastructureDeviceId() string {
+	if x != nil {
+		return x.InfrastructureDeviceId
 	}
 	return ""
 }
@@ -1306,7 +1333,10 @@ type UpdateChannelRequest struct {
 	Settings  *ChannelSettings       `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
 	// Unset keeps the one it has. If the mail server, its port or the username changes, the
 	// password has to be set again.
-	Secret        *string `protobuf:"bytes,3,opt,name=secret,proto3,oneof" json:"secret,omitempty"`
+	Secret *string `protobuf:"bytes,3,opt,name=secret,proto3,oneof" json:"secret,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1358,6 +1388,13 @@ func (x *UpdateChannelRequest) GetSettings() *ChannelSettings {
 func (x *UpdateChannelRequest) GetSecret() string {
 	if x != nil && x.Secret != nil {
 		return *x.Secret
+	}
+	return ""
+}
+
+func (x *UpdateChannelRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
 	}
 	return ""
 }
@@ -1580,6 +1617,9 @@ type SetSubscriptionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Trigger       string                 `protobuf:"bytes,1,opt,name=trigger,proto3" json:"trigger,omitempty"`
 	Subscriptions []*Subscription        `protobuf:"bytes,2,rep,name=subscriptions,proto3" json:"subscriptions,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1626,6 +1666,13 @@ func (x *SetSubscriptionsRequest) GetSubscriptions() []*Subscription {
 		return x.Subscriptions
 	}
 	return nil
+}
+
+func (x *SetSubscriptionsRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type SetSubscriptionsResponse struct {
@@ -2046,7 +2093,7 @@ const file_panoptes_api_v1_notification_proto_rawDesc = "" +
 	"\x17GetNotificationsRequest\"\x86\x01\n" +
 	"\x18GetNotificationsResponse\x124\n" +
 	"\bchannels\x18\x01 \x03(\v2\x18.panoptes.api.v1.ChannelR\bchannels\x124\n" +
-	"\btriggers\x18\x02 \x03(\v2\x18.panoptes.api.v1.TriggerR\btriggers\"\xb3\x02\n" +
+	"\btriggers\x18\x02 \x03(\v2\x18.panoptes.api.v1.TriggerR\btriggers\"\xcf\x02\n" +
 	"\aChannel\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x01 \x01(\tR\tchannelId\x12<\n" +
@@ -2057,7 +2104,8 @@ const file_panoptes_api_v1_notification_proto_rawDesc = "" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x126\n" +
-	"\x06health\x18\x06 \x01(\v2\x1e.panoptes.api.v1.ChannelHealthR\x06health\"\xe8\x02\n" +
+	"\x06health\x18\x06 \x01(\v2\x1e.panoptes.api.v1.ChannelHealthR\x06health\x12\x1a\n" +
+	"\brevision\x18\a \x01(\tR\brevision\"\xe8\x02\n" +
 	"\x0fChannelSettings\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12<\n" +
@@ -2094,7 +2142,7 @@ const file_panoptes_api_v1_notification_proto_rawDesc = "" +
 	"\x0elast_failed_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastFailedAt\x12\x1d\n" +
 	"\n" +
 	"last_error\x18\x04 \x01(\tR\tlastError\x12\x1a\n" +
-	"\bwarnings\x18\x05 \x03(\tR\bwarnings\"\x91\x02\n" +
+	"\bwarnings\x18\x05 \x03(\tR\bwarnings\"\xad\x02\n" +
 	"\aTrigger\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x121\n" +
@@ -2103,7 +2151,8 @@ const file_panoptes_api_v1_notification_proto_rawDesc = "" +
 	"\ralert_rule_id\x18\x05 \x01(\tR\valertRuleId\x12\x1f\n" +
 	"\vhas_roaming\x18\x06 \x01(\bR\n" +
 	"hasRoaming\x12\x1b\n" +
-	"\thas_ports\x18\a \x01(\bR\bhasPorts\"\x8a\x02\n" +
+	"\thas_ports\x18\a \x01(\bR\bhasPorts\x12\x1a\n" +
+	"\brevision\x18\b \x01(\tR\brevision\"\x8a\x02\n" +
 	"\fSubscription\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x01 \x01(\tR\tchannelId\x12\x1b\n" +
@@ -2112,20 +2161,22 @@ const file_panoptes_api_v1_notification_proto_rawDesc = "" +
 	"\vrandom_macs\x18\x04 \x01(\x0e2 .panoptes.api.v1.RandomMacPolicyR\n" +
 	"randomMacs\x12'\n" +
 	"\x0finclude_roaming\x18\x05 \x01(\bR\x0eincludeRoaming\x127\n" +
-	"\x05ports\x18\x06 \x03(\v2!.panoptes.api.v1.SubscriptionPortR\x05ports\"C\n" +
+	"\x05ports\x18\x06 \x03(\v2!.panoptes.api.v1.SubscriptionPortR\x05ports\"}\n" +
 	"\x10SubscriptionPort\x12\x1b\n" +
 	"\tswitch_id\x18\x01 \x01(\tR\bswitchId\x12\x12\n" +
-	"\x04port\x18\x02 \x01(\tR\x04port\"q\n" +
+	"\x04port\x18\x02 \x01(\tR\x04port\x128\n" +
+	"\x18infrastructure_device_id\x18\x03 \x01(\tR\x16infrastructureDeviceId\"q\n" +
 	"\x14CreateChannelRequest\x12<\n" +
 	"\bsettings\x18\x01 \x01(\v2 .panoptes.api.v1.ChannelSettingsR\bsettings\x12\x1b\n" +
 	"\x06secret\x18\x02 \x01(\tB\x03\x80\x01\x01R\x06secret\"K\n" +
 	"\x15CreateChannelResponse\x122\n" +
-	"\achannel\x18\x01 \x01(\v2\x18.panoptes.api.v1.ChannelR\achannel\"\xa0\x01\n" +
+	"\achannel\x18\x01 \x01(\v2\x18.panoptes.api.v1.ChannelR\achannel\"\xbc\x01\n" +
 	"\x14UpdateChannelRequest\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x01 \x01(\tR\tchannelId\x12<\n" +
 	"\bsettings\x18\x02 \x01(\v2 .panoptes.api.v1.ChannelSettingsR\bsettings\x12 \n" +
-	"\x06secret\x18\x03 \x01(\tB\x03\x80\x01\x01H\x00R\x06secret\x88\x01\x01B\t\n" +
+	"\x06secret\x18\x03 \x01(\tB\x03\x80\x01\x01H\x00R\x06secret\x88\x01\x01\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevisionB\t\n" +
 	"\a_secret\"K\n" +
 	"\x15UpdateChannelResponse\x122\n" +
 	"\achannel\x18\x01 \x01(\v2\x18.panoptes.api.v1.ChannelR\achannel\"5\n" +
@@ -2139,10 +2190,11 @@ const file_panoptes_api_v1_notification_proto_rawDesc = "" +
 	"\x13TestChannelResponse\x129\n" +
 	"\n" +
 	"deliveries\x18\x01 \x03(\v2\x19.panoptes.api.v1.DeliveryR\n" +
-	"deliveries\"x\n" +
+	"deliveries\"\x94\x01\n" +
 	"\x17SetSubscriptionsRequest\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12C\n" +
-	"\rsubscriptions\x18\x02 \x03(\v2\x1d.panoptes.api.v1.SubscriptionR\rsubscriptions\"\x1a\n" +
+	"\rsubscriptions\x18\x02 \x03(\v2\x1d.panoptes.api.v1.SubscriptionR\rsubscriptions\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\tR\brevision\"\x1a\n" +
 	"\x18SetSubscriptionsResponse\"\xe2\x03\n" +
 	"\bDelivery\x12\x19\n" +
 	"\balert_id\x18\x01 \x01(\tR\aalertId\x120\n" +

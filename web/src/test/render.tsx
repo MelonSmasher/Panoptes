@@ -103,6 +103,8 @@ export interface Rendered {
   location(): string;
   /** Goes to another path and query, as a link would. */
   go(to: string): Promise<void>;
+  /** Bring the page up to date while a form is open. */
+  refresh(): Promise<void>;
 }
 
 /** Nobody has set up an alert, and nothing else is asked. */
@@ -136,8 +138,10 @@ export function renderApp(
   };
   const router = createMemoryRouter(routes(pages), { initialEntries: [at] });
   const { ask, onQuestion } = questions();
-  render(<App services={{ ...services, transport: confirming(services.transport, ask), onQuestion }} router={router} queries={createQueryClient()} />);
+  const queries = createQueryClient();
+  render(<App services={{ ...services, transport: confirming(services.transport, ask), onQuestion }} router={router} queries={queries} />);
   return {
+    refresh: async () => { await act(() => queries.invalidateQueries()); },
     endSession: () => endSession(),
     location: () => router.state.location.pathname + router.state.location.search,
     go: (to) => act(() => router.navigate(to)),

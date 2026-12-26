@@ -552,6 +552,10 @@ func (s trendService) TrackSearch(ctx context.Context, req *connect.Request[apiv
 	}
 	resp := &apiv1.TrackSearchResponse{}
 	err = s.write(ctx, func(tx pgx.Tx) error {
+		// Before the search itself, as UpdateSavedSearch does. They'd wait for each other otherwise.
+		if err := takeTurns(ctx, tx, who.orgID); err != nil {
+			return err
+		}
 		saved, err := editSaved(ctx, tx, id)
 		if err != nil {
 			return err

@@ -13,7 +13,7 @@ export interface AddressApi {
   reserve(rangeId: string, which: Span, purpose: string): Promise<Reservation>;
   cancelReservation(id: string): Promise<void>;
   /** Says what DHCP gives out. No spans if there's no DHCP, and undefined if nobody knows. */
-  setDhcpPart(rangeId: string, spans?: Span[]): Promise<void>;
+  setDhcpPart(rangeId: string, spans?: Span[], revision?: string): Promise<void>;
   /** Says whether all devices in the network of a range can reach each other. */
   setAllReachable(rangeId: string, reachable: boolean): Promise<void>;
   /** Says that whoever had an address before doesn't need it any more. */

@@ -62,6 +62,7 @@ func (s *Server) visitorNetworks(ctx context.Context, q db.Querier, orgID, id st
 		var eyes []struct{ ID, Name string }
 		err := row.Scan(&n.VisitorNetworkId, &n.AddressSpace.Id, &n.AddressSpace.Name, &cidr, &n.Vlans, &n.Scan, &n.AskNames, &marked, &n.Reviewed, &eyes, &n.Now, &n.ThisWeek, &n.CameSince)
 		n.Cidr, n.MarkedAt = cidr.String(), timestamp(&marked)
+		n.Revision = revisionOf(n.GetVlans(), n.GetScan(), n.GetAskNames())
 		for _, e := range eyes {
 			n.Eyes = append(n.Eyes, &apiv1.Named{Id: e.ID, Name: e.Name})
 		}
@@ -344,6 +345,9 @@ func (s settingsService) UpdateVisitorNetwork(ctx context.Context, req *connect.
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		before, err := s.visitorNetwork(ctx, tx, who.orgID, r.GetVisitorNetworkId())
 		if err != nil {
+			return err
+		}
+		if err := unchanged(r.GetRevision(), before.GetRevision()); err != nil {
 			return err
 		}
 		// Those who are there are gone through again: with other VLANs, somebody else can be one.

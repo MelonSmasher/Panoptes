@@ -58,6 +58,9 @@ message SetDhcpPartRequest {
   repeated AddressSpan spans = 2;
   // Forgets what was said, so that nobody has said anything.
   bool unknown = 3;
+  // The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+  // It's none if there was nothing yet. Empty: whatever is there is replaced.
+  string revision = 4;
 }
 
 message SetDhcpPartResponse {}
@@ -118,6 +121,8 @@ message DhcpPart {
   repeated AddressSpan spans = 1;
   Named by = 2;
   google.protobuf.Timestamp at = 3;
+  // What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+  string revision = 4;
 }
 
 message ListRangeAddressesRequest {

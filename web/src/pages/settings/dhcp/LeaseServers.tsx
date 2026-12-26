@@ -5,6 +5,7 @@ import { useSession } from "../../../auth/SessionGate";
 import { CopyText } from "../../../parts/CopyText";
 import { SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { KeptOptions } from "../../../parts/Kept";
 import { Entries, Entry, Part, useDone } from "../../../parts/Section";
 import { counted, list } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
@@ -96,6 +97,7 @@ function Server({ server, admin }: { server: LeaseServer; admin: boolean }) {
 function Add({ close }: { close(): void }) {
   const api = useLeases();
   const cache = useQueryClient();
+  const settings = useSettingsApi();
   const [created, setCreated] = useState<{ name: string; secret: string }>();
   if (created) {
     return (
@@ -113,26 +115,30 @@ function Add({ close }: { close(): void }) {
     );
   }
   return (
-    <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
-      {({ spaces }) =>
-        spaces.length === 0 ? <p>There's no address space yet. Adding a site makes the first one.</p> : (
-          <Form action="Create the key" busyAction="Creating it…" onCancel={close} submit={async (field) => {
-            const name = field("name").trim();
-            const secret = await api.add(name, spaces.find((s) => s.id === field("space")) ?? spaces[0]!);
-            setCreated({ name, secret });
-            void cache.invalidateQueries({ queryKey });
-          }}>
-            <TextField label="Server name" name="name" placeholder="DHCP East" maxLength={100} required autoFocus />
-            {spaces.length > 1 && (
-              <SelectField label="Address space of its networks" name="space" defaultValue="" required>
-                <option value="" disabled>Choose one</option>
-                {spaces.map(({ id, name }) => <option key={id} value={id}>{visible(name)}</option>)}
-              </SelectField>
-            )}
-            <p>Whoever has the key can name devices for this server.</p>
-          </Form>
-        )
-      }
+    <Loaded query={partQuery(settings, "network")} what="the address spaces">
+      {({ spaces }) => (
+        <KeptOptions options={spaces}>
+          {(spaces) =>
+            spaces.length === 0 ? <p>There's no address space yet. Adding a site makes the first one.</p> : (
+              <Form action="Create the key" busyAction="Creating it…" onCancel={close} submit={async (field) => {
+                const name = field("name").trim();
+                const secret = await api.add(name, spaces.find((s) => s.id === field("space")) ?? spaces[0]!);
+                setCreated({ name, secret });
+                void cache.invalidateQueries({ queryKey });
+              }}>
+                <TextField label="Server name" name="name" placeholder="DHCP East" maxLength={100} required autoFocus />
+                {spaces.length > 1 && (
+                  <SelectField label="Address space of its networks" name="space" defaultValue="" required>
+                    <option value="" disabled>Choose one</option>
+                    {spaces.map(({ id, name }) => <option key={id} value={id}>{visible(name)}</option>)}
+                  </SelectField>
+                )}
+                <p>Whoever has the key can name devices for this server.</p>
+              </Form>
+            )
+          }
+        </KeptOptions>
+      )}
     </Loaded>
   );
 }

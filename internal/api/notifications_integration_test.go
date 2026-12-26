@@ -80,7 +80,7 @@ func TestIntegrationNotificationChannels(t *testing.T) {
 		want := &apiv1.Channel{
 			ChannelId: c.GetChannelId(), Settings: asShown(tt.settings), HasSecret: tt.secret != "", CreatedAt: at(0), UpdatedAt: at(0), Health: &apiv1.ChannelHealth{},
 		}
-		if diff := cmp.Diff(want, c, protocmp.Transform()); diff != "" {
+		if diff := cmp.Diff(want, c, protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Channel{}, "revision")); diff != "" {
 			t.Errorf("wrong channel (-want +got):\n%s", diff)
 		}
 		made = append(made, c)
@@ -197,7 +197,7 @@ func TestIntegrationSubscriptions(t *testing.T) {
 		t.Errorf("the triggers are %q, want %q", names, alert.Triggers())
 	}
 	got = got[:min(len(got), len(want))] // the later ones are no different
-	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(want, got, protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Trigger{}, "revision")); diff != "" {
 		t.Errorf("wrong triggers (-want +got):\n%s", diff)
 	}
 
@@ -442,6 +442,7 @@ func TestIntegrationSubscriptionsToPlaces(t *testing.T) {
 	port := []*apiv1.SubscriptionPort{{SwitchId: "sw", Port: "0/1"}}
 	call(t, n.SetSubscriptions, &apiv1.SetSubscriptionsRequest{Trigger: "new_on_port", Subscriptions: []*apiv1.Subscription{{ChannelId: id, AllSites: true, Ports: port}}})
 	call(t, n.SetSubscriptions, &apiv1.SetSubscriptionsRequest{Trigger: "mac_moved", Subscriptions: []*apiv1.Subscription{{ChannelId: id, AllSites: true, IncludeRoaming: true}}})
+	port[0].InfrastructureDeviceId = "i"
 	want := []*apiv1.Trigger{
 		{Trigger: "mac_moved", Name: "Device moved", HasRandomMacPolicy: true, HasRoaming: true, Subscriptions: []*apiv1.Subscription{
 			{ChannelId: id, AllSites: true, RandomMacs: apiv1.RandomMacPolicy_RANDOM_MAC_POLICY_DIGEST, IncludeRoaming: true},
@@ -454,7 +455,7 @@ func TestIntegrationSubscriptionsToPlaces(t *testing.T) {
 	got := slices.DeleteFunc(call(t, n.GetNotifications, &apiv1.GetNotificationsRequest{}).GetTriggers(), func(got *apiv1.Trigger) bool {
 		return !slices.ContainsFunc(want, func(want *apiv1.Trigger) bool { return want.GetTrigger() == got.GetTrigger() })
 	})
-	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(want, got, protocmp.Transform(), protocmp.IgnoreFields(&apiv1.Trigger{}, "revision")); diff != "" {
 		t.Errorf("wrong triggers (-want +got):\n%s", diff)
 	}
 

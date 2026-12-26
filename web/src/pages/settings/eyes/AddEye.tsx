@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { CopyText } from "../../../parts/CopyText";
 import { CodeField, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { KeptOptions } from "../../../parts/Kept";
 import { Section } from "../../../parts/Section";
 import { Mistake } from "../../../parts/useSubmit";
 import { Notice } from "../../../shell/Notice";
@@ -23,31 +24,35 @@ export function AddEye() {
   return (
     <Section title="Add an eye">
       <Loaded query={partQuery(api, "network")} what="the sites">
-        {({ sites }) =>
-          sites.length > 0 ? (
-            <EnrollEye
-              sites={sites}
-              at={params.get("site") ?? undefined}
-              Heading="h2"
-              next={(eye) => (
-                <Link className="button" to={`/settings/ranges/add?eye=${encodeURIComponent(eye.id)}`}>
-                  Tell it what to scan
-                </Link>
-              )}
-            />
-          ) : (
-            <Notice
-              title="An eye is at a site, and there isn't one yet"
-              actions={
-                <Link className="button" to="/settings/sites/add">
-                  Add a site
-                </Link>
-              }
-            >
-              <p>A site is a place, such as home or an office.</p>
-            </Notice>
-          )
-        }
+        {({ sites }) => (
+          <KeptOptions options={sites}>
+            {(sites) =>
+              sites.length > 0 ? (
+                <EnrollEye
+                  sites={sites}
+                  at={params.get("site") ?? undefined}
+                  Heading="h2"
+                  next={(eye) => (
+                    <Link className="button" to={`/settings/ranges/add?eye=${encodeURIComponent(eye.id)}`}>
+                      Tell it what to scan
+                    </Link>
+                  )}
+                />
+              ) : (
+                <Notice
+                  title="An eye is at a site, and there isn't one yet"
+                  actions={
+                    <Link className="button" to="/settings/sites/add">
+                      Add a site
+                    </Link>
+                  }
+                >
+                  <p>A site is a place, such as home or an office.</p>
+                </Notice>
+              )
+            }
+          </KeptOptions>
+        )}
       </Loaded>
     </Section>
   );

@@ -22,20 +22,20 @@ export interface MonitorApi {
   notifications(signal?: AbortSignal): Promise<Notifications>;
   createChannel(channel: ChannelSettings, secret: string): Promise<Channel>;
   /** Without a secret, it keeps the one it has. */
-  updateChannel(id: string, channel: ChannelSettings, secret?: string): Promise<Channel>;
+  updateChannel(id: string, channel: ChannelSettings, secret?: string, revision?: string): Promise<Channel>;
   /** Its subscriptions go too, and so does what it hasn't delivered yet. */
   deleteChannel(id: string): Promise<void>;
   /** Sends a test message, and waits a while for what comes of it. */
   testChannel(id: string): Promise<Delivery[]>;
 
   /** Replaces everyone who was told about a trigger before. */
-  subscribe(trigger: string, to: Subscription[]): Promise<void>;
+  subscribe(trigger: string, to: Subscription[], revision?: string): Promise<void>;
 
   /** The searches that alert somebody about what they find, by name. */
   rules(signal?: AbortSignal): Promise<Rule[]>;
   /** Starts with what matches now, none of which causes an alert. */
   createRule(rule: RuleSettings): Promise<Rule>;
-  updateRule(id: string, rule: RuleSettings): Promise<Rule>;
+  updateRule(id: string, rule: RuleSettings, revision?: string): Promise<Rule>;
   /** Its subscriptions go too. */
   deleteRule(id: string): Promise<void>;
   /** What a rule would match right now. */
@@ -287,6 +287,8 @@ export interface Chat {
 }
 
 export interface Channel {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   settings: ChannelSettings;
   hasSecret: boolean;
@@ -345,6 +347,8 @@ export interface Notifications {
 
 /** Something that people can be told about. */
 export interface Trigger {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   /** Such as new_device. It may be one that this app doesn't know. */
   id: string;
   /** What to call it, such as "New device". */
@@ -374,6 +378,8 @@ export interface Subscription {
 }
 
 export interface SubscriptionPort {
+  /** Sent back for an existing watch even if the device link changes. */
+  infrastructureDeviceId?: string;
   /** The switch's ID as a device. */
   switchId: string;
   /** Empty means the whole switch. */
@@ -409,6 +415,8 @@ export interface Ignored {
 }
 
 export interface Rule {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   id: string;
   settings: RuleSettings;
   search: Named;

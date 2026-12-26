@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CheckField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useOpened } from "../../../parts/useOpened";
 import { usePanels } from "../../../parts/Panels";
 import { Entries, Entry, Part, useDone } from "../../../parts/Section";
 import { Table } from "../../../parts/Table";
@@ -11,7 +12,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { loginsQuery, partQuery, switchesQuery, useChange, useSettingsApi } from "../data/source";
 import { Changing } from "../logins/Changing";
 import type { Login, Logins, LoginSwitch, ShownAccess, SnmpCredentials } from "../data/types";
-import { describe, longEnough, useCredentials } from "./Credentials";
+import { describe, describeInNotice, longEnough, useCredentials } from "./Credentials";
 import { namesOf } from "./networks";
 
 const useLogins = () => useQuery(loginsQuery(useSettingsApi())).data;
@@ -26,13 +27,11 @@ export function LoginList() {
       intro="Devices that share a login only need a new passphrase entered once."
       add={{ name: "Add a login", panel: (close) => <AddLogin close={close} /> }}
     >
-      {logins.all.length > 0 && (
-        <Entries>
-          {logins.all.map((one) => (
-            <LoginEntry key={one.id} one={one} />
-          ))}
-        </Entries>
-      )}
+      <Entries>
+        {logins.all.map((one) => (
+          <LoginEntry key={one.id} one={one} />
+        ))}
+      </Entries>
     </Part>
   );
 }
@@ -95,14 +94,19 @@ const NameField = ({ name }: { name?: string }) => (
 );
 
 function EditLogin({ one, close }: { one: Login; close: () => void }) {
-  const update = useChange((api, name: string, access: SnmpCredentials | undefined, accepted: boolean) => api.updateLogin(one.id, name, access, accepted));
+  const update = useChange((api, name: string, access: SnmpCredentials | undefined, accepted: boolean, revision?: string) => api.updateLogin(one.id, name, access, accepted, revision));
+  const api = useSettingsApi();
   // New gear can get it by itself there, and whoever acts like a switch then has something to guess from.
-  const byItself = useQuery(partQuery(useSettingsApi(), "managementNetworks")).data?.some((n) => n.logins.some((l) => l.id === one.id)) ?? false;
+  const byItself = useQuery(partQuery(api, "managementNetworks")).data?.some((n) => n.logins.some((l) => l.id === one.id)) ?? false;
   const [short, setShort] = useState(false);
   const done = useDone();
   const [fresh, setFresh] = useState(false);
   const credentials = useCredentials({ saved: one.access, isNew: false });
   const takers = one.switches.length;
+  const opened = useOpened(one, async () => (await api.logins()).all.find(({ id }) => id === one.id), ({ name, access }) => [
+    { label: "Name", value: name },
+    { label: "Login", value: capital(describeInNotice(access)) },
+  ]);
   // A community string never goes out next to SNMPv3, so whoever enters one has decided. And what never worked anywhere isn't kept.
   const keepsOld = !(one.access.version === "v3" && credentials.version === "v2c") && one.switches.some((s) => !s.outOfService && !s.waiting?.oldStopped);
   return (
@@ -110,14 +114,16 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
       action="Save the login"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
+      keepsSecret
       onInput={(field) => setShort(["authPassphrase", "privPassphrase"].some((name) => field(name) !== "" && field(name).length < longEnough))}
       submit={async (field) => {
-        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, true);
+        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, true, opened.revision());
         done(`Saved ${name}.`); // how far each device is comes right below
         close();
       }}
     >
-      <NameField name={one.name} />
+      <NameField name={opened.first.name} />
       <CheckField
         label="Enter a new login"
         name="fresh"

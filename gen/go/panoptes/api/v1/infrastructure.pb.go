@@ -2452,7 +2452,9 @@ type InfrastructureDevice struct {
 	// Positive only when Panoptes took this device out of service automatically.
 	RetiredAfterDays uint32 `protobuf:"varint,44,opt,name=retired_after_days,json=retiredAfterDays,proto3" json:"retired_after_days,omitempty"`
 	// It isn't read as it should be, and that doesn't end by itself.
-	NeedsPerson   bool `protobuf:"varint,45,opt,name=needs_person,json=needsPerson,proto3" json:"needs_person,omitempty"`
+	NeedsPerson bool `protobuf:"varint,45,opt,name=needs_person,json=needsPerson,proto3" json:"needs_person,omitempty"`
+	// What the settings and credentials are right now. Send it back with UpdateInfrastructureDevice.
+	Revision      string `protobuf:"bytes,43,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2646,6 +2648,13 @@ func (x *InfrastructureDevice) GetNeedsPerson() bool {
 		return x.NeedsPerson
 	}
 	return false
+}
+
+func (x *InfrastructureDevice) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ListInfrastructureDevicesRequest struct {
@@ -3219,7 +3228,9 @@ type UpdateInfrastructureDeviceRequest struct {
 	// Unset to keep what's there. Unless the device takes a login, it has to be entered again when the address,
 	// its address space or the port changes: otherwise, whoever can change those could have the credentials sent to a
 	// device of their own. The address space can also change because the site's has, if it isn't set.
-	Access        *SnmpAccess `protobuf:"bytes,3,opt,name=access,proto3" json:"access,omitempty"`
+	Access *SnmpAccess `protobuf:"bytes,3,opt,name=access,proto3" json:"access,omitempty"`
+	// The one that these changes were made from. ABORTED if somebody has changed the device since; empty replaces whatever is there.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3273,6 +3284,13 @@ func (x *UpdateInfrastructureDeviceRequest) GetAccess() *SnmpAccess {
 		return x.Access
 	}
 	return nil
+}
+
+func (x *UpdateInfrastructureDeviceRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateInfrastructureDeviceResponse struct {
@@ -4001,7 +4019,9 @@ type SnmpLogin struct {
 	Devices   []*SnmpLogin_Device    `protobuf:"bytes,5,rep,name=devices,proto3" json:"devices,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// When its secrets or protocols were last changed.
-	EnteredAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=entered_at,json=enteredAt,proto3" json:"entered_at,omitempty"`
+	EnteredAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=entered_at,json=enteredAt,proto3" json:"entered_at,omitempty"`
+	// What the name and credentials are right now. Send it back with UpdateSnmpLogin.
+	Revision      string `protobuf:"bytes,10,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4083,6 +4103,13 @@ func (x *SnmpLogin) GetEnteredAt() *timestamppb.Timestamp {
 		return x.EnteredAt
 	}
 	return nil
+}
+
+func (x *SnmpLogin) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ListSnmpLoginsRequest struct {
@@ -4281,8 +4308,10 @@ type UpdateSnmpLoginRequest struct {
 	// As in ReadGearRequest. Without it, a passphrase under 16 characters is INVALID_ARGUMENT for a login that goes to new
 	// gear by itself, because a management network takes it that reads by itself.
 	ShortPassphrasesAccepted bool `protobuf:"varint,4,opt,name=short_passphrases_accepted,json=shortPassphrasesAccepted,proto3" json:"short_passphrases_accepted,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// The one that these changes were made from. ABORTED if somebody has changed the login since; empty replaces whatever is there.
+	Revision      string `protobuf:"bytes,6,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateSnmpLoginRequest) Reset() {
@@ -4341,6 +4370,13 @@ func (x *UpdateSnmpLoginRequest) GetShortPassphrasesAccepted() bool {
 		return x.ShortPassphrasesAccepted
 	}
 	return false
+}
+
+func (x *UpdateSnmpLoginRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateSnmpLoginResponse struct {
@@ -7699,7 +7735,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"ByVrfEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x06\n" +
-	"\x04kind\"\x8b\f\n" +
+	"\x04kind\"\xa7\f\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12C\n" +
 	"\bsettings\x18\x02 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x12*\n" +
@@ -7729,7 +7765,8 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\fdisplaced_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\vdisplacedAt\x12\x14\n" +
 	"\x05found\x18\x1a \x01(\bR\x05found\x12,\n" +
 	"\x12retired_after_days\x18, \x01(\rR\x10retiredAfterDays\x12!\n" +
-	"\fneeds_person\x18- \x01(\bR\vneedsPerson\x1a\x84\x01\n" +
+	"\fneeds_person\x18- \x01(\bR\vneedsPerson\x12\x1a\n" +
+	"\brevision\x18+ \x01(\tR\brevision\x1a\x84\x01\n" +
 	"\n" +
 	"ClaimedMac\x12\x1c\n" +
 	"\tinterface\x18\x01 \x01(\tR\tinterface\x12\x10\n" +
@@ -7771,11 +7808,12 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\bsettings\x18\x01 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x123\n" +
 	"\x06access\x18\x02 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\"c\n" +
 	"\"CreateInfrastructureDeviceResponse\x12=\n" +
-	"\x06device\x18\x01 \x01(\v2%.panoptes.api.v1.InfrastructureDeviceR\x06device\"\xd7\x01\n" +
+	"\x06device\x18\x01 \x01(\v2%.panoptes.api.v1.InfrastructureDeviceR\x06device\"\xf3\x01\n" +
 	"!UpdateInfrastructureDeviceRequest\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12C\n" +
 	"\bsettings\x18\x02 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x123\n" +
-	"\x06access\x18\x03 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\"c\n" +
+	"\x06access\x18\x03 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"c\n" +
 	"\"UpdateInfrastructureDeviceResponse\x12=\n" +
 	"\x06device\x18\x01 \x01(\v2%.panoptes.api.v1.InfrastructureDeviceR\x06device\"]\n" +
 	"!DeleteInfrastructureDeviceRequest\x128\n" +
@@ -7833,7 +7871,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"'DismissInfrastructureSuggestionResponse\"M\n" +
 	"&RestoreInfrastructureSuggestionRequest\x12#\n" +
 	"\rsuggestion_id\x18\x01 \x01(\tR\fsuggestionId\")\n" +
-	"'RestoreInfrastructureSuggestionResponse\"\x8d\a\n" +
+	"'RestoreInfrastructureSuggestionResponse\"\xa9\a\n" +
 	"\tSnmpLogin\x12\x19\n" +
 	"\blogin_id\x18\x01 \x01(\tR\aloginId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12D\n" +
@@ -7843,7 +7881,9 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"entered_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tenteredAt\x1a\xdb\x02\n" +
+	"entered_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tenteredAt\x12\x1a\n" +
+	"\brevision\x18\n" +
+	" \x01(\tR\brevision\x1a\xdb\x02\n" +
 	"\x06Device\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -7873,12 +7913,13 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x123\n" +
 	"\x06access\x18\x02 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\"K\n" +
 	"\x17CreateSnmpLoginResponse\x120\n" +
-	"\x05login\x18\x01 \x01(\v2\x1a.panoptes.api.v1.SnmpLoginR\x05login\"\xba\x01\n" +
+	"\x05login\x18\x01 \x01(\v2\x1a.panoptes.api.v1.SnmpLoginR\x05login\"\xd6\x01\n" +
 	"\x16UpdateSnmpLoginRequest\x12\x19\n" +
 	"\blogin_id\x18\x01 \x01(\tR\aloginId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
 	"\x06access\x18\x03 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\x12<\n" +
-	"\x1ashort_passphrases_accepted\x18\x04 \x01(\bR\x18shortPassphrasesAccepted\"K\n" +
+	"\x1ashort_passphrases_accepted\x18\x04 \x01(\bR\x18shortPassphrasesAccepted\x12\x1a\n" +
+	"\brevision\x18\x06 \x01(\tR\brevision\"K\n" +
 	"\x17UpdateSnmpLoginResponse\x120\n" +
 	"\x05login\x18\x01 \x01(\v2\x1a.panoptes.api.v1.SnmpLoginR\x05login\"3\n" +
 	"\x16DeleteSnmpLoginRequest\x12\x19\n" +

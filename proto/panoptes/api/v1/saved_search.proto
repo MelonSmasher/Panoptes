@@ -39,6 +39,8 @@ message SavedSearch {
   uint32 alert_rules = 8;
   // What's wrong with it now, though it was fine once: a filter may be gone. Empty if it runs.
   string problem = 9;
+  // What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+  string revision = 10;
 }
 
 message SavedSearchSettings {
@@ -72,6 +74,9 @@ message CreateSavedSearchResponse {
 message UpdateSavedSearchRequest {
   string saved_search_id = 1;
   SavedSearchSettings settings = 2;
+  // The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+  // Empty: whatever is there is replaced.
+  string revision = 3;
 }
 
 message UpdateSavedSearchResponse {

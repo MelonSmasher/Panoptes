@@ -458,7 +458,7 @@ func listNeighbors(ctx context.Context, tx pgx.Tx, orgID string, since time.Time
 		SELECT false, e.eye_id, e.name, n.interface, e.site_id,
 			-- A frame that comes in on a port below VLAN interfaces is in no range.
 			coalesce((SELECT r.address_space_id FROM ranges r WHERE r.org_id = n.org_id AND r.eye_id = n.eye_id AND r.interface = n.interface LIMIT 1), e.routed_address_space_id),
-			e.eye_id, n.protocol, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.last_seen, false,
+			e.eye_id, n.protocol, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.last_seen, `+listedAndNamed+` IS NOT NULL,
 			NOT EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = n.org_id AND r.eye_id = n.eye_id AND r.interface = n.interface)
 				AND EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = n.org_id AND r.eye_id = n.eye_id AND r.address_space_id <> e.routed_address_space_id)
 		FROM eye_neighbors n JOIN eyes e USING (org_id, eye_id)

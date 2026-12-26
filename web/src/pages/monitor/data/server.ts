@@ -60,18 +60,18 @@ export function serverApi(transport: Transport): t.MonitorApi {
     },
     createChannel: async (settings, secret) =>
       channel(needed((await notifications.createChannel({ settings: writeSettings(settings), secret })).channel)),
-    updateChannel: async (channelId, settings, secret) =>
-      channel(needed((await notifications.updateChannel({ channelId, settings: writeSettings(settings), secret })).channel)),
+    updateChannel: async (channelId, settings, secret, revision) =>
+      channel(needed((await notifications.updateChannel({ channelId, settings: writeSettings(settings), secret, revision })).channel)),
     async deleteChannel(channelId) {
       await notifications.deleteChannel({ channelId });
     },
     testChannel: async (channelId) => (await notifications.testChannel({ channelId })).deliveries.map(delivery),
-    async subscribe(trigger, to) {
-      await notifications.setSubscriptions({ trigger, subscriptions: to.map(writeSubscription) });
+    async subscribe(trigger, to, revision) {
+      await notifications.setSubscriptions({ trigger, revision, subscriptions: to.map(writeSubscription) });
     },
     rules: async (signal) => (await rules.listAlertRules({}, { signal })).rules.map(rule),
     createRule: async (settings) => rule(needed((await rules.createAlertRule({ settings: writeRule(settings) })).rule)),
-    updateRule: async (alertRuleId, settings) => rule(needed((await rules.updateAlertRule({ alertRuleId, settings: writeRule(settings) })).rule)),
+    updateRule: async (alertRuleId, settings, revision) => rule(needed((await rules.updateAlertRule({ alertRuleId, settings: writeRule(settings), revision })).rule)),
     async deleteRule(alertRuleId) {
       await rules.deleteAlertRule({ alertRuleId });
     },
@@ -297,7 +297,8 @@ const place = (at?: Event_ServicePlace): t.ServicePlace => ({
   passedOn: at?.passedOn || undefined,
 });
 
-const channel = ({ channelId, settings, hasSecret, health }: ApiChannel): t.Channel => ({
+const channel = ({ channelId, settings, hasSecret, health, revision }: ApiChannel): t.Channel => ({
+  revision: revision || undefined,
   id: channelId,
   settings: { name: settings?.name ?? "", enabled: settings?.enabled ?? false, target: target(settings?.kind) },
   hasSecret,
@@ -352,6 +353,7 @@ const randomized = (policy: RandomMacPolicy): t.Randomized =>
   policy === RandomMacPolicy.ALERT ? "alert" : policy === RandomMacPolicy.IGNORE ? "ignore" : "digest";
 
 const trigger = (from: ApiTrigger): t.Trigger => ({
+  revision: from.revision || undefined,
   id: from.trigger,
   name: from.name || from.trigger,
   ruleId: from.alertRuleId || undefined,
@@ -363,7 +365,7 @@ const trigger = (from: ApiTrigger): t.Trigger => ({
     siteIds: allSites ? undefined : siteIds,
     randomized: randomized(randomMacs),
     roaming: from.hasRoaming ? includeRoaming : undefined,
-    ports: from.hasPorts ? ports.map(({ switchId, port }) => ({ switchId, port })) : undefined,
+    ports: from.hasPorts ? ports.map(({ switchId, infrastructureDeviceId, port }) => ({ switchId, infrastructureDeviceId: infrastructureDeviceId || undefined, port })) : undefined,
   })),
 });
 
@@ -409,6 +411,7 @@ const rule = (from: ApiRule): t.Rule => {
   const { name = "", savedSearchId = "", mode, repeatHours = 0, enabled = false, ignored = [] } = from.settings ?? {};
   return {
     id: from.alertRuleId,
+    revision: from.revision || undefined,
     settings: {
       name,
       searchId: savedSearchId,

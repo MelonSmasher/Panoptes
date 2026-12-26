@@ -20,7 +20,7 @@ export function addressServer(transport: Transport): AddressApi {
       return {
         cidr, site: named(site), space: named(addressSpace), windowDays, block: listed,
         blocks: blocks.map(({ cidr, inUse, had, reserved, dhcp, unsure, silent }) => ({ cidr, in_use: inUse, had, reserved, dhcp, unsure, silent })),
-        dhcpPart: dhcpPart && { spans: dhcpPart.spans.map(span), by: named(dhcpPart.by), at: dhcpPart.at ? timestampDate(dhcpPart.at) : new Date(0) },
+        dhcpPart: dhcpPart && { revision: dhcpPart.revision || undefined, spans: dhcpPart.spans.map(span), by: named(dhcpPart.by), at: dhcpPart.at ? timestampDate(dhcpPart.at) : new Date(0) },
         dhcpHeard: dhcpHeard && span(dhcpHeard),
         lacks: rawLacks.map((l) => lackMap[l]).filter((l): l is Lack => l !== undefined),
         daysLeft,
@@ -38,8 +38,8 @@ export function addressServer(transport: Transport): AddressApi {
     async cancelReservation(reservationId) {
       await addresses.cancelReservation({ reservationId });
     },
-    async setDhcpPart(rangeId, spans) {
-      await addresses.setDhcpPart({ rangeId, spans: spans ?? [], unknown: spans === undefined });
+    async setDhcpPart(rangeId, spans, revision) {
+      await addresses.setDhcpPart({ rangeId, spans: spans ?? [], unknown: spans === undefined, revision });
     },
     async setAllReachable(rangeId, reachable) {
       await addresses.setAllReachable({ rangeId, reachable });

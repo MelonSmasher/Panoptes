@@ -3,6 +3,7 @@
 package ingest
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -47,6 +48,10 @@ func deletedStory(t *testing.T) (w *world, i *Ingest, old []string, owner *pgxpo
  SELECT org_id,site_id,day,'lan','198.51.100.0/24' FROM watched_days ON CONFLICT DO NOTHING`)
 	w.exec(t, `INSERT INTO deletion_settings (org_id, by_age, by_hand, set_at) VALUES ('acme', true, true, now())`)
 	w.exec(t, `INSERT INTO deletion_state (org_id, announced_at) VALUES ('acme', now() - interval '8 days')`)
+	// Autovacuum does this anywhere else. Without statistics, each deletion compares all of these days with each other.
+	if _, err := owner.Exec(t.Context(), `ANALYZE watched_days, network_watches`); err != nil {
+		t.Fatal(err)
+	}
 	return w, i, w.query(t, `SELECT device_id AS a FROM devices WHERE status = 'retired' ORDER BY 1`), owner
 }
 
@@ -102,29 +107,31 @@ func TestIntegrationIngestGoesOnAfterADeletion(t *testing.T) {
 func TestIntegrationAForgottenTableStopsNobody(t *testing.T) {
 	t.Parallel()
 	w, _, old, _ := deletedStory(t)
+	// Each deletion says what it took from which table. It's taken back, so that the next one finds everything again.
 	var tables []string
-	for _, table := range w.query(t, `SELECT table_name AS a FROM device_stores ORDER BY 1`) {
-		n := 0
-		for _, id := range old {
-			tx, err := w.pool.Begin(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			var why string
-			if err := tx.QueryRow(t.Context(), `SELECT delete_device('acme', $1, 'age')`, id).Scan(&why); err != nil || why != "" {
-				t.Fatalf("%s: %q, %v", id, why, err)
-			}
-			var took int
-			if err := tx.QueryRow(t.Context(), `SELECT coalesce((SELECT (took ->> $2)::integer FROM deleted_devices WHERE org_id = 'acme' AND device_id = $1), 0)`, id, table).Scan(&took); err != nil {
-				t.Fatal(err)
-			}
-			n += took
-			_ = tx.Rollback(t.Context())
+	took := func(id string) []string {
+		t.Helper()
+		tx, err := w.pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
 		}
-		if n > 0 {
-			tables = append(tables, table)
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+		var why string
+		if err := tx.QueryRow(t.Context(), `SELECT delete_device('acme', $1, 'age')`, id).Scan(&why); err != nil || why != "" {
+			t.Fatalf("%s: %q, %v", id, why, err)
 		}
+		rows, _ := tx.Query(t.Context(), `SELECT s.table_name FROM (SELECT DISTINCT table_name FROM device_stores) s JOIN deleted_devices d ON (d.took ->> s.table_name)::integer > 0 WHERE d.org_id = 'acme' AND d.device_id = $1`, id)
+		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
 	}
+	for _, id := range old {
+		tables = append(tables, took(id)...)
+	}
+	slices.Sort(tables)
+	tables = slices.Compact(tables)
 	for _, must := range []string{"addresses", "bindings", "device_aliases", "device_decisions", "device_macs", "device_names", "devices"} {
 		if !slices.Contains(tables, must) {
 			t.Fatalf("the story has nothing in %s, only in %q", must, tables)

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { fakeAuth } from "../../../test/render";
 import { createSampleMonitor } from "../../monitor/data/sample";
@@ -45,12 +45,41 @@ test("counts both alerts and devices people kept", async () => {
   }
 });
 
-test("only shows, and has nothing to turn it on with", async () => {
-  renderSettings("/settings/old-devices");
-  await then("Today");
-  const section = screen.getByRole("heading", { level: 1, name: "Old devices" }).closest("section")!;
-  for (const role of ["checkbox", "switch", "radio"]) expect(within(section).queryByRole(role)).toBeNull();
-  expect(within(section).queryByRole("button", { name: /turn|delete|save/i })).toBeNull();
+const theSwitch = (name: string) => screen.findByRole("button", { name });
+
+test("the owner turns either on, after reading what goes and when", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const setDeletion = vi.fn(sample.setDeletion);
+  renderSettings("/settings/old-devices", { api: { ...sample, setDeletion }, auth: fakeAuth({ signedIn: { owner: true } }) });
+  await user.click(await theSwitch("Turn it on automatic deletion"));
+  // What would go is on the same page, above the button that does it.
+  await then("In three years");
+  const form = within(screen.getByRole("group", { name: "Turn it on automatic deletion" }));
+  expect(form.getByText("Devices that nobody has seen for 800 days, or 450 with a randomized MAC address, are deleted for good.")).toBeTruthy();
+  expect(setDeletion).not.toHaveBeenCalled();
+  await user.click(form.getByRole("button", { name: "Turn on automatic deletion" }));
+  await screen.findByText("Automatic deletion is on.");
+  await screen.findByRole("heading", { name: "Automatic deletion is on" });
+  expect(setDeletion.mock.calls).toEqual([[{ byAge: true }]]);
+
+  await user.click(await theSwitch("Turn it on deleting by hand"));
+  await user.click(screen.getByRole("button", { name: "Turn on deleting by hand" }));
+  await screen.findByRole("heading", { name: "Deleting by hand is on" });
+  expect(setDeletion.mock.lastCall).toEqual([{ byHand: true }]);
+});
+
+test("another administrator only turns it off, and right away", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  await sample.setDeletion({ byAge: true });
+  renderSettings("/settings/old-devices", { api: sample, auth: fakeAuth({ signedIn: { username: "ash", owner: false } }) });
+  await screen.findByRole("heading", { name: "Deleting by hand is off" });
+  expect(screen.getAllByText("Only the owner can turn it on.")).toHaveLength(1);
+  await user.click(await theSwitch("Turn it off automatic deletion"));
+  await screen.findByRole("heading", { name: "Automatic deletion is off" });
+  expect(await screen.findAllByText("Only the owner can turn it on.")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: /^Turn it/ })).toBeNull();
 });
 
 test("goes by what's set", async () => {
@@ -162,7 +191,7 @@ test("says that it's off and when the first ones would go", async () => {
   renderSettings("/settings/old-devices");
   const state = (await screen.findByRole("heading", { name: "Automatic deletion is off" })).parentElement!;
   expect(screen.getByText("Devices that nobody has seen for a very long time.")).toBeTruthy();
-  expect(within(state).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([expect.stringMatching(/^If it were on, nothing would go before [^.]+\.$/)]);
+  expect(within(state).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([expect.stringMatching(/^If it were on, nothing would go before [^.]+\.$/), "Only the owner can turn it on."]);
   expect(rules().open).toBe(false);
   const paused = screen.getByText(/^Paused at/).closest("li")!;
   expect(paused.textContent).toMatch(/^Paused at Cabin: the eye cabin hasn't been heard since [^.]+\.$/);
