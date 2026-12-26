@@ -13,13 +13,13 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Post struct {
@@ -39,6 +39,14 @@ type Record struct {
 	Authentication, Provider string
 	// CalledStationID has the name of the Wi-Fi, if it's a successful sign-in to one. See wifi.
 	CalledStationID string `json:",omitempty"`
+
+	// These are only in records of event 6273. Name is what somebody typed, or their device sent. It can be a password, so Import takes
+	// it out of the record before it does anything else with it: see Importer.refused.
+	Name string `json:",omitempty"`
+	// Reason is NPS's code. 0: a script from before doesn't send it.
+	Reason int `json:",omitempty"`
+	// NASPort is the number that a switch gave for the port.
+	NASPort int64 `json:",omitempty"`
 }
 type Answer struct {
 	Accepted int `json:"accepted"`
@@ -52,22 +60,40 @@ var (
 	compact = strings.NewReplacer(":", "", "-", "", ".", "")
 )
 
+// readable reports whether these are short enough, and text.
+func readable(all ...string) bool {
+	return !slices.ContainsFunc(all, func(s string) bool { return len(s) > 512 || strings.ContainsFunc(s, unicode.IsControl) })
+}
+
+// plain writes a record's MAC address as everywhere else. It reports whether that's a device's own, on a cable or a Wi-Fi, and the rest
+// of the record is text.
+func (r *Record) plain() bool {
+	if !readable(r.Host, r.Policy, r.NAS, r.NASAddress, r.Authentication, r.Provider) {
+		return false
+	}
+	m := strings.ToLower(compact.Replace(r.MAC))
+	if !mac.MatchString(m) || m == "000000000000" || strings.ContainsRune("13579bdf", rune(m[1])) || (r.Port != "Ethernet" && r.Port != "Wi-Fi") {
+		return false
+	}
+	r.MAC = m[0:2] + ":" + m[2:4] + ":" + m[4:6] + ":" + m[6:8] + ":" + m[8:10] + ":" + m[10:12]
+	return true
+}
+
+// passedOn reports whether another server decided. Then nobody here has looked up the account.
+func (r *Record) passedOn() bool {
+	provider := strings.ToLower(r.Provider)
+	return strings.Contains(provider, "radius") || strings.Contains(provider, "proxy")
+}
+
 func (r *Record) classify() (kind, key string) {
 	// Before anything can refuse the record, and never a reason to: at worst, nobody knows the Wi-Fi's name. What isn't a
 	// name goes, because records wait in the database, which doesn't take every character.
 	if r.wifi() == "" {
 		r.CalledStationID = ""
 	}
-	for _, s := range []string{r.Account, r.Host, r.Policy, r.NAS, r.NASAddress, r.Authentication, r.Provider, r.SID} {
-		if len(s) > 512 || strings.IndexFunc(s, unicode.IsControl) >= 0 {
-			return "", ""
-		}
-	}
-	m := strings.ToLower(compact.Replace(r.MAC))
-	if !mac.MatchString(m) || m == "000000000000" || strings.ContainsRune("13579bdf", rune(m[1])) || (r.Port != "Ethernet" && r.Port != "Wi-Fi") {
+	if !r.plain() || !readable(r.Account, r.SID) {
 		return "", ""
 	}
-	r.MAC = m[0:2] + ":" + m[2:4] + ":" + m[4:6] + ":" + m[6:8] + ":" + m[8:10] + ":" + m[10:12]
 	if r.Event == 6273 {
 		match := host.FindStringSubmatch(r.Host)
 		if match == nil {
@@ -83,7 +109,7 @@ func (r *Record) classify() (kind, key string) {
 	}
 	r.Host = ""
 	r.Account = strings.TrimSpace(r.Account)
-	if r.Event != 6272 || !sid.MatchString(r.SID) || r.SID == "S-1-0-0" || strings.Contains(strings.ToLower(r.Provider), "radius") || strings.Contains(strings.ToLower(r.Provider), "proxy") || strings.HasPrefix(strings.ToLower(r.Account), "host/") {
+	if r.Event != 6272 || !sid.MatchString(r.SID) || r.SID == "S-1-0-0" || r.passedOn() || strings.HasPrefix(strings.ToLower(r.Account), "host/") {
 		return "", ""
 	}
 	local := r.Account[strings.LastIndexAny(r.Account, "\\/")+1:]
@@ -133,7 +159,7 @@ type CheckKey func(hash, remote string) func(result error)
 
 var clock = time.Now
 
-func Handler(pool *pgxpool.Pool, check CheckKey, log *slog.Logger) http.HandlerFunc {
+func Handler(im *Importer, check CheckKey, log *slog.Logger) http.HandlerFunc {
 	var mu sync.Mutex
 	seen := map[string]time.Time{}
 	refuse := func(r *http.Request, w http.ResponseWriter, status int, reason string) {
@@ -189,7 +215,7 @@ func Handler(pool *pgxpool.Pool, check CheckKey, log *slog.Logger) http.HandlerF
 			refuse(r, w, http.StatusTooManyRequests, "throttled")
 			return
 		}
-		a, err := Import(ctx, pool, hash, p, clock().UTC())
+		a, err := im.Import(ctx, hash, p, clock().UTC())
 		report(err)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):

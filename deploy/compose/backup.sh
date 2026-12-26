@@ -97,7 +97,8 @@ tar -C "$stage" -cf - about -C "$dir" --exclude='secrets/.*' .env secrets | part
 compose cp nats-auth:/var/lib/panoptes/. - | part bus
 say "backing up the database"
 in_database pg_dumpall -U panoptes_owner --roles-only --no-role-passwords | part roles
-in_database pg_dump -U panoptes_owner -d panoptes --format=custom | part database
+# What names were tried in the last two hours is nobody's business later, and says nothing without the program that has counted them.
+in_database pg_dump -U panoptes_owner -d panoptes --format=custom --exclude-table-data=public.signin_tries | part database
 
 # A backup that can't be opened is worse than none.
 say "checking it"

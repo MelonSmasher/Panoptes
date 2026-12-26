@@ -204,6 +204,10 @@ type Event struct {
 	//	                  hardware answers where one was; changed, if nothing new is read until
 	//	                  somebody presses again; or paused, if a login isn't tried on anything new
 	//	                  for now. There can be others later
+	//	password_guessing  somebody seems to be guessing. mac and names, how many different ones were tried
+	//	                  within an hour at least, if it's about one device; or account and devices, on
+	//	                  how many it was tried where it had never been let in, if it's about a person. nas
+	//	                  and wifi, where it was last. It never has the names that were tried
 	//	dhcp_full         state: full or freed; network; address_space; in_use and free, how many addresses
 	//	                  of those that DHCP can give out there
 	//	every_port        state: worker_shut_out, if everything has been refused to a worker for a

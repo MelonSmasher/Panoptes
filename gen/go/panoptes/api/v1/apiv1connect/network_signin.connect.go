@@ -48,6 +48,9 @@ const (
 	// NetworkSignInServiceListDeviceSignInsProcedure is the fully-qualified name of the
 	// NetworkSignInService's ListDeviceSignIns RPC.
 	NetworkSignInServiceListDeviceSignInsProcedure = "/panoptes.api.v1.NetworkSignInService/ListDeviceSignIns"
+	// NetworkSignInServiceListRefusalsProcedure is the fully-qualified name of the
+	// NetworkSignInService's ListRefusals RPC.
+	NetworkSignInServiceListRefusalsProcedure = "/panoptes.api.v1.NetworkSignInService/ListRefusals"
 )
 
 // NetworkSignInServiceClient is a client for the panoptes.api.v1.NetworkSignInService service.
@@ -57,6 +60,8 @@ type NetworkSignInServiceClient interface {
 	DeleteSignInServer(context.Context, *connect.Request[v1.DeleteSignInServerRequest]) (*connect.Response[v1.DeleteSignInServerResponse], error)
 	ListSignInServers(context.Context, *connect.Request[v1.ListSignInServersRequest]) (*connect.Response[v1.ListSignInServersResponse], error)
 	ListDeviceSignIns(context.Context, *connect.Request[v1.ListDeviceSignInsRequest]) (*connect.Response[v1.ListDeviceSignInsResponse], error)
+	// ListRefusals has who wasn't let into the network, where and why, for 90 days. The newest come first.
+	ListRefusals(context.Context, *connect.Request[v1.ListRefusalsRequest]) (*connect.Response[v1.ListRefusalsResponse], error)
 }
 
 // NewNetworkSignInServiceClient constructs a client for the panoptes.api.v1.NetworkSignInService
@@ -100,6 +105,12 @@ func NewNetworkSignInServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithSchema(networkSignInServiceMethods.ByName("ListDeviceSignIns")),
 			connect.WithClientOptions(opts...),
 		),
+		listRefusals: connect.NewClient[v1.ListRefusalsRequest, v1.ListRefusalsResponse](
+			httpClient,
+			baseURL+NetworkSignInServiceListRefusalsProcedure,
+			connect.WithSchema(networkSignInServiceMethods.ByName("ListRefusals")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -110,6 +121,7 @@ type networkSignInServiceClient struct {
 	deleteSignInServer *connect.Client[v1.DeleteSignInServerRequest, v1.DeleteSignInServerResponse]
 	listSignInServers  *connect.Client[v1.ListSignInServersRequest, v1.ListSignInServersResponse]
 	listDeviceSignIns  *connect.Client[v1.ListDeviceSignInsRequest, v1.ListDeviceSignInsResponse]
+	listRefusals       *connect.Client[v1.ListRefusalsRequest, v1.ListRefusalsResponse]
 }
 
 // CreateSignInServer calls panoptes.api.v1.NetworkSignInService.CreateSignInServer.
@@ -137,6 +149,11 @@ func (c *networkSignInServiceClient) ListDeviceSignIns(ctx context.Context, req 
 	return c.listDeviceSignIns.CallUnary(ctx, req)
 }
 
+// ListRefusals calls panoptes.api.v1.NetworkSignInService.ListRefusals.
+func (c *networkSignInServiceClient) ListRefusals(ctx context.Context, req *connect.Request[v1.ListRefusalsRequest]) (*connect.Response[v1.ListRefusalsResponse], error) {
+	return c.listRefusals.CallUnary(ctx, req)
+}
+
 // NetworkSignInServiceHandler is an implementation of the panoptes.api.v1.NetworkSignInService
 // service.
 type NetworkSignInServiceHandler interface {
@@ -145,6 +162,8 @@ type NetworkSignInServiceHandler interface {
 	DeleteSignInServer(context.Context, *connect.Request[v1.DeleteSignInServerRequest]) (*connect.Response[v1.DeleteSignInServerResponse], error)
 	ListSignInServers(context.Context, *connect.Request[v1.ListSignInServersRequest]) (*connect.Response[v1.ListSignInServersResponse], error)
 	ListDeviceSignIns(context.Context, *connect.Request[v1.ListDeviceSignInsRequest]) (*connect.Response[v1.ListDeviceSignInsResponse], error)
+	// ListRefusals has who wasn't let into the network, where and why, for 90 days. The newest come first.
+	ListRefusals(context.Context, *connect.Request[v1.ListRefusalsRequest]) (*connect.Response[v1.ListRefusalsResponse], error)
 }
 
 // NewNetworkSignInServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -184,6 +203,12 @@ func NewNetworkSignInServiceHandler(svc NetworkSignInServiceHandler, opts ...con
 		connect.WithSchema(networkSignInServiceMethods.ByName("ListDeviceSignIns")),
 		connect.WithHandlerOptions(opts...),
 	)
+	networkSignInServiceListRefusalsHandler := connect.NewUnaryHandler(
+		NetworkSignInServiceListRefusalsProcedure,
+		svc.ListRefusals,
+		connect.WithSchema(networkSignInServiceMethods.ByName("ListRefusals")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.NetworkSignInService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NetworkSignInServiceCreateSignInServerProcedure:
@@ -196,6 +221,8 @@ func NewNetworkSignInServiceHandler(svc NetworkSignInServiceHandler, opts ...con
 			networkSignInServiceListSignInServersHandler.ServeHTTP(w, r)
 		case NetworkSignInServiceListDeviceSignInsProcedure:
 			networkSignInServiceListDeviceSignInsHandler.ServeHTTP(w, r)
+		case NetworkSignInServiceListRefusalsProcedure:
+			networkSignInServiceListRefusalsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -223,4 +250,8 @@ func (UnimplementedNetworkSignInServiceHandler) ListSignInServers(context.Contex
 
 func (UnimplementedNetworkSignInServiceHandler) ListDeviceSignIns(context.Context, *connect.Request[v1.ListDeviceSignInsRequest]) (*connect.Response[v1.ListDeviceSignInsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.NetworkSignInService.ListDeviceSignIns is not implemented"))
+}
+
+func (UnimplementedNetworkSignInServiceHandler) ListRefusals(context.Context, *connect.Request[v1.ListRefusalsRequest]) (*connect.Response[v1.ListRefusalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.NetworkSignInService.ListRefusals is not implemented"))
 }

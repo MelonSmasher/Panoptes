@@ -3,6 +3,7 @@ syntax = "proto3";
 package panoptes.api.v1;
 
 import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/search.proto";
 
 // Only a signed-in administrator can manage sources. The server's bearer key
 // only works on POST /api/v1/network-signins.
@@ -12,6 +13,8 @@ service NetworkSignInService {
   rpc DeleteSignInServer(DeleteSignInServerRequest) returns (DeleteSignInServerResponse);
   rpc ListSignInServers(ListSignInServersRequest) returns (ListSignInServersResponse);
   rpc ListDeviceSignIns(ListDeviceSignInsRequest) returns (ListDeviceSignInsResponse);
+  // ListRefusals has who wasn't let into the network, where and why, for 90 days. The newest come first.
+  rpc ListRefusals(ListRefusalsRequest) returns (ListRefusalsResponse);
 }
 
 message CreateSignInServerRequest {
@@ -72,4 +75,67 @@ message NetworkSignIn {
   string account = 2;
   google.protobuf.Timestamp last = 3;
   int32 days = 4;
+}
+message ListRefusalsRequest {
+  // Whatever is set has to fit. One device:
+  string device_id = 1;
+  // One MAC address, also if no device has it.
+  string mac = 2;
+  // One person, by the permanent ID of the account.
+  string account_id = 3;
+  // Any of these reasons, as in Refusal.
+  repeated string reasons = 4;
+  // A part of what the access point, the switch or the Wi-Fi is called, or of the address.
+  string place = 5;
+  // Also those of computers that introduced themselves while nobody was signing in. Every laptop does that at its login screen.
+  bool computers = 6;
+  // At most 200. Default 50.
+  uint32 page_size = 7;
+  // From the answer before, to go on in the list.
+  string cursor = 8;
+  // A part of the account, of one of the device's names or of the name that a computer gave, or four digits or more of the MAC address.
+  // Whoever looks for one computer wants to see it, so this has those of computers as well.
+  string who = 9;
+}
+message ListRefusalsResponse {
+  repeated Refusal refusals = 1;
+  // Empty if that's all.
+  string next_cursor = 2;
+  // How many more there were that were only counted, because a sign-in server sent too many that day, or too fast. It's about all devices and people, and
+  // only there if nothing is asked for in particular.
+  uint64 only_counted = 3;
+}
+// Refusal is what was refused for one reason, at one place, on one day in UTC.
+message Refusal {
+  string id = 1;
+  // person: an account that's known. unknown: any other name, and nobody keeps what it was. computer: the device introduced itself.
+  string kind = 2;
+  // The account, or the name that a computer gave, which nobody has checked. Empty if there's none.
+  string account = 3;
+  // The account's permanent ID, for a person.
+  string account_id = 4;
+  // Unset if no device has the MAC address, or two have it.
+  Named device = 5;
+  string mac = 6;
+  // Who registered the MAC address. Empty if nobody has.
+  string vendor = 7;
+  // wrong password, password expired, account locked, account disabled, no such account, not allowed, certificate not accepted, method not
+  // accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
+  string reason = 8;
+  // The sign-in server's own number, if the reason is other. 0: it didn't say.
+  uint32 code = 9;
+  // What the sign-in server is called here.
+  string server = 10;
+  // Wi-Fi or Ethernet. Empty if there were so many places that day that this stands for all the others.
+  string port = 11;
+  // What the access point or the switch calls itself, and its address. Either can be empty.
+  string nas = 12;
+  string nas_address = 13;
+  // What the Wi-Fi is called, if that's known.
+  string wifi = 14;
+  // The number that a switch gave for its port. 0: it didn't.
+  uint64 nas_port = 15;
+  google.protobuf.Timestamp first = 16;
+  google.protobuf.Timestamp last = 17;
+  uint64 times = 18;
 }

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -174,7 +175,7 @@ func TestIntegrationEverythingAboutADeviceIsCounted(t *testing.T) {
 	}
 	counted := map[string]int64{}
 	for _, s := range r.Stores {
-		counted[s.Table] = s.Rows
+		counted[s.Table] += s.Rows
 	}
 	found, others := f.mentions("going", "da:a1:19:00:53:01"), f.mentions("staying", "da:a1:19:00:53:02")
 	for _, s := range Stores {
@@ -424,7 +425,9 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"infrastructure_claims":    {"mac": mac},
 		"gear_tries":               {"try_id": "try-" + which, "mac": mac, "address_space_id": "lan", "ip": ip, "state": "refused", "system_name": id, "serial_numbers": "{" + id + "}", "port_macs": "{" + mac + "}", "own_addresses": "{" + ip + "}", "why": "it looks like " + id},
 		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac},
-		"signin_seen": {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
+		"signin_refusals": {"mac": mac, "kind": "unknown", "account": "", "identity_key": "", "reason": "wrong password", "code": 0}, "signin_let_in": {"mac": mac, "account": "x"}, "signin_tries": {"kind": "device", "about": mac},
+		"signin_guesses": {"kind": "device", "about": mac},
+		"signin_seen":    {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
 		"block_harm_events": {"event_id": "harm-" + which, "device_id": id},
 		"round_finds":       {"job_id": job, "address_space_id": "lan", "ip": ip, "port": 41235, "device_id": id},
 	}
@@ -433,6 +436,16 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		if s.Of != "" && s.Table != "devices" && !keep(s.Table) {
 			if !ok {
 				given = own
+			}
+			if s.Table == "events" && s.Fate == Changes {
+				given = map[string]any{"event_id": "guess-" + which, "type": "signin.guessing", "event": "\\x0a06" + strings.ReplaceAll(mac, ":", "")}
+			}
+			guess := `{"event": {"title": [{"text": "` + mac + `"}], "details": {"mac": "` + mac + `"}, "url": "https://panoptes.example.com/monitor/refused?mac=` + url.QueryEscape(mac) + `"}}`
+			if s.Table == "alerts" && s.Fate == Changes {
+				given = map[string]any{"alert_id": "guess-" + which, "type": "alert", "trigger": "password_guessing", "content": guess}
+			}
+			if s.Table == "alert_digest_items" && s.Fate == Changes {
+				given = map[string]any{"event_id": "guess-" + which, "trigger": "password_guessing", "content": guess}
 			}
 			f.insert(s.Table, given)
 		}
@@ -538,4 +551,42 @@ func anything(kind string) any {
 		return "{}"
 	}
 	return "x"
+}
+
+// People were told of somebody guessing on a device that nobody knew. Once it's known and deleted, no alert has its address any more: not in the words, not in
+// the link, and not where it's one of many. Everything else stays as it was.
+func TestIntegrationAnAlertOfGuessingForgetsTheAddress(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.loose()
+	f.device("acme", "going", "retired", true, 200*day, nil)
+	const gone, other = "da:a1:19:00:53:01", "da:a1:19:00:53:02"
+	f.insert("device_macs", map[string]any{"device_id": "going", "mac": gone, "address_space_id": ""})
+	about := func(mac string) string {
+		return `{"title": [{"text": "Somebody may be guessing on "}, {"text": "` + mac + `"}], "details": {"mac": "` + mac + `", "names": 12}, "url": "https://panoptes.example.com/monitor/refused?mac=` + url.QueryEscape(mac) + `"}`
+	}
+	alert := func(id, typ, trigger, content string) {
+		f.insert("alerts", map[string]any{"alert_id": id, "type": typ, "trigger": trigger, "content": content})
+	}
+	alert("one", "alert", "password_guessing", `{"event": `+about(gone)+`}`)
+	alert("other", "alert", "password_guessing", `{"event": `+about(other)+`}`)
+	alert("many", "digest", "", `{"summary": {"total": 2, "events": [`+about(gone)+`, `+about(other)+`]}}`)
+	f.insert("alert_digest_items", map[string]any{"event_id": "waits", "trigger": "password_guessing", "content": about(gone)})
+	f.settle()
+	if why := f.delete(Order{Org: "acme", Device: "going", How: ByAge}); why != "" {
+		t.Fatalf("it isn't deleted: %s", why)
+	}
+	zeros := "00:00:00:00:00:00"
+	blank := strings.ReplaceAll(strings.ReplaceAll(about(gone), url.QueryEscape(gone), zeros), gone, zeros)
+	for what, want := range map[string][2]string{
+		"the alert":      {`SELECT content::text FROM alerts WHERE alert_id = 'one'`, `{"event": ` + blank + `}`},
+		"another one":    {`SELECT content::text FROM alerts WHERE alert_id = 'other'`, `{"event": ` + about(other) + `}`},
+		"one of many":    {`SELECT content::text FROM alerts WHERE alert_id = 'many'`, `{"summary": {"total": 2, "events": [` + blank + `, ` + about(other) + `]}}`},
+		"what's waiting": {`SELECT content::text FROM alert_digest_items`, blank},
+	} {
+		var got string
+		if err := f.app.QueryRow(t.Context(), want[0]).Scan(&got); err != nil || got != want[1] {
+			t.Errorf("%s says %s, want %s (%v)", what, got, want[1], err)
+		}
+	}
 }

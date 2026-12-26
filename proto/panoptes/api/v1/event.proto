@@ -177,6 +177,8 @@ message Event {
     TimelineEntry.Classified classified = 40;
     // For device.whose_changed. Only administrators get those.
     TimelineEntry.WhoseChanged whose_changed = 100;
+    // For signin.guessing. Only administrators get those, too.
+    SigninGuessing signin_guessing = 104;
     // For device.new, if it had been a visitor.
     TimelineEntry.Appeared appeared = 43;
     // For service.page_changed.
@@ -370,6 +372,21 @@ message Event {
     google.protobuf.Timestamp since = 4;
   }
 
+  // SigninGuessing is somebody who may be guessing names or passwords: many names on one device within an hour, or one person's name on
+  // many devices.
+  message SigninGuessing {
+    // The MAC address of the device. Empty if it's about a person, or if somebody has deleted a device that had it.
+    string mac = 1;
+    // How many different names there were, at least.
+    uint32 names = 2;
+    // The person. Empty if it's about a device.
+    string account = 3;
+    // On how many devices, without those where that person has been let in before.
+    uint32 devices = 4;
+    // Where it was last, as in Refusal.
+    string nas = 5;
+    string wifi = 6;
+  }
   // GearQuestion is gear in a management network that needs a person.
   message GearQuestion {
     string management_network_id = 1;

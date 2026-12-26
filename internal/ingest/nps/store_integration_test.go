@@ -4,6 +4,7 @@ package nps
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +45,11 @@ func post(t *testing.T, records ...Record) Post {
 		p.Records = append(p.Records, b)
 	}
 	return p
+}
+
+// Import does what the handler does with a post, without anything from the posts before it.
+func Import(ctx context.Context, pool *pgxpool.Pool, hash string, p Post, now time.Time) (Answer, error) {
+	return NewImporter(pool).Import(ctx, hash, p, now)
 }
 
 func TestIntegrationSignInStore(t *testing.T) {
@@ -166,9 +172,11 @@ func TestIntegrationSignInsAndAClockThatJumps(t *testing.T) {
 	exec(`INSERT INTO organizations(org_id,name) VALUES('acme','Example');
  INSERT INTO signin_servers(org_id,server_id,name,key_hash) VALUES('acme','one','One','one');
  INSERT INTO signin_days(org_id,server_id,mac,kind,identity_key,policy,day,first_at,last_at,total,number,ticks,account,nas,nas_address,port,authentication,provider)
- SELECT 'acme','one','02:00:5e:00:53:01',kind,kind,'',(now() AT TIME ZONE 'UTC')::date-120,now()-interval '120 days',now()-interval '120 days',1,1,1,kind,'','','','','' FROM unnest('{person,computer,hint}'::text[]) kind`)
+ SELECT 'acme','one','02:00:5e:00:53:01',kind,kind,'',(now() AT TIME ZONE 'UTC')::date-120,now()-interval '120 days',now()-interval '120 days',1,1,1,kind,'','','','','' FROM unnest('{person,computer,hint}'::text[]) kind;
+ INSERT INTO signin_refusals(org_id,server_id,day,mac,kind,identity_key,account,reason,code,nas,nas_address,port,wifi,nas_port,first_at,last_at,total)
+ VALUES('acme','one',(now() AT TIME ZONE 'UTC')::date-120,'02:00:5e:00:53:01','unknown','','','wrong password',0,'','','Wi-Fi','',0,now()-interval '120 days',now()-interval '120 days',1)`)
 	for _, c := range []struct{ what, clock, want string }{
-		{"while there's doubt", `UPDATE clock_state SET trusted=(now() AT TIME ZONE 'UTC')::date-120,last=(now() AT TIME ZONE 'UTC')::date,watched=1,skipped=119,person=true`, "computer hint person"},
+		{"while there's doubt", `UPDATE clock_state SET trusted=(now() AT TIME ZONE 'UTC')::date-120,last=(now() AT TIME ZONE 'UTC')::date,watched=1,skipped=119,person=true`, "computer hint person refusal"},
 		{"once the date is right", `SELECT clock_right((now() AT TIME ZONE 'UTC')::date)`, "person"},
 	} {
 		exec(c.clock)
@@ -176,7 +184,7 @@ func TestIntegrationSignInsAndAClockThatJumps(t *testing.T) {
 			t.Fatal(err)
 		}
 		var left string
-		if err := db.App.QueryRow(ctx, "SELECT coalesce(string_agg(kind,' ' ORDER BY kind),'') FROM signin_days").Scan(&left); err != nil || left != c.want {
+		if err := db.App.QueryRow(ctx, "SELECT coalesce(string_agg(kind,' ' ORDER BY kind),'') FROM (SELECT kind FROM signin_days UNION ALL SELECT 'refusal' FROM signin_refusals) x").Scan(&left); err != nil || left != c.want {
 			t.Errorf("%s, there's %q, want %q: %v", c.what, left, c.want, err)
 		}
 	}
@@ -226,7 +234,7 @@ func TestIntegrationSignInPost(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer nps_example")
 		w := httptest.NewRecorder()
-		Handler(pool, func(string, string) func(error) { return func(error) {} }, nil)(w, req)
+		Handler(NewImporter(pool), func(string, string) func(error) { return func(error) {} }, nil)(w, req)
 		if w.Code != want {
 			t.Fatal(w.Code, want)
 		}
@@ -253,7 +261,7 @@ func TestIntegrationSignInPost(t *testing.T) {
 	t.Cleanup(func() { clock = time.Now })
 	var logs bytes.Buffer
 	okKey := map[string]func(error){Hash("nps_example"): func(error) {}, Hash("nps_unknown"): func(error) {}}
-	h := Handler(pool, func(k, _ string) func(error) { return okKey[k] }, slog.New(slog.NewTextHandler(&logs, nil)))
+	h := Handler(NewImporter(pool), func(k, _ string) func(error) { return okKey[k] }, slog.New(slog.NewTextHandler(&logs, nil)))
 	run := func(tok, ip, body string, want int) {
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewBufferString(body))
 		r.RemoteAddr, r.Header = ip, map[string][]string{"Authorization": {"Bearer " + tok}}
@@ -329,7 +337,7 @@ func TestIntegrationSignInLostReply(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer nps_example")
 		w := httptest.NewRecorder()
-		Handler(pool, func(string, string) func(error) { return func(error) {} }, nil)(w, req)
+		Handler(NewImporter(pool), func(string, string) func(error) { return func(error) {} }, nil)(w, req)
 		if w.Code != 200 {
 			t.Fatal(w.Code)
 		}
@@ -614,7 +622,7 @@ func TestIntegrationSignInTemporaryFailure(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer nps_example")
 	response := httptest.NewRecorder()
 	bad := false
-	Handler(pool, func(string, string) func(error) { return func(result error) { bad = errors.Is(result, pgx.ErrNoRows) } }, nil)(response, req)
+	Handler(NewImporter(pool), func(string, string) func(error) { return func(result error) { bad = errors.Is(result, pgx.ErrNoRows) } }, nil)(response, req)
 	if response.Code != 503 || bad {
 		t.Fatal(response.Code, bad)
 	}

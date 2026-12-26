@@ -1,4 +1,4 @@
-import type { SignIn } from "./networkSignIns";
+import type { Refusal, SignIn } from "./networkSignIns";
 import type { Whose } from "./whose";
 
 const minute = 60_000;
@@ -63,4 +63,29 @@ export function sampleWhose(id: string): { person?: string; ownership?: Whose["o
   if (!is || (!is.ownership && !is.use)) return {};
   const said = id === "dev_17" ? sampleSaid.dev_17 : undefined;
   return { person: said?.person ?? is.person, ownership: said?.ownership ?? is.ownership ?? "unknown", use: said ? "main" : is.use || undefined };
+}
+
+/** Who wasn't let into the network in the sample: what a help desk hears about, and somebody who tries names. */
+export function sampleRefusals(): Refusal[] {
+  const minute = 60_000;
+  const ago = (minutes: number) => new Date(Date.now() - minutes * minute);
+  const on = (id: string) => ({ device: { id, name: sampleDevices[id]!.name } });
+  // As the rest of the sample has them.
+  const by = (name: string) => ({ account: `EXAMPLE\\${name}`, accountId: `S-${["alma", "jo", "lee", "robin", "sam"].indexOf(name) + 3}` });
+  const one = (id: string, last: number, about: Partial<Refusal>): Refusal => ({
+    id, kind: "person", account: "", accountId: "", mac: "02:00:5e:00:53:01", vendor: "", reason: "wrong password", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, first: ago(last + 4), last: ago(last), times: 1, ...about,
+  });
+  return [
+    one("1", 3, { ...by("sam"), ...on("dev_1e"), mac: "02:00:5e:00:53:1e", reason: "password expired", times: 14, first: ago(96) }),
+    one("2", 9, { kind: "unknown", mac: "02:00:5e:00:53:c4", times: 212, first: ago(58), wifi: "Staff", at: "ap-parking" }),
+    one("3", 17, { ...by("robin"), mac: "00:00:5e:00:53:7a", vendor: "Example Phones", reason: "not allowed", wifi: "Staff", at: "ap-library", times: 3 }),
+    one("4", 41, { kind: "computer", account: "WS-BIRCH", ...on("dev_15"), mac: "02:00:5e:00:53:41", reason: "not allowed", times: 25, first: ago(600) }),
+    one("5", 64, { ...by("lee"), ...on("dev_17"), mac: "02:00:5e:00:53:17", times: 2 }),
+    one("6", 130, { ...by("jo"), ...on("dev_1c"), mac: "02:00:5e:00:53:1c", reason: "account locked", at: "sw-attic", port: "Ethernet", wifi: "", portNumber: 12, times: 6 }),
+    one("7", 60 * 25, { ...by("sam"), ...on("dev_1e"), mac: "02:00:5e:00:53:1e", reason: "password expired", port: "", at: "", wifi: "", times: 31, first: ago(60 * 33) }),
+    one("8", 60 * 26, { ...by("sam"), ...on("dev_1e"), mac: "02:00:5e:00:53:1e", reason: "password expired", at: "ap-library", times: 8, first: ago(60 * 34) }),
+    one("9", 60 * 27, { ...by("robin"), ...on("dev_16"), mac: "02:00:5e:00:53:16", reason: "certificate not accepted", at: "192.0.2.41" }),
+    one("10", 60 * 50, { kind: "unknown", mac: "00:00:5e:00:53:31", vendor: "Example Phones", reason: "no such account", at: "ap-library", wifi: "Staff" }),
+    one("11", 60 * 51, { ...by("alma"), ...on("dev_14"), mac: "02:00:5e:00:53:14", reason: "other", code: 23, times: 2 }),
+  ];
 }

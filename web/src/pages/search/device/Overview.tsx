@@ -27,6 +27,7 @@ import { Edits, ToNotes, useSaving } from "./Edits";
 import { Provenance } from "./Provenance";
 import { cardsOf, WhatItIs } from "./WhatItIs";
 import { Whose } from "./Whose";
+import { RefusedLately } from "../../../parts/RefusedLately";
 
 /**
  * Where it is, how it's doing, what it is and at which addresses, who has signed in on it, and what answers. It's the same order
@@ -43,6 +44,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
           <Readings device={device} />
           <Facts device={device} title={title} />
           <Whose id={device.id} />
+          <RefusedLately deviceId={device.id} />
           <ToNotes device={device} />
         </div>
         <Answers device={device} title={title} exploited={exploited} />

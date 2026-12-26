@@ -8,7 +8,17 @@
   margin-top: 0.625rem;
 }
 
+/* Why they can't get on is what most people come here for, so it's first. */
+.somebody > .refused {
+  padding-top: var(--space-6);
+}
+
+.somebody > .refused + .somebody__part {
+  margin-top: var(--space-8);
+}
+
 /* What the page is about ends here. */
+.device__head + .refused,
 .device__head + .somebody__part {
   border-top: var(--rule-thick);
 }

@@ -3,7 +3,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { createClient } from "@connectrpc/connect";
 import { NetworkSignInService } from "../gen/panoptes/api/v1/network_signin_pb";
 import { defineSource } from "./source";
-import { sampleSignIns } from "./whoseSample";
+import { sampleRefusals, sampleSignIns } from "./whoseSample";
 
 export type SignIn = { account: string; kind: string; last: Date; days: number };
 export type Gap = { since: Date; until: Date };
@@ -27,7 +27,44 @@ export type Server = {
   gaps: Gap[];
 };
 
+/** Why somebody was refused. It's written like this in searches, too. */
+export const reasons = [
+  "wrong password", "password expired", "account locked", "account disabled", "no such account", "not allowed", "certificate not accepted", "method not accepted", "server couldn't check", "other",
+] as const;
+
+/** What was refused for one reason, at one place, on one day. */
+export type Refusal = {
+  id: string;
+  /** unknown is any name that isn't a known person's. Nobody keeps what it was. */
+  kind: "person" | "unknown" | "computer";
+  /** The person's account, or the name that a computer gave. */
+  account: string;
+  /** The account's permanent ID, for a person. */
+  accountId: string;
+  /** Not set if no device has the address, or two have it. */
+  device?: { id: string; name: string };
+  mac: string;
+  vendor: string;
+  reason: string;
+  /** The server's own number, for another reason. 0: it didn't say. */
+  code: number;
+  /** Empty for all the places that were too many to tell apart. */
+  port: string;
+  /** What the access point or the switch calls itself, or else its address. */
+  at: string;
+  wifi: string;
+  /** The number that a switch gave for its port, or 0. */
+  portNumber: number;
+  first: Date;
+  last: Date;
+  times: number;
+};
+export type RefusalFilter = { deviceId?: string; mac?: string; accountId?: string; /** A part of the name of a person or a device, or of a MAC address. */ who?: string; reason?: string; place?: string; computers?: boolean };
+export type RefusalPage = { refusals: Refusal[]; next: string; onlyCounted: number };
+
 interface Source {
+  /** Who wasn't let into the network, the newest first. */
+  refused(filter: RefusalFilter, cursor: string, signal: AbortSignal): Promise<RefusalPage>;
   servers(signal: AbortSignal): Promise<Server[]>;
   device(id: string, signal: AbortSignal): Promise<{ entries: SignIn[]; reportsMissing: boolean; gap?: Gap }>;
   add(name: string): Promise<{ id: string; secret: string }>;
@@ -50,6 +87,16 @@ export const [useSignIns] = defineSource<Source>((transport) => {
     async device(deviceId, signal) {
       const { entries, reportsMissing, gap } = await client.listDeviceSignIns({ deviceId }, { signal });
       return { reportsMissing, gap: gap && { since: timestampDate(gap.since!), until: timestampDate(gap.until!) }, entries: entries.map((e) => ({ account: e.account, kind: e.kind, days: e.days, last: timestampDate(e.last!) })) };
+    },
+    async refused({ reason, ...filter }, cursor, signal) {
+      const { refusals, nextCursor, onlyCounted } = await client.listRefusals({ ...filter, reasons: reason ? [reason] : [], cursor }, { signal });
+      return {
+        refusals: refusals.map((r) => ({
+          id: r.id, kind: r.kind as Refusal["kind"], account: r.account, accountId: r.accountId, device: r.device && { id: r.device.id, name: r.device.name }, mac: r.mac, vendor: r.vendor, reason: r.reason, code: r.code,
+          port: r.port, at: r.nas || r.nasAddress, wifi: r.wifi, portNumber: Number(r.nasPort), first: timestampDate(r.first!), last: timestampDate(r.last!), times: Number(r.times),
+        })),
+        next: nextCursor, onlyCounted: Number(onlyCounted),
+      };
     },
     async add(name) {
       const { serverId, secret } = await client.createSignInServer({ name });
@@ -74,6 +121,13 @@ function sample(): Source {
       // A new one reports after a moment, as it would once somebody has run the installer.
       servers = servers.map((s) => added.get(s.id)! < Date.now() ? { ...s, heard: s.heard ?? new Date() } : s);
       return servers;
+    },
+    async refused({ deviceId, mac, accountId, who = "", reason, place = "", computers }) {
+      const all = servers.length ? sampleRefusals() : [];
+      const fits = (r: Refusal) =>
+        (!deviceId || r.device?.id === deviceId) && (!mac || r.mac === mac) && (!accountId || r.accountId === accountId) && (!reason || r.reason === reason) &&
+        `${r.at} ${r.wifi}`.toLowerCase().includes(place.toLowerCase()) && `${r.account} ${r.device?.name ?? ""} ${r.mac}`.toLowerCase().includes(who.toLowerCase()) && (computers || who || r.kind !== "computer");
+      return { refusals: all.filter(fits), next: "", onlyCounted: sampleIsFull() ? 41_312 : 0 };
     },
     async device(id) {
       const known = servers.some((s) => s.id === "example");

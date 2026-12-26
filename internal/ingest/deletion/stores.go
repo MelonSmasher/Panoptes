@@ -109,6 +109,9 @@ func apart(why string, tables ...string) []Store {
 // jobs is the condition for what belongs to a scan of one of the devices.
 const jobs = `t.job_id IN (SELECT j.job_id FROM enrichment_jobs j WHERE j.org_id = $1 AND j.device_id IN (SELECT device_id FROM parts))`
 
+// withoutMACs takes the MAC addresses out of an alert. They can be in a link as well.
+const withoutMACs = `content = regexp_replace(t.content::text, (SELECT string_agg(replace(m.mac::text, ':', '(?::|%3A)'), '|') FROM alone m), '00:00:00:00:00:00', 'g')::json`
+
 // Reasons that several tables have.
 const (
 	ofAnAddress = "about an IP address, whoever has it. It says neither which device nor which MAC address"
@@ -127,6 +130,10 @@ var Stores = append([]Store{
 	goes("lease_parts", "a DHCP server's list that's still arriving", "EXISTS (SELECT 1 FROM macs x WHERE position(x.mac::text IN t.known::text) > 0)", "refused", "known", "unread"),
 	goes("signin_seen", "who and what has signed in on it", "t.mac IN (SELECT mac FROM macs)", "mac", "account", "policies"),
 	goes("signin_wifi", "which Wi-Fi it signed in to last", "t.mac IN (SELECT mac FROM macs)", "mac", "nas_address"),
+	goes("signin_refusals", "where and why somebody was refused on it as they signed in to the network", "t.mac IN (SELECT mac FROM macs)", "mac", "nas", "nas_address", "account"),
+	goes("signin_let_in", "who was let into the network on it", "t.mac IN (SELECT mac FROM macs)", "mac", "account"),
+	goes("signin_tries", "how many names were tried on it in the last two hours", "t.kind = 'device' AND t.about IN (SELECT mac::text FROM macs)", "about"),
+	goes("signin_guesses", "that people were told of somebody guessing on it", "t.kind = 'device' AND t.about IN (SELECT mac::text FROM macs)", "about"),
 	goes("signin_taken", "that something is missing of who signed in on it", mac("mac"), "mac"),
 	goes("signin_names_dismissed", "that somebody has looked at the computer's name that it gave", mac("mac"), "mac"),
 	goes("device_whose", "whose it is, and who mainly uses it", device("device_id"), "device_id", "computer", "policies"),
@@ -172,6 +179,8 @@ var Stores = append([]Store{
 	goes("router_listings", "when routers had it in theirs", macThere("mac"), "mac", "ip", "infrastructure_device_id"),
 	goes("address_disputes", "that eyes don't agree about its address", or(device("device_id"), device("other_device_id")), "device_id", "other_device_id", "ip"),
 	goes("events", "its timeline", device("device_id"), "device_id", "event"),
+	changes("events", "that somebody was guessing names on it, before anybody knew it", `t.type = 'signin.guessing' AND t.device_id IS NULL AND EXISTS (SELECT 1 FROM alone m WHERE position(decode(replace(m.mac::text, ':', ''), 'hex') IN t.event) > 0)`,
+		"event = blanked(t.event, ARRAY(SELECT decode(replace(m.mac::text, ':', ''), 'hex') FROM alone m))", "event"),
 
 	// What it said.
 	goes("dhcp_clients", "what it says to DHCP servers", macThere("mac"), "mac"),
@@ -227,9 +236,11 @@ var Stores = append([]Store{
 	goes("tag_rule_exceptions", "the tags that it never gets by itself", device("device_id"), "device_id"),
 	goes("alert_rule_matches", "the alert rules that it matched", device("device_id"), "device_id"),
 	goes("alerts", "the alerts about it", `EXISTS (SELECT 1 FROM parts p WHERE p.device_id = t.content -> 'event' -> 'device' ->> 'id')`, "content"),
+	changes("alerts", "that people were told of somebody guessing on it, before anybody knew it", `(t.trigger = 'password_guessing' OR t.type = 'digest') AND EXISTS (SELECT 1 FROM alone m WHERE position(m.mac::text IN t.content::text) > 0)`, withoutMACs, "content"),
 	goes("alert_deliveries", "who got those", `t.alert_id IN (SELECT a.alert_id FROM alerts a WHERE a.org_id = $1
 		AND a.content -> 'event' -> 'device' ->> 'id' IN (SELECT device_id FROM parts))`),
 	goes("alert_digest_items", "what waits for a digest about it", `EXISTS (SELECT 1 FROM parts p WHERE p.device_id = t.content -> 'device' ->> 'id')`, "content"),
+	changes("alert_digest_items", "the same, while it waits for a digest", `t.trigger = 'password_guessing' AND EXISTS (SELECT 1 FROM alone m WHERE position(m.mac::text IN t.content::text) > 0)`, withoutMACs, "content"),
 
 	// What's about something else, and names it. Nothing may still point to it: ingest couldn't work on any message about
 	// such an address again.
@@ -378,7 +389,7 @@ var Stores = append([]Store{
 	apart("whom the last sweep of a management network has missed, by the ID of a binding. Without that, it's gone within a minute", "missed_bindings"),
 	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_named", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),
 	apart("what administrators have said about all sign-ins, and when they were last gone through", "signin_policies", "signin_accounts", "whose_settings", "whose_runs"),
-	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts"),
+	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts", "signin_refused_days"),
 	apart("how old devices are deleted", "device_stores", "deletion_settings", "deletion_state"),
 	apart("on which days anybody was watching", "watched_days", "network_watches"),
 	apart("how Panoptes itself is", "backups", "clock_state", "clock_gaps", "restores", "bus_attempts", "bus_guard", "bus_suspensions", "disk_alarms", "goose_db_version", "rules_since"),

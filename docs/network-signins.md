@@ -1,6 +1,6 @@
 # Network sign-ins from Windows NPS
 
-On each Windows Network Policy Server, Panoptes reads successful network sign-ins (Security event 6272) and refused computer names (6273). It leaves NPS, auditing, groups, services, certificate trust and Windows policies alone.
+On each Windows Network Policy Server, Panoptes reads who signed in to the network (Security event 6272) and who was refused (6273). It leaves NPS, auditing, groups, services, certificate trust and Windows policies alone.
 
 ## Install or update
 
@@ -133,23 +133,57 @@ the sender and pass `-Authority C:\Panoptes\root.cer -Fingerprint $sha256` with 
 | every sign-in | the event ID, time, record number, client MAC, port type, NAS identifier and address, authentication method and provider |
 | a successful one | the account, SID and policy, whether the name looked like a computer's, and `Called-Station-Id` for the [name of the Wi-Fi](https://www.rfc-editor.org/rfc/rfc3580#section-3.20) |
 | a refused computer | the host name that it gave, which nobody has verified |
+| anybody else who's refused | the name as it was typed, and what Windows made of it: see [Refused sign-ins](#refused-sign-ins) |
+| everything refused | NPS's reason, and the Wi-Fi's name or the switch's port |
 | the log | the time of its oldest event, and gaps |
 
 Panoptes takes Ethernet and Wi-Fi only. Visitors and ambiguous addresses are left out. Sign-ins do not create, merge or mark devices as seen.
 
 | | How much, and how long |
 |---|---|
-| New records for each key | 5,000 a minute, and as many refused computer names |
+| New records for each key | 5,000 a minute, and as many refused ones |
 | Records that are too old or too new | More than seven days old or ten minutes ahead is refused. If an event is 50 to 70 minutes ahead, Panoptes uses its arrival time and warns about the server clock. |
-| Addresses that no device has yet | They wait up to a day, 20,000 for each server. |
+| Addresses that no device has yet | They wait up to a day, 20,000 for each server, and of refused computers the last name of 1,000. |
 | New people for each server | 2,000 a day |
 | Rows for each server | 50,000 a day, at most 5,000 of them for refused computer names |
 | Policies for each person, address and server | four a day. More, and names longer than 100 characters, share “(other)”. |
 | Days with a sign-in | the last 150 for each account, with the device. See [whose a device is](whose-devices.md). |
-| Computers, refused names, and the last Wi-Fi of an address | 90 days |
+| Computers, refused sign-ins, and the last Wi-Fi of an address | 90 days |
+| On which MAC addresses each person was let in, also of visitors and of devices that aren't in the inventory | 90 days |
 
 Days are UTC days. Settings shows the last time a limit was reached, and the doctor reports skipped records for 24 hours. After ten minutes without
 a report, Settings marks the server silent, and device pages warn that newer sign-ins may be missing.
+
+## Refused sign-ins
+
+**Monitor → Refused sign-ins** lists who wasn't let into the network, on which device, where and why. Only administrators see it. In the search,
+`signin.refused:<7d` and `signin.reason:"password expired"` find the devices.
+
+**A name that nobody knows isn't kept,** because people type their password there by mistake. A name only stays if Windows found an account for it, or
+if somebody has been let in with it before. Any other one is "an unknown name": it's in no table, no log and no backup.
+
+| Reason | NPS's codes |
+|---|---|
+| Wrong password | 16, which is also for a name that there isn't |
+| Password expired | 17, 33, 72 |
+| Account locked | 36, 64 |
+| Account disabled or expired | 34, 35 |
+| No such account | 7, 8 |
+| Not allowed by the server's rules | 37, 38, 48, 49, 65, 67 to 70 |
+| Certificate not accepted | 73, 256 to 259, 264, 265, 267, 268, 272, 278 to 298, 300 |
+| Way of signing in not accepted | 18, 19, 20, 22, 66, 269, 270 |
+| The server couldn't check | 1, 2, 4, 5, 6, 10, 32, 80, 113, 116, 117, 261, 271 |
+| Another reason | everything else, with its number |
+
+| | How much |
+|---|---|
+| A row | one device, person, reason and place on a day, with how often. Up to five places are told apart |
+| Rows for each server | 5,000 a day about people, 2,000 about unknown names, 5,000 about computers, and 200 for each device. More are only counted |
+| Repeats | they always count in their row. After 500 a day for a device, one that the server sends twice counts twice |
+
+**The alert "Password guessing"** is on without any setup. It goes off when, within an hour, 10 different names were refused on one device, or one
+person's name was refused on 10 devices where it had never been let in. It says which device or whose name, and how many, but not which names were
+tried. To count them, each gets a number of 65,536 by a secret that only the running program has. The numbers go after two hours.
 
 ## Delivery checks
 

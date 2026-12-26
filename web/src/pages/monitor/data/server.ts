@@ -199,6 +199,10 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
       return { kind: "guard", lastLooked: maybeDate(from.value.lastLookedAt) };
     case "workerGuard":
       return { kind: "worker_guard", worker: named(from.value.worker), problem: from.value.problem, since: maybeDate(from.value.since) };
+    case "signinGuessing": {
+      const { mac, names, account, devices, nas, wifi } = from.value;
+      return { kind: "guessing", mac, names, account, devices, at: nas, wifi };
+    }
     case "gearQuestion":
       return { kind: "gear", network: from.value.network, cause: from.value.cause, gear: from.value.gear.map(({ address, name, why }) => ({ address, name, why })), total: from.value.total, why: from.value.why, help: from.value.help };
     case "shutOut":

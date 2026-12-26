@@ -34,6 +34,8 @@ const (
 	EyeOffline Trigger = "eye_offline"
 	// NetworkGear is for what somebody has to know or to say about switches, routers and access points in management networks.
 	NetworkGear Trigger = "network_gear"
+	// Guessing is for somebody who seems to be guessing names or passwords to get into the network.
+	Guessing Trigger = "password_guessing"
 
 	// These are about where devices are plugged in.
 	MACMoved    Trigger = "mac_moved"
@@ -65,7 +67,7 @@ const (
 // Triggers lists them, in the order to show them.
 func Triggers() []Trigger {
 	return []Trigger{
-		NewDevice, DeviceGone, IPChanged, IPConflict, MACConflict, HostnameChanged, RogueDHCP, NewGateway, DHCPFull, EyeOffline, NetworkGear,
+		NewDevice, DeviceGone, IPChanged, IPConflict, MACConflict, HostnameChanged, RogueDHCP, NewGateway, Guessing, DHCPFull, EyeOffline, NetworkGear,
 		MACMoved, VLANChanged, NewOnPort, SwitchOnPort,
 		NewService, ServiceGone, Uncommon, OpenDatabase, CertChanged, CertExpiring, HostkeyChanged, PageChanged, EveryPort,
 		KEVMatch, NewVuln, EPSSAlarm,
@@ -103,6 +105,8 @@ func (t Trigger) Name() string {
 		return "Unknown DHCP server"
 	case NewGateway:
 		return "New virtual gateway"
+	case Guessing:
+		return "Password guessing"
 	case DHCPFull:
 		return "DHCP network nearly full"
 	case EyeOffline:

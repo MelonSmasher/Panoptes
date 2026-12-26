@@ -86,6 +86,7 @@ var byTheClockAlone = map[string]string{
 
 	// Only observations are compared to each other.
 	"internal/enroll/silence/silence.go infrastructure_silent_days": "a sign of the device ends its silence. Only the times of the observations are compared",
+	"internal/ingest/nps/store.go signin_waiting":                   "of two refused tries on one device that nobody knows, the newer one waits",
 	"internal/ingest/poll.go port_states":                           "a returning port always gives up its saved role. The time between two readings decides whether to restore it",
 
 	// These aren't times.

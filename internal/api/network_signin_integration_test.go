@@ -5,9 +5,13 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
@@ -89,7 +93,7 @@ func TestIntegrationNetworkSignInLifecycle(t *testing.T) {
 		key := call(t, client.CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: name})
 		go func() {
 			<-start
-			_, err := nps.Import(t.Context(), f.pool, nps.Hash(key.GetSecret()), nps.Post{Oldest: now, Records: records}, now)
+			_, err := nps.NewImporter(f.pool).Import(t.Context(), nps.Hash(key.GetSecret()), nps.Post{Oldest: now, Records: records}, now)
 			done <- err
 		}()
 	}
@@ -187,6 +191,147 @@ func TestIntegrationNetworkSignInSilence(t *testing.T) {
 		device := call(t, client.ListDeviceSignIns, &apiv1.ListDeviceSignInsRequest{DeviceId: id})
 		if len(servers) != 1 || servers[0].GetSilent() != silent || device.GetReportsMissing() != silent {
 			t.Fatal(servers, device, silent)
+		}
+	}
+}
+
+// Why somebody can't get on: for administrators, on every page that they'd look at, and also for whoever was never let in.
+func TestIntegrationRefusals(t *testing.T) {
+	f := newFixture(t)
+	f.networks()
+	cable, radio := f.laptop("acme")
+	b := f.as("acme-admin")
+	client := b.networkSignIns()
+	key := call(t, client.CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "East"})
+	now := time.Now().UTC().Truncate(time.Second)
+	im := nps.NewImporter(f.pool)
+	number := int64(0)
+	post := func(records ...nps.Record) {
+		t.Helper()
+		p := nps.Post{Oldest: now.Add(-time.Hour)}
+		for _, r := range records {
+			number++
+			r.Event, r.Number, r.Port, r.NAS, r.CalledStationID = 6273, number, "Wi-Fi", "ap-lobby", "02-00-5E-00-53-10:Staff"
+			raw, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.Records = append(p.Records, raw)
+		}
+		if a, err := im.Import(t.Context(), nps.Hash(key.GetSecret()), p, now); err != nil || a.Refused != 0 {
+			t.Fatalf("%+v %v", a, err)
+		}
+	}
+	const stranger, kim = "00:00:5e:00:53:99", "S-1-5-21-1-2-3-9"
+	post(nps.Record{At: now.Add(-5 * time.Minute), MAC: wired, Name: "kim", Account: `EXAMPLE\kim`, SID: kim, Reason: 33},
+		nps.Record{At: now.Add(-4 * time.Minute), MAC: stranger, Name: "kim", Account: `EXAMPLE\kim`, SID: kim, Reason: 36},
+		nps.Record{At: now.Add(-3 * time.Minute), MAC: wireless, Name: "Correct-Horse", Account: `EXAMPLE\Correct-Horse`, SID: "S-1-0-0", Reason: 16},
+		nps.Record{At: now.Add(-2 * time.Minute), MAC: wired, Host: "host/PC-042.example.net", Reason: 48},
+		nps.Record{At: now.Add(-time.Minute), MAC: stranger, Name: "Correct-Horse", Account: `EXAMPLE\Correct-Horse`, SID: "S-1-0-0", Reason: 23})
+	list := func(req *apiv1.ListRefusalsRequest) string {
+		t.Helper()
+		var all []string
+		for _, r := range call(t, client.ListRefusals, req).GetRefusals() {
+			who := r.GetKind()
+			if r.GetAccount() != "" {
+				who += " " + r.GetAccount()
+			}
+			on := r.GetMac()
+			if r.GetDevice() != nil {
+				on = r.GetDevice().GetId()
+			}
+			if r.GetServer() != "East" || r.GetNas() != "ap-lobby" || r.GetWifi() != "Staff" || r.GetTimes() != 1 || r.GetLast() == nil || r.GetFirst() == nil {
+				t.Errorf("a refusal: %v", r)
+			}
+			all = append(all, strings.TrimSuffix(who+", "+on+", "+r.GetReason()+" "+strconv.Itoa(int(r.GetCode())), " 0"))
+		}
+		return strings.Join(all, "; ")
+	}
+	expired, locked := `person EXAMPLE\kim, `+cable+`, password expired`, `person EXAMPLE\kim, `+stranger+`, account locked`
+	typed, other, computer := "unknown, "+radio+", wrong password", "unknown, "+stranger+", other 23", "computer PC-042, "+cable+", not allowed"
+	for _, c := range []struct {
+		what string
+		req  *apiv1.ListRefusalsRequest
+		want []string
+	}{
+		{"everybody", &apiv1.ListRefusalsRequest{}, []string{other, typed, locked, expired}},
+		{"computers too", &apiv1.ListRefusalsRequest{Computers: true}, []string{other, computer, typed, locked, expired}},
+		{"a device", &apiv1.ListRefusalsRequest{DeviceId: cable}, []string{expired}},
+		{"an address that no device has", &apiv1.ListRefusalsRequest{Mac: "00-00-5E-00-53-99"}, []string{other, locked}},
+		{"a person", &apiv1.ListRefusalsRequest{AccountId: kim}, []string{locked, expired}},
+		{"two reasons", &apiv1.ListRefusalsRequest{Reasons: []string{"account locked", "wrong password"}}, []string{typed, locked}},
+		{"a part of the access point", &apiv1.ListRefusalsRequest{Place: "LOB"}, []string{other, typed, locked, expired}},
+		{"a part of the Wi-Fi", &apiv1.ListRefusalsRequest{Place: "staf", Reasons: []string{"other"}}, []string{other}},
+		{"another place", &apiv1.ListRefusalsRequest{Place: "attic"}, nil},
+		{"a part of a person's name", &apiv1.ListRefusalsRequest{Who: "KI"}, []string{locked, expired}},
+		{"a part of a device's name", &apiv1.ListRefusalsRequest{Who: "den-lap"}, []string{computer, typed, expired}},
+		{"a computer's name", &apiv1.ListRefusalsRequest{Who: "pc-042"}, []string{computer}},
+		{"the end of an address", &apiv1.ListRefusalsRequest{Who: "00-53-99"}, []string{other, locked}},
+		{"a name and a reason", &apiv1.ListRefusalsRequest{Who: "kim", Reasons: []string{"password expired"}}, []string{expired}},
+		{"what somebody typed", &apiv1.ListRefusalsRequest{Who: "Correct-Horse"}, nil},
+	} {
+		if got := list(c.req); got != strings.Join(c.want, "; ") {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+	// Page by page, it's the same.
+	var pages []string
+	for cursor := ""; ; {
+		resp := call(t, client.ListRefusals, &apiv1.ListRefusalsRequest{PageSize: 1, Cursor: cursor})
+		pages = append(pages, resp.GetRefusals()[0].GetReason())
+		if cursor = resp.GetNextCursor(); cursor == "" {
+			break
+		}
+	}
+	if got := strings.Join(pages, ", "); got != "other, wrong password, account locked, password expired" {
+		t.Errorf("page by page: %s", got)
+	}
+	refused(t, "a reason that there isn't", client.ListRefusals, &apiv1.ListRefusalsRequest{Reasons: []string{"bad luck"}}, connect.CodeInvalidArgument, "isn't a reason")
+	refused(t, "half an address", client.ListRefusals, &apiv1.ListRefusalsRequest{Mac: "00:00:5e"}, connect.CodeInvalidArgument, "isn't a MAC address")
+	member := f.as("acme-member")
+	refused(t, "a member", member.networkSignIns().ListRefusals, &apiv1.ListRefusalsRequest{}, connect.CodePermissionDenied, "")
+	if got := call(t, f.as("other-admin").networkSignIns().ListRefusals, &apiv1.ListRefusalsRequest{Computers: true}).GetRefusals(); len(got) != 0 {
+		t.Errorf("another organization sees %v", got)
+	}
+
+	// Somebody who was never let in has a page, without any device: a refusal says nothing about whose one is.
+	person := call(t, b.whose().GetPerson, &apiv1.GetPersonRequest{Name: `example\KIM`})
+	if person.GetName() != `EXAMPLE\kim` || person.GetAccountId() != kim || len(person.GetDevices()) != 0 {
+		t.Errorf("the page: %v", person)
+	}
+	if got := call(t, b.whose().ListPeople, &apiv1.ListPeopleRequest{Search: "ki"}).GetAccounts(); len(got) != 1 || got[0] != `EXAMPLE\kim` {
+		t.Errorf("looking for them: %q", got)
+	}
+	f.exec(`INSERT INTO signin_refused_days VALUES ('acme', $1, current_date - 1, 'unknown', 2000, 41312), ('acme', $1, current_date - 1, 'computer', 5000, 7)`, key.GetServerId())
+	if n := call(t, client.ListRefusals, &apiv1.ListRefusalsRequest{}).GetOnlyCounted(); n != 41312 {
+		t.Errorf("%d were only counted", n)
+	}
+
+	// Two devices with one address: nobody can tell which it was.
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id, address_space_id) VALUES ('acme', $1, $2, 'lab')`, wired, radio)
+	if got := list(&apiv1.ListRefusalsRequest{DeviceId: cable}); got != "" {
+		t.Errorf("of a device whose address another one has: %q", got)
+	}
+
+	// That somebody is guessing is for administrators, too.
+	var guesses []nps.Record
+	for i := range 30 {
+		guesses = append(guesses, nps.Record{At: now, MAC: stranger, Name: "word" + strconv.Itoa(i), Reason: 8})
+	}
+	post(guesses...)
+	for who, c := range map[string]*browser{"a member": member, "an administrator": b} {
+		log := call(t, c.events().ListEvents, &apiv1.ListEventsRequest{})
+		var told []*apiv1.Event_SigninGuessing
+		for _, e := range log.GetEvents() {
+			if e.GetType() == guessing {
+				told = append(told, e.GetSigninGuessing())
+			}
+		}
+		if slices.Contains(log.GetTypes(), guessing) != (c == b) || (len(told) == 1) != (c == b) {
+			t.Errorf("%s sees %v, and is offered %q", who, told, log.GetTypes())
+		}
+		if c == b && (told[0].GetMac() != stranger || told[0].GetNames() < 10 || told[0].GetWifi() != "Staff" || strings.Contains(told[0].String(), "word")) {
+			t.Errorf("the event says %v", told[0])
 		}
 	}
 }

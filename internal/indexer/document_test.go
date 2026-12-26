@@ -41,7 +41,7 @@ func everything() Device {
 		MACs:  []string{"00:00:5e:00:53:02", "00:00:5e:00:53:01"}, Randomized: true, Vendors: []string{"Example Printers"}, Type: "printer",
 		ProbableVendors: []string{"Example Printers", "Example Networks", "Example Networks"}, // one of them is certain
 		Site:            &Ref{"s-1", "Office"}, Eyes: []Ref{{"e-2", "eye-south"}, {"e-1", "eye-north"}},
-		Tags: []string{"iot", "approved"}, Note: "Spare for the kitchen", Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", Ownership: "personal", Use: "main", Known: true, Visitor: true,
+		Tags: []string{"iot", "approved"}, Note: "Spare for the kitchen", Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", Ownership: "personal", Use: "main", SigninRefused: noon, SigninReasons: []string{"password expired", "wrong password"}, Known: true, Visitor: true,
 		FirstSeen: noon.Add(-time.Hour), LastSeen: noon, ArrivedAt: noon.Add(-time.Hour),
 		Names: []Name{
 			{"printer.home.arpa", "rdns", noon}, {"PRINTER", "netbios", noon}, {"printer.local", "mdns", noon.Add(-time.Minute)},
@@ -230,6 +230,7 @@ func TestProject(t *testing.T) {
  "first_seen": "2026-12-10T11:00:00Z",
  "last_seen": "2026-12-10T12:00:00Z",
  "note": "Spare for the kitchen", "person": "EXAMPLE\\sam", "person_id": "S-1-5-21-1-1-1-7", "ownership": "personal", "use": "main",
+ "signin_refused": "2026-12-10T12:00:00Z", "signin_reason": ["password expired", "wrong password"],
  "arrived_at": "2026-12-10T11:00:00Z",
  "dhcp": {"hostname": "Printer", "vendor_class": "Example Printer 5", "fingerprint": "1,3,6,15"},
  "bindings": [

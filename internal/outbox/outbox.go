@@ -88,6 +88,7 @@ func needsNoDevice(ev *eventsv1.Event) bool {
 		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone,
 		*eventsv1.Event_BusSuspended, *eventsv1.Event_BusUnguarded, *eventsv1.Event_BusGuarded, *eventsv1.Event_WorkerUnguarded, *eventsv1.Event_WorkerGuarded,
 		*eventsv1.Event_SwitchUnread, *eventsv1.Event_SwitchReadAgain, *eventsv1.Event_GearQuestion, // it may never have been read
+		*eventsv1.Event_SigninGuessing,
 		*eventsv1.Event_DhcpNetworkFull, *eventsv1.Event_DhcpNetworkFreed,
 		*eventsv1.Event_WorkerShutOut, *eventsv1.Event_RangeRoundsStopped:
 		return true

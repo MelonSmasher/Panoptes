@@ -1083,6 +1083,8 @@
         },
         "type": "nested"
       },
+      "signin_reason": {"type": "keyword"},
+      "signin_refused": {"type": "date"},
       "site": {
         "properties": {
           "id": {"ignore_above": 1024, "normalizer": "lowercase", "type": "keyword"},

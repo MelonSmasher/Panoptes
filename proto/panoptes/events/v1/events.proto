@@ -37,7 +37,7 @@ message Event {
 
   // The device this is about. For device.ip_conflict, that's the one that holds the address. If a virtual
   // gateway does, it's the first other one, and unset if there's none.
-  // Unset only for dhcp.rogue_server, whose server needn't be a known device, sometimes for gateway.new, for
+  // Unset only for dhcp.rogue_server, whose server needn't be a known device, sometimes for gateway.new and signin.guessing, for
   // dhcp.network_full, dhcp.network_freed, notification.failed, the eye.*, bus.*, worker.* and range.* events, and for the rule.* events, unless a rule.matched is about just one.
   optional string device_id = 5;
 
@@ -125,6 +125,7 @@ message Event {
     GearQuestion gear_question = 191;
     // From ingest.
     SwitchOnPort switch_on_port = 204;
+    SigninGuessing signin_guessing = 207;
     // From the notifier, about trying every TCP port.
     WorkerShutOut worker_shut_out = 157;
     RangeRoundsStopped range_rounds_stopped = 158;
@@ -841,6 +842,26 @@ message GearQuestion {
     string name = 2;
     string why = 3;
   }
+}
+
+// Somebody may be guessing names or passwords to get into the network. It's either about a device where many different names were tried
+// within an hour, or about a person whose name was tried on many devices. It never says which names were tried: people type their password
+// there by mistake. Only administrators get to see it.
+message SigninGuessing {
+  // The device's MAC address. The event has its ID as well, if Panoptes knows it. Empty if it's about a person, and only zeros once
+  // somebody has deleted a device that had it.
+  bytes mac = 1;
+  // How many different names there were, at least.
+  uint32 names = 2;
+  // The person's account, and its permanent ID. Empty if it's about a device.
+  string account_id = 3;
+  string account = 4;
+  // On how many devices that was, without those where that person has been let in before.
+  uint32 devices = 5;
+  // Where it was last: the access point or the switch, as it calls itself, its address, and the Wi-Fi. Each can be empty.
+  string nas = 6;
+  string nas_address = 7;
+  string wifi = 8;
 }
 
 // A switch, a router or an access point is read again.

@@ -1,3 +1,4 @@
+import { reasons } from "../../../../api/networkSignIns";
 import type { Filter, FilterType, Subject } from "../types";
 import { systems } from "../../parts/systems";
 import { proxies } from "../../parts/reverseProxy";
@@ -71,6 +72,8 @@ export const filters: SampleFilter[] = [
   filter("device", "person.id", "keyword", "S-1-5-21-1000-1000-1000-1107", "Whoever has the device or mainly uses it, by the permanent ID of their account or by a whole name that somebody typed", one),
   filter("device", "ownership", "keyword", "personal", "Whose the device is, if somebody has signed in on it: the company's, personal, or unknown", { single: true, values: ["company", "personal", "unknown"] }),
   filter("device", "use", "keyword", "shared", "Whether one person mainly uses the device (main), several do (shared), several computers do in turn (adapter), or it's too early to say (early)", { single: true, values: ["main", "shared", "early", "adapter"] }),
+  filter("device", "signin.refused", "time", "<7d", "When somebody was last refused on the device as they signed in to the network, in the last 90 days: a date, or an age", { single: true, anyAge: true, facet: false }),
+  filter("device", "signin.reason", "keyword", "password expired", "Why somebody was refused on the device in the last 90 days as they signed in to the network", { anyAge: true, values: [...reasons] }),
   filter("device", "first_seen", "time", "<7d", "When the device was first seen: a date, or an age", one),
   filter("device", "last_seen", "time", "<24h", "When the device was last seen: a date, or an age", { single: true, anyAge: true }),
   filter("device", "eye", "ref", "eye-1", "An eye that has seen the device"),

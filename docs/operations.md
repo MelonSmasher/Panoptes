@@ -281,6 +281,7 @@ Panoptes cleans up by itself:
 | Records of each sweep and each reading of a switch | 14 to 45 days |
 | On which days each device was there | 90 days |
 | [Who signed in](network-signins.md) on each device to the network | the last 150 days with a sign-in for each account. Refused computer names and computers' own accounts: 90 days. See [whose a device is](whose-devices.md) |
+| [Who was refused](network-signins.md#refused-sign-ins) as they signed in to the network, and on which MAC addresses each person was let in | 90 days |
 | When eyes were offline, or lost what they saw | 97 days |
 | Events, and the history of addresses, names, services and places | 2 years. Set `PANOPTES_HISTORY_KEPT`. |
 | The list of sent alerts | 90 days. Set `PANOPTES_ALERTS_KEPT_DAYS`. |

@@ -23,7 +23,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 23
+const projection = 24
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -101,6 +101,10 @@ type Document struct {
 	PersonID  string `json:"person_id,omitempty"`
 	Ownership string `json:"ownership,omitempty"`
 	Use       string `json:"use,omitempty"`
+	// SigninRefused is when somebody was last refused as they signed in to the network on it, and SigninReasons why, since then and before. These
+	// are for administrators only, too.
+	SigninRefused time.Time `json:"signin_refused,omitzero"`
+	SigninReasons []string  `json:"signin_reason,omitempty"`
 
 	FirstSeen time.Time `json:"first_seen,omitzero"`
 	LastSeen  time.Time `json:"last_seen,omitzero"`
@@ -132,7 +136,7 @@ type Document struct {
 }
 
 // People are the parts of a document that only administrators get to see.
-var People = []string{"person", "person_id", "ownership", "use"}
+var People = []string{"person", "person_id", "ownership", "use", "signin_refused", "signin_reason"}
 
 // Kind is what kind of device something is.
 type Kind struct {
@@ -341,6 +345,7 @@ func Project(d Device) Document {
 		OrgID: d.OrgID, DeviceID: d.DeviceID, Version: d.Version,
 		Status: d.status(), Randomized: d.Randomized, Known: d.Known, Visitor: d.Visitor,
 		MACs: sorted(d.MACs), Vendors: sorted(d.Vendors), Site: d.Site, Tags: sorted(d.Tags), Note: d.Note, Person: d.Person, PersonID: d.PersonID, Ownership: d.Ownership, Use: d.Use,
+		SigninRefused: d.SigninRefused, SigninReasons: d.SigninReasons,
 		FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, ArrivedAt: d.ArrivedAt,
 	}
 	doc.ProbableVendors = sorted(slices.DeleteFunc(slices.Clone(d.ProbableVendors), func(v string) bool { return slices.Contains(d.Vendors, v) }))

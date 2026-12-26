@@ -22,7 +22,15 @@ var station = regexp.MustCompile(`(?s)^(?:[0-9A-Fa-f]{12}|[0-9A-Fa-f]{2}(?:-[0-9
 // wifi is the name of the Wi-Fi that a device has signed in to, or "" if the record doesn't say: it's about a cable, the
 // sign-in was refused, or what's there isn't what the RFC says. Some access points can be told to put something else there.
 func (r *Record) wifi() string {
-	if r.Event != 6272 || r.Port != "Wi-Fi" {
+	if r.Event != 6272 {
+		return ""
+	}
+	return r.wifiName()
+}
+
+// wifiName is the same, also of a sign-in that was refused.
+func (r *Record) wifiName() string {
+	if r.Port != "Wi-Fi" {
 		return ""
 	}
 	match := station.FindStringSubmatch(r.CalledStationID)

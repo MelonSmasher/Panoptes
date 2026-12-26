@@ -825,6 +825,35 @@ func TestIntegrationPostgresReadsWhose(t *testing.T) {
 	}
 }
 
+// Why nobody got into the network from a device. A computer at its login screen is ordinary, and with two devices of one address, nobody can tell which it was.
+func TestIntegrationPostgresReadsRefusals(t *testing.T) {
+	t.Parallel()
+	pool := inventory(t)
+	for i, id := range []string{"phone", "laptop", "clone", "printer"} {
+		device(t, pool, "acme", id, "mac", "active")
+		exec(t, pool, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, $2)`, fmt.Sprintf("02:00:5e:00:54:%02x", i), id)
+	}
+	exec(t, pool, `INSERT INTO device_macs (org_id, mac, device_id, address_space_id) VALUES ('acme', '02:00:5e:00:54:02', 'printer', 'lab')`)
+	exec(t, pool, `INSERT INTO signin_servers (org_id, server_id, name) VALUES ('acme', 'one', 'One')`)
+	exec(t, pool, `INSERT INTO signin_refusals (org_id, server_id, day, mac, kind, identity_key, account, reason, code, nas, nas_address, port, wifi, nas_port, first_at, last_at, total)
+		SELECT 'acme', 'one', date '2026-12-01' + n, mac::macaddr, kind, CASE kind WHEN 'person' THEN 'S-1' ELSE '' END, CASE kind WHEN 'unknown' THEN '' ELSE 'x' END, reason, 0, '', '', 'Wi-Fi', '', 0, timestamptz '2026-12-01T12:00:00Z' + n * interval '1 day', timestamptz '2026-12-01T12:00:00Z' + n * interval '1 day', 1
+		FROM (VALUES (1, '02:00:5e:00:54:00', 'person', 'wrong password'), (3, '02:00:5e:00:54:00', 'unknown', 'password expired'), (2, '02:00:5e:00:54:00', 'person', 'wrong password'),
+			(9, '02:00:5e:00:54:00', 'computer', 'not allowed'), (4, '02:00:5e:00:54:01', 'computer', 'not allowed'), (5, '02:00:5e:00:54:02', 'person', 'wrong password')) v (n, mac, kind, reason)`)
+	devices, err := NewPostgres(dbtest.AppOf(pool)).Devices(t.Context(), []Key{{"acme", "phone"}, {"acme", "laptop"}, {"acme", "clone"}, {"acme", "printer"}})
+	if err != nil || len(devices) != 4 {
+		t.Fatalf("%d devices, %v", len(devices), err)
+	}
+	for _, d := range devices {
+		got := strings.Join(d.SigninReasons, ", ")
+		if !d.SigninRefused.IsZero() {
+			got += " " + d.SigninRefused.UTC().Format(time.DateOnly)
+		}
+		if want := map[string]string{"phone": "password expired, wrong password 2026-12-04"}[d.DeviceID]; got != want {
+			t.Errorf("%s: %q, want %q", d.DeviceID, got, want)
+		}
+	}
+}
+
 // What the index lacks of a device is there for as long as that's so.
 func TestIntegrationGaps(t *testing.T) {
 	t.Parallel()

@@ -182,6 +182,9 @@ func TestBackupToAShareThatIsNotMounted(t *testing.T) {
 	}
 	h.write(t, "mounted", "")
 	h.backup(t, "--to", share)
+	if !strings.Contains(read(t, h.fake, "log"), "--exclude-table-data=public.signin_tries") {
+		t.Error("the backup has what names were tried")
+	}
 	if n := strings.Count(read(t, h.fake, "log"), "INSERT INTO backups"); n != 4 {
 		t.Errorf("%d backups are noted down, want 4", n)
 	}

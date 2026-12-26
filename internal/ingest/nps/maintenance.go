@@ -3,6 +3,8 @@ package nps
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,7 +38,12 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		{"signin_days", "last_at<$1 AND kind<>'person'", trusted.Add(-90 * day)},
 		{"signin_gaps", "until_at<$1", trusted.Add(-90 * day)},
 		{"signin_wifi", "last_at<$1", trusted.Add(-90 * day)},
+		{"signin_let_in", "last_at<$1", trusted.Add(-90 * day)},
 		{"signin_posts", "posted<=$1", now.Add(-time.Minute)},
+		{"signin_refused_days", "day<$1", trusted.AddDate(0, 0, -refusedDays).Format(time.DateOnly)},
+		// These two are only for telling once that somebody is guessing now.
+		{"signin_tries", "since<=$1", now.Add(-2 * time.Hour)},
+		{"signin_guesses", "told_at<=$1", now.Add(-toldAgain)},
 	} {
 		// Only the fixed identifiers and predicates above are interpolated.
 		sql := "DELETE FROM " + q.table + " WHERE ctid IN (SELECT ctid FROM " + q.table + " WHERE " + q.expired + " LIMIT 1000 FOR UPDATE SKIP LOCKED)"
@@ -49,6 +56,9 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 				break
 			}
 		}
+	}
+	if err := forgetRefusals(ctx, pool, now); err != nil {
+		return err
 	}
 	rows, err := pool.Query(ctx, `SELECT DISTINCT org_id,server_id FROM signin_waiting`)
 	if err != nil {
@@ -77,7 +87,15 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 					return err
 				}
 				count = len(records)
-				if err = w.batch(ctx, records, false); err != nil {
+				macs := make([]string, len(records))
+				for i, r := range records {
+					macs[i] = r.MAC
+				}
+				holders, err := w.hold(ctx, macs)
+				if err != nil {
+					return err
+				}
+				if err = w.batch(ctx, records, holders, false); err != nil {
 					return err
 				}
 				return w.finish(ctx, 0, 0, nil)
@@ -94,6 +112,47 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// forgetRefusals deletes the days that are too old, and has the search index look again at the devices that these were about.
+func forgetRefusals(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
+	trusted, err := inventory.Trusted(ctx, pool, now)
+	if err != nil {
+		return err
+	}
+	for {
+		n := 0
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			rows, _ := tx.Query(ctx, `DELETE FROM signin_refusals WHERE ctid IN (SELECT ctid FROM signin_refusals WHERE day < $1 ORDER BY day LIMIT 1000 FOR UPDATE SKIP LOCKED)
+				RETURNING org_id, mac::text`, trusted.AddDate(0, 0, -refusedDays).Format(time.DateOnly))
+			about := map[string][]string{}
+			var org, mac string
+			tag, err := pgx.ForEachRow(rows, []any{&org, &mac}, func() error { about[org] = append(about[org], mac); return nil })
+			if err != nil {
+				return err
+			}
+			n = int(tag.RowsAffected())
+			for _, org := range slices.Sorted(maps.Keys(about)) {
+				w := writer{Tx: tx, org: org}
+				holders, err := w.hold(ctx, about[org])
+				if err != nil {
+					return err
+				}
+				var devices []string
+				for _, h := range holders {
+					devices = append(devices, h.devices...)
+				}
+				slices.Sort(devices)
+				if err := w.reindex(ctx, slices.Compact(devices)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil || n < 1000 {
+			return err
+		}
+	}
 }
 
 type SignIn struct {

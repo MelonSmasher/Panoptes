@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { SignIn } from "../../../api/networkSignIns";
+import type { Refusal, RefusalPage, SignIn } from "../../../api/networkSignIns";
 import type { Whose } from "../../../api/whose";
 import { fakeAuth } from "../../../test/render";
 import { renderSearch, strayImages } from "../testing";
@@ -9,7 +9,7 @@ import { renderSearch, strayImages } from "../testing";
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
 const none: Whose = { ownership: "unknown", person: "", use: "", personDays: 0, days: 0, computer: "", computers: 0, computersUnanswered: false, leftOut: [] };
 const api = vi.hoisted(() => ({ device: vi.fn(), set: vi.fn(async () => ({ changed: 1 })), people: vi.fn(async () => ["EXAMPLE\\alma", "EXAMPLE\\sam"]) }));
-const signIns = vi.hoisted(() => ({ device: vi.fn() }));
+const signIns = vi.hoisted(() => ({ device: vi.fn(), refused: vi.fn(async (): Promise<RefusalPage> => ({ refusals: [], next: "", onlyCounted: 0 })) }));
 vi.mock("../../../api/whose", async (real) => ({ ...(await real<object>()), useWhose: () => api }));
 vi.mock("../../../api/networkSignIns", async (real) => ({ ...(await real<object>()), useSignIns: () => signIns }));
 
@@ -148,4 +148,23 @@ test("members don't see any of it", async () => {
   await screen.findByRole("heading", { level: 1 });
   expect(screen.queryByRole("region", { name: "Whose it is" })).toBeNull();
   expect(api.device).not.toHaveBeenCalled();
+});
+
+test("says who was refused on it, why and where, and leads to the rest", async () => {
+  const one: Refusal = { id: "1", kind: "person", account: "EXAMPLE\\sam", accountId: "S-7", mac: "02:00:5e:00:53:01", vendor: "", reason: "password expired", code: 0, port: "Wi-Fi", at: "ap-lobby", wifi: "Staff", portNumber: 0, first: ago(1), last: ago(1), times: 3 };
+  signIns.refused.mockResolvedValue({ refusals: [one, { ...one, id: "2", kind: "unknown", account: "", reason: "wrong password", times: 1 }, ...["3", "4", "5", "6"].map((id) => ({ ...one, id }))], next: "", onlyCounted: 0 });
+  show({});
+  const refused = await screen.findByRole("region", { name: "Refused sign-ins" });
+  const rows = within(refused).getAllByRole("listitem");
+  expect(rows).toHaveLength(5);
+  expect(rows[0]!.textContent).toBe("Password expired 1 day ago, 3 times that dayEXAMPLE\\sam, at ap-lobby, Wi-Fi Staff");
+  expect(rows[1]!.textContent).toBe("Wrong name or password 1 day agoAn unknown name, at ap-lobby, Wi-Fi Staff");
+  expect(within(refused).getByRole("link", { name: "See them all" }).getAttribute("href")).toBe("/monitor/refused?device=dev_02");
+  expect(signIns.refused).toHaveBeenCalledWith({ deviceId: "dev_02", accountId: undefined }, "", expect.anything());
+});
+
+test("leaves that out for others than administrators", async () => {
+  show({}, [], "member");
+  await screen.findByRole("heading", { level: 1 });
+  expect(signIns.refused).not.toHaveBeenCalled();
 });

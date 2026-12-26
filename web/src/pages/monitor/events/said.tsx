@@ -3,6 +3,7 @@ import { DeviceName } from "../../../parts/DeviceName";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { dayWords, utcDayWords } from "../../../parts/dates";
+import { PersonLink, personPath } from "../../../parts/PersonLink";
 import { Pivots } from "../../../parts/Pivots";
 import { called, capital, counted, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
@@ -259,6 +260,13 @@ export function said({ type, device, site, detail }: Event): Said {
           "Is held back by its host's firewall guard again"
         ),
       };
+    case "guessing": {
+      const { mac, names, account, devices } = detail;
+      const see = (search: Record<string, string>) => <Link to={`/monitor/refused?${new URLSearchParams(search)}`}>See them</Link>;
+      return account
+        ? { who: <PersonLink name={account} />, what: <>Somebody may be guessing this password: it was refused on {counted(devices, "device")} within an hour. <Link to={personPath(account)}>See them</Link></> }
+        : { who: who ?? (mac ? <Pivot filter="mac" value={mac} /> : "A deleted device"), what: <>Somebody may be guessing here: {names} names or more were refused within an hour{mac && <>. {see({ mac })}</>}</> };
+    }
     case "gear": {
       if (detail.cause === "retired") {
         const one = detail.total === 1 && detail.gear[0];

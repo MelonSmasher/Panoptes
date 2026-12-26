@@ -150,6 +150,8 @@ export type EventDetail =
   | { kind: "dhcp_network"; network: string; taken: number; all: number; rangeId: string }
   /** Nobody tries every port of a device any more. It had trouble in the usual scans, or else so many times while that was being done. Without an end, it takes somebody to allow it again. */
   | { kind: "rounds_off"; usualScans: boolean; times: number; until?: Date }
+  /** Many names were tried on one device within an hour, or one person's name on many devices: then there's an account. */
+  | { kind: "guessing"; mac: string; names: number; account: string; devices: number; at: string; wifi: string }
   /** A switch that nobody reads, because its login is kept back, or that's read again: then there's no reason. */
   | { kind: "gear"; network: string; cause: string; gear: { address: string; name: string; why: string }[]; total: number; why: string; help: string }
   | { kind: "unread"; switch: Named; why: string; help: string; since?: Date }

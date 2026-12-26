@@ -48,6 +48,8 @@ export const pages: [at: string, heading: string | RegExp][] = [
   ["/monitor/rules/add?search=saved_remote", "Rules"],
   ["/monitor/channels/add", "On call"],
   ["/monitor/sent", newest],
+  ["/monitor/refused?computers=shown", newest],
+  ["/monitor/refused?who=nobody", "Nobody was refused like that"],
   ["/settings/eyes", "eye-office"],
   ["/settings/eyes/eye_eye-warehouse", "Its host"],
   ["/settings/eyes/add", "Add an eye"],

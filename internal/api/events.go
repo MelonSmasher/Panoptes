@@ -1,12 +1,14 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"fmt"
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -25,14 +27,19 @@ const (
 	maxEventVulns = 10  // in one event, which can have a hundred
 )
 
-// whoseChanged is what only administrators get to see, as the sign-ins that it comes from.
-const whoseChanged = "device.whose_changed"
+// whoseChanged and guessing are what only administrators get to see, as the sign-ins that they come from.
+const (
+	whoseChanged = "device.whose_changed"
+	guessing     = "signin.guessing"
+)
+
+var aboutPeople = []string{whoseChanged, guessing}
 
 // eventTypes are the types that something writes to the log, in the order to show them.
 var eventTypes = []string{
 	"device.new", "device.returned", "device.stale", "device.ip_changed", "device.ip_conflict", "device.hostname_changed", "device.classified", whoseChanged,
 	"device.moved", "device.vlan_changed", "device.new_on_port",
-	"dhcp.rogue_server", "gateway.new", "dhcp.network_full", "dhcp.network_freed", "service.opened", "service.closed", "service.uncommon", "service.database_open", "service.cert_changed",
+	"dhcp.rogue_server", "gateway.new", guessing, "dhcp.network_full", "dhcp.network_freed", "service.opened", "service.closed", "service.uncommon", "service.database_open", "service.cert_changed",
 	"service.cert_expiring", "service.hostkey_changed", "service.page_changed", "vuln.new", "vuln.kev", "vuln.epss", "rule.matched", "rule.failing", "rule.works_again", "device.conflict", "device.updated", "device.merged", "device.retired",
 	"eye.offline", "eye.online", "eye.unapproved", "eye.copied", "eye.overrun", "eye.last_watch", "eye.disagreement", "switch.claims_host", "switch.unread", "switch.read_again", "switch.on_port", "gear.question", "bus.filling", "bus.set_aside", "disk.filling", "disk.freed", "deletion.announced", "deletion.done",
 	"bus.suspended", "bus.unguarded", "bus.guarded", "worker.unguarded", "worker.guarded",
@@ -63,7 +70,7 @@ type eventsWanted struct {
 
 	// few says that the sites have few devices, and rare that there are few events of these types.
 	few, rare bool
-	// noPeople leaves out what only administrators get to see: whose a device has become.
+	// noPeople leaves out what only administrators get to see: see aboutPeople.
 	noPeople bool
 }
 
@@ -97,7 +104,7 @@ func (w eventsWanted) sql(limit int) (before, from string, args []any) {
 		and("ev.occurred_at < " + arg(*w.until))
 	}
 	if w.noPeople {
-		and("ev.type <> '" + whoseChanged + "'")
+		and("ev.type NOT IN ('" + strings.Join(aboutPeople, "', '") + "')")
 	}
 	if w.hideBaseline {
 		and("NOT ev.baseline")
@@ -212,7 +219,7 @@ func (s eventService) ListEvents(ctx context.Context, req *connect.Request[apiv1
 	}
 	resp := &apiv1.ListEventsResponse{Types: s.eventTypes()}
 	if want.noPeople {
-		resp.Types = slices.DeleteFunc(resp.Types, func(t string) bool { return t == whoseChanged })
+		resp.Types = slices.DeleteFunc(resp.Types, func(t string) bool { return slices.Contains(aboutPeople, t) })
 	}
 	if len(list) > size {
 		list = list[:size]
@@ -526,6 +533,13 @@ func (l *eventLog) describe(e *apiv1.Event, ev *eventsv1.Event) {
 			about.Gear = append(about.Gear, &apiv1.Event_GearQuestion_Gear{Address: g.GetAddress(), Name: g.GetName(), Why: g.GetWhy()})
 		}
 		e.Detail = &apiv1.Event_GearQuestion_{GearQuestion: about}
+	case *eventsv1.Event_SigninGuessing:
+		g := d.SigninGuessing
+		mac := net.HardwareAddr(g.GetMac()).String()
+		if !slices.ContainsFunc(g.GetMac(), func(b byte) bool { return b != 0 }) {
+			mac = "" // the device was deleted
+		}
+		e.Detail = &apiv1.Event_SigninGuessing_{SigninGuessing: &apiv1.Event_SigninGuessing{Mac: mac, Names: g.GetNames(), Account: g.GetAccount(), Devices: g.GetDevices(), Nas: cmp.Or(g.GetNas(), g.GetNasAddress()), Wifi: g.GetWifi()}}
 	case *eventsv1.Event_BusSuspended:
 		u := d.BusSuspended
 		about := &apiv1.Event_Suspended{Until: u.GetUntil(), MessagesPerSecond: u.GetMessagesPerSecond(), BytesPerSecond: u.GetBytesPerSecond(), Heartbeats: u.GetHeartbeats(), OtherName: u.GetOtherName()}

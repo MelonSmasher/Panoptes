@@ -1,6 +1,6 @@
 // Runs parsed queries over the sample devices, as the search index would.
 
-import { sampleWhose } from "../../../../api/whoseSample";
+import { sampleRefusals, sampleWhose } from "../../../../api/whoseSample";
 import type { TextRange } from "../../../../text/untrusted";
 import type { Location } from "../network";
 import type { Binding, FoundWord, Service } from "../types";
@@ -27,6 +27,8 @@ export function searchable(device: SampleDevice): Binding[] {
   const open = device.bindings.filter((b) => !b.to);
   return open.length > 0 ? open : device.bindings.slice(0, 1);
 }
+
+const refusedOn = (id: string) => sampleRefusals().filter((r) => r.device?.id === id && r.kind !== "computer");
 
 /** The values a device or a part of it has for a filter, spelled as a query spells them. */
 export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part): string[] {
@@ -96,6 +98,10 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
     case "ownership":
     case "use":
       return [sampleWhose(device.id)[filter.name] ?? []].flat();
+    case "signin.refused":
+      return refusedOn(device.id).slice(0, 1).map((r) => r.last.toISOString());
+    case "signin.reason":
+      return [...new Set(refusedOn(device.id).map((r) => r.reason))];
     case "device.type":
       return device.kind.type ? [device.kind.type] : [];
     case "support": {

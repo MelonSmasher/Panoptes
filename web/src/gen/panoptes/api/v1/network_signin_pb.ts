@@ -6,13 +6,15 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Named } from "./search_pb";
+import { file_panoptes_api_v1_search } from "./search_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file panoptes/api/v1/network_signin.proto.
  */
 export const file_panoptes_api_v1_network_signin: GenFile = /*@__PURE__*/
-  fileDesc("CiRwYW5vcHRlcy9hcGkvdjEvbmV0d29ya19zaWduaW4ucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIpChlDcmVhdGVTaWduSW5TZXJ2ZXJSZXF1ZXN0EgwKBG5hbWUYASABKAkiRAoaQ3JlYXRlU2lnbkluU2VydmVyUmVzcG9uc2USEQoJc2VydmVyX2lkGAEgASgJEhMKBnNlY3JldBgCIAEoCUIDgAEBIi4KGVJldm9rZVNpZ25JblNlcnZlclJlcXVlc3QSEQoJc2VydmVyX2lkGAEgASgJIhwKGlJldm9rZVNpZ25JblNlcnZlclJlc3BvbnNlIi4KGURlbGV0ZVNpZ25JblNlcnZlclJlcXVlc3QSEQoJc2VydmVyX2lkGAEgASgJIhwKGkRlbGV0ZVNpZ25JblNlcnZlclJlc3BvbnNlIhoKGExpc3RTaWduSW5TZXJ2ZXJzUmVxdWVzdCJLChlMaXN0U2lnbkluU2VydmVyc1Jlc3BvbnNlEi4KB3NlcnZlcnMYASADKAsyHS5wYW5vcHRlcy5hcGkudjEuU2lnbkluU2VydmVyIpwDCgxTaWduSW5TZXJ2ZXISEQoJc2VydmVyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSKQoFaGVhcmQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKBm9sZGVzdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmVjZWl2ZWQYBSABKAMSDgoGc3RvcmVkGAYgASgDEg8KB3JlZnVzZWQYByABKAMSDwoHd2FpdGluZxgIIAEoAxIoCgRnYXBzGAkgAygLMhoucGFub3B0ZXMuYXBpLnYxLlNpZ25JbkdhcBIOCgZzaWxlbnQYCiABKAgSDwoHcmV2b2tlZBgLIAEoCBIuCgpsaW1pdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5jbG9ja19haGVhZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZGV2aWNlcxgOIAEoDRIQCghhZGRlZF9ieRgPIAEoCSJhCglTaWduSW5HYXASKQoFc2luY2UYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEikKBXVudGlsGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCItChhMaXN0RGV2aWNlU2lnbkluc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIo4BChlMaXN0RGV2aWNlU2lnbkluc1Jlc3BvbnNlEi8KB2VudHJpZXMYASADKAsyHi5wYW5vcHRlcy5hcGkudjEuTmV0d29ya1NpZ25JbhIXCg9yZXBvcnRzX21pc3NpbmcYAiABKAgSJwoDZ2FwGAMgASgLMhoucGFub3B0ZXMuYXBpLnYxLlNpZ25JbkdhcCJmCg1OZXR3b3JrU2lnbkluEgwKBGtpbmQYASABKAkSDwoHYWNjb3VudBgCIAEoCRIoCgRsYXN0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRkYXlzGAQgASgFMrsEChROZXR3b3JrU2lnbkluU2VydmljZRJtChJDcmVhdGVTaWduSW5TZXJ2ZXISKi5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlU2lnbkluU2VydmVyUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVTaWduSW5TZXJ2ZXJSZXNwb25zZRJtChJSZXZva2VTaWduSW5TZXJ2ZXISKi5wYW5vcHRlcy5hcGkudjEuUmV2b2tlU2lnbkluU2VydmVyUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5SZXZva2VTaWduSW5TZXJ2ZXJSZXNwb25zZRJtChJEZWxldGVTaWduSW5TZXJ2ZXISKi5wYW5vcHRlcy5hcGkudjEuRGVsZXRlU2lnbkluU2VydmVyUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5EZWxldGVTaWduSW5TZXJ2ZXJSZXNwb25zZRJqChFMaXN0U2lnbkluU2VydmVycxIpLnBhbm9wdGVzLmFwaS52MS5MaXN0U2lnbkluU2VydmVyc1JlcXVlc3QaKi5wYW5vcHRlcy5hcGkudjEuTGlzdFNpZ25JblNlcnZlcnNSZXNwb25zZRJqChFMaXN0RGV2aWNlU2lnbklucxIpLnBhbm9wdGVzLmFwaS52MS5MaXN0RGV2aWNlU2lnbkluc1JlcXVlc3QaKi5wYW5vcHRlcy5hcGkudjEuTGlzdERldmljZVNpZ25JbnNSZXNwb25zZULGAQoTY29tLnBhbm9wdGVzLmFwaS52MUISTmV0d29ya1NpZ25pblByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("CiRwYW5vcHRlcy9hcGkvdjEvbmV0d29ya19zaWduaW4ucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIpChlDcmVhdGVTaWduSW5TZXJ2ZXJSZXF1ZXN0EgwKBG5hbWUYASABKAkiRAoaQ3JlYXRlU2lnbkluU2VydmVyUmVzcG9uc2USEQoJc2VydmVyX2lkGAEgASgJEhMKBnNlY3JldBgCIAEoCUIDgAEBIi4KGVJldm9rZVNpZ25JblNlcnZlclJlcXVlc3QSEQoJc2VydmVyX2lkGAEgASgJIhwKGlJldm9rZVNpZ25JblNlcnZlclJlc3BvbnNlIi4KGURlbGV0ZVNpZ25JblNlcnZlclJlcXVlc3QSEQoJc2VydmVyX2lkGAEgASgJIhwKGkRlbGV0ZVNpZ25JblNlcnZlclJlc3BvbnNlIhoKGExpc3RTaWduSW5TZXJ2ZXJzUmVxdWVzdCJLChlMaXN0U2lnbkluU2VydmVyc1Jlc3BvbnNlEi4KB3NlcnZlcnMYASADKAsyHS5wYW5vcHRlcy5hcGkudjEuU2lnbkluU2VydmVyIpwDCgxTaWduSW5TZXJ2ZXISEQoJc2VydmVyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSKQoFaGVhcmQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKBm9sZGVzdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmVjZWl2ZWQYBSABKAMSDgoGc3RvcmVkGAYgASgDEg8KB3JlZnVzZWQYByABKAMSDwoHd2FpdGluZxgIIAEoAxIoCgRnYXBzGAkgAygLMhoucGFub3B0ZXMuYXBpLnYxLlNpZ25JbkdhcBIOCgZzaWxlbnQYCiABKAgSDwoHcmV2b2tlZBgLIAEoCBIuCgpsaW1pdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5jbG9ja19haGVhZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZGV2aWNlcxgOIAEoDRIQCghhZGRlZF9ieRgPIAEoCSJhCglTaWduSW5HYXASKQoFc2luY2UYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEikKBXVudGlsGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCItChhMaXN0RGV2aWNlU2lnbkluc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIo4BChlMaXN0RGV2aWNlU2lnbkluc1Jlc3BvbnNlEi8KB2VudHJpZXMYASADKAsyHi5wYW5vcHRlcy5hcGkudjEuTmV0d29ya1NpZ25JbhIXCg9yZXBvcnRzX21pc3NpbmcYAiABKAgSJwoDZ2FwGAMgASgLMhoucGFub3B0ZXMuYXBpLnYxLlNpZ25JbkdhcCJmCg1OZXR3b3JrU2lnbkluEgwKBGtpbmQYASABKAkSDwoHYWNjb3VudBgCIAEoCRIoCgRsYXN0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRkYXlzGAQgASgFIqwBChNMaXN0UmVmdXNhbHNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRILCgNtYWMYAiABKAkSEgoKYWNjb3VudF9pZBgDIAEoCRIPCgdyZWFzb25zGAQgAygJEg0KBXBsYWNlGAUgASgJEhEKCWNvbXB1dGVycxgGIAEoCBIRCglwYWdlX3NpemUYByABKA0SDgoGY3Vyc29yGAggASgJEgsKA3dobxgJIAEoCSJtChRMaXN0UmVmdXNhbHNSZXNwb25zZRIqCghyZWZ1c2FscxgBIAMoCzIYLnBhbm9wdGVzLmFwaS52MS5SZWZ1c2FsEhMKC25leHRfY3Vyc29yGAIgASgJEhQKDG9ubHlfY291bnRlZBgDIAEoBCLvAgoHUmVmdXNhbBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEg8KB2FjY291bnQYAyABKAkSEgoKYWNjb3VudF9pZBgEIAEoCRImCgZkZXZpY2UYBSABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSCwoDbWFjGAYgASgJEg4KBnZlbmRvchgHIAEoCRIOCgZyZWFzb24YCCABKAkSDAoEY29kZRgJIAEoDRIOCgZzZXJ2ZXIYCiABKAkSDAoEcG9ydBgLIAEoCRILCgNuYXMYDCABKAkSEwoLbmFzX2FkZHJlc3MYDSABKAkSDAoEd2lmaRgOIAEoCRIQCghuYXNfcG9ydBgPIAEoBBIpCgVmaXJzdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoEbGFzdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFdGltZXMYEiABKAQymAUKFE5ldHdvcmtTaWduSW5TZXJ2aWNlEm0KEkNyZWF0ZVNpZ25JblNlcnZlchIqLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVTaWduSW5TZXJ2ZXJSZXF1ZXN0GisucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVNpZ25JblNlcnZlclJlc3BvbnNlEm0KElJldm9rZVNpZ25JblNlcnZlchIqLnBhbm9wdGVzLmFwaS52MS5SZXZva2VTaWduSW5TZXJ2ZXJSZXF1ZXN0GisucGFub3B0ZXMuYXBpLnYxLlJldm9rZVNpZ25JblNlcnZlclJlc3BvbnNlEm0KEkRlbGV0ZVNpZ25JblNlcnZlchIqLnBhbm9wdGVzLmFwaS52MS5EZWxldGVTaWduSW5TZXJ2ZXJSZXF1ZXN0GisucGFub3B0ZXMuYXBpLnYxLkRlbGV0ZVNpZ25JblNlcnZlclJlc3BvbnNlEmoKEUxpc3RTaWduSW5TZXJ2ZXJzEikucGFub3B0ZXMuYXBpLnYxLkxpc3RTaWduSW5TZXJ2ZXJzUmVxdWVzdBoqLnBhbm9wdGVzLmFwaS52MS5MaXN0U2lnbkluU2VydmVyc1Jlc3BvbnNlEmoKEUxpc3REZXZpY2VTaWduSW5zEikucGFub3B0ZXMuYXBpLnYxLkxpc3REZXZpY2VTaWduSW5zUmVxdWVzdBoqLnBhbm9wdGVzLmFwaS52MS5MaXN0RGV2aWNlU2lnbkluc1Jlc3BvbnNlElsKDExpc3RSZWZ1c2FscxIkLnBhbm9wdGVzLmFwaS52MS5MaXN0UmVmdXNhbHNSZXF1ZXN0GiUucGFub3B0ZXMuYXBpLnYxLkxpc3RSZWZ1c2Fsc1Jlc3BvbnNlQsYBChNjb20ucGFub3B0ZXMuYXBpLnYxQhJOZXR3b3JrU2lnbmluUHJvdG9QAVo9Z2l0aHViLmNvbS9tZWxvbnNtYXNoZXIvcGFub3B0ZXMvZ2VuL2dvL3Bhbm9wdGVzL2FwaS92MTthcGl2MaICA1BBWKoCD1Bhbm9wdGVzLkFwaS5WMcoCD1Bhbm9wdGVzXEFwaVxWMeICG1Bhbm9wdGVzXEFwaVxWMVxHUEJNZXRhZGF0YeoCEVBhbm9wdGVzOjpBcGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * @generated from message panoptes.api.v1.CreateSignInServerRequest
@@ -338,6 +340,243 @@ export const NetworkSignInSchema: GenMessage<NetworkSignIn> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_network_signin, 12);
 
 /**
+ * @generated from message panoptes.api.v1.ListRefusalsRequest
+ */
+export type ListRefusalsRequest = Message<"panoptes.api.v1.ListRefusalsRequest"> & {
+  /**
+   * Whatever is set has to fit. One device:
+   *
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+
+  /**
+   * One MAC address, also if no device has it.
+   *
+   * @generated from field: string mac = 2;
+   */
+  mac: string;
+
+  /**
+   * One person, by the permanent ID of the account.
+   *
+   * @generated from field: string account_id = 3;
+   */
+  accountId: string;
+
+  /**
+   * Any of these reasons, as in Refusal.
+   *
+   * @generated from field: repeated string reasons = 4;
+   */
+  reasons: string[];
+
+  /**
+   * A part of what the access point, the switch or the Wi-Fi is called, or of the address.
+   *
+   * @generated from field: string place = 5;
+   */
+  place: string;
+
+  /**
+   * Also those of computers that introduced themselves while nobody was signing in. Every laptop does that at its login screen.
+   *
+   * @generated from field: bool computers = 6;
+   */
+  computers: boolean;
+
+  /**
+   * At most 200. Default 50.
+   *
+   * @generated from field: uint32 page_size = 7;
+   */
+  pageSize: number;
+
+  /**
+   * From the answer before, to go on in the list.
+   *
+   * @generated from field: string cursor = 8;
+   */
+  cursor: string;
+
+  /**
+   * A part of the account, of one of the device's names or of the name that a computer gave, or four digits or more of the MAC address.
+   * Whoever looks for one computer wants to see it, so this has those of computers as well.
+   *
+   * @generated from field: string who = 9;
+   */
+  who: string;
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListRefusalsRequest.
+ * Use `create(ListRefusalsRequestSchema)` to create a new message.
+ */
+export const ListRefusalsRequestSchema: GenMessage<ListRefusalsRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_network_signin, 13);
+
+/**
+ * @generated from message panoptes.api.v1.ListRefusalsResponse
+ */
+export type ListRefusalsResponse = Message<"panoptes.api.v1.ListRefusalsResponse"> & {
+  /**
+   * @generated from field: repeated panoptes.api.v1.Refusal refusals = 1;
+   */
+  refusals: Refusal[];
+
+  /**
+   * Empty if that's all.
+   *
+   * @generated from field: string next_cursor = 2;
+   */
+  nextCursor: string;
+
+  /**
+   * How many more there were that were only counted, because a sign-in server sent too many that day, or too fast. It's about all devices and people, and
+   * only there if nothing is asked for in particular.
+   *
+   * @generated from field: uint64 only_counted = 3;
+   */
+  onlyCounted: bigint;
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListRefusalsResponse.
+ * Use `create(ListRefusalsResponseSchema)` to create a new message.
+ */
+export const ListRefusalsResponseSchema: GenMessage<ListRefusalsResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_network_signin, 14);
+
+/**
+ * Refusal is what was refused for one reason, at one place, on one day in UTC.
+ *
+ * @generated from message panoptes.api.v1.Refusal
+ */
+export type Refusal = Message<"panoptes.api.v1.Refusal"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * person: an account that's known. unknown: any other name, and nobody keeps what it was. computer: the device introduced itself.
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * The account, or the name that a computer gave, which nobody has checked. Empty if there's none.
+   *
+   * @generated from field: string account = 3;
+   */
+  account: string;
+
+  /**
+   * The account's permanent ID, for a person.
+   *
+   * @generated from field: string account_id = 4;
+   */
+  accountId: string;
+
+  /**
+   * Unset if no device has the MAC address, or two have it.
+   *
+   * @generated from field: panoptes.api.v1.Named device = 5;
+   */
+  device?: Named | undefined;
+
+  /**
+   * @generated from field: string mac = 6;
+   */
+  mac: string;
+
+  /**
+   * Who registered the MAC address. Empty if nobody has.
+   *
+   * @generated from field: string vendor = 7;
+   */
+  vendor: string;
+
+  /**
+   * wrong password, password expired, account locked, account disabled, no such account, not allowed, certificate not accepted, method not
+   * accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
+   *
+   * @generated from field: string reason = 8;
+   */
+  reason: string;
+
+  /**
+   * The sign-in server's own number, if the reason is other. 0: it didn't say.
+   *
+   * @generated from field: uint32 code = 9;
+   */
+  code: number;
+
+  /**
+   * What the sign-in server is called here.
+   *
+   * @generated from field: string server = 10;
+   */
+  server: string;
+
+  /**
+   * Wi-Fi or Ethernet. Empty if there were so many places that day that this stands for all the others.
+   *
+   * @generated from field: string port = 11;
+   */
+  port: string;
+
+  /**
+   * What the access point or the switch calls itself, and its address. Either can be empty.
+   *
+   * @generated from field: string nas = 12;
+   */
+  nas: string;
+
+  /**
+   * @generated from field: string nas_address = 13;
+   */
+  nasAddress: string;
+
+  /**
+   * What the Wi-Fi is called, if that's known.
+   *
+   * @generated from field: string wifi = 14;
+   */
+  wifi: string;
+
+  /**
+   * The number that a switch gave for its port. 0: it didn't.
+   *
+   * @generated from field: uint64 nas_port = 15;
+   */
+  nasPort: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp first = 16;
+   */
+  first?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last = 17;
+   */
+  last?: Timestamp | undefined;
+
+  /**
+   * @generated from field: uint64 times = 18;
+   */
+  times: bigint;
+};
+
+/**
+ * Describes the message panoptes.api.v1.Refusal.
+ * Use `create(RefusalSchema)` to create a new message.
+ */
+export const RefusalSchema: GenMessage<Refusal> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_network_signin, 15);
+
+/**
  * Only a signed-in administrator can manage sources. The server's bearer key
  * only works on POST /api/v1/network-signins.
  *
@@ -383,6 +622,16 @@ export const NetworkSignInService: GenService<{
     methodKind: "unary";
     input: typeof ListDeviceSignInsRequestSchema;
     output: typeof ListDeviceSignInsResponseSchema;
+  },
+  /**
+   * ListRefusals has who wasn't let into the network, where and why, for 90 days. The newest come first.
+   *
+   * @generated from rpc panoptes.api.v1.NetworkSignInService.ListRefusals
+   */
+  listRefusals: {
+    methodKind: "unary";
+    input: typeof ListRefusalsRequestSchema;
+    output: typeof ListRefusalsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_network_signin, 0);

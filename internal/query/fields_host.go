@@ -3,6 +3,7 @@ package query
 import (
 	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
+	"github.com/melonsmasher/panoptes/internal/ingest/refusals"
 	"github.com/melonsmasher/panoptes/internal/results/arrivals"
 )
 
@@ -41,6 +42,10 @@ var hostFields = []*Field{
 		Doc: "Whose the device is, if somebody has signed in on it: the company's, personal, or unknown"},
 	{Name: "use", Admins: true, Type: Keyword, Phase: 6, Single: true, Example: "shared", Values: []string{"main", "shared", "early", "adapter"},
 		Doc: "Whether one person mainly uses the device (main), several do (shared), several computers do in turn (adapter), or it's too early to say (early)"},
+	{Name: "signin.refused", Admins: true, Type: Time, Phase: 6, Single: true, AnyAge: true, Path: "signin_refused", Example: "<7d",
+		Doc: "When somebody was last refused on the device as they signed in to the network, in the last 90 days: a date, or an age"},
+	{Name: "signin.reason", Admins: true, Type: Keyword, Phase: 6, AnyAge: true, Path: "signin_reason", Example: "password expired", Values: refusals.Words(),
+		Doc: "Why somebody was refused on the device in the last 90 days as they signed in to the network"},
 	{Name: "first_seen", Keys: AnyKey, Type: Time, Phase: 3, Single: true, Example: "<7d",
 		Doc: "When the device was first seen: a date, or an age"},
 	{Name: "new", Keys: AnyKey, Type: Bool, Phase: 3, Single: true, Path: "arrived_at", Within: arrivals.NewFor, Example: "true",

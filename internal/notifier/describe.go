@@ -62,6 +62,8 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.EyeOffline
 	case *eventsv1.Event_GearQuestion:
 		return alert.NetworkGear // nobody has to get up for that
+	case *eventsv1.Event_SigninGuessing:
+		return alert.Guessing
 	case *eventsv1.Event_NotificationFailed: // a line of its own, because the list above gets longer all the time
 		return alert.EyeOffline
 	case *eventsv1.Event_DeviceMoved:
@@ -395,6 +397,8 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		}
 	case *eventsv1.Event_BusFilling:
 		aboutFilling(detail.BusFilling, what)
+	case *eventsv1.Event_SigninGuessing:
+		n.aboutGuessing(detail.SigninGuessing, who, what)
 	case *eventsv1.Event_BusSetAside:
 		aboutSetAside(detail.BusSetAside, what)
 	case *eventsv1.Event_BusSuspended:

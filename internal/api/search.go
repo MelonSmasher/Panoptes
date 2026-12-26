@@ -290,8 +290,8 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 		return r, err
 	}
 	r.devices = found.Hits.Total.Value
-	if f := q.ForAdmins(); f != nil && !s.knowsPeople(ctx) {
-		q.Warnings = append(q.Warnings, query.Issue{Code: query.CodeNotAvailable, Message: "The search index is being built anew, and until that's done it doesn't know who has which device. So don't go by what " + f.Name + ": finds yet"})
+	if f := s.unknown(ctx, q.AllForAdmins()); f != nil {
+		q.Warnings = append(q.Warnings, query.Issue{Code: query.CodeNotAvailable, Message: "The search index is being built anew, and until that's done it doesn't know who signs in on which device. So don't go by what " + f.Name + ": finds yet"})
 	}
 	for _, f := range facets {
 		buckets, err := hostindex.Buckets(found.Aggregations[f.Field.Name])
@@ -390,30 +390,46 @@ func (s *Server) ask(ctx context.Context, body hostindex.Object) (*found, error)
 	return &f, nil
 }
 
-// knowsPeople reports whether the index has whose the devices are. After an upgrade, the one from before answers until the new one is
-// complete, and doesn't. If there's no telling, it does.
-func (s *Server) knowsPeople(ctx context.Context) bool {
+// unknown returns the first of these fields that the index doesn't have, or nil. They're those that only administrators may use, such as whose the
+// devices are. After an upgrade, the index from before answers until the new one is complete, and can know some of them and others not. If there's no
+// telling, it knows them all.
+func (s *Server) unknown(ctx context.Context, fields []*query.Field) *query.Field {
+	if len(fields) == 0 {
+		return nil
+	}
+	var paths []string
+	for _, f := range fields {
+		paths = append(paths, f.IndexPath())
+	}
 	var has struct {
 		Fields map[string]json.RawMessage `json:"fields"`
 	}
-	if err := s.askIndex(ctx, "/"+s.cfg.Index+"/_field_caps?fields=person_id", nil, &has); err != nil {
-		s.log.WarnContext(ctx, "can't ask the search index whether it knows whose the devices are", "error", err)
-		return true
-	}
-	return has.Fields["person_id"] != nil
-}
-
-// untilItKnows refuses what depends on whose the devices are as long as the index doesn't know that. It's for answers that can't have a
-// warning with them: a search for what isn't the company's finds every device until then.
-func (s *Server) untilItKnows(ctx context.Context, q *query.Query, facets ...query.Facet) error {
-	f := q.ForAdmins()
-	if i := slices.IndexFunc(facets, func(f query.Facet) bool { return f.Field.Admins }); f == nil && i >= 0 {
-		f = facets[i].Field
-	}
-	if f == nil || s.knowsPeople(ctx) {
+	if err := s.askIndex(ctx, "/"+s.cfg.Index+"/_field_caps?fields="+strings.Join(paths, ","), nil, &has); err != nil {
+		s.log.WarnContext(ctx, "can't ask the search index whether it knows who signs in on the devices", "error", err)
 		return nil
 	}
-	return refuse(connect.CodeFailedPrecondition, "the search index is being built anew, and until that's done it doesn't know who has which device. So %s: can't be used for this yet; try again in a few minutes", f.Name)
+	for _, f := range fields {
+		if has.Fields[f.IndexPath()] == nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// untilItKnows refuses what depends on who signs in on the devices as long as the index doesn't know that. It's for answers that can't have a
+// warning with them: a search for what isn't the company's finds every device until then.
+func (s *Server) untilItKnows(ctx context.Context, q *query.Query, facets ...query.Facet) error {
+	fields := q.AllForAdmins()
+	for _, f := range facets {
+		if f.Field.Admins {
+			fields = append(fields, f.Field)
+		}
+	}
+	f := s.unknown(ctx, fields)
+	if f == nil {
+		return nil
+	}
+	return refuse(connect.CodeFailedPrecondition, "the search index is being built anew, and until that's done it doesn't know who signs in on which device. So %s: can't be used for this yet; try again in a few minutes", f.Name)
 }
 
 // askIndex sends a request to the index, once it's this one's turn.

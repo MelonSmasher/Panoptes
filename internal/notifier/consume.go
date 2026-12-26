@@ -295,7 +295,7 @@ func (n *Notifier) toldOtherwise(ctx context.Context, tx pgx.Tx, orgID string, w
 
 // urgent are the triggers that can mean that somebody is interfering with the network. A notice ahead
 // of time isn't, whatever it's about, and neither are new addresses of devices that are known.
-var urgent = map[alert.Trigger]bool{alert.IPConflict: true, alert.RogueDHCP: true, alert.EyeOffline: true, alert.HostkeyChanged: true}
+var urgent = map[alert.Trigger]bool{alert.IPConflict: true, alert.RogueDHCP: true, alert.EyeOffline: true, alert.HostkeyChanged: true, alert.Guessing: true}
 
 func isUrgent(what *alert.Event) bool {
 	early, _ := what.Details["early"].(bool)

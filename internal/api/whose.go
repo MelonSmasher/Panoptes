@@ -481,8 +481,11 @@ func (s whoseService) GetPerson(ctx context.Context, req *connect.Request[apiv1.
 		WITH a AS (SELECT identity_key FROM (
 				SELECT identity_key, 0 AS n, last_at AS at FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND lower(account) = lower($2)
 				UNION ALL SELECT person, 1, chosen_at FROM device_whose_choices WHERE org_id = $1 AND person <> '' AND lower(value) = lower($2)
-				UNION ALL SELECT identity_key, 2, set_at FROM signin_accounts WHERE org_id = $1 AND lower(account) = lower($2)) x ORDER BY n, at DESC LIMIT 1)
-		SELECT a.identity_key, coalesce((SELECT d.account FROM signin_seen d WHERE d.org_id = $1 AND d.kind = 'person' AND d.identity_key = a.identity_key ORDER BY d.last_at DESC LIMIT 1), c.account, $2), c.person, u.username, c.set_at,
+				UNION ALL SELECT identity_key, 2, set_at FROM signin_accounts WHERE org_id = $1 AND lower(account) = lower($2)
+				-- Somebody who was never let in has a page as well: it says why.
+				UNION ALL SELECT identity_key, 3, last_at FROM signin_refusals WHERE org_id = $1 AND kind = 'person' AND lower(account) = lower($2)) x ORDER BY n, at DESC LIMIT 1)
+		SELECT a.identity_key, coalesce((SELECT d.account FROM signin_seen d WHERE d.org_id = $1 AND d.kind = 'person' AND d.identity_key = a.identity_key ORDER BY d.last_at DESC LIMIT 1), c.account,
+				(SELECT f.account FROM signin_refusals f WHERE f.org_id = $1 AND f.kind = 'person' AND f.identity_key = a.identity_key ORDER BY f.last_at DESC LIMIT 1), $2), c.person, u.username, c.set_at,
 			EXISTS (SELECT 1 FROM signin_seen o WHERE o.org_id = $1 AND o.kind = 'person' AND lower(o.account) = lower($2) AND o.identity_key <> a.identity_key)
 				OR EXISTS (SELECT 1 FROM device_whose_choices o WHERE o.org_id = $1 AND o.fact = 'person' AND NOT o.set_aside AND lower(o.value) = lower($2) AND o.person NOT IN ('', a.identity_key))
 		FROM a LEFT JOIN signin_accounts c ON c.org_id = $1 AND c.identity_key = a.identity_key LEFT JOIN users u ON u.org_id = c.org_id AND u.user_id = c.set_by`, org, name).
@@ -562,6 +565,7 @@ func chosenFor(fits string) string {
 func (s whoseService) ListPeople(ctx context.Context, req *connect.Request[apiv1.ListPeopleRequest]) (*connect.Response[apiv1.ListPeopleResponse], error) {
 	const fits = `position(lower($2) IN lower(`
 	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (lower(account)) account FROM (SELECT account, false AS typed FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND `+fits+`account)) > 0
+			UNION ALL SELECT account, false FROM signin_refusals WHERE org_id = $1 AND kind = 'person' AND `+fits+`account)) > 0
 			-- Somebody can write an account in other letters than it signs in with. It's still one person.
 			UNION SELECT n.value, true FROM (`+chosenFor(fits+`c.value)) > 0`)+`) m CROSS JOIN LATERAL (SELECT value FROM device_whose_choices_now n WHERE n.org_id = $1 AND n.device_id = m.device_id AND n.fact = 'person' AND `+fits+`n.value)) > 0 OFFSET 0) n) x
 		ORDER BY lower(account), typed, account LIMIT $3`,

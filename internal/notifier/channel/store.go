@@ -154,7 +154,7 @@ func get(ctx context.Context, q db.Querier, orgID, id, lock string) (*Channel, e
 }
 
 // fromTheStart is what a new channel gets by itself. Everything else has to be chosen for it.
-var fromTheStart = []alert.Trigger{alert.DHCPFull}
+var fromTheStart = []alert.Trigger{alert.Guessing, alert.DHCPFull}
 
 // Create adds a channel. Without a secret where one is needed, that's an InvalidError.
 func (s *Store) Create(ctx context.Context, orgID string, settings Settings, secret string) (*Channel, error) {

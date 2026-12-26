@@ -38,6 +38,9 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 		f.device("acme", id, "active")
 		return searchable("acme", id, time.Hour, func(d *indexer.Device) {
 			d.Person, d.PersonID, d.Ownership, d.Use, d.Note = person, keys[person], ownership, use, "by the window"
+			if id == "phone" {
+				d.SigninRefused, d.SigninReasons = noon.Add(-48*time.Hour), []string{"password expired", "wrong password"}
+			}
 		})
 	}
 	x.store(is("phone", `EXAMPLE\sam`, "personal", "main"), is("laptop", `EXAMPLE\sam.lee`, "company", "main"), is("room", "", "company", "shared"), is("tablet", "", "unknown", "early"), is("printer", "", "", ""), is("booth", "---", "", "main"))
@@ -47,6 +50,7 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 		"use:shared,early": "room tablet", "-ownership:company": "booth phone printer tablet",
 		// The page of an account leads to its own devices, and not to those of whoever has a longer name.
 		"person.id:S-1-5-21-1-1-1-7": "phone", `person.id:S-1-5-21-1-1-1-8,"example\\SAM"`: "laptop", `person.id:"---"`: "booth", "all:sam": "", "sam": "",
+		"signin.refused:<7d": "phone", "signin.refused:<1d": "", `signin.reason:"password expired"`: "phone", `signin.reason:"account locked"`: "", "all:expired": "", "expired": "",
 	} {
 		_, ids := admin.find(&apiv1.SearchRequest{Query: text})
 		if got := strings.Fields(ids); !slices.Equal(slices.Sorted(slices.Values(got)), strings.Fields(want)) {
@@ -58,7 +62,7 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 		t.Errorf("a hit: %v", h)
 	}
 
-	for _, text := range []string{"person:sam", "person.id:S-1-5-21-1-1-1-7", "ownership:company", "-use:shared"} {
+	for _, text := range []string{"person:sam", "person.id:S-1-5-21-1-1-1-7", "ownership:company", "-use:shared", "signin.refused:<7d", `signin.reason:"password expired"`} {
 		resp, _ := member.find(&apiv1.SearchRequest{Query: text})
 		filter, _, _ := strings.Cut(strings.TrimPrefix(text, "-"), ":")
 		if e := resp.GetQuery().GetErrors(); len(e) != 1 || e[0].GetMessage() != "Only administrators can search for "+filter+":" || len(resp.GetHits()) != 0 {
@@ -90,7 +94,7 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 	refused(t, "a facet", member.search().Count, &apiv1.CountRequest{Facets: []*apiv1.FacetRequest{{Filter: "person", Size: 5}}}, connect.CodeInvalidArgument, "")
 	refused(t, "a report", member.search().Report, &apiv1.ReportRequest{Filters: []string{"person"}}, connect.CodeInvalidArgument, "")
 	for _, one := range call(t, member.search().ListFilters, &apiv1.ListFiltersRequest{}).GetFilters() {
-		if slices.Contains(indexer.People, one.GetName()) {
+		if slices.Contains(indexer.People, one.GetName()) || strings.HasPrefix(one.GetName(), "signin.") {
 			t.Errorf("a member is offered %s:", one.GetName())
 		}
 	}
@@ -105,7 +109,7 @@ func TestIntegrationSearchForWhose(t *testing.T) {
 	refused(t, "tracking it", admin.trends().TrackSearch, &apiv1.TrackSearchRequest{SavedSearchId: saved}, connect.CodeInvalidArgument, "whoever becomes its owner, and only administrators")
 	refused(t, "sharing it", admin.saved().UpdateSavedSearch, &apiv1.UpdateSavedSearchRequest{SavedSearchId: saved, Settings: &apiv1.SavedSearchSettings{Name: "Sam's", Query: mine.GetQuery(), Shared: true}}, connect.CodeInvalidArgument, "everybody sees a shared search")
 	refused(t, "a tag for it", admin.tagRules().CreateTagRule, &apiv1.CreateTagRuleRequest{Settings: gives("ours", "ownership:company")}, connect.CodeInvalidArgument, "only administrators")
-	if doc := call(t, member.devices().GetDocument, &apiv1.GetDocumentRequest{DeviceId: "phone"}).GetJson(); strings.Contains(doc, "sam") || strings.Contains(doc, "S-1-5") || strings.Contains(doc, "personal") {
+	if doc := call(t, member.devices().GetDocument, &apiv1.GetDocumentRequest{DeviceId: "phone"}).GetJson(); strings.Contains(doc, "sam") || strings.Contains(doc, "S-1-5") || strings.Contains(doc, "personal") || strings.Contains(doc, "expired") || strings.Contains(doc, "signin") {
 		t.Errorf("the raw data has %s", doc)
 	}
 	if doc := call(t, admin.devices().GetDocument, &apiv1.GetDocumentRequest{DeviceId: "phone"}).GetJson(); !strings.Contains(doc, `EXAMPLE\\sam`) {
@@ -381,6 +385,53 @@ func TestIntegrationAnIndexFromBefore(t *testing.T) {
 			call(t, b.search().ListFound, &apiv1.ListFoundRequest{Query: "port:22"})
 			call(t, b.search().Report, &apiv1.ReportRequest{Filters: []string{"vendor"}})
 		}
+	}
+}
+
+// An index from before can know some of what only administrators may use, and not the rest. Each such filter is asked about, also if another one comes first.
+func TestIntegrationAnIndexThatKnowsSome(t *testing.T) {
+	t.Parallel()
+	x := newIndex(t)
+	old := &index{t, x.os, x.name + "_some"}
+	body := hostindex.Index(query.ForUser(false), indexer.Phase)
+	body["settings"].(hostindex.Object)["index.number_of_shards"] = 1
+	known, all := body["mappings"].(hostindex.Object)["properties"].(hostindex.Object), hostindex.Index(query.Default(), indexer.Phase)["mappings"].(hostindex.Object)["properties"].(hostindex.Object)
+	known["person"] = all["person"]
+	if err := x.os.Do(t.Context(), http.MethodPut, "/"+old.name, body, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = x.os.Do(context.WithoutCancel(t.Context()), http.MethodDelete, "/"+old.name, nil, nil) })
+	f := newFixture(t, withIndex(old))
+	f.organizations()
+	old.store(searchable("acme", "laptop", 0, func(d *indexer.Device) { d.Person = `EXAMPLE\sam` }))
+	b := f.as("acme-admin")
+	if resp, ids := b.find(&apiv1.SearchRequest{Query: "person:sam"}); ids != "laptop" || len(resp.GetQuery().GetWarnings()) != 0 {
+		t.Fatalf("what it knows: %q, %v", ids, resp.GetQuery().GetWarnings())
+	}
+	n := 0
+	for _, field := range query.Default().Fields(indexer.Phase) {
+		if !field.Admins || field.Name == "person" {
+			continue
+		}
+		n++
+		example := field.With(field.Example)
+		if field.Type.Comparable() { // an age isn't written in quotes
+			example = field.Name + ":" + field.Example
+		}
+		text := "person:sam -" + example
+		resp, _ := b.find(&apiv1.SearchRequest{Query: text})
+		if w := resp.GetQuery().GetWarnings(); len(w) != 1 || !strings.HasSuffix(w[0].GetMessage(), "So don't go by what "+field.Name+": finds yet") {
+			t.Errorf("%s: %v", text, w)
+		}
+		if _, err := b.search().ListFound(t.Context(), connect.NewRequest(&apiv1.ListFoundRequest{Query: text})); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), field.Name+":") {
+			t.Errorf("changing all that %s finds: %v", text, err)
+		}
+		if _, err := b.search().Report(t.Context(), connect.NewRequest(&apiv1.ReportRequest{Query: "person:sam", Filters: []string{"vendor", field.Name}})); field.CanFacet() && (connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), field.Name+":")) {
+			t.Errorf("a report by %s: %v", field.Name, err)
+		}
+	}
+	if n < 5 {
+		t.Errorf("only %d filters were tried", n)
 	}
 }
 

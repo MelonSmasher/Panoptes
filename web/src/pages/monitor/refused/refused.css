@@ -1,0 +1,5 @@
+/* Whoever opens this has somebody on the telephone, so looking for one person comes first. */
+.refused__who {
+  grid-column: 1 / -1;
+  max-width: 30rem;
+}

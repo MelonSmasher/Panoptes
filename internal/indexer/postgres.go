@@ -363,6 +363,12 @@ var deviceVulnsSQL = wanted + snapBatchCTE + `
 // whoseIs is whose a device is, and who has it.
 type whoseIs struct{ person, personID, ownership, use string }
 
+// refusal is why nobody was let into the network from a device.
+type refusal struct {
+	last    time.Time
+	reasons []string
+}
+
 // wanted is the start of every part's query.
 const wanted = `WITH k AS (SELECT * FROM unnest($1::text[], $2::text[]) AS k (org_id, device_id)) `
 
@@ -505,6 +511,17 @@ var parts = []part{
 			func(d *Device, w whoseIs) {
 				d.Person, d.PersonID, d.Ownership, d.Use = w.person, w.personID, w.ownership, w.use
 			}),
+	},
+	{
+		// If two devices have a MAC address, nobody can tell which of them it was.
+		sql: wanted + `
+			SELECT m.org_id, m.device_id, max(r.last_at), array_agg(DISTINCT r.reason ORDER BY r.reason)
+			FROM (SELECT DISTINCT org_id, device_id, mac FROM device_macs JOIN k USING (org_id, device_id)) m JOIN signin_refusals r USING (org_id, mac)
+			WHERE $3::text[] IS NULL AND r.kind <> 'computer' AND NOT EXISTS (SELECT 1 FROM device_macs o WHERE o.org_id = m.org_id AND o.mac = m.mac AND o.device_id <> m.device_id)
+			GROUP BY m.org_id, m.device_id`,
+		scan: of(
+			func(r *refusal) []any { return []any{&r.last, &r.reasons} },
+			func(d *Device, r refusal) { d.SigninRefused, d.SigninReasons = r.last, r.reasons }),
 	},
 	{
 		sql: wanted + `

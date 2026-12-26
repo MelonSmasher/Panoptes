@@ -155,12 +155,21 @@ func (q *Query) Err() error { return issuesError(q.Errors) }
 // ForAdmins returns the first filter of a query that only administrators may use, or nil. Whoever keeps a query for later, or runs it
 // for others than the one who wrote it, has to ask: it could be another one by then, and so could its owner's role.
 func (q *Query) ForAdmins() *Field {
+	if all := q.AllForAdmins(); len(all) > 0 {
+		return all[0]
+	}
+	return nil
+}
+
+// AllForAdmins returns every such filter once.
+func (q *Query) AllForAdmins() []*Field {
+	var all []*Field
 	for _, a := range q.Alternatives {
 		for _, t := range a.Device {
-			if t.Field.Admins {
-				return t.Field
+			if t.Field.Admins && !slices.Contains(all, t.Field) {
+				all = append(all, t.Field)
 			}
 		}
 	}
-	return nil
+	return all
 }

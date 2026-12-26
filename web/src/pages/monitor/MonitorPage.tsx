@@ -4,12 +4,14 @@ import { Area, type AreaPart } from "../../parts/Area";
 import { Alerts } from "./alerts/Alerts";
 import { Channels } from "./channels/Channels";
 import { Events } from "./events/Events";
+import { Refused } from "./refused/Refused";
 import { Rules } from "./rules/Rules";
 import { Sent } from "./sent/Sent";
 
 const forEveryone: AreaPart[] = [{ path: "events", name: "Events", page: <Events /> }];
 
 const forAdmins: AreaPart[] = [
+  { path: "refused", name: "Refused sign-ins", page: <Refused /> },
   { path: "alerts", name: "Alerts", page: <Alerts /> },
   { path: "rules", name: "Rules", page: <Rules /> },
   { path: "channels", name: "Channels", page: <Channels /> },

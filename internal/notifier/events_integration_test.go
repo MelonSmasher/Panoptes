@@ -103,6 +103,25 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"address_space":{"id":"lan","name":"LAN"},"new_ip":"192.0.2.7"}`,
 		},
 		{
+			what: "many names on a device", event: w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SigninGuessing{SigninGuessing: &eventsv1.SigninGuessing{Mac: []byte{0, 0, 0x5e, 0, 0x53, 7}, Names: 11, Nas: "ap-lobby", NasAddress: "192.0.2.1", Wifi: "Staff"}}
+			}),
+			says: []string{
+				"Somebody may be guessing names and passwords on Front Desk Printer", "What happened: within an hour, at least 11 different names were refused there",
+				"MAC address: 00:00:5e:00:53:07", "Where: ap-lobby, Wi-Fi Staff", "Site: Main Office",
+			},
+			details: `{"mac":"00:00:5e:00:53:07","names":11,"nas":"ap-lobby","wifi":"Staff"}`,
+		},
+		{
+			what: "one person's name on many devices", event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SigninGuessing{SigninGuessing: &eventsv1.SigninGuessing{AccountId: "S-1-5-21-1-2-3-4", Account: `EXAMPLE\sam`, Devices: 12, NasAddress: "192.0.2.1"}}
+			}),
+			says: []string{
+				`Somebody may be guessing the password of EXAMPLE\sam`, "What happened: within an hour, that name was refused on 12 devices where it has never been let in", "Where: 192.0.2.1",
+			},
+			details: `{"account":"EXAMPLE\\sam","devices":12,"nas":"192.0.2.1","wifi":""}`,
+		},
+		{
 			what: "an address conflict",
 			event: w.event("printer", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_DeviceIpConflict{DeviceIpConflict: &eventsv1.DeviceIpConflict{

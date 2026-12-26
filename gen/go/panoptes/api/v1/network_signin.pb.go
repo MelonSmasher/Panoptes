@@ -743,11 +743,386 @@ func (x *NetworkSignIn) GetDays() int32 {
 	return 0
 }
 
+type ListRefusalsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whatever is set has to fit. One device:
+	DeviceId string `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// One MAC address, also if no device has it.
+	Mac string `protobuf:"bytes,2,opt,name=mac,proto3" json:"mac,omitempty"`
+	// One person, by the permanent ID of the account.
+	AccountId string `protobuf:"bytes,3,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// Any of these reasons, as in Refusal.
+	Reasons []string `protobuf:"bytes,4,rep,name=reasons,proto3" json:"reasons,omitempty"`
+	// A part of what the access point, the switch or the Wi-Fi is called, or of the address.
+	Place string `protobuf:"bytes,5,opt,name=place,proto3" json:"place,omitempty"`
+	// Also those of computers that introduced themselves while nobody was signing in. Every laptop does that at its login screen.
+	Computers bool `protobuf:"varint,6,opt,name=computers,proto3" json:"computers,omitempty"`
+	// At most 200. Default 50.
+	PageSize uint32 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// From the answer before, to go on in the list.
+	Cursor string `protobuf:"bytes,8,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// A part of the account, of one of the device's names or of the name that a computer gave, or four digits or more of the MAC address.
+	// Whoever looks for one computer wants to see it, so this has those of computers as well.
+	Who           string `protobuf:"bytes,9,opt,name=who,proto3" json:"who,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRefusalsRequest) Reset() {
+	*x = ListRefusalsRequest{}
+	mi := &file_panoptes_api_v1_network_signin_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRefusalsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRefusalsRequest) ProtoMessage() {}
+
+func (x *ListRefusalsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_network_signin_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRefusalsRequest.ProtoReflect.Descriptor instead.
+func (*ListRefusalsRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_network_signin_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ListRefusalsRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *ListRefusalsRequest) GetMac() string {
+	if x != nil {
+		return x.Mac
+	}
+	return ""
+}
+
+func (x *ListRefusalsRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *ListRefusalsRequest) GetReasons() []string {
+	if x != nil {
+		return x.Reasons
+	}
+	return nil
+}
+
+func (x *ListRefusalsRequest) GetPlace() string {
+	if x != nil {
+		return x.Place
+	}
+	return ""
+}
+
+func (x *ListRefusalsRequest) GetComputers() bool {
+	if x != nil {
+		return x.Computers
+	}
+	return false
+}
+
+func (x *ListRefusalsRequest) GetPageSize() uint32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListRefusalsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+func (x *ListRefusalsRequest) GetWho() string {
+	if x != nil {
+		return x.Who
+	}
+	return ""
+}
+
+type ListRefusalsResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Refusals []*Refusal             `protobuf:"bytes,1,rep,name=refusals,proto3" json:"refusals,omitempty"`
+	// Empty if that's all.
+	NextCursor string `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	// How many more there were that were only counted, because a sign-in server sent too many that day, or too fast. It's about all devices and people, and
+	// only there if nothing is asked for in particular.
+	OnlyCounted   uint64 `protobuf:"varint,3,opt,name=only_counted,json=onlyCounted,proto3" json:"only_counted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRefusalsResponse) Reset() {
+	*x = ListRefusalsResponse{}
+	mi := &file_panoptes_api_v1_network_signin_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRefusalsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRefusalsResponse) ProtoMessage() {}
+
+func (x *ListRefusalsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_network_signin_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRefusalsResponse.ProtoReflect.Descriptor instead.
+func (*ListRefusalsResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_network_signin_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListRefusalsResponse) GetRefusals() []*Refusal {
+	if x != nil {
+		return x.Refusals
+	}
+	return nil
+}
+
+func (x *ListRefusalsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+func (x *ListRefusalsResponse) GetOnlyCounted() uint64 {
+	if x != nil {
+		return x.OnlyCounted
+	}
+	return 0
+}
+
+// Refusal is what was refused for one reason, at one place, on one day in UTC.
+type Refusal struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// person: an account that's known. unknown: any other name, and nobody keeps what it was. computer: the device introduced itself.
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// The account, or the name that a computer gave, which nobody has checked. Empty if there's none.
+	Account string `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
+	// The account's permanent ID, for a person.
+	AccountId string `protobuf:"bytes,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// Unset if no device has the MAC address, or two have it.
+	Device *Named `protobuf:"bytes,5,opt,name=device,proto3" json:"device,omitempty"`
+	Mac    string `protobuf:"bytes,6,opt,name=mac,proto3" json:"mac,omitempty"`
+	// Who registered the MAC address. Empty if nobody has.
+	Vendor string `protobuf:"bytes,7,opt,name=vendor,proto3" json:"vendor,omitempty"`
+	// wrong password, password expired, account locked, account disabled, no such account, not allowed, certificate not accepted, method not
+	// accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
+	Reason string `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The sign-in server's own number, if the reason is other. 0: it didn't say.
+	Code uint32 `protobuf:"varint,9,opt,name=code,proto3" json:"code,omitempty"`
+	// What the sign-in server is called here.
+	Server string `protobuf:"bytes,10,opt,name=server,proto3" json:"server,omitempty"`
+	// Wi-Fi or Ethernet. Empty if there were so many places that day that this stands for all the others.
+	Port string `protobuf:"bytes,11,opt,name=port,proto3" json:"port,omitempty"`
+	// What the access point or the switch calls itself, and its address. Either can be empty.
+	Nas        string `protobuf:"bytes,12,opt,name=nas,proto3" json:"nas,omitempty"`
+	NasAddress string `protobuf:"bytes,13,opt,name=nas_address,json=nasAddress,proto3" json:"nas_address,omitempty"`
+	// What the Wi-Fi is called, if that's known.
+	Wifi string `protobuf:"bytes,14,opt,name=wifi,proto3" json:"wifi,omitempty"`
+	// The number that a switch gave for its port. 0: it didn't.
+	NasPort       uint64                 `protobuf:"varint,15,opt,name=nas_port,json=nasPort,proto3" json:"nas_port,omitempty"`
+	First         *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=first,proto3" json:"first,omitempty"`
+	Last          *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=last,proto3" json:"last,omitempty"`
+	Times         uint64                 `protobuf:"varint,18,opt,name=times,proto3" json:"times,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Refusal) Reset() {
+	*x = Refusal{}
+	mi := &file_panoptes_api_v1_network_signin_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Refusal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Refusal) ProtoMessage() {}
+
+func (x *Refusal) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_network_signin_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Refusal.ProtoReflect.Descriptor instead.
+func (*Refusal) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_network_signin_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *Refusal) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Refusal) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Refusal) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *Refusal) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *Refusal) GetDevice() *Named {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *Refusal) GetMac() string {
+	if x != nil {
+		return x.Mac
+	}
+	return ""
+}
+
+func (x *Refusal) GetVendor() string {
+	if x != nil {
+		return x.Vendor
+	}
+	return ""
+}
+
+func (x *Refusal) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Refusal) GetCode() uint32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
+}
+
+func (x *Refusal) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *Refusal) GetPort() string {
+	if x != nil {
+		return x.Port
+	}
+	return ""
+}
+
+func (x *Refusal) GetNas() string {
+	if x != nil {
+		return x.Nas
+	}
+	return ""
+}
+
+func (x *Refusal) GetNasAddress() string {
+	if x != nil {
+		return x.NasAddress
+	}
+	return ""
+}
+
+func (x *Refusal) GetWifi() string {
+	if x != nil {
+		return x.Wifi
+	}
+	return ""
+}
+
+func (x *Refusal) GetNasPort() uint64 {
+	if x != nil {
+		return x.NasPort
+	}
+	return 0
+}
+
+func (x *Refusal) GetFirst() *timestamppb.Timestamp {
+	if x != nil {
+		return x.First
+	}
+	return nil
+}
+
+func (x *Refusal) GetLast() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+func (x *Refusal) GetTimes() uint64 {
+	if x != nil {
+		return x.Times
+	}
+	return 0
+}
+
 var File_panoptes_api_v1_network_signin_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\n" +
-	"$panoptes/api/v1/network_signin.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"/\n" +
+	"$panoptes/api/v1/network_signin.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"/\n" +
 	"\x19CreateSignInServerRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"V\n" +
 	"\x1aCreateSignInServerResponse\x12\x1b\n" +
@@ -793,13 +1168,52 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\aaccount\x18\x02 \x01(\tR\aaccount\x12.\n" +
 	"\x04last\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12\x12\n" +
-	"\x04days\x18\x04 \x01(\x05R\x04days2\xbb\x04\n" +
+	"\x04days\x18\x04 \x01(\x05R\x04days\"\xf8\x01\n" +
+	"\x13ListRefusalsRequest\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x10\n" +
+	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x03 \x01(\tR\taccountId\x12\x18\n" +
+	"\areasons\x18\x04 \x03(\tR\areasons\x12\x14\n" +
+	"\x05place\x18\x05 \x01(\tR\x05place\x12\x1c\n" +
+	"\tcomputers\x18\x06 \x01(\bR\tcomputers\x12\x1b\n" +
+	"\tpage_size\x18\a \x01(\rR\bpageSize\x12\x16\n" +
+	"\x06cursor\x18\b \x01(\tR\x06cursor\x12\x10\n" +
+	"\x03who\x18\t \x01(\tR\x03who\"\x90\x01\n" +
+	"\x14ListRefusalsResponse\x124\n" +
+	"\brefusals\x18\x01 \x03(\v2\x18.panoptes.api.v1.RefusalR\brefusals\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\x12!\n" +
+	"\fonly_counted\x18\x03 \x01(\x04R\vonlyCounted\"\xf2\x03\n" +
+	"\aRefusal\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
+	"\aaccount\x18\x03 \x01(\tR\aaccount\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\tR\taccountId\x12.\n" +
+	"\x06device\x18\x05 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x10\n" +
+	"\x03mac\x18\x06 \x01(\tR\x03mac\x12\x16\n" +
+	"\x06vendor\x18\a \x01(\tR\x06vendor\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\x12\x12\n" +
+	"\x04code\x18\t \x01(\rR\x04code\x12\x16\n" +
+	"\x06server\x18\n" +
+	" \x01(\tR\x06server\x12\x12\n" +
+	"\x04port\x18\v \x01(\tR\x04port\x12\x10\n" +
+	"\x03nas\x18\f \x01(\tR\x03nas\x12\x1f\n" +
+	"\vnas_address\x18\r \x01(\tR\n" +
+	"nasAddress\x12\x12\n" +
+	"\x04wifi\x18\x0e \x01(\tR\x04wifi\x12\x19\n" +
+	"\bnas_port\x18\x0f \x01(\x04R\anasPort\x120\n" +
+	"\x05first\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\x05first\x12.\n" +
+	"\x04last\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12\x14\n" +
+	"\x05times\x18\x12 \x01(\x04R\x05times2\x98\x05\n" +
 	"\x14NetworkSignInService\x12m\n" +
 	"\x12CreateSignInServer\x12*.panoptes.api.v1.CreateSignInServerRequest\x1a+.panoptes.api.v1.CreateSignInServerResponse\x12m\n" +
 	"\x12RevokeSignInServer\x12*.panoptes.api.v1.RevokeSignInServerRequest\x1a+.panoptes.api.v1.RevokeSignInServerResponse\x12m\n" +
 	"\x12DeleteSignInServer\x12*.panoptes.api.v1.DeleteSignInServerRequest\x1a+.panoptes.api.v1.DeleteSignInServerResponse\x12j\n" +
 	"\x11ListSignInServers\x12).panoptes.api.v1.ListSignInServersRequest\x1a*.panoptes.api.v1.ListSignInServersResponse\x12j\n" +
-	"\x11ListDeviceSignIns\x12).panoptes.api.v1.ListDeviceSignInsRequest\x1a*.panoptes.api.v1.ListDeviceSignInsResponseB\xc6\x01\n" +
+	"\x11ListDeviceSignIns\x12).panoptes.api.v1.ListDeviceSignInsRequest\x1a*.panoptes.api.v1.ListDeviceSignInsResponse\x12[\n" +
+	"\fListRefusals\x12$.panoptes.api.v1.ListRefusalsRequest\x1a%.panoptes.api.v1.ListRefusalsResponseB\xc6\x01\n" +
 	"\x13com.panoptes.api.v1B\x12NetworkSigninProtoP\x01Z=github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1;apiv1\xa2\x02\x03PAX\xaa\x02\x0fPanoptes.Api.V1\xca\x02\x0fPanoptes\\Api\\V1\xe2\x02\x1bPanoptes\\Api\\V1\\GPBMetadata\xea\x02\x11Panoptes::Api::V1b\x06proto3"
 
 var (
@@ -814,7 +1228,7 @@ func file_panoptes_api_v1_network_signin_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_network_signin_proto_rawDescData
 }
 
-var file_panoptes_api_v1_network_signin_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_panoptes_api_v1_network_signin_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_panoptes_api_v1_network_signin_proto_goTypes = []any{
 	(*CreateSignInServerRequest)(nil),  // 0: panoptes.api.v1.CreateSignInServerRequest
 	(*CreateSignInServerResponse)(nil), // 1: panoptes.api.v1.CreateSignInServerResponse
@@ -829,35 +1243,45 @@ var file_panoptes_api_v1_network_signin_proto_goTypes = []any{
 	(*ListDeviceSignInsRequest)(nil),   // 10: panoptes.api.v1.ListDeviceSignInsRequest
 	(*ListDeviceSignInsResponse)(nil),  // 11: panoptes.api.v1.ListDeviceSignInsResponse
 	(*NetworkSignIn)(nil),              // 12: panoptes.api.v1.NetworkSignIn
-	(*timestamppb.Timestamp)(nil),      // 13: google.protobuf.Timestamp
+	(*ListRefusalsRequest)(nil),        // 13: panoptes.api.v1.ListRefusalsRequest
+	(*ListRefusalsResponse)(nil),       // 14: panoptes.api.v1.ListRefusalsResponse
+	(*Refusal)(nil),                    // 15: panoptes.api.v1.Refusal
+	(*timestamppb.Timestamp)(nil),      // 16: google.protobuf.Timestamp
+	(*Named)(nil),                      // 17: panoptes.api.v1.Named
 }
 var file_panoptes_api_v1_network_signin_proto_depIdxs = []int32{
 	8,  // 0: panoptes.api.v1.ListSignInServersResponse.servers:type_name -> panoptes.api.v1.SignInServer
-	13, // 1: panoptes.api.v1.SignInServer.heard:type_name -> google.protobuf.Timestamp
-	13, // 2: panoptes.api.v1.SignInServer.oldest:type_name -> google.protobuf.Timestamp
+	16, // 1: panoptes.api.v1.SignInServer.heard:type_name -> google.protobuf.Timestamp
+	16, // 2: panoptes.api.v1.SignInServer.oldest:type_name -> google.protobuf.Timestamp
 	9,  // 3: panoptes.api.v1.SignInServer.gaps:type_name -> panoptes.api.v1.SignInGap
-	13, // 4: panoptes.api.v1.SignInServer.limited_at:type_name -> google.protobuf.Timestamp
-	13, // 5: panoptes.api.v1.SignInServer.clock_ahead_at:type_name -> google.protobuf.Timestamp
-	13, // 6: panoptes.api.v1.SignInGap.since:type_name -> google.protobuf.Timestamp
-	13, // 7: panoptes.api.v1.SignInGap.until:type_name -> google.protobuf.Timestamp
+	16, // 4: panoptes.api.v1.SignInServer.limited_at:type_name -> google.protobuf.Timestamp
+	16, // 5: panoptes.api.v1.SignInServer.clock_ahead_at:type_name -> google.protobuf.Timestamp
+	16, // 6: panoptes.api.v1.SignInGap.since:type_name -> google.protobuf.Timestamp
+	16, // 7: panoptes.api.v1.SignInGap.until:type_name -> google.protobuf.Timestamp
 	12, // 8: panoptes.api.v1.ListDeviceSignInsResponse.entries:type_name -> panoptes.api.v1.NetworkSignIn
 	9,  // 9: panoptes.api.v1.ListDeviceSignInsResponse.gap:type_name -> panoptes.api.v1.SignInGap
-	13, // 10: panoptes.api.v1.NetworkSignIn.last:type_name -> google.protobuf.Timestamp
-	0,  // 11: panoptes.api.v1.NetworkSignInService.CreateSignInServer:input_type -> panoptes.api.v1.CreateSignInServerRequest
-	2,  // 12: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:input_type -> panoptes.api.v1.RevokeSignInServerRequest
-	4,  // 13: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:input_type -> panoptes.api.v1.DeleteSignInServerRequest
-	6,  // 14: panoptes.api.v1.NetworkSignInService.ListSignInServers:input_type -> panoptes.api.v1.ListSignInServersRequest
-	10, // 15: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:input_type -> panoptes.api.v1.ListDeviceSignInsRequest
-	1,  // 16: panoptes.api.v1.NetworkSignInService.CreateSignInServer:output_type -> panoptes.api.v1.CreateSignInServerResponse
-	3,  // 17: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:output_type -> panoptes.api.v1.RevokeSignInServerResponse
-	5,  // 18: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:output_type -> panoptes.api.v1.DeleteSignInServerResponse
-	7,  // 19: panoptes.api.v1.NetworkSignInService.ListSignInServers:output_type -> panoptes.api.v1.ListSignInServersResponse
-	11, // 20: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:output_type -> panoptes.api.v1.ListDeviceSignInsResponse
-	16, // [16:21] is the sub-list for method output_type
-	11, // [11:16] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	16, // 10: panoptes.api.v1.NetworkSignIn.last:type_name -> google.protobuf.Timestamp
+	15, // 11: panoptes.api.v1.ListRefusalsResponse.refusals:type_name -> panoptes.api.v1.Refusal
+	17, // 12: panoptes.api.v1.Refusal.device:type_name -> panoptes.api.v1.Named
+	16, // 13: panoptes.api.v1.Refusal.first:type_name -> google.protobuf.Timestamp
+	16, // 14: panoptes.api.v1.Refusal.last:type_name -> google.protobuf.Timestamp
+	0,  // 15: panoptes.api.v1.NetworkSignInService.CreateSignInServer:input_type -> panoptes.api.v1.CreateSignInServerRequest
+	2,  // 16: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:input_type -> panoptes.api.v1.RevokeSignInServerRequest
+	4,  // 17: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:input_type -> panoptes.api.v1.DeleteSignInServerRequest
+	6,  // 18: panoptes.api.v1.NetworkSignInService.ListSignInServers:input_type -> panoptes.api.v1.ListSignInServersRequest
+	10, // 19: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:input_type -> panoptes.api.v1.ListDeviceSignInsRequest
+	13, // 20: panoptes.api.v1.NetworkSignInService.ListRefusals:input_type -> panoptes.api.v1.ListRefusalsRequest
+	1,  // 21: panoptes.api.v1.NetworkSignInService.CreateSignInServer:output_type -> panoptes.api.v1.CreateSignInServerResponse
+	3,  // 22: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:output_type -> panoptes.api.v1.RevokeSignInServerResponse
+	5,  // 23: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:output_type -> panoptes.api.v1.DeleteSignInServerResponse
+	7,  // 24: panoptes.api.v1.NetworkSignInService.ListSignInServers:output_type -> panoptes.api.v1.ListSignInServersResponse
+	11, // 25: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:output_type -> panoptes.api.v1.ListDeviceSignInsResponse
+	14, // 26: panoptes.api.v1.NetworkSignInService.ListRefusals:output_type -> panoptes.api.v1.ListRefusalsResponse
+	21, // [21:27] is the sub-list for method output_type
+	15, // [15:21] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_network_signin_proto_init() }
@@ -865,13 +1289,14 @@ func file_panoptes_api_v1_network_signin_proto_init() {
 	if File_panoptes_api_v1_network_signin_proto != nil {
 		return
 	}
+	file_panoptes_api_v1_search_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_network_signin_proto_rawDesc), len(file_panoptes_api_v1_network_signin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { dayOf, useWhose, type HasDevice, type Person } from "../../api/whose";
 import { useSession } from "../../auth/SessionGate";
 import { DeviceName } from "../../parts/DeviceName";
+import { RefusedLately } from "../../parts/RefusedLately";
 import { ErrorNotice, Notice } from "../../shell/Notice";
 import { TopBar } from "../../shell/TopBar";
 import { useTitle } from "../../shell/useTitle";
@@ -99,6 +100,7 @@ function Loaded({ person: { name, accountId, counts, decided, devices, total, to
           </p>
         )}
       </header>
+      {accountId && <RefusedLately accountId={accountId} />}
       <Part title="Their devices" empty="No device is known to be theirs." devices={theirs}>
         {theirs.length > 0 && (
           <p className="somebody__search">

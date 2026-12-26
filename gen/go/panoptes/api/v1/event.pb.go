@@ -461,6 +461,7 @@ type Event struct {
 	//	*Event_SwitchOnPort
 	//	*Event_Classified
 	//	*Event_WhoseChanged
+	//	*Event_SigninGuessing_
 	//	*Event_Appeared
 	//	*Event_PageChanged
 	//	*Event_DhcpNetwork
@@ -915,6 +916,15 @@ func (x *Event) GetWhoseChanged() *TimelineEntry_WhoseChanged {
 	return nil
 }
 
+func (x *Event) GetSigninGuessing() *Event_SigninGuessing {
+	if x != nil {
+		if x, ok := x.Detail.(*Event_SigninGuessing_); ok {
+			return x.SigninGuessing
+		}
+	}
+	return nil
+}
+
 func (x *Event) GetAppeared() *TimelineEntry_Appeared {
 	if x != nil {
 		if x, ok := x.Detail.(*Event_Appeared); ok {
@@ -1144,6 +1154,11 @@ type Event_WhoseChanged struct {
 	WhoseChanged *TimelineEntry_WhoseChanged `protobuf:"bytes,100,opt,name=whose_changed,json=whoseChanged,proto3,oneof"`
 }
 
+type Event_SigninGuessing_ struct {
+	// For signin.guessing. Only administrators get those, too.
+	SigninGuessing *Event_SigninGuessing `protobuf:"bytes,104,opt,name=signin_guessing,json=signinGuessing,proto3,oneof"`
+}
+
 type Event_Appeared struct {
 	// For device.new, if it had been a visitor.
 	Appeared *TimelineEntry_Appeared `protobuf:"bytes,43,opt,name=appeared,proto3,oneof"`
@@ -1238,6 +1253,8 @@ func (*Event_SwitchOnPort) isEvent_Detail() {}
 func (*Event_Classified) isEvent_Detail() {}
 
 func (*Event_WhoseChanged) isEvent_Detail() {}
+
+func (*Event_SigninGuessing_) isEvent_Detail() {}
 
 func (*Event_Appeared) isEvent_Detail() {}
 
@@ -2441,6 +2458,97 @@ func (x *Event_Unread) GetSince() *timestamppb.Timestamp {
 	return nil
 }
 
+// SigninGuessing is somebody who may be guessing names or passwords: many names on one device within an hour, or one person's name on
+// many devices.
+type Event_SigninGuessing struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The MAC address of the device. Empty if it's about a person, or if somebody has deleted a device that had it.
+	Mac string `protobuf:"bytes,1,opt,name=mac,proto3" json:"mac,omitempty"`
+	// How many different names there were, at least.
+	Names uint32 `protobuf:"varint,2,opt,name=names,proto3" json:"names,omitempty"`
+	// The person. Empty if it's about a device.
+	Account string `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
+	// On how many devices, without those where that person has been let in before.
+	Devices uint32 `protobuf:"varint,4,opt,name=devices,proto3" json:"devices,omitempty"`
+	// Where it was last, as in Refusal.
+	Nas           string `protobuf:"bytes,5,opt,name=nas,proto3" json:"nas,omitempty"`
+	Wifi          string `protobuf:"bytes,6,opt,name=wifi,proto3" json:"wifi,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Event_SigninGuessing) Reset() {
+	*x = Event_SigninGuessing{}
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Event_SigninGuessing) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Event_SigninGuessing) ProtoMessage() {}
+
+func (x *Event_SigninGuessing) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Event_SigninGuessing.ProtoReflect.Descriptor instead.
+func (*Event_SigninGuessing) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 16}
+}
+
+func (x *Event_SigninGuessing) GetMac() string {
+	if x != nil {
+		return x.Mac
+	}
+	return ""
+}
+
+func (x *Event_SigninGuessing) GetNames() uint32 {
+	if x != nil {
+		return x.Names
+	}
+	return 0
+}
+
+func (x *Event_SigninGuessing) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *Event_SigninGuessing) GetDevices() uint32 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
+}
+
+func (x *Event_SigninGuessing) GetNas() string {
+	if x != nil {
+		return x.Nas
+	}
+	return ""
+}
+
+func (x *Event_SigninGuessing) GetWifi() string {
+	if x != nil {
+		return x.Wifi
+	}
+	return ""
+}
+
 // GearQuestion is gear in a management network that needs a person.
 type Event_GearQuestion struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
@@ -2461,7 +2569,7 @@ type Event_GearQuestion struct {
 
 func (x *Event_GearQuestion) Reset() {
 	*x = Event_GearQuestion{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2473,7 +2581,7 @@ func (x *Event_GearQuestion) String() string {
 func (*Event_GearQuestion) ProtoMessage() {}
 
 func (x *Event_GearQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2486,7 +2594,7 @@ func (x *Event_GearQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_GearQuestion.ProtoReflect.Descriptor instead.
 func (*Event_GearQuestion) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 16}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 17}
 }
 
 func (x *Event_GearQuestion) GetManagementNetworkId() string {
@@ -2552,7 +2660,7 @@ type Event_WorkerGuard struct {
 
 func (x *Event_WorkerGuard) Reset() {
 	*x = Event_WorkerGuard{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2564,7 +2672,7 @@ func (x *Event_WorkerGuard) String() string {
 func (*Event_WorkerGuard) ProtoMessage() {}
 
 func (x *Event_WorkerGuard) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2577,7 +2685,7 @@ func (x *Event_WorkerGuard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_WorkerGuard.ProtoReflect.Descriptor instead.
 func (*Event_WorkerGuard) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 17}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 18}
 }
 
 func (x *Event_WorkerGuard) GetWorker() *Named {
@@ -2612,7 +2720,7 @@ type Event_Guard struct {
 
 func (x *Event_Guard) Reset() {
 	*x = Event_Guard{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2624,7 +2732,7 @@ func (x *Event_Guard) String() string {
 func (*Event_Guard) ProtoMessage() {}
 
 func (x *Event_Guard) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2637,7 +2745,7 @@ func (x *Event_Guard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_Guard.ProtoReflect.Descriptor instead.
 func (*Event_Guard) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 18}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 19}
 }
 
 func (x *Event_Guard) GetLastLookedAt() *timestamppb.Timestamp {
@@ -2668,7 +2776,7 @@ type Event_Suspended struct {
 
 func (x *Event_Suspended) Reset() {
 	*x = Event_Suspended{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[24]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2680,7 +2788,7 @@ func (x *Event_Suspended) String() string {
 func (*Event_Suspended) ProtoMessage() {}
 
 func (x *Event_Suspended) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[24]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2693,7 +2801,7 @@ func (x *Event_Suspended) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_Suspended.ProtoReflect.Descriptor instead.
 func (*Event_Suspended) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 19}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 20}
 }
 
 func (x *Event_Suspended) GetEye() *Named {
@@ -2761,7 +2869,7 @@ type Event_Bus struct {
 
 func (x *Event_Bus) Reset() {
 	*x = Event_Bus{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[25]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2773,7 +2881,7 @@ func (x *Event_Bus) String() string {
 func (*Event_Bus) ProtoMessage() {}
 
 func (x *Event_Bus) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[25]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2786,7 +2894,7 @@ func (x *Event_Bus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_Bus.ProtoReflect.Descriptor instead.
 func (*Event_Bus) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 20}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 21}
 }
 
 func (x *Event_Bus) GetStream() string {
@@ -2838,7 +2946,7 @@ type Event_Disk struct {
 
 func (x *Event_Disk) Reset() {
 	*x = Event_Disk{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[26]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2850,7 +2958,7 @@ func (x *Event_Disk) String() string {
 func (*Event_Disk) ProtoMessage() {}
 
 func (x *Event_Disk) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[26]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2863,7 +2971,7 @@ func (x *Event_Disk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_Disk.ProtoReflect.Descriptor instead.
 func (*Event_Disk) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 21}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 22}
 }
 
 func (x *Event_Disk) GetHolds() []string {
@@ -2921,7 +3029,7 @@ type Event_OldDevices struct {
 
 func (x *Event_OldDevices) Reset() {
 	*x = Event_OldDevices{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[27]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2933,7 +3041,7 @@ func (x *Event_OldDevices) String() string {
 func (*Event_OldDevices) ProtoMessage() {}
 
 func (x *Event_OldDevices) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[27]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2946,7 +3054,7 @@ func (x *Event_OldDevices) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_OldDevices.ProtoReflect.Descriptor instead.
 func (*Event_OldDevices) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 22}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 23}
 }
 
 func (x *Event_OldDevices) GetDevices() uint64 {
@@ -2987,7 +3095,7 @@ type Event_ServicePlace struct {
 
 func (x *Event_ServicePlace) Reset() {
 	*x = Event_ServicePlace{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[28]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2999,7 +3107,7 @@ func (x *Event_ServicePlace) String() string {
 func (*Event_ServicePlace) ProtoMessage() {}
 
 func (x *Event_ServicePlace) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[28]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3012,7 +3120,7 @@ func (x *Event_ServicePlace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_ServicePlace.ProtoReflect.Descriptor instead.
 func (*Event_ServicePlace) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 23}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 24}
 }
 
 func (x *Event_ServicePlace) GetIp() string {
@@ -3094,7 +3202,7 @@ type Event_CertChanged struct {
 
 func (x *Event_CertChanged) Reset() {
 	*x = Event_CertChanged{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[29]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3106,7 +3214,7 @@ func (x *Event_CertChanged) String() string {
 func (*Event_CertChanged) ProtoMessage() {}
 
 func (x *Event_CertChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[29]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3119,7 +3227,7 @@ func (x *Event_CertChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_CertChanged.ProtoReflect.Descriptor instead.
 func (*Event_CertChanged) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 24}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 25}
 }
 
 func (x *Event_CertChanged) GetService() *Event_ServicePlace {
@@ -3175,7 +3283,7 @@ type Event_CertExpiring struct {
 
 func (x *Event_CertExpiring) Reset() {
 	*x = Event_CertExpiring{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[30]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3187,7 +3295,7 @@ func (x *Event_CertExpiring) String() string {
 func (*Event_CertExpiring) ProtoMessage() {}
 
 func (x *Event_CertExpiring) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[30]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3200,7 +3308,7 @@ func (x *Event_CertExpiring) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_CertExpiring.ProtoReflect.Descriptor instead.
 func (*Event_CertExpiring) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 25}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 26}
 }
 
 func (x *Event_CertExpiring) GetService() *Event_ServicePlace {
@@ -3235,7 +3343,7 @@ type Event_HostkeyChanged struct {
 
 func (x *Event_HostkeyChanged) Reset() {
 	*x = Event_HostkeyChanged{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[31]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3247,7 +3355,7 @@ func (x *Event_HostkeyChanged) String() string {
 func (*Event_HostkeyChanged) ProtoMessage() {}
 
 func (x *Event_HostkeyChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[31]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3260,7 +3368,7 @@ func (x *Event_HostkeyChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_HostkeyChanged.ProtoReflect.Descriptor instead.
 func (*Event_HostkeyChanged) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 26}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 27}
 }
 
 func (x *Event_HostkeyChanged) GetService() *Event_ServicePlace {
@@ -3297,7 +3405,7 @@ type Event_Vulnerabilities struct {
 
 func (x *Event_Vulnerabilities) Reset() {
 	*x = Event_Vulnerabilities{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[32]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3309,7 +3417,7 @@ func (x *Event_Vulnerabilities) String() string {
 func (*Event_Vulnerabilities) ProtoMessage() {}
 
 func (x *Event_Vulnerabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[32]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3322,7 +3430,7 @@ func (x *Event_Vulnerabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_Vulnerabilities.ProtoReflect.Descriptor instead.
 func (*Event_Vulnerabilities) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 27}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 28}
 }
 
 func (x *Event_Vulnerabilities) GetVulnerabilities() []*Event_Vulnerability {
@@ -3361,7 +3469,7 @@ type Event_Vulnerability struct {
 
 func (x *Event_Vulnerability) Reset() {
 	*x = Event_Vulnerability{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[33]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3373,7 +3481,7 @@ func (x *Event_Vulnerability) String() string {
 func (*Event_Vulnerability) ProtoMessage() {}
 
 func (x *Event_Vulnerability) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[33]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3386,7 +3494,7 @@ func (x *Event_Vulnerability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_Vulnerability.ProtoReflect.Descriptor instead.
 func (*Event_Vulnerability) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 28}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 29}
 }
 
 func (x *Event_Vulnerability) GetCveId() string {
@@ -3448,7 +3556,7 @@ type Event_RuleTrouble struct {
 
 func (x *Event_RuleTrouble) Reset() {
 	*x = Event_RuleTrouble{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[34]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3460,7 +3568,7 @@ func (x *Event_RuleTrouble) String() string {
 func (*Event_RuleTrouble) ProtoMessage() {}
 
 func (x *Event_RuleTrouble) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[34]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3473,7 +3581,7 @@ func (x *Event_RuleTrouble) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_RuleTrouble.ProtoReflect.Descriptor instead.
 func (*Event_RuleTrouble) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 29}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 30}
 }
 
 func (x *Event_RuleTrouble) GetRules() []*Event_RuleTrouble_Rule {
@@ -3497,7 +3605,7 @@ type Event_RuleMatched struct {
 
 func (x *Event_RuleMatched) Reset() {
 	*x = Event_RuleMatched{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[35]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3509,7 +3617,7 @@ func (x *Event_RuleMatched) String() string {
 func (*Event_RuleMatched) ProtoMessage() {}
 
 func (x *Event_RuleMatched) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[35]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3522,7 +3630,7 @@ func (x *Event_RuleMatched) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_RuleMatched.ProtoReflect.Descriptor instead.
 func (*Event_RuleMatched) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 30}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 31}
 }
 
 func (x *Event_RuleMatched) GetAlertRule() *Named {
@@ -3557,7 +3665,7 @@ type Event_GearQuestion_Gear struct {
 
 func (x *Event_GearQuestion_Gear) Reset() {
 	*x = Event_GearQuestion_Gear{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3569,7 +3677,7 @@ func (x *Event_GearQuestion_Gear) String() string {
 func (*Event_GearQuestion_Gear) ProtoMessage() {}
 
 func (x *Event_GearQuestion_Gear) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3582,7 +3690,7 @@ func (x *Event_GearQuestion_Gear) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_GearQuestion_Gear.ProtoReflect.Descriptor instead.
 func (*Event_GearQuestion_Gear) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 16, 0}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 17, 0}
 }
 
 func (x *Event_GearQuestion_Gear) GetAddress() string {
@@ -3623,7 +3731,7 @@ type Event_RuleTrouble_Rule struct {
 
 func (x *Event_RuleTrouble_Rule) Reset() {
 	*x = Event_RuleTrouble_Rule{}
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3635,7 +3743,7 @@ func (x *Event_RuleTrouble_Rule) String() string {
 func (*Event_RuleTrouble_Rule) ProtoMessage() {}
 
 func (x *Event_RuleTrouble_Rule) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_event_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_event_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3648,7 +3756,7 @@ func (x *Event_RuleTrouble_Rule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event_RuleTrouble_Rule.ProtoReflect.Descriptor instead.
 func (*Event_RuleTrouble_Rule) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 29, 0}
+	return file_panoptes_api_v1_event_proto_rawDescGZIP(), []int{4, 30, 0}
 }
 
 func (x *Event_RuleTrouble_Rule) GetAlertRule() *Named {
@@ -3714,7 +3822,7 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\fstep_seconds\x18\x06 \x01(\rR\vstepSeconds\x12\x14\n" +
 	"\x05steps\x18\a \x01(\rR\x05steps\"-\n" +
 	"\x13CountEventsResponse\x12\x16\n" +
-	"\x06counts\x18\x01 \x03(\rR\x06counts\"\xcfF\n" +
+	"\x06counts\x18\x01 \x03(\rR\x06counts\"\xb6H\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12;\n" +
@@ -3772,7 +3880,8 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\n" +
 	"classified\x18( \x01(\v2).panoptes.api.v1.TimelineEntry.ClassifiedH\x00R\n" +
 	"classified\x12R\n" +
-	"\rwhose_changed\x18d \x01(\v2+.panoptes.api.v1.TimelineEntry.WhoseChangedH\x00R\fwhoseChanged\x12E\n" +
+	"\rwhose_changed\x18d \x01(\v2+.panoptes.api.v1.TimelineEntry.WhoseChangedH\x00R\fwhoseChanged\x12P\n" +
+	"\x0fsignin_guessing\x18h \x01(\v2%.panoptes.api.v1.Event.SigninGuessingH\x00R\x0esigninGuessing\x12E\n" +
 	"\bappeared\x18+ \x01(\v2'.panoptes.api.v1.TimelineEntry.AppearedH\x00R\bappeared\x12O\n" +
 	"\fpage_changed\x18, \x01(\v2*.panoptes.api.v1.TimelineEntry.PageChangedH\x00R\vpageChanged\x12J\n" +
 	"\fdhcp_network\x18k \x01(\v2%.panoptes.api.v1.Event.DhcpNetworkUseH\x00R\vdhcpNetwork\x1a\x85\x01\n" +
@@ -3867,7 +3976,14 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\x06switch\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06switch\x12\x10\n" +
 	"\x03why\x18\x02 \x01(\tR\x03why\x12\x12\n" +
 	"\x04help\x18\x03 \x01(\tR\x04help\x120\n" +
-	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x1a\xb4\x02\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x1a\x92\x01\n" +
+	"\x0eSigninGuessing\x12\x10\n" +
+	"\x03mac\x18\x01 \x01(\tR\x03mac\x12\x14\n" +
+	"\x05names\x18\x02 \x01(\rR\x05names\x12\x18\n" +
+	"\aaccount\x18\x03 \x01(\tR\aaccount\x12\x18\n" +
+	"\adevices\x18\x04 \x01(\rR\adevices\x12\x10\n" +
+	"\x03nas\x18\x05 \x01(\tR\x03nas\x12\x12\n" +
+	"\x04wifi\x18\x06 \x01(\tR\x04wifi\x1a\xb4\x02\n" +
 	"\fGearQuestion\x122\n" +
 	"\x15management_network_id\x18\x01 \x01(\tR\x13managementNetworkId\x12\x18\n" +
 	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x14\n" +
@@ -3999,7 +4115,7 @@ func file_panoptes_api_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_panoptes_api_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_panoptes_api_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_panoptes_api_v1_event_proto_goTypes = []any{
 	(EventReason)(0),                       // 0: panoptes.api.v1.EventReason
 	(*ListEventsRequest)(nil),              // 1: panoptes.api.v1.ListEventsRequest
@@ -4023,154 +4139,156 @@ var file_panoptes_api_v1_event_proto_goTypes = []any{
 	(*Event_Overrun)(nil),                  // 19: panoptes.api.v1.Event.Overrun
 	(*Event_DhcpNetworkUse)(nil),           // 20: panoptes.api.v1.Event.DhcpNetworkUse
 	(*Event_Unread)(nil),                   // 21: panoptes.api.v1.Event.Unread
-	(*Event_GearQuestion)(nil),             // 22: panoptes.api.v1.Event.GearQuestion
-	(*Event_WorkerGuard)(nil),              // 23: panoptes.api.v1.Event.WorkerGuard
-	(*Event_Guard)(nil),                    // 24: panoptes.api.v1.Event.Guard
-	(*Event_Suspended)(nil),                // 25: panoptes.api.v1.Event.Suspended
-	(*Event_Bus)(nil),                      // 26: panoptes.api.v1.Event.Bus
-	(*Event_Disk)(nil),                     // 27: panoptes.api.v1.Event.Disk
-	(*Event_OldDevices)(nil),               // 28: panoptes.api.v1.Event.OldDevices
-	(*Event_ServicePlace)(nil),             // 29: panoptes.api.v1.Event.ServicePlace
-	(*Event_CertChanged)(nil),              // 30: panoptes.api.v1.Event.CertChanged
-	(*Event_CertExpiring)(nil),             // 31: panoptes.api.v1.Event.CertExpiring
-	(*Event_HostkeyChanged)(nil),           // 32: panoptes.api.v1.Event.HostkeyChanged
-	(*Event_Vulnerabilities)(nil),          // 33: panoptes.api.v1.Event.Vulnerabilities
-	(*Event_Vulnerability)(nil),            // 34: panoptes.api.v1.Event.Vulnerability
-	(*Event_RuleTrouble)(nil),              // 35: panoptes.api.v1.Event.RuleTrouble
-	(*Event_RuleMatched)(nil),              // 36: panoptes.api.v1.Event.RuleMatched
-	(*Event_GearQuestion_Gear)(nil),        // 37: panoptes.api.v1.Event.GearQuestion.Gear
-	(*Event_RuleTrouble_Rule)(nil),         // 38: panoptes.api.v1.Event.RuleTrouble.Rule
-	(*timestamppb.Timestamp)(nil),          // 39: google.protobuf.Timestamp
-	(*Named)(nil),                          // 40: panoptes.api.v1.Named
-	(*TimelineEntry_AddressContested)(nil), // 41: panoptes.api.v1.TimelineEntry.AddressContested
-	(*TimelineEntry_HostnameChanged)(nil),  // 42: panoptes.api.v1.TimelineEntry.HostnameChanged
-	(*TimelineEntry_Returned)(nil),         // 43: panoptes.api.v1.TimelineEntry.Returned
-	(*TimelineEntry_Edited)(nil),           // 44: panoptes.api.v1.TimelineEntry.Edited
-	(*TimelineEntry_Merged)(nil),           // 45: panoptes.api.v1.TimelineEntry.Merged
-	(*TimelineEntry_Moved)(nil),            // 46: panoptes.api.v1.TimelineEntry.Moved
-	(*TimelineEntry_SwitchOnPort)(nil),     // 47: panoptes.api.v1.TimelineEntry.SwitchOnPort
-	(*TimelineEntry_Classified)(nil),       // 48: panoptes.api.v1.TimelineEntry.Classified
-	(*TimelineEntry_WhoseChanged)(nil),     // 49: panoptes.api.v1.TimelineEntry.WhoseChanged
-	(*TimelineEntry_Appeared)(nil),         // 50: panoptes.api.v1.TimelineEntry.Appeared
-	(*TimelineEntry_PageChanged)(nil),      // 51: panoptes.api.v1.TimelineEntry.PageChanged
-	(*VirtualGateway)(nil),                 // 52: panoptes.api.v1.VirtualGateway
-	(*PortRef)(nil),                        // 53: panoptes.api.v1.PortRef
-	(*RuleMatch)(nil),                      // 54: panoptes.api.v1.RuleMatch
+	(*Event_SigninGuessing)(nil),           // 22: panoptes.api.v1.Event.SigninGuessing
+	(*Event_GearQuestion)(nil),             // 23: panoptes.api.v1.Event.GearQuestion
+	(*Event_WorkerGuard)(nil),              // 24: panoptes.api.v1.Event.WorkerGuard
+	(*Event_Guard)(nil),                    // 25: panoptes.api.v1.Event.Guard
+	(*Event_Suspended)(nil),                // 26: panoptes.api.v1.Event.Suspended
+	(*Event_Bus)(nil),                      // 27: panoptes.api.v1.Event.Bus
+	(*Event_Disk)(nil),                     // 28: panoptes.api.v1.Event.Disk
+	(*Event_OldDevices)(nil),               // 29: panoptes.api.v1.Event.OldDevices
+	(*Event_ServicePlace)(nil),             // 30: panoptes.api.v1.Event.ServicePlace
+	(*Event_CertChanged)(nil),              // 31: panoptes.api.v1.Event.CertChanged
+	(*Event_CertExpiring)(nil),             // 32: panoptes.api.v1.Event.CertExpiring
+	(*Event_HostkeyChanged)(nil),           // 33: panoptes.api.v1.Event.HostkeyChanged
+	(*Event_Vulnerabilities)(nil),          // 34: panoptes.api.v1.Event.Vulnerabilities
+	(*Event_Vulnerability)(nil),            // 35: panoptes.api.v1.Event.Vulnerability
+	(*Event_RuleTrouble)(nil),              // 36: panoptes.api.v1.Event.RuleTrouble
+	(*Event_RuleMatched)(nil),              // 37: panoptes.api.v1.Event.RuleMatched
+	(*Event_GearQuestion_Gear)(nil),        // 38: panoptes.api.v1.Event.GearQuestion.Gear
+	(*Event_RuleTrouble_Rule)(nil),         // 39: panoptes.api.v1.Event.RuleTrouble.Rule
+	(*timestamppb.Timestamp)(nil),          // 40: google.protobuf.Timestamp
+	(*Named)(nil),                          // 41: panoptes.api.v1.Named
+	(*TimelineEntry_AddressContested)(nil), // 42: panoptes.api.v1.TimelineEntry.AddressContested
+	(*TimelineEntry_HostnameChanged)(nil),  // 43: panoptes.api.v1.TimelineEntry.HostnameChanged
+	(*TimelineEntry_Returned)(nil),         // 44: panoptes.api.v1.TimelineEntry.Returned
+	(*TimelineEntry_Edited)(nil),           // 45: panoptes.api.v1.TimelineEntry.Edited
+	(*TimelineEntry_Merged)(nil),           // 46: panoptes.api.v1.TimelineEntry.Merged
+	(*TimelineEntry_Moved)(nil),            // 47: panoptes.api.v1.TimelineEntry.Moved
+	(*TimelineEntry_SwitchOnPort)(nil),     // 48: panoptes.api.v1.TimelineEntry.SwitchOnPort
+	(*TimelineEntry_Classified)(nil),       // 49: panoptes.api.v1.TimelineEntry.Classified
+	(*TimelineEntry_WhoseChanged)(nil),     // 50: panoptes.api.v1.TimelineEntry.WhoseChanged
+	(*TimelineEntry_Appeared)(nil),         // 51: panoptes.api.v1.TimelineEntry.Appeared
+	(*TimelineEntry_PageChanged)(nil),      // 52: panoptes.api.v1.TimelineEntry.PageChanged
+	(*VirtualGateway)(nil),                 // 53: panoptes.api.v1.VirtualGateway
+	(*PortRef)(nil),                        // 54: panoptes.api.v1.PortRef
+	(*RuleMatch)(nil),                      // 55: panoptes.api.v1.RuleMatch
 }
 var file_panoptes_api_v1_event_proto_depIdxs = []int32{
-	39,  // 0: panoptes.api.v1.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
-	39,  // 1: panoptes.api.v1.ListEventsRequest.until:type_name -> google.protobuf.Timestamp
+	40,  // 0: panoptes.api.v1.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
+	40,  // 1: panoptes.api.v1.ListEventsRequest.until:type_name -> google.protobuf.Timestamp
 	5,   // 2: panoptes.api.v1.ListEventsResponse.events:type_name -> panoptes.api.v1.Event
-	39,  // 3: panoptes.api.v1.CountEventsRequest.from:type_name -> google.protobuf.Timestamp
-	39,  // 4: panoptes.api.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
-	40,  // 5: panoptes.api.v1.Event.device:type_name -> panoptes.api.v1.Named
-	40,  // 6: panoptes.api.v1.Event.site:type_name -> panoptes.api.v1.Named
+	40,  // 3: panoptes.api.v1.CountEventsRequest.from:type_name -> google.protobuf.Timestamp
+	40,  // 4: panoptes.api.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	41,  // 5: panoptes.api.v1.Event.device:type_name -> panoptes.api.v1.Named
+	41,  // 6: panoptes.api.v1.Event.site:type_name -> panoptes.api.v1.Named
 	0,   // 7: panoptes.api.v1.Event.quiet_because:type_name -> panoptes.api.v1.EventReason
 	9,   // 8: panoptes.api.v1.Event.ip_changed:type_name -> panoptes.api.v1.Event.IpChanged
-	41,  // 9: panoptes.api.v1.Event.ip_conflict:type_name -> panoptes.api.v1.TimelineEntry.AddressContested
-	42,  // 10: panoptes.api.v1.Event.hostname_changed:type_name -> panoptes.api.v1.TimelineEntry.HostnameChanged
+	42,  // 9: panoptes.api.v1.Event.ip_conflict:type_name -> panoptes.api.v1.TimelineEntry.AddressContested
+	43,  // 10: panoptes.api.v1.Event.hostname_changed:type_name -> panoptes.api.v1.TimelineEntry.HostnameChanged
 	10,  // 11: panoptes.api.v1.Event.rogue_dhcp:type_name -> panoptes.api.v1.Event.RogueDhcp
-	43,  // 12: panoptes.api.v1.Event.returned:type_name -> panoptes.api.v1.TimelineEntry.Returned
+	44,  // 12: panoptes.api.v1.Event.returned:type_name -> panoptes.api.v1.TimelineEntry.Returned
 	12,  // 13: panoptes.api.v1.Event.stale:type_name -> panoptes.api.v1.Event.LastSeen
 	16,  // 14: panoptes.api.v1.Event.mac_conflict:type_name -> panoptes.api.v1.Event.MacConflict
-	44,  // 15: panoptes.api.v1.Event.edited:type_name -> panoptes.api.v1.TimelineEntry.Edited
-	45,  // 16: panoptes.api.v1.Event.merged:type_name -> panoptes.api.v1.TimelineEntry.Merged
+	45,  // 15: panoptes.api.v1.Event.edited:type_name -> panoptes.api.v1.TimelineEntry.Edited
+	46,  // 16: panoptes.api.v1.Event.merged:type_name -> panoptes.api.v1.TimelineEntry.Merged
 	17,  // 17: panoptes.api.v1.Event.notification_failed:type_name -> panoptes.api.v1.Event.NotificationFailed
-	29,  // 18: panoptes.api.v1.Event.service:type_name -> panoptes.api.v1.Event.ServicePlace
-	30,  // 19: panoptes.api.v1.Event.cert_changed:type_name -> panoptes.api.v1.Event.CertChanged
-	31,  // 20: panoptes.api.v1.Event.cert_expiring:type_name -> panoptes.api.v1.Event.CertExpiring
-	32,  // 21: panoptes.api.v1.Event.hostkey_changed:type_name -> panoptes.api.v1.Event.HostkeyChanged
-	36,  // 22: panoptes.api.v1.Event.rule_matched:type_name -> panoptes.api.v1.Event.RuleMatched
-	35,  // 23: panoptes.api.v1.Event.rule_trouble:type_name -> panoptes.api.v1.Event.RuleTrouble
-	33,  // 24: panoptes.api.v1.Event.vulnerabilities:type_name -> panoptes.api.v1.Event.Vulnerabilities
+	30,  // 18: panoptes.api.v1.Event.service:type_name -> panoptes.api.v1.Event.ServicePlace
+	31,  // 19: panoptes.api.v1.Event.cert_changed:type_name -> panoptes.api.v1.Event.CertChanged
+	32,  // 20: panoptes.api.v1.Event.cert_expiring:type_name -> panoptes.api.v1.Event.CertExpiring
+	33,  // 21: panoptes.api.v1.Event.hostkey_changed:type_name -> panoptes.api.v1.Event.HostkeyChanged
+	37,  // 22: panoptes.api.v1.Event.rule_matched:type_name -> panoptes.api.v1.Event.RuleMatched
+	36,  // 23: panoptes.api.v1.Event.rule_trouble:type_name -> panoptes.api.v1.Event.RuleTrouble
+	34,  // 24: panoptes.api.v1.Event.vulnerabilities:type_name -> panoptes.api.v1.Event.Vulnerabilities
 	18,  // 25: panoptes.api.v1.Event.eyes:type_name -> panoptes.api.v1.Event.Eyes
-	46,  // 26: panoptes.api.v1.Event.moved:type_name -> panoptes.api.v1.TimelineEntry.Moved
-	46,  // 27: panoptes.api.v1.Event.vlan_changed:type_name -> panoptes.api.v1.TimelineEntry.Moved
-	46,  // 28: panoptes.api.v1.Event.new_on_port:type_name -> panoptes.api.v1.TimelineEntry.Moved
+	47,  // 26: panoptes.api.v1.Event.moved:type_name -> panoptes.api.v1.TimelineEntry.Moved
+	47,  // 27: panoptes.api.v1.Event.vlan_changed:type_name -> panoptes.api.v1.TimelineEntry.Moved
+	47,  // 28: panoptes.api.v1.Event.new_on_port:type_name -> panoptes.api.v1.TimelineEntry.Moved
 	19,  // 29: panoptes.api.v1.Event.overrun:type_name -> panoptes.api.v1.Event.Overrun
-	26,  // 30: panoptes.api.v1.Event.bus:type_name -> panoptes.api.v1.Event.Bus
-	25,  // 31: panoptes.api.v1.Event.suspended:type_name -> panoptes.api.v1.Event.Suspended
-	24,  // 32: panoptes.api.v1.Event.guard:type_name -> panoptes.api.v1.Event.Guard
-	23,  // 33: panoptes.api.v1.Event.worker_guard:type_name -> panoptes.api.v1.Event.WorkerGuard
+	27,  // 30: panoptes.api.v1.Event.bus:type_name -> panoptes.api.v1.Event.Bus
+	26,  // 31: panoptes.api.v1.Event.suspended:type_name -> panoptes.api.v1.Event.Suspended
+	25,  // 32: panoptes.api.v1.Event.guard:type_name -> panoptes.api.v1.Event.Guard
+	24,  // 33: panoptes.api.v1.Event.worker_guard:type_name -> panoptes.api.v1.Event.WorkerGuard
 	21,  // 34: panoptes.api.v1.Event.unread:type_name -> panoptes.api.v1.Event.Unread
 	6,   // 35: panoptes.api.v1.Event.shut_out:type_name -> panoptes.api.v1.Event.ShutOut
 	7,   // 36: panoptes.api.v1.Event.rounds_stopped:type_name -> panoptes.api.v1.Event.RoundsStopped
 	8,   // 37: panoptes.api.v1.Event.rounds_off:type_name -> panoptes.api.v1.Event.RoundsOff
-	22,  // 38: panoptes.api.v1.Event.gear_question:type_name -> panoptes.api.v1.Event.GearQuestion
-	27,  // 39: panoptes.api.v1.Event.disk:type_name -> panoptes.api.v1.Event.Disk
-	28,  // 40: panoptes.api.v1.Event.old_devices:type_name -> panoptes.api.v1.Event.OldDevices
+	23,  // 38: panoptes.api.v1.Event.gear_question:type_name -> panoptes.api.v1.Event.GearQuestion
+	28,  // 39: panoptes.api.v1.Event.disk:type_name -> panoptes.api.v1.Event.Disk
+	29,  // 40: panoptes.api.v1.Event.old_devices:type_name -> panoptes.api.v1.Event.OldDevices
 	13,  // 41: panoptes.api.v1.Event.last_watch:type_name -> panoptes.api.v1.Event.LastWatch
 	14,  // 42: panoptes.api.v1.Event.disagreement:type_name -> panoptes.api.v1.Event.Disagreement
 	15,  // 43: panoptes.api.v1.Event.claimed_host:type_name -> panoptes.api.v1.Event.ClaimedHost
 	11,  // 44: panoptes.api.v1.Event.gateway:type_name -> panoptes.api.v1.Event.Gateway
-	47,  // 45: panoptes.api.v1.Event.switch_on_port:type_name -> panoptes.api.v1.TimelineEntry.SwitchOnPort
-	48,  // 46: panoptes.api.v1.Event.classified:type_name -> panoptes.api.v1.TimelineEntry.Classified
-	49,  // 47: panoptes.api.v1.Event.whose_changed:type_name -> panoptes.api.v1.TimelineEntry.WhoseChanged
-	50,  // 48: panoptes.api.v1.Event.appeared:type_name -> panoptes.api.v1.TimelineEntry.Appeared
-	51,  // 49: panoptes.api.v1.Event.page_changed:type_name -> panoptes.api.v1.TimelineEntry.PageChanged
-	20,  // 50: panoptes.api.v1.Event.dhcp_network:type_name -> panoptes.api.v1.Event.DhcpNetworkUse
-	40,  // 51: panoptes.api.v1.Event.ShutOut.worker:type_name -> panoptes.api.v1.Named
-	39,  // 52: panoptes.api.v1.Event.ShutOut.since:type_name -> google.protobuf.Timestamp
-	40,  // 53: panoptes.api.v1.Event.RoundsStopped.worker:type_name -> panoptes.api.v1.Named
-	39,  // 54: panoptes.api.v1.Event.RoundsStopped.until:type_name -> google.protobuf.Timestamp
-	39,  // 55: panoptes.api.v1.Event.RoundsOff.until:type_name -> google.protobuf.Timestamp
-	40,  // 56: panoptes.api.v1.Event.IpChanged.address_space:type_name -> panoptes.api.v1.Named
-	40,  // 57: panoptes.api.v1.Event.RogueDhcp.eye:type_name -> panoptes.api.v1.Named
-	40,  // 58: panoptes.api.v1.Event.Gateway.address_space:type_name -> panoptes.api.v1.Named
-	52,  // 59: panoptes.api.v1.Event.Gateway.gateway:type_name -> panoptes.api.v1.VirtualGateway
-	40,  // 60: panoptes.api.v1.Event.Gateway.eye:type_name -> panoptes.api.v1.Named
-	53,  // 61: panoptes.api.v1.Event.Gateway.plugged_in:type_name -> panoptes.api.v1.PortRef
-	39,  // 62: panoptes.api.v1.Event.LastSeen.last_seen_at:type_name -> google.protobuf.Timestamp
-	40,  // 63: panoptes.api.v1.Event.LastSeen.unwatched_by:type_name -> panoptes.api.v1.Named
-	40,  // 64: panoptes.api.v1.Event.LastWatch.eye:type_name -> panoptes.api.v1.Named
-	39,  // 65: panoptes.api.v1.Event.LastWatch.left_at:type_name -> google.protobuf.Timestamp
-	40,  // 66: panoptes.api.v1.Event.Disagreement.eyes:type_name -> panoptes.api.v1.Named
-	40,  // 67: panoptes.api.v1.Event.Disagreement.address_space:type_name -> panoptes.api.v1.Named
-	40,  // 68: panoptes.api.v1.Event.Disagreement.devices:type_name -> panoptes.api.v1.Named
-	39,  // 69: panoptes.api.v1.Event.Disagreement.since:type_name -> google.protobuf.Timestamp
-	40,  // 70: panoptes.api.v1.Event.ClaimedHost.device:type_name -> panoptes.api.v1.Named
-	53,  // 71: panoptes.api.v1.Event.ClaimedHost.plugged_in:type_name -> panoptes.api.v1.PortRef
-	40,  // 72: panoptes.api.v1.Event.MacConflict.address_spaces:type_name -> panoptes.api.v1.Named
-	40,  // 73: panoptes.api.v1.Event.NotificationFailed.channel:type_name -> panoptes.api.v1.Named
-	40,  // 74: panoptes.api.v1.Event.Eyes.eyes:type_name -> panoptes.api.v1.Named
-	39,  // 75: panoptes.api.v1.Event.Eyes.last_heard_at:type_name -> google.protobuf.Timestamp
-	40,  // 76: panoptes.api.v1.Event.Eyes.still_offline:type_name -> panoptes.api.v1.Named
-	40,  // 77: panoptes.api.v1.Event.Overrun.eye:type_name -> panoptes.api.v1.Named
-	40,  // 78: panoptes.api.v1.Event.Overrun.switch:type_name -> panoptes.api.v1.Named
-	40,  // 79: panoptes.api.v1.Event.Unread.switch:type_name -> panoptes.api.v1.Named
-	39,  // 80: panoptes.api.v1.Event.Unread.since:type_name -> google.protobuf.Timestamp
-	37,  // 81: panoptes.api.v1.Event.GearQuestion.gear:type_name -> panoptes.api.v1.Event.GearQuestion.Gear
-	40,  // 82: panoptes.api.v1.Event.WorkerGuard.worker:type_name -> panoptes.api.v1.Named
-	39,  // 83: panoptes.api.v1.Event.WorkerGuard.since:type_name -> google.protobuf.Timestamp
-	39,  // 84: panoptes.api.v1.Event.Guard.last_looked_at:type_name -> google.protobuf.Timestamp
-	40,  // 85: panoptes.api.v1.Event.Suspended.eye:type_name -> panoptes.api.v1.Named
-	40,  // 86: panoptes.api.v1.Event.Suspended.worker:type_name -> panoptes.api.v1.Named
-	39,  // 87: panoptes.api.v1.Event.Suspended.until:type_name -> google.protobuf.Timestamp
-	40,  // 88: panoptes.api.v1.Event.Disk.loud_eyes:type_name -> panoptes.api.v1.Named
-	39,  // 89: panoptes.api.v1.Event.OldDevices.at:type_name -> google.protobuf.Timestamp
-	40,  // 90: panoptes.api.v1.Event.ServicePlace.address_space:type_name -> panoptes.api.v1.Named
-	29,  // 91: panoptes.api.v1.Event.CertChanged.service:type_name -> panoptes.api.v1.Event.ServicePlace
-	39,  // 92: panoptes.api.v1.Event.CertChanged.expires_at:type_name -> google.protobuf.Timestamp
-	29,  // 93: panoptes.api.v1.Event.CertExpiring.service:type_name -> panoptes.api.v1.Event.ServicePlace
-	39,  // 94: panoptes.api.v1.Event.CertExpiring.expires_at:type_name -> google.protobuf.Timestamp
-	29,  // 95: panoptes.api.v1.Event.HostkeyChanged.service:type_name -> panoptes.api.v1.Event.ServicePlace
-	34,  // 96: panoptes.api.v1.Event.Vulnerabilities.vulnerabilities:type_name -> panoptes.api.v1.Event.Vulnerability
-	29,  // 97: panoptes.api.v1.Event.Vulnerability.services:type_name -> panoptes.api.v1.Event.ServicePlace
-	38,  // 98: panoptes.api.v1.Event.RuleTrouble.rules:type_name -> panoptes.api.v1.Event.RuleTrouble.Rule
-	40,  // 99: panoptes.api.v1.Event.RuleMatched.alert_rule:type_name -> panoptes.api.v1.Named
-	54,  // 100: panoptes.api.v1.Event.RuleMatched.matches:type_name -> panoptes.api.v1.RuleMatch
-	40,  // 101: panoptes.api.v1.Event.RuleTrouble.Rule.alert_rule:type_name -> panoptes.api.v1.Named
-	39,  // 102: panoptes.api.v1.Event.RuleTrouble.Rule.since:type_name -> google.protobuf.Timestamp
-	39,  // 103: panoptes.api.v1.Event.RuleTrouble.Rule.last_worked:type_name -> google.protobuf.Timestamp
-	1,   // 104: panoptes.api.v1.EventService.ListEvents:input_type -> panoptes.api.v1.ListEventsRequest
-	3,   // 105: panoptes.api.v1.EventService.CountEvents:input_type -> panoptes.api.v1.CountEventsRequest
-	2,   // 106: panoptes.api.v1.EventService.ListEvents:output_type -> panoptes.api.v1.ListEventsResponse
-	4,   // 107: panoptes.api.v1.EventService.CountEvents:output_type -> panoptes.api.v1.CountEventsResponse
-	106, // [106:108] is the sub-list for method output_type
-	104, // [104:106] is the sub-list for method input_type
-	104, // [104:104] is the sub-list for extension type_name
-	104, // [104:104] is the sub-list for extension extendee
-	0,   // [0:104] is the sub-list for field type_name
+	48,  // 45: panoptes.api.v1.Event.switch_on_port:type_name -> panoptes.api.v1.TimelineEntry.SwitchOnPort
+	49,  // 46: panoptes.api.v1.Event.classified:type_name -> panoptes.api.v1.TimelineEntry.Classified
+	50,  // 47: panoptes.api.v1.Event.whose_changed:type_name -> panoptes.api.v1.TimelineEntry.WhoseChanged
+	22,  // 48: panoptes.api.v1.Event.signin_guessing:type_name -> panoptes.api.v1.Event.SigninGuessing
+	51,  // 49: panoptes.api.v1.Event.appeared:type_name -> panoptes.api.v1.TimelineEntry.Appeared
+	52,  // 50: panoptes.api.v1.Event.page_changed:type_name -> panoptes.api.v1.TimelineEntry.PageChanged
+	20,  // 51: panoptes.api.v1.Event.dhcp_network:type_name -> panoptes.api.v1.Event.DhcpNetworkUse
+	41,  // 52: panoptes.api.v1.Event.ShutOut.worker:type_name -> panoptes.api.v1.Named
+	40,  // 53: panoptes.api.v1.Event.ShutOut.since:type_name -> google.protobuf.Timestamp
+	41,  // 54: panoptes.api.v1.Event.RoundsStopped.worker:type_name -> panoptes.api.v1.Named
+	40,  // 55: panoptes.api.v1.Event.RoundsStopped.until:type_name -> google.protobuf.Timestamp
+	40,  // 56: panoptes.api.v1.Event.RoundsOff.until:type_name -> google.protobuf.Timestamp
+	41,  // 57: panoptes.api.v1.Event.IpChanged.address_space:type_name -> panoptes.api.v1.Named
+	41,  // 58: panoptes.api.v1.Event.RogueDhcp.eye:type_name -> panoptes.api.v1.Named
+	41,  // 59: panoptes.api.v1.Event.Gateway.address_space:type_name -> panoptes.api.v1.Named
+	53,  // 60: panoptes.api.v1.Event.Gateway.gateway:type_name -> panoptes.api.v1.VirtualGateway
+	41,  // 61: panoptes.api.v1.Event.Gateway.eye:type_name -> panoptes.api.v1.Named
+	54,  // 62: panoptes.api.v1.Event.Gateway.plugged_in:type_name -> panoptes.api.v1.PortRef
+	40,  // 63: panoptes.api.v1.Event.LastSeen.last_seen_at:type_name -> google.protobuf.Timestamp
+	41,  // 64: panoptes.api.v1.Event.LastSeen.unwatched_by:type_name -> panoptes.api.v1.Named
+	41,  // 65: panoptes.api.v1.Event.LastWatch.eye:type_name -> panoptes.api.v1.Named
+	40,  // 66: panoptes.api.v1.Event.LastWatch.left_at:type_name -> google.protobuf.Timestamp
+	41,  // 67: panoptes.api.v1.Event.Disagreement.eyes:type_name -> panoptes.api.v1.Named
+	41,  // 68: panoptes.api.v1.Event.Disagreement.address_space:type_name -> panoptes.api.v1.Named
+	41,  // 69: panoptes.api.v1.Event.Disagreement.devices:type_name -> panoptes.api.v1.Named
+	40,  // 70: panoptes.api.v1.Event.Disagreement.since:type_name -> google.protobuf.Timestamp
+	41,  // 71: panoptes.api.v1.Event.ClaimedHost.device:type_name -> panoptes.api.v1.Named
+	54,  // 72: panoptes.api.v1.Event.ClaimedHost.plugged_in:type_name -> panoptes.api.v1.PortRef
+	41,  // 73: panoptes.api.v1.Event.MacConflict.address_spaces:type_name -> panoptes.api.v1.Named
+	41,  // 74: panoptes.api.v1.Event.NotificationFailed.channel:type_name -> panoptes.api.v1.Named
+	41,  // 75: panoptes.api.v1.Event.Eyes.eyes:type_name -> panoptes.api.v1.Named
+	40,  // 76: panoptes.api.v1.Event.Eyes.last_heard_at:type_name -> google.protobuf.Timestamp
+	41,  // 77: panoptes.api.v1.Event.Eyes.still_offline:type_name -> panoptes.api.v1.Named
+	41,  // 78: panoptes.api.v1.Event.Overrun.eye:type_name -> panoptes.api.v1.Named
+	41,  // 79: panoptes.api.v1.Event.Overrun.switch:type_name -> panoptes.api.v1.Named
+	41,  // 80: panoptes.api.v1.Event.Unread.switch:type_name -> panoptes.api.v1.Named
+	40,  // 81: panoptes.api.v1.Event.Unread.since:type_name -> google.protobuf.Timestamp
+	38,  // 82: panoptes.api.v1.Event.GearQuestion.gear:type_name -> panoptes.api.v1.Event.GearQuestion.Gear
+	41,  // 83: panoptes.api.v1.Event.WorkerGuard.worker:type_name -> panoptes.api.v1.Named
+	40,  // 84: panoptes.api.v1.Event.WorkerGuard.since:type_name -> google.protobuf.Timestamp
+	40,  // 85: panoptes.api.v1.Event.Guard.last_looked_at:type_name -> google.protobuf.Timestamp
+	41,  // 86: panoptes.api.v1.Event.Suspended.eye:type_name -> panoptes.api.v1.Named
+	41,  // 87: panoptes.api.v1.Event.Suspended.worker:type_name -> panoptes.api.v1.Named
+	40,  // 88: panoptes.api.v1.Event.Suspended.until:type_name -> google.protobuf.Timestamp
+	41,  // 89: panoptes.api.v1.Event.Disk.loud_eyes:type_name -> panoptes.api.v1.Named
+	40,  // 90: panoptes.api.v1.Event.OldDevices.at:type_name -> google.protobuf.Timestamp
+	41,  // 91: panoptes.api.v1.Event.ServicePlace.address_space:type_name -> panoptes.api.v1.Named
+	30,  // 92: panoptes.api.v1.Event.CertChanged.service:type_name -> panoptes.api.v1.Event.ServicePlace
+	40,  // 93: panoptes.api.v1.Event.CertChanged.expires_at:type_name -> google.protobuf.Timestamp
+	30,  // 94: panoptes.api.v1.Event.CertExpiring.service:type_name -> panoptes.api.v1.Event.ServicePlace
+	40,  // 95: panoptes.api.v1.Event.CertExpiring.expires_at:type_name -> google.protobuf.Timestamp
+	30,  // 96: panoptes.api.v1.Event.HostkeyChanged.service:type_name -> panoptes.api.v1.Event.ServicePlace
+	35,  // 97: panoptes.api.v1.Event.Vulnerabilities.vulnerabilities:type_name -> panoptes.api.v1.Event.Vulnerability
+	30,  // 98: panoptes.api.v1.Event.Vulnerability.services:type_name -> panoptes.api.v1.Event.ServicePlace
+	39,  // 99: panoptes.api.v1.Event.RuleTrouble.rules:type_name -> panoptes.api.v1.Event.RuleTrouble.Rule
+	41,  // 100: panoptes.api.v1.Event.RuleMatched.alert_rule:type_name -> panoptes.api.v1.Named
+	55,  // 101: panoptes.api.v1.Event.RuleMatched.matches:type_name -> panoptes.api.v1.RuleMatch
+	41,  // 102: panoptes.api.v1.Event.RuleTrouble.Rule.alert_rule:type_name -> panoptes.api.v1.Named
+	40,  // 103: panoptes.api.v1.Event.RuleTrouble.Rule.since:type_name -> google.protobuf.Timestamp
+	40,  // 104: panoptes.api.v1.Event.RuleTrouble.Rule.last_worked:type_name -> google.protobuf.Timestamp
+	1,   // 105: panoptes.api.v1.EventService.ListEvents:input_type -> panoptes.api.v1.ListEventsRequest
+	3,   // 106: panoptes.api.v1.EventService.CountEvents:input_type -> panoptes.api.v1.CountEventsRequest
+	2,   // 107: panoptes.api.v1.EventService.ListEvents:output_type -> panoptes.api.v1.ListEventsResponse
+	4,   // 108: panoptes.api.v1.EventService.CountEvents:output_type -> panoptes.api.v1.CountEventsResponse
+	107, // [107:109] is the sub-list for method output_type
+	105, // [105:107] is the sub-list for method input_type
+	105, // [105:105] is the sub-list for extension type_name
+	105, // [105:105] is the sub-list for extension extendee
+	0,   // [0:105] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_event_proto_init() }
@@ -4222,19 +4340,20 @@ func file_panoptes_api_v1_event_proto_init() {
 		(*Event_SwitchOnPort)(nil),
 		(*Event_Classified)(nil),
 		(*Event_WhoseChanged)(nil),
+		(*Event_SigninGuessing_)(nil),
 		(*Event_Appeared)(nil),
 		(*Event_PageChanged)(nil),
 		(*Event_DhcpNetwork)(nil),
 	}
-	file_panoptes_api_v1_event_proto_msgTypes[26].OneofWrappers = []any{}
-	file_panoptes_api_v1_event_proto_msgTypes[33].OneofWrappers = []any{}
+	file_panoptes_api_v1_event_proto_msgTypes[27].OneofWrappers = []any{}
+	file_panoptes_api_v1_event_proto_msgTypes[34].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_event_proto_rawDesc), len(file_panoptes_api_v1_event_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   38,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

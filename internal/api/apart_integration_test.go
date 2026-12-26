@@ -118,6 +118,7 @@ var readsToTry = map[string]string{
 	"WhoseService/PreviewPolicy":                          `{"serverId":"x","policy":"x","personal":true}`,
 	"WhoseService/GetWhoseSettings":                       `{}`,
 	"NetworkSignInService/ListDeviceSignIns":              `{"deviceId":"dev"}`,
+	"NetworkSignInService/ListRefusals":                   "{\"computers\": true}\n{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
 	"SettingsService/GetSettings":                         `{}`,
 	"SettingsService/GetEveryPort":                        `{}`,
 	"SettingsService/ListDhcpServers":                     `{}`,
@@ -303,6 +304,8 @@ func (u *superuser) fill() (left map[string]error) {
 		// Both tables describe the same IPv4 address as the live service.
 		"device_last_scans.family": "4", "device_last_services.family": "4",
 		"vuln_device_matches.kind": "last_service", "vuln_device_matches.confidence": "likely", "vuln_device_matches.platform": "confirmed",
+		// Only a reason without a name of its own has a code.
+		"signin_refusals.code": "0",
 		// Something in the management network that has signed, and may be the switch. Somebody has said to leave it alone.
 		"engine_answers.ip": "10.0.0.200", "gear_tries.ip": "10.0.0.200", "gear_tries.mac": "", "gear_tries.state": "unclear", "gear_tries.looks_like": u.ids["switch"], "gear_tries.answered_at": "2026-12-22 11:00:00+00",
 		"gear_choices.ip": "10.0.0.200", "gear_choices.mac": "", "gear_choices.about": "10.0.0.200", "gear_choices.wanted": "leave",

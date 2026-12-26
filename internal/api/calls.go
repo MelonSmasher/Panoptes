@@ -243,6 +243,7 @@ var calls = map[string]rule{
 	apiv1connect.NetworkSignInServiceDeleteSignInServerProcedure: {least: admins, changes: true, asks: "removing a sign-in server and all its records"},
 	apiv1connect.NetworkSignInServiceListSignInServersProcedure:  {least: admins},
 	apiv1connect.NetworkSignInServiceListDeviceSignInsProcedure:  {least: admins},
+	apiv1connect.NetworkSignInServiceListRefusalsProcedure:       {least: admins},
 
 	apiv1connect.WhoseServiceGetDeviceWhoseProcedure:      {least: admins},
 	apiv1connect.WhoseServiceListPeopleProcedure:          {least: admins},
@@ -401,7 +402,7 @@ const (
 func (s *Server) routes() map[string]http.HandlerFunc {
 	all := map[string]http.HandlerFunc{
 		lookupOnePattern: s.lookupOne, lookupManyPattern: s.lookupMany, exportAddressesPattern: s.exportAddresses,
-		networkPostPattern:  nps.Handler(s.pool, s.networkSignInAttempt, s.log),
+		networkPostPattern:  nps.Handler(nps.NewImporter(s.pool), s.networkSignInAttempt, s.log),
 		leasesPattern:       leases.Handler(s.pool, s.networkSignInAttempt, s.log, s.now),
 		scriptSearchPattern: s.scriptSearch, scriptCountPattern: s.scriptCount, scriptDevicePattern: s.scriptDevice, scriptExportPattern: s.scriptExport,
 		exportPattern: s.export, exportPortsPattern: s.exportPorts, screenshotPattern: s.screenshot, logoPattern: s.logo, setupPattern: s.setupZip, signOnPattern: s.cameBack, signOnToPattern: s.cameBack, noCallPattern: http.NotFound,

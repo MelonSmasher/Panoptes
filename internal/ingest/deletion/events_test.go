@@ -45,7 +45,7 @@ func TestEveryEventThatNamesOthersIsCovered(t *testing.T) {
 		atOnce[m[1]] = true
 	}
 	// These are about the device itself, so they go with it.
-	own := map[string]string{"device.conflict": "its own MAC address, with a conflict between address spaces"}
+	own := map[string]string{"device.conflict": "its own MAC address, with a conflict between address spaces", "signin.guessing": "Stores has it, so delete_rows looks there"}
 	details := (&eventsv1.Event{}).ProtoReflect().Descriptor().Oneofs().ByName("detail").Fields()
 	for i := range details.Len() {
 		f := details.Get(i)
