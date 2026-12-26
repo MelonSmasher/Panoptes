@@ -16,7 +16,7 @@ import { At } from "../parts/Ago";
 import { kindName } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
 import { few, gatewayName, interception, isRouters, twoCards } from "../parts/contest";
-import { moved } from "../parts/ports";
+import { moved, switchOnPort } from "../parts/ports";
 import { protocolName } from "../parts/protocols";
 import { sumUp, type Roaming } from "../parts/roaming";
 import { WhoseNow } from "../parts/WhoseNow";
@@ -220,6 +220,8 @@ function sentence(entry: TimelineEntry): ReactNode {
     case "vlan_changed":
     case "new_on_port":
       return moved(entry.kind, entry.move);
+    case "switch_on_port":
+      return switchOnPort(entry);
     case "ports_found":
       return found(entry);
     case "retired":

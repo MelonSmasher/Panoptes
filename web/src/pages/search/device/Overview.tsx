@@ -72,7 +72,8 @@ function Plugged({ locations }: { locations: Location[] }) {
       <Untrusted text={at.port} />
     </>
   );
-  const how = onAccessPoint ? "connected to" : behind ? "connected through" : several ? "connected somewhere behind" : "plugged in at";
+  const somewhere = several || at.somewhereBehind;
+  const how = onAccessPoint ? "connected to" : behind ? "connected through" : somewhere ? "connected somewhere behind" : "plugged in at";
   return (
     <section aria-labelledby="plugged">
       <h2 id="plugged">{current ? capital(how) : `Last ${how}`}</h2>
@@ -86,7 +87,7 @@ function Plugged({ locations }: { locations: Location[] }) {
             {vlanName && <Untrusted text={` ${vlanName}`} />},{" "}
           </>
         )}
-        {!behind && !several && !onAccessPoint && port && port.bitsPerSecond > 0 && `${speed(port.bitsPerSecond)}, `}since <time dateTime={from.toISOString()}>{shortTime(from)}</time>
+        {!behind && !somewhere && !onAccessPoint && port && port.bitsPerSecond > 0 && `${speed(port.bitsPerSecond)}, `}since <time dateTime={from.toISOString()}>{shortTime(from)}</time>
       </p>
       {sure && (
         <p className="quiet">
@@ -95,7 +96,7 @@ function Plugged({ locations }: { locations: Location[] }) {
       )}
       {others.map((l) => (
         <p key={`${l.at.device.id} ${l.at.port} ${l.vlan}`} className="quiet">
-          Also at <Untrusted text={`${called(l.at.device, "switch")} ${l.at.port}`} />
+          Also {l.at.somewhereBehind ? "somewhere behind" : "at"} <Untrusted text={`${called(l.at.device, "switch")} ${l.at.port}`} />
           {l.vlan !== undefined && `, VLAN ${l.vlan}`}
         </p>
       ))}

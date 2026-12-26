@@ -123,6 +123,8 @@ message Event {
     SwitchUnread switch_unread = 155;
     SwitchReadAgain switch_read_again = 156;
     GearQuestion gear_question = 191;
+    // From ingest.
+    SwitchOnPort switch_on_port = 204;
     // From the notifier, about trying every TCP port.
     WorkerShutOut worker_shut_out = 157;
     RangeRoundsStopped range_rounds_stopped = 158;
@@ -182,6 +184,25 @@ message DeviceNewOnPort {
   Location location = 1;
 }
 
+// A port of a switch that's read, where hosts were plugged in until now, leads to another switch. Or something else is
+// there that many devices are behind. The event is about the switch with the port, and there's one for each time that it
+// begins. Whoever is behind it has no events of their own about that port.
+message SwitchOnPort {
+  // The port. Always set, and without a VLAN.
+  Location location = 1;
+  // Nothing there says that it's a switch. It's only known by how many devices are on the port.
+  bool by_crowd = 2;
+  // The type of the one device that was on the port before, as in DeviceClassified. Empty if there were none or several, or
+  // if nobody knows what it was.
+  string was_type = 3;
+  // What announces itself there is a computer, as far as anybody knows, that forwards for others, such as for virtual machines.
+  bool computer = 4;
+  // It says that it's this switch, which is read. Anybody can say that.
+  string leads_to_device_id = 5;
+  // That switch couldn't be read since, so nobody knows whether it's true. Without this, it was read, and doesn't confirm it.
+  bool unasked = 6;
+}
+
 // Where a device is plugged in.
 message Location {
   // The switch's device ID. Never empty.
@@ -190,6 +211,9 @@ message Location {
   string port = 2;
   // Unset if the VLAN isn't known.
   optional uint32 vlan = 3;
+  // It wasn't plugged in there, but somewhere behind a switch at the other end that nobody read then. Never in DeviceMoved
+  // or DeviceNewOnPort, which are about where something is plugged in.
+  bool somewhere_behind = 4;
 }
 
 // An IPv4 binding changed. IPv6 addresses change without an event.

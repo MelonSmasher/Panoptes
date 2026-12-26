@@ -38,7 +38,7 @@ var timelineParts = []string{
 				FROM web_pages p WHERE p.org_id=$1 AND p.before_event_id=events.event_id AND p.device_id IN (SELECT device_id FROM ids)) END AS detail, event
 		FROM events WHERE org_id = $1 AND device_id IN (SELECT device_id FROM ids)
 			AND ($6 OR type <> 'device.whose_changed')
-			AND (type IN ('device.ip_conflict', 'device.hostname_changed', 'device.classified', 'device.whose_changed', 'device.moved', 'device.vlan_changed', 'device.new_on_port', 'service.page_changed', 'vuln.new', 'vuln.kev', 'vuln.epss')
+			AND (type IN ('device.ip_conflict', 'device.hostname_changed', 'device.classified', 'device.whose_changed', 'device.moved', 'device.vlan_changed', 'device.new_on_port', 'service.page_changed', 'switch.on_port', 'vuln.new', 'vuln.kev', 'vuln.epss')
 				OR device_id = $2 AND type IN ('device.new', 'device.stale', 'device.returned', 'device.merged', 'device.retired'))`,
 
 	bindingTimes(`opened_at`, `gained`, `bindings`, ``),
@@ -403,6 +403,13 @@ func (t *timeline) event(id string, ev *eventsv1.Event) *apiv1.TimelineEntry {
 		}}}
 	case *eventsv1.Event_DeviceNewOnPort:
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_NewOnPort{NewOnPort: t.moved(ev, nil, d.DeviceNewOnPort.GetLocation())}}
+	case *eventsv1.Event_SwitchOnPort:
+		o := d.SwitchOnPort
+		on := &apiv1.TimelineEntry_SwitchOnPort{Port: t.port(o.GetLocation()), ByCrowd: o.GetByCrowd(), WasType: o.GetWasType(), Computer: o.GetComputer()}
+		if to := o.GetLeadsToDeviceId(); to != "" {
+			on.LeadsTo, on.Unasked = t.port(&eventsv1.Location{SwitchDeviceId: to}).GetDevice(), o.GetUnasked()
+		}
+		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_SwitchOnPort_{SwitchOnPort: on}}
 	case *eventsv1.Event_VulnNew:
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_Vulnerable{Vulnerable: vulnerabilities(d.VulnNew.GetVulnerabilities(), d.VulnNew.GetTotal())}}
 	case *eventsv1.Event_VulnKev:
@@ -460,7 +467,7 @@ func (t *timeline) port(l *eventsv1.Location) *apiv1.PortRef {
 	if l == nil {
 		return nil
 	}
-	return &apiv1.PortRef{Device: refTo(t.switches, l.GetSwitchDeviceId()), Port: l.GetPort()}
+	return &apiv1.PortRef{Device: refTo(t.switches, l.GetSwitchDeviceId()), Port: l.GetPort(), SomewhereBehind: l.GetSomewhereBehind()}
 }
 
 func gatewayOf(g *eventsv1.VirtualGateway, mac []byte) *apiv1.VirtualGateway {

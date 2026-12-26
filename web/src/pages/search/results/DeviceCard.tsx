@@ -70,6 +70,7 @@ export function DeviceCard({ hit, front, banners }: { hit: Hit; front?: Front; b
                   Behind <Point of={place.behind.device} />, on{" "}
                 </>
               )}
+              {!place.behind && place.somewhereBehind && "Somewhere behind "}
               <Pivot filter="switch" value={place.switch.id} label={called(place.switch, "switch")} /> <Untrusted text={place.port} />
               {place.vlan !== undefined && (
                 <>

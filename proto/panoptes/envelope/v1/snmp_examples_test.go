@@ -115,7 +115,7 @@ func snmpExamples() []example {
 		Message: "the device answered with the error GenErr",
 		Subject: proto.String("ifStackTable"),
 	}}
-	vlan30 := &envelopev1.SnmpContext{Context: &envelopev1.SnmpContext_VlanId{VlanId: 30}}
+	vlan30 := &envelopev1.SnmpContext{Context: &envelopev1.SnmpContext_VlanId{VlanId: 30}, VlanRound: at(0), VlanCount: 3}
 	guest := &envelopev1.SnmpContext{Context: &envelopev1.SnmpContext_Vrf{Vrf: "guest"}}
 
 	return []example{

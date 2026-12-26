@@ -73,7 +73,7 @@ export function ConnectedDevices({ device }: { device: Device }) {
                 <td data-label="Last there">
                   <Ago date={d.lastSeen} />
                 </td>
-                <td data-label="Now">{d.nowBehind ? <>Through <Point of={d.nowBehind.device} /></> : d.nowAt ? <>On <Port at={d.nowAt} /></> : "On no port that anybody reads"}</td>
+                <td data-label="Now">{d.nowBehind ? <>Through <Point of={d.nowBehind.device} /></> : d.nowAt ? <>{d.nowAt.somewhereBehind ? "Somewhere behind" : "On"} <Port at={d.nowAt} /></> : "On no port that anybody reads"}</td>
               </Row>
             ))}
           </Table>

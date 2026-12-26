@@ -22,7 +22,7 @@ import {
   type Trigger as ApiTrigger,
 } from "../../../gen/panoptes/api/v1/notification_pb";
 import type { Named as ApiNamed } from "../../../gen/panoptes/api/v1/search_pb";
-import { move, portRef } from "../../search/data/networkServer";
+import { move, portRef, switchOnPort } from "../../search/data/networkServer";
 import { contest, gateway } from "../../search/data/server";
 import type * as t from "./types";
 
@@ -250,6 +250,8 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
     case "vlanChanged":
     case "newOnPort":
       return { kind: "moved", move: move(from.value) };
+    case "switchOnPort":
+      return { kind: "switch_on_port", ...switchOnPort(from.value) };
     case "vulnerabilities":
       return { kind: "vulnerabilities", worst: from.value.vulnerabilities.map(vulnerability), total: from.value.total };
     case "ruleMatched": {

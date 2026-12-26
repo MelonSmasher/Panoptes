@@ -20,6 +20,11 @@ describe("a device that's plugged in", () => {
     expect(within(here).getByRole("link", { name: "Gi1/0/2" }).getAttribute("href")).toBe("/?q=switch%3Adev_sw_office+switch.port%3AGi1%2F0%2F2");
     expect(within(here).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office/network");
     expect(within(screen.getByRole("table", { name: "Where it was before" })).getByRole("link", { name: "Gi1/0/40" })).toBeTruthy();
+    cleanup();
+
+    const device = await createSampleApi().device("dev_02");
+    renderSearch("/device/dev_02/network", { device: async () => ({ ...device, locations: device.locations.map((l) => (l.to ? { ...l, at: { ...l.at, somewhereBehind: true } } : l)) }) });
+    expect((await screen.findByRole("table", { name: "Where it was before" })).textContent).toContain("Somewhere behind Gi1/0/40");
   });
 
   test("says who announces themselves there, and not that a phone is a switch", async () => {
@@ -92,6 +97,11 @@ describe("a device that's plugged in", () => {
     expect(await sure("Connected through", { behind: { ...behind, others } })).toContain("ap-barn and 2 others are behind it too, so this one can be connected to any of them");
     expect(await sure("Connected through", { behind: { ...behind, accessPoint: false } })).toContain("ap-hall doesn't tell who's connected to it, so nobody knows more than that.");
     expect(await sure("Connected somewhere behind", { behind: undefined, several: true })).toMatch(/sw-office Gi1\/0\/2.*Several devices announce themselves on that port, an access point among them/);
+    const { at } = device.locations[0]!;
+    expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true } })).toMatch(/sw-office Gi1\/0\/2.*A switch or something like it is at the other end of that port, and no eye reads it\./);
+    expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true, crowded: true } })).toContain("Something with many devices is on this port, such as a switch that no eye reads.");
+    expect(await sure("Connected somewhere behind", { behind: undefined, at: { ...at, somewhereBehind: true, nothingBetween: true } })).toContain("The switch once seen on this port is no longer visible, so this device may now be plugged in directly.");
+    expect(await sure("Connected through", { at: { ...at, somewhereBehind: true } })).toContain("ap-hall"); // that says more
     expect(await sure("Connected to", { behind: undefined, onAccessPoint: true, onRadio: true })).toMatch(/The access point saw it there .* ago\. The access point has it on a radio, so it's on Wi-Fi\./);
     expect(await sure("Connected to", { behind: undefined, onAccessPoint: true })).toContain("doesn't say that this port is a radio, so it can be on Wi-Fi or on a cable.");
     expect(await sure("Last connected through", { current: false })).toContain("ap-hall");
@@ -120,6 +130,39 @@ describe("a device that's plugged in", () => {
 });
 
 describe("a switch", () => {
+  test("says that what's on a port is only somewhere behind it, if it leads to a switch that nobody reads", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleApi();
+    const data = await sample.switchPorts("dev_sw_office");
+    const leads = (more: Partial<SwitchPort>, behind = (_: number) => true) => ({
+      switchPorts: async () => ({ ...data, ports: data.ports.map((p) => (p.name === "Gi1/0/2" ? { ...p, leadsOn: true, ...more, attached: [...p.attached, ...(more.attached ?? [])].map((a, i) => ({ ...a, somewhereBehind: behind(i) })) } : p)) }),
+    });
+    renderSearch("/device/dev_sw_office/network", leads({}));
+    const button = await screen.findByRole("button", { name: /^Gi1\/0\/2, up, leads to a switch that no eye reads, 1 device/ });
+    expect(button.className).toContain("port--leads");
+    const row = within(screen.getByRole("table", { name: "What's plugged in" })).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
+    expect(row.textContent).toContain("Somewhere behind it: tank");
+    await user.click(button);
+    const details = screen.getByRole("region", { name: "Port Gi1/0/2" });
+    expect(details.textContent).toContain("Leads to a switch that no eye reads");
+    expect(details.textContent).not.toContain("Devices are plugged in here");
+    cleanup();
+
+    renderSearch("/device/dev_sw_office/network", leads({ crowded: true }));
+    await user.click(await screen.findByRole("button", { name: /^Gi1\/0\/2, up, something with many devices is on it, 1 device/ }));
+    expect(screen.getByRole("region", { name: "Port Gi1/0/2" }).textContent).toContain("Many devices share this port through something that may be a switch.");
+    cleanup();
+
+    // One that was plugged in there before stays so, as on its own page.
+    const later = { device: { id: "dev_x", name: "laptop-9" }, mac: "00:00:5e:00:53:99", current: true, lastSeen: new Date() };
+    renderSearch("/device/dev_sw_office/network", leads({ attached: [later], attachedCount: 2 }, (i) => i > 0));
+    await user.click(await screen.findByRole("button", { name: /^Gi1\/0\/2, up, leads to a switch/ }));
+    const line = within(screen.getByRole("table", { name: "What's plugged in" })).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
+    expect(line.textContent).toContain("tank, and somewhere behind it laptop-9");
+    const table = screen.getByRole("table", { name: "What's on Gi1/0/2" });
+    expect(within(table).getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["tank", "laptop-9, somewhere behind it"]);
+  });
+
   test("has the ports red that are red on the map, and says with whom something is new or wrong", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network");
@@ -171,7 +214,7 @@ describe("a switch", () => {
     // An access point, with the phones that go through it.
     const [lobby, count, who] = rows.find((row) => row[2]!.startsWith("ap-lobby"))!;
     expect(Number(count)).toBeGreaterThan(4);
-    expect(who).toMatch(new RegExp(`^ap-lobby, [^,]+, [^,]+ and ${Number(count) - 3} moreNew in 24 hours`));
+    expect(who).toMatch(new RegExp(`^ap-lobby, and behind it [^,]+, [^,]+ and ${Number(count) - 3} moreNew in 24 hours`));
     const more = within(table).getByRole("link", { name: `${Number(count) - 3} more on ${lobby}` });
     const query = new URL(more.getAttribute("href")!, "http://x").searchParams.get("q")!;
     expect(query).toBe(`switch:dev_sw_office switch.port:${lobby}`);
@@ -202,7 +245,7 @@ describe("a switch", () => {
     const details = screen.getByRole("region", { name: "Port Te1/1/1" });
     expect(details.textContent).toContain("Leads to sw-warehouse, going by who announces themselves there.");
     expect(details.textContent).toContain("sw-warehouse announces itself there over LLDP as a switch, from its port Te1/1/2");
-    expect(within(details).getByRole("link", { name: "Set it by hand" }).getAttribute("href")).toBe("/settings/switches");
+    expect(within(details).getByRole("link", { name: "Set it by hand" }).getAttribute("href")).toMatch(/^\/settings\/switches\/edit\/dev_sw_\w+\?port=/);
   });
 
   test("only an administrator can set a port by hand", async () => {
@@ -327,6 +370,7 @@ test("the timeline says how a device moved", async () => {
     { at, kind: "moved", move: { from: a, to: b, roamed: true } },
     { at, kind: "moved", move: { to: b, roamed: false } },
     { at, kind: "vlan_changed", move: { from: b, fromVlan: 1, to: b, toVlan: 30, roamed: false } },
+    { at, kind: "vlan_changed", move: { from: b, fromVlan: 1, to: { ...b, somewhereBehind: true }, toVlan: 30, roamed: false } },
     { at, kind: "new_on_port", move: { to: b, toVlan: 30, roamed: false } },
   ];
   renderSearch("/device/dev_02/timeline", { timeline: async () => ({ entries }) });
@@ -336,6 +380,7 @@ test("the timeline says how a device moved", async () => {
     "Moved from Gi0 of sw-1 to Gi1 of sw-2, most likely from one access point to another",
     "Was plugged into Gi1 of sw-2",
     "Changed from VLAN 1 to VLAN 30 on Gi1 of sw-2",
+    "Changed from VLAN 1 to VLAN 30 somewhere behind Gi1 of sw-2",
     "Showed up for the first time on Gi1 of sw-2, in VLAN 30",
   ]);
 });

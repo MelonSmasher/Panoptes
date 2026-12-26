@@ -535,6 +535,14 @@ message PortRef {
   Named device = 1;
   // The port's name, for "switch.port:".
   string port = 2;
+  // The device that this is about isn't plugged in there. A switch that nobody reads is at the other end of the cable,
+  // and it's somewhere behind that one.
+  bool somewhere_behind = 3;
+  // Set as well if nobody announces itself there as a switch, and that's only known by how many devices are on the port.
+  bool crowded = 4;
+  // Set as well if that was so when the device got there, and there's nothing in between any more, as far as anybody can tell.
+  // Then nobody knows whether it's plugged in there by now.
+  bool nothing_between = 5;
 }
 
 // Neighbor is a machine that announces itself on a port, over LLDP or CDP. Everything in here is
@@ -771,6 +779,11 @@ message GetSwitchResponse {
     Since admin_status_since = 20;
     // Spanning tree state of this port. Unset if not reported.
     PortSpanningTree spanning_tree = 21;
+    // A switch that nobody reads announces itself there. What's attached is somewhere behind it, and not plugged in here,
+    // except for that switch itself. Only for an edge port.
+    bool leads_on = 23;
+    // As in PortRef.
+    bool crowded = 22;
   }
 
   enum Role {
@@ -790,6 +803,8 @@ message GetSwitchResponse {
     optional uint32 vlan = 3;
     bool current = 4;
     google.protobuf.Timestamp last_seen_at = 5;
+    // It isn't plugged in there, as in PortRef.
+    bool somewhere_behind = 6;
   }
 }
 
@@ -928,6 +943,24 @@ message TimelineEntry {
     PageChanged page_changed = 42;
     PortsFound ports_found = 43;
     WhoseChanged whose_changed = 44;
+    // On the page of the switch with the port.
+    SwitchOnPort switch_on_port = 45;
+  }
+
+  // Another switch is at the other end of a port where devices were plugged in until then, or something else that many
+  // devices are behind.
+  message SwitchOnPort {
+    PortRef port = 1;
+    // Nobody announces itself as a switch there. It's only known by how many devices are on the port.
+    bool by_crowd = 2;
+    // The type of the one device that was there before, as in Hit.type. Empty if nobody can say.
+    string was_type = 3;
+    // What announces itself there is a computer that forwards for others, as far as anybody knows.
+    bool computer = 4;
+    // It says that it's this switch, which is read. That may not be true. Unset if it doesn't say so.
+    Named leads_to = 5;
+    // That switch couldn't be read since. Without this, it was, and doesn't confirm it.
+    bool unasked = 6;
   }
 
   // A round over every TCP port came across open ones that nobody had looked at before. They may have been open for long.

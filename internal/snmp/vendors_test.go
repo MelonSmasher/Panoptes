@@ -252,8 +252,18 @@ func TestVLANSnapshots(t *testing.T) {
 				a := testAgent(t, recorded(t, "cisco-switch"))
 				a.SetFaults(test.faults...)
 				var got []string
+				var complete []*envelopev1.SnmpContext
 				err := open(t, testDevice(), a).collect(t.Context(), fdb, ciscoIOS{}, func(c *envelopev1.SnapshotChunk) {
-					vlan := c.Header.Target.GetDevice().Context.GetVlanId()
+					context := c.Header.Target.GetDevice().Context
+					vlan := context.GetVlanId()
+					if c.Header.Complete && vlan != 0 {
+						complete = append(complete, context)
+						if context.GetVlanRound().AsTime().After(c.Header.GetStartedAt().AsTime()) {
+							t.Error("the table was read before the round started")
+						}
+					} else if context.GetVlanRound() != nil || context.GetVlanCount() != 0 {
+						t.Errorf("a failed or unscoped table counts in the reading: %v", context)
+					}
 					got = append(got, fmt.Sprint(vlan, " ", c.Header.Complete))
 					for _, e := range c.GetSnmpFdb().Entries {
 						if vlan != 0 && !proto.Equal(e, &envelopev1.FdbRow{Mac: e.Mac, VlanId: &vlan, BridgePort: e.BridgePort, Status: e.Status}) {
@@ -261,6 +271,11 @@ func TestVLANSnapshots(t *testing.T) {
 						}
 					}
 				})
+				for _, at := range complete {
+					if int(at.GetVlanCount()) != len(complete) || at.GetVlanRound() == nil || !proto.Equal(at.GetVlanRound(), complete[0].GetVlanRound()) {
+						t.Errorf("the %d complete tables should have one round, got %v", len(complete), at)
+					}
+				}
 				if (err != nil) != test.fails {
 					t.Errorf("error %v", err)
 				}

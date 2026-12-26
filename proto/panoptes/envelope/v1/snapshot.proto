@@ -231,6 +231,12 @@ message SnmpContext {
     // The VRF's name on the device.
     string vrf = 2;
   }
+
+  // For a forwarding table read VLAN by VLAN, the start of the whole reading and the number
+  // of complete VLAN tables the eye is sending. A missing table need not hold up the next reading.
+  // Without these fields each table stands on its own, as on older eyes.
+  google.protobuf.Timestamp vlan_round = 3;
+  uint32 vlan_count = 4;
 }
 
 message SnapshotError {

@@ -473,6 +473,8 @@ message HitLocation {
   bool matched = 4;
   // Set if there's another polled device or an access point on that port.
   Behind behind = 5;
+  // As in PortRef.
+  bool somewhere_behind = 6;
 }
 
 // Behind is a polled device or an access point that announces itself on the port where a switch has some other device,

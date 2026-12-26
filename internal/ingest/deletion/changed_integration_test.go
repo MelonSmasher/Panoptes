@@ -616,3 +616,22 @@ func TestIntegrationADeletionAfterTheClockWasAhead(t *testing.T) {
 		t.Fatalf("deletion still in the future: %v %v", current, err)
 	}
 }
+
+func TestIntegrationLeftoversKeepDeletedMACForTwelveDays(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.boss()
+	f.device("acme", "gone", "active", false, 0, nil)
+	f.exec(`INSERT INTO device_macs(org_id,device_id,mac) VALUES('acme','gone','00:00:5e:00:53:19')`)
+	if why := f.delete(Order{Org: "acme", Device: "gone", How: ByHand, By: "boss"}); why != "" {
+		t.Fatal(why)
+	}
+	f.super(`UPDATE deleted_macs SET deleted_at = now() - interval '10 days'`)
+	if _, err := f.app.Exec(t.Context(), `SELECT delete_leftovers('acme')`); err != nil {
+		t.Fatal(err)
+	}
+	var kept bool
+	if err := f.app.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM deleted_among('acme', '{00:00:5e:00:53:19}', 'lan'))`).Scan(&kept); err != nil || !kept {
+		t.Fatalf("a MAC address deleted 10 days ago wasn't kept: %v %v", kept, err)
+	}
+}

@@ -10,11 +10,12 @@ import (
 type Wiring struct {
 	assigned map[string]map[string]Assignment
 	places   map[Place]Place
+	parts    map[Place][]Place
 }
 
 // Wire puts together what's known about the polled devices.
 func Wire(all []Switch) *Wiring {
-	w := &Wiring{assigned: Assign(all), places: map[Place]Place{}}
+	w := &Wiring{assigned: Assign(all), places: map[Place]Place{}, parts: map[Place][]Place{}}
 	for _, s := range all {
 		for _, p := range s.Ports {
 			if p.LAG != "" {
@@ -22,7 +23,7 @@ func Wire(all []Switch) *Wiring {
 			}
 		}
 	}
-	shared := shared(all)
+	shared := Shared(all)
 	for member, lag := range w.places {
 		if to, ok := shared[lag]; ok {
 			w.places[member] = to
@@ -39,22 +40,32 @@ func Wire(all []Switch) *Wiring {
 		if weight(b, a) > 0 {
 			a, from, to = b, to, from
 		}
-		w.assigned[to.Device][to.Port] = a
+		// Both have one answer. What a person says about whichever of the two comes first, then a switch that announces itself
+		// on either, then a phone or an access point on either, and then a crowd.
+		x, y := w.assigned[from.Device][from.Port], w.assigned[to.Device][to.Port]
+		person := a.Role == Edge && a.Reason == Overridden
+		announced := !person && (x.LeadsOn && !x.ByCrowd || y.LeadsOn && !y.ByCrowd)
+		a.Firm = person || !announced && (x.Firm || y.Firm)
+		a.ByCrowd = !announced && !a.Firm && (x.LeadsOn || y.LeadsOn)
+		a.LeadsOn, a.Unread = announced || a.ByCrowd, announced && (x.Unread || y.Unread)
+		w.assigned[from.Device][from.Port], w.assigned[to.Device][to.Port] = a, a
 	}
 	for _, s := range all {
 		for _, p := range s.Ports {
 			if p.LAG != "" {
 				w.assigned[s.Device][p.Name] = w.assigned[s.Device][p.LAG]
 			}
+			on := w.Place(s.Device, p.Name)
+			w.parts[on] = append(w.parts[on], Place{s.Device, p.Name})
 		}
 	}
 	return w
 }
 
-// shared finds the LAGs that two switches share. Both have the same number for one, and that
+// Shared finds the LAGs that two switches share. Both have the same number for one, and that
 // only means something between the two: another pair can use it for another LAG. It returns the
 // place that stands for both, by either of them.
-func shared(all []Switch) map[Place]Place {
+func Shared(all []Switch) map[Place]Place {
 	numbered := map[string]map[uint32]string{} // the ports, by device and number
 	for _, s := range all {
 		numbered[s.Device] = map[uint32]string{}
@@ -125,6 +136,14 @@ func (w *Wiring) Place(device, port string) Place {
 	return p
 }
 
+// Parts are all the ports that are one place with this one: a LAG and its members, on both of the switches that share it.
+func (w *Wiring) Parts(p Place) []Place {
+	if parts := w.parts[w.Place(p.Device, p.Port)]; len(parts) > 0 {
+		return parts
+	}
+	return []Place{p} // the port is gone
+}
+
 // Role returns the role of a port. That of a port that the device doesn't have any more isn't
 // known.
 func (w *Wiring) Role(device, port string) Role {
@@ -133,6 +152,10 @@ func (w *Wiring) Role(device, port string) Role {
 	}
 	return Unknown
 }
+
+// LeadsOn says whether there's a switch at the other end of a port, polled or not, by what it announces or by the crowd on
+// the port. Hosts that get there are only somewhere behind it.
+func (w *Wiring) LeadsOn(device, port string) bool { return w.assigned[device][port].LeadsOn }
 
 // Assigned returns the role of a device's port, and the reason for it.
 func (w *Wiring) Assigned(device, port string) Assignment { return w.assigned[device][port] }

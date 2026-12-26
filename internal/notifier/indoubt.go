@@ -107,7 +107,11 @@ func aboutClaim(ctx context.Context, q db.Querier, orgID string, ev *eventsv1.Sw
 	}
 	if at != nil {
 		what.Details["plugged_in"] = at
-		fact("But that's", who, ", which was last plugged into ", at.port())
+		how := "plugged into "
+		if at.SomewhereBehind {
+			how = "somewhere behind "
+		}
+		fact("But that's", who, ", which was last ", how, at.port())
 	} else {
 		fact("But that's", who)
 	}

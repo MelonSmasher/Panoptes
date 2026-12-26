@@ -341,6 +341,21 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"claimed_device":{"id":"printer","name":"Front Desk Printer"},"interface":"0/9","mac":"00:00:5e:00:53:07","plugged_in":{"switch":{"id":"sw","name":"sw"},"port":"0/3"},"state":"claims_host"}`,
 		},
 		{
+			what: "a switch that lists a host as its own that's somewhere behind a port",
+			event: w.event("bare", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SwitchClaimsHost{SwitchClaimsHost: &eventsv1.SwitchClaimsHost{
+					InfrastructureDeviceId: "core", Name: "core-1", Interface: "0/9", Mac: []byte{0, 0, 0x5e, 0, 0x53, 7}, ClaimedDeviceId: "printer",
+					PluggedIn: &eventsv1.Location{SwitchDeviceId: "sw", Port: "0/3", SomewhereBehind: true},
+				}}
+			}),
+			says: []string{
+				"A switch says that another device's address is its own: core-1", "It says: its interface 0/9 has 00:00:5e:00:53:07",
+				"But that's: Front Desk Printer, which was last somewhere behind port 0/3 of sw", "What happened: the switch isn't believed, and the device stays as it is",
+				"What to do: if virtual machines run on it, this is normal. Otherwise somebody may have changed its settings, or taken it over",
+			},
+			details: `{"claimed_device":{"id":"printer","name":"Front Desk Printer"},"interface":"0/9","mac":"00:00:5e:00:53:07","plugged_in":{"switch":{"id":"sw","name":"sw"},"port":"0/3","somewhere_behind":true},"state":"claims_host"}`,
+		},
+		{
 			what: "an eye that was revoked, and nobody else looks there",
 			event: w.event("", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_EyeLastWatch{EyeLastWatch: &eventsv1.EyeLastWatch{

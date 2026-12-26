@@ -178,16 +178,21 @@ func (e *evidence) vouch(h heard, mac identity.MAC, ip netip.Addr) {
 	e.vouched[k] = h
 }
 
+// onlyBehind is whether a location l is only somewhere behind the port. If nobody noted that when the host got there, it goes by
+// what the port is now.
+const onlyBehind = `NOT coalesce(l.exact, NOT (SELECT i.leads_on FROM infrastructure_interfaces i WHERE i.org_id = l.org_id AND i.infrastructure_device_id = l.infrastructure_device_id AND i.name = l.port), true)`
+
 // pluggedIn returns the switch port where a MAC address is, or nil if there's none or several.
 func pluggedIn(ctx context.Context, tx pgx.Tx, org, space string, mac identity.MAC) (*eventsv1.Location, error) {
-	rows, _ := tx.Query(ctx, `SELECT l.switch_device_id, l.port, min(l.vlan)::bigint, count(DISTINCT l.vlan) FROM locations l JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
+	rows, _ := tx.Query(ctx, `SELECT l.switch_device_id, l.port, min(l.vlan)::bigint, count(DISTINCT l.vlan), bool_or(`+onlyBehind+`) FROM locations l JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
 		WHERE l.org_id = $1 AND l.mac = $2::text::macaddr AND i.address_space_id = $3 AND l.current GROUP BY 1, 2 LIMIT 2`, org, mac.String(), space)
 	var list []*eventsv1.Location
 	var id, port string
 	var vlan uint32
 	var vlans int
-	if _, err := pgx.ForEachRow(rows, []any{&id, &port, &vlan, &vlans}, func() error {
-		l := &eventsv1.Location{SwitchDeviceId: id, Port: port}
+	var behind bool
+	if _, err := pgx.ForEachRow(rows, []any{&id, &port, &vlan, &vlans, &behind}, func() error {
+		l := &eventsv1.Location{SwitchDeviceId: id, Port: port, SomewhereBehind: behind}
 		if vlans == 1 && vlan != 0 {
 			l.Vlan = &vlan
 		}

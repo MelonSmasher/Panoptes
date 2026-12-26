@@ -297,7 +297,7 @@ var Stores = append([]Store{
 	stays("infrastructure_default_routes", ofGear, "infrastructure_device_id", "next_hop"),
 	stays("infrastructure_former_addresses", ofGear, "infrastructure_device_id", "ip"),
 	stays("infrastructure_former_macs", ofGear, "infrastructure_device_id", "mac"),
-	stays("infrastructure_interfaces", ofGear, "infrastructure_device_id", "mac"),
+	stays("infrastructure_interfaces", ofGear, "infrastructure_device_id", "mac", "twin_device"),
 	stays("infrastructure_snmp", ofGear, "infrastructure_device_id", "credentials", "login_copy", "engine_id", "told_engine", "told_mac", "told_macs", "approved_macs"),
 	stays("infrastructure_state", ofGear, "infrastructure_device_id", "mlag_peers", "carries", "answered_mac", "stp_bridge_mac", "stp_root_mac", "stp_root_infrastructure_device_id"),
 	stays("infrastructure_units", ofGear, "infrastructure_device_id"),
@@ -311,7 +311,7 @@ var Stores = append([]Store{
 	stays("infrastructure_starts", ofGear, "infrastructure_device_id"),
 	stays("port_changes", ofGear, "infrastructure_device_id"),
 	stays("port_overrides", ofGear, "infrastructure_device_id"),
-	stays("port_states", ofGear, "infrastructure_device_id"),
+	stays("port_states", ofGear, "infrastructure_device_id", "led"),
 	stays("stp_port_states", ofGear, "infrastructure_device_id"),
 	stays("notification_subscription_ports", ofGear, "infrastructure_device_id"),
 

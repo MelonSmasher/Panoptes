@@ -18,7 +18,9 @@
         "device": {
           "infrastructureDeviceId": "switch-3",
           "context": {
-            "vlanId": 30
+            "vlanId": 30,
+            "vlanRound": "2026-01-15T10:00:00Z",
+            "vlanCount": 3
           }
         }
       },

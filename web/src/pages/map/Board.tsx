@@ -19,6 +19,8 @@ interface Props {
   all: Connection[];
   connections: Connection[];
   trouble: Map<string, Trouble>;
+  /** Ports that lead to a switch that nobody reads, or something crowded. */
+  leadsOn?: Set<string>;
   /** Ports that somebody asked for, with a VLAN. The others step back. */
   only?: Set<string>;
   vlan?: number;
@@ -35,7 +37,7 @@ const line = (path: Point[]) => path.map(({ x, y }, i) => `${i === 0 ? "M" : "L"
 const at = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({ left: x, top: y, width, height }) as CSSProperties;
 
 /** The switch as it is, with a cable from each port to what's connected there. */
-export function Board({ root, fronts, board, all, connections, trouble, only, vlan, cut, chosen, onChoose }: Props) {
+export function Board({ root, fronts, board, all, connections, trouble, leadsOn, only, vlan, cut, chosen, onChoose }: Props) {
   const by = new Map(connections.map((c) => [c.key, c]));
   const wires = board.wires.map((wire) => ({ ...wire, connection: by.get(wire.id)! }));
   // What's in a port, whether or not its cable is drawn. The first one has it, if two say the same port.
@@ -43,7 +45,7 @@ export function Board({ root, fronts, board, all, connections, trouble, only, vl
   const somebody = chosen !== undefined;
   // The chosen one is drawn last, over the others where they cross.
   const inOrder = wires.toSorted((a, b) => Number(a.id === chosen) - Number(b.id === chosen));
-  const names = trouble.size > 0 || wires.some((w) => !w.connection.link.current) ? overPorts(only ? board.cells.filter((c) => only.has(c.name)) : board.cells, board.banks, trouble, new Map(all.flatMap((c) => portsOf(c).map((port) => [port, c] as const))), fronts.length > 1) : [];
+  const names = trouble.size > 0 || wires.some((w) => !w.connection.link.current) ? overPorts(only ? board.cells.filter((c) => only.has(c.name)) : board.cells, board.banks, trouble, new Map(all.flatMap((c) => portsOf(c).map((port) => [port, c] as const))), leadsOn, fronts.length > 1) : [];
   return (
     <div className="board" role="group" aria-label={`${visible(nameOf(root))}, and what's connected to it`} style={{ width: board.width, height: board.height }}>
       <svg width={board.width} height={board.height} aria-hidden="true">
@@ -159,7 +161,7 @@ function Units({ fronts, cells }: { fronts: Front[]; cells: Cell[] }) {
  * The names of what's new or wrong, above its ports. Those that would touch the one to the left are only
  * counted there. Those of upper ports go to the upper line if they'd touch one of a lower port.
  */
-function overPorts(cells: Cell[], banks: number[], trouble: Map<string, Trouble>, cabled: Map<string, Connection>, stacked: boolean): { text: string; x: number; y: number }[] {
+function overPorts(cells: Cell[], banks: number[], trouble: Map<string, Trouble>, cabled: Map<string, Connection>, leadsOn: Set<string> | undefined, stacked: boolean): { text: string; x: number; y: number }[] {
   const out: { text: string; x: number; y: number }[] = [];
   for (const [bank, top] of banks.entries()) {
     const taken: { from: number; to: number }[] = [];
@@ -171,7 +173,7 @@ function overPorts(cells: Cell[], banks: number[], trouble: Map<string, Trouble>
         if (names.length === 0) continue;
         const last = groups.at(-1);
         // What the port leads to is at the end of its cable, and somebody else's name here is behind that.
-        const behind = wire?.link.current && names[0] !== nameOf(wire.node) ? "behind it: " : "";
+        const behind = wire?.link.current ? (names[0] !== nameOf(wire.node) ? "behind it: " : "") : leadsOn?.has(cell.name) ? "behind it: " : "";
         const text = `${portWords(cell.name, cell.uplink, stacked)} ${behind}${visible(names[0]!)}`;
         if (last && cell.x < last.x + widthOf(last) + 10) last.ports++;
         else groups.push({ x: cell.x, text: text.length > 26 + behind.length ? `${text.slice(0, 25 + behind.length)}…` : text, more: names.length - 1, ports: 0 });

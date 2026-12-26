@@ -49,6 +49,63 @@ func newOn(at *eventsv1.Location) func(*eventsv1.Event) {
 	}
 }
 
+func switchOn(at *eventsv1.Location, byCrowd bool, was string) func(*eventsv1.Event) {
+	return func(ev *eventsv1.Event) {
+		ev.Detail = &eventsv1.Event_SwitchOnPort{SwitchOnPort: &eventsv1.SwitchOnPort{Location: at, ByCrowd: byCrowd, WasType: was}}
+	}
+}
+
+func TestIntegrationWhatAlertsAboutASwitchOnAPortSay(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.switches(t)
+	n := w.notifier(t, nil)
+	w.exec(t, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current) VALUES
+		('acme', 'i1', '0/7', 'lldp', 'a', '1', 'sw-under-the-desk', '{bridge}', now(), now(), true), ('acme', 'i1', '0/7', 'lldp', 'b', '1', 'a-phone', '{bridge,telephone}', now(), now(), true)`)
+	w.exec(t, `INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, twin_device, twin_port) VALUES
+		('acme', 'i1', 'lag1', 8, 161, false, 'i2', 'lag2'), ('acme', 'i2', 'lag2', 8, 161, false, 'i1', 'lag1')`)
+	w.exec(t, `UPDATE infrastructure_interfaces SET lag = 'lag2' WHERE infrastructure_device_id = 'i2' AND name = '0/1'`)
+	w.exec(t, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current)
+		VALUES ('acme', 'i2', '0/1', 'lldp', 'c', '2', 'sw-on-the-shelf', '{bridge}', now(), now(), true)`)
+	todo := "What to do: nothing, if somebody has put it there on purpose. If not, find out who, and what's connected to it: those devices are only somewhere behind this port"
+	for _, tt := range []struct {
+		event *eventsv1.Event
+		says  []string
+	}{
+		{w.event("sw1", switchOn(on("sw1", "lag1", 0), false, "")), []string{
+			"A switch is on port lag1 of core now", "It calls itself: sw-on-the-shelf", todo,
+		}},
+		{w.event("sw1", switchOn(on("sw1", "0/7", 0), false, "general purpose")), []string{
+			"A switch is on port 0/7 of core now, where a computer was", "It calls itself: sw-under-the-desk", "Port: port 0/7 of core, labeled Lobby <!here>", todo,
+		}},
+		{w.event("sw2", switchOn(on("sw2", "0/1", 0), true, "")), []string{
+			"Something with many devices is on port 0/1 of attic now", "What it is: it doesn't say. Most likely it's a switch that nobody reads", "Port: port 0/1 of attic", todo,
+		}},
+		{w.event("sw1", func(ev *eventsv1.Event) {
+			switchOn(on("sw1", "0/7", 0), false, "")(ev)
+			ev.GetSwitchOnPort().Computer = true
+		}), []string{"A computer that forwards for others is on port 0/7 of core now", "How that's known: it announces itself with the address of a computer that's known. Anybody can do that", todo}},
+		{w.event("sw1", func(ev *eventsv1.Event) {
+			switchOn(on("sw1", "0/7", 0), false, "printer")(ev)
+			ev.GetSwitchOnPort().LeadsToDeviceId = "sw2"
+		}), []string{
+			"The switch attic seems to be on port 0/7 of core now, where a printer was", "How that's known: it says so there, or its address was seen there. Anybody can say that, and the switch itself doesn't confirm it",
+			"What to do: nothing, if somebody has put a cable there. If not, look at what's plugged in: somebody may be pretending to be that switch. As long as it looks like this, nobody hears of the devices on this port",
+		}},
+	} {
+		got, _, err := n.describe(t.Context(), dbtest.AppOf(w.pool), tt.event, triggerOf(tt.event))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := (&alert.Alert{ID: got.ID, Type: alert.Single, Title: got.Title, Event: got}).Plain(0)
+		for _, line := range tt.says {
+			if !slices.Contains(strings.Split(text, "\n"), line) {
+				t.Errorf("it doesn't say %q:\n%s", line, text)
+			}
+		}
+	}
+}
+
 func TestIntegrationWhatAlertsAboutPlacesSay(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -93,6 +150,18 @@ func TestIntegrationWhatAlertsAboutPlacesSay(t *testing.T) {
 			`{"from":` + strings.Replace(lobbyJSON, `"vlan":30,"vlan_name":"guests"`, `"vlan":10`, 1) + `,"to":` + lobbyJSON + `}`,
 		},
 		{
+			"another VLAN, somewhere behind a port", w.event("printer", func(ev *eventsv1.Event) {
+				to := proto.CloneOf(lobby)
+				to.SomewhereBehind = true
+				ev.Detail = &eventsv1.Event_DeviceVlanChanged{DeviceVlanChanged: &eventsv1.DeviceVlanChanged{To: to}}
+			}),
+			[]string{
+				"VLAN changed: Front Desk Printer is now in VLAN 30, guests", "Device: Front Desk Printer", "New VLAN: VLAN 30, guests",
+				"Somewhere behind: port 0/7 of core",
+			},
+			`{"to":` + strings.TrimSuffix(lobbyJSON, "}") + `,"somewhere_behind":true}}`,
+		},
+		{
 			"somebody new on a switch that's gone", w.event("printer", newOn(on("sw9", "0/3", 0))),
 			[]string{"New on a port: Front Desk Printer is on port 0/3 of sw9", "Device: Front Desk Printer", "Plugged into: port 0/3 of sw9"},
 			`{"to":{"switch":{"id":"sw9","name":"sw9"},"port":"0/3"}}`,
@@ -133,6 +202,10 @@ func TestIntegrationWhoHearsAboutPlaces(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	c := w.hook(t, "c")
+	if err := w.store.Subscribe(t.Context(), "acme", alert.SwitchOnPort, []channel.Subscription{{ChannelID: a.ID, AllSites: true}, {ChannelID: c.ID, AllSites: true}}); err != nil {
+		t.Fatal(err)
+	}
 	core7, core8, attic := on("sw1", "0/7", 0), on("sw1", "0/8", 0), on("sw2", "0/1", 0)
 	baseline := w.event("printer", newOn(core7))
 	baseline.Baseline = true
@@ -149,6 +222,9 @@ func TestIntegrationWhoHearsAboutPlaces(t *testing.T) {
 		{"a random address there", w.event("phone", newOn(core7)), []string{"a alert", "b randomized"}},
 		{"somebody new on another port of the switch", w.event("printer", newOn(core8)), []string{"b alert"}},
 		{"somebody new on another switch", w.event("printer", newOn(attic)), nil},
+		{"a switch on a port that somebody watches", w.event("sw1", switchOn(core7, false, "")), []string{"a alert", "b alert", "c alert"}},
+		{"a switch on another port of that", w.event("sw1", switchOn(core8, true, "")), []string{"a alert", "b alert", "c alert"}},
+		{"a switch where nobody watches", w.event("sw2", switchOn(attic, false, "")), []string{"a alert", "c alert"}},
 		{"who was there from the start", baseline, []string{"a baseline", "b baseline"}},
 	} {
 		handle(t, n, tt.event, tt.event)

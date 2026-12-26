@@ -23,6 +23,8 @@ import (
 // lan is a made-up network of switches that forward like real ones, and answer over SNMP. It
 // has no loops.
 type lan struct {
+	// now is a minute after the newest reading, for whoever goes by the network's own time.
+	now    time.Time
 	boxes  map[string]*box
 	cables []cable
 	hosts  map[string]*plugged // by MAC
@@ -72,6 +74,15 @@ type box struct {
 	names map[int]string
 	// gone are the VLANs that it doesn't have any more.
 	gone []int
+	// ports is how many it has, up to 48, if it isn't 8, and down are those without a link.
+	ports int
+	down  []int
+	// unclear is for one whose ports have other names in LLDP than anywhere else.
+	unclear bool
+	// medClass is its LLDP-MED device class (3 for a desk phone), if it sends one.
+	medClass int
+	// portMAC has it announce an IP address as its chassis ID and its MAC as its port ID.
+	portMAC bool
 }
 
 func (b *box) portName(port int) string { return cmp.Or(b.names[port], fmt.Sprintf("0/%d", port)) }
@@ -181,12 +192,22 @@ var (
 	isSwitch = []byte{0x20, 0x00}
 	isPhone  = []byte{0x24, 0x00}
 	isAP     = []byte{0x30, 0x00}
+	// saysNothing is for one that announces itself, and not what it is.
+	saysNothing = []byte{0x00, 0x00}
 )
 
 const (
 	lagIndex  = 54
 	mgmtIndex = 62
 )
+
+// time is for Config.Now.
+func (n *lan) time() time.Time {
+	if n.now.IsZero() {
+		return time.Now()
+	}
+	return n.now
+}
 
 func newLAN() *lan { return &lan{boxes: map[string]*box{}, hosts: map[string]*plugged{}} }
 
@@ -268,9 +289,12 @@ func (n *lan) view(b *box) *snmptest.View {
 		})
 		v.Row("1.3.6.1.2.1.31.1.1.1", fmt.Sprint(index), snmptest.Columns{1: snmptest.Str(name), 15: snmptest.Gauge(1000), 18: snmptest.Str("")})
 	}
-	for port := 1; port <= 8; port++ {
+	for port := 1; port <= cmp.Or(b.ports, 8); port++ {
 		index := b.first - 1 + port
 		iface(index, 6, b.portName(port), b.mac(port))
+		if slices.Contains(b.down, port) {
+			v.Set(fmt.Sprintf("1.3.6.1.2.1.2.2.1.8.%d", index), snmptest.Int(2))
+		}
 		member := 0
 		if slices.Contains(b.lag, port) {
 			member = b.first - 1 + lagIndex
@@ -325,11 +349,26 @@ func (n *lan) view(b *box) *snmptest.View {
 			if h := b.hears[other.name]; h != nil {
 				says = h
 			}
+			port, described := other.portName(c.bPort), fmt.Sprintf("Port %d", c.bPort)
+			if other.unclear {
+				port, described = "somewhere", ""
+			}
+			chassisSub, chassisVal := snmptest.Int(4), snmptest.MAC(other.mac(0))
+			portSub, portVal := snmptest.Int(5), snmptest.Str(port)
+			if other.portMAC {
+				chassisSub, chassisVal = snmptest.Int(5), snmptest.Bytes(1, 192, 0, 2, byte(other.number))
+				portSub, portVal = snmptest.Int(3), snmptest.MAC(other.mac(0))
+			}
 			v.Row("1.0.8802.1.1.2.1.4.1.1", fmt.Sprintf("100.%d.%d", c.aPort, i+1), snmptest.Columns{
-				4: snmptest.Int(4), 5: snmptest.MAC(other.mac(0)), 6: snmptest.Int(5), 7: snmptest.Str(other.portName(c.bPort)),
-				8: snmptest.Str(fmt.Sprintf("Port %d", c.bPort)), 9: snmptest.Str(cmp.Or(other.calls, other.name)), 10: snmptest.Str("Example"),
+				4: chassisSub, 5: chassisVal, 6: portSub, 7: portVal,
+				8: snmptest.Str(described), 9: snmptest.Str(cmp.Or(other.calls, other.name)), 10: snmptest.Str("Example"),
 				11: snmptest.Bytes(says...), 12: snmptest.Bytes(says...),
 			})
+			if other.medClass != 0 {
+				v.Row("1.0.8802.1.1.2.1.5.4795.1.3.1.1", fmt.Sprintf("100.%d.%d", c.aPort, i+1), snmptest.Columns{
+					3: snmptest.Int(int64(other.medClass)),
+				})
+			}
 			if other.announces != "" {
 				v.Row("1.0.8802.1.1.2.1.4.2.1", fmt.Sprintf("100.%d.%d.1.4.%s", c.aPort, i+1, other.announces), snmptest.Columns{3: snmptest.Int(2), 4: snmptest.Int(1)})
 			}
@@ -396,6 +435,7 @@ var methods = []envelopev1.Method{
 func (n *lan) read(t testing.TB, w *world, at time.Time, names ...string) []*envelopev1.Envelope {
 	t.Helper()
 	const community = "made-up-community"
+	n.now = at.Add(time.Minute)
 	var out []*envelopev1.Envelope
 	for _, name := range names {
 		methods, off := methods, []envelopev1.Method{envelopev1.Method_METHOD_SNMP_NEIGHBORS}
@@ -438,10 +478,14 @@ func (n *lan) read(t testing.TB, w *world, at time.Time, names ...string) []*env
 		}
 		p.Stop()
 		for _, m := range methods {
+			round := at
 			for _, c := range got[m] {
 				env := w.message("east", envelopev1.Kind_KIND_SNAPSHOT, at.Add(time.Second))
 				c.Header.SnapshotId = "s" + env.GetMessageId()
 				c.Header.StartedAt, c.Header.CompletedAt = timestamppb.New(at), timestamppb.New(at.Add(time.Second))
+				if v := c.Header.GetTarget().GetDevice().GetContext(); v.GetVlanRound() != nil {
+					v.VlanRound = timestamppb.New(round)
+				}
 				env.Payload = &envelopev1.Envelope_Snapshot{Snapshot: c}
 				out = append(out, env)
 				at = at.Add(time.Second)

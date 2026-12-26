@@ -216,6 +216,11 @@ type Event struct {
 	//	                  port_label, a vlan and a vlan_name
 	//	vlan_changed      from, to
 	//	new_on_port       to
+	//	switch_on_port    port, like to; by_crowd: whether it's only known by how many devices are
+	//	                  there; name, what it calls itself; was_type, what was on the port before;
+	//	                  computer: it's a computer that forwards; leads_to, the switch that's read
+	//	                  and that it says it is; unasked: that switch couldn't be read since, so
+	//	                  it had no chance to confirm it
 	//
 	// These are all about a service, and have ip, address_space, port and transport too:
 	//

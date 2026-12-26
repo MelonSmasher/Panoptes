@@ -37,12 +37,12 @@ const radio = "71"
 // that's whose device it is now where the switch is.
 const locationsSQL = `
 		WITH l AS (
-			SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, NULL::timestamptz AS ended_at, last_seen, current FROM locations
+			SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, NULL::timestamptz AS ended_at, last_seen, current, exact FROM locations
 				WHERE org_id = $1 AND mac = ANY (ARRAY(SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $2))
-			UNION ALL SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, ended_at, last_seen, false FROM location_history
+			UNION ALL SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, ended_at, last_seen, false, exact FROM location_history
 				WHERE org_id = $1 AND mac = ANY (ARRAY(SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $2)) AND end_reason <> 'infrastructure')
 		SELECT l.mac::text, l.vlan, coalesce(v.name, ''), l.infrastructure_device_id, l.switch_device_id, CASE WHEN l.switch_device_id = '' THEN '' ELSE coalesce(i.name, l.infrastructure_device_id) END, l.port, l.since, l.ended_at,
-			CASE WHEN l.current THEN greatest(l.last_seen, s.forwarding_at) ELSE l.last_seen END, l.current, coalesce(p.if_type = ` + radio + `, false),
+			CASE WHEN l.current THEN greatest(l.last_seen, s.forwarding_at) ELSE l.last_seen END, l.current, coalesce(p.if_type = ` + radio + `, false), l.ended_at IS NOT NULL AND NOT coalesce(l.exact, true),
 			CASE WHEN l.ended_at IS NULL THEN coalesce(is_access_point($1, l.infrastructure_device_id), false) ELSE false END
 		FROM l LEFT JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = l.infrastructure_device_id
 		LEFT JOIN infrastructure_state s ON s.org_id = $1 AND s.infrastructure_device_id = l.infrastructure_device_id
@@ -63,12 +63,13 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 	var vlan uint32
 	var since, last time.Time
 	var ended *time.Time
-	var current, onRadio, onAccessPoint bool
-	if _, err := pgx.ForEachRow(rows, []any{&mac, &vlan, &vlanName, &polledID, &switchID, &switchName, &port, &since, &ended, &last, &current, &onRadio, &onAccessPoint}, func() error {
+	var current, onRadio, wasBehind, onAccessPoint bool
+	if _, err := pgx.ForEachRow(rows, []any{&mac, &vlan, &vlanName, &polledID, &switchID, &switchName, &port, &since, &ended, &last, &current, &onRadio, &wasBehind, &onAccessPoint}, func() error {
 		l := &apiv1.Device_Location{
 			Port: portRef(switchID, switchName, port), VlanName: vlanName, Mac: mac, From: timestamp(&since), To: timestamp(ended), LastSeenAt: timestamp(&last), Current: current,
 			OnAccessPoint: onAccessPoint, OnRadio: onAccessPoint && onRadio,
 		}
+		l.Port.SomewhereBehind = wasBehind
 		if vlan != 0 {
 			l.Vlan = new(uint32)
 			*l.Vlan = vlan
@@ -98,6 +99,10 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 	if err != nil {
 		return err
 	}
+	where, err := s.whereabouts(ctx, orgID, d.GetDeviceId())
+	if err != nil {
+		return err
+	}
 	switches := make([]string, len(places))
 	for i, p := range places {
 		switches[i] = p.device
@@ -112,6 +117,9 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 				l.Neighbors = neighbors[id][port]
 				there := through[socketOf(l.GetPort())]
 				l.Behind, l.SeveralOnPort = there.through(d.GetDeviceId()), there.several
+				l.Port.SomewhereBehind = where.somewhereBehind(d.GetDeviceId(), socketOf(l.GetPort()), there)
+				l.Port.Crowded = l.GetPort().GetSomewhereBehind() && there.crowded
+				l.Port.NothingBetween = l.GetPort().GetSomewhereBehind() && !there.leadsOn
 				if l.GetBehind().GetAccessPoint() || l.GetSeveralOnPort() || l.GetOnAccessPoint() {
 					l.WifiNames = wifi[vlanAt{l.GetPort().GetDevice().GetId(), l.GetVlan()}]
 				}
@@ -313,7 +321,8 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 			-- Some say that a port blocks if nothing is plugged into it.
 			CASE WHEN $3 AND st.state IS NOT NULL AND (st.state <> 'blocking' OR p.oper_status = 'up') THEN st.state ELSE '' END,
 			CASE WHEN $3 AND st.since > st.first_read THEN st.since END,
-			coalesce($3 AND st.is_root_port, false)
+			coalesce($3 AND st.is_root_port, false),
+			coalesce(p.leads_on, false) AND p.role = 'edge', p.by_crowd
 		FROM infrastructure_interfaces p LEFT JOIN infrastructure_devices t ON t.org_id = p.org_id AND t.infrastructure_device_id = p.leads_to
 		LEFT JOIN port_states s ON s.org_id = p.org_id AND s.infrastructure_device_id = p.infrastructure_device_id AND s.port = p.name
 		LEFT JOIN stp_port_states st ON st.org_id = p.org_id AND st.infrastructure_device_id = p.infrastructure_device_id AND st.port = p.name AND st.missing_since IS NULL
@@ -329,7 +338,7 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 		var stpRootPort bool
 		err := row.Scan(&p.Name, &p.Description, &p.Alias, &p.Physical, &p.Lag, &p.AdminStatus, &p.Status, &speed, &p.Pvid, &p.TaggedVlans, &p.UntaggedVlans,
 			&role, &p.RoleReason, &leadsID, &leadsName, &p.Duplex, &after, &by, &basis, &enabledAfter, &enabledBy,
-			&stpState, &stpSince, &stpRootPort)
+			&stpState, &stpSince, &stpRootPort, &p.LeadsOn, &p.Crowded)
 		if err != nil {
 			return nil, err
 		}
@@ -337,6 +346,7 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 			return nil, fmt.Errorf("the speed of a port: %w", err)
 		}
 		p.Role, p.Neighbors = portRoles[role], neighbors[polledID][p.Name]
+		p.Crowded = p.GetCrowded() && p.GetLeadsOn()
 		p.LinkSince, p.AdminStatusSince = sinceWhen(after, by, basis), sinceWhen(enabledAfter, enabledBy, "first")
 		if leadsID != "" {
 			p.LeadsTo = &apiv1.Named{Id: leadsID, Name: leadsName}
@@ -363,7 +373,7 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 			WHERE l.org_id = $1 AND l.infrastructure_device_id = $2),
 		here AS (SELECT port, count(DISTINCT coalesce(device_id, mac::text)) AS devices FROM l WHERE current GROUP BY port)
 		SELECT l.port, l.mac::text, l.vlan, l.current, CASE WHEN l.current THEN greatest(l.last_seen, s.forwarding_at) ELSE l.last_seen END, coalesce(here.devices, 0),
-			coalesce(d.device_id, ''), coalesce(`+calledName+`, '')
+			coalesce(d.device_id, ''), coalesce(`+calledName+`, ''), l.exact
 		FROM l LEFT JOIN here USING (port)
 		LEFT JOIN infrastructure_state s ON s.org_id = $1 AND s.infrastructure_device_id = $2
 		LEFT JOIN devices d ON d.org_id = $1 AND d.device_id = l.device_id
@@ -374,13 +384,17 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 	var port, mac, id, name string
 	var vlan, here uint32
 	var current bool
+	var exact *bool
 	var last time.Time
-	if _, err := pgx.ForEachRow(rows, []any{&port, &mac, &vlan, &current, &last, &here, &id, &name}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&port, &mac, &vlan, &current, &last, &here, &id, &name, &exact}, func() error {
 		p := byName[port]
 		if p == nil {
 			return nil // the port is gone
 		}
-		a := &apiv1.GetSwitchResponse_Attached{Device: &apiv1.Named{Id: id, Name: name}, Mac: mac, Current: current, LastSeenAt: timestamp(&last)}
+		a := &apiv1.GetSwitchResponse_Attached{Device: &apiv1.Named{Id: id, Name: name}, Mac: mac, Current: current, LastSeenAt: timestamp(&last), SomewhereBehind: p.GetLeadsOn()}
+		if exact != nil {
+			a.SomewhereBehind = !*exact
+		}
 		if vlan != 0 {
 			a.Vlan = new(uint32)
 			*a.Vlan = vlan

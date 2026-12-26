@@ -3,6 +3,7 @@
 package api
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -78,6 +79,81 @@ func TestIntegrationBehindAnAccessPoint(t *testing.T) {
 		('acme', 'core', '0/2', 'lldp', 'h', 'eth2', $1, $1, true, 'hall')`, noon)
 	f.exec(`UPDATE infrastructure_neighbors SET current = false WHERE port IN ('0/3', '0/4')`)
 	want("with two of them on a port", map[string]*apiv1.Behind{})
+}
+
+// Where a switch that nobody reads announces itself on a port, whoever is there is only somewhere behind it, but for that
+// one itself. On the switch's page, the port says so.
+func TestIntegrationSomewhereBehindAPort(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.office()
+	f.device("acme", "unread", "active")
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '02:00:5e:00:00:05', 'unread')`)
+	f.exec(`UPDATE infrastructure_neighbors SET remote_device_id = NULL, system_name = 'unread', mac = '02:00:5e:00:00:05', capabilities = '{bridge}' WHERE port IN ('0/3', '0/4')`)
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ('acme', '02:00:5e:00:00:05', 1, 'core', 'core-dev', 'lag1', $1, $1, true)`, noon)
+	want := func(what string, leadsOn bool, exactly ...string) {
+		t.Helper()
+		b := f.as("acme-member")
+		for id, port := range map[string]string{"phone": "0/2", "laptop": "lag1", "unread": "lag1"} {
+			d, err := b.device(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hits := []*apiv1.Hit{{DeviceId: id, Locations: []*apiv1.HitLocation{{Switch: &apiv1.Named{Id: "core-dev"}, Port: port}}}}
+			if err := f.srv.placeHits(t.Context(), "acme", hits); err != nil {
+				t.Fatal(err)
+			}
+			is := leadsOn && id == "laptop" && !slices.Contains(exactly, id)
+			if l := d.GetLocations()[0]; l.GetPort().GetSomewhereBehind() != is || hits[0].GetLocations()[0].GetSomewhereBehind() != is {
+				t.Errorf("%s: %s is somewhere behind the port: %v on its page and %v in the results, want %v", what, id, l.GetPort().GetSomewhereBehind(), hits[0].GetLocations()[0].GetSomewhereBehind(), is)
+			}
+		}
+		for _, p := range call(t, b.devices().GetSwitch, &apiv1.GetSwitchRequest{DeviceId: "core-dev"}).GetPorts() {
+			if is := leadsOn && p.GetName() == "lag1"; p.GetLeadsOn() != is {
+				t.Errorf("%s: the port %s leads on: %v, want %v", what, p.GetName(), p.GetLeadsOn(), is)
+			}
+		}
+	}
+	want("before anybody knows", false)
+	f.exec(`UPDATE infrastructure_interfaces SET leads_on = true, role = 'edge' WHERE name = 'lag1'`)
+	want("with a switch at the other end", true)
+
+	// What was known when it got there stays true, whatever becomes of the port.
+	f.exec(`UPDATE locations SET exact = true WHERE mac = '02:00:5e:00:00:04'`)
+	want("if it was plugged in there before", true, "laptop")
+	f.exec(`UPDATE infrastructure_interfaces SET leads_on = false WHERE name = 'lag1'`)
+	f.exec(`UPDATE locations SET exact = false WHERE mac = '02:00:5e:00:00:04'`)
+	if d, err := f.as("acme-member").device("laptop"); err != nil || !d.GetLocations()[0].GetPort().GetSomewhereBehind() || !d.GetLocations()[0].GetPort().GetNothingBetween() {
+		t.Errorf("somebody who was behind a switch that's gone is at %v, %v", d.GetLocations(), err)
+	}
+	for _, p := range call(t, f.as("acme-member").devices().GetSwitch, &apiv1.GetSwitchRequest{DeviceId: "core-dev"}).GetPorts() {
+		for _, a := range p.GetAttached() {
+			if is := a.GetMac() == "02:00:5e:00:00:04"; a.GetSomewhereBehind() != is {
+				t.Errorf("on the switch's page, %s is somewhere behind %s: %v", a.GetMac(), p.GetName(), a.GetSomewhereBehind())
+			}
+		}
+	}
+	// So does where it was before that.
+	f.exec(`INSERT INTO location_history (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason, exact)
+		SELECT org_id, mac, vlan, infrastructure_device_id, switch_device_id, x.port, since - interval '2 days', since - interval '1 day', since - x.ago, 'moved', x.exact
+		FROM locations, (VALUES ('0/1', interval '1 hour', false), ('0/2', interval '2 hours', true), ('0/3', interval '3 hours', NULL)) x (port, ago, exact) WHERE mac = '02:00:5e:00:00:04'`)
+	if d, err := f.as("acme-member").device("laptop"); err != nil || len(d.GetLocations()) != 4 || !d.GetLocations()[1].GetPort().GetSomewhereBehind() ||
+		d.GetLocations()[2].GetPort().GetSomewhereBehind() || d.GetLocations()[3].GetPort().GetSomewhereBehind() {
+		t.Errorf("it was at %v, %v", d.GetLocations(), err)
+	}
+	f.exec(`UPDATE locations SET exact = NULL`)
+	f.exec(`UPDATE infrastructure_interfaces SET leads_on = true WHERE name = 'lag1'`)
+
+	// Without anybody who announces itself, it's only known by the crowd, and nobody is an exception.
+	f.exec(`UPDATE infrastructure_interfaces SET by_crowd = true WHERE name = 'lag1'`)
+	f.exec(`DELETE FROM infrastructure_neighbors WHERE port IN ('0/3', '0/4')`)
+	d, err := f.as("acme-member").device("unread")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := d.GetLocations()[0].GetPort(); !at.GetSomewhereBehind() || !at.GetCrowded() || at.GetNothingBetween() {
+		t.Errorf("in a crowd, it's at %v", at)
+	}
 }
 
 // The provider's router isn't ours, until somebody says so.

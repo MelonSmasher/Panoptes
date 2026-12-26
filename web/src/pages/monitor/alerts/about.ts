@@ -19,6 +19,7 @@ export const about: Record<string, { when: string; event: string }> = {
   mac_moved: { when: "A device is on another switch port than before", event: "device.moved" },
   vlan_changed: { when: "A device is in another VLAN than before", event: "device.vlan_changed" },
   new_on_port: { when: "A device is on a port where it has never been", event: "device.new_on_port" },
+  switch_on_port: { when: "Another switch, or something else with many devices, is on a port now", event: "switch.on_port" },
   new_vuln: { when: "The version of a device's software turned out to have a known vulnerability", event: "vuln.new" },
   kev_match: { when: "A device is likely affected by a vulnerability that's exploited elsewhere", event: "vuln.kev" },
   epss_alarm: { when: "A device is likely affected by a vulnerability that attackers are expected to use soon", event: "vuln.epss" },

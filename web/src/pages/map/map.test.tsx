@@ -350,6 +350,16 @@ describe("a port", () => {
     expect(within(said).getByRole("link", { name: "Search for what's on it" }).getAttribute("href")).toBe("/?q=switch%3Asw-office+switch.port%3AGi1%2F0%2F2");
   });
 
+  test("that leads to a switch that nobody reads has its devices somewhere behind it", async () => {
+    const user = userEvent.setup();
+    const data = await createSampleApi().switchPorts("dev_sw_office");
+    renderMap("/map/site_office", { search: { switchPorts: async () => ({ ...data, ports: data.ports.map((p) => (p.name === "Gi1/0/2" ? { ...p, leadsOn: true, attached: p.attached.map((a) => ({ ...a, somewhereBehind: true })) } : p)) }) } });
+    await waitFor(() => expect(screen.getByText("2 behind it: tank")).toBeTruthy());
+    await user.click(await button(/^Gi1\/0\/2, /));
+    const said = screen.getByRole("region", { name: "Port Gi1/0/2 of sw-office" });
+    await waitFor(() => expect(said.textContent).toMatch(/omewhere behind it/));
+  });
+
   test("they're one stop for the keyboard, and the arrow keys go through them", async () => {
     const user = userEvent.setup();
     renderMap("/map/site_office");

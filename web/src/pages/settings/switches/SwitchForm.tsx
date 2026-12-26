@@ -64,7 +64,8 @@ export function AddSwitch({ suggestion, given, close }: { suggestion?: SwitchSug
   );
 }
 
-export function EditSwitch({ one, close }: { one: Switch; close: () => void }) {
+/** port is one that somebody wants to say something about, so it's in the form already. */
+export function EditSwitch({ one, port, close }: { one: Switch; port?: string; close: () => void }) {
   const update = useChange((api, id: string, settings: SwitchSettings, access?: SnmpAccess) => api.updateSwitch(id, settings, access));
   const done = useDone();
   return (
@@ -78,6 +79,7 @@ export function EditSwitch({ one, close }: { one: Switch; close: () => void }) {
           logins={logins}
           settings={one.settings}
           saved={one}
+          asked={port}
           onCancel={close}
           save={async (settings, access) => {
             const { settings: saved } = await update(one.id, settings, access);
@@ -126,6 +128,8 @@ interface Props {
   suggestion?: SwitchSuggestion;
   /** The login to begin with. */
   startWith?: string;
+  /** The port that it's about. */
+  asked?: string;
   onCancel(): void;
   /** Without credentials, it keeps those that it has. */
   save(settings: SwitchSettings, access?: SnmpAccess): Promise<unknown>;
@@ -136,7 +140,7 @@ const nobody = "nobody";
 /** Credentials that no other switch takes. */
 const own = "own";
 
-function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved, suggestion, startWith, onCancel, save }: Props) {
+function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved, suggestion, startWith, asked, onCancel, save }: Props) {
   // The server can't tell in which address space it is, and so not who reaches it. With a wrong guess,
   // its credentials would go to whoever has the address in another one, so that's for people to say.
   const unclear = suggestion !== undefined && settings.spaceId === "";
@@ -146,7 +150,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
   const [port, setPort] = useState(String(settings.port));
   const [fresh, setFresh] = useState(!saved?.access);
   const [vrfs, setVrfs] = useState(settings.vrfs.map(keyed));
-  const [ports, setPorts] = useState(settings.ports.map(keyed));
+  const [ports, setPorts] = useState((asked === undefined || settings.ports.some((p) => p.name === asked) ? settings.ports : [...settings.ports, { name: asked, treatAs: "edge" as const }]).map(keyed));
   const [eyeId, setEyeId] = useState(unclear ? undefined : settings.eyeId);
   const [siteId, setSiteId] = useState(settings.siteId);
   const [spaceId, setSpaceId] = useState(settings.spaceId);
@@ -220,7 +224,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
         </SelectField>
       )}
       {!saved && asks && credentials.whatItIs}
-      <TextField label="Name" name="name" defaultValue={settings.name} placeholder="sw-office" maxLength={100} spellCheck={false} autoCapitalize="off" required autoFocus={saved !== undefined || (logins.length === 0 && credentials.known)} />
+      <TextField label="Name" name="name" defaultValue={settings.name} placeholder="sw-office" maxLength={100} spellCheck={false} autoCapitalize="off" required autoFocus={(saved !== undefined && asked === undefined) || (!saved && logins.length === 0 && credentials.known)} />
       <div className="form__pair">
         <CodeField label="Address" name="address" value={address} onChange={(event) => setAddress(event.target.value)} placeholder={(unclear && announced[0]) || "192.0.2.8"} hint={unclear && announced.length > 0 ? <>It says that it's at <Untrusted text={list(announced)} />.</> : "Where it's managed."} list={unclear ? addresses : undefined} required />
         <TextField label="Port" name="port" type="number" min={1} max={65535} value={port} onChange={(event) => setPort(event.target.value)} required />
@@ -309,7 +313,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
         </SelectField>
       )}
 
-      <details className="more switchform__more">
+      <details className="more switchform__more" open={asked !== undefined}>
         <summary>Site, intervals, VRFs and ports</summary>
         <div className="switchform__details">
           <div className="form__pair">
@@ -364,7 +368,7 @@ function SwitchForm({ action, busyAction, network, eyes, logins, settings, saved
               return (
                 <>
                   <CodeField label="Name on the switch" name={`port-${n}`} placeholder="Gi1/0/1" value={one.name} onChange={(event) => change({ name: event.target.value })} />
-                  <SelectField label="What the port is for" name={`port-role-${n}`} value={one.treatAs} onChange={(event) => change({ treatAs: event.target.value as PortRole["treatAs"] })}>
+                  <SelectField label="What the port is for" name={`port-role-${n}`} autoFocus={asked !== undefined && one.name === asked} value={one.treatAs} onChange={(event) => change({ treatAs: event.target.value as PortRole["treatAs"] })}>
                     <option value="edge">Devices are plugged in there</option>
                     <option value="uplink">It leads to another switch</option>
                   </SelectField>

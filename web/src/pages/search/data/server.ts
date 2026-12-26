@@ -27,7 +27,7 @@ import {
   type TextRange as ApiRange,
 } from "../../../gen/panoptes/api/v1/search_pb";
 import { TagRuleService } from "../../../gen/panoptes/api/v1/tag_rule_pb";
-import { behind, connected, location, move, switchPorts, waiting } from "./networkServer";
+import { behind, connected, location, move, switchOnPort, switchPorts, waiting } from "./networkServer";
 import type { DayState } from "./occupancy";
 import { occupied } from "./occupancyServer";
 import { notWatched } from "./watching";
@@ -411,7 +411,7 @@ function hit(from: ApiHit): t.Hit {
       matched,
     })),
     addressCount,
-    locations: from.locations.map((l) => ({ switch: named(l.switch), port: l.port, vlan: l.vlan, matched: l.matched, behind: behind(l.behind) })),
+    locations: from.locations.map((l) => ({ switch: named(l.switch), port: l.port, vlan: l.vlan, matched: l.matched, behind: behind(l.behind), somewhereBehind: l.somewhereBehind })),
     services: from.services.flatMap((s) =>
       s.service ? [{ service: service(s.service), matched: s.matched, marks: s.marks.map(range) }] : [],
     ),
@@ -647,6 +647,8 @@ function entry({ at: when, what }: ApiEntry): t.TimelineEntry[] {
       return [{ at, kind: "vlan_changed", move: move(what.value) }];
     case "newOnPort":
       return [{ at, kind: "new_on_port", move: move(what.value) }];
+    case "switchOnPort":
+      return [{ at, kind: "switch_on_port", ...switchOnPort(what.value) }];
     default:
       return [];
   }

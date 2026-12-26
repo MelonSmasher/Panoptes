@@ -74,7 +74,9 @@ export function PortsField({ ports, onChange }: { ports: SubscriptionPort[]; onC
             <option value="">All of them</option>
             {data?.ports.filter(hostsAreOn).map((p) => (
               <option key={p.name} value={p.name}>
-                {visible(p.alias ? `${p.name}, ${p.alias}` : p.name)}
+                {visible(p.name)}
+                {p.leadsOn && (p.crowded ? ", many devices" : ", to a switch")}
+                {p.alias && `, ${visible(p.alias)}`}
               </option>
             ))}
           </SelectField>
@@ -83,7 +85,7 @@ export function PortsField({ ports, onChange }: { ports: SubscriptionPort[]; onC
           </button>
         </div>
       )}
-      <small>Only a device that has never been on that port before counts.</small>
+      <small>Only a device that has never been on that port before counts, and a switch counts once with all that's behind it.</small>
     </fieldset>
   );
 }

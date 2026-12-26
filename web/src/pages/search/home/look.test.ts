@@ -91,6 +91,7 @@ test("a new device behind an access point isn't said to be in the switch's port"
   const fresh = (more: object) => words({ events: [event(1, "device.new", on(tank!.id, "tank"))], devices: new Map([[tank!.id, { ...tank!, edits: { ...tank!.edits, known: false }, locations: [{ ...place, ...more }] }]]) })[0];
   expect(fresh({ behind: { device: named("ap-lobby"), silent: true } })).toContain("Is new, behind ap-lobby, on sw-office Gi1/0/2 >");
   expect(fresh({ several: true })).toContain("Is new, somewhere behind sw-office Gi1/0/2 >");
+  expect(fresh({ at: { ...place.at, somewhereBehind: true } })).toContain("Is new, somewhere behind sw-office Gi1/0/2 >");
 });
 
 test("the log is read to its end, and says so if that's too far", async () => {

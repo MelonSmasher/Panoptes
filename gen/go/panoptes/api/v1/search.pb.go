@@ -2608,9 +2608,11 @@ type HitLocation struct {
 	Vlan    *uint32 `protobuf:"varint,3,opt,name=vlan,proto3,oneof" json:"vlan,omitempty"`
 	Matched bool    `protobuf:"varint,4,opt,name=matched,proto3" json:"matched,omitempty"`
 	// Set if there's another polled device or an access point on that port.
-	Behind        *Behind `protobuf:"bytes,5,opt,name=behind,proto3" json:"behind,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Behind *Behind `protobuf:"bytes,5,opt,name=behind,proto3" json:"behind,omitempty"`
+	// As in PortRef.
+	SomewhereBehind bool `protobuf:"varint,6,opt,name=somewhere_behind,json=somewhereBehind,proto3" json:"somewhere_behind,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *HitLocation) Reset() {
@@ -2676,6 +2678,13 @@ func (x *HitLocation) GetBehind() *Behind {
 		return x.Behind
 	}
 	return nil
+}
+
+func (x *HitLocation) GetSomewhereBehind() bool {
+	if x != nil {
+		return x.SomewhereBehind
+	}
+	return false
 }
 
 // Behind is a polled device or an access point that announces itself on the port where a switch has some other device,
@@ -3898,13 +3907,14 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\x12WorstVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1c\n" +
 	"\texploited\x18\x02 \x01(\bR\texploited\x12\x1a\n" +
-	"\bseverity\x18\x03 \x01(\tR\bseverity\"\xbe\x01\n" +
+	"\bseverity\x18\x03 \x01(\tR\bseverity\"\xe9\x01\n" +
 	"\vHitLocation\x12.\n" +
 	"\x06switch\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06switch\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\tR\x04port\x12\x17\n" +
 	"\x04vlan\x18\x03 \x01(\rH\x00R\x04vlan\x88\x01\x01\x12\x18\n" +
 	"\amatched\x18\x04 \x01(\bR\amatched\x12/\n" +
-	"\x06behind\x18\x05 \x01(\v2\x17.panoptes.api.v1.BehindR\x06behindB\a\n" +
+	"\x06behind\x18\x05 \x01(\v2\x17.panoptes.api.v1.BehindR\x06behind\x12)\n" +
+	"\x10somewhere_behind\x18\x06 \x01(\bR\x0fsomewhereBehindB\a\n" +
 	"\x05_vlan\"\xf5\x01\n" +
 	"\x06Behind\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x12\n" +

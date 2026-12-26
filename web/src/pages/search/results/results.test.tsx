@@ -133,6 +133,21 @@ describe("in one line", () => {
     expect((await screen.findByRole("link", { name: "ap-hall" })).closest(".row__at")!.textContent).toBe("via ap-hall or 1 other");
   });
 
+  test("one that's only somewhere behind a port says so", async () => {
+    const [place] = tank.locations;
+    const show = () => renderSearch(resultsFor("x"), only({ locations: [{ ...place!, somewhereBehind: true }] }));
+    sessionStorage.setItem("panoptes.results-view", "lines");
+    show();
+    const at = (await screen.findByRole("link", { name: "sw-office" })).closest(".row__at")!;
+    expect(at.textContent).toBe("behind sw-office Gi1/0/2");
+    expect(at.getAttribute("title")).toBe("Somewhere behind sw-office Gi1/0/2, and not plugged in there");
+    expect(at.closest("li")!.querySelector(".row__face")!.childNodes).toHaveLength(0);
+    cleanup();
+    sessionStorage.setItem("panoptes.results-view", "cards");
+    show();
+    expect((await screen.findByRole("link", { name: "sw-office" })).closest(".result__plug")!.textContent).toContain("Somewhere behind sw-office Gi1/0/2");
+  });
+
   test("the end of a MAC address behind a name stands apart, so that it's never cut off", async () => {
     sessionStorage.setItem("panoptes.results-view", "lines");
     renderSearch(resultsFor("x"), only({ name: "iPhone \u00b791:3f:a2" }, { name: "iPhone \u00b791:3f:a2 (Guests)" }, { name: "\u00b791:3f:a2" }));

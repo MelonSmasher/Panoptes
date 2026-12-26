@@ -211,6 +211,8 @@ func TestIntegrationTimelineOfAMove(t *testing.T) {
 		{Detail: &eventsv1.Event_DeviceMoved{DeviceMoved: &eventsv1.DeviceMoved{From: from, To: to, Roamed: true}}},
 		{Detail: &eventsv1.Event_DeviceVlanChanged{DeviceVlanChanged: &eventsv1.DeviceVlanChanged{From: from, To: to}}},
 		{Detail: &eventsv1.Event_DeviceNewOnPort{DeviceNewOnPort: &eventsv1.DeviceNewOnPort{Location: to}}},
+		{Detail: &eventsv1.Event_SwitchOnPort{SwitchOnPort: &eventsv1.SwitchOnPort{Location: to, ByCrowd: true, WasType: "printer"}}},
+		{Detail: &eventsv1.Event_SwitchOnPort{SwitchOnPort: &eventsv1.SwitchOnPort{Location: to, Computer: true, LeadsToDeviceId: "core-dev", Unasked: true}}},
 	} {
 		ev.OrgId, ev.EventId, ev.DeviceId, ev.OccurredAt = "acme", fmt.Sprint("e", i), proto.String("pc"), at(time.Duration(i)*time.Hour)
 		f.event(ev)
@@ -225,6 +227,8 @@ func TestIntegrationTimelineOfAMove(t *testing.T) {
 		{At: at(0), What: &apiv1.TimelineEntry_Moved_{Moved: &apiv1.TimelineEntry_Moved{From: a, FromVlan: proto.Uint32(30), To: b, Roamed: true}}},
 		{At: at(time.Hour), What: &apiv1.TimelineEntry_VlanChanged{VlanChanged: &apiv1.TimelineEntry_Moved{From: a, FromVlan: proto.Uint32(30), To: b}}},
 		{At: at(2 * time.Hour), What: &apiv1.TimelineEntry_NewOnPort{NewOnPort: &apiv1.TimelineEntry_Moved{To: b}}},
+		{At: at(3 * time.Hour), What: &apiv1.TimelineEntry_SwitchOnPort_{SwitchOnPort: &apiv1.TimelineEntry_SwitchOnPort{Port: b, ByCrowd: true, WasType: "printer"}}},
+		{At: at(4 * time.Hour), What: &apiv1.TimelineEntry_SwitchOnPort_{SwitchOnPort: &apiv1.TimelineEntry_SwitchOnPort{Port: b, Computer: true, LeadsTo: a.GetDevice(), Unasked: true}}},
 	}
 	if diff := cmp.Diff(want, resp.Msg.GetEntries(), protocmp.Transform()); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)

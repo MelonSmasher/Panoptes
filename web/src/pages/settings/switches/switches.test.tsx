@@ -160,6 +160,28 @@ describe("adding one", () => {
 });
 
 describe("editing one", () => {
+  test("one of its ports is in the form already if a link was about that, and only counts once it's saved", async () => {
+    const user = userEvent.setup();
+    const { api, updateSwitch } = setUp();
+    renderSettings("/settings/switches/edit/dev_sw_office?port=Gi1%2F0%2F2", { api });
+    const port = within(await screen.findByRole("group", { name: "Ports that Panoptes gets wrong, 2" }));
+    expect(port.getByLabelText<HTMLInputElement>("Name on the switch").value).toBe("Gi1/0/2");
+    expect(document.activeElement).toBe(port.getByLabelText("What the port is for"));
+    expect(screen.getByText("Site, intervals, VRFs and ports").closest("details")!.open).toBe(true);
+    expect(updateSwitch).not.toHaveBeenCalled();
+    await user.selectOptions(port.getByLabelText("What the port is for"), "Devices are plugged in there");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved sw-office.");
+    expect(updateSwitch.mock.calls[0]![1].ports).toEqual([{ name: "Gi1/0/9", treatAs: "edge" }, { name: "Gi1/0/2", treatAs: "edge" }]);
+  });
+
+  test("a port that somebody has set before is there once", async () => {
+    const { api } = setUp();
+    renderSettings("/settings/switches/edit/dev_sw_office?port=Gi1%2F0%2F9", { api });
+    await screen.findByRole("group", { name: "Ports that Panoptes gets wrong, 1" });
+    expect(screen.queryByRole("group", { name: "Ports that Panoptes gets wrong, 2" })).toBeNull();
+  });
+
   test("what could restart it is only asked if somebody says so, and only such a switch has that", async () => {
     const user = userEvent.setup();
     const { api, updateSwitch } = setUp();

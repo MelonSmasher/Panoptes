@@ -176,6 +176,14 @@ func (s deviceService) ListConnected(ctx context.Context, req *connect.Request[a
 	if err != nil {
 		return nil, err
 	}
+	var whose []string
+	for _, c := range resp.GetLately() {
+		whose = append(whose, c.GetDevice().GetId())
+	}
+	where, err := s.whereabouts(ctx, orgID, whose...)
+	if err != nil {
+		return nil, err
+	}
 	var on []string
 	all := slices.Concat(resp.GetNow(), resp.GetLately())
 	for _, c := range all {
@@ -191,7 +199,8 @@ func (s deviceService) ListConnected(ctx context.Context, req *connect.Request[a
 	}
 	for _, c := range resp.GetLately() {
 		if c.GetNowOn() != nil {
-			c.NowBehind = through[socketOf(c.GetNowOn())].through(c.GetDevice().GetId())
+			there := through[socketOf(c.GetNowOn())]
+			c.NowBehind, c.NowOn.SomewhereBehind = there.through(c.GetDevice().GetId()), where.somewhereBehind(c.GetDevice().GetId(), socketOf(c.GetNowOn()), there)
 		}
 	}
 	return connect.NewResponse(resp), nil

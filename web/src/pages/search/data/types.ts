@@ -7,7 +7,7 @@ import type { PageChange } from "../parts/PageChange";
 import type { NotWatched } from "./watching";
 import type { Contest } from "../parts/contest";
 import type { TextRange } from "../../../text/untrusted";
-import type { Behind, Connected, Location, Move, SwitchPorts, Waiting, WaitingFilter } from "./network";
+import type { Behind, Connected, Location, Move, SwitchOnPort, SwitchPorts, Waiting, WaitingFilter } from "./network";
 import type { Vulnerability as FoundVulnerability } from "../../monitor/data/types";
 import type { DeviceDays, Occupancy } from "./occupancy";
 import type { AddressApi } from "./address";
@@ -383,7 +383,7 @@ export interface Hit {
   /** How many addresses the device has in all. */
   addressCount: number;
   /** Where it's plugged in, or was when it was last seen. The one that matched comes first. */
-  locations: { switch: Named; port: string; vlan?: number; matched: boolean; behind?: Behind }[];
+  locations: { switch: Named; port: string; vlan?: number; matched: boolean; behind?: Behind; /** As in PortRef. */ somewhereBehind?: boolean }[];
   /** The services that matched come first. The server stops after a few. */
   services: ServiceHit[];
   /** How many services the device has in all. */
@@ -827,6 +827,8 @@ export type TimelineEntry = { at: Date } & (
   | { kind: "vulnerable" | "exploited" | "likely_exploited"; worst: FoundVulnerability[]; total: number }
   | (PageChange & { before?: string })
   | { kind: "moved" | "vlan_changed" | "new_on_port"; move: Move }
+  /** Only on the page of the switch with the port. */
+  | ({ kind: "switch_on_port" } & SwitchOnPort)
 );
 
 // --- Scans ---

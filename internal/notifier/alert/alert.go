@@ -38,6 +38,9 @@ const (
 	VLANChanged Trigger = "vlan_changed"
 	// NewOnPort is only for the ports that a subscription names.
 	NewOnPort Trigger = "new_on_port"
+	// SwitchOnPort is for a switch that nobody reads, or something like it, where devices were plugged in. Whoever has
+	// NewOnPort for that port gets it too.
+	SwitchOnPort Trigger = "switch_on_port"
 
 	// These are about what workers find.
 	NewService     Trigger = "new_service"
@@ -61,7 +64,7 @@ const (
 func Triggers() []Trigger {
 	return []Trigger{
 		NewDevice, DeviceGone, IPChanged, IPConflict, MACConflict, HostnameChanged, RogueDHCP, NewGateway, EyeOffline, NetworkGear,
-		MACMoved, VLANChanged, NewOnPort,
+		MACMoved, VLANChanged, NewOnPort, SwitchOnPort,
 		NewService, ServiceGone, Uncommon, OpenDatabase, CertChanged, CertExpiring, HostkeyChanged, PageChanged, EveryPort,
 		KEVMatch, NewVuln, EPSSAlarm,
 	}
@@ -108,6 +111,8 @@ func (t Trigger) Name() string {
 		return "VLAN changed"
 	case NewOnPort:
 		return "New device on a port"
+	case SwitchOnPort:
+		return "Another switch on a port"
 	case NewService:
 		return "New service"
 	case ServiceGone:

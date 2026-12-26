@@ -10,12 +10,12 @@ import { ErrorNotice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
-import type { SwitchPort, SwitchPorts } from "../data/network";
+import type { Attached, SwitchPort, SwitchPorts } from "../data/network";
 import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
 import { Ago, shortTime } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
-import { onPort } from "../parts/ports";
+import { onOrBehind, onPort } from "../parts/ports";
 import { namesOf, troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
 import { searchPath } from "../query/build";
 import { Neighbors } from "./Network";
@@ -64,7 +64,7 @@ export function Faceplate({ id }: { id: string }) {
                     <li key={p.name}>
                       <button
                         type="button"
-                        className={`port port--${look(p)}${wide.has(p.name) ? " port--wide" : ""}${p.role === "uplink" ? " port--leads" : ""}${p.spanningTree?.state === "blocking" && !trouble.has(p.name) ? " port--blocked" : ""}${trouble.has(p.name) ? " port--bad" : ""}`}
+                        className={`port port--${look(p)}${wide.has(p.name) ? " port--wide" : ""}${p.role === "uplink" || p.leadsOn ? " port--leads" : ""}${p.spanningTree?.state === "blocking" && !trouble.has(p.name) ? " port--blocked" : ""}${trouble.has(p.name) ? " port--bad" : ""}`}
                         aria-label={`${visible(p.name)}, ${say(p, trouble.get(p.name))}`}
                         aria-expanded={p.name === chosen}
                         aria-controls={p.name === chosen ? detailsId : undefined}
@@ -223,13 +223,27 @@ const mostNames = 3;
 function OnPorts({ id, ports, trouble, chosen, onChoose }: { id: string; ports: SwitchPort[]; trouble: Map<string, Trouble>; chosen?: string; onChoose(name: string): void }) {
   const used = ports.filter((p) => p.role !== "uplink" && p.attachedCount > 0);
   if (used.length === 0) return null;
+  const listed = (devices: Attached[]) =>
+    devices.map(({ device, mac }, i) => (
+      <Fragment key={mac}>
+        {i > 0 && ", "}
+        {device.id ? (
+          <Link to={`/device/${encodeURIComponent(device.id)}`}>
+            <Untrusted text={device.name || mac} />
+          </Link>
+        ) : (
+          <Pivot filter="mac" value={mac} />
+        )}
+      </Fragment>
+    ));
   return (
     <section className="on-ports">
-      <h3>What's plugged in</h3>
+      <h3>{used.some((p) => onOrBehind(p).behind.length > 0) ? "What's plugged in, or somewhere behind" : "What's plugged in"}</h3>
       <Table label="What's plugged in" columns={["Port", "Devices", "Who"]}>
         {used.map((p) => {
-          // A device that's in several VLANs is there once for each.
-          const here = [...new Map(p.attached.filter((a) => a.current).map((a) => [a.device.id || a.mac, a])).values()];
+          const { on, behind, somewhere } = onOrBehind(p);
+          const first = on.slice(0, mostNames);
+          const then = behind.slice(0, mostNames - first.length);
           const more = Math.max(0, p.attachedCount - mostNames);
           return (
             <tr key={p.name}>
@@ -242,18 +256,9 @@ function OnPorts({ id, ports, trouble, chosen, onChoose }: { id: string; ports: 
                 {p.attachedCount.toLocaleString("en")}
               </td>
               <td>
-                {here.slice(0, mostNames).map(({ device, mac }, i) => (
-                  <Fragment key={mac}>
-                    {i > 0 && ", "}
-                    {device.id ? (
-                      <Link to={`/device/${encodeURIComponent(device.id)}`}>
-                        <Untrusted text={device.name || mac} />
-                      </Link>
-                    ) : (
-                      <Pivot filter="mac" value={mac} />
-                    )}
-                  </Fragment>
-                ))}
+                {listed(first)}
+                {then.length > 0 && (first.length === 0 ? "Somewhere behind it: " : somewhere ? ", and somewhere behind it " : ", and behind it ")}
+                {listed(then)}
                 {more > 0 && (
                   <>
                     {" and "}
@@ -298,6 +303,7 @@ const state = (port: SwitchPort) => looks[look(port)];
 function say(port: SwitchPort, trouble?: Trouble): string {
   const parts = [state(port).toLowerCase()];
   if (port.role === "uplink") parts.push(port.leadsTo ? `leads to ${visible(port.leadsTo.name)}` : "leads to another switch");
+  if (port.leadsOn) parts.push(port.crowded ? "something with many devices is on it" : "leads to a switch that no eye reads");
   if (port.spanningTree?.state === "blocking") parts.push("blocked by spanning tree");
   else if (port.spanningTree?.rootPort) parts.push("root port");
   else if (port.spanningTree?.state === "unknown") parts.push("spanning tree state not known");
@@ -413,12 +419,18 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
                     "another switch"
                   )}
                 </>
+              ) : port.leadsOn ? (
+                port.crowded ? (
+                  "Many devices share this port through something that may be a switch"
+                ) : (
+                  "Leads to a switch that no eye reads"
+                )
               ) : port.role === "edge" ? (
                 "Devices are plugged in here"
               ) : (
                 "Not known yet"
               )}
-              {why && `, ${why}`}. {admin && <Link to="/settings/switches">Set it by hand</Link>}
+              {why && `, ${why}`}. {admin && <Link to={`/settings/switches/edit/${encodeURIComponent(id)}?port=${encodeURIComponent(port.name)}`}>Set it by hand</Link>}
             </>,
           ],
         ]}
@@ -436,6 +448,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
                 ) : (
                   "Not in the inventory yet"
                 )}
+                {a.somewhereBehind && ", somewhere behind it"}
               </th>
               <td>
                 <Pivot filter="mac" value={a.mac} />

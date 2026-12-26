@@ -30,7 +30,7 @@ export function Network({ device }: { device: Device }) {
       {polled && <Faceplate id={device.id} />}
       {here.length > 0 && (
         <section className="network">
-          <h2>{here.every((l) => l.behind || l.several || l.onAccessPoint) ? "Where it's connected" : "Where it's plugged in"}</h2>
+          <h2>{here.every((l) => l.behind || l.several || l.onAccessPoint || l.at.somewhereBehind) ? "Where it's connected" : "Where it's plugged in"}</h2>
           {here.map((l) => (
             <Here key={keyOf(l)} location={l} />
           ))}
@@ -43,6 +43,7 @@ export function Network({ device }: { device: Device }) {
             {before.map((l) => (
               <tr key={keyOf(l)}>
                 <th scope="row">
+                  {l.at.somewhereBehind && "Somewhere behind "}
                   <Port at={l.at} />
                 </th>
                 <td data-label="VLAN">{l.vlan === undefined ? "Not known" : <Vlan id={l.vlan} name={l.vlanName} />}</td>
@@ -109,7 +110,7 @@ function Here({ location: l }: { location: Location }) {
             {l.current ? "Connected through " : "Last connected through "}
             <Point of={l.behind.device} />, which is on port{port}
           </>
-        ) : l.several ? (
+        ) : l.several || l.at.somewhereBehind ? (
           <>
             {l.current ? "Somewhere behind port" : "Last somewhere behind port"}
             {port}

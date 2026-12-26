@@ -2,6 +2,7 @@ package topology
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -49,8 +50,13 @@ type Link struct {
 	Port string
 	// Device is the ID of a polled device, or "" for one that isn't.
 	Device string
+	// Who is the same for all that one machine announces, such as over LLDP and CDP. If it's empty, nobody knows.
+	Who string
 	// Last is the newest look at the neighbors that found it.
 	Last time.Time
+	// Switch says that it announces itself as one, whether it's polled or not. Access says that it's a phone or an access
+	// point. Those forward too, and whoever is connected through one is there. Many devices say neither.
+	Switch, Access bool
 }
 
 // Forwards says whether a device has a forwarding table to go by.
@@ -74,14 +80,19 @@ type Switch struct {
 	Ports []Port
 	// Links are its neighbors, those that went missing lately too.
 	Links []Link
-	// LinksRead is the newest complete look at its neighbors. Zero: there hasn't been one.
-	LinksRead time.Time
+	// LinksRead is the newest complete look at its neighbors. Zero: there hasn't been one. LinksBefore is the one in the round
+	// before that, or zero if nobody knows.
+	LinksRead, LinksBefore time.Time
 	// Carries says on which ports the switch has the addresses of each other polled device.
 	Carries map[string][]string
 	// Peers are the polled devices that it shares LAGs with.
 	Peers     []string
 	Forwards  Forwards
 	Overrides map[string]Role
+	// Crowded are the ports that have many devices, or had until lately. See Crowding.
+	Crowded map[string]bool
+	// AccessPoint says that it's one.
+	AccessPoint bool
 }
 
 // Assignment is a port's role, and why it has it.
@@ -90,18 +101,25 @@ type Assignment struct {
 	Reason Reason
 	// Device is the polled device that the port leads to, if that's the reason.
 	Device string
+	// LeadsOn says that a switch announces itself on the port, or that there's a crowd. If the role is Edge, nobody reads
+	// what's there, and the hosts on the port are somewhere behind it. ByCrowd says that nobody announces a switch.
+	LeadsOn, ByCrowd bool
+	// Firm says that hosts are plugged in there however many there are: a person says so, or there's a phone or an access
+	// point, and nothing else that announces itself. Unread says that a switch announces itself there that nobody reads. Nobody
+	// stores either.
+	Firm, Unread bool
 }
 
 // Assign says what each port of each device is, by the devices' IDs and the ports' names. The
 // members of a LAG have the LAG's role.
 func Assign(all []Switch) map[string]map[string]Assignment {
-	forwards := map[string]Forwards{}
+	forwards, points := map[string]Forwards{}, map[string]bool{}
 	for _, s := range all {
-		forwards[s.Device] = s.Forwards
+		forwards[s.Device], points[s.Device] = s.Forwards, s.AccessPoint
 	}
 	out := map[string]map[string]Assignment{}
 	for _, s := range all {
-		out[s.Device] = s.assign(forwards)
+		out[s.Device] = s.assign(forwards, points)
 	}
 	return out
 }
@@ -115,7 +133,17 @@ func weight(a, b Assignment) int {
 	return cmp.Or(cmp.Compare(n(a), n(b)), cmp.Compare(b.Device, a.Device), cmp.Compare(a.Role, b.Role))
 }
 
-func (s Switch) assign(forwards map[string]Forwards) map[string]Assignment {
+// gone says that the newest look at the neighbors didn't find one of them.
+func (s Switch) gone(l Link) bool { return l.Last.Before(s.LinksRead) }
+
+// forgotten says that a neighbor has been missing for so long that it isn't there any more. If nobody could read the switch for a
+// while, such as during a power cut, the first look after that can come before the neighbor has announced itself again. So it
+// takes a second one.
+func (s Switch) forgotten(l Link) bool {
+	return s.LinksRead.Sub(l.Last) > Linger && (s.LinksBefore.IsZero() || s.LinksBefore.Sub(l.Last) > apart)
+}
+
+func (s Switch) assign(forwards map[string]Forwards, points map[string]bool) map[string]Assignment {
 	top := map[string]string{}
 	for _, p := range s.Ports {
 		top[p.Name] = cmp.Or(p.LAG, p.Name)
@@ -137,29 +165,69 @@ func (s Switch) assign(forwards map[string]Forwards) map[string]Assignment {
 		}
 		switch forwards[device] {
 		case ForwardsHosts:
-			better(port, Assignment{Uplink, why, device})
+			better(port, Assignment{Role: Uplink, Reason: why, Device: device})
 		case ForwardsUnknown:
-			better(port, Assignment{Unknown, Waiting, device})
+			better(port, Assignment{Role: Unknown, Reason: Waiting, Device: device})
 		}
 	}
 	current := map[string]bool{}
 	for _, l := range s.Links {
-		if !l.Last.Before(s.LinksRead) {
+		if !s.gone(l) {
 			current[top[l.Port]] = true
 		}
 	}
-	for _, l := range s.Links {
-		if gone := l.Last.Before(s.LinksRead); !gone || (!current[top[l.Port]] && s.LinksRead.Sub(l.Last) <= Linger) {
-			leads(l.Port, l.Device, ByNeighbor)
-		}
+	// Those who announce themselves on each LAG, or port outside of one. There can be several if something in between passes
+	// that on, such as a cheap switch. A phone or an access point among them says nothing about the others, so it only counts alone.
+	type machine struct {
+		device           string
+		switches, access bool
 	}
+	heard := map[string]map[string]machine{}
+	for i, l := range s.Links {
+		if s.gone(l) && (current[top[l.Port]] || s.forgotten(l)) {
+			continue
+		}
+		leads(l.Port, l.Device, ByNeighbor)
+		on, who := top[l.Port], cmp.Or(l.Who, l.Device, fmt.Sprint(i))
+		if heard[on] == nil {
+			heard[on] = map[string]machine{}
+		}
+		m := heard[on][who]
+		heard[on][who] = machine{cmp.Or(m.device, l.Device), m.switches || l.Switch, m.access || l.Access || points[l.Device]}
+	}
+	silent := map[string]int{} // the access points that are read and don't announce themselves
 	for device, ports := range s.Carries {
 		for _, port := range ports {
 			leads(port, device, ByAddress)
+			if on := top[port]; points[device] && !slices.ContainsFunc(slices.Collect(maps.Values(heard[on])), func(m machine) bool { return m.device == device }) {
+				silent[on]++
+			}
+		}
+	}
+	leadsOn, byCrowd, access, unread := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for on, n := range silent {
+		access[on] = n == 1 && len(heard[on]) == 0
+	}
+	for on, machines := range heard {
+		for _, m := range machines {
+			switch {
+			case m.access:
+				access[on] = len(machines) == 1 && silent[on] == 0
+			case m.switches:
+				leadsOn[on], unread[on] = true, unread[on] || m.device == ""
+			}
+		}
+	}
+	for port, crowded := range s.Crowded {
+		if on := top[port]; crowded && !access[on] && !leadsOn[on] {
+			leadsOn[on], byCrowd[on] = true, true
 		}
 	}
 	for port, role := range s.Overrides {
 		better(port, Assignment{Role: role, Reason: Overridden})
+		if role == Edge {
+			leadsOn[top[port]], byCrowd[top[port]], unread[top[port]] = false, false, false
+		}
 	}
 
 	out := make(map[string]Assignment, len(s.Ports))
@@ -172,6 +240,8 @@ func (s Switch) assign(forwards map[string]Forwards) map[string]Assignment {
 		default:
 			a = Assignment{Role: Edge}
 		}
+		a.LeadsOn, a.ByCrowd, a.Unread = leadsOn[top[p.Name]], byCrowd[top[p.Name]], unread[top[p.Name]]
+		a.Firm = access[top[p.Name]] || a.Role == Edge && a.Reason == Overridden
 		out[p.Name] = a
 	}
 	return out

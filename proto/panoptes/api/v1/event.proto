@@ -171,6 +171,8 @@ message Event {
     ClaimedHost claimed_host = 41;
     // For gateway.new.
     Gateway gateway = 42;
+    // For switch.on_port.
+    TimelineEntry.SwitchOnPort switch_on_port = 102;
     // For device.classified.
     TimelineEntry.Classified classified = 40;
     // For device.whose_changed. Only administrators get those.

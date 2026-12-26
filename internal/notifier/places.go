@@ -21,6 +21,8 @@ type place struct {
 	// VLAN is 0 if it's not known.
 	VLAN     uint32 `json:"vlan,omitempty"`
 	VLANName string `json:"vlan_name,omitempty"`
+	// SomewhereBehind says that the device isn't plugged in there: it's behind a switch at the other end that nobody reads.
+	SomewhereBehind bool `json:"somewhere_behind,omitempty"`
 }
 
 // placeOf looks up what a location's switch, port and VLAN are called. It returns nil for none.
@@ -28,7 +30,7 @@ func placeOf(ctx context.Context, q db.Querier, orgID string, at *eventsv1.Locat
 	if at == nil {
 		return nil, nil //nolint:nilnil // see above
 	}
-	p := &place{Switch: alert.Ref{ID: at.GetSwitchDeviceId(), Name: at.GetSwitchDeviceId()}, Port: at.GetPort(), VLAN: at.GetVlan()}
+	p := &place{Switch: alert.Ref{ID: at.GetSwitchDeviceId(), Name: at.GetSwitchDeviceId()}, Port: at.GetPort(), VLAN: at.GetVlan(), SomewhereBehind: at.GetSomewhereBehind()}
 	rows, err := q.Query(ctx, `
 		SELECT i.device_id, i.name, coalesce(f.alias, ''), coalesce(v.name, '')
 		FROM infrastructure_devices i
@@ -48,6 +50,87 @@ func placeOf(ctx context.Context, q db.Querier, orgID string, at *eventsv1.Locat
 // port says which one it is.
 func (p *place) port() alert.Text {
 	return alert.Say("port ", alert.From(p.Port), " of ", alert.From(p.Switch.Name))
+}
+
+// where says it for a device: on the port, or only somewhere behind it.
+func (p *place) where() alert.Text {
+	if p.SomewhereBehind {
+		return join("somewhere behind ", p.port())
+	}
+	return join("on ", p.port())
+}
+
+// kinds are what people call the types of devices that are on desks, and in front of them.
+var kinds = map[string]string{
+	"general purpose": "a computer", "VoIP phone": "a desk phone", "VoIP adapter": "a phone adapter", "phone": "a mobile phone", "PDA": "a tablet", "printer": "a printer",
+	"print server": "a print server", "terminal": "a thin client", "webcam": "a camera", "media device": "a TV or speaker", "game console": "a game console",
+	"WAP": "an access point", "storage-misc": "a storage device", "router": "a router", "broadband router": "an internet router", "switch": "a switch",
+}
+
+// aboutSwitchOnPort describes that there's another switch on a port now. What it's called is what it announces, if it does.
+func aboutSwitchOnPort(ctx context.Context, q db.Querier, orgID string, s *eventsv1.SwitchOnPort, what *alert.Event) error {
+	at, err := placeOf(ctx, q, orgID, s.GetLocation())
+	if err != nil {
+		return err
+	}
+	if at == nil {
+		at = &place{} // nobody sends this
+	}
+	what.Details["port"], what.Details["by_crowd"] = at, s.GetByCrowd()
+	fact := func(label string, v alert.Text) { what.Facts = append(what.Facts, alert.Fact{Label: label, Value: v}) }
+	was := ""
+	if kind := kinds[s.GetWasType()]; kind != "" {
+		was, what.Details["was_type"] = ", where "+kind+" was", s.GetWasType()
+	}
+	todo := "nothing, if somebody has put it there on purpose. If not, find out who, and what's connected to it: those devices are only somewhere behind this port"
+	if s.GetLeadsToDeviceId() != "" {
+		to, err := placeOf(ctx, q, orgID, &eventsv1.Location{SwitchDeviceId: s.GetLeadsToDeviceId()})
+		if err != nil {
+			return err
+		}
+		name := s.GetLeadsToDeviceId()
+		if to != nil {
+			name, what.Details["leads_to"] = to.Switch.Name, to.Switch
+		}
+		what.Title = join("The switch ", alert.Say(alert.From(name)), " seems to be on ", at.port(), " now", was)
+		how := "it says so there, or its address was seen there. Anybody can say that, and the switch itself doesn't confirm it"
+		if s.GetUnasked() {
+			how, what.Details["unasked"] = "it says so there, or its address was seen there. Anybody can say that, and the switch itself couldn't be asked, because nobody could read it since", true
+		}
+		fact("How that's known", alert.Say(how))
+		todo = "nothing, if somebody has put a cable there. If not, look at what's plugged in: somebody may be pretending to be that switch. As long as it looks like this, nobody hears of the devices on this port"
+	} else if s.GetByCrowd() {
+		what.Title = join("Something with many devices is on ", at.port(), " now", was)
+		fact("What it is", alert.Say("it doesn't say. Most likely it's a switch that nobody reads"))
+	} else {
+		it := "A switch"
+		if s.GetComputer() {
+			it, what.Details["computer"] = "A computer that forwards for others", true
+			fact("How that's known", alert.Say("it announces itself with the address of a computer that's known. Anybody can do that"))
+		}
+		what.Title = join(it, " is on ", at.port(), " now", was)
+		var name string
+		rows, err := q.Query(ctx, `SELECT coalesce(nullif(n.system_name, ''), n.mac::text, '') FROM infrastructure_neighbors n JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
+			WHERE n.org_id = $1 AND 'bridge' = ANY (n.capabilities) AND NOT n.capabilities && '{telephone,wlan_access_point}'
+				-- Two switches can share a LAG, and either can have heard it.
+				AND EXISTS (SELECT 1 FROM infrastructure_interfaces o JOIN infrastructure_devices w USING (org_id, infrastructure_device_id)
+					JOIN infrastructure_interfaces p ON p.org_id = $1 AND (p.infrastructure_device_id = o.infrastructure_device_id AND $3 IN (p.name, p.lag) OR p.infrastructure_device_id = o.twin_device AND o.twin_port IN (p.name, p.lag))
+					WHERE o.org_id = $1 AND w.device_id = $2 AND o.name = $3 AND p.infrastructure_device_id = n.infrastructure_device_id AND p.name = n.port)
+			ORDER BY n.current DESC, n.remote_device_id IS NOT NULL, n.last_seen DESC, n.neighbor LIMIT 1`, orgID, at.Switch.ID, at.Port)
+		if err == nil {
+			_, err = pgx.ForEachRow(rows, []any{&name}, func() error { return nil })
+		}
+		if err != nil {
+			return fmt.Errorf("notifier: looking up what's on a port: %w", err)
+		}
+		if name != "" {
+			fact("It calls itself", alert.Say(alert.From(name)))
+			what.Details["name"] = name
+		}
+	}
+	fact("Port", at.all())
+	fact("What to do", alert.Say(todo))
+	return nil
 }
 
 // vlan says which one it is.
@@ -108,7 +191,11 @@ func aboutPlace(ctx context.Context, q db.Querier, ev *eventsv1.Event, who alert
 			fact("Old VLAN", from.vlan())
 		}
 		fact("New VLAN", to.vlan())
-		fact("Plugged into", to.port())
+		if to.SomewhereBehind {
+			fact("Somewhere behind", to.port())
+		} else {
+			fact("Plugged into", to.port())
+		}
 	case alert.NewOnPort:
 		what.Title = join("New on a port: ", who, " is on ", to.port())
 		fact("Plugged into", to.all())

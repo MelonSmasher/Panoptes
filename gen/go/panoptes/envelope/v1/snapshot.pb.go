@@ -1115,7 +1115,12 @@ type SnmpContext struct {
 	//
 	//	*SnmpContext_VlanId
 	//	*SnmpContext_Vrf
-	Context       isSnmpContext_Context `protobuf_oneof:"context"`
+	Context isSnmpContext_Context `protobuf_oneof:"context"`
+	// For a forwarding table read VLAN by VLAN, the start of the whole reading and the number
+	// of complete VLAN tables the eye is sending. A missing table need not hold up the next reading.
+	// Without these fields each table stands on its own, as on older eyes.
+	VlanRound     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=vlan_round,json=vlanRound,proto3" json:"vlan_round,omitempty"`
+	VlanCount     uint32                 `protobuf:"varint,4,opt,name=vlan_count,json=vlanCount,proto3" json:"vlan_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1173,6 +1178,20 @@ func (x *SnmpContext) GetVrf() string {
 		}
 	}
 	return ""
+}
+
+func (x *SnmpContext) GetVlanRound() *timestamppb.Timestamp {
+	if x != nil {
+		return x.VlanRound
+	}
+	return nil
+}
+
+func (x *SnmpContext) GetVlanCount() uint32 {
+	if x != nil {
+		return x.VlanCount
+	}
+	return 0
 }
 
 type isSnmpContext_Context interface {
@@ -1651,10 +1670,14 @@ const file_panoptes_envelope_v1_snapshot_proto_rawDesc = "" +
 	"\runsettled_ips\x18\x05 \x03(\fR\funsettledIps\"\x85\x01\n" +
 	"\fDeviceTarget\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12;\n" +
-	"\acontext\x18\x02 \x01(\v2!.panoptes.envelope.v1.SnmpContextR\acontext\"G\n" +
+	"\acontext\x18\x02 \x01(\v2!.panoptes.envelope.v1.SnmpContextR\acontext\"\xa1\x01\n" +
 	"\vSnmpContext\x12\x19\n" +
 	"\avlan_id\x18\x01 \x01(\rH\x00R\x06vlanId\x12\x12\n" +
-	"\x03vrf\x18\x02 \x01(\tH\x00R\x03vrfB\t\n" +
+	"\x03vrf\x18\x02 \x01(\tH\x00R\x03vrf\x129\n" +
+	"\n" +
+	"vlan_round\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tvlanRound\x12\x1d\n" +
+	"\n" +
+	"vlan_count\x18\x04 \x01(\rR\tvlanCountB\t\n" +
 	"\acontext\"\x91\x01\n" +
 	"\rSnapshotError\x12;\n" +
 	"\x04code\x18\x01 \x01(\x0e2'.panoptes.envelope.v1.SnapshotErrorCodeR\x04code\x12\x18\n" +
@@ -1804,15 +1827,16 @@ var file_panoptes_envelope_v1_snapshot_proto_depIdxs = []int32{
 	33, // 29: panoptes.envelope.v1.RangeTarget.prefix:type_name -> panoptes.envelope.v1.IpPrefix
 	33, // 30: panoptes.envelope.v1.RangeTarget.skipped:type_name -> panoptes.envelope.v1.IpPrefix
 	8,  // 31: panoptes.envelope.v1.DeviceTarget.context:type_name -> panoptes.envelope.v1.SnmpContext
-	1,  // 32: panoptes.envelope.v1.SnapshotError.code:type_name -> panoptes.envelope.v1.SnapshotErrorCode
-	12, // 33: panoptes.envelope.v1.SingleRows.groups:type_name -> panoptes.envelope.v1.Group
-	29, // 34: panoptes.envelope.v1.Group.observed_at:type_name -> google.protobuf.Timestamp
-	13, // 35: panoptes.envelope.v1.Group.cells:type_name -> panoptes.envelope.v1.Cell
-	36, // [36:36] is the sub-list for method output_type
-	36, // [36:36] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	29, // 32: panoptes.envelope.v1.SnmpContext.vlan_round:type_name -> google.protobuf.Timestamp
+	1,  // 33: panoptes.envelope.v1.SnapshotError.code:type_name -> panoptes.envelope.v1.SnapshotErrorCode
+	12, // 34: panoptes.envelope.v1.SingleRows.groups:type_name -> panoptes.envelope.v1.Group
+	29, // 35: panoptes.envelope.v1.Group.observed_at:type_name -> google.protobuf.Timestamp
+	13, // 36: panoptes.envelope.v1.Group.cells:type_name -> panoptes.envelope.v1.Cell
+	37, // [37:37] is the sub-list for method output_type
+	37, // [37:37] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_envelope_v1_snapshot_proto_init() }

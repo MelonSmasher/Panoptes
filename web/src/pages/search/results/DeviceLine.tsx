@@ -78,8 +78,8 @@ export function DeviceLine({ hit, name = nameOf(hit), front, sites = false, whos
         )}
       </span>
       <span className="row__ip">{address && address.ip !== nameOf(hit) && <Pivot filter="ip" value={address.ip} />}</span>
-      <span className="row__face">{front && place && !place.behind && <Face front={front} chosen={place.port} />}</span>
-      <span className="row__at" title={place?.behind && visible(`Behind ${called(place.behind.device, "access point")}${others}, on ${called(place.switch, "switch")} ${place.port}`)}>
+      <span className="row__face">{front && place && !place.behind && !place.somewhereBehind && <Face front={front} chosen={place.port} />}</span>
+      <span className="row__at" title={titleOf(place, others)}>
         {place && (
           <span className="row__port">
             {/* Its cable isn't in the switch, so the port of the switch would send somebody to the wrong end. */}
@@ -87,6 +87,7 @@ export function DeviceLine({ hit, name = nameOf(hit), front, sites = false, whos
               <>via <Point of={place.behind.device} />{others}</>
             ) : (
               <>
+                {place.somewhereBehind && "behind "}
                 <Pivot filter="switch" value={place.switch.id} label={called(place.switch, "switch")} /> <Untrusted text={place.port} />
               </>
             )}
@@ -129,4 +130,12 @@ export function DeviceLine({ hit, name = nameOf(hit), front, sites = false, whos
       </span>
     </li>
   );
+}
+
+/** What the line has no room for: that it's not on the port itself. */
+function titleOf(place: Hit["locations"][number] | undefined, others: string): string | undefined {
+  if (!place) return undefined;
+  const port = `${called(place.switch, "switch")} ${place.port}`;
+  if (place.behind) return visible(`Behind ${called(place.behind.device, "access point")}${others}, on ${port}`);
+  return place.somewhereBehind ? visible(`Somewhere behind ${port}, and not plugged in there`) : undefined;
 }

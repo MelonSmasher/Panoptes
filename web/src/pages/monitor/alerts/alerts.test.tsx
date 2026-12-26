@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { fakeAuth } from "../../../test/render";
+import { createSampleApi } from "../../search/data/sample";
 import { createSampleMonitor } from "../data/sample";
 import type { Trigger } from "../data/types";
 import { renderMonitor } from "../testing";
@@ -115,6 +116,20 @@ test("an alert about ports needs some, and asks for each new device by itself", 
   });
   // What the other channel had is still there.
   expect(to.find((s) => s.channelId === "channel_room")!.ports).toHaveLength(2);
+});
+
+test("a port that leads to another switch says so where somebody chooses it", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleApi();
+  const data = await sample.switchPorts("dev_sw_office");
+  renderMonitor("/monitor/alerts", { search: { ...sample, switchPorts: async () => ({ ...data, ports: data.ports.map((p) => (p.name === "Gi1/0/2" || p.name === "Gi1/0/3" ? { ...p, leadsOn: true, crowded: p.name === "Gi1/0/3" } : p)) }) } });
+  await user.click(await screen.findByRole("button", { name: "Change New device on a port" }));
+  await user.click(screen.getByLabelText("On call"));
+  const details = within(screen.getByRole("group", { name: "On call" }));
+  await user.selectOptions(await details.findByLabelText("Switch"), "sw-office");
+  await details.findByRole("option", { name: "Gi1/0/2, to a switch, storage rack" });
+  expect(details.getByRole("option", { name: "Gi1/0/3, many devices" })).toBeTruthy();
+  expect(details.getByText(/a switch counts once with all that's behind it/)).toBeTruthy();
 });
 
 test("roaming is left out unless somebody asks for it", async () => {

@@ -281,21 +281,21 @@ func TestAssign(t *testing.T) {
 	}{
 		{"nothing known", Switch{}, "p1=unknown/waiting p2=unknown/waiting p3=unknown/waiting lag=unknown/waiting p4=unknown/waiting"},
 		{"no neighbors", Switch{LinksRead: now}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
-		{"a switch behind one member of a LAG", Switch{LinksRead: now, Links: []Link{{"p2", "switch", now}}},
+		{"a switch behind one member of a LAG", Switch{LinksRead: now, Links: []Link{{Port: "p2", Device: "switch", Last: now}}},
 			"p1=edge p2=uplink/neighbor:switch p3=uplink/neighbor:switch lag=uplink/neighbor:switch p4=edge"},
-		{"a phone", Switch{LinksRead: now, Links: []Link{{"p1", "", now}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
-		{"a polled access point without a table", Switch{LinksRead: now, Links: []Link{{"p1", "ap", now}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
-		{"a polled device whose table hasn't been read", Switch{LinksRead: now, Links: []Link{{"p1", "new", now}}},
+		{"a phone", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "", Last: now}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
+		{"a polled access point without a table", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "ap", Last: now}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
+		{"a polled device whose table hasn't been read", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "new", Last: now}}},
 			"p1=unknown/waiting:new p2=edge p3=edge lag=edge p4=edge"},
-		{"itself", Switch{LinksRead: now, Links: []Link{{"p1", "me", now}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
+		{"itself", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "me", Last: now}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
 		{"another switch's address", Switch{LinksRead: now, Carries: map[string][]string{"switch": {"p4"}, "ap": {"p1"}}},
 			"p1=edge p2=edge p3=edge lag=edge p4=uplink/address:switch"},
-		{"a neighbor that just went quiet", Switch{LinksRead: now, Links: []Link{{"p1", "switch", at(30)}}},
+		{"a neighbor that just went quiet", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "switch", Last: at(30)}}},
 			"p1=uplink/neighbor:switch p2=edge p3=edge lag=edge p4=edge"},
-		{"a neighbor that's long gone", Switch{LinksRead: now, Links: []Link{{"p1", "switch", at(-1)}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
-		{"a neighbor that was replaced by a phone", Switch{LinksRead: now, Links: []Link{{"p1", "switch", at(45)}, {"p1", "", now}}},
+		{"a neighbor that's long gone", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "switch", Last: at(-1)}}}, "p1=edge p2=edge p3=edge lag=edge p4=edge"},
+		{"a neighbor that was replaced by a phone", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "switch", Last: at(45)}, {Port: "p1", Device: "", Last: now}}},
 			"p1=edge p2=edge p3=edge lag=edge p4=edge"},
-		{"overrides", Switch{LinksRead: now, Links: []Link{{"p1", "switch", now}}, Overrides: map[string]Role{"p1": Edge, "p3": Uplink, "gone": Edge}},
+		{"overrides", Switch{LinksRead: now, Links: []Link{{Port: "p1", Device: "switch", Last: now}}, Overrides: map[string]Role{"p1": Edge, "p3": Uplink, "gone": Edge}},
 			"p1=edge/override p2=uplink/override p3=uplink/override lag=uplink/override p4=edge"},
 	} {
 		c.s.Device, c.s.Ports = "me", ports
@@ -398,7 +398,7 @@ func TestWire(t *testing.T) {
 		{Device: "a2", Ports: lag(7), LinksRead: now},
 		// Another pair, that uses the same number.
 		{Device: "b1", Ports: lag(7), LinksRead: now, Peers: []string{"b2"}},
-		{Device: "b2", Ports: lag(7), LinksRead: now, Peers: []string{"b1"}, Links: []Link{{"p2", "a1", now}}},
+		{Device: "b2", Ports: lag(7), LinksRead: now, Peers: []string{"b1"}, Links: []Link{{Port: "p2", Device: "a1", Last: now}}},
 		// Peers that share nothing, and one that nobody has heard of.
 		{Device: "c1", Ports: lag(8), LinksRead: now, Peers: []string{"c2", "c9"}},
 		{Device: "c2", Ports: lag(9), LinksRead: now},
@@ -424,7 +424,7 @@ func TestWire(t *testing.T) {
 		if g := strings.Join(got, " "); g != want {
 			t.Errorf("got\n  %s\nwant\n  %s", g, want)
 		}
-		if a := w.Assigned("b1", "p2"); a != (Assignment{Uplink, ByNeighbor, "a1"}) {
+		if a := w.Assigned("b1", "p2"); a != (Assignment{Role: Uplink, Reason: ByNeighbor, Device: "a1"}) {
 			t.Errorf("a member of the shared uplink is %+v", a)
 		}
 		if r := w.Role("a1", "p99"); r != Unknown {
@@ -820,6 +820,306 @@ func TestSockets(t *testing.T) {
 		}
 		if got := strings.Join(sockets, " "); got != tt.sockets {
 			t.Errorf("%s: got the sockets %s, want %s", what, got, tt.sockets)
+		}
+	}
+}
+
+// A switch at the other end counts whether it's polled or not, until it's been gone for a while. Hosts that an administrator
+// says are plugged in there are.
+func TestPortsThatLeadOn(t *testing.T) {
+	t.Parallel()
+	read := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	at := func(ago time.Duration, port string, isSwitch bool) Link {
+		return Link{Port: port, Last: read.Add(-ago), Switch: isSwitch}
+	}
+	w := Wire([]Switch{{
+		Device: "core", LinksRead: read, Overrides: map[string]Role{"typed": Edge, "crowd, typed": Edge},
+		Ports: []Port{{Name: "now"}, {Name: "phone"}, {Name: "lately"}, {Name: "long ago"}, {Name: "typed"}, {Name: "member", LAG: "lag"}, {Name: "lag"}, {Name: "replaced"}, {Name: "nobody"},
+			{Name: "crowd"}, {Name: "crowded phone"}, {Name: "crowded access point"}, {Name: "crowd, typed"}, {Name: "crowd that says nothing"},
+			{Name: "two phones"}, {Name: "lldp and cdp phone"}, {Name: "phone and computer"}, {Name: "two access points"}, {Name: "phone and access point"}, {Name: "power cut"}},
+		Crowded: map[string]bool{"crowd": true, "crowded phone": true, "crowded access point": true, "crowd, typed": true, "crowd that says nothing": true,
+			"two phones": true, "lldp and cdp phone": true, "two access points": true, "phone and access point": true},
+		Carries: map[string][]string{"ap": {"crowded access point", "two access points", "phone and access point"}, "ap2": {"two access points"}},
+		Links: []Link{at(0, "now", true), at(0, "phone", false), at(time.Minute, "lately", true), at(2*Linger, "long ago", true), at(0, "typed", true), at(0, "member", true),
+			at(time.Minute, "replaced", true), at(0, "replaced", false), {Port: "crowded phone", Last: read, Access: true}, at(0, "crowd that says nothing", false),
+			{Port: "two phones", Who: "p1", Last: read, Access: true}, {Port: "two phones", Who: "p2", Last: read, Access: true},
+			{Port: "lldp and cdp phone", Who: "p3", Last: read, Access: true}, {Port: "lldp and cdp phone", Who: "p3", Last: read, Switch: true},
+			{Port: "phone and computer", Who: "p4", Last: read, Access: true}, {Port: "phone and computer", Who: "pc1", Last: read},
+			{Port: "phone and access point", Who: "p5", Last: read, Access: true}},
+	}, {Device: "ap", Forwards: ForwardsNothing, AccessPoint: true}, {Device: "ap2", Forwards: ForwardsNothing, AccessPoint: true}})
+	for port, want := range map[string]bool{"now": true, "phone": false, "lately": true, "long ago": false, "typed": false, "member": true, "lag": true, "replaced": false, "nobody": false,
+		"crowd": true, "crowded phone": false, "crowded access point": false, "crowd, typed": false, "crowd that says nothing": true,
+		"two phones": true, "lldp and cdp phone": false, "phone and computer": false, "two access points": true, "phone and access point": true} {
+		if got := w.LeadsOn("core", port); got != want || w.Role("core", port) != Edge {
+			t.Errorf("%s: it leads on: %v, want %v, and it's %s", port, got, want, w.Role("core", port))
+		}
+	}
+	for port, want := range map[string]bool{"crowded phone": true, "crowded access point": true, "lldp and cdp phone": true, "typed": true, "two phones": false, "phone and computer": false,
+		"two access points": false, "phone and access point": false, "crowd": false} {
+		if got := w.Assigned("core", port).Firm; got != want {
+			t.Errorf("%s: whoever is there is plugged in: %v", port, got)
+		}
+	}
+	for port, want := range map[string]bool{"now": true, "lately": true, "crowd": false, "typed": false, "lldp and cdp phone": false} {
+		if got := w.Assigned("core", port).Unread; got != want {
+			t.Errorf("%s: a switch that nobody reads is there: %v", port, got)
+		}
+	}
+}
+
+// If nobody could read a switch for a while, the first look after that can come before its neighbors have announced themselves again.
+func TestNeighborsAfterAPowerCut(t *testing.T) {
+	t.Parallel()
+	before := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		read, last time.Time // before says when they were read before that
+		want       bool
+	}{
+		"the first look after 70 minutes":  {before.Add(70 * time.Minute), before, true},
+		"another protocol was read later":  {before.Add(70 * time.Minute), before.Add(-20 * time.Second), true},
+		"the second look":                  {before.Add(70 * time.Minute), before.Add(-15 * time.Minute), false},
+		"the second look within the hour":  {before.Add(15 * time.Minute), before.Add(-15 * time.Minute), true},
+		"somebody else announces themself": {before.Add(80 * time.Minute), before, false},
+	} {
+		s := Switch{Device: "core", LinksRead: c.read, LinksBefore: before, Ports: []Port{{Name: "p"}}, Links: []Link{{Port: "p", Switch: true, Last: c.last}}}
+		if name == "somebody else announces themself" {
+			s.Links = append(s.Links, Link{Port: "p", Last: c.read})
+		}
+		if got := Wire([]Switch{s}).LeadsOn("core", "p"); got != c.want {
+			t.Errorf("%s: it still leads on: %v", name, got)
+		}
+	}
+}
+
+// Two switches that share a LAG have one answer about it, whichever of them knows something. If a person says at one of them
+// that hosts are plugged in there, it's that.
+func TestSharedPortsThatLeadOn(t *testing.T) {
+	t.Parallel()
+	read := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		link, crowd, edge, phone string // which of the two
+		leadsOn, byCrowd, firm   bool
+	}{
+		"a phone at the first, and a crowd at the second": {phone: "a", crowd: "b", firm: true},
+		"a crowd at the first, and a phone at the second": {phone: "b", crowd: "a", firm: true},
+		"a phone at the first, and a switch at the other": {phone: "a", link: "b", leadsOn: true},
+		"nothing": {}, "the first hears a switch": {link: "a", leadsOn: true}, "the second does": {link: "b", leadsOn: true},
+		"a crowd at the first": {crowd: "a", leadsOn: true, byCrowd: true}, "a crowd at the second": {crowd: "b", leadsOn: true, byCrowd: true},
+		"a switch at one and a crowd at the other": {link: "a", crowd: "b", leadsOn: true},
+		"typed at the first":                       {link: "b", crowd: "b", edge: "a", firm: true}, "typed at the second": {link: "a", crowd: "a", edge: "b", firm: true}, "typed where it's heard": {link: "a", edge: "a", firm: true},
+	} {
+		one := func(device, peer string) Switch {
+			s := Switch{Device: device, LinksRead: read, Ports: []Port{{Name: "p", LAG: "lag"}, {Name: "lag", MLAG: 7}}, Peers: []string{peer}, Overrides: map[string]Role{}, Crowded: map[string]bool{"lag": c.crowd == device}}
+			if c.link == device {
+				s.Links = []Link{{Port: "p", Last: read, Switch: true}}
+			}
+			if c.phone == device {
+				s.Links = append(s.Links, Link{Port: "p", Last: read, Access: true})
+			}
+			if c.edge == device {
+				s.Overrides["lag"] = Edge
+			}
+			return s
+		}
+		w := Wire([]Switch{one("a", "b"), one("b", "a")})
+		for _, device := range []string{"a", "b"} {
+			for _, port := range []string{"p", "lag"} {
+				if got := w.Assigned(device, port); got.LeadsOn != c.leadsOn || got.ByCrowd != c.byCrowd || got.Firm != c.firm {
+					t.Errorf("%s: %s %s leads on: %v, by its crowd: %v, and hosts are plugged in: %v; want %v, %v, %v", name, device, port, got.LeadsOn, got.ByCrowd, got.Firm, c.leadsOn, c.byCrowd, c.firm)
+				}
+			}
+		}
+	}
+}
+
+func TestCrowding(t *testing.T) {
+	t.Parallel()
+	at := func(hours float64) time.Time {
+		return time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(hours * float64(time.Hour)))
+	}
+	r := func(hours float64, n int) Reading { return Reading{At: at(hours), Devices: n} }
+	first := func(hours float64, n int) Reading { return Reading{At: at(hours), Devices: n, First: true} }
+	cut := func(hours float64, n int) Reading { return Reading{At: at(hours), Devices: n, Cut: true} }
+	open := func(hours float64, n, unread int) Reading { return Reading{At: at(hours), Devices: n, Unread: unread} }
+	every := func(from, until float64, n int) (list []Reading) { // each hour
+		for h := from; h <= until; h++ {
+			list = append(list, r(h, n))
+		}
+		return list
+	}
+	maybe := func(since float64) Crowd { return Crowd{State: MaybeCrowd, Since: at(since)} }
+	is := func(since float64) Crowd { return Crowd{State: IsCrowd, Since: at(since)} }
+	sure := func(since, sure float64) Crowd { return Crowd{State: IsCrowd, Since: at(since), Sure: at(sure)} }
+	const never = -1000 // the switch tells about links, and the port has never lost it
+	yes := []Reading{r(0, 8), r(1, 8)}
+	and := func(more ...Reading) []Reading { return slices.Concat(yes, more) }
+	for name, c := range map[string]struct {
+		was      Crowd
+		readings []Reading
+		link     float64 // since when there's one, or 0 if the switch doesn't tell
+		want     Crowd
+		over     bool // because of the link
+	}{
+		"nobody":                                {},
+		"seven":                                 {readings: []Reading{r(0, 7), r(1, 7)}},
+		"eight once":                            {readings: []Reading{r(0, 1), r(1, 8)}, want: maybe(1)},
+		"eight twice":                           {readings: yes, want: is(0)},
+		"eight, and then few":                   {readings: []Reading{r(0, 8), r(1, 7)}},
+		"eight, and then nobody knows":          {readings: []Reading{r(0, 8), open(1, 5, 5)}, want: maybe(0)},
+		"nobody knows, and then eight":          {readings: []Reading{r(0, 8), open(1, 5, 5), r(2, 10)}, want: is(0)},
+		"four, and four that are old":           {readings: []Reading{open(0, 4, 4), open(1, 4, 4)}},
+		"eight at the first look":               {readings: []Reading{first(0, 8)}, want: sure(0, 0)},
+		"few for less than a day":               {readings: and(every(2, 25, 3)...), want: is(0)},
+		"few for a day":                         {readings: and(every(2, 26, 3)...)},
+		"few for a weekend, but with its link":  {readings: and(every(2, 60, 0)...), link: never, want: is(0)},
+		"four in between":                       {readings: slices.Concat(yes, every(2, 14, 3), every(15, 15, 4), every(16, 39, 3)), want: is(0)},
+		"nobody knows for a while":              {readings: slices.Concat(yes, every(2, 14, 3), []Reading{open(15, 3, 3)}, every(16, 26, 3)), want: is(0)},
+		"nobody read it for a day":              {readings: and(r(25.5, 3), r(26.5, 3)), want: is(0)},
+		"few, and then no reading":              {readings: and(r(2, 3), r(30, 3)), want: is(0)},
+		"since before what's kept":              {was: is(-100), readings: []Reading{r(0, 5), r(10, 3)}, want: is(-100)},
+		"since before, and few for a day":       {was: is(-100), readings: every(0, 24, 3)},
+		"no link, and all back in 40 minutes":   {readings: and(cut(2, 1), r(2.3, 5), r(2.6, 8), r(3.5, 1)), link: 2, want: sure(0, 2.6)},
+		"no link, and few before the hour":      {readings: and(cut(2, 1), r(2.5, 1)), link: 2, want: is(0)},
+		"no link, and few after an hour":        {readings: and(cut(2, 1), r(3, 1)), link: 2, over: true},
+		"no link, and five stay":                {readings: and(cut(2, 5), r(3, 5), r(4, 5)), link: 2, want: is(0)},
+		"no link, five, and few later":          {readings: and(cut(2, 5), r(3, 5), r(4, 3)), link: 2, over: true},
+		"no link between two with eight":        {readings: []Reading{r(0, 8), cut(1, 8)}, link: 1, want: maybe(1)},
+		"no link long ago, and few on a Sunday": {was: sure(-300, -200), readings: every(0, 47, 1), link: -201, want: sure(-300, -200)},
+		"no link before what's kept, and few":   {was: is(-300), readings: every(0, 47, 1), link: -2, over: true},
+		"no link before what's kept, and many":  {was: is(-300), readings: []Reading{r(0, 9), r(1, 2)}, link: -2, want: sure(-300, 0)},
+		"no link a second time":                 {was: sure(-300, -200), readings: []Reading{r(0, 2), r(1, 2), cut(2, 2), r(3, 2)}, link: 2, over: true},
+	} {
+		var linked, from time.Time
+		if c.link != 0 && c.link != never {
+			linked = at(c.link)
+		}
+		if c.over {
+			from = linked
+		}
+		got, since := Crowding(c.was, c.readings, c.link != 0, linked)
+		if got != c.want || !since.Equal(from) {
+			t.Errorf("%s: %v, since %v, want %v, %v", name, got, since, c.want, from)
+		}
+	}
+
+	// Where a reading is said to change nothing, it doesn't.
+	for _, was := range []Crowd{{}, maybe(0), is(0), sure(0, 0), sure(0, 6)} {
+		for _, link := range []float64{0, never, 5} {
+			for n := range 12 {
+				var linked time.Time
+				if link == 5 {
+					linked = at(link)
+				}
+				if got, _ := Crowding(was, []Reading{r(7, n)}, link != 0, linked); was.Settled(n, link != 0, linked) && got != was {
+					t.Errorf("%d devices make %v of %v, with a link since %v", n, got, was, link)
+				}
+			}
+		}
+	}
+	for _, c := range []struct {
+		was     Crowd
+		devices int
+		linked  time.Time
+	}{{Crowd{}, 8, time.Time{}}, {maybe(0), 8, time.Time{}}, {maybe(0), 1, time.Time{}}, {is(0), 8, at(5)}, {is(0), 1, at(5)}, {sure(0, 1), 1, at(5)}} {
+		if c.was.Settled(c.devices, true, c.linked) {
+			t.Errorf("%d devices would change nothing about %v, with a link since %v", c.devices, c.was, c.linked)
+		}
+	}
+	if is(0).Settled(3, false, time.Time{}) || !is(0).Settled(4, false, time.Time{}) {
+		t.Error("without word of links, only few devices can end it")
+	}
+}
+
+// One round can be of several tables, one for each VLAN. What a table had that couldn't be read then is only noted.
+func TestCounts(t *testing.T) {
+	t.Parallel()
+	at := func(minutes float64) time.Time {
+		return time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(minutes * float64(time.Minute)))
+	}
+	run := func(table string, h byte, first, last float64) TableRun {
+		return TableRun{Table: table, MAC: identity.MAC{0, 0, 0x5e, 0, 0, h}, Span: Span{First: at(first), Last: at(last)}}
+	}
+	still := func(r TableRun) TableRun { r.Open = true; return r }
+	never := func(time.Time) bool { return false }
+	runs := []TableRun{still(run("30", 1, 0, 20)), run("30", 2, 0, 0), still(run("40", 1, 0.5, 0.5)), still(run("40", 3, 0.5, 0.5)), still(run("30", 4, 10, 20))}
+	polls := map[string][]time.Time{"30": {at(0), at(10), at(20)}, "40": {at(0.5)}, "50": {at(0), at(2), at(10), at(12)}}
+	got := Counts(runs, nil, polls, nil, at(0), func(a time.Time) bool { return a.Equal(at(0)) })
+	want := []Reading{{At: at(0), Until: at(0.5), Devices: 3, First: true}, {At: at(10), Until: at(10), Devices: 2, Unread: 1}, {At: at(20), Until: at(20), Devices: 2, Unread: 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	for since, want := range map[float64]int{5: 1, 10: 1, 0: -1, 30: -1} { // the first one after a loss of link
+		got := Counts(runs, nil, polls, nil, at(since), never)
+		if n := slices.IndexFunc(got, func(r Reading) bool { return r.Cut }); n != want {
+			t.Errorf("with a link since %v minutes, there are %v", since, got)
+		}
+	}
+	// 25 VLANs take 75 seconds, every five minutes. A device in each of them, ten in one, or a sparse trunk across the first and last VLAN.
+	polls = map[string][]time.Time{}
+	var trunk, one, sparse, shared []TableRun
+	for vlan := range 25 {
+		table := fmt.Sprint(vlan)
+		for round := range 3 {
+			polls[table] = append(polls[table], at(float64(round*5)+float64(vlan)*0.05))
+		}
+		trunk = append(trunk, still(run(table, byte(vlan), float64(vlan)*0.05, 10+float64(vlan)*0.05)))
+		one = append(one, still(run("7", byte(vlan), 0.35, 10.35)))
+	}
+	for h := range 5 {
+		sparse = append(sparse, still(run("0", byte(h), 0, 10)), still(run("24", byte(5+h), 1.2, 11.2)))
+	}
+	// One address present in two tables across every round is still counted once per round.
+	shared = []TableRun{still(run("0", 1, 0, 10)), still(run("1", 1, 0.05, 10.05))}
+	for what, runs := range map[string][]TableRun{"in all of them": trunk, "in one": one} {
+		got := Counts(runs, nil, polls, nil, time.Time{}, never)
+		if len(got) != 3 || slices.ContainsFunc(got, func(r Reading) bool { return r.Devices != 25 || r.Unread != 0 }) {
+			t.Errorf("devices %s give %v", what, got)
+		}
+	}
+	if got := Counts(sparse, nil, polls, nil, time.Time{}, never); len(got) != 3 || slices.ContainsFunc(got, func(r Reading) bool { return r.Devices != 10 || r.Unread != 0 }) {
+		t.Errorf("sparse trunk gives %v", got)
+	}
+	if got := Counts(shared, nil, polls, nil, time.Time{}, never); len(got) != 3 || slices.ContainsFunc(got, func(r Reading) bool { return r.Devices != 1 || r.Unread != 0 }) {
+		t.Errorf("one address in two tables gives %v", got)
+	}
+	if got := Counts(nil, []TableRun{still(run("", 1, 5, 5))}, map[string][]time.Time{"": {at(5), at(10)}}, nil, time.Time{}, never); len(got) != 2 || got[0].Devices != 1 || got[1].Devices != 0 {
+		t.Errorf("the same reading of the other end must not count twice: %v", got)
+	}
+	// Two switches share a LAG, and are read at different times. Each has some of the devices, and both have the first.
+	polls = map[string][]time.Time{"": {at(0), at(5), at(10)}}
+	mine := []TableRun{run("", 1, 0, 10), run("", 2, 0, 10), run("", 3, 0, 5)}
+	theirs := []TableRun{still(run("", 1, -3, 7)), still(run("", 4, 2, 7)), run("", 5, -3, 2)}
+	for i, want := range []int{4, 4, 3} {
+		if got := Counts(mine, theirs, polls, nil, time.Time{}, never); len(got) != 3 || got[i].Devices != want {
+			t.Errorf("on a LAG that two share, there are %v, want %d in number %d", got, want, i)
+		}
+	}
+	if got := Counts(nil, theirs, polls, nil, time.Time{}, never); len(got) != 3 || got[1].Devices != 2 {
+		t.Errorf("if only the other one has any, there are %v", got)
+	}
+	for mac, want := range map[identity.MAC]bool{{0, 0, 0x5e, 0, 0, 1}: true, {0, 0x50, 0x56, 0, 0, 1}: false, {0x52, 0x54, 0, 0, 0, 1}: false, {2, 0x42, 0xac, 0, 0, 1}: false} {
+		if CountsAsOne(mac) != want {
+			t.Errorf("%v counts: %v", mac, !want)
+		}
+	}
+}
+
+// An uplink of a big network: 5,000 addresses, and a table every five minutes for two days.
+func BenchmarkCounts(b *testing.B) {
+	at := func(n int) time.Time {
+		return time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(n) * 5 * time.Minute)
+	}
+	polls := map[string][]time.Time{}
+	for n := range 576 {
+		polls[""] = append(polls[""], at(n))
+	}
+	var runs []TableRun
+	for h := range 5000 {
+		runs = append(runs, TableRun{MAC: identity.MAC{0, 0, 0x5e, 0x10, byte(h >> 8), byte(h)}, Span: Span{First: at(h % 300), Last: at(575)}})
+	}
+	for b.Loop() {
+		if got := Counts(runs, nil, polls, nil, time.Time{}, func(time.Time) bool { return false }); got[575].Devices != 5000 {
+			b.Fatal(got[575])
 		}
 	}
 }

@@ -62,6 +62,12 @@ type switches struct {
 	// devices' own addresses aren't the same as before.
 	forwarded map[string]bool
 	renamed   bool
+	// forwardedAt is when the oldest of those tables was read.
+	forwardedAt map[string]time.Time
+	// sharedSince marks the first combined reading of a newly confirmed shared crowd.
+	sharedSince map[topology.Place]time.Time
+	// waiting means a VLAN table was stored for the rest of its reading.
+	waiting bool
 	// heard are the entries that show that a host is there.
 	heard []heardThere
 	// moves are the changes of locations, to be announced once it's known whose they are.
@@ -73,6 +79,25 @@ type switches struct {
 	wiring   *topology.Wiring
 	owners   map[identity.MAC]string
 	wireless map[topology.Place]bool
+	// announces are the addresses of who announces themselves at a place, for those that somebody has asked about.
+	announces map[topology.Place]map[identity.MAC]bool
+	// maybe is for the ports that could turn out to be crowded,
+	// and resolved for those where it's only known now that hosts are plugged in there.
+	// passed is when those had the one reading with many devices, if that's what left it open: whoever was there then was too.
+	// accessible are the phones and access points that announce themselves on a device's ports.
+	maybe, resolved map[topology.Place]bool
+	passed          map[topology.Place]span
+	// placed are those where nobody could say until now that anybody is there at all, so whoever has been there counts, and not only
+	// those who still are.
+	placed     map[topology.Place]bool
+	accessible map[string][]accessPoint
+	// read is when each device was last read, by what is stored.
+	read map[string]tablesRead
+	// neighborLinks are each device's neighbors now, by which port of theirs it's on, as far as they're read. deviceMACs are its own
+	// MACs, and lapsed the ports with a switch that was read until just now.
+	neighborLinks map[string][]topology.Place
+	deviceMACs    map[string][]string
+	lapsed        map[topology.Place]bool
 }
 
 // heardThere is a reading of a forwarding table, for the identity engine.
@@ -99,6 +124,8 @@ type polled struct {
 	macs   []identity.MAC
 	// baselineUntil is when its first cycle ended. Zero: it hasn't.
 	baselineUntil time.Time
+	// enrolled says that it has just got its place in the inventory. Until then, nobody could be said to be at its ports.
+	enrolled bool
 
 	// states is what the reading that's being worked in says about when the ports have changed. started is
 	// when the device did, liar says that it isn't believed about the ports, and unitsAt is when it last
@@ -143,7 +170,11 @@ func newSwitches(tx *inventory.Tx, org string, n *network, engine *identity.Engi
 	return &switches{
 		Tx: tx, org: org, net: n, engine: engine, evidence: e, devices: map[string]*polled{},
 		ports: map[topology.Place]bool{}, hosts: map[identity.MAC]bool{}, relabeled: map[topology.Place]bool{},
-		on: map[identity.MAC][]topology.Place{}, behind: map[identity.MAC]bool{}, forwarded: map[string]bool{}, wireless: map[topology.Place]bool{},
+		on: map[identity.MAC][]topology.Place{}, behind: map[identity.MAC]bool{}, forwarded: map[string]bool{}, wireless: map[topology.Place]bool{}, announces: map[topology.Place]map[identity.MAC]bool{},
+		sharedSince: map[topology.Place]time.Time{},
+		maybe:       map[topology.Place]bool{}, resolved: map[topology.Place]bool{},
+		passed: map[topology.Place]span{}, placed: map[topology.Place]bool{}, read: map[string]tablesRead{}, forwardedAt: map[string]time.Time{}, accessible: map[string][]accessPoint{},
+		neighborLinks: map[string][]topology.Place{}, lapsed: map[topology.Place]bool{},
 	}
 }
 
@@ -156,7 +187,13 @@ func (s *switches) work(ctx context.Context, runs []*run) error {
 			return err
 		}
 	}
-	for _, step := range []func(context.Context) error{s.settle, s.rewire, s.relocate} {
+	if err := s.settle(ctx); err != nil {
+		return err
+	}
+	if len(runs) == 1 && s.waiting && len(s.forwarded) == 0 && !s.renamed && len(s.ports) == 0 && len(s.hosts) == 0 {
+		return nil
+	}
+	for _, step := range []func(context.Context) error{s.rewire, s.relocate} {
 		if err := step(ctx); err != nil {
 			return err
 		}
@@ -197,16 +234,16 @@ func (s *switches) device(ctx context.Context, id string) (*polled, error) {
 		return nil, fmt.Errorf("ingest: there's no polled device %q", id)
 	}
 	p := &polled{deviceRow: s.net.devices[i], readAt: map[string]time.Time{}}
-	var at [8]*time.Time
+	var at [9]*time.Time
 	var until *time.Time
 	err := s.QueryRow(ctx, `SELECT system_name, description, location, contact, object_id, system_at, interfaces_at, addresses_at, neighbors_at,
-			forwarding_at, interfaces_first_at, interfaces_before, addresses_before, baseline_until
+			forwarding_at, interfaces_first_at, interfaces_before, addresses_before, neighbors_before, baseline_until
 		FROM infrastructure_state WHERE org_id = $1 AND infrastructure_device_id = $2`, s.org, id).
-		Scan(&p.system.Name, &p.system.Description, &p.system.Location, &p.system.Contact, &p.system.ObjectID, &at[0], &at[1], &at[2], &at[3], &at[4], &at[5], &at[6], &at[7], &until)
+		Scan(&p.system.Name, &p.system.Description, &p.system.Location, &p.system.Contact, &p.system.ObjectID, &at[0], &at[1], &at[2], &at[3], &at[4], &at[5], &at[6], &at[7], &at[8], &until)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("ingest: reading the state of a device: %w", err)
 	}
-	for i, column := range []string{"system_at", "interfaces_at", "addresses_at", "neighbors_at", "forwarding_at", "interfaces_first_at", "interfaces_before", "addresses_before"} {
+	for i, column := range []string{"system_at", "interfaces_at", "addresses_at", "neighbors_at", "forwarding_at", "interfaces_first_at", "interfaces_before", "addresses_before", "neighbors_before"} {
 		if at[i] != nil {
 			p.readAt[column] = at[i].UTC()
 		}
@@ -248,6 +285,20 @@ func (s *switches) take(ctx context.Context, r *run) error {
 	if err := s.fillGaps(ctx, p, r); err != nil {
 		return err
 	}
+	// An old table's interface numbers belong to the old list. Finish it before
+	// keep can replace the list, even if the next forwarding reading never arrives.
+	if r.rows.GetSnmpInterfaces() != nil && r.started.After(p.readAt["interfaces_at"]) {
+		if err := s.finishVLANs(ctx, p); err != nil {
+			return err
+		}
+	}
+	var round time.Time
+	if r.rows.GetSnmpFdb() != nil {
+		round, err = s.beginVLAN(ctx, p, r)
+		if err != nil {
+			return err
+		}
+	}
 	newest, err := s.keep(ctx, p, r)
 	if err != nil {
 		return err
@@ -279,7 +330,23 @@ func (s *switches) take(ctx context.Context, r *run) error {
 	case *envelopev1.SnapshotChunk_SnmpEdp:
 		return s.takeNeighbors(ctx, p, topology.EDP, r.rows, r.started)
 	case *envelopev1.SnapshotChunk_SnmpFdb:
-		return s.takeForwarding(ctx, p, contextOf(r), rows.SnmpFdb, r.started, r.received)
+		if !round.IsZero() {
+			if newest {
+				return s.waitForVLANs(ctx, p, r, round)
+			}
+			// A second copy of a waiting table must not go into the history on its own.
+			var held bool
+			if err := s.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_snapshots
+				WHERE org_id = $1 AND infrastructure_device_id = $2 AND method = 'snmp_fdb' AND context = $3 AND vlan_round = $4)`,
+				s.org, p.ID, contextOf(r), round).Scan(&held); err != nil {
+				return fmt.Errorf("ingest: looking for a waiting table: %w", err)
+			}
+			if held {
+				s.waiting = true
+				return nil
+			}
+		}
+		return s.takeForwarding(ctx, p, contextOf(r), rows.SnmpFdb, r.started, r.received, vlanRound(r.rows))
 	case *envelopev1.SnapshotChunk_SnmpAddresses:
 		if newest {
 			p.reads("addresses", r.started)
@@ -396,7 +463,7 @@ func (s *switches) keep(ctx context.Context, p *polled, r *run) (newest bool, er
 	tag, err := s.Exec(ctx, `INSERT INTO infrastructure_snapshots AS s (org_id, infrastructure_device_id, method, context, eye_id, snapshot_id, started_at, received_at, snapshot)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (org_id, infrastructure_device_id, method, context) DO UPDATE SET eye_id = EXCLUDED.eye_id, snapshot_id = EXCLUDED.snapshot_id,
-			started_at = EXCLUDED.started_at, received_at = EXCLUDED.received_at, pending = false, snapshot = EXCLUDED.snapshot
+			started_at = EXCLUDED.started_at, received_at = EXCLUDED.received_at, pending = false, vlan_round = NULL, snapshot = EXCLUDED.snapshot
 		WHERE s.started_at < EXCLUDED.started_at`,
 		s.org, p.ID, r.method(), contextOf(r), r.eye, r.header.GetSnapshotId(), r.started, r.received, raw)
 	if err != nil {
@@ -542,8 +609,13 @@ const hostsKept = 7 * 24 * time.Hour
 // raw bytes are let go of as soon as it's decoded, since only the decoded form is used, so the raw
 // and the decoded aren't both held at once.
 func (s *switches) kept(ctx context.Context, p *polled, method string, pendingOnly bool) ([]keptSnapshot, []*envelopev1.SnapshotChunk, error) {
+	return s.readKept(ctx, p, method, pendingOnly, false)
+}
+
+func (s *switches) readKept(ctx context.Context, p *polled, method string, pendingOnly, waitingOnly bool) ([]keptSnapshot, []*envelopev1.SnapshotChunk, error) {
 	rows, _ := s.Query(ctx, `SELECT context, started_at, received_at, snapshot FROM infrastructure_snapshots
-		WHERE org_id = $1 AND infrastructure_device_id = $2 AND method = $3 AND (pending OR NOT $4) ORDER BY context COLLATE "C"`, s.org, p.ID, method, pendingOnly)
+		WHERE org_id = $1 AND infrastructure_device_id = $2 AND method = $3 AND (pending OR NOT $4) AND (vlan_round IS NOT NULL OR NOT $5)
+		ORDER BY CASE WHEN $5 THEN started_at END, context COLLATE "C"`, s.org, p.ID, method, pendingOnly, waitingOnly)
 	defer rows.Close()
 	var list []keptSnapshot
 	var chunks []*envelopev1.SnapshotChunk
@@ -552,12 +624,21 @@ func (s *switches) kept(ctx context.Context, p *polled, method string, pendingOn
 		if err := rows.Scan(&k.Context, &k.Started, &k.Received, &k.Snapshot); err != nil {
 			return nil, nil, fmt.Errorf("ingest: reading a snapshot again: %w", err)
 		}
-		if slices.Contains(ofHosts, method) && k.Received.Before(s.evidence.batch.Now.Add(-hostsKept)) {
+		// Waiting tables are accepted work. The age limit is only for reusing
+		// previously applied observations. A deletion can still have intervened.
+		if waitingOnly {
+			if s.evidence.tooOld(k.Started) {
+				continue
+			}
+		} else if slices.Contains(ofHosts, method) && k.Received.Before(s.evidence.batch.Now.Add(-hostsKept)) {
 			continue
 		}
 		k.Started, k.Received = k.Started.UTC(), k.Received.UTC()
 		c := &envelopev1.SnapshotChunk{}
-		if err := proto.Unmarshal(k.Snapshot, c); err != nil {
+		if err := proto.Unmarshal(k.Snapshot, c); err != nil && waitingOnly {
+			s.evidence.ignore("unreadable_table") // or nothing of this switch would ever be taken again
+			continue
+		} else if err != nil {
 			return nil, nil, fmt.Errorf("ingest: reading a snapshot again: %w", err)
 		}
 		k.Snapshot = nil // the raw bytes aren't needed once it's decoded
@@ -720,7 +801,10 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 	// Whoever is behind a port that's gone, or that joined or left a LAG, is somewhere else now.
 	changed, _ := s.Query(ctx, `
 		WITH new AS (SELECT * FROM jsonb_populate_recordset(NULL::infrastructure_interfaces, $3)),
-		gone AS (DELETE FROM infrastructure_interfaces o WHERE org_id = $1 AND infrastructure_device_id = $2 AND name NOT IN (SELECT name FROM new) RETURNING name)
+		gone AS (DELETE FROM infrastructure_interfaces o WHERE org_id = $1 AND infrastructure_device_id = $2 AND name NOT IN (SELECT name FROM new) RETURNING o.*),
+		-- A member of a stack that restarts takes its ports along for a while. What they lead to is still there.
+		kept AS (UPDATE port_states p SET led = to_jsonb(l) FROM gone, LATERAL (SELECT gone.role, gone.role_reason, gone.leads_on, gone.by_crowd, gone.crowd, gone.crowd_at, gone.crowd_sure_at,
+				gone.leads_told, gone.leads_unread, gone.leads_since, gone.leads_checked, gone.leads_seen_at, gone.leads_quiet_at) l WHERE p.org_id = $1 AND p.infrastructure_device_id = $2 AND p.port = gone.name AND gone.leads_on IS NOT NULL)
 		SELECT name FROM gone
 		UNION SELECT o.name FROM infrastructure_interfaces o JOIN new USING (name) WHERE o.org_id = $1 AND o.infrastructure_device_id = $2
 			AND (o.lag IS DISTINCT FROM new.lag OR o.mlag_id IS DISTINCT FROM new.mlag_id)`, s.org, p.ID, doc)
@@ -749,6 +833,15 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 				EXCLUDED.oper_status, EXCLUDED.speed_bps, EXCLUDED.mtu, EXCLUDED.lag, EXCLUDED.mlag_id, EXCLUDED.pvid, EXCLUDED.tagged_vlans, EXCLUDED.untagged_vlans)`,
 		s.org, p.ID, doc); err != nil {
 		return fmt.Errorf("ingest: storing the interfaces: %w", err)
+	}
+	if _, err := s.Exec(ctx, `WITH back AS (UPDATE port_states p SET led = NULL FROM port_states was WHERE p.org_id = $1 AND p.infrastructure_device_id = $2 AND p.led IS NOT NULL
+				AND (was.org_id, was.infrastructure_device_id, was.port) = (p.org_id, p.infrastructure_device_id, p.port)
+				AND EXISTS (SELECT 1 FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = $2 AND i.name = p.port)
+			RETURNING p.port, coalesce(p.missing_since > $3::timestamptz - interval '1 day', true) AS lately, was.led)
+		UPDATE infrastructure_interfaces o SET role = x.role, role_reason = x.role_reason, leads_on = x.leads_on, by_crowd = x.by_crowd, crowd = x.crowd, crowd_at = x.crowd_at, crowd_sure_at = x.crowd_sure_at,
+			leads_told = x.leads_told, leads_unread = x.leads_unread, leads_since = x.leads_since, leads_checked = x.leads_checked, leads_seen_at = x.leads_seen_at, leads_quiet_at = x.leads_quiet_at
+		FROM back, jsonb_populate_record(NULL::infrastructure_interfaces, back.led) x WHERE o.org_id = $1 AND o.infrastructure_device_id = $2 AND o.name = back.port AND back.lately`, s.org, p.ID, at); err != nil {
+		return fmt.Errorf("ingest: noting where ports lead that are back: %w", err)
 	}
 	if err := s.storeVLANs(ctx, p); err != nil {
 		return err
@@ -788,7 +881,7 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 		return err
 	}
 	for i, c := range chunks {
-		if err := s.takeForwarding(ctx, p, kept[i].Context, c.GetSnmpFdb(), kept[i].Started, kept[i].Received); err != nil {
+		if err := s.takeForwarding(ctx, p, kept[i].Context, c.GetSnmpFdb(), kept[i].Started, kept[i].Received, vlanRound(c)); err != nil {
 			return err
 		}
 	}
@@ -978,9 +1071,9 @@ func (s *switches) takeNeighbors(ctx context.Context, p *polled, protocol topolo
 				AND method = 'snmp_' || $4::text AND started_at > $5) AS here),
 			old AS (SELECT * FROM infrastructure_neighbors WHERE org_id = $1 AND infrastructure_device_id = $2 AND protocol = $4),
 			put AS (INSERT INTO infrastructure_neighbors AS o (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, remote_port_description,
-					mac, port_mac, system_name, description, capabilities, addresses, med, first_seen, last_seen, current)
+					mac, port_mac, system_name, description, capabilities, addresses, med, first_seen, last_seen, current, announced_since)
 				SELECT $1::text, $2::text, port, protocol, neighbor, remote_port, remote_port_description, mac, port_mac, system_name, description, capabilities, addresses, med,
-					$5, $5, latest.here FROM new, latest
+					$5, $5, latest.here, $5 FROM new, latest
 				ON CONFLICT (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port) DO UPDATE SET
 					remote_port_description = CASE WHEN EXCLUDED.last_seen >= o.last_seen THEN EXCLUDED.remote_port_description ELSE o.remote_port_description END,
 					mac = CASE WHEN EXCLUDED.last_seen >= o.last_seen THEN EXCLUDED.mac ELSE o.mac END, port_mac = EXCLUDED.port_mac,
@@ -989,6 +1082,7 @@ func (s *switches) takeNeighbors(ctx context.Context, p *polled, protocol topolo
 					description = CASE WHEN EXCLUDED.last_seen >= o.last_seen THEN EXCLUDED.description ELSE o.description END,
 					capabilities = CASE WHEN EXCLUDED.last_seen >= o.last_seen THEN EXCLUDED.capabilities ELSE o.capabilities END,
 					addresses = CASE WHEN EXCLUDED.last_seen >= o.last_seen THEN EXCLUDED.addresses ELSE o.addresses END,
+					announced_since = CASE WHEN NOT o.current AND EXCLUDED.current THEN EXCLUDED.last_seen ELSE coalesce(o.announced_since, o.first_seen) END,
 					first_seen = least(o.first_seen, EXCLUDED.first_seen), last_seen = greatest(o.last_seen, EXCLUDED.last_seen), current = o.current OR EXCLUDED.current
 				RETURNING port, neighbor, remote_port, system_name, capabilities, current),
 			left_ AS (UPDATE infrastructure_neighbors o SET current = false FROM latest WHERE latest.here AND org_id = $1 AND infrastructure_device_id = $2 AND protocol = $4
@@ -1008,7 +1102,10 @@ func (s *switches) takeNeighbors(ctx context.Context, p *polled, protocol topolo
 			s.relabeled[topology.Place{Device: p.ID, Port: port}] = true
 		}
 	}
-	if at.After(p.readAt["neighbors_at"]) {
+	if last, ok := p.readAt["neighbors_at"]; !ok || at.After(last) {
+		if ok && at.Sub(last) > sameCycle { // each protocol has a table of its own
+			p.readAt["neighbors_before"] = last
+		}
 		p.readAt["neighbors_at"] = at
 	}
 	return nil
@@ -1216,6 +1313,7 @@ func (s *switches) enroll(ctx context.Context, p *polled) error {
 	if p.Device == string(device) {
 		return nil
 	}
+	p.enrolled = p.Device == ""
 	p.Device = string(device)
 	if _, err := s.Exec(ctx, `UPDATE infrastructure_devices SET device_id = $3 WHERE org_id = $1 AND infrastructure_device_id = $2`, s.org, p.ID, p.Device); err != nil {
 		return fmt.Errorf("ingest: linking a polled device: %w", err)
@@ -1288,15 +1386,16 @@ func (s *switches) storeState(ctx context.Context, p *polled) error {
 		WITH old AS (SELECT * FROM infrastructure_state WHERE org_id = $1 AND infrastructure_device_id = $2),
 		put AS (INSERT INTO infrastructure_state AS o (org_id, infrastructure_device_id, system_name, description, location, contact, object_id,
 				system_at, interfaces_at, addresses_at, neighbors_at, forwarding_at, answered_at, read_here_at, mlag_peers, baseline_until, interfaces_first_at, interfaces_before, addresses_before,
-				stp_bridge_mac, stp_root_mac, stp_root_priority, stp_is_root, stp_root_port, stp_topology_changed_at, stp_topology_changes, stp_multiple_trees, stp_read_at, stp_checked_at)
+				stp_bridge_mac, stp_root_mac, stp_root_priority, stp_is_root, stp_root_port, stp_topology_changed_at, stp_topology_changes, stp_multiple_trees, stp_read_at, stp_checked_at, neighbors_before)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, coalesce($14::jsonb, '[]'), $15, $16, $17, $18,
-				$20::macaddr, $21::macaddr, $22, $23, $24, $25, $26, $27, $28, $30)
+				$20::macaddr, $21::macaddr, $22, $23, $24, $25, $26, $27, $28, $30, $31)
 			ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET system_name = EXCLUDED.system_name, description = EXCLUDED.description,
 				location = EXCLUDED.location, contact = EXCLUDED.contact, object_id = EXCLUDED.object_id, system_at = EXCLUDED.system_at,
 				interfaces_at = EXCLUDED.interfaces_at, addresses_at = EXCLUDED.addresses_at, neighbors_at = EXCLUDED.neighbors_at, forwarding_at = EXCLUDED.forwarding_at,
 				answered_at = greatest(o.answered_at, EXCLUDED.answered_at), read_here_at = greatest(o.read_here_at, EXCLUDED.read_here_at),
 				mlag_peers = coalesce($14::jsonb, o.mlag_peers), baseline_until = EXCLUDED.baseline_until,
 				interfaces_first_at = EXCLUDED.interfaces_first_at, interfaces_before = EXCLUDED.interfaces_before, addresses_before = EXCLUDED.addresses_before,
+				neighbors_before = EXCLUDED.neighbors_before,
 				stp_bridge_mac = CASE WHEN $19 THEN EXCLUDED.stp_bridge_mac ELSE o.stp_bridge_mac END,
 				stp_root_mac = CASE WHEN $19 THEN EXCLUDED.stp_root_mac ELSE o.stp_root_mac END,
 				stp_root_priority = CASE WHEN $19 THEN EXCLUDED.stp_root_priority ELSE o.stp_root_priority END,
@@ -1313,7 +1412,7 @@ func (s *switches) storeState(ctx context.Context, p *polled) error {
 		s.org, p.ID, p.system.Name, p.system.Description, p.system.Location, p.system.Contact, p.system.ObjectID,
 		at("system_at"), at("interfaces_at"), at("addresses_at"), at("neighbors_at"), at("forwarding_at"), p.answered, peers, until, at("interfaces_first_at"), at("interfaces_before"), at("addresses_before"),
 		p.stp.read, stpBridgeMAC, stpRootMAC, stpRootPrio, stpIsRoot, stpRootPort, stpTCAt, stpTCCount, stpMulti, stpReadAt,
-		p.stp.read || p.stp.skipped, stpCheckedAt).Scan(&changed); err != nil {
+		p.stp.read || p.stp.skipped, stpCheckedAt, at("neighbors_before")).Scan(&changed); err != nil {
 		return fmt.Errorf("ingest: storing the state of a device: %w", err)
 	}
 	if changed && p.Device != "" {

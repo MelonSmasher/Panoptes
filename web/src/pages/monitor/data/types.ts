@@ -2,7 +2,7 @@
 // server.ts asks the server, and sample/ makes something up.
 
 import type { PageChange } from "../../search/parts/PageChange";
-import type { Move, PortRef } from "../../search/data/network";
+import type { Move, PortRef, SwitchOnPort } from "../../search/data/network";
 import type { Named } from "../../search/data/types";
 import type { Contest, VirtualGateway } from "../../search/parts/contest";
 import type { WhoseChange } from "../../search/parts/WhoseNow";
@@ -161,6 +161,8 @@ export type EventDetail =
   | { kind: "old_devices"; devices: number; at: Date }
   /** The type says whether it's another port, another VLAN or a port where it has never been. */
   | { kind: "moved"; move: Move }
+  /** Another switch is on a port of this one now. */
+  | ({ kind: "switch_on_port" } & SwitchOnPort)
   /** The type says whether it opened, closed, asks for no login or is on an uncommon port. */
   | { kind: "service"; place: ServicePlace }
   /** The names are empty for certificates without one. */

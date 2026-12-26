@@ -280,11 +280,12 @@ func (s *switches) noteClaims(ctx context.Context, p *polled, device identity.De
 				}
 			}
 		}
-		at := topology.Location{}
-		err = s.QueryRow(ctx, `SELECT infrastructure_device_id, port, vlan FROM locations WHERE org_id = $1 AND mac IN (SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $2)
-			ORDER BY current DESC, last_seen DESC LIMIT 1`, s.org, h.Device).Scan(&at.Device, &at.Port, &at.VLAN)
+		at, behind := topology.Location{}, false
+		err = s.QueryRow(ctx, `SELECT infrastructure_device_id, port, vlan, `+onlyBehind+` FROM locations l WHERE org_id = $1 AND mac IN (SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $2)
+			ORDER BY current DESC, last_seen DESC LIMIT 1`, s.org, h.Device).Scan(&at.Device, &at.Port, &at.VLAN, &behind)
 		if err == nil {
 			claim.PluggedIn = s.place(at)
+			claim.PluggedIn.SomewhereBehind = behind
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("ingest: finding out where a device is plugged in: %w", err)
 		}

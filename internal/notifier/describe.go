@@ -68,6 +68,8 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.VLANChanged
 	case *eventsv1.Event_DeviceNewOnPort:
 		return alert.NewOnPort
+	case *eventsv1.Event_SwitchOnPort:
+		return alert.SwitchOnPort
 	case *eventsv1.Event_ServiceOpened:
 		return alert.NewService
 	case *eventsv1.Event_ServiceClosed:
@@ -352,6 +354,11 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		addresses("IP address")
 		macs()
 
+	case *eventsv1.Event_SwitchOnPort:
+		if err := aboutSwitchOnPort(ctx, q, ev.GetOrgId(), detail.SwitchOnPort, what); err != nil {
+			return nil, false, err
+		}
+
 	case *eventsv1.Event_RuleMatched:
 		if err := n.matched(ctx, q, ev.GetOrgId(), detail.RuleMatched, devices, what); err != nil {
 			return nil, false, err
@@ -553,7 +560,7 @@ func gateway(ctx context.Context, q db.Querier, orgID string, g *eventsv1.Gatewa
 		}
 		if at != nil {
 			what.Details["plugged_in"] = at
-			said = join(said, ", on ", at.port())
+			said = join(said, ", ", at.where())
 		}
 		fact("Announced by", said)
 	}

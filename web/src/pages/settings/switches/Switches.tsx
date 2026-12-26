@@ -53,7 +53,9 @@ function InService() {
 }
 
 function AllGear() {
-  const adding = useParams()["*"] === "add";
+  const [what, asked] = (useParams()["*"] ?? "").split("/");
+  const adding = what === "add";
+  const port = useSearchParams()[0].get("port") ?? undefined;
   const reads = useReadsGear();
   return (
     <Section
@@ -68,7 +70,7 @@ function AllGear() {
             switches.length > 0 ? (
               <Entries>
                 {switches.map((one) => (
-                  <SwitchEntry key={one.id} one={one} />
+                  <SwitchEntry key={one.id} one={one} edited={what === "edit" && one.deviceId === asked} port={port} />
                 ))}
               </Entries>
             ) : (
@@ -97,7 +99,8 @@ const looks: Record<SwitchState, { eye: EyeState; words: string }> = {
   excluded: { eye: "closed", words: "Its login isn't sent, because its address is excluded" },
 };
 
-function SwitchEntry({ one }: { one: Switch }) {
+/** Its form is open if it's edited, for one of its ports if there's one. */
+function SwitchEntry({ one, edited, port }: { one: Switch; edited: boolean; port?: string }) {
   const { settings, state, message, poller, warnings } = one;
   const readNow = useChange((api, id: string) => api.readSwitchNow(id));
   const done = useDone();
@@ -105,6 +108,7 @@ function SwitchEntry({ one }: { one: Switch }) {
   return (
     <Entry
       name={settings.name}
+      startWith={edited ? "Edit" : undefined}
       mark={
         <span className={alarm ? "eyemark eyemark--alarm" : "eyemark"} aria-hidden="true">
           <Eye state={looks[state].eye} />
@@ -128,7 +132,7 @@ function SwitchEntry({ one }: { one: Switch }) {
               },
             ]
           : []),
-        { name: "Edit", panel: (close) => <EditSwitch one={one} close={close} /> },
+        { name: "Edit", panel: (close) => <EditSwitch one={one} port={edited ? port : undefined} close={close} /> },
         // One that was read has a history that somebody may want back. It can be deleted among those that are out of service.
         one.deviceId === "" ? { name: "Delete", panel: (close) => <DeleteSwitch one={one} close={close} /> } : { name: "Take out of service", panel: (close) => <TakeOut one={one} close={close} /> },
       ]}

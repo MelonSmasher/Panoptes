@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { called } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
-import type { Move, PortRef } from "../data/network";
+import type { Attached, Move, PortRef, SwitchOnPort, SwitchPort } from "../data/network";
 import type { Named } from "../data/types";
 import { searchPath, termFor } from "../query/build";
 import { Point } from "./accessPoints";
+import { devicesOf } from "./names";
 import { Pivot } from "./Pivot";
 
 /** The query for whatever is on a port. */
@@ -41,7 +42,7 @@ export function moved(kind: "moved" | "vlan_changed" | "new_on_port", { from, fr
   if (kind === "vlan_changed") {
     return (
       <>
-        Changed from {vlan(fromVlan)} to {vlan(toVlan)} on {where}
+        Changed from {vlan(fromVlan)} to {vlan(toVlan)} {to?.somewhereBehind ? "somewhere behind" : "on"} {where}
       </>
     );
   }
@@ -75,6 +76,31 @@ export function moved(kind: "moved" | "vlan_changed" | "new_on_port", { from, fr
       {toPoint ? <Point of={toPoint} /> : where}
       {newVlan}
       {roamed && ", most likely from one access point to another"}
+    </>
+  );
+}
+
+/**
+ * Who of those that are on a port now is on the port itself, and who's behind that. Behind a switch that nobody reads, it's what was known when each of them
+ * got there. Behind a phone or an access point, it's everybody but that one. somewhere says that nobody knows more than that.
+ */
+export function onOrBehind({ attached, leadsOn, neighbors }: Pick<SwitchPort, "attached" | "leadsOn" | "neighbors">): { on: Attached[]; behind: Attached[]; somewhere: boolean } {
+  // A device that's in several VLANs is there once for each.
+  const here = [...new Map(attached.filter((a) => a.current).map((a) => [a.device.id || a.mac, a])).values()];
+  const announced = ({ device, mac }: Attached) =>
+    neighbors.some((n) => (device.id !== "" && (n.known?.id === device.id || n.device?.device.id === device.id)) || (n.mac !== "" && n.mac.toLowerCase() === mac.toLowerCase()));
+  const through = !leadsOn && here.some(announced);
+  const { on = [], behind = [] } = Object.groupBy(here, (a) => (announced(a) || (!a.somewhereBehind && !through) ? "on" : "behind"));
+  return { on, behind, somewhere: behind.some((a) => a.somewhereBehind) };
+}
+
+/** Says that a port leads to something with devices of its own now. It's about the switch with the port. */
+export function switchOnPort({ port, byCrowd, wasType, computer, leadsTo, unasked }: SwitchOnPort): ReactNode {
+  const was = wasType && devicesOf(wasType, 1);
+  return (
+    <>
+      {leadsTo ? <>Seems to have the switch <Link to={`/device/${encodeURIComponent(leadsTo.id)}`}><Untrusted text={called(leadsTo, "switch")} /></Link></> : byCrowd ? "Has something with many devices" : computer ? "Has a computer that forwards for others" : "Has another switch"} on its port {port.device.id ? <Pivot filter="switch.port" value={port.port} /> : <Untrusted text={port.port} />} now{was && `, where ${/^[aeiou]/.test(was) ? "an" : "a"} ${was} was`}
+      {leadsTo && `, but ${unasked ? "no eye has been able to read that switch since" : "that switch doesn't confirm it"}`}
     </>
   );
 }

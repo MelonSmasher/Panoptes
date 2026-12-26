@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -40,7 +41,17 @@ type located struct {
 	// stored or displayed as the current VLAN.
 	LastKnownVLAN   uint32
 	LastKnownVLANAt time.Time
+	// Exact says that it was plugged in there when it got there, by what was known then, and not only somewhere behind. It
+	// stays that way whatever the port turns into. nil: nobody noted it.
+	Exact *bool
+	// seen is since when a switch has had it there by the runs that are kept, without having been away for long. Nobody stores that.
+	seen time.Time
+	// wasCurrent and wasLast are what's stored of Current and Last. The other two go by the runs as well.
+	wasCurrent bool
+	wasLast    time.Time
 }
+
+func (l located) exact() bool { return l.Exact != nil && *l.Exact }
 
 // endedLocation is a location that's over.
 type endedLocation struct {
@@ -58,10 +69,17 @@ type move struct {
 	ended    []endedLocation
 	// news says that a switch had news about the address itself.
 	news bool
+	// passing are places where it was, and that only turn out now to have been ports where it was plugged in. left are its moves
+	// away from those that had happened before.
+	passing []topology.Location
+	left    []topology.Change
 	// differs says that what the search index shows of it has changed.
 	differs bool
-	// changes is what of it is worth an event.
+	// changes is what of it is worth an event, and runs is where any switch has had it.
 	changes []topology.Change
+	runs    []topology.Run
+	// found are the places among now that it was behind already, and is only now known to be plugged into.
+	found []topology.Place
 }
 
 // decide works out what becomes of an address's locations, given where it is by its runs.
@@ -79,13 +97,14 @@ func decide(mac identity.MAC, stored []located, found []topology.Location, runs 
 		return last, current
 	}
 	for _, f := range found {
-		n := located{Location: f}
+		n := located{Location: f, seen: f.Since}
 		_, n.Current = at(f.VLAN, f.Place)
 		m.now = append(m.now, n)
 	}
 	var before []topology.Location // the ones that really were its location
 	for _, l := range stored {
 		l.Place = w.Place(l.Device, l.Port) // the port can have become part of a LAG
+		l.wasCurrent, l.wasLast = l.Current, l.Last
 		last, current := at(l.VLAN, l.Place)
 		l.Last = latestOf(l.Last, last) // that isn't written down while the host stays
 		m.was = append(m.was, l)
@@ -247,17 +266,207 @@ func (s *switches) relocate(ctx context.Context) error {
 		found, _ := topology.Locate(runs[m], v)
 		found = slices.DeleteFunc(found, func(l topology.Location) bool { return inventoryID[l.Device] == "" })
 		x := decide(m, was, found, runs[m], s.wiring, now)
-		x.news = s.hosts[m]
+		x.news, x.runs = s.hosts[m], runs[m]
 		for i := range x.now {
 			if id := inventoryID[x.now[i].Device]; id != "" {
 				x.now[i].Switch = id
 			}
+		}
+		if err := s.settleExact(ctx, &x); err != nil {
+			return err
 		}
 		if len(x.was)+len(x.now) > 0 {
 			s.moves = append(s.moves, x)
 		}
 	}
 	return s.storeLocations(ctx)
+}
+
+// isExact says whether a host that gets to a place now is plugged in there, as far as anybody can tell. Behind an uplink, a
+// switch or a crowd, only whoever announces itself on the port is.
+func (s *switches) isExact(ctx context.Context, mac identity.MAC, p topology.Place) (bool, error) {
+	switch {
+	case s.wiring.Role(p.Device, p.Port) == topology.Uplink:
+		return false, nil
+	case s.ordinary(p):
+		return true, nil
+	}
+	themselves, err := s.announcers(ctx, p)
+	return themselves[mac], err
+}
+
+// ordinary says that hosts are plugged into a port, and nothing speaks against it.
+func (s *switches) ordinary(p topology.Place) bool {
+	return s.wiring.Role(p.Device, p.Port) != topology.Uplink && !s.wiring.LeadsOn(p.Device, p.Port) && !s.maybe[p]
+}
+
+// settleExact notes about each place of an address whether it's plugged in there. That's decided once, when it gets there. If it
+// was only known to be somewhere behind the port, two things begin a new stay: it was open whether there's something in between,
+// and now it's clear that there isn't; or it had left, and got to the port again. Both are news.
+func (s *switches) settleExact(ctx context.Context, m *move) error {
+	for i := range m.was {
+		if l := &m.was[i]; l.Exact == nil {
+			is, err := s.isExact(ctx, m.mac, l.Place)
+			if err != nil {
+				return err
+			}
+			l.Exact = &is
+		}
+	}
+	for i := range m.ended {
+		e := &m.ended[i]
+		if l := knownAt(m.was, e.Location); l != nil {
+			e.Exact = l.Exact
+		}
+		// It was there in the one reading that left it open, and has gone somewhere else since.
+		if at, ok := s.passed[e.Place]; ok && !e.exact() && s.ordinary(e.Place) {
+			if since, was := s.wasThere(*m, e.Location, at); was {
+				yes := true
+				e.Exact, e.Since = &yes, since
+				if l := knownAt(m.was, e.Location); l != nil {
+					l.Exact = &yes
+				}
+				m.found, m.passing = append(m.found, e.Place), append(m.passing, e.Location)
+			}
+		}
+	}
+	for i := range m.now {
+		n := &m.now[i]
+		is, err := s.isExact(ctx, m.mac, n.Place)
+		if err != nil {
+			return err
+		}
+		if old := knownAt(m.was, n.Location); old != nil {
+			switch {
+			case old.exact():
+				// A shared crowd can be known only after its second half
+				// arrives. Keep earlier stays exact, and the announcer itself.
+				if since, ok := s.sharedSince[n.Place]; !ok || old.Since.Before(since) {
+					is = true
+				}
+			case is && s.ordinary(n.Place):
+				var since time.Time
+				if since, is = s.newStay(*m, *n, *old); is {
+					if since.After(old.Since) { // or it's the same stay, and only known better now
+						m.endStay(*old, since)
+					}
+					n.Since = since
+					m.found = append(m.found, n.Place)
+				}
+			case !n.Current || !m.news: // whoever announces itself there has to be there
+				is = false
+			}
+		} else if is && !n.Current {
+			// It has gone, and its location ended before that, as when the switch was out of service. What the port is now says
+			// nothing about then.
+			if is, err = s.wasExact(ctx, m.mac, *n); err != nil {
+				return err
+			}
+		}
+		n.Exact = &is
+	}
+	return s.settlePassed(ctx, m)
+}
+
+// settlePassed is for somebody who was on a port in the reading that left it open what's in between, and was somewhere else
+// before it became clear that nothing is: the switch there had been read first. They were plugged in on that port, and have moved.
+// The history keeps what was known when they left. Nobody may change that.
+func (s *switches) settlePassed(ctx context.Context, m *move) error {
+	for p, at := range s.passed {
+		here := func(l located) bool { return l.Place == p }
+		if !s.ordinary(p) || slices.ContainsFunc(m.was, here) || slices.ContainsFunc(m.now, here) ||
+			!slices.ContainsFunc(m.runs, func(r topology.Run) bool { return s.wiring.Place(r.Device, r.Port) == p }) {
+			continue
+		}
+		from := topology.Location{Place: p}
+		err := s.QueryRow(ctx, `SELECT vlan, since, last_seen FROM location_history WHERE org_id = $1 AND mac = $2::text::macaddr AND infrastructure_device_id = $3 AND port = $4
+			AND NOT exact AND since <= $6 AND last_seen >= $5 ORDER BY ended_at DESC LIMIT 1`, s.org, m.mac.String(), p.Device, p.Port, at.from, at.until).Scan(&from.VLAN, &from.Since, &from.Last)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return fmt.Errorf("ingest: finding out where a host was: %w", err)
+		}
+		from.Since, from.Last = from.Since.UTC(), from.Last.UTC()
+		m.found, m.passing = append(m.found, p), append(m.passing, from)
+		if n := slices.IndexFunc(m.now, func(l located) bool { return l.exact() && l.Since.After(from.Since) }); n >= 0 {
+			m.left = append(m.left, topology.Change{From: from, To: m.now[n].Location, Moved: true})
+		}
+	}
+	return nil
+}
+
+// wasExact says whether a host was plugged in at a place that it has left, by the history. If that has nothing, it was.
+func (s *switches) wasExact(ctx context.Context, mac identity.MAC, l located) (bool, error) {
+	var exact bool
+	err := s.QueryRow(ctx, `SELECT coalesce((SELECT exact FROM location_history WHERE org_id = $1 AND mac = $2::text::macaddr AND infrastructure_device_id = $3 AND port = $4 AND last_seen >= $5
+		ORDER BY ended_at DESC LIMIT 1), true)`, s.org, mac.String(), l.Device, l.Port, l.Since).Scan(&exact)
+	if err != nil {
+		return false, fmt.Errorf("ingest: finding out where a host was: %w", err)
+	}
+	return exact, nil
+}
+
+// knownAt finds what was known of a place: in the same VLAN, or else in another one, where it's plugged in all the same.
+func knownAt(was []located, at topology.Location) *located {
+	var other *located
+	for i := range was {
+		switch l := &was[i]; {
+		case l.Place != at.Place:
+		case l.VLAN == at.VLAN:
+			return l
+		case other == nil || l.exact():
+			other = l
+		}
+	}
+	return other
+}
+
+// newStay says whether somebody who was only somewhere behind a port is plugged in there now, and since when.
+func (s *switches) newStay(m move, n, old located) (since time.Time, is bool) {
+	if !m.news {
+		return time.Time{}, false
+	}
+	if at, ok := s.passed[n.Place]; ok {
+		if since, was := s.wasThere(m, n.Location, at); was {
+			return since, true
+		}
+	}
+	if !n.Current {
+		return time.Time{}, false
+	}
+	// A host that was away for more than Linger since its last stored sighting has started a new stay.
+	gone := !old.wasCurrent && n.seen.Sub(old.wasLast) > topology.Linger
+	return n.seen, s.resolved[n.Place] || gone
+}
+
+// wasThere says whether a switch had an address at a place and VLAN in a round of reading, and since when.
+func (s *switches) wasThere(m move, l topology.Location, at span) (since time.Time, was bool) {
+	for _, r := range m.runs {
+		if s.wiring.Place(r.Device, r.Port) == l.Place && r.VLAN == l.VLAN && !r.Last.Before(at.from) && !r.First.After(at.until) && (!was || r.First.Before(since)) {
+			since, was = r.First, true
+		}
+	}
+	if was {
+		since = latestOf(since, at.from)
+	}
+	return since, was
+}
+
+// endStay puts what was known of a place into the history, up to when somebody got there anew.
+func (m *move) endStay(old located, at time.Time) {
+	at = latestOf(at, old.Since)
+	for i, e := range m.ended {
+		if e.Place == old.Place && e.VLAN == old.VLAN {
+			if e.reason == "" {
+				m.ended[i].reason, m.ended[i].at = endRewired, at
+			}
+			return
+		}
+	}
+	if old.Last.After(at) {
+		old.Last = at
+	}
+	m.ended = append(m.ended, endedLocation{old, endRewired, at})
 }
 
 // leaveHidden takes away the runs of devices that are hidden, unless a switch has them right now. A visitor is hidden
@@ -286,7 +495,42 @@ func (s *switches) addHostsBehind(ctx context.Context) error {
 	rows, _ := s.Query(ctx, `WITH p AS (SELECT * FROM unnest($2::text[], $3::text[]) AS p (device, port))
 		SELECT r.mac FROM p JOIN forwarding_runs r ON r.org_id = $1 AND r.infrastructure_device_id = p.device AND r.port = p.port
 		UNION SELECT l.mac FROM p JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = p.device AND l.port = p.port`, s.org, devices, ports)
-	return s.addHosts(rows)
+	if err := s.addHosts(rows); err != nil {
+		return err
+	}
+	if len(s.resolved) == 0 {
+		return nil
+	}
+	// Nobody has been told of those who are on these now: it wasn't known that they're plugged in there. The same goes for whoever
+	// was there in the one reading that left it open.
+	devices, ports = columnsOf(s.resolved)
+	placed := make([]bool, len(ports))
+	for i := range ports {
+		placed[i] = s.placed[topology.Place{Device: devices[i], Port: ports[i]}]
+	}
+	rows, _ = s.Query(ctx, `SELECT DISTINCT r.mac FROM unnest($2::text[], $3::text[], $4::boolean[]) AS p (device, port, placed)
+		JOIN infrastructure_interfaces i ON i.org_id = $1 AND i.infrastructure_device_id = p.device AND (i.name = p.port OR i.lag = p.port)
+		JOIN forwarding_runs r ON r.org_id = $1 AND r.infrastructure_device_id = p.device AND r.port = i.name AND (r.last_at IS NULL OR p.placed)`, s.org, devices, ports, placed)
+	note := func(rows pgx.Rows) error {
+		var mac net.HardwareAddr
+		if _, err := pgx.ForEachRow(rows, []any{&mac}, func() error { m := macOf(mac); s.behind[m], s.hosts[m] = true, true; return nil }); err != nil {
+			return fmt.Errorf("ingest: finding out who's on the ports: %w", err)
+		}
+		return nil
+	}
+	if err := note(rows); err != nil || len(s.passed) == 0 {
+		return err
+	}
+	var from, until []time.Time
+	devices, ports = nil, nil
+	for p, at := range s.passed {
+		devices, ports, from, until = append(devices, p.Device), append(ports, p.Port), append(from, at.from), append(until, at.until)
+	}
+	rows, _ = s.Query(ctx, `SELECT DISTINCT r.mac FROM unnest($2::text[], $3::text[], $4::timestamptz[], $5::timestamptz[]) AS p (device, port, began, ended)
+		JOIN infrastructure_interfaces i ON i.org_id = $1 AND i.infrastructure_device_id = p.device AND (i.name = p.port OR i.lag = p.port)
+		JOIN forwarding_runs r ON r.org_id = $1 AND r.infrastructure_device_id = p.device AND r.port = i.name AND r.first_at <= p.ended AND (r.last_at IS NULL OR r.last_at >= p.began)`,
+		s.org, devices, ports, from, until)
+	return note(rows)
 }
 
 // addHosts adds addresses that only the wiring has news about.
@@ -344,15 +588,17 @@ func (s *switches) countHosts(ctx context.Context, v view) error {
 }
 
 func (s *switches) loadLocations(ctx context.Context, macs []string) (map[identity.MAC][]located, error) {
-	rows, _ := s.Query(ctx, `SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, last_known_vlan, last_known_vlan_at FROM locations
+	rows, _ := s.Query(ctx, `SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, last_known_vlan, last_known_vlan_at, exact FROM locations
 		WHERE org_id = $1 AND mac = ANY($2::macaddr[]) ORDER BY mac, vlan FOR UPDATE`, s.org, macs)
 	out := map[identity.MAC][]located{}
 	var mac net.HardwareAddr
 	var l located
 	var lastKnown *uint32
 	var lastKnownAt *time.Time
-	if _, err := pgx.ForEachRow(rows, []any{&mac, &l.VLAN, &l.Device, &l.Switch, &l.Port, &l.Since, &l.Last, &l.Current, &lastKnown, &lastKnownAt}, func() error {
+	var exact *bool
+	if _, err := pgx.ForEachRow(rows, []any{&mac, &l.VLAN, &l.Device, &l.Switch, &l.Port, &l.Since, &l.Last, &l.Current, &lastKnown, &lastKnownAt, &exact}, func() error {
 		x := l
+		x.Exact, exact = exact, nil
 		x.Since, x.Last = l.Since.UTC(), l.Last.UTC()
 		x.LastKnownVLAN, x.LastKnownVLANAt = 0, time.Time{}
 		if lastKnown != nil && lastKnownAt != nil {
@@ -378,6 +624,7 @@ type locationRow struct {
 	Current         bool       `json:"current"`
 	LastKnownVLAN   *uint32    `json:"last_known_vlan,omitempty"`
 	LastKnownVLANAt *time.Time `json:"last_known_vlan_at,omitempty"`
+	Exact           *bool      `json:"exact,omitempty"`
 	Ended           *time.Time `json:"ended_at,omitempty"`
 	Reason          string     `json:"end_reason,omitempty"`
 }
@@ -385,7 +632,7 @@ type locationRow struct {
 func (l located) row(m identity.MAC) locationRow {
 	r := locationRow{
 		MAC: m.String(), VLAN: l.VLAN, Device: l.Device, Switch: l.Switch, Port: l.Port,
-		Since: l.Since, Last: l.Last, Current: l.Current,
+		Since: l.Since, Last: l.Last, Current: l.Current, Exact: l.Exact,
 	}
 	if l.VLAN == 0 && l.LastKnownVLAN != 0 && !l.LastKnownVLANAt.IsZero() {
 		v, at := l.LastKnownVLAN, l.LastKnownVLANAt
@@ -433,15 +680,15 @@ func (s *switches) storeLocations(ctx context.Context) error {
 		rows []locationRow
 	}{
 		{`DELETE FROM locations l USING jsonb_populate_recordset(NULL::locations, $2) x WHERE l.org_id = $1 AND l.mac = x.mac AND l.vlan = x.vlan`, gone},
-		{`INSERT INTO location_history (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason)
-			SELECT $1::text, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason
+		{`INSERT INTO location_history (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason, exact)
+			SELECT $1::text, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason, exact
 			FROM jsonb_populate_recordset(NULL::location_history, $2) ON CONFLICT DO NOTHING`, history},
-		{`INSERT INTO locations AS l (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, last_known_vlan, last_known_vlan_at)
-			SELECT $1::text, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, last_known_vlan, last_known_vlan_at FROM jsonb_populate_recordset(NULL::locations, $2)
+		{`INSERT INTO locations AS l (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, last_known_vlan, last_known_vlan_at, exact)
+			SELECT $1::text, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, last_known_vlan, last_known_vlan_at, exact FROM jsonb_populate_recordset(NULL::locations, $2)
 			ON CONFLICT (org_id, mac, vlan) DO UPDATE SET infrastructure_device_id = EXCLUDED.infrastructure_device_id, switch_device_id = EXCLUDED.switch_device_id,
 				port = EXCLUDED.port, since = EXCLUDED.since, last_seen = EXCLUDED.last_seen, current = EXCLUDED.current,
-				last_known_vlan = EXCLUDED.last_known_vlan, last_known_vlan_at = EXCLUDED.last_known_vlan_at
-			WHERE (l.infrastructure_device_id, l.port, l.since, l.current, l.last_known_vlan, l.last_known_vlan_at) IS DISTINCT FROM (EXCLUDED.infrastructure_device_id, EXCLUDED.port, EXCLUDED.since, EXCLUDED.current, EXCLUDED.last_known_vlan, EXCLUDED.last_known_vlan_at)
+				last_known_vlan = EXCLUDED.last_known_vlan, last_known_vlan_at = EXCLUDED.last_known_vlan_at, exact = EXCLUDED.exact
+			WHERE (l.infrastructure_device_id, l.port, l.since, l.current, l.last_known_vlan, l.last_known_vlan_at, l.exact) IS DISTINCT FROM (EXCLUDED.infrastructure_device_id, EXCLUDED.port, EXCLUDED.since, EXCLUDED.current, EXCLUDED.last_known_vlan, EXCLUDED.last_known_vlan_at, EXCLUDED.exact)
 				OR NOT EXCLUDED.current AND l.last_seen <> EXCLUDED.last_seen`, put},
 	} {
 		if len(q.rows) == 0 {
@@ -465,7 +712,7 @@ func (s *switches) storeLocations(ctx context.Context) error {
 func (s *switches) announce(ctx context.Context) error {
 	var macs, spaces []string
 	for _, m := range s.moves {
-		if m.differs {
+		if m.differs || len(m.found) > 0 {
 			space := ""
 			for _, l := range slices.Concat(m.now, m.was) {
 				if i := slices.IndexFunc(s.net.devices, func(d deviceRow) bool { return d.ID == l.Device }); i >= 0 && space == "" {
@@ -486,6 +733,10 @@ func (s *switches) announce(ctx context.Context) error {
 			return fmt.Errorf("ingest: finding out who moved: %w", err)
 		}
 	}
+	last, err := s.lastExact(ctx, owners)
+	if err != nil {
+		return err
+	}
 	var newcomers []newcomer
 	// A device can have several addresses on a port, and when it moves, all of them do.
 	type told struct {
@@ -495,25 +746,30 @@ func (s *switches) announce(ctx context.Context) error {
 	moved := map[told]bool{}
 	for _, m := range s.moves {
 		device := owners[m.mac]
-		if device == "" || !m.differs {
+		if device == "" || !m.differs && len(m.found) == 0 {
 			continue
 		}
-		s.Touch(identity.DeviceID(device))
+		if m.differs {
+			s.Touch(identity.DeviceID(device))
+		}
 		if !m.news {
 			continue
 		}
-		for _, c := range m.changes {
+		changes, arrived, err := s.whatHappened(ctx, device, m, last[m.mac])
+		if err != nil {
+			return err
+		}
+		for _, c := range changes {
 			move := told{device, c.From.Place, c.To.Place}
 			c.Moved = c.Moved && !moved[move]
 			moved[move] = moved[move] || c.Moved
-			if err := s.announceChange(ctx, device, c); err != nil {
+			if err := s.announceChange(ctx, device, m, c); err != nil {
 				return err
 			}
 		}
-		for _, n := range m.now {
-			if !slices.ContainsFunc(m.was, func(l located) bool { return l.Place == n.Place }) &&
-				!slices.ContainsFunc(newcomers, func(a newcomer) bool { return a.device == device && a.to.Place == n.Place }) {
-				newcomers = append(newcomers, newcomer{device, n.Location})
+		for _, n := range arrived {
+			if !slices.ContainsFunc(newcomers, func(a newcomer) bool { return a.device == device && a.to.Place == n.to.Place }) {
+				newcomers = append(newcomers, n)
 			}
 		}
 	}
@@ -521,6 +777,123 @@ func (s *switches) announce(ctx context.Context) error {
 		return err
 	}
 	return s.touchRelabeled(ctx)
+}
+
+// placeOf is a place of a host for an event, with whether it's only somewhere behind it. list is where that's noted.
+func (s *switches) placeOf(list []located, l topology.Location) *eventsv1.Location {
+	out := s.place(l)
+	out.SomewhereBehind = slices.ContainsFunc(list, func(o located) bool { return o.Place == l.Place && !o.exact() })
+	return out
+}
+
+// lastExact finds the last port that each address was plugged into and has left, for those that weren't at one just now. If
+// that port turned out to lead to another switch, it's only known better now where it was, and nobody has moved.
+func (s *switches) lastExact(ctx context.Context, owners map[identity.MAC]string) (map[identity.MAC]topology.Location, error) {
+	var macs []string
+	for _, m := range s.moves {
+		if m.news && owners[m.mac] != "" && len(m.now) > 0 && !slices.ContainsFunc(m.was, located.exact) {
+			macs = append(macs, m.mac.String())
+		}
+	}
+	out := map[identity.MAC]topology.Location{}
+	if len(macs) == 0 {
+		return out, nil
+	}
+	rows, _ := s.Query(ctx, `SELECT * FROM (SELECT DISTINCT ON (h.mac) h.mac, h.vlan, h.infrastructure_device_id, h.port, h.since, h.last_seen, h.end_reason
+			FROM location_history h LEFT JOIN infrastructure_interfaces i ON i.org_id = h.org_id AND i.infrastructure_device_id = h.infrastructure_device_id AND i.name = h.port
+			WHERE h.org_id = $1 AND h.mac = ANY ($2::macaddr[]) AND h.end_reason IN ('moved', 'rewired')
+				-- Before anybody noted it, it goes by what the port is now.
+				AND coalesce(h.exact, coalesce(i.role = 'edge' AND NOT coalesce(i.leads_on, false), false))
+			ORDER BY h.mac, h.ended_at DESC, h.vlan) x WHERE end_reason = 'moved'`, s.org, macs)
+	var mac net.HardwareAddr
+	var l topology.Location
+	var reason string
+	if _, err := pgx.ForEachRow(rows, []any{&mac, &l.VLAN, &l.Device, &l.Port, &l.Since, &l.Last, &reason}, func() error {
+		x := l
+		x.Since, x.Last = l.Since.UTC(), l.Last.UTC()
+		out[macOf(mac)] = x
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("ingest: finding out where devices were before: %w", err)
+	}
+	return out, nil
+}
+
+// whatHappened is what of a move people hear about: that a device went from one port where it was plugged in to another,
+// and that it's on a port where it wasn't. last is where it was plugged in before, if it wasn't anywhere just now.
+func (s *switches) whatHappened(ctx context.Context, device string, m move, last topology.Location) (changes []topology.Change, arrived []newcomer, err error) {
+	at := func(list []located, p topology.Place) bool {
+		return slices.ContainsFunc(list, func(l located) bool { return l.Place == p && l.exact() })
+	}
+	was := slices.ContainsFunc(m.was, located.exact)
+	var exact []topology.Location // where it's plugged in now
+	for _, l := range m.now {
+		if l.exact() {
+			exact = append(exact, l.Location)
+		}
+	}
+	for _, c := range m.changes {
+		if c.Moved = c.Moved && at(m.was, c.From.Place) && at(m.now, c.To.Place); c.Moved || c.VLANChanged {
+			changes = append(changes, c)
+		}
+	}
+	// What seemed to be its port turned out to lead to a switch, so it's only known better now where it is.
+	better := slices.ContainsFunc(m.was, func(l located) bool { return s.wiring.Role(l.Device, l.Port) == topology.Uplink })
+	before := !was && last.Device != ""
+	if before && len(exact) > 0 && !slices.ContainsFunc(exact, func(l topology.Location) bool { return l.Place == last.Place }) && exact[0].Since.After(last.Since) {
+		changes = append(changes, topology.Change{From: last, To: exact[0], Moved: true})
+	}
+	for _, l := range exact {
+		if slices.ContainsFunc(m.was, func(o located) bool { return o.Place == l.Place }) && !slices.Contains(m.found, l.Place) {
+			continue
+		}
+		allAlong := false
+		if !before && (!was || better) {
+			if allAlong, err = s.wasBehind(ctx, m, l); err != nil {
+				return nil, nil, err
+			}
+		}
+		arrived = append(arrived, newcomer{device, l, allAlong})
+	}
+	for _, l := range m.passing {
+		arrived = append(arrived, newcomer{device, l, false})
+	}
+	return append(changes, m.left...), arrived, nil
+}
+
+// wasBehind says whether some switch had an address behind another one already when that one was first read, and still did
+// when it was found there. If that one had it on another port before, it saw it come, and it wasn't there all along.
+func (s *switches) wasBehind(ctx context.Context, m move, at topology.Location) (bool, error) {
+	p, err := s.device(ctx, at.Device)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(m.runs, func(r topology.Run) bool {
+		return r.Device == at.Device && s.wiring.Place(r.Device, r.Port) != at.Place && r.First.Before(at.Since)
+	}) {
+		return false, nil
+	}
+	return slices.ContainsFunc(m.runs, func(r topology.Run) bool {
+		away := s.wiring.Role(r.Device, r.Port) == topology.Uplink || s.wiring.LeadsOn(r.Device, r.Port)
+		return r.Device != at.Device && away && p.baseline(r.First) && at.Since.Sub(r.Last) <= topology.Linger
+	}), nil
+}
+
+// sawLeaving is for how long it's still news that a device had gone from a port, when somebody finds out where to.
+const sawLeaving = 24 * time.Hour
+
+// sawItLeave says whether a switch that had been read for a while had a host on one port and then on another, and when.
+func (s *switches) sawItLeave(ctx context.Context, m move, from topology.Location) (at time.Time, seen bool, err error) {
+	for _, r := range m.runs {
+		if r.Device == from.Device && s.wiring.Place(r.Device, r.Port) != from.Place && r.First.After(from.Last) && (at.IsZero() || r.First.Before(at)) {
+			at = r.First
+		}
+	}
+	if at.IsZero() || s.evidence.batch.Now.Sub(at) > sawLeaving {
+		return time.Time{}, false, nil
+	}
+	first, err := s.known(ctx, topology.Location{Place: from.Place, Since: from.Last})
+	return at, !first, err
 }
 
 func (s *switches) place(l topology.Location) *eventsv1.Location {
@@ -542,7 +915,7 @@ func (s *switches) known(ctx context.Context, l topology.Location) (bool, error)
 	return p != nil && p.baseline(l.Since), err
 }
 
-func (s *switches) announceChange(ctx context.Context, device string, c topology.Change) error {
+func (s *switches) announceChange(ctx context.Context, device string, m move, c topology.Change) error {
 	if s.place(c.From).SwitchDeviceId == "" || s.place(c.To).SwitchDeviceId == "" {
 		return nil // the switch has been taken away
 	}
@@ -550,8 +923,17 @@ func (s *switches) announceChange(ctx context.Context, device string, c topology
 	if err != nil {
 		return err
 	}
+	at := c.To.Since
+	if baseline {
+		// That the other switch is only read now doesn't matter if somebody saw it leave.
+		if left, seen, err := s.sawItLeave(ctx, m, c.From); err != nil {
+			return err
+		} else if seen {
+			baseline, at = false, left
+		}
+	}
 	event := func() *eventsv1.Event {
-		return &eventsv1.Event{OccurredAt: timestamppb.New(c.To.Since), Baseline: baseline, DeviceId: &device}
+		return &eventsv1.Event{OccurredAt: timestamppb.New(at), Baseline: baseline, DeviceId: &device}
 	}
 	if c.Moved {
 		roamed, err := s.betweenAccessPoints(ctx, c.From.Place, c.To.Place)
@@ -566,7 +948,8 @@ func (s *switches) announceChange(ctx context.Context, device string, c topology
 	}
 	if c.VLANChanged {
 		ev := event()
-		ev.Detail = &eventsv1.Event_DeviceVlanChanged{DeviceVlanChanged: &eventsv1.DeviceVlanChanged{From: s.place(c.From), To: s.place(c.To)}}
+		changed := &eventsv1.DeviceVlanChanged{From: s.placeOf(m.was, c.From), To: s.placeOf(m.now, c.To)}
+		ev.Detail = &eventsv1.Event_DeviceVlanChanged{DeviceVlanChanged: changed}
 		s.Event(ev)
 	}
 	return nil
@@ -594,6 +977,9 @@ func (s *switches) betweenAccessPoints(ctx context.Context, from, to topology.Pl
 type newcomer struct {
 	device string
 	to     topology.Location
+	// allAlong says that it was somewhere behind another port when the switch was first read. Only now does anybody know
+	// at which port.
+	allAlong bool
 }
 
 // announceNewcomers says which devices are on a port that they've never been on before, with any
@@ -611,10 +997,10 @@ func (s *switches) announceNewcomers(ctx context.Context, list []newcomer) error
 	}
 	rows, _ := s.Query(ctx, `SELECT k.n FROM unnest($2::integer[], $3::text[], $4::text[], $5::text[], $6::timestamptz[]) AS k (n, owner, device, port, since)
 		WHERE EXISTS (SELECT 1 FROM device_macs m
-			JOIN location_history h ON h.org_id = $1 AND h.infrastructure_device_id = ANY (`+inventory.SameSwitch("k.device")+`) AND h.port = k.port AND h.mac = m.mac
+			JOIN location_history h ON h.org_id = $1 AND h.infrastructure_device_id = ANY (`+inventory.SameSwitch("k.device")+`) AND h.port = k.port AND h.mac = m.mac AND h.since < k.since AND h.exact IS DISTINCT FROM false
 			WHERE m.org_id = $1 AND m.device_id = k.owner)
 		OR EXISTS (SELECT 1 FROM device_macs m
-			JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = k.device AND l.port = k.port AND l.mac = m.mac AND l.since < k.since
+			JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = k.device AND l.port = k.port AND l.mac = m.mac AND l.since < k.since AND l.exact IS DISTINCT FROM false
 			WHERE m.org_id = $1 AND m.device_id = k.owner)`,
 		s.org, numbers, owners, devices, ports, times)
 	before, err := pgx.CollectRows(rows, pgx.RowTo[int32])
@@ -629,6 +1015,7 @@ func (s *switches) announceNewcomers(ctx context.Context, list []newcomer) error
 		if err != nil {
 			return err
 		}
+		baseline = baseline || a.allAlong
 		s.Event(&eventsv1.Event{
 			OccurredAt: timestamppb.New(a.to.Since), Baseline: baseline, DeviceId: &a.device,
 			Detail: &eventsv1.Event_DeviceNewOnPort{DeviceNewOnPort: &eventsv1.DeviceNewOnPort{Location: s.place(a.to)}},

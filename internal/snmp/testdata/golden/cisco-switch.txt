@@ -60,7 +60,7 @@ snmp_cdp: complete
     local_if_index=10103 name="GigabitEthernet1/0/3"
     local_if_index=10104 name="GigabitEthernet1/0/4"
 
-snmp_fdb in vlan_id=1: complete
+snmp_fdb in vlan_id=1 vlan_round=<time> vlan_count=3: complete
   entries:
     mac=02:00:5e:00:09:00 vlan_id=1 bridge_port=56 status=LEARNED
   bridge_ports:
@@ -68,7 +68,7 @@ snmp_fdb in vlan_id=1: complete
   table=BRIDGE
   aging_time_seconds=300
 
-snmp_fdb in vlan_id=10: complete
+snmp_fdb in vlan_id=10 vlan_round=<time> vlan_count=3: complete
   entries:
     mac=02:00:5e:00:00:0a vlan_id=10 bridge_port=1 status=LEARNED
     mac=02:00:5e:00:03:41 vlan_id=10 bridge_port=0 status=SELF
@@ -79,7 +79,7 @@ snmp_fdb in vlan_id=10: complete
   table=BRIDGE
   aging_time_seconds=300
 
-snmp_fdb in vlan_id=20: complete
+snmp_fdb in vlan_id=20 vlan_round=<time> vlan_count=3: complete
   entries:
     mac=02:00:5e:00:00:14 vlan_id=20 bridge_port=1 status=LEARNED
     mac=02:00:5e:00:00:15 vlan_id=20 bridge_port=2 status=LEARNED

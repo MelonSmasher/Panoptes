@@ -148,7 +148,7 @@ function whereabouts({ locations, site }: Device): string {
   const port = `${called(place.at.device, "switch")} ${place.at.port}`;
   if (place.onAccessPoint) return `, on ${called(place.at.device, "access point")}`;
   if (place.behind) return `, behind ${called(place.behind.device, "access point")}, on ${port}`;
-  return place.several ? `, somewhere behind ${port}` : `, on ${port}`;
+  return place.several || place.at.somewhereBehind ? `, somewhere behind ${port}` : `, on ${port}`;
 }
 
 /** What's urgent first. Then one of each kind before the second of any, so that many of one kind don't push out another. */

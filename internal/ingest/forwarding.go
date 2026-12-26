@@ -19,7 +19,7 @@ import (
 
 // takeForwarding works in a reading of a forwarding table. One that can't be placed on the
 // device's interfaces waits for the next look at those.
-func (s *switches) takeForwarding(ctx context.Context, p *polled, instance string, rows *envelopev1.SnmpFdbRows, at, received time.Time) error {
+func (s *switches) takeForwarding(ctx context.Context, p *polled, instance string, rows *envelopev1.SnmpFdbRows, at, received, round time.Time) error {
 	if err := s.loadPorts(ctx, p); err != nil {
 		return err
 	}
@@ -60,9 +60,12 @@ func (s *switches) takeForwarding(ctx context.Context, p *polled, instance strin
 		s.evidence.ignore("late_forwarding_table")
 		return nil
 	}
+	if oldest, ok := s.forwardedAt[p.ID]; !ok || at.Before(oldest) {
+		s.forwardedAt[p.ID] = at
+	}
 	was := maps.Clone(h.Spans)
 	changed := h.Add(at, fwd.Entries)
-	if err := s.storeHistory(ctx, p, instance, h, was, newest, changed, at, received); err != nil {
+	if err := s.storeHistory(ctx, p, instance, h, was, newest, changed, at, received, round); err != nil {
 		return err
 	}
 	// An address that has now been quiet for long may turn out to be somewhere else.
@@ -78,12 +81,13 @@ func (s *switches) takeForwarding(ctx context.Context, p *polled, instance strin
 	}
 	there := heardThere{device: p, at: at, received: received}
 	for _, e := range fwd.Entries {
-		if !fwd.Static[e] {
-			there.entries = append(there.entries, e)
+		if fwd.Static[e] {
+			continue
 		}
+		there.entries = append(there.entries, e)
 	}
 	s.heard = append(s.heard, there)
-	return s.endOtherTables(ctx, p, instance, at, received)
+	return s.endOtherTables(ctx, p, instance, at, received, round)
 }
 
 // endOtherTables notes that a device that keeps a table for each VLAN doesn't have some of them
@@ -91,7 +95,7 @@ func (s *switches) takeForwarding(ctx context.Context, p *polled, instance strin
 //
 // The table of a VLAN that some port still carries is one that can't be read right now. That says
 // nothing about who's in it, however long it lasts.
-func (s *switches) endOtherTables(ctx context.Context, p *polled, instance string, at, received time.Time) error {
+func (s *switches) endOtherTables(ctx context.Context, p *polled, instance string, at, received, round time.Time) error {
 	rows, _ := s.Query(ctx, `SELECT context FROM forwarding_polls WHERE org_id = $1 AND infrastructure_device_id = $2 AND context <> $3
 		GROUP BY context HAVING max(polled_at) < $4 AND EXISTS (SELECT 1 FROM forwarding_runs r WHERE r.org_id = $1 AND r.infrastructure_device_id = $2
 			AND r.context = forwarding_polls.context AND r.last_at IS NULL)
@@ -112,7 +116,7 @@ func (s *switches) endOtherTables(ctx context.Context, p *polled, instance strin
 		}
 		was, newest := maps.Clone(h.Spans), h.Polls[len(h.Polls)-1]
 		changed := h.Add(at, nil)
-		if err := s.storeHistory(ctx, p, c, h, was, newest, changed, at, received); err != nil {
+		if err := s.storeHistory(ctx, p, c, h, was, newest, changed, at, received, round); err != nil {
 			return err
 		}
 		s.hasNews(p, h, changed)
@@ -171,9 +175,9 @@ type runRow struct {
 // storeHistory writes what has changed about some entries of a table, after a reading was added.
 // was is how they were, when the newest reading was another one.
 func (s *switches) storeHistory(ctx context.Context, p *polled, instance string, h *topology.History, was map[topology.Entry][]topology.Span, before time.Time,
-	changed []topology.Entry, at, received time.Time) error {
-	if _, err := s.Exec(ctx, `INSERT INTO forwarding_polls (org_id, infrastructure_device_id, context, polled_at, received_at)
-		VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, s.org, p.ID, instance, at, received); err != nil {
+	changed []topology.Entry, at, received, round time.Time) error {
+	if _, err := s.Exec(ctx, `INSERT INTO forwarding_polls (org_id, infrastructure_device_id, context, polled_at, received_at, vlan_round)
+		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, s.org, p.ID, instance, at, received, nilOr(round)); err != nil {
 		return fmt.Errorf("ingest: noting that a table was read: %w", err)
 	}
 	gone, put := []runRow{}, []runRow{}

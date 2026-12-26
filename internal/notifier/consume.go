@@ -196,6 +196,9 @@ func (n *Notifier) event(ctx context.Context, ev *eventsv1.Event) error {
 			return n.tellOfRules(ctx, tx, ev)
 		}
 		subs, err := subscribers(ctx, tx, orgID, trigger)
+		if s := ev.GetSwitchOnPort(); err == nil && s != nil {
+			subs, err = withWatchers(ctx, tx, orgID, s, subs)
+		}
 		if f := ev.GetNotificationFailed(); err == nil && f != nil {
 			subs, err = n.others(ctx, tx, orgID, f, subs)
 		}
@@ -334,6 +337,31 @@ type subscriber struct {
 
 func (s *subscriber) wants(site *alert.Ref) bool {
 	return s.allSites || site != nil && slices.Contains(s.sites, site.ID)
+}
+
+// withWatchers adds those who want to know of new devices on a port, if there's another switch now. Whoever is behind that
+// isn't on the port, so they wouldn't hear of anybody there any more.
+func withWatchers(ctx context.Context, tx pgx.Tx, orgID string, s *eventsv1.SwitchOnPort, subs []*subscriber) ([]*subscriber, error) {
+	at := channel.Port{SwitchID: s.GetLocation().GetSwitchDeviceId(), Name: s.GetLocation().GetPort()}
+	watched, err := channel.Watched(ctx, tx, orgID, alert.NewOnPort, at)
+	if err != nil || len(watched) == 0 {
+		return subs, err
+	}
+	others, err := subscribers(ctx, tx, orgID, alert.NewOnPort)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range others {
+		i := slices.IndexFunc(subs, func(s *subscriber) bool { return s.channel.ID == o.channel.ID })
+		switch {
+		case !watched[o.channel.ID]:
+		case i < 0:
+			subs = append(subs, o)
+		default: // it's one message for a channel, for the sites of both
+			subs[i].allSites, subs[i].sites = subs[i].allSites || o.allSites, slices.Concat(subs[i].sites, o.sites)
+		}
+	}
+	return subs, nil
 }
 
 func subscribers(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger) ([]*subscriber, error) {

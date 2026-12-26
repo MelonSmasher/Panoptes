@@ -11,7 +11,7 @@ import { DhcpServerName } from "../../search/parts/dhcp";
 import { kindName } from "../../search/parts/names";
 import { Pivot } from "../../search/parts/Pivot";
 import { contestOf, gatewayName, type Piece } from "../../search/parts/contest";
-import { moved, Port } from "../../search/parts/ports";
+import { moved, Port, switchOnPort } from "../../search/parts/ports";
 import { WhoseNow } from "../../search/parts/WhoseNow";
 import type { EventDetail, Event, EyesDetail, Named, Overrun } from "../data/types";
 import { disk } from "./disks";
@@ -362,6 +362,8 @@ export function said({ type, device, site, detail }: Event): Said {
       return { who, what: hostkeyChanged(detail) };
     case "moved":
       return { who, what: moved(type === "device.vlan_changed" ? "vlan_changed" : type === "device.new_on_port" ? "new_on_port" : "moved", detail.move) };
+    case "switch_on_port":
+      return { who, what: switchOnPort(detail) };
     case "vulnerabilities":
       return { who, what: vulnerabilities(type, detail) };
     case "rule_matched":

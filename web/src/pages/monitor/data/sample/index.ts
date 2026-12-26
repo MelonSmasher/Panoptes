@@ -179,6 +179,7 @@ function sampleAlerts(now: number, empty: boolean): Notifications & { deliveries
     { id: "mac_moved", name: "Device moved", perDevice: true, hasRoaming: true, to: to.mac_moved ?? [] },
     { id: "vlan_changed", name: "VLAN changed", perDevice: true, to: [] },
     { id: "new_on_port", name: "New device on a port", perDevice: true, hasPorts: true, to: to.new_on_port ?? [] },
+    { id: "switch_on_port", name: "Another switch on a port", perDevice: false, to: to.switch_on_port ?? [] },
     { id: "rogue_dhcp", name: "Unknown DHCP server", perDevice: false, to: to.rogue_dhcp ?? [] },
     { id: "new_service", name: "New service", perDevice: false, to: [] },
     { id: "service_gone", name: "Service gone", perDevice: false, to: [] },

@@ -245,7 +245,9 @@ func GuestOf(m MAC) string {
 	return ""
 }
 
-func isGuests(m MAC) bool {
+// IsGuest reports whether an address is from a block that a hypervisor gives to its guests. Many of those on a port can all
+// be on one machine.
+func IsGuest(m MAC) bool {
 	for _, g := range guests {
 		if g.prefix.Contains(m) {
 			return true
@@ -261,7 +263,7 @@ func near(a, b MAC) bool {
 	if a.IsZero() || b.IsZero() || a.locallyAdministered() || b.locallyAdministered() || [3]byte(a[:3]) != [3]byte(b[:3]) {
 		return false
 	}
-	if isGuests(a) {
+	if IsGuest(a) {
 		return false
 	}
 	low := func(m MAC) int { return int(m[3])<<16 | int(m[4])<<8 | int(m[5]) }

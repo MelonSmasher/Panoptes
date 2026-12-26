@@ -184,7 +184,11 @@ func TestRefusedContexts(t *testing.T) {
 				tables, complete := map[string]int{}, map[string]int{}
 				for _, r := range b.taken() {
 					if h := r.Snapshot.Header; h.Method == fdb {
-						vlan := fmt.Sprint(h.Target.GetDevice().Context.GetVlanId())
+						at := h.Target.GetDevice().Context
+						if at.GetVlanCount() != 0 || at.GetVlanRound() != nil {
+							t.Errorf("the one VLAN that answers must stand alone, got %v", at)
+						}
+						vlan := fmt.Sprint(at.GetVlanId())
 						tables[vlan]++
 						if h.Complete {
 							complete[vlan]++

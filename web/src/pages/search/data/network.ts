@@ -6,6 +6,12 @@ import type { Named } from "./types";
 export interface PortRef {
   device: Named;
   port: string;
+  /** The device isn't plugged in there, but somewhere behind a switch at the other end that nobody reads. */
+  somewhereBehind?: boolean;
+  /** Nobody announces itself there. It's only known by how many devices are on the port. */
+  crowded?: boolean;
+  /** Whatever was in between when the device got there isn't there any more, as far as anybody can tell. */
+  nothingBetween?: boolean;
 }
 
 /** A switch port that a device was on, in one VLAN. */
@@ -31,6 +37,20 @@ export interface Location {
   onRadio?: boolean;
   /** What somebody calls the Wi-Fi of its VLAN, if there's an access point on the port. */
   wifiNames?: string[];
+}
+
+/** Another switch is on a port, or something else with many devices. */
+export interface SwitchOnPort {
+  /** It's a computer that forwards for others, as far as anybody knows. */
+  computer?: boolean;
+  /** The switch that it says it is. That one is read, and it may not be true. */
+  leadsTo?: Named;
+  /** That one couldn't be read since. Otherwise it was, and doesn't confirm it. */
+  unasked?: boolean;
+  port: PortRef;
+  byCrowd: boolean;
+  /** What was there before, if that was one device of a known type. */
+  wasType?: string;
 }
 
 /** What a device is connected through: an access point, mostly, or another device that's read. */
@@ -181,6 +201,10 @@ export interface SwitchPort {
   /** Why it has that role: override, neighbor, address or waiting. */
   roleReason: string;
   leadsTo?: Named;
+  /** A switch that nobody reads is at the other end. Whoever gets there is somewhere behind it, and not plugged in here. */
+  leadsOn?: boolean;
+  /** As in PortRef. */
+  crowded?: boolean;
   neighbors: Neighbor[];
   /** What's plugged in there now comes first. The server stops after a few. */
   attached: Attached[];
@@ -196,6 +220,8 @@ export interface Attached {
   vlan?: number;
   current: boolean;
   lastSeen: Date;
+  /** As in PortRef. */
+  somewhereBehind?: boolean;
 }
 
 /** A device that's on another port or in another VLAN than before. */

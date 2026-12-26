@@ -13,7 +13,7 @@ import (
 func TestEveryEventIsAboutOneDeviceOrNot(t *testing.T) {
 	aboutTheNetwork := map[protoreflect.Name]bool{
 		"device_conflict": true, "device_ip_conflict": true, "dhcp_rogue_server": true, "gateway_new": true, "switch_claims_host": true,
-		"notification_failed": true, "rule_matched": true, "rule_failing": true, "rule_works_again": true, "switch_unread": true, "switch_read_again": true, "gear_question": true,
+		"notification_failed": true, "rule_matched": true, "rule_failing": true, "rule_works_again": true, "switch_unread": true, "switch_read_again": true, "switch_on_port": true, "gear_question": true,
 		"range_rounds_stopped": true,
 	}
 	fields := (&eventsv1.Event{}).ProtoReflect().Descriptor().Oneofs().ByName("detail").Fields()

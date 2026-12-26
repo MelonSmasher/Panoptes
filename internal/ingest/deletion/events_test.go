@@ -21,18 +21,25 @@ func TestEveryEventThatNamesOthersIsCovered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sql string // the newest one that has the function
+	const sweeps, deletes = "FUNCTION delete_leftovers(", "FUNCTION delete_device("
+	newest := map[string]string{} // the newest file that has each function
 	for _, f := range files {
-		if b, err := os.ReadFile(dir + f.Name()); err == nil && strings.Contains(string(b), "FUNCTION delete_leftovers(") { //nolint:gosec // our own files
-			sql = string(b)
+		b, err := os.ReadFile(dir + f.Name()) //nolint:gosec // our own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, function := range []string{sweeps, deletes} {
+			if strings.Contains(string(b), function) {
+				newest[function] = string(b)
+			}
 		}
 	}
-	_, later, _ := strings.Cut(sql, "FUNCTION delete_leftovers(")
+	_, later, _ := strings.Cut(newest[sweeps], sweeps)
 	covered := map[string]bool{}
 	for _, m := range regexp.MustCompile(`'([a-z]+\.[a-z_]+)'`).FindAllStringSubmatch(later[:strings.Index(later, "$$;")], -1) {
 		covered[m[1]] = true
 	}
-	_, now, _ := strings.Cut(sql, "A few kinds of events have a MAC address without the device's ID")
+	_, now, _ := strings.Cut(newest[deletes], "A few kinds of events have a MAC address without the device's ID")
 	atOnce := map[string]bool{}
 	for _, m := range regexp.MustCompile(`'([a-z]+\.[a-z_]+)'`).FindAllStringSubmatch(now[:strings.Index(now, "END\n$$;")], -1) {
 		atOnce[m[1]] = true

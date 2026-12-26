@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"time"
@@ -16,6 +17,11 @@ import (
 // reviewSwitches does what no snapshot tells: administrators add, rename and remove polled
 // devices, and say what a port is. Devices also stop answering, and hosts retire.
 func (i *Ingest) reviewSwitches(ctx context.Context, org string, now time.Time) error {
+	// One switch whose tables can't be finished mustn't keep all the others from being looked at.
+	return errors.Join(i.finishDueVLANs(ctx, org, now), i.reviewAll(ctx, org, now))
+}
+
+func (i *Ingest) reviewAll(ctx context.Context, org string, now time.Time) error {
 	var any bool
 	if err := i.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices WHERE org_id = $1) OR EXISTS (SELECT 1 FROM locations WHERE org_id = $1)
 		OR EXISTS (SELECT 1 FROM devices WHERE org_id = $1 AND kind = 'infrastructure')`, org).Scan(&any); err != nil {
@@ -95,8 +101,8 @@ func (s *switches) endLocations(ctx context.Context) error {
 				UNION ALL SELECT gone.*, last_known_vlan, since, last_known_vlan_at, last_known_vlan_at FROM gone WHERE last_known_vlan IS NOT NULL
 				UNION ALL SELECT gone.*, vlan, last_known_vlan_at, greatest(last_seen, last_known_vlan_at), greatest(last_seen, $2) FROM gone
 					WHERE greatest(last_seen, $2) >= last_known_vlan_at + interval '1 minute'),
-			kept AS (INSERT INTO location_history (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason)
-				SELECT org_id, mac, was, infrastructure_device_id, switch_device_id, port, began, seen, ended, $3 FROM pieces ON CONFLICT DO NOTHING)
+			kept AS (INSERT INTO location_history (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason, exact)
+				SELECT org_id, mac, was, infrastructure_device_id, switch_device_id, port, began, seen, ended, $3, exact FROM pieces ON CONFLICT DO NOTHING)
 			SELECT mac FROM gone`, s.org, s.evidence.batch.Now, q.reason)
 		if err := s.addHosts(rows); err != nil {
 			return err
@@ -215,7 +221,8 @@ func (i *Ingest) tidySwitches(ctx context.Context, org string, now time.Time) er
 		{"router entries", `DELETE FROM router_listings WHERE org_id = $1 AND end_at < $2`, []any{org, now.Add(-inventory.EvidenceKept)}},
 		{"watches", `DELETE FROM infrastructure_watches WHERE org_id = $1 AND watched_until < $2`, []any{org, now.Add(-inventory.EvidenceKept)}},
 		{"neighbors", `DELETE FROM infrastructure_neighbors WHERE org_id = $1 AND NOT current AND last_seen < $2`, []any{org, now.Add(-neighborsKept)}},
-		{"tables of switches", `DELETE FROM infrastructure_snapshots WHERE org_id = $1 AND method = ANY ($2) AND received_at < $3`, []any{org, ofHosts, now.Add(-hostsKept)}},
+		{"tables of switches", `DELETE FROM infrastructure_snapshots t WHERE org_id = $1 AND method = ANY ($2) AND received_at < $3
+			AND (vlan_round IS NULL OR NOT ` + inService("t") + `)`, []any{org, ofHosts, now.Add(-hostsKept)}},
 		{"changes of ports", `DELETE FROM port_changes WHERE org_id = $1 AND month + interval '1 month' < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
 		{"ports that are gone", `DELETE FROM port_states WHERE org_id = $1 AND missing_since < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
 		{"spanning tree ports that are gone", `DELETE FROM stp_port_states WHERE org_id = $1 AND missing_since < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},

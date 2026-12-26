@@ -10,6 +10,7 @@ const names: Record<string, string> = {
   "device.moved": "Devices that moved to another port",
   "device.vlan_changed": "Devices that changed to another VLAN",
   "device.new_on_port": "Devices on a port that they've never been on",
+  "switch.on_port": "Another switch on a port",
   "dhcp.rogue_server": "Unknown DHCP servers",
   "gateway.new": "New virtual gateways",
   "service.opened": "Opened ports",

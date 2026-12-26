@@ -589,6 +589,29 @@ func (s *session) collect(ctx context.Context, m envelopev1.Method, p profile, r
 		began, waited := time.Now(), s.waited
 		defer func() { s.limits.fdbSlow = time.Since(began)-(s.waited-waited) > fdbSlowLimit }()
 	}
+	// The poller already keeps the chunks of a reading until it finishes. Give
+	// each complete table the same count, even if a refusal comes last or the
+	// reading stops early. Report errors too, in their original order.
+	if len(places) > 1 && places[0].vlan != 0 {
+		began, send := time.Now(), report
+		var tables []*envelopev1.SnapshotChunk
+		var complete uint32
+		report = func(c *envelopev1.SnapshotChunk) {
+			tables = append(tables, c)
+			if c.GetHeader().GetComplete() {
+				complete++
+			}
+		}
+		defer func() {
+			for _, c := range tables {
+				if complete > 1 && c.GetHeader().GetComplete() {
+					v := c.GetHeader().GetTarget().GetDevice().GetContext()
+					v.VlanRound, v.VlanCount = timestamppb.New(began), complete
+				}
+				send(c)
+			}
+		}()
+	}
 	closed := 0
 	for _, at := range places {
 		if why := s.limits.turnedDown(at); why != nil {

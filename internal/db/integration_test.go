@@ -209,6 +209,52 @@ func TestIntegrationMigrationsRoundTrip(t *testing.T) {
 	}
 }
 
+// Returning to a writer that doesn't understand VLAN rounds would abandon
+// accepted work. Stop before changing the schema or removing the user's choices.
+func TestIntegrationWaitingVLANBlocksRollback(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	owner := d.Owner(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`INSERT INTO organizations (org_id,name) VALUES ('acme','Acme')`,
+		`INSERT INTO address_spaces (org_id,address_space_id,name) VALUES ('acme','lan','LAN')`,
+		`INSERT INTO sites (org_id,site_id,name,address_space_id) VALUES ('acme','hq','HQ','lan')`,
+		`INSERT INTO infrastructure_devices (org_id,infrastructure_device_id,name,address,site_id,address_space_id) VALUES ('acme','sw','Switch','192.0.2.12','hq','lan')`,
+		`INSERT INTO infrastructure_snapshots (org_id,infrastructure_device_id,method,context,eye_id,snapshot_id,started_at,received_at,snapshot,vlan_round)
+			VALUES ('acme','sw','snmp_fdb','vlan 20','eye','poll',now(),now(),'x',now())`,
+		`INSERT INTO notification_channels (org_id,channel_id,name,kind,config) VALUES ('acme','mail','Mail','email','{}')`,
+		`INSERT INTO notification_subscriptions (org_id,trigger,channel_id,all_sites,randomized,roaming) VALUES ('acme','switch_on_port','mail',false,'ignore',false)`,
+		`INSERT INTO notification_subscription_sites (org_id,trigger,channel_id,site_id) VALUES ('acme','switch_on_port','mail','hq')`,
+	} {
+		if _, err := owner.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sqlDB := stdlib.OpenDBFromPool(owner)
+	defer func() { _ = sqlDB.Close() }()
+	p, err := db.NewProvider(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, beforeMigration(t, "_ingest_behind_a_switch.sql")); err == nil || !strings.Contains(err.Error(), "pending VLAN readings") {
+		t.Fatalf("expected a pending reading to stop rollback, got %v", err)
+	}
+	var kept bool
+	if err := owner.QueryRow(ctx, `SELECT EXISTS (SELECT FROM infrastructure_snapshots WHERE vlan_round IS NOT NULL)
+		AND EXISTS (SELECT FROM notification_subscriptions JOIN notification_subscription_sites USING (org_id,trigger,channel_id)
+		WHERE trigger='switch_on_port' AND site_id='hq' AND NOT all_sites AND randomized='ignore')`).Scan(&kept); err != nil || !kept {
+		t.Fatalf("reading and subscription kept: %v, %v", kept, err)
+	}
+	// Nobody finishes what waits of a switch that's out of service.
+	if _, err := owner.Exec(ctx, `UPDATE infrastructure_devices SET out_of_service_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, beforeMigration(t, "_ingest_vlan_round.sql")); err != nil {
+		t.Errorf("a switch that's out of service holds up the way back: %v", err)
+	}
+}
+
 // The names in vuln_cve_named only come with what's fetched. If somebody goes back and comes again, the table is empty, and
 // the data would count as complete.
 func TestIntegrationNamesAreFetchedAgain(t *testing.T) {

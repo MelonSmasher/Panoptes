@@ -220,3 +220,61 @@ func TestDecideKeepsEveryVLANOfAPortThatStopsTelling(t *testing.T) {
 		}
 	}
 }
+
+// Somebody who gets to another VLAN at the same port was plugged in there before if any VLAN says so, in whatever order they come.
+func TestKnownAtInAnotherVLAN(t *testing.T) {
+	t.Parallel()
+	yes, no := true, false
+	at := func(port string, vlan uint32, exact *bool) located {
+		return located{Location: topology.Location{VLAN: vlan, Place: topology.Place{Device: "sw", Port: port}}, Exact: exact}
+	}
+	behind, exact, elsewhere := at("0/1", 30, &no), at("0/1", 40, &yes), at("0/2", 50, &yes)
+	for _, c := range []struct {
+		name string
+		was  []located
+		vlan uint32
+		want uint32
+	}{
+		{"the exact one is last", []located{elsewhere, behind, exact}, 50, 40},
+		{"the exact one is first", []located{exact, behind, elsewhere}, 50, 40},
+		{"the same VLAN comes before that", []located{exact, behind}, 30, 30},
+		{"only behind it", []located{elsewhere, behind}, 50, 30},
+		{"only elsewhere", []located{elsewhere}, 50, 0},
+	} {
+		var got uint32
+		if l := knownAt(c.was, at("0/1", c.vlan, nil).Location); l != nil {
+			got = l.VLAN
+		}
+		if got != c.want {
+			t.Errorf("%s: it's VLAN %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// A second VLAN still has an exact location, so there is no lookup of the last exact place
+// in history. The move itself must say that the first place was exact too.
+func TestMoveOutOfATemporaryCrowd(t *testing.T) {
+	t.Parallel()
+	at := time.Unix(1000, 0)
+	from := topology.Location{Place: topology.Place{Device: "sw", Port: "0/1"}, VLAN: 30, Since: at, Last: at}
+	to := topology.Location{Place: topology.Place{Device: "sw", Port: "0/2"}, VLAN: 30, Since: at.Add(time.Minute)}
+	other := topology.Location{Place: topology.Place{Device: "sw", Port: "0/3"}, VLAN: 40, Since: at}
+	yes, no := true, false
+	old := located{Location: from, Exact: &no}
+	stays := located{Location: other, Exact: &yes}
+	m := move{
+		was:     []located{old, stays},
+		ended:   []endedLocation{{located: old}},
+		now:     []located{{Location: to, Current: true}, stays},
+		runs:    []topology.Run{{Device: from.Device, Entry: topology.Entry{Port: from.Port, VLAN: from.VLAN}, Span: topology.Span{First: at, Last: at}}},
+		changes: []topology.Change{{From: from, To: to, Moved: true}},
+	}
+	s := switches{wiring: topology.Wire(nil), passed: map[topology.Place]span{from.Place: {at, at}}}
+	if err := s.settleExact(t.Context(), &m); err != nil {
+		t.Fatal(err)
+	}
+	changes, _, err := s.whatHappened(t.Context(), "device", m, topology.Location{})
+	if err != nil || len(changes) != 1 || !changes[0].Moved || !m.ended[0].exact() {
+		t.Errorf("move after the crowd cleared: %v, history %v, error %v", changes, m.ended, err)
+	}
+}

@@ -161,6 +161,7 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
   const connections = all.filter((c) => !folded.some((f) => f.kind === c.node.kind));
   const frontOf = new Map(others.flatMap((node, i): [string, Front][] => (faces[i]?.data ? frontsOf(faces[i].data.ports).slice(0, 1).map((front) => [node.id, front]) : [])));
   const fronts = useMemo(() => topOf(root, connectionsOf(map, root), ports), [map, root, ports]);
+  const leadsOn = useMemo(() => new Set(ports?.ports.filter((p) => p.leadsOn).map((p) => p.name)), [ports]);
   const trouble = useMemo(() => troubleOn(root.device?.id, hits), [root, hits]);
   const only = vlan === undefined ? undefined : new Set(root.ports.filter((p) => p.vlans.some((v) => v.id === vlan)).map((p) => p.name));
 
@@ -211,7 +212,7 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
         </header>
         {drawn ? (
           <div className="map__scroll">
-            <Board root={root} fronts={fronts} board={board} all={all} connections={connections} trouble={trouble} only={only} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
+            <Board root={root} fronts={fronts} board={board} all={all} connections={connections} trouble={trouble} leadsOn={leadsOn} only={only} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
           </div>
         ) : (
           <PortList wide={width >= leastDrawn} root={root} fronts={fronts} all={all} connections={connections} trouble={trouble} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />

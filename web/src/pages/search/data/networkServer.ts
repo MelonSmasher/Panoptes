@@ -10,6 +10,7 @@ import {
   type Neighbor as ApiNeighbor,
   type PortRef as ApiPort,
   type TimelineEntry_Moved,
+  type TimelineEntry_SwitchOnPort,
 } from "../../../gen/panoptes/api/v1/device_pb";
 import type { Behind as ApiBehind, Named as ApiNamed } from "../../../gen/panoptes/api/v1/search_pb";
 import type * as t from "./network";
@@ -18,7 +19,7 @@ import type { Named } from "./types";
 const date = (at?: Timestamp): Date => (at ? timestampDate(at) : new Date(0));
 const maybeDate = (at?: Timestamp): Date | undefined => at && timestampDate(at);
 const named = (from?: ApiNamed): Named => ({ id: from?.id ?? "", name: from?.name ?? "" });
-export const portRef = (from?: ApiPort): t.PortRef | undefined => from && { device: named(from.device), port: from.port };
+export const portRef = (from?: ApiPort): t.PortRef | undefined => from && { device: named(from.device), port: from.port, ...(from.somewhereBehind && { somewhereBehind: true }), ...(from.crowded && { crowded: true }), ...(from.nothingBetween && { nothingBetween: true }) };
 
 const neighbor = ({ protocol, name, description, capabilities, port: theirs, mac, ips, device, known, med }: ApiNeighbor): t.Neighbor => ({
   protocol,
@@ -61,6 +62,15 @@ export const move = ({ from, fromVlan, to, toVlan, roamed, fromAccessPoint, toAc
   roamed,
   fromPoint: fromAccessPoint && named(fromAccessPoint),
   toPoint: toAccessPoint && named(toAccessPoint),
+});
+
+export const switchOnPort = ({ port, byCrowd, wasType, computer, leadsTo, unasked }: TimelineEntry_SwitchOnPort): t.SwitchOnPort => ({
+  port: portRef(port) ?? { device: named(), port: "" },
+  byCrowd,
+  wasType: wasType || undefined,
+  ...(computer && { computer }),
+  ...(leadsTo && { leadsTo: named(leadsTo) }),
+  ...(unasked && { unasked }),
 });
 
 const connectedDevice = (from: ListConnectedResponse_Connected): t.ConnectedDevice => ({
@@ -122,8 +132,10 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     role: p.role === Role.EDGE ? "edge" : p.role === Role.UPLINK ? "uplink" : undefined,
     roleReason: p.roleReason,
     leadsTo: p.leadsTo && named(p.leadsTo),
+    leadsOn: p.leadsOn,
+    crowded: p.crowded,
     neighbors: p.neighbors.map(neighbor),
-    attached: p.attached.map(({ device, mac, vlan, current, lastSeenAt }) => ({ device: named(device), mac, vlan, current, lastSeen: date(lastSeenAt) })),
+    attached: p.attached.map(({ device, mac, vlan, current, lastSeenAt, somewhereBehind }) => ({ device: named(device), mac, vlan, current, lastSeen: date(lastSeenAt), ...(somewhereBehind && { somewhereBehind }) })),
     attachedCount: p.attachedCount,
     spanningTree: p.spanningTree?.state
       ? { state: portStpState(p.spanningTree.state), since: maybeDate(p.spanningTree.since), rootPort: p.spanningTree.rootPort }

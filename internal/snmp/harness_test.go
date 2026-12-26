@@ -188,6 +188,9 @@ func message(m protoreflect.Message) string {
 }
 
 func field(f protoreflect.FieldDescriptor, v protoreflect.Value) string {
+	if f.Name() == "vlan_round" { // like the header times, it depends on when the walk started
+		return "vlan_round=<time>"
+	}
 	if !f.IsList() {
 		return fmt.Sprintf("%s=%s", f.Name(), single(f, v))
 	}

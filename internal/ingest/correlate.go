@@ -33,10 +33,16 @@ var errPendingVisitors = errors.New("visitor networks need review")
 // apply works a batch of one organization's messages into the inventory, in one transaction.
 // If a message can't be used, its delivery says so, and the others count all the same.
 func (i *Ingest) apply(ctx context.Context, org string, list []*delivery) error {
+	return i.applyBatch(ctx, org, list, nil)
+}
+
+// A timed release has no new delivery. It uses the same transaction, deletion checks,
+// accounting and identity work as the table that would have completed the reading.
+func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, due *dueVLANs) error {
 	var ignored map[string]int
 	var claimed []identity.AddrKey
 	var tips []tip
-	polls := slices.ContainsFunc(list, func(d *delivery) bool { return d.snapshot.GetHeader().GetTarget().GetDevice() != nil })
+	polls := due != nil || slices.ContainsFunc(list, func(d *delivery) bool { return d.snapshot.GetHeader().GetTarget().GetDevice() != nil })
 	tries := 0
 	attempt := func(ctx context.Context, tx *inventory.Tx) error {
 		defer func() { claimed = tx.Claimed() }()
@@ -80,8 +86,15 @@ func (i *Ingest) apply(ctx context.Context, org string, list []*delivery) error 
 			}
 		}
 		var sw *switches
-		if len(t.polls) > 0 {
+		var received time.Time
+		if len(t.polls) > 0 || due != nil {
 			sw = newSwitches(tx, org, n, i.engineFor(n), t.evidence)
+			if due != nil {
+				received, err = sw.releaseVLANs(ctx, due)
+				if err != nil || received.IsZero() {
+					return err
+				}
+			}
 			if err := sw.work(ctx, t.polls); err != nil {
 				return err
 			}
@@ -126,7 +139,6 @@ func (i *Ingest) apply(ctx context.Context, org string, list []*delivery) error 
 			}
 		}
 		ignored, tips = t.evidence.ignored, t.tips
-		var received time.Time
 		for _, d := range list {
 			received = latestOf(received, d.received)
 		}

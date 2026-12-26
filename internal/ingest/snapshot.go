@@ -158,7 +158,13 @@ func (r *run) checkAssignment(n *network) (err error) {
 // method that has none, or a VLAN out of range, is refused, so an eye can't fill the store with rows
 // under endless made-up contexts.
 func (r *run) validContext() error {
-	switch c := r.header.GetTarget().GetDevice().GetContext().GetContext().(type) {
+	at := r.header.GetTarget().GetDevice().GetContext()
+	if round := at.GetVlanRound(); round != nil || at.GetVlanCount() != 0 {
+		if at.GetVlanId() == 0 || at.GetVlanCount() < 2 || at.GetVlanCount() > 4094 || round.CheckValid() != nil || round.AsTime().After(r.header.GetStartedAt().AsTime()) {
+			return reject(ReasonWrongContext, "invalid VLAN reading")
+		}
+	}
+	switch c := at.GetContext().(type) {
 	case nil:
 		return nil
 	case *envelopev1.SnmpContext_VlanId:
