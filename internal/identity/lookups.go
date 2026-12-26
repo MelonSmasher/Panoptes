@@ -55,7 +55,7 @@ func (r *run) lookup(o LookupObservation) DropReason {
 	l := Lookup{Reporter: o.Reporter, At: at}
 	if o.Outcome == LookupNames {
 		for _, n := range o.Names {
-			if n = strings.ToLower(cleanName(n)); n != "" {
+			if n = strings.ToLower(cleanName(n)); n != "" && !Nobodys(n) { // an older eye still sends those
 				l.Names = append(l.Names, n)
 			}
 		}

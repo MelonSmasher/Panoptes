@@ -173,6 +173,8 @@ type Server struct {
 	goodKeys recently
 	// What each user can do at the same time: calls, and exports.
 	ownCalls, ownExports *shares
+	// exportWait is how long an export waits for its turn. Tests don't take that long.
+	exportWait time.Duration
 
 	// Wrong passwords and codes, by client, and by client and username.
 	clientTries, userTries *limiter
@@ -250,7 +252,8 @@ func New(cfg Config) (*Server, error) {
 		scriptExports: make(chan struct{}, scriptsExporting), log: cfg.Log, now: cfg.now, started: cfg.now(),
 		calls:       calls,
 		ownCalls:    newShares(callsEach, callsWaiting),
-		ownExports:  newShares(exportsEach, 0),
+		ownExports:  newShares(exportsEach, exportsWaiting),
+		exportWait:  exportWait,
 		passwords:   newPasswords(cfg.argon2),
 		clientTries: newLimiter(30, 10*time.Second, cfg.now),
 		userTries:   newLimiter(5, time.Minute, cfg.now),

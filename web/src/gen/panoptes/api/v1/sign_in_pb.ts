@@ -1137,7 +1137,7 @@ export const SignInSettingsService: GenService<{
     output: typeof TurnOffDirectoryResponseSchema;
   },
   /**
-   * RemoveDirectory is FAILED_PRECONDITION while it's on, or while anybody is linked to it.
+   * RemoveDirectory is FAILED_PRECONDITION while anybody is linked to it. One that's on is turned off with it.
    *
    * @generated from rpc panoptes.api.v1.SignInSettingsService.RemoveDirectory
    */

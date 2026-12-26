@@ -89,50 +89,57 @@ func (s settingsService) ListVisitorNetworks(ctx context.Context, _ *connect.Req
 	return connect.NewResponse(&apiv1.ListVisitorNetworksResponse{Networks: list, CanMark: true}), nil
 }
 
-// markable checks that a network can be marked. It returns the eyes that have a range in it.
-func markable(ctx context.Context, q db.Querier, orgID, space, typed string) (netip.Prefix, []*apiv1.Named, error) {
+// swallowed is a network for visitors that becomes a part of a larger one.
+type swallowed struct {
+	ID    string       `json:"id"`
+	CIDR  netip.Prefix `json:"cidr"`
+	VLANs []uint32     `json:"vlans"`
+}
+
+// markable checks that a network can be marked. It returns the eyes that have a range in it, and the smaller ones in it that
+// are marked already.
+func markable(ctx context.Context, q db.Querier, orgID, space, typed string) (netip.Prefix, []*apiv1.Named, []swallowed, error) {
 	cidr, err := parseNetwork(typed, false)
 	if err != nil {
-		return cidr, nil, err
+		return cidr, nil, nil, err
 	}
 	widest := widestVisitors4
 	if cidr.Addr().Is6() {
 		widest = widestVisitors6
 	}
 	if cidr.Bits() < widest {
-		return cidr, nil, refuse(connect.CodeInvalidArgument, "%s is too large; it can be a /%d at most", cidr, widest)
+		return cidr, nil, nil, refuse(connect.CodeInvalidArgument, "%s is too large; it can be a /%d at most", cidr, widest)
 	}
 	var known bool
-	var other *netip.Prefix
+	var others []swallowed
 	var marked int
 	var eyes []struct{ ID, Name string }
 	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM address_spaces WHERE org_id = $1 AND address_space_id = $2),
-			(SELECT cidr FROM visitor_networks WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3 AND removed_at IS NULL ORDER BY cidr LIMIT 1),
+			coalesce((SELECT jsonb_agg(jsonb_build_object('id', visitor_network_id, 'cidr', cidr, 'vlans', vlans) ORDER BY cidr) FROM visitor_networks
+				WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3 AND removed_at IS NULL), '[]'),
 			(SELECT count(*) FROM visitor_networks WHERE org_id = $1 AND removed_at IS NULL),
 			coalesce((SELECT jsonb_agg(DISTINCT jsonb_build_object('id', e.eye_id, 'name', e.name)) FROM ranges r JOIN eyes e USING (org_id, eye_id)
-				WHERE r.org_id = $1 AND r.address_space_id = $2 AND r.cidr && $3), '[]')`, orgID, space, cidr).Scan(&known, &other, &marked, &eyes); err != nil {
-		return cidr, nil, fmt.Errorf("checking a network for visitors: %w", err)
+				WHERE r.org_id = $1 AND r.address_space_id = $2 AND r.cidr && $3), '[]')`, orgID, space, cidr).Scan(&known, &others, &marked, &eyes); err != nil {
+		return cidr, nil, nil, fmt.Errorf("checking a network for visitors: %w", err)
 	}
 	switch {
 	case !known:
-		return cidr, nil, refuse(connect.CodeInvalidArgument, "there's no such address space")
-	case other != nil && *other == cidr:
-		return cidr, nil, refuse(connect.CodeAlreadyExists, "%s is marked already", cidr)
-	case other != nil && other.Bits() < cidr.Bits():
-		return cidr, nil, refuse(connect.CodeAlreadyExists, "%s is a part of %s, which is marked already", cidr, other)
-	case other != nil:
-		return cidr, nil, refuse(connect.CodeFailedPrecondition, "%s is a part of it and marked already; take that mark off first", other)
+		return cidr, nil, nil, refuse(connect.CodeInvalidArgument, "there's no such address space")
+	case len(others) > 0 && others[0].CIDR == cidr:
+		return cidr, nil, nil, refuse(connect.CodeAlreadyExists, "%s is marked already", cidr)
+	case len(others) > 0 && others[0].CIDR.Bits() < cidr.Bits():
+		return cidr, nil, nil, refuse(connect.CodeAlreadyExists, "%s is a part of %s, which is marked already", cidr, others[0].CIDR)
 	case len(eyes) == 0:
-		return cidr, nil, refuse(connect.CodeInvalidArgument, "none of your ranges is in %s", cidr)
-	case marked >= maxVisitorNetworks:
-		return cidr, nil, refuse(connect.CodeFailedPrecondition, "there are %d of them already; remove some first", marked)
+		return cidr, nil, nil, refuse(connect.CodeInvalidArgument, "none of your ranges is in %s", cidr)
+	case marked-len(others) >= maxVisitorNetworks:
+		return cidr, nil, nil, refuse(connect.CodeFailedPrecondition, "there are %d of them already; remove some first", marked)
 	}
 	var list []*apiv1.Named
 	for _, e := range eyes {
 		list = append(list, &apiv1.Named{Id: e.ID, Name: e.Name})
 	}
 	sortNamed(list)
-	return cidr, list, nil
+	return cidr, list, others, nil
 }
 
 // checkVLANs puts them in order.
@@ -154,7 +161,7 @@ func checkVLANs(list []uint32) ([]int32, error) {
 // CheckVisitorNetwork implements the service.
 func (s settingsService) CheckVisitorNetwork(ctx context.Context, req *connect.Request[apiv1.CheckVisitorNetworkRequest]) (*connect.Response[apiv1.CheckVisitorNetworkResponse], error) {
 	who, space := caller(ctx), req.Msg.GetAddressSpaceId()
-	cidr, eyes, err := markable(ctx, s.pool, who.orgID, space, req.Msg.GetCidr())
+	cidr, eyes, _, err := markable(ctx, s.pool, who.orgID, space, req.Msg.GetCidr())
 	if err != nil {
 		return nil, err
 	}
@@ -249,8 +256,28 @@ func (s settingsService) MarkVisitorNetwork(ctx context.Context, req *connect.Re
 	}
 	resp := &apiv1.MarkVisitorNetworkResponse{}
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
-		cidr, eyes, err := markable(ctx, tx, who.orgID, r.GetAddressSpaceId(), r.GetCidr())
+		cidr, eyes, inside, err := markable(ctx, tx, who.orgID, r.GetAddressSpaceId(), r.GetCidr())
 		if err != nil {
+			return err
+		}
+		// Those in it become a part of it, with their VLANs, so that whoever is a visitor by one of those stays one. All else is as
+		// somebody has just said. The new one has a date of its own: who was first seen before that in the rest of it has a history
+		// that nobody has agreed to lose.
+		all := slices.Clone(r.GetVlans())
+		for _, one := range inside {
+			all = append(all, one.VLANs...)
+			gone, err := s.visitorNetwork(ctx, tx, who.orgID, one.ID)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE visitor_networks SET removed_at = $3 WHERE org_id = $1 AND visitor_network_id = $2`, who.orgID, one.ID, s.now()); err != nil {
+				return fmt.Errorf("making a network for visitors a part of another one: %w", err)
+			}
+			if err := s.record(ctx, tx, logged{"visitor_network.unmarked", one.ID, gone.GetCidr(), compare(visitorFacts(gone), nil)}); err != nil {
+				return err
+			}
+		}
+		if vlans, err = checkVLANs(all); err != nil {
 			return err
 		}
 		yes := true

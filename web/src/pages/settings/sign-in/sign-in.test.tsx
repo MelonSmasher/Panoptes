@@ -232,3 +232,25 @@ test("what few people change is folded, unless somebody has, or it's wrong", asy
   expect((await screen.findByRole("alert")).textContent).toMatch(/certificate/i);
   expect(fold().open).toBe(true);
 });
+
+test("one that nobody signs in through can be deleted while it's on", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const all = await sample.signIn();
+  const without = (...names: string[]) => async () => ({ ...all, directories: all.directories.map((d) => (names.includes(d.settings.name) ? { ...d, people: 0 } : d)) });
+  // The same goes for a provider.
+  renderSettings("/settings/sign-in", { api: { ...sample, signIn: without("Fernwood ID") } });
+  expect(await screen.findByRole("button", { name: "Delete Fernwood ID" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Turn off Fernwood ID" })).toBeTruthy();
+  cleanup();
+  const signIn = without("Fernwood directory");
+  const removeDirectory = vi.fn(async () => {});
+  renderSettings("/settings/sign-in", { api: { ...sample, signIn, removeDirectory } });
+  expect(await screen.findByRole("button", { name: "Turn off Fernwood directory" })).toBeTruthy();
+  // People are linked to this one.
+  expect(screen.queryByRole("button", { name: "Delete Fernwood ID" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Delete Fernwood directory" }));
+  await user.click(screen.getByRole("button", { name: "Delete the directory" }));
+  await screen.findByText("Deleted Fernwood directory.");
+  expect(removeDirectory).toHaveBeenCalledOnce();
+});

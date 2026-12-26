@@ -16,7 +16,7 @@ function show(leases: Partial<ReturnType<typeof createSampleLeases>> = {}, role:
       </SettingsApiProvider>
     </LeasesSource>
   );
-  renderApp([page("/settings/*", Provided, { label: "Settings", to: "/settings", order: 9 })], { at: "/settings/dhcp", auth: fakeAuth({ signedIn: { role } }) });
+  renderApp([page("/settings/*", Provided, { label: "Settings", to: "/settings", order: 9 })], { at: "/settings/dhcp", auth: fakeAuth({ signedIn: { role, version: { name: "v1.4.0", since: new Date() } } }) });
 }
 const block = () => screen.findByRole("region", { name: "Names from leases" });
 const server = async (name: string) => (await within(await block()).findByRole("heading", { name })).closest("li")!;
@@ -45,7 +45,12 @@ test("adding one shows the key once, with what to run", async () => {
   await user.selectOptions(screen.getByLabelText("Address space of its networks"), "lab");
   await user.click(screen.getByRole("button", { name: "Create the key" }));
   await screen.findByText("example-only");
-  expect(screen.getByText(/^\.\\Send-DhcpLeases\.ps1 -Endpoint .*\/api\/v1\/dhcp-leases$/)).toBeTruthy();
+  const steps = within(screen.getByRole("heading", { name: "Paste the key" }).closest("ol")!);
+  expect(steps.getByRole("link", { name: "Download" }).getAttribute("href")).toBe("/api/v1/setup/panoptes-leases-v1.4.0.zip");
+  const command = steps.getByRole("group", { name: "The command that installs the scripts" }).querySelector("code")!.textContent;
+  expect(command).toContain("panoptes-leases-v1.4.0.zip");
+  expect(command).toContain("Install-PanoptesDhcpLeases.ps1");
+  expect(command).not.toContain("example-only");
   expect(add).toHaveBeenCalledWith("DHCP West", expect.objectContaining({ name: "lab" }));
   await user.click(screen.getByRole("button", { name: "I've copied the key" }));
   expect(screen.queryByText("example-only")).toBeNull();
@@ -66,5 +71,13 @@ test("an editor sees them, and can't add or delete any", async () => {
   show({}, "member");
   const east = await server("DHCP East");
   expect(within(east).queryByRole("button")).toBeNull();
+  expect(screen.queryByText("Update the scripts")).toBeNull();
   expect(within(await block()).queryByRole("button", { name: /^Add/ })).toBeNull();
+});
+
+test("the installer is available again without issuing a key", async () => {
+  show();
+  await userEvent.click(await screen.findByText("Update the scripts"));
+  expect(screen.getByRole("link", { name: "Download" }).getAttribute("download")).toBe("panoptes-leases-v1.4.0.zip");
+  expect(screen.queryByRole("group", { name: "The key" })).toBeNull();
 });

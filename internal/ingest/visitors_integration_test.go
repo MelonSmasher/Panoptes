@@ -307,6 +307,15 @@ func TestIntegrationMarkingANetwork(t *testing.T) {
 	review()
 	w.want(t, "it's done once", `SELECT count(*) AS a FROM outbox`, "0")
 
+	// A larger one takes its place in one step. Whoever visits goes on doing so, since the same moment.
+	w.exec(t, `UPDATE visitor_networks SET removed_at = $1`, w.at(92))
+	w.mark(t, "v2", "203.0.0.0/16", "{50}", w.at(92))
+	review()
+	w.want(t, "who visits in the larger one", whoVisits, macA+" visitor ", macB+" ours ", macC+" ours ", macD+" visitor ", macE+" ours ")
+	w.want(t, "since when, in the larger one", `SELECT DISTINCT visitor_since = $$`+w.at(90).Format(time.RFC3339)+`$$ AS a FROM devices WHERE visitor_since IS NOT NULL`, "true")
+	w.want(t, "which marks there are", `SELECT visitor_network_id AS a FROM visitor_networks`, "v2")
+	w.want(t, "nobody has changed", `SELECT count(*) AS a FROM outbox`, "0")
+
 	w.exec(t, `UPDATE visitor_networks SET removed_at = $1`, w.at(95))
 	review()
 	w.want(t, "who visits without the mark", whoVisits, macA+" ours ", macB+" ours ", macC+" ours ", macD+" ours ", macE+" ours ")

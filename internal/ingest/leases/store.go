@@ -509,6 +509,14 @@ func answer(ctx context.Context, pool *pgxpool.Pool, hash string, w http.Respons
 		return http.StatusBadRequest, errPost
 	}
 	p, err := parse(text)
+	// The task has checked its own read access. Its first post verifies only the key and address.
+	// Keep the last complete list, pending parts, timestamps and rate limit untouched.
+	if err == nil && p.Check {
+		if p.Form != form || p.Snapshot != "" || p.Part != 0 || p.Parts != 0 || !p.SentAt.IsZero() || p.Unread != nil || p.Leases != nil {
+			return http.StatusBadRequest, errPost
+		}
+		return http.StatusOK, nil
+	}
 	if err == nil {
 		err = Import(ctx, pool, hash, p, now())
 	}

@@ -153,13 +153,17 @@ func TestIntegrationExport(t *testing.T) {
 	for range exporting {
 		f.srv.exports <- struct{}{}
 	}
+	f.srv.exportWait = 50 * time.Millisecond
 	if got, _ := member.download("", "csv", ""); got.status != http.StatusTooManyRequests || !strings.Contains(got.body, "still running") {
 		t.Errorf("while others are running: %+v", got)
 	}
-	for range exporting {
+	// It begins by itself once one of them ends.
+	f.srv.exportWait = time.Minute
+	time.AfterFunc(200*time.Millisecond, func() { <-f.srv.exports })
+	member.file("", "csv", "")
+	for range exporting - 1 {
 		<-f.srv.exports
 	}
-	member.file("", "csv", "")
 	if len(f.srv.exports) != 0 {
 		t.Errorf("%d exports are still running", len(f.srv.exports))
 	}

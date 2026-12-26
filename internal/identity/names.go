@@ -116,6 +116,17 @@ func (e *Engine) nameSubject(n NameObservation, now time.Time) (key AddrKey, mac
 // own name, which would change all the time. A few devices always go by a UUID, but that's no name for people.
 var forOneCall = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.local$`)
 
+// Nobodys reports whether a name is one that a computer's own resolver makes up, and no device's: systemd-resolved answers with
+// these for its default gateway, its own address on the way there, and its two own addresses. An eye that asks through it gets
+// them over reverse DNS.
+func Nobodys(name string) bool {
+	switch strings.ToLower(cleanName(name)) {
+	case "_gateway", "_outbound", "_localdnsstub", "_localdnsproxy":
+		return true
+	}
+	return false
+}
+
 func cleanName(s string) string {
 	return strings.TrimSuffix(strings.Trim(s, " \t\r\n\x00"), ".")
 }

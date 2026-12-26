@@ -146,13 +146,11 @@ func parseNetwork(s string, single bool) (netip.Prefix, error) {
 		}
 	}
 	p, err := netip.ParsePrefix(s)
-	switch {
-	case err != nil || p.Addr().Is4In6():
+	if err != nil || p.Addr().Is4In6() {
 		return p, refuse(connect.CodeInvalidArgument, "%q isn't a network, such as 192.0.2.0/24", s)
-	case p != p.Masked():
-		return p, refuse(connect.CodeInvalidArgument, "%s isn't the start of a network; did you mean %s?", p, p.Masked())
 	}
-	return p, nil
+	// Somebody who types 192.0.2.7/24 means 192.0.2.0/24. Every answer says which network it became.
+	return p.Masked(), nil
 }
 
 // users are what refers to sites and address spaces, by table, for a person to read.
@@ -542,26 +540,47 @@ func checkExclusion(cidr, space, reason string) (x exclusion, err error) {
 	return x, err
 }
 
-// fits checks an exclusion against the rest of the settings.
-func (x exclusion) fits(ctx context.Context, tx pgx.Tx, orgID string) error {
+// makeRoom checks an exclusion against the rest of the settings. A routed range can't be swept without its anchor, so if that's
+// excluded, a switch or a router takes its place that Panoptes reads in the same range, and that has answered a sweep
+// within the last day. Any other host may be switched off tonight, and then nothing in the range would count as gone.
+func (s *Server) makeRoom(ctx context.Context, tx pgx.Tx, orgID string, x exclusion) error {
 	if x.space != nil {
 		if _, err := getSpace(ctx, tx, orgID, *x.space); err != nil {
 			return err
 		}
 	}
-	// Without its anchor, a routed range can't be swept at all.
-	var anchor netip.Addr
-	var cidr netip.Prefix
-	err := tx.QueryRow(ctx, `
-		SELECT anchor, cidr FROM ranges WHERE org_id = $1 AND kind = 'routed' AND ($2::text IS NULL OR address_space_id = $2) AND anchor <<= $3::cidr
-		ORDER BY cidr LIMIT 1`, orgID, x.space, x.cidr).Scan(&anchor, &cidr)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
+	type moved struct {
+		ID     string
+		CIDR   netip.Prefix
+		Anchor netip.Addr
+		Next   *netip.Addr
+	}
+	rows, _ := tx.Query(ctx, `
+		SELECT r.range_id, r.cidr, r.anchor, next.ip FROM ranges r LEFT JOIN LATERAL (
+			SELECT p.ip FROM address_probes p
+			WHERE p.org_id = r.org_id AND p.address_space_id = r.address_space_id AND p.ip <<= r.cidr AND p.answered_at > $4 AND NOT p.ip <<= $3::cidr
+				AND EXISTS (SELECT 1 FROM infrastructure_devices d LEFT JOIN infrastructure_addresses a ON a.org_id = d.org_id AND a.infrastructure_device_id = d.infrastructure_device_id AND a.address_space_id = r.address_space_id AND a.ip = p.ip
+					WHERE d.org_id = r.org_id AND `+inventory.InService("d")+` AND (a.ip IS NOT NULL OR d.address_space_id = r.address_space_id AND d.address = p.ip))
+				AND NOT EXISTS (SELECT 1 FROM exclusions e WHERE e.org_id = r.org_id AND (e.address_space_id IS NULL OR e.address_space_id = r.address_space_id) AND e.cidr >>= p.ip)
+			ORDER BY p.answered_at DESC, p.ip LIMIT 1) next ON true
+		WHERE r.org_id = $1 AND r.kind = 'routed' AND ($2::text IS NULL OR r.address_space_id = $2) AND r.anchor <<= $3::cidr
+		ORDER BY r.cidr, r.range_id`, orgID, x.space, x.cidr, s.now().Add(-24*time.Hour))
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[moved])
+	if err != nil {
 		return fmt.Errorf("looking for anchors: %w", err)
 	}
-	return refuse(connect.CodeFailedPrecondition, "%s is the anchor of the range %s, which couldn't be swept without it; give the range another anchor first", anchor, cidr)
+	for _, r := range list {
+		if r.Next == nil {
+			return refuse(connect.CodeFailedPrecondition, "%s is the anchor of the range %s, and no switch or router there has answered in the last day that could take its place; give the range another anchor first", r.Anchor, r.CIDR)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE ranges SET anchor = $3 WHERE org_id = $1 AND range_id = $2`, orgID, r.ID, *r.Next); err != nil {
+			return fmt.Errorf("giving a range another anchor: %w", err)
+		}
+		if err := s.recordChange(ctx, tx, "range.changed", r.ID, r.CIDR.String(), facts{"anchor": r.Anchor.String()}, facts{"anchor": r.Next.String()}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (x exclusion) taken() error {
@@ -577,7 +596,7 @@ func (s settingsService) CreateExclusion(ctx context.Context, req *connect.Reque
 	}
 	resp := &apiv1.CreateExclusionResponse{}
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
-		if err := x.fits(ctx, tx, who.orgID); err != nil {
+		if err := s.makeRoom(ctx, tx, who.orgID, x); err != nil {
 			return err
 		}
 		id := db.NewID()
@@ -648,7 +667,7 @@ func (s settingsService) UpdateExclusion(ctx context.Context, req *connect.Reque
 		if err != nil {
 			return err
 		}
-		if err := x.fits(ctx, tx, who.orgID); err != nil {
+		if err := s.makeRoom(ctx, tx, who.orgID, x); err != nil {
 			return err
 		}
 		next := &apiv1.Exclusion{Cidr: x.cidr.String()}

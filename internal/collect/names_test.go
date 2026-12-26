@@ -372,6 +372,8 @@ func TestReverseNames(t *testing.T) {
 		wantErr bool
 	}{
 		"a name": {answer(0, func(m *dns.Msg) { m.Answer = ptr("a.example.").Answer }), []string{"a.example."}, false},
+		"what systemd-resolved calls its gateway": {answer(0, func(m *dns.Msg) { m.Answer = ptr("_gateway.").Answer }), nil, false},
+		"that and a name":                         {answer(0, func(m *dns.Msg) { m.Answer = ptr("_gateway.", "a.example.").Answer }), []string{"a.example."}, false},
 		"through a CNAME": {answer(0, func(m *dns.Msg) {
 			m.Answer = []dns.RR{
 				record("1.2.0.192.in-addr.arpa. CNAME 1.0-63.2.0.192.in-addr.arpa."),

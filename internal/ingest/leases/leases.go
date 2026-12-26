@@ -27,6 +27,8 @@ import (
 // Post is a list of leases, or a part of one.
 type Post struct {
 	Form int
+	// Check only tests the endpoint and the key. It is never an empty list.
+	Check bool `json:"check,omitempty"`
 	// Snapshot is the same in all parts of a list, and another one for each list. Part counts from 1 to Parts.
 	Snapshot    string
 	Part, Parts int
@@ -87,7 +89,7 @@ type row struct {
 
 // read checks a post. What's wrong with one lease is about that one alone.
 func read(p Post) (list []row, unread []netip.Prefix, refused map[string]int, err error) {
-	if p.Form != form || p.SentAt.IsZero() || p.Snapshot == "" || len(p.Snapshot) > 64 || !printable(p.Snapshot) ||
+	if p.Check || p.Form != form || p.SentAt.IsZero() || p.Snapshot == "" || len(p.Snapshot) > 64 || !printable(p.Snapshot) ||
 		p.Parts < 1 || p.Parts > partsMost || p.Part < 1 || p.Part > p.Parts || len(p.Leases) > leasesMost || len(p.Unread) > unreadMost {
 		return nil, nil, nil, errPost
 	}

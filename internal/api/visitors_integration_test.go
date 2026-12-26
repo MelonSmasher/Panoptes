@@ -71,7 +71,7 @@ func TestIntegrationVisitorNetworks(t *testing.T) {
 		what, space, cidr string
 		code              connect.Code
 	}{
-		{"no network", "lan", "guests", connect.CodeInvalidArgument}, {"not the start of one", "lan", "10.50.0.7/24", connect.CodeInvalidArgument},
+		{"no network", "lan", "guests", connect.CodeInvalidArgument},
 		{"half of the internet", "lan", "0.0.0.0/1", connect.CodeInvalidArgument}, {"nobody looks at it", "lan", "10.60.0.0/24", connect.CodeInvalidArgument},
 		{"another address space", "lab", "10.50.0.0/24", connect.CodeInvalidArgument}, {"no such address space", "nowhere", "10.50.0.0/24", connect.CodeInvalidArgument},
 		{"somebody else's address space", "o-lan", "10.50.0.0/24", connect.CodeInvalidArgument},
@@ -81,7 +81,7 @@ func TestIntegrationVisitorNetworks(t *testing.T) {
 	}
 
 	// What marking it would do.
-	check := call(t, s.CheckVisitorNetwork, &apiv1.CheckVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/24"})
+	check := call(t, s.CheckVisitorNetwork, &apiv1.CheckVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.7/24"})
 	if check.GetVisitors() != 4 || check.GetOrdinary() != 1 || !slices.Equal(check.GetVlans(), []uint32{50}) || len(check.GetEyes()) != 2 {
 		t.Errorf("the check says %v", check)
 	}
@@ -111,7 +111,6 @@ func TestIntegrationVisitorNetworks(t *testing.T) {
 	for what, r := range map[string]string{"the same again": "10.50.0.0/24", "a part of it": "10.50.0.0/25"} {
 		refused(t, what, s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: r}, connect.CodeAlreadyExists, "")
 	}
-	refused(t, "more than it", s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/16"}, connect.CodeFailedPrecondition, "10.50.0.0/24 is a part of it")
 
 	// Once ingest has gone through them, the numbers are there.
 	f.exec(`UPDATE devices SET visitor_since = $1 WHERE device_id IN ('phone', 'tablet', 'tv')`, now)
@@ -164,7 +163,21 @@ func TestIntegrationVisitorNetworks(t *testing.T) {
 		t.Error("ingest can't tell that it's gone")
 	}
 	refused(t, "twice", s.UnmarkVisitorNetwork, &apiv1.UnmarkVisitorNetworkRequest{VisitorNetworkId: id}, connect.CodeNotFound, "")
-	call(t, s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/24"}) // again, before ingest got to it
+	small := call(t, s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/24", Vlans: []uint32{50, 7}, Scan: true}).GetNetwork() // again, before ingest got to it
+
+	// A larger one takes it in, with its VLANs. All else is as it was said last.
+	call(t, s.CheckVisitorNetwork, &apiv1.CheckVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/16"})
+	large := call(t, s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/16", Vlans: []uint32{60}, AskNames: true}).GetNetwork()
+	if !slices.Equal(large.GetVlans(), []uint32{7, 50, 60}) || large.GetScan() || !large.GetAskNames() || large.GetReviewed() {
+		t.Errorf("the larger one is %v", large)
+	}
+	if left := call(t, s.ListVisitorNetworks, &apiv1.ListVisitorNetworksRequest{}).GetNetworks(); len(left) != 1 || left[0].GetCidr() != "10.50.0.0/16" {
+		t.Errorf("beside the larger one, there's %v", left)
+	}
+	if got := list(`SELECT object_id FROM audit_log WHERE action = 'visitor_network.unmarked' ORDER BY at, entry_id`); !slices.Equal(got, []string{id, small.GetVisitorNetworkId()}) {
+		t.Errorf("the log says that these are gone: %q", got)
+	}
+	refused(t, "a part of the larger one", s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.50.0.0/24"}, connect.CodeAlreadyExists, "a part of 10.50.0.0/16")
 }
 
 // What the log says of the changes here. See rowsOfChanges.

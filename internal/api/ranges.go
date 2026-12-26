@@ -142,7 +142,8 @@ func checkRange(s *apiv1.RangeSettings) (r rangeRow, err error) {
 	return r, err
 }
 
-// place checks a range against everything else, and fills in what was left out. It returns how
+// place checks a range against everything else, and fills in what was left out. A range that can't be swept as often as somebody
+// wants is swept as often as the eye can, and that's what is saved and shown. It returns how
 // many packets a second the eye sends to all of its routed ranges.
 func (r *rangeRow) place(ctx context.Context, tx pgx.Tx, orgID string) (eyeRate int, err error) {
 	p, err := loadPlan(ctx, tx, orgID)
@@ -186,6 +187,7 @@ func (r *rangeRow) place(ctx context.Context, tx pgx.Tx, orgID string) (eyeRate 
 			return 0, refuse(connect.CodeInvalidArgument, "the anchor %s is excluded, so the range couldn't be swept", r.anchor)
 		}
 	}
+	r.every = p.asOften(r.planRange)
 	return eye.Rate, p.fits(r.planRange)
 }
 

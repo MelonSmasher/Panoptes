@@ -9,12 +9,11 @@ interface SecretProps {
   secret: string;
   /** A command that uses it. */
   example: string;
-  exampleLabel?: string;
   close(): void;
 }
 
 /** The only time that anyone gets to see a key. */
-export function Secret({ name, secret, example, exampleLabel, close }: SecretProps) {
+export function Secret({ name, secret, example, close }: SecretProps) {
   const done = useDone();
   return (
     <div className="stack">
@@ -24,7 +23,7 @@ export function Secret({ name, secret, example, exampleLabel, close }: SecretPro
       <p>Copy it now. Panoptes only keeps a hash of it, so nobody can see it again.</p>
       <CopyText label="The key" text={secret} />
       <p>To try it out:</p>
-      <CopyText label={exampleLabel ?? "A request with the key"} text={example} />
+      <CopyText label="A request with the key" text={example} />
       <div>
         <button
           className="button"

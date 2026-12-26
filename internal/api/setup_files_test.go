@@ -57,6 +57,23 @@ func TestSetupZip(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
+	t.Run("the DHCP installer", func(t *testing.T) {
+		w := ask("", "/api/v1/setup/panoptes-leases-v1.4.0-a-b.zip", "inventory.example.net")
+		if w.Code != http.StatusOK {
+			t.Fatalf("DHCP scripts: answered %d", w.Code)
+		}
+		files := unzip(t, w.Body.Bytes())
+		want := []string{"Get-PanoptesDhcpLeases.ps1", "Install-PanoptesDhcpLeases.ps1", "Invoke-PanoptesSender.ps1", "PanoptesDhcpLeases.ps1", "PanoptesSender.ps1", "Remove-PanoptesDhcpLeases.ps1", "Send-DhcpLeases.ps1", "address.txt"}
+		for i, name := range want {
+			want[i] = "panoptes-leases/" + name
+		}
+		if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, want) {
+			t.Errorf("the DHCP zip has %q", got)
+		}
+		if got := files["panoptes-leases/address.txt"]; got != "https://inventory.example.net/api/v1/dhcp-leases\r\n" {
+			t.Errorf("DHCP endpoint %q", got)
+		}
+	})
 	const good = "/api/v1/setup/panoptes-signins-v1.4.0-a-b.zip"
 	w := ask("", good, "inventory.example.net:8443")
 	files := unzip(t, w.Body.Bytes())
@@ -103,7 +120,7 @@ func TestSetupZipHasWhatTheScriptsLoad(t *testing.T) {
 	t.Parallel()
 	near := regexp.MustCompile(`\$(?:PSScriptRoot|Source|senderShared|shared)[/\\]([A-Za-z-]+\.(?:ps1|cs))|Join-Path \$PSScriptRoot '([^']+)'`)
 	for folder, scripts := range setups {
-		if strings.EqualFold(folder, "Panoptes-NPS") {
+		if strings.EqualFold(folder, "Panoptes-NPS") || strings.EqualFold(folder, "Panoptes-DHCP") {
 			t.Error("the zip unpacks into the folder of the installation")
 		}
 		var b bytes.Buffer

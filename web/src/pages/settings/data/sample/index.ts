@@ -106,7 +106,8 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
   function markable(spaceId: string, cidr: string) {
     const net = parseNetwork(cidr);
     if (!net || !cidr.includes("/")) throw refuse(`"${cidr}" isn't a network, such as 192.0.2.0/24`);
-    const other = visitors.find((v) => v.space.id === spaceId && overlaps(v.cidr, net.text));
+    // A smaller one becomes a part of it.
+    const other = visitors.find((v) => v.space.id === spaceId && overlaps(v.cidr, net.text) && parseNetwork(v.cidr)!.length <= net.length);
     if (other) throw refuse(other.cidr === net.text ? `${net.text} is marked already` : `${other.cidr} is marked already`, Code.AlreadyExists);
     if (!network.ranges.some((r) => r.space.id === spaceId && overlaps(net.text, r.settings.cidr))) throw refuse(`none of your ranges is in ${net.text}`);
     return net;
@@ -524,6 +525,9 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       const { text } = markable(spaceId, cidr);
       const by = network.ranges.filter((r) => r.space.id === spaceId && overlaps(text, r.settings.cidr)).map((r) => r.eye);
       const { visitors: count } = checkVisitors(text);
+      const inside = visitors.filter((v) => v.space.id === spaceId && overlaps(v.cidr, text));
+      for (const one of inside) remove(visitors, one);
+      how = { ...how, vlans: [...new Set([...how.vlans, ...inside.flatMap((v) => v.vlans)])].sort((a, b) => a - b) };
       const made: VisitorNetwork = {
         id: newId("visitors"), space: named(find(network.spaces, spaceId)), cidr: text, ...how, marked: new Date(), reviewed: false,
         eyes: [...new Map(by.map((e) => [e.id, named(e)])).values()], now: Math.max(0, count - known.length), week: count * 4, cameSince: 0,

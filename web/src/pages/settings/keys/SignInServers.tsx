@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useMatch } from "react-router";
 import { useSignIns, type Server } from "../../../api/networkSignIns";
-import { useSession } from "../../../auth/SessionGate";
 import { CopyText } from "../../../parts/CopyText";
 import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
@@ -10,7 +9,7 @@ import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import "../eyes/eyes.css";
-import { installCommand, signInZip } from "./signInScripts";
+import { SenderSteps } from "./SenderSteps";
 import { Ago, At } from "../../search/parts/Ago";
 
 const queryKey = ["network-signins", "servers"];
@@ -19,35 +18,14 @@ export function SignInServers() {
   return useMatch("/settings/sign-in-servers/setup") ? <Setup /> : <Servers />;
 }
 
-/** What to do on the Windows server. The last step is about the key. */
-function Steps({ Heading, children }: { Heading: "h2" | "h3"; children: ReactNode }) {
-  const { version } = useSession().session;
-  const zip = signInZip(version?.name);
-  return (
-    <ol className="addeye__steps">
-      <li>
-        <Heading>Download the scripts on the NPS server</Heading>
-        <div>
-          <a className="button" href={`/api/v1/setup/${zip}`} download={zip}>Download</a>
-        </div>
-      </li>
-      <li>
-        <Heading>Run this there as an administrator, in the folder with the download</Heading>
-        <CopyText label="The command that installs the scripts" text={installCommand(zip)} />
-      </li>
-      {children}
-    </ol>
-  );
-}
-
 function Setup() {
   return (
     <Section title="Update the scripts">
       <div className="addeye">
         <p><Link to="/settings/sign-in-servers">Network sign-ins</Link></p>
-        <Steps Heading="h2">
+        <SenderSteps server="NPS" Heading="h2">
           <li><h2>Press Enter when it asks for the key, to keep the one it has</h2></li>
-        </Steps>
+        </SenderSteps>
       </div>
     </Section>
   );
@@ -62,13 +40,13 @@ function Created({ id, name, secret, close }: { id: string; name: string; secret
   return (
     <div className="addeye">
       <h2>Set up <Untrusted text={name} /></h2>
-      <Steps Heading="h3">
+      <SenderSteps server="NPS" Heading="h3">
         <li>
           <h3>Paste the key</h3>
           <p className="addeye__aside">It isn't shown again.</p>
           <CopyText label="The key" text={secret} />
         </li>
-      </Steps>
+      </SenderSteps>
       <section className={here ? "arrival arrival--here" : "arrival"} aria-label="Whether it has worked">
         <span className="arrival__mark" aria-hidden="true" />
         <div className="arrival__words" role="status">

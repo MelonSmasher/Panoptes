@@ -58,7 +58,6 @@ func TestIntegrationManagementNetworks(t *testing.T) {
 		says string
 	}{
 		"no network":                {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "the basement" }), "isn't a network"},
-		"an address in one":         {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "10.0.0.7/24" }), "do you mean 10.0.0.0/24"},
 		"IPv6":                      {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "fd00::/64" }), "IPv4"},
 		"too large":                 {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "10.0.0.0/15" }), "too large"},
 		"on the internet":           {with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "198.51.100.0/24" }), ""},
@@ -75,7 +74,8 @@ func TestIntegrationManagementNetworks(t *testing.T) {
 	refused(t, "a login that isn't there", s.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: with(func(c *apiv1.ManagementNetworkSettings) { c.LoginIds = []string{"nope"} })}, connect.CodeNotFound, "login")
 	refused(t, "an eye that isn't there", s.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: with(func(c *apiv1.ManagementNetworkSettings) { c.EyeIds = []string{"north"} })}, connect.CodeNotFound, "eye")
 
-	made := call(t, s.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: set}).GetNetwork()
+	// An address in it stands for the network.
+	made := call(t, s.CreateManagementNetwork, &apiv1.CreateManagementNetworkRequest{Settings: with(func(c *apiv1.ManagementNetworkSettings) { c.Cidr = "10.0.0.7/24" })}).GetNetwork()
 	id := made.GetManagementNetworkId()
 	want := with(func(c *apiv1.ManagementNetworkSettings) {
 		c.AddressSpaceId, c.SiteId, c.EyeIds = "lan", "hq", []string{"east", "west"}

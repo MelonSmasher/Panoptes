@@ -29,10 +29,12 @@ const (
 	// exportPage is how many devices are read from the index at a time, and servicePage how many
 	// if it also has to say which of their services match. On a crowded device, that's a lot.
 	exportPage, servicePage = 250, 100
-	// exporting is how many exports can run at the same time. More are refused.
-	exporting = 4
+	// exporting is how many exports can run at the same time. More wait for their turn, for exportWait at most: a
+	// proxy on the way gives up after a minute without an answer.
+	exporting, exportWait = 4, 20 * time.Second
 	// exportsEach is how many of them can be one user's. Somebody who reads slowly has theirs for a while.
-	exportsEach = 2
+	// exportsWaiting is how many more of theirs can wait.
+	exportsEach, exportsWaiting = 2, 4
 	// exportTime is how long one may take, and exportStall how long the browser may take to
 	// receive a page of it.
 	exportTime, exportStall = 15 * time.Minute, time.Minute
@@ -158,20 +160,25 @@ func (s *Server) exportFailed(ctx context.Context, w http.ResponseWriter, began 
 	http.Error(w, message, cmp.Or(httpStatus[connect.CodeOf(err)], http.StatusInternalServerError))
 }
 
-// startExport lets the caller make one more export, unless there are too many. Call done after it.
+// startExport lets the caller make one more export, once it's their turn. Call done after it.
 func (s *Server) startExport(ctx context.Context) (done func(), err error) {
 	who := caller(ctx)
-	leave, err := s.ownExports.take(ctx, who)
+	waiting, cancel := context.WithTimeout(ctx, s.exportWait)
+	defer cancel()
+	leave, err := s.ownExports.take(waiting, who)
 	if err != nil {
-		if errors.Is(err, errCrowd) {
+		if errors.Is(err, errCrowd) || ctx.Err() == nil && waiting.Err() != nil {
 			err = refuse(connect.CodeResourceExhausted, "your other exports are still running; try again in a moment")
 		}
 		return nil, err
 	}
 	select {
 	case s.exports <- struct{}{}:
-	default:
+	case <-waiting.Done():
 		leave()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, refuse(connect.CodeResourceExhausted, "other exports are still running; try again in a moment")
 	}
 	done = func() { <-s.exports; leave() }

@@ -152,12 +152,28 @@ $listener = [Net.HttpListener]::new()
 $listener.Prefixes.Add($address)
 $listener.Start()
 # Runs the script against a list of answers, and returns how it ended and what came.
-function Test-Upload([int]$count, [int[]]$answers) {
+function Test-Upload([int]$count, [int[]]$answers, [string]$Mode = '', [string]$Reply = '{"accepted":true}') {
+    $scheduled = $Mode -ne ''
+    $options = $prefix = ''
+    $after = ''
+    $denied = ''
+    if ($scheduled) {
+        $options = "-Scheduled -StateDirectory '$folder'"
+        if ($Mode -in 'check','denied') { $options += ' -CheckOnly' }
+        if ($Mode -eq 'denied') { $denied = "if (`$ScopeId -eq '192.0.2.0') { throw 'Denied' }; " }
+        $prefix = '$status = '
+        $after = '; if ($status -isnot [int]) { throw "Invalid result: $status" }; Write-Output "Result=$status"'
+        [IO.File]::Delete("$folder/last-send")
+    }
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-    $code = "function Get-DhcpServerv4Scope { [pscustomobject]@{ ScopeId = '10.0.0.0'; SubnetMask = '255.255.0.0' } }
-        function Get-DhcpServerv4Lease { param(`$ScopeId) foreach (`$n in 1..$count) { [pscustomobject]@{ IPAddress = '10.0.' + [int][Math]::Floor(`$n / 256) + '.' + (`$n % 256); ClientId = '00-00-5e-00-53-0a'; HostName = 'pc'; AddressState = 'Active'; LeaseExpiryTime = `$null } } }
-        & '$copy' -Endpoint '$address' -Key (ConvertTo-SecureString 'dhcp_example' -AsPlainText -Force) -MostSeconds 60"
+    $code = "function Get-DhcpServerv4Scope {
+            if ('$Mode' -and [Diagnostics.Process]::GetCurrentProcess().PriorityClass -ne 'BelowNormal') { throw 'Wrong process priority' }
+            [pscustomobject]@{ ScopeId = '10.0.0.0'; SubnetMask = '255.255.0.0' }
+            if ('$Mode' -eq 'denied') { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0' } }
+        }
+        function Get-DhcpServerv4Lease { param(`$ScopeId) $denied foreach (`$n in 1..$count) { [pscustomobject]@{ IPAddress = '10.0.' + [int][Math]::Floor(`$n / 256) + '.' + (`$n % 256); ClientId = '00-00-5e-00-53-0a'; HostName = 'pc'; AddressState = 'Active'; LeaseExpiryTime = `$null } } }
+        $prefix& '$copy' $options -Endpoint '$address' -Key (ConvertTo-SecureString 'dhcp_example' -AsPlainText -Force) -MostSeconds 60$after"
     $start.Arguments = '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
@@ -176,15 +192,43 @@ function Test-Upload([int]$count, [int[]]$answers) {
             Way = $context.Request.HttpMethod; Post = ConvertFrom-Json (Read-Packed $body.ToArray()) }
         $context.Response.StatusCode = $answer
         if ($answer -eq 302) { $context.Response.RedirectLocation = $address + 'elsewhere' }
-        $context.Response.Close()
+        $bytes = [Text.Encoding]::UTF8.GetBytes($Reply)
+        $context.Response.Close($bytes, $false)
     }
     $extra = $listener.GetContextAsync()
     if (-not $process.WaitForExit(30000)) { $process.Kill(); throw 'It goes on' }
     if ($extra.IsCompleted) { throw "It sends more than $($answers.Count) times" }
     $listener.Stop(); $listener.Start() # nobody waits for the extra one any more
-    return @{ Code = $process.ExitCode; Output = $output.Result; Errors = $errors.Result; Came = $came }
+    $code = $process.ExitCode
+    if ($scheduled) {
+        if ($code -ne 0 -or $output.Result.Trim() -notmatch '^Result=([0-9]+)$') { throw "No task result: $($errors.Result)" }
+        $code = [int]$Matches[1]
+    }
+    return @{ Code = $code; Output = $output.Result; Errors = $errors.Result; Came = $came }
 }
 try {
+    $run = Test-Upload 2 @() 'denied'
+    if ($run.Code -ne 10 -or [IO.File]::Exists("$folder/last-send")) { throw "Failed scope read: $($run.Code), $($run.Errors)" }
+    $lock = [IO.File]::Open("$folder/sender.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    try {
+        if ((Test-Upload 1 @() 'scheduled').Code -ne 13) { throw 'An overlapping task was allowed to run.' }
+    } finally { $lock.Dispose() }
+    $run = Test-Upload 5001 @(200) 'check'
+    if ($run.Code -ne 0 -or -not [IO.File]::Exists("$folder/last-send")) { throw "Read check: $($run.Code), $($run.Errors)" }
+    $check = $run.Came[0].Post
+    if ((@($check.PSObject.Properties.Name | Sort-Object) -join ' ') -cne 'check form' -or $check.check -ne $true -or $check.form -ne 1) {
+        throw 'The check sent data from the DHCP server.'
+    }
+    foreach ($answer in '', '{"accepted":false}', '{"accepted":"true"}') {
+        $run = Test-Upload 2 @(200) 'scheduled' $answer
+        if ($run.Code -ne 14 -or [IO.File]::Exists("$folder/last-send")) { throw "Unconfirmed: $($run.Code)" }
+    }
+    $run = Test-Upload 5001 @(200, 401) 'scheduled'
+    if ($run.Code -ne 401 -or [IO.File]::Exists("$folder/last-send")) { throw "Last part refused: $($run.Code)" }
+    $run = Test-Upload 5001 @(200, 200) 'scheduled'
+    if ($run.Code -ne 0 -or -not [IO.File]::Exists("$folder/last-send") -or $run.Came[1].Post.leases.Count -ne 1) {
+        throw "Scheduled list: $($run.Code), $($run.Errors)"
+    }
     $run = Test-Upload 5001 @(200, 503, 200)
     if ($run.Code -ne 0 -or $run.Output -notmatch 'Each part was accepted\.') { throw "It didn't get through: $($run.Errors)" }
     foreach ($one in $run.Came) {

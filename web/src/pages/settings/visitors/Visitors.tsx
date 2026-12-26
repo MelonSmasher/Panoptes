@@ -10,6 +10,7 @@ import { counted, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
+import { contains, parseNetwork } from "../../search/data/sample/net";
 import { forHowLong } from "../../search/parts/Ago";
 import { Pivot } from "../../search/parts/Pivot";
 import { searchPath, termFor } from "../../search/query/build";
@@ -101,6 +102,11 @@ function Mark({ network, close }: { network: Network; close: () => void }) {
   const { space, cidr } = range ? { space: range.space.id, cidr: range.settings.cidr } : typed;
   const settled = useSettled(cidr, range ? 0 : 400);
   const check = useQuery(visitorsCheckQuery(api, space, settled));
+  const whole = parseNetwork(settled);
+  const inside = marked.filter((m) => {
+    const part = parseNetwork(m.cidr);
+    return m.space.id === space && whole && part && contains(whole, part);
+  });
   return (
     <Form
       action="Mark the network"
@@ -144,6 +150,7 @@ function Mark({ network, close }: { network: Network; close: () => void }) {
         </p>
       )}
       {check.isFetching && <p role="status">Looking at who's there…</p>}
+      {check.data && inside.length > 0 && <p>{list(inside.map((m) => m.cidr))} {inside.length > 1 ? "become" : "becomes"} part of it.</p>}
       {check.data && <Found key={`${space} ${settled}`} check={check.data} />}
     </Form>
   );

@@ -435,6 +435,16 @@ func TestIntegrationPostsOfLeases(t *testing.T) {
 			t.Errorf("%s: answered %d, want %d", name, got.Code, tt.want)
 		}
 	}
+	probe := []byte(`{"form":1,"check":true}`)
+	for _, body := range []string{`{"form":2,"check":true}`, `{"form":1,"check":true,"leases":[]}`, `{"form":1,"check":true,"unread":["192.0.2.0/24"]}`, strings.Replace(string(good()), "{", `{"check":true,`, 1)} {
+		if got := post(key, bytes.NewBufferString(body), ""); got.Code != http.StatusBadRequest {
+			t.Errorf("mixed check and list: answered %d", got.Code)
+		}
+	}
+	if got := post(key, packed(t, probe), "gzip"); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != `{"accepted":true}` {
+		t.Errorf("checking the key: answered %d, %s", got.Code, got.Body)
+	}
+	w.want("the check is not a first list", `SELECT count(*)::text FROM lease_servers WHERE heard_at IS NOT NULL OR sent_at IS NOT NULL OR hour_taken > 0`, "0")
 	w.want("nothing is kept", kept)
 	if got := post(key, bytes.NewBuffer(good()), ""); got.Code != 200 || strings.TrimSpace(got.Body.String()) != `{"accepted":true}` {
 		t.Errorf("answered %d, %s", got.Code, got.Body)
@@ -449,7 +459,17 @@ func TestIntegrationPostsOfLeases(t *testing.T) {
 	w.want("a lease without an end", `SELECT host(ip) || ' ' || (until_at IS NULL) FROM dhcp_leases`, "192.0.2.5 true")
 
 	minute = 30
+	if err := w.post(minute, Post{Snapshot: "in-progress", Part: 1, Parts: 2, SentAt: at(minute), Leases: []Lease{says("192.0.2.6", macA, "pc2")}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := post(key, bytes.NewBuffer(probe), ""); got.Code != http.StatusOK {
+		t.Errorf("checking while a list arrives: answered %d", got.Code)
+	}
+	w.want("the list can still finish", `SELECT snapshot_id FROM lease_parts`, "in-progress")
 	w.exec(`UPDATE lease_servers SET key_hash = NULL`)
+	if got := post(key, bytes.NewBuffer(probe), ""); got.Code != http.StatusUnauthorized {
+		t.Errorf("checking a revoked key: answered %d", got.Code)
+	}
 	results = nil
 	if got := post(key, bytes.NewBuffer(good()), ""); got.Code != 401 || len(results) != 1 || !errors.Is(results[0], pgx.ErrNoRows) {
 		t.Errorf("a revoked key: answered %d, and reported %v", got.Code, results)

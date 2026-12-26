@@ -238,6 +238,33 @@ func (p *plan) finishes(eyeID string) error {
 	return nil
 }
 
+// asOften returns how often an eye can sweep a range next to its others: as often as it's set to, or the next best in whole minutes.
+// If there's no room at all, it's left as it is, and finishes says why.
+func (p *plan) asOften(r planRange) time.Duration {
+	if r.every == 0 {
+		return 0
+	}
+	rate, room := p.eyes[r.eye].Rate, 1.0
+	for _, o := range p.ranges {
+		if o.id != r.id && o.eye == r.eye && o.iface == r.iface && o.every > 0 {
+			room -= o.load(rate).shared.Seconds() / o.every.Seconds()
+		}
+	}
+	l := r.load(rate)
+	if room <= 0 {
+		return r.every
+	}
+	if max(l.takes.Seconds(), l.shared.Seconds()/room) <= r.every.Seconds() {
+		return r.every
+	}
+	// It leaves a tenth of the room, or nobody could add another range after it.
+	needs := max(l.takes.Seconds(), l.shared.Seconds()/(0.9*room))
+	if needs >= (maxMinutes-1)*60 {
+		return r.every
+	}
+	return (time.Duration(needs*float64(time.Second)) + time.Minute).Truncate(time.Minute)
+}
+
 // spoken is a duration for a person to read, such as "17 minutes".
 func spoken(d time.Duration) string {
 	unit := func(n float64, name string) string {

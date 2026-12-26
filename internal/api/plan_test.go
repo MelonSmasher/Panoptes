@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -119,6 +120,56 @@ func TestRangesFitTogether(t *testing.T) {
 	}
 }
 
+// Whatever comes out has to go together with the others, or saving it would be refused after all.
+func TestAsOftenAsItCan(t *testing.T) {
+	t.Parallel()
+	for what, tt := range map[string]struct {
+		others   []planRange
+		add      planRange
+		from, to time.Duration
+	}{
+		"often enough":         {nil, routedRange("a", "east", "10.0.0.0/16", time.Hour), time.Hour, time.Hour},
+		"never":                {nil, routedRange("a", "east", "10.0.0.0/16", 0), 0, 0},
+		"too often":            {nil, routedRange("a", "east", "10.0.0.0/16", 10*time.Minute), 17 * time.Minute, 19 * time.Minute},
+		"half of it is taken":  {[]planRange{routedRange("b", "east", "10.1.0.0/16", 34*time.Minute)}, routedRange("a", "east", "10.0.0.0/16", 10*time.Minute), 30 * time.Minute, 38 * time.Minute},
+		"another eye's":        {[]planRange{routedRange("b", "west", "10.1.0.0/16", 34*time.Minute)}, routedRange("a", "east", "10.0.0.0/16", 10*time.Minute), 17 * time.Minute, 19 * time.Minute},
+		"itself, as it was":    {[]planRange{routedRange("a", "east", "10.0.0.0/16", 20*time.Minute)}, routedRange("a", "east", "10.0.0.0/16", 10*time.Minute), 17 * time.Minute, 19 * time.Minute},
+		"on another interface": {[]planRange{attachedRange("b", "east", "eth1", "10.8.0.0/16")}, attachedRange("a", "east", "eth0", "10.0.0.0/14"), 48 * time.Minute, 50 * time.Minute},
+	} {
+		p := &plan{eyes: map[string]planEye{"east": {ID: "east", Name: "East", Routed: "lan", Rate: 1000}, "west": {ID: "west", Name: "West", Routed: "lan", Rate: 1000}}, ranges: tt.others}
+		got := p.asOften(tt.add)
+		if got < tt.from || got > tt.to {
+			t.Errorf("%s: every %s, want between %s and %s", what, got, tt.from, tt.to)
+		}
+		tt.add.every = got
+		if err := p.fits(tt.add); err != nil {
+			t.Errorf("%s: every %s doesn't fit: %v", what, got, err)
+		}
+	}
+	// After one that wants too much, there's still room for ordinary networks, as often as they're meant to be swept.
+	many := &plan{eyes: map[string]planEye{"east": {ID: "east", Name: "East", Routed: "lan", Rate: 1000}}}
+	large := routedRange("large", "east", "10.0.0.0/16", 10*time.Minute)
+	large.every = many.asOften(large)
+	if err := many.fits(large); err != nil {
+		t.Fatal(err)
+	}
+	for n := range 20 {
+		r := routedRange(fmt.Sprint(n), "east", fmt.Sprintf("10.1.%d.0/24", n), 30*time.Minute)
+		if got := many.asOften(r); got != r.every {
+			t.Errorf("small one %d: every %s, want every %s", n, got, r.every)
+		}
+		if err := many.fits(r); err != nil {
+			t.Errorf("small one %d: %v", n, err)
+		}
+	}
+	// Nothing is left, so it's refused as it was asked for.
+	full := &plan{eyes: map[string]planEye{"east": {ID: "east", Name: "East", Routed: "lan", Rate: 1000}}, ranges: []planRange{routedRange("b", "east", "10.1.0.0/16", 17*time.Minute)}}
+	full.ranges[0].every = time.Duration(full.ranges[0].load(1000).shared.Seconds() * float64(time.Second))
+	if got := full.asOften(routedRange("a", "east", "10.0.0.0/16", 10*time.Minute)); got != 10*time.Minute {
+		t.Errorf("without any room, it's every %s", got)
+	}
+}
+
 func inSpace(space string, r planRange) planRange {
 	r.space = space
 	return r
@@ -161,7 +212,7 @@ func TestCheckRange(t *testing.T) {
 		"no eye":                 {attached(func(s *s, _ *a) { s.EyeId = "" }), "needs an eye"},
 		"no network":             {attached(func(s *s, _ *a) { s.Cidr = "" }), "isn't a network"},
 		"an address":             {attached(func(s *s, _ *a) { s.Cidr = "192.0.2.1" }), "isn't a network"},
-		"host bits":              {attached(func(s *s, _ *a) { s.Cidr = "192.0.2.7/24" }), "did you mean 192.0.2.0/24?"},
+		"an address in one":      {attached(func(s *s, _ *a) { s.Cidr = "192.0.2.7/24" }), ""},
 		"IPv4 in IPv6":           {attached(func(s *s, _ *a) { s.Cidr = "::ffff:192.0.2.0/120" }), "isn't a network"},
 		"loopback":               {attached(func(s *s, _ *a) { s.Cidr = "127.0.0.0/24" }), "loopback"},
 		"everything":             {attached(func(s *s, _ *a) { s.Cidr = "0.0.0.0/0" }), "never collected"},
@@ -207,7 +258,7 @@ func TestCheckRange(t *testing.T) {
 func TestParseNetworkTakesOneAddress(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"192.0.2.7": "192.0.2.7/32", "2001:db8::1": "2001:db8::1/128", "192.0.2.0/24": "192.0.2.0/24", "::ffff:192.0.2.7": "192.0.2.7/32",
+		"192.0.2.7": "192.0.2.7/32", "2001:db8::1": "2001:db8::1/128", "192.0.2.0/24": "192.0.2.0/24", "192.0.2.7/24": "192.0.2.0/24", "2001:db8::1/64": "2001:db8::/64", "::ffff:192.0.2.7": "192.0.2.7/32",
 		"fe80::1%eth0": "", "192.0.2.300": "", "": "", "example": "",
 	} {
 		got, err := parseNetwork(text, true)

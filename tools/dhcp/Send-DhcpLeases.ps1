@@ -1,7 +1,6 @@
 #requires -Version 5.1
-# Sends the leases of this Windows DHCP server to Panoptes, once, and ends. It runs on the DHCP server itself, needs nothing
-# installed, and leaves nothing behind. It only reads, with Get-DhcpServerv4Scope and Get-DhcpServerv4Lease. See
-# docs/dhcp-leases.md.
+# Reads the IPv4 scopes and leases on this Windows DHCP server once. Only a scheduled run writes status files.
+# See docs/dhcp-leases.md.
 [CmdletBinding()]
 param(
     # Where to send them, as shown under Settings > DHCP servers.
@@ -10,12 +9,17 @@ param(
     [Security.SecureString]$Key,
     # Only count, and send nothing.
     [switch]$CountOnly,
+    # The installed task gets a result code instead of a message.
+    [switch]$Scheduled,
+    [switch]$CheckOnly,
+    [string]$StateDirectory,
     # After this long, it ends its own PowerShell process, whatever it's waiting for.
     [ValidateRange(1, 3600)][int]$MostSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+if ($CheckOnly -and -not $Scheduled) { throw 'Only the scheduled task checks the server key.' }
 if (-not $Endpoint.IsAbsoluteUri -or $Endpoint.Scheme -ne 'https' -or $Endpoint.UserInfo -or $Endpoint.Query -or $Endpoint.Fragment) {
     throw 'Use the HTTPS address shown in Settings.'
 }
@@ -107,16 +111,39 @@ function Get-RetryDelay([int]$status, [int]$attempt) {
     return 0
 }
 
+function Test-Untrusted($failure) {
+    for ($fault = $failure.Exception; $fault; $fault = $fault.InnerException) {
+        if ($fault -is [Net.WebException]) { return $fault.Status -eq 'TrustFailure' }
+        if ($fault -is [Security.Authentication.AuthenticationException]) { return $true }
+    }
+    return $false
+}
+
 function Send-LeasePost($client, [uri]$address, $post) {
     [byte[]]$packed = ConvertTo-PackedJson $post
     for ($attempt = 1; ; $attempt++) {
         $content = [Net.Http.ByteArrayContent]::new($packed) # a new one each time: sending it uses it up
         $content.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::new('application/json')
         $content.Headers.ContentEncoding.Add('gzip')
-        $reply = $client.PostAsync($address, $content).GetAwaiter().GetResult()
-        try { $status = [int]$reply.StatusCode } finally { $reply.Dispose() }
-        if ($status -eq 200) { return }
+        try {
+            try { $reply = $client.PostAsync($address, $content).GetAwaiter().GetResult() }
+            catch {
+                if (-not $Scheduled) { throw }
+                if (Test-Untrusted $_) { return 16 }
+                return 11
+            }
+            try {
+                $status = [int]$reply.StatusCode
+                if ($status -eq 200) {
+                    $answer = $reply.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                    if ($answer -cmatch '^\s*\{\s*"accepted"\s*:\s*true\s*\}\s*$') { return 0 }
+                    if ($Scheduled) { return 14 }
+                    throw 'Panoptes did not confirm the part.'
+                }
+            } finally { $reply.Dispose() }
+        } finally { $content.Dispose() }
         $delay = Get-RetryDelay $status $attempt
+        if ($delay -eq 0 -and $Scheduled) { return $status }
         if ($delay -eq 0) { throw "Panoptes answered $status to part $($post.part) of $($post.parts)." }
         Start-Sleep -Seconds $delay
     }
@@ -131,10 +158,23 @@ $null = $guard.AddScript({
     if (-not $ended.WaitOne($most)) { [Diagnostics.Process]::GetCurrentProcess().Kill() }
 }.ToString()).AddArgument($ended).AddArgument($MostSeconds * 1000)
 $null = $guard.BeginInvoke()
+$lock = $null
 try {
+    if ($Scheduled) {
+        if (-not $StateDirectory -or $null -eq $Key -or $CountOnly) { throw 'The task needs its key and state directory.' }
+        [Diagnostics.Process]::GetCurrentProcess().PriorityClass = [Diagnostics.ProcessPriorityClass]::BelowNormal
+        try { $lock = [IO.File]::Open("$StateDirectory/sender.lock", 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch [IO.IOException] {
+            if (($_.Exception.HResult -band 65535) -in 11,32,33) { return 13 }
+            throw
+        }
+    }
     $sentAt = ConvertTo-UtcText ([datetime]::UtcNow)
-    $list = Read-DhcpLeaseList
-    Write-Output "$($list.Leases.Length) leases in $($list.Networks) networks, of which $($list.Unread.Length) couldn't be read."
+    try { $list = Read-DhcpLeaseList } catch { if ($Scheduled) { return 10 }; throw }
+    if ($CheckOnly -and $list.Unread.Length) { return 10 }
+    if (-not $Scheduled) {
+        Write-Output "$($list.Leases.Length) leases in $($list.Networks) networks, of which $($list.Unread.Length) couldn't be read."
+    }
     if ($CountOnly) {
         Write-Output 'Nothing was sent.'
         return
@@ -152,7 +192,20 @@ try {
         # Only .NET sees the key from here on. Windows can log what commands are called with.
         $secret = [Net.NetworkCredential]::new('', $Key).Password
         $client.DefaultRequestHeaders.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $secret)
-        foreach ($post in (New-PostList $list $sentAt 5000)) { Send-LeasePost $client $Endpoint $post }
+        # The installer must read every scope, but only checks the endpoint and key.
+        if ($CheckOnly) { $posts = @(@{ form = 1; check = $true }) }
+        else { $posts = New-PostList $list $sentAt 5000 }
+        foreach ($post in $posts) {
+            $result = Send-LeasePost $client $Endpoint $post
+            if ($result -ne 0) { return $result }
+        }
+        if ($Scheduled) {
+            [IO.File]::WriteAllText("$StateDirectory/last-send", '')
+            return 0
+        }
         Write-Output 'Each part was accepted.'
     } finally { $client.Dispose() }
-} finally { $null = $ended.Set() }
+} finally {
+    $null = $ended.Set()
+    if ($lock) { $lock.Dispose() }
+}

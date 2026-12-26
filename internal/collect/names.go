@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/identity"
 )
 
 // DefaultLookupRate is how many DNS queries a second all reverse lookups together send,
@@ -455,7 +456,7 @@ func reverseNames(m *dns.Msg) ([]string, error) {
 	case len(names) == 0 && !m.Authoritative && !m.RecursionAvailable:
 		return nil, errors.New("the server only knows who to ask")
 	}
-	return names, nil
+	return slices.DeleteFunc(names, identity.Nobodys), nil
 }
 
 // exchangeDNS sends one query to a server and waits for its answer.

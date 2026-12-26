@@ -44,13 +44,12 @@ func checkManagementNetwork(set *apiv1.ManagementNetworkSettings) (m managementN
 	switch {
 	case err != nil:
 		return bad("%q isn't a network, such as 192.0.2.0/24", set.GetCidr())
-	case p != p.Masked():
-		return bad("%s isn't the start of a network; do you mean %s?", set.GetCidr(), p.Masked())
 	case !p.Addr().Is4():
 		return bad("a network with gear is an IPv4 one, for now")
 	case p.Bits() < largestManagement:
 		return bad("%s is too large: a network with gear is a /%d at most, because each of its addresses is asked", p, largestManagement)
 	}
+	p = p.Masked() // as parseNetwork does
 	if special := neverSwept(p); special != "" {
 		return bad("%s has %s addresses, so no gear is managed there", p, special)
 	}

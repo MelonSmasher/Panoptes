@@ -8,6 +8,7 @@
 !internal
 !web
 !deploy/install
+!tools/dhcp
 !tools/nps
 !tools/shared
 !deploy/compose/eye.yaml

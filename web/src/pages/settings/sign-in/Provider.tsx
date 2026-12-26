@@ -76,11 +76,12 @@ function ProviderEntry({ provider, hides, onEdit }: { provider: Provider; /** Th
       past={!on}
       actions={[
         { name: on ? "Edit" : "Turn on again", run: async () => onEdit((await edit(provider.id)).id) },
-        on
-          ? { name: "Turn off", panel: (close) => <TurnOff directory={provider} close={close} /> }
-          : {
+        ...(on ? [{ name: "Turn off", panel: (close: () => void) => <TurnOff directory={provider} close={close} /> }] : []),
+        ...(on && people > 0
+          ? []
+          : [{
               name: "Delete",
-              panel: (close) => (
+              panel: (close: () => void) => (
                 <RemoveDirectory
                   directory={provider}
                   close={close}
@@ -93,7 +94,7 @@ function ProviderEntry({ provider, hides, onEdit }: { provider: Provider; /** Th
                   }
                 />
               ),
-            },
+            }]),
       ]}
     >
       <Where settings={settings} after={on ? undefined : "Turned off"} />

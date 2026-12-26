@@ -623,7 +623,7 @@ func TestIntegrationTurningDirectoriesOnAndOff(t *testing.T) {
 	test(moved, "sam", samsPassword)
 	refused(t, "another directory in its place", admin.TurnOnDirectory, on(moved), connect.CodeFailedPrecondition, "another directory")
 
-	refused(t, "removing it while it's on", admin.RemoveDirectory, &apiv1.RemoveDirectoryRequest{DirectoryId: o.id}, connect.CodeFailedPrecondition, "off first")
+	refused(t, "removing it while it's on and Sam is linked", admin.RemoveDirectory, &apiv1.RemoveDirectoryRequest{DirectoryId: o.id}, connect.CodeFailedPrecondition, "still linked")
 	call(t, admin.TurnOffDirectory, &apiv1.TurnOffDirectoryRequest{DirectoryId: o.id})
 	if b.who() != "" {
 		t.Error("Sam's session goes on")
@@ -1086,6 +1086,9 @@ func TestIntegrationALinkToADirectoryThatsGone(t *testing.T) {
 		},
 		"removed": func(o *staffroom, admin *browser) {
 			call(o.t, admin.signInSettings().TurnOffDirectory, &apiv1.TurnOffDirectoryRequest{DirectoryId: o.id})
+			call(o.t, admin.signInSettings().RemoveDirectory, &apiv1.RemoveDirectoryRequest{DirectoryId: o.id})
+		},
+		"removed while it's on": func(o *staffroom, admin *browser) {
 			call(o.t, admin.signInSettings().RemoveDirectory, &apiv1.RemoveDirectoryRequest{DirectoryId: o.id})
 		},
 		"changed": func(o *staffroom, _ *browser) { o.changes(func(s *apiv1.LdapSettings) { s.Tries = 2 }) },

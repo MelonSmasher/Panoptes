@@ -95,7 +95,7 @@ type SignInSettingsServiceClient interface {
 	// TurnOffDirectory ends the sessions of everybody who's linked to it. They stay linked. Their keys go on,
 	// unless the request says otherwise: nobody asks the directory about them while it's off.
 	TurnOffDirectory(context.Context, *connect.Request[v1.TurnOffDirectoryRequest]) (*connect.Response[v1.TurnOffDirectoryResponse], error)
-	// RemoveDirectory is FAILED_PRECONDITION while it's on, or while anybody is linked to it.
+	// RemoveDirectory is FAILED_PRECONDITION while anybody is linked to it. One that's on is turned off with it.
 	RemoveDirectory(context.Context, *connect.Request[v1.RemoveDirectoryRequest]) (*connect.Response[v1.RemoveDirectoryResponse], error)
 }
 
@@ -268,7 +268,7 @@ type SignInSettingsServiceHandler interface {
 	// TurnOffDirectory ends the sessions of everybody who's linked to it. They stay linked. Their keys go on,
 	// unless the request says otherwise: nobody asks the directory about them while it's off.
 	TurnOffDirectory(context.Context, *connect.Request[v1.TurnOffDirectoryRequest]) (*connect.Response[v1.TurnOffDirectoryResponse], error)
-	// RemoveDirectory is FAILED_PRECONDITION while it's on, or while anybody is linked to it.
+	// RemoveDirectory is FAILED_PRECONDITION while anybody is linked to it. One that's on is turned off with it.
 	RemoveDirectory(context.Context, *connect.Request[v1.RemoveDirectoryRequest]) (*connect.Response[v1.RemoveDirectoryResponse], error)
 }
 

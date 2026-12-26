@@ -47,7 +47,7 @@ service SignInSettingsService {
   // TurnOffDirectory ends the sessions of everybody who's linked to it. They stay linked. Their keys go on,
   // unless the request says otherwise: nobody asks the directory about them while it's off.
   rpc TurnOffDirectory(TurnOffDirectoryRequest) returns (TurnOffDirectoryResponse);
-  // RemoveDirectory is FAILED_PRECONDITION while it's on, or while anybody is linked to it.
+  // RemoveDirectory is FAILED_PRECONDITION while anybody is linked to it. One that's on is turned off with it.
   rpc RemoveDirectory(RemoveDirectoryRequest) returns (RemoveDirectoryResponse);
 }
 

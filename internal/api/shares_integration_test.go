@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -32,6 +33,7 @@ func TestIntegrationOneUserLeavesRoomForOthers(t *testing.T) {
 		}
 	}
 
+	f.srv.exportWait = 50 * time.Millisecond
 	busy(f.srv.ownExports, exportsEach)
 	if got, _ := f.as("acme-member").download("", "csv", ""); got.status != http.StatusTooManyRequests || !strings.Contains(got.body, "your other exports") {
 		t.Errorf("one export more than a user can have: %+v", got)

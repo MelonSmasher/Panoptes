@@ -1,0 +1,11 @@
+#requires -Version 5.1
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. "$PSScriptRoot/PanoptesDhcpLeases.ps1"
+$base = Get-SenderFolder
+$task = Get-SenderTask (Get-SenderScheduler) $base
+if (-not (Test-SenderInstallation $task $base)) { Write-Output 'The sender is not installed.'; return }
+Assert-SenderSchedule $task
+Get-SenderStatus $task "$base/state"

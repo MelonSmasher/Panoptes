@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -639,11 +640,16 @@ func TestIntegrationEyeLifecycle(t *testing.T) {
 	// Commands reach it, and so do its answers.
 	now := &apiv1.CollectNowRequest{EyeId: id.EyeID, RangeId: r.GetRangeId()}
 	refused(t, "an eye that doesn't listen", b.eyes().CollectNow, now, connect.CodeUnavailable, "Attic doesn't answer")
-	outcome := eyev1.CommandOutcome_COMMAND_OUTCOME_ACCEPTED
+	// The range is new, and the eye only has it the third time.
+	var asked atomic.Int32
 	sub, err := nc.Subscribe(natsauth.EyeSubject(bus.CommandSubject(id.OrgID, id.EyeID)), func(m *nats.Msg) {
 		command := &eyev1.Command{}
 		if err := proto.Unmarshal(m.Data, command); err != nil || len(command.GetCollectNow().GetRangeIds()) != 1 {
 			t.Errorf("the command is %v, %v", command, err)
+		}
+		outcome := eyev1.CommandOutcome_COMMAND_OUTCOME_ACCEPTED
+		if asked.Add(1) < 3 {
+			outcome = eyev1.CommandOutcome_COMMAND_OUTCOME_NOT_IN_CONFIG
 		}
 		body, err := anypb.New(&eyev1.CommandReply{Outcome: outcome, Started: 2, AlreadyRunning: 1, Message: "the guard is missing"})
 		if err != nil {
@@ -668,6 +674,11 @@ func TestIntegrationEyeLifecycle(t *testing.T) {
 	if got := call(t, b.eyes().CollectNow, now); got.GetStarted() != 2 || got.GetAlreadyRunning() != 1 {
 		t.Errorf("the eye said %v", got)
 	}
+	if n := asked.Load(); n != 3 {
+		t.Errorf("the eye was asked %d times, want 3", n)
+	}
+	asked.Store(-1000) // it never gets it
+	refused(t, "a range that the eye never gets", b.eyes().CollectNow, now, connect.CodeFailedPrecondition, "doesn't have this in its config yet")
 	if err := sub.Drain(); err != nil {
 		t.Fatal(err)
 	}

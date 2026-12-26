@@ -71,9 +71,9 @@ function DirectoryEntry({ directory, onEdit }: { directory: Directory; onEdit(dr
           name: on ? "Edit" : "Turn on again",
           run: async () => onEdit((await edit(directory.id)).id),
         },
-        on
-          ? { name: "Turn off", panel: (close) => <TurnOff directory={directory} close={close} /> }
-          : { name: "Delete", panel: (close) => <RemoveDirectory directory={directory} close={close} /> },
+        ...(on ? [{ name: "Turn off", panel: (close: () => void) => <TurnOff directory={directory} close={close} /> }] : []),
+        // Whoever is linked to one that's on would have no way in, so it's turned off first.
+        ...(!on || people === 0 ? [{ name: "Delete", panel: (close: () => void) => <RemoveDirectory directory={directory} close={close} /> }] : []),
       ]}
     >
       <p>

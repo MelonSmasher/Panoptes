@@ -43,6 +43,34 @@ func TestLookupIsNotPresence(t *testing.T) {
 	}
 }
 
+// systemd-resolved makes up names for the addresses that it knows by itself. They're nobody's, whichever eye still sends them.
+func TestNamesThatAreNobodys(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		says []string
+		want string
+	}{
+		"the gateway":                  {[]string{"_gateway."}, ""},
+		"in capitals, without the dot": {[]string{"_GATEWAY"}, ""},
+		"the way out":                  {[]string{"_outbound"}, ""},
+		"its own addresses":            {[]string{"_localdnsstub", "_localdnsproxy"}, ""},
+		"next to a real one":           {[]string{"_gateway", "core.example"}, "core.example"},
+		"in somebody's own zone":       {[]string{"_gateway.example"}, "_gateway.example"},
+		"somebody's name":              {[]string{"gateway"}, "gateway"},
+	} {
+		l := newLab(t)
+		l.apply(arp(0, ip1, macA))
+		l.lookups(looked(20, ip1, tc.says...))
+		l.want(name, rdns(l.device(macA)), tc.want)
+	}
+	// It takes the place of one that was stored before.
+	l := newLab(t)
+	l.apply(arp(0, ip1, macA))
+	l.lookups(looked(10, ip1, "old.example"))
+	l.lookups(looked(20, ip1, "_gateway"))
+	l.want("after an old name", rdns(l.device(macA)), "")
+}
+
 // Rule: with no device yet, a result waits on the address record. It's placed when a binding
 // opens around its time, and only then.
 func TestLookupWaitsForABinding(t *testing.T) {

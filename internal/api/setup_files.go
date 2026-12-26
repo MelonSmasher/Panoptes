@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/melonsmasher/panoptes/tools/dhcp"
 	"github.com/melonsmasher/panoptes/tools/nps"
 	senders "github.com/melonsmasher/panoptes/tools/shared"
 )
@@ -30,6 +31,7 @@ type setupFiles struct {
 // setups are the scripts by the name of their folder in the zip. It must not be Panoptes-NPS in any spelling: that's where the
 // installer puts them, and somebody may unpack the zip right beside it.
 var setups = map[string]setupFiles{
+	"panoptes-leases":  {[]fs.ReadDirFS{dhcp.Files, senders.Files}, strings.TrimPrefix(leasesPattern, "POST ")},
 	"panoptes-signins": {[]fs.ReadDirFS{nps.Files, senders.Files}, strings.TrimPrefix(networkPostPattern, "POST ")}, //nolint:misspell // a file name
 }
 

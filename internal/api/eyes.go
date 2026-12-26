@@ -538,6 +538,31 @@ func (s eyeService) CollectNow(ctx context.Context, req *connect.Request[apiv1.C
 // commandWait is how long an eye has to answer.
 const commandWait = 10 * time.Second
 
+// askAgain is how long to wait before an eye that doesn't have something in its config yet is asked once more.
+const askAgain = 500 * time.Millisecond
+
+// send asks an eye until it has in its config what this is about, or ctx is over: what somebody has just added reaches it
+// within seconds. Before that it does nothing, so it can be asked again.
+func (s *Server) send(ctx context.Context, orgID, eyeID string, c *eyev1.Command) (*eyev1.CommandReply, error) {
+	reply, err := bus.Send(ctx, s.cfg.NATS, orgID, eyeID, c)
+	if err != nil {
+		return nil, err
+	}
+	for reply.GetOutcome() == eyev1.CommandOutcome_COMMAND_OUTCOME_NOT_IN_CONFIG {
+		select {
+		case <-ctx.Done():
+			return reply, nil // it did answer
+		case <-time.After(askAgain):
+		}
+		if next, err := bus.Send(ctx, s.cfg.NATS, orgID, eyeID, c); err == nil {
+			reply = next
+		} else if ctx.Err() == nil {
+			return nil, err
+		}
+	}
+	return reply, nil
+}
+
 // command has an eye do something, and returns what it answers if it does. name is the eye's, and
 // wont is what to say if it can't at the moment, such as "isn't collecting".
 func (s *Server) command(ctx context.Context, orgID, eyeID, name, wont string, wait time.Duration, c *eyev1.Command) (*eyev1.CommandReply, error) {
@@ -546,7 +571,7 @@ func (s *Server) command(ctx context.Context, orgID, eyeID, name, wont string, w
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	reply, err := bus.Send(ctx, s.cfg.NATS, orgID, eyeID, c)
+	reply, err := s.send(ctx, orgID, eyeID, c)
 	if errors.Is(err, bus.ErrNoAnswer) {
 		return nil, refuse(connect.CodeUnavailable, "%s doesn't answer; it may be offline", name)
 	}

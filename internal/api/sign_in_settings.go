@@ -1165,10 +1165,7 @@ func (s signInSettingsService) RemoveDirectory(ctx context.Context, req *connect
 		if err != nil {
 			return err
 		}
-		if d.on {
-			return refuse(connect.CodeFailedPrecondition, "turn it off first")
-		}
-		// Nobody new can be linked to it meanwhile, because it's off.
+		// Nobody new can be linked to it meanwhile: whoever does that holds its row first, and then looks whether it's still there.
 		var people int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM users WHERE org_id = $1 AND link_issuer = $2`, who.orgID, d.issuer).Scan(&people); err != nil {
 			return fmt.Errorf("counting a directory's people: %w", err)
@@ -1176,7 +1173,7 @@ func (s signInSettingsService) RemoveDirectory(ctx context.Context, req *connect
 		if people > 0 {
 			return refuse(connect.CodeFailedPrecondition, "%d people are still linked to it; give them passwords first, under People", people)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE sign_on_providers SET removed_at = $3, secret = '' WHERE org_id = $1 AND provider_id = $2`, who.orgID, id, s.now()); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE sign_on_providers SET removed_at = $3, off_since = coalesce(off_since, $3), secret = '' WHERE org_id = $1 AND provider_id = $2`, who.orgID, id, s.now()); err != nil {
 			return fmt.Errorf("removing a directory: %w", err)
 		}
 		if err := dropLinks(ctx, tx, who.orgID, d.issuer); err != nil {

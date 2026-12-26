@@ -263,7 +263,6 @@ func TestIntegrationRanges(t *testing.T) {
 		"a site that isn't there": {elsewhere, connect.CodeNotFound, "no such site"},
 		"the internet":            {behindRouter("east", "203.0.113.0/24", "203.0.113.1"), invalid, "owned networks"},
 		"two routing tables":      {wrongSpace, invalid, "one routing table"},
-		"too much":                {behindRouter("east", "10.0.0.0/12", "10.0.0.1"), invalid, "if nothing answers"},
 	} {
 		refused(t, what, create, &apiv1.CreateRangeRequest{Settings: tt.settings}, tt.code, tt.says)
 	}
@@ -327,7 +326,11 @@ func TestIntegrationCheckRange(t *testing.T) {
 		t.Errorf("as a change, it takes %d seconds, and before %d", got, r.GetSweepSeconds())
 	}
 	big.GetRouted().SweepMinutes = 5
-	refused(t, "too often", s.CheckRange, &apiv1.CheckRangeRequest{RangeId: r.GetRangeId(), Settings: big}, connect.CodeInvalidArgument, "if nothing answers")
+	call(t, s.CheckRange, &apiv1.CheckRangeRequest{RangeId: r.GetRangeId(), Settings: big})
+	// It's saved as often as the eye can, and says so.
+	if got := call(t, s.UpdateRange, &apiv1.UpdateRangeRequest{RangeId: r.GetRangeId(), Settings: big}).GetRange().GetSettings().GetRouted().GetSweepMinutes(); got < 17 || got > 19 {
+		t.Errorf("it's swept every %d minutes, want about 18", got)
+	}
 	refused(t, "a range that isn't there", s.CheckRange, &apiv1.CheckRangeRequest{RangeId: "x", Settings: big}, connect.CodeNotFound, "no such range")
 }
 
@@ -347,6 +350,52 @@ func TestIntegrationLastSweep(t *testing.T) {
 	want := &apiv1.Range_Sweep{FinishedAt: at(0), Problem: "the anchor is silent", LastOkAt: at(time.Hour), BlanketResponder: true}
 	if diff := cmp.Diff(want, ranges[0].GetLastSweep(), protocmp.Transform()); diff != "" {
 		t.Errorf("wrong last sweep (-want +got):\n%s", diff)
+	}
+}
+
+// A range whose anchor is excluded gets another one by itself, if there's a switch or a router that's surely there.
+func TestIntegrationAnExcludedAnchor(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withKey(t))
+	f.networks()
+	east := f.enrolled("acme", "east")
+	b := f.as("acme-admin")
+	s := b.settings()
+	call(t, s.CreateRange, &apiv1.CreateRangeRequest{Settings: behindRouter("east", "10.0.0.0/24", "10.0.0.1")})
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES
+		('acme', 'core', 'core', '10.0.0.2', 'hq', 'lan'), ('acme', 'dist', 'dist', '10.0.0.3', 'hq', 'lan'), ('acme', 'lab', 'lab', '10.0.0.4', 'hq', 'lab'), ('acme', 'old', 'old', '10.0.0.5', 'hq', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES ('acme', 'dist', 'lan', '10.0.0.130', 1, 24)`)
+	// The laptop has answered last, but isn't always there. What's in the lab is another host, and the old switch hasn't answered for days.
+	f.exec(`INSERT INTO address_probes (org_id, address_space_id, ip, tcp_port, answered_at) VALUES
+		('acme', 'lan', '10.0.0.77', 0, $1), ('acme', 'lan', '10.0.0.4', 0, $1), ('acme', 'lan', '10.0.0.2', 0, $2), ('acme', 'lan', '10.0.0.130', 0, $3), ('acme', 'lan', '10.0.0.5', 0, $4)`,
+		noon, noon.Add(-time.Hour), noon.Add(-2*time.Hour), noon.Add(-25*time.Hour))
+	anchor := func() string {
+		return call(t, s.GetSettings, &apiv1.GetSettingsRequest{}).GetRanges()[0].GetSettings().GetRouted().GetAnchor()
+	}
+	before := east.config().GetVersion()
+
+	x := call(t, s.CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "10.0.0.1", AddressSpaceId: "lan"}).GetExclusion()
+	if got := anchor(); got != "10.0.0.2" {
+		t.Errorf("the anchor is %s, want the switch that answered last", got)
+	}
+	if got := east.config().GetVersion(); got != before+1 {
+		t.Errorf("the eye has version %d, want one more than %d", got, before)
+	}
+	// The same goes for one that's widened.
+	call(t, s.UpdateExclusion, &apiv1.UpdateExclusionRequest{ExclusionId: x.GetExclusionId(), Cidr: "10.0.0.0/29", AddressSpaceId: "lan"})
+	if got := anchor(); got != "10.0.0.130" {
+		t.Errorf("the anchor is %s, want the other address of a switch", got)
+	}
+	var said string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(details->>'anchor', ' ' ORDER BY at, entry_id) FROM audit_log WHERE org_id = 'acme' AND action = 'range.changed'`).Scan(&said); err != nil {
+		t.Fatal(err)
+	}
+	if want := `["10.0.0.1", "10.0.0.2"] ["10.0.0.2", "10.0.0.130"]`; said != want {
+		t.Errorf("the log says %s, want %s", said, want)
+	}
+	refused(t, "the last one", s.CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "10.0.0.128/25", AddressSpaceId: "lan"}, connect.CodeFailedPrecondition, "no switch or router there has answered in the last day")
+	if got := anchor(); got != "10.0.0.130" {
+		t.Errorf("nothing was excluded, and the anchor is %s", got)
 	}
 }
 

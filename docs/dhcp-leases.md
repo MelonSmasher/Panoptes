@@ -17,37 +17,60 @@ Descriptions, policies and DNS settings stay on the server. Nothing is changed t
 
 ## Windows Server
 
-`tools/dhcp/Send-DhcpLeases.ps1` runs on the DHCP server itself, in Windows PowerShell 5.1. It needs nothing installed. It
-reads with `Get-DhcpServerv4Scope` and `Get-DhcpServerv4Lease`, sends the list once, and ends. It leaves nothing behind.
+### Send every 15 minutes
 
-1. In Panoptes, open **Settings, DHCP servers** and choose **Add a server that sends leases**. Pick the address space that
-   its networks are in, and copy the key. Each server has a key of its own.
-2. Copy the script to a folder on the DHCP server that only administrators can change.
-3. Look first, without sending anything:
+On each DHCP server, use 64-bit Windows PowerShell 5.1 as an administrator. The local computer must trust the HTTPS
+certificate of your Panoptes installation.
 
-   ```powershell
-   .\Send-DhcpLeases.ps1 -Endpoint https://inventory.example.net/api/v1/dhcp-leases -CountOnly
-   ```
+1. In **Settings → DHCP servers**, choose **Add a server that sends leases**, pick the address space and create a separate
+   key for each server. Keep that page open until you have pasted the key.
+2. Download the scripts on the DHCP server. In the folder with the download, run the command on the page. It uses your
+   version in place of `dev`. Use a local folder that other users cannot change.
+3. Check the address that the installer shows, then paste the key at the hidden prompt.
 
-4. Run it again without `-CountOnly`. It asks for the key.
+```powershell
+Unblock-File .\panoptes-leases-dev.zip -ErrorAction Stop; Expand-Archive .\panoptes-leases-dev.zip . -Force -ErrorAction Stop; .\panoptes-leases\Install-PanoptesDhcpLeases.ps1
+```
 
-The account has to be allowed to read the leases. The group **DHCP Users** is meant for looking only, so try it first. We
-haven't confirmed yet that it's enough for both commands.
+The installer creates a Windows task named **Panoptes DHCP Leases**. It runs as SYSTEM and first checks that it can
+read the IPv4 scopes and the leases in every scope. If any read fails, it stops before contacting Panoptes.
+If the reads succeed, it sends only `{"form":1,"check":true}` with the server key. This checks the key and address
+without replacing the list, interrupting an upload or updating the server's last complete report.
 
-The script ends after 10 minutes at the latest, even if a command hangs or nobody types the key. `-MostSeconds` changes that.
-It then ends its own PowerShell process, so start it in a window of its own. This matters over SSH: closing the connection
-doesn't end a PowerShell process on the Windows server. The script writes no files. If you copied it there only to try it,
-delete the copy yourself.
+The first scheduled run sends the leases. The task uses priority 8 and the reader runs at BelowNormal. Each run has ten
+minutes and a new run skips its turn if one is still running.
+The task only reads DHCP with `Get-DhcpServerv4Scope` and `Get-DhcpServerv4Lease`. The installer changes no groups,
+DHCP settings, certificate trust or script policies. It keeps the scripts, encrypted key and status under
+`Program Files\Panoptes-DHCP`, accessible to administrators and SYSTEM.
 
-“Each part was accepted.” confirms receipt of the individual parts. Check the time of the last complete list in Settings.
-If a part was discarded before the others arrived, the previous list stays in use.
+In the unpacked folder, run `.\Get-PanoptesDhcpLeases.ps1` to see the task status. Its last successful contact includes
+the installation check. **Settings → DHCP servers** shows when the last complete list arrived.
+To update, choose **Update the scripts** on the same page and run the new installer. Press Enter at the key prompt to
+keep the current key when the address is unchanged. To remove the task and its files, run
+`.\Remove-PanoptesDhcpLeases.ps1`. Delete the server in Settings to revoke its key. Delete the download and unpacked
+folder when you no longer need them.
 
-If Panoptes answers 429 or 503, the script tries that part again after 5 and after 30 seconds.
+### Send once by hand
 
-If a network can't be read, the script names it, and what Panoptes knew of it stays. If none can be read, it sends nothing.
-The names are there about a minute after the list. There's no scheduled task yet. A lease stops competing with
-other names a day after it ends. A lease without an end stops competing 30 days after the server last confirmed it.
-An unread network doesn't extend that time. If there is no other name, the device keeps its last one.
+Run `Send-DhcpLeases.ps1` from the unpacked folder or from `tools/dhcp`. Use an account that can read scopes and leases.
+To see just the counts without contacting Panoptes, run this in a separate Windows PowerShell window.
+
+```powershell
+.\Send-DhcpLeases.ps1 -Endpoint https://inventory.example.net/api/v1/dhcp-leases -CountOnly
+```
+
+Run it again without `-CountOnly` to send a list. It prompts for the key. The manual run writes no files.
+The script ends its own PowerShell process after ten minutes, even if a command hangs or a prompt waits for input.
+Use `-MostSeconds` to change that limit.
+
+“Each part was accepted.” confirms receipt of the individual parts. If a part was discarded before the others arrived,
+the previous complete list stays in use. If Panoptes answers 429 or 503, the script tries that part again after 5 and
+after 30 seconds.
+
+If a network can't be read on a regular run, Panoptes keeps what it knew of it. If none can be read, nothing is sent.
+Names appear about a minute after a complete list. A lease stops competing with other names a day after it ends.
+A lease without an end stops competing 30 days after the server last confirmed it. An unread network doesn't extend
+that time. If there is no other name, the device keeps its last one.
 
 ## Other DHCP servers
 

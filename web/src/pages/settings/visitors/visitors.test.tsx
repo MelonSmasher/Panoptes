@@ -109,3 +109,21 @@ test("as long as the server doesn't let anybody mark one, there's no button, and
   await screen.findByRole("heading", { name: "This server doesn't support marking guest networks" });
   expect(screen.queryByRole("button", { name: "Mark a network" })).toBeNull();
 });
+
+test("a larger one takes in the smaller one that's marked already, and says so first", async () => {
+  const user = userEvent.setup();
+  renderSettings("/settings/visitors");
+  const small = await row("203.0.113.0/24");
+  expect(small.textContent).toContain("VLAN 50");
+  await user.click(screen.getByRole("button", { name: "Mark a network" }));
+  await user.selectOptions(screen.getByLabelText("Network"), "Another one, or several at once");
+  await user.selectOptions(screen.getByLabelText("Address space"), "guest");
+  await user.type(screen.getByLabelText("Its address"), "203.0.0.0/16");
+  await screen.findByText("203.0.113.0/24 becomes part of it.");
+  await user.clear(screen.getByLabelText("VLANs"));
+  await user.type(screen.getByLabelText("VLANs"), "60");
+  await user.click(screen.getByRole("button", { name: "Mark the network" }));
+  await screen.findByText(/^203\.0\.0\.0\/16 is for visitors from now on\./);
+  expect((await row("203.0.0.0/16")).textContent).toContain("VLAN 50 and 60");
+  expect(screen.queryByRole("heading", { name: "203.0.113.0/24" })).toBeNull();
+});

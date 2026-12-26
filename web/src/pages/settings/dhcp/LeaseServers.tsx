@@ -1,7 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLeases, type LeaseServer } from "../../../api/dhcpLeases";
 import { useSession } from "../../../auth/SessionGate";
+import { CopyText } from "../../../parts/CopyText";
 import { SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Part, useDone } from "../../../parts/Section";
@@ -11,7 +12,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { Pivot } from "../../search/parts/Pivot";
 import { partQuery, useSettingsApi } from "../data/source";
-import { Secret } from "../keys/parts";
+import { SenderSteps } from "../keys/SenderSteps";
 import { Loaded } from "../parts";
 
 const queryKey = ["dhcp-leases"];
@@ -32,15 +33,27 @@ export function LeaseServers() {
   return (
     <Part
       title="Names from leases"
-      intro={<p>A DHCP server knows what each device calls itself. It can send that here, also for networks that no eye listens to. A script for Windows Server is in <code>tools/dhcp</code>.</p>}
+      intro={<p>Windows DHCP servers can send device names from their leases every 15 minutes.</p>}
       add={admin ? { name: "Add a server that sends leases", panel: (close) => <Add close={close} /> } : undefined}
     >
       <Loaded query={{ queryKey: [...queryKey, "servers"], queryFn: ({ signal }) => api.servers(signal), refetchInterval: 60_000 }} what="the servers that send leases">
         {(servers) =>
           servers.length === 0 ? <p>No server sends its leases yet.</p> : (
-            <Entries>
-              {servers.map((server) => <Server key={server.id} server={server} admin={admin} />)}
-            </Entries>
+            <>
+              <Entries>
+                {servers.map((server) => <Server key={server.id} server={server} admin={admin} />)}
+              </Entries>
+              {admin && (
+                <details className="more">
+                  <summary>Update the scripts</summary>
+                  <div className="addeye">
+                    <SenderSteps server="DHCP" Heading="h3">
+                      <li><h3>Press Enter to keep the installed key</h3></li>
+                    </SenderSteps>
+                  </div>
+                </details>
+              )}
+            </>
           )
         }
       </Loaded>
@@ -85,7 +98,19 @@ function Add({ close }: { close(): void }) {
   const cache = useQueryClient();
   const [created, setCreated] = useState<{ name: string; secret: string }>();
   if (created) {
-    return <Secret {...created} exampleLabel="Run this on the DHCP server, in Windows PowerShell. It asks for the key." example={`.\\Send-DhcpLeases.ps1 -Endpoint ${window.location.origin}/api/v1/dhcp-leases`} close={close} />;
+    return (
+      <div className="addeye">
+        <h2>Set up <Untrusted text={created.name} /></h2>
+        <SenderSteps server="DHCP" Heading="h3">
+          <li>
+            <h3>Paste the key</h3>
+            <p className="addeye__aside">It isn't shown again.</p>
+            <CopyText label="The key" text={created.secret} />
+          </li>
+        </SenderSteps>
+        <div><button className="button" type="button" onClick={close}>I've copied the key</button></div>
+      </div>
+    );
   }
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
