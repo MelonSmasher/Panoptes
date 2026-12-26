@@ -1177,7 +1177,28 @@
         "type": "text"
       },
       "virtual": {"type": "keyword"},
-      "visitor": {"type": "boolean"}
+      "visitor": {"type": "boolean"},
+      "vulns": {
+        "properties": {
+          "confidence": {"type": "keyword"},
+          "cvss": {"type": "double"},
+          "epss": {"type": "double"},
+          "id": {
+            "doc_values": false,
+            "fields": {
+              "folded": {"ignore_above": 256, "index": false, "normalizer": "lowercase", "type": "keyword"},
+              "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+            },
+            "ignore_above": 1024,
+            "normalizer": "lowercase",
+            "type": "keyword"
+          },
+          "kev": {"type": "boolean"},
+          "severity": {"type": "keyword"},
+          "suppressed": {"type": "boolean"}
+        },
+        "type": "nested"
+      }
     }
   },
   "settings": {

@@ -51,7 +51,9 @@ func proxyInFront(t *testing.T, onlyOS bool) {
 			w.want(step.what, queue, "d1 true false")
 			w.want(step.what+", the news", `SELECT device_id, what FROM vuln_news`, "d1 lan 192.0.2.10 tcp 80")
 		} else {
-			w.want(step.what, queue)
+			// Whatever a complete scan finds is compared once more, for when the device is gone. That's quiet, and no news.
+			w.want(step.what, queue, "d1 true true")
+			w.want(step.what+", the news", `SELECT device_id, what FROM vuln_news`)
 		}
 		w.step(24 * time.Hour)
 	}
@@ -130,7 +132,7 @@ func TestIntegrationHTTP2IsTurnedOn(t *testing.T) {
 		if step.again {
 			w.want(step.what, queue, "d1 true false")
 		} else {
-			w.want(step.what, queue)
+			w.want(step.what, queue, "d1 true true") // see above
 		}
 		w.step(24 * time.Hour)
 	}

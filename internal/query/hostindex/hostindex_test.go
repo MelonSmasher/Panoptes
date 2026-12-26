@@ -476,3 +476,60 @@ func TestBareWordsFindMakers(t *testing.T) {
 		}
 	}
 }
+
+func TestTopLevelVulnsCompileAndFacets(t *testing.T) {
+	t.Parallel()
+	// Pure vuln query and negated bare word + vuln query compile against top-level "vulns"
+	// (silent mode omits the service inner_hits branch).
+	for _, text := range []string{"vuln:CVE-2026-0001", "-vuln:CVE-2026-0001", "vuln.kev:true vuln.severity:critical", "-cisco vuln.kev:true"} {
+		s, err := Compile(query.Parse(text, query.Options{Phase: 7}), Options{Now: now, Silent: true})
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		got := string(JSON(s.Query))
+		if !strings.Contains(got, `"path":"vulns"`) {
+			t.Errorf("%s (silent): expected top-level vulns path, got %s", text, got)
+		}
+		if strings.Contains(got, `"path":"services.vulns"`) {
+			t.Errorf("%s (silent): unexpected services.vulns path, got %s", text, got)
+		}
+		loud, err := Compile(query.Parse(text, query.Options{Phase: 7}), Options{Now: now})
+		if err != nil {
+			t.Fatalf("%s (loud): %v", text, err)
+		}
+		if loudJSON := string(JSON(loud.Query)); !strings.Contains(loudJSON, `"path":"vulns"`) {
+			t.Errorf("%s (loud): expected top-level vulns path, got %s", text, loudJSON)
+		}
+	}
+	// Service-scoped query stays on services.vulns, and Exploited stays on services.vulns.
+	s, err := Compile(query.Parse("port:443 vuln.kev:true", query.Options{Phase: 7}), Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(JSON(s.Query)); !strings.Contains(got, `"path":"services.vulns"`) {
+		t.Errorf("port:443 vuln.kev:true: expected services.vulns, got %s", got)
+	}
+	if got := string(JSON(Exploited("exp"))); !strings.Contains(got, `"path":"services.vulns"`) {
+		t.Errorf("Exploited must stay on services.vulns, got %s", got)
+	}
+
+	// Unscoped facet uses top-level "vulns"; service-scoped facet stays on "services.vulns".
+	facets, issues := query.ParseFacets("vuln:5", 5, query.Options{Phase: 7})
+	if len(issues) > 0 {
+		t.Fatal(issues)
+	}
+	unscoped, err := Facets(query.Parse("", query.Options{Phase: 7}), facets, Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(JSON(unscoped)); !strings.Contains(got, `"path":"vulns"`) || strings.Contains(got, `"path":"services.vulns"`) {
+		t.Errorf("unscoped vuln facet: got %s", got)
+	}
+	scoped, err := Facets(query.Parse("product:nginx", query.Options{Phase: 7}), facets, Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(JSON(scoped)); !strings.Contains(got, `"path":"services.vulns"`) {
+		t.Errorf("service-scoped vuln facet: got %s", got)
+	}
+}

@@ -120,8 +120,9 @@ type Device struct {
 	// more closed ones than the document shows.
 	Bindings []Binding
 	// Locations are where its MAC addresses are plugged in.
-	Locations []Location
-	Services  []Service
+	Locations   []Location
+	Services    []Service
+	DeviceVulns []Vulnerability
 	// SNMP is what it says about itself, if it's polled.
 	SNMP SNMP
 }

@@ -34,6 +34,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/blob"
 	"github.com/melonsmasher/panoptes/internal/classify/devices"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -67,6 +68,8 @@ type Config struct {
 	HistoryKept time.Duration
 	// Now is the clock. Default time.Now.
 	Now func() time.Time
+	// trusted is inventory.Trusted, unless a test says that its own time can be trusted.
+	trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// noDaily leaves the daily scans as they are though every port is to be tried. It's for tests of what else there is.
 	noDaily bool
 	// retry is how long a message waits that couldn't be dealt with. Default 10 s.
@@ -87,6 +90,9 @@ func (c Config) withDefaults() Config {
 	def(&c.retry, 10*time.Second)
 	if c.Pictures <= 0 {
 		c.Pictures = 3
+	}
+	if c.trusted == nil {
+		c.trusted = inventory.Trusted
 	}
 	c.Pictures = min(c.Pictures, contract.MaxUploads)
 	if c.Now == nil {

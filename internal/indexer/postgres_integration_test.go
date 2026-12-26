@@ -927,13 +927,19 @@ func TestIntegrationDevicesWithoutVulnerabilities(t *testing.T) {
 	t.Parallel()
 	looks := 0
 	for _, p := range parts {
-		looks += strings.Count(p.sql, "vuln_matches")
-		if left := strings.Replace(p.sql, vulnsOf, "", 1); strings.Contains(left, "vuln_") {
-			t.Errorf("without vulnsOf, a query still looks for vulnerabilities: %s", left)
+		left := withoutVulns(p.sql)
+		if (left == "") != (p.sql == deviceVulnsSQL) {
+			t.Errorf("only the device vulnerability query should be skipped: %s", p.sql)
+		}
+		if strings.Contains(p.sql, "vuln_") {
+			looks++
+		}
+		if strings.Contains(left, "vuln_") || strings.Contains(left, "device_last_") {
+			t.Errorf("a restricted query still looks for vulnerabilities: %s", left)
 		}
 	}
-	if looks != 1 {
-		t.Errorf("%d queries look for vulnerabilities, and vulnsOf is one", looks)
+	if looks != 2 {
+		t.Errorf("%d queries look for vulnerabilities, want 2 (vulnsOf and deviceVulnsSQL)", looks)
 	}
 	pool := inventory(t)
 	device(t, pool, "acme", "dev", "mac", "active")

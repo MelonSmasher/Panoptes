@@ -36,7 +36,7 @@ export function sampleWorkers({ now, empty, enrollAfter, network }: Options): Wo
     if (!worker) throw refuse("there's no such worker", Code.NotFound);
     return worker;
   }
-  function check({ name, spaceIds, siteIds }: WorkerSettings, id?: string): { name: string; spaces: Named[]; sites: Named[] } {
+  function check({ name, spaceIds, siteIds = [] }: WorkerSettings, id?: string): { name: string; spaces: Named[]; sites: Named[] } {
     if (workers.some((w) => w.id !== id && w.name.toLowerCase() === name.toLowerCase())) throw refuse(`there's already a worker called ${name}`, Code.AlreadyExists);
     return { name, spaces: network.spaces.filter((s) => spaceIds.includes(s.id)), sites: network.sites.filter((s) => siteIds.includes(s.id)).map(({ id, name }) => ({ id, name })) };
   }
@@ -90,7 +90,9 @@ export function sampleWorkers({ now, empty, enrollAfter, network }: Options): Wo
     },
     createWorkerToken: async (id) => give(find(id)),
     async updateWorker(id, settings) {
-      return structuredClone(Object.assign(find(id), check(settings, id), { onlyReaches: undefined, siteByItself: undefined }));
+      const worker = find(id);
+      const siteIds = settings.siteIds ?? worker.sites.map((s) => s.id);
+      return structuredClone(Object.assign(worker, check({ ...settings, siteIds }, id), settings.siteIds && { siteByItself: undefined, followsGuard: undefined, partly: undefined }));
     },
     async revokeWorker(id) {
       const worker = find(id);

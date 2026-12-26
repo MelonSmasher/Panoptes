@@ -54,10 +54,10 @@
 # With vulnerabilities.
 
 > vuln:CVE-2014-0160
-  {0: +services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]]}
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}]}
 
 > vuln:CVE-2019-19781 site:lab,office
-  {0: +(site.name in ["lab", "office"] OR site.id in ["lab", "office"]) +services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2019-19781" +services.vulns.suppressed is false}]]}
+  {0: +(site.name in ["lab", "office"] OR site.id in ["lab", "office"]) +(services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2019-19781" +services.vulns.suppressed is false}]] OR vulns[{+vulns.id is "CVE-2019-19781" +vulns.suppressed is false}])}
 
 # With screenshots.
 

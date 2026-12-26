@@ -37,7 +37,9 @@ type scanWorker struct {
 	online bool
 	// waits: it scans nothing until its host's firewall guard limits where it may go.
 	waits bool
-	reach *guardReach
+	// yields: it waits, and nobody has chosen its sites. So nobody waits for it, and those without sites scan there.
+	yields bool
+	reach  *guardReach
 }
 
 // guardReach is what a worker says about the firewall guard on its host. See note_guard_reach in the database.
@@ -95,7 +97,7 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 	rows, _ := q.Query(ctx, `
 		SELECT w.worker_id, w.name, w.checked_at, k.enrolled_at, w.guard_reach,
 			ARRAY(SELECT a.address_space_id FROM worker_address_spaces a WHERE a.org_id = w.org_id AND a.worker_id = w.worker_id),
-			w.waits_for_guard <> ''
+			w.waits_for_guard <> '', w.waits_for_guard <> '' AND w.site_choice = 'itself' AND EXISTS (SELECT 1 FROM worker_sites l WHERE l.org_id = w.org_id AND l.worker_id = w.worker_id)
 		FROM workers w JOIN worker_keys k ON k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL
 		WHERE w.org_id = $1 ORDER BY lower(w.name), w.worker_id`, orgID)
 	var err error
@@ -103,7 +105,7 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 		w := scanWorker{named: &apiv1.Named{}}
 		var heard, enrolled *time.Time
 		var reach []byte
-		if err := row.Scan(&w.named.Id, &w.named.Name, &heard, &enrolled, &reach, &w.spaces, &w.waits); err != nil {
+		if err := row.Scan(&w.named.Id, &w.named.Name, &heard, &enrolled, &reach, &w.spaces, &w.waits, &w.yields); err != nil {
 			return w, err
 		}
 		w.online = workerState(now, heard, enrolled, nil) == apiv1.WorkerState_WORKER_STATE_ONLINE
@@ -171,6 +173,16 @@ func (s *rangeScans) of(space, site string, n netip.Prefix, off bool) *apiv1.Por
 		apiv1.PortScan_STATE_WORKER_OFFLINE: 1, apiv1.PortScan_STATE_WAITS_FOR_GUARD: 2, apiv1.PortScan_STATE_GUARDED: 3, apiv1.PortScan_STATE_PARTLY: 4, apiv1.PortScan_STATE_SCANNED: 5,
 	}
 	mine := s.inCharge(space, site)
+	among := func(list []string) func(scanWorker) bool {
+		return func(w scanWorker) bool {
+			_, some := w.reach.lets(n)
+			return some && !w.yields && slices.Contains(list, w.named.GetId())
+		}
+	}
+	// Where none of the site's own gets in, it's up to those without sites. See site_for_scans in the database.
+	if others := s.inCharge(space, ""); !slices.ContainsFunc(s.workers, among(mine)) && slices.ContainsFunc(s.workers, among(others)) {
+		mine = others
+	}
 	for _, w := range s.workers {
 		if !slices.Contains(mine, w.named.GetId()) {
 			continue

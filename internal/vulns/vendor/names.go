@@ -24,13 +24,14 @@ var names = func() map[name]cpe.Product {
 	return m
 }()
 
-// rules goes up when Read makes something else out of the same statements.
-const rules = "6"
+// rules goes up when Read or Unread make something else out of the same statements.
+const rules = "7"
 
-// Edition stands for what Read makes of a statement. Statements that were read with another one
-// have to be fetched again, because only what came out of them is kept.
+// Edition stands for what Read makes of a statement. Statements that were read with another one have to be
+// read again. They're kept for that. Versions of Panoptes that didn't keep them can't have the same edition as one that
+// does, whatever their rules and names are, or one of them could go on with what the other has begun to fetch.
 var Edition = func() string {
-	sum := sha256.Sum256([]byte(rules + "\n" + list))
+	sum := sha256.Sum256([]byte("kept\n" + rules + "\n" + list))
 	return "vendors-" + hex.EncodeToString(sum[:6])
 }()
 

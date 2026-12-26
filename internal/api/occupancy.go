@@ -185,6 +185,15 @@ var occupancySQL = occupiedCTE + `,
 		SELECT DISTINCT h.address_space_id, h.ip FROM vuln_kev k JOIN vuln_matches m USING (cve_id)
 		JOIN active_services s USING (org_id, address_space_id, ip, transport, port)
 		JOIN held h ON h.address_space_id = m.address_space_id AND h.ip = m.ip AND h.generation = s.generation
+		WHERE m.org_id = $1 AND m.confidence = 'likely'
+			AND NOT EXISTS (SELECT 1 FROM device_last_scans_now l
+				WHERE l.org_id = $1 AND l.device_id = h.device_id AND l.address_space_id = h.address_space_id AND l.family = family(h.ip) AND l.in_use)
+			AND NOT ` + vulns.Suppressed("$1", "h.device_id", "m.cve_id", "m.port", "$6::timestamptz") + `
+		UNION
+		SELECT DISTINCT h.address_space_id, h.ip FROM vuln_kev k JOIN active_device_vulns m USING (cve_id)
+		JOIN held h ON h.device_id = m.device_id
+			AND (m.address_space_id = '' OR m.address_space_id = h.address_space_id)
+			AND (m.ip IS NULL OR family(m.ip) = family(h.ip))
 		WHERE m.org_id = $1 AND m.confidence = 'likely' AND NOT ` + vulns.Suppressed("$1", "h.device_id", "m.cve_id", "m.port", "$6::timestamptz") + `
 	), unlocked AS (
 		SELECT DISTINCT address_space_id, ip, generation FROM active_services

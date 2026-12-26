@@ -378,6 +378,18 @@ func (s settingsService) DeleteSite(ctx context.Context, req *connect.Request[ap
 		if err := reindex(ctx, tx, who.orgID, devicesAt, id); err != nil {
 			return err
 		}
+		// A worker that nobody has chosen this site for is no reason to keep it.
+		rows, _ := tx.Query(ctx, `DELETE FROM worker_sites l USING workers w WHERE l.org_id = $1 AND l.site_id = $2 AND w.org_id = l.org_id AND w.worker_id = l.worker_id AND w.site_choice = 'itself'
+			RETURNING w.worker_id, w.name`, who.orgID, id)
+		without, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Name string }])
+		if err != nil {
+			return fmt.Errorf("taking the site %s from workers: %w", id, err)
+		}
+		for _, w := range without {
+			if err := s.record(ctx, tx, logged{"worker.changed", w.ID, w.Name, compare(facts{"site": old.GetName()}, facts{"site": ""})}); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM sites WHERE org_id = $1 AND site_id = $2`, who.orgID, id); err != nil {
 			return inUse(err, "site")
 		}

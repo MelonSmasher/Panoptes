@@ -242,7 +242,7 @@ func elsewhere(ctx context.Context, q db.Querier, org identity.OrgID, device ide
 	if err != nil || !workers.bySite() {
 		return nil, err
 	}
-	rows, _ := q.Query(ctx, `SELECT b.address_space_id, b.ip, coalesce(e.site, ''), coalesce(l.name, ''), coalesce(`+atSite("$1", "$2", "b.address_space_id")+`, '')
+	rows, _ := q.Query(ctx, `SELECT b.address_space_id, b.ip, coalesce(e.site, ''), coalesce(l.name, ''), coalesce(`+atSite("$1", "$2", "b.address_space_id", "")+`, '')
 		FROM bindings b JOIN devices v USING (org_id, device_id) CROSS JOIN LATERAL (SELECT `+addressSite+` AS site) e LEFT JOIN sites l ON l.org_id = b.org_id AND l.site_id = e.site
 		WHERE b.org_id = $1 AND b.device_id = $2 AND b.closed_at IS NULL ORDER BY b.ip`, org, device)
 	out := map[string][]Elsewhere{}
@@ -320,7 +320,7 @@ func Scans(ctx context.Context, q db.Querier, org identity.OrgID, device identit
 		JOIN organizations o ON o.org_id = a.org_id
 		LEFT JOIN LATERAL (SELECT w.worker_id, w.name, greatest(w.checked_at, k.enrolled_at) AS last, bool_and(w.waits_for_guard <> '' OR w.checked_at IS NULL OR w.checked_at <= $1::timestamptz - interval '`+strconv.Itoa(int(live/time.Second))+` seconds') OVER () AND w.waits_for_guard <> '' AS guard FROM workers w JOIN worker_keys k ON k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL
 			WHERE w.org_id = $2 AND w.worker_id IN `+scanners("$2", "a.address_space_id", "$3", "$1")+` ORDER BY coalesce(w.waits_for_guard = '' AND w.checked_at > $1::timestamptz - interval '2 minutes', false) DESC, w.waits_for_guard <> '' DESC, 3 DESC, 1 LIMIT 1) here ON true
-		LEFT JOIN sites site ON site.org_id = $2 AND site.site_id = `+atSite("$2", "$3", "a.address_space_id")+`
+		LEFT JOIN sites site ON site.org_id = $2 AND site.site_id = `+atSite("$2", "$3", "a.address_space_id", "")+`
 		LEFT JOIN places p ON p.address_space_id = a.address_space_id
 		LEFT JOIN enrichment_schedule s ON s.org_id = a.org_id AND s.device_id = $3 AND s.address_space_id = a.address_space_id
 		LEFT JOIN LATERAL (SELECT j.worker_id FROM enrichment_jobs j

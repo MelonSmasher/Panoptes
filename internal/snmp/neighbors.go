@@ -345,13 +345,17 @@ const (
 
 // readAddresses reads the addresses of a device's own interfaces. IPv4 ones can be in either
 // of two tables, or in both, and then the rows are put together. IPv6 ones are in the first
-// of three that has any.
+// of three that has any. Those of a device that says them backwards are turned around.
 func readAddresses(_ profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	rows := chunk.GetSnmpAddresses()
 
 	all, allOK := r.typedAddresses(ipAddressTable, ipAddressPrefixTable)
 	older, ok := r.plainAddresses()
 	allOK = allOK && ok
+	if at := r.session.device.address().Addr(); at.Is4() && !all.has(at) && !older.has(at) {
+		all.turnIfBackwards(at)
+		older.turnIfBackwards(at)
+	}
 	for at, row := range older.rows() {
 		if known := all.find(at); known == nil {
 			all.add(at, row)
@@ -501,6 +505,35 @@ func (a *addresses) add(at addressKey, row *envelopev1.InterfaceAddressRow) {
 }
 
 func (a *addresses) find(at addressKey) *envelopev1.InterfaceAddressRow { return a.byKey[at] }
+
+func (a *addresses) has(address netip.Addr) bool {
+	return slices.ContainsFunc(a.order, func(at addressKey) bool { return at.address == address })
+}
+
+// turnIfBackwards turns all of a table's IPv4 addresses around if the one where the device is read is in there from back to front:
+// 192.0.2.10 as 10.2.0.192. A device can have the bytes of its addresses in the wrong order in the index of ipAddressTable. It's
+// for a device that doesn't list that address as it is. Without it in there, nobody can tell.
+func (a *addresses) turnIfBackwards(readAt netip.Addr) {
+	if !a.has(backwards(readAt)) {
+		return
+	}
+	var turned addresses
+	for at, row := range a.rows() {
+		if at.address.Is4() {
+			at.address = backwards(at.address)
+			row.Ip = at.address.AsSlice()
+		}
+		turned.add(at, row)
+	}
+	*a = turned
+}
+
+// backwards has the bytes of an IPv4 address in the opposite order.
+func backwards(address netip.Addr) netip.Addr {
+	b := address.As4()
+	slices.Reverse(b[:])
+	return netip.AddrFrom4(b)
+}
 
 func (a *addresses) hasIPv6() bool {
 	for _, at := range a.order {

@@ -78,10 +78,11 @@ func dump(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	var all []string
 	for _, sql := range []string{
-		`SELECT source, version, as_of::text, records FROM vuln_sources ORDER BY source`,
-		`SELECT cve_id, published_at::text, modified_at::text, status, description, cvss_version, cvss::text, cvss_vector, severity, cwes, links, configurations::text, vendor_configurations::text, encode(match_hash, 'hex')
+		`SELECT source, version, as_of::text, records, coalesce(kept_as_of = as_of, false) FROM vuln_sources ORDER BY source`,
+		`SELECT cve_id, published_at::text, modified_at::text, status, description, cvss_version, cvss::text, cvss_vector, severity, cwes, links, configurations::text, vendor_configurations::text, statements::text, encode(match_hash, 'hex')
 			FROM vuln_cves ORDER BY cve_id`,
 		`SELECT vendor, product, cve_id FROM vuln_cve_products ORDER BY 1, 2, 3`,
+		`SELECT vendor, product, cve_id, says FROM vuln_cve_named ORDER BY 1, 2, 3`,
 		`SELECT cve_id, name, added_on::text, due_on::text, action, ransomware FROM vuln_kev ORDER BY cve_id`,
 		`SELECT cve_id, score::text, percentile::text FROM vuln_epss ORDER BY cve_id`,
 	} {
@@ -184,6 +185,60 @@ func TestIntegrationExportAndImport(t *testing.T) {
 	}
 	if err := take(write(t, from, at.AddDate(0, 0, 2)), false); err == nil || !strings.Contains(err.Error(), "clock") {
 		t.Errorf("a bundle from the day after tomorrow: %v, want it refused", err)
+	}
+}
+
+// The installation that a bundle is from can have older rules for what vendors write, or can be of a version that didn't
+// keep it. In the first case, whoever imports it reads it by their own.
+func TestIntegrationBundleByOtherRules(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	from := filled(t, at)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := from.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// This one is from before the statements were kept, and the NVD hasn't had it since. What came out of them stays.
+	exec(`UPDATE vuln_cves SET statements = '[]' WHERE cve_id = 'CVE-2026-137599'`)
+	want := dump(t, from)
+	if !slices.ContainsFunc(want, func(s string) bool { return strings.Contains(s, "CVE-2026-137599") && strings.Contains(s, "9.0.124") }) {
+		t.Fatal("nothing has come out of the statements about CVE-2026-137599")
+	}
+	var statements int
+	if err := from.QueryRow(t.Context(), `SELECT count(*) FROM vuln_cves WHERE statements <> '[]' AND vendor_configurations <> '[]'`).Scan(&statements); err != nil || statements < 10 {
+		t.Fatalf("only %d samples have statements that can be read (%v)", statements, err)
+	}
+	exec(`UPDATE vuln_cves SET vendor_configurations = '[]' WHERE statements <> '[]'`)
+	exec(`UPDATE vuln_sources SET version = 'older' WHERE source = 'nvd'`)
+	// Another version may keep them in another form.
+	exec(`UPDATE vuln_cves SET statements = jsonb_set(statements, '{0,vendor}', to_jsonb('  ' || (statements -> 0 ->> 'vendor') || ' ')) WHERE cve_id = 'CVE-2024-7347'`)
+	take := func() (*pgxpool.Pool, map[string]catalog.Source) {
+		t.Helper()
+		to := dbtest.New(t).Vulndata(t)
+		c := catalog.New(to, catalog.Config{Now: func() time.Time { return at }, Least: map[string]int{}})
+		if _, err := Import(t.Context(), to, c, write(t, from, at), public(trusted), false, at); err != nil {
+			t.Fatal(err)
+		}
+		have, err := c.Sources(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return to, have
+	}
+	to, _ := take()
+	if got := dump(t, to); !slices.Equal(got, want) {
+		t.Errorf("by its own rules, the data is something else:\n got %.3000q\nwant %.3000q", got, want)
+	}
+
+	exec(`UPDATE vuln_sources SET kept_as_of = NULL`)
+	to, have := take()
+	if s := have[catalog.NVD]; s.Kept || s.Version != "older" {
+		t.Errorf("without statements, it's %+v", s)
+	}
+	if err := to.QueryRow(t.Context(), `SELECT count(*) FROM vuln_cves WHERE statements <> '[]'`).Scan(&statements); err != nil || statements != 0 {
+		t.Errorf("a bundle that doesn't have all statements brings %d (%v)", statements, err)
 	}
 }
 

@@ -23,7 +23,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 22
+const projection = 23
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -115,6 +115,9 @@ type Document struct {
 	Bindings  []DocumentBinding `json:"bindings,omitempty"`
 	Locations []Location        `json:"locations,omitempty"`
 	Services  []Service         `json:"services,omitempty"`
+	// Vulns is the deduplicated union of service and device-level vulnerabilities, for device-wide
+	// search and facets.
+	Vulns []Vulnerability `json:"vulns,omitempty"`
 
 	// Truncated says that the device has more bindings, locations, services, names or
 	// vulnerabilities than fit.
@@ -371,11 +374,10 @@ func Project(d Device) Document {
 	doc.Services, cut[2] = d.services()
 	doc.MissingServices = len(d.Services) - len(doc.Services)
 	doc.Locations, cut[3] = d.locations()
-	doc.HasVuln = slices.ContainsFunc(d.Services, func(s Service) bool {
-		return slices.ContainsFunc(s.Vulns, func(v Vulnerability) bool { return !v.Suppressed })
-	})
-	doc.WorstVuln = worstOf(d.Services)
-	doc.VulnsCut = fitVulns(doc.Services, maxNested-len(doc.Bindings)-len(doc.Services)-len(doc.Locations))
+	doc.Vulns = unionVulns(d.Services, d.DeviceVulns)
+	doc.HasVuln = slices.ContainsFunc(doc.Vulns, func(v Vulnerability) bool { return !v.Suppressed })
+	doc.WorstVuln = worstOf(doc.Vulns)
+	doc.VulnsCut = fitVulns(&doc.Vulns, doc.Services, maxNested-len(doc.Bindings)-len(doc.Services)-len(doc.Locations))
 	cut[4] = fitTexts(doc.Services, maxTexts)
 	pictures := fitPictures(doc.Services, maxPictureTexts)
 	doc.Incomplete = slices.Contains(cut[:], true)

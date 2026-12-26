@@ -121,12 +121,13 @@ type Worker struct {
 	// It scans nothing until the host's firewall guard limits which networks it reaches, because whoever runs it wants that. This is why the
 	// guard doesn't, in the worker's words. Empty if it doesn't wait for that. Only while it's online.
 	WaitsForGuard string `protobuf:"bytes,19,opt,name=waits_for_guard,json=waitsForGuard,proto3" json:"waits_for_guard,omitempty"`
-	// There are several sites in its address spaces, and the firewall guard on its host only lets it into networks at this one. If it has no sites,
-	// it gets jobs that it can't do. Empty if it has sites that somebody chose. Only while it's online.
-	OnlyReaches *Named `protobuf:"bytes,20,opt,name=only_reaches,json=onlyReaches,proto3" json:"only_reaches,omitempty"`
-	// Nobody has chosen its site, but Panoptes itself, when the worker was new, because it only got into networks there. Whether that's still so is
-	// in only_reaches. That's over once somebody changes its sites.
-	SiteByItself  bool `protobuf:"varint,21,opt,name=site_by_itself,json=siteByItself,proto3" json:"site_by_itself,omitempty"`
+	// Nobody has chosen its sites. Panoptes itself did, because the firewall guard on its host only lets it into networks at these. That's over once
+	// somebody changes them.
+	SiteByItself bool `protobuf:"varint,21,opt,name=site_by_itself,json=siteByItself,proto3" json:"site_by_itself,omitempty"`
+	// With site_by_itself: they're still those. It's false if the guard now also opens a network that's in no range, so that nobody can tell.
+	FollowsGuard bool `protobuf:"varint,22,opt,name=follows_guard,json=followsGuard,proto3" json:"follows_guard,omitempty"`
+	// With site_by_itself: the sites that it only gets into a part of. What it doesn't get into there is up to workers without sites.
+	Partly        []*Worker_Part `protobuf:"bytes,23,rep,name=partly,proto3" json:"partly,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -287,18 +288,25 @@ func (x *Worker) GetWaitsForGuard() string {
 	return ""
 }
 
-func (x *Worker) GetOnlyReaches() *Named {
-	if x != nil {
-		return x.OnlyReaches
-	}
-	return nil
-}
-
 func (x *Worker) GetSiteByItself() bool {
 	if x != nil {
 		return x.SiteByItself
 	}
 	return false
+}
+
+func (x *Worker) GetFollowsGuard() bool {
+	if x != nil {
+		return x.FollowsGuard
+	}
+	return false
+}
+
+func (x *Worker) GetPartly() []*Worker_Part {
+	if x != nil {
+		return x.Partly
+	}
+	return nil
 }
 
 // WorkerToken lets a worker in, once.
@@ -1143,6 +1151,67 @@ func (x *SiteScans) GetNobodyIn() []*Named {
 	return nil
 }
 
+type Worker_Part struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Site  *Named                 `protobuf:"bytes,1,opt,name=site,proto3" json:"site,omitempty"`
+	// How many of the site's networks it gets into, if only into a part of one.
+	Reached       uint32 `protobuf:"varint,2,opt,name=reached,proto3" json:"reached,omitempty"`
+	Networks      uint32 `protobuf:"varint,3,opt,name=networks,proto3" json:"networks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Worker_Part) Reset() {
+	*x = Worker_Part{}
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Worker_Part) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Worker_Part) ProtoMessage() {}
+
+func (x *Worker_Part) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Worker_Part.ProtoReflect.Descriptor instead.
+func (*Worker_Part) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *Worker_Part) GetSite() *Named {
+	if x != nil {
+		return x.Site
+	}
+	return nil
+}
+
+func (x *Worker_Part) GetReached() uint32 {
+	if x != nil {
+		return x.Reached
+	}
+	return 0
+}
+
+func (x *Worker_Part) GetNetworks() uint32 {
+	if x != nil {
+		return x.Networks
+	}
+	return 0
+}
+
 type SiteScans_ByWorker struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Worker *Named                 `protobuf:"bytes,1,opt,name=worker,proto3" json:"worker,omitempty"`
@@ -1154,7 +1223,7 @@ type SiteScans_ByWorker struct {
 
 func (x *SiteScans_ByWorker) Reset() {
 	*x = SiteScans_ByWorker{}
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1166,7 +1235,7 @@ func (x *SiteScans_ByWorker) String() string {
 func (*SiteScans_ByWorker) ProtoMessage() {}
 
 func (x *SiteScans_ByWorker) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1200,7 +1269,7 @@ var File_panoptes_api_v1_worker_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpanoptes/api/v1/worker.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xc4\a\n" +
+	"\x1cpanoptes/api/v1/worker.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xe2\b\n" +
 	"\x06Worker\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12=\n" +
@@ -1223,9 +1292,14 @@ const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\x18suspended_for_other_name\x18\x0f \x01(\bR\x15suspendedForOtherName\x12,\n" +
 	"\x05sites\x18\x11 \x03(\v2\x16.panoptes.api.v1.NamedR\x05sites\x12#\n" +
 	"\rignores_sites\x18\x12 \x01(\bR\fignoresSites\x12&\n" +
-	"\x0fwaits_for_guard\x18\x13 \x01(\tR\rwaitsForGuard\x129\n" +
-	"\fonly_reaches\x18\x14 \x01(\v2\x16.panoptes.api.v1.NamedR\vonlyReaches\x12$\n" +
-	"\x0esite_by_itself\x18\x15 \x01(\bR\fsiteByItself\"\x84\x01\n" +
+	"\x0fwaits_for_guard\x18\x13 \x01(\tR\rwaitsForGuard\x12$\n" +
+	"\x0esite_by_itself\x18\x15 \x01(\bR\fsiteByItself\x12#\n" +
+	"\rfollows_guard\x18\x16 \x01(\bR\ffollowsGuard\x124\n" +
+	"\x06partly\x18\x17 \x03(\v2\x1c.panoptes.api.v1.Worker.PartR\x06partly\x1ah\n" +
+	"\x04Part\x12*\n" +
+	"\x04site\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12\x18\n" +
+	"\areached\x18\x02 \x01(\rR\areached\x12\x1a\n" +
+	"\bnetworks\x18\x03 \x01(\rR\bnetworksJ\x04\b\x14\x10\x15R\fonly_reaches\"\x84\x01\n" +
 	"\vWorkerToken\x12\x1b\n" +
 	"\x06secret\x18\x01 \x01(\tB\x03\x80\x01\x01R\x06secret\x12\x1d\n" +
 	"\n" +
@@ -1311,7 +1385,7 @@ func file_panoptes_api_v1_worker_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_panoptes_api_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_panoptes_api_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_panoptes_api_v1_worker_proto_goTypes = []any{
 	(WorkerState)(0),                  // 0: panoptes.api.v1.WorkerState
 	(*Worker)(nil),                    // 1: panoptes.api.v1.Worker
@@ -1330,22 +1404,23 @@ var file_panoptes_api_v1_worker_proto_goTypes = []any{
 	(*ListScansBySiteRequest)(nil),    // 14: panoptes.api.v1.ListScansBySiteRequest
 	(*ListScansBySiteResponse)(nil),   // 15: panoptes.api.v1.ListScansBySiteResponse
 	(*SiteScans)(nil),                 // 16: panoptes.api.v1.SiteScans
-	(*SiteScans_ByWorker)(nil),        // 17: panoptes.api.v1.SiteScans.ByWorker
-	(*Named)(nil),                     // 18: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),     // 19: google.protobuf.Timestamp
+	(*Worker_Part)(nil),               // 17: panoptes.api.v1.Worker.Part
+	(*SiteScans_ByWorker)(nil),        // 18: panoptes.api.v1.SiteScans.ByWorker
+	(*Named)(nil),                     // 19: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),     // 20: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_worker_proto_depIdxs = []int32{
-	18, // 0: panoptes.api.v1.Worker.address_spaces:type_name -> panoptes.api.v1.Named
-	19, // 1: panoptes.api.v1.Worker.created_at:type_name -> google.protobuf.Timestamp
+	19, // 0: panoptes.api.v1.Worker.address_spaces:type_name -> panoptes.api.v1.Named
+	20, // 1: panoptes.api.v1.Worker.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: panoptes.api.v1.Worker.state:type_name -> panoptes.api.v1.WorkerState
-	19, // 3: panoptes.api.v1.Worker.last_heard_at:type_name -> google.protobuf.Timestamp
-	19, // 4: panoptes.api.v1.Worker.enrolled_at:type_name -> google.protobuf.Timestamp
-	19, // 5: panoptes.api.v1.Worker.revoked_at:type_name -> google.protobuf.Timestamp
-	19, // 6: panoptes.api.v1.Worker.token_expires_at:type_name -> google.protobuf.Timestamp
-	19, // 7: panoptes.api.v1.Worker.suspended_until:type_name -> google.protobuf.Timestamp
-	18, // 8: panoptes.api.v1.Worker.sites:type_name -> panoptes.api.v1.Named
-	18, // 9: panoptes.api.v1.Worker.only_reaches:type_name -> panoptes.api.v1.Named
-	19, // 10: panoptes.api.v1.WorkerToken.expires_at:type_name -> google.protobuf.Timestamp
+	20, // 3: panoptes.api.v1.Worker.last_heard_at:type_name -> google.protobuf.Timestamp
+	20, // 4: panoptes.api.v1.Worker.enrolled_at:type_name -> google.protobuf.Timestamp
+	20, // 5: panoptes.api.v1.Worker.revoked_at:type_name -> google.protobuf.Timestamp
+	20, // 6: panoptes.api.v1.Worker.token_expires_at:type_name -> google.protobuf.Timestamp
+	20, // 7: panoptes.api.v1.Worker.suspended_until:type_name -> google.protobuf.Timestamp
+	19, // 8: panoptes.api.v1.Worker.sites:type_name -> panoptes.api.v1.Named
+	17, // 9: panoptes.api.v1.Worker.partly:type_name -> panoptes.api.v1.Worker.Part
+	20, // 10: panoptes.api.v1.WorkerToken.expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 11: panoptes.api.v1.ListWorkersResponse.workers:type_name -> panoptes.api.v1.Worker
 	1,  // 12: panoptes.api.v1.CreateWorkerResponse.worker:type_name -> panoptes.api.v1.Worker
 	2,  // 13: panoptes.api.v1.CreateWorkerResponse.token:type_name -> panoptes.api.v1.WorkerToken
@@ -1354,30 +1429,31 @@ var file_panoptes_api_v1_worker_proto_depIdxs = []int32{
 	10, // 16: panoptes.api.v1.UpdateWorkerRequest.sites:type_name -> panoptes.api.v1.WorkerSites
 	1,  // 17: panoptes.api.v1.UpdateWorkerResponse.worker:type_name -> panoptes.api.v1.Worker
 	16, // 18: panoptes.api.v1.ListScansBySiteResponse.sites:type_name -> panoptes.api.v1.SiteScans
-	18, // 19: panoptes.api.v1.SiteScans.site:type_name -> panoptes.api.v1.Named
-	19, // 20: panoptes.api.v1.SiteScans.waiting_since:type_name -> google.protobuf.Timestamp
-	17, // 21: panoptes.api.v1.SiteScans.by_worker:type_name -> panoptes.api.v1.SiteScans.ByWorker
-	18, // 22: panoptes.api.v1.SiteScans.in_charge:type_name -> panoptes.api.v1.Named
-	19, // 23: panoptes.api.v1.SiteScans.own_silent_since:type_name -> google.protobuf.Timestamp
-	18, // 24: panoptes.api.v1.SiteScans.nobody_in:type_name -> panoptes.api.v1.Named
-	18, // 25: panoptes.api.v1.SiteScans.ByWorker.worker:type_name -> panoptes.api.v1.Named
-	3,  // 26: panoptes.api.v1.WorkerService.ListWorkers:input_type -> panoptes.api.v1.ListWorkersRequest
-	5,  // 27: panoptes.api.v1.WorkerService.CreateWorker:input_type -> panoptes.api.v1.CreateWorkerRequest
-	7,  // 28: panoptes.api.v1.WorkerService.CreateWorkerToken:input_type -> panoptes.api.v1.CreateWorkerTokenRequest
-	9,  // 29: panoptes.api.v1.WorkerService.UpdateWorker:input_type -> panoptes.api.v1.UpdateWorkerRequest
-	12, // 30: panoptes.api.v1.WorkerService.RevokeWorker:input_type -> panoptes.api.v1.RevokeWorkerRequest
-	14, // 31: panoptes.api.v1.WorkerService.ListScansBySite:input_type -> panoptes.api.v1.ListScansBySiteRequest
-	4,  // 32: panoptes.api.v1.WorkerService.ListWorkers:output_type -> panoptes.api.v1.ListWorkersResponse
-	6,  // 33: panoptes.api.v1.WorkerService.CreateWorker:output_type -> panoptes.api.v1.CreateWorkerResponse
-	8,  // 34: panoptes.api.v1.WorkerService.CreateWorkerToken:output_type -> panoptes.api.v1.CreateWorkerTokenResponse
-	11, // 35: panoptes.api.v1.WorkerService.UpdateWorker:output_type -> panoptes.api.v1.UpdateWorkerResponse
-	13, // 36: panoptes.api.v1.WorkerService.RevokeWorker:output_type -> panoptes.api.v1.RevokeWorkerResponse
-	15, // 37: panoptes.api.v1.WorkerService.ListScansBySite:output_type -> panoptes.api.v1.ListScansBySiteResponse
-	32, // [32:38] is the sub-list for method output_type
-	26, // [26:32] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	19, // 19: panoptes.api.v1.SiteScans.site:type_name -> panoptes.api.v1.Named
+	20, // 20: panoptes.api.v1.SiteScans.waiting_since:type_name -> google.protobuf.Timestamp
+	18, // 21: panoptes.api.v1.SiteScans.by_worker:type_name -> panoptes.api.v1.SiteScans.ByWorker
+	19, // 22: panoptes.api.v1.SiteScans.in_charge:type_name -> panoptes.api.v1.Named
+	20, // 23: panoptes.api.v1.SiteScans.own_silent_since:type_name -> google.protobuf.Timestamp
+	19, // 24: panoptes.api.v1.SiteScans.nobody_in:type_name -> panoptes.api.v1.Named
+	19, // 25: panoptes.api.v1.Worker.Part.site:type_name -> panoptes.api.v1.Named
+	19, // 26: panoptes.api.v1.SiteScans.ByWorker.worker:type_name -> panoptes.api.v1.Named
+	3,  // 27: panoptes.api.v1.WorkerService.ListWorkers:input_type -> panoptes.api.v1.ListWorkersRequest
+	5,  // 28: panoptes.api.v1.WorkerService.CreateWorker:input_type -> panoptes.api.v1.CreateWorkerRequest
+	7,  // 29: panoptes.api.v1.WorkerService.CreateWorkerToken:input_type -> panoptes.api.v1.CreateWorkerTokenRequest
+	9,  // 30: panoptes.api.v1.WorkerService.UpdateWorker:input_type -> panoptes.api.v1.UpdateWorkerRequest
+	12, // 31: panoptes.api.v1.WorkerService.RevokeWorker:input_type -> panoptes.api.v1.RevokeWorkerRequest
+	14, // 32: panoptes.api.v1.WorkerService.ListScansBySite:input_type -> panoptes.api.v1.ListScansBySiteRequest
+	4,  // 33: panoptes.api.v1.WorkerService.ListWorkers:output_type -> panoptes.api.v1.ListWorkersResponse
+	6,  // 34: panoptes.api.v1.WorkerService.CreateWorker:output_type -> panoptes.api.v1.CreateWorkerResponse
+	8,  // 35: panoptes.api.v1.WorkerService.CreateWorkerToken:output_type -> panoptes.api.v1.CreateWorkerTokenResponse
+	11, // 36: panoptes.api.v1.WorkerService.UpdateWorker:output_type -> panoptes.api.v1.UpdateWorkerResponse
+	13, // 37: panoptes.api.v1.WorkerService.RevokeWorker:output_type -> panoptes.api.v1.RevokeWorkerResponse
+	15, // 38: panoptes.api.v1.WorkerService.ListScansBySite:output_type -> panoptes.api.v1.ListScansBySiteResponse
+	33, // [33:39] is the sub-list for method output_type
+	27, // [27:33] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_worker_proto_init() }
@@ -1392,7 +1468,7 @@ func file_panoptes_api_v1_worker_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_worker_proto_rawDesc), len(file_panoptes_api_v1_worker_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

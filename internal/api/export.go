@@ -47,7 +47,7 @@ var notInResults = []string{"note", "services.http.html", "services.ssl.text"}
 
 // notInHits are what a page of results leaves out. One device can have thousands of
 // vulnerabilities, and its own page lists them.
-var notInHits = append([]string{"services.vulns"}, notInResults...)
+var notInHits = append([]string{"services.vulns", "vulns"}, notInResults...)
 
 // export serves everything that a query finds, as a file. It's written as it's read, page by
 // page, from the index as it was when the export began.

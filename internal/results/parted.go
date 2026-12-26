@@ -44,6 +44,9 @@ func Parted(ctx context.Context, tx *inventory.Tx, org identity.OrgID, from, to 
 	if _, err := tx.Exec(ctx, `UPDATE doubted_closings x SET device_id=$3 WHERE `+inventory.WentAlong("x.at"), org, from, to); err != nil {
 		return fmt.Errorf("results: moving ports that are in doubt to device %s: %w", to, err)
 	}
+	if err := partLastServices(ctx, tx, org, from, to); err != nil {
+		return err
+	}
 	if rec != nil {
 		return putBackSettings(ctx, tx, org, to, rec)
 	}

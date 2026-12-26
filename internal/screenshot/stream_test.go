@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
@@ -180,60 +181,62 @@ func TestStreamTeardownAfterTimeout(t *testing.T) {
 	if headroom := MaxLifetime - streamTime; headroom < 2*time.Second {
 		t.Fatalf("MaxLifetime leaves only %v after streamTime for TEARDOWN", headroom)
 	}
-	var mu sync.Mutex
-	var heard []string
-	done := make(chan struct{})
-	d := dialFunc(func(context.Context, netip.AddrPort) (net.Conn, error) {
-		a, b := net.Pipe()
-		go func() {
-			defer close(done)
-			defer func() { _ = b.Close() }()
-			r := bufio.NewReader(b)
-			for {
-				var lines []string
+	synctest.Test(t, func(t *testing.T) { // its own clock, so that a busy machine doesn't use up the time
+		var mu sync.Mutex
+		var heard []string
+		done := make(chan struct{})
+		d := dialFunc(func(context.Context, netip.AddrPort) (net.Conn, error) {
+			a, b := net.Pipe()
+			go func() {
+				defer close(done)
+				defer func() { _ = b.Close() }()
+				r := bufio.NewReader(b)
 				for {
-					line, err := r.ReadString('\n')
-					if err != nil {
+					var lines []string
+					for {
+						line, err := r.ReadString('\n')
+						if err != nil {
+							return
+						}
+						if line = strings.TrimSpace(line); line == "" {
+							break
+						}
+						lines = append(lines, line)
+					}
+					method, _, _ := strings.Cut(lines[0], " ")
+					mu.Lock()
+					heard = append(heard, method)
+					mu.Unlock()
+					switch method {
+					case "DESCRIBE":
+						const sdp = "v=0\r\nm=video 0 RTP/AVP 26\r\n"
+						_, _ = fmt.Fprintf(b, "RTSP/1.0 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(sdp), sdp)
+					case "SETUP":
+						_, _ = fmt.Fprint(b, "RTSP/1.0 200 OK\r\nSession: 1\r\nTransport: RTP/AVP/TCP;interleaved=0-1\r\n\r\n")
+					case "PLAY":
+						_, _ = fmt.Fprint(b, "RTSP/1.0 200 OK\r\n\r\n")
+					case "TEARDOWN":
+						_, _ = fmt.Fprint(b, "RTSP/1.0 200 OK\r\n\r\n")
 						return
 					}
-					if line = strings.TrimSpace(line); line == "" {
-						break
-					}
-					lines = append(lines, line)
 				}
-				method, _, _ := strings.Cut(lines[0], " ")
-				mu.Lock()
-				heard = append(heard, method)
-				mu.Unlock()
-				switch method {
-				case "DESCRIBE":
-					const sdp = "v=0\r\nm=video 0 RTP/AVP 26\r\n"
-					_, _ = fmt.Fprintf(b, "RTSP/1.0 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(sdp), sdp)
-				case "SETUP":
-					_, _ = fmt.Fprint(b, "RTSP/1.0 200 OK\r\nSession: 1\r\nTransport: RTP/AVP/TCP;interleaved=0-1\r\n\r\n")
-				case "PLAY":
-					_, _ = fmt.Fprint(b, "RTSP/1.0 200 OK\r\n\r\n")
-				case "TEARDOWN":
-					_, _ = fmt.Fprint(b, "RTSP/1.0 200 OK\r\n\r\n")
-					return
-				}
-			}
-		}()
-		// Mirror dial.conn's lifetime cap: MaxLifetime - streamTime beyond the stream deadline.
-		return &cappedConn{Conn: a, until: time.Now().Add(50*time.Millisecond + (MaxLifetime - streamTime))}, nil
+			}()
+			// Mirror dial.conn's lifetime cap: MaxLifetime - streamTime beyond the stream deadline.
+			return &cappedConn{Conn: a, until: time.Now().Add(50*time.Millisecond + (MaxLifetime - streamTime))}, nil
+		})
+		s := &Studio{log: slog.New(slog.DiscardHandler)}
+		cam := s.For(&enrichv1.Job{JobId: "j"}, d, nil)
+		_, err := cam.stream(t.Context(), netip.MustParseAddr("192.0.2.7"), 554, "/", time.Now().Add(50*time.Millisecond))
+		<-done
+		if err == nil {
+			t.Fatal("a silent stream returned a picture")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if want := []string{"DESCRIBE", "SETUP", "PLAY", "TEARDOWN"}; !slices.Equal(heard, want) {
+			t.Errorf("heard %v, want %v", heard, want)
+		}
 	})
-	s := &Studio{log: slog.New(slog.DiscardHandler)}
-	cam := s.For(&enrichv1.Job{JobId: "j"}, d, nil)
-	_, err := cam.stream(t.Context(), netip.MustParseAddr("192.0.2.7"), 554, "/", time.Now().Add(50*time.Millisecond))
-	<-done
-	if err == nil {
-		t.Fatal("a silent stream returned a picture")
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if want := []string{"DESCRIBE", "SETUP", "PLAY", "TEARDOWN"}; !slices.Equal(heard, want) {
-		t.Errorf("heard %v, want %v", heard, want)
-	}
 }
 
 type cappedConn struct {

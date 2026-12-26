@@ -44,3 +44,12 @@ func TestEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestLastKnownHasItsOwnTurn(t *testing.T) {
+	t.Parallel()
+	live := service{place: place{space: "lan", ip: "192.0.2.1", transport: "tcp", port: 22}}
+	saved := service{place: live.place, fromSnapshot: true}
+	if had(saved.turnKey(), "", live.turnKey()) || !had(saved.turnKey(), live.turnKey(), "last:"+live.String()) {
+		t.Fatal("the saved service must wait for its own turn after the live one")
+	}
+}

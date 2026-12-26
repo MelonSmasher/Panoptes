@@ -164,6 +164,9 @@ func properties(reg *query.Registry, phase int) Object {
 	}
 	for _, g := range reg.Groups(phase) {
 		put(root, g.Path, Object{"type": "nested", "properties": Object{}})
+		if g == query.Vulnerability {
+			put(root, topVulnsPath, Object{"type": "nested", "properties": Object{}})
+		}
 	}
 	always := reg.AlwaysFields(phase)
 	for _, f := range reg.Fields(phase) {
@@ -182,6 +185,13 @@ func properties(reg *query.Registry, phase int) Object {
 			delete(p, "copy_to")
 		}
 		put(root, f.IndexPath(), p)
+		if f.Group == query.Vulnerability {
+			p2 := property(f)
+			if slices.ContainsFunc(always, func(a *query.Field) bool { return a.Group == f.Group }) {
+				delete(p2, "copy_to")
+			}
+			put(root, topVulnFieldPath(f), p2)
+		}
 	}
 	put(root, query.Binding.Path+".state", Object{"type": "keyword"})
 	if root[tagPath] != nil {

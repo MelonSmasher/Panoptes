@@ -194,23 +194,30 @@ func (c crew) desk(ctx context.Context, tx pgx.Tx, org string, now time.Time, ne
 			devices[i], spaces[i] = k.device, k.space
 		}
 		_, err = tx.Exec(ctx, `
-			UPDATE enrichment_schedule s SET at_site = coalesce(`+atSite("$1", "n.device", "n.space", never...)+`, '') FROM unnest($2::text[], $3::text[]) AS n (device, space)
-			WHERE s.org_id = $1 AND s.device_id = n.device AND s.address_space_id = n.space`, org, devices, spaces)
+			UPDATE enrichment_schedule s SET at_site = coalesce(`+atSite("$1", "n.device", "n.space", "$4", never...)+`, '') FROM unnest($2::text[], $3::text[]) AS n (device, space)
+			WHERE s.org_id = $1 AND s.device_id = n.device AND s.address_space_id = n.space`, org, devices, spaces, now)
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("results: finding out at which sites the devices are that are due: %w", err)
 	}
-	d = &desk{crew: c, now: now, ownedSpaces: []string{}, ownedSites: []string{}, never: never} // the lists are never NULL
+	d = &desk{crew: c, now: now, never: never}
+	d.ownedSpaces, d.ownedSites = c.owned(now)
+	return d, len(unknown) >= sitesAtOnce, nil
+}
+
+// owned returns the lanes of sites that have workers of their own, as two lists that are never NULL.
+func (c crew) owned(now time.Time) (spaces, sites []string) {
+	spaces, sites = []string{}, []string{}
 	for _, m := range c {
 		for _, space := range m.spaces {
 			for _, site := range m.sites {
 				if l, _ := c.laneOf(space, site, now); l.site != "" {
-					d.ownedSpaces, d.ownedSites = append(d.ownedSpaces, space), append(d.ownedSites, site)
+					spaces, sites = append(spaces, space), append(sites, site)
 				}
 			}
 		}
 	}
-	return d, len(unknown) >= sitesAtOnce, nil
+	return spaces, sites
 }
 
 // inLine is an SQL condition for the schedule's row s, with its arguments, the first of which gets the number n: that its device goes on one of
@@ -265,8 +272,8 @@ func (d *desk) sure(ctx context.Context, tx pgx.Tx, org string, list []due) ([]d
 	}
 	rows, _ := tx.Query(ctx, `
 		UPDATE enrichment_schedule s SET at_site = n.site FROM (
-			SELECT x.device, x.space, coalesce(`+atSite("$1", "x.device", "x.space", d.never...)+`, '') AS site FROM unnest($2::text[], $3::text[]) AS x (device, space)) n
-		WHERE s.org_id = $1 AND s.device_id = n.device AND s.address_space_id = n.space AND s.at_site IS DISTINCT FROM n.site RETURNING s.device_id, s.address_space_id`, org, devices, spaces)
+			SELECT x.device, x.space, coalesce(`+atSite("$1", "x.device", "x.space", "$4", d.never...)+`, '') AS site FROM unnest($2::text[], $3::text[]) AS x (device, space)) n
+		WHERE s.org_id = $1 AND s.device_id = n.device AND s.address_space_id = n.space AND s.at_site IS DISTINCT FROM n.site RETURNING s.device_id, s.address_space_id`, org, devices, spaces, d.now)
 	moved, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (k schedKey, err error) { return k, row.Scan(&k.device, &k.space) })
 	if err != nil {
 		return nil, fmt.Errorf("results: making sure where the devices are: %w", err)
@@ -288,8 +295,8 @@ func (d *desk) here(ctx context.Context, tx pgx.Tx, org, device string, l lane) 
 	if d == nil {
 		return nil, nil
 	}
-	rows, _ := tx.Query(ctx, `SELECT b.ip, coalesce(`+addressSite+`, '') FROM bindings b JOIN devices v USING (org_id, device_id)
-		WHERE b.org_id = $1 AND b.device_id = $2 AND b.address_space_id = $3 AND b.closed_at IS NULL`, org, device, l.space)
+	rows, _ := tx.Query(ctx, `SELECT b.ip, coalesce(`+scanSite("$4")+`, '') FROM bindings b JOIN devices v USING (org_id, device_id)
+		WHERE b.org_id = $1 AND b.device_id = $2 AND b.address_space_id = $3 AND b.closed_at IS NULL`, org, device, l.space, d.now)
 	here := map[netip.Addr]bool{}
 	var ip netip.Addr
 	var site string
@@ -313,17 +320,32 @@ const addressSite = `coalesce(
 		ORDER BY coalesce(i.site_id, y.site_id) = v.site_id DESC NULLS LAST, 1 LIMIT 1),
 	CASE WHEN NOT EXISTS (SELECT 1 FROM bindings z WHERE z.org_id = b.org_id AND z.device_id = b.device_id AND z.address_space_id = b.address_space_id AND z.closed_at IS NULL AND z.ip <> b.ip) THEN v.site_id END)`
 
-// atSite is an SQL expression: at which site a device is for whoever scans it in an address space, or NULL. That's where an address is that can be
-// scanned, if it has any. With several, it's the one that its page says. Everybody who asks where a device is has to use this.
+// scanSite is addressSite for whoever scans that address: it's at no site if the site's own workers don't get in there, and one without sites does.
+func scanSite(now string) string {
+	return `site_for_scans(b.org_id, b.address_space_id, ` + addressSite + `, b.ip, ` + now + `)`
+}
+
+// spot is an SQL query: at which site a device is in an address space, and by which of its addresses. That's where an address is that can be scanned, if
+// it has any. With several, it's the one that its page says. Without an address, it's where the device was seen.
 //
 // never is what this installation never scans. Only the role results knows that, so the pages leave it out.
-func atSite(org, device, space string, never ...netip.Prefix) string {
+func spot(org, device, space string, never ...netip.Prefix) string {
 	can := scannableBut(never)
-	return `(SELECT CASE WHEN a.known THEN a.site ELSE v.site_id END FROM devices v LEFT JOIN LATERAL (
-		SELECT true AS known, e.site FROM bindings b CROSS JOIN LATERAL (SELECT ` + addressSite + ` AS site) e
+	return `SELECT CASE WHEN a.known THEN a.site ELSE v.site_id END AS site, a.ip FROM devices v LEFT JOIN LATERAL (
+		SELECT true AS known, e.site, b.ip FROM bindings b CROSS JOIN LATERAL (SELECT ` + addressSite + ` AS site) e
 		WHERE b.org_id = v.org_id AND b.device_id = v.device_id AND b.address_space_id = ` + space + ` AND b.closed_at IS NULL
 		ORDER BY CASE WHEN EXISTS (SELECT 1 FROM bindings z WHERE z.org_id = b.org_id AND z.device_id = b.device_id AND z.address_space_id = b.address_space_id AND z.closed_at IS NULL AND z.ip <> b.ip)
-			THEN ` + can + ` END DESC, e.site = v.site_id DESC NULLS LAST, e.site NULLS LAST, b.ip LIMIT 1) a ON true WHERE v.org_id = ` + org + ` AND v.device_id = ` + device + `)`
+			THEN ` + can + ` END DESC, e.site = v.site_id DESC NULLS LAST, e.site NULLS LAST, b.ip LIMIT 1) a ON true WHERE v.org_id = ` + org + ` AND v.device_id = ` + device
+}
+
+// atSite is an SQL expression: at which site a device is for whoever scans it in an address space, or NULL. Everybody who asks where a device is has to
+// use this. Without now, it says where the device is, whoever gets in there, which is only for showing it.
+func atSite(org, device, space, now string, never ...netip.Prefix) string {
+	site := `spot.site`
+	if now != "" {
+		site = `CASE WHEN spot.ip IS NULL THEN spot.site ELSE site_for_scans(` + org + `, ` + space + `, spot.site, spot.ip, ` + now + `) END`
+	}
+	return `(SELECT ` + site + ` FROM (` + spot(org, device, space, never...) + `) spot)`
 }
 
 // canBeScanned is an SQL condition: that a job may be about the address of the binding b. targets has the same.
@@ -343,18 +365,37 @@ func scannableBut(never []netip.Prefix) string {
 	return canBeScanned + ` AND NOT b.ip <<= ANY ('{` + strings.Join(list, ",") + `}'::cidr[])`
 }
 
-// lookAgain works out where the devices are that wait: their range can have got another site meanwhile, or they another address.
+// keptOut is an SQL condition for the schedule's row s: that the firewall guards on the workers' hosts have kept them out, and it isn't its turn yet.
+func keptOut(now string) string {
+	return `s.refused_looks > 0 AND s.outcome = 'refused' AND s.due_at > ` + now + ` AND s.due_at <> 'infinity' AND s.finished_at >= s.issued_at AND s.refusals @> '[{"why": "guarded"}]'`
+}
+
+// lookAgain works out where the devices are that wait: their range can have got another site meanwhile, they another address, or a worker's guard other
+// networks. There can be thousands, but only in a few hundred networks, so it asks once for each of those who scans there. Whoever was refused by
+// workers that it isn't up to any more is due at once.
 func (r *Results) lookAgain(ctx context.Context, tx pgx.Tx, org string) error {
+	now := r.cfg.Now()
+	workers, err := loadCrew(ctx, tx, org, now)
+	if err != nil {
+		return err
+	}
+	spaces, sites := workers.owned(now)
 	if _, err := tx.Exec(ctx, `
-		UPDATE enrichment_schedule s SET at_site = n.site FROM (
-			SELECT x.device_id, x.address_space_id, l.site FROM (
-				SELECT device_id, address_space_id FROM enrichment_schedule WHERE org_id = $1 AND at_site IS NOT NULL AND due_at <= $2 UNION
-				SELECT s.device_id, s.address_space_id FROM device_block_state b JOIN enrichment_schedule s USING (org_id, device_id, address_space_id)
-				WHERE b.org_id = $1 AND b.manual_next_block IS NOT NULL AND b.round_at <= $2 AND s.at_site IS NOT NULL) w
-			JOIN enrichment_schedule x ON x.org_id = $1 AND x.device_id = w.device_id AND x.address_space_id = w.address_space_id
-			CROSS JOIN LATERAL (SELECT coalesce(`+atSite("$1", "x.device_id", "x.address_space_id", r.cfg.Never...)+`, '') AS site OFFSET 0) l
-			WHERE x.at_site <> l.site FOR UPDATE OF x SKIP LOCKED) n
-		WHERE s.org_id = $1 AND s.device_id = n.device_id AND s.address_space_id = n.address_space_id`, org, r.cfg.Now()); err != nil {
+		UPDATE enrichment_schedule s SET at_site = n.site, due_at = CASE WHEN n.turns THEN $2 ELSE s.due_at END, refused_looks = CASE WHEN n.turns THEN 0 ELSE s.refused_looks END FROM (
+			WITH waits AS MATERIALIZED (
+				SELECT w.device_id, w.address_space_id, l.site, l.ip, network(set_masklen(l.ip, CASE family(l.ip) WHEN 4 THEN 24 ELSE 64 END)) AS net FROM (
+					SELECT device_id, address_space_id FROM enrichment_schedule s WHERE org_id = $1 AND at_site IS NOT NULL AND (due_at <= $2 OR `+keptOut("$2")+`) UNION
+					SELECT s.device_id, s.address_space_id FROM device_block_state b JOIN enrichment_schedule s USING (org_id, device_id, address_space_id)
+					WHERE b.org_id = $1 AND b.manual_next_block IS NOT NULL AND b.round_at <= $2 AND s.at_site IS NOT NULL) w
+				CROSS JOIN LATERAL (`+spot("$1", "w.device_id", "w.address_space_id", r.cfg.Never...)+`) l),
+			nets AS MATERIALIZED (SELECT address_space_id, site, net, site_for_scans($1, address_space_id, site, net, $2) AS scans FROM waits WHERE net IS NOT NULL AND site IS NOT NULL GROUP BY address_space_id, site, net)
+			SELECT s.device_id, s.address_space_id, l.site, t.turns FROM waits w LEFT JOIN nets USING (address_space_id, site, net)
+			JOIN enrichment_schedule s ON s.org_id = $1 AND s.device_id = w.device_id AND s.address_space_id = w.address_space_id
+			CROSS JOIN LATERAL (SELECT coalesce(nets.scans, CASE WHEN w.ip IS NULL THEN w.site ELSE site_for_scans($1, w.address_space_id, w.site, w.ip, $2) END, '') AS site OFFSET 0) l
+			CROSS JOIN LATERAL (SELECT `+keptOut("$2")+` AND EXISTS (SELECT 1 FROM enrichment_jobs j WHERE j.org_id = $1 AND j.job_id = s.job_id
+				AND coalesce(j.for_site_id, '') <> CASE WHEN (s.address_space_id, l.site) IN (SELECT * FROM unnest($3::text[], $4::text[])) THEN l.site ELSE '' END) AS turns) t
+			WHERE s.at_site <> l.site OR t.turns FOR UPDATE OF s SKIP LOCKED) n
+		WHERE s.org_id = $1 AND s.device_id = n.device_id AND s.address_space_id = n.address_space_id`, org, now, spaces, sites); err != nil {
 		return fmt.Errorf("results: looking again where the devices are that wait: %w", err)
 	}
 	return nil
@@ -377,7 +418,7 @@ func (r *Results) recall(ctx context.Context, tx pgx.Tx, org string) error {
 	// last, and would lose its job each time. For the same reason, whatever could be at several sites stays at the one that has the job.
 	// A job without a site doesn't say which of them that was, so there it's all that have the same smallest range.
 	rows, _ := tx.Query(ctx, `SELECT j.job_id, j.address_space_id, coalesce(j.for_site_id, ''), CASE WHEN $3 THEN ARRAY(
-			SELECT DISTINCT unnest(coalesce(`+addressSite+`, '') || CASE WHEN j.for_site_id IS NULL THEN ARRAY(
+			SELECT DISTINCT unnest(coalesce(`+scanSite("$2")+`, '') || CASE WHEN j.for_site_id IS NULL THEN ARRAY(
 				SELECT r.site_id FROM ranges r WHERE r.org_id = b.org_id AND r.address_space_id = b.address_space_id AND r.cidr >>= b.ip
 					AND masklen(r.cidr) = (SELECT max(masklen(m.cidr)) FROM ranges m WHERE m.org_id = b.org_id AND m.address_space_id = b.address_space_id AND m.cidr >>= b.ip)) ELSE '{}'::text[] END)
 			FROM bindings b CROSS JOIN LATERAL (SELECT coalesce(j.for_site_id, d.site_id) AS site_id) v

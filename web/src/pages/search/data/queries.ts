@@ -97,6 +97,10 @@ const isSoon = ({ state, due, blocks }: Scan) => blocks?.manualRunning || state 
 export const vulnerabilitiesQuery = (api: SearchApi, id: string) =>
   queryOptions({ queryKey: ["vulnerabilities", id], queryFn: ({ signal }) => api.vulnerabilities(id, signal) });
 
+/** What nobody can tell about the device's software. It takes longer than the others, so only who looks at it asks. */
+export const vulnerabilitiesByNameQuery = (api: SearchApi, id: string) =>
+  queryOptions({ queryKey: ["vulnerabilities", id, "by-name"], queryFn: ({ signal }) => api.vulnerabilitiesByName(id, signal) });
+
 /** Which of some devices are probably the same as another one. It's only a hint, so nobody waits for it, or hears that it failed. */
 export const likelySameQuery = (api: SearchApi, ids: string[]) =>
   queryOptions({ queryKey: ["likely-same", ids], queryFn: ({ signal }) => api.likelySame(ids, signal), enabled: ids.length > 0, retry: false });

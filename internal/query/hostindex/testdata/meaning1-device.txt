@@ -1,0 +1,70 @@
+> vuln.epss:>0.5,<0.5
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.epss {"gt": 0.5, "lt": 0.5} +services.vulns.suppressed is false}]] |vulns[{+vulns.epss {"gt": 0.5, "lt": 0.5} +vulns.suppressed is false}]}
+
+> vuln.cvss:>=9,<=9
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.cvss {"gte": 9, "lte": 9} +services.vulns.suppressed is false}]] |vulns[{+vulns.cvss {"gte": 9, "lte": 9} +vulns.suppressed is false}]}
+
+> vuln.cvss:>9,<=9
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.cvss {"gt": 9, "lte": 9} +services.vulns.suppressed is false}]] |vulns[{+vulns.cvss {"gt": 9, "lte": 9} +vulns.suppressed is false}]}
+
+> vuln:CVE-2014-0160
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}]}
+
+> vuln:CVE-2019-19781 site:lab,office
+  {0: +(site.name in ["lab", "office"] OR site.id in ["lab", "office"]) +(services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2019-19781" +services.vulns.suppressed is false}]] OR vulns[{+vulns.id is "CVE-2019-19781" +vulns.suppressed is false}])}
+
+> -vuln:CVE-2014-0160
+  {0: -vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}]}
+
+> vuln.kev:true vuln.severity:critical
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.kev is true +services.vulns.severity is "critical" +services.vulns.suppressed is false}]] |vulns[{+vulns.kev is true +vulns.severity is "critical" +vulns.suppressed is false}]}
+
+> -port:22 -vuln.kev:true
+  {0: -services[services.port is 22] -vulns[{+vulns.kev is true +vulns.suppressed is false}]}
+
+> vuln:CVE-2014-0160 vuln:CVE-2014-0224
+  {0: |services#0.service.0[{+services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}] +services.vulns#0.service.0.vulnerability.1[{+services.vulns.id is "CVE-2014-0224" +services.vulns.suppressed is false}]}] |{+vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}] +vulns[{+vulns.id is "CVE-2014-0224" +vulns.suppressed is false}]}}
+
+> vuln:CVE-2014-0160 -vuln:CVE-2014-0224
+  {0: +(services#0.service.0[{+services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}] -services.vulns[{+services.vulns.id is "CVE-2014-0224" +services.vulns.suppressed is false}]}] OR vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}]) -vulns[{+vulns.id is "CVE-2014-0224" +vulns.suppressed is false}]}
+
+> vuln:CVE-2014-0160,CVE-2014-0224
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id in ["CVE-2014-0160", "CVE-2014-0224"] +services.vulns.suppressed is false}]] |vulns[{+vulns.id in ["CVE-2014-0160", "CVE-2014-0224"] +vulns.suppressed is false}]}
+
+> vuln:CVE-2014-0160 vuln.epss:>0.9 vuln:CVE-2014-0224 vuln.epss:>0.1
+  {0: |services#0.service.0[{+services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.epss {"gt": 0.9} +services.vulns.suppressed is false}] +services.vulns#0.service.0.vulnerability.1[{+services.vulns.id is "CVE-2014-0224" +services.vulns.epss {"gt": 0.1} +services.vulns.suppressed is false}]}] |{+vulns[{+vulns.id is "CVE-2014-0160" +vulns.epss {"gt": 0.9} +vulns.suppressed is false}] +vulns[{+vulns.id is "CVE-2014-0224" +vulns.epss {"gt": 0.1} +vulns.suppressed is false}]}}
+
+> vuln.kev:true vuln.confidence:likely
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.kev is true +services.vulns.confidence is "likely" +services.vulns.suppressed is false}]] |vulns[{+vulns.kev is true +vulns.confidence is "likely" +vulns.suppressed is false}]}
+
+> vuln.confidence:possible -vuln:CVE-2014-0160
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.confidence is "possible" +services.vulns.suppressed is false -services.vulns.id is "CVE-2014-0160"}]] |vulns[{+vulns.confidence is "possible" +vulns.suppressed is false -vulns.id is "CVE-2014-0160"}]}
+
+> vuln:CVE-2014-0160 vuln.suppressed:true
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is true}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is true}]}
+
+> vuln:CVE-2014-0160 vuln.suppressed:true,false
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed in [true, false]}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed in [true, false]}]}
+
+> vuln:CVE-2014-0160 -vuln.suppressed:true
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" -services.vulns.suppressed is true}]] |vulns[{+vulns.id is "CVE-2014-0160" -vulns.suppressed is true}]}
+
+> vuln:CVE-2014-0160 OR port:22
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}]}
+  {1: +services#1.service.0[services.port is 22]}
+
+> vuln:CVE-2014-0160 OR (vuln.kev:true vuln.suppressed:true)
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.kev is true +services.vulns.suppressed is true}]] |vulns[{+vulns.kev is true +vulns.suppressed is true}]}
+  {1: |services#1.service.0[services.vulns#1.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}]}
+
+> vuln.suppressed:true (vuln:CVE-2014-0160 OR vuln.kev:true)
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is true}]] |vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is true}]}
+  {1: |services#1.service.0[services.vulns#1.service.0.vulnerability.0[{+services.vulns.kev is true +services.vulns.suppressed is true}]] |vulns[{+vulns.kev is true +vulns.suppressed is true}]}
+
+> vuln.suppressed:true (vuln.suppressed:true vuln.kev:true)
+  {0: |services#0.service.0[services.vulns#0.service.0.vulnerability.0[{+services.vulns.kev is true +services.vulns.suppressed is true}]] |vulns[{+vulns.kev is true +vulns.suppressed is true}]}
+
+> vuln:CVE-2014-0160 OR status:stale OR vendor:acme
+  {0: +status is "stale"}
+  {1: +last_seen {"gt": "2026-11-10T12:00:00.000Z"} +(services#1.service.0[services.vulns#1.service.0.vulnerability.0[{+services.vulns.id is "CVE-2014-0160" +services.vulns.suppressed is false}]] OR vulns[{+vulns.id is "CVE-2014-0160" +vulns.suppressed is false}])}
+  {2: +vendor has "acme" +last_seen {"gt": "2026-11-10T12:00:00.000Z"}}

@@ -223,7 +223,9 @@ func parseRecord(raw []byte) (*CVE, error) {
 	c.Links = webLinks(links)
 	if !strings.EqualFold(c.Status, Rejected) {
 		c.Configurations = r.Configurations
-		c.Vendor = vendor.Read(statements(r.Affected))
+		c.Statements = statements(r.Affected)
+		c.Keep()
+		c.Read()
 	}
 	return c, c.Check()
 }

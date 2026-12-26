@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"os"
@@ -17,10 +18,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
+	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
 // world is a database with the devices d1 to d3. d1 has nginx, d2 has Samba, and d3 has nothing.
@@ -35,7 +40,12 @@ type world struct {
 
 func newWorld(t *testing.T, cfg Config) *world {
 	t.Helper()
-	w := &world{t: t, ctx: t.Context(), pool: dbtest.New(t).Vulndata(t), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	return worldOn(t, dbtest.New(t), cfg)
+}
+
+func worldOn(t *testing.T, d *dbtest.DB, cfg Config) *world {
+	t.Helper()
+	w := &world{t: t, ctx: t.Context(), pool: d.Vulndata(t), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	cfg.Now, cfg.Least = func() time.Time { return w.now }, map[string]int{}
 	w.c = New(w.pool, cfg)
 	w.exec(`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`)
@@ -248,45 +258,334 @@ func TestIntegrationLoadGoesOnWhereItStopped(t *testing.T) {
 	}
 }
 
-// Only what comes out of vendors' statements is kept. When they're read by other rules, everything has
-// to be fetched again, and a load that's under way is of no use.
+// said adds what F5 has to say about one of its products, up to the version that repairs it.
+func said(c feed.CVE, product, before string) feed.CVE {
+	c.Statements = []vendor.Statement{{Vendor: "F5", Product: product, Versions: []vendor.Version{{Version: "1.25.0", LessThan: before, Status: "affected"}}}}
+	c.Read()
+	return c
+}
+
+// forget makes the database look as if older rules had read the statements, which didn't know this product.
+func (w *world) forget(cves ...string) {
+	w.t.Helper()
+	w.exec(`UPDATE vuln_cves SET vendor_configurations = '[]', match_hash = '\x00' WHERE cve_id = ANY ($1)`, cves)
+	w.exec(`DELETE FROM vuln_cve_products WHERE vendor = 'f5' AND cve_id = ANY ($1)`, cves)
+	w.exec(`UPDATE vuln_sources SET version = 'older' WHERE source = 'nvd'`)
+}
+
+const kept = `SELECT cve_id, coalesce(vendor_configurations -> 0 -> 'nodes' -> 0 -> 'cpeMatch' -> 0 ->> 'versionEndExcluding', '-'),
+	coalesce(statements -> 0 ->> 'product', '-'), (SELECT count(*) FROM vuln_cve_products p WHERE p.cve_id = c.cve_id AND p.vendor = 'f5') FROM vuln_cves c ORDER BY cve_id`
+
+// With other names or rules for what vendors write, nothing is fetched. The statements are there, and they're read once
+// more, a few at a time. What was there before counts until that's done, and nothing of it is news.
 func TestIntegrationOtherRulesForVendors(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t, Config{})
-	w.mustLoad(w.cve("CVE-2024-0001", "nginx", "2.0", 7), w.cve("CVE-2024-0002", "samba", "2.0", 7), w.cve("CVE-2024-0003", "", "", 0))
+	for _, extra := range []int{0, 1} { // the last piece is full, or it isn't
+		t.Run(fmt.Sprint(extra), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, Config{Piece: 2})
+			w.exec(`INSERT INTO vuln_device_products (org_id, device_id, vendor, product) VALUES ('acme', 'd3', 'f5', 'nginx')`)
+			all := []feed.CVE{w.cve("CVE-2024-0001", "nginx", "2.0", 7), said(w.cve("CVE-2024-0002", "", "", 0), "NGINX", "1.25.3"),
+				said(w.cve("CVE-2024-0003", "", "", 0), "Something Else", "1.25.4"), said(w.cve("CVE-2024-0004", "samba", "2.0", 7), "NGINX", "1.25.5")}
+			for i := range extra {
+				all = append(all, w.cve(fmt.Sprintf("CVE-2024-001%d", i), "", "", 0))
+			}
+			w.mustLoad(all...)
+			w.exec(`UPDATE vuln_sources SET unread = '{CVE-2024-9999}' WHERE source = 'nvd'`)
+			whole := w.lines(kept)
+			w.want("what's kept", whole[:4], "CVE-2024-0001 - - 0", "CVE-2024-0002 1.25.3 NGINX 1", "CVE-2024-0003 - Something Else 0", "CVE-2024-0004 1.25.5 NGINX 1")
+			const fresh = `SELECT as_of::text, applied_at::text, records, unread, kept_as_of = as_of FROM vuln_sources WHERE source = 'nvd'`
+			before := w.lines(fresh)
+			w.forget("CVE-2024-0002")
+			// This one is from before the statements were kept, and the NVD hasn't had it since.
+			w.exec(`UPDATE vuln_cves SET statements = '[]' WHERE cve_id = 'CVE-2024-0004'`)
+			whole = append(slices.Clone(whole[:3]), append([]string{"CVE-2024-0004 1.25.5 - 1"}, whole[4:]...)...)
+			w.queue()
+
+			w.now = w.now.Add(3 * time.Hour)
+			next := func(what string, again bool, at int) *Load {
+				t.Helper()
+				l, err := w.c.NextLoad(w.ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if l.Again != again || l.Next != at || l.Done() {
+					t.Fatalf("%s, the load is %+v; want one that reads again: %t, from %d on", what, l, again, at)
+				}
+				return l
+			}
+			begun := next("with older rules", true, 0)
+			if _, err := w.c.ReadAgain(w.ctx, begun); err != nil {
+				t.Fatal(err)
+			}
+			w.want("meanwhile", w.lines(kept)[:2], "CVE-2024-0001 - - 0", "CVE-2024-0002 - NGINX 0")
+			w.want("the queue meanwhile", w.queue())
+			// The process ends here, and another one goes on. The first one's place is taken.
+			l := next("after a break", true, 2)
+			if _, err := w.c.ReadAgain(w.ctx, begun); !errors.Is(err, ErrGone) {
+				t.Errorf("the same piece once more: %v, want ErrGone", err)
+			}
+			for pieces := 1; !l.Done(); pieces++ {
+				var err error
+				if l, err = w.c.ReadAgain(w.ctx, l); err != nil {
+					t.Fatal(err)
+				}
+				if pieces > 3 {
+					t.Fatal("it never ends")
+				}
+			}
+			if l.Next != len(all) {
+				t.Errorf("it has read %d CVEs, and there are %d", l.Next, len(all))
+			}
+			out, err := w.c.Finish(w.ctx, l)
+			if err != nil || out.Records != 1 || out.Changed != 1 || out.Devices != 1 || !out.Bulk {
+				t.Errorf("the outcome is %+v (%v), want one changed CVE for one device, and no news", out, err)
+			}
+			w.want("afterwards", w.lines(kept), whole...)
+			w.want("the queue", w.queue(), "d3 true true")
+			w.want("how new the data is", w.lines(fresh), before...)
+			w.want("by which rules", w.lines(`SELECT version FROM vuln_sources WHERE source = 'nvd'`), vendor.Edition)
+			if l := next("after that", false, 0); l.Window == nil {
+				t.Error("after that, everything is fetched")
+			}
+		})
+	}
+}
+
+// Products that are only named come out of the same statements. If other rules can read more of them, or know another
+// name, that shows after reading again, too. No device has to be compared for it.
+func TestIntegrationNamesAreReadAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{Piece: 2})
+	w.exec(`INSERT INTO vuln_device_products (org_id, device_id, vendor, product) VALUES ('acme', 'd3', 'f5', 'nginx')`)
+	unclear := func(id, product string) feed.CVE {
+		c := w.cve(id, product, "2.0", 0)
+		c.Statements = []vendor.Statement{{Vendor: "F5", Product: "NGINX", Versions: []vendor.Version{{Version: "1.2 and earlier", Status: "affected"}}}}
+		c.Read()
+		return c
+	}
+	w.mustLoad(said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"), unclear("CVE-2024-0002", ""), unclear("CVE-2024-0003", "nginx"), unclear("CVE-2024-0004", ""))
 	w.queue()
-	next := func(what string, everything bool, at int) *Load {
-		t.Helper()
-		w.now = w.now.Add(3 * time.Hour)
-		l, err := w.c.NextLoad(w.ctx)
-		if err != nil {
+	const names = `SELECT cve_id, vendor, product, says FROM vuln_cve_named ORDER BY cve_id`
+	want := []string{"CVE-2024-0002 f5 nginx 1.2 and earlier", "CVE-2024-0004 f5 nginx 1.2 and earlier"}
+	w.want("the names", w.lines(names), want...)
+
+	// As if older rules couldn't read the first one, and didn't know the second one's name.
+	w.exec(`INSERT INTO vuln_cve_named (vendor, product, cve_id, says) VALUES ('f5', 'nginx', 'CVE-2024-0001', 'before 1.25.3')`)
+	w.exec(`DELETE FROM vuln_cve_named WHERE cve_id = 'CVE-2024-0002'`)
+	w.exec(`UPDATE vuln_sources SET version = 'older' WHERE source = 'nvd'`)
+	w.now = w.now.Add(3 * time.Hour)
+	l, err := w.c.NextLoad(w.ctx)
+	if err != nil || !l.Again {
+		t.Fatalf("the load is %+v (%v), want one that reads again", l, err)
+	}
+	for !l.Done() {
+		if l, err = w.c.ReadAgain(w.ctx, l); err != nil {
 			t.Fatal(err)
 		}
-		if l.Window == nil != everything || l.Next != at {
-			t.Errorf("%s, it goes on at %d, with everything: %t", what, l.Next, l.Window == nil)
-		}
-		return l
 	}
-	l := next("after a load", false, 0)
-	if _, err := w.c.Add(w.ctx, l, &feed.Page{Total: 2, CVEs: []feed.CVE{w.cve("CVE-2024-0001", "nginx", "3.0", 7)}}); err != nil {
+	w.want("those for which something else comes out", w.lines(`SELECT cve_id FROM vuln_nvd_incoming ORDER BY 1`), "CVE-2024-0001", "CVE-2024-0002")
+	if out, err := w.c.Finish(w.ctx, l); err != nil || out.Changed != 0 || out.Devices != 0 {
+		t.Errorf("the outcome is %+v (%v), want nothing for any device", out, err)
+	}
+	w.want("the names afterwards", w.lines(names), want...)
+	w.want("the queue", w.queue())
+}
+
+// What was begun by other rules is of no use, whether it fetches or reads again.
+func TestIntegrationLoadsByOtherRules(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{Piece: 1})
+	w.mustLoad(said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"), said(w.cve("CVE-2024-0002", "", "", 0), "NGINX", "1.25.3"))
+	w.now = w.now.Add(3 * time.Hour)
+	l, err := w.c.NextLoad(w.ctx)
+	if err == nil {
+		_, err = w.c.Add(w.ctx, l, &feed.Page{Total: 2, CVEs: []feed.CVE{w.cve("CVE-2024-0001", "nginx", "3.0", 7)}})
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
-	next("with a load under way", false, 1)
-	w.exec(`UPDATE vuln_nvd_load SET edition = 'older'`)
-	w.exec(`UPDATE vuln_sources SET version = 'older' WHERE source = 'nvd'`)
-	next("with older rules", true, 0)
-
-	// The data from before counts until the new is complete. Nothing in it is news.
-	changed := w.cve("CVE-2024-0001", "nginx", "2.0", 7)
-	changed.Vendor = w.cve("", "nginx", "2.1", 0).Configurations
-	w.want("the CVEs meanwhile", w.lines(`SELECT count(*) FROM vuln_cves`), "3")
-	if out := w.mustLoad(changed, w.cve("CVE-2024-0002", "samba", "2.0", 7), w.cve("CVE-2024-0003", "", "", 0)); out.Changed != 1 || !out.Bulk {
-		t.Errorf("the outcome is %+v", out)
+	for _, what := range []string{"a fetch", "reading again"} {
+		w.forget("CVE-2024-0002")
+		w.exec(`UPDATE vuln_nvd_load SET edition = 'older'`)
+		l, err := w.c.NextLoad(w.ctx)
+		if err != nil || !l.Again || l.Next != 0 {
+			t.Fatalf("after %s by older rules, the load is %+v (%v), want one that reads again from the start", what, l, err)
+		}
+		w.want("what's put aside after "+what, w.lines(`SELECT cve_id FROM vuln_nvd_incoming`))
+		if l, err = w.c.ReadAgain(w.ctx, l); err != nil || l.Next != 1 {
+			t.Fatalf("%+v, %v", l, err)
+		}
 	}
-	w.want("the queue", w.queue(), "d1 true true")
-	w.want("what's kept", w.lines(`SELECT cve_id, vendor_configurations -> 0 -> 'nodes' -> 0 -> 'cpeMatch' -> 0 ->> 'versionEndExcluding' FROM vuln_cves
-		WHERE vendor_configurations <> '[]'`), "CVE-2024-0001 2.1")
-	next("after that", false, 0)
+}
+
+// A version of Panoptes from before the statements were kept can be there again for a while. It lives with the columns
+// that it doesn't know. What it writes has no statements, or old ones, so everything is fetched afterwards.
+func TestIntegrationTheVersionBefore(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.mustLoad(said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"))
+	w.now = w.now.Add(3 * time.Hour)
+	// These are its own statements, as they were.
+	w.exec(`DELETE FROM vuln_nvd_load WHERE edition <> 'vendors-before'`)
+	w.exec(`INSERT INTO vuln_nvd_load (changed_from, changed_to, edition) VALUES (NULL, $1, 'vendors-before')`, w.now)
+	const columns = `cve_id, published_at, modified_at, status, description, cvss_version, cvss, cvss_vector, severity, cwes, links, configurations, vendor_configurations, match_hash`
+	w.exec(`INSERT INTO vuln_nvd_incoming (`+columns+`, vendors, products)
+		SELECT v.id, $1, $1, 'Received', '', NULL, NULL, NULL, 'unknown', '{}', '{}', '[]', '[]', '\x01', '{}', '{}' FROM (VALUES ('CVE-2024-0001'), ('CVE-2024-0002')) AS v (id)`, w.now)
+
+	// It hasn't finished, so nothing is lost: this version goes on as if the other one hadn't been there.
+	if l, err := w.c.NextLoad(w.ctx); err != nil || l.Again || l.Window == nil {
+		t.Errorf("after a fetch that it hasn't finished, the load is %+v (%v), want what has changed", l, err)
+	}
+	w.exec(`DELETE FROM vuln_nvd_load`)
+	w.exec(`INSERT INTO vuln_cves (`+columns+`) SELECT cve_id, $1, $1, 'Received', 'new', NULL, NULL, NULL, 'unknown', '{}', '{}', '[]', '[]', '\x01'
+			FROM (VALUES ('CVE-2024-0001'), ('CVE-2024-0002')) AS v (cve_id)
+		ON CONFLICT (cve_id) DO UPDATE SET modified_at = EXCLUDED.modified_at, description = EXCLUDED.description, vendor_configurations = EXCLUDED.vendor_configurations,
+			match_hash = EXCLUDED.match_hash`, w.now)
+	for _, version := range []string{"vendors-before", vendor.Edition} {
+		w.exec(`UPDATE vuln_sources SET version = $1, as_of = $2, records = 2, applied_at = $2 WHERE source = 'nvd'`, version, w.now)
+		if s, err := w.c.Sources(w.ctx); err != nil || s[NVD].Kept {
+			t.Errorf("after it has written everything, the statements count as complete (%v)", err)
+		}
+		if l, err := w.c.NextAgain(w.ctx); err != nil || l != nil {
+			t.Errorf("without internet, the load is %+v (%v), want none", l, err)
+		}
+		if l, err := w.c.NextLoad(w.ctx); err != nil || l.Again || l.Window != nil {
+			t.Errorf("the load is %+v (%v), want everything", l, err)
+		}
+		w.exec(`DELETE FROM vuln_nvd_load`)
+	}
+	w.mustLoad(said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"), w.cve("CVE-2024-0002", "", "", 0))
+	w.want("after everything was fetched", w.lines(kept), "CVE-2024-0001 1.25.3 NGINX 1", "CVE-2024-0002 - - 0")
+	if s, err := w.c.Sources(w.ctx); err != nil || !s[NVD].Kept {
+		t.Errorf("after everything was fetched, the statements don't count as complete (%v)", err)
+	}
+}
+
+// Somebody goes back by a migration and up again, in the middle of a fetch. The statements are gone then, and the fetch mustn't
+// go on as if they were there.
+func TestIntegrationDownAndUpAgain(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d, Config{})
+	all := []feed.CVE{said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"), said(w.cve("CVE-2024-0002", "", "", 0), "NGINX", "1.25.4")}
+	w.mustLoad(all...)
+	w.now = w.now.Add(3 * time.Hour)
+	l, err := w.c.NextLoad(w.ctx)
+	if err == nil {
+		l, err = w.c.Add(w.ctx, l, &feed.Page{Total: 2, CVEs: all[:1]})
+	}
+	if err != nil || l.Window == nil || l.Next != 1 {
+		t.Fatalf("the load is %+v (%v), want one of changes that's under way", l, err)
+	}
+
+	list, err := fs.Glob(db.Migrations(), "*_vulns_keep_statements.sql")
+	if err != nil || len(list) != 1 {
+		t.Fatalf("looking for the migration: %v, %v", list, err)
+	}
+	version, err := goose.NumericComponent(list[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := stdlib.OpenDBFromPool(d.Owner(t))
+	defer func() { _ = conn.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(w.ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.pool.Reset() // its connections know the tables as they were
+	if l, err := w.c.NextLoad(w.ctx); err != nil || l.Again || l.Window != nil || l.Next != 0 {
+		t.Errorf("after that, the load is %+v (%v), want everything from the start", l, err)
+	}
+	w.mustLoad(all...)
+	w.want("after everything was fetched", w.lines(kept), "CVE-2024-0001 1.25.3 NGINX 1", "CVE-2024-0002 1.25.4 NGINX 1")
+}
+
+// When everything is fetched once more, or comes in a bundle, most of what changes is no news. What was published since the data
+// that was there is, unless it's too much to tell one by one.
+func TestIntegrationNewsInAWholeLoad(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{Bulk: 2})
+	old := func(n int) feed.CVE { return w.cve(fmt.Sprintf("CVE-2024-%04d", n), "nginx", "2.0", 7) } // from a year ago
+	fresh := func(n int, ago time.Duration) feed.CVE {
+		c := w.cve(fmt.Sprintf("CVE-2026-%04d", n), "nginx", "2.0", 7)
+		c.Published = w.now.Add(-ago)
+		return c
+	}
+	check := func(what string, news ...string) {
+		t.Helper()
+		w.want(what, w.lines(`WITH n AS (DELETE FROM vuln_news RETURNING *) SELECT device_id, what FROM n ORDER BY 1, 2`), news...)
+		w.want("the queue: "+what, w.queue(), "d1 true true")
+	}
+	w.exec(`DELETE FROM vuln_news`) // the services
+	all := []feed.CVE{old(1), fresh(1, time.Minute)}
+	w.mustLoad(all...)
+	check("the first load of all")
+
+	again := func(more ...feed.CVE) {
+		t.Helper()
+		w.exec(`UPDATE vuln_sources SET kept_as_of = NULL WHERE source = 'nvd'`) // so all of it is fetched
+		all = append(all, more...)
+		w.mustLoad(all...)
+	}
+	w.now = w.now.Add(3 * time.Hour)
+	other := w.cve("CVE-2026-0009", "other", "2.0", 7) // no device has that
+	other.Published = w.now
+	again(old(2), old(3), fresh(2, time.Hour), other)
+	check("one was published since", "d1 CVE-2026-0002")
+
+	// The NVD shows some a little after they were published.
+	w.now = w.now.Add(3 * time.Hour)
+	again(old(4), fresh(3, 3*time.Hour+30*time.Minute), fresh(4, 5*time.Hour))
+	check("one from half an hour before the last load, and one from longer before", "d1 CVE-2026-0003")
+
+	w.now = w.now.Add(3 * time.Hour)
+	again(fresh(5, time.Hour), fresh(6, time.Hour), fresh(7, time.Hour))
+	check("more than are told one by one")
+
+	w.now = w.now.Add(3 * time.Hour)
+	all = append(all, old(5), old(6), fresh(8, time.Hour))
+	done := false
+	if _, err := w.c.ApplyAll(w.ctx, Source{Version: vendor.Edition, AsOf: w.now, Records: len(all), Kept: true}, func() (list []feed.CVE, err error) {
+		if !done {
+			list, done = all, true
+		}
+		return list, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("in a bundle", "d1 CVE-2026-0008")
+}
+
+// Where nothing can be fetched, there's only something to do when the rules have changed.
+func TestIntegrationReadingAgainWithoutInternet(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	again := func(what string, want bool) {
+		t.Helper()
+		if l, err := w.c.NextAgain(w.ctx); err != nil || (l != nil) != want {
+			t.Errorf("%s, the load is %+v (%v), want one: %t", what, l, err, want)
+		}
+	}
+	again("with nothing", false)
+	w.mustLoad(said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"))
+	w.now = w.now.Add(3 * time.Hour)
+	again("by the same rules", false)
+	// Somebody has turned fetching off in the middle of it.
+	if _, err := w.c.NextLoad(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	again("after a fetch that can't go on", false)
+	w.want("the loads", w.lines(`SELECT number FROM vuln_nvd_load`))
+	w.forget("CVE-2024-0001")
+	again("by other rules", true)
+	again("by other rules, after a break", true)
 }
 
 // On a new installation there's nothing to compare with, so there's a least that each list has to have.
@@ -309,7 +608,7 @@ func TestIntegrationFirstLoadsThatAreTooSmall(t *testing.T) {
 		t.Errorf("an NVD with one CVE: %v", err)
 	}
 	done := false
-	if _, err := w.c.ApplyAll(w.ctx, "", w.now, 1, nil, func() (list []feed.CVE, err error) {
+	if _, err := w.c.ApplyAll(w.ctx, Source{AsOf: w.now, Records: 1}, func() (list []feed.CVE, err error) {
 		if !done {
 			list, done = []feed.CVE{w.cve("CVE-2024-0001", "nginx", "2.0", 7)}, true
 		}
@@ -489,7 +788,7 @@ func TestIntegrationLoadsThatWereReplaced(t *testing.T) {
 			w.now = bundle
 			newer := w.cve("CVE-2024-0001", "nginx", "3.0", 9)
 			done := false
-			if _, err := w.c.ApplyAll(w.ctx, "from a bundle", bundle, 2, nil, func() (list []feed.CVE, err error) {
+			if _, err := w.c.ApplyAll(w.ctx, Source{Version: "from a bundle", AsOf: bundle, Records: 2}, func() (list []feed.CVE, err error) {
 				if !done {
 					list, done = []feed.CVE{newer, old[1]}, true
 				}
@@ -669,7 +968,7 @@ func TestIntegrationUnreadRecords(t *testing.T) {
 	unread("after changes to others", "CVE-2024-0001")
 	load(append(many[:2:2], w.cve("CVE-2024-0001", "nginx", "2.0", 7)), "CVE-2024-0002")
 	unread("one can be read, and another one can't", "CVE-2024-0002")
-	w.exec(`UPDATE vuln_sources SET version = 'older' WHERE source = 'nvd'`)
+	w.exec(`UPDATE vuln_sources SET kept_as_of = NULL WHERE source = 'nvd'`) // so all of it is fetched
 	load(append(many, w.cve("CVE-2024-0001", "nginx", "2.0", 7)), "record 7")
 	unread("after everything once more", "record 7")
 }

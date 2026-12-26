@@ -35,12 +35,23 @@ func (s vulnerabilityService) GetVulnerabilityOverview(ctx context.Context, _ *c
 	resp := &apiv1.GetVulnerabilityOverviewResponse{Attributions: feed.Attributions}
 	// The devices and services are those that a search finds: package indexer reads the same view.
 	err := s.pool.QueryRow(ctx, `
-		WITH bad AS (
-			SELECT DISTINCT h.device_id, m.cve_id, m.port, k.cve_id IS NOT NULL AS kev, c.severity = 'critical' AS critical
+		WITH every AS MATERIALIZED (
+			SELECT h.device_id, h.address_space_id, family(h.ip) AS family, false AS last, m.cve_id, m.port, k.cve_id IS NOT NULL AS kev, c.severity = 'critical' AS critical
 			FROM vuln_matches m JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
 			JOIN active_services s USING (org_id, address_space_id, ip, transport, port)
 			JOIN service_holders h USING (org_id, address_space_id, ip, generation)
+			WHERE m.org_id = $1 AND m.confidence = 'likely' AND (c.severity = 'critical' OR k.cve_id IS NOT NULL)
+			UNION ALL
+			SELECT m.device_id, m.address_space_id, family(m.ip), CASE WHEN m.kind = 'last_service' THEN true END, m.cve_id, m.port, k.cve_id IS NOT NULL, c.severity = 'critical'
+			FROM vuln_device_matches m JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
 			WHERE m.org_id = $1 AND m.confidence = 'likely' AND (c.severity = 'critical' OR k.cve_id IS NOT NULL)),
+		-- Whether it's what a device was last known to run that counts. That's only asked about those that are in question.
+		snap AS MATERIALIZED (
+			SELECT p.* FROM (SELECT DISTINCT device_id, address_space_id, family FROM every) p CROSS JOIN LATERAL (
+				SELECT FROM device_last_scans_now l
+				WHERE l.org_id = $1 AND l.device_id = p.device_id AND l.address_space_id = p.address_space_id AND l.family = p.family AND l.in_use OFFSET 0) l),
+		bad AS (SELECT DISTINCT e.device_id, e.cve_id, e.port, e.kev, e.critical FROM every e LEFT JOIN snap USING (device_id, address_space_id, family)
+			WHERE e.last IS NULL OR e.last = (snap.device_id IS NOT NULL)),
 		open AS (SELECT bad.* FROM bad JOIN devices d ON d.org_id = $1 AND d.device_id = bad.device_id AND d.status NOT IN ('retired', 'merged')
 			AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))
 			WHERE NOT `+vulns.Suppressed("$1", "bad.device_id", "bad.cve_id", "bad.port", "$2::timestamptz")+`)
@@ -133,6 +144,44 @@ const (
 	maxMatches         = 10
 )
 
+// ListVulnerabilitiesByName implements the service.
+func (s vulnerabilityService) ListVulnerabilitiesByName(ctx context.Context, req *connect.Request[apiv1.ListVulnerabilitiesByNameRequest]) (*connect.Response[apiv1.ListVulnerabilitiesByNameResponse], error) {
+	orgID := caller(ctx).orgID
+	id, err := resolve(ctx, s.pool, orgID, req.Msg.GetDeviceId())
+	if err != nil {
+		return nil, err
+	}
+	list, err := vulns.NamedFor(ctx, s.pool, orgID, id, s.now())
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListVulnerabilitiesByNameResponse{}
+	for _, software := range list {
+		one := &apiv1.VulnerabilitiesByName{Product: software.Product, Version: software.Version, Total: uint32(software.Total), Exploited: uint32(software.Exploited)} //nolint:gosec // counts
+		for _, port := range software.Ports {
+			one.Ports = append(one.Ports, uint32(port)) //nolint:gosec // a port
+		}
+		for _, c := range software.CVEs {
+			v := &apiv1.VulnerabilityByName{CveId: c.ID, Severity: c.Severity, Epss: c.EPSS, Description: c.Description, PublishedAt: timestamp(&c.Published), VendorSays: c.Says}
+			if c.CVSS != nil && c.CVSSVersion != nil && c.CVSSVector != nil {
+				v.Cvss = &apiv1.Cvss{Version: *c.CVSSVersion, Score: *c.CVSS, Vector: *c.CVSSVector}
+			}
+			if x := c.Exploited; x != nil {
+				v.Exploited = &apiv1.Exploited{Name: x.Name, AddedOn: x.Added.Format(time.DateOnly), Action: x.Action, Ransomware: x.Ransomware}
+				if x.Due != nil {
+					v.Exploited.DueOn = x.Due.Format(time.DateOnly)
+				}
+			}
+			for _, port := range c.OpenPorts {
+				v.OpenPorts = append(v.OpenPorts, uint32(port)) //nolint:gosec // a port
+			}
+			one.Vulnerabilities = append(one.Vulnerabilities, v)
+		}
+		resp.Software = append(resp.Software, one)
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // maxRepairs is for how many pieces of software an answer says what to update.
 const maxRepairs = 10
 
@@ -140,13 +189,22 @@ const maxRepairs = 10
 func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, suppressions []*apiv1.Suppression) ([]*apiv1.VulnerabilityRepair, error) {
 	cves, ports := suppressedOf(suppressions)
 	rows, _ := s.pool.Query(ctx, `
-		SELECT m.cpe, s.os, min(s.product), min(s.version), count(DISTINCT m.cve_id COLLATE "C"), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE k.cve_id IS NOT NULL),
+		SELECT m.cpe, m.os, min(m.product), min(m.version), count(DISTINCT m.cve_id COLLATE "C"), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE k.cve_id IS NOT NULL),
 			count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE c.severity = 'critical'), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE m.caveats <> '{}'),
 			array_agg(DISTINCT m.port ORDER BY m.port)
-		FROM `+matched+` AND m.confidence = 'likely'
-		JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
+		FROM (
+			SELECT m.cpe, s.os, s.product, s.version, m.cve_id, m.port, m.caveats
+			FROM `+matched+` AND m.confidence = 'likely'
+			JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
+			WHERE NOT `+hidden+`
+			UNION ALL
+			SELECT m.cpe, coalesce(s.os, ''), m.product, m.version, m.cve_id, m.port, m.caveats
+			FROM active_device_vulns m
+			LEFT JOIN (SELECT * FROM device_last_services_now WHERE org_id = $1 AND device_id = $2 OFFSET 0) s
+				ON (s.address_space_id, s.ip, s.transport, s.port) = (m.address_space_id, m.ip, m.transport, m.port)
+			WHERE m.org_id = $1 AND m.device_id = $2 AND m.confidence = 'likely' AND NOT `+hidden+`) m
 		JOIN vuln_cves c ON c.cve_id = m.cve_id LEFT JOIN vuln_kev k ON k.cve_id = m.cve_id
-		WHERE NOT `+hidden+` GROUP BY m.cpe, s.os ORDER BY 6 DESC, 7 DESC, 5 DESC, 1, 2 LIMIT $5`, orgID, id, cves, ports, maxRepairs)
+		GROUP BY m.cpe, m.os ORDER BY 6 DESC, 7 DESC, 5 DESC, 1, 2 LIMIT $5`, orgID, id, cves, ports, maxRepairs)
 	type software struct {
 		cpe, os string
 		repair  *apiv1.VulnerabilityRepair
@@ -263,11 +321,14 @@ func parseStanding(cursor string) (*standing, error) {
 // compares the CVEs by their bytes. By the rules of a language, that takes many times as long.
 func matchesOf(condition string) string {
 	return `
-	SELECT m.address_space_id, m.ip, m.transport, m.port, m.cve_id COLLATE "C" AS cve_id, m.confidence, ` + hidden + ` AS hidden
-	FROM ` + matched + ` AND ` + condition
+	SELECT m.address_space_id, m.ip, m.transport, m.port, m.cve_id COLLATE "C" AS cve_id, m.confidence, ` + hidden + ` AS hidden, ''::text AS subject_key
+	FROM ` + matched + ` AND ` + condition + `
+	UNION ALL
+	SELECT m.address_space_id, m.ip, m.transport, m.port, m.cve_id COLLATE "C" AS cve_id, m.confidence, ` + hidden + ` AS hidden, m.subject_key
+	FROM active_device_vulns m WHERE m.org_id = $1 AND m.device_id = $2 AND ` + condition
 }
 
-// matched are the matches m of a device, and hidden is a condition: that somebody has suppressed one of them.
+// matched are the matches m of what a device runs now, and hidden is a condition: that somebody has suppressed one of them.
 const (
 	matched = `(` + vulns.ServicesOf + `) o JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (o.address_space_id, o.ip, o.transport, o.port)`
 	hidden  = `(m.cve_id IN (SELECT cve FROM unnest($3::text[], $4::integer[]) AS x (cve, port) WHERE port = 0)
@@ -289,8 +350,8 @@ func (s vulnerabilityService) standings(ctx context.Context, orgID, id string, s
 	rows, _ := s.pool.Query(ctx, `
 		SELECT c.cve_id, c.severity, k.cve_id IS NOT NULL, coalesce(c.cvss, 0)::real, coalesce(e.score, 0)::real, g.likely, g.possible, g.suppressed, g.open, g.sure
 		FROM (SELECT cve_id, count(*) FILTER (WHERE NOT hidden AND confidence = 'likely') AS likely, count(*) FILTER (WHERE NOT hidden AND confidence <> 'likely') AS possible,
-				count(*) FILTER (WHERE hidden) AS suppressed, coalesce(array_agg(port) FILTER (WHERE NOT hidden), '{}') AS open,
-				coalesce(array_agg(port) FILTER (WHERE NOT hidden AND confidence = 'likely'), '{}') AS sure
+				count(*) FILTER (WHERE hidden) AS suppressed, coalesce(array_agg(port) FILTER (WHERE NOT hidden AND port > 0), '{}') AS open,
+				coalesce(array_agg(port) FILTER (WHERE NOT hidden AND confidence = 'likely' AND port > 0), '{}') AS sure
 			FROM (`+matchesOf("true")+`) m GROUP BY cve_id) g
 		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)`, orgID, id, cves, ports)
 	all, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*standing, error) {
@@ -367,22 +428,38 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 	}
 	cves, ports := suppressedOf(suppressions)
 	rows, _ = s.pool.Query(ctx, `
-		SELECT m.cve_id, a.address_space_id, a.name, host(m.ip), m.transport, m.port, s.product, s.version, m.confidence, m.caveats, m.platform,
-			m.cpe, m.criterion, m.first_matched_at, m.source
-		FROM (SELECT *, row_number() OVER (PARTITION BY cve_id ORDER BY hidden, confidence, ip, port, transport, address_space_id) AS n
-			FROM (`+matchesOf("m.cve_id = ANY ($5)")+`) m) w
-		JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port, m.cve_id) = (w.address_space_id, w.ip, w.transport, w.port, w.cve_id)
-		JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
-		JOIN address_spaces a ON a.org_id = m.org_id AND a.address_space_id = m.address_space_id
-		WHERE w.n <= $6 ORDER BY a.name, m.ip, m.port, m.transport`, orgID, id, cves, ports, ids, most) // likely comes before possible
+		WITH picked AS (
+			SELECT *, row_number() OVER (PARTITION BY cve_id ORDER BY hidden, confidence, ip, port, transport, address_space_id, subject_key) AS n
+			FROM (`+matchesOf("m.cve_id = ANY ($5)")+`) m
+		),
+		detailed AS (
+			SELECT m.cve_id, a.address_space_id, a.name AS space_name, host(m.ip) AS ip, m.transport, m.port, s.product, s.version, m.confidence, m.caveats, m.platform,
+				m.cpe, m.criterion, m.first_matched_at, m.source, ''::text AS stored_evidence, false AS has_evidence
+			FROM picked w
+			JOIN vuln_matches m ON w.subject_key = '' AND m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port, m.cve_id) = (w.address_space_id, w.ip, w.transport, w.port, w.cve_id)
+			JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
+			JOIN address_spaces a ON a.org_id = m.org_id AND a.address_space_id = m.address_space_id
+			WHERE w.n <= $6
+			UNION ALL
+			SELECT m.cve_id, m.address_space_id, coalesce(a.name, '') AS space_name, coalesce(host(m.ip), '') AS ip, m.transport, m.port, m.product, m.version, m.confidence, m.caveats, m.platform,
+				m.cpe, m.criterion, m.first_matched_at, m.source, m.evidence AS stored_evidence, true AS has_evidence
+			FROM picked w
+			JOIN vuln_device_matches m ON w.subject_key <> '' AND m.org_id = $1 AND m.device_id = $2 AND m.subject_key = w.subject_key AND m.cve_id = w.cve_id
+			LEFT JOIN address_spaces a ON a.org_id = m.org_id AND a.address_space_id = m.address_space_id
+			WHERE w.n <= $6
+		)
+		SELECT cve_id, address_space_id, space_name, ip, transport, port, product, version, confidence, caveats, platform,
+			cpe, criterion, first_matched_at, source, stored_evidence, has_evidence
+		FROM detailed ORDER BY space_name, ip, port, transport`, orgID, id, cves, ports, ids, most) // likely comes before possible
 	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		m := &apiv1.VulnerabilityMatch{AddressSpace: &apiv1.Named{}}
-		var cve, confidence, platform, source string
+		var cve, confidence, platform, source, storedEvidence string
+		var hasEvidence bool
 		var caveats []string
 		var raw []byte
 		var first time.Time
 		if err := row.Scan(&cve, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Ip, &m.Transport, &m.Port, &m.Product, &m.Version, &confidence, &caveats, &platform,
-			&m.Cpe, &raw, &first, &source); err != nil {
+			&m.Cpe, &raw, &first, &source, &storedEvidence, &hasEvidence); err != nil {
 			return struct{}{}, err
 		}
 		var c match.Criterion
@@ -390,7 +467,11 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 			return struct{}{}, err
 		}
 		m.Criterion, m.FirstMatchedAt = criterionText(c), timestamp(&first)
-		m.Evidence = vulns.Evidence(m.GetProduct(), m.GetVersion(), banners[bannerOf{m.GetAddressSpace().GetId(), m.GetIp(), m.GetTransport(), m.GetPort()}], m.GetCpe())
+		if hasEvidence {
+			m.Evidence = storedEvidence
+		} else {
+			m.Evidence = vulns.Evidence(m.GetProduct(), m.GetVersion(), banners[bannerOf{m.GetAddressSpace().GetId(), m.GetIp(), m.GetTransport(), m.GetPort()}], m.GetCpe())
+		}
 		m.Confidence = apiv1.VulnerabilityConfidence_VULNERABILITY_CONFIDENCE_LIKELY
 		if confidence == string(match.Possible) {
 			m.Confidence = apiv1.VulnerabilityConfidence_VULNERABILITY_CONFIDENCE_POSSIBLE
@@ -698,10 +779,23 @@ func (s *Server) addressVulns(ctx context.Context, orgID string, holders []holde
 		spaces[i], addresses[i], devices[i], generations[i] = h.space.ID, ips[h.request], h.deviceID, h.generation
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT w.n - 1, m.cve_id, k.cve_id IS NOT NULL, c.severity, min(m.confidence), array_agg(DISTINCT m.port ORDER BY m.port)
+		SELECT w.n - 1, m.cve_id, k.cve_id IS NOT NULL, c.severity, min(m.confidence),
+			coalesce(array_agg(DISTINCT m.port ORDER BY m.port) FILTER (WHERE m.port > 0), '{}')
 		FROM unnest($2::text[], $3::text[], $4::text[], $5::bigint[]) WITH ORDINALITY w (space, ip, device, generation, n)
-		JOIN active_services s ON s.org_id = $1 AND s.address_space_id = w.space AND s.ip = w.ip::inet AND s.generation = w.generation
-		JOIN vuln_matches m ON (m.org_id, m.address_space_id, m.ip, m.transport, m.port) = (s.org_id, s.address_space_id, s.ip, s.transport, s.port)
+		JOIN LATERAL (
+			SELECT m.cve_id, m.confidence, m.port
+			FROM active_services s
+			JOIN vuln_matches m ON (m.org_id, m.address_space_id, m.ip, m.transport, m.port) = (s.org_id, s.address_space_id, s.ip, s.transport, s.port)
+			WHERE s.org_id = $1 AND s.address_space_id = w.space AND s.ip = w.ip::inet AND s.generation = w.generation
+				AND NOT EXISTS (SELECT 1 FROM device_last_scans_now l
+					WHERE l.org_id = $1 AND l.device_id = w.device AND l.address_space_id = w.space AND l.family = family(w.ip::inet) AND l.in_use)
+			UNION ALL
+			SELECT m.cve_id, m.confidence, m.port
+			FROM active_device_vulns m
+			WHERE m.org_id = $1 AND m.device_id = w.device
+				AND (m.address_space_id = '' OR m.address_space_id = w.space)
+				AND (m.ip IS NULL OR family(m.ip) = family(w.ip::inet))
+		) m ON true
 		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
 		WHERE NOT `+vulns.Suppressed("$1", "w.device", "m.cve_id", "m.port", "$6::timestamptz")+`
 		GROUP BY w.n, m.cve_id, k.cve_id, c.severity

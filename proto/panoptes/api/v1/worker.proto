@@ -79,12 +79,22 @@ message Worker {
   // It scans nothing until the host's firewall guard limits which networks it reaches, because whoever runs it wants that. This is why the
   // guard doesn't, in the worker's words. Empty if it doesn't wait for that. Only while it's online.
   string waits_for_guard = 19;
-  // There are several sites in its address spaces, and the firewall guard on its host only lets it into networks at this one. If it has no sites,
-  // it gets jobs that it can't do. Empty if it has sites that somebody chose. Only while it's online.
-  Named only_reaches = 20;
-  // Nobody has chosen its site, but Panoptes itself, when the worker was new, because it only got into networks there. Whether that's still so is
-  // in only_reaches. That's over once somebody changes its sites.
+  reserved 20;
+  reserved "only_reaches";
+  // Nobody has chosen its sites. Panoptes itself did, because the firewall guard on its host only lets it into networks at these. That's over once
+  // somebody changes them.
   bool site_by_itself = 21;
+  // With site_by_itself: they're still those. It's false if the guard now also opens a network that's in no range, so that nobody can tell.
+  bool follows_guard = 22;
+  // With site_by_itself: the sites that it only gets into a part of. What it doesn't get into there is up to workers without sites.
+  repeated Part partly = 23;
+
+  message Part {
+    Named site = 1;
+    // How many of the site's networks it gets into, if only into a part of one.
+    uint32 reached = 2;
+    uint32 networks = 3;
+  }
 }
 
 // WorkerToken lets a worker in, once.

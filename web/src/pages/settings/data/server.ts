@@ -314,7 +314,7 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     createWorkerToken: async (workerId) => createdWorker(await workers.createWorkerToken({ workerId })),
     updateWorker: async (workerId, { name, spaceIds, siteIds }) =>
-      worker(needed((await workers.updateWorker({ workerId, name, addressSpaceIds: spaceIds, sites: { siteIds } })).worker)),
+      worker(needed((await workers.updateWorker({ workerId, name, addressSpaceIds: spaceIds, sites: siteIds && { siteIds } })).worker)),
     async revokeWorker(workerId) {
       await workers.revokeWorker({ workerId });
     },
@@ -652,8 +652,9 @@ const worker = (from: ApiWorker): t.Worker => ({
   sites: from.sites.map(named),
   ignoresSites: from.ignoresSites || undefined,
   waitsForGuard: from.waitsForGuard || undefined,
-  onlyReaches: from.onlyReaches && named(from.onlyReaches),
   siteByItself: from.siteByItself || undefined,
+  followsGuard: from.followsGuard || undefined,
+  partly: from.partly.length > 0 ? from.partly.map(({ site, reached, networks }) => ({ site: named(site), reached, networks })) : undefined,
   state: workerStates[from.state] ?? "offline",
   lastHeard: maybeDate(from.lastHeardAt),
   enrolled: maybeDate(from.enrolledAt),

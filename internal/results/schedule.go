@@ -19,6 +19,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 	"github.com/melonsmasher/panoptes/internal/enrich/profile"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 )
@@ -597,9 +598,8 @@ func (r *Results) finished(ctx context.Context, tx pgx.Tx, org string, j *enrich
 	return short, err
 }
 
-// clean ends what isn't true any more without anybody having said so.
-func (r *Results) clean(ctx context.Context) error {
-	now := r.cfg.Now()
+// These short-lived scheduling records expire by the wall clock. The history needed to undo a merge uses trusted time.
+func (r *Results) forgetScheduling(ctx context.Context, now time.Time) error {
 	kept := jobsKept
 	if waiting, err := r.waiting(ctx); err != nil || waiting { // if it can't be found out, there may be some
 		kept = jobsKeptWaiting
@@ -613,6 +613,15 @@ func (r *Results) clean(ctx context.Context) error {
 	// After a week, they're all full again, and people can hear of the next time.
 	if _, err := r.pool.Exec(ctx, `DELETE FROM first_scan_allowances WHERE at < $1`, now.Add(-7*24*time.Hour)); err != nil {
 		return fmt.Errorf("results: forgetting how many new devices went first: %w", err)
+	}
+	return nil
+}
+
+// clean ends what isn't true any more without anybody having said so.
+func (r *Results) clean(ctx context.Context) error {
+	now := r.cfg.Now()
+	if err := r.forgetScheduling(ctx, now); err != nil {
+		return err
 	}
 	if err := r.fillSchedule(ctx, now); err != nil {
 		return err
@@ -636,6 +645,11 @@ func (r *Results) clean(ctx context.Context) error {
 	}
 	rows, _ := r.pool.Query(ctx, `SELECT org_id FROM organizations ORDER BY org_id`)
 	orgs, err := pgx.CollectRows(rows, pgx.RowTo[identity.OrgID])
+	if err != nil {
+		return fmt.Errorf("results: %w", err)
+	}
+	// What undoing a merge still needs mustn't seem to be old only because the clock has jumped ahead.
+	trusted, err := r.cfg.trusted(ctx, r.pool, now)
 	if err != nil {
 		return fmt.Errorf("results: %w", err)
 	}
@@ -669,6 +683,14 @@ func (r *Results) clean(ctx context.Context) error {
 		}); err != nil {
 			return fmt.Errorf("results: cleaning up: %w", err)
 		}
+		if err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return cutDownLast(ctx, tx, string(org)) }); err != nil {
+			return err
+		}
+		if err := r.store.Update(ctx, org, func(ctx context.Context, tx *inventory.Tx) error {
+			return cleanLastScans(ctx, tx, org, trusted.Add(-inventory.EvidenceKept))
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -696,16 +718,17 @@ func (r *Results) fillSchedule(ctx context.Context, now time.Time) error {
 			return fmt.Errorf("results: filling the schedule: %w", err)
 		}
 	}
-	// Where the firewall guard on a worker's host has kept it out, it's different as soon as somebody has changed that.
+	// Where the firewall guard on a worker's host has kept it out, it's different as soon as somebody has changed that, or once a worker is there again that
+	// was away: it may be the one that gets in.
 	// Until then, there's a try now and then. It starts to count anew, too: one more that's refused isn't the eighth in a row. Whatever can't be
 	// scanned at all is due at no time, and the first of the statements above sees to that.
 	// It can be hundreds of rows, so it takes them in the order in which everybody does.
-	if _, err := r.pool.Exec(ctx, `WITH wake AS (SELECT s.org_id, s.device_id, s.address_space_id FROM enrichment_schedule s WHERE s.refused_looks > 0 AND s.outcome = 'refused' AND s.due_at > $1 AND s.due_at <> 'infinity' AND s.finished_at >= s.issued_at
-		AND s.refusals @> '[{"why": "guarded"}]' AND EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id)
+	if _, err := r.pool.Exec(ctx, `WITH wake AS (SELECT s.org_id, s.device_id, s.address_space_id FROM enrichment_schedule s WHERE `+keptOut("$1")+`
+		AND EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id)
 			WHERE a.org_id = s.org_id AND a.address_space_id = s.address_space_id 
 				-- Or one has got its sites since. Before, whoever came first took the job, and could have been at the wrong site. Until all of
 				-- them have heard of the sites, that goes on for a moment.
-				AND (w.guard_reach_at > s.finished_at OR EXISTS (SELECT 1 FROM worker_sites l WHERE l.org_id = w.org_id AND l.worker_id = w.worker_id AND l.added_at + interval '2 minutes' > s.finished_at)))
+				AND (w.guard_reach_at > s.finished_at OR w.joined_at > s.finished_at OR EXISTS (SELECT 1 FROM worker_sites l WHERE l.org_id = w.org_id AND l.worker_id = w.worker_id AND l.added_at + interval '2 minutes' > s.finished_at)))
 			ORDER BY s.org_id COLLATE "C", s.device_id COLLATE "C", s.address_space_id COLLATE "C" FOR UPDATE)
 		UPDATE enrichment_schedule s SET due_at = $1, refused_looks = 0 FROM wake WHERE s.org_id = wake.org_id AND s.device_id = wake.device_id AND s.address_space_id = wake.address_space_id`, now); err != nil {
 		return fmt.Errorf("results: looking where workers get to by now: %w", err)
@@ -724,18 +747,39 @@ func (r *Results) fillSchedule(ctx context.Context, now time.Time) error {
 // so does one that has to share its address for a while. It's gone quiet as soon as it has no address
 // left in the address space, which is well before it counts as stale.
 func endMoved(ctx context.Context, tx *inventory.Tx, org identity.OrgID, now time.Time) error {
+	// Process whole devices (up to 200 per tick) and lock devices before active_services so a device
+	// is never sliced across batches and snapshotMoved follows deletion.Delete's devices -> active_services
+	// lock order.
+	movedCond := `o.org_id = $1 AND NOT EXISTS (
+				SELECT 1 FROM bindings b LEFT JOIN devices d USING (org_id, device_id)
+				WHERE b.org_id = o.org_id AND b.address_space_id = o.address_space_id AND b.ip = o.ip
+					AND (b.closed_at IS NULL AND (b.generation = o.generation OR ` + sameDevice("o") + `)
+						OR b.generation = o.generation AND d.status NOT IN ('merged', 'retired')
+							AND NOT EXISTS (SELECT 1 FROM bindings n WHERE n.org_id = b.org_id AND n.address_space_id = b.address_space_id AND n.closed_at IS NULL
+								AND (n.device_id = b.device_id OR n.ip = b.ip))))`
+	rows, _ := tx.Query(ctx, `
+		SELECT DISTINCT coalesce(al.new_device_id, o.device_id)
+		FROM active_services o
+		LEFT JOIN device_aliases al ON al.org_id = o.org_id AND al.old_device_id = o.device_id
+		WHERE `+movedCond+`
+		ORDER BY 1 LIMIT 200`, org)
+	devs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("results: finding devices with moved services: %w", err)
+	}
+	if len(devs) == 0 {
+		return nil
+	}
+	if _, err := deletion.Held(ctx, tx, string(org), devs); err != nil {
+		return err
+	}
 	return end(ctx, tx, `
 		DELETE FROM active_services s WHERE s.ctid = ANY(ARRAY(
 			SELECT o.ctid FROM active_services o
-			WHERE o.org_id = $1 AND NOT EXISTS (
-				SELECT 1 FROM bindings b LEFT JOIN devices d USING (org_id, device_id)
-				WHERE b.org_id = o.org_id AND b.address_space_id = o.address_space_id AND b.ip = o.ip
-					AND (b.closed_at IS NULL AND (b.generation = o.generation OR `+sameDevice("o")+`)
-						OR b.generation = o.generation AND d.status NOT IN ('merged', 'retired')
-							AND NOT EXISTS (SELECT 1 FROM bindings n WHERE n.org_id = b.org_id AND n.address_space_id = b.address_space_id AND n.closed_at IS NULL
-								AND (n.device_id = b.device_id OR n.ip = b.ip))))
-			LIMIT 1000 FOR UPDATE SKIP LOCKED))
-		RETURNING `+endedColumns+`, $2::timestamptz, 'moved'`, org, now)
+			WHERE `+movedCond+`
+				AND (o.device_id = ANY($3) OR o.device_id IN (SELECT a.old_device_id FROM device_aliases a WHERE a.org_id = $1 AND a.new_device_id = ANY($3)))
+			FOR UPDATE SKIP LOCKED))
+		RETURNING `+endedColumns+`, $2::timestamptz, 'moved'`, org, now, devs)
 }
 
 // expireCertificates has the devices indexed again whose certificates have run out.

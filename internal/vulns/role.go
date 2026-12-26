@@ -33,7 +33,8 @@ const (
 // process of its own. PANOPTES_DB_URL has to have a login of its own too, the one that's in
 // PANOPTES_VULNDATA_DB_URL when "panoptes migrate" runs. Its other settings:
 //
-//	VULNDATA_FETCH    "off" where there's no internet. The data comes from bundles then.
+//	VULNDATA_FETCH    "off" where there's no internet. The data comes from bundles then, and a new version of
+//	                  Panoptes reads what's there once more by its own rules.
 //	VULNDATA_NVD_KEY  a key for the NVD's API. The first load takes about half an hour without one.
 //	VULNDATA_ALARM    from which EPSS score on people get told, between 0 and 1 (default 0.5)
 func Role() roles.Role {
@@ -70,10 +71,11 @@ func setup(env *roles.Env) (roles.RunFunc, error) {
 	return func(ctx context.Context) error {
 		group, ctx := errgroup.WithContext(ctx)
 		group.Go(func() error { engine.run(ctx); return nil })
+		s := &syncer{pool: pool, catalog: catalog.New(pool, catalog.Config{Alarm: alarm}), log: env.Log, now: time.Now}
 		if fetching {
-			s := &syncer{pool: pool, catalog: catalog.New(pool, catalog.Config{Alarm: alarm}), from: feed.NewClient(key), log: env.Log, now: time.Now}
-			group.Go(func() error { s.run(ctx); return nil })
+			s.from = feed.NewClient(key)
 		}
+		group.Go(func() error { s.run(ctx); return nil })
 		return group.Wait()
 	}, nil
 }

@@ -217,7 +217,7 @@ func (k scriptKey) within(q hostindex.Object) hostindex.Object {
 func (k scriptKey) hidden() []string {
 	out := []string{"services.http.html", "services.ssl.text", "services.screenshot"}
 	if !k.vulns {
-		out = append(out, "services.vulns", "services.unchecked", "has_vuln", "worst_vuln")
+		out = append(out, "services.vulns", "vulns", "services.unchecked", "has_vuln", "worst_vuln")
 	}
 	if !k.notes {
 		out = append(out, "note")
@@ -673,6 +673,9 @@ type scriptedHost struct {
 	LastSeen    time.Time         `json:"last_seen,omitzero"`
 	SwitchPorts []scriptedPort    `json:"switch_ports"`
 	Services    []scriptedService `json:"services"`
+	// Vulnerabilities is only there for a key that gets to see them, covering both live services and
+	// device-level/last-known matches. Suppressed ones aren't in there.
+	Vulnerabilities *[]scriptedVulnerability `json:"vulnerabilities,omitempty"`
 	// Incomplete means that it has more than fits here, of whatever the key gets to see.
 	Incomplete bool `json:"incomplete"`
 	// Notes is only there for a key that gets to see them.
@@ -802,6 +805,15 @@ func (k scriptKey) describe(d indexer.Document, name string) scriptedHost {
 			one.Vulnerabilities, one.VulnerabilitiesChecked = &list, &checked
 		}
 		out.Services = append(out.Services, one)
+	}
+	if k.vulns {
+		list := []scriptedVulnerability{}
+		for _, v := range d.Vulns {
+			if !v.Suppressed {
+				list = append(list, scriptedVulnerability{v.ID, v.Severity, v.Confidence, v.KEV})
+			}
+		}
+		out.Vulnerabilities = &list
 	}
 	if k.notes {
 		out.Notes = &d.Note

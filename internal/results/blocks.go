@@ -414,7 +414,7 @@ func SetWholeBlocks(ctx context.Context, tx pgx.Tx, org identity.OrgID, on bool,
 // scanners is an SQL expression: the workers that scan a device in an address space, which can be those of its site only. never is as in atSite: whoever
 // decides something in the role results has to pass it on, or else it's about the workers of a site that the job doesn't go to.
 func scanners(org, space, device, now string, never ...netip.Prefix) string {
-	return `(SELECT worker_id FROM scan_workers(` + org + `, ` + space + `, ` + atSite(org, device, space, never...) + `, ` + now + `))`
+	return `(SELECT worker_id FROM scan_workers(` + org + `, ` + space + `, ` + atSite(org, device, space, now, never...) + `, ` + now + `))`
 }
 
 // allWorkersSupportBlocks reports whether there is at least one live worker for a device in space and EVERY live worker
@@ -1072,6 +1072,11 @@ func (r *Results) settleBlock(ctx context.Context, a *applier, have *run) error 
 	}
 	if forward && !over {
 		if err := roundOver(ctx, a, at); err != nil {
+			return err
+		}
+	}
+	if !a.deleted && have.used && have.answered && have.blockIP != nil {
+		if err := a.refreshLastServicesBlock(ctx, *have.blockIP); err != nil {
 			return err
 		}
 	}

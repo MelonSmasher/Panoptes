@@ -28,7 +28,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,6 +54,9 @@ type Source struct {
 	Records int       `json:"records"`
 	// Unread are the first of the CVEs that couldn't be read where this is from.
 	Unread []string `json:"unread,omitempty"`
+	// Statements says that every CVE has what vendors have written about it, and not only what came out of that.
+	// Whoever imports it can then read it by other rules.
+	Statements bool `json:"statements,omitempty"`
 }
 
 // Contents is what a file has to be.
@@ -135,7 +137,7 @@ func Write(ctx context.Context, pool *pgxpool.Pool, key ed25519.PrivateKey, path
 			if err != nil {
 				return fmt.Errorf("%s: %w", p.name, err)
 			}
-			m.Files[p.name], m.Sources[p.source] = c, Source{Version: s.Version, AsOf: s.AsOf, Records: records, Unread: s.Unread[:min(len(s.Unread), maxUnread)]}
+			m.Files[p.name], m.Sources[p.source] = c, Source{Version: s.Version, AsOf: s.AsOf, Records: records, Unread: s.Unread[:min(len(s.Unread), maxUnread)], Statements: s.Kept && p.source == catalog.NVD}
 		}
 		return nil
 	})
@@ -221,40 +223,17 @@ var writers = map[string]func(ctx context.Context, tx pgx.Tx, w io.Writer, s cat
 		}
 		return len(snapshot.Cycles), json.NewEncoder(w).Encode(snapshot)
 	},
-	catalog.NVD: func(ctx context.Context, tx pgx.Tx, w io.Writer, _ catalog.Source) (int, error) {
-		rows, _ := tx.Query(ctx, `SELECT cve_id, status, published_at, modified_at, description, cvss_version, cvss, cvss_vector, severity, cwes, links, configurations, vendor_configurations
-			FROM vuln_cves ORDER BY cve_id`)
-		defer rows.Close()
+	catalog.NVD: func(ctx context.Context, tx pgx.Tx, w io.Writer, s catalog.Source) (int, error) {
 		n := 0
 		e := json.NewEncoder(w)
 		e.SetEscapeHTML(false)
-		for rows.Next() {
-			var c feed.CVE
-			var version, vector *string
-			var score *float32
-			var severity string
-			var configurations, vendor []byte
-			if err := rows.Scan(&c.ID, &c.Status, &c.Published, &c.Modified, &c.Description, &version, &score, &vector, &severity, &c.CWEs, &c.Links, &configurations, &vendor); err != nil {
-				return 0, err
-			}
-			c.Published, c.Modified = c.Published.UTC(), c.Modified.UTC()
-			if score != nil && version != nil && vector != nil {
-				// As it was, and not as the nearest number with 24 bits.
-				value, err := strconv.ParseFloat(strconv.FormatFloat(float64(*score), 'g', -1, 32), 64)
-				if err != nil {
-					return 0, err
-				}
-				c.Score = &feed.Score{Version: *version, Value: value, Vector: *vector, Severity: severity}
-			}
-			if err := errors.Join(json.Unmarshal(configurations, &c.Configurations), json.Unmarshal(vendor, &c.Vendor)); err != nil {
-				return 0, err
-			}
-			if err := e.Encode(&c); err != nil {
-				return 0, err
+		return n, catalog.CVEs(ctx, tx, nil, func(c *feed.CVE) error {
+			if !s.Kept {
+				c.Statements = nil // some have them, and some don't
 			}
 			n++
-		}
-		return n, rows.Err()
+			return e.Encode(c)
+		})
 	},
 	catalog.Exploited: func(ctx context.Context, tx pgx.Tx, w io.Writer, s catalog.Source) (int, error) {
 		k := &feed.KEV{Version: s.Version, Released: s.AsOf}

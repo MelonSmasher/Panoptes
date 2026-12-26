@@ -184,6 +184,10 @@ func TestDocumentHasEveryField(t *testing.T) {
 			want[f.IndexPath()+".id"], want[f.IndexPath()+".name"] = true, true
 		default:
 			want[f.IndexPath()] = true
+			// The device carries the same fields as each service.
+			if path, ok := strings.CutPrefix(f.IndexPath(), "services.vulns."); ok {
+				want["vulns."+path] = true
+			}
 		}
 	}
 	if diff := cmp.Diff(slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(got))); diff != "" {
@@ -269,7 +273,9 @@ func TestProject(t *testing.T) {
   {"port": 1900, "transport": "udp", "protocol": "upnp", "source": "passive", "data": "NOTIFY",
    "upnp": {"nt": "upnp:rootdevice", "usn": "uuid:1::upnp:rootdevice", "server": "MiniUPnPd", "location": "http://192.0.2.5/rootDesc.xml"},
    "first_seen": "2026-12-10T12:00:00Z", "last_seen": "2026-12-10T12:00:00Z"}
- ]
+ ],
+ "vulns": [{"id": "CVE-2024-0001", "kev": false, "severity": "unknown", "confidence": "possible", "suppressed": true},
+  {"id": "CVE-2024-0002", "kev": true, "epss": 0.5, "cvss": 9.8, "severity": "critical", "confidence": "likely", "suppressed": false}]
 }`
 	var a, b any
 	if err := json.Unmarshal([]byte(want), &a); err != nil {

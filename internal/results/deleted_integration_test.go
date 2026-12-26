@@ -30,7 +30,7 @@ func TestIntegrationAResultWhileTheDeviceIsDeleted(t *testing.T) {
 		}
 		return nil
 	})
-	for _, table := range []string{"enrichment_runs", "enrichment_jobs", "active_services", "tried_ports"} {
+	for _, table := range []string{"enrichment_runs", "enrichment_jobs", "active_services", "tried_ports", "device_last_scans", "device_last_services"} {
 		w.want(table, `SELECT count(*) FROM `+table, "0")
 	}
 	deletiontest.NothingLeft(t, app, w.ownerURL, "acme", "deleted-nas")
@@ -40,7 +40,7 @@ func TestIntegrationAResultWhileTheDeviceIsDeleted(t *testing.T) {
 	w.bind("nas-2", "lan", "192.0.2.12")
 	res = w.found(w.ask("nas-2", "lan"), 0, complete, map[uint16]*enrichv1.Service{22: ssh("9.0")}, []uint16{80}, nil)
 	deletiontest.WhileWriting(t, app, w.ownerURL, "acme", "nas-2", "enrichment_runs", func() error { return w.r.apply(t.Context(), res, w.now) })
-	for _, table := range []string{"enrichment_runs", "enrichment_jobs", "active_services", "tried_ports"} {
+	for _, table := range []string{"enrichment_runs", "enrichment_jobs", "active_services", "tried_ports", "device_last_scans", "device_last_services"} {
 		w.want(table+" after that", `SELECT count(*) FROM `+table, "0")
 	}
 	deletiontest.NothingLeft(t, app, w.ownerURL, "acme", "nas-2")

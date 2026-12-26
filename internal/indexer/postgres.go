@@ -18,7 +18,6 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity/conventions"
 	tables "github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/results/arrivals"
-	"github.com/melonsmasher/panoptes/internal/vulns"
 )
 
 // Postgres reads devices from the inventory's tables. Package inventory says how to read
@@ -53,10 +52,19 @@ func (p *Postgres) DevicesWithin(ctx context.Context, keys []Key, spaces []strin
 // else it would take longer if there are many.
 func (p *Postgres) DevicesWithoutVulns(ctx context.Context, keys []Key) (devices []Device, err error) {
 	err = p.snapshot(ctx, func(tx pgx.Tx) (err error) {
-		devices, err = load(ctx, tx, keys, nil, func(sql string) string { return strings.Replace(sql, vulnsOf, "NULL::jsonb", 1) })
+		devices, err = load(ctx, tx, keys, nil, withoutVulns)
 		return err
 	})
 	return devices, err
+}
+
+// withoutVulns drops the device query and the service query's lookups, including its page of suppressions.
+func withoutVulns(sql string) string {
+	if sql == deviceVulnsSQL {
+		return ""
+	}
+	sql = strings.Replace(sql, snapBatchCTE, "", 1)
+	return strings.Replace(sql, vulnsOf, "NULL::jsonb", 1)
 }
 
 func (p *Postgres) devices(ctx context.Context, keys []Key, spaces []string) ([]Device, error) {
@@ -232,6 +240,9 @@ func load(ctx context.Context, q db.Querier, keys []Key, spaces []string, edit .
 		for _, e := range edit {
 			sql = e(sql)
 		}
+		if sql == "" {
+			continue
+		}
 		rows, err := query(sql, part.everywhere)
 		if err != nil {
 			return nil, err
@@ -279,12 +290,75 @@ type part struct {
 	scan       func(rows pgx.Rows, at map[Key]*Device) error
 }
 
+// snapBatchCTE computes device_last_scans_now WHERE in_use ONCE per device in the batch k so neither
+// active-service rows nor 30+ match rows per device re-evaluate the view per row.
+const snapBatchCTE = `, snap AS MATERIALIZED (
+	SELECT l.org_id, l.device_id, l.address_space_id, l.family
+	FROM k CROSS JOIN LATERAL (
+		SELECT org_id, device_id, address_space_id, family
+		FROM device_last_scans_now
+		WHERE org_id = k.org_id AND device_id = k.device_id AND in_use
+		OFFSET 0
+	) l
+), ignored AS MATERIALIZED (
+	SELECT k.org_id, k.device_id, x.cve_id, coalesce(x.port, 0) AS port
+	FROM k CROSS JOIN LATERAL (
+		SELECT k.device_id AS id
+		UNION ALL
+		SELECT old_device_id FROM device_aliases WHERE org_id = k.org_id AND new_device_id = k.device_id
+	) p
+	JOIN vuln_suppressions x ON x.org_id = k.org_id AND x.device_id = p.id
+	WHERE x.ended_at IS NULL AND (x.expires_at IS NULL OR x.expires_at > now())
+)`
+
+// Look up the page's suppressions once. Looking up every suppression for the same CVE for each
+// device on the page can multiply the work by the size of the inventory. Port zero means all ports.
+func suppressedInBatch(org, device string) string {
+	key := org + ", " + device + ", m.cve_id, "
+	return `((` + key + `m.port) IN (SELECT * FROM ignored) OR (` + key + `0) IN (SELECT * FROM ignored))`
+}
+
 // vulnsOf has the vulnerabilities of a service s that belongs to a device h, as JSON.
+// When snap (device_last_scans_now WHERE in_use) contains (h.device_id, s.address_space_id, family(s.ip)),
+// vuln_device_matches counts instead of vuln_matches via its primary key so a service is never
+// counted twice.
 var vulnsOf = `(
 					SELECT jsonb_agg(jsonb_build_object('id', c.cve_id, 'kev', x.cve_id IS NOT NULL, 'epss', e.score, 'cvss', c.cvss,
-						'severity', c.severity, 'confidence', m.confidence, 'suppressed', ` + vulns.Suppressed("s.org_id", "h.device_id", "m.cve_id", "m.port", "now()") + `))
-					FROM vuln_matches m JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev x USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id)
-					WHERE (m.org_id, m.address_space_id, m.ip, m.transport, m.port) = (s.org_id, s.address_space_id, s.ip, s.transport, s.port))`
+						'severity', c.severity, 'confidence', m.confidence, 'suppressed', ` + suppressedInBatch("s.org_id", "h.device_id") + `))
+					FROM (
+						SELECT EXISTS (SELECT 1 FROM snap l
+							WHERE l.org_id = s.org_id AND l.device_id = h.device_id
+								AND l.address_space_id = s.address_space_id AND l.family = family(s.ip)) AS in_use
+					) flag
+					CROSS JOIN LATERAL (
+						SELECT m.cve_id, m.port, m.confidence FROM vuln_matches m
+						WHERE NOT flag.in_use
+							AND (m.org_id, m.address_space_id, m.ip, m.transport, m.port) = (s.org_id, s.address_space_id, s.ip, s.transport, s.port)
+						UNION ALL
+						SELECT m.cve_id, m.port, m.confidence FROM vuln_device_matches m
+						WHERE flag.in_use AND m.kind = 'last_service'
+							AND m.org_id = s.org_id AND m.device_id = h.device_id
+							AND m.subject_key = s.address_space_id || ' ' || host(s.ip) || ' ' || s.transport || ' ' || s.port
+					) m JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev x USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id))`
+
+// deviceVulnsSQL loads active_device_vulns for each device in the batch within the caller's address
+// spaces, evaluating device_last_scans_now once per device via snapBatchCTE.
+// DevicesWithoutVulns skips this part completely.
+var deviceVulnsSQL = wanted + snapBatchCTE + `
+	SELECT m.org_id, m.device_id, c.cve_id, x.cve_id IS NOT NULL, e.score, c.cvss, c.severity, m.confidence,
+		` + suppressedInBatch("m.org_id", "m.device_id") + `
+	FROM k CROSS JOIN LATERAL (
+		SELECT m.org_id, m.device_id, m.cve_id, m.port, m.confidence
+		FROM vuln_device_matches m
+		WHERE m.org_id = k.org_id AND m.device_id = k.device_id
+			AND (m.address_space_id = '' OR ` + within("m.address_space_id") + `)
+			AND (m.kind <> 'last_service'
+				OR EXISTS (SELECT 1 FROM snap s WHERE s.org_id = m.org_id AND s.device_id = m.device_id
+					AND s.address_space_id = m.address_space_id AND s.family = family(m.ip)))
+		OFFSET 0
+	) m
+	JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev x USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id)
+	ORDER BY m.cve_id, m.confidence`
 
 // whoseIs is whose a device is, and who has it.
 type whoseIs struct{ person, personID, ownership, use string }
@@ -523,7 +597,7 @@ var parts = []part{
 		//
 		// A device can say so much that nobody has the memory for it. So only what was seen last comes with
 		// all that it said, up to maxFound.
-		sql: wanted + `, found AS (
+		sql: wanted + snapBatchCTE + `, found AS (
 			SELECT DISTINCT ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port)
 				h.org_id, h.device_id, s.transport, s.port, host(s.ip) AS ip, s.address_space_id, s.service, s.hash, s.access, s.cert_expired, coalesce(s.cert_warned_for = s.cert_not_after, false) AS cert_expiring,
 				s.first_seen, s.last_seen, s.protocol, s.product, s.version, ` + vulnsOf + ` AS vulns
@@ -543,6 +617,16 @@ var parts = []part{
 				a.Source = "active"
 				a.describe(a.found, a.expired, a.expiring)
 				d.Services = append(d.Services, a.Service)
+			}),
+	},
+	{
+		sql: deviceVulnsSQL,
+		scan: of(
+			func(v *Vulnerability) []any {
+				return []any{&v.ID, &v.KEV, &v.EPSS, &v.CVSS, &v.Severity, &v.Confidence, &v.Suppressed}
+			},
+			func(d *Device, v Vulnerability) {
+				d.DeviceVulns = append(d.DeviceVulns, v)
 			}),
 	},
 	{

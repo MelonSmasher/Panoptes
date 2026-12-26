@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +20,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
+	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
 // sample is a small part of what a source really answered.
@@ -119,6 +123,165 @@ func TestReadVendors(t *testing.T) {
 		}
 		if got := strings.Join(got, " "); got != tt.versions {
 			t.Errorf("%s:\n got %s\nwant %s", tt.cve, got, tt.versions)
+		}
+	}
+}
+
+// What nobody can compare is kept by its name, as long as the NVD hasn't looked into it either.
+func TestNamedOnly(t *testing.T) {
+	t.Parallel()
+	page, err := ReadPage(strings.NewReader(sample(t, "vendors.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range page.CVEs {
+		for _, n := range c.Named {
+			got = append(got, fmt.Sprintf("%s %s:%s %q", c.ID, n.Vendor, n.Product, n.Says))
+		}
+	}
+	if want := []string{`CVE-2026-93903 litespeedtech:litespeed_web_server "before 6.3.7 build 1"`}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	const said = `"affected":[{"affectedData":[{"vendor":"F5","product":"NGINX","versions":[{"version":"some \u0007\u202eones ` + "%s" + `","status":"affected"}]}]}]`
+	for name, tt := range map[string]struct {
+		record string
+		want   int
+	}{
+		"new":             {fmt.Sprintf(`"vulnStatus":"Received",`+said, ""), 1},
+		"rejected":        {fmt.Sprintf(`"vulnStatus":"Rejected",`+said, ""), 0},
+		"much text":       {fmt.Sprintf(`"vulnStatus":"Received",`+said, strings.Repeat("x", 5000)), 1},
+		"the NVD has one": {fmt.Sprintf(`"vulnStatus":"Analyzed","configurations":[{"nodes":[{"operator":"OR","cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:f5:nginx:1.2:*:*:*:*:*:*:*"}]}]}],`+said, ""), 0},
+	} {
+		page, err := ReadPage(strings.NewReader(answer(0, 1, `{"id":"CVE-2024-10001",`+dates+`,"descriptions":[],`+tt.record+`}`)))
+		if err != nil || len(page.CVEs) != 1 {
+			t.Fatalf("%s: %v", name, err)
+		}
+		c := page.CVEs[0]
+		if len(c.Named) != tt.want || tt.want == 1 && (!strings.HasPrefix(c.Named[0].Says, "some ones") || utf8.RuneCountInString(c.Named[0].Says) > maxText) {
+			t.Errorf("%s: %+v", name, c.Named)
+		}
+	}
+	good := page.CVEs[len(page.CVEs)-1]
+	for name, list := range map[string][]vendor.Named{
+		"no product": {{Vendor: "f5"}}, "no vendor": {{Product: "nginx"}}, "twice": {{Vendor: "f5", Product: "nginx"}, {Vendor: "f5", Product: "nginx"}},
+		"a bell": {{Vendor: "f5", Product: "nginx", Says: "\a"}}, "nul": {{Vendor: "f5", Product: "ng\x00inx"}}, "too much": {{Vendor: "f5", Product: "nginx", Says: strings.Repeat("x", maxText+1)}},
+	} {
+		c := good
+		if c.Named = list; c.Check() == nil {
+			t.Errorf("a bundle can have a name with %s", name)
+		}
+	}
+}
+
+// said reads statements that are written like the NVD's.
+func said(t *testing.T, list string) (out []vendor.Statement) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(list), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// What's kept of the statements is clean, and without what nobody can compare. The rest stays, also about
+// products that nobody here knows yet.
+func TestKeep(t *testing.T) {
+	t.Parallel()
+	sha := strings.Repeat("0a", 20)
+	for name, tt := range map[string]struct{ from, want string }{
+		"a product that nobody knows": {`[{"vendor":" Some\u0000 One ","product":"Thing","repo":"https://example.com","cpes":["x"],"platforms":["", "Linux"],"versions":[{"version":"1.2 and\u202e older","status":"affected"}]}]`,
+			`[{"vendor":"Some One","product":"Thing","platforms":["","Linux"],"versions":[{"version":"1.2 and older","status":"affected"}]}]`},
+		"no product":             {`[{"vendor":"F5","versions":[{"version":"1"}]},{"product":"N/A"},{"vendor":"n/a","product":"-"}]`, `null`},
+		"only a package":         {`[{"packageName":"openssh","versions":[{"version":"1"}]}]`, `[{"packageName":"openssh","versions":[{"version":"1"}]}]`},
+		"no versions":            {`[{"product":"Thing","defaultStatus":"affected","versions":[]}]`, `[{"product":"Thing","defaultStatus":"affected"}]`},
+		"a version named by git": {`[{"product":"Thing","versions":[{"version":"6.0.1","versionType":"git","status":"affected"}]}]`, `[{"product":"Thing","versions":[{"version":"6.0.1","versionType":"git","status":"affected"}]}]`},
+		"commits": {`[{"product":"Linux","versions":[{"version":"` + sha + `","lessThan":"` + sha + `","status":"affected","versionType":"git"},{"version":"0","lessThan":"` + sha + `","status":"affected","versionType":"git"},{"version":"` + sha + `","status":"unaffected"},{"version":"6.1","status":"affected"}]}]`,
+			`[{"product":"Linux","versions":[{"version":"commit","versionType":"git","status":"affected"},{"version":"commit","versionType":"git","status":"unaffected"},{"version":"6.1","status":"affected"}]}]`},
+		"repairs on the way": {`[{"product":"Thing","versions":[{"version":"1","lessThan":"2","changes":[{"at":"1.5","status":"unaffected","more":1}]}]}]`, `[{"product":"Thing","versions":[{"version":"1","lessThan":"2","changes":[{"at":"1.5","status":"unaffected"}]}]}]`},
+	} {
+		got, err := json.Marshal(keep(said(t, tt.from)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := json.Marshal(said(t, tt.want))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, want)
+		}
+	}
+	many := vendor.Statement{Product: "Thing"}
+	for i := range mostVersions + 5 {
+		many.Versions = append(many.Versions, vendor.Version{Version: strconv.Itoa(i), Status: strings.Repeat("x", maxText)})
+	}
+	if got := keep([]vendor.Statement{many}); len(got) != 1 || len(got[0].Versions) != mostVersions {
+		t.Errorf("of too many versions, it keeps %d statements", len(got))
+	}
+	if got := keep([]vendor.Statement{many, many, many, many, many}); got != nil {
+		t.Errorf("of statements that are far too long, it keeps %d", len(got))
+	}
+}
+
+// Reading what's kept has to give the same as reading what somebody wrote, or the CVEs would change by being read again.
+func TestReadingWhatIsKept(t *testing.T) {
+	t.Parallel()
+	check := func(what string, from []vendor.Statement) {
+		t.Helper()
+		all := keep(from)
+		if again := keep(all); !reflect.DeepEqual(again, all) {
+			t.Errorf("%s: keeping it once more gives %+v, not %+v", what, again, all)
+		}
+		b, err := json.Marshal(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := vendor.Read(said(t, string(b))), vendor.Read(from); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: what's kept says %+v, and the whole says %+v", what, got, want)
+		}
+		if got, want := vendor.Unread(said(t, string(b))), vendor.Unread(all); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: what's kept names %+v, and named %+v before", what, got, want)
+		}
+	}
+	for _, name := range []string{"nvd.json", "vendors.json"} {
+		var page struct {
+			Vulnerabilities []struct {
+				CVE struct {
+					ID       string
+					Affected json.RawMessage
+				}
+			}
+		}
+		if err := json.Unmarshal([]byte(sample(t, name)), &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range page.Vulnerabilities {
+			check(v.CVE.ID, statements(v.CVE.Affected))
+		}
+	}
+	rnd := rand.New(rand.NewPCG(1, 2))
+	one := func(from ...string) string { return from[rnd.IntN(len(from))] }
+	sha := strings.Repeat("b1", 20)
+	for i := range 20_000 {
+		var list []vendor.Statement
+		for range 1 + rnd.IntN(3) {
+			s := vendor.Statement{Vendor: one("F5", "n/a", "", "Jenkins Project"), Product: one("NGINX", "nginx ", "n/a", "", "Jenkins", "Other"), Package: one("", "", "nginx"),
+				DefaultStatus: one("", "affected", "unaffected", "unknown")}
+			for range rnd.IntN(4) {
+				v := vendor.Version{Version: one("1.25.0", "1.26", "0", "", "*", sha, "1.25.x", "< 1.27.1", "2.441"), Status: one("affected", "affected", "unaffected", "unknown"),
+					Type: one("", "semver", "git", "custom"), LessThan: one("", "1.25.3", "1.27.1", sha, "*"), LessThanOrEqual: one("", "", "", "1.27.0", sha)}
+				if rnd.IntN(4) == 0 {
+					v.Changes = []vendor.Change{{At: one("1.25.2", sha, "1.26.1"), Status: one("unaffected", "affected")}}
+				}
+				s.Versions = append(s.Versions, v)
+			}
+			if rnd.IntN(5) == 0 {
+				s.Platforms = []string{one("Linux", "", "ARTPEC", "x86")}
+			}
+			list = append(list, s)
+		}
+		if check(fmt.Sprintf("%d: %+v", i, list), list); t.Failed() {
+			return
 		}
 	}
 }

@@ -489,8 +489,8 @@ test("workers, and the tokens that let them in", async () => {
           seen.push(workerId);
           return { worker: from, token };
         },
-        updateWorker({ workerId, name, addressSpaceIds }) {
-          seen.push([workerId, name, addressSpaceIds]);
+        updateWorker({ workerId, name, addressSpaceIds, sites }) {
+          seen.push([workerId, name, addressSpaceIds, sites ? sites.siteIds : "as they are"]);
           return { worker: { ...from, name } };
         },
         revokeWorker({ workerId }) {
@@ -508,8 +508,9 @@ test("workers, and the tokens that let them in", async () => {
   expect(await api.createWorker({ name: "worker", spaceIds: ["a1"], siteIds: ["harbor"] })).toMatchObject({ worker: { id: "w1" }, secret: "panoptes1_x", serverUrl: "https://panoptes.example:8444", expires: at });
   expect((await api.createWorkerToken("w1")).secret).toBe("panoptes1_x");
   expect((await api.updateWorker("w1", { name: "n", spaceIds: [], siteIds: [] })).name).toBe("n");
+  await api.updateWorker("w1", { name: "m", spaceIds: [] });
   await api.revokeWorker("w1");
-  expect(seen).toEqual([["worker", ["a1"]], "w1", ["w1", "n", []], "w1"]);
+  expect(seen).toEqual([["worker", ["a1"]], "w1", ["w1", "n", [], []], ["w1", "m", [], "as they are"], "w1"]);
 });
 
 test("an eye in a state from a newer server is worth a look", async () => {

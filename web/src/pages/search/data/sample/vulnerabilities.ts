@@ -2,7 +2,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Hit, Service } from "../types";
-import type { DeviceVulnerabilities, Severity, Suppression, Update, Vulnerability, VulnerabilityApi } from "../vulnerabilities";
+import type { DeviceVulnerabilities, Severity, SoftwareByName, Suppression, Update, Vulnerability, VulnerabilityApi, VulnerabilityByName } from "../vulnerabilities";
 import type { SampleDevice } from "./devices";
 
 export interface Known {
@@ -55,6 +55,49 @@ const all: Known[] = [
     description: "A made-up flaw that nobody has rated yet.",
   },
 ];
+
+const day = 86_400_000;
+
+type Unplaced = Omit<VulnerabilityByName, "openPorts">;
+
+/** Those that name nginx, in words that nobody can compare. */
+const unclear = (now: number): Unplaced[] => [
+  {
+    id: "CVE-2999-20001", severity: "high", score: 8.2, epss: 0.61, published: new Date(now - 6 * day), says: "before 1.31.9 build 4, not 1.30.8 LTS and later",
+    exploited: { since: "2026-12-20", action: "Install the update once there is one.", ransomware: false },
+    description: "A made-up flaw in how long names are put together lets somebody on the network stop the server.",
+  },
+  {
+    id: "CVE-2999-20002", severity: "unknown", published: new Date(now - 2 * day),
+    description: "A made-up flaw that somebody has only just written about. Nobody has said which versions have it.",
+  },
+];
+
+/** What's new about databases that don't say their version. */
+const lately = (now: number): Unplaced[] =>
+  Array.from({ length: 27 }, (_, i): Unplaced => ({
+    id: `CVE-2999-${21000 + i}`,
+    severity: i < 2 ? "critical" : i < 12 ? "high" : "medium",
+    score: i < 2 ? 9.1 : i < 12 ? 7.4 : 5.2,
+    epss: 0.004,
+    published: new Date(now - (3 + 3 * i) * day),
+    description: `A made-up mistake in part ${i + 1} of the database, which somebody who can sign in could use to read more than they should.`,
+  }));
+
+/** Software that some of these name, while nobody can tell whether it has them. */
+function byName(services: Service[], chosen: Suppression[], now: number): SoftwareByName[] {
+  const list: SoftwareByName[] = [];
+  const add = (product: string, version: string | undefined, all: Unplaced[]) => {
+    const ports = services.filter((s) => s.product === product && s.version === version).map((s) => s.port);
+    const open = (id: string) => ports.filter((port) => !chosen.some((x) => x.vulnerability === id && (x.port === undefined || x.port === port)));
+    const vulnerabilities = all.map((v) => ({ ...v, openPorts: open(v.id) })).filter((v) => v.openPorts.length > 0);
+    if (ports.length === 0 || vulnerabilities.length === 0) return;
+    list.push({ product, version, ports, total: vulnerabilities.length, exploited: vulnerabilities.filter((v) => v.exploited).length, vulnerabilities });
+  };
+  add("nginx", "1.24.0", unclear(now));
+  add("PostgreSQL", undefined, lately(now));
+  return list;
+}
 
 /** The ones that a service has, as far as its version tells. */
 export const vulnerabilitiesOf = ({ product, version }: Service): Known[] =>
@@ -160,6 +203,10 @@ export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: n
         return [{ id, severity, score, epss, exploited, description, published: new Date(now - 40 * 86_400_000), matches }];
       });
       return { found, suppressions: structuredClone(chosen), updates: updatesOf(found) };
+    },
+    async vulnerabilitiesByName(id) {
+      const device = find(id);
+      return byName(device.services, suppressions.get(device.id) ?? [], now);
     },
     async suppress({ deviceId, ...suppression }) {
       const chosen = suppressions.get(find(deviceId).id) ?? [];

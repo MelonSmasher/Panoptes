@@ -142,6 +142,26 @@ func Of(s *enrichv1.Service) Proxy {
 	return p
 }
 
+// Signs returns as much of a service as Of needs to say the same of it later, once the service itself is gone. The page is only in
+// there if Of went by it, so it's one that a proxy has itself. The headers and what was agreed on within TLS also show whether the port
+// speaks HTTP/2.
+func Signs(s *enrichv1.Service) *enrichv1.Service {
+	out := &enrichv1.Service{Protocol: s.GetProtocol(), Product: s.GetProduct(), Data: s.GetData()}
+	for _, a := range s.GetAbout() {
+		out.About = append(out.About, &enrichv1.About{Rule: a.GetRule()})
+	}
+	if tls := s.GetSsl(); tls != nil {
+		out.Ssl = &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: tls.GetCert().GetSubjectCn()}, Alpn: tls.GetAlpn()}
+	}
+	if h := s.GetHttp(); h != nil {
+		out.Http = &enrichv1.Http{Status: h.GetStatus(), Title: h.Title, Server: h.Server, Redirects: h.GetRedirects()}
+		if Of(out) != Of(s) {
+			out.Http.Html = h.GetHtml()
+		}
+	}
+	return out
+}
+
 // Inspect also lists each independent sign for the device fact. A page can belong to another proxy behind this one.
 func Inspect(s *enrichv1.Service) (Proxy, []Proxy) {
 	if s.GetProtocol() == "http" {

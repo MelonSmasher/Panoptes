@@ -429,9 +429,9 @@ If one address space spans several sites, add a worker on a host at each, and ch
 - An address is at the site of the smallest range that has it. If none does, it's where an eye or a router has seen it.
 - If a site's own worker is away, its devices wait for an hour. Then workers without sites scan them. Another site's worker never does.
 
-If a new worker's hostguard only lets it into networks at one of several sites, you needn't choose anything: it's for that site by itself, and
-its page says so. That takes a range for each of these networks, or else nobody can tell where they are. For a worker that has scanned before, the page
-offers it with one button.
+If a worker's hostguard only lets it into networks at some of several sites, you needn't choose anything: it's for those sites by itself, and follows
+when you open or close networks there. That takes a range for each of these networks. Networks at a site that none of its
+own workers gets into are scanned by those without sites, also if a hostguard closes them on purpose, unless they're excluded. Once you choose its sites yourself, they stay like that.
 
 Until a worker has this version, its sites don't count, and the page says so. If you change its sites, it needs no new enrollment, and scans that
 it has begun are ended.

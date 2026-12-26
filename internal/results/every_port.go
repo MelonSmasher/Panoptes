@@ -323,7 +323,7 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 					WHERE b.org_id = $1 AND b.device_id = s.device_id AND b.address_space_id = s.address_space_id AND b.closed_at IS NULL) THEN 'neighbor'
 				WHEN o.reason IN ('machine', 'printer') THEN o.reason
 				WHEN s.stopped_looks >= $6 OR o.reason IS NOT NULL THEN 'troubled'
-				ELSE '' END, CASE WHEN $9 THEN coalesce(`+atSite("$1", "s.device_id", "s.address_space_id")+`, '') ELSE '' END
+				ELSE '' END, CASE WHEN $9 THEN coalesce(`+atSite("$1", "s.device_id", "s.address_space_id", "$8")+`, '') ELSE '' END
 		FROM enrichment_schedule s LEFT JOIN each e USING (device_id, address_space_id)
 		LEFT JOIN LATERAL (SELECT CASE WHEN t.blocked_off THEN t.blocked_reason ELSE 'takes_everything' END AS reason FROM device_block_state t WHERE t.org_id = $1 AND (t.blocked_off OR t.takes_everything_at IS NOT NULL)
 			AND (t.device_id = s.device_id OR t.device_id IN (SELECT a.old_device_id FROM device_aliases a WHERE a.org_id = $1 AND a.new_device_id = s.device_id))

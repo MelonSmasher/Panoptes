@@ -21,27 +21,30 @@ import (
 // Statement is what somebody says about one product. The names of the fields are those of the CVE
 // program's records.
 type Statement struct {
-	Vendor  string `json:"vendor"`
-	Product string `json:"product"`
+	Vendor  string `json:"vendor,omitempty"`
+	Product string `json:"product,omitempty"`
 	// Package is what some give instead of a product.
-	Package       string    `json:"packageName"`
-	DefaultStatus string    `json:"defaultStatus"`
-	Platforms     []string  `json:"platforms"`
-	Modules       []string  `json:"modules"`
-	Versions      []Version `json:"versions"`
+	Package       string    `json:"packageName,omitempty"`
+	DefaultStatus string    `json:"defaultStatus,omitempty"`
+	Platforms     []string  `json:"platforms,omitempty"`
+	Modules       []string  `json:"modules,omitempty"`
+	Versions      []Version `json:"versions,omitempty"`
 }
 
 // Version is one version, or a range that starts with it.
 type Version struct {
-	Version         string `json:"version"`
-	Status          string `json:"status"`
-	Type            string `json:"versionType"`
-	LessThan        string `json:"lessThan"`
-	LessThanOrEqual string `json:"lessThanOrEqual"`
-	Changes         []struct {
-		At     string `json:"at"`
-		Status string `json:"status"`
-	} `json:"changes"`
+	Version         string   `json:"version,omitempty"`
+	Status          string   `json:"status,omitempty"`
+	Type            string   `json:"versionType,omitempty"`
+	LessThan        string   `json:"lessThan,omitempty"`
+	LessThanOrEqual string   `json:"lessThanOrEqual,omitempty"`
+	Changes         []Change `json:"changes,omitempty"`
+}
+
+// Change is where the status changes within a range.
+type Change struct {
+	At     string `json:"at,omitempty"`
+	Status string `json:"status,omitempty"`
 }
 
 const (
@@ -57,10 +60,7 @@ func Read(statements []Statement) []match.Configuration {
 	about := []cpe.Product{} // each of out
 	unclear := map[cpe.Product]bool{}
 	for _, s := range statements {
-		if s.Product == "" && s.Vendor == "" {
-			s.Vendor, s.Product = "n/a", s.Package
-		}
-		p, ok := Product(s.Vendor, s.Product)
+		p, ok := s.about()
 		if !ok {
 			continue
 		}

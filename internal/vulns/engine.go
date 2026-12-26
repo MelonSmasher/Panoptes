@@ -146,12 +146,33 @@ func (e *Engine) renew(ctx context.Context, tx pgx.Tx) (devices int, err error) 
 	// Where nobody has had any rules, nothing has been compared by others, unless that was before there was a table
 	// for them. In all other organizations, somebody with older rules can be looking at a device right now, even
 	// if there's no sign of that yet.
+	// On a freshly restored database, keep each lookup on the full key even before there are statistics.
 	done, err := tx.Exec(ctx, `
 		INSERT INTO vuln_queue AS q (org_id, device_id, rematch, renewed, baseline)
-		SELECT DISTINCT h.org_id, h.device_id, true, true, false
-		FROM active_services s JOIN service_holders h USING (org_id, address_space_id, ip, generation)
-		WHERE s.org_id = ANY ($1) AND s.cpes <> '{}'
-			AND (s.org_id <> ALL ($2) OR EXISTS (SELECT 1 FROM vuln_device_products p WHERE p.org_id = s.org_id)) ORDER BY 1, 2
+		SELECT u.org_id, u.device_id, true, true, false
+		FROM (
+			SELECT s.org_id, h.device_id
+			FROM active_services s CROSS JOIN LATERAL (
+				SELECT device_id FROM service_holders
+				WHERE org_id = s.org_id AND address_space_id = s.address_space_id AND ip = s.ip AND generation = s.generation
+				OFFSET 0
+			) h
+			WHERE s.org_id = ANY ($1) AND s.cpes <> '{}'
+			UNION
+			SELECT s.org_id, d.device_id
+			FROM (SELECT DISTINCT org_id, device_id FROM device_last_services WHERE org_id = ANY ($1) AND cpes <> '{}') s
+			CROSS JOIN LATERAL (
+				SELECT device_id FROM devices
+				WHERE org_id = s.org_id AND status IN ('active', 'stale')
+					AND device_id = coalesce((SELECT new_device_id FROM device_aliases WHERE org_id = s.org_id AND old_device_id = s.device_id), s.device_id)
+				OFFSET 0
+			) d
+			UNION
+			SELECT m.org_id, m.device_id
+			FROM vuln_device_matches m
+			WHERE m.org_id = ANY ($1)
+		) u
+		WHERE u.org_id <> ALL ($2) OR EXISTS (SELECT 1 FROM vuln_device_products p WHERE p.org_id = u.org_id) ORDER BY 1, 2
 		`+again+`, round = NULL`, orgs, append([]string{}, unseen...))
 	return int(done.RowsAffected()), err
 }
@@ -281,6 +302,15 @@ func (e *Engine) look(ctx context.Context, tx *inventory.Tx, j job) error {
 		if over, err := v.work(ctx); err != nil || !over {
 			return err
 		}
+	case status == "retired":
+		// Clear device-level matches and products so retired devices never skew Bulk or resurface on un-retire.
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_device_matches WHERE org_id = $1 AND device_id = $2`, j.org, j.id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM vuln_device_products WHERE org_id = $1 AND device_id = $2`, j.org, j.id); err != nil {
+			return err
+		}
+		tx.Touch(j.id)
 	case status == "merged":
 		// Somebody meant what's in the one that it's part of now.
 		if _, err := tx.Exec(ctx, `
@@ -374,6 +404,9 @@ type service struct {
 	passedOn []string
 	// http2 is whether it has shown that it speaks HTTP/2.
 	http2 match.HTTP2State
+	// fromSnapshot says that this is what the device was last known to run, and not what it runs now. warm says that this doesn't
+	// count at the moment: its matches are only there so that nothing is missing in the moment when it does.
+	fromSnapshot, warm bool
 	// fresh says that the address has only just been looked at for the first time, and news that something has
 	// happened to the service.
 	fresh, news bool
@@ -481,6 +514,7 @@ func (v *visit) adopt(ctx context.Context) error {
 				told_new = c.told_new OR EXCLUDED.told_new, told_kev = c.told_kev OR EXCLUDED.told_kev, epss_high = c.epss_high OR EXCLUDED.epss_high`,
 		`DELETE FROM vuln_device_cves WHERE org_id = $1 AND device_id IN ` + old,
 		`DELETE FROM vuln_device_products WHERE org_id = $1 AND device_id IN ` + old,
+		`DELETE FROM vuln_device_matches WHERE org_id = $1 AND device_id IN ` + old,
 	} {
 		if _, err := v.Exec(ctx, sql, v.org, v.id); err != nil {
 			return fmt.Errorf("adopting merged devices: %w", err)
@@ -497,23 +531,31 @@ const ServicesOf = `SELECT DISTINCT s.address_space_id, s.ip, s.transport, s.por
 // choose, it can start with everything that the organization has, or go through all of it for each service. It does
 // so without statistics, as after a restore, and with a plan from when there wasn't much yet. A device can have
 // hundreds of services, and tens of thousands of matches.
+// Where it's what a device was last known to run that counts, it has none of these: see device_last_scans_now.
 const fromServices = `
-	FROM service_holders h LEFT JOIN enriched_addresses e USING (org_id, address_space_id, ip) CROSS JOIN LATERAL (
+	FROM live_service_holders h LEFT JOIN enriched_addresses e USING (org_id, address_space_id, ip) CROSS JOIN LATERAL (
 		SELECT * FROM active_services s WHERE s.org_id = h.org_id AND s.address_space_id = h.address_space_id AND s.ip = h.ip AND s.generation = h.generation OFFSET 0) s
 	WHERE h.org_id = $1 AND h.device_id = $2`
 
-// load reads the device's services, and the matches that they have.
+// load reads the device's services: those that count now, and those that it was last known to run, whether they count or not. These
+// are never fresh. Whoever has the address by now can have had their first look there a minute ago, and that says nothing about this device.
 func (v *visit) load(ctx context.Context) error {
 	rows, _ := v.Query(ctx, `
 		SELECT s.address_space_id, host(s.ip), s.transport, s.port, s.product, s.version, s.os, s.data, s.cpes,
 			CASE WHEN s.protocol = 'http' AND (s.cpes <> '{}' OR s.os <> '') THEN s.service END,
-			s.first_seen <= coalesce(e.first_looked_at, s.first_seen) AND coalesce(e.first_looked_at, s.first_seen) > $3::timestamptz `+fromServices+`
-		ORDER BY s.address_space_id, s.ip, s.port, s.transport`, v.org, v.id, v.now.Add(-settled))
+			s.first_seen <= coalesce(e.first_looked_at, s.first_seen) AND coalesce(e.first_looked_at, s.first_seen) > $3::timestamptz, false, false `+fromServices+`
+		UNION ALL
+		SELECT s.address_space_id, host(s.ip), s.transport, s.port, s.product, s.version, s.os, s.data, s.cpes,
+			s.signs, false, true, NOT s.in_use
+		FROM device_last_services_now s
+		WHERE s.org_id = $1 AND s.device_id = $2
+		ORDER BY 12, 1, 2, 4, 3`, v.org, v.id, v.now.Add(-settled))
+	// Package results keeps signs under the same condition as here: see hasSigns.
 	var err error
 	v.services, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*service, error) {
 		s := &service{matches: map[string]found{}}
-		var whole []byte // it isn't kept, because there can be a page in it
-		if err := row.Scan(&s.space, &s.ip, &s.transport, &s.port, &s.product, &s.version, &s.os, &s.data, &s.cpes, &whole, &s.fresh); err != nil {
+		var whole []byte // it isn't kept, because there can be a page in it. Of what was last known, it's proxies.Signs.
+		if err := row.Scan(&s.space, &s.ip, &s.transport, &s.port, &s.product, &s.version, &s.os, &s.data, &s.cpes, &whole, &s.fresh, &s.fromSnapshot, &s.warm); err != nil {
 			return nil, err
 		}
 		if x := (&enrichv1.Service{}); len(whole) > 0 && proto.Unmarshal(whole, x) == nil {
@@ -533,31 +575,60 @@ func (v *visit) load(ctx context.Context) error {
 func (v *visit) matchesOf(ctx context.Context, some []int) error {
 	at := map[place]*service{}
 	spaces, ips, ports := map[string]bool{}, map[string]bool{}, map[int32]bool{}
+	snapAt := map[string]*service{}
 	for _, i := range some {
 		s := v.services[i]
+		if s.fromSnapshot {
+			snapAt[s.String()] = s
+			continue
+		}
 		at[s.place], spaces[s.space], ips[s.ip], ports[int32(s.port)] = s, true, true, true //nolint:gosec // a port
 	}
-	// This finds a few others, too, but Postgres can only go through the table once for it, whatever it knows.
-	rows, _ := v.Query(ctx, `
-		SELECT m.address_space_id, host(m.ip), m.transport, m.port, m.cve_id, m.confidence, m.platform, m.cpe, m.caveats, m.criterion, m.source
-		FROM vuln_matches m WHERE m.org_id = $1 AND m.address_space_id = ANY ($2) AND m.ip = ANY ($3::text[]::inet[]) AND m.port = ANY ($4)`,
-		v.org, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)), slices.Collect(maps.Keys(ports)))
-	_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
-		var p place
-		var cve string
-		var f found
-		var criterion []byte
-		err := row.Scan(&p.space, &p.ip, &p.transport, &p.port, &cve, &f.Confidence, &f.Platform, &f.CPE, &f.Caveats, &criterion, &f.Source)
-		if err == nil {
-			err = json.Unmarshal(criterion, &f.Criterion)
+	if len(at) > 0 {
+		// This finds a few others, too, but Postgres can only go through the table once for it, whatever it knows.
+		rows, _ := v.Query(ctx, `
+			SELECT m.address_space_id, host(m.ip), m.transport, m.port, m.cve_id, m.confidence, m.platform, m.cpe, m.caveats, m.criterion, m.source
+			FROM vuln_matches m WHERE m.org_id = $1 AND m.address_space_id = ANY ($2) AND m.ip = ANY ($3::text[]::inet[]) AND m.port = ANY ($4)`,
+			v.org, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)), slices.Collect(maps.Keys(ports)))
+		_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+			var p place
+			var cve string
+			var f found
+			var criterion []byte
+			err := row.Scan(&p.space, &p.ip, &p.transport, &p.port, &cve, &f.Confidence, &f.Platform, &f.CPE, &f.Caveats, &criterion, &f.Source)
+			if err == nil {
+				err = json.Unmarshal(criterion, &f.Criterion)
+			}
+			if s := at[p]; s != nil {
+				s.matches[cve] = f
+			}
+			return struct{}{}, err
+		})
+		if err != nil {
+			return fmt.Errorf("reading matches: %w", err)
 		}
-		if s := at[p]; s != nil {
-			s.matches[cve] = f
+	}
+	if len(snapAt) > 0 {
+		rows, _ := v.Query(ctx, `
+			SELECT m.subject_key, m.cve_id, m.confidence, m.platform, m.cpe, m.caveats, m.criterion, m.source
+			FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2 AND m.kind = 'last_service' AND m.subject_key = ANY ($3)`,
+			v.org, v.id, slices.Collect(maps.Keys(snapAt)))
+		_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+			var key, cve string
+			var f found
+			var criterion []byte
+			err := row.Scan(&key, &cve, &f.Confidence, &f.Platform, &f.CPE, &f.Caveats, &criterion, &f.Source)
+			if err == nil {
+				err = json.Unmarshal(criterion, &f.Criterion)
+			}
+			if s := snapAt[key]; s != nil {
+				s.matches[cve] = f
+			}
+			return struct{}{}, err
+		})
+		if err != nil {
+			return fmt.Errorf("reading device matches: %w", err)
 		}
-		return struct{}{}, err
-	})
-	if err != nil {
-		return fmt.Errorf("reading matches: %w", err)
 	}
 	return nil
 }
@@ -607,7 +678,8 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	if v.renewed && !over {
 		// Whoever puts it in the queue for new rules takes the round away. So if there's one, that's by these rules.
 		for _, s := range v.services {
-			s.older = !had(s.String(), v.from, v.at) && (v.round == 0 || !had(s.String(), from, at))
+			key := s.turnKey()
+			s.older = !had(key, v.from, v.at) && (v.round == 0 || !had(key, from, at))
 		}
 	}
 	if err := v.matchesOf(ctx, some); err != nil {
@@ -666,8 +738,16 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 		return false, false, fmt.Errorf("comparing with CVEs: %w", err)
 	}
 	v.spent /= written
-	changed, err = v.replace(ctx, some, result)
+	changed, err = v.replace(ctx, some, result, over)
 	return changed, over, err
+}
+
+// A saved service and a live one can have the same address and port. Each has its own turn.
+func (s *service) turnKey() string {
+	if s.fromSnapshot {
+		return "last:" + s.String()
+	}
+	return s.String()
 }
 
 // had reports whether a service has had its turn, if the round began after the first of these and has got to the second.
@@ -704,7 +784,7 @@ func (v *visit) turn(ctx context.Context, names [][]string, vendors, products []
 	}
 	order := make([]turn, len(v.services))
 	for i, s := range v.services {
-		order[i] = turn{s.String(), i}
+		order[i] = turn{s.turnKey(), i}
 	}
 	slices.SortFunc(order, func(a, b turn) int { return cmp.Compare(a.at, b.at) })
 	after := func(at string) int { // the first one that comes after it, which may be gone by now
@@ -759,18 +839,66 @@ type row struct {
 	Source     string          `json:"source"`
 }
 
+// deviceRow is a match in the form that vuln_device_matches takes it.
+type deviceRow struct {
+	Subject    string          `json:"subject"`
+	CVE        string          `json:"cve"`
+	Kind       string          `json:"kind"`
+	Space      string          `json:"space"`
+	IP         string          `json:"ip,omitempty"`
+	Transport  string          `json:"transport"`
+	Port       int             `json:"port"`
+	Product    string          `json:"product"`
+	Version    string          `json:"version"`
+	Evidence   string          `json:"evidence"`
+	SourceClue string          `json:"source_clue"`
+	Confidence string          `json:"confidence"`
+	Caveats    []string        `json:"caveats,omitempty"`
+	Platform   string          `json:"platform"`
+	CPE        string          `json:"cpe"`
+	Criterion  json.RawMessage `json:"criterion,omitempty"`
+	Source     string          `json:"source"`
+}
+
 const (
 	// rowsOf has them as a table.
 	rowsOf = `jsonb_to_recordset($2) AS n (space text, ip inet, transport text, port integer, cve text, confidence text, caveats text[], platform text, cpe text, criterion jsonb, source text)`
+	// deviceRowsOf has device-level matches as a table.
+	deviceRowsOf = `jsonb_to_recordset($3) AS n (subject text, cve text, kind text, space text, ip inet, transport text, port integer, product text, version text, evidence text, source_clue text, confidence text, caveats text[], platform text, cpe text, criterion jsonb, source text)`
 	// maxRows is how many go into one statement. A device can have tens of thousands.
 	maxRows = 5000
 )
 
 // replace writes the matches of some services that are different now. now has those of each, by their CVEs.
-func (v *visit) replace(ctx context.Context, some []int, now []map[string]found) (changed bool, err error) {
+// At the end of a round, matches of what the device isn't known to run any more go as well.
+func (v *visit) replace(ctx context.Context, some []int, now []map[string]found, over bool) (changed bool, err error) {
 	var gone, other []row
+	var devGone, devOther []deviceRow
 	for i, n := range some {
 		s := v.services[n]
+		if s.fromSnapshot {
+			sub := s.String()
+			for cve := range s.matches {
+				if _, ok := now[i][cve]; !ok {
+					devGone = append(devGone, deviceRow{Subject: sub, CVE: cve})
+				}
+			}
+			for cve, f := range now[i] {
+				if old, ok := s.matches[cve]; ok && old.equal(f) {
+					continue
+				}
+				criterion, err := json.Marshal(f.Criterion)
+				if err != nil {
+					return false, err
+				}
+				devOther = append(devOther, deviceRow{
+					Subject: sub, CVE: cve, Kind: "last_service", Space: s.space, IP: s.ip, Transport: s.transport, Port: s.port,
+					Product: s.product, Version: s.version, Evidence: Evidence(s.product, s.version, s.data, f.CPE), SourceClue: "scan",
+					Confidence: f.Confidence, Caveats: f.Caveats, Platform: f.Platform, CPE: f.CPE, Criterion: criterion, Source: f.Source,
+				})
+			}
+			continue
+		}
 		at := row{Space: s.space, IP: s.ip, Transport: s.transport, Port: s.port}
 		for cve := range s.matches {
 			if _, ok := now[i][cve]; !ok {
@@ -789,7 +917,7 @@ func (v *visit) replace(ctx context.Context, some []int, now []map[string]found)
 			other = append(other, row{s.space, s.ip, s.transport, s.port, cve, f.Confidence, f.Caveats, f.Platform, f.CPE, criterion, f.Source})
 		}
 	}
-	v.spent += len(gone) + len(other)
+	v.spent += len(gone) + len(other) + len(devGone) + len(devOther)
 	for list := range slices.Chunk(gone, maxRows) {
 		if _, err := v.Exec(ctx, `DELETE FROM vuln_matches m USING `+rowsOf+`
 			WHERE m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port, m.cve_id) = (n.space, n.ip, n.transport, n.port, n.cve)`, v.org, list); err != nil {
@@ -805,7 +933,44 @@ func (v *visit) replace(ctx context.Context, some []int, now []map[string]found)
 			return false, fmt.Errorf("writing matches: %w", err)
 		}
 	}
-	return len(gone)+len(other) > 0, nil
+	for list := range slices.Chunk(devGone, maxRows) {
+		if _, err := v.Exec(ctx, `DELETE FROM vuln_device_matches m USING `+deviceRowsOf+`
+			WHERE m.org_id = $1 AND m.device_id = $2 AND (m.subject_key, m.cve_id) = (n.subject, n.cve)`, v.org, v.id, list); err != nil {
+			return false, fmt.Errorf("removing device matches: %w", err)
+		}
+	}
+	for list := range slices.Chunk(devOther, maxRows) {
+		if _, err := v.Exec(ctx, `
+			INSERT INTO vuln_device_matches (org_id, device_id, subject_key, cve_id, kind, address_space_id, ip, transport, port,
+				product, version, evidence, source_clue, confidence, caveats, platform, cpe, criterion, first_matched_at, source)
+			SELECT $1, $2, n.subject, n.cve, n.kind, n.space, n.ip, n.transport, n.port,
+				n.product, n.version, n.evidence, n.source_clue, n.confidence, coalesce(n.caveats, '{}'), n.platform, n.cpe, n.criterion, $4, n.source FROM `+deviceRowsOf+`
+			ON CONFLICT (org_id, device_id, subject_key, cve_id) DO UPDATE SET
+				address_space_id = EXCLUDED.address_space_id, ip = EXCLUDED.ip, transport = EXCLUDED.transport, port = EXCLUDED.port,
+				product = EXCLUDED.product, version = EXCLUDED.version, evidence = EXCLUDED.evidence, source_clue = EXCLUDED.source_clue,
+				confidence = EXCLUDED.confidence, caveats = EXCLUDED.caveats, platform = EXCLUDED.platform, cpe = EXCLUDED.cpe,
+				criterion = EXCLUDED.criterion, source = EXCLUDED.source`, v.org, v.id, list, v.now); err != nil {
+			return false, fmt.Errorf("writing device matches: %w", err)
+		}
+	}
+	pruned := int64(0)
+	if over {
+		keep := []string{}
+		for _, s := range v.services {
+			if s.fromSnapshot {
+				keep = append(keep, s.String())
+			}
+		}
+		tag, err := v.Exec(ctx, `
+			DELETE FROM vuln_device_matches
+			WHERE org_id = $1 AND device_id = $2 AND kind = 'last_service' AND NOT (subject_key = ANY ($3::text[]))`,
+			v.org, v.id, keep)
+		if err != nil {
+			return false, fmt.Errorf("pruning stale device matches: %w", err)
+		}
+		pruned = tag.RowsAffected()
+	}
+	return len(gone)+len(other)+len(devGone)+len(devOther) > 0 || pruned > 0, nil
 }
 
 // Suppressed is an SQL condition: that the CVE cve on the port, of the device, is suppressed at the
@@ -847,25 +1012,21 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 	}
 	at := map[place]int{}
 	spaces, ips := map[string]bool{}, map[string]bool{}
+	snapAt := map[string]int{}
 	for i, s := range v.services {
-		at[s.place], spaces[s.space], ips[s.ip] = i, true, true
 		s.news = v.news[s.String()]
+		if s.fromSnapshot {
+			if !s.warm { // or else the same port would be in there twice, and a first scan would be no first scan
+				snapAt[s.String()] = i
+			}
+			continue
+		}
+		at[s.place], spaces[s.space], ips[s.ip] = i, true, true
 	}
-	rows, _ := v.Query(ctx, `
-		SELECT m.address_space_id, host(m.ip), m.transport, m.port, m.cve_id, m.caveats && '{every_version,unrepaired}', m.confidence <> 'likely',
-			m.confidence <> 'likely' AND NOT (m.caveats <@ '{passed_on,every_version,unrepaired}') FROM vuln_matches m
-		WHERE m.org_id = $1 AND m.address_space_id = ANY ($2) AND m.ip = ANY ($3::text[]::inet[]) AND (m.confidence = 'likely'
-			OR m.caveats @> '{passed_on}' AND (m.caveats <@ '{passed_on,every_version,unrepaired}' AND EXISTS (SELECT 1 FROM vuln_kev x WHERE x.cve_id = m.cve_id)
-				OR EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $4 AND d.cve_id = m.cve_id AND d.epss_high)))`,
-		v.org, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)), v.id)
 	about := map[string]*known{}
-	var p place
-	var cve string
-	var unrepaired, passedOn, resetOnly bool
-	if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
-		i, ok := at[p]
-		if !ok || v.services[i].older || hidden[onPort{cve, 0}] || hidden[onPort{cve, p.port}] {
-			return nil
+	record := func(i, port int, cve string, unrepaired, passedOn, resetOnly bool) {
+		if v.services[i].older || hidden[onPort{cve, 0}] || hidden[onPort{cve, port}] {
+			return
 		}
 		k := about[cve]
 		// Prefer a direct match, then a forwarded one with no other doubts.
@@ -874,7 +1035,7 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 			about[cve] = k
 		}
 		if passedOn && !k.passedOn || resetOnly && !k.resetOnly {
-			return nil
+			return
 		}
 		s := v.services[i]
 		k.fresh, k.news, k.unrepaired = k.fresh && s.fresh, k.news || s.news, k.unrepaired && unrepaired // that's the only doubt which leaves it likely
@@ -882,9 +1043,42 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 			k.places = slices.Insert(k.places, n, i)
 			k.places = k.places[:min(len(k.places), maxPlaces)]
 		}
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("reading what's likely: %w", err)
+	}
+	// What a proxy passes on isn't likely, but people hear of it if attackers use it. And an earlier alarm about its EPSS score has to end.
+	const why = `m.cve_id, m.caveats && '{every_version,unrepaired}', m.confidence <> 'likely', m.confidence <> 'likely' AND NOT (m.caveats <@ '{passed_on,every_version,unrepaired}')`
+	const counts = `(m.confidence = 'likely' OR m.caveats @> '{passed_on}' AND (m.caveats <@ '{passed_on,every_version,unrepaired}' AND EXISTS (SELECT 1 FROM vuln_kev x WHERE x.cve_id = m.cve_id)
+		OR EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $2 AND d.cve_id = m.cve_id AND d.epss_high)))`
+	var cve string
+	var unrepaired, passedOn, resetOnly bool
+	if len(at) > 0 {
+		rows, _ := v.Query(ctx, `
+			SELECT m.address_space_id, host(m.ip), m.transport, m.port, `+why+` FROM vuln_matches m
+			WHERE m.org_id = $1 AND m.address_space_id = ANY ($3) AND m.ip = ANY ($4::text[]::inet[]) AND `+counts,
+			v.org, v.id, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)))
+		var p place
+		if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
+			if i, ok := at[p]; ok {
+				record(i, p.port, cve, unrepaired, passedOn, resetOnly)
+			}
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("reading what's likely: %w", err)
+		}
+	}
+	if len(snapAt) > 0 {
+		rows, _ := v.Query(ctx, `
+			SELECT m.subject_key, m.port, `+why+` FROM vuln_device_matches m
+			WHERE m.org_id = $1 AND m.device_id = $2 AND m.kind = 'last_service' AND `+counts, v.org, v.id)
+		var key string
+		var port int
+		if _, err := pgx.ForEachRow(rows, []any{&key, &port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
+			if i, ok := snapAt[key]; ok {
+				record(i, port, cve, unrepaired, passedOn, resetOnly)
+			}
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("reading likely device matches: %w", err)
+		}
 	}
 	return about, nil
 }

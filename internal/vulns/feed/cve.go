@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
+	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
 // Attributions are what the sources ask for, or what's fair, wherever their data is shown.
@@ -57,6 +59,28 @@ type CVE struct {
 	// Vendor is the same from the vendor, or whoever else gave out the ID, as far as it can be read
 	// without guessing. See package vendor.
 	Vendor []match.Configuration `json:"vendor,omitempty"`
+	// Named are products that whoever gave out the ID says are affected, in a way that can't be read. There are
+	// none once the NVD has looked into it.
+	Named []vendor.Named `json:"named,omitempty"`
+	// Statements are what Vendor and Named are made from: what somebody has written about any product, whether Panoptes knows
+	// it or not. With them, new names and rules need no new download.
+	Statements []vendor.Statement `json:"statements,omitempty"`
+}
+
+// Keep brings the statements into the form in which this program keeps them.
+func (c *CVE) Keep() { c.Statements = keep(c.Statements) }
+
+// Read makes of the statements whatever comes out by the rules and names that this program has. Configurations have to be
+// there already: once the NVD has looked into it, nobody needs the names of what can't be read.
+func (c *CVE) Read() {
+	c.Vendor, c.Named = vendor.Read(c.Statements), nil
+	if len(c.Configurations) > 0 {
+		return
+	}
+	c.Named = vendor.Unread(c.Statements)
+	for i := range c.Named {
+		c.Named[i].Says = clean(c.Named[i].Says, maxText)
+	}
 }
 
 // Score is a CVSS score.
@@ -142,6 +166,16 @@ func (c *CVE) Check() error {
 			!slices.Contains([]string{"critical", "high", "medium", "low"}, s.Severity) {
 			return bad("a bad score")
 		}
+	}
+	for i, n := range c.Named {
+		p := cpe.Product{Vendor: n.Vendor, Name: n.Product}
+		if n.Vendor == "" || n.Product == "" || p.Pattern() || clean(n.Vendor, maxText) != n.Vendor || clean(n.Product, maxText) != n.Product || clean(n.Says, maxText) != n.Says ||
+			slices.ContainsFunc(c.Named[:i], func(o vendor.Named) bool { return o.Vendor == n.Vendor && o.Product == n.Product }) {
+			return bad("a bad name of a product")
+		}
+	}
+	if !reflect.DeepEqual(keep(c.Statements), c.Statements) {
+		return bad("bad statements")
 	}
 	b, err := json.Marshal([][]match.Configuration{c.Configurations, c.Vendor})
 	if err != nil || bytes.Contains(b, []byte(`\u0000`)) {

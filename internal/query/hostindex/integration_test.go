@@ -352,7 +352,8 @@ func TestIntegrationSearch(t *testing.T) {
 		{text: "vuln.kev:true vuln.severity:high", want: "vulnerable"},
 		{text: "vuln.kev:true vuln.severity:critical", want: ""},
 		{text: "vuln:CVE-2014-0160 vuln:CVE-2014-0224", want: "vulnerable"},
-		{text: "vuln:CVE-2014-0160 vuln:CVE-2016-0777", want: ""},
+		{text: "vuln:CVE-2014-0160 vuln:CVE-2016-0777", want: "vulnerable"},
+		{text: "port:443 vuln:CVE-2014-0160 vuln:CVE-2016-0777", want: ""},
 		{text: "port:22 vuln.kev:true", want: ""},
 		{text: "port:22 vuln.severity:medium", want: "vulnerable"},
 		{text: "port:443 -vuln:CVE-2014-0160", want: "accepted web"},
@@ -1300,6 +1301,87 @@ func TestIntegrationHostileText(t *testing.T) {
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("%s (-want +got):\n%s", text, diff)
+		}
+	}
+}
+
+// TestIntegrationMovedDeviceSearchAndFacets verifies that a moved device with zero services and
+// top-level vulns is found by vulnerability queries, negated service filters, and bare-word/negated
+// vulnerability facets in OpenSearch.
+func TestIntegrationMovedDeviceSearchAndFacets(t *testing.T) {
+	t.Parallel()
+	x := newIndex(t, 7)
+	moved, err := json.Marshal(Object{
+		"status": "stale", "last_seen": now, "maker": "ExampleNet", "has_vuln": true,
+		"services": []Object{},
+		"vulns": []Object{{
+			"id": "CVE-2026-0001", "kev": true, "severity": "critical", "confidence": "likely", "suppressed": false,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := json.Marshal(Object{
+		"status": "active", "last_seen": now, "maker": "ExampleNet", "has_vuln": true,
+		"services": []Object{{
+			"port": 22, "transport": "tcp",
+			"vulns": []Object{{
+				"id": "CVE-2026-0002", "kev": false, "severity": "high", "confidence": "likely", "suppressed": false,
+			}},
+		}},
+		"vulns": []Object{{
+			"id": "CVE-2026-0002", "kev": false, "severity": "high", "confidence": "likely", "suppressed": false,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.store(map[string]json.RawMessage{"moved": moved, "live": live})
+
+	for text, want := range map[string][]string{
+		"vuln:CVE-2026-0001":            {"moved"},
+		"vuln.kev:true":                 {"moved"},
+		"has_vuln:true":                 {"live", "moved"},
+		"-port:22 has_vuln:true":        {"moved"},
+		"-cisco vuln.kev:true":          {"moved"},
+		"examplenet vuln:CVE-2026-0001": {"moved"},
+		"port:22 vuln:CVE-2026-0001":    {},
+	} {
+		got, err := x.run(text, query.Options{Phase: 7})
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", text, diff)
+		}
+	}
+
+	// Facets with a bare word or negated service filter must still aggregate over top-level vulns so moved counts.
+	facets, issues := query.ParseFacets("vuln:5", 5, query.Options{Phase: 7})
+	if len(issues) > 0 {
+		t.Fatal(issues)
+	}
+	for _, text := range []string{"", "examplenet", "-port:22"} {
+		q := query.Parse(text, query.Options{Phase: 7})
+		s, err := Compile(q, Options{Now: now, Silent: true})
+		if err != nil {
+			t.Fatalf("%s compile: %v", text, err)
+		}
+		aggs, err := Facets(q, facets, Options{Now: now})
+		if err != nil {
+			t.Fatalf("%s facets: %v", text, err)
+		}
+		r, err := x.search(Object{"query": s.Query, "size": 0, "aggs": aggs})
+		if err != nil {
+			t.Fatalf("%s search: %v", text, err)
+		}
+		buckets, err := Buckets(r.Aggregations["vuln"])
+		if err != nil {
+			t.Fatalf("%s buckets: %v", text, err)
+		}
+		foundMoved := slices.ContainsFunc(buckets, func(b Bucket) bool { return b.Value == "CVE-2026-0001" && b.Devices == 1 })
+		if !foundMoved {
+			t.Errorf("query %q: vuln facet dropped moved device: %+v", text, buckets)
 		}
 	}
 }

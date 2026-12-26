@@ -15,7 +15,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
-// source is where the data comes from. feed.Client is one.
+// source is where the data comes from. feed.Client is one. nil: from bundles, so there's nothing to ask.
 type source interface {
 	NVD(ctx context.Context, w *feed.Window, start int) (*feed.Page, error)
 	KEV(ctx context.Context) (*feed.KEV, error)
@@ -45,7 +45,8 @@ const (
 	restarts = 5
 )
 
-// run fetches what's due, until ctx is cancelled. Of several processes, one does it.
+// run fetches what's due, until ctx is cancelled, and reads statements again when they have to be. Of several
+// processes, one does it.
 func (s *syncer) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		err := s.lead(ctx)
@@ -75,6 +76,10 @@ func (s *syncer) lead(ctx context.Context) error {
 		return err
 	}
 	defer lock.Release(ctx)
+	if s.from == nil {
+		_, _, err := s.nvd(ctx)
+		return err
+	}
 	failures := map[string]int{}
 	next := map[string]time.Time{}
 	have, err := s.catalog.Sources(ctx)
@@ -82,8 +87,8 @@ func (s *syncer) lead(ctx context.Context) error {
 		return err
 	}
 	for name, d := range every {
-		if name == catalog.NVD && have[name].Version != vendor.Edition {
-			continue // all of it has to be read again, by other rules
+		if name == catalog.NVD && (have[name].Version != vendor.Edition || !have[name].Kept) {
+			continue // all of it has to be read again by other rules, or fetched again
 		}
 		if at := have[name].AppliedAt; !at.IsZero() {
 			next[name] = at.Add(d)
@@ -163,12 +168,28 @@ func (s *syncer) fetch(ctx context.Context, name string) (more bool, err error) 
 	return more, nil
 }
 
-// nvd goes on with a load, up to its end.
+// nvd goes on with a load, up to its end. Without a source, that's only one that reads statements again.
 func (s *syncer) nvd(ctx context.Context) (*catalog.Outcome, bool, error) {
+	start := s.catalog.NextLoad
+	if s.from == nil {
+		start = s.catalog.NextAgain
+	}
 	for range restarts {
-		load, err := s.catalog.NextLoad(ctx)
-		if err != nil {
+		load, err := start(ctx)
+		if err != nil || load == nil {
 			return nil, false, err
+		}
+		if load.Again && load.Next == 0 {
+			s.log.InfoContext(ctx, "the rules for what vendors write have changed; the CVEs that are here are read once more, and nothing is fetched for that")
+		}
+		for load.Again && !load.Done() && err == nil {
+			began := time.Now()
+			var more *catalog.Load
+			if more, err = s.catalog.ReadAgain(ctx, load); err == nil {
+				load = more
+				// Half of the time is for whoever compares devices. On a small machine, that's the same processor.
+				pause(ctx, time.Since(began))
+			}
 		}
 		for !load.Done() && err == nil {
 			var page *feed.Page
@@ -193,6 +214,10 @@ func (s *syncer) nvd(ctx context.Context) (*catalog.Outcome, bool, error) {
 		var out *catalog.Outcome
 		if err == nil {
 			out, err = s.catalog.Finish(ctx, load)
+			if err == nil && load.Again {
+				s.log.InfoContext(ctx, "the CVEs that are here have been read once more", "read", load.Next, "changed", out.Records, "devices", out.Devices)
+				continue // with what has changed at the NVD since
+			}
 		}
 		if errors.Is(err, catalog.ErrGone) {
 			continue // somebody has imported a bundle, and it goes on from that

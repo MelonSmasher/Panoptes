@@ -61,12 +61,20 @@ func (s *Server) askedHits(ctx context.Context, orgID string, q *query.Query, hi
 		ids[i], by[h.GetDeviceId()] = h.GetDeviceId(), h
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT w.device, m.cve_id, c.severity, k.cve_id IS NOT NULL, m.port, m.transport, s.product, s.version, m.confidence = 'likely',
-			`+vulns.Suppressed("$1", "w.device", "m.cve_id", "m.port", "$4::timestamptz")+`
-		FROM unnest($2::text[]) w (device) CROSS JOIN LATERAL (`+servicesOfEach+` OFFSET 0) o
-		JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (o.address_space_id, o.ip, o.transport, o.port) AND m.cve_id = ANY ($3::text[])
-		JOIN active_services s ON s.org_id = $1 AND (s.address_space_id, s.ip, s.transport, s.port) = (m.address_space_id, m.ip, m.transport, m.port)
-		JOIN vuln_cves c ON c.cve_id = m.cve_id LEFT JOIN vuln_kev k ON k.cve_id = m.cve_id`, orgID, ids, cves, s.now())
+		SELECT device, cve_id, severity, kev, port, transport, product, version, likely, suppressed FROM (
+			SELECT w.device, m.cve_id, c.severity, k.cve_id IS NOT NULL AS kev, m.port, m.transport, s.product, s.version, m.confidence = 'likely' AS likely,
+				`+vulns.Suppressed("$1", "w.device", "m.cve_id", "m.port", "$4::timestamptz")+` AS suppressed
+			FROM unnest($2::text[]) w (device) CROSS JOIN LATERAL (`+servicesOfEach+` OFFSET 0) o
+			JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (o.address_space_id, o.ip, o.transport, o.port) AND m.cve_id = ANY ($3::text[])
+			JOIN active_services s ON s.org_id = $1 AND (s.address_space_id, s.ip, s.transport, s.port) = (m.address_space_id, m.ip, m.transport, m.port)
+			JOIN vuln_cves c ON c.cve_id = m.cve_id LEFT JOIN vuln_kev k ON k.cve_id = m.cve_id
+			UNION ALL
+			SELECT w.device, m.cve_id, c.severity, k.cve_id IS NOT NULL AS kev, m.port, m.transport, m.product, m.version, m.confidence = 'likely' AS likely,
+				`+vulns.Suppressed("$1", "w.device", "m.cve_id", "m.port", "$4::timestamptz")+` AS suppressed
+			FROM unnest($2::text[]) w (device)
+			JOIN active_device_vulns m ON m.org_id = $1 AND m.device_id = w.device AND m.cve_id = ANY ($3::text[])
+			JOIN vuln_cves c ON c.cve_id = m.cve_id LEFT JOIN vuln_kev k ON k.cve_id = m.cve_id
+		) all_asked`, orgID, ids, cves, s.now())
 	if err != nil {
 		return fmt.Errorf("asking about vulnerabilities: %w", err)
 	}

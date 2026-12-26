@@ -50,7 +50,7 @@ func CreateWorker(ctx context.Context, tx pgx.Tx, orgID, name string, addressSpa
 		return "", ErrBadWorkerName
 	}
 	workerID = db.NewID()
-	_, err = tx.Exec(ctx, `INSERT INTO workers (org_id, worker_id, name, site_choice) VALUES ($1, $2, $3, 'open')`, orgID, workerID, name)
+	_, err = tx.Exec(ctx, `INSERT INTO workers (org_id, worker_id, name, site_choice) VALUES ($1, $2, $3, 'itself')`, orgID, workerID, name)
 	if isDuplicate(err) {
 		return "", ErrWorkerExists
 	}
@@ -134,17 +134,12 @@ func decided(ctx context.Context, tx pgx.Tx, orgID, workerID, by string) error {
 	return nil
 }
 
-// GiveWorkerSite is SetWorkerSites for a new worker that only gets into networks at one site, when nobody has said anything about that.
-func GiveWorkerSite(ctx context.Context, tx pgx.Tx, orgID, workerID, siteID string) error {
-	if err := SetWorkerSites(ctx, tx, orgID, workerID, []string{siteID}); err != nil {
+// GiveWorkerSites is SetWorkerSites for a worker whose sites nobody has chosen, so that they follow from what its firewall guard lets it into.
+func GiveWorkerSites(ctx context.Context, tx pgx.Tx, orgID, workerID string, sites []string) error {
+	if err := SetWorkerSites(ctx, tx, orgID, workerID, sites); err != nil {
 		return err
 	}
 	return decided(ctx, tx, orgID, workerID, "itself")
-}
-
-// LeaveWorkerSites has a worker's sites stay as they are until somebody changes them.
-func LeaveWorkerSites(ctx context.Context, tx pgx.Tx, orgID, workerID string) error {
-	return decided(ctx, tx, orgID, workerID, "people")
 }
 
 // CheckWorkerLanes returns ErrTooManyLanes if a worker has more sites and address spaces than it can listen for. Call it once both are what they're

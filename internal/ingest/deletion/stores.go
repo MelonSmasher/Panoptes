@@ -190,6 +190,8 @@ var Stores = append([]Store{
 	// What scans found.
 	goes("active_services", "its open ports, with their screenshots", device("device_id"), "device_id", "ip", "service"),
 	goes("active_service_history", "the ports that were open", device("device_id"), "device_id", "ip", "service"),
+	goes("device_last_scans", "when its last known services were scanned", device("device_id"), "device_id", "settled_ips"),
+	goes("device_last_services", "the services that its last scan found", device("device_id"), "device_id", "ip", "signs"),
 	goes("tried_ports", "the ports that were tried", device("device_id"), "device_id", "ip"),
 	goes("doubted_closings", "ports that may have closed", device("device_id"), "device_id", "ip"),
 	goes("enrichment_settings", "how it's scanned", device("device_id"), "device_id"),
@@ -214,6 +216,7 @@ var Stores = append([]Store{
 	goes("vuln_device_products", "its products", device("device_id"), "device_id"),
 	goes("vuln_matches", "why it has them", `EXISTS (SELECT 1 FROM active_services s WHERE s.org_id = $1 AND s.address_space_id = t.address_space_id AND s.ip = t.ip
 		AND s.transport = t.transport AND s.port = t.port AND s.device_id IN (SELECT device_id FROM parts))`, "ip", "criterion"),
+	goes("vuln_device_matches", "why it has vulnerabilities from last-known software", device("device_id"), "device_id", "ip", "criterion"),
 	goes("vuln_suppressions", "the vulnerabilities that somebody set aside", device("device_id"), "device_id"),
 	goes("vuln_queue", "that its vulnerabilities are to be looked up", device("device_id"), "device_id"),
 	goes("vuln_news", "that there's news about them", device("device_id"), "device_id"),
@@ -349,8 +352,8 @@ var Stores = append([]Store{
 	{Table: "device_batches", Fate: Apart, What: "a change to many devices, with how many they were", Columns: []string{"devices"}},
 	{Table: "workers", Fate: Apart, What: "how a worker is", Columns: []string{"guard_reach"}},
 	{Table: "vuln_support", Fate: Apart, What: "published support dates", Columns: []string{"data"}},
-	{Table: "vuln_cves", Fate: Apart, What: "published vulnerabilities", Columns: []string{"configurations", "vendor_configurations", "match_hash"}},
-	{Table: "vuln_nvd_incoming", Fate: Apart, What: "published vulnerabilities", Columns: []string{"configurations", "vendor_configurations", "match_hash"}},
+	{Table: "vuln_cves", Fate: Apart, What: "published vulnerabilities", Columns: []string{"configurations", "vendor_configurations", "statements", "match_hash"}},
+	{Table: "vuln_nvd_incoming", Fate: Apart, What: "published vulnerabilities", Columns: []string{"configurations", "vendor_configurations", "statements", "match_hash", "named"}},
 
 	// Coming. Whoever finds that they're all there takes the mark off.
 	{Table: "infrastructure_hardware", Fate: Stays, What: ofGear, Columns: []string{"infrastructure_device_id", "port_macs", "part_ports", "engine_id"}, Coming: true},
@@ -366,7 +369,7 @@ var Stores = append([]Store{
 		"worker_address_spaces", "worker_sites", "worker_keys", "watch_posts"),
 	apart("which networks were looked at, and when", "arp_coverage", "arp_sweeps", "collection_coverage", "collection_run_counts"),
 	apart("whom the last sweep of a management network has missed, by the ID of a binding. Without that, it's gone within a minute", "missed_bindings"),
-	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),
+	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_named", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),
 	apart("what administrators have said about all sign-ins, and when they were last gone through", "signin_policies", "signin_accounts", "whose_settings", "whose_runs"),
 	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts"),
 	apart("how old devices are deleted", "device_stores", "deletion_settings", "deletion_state"),

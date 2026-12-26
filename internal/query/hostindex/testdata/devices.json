@@ -117,6 +117,11 @@
         ]},
       {"port": 22, "transport": "tcp", "source": "active", "product": "Dropbear", "unchecked": true, "data": "SSH-2.0-dropbear",
         "vulns": [{"id": "CVE-2016-0777", "kev": false, "severity": "medium", "epss": 0.02, "cvss": 6.5, "suppressed": false}]}
+    ],
+    "vulns": [
+      {"id": "CVE-2014-0160", "kev": true, "severity": "high", "epss": 0.94, "cvss": 7.5, "suppressed": false},
+      {"id": "CVE-2014-0224", "kev": false, "severity": "critical", "epss": 0.1, "cvss": 9.8, "suppressed": false},
+      {"id": "CVE-2016-0777", "kev": false, "severity": "medium", "epss": 0.02, "cvss": 6.5, "suppressed": false}
     ]
   },
   "accepted": {
@@ -128,6 +133,9 @@
     "services": [
       {"port": 443, "transport": "tcp", "source": "active", "product": "Jetty", "unchecked": false, "data": "HTTP/1.1 404",
         "vulns": [{"id": "CVE-2014-0160", "kev": true, "severity": "high", "epss": 0.94, "cvss": 7.5, "suppressed": true}]}
+    ],
+    "vulns": [
+      {"id": "CVE-2014-0160", "kev": true, "severity": "high", "epss": 0.94, "cvss": 7.5, "suppressed": true}
     ]
   },
   "mail": {

@@ -123,6 +123,57 @@ func TestSigns(t *testing.T) {
 	}
 }
 
+// What's kept of a service that's gone has to say the same as the service did, whatever Of goes by.
+func TestSignsOfAServiceThatsGone(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob(filepath.Join("testdata", "*.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".txt")
+		for what, edit := range map[string]func(*enrichv1.Service){
+			"as it is":       func(*enrichv1.Service) {},
+			"after redirect": func(s *enrichv1.Service) { s.Http.Redirects = []string{"/login"} },
+			"behind another": func(s *enrichv1.Service) { s.Data += "\nX-Varnish: 2" },
+			"without a page": func(s *enrichv1.Service) { s.Http = nil },
+			"with a product": func(s *enrichv1.Service) { s.Product, s.Http.Server = "nginx", nil },
+			"Traefik's certificate": func(s *enrichv1.Service) {
+				s.Ssl = &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: "TRAEFIK DEFAULT CERT"}}
+			},
+		} {
+			s := recorded(t, name)
+			edit(s)
+			want := Of(s)
+			kept := Signs(s)
+			if got := Of(kept); got != want {
+				t.Errorf("%s, %s: %+v, want %+v", name, what, got, want)
+			}
+			if html := kept.GetHttp().GetHtml(); html != "" && !want.Own {
+				t.Errorf("%s, %s: a page is kept that says nothing about a proxy: %.40q", name, what, html)
+			}
+			seen[want.Sign] = true
+		}
+	}
+	for name := range signs {
+		if !seen[name] && name != TidyTraefik && name != "ingress-certificate" { // that takes two ports, and the other one has no recorded answer
+			t.Errorf("nothing here has the sign %s", name)
+		}
+	}
+
+	s := recorded(t, "traefik")
+	s.Ssl.Alpn, s.Ssl.Cert.Subject, s.Http.Html = []string{"h2"}, "O=Example", "words of somebody's"
+	s.Screenshot = &enrichv1.Screenshot{UploadId: "1"}
+	kept := Signs(s)
+	if !slices.Equal(kept.GetSsl().GetAlpn(), []string{"h2"}) || kept.GetHttp() == nil || kept.GetData() != s.GetData() {
+		t.Errorf("it doesn't show any more whether the port speaks HTTP/2: %v", kept)
+	}
+	if kept.GetHttp().GetHtml() != "" || kept.GetScreenshot() != nil || kept.GetSsl().GetCert().GetSubject() != "" {
+		t.Errorf("more is kept than there has to be: %v", kept)
+	}
+}
+
 func TestForwardedRedirect(t *testing.T) {
 	t.Parallel()
 	for _, first := range []bool{true, false} {

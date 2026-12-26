@@ -8,6 +8,8 @@ export interface VulnerabilityApi {
   vulnerabilityData(signal?: AbortSignal): Promise<VulnerabilityData>;
   /** The device's, the worst first. */
   vulnerabilities(deviceId: string, signal?: AbortSignal): Promise<DeviceVulnerabilities>;
+  /** Software of the device that vulnerabilities name, while nobody can tell whether it has them. They count nowhere. */
+  vulnerabilitiesByName(deviceId: string, signal?: AbortSignal): Promise<SoftwareByName[]>;
   /** Keeps one out of searches, counts and alerts. */
   suppress(suppression: NewSuppression): Promise<void>;
   unsuppress(id: string): Promise<void>;
@@ -61,6 +63,25 @@ export interface Update {
   ports: number[];
   /** The oldest version that the maker still looks at, if this one is older. */
   oldestCounted?: string;
+}
+
+export interface SoftwareByName {
+  product: string;
+  /** Not set if the service doesn't say it. Then these are the ones of the last 90 days, and otherwise those that can't be compared. */
+  version?: string;
+  ports: number[];
+  /** How many there are, and how many of them are known to be exploited. */
+  total: number;
+  exploited: number;
+  /** The worst ones first, and not all of them if there are more than 100. */
+  vulnerabilities: VulnerabilityByName[];
+}
+
+export interface VulnerabilityByName extends Pick<Vulnerability, "id" | "severity" | "score" | "epss" | "exploited" | "description" | "published"> {
+  /** What the vendor writes about the versions. */
+  says?: string;
+  /** Those of the software's ports where nobody has suppressed it. */
+  openPorts: number[];
 }
 
 export type Severity = "critical" | "high" | "medium" | "low" | "unknown";

@@ -41,10 +41,33 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   the NVD's range for 8.4 ends before that, it was.
 - **A vendor who says that no other versions are affected is only believed if all of what it says about the
   product can be read.** The part that can't be may be about just those others.
-- **Changing the rules or the list fetches everything again.** Only what comes out is kept, and
-  `vendor.Edition` stands for the rules. The old data counts until the new is complete, and nothing in
-  it is news. A full load takes about half an hour. Without a connection, that has to wait for the next
-  bundle.
+- **What vendors write is kept, about every product.** So changing the rules or the list needs no download:
+  the statements that are there are read once more, also where there's no connection. `vendor.Edition` stands for the
+  rules. That goes on in the background, a thousand CVEs at a time, and holds up nobody who compares devices. If it's
+  interrupted, it goes on from there. The old data counts until all of it is done, and nothing in it is news.
+  - Commits are left out, because no software says which one it is. Only that there were some is kept, since it means
+    that the rest isn't all there is.
+  - `vuln_sources.kept_as_of` says up to when the statements are complete. A version of Panoptes from before they were kept
+    doesn't move it. If it isn't the same as `as_of`, everything is fetched once more, in about half an hour, or
+    comes with the next bundle. Then what was published since the data before is news like any other, and the rest
+    goes into a digest.
+  - A bundle has the statements in it. Whoever imports one from an installation with other rules reads them by their own.
+    Older versions of Panoptes can still import it, and leave them out.
+
+**What nobody can compare is shown by name.**
+
+- **A product of the list that somebody names without versions that can be read is kept,** in `vuln_cve_named`, with
+  their own words about the versions. It's gone once the versions can be read, the NVD has looked into it, or the CVE is rejected.
+  From October to December 2026, that was 16 of 1,203 new CVEs that name something on the list.
+- **Software goes by its own name, and not by the service's.** nginx in front of Jenkins has the names of both, and the
+  service is called "Jenkins 2.440". What a proxy surely passes on is left out, because people would look on the wrong machine.
+- **A device's page asks for it when its list is opened,** in a call of its own. Nothing is written for the device, so new data costs nothing, however many
+  devices there are. The page also has what's new for software that doesn't say its version.
+- **It's no match.** It's in no count, no search, no trend and no export, and it causes no alerts. All of those mean that a
+  version fits. Otherwise, everything with an Apache httpd that hides its version would turn up in them from one day to the next.
+- **It doesn't stay forever:** 180 days for what can't be read, because the NVD had looked into all of it after five months, and
+  90 days for software without a version, because the page isn't a list of everything that it ever had. What attackers use
+  stays, if nobody can read its versions.
 
 **How good it is.** At all the versions where either of the two starts or stops being affected, the NVD
 contradicts 4.3% of what comes out as likely. Most of those that were looked at are branches that the NVD

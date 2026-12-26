@@ -115,6 +115,34 @@ addresses:
 ip=192.0.2.1 if_index=3 prefix_length=24 type=UNICAST
 ip=198.51.100.1 if_index=4
 ip=203.0.113.1 if_index=5 prefix_length=0`},
+		"addresses: backwards": {addrs, func(v *view) { // the device is read at 192.0.2.1
+			row(v, ipAddressTable, "1.4.1.2.0.192", columns{3: snmptest.Int(3), 4: snmptest.Int(1), 5: snmptest.OID(ipAddressPrefixTable.entry.String() + ".5.3.1.4.0.2.0.192.24")})
+			row(v, ipAddressTable, "1.4.7.100.51.198", columns{3: snmptest.Int(4), 4: snmptest.Int(1), 5: snmptest.OID("0.0")})
+			row(v, ipAddressTable, "1.4.1.0.0.127", columns{3: snmptest.Int(5), 4: snmptest.Int(1), 5: snmptest.OID("0.0")})
+			row(v, ipAddressTable, "2.16."+indexed(hostA), columns{3: snmptest.Int(3), 4: snmptest.Int(1), 5: snmptest.OID("0.0")})
+		}, `addresses:
+ip=127.0.0.1 if_index=5 type=UNICAST
+ip=192.0.2.1 if_index=3 prefix_length=24 type=UNICAST
+ip=198.51.100.7 if_index=4 type=UNICAST
+ip=2001:db8::a if_index=3 type=UNICAST`},
+		"addresses: backwards in one table, and right in the other": {addrs, func(v *view) {
+			row(v, ipAddressTable, "1.4.1.2.0.192", columns{3: snmptest.Int(3), 4: snmptest.Int(1)})
+			row(v, ipAddrTable, "198.51.100.7", columns{2: snmptest.Int(4), 3: snmptest.IP("255.255.255.0")})
+		}, `addresses:
+ip=192.0.2.1 if_index=3 type=UNICAST
+ip=198.51.100.7 if_index=4 prefix_length=24`},
+		"addresses: the one where it's read, in both orders": {addrs, func(v *view) {
+			row(v, ipAddressTable, "1.4.1.2.0.192", columns{3: snmptest.Int(3), 4: snmptest.Int(1)})
+			row(v, ipAddressTable, "1.4.7.100.51.198", columns{3: snmptest.Int(4), 4: snmptest.Int(1)})
+			row(v, ipAddrTable, "192.0.2.1", columns{2: snmptest.Int(5), 3: snmptest.IP("255.255.255.0")})
+		}, `addresses:
+ip=1.2.0.192 if_index=3 type=UNICAST
+ip=7.100.51.198 if_index=4 type=UNICAST
+ip=192.0.2.1 if_index=5 prefix_length=24`},
+		"addresses: without the one where it's read, in either order": {addrs, func(v *view) {
+			row(v, ipAddressTable, "1.4.7.100.51.198", columns{3: snmptest.Int(4), 4: snmptest.Int(1)})
+		}, `addresses:
+ip=7.100.51.198 if_index=4 type=UNICAST`},
 		"addresses: Cisco's table": {addrs, func(v *view) {
 			row(v, ipAddrTable, "192.0.2.1", columns{2: snmptest.Int(3), 3: snmptest.IP("255.255.255.0")})
 			row(v, cIpAddressTable, "2.16."+indexed(hostA), columns{

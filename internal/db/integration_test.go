@@ -209,6 +209,67 @@ func TestIntegrationMigrationsRoundTrip(t *testing.T) {
 	}
 }
 
+// The names in vuln_cve_named only come with what's fetched. If somebody goes back and comes again, the table is empty, and
+// the data would count as complete.
+func TestIntegrationNamesAreFetchedAgain(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	owner := d.Owner(t)
+	sqlDB := stdlib.OpenDBFromPool(owner)
+	defer func() { _ = sqlDB.Close() }()
+	p, err := db.NewProvider(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, found := int64(0), false
+	for _, s := range p.ListSources() { // the trains give it another number
+		if found = strings.HasSuffix(s.Path, "_vulns_named.sql"); found {
+			break
+		}
+		before = s.Version
+	}
+	if !found {
+		t.Fatal("there's no such migration")
+	}
+	fill := func() {
+		t.Helper()
+		for _, sql := range []string{
+			`UPDATE vuln_sources SET version = 'vendors-now', as_of = '2026-12-20', records = 1 WHERE source IN ('nvd', 'kev')`,
+			`DELETE FROM vuln_nvd_load`, `INSERT INTO vuln_nvd_load (changed_to, edition) VALUES ('2026-12-21', 'vendors-now')`,
+		} {
+			if _, err := owner.Exec(t.Context(), sql); err != nil {
+				t.Fatalf("%s: %v", sql, err)
+			}
+		}
+	}
+	fill()
+	for _, sql := range []string{
+		`INSERT INTO vuln_cves (cve_id, published_at, modified_at, status, description, severity, cwes, links, configurations, match_hash) VALUES ('CVE-2024-0001', now(), now(), 'Received', '', 'high', '{}', '{}', '[]', '')`,
+		`INSERT INTO vuln_cve_named (vendor, product, cve_id, says) VALUES ('example', 'server', 'CVE-2024-0001', '')`,
+	} {
+		if _, err := owner.Exec(t.Context(), sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	if _, err := p.DownTo(t.Context(), before); err != nil {
+		t.Fatal(err)
+	}
+	fill() // the version before goes on fetching
+	if _, err := p.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var nvd, kev string
+	var cves, names, loads int
+	var known bool
+	if err := owner.QueryRow(t.Context(), `SELECT (SELECT version FROM vuln_sources WHERE source = 'nvd'), (SELECT version FROM vuln_sources WHERE source = 'kev'), (SELECT as_of IS NOT NULL FROM vuln_sources WHERE source = 'nvd'),
+		(SELECT count(*) FROM vuln_cves), (SELECT count(*) FROM vuln_cve_named), (SELECT count(*) FROM vuln_nvd_load)`).Scan(&nvd, &kev, &known, &cves, &names, &loads); err != nil {
+		t.Fatal(err)
+	}
+	if nvd != "" || kev != "vendors-now" || !known || cves != 1 || names != 0 || loads != 0 {
+		t.Errorf("the NVD's data is of the edition %q, KEV's of %q, there's a date: %t, with %d CVEs, %d names and %d loads", nvd, kev, known, cves, names, loads)
+	}
+}
+
 func TestIntegrationAppCannotChangeTheSchema(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
@@ -534,6 +595,7 @@ var public = map[string]string{
 	"vuln_sources":      "how new the copies of the public vulnerability data are",
 	"vuln_bundle":       "which file the copies came from, without internet access",
 	"vuln_cves":         "the NVD's records, which are published",
+	"vuln_cve_named":    "the products that others name in those records",
 	"vuln_cve_products": "the products in those records",
 	"vuln_support":      "published operating system support dates from endoflife.date",
 	"vuln_kev":          "CISA's catalog of exploited vulnerabilities, which is published",
@@ -1532,5 +1594,61 @@ func TestIntegrationWithoutTheNamesNobodyHasSaidYes(t *testing.T) {
 	var on bool
 	if err := owner.QueryRow(t.Context(), `SELECT whole_blocks FROM organizations`).Scan(&on); err != nil || on {
 		t.Errorf("it's still on: %v, %v", on, err)
+	}
+}
+
+// Of the workers from before, those that have sites keep them as they are. Nobody has chosen any for the others.
+func TestIntegrationUpgradeWhoChoseTheSites(t *testing.T) {
+	t.Parallel()
+	d := dbtest.Empty(t)
+	owner := d.Owner(t)
+	sqlDB := stdlib.OpenDB(*owner.Config().ConnConfig)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatalf("goose provider: %v", err)
+	}
+	before := beforeMigration(t, "_results_a_worker_follows_its_guard.sql")
+	if _, err := provider.UpTo(t.Context(), before); err != nil {
+		t.Fatalf("UpTo pre-upgrade: %v", err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`,
+		`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`,
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'mill', 'Mill', 'lan')`,
+		`INSERT INTO workers (org_id, worker_id, name, site_choice) VALUES ('acme', 'none', 'None', 'people'), ('acme', 'new', 'New', 'open'), ('acme', 'one', 'One', 'people'), ('acme', 'itself', 'Itself', 'itself')`,
+		`UPDATE workers SET knows_sites = true, guard_reach = '{"only": true}'`,
+		`INSERT INTO worker_sites (org_id, worker_id, site_id) VALUES ('acme', 'one', 'mill'), ('acme', 'itself', 'mill')`,
+	} {
+		if _, err := owner.Exec(t.Context(), stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	is := func(when, want string) {
+		t.Helper()
+		var got string
+		if err := owner.QueryRow(t.Context(), `SELECT string_agg(worker_id || '=' || site_choice, ' ' ORDER BY worker_id) FROM workers`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	const upgraded = "itself=itself new=itself none=itself one=people"
+	for _, when := range []string{"after the upgrade", "and after another one"} {
+		if _, err := provider.Up(t.Context()); err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		is(when, upgraded)
+		// The version before may still be running. It looks for these, and has whatever has scanned before be for people to decide.
+		if _, err := owner.Exec(t.Context(), `UPDATE workers SET site_choice = 'people' WHERE worker_id IN (SELECT worker_id FROM workers WHERE org_id = 'acme' AND site_choice = 'open' AND knows_sites AND guard_reach IS NOT NULL
+			ORDER BY worker_id FOR NO KEY UPDATE)`); err != nil {
+			t.Fatal(err)
+		}
+		is(when+", with the version before beside it", upgraded)
+		if _, err := provider.DownTo(t.Context(), before); err != nil {
+			t.Fatalf("DownTo: %v", err)
+		}
+		is(when+" and back", "itself=itself new=people none=people one=people")
 	}
 }

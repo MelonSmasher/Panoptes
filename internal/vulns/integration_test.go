@@ -260,6 +260,13 @@ func (w *world) events() []string {
 			if len(v.GetServices()) == 0 {
 				w.t.Errorf("%s of %s has no service", v.GetCveId(), ev.GetDeviceId())
 			}
+			at := map[string]bool{}
+			for _, s := range v.GetServices() {
+				at[fmt.Sprint(s.GetAddressSpaceId(), string(s.GetIp()), s.GetTransport(), s.GetPort())] = true
+			}
+			if len(at) < len(v.GetServices()) {
+				w.t.Errorf("%s of %s names a service twice: %v", v.GetCveId(), ev.GetDeviceId(), v.GetServices())
+			}
 		}
 		if int(total) != len(ids) {
 			w.t.Errorf("an event says %d, and names %d", total, len(ids))
@@ -1822,7 +1829,7 @@ func TestIntegrationFetchesTheNVD(t *testing.T) {
 	w.step(3 * time.Hour)
 	f.asked, f.during = nil, func() {
 		done := false
-		if _, err := w.c.ApplyAll(t.Context(), vendor.Edition, w.now, len(f.cves), nil, func() (list []feed.CVE, err error) {
+		if _, err := w.c.ApplyAll(t.Context(), catalog.Source{Version: vendor.Edition, AsOf: w.now, Records: len(f.cves), Kept: true}, func() (list []feed.CVE, err error) {
 			if !done {
 				list, done = f.cves, true
 			}
@@ -1857,6 +1864,74 @@ func TestIntegrationFetchesTheNVD(t *testing.T) {
 	}
 	if _, more, err := s.nvd(t.Context()); err != nil || more {
 		t.Errorf("after the second part: more is %t, %v", more, err)
+	}
+}
+
+// When every CVE is fetched once more, such as after an update of Panoptes, people hear at once of what was published since
+// the last time, also if it's exploited already. The others that turn up go into a digest.
+func TestIntegrationPublishedBeforeAWholeLoad(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.drain() // or else the service itself is news
+	first := w.record("CVE-2024-0001", "server", "2.0", "high")
+	w.load(first)
+	w.want("the first load", w.drain(), "d1 vuln.new new_data CVE-2024-0001")
+
+	w.step(3 * time.Hour)
+	before, after := w.record("CVE-2024-0002", "server", "2.0", "high"), w.record("CVE-2026-0003", "server", "2.0", "high")
+	before.Published, after.Published = w.now.AddDate(0, -1, 0), w.now.Add(-time.Hour)
+	w.kev("CVE-2026-0003")
+	w.want("exploited, and nobody knows what it's about", w.drain())
+	w.exec(`UPDATE vuln_sources SET kept_as_of = NULL WHERE source = 'nvd'`) // so all of it is fetched
+	w.load(first, before, after)
+	w.want("everything once more", w.drain(), "d1 vuln.kev false CVE-2026-0003", "d1 vuln.new false CVE-2026-0003", "d1 vuln.new new_data CVE-2024-0002")
+}
+
+// When the names or rules for what vendors write have changed, the syncer reads what's there once more, with and without
+// internet. What has changed at the NVD comes right after it, and nothing else is fetched.
+func TestIntegrationReadsAgain(t *testing.T) {
+	t.Parallel()
+	for _, online := range []bool{true, false} {
+		t.Run(fmt.Sprintf("online %t", online), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.device("d1")
+			w.bind("d1", "192.0.2.1")
+			w.exec(`INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, service, worker_id, first_seen, since, last_seen, cpes)
+				VALUES ('acme', 'lan', '192.0.2.1', 'tcp', 80, 1, 'd1', 'http', 'w1', $1, $1, $1, '{cpe:2.3:a:f5:nginx:1.25.1:*:*:*:*:*:*:*}')`, w.long())
+			c := w.record("CVE-2024-0001", "other", "2.0", "high")
+			c.Configurations = nil // the NVD hasn't got to it yet
+			c.Statements = []vendor.Statement{{Vendor: "F5", Product: "NGINX", Versions: []vendor.Version{{Version: "1.25.0", LessThan: "1.25.3", Status: "affected"}}}}
+			w.load(c) // as if older rules didn't know NGINX
+			w.exec(`UPDATE vuln_sources SET version = 'older' WHERE source = 'nvd'`)
+			w.want("by older rules", w.drain())
+
+			f := &fakeSource{page: 2}
+			s := &syncer{pool: w.pool, catalog: w.c, log: slog.New(slog.DiscardHandler), now: func() time.Time { return w.now }}
+			w.step(3 * time.Hour)
+			if online {
+				s.from = f
+				if _, _, err := s.nvd(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				w.want("what it asked for", f.asked, "true 0")
+			} else if err := s.lead(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			w.want("by which rules", w.lines(`SELECT version FROM vuln_sources WHERE source = 'nvd'`), vendor.Edition)
+			w.want("what's left of it", w.lines(`SELECT number FROM vuln_nvd_load`))
+			w.want("the news", w.drain(), "d1 vuln.new new_data CVE-2024-0001")
+			w.want("the matches", w.lines(matches), "192.0.2.1:80 CVE-2024-0001 likely")
+			if !online {
+				if err := s.lead(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				w.want("the news after another look", w.drain())
+			}
+		})
 	}
 }
 

@@ -93,7 +93,7 @@ test("something that's gone, or that a newer server does, still has a line", asy
     "sam: Garden watered: Annex",
     "sam: Changed the common ports of every site",
     "Somebody: Couldn't sign in, with a name that nobody has",
-    "Panoptes: Has w scan only the site whose networks it gets into",
+    "Panoptes: Has w scan only where its firewall guard lets it",
   ]);
   // Without an ID there's nothing to narrow it down to.
   expect(screen.getAllByRole("button", { name: "Annex" })).toHaveLength(1);

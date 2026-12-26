@@ -152,7 +152,7 @@ curl --fail -H "Authorization: Bearer $(cat ~/.panoptes-key)" \
   machine behind it. Panoptes leaves such answers out of the device's own `self.*` fields.
 - **`source` is `active`** if Panoptes connected to a service, and `passive` if the device only announced it.
 - **What nobody knows isn't there,** but lists are, even if they're empty. The name of an address space or a switch can be empty.
-- **With the tick for vulnerabilities,** each service has them in `vulnerabilities`. They're known for its version, and nobody has tested whether they work. If `vulnerabilities_checked` is false, an empty list means nothing: it isn't known which software that is.
+- **With the tick for vulnerabilities,** each service has them in `vulnerabilities`. They're known for its version, and nobody has tested whether they work. If `vulnerabilities_checked` is false, an empty list means nothing: it isn't known which software that is. The device has all of them together in `vulnerabilities`, too. If it's off or has moved, they go by its last complete scan.
 - **With the tick for notes,** there's `notes`.
 - **Text from devices can be anything.** Don't put it into a command or a page without escaping it.
 

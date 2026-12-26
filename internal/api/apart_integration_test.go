@@ -77,6 +77,7 @@ var readsToTry = map[string]string{
 
 	"VulnerabilityService/GetVulnerabilityOverview":  `{}`,
 	"VulnerabilityService/ListDeviceVulnerabilities": "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
+	"VulnerabilityService/ListVulnerabilitiesByName": "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
 
 	"TopologyService/ListTopologySites": `{}`,
 	"TopologyService/GetTopology":       "{\"siteId\": \"hq\"}\n{\"siteId\": \"{site}\"}",
@@ -297,6 +298,9 @@ func (u *superuser) fill() (left map[string]error) {
 		"sign_on_trips.return_to": "/", "mac_conventions.prefix": "02:00:5e:20", "wifi_names.vlan": "30", "port_states.link_basis": "start", "bus_suspensions.worker_id": "", "bus_suspensions.until": "2026-12-22 13:00:00+00", "watch_posts.cidr": "10.0.0.0/24", "watch_posts.address_space_id": "lan", "worker_tokens.expires_at": "2036-12-22 11:00:00+00", "enrichment_runs.worker_id": "",
 		"address_signs.listed_on": "2026-12-21",
 		"device_whose.ownership":  "company", "device_whose.use": "main", "device_whose_choices.fact": "person", "device_whose_choices.set_aside": "false", "device_whose_choices.set_aside_at": "", "device_whose.policies": "[]", "signin_accounts.person": "true", "signin_taken.taken_at": "2026-12-22 11:00:00+00", "signin_taken.skipped_at": "2026-12-22 11:00:00+00",
+		// Both tables describe the same IPv4 address as the live service.
+		"device_last_scans.family": "4", "device_last_services.family": "4",
+		"vuln_device_matches.kind": "last_service", "vuln_device_matches.confidence": "likely", "vuln_device_matches.platform": "confirmed",
 		// Something in the management network that has signed, and may be the switch. Somebody has said to leave it alone.
 		"engine_answers.ip": "10.0.0.200", "gear_tries.ip": "10.0.0.200", "gear_tries.mac": "", "gear_tries.state": "unclear", "gear_tries.looks_like": u.ids["switch"], "gear_tries.answered_at": "2026-12-22 11:00:00+00",
 		"gear_choices.ip": "10.0.0.200", "gear_choices.mac": "", "gear_choices.about": "10.0.0.200", "gear_choices.wanted": "leave",

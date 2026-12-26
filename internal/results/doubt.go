@@ -194,17 +194,30 @@ func tellClosings(ctx context.Context, tx *inventory.Tx, org identity.OrgID, by 
 			UPDATE doubted_closings SET told = true WHERE org_id = $1 AND NOT told AND NOT held AND NOT back AND at <= $2 RETURNING address_space_id, ip, transport, port, device_id, at)
 		SELECT t.address_space_id, t.ip, t.transport, t.port, coalesce(a.new_device_id, t.device_id), t.at FROM told t
 			LEFT JOIN device_aliases a ON a.org_id = $1 AND a.old_device_id = t.device_id ORDER BY t.at, t.address_space_id, t.ip, t.transport, t.port`, org, by)
+	type toldClosing struct {
+		space, device string
+		ip            netip.Addr
+		p             place
+		at            time.Time
+	}
+	var closed []toldClosing
 	var space, device string
 	var ip netip.Addr
 	var p place
 	var at time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&space, &ip, &p.transport, &p.port, &device, &at}, func() error {
+		closed = append(closed, toldClosing{space, device, ip, p, at})
 		tx.Event(&eventsv1.Event{OccurredAt: timestamppb.New(at), DeviceId: &device, Detail: &eventsv1.Event_ServiceClosed{ServiceClosed: &eventsv1.ServiceClosed{
 			AddressSpaceId: space, Ip: ip.Unmap().AsSlice(), Transport: eventTransports[p.transport], Port: p.port,
 		}}})
 		return nil
 	}); err != nil {
 		return fmt.Errorf("results: telling of ports that have closed: %w", err)
+	}
+	for _, c := range closed {
+		if err := removeConfirmedClosedFromLast(ctx, tx, org, c.device, c.space, c.ip, c.p); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -294,6 +307,9 @@ func bringBack(ctx context.Context, tx *inventory.Tx, org identity.OrgID, now ti
 		if _, err := tx.Exec(ctx, `UPDATE enrichment_schedule s SET due_at = least(s.due_at, $4::timestamptz) WHERE s.org_id = $1 AND s.device_id = $2 AND s.address_space_id = $3 AND s.due_at <> 'infinity'
 			AND NOT s.cancelled AND NOT `+issued, org, device, c.Space, now.Add(lookAgain)); err != nil {
 			return fail(err)
+		}
+		if err := restoreReopenedToLast(ctx, tx, org, device, c.Space, c.IP, p, s.service); err != nil {
+			return err
 		}
 		tx.Touch(device)
 	}

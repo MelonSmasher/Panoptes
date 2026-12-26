@@ -98,6 +98,10 @@ func TestWhatsCutDoesntTellWhatsHidden(t *testing.T) {
 		if pictures > maxPictureTexts || pictures == 0 {
 			t.Errorf("%s: there are %d bytes from pictures", name, pictures)
 		}
+		if len(b.Vulns) == 0 {
+			t.Errorf("%s: no vulnerabilities on the device", name)
+		}
+		b.Vulns = nil
 		b.Truncated, b.VulnsCut, b.HasVuln, b.WorstVuln, a.Truncated = false, false, false, nil, false
 		if !reflect.DeepEqual(a, b) {
 			t.Errorf("%s: what else is in the document isn't the same", name)

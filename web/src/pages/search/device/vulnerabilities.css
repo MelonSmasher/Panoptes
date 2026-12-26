@@ -43,3 +43,41 @@
 .vulnerabilities .more .stack {
   padding: var(--space-1) 0 var(--space-2);
 }
+
+/* Those that name software, inside its fold. The 2 px line is what stands between two things everywhere. */
+.by-name {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.by-name > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 2px solid var(--ink);
+}
+
+.by-name__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.by-name h4 {
+  margin: 0;
+  font-weight: var(--strong);
+}
+
+/* Its lines and buttons end where those of the other lists do. */
+.by-name__head > .button {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+@media (min-width: 64.001rem) {
+  .entry__facts:has(.by-name) {
+    grid-column: 2 / -1;
+  }
+}

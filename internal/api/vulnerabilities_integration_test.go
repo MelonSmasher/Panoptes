@@ -328,6 +328,60 @@ func TestIntegrationDeviceWithManyVulnerabilities(t *testing.T) {
 	refused(t, "a cursor that isn't one", api.ListDeviceVulnerabilities, &apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1", Cursor: "x"}, connect.CodeInvalidArgument, "cursor")
 }
 
+// What nobody can tell has a call of its own, and changes nothing else.
+func TestIntegrationVulnerabilitiesByName(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	api := f.as("acme-member").vulnerabilities()
+	ask := func(device string) []*apiv1.VulnerabilitiesByName {
+		t.Helper()
+		resp, err := api.ListVulnerabilitiesByName(t.Context(), connect.NewRequest(&apiv1.ListVulnerabilitiesByNameRequest{DeviceId: device}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg.GetSoftware()
+	}
+	matches := func() *apiv1.ListDeviceVulnerabilitiesResponse {
+		t.Helper()
+		resp, err := api.ListDeviceVulnerabilities(t.Context(), connect.NewRequest(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg
+	}
+	before := matches()
+	if got := ask("d1"); len(got) != 0 {
+		t.Errorf("there's something by name already: %v", got)
+	}
+	f.exec(`UPDATE active_services SET cpes = '{cpe:2.3:a:example:server:1.4:*:*:*:*:*:*:*}' WHERE port = 443`)
+	f.exec(`UPDATE active_services SET cpes = '{cpe:2.3:a:example:server:*:*:*:*:*:*:*:*}', version = '' WHERE port = 80`)
+	for id, says := range map[string]string{"CVE-2024-0002": "before build 7", "CVE-2024-0003": ""} {
+		if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cve_named (vendor, product, cve_id, says) VALUES ('example', 'server', $1, $2)`, id, says); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := ask("part")
+	var said []string
+	for _, s := range got {
+		said = append(said, fmt.Sprintf("%s %q %v %d %d", s.GetProduct(), s.GetVersion(), s.GetPorts(), s.GetTotal(), s.GetExploited()))
+	}
+	if want := []string{`Web "1.4" [443] 2 1`, `Web "" [80] 2 1`}; !slices.Equal(said, want) {
+		t.Fatalf("by name there's %q, want %q", said, want)
+	}
+	v := got[0].GetVulnerabilities()[0]
+	if v.GetCveId() != "CVE-2024-0002" || v.GetSeverity() != "medium" || v.GetCvss().GetVersion() != "3.1" || v.GetEpss() != 0.25 || v.GetVendorSays() != "before build 7" || !slices.Equal(v.GetOpenPorts(), []uint32{443}) ||
+		v.GetExploited().GetAddedOn() != "2024-05-06" || v.GetExploited().GetDueOn() != "" || !v.GetExploited().GetRansomware() || len(v.GetDescription()) != 500 || !v.GetPublishedAt().AsTime().Equal(noon) {
+		t.Errorf("the worst one is %v", v)
+	}
+	if after := matches(); sum(after) != sum(before) || after.GetCounts().String() != before.GetCounts().String() || !slices.Equal(after.GetExploitedPorts(), before.GetExploitedPorts()) {
+		t.Errorf("something else has changed: %s with %v, and before it was %s with %v", sum(after), after.GetCounts(), sum(before), before.GetCounts())
+	}
+	if other := ask("d2"); len(other) != 0 {
+		t.Errorf("the other device has %v", other)
+	}
+	refused(t, "a device that isn't there", api.ListVulnerabilitiesByName, &apiv1.ListVulnerabilitiesByNameRequest{DeviceId: "nobody"}, connect.CodeNotFound, "")
+}
+
 func TestIntegrationSuppressing(t *testing.T) {
 	t.Parallel()
 	f, _ := vulnerable(t)

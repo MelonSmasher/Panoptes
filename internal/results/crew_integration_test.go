@@ -614,6 +614,309 @@ func TestIntegrationAnAddressAtTheOtherSite(t *testing.T) {
 	}
 }
 
+// guard has a worker's host let it only into these networks, as it said that long ago.
+func (w *world) guard(worker string, ago time.Duration, open ...string) {
+	w.t.Helper()
+	w.exec(`UPDATE workers SET guard_reach_at = $2, guard_reach = jsonb_build_object('only', true, 'open', (SELECT coalesce(jsonb_agg(jsonb_build_object('network', n)), '[]') FROM unnest($3::text[]) n)) WHERE worker_id = $1`,
+		worker, w.now.Add(-ago), open)
+}
+
+// The site's own worker only gets into a part of it. What's in the rest goes to one without sites, if that one gets in, and otherwise it stays with the
+// site's own, whose refusal says why.
+func TestIntegrationWhoeverGetsIn(t *testing.T) {
+	t.Parallel()
+	const low, high = "192.0.2.0/26", "192.0.2.64/26"
+	for _, tt := range []struct {
+		what string
+		do   func(w *world)
+		want string
+	}{
+		{"nothing holds anybody back", func(*world) {}, "a=harbor b=harbor"},
+		{"it gets into a part", func(w *world) { w.guard("east", time.Hour, low) }, "a=harbor b="},
+		{"nobody else gets into the rest", func(w *world) { w.guard("east", time.Hour, low); w.guard("w1", time.Hour, low) }, "a=harbor b=harbor"},
+		{"it gets into nothing", func(w *world) { w.guard("east", time.Hour) }, "a= b="},
+		{"since four minutes ago", func(w *world) { w.guard("east", 4*time.Minute, low) }, "a=harbor b=harbor"},
+		{"its guard keeps it out of one network", func(w *world) {
+			w.exec(`UPDATE workers SET guard_reach = '{"only": false, "closed": [{"network": "192.0.2.64/26"}]}', guard_reach_at = $1::timestamptz - interval '1 hour' WHERE worker_id = 'east'`, w.now)
+		}, "a=harbor b="},
+		{"another one of the site's own gets in there", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.worker("east2", "harbor")
+		}, "a=harbor b=harbor"},
+		{"that one is away for a moment", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.worker("east2", "harbor")
+			w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id = 'east2'`, w.now.Add(-20*time.Minute))
+		}, "a=harbor b=harbor"},
+		{"that one is away for hours", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.worker("east2", "harbor")
+			w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id = 'east2'`, w.now.Add(-3*time.Hour))
+		}, "a=harbor b="},
+		{"nobody knows, because the center was away as well", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.worker("east2", "harbor")
+			w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id = 'east2'`, w.now.Add(-3*time.Hour))
+			w.exec(`UPDATE workers SET joined_at = $1 WHERE worker_id = 'w1'`, w.now)
+		}, "a=harbor b=harbor"},
+		{"its own gets in everywhere, and has been away for hours", func(w *world) {
+			w.guard("east", time.Hour, low, high)
+			w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id = 'east'`, w.now.Add(-3*time.Hour))
+		}, "a= b="},
+		{"that one has been shut out", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.worker("east2", "harbor")
+			w.exec(`UPDATE worker_keys SET revoked_at = $1 WHERE worker_id = 'east2'`, w.now)
+		}, "a=harbor b="},
+	} {
+		w := twoSites(t)
+		tt.do(w)
+		w.comesTo("a", "192.0.2.10")
+		w.comesTo("b", "192.0.2.70")
+		if got := w.goTo(); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.what, got, tt.want)
+		}
+		w.clean()
+		w.want(tt.what+", and that's how it stays", `SELECT count(*) FROM enrichment_jobs WHERE recalled`, "0")
+	}
+
+	// Whoever waits is only up to others because of a guard. If its site's own is away, it stays the site's, and goes there at once when that one is back.
+	w := twoSites(t)
+	w.guard("east", time.Hour, low, high)
+	w.comesTo("a", "192.0.2.10")
+	w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id = 'east'`, w.now.Add(-3*time.Hour))
+	w.goTo()
+	w.want("where it waits", `SELECT at_site FROM enrichment_schedule`, "harbor")
+
+	// It changes while somebody waits, and while a job is out.
+	w = twoSites(t)
+	w.guard("east", time.Hour, low)
+	w.comesTo("a", "192.0.2.10")
+	w.comesTo("b", "192.0.2.70")
+	if got := w.goTo(); got != "a=harbor b=" {
+		t.Fatal(got)
+	}
+	w.guard("east", 5*time.Minute, high)
+	w.clean()
+	w.want("whose jobs are taken back", `SELECT device_id FROM enrichment_jobs WHERE recalled ORDER BY 1`, "a", "b")
+	w.step(live + time.Second)
+	w.heard("w1", "east", "west")
+	w.clean()
+	if got := w.goTo(); got != "a= b=harbor" {
+		t.Errorf("its guard has other networks open now, and they go to %q", got)
+	}
+
+	// Who counts for blocks, and whose word about earlier scans still counts.
+	w.exec(`UPDATE workers SET supports_blocks = worker_id = 'w1'`)
+	for device, want := range map[string]bool{"a": true, "b": false} {
+		if got, err := allWorkersSupportBlocks(t.Context(), w.pool, "acme", "lan", device, w.now); err != nil || got != want {
+			t.Errorf("whether %s can have blocks: %v, want %v (%v)", device, got, want, err)
+		}
+		w.want("who scans "+device, `SELECT string_agg(worker_id, ' ') FROM `+scanners("'acme'", "'lan'", "'"+device+"'", "'"+w.now.Format(time.RFC3339Nano)+"'")+` x`, map[string]string{"a": "w1", "b": "east"}[device])
+	}
+}
+
+// onlooker is a worker as the next test sees it, which works out by itself who scans where.
+type onlooker struct {
+	id                 string
+	spaces, sites      []string
+	heard, since       time.Duration // ago
+	waits, itself, new bool
+	guard, only        bool
+	nets               []netip.Prefix // open with only, and closed without
+}
+
+func (o onlooker) getsIn(ip netip.Addr) bool {
+	listed := slices.ContainsFunc(o.nets, func(n netip.Prefix) bool { return n.Contains(ip) })
+	switch {
+	case o.waits && o.itself && len(o.sites) > 0:
+		return false
+	case !o.guard || o.new:
+		return true
+	case o.only:
+		return listed
+	}
+	return !listed
+}
+
+// scansAt returns the site whose workers scan an address that's at this one, or "" if it's up to those without sites because of a guard.
+func scansAt(workers []onlooker, space, site string, ip netip.Addr) string {
+	own, in, others := 0, 0, false
+	last, stands := 1000*time.Hour, false // when the last of the site's own was heard that gets in, and whether somebody else could step in
+	for _, o := range workers {
+		if !slices.Contains(o.spaces, space) {
+			continue
+		}
+		switch {
+		case slices.Contains(o.sites, site):
+			own++
+			if o.getsIn(ip) {
+				in++
+				last = min(last, o.heard)
+			}
+		case len(o.sites) == 0 && o.getsIn(ip):
+			others = true
+			stands = stands || o.heard < 2*time.Minute && !o.waits && o.since >= time.Hour
+		}
+	}
+	switch {
+	case site == "" || own == in:
+		return site
+	case in == 0 && others, in > 0 && last >= time.Hour && stands:
+		return ""
+	}
+	return site
+}
+
+// Looking again at all who wait asks once for a whole network. What it says is compared with what the test works out itself, for random workers that
+// have guards which cut through networks, are away, or wait. The same networks are at other sites in the other address space.
+func TestIntegrationLookingAgainSaysWhoScans(t *testing.T) {
+	t.Parallel()
+	w := twoSites(t)
+	w.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'dmz', 'DMZ') ON CONFLICT DO NOTHING`)
+	w.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'pier', 'Pier', 'dmz'), ('acme', 'quay', 'Quay', 'dmz')`)
+	w.exec(`DELETE FROM ranges`)
+	ranges := map[string]map[string]string{
+		"lan": {"192.0.2.0/24": "harbor", "192.0.2.128/28": "mill", "198.51.100.0/24": "mill", "10.7.0.0/22": "harbor", "2001:db8:1::/64": "mill"},
+		"dmz": {"192.0.2.0/24": "pier", "10.7.0.0/22": "quay", "10.7.2.0/24": "pier", "2001:db8:1::/64": "quay"},
+	}
+	siteOf := map[string]string{} // of each device, by its smallest range
+	at := map[string]netip.Addr{}
+	n := 0
+	for space, list := range ranges {
+		for cidr, site := range list {
+			n++
+			w.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES ('acme', $1, $2, $3, 'e1', 'attached', $4, 'eth0')`, fmt.Sprintf("n%d", n), site, space, cidr)
+		}
+		for i, from := range []string{"192.0.2.%d", "198.51.100.%d", "203.0.113.%d", "10.7.1.%d", "10.7.2.%d", "2001:db8:1::%d"} {
+			for j := range 9 {
+				id := fmt.Sprintf("%s-%d-%d", space, i, j)
+				at[id] = netip.MustParseAddr(fmt.Sprintf(from, 101+j*8))
+				w.device(id)
+				w.bind(id, space, at[id].String())
+				w.exec(`INSERT INTO enrichment_schedule (org_id, device_id, address_space_id, due_at, reason, at_site) VALUES ('acme', $1, $2, $3, 'scheduled', 'x')`, id, space, w.now)
+				bits := -1
+				for cidr, site := range list {
+					if p := netip.MustParsePrefix(cidr); p.Contains(at[id]) && p.Bits() > bits {
+						siteOf[id], bits = site, p.Bits()
+					}
+				}
+			}
+		}
+	}
+	cuts := []string{"192.0.2.0/24", "192.0.2.0/25", "192.0.2.104/29", "192.0.2.128/28", "198.51.100.0/24", "198.51.100.112/28", "10.7.0.0/22", "10.7.1.0/24", "10.7.2.144/28", "10.0.0.0/8", "2001:db8:1::/64", "2001:db8:1::/121", "2001:db8:1::160/124"}
+	rnd := rand.New(rand.NewPCG(3, 3)) //nolint:gosec // a test
+	seen := map[string]int{}
+	for round := range 60 {
+		for _, table := range []string{"worker_sites", "worker_address_spaces", "worker_keys", "workers"} {
+			w.exec(`DELETE FROM ` + table)
+		}
+		var workers []onlooker
+		for i := range 2 + rnd.IntN(5) {
+			o := onlooker{id: fmt.Sprintf("n%d", i), spaces: [][]string{{"lan"}, {"dmz"}, {"lan", "dmz"}}[rnd.IntN(3)], heard: []time.Duration{0, 0, 20 * time.Minute, 3 * time.Hour}[rnd.IntN(4)], since: []time.Duration{10 * time.Minute, 5 * time.Hour}[rnd.IntN(2)],
+				waits: rnd.IntN(6) == 0, itself: rnd.IntN(2) == 0, new: rnd.IntN(5) == 0, guard: rnd.IntN(4) > 0, only: rnd.IntN(3) > 0}
+			for _, site := range []string{"harbor", "mill", "pier", "quay"} {
+				if rnd.IntN(4) == 0 {
+					o.sites = append(o.sites, site)
+				}
+			}
+			nets := []string{}
+			for _, c := range cuts {
+				if o.guard && rnd.IntN(3) == 0 {
+					o.nets, nets = append(o.nets, netip.MustParsePrefix(c)), append(nets, c)
+				}
+			}
+			workers = append(workers, o)
+			w.worker(o.id, o.sites...)
+			w.exec(`DELETE FROM worker_address_spaces WHERE worker_id = $1`, o.id)
+			w.exec(`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) SELECT 'acme', $1, unnest($2::text[])`, o.id, o.spaces)
+			w.exec(`UPDATE workers SET checked_at = $2, joined_at = $3, waits_for_guard = CASE WHEN $4 THEN 'not yet' ELSE '' END, site_choice = CASE WHEN $5 THEN 'itself' ELSE 'people' END, guard_reach_at = $6,
+				guard_reach = CASE WHEN $7 THEN jsonb_build_object('only', $8::boolean, CASE WHEN $8 THEN 'open' ELSE 'closed' END, (SELECT coalesce(jsonb_agg(jsonb_build_object('network', n)), '[]') FROM unnest($9::text[]) n)) END WHERE worker_id = $1`,
+				o.id, w.now.Add(-o.heard), w.now.Add(-o.since), o.waits, o.itself, w.now.Add(-map[bool]time.Duration{true: time.Minute, false: time.Hour}[o.new]), o.guard, o.only, nets)
+		}
+		if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return w.r.lookAgain(t.Context(), tx, "acme") }); err != nil {
+			t.Fatal(err)
+		}
+		rows, _ := w.pool.Query(t.Context(), `SELECT s.device_id, s.address_space_id, s.at_site, coalesce(`+atSite("$1", "s.device_id", "s.address_space_id", "$2")+`, '') FROM enrichment_schedule s`, "acme", w.now)
+		var id, space, got, alone string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &space, &got, &alone}, func() error {
+			want := scansAt(workers, space, siteOf[id], at[id])
+			if got != want || alone != want {
+				t.Errorf("round %d: %s at %s in %s is up to %q, and %q if it's asked about alone, want %q\n%+v", round, at[id], siteOf[id], space, got, alone, want, workers)
+			}
+			if siteOf[id] != "" && want == "" {
+				seen["others"]++
+			} else if siteOf[id] != "" {
+				seen["its site"]++
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if t.Failed() {
+			return // one round says enough
+		}
+	}
+	if seen["others"] < 200 || seen["its site"] < 200 {
+		t.Errorf("that shows little: %v", seen)
+	}
+}
+
+// A site's own worker was kept out, and it isn't the device's turn again until tomorrow. It is at once if others are to scan it from now on.
+func TestIntegrationRefusedAndThenUpToOthers(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ what, sql, want string }{
+		{"nothing changes", `SELECT 1`, ""},
+		{"its range moves to another site", `UPDATE ranges SET site_id = 'mill' WHERE range_id = 'r1'`, "a=mill"},
+		{"its range moves to a site that nobody is for", `UPDATE ranges SET site_id = 'depot' WHERE range_id = 'r1'`, "a="},
+		{"its site's worker is for everything now", `DELETE FROM worker_sites WHERE worker_id = 'east'`, "a="},
+		{"no worker is for any site now", `DELETE FROM worker_sites`, "a="},
+		{"another site's worker is for everything now", `DELETE FROM worker_sites WHERE worker_id = 'west'`, ""},
+	} {
+		w := twoSites(t)
+		w.refused("a", "192.0.2.10")
+		w.exec(`UPDATE worker_sites SET added_at = $1`, w.now.Add(-24*time.Hour))
+		w.exec(tt.sql)
+		w.clean()
+		if got := w.goTo(); got != tt.want {
+			t.Errorf("%s: it goes to %q, want %q", tt.what, got, tt.want)
+		}
+		w.want(tt.what+", and how often it was refused", `SELECT refused_looks FROM enrichment_schedule`, map[bool]string{true: "7", false: "0"}[tt.want == ""])
+	}
+}
+
+// A device has two addresses at a site, and its own worker only gets to one of them. Nobody is sent to the other one with that job.
+func TestIntegrationWhoeverGetsInToOneOfTwo(t *testing.T) {
+	t.Parallel()
+	w := twoSites(t)
+	w.guard("east", time.Hour, "192.0.2.0/26")
+	w.comesTo("a", "192.0.2.10")
+	w.bind("a", "lan", "192.0.2.70")
+	if got := w.addresses(); !slices.Equal(got, []string{"192.0.2.10"}) {
+		t.Errorf("it's sent to %v", got)
+	}
+}
+
+// Only a worker that's away gets in, and others have refused the device until it's their turn again in hours. It's looked at as soon as that one is back.
+func TestIntegrationRefusedUntilSomebodyIsBack(t *testing.T) {
+	t.Parallel()
+	w := twoSites(t)
+	w.refused("a", "192.0.2.10")
+	w.exec(`UPDATE worker_sites SET added_at = $1`, w.now.Add(-24*time.Hour))
+	w.exec(`UPDATE workers SET joined_at = $1`, w.now.Add(-24*time.Hour))
+	w.step(10 * time.Minute)
+	w.heard("w1", "east", "west")
+	w.clean()
+	if got := w.goTo(); got != "" {
+		t.Errorf("nobody has come back, and it goes to %q", got)
+	}
+	w.exec(`UPDATE workers SET joined_at = $1 WHERE worker_id = 'w1'`, w.now)
+	w.clean()
+	if got := w.goTo(); got != "a=harbor" {
+		t.Errorf("one is back, and it goes to %q", got)
+	}
+}
+
 // The address at the site that its page names can't be scanned. Then it's scanned at the other one, and it doesn't come back every minute with nothing to do.
 func TestIntegrationOnlyTheOtherAddressCanBeScanned(t *testing.T) {
 	t.Parallel()
@@ -1236,7 +1539,7 @@ func TestIntegrationHundredsThatAreNeverScanned(t *testing.T) {
 	if got := w.goTo(); got != "a=mill" {
 		t.Errorf("it goes to %q", got)
 	}
-	one, all := atSite("$1", "d", "a", never[:1]...), atSite("$1", "d", "a", never...)
+	one, all := atSite("$1", "d", "a", "$2", never[:1]...), atSite("$1", "d", "a", "$2", never...)
 	if a, b := strings.Count(one, "<<="), strings.Count(all, "<<="); a != b {
 		t.Errorf("one entry makes %d conditions, and 200 make %d", a, b)
 	}

@@ -47,19 +47,56 @@ func Facets(q *query.Query, facets []query.Facet, o Options) (Object, error) {
 }
 
 func (c *compiler) facet(f query.Facet) Object {
-	path, most := facetPath(f.Field), "_count"
+	useTopVulns := f.Field.Group == query.Vulnerability && !c.scopesService()
+	fc := c
+	if useTopVulns {
+		copy := *c
+		copy.topVulns = true
+		fc = &copy
+	}
+	path, most := fc.facetPath(f.Field), "_count"
 	if f.Field.Group != nil {
 		most = aggDevices
 	}
 	if f.Field.Type == query.Time {
-		return c.inGroup(f.Field, Object{"auto_date_histogram": Object{"field": path, "buckets": f.Size}})
+		return fc.inGroup(f.Field, Object{"auto_date_histogram": Object{"field": path, "buckets": f.Size}})
 	}
 	agg := Object{}
-	if spelled := spelledPath(f.Field); spelled != "" {
+	if spelled := fc.spelledPath(f.Field); spelled != "" {
 		agg["aggs"] = Object{aggSpelled: Object{"terms": Object{"field": spelled, "size": spellings(f)}}}
 	}
 	agg["terms"] = Object{"field": path, "size": f.Size, "order": []Object{{most: "desc"}, {"_key": "asc"}}}
-	return c.inGroup(f.Field, agg)
+	return fc.inGroup(f.Field, agg)
+}
+
+// scopesService reports whether the query filters positively on a Service attribute, in which case
+// vulnerability facets stay on services.vulns so narrowing a bucket finds the same devices. Bare words
+// and negated service filters (e.g. "-port:22") still facet over top-level vulns so moved devices count.
+func (c *compiler) scopesService() bool {
+	for _, a := range c.q.Alternatives {
+		for _, o := range a.Present {
+			if o.Group == query.Service && !c.isTopLevelVulns(o) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *compiler) facetPath(f *query.Field) string {
+	p := facetPath(f)
+	if c.topVulns && f.Group == query.Vulnerability {
+		return topVulnsPath + strings.TrimPrefix(p, query.Vulnerability.Path)
+	}
+	return p
+}
+
+func (c *compiler) spelledPath(f *query.Field) string {
+	p := spelledPath(f)
+	if p != "" && c.topVulns && f.Group == query.Vulnerability {
+		return topVulnsPath + strings.TrimPrefix(p, query.Vulnerability.Path)
+	}
+	return p
 }
 
 const (
@@ -96,6 +133,11 @@ func (c *compiler) inGroup(f *query.Field, agg Object) Object {
 
 	// Go down to the field's group one level at a time, keeping only the objects the query is
 	// about on each. chain is the groups from the innermost out.
+	if c.topVulns && f.Group == query.Vulnerability {
+		about, _ := c.about([]*query.Group{query.Vulnerability, query.Service}, f)
+		levels := Object{aggMatched: Object{"filter": about, "aggs": agg}}
+		return Object{"nested": Object{"path": topVulnsPath}, "aggs": levels}
+	}
 	var chain []*query.Group
 	for g := f.Group; g != nil; g = g.Parent {
 		chain = append(chain, g)
@@ -226,7 +268,7 @@ func (c *compiler) usual(g *query.Group, of []*query.Object) Object {
 			is, isNot := c.terms([]query.Term{t}, "")
 			filter, not = append(filter, is...), append(not, isNot...)
 		} else {
-			filter = append(filter, Object{"term": Object{f.IndexPath(): f.Always == "true"}})
+			filter = append(filter, Object{"term": Object{c.indexPath(f): f.Always == "true"}})
 		}
 	}
 	return both(filter, not)

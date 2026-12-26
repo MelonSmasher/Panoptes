@@ -40,7 +40,7 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 			ARRAY(SELECT ARRAY[a.address_space_id, a.name] FROM worker_address_spaces x JOIN address_spaces a USING (org_id, address_space_id)
 				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(a.name), a.address_space_id),
 			ARRAY(SELECT ARRAY[l.site_id, l.name] FROM worker_sites x JOIN sites l USING (org_id, site_id)
-				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(l.name), l.site_id), w.knows_sites, w.waits_for_guard, w.guard_reach, w.site_choice = 'itself',
+				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(l.name), l.site_id), w.knows_sites, w.waits_for_guard, w.site_choice = 'itself',
 			u.until, coalesce(u.other_name, false), coalesce(w.bus_names < $4, false)
 		FROM workers w
 		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id
@@ -52,15 +52,13 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 	if err != nil {
 		return nil, fmt.Errorf("listing workers: %w", err)
 	}
-	reach := map[string][]byte{}
 	workers, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.Worker, error) {
 		w := &apiv1.Worker{}
-		var gets []byte
 		var created time.Time
 		var heard, enrolled, revoked, token, suspended *time.Time
 		var spaces, sites [][]string
 		var knows bool
-		if err := row.Scan(&w.WorkerId, &w.Name, &created, &heard, &w.SoftwareVersion, &w.Scanning, &w.GuardProblem, &enrolled, &revoked, &token, &spaces, &sites, &knows, &w.WaitsForGuard, &gets, &w.SiteByItself, &suspended, &w.SuspendedForOtherName, &w.TooOld); err != nil {
+		if err := row.Scan(&w.WorkerId, &w.Name, &created, &heard, &w.SoftwareVersion, &w.Scanning, &w.GuardProblem, &enrolled, &revoked, &token, &spaces, &sites, &knows, &w.WaitsForGuard, &w.SiteByItself, &suspended, &w.SuspendedForOtherName, &w.TooOld); err != nil {
 			return nil, err
 		}
 		for _, a := range spaces {
@@ -69,7 +67,7 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 		for _, l := range sites {
 			w.Sites = append(w.Sites, &apiv1.Named{Id: l[0], Name: l[1]})
 		}
-		reach[w.GetWorkerId()] = gets
+		w.SiteByItself = w.SiteByItself && len(sites) > 0
 		w.IgnoresSites = len(sites) > 0 && !knows && heard != nil
 		w.CreatedAt, w.LastHeardAt, w.EnrolledAt, w.RevokedAt, w.TokenExpiresAt = timestamp(&created), timestamp(heard), timestamp(enrolled), timestamp(revoked), timestamp(token)
 		w.SuspendedUntil = timestamp(suspended)
@@ -82,7 +80,7 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 	if err != nil {
 		return nil, fmt.Errorf("listing workers: %w", err)
 	}
-	return workers, noteReach(ctx, q, orgID, workers, reach)
+	return workers, s.noteGuards(ctx, q, orgID, workers)
 }
 
 func workerState(now time.Time, heard, enrolled, revoked *time.Time) apiv1.WorkerState {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/enroll/client"
 	"github.com/melonsmasher/panoptes/internal/enroll/enrolltest"
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
@@ -402,17 +404,32 @@ func TestIntegrationAWorkersSites(t *testing.T) {
 	}
 }
 
-// A new worker whose firewall guard only lets it into networks at one site is for that site, and nobody has to say so. For one that has scanned
-// before, the list says it. What somebody has decided stays.
-func TestIntegrationAWorkerFindsItsSite(t *testing.T) {
+// A worker whose firewall guard only lets it into networks at some sites is for those, and nobody has to say so. It goes with what the guard opens, until
+// somebody chooses its sites.
+func TestIntegrationAWorkerFollowsItsGuard(t *testing.T) {
 	t.Parallel()
 	ca := enrolltest.NewCA(t).Cert
-	f := newFixture(t, withCA(ca))
+	d := dbtest.New(t)
+	f, owner := newFixtureOn(t, d.App, withCA(ca)), d.Owner(t)
 	f.networks()
-	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'mill', 'Mill', 'lan')`)
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'mill', 'Mill', 'lan'), ('acme', 'depot', 'Depot', 'lan')`)
 	f.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES
-		('acme', 'r1', 'hq', 'lan', 'east', 'attached', '192.0.2.0/24', 'vlan10'), ('acme', 'r2', 'mill', 'lan', 'east', 'attached', '198.51.100.0/24', 'vlan20')`)
+		('acme', 'r1', 'hq', 'lan', 'east', 'attached', '192.0.2.0/24', 'vlan10'), ('acme', 'r2', 'mill', 'lan', 'east', 'attached', '198.51.100.0/24', 'vlan20'),
+		('acme', 'r3', 'depot', 'lan', 'east', 'attached', '203.0.113.0/24', 'vlan30')`)
 	b := f.as("acme-admin")
+	// opens is what the guard of a worker lets it into now, in the worker's words.
+	opens := func(id string, networks ...string) {
+		t.Helper()
+		f.exec(`SELECT note_guard_reach(nkey, jsonb_build_object('host', 'scanner', 'only', true, 'open',
+			(SELECT jsonb_agg(jsonb_build_object('network', n, 'interface', 'eth0')) FROM unnest($2::text[]) n))) FROM worker_keys WHERE worker_id = $1`, id, networks)
+	}
+	// settles has what the guard of a worker says be from some time ago. The database goes by another clock than this test.
+	settles := func(id string, ago time.Duration) {
+		t.Helper()
+		if _, err := owner.Exec(t.Context(), `UPDATE workers SET guard_reach_at = $2 WHERE worker_id = $1`, id, f.clock.now().Add(-ago)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// comes adds a worker, which then says for the first time where it gets to.
 	comes := func(name, open string, sites ...string) string {
 		t.Helper()
@@ -421,7 +438,8 @@ func TestIntegrationAWorkerFindsItsSite(t *testing.T) {
 		f.exec(`INSERT INTO worker_keys (org_id, worker_id, nkey, enrolled_at) VALUES ('acme', $1, $2, $3)`, id, nkey, f.clock.now())
 		f.exec(`SELECT note_worker_sites($1, true, '')`, nkey)
 		f.exec(`UPDATE workers SET checked_at = $2 WHERE worker_id = $1`, id, f.clock.now())
-		f.exec(`SELECT note_guard_reach($1, jsonb_build_object('host', 'scanner', 'only', true, 'open', jsonb_build_array(jsonb_build_object('network', $2::text, 'interface', 'eth0'))))`, nkey, open)
+		opens(id, open)
+		settles(id, 5*time.Minute)
 		return id
 	}
 	look := func() {
@@ -430,7 +448,8 @@ func TestIntegrationAWorkerFindsItsSite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	is := func(what, id, sites string, itself bool, offered string) {
+	const chosen, itself, follows = "chosen", "by itself", "by itself, as its guard says"
+	is := func(what, id, sites, how string) {
 		t.Helper()
 		for _, w := range call(t, b.workers().ListWorkers, &apiv1.ListWorkersRequest{}).GetWorkers() {
 			if w.GetWorkerId() != id {
@@ -440,12 +459,36 @@ func TestIntegrationAWorkerFindsItsSite(t *testing.T) {
 			for _, l := range w.GetSites() {
 				names = append(names, l.GetName())
 			}
-			if got := strings.Join(names, " "); got != sites || w.GetSiteByItself() != itself || w.GetOnlyReaches().GetName() != offered {
-				t.Errorf("%s: its sites are %q, by itself: %v, and it only reaches %q", what, got, w.GetSiteByItself(), w.GetOnlyReaches().GetName())
+			got := chosen
+			switch {
+			case w.GetFollowsGuard():
+				got = follows
+			case w.GetSiteByItself():
+				got = itself
+			}
+			if at := strings.Join(names, " "); at != sites || got != how || w.GetFollowsGuard() && !w.GetSiteByItself() {
+				t.Errorf("%s: its sites are %q, %s; want %q, %s", what, at, got, sites, how)
 			}
 			return
 		}
 		t.Errorf("%s: it isn't there", what)
+	}
+	// logged compares the newest entry of the log of changes.
+	entries := func() []*apiv1.AuditEntry {
+		t.Helper()
+		return call(t, b.audit().ListAuditEntries, &apiv1.ListAuditEntriesRequest{}).GetEntries()
+	}
+	logged := func(id, detail, before, after string) {
+		t.Helper()
+		e := entries()[0]
+		if e.GetAction() != "worker.site_by_itself" || e.GetBy() != apiv1.AuditEntry_BY_NOBODY || e.GetObjectId() != id || len(e.GetDetails()) != 1 {
+			t.Errorf("the log of changes says %v", e)
+			return
+		}
+		d := e.GetDetails()[0]
+		if d.GetName() != detail || d.GetChange().GetBefore() != before || d.GetValue()+d.GetChange().GetAfter() != after {
+			t.Errorf("the log of changes says %v, want %s from %q to %q", d, detail, before, after)
+		}
 	}
 	save := func(id, name string, sites ...string) {
 		t.Helper()
@@ -453,70 +496,280 @@ func TestIntegrationAWorkerFindsItsSite(t *testing.T) {
 	}
 
 	mine := comes("One", "198.51.100.0/24")
-	is("before anybody has looked", mine, "", false, "Mill")
+	is("before anybody has looked", mine, "", chosen)
 	save(mine, "One at the mill") // that isn't about its sites
+	settles(mine, 4*time.Minute)
 	look()
-	is("a new one", mine, "Mill", true, "Mill")
-	log := call(t, b.audit().ListAuditEntries, &apiv1.ListAuditEntriesRequest{}).GetEntries()
-	if len(log) == 0 || log[0].GetAction() != "worker.site_by_itself" || log[0].GetBy() != apiv1.AuditEntry_BY_NOBODY || log[0].GetObjectId() != mine || !strings.Contains(fmt.Sprint(log[0].GetDetails()), "Mill") {
-		t.Errorf("the log of changes says %v", log)
-	}
-	reaches := func(id string, open ...string) {
-		t.Helper()
-		f.exec(`SELECT note_guard_reach(nkey, jsonb_build_object('host', 'scanner', 'only', true, 'open',
-			(SELECT jsonb_agg(jsonb_build_object('network', n, 'interface', 'eth0')) FROM unnest($2::text[]) n))) FROM worker_keys WHERE worker_id = $1`, id, open)
-	}
-	reaches(mine, "198.51.100.0/24", "192.0.2.0/24")
+	is("its host may still be starting", mine, "", chosen)
+	settles(mine, 5*time.Minute)
 	look()
-	is("its guard lets it into another site's network since", mine, "Mill", true, "")
-	reaches(mine, "198.51.100.0/24")
+	is("a new one", mine, "Mill", follows)
+	logged(mine, "site", "", "Mill")
+	opens(mine, "198.51.100.0/24", "203.0.113.0/24", "10.0.0.0/24")
+	look()
+	is("two more are open, and one of them is in no range", mine, "Depot Mill", itself)
+	logged(mine, "sites", "Mill", "Depot, Mill")
 	save(mine, "One at the mill")
+	f.exec(`UPDATE workers SET site_choice = 'itself' WHERE worker_id = $1`, mine) // and all over again
+	settles(mine, time.Hour)
 	look()
-	is("somebody takes it away again", mine, "", false, "Mill")
+	is("without any sites, one in doubt is a reason to wait", mine, "", chosen)
+	opens(mine, "198.51.100.0/24")
+	settles(mine, time.Hour)
+	look()
+	opens(mine, "198.51.100.0/24", "203.0.113.0/24")
+	is("before anybody has looked again", mine, "Mill", itself)
+	look()
+	is("another site's network is open as well", mine, "Depot Mill", follows)
+	logged(mine, "sites", "Mill", "Depot, Mill")
+	n := len(entries())
+	save(mine, "One", "mill", "depot")
+	look()
+	is("it got another name", mine, "Depot Mill", follows)
+	if got := len(entries()); got != n+1 {
+		t.Errorf("nothing but the name has changed, and there are %d new entries in the log", got-n)
+	}
+	opens(mine, "198.51.100.0/24", "10.0.0.0/24")
+	look()
+	is("one of them is in no range", mine, "Depot Mill", itself)
+	settles(mine, time.Hour)
+	look()
+	is("that's still so an hour later", mine, "Depot Mill", itself)
+	// An interface restarts, and its networks are gone for a moment.
+	n = len(entries())
+	opens(mine, "198.51.100.0/24")
+	settles(mine, 4*time.Minute)
+	look()
+	is("one of them has gone away just now", mine, "Depot Mill", itself)
+	opens(mine, "198.51.100.0/24", "203.0.113.0/24")
+	look()
+	is("and is back", mine, "Depot Mill", follows)
+	if got := len(entries()); got != n {
+		t.Errorf("a network was away for a moment, and there are %d new entries in the log", got-n)
+	}
+	opens(mine, "192.0.2.0/24")
+	settles(mine, 0)
+	look()
+	is("only the third one's, since just now", mine, "acme HQ Depot Mill", itself)
+	logged(mine, "sites", "Depot, Mill", "Depot, Mill, acme HQ")
+	settles(mine, 5*time.Minute)
+	look()
+	is("and five minutes later", mine, "acme HQ", follows)
+	logged(mine, "sites", "Depot, Mill, acme HQ", "acme HQ")
+	opens(mine, "198.51.100.0/24")
+	settles(mine, 5*time.Minute)
+	look()
+	logged(mine, "site", "acme HQ", "Mill")
+	save(mine, "One")
+	look()
+	is("somebody takes it away", mine, "", chosen)
 
-	chosen := comes("Two", "198.51.100.0/24", "hq")
+	other := comes("Two", "198.51.100.0/24", "hq")
 	look()
-	is("somebody has chosen another one", chosen, "acme HQ", false, "")
+	is("somebody has chosen another one", other, "acme HQ", chosen)
 	everywhere := comes("Three", "0.0.0.0/0")
 	look()
-	is("one that gets everywhere", everywhere, "", false, "")
-
+	is("one that gets everywhere", everywhere, "", chosen)
 	busy := comes("Four", "192.0.2.0/24")
 	f.exec(`INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, finished_at, outcome, worker_id) VALUES ('acme', 'j', 'd', 'lan', $1, $1, '', $1, 'complete', $2)`, f.clock.now(), busy)
 	look()
-	is("one that has scanned something", busy, "", false, "acme HQ")
-	f.exec(`DELETE FROM enrichment_jobs`)
-	look()
-	is("also once nobody knows of that scan any more", busy, "", false, "acme HQ")
+	is("one that has scanned before", busy, "acme HQ", follows)
+	is("that's no reason to give one back that somebody took away", mine, "", chosen)
+	is("or to change what somebody has chosen", other, "acme HQ", chosen)
 
-	refusing := comes("Five", "192.0.2.0/24")
-	f.exec(`INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, finished_at, outcome, worker_id) VALUES ('acme', 'k', 'd', 'lan', $1, $1, '', $1, 'refused', $2)`, f.clock.now(), refusing)
-	look()
-	is("one that has only refused something so far", refusing, "acme HQ", true, "acme HQ")
+	// More sites than a worker can have. It stays as it is, and holds up nobody.
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) SELECT 'acme', 's' || i, 'Site ' || i, 'lan' FROM generate_series(1, 51) i`)
+	f.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) SELECT 'acme', 'm' || i, 's' || i, 'lan', 'east', 'attached', ('10.9.' || i || '.0/24')::cidr, 'vlan40' FROM generate_series(1, 51) i`)
+	var many []string
+	for i := range 51 {
+		many = append(many, fmt.Sprintf("10.9.%d.0/24", i+1))
+	}
+	opens(busy, many...)
 
 	// What can't be read about one organization's worker doesn't hold up another's.
 	f.exec(`INSERT INTO organizations (org_id, name) VALUES ('aaa', 'First in line')`)
 	f.exec(`INSERT INTO workers (org_id, worker_id, name, site_choice, knows_sites, checked_at, guard_reach) VALUES ('aaa', 'w', 'Broken', 'open', true, $1, '{"only": 5}')`, f.clock.now())
 	_, nkey := natstest.NewUser(t)
 	f.exec(`INSERT INTO worker_keys (org_id, worker_id, nkey, enrolled_at) VALUES ('aaa', 'w', $1, $2)`, nkey, f.clock.now())
-	last := comes("Seven", "198.51.100.0/24")
+	last := comes("Five", "203.0.113.0/24")
 	if err := f.srv.GiveSites(t.Context()); err == nil {
 		t.Error("nobody hears that one can't be read")
 	}
-	is("one behind it", last, "Mill", true, "Mill")
+	is("one behind it", last, "Depot", follows)
+	is("51 sites", busy, "acme HQ", itself)
 	f.exec(`SELECT note_guard_reach($1, NULL)`, nkey) // so that the rest can look without it
 
-	before := comes("Six", "192.0.2.0/24")
+	// A site that nobody has chosen for it can go, and one that somebody has can't.
+	f.exec(`DELETE FROM ranges WHERE range_id = 'r3'`)
+	call(t, b.settings().DeleteSite, &apiv1.DeleteSiteRequest{SiteId: "depot"})
+	if !slices.ContainsFunc(entries()[:2], func(e *apiv1.AuditEntry) bool {
+		return e.GetAction() == "worker.changed" && e.GetBy() == apiv1.AuditEntry_BY_USER && e.GetObjectId() == last && len(e.GetDetails()) == 1 && e.GetDetails()[0].GetChange().GetBefore() == "Depot" && e.GetDetails()[0].GetChange().GetAfter() == ""
+	}) {
+		t.Errorf("the log of changes doesn't say whose site is gone: %v", entries()[:2])
+	}
+	look()
+	is("its site is gone", last, "", chosen)
+	save(other, "Two", "mill")
+	f.exec(`DELETE FROM ranges WHERE range_id = 'r2'`)
+	refused(t, "a site that somebody has chosen for a worker", b.settings().DeleteSite, &apiv1.DeleteSiteRequest{SiteId: "mill"}, connect.CodeFailedPrecondition, "a worker still uses this site")
+
+	old := comes("Six", "192.0.2.0/24")
 	knows := func(yes bool) {
 		t.Helper()
-		f.exec(`SELECT note_worker_sites(nkey, $2, '') FROM worker_keys WHERE worker_id = $1`, before, yes)
+		f.exec(`SELECT note_worker_sites(nkey, $2, '') FROM worker_keys WHERE worker_id = $1`, old, yes)
 	}
 	knows(false)
 	look()
-	is("one whose version doesn't know about sites", before, "", false, "acme HQ")
-	is("whoever has decided, it stays like that", mine, "", false, "Mill")
+	is("one whose version doesn't know about sites", old, "", chosen)
+	is("whoever has decided, it stays like that", mine, "", chosen)
 	f.clock.advance(time.Hour)
 	knows(true)
+	f.exec(`UPDATE workers SET checked_at = $2 WHERE worker_id = $1`, busy, f.clock.now())
 	look()
-	is("one that isn't there", before, "", false, "")
+	is("one that isn't there, while another one is", old, "", chosen)
+}
+
+// Workers whose guards only let them into parts of sites have those sites by themselves. Each address is scanned by somebody who gets in there, if there's
+// anybody, whatever becomes of the workers later.
+func TestIntegrationNoNetworkLosesItsWorker(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	f, owner := newFixtureOn(t, d.App, withCA(enrolltest.NewCA(t).Cert)), d.Owner(t)
+	f.networks()
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'mill', 'Mill', 'lan'), ('acme', 'depot', 'Depot', 'lan')`)
+	b := f.as("acme-admin")
+	do := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := owner.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	const hq, mill1, mill2, mill3, depot = "192.0.2.0/24", "198.51.100.0/26", "198.51.100.64/26", "10.8.0.0/16", "203.0.113.0/24"
+	places := []struct{ name, site, ip string }{
+		{"hq", "hq", "192.0.2.5"}, {"mill1", "mill", "198.51.100.5"}, {"mill2", "mill", "198.51.100.70"}, {"mill3", "mill", "10.8.1.5"}, {"mill3b", "mill", "10.8.2.5"}, {"depot", "depot", "203.0.113.5"},
+	}
+	// scans says who gets in at each address out of those who are sent there. It leaves out where that's nobody.
+	scans := func() string {
+		t.Helper()
+		var out []string
+		for _, p := range places {
+			var who string
+			if err := owner.QueryRow(t.Context(), `SELECT coalesce(string_agg(w.name, '+' ORDER BY w.name), '')
+				FROM scan_workers('acme', 'lan', nullif(site_for_scans('acme', 'lan', $1, $2, $3), ''), $3) x JOIN workers w ON w.org_id = 'acme' AND w.worker_id = x.worker_id
+				WHERE w.checked_at > $3::timestamptz - interval '75 seconds' AND w.waits_for_guard = ''
+					AND (w.guard_reach IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(w.guard_reach -> 'open') o WHERE (o ->> 'network')::cidr >>= $2::inet))`, p.site, netip.MustParseAddr(p.ip), f.clock.now()).Scan(&who); err != nil {
+				t.Fatal(err)
+			}
+			if who != "" {
+				out = append(out, p.name+"="+who)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	opens := func(name string, networks ...string) { // without any, nothing holds it back
+		t.Helper()
+		do(`UPDATE workers SET guard_reach_at = $2, guard_reach = CASE WHEN $3::text[] IS NOT NULL THEN jsonb_build_object('host', 'scanner', 'only', true, 'open',
+			(SELECT jsonb_agg(jsonb_build_object('network', n, 'interface', 'eth0')) FROM unnest($3::text[]) n)) END WHERE name = $1`, name, f.clock.now().Add(-time.Hour), networks)
+	}
+	away := func(name string, ago time.Duration) {
+		t.Helper()
+		do(`UPDATE workers SET checked_at = $2 WHERE name = $1`, name, f.clock.now().Add(-ago))
+	}
+	add := func(name string, sites []string, networks ...string) {
+		t.Helper()
+		_, nkey := natstest.NewUser(t)
+		do(`INSERT INTO workers (org_id, worker_id, name, site_choice, knows_sites, checked_at) VALUES ('acme', lower($1), $1, CASE WHEN $2::text[] IS NULL THEN 'itself' ELSE 'people' END, true, $3)`, name, sites, f.clock.now())
+		do(`INSERT INTO worker_keys (org_id, worker_id, nkey, enrolled_at) VALUES ('acme', lower($1), $2, $3)`, name, nkey, f.clock.now().Add(-24*time.Hour))
+		do(`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) VALUES ('acme', lower($1), 'lan')`, name)
+		do(`INSERT INTO worker_sites (org_id, worker_id, site_id) SELECT 'acme', lower($1), unnest($2::text[])`, name, sites)
+		opens(name, networks...)
+	}
+	revoke := func(name string) {
+		t.Helper()
+		do(`UPDATE worker_keys SET revoked_at = $2 WHERE worker_id = lower($1)`, name, f.clock.now())
+	}
+	type step struct {
+		what string
+		do   func()
+		want string // who scans where, and then the sites that workers have by themselves
+	}
+	const everywhere = "hq=Two mill1=One mill2=Two mill3=Two mill3b=Two depot=Two"
+	for _, steps := range [][]step{
+		{
+			{"it gets into one of Mill's networks, and the other one everywhere", func() { add("One", nil, mill1); add("Two", nil) }, everywhere + " | One: mill, 1 of 3"},
+			{"that one is away", func() { away("Two", 20*time.Minute) }, "mill1=One | One: mill, 1 of 3"},
+			{"and is back", func() { away("Two", 0) }, everywhere + " | One: mill, 1 of 3"},
+			{"Mill gets one more network", func() {
+				do(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES ('acme', 'more', 'mill', 'lan', 'east', 'attached', '10.8.2.0/24', 'vlan9')`)
+			}, everywhere + " | One: mill, 1 of 4"},
+			{"it gets into all of Mill", func() { opens("One", mill1, mill2, mill3) }, "hq=Two mill1=One mill2=One mill3=One mill3b=One depot=Two | One: mill"},
+			{"nothing holds it back any more", func() { opens("One") }, "hq=Two mill1=One mill2=One mill3=One mill3b=One depot=Two | One: mill"},
+		},
+		{
+			{"Mill has one that somebody has chosen", func() { add("One", nil, mill1); add("Three", nil); add("Two", []string{"mill"}) }, "hq=Three mill1=One+Two mill2=Two mill3=Two mill3b=Two depot=Three | One: mill, 1 of 3"},
+			{"it's been away for two hours", func() { away("Two", 2*time.Hour) }, "hq=Three mill1=One mill2=Three mill3=Three mill3b=Three depot=Three | One: mill, 1 of 3"},
+			{"it's back", func() { away("Two", 0) }, "hq=Three mill1=One+Two mill2=Two mill3=Two mill3b=Two depot=Three | One: mill, 1 of 3"},
+			{"it's shut out", func() { revoke("Two") }, "hq=Three mill1=One mill2=Three mill3=Three mill3b=Three depot=Three | One: mill, 1 of 3"},
+		},
+		{
+			{"each only gets into a part", func() { add("One", nil, mill1, depot); add("Two", nil, mill2, hq) }, "hq=Two mill1=One mill2=Two depot=One | One: depot mill, 1 of 3 | Two: hq mill, 1 of 3"},
+			{"somebody adds one that nothing holds back", func() { add("Three", nil) }, "hq=Two mill1=One mill2=Two mill3=Three mill3b=Three depot=One | One: depot mill, 1 of 3 | Two: hq mill, 1 of 3"},
+		},
+		{
+			{"two parts of the same network", func() { add("One", nil, "10.8.1.0/24"); add("Two", nil, "10.8.2.0/24"); add("Three", nil) }, "hq=Three mill1=Three mill2=Three mill3=One mill3b=Two depot=Three | One: mill, 1 of 3 | Two: mill, 1 of 3"},
+		},
+		{
+			{"it waits for its guard", func() {
+				add("One", nil, mill1)
+				add("Two", nil)
+				do(`UPDATE workers SET waits_for_guard = 'its rules are missing' WHERE name = 'One'`)
+			}, "hq=Two mill1=Two mill2=Two mill3=Two mill3b=Two depot=Two"},
+		},
+		{
+			{"it only gets into a part of another site now", func() { add("One", nil, depot); add("Two", nil) }, "hq=Two mill1=Two mill2=Two mill3=Two mill3b=Two depot=One | One: depot"},
+			{"depot is closed, and one of Mill's is open", func() { opens("One", mill1) }, everywhere + " | One: mill, 1 of 3"},
+		},
+		{
+			{"every worker has a site", func() { add("One", nil, depot); add("Two", []string{"hq"}) }, "hq=Two depot=One | One: depot"},
+			{"two more are opened, and one of them is in no range", func() { opens("One", depot, mill3, "172.16.0.0/24") }, "hq=Two mill3=One mill3b=One depot=One | One: depot mill, 1 of 3"},
+		},
+		{
+			{"without a site, and one of its networks is in no range", func() { add("One", nil, depot, "172.16.0.0/24") }, "depot=One"},
+		},
+	} {
+		do(`DELETE FROM worker_sites`)
+		do(`DELETE FROM worker_address_spaces`)
+		do(`DELETE FROM worker_keys`)
+		do(`DELETE FROM workers`)
+		do(`DELETE FROM ranges`)
+		do(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES
+			('acme', 'r1', 'hq', 'lan', 'east', 'attached', $1, 'vlan1'), ('acme', 'r2', 'mill', 'lan', 'east', 'attached', $2, 'vlan2'), ('acme', 'r3', 'mill', 'lan', 'east', 'attached', $3, 'vlan3'),
+			('acme', 'r4', 'mill', 'lan', 'east', 'attached', $4, 'vlan4'), ('acme', 'r5', 'depot', 'lan', 'east', 'attached', $5, 'vlan5')`, hq, mill1, mill2, mill3, depot)
+		for _, s := range steps {
+			s.do()
+			for range 2 { // also if it looks again
+				if err := f.srv.GiveSites(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := []string{scans()}
+			for _, w := range call(t, b.workers().ListWorkers, &apiv1.ListWorkersRequest{}).GetWorkers() {
+				if !w.GetSiteByItself() {
+					continue
+				}
+				var sites []string
+				for _, s := range w.GetSites() {
+					sites = append(sites, s.GetId())
+				}
+				line := w.GetName() + ": " + strings.Join(sites, " ")
+				for _, p := range w.GetPartly() {
+					line += fmt.Sprintf(", %d of %d", p.GetReached(), p.GetNetworks())
+				}
+				got = append(got, line)
+			}
+			if got := strings.Join(got, " | "); got != s.want {
+				t.Errorf("%s:\n got %q\nwant %q", s.what, got, s.want)
+			}
+		}
+	}
 }

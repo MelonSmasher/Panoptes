@@ -56,23 +56,25 @@ const holder = `coalesce((SELECT b.device_id FROM bindings b
 
 // endedColumns is what a statement for end returns first.
 const endedColumns = holder + ` AS holder, s.org_id, s.address_space_id, s.ip, s.transport, s.port, s.device_id, s.protocol, s.product, s.version,
-	s.data, s.service, s.worker_id, s.since, s.last_seen, s.own_looks`
+	s.cpes, s.os, s.data, s.service, s.worker_id, s.first_seen, s.since, s.last_seen, s.own_looks`
 
 // ended is a service that has ended: the endedColumns, when that was, and the reason.
 type ended struct {
-	Holder                           identity.DeviceID
-	Org, Space                       string
-	IP                               netip.Addr
-	Transport                        string
-	Port                             int32
-	Device                           string
-	Protocol, Product, Version, Data string
-	Service                          []byte
-	Worker                           string
-	Since, LastSeen                  time.Time
-	Own                              int
-	At                               time.Time
-	Reason                           string
+	Holder                     identity.DeviceID
+	Org, Space                 string
+	IP                         netip.Addr
+	Transport                  string
+	Port                       int32
+	Device                     string
+	Protocol, Product, Version string
+	CPEs                       []string
+	OS, Data                   string
+	Service                    []byte
+	Worker                     string
+	FirstSeen, Since, LastSeen time.Time
+	Own                        int
+	At                         time.Time
+	Reason                     string
 }
 
 // end moves services to the history. The statement deletes them, and returns their endedColumns,
@@ -100,7 +102,7 @@ func end(ctx context.Context, tx *inventory.Tx, sql string, args ...any) error {
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return fmt.Errorf("results: keeping services that have ended: %w", err)
 	}
-	return nil
+	return snapshotMoved(ctx, tx, gone)
 }
 
 func needsPicturePermission(s *enrichv1.Service) bool {
@@ -265,8 +267,19 @@ func (r *Results) settle(ctx context.Context, a *applier, have *run, completed b
 	// This is the one place where it's decided what a cancelled job comes to. Unless everything had been tried by then, it
 	// was cancelled, and counts for nothing else. If it had, what it says is true, and it's a look like any other, except
 	// that nobody is held to it: no port counts as silent because of it.
+	answered := have.used && have.answered && !a.deleted
+	var gone map[string]bool
+	if answered {
+		var err error
+		if gone, err = a.holdAnswering(ctx); err != nil {
+			return err
+		}
+	}
 	if a.cancelled && !complete {
-		return r.finishedCancelled(ctx, a.Tx, string(a.org), a.job, have.end)
+		if err := r.finishedCancelled(ctx, a.Tx, string(a.org), a.job, have.end); err != nil || !answered {
+			return err
+		}
+		return a.refreshLast(ctx, gone)
 	}
 	if a.cancelled {
 		// It had tried everything before it heard that it was taken back. Then nobody has cancelled anything, and nobody needs another look.
@@ -327,6 +340,15 @@ func (r *Results) settle(ctx context.Context, a *applier, have *run, completed b
 	}
 	if complete && !completed && !a.cancelled { // or else it has been counted
 		if err := a.countSilence(ctx, have.end.at); err != nil {
+			return err
+		}
+	}
+	if answered {
+		keep := a.refreshLast
+		if complete && !a.cancelled {
+			keep = func(ctx context.Context, gone map[string]bool) error { return a.keepLast(ctx, have.end.at, gone) }
+		}
+		if err := keep(ctx, gone); err != nil {
 			return err
 		}
 	}

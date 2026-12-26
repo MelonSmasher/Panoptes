@@ -6,8 +6,8 @@ the result.
 
 **Decision.**
 
-- **Eight tables have no `org_id`:** `vuln_sources`, `vuln_bundle`, `vuln_cves`,
-  `vuln_cve_products`, `vuln_kev`, `vuln_epss`, `vuln_nvd_load` and `vuln_nvd_incoming`. They're
+- **Ten tables have no `org_id`:** `vuln_sources`, `vuln_bundle`, `vuln_cves`, `vuln_support`,
+  `vuln_cve_products`, `vuln_cve_named`, `vuln_kev`, `vuln_epss`, `vuln_nvd_load` and `vuln_nvd_incoming`. They're
   copies of public data, and how far each copy has got. The rule about `org_id` is there to keep
   one organization's data from another, and a public CVE belongs to nobody. `internal/db` lists
   them by name, with a reason for each.

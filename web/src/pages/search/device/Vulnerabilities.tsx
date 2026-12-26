@@ -17,14 +17,15 @@ import type { NewSuppression, Suppression, SuppressionReason, Vulnerability, Vul
 import { Ago, At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { hasData, Sources } from "../parts/Sources";
+import { NotKnownYet } from "./NotKnownYet";
 import { WhatToUpdate } from "./WhatToUpdate";
 import "./vulnerabilities.css";
 
 /** How many of a list are there from the start. Old software can have hundreds. */
-const shown = 25;
+export const shown = 25;
 
 /** Does something about a suppression, and says so at the top. */
-const Change = createContext<(change: Promise<void>, done: string) => Promise<void>>(async () => {});
+export const Change = createContext<(change: Promise<void>, done: string) => Promise<void>>(async () => {});
 
 /** Which known vulnerabilities the versions of the device's services have, and why. */
 export function Vulnerabilities({ id }: { id: string }) {
@@ -38,7 +39,7 @@ export function Vulnerabilities({ id }: { id: string }) {
 
   async function change(call: Promise<void>, message: string) {
     await call;
-    await refetch();
+    await queries.invalidateQueries({ queryKey: ["vulnerabilities", id] }); // also what nobody can tell
     for (const key of ["search", "count", "document"]) void queries.invalidateQueries({ queryKey: [key] });
     setDone(message);
     // The entry has moved to another list, and the button that had the focus with it.
@@ -90,12 +91,13 @@ export function Vulnerabilities({ id }: { id: string }) {
             {...props}
           />
         )}
+        <NotKnownYet deviceId={id} />
         {hidden.length + without.length > 0 && (
           <List title="Suppressed" intro="No search finds the device by these, and they cause no alerts." vulnerabilities={hidden} {...props}>
             {without.map((s) => (
               <Entry key={s.id} name={s.vulnerability} actions={edits ? [useless(s)] : []} past>
                 <Suppressed suppression={s} />
-                <p className="entry__aside">The device doesn't have it at the moment.</p>
+                <p className="entry__aside">No version on the device is known to have it at the moment.</p>
               </Entry>
             ))}
           </List>
@@ -202,17 +204,7 @@ function One({ vulnerability: v, deviceId, suppressions }: { vulnerability: Vuln
           This is the one that you came for.
         </p>
       )}
-      <p>
-        {v.severity === "unknown" ? "Not rated yet" : <strong>{capital(v.severity)}</strong>}
-        {v.score !== undefined && `, ${v.score.toFixed(1)} of 10`}.
-        {v.epss !== undefined && ` ${chance(v.epss)} likely to be exploited within 30 days.`}
-      </p>
-      {v.exploited && (
-        <p className="entry__alarm">
-          Known to be exploited elsewhere{v.exploited.since && ` since ${dateOf(v.exploited.since)}`}
-          {v.exploited.ransomware && ", also for ransomware"}.
-        </p>
-      )}
+      <HowBad vulnerability={v} />
       <Where services={v.matches} more={v.more?.matches} />
       {suppressions.map((s) => (
         <Suppressed key={s.id} suppression={s} />
@@ -231,21 +223,29 @@ function One({ vulnerability: v, deviceId, suppressions }: { vulnerability: Vuln
               CISA says: <Untrusted text={v.exploited.action} />
             </p>
           )}
-          {/^CVE-\d{4}-\d{4,19}$/.test(v.id) && (
-            <p>
-              <a href={`https://nvd.nist.gov/vuln/detail/${v.id}`} target="_blank" rel="noreferrer">
-                What the NVD says about it
-              </a>
-              {v.published && (
-                <>
-                  , published <Ago date={v.published} />
-                </>
-              )}
-            </p>
-          )}
+          <AtTheNVD id={v.id} published={v.published} />
         </div>
       </details>
     </Entry>
+  );
+}
+
+/** How bad it is, and whether attackers use it. */
+export function HowBad({ vulnerability: v }: { vulnerability: Pick<Vulnerability, "severity" | "score" | "epss" | "exploited"> }) {
+  return (
+    <>
+      <p>
+        {v.severity === "unknown" ? "Not rated yet" : <strong>{capital(v.severity)}</strong>}
+        {v.score !== undefined && `, ${v.score.toFixed(1)} of 10`}.
+        {v.epss !== undefined && ` ${chance(v.epss)} likely to be exploited within 30 days.`}
+      </p>
+      {v.exploited && (
+        <p className="entry__alarm">
+          Known to be exploited elsewhere{v.exploited.since && ` since ${dateOf(v.exploited.since)}`}
+          {v.exploited.ransomware && ", also for ransomware"}.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -321,6 +321,23 @@ function Versions({ says, versions }: { says: string; versions: string[] }) {
   );
 }
 
+/** Where to read more about it. */
+export function AtTheNVD({ id, published }: Pick<Vulnerability, "id" | "published">) {
+  if (!/^CVE-\d{4}-\d{4,19}$/.test(id)) return null;
+  return (
+    <p>
+      <a href={`https://nvd.nist.gov/vuln/detail/${id}`} target="_blank" rel="noreferrer">
+        What the NVD says about it
+      </a>
+      {published && (
+        <>
+          , published <Ago date={published} />
+        </>
+      )}
+    </p>
+  );
+}
+
 const reasons: Record<SuppressionReason, string> = { accepted: "Accepted", false_positive: "Marked as wrong" };
 
 function Suppressed({ suppression: { reason, by, since, port, expires, note } }: { suppression: Suppression }) {
@@ -342,7 +359,8 @@ function Suppressed({ suppression: { reason, by, since, port, expires, note } }:
   );
 }
 
-function Suppress({ ports, close, save }: { ports: number[]; close: () => void; save(settings: Omit<NewSuppression, "deviceId" | "vulnerability">): Promise<void> }) {
+/** days is how long it's for unless somebody chooses something else. 0: until somebody changes it. */
+export function Suppress({ ports, days: usual = 0, close, save }: { ports: number[]; days?: 0 | 90; close: () => void; save(settings: Omit<NewSuppression, "deviceId" | "vulnerability">): Promise<void> }) {
   const [reason, setReason] = useState("accepted");
   return (
     <Form
@@ -379,7 +397,7 @@ function Suppress({ ports, close, save }: { ports: number[]; close: () => void; 
             </option>
           ))}
         </SelectField>
-        <SelectField label="For how long" name="days">
+        <SelectField label="For how long" name="days" defaultValue={usual}>
           <option value={0}>Until somebody changes it</option>
           <option value={30}>30 days</option>
           <option value={90}>90 days</option>

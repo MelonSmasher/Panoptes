@@ -138,6 +138,47 @@ type compiler struct {
 	// used to choose what to count, and matches needn't be reported.
 	groups map[string]*query.Group
 	places map[string]Place
+	// topVulns compiles Vulnerability fields against top-level "vulns" instead of "services.vulns".
+	topVulns bool
+}
+
+const topVulnsPath = "vulns"
+
+func topVulnFieldPath(f *query.Field) string {
+	return topVulnsPath + strings.TrimPrefix(f.IndexPath(), query.Vulnerability.Path)
+}
+
+func (c *compiler) indexPath(f *query.Field) string {
+	if c.topVulns && f.Group == query.Vulnerability {
+		return topVulnFieldPath(f)
+	}
+	return f.IndexPath()
+}
+
+// isTopLevelVulns reports whether a Service object only asks about vulnerabilities (with at most
+// negated bare-word says terms attached by meaning.go), so it should query top-level "vulns"
+// instead of "services.vulns".
+func (c *compiler) isTopLevelVulns(o *query.Object) bool {
+	if o.Group != query.Service || len(o.Present)+len(o.Absent) == 0 {
+		return false
+	}
+	says := c.q.Registry.Says()
+	for _, t := range o.Terms {
+		if !t.Negated || t.Field != says {
+			return false
+		}
+	}
+	for _, ch := range o.Present {
+		if ch.Group != query.Vulnerability {
+			return false
+		}
+	}
+	for _, ch := range o.Absent {
+		if ch.Group != query.Vulnerability {
+			return false
+		}
+	}
+	return true
 }
 
 // both is a query for everything that matches all of filter and none of not.
@@ -192,8 +233,43 @@ func (c *compiler) terms(terms []query.Term, within string) (filter, not []Objec
 // the part of the query it's in.
 func (c *compiler) objects(present, absent []*query.Object, within string) (filter, not []Object) {
 	for i, o := range present {
+		if c.isTopLevelVulns(o) {
+			// Negated bare-word says terms (e.g. "-cisco vuln.kev:true") still exclude matching services.
+			if len(o.Terms) > 0 {
+				silent := *c
+				silent.groups = nil
+				_, negSays := silent.terms(o.Terms, "")
+				for _, q := range negSays {
+					not = append(not, nested(o.Group.Path, q))
+				}
+			}
+			top := *c
+			top.topVulns = true
+			top.groups = nil
+			vf, vn := top.objects(o.Present, o.Absent, within)
+			not = append(not, vn...)
+			if c.groups != nil && len(vf) > 0 && (c.opts.Every == nil || c.opts.Every == o.Group || c.opts.Every == query.Vulnerability) {
+				// Keep service-level inner_hits when live services match (highlighting ports on cards),
+				// while top-level vulns still matches devices whose vulnerabilities live outside services.
+				name := within + "." + o.Group.Name + "." + strconv.Itoa(i)
+				svcObj := &query.Object{Group: o.Group, Present: o.Present, Absent: o.Absent}
+				n := Object{"path": o.Group.Path, "query": c.object(svcObj, name), "score_mode": "none"}
+				if c.opts.Every == nil || c.opts.Every == o.Group {
+					c.groups[name] = o.Group
+					n["inner_hits"] = c.innerHits(svcObj, name)
+				}
+				filter = append(filter, either([]Object{{"nested": n}, both(vf, nil)}))
+			} else {
+				filter = append(filter, vf...)
+			}
+			continue
+		}
+		path := o.Group.Path
+		if c.topVulns && o.Group == query.Vulnerability {
+			path = topVulnsPath
+		}
 		name := within + "." + o.Group.Name + "." + strconv.Itoa(i)
-		n := Object{"path": o.Group.Path, "query": c.object(o, name), "score_mode": "none"}
+		n := Object{"path": path, "query": c.object(o, name), "score_mode": "none"}
 		if c.groups != nil && (c.opts.Every == nil || c.opts.Every == o.Group) {
 			c.groups[name] = o.Group
 			n["inner_hits"] = c.innerHits(o, name)
@@ -203,7 +279,19 @@ func (c *compiler) objects(present, absent []*query.Object, within string) (filt
 	silent := *c
 	silent.groups = nil // there can't be any matches to report
 	for _, o := range absent {
-		not = append(not, nested(o.Group.Path, silent.object(o, "")))
+		if silent.isTopLevelVulns(o) {
+			top := silent
+			top.topVulns = true
+			for _, v := range o.Present {
+				not = append(not, nested(topVulnsPath, top.object(v, "")))
+			}
+			continue
+		}
+		path := o.Group.Path
+		if silent.topVulns && o.Group == query.Vulnerability {
+			path = topVulnsPath
+		}
+		not = append(not, nested(path, silent.object(o, "")))
 	}
 	return filter, not
 }
@@ -276,7 +364,7 @@ func (c *compiler) term(t query.Term) Object {
 		}
 		return either(ways)
 	}
-	path := t.Field.IndexPath()
+	path := c.indexPath(t.Field)
 	switch t.Field.Type {
 	case query.Everything:
 		return c.everything(t)

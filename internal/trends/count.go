@@ -81,11 +81,24 @@ var inventorySQL = `
 		JOIN active_services s ON s.org_id = $1 AND s.address_space_id = b.address_space_id AND s.ip = b.ip AND s.generation = b.generation
 		WHERE (b.closed_at IS NULL AND NOT b.contested OR b.closed_at IS NOT NULL AND h.status = 'stale') AND s.first_seen < $3::timestamptz
 		ORDER BY s.address_space_id, s.ip, s.transport, s.port, b.closed_at DESC NULLS FIRST),
+	-- Where it's what a device was last known to run that counts, and that. It was found on it before the end of the day, as above.
+	snap AS MATERIALIZED (SELECT l.device_id, l.address_space_id, l.family FROM device_last_scans_now l WHERE l.org_id = $1 AND l.in_use),
+	last AS MATERIALIZED (SELECT s.device_id, s.address_space_id, s.ip, s.transport, s.port FROM device_last_services_now s
+		WHERE s.org_id = $1 AND s.in_use AND s.first_seen < $3::timestamptz),
 	found AS MATERIALIZED (
 		SELECT DISTINCT s.device_id, c.severity, k.cve_id IS NOT NULL AS kev
 		FROM services s JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (s.address_space_id, s.ip, s.transport, s.port)
 		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
-		WHERE NOT ` + vulns.Suppressed("$1", "s.device_id", "m.cve_id", "m.port", "$4::timestamptz") + `)
+		WHERE NOT EXISTS (SELECT 1 FROM snap l
+				WHERE l.device_id = s.device_id AND l.address_space_id = s.address_space_id AND l.family = family(s.ip))
+			AND NOT ` + vulns.Suppressed("$1", "s.device_id", "m.cve_id", "m.port", "$4::timestamptz") + `
+		UNION
+		SELECT DISTINCT h.device_id, c.severity, k.cve_id IS NOT NULL AS kev
+		FROM here h JOIN vuln_device_matches m ON m.org_id = $1 AND m.device_id = h.device_id
+		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
+		WHERE (m.kind <> 'last_service'
+				OR (m.device_id, m.address_space_id, m.ip, m.transport, m.port) IN (SELECT device_id, address_space_id, ip, transport, port FROM last))
+			AND NOT ` + vulns.Suppressed("$1", "h.device_id", "m.cve_id", "m.port", "$4::timestamptz") + `)
 
 	SELECT 'status', CASE kind WHEN 'provisional' THEN 'provisional' ELSE 'active' END, count(*) FROM here GROUP BY 2
 	UNION ALL SELECT 'status', 'stale', count(*) FROM devs WHERE day IS DISTINCT FROM $6::date

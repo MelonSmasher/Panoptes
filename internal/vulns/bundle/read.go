@@ -21,6 +21,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
+	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
 func newReader(b []byte) io.Reader { return bytes.NewReader(b) }
@@ -218,15 +219,27 @@ var readers = map[string]func(ctx context.Context, c *catalog.Catalog, r io.Read
 		lines := bufio.NewScanner(r)
 		lines.Buffer(make([]byte, 0, 1<<20), maxLine)
 		n := 0
-		_, err := c.ApplyAll(ctx, s.Version, s.AsOf, s.Records, s.Unread, func() ([]feed.CVE, error) {
+		of := catalog.Source{Version: s.Version, AsOf: s.AsOf, Records: s.Records, Unread: s.Unread, Kept: s.Statements}
+		// Whoever wrote it may have had other rules or names. This installation goes by its own.
+		again := s.Statements && s.Version != vendor.Edition
+		if again {
+			of.Version = vendor.Edition
+		}
+		_, err := c.ApplyAll(ctx, of, func() ([]feed.CVE, error) {
 			var list []feed.CVE
 			for len(list) < batch && lines.Scan() {
 				var cve feed.CVE
 				if err := json.Unmarshal(lines.Bytes(), &cve); err != nil {
 					return nil, fmt.Errorf("line %d: %w", n+1, err)
 				}
+				// Another version can keep them in another form. That's no reason to refuse a bundle.
+				cve.Keep()
 				if err := cve.Check(); err != nil {
 					return nil, fmt.Errorf("line %d: %w", n+1, err)
+				}
+				// Without any, the NVD doesn't have the CVE any more, or nobody could read it. What came out of them once stays.
+				if again && len(cve.Statements) > 0 {
+					cve.Read()
 				}
 				n++
 				list = append(list, cve)

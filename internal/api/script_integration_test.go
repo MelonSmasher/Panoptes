@@ -263,7 +263,9 @@ func TestIntegrationScriptsCantTellWhatTheyArentFor(t *testing.T) {
 		}
 	}
 	got := f.script(all, "search", asking("")).body.Devices[0]
-	if got.Notes == nil || *got.Notes != "the password is swordfish" || got.Services[0].Vulnerabilities == nil || len(*got.Services[0].Vulnerabilities) < 9000 || got.Services[0].VulnerabilitiesChecked == nil || *got.Services[0].VulnerabilitiesChecked {
+	if got.Notes == nil || *got.Notes != "the password is swordfish" || got.Vulnerabilities == nil || got.Services[0].Vulnerabilities == nil ||
+		len(*got.Services[0].Vulnerabilities) < 4000 || len(*got.Vulnerabilities)+len(*got.Services[0].Vulnerabilities) < 9000 ||
+		got.Services[0].VulnerabilitiesChecked == nil || *got.Services[0].VulnerabilitiesChecked {
 		t.Errorf("with everything ticked, a device has the notes %v and %d services", got.Notes, len(got.Services))
 	}
 	for _, q := range []string{"all:swordfish", "screenshot.ocr_text:swordfish"} {

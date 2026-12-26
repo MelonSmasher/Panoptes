@@ -307,6 +307,21 @@ func TestStoredQueriesFindTheSame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Unqualified vulnerability filters now also search records kept on the device.
+	// Freeze just the affected plans separately so updating the compiler goldens
+	// cannot silently change how stored queries work.
+	devicePlans, err := os.ReadFile("testdata/meaning1-device.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := make(map[string]string)
+	for _, entry := range strings.Split(strings.TrimSpace(string(devicePlans)), "\n\n") {
+		text, plan, ok := strings.Cut(entry, "\n")
+		if !ok || !strings.HasPrefix(text, "> ") {
+			t.Fatalf("invalid stored query plan: %q", entry)
+		}
+		device[strings.TrimPrefix(text, "> ")] = plan
+	}
 	compared, words := 0, 0
 	for _, file := range files {
 		raw, err := os.ReadFile(filepath.Join("testdata/meaning1", file.Name)) //nolint:gosec // it's one of ours
@@ -321,6 +336,9 @@ func TestStoredQueriesFindTheSame(t *testing.T) {
 			}
 			want, _, _ := strings.Cut(strings.TrimPrefix(then[0], cq.Text+"\n"), "\n\n")
 			then = then[1:]
+			if plan, ok := device[cq.Text]; ok {
+				want = plan
+			}
 			updated := query.Update(cq.Text, 1)
 			if compared++; updated != cq.Text {
 				words++
