@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/go-cmp/cmp"
+	"github.com/jackc/pgx/v5"
 	"github.com/nats-io/nats.go"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -1469,6 +1470,7 @@ func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T
 			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
 			f.device("acme", "sw-dev", "active")
 			f.exec(`UPDATE devices SET kind = 'infrastructure' WHERE device_id = 'sw-dev'`)
+			f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'sw-dev')`, swMAC)
 			f.device("acme", "printer-dev", "active")
 
 			admin := f.as("acme-admin")
@@ -1500,6 +1502,82 @@ func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T
 			}
 			if about != tt.about || (mac != nil) != (tt.about == tt.mac) || mac != nil && *mac != tt.mac {
 				t.Errorf("left alone is %q with the MAC %v, want %q", about, mac, tt.about)
+			}
+		})
+	}
+}
+
+// A new switch gets a broken one's address, and somebody deletes the broken one's record. The new one can be in its binding by
+// then. What's left alone is the old one, under its own MAC addresses, or the address if none of them is known.
+func TestIntegrationADeletedSwitchIsLeftAloneByItsOwnMAC(t *testing.T) {
+	t.Parallel()
+	const (
+		swIP             = "192.0.2.20"
+		listed, another  = "00:00:5e:00:53:11", "00:00:5e:00:53:13" // both of the old one's own
+		unlisted, newOne = "00:00:5e:00:53:14", "00:00:5e:00:53:12"
+	)
+	t0 := time.Date(2020, 1, 5, 10, 0, 0, 0, time.UTC)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	type row struct {
+		device, mac string
+		earlier     []string
+		over        bool // it has ended
+	}
+	for name, tt := range map[string]struct {
+		rows     []row          // the newest one last; the old one's begins at 0
+		seen     map[string]int // when an eye saw a MAC there first; the old one answered last at 60
+		approved []string
+		owned    bool // the MAC that isn't listed is another device's
+		want     []string
+	}{
+		"the new one is in its row":                    {rows: []row{{"sw-dev", newOne, []string{listed}, false}}, seen: map[string]int{listed: 1, newOne: 200}, want: []string{listed}},
+		"it is, and none of its own is known":          {rows: []row{{"sw-dev", newOne, nil, false}}, seen: map[string]int{newOne: 200}, want: []string{swIP}},
+		"the new one is a device already":              {rows: []row{{"sw-dev", listed, nil, true}, {"new-dev", newOne, nil, false}}, seen: map[string]int{listed: 1, newOne: 200}, want: []string{listed}},
+		"it answered with a MAC that it doesn't list":  {rows: []row{{"sw-dev", unlisted, nil, false}}, seen: map[string]int{unlisted: 10}, want: []string{unlisted}},
+		"it did, and the new one is in its row":        {rows: []row{{"sw-dev", newOne, []string{unlisted}, false}}, seen: map[string]int{unlisted: 10, newOne: 200}, want: []string{unlisted}},
+		"it did, but the MAC is another device's":      {rows: []row{{"sw-dev", unlisted, nil, false}}, seen: map[string]int{unlisted: 10}, owned: true, want: []string{swIP}},
+		"it had two of its own there":                  {rows: []row{{"sw-dev", listed, []string{another}, false}}, seen: map[string]int{listed: 1, another: 2}, want: []string{listed, another}},
+		"one was approved, and an eye never saw it":    {rows: []row{{"sw-dev", newOne, []string{unlisted}, false}}, seen: map[string]int{newOne: 200}, approved: []string{unlisted}, want: []string{unlisted}},
+		"the new one was there before it, for a while": {rows: []row{{"sw-dev", newOne, nil, false}}, seen: map[string]int{newOne: -20}, want: []string{swIP}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, withKey(t), keepsSecrets(t))
+			f.networks()
+			f.enrolled("acme", "east")
+			f.exec(`UPDATE eye_keys SET approved = true`)
+			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
+			f.device("acme", "sw-dev", "active")
+			f.exec(`UPDATE devices SET kind = 'infrastructure' WHERE device_id = 'sw-dev'`)
+			f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'sw-dev'), ('acme', $2::text::macaddr, 'sw-dev')`, listed, another)
+			f.device("acme", "new-dev", "active")
+			s := f.as("acme-admin").infrastructure()
+			login := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Net", Access: v3("secret-v3")}).GetLogin().GetLoginId()
+			f.exec(`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'mn-1', 'lan', '192.0.2.0/24', 'hq', false)`)
+			id := call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{
+				Settings: readBy("east", "Closet", swIP), Access: &apiv1.SnmpAccess{Kind: &apiv1.SnmpAccess_LoginId{LoginId: login}},
+			}).GetDevice().GetInfrastructureDeviceId()
+			f.exec(`UPDATE infrastructure_devices SET by_network = true, device_id = 'sw-dev' WHERE infrastructure_device_id = $1`, id)
+			f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', $1, $2)`, id, at(60))
+			if len(tt.approved) > 0 {
+				f.exec(`UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = $2::text[]::macaddr[] WHERE infrastructure_device_id = $1`, id, tt.approved)
+			}
+			for n, r := range tt.rows {
+				f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, earlier_macs, device_id, generation, opened_at, closed_at, close_reason, relevant_until, last_bound, last_observed, source_interval)
+					VALUES ('acme', 'b-' || $1::int, 'lan', $2::text::inet, $3::text::macaddr, coalesce($4::text[], '{}')::macaddr[], $5, $1::int + 1, $6, CASE WHEN $7 THEN $8::timestamptz END, CASE WHEN $7 THEN 'taken' END, CASE WHEN $7 THEN $8::timestamptz END, $8, $8, '30 minutes')`,
+					n, swIP, r.mac, r.earlier, r.device, at(200*n), r.over, at(200*n+200))
+			}
+			for mac, minute := range tt.seen {
+				f.exec(`INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES ('acme', 'lan', $1::text::inet, $2, $3::text::macaddr)`, swIP, at(minute), mac)
+			}
+			if tt.owned {
+				f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'new-dev')`, unlisted)
+			}
+			call(t, s.DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: id})
+			rows, _ := f.pool.Query(t.Context(), `SELECT about FROM gear_choices WHERE org_id = 'acme' AND wanted = 'leave' ORDER BY about`)
+			got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if want := slices.Sorted(slices.Values(tt.want)); err != nil || !slices.Equal(got, want) {
+				t.Errorf("left alone: %v (%v), want %v", got, err, want)
 			}
 		})
 	}

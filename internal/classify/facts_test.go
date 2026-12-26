@@ -94,6 +94,28 @@ func TestFactsOfPolledDevices(t *testing.T) {
 		"NetBotz":                         {SNMP{Description: "Schneider Electric NetBotz 999 9.8.7.65"}, nil, "APC, NetBotz 999?, 9.8.7.65, -"},
 		"known by its number":             {SNMP{Description: "attic", ObjectID: "1.3.6.1.4.1.14988.1"}, nil, "MikroTik, -, -, routeros"}, //nolint:misspell // its name
 		"no version where one should be":  {SNMP{Description: "U6 something else"}, nil, "-, -, -, -"},
+		"NetApp's storage":                {SNMP{Description: "NetApp Release 9.87.6P54: Sun Jan 05 10:00:00 UTC 2020", ObjectID: "1.3.6.1.4.1.789.2.5"}, nil, "NetApp, -, 9.87.6P54, ontap 9.87.6P54"},
+		"NetApp's older system":           {SNMP{Description: "NetApp Release 8.9.8P7 7-Mode: Sun Jan 5 10:00:00 PST 2020", ObjectID: "1.3.6.1.4.1.789.2.5"}, nil, "NetApp, -, 8.9.8P7, -"},
+		"Isilon with its host's name":     {SNMP{Description: "Isilon OneFS vault-1 v9.8.7.6 Isilon OneFS v9.8.7.6 B_9_8_7_654(RELEASE) amd64"}, nil, "Dell, -, 9.8.7.6, onefs 9.8.7.6"},
+		"Isilon with its cluster's":       {SNMP{Description: "VAULT-1-1 1234567890 Isilon OneFS v9.8.7.6"}, nil, "Dell, -, 9.8.7.6, onefs 9.8.7.6"},
+		"Data Domain":                     {SNMP{Description: "Data Domain OS 9.8.7.6-543210"}, nil, "Dell, -, 9.8.7.6-543210, dd-os 9.8.7.6"},
+		"FlashArray":                      {SNMP{Description: "Pure Storage ExampleB, Purity//FA 9.8.7"}, nil, "Pure Storage, -, 9.8.7, purity-fa 9.8.7"},
+		"TrueNAS SCALE":                   {SNMP{Description: "TrueNAS-SCALE-98.76.5.4. Hardware: x86_64 Example CPU @ 3.60GHz. Software: Linux 6.98.76-production+truenas (revision #1 SMP PREEMPT_DYNAMIC Sun Jan  5 10:00:00 UTC 2020)", ObjectID: linux}, nil, "-, -, 98.76.5.4, truenas-scale 98.76.5.4 on linux 6.98.76-production+truenas"},
+		"TrueNAS, which was SCALE":        {SNMP{Description: "TrueNAS-98.76.5. Hardware: x86_64 Example CPU @ 3.20GHz. Software: Linux 6.98.76-production+truenas (revision #1 SMP PREEMPT_DYNAMIC Sun Jan  5 10:00:00 UTC 2020)", ObjectID: linux}, nil, "-, -, 98.76.5, truenas-scale 98.76.5 on linux 6.98.76-production+truenas"},
+		"TrueNAS CORE":                    {SNMP{Description: "TrueNAS-13.98-U7.6 (0123abcdef). Hardware: amd64 Example CPU @ 2.13GHz running at 2133 MHz. Software: FreeBSD 13.98-RELEASE-p7 (revision 199506)"}, nil, "-, -, 13.98-U7.6, truenas 13.98-U7.6 on freebsd 13.98-p7"},
+		"FreeNAS":                         {SNMP{Description: "FreeNAS-11.98-U7.6 (0123abcdef). Hardware: amd64 Example CPU @ 3.10GHz running at 3095. Software: FreeBSD 11.98-RELEASE-p7 (revision 199506)"}, nil, "-, -, 11.98-U7.6, truenas 11.98-U7.6 on freebsd 11.98-p7"},
+		"SonicWall":                       {SNMP{Description: "SonicWALL TZ 999 wireless-N (SonicOS Enhanced 9.8.7.6-54n)", ObjectID: "1.3.6.1.4.1.8741.1"}, nil, "SonicWall, TZ 999 wireless-N?, 9.8.7.6-54n, sonicos 9.8.7.6-54n"},
+		"SonicWall, its bracket left out": {SNMP{Description: "SonicWALL NSA 9999 (SonicOS Enhanced 9.8.7.65-43o"}, nil, "SonicWall, NSA 9999?, 9.8.7.65-43o, sonicos 9.8.7.65-43o"},
+		// Its builds aren't those that SonicWall's notices speak of, so only the numbers before them are its version.
+		"SonicWall, version 7":        {SNMP{Description: "SonicWALL TZ 998 (SonicOS 9.8.7-R6543)"}, nil, "SonicWall, TZ 998?, 9.8.7-R6543, sonicos 9.8.7"},
+		"SonicWall for remote access": {SNMP{Description: "Dell SonicWALL SRA 9999 ( 9.8.7.6-54sv)"}, nil, "SonicWall, SRA 9999?, 9.8.7.6-54sv, -"},
+		"IP Office":                   {SNMP{Description: "IP 500 V2 98.7.6.5 build 432", ObjectID: "1.3.6.1.4.1.6889.1.2.1.10.1"}, nil, "Avaya, IP 500 V2?, 98.7.6.5, -"},
+		"IP Office on a server":       {SNMP{Description: "S-Edition Expansion (V2) 98.7.6.5 build 432", ObjectID: "1.3.6.1.4.1.6889.1.2.1.10.6"}, nil, "Avaya, -, 98.7.6.5, -"},
+		"Netgear switch":              {SNMP{Description: "NETGEAR M9999-24G4XF 24x1G Copper 4x10G SFP+ Managed Switch, 98.7.6.54, 1.0.0.98", ObjectID: "1.3.6.1.4.1.4526.100.1"}, nil, "NETGEAR, M9999-24G4XF?, 98.7.6.54, -"},
+		"Netgear switch, older":       {SNMP{Description: "GS999Tv9 ProSafe 24-port Gigabit Ethernet Smart Switch, 9.8.7.65, B1.0.0.9", ObjectID: "1.3.6.1.4.1.4526.100.4"}, nil, "NETGEAR, GS999Tv9?, 9.8.7.65, -"},
+		"system for conferences":      {SNMP{Description: "Cisco Codec SoftW: TC9.8.7.0a1b2c3 MCU: Cisco TelePresence SX99 Date: 2020-01-05 S/N: A0A0A0A0A0A BootSW: Board: 999999-9 [E0]"}, nil, "Cisco, TelePresence SX99?, TC9.8.7.0a1b2c3, -"},
+		"Aruba access point":          {SNMP{Description: "AOS-8 (MODEL: 999), Version 9.87.6.5-9.87.6.5 LSR", ObjectID: "1.3.6.1.4.1.14823.1.2.99"}, nil, "Aruba, 999?, 9.87.6.5-9.87.6.5, arubaos 9.87.6.5"},
+		"Aruba access point, newer":   {SNMP{Description: "AOS-10 (MODEL: 998), Version 98.7.6.5-98.7.6.5 SSR", ObjectID: "1.3.6.1.4.1.14823.1.2.98"}, nil, "Aruba, 998?, 98.7.6.5-98.7.6.5, arubaos 98.7.6.5"},
 	} {
 		tc.snmp.Name = "Rack"
 		if got := told(Default().Classify(Evidence{SNMP: tc.snmp, Units: tc.units})); got != tc.want {

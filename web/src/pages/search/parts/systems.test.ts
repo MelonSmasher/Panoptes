@@ -20,3 +20,9 @@ test("phone and access point systems have their product names in search", () => 
   expect(nameFor("os.probably", "cisco-phoneos")).toBe("Cisco PhoneOS");
   expect(nameFor("os", "hiveos")).toBe("HiveOS (IQ Engine)");
 });
+
+test("storage systems are found by what's behind them", () => {
+  expect(withFamilies("onefs")).toEqual(["onefs", "freebsd", "bsd"]);
+  expect(withFamilies("dd-os")).toEqual(["dd-os", "linux"]);
+  expect([nameFor("os", "ontap"), nameFor("os", "purity-fa")]).toEqual(["ONTAP", "Purity//FA"]);
+});

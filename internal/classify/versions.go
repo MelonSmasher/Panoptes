@@ -22,6 +22,8 @@ var (
 	iosXEVersion   = regexp.MustCompile(`^\d+\.\d+\.\d+(?:[A-Za-z][0-9A-Za-z]*)?(?:\.[A-Za-z0-9]+)?$`)
 	comwareFull    = regexp.MustCompile(`^\d+\.\d+(?:\.\d+)*-R\d+(?:P\d+)?(?:H\d+)?$`)
 	comwareRelease = regexp.MustCompile(`(?i)^R?(\d+(?:P\d+)?(?:H\d+)?),?$`)
+	dataDomain     = regexp.MustCompile(`^(\d+(?:\.\d+)+)-\d+$`)
+	sonicBuild     = regexp.MustCompile(`^(\d+(?:\.\d+)+)-R\d+$`)
 	freebsdRelease = regexp.MustCompile(`(?i)-RELEASE(-p\d+)?$`)
 )
 
@@ -81,6 +83,10 @@ func systemVersion(osKey, raw string) string {
 		return ""
 	case "vrp":
 		return ""
+	case "dd-os": // the build behind it is in no notice
+		return dataDomain.ReplaceAllString(v, "$1")
+	case "sonicos": // SonicWall's notices count the builds of version 7 in another way: 7.0.1-5035, and not R1456
+		return sonicBuild.ReplaceAllString(v, "$1")
 	case "arubaos":
 		if a, b, ok := strings.Cut(v, "-"); ok {
 			if a == b && dottedVersion.MatchString(a) {

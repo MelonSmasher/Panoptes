@@ -96,7 +96,8 @@ The rules were written for Panoptes, one by one. None are copied or converted fr
 - **SNMP numbers** are enterprise numbers from IANA's public registry.
 - **What network gear says when it's polled** is in the form that the makers have published or that's widely known. The rules
   for it were tried with descriptions of about 1,400 devices that LibreNMS publishes for its own tests, and with some of
-  Recog's, after they were written. Nothing of those is in here.
+  Recog's, after they were written. Those for storage, SonicWall, Netgear, IP Office and Cisco's codecs were written after
+  the form that such descriptions have, and their examples are made up. Nothing of those projects is in here.
 - **Vendors** are names from the IEEE's public registry, with or without an ending such as "Inc". A test fails for one
   that no device can have.
 - **UPnP types** are from the UPnP Forum's published device types, or are the manufacturers' own.

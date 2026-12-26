@@ -261,12 +261,54 @@
     - snmp: {oid: 1.3.6.1.4.1.47196.4.1.1.1.100, description: Attic}
 - id: arubaos-runs
   strength: certain
-  why: Aruba's controllers and access points say so.
+  why: Aruba's controllers and access points say so. Newer access points call it AOS-8 or AOS-10.
   if:
-    snmp: {description: ["ArubaOS (MODEL: {model:*}), Version {firmware:*} ", "ArubaOS (MODEL: {model:*}), Version {firmware:*}", "ArubaOS Version {firmware:*}"]}
+    snmp: {description: ["ArubaOS (MODEL: {model:*}), Version {firmware:*} ", "ArubaOS (MODEL: {model:*}), Version {firmware:*}", "ArubaOS Version {firmware:*}", "AOS-8 (MODEL: {model:*}), Version {firmware:*} ", "AOS-8 (MODEL: {model:*}), Version {firmware:*}", "AOS-10 (MODEL: {model:*}), Version {firmware:*} ", "AOS-10 (MODEL: {model:*}), Version {firmware:*}"]}
   says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos}
   yes:
     - snmp: {description: "ArubaOS (MODEL: Aruba7005), Version 9.8.7.6 (54321)"}
+    - snmp: {description: "AOS-8 (MODEL: 999), Version 9.87.6.5-9.87.6.5 LSR"}
+    - snmp: {description: "AOS-10 (MODEL: 998), Version 98.7.6.5-98.7.6.5 SSR"}
+  no:
+    - snmp: {description: "AOS-W (MODEL: OAW-9999), Version 9.8.7.65 (54321)"} # Alcatel-Lucent's
+- id: sonicos-runs
+  strength: certain
+  untried: true
+  why: SonicWall's firewalls say their model, and then what they run.
+  if:
+    snmp: {description: ["SonicWALL {model:*} (SonicOS Enhanced {firmware:*})", "SonicWALL {model:*} (SonicOS {firmware:*})", "SonicWALL {model:*} (SonicOS Enhanced {firmware:*}"]}
+  says: {maker: SonicWall, model: $model, firmware: $firmware, os: sonicos}
+  yes:
+    - snmp: {description: "SonicWALL TZ 999 wireless-N (SonicOS Enhanced 9.8.7.6-54n)"}
+    - snmp: {description: "SonicWALL NSA 9999 (SonicOS Enhanced 9.8.7.65-43o"} # an older one, whose bracket is never closed
+    - snmp: {description: "SonicWALL TZ 998 (SonicOS 9.8.7-R6543)"}
+  no:
+    - snmp: {description: "SonicWall SMA 999 (9.8.7.6-54sv)"}
+- id: sonicwall-remote-access-runs
+  strength: certain
+  untried: true
+  why: SonicWall's gateways for remote access have software of their own, with its version in brackets.
+  if:
+    snmp: {description: ["SonicWall {model:SMA *} ({firmware:*})", "SonicWall {model:SRA *} ({firmware:*})", "SonicWall {model:SRA *} ( {firmware:*})"]}
+  says: {maker: SonicWall, model: $model, firmware: $firmware}
+  yes:
+    - snmp: {description: "SonicWall SMA 999 (9.8.7.6-54sv)"}
+    - snmp: {description: "Dell SonicWALL SRA 9999 ( 9.8.7.6-54sv)"}
+  no:
+    - snmp: {description: "SonicWALL TZ 999 wireless-N (SonicOS Enhanced 9.8.7.6-54n)"}
+- id: netgear-switch-runs
+  strength: certain
+  untried: true
+  why: Netgear's managed switches say their model, what they are, their firmware and their boot loader.
+  if:
+    snmp: {description: ["NETGEAR {model:*} {_:*}Switch, {firmware:*}, ", "{model:*} ProSafe {_:*}Switch, {firmware:*}, "]}
+  says: {maker: NETGEAR, model: $model, firmware: $firmware}
+  yes:
+    - snmp: {description: "NETGEAR M9999-24G4XF 24x1G Copper 4x10G SFP+ Managed Switch, 98.7.6.54, 1.0.0.98"}
+    - snmp: {description: "GS999Tv9 ProSafe 24-port Gigabit Ethernet Smart Switch, 9.8.7.65, B1.0.0.9"}
+  no:
+    - snmp: {description: "GS999TP S999 Series 24-Port Gigabit Ethernet PoE+ Smart Managed Pro Switch with 2 SFP Ports (190W)"}
+    - snmp: {description: "24-Port Gigabit Smart Switch with PoE and 4 SFP uplinks"}
 - id: exos-runs
   strength: certain
   why: Extreme's switches say the model in brackets, then the release, and then the build with its patches. A stack says so, and its members say their models.
@@ -598,10 +640,11 @@
   strength: certain
   why: ArubaOS puts its model and version into LLDP.
   if:
-    lldp: {description: ["ArubaOS (MODEL: {model:*}), Version {firmware:*} ", "ArubaOS (MODEL: {model:*}), Version {firmware:*}", "ArubaOS Version {firmware:*}"]}
+    lldp: {description: ["ArubaOS (MODEL: {model:*}), Version {firmware:*} ", "ArubaOS (MODEL: {model:*}), Version {firmware:*}", "ArubaOS Version {firmware:*}", "AOS-8 (MODEL: {model:*}), Version {firmware:*} ", "AOS-8 (MODEL: {model:*}), Version {firmware:*}", "AOS-10 (MODEL: {model:*}), Version {firmware:*} ", "AOS-10 (MODEL: {model:*}), Version {firmware:*}"]}
   says: {maker: Aruba, model: $model, firmware: $firmware, os: arubaos}
   yes:
     - lldp: {description: "ArubaOS (MODEL: Aruba7005), Version 9.8.7.6 (54321)", capabilities: [wlan_access_point]}
+    - lldp: {description: "AOS-10 (MODEL: 998), Version 98.7.6.5-98.7.6.5 SSR", capabilities: [wlan_access_point]}
   no:
     - lldp: {description: "Aruba JL000A 8325 GL.10.98.7654", capabilities: [bridge]}
 - id: arista-by-lldp

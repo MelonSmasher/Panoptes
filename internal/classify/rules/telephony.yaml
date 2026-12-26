@@ -174,6 +174,27 @@
     service: {title: [Session Border Controller, SBC, Unity Connection, Voicemail, Cisco Unity]}
   yes:
     - services: [{port: 443, title: Example Session Border Controller}]
+- id: ip-office-runs
+  strength: certain
+  untried: true
+  why: Avaya's IP Office says its model and its version, under a number that's only for these.
+  if:
+    snmp: {under: 1.3.6.1.4.1.6889.1.2.1.10, description: ["{model:IP 500 V2} {firmware:*} build ", "S-Edition {_:*} ({_:*}) {firmware:*} build "]}
+  says: {maker: Avaya, model: $model, firmware: $firmware}
+  yes:
+    - snmp: {oid: 1.3.6.1.4.1.6889.1.2.1.10.1, description: IP 500 V2 98.7.6.5 build 432}
+    - snmp: {oid: 1.3.6.1.4.1.6889.1.2.1.10.6, description: S-Edition Expansion (V2) 98.7.6.5 build 432}
+  no:
+    - snmp: {description: IP 500 V2 98.7.6.5 build 432}
+- id: cisco-codec-runs
+  strength: certain
+  untried: true
+  why: Cisco's systems for conferences say their software and their model.
+  if:
+    snmp: {description: "Cisco Codec SoftW: {firmware:*} MCU: Cisco {model:*} Date:"}
+  says: {maker: Cisco, model: $model, firmware: $firmware}
+  yes:
+    - snmp: {description: "Cisco Codec SoftW: TC9.8.7.0a1b2c3 MCU: Cisco TelePresence SX99 Date: 2020-01-05 S/N: A0A0A0A0A0A BootSW: Board: 999999-9 [E0]"}
 
 # The SIP line was renamed UC Software with 3.3. UP is the updater. The CX phones have Microsoft's software.
 - id: polycom-uc-by-lldp

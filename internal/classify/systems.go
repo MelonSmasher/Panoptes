@@ -54,6 +54,8 @@ var systems = map[string]system{
 	"eos":           {"Arista EOS", "linux"},
 	"dell-os10":     {"Dell OS10", "debian"},
 	"pan-os":        {"PAN-OS", "linux"},
+	"dd-os":         {"DD OS", "linux"},
+	"purity-fa":     {"Purity//FA", "linux"},
 
 	"bsd":      {"BSD", ""},
 	"freebsd":  {"FreeBSD", "bsd"},
@@ -62,6 +64,8 @@ var systems = map[string]system{
 	"pfsense":  {"pfSense", "freebsd"},
 	"opnsense": {"OPNsense", "freebsd"},
 	"truenas":  {"TrueNAS CORE", "freebsd"},
+	"ontap":    {"ONTAP", "freebsd"},
+	"onefs":    {"OneFS", "freebsd"},
 
 	"cisco-ios":     {"Cisco IOS", ""},
 	"ios-xe":        {"Cisco IOS XE", ""},
