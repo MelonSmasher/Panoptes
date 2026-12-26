@@ -1,3 +1,4 @@
+import { sampleWhose } from "../../../../api/whoseSample";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { askedCves } from "../../parts/askedCves";
 import type { SwitchPorts } from "../network";
@@ -252,6 +253,7 @@ function hit(device: SampleDevice, match: Match, cves: string[] = []): Hit {
     macs: device.macs.map((m) => m.mac),
     tags: device.edits.tags,
     ruleTags: device.ruleTags,
+    ...sampleWhose(device.id),
     firstSeen: device.firstSeen,
     lastSeen: device.lastSeen,
     remembered: device.remembered,
@@ -312,6 +314,7 @@ function document(device: SampleDevice): Json {
     eye: [...new Map(device.bindings.flatMap((b) => b.reports.map((r) => [r.eye.id, ref(r.eye)] as const))).values()],
     tag: device.edits.tags,
     rule_tags: device.ruleTags,
+    ...sampleWhose(device.id),
     first_seen: device.firstSeen.toISOString(),
     last_seen: device.lastSeen.toISOString(),
     ...nest(device.dhcp),

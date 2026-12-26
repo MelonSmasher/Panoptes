@@ -286,6 +286,9 @@ var vulnsOf = `(
 					FROM vuln_matches m JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev x USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id)
 					WHERE (m.org_id, m.address_space_id, m.ip, m.transport, m.port) = (s.org_id, s.address_space_id, s.ip, s.transport, s.port))`
 
+// whoseIs is whose a device is, and who has it.
+type whoseIs struct{ person, personID, ownership, use string }
+
 // wanted is the start of every part's query.
 const wanted = `WITH k AS (SELECT * FROM unnest($1::text[], $2::text[]) AS k (org_id, device_id)) `
 
@@ -418,6 +421,16 @@ var parts = []part{
 		scan: of(
 			func(t *string) []any { return []any{t} },
 			func(d *Device, t string) { d.GivenTags = append(d.GivenTags, t) }),
+	},
+	{
+		sql: wanted + `
+			SELECT n.org_id, n.device_id, n.account, coalesce(nullif(n.person, ''), n.account), n.ownership, CASE WHEN n.person_chosen THEN 'main' ELSE coalesce(w.use, '') END
+			FROM device_whose_now n JOIN k USING (org_id, device_id) LEFT JOIN device_whose w USING (org_id, device_id) WHERE $3::text[] IS NULL`,
+		scan: of(
+			func(w *whoseIs) []any { return []any{&w.person, &w.personID, &w.ownership, &w.use} },
+			func(d *Device, w whoseIs) {
+				d.Person, d.PersonID, d.Ownership, d.Use = w.person, w.personID, w.ownership, w.use
+			}),
 	},
 	{
 		sql: wanted + `

@@ -18,6 +18,7 @@ import { Box } from "./Choosing";
 import { flagOf } from "./flag";
 import { foundInLine } from "./FoundWords";
 import { fitting } from "./plates";
+import { knowsWhose, WhoseIs } from "./People";
 import { PortPlate, wrongWords } from "./ServiceLine";
 
 /** What a device is comes before its address on a phone, if that's no longer than this. What it runs, behind a comma, can be cut off. */
@@ -27,9 +28,10 @@ const tellable = 24;
  * A result in one line: what it is, its name, its address, where it's plugged in or what it's connected through, its
  * ports, and what's wrong. If the results are from several sites, it says at which it is, unless there's room for the
  * switch, which is only at one: the same address can be there at each of them. The name can be shorter than the whole one
- * (see shortNames), which is in the title.
+ * (see shortNames), which is in the title. Whose it is takes the place of what it is if that's what somebody searched for, and
+ * anything is known about it.
  */
-export function DeviceLine({ hit, name = nameOf(hit), front, sites = false }: { hit: Hit; name?: string; front?: Front; sites?: boolean }) {
+export function DeviceLine({ hit, name = nameOf(hit), front, sites = false, whose = false }: { hit: Hit; name?: string; front?: Front; sites?: boolean; whose?: boolean }) {
   const path = `/device/${encodeURIComponent(hit.id)}`;
   const [place] = hit.locations;
   const [address] = hit.addresses;
@@ -42,6 +44,7 @@ export function DeviceLine({ hit, name = nameOf(hit), front, sites = false }: { 
   const short = shortLineOf(hit);
   // Where the word is that somebody searched for matters more than what the device is, which its symbol shows as well.
   const found = foundInLine(hit);
+  const saysWhose = whose && knowsWhose(hit);
   // A number once, even if it's open over TCP and UDP.
   const open = [...Map.groupBy(hit.open, (p) => p.port)].map(([port, both]) => ({ port, matched: both.some((p) => p.matched), wrong: both.find((p) => p.wrong)?.wrong }));
   const ports = open.toSorted((a, b) => Number(b.matched) - Number(a.matched) || Number(Boolean(b.wrong)) - Number(Boolean(a.wrong)) || a.port - b.port);
@@ -58,7 +61,12 @@ export function DeviceLine({ hit, name = nameOf(hit), front, sites = false }: { 
       <span className="row__what" title={visible(hit.readingSummary?.join(", ") ?? found?.text ?? what)}>
         {hit.readingSummary && <span className="row__words"><Untrusted text={hit.readingSummary.join(", ")} /></span>}
         {!hit.readingSummary && found && <span className="row__words">{found.shown}</span>}
-        {!hit.readingSummary && !found && short && (
+        {!hit.readingSummary && !found && saysWhose && (
+          <span className="row__words">
+            <WhoseIs hit={hit} />
+          </span>
+        )}
+        {!hit.readingSummary && !found && !saysWhose && short && (
           <>
             <span className="row__logo">
               <Logo of={hit.facts} here={here} />

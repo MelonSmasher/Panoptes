@@ -19,6 +19,20 @@ A personal device belongs to whoever signed in on it first. Somebody else has it
 
 A day counts for each person who signed in on it that day. Of the last 20 days with a sign-in, within 75 days, the main user has 80 %, over at least 5 days, and stays the main user until it's less than 60 %. If nobody is, the device is shared. With fewer than 5 days, it's too early to say. While nobody signs in, the last answer stays, with its date. After a break of more than 75 days, whoever had it before still does until there are 5 new days with a sign-in, unless others have signed in on at least 2 days since the last one of whoever had it, before the break or after. So an old name doesn't come back after the summer. Once a computer was set up again or handed on, only the days since then count.
 
+## Finding them
+
+These filters are only for administrators. Others don't get them offered, and don't see the answers in the results, in downloads or in the raw data.
+
+| Search | Finds |
+|---|---|
+| `person:sam` | Devices that Sam has or mainly uses, by a part of the account or of the name that somebody entered |
+| `ownership:company`, `ownership:personal`, `ownership:unknown` | Whose they are. Devices on which nobody has ever signed in have none of these, unless somebody said it by hand |
+| `use:main`, `use:shared`, `use:early`, `use:adapter` | One main user, several people, too early to say, or an adapter that several computers use |
+
+A name leads to that person's page: their devices, and those on which they've only signed in. The search answers with a link to it if you look for a name. From that page, a link leads to exactly that account's devices in the search, whatever the account has been called: it goes by the account's permanent ID, with `person.id:`. The search leaves out devices that nobody has seen lately, and those on which somebody has only signed in. The page has them all.
+
+You can save such a search for yourself. It can't be shared or tracked, a tracked search can't become one, and an automatic tag can't use it, because others would see from that whose a device is. Script keys can't use these filters either.
+
 ## What to set up
 
 Under **Settings → Whose devices are**:

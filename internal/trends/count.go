@@ -198,6 +198,9 @@ func countSearch(ctx context.Context, client *opensearch.Client, index, orgID, n
 	if err := q.Err(); err != nil {
 		return nil, &brokenError{"it doesn't work any more: " + err.Error(), err}
 	}
+	if f := q.ForAdmins(); f != nil {
+		return nil, &brokenError{"only administrators may know what " + f.Name + ": finds", errors.New("trends: a tracked search is about what only administrators get to see")}
+	}
 	compiled, err := hostindex.Compile(q, hostindex.Options{Now: now})
 	if err != nil {
 		return nil, &brokenError{"it doesn't work any more: " + err.Error(), err}

@@ -102,6 +102,12 @@ type Device struct {
 	// Visitor says that it has only been seen in networks for visitors, and that nobody has decided anything about it.
 	Visitor bool
 
+	// Person is whoever has it or mainly uses it, Ownership whose it is (company, personal or unknown), and Use how many people
+	// use it: see package whose. They're empty if nobody has ever signed in on it. Only administrators get to see them, and a device
+	// that's read for somebody who may only see some address spaces has none.
+	// PersonID is the permanent ID of their account, or the name again if somebody has only typed that.
+	Person, PersonID, Ownership, Use string
+
 	FirstSeen, LastSeen time.Time
 	// ArrivedAt is FirstSeen if its arrival was news. For one that had been a visitor, it's when it was first seen
 	// in another network.

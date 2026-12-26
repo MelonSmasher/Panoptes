@@ -64,8 +64,8 @@ const issuesField = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-/** Looks up the values a filter has among the devices, most common first. */
-export type ValueSource = (filter: string) => Promise<string[]>;
+/** Looks up the values a filter has among the devices, most common first. Of people it may only look for those with what's been typed so far. */
+export type ValueSource = (filter: string, typed: string) => Promise<string[]>;
 
 const kindsWithValues = new Set(["keyword", "words", "name", "ref", "int", "exact"]);
 const mostOptions = 12;
@@ -89,7 +89,7 @@ export function completions(valuesOf: ValueSource) {
       filter.values.length > 0
         ? filter.values
         : filter.facet && kindsWithValues.has(filter.type)
-          ? await valuesOf(filter.name)
+          ? await valuesOf(filter.name, prefix)
           : [];
     if (context.aborted) return null;
     // A page says "camera", so that's what people type for a webcam.

@@ -80,6 +80,9 @@ func (s *Server) checkTagRule(set *apiv1.TagRuleSettings) (tag string, q *query.
 	if err := q.Err(); err != nil {
 		return "", nil, refuse(connect.CodeInvalidArgument, "there's a mistake in the search: %v", err)
 	}
+	if err := forEverybody(q, "everybody sees which devices have an automatic tag"); err != nil {
+		return "", nil, err
+	}
 	if strings.TrimSpace(set.GetQuery()) == "" {
 		return "", nil, refuse(connect.CodeInvalidArgument, "it takes a search, or every device would have the tag")
 	}

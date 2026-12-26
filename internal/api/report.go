@@ -50,14 +50,17 @@ func (s searchService) Report(ctx context.Context, req *connect.Request[apiv1.Re
 	for _, name := range names {
 		asked = append(asked, &apiv1.FacetRequest{Filter: name, Size: uint32(size)}) //nolint:gosec // checked above
 	}
-	facets, err := s.facets(asked)
+	facets, err := s.facets(ctx, asked)
 	if err != nil {
 		return nil, err
 	}
-	q := s.parse(req.Msg.GetQuery())
+	q := s.parseFor(ctx, req.Msg.GetQuery())
 	resp := &apiv1.ReportResponse{Query: parsed(q)}
 	if len(q.Errors) > 0 {
 		return connect.NewResponse(resp), nil // which says what they are
+	}
+	if err := s.untilItKnows(ctx, q, facets...); err != nil {
+		return nil, err
 	}
 	now := s.minute()
 	level := []branch{{q.Normalized, &resp.Parts}}

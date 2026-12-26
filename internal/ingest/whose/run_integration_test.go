@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,9 +30,10 @@ import (
 // world is an organization with devices, two sign-in servers, and a clock.
 type world struct {
 	*testing.T
-	pool *pgxpool.Pool
-	now  time.Time
-	n    int
+	pool  *pgxpool.Pool
+	now   time.Time
+	n     int
+	owner string // where the database's owner connects to
 	// heard is how much of the news about each device has been read.
 	heard map[string]int
 }
@@ -43,7 +45,7 @@ func newWorld(t *testing.T) *world {
 
 func newWorldOn(t *testing.T, d *dbtest.DB) *world {
 	t.Helper()
-	w := &world{T: t, heard: map[string]int{}, pool: d.App, now: time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40).Add(9 * time.Hour)}
+	w := &world{T: t, heard: map[string]int{}, pool: d.App, owner: d.OwnerURL, now: time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40).Add(9 * time.Hour)}
 	w.exec(`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Example')`)
 	w.exec(`INSERT INTO users (org_id, user_id, username, role, password_hash) VALUES ('acme', 'admin', 'admin', 'admin', '$argon2id$')`)
 	w.exec(`INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'east', 'East', 'east'), ('acme', 'west', 'West', 'west')`)
@@ -746,6 +748,29 @@ func TestIntegrationRandomWorlds(t *testing.T) {
 	}
 }
 
+// The search has whose a device is, so it's indexed again if that's another answer, and only then.
+func TestIntegrationIndexedAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("phone", phone)
+	w.run()
+	version := w.version("phone")
+	for range 5 {
+		w.signsIn("east", phone, "sam", "Staff")
+		w.later(1)
+	}
+	w.run()
+	after := w.version("phone")
+	if after == version {
+		t.Error("the index doesn't hear of Sam")
+	}
+	w.signsIn("east", phone, "sam", "Staff")
+	w.run()
+	if v := w.version("phone"); v != after {
+		t.Errorf("one more day has it indexed again: %d and %d", after, v)
+	}
+}
+
 // A server is deleted, and years go by. What followed from the server goes at once, and time alone changes nothing.
 func TestIntegrationWhatIsGone(t *testing.T) {
 	t.Parallel()
@@ -1298,5 +1323,82 @@ func TestIntegrationThrowingAwayInOrder(t *testing.T) {
 	var whole int
 	if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE whole) FROM signin_seen`).Scan(&whole); err != nil || whole != 0 {
 		t.Errorf("%d accounts still have all their days, %v", whole, err)
+	}
+}
+
+// Only a computer has signed in on it. Nobody hears of that, but a search for devices about which nobody knows whose they are finds it, and
+// doesn't once that's gone.
+func TestIntegrationTheIndexHearsOfAComputer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("laptop", laptop)
+	w.signsIn("east", laptop, "PC-042$", "")
+	for _, there := range []bool{true, false} {
+		if !there {
+			w.exec(`DELETE FROM signin_servers`)
+		}
+		before := w.version("laptop")
+		c := w.run()
+		var rows int
+		if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM device_whose WHERE ownership = 'unknown'`).Scan(&rows); err != nil || rows != map[bool]int{true: 1}[there] {
+			t.Fatalf("%d rows, %v", rows, err)
+		}
+		if w.version("laptop") == before {
+			t.Errorf("there's a row: %v, and the index hasn't heard of it", there)
+		}
+		if news := w.told("laptop"); c.Changed != 0 || len(news) != 0 {
+			t.Errorf("there's a row: %v, and people hear of it: %+v, %q", there, c, news)
+		}
+		if before = w.version("laptop"); w.run().Changed != 0 || w.version("laptop") != before {
+			t.Errorf("there's a row: %v, and it goes into the index again and again", there)
+		}
+	}
+}
+
+// What somebody has said of a device, or of a part of it, worked out for the devices that are asked for, and not for all there are.
+func TestIntegrationWhatWasSaidOneByOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) SELECT 'acme', 'd' || n, 1, 'mac', 'active', $1, false, $1, $1, $1 FROM generate_series(1, 600) n`, w.now)
+	w.exec(`INSERT INTO device_aliases (org_id, old_device_id, new_device_id, merged_at) SELECT 'acme', 'd' || n, 'd' || (401 + n % 60), $1 FROM generate_series(1, 200) n`, w.now)
+	w.exec(`INSERT INTO device_whose_choices (org_id, device_id, fact, value, chosen_by, chosen_at, set_aside, set_aside_at)
+		SELECT 'acme', 'd' || n, f, CASE f WHEN 'person' THEN 'Room ' || n ELSE CASE WHEN n % 3 = 0 THEN 'company' ELSE 'personal' END END, 'admin', $1::timestamptz - (n * 7919 % 50) * interval '1 hour', n % 5 = 0, CASE WHEN n % 5 = 0 THEN $1::timestamptz END
+		FROM generate_series(1, 600) n, unnest(ARRAY['ownership', 'person']) f WHERE (n * 31 + length(f)) % 4 <> 0`, w.now)
+	owner, err := pgx.Connect(t.Context(), w.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(context.WithoutCancel(t.Context())) }()
+	if _, err := owner.Exec(t.Context(), `ANALYZE`); err != nil { // the app's role may not
+		t.Fatal(err)
+	}
+	const said = `SELECT DISTINCT ON (d.org_id, d.device_id, c.fact) d.org_id, d.device_id, c.fact, c.value, c.person, c.chosen_by, c.chosen_at
+		FROM devices d JOIN device_whose_choices c ON c.org_id = d.org_id AND (c.device_id = d.device_id
+			OR c.device_id IN (SELECT a.old_device_id FROM device_aliases a WHERE a.org_id = d.org_id AND a.new_device_id = d.device_id))
+		WHERE NOT c.set_aside ORDER BY d.org_id, d.device_id, c.fact, c.device_id = d.device_id DESC, c.chosen_at DESC, c.device_id`
+	var all, wrong int
+	if err := w.pool.QueryRow(t.Context(), `WITH a AS (`+said+`), b AS (TABLE device_whose_choices_now) SELECT (SELECT count(*) FROM a), (SELECT count(*) FROM ((TABLE a EXCEPT TABLE b) UNION ALL (TABLE b EXCEPT TABLE a)) x)`).Scan(&all, &wrong); err != nil || all < 200 || wrong != 0 {
+		t.Errorf("of %d, %d are different, %v", all, wrong, err)
+	}
+	// The other view says the same again.
+	if err := w.pool.QueryRow(t.Context(), `WITH a AS (`+said+`), b AS (SELECT device_id, 'person' AS fact, account AS value FROM device_whose_now WHERE person_chosen UNION ALL SELECT device_id, 'ownership', ownership FROM device_whose_now WHERE ownership_chosen)
+		SELECT count(*) FROM ((SELECT device_id, fact, value FROM a EXCEPT TABLE b) UNION ALL (TABLE b EXCEPT SELECT device_id, fact, value FROM a)) x`).Scan(&wrong); err != nil || wrong != 0 {
+		t.Errorf("in device_whose_now, %d are different, %v", wrong, err)
+	}
+	rows, _ := w.pool.Query(t.Context(), `EXPLAIN (ANALYZE, TIMING off, COSTS off) SELECT * FROM unnest(ARRAY['d401', 'd402', 'd7']) k (device_id) JOIN device_whose_now n ON n.org_id = 'acme' AND n.device_id = k.device_id`)
+	plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A table as small as this is read whole to find three of its rows. But what was said is looked up for those three only.
+	for _, line := range plan {
+		m := regexp.MustCompile(`actual rows=([\d.]+) loops=(\d+)`).FindStringSubmatch(line)
+		if m == nil || strings.Contains(line, " on devices ") {
+			continue
+		}
+		rows, _ := strconv.ParseFloat(m[1], 64)
+		if loops, _ := strconv.ParseFloat(m[2], 64); rows*loops > 60 || loops > 60 {
+			t.Fatalf("for three devices, it looks at more:\n%s", strings.Join(plan, "\n"))
+		}
 	}
 }

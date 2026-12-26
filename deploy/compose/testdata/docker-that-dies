@@ -72,6 +72,7 @@ case "$*" in
 *" cp nats-auth:"*) echo "the bus's keys" ;;
 *" psql "*"FROM bus_guard"*) echo t ;;
 *" pg_dumpall "* | *" pg_dump "* | *" psql "* | *" stop vulndata") echo 1 ;;
+"volume ls "*) ;;
 *" up --detach --wait")
 	for name in panoptes panoptes-worker; do
 		[[ $call == "${DIE_AT:-}" && ${AFTER:-1} != 1 && $AFTER != "$name" ]] || cat "names/$name:dev" >"runs/$name:dev"

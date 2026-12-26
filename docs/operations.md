@@ -233,7 +233,12 @@ gone for longer: until an eye sees it, or the new router forgets it and lists it
 deploy/compose/upgrade.sh --back
 ```
 
-The data stays, with everything that's been found since. Some upgrades change the data in a way that
+The data stays, with everything that's been found since. Only the search is away until its index is built
+anew, which can take some minutes: the version before might show everybody what the new one keeps for
+administrators there. With an OpenSearch of your own, `--back` asks you to stop Panoptes and delete the index yourself.
+For the same reason, `upgrade.sh` refuses an older version that's asked for by its tag or commit if that one can't delete the index.
+
+Some upgrades change the data in a way that
 the version before can't use. `upgrade.sh` says so beforehand, and `--back` refuses then. The way
 back is the backup that the upgrade made. What's been found since is lost, and so are all screenshots:
 

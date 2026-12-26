@@ -362,6 +362,10 @@ export interface Hit {
   tags: string[];
   /** What Panoptes tagged it with, because of its services. Nobody can change those. */
   ruleTags: string[];
+  /** Who has it or mainly uses it, whose it is, and how many use it. Only administrators get to see that. Not set if nobody has signed in on it. */
+  person?: string;
+  ownership?: "company" | "personal" | "unknown";
+  use?: string;
   firstSeen: Date;
   lastSeen: Date;
   /** Set if nobody is looking for it. Then it only counts as active because nobody would notice that it's gone. */

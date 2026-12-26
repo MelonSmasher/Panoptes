@@ -149,7 +149,7 @@ func (e *Engine) renew(ctx context.Context, tx pgx.Tx) (devices int, err error) 
 		FROM active_services s JOIN service_holders h USING (org_id, address_space_id, ip, generation)
 		WHERE s.org_id = ANY ($1) AND s.cpes <> '{}'
 			AND (s.org_id <> ALL ($2) OR EXISTS (SELECT 1 FROM vuln_device_products p WHERE p.org_id = s.org_id)) ORDER BY 1, 2
-		`+again, orgs, append([]string{}, unseen...))
+		`+again+`, round = NULL`, orgs, append([]string{}, unseen...))
 	return int(done.RowsAffected()), err
 }
 
@@ -368,7 +368,9 @@ type service struct {
 	// fresh says that the address has only just been looked at for the first time, and news that something has
 	// happened to the service.
 	fresh, news bool
-	matches     map[string]found
+	// older says that its matches are still those that older rules found.
+	older   bool
+	matches map[string]found
 }
 
 // found is a match as it's stored.
@@ -577,9 +579,16 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 		}
 	}
 
+	from, at := v.from, v.at
 	some, over, err := v.turn(ctx, names, vendors, products)
 	if err != nil {
 		return false, false, err
+	}
+	if v.renewed && !over {
+		// Whoever puts it in the queue for new rules takes the round away. So if there's one, that's by these rules.
+		for _, s := range v.services {
+			s.older = !had(s.String(), v.from, v.at) && (v.round == 0 || !had(s.String(), from, at))
+		}
 	}
 	if err := v.matchesOf(ctx, some); err != nil {
 		return false, false, err
@@ -636,6 +645,17 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	v.spent /= written
 	changed, err = v.replace(ctx, some, result)
 	return changed, over, err
+}
+
+// had reports whether a service has had its turn, if the round began after the first of these and has got to the second.
+func had(service, from, at string) bool {
+	switch {
+	case at == "":
+		return false
+	case from < at:
+		return from < service && service <= at
+	}
+	return service > from || service <= at
 }
 
 // A comparison takes about a tenth of the time that writing a match does.
@@ -791,7 +811,8 @@ type known struct {
 }
 
 // likely returns the CVEs that the device has for sure, as far as its versions tell, and that nobody has
-// suppressed. There can be hundreds of thousands of matches, so it only keeps what the events need of them.
+// suppressed. There can be hundreds of thousands of matches, so it only keeps what the events need of them. While new
+// rules are on their way through the services, what older ones found doesn't count: nobody can take an alert back.
 func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 	hidden, err := suppressedOn(ctx, v.Tx, v.org, v.id, v.now)
 	if err != nil {
@@ -813,7 +834,7 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 	var unrepaired bool
 	if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired}, func() error {
 		i, ok := at[p]
-		if !ok || hidden[onPort{cve, 0}] || hidden[onPort{cve, p.port}] {
+		if !ok || v.services[i].older || hidden[onPort{cve, 0}] || hidden[onPort{cve, p.port}] {
 			return nil
 		}
 		k := about[cve]

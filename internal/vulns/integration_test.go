@@ -902,6 +902,49 @@ func TestIntegrationExploitedWithoutRepair(t *testing.T) {
 	w.want("the matches in the end", w.lines(mine), "CVE-2024-0001 possible", "CVE-2024-0002 possible", "CVE-2024-0003 possible", "CVE-2024-0004 likely")
 }
 
+// What only matters on a system that nobody has seen here causes no alert. If older rules have sent one, that stays
+// as it is: nobody hears of it again, whatever becomes known later.
+func TestIntegrationOnlyOnACertainSystem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for i, id := range []string{"d1", "d2"} {
+		w.device(id)
+		w.bind(id, fmt.Sprintf("192.0.2.%d", i+1))
+	}
+	c := w.record("CVE-2024-0001", "server", "2.0", "high")
+	c.Configurations[0].Operator = "AND"
+	c.Configurations[0].Nodes = append(c.Configurations[0].Nodes, match.Node{Operator: "OR", Criteria: []match.Criterion{{Criteria: "cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"}}})
+	w.load(c)
+	w.kev("CVE-2024-0001")
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.serve("192.0.2.2", 80, w.long(), "", "server:1.4")
+	w.want("nobody knows the system", w.drain())
+	const why = `SELECT host(ip), confidence, platform, caveats::text FROM vuln_matches ORDER BY ip`
+	possible := []string{"192.0.2.1 possible unconfirmed {system}", "192.0.2.2 possible unconfirmed {system}"}
+	w.want("they stay visible", w.lines(why), possible...)
+
+	// As if older rules had been sure of one, and had said so.
+	w.exec(`UPDATE vuln_matches SET confidence = 'likely', caveats = '{}' WHERE host(ip) = '192.0.2.1'`)
+	w.exec(`INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, epss_high) VALUES ('acme', 'd1', 'CVE-2024-0001', $1, true, true, false)`, w.now)
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	version := func() string { return w.lines(`SELECT version FROM devices WHERE device_id = 'd1'`)[0] }
+	was := version()
+	if n, err := w.e.Renew(w.ctx); err != nil || n != 2 {
+		t.Errorf("%d devices are compared again: %v", n, err)
+	}
+	w.want("other rules are no news", w.drain())
+	w.want("the matches by the new rules", w.lines(why), possible...)
+	if version() == was {
+		t.Error("the index hasn't heard of it")
+	}
+
+	// Now both say what they run on. One has been told of already.
+	w.serve("192.0.2.1", 80, w.long(), "Windows", "server:1.4")
+	w.serve("192.0.2.2", 80, w.long(), "Windows", "server:1.4")
+	w.want("only the other one is news", w.drain(), "d2 vuln.kev false CVE-2024-0001", "d2 vuln.new false CVE-2024-0001")
+	w.want("the matches on Windows", w.lines(why), "192.0.2.1 likely confirmed {}", "192.0.2.2 likely confirmed {}")
+}
+
 // If the rules have changed, and there's much new data as well, it's the data that people hear of.
 func TestIntegrationRulesAndData(t *testing.T) {
 	t.Parallel()

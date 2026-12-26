@@ -344,6 +344,11 @@ message Hit {
   repeated string probable_vendors = 26;
   // Where the query's bare words were found, if the rest of a hit doesn't show it. Services that say one have matched.
   repeated FoundWord found_words = 33;
+  // Who has it or mainly uses it, whose it is (company, personal or unknown), and how many people use it (main, shared, early or
+  // adapter). Empty if nobody has ever signed in on it, and for everybody but administrators.
+  string person = 44;
+  string ownership = 45;
+  string use = 46;
   // It isn't the organization's, going by all that's known: see Device.not_ours.
   bool not_ours = 27;
   // The vulnerabilities that the query names with vuln:, as this device has them, in the query's order. The

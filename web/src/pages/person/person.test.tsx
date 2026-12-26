@@ -1,0 +1,179 @@
+import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { expect, test, vi } from "vitest";
+import { WhoseSource, type HasDevice, type Person, type useWhose } from "../../api/whose";
+import { fakeAuth, page, renderApp } from "../../test/render";
+import { SearchApiProvider } from "../search/data/context";
+import { createSampleApi } from "../search/data/sample";
+import type { ParsedQuery } from "../search/data/types";
+import { knowsWhose, namesIn, People } from "../search/results/People";
+import { findEditor, renderSearch, resultsFor, type } from "../search/testing";
+import { personPath } from "../../parts/PersonLink";
+import PersonPage from "./PersonPage";
+
+vi.hoisted(() => vi.stubEnv("VITE_SAMPLE", "true"));
+
+function show(name: string, role: "admin" | "member" = "admin") {
+  const api = createSampleApi();
+  renderApp([page("/person", () => <SearchApiProvider value={api}><PersonPage /></SearchApiProvider>)], { at: personPath(name), auth: fakeAuth({ signedIn: { role } }) });
+}
+const part = (name: string) => screen.findByRole("region", { name });
+const row = (region: HTMLElement, device: string) => within(region).getByRole("link", { name: device }).closest("li")!;
+
+test("has a person's devices, and those that they've only signed in on", async () => {
+  show("example\\SAM");
+  expect(await screen.findByRole("heading", { level: 1, name: "EXAMPLE\\sam" })).toBeTruthy();
+  const theirs = await part("Their devices");
+  expect(row(theirs, "ws-rowan").textContent).toMatch(/Personal, theirs since .*On 33 of the last 90 days/);
+  expect(row(theirs, "tank").textContent).toContain("Mainly used by them since at least ");
+  expect(within(theirs).getByRole("link", { name: "Show in the search" }).getAttribute("href")).toBe(`/?${new URLSearchParams({ q: 'person.id:S-7,"EXAMPLE\\\\sam"' })}`);
+  expect(theirs.textContent).toContain("Show in the search only those seen lately");
+  expect(screen.queryByText(/^Others have had the name/)).toBeNull();
+  const others = await part("Also signed in on");
+  expect(row(others, "ws-birch").textContent).toContain("The company's.");
+  // The last sign-in is the newest of all, whoever's device that was.
+  expect(document.querySelector(".device__now")!.textContent).toMatch(/^Last signed in 1 minute agoon tank at Office/);
+  expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+});
+
+test("says of an account that it's left out, and of a name that it's only that", async () => {
+  show("EXAMPLE\\help-desk");
+  expect((await screen.findByText("This account is left out.")).parentElement!.textContent).toMatch(/sam said so (30 days|1 month) ago\. See the settings/);
+  expect((await part("Their devices")).textContent).toMatch(/Nothing says that a device is theirs, or that they mainly use one\.$/);
+  // On a phone, both are on one line.
+  expect(row(await part("Also signed in on"), "ws-willow").textContent).toContain("The company's. computer, Lab");
+  expect(row(await part("Also signed in on"), "ws-cedar")).toBeTruthy();
+});
+
+test("a name that somebody has said by hand has a page, too", async () => {
+  show("Laboratory of applied acoustics, second floor, room 2.114");
+  expect(row(await part("Their devices"), "ws-elm").textContent).toContain("The company's, they have it. alma said so 9 days ago.");
+  expect(screen.getByText("A name that somebody has said by hand, and no account")).toBeTruthy();
+});
+
+test("says that others have had a name, in the way that it was asked for", async () => {
+  show("example\\ROBIN");
+  expect((await screen.findByText(/^Others have had the name/)).textContent).toBe("Others have had the name example\\ROBIN before. Their devices aren't on this page.");
+  expect(screen.getByRole("heading", { level: 1, name: "EXAMPLE\\robin" })).toBeTruthy();
+});
+
+/** A person with this many devices, and one of them where they signed in last. */
+function has(theirs: number, others: number, name = "EXAMPLE\\sam") {
+  const device = (id: string, mine: boolean): HasDevice => ({ device: { id, name: id }, type: "", hidden: false, ownership: "unknown", theirs: mine, days: 0 });
+  const all = [...Array.from({ length: theirs }, (_, i) => device(`mine-${i}`, true)), ...Array.from({ length: others }, (_, i) => device(`other-${i}`, false))];
+  const some = (list: HasDevice[], n: number) => list.slice((n - 1) * 2, n * 2);
+  const person = vi.fn(async (_: string, n = 1): Promise<Person> => ({
+    name, accountId: "", total: theirs, totalOthers: others, last: { ...all.at(-1)!, last: new Date(Date.now() - 60_000) },
+    devices: [...some(all.filter((d) => d.theirs), n), ...some(all.filter((d) => !d.theirs), n)],
+  }));
+  const api = createSampleApi();
+  const source = { person } as unknown as ReturnType<typeof useWhose>;
+  renderApp([page("/person", () => <WhoseSource.Provider value={source}><SearchApiProvider value={api}><PersonPage /></SearchApiProvider></WhoseSource.Provider>)], { at: personPath(name), auth: fakeAuth({ signedIn: { role: "admin" } }) });
+}
+
+test("many devices come in pages, and where they signed in last is known from the start", async () => {
+  has(3, 5);
+  expect(within(await part("Their devices")).getAllByRole("listitem")).toHaveLength(2);
+  expect(document.querySelector(".device__now")!.textContent).toMatch(/on other-4$/);
+  expect(screen.getByText("2 of 3")).toBeTruthy();
+  expect(screen.getByText("2 of 5")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Show more" })[0]!);
+  expect(await screen.findByText("4 of 5")).toBeTruthy();
+  expect(within(await part("Their devices")).getAllByRole("listitem")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Also signed in on" })).getAllByRole("listitem")).toHaveLength(5));
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+});
+
+test("an account that's left out has a way to all of its devices, too", async () => {
+  has(0, 3);
+  expect(within(await part("Also signed in on")).getAllByRole("listitem")).toHaveLength(2);
+  expect(screen.queryByRole("link", { name: /in the search/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Also signed in on" })).getAllByRole("listitem")).toHaveLength(3));
+});
+
+test("nobody by that name, and nobody but administrators", async () => {
+  show("<img src=x>");
+  expect(await screen.findByRole("heading", { name: "Nobody is called that here" })).toBeTruthy();
+});
+
+test("others don't get to see it", async () => {
+  show("EXAMPLE\\sam", "member");
+  expect(await screen.findByRole("heading", { name: "Only administrators see who has which device" })).toBeTruthy();
+});
+
+test.each(["person:sam", "sam"])("the search leads to people: %s", async (query) => {
+  renderSearch(resultsFor(query));
+  const above = await screen.findByText(/^Person:/);
+  const link = within(above).getByRole("link", { name: "EXAMPLE\\sam" });
+  expect(link.getAttribute("href")).toBe("/person?name=EXAMPLE%5Csam");
+});
+
+test("the results say whose they are", async () => {
+  sessionStorage.setItem("panoptes.results-view", "full");
+  renderSearch(resultsFor("person:sam"));
+  const card = (await screen.findByRole("link", { name: "ws-rowan" })).closest("article")!;
+  expect(within(card).getByText(/^Personal,/).textContent).toBe("Personal, EXAMPLE\\sam");
+});
+
+test("also in one line, if that's what somebody asks", async () => {
+  sessionStorage.setItem("panoptes.results-view", "lines");
+  const app = renderSearch(resultsFor("ownership:company"));
+  const line = (await screen.findByRole("link", { name: "ws-alder" })).closest(".row")!;
+  expect(line.textContent).toContain("The company's, EXAMPLE\\alma");
+  await app.go(resultsFor("use:shared"));
+  // Another device calls itself that too, and could be named in a line.
+  const row = await waitFor(() => document.querySelector(".row__name[href='/device/dev_15']")!.closest(".row")!);
+  expect(row.textContent).toContain("The company's, shared");
+});
+
+test("one line still says what a device is if nothing is known about whose it is", async () => {
+  sessionStorage.setItem("panoptes.results-view", "lines");
+  renderSearch(resultsFor("-ownership:company -ownership:personal"));
+  const what = (await screen.findByRole("link", { name: "prn-front-desk" })).closest(".row")!.querySelector(".row__what")!;
+  expect(what.textContent).toMatch(/printer/i);
+});
+
+test("that nobody knows whose it is, or that it's too early to say, is nothing to say", () => {
+  expect([{}, { ownership: "unknown" as const }, { ownership: "unknown" as const, use: "early" }].map(knowsWhose)).toEqual([false, false, false]);
+  expect([{ ownership: "company" as const }, { use: "shared" }, { use: "adapter" }, { person: "Room 12", use: "main" }].map(knowsWhose)).toEqual([true, true, true, true]);
+});
+
+const asked = (...terms: string[]): ParsedQuery => ({ normalized: "", alternatives: [{ device: terms.map((text) => ({ text, filter: "person", implied: false, called: false })), present: [], absent: [] }], errors: [], warnings: [] });
+const words = asked();
+
+test.each([
+  ["Jo", ["Jo"]], ["Jane Doe", ["Jane Doe"]], ["O'Brien", ["O'Brien"]], ['"Jane Doe"', ["Jane Doe"]], ["Zoë", ["Zoë"]],
+  ["j", []], ["192.0.2.1", []], ["2114", []], ["port:22", []], ["00:00:5e:00:53:01", []],
+])("a query that could be a name: %s", (query, names) => expect(namesIn(query, words)).toEqual(names));
+
+test("person: can have several names", () => {
+  expect(namesIn("x", asked("person:sam,alma", 'person:"Jane Doe","EXAMPLE\\\\jo"', "-person:lee", "person:sam"))).toEqual(["sam", "alma", "Jane Doe", "EXAMPLE\\jo"]);
+});
+
+test("each name that was asked for leads to somebody", async () => {
+  renderSearch(resultsFor("person:sam,alma"));
+  expect((await screen.findByText(/^People:/)).textContent).toBe("People: EXAMPLE\\sam, EXAMPLE\\alma");
+});
+
+test("of many names, only as many are looked up as are shown", async () => {
+  const people = vi.fn(async (name: string) => [`EXAMPLE\\${name}`]);
+  const source = { people } as unknown as ReturnType<typeof useWhose>;
+  const all = Array.from({ length: 40 }, (_, i) => `n${i}`);
+  renderApp([page("/", () => <WhoseSource.Provider value={source}><People query="x" parsed={asked(`person:${all.join(",")}`)} /></WhoseSource.Provider>)], { auth: fakeAuth({ signedIn: { role: "admin" } }) });
+  expect((await screen.findByText(/^People:/)).textContent).toBe("People: EXAMPLE\\n0, EXAMPLE\\n1, EXAMPLE\\n2, EXAMPLE\\n3, EXAMPLE\\n4 and more");
+  expect(people.mock.calls.map(([name]) => name)).toEqual(["n0", "n1", "n2", "n3", "n4"]);
+});
+
+test("the search bar offers people by their name, and not only the most common ones", async () => {
+  renderSearch("/");
+  const view = await findEditor();
+  type(view, "person:help");
+  await waitFor(() => expect(view.dom.querySelector(".q-name.q-on-device")).toBeTruthy()); // it knows the filters by then
+  act(() => view.focus());
+  act(() => void startCompletion(view));
+  // No device is mainly theirs, so counting the devices wouldn't find them.
+  await waitFor(() => expect(currentCompletions(view.state).map((o) => o.label)).toEqual(["EXAMPLE\\help-desk"]));
+});

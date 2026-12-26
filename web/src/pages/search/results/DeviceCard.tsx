@@ -23,6 +23,7 @@ import { Asked } from "./Asked";
 import { Box } from "./Choosing";
 import { flagOf } from "./flag";
 import { FoundWords } from "./FoundWords";
+import { knowsWhose, WhoseIs } from "./People";
 import { about, nameIn, PortPlate, ServiceName, wrongWords } from "./ServiceLine";
 
 const shownAddresses = 3;
@@ -79,6 +80,11 @@ export function DeviceCard({ hit, front, banners }: { hit: Hit; front?: Front; b
         )}
         <div className="result__about">
           <What hit={hit} />
+          {knowsWhose(hit) && (
+            <p className="result__whose">
+              <WhoseIs hit={hit} />
+            </p>
+          )}
           <FoundWords hit={hit} />
           {hit.readingSummary && <p><strong><Untrusted text={hit.readingSummary.join(", ")} /></strong></p>}
           {hit.tags.length > 0 && (

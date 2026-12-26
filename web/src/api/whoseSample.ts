@@ -39,3 +39,28 @@ export function sampleSignIns(): Record<string, { whose: Partial<Whose>; entries
     dev_41: { whose: { namesake: { id: "dev_15", name: "ws-birch" } }, entries: [hint("WS-BIRCH")] },
   };
 }
+
+/** Those devices, as the rest of the sample has them. */
+export const sampleDevices: Record<string, { name: string; type: string; site: string }> = {
+  dev_02: { name: "tank", type: "storage-misc", site: "Office" },
+  dev_14: { name: "ws-alder", type: "general purpose", site: "Office" },
+  dev_15: { name: "ws-birch", type: "general purpose", site: "Office" },
+  dev_16: { name: "ws-cedar", type: "general purpose", site: "Office" },
+  dev_17: { name: "ws-elm", type: "general purpose", site: "Lab" },
+  dev_18: { name: "ws-hazel", type: "general purpose", site: "Office" },
+  dev_1a: { name: "ws-larch", type: "general purpose", site: "Office" },
+  dev_1c: { name: "ws-oak", type: "general purpose", site: "Office" },
+  dev_1e: { name: "ws-rowan", type: "general purpose", site: "Office" },
+  dev_1f: { name: "ws-willow", type: "general purpose", site: "Lab" },
+};
+
+/** What somebody has said by hand from the beginning. */
+export const sampleSaid = { dev_17: { ownership: "company" as const, person: "Laboratory of applied acoustics, second floor, room 2.114" } };
+
+/** What the search knows of it. */
+export function sampleWhose(id: string): { person?: string; ownership?: Whose["ownership"]; use?: string } {
+  const is = sampleSignIns()[id]?.whose;
+  if (!is || (!is.ownership && !is.use)) return {};
+  const said = id === "dev_17" ? sampleSaid.dev_17 : undefined;
+  return { person: said?.person ?? is.person, ownership: said?.ownership ?? is.ownership ?? "unknown", use: said ? "main" : is.use || undefined };
+}

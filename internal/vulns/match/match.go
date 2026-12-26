@@ -7,7 +7,8 @@
 // only describe what the software has to run on.
 //
 // What isn't known never counts as a yes or a no. If it's about the version, the match is only
-// possible, and if it's about what the software runs on, the match says that it isn't confirmed.
+// possible. If it's about what the software runs on, the match says that it isn't confirmed, and it's only
+// possible if nothing speaks for what the CVE needs.
 package match
 
 import (
@@ -101,6 +102,9 @@ const (
 	OtherNumbers Caveat = "other_numbers"
 	// Disputed means that the NVD and the vendor don't agree on whether the version is affected.
 	Disputed Caveat = "disputed"
+	// System means that it only matters on a certain system, or together with something else, and that nothing
+	// here speaks for that. Needs says what it is.
+	System Caveat = "system"
 )
 
 // Platform is whether the software runs on what it has to for the vulnerability to matter.
@@ -241,7 +245,7 @@ func parse(list []string) []name {
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
-const Rules = 7
+const Rules = 8
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -300,6 +304,9 @@ func (s Software) Evaluate(configurations []Configuration) (Match, bool) {
 	switch {
 	case best.truth == unknown:
 		m.Platform = Unconfirmed
+		if best.doubt {
+			m.Confidence, m.Caveats = Possible, append(slices.Clone(m.Caveats), System)
+		}
 	case best.platform:
 		m.Platform = Confirmed
 	}
@@ -314,8 +321,9 @@ func (s Software) Weigh(nvd, vendor []Configuration) (Match, bool) {
 	b, byVendor := s.Evaluate(vendor)
 	switch {
 	case byNVD && byVendor:
-		// They agree, and one of them may have said it more clearly. Only the NVD knows about editions.
-		if a.Confidence == Possible && b.Confidence == Likely && !slices.Contains(a.Caveats, Edition) {
+		// They agree, and one of them may have said it more clearly. Only the NVD knows about editions, and if it
+		// names a system, the vendor has just not said so.
+		if a.Confidence == Possible && b.Confidence == Likely && !slices.Contains(a.Caveats, Edition) && !slices.Contains(a.Caveats, System) {
 			a = b
 		}
 		a.Source = Both
@@ -412,6 +420,8 @@ type result struct {
 	hit *Match
 	// platform says that something else had to be true too, and is.
 	platform bool
+	// doubt says that what isn't known is a system or something else, and that nothing speaks for it.
+	doubt bool
 }
 
 var no = result{truth: false_}
@@ -419,7 +429,10 @@ var no = result{truth: false_}
 // better reports whether r is a stronger reason to say yes than o.
 func (r result) better(o result) bool {
 	rank := func(r result) int {
-		n := int(r.truth)
+		n := 2 * int(r.truth)
+		if r.truth == unknown && !r.doubt {
+			n++
+		}
 		if r.hit != nil && r.truth != false_ {
 			n += 10
 			if r.hit.Confidence == Likely {
@@ -437,6 +450,7 @@ func join(operator string, negate bool, list []result) result {
 		out.truth = true_
 		for _, r := range list {
 			out.truth = min(out.truth, r.truth)
+			out.doubt = out.doubt || r.truth == unknown && r.doubt
 			// Whatever isn't the software itself is something that it runs on, or with.
 			out.platform = out.platform || r.platform || r.hit == nil
 			out.hit = together(out.hit, r.hit)
@@ -513,7 +527,7 @@ func (s Software) check(c Criterion) result {
 		}
 		r := result{truth: true_, hit: m}
 		if on := s.system.runs(want.TargetSoftware); on != true_ || specific(want.TargetSoftware) {
-			r.truth, r.platform = on, true
+			r.truth, r.platform, r.doubt = on, true, on == unknown && !anyLinux(want.TargetSoftware)
 		}
 		best = pick(best, r)
 	}
@@ -529,7 +543,8 @@ func (s Software) check(c Criterion) result {
 			return result{truth: true_, platform: true}
 		}
 	}
-	return result{truth: s.system.is(want, c.ranged()), platform: true}
+	truth := s.system.is(want, c.ranged())
+	return result{truth: truth, platform: true, doubt: truth == unknown && !s.system.near(want)}
 }
 
 func pick(a, b result) result {

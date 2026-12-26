@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -106,7 +107,7 @@ func TestPropertyExports(t *testing.T) {
 		}
 		for _, per := range []string{"device", "service"} {
 			write := func(format string) *bytes.Buffer {
-				e, err := s.newExport("", format, per)
+				e, err := s.newExport(calledBy(t, "admin"), "", format, per)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -198,19 +199,27 @@ func decoded(t *testing.T, r io.Reader) string {
 	return string(raw)
 }
 
+// calledBy is the context of a call by somebody with a role.
+func calledBy(t *testing.T, role string) context.Context {
+	t.Helper()
+	return context.WithValue(t.Context(), progressKey{}, &inProgress{who: user{role: role}})
+}
+
 func TestNoSuchExport(t *testing.T) {
 	t.Parallel()
 	s, err := New(Config{argon2: cheap})
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx := calledBy(t, "viewer")
 	for what, ask := range map[string][3]string{
 		"no format":      {"", "", ""},
 		"another format": {"", "xlsx", ""},
 		"per site":       {"", "csv", "site"},
 		"a mistake":      {"port:x", "csv", ""},
+		"whose they are": {"ownership:company", "csv", ""},
 	} {
-		if _, err := s.newExport(ask[0], ask[1], ask[2]); err == nil {
+		if _, err := s.newExport(ctx, ask[0], ask[1], ask[2]); err == nil {
 			t.Errorf("%s is accepted", what)
 		}
 	}

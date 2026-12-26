@@ -496,10 +496,14 @@ func write(ctx context.Context, store *inventory.Store, org identity.OrgID, ids 
 		}
 		out := &pgx.Batch{}
 		for _, r := range news {
-			if r.changes() {
-				if tell(tx, r, now) {
-					changed++
-				}
+			seen := r.changes() && tell(tx, r, now)
+			if seen {
+				changed++
+			}
+			// The index has whose it is. It also tells a device about which nobody knows from one on which nobody has signed in, and
+			// that's no news for people.
+			if seen || (r.answer == nil) != (r.stored == nil) {
+				tx.Touch(identity.DeviceID(r.id))
 			}
 			r.write(out, org, now)
 		}

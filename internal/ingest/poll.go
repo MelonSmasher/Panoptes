@@ -1251,12 +1251,13 @@ func (s *switches) storeState(ctx context.Context, p *polled) error {
 	if err := s.QueryRow(ctx, `
 		WITH old AS (SELECT * FROM infrastructure_state WHERE org_id = $1 AND infrastructure_device_id = $2),
 		put AS (INSERT INTO infrastructure_state AS o (org_id, infrastructure_device_id, system_name, description, location, contact, object_id,
-				system_at, interfaces_at, addresses_at, neighbors_at, forwarding_at, answered_at, mlag_peers, baseline_until, interfaces_first_at, interfaces_before, addresses_before)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, coalesce($14::jsonb, '[]'), $15, $16, $17, $18)
+				system_at, interfaces_at, addresses_at, neighbors_at, forwarding_at, answered_at, read_here_at, mlag_peers, baseline_until, interfaces_first_at, interfaces_before, addresses_before)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, coalesce($14::jsonb, '[]'), $15, $16, $17, $18)
 			ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET system_name = EXCLUDED.system_name, description = EXCLUDED.description,
 				location = EXCLUDED.location, contact = EXCLUDED.contact, object_id = EXCLUDED.object_id, system_at = EXCLUDED.system_at,
 				interfaces_at = EXCLUDED.interfaces_at, addresses_at = EXCLUDED.addresses_at, neighbors_at = EXCLUDED.neighbors_at, forwarding_at = EXCLUDED.forwarding_at,
-				answered_at = greatest(o.answered_at, EXCLUDED.answered_at), mlag_peers = coalesce($14::jsonb, o.mlag_peers), baseline_until = EXCLUDED.baseline_until,
+				answered_at = greatest(o.answered_at, EXCLUDED.answered_at), read_here_at = greatest(o.read_here_at, EXCLUDED.read_here_at),
+				mlag_peers = coalesce($14::jsonb, o.mlag_peers), baseline_until = EXCLUDED.baseline_until,
 				interfaces_first_at = EXCLUDED.interfaces_first_at, interfaces_before = EXCLUDED.interfaces_before, addresses_before = EXCLUDED.addresses_before
 			RETURNING system_name, description, location, contact)
 		SELECT (put.system_name, put.description, put.location, put.contact) IS DISTINCT FROM (old.system_name, old.description, old.location, old.contact)

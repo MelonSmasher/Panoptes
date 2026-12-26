@@ -1,5 +1,6 @@
 // Runs parsed queries over the sample devices, as the search index would.
 
+import { sampleWhose } from "../../../../api/whoseSample";
 import type { TextRange } from "../../../../text/untrusted";
 import type { Location } from "../network";
 import type { Binding, FoundWord, Service } from "../types";
@@ -88,6 +89,12 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
       return device.site ? [device.site.name] : [];
     case "tag":
       return [...new Set([...device.edits.tags, ...device.ruleTags])];
+    case "person.id":
+      return [sampleWhose(device.id).person ?? []].flat(); // the sample has no account's ID in its searches
+    case "person":
+    case "ownership":
+    case "use":
+      return [sampleWhose(device.id)[filter.name] ?? []].flat();
     case "device.type":
       return device.kind.type ? [device.kind.type] : [];
     case "support": {

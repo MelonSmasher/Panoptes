@@ -44,9 +44,28 @@ func TestVersionsInWords(t *testing.T) {
 // Whoever reads a caveat doesn't know our words for them.
 func TestEveryCaveatIsExplained(t *testing.T) {
 	t.Parallel()
-	for _, c := range []match.Caveat{match.Packaged, match.PartOfVersion, match.Update, match.Edition, match.Unspecific, match.EveryVersion, match.Conditional, match.Branches, match.Unrepaired, match.Disputed, match.OtherNumbers} {
+	for _, c := range []match.Caveat{match.Packaged, match.PartOfVersion, match.Update, match.Edition, match.Unspecific, match.EveryVersion, match.Conditional, match.Branches, match.Unrepaired, match.Disputed, match.OtherNumbers, match.System} {
 		if caveatText(c) == string(c) {
 			t.Errorf("nothing explains %q", c)
+		}
+	}
+}
+
+func TestWhatItNeeds(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		names    []string
+		software bool
+		want     string
+	}{
+		{[]string{"Alpine Linux"}, false, "It only matters on Alpine Linux, and Panoptes doesn't know this device's system."},
+		{[]string{"Windows", "macOS"}, false, "It only matters on Windows or macOS, and Panoptes doesn't know this device's system."},
+		{[]string{"A", "B", "C", "D", "E"}, false, "It only matters on A, B, C, or 2 more, and Panoptes doesn't know this device's system."},
+		{[]string{"PHP"}, true, "It only matters together with PHP, and Panoptes hasn't seen that here."},
+		{nil, false, "It only matters on some systems, or together with other software, and Panoptes doesn't know whether that's so here."},
+	} {
+		if got := systemText(tt.names, tt.software); got != tt.want {
+			t.Errorf("%q: %s", tt.names, got)
 		}
 	}
 }

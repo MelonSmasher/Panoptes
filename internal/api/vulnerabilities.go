@@ -346,8 +346,17 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 		m.Witness = witnesses[match.Source(source)]
 		m.NvdVersions = versionsOf(match.About(m.GetCpe(), about[cve].nvd))
 		m.VendorVersions = versionsOf(match.About(m.GetCpe(), about[cve].vendor))
-		for _, c := range caveats {
-			m.Caveats = append(m.Caveats, caveatText(match.Caveat(c)))
+		for _, caveat := range caveats {
+			if match.Caveat(caveat) == match.System {
+				says := about[cve].nvd
+				if match.Source(source) == match.Vendor {
+					says = about[cve].vendor
+				}
+				m.Caveats = append(m.Caveats, systemText(match.Needs(c, says)))
+				platform = "" // that says it better
+				continue
+			}
+			m.Caveats = append(m.Caveats, caveatText(match.Caveat(caveat)))
 		}
 		switch match.Platform(platform) {
 		case match.Confirmed:
@@ -454,6 +463,24 @@ func criterionText(c match.Criterion) string {
 	return name.Version
 }
 
+// systemText says what a vulnerability needs that nobody has seen on the device: one of some systems, or of other software.
+func systemText(names []string, software bool) string {
+	const most = 3
+	list := strings.Join(names[:min(len(names), most)], ", ")
+	switch more := len(names) - most; {
+	case len(names) == 0:
+		return caveatText(match.System)
+	case more > 0:
+		list += fmt.Sprintf(", or %d more", more)
+	default:
+		list = strings.Join(names, " or ")
+	}
+	if software {
+		return "It only matters together with " + list + ", and Panoptes hasn't seen that here."
+	}
+	return "It only matters on " + list + ", and Panoptes doesn't know this device's system."
+}
+
 func caveatText(c match.Caveat) string {
 	switch c {
 	case match.Packaged:
@@ -476,6 +503,8 @@ func caveatText(c match.Caveat) string {
 		return "The vendor hasn't named a version that repairs it, and may not have said so if there's one now."
 	case match.Disputed:
 		return "The NVD and the vendor don't agree on whether this version has it."
+	case match.System:
+		return "It only matters on some systems, or together with other software, and Panoptes doesn't know whether that's so here."
 	case match.OtherNumbers:
 		return "Only a version of Apple's own package is named, and those have other numbers than CUPS itself."
 	}

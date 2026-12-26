@@ -216,3 +216,83 @@ func TestIntegrationRounds(t *testing.T) {
 	w.want("the queue after the round", w.lines(`SELECT device_id FROM vuln_queue`))
 	w.want("the events", w.events())
 }
+
+// An upgrade can come while a device is being compared, one service after the other, and so can news about a CVE.
+// What only the older rules were sure of mustn't get out then. Everything else still does, however often something changes.
+func TestIntegrationNewRulesInTheMiddleOfARound(t *testing.T) {
+	t.Parallel()
+	const elsewhere, here = "CVE-2024-0001", "CVE-2024-0002" // the first only matters on Windows
+	w := newWorld(t)
+	w.e.cfg.Turn = 1 // one service at a time
+	older, newer := *w.e, w.e
+	older.rules--
+	older.weigh = func(s match.Software, _ string, nvd, vendor []match.Configuration) (match.Match, bool) {
+		m, ok := s.Weigh(nvd, vendor)
+		m.Confidence, m.Caveats = match.Likely, nil // they were sure of everything
+		return m, ok
+	}
+	w.e = &older
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	c := w.record(elsewhere, "server", "2.0", "high")
+	c.Configurations[0].Operator = "AND"
+	c.Configurations[0].Nodes = append(c.Configurations[0].Nodes, match.Node{Operator: "OR", Criteria: []match.Criterion{{Criteria: "cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"}}})
+	w.load(c, w.record(here, "server", "2.0", "high"))
+	w.kev("CVE-2024-0009") // the first list is no news
+	for port := 1; port <= 5; port++ {
+		w.serve("192.0.2.1", port, w.long(), "", "server:1.4")
+	}
+	w.want("by the older rules", w.drain(), "d1 vuln.new false "+here+","+elsewhere)
+
+	turn := func(what string, want ...string) {
+		t.Helper()
+		if n, err := w.e.Step(w.ctx, 1); err != nil || n != 1 {
+			t.Fatalf("%s: %d, %v", what, n, err)
+		}
+		w.want(what, w.events(), want...)
+	}
+	change := func() { w.exec(`UPDATE vuln_queue SET stamp = nextval('vuln_queue_stamp')`) }
+	w.exec(`INSERT INTO vuln_queue (org_id, device_id, rematch, baseline) VALUES ('acme', 'd1', true, false)`)
+	turn("the older rules begin a round")
+	turn("and go on")
+	w.step(time.Hour)
+	w.kev("CVE-2024-0009", elsewhere, here)
+	w.e = newer
+	if n, err := w.e.Renew(w.ctx); err != nil || n != 1 {
+		t.Fatalf("%d devices are compared again: %v", n, err)
+	}
+	// An older process that had begun before notes how far it has got, and knows nothing of the new rules.
+	w.exec(`UPDATE vuln_queue SET round_from = '', round_at = (SELECT max(vuln_place(s)) FROM active_services s WHERE s.port < 5)`)
+	turn("the first by the new rules", "d1 vuln.kev false "+here)
+	for n := range 3 {
+		change()
+		turn(fmt.Sprintf("something has changed, %d", n))
+	}
+	turn("nothing has changed")
+	change()
+	w.want("until the round is over", w.drain())
+	w.want("all matches", w.lines(`SELECT cve_id, confidence, count(*) FROM vuln_matches GROUP BY 1, 2 ORDER BY 1`), elsewhere+" possible 5", here+" likely 5")
+
+	// Then it says what it runs on, and nobody has been told of that one.
+	w.serve("192.0.2.1", 3, w.long(), "Windows", "server:1.4")
+	w.want("on Windows", w.drain(), "d1 vuln.kev false "+elsewhere)
+	w.want("nobody hears of it twice", w.drain())
+}
+
+// Whatever changes meanwhile, a service that has been compared by the new rules is heard of before the round is over.
+func TestHadItsTurn(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		service, from, at string
+		want              bool
+	}{
+		{"b", "", "", false}, {"b", "a", "", false}, // no round
+		{"a", "", "b", true}, {"b", "", "b", true}, {"c", "", "b", false},
+		{"b", "b", "d", false}, {"c", "b", "d", true}, {"e", "b", "d", false},
+		{"e", "d", "b", true}, {"a", "d", "b", true}, {"c", "d", "b", false}, {"d", "d", "b", false}, // past the last one
+	} {
+		if got := had(tt.service, tt.from, tt.at); got != tt.want {
+			t.Errorf("%s, from %q to %q: %t", tt.service, tt.from, tt.at, got)
+		}
+	}
+}

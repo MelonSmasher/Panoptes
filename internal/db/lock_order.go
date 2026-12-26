@@ -15,6 +15,9 @@ package db
 //  5. Device MACs by (mac, address_space_id), bindings by binding_id,
 //     infrastructure_devices before their children, enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
+//     For silence, lock infrastructure_devices by ID, then infrastructure_contact by ID,
+//     then infrastructure_silent_days by ID and day. The timer also takes the switches lock.
+//     infrastructure_unanswered_days belongs to SNMPv2c alone. The timer never touches it.
 //  6. clock_state, a single row for the whole installation. Whoever looks at the clock (observe_clock) does it in
 //     a statement of its own and holds nothing. After it, there's only what's logged or queued.
 //

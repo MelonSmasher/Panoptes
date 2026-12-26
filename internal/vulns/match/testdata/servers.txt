@@ -12,7 +12,7 @@ alma-nginx: "nginx" "1.20.1" on "" ["cpe:2.3:a:f5:nginx:1.20.1:*:*:*:*:*:*:*"]
 alma-redis: "Redis" "6.2.24" on "Linux" ["cpe:2.3:a:redis:redis:6.2.24:*:*:*:*:*:*:*"]
 alma-ssh: "OpenSSH" "9.9" on "" ["cpe:2.3:a:openbsd:openssh:9.9:*:*:*:*:*:*:*"]
   CVE-2026-106552 possible, says both, but [packaged]
-  CVE-2026-123158 possible, says nvd, but [packaged], platform unconfirmed
+  CVE-2026-123158 possible, says nvd, but [packaged system], platform unconfirmed
   CVE-2026-35387 possible, says both, but [packaged]
 alma-vsftpd: "vsftpd" "3.0.5" on "" ["cpe:2.3:a:vsftpd_project:vsftpd:3.0.5:*:*:*:*:*:*:*"]
   CVE-2026-119567 possible, says vendor, but [packaged]
@@ -30,7 +30,7 @@ alpine-nginx: "nginx" "" on "" ["cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"]
 alpine-ssh: "OpenSSH" "9.7" on "" ["cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:*"]
   CVE-2024-6387 likely, says nvd
   CVE-2026-106552 likely, says both
-  CVE-2026-123158 likely, says nvd, platform unconfirmed
+  CVE-2026-123158 possible, says nvd, but [system], platform unconfirmed
   CVE-2026-35387 likely, says both
 alpine-telnetd: "" "" on "" []
 alpine-thttpd: "thttpd" "2.29" on "" ["cpe:2.3:a:acme:thttpd:2.29:*:*:*:*:*:*:*"]
@@ -81,7 +81,7 @@ gitea: "" "" on "" []
 gitea-ssh: "OpenSSH" "9.7" on "" ["cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:*"]
   CVE-2024-6387 likely, says nvd
   CVE-2026-106552 likely, says both
-  CVE-2026-123158 likely, says nvd, platform unconfirmed
+  CVE-2026-123158 possible, says nvd, but [system], platform unconfirmed
   CVE-2026-35387 likely, says both
   next to SSH from alma: possible, alpine: likely, debian: likely, ubuntu: likely
 gunicorn: "gunicorn" "" on "" ["cpe:2.3:a:gunicorn:gunicorn:*:*:*:*:*:*:*:*"]

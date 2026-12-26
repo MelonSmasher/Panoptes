@@ -30,6 +30,7 @@ func TestEvaluate(t *testing.T) {
 	server := []string{"cpe:2.3:a:example:server:1.5:*:*:*:*:*:*:*"}
 	fits, misses := app("server", "1.5"), app("server", "1.4")
 	windows, debian := on("cpe:2.3:o:microsoft:windows:-"), on("cpe:2.3:o:debian:debian_linux")
+	server2003, linux := on("cpe:2.3:o:microsoft:windows_server_2003"), on("cpe:2.3:o:linux:linux_kernel:-")
 	box, library := on("cpe:2.3:h:example:box"), on("cpe:2.3:a:example:library:3.0")
 	not := func(n Node) Node { n.Negate = true; return n }
 	with := func(c Criterion, change func(*Criterion)) Criterion { change(&c); return c }
@@ -51,18 +52,23 @@ func TestEvaluate(t *testing.T) {
 		{name: "a criterion that isn't vulnerable", tree: []Configuration{{Nodes: []Node{any_(with(fits, func(c *Criterion) { c.Vulnerable = false }))}}}},
 
 		{name: "on Windows, and it is", os: "Windows", tree: both(any_(fits), any_(windows)), want: "likely confirmed"},
-		{name: "on Windows, and nobody knows", tree: both(any_(fits), any_(windows)), want: "likely unconfirmed"},
+		{name: "on Windows, and nobody knows", tree: both(any_(fits), any_(windows)), want: "possible unconfirmed"},
 		{name: "on Windows, and it's Debian", os: "Debian", tree: both(any_(fits), any_(windows))},
 		{name: "on Debian or Windows, and it's Debian", os: "Debian", tree: both(any_(fits), any_(windows, debian)), want: "possible confirmed"},
 		{name: "on Debian, and it's Ubuntu", os: "Ubuntu", tree: both(any_(fits), any_(debian))},
-		{name: "on Debian, and it's some Linux", os: "Linux", tree: both(any_(fits), any_(debian)), want: "likely unconfirmed"},
-		{name: "on hardware that nobody knows", os: "Windows", tree: both(any_(fits), any_(box)), want: "likely unconfirmed"},
+		{name: "on Debian, and it's some Linux", os: "Linux", tree: both(any_(fits), any_(debian)), want: "possible unconfirmed"},
+		{name: "on hardware that nobody knows", os: "Windows", tree: both(any_(fits), any_(box)), want: "possible unconfirmed"},
+		{name: "on a version of Windows, and it's one of them", os: "Windows", tree: both(any_(fits), any_(server2003)), want: "likely unconfirmed"},
+		{name: "on a version of Windows, and nobody knows", tree: both(any_(fits), any_(server2003)), want: "possible unconfirmed"},
+		{name: "on Linux, and nobody knows", tree: both(any_(fits), any_(linux)), want: "likely unconfirmed"},
+		{name: "on Debian or Linux, and nobody knows", tree: both(any_(fits), any_(debian, linux)), want: "likely unconfirmed"},
+		{name: "on Debian, or anywhere", tree: []Configuration{both(any_(fits), any_(debian))[0], {Nodes: []Node{any_(fits)}}}, want: "likely"},
 		{name: "the other way around", os: "Windows", tree: both(any_(windows), any_(fits)), want: "likely confirmed"},
 		{name: "on Windows, but another version", os: "Windows", tree: both(any_(misses), any_(windows))},
 
 		{name: "with a library that another service has", others: []string{"cpe:2.3:a:example:library:3.0:*:*:*:*:*:*:*"},
 			tree: both(any_(fits), any_(library)), want: "likely confirmed"},
-		{name: "with a library that nobody has seen", tree: both(any_(fits), any_(library)), want: "likely unconfirmed"},
+		{name: "with a library that nobody has seen", tree: both(any_(fits), any_(library)), want: "possible unconfirmed"},
 		{name: "only another service has it", others: []string{"cpe:2.3:a:example:library:3.0:*:*:*:*:*:*:*"},
 			tree: []Configuration{{Nodes: []Node{any_(app("library", "3.0"))}}}},
 
@@ -77,7 +83,7 @@ func TestEvaluate(t *testing.T) {
 			tree: []Configuration{{Nodes: []Node{any_(with(fits, func(c *Criterion) { c.Criteria = "cpe:2.3:a:example:server:1.5:*:*:*:*:windows:*:*" }))}}}},
 		{name: "for Windows, and it's Debian", os: "Debian",
 			tree: []Configuration{{Nodes: []Node{any_(with(fits, func(c *Criterion) { c.Criteria = "cpe:2.3:a:example:server:1.5:*:*:*:*:windows:*:*" }))}}}},
-		{name: "for some other platform", want: "likely unconfirmed",
+		{name: "for some other platform", want: "possible unconfirmed",
 			tree: []Configuration{{Nodes: []Node{any_(with(fits, func(c *Criterion) { c.Criteria = "cpe:2.3:a:example:server:1.5:*:*:*:*:wordpress:*:*" }))}}}},
 
 		{name: "a service pack that the version doesn't tell", want: "possible",

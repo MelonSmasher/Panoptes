@@ -22,7 +22,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 18
+const projection = 19
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -92,6 +92,11 @@ type Document struct {
 	RuleTags []string `json:"rule_tags,omitempty"`
 	// Note is what users wrote about it.
 	Note string `json:"note,omitempty"`
+	// Person, Ownership and Use are for administrators only. Whoever gives a document to anybody else leaves out People.
+	Person    string `json:"person,omitempty"`
+	PersonID  string `json:"person_id,omitempty"`
+	Ownership string `json:"ownership,omitempty"`
+	Use       string `json:"use,omitempty"`
 
 	FirstSeen time.Time `json:"first_seen,omitzero"`
 	LastSeen  time.Time `json:"last_seen,omitzero"`
@@ -118,6 +123,9 @@ type Document struct {
 	// aren't there.
 	MissingServices int `json:"missing_services,omitempty"`
 }
+
+// People are the parts of a document that only administrators get to see.
+var People = []string{"person", "person_id", "ownership", "use"}
 
 // Kind is what kind of device something is.
 type Kind struct {
@@ -319,7 +327,7 @@ func Project(d Device) Document {
 	doc := Document{Reading: d.Reading, SupportEnd: d.SupportEnd, SupportRegular: d.SupportRegular,
 		OrgID: d.OrgID, DeviceID: d.DeviceID, Version: d.Version,
 		Status: d.status(), Randomized: d.Randomized, Known: d.Known, Visitor: d.Visitor,
-		MACs: sorted(d.MACs), Vendors: sorted(d.Vendors), Site: d.Site, Tags: sorted(d.Tags), Note: d.Note,
+		MACs: sorted(d.MACs), Vendors: sorted(d.Vendors), Site: d.Site, Tags: sorted(d.Tags), Note: d.Note, Person: d.Person, PersonID: d.PersonID, Ownership: d.Ownership, Use: d.Use,
 		FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, ArrivedAt: d.ArrivedAt,
 	}
 	doc.ProbableVendors = sorted(slices.DeleteFunc(slices.Clone(d.ProbableVendors), func(v string) bool { return slices.Contains(d.Vendors, v) }))

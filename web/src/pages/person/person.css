@@ -1,0 +1,120 @@
+.somebody__part {
+  padding-top: var(--space-6);
+}
+
+/* As far from the name as a device's first line is. */
+.somebody .device__know {
+  grid-column: 1 / -1;
+  margin-top: 0.625rem;
+}
+
+/* What the page is about ends here. */
+.device__head + .somebody__part {
+  border-top: var(--rule-thick);
+}
+
+.somebody__part ~ .somebody__part {
+  margin-top: var(--space-8);
+}
+
+.somebody__title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.somebody__search > a {
+  font-weight: var(--strong);
+}
+
+.somebody__device {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1.4fr) minmax(0, 1fr) 15rem;
+  gap: var(--space-1) var(--space-8);
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-top: var(--rule);
+  overflow-wrap: anywhere;
+}
+
+/* Whose it is and what it is: two columns where there's room, and one line on a phone. */
+.somebody__about {
+  display: contents;
+}
+
+.somebody__more {
+  padding-top: var(--space-3);
+  border-top: var(--rule);
+}
+
+.somebody__name {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+}
+
+.somebody__name a {
+  text-decoration: none;
+}
+
+.somebody__name a:hover {
+  text-decoration: var(--pointed);
+}
+
+.somebody__device--gone .somebody__name {
+  color: var(--quiet);
+}
+
+.somebody__when {
+  text-align: right;
+}
+
+.somebody__when .quiet {
+  display: block;
+}
+
+@media (max-width: 62.5rem) {
+  .somebody__device {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .somebody__about {
+    display: block;
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .somebody__about > p {
+    display: inline;
+  }
+
+  .somebody__when {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+}
+
+/* On a phone, each device has two lines: its name and when, then whose and what it is. */
+@media (max-width: 43.75rem) {
+  .somebody .device__know {
+    margin-top: 0;
+  }
+
+  .somebody__device {
+    column-gap: var(--space-4);
+  }
+
+  .somebody__about {
+    grid-column: 1 / -1;
+  }
+
+  .somebody__when {
+    grid-row: 1;
+  }
+
+  .somebody__when .quiet {
+    display: none;
+  }
+}

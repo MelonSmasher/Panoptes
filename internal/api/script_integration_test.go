@@ -201,6 +201,7 @@ func TestIntegrationScriptsCantTellWhatTheyArentFor(t *testing.T) {
 		a, b := bare("a", 0), bare("b", time.Hour)
 		if hidden == 1 {
 			a.Note = "the password is swordfish"
+			a.Person, a.PersonID, a.Ownership, a.Use = `EXAMPLE\swordfish`, "S-1-5-21-1-1-1-7", "personal", "main"
 			sv := &a.Services[0]
 			sv.Vulns = []indexer.Vulnerability{{ID: "CVE-2024-0001", KEV: true, Severity: "critical", Confidence: "likely"}}
 			for n := range 10_000 { // more than fit
@@ -222,6 +223,7 @@ func TestIntegrationScriptsCantTellWhatTheyArentFor(t *testing.T) {
 		http.StatusOK: {"swordfish", "-swordfish", "ssh", "service.text:swordfish", "-service.text:swordfish", "data:swordfish", "tag:login", "ocr"},
 		http.StatusForbidden: {
 			"note:password", "-note:password", "all:swordfish", "all:cve", "has_vuln:true", "has_vuln:false", "-has_vuln:true", "vuln:CVE-2024-0001", "vuln.kev:true", "vuln.unchecked:true", "vuln.suppressed:true",
+			"person:swordfish", "-person:swordfish", "person.id:S-1-5-21-1-1-1-7", "ownership:personal", "-use:main", "port:22 OR use:main",
 			"has_screenshot:true", "screenshot.label:login", "screenshot.ocr_text:swordfish", "port:22 OR has_vuln:true",
 		},
 		http.StatusBadRequest: {"has_vulm:true", "vulns:x"},
@@ -516,6 +518,8 @@ func TestIntegrationScriptsCantTellFromADevice(t *testing.T) {
 			f.exec(`DELETE FROM vuln_matches`)
 		} else {
 			f.exec(`UPDATE devices SET notes = 'the password is swordfish'`)
+			f.exec(`INSERT INTO device_whose (org_id, device_id, ownership, use, person, account, at_least, points, days, computer, computers, maybe_anew, policies, barred, unsure, changed_at)
+				VALUES ('acme', 'd1', 'personal', 'main', 'S-1-5-21-1-1-1-7', 'EXAMPLE\swordfish', false, 6, 6, '', 0, false, '[]', false, false, now())`)
 			said.Screenshot = &enrichv1.Screenshot{OcrText: "swordfish"}
 		}
 		raw, err := proto.Marshal(said)

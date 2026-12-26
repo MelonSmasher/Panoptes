@@ -553,3 +553,94 @@ func TestWhatServersSayRandom(t *testing.T) {
 		}
 	})
 }
+
+// The one that this is about: a way into OpenSSH that attackers use, and only on Alpine Linux. Nobody knows what
+// a switch runs, so every switch counted as one that has it.
+func TestOnlyOnACertainSystem(t *testing.T) {
+	t.Parallel()
+	software := vulnerable("openbsd:openssh:*")
+	software.EndExcluding = "10.6"
+	alpine, linux := Criterion{Criteria: "cpe:2.3:o:alpinelinux:alpine_linux:*:*:*:*:*:*:*:*", EndExcluding: "3.24.4"}, Criterion{Criteria: "cpe:2.3:o:linux:linux_kernel:-:*:*:*:*:*:*:*"}
+	only := func(c Criterion) []Configuration {
+		return []Configuration{{Operator: "AND", Nodes: []Node{{Criteria: []Criterion{software}}, {Criteria: []Criterion{c}}}}}
+	}
+	for name, tt := range map[string]struct {
+		os          string
+		nvd, vendor []Configuration
+		want        string
+	}{
+		"nobody knows the system":                        {"", only(alpine), nil, "nvd possible [system] unconfirmed"},
+		"the vendor only says that it's Linux":           {"", only(alpine), only(linux), "both possible [system] unconfirmed"},
+		"the vendor doesn't say":                         {"", only(alpine), one(software), "both possible [system] unconfirmed"},
+		"the NVD doesn't":                                {"", one(software), only(alpine), "both likely []"},
+		"it's Alpine Linux, in some version":             {"Alpine Linux", only(alpine), only(linux), "both possible [packaged] unconfirmed"},
+		"it's another system":                            {"Windows", only(alpine), only(linux), " "},
+		"any Linux will do, and nobody knows the system": {"", only(linux), nil, "nvd likely [] unconfirmed"},
+	} {
+		m, _ := New(Service{CPEs: []string{"cpe:2.3:a:openbsd:openssh:8.1:*:*:*:*:*:*:*"}, OS: tt.os}).Weigh(tt.nvd, tt.vendor)
+		got := fmt.Sprint(m.Source, " ", m.Confidence)
+		if m.Source != "" {
+			got = strings.TrimSpace(fmt.Sprint(got, " ", m.Caveats, " ", m.Platform))
+		}
+		if got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+		// Attackers using it is no reason to be sure of the system.
+		if slices.Contains(m.Caveats, System) && m.WithoutRepair() {
+			t.Errorf("%s: it counts as one without a repair", name)
+		}
+	}
+}
+
+// The page says what a match needs. A wrong sentence is worse than a general one, so there's a name only if it's clear.
+func TestNeeds(t *testing.T) {
+	t.Parallel()
+	mine := vulnerable("example:server:1.5")
+	node := func(list ...string) Node {
+		var n Node
+		for _, s := range list {
+			n.Criteria = append(n.Criteria, Criterion{Criteria: "cpe:2.3:" + s + ":*:*:*:*:*:*:*:*"})
+		}
+		return n
+	}
+	with := func(c Criterion, nodes ...Node) Configuration {
+		return Configuration{Operator: "AND", Nodes: append([]Node{{Criteria: []Criterion{c}}}, nodes...)}
+	}
+	negated, all := node("o:microsoft:windows"), node("a:example:one", "a:example:two")
+	negated.Negate, all.Operator = true, "AND"
+	forWindows, sibling := mine, vulnerable("example:tool:1.0")
+	forWindows.Criteria, sibling.Criteria = "cpe:2.3:a:example:server:1.5:*:*:*:*:windows:*:*", "cpe:2.3:a:example:tool:1.0:*:*:*:*:wordpress:*:*"
+	const windows, alpine, library = "o:microsoft:windows", "o:alpinelinux:alpine_linux", "a:example:some_library"
+	for name, tt := range map[string]struct {
+		criterion Criterion
+		tree      []Configuration
+		want      string
+	}{
+		"nothing":                              {mine, one(mine), "[] false"},
+		"a system":                             {mine, []Configuration{with(mine, node(alpine, alpine))}, "[Alpine Linux] false"},
+		"one of several":                       {mine, []Configuration{with(mine, node("o:microsoft:windows_server_2003", "o:apple:mac_os_x", "o:linux:linux_kernel"))}, "[Windows Server 2003 macOS Linux] false"},
+		"a machine":                            {mine, []Configuration{with(mine, node("h:example:box_100"))}, "[Box 100] false"},
+		"other software":                       {mine, []Configuration{with(mine, node(library))}, "[Some Library] true"},
+		"the other way around":                 {mine, []Configuration{{Operator: "AND", Nodes: []Node{node(alpine), {Criteria: []Criterion{mine}}}}}, "[Alpine Linux] false"},
+		"it's for one system":                  {forWindows, one(forWindows), "[Windows] false"},
+		"letters of all kinds":                 {mine, []Configuration{with(mine, node("o:example:\\é_os"))}, "[É Os] false"},
+		"another version is free":              {mine, append([]Configuration{with(mine, node(windows))}, one(vulnerable("example:server:2.0"))...), "[Windows] false"},
+		"another version needs something else": {mine, []Configuration{with(vulnerable("example:server:2.0"), node(alpine)), with(mine, node(windows))}, "[Windows] false"},
+		"a sibling is for something":           {mine, []Configuration{{Nodes: []Node{{Criteria: []Criterion{mine, sibling}}}}}, "[] false"},
+
+		// None of these can be said in one list.
+		"a system, or a library in another":  {mine, []Configuration{with(mine, node(windows)), with(mine, node(library))}, "[] false"},
+		"a system or a library":              {mine, []Configuration{with(mine, node(windows, library))}, "[] false"},
+		"two libraries at once":              {mine, []Configuration{with(mine, node("a:example:one"), node("a:example:two"))}, "[] false"},
+		"two libraries at once, in one node": {mine, []Configuration{with(mine, all)}, "[] false"},
+		"not on a system":                    {mine, []Configuration{with(mine, negated)}, "[] false"},
+		"for one system, and with a library": {forWindows, []Configuration{with(forWindows, node(library))}, "[] false"},
+		"it isn't in there":                  {mine, []Configuration{with(sibling, node(windows))}, "[] false"},
+		"something that nobody can read":     {mine, []Configuration{with(mine, Node{Criteria: []Criterion{{Criteria: "nonsense"}}})}, "[] false"},
+	} {
+		names, software := Needs(tt.criterion, tt.tree)
+		if got := fmt.Sprint(names, " ", software); got != tt.want {
+			t.Errorf("%s: %s, want %s", name, got, tt.want)
+		}
+	}
+}

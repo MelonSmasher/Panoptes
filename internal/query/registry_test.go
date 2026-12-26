@@ -186,6 +186,7 @@ func TestNewRegistryRejects(t *testing.T) {
 		"within one group":         {data, field(func(f *Field) { f.Type, f.FreeText = Text, true })},
 		"inside the value":         {data, field(func(*Field) {}), field(func(f *Field) { f.Name = "thing.part" })},
 		"store different things":   {data, field(func(*Field) {}), field(func(f *Field) { f.Name, f.Path, f.Type = "other", "thing", Words })},
+		"has to be the device's":   {data, field(func(f *Field) { f.Admins, f.Group = true, Service })},
 		"in thing":                 {data, field(func(f *Field) { f.Type = Bool }), field(func(f *Field) { f.Name, f.Path, f.Type, f.Within = "other", "thing", Bool, time.Hour })},
 	} {
 		if _, err := NewRegistry(fields, nil); err == nil || !strings.Contains(err.Error(), want) {

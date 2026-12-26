@@ -9,9 +9,11 @@ export function failing<T extends object>(api: T): T {
       return (...args: unknown[]): unknown => {
         const result: unknown = value.apply(target, args);
         if (!(result instanceof Promise)) return result;
-        return result.then(() => {
+        // Nor does it say then that something isn't there.
+        const fail = () => {
           throw new ConnectError("the database doesn't answer", Code.Unavailable);
-        });
+        };
+        return result.then(fail, fail);
       };
     },
   });

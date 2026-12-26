@@ -1,9 +1,10 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { createClient } from "@connectrpc/connect";
+import { Code, ConnectError, createClient } from "@connectrpc/connect";
+import { queryOptions } from "@tanstack/react-query";
 import { sampled, sampleIsNew } from "../auth/sample";
-import { GetDeviceWhoseResponse_Use as Use, Ownership as WireOwnership, WhoseService, type ByHand as WireByHand, type SignInAccount } from "../gen/panoptes/api/v1/whose_pb";
+import { GetDeviceWhoseResponse_Use as Use, Ownership as WireOwnership, WhoseService, type ByHand as WireByHand, type GetPersonResponse_Has, type SignInAccount } from "../gen/panoptes/api/v1/whose_pb";
 import { defineSource } from "./source";
-import { sampleSignIns } from "./whoseSample";
+import { sampleDevices, sampleSaid, sampleSignIns } from "./whoseSample";
 
 export type Ownership = "company" | "personal" | "unknown";
 export type ByHand = { by: string; at: Date };
@@ -64,6 +65,39 @@ export function dayOf(date: Date): string {
   return `on ${(ago > 300 ? oldDayFormat : dayFormat).format(date)}`;
 }
 
+/** A device, and what a person has to do with it. */
+export type HasDevice = {
+  device: Named;
+  type: string;
+  site?: Named;
+  hidden: boolean;
+  ownership: Ownership;
+  /** It's theirs, or they mainly use it. */
+  theirs: boolean;
+  since?: Date;
+  /** Maybe for longer than since: what was before that is gone. */
+  atLeast?: boolean;
+  byHand?: ByHand;
+  first?: Date;
+  last?: Date;
+  days: number;
+};
+/** An account, or a name that somebody has said by hand. Its devices come in pages: some of theirs, and then some of the others. */
+export type Person = {
+  name: string;
+  accountId: string;
+  counts?: boolean;
+  decided?: ByHand;
+  devices: HasDevice[];
+  /** Over all pages: how many are theirs, and on how many others they've signed in. */
+  total: number;
+  totalOthers: number;
+  /** Where they signed in last of all. */
+  last?: HasDevice;
+  /** Another account has had the name that was asked for as well. */
+  othersHadIt?: boolean;
+};
+
 /** What somebody says by hand. What's left out stays as it is. "unknown" and "" leave it to the sign-ins again. */
 export type Said = { ownership?: Ownership; person?: string };
 
@@ -73,6 +107,7 @@ interface Source {
   /** Says that the computers' names that these devices gave mean nothing. */
   dismiss(ids: string[]): Promise<void>;
   people(search: string, signal?: AbortSignal): Promise<string[]>;
+  person(name: string, page?: number, signal?: AbortSignal): Promise<Person>;
   settings(signal?: AbortSignal): Promise<WhoseSettings>;
   markPolicy(serverId: string, policy: string, personal: boolean): Promise<void>;
   /** What that would change: how many devices, and the kinds with the most of them. */
@@ -92,7 +127,7 @@ const byHand = (h?: WireByHand): ByHand | undefined => h && { by: h.by, at: time
 const account = (a: SignInAccount): Account => ({ id: a.accountId, name: a.account, devices: a.devices, some: a.some.map(named), person: a.person, decided: byHand(a.decided) });
 const named = (n: { id: string; name: string }): Named => ({ id: n.id, name: n.name });
 
-export const [useWhose] = defineSource<Source>((transport) => {
+export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
   if (import.meta.env.VITE_SAMPLE === "true") return sampled(sample());
   const client = createClient(WhoseService, transport);
   return {
@@ -108,6 +143,17 @@ export const [useWhose] = defineSource<Source>((transport) => {
       return client.setWhose({ deviceIds, person, ownership: ownership && wireOwnership[ownership] });
     },
     async people(search, signal) { return (await client.listPeople({ search }, { signal })).accounts; },
+    async person(name, page = 1, signal) {
+      const p = await client.getPerson({ name, page }, { signal });
+      const has = (d: GetPersonResponse_Has): HasDevice => ({
+        device: named(d.device!), type: d.type, site: d.site && named(d.site), hidden: d.hidden, ownership: ownerships[d.ownership] ?? "unknown", theirs: d.theirs,
+        since: date(d.since), atLeast: d.atLeast, byHand: byHand(d.byHand), first: date(d.first), last: date(d.last), days: d.days,
+      });
+      return {
+        name: p.name, accountId: p.accountId, counts: p.counts, decided: byHand(p.decided), total: p.total, totalOthers: p.totalOthers,
+        devices: p.devices.map(has), last: p.last && has(p.last), othersHadIt: p.othersHadIt,
+      };
+    },
     async settings(signal) {
       const s = await client.getWhoseSettings({}, { signal });
       return {
@@ -129,13 +175,16 @@ export const [useWhose] = defineSource<Source>((transport) => {
   };
 });
 
+/** People by a part of their name: 20 at most, in the order of the alphabet. */
+export const peopleQuery = (api: Source, search: string) => queryOptions({ queryKey: ["network-signins", "people", search], queryFn: ({ signal }) => api.people(search, signal) });
+
 function sample(): Source {
   const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
   const me = () => ({ by: "sam", at: new Date() });
   const none: Whose = { ownership: "unknown", person: "", use: "", personDays: 0, days: 0, computer: "", computers: 0, computersUnanswered: false, leftOut: [] };
   const signIns = sampleIsNew() ? {} : sampleSignIns();
   const said = new Map<string, { ownership?: Ownership; person?: string; by: ByHand }>();
-  if (!sampleIsNew()) said.set("dev_17", { ownership: "company", person: "Laboratory of applied acoustics, second floor, room 2.114", by: { by: "alma", at: ago(9) } });
+  if (!sampleIsNew()) said.set("dev_17", { ...sampleSaid.dev_17, by: { by: "alma", at: ago(9) } });
   const names: Record<string, string> = { dev_02: "tank", dev_03: "prn-front-desk", dev_41: "ws-birch" };
   const accounts: Account[] = sampleIsNew()
     ? []
@@ -178,7 +227,23 @@ function sample(): Source {
       return { changed: ids.length };
     },
     async dismiss(ids) { decide(ids); },
-    async people(search) { return ["EXAMPLE\\alma", "EXAMPLE\\lee", "EXAMPLE\\sam"].filter((p) => p.toLowerCase().includes(search.toLowerCase())); },
+    async people(search) { return ["alma", "help-desk", "jo", "lee", "robin", "sam"].map((n) => `EXAMPLE\\${n}`).filter((p) => p.toLowerCase().includes(search.toLowerCase())); },
+    async person(name) {
+      const same = (other: string) => other.toLowerCase() === name.toLowerCase();
+      const has = await Promise.all(
+        Object.entries(sampleDevices).map(async ([id, d]): Promise<HasDevice[]> => {
+          const is = await this.device(id);
+          const signedIn = signIns[id]?.entries.find((e) => e.kind === "person" && same(e.account));
+          const theirs = same(is.person);
+          if (!theirs && !signedIn) return [];
+          return [{ device: { id, name: d.name }, type: d.type, site: { id: "office", name: d.site }, hidden: false, ownership: is.ownership, theirs, since: ago(80), atLeast: id === "dev_02", byHand: is.personByHand, first: signedIn && ago(85), last: signedIn?.last, days: signedIn?.days ?? 0 }];
+        }),
+      );
+      const account = accounts.find((a) => same(a.name));
+      const devices = has.flat().toSorted((a, b) => Number(b.theirs) - Number(a.theirs) || (b.last?.getTime() ?? 0) - (a.last?.getTime() ?? 0));
+      if (!account && devices.length === 0) throw new ConnectError("nobody called that has signed in, or has a device", Code.NotFound);
+      return { name: account?.name ?? name, accountId: account?.id ?? "", counts: account?.person, decided: account?.decided, devices, total: devices.filter((d) => d.theirs).length, totalOthers: devices.filter((d) => !d.theirs).length, last: devices.filter((d) => d.last).toSorted((a, b) => b.last!.getTime() - a.last!.getTime())[0], othersHadIt: same("EXAMPLE\\robin") };
+    },
     async settings() { return { ...settings, accounts: accounts.filter((a) => a.devices > 10 || a.person !== undefined) }; },
     async previewPolicy(_, name) { return name === "Staff" ? { devices: 41, kinds: [{ type: "phone", devices: 28 }, { type: "general purpose", devices: 11 }, { type: "", devices: 2 }] } : { devices: 173, kinds: [{ type: "phone", devices: 149 }, { type: "PDA", devices: 24 }] }; },
     async accounts(search) { return accounts.filter((a) => a.name.toLowerCase().includes(search.trim().toLowerCase())); },

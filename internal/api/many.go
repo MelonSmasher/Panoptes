@@ -524,9 +524,12 @@ func (s *Server) writeLockedAgain(ctx context.Context, lock, fn func(pgx.Tx) err
 
 // ListFound implements the service.
 func (s searchService) ListFound(ctx context.Context, req *connect.Request[apiv1.ListFoundRequest]) (*connect.Response[apiv1.ListFoundResponse], error) {
-	q := s.parse(req.Msg.GetQuery())
+	q := s.parseFor(ctx, req.Msg.GetQuery())
 	if err := q.Err(); err != nil {
 		return nil, refuse(connect.CodeInvalidArgument, "there's a mistake in the query: %v", err)
+	}
+	if err := s.untilItKnows(ctx, q); err != nil {
+		return nil, err
 	}
 	compiled, err := hostindex.Compile(q, hostindex.Options{Now: s.minute()})
 	if err != nil {

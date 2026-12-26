@@ -53,6 +53,37 @@ func (s *Server) parse(text string) *query.Query {
 	return query.Parse(text, query.Options{Phase: indexer.Phase, WindowDays: s.cfg.WindowDays})
 }
 
+// parseFor is parse for whoever makes a call. What only administrators get to see is no filter for others.
+func (s *Server) parseFor(ctx context.Context, text string) *query.Query {
+	reg := query.ForUser(caller(ctx).may(admins))
+	q := query.Parse(text, query.Options{Registry: reg, Phase: indexer.Phase, WindowDays: s.cfg.WindowDays})
+	for i, e := range q.Errors {
+		if e.Code != query.CodeUnknownFilter {
+			continue
+		}
+		if name := text[e.Span.Start:e.Span.End]; query.Default().Lookup(name) != nil {
+			q.Errors[i].Message, q.Errors[i].Hint = "Only administrators can search for "+strings.ToLower(name)+":", ""
+		}
+	}
+	return q
+}
+
+// forEverybody refuses a search that looks at what only administrators get to see, for something that others see the results of.
+func forEverybody(q *query.Query, why string) error {
+	if f := q.ForAdmins(); f != nil {
+		return refuse(connect.CodeInvalidArgument, "%s, and only administrators may know what %s: finds", why, f.Name)
+	}
+	return nil
+}
+
+// besides adds what the caller doesn't get to see to the parts of documents that the index needn't send.
+func besides(ctx context.Context, parts []string) []string {
+	if caller(ctx).may(admins) {
+		return parts
+	}
+	return slices.Concat(parts, indexer.People)
+}
+
 // ListFilters implements the service.
 func (s searchService) ListFilters(ctx context.Context, _ *connect.Request[apiv1.ListFiltersRequest]) (*connect.Response[apiv1.ListFiltersResponse], error) {
 	resp := &apiv1.ListFiltersResponse{}
@@ -63,7 +94,7 @@ func (s searchService) ListFilters(ctx context.Context, _ *connect.Request[apiv1
 			return nil, err
 		}
 	}
-	for _, f := range query.Default().Fields(indexer.Phase) {
+	for _, f := range query.ForUser(caller(ctx).may(admins)).Fields(indexer.Phase) {
 		if f.Reading() && !readings {
 			continue
 		}
@@ -92,15 +123,15 @@ func subject(g *query.Group) apiv1.Subject {
 }
 
 // Parse implements the service.
-func (s searchService) Parse(_ context.Context, req *connect.Request[apiv1.ParseRequest]) (*connect.Response[apiv1.ParseResponse], error) {
-	return connect.NewResponse(&apiv1.ParseResponse{Query: parsed(s.parse(req.Msg.GetQuery()))}), nil
+func (s searchService) Parse(ctx context.Context, req *connect.Request[apiv1.ParseRequest]) (*connect.Response[apiv1.ParseResponse], error) {
+	return connect.NewResponse(&apiv1.ParseResponse{Query: parsed(s.parseFor(ctx, req.Msg.GetQuery()))}), nil
 }
 
 func parsed(q *query.Query) *apiv1.ParsedQuery {
 	p := &apiv1.ParsedQuery{Normalized: q.Normalized, Errors: issues(q.Text, q.Errors), Warnings: issues(q.Text, q.Warnings)}
 	for _, a := range q.Alternatives {
 		p.Alternatives = append(p.Alternatives, &apiv1.Alternative{
-			Device: terms(a.Device), Present: objects(a.Present), Absent: objects(a.Absent),
+			Device: terms(q, a.Device), Present: objects(q, a.Present), Absent: objects(q, a.Absent),
 		})
 	}
 	return p
@@ -122,18 +153,18 @@ func textRange(start, end int) *apiv1.TextRange {
 	return &apiv1.TextRange{Start: uint32(start), End: uint32(end)} //nolint:gosec // positions in text that fits in memory
 }
 
-func terms(list []query.Term) []*apiv1.Term {
+func terms(q *query.Query, list []query.Term) []*apiv1.Term {
 	var out []*apiv1.Term
 	for _, t := range list {
-		out = append(out, &apiv1.Term{Text: t.String(), Filter: t.Field.Name, Implied: t.Default, Called: query.Default().IsCalled(t.Field)})
+		out = append(out, &apiv1.Term{Text: t.String(), Filter: t.Field.Name, Implied: t.Default, Called: q.Registry.IsCalled(t.Field)})
 	}
 	return out
 }
 
-func objects(list []*query.Object) []*apiv1.QueryObject {
+func objects(q *query.Query, list []*query.Object) []*apiv1.QueryObject {
 	var out []*apiv1.QueryObject
 	for _, o := range list {
-		out = append(out, &apiv1.QueryObject{Subject: subject(o.Group), Terms: terms(o.Terms), Present: objects(o.Present), Absent: objects(o.Absent)})
+		out = append(out, &apiv1.QueryObject{Subject: subject(o.Group), Terms: terms(q, o.Terms), Present: objects(q, o.Present), Absent: objects(q, o.Absent)})
 	}
 	return out
 }
@@ -214,9 +245,9 @@ func (s *Server) minute() time.Time { return s.now().UTC().Truncate(time.Minute)
 // run runs a search for the caller. If the query has mistakes, there's nothing but that in
 // the results.
 func (s *Server) run(ctx context.Context, what search) (results, error) {
-	q := s.parse(what.text)
+	q := s.parseFor(ctx, what.text)
 	r := results{query: q}
-	facets, err := s.facets(what.facets)
+	facets, err := s.facets(ctx, what.facets)
 	if err != nil || q.Err() != nil {
 		return r, err
 	}
@@ -230,7 +261,7 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 	}
 	body := hostindex.Object{
 		"query": mine(ctx, compiled.Query), "size": what.size, "from": min(what.from, maxWindow-what.size),
-		"track_total_hits": true, "timeout": searchTime, "_source": hostindex.Object{"excludes": notInHits},
+		"track_total_hits": true, "timeout": searchTime, "_source": hostindex.Object{"excludes": besides(ctx, notInHits)},
 		// The ID settles the order of devices that were last seen at the same moment.
 		"sort": []hostindex.Object{{"last_seen": hostindex.Object{"order": "desc"}}, {"_id": hostindex.Object{"order": "asc"}}},
 	}
@@ -243,7 +274,7 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 		if r.namesFirst = len(rank) > 0; r.namesFirst {
 			body["sort"] = append([]hostindex.Object{{"_score": hostindex.Object{"order": "desc"}}}, body["sort"].([]hostindex.Object)...)
 			// A note is only there to say where a word is.
-			body["_source"] = hostindex.Object{"excludes": slices.DeleteFunc(slices.Clone(notInHits), func(s string) bool { return s == "note" })}
+			body["_source"] = hostindex.Object{"excludes": besides(ctx, slices.DeleteFunc(slices.Clone(notInHits), func(s string) bool { return s == "note" }))}
 		}
 	}
 	if len(facets) > 0 {
@@ -256,6 +287,9 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 		return r, err
 	}
 	r.devices = found.Hits.Total.Value
+	if f := q.ForAdmins(); f != nil && !s.knowsPeople(ctx) {
+		q.Warnings = append(q.Warnings, query.Issue{Code: query.CodeNotAvailable, Message: "The search index is being built anew, and until that's done it doesn't know who has which device. So don't go by what " + f.Name + ": finds yet"})
+	}
 	for _, f := range facets {
 		buckets, err := hostindex.Buckets(found.Aggregations[f.Field.Name])
 		if err != nil {
@@ -292,7 +326,7 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 }
 
 // facets checks which facets a request asks for.
-func (s *Server) facets(list []*apiv1.FacetRequest) ([]query.Facet, error) {
+func (s *Server) facets(ctx context.Context, list []*apiv1.FacetRequest) ([]query.Facet, error) {
 	if len(list) > query.MaxFacets {
 		return nil, refuse(connect.CodeInvalidArgument, "%d facets are too many; the most is %d", len(list), query.MaxFacets)
 	}
@@ -305,7 +339,7 @@ func (s *Server) facets(list []*apiv1.FacetRequest) ([]query.Facet, error) {
 		if strings.ContainsAny(name, ":,") {
 			return nil, refuse(connect.CodeInvalidArgument, "%q isn't the name of a filter", name)
 		}
-		facets, issues := query.ParseFacets(name, int(size), query.Options{Phase: indexer.Phase})
+		facets, issues := query.ParseFacets(name, int(size), query.Options{Registry: query.ForUser(caller(ctx).may(admins)), Phase: indexer.Phase})
 		if len(issues) > 0 {
 			return nil, refuse(connect.CodeInvalidArgument, "%s", issues[0].Message)
 		}
@@ -351,6 +385,32 @@ func (s *Server) ask(ctx context.Context, body hostindex.Object) (*found, error)
 		return nil, errLate
 	}
 	return &f, nil
+}
+
+// knowsPeople reports whether the index has whose the devices are. After an upgrade, the one from before answers until the new one is
+// complete, and doesn't. If there's no telling, it does.
+func (s *Server) knowsPeople(ctx context.Context) bool {
+	var has struct {
+		Fields map[string]json.RawMessage `json:"fields"`
+	}
+	if err := s.askIndex(ctx, "/"+s.cfg.Index+"/_field_caps?fields=person_id", nil, &has); err != nil {
+		s.log.WarnContext(ctx, "can't ask the search index whether it knows whose the devices are", "error", err)
+		return true
+	}
+	return has.Fields["person_id"] != nil
+}
+
+// untilItKnows refuses what depends on whose the devices are as long as the index doesn't know that. It's for answers that can't have a
+// warning with them: a search for what isn't the company's finds every device until then.
+func (s *Server) untilItKnows(ctx context.Context, q *query.Query, facets ...query.Facet) error {
+	f := q.ForAdmins()
+	if i := slices.IndexFunc(facets, func(f query.Facet) bool { return f.Field.Admins }); f == nil && i >= 0 {
+		f = facets[i].Field
+	}
+	if f == nil || s.knowsPeople(ctx) {
+		return nil
+	}
+	return refuse(connect.CodeFailedPrecondition, "the search index is being built anew, and until that's done it doesn't know who has which device. So %s: can't be used for this yet; try again in a few minutes", f.Name)
 }
 
 // askIndex sends a request to the index, once it's this one's turn.
@@ -420,7 +480,7 @@ var statuses = map[string]apiv1.Status{
 func hit(d indexer.Document, matches []hostindex.Match, marks *hostindex.Highlight, now time.Time) *apiv1.Hit {
 	h := &apiv1.Hit{
 		DeviceId: d.DeviceID, Status: statuses[d.Status], Site: named(d.Site), Vendors: d.Vendors, ProbableVendors: d.ProbableVendors,
-		Randomized: d.Randomized, HasVuln: d.HasVuln, Macs: d.MACs, Tags: d.Tags, RuleTags: d.RuleTags, IsNew: d.IsNew(now),
+		Randomized: d.Randomized, HasVuln: d.HasVuln, Macs: d.MACs, Tags: d.Tags, RuleTags: d.RuleTags, IsNew: d.IsNew(now), Person: d.Person, Ownership: d.Ownership, Use: d.Use,
 		FirstSeenAt: timestamp(&d.FirstSeen), LastSeenAt: timestamp(&d.LastSeen),
 		AddressCount: count(d.Bindings), ServiceCount: count(d.Services), LocationCount: count(d.Locations),
 	}
@@ -761,7 +821,7 @@ func serviceKey(s indexer.Service) string {
 
 // fieldValues lists the values that part of a document has for the filters on a group, in
 // the order of the filters. The part is encoded first, because that's how the filters know
-// their way around it.
+// their way around it. What only administrators get to see isn't there, whoever asks.
 func fieldValues(part any, group *query.Group, but ...string) []*apiv1.FilterValue {
 	raw, err := json.Marshal(part)
 	if err != nil {
@@ -775,7 +835,7 @@ func fieldValues(part any, group *query.Group, but ...string) []*apiv1.FilterVal
 	}
 	var out []*apiv1.FilterValue
 	for _, f := range query.Default().Fields(indexer.Phase) {
-		if f.Reading() || f.Group != group || slices.Contains(but, f.Name) || f.Type == query.Everything {
+		if f.Reading() || f.Admins || f.Group != group || slices.Contains(but, f.Name) || f.Type == query.Everything {
 			continue
 		}
 		path := f.IndexPath()

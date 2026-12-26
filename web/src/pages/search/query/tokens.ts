@@ -70,7 +70,7 @@ export function typingAt(query: string, cursor: number): Typing {
 }
 
 /** The value inside quotes, even if they aren't closed yet. internal/query reads them the same way. */
-function unquote(s: string): string {
+export function unquote(s: string): string {
   const inside = /^"((?:\\["\\]|[^"])*)"?$/.exec(s)?.[1];
   return (
     inside?.replace(/\\(?:(["\\])|u([0-9a-f]{4}))/gi, (all, char?: string, number?: string) => {

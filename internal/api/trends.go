@@ -119,23 +119,28 @@ func (l *line) label(value string, sites map[string]string) string {
 }
 
 // trackedSearches returns the tracked searches that a user can see, by name: one, or all of them if
-// id is empty.
+// id is empty. None may be about what only administrators get to see. Should one be, or have been, nobody else sees any of its numbers,
+// even if it's their own search: they could have been an administrator when they saved it.
 func trackedSearches(ctx context.Context, q db.Querier, who user, id string) ([]*apiv1.Trend, map[string]*query.Query, error) {
 	rows, _ := q.Query(ctx, `
-		SELECT s.search_id, s.name, s.normalized, t.filters, t.problem FROM trend_searches t JOIN saved_searches s USING (org_id, search_id)
+		SELECT s.search_id, s.name, s.normalized, t.filters, t.problem, ARRAY(SELECT q.normalized FROM trend_search_queries q WHERE (q.org_id, q.search_id) = (t.org_id, t.search_id)) FROM trend_searches t JOIN saved_searches s USING (org_id, search_id)
 		WHERE t.org_id = $1 AND (s.shared OR s.owner_id = $2) AND ($3 = '' OR s.search_id = $3) ORDER BY lower(s.name), s.search_id`, who.orgID, who.id, id)
 	searches := map[string]*query.Query{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.Trend, error) {
 		t := &apiv1.Trend{}
 		var normalized string
-		err := row.Scan(&t.TrendId, &t.Name, &normalized, &t.Filters, &t.Problem)
+		var earlier []string
+		err := row.Scan(&t.TrendId, &t.Name, &normalized, &t.Filters, &t.Problem, &earlier)
+		if !who.may(admins) && slices.ContainsFunc(append(earlier, normalized), func(q string) bool { return parseSaved(q).ForAdmins() != nil }) {
+			return nil, err
+		}
 		t.SavedSearch, searches[t.GetTrendId()] = &apiv1.Named{Id: t.GetTrendId(), Name: t.GetName()}, parseSaved(normalized)
 		return t, err
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing tracked searches: %w", err)
 	}
-	return list, searches, nil
+	return slices.DeleteFunc(list, func(t *apiv1.Trend) bool { return t == nil }), searches, nil
 }
 
 // lines returns everything that a trend counts.
@@ -530,6 +535,9 @@ func (s trendService) TrackSearch(ctx context.Context, req *connect.Request[apiv
 	}
 	var filters []string
 	for _, f := range facets {
+		if f.Field.Admins {
+			return nil, refuse(connect.CodeInvalidArgument, "%s: can't be tracked, since only administrators may know what it finds", f.Field.Name)
+		}
 		filters = append(filters, f.Field.Name) // it may have been asked for by another name
 	}
 	dropped := []string{}
@@ -546,6 +554,9 @@ func (s trendService) TrackSearch(ctx context.Context, req *connect.Request[apiv
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		saved, err := editSaved(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if err := forEverybody(parseSaved(saved.GetNormalized()), "a tracked search is counted for as long as it's there, whoever becomes its owner"); err != nil {
 			return err
 		}
 		before, _, err := trackedSearches(ctx, tx, who, id)

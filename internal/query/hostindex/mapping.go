@@ -178,7 +178,7 @@ func properties(reg *query.Registry, phase int) Object {
 			p = Object{"type": "date"}
 			put(root, "support_regular", Object{"type": "date"})
 		}
-		if slices.ContainsFunc(always, func(a *query.Field) bool { return a.Group == f.Group }) {
+		if f.Admins || slices.ContainsFunc(always, func(a *query.Field) bool { return a.Group == f.Group }) {
 			delete(p, "copy_to")
 		}
 		put(root, f.IndexPath(), p)

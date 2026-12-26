@@ -56,8 +56,12 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	fail := func(err error) { s.exportFailed(ctx, w, began, err) }
 
 	who := caller(ctx)
-	e, err := s.newExport(r.FormValue("q"), r.FormValue("format"), r.FormValue("per"))
+	e, err := s.newExport(ctx, r.FormValue("q"), r.FormValue("format"), r.FormValue("per"))
 	if err != nil {
+		fail(err)
+		return
+	}
+	if err := s.untilItKnows(ctx, e.query); err != nil {
 		fail(err)
 		return
 	}
@@ -67,7 +71,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	pages, err := s.openPages(ctx, mine(ctx, e.compiled.Query), notInResults)
+	pages, err := s.openPages(ctx, mine(ctx, e.compiled.Query), besides(ctx, notInResults))
 	if err != nil {
 		fail(err)
 		return
@@ -88,6 +92,11 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		}
 		hits, err := pages.next(ctx, min(size, s.cfg.ExportLimit-written))
 		if err != nil {
+			fail(err)
+			return
+		}
+		// It takes minutes, and who's asking could have another role by now, or none.
+		if err := s.stillMay(ctx, who); err != nil {
 			fail(err)
 			return
 		}
@@ -214,7 +223,7 @@ type exportFormat struct {
 	end               func(w io.Writer, e *export) error
 }
 
-func (s *Server) newExport(text, format, per string) (*export, error) {
+func (s *Server) newExport(ctx context.Context, text, format, per string) (*export, error) {
 	e := &export{incomplete: servicesMissing}
 	switch format {
 	case "csv":
@@ -231,7 +240,7 @@ func (s *Server) newExport(text, format, per string) (*export, error) {
 	default:
 		return nil, refuse(connect.CodeInvalidArgument, "an export is per device or per service")
 	}
-	if e.query = s.parse(text); e.query.Err() != nil {
+	if e.query = s.parseFor(ctx, text); e.query.Err() != nil {
 		return nil, refuse(connect.CodeInvalidArgument, "%s", e.query.Errors[0].Message)
 	}
 	e.aboutServices, e.words = about(e.query, query.Service), len(hostindex.Rank(e.query)) > 0

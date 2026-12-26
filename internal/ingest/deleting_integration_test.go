@@ -3,6 +3,7 @@
 package ingest
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,7 +20,8 @@ import (
 // Old devices go by themselves once somebody has set how long they're kept, and not before.
 func TestIntegrationOldDevicesGoByThemselves(t *testing.T) {
 	t.Parallel()
-	w := newWorldOn(t, dbtest.New(t))
+	d := dbtest.New(t)
+	w := newWorldOn(t, d)
 	i := w.ingest(t, Config{})
 	for id, days := range map[string]int{"old": 731, "older": 900, "young": 700, "tagged": 900} {
 		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen)
@@ -43,6 +45,22 @@ func TestIntegrationOldDevicesGoByThemselves(t *testing.T) {
 	w.exec(t, `INSERT INTO deletion_settings (org_id, by_hand, set_at) VALUES ('acme', true, now())`)
 	left("when only administrators can", "old", "older", "tagged", "young")
 	w.exec(t, `UPDATE deletion_settings SET by_age = true, by_hand = false, kept_days = 800`)
+	// A newer database can remain after the program goes back a version.
+	owner := d.Owner(t)
+	if _, err := owner.Exec(t.Context(), `INSERT INTO device_stores (table_name, fate, place, condition, changes)
+		VALUES ('future_devices', 'goes', 0, 'true', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.tick(t.Context(), time.Now(), []step{i.deleteOld, i.sweepDeleted}); err != nil {
+		t.Errorf("hourly work would repeat next tick: %v", err)
+	}
+	w.want(t, "nothing deleted", `SELECT device_id AS a FROM devices ORDER BY 1`, "old", "older", "tagged", "young")
+	if err := i.delete(t.Context(), "acme", []deletion.Order{{Org: "acme", Device: "older", How: deletion.Again}}); !errors.Is(err, deletion.ErrLists) {
+		t.Errorf("restore continued with an unknown table: %v", err)
+	}
+	if _, err := owner.Exec(t.Context(), `DELETE FROM device_stores WHERE table_name = 'future_devices'`); err != nil {
+		t.Fatal(err)
+	}
 	left("after 800 days", "old", "tagged", "young")
 	w.exec(t, `UPDATE deletion_settings SET kept_days = 730`)
 	left("after 2 years", "tagged", "young")

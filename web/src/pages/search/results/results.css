@@ -211,6 +211,15 @@ p.result__also.quiet .pivot {
   font-weight: inherit;
 }
 
+/* What it is comes first, and whose it is on the same line if there's room. */
+.result__whose {
+  overflow-wrap: anywhere;
+}
+
+.results__people {
+  margin: var(--space-3) 0;
+}
+
 .result__plug p {
   margin-top: 0.125rem;
   font-weight: var(--strong);

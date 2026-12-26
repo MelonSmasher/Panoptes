@@ -65,7 +65,7 @@ func (i *Ingest) keepTime(ctx context.Context) error {
 			steps := []step{i.indexReadings, i.syncCoverage, i.passTime, i.expireServices, i.forgetCharges, i.reviewVisitors, i.tellUnsure}
 			quiet, tidy := now.Sub(listened) >= min(quietEvery, i.cfg.Freshness/10), now.Sub(tidied) >= hourly
 			if quiet {
-				steps = append(steps, i.noticeQuiet, i.reviewSwitches, i.recordDeletions)
+				steps = append(steps, i.noticeQuiet, i.reviewSwitches, i.noticeSilentGear, i.recordDeletions)
 			}
 			if tidy {
 				steps = append(steps, i.expireDevices, i.tidy, i.dropLists, i.tidySwitches, i.countAtHome, i.noticeChanges, i.noteWatched, i.deleteOld, i.sweepDeleted)

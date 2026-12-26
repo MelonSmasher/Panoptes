@@ -5,6 +5,7 @@ import { dayOf, useWhose, type Account, type ByHand, type Introduced, type Polic
 import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
+import { PersonLink } from "../../../parts/PersonLink";
 import { useSettled } from "../../../parts/useSettled";
 import { explainFailure } from "../../../parts/useSubmit";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
@@ -293,6 +294,7 @@ function OneAccount({ account: { id, name, devices, some, person, decided } }: {
   return (
     <Entry
       name={name}
+      title={<PersonLink name={name} />}
       actions={[
         ...(person === false ? [] : [{ name: "Leave it out", run: () => change(() => api.markAccount(id, false), `That account doesn't count any more. ${soon}`) }]),
         // A teacher in many rooms is a person all the same, and needn't be offered again.

@@ -13,7 +13,9 @@ service WhoseService {
   // SetWhose says it by hand, for up to 1,000 devices: all of them or none. That counts over whatever the sign-ins say, until
   // somebody takes it back.
   rpc SetWhose(SetWhoseRequest) returns (SetWhoseResponse);
-  // ListPeople finds accounts that have signed in, for saying who has a device.
+  // GetPerson has the devices of an account, or of any name that somebody has said by hand.
+  rpc GetPerson(GetPersonRequest) returns (GetPersonResponse);
+  // ListPeople finds accounts that have signed in and names that somebody has said by hand.
   rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse);
 
   // GetWhoseSettings has what administrators say about all sign-ins, and what they could look at.
@@ -113,6 +115,54 @@ message SetWhoseResponse {
   LeftAlone left_alone = 3;
   // For DeviceService.UndoUpdateDevices, if it was for more than one device. Empty if nothing has changed.
   string batch_id = 4;
+}
+
+message GetPersonRequest {
+  // As it's written anywhere else here. Capital letters make no difference.
+  string name = 1;
+  // The first one is 1.
+  uint32 page = 2;
+}
+
+message GetPersonResponse {
+  message Has {
+    Named device = 1;
+    // As in Hit.type.
+    string type = 2;
+    Named site = 3;
+    // Nobody has seen it for long, so lists leave it out.
+    bool hidden = 4;
+    Ownership ownership = 5;
+    // It's theirs, or they mainly use it. Otherwise, they've only signed in on it.
+    bool theirs = 6;
+    // Since when that's so. That's a day in UTC, or when somebody has said so.
+    google.protobuf.Timestamp since = 7;
+    // It may have been so for longer, but the days before that are gone.
+    bool at_least = 12;
+    // Set if somebody has said that it's theirs.
+    ByHand by_hand = 8;
+    // Unset if they have never signed in on it.
+    google.protobuf.Timestamp first = 9;
+    google.protobuf.Timestamp last = 10;
+    // On how many of the last 90 days, in UTC.
+    uint32 days = 11;
+  }
+  // The name that it goes by now.
+  string name = 1;
+  // Unset if it's just a name.
+  string account_id = 2;
+  // What somebody has decided: see SignInAccount.
+  optional bool counts = 3;
+  ByHand decided = 4;
+  // On this page: up to 200 of theirs, and then up to 200 of the others. In each, where they signed in last comes first.
+  repeated Has devices = 5;
+  // Over all pages: how many are theirs, and on how many others they've signed in.
+  uint32 total = 6;
+  uint32 total_others = 7;
+  // Where they signed in last of all, whichever page that's on. Unset if they have never signed in on any that's still here.
+  Has last = 8;
+  // Another account has had the name that was asked for as well. What's here is of whoever signed in with it last, and nothing of the others.
+  bool others_had_it = 9;
 }
 
 message ListPeopleRequest {

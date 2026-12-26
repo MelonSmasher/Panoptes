@@ -30,7 +30,8 @@ case "$*" in
 "rmi "*-running) rm "$FAKE/held" ;;
 "image inspect "*-previous) [[ ! -e $FAKE/pruned && (-e $FAKE/built || -e $FAKE/pulled) ]] ;;
 "inspect --format {{.State.Health.Status}} "*) [[ -e $FAKE/unhealthy ]] && echo unhealthy || echo healthy ;;
-*" ps --status running --quiet panoptes" | *" ps --quiet panoptes" | *" ps --all --quiet") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
+*" ps --status running --quiet panoptes" | *" ps --quiet panoptes") [[ ! -e $FAKE/down && ! -e $FAKE/off ]] && echo c1 || true ;;
+*" ps --all --quiet") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
 "inspect --format {{index "*) [[ ! -e $FAKE/revision ]] || cat "$FAKE/revision" ;;
 "inspect --format {{.Image}} c1") echo sha256:1 ;;
 "inspect --format {{.Image}} "*) printf '%s\n' "sha256:1 registry.example.com/panoptes:dev" "sha256:2 postgres:18" ;;
@@ -60,7 +61,8 @@ case "$*" in
 *" ps --quiet nats nats-auth") echo c1 ;;
 "inspect --format '{{.State.StartedAt}}' "*) echo "'2026-01-02T03:04:05.678901234Z'" ;;
 *" psql "*"FROM bus_guard"*) if [[ -e $FAKE/unguarded ]]; then echo f; else echo t; fi ;;
-*" psql "*"UPDATE vuln_rules"* | *" stop vulndata") ;;
+*" psql "*"UPDATE vuln_rules"* | *" stop vulndata" | *" rm --stop --force opensearch") ;;
+*" stop panoptes") touch "$FAKE/off" ;;
 *" pg_dumpall "*) printf '%s\n' "CREATE ROLE panoptes_owner;" "ALTER ROLE panoptes_owner WITH SUPERUSER;" "CREATE ROLE panoptes_app;" ;;
 *" pg_dump "*) echo "the devices" ;;
 *" PANOPTES_RESTORE_FROM="*" migrate") touch "$FAKE/volume.deletions" ;;
@@ -96,7 +98,7 @@ case "$*" in
 		echo "$id" >>"$FAKE/removed"
 	done
 	;;
-*" up --detach --wait") rm "$FAKE/stopped" "$FAKE/removed" ;;
+*" up --detach --wait") rm -f "$FAKE/stopped" "$FAKE/removed" "$FAKE/off" ;;
 *" up "*) ;;
 *)
 	echo "fake docker: what's $*" >&2

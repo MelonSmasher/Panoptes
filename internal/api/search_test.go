@@ -132,6 +132,8 @@ func TestFieldValues(t *testing.T) {
 	doc := indexer.Document{
 		MACs: []string{"00:00:5e:00:53:01", "00:00:5e:00:53:02"}, Site: &indexer.Ref{ID: "s-1", Name: "Office"}, Randomized: true,
 		DHCP: &indexer.DHCP{Fingerprint: "1,3"},
+		// These are only for administrators, and whoever calls this doesn't say for whom it is.
+		Person: `EXAMPLE\sam`, PersonID: "S-1-5-21-1-1-1-7", Ownership: "personal", Use: "main",
 	}
 	got := map[string][]string{}
 	for _, v := range fieldValues(doc, nil, "status", "vendor", "has_vuln") {
@@ -249,9 +251,16 @@ func TestParsedVulnerabilities(t *testing.T) {
 
 func TestListFilters(t *testing.T) {
 	t.Parallel()
-	resp, err := searchService{}.ListFilters(t.Context(), nil)
+	resp, err := searchService{}.ListFilters(calledBy(t, "admin"), nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	others, err := searchService{}.ListFilters(calledBy(t, "viewer"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(resp.Msg.GetFilters()) - len(others.Msg.GetFilters()); n != len(indexer.People) {
+		t.Errorf("a viewer is offered %d fewer than an administrator, and not %d", n, len(indexer.People))
 	}
 	filters := map[string]*apiv1.Filter{}
 	for _, f := range resp.Msg.GetFilters() {

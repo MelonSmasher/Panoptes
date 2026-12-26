@@ -17,7 +17,7 @@ func TestWhatKeysMayUse(t *testing.T) {
 		}
 	}
 	for use, want := range map[KeyUse]string{
-		NoKey:         "all has_screenshot ink power runtime screenshot.hash screenshot.label screenshot.ocr_text snmp toner volume",
+		NoKey:         "all has_screenshot ink ownership person person.id power runtime screenshot.hash screenshot.label screenshot.ocr_text snmp toner use volume",
 		KeysWithVulns: "has_vuln vuln vuln.confidence vuln.cvss vuln.epss vuln.kev vuln.severity vuln.suppressed vuln.unchecked",
 		KeysWithNotes: "note",
 	} {
@@ -58,5 +58,22 @@ func TestRegistryOfAKey(t *testing.T) {
 				t.Errorf("a bare word of a key comes to %q: %v", q.Normalized, q.Err())
 			}
 		}
+	}
+}
+
+// Who signs in to the network is only for administrators. For anybody else, these aren't filters at all.
+func TestRegistryOfAUser(t *testing.T) {
+	t.Parallel()
+	var only []string
+	for _, f := range Default().Fields(7) {
+		if ForUser(true).Lookup(f.Name) != f {
+			t.Errorf("an administrator can't use %s", f.Name)
+		}
+		if ForUser(false).Lookup(f.Name) == nil {
+			only = append(only, f.Name)
+		}
+	}
+	if got := strings.Join(only, " "); got != "person person.id ownership use" {
+		t.Errorf("only administrators can use %s", got)
 	}
 }

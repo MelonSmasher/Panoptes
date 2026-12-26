@@ -50,8 +50,12 @@ the result.
 - **A match is `likely` or `possible`.** It's possible if something about the version isn't known,
   and `caveats` says what. Software from a distribution is always possible, because distributions
   repair old versions without changing the number. The system tells, or the version itself
-  (`1.2.3-4ubuntu5`). Only likely ones cause alerts. If it isn't known what the software runs on, the
-  match is still likely, and `platform` says `unconfirmed`.
+  (`1.2.3-4ubuntu5`). Only likely ones cause alerts.
+- **If a CVE needs a certain system, something has to speak for it.** `platform` says `unconfirmed` if that isn't
+  known for sure. The match is still likely if only the system's version isn't known, or if any Linux will do and
+  nobody has said what it is. Otherwise, it's possible, with the caveat `system`, and the page names the system.
+  Until December 2026 it was likely, too. Then a way into OpenSSH that only works on Alpine Linux was exploited, and
+  every switch with an older OpenSSH raised that alarm.
 - **Many servers don't say who built them.** If another service of the device names a system that comes with
   its own software, or Apache httpd says "Linux" of any kind, this one counts as that system's too. It may miss
   an alert for something that somebody installed by hand. The other way around, everything on every Rocky

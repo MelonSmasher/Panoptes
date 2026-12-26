@@ -556,6 +556,175 @@ func (x *SetWhoseResponse) GetBatchId() string {
 	return ""
 }
 
+type GetPersonRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// As it's written anywhere else here. Capital letters make no difference.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The first one is 1.
+	Page          uint32 `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPersonRequest) Reset() {
+	*x = GetPersonRequest{}
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPersonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPersonRequest) ProtoMessage() {}
+
+func (x *GetPersonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPersonRequest.ProtoReflect.Descriptor instead.
+func (*GetPersonRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetPersonRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GetPersonRequest) GetPage() uint32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
+type GetPersonResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The name that it goes by now.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Unset if it's just a name.
+	AccountId string `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// What somebody has decided: see SignInAccount.
+	Counts  *bool   `protobuf:"varint,3,opt,name=counts,proto3,oneof" json:"counts,omitempty"`
+	Decided *ByHand `protobuf:"bytes,4,opt,name=decided,proto3" json:"decided,omitempty"`
+	// On this page: up to 200 of theirs, and then up to 200 of the others. In each, where they signed in last comes first.
+	Devices []*GetPersonResponse_Has `protobuf:"bytes,5,rep,name=devices,proto3" json:"devices,omitempty"`
+	// Over all pages: how many are theirs, and on how many others they've signed in.
+	Total       uint32 `protobuf:"varint,6,opt,name=total,proto3" json:"total,omitempty"`
+	TotalOthers uint32 `protobuf:"varint,7,opt,name=total_others,json=totalOthers,proto3" json:"total_others,omitempty"`
+	// Where they signed in last of all, whichever page that's on. Unset if they have never signed in on any that's still here.
+	Last *GetPersonResponse_Has `protobuf:"bytes,8,opt,name=last,proto3" json:"last,omitempty"`
+	// Another account has had the name that was asked for as well. What's here is of whoever signed in with it last, and nothing of the others.
+	OthersHadIt   bool `protobuf:"varint,9,opt,name=others_had_it,json=othersHadIt,proto3" json:"others_had_it,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPersonResponse) Reset() {
+	*x = GetPersonResponse{}
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPersonResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPersonResponse) ProtoMessage() {}
+
+func (x *GetPersonResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPersonResponse.ProtoReflect.Descriptor instead.
+func (*GetPersonResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetPersonResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GetPersonResponse) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *GetPersonResponse) GetCounts() bool {
+	if x != nil && x.Counts != nil {
+		return *x.Counts
+	}
+	return false
+}
+
+func (x *GetPersonResponse) GetDecided() *ByHand {
+	if x != nil {
+		return x.Decided
+	}
+	return nil
+}
+
+func (x *GetPersonResponse) GetDevices() []*GetPersonResponse_Has {
+	if x != nil {
+		return x.Devices
+	}
+	return nil
+}
+
+func (x *GetPersonResponse) GetTotal() uint32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *GetPersonResponse) GetTotalOthers() uint32 {
+	if x != nil {
+		return x.TotalOthers
+	}
+	return 0
+}
+
+func (x *GetPersonResponse) GetLast() *GetPersonResponse_Has {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+func (x *GetPersonResponse) GetOthersHadIt() bool {
+	if x != nil {
+		return x.OthersHadIt
+	}
+	return false
+}
+
 type ListPeopleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A part of the account.
@@ -566,7 +735,7 @@ type ListPeopleRequest struct {
 
 func (x *ListPeopleRequest) Reset() {
 	*x = ListPeopleRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[5]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -578,7 +747,7 @@ func (x *ListPeopleRequest) String() string {
 func (*ListPeopleRequest) ProtoMessage() {}
 
 func (x *ListPeopleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[5]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -591,7 +760,7 @@ func (x *ListPeopleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPeopleRequest.ProtoReflect.Descriptor instead.
 func (*ListPeopleRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListPeopleRequest) GetSearch() string {
@@ -611,7 +780,7 @@ type ListPeopleResponse struct {
 
 func (x *ListPeopleResponse) Reset() {
 	*x = ListPeopleResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[6]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +792,7 @@ func (x *ListPeopleResponse) String() string {
 func (*ListPeopleResponse) ProtoMessage() {}
 
 func (x *ListPeopleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[6]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +805,7 @@ func (x *ListPeopleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPeopleResponse.ProtoReflect.Descriptor instead.
 func (*ListPeopleResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListPeopleResponse) GetAccounts() []string {
@@ -654,7 +823,7 @@ type GetWhoseSettingsRequest struct {
 
 func (x *GetWhoseSettingsRequest) Reset() {
 	*x = GetWhoseSettingsRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[7]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -666,7 +835,7 @@ func (x *GetWhoseSettingsRequest) String() string {
 func (*GetWhoseSettingsRequest) ProtoMessage() {}
 
 func (x *GetWhoseSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[7]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -679,7 +848,7 @@ func (x *GetWhoseSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWhoseSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetWhoseSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{9}
 }
 
 type GetWhoseSettingsResponse struct {
@@ -702,7 +871,7 @@ type GetWhoseSettingsResponse struct {
 
 func (x *GetWhoseSettingsResponse) Reset() {
 	*x = GetWhoseSettingsResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[8]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -714,7 +883,7 @@ func (x *GetWhoseSettingsResponse) String() string {
 func (*GetWhoseSettingsResponse) ProtoMessage() {}
 
 func (x *GetWhoseSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[8]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +896,7 @@ func (x *GetWhoseSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWhoseSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetWhoseSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{8}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetWhoseSettingsResponse) GetPolicies() []*SignInPolicy {
@@ -798,7 +967,7 @@ type SignInPolicy struct {
 
 func (x *SignInPolicy) Reset() {
 	*x = SignInPolicy{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -810,7 +979,7 @@ func (x *SignInPolicy) String() string {
 func (*SignInPolicy) ProtoMessage() {}
 
 func (x *SignInPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -823,7 +992,7 @@ func (x *SignInPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInPolicy.ProtoReflect.Descriptor instead.
 func (*SignInPolicy) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{9}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SignInPolicy) GetServerId() string {
@@ -900,7 +1069,7 @@ type SignInAccount struct {
 
 func (x *SignInAccount) Reset() {
 	*x = SignInAccount{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[10]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -912,7 +1081,7 @@ func (x *SignInAccount) String() string {
 func (*SignInAccount) ProtoMessage() {}
 
 func (x *SignInAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[10]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -925,7 +1094,7 @@ func (x *SignInAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInAccount.ProtoReflect.Descriptor instead.
 func (*SignInAccount) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{10}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SignInAccount) GetAccountId() string {
@@ -982,7 +1151,7 @@ type Introduced struct {
 
 func (x *Introduced) Reset() {
 	*x = Introduced{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[11]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -994,7 +1163,7 @@ func (x *Introduced) String() string {
 func (*Introduced) ProtoMessage() {}
 
 func (x *Introduced) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[11]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1007,7 +1176,7 @@ func (x *Introduced) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Introduced.ProtoReflect.Descriptor instead.
 func (*Introduced) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{11}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Introduced) GetDevice() *Named {
@@ -1042,7 +1211,7 @@ type MarkPolicyRequest struct {
 
 func (x *MarkPolicyRequest) Reset() {
 	*x = MarkPolicyRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1054,7 +1223,7 @@ func (x *MarkPolicyRequest) String() string {
 func (*MarkPolicyRequest) ProtoMessage() {}
 
 func (x *MarkPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1067,7 +1236,7 @@ func (x *MarkPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkPolicyRequest.ProtoReflect.Descriptor instead.
 func (*MarkPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{12}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MarkPolicyRequest) GetServerId() string {
@@ -1099,7 +1268,7 @@ type MarkPolicyResponse struct {
 
 func (x *MarkPolicyResponse) Reset() {
 	*x = MarkPolicyResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[13]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1111,7 +1280,7 @@ func (x *MarkPolicyResponse) String() string {
 func (*MarkPolicyResponse) ProtoMessage() {}
 
 func (x *MarkPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[13]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1124,7 +1293,7 @@ func (x *MarkPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkPolicyResponse.ProtoReflect.Descriptor instead.
 func (*MarkPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{13}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{15}
 }
 
 type PreviewPolicyRequest struct {
@@ -1138,7 +1307,7 @@ type PreviewPolicyRequest struct {
 
 func (x *PreviewPolicyRequest) Reset() {
 	*x = PreviewPolicyRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1150,7 +1319,7 @@ func (x *PreviewPolicyRequest) String() string {
 func (*PreviewPolicyRequest) ProtoMessage() {}
 
 func (x *PreviewPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1163,7 +1332,7 @@ func (x *PreviewPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewPolicyRequest.ProtoReflect.Descriptor instead.
 func (*PreviewPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{14}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PreviewPolicyRequest) GetServerId() string {
@@ -1199,7 +1368,7 @@ type PreviewPolicyResponse struct {
 
 func (x *PreviewPolicyResponse) Reset() {
 	*x = PreviewPolicyResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[15]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1211,7 +1380,7 @@ func (x *PreviewPolicyResponse) String() string {
 func (*PreviewPolicyResponse) ProtoMessage() {}
 
 func (x *PreviewPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[15]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1224,7 +1393,7 @@ func (x *PreviewPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewPolicyResponse.ProtoReflect.Descriptor instead.
 func (*PreviewPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{15}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PreviewPolicyResponse) GetDevices() uint32 {
@@ -1251,7 +1420,7 @@ type FindAccountsRequest struct {
 
 func (x *FindAccountsRequest) Reset() {
 	*x = FindAccountsRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1263,7 +1432,7 @@ func (x *FindAccountsRequest) String() string {
 func (*FindAccountsRequest) ProtoMessage() {}
 
 func (x *FindAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1276,7 +1445,7 @@ func (x *FindAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindAccountsRequest.ProtoReflect.Descriptor instead.
 func (*FindAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{16}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *FindAccountsRequest) GetSearch() string {
@@ -1296,7 +1465,7 @@ type FindAccountsResponse struct {
 
 func (x *FindAccountsResponse) Reset() {
 	*x = FindAccountsResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1308,7 +1477,7 @@ func (x *FindAccountsResponse) String() string {
 func (*FindAccountsResponse) ProtoMessage() {}
 
 func (x *FindAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1321,7 +1490,7 @@ func (x *FindAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindAccountsResponse.ProtoReflect.Descriptor instead.
 func (*FindAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{17}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *FindAccountsResponse) GetAccounts() []*SignInAccount {
@@ -1341,7 +1510,7 @@ type DismissNamesRequest struct {
 
 func (x *DismissNamesRequest) Reset() {
 	*x = DismissNamesRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1353,7 +1522,7 @@ func (x *DismissNamesRequest) String() string {
 func (*DismissNamesRequest) ProtoMessage() {}
 
 func (x *DismissNamesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1366,7 +1535,7 @@ func (x *DismissNamesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissNamesRequest.ProtoReflect.Descriptor instead.
 func (*DismissNamesRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{18}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DismissNamesRequest) GetDeviceIds() []string {
@@ -1385,7 +1554,7 @@ type DismissNamesResponse struct {
 
 func (x *DismissNamesResponse) Reset() {
 	*x = DismissNamesResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1397,7 +1566,7 @@ func (x *DismissNamesResponse) String() string {
 func (*DismissNamesResponse) ProtoMessage() {}
 
 func (x *DismissNamesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1410,7 +1579,7 @@ func (x *DismissNamesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissNamesResponse.ProtoReflect.Descriptor instead.
 func (*DismissNamesResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{19}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DismissNamesResponse) GetChanged() uint32 {
@@ -1430,7 +1599,7 @@ type AnswerComputersRequest struct {
 
 func (x *AnswerComputersRequest) Reset() {
 	*x = AnswerComputersRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1442,7 +1611,7 @@ func (x *AnswerComputersRequest) String() string {
 func (*AnswerComputersRequest) ProtoMessage() {}
 
 func (x *AnswerComputersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1455,7 +1624,7 @@ func (x *AnswerComputersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerComputersRequest.ProtoReflect.Descriptor instead.
 func (*AnswerComputersRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{20}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AnswerComputersRequest) GetOnlyCompany() bool {
@@ -1473,7 +1642,7 @@ type AnswerComputersResponse struct {
 
 func (x *AnswerComputersResponse) Reset() {
 	*x = AnswerComputersResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1485,7 +1654,7 @@ func (x *AnswerComputersResponse) String() string {
 func (*AnswerComputersResponse) ProtoMessage() {}
 
 func (x *AnswerComputersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1498,7 +1667,7 @@ func (x *AnswerComputersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerComputersResponse.ProtoReflect.Descriptor instead.
 func (*AnswerComputersResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{21}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{23}
 }
 
 type MarkAccountRequest struct {
@@ -1512,7 +1681,7 @@ type MarkAccountRequest struct {
 
 func (x *MarkAccountRequest) Reset() {
 	*x = MarkAccountRequest{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1524,7 +1693,7 @@ func (x *MarkAccountRequest) String() string {
 func (*MarkAccountRequest) ProtoMessage() {}
 
 func (x *MarkAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1537,7 +1706,7 @@ func (x *MarkAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkAccountRequest.ProtoReflect.Descriptor instead.
 func (*MarkAccountRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{22}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *MarkAccountRequest) GetAccountId() string {
@@ -1562,7 +1731,7 @@ type MarkAccountResponse struct {
 
 func (x *MarkAccountResponse) Reset() {
 	*x = MarkAccountResponse{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1574,7 +1743,7 @@ func (x *MarkAccountResponse) String() string {
 func (*MarkAccountResponse) ProtoMessage() {}
 
 func (x *MarkAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1587,7 +1756,147 @@ func (x *MarkAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkAccountResponse.ProtoReflect.Descriptor instead.
 func (*MarkAccountResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{23}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{25}
+}
+
+type GetPersonResponse_Has struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Device *Named                 `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
+	// As in Hit.type.
+	Type string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	Site *Named `protobuf:"bytes,3,opt,name=site,proto3" json:"site,omitempty"`
+	// Nobody has seen it for long, so lists leave it out.
+	Hidden    bool      `protobuf:"varint,4,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	Ownership Ownership `protobuf:"varint,5,opt,name=ownership,proto3,enum=panoptes.api.v1.Ownership" json:"ownership,omitempty"`
+	// It's theirs, or they mainly use it. Otherwise, they've only signed in on it.
+	Theirs bool `protobuf:"varint,6,opt,name=theirs,proto3" json:"theirs,omitempty"`
+	// Since when that's so. That's a day in UTC, or when somebody has said so.
+	Since *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=since,proto3" json:"since,omitempty"`
+	// It may have been so for longer, but the days before that are gone.
+	AtLeast bool `protobuf:"varint,12,opt,name=at_least,json=atLeast,proto3" json:"at_least,omitempty"`
+	// Set if somebody has said that it's theirs.
+	ByHand *ByHand `protobuf:"bytes,8,opt,name=by_hand,json=byHand,proto3" json:"by_hand,omitempty"`
+	// Unset if they have never signed in on it.
+	First *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=first,proto3" json:"first,omitempty"`
+	Last  *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last,proto3" json:"last,omitempty"`
+	// On how many of the last 90 days, in UTC.
+	Days          uint32 `protobuf:"varint,11,opt,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPersonResponse_Has) Reset() {
+	*x = GetPersonResponse_Has{}
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPersonResponse_Has) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPersonResponse_Has) ProtoMessage() {}
+
+func (x *GetPersonResponse_Has) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPersonResponse_Has.ProtoReflect.Descriptor instead.
+func (*GetPersonResponse_Has) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{6, 0}
+}
+
+func (x *GetPersonResponse_Has) GetDevice() *Named {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *GetPersonResponse_Has) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *GetPersonResponse_Has) GetSite() *Named {
+	if x != nil {
+		return x.Site
+	}
+	return nil
+}
+
+func (x *GetPersonResponse_Has) GetHidden() bool {
+	if x != nil {
+		return x.Hidden
+	}
+	return false
+}
+
+func (x *GetPersonResponse_Has) GetOwnership() Ownership {
+	if x != nil {
+		return x.Ownership
+	}
+	return Ownership_OWNERSHIP_UNSPECIFIED
+}
+
+func (x *GetPersonResponse_Has) GetTheirs() bool {
+	if x != nil {
+		return x.Theirs
+	}
+	return false
+}
+
+func (x *GetPersonResponse_Has) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *GetPersonResponse_Has) GetAtLeast() bool {
+	if x != nil {
+		return x.AtLeast
+	}
+	return false
+}
+
+func (x *GetPersonResponse_Has) GetByHand() *ByHand {
+	if x != nil {
+		return x.ByHand
+	}
+	return nil
+}
+
+func (x *GetPersonResponse_Has) GetFirst() *timestamppb.Timestamp {
+	if x != nil {
+		return x.First
+	}
+	return nil
+}
+
+func (x *GetPersonResponse_Has) GetLast() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+func (x *GetPersonResponse_Has) GetDays() uint32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
 }
 
 type PreviewPolicyResponse_Kind struct {
@@ -1601,7 +1910,7 @@ type PreviewPolicyResponse_Kind struct {
 
 func (x *PreviewPolicyResponse_Kind) Reset() {
 	*x = PreviewPolicyResponse_Kind{}
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[24]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1613,7 +1922,7 @@ func (x *PreviewPolicyResponse_Kind) String() string {
 func (*PreviewPolicyResponse_Kind) ProtoMessage() {}
 
 func (x *PreviewPolicyResponse_Kind) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_whose_proto_msgTypes[24]
+	mi := &file_panoptes_api_v1_whose_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1626,7 +1935,7 @@ func (x *PreviewPolicyResponse_Kind) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewPolicyResponse_Kind.ProtoReflect.Descriptor instead.
 func (*PreviewPolicyResponse_Kind) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{15, 0}
+	return file_panoptes_api_v1_whose_proto_rawDescGZIP(), []int{17, 0}
 }
 
 func (x *PreviewPolicyResponse_Kind) GetType() string {
@@ -1697,7 +2006,36 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\tunchanged\x18\x02 \x01(\rR\tunchanged\x129\n" +
 	"\n" +
 	"left_alone\x18\x03 \x01(\v2\x1a.panoptes.api.v1.LeftAloneR\tleftAlone\x12\x19\n" +
-	"\bbatch_id\x18\x04 \x01(\tR\abatchId\"+\n" +
+	"\bbatch_id\x18\x04 \x01(\tR\abatchId\":\n" +
+	"\x10GetPersonRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04page\x18\x02 \x01(\rR\x04page\"\xd3\x06\n" +
+	"\x11GetPersonResponse\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\tR\taccountId\x12\x1b\n" +
+	"\x06counts\x18\x03 \x01(\bH\x00R\x06counts\x88\x01\x01\x121\n" +
+	"\adecided\x18\x04 \x01(\v2\x17.panoptes.api.v1.ByHandR\adecided\x12@\n" +
+	"\adevices\x18\x05 \x03(\v2&.panoptes.api.v1.GetPersonResponse.HasR\adevices\x12\x14\n" +
+	"\x05total\x18\x06 \x01(\rR\x05total\x12!\n" +
+	"\ftotal_others\x18\a \x01(\rR\vtotalOthers\x12:\n" +
+	"\x04last\x18\b \x01(\v2&.panoptes.api.v1.GetPersonResponse.HasR\x04last\x12\"\n" +
+	"\rothers_had_it\x18\t \x01(\bR\vothersHadIt\x1a\xd4\x03\n" +
+	"\x03Has\x12.\n" +
+	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12*\n" +
+	"\x04site\x18\x03 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12\x16\n" +
+	"\x06hidden\x18\x04 \x01(\bR\x06hidden\x128\n" +
+	"\townership\x18\x05 \x01(\x0e2\x1a.panoptes.api.v1.OwnershipR\townership\x12\x16\n" +
+	"\x06theirs\x18\x06 \x01(\bR\x06theirs\x120\n" +
+	"\x05since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12\x19\n" +
+	"\bat_least\x18\f \x01(\bR\aatLeast\x120\n" +
+	"\aby_hand\x18\b \x01(\v2\x17.panoptes.api.v1.ByHandR\x06byHand\x120\n" +
+	"\x05first\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x05first\x12.\n" +
+	"\x04last\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12\x12\n" +
+	"\x04days\x18\v \x01(\rR\x04daysB\t\n" +
+	"\a_counts\"+\n" +
 	"\x11ListPeopleRequest\x12\x16\n" +
 	"\x06search\x18\x01 \x01(\tR\x06search\"0\n" +
 	"\x12ListPeopleResponse\x12\x1a\n" +
@@ -1775,10 +2113,11 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\tOwnership\x12\x19\n" +
 	"\x15OWNERSHIP_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11OWNERSHIP_COMPANY\x10\x01\x12\x16\n" +
-	"\x12OWNERSHIP_PERSONAL\x10\x022\xb3\a\n" +
+	"\x12OWNERSHIP_PERSONAL\x10\x022\x87\b\n" +
 	"\fWhoseService\x12a\n" +
 	"\x0eGetDeviceWhose\x12&.panoptes.api.v1.GetDeviceWhoseRequest\x1a'.panoptes.api.v1.GetDeviceWhoseResponse\x12O\n" +
-	"\bSetWhose\x12 .panoptes.api.v1.SetWhoseRequest\x1a!.panoptes.api.v1.SetWhoseResponse\x12U\n" +
+	"\bSetWhose\x12 .panoptes.api.v1.SetWhoseRequest\x1a!.panoptes.api.v1.SetWhoseResponse\x12R\n" +
+	"\tGetPerson\x12!.panoptes.api.v1.GetPersonRequest\x1a\".panoptes.api.v1.GetPersonResponse\x12U\n" +
 	"\n" +
 	"ListPeople\x12\".panoptes.api.v1.ListPeopleRequest\x1a#.panoptes.api.v1.ListPeopleResponse\x12g\n" +
 	"\x10GetWhoseSettings\x12(.panoptes.api.v1.GetWhoseSettingsRequest\x1a).panoptes.api.v1.GetWhoseSettingsResponse\x12U\n" +
@@ -1805,7 +2144,7 @@ func file_panoptes_api_v1_whose_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_whose_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_panoptes_api_v1_whose_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_panoptes_api_v1_whose_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_panoptes_api_v1_whose_proto_goTypes = []any{
 	(Ownership)(0),                     // 0: panoptes.api.v1.Ownership
 	(GetDeviceWhoseResponse_Use)(0),    // 1: panoptes.api.v1.GetDeviceWhoseResponse.Use
@@ -1814,80 +2153,95 @@ var file_panoptes_api_v1_whose_proto_goTypes = []any{
 	(*ByHand)(nil),                     // 4: panoptes.api.v1.ByHand
 	(*SetWhoseRequest)(nil),            // 5: panoptes.api.v1.SetWhoseRequest
 	(*SetWhoseResponse)(nil),           // 6: panoptes.api.v1.SetWhoseResponse
-	(*ListPeopleRequest)(nil),          // 7: panoptes.api.v1.ListPeopleRequest
-	(*ListPeopleResponse)(nil),         // 8: panoptes.api.v1.ListPeopleResponse
-	(*GetWhoseSettingsRequest)(nil),    // 9: panoptes.api.v1.GetWhoseSettingsRequest
-	(*GetWhoseSettingsResponse)(nil),   // 10: panoptes.api.v1.GetWhoseSettingsResponse
-	(*SignInPolicy)(nil),               // 11: panoptes.api.v1.SignInPolicy
-	(*SignInAccount)(nil),              // 12: panoptes.api.v1.SignInAccount
-	(*Introduced)(nil),                 // 13: panoptes.api.v1.Introduced
-	(*MarkPolicyRequest)(nil),          // 14: panoptes.api.v1.MarkPolicyRequest
-	(*MarkPolicyResponse)(nil),         // 15: panoptes.api.v1.MarkPolicyResponse
-	(*PreviewPolicyRequest)(nil),       // 16: panoptes.api.v1.PreviewPolicyRequest
-	(*PreviewPolicyResponse)(nil),      // 17: panoptes.api.v1.PreviewPolicyResponse
-	(*FindAccountsRequest)(nil),        // 18: panoptes.api.v1.FindAccountsRequest
-	(*FindAccountsResponse)(nil),       // 19: panoptes.api.v1.FindAccountsResponse
-	(*DismissNamesRequest)(nil),        // 20: panoptes.api.v1.DismissNamesRequest
-	(*DismissNamesResponse)(nil),       // 21: panoptes.api.v1.DismissNamesResponse
-	(*AnswerComputersRequest)(nil),     // 22: panoptes.api.v1.AnswerComputersRequest
-	(*AnswerComputersResponse)(nil),    // 23: panoptes.api.v1.AnswerComputersResponse
-	(*MarkAccountRequest)(nil),         // 24: panoptes.api.v1.MarkAccountRequest
-	(*MarkAccountResponse)(nil),        // 25: panoptes.api.v1.MarkAccountResponse
-	(*PreviewPolicyResponse_Kind)(nil), // 26: panoptes.api.v1.PreviewPolicyResponse.Kind
-	(*timestamppb.Timestamp)(nil),      // 27: google.protobuf.Timestamp
-	(*Named)(nil),                      // 28: panoptes.api.v1.Named
-	(*LeftAlone)(nil),                  // 29: panoptes.api.v1.LeftAlone
+	(*GetPersonRequest)(nil),           // 7: panoptes.api.v1.GetPersonRequest
+	(*GetPersonResponse)(nil),          // 8: panoptes.api.v1.GetPersonResponse
+	(*ListPeopleRequest)(nil),          // 9: panoptes.api.v1.ListPeopleRequest
+	(*ListPeopleResponse)(nil),         // 10: panoptes.api.v1.ListPeopleResponse
+	(*GetWhoseSettingsRequest)(nil),    // 11: panoptes.api.v1.GetWhoseSettingsRequest
+	(*GetWhoseSettingsResponse)(nil),   // 12: panoptes.api.v1.GetWhoseSettingsResponse
+	(*SignInPolicy)(nil),               // 13: panoptes.api.v1.SignInPolicy
+	(*SignInAccount)(nil),              // 14: panoptes.api.v1.SignInAccount
+	(*Introduced)(nil),                 // 15: panoptes.api.v1.Introduced
+	(*MarkPolicyRequest)(nil),          // 16: panoptes.api.v1.MarkPolicyRequest
+	(*MarkPolicyResponse)(nil),         // 17: panoptes.api.v1.MarkPolicyResponse
+	(*PreviewPolicyRequest)(nil),       // 18: panoptes.api.v1.PreviewPolicyRequest
+	(*PreviewPolicyResponse)(nil),      // 19: panoptes.api.v1.PreviewPolicyResponse
+	(*FindAccountsRequest)(nil),        // 20: panoptes.api.v1.FindAccountsRequest
+	(*FindAccountsResponse)(nil),       // 21: panoptes.api.v1.FindAccountsResponse
+	(*DismissNamesRequest)(nil),        // 22: panoptes.api.v1.DismissNamesRequest
+	(*DismissNamesResponse)(nil),       // 23: panoptes.api.v1.DismissNamesResponse
+	(*AnswerComputersRequest)(nil),     // 24: panoptes.api.v1.AnswerComputersRequest
+	(*AnswerComputersResponse)(nil),    // 25: panoptes.api.v1.AnswerComputersResponse
+	(*MarkAccountRequest)(nil),         // 26: panoptes.api.v1.MarkAccountRequest
+	(*MarkAccountResponse)(nil),        // 27: panoptes.api.v1.MarkAccountResponse
+	(*GetPersonResponse_Has)(nil),      // 28: panoptes.api.v1.GetPersonResponse.Has
+	(*PreviewPolicyResponse_Kind)(nil), // 29: panoptes.api.v1.PreviewPolicyResponse.Kind
+	(*timestamppb.Timestamp)(nil),      // 30: google.protobuf.Timestamp
+	(*Named)(nil),                      // 31: panoptes.api.v1.Named
+	(*LeftAlone)(nil),                  // 32: panoptes.api.v1.LeftAlone
 }
 var file_panoptes_api_v1_whose_proto_depIdxs = []int32{
 	0,  // 0: panoptes.api.v1.GetDeviceWhoseResponse.ownership:type_name -> panoptes.api.v1.Ownership
 	4,  // 1: panoptes.api.v1.GetDeviceWhoseResponse.ownership_by_hand:type_name -> panoptes.api.v1.ByHand
 	4,  // 2: panoptes.api.v1.GetDeviceWhoseResponse.person_by_hand:type_name -> panoptes.api.v1.ByHand
 	1,  // 3: panoptes.api.v1.GetDeviceWhoseResponse.use:type_name -> panoptes.api.v1.GetDeviceWhoseResponse.Use
-	27, // 4: panoptes.api.v1.GetDeviceWhoseResponse.last_day:type_name -> google.protobuf.Timestamp
-	27, // 5: panoptes.api.v1.GetDeviceWhoseResponse.computer_day:type_name -> google.protobuf.Timestamp
-	28, // 6: panoptes.api.v1.GetDeviceWhoseResponse.namesake:type_name -> panoptes.api.v1.Named
-	27, // 7: panoptes.api.v1.GetDeviceWhoseResponse.counts_from:type_name -> google.protobuf.Timestamp
-	27, // 8: panoptes.api.v1.GetDeviceWhoseResponse.not_stored:type_name -> google.protobuf.Timestamp
-	27, // 9: panoptes.api.v1.ByHand.at:type_name -> google.protobuf.Timestamp
+	30, // 4: panoptes.api.v1.GetDeviceWhoseResponse.last_day:type_name -> google.protobuf.Timestamp
+	30, // 5: panoptes.api.v1.GetDeviceWhoseResponse.computer_day:type_name -> google.protobuf.Timestamp
+	31, // 6: panoptes.api.v1.GetDeviceWhoseResponse.namesake:type_name -> panoptes.api.v1.Named
+	30, // 7: panoptes.api.v1.GetDeviceWhoseResponse.counts_from:type_name -> google.protobuf.Timestamp
+	30, // 8: panoptes.api.v1.GetDeviceWhoseResponse.not_stored:type_name -> google.protobuf.Timestamp
+	30, // 9: panoptes.api.v1.ByHand.at:type_name -> google.protobuf.Timestamp
 	0,  // 10: panoptes.api.v1.SetWhoseRequest.ownership:type_name -> panoptes.api.v1.Ownership
-	29, // 11: panoptes.api.v1.SetWhoseResponse.left_alone:type_name -> panoptes.api.v1.LeftAlone
-	11, // 12: panoptes.api.v1.GetWhoseSettingsResponse.policies:type_name -> panoptes.api.v1.SignInPolicy
-	4,  // 13: panoptes.api.v1.GetWhoseSettingsResponse.computers_answered:type_name -> panoptes.api.v1.ByHand
-	12, // 14: panoptes.api.v1.GetWhoseSettingsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
-	13, // 15: panoptes.api.v1.GetWhoseSettingsResponse.introduced:type_name -> panoptes.api.v1.Introduced
-	4,  // 16: panoptes.api.v1.SignInPolicy.marked:type_name -> panoptes.api.v1.ByHand
-	27, // 17: panoptes.api.v1.SignInPolicy.last_day:type_name -> google.protobuf.Timestamp
-	28, // 18: panoptes.api.v1.SignInAccount.some:type_name -> panoptes.api.v1.Named
-	4,  // 19: panoptes.api.v1.SignInAccount.decided:type_name -> panoptes.api.v1.ByHand
-	28, // 20: panoptes.api.v1.Introduced.device:type_name -> panoptes.api.v1.Named
-	27, // 21: panoptes.api.v1.Introduced.last:type_name -> google.protobuf.Timestamp
-	26, // 22: panoptes.api.v1.PreviewPolicyResponse.kinds:type_name -> panoptes.api.v1.PreviewPolicyResponse.Kind
-	12, // 23: panoptes.api.v1.FindAccountsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
-	2,  // 24: panoptes.api.v1.WhoseService.GetDeviceWhose:input_type -> panoptes.api.v1.GetDeviceWhoseRequest
-	5,  // 25: panoptes.api.v1.WhoseService.SetWhose:input_type -> panoptes.api.v1.SetWhoseRequest
-	7,  // 26: panoptes.api.v1.WhoseService.ListPeople:input_type -> panoptes.api.v1.ListPeopleRequest
-	9,  // 27: panoptes.api.v1.WhoseService.GetWhoseSettings:input_type -> panoptes.api.v1.GetWhoseSettingsRequest
-	14, // 28: panoptes.api.v1.WhoseService.MarkPolicy:input_type -> panoptes.api.v1.MarkPolicyRequest
-	16, // 29: panoptes.api.v1.WhoseService.PreviewPolicy:input_type -> panoptes.api.v1.PreviewPolicyRequest
-	22, // 30: panoptes.api.v1.WhoseService.AnswerComputers:input_type -> panoptes.api.v1.AnswerComputersRequest
-	18, // 31: panoptes.api.v1.WhoseService.FindAccounts:input_type -> panoptes.api.v1.FindAccountsRequest
-	24, // 32: panoptes.api.v1.WhoseService.MarkAccount:input_type -> panoptes.api.v1.MarkAccountRequest
-	20, // 33: panoptes.api.v1.WhoseService.DismissNames:input_type -> panoptes.api.v1.DismissNamesRequest
-	3,  // 34: panoptes.api.v1.WhoseService.GetDeviceWhose:output_type -> panoptes.api.v1.GetDeviceWhoseResponse
-	6,  // 35: panoptes.api.v1.WhoseService.SetWhose:output_type -> panoptes.api.v1.SetWhoseResponse
-	8,  // 36: panoptes.api.v1.WhoseService.ListPeople:output_type -> panoptes.api.v1.ListPeopleResponse
-	10, // 37: panoptes.api.v1.WhoseService.GetWhoseSettings:output_type -> panoptes.api.v1.GetWhoseSettingsResponse
-	15, // 38: panoptes.api.v1.WhoseService.MarkPolicy:output_type -> panoptes.api.v1.MarkPolicyResponse
-	17, // 39: panoptes.api.v1.WhoseService.PreviewPolicy:output_type -> panoptes.api.v1.PreviewPolicyResponse
-	23, // 40: panoptes.api.v1.WhoseService.AnswerComputers:output_type -> panoptes.api.v1.AnswerComputersResponse
-	19, // 41: panoptes.api.v1.WhoseService.FindAccounts:output_type -> panoptes.api.v1.FindAccountsResponse
-	25, // 42: panoptes.api.v1.WhoseService.MarkAccount:output_type -> panoptes.api.v1.MarkAccountResponse
-	21, // 43: panoptes.api.v1.WhoseService.DismissNames:output_type -> panoptes.api.v1.DismissNamesResponse
-	34, // [34:44] is the sub-list for method output_type
-	24, // [24:34] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	32, // 11: panoptes.api.v1.SetWhoseResponse.left_alone:type_name -> panoptes.api.v1.LeftAlone
+	4,  // 12: panoptes.api.v1.GetPersonResponse.decided:type_name -> panoptes.api.v1.ByHand
+	28, // 13: panoptes.api.v1.GetPersonResponse.devices:type_name -> panoptes.api.v1.GetPersonResponse.Has
+	28, // 14: panoptes.api.v1.GetPersonResponse.last:type_name -> panoptes.api.v1.GetPersonResponse.Has
+	13, // 15: panoptes.api.v1.GetWhoseSettingsResponse.policies:type_name -> panoptes.api.v1.SignInPolicy
+	4,  // 16: panoptes.api.v1.GetWhoseSettingsResponse.computers_answered:type_name -> panoptes.api.v1.ByHand
+	14, // 17: panoptes.api.v1.GetWhoseSettingsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
+	15, // 18: panoptes.api.v1.GetWhoseSettingsResponse.introduced:type_name -> panoptes.api.v1.Introduced
+	4,  // 19: panoptes.api.v1.SignInPolicy.marked:type_name -> panoptes.api.v1.ByHand
+	30, // 20: panoptes.api.v1.SignInPolicy.last_day:type_name -> google.protobuf.Timestamp
+	31, // 21: panoptes.api.v1.SignInAccount.some:type_name -> panoptes.api.v1.Named
+	4,  // 22: panoptes.api.v1.SignInAccount.decided:type_name -> panoptes.api.v1.ByHand
+	31, // 23: panoptes.api.v1.Introduced.device:type_name -> panoptes.api.v1.Named
+	30, // 24: panoptes.api.v1.Introduced.last:type_name -> google.protobuf.Timestamp
+	29, // 25: panoptes.api.v1.PreviewPolicyResponse.kinds:type_name -> panoptes.api.v1.PreviewPolicyResponse.Kind
+	14, // 26: panoptes.api.v1.FindAccountsResponse.accounts:type_name -> panoptes.api.v1.SignInAccount
+	31, // 27: panoptes.api.v1.GetPersonResponse.Has.device:type_name -> panoptes.api.v1.Named
+	31, // 28: panoptes.api.v1.GetPersonResponse.Has.site:type_name -> panoptes.api.v1.Named
+	0,  // 29: panoptes.api.v1.GetPersonResponse.Has.ownership:type_name -> panoptes.api.v1.Ownership
+	30, // 30: panoptes.api.v1.GetPersonResponse.Has.since:type_name -> google.protobuf.Timestamp
+	4,  // 31: panoptes.api.v1.GetPersonResponse.Has.by_hand:type_name -> panoptes.api.v1.ByHand
+	30, // 32: panoptes.api.v1.GetPersonResponse.Has.first:type_name -> google.protobuf.Timestamp
+	30, // 33: panoptes.api.v1.GetPersonResponse.Has.last:type_name -> google.protobuf.Timestamp
+	2,  // 34: panoptes.api.v1.WhoseService.GetDeviceWhose:input_type -> panoptes.api.v1.GetDeviceWhoseRequest
+	5,  // 35: panoptes.api.v1.WhoseService.SetWhose:input_type -> panoptes.api.v1.SetWhoseRequest
+	7,  // 36: panoptes.api.v1.WhoseService.GetPerson:input_type -> panoptes.api.v1.GetPersonRequest
+	9,  // 37: panoptes.api.v1.WhoseService.ListPeople:input_type -> panoptes.api.v1.ListPeopleRequest
+	11, // 38: panoptes.api.v1.WhoseService.GetWhoseSettings:input_type -> panoptes.api.v1.GetWhoseSettingsRequest
+	16, // 39: panoptes.api.v1.WhoseService.MarkPolicy:input_type -> panoptes.api.v1.MarkPolicyRequest
+	18, // 40: panoptes.api.v1.WhoseService.PreviewPolicy:input_type -> panoptes.api.v1.PreviewPolicyRequest
+	24, // 41: panoptes.api.v1.WhoseService.AnswerComputers:input_type -> panoptes.api.v1.AnswerComputersRequest
+	20, // 42: panoptes.api.v1.WhoseService.FindAccounts:input_type -> panoptes.api.v1.FindAccountsRequest
+	26, // 43: panoptes.api.v1.WhoseService.MarkAccount:input_type -> panoptes.api.v1.MarkAccountRequest
+	22, // 44: panoptes.api.v1.WhoseService.DismissNames:input_type -> panoptes.api.v1.DismissNamesRequest
+	3,  // 45: panoptes.api.v1.WhoseService.GetDeviceWhose:output_type -> panoptes.api.v1.GetDeviceWhoseResponse
+	6,  // 46: panoptes.api.v1.WhoseService.SetWhose:output_type -> panoptes.api.v1.SetWhoseResponse
+	8,  // 47: panoptes.api.v1.WhoseService.GetPerson:output_type -> panoptes.api.v1.GetPersonResponse
+	10, // 48: panoptes.api.v1.WhoseService.ListPeople:output_type -> panoptes.api.v1.ListPeopleResponse
+	12, // 49: panoptes.api.v1.WhoseService.GetWhoseSettings:output_type -> panoptes.api.v1.GetWhoseSettingsResponse
+	17, // 50: panoptes.api.v1.WhoseService.MarkPolicy:output_type -> panoptes.api.v1.MarkPolicyResponse
+	19, // 51: panoptes.api.v1.WhoseService.PreviewPolicy:output_type -> panoptes.api.v1.PreviewPolicyResponse
+	25, // 52: panoptes.api.v1.WhoseService.AnswerComputers:output_type -> panoptes.api.v1.AnswerComputersResponse
+	21, // 53: panoptes.api.v1.WhoseService.FindAccounts:output_type -> panoptes.api.v1.FindAccountsResponse
+	27, // 54: panoptes.api.v1.WhoseService.MarkAccount:output_type -> panoptes.api.v1.MarkAccountResponse
+	23, // 55: panoptes.api.v1.WhoseService.DismissNames:output_type -> panoptes.api.v1.DismissNamesResponse
+	45, // [45:56] is the sub-list for method output_type
+	34, // [34:45] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_whose_proto_init() }
@@ -1898,17 +2252,18 @@ func file_panoptes_api_v1_whose_proto_init() {
 	file_panoptes_api_v1_device_proto_init()
 	file_panoptes_api_v1_search_proto_init()
 	file_panoptes_api_v1_whose_proto_msgTypes[3].OneofWrappers = []any{}
-	file_panoptes_api_v1_whose_proto_msgTypes[8].OneofWrappers = []any{}
+	file_panoptes_api_v1_whose_proto_msgTypes[6].OneofWrappers = []any{}
 	file_panoptes_api_v1_whose_proto_msgTypes[10].OneofWrappers = []any{}
-	file_panoptes_api_v1_whose_proto_msgTypes[20].OneofWrappers = []any{}
+	file_panoptes_api_v1_whose_proto_msgTypes[12].OneofWrappers = []any{}
 	file_panoptes_api_v1_whose_proto_msgTypes[22].OneofWrappers = []any{}
+	file_panoptes_api_v1_whose_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_whose_proto_rawDesc), len(file_panoptes_api_v1_whose_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   25,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

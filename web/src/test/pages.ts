@@ -63,4 +63,6 @@ export const pages: [at: string, heading: string | RegExp][] = [
   ["/settings/whose", "Policies for personal devices"],
   ["/settings/changes", /^Log of changes/],
   ["/settings/account", "Your account"],
+  ["/person?name=EXAMPLE%5Csam", "Their devices"],
+  ["/person?name=EXAMPLE%5Cnobody", "Nobody is called that here"],
 ];

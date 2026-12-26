@@ -105,6 +105,7 @@ var readsToTry = map[string]string{
 	"NetworkSignInService/ListSignInServers":              `{}`,
 	"WhoseService/GetDeviceWhose":                         `{"deviceId":"dev"}`,
 	"WhoseService/ListPeople":                             `{}`,
+	"WhoseService/GetPerson":                              `{"name":"x"}`,
 	"WhoseService/FindAccounts":                           `{"search":"e"}`,
 	"WhoseService/PreviewPolicy":                          `{"serverId":"x","policy":"x","personal":true}`,
 	"WhoseService/GetWhoseSettings":                       `{}`,

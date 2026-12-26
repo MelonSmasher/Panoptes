@@ -17,6 +17,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/ingest/nps"
 )
 
@@ -232,6 +233,7 @@ var calls = map[string]rule{
 
 	apiv1connect.WhoseServiceGetDeviceWhoseProcedure:      {least: admins},
 	apiv1connect.WhoseServiceListPeopleProcedure:          {least: admins},
+	apiv1connect.WhoseServiceGetPersonProcedure:           {least: admins},
 	apiv1connect.WhoseServiceGetWhoseSettingsProcedure:    {least: admins},
 	apiv1connect.WhoseServiceSetWhoseProcedure:            {least: admins, changes: true},
 	apiv1connect.WhoseServiceMarkPolicyProcedure:          {least: admins, changes: true},
@@ -485,21 +487,39 @@ func (s *Server) asksIf(ctx context.Context, so bool, why string) error {
 // role that they have now.
 func confirm(ctx context.Context, tx pgx.Tx) error {
 	c := ctx.Value(progressKey{}).(*inProgress)
-	now := c.who
-	err := tx.QueryRow(ctx, `
-		SELECT u.role FROM users u JOIN sessions s USING (org_id, user_id)
-		WHERE u.org_id = $1 AND u.user_id = $2 AND u.disabled_at IS NULL AND s.session_id = $3 AND s.expires_at > $4`, now.orgID, now.id, now.sessionID, c.now()).Scan(&now.role)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errSignedOut
-	}
+	now, err := asNow(ctx, tx, c.who, c.now())
 	if err != nil {
-		return fmt.Errorf("asking again who makes a call: %w", err)
+		return err
 	}
 	if !now.may(c.rule.least) {
 		return tooLow[c.rule.least]
 	}
 	c.who, c.confirmed = now, true
 	return nil
+}
+
+// asNow returns a user with the role that they have by now, if they're still signed in.
+func asNow(ctx context.Context, q db.Querier, who user, now time.Time) (user, error) {
+	err := q.QueryRow(ctx, `
+		SELECT u.role FROM users u JOIN sessions s USING (org_id, user_id)
+		WHERE u.org_id = $1 AND u.user_id = $2 AND u.disabled_at IS NULL AND s.session_id = $3 AND s.expires_at > $4`, who.orgID, who.id, who.sessionID, now).Scan(&who.role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return who, errSignedOut
+	}
+	if err != nil {
+		return who, fmt.Errorf("asking again who makes a call: %w", err)
+	}
+	return who, nil
+}
+
+// stillMay refuses to go on with an answer that takes long, if whoever gets it has been signed out since, or has lost the role that it began
+// with. What's in the answer goes by that.
+func (s *Server) stillMay(ctx context.Context, who user) error {
+	now, err := asNow(ctx, s.pool, who, s.now())
+	if err == nil && !now.may(levels[who.role]) {
+		return refuse(connect.CodePermissionDenied, "you have another role by now; start again")
+	}
+	return err
 }
 
 // write runs what a call changes, in one transaction, as long as its caller still may, and only if there's

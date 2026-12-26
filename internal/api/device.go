@@ -464,7 +464,11 @@ func (s deviceService) GetDocument(ctx context.Context, req *connect.Request[api
 	var doc struct {
 		Source json.RawMessage `json:"_source"`
 	}
-	err = s.cfg.Search.Do(ctx, http.MethodGet, "/"+s.cfg.Index+"/_doc/"+url.PathEscape(orgID+"."+id), nil, &doc)
+	path := "/" + s.cfg.Index + "/_doc/" + url.PathEscape(orgID+"."+id)
+	if without := besides(ctx, nil); len(without) > 0 {
+		path += "?_source_excludes=" + strings.Join(without, ",")
+	}
+	err = s.cfg.Search.Do(ctx, http.MethodGet, path, nil, &doc)
 	var answer *opensearch.Error
 	if errors.As(err, &answer) && answer.Status == http.StatusNotFound && answer.Type == "" {
 		return nil, refuse(connect.CodeNotFound, "this device isn't in the search index")

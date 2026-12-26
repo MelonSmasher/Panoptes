@@ -8,6 +8,7 @@ import { dayWords } from "../../../parts/dates";
 import { SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { usePanels } from "../../../parts/Panels";
+import { PersonLink } from "../../../parts/PersonLink";
 import { useSettled } from "../../../parts/useSettled";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
@@ -138,7 +139,7 @@ export function Whose({ id }: { id: string }) {
 /** Whose it is and who has it, in one short line. How sure that is comes further down the page. */
 function Summary({ whose }: { whose: Answer }) {
   const { ownership, person, personByHand, use, computers, maybeSetUpAgain } = whose;
-  const who = <strong><Untrusted text={person} /></strong>;
+  const who = <PersonLink name={person} />;
   const several = `${computers} computers use`;
   if (person && ownership === "personal") return <>Personal, {who}'s.</>;
   let rest: ReactNode = "";
@@ -218,7 +219,7 @@ function Account({ entry: { account, last, days }, leftOut }: { entry: SignIn; l
   const today = last.toDateString() === new Date().toDateString();
   return (
     <>
-      <Untrusted text={account} />, <Ago date={last} words={today ? "today" : dayWords(last)} />
+      <PersonLink name={account} />, <Ago date={last} words={today ? "today" : dayWords(last)} />
       <span className="quiet">, on {days} of the last 90 days</span>
       {leftOut.includes(account) && <span className="quiet">. It doesn't count: that account is left out.</span>}
     </>

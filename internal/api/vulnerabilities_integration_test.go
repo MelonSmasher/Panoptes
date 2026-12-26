@@ -164,6 +164,21 @@ func TestIntegrationDeviceVulnerabilities(t *testing.T) {
 		m.GetWitness() != apiv1.VulnerabilityWitness_VULNERABILITY_WITNESS_NVD || !strings.Contains(strings.Join(m.GetCaveats(), ""), "don't agree") {
 		t.Errorf("the disputed one is %v", m)
 	}
+
+	// It only matters on one system. The page names it, as the NVD has it, and says so once.
+	on := func(system string) string {
+		return `[{"operator": "AND", "nodes": [{"cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:example:server:*:*:*:*:*:*:*:*", "versionStartIncluding": "1.0", "versionEndExcluding": "2.0"}]},
+			{"cpeMatch": [{"vulnerable": false, "criteria": "cpe:2.3:o:` + system + `:*:*:*:*:*:*:*:*"}]}]}]`
+	}
+	if _, err := public.Exec(t.Context(), `UPDATE vuln_cves SET configurations = $1, vendor_configurations = $2 WHERE cve_id = 'CVE-2024-0002'`,
+		on("alpinelinux:alpine_linux"), on("linux:linux_kernel")); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE vuln_matches SET source = 'both', confidence = 'possible', caveats = '{packaged,system}', platform = 'unconfirmed' WHERE cve_id = 'CVE-2024-0002'`)
+	m = list("d1").GetVulnerabilities()[0].GetMatches()[0]
+	if c := m.GetCaveats(); len(c) != 2 || c[1] != "It only matters on Alpine Linux, and Panoptes doesn't know this device's system." || m.GetPlatform() != apiv1.VulnerabilityPlatform_VULNERABILITY_PLATFORM_UNSPECIFIED {
+		t.Errorf("the one for another system is %v", m)
+	}
 	if len(list("d1").GetAttributions()) == 0 {
 		t.Error("the sources aren't mentioned, though they ask for it")
 	}

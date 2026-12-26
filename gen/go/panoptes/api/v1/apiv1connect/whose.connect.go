@@ -38,6 +38,8 @@ const (
 	WhoseServiceGetDeviceWhoseProcedure = "/panoptes.api.v1.WhoseService/GetDeviceWhose"
 	// WhoseServiceSetWhoseProcedure is the fully-qualified name of the WhoseService's SetWhose RPC.
 	WhoseServiceSetWhoseProcedure = "/panoptes.api.v1.WhoseService/SetWhose"
+	// WhoseServiceGetPersonProcedure is the fully-qualified name of the WhoseService's GetPerson RPC.
+	WhoseServiceGetPersonProcedure = "/panoptes.api.v1.WhoseService/GetPerson"
 	// WhoseServiceListPeopleProcedure is the fully-qualified name of the WhoseService's ListPeople RPC.
 	WhoseServiceListPeopleProcedure = "/panoptes.api.v1.WhoseService/ListPeople"
 	// WhoseServiceGetWhoseSettingsProcedure is the fully-qualified name of the WhoseService's
@@ -68,7 +70,9 @@ type WhoseServiceClient interface {
 	// SetWhose says it by hand, for up to 1,000 devices: all of them or none. That counts over whatever the sign-ins say, until
 	// somebody takes it back.
 	SetWhose(context.Context, *connect.Request[v1.SetWhoseRequest]) (*connect.Response[v1.SetWhoseResponse], error)
-	// ListPeople finds accounts that have signed in, for saying who has a device.
+	// GetPerson has the devices of an account, or of any name that somebody has said by hand.
+	GetPerson(context.Context, *connect.Request[v1.GetPersonRequest]) (*connect.Response[v1.GetPersonResponse], error)
+	// ListPeople finds accounts that have signed in and names that somebody has said by hand.
 	ListPeople(context.Context, *connect.Request[v1.ListPeopleRequest]) (*connect.Response[v1.ListPeopleResponse], error)
 	// GetWhoseSettings has what administrators say about all sign-ins, and what they could look at.
 	GetWhoseSettings(context.Context, *connect.Request[v1.GetWhoseSettingsRequest]) (*connect.Response[v1.GetWhoseSettingsResponse], error)
@@ -108,6 +112,12 @@ func NewWhoseServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+WhoseServiceSetWhoseProcedure,
 			connect.WithSchema(whoseServiceMethods.ByName("SetWhose")),
+			connect.WithClientOptions(opts...),
+		),
+		getPerson: connect.NewClient[v1.GetPersonRequest, v1.GetPersonResponse](
+			httpClient,
+			baseURL+WhoseServiceGetPersonProcedure,
+			connect.WithSchema(whoseServiceMethods.ByName("GetPerson")),
 			connect.WithClientOptions(opts...),
 		),
 		listPeople: connect.NewClient[v1.ListPeopleRequest, v1.ListPeopleResponse](
@@ -165,6 +175,7 @@ func NewWhoseServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type whoseServiceClient struct {
 	getDeviceWhose   *connect.Client[v1.GetDeviceWhoseRequest, v1.GetDeviceWhoseResponse]
 	setWhose         *connect.Client[v1.SetWhoseRequest, v1.SetWhoseResponse]
+	getPerson        *connect.Client[v1.GetPersonRequest, v1.GetPersonResponse]
 	listPeople       *connect.Client[v1.ListPeopleRequest, v1.ListPeopleResponse]
 	getWhoseSettings *connect.Client[v1.GetWhoseSettingsRequest, v1.GetWhoseSettingsResponse]
 	markPolicy       *connect.Client[v1.MarkPolicyRequest, v1.MarkPolicyResponse]
@@ -183,6 +194,11 @@ func (c *whoseServiceClient) GetDeviceWhose(ctx context.Context, req *connect.Re
 // SetWhose calls panoptes.api.v1.WhoseService.SetWhose.
 func (c *whoseServiceClient) SetWhose(ctx context.Context, req *connect.Request[v1.SetWhoseRequest]) (*connect.Response[v1.SetWhoseResponse], error) {
 	return c.setWhose.CallUnary(ctx, req)
+}
+
+// GetPerson calls panoptes.api.v1.WhoseService.GetPerson.
+func (c *whoseServiceClient) GetPerson(ctx context.Context, req *connect.Request[v1.GetPersonRequest]) (*connect.Response[v1.GetPersonResponse], error) {
+	return c.getPerson.CallUnary(ctx, req)
 }
 
 // ListPeople calls panoptes.api.v1.WhoseService.ListPeople.
@@ -231,7 +247,9 @@ type WhoseServiceHandler interface {
 	// SetWhose says it by hand, for up to 1,000 devices: all of them or none. That counts over whatever the sign-ins say, until
 	// somebody takes it back.
 	SetWhose(context.Context, *connect.Request[v1.SetWhoseRequest]) (*connect.Response[v1.SetWhoseResponse], error)
-	// ListPeople finds accounts that have signed in, for saying who has a device.
+	// GetPerson has the devices of an account, or of any name that somebody has said by hand.
+	GetPerson(context.Context, *connect.Request[v1.GetPersonRequest]) (*connect.Response[v1.GetPersonResponse], error)
+	// ListPeople finds accounts that have signed in and names that somebody has said by hand.
 	ListPeople(context.Context, *connect.Request[v1.ListPeopleRequest]) (*connect.Response[v1.ListPeopleResponse], error)
 	// GetWhoseSettings has what administrators say about all sign-ins, and what they could look at.
 	GetWhoseSettings(context.Context, *connect.Request[v1.GetWhoseSettingsRequest]) (*connect.Response[v1.GetWhoseSettingsResponse], error)
@@ -267,6 +285,12 @@ func NewWhoseServiceHandler(svc WhoseServiceHandler, opts ...connect.HandlerOpti
 		WhoseServiceSetWhoseProcedure,
 		svc.SetWhose,
 		connect.WithSchema(whoseServiceMethods.ByName("SetWhose")),
+		connect.WithHandlerOptions(opts...),
+	)
+	whoseServiceGetPersonHandler := connect.NewUnaryHandler(
+		WhoseServiceGetPersonProcedure,
+		svc.GetPerson,
+		connect.WithSchema(whoseServiceMethods.ByName("GetPerson")),
 		connect.WithHandlerOptions(opts...),
 	)
 	whoseServiceListPeopleHandler := connect.NewUnaryHandler(
@@ -323,6 +347,8 @@ func NewWhoseServiceHandler(svc WhoseServiceHandler, opts ...connect.HandlerOpti
 			whoseServiceGetDeviceWhoseHandler.ServeHTTP(w, r)
 		case WhoseServiceSetWhoseProcedure:
 			whoseServiceSetWhoseHandler.ServeHTTP(w, r)
+		case WhoseServiceGetPersonProcedure:
+			whoseServiceGetPersonHandler.ServeHTTP(w, r)
 		case WhoseServiceListPeopleProcedure:
 			whoseServiceListPeopleHandler.ServeHTTP(w, r)
 		case WhoseServiceGetWhoseSettingsProcedure:
@@ -354,6 +380,10 @@ func (UnimplementedWhoseServiceHandler) GetDeviceWhose(context.Context, *connect
 
 func (UnimplementedWhoseServiceHandler) SetWhose(context.Context, *connect.Request[v1.SetWhoseRequest]) (*connect.Response[v1.SetWhoseResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.WhoseService.SetWhose is not implemented"))
+}
+
+func (UnimplementedWhoseServiceHandler) GetPerson(context.Context, *connect.Request[v1.GetPersonRequest]) (*connect.Response[v1.GetPersonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.WhoseService.GetPerson is not implemented"))
 }
 
 func (UnimplementedWhoseServiceHandler) ListPeople(context.Context, *connect.Request[v1.ListPeopleRequest]) (*connect.Response[v1.ListPeopleResponse], error) {

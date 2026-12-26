@@ -2,7 +2,7 @@ OpenSSH that says p1, so it is from Debian or Ubuntu, and nothing else
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
   CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH from Ubuntu
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
@@ -11,16 +11,16 @@ OpenSSH from Debian, repaired in the version itself
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: update, caveat: packaged
 OpenSSH, the version that the range ends with
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: update, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH 9.3, whose updates are listed one by one
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:*, caveat: packaged
   CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH 9.3p2, which isn't among them
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:p2:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH on Windows
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.6:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2021-41617 possible: cpe:2.3:a:openbsd:openssh:8.6:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 6.2 before 8.8, caveat: packaged
@@ -31,7 +31,7 @@ OpenSSH that's old
   CVE-2021-41617 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 6.2 before 8.8, caveat: packaged
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
   CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:7.1:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH without a version
   nothing
 OpenSSL 1.1.1k
@@ -95,7 +95,7 @@ IIS 10
 PHP on Windows
   CVE-2024-4577 likely: cpe:2.3:a:php:php:8.1.10:*:*:*:*:*:*:* fits cpe:2.3:a:php:php:*:*:*:*:*:*:*:* from 8.1.0 before 8.1.29, platform confirmed
 PHP on a system that nobody knows
-  CVE-2024-4577 likely: cpe:2.3:a:php:php:8.1.10:*:*:*:*:*:*:* fits cpe:2.3:a:php:php:*:*:*:*:*:*:*:* from 8.1.0 before 8.1.29, platform unconfirmed
+  CVE-2024-4577 possible: cpe:2.3:a:php:php:8.1.10:*:*:*:*:*:*:* fits cpe:2.3:a:php:php:*:*:*:*:*:*:*:* from 8.1.0 before 8.1.29, caveat: system, platform unconfirmed
 PHP on Debian
   nothing
 PHP on some Linux
@@ -175,26 +175,26 @@ OpenSSH from Ubuntu, on a system that nobody knows
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
   CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH from Debian, with an epoch, on some Linux
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8, caveat: packaged
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3, caveat: packaged
   CVE-2023-48795 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6, caveat: packaged
-  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.2:p1:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, caveat: system, platform unconfirmed
 OpenSSH 9.3 from its makers, who never say p1 or p2
   CVE-2024-6387 likely: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8
   CVE-2023-38408 possible: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:9.3:-:*:*:*:*:*:*, caveat: part_of_version
   CVE-2023-48795 likely: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6
-  CVE-2026-123158 likely: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: system, platform unconfirmed
 OpenSSH 8.5 from its makers
   CVE-2024-6387 possible: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:8.5:p1:*:*:*:*:*:*, caveat: part_of_version
   CVE-2021-41617 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 6.2 before 8.8
   CVE-2023-38408 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.3
   CVE-2023-48795 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 9.6
-  CVE-2026-123158 likely: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:8.5:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: system, platform unconfirmed
 OpenSSH 9.7 from its makers
   CVE-2024-6387 likely: cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* from 8.6 up to 9.8
-  CVE-2026-123158 likely: cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, platform unconfirmed
+  CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.7:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: system, platform unconfirmed
 OpenSSH on Alpine Linux, but nobody knows which
   CVE-2026-123158 possible: cpe:2.3:a:openbsd:openssh:9.9:*:*:*:*:*:*:* fits cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* before 10.6, caveat: packaged, platform unconfirmed
 Jetty 9.4.42 with the day

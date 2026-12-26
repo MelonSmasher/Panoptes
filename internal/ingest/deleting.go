@@ -144,6 +144,11 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 			}
 		}
 		if err != nil {
+			// After a rollback the database may know more tables than we do. Refuse
+			// deletion, but let the hourly pass finish. Restore must still fail.
+			if o.How == deletion.ByAge && errors.Is(err, deletion.ErrLists) {
+				break
+			}
 			errs = append(errs, err)
 			// One device that can't be deleted keeps nobody from deleting the others, unless it's the same for all.
 			if errors.Is(err, deletion.ErrLists) || ctx.Err() != nil || len(errs) == 3 {
@@ -187,6 +192,10 @@ func (i *Ingest) noteWatched(ctx context.Context, org string, now time.Time) err
 // sweepDeleted removes what others had still been writing about a device when it was deleted.
 func (i *Ingest) sweepDeleted(ctx context.Context, org string, _ time.Time) error {
 	n, err := deletion.Leftovers(ctx, i.pool, org)
+	if errors.Is(err, deletion.ErrLists) {
+		i.log.WarnContext(ctx, "skipping device deletion until the lists of tables agree", "org", org, "error", err)
+		return nil
+	}
 	if n > 0 {
 		i.log.InfoContext(ctx, "removed what came about devices after they were deleted", "org", org, "devices", n)
 	}

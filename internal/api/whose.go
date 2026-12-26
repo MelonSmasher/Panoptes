@@ -451,9 +451,109 @@ func nameAll(ctx context.Context, q db.Querier, orgID string, list []*apiv1.Name
 	return nil
 }
 
+// shownDevices is how many of a person's devices are on a page, and how many of those on which they've only signed in.
+const shownDevices = 200
+
+// GetPerson implements the service.
+func (s whoseService) GetPerson(ctx context.Context, req *connect.Request[apiv1.GetPersonRequest]) (*connect.Response[apiv1.GetPersonResponse], error) {
+	org, name := caller(ctx).orgID, strings.TrimSpace(req.Msg.GetName())
+	if !printable(name, maxPerson) {
+		return nil, refuse(connect.CodeInvalidArgument, "a person's name has up to %d characters", maxPerson)
+	}
+	resp := &apiv1.GetPersonResponse{Name: name}
+	var by *string
+	var at *time.Time
+	// An account can get another name, and somebody else its old one. So it's whoever signed in under that name last, by what they're
+	// called now. Of an old name, signin_seen still knows the devices on which nobody has signed in since. signin_days would know more, but
+	// has millions of rows, and this is asked again each minute, also about names that somebody has only typed.
+	err := s.pool.QueryRow(ctx, `
+		WITH a AS (SELECT identity_key FROM (
+				SELECT identity_key, 0 AS n, last_at AS at FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND lower(account) = lower($2)
+				UNION ALL SELECT person, 1, chosen_at FROM device_whose_choices WHERE org_id = $1 AND person <> '' AND lower(value) = lower($2)
+				UNION ALL SELECT identity_key, 2, set_at FROM signin_accounts WHERE org_id = $1 AND lower(account) = lower($2)) x ORDER BY n, at DESC LIMIT 1)
+		SELECT a.identity_key, coalesce((SELECT d.account FROM signin_seen d WHERE d.org_id = $1 AND d.kind = 'person' AND d.identity_key = a.identity_key ORDER BY d.last_at DESC LIMIT 1), c.account, $2), c.person, u.username, c.set_at,
+			EXISTS (SELECT 1 FROM signin_seen o WHERE o.org_id = $1 AND o.kind = 'person' AND lower(o.account) = lower($2) AND o.identity_key <> a.identity_key)
+				OR EXISTS (SELECT 1 FROM device_whose_choices o WHERE o.org_id = $1 AND o.fact = 'person' AND NOT o.set_aside AND lower(o.value) = lower($2) AND o.person NOT IN ('', a.identity_key))
+		FROM a LEFT JOIN signin_accounts c ON c.org_id = $1 AND c.identity_key = a.identity_key LEFT JOIN users u ON u.org_id = c.org_id AND u.user_id = c.set_by`, org, name).
+		Scan(&resp.AccountId, &resp.Name, &resp.Counts, &by, &at, &resp.OthersHadIt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("looking up a person: %w", err)
+	}
+	resp.Decided = whoseByHand(by, at)
+	// Which devices it could be comes first, and only then what's known about them now: the views work that out for each device.
+	rows, _ := s.pool.Query(ctx, `
+		WITH maybe AS (`+chosenFor(`c.person <> '' AND c.person = $2 OR c.person = '' AND lower(c.value) = lower($3)`)+`
+				UNION SELECT device_id FROM device_whose WHERE org_id = $1 AND person <> '' AND person = $2),
+			theirs AS (SELECT n.device_id, n.person_chosen, CASE WHEN n.person_chosen THEN c.chosen_at ELSE w.since::timestamp AT TIME ZONE 'UTC' END AS since, NOT n.person_chosen AND coalesce(w.at_least, false) AS at_least, u.username
+				FROM maybe m JOIN device_whose_now n ON n.org_id = $1 AND n.device_id = m.device_id LEFT JOIN device_whose w ON w.org_id = n.org_id AND w.device_id = n.device_id
+				LEFT JOIN LATERAL (SELECT * FROM device_whose_choices_now c WHERE c.org_id = n.org_id AND c.device_id = n.device_id AND c.fact = 'person' OFFSET 0) c ON true LEFT JOIN users u ON u.org_id = c.org_id AND u.user_id = c.chosen_by
+				WHERE n.person <> '' AND n.person = $2 OR n.person = '' AND lower(n.account) = lower($3)),
+			signed AS (SELECT m.device_id, min(d.first_at) AS first_at, max(d.last_at) AS last_at, array_agg(DISTINCT d.mac) AS macs
+				FROM signin_seen d JOIN device_macs m USING (org_id, mac)
+				WHERE d.org_id = $1 AND d.kind = 'person' AND $2 <> '' AND d.identity_key = $2 AND NOT is_visitor(m.org_id, m.device_id)
+					AND NOT EXISTS (SELECT 1 FROM device_macs o WHERE o.org_id = $1 AND o.mac = m.mac AND o.device_id <> m.device_id) GROUP BY m.device_id),
+			listed AS (SELECT v.device_id, v.site_id, v.status, t.device_id IS NOT NULL AS theirs, t.since, t.at_least, t.person_chosen, t.username, x.first_at, x.last_at, x.macs,
+					row_number() OVER (PARTITION BY t.device_id IS NULL ORDER BY x.last_at DESC NULLS LAST, v.device_id) AS n,
+					x.last_at IS NOT NULL AND row_number() OVER (ORDER BY x.last_at DESC NULLS LAST, v.device_id) = 1 AS newest
+				FROM theirs t FULL JOIN signed x USING (device_id) JOIN devices v ON v.org_id = $1 AND v.device_id = coalesce(t.device_id, x.device_id) AND v.status <> 'merged')
+		SELECT v.device_id, coalesce(k.type, ''), l.site_id, l.name, v.status = 'retired', coalesce(n.ownership, ''), v.theirs, v.since, coalesce(v.at_least, false), coalesce(v.person_chosen, false), v.username, v.first_at, v.last_at,
+			(SELECT count(DISTINCT d.day) FROM signin_days d WHERE d.org_id = $1 AND d.mac = ANY (v.macs) AND d.kind = 'person' AND d.identity_key = $2 AND d.last_at >= $5),
+			v.newest, v.n > $4 AND v.n <= $4 + $6, (SELECT count(*) FROM listed WHERE theirs), (SELECT count(*) FROM listed WHERE NOT theirs)
+		FROM listed v
+		LEFT JOIN device_whose_now n ON n.org_id = $1 AND n.device_id = v.device_id LEFT JOIN device_types_now k ON k.org_id = $1 AND k.device_id = v.device_id LEFT JOIN sites l ON l.org_id = $1 AND l.site_id = v.site_id
+		WHERE v.newest OR v.n > $4 AND v.n <= $4 + $6
+		ORDER BY NOT v.theirs, v.n`, org, resp.GetAccountId(), resp.GetName(), int64(max(req.Msg.GetPage(), 1)-1)*shownDevices, s.now().Add(-90*24*time.Hour), shownDevices)
+	var named []*apiv1.Named
+	for rows.Next() {
+		h := &apiv1.GetPersonResponse_Has{Device: &apiv1.Named{}}
+		var siteID, site, by *string
+		var since, first, last *time.Time
+		var ownership string
+		var said, newest, listed bool
+		if err := rows.Scan(&h.Device.Id, &h.Type, &siteID, &site, &h.Hidden, &ownership, &h.Theirs, &since, &h.AtLeast, &said, &by, &first, &last, &h.Days, &newest, &listed, &resp.Total, &resp.TotalOthers); err != nil {
+			return nil, fmt.Errorf("listing a person's devices: %w", err)
+		}
+		if siteID != nil && site != nil {
+			h.Site = &apiv1.Named{Id: *siteID, Name: *site}
+		}
+		h.Ownership, h.Since, h.First, h.Last = ownershipOf[ownership], stamp(since), stamp(first), stamp(last)
+		if said {
+			h.ByHand = whoseByHand(by, since)
+		}
+		if newest {
+			resp.Last = h
+		}
+		if listed {
+			resp.Devices = append(resp.Devices, h)
+		}
+		named = append(named, h.GetDevice())
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing a person's devices: %w", err)
+	}
+	if resp.GetAccountId() == "" && len(named) == 0 {
+		return nil, refuse(connect.CodeNotFound, "nobody called that has signed in, or has a device")
+	}
+	if err := nameAll(ctx, s.pool, org, named); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// chosenFor is a query for the devices for which somebody has said something that fits, or for a part of which. It may not count any
+// more: device_whose_choices_now says that.
+func chosenFor(fits string) string {
+	return `SELECT coalesce(a.new_device_id, c.device_id) AS device_id FROM device_whose_choices c LEFT JOIN device_aliases a ON a.org_id = c.org_id AND a.old_device_id = c.device_id
+		WHERE c.org_id = $1 AND c.fact = 'person' AND NOT c.set_aside AND (` + fits + `)`
+}
+
 // ListPeople implements the service.
 func (s whoseService) ListPeople(ctx context.Context, req *connect.Request[apiv1.ListPeopleRequest]) (*connect.Response[apiv1.ListPeopleResponse], error) {
-	rows, _ := s.pool.Query(ctx, `SELECT account FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND position(lower($2) IN lower(account)) > 0 GROUP BY account ORDER BY lower(account), account LIMIT $3`,
+	const fits = `position(lower($2) IN lower(`
+	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (lower(account)) account FROM (SELECT account, false AS typed FROM signin_seen WHERE org_id = $1 AND kind = 'person' AND `+fits+`account)) > 0
+			-- Somebody can write an account in other letters than it signs in with. It's still one person.
+			UNION SELECT n.value, true FROM (`+chosenFor(fits+`c.value)) > 0`)+`) m CROSS JOIN LATERAL (SELECT value FROM device_whose_choices_now n WHERE n.org_id = $1 AND n.device_id = m.device_id AND n.fact = 'person' AND `+fits+`n.value)) > 0 OFFSET 0) n) x
+		ORDER BY lower(account), typed, account LIMIT $3`,
 		caller(ctx).orgID, strings.TrimSpace(req.Msg.GetSearch()), shownPeople)
 	accounts, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {

@@ -78,7 +78,7 @@ func getSaved(ctx context.Context, q db.Querier, who user, id string) (*apiv1.Sa
 }
 
 // checkSaved checks what a user wants to save, and returns the query written out in full.
-func (s *Server) checkSaved(set *apiv1.SavedSearchSettings) (*apiv1.SavedSearchSettings, string, error) {
+func (s *Server) checkSaved(ctx context.Context, set *apiv1.SavedSearchSettings) (*apiv1.SavedSearchSettings, string, error) {
 	name, err := checkSettingName(set.GetName())
 	if err != nil {
 		return nil, "", err
@@ -88,11 +88,26 @@ func (s *Server) checkSaved(set *apiv1.SavedSearchSettings) (*apiv1.SavedSearchS
 		return nil, "", err
 	}
 	text := strings.TrimSpace(set.GetQuery())
-	q := s.parse(text)
+	q := s.parseFor(ctx, text)
 	if q.Err() != nil {
 		return nil, "", refuse(connect.CodeInvalidArgument, "the query has a mistake: %s", q.Errors[0].Message)
 	}
 	return &apiv1.SavedSearchSettings{Name: name, Description: description, Query: text, Shared: set.GetShared(), Tile: set.GetTile()}, q.Normalized, nil
+}
+
+// mayKeep reports whether a user may still save a query, with the role that they have by now, and whether others may see what it finds
+// if they're going to. A search that's tracked is counted for as long as it's there, whoever its owner is and whatever becomes of them.
+func (s *Server) mayKeep(ctx context.Context, set *apiv1.SavedSearchSettings, normalized string, tracked bool) error {
+	if q := s.parseFor(ctx, set.GetQuery()); q.Err() != nil {
+		return refuse(connect.CodeInvalidArgument, "the query has a mistake: %s", q.Errors[0].Message)
+	}
+	if set.GetShared() {
+		return forEverybody(parseSaved(normalized), "everybody sees a shared search")
+	}
+	if tracked {
+		return forEverybody(parseSaved(normalized), "this search is tracked, and counted for as long as it's there; stop tracking it first")
+	}
+	return nil
 }
 
 // ListSavedSearches implements the service.
@@ -107,7 +122,7 @@ func (s savedSearchService) ListSavedSearches(ctx context.Context, _ *connect.Re
 // CreateSavedSearch implements the service.
 func (s savedSearchService) CreateSavedSearch(ctx context.Context, req *connect.Request[apiv1.CreateSavedSearchRequest]) (*connect.Response[apiv1.CreateSavedSearchResponse], error) {
 	who := caller(ctx)
-	set, normalized, err := s.checkSaved(req.Msg.GetSettings())
+	set, normalized, err := s.checkSaved(ctx, req.Msg.GetSettings())
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +130,9 @@ func (s savedSearchService) CreateSavedSearch(ctx context.Context, req *connect.
 	err = s.write(ctx, func(tx pgx.Tx) error {
 		if set.GetShared() && !caller(ctx).may(editors) {
 			return errMayNotShare
+		}
+		if err := s.mayKeep(ctx, set, normalized, false); err != nil {
+			return err
 		}
 		var count int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM saved_searches WHERE org_id = $1 AND owner_id = $2`, who.orgID, who.id).Scan(&count); err != nil {
@@ -166,7 +184,7 @@ func editSaved(ctx context.Context, tx pgx.Tx, id string) (*apiv1.SavedSearch, e
 // UpdateSavedSearch implements the service.
 func (s savedSearchService) UpdateSavedSearch(ctx context.Context, req *connect.Request[apiv1.UpdateSavedSearchRequest]) (*connect.Response[apiv1.UpdateSavedSearchResponse], error) {
 	who, id := caller(ctx), req.Msg.GetSavedSearchId()
-	set, normalized, err := s.checkSaved(req.Msg.GetSettings())
+	set, normalized, err := s.checkSaved(ctx, req.Msg.GetSettings())
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +211,13 @@ func (s savedSearchService) UpdateSavedSearch(ctx context.Context, req *connect.
 		if old.GetSettings().GetQuery() == set.GetQuery() {
 			// Another name mustn't make it mean something else.
 			normalized = old.GetNormalized()
+		}
+		var tracked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM trend_searches WHERE org_id = $1 AND search_id = $2)`, who.orgID, id).Scan(&tracked); err != nil {
+			return fmt.Errorf("looking whether a search is tracked: %w", err)
+		}
+		if err := s.mayKeep(ctx, set, normalized, tracked); err != nil {
+			return err
 		}
 		if old.GetAlertRules() > 0 && normalized != old.GetNormalized() && !who.may(admins) {
 			// Alert rules are for administrators. This would silence one for everybody, or have it warn

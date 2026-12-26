@@ -37,7 +37,10 @@ func gitAt(t *testing.T, now time.Time, dir string, args ...string) string {
 func newCheckout(t *testing.T) checkout { return newCheckoutWith(t, "") }
 
 // newCheckoutWith is one whose newer version has this in data-format. The old one has none.
-func newCheckoutWith(t *testing.T, format string) checkout {
+func newCheckoutWith(t *testing.T, format string) checkout { return newCheckoutFrom(t, format, "") }
+
+// newCheckoutFrom is one whose old version had another upgrade.sh than today's, unless that's empty.
+func newCheckoutFrom(t *testing.T, format, upgrade string) checkout {
 	t.Helper()
 	origin, c := t.TempDir(), checkout{host: installed(t), top: filepath.Join(t.TempDir(), "panoptes")}
 	git(t, origin, "init", "--quiet", "--initial-branch", "main")
@@ -58,7 +61,16 @@ func newCheckoutWith(t *testing.T, format string) checkout {
 		git(t, origin, "commit", "--quiet", "--message", content)
 		return git(t, origin, "rev-parse", "HEAD")
 	}
+	const script = "upgrade.sh"
+	if upgrade != "" {
+		if err := os.WriteFile(filepath.Join(compose, script), []byte(upgrade), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	c.old = commit("old")
+	if err := os.WriteFile(filepath.Join(compose, script), []byte(read(t, script)), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	gitAt(t, time.Now().Add(-2*time.Hour), origin, "clone", "--quiet", origin, c.top)
 	if format != "" {
 		if err := os.WriteFile(filepath.Join(compose, "data-format"), []byte(format), 0o644); err != nil {
@@ -102,6 +114,10 @@ func TestUpgradeAndBack(t *testing.T) {
 		t.Errorf("a file of the new version is %v, %v", info, err)
 	}
 	log := read(t, c.fake, "log")
+	if strings.Contains(log, "volume rm") {
+		t.Errorf("the search index is gone after an upgrade:\n%s", log)
+	}
+	c.write(t, "volume.opensearch", "")
 	last := -1
 	for _, step := range []string{"buildx bake", " pg_dump ", "tag registry.example.com/panoptes:dev-running registry.example.com/panoptes:dev-previous", " up --detach --wait"} {
 		at := strings.Index(log, step)
@@ -121,7 +137,7 @@ func TestUpgradeAndBack(t *testing.T) {
 	}
 	// The old one doesn't compare any device that the new one has compared by newer rules.
 	last = -1
-	for _, step := range []string{" stop vulndata\n", "UPDATE vuln_rules SET rules = 0", " up --detach --wait"} {
+	for _, step := range []string{" stop vulndata\n", "UPDATE vuln_rules SET rules = 0", " stop panoptes\n", " rm --stop --force opensearch\n", "\nvolume rm fake_opensearch\n", "\ntag registry.example.com/panoptes:dev-previous registry.example.com/panoptes:dev\n", " up --detach --wait"} {
 		at := strings.Index(back, step)
 		if at <= last {
 			t.Errorf("on the way back, %q is missing, or comes too early:\n%s", step, back)
@@ -317,6 +333,109 @@ func TestUpgradeToACommit(t *testing.T) {
 	c.at(t, newer)
 	if log := read(t, c.fake, "log"); !strings.Contains(log, "\ntag registry.example.com/panoptes:sha-"+newer[:12]+" registry.example.com/panoptes:dev\n") {
 		t.Errorf("it isn't the image of that commit:\n%s", log)
+	}
+}
+
+// The version from before could show everybody what the index has about people. If it can't be deleted, nothing older starts.
+func TestBackWithAnIndexThatStays(t *testing.T) {
+	t.Parallel()
+	c := newCheckout(t)
+	if said, err := c.upgrade(t); err != nil {
+		t.Fatalf("%v\n%s", err, said)
+	}
+	c.write(t, "volume.opensearch", "")
+	c.write(t, "broken", "volume rm")
+	log := read(t, c.fake, "log")
+	if said, err := c.upgrade(t, "--back"); err == nil || !strings.Contains(said, "the search index can't be deleted") {
+		t.Errorf("%v\n%s", err, said)
+	}
+	c.at(t, c.new)
+	if back := strings.TrimPrefix(read(t, c.fake, "log"), log); strings.Contains(back, " up ") || strings.Contains(back, "dev-previous registry.example.com/panoptes:dev\n") {
+		t.Errorf("something older has begun:\n%s", back)
+	}
+	// Panoptes has stopped by then, and somebody starts it again, as it says.
+	if err := os.Remove(filepath.Join(c.fake, "off")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nobody but its owner can delete one that didn't come with Panoptes.
+	c.write(t, "broken", "")
+	env := filepath.Join(c.dir, ".env")
+	own := strings.Replace(read(t, env), "http://opensearch:9200", "https://search.example:9200", 1)
+	if err := os.WriteFile(env, []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if said, err := c.upgrade(t, "--back"); err == nil || !strings.Contains(said, "--index-deleted") {
+		t.Errorf("with an index of one's own: %v\n%s", err, said)
+	}
+	c.write(t, "revision", c.new)
+	if said, err := c.upgrade(t, c.old); err == nil || !strings.Contains(said, "your own search index") {
+		t.Errorf("the older version by its name, with an index of one's own: %v\n%s", err, said)
+	}
+	c.at(t, c.new)
+	// As long as Panoptes runs, it makes that index again.
+	log = read(t, c.fake, "log")
+	if said, err := c.upgrade(t, "--back", "--index-deleted"); err == nil || !strings.Contains(said, "Panoptes is still running") {
+		t.Errorf("while it's running: %v\n%s", err, said)
+	}
+	c.at(t, c.new)
+	if back := strings.TrimPrefix(read(t, c.fake, "log"), log); strings.Contains(back, " up ") {
+		t.Errorf("something older has begun:\n%s", back)
+	}
+	c.write(t, "off", "")
+	if said, err := c.upgrade(t, "--back", "--index-deleted"); err != nil {
+		t.Errorf("%v\n%s", err, said)
+	}
+	c.at(t, c.old)
+}
+
+// An older version that can use the data can also be asked for by its name.
+func TestAnOlderVersionByItsName(t *testing.T) {
+	t.Parallel()
+	c := newCheckout(t)
+	git(t, c.top, "fetch", "--quiet")
+	git(t, c.top, "checkout", "--quiet", "--detach", c.new)
+	c.write(t, "revision", c.new)
+	c.write(t, "volume.opensearch", "")
+	if said, err := c.upgrade(t, c.old); err != nil {
+		t.Fatalf("%v\n%s", err, said)
+	}
+	c.at(t, c.old)
+	log := read(t, c.fake, "log")
+	if gone, up := strings.Index(log, "\nvolume rm fake_opensearch\n"), strings.LastIndex(log, " up --detach --wait"); gone < 0 || up < gone {
+		t.Errorf("the index is still there for the older version:\n%s", log)
+	}
+}
+
+// Whatever version is asked for, its own upgrade.sh does the rest. One from before there were people in the search index doesn't know that
+// the index has to go, so nobody gets to such a version by its name, also if there's no telling whether it's older.
+func TestAVersionFromBeforePeopleByItsName(t *testing.T) {
+	t.Parallel()
+	before := strings.NewReplacer("forget_the_search() {", "never() {", "|| forget_the_search\n", "|| true\n").Replace(read(t, "upgrade.sh"))
+	if strings.Contains(before, "forget_the_search\n") || strings.Count(before, "|| true\n") != 2+strings.Count(read(t, "upgrade.sh"), "|| true\n") {
+		t.Fatal("the old version's upgrade.sh still deletes the index, so this tests nothing")
+	}
+	for name, known := range map[string]bool{"it's older": true, "nobody can tell": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCheckoutFrom(t, "", before)
+			git(t, c.top, "fetch", "--quiet")
+			git(t, c.top, "checkout", "--quiet", "--detach", c.new)
+			if known {
+				c.write(t, "revision", c.new)
+			} else {
+				git(t, c.top, "reflog", "expire", "--expire=all", "--all") // which would say what was checked out when the image was made
+			}
+			c.write(t, "volume.opensearch", "")
+			said, err := c.upgrade(t, c.old)
+			if err == nil || !strings.Contains(said, "could show everybody what the search index has about people") || strings.Contains(said, "say what that is: --from <version>") == known {
+				t.Errorf("%v\n%s", err, said)
+			}
+			c.at(t, c.new)
+			if log := read(t, c.fake, "log"); strings.Contains(log, " up ") || strings.Contains(log, " stop ") {
+				t.Errorf("something older has begun, and the index is still there:\n%s", log)
+			}
+		})
 	}
 }
 

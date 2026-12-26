@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { peopleQuery, useWhose } from "../../../api/whose";
 import { useSession } from "../../../auth/SessionGate";
 import { useSettled } from "../../../parts/useSettled";
 import { useSearchApi } from "../data/context";
@@ -34,6 +35,7 @@ export function QueryBar(props: Props) {
 function Bar({ query: shown, large = false }: Props) {
   const query = shown ?? "";
   const api = useSearchApi();
+  const whose = useWhose();
   const queries = useQueryClient();
   const navigate = useNavigate();
   const pathOf = useContext(LeadsTo);
@@ -54,8 +56,10 @@ function Bar({ query: shown, large = false }: Props) {
     void navigate(pathOf(next));
   });
 
-  const valuesOf = useEffectEvent(async (filter: string) => {
+  const valuesOf = useEffectEvent(async (filter: string, typed: string) => {
     try {
+      // There can be thousands of them, and some have no device.
+      if (filter === "person") return await queries.fetchQuery(peopleQuery(whose, typed));
       const { facets } = await queries.fetchQuery(countQuery(api, { query: "", facets: [{ filter, size: 100 }] }));
       return facets[0]?.buckets.map((b) => b.value) ?? [];
     } catch {
@@ -94,7 +98,7 @@ function Bar({ query: shown, large = false }: Props) {
         setCursor(at);
       },
       onSubmit: (next) => submit(next),
-      valuesOf: (filter) => valuesOf(filter),
+      valuesOf: (filter, typed) => valuesOf(filter, typed),
     });
     if (document.activeElement === field) opened.focus();
     setEditor(opened);

@@ -2,11 +2,11 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { expect, test, vi } from "vitest";
 import { filters } from "../data/sample/filters";
-import { completions, openEditor, queryEditor, setFilters } from "./editor";
+import { completions, openEditor, queryEditor, setFilters, type ValueSource } from "./editor";
 
 const vendors = async () => ["Osprey Vision", "Corvid Systems", "nas\u202egnp"];
 
-async function suggest(query: string, { valuesOf = vendors, explicit = false } = {}) {
+async function suggest(query: string, { valuesOf = vendors, explicit = false }: { valuesOf?: ValueSource; explicit?: boolean } = {}) {
   const options = { hint: "", onChange() {}, onSubmit() {}, valuesOf };
   const empty = EditorState.create({ doc: query, extensions: queryEditor(options) });
   const state = empty.update({ effects: setFilters.of(filters) }).state;
@@ -24,6 +24,11 @@ test("suggests filters by the start of their name, or of its last part", async (
 test("waits to be asked before it suggests anything for nothing", async () => {
   expect(await suggest("port:22 ")).toBeUndefined();
   expect((await suggest("port:22 ", { explicit: true }))?.[0]).toBe("all:");
+});
+
+test("asks for people by what's been typed so far", async () => {
+  const valuesOf = vi.fn(async (filter: string, typed: string) => ["EXAMPLE\\sam", "Sam's phone"].filter(() => filter === "person" && typed === "sa"));
+  expect(await suggest("person:sa", { valuesOf })).toEqual(["Sam's phone", "EXAMPLE\\sam"]);
 });
 
 test("suggests a filter's own values without asking the server", async () => {

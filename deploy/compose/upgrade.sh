@@ -13,7 +13,7 @@ usage() {
 	cat <<'EOT'
 usage: upgrade.sh [<version>] [--build] [--to <directory>] [--no-backup] [--from <version>]
                   [--dir <directory>]
-       upgrade.sh --back [--restore] [--build] [--dir <directory>]
+       upgrade.sh --back [--restore] [--build] [--index-deleted] [--dir <directory>]
 
   <version>    A tag, a branch or a commit. Default: the newest of the branch that's checked out,
                or of the main one if there's none.
@@ -23,6 +23,9 @@ usage: upgrade.sh [<version>] [--build] [--to <directory>] [--no-backup] [--from
   --restore    With --back: put back the data from the backup before the upgrade, too. What has
                been found since then is lost. Some versions can only be returned to like this, and
                upgrade.sh says so beforehand.
+  --index-deleted
+               With --back, for an OpenSearch of your own: you have deleted Panoptes' indices there.
+               The one that comes with Panoptes is deleted and built anew by itself.
   --to         Where the backup goes. See backup.sh.
   --no-backup  Don't make one.
   --from       The version that's running, if the source here isn't that one's any more.
@@ -151,6 +154,12 @@ running() {
 	echo "$version"
 }
 
+# newer VERSION: whether it has all that `from` has.
+newer() { git -C "$top" merge-base --is-ancestor "$from" "$1" 2>/dev/null; }
+
+# forgets VERSION: whether that version's upgrade.sh deletes the search index by itself before anything older starts.
+forgets() { git -C "$top" show "$1:deploy/compose/upgrade.sh" 2>/dev/null | grep '^forget_the_search()' >/dev/null; }
+
 # way_back NAME: from or backup of what --back returns to.
 way_back() { sed -n "s/^$1=//p" "$dir/.previous" 2>/dev/null || true; }
 
@@ -203,6 +212,22 @@ start_comparing_anew() {
   docker compose -f $here/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c '$anew'"
 }
 
+# own_index: where the search index is, if it isn't the one that comes with Panoptes.
+own_index() { get_env PANOPTES_OPENSEARCH_URL | grep -vxF http://opensearch:9200 || true; }
+
+# forget_the_search: a version from before could show everybody all that the search index has of a device, and what's new in there may only
+# be for administrators, such as who signs in on it. So Panoptes stops, and the index goes. Whichever version comes next builds it anew.
+forget_the_search() {
+	local project volume
+	project=$(compose config | sed -n 's/^name: //p')
+	volume=$(docker volume ls --quiet --filter "label=com.docker.compose.project=${project:?}" --filter "label=com.docker.compose.volume=opensearch")
+	[[ -n $volume ]] || return 0
+	compose stop panoptes && compose rm --stop --force opensearch && docker volume rm "$volume" >/dev/null || die "the search index can't be deleted, and the older version could show everybody what's in there about people. So nothing older has been started. Try this again, or start what was running:
+
+  docker compose -f $here/compose.yaml up --detach --wait"
+	say "The search is away until its index is built anew, which can take some minutes."
+}
+
 # Bash reads a script as it runs it, and the source changes on the way. So everything is in
 # functions, which it has read by then.
 upgrade() {
@@ -224,6 +249,9 @@ upgrade() {
 		fi
 		[[ -z $from ]] || (($(format_of "$version") >= $(format_of "$from"))) ||
 			die "that version is older, and can't use the data that's here. Only a backup from its time can return to it."
+		[[ -z $from || -z $(own_index) ]] || newer "$version" || die "that version is older, and could show everybody what your own search index has about people. To go back to the version before the last upgrade, use --back."
+		# That version's script goes on from here. One from before there were people in the search index leaves the index as it is.
+		newer "$version" || forgets "$version" || die "that version is older, and could show everybody what the search index has about people. To go back to the version before the last upgrade, use --back.$([[ -n $from ]] || echo " If it isn't older than what's running, say what that is: --from <version>.")"
 		source_to "$version"
 		# From here on, it's the new version's script.
 		PANOPTES_FROM_IS_SURE=1 exec "$here/upgrade.sh" "$version" --continue --from "${from:-unknown}" --to "$to" --dir "$dir" $($backup || echo --no-backup) $(! $building || echo --build)
@@ -267,6 +295,8 @@ upgrade() {
 	fi
 	trap - EXIT
 
+	# An older version that can use the data can be asked for by its name, too.
+	[[ $from == unknown ]] || newer "$revision" || forget_the_search
 	say "starting the new version"
 	start "
 To return to the version from before:
@@ -287,6 +317,14 @@ back() {
 	[[ -n $(ours) ]] || die "its containers are gone, so there's no telling which images to go back to. This makes them again, without starting them:
 
   docker compose -f $here/compose.yaml up --no-start"
+	if [[ -n $(own_index) ]]; then
+		$index_deleted || die "the version from before could show everybody what your own search index has about people, such as who signs in on a device. Delete that index first: stop Panoptes, delete the indices there whose names begin with hosts-v, and then add --index-deleted.
+
+  docker compose -f $here/compose.yaml stop panoptes"
+		[[ -z $(compose ps --status running --quiet panoptes) ]] || die "Panoptes is still running, so it has built your search index anew by now, with what's in there about people. Stop it, delete the indices there whose names begin with hosts-v, and then do this again.
+
+  docker compose -f $here/compose.yaml stop panoptes"
+	fi
 	while read -r _ name; do
 		docker image inspect "$name-previous" >/dev/null 2>&1 || missing=true
 	done < <(ours)
@@ -325,6 +363,8 @@ back() {
 		cp -- "$here/common.sh" "$here/restore.sh" "$here/setup.sh" "$scripts/"
 	fi
 	$restore || start_comparing_anew
+	# Also where a search index was turned off since: it's still there.
+	$restore || forget_the_search
 	while read -r _ name; do docker tag "$name-previous" "$name"; done < <(ours)
 	source_to "$from"
 	if $restore; then
@@ -353,7 +393,7 @@ What has been found since then is lost:
 	exit 0
 }
 
-version="" from="" to="" backup=true back=false restore=false building=false continue=""
+version="" from="" to="" backup=true back=false restore=false building=false index_deleted=false continue=""
 while (($#)); do
 	case $1 in
 	--from | --to | --dir)
@@ -368,6 +408,7 @@ while (($#)); do
 	--build) building=true && shift ;;
 	--back) back=true && shift ;;
 	--restore) restore=true && shift ;;
+	--index-deleted) index_deleted=true && shift ;;
 	--continue) continue=1 && shift ;; # for itself
 	-h | --help) usage && exit 0 ;;
 	-*) usage >&2 && exit 2 ;;

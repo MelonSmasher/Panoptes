@@ -126,6 +126,9 @@ func (i *Ingest) apply(ctx context.Context, org string, list []*delivery) error 
 		if err := i.pay(ctx, tx, t.evidence, received); err != nil {
 			return err
 		}
+		if err := t.writeContacts(ctx, org); err != nil {
+			return err
+		}
 		return t.evidence.deletedSince(ctx, tx)
 	}
 	// Release the share locks before reviewing, then read the marks again.
@@ -166,6 +169,8 @@ type taking struct {
 	looks []*run
 	// tips are for the eyes that poll what others have just swept.
 	tips []tip
+	// contacts are what it says about getting through to polled devices, by their IDs.
+	contacts map[string]*contact
 }
 
 // stepsOf thins out the times at which an eye was heard from. A batch can be the backlog of
@@ -294,12 +299,15 @@ func (t *taking) takeRun(ctx context.Context, r *run) error {
 			reasonWrongConfig, r.received.Add(-clockTolerance), r.received, []byte("[]"), r.received)
 	}
 	if r.header.GetMethod() == envelopev1.Method_METHOD_ENGINE_DISCOVERY {
-		if err := noteAnswers(ctx, t.Tx, r); err != nil {
+		if err := t.noteAnswers(ctx, r); err != nil {
 			return err
 		}
 		if r.header.GetTarget().GetAddresses() != nil {
 			t.looks = append(t.looks, r) // it's no run of the network, so it isn't recorded as one
-			return nil
+			return t.lookForGear(ctx, r)
+		}
+		if err := t.lookForGear(ctx, r); err != nil {
+			return err
 		}
 		return r.record(ctx, t.Tx, t.net)
 	}
@@ -322,6 +330,7 @@ func (t *taking) takeRun(ctx context.Context, r *run) error {
 			}
 			return r.record(ctx, t.Tx, t.net)
 		}
+		t.noteContact(r)
 		if r.header.GetComplete() {
 			t.polls = append(t.polls, r)
 		}
@@ -348,6 +357,9 @@ func (t *taking) takeRun(ctx context.Context, r *run) error {
 		return err
 	}
 	if err := t.noteLookedAt(ctx, r); err != nil {
+		return err
+	}
+	if err := t.lookForGear(ctx, r); err != nil {
 		return err
 	}
 	return r.record(ctx, t.Tx, t.net)

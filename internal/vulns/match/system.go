@@ -101,7 +101,7 @@ func (s system) is(want cpe.Name, ranged bool) truth {
 			return unknown
 		}
 		return true_
-	case want.Key() == cpe.Product{Vendor: "linux", Name: "linux_kernel"}:
+	case want.Key() == kernel:
 		if ranged || specific(want.Version) {
 			return unknown
 		}
@@ -110,6 +110,22 @@ func (s system) is(want cpe.Name, ranged bool) truth {
 		return unknown // one of them, but which?
 	}
 	return false_ // another distribution
+}
+
+var kernel = cpe.Product{Vendor: "linux", Name: "linux_kernel"}
+
+// anyLinux reports whether a name stands for Linux or Unix of any kind. That's what most servers run, so it's no
+// reason for doubt if nobody has said it.
+func anyLinux(name string) bool { return name == "linux" || name == "linux_kernel" || name == "unix" }
+
+// near reports whether something speaks for the system that a criterion means, if it isn't known for sure. Either
+// it's the right one, and only its version isn't known, or it's any Linux, and nobody has said anything else.
+func (s system) near(want cpe.Name) bool {
+	if want.Part != "o" {
+		return false
+	}
+	family, _ := familyOf(want.Key())
+	return want.Key() == s.product || anyLinux(want.Product) || family == windows && s.family == windows
 }
 
 // runs reports whether software for one platform can be what's running here.

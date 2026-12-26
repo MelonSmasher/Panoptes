@@ -81,6 +81,9 @@ var byTheClockAlone = map[string]string{
 	"internal/ingest/silence.go infrastructure_unanswered_days": "days without an answer from before the last answer. They're counted anew",
 	"internal/ingest/looks.go engine_looks":                     "which addresses an eye has just asked at once. The list is made again every minute",
 
+	// Only observations are compared to each other.
+	"internal/enroll/silence/silence.go infrastructure_silent_days": "a sign of the device ends its silence. Only the times of the observations are compared",
+
 	// These aren't times.
 	"internal/api/gear_tries.go infrastructure_hardware":   "how many serial numbers and ports a device has named, when it has moved",
 	"internal/api/same_device.go addresses":                "how many devices still contest an address, once two were made one",

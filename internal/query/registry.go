@@ -181,6 +181,8 @@ type Field struct {
 	CommasInValue bool
 	// Keys says which keys for scripts may use it.
 	Keys KeyUse
+	// Admins is set on what only administrators get to see: who signs in to the network. all: doesn't look there either.
+	Admins bool
 	// Doc describes the field in the filter reference.
 	Doc string
 	// Example is a value for the filter reference.
@@ -309,6 +311,8 @@ func checkField(f *Field) error {
 		return fmt.Errorf("only a text field can look where bare words do")
 	case f.Called && f.Type != Name:
 		return fmt.Errorf("only a name can be what the device is called")
+	case f.Admins && f.Group != nil: // ForAdmins only looks at the device's
+		return fmt.Errorf("what only administrators get to see has to be the device's")
 	case f.Type == Everything && f.Group != nil:
 		return fmt.Errorf("a filter over every field belongs to the device")
 	}
@@ -493,6 +497,16 @@ func registryOf(has func(*Field) bool) *Registry {
 	}
 	return r
 }
+
+// ForUser is the registry for somebody who's signed in. What only administrators get to see isn't in there for others.
+func ForUser(admin bool) *Registry {
+	if admin {
+		return Default()
+	}
+	return forOthers()
+}
+
+var forOthers = sync.OnceValue(func() *Registry { return registryOf(func(f *Field) bool { return !f.Admins }) })
 
 // ForKey is the registry for a key for scripts. The filters that it may not use aren't in there at all. So nothing
 // that goes by the registry finds anything with them: neither a bare word, nor a default.

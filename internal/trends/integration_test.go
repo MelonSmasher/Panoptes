@@ -1720,3 +1720,21 @@ func TestIntegrationSearchFromBeforeWordsFoundNames(t *testing.T) {
 		t.Errorf("it was %v, %v", changes, err)
 	}
 }
+
+// Nobody but administrators may know what some filters find. However such a search got to be tracked, now or yesterday, it isn't counted.
+func TestIntegrationNoNumbersAboutPeople(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t).withIndex()
+	w.device(w.now, w.now)
+	w.index()
+	w.track("a", "site:hq OR ownership:personal")
+	w.now = w.now.Add(time.Hour)
+	if err := w.c.Look(t.Context()); err == nil || errors.Is(err, errNoIndex) {
+		t.Errorf("counting it: %v", err)
+	}
+	var n int
+	var problem string
+	if err := w.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM trend_search_counts), problem FROM trend_searches`).Scan(&n, &problem); err != nil || n != 0 || problem != "only administrators may know what ownership: finds" {
+		t.Errorf("%d numbers, and the problem is %q, %v", n, problem, err)
+	}
+}

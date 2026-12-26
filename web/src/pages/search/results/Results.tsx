@@ -26,6 +26,7 @@ import { DeviceLine } from "./DeviceLine";
 import { Facets } from "./Facets";
 import { EitherWay } from "./FoundWords";
 import { useFronts } from "./fronts";
+import { asksWhose, People } from "./People";
 import { Tools } from "./Tools";
 import { Chosen, useChoosing } from "./useChoosing";
 import { useView } from "./useView";
@@ -97,6 +98,7 @@ function Found({ query, page, result }: { query: string; page: number; result: S
   const likely = useLikely(query, parsed, devices);
   const either = parsed.alternatives.some((way) => way.device.some((t) => t.called));
   const twice = usedTwice(hits);
+  const whose = asksWhose(parsed);
   const below = [twice && <UsedTwice ip={twice} />, either && devices > 0 && <EitherWay query={query} parsed={parsed} />, likely !== undefined && <HowSure query={query} devices={devices} likely={likely} />, devices > 0 && limits(query, parsed, pathOf)].filter(Boolean);
   return (
     <>
@@ -118,6 +120,7 @@ function Found({ query, page, result }: { query: string; page: number; result: S
         )}
         <div className="results__list">
           <Issues issues={parsed.warnings} query={query} />
+          <People query={query} parsed={parsed} />
           {hits.length > 0 && (
             <>
               <div className="view">
@@ -142,7 +145,7 @@ function Found({ query, page, result }: { query: string; page: number; result: S
                     <ul className={["rows", sites && "rows--sites", hits.some((h) => h.asked.length > 0) && "rows--asked"].filter(Boolean).join(" ")}>
                       {hits.map((hit, i) => (
                         <Fragment key={hit.id}>
-                          <DeviceLine hit={hit} name={names[i]} front={frontAt(hit.locations[0])} sites={sites} />
+                          <DeviceLine hit={hit} name={names[i]} front={frontAt(hit.locations[0])} sites={sites} whose={whose} />
                           {same.about(hit, (about) => <li className="rows__same">{about}</li>)}
                         </Fragment>
                       ))}

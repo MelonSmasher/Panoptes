@@ -222,7 +222,7 @@ func (k scriptKey) hidden() []string {
 	if !k.notes {
 		out = append(out, "note")
 	}
-	return out
+	return append(out, indexer.People...)
 }
 
 // turn waits for a script's turn at something that only so many can do at once. Give it back right after that, and not when
