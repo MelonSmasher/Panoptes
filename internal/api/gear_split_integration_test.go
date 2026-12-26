@@ -69,6 +69,10 @@ func TestIntegrationASplitStackIsReadOn(t *testing.T) {
 	if why := y.gear("10.0.0.1").GetWhy(); !strings.Contains(why, "being looked for") {
 		t.Errorf("the page says %q", why)
 	}
+	// It has signed as this engine, so the MAC addresses that it lists are its own from the first reading on.
+	if e := y.one(`SELECT coalesce(convert_from(substr(h.engine_id, 6), 'UTF8'), 'nobody') FROM infrastructure_hardware h JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) WHERE d.name = 'ap-1 (part)'`); e != "gear-1" {
+		t.Errorf("the part has signed as %s", e)
+	}
 	y.clock.advance(3 * time.Hour)
 	y.tend()
 	y.read("hours don't decide", "ap-1 10.0.0.1 displaced", "ap-1 (part) 10.0.0.1")

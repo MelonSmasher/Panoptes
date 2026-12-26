@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net"
 	"net/netip"
 	"path/filepath"
 	"reflect"
@@ -23,6 +24,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/collect"
 	"github.com/melonsmasher/panoptes/internal/enroll/client"
 	"github.com/melonsmasher/panoptes/internal/eye/bus"
+	"github.com/melonsmasher/panoptes/internal/eye/home"
 	"github.com/melonsmasher/panoptes/internal/eye/outbox"
 	"github.com/melonsmasher/panoptes/internal/hostguard/status"
 	"github.com/melonsmasher/panoptes/internal/natsauth"
@@ -80,8 +82,10 @@ type service struct {
 	switches    switches
 	singles     singles
 	singleLocks *snmp.SingleLocks
-	asker       *asker
-	tests       chan struct{}
+	// home knows whether the eye is in its own networks. nil: nobody looks, which is for tests.
+	home  *home.Keeper
+	asker *asker
+	tests chan struct{}
 	// singleTest runs a one-shot single-device test (replaced in unit tests).
 	singleTest func(context.Context, snmp.SingleTestOptions) (snmp.SingleTestReport, error)
 	courier    *courier
@@ -102,6 +106,7 @@ type service struct {
 	exits       func() ([]*eyev1.DefaultGateway, error)
 	cards       func() ([][]byte, error)
 	addresses   func() ([]*eyev1.HostAddress, error)
+	host        home.Host
 	blind       bool      // around has failed the last time
 	asked       bool      // the eye goes by its config, and doesn't wait for a newer one any more
 	linked      time.Time // when there was last a connection, or when the eye started
@@ -159,7 +164,7 @@ func newService(o Options, eye identity) *service {
 		o: o, eye: eye, log: o.Log, started: time.Now(), sentry: &sentry{dir: o.GuardDir, chosen: len(o.Management) > 0},
 		singleLocks: snmp.NewSingleLocks(),
 		news:        make(chan struct{}, 1), tests: make(chan struct{}, maxTests), linked: time.Now(),
-		around: newHostLooker().look, exits: defaultGateways, cards: hostMACs, addresses: hostAddresses,
+		around: newHostLooker().look, exits: defaultGateways, cards: hostMACs, addresses: hostAddresses, host: home.RealHost(),
 	}
 }
 
@@ -191,6 +196,21 @@ func (s *service) run(ctx context.Context) (err error) {
 		}
 	}
 	s.runner = newRunner(s.engine, s.sentry.check, s.collected, s.log)
+	host := s.host
+	if host.Allows == nil {
+		host.Allows = s.sentry.allows
+	}
+	if host.Ask == nil {
+		host.Ask = func(ctx context.Context, name string, about []collect.Neighbor, done func([]collect.Neighbor) bool) ([]collect.Neighbor, error) {
+			if err := s.sentry.allows(name); err != nil {
+				return nil, err
+			}
+			return s.engine.AskNeighbors(ctx, name, about, done)
+		}
+	}
+	s.home = home.New(home.Options{
+		Host: host, File: filepath.Join(s.o.StateDir, homesFile), Owner: id.OrgID + "/" + id.EyeID, Sweep: s.sweepOn, Back: func() { s.switches.Back() }, Log: s.log,
+	})
 	if s.switches == nil {
 		s.switches, err = snmp.NewPoller(s.reading())
 		if err != nil {
@@ -204,6 +224,7 @@ func (s *service) run(ctx context.Context) (err error) {
 				way, err := wayOut(s.sentry, collect.WayTo, to, w)
 				return way.Index, err
 			},
+			May: s.home.May,
 		})
 		if err != nil {
 			return err
@@ -244,6 +265,7 @@ func (s *service) run(ctx context.Context) (err error) {
 	})
 	working.Go(func() { s.courier.run(work) })
 	working.Go(func() { s.watchDirectory(work) })
+	working.Go(func() { s.home.Watch(work) })
 	if err := s.loop(work, id.NATSURLs); err != nil {
 		stop(err)
 	}
@@ -271,16 +293,29 @@ func (s *service) run(ctx context.Context) (err error) {
 	return nil
 }
 
+// whoHasAll is collect.WhoHasAll, with the error that the poller goes by if nobody can see who has the address.
+func whoHasAll(ctx context.Context, ip netip.Addr) ([]net.HardwareAddr, error) {
+	all, err := collect.WhoHasAll(ctx, ip)
+	if errors.Is(err, collect.ErrNotAttached) {
+		return nil, snmp.ErrNotAttached
+	}
+	return all, err //nolint:wrapcheck // it's what the poller asks for
+}
+
 // reading is how the eye reads infrastructure devices.
 func (s *service) reading() snmp.Options {
-	return snmp.Options{
-		Guard: s.sentry.check, Report: s.polled, StateFile: filepath.Join(s.o.StateDir, switchesFile), LoginsFile: filepath.Join(s.o.StateDir, loginsFile), WhoHas: collect.WhoHas,
+	o := snmp.Options{
+		Guard: s.sentry.check, Report: s.polled, StateFile: filepath.Join(s.o.StateDir, switchesFile), LoginsFile: filepath.Join(s.o.StateDir, loginsFile), WhoHas: collect.WhoHas, WhoHasAll: whoHasAll,
 		Way: func(to netip.Addr, w snmp.Ways) (int, error) {
 			way, err := wayOut(s.sentry, collect.WayTo, to, w)
 			return way.Index, err
 		},
 		Parallel: s.o.SwitchesAtOnce, MaxRepetitions: s.o.SwitchRows, Timeout: s.o.SwitchTimeout,
 	}
+	if s.home != nil {
+		o.May = s.home.May
+	}
+	return o
 }
 
 func (s *service) wake() {
@@ -445,6 +480,7 @@ func (s *service) look(ctx context.Context) {
 	now.plan, now.refused = makePlan(config, around)
 	if now.refused == nil {
 		s.sentry.set(around.Management, now.plan.uses)
+		s.recognize(config) // before anything is read under it
 		now.refused = s.runner.apply(now.plan, stopOthers)
 	}
 	if now.refused == nil {
@@ -551,7 +587,7 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 		BusNames: bus.Names,
 		Version:  s.o.Version, StartedAt: timestamppb.New(s.started),
 		AppliedConfig: s.eye.Applied(), Activity: now.activity, ConfigProblems: configProblems(now.plan.problems),
-		DefaultGateways: s.gateways, OwnMacs: s.macs, HostAddresses: s.own,
+		DefaultGateways: s.gateways, OwnMacs: s.macs, HostAddresses: s.own, AsksForOwnMacs: true,
 		SingleDevices:        true,
 		SingleDeviceProblems: s.singleDeviceProblems(now),
 		Guard: &eyev1.GuardStatus{
@@ -570,6 +606,9 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 	devices := s.switches.Health()
 	h.Collectors = s.reports.collectors(now.plan, engine, devices, time.Now())
 	h.LoginChanges = loginChanges(now.plan, devices)
+	if s.home != nil {
+		h.Networks = networkChecks(s.home.Checks())
+	}
 	if engine.ConntrackErr == nil {
 		h.Conntrack = &eyev1.ConntrackStatus{Entries: uint64(max(engine.Conntrack.Used, 0)), Max: uint64(max(engine.Conntrack.Max, 0))}
 	}

@@ -1758,7 +1758,7 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 	if err := store(); err != nil {
 		return fmt.Errorf("results: writing a service: %w", err)
 	}
-	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) && http2(old.service) == http2(s) {
+	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) && http2(old.service) == http2(s) && offers(old.service) == offers(s) {
 		return nil
 	}
 	return again()
@@ -1767,7 +1767,7 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 // compareAgain has a service compared with vulnerabilities again.
 func (a *applier) compareAgain(ctx context.Context, ip netip.Addr, s *enrichv1.Service) error {
 	// The software is the same, so the trigger hasn't noticed: a proxy is in front of it now, or no longer, or somebody has
-	// turned HTTP/2 on or off.
+	// turned HTTP/2 on or off, or changed what SSH offers.
 	if _, err := a.Exec(ctx, `
 		WITH changed AS (SELECT s.org_id, vuln_owner(s) AS device_id, vuln_place(s) AS what FROM active_services s
 				WHERE s.org_id = $1 AND s.address_space_id = $2 AND s.ip = $3 AND s.transport = $4 AND s.port = $5),
@@ -1801,4 +1801,9 @@ func onlyLearned(old, s *enrichv1.Service) bool {
 // http2 returns whether a service has shown that it speaks HTTP/2.
 func http2(s *enrichv1.Service) match.HTTP2State {
 	return match.StateOfHTTP2(s.GetHttp() != nil, s.GetSsl().GetAlpn(), s.GetData())
+}
+
+// offers returns what a service has offered in SSH, as far as a vulnerability depends on it.
+func offers(s *enrichv1.Service) match.SSHState {
+	return match.StateOfSSH(s.GetSsh().GetKexAlgorithms(), s.GetSsh().GetCiphers(), s.GetSsh().GetMacs())
 }

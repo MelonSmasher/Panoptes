@@ -215,7 +215,14 @@ func (s *service) testSingleDevice(ctx context.Context, c *eyev1.TestSingleDevic
 	if testFn == nil {
 		testFn = snmp.TestSingle
 	}
+	may := func(ctx context.Context, _ string, to netip.Addr) error {
+		if s.home == nil {
+			return nil
+		}
+		return s.home.May(ctx, singleAt(cfg, space, addr), to)
+	}
 	rep, err := testFn(ctx, snmp.SingleTestOptions{
+		May: may,
 		Device: snmp.SingleDevice{
 			Kind:        payload.GetKind(),
 			Address:     netip.AddrPortFrom(addr, uint16(payload.GetPort())), //nolint:gosec // checked above

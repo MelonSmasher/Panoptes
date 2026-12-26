@@ -65,6 +65,8 @@ type gearNetwork struct {
 	// sendsV2C says that its community string is sent by itself to the gear that's found there.
 	sendsV2C bool
 	choices  map[string]gearChoice // by what they're about
+	// wasThere is when a device last answered at an address where it's looked for now, or that it had when it went out of service by itself.
+	wasThere map[netip.Addr]time.Time
 	tries    map[netip.Addr][]gearTry
 	// widened is when a login could last go somewhere new. Whoever has pressed for something before that hasn't seen it.
 	widened time.Time
@@ -347,8 +349,9 @@ func (e *gearRound) changingIn(ctx context.Context, tx pgx.Tx, orgID string, now
 		if displaced {
 			is[homeAt(space, at)] = c
 		}
-		// Another one can have a copy of its configuration, and its engine ID with that. So that only counts once it's not where it was.
-		if len(engine) > 0 && !c.alive {
+		// Another one can have a copy of its configuration, and its engine ID with that. So that only counts once it's not where it was. One that's
+		// made from an address is that of whoever has the address.
+		if len(engine) > 0 && !ofAnAddress(engine) && !c.alive {
 			is[ofEngine(engine)] = c
 		}
 		engine = nil
@@ -485,7 +488,7 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if err != nil {
 		return nil, fmt.Errorf("reading a management network: %w", err)
 	}
-	n := &gearNetwork{round: round, ManagementNetwork: m, cidr: cidr, now: s.now(), space: m.GetSettings().GetAddressSpaceId(), letIn: map[string]bool{}, ready: map[string]bool{}, choices: map[string]gearChoice{}, tries: map[netip.Addr][]gearTry{}, unasked: map[netip.Addr]bool{}, atOnce: s.cfg.ReadsGear, sendsV2C: m.GetSettings().GetReadV2CByItself()}
+	n := &gearNetwork{round: round, ManagementNetwork: m, cidr: cidr, now: s.now(), space: m.GetSettings().GetAddressSpaceId(), letIn: map[string]bool{}, ready: map[string]bool{}, choices: map[string]gearChoice{}, wasThere: map[netip.Addr]time.Time{}, tries: map[netip.Addr][]gearTry{}, unasked: map[netip.Addr]bool{}, atOnce: s.cfg.ReadsGear, sendsV2C: m.GetSettings().GetReadV2CByItself()}
 	if n.trusted, err = s.cfg.trustedAtFirst(ctx, tx, n.now); err != nil {
 		return nil, err
 	}
@@ -560,6 +563,18 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading what somebody has said about gear: %w", err)
+	}
+	rows, _ = tx.Query(ctx, `SELECT d.address, st.answered_at FROM infrastructure_devices d JOIN infrastructure_state st USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND d.address_space_id = $2 AND `+inside("d.address", "$3")+` AND st.answered_at IS NOT NULL AND (d.retired_after IS NOT NULL AND d.out_of_service_at IS NOT NULL OR `+lookedFor("d", "$4")+`)`, orgID, n.space, cidr, n.now)
+	var was netip.Addr
+	var answered time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&was, &answered}, func() error {
+		if was = was.Unmap(); answered.After(n.wasThere[was]) {
+			n.wasThere[was] = answered
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading who was at an address: %w", err)
 	}
 	rows, _ = tx.Query(ctx, `SELECT t.ip, t.try_id, t.login_id, t.eye_id, e.name, t.state, coalesce(t.mac::text, ''), t.why, t.login_entered_at, t.made_at, t.ended_at, coalesce(t.hand_over, ''), d.infrastructure_device_id, d.name, coalesce(`+inventory.InService("d")+`, false), t.answered_at IS NOT NULL, coalesce(t.answered_at, 'epoch'), coalesce(t.judged_as, ''), t.engine_id
 		FROM gear_tries t JOIN eyes e USING (org_id, eye_id) LEFT JOIN infrastructure_devices d ON d.org_id = t.org_id AND d.infrastructure_device_id = t.looks_like
@@ -743,7 +758,7 @@ func (n *gearNetwork) wasOpen(ip netip.Addr) bool {
 }
 
 // ofAnAddress says that an SNMPv3 engine ID is made from an IP address (RFC 3411, section 5, formats 1 and 2). Whoever gets the address next has
-// the same one, if it's of the same maker.
+// the same one, if it's of the same maker. The eye goes by the same rule.
 func ofAnAddress(engine []byte) bool {
 	return len(engine) >= 5 && engine[0]&0x80 != 0 && (engine[4] == 1 && len(engine) == 9 || engine[4] == 2 && len(engine) == 21)
 }
@@ -787,8 +802,9 @@ func (n *gearNetwork) chosen(f *find) gearChoice {
 		return c
 	}
 	for _, at := range f.at {
-		// Its MAC address wasn't known then. The choice stays with the address until somebody says otherwise.
-		if c, ok := n.choices[at.String()]; ok {
+		// Its MAC address wasn't known then. The choice stays with the address until somebody says otherwise. But that it's to be read was said of
+		// whoever was there, and once that one has answered and is looked for, or has gone, it doesn't go for whoever has come since.
+		if c, ok := n.choices[at.String()]; ok && (c.wanted != "read" || f.home || !f.goneSince.IsZero() || !n.wasThere[at].After(c.at)) {
 			return c
 		}
 	}
@@ -1179,6 +1195,9 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	case f.single && !f.pressed:
 		f.Why = "it has answered as a printer, a battery backup or a storage box"
 		f.Help = "have it read if it's to be read as a switch, a router or an access point all the same"
+		return
+	case !f.strong && !f.pressed && f.somebodyElse && f.saysItsGear():
+		f.Why, f.Help = somethingElse, somethingElseHelp
 		return
 	case !f.strong && !f.pressed && f.engineOf != nil:
 		f.Why = "it answers with the SNMPv3 engine ID of " + f.engineOf.name + ", and no eye sees its MAC address. It can be that one, or have a copy of its configuration"

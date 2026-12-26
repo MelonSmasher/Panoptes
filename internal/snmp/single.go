@@ -310,10 +310,12 @@ func (l *SingleLocks) acquire(ctx context.Context, addr netip.Addr) (func(), err
 
 // SingleOptions configures a SinglePoller.
 type SingleOptions struct {
-	Guard     func() error
-	Report    func(Result)
-	WhoHas    func(context.Context, netip.Addr) ([]net.HardwareAddr, error)
-	Way       func(netip.Addr, Ways) (int, error)
+	Guard  func() error
+	Report func(Result)
+	WhoHas func(context.Context, netip.Addr) ([]net.HardwareAddr, error)
+	Way    func(netip.Addr, Ways) (int, error)
+	// May is Options.May.
+	May       func(ctx context.Context, device string, to netip.Addr) error
 	Log       *slog.Logger
 	Locks     *SingleLocks
 	Parallel  int
@@ -764,6 +766,12 @@ func (sp *singlePolled) pollOnce(ctx context.Context, interval time.Duration) ti
 	readCtx, cancel := context.WithTimeout(ctx, singleReadTimeout)
 	defer cancel()
 
+	if may := mayGo(readCtx, sp.poller.opts.May, sp.device.Target.GetDeviceId(), sp.device.address().Addr()); may != nil {
+		if err := may(); err != nil {
+			sp.setStopped(snapshotError(err).GetMessage())
+			return singleFirstBackoff
+		}
+	}
 	unlock, err := sp.poller.locks.acquire(readCtx, sp.device.address().Addr())
 	if err != nil {
 		return singleFirstBackoff
@@ -783,7 +791,7 @@ func (sp *singlePolled) pollOnce(ctx context.Context, interval time.Duration) ti
 
 	d := sp.device
 	d.EngineID, d.asked = sp.pinned, &sp.asked
-	chunk, outcome := readSingle(readCtx, d, seq, sp.limits, sp.sentry, sp.poller.opts.WhoHas, sp.poller.opts.Way, sp.poller.opts.dial)
+	chunk, outcome := readSingle(readCtx, d, seq, sp.limits, sp.sentry, sp.poller.opts.WhoHas, sp.poller.opts.Way, sp.poller.opts.May, sp.poller.opts.dial)
 	if ctx.Err() != nil {
 		return 0
 	}
@@ -842,8 +850,10 @@ type SingleTestOptions struct {
 	Guard   func() error
 	WhoHas  func(context.Context, netip.Addr) ([]net.HardwareAddr, error)
 	Way     func(netip.Addr, Ways) (int, error)
-	Locks   *SingleLocks
-	dial    dialer
+	// May is Options.May.
+	May   func(ctx context.Context, device string, to netip.Addr) error
+	Locks *SingleLocks
+	dial  dialer
 }
 
 // SingleTestReport is the sanitized outcome of a one-shot single-device login test.
@@ -893,7 +903,7 @@ func TestSingle(ctx context.Context, opts SingleTestOptions) (SingleTestReport, 
 	}
 	defer unlock()
 
-	chunk, outcome := readSingle(readCtx, d, 1, newLimits(singleMaxRepetitions), newSentry(opts.Guard), opts.WhoHas, opts.Way, opts.dial)
+	chunk, outcome := readSingle(readCtx, d, 1, newLimits(singleMaxRepetitions), newSentry(opts.Guard), opts.WhoHas, opts.Way, opts.May, opts.dial)
 	report := SingleTestReport{
 		Engine: outcome.signedEngine,
 		Groups: chunk.GetSingle().GetGroups(),
@@ -929,6 +939,7 @@ func readSingle(
 	snt *sentry,
 	whoHas func(context.Context, netip.Addr) ([]net.HardwareAddr, error),
 	wayFn func(netip.Addr, Ways) (int, error),
+	may func(ctx context.Context, device string, to netip.Addr) error,
 	dial dialer,
 ) (*envelopev1.SnapshotChunk, singleOutcome) {
 	started := time.Now()
@@ -943,7 +954,7 @@ func readSingle(
 		Ways:        d.Ways,
 		Timeout:     cmp.Or(d.Timeout, DefaultTimeout),
 	}
-	s, err := openSingleSession(ctx, &dev, l, snt, whoHas, wayFn, dial)
+	s, err := openSingleSession(ctx, &dev, l, snt, whoHas, wayFn, may, dial)
 	if err != nil {
 		if errors.Is(err, errNoMACCheck) {
 			out.noMACCheck = true
@@ -1079,9 +1090,11 @@ func openSingleSession(
 	snt *sentry,
 	whoHas func(context.Context, netip.Addr) ([]net.HardwareAddr, error),
 	wayFn func(netip.Addr, Ways) (int, error),
+	may func(ctx context.Context, device string, to netip.Addr) error,
 	dial dialer,
 ) (*session, error) {
-	var looked time.Time
+	var looked Moment
+	allowed := mayGo(ctx, may, d.ID, d.address().Addr())
 	guard := func() error {
 		if err := snt.check(); err != nil {
 			return err
@@ -1089,17 +1102,17 @@ func openSingleSession(
 		if len(d.MAC) == 0 {
 			return nil
 		}
-		if !looked.IsZero() && time.Since(looked) < lookAgain {
+		if looked.Within(lookAgain) {
 			return nil
 		}
 		if err := checkSingleMAC(ctx, d, whoHas); err != nil {
 			return err
 		}
-		looked = time.Now()
+		looked = Now()
 		return nil
 	}
 	if wayFn == nil {
-		return openSession(ctx, d, l, guard, 0, dial)
+		return openSession(ctx, d, l, guard, allowed, 0, dial)
 	}
 	way := func() (int, error) {
 		index, err := wayFn(d.address().Addr(), d.Ways)
@@ -1132,7 +1145,7 @@ func openSingleSession(
 			}
 		}
 		return nil
-	}, through, dial)
+	}, allowed, through, dial)
 }
 
 var errNoMACCheck = errors.New("no way to check MAC address")

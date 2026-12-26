@@ -105,6 +105,8 @@ type switches struct {
 	// recognized are the ports with a neighbor that was there before, and that turned out just now to be a device that's read. Nothing has
 	// happened there, whatever becomes of the port and of whoever is behind it.
 	recognized map[topology.Place]bool
+	// longSaid is who has said for longer than since the last look that they're at the other end of a port. nil: nobody.
+	longSaid map[saidThere]bool
 	// leadsAt is since when the places are known that lead on.
 	leadsAt map[topology.Place]time.Time
 }
@@ -329,6 +331,10 @@ func (s *switches) take(ctx context.Context, r *run) error {
 		}
 		s.evidence.ignore("another_device")
 		return nil
+	}
+	// Some never say what they're made of. The engine that has signed is known all the same.
+	if err := s.pin(ctx, p, time.Time{}); err != nil {
+		return err
 	}
 	if err := s.fillGaps(ctx, p, r); err != nil {
 		return err
@@ -861,6 +867,9 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 		return err
 	}
 	if err := s.recall(ctx, added); err != nil {
+		return err
+	}
+	if err := s.noteOwnMACs(ctx, p); err != nil {
 		return err
 	}
 

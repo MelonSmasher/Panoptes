@@ -329,7 +329,19 @@ type dialer func(Device) (net.Conn, error)
 
 // openSession gets ready to talk to a device. It sends nothing yet. The session ends with ctx. through is the number of the
 // interface that it sends through, or 0 for whichever the host takes.
-func openSession(ctx context.Context, d *Device, l *limits, guard func() error, through int, dial dialer) (*session, error) {
+//
+// This is the only way to a session, so nobody can forget may: it returns an error if no login may leave now, because the eye may not be in its
+// own network. It's asked before each message, and once more right before one that shows a login. nil: nobody looks.
+func openSession(ctx context.Context, d *Device, l *limits, guard, may func() error, through int, dial dialer) (*session, error) {
+	if may != nil {
+		before := guard
+		guard = func() error {
+			if err := before(); err != nil {
+				return err
+			}
+			return may()
+		}
+	}
 	at := d.address()
 	client := &gosnmp.GoSNMP{
 		Target: at.Addr().String(), Port: at.Port(), Transport: "udp", Context: ctx,
@@ -367,7 +379,7 @@ func openSession(ctx context.Context, d *Device, l *limits, guard func() error, 
 	with := tie{v3: d.Credentials.User != nil, engine: d.EngineID}
 	with.private = with.v3 && d.Credentials.User.Priv != PrivNone
 	s := &session{
-		device: d, client: client, wire: &wire{Conn: client.Conn, tie: with}, limits: l,
+		device: d, client: client, wire: &wire{Conn: client.Conn, tie: with, may: may}, limits: l,
 		timeout: cmp.Or(d.Timeout, DefaultTimeout), tries: tries, guard: guard, health: &portHealth{},
 	}
 	s.health.on.Store(d.PortHealth)
@@ -731,7 +743,11 @@ func (s *session) explain(answer *gosnmp.SnmpPacket, err error) error {
 		return s.wire.held
 	case s.wire.other != nil:
 		// It says nothing about what's there now, but that it isn't what this was meant for.
-		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, msg: otherEngine, wholeDevice: true, subject: hex.EncodeToString(s.wire.other)}
+		msg := otherEngine
+		if s.wire.why != nil {
+			msg += ", and " + s.wire.why.Error()
+		}
+		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, msg: msg, wholeDevice: true, subject: hex.EncodeToString(s.wire.other)}
 	case s.wire.refusal != "":
 		msg := s.wire.refusal
 		if u := s.device.Credentials.User; msg == refusals[wrongDigest] && u != nil && u.Auth != AuthSHA1 {
@@ -820,6 +836,8 @@ type wire struct {
 	// it refused the login. Nothing leaves after that.
 	gate func() error
 	held error
+	// may, if it's set, is asked before anything leaves that shows a login, because time can have passed since the question was begun.
+	may func() error
 	// late is whether the device has turned a message down because of its time. It only looks at that if the signature is
 	// right, so the same message with another time isn't one more try. That's believed once: nobody signs for it here.
 	late, excused bool
@@ -835,6 +853,12 @@ func (w *wire) Write(b []byte) (int, error) {
 	}
 	if w.held != nil {
 		return 0, w.held
+	}
+	if w.may != nil && w.shows(b) {
+		if err := w.may(); err != nil {
+			w.held = err
+			return 0, err
+		}
 	}
 	if w.gate != nil && w.shows(b) {
 		if w.late && !w.excused {

@@ -78,7 +78,15 @@ func (f *fixture) returnedEvents() (total int) {
 	return total
 }
 
-// engineKnown says whether the login of a device is for one SNMPv3 engine only.
+// looksWho has the eye called East look who has an address before it sends a login to another engine. An older one doesn't, and is told nothing
+// about engines as long as nobody else is known to have the address.
+func (f *fixture) looksWho() {
+	f.t.Helper()
+	f.exec(`UPDATE eye_heartbeats SET asks_for_own_macs=true WHERE eye_id='east'`)
+	f.written("east")
+}
+
+// engineKnown says whether it's known which SNMPv3 engine the login of a device is for.
 func (f *fixture) engineKnown(id string) bool {
 	f.t.Helper()
 	return f.text(`SELECT (engine_id IS NOT NULL)::text FROM infrastructure_snmp WHERE infrastructure_device_id=$1`, id) == "true"
@@ -250,8 +258,9 @@ func TestIntegrationWhatLosesItsWayBackIsBackInService(t *testing.T) {
 			}
 			f.exec(`UPDATE infrastructure_state SET answered_at=now(),read_here_at=now() WHERE infrastructure_device_id=$1`, id)
 			f.written(eye)
-			if d := eyes[eye].reads(id); d == nil || len(d.GetEngineId()) > 0 {
-				t.Errorf("once it has answered, its eye is told %v", d.GetEngineId())
+			// An older eye isn't tied to its last engine any more. One that looks who has the address goes by its engine all the time.
+			if d := eyes[eye].reads(id); d == nil || len(d.GetEngineId()) > 0 && !d.GetTied() {
+				t.Errorf("once it has answered, its eye is told %v", d)
 			}
 			says(false)
 		})
@@ -495,8 +504,8 @@ func TestIntegrationSomethingElseAnswersTheDailyCheck(t *testing.T) {
 	f.exec(`UPDATE gear_daily SET asked_at=asked_at-interval '31 minutes',system_at=system_at-interval '31 minutes',interfaces_at=interfaces_at-interval '31 minutes'`)
 	f.returns("found by a network", ids["found"], true)
 	f.returns("all of it answers", old, false)
-	// Where somebody has approved MAC addresses, another engine only gets the login once its own is approved too.
-	for name, known := range map[string]bool{"another engine": false, "turns it down": true, "two of three": true, "approved": true} {
+	// Another engine only gets the login if one of the device's own MAC addresses answers there, or once somebody has said that it's the device.
+	for name, known := range map[string]bool{"another engine": true, "turns it down": true, "two of three": true, "approved": true} {
 		f.returns(name, ids[name], false)
 		if east.reads(ids[name]) == nil {
 			t.Errorf("%s: its eye doesn't read it", name)
@@ -504,6 +513,10 @@ func TestIntegrationSomethingElseAnswersTheDailyCheck(t *testing.T) {
 		if f.engineKnown(ids[name]) != known {
 			t.Errorf("%s: the engine that its login is for is known: %t", name, !known)
 		}
+	}
+	f.looksWho()
+	if d := east.reads(ids["another engine"]); len(d.GetEngineId()) == 0 || !d.GetTied() {
+		t.Errorf("whoever has the address of the one with another engine gets its login: it's for %q", d.GetEngineId())
 	}
 	if d := east.reads(ids["approved"]); string(d.GetEngineId()) != string(engineOfOld(8)) {
 		t.Errorf("another engine can get the login of the approved one: it's for %q", d.GetEngineId())
@@ -517,7 +530,7 @@ func TestIntegrationSomethingElseAnswersTheDailyCheck(t *testing.T) {
 }
 
 // Somebody has set up two switches by hand, and after a power cut each is where the other one was. Neither is taken for itself at its old address,
-// and both are read there again.
+// and both are in service there again. Their eye doesn't send the login of either to the other one, unless it's too old to look who that is.
 func TestIntegrationTwoThatHaveSwappedComeBack(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, withKey(t), keepsSecrets(t), readsGear)
@@ -541,8 +554,14 @@ func TestIntegrationTwoThatHaveSwappedComeBack(t *testing.T) {
 	f.returns("the other", spare, false)
 	f.returns("its own engine is up to the daily check", same, true)
 	for _, id := range []string{id, spare} {
-		if east.reads(id) == nil || f.engineKnown(id) {
-			t.Error("it isn't read, or only the engine that was there before may answer")
+		if d := east.reads(id); d == nil || len(d.GetEngineId()) > 0 {
+			t.Errorf("an older eye is told %v", d)
+		}
+	}
+	f.looksWho()
+	for n, id := range []string{id, spare} {
+		if d := east.reads(id); d == nil || !d.GetTied() || string(d.GetEngineId()) != string(engineOfOld(n+1)) {
+			t.Errorf("the login of switch %d is for the engine %q", n+1, d.GetEngineId())
 		}
 	}
 }

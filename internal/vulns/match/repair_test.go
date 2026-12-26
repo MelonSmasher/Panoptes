@@ -18,6 +18,7 @@ func TestRepairOf(t *testing.T) {
 	}
 	exact := func(product string) Record { return Record{NVD: one(vulnerable(product))} }
 	byVendor := func(r Record) Record { return Record{Vendor: r.NVD} }
+	named := func(id, text string, r Record) Record { r.CVE, r.Description = id, text; return r }
 	const web, ssh, sql, bind = "example:server:*", "openbsd:openssh:*", "microsoft:sql_server", "isc:bind:*"
 	onAlpine := in(ssh, "", "", "99")
 	onAlpine.NVD[0].Operator = "AND"
@@ -52,6 +53,12 @@ func TestRepairOf(t *testing.T) {
 		"CUPS, and not the numbers of Apple's":       {"openprinting:cups:2.2.1", []Record{in("apple:cups:*", "", "", "499.4"), in("openprinting:cups:*", "", "", "2.4.2")}, "2.4.2"},
 		"the vendor is vague where the NVD isn't":    {"example:server:1.4", []Record{{NVD: in(web, "1.0", "1.6", "").NVD, Vendor: vague}, in(web, "", "", "1.7")}, "1.7"},
 		"nobody knows if it's in use":                {"example:server:1.4", []Record{{Vendor: vague}, in(web, "", "", "1.7")}, "1.9"},
+		"its text goes on after its range":           {"example:server:2.7.5", []Record{named("", "Server 2.x through 2.7.11 stores a token.", in(web, "2.7", "2.7.10", ""))}, "none"},
+		"and somebody has named a repair after that": {"example:server:2.7.5", []Record{named("", "Server 2.x through 2.7.11 stores a token.", in(web, "2.7", "2.7.10", "")), in(web, "", "", "2.7.11"), in(web, "", "", "2.7.12")}, "2.7.12"},
+		"its text ends where its range does":         {"example:server:2.7.5", []Record{named("", "Server 2.x through 2.7.10 stores a token.", in(web, "2.7", "2.7.10", ""))}, "later than 2.7.10"},
+		"its text goes on in another branch":         {"example:server:2.7.5", []Record{named("", "Server 2.7.0 through 2.7.10 and 2.8.0 through 2.8.3.", in(web, "2.7", "2.7.10", ""))}, "later than 2.7.10"},
+		"its text names the repair":                  {"example:server:2.7.5", []Record{named("", "Server before 2.7.11 stores a token.", in(web, "2.7", "2.7.10", ""))}, "later than 2.7.10"},
+		"one that only matters on macOS":             {"openbsd:openssh:8.1", []Record{named("CVE-2026-106588", "", in(ssh, "", "10.6", "")), in(ssh, "", "", "10.6")}, "10.6"},
 		"no version":                                 {"example:server:*", []Record{in(web, "", "", "1.6")}, "none"},
 	} {
 		n, err := cpe.Parse(names(tt.have)[0])

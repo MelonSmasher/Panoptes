@@ -63,11 +63,11 @@ var firstHTTP2 = map[cpe.Product]string{
 	httpd:                                  "2.4.17",
 }
 
-// Speaking returns a match as it is once it counts whether the server speaks what the CVE is about. ok is false if it
-// can't have it at all.
+// Speaking returns a match as it is once it counts whether the server speaks what the CVE is about, and is on a system that it's
+// about. ok is false if it can't have it at all.
 func (s Software) Speaking(m Match, w Words) (_ Match, ok bool) {
-	if !slices.Contains(needHTTP2, w.ID) {
-		return m, true
+	if m, ok = s.byHand(m, w.ID); !ok || !slices.Contains(needHTTP2, w.ID) {
+		return m, ok
 	}
 	if have, err := cpe.Parse(m.CPE); err == nil {
 		p := have.Key().Canonical()

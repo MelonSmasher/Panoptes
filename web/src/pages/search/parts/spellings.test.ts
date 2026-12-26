@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { filters } from "../data/sample/filters";
-import { spellings, valuesCalled } from "./spellings";
+import { spellings, valuesCalled, valueWord } from "./spellings";
 
 const sources = import.meta.glob<string>(["../../../../../internal/classify/{spellings,protocols}.go", "../../../../../internal/query/spellings.go"], { query: "?raw", import: "default", eager: true });
 
@@ -37,4 +37,32 @@ test("a value is found by any word for it, and by several of what that's a word 
   expect([...all("device.type", "", "camra", "server", "proxy"), ...all("protocol", "ldap"), ...all("status", "retired")]).toEqual(["", "", "", "", "", ""]);
   // A tag that's called like a type is what somebody typed.
   expect(valuesCalled("tag", "camera")).toBeUndefined();
+});
+
+test("names a value in people's words only when the search takes that word", () => {
+  expect([
+    valueWord("device.type", "WAP"),
+    valueWord("device.type", "webcam"),
+    valueWord("device.type", "robot"),
+    valueWord("protocol", "rdp"),
+    valueWord("protocol", "http+ssl"),
+    valueWord("os", "red-hat"),
+    valueWord("status", "stale"),
+    valueWord("source", "passive"),
+    valueWord("reverse_proxy", "yes"),
+    valueWord("reverse_proxy", "nginx-proxy-manager"),
+    valueWord("virtual", "yes"),
+  ]).toEqual([
+    "access point",
+    "camera",
+    "robot",
+    "Remote Desktop",
+    "Web over TLS",
+    "Red Hat Enterprise Linux",
+    "not seen lately",
+    "announced",
+    "yes",
+    "Nginx Proxy Manager",
+    "yes",
+  ]);
 });

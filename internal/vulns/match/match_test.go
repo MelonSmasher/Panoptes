@@ -133,7 +133,7 @@ func TestDeviceRandom(t *testing.T) {
 		for range 1 + rnd.IntN(6) {
 			device = append(device, pool[rnd.IntN(len(pool))])
 		}
-		for i, got := range Device(device) {
+		for i, got := range Device(device, false) {
 			want := New(device[i]).system.packaged
 			for k, other := range device {
 				want = want || k != i && New(device[i], other).system.packaged
@@ -170,15 +170,16 @@ func TestKey(t *testing.T) {
 		"another system":            {service("f5:nginx:1.24.0", "Windows", plain), false},
 		"the version of a package":  {service(`f5:nginx:1.24.0-2ubuntu7`, "", plain), false},
 		"one more name":             {Service{CPEs: append(slices.Clone(first.CPEs), "cpe:2.3:a:openssl:openssl:3.0.2:*:*:*:*:*:*:*"), Banner: plain}, false},
+		"another offer in SSH":      {Service{CPEs: first.CPEs, Banner: plain, SSH: SSHState{Terrapin: Open}}, false},
 		"nothing that's recognized": {Service{Banner: plain}, false},
 	} {
-		list := Device([]Service{first, tt.other})
+		list := Device([]Service{first, tt.other}, false)
 		if same := list[0].Key() == list[1].Key(); same != tt.same {
 			t.Errorf("%s: the keys are the same: %t\n%s\n%s", what, same, list[0].Key(), list[1].Key())
 		}
 	}
 	// It matters whether the makers have built it, and only the banner tells.
-	list := Device([]Service{service("openbsd:openssh:9.6p1", "Debian", debian), service("apache:http_server:2.4.49", "", "Apache/2.4.49"), service("apache:http_server:2.4.49", "", "Apache/2.4.49 (Unix)")})
+	list := Device([]Service{service("openbsd:openssh:9.6p1", "Debian", debian), service("apache:http_server:2.4.49", "", "Apache/2.4.49"), service("apache:http_server:2.4.49", "", "Apache/2.4.49 (Unix)")}, false)
 	if list[1].Key() == list[2].Key() {
 		t.Error("the system's own httpd and one from its makers have the same key")
 	}

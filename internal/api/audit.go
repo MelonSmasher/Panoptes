@@ -216,7 +216,7 @@ var auditActions = []string{
 	"clock.confirmed",
 	"address.reserved", "address.reservation_canceled", "address.dhcp_part_set", "address.let_go", "address.all_reachable_said", "address.all_reachable_taken_back",
 	"eye.changed", "eye.revoked", "eye.asked_to_collect", "enrollment_token.created", "enrollment_token.revoked",
-	"switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back", "switch.mac_approved", "switch.read_by_press", "switch.mac_removed", "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "suggestion.dismissed", "suggestion.restored",
+	"switch.added", "switch.changed", "switch.deleted", "switch.out_of_service", "switch.brought_back", "switch.mac_approved", "switch.replaced", "switch.read_by_press", "switch.mac_removed", "switch.tested", "switch.polled", "switch.read_by_itself", "switch.moved_by_itself", "switch.displaced", "suggestion.dismissed", "suggestion.restored",
 	"snmp_login.created", "snmp_login.changed", "snmp_login.deleted", "snmp_login.put_together",
 	"single_snmp_login.created", "single_snmp_login.changed", "single_snmp_login.deleted",
 	"single_snmp.tested", "single_snmp.saved", "single_snmp.stopped",

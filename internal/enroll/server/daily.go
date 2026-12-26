@@ -63,7 +63,7 @@ func (c Configs) addDaily(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeCo
 			if credentials.GetUser() == nil {
 				continue
 			}
-			d.EngineId = f.Engine
+			d.EngineId, d.Tied = f.Engine, true
 		}
 		for _, m := range notInAFirstLook {
 			d.Schedules = append(d.Schedules, &enrollv1.Schedule{Method: m, Off: true})

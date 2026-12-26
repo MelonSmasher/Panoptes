@@ -87,14 +87,14 @@ var byMakers = map[cpe.Product]*regexp.Regexp{
 var quiet = []string{"7.4", "8.0", "8.7", "9.9"}
 
 // builtBySystem reports whether a service's software comes from one of the systems that the service or
-// another one on the device has named.
-func builtBySystem(names []name, s Service, systems []string) bool {
+// another one on the device has named. On an appliance, it takes more than the version of OpenSSH to say so.
+func builtBySystem(names []name, s Service, systems []string, appliance bool) bool {
 	if slices.ContainsFunc(names, func(n name) bool { return !n.passedOn && n.fromElsewhere(s.Banner) }) {
 		return false // and neither is what it's made of, such as the Jetty in Jenkins. Who passes something on isn't made of it.
 	}
 	if slices.ContainsFunc(names, func(n name) bool {
 		// Windows comes with one, and repairs it as well.
-		return s.OS == "Windows" && n.Key().Canonical() == openSSH || s.OS == "" && n.isRedHatSSH() || n.isDebianSSH()
+		return s.OS == "Windows" && n.Key().Canonical() == openSSH || !appliance && (s.OS == "" && n.isRedHatSSH() || n.isDebianSSH())
 	}) {
 		return true
 	}

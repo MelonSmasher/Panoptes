@@ -3,7 +3,10 @@
 package vulns
 
 import (
+	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/classify/devices"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion/deletiontest"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
@@ -217,6 +221,46 @@ func TestIntegrationSuppressedForTheSystemOfAPart(t *testing.T) {
 	w.runs("part", "exos", "30.7.1.1")
 	w.drain()
 	w.want("the part has them now", w.lines(`SELECT device_id, cve_id FROM active_device_vulns ORDER BY 1, 2`), "part CVE-2026-0001", "part CVE-2026-0002")
+}
+
+// Remote Login on a Mac doesn't say what it runs on, and what the Mac announces does. A hole that only Macs have is likely there.
+func TestIntegrationFromAMacsOwnWords(t *testing.T) {
+	t.Parallel()
+	const only = "CVE-2026-106588"
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	c := w.record(only, "", "", "high")
+	c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", EndIncluding: "10.6"}}}}}}
+	w.load(c)
+	w.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'office', 'Office', 'lan')`)
+	for i, id := range []string{"mac", "other"} {
+		ip, mac := fmt.Sprintf("192.0.2.%d", i+1), identity.MAC{0x02, 0, 0x5e, 0, 0, byte(i + 1)}
+		w.device(id)
+		w.bind(id, ip)
+		w.exec(`INSERT INTO device_macs (org_id, mac, device_id, vendor) VALUES ('acme', $1::text::macaddr, $2, '')`, mac.String(), id)
+		w.exec(`UPDATE bindings SET mac = $1::text::macaddr WHERE device_id = $2`, mac.String(), id)
+		w.ssh(ip, "10.0", nil)
+		if id == "mac" {
+			said := devices.Announcement{Space: "lan", MAC: mac, Kind: "mdns", Name: "Desk", At: time.Now(), Said: devices.Said{Service: "_airplay._tcp", Label: "Desk", Text: map[string]string{"model": "Mac10,1", "osvers": "98.7"}}}
+			if err := pgx.BeginFunc(w.ctx, d.App, func(tx pgx.Tx) error { return devices.Note(w.ctx, tx, "acme", []devices.Announcement{said}) }); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const why = `SELECT host(ip), cve_id, confidence, platform, caveats::text FROM vuln_matches ORDER BY ip`
+	w.drain()
+	w.want("before anybody has asked what they are", w.lines(why), "192.0.2.1 "+only+" possible unconfirmed {system}", "192.0.2.2 "+only+" possible unconfirmed {system}")
+	classifier := devices.NewEngine(d.App, slog.New(slog.DiscardHandler))
+	for n := 1; n > 0; {
+		var err error
+		if n, err = classifier.Step(w.ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.want("who has made them", w.lines(`SELECT device_id, value, probably FROM device_facts WHERE fact = 'maker'`), "mac Apple false")
+	told := slices.DeleteFunc(w.drain(), func(e string) bool { return !strings.Contains(e, " vuln.") })
+	w.want("people read of it later", told, "mac vuln.new new_data "+only)
+	w.want("the Mac's is likely", w.lines(why), "192.0.2.1 "+only+" likely  {}", "192.0.2.2 "+only+" possible unconfirmed {system}")
 }
 
 // What the rules read into the same words is no news. See package classify's devices.

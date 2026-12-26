@@ -57,6 +57,36 @@ message EyeConfig {
   repeated EngineDiscovery engine_discoveries = 11;
   // Only for an approved eye, separate from infrastructure devices.
   repeated SingleDevice single_devices = 12;
+  // How the eye tells its own networks from strange ones that have the same addresses. See KnownNetwork.
+  repeated KnownNetwork networks = 13;
+}
+
+// KnownNetwork says who's in a network that the eye is attached to. The eye asks them by ARP before it sends a login anywhere. In another
+// network, it sends none at all.
+//
+// The eye keeps these on its disk. One that's missing in a config, for example after the server was restored, still counts, until a config
+// says that it's over. Nothing sends a login just because nobody knows the network any more.
+message KnownNetwork {
+  // Never empty, and stays the same if the interface or the range gets another name.
+  string network_id = 1;
+  // The name of the interface on the host. If the network is not there, the eye looks for it on its other interfaces.
+  string interface = 2;
+  // The gateways that prove by their MAC address which network it is. Any one of them is enough. One that others can have too isn't here,
+  // such as that of a virtual router or a hypervisor.
+  repeated Neighbor gateways = 3;
+  // Others who are always there. Three of them are enough.
+  repeated Neighbor members = 4;
+  // Nobody knows yet who's there, because somebody has just said that it's another network. No login goes out through the interface until
+  // a config says who is, unless another network of the same interface is there. The other interfaces aren't affected.
+  bool unknown_yet = 5;
+  // The network isn't the eye's any more, so it forgets it.
+  bool over = 6;
+
+  message Neighbor {
+    // IPv4.
+    bytes ip = 1;
+    bytes mac = 2;
+  }
 }
 
 // EngineDiscovery is a network in which every address may be asked for its SNMPv3 engine. Nobody's credentials are
@@ -257,6 +287,18 @@ message InfrastructureDevice {
   bool first_look = 15;
   // What somebody has said about the neighbors that some devices can't be asked for safely.
   CarefulNeighbors careful_neighbors = 16;
+  // For SNMPv3, with tied: the MAC addresses that the device has said are its own, over a session that was signed, and that an eye has
+  // seen at its address. At most 8. If another engine than engine_id answers, or one whose ID is made from its IP address, the eye asks
+  // everybody on the network who has the address. The credentials only go to that engine if somebody answers, and all that do are among
+  // these. Otherwise, the eye reports SNAPSHOT_ERROR_CODE_OTHER_DEVICE. If its host isn't on that network, it can't ask. Then only
+  // engine_id itself gets them, also if that's made from the IP address. Without any of these, one that's made from it says nothing, and
+  // it's as if engine_id were unset.
+  repeated bytes own_macs = 18;
+  // The credentials are for this device alone, whether or not the server knows of anybody else at its address. If engine_id is unset, it
+  // has never signed anything, and the eye sends nothing if a MAC address answers that isn't among own_macs, or without those, if two do. Nor
+  // does it if it can't see how many do although its host is on that network. The same goes for a first_look, and there, no other engine than engine_id gets anything. An eye that doesn't know this
+  // field goes by engine_id alone, so the server only sends that one while two have the address: see Heartbeat.asks_for_own_macs.
+  bool tied = 19;
   // The login that the device takes is being changed, and nobody knows yet whether it has the new one. Unset: it isn't.
   SnmpLoginChange login_change = 20;
   // The eye asks once an hour how many frames went wrong on each port, and how much power each gives.
@@ -264,6 +306,10 @@ message InfrastructureDevice {
   // Who made it, as people call that company, if something else has shown it and its devices say their version in a place of their own.
   // The eye asks there once a day, together with what the device is made of. Empty: it doesn't ask anywhere like that.
   string known_maker = 22;
+  // For SNMPv2c, if there's a router in between: an SNMPv3 engine ID that nobody but this device has. The eye asks for it first, without a
+  // login. If another one answers, or none, the community string isn't sent, and it reports SNAPSHOT_ERROR_CODE_OTHER_DEVICE. Unset: it
+  // doesn't ask.
+  bytes shown_engine_id = 23;
 }
 
 // SnmpLoginChange is a new login that takes the place of a device's credentials as soon as it has worked once.

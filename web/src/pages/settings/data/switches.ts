@@ -23,7 +23,7 @@ import type * as t from "./types";
 
 type SwitchesApi = Pick<
   t.SettingsApi,
-  | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
+  | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "switchReplaced" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
   | "outOfService" | "takeOutOfService" | "bringBack" | "compareSwitches" | "joinSwitches" | "keepSwitchesApart" | "switchDecisions" | "undoSwitchDecision"
   | "logins" | "createLogin" | "updateLogin" | "deleteLogin" | "shareLogin"
   | "managementNetworks" | "readsGear" | "addNetworks" | "leaveNetworkAlone" | "updateManagementNetwork" | "deleteManagementNetwork" | "gear" | "allGear" | "readGear" | "readGearOverV2c"
@@ -77,6 +77,7 @@ export function switchesApi(transport: Transport): SwitchesApi {
       device((await api.approveInfrastructureMac({ infrastructureDeviceId, mac })).device),
     removeSwitchMac: async (infrastructureDeviceId, mac) =>
       device((await api.removeInfrastructureMac({ infrastructureDeviceId, mac })).device),
+    switchReplaced: async (infrastructureDeviceId) => device((await api.markInfrastructureDeviceReplaced({ infrastructureDeviceId })).device),
     async suggestions(signal) {
       const { suggestions, dismissed } = await api.listInfrastructureSuggestions({}, { signal });
       return { open: suggestions.map(suggestion), dismissed: dismissed.map(suggestion) };
@@ -296,6 +297,7 @@ function device(from?: InfrastructureDevice): t.Switch {
     approvedMacs: from.approvedMacs,
     currentMac: from.currentMac || undefined,
     macMismatch: from.macMismatch,
+    maybeReplaced: from.maybeReplaced,
     added: from.createdAt ? timestampDate(from.createdAt) : new Date(0),
     found: from.found,
     displaced: from.displacedAt && timestampDate(from.displacedAt),

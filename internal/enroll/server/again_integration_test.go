@@ -504,7 +504,7 @@ func TestIntegrationWhoMadeWhatAnEyeReads(t *testing.T) {
 
 // While two devices have a switch's address, its login is only for the engine that has signed there. A community string is
 // only for whoever had the address when it was last clear, if the eye can ask for that. Nothing else narrows it down: an
-// access point can make up another engine ID whenever it starts.
+// access point can make up another engine ID whenever it starts. That's for older eyes: a newer one asks who has the address.
 func TestIntegrationWhoMayHaveALogin(t *testing.T) {
 	t.Parallel()
 	i := enrolltest.Start(t, enrolltest.Options{})
@@ -526,6 +526,7 @@ func TestIntegrationWhoMayHaveALogin(t *testing.T) {
 	exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'd', 1, 'mac', 'active', now(), false, now(), now(), now())`)
 	exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
 		VALUES ('acme', 'b', 'home', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '30 minutes')`)
+	exec(`INSERT INTO eye_heartbeats (org_id, eye_id, received_at, eye_clock, applied_config_version, guard_state, asks_for_own_macs) VALUES ('acme', $1, now(), now(), 0, 'ok', false)`, id) // it's an older one
 	i.Tx(t, func(tx pgx.Tx) error {
 		_, err := i.Configs.Write(t.Context(), tx, "acme", id, 0)
 		return err

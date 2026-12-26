@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
 )
@@ -179,6 +181,13 @@ func TestSignsOfAServiceThatsGone(t *testing.T) {
 	}
 	if kept.GetHttp().GetHtml() != "" || kept.GetScreenshot() != nil || kept.GetSsl().GetCert().GetSubject() != "" {
 		t.Errorf("more is kept than there has to be: %v", kept)
+	}
+
+	offers := &enrichv1.Ssh{KexAlgorithms: []string{"curve25519-sha256"}, Ciphers: []string{"aes128-ctr"}, Macs: []string{"hmac-sha2-256"}}
+	s = &enrichv1.Service{Protocol: "ssh", Data: "SSH-2.0-OpenSSH_8.1", Ssh: proto.CloneOf(offers)}
+	s.Ssh.Fingerprint = "SHA256:abc"
+	if kept := Signs(s); !proto.Equal(kept, &enrichv1.Service{Protocol: "ssh", Ssh: offers}) {
+		t.Errorf("of SSH, it isn't what the server offers: %v", kept)
 	}
 }
 

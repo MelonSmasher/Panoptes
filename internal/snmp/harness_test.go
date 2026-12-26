@@ -123,7 +123,7 @@ func dialAgent(a *snmptest.Agent) dialer {
 
 func open(t testing.TB, d Device, a *snmptest.Agent) *session {
 	t.Helper()
-	s, err := openSession(t.Context(), &d, newLimits(d.MaxRepetitions), noGuard, 0, dialAgent(a))
+	s, err := openSession(t.Context(), &d, newLimits(d.MaxRepetitions), noGuard, nil, 0, dialAgent(a))
 	if err != nil {
 		t.Fatal(err)
 	}

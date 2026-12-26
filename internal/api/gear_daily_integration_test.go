@@ -38,7 +38,7 @@ func TestIntegrationDailyCheck(t *testing.T) {
 	check(false)
 	f.exec(`UPDATE infrastructure_devices SET address='192.0.2.11' WHERE name='Spare'`)
 	d := check(true)
-	if d.GetInfrastructureDeviceId() == id || string(d.GetEngineId()) != "engine" || d.GetCredentials().GetUser() == nil {
+	if d.GetInfrastructureDeviceId() == id || string(d.GetEngineId()) != "engine" || !d.GetTied() || d.GetCredentials().GetUser() == nil {
 		t.Fatal("unprotected daily look")
 	}
 	f.exec(`UPDATE gear_daily SET asked_at=asked_at-interval '45 minutes'`) // nobody has answered

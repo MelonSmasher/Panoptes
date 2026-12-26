@@ -200,6 +200,7 @@ func (s *switches) rewire(ctx context.Context) error {
 	if err := s.loadLinks(ctx, index, switches, topology.NewResolver(identities)); err != nil {
 		return err
 	}
+	s.leaveOutdated(switches, interfaces)
 	if err := s.loadCarried(ctx, index, switches); err != nil {
 		return err
 	}
@@ -208,6 +209,12 @@ func (s *switches) rewire(ctx context.Context) error {
 	}
 
 	s.wiring = topology.Wire(switches)
+	for _, x := range interfaces {
+		at, is := topology.Place{Device: x.device, Port: x.port.Name}, s.wiring.Assigned(x.device, x.port.Name)
+		if is.Said && (is.Device != x.was.Device || x.was.Reason != topology.ByNeighbor) && s.longSaid[saidThere{at, is.Device}] {
+			s.recognized[at] = true
+		}
+	}
 	for on := range s.sharedSince {
 		if !s.wiring.Assigned(on.Device, on.Port).ByCrowd {
 			delete(s.sharedSince, on)
@@ -327,7 +334,7 @@ func (s *switches) rewire(ctx context.Context) error {
 			s.ports[topology.Place{Device: x.device, Port: x.port.Name}] = true
 		}
 		is := s.wiring.Assigned(x.device, x.port.Name)
-		x.was.Firm, x.was.Unread = is.Firm, is.Unread // those aren't stored
+		x.was.Firm, x.was.Unread, x.was.Said = is.Firm, is.Unread, is.Said // those aren't stored
 		at, on := topology.Place{Device: x.device, Port: x.port.Name}, s.wiring.Place(x.device, x.port.Name)
 		if p := s.devices[x.device]; s.resolved[at] || p != nil && p.enrolled {
 			s.ports[at], s.resolved[on] = true, true
@@ -852,6 +859,8 @@ func (s *switches) leads(ctx context.Context, on topology.Place, is topology.Ass
 		}
 	} else if is.Reason == topology.ByAddress && !is.Unread {
 		n.at = read.forwarding
+	} else if is.Said {
+		n.at = s.read[is.Device].neighbors
 	}
 	if n.at.IsZero() {
 		n.at = s.evidence.batch.Now
@@ -1174,6 +1183,41 @@ func (s *switches) loadStates(ctx context.Context, index map[string]int, switche
 	return nil
 }
 
+// saidThere is a device that says that it's at the other end of a port.
+type saidThere struct {
+	topology.Place
+	by string
+}
+
+// leaveOutdated forgets which port at the other end devices have named that aren't read any more, once that can't be told from it. Nobody would
+// ever hear that they're somewhere else, or off. The port has got another link since, or none, and they've had an hour to be read again. If
+// nobody knows about its link, it counts for a day.
+//
+// Nor does it count for a switch that's only just being read for the first time: what it hears itself is still to come. Its neighbors are
+// read before its forwarding table, if they're read at all.
+func (s *switches) leaveOutdated(switches []topology.Switch, interfaces []interfaceState) {
+	at := map[topology.Place]*interfaceState{}
+	for i := range interfaces {
+		x := &interfaces[i]
+		at[topology.Place{Device: x.device, Port: x.port.Name}] = x
+	}
+	for i := range switches {
+		by := &switches[i]
+		for n := range by.Links {
+			l := &by.Links[n]
+			x := at[topology.Place{Device: l.Device, Port: l.At}]
+			if l.At == "" || x == nil {
+				continue
+			}
+			read := s.read[l.Device]
+			now := latestOf(read.interfaces, latestOf(read.neighbors, read.forwarding))
+			if read.neighbors.IsZero() && read.forwarding.IsZero() || now.Sub(by.LinksRead) > linksKept || x.hasLink && x.linkSince.After(by.LinksRead) && now.Sub(x.linkSince) > topology.Linger {
+				l.At = ""
+			}
+		}
+	}
+}
+
 // loadLinks finds out who the neighbors are, and writes that down if it's news.
 func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches []topology.Switch, resolver *topology.Resolver) error {
 	// Many neighbors are the same few switches, so each of those is only looked at once.
@@ -1243,7 +1287,7 @@ func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches
 			continue // see rewire
 		}
 		remote, port := resolved[idx], remotePorts[idx]
-		link := topology.Link{Port: n.Port, Device: remote, Who: who[idx], Last: n.last, Switch: n.forwards && !n.access, Access: n.access}
+		link := topology.Link{Port: n.Port, Device: remote, At: port, Who: who[idx], Last: n.last, Switch: n.forwards && !n.access, Access: n.access}
 		if at := read[table{n.device, n.Protocol}]; n.current {
 			link.Last = switches[i].LinksRead
 		} else if !at.IsZero() {
@@ -1252,6 +1296,12 @@ func (s *switches) loadLinks(ctx context.Context, index map[string]int, switches
 		switches[i].Links = append(switches[i].Links, link)
 		if n.current {
 			s.neighborLinks[n.device] = append(s.neighborLinks[n.device], topology.Place{Device: remote, Port: port})
+			if port != "" && n.first.Before(switches[i].LinksRead) && !says[topology.Place{Device: n.device, Port: n.Port}] {
+				if s.longSaid == nil {
+					s.longSaid = map[saidThere]bool{}
+				}
+				s.longSaid[saidThere{topology.Place{Device: remote, Port: port}, n.device}] = true
+			}
 			if n.access {
 				s.accessible[n.device] = append(s.accessible[n.device], accessPoint{n.Port, n.first.UTC()})
 			}

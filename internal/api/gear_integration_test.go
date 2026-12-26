@@ -184,8 +184,8 @@ func TestIntegrationEditorChoiceIsNoReasonToSendALogin(t *testing.T) {
 	// 3. LLDP-announced switch that an editor also picked "switch" for -> [lldp chosen] -> WAITS.
 	f.device("acme", "lldp-sw", "active")
 	f.bind("acme", "lldp-sw", "lan", "10.0.0.32", noon.Add(-time.Hour), "", time.Time{})
-	f.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen)
-		VALUES ('acme', 'east', 'eno2', 'lldp', 'lldp-sw', '1', 'lldp-sw', '{bridge}', '{10.0.0.32}', $1, $1)`, f.clock.now().Add(-time.Hour))
+	f.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen)
+		VALUES ('acme', 'east', 'eno2', 'lldp', 'lldp-sw', '1', '00:00:5e:00:54:32', 'lldp-sw', '{bridge}', '{10.0.0.32}', $1, $1)`, f.clock.now().Add(-time.Hour))
 	call(t, editor.devices().UpdateDevice, &apiv1.UpdateDeviceRequest{DeviceId: "lldp-sw", Type: new("switch")})
 
 	f.exec(`UPDATE bindings SET mac = CASE host(ip) WHEN '10.0.0.30' THEN '00:00:5e:00:54:30' WHEN '10.0.0.31' THEN '00:00:5e:00:54:31' ELSE '00:00:5e:00:54:32' END::macaddr`) // what somebody chooses is about a MAC address

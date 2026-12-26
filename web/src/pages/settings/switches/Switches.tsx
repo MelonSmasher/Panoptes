@@ -200,6 +200,7 @@ function useActions(one: Switch, port?: string): Action[] {
   ...(one.macMismatch
     ? [{ name: one.approvedMacs.length > 0 ? "Approve new MAC address" : "Approve MAC address", panel: (close: () => void) => <ApproveMac one={one} close={close} /> }]
     : []),
+  ...(one.maybeReplaced ? [{ name: "It was replaced", panel: (close: () => void) => <Replaced one={one} close={close} /> }] : []),
   ...(poller
     ? [
         { name: "Test", panel: (close: () => void) => <Test one={one} close={close} /> },
@@ -535,6 +536,28 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
           <TextField label={hasApproved ? "New MAC address" : "MAC address"} name="mac" required placeholder="00:00:5e:00:53:02" />
         </>
       )}
+    </Form>
+  );
+}
+
+/** Its eye sees another device behind a router, and can't tell whether it's this one. */
+function Replaced({ one, close }: { one: Switch; close: () => void }) {
+  const replaced = useChange((api, id: string) => api.switchReplaced(id));
+  const done = useDone();
+  return (
+    <Form
+      action="It was replaced"
+      busyAction="Saving…"
+      onCancel={close}
+      submit={async () => {
+        await replaced(one.id);
+        done(`${one.settings.name} is read again.`);
+        close();
+      }}
+    >
+      <p>
+        Its login goes to whatever answers at <Pivot filter="ip" value={one.settings.address} /> now.
+      </p>
     </Form>
   );
 }

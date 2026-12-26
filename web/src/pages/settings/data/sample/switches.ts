@@ -8,7 +8,7 @@ const day = 24 * 60 * minute;
 
 type SwitchesApi = Pick<
   SettingsApi,
-  | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
+  | "switches" | "createSwitch" | "updateSwitch" | "deleteSwitch" | "testSwitch" | "readSwitchNow" | "approveSwitchMac" | "removeSwitchMac" | "switchReplaced" | "suggestions" | "dismissSuggestion" | "restoreSuggestion"
   | "outOfService" | "takeOutOfService" | "bringBack" | "compareSwitches" | "joinSwitches" | "keepSwitchesApart" | "switchDecisions" | "undoSwitchDecision"
   | "logins" | "createLogin" | "updateLogin" | "deleteLogin" | "shareLogin"
   | "managementNetworks" | "readsGear" | "addNetworks" | "leaveNetworkAlone" | "updateManagementNetwork" | "deleteManagementNetwork" | "gear" | "allGear" | "readGear" | "readGearOverV2c" | "readGearOverV2c"
@@ -83,12 +83,13 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
           warnings: ["SNMPv2c isn't encrypted, so anybody who can listen in gets the community string."],
         };
   const secret: SnmpCredentials = { version: "v3", user: "panoptes", auth: "sha256", authPassphrase: "", priv: "aes128", privPassphrase: "" };
-  const fresh = (settings: SwitchSettings): Pick<Switch, "deviceId" | "state" | "message" | "collectors" | "answeredV3" | "approvedMacs" | "macMismatch" | "added"> => ({
+  const fresh = (settings: SwitchSettings): Pick<Switch, "deviceId" | "state" | "message" | "collectors" | "answeredV3" | "approvedMacs" | "macMismatch" | "maybeReplaced" | "added"> => ({
     deviceId: "",
     added: new Date(),
     answeredV3: false,
     approvedMacs: [],
     macMismatch: false,
+    maybeReplaced: false,
     state: settings.eyeId ? "waiting" : "off",
     message: "",
     collectors: [],
@@ -106,6 +107,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
           answeredV3: true,
           approvedMacs: [],
           macMismatch: false,
+          maybeReplaced: false,
           state: "ok",
           message: "",
           collectors: methods.map((m) => collector(m)),
@@ -118,6 +120,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
           answeredV3: false,
           approvedMacs: [],
           macMismatch: false,
+          maybeReplaced: false,
           state: "error",
           message: "it hasn't answered for 2 hours",
           collectors: methods.map((m) => collector(m, { state: "error", message: "no answer", lastFinished: ago(130 * minute) })),
@@ -130,6 +133,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
           answeredV3: false,
           approvedMacs: [],
           macMismatch: false,
+          maybeReplaced: false,
           state: "ok",
           message: "",
           collectors: [...methods.filter((m) => m !== "snmp_cdp"), "snmp_edp"].map((m) => collector(m, m === "snmp_edp" ? { message: tooOldForEDP } : {})),
@@ -448,6 +452,15 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, each 
       }
       one.currentMac = norm;
       one.macMismatch = false;
+      one.state = "ok";
+      one.message = "";
+      return structuredClone(one);
+    },
+    async switchReplaced(id) {
+      const one = find(id);
+      if (one.access?.version === "v2c") throw refuse(`${one.settings.name} is read over SNMPv2c; approve its new MAC address instead`, Code.FailedPrecondition);
+      one.approvedMacs = [];
+      one.maybeReplaced = false;
       one.state = "ok";
       one.message = "";
       return structuredClone(one);

@@ -97,9 +97,10 @@ type Engine struct {
 	services map[string]*services // by address space and interface. Guarded by applying.
 
 	mu   sync.Mutex
-	now  *configured        // nil when no config is in force
-	runs map[Job]*activity  // what's in progress, under this config or one before it
-	jobs map[Job]*JobHealth // how their last runs went, for the jobs that the config still has
+	now  *configured         // nil when no config is in force
+	runs map[Job]*activity   // what's in progress, under this config or one before it
+	jobs map[Job]*JobHealth  // how their last runs went, for the jobs that the config still has
+	asks map[string]*limiter // of the questions about neighbors, by interface
 }
 
 // configured is a config that's in force. What it shares with the one before it, such as a
@@ -147,6 +148,7 @@ func New(opts Options) (*Engine, error) {
 		connects:   make(chan struct{}, maxConnects),
 		runs:       map[Job]*activity{},
 		jobs:       map[Job]*JobHealth{},
+		asks:       map[string]*limiter{},
 	}
 	e.exchange = e.exchangeDNS
 	e.paces.Store(&map[string][]pace{})

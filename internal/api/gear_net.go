@@ -184,9 +184,10 @@ func (t *tender) backInService(ctx context.Context, id, sign string) (bool, erro
 		WHERE org_id = $1 AND infrastructure_device_id = $2`, id, t.at, sign != "", displaced, eye); err != nil {
 		return false, err
 	}
-	// With approved MAC addresses, the login only goes to another engine once somebody has approved whose that is.
+	// Another engine only gets the login if the device's own MAC address answers with it. Otherwise, somebody has to say that it's the same
+	// device: nobody forgets here which engine it had. An older eye doesn't look, and with approved MAC addresses it keeps to that engine as well.
 	if sign == signOther && !approved {
-		if err := forgetEngine(ctx, t.tx, t.org, true, id); err != nil {
+		if err := forgetEngine(ctx, t.tx, t.org, false, true, id); err != nil {
 			return false, err
 		}
 	}

@@ -59,6 +59,6 @@ function ends({ atLeast, vulnerabilities, critical, unrepaired }: Update): strin
 
 function sentence({ product, version, atLeast, later }: Update): string {
   const software = `${product || "the software"} ${version}`.trim();
-  if (!atLeast) return `There's no known repair for ${software}`;
+  if (!atLeast) return `No version that repairs ${software} is known`;
   return later ? `Update ${software} to a version after ${atLeast}` : `Update ${software} to at least ${atLeast}`;
 }

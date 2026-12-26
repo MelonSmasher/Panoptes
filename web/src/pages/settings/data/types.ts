@@ -199,6 +199,8 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   approveSwitchMac(id: string, mac: string): Promise<Switch>;
   /** Removes a MAC address from a switch's approved SNMPv2c set. */
   removeSwitchMac(id: string, mac: string): Promise<Switch>;
+  /** Other hardware is in its place, where no eye can see its MAC address. Its login goes to whatever answers there from now on. */
+  switchReplaced(id: string): Promise<Switch>;
   /** Devices that say they're a switch, router or access point, and that nobody reads. */
   suggestions(signal?: AbortSignal): Promise<{ open: SwitchSuggestion[]; dismissed: SwitchSuggestion[] }>;
   /** What several switches are read with, and those that could share one. */
@@ -957,6 +959,8 @@ export interface Switch {
   currentMac?: string;
   /** True when the MAC address is why the switch isn't read right now. */
   macMismatch: boolean;
+  /** It isn't read because another device answers at its address, and its eye can't see whether it's the same one. */
+  maybeReplaced: boolean;
   /** When somebody added it. */
   added: Date;
   /** Since when nobody reads it because it isn't at its address. It goes on by itself once it's found, so there's no eye to choose. */

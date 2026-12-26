@@ -3,6 +3,7 @@ package match
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +14,9 @@ import (
 // Record is what's known about a CVE, as far as it decides which versions have it.
 type Record struct {
 	// CVE is its ID, which the makers' notices go by.
-	CVE         string
+	CVE string
+	// Description is the start of its text, as in Words.
+	Description string
 	Published   time.Time
 	NVD, Vendor []Configuration
 }
@@ -57,12 +60,22 @@ func RepairOf(software Service, records []Record) Repair {
 	type weighed struct {
 		Record
 		last cpe.Version // the end of what it names
+		// Its text goes on to a later version than its range, and then nobody knows what comes after either.
+		vague    bool
+		from, to cpe.Version
 	}
 	var about []weighed
+	itself := New(software)
 	for _, r := range records {
+		if on := onlyOn[r.CVE]; on != nil {
+			if here, _ := itself.isOn(on); !here {
+				continue // no version ends it, because it's about another system
+			}
+		}
 		var said []Notice
 		said, r.NVD = settle(r.CVE, r.NVD)
 		w := weighed{Record: r}
+		says := through.FindStringSubmatch(r.Description)
 		found := false
 		nvd, ends := r.NVD, endsOf(said, p)
 		if ofQNAP(p) {
@@ -100,6 +113,10 @@ func RepairOf(software Service, records []Record) Repair {
 			t.order = cpe.ParseVersion(p, t.version)
 			if p.Canonical() == dsm.product {
 				t.order = cpe.ParseVersion(p, dsmPlaced(t.version))
+			} else if says != nil && c.EndIncluding != "" && p.Branch(says[1]) != "" && p.Branch(says[1]) == p.Branch(t.version) {
+				if to := cpe.ParseVersion(p, says[1]); to.Compare(t.order) > 0 {
+					w.vague, w.from, w.to = true, t.order, to
+				}
 			}
 			if t.order.Compare(w.last) > 0 {
 				w.last = t.order
@@ -148,7 +165,9 @@ func RepairOf(software Service, records []Record) Repair {
 		one := software
 		one.CPEs = []string{with.String()}
 		s := New(one)
-		at := slices.IndexFunc(about, func(r weighed) bool { return s.named(r.Record) })
+		at := slices.IndexFunc(about, func(r weighed) bool {
+			return s.named(r.Record) || r.vague && with.Full().Compare(r.from) > 0 && with.Full().Compare(r.to) <= 0
+		})
 		if at < 0 {
 			out.Version, out.Later = t.version, t.later
 			break
@@ -158,6 +177,9 @@ func RepairOf(software Service, records []Record) Repair {
 	}
 	return out
 }
+
+// through is how a text says which version is the last one that's affected: "1.x through 2.7.11".
+var through = regexp.MustCompile(`(?i)\bthrough (?:version )?v?(\d+(?:\.\d+)+)`)
 
 // after returns a version that comes after one, and before every other that a record could name.
 func after(p cpe.Product, version string) string {

@@ -180,6 +180,7 @@ var changesToTry = map[string]string{
 	"InfrastructureService/TakeInfrastructureDeviceOutOfService": `{"infrastructureDeviceId": "{switch}"}`,
 	"InfrastructureService/BringInfrastructureDeviceBack":        `{"infrastructureDeviceId": "{switch}"}`,
 	"InfrastructureService/ApproveInfrastructureMac":             `{"infrastructureDeviceId": "{switch}", "mac": "00:00:5e:00:53:99"}`,
+	"InfrastructureService/MarkInfrastructureDeviceReplaced":     `{"infrastructureDeviceId": "{switch}"}`,
 	"InfrastructureService/ReadGearOverV2C":                      `{"managementNetworkId": "{oldgear}", "networkRevision": "{oldrevision}", "loginId": "{login3}", "choices": [{"ipAddress": "10.0.0.120", "mac": "00:00:5e:00:53:01", "eyeId": "east"}]}`,
 	"InfrastructureService/RemoveInfrastructureMac":              `{"infrastructureDeviceId": "{switch}", "mac": "00:00:5e:00:53:88"}`,
 	"InfrastructureService/TestInfrastructureDevice":             `{"infrastructureDeviceId": "{switch}"}`,
@@ -464,10 +465,10 @@ func (s *stage) entries() (out []string) {
 // inOrder are all changes, so that each can be made after those before it: what's needed is only taken
 // away in the end.
 func inOrder() []string {
-	verbs := []string{"Read", "Create", "Update", "Scan", "Set", "Add", "Track", "Suppress", "Test", "Poll", "Take", "Bring", "Approve", "Put", "Collect", "Cancel", "Dismiss", "Restore", "Keep", "Merge", "Undo", "Split", "Reset", "Retry", "Let", "Turn", "Enable", "Untrack", "Unsuppress", "Leave", "Remove", "Delete", "Disable", "Revoke", "Change", "Confirm", "Become", "Sign"}
+	verbs := []string{"Read", "Create", "Update", "Scan", "Set", "Add", "Track", "Suppress", "Test", "Poll", "Take", "Bring", "Approve", "Put", "Collect", "Cancel", "Dismiss", "Restore", "Keep", "Merge", "Undo", "Split", "Reset", "Retry", "Let", "Turn", "Enable", "Untrack", "Unsuppress", "Leave", "Remove", "Replace", "Delete", "Disable", "Revoke", "Change", "Confirm", "Become", "Sign"}
 	rank := func(name string) int {
 		_, method, _ := strings.Cut(name, "/")
-		method = strings.NewReplacer("Unmark", "Remove", "Mark", "Add", "SetRangeEveryPort", "EnableRangeEveryPort").Replace(method)
+		method = strings.NewReplacer("Unmark", "Remove", "MarkInfrastructureDeviceReplaced", "Replace", "Mark", "Add", "SetRangeEveryPort", "EnableRangeEveryPort").Replace(method)
 		return slices.IndexFunc(verbs, func(verb string) bool { return strings.HasPrefix(method, verb) })
 	}
 	all := changesInTable()

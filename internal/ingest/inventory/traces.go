@@ -32,8 +32,8 @@ func AskedInVain(d, now string) string {
 
 // Traces is an SQL query for where eyes have seen the MAC addresses of known devices, at addresses that aren't theirs. Ingest
 // makes no devices of those, and only keeps where it was. $1 is the organization, and space, within and now are SQL
-// expressions of an address space, a network in it and the time. It takes no other parameters, and the aliases i, d, j, o and t
-// are taken in it, so the expressions mustn't use those.
+// expressions of an address space, a network in it and the time. It takes no other parameters, and the aliases d, f, g, i,
+// j, o and t are taken in it, so the expressions mustn't use those.
 //
 // That's no proof of anything: anybody can show a MAC address. It says that gear is probably there, and that somebody should
 // ask who it is. Its columns:
@@ -53,6 +53,10 @@ func Traces(space, within, now string) string {
 		WHERE t.org_id = $1 AND t.address_space_id = ` + space + ` AND t.ip <<= ` + within + ` AND t.last_at > ` + now + ` - ` + fmt.Sprintf("interval '%d seconds'", int(TraceKept.Seconds())) + ` AND d.out_of_service_at IS NULL
 			-- Where it was seen before it was gone from its address says nothing.
 			AND t.last_at > coalesce(d.displaced_at, '-infinity') - interval '1 hour'
+			-- At its own address, it was there all the while before. So it has to have been seen since, and nobody else can be there now.
+			AND (d.displaced_at IS NULL OR (t.address_space_id, t.ip) IS DISTINCT FROM (d.address_space_id, d.address) OR t.last_at >= d.displaced_at
+				AND NOT EXISTS (SELECT 1 FROM bindings f WHERE f.org_id = $1 AND f.address_space_id = t.address_space_id AND f.ip = t.ip AND f.closed_at IS NULL AND f.mac IS NOT NULL
+					AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces g WHERE g.org_id = $1 AND g.infrastructure_device_id = d.infrastructure_device_id AND g.mac = f.mac)))
 			-- Two devices can list one MAC address. If it's an address of either, there's nothing to it.
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces j JOIN infrastructure_devices o ON o.org_id = j.org_id AND o.infrastructure_device_id = j.infrastructure_device_id
 				WHERE j.org_id = $1 AND j.mac = t.mac AND o.out_of_service_at IS NULL AND ` + Owns("o", "t.address_space_id", "t.ip", now) + `)`

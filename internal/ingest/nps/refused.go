@@ -159,12 +159,12 @@ type budget struct {
 	changed bool
 }
 
-// tooMany counts a refusal, and that's all that becomes of it. Nobody has to know that of a laptop at its login screen.
+// tooMany counts a refusal, and that's all that becomes of it. The page with the refused sign-ins says how many these were. For the server it's no
+// limit: that would say that sign-ins are missing.
 func (w *writer) tooMany(kind refusals.Kind) {
 	b := w.budgets[kind]
 	b.counted++
 	b.changed = true
-	w.limited = w.limited || kind != refusals.Computer
 }
 
 // spent writes down what's used up by now.

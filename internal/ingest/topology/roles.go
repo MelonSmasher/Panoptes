@@ -48,8 +48,9 @@ const (
 // Link is a neighbor on a port, once it's known who it is.
 type Link struct {
 	Port string
-	// Device is the ID of a polled device, or "" for one that isn't.
-	Device string
+	// Device is the ID of a polled device, or "" for one that isn't. At is its port at the other end of the cable, or "" if nobody can
+	// tell which that is.
+	Device, At string
 	// Who is the same for all that one machine announces, such as over LLDP and CDP. If it's empty, nobody knows.
 	Who string
 	// Last is the newest look at the neighbors that found it.
@@ -108,6 +109,8 @@ type Assignment struct {
 	// point, and nothing else that announces itself. Unread says that a switch announces itself there that nobody reads. Nobody
 	// stores either.
 	Firm, Unread bool
+	// Said is whether only the device at the other end says that it's there. That isn't stored either.
+	Said bool
 }
 
 // Assign says what each port of each device is, by the devices' IDs and the ports' names. The
@@ -117,11 +120,84 @@ func Assign(all []Switch) map[string]map[string]Assignment {
 	for _, s := range all {
 		forwards[s.Device], points[s.Device] = s.Forwards, s.AccessPoint
 	}
+	said := saidByOthers(all)
 	out := map[string]map[string]Assignment{}
 	for _, s := range all {
-		out[s.Device] = s.assign(forwards, points)
+		out[s.Device] = s.assign(forwards, points, said[s.Device])
 	}
 	return out
+}
+
+// otherEnd is a device that says which port of another one it's connected to. now is whether it did so the last time that it was asked.
+type otherEnd struct {
+	device string
+	now    bool
+}
+
+// saidByOthers has what devices say about each other's ports, by those: a switch may not hear a neighbor that hears it, because it speaks
+// another protocol, or can't be asked for its neighbors. What one hears lasts for as long at the other end as at its own.
+//
+// Two can't be on one port, unless something is in between that nobody reads, and that passes on what they announce. Then they hear each
+// other there, too. If they don't, one of them is wrong, and nobody knows which.
+func saidByOthers(all []Switch) map[string]map[string]otherEnd {
+	type end struct {
+		otherEnd
+		port string // its own, or the LAG that it's in
+	}
+	ends, switches := map[Place][]end{}, map[string]Switch{}
+	for _, s := range all {
+		switches[s.Device] = s
+		top := s.top()
+		current := s.current(top)
+		for _, l := range s.Links {
+			if l.Device == "" || l.At == "" || l.Device == s.Device || s.gone(l) && (current[top[l.Port]] || s.forgotten(l)) {
+				continue
+			}
+			on := Place{l.Device, l.At}
+			ends[on] = append(ends[on], end{otherEnd{s.Device, !s.gone(l)}, top[l.Port]})
+		}
+	}
+	hears := func(a, b end) bool {
+		s := switches[a.device]
+		top := s.top()
+		return slices.ContainsFunc(s.Links, func(l Link) bool { return l.Device == b.device && top[l.Port] == a.port && !s.gone(l) })
+	}
+	out := map[string]map[string]otherEnd{}
+	for on, list := range ends {
+		if slices.ContainsFunc(list, func(e end) bool { return e.now }) {
+			list = slices.DeleteFunc(list, func(e end) bool { return !e.now })
+		}
+		if slices.ContainsFunc(list, func(a end) bool {
+			return slices.ContainsFunc(list, func(b end) bool { return a.device != b.device && !hears(a, b) })
+		}) {
+			continue
+		}
+		if out[on.Device] == nil {
+			out[on.Device] = map[string]otherEnd{}
+		}
+		out[on.Device][on.Port] = slices.MinFunc(list, func(a, b end) int { return cmp.Compare(a.device, b.device) }).otherEnd
+	}
+	return out
+}
+
+// top has the LAG that each port is in, or the port itself.
+func (s Switch) top() map[string]string {
+	top := map[string]string{}
+	for _, p := range s.Ports {
+		top[p.Name] = cmp.Or(p.LAG, p.Name)
+	}
+	return top
+}
+
+// current are the LAGs, and the ports outside of one, on which somebody announced himself at the newest look.
+func (s Switch) current(top map[string]string) map[string]bool {
+	current := map[string]bool{}
+	for _, l := range s.Links {
+		if !s.gone(l) {
+			current[top[l.Port]] = true
+		}
+	}
+	return current
 }
 
 // weight compares two reasons for a port to be something: it's positive if the first one
@@ -143,11 +219,10 @@ func (s Switch) forgotten(l Link) bool {
 	return s.LinksRead.Sub(l.Last) > Linger && (s.LinksBefore.IsZero() || s.LinksBefore.Sub(l.Last) > apart)
 }
 
-func (s Switch) assign(forwards map[string]Forwards, points map[string]bool) map[string]Assignment {
-	top := map[string]string{}
-	for _, p := range s.Ports {
-		top[p.Name] = cmp.Or(p.LAG, p.Name)
-	}
+// said is what others say about its ports.
+func (s Switch) assign(forwards map[string]Forwards, points map[string]bool, said map[string]otherEnd) map[string]Assignment {
+	top := s.top()
+	current := s.current(top)
 	found := map[string]Assignment{} // by LAG, or port outside of one
 	// better keeps what weighs more, and of two that weigh the same the first by its device.
 	better := func(port string, a Assignment) {
@@ -170,12 +245,19 @@ func (s Switch) assign(forwards map[string]Forwards, points map[string]bool) map
 			better(port, Assignment{Role: Unknown, Reason: Waiting, Device: device})
 		}
 	}
-	current := map[string]bool{}
-	for _, l := range s.Links {
-		if !s.gone(l) {
-			current[top[l.Port]] = true
+	// Whoever says that it's at the other end of a port is, unless somebody else announces himself there. One that has only just gone
+	// quiet doesn't count, if the other one says it now.
+	settled := map[string]bool{}
+	for port, is := range said {
+		if slices.ContainsFunc(s.Links, func(l Link) bool {
+			return top[l.Port] == top[port] && l.Device != is.device && (!s.gone(l) || !is.now && !current[top[port]] && !s.forgotten(l))
+		}) {
+			continue
 		}
+		leads(port, is.device, ByNeighbor)
+		settled[top[port]] = settled[top[port]] || is.now
 	}
+	heardHere := map[Place]bool{} // which polled devices announce themselves on each LAG or port
 	// Those who announce themselves on each LAG, or port outside of one. There can be several if something in between passes
 	// that on, such as a cheap switch. A phone or an access point among them says nothing about the others, so it only counts alone.
 	type machine struct {
@@ -187,8 +269,11 @@ func (s Switch) assign(forwards map[string]Forwards, points map[string]bool) map
 		if s.gone(l) && (current[top[l.Port]] || s.forgotten(l)) {
 			continue
 		}
-		leads(l.Port, l.Device, ByNeighbor)
 		on, who := top[l.Port], cmp.Or(l.Who, l.Device, fmt.Sprint(i))
+		if !s.gone(l) || !settled[on] {
+			leads(l.Port, l.Device, ByNeighbor)
+			heardHere[Place{l.Device, on}] = true
+		}
 		if heard[on] == nil {
 			heard[on] = map[string]machine{}
 		}
@@ -242,6 +327,7 @@ func (s Switch) assign(forwards map[string]Forwards, points map[string]bool) map
 		}
 		a.LeadsOn, a.ByCrowd, a.Unread = leadsOn[top[p.Name]], byCrowd[top[p.Name]], unread[top[p.Name]]
 		a.Firm = access[top[p.Name]] || a.Role == Edge && a.Reason == Overridden
+		a.Said = a.Reason == ByNeighbor && !heardHere[Place{a.Device, top[p.Name]}]
 		out[p.Name] = a
 	}
 	return out

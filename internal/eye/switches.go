@@ -39,6 +39,8 @@ const (
 type switches interface {
 	Apply(snmp.Config) error
 	Stop()
+	// Back reads everything that has waited until something could be sent.
+	Back()
 	PollNow(device string, methods ...envelopev1.Method) (started, already int, err error)
 	PollAll(methods ...envelopev1.Method) (started, already int)
 	AfterSweep(snmp.Sweep)
@@ -125,6 +127,10 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 		leave("the server wants a first look at a device without saying which SNMPv3 engine it is")
 		return
 	}
+	out.Tied = d.GetTied()
+	for _, m := range d.GetOwnMacs() {
+		out.OwnMACs = append(out.OwnMACs, m)
+	}
 	switch d.GetCarefulNeighbors() {
 	case enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED:
 	case enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY:
@@ -132,6 +138,7 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 	default:
 		out.Careful = snmp.CarefulNever // or something newer, and not asking can't harm anybody
 	}
+	out.ShownEngineID = d.GetShownEngineId()
 	if macs := d.GetOnlyMacs(); len(macs) > 0 {
 		out.MAC = macs[0]
 		for _, m := range macs {
@@ -368,6 +375,9 @@ func (s *service) collected(configVersion uint64, c *envelopev1.SnapshotChunk) {
 	s.records.snapshot(configVersion, c)
 	if m := h.GetMethod(); i >= 0 && h.GetComplete() && (m == arpSweep || m == ipSweep) {
 		s.switches.AfterSweep(snmp.Sweep{Prefix: p.collect.Ranges[i].Prefix, VLAN: tag, Routed: m == ipSweep})
+		if m == arpSweep {
+			s.swept(p.collect.Ranges[i].Interface, c)
+		}
 	}
 }
 

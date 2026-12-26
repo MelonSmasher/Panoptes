@@ -210,11 +210,21 @@ func readSystem(_ profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 		if before != nil && before.said != r.session.limits.nxos.said {
 			r.session.limits.contexts.anew()
 		}
+		told := r.session.limits.toldAt
 		r.session.limits.toldAt = time.Time{}
 		if r.session.limits.exos != nil || r.session.limits.ios.is || r.session.limits.nxos.is {
 			// By this, it's known later whether it's still the one that has said so. It isn't in the question above, because
 			// some devices can't answer more at once than that.
-			r.minor(func() { r.session.limits.isAnother(r.scalars(system, sysUpTime)[0]) })
+			r.minor(func() {
+				up := r.scalars(system, sysUpTime)[0]
+				if _, says := up.uint64(); says {
+					r.session.limits.toldAt = told
+				}
+				// It can have started since the last round, and still have the same version. Nobody could tell that any more after this.
+				if r.session.limits.isAnother(up) {
+					r.session.limits.contexts.anew()
+				}
+			})
 		}
 	}
 	if missing == len(got) && !r.over() && len(r.broken) == 0 {

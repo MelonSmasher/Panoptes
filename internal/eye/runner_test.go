@@ -592,3 +592,7 @@ func TestRefusedPlanWaitsForRemovedRuns(t *testing.T) {
 		}
 	})
 }
+
+func (f *fakeEngine) AskNeighbors(context.Context, string, []collect.Neighbor, func([]collect.Neighbor) bool) ([]collect.Neighbor, error) {
+	return nil, nil
+}

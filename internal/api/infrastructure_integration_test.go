@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -665,60 +666,71 @@ func TestIntegrationWhoHasSignedIsForgotten(t *testing.T) {
 	for _, step := range []struct {
 		what    string
 		do      func()
-		forgets bool
+		forgets bool // whom the login is for
+		anew    bool // what's read under the config from before doesn't say whom it's for, and what was read before says nothing any more
 	}{
-		{"another name", update(nil, func(s *apiv1.InfrastructureSettings) { s.Name = "Center" }), false},
-		{"the same login, chosen again", update(takes, nothing), false},
-		{"another eye", update(nil, func(s *apiv1.InfrastructureSettings) { s.PollerEyeId = "west" }), false},
-		{"another address", update(nil, func(s *apiv1.InfrastructureSettings) { s.Address = "10.0.0.2" }), true},
-		{"another port", update(nil, func(s *apiv1.InfrastructureSettings) { s.Port = 10161 }), true},
+		{"another name", update(nil, func(s *apiv1.InfrastructureSettings) { s.Name = "Center" }), false, false},
+		{"the same login, chosen again", update(takes, nothing), false, false},
+		{"another eye", update(nil, func(s *apiv1.InfrastructureSettings) { s.PollerEyeId = "west" }), false, false},
+		{"another address", update(nil, func(s *apiv1.InfrastructureSettings) { s.Address = "10.0.0.2" }), true, true},
+		{"another port", update(nil, func(s *apiv1.InfrastructureSettings) { s.Port = 10161 }), false, true},
 		// The one that worked last goes on, and so does whom that is for.
 		{"other secrets for all that share the login", func() {
 			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v3("other")})
-		}, false},
+		}, false, false},
 		{"a community string for all that share it", func() {
 			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v2c("open", nil)})
-		}, true},
-		{"another name for the login", func() { call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Everybody's"}) }, false},
-		{"a login of its own", update(v3("own"), nothing), true},
+		}, false, true},
+		{"another name for the login", func() { call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Everybody's"}) }, false, false},
+		{"a login of its own", update(v3("own"), nothing), false, true},
 	} {
-		f.exec(`UPDATE infrastructure_snmp SET engine_id = 'engine', engine_after = 0`)
+		f.exec(`UPDATE infrastructure_snmp SET engine_id = 'engine', engine_after = 0, own_macs = '{00:00:5e:00:53:01}'`)
+		f.exec(`INSERT INTO collection_coverage (org_id, eye_id, method, target_kind, target, since, last_started_at, last_completed_at, last_ok) VALUES ('acme', 'east', 'snmp_interfaces', 'device', $1, $2, $2, $2, true) ON CONFLICT DO NOTHING`, id, noon)
 		var before int64
 		if err := f.pool.QueryRow(t.Context(), `SELECT max(c.version) FROM infrastructure_devices d JOIN eye_configs c ON c.eye_id = d.poller_eye_id`).Scan(&before); err != nil {
 			t.Fatal(err)
 		}
 		step.do()
-		var known bool
+		var known, macs bool
 		var after, newest int64
-		if err := f.pool.QueryRow(t.Context(), `SELECT s.engine_id IS NOT NULL, s.engine_after, (SELECT max(c.version) FROM eye_configs c WHERE c.eye_id = d.poller_eye_id)
-			FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)`).Scan(&known, &after, &newest); err != nil {
+		if err := f.pool.QueryRow(t.Context(), `SELECT s.engine_id IS NOT NULL, cardinality(s.own_macs) > 0, s.engine_after, (SELECT max(c.version) FROM eye_configs c WHERE c.eye_id = d.poller_eye_id)
+			FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)`).Scan(&known, &macs, &after, &newest); err != nil {
 			t.Fatal(err)
 		}
-		if known == step.forgets {
-			t.Errorf("%s: that it has signed is still known: %v", step.what, known)
+		if known == step.forgets || macs != known {
+			t.Errorf("%s: that it has signed is still known: %v, and its MAC addresses: %v", step.what, known, macs)
+		}
+		var read int
+		if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM collection_coverage WHERE target_kind = 'device' AND target = $1`, id).Scan(&read); err != nil || (read == 0) != step.anew {
+			t.Errorf("%s: that it was read counts %d times, %v", step.what, read, err)
 		}
 		// What the eye still reads under the config from before says nothing about what there is now.
-		if step.forgets && (after != before || newest <= after) {
+		if step.anew && (after != before || newest <= after) {
 			t.Errorf("%s: what's read after version %d counts, and the first with the change is %d", step.what, after, newest)
 		}
 	}
 }
 
 // Two devices have the address where a switch is read from now on, and it was the old one that had proved itself. So the
-// very first config with the change is without the login, and not only the one that somebody writes a minute later.
+// very first config with the change is without the login, and not only the one that somebody writes a minute later. At the same address,
+// a new login is only for the engine that has signed: a stranger who has the address gets nothing.
 func TestIntegrationTheFirstConfigForgetsToo(t *testing.T) {
 	t.Parallel()
-	for name, do := range map[string]func(*testing.T, apiv1connect.InfrastructureServiceClient, string, string){
-		"another address": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, id, _ string) {
+	type client = apiv1connect.InfrastructureServiceClient
+	for name, test := range map[string]struct {
+		stays bool
+		do    func(*testing.T, client, string, string)
+	}{
+		"another address": {false, func(t *testing.T, s apiv1connect.InfrastructureServiceClient, id, _ string) {
 			call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: id, Settings: readBy("east", "Core", "10.0.0.2")})
-		},
-		"a community string": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, _, login string) {
+		}},
+		"a community string": {false, func(t *testing.T, s apiv1connect.InfrastructureServiceClient, _, login string) {
 			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v2c("open", nil)})
-		},
-		"back in service": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, id, _ string) {
+		}},
+		"back in service": {true, func(t *testing.T, s apiv1connect.InfrastructureServiceClient, id, _ string) {
 			call(t, s.TakeInfrastructureDeviceOutOfService, &apiv1.TakeInfrastructureDeviceOutOfServiceRequest{InfrastructureDeviceId: id})
 			call(t, s.BringInfrastructureDeviceBack, &apiv1.BringInfrastructureDeviceBackRequest{InfrastructureDeviceId: id})
-		},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -731,16 +743,21 @@ func TestIntegrationTheFirstConfigForgetsToo(t *testing.T) {
 				GetDevice().GetInfrastructureDeviceId()
 			f.exec(`UPDATE infrastructure_snmp SET engine_id = 'engine'`)
 			f.exec(`INSERT INTO router_states (org_id, infrastructure_device_id, told_until, shown) VALUES ('acme', $1, $2, true)`, id, noon)
+			f.exec(`INSERT INTO collection_coverage (org_id, eye_id, method, target_kind, target, since, last_started_at, last_completed_at, last_ok) VALUES ('acme', 'east', 'snmp_interfaces', 'device', $1, $2, $2, $2, true)`, id, noon)
 			f.exec(`INSERT INTO addresses (org_id, address_space_id, ip, contest_until) VALUES ('acme', 'lan', '10.0.0.1', 'infinity'), ('acme', 'lan', '10.0.0.2', 'infinity')`)
-			do(t, s, id, login)
+			test.do(t, s, id, login)
 			d := east.config().GetInfrastructureDevices()
-			if len(d) != 1 || d[0].GetCredentials() != nil || d[0].GetWithheldBecause() == "" {
+			if len(d) != 1 || (d[0].GetCredentials() != nil) != test.stays || (d[0].GetWithheldBecause() == "") != test.stays || (string(d[0].GetEngineId()) == "engine") != test.stays {
 				t.Errorf("the eye is told %v", d)
 			}
 			// Another router can be one that calls everybody reachable.
 			var states int
 			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM router_states`).Scan(&states); err != nil || states != 0 {
 				t.Errorf("what's known of how the router before it told whom it reaches: %d rows, %v", states, err)
+			}
+			// Nor has it been read like this.
+			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM collection_coverage WHERE target_kind = 'device'`).Scan(&states); err != nil || states != 0 {
+				t.Errorf("that it was read before still counts: %d rows, %v", states, err)
 			}
 		})
 	}
@@ -774,6 +791,77 @@ func TestIntegrationADeletedRouterTakesNobodyAlong(t *testing.T) {
 	}
 	if want := "192.0.2.10 as before, 192.0.2.11 from now on, 192.0.2.12 never"; got != want {
 		t.Errorf("since when the other router has told: %s, want %s", got, want)
+	}
+}
+
+// Two administrators approve a MAC address for the same switch while a reading of it is being stored. Both wait for that, so
+// neither is lost, and the switch is read again.
+func TestIntegrationTwoApproveDuringAReading(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct{ before, device, login string }{
+		"it finds other hardware there": {`SELECT`, `UPDATE infrastructure_devices SET other_at = now()`, `UPDATE infrastructure_snmp SET approved_macs = '{}'`},
+		"that was known before":         {`UPDATE infrastructure_devices SET other_at = now()`, `UPDATE infrastructure_devices SET device_id = NULL`, `UPDATE infrastructure_snmp SET own_macs = '{}'`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, withKey(t), keepsSecrets(t))
+			f.networks()
+			f.enrolled("acme", "east")
+			f.exec(`UPDATE users SET role = 'admin' WHERE user_id = 'acme-member'`)
+			one, two := f.as("acme-admin").infrastructure(), f.as("acme-member").infrastructure()
+			id := call(t, one.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Closet", "10.0.0.5"), Access: v2c("secret-comm", nil)}).GetDevice().GetInfrastructureDeviceId()
+			f.exec(test.before)
+
+			ctx := t.Context()
+			reading, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = reading.Rollback(context.WithoutCancel(ctx)) }()
+			for _, sql := range []string{`SELECT pg_advisory_xact_lock(hashtextextended('switches acme', 0))`, test.device} { // as ingest does
+				if _, err := reading.Exec(ctx, sql); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var me int32
+			if err := reading.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&me); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 2)
+			for mac, s := range map[string]apiv1connect.InfrastructureServiceClient{"00:00:5e:00:53:01": one, "00:00:5e:00:53:02": two} {
+				go func() {
+					_, err := s.ApproveInfrastructureMac(ctx, connect.NewRequest(&apiv1.ApproveInfrastructureMacRequest{InfrastructureDeviceId: id, Mac: mac}))
+					done <- err
+				}()
+			}
+			for start, waits := time.Now(), false; !waits && len(done) < 2; time.Sleep(5 * time.Millisecond) {
+				if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY (pg_blocking_pids(pid)))`, me).Scan(&waits); err != nil {
+					t.Fatal(err)
+				}
+				if time.Since(start) > 20*time.Second {
+					t.Fatal("nobody waits for the reading, and nobody is done")
+				}
+			}
+			if _, err := reading.Exec(ctx, test.login); err != nil {
+				t.Errorf("the reading isn't stored: %v", err)
+			} else if err := reading.Commit(ctx); err != nil {
+				t.Error(err)
+			}
+			_ = reading.Rollback(ctx)
+			for range 2 {
+				if err := <-done; err != nil {
+					t.Errorf("a MAC address isn't approved: %v", err)
+				}
+			}
+			var got string
+			if err := f.pool.QueryRow(ctx, `SELECT coalesce((SELECT string_agg(m::text, ' ' ORDER BY m) FROM unnest(s.approved_macs) m), 'none') || CASE WHEN d.other_at IS NULL THEN '' ELSE ', and it still counts as other hardware' END
+				FROM infrastructure_snmp s JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)`).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if want := "00:00:5e:00:53:01 00:00:5e:00:53:02"; got != want {
+				t.Errorf("approved are %s, want %s", got, want)
+			}
+		})
 	}
 }
 

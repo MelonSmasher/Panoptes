@@ -68,8 +68,9 @@ func TestIntegrationConfigDevices(t *testing.T) {
 	i.SetAPI(false) // it would write configs too, once the credentials are missing
 	addDevices(t, i, server.NewDeviceSecrets(enrolltest.Secrets(t)), eye.GetEyeId())
 
+	// It has never reported, so it's a new one, which goes by which device a login is for.
 	router := &enrollv1.InfrastructureDevice{
-		InfrastructureDeviceId: "router", AddressSpaceId: "home", Ip: []byte{192, 0, 2, 1}, Port: 1161,
+		Tied: true, InfrastructureDeviceId: "router", AddressSpaceId: "home", Ip: []byte{192, 0, 2, 1}, Port: 1161,
 		Profile: enrollv1.SnmpProfile_SNMP_PROFILE_CISCO_IOS, Credentials: user("router"),
 		Vrfs: []*enrollv1.SnmpVrf{{Name: "guests", Context: "vrf-guests"}, {Name: "tenants", Community: "tenants only"}},
 		Schedules: []*enrollv1.Schedule{
@@ -78,7 +79,7 @@ func TestIntegrationConfigDevices(t *testing.T) {
 		CarefulNeighbors: enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY, // and somebody has turned off that it's asked about its ports
 	}
 	sw := &enrollv1.InfrastructureDevice{
-		InfrastructureDeviceId: "switch", AddressSpaceId: "dmz", Port: 161,
+		Tied: true, InfrastructureDeviceId: "switch", AddressSpaceId: "dmz", Port: 161,
 		Ip:      []byte{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2},
 		Profile: enrollv1.SnmpProfile_SNMP_PROFILE_AUTO, Credentials: user("switch"), PortHealth: true,
 	}

@@ -572,7 +572,7 @@ func TestPassedOn(t *testing.T) {
 	}
 	verdicts := func(services ...Service) string {
 		var out []string
-		for _, s := range Device(services) {
+		for _, s := range Device(services, false) {
 			for _, c := range [][]Configuration{below("apache:http_server", "2.4.51"), below("f5:nginx", "1.21.0")} {
 				if m, ok := s.Weigh(c, nil); ok {
 					out = append(out, fmt.Sprint(m.Confidence, m.Caveats))

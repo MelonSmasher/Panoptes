@@ -950,7 +950,7 @@ func TestSingleTableHardening(t *testing.T) {
 			})
 			ag := testSingleAgentV3(t, v, engine)
 			d := testSingleDeviceV3("dev-badtype", "gen-badtype", enrollv1.SingleDevice_KIND_STORAGE, nil)
-			chunk, _ := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, dialAgent(ag))
+			chunk, _ := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, nil, dialAgent(ag))
 			var sawIncomplete, sawBadAnswer bool
 			for _, g := range chunk.GetSingle().GetGroups() {
 				if g.GetMibObject() == "hrStorageTable" && !g.GetComplete() && len(g.GetCells()) == 0 {
@@ -1037,7 +1037,7 @@ func TestSingleStepDownAndTimeoutTransportFailure(t *testing.T) {
 			d.Timeout = 6 * time.Second
 			readCtx, cancel := context.WithTimeout(t.Context(), singleReadTimeout)
 			defer cancel()
-			chunk, out := readSingle(readCtx, d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, dialAgent(ag))
+			chunk, out := readSingle(readCtx, d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, nil, dialAgent(ag))
 			if !out.transportFailed {
 				t.Errorf("timed-out read after partial completion must set transportFailed=true")
 			}
@@ -1073,7 +1073,7 @@ func TestSinglePerObjectAuthFailure(t *testing.T) {
 				}
 			})
 			d := testSingleDeviceV3("dev-subauth", "gen-subauth", enrollv1.SingleDevice_KIND_UPS, nil)
-			chunk, outcome := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, dialAgent(ag))
+			chunk, outcome := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, nil, dialAgent(ag))
 			if outcome.authFailed {
 				t.Fatalf("partial read with one NoAccess object must not set authFailed")
 			}
@@ -1306,7 +1306,7 @@ func TestRealDeviceQuirksEye(t *testing.T) {
 				Credentials: Credentials{Community: NewSecret("public")},
 				Timeout:     100 * time.Millisecond,
 			}
-			chunk, outcome := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, dial)
+			chunk, outcome := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, nil, dial)
 			if outcome.authFailed {
 				t.Fatalf("forged USM packet to v2c must not set authFailed")
 			}
@@ -1359,7 +1359,7 @@ func TestRealDeviceQuirksEye(t *testing.T) {
 				}
 			})
 			d := testSingleDeviceV3("dev-hostile-box", "gen-hostile", enrollv1.SingleDevice_KIND_STORAGE, nil)
-			chunk, _ := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, dialAgent(ag))
+			chunk, _ := readSingle(t.Context(), d, 1, newLimits(singleMaxRepetitions), newSentry(noGuard), nil, nil, nil, dialAgent(ag))
 			var sawSpent bool
 			for _, e := range chunk.GetHeader().GetErrors() {
 				if strings.Contains(e.GetMessage(), "more to say") {

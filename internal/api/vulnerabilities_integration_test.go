@@ -210,16 +210,38 @@ func TestIntegrationWhatToUpdate(t *testing.T) {
 	d1 := &apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1"}
 	want("nobody has named a repair", ask(d1), `Web 1.4: "" false, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
 
-	for cve, end := range map[string]string{"CVE-2024-0001": `"versionEndExcluding": "1.6"`, "CVE-2024-0002": `"versionEndIncluding": "1.9"`} {
-		if _, err := public.Exec(t.Context(), `UPDATE vuln_cves SET configurations = $2 WHERE cve_id = $1`, cve,
-			`[{"nodes": [{"cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:example:server:*:*:*:*:*:*:*:*", `+end+`}]}]}]`); err != nil {
-			t.Fatal(err)
+	ends := func(before, last string) {
+		t.Helper()
+		for cve, end := range map[string]string{"CVE-2024-0001": `"versionEndExcluding": "` + before + `"`, "CVE-2024-0002": `"versionEndIncluding": "` + last + `"`} {
+			if _, err := public.Exec(t.Context(), `UPDATE vuln_cves SET description = 'Server 1.x through 1.4.11 stores a token.', configurations = $2 WHERE cve_id = $1`, cve,
+				`[{"nodes": [{"cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:example:server:*:*:*:*:*:*:*:*", `+end+`}]}]}]`); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	ends("1.6", "1.9")
 	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cve_products (vendor, product, cve_id) VALUES ('example', 'server', 'CVE-2024-0001') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	want("both", ask(d1), `Web 1.4: "1.9" true, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+	ends("1.4.11", "1.4.10")
+	want("the text says that 1.4.11 has it, too", ask(d1), `Web 1.4: "" false, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+	ends("1.4.12", "1.4.10")
+	want("and somebody has named a later one", ask(d1), `Web 1.4: "1.4.12" false, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+	ends("1.6", "1.9")
+
+	// One that only Macs have doesn't count for what to install, unless it's a Mac.
+	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cves (cve_id, published_at, modified_at, status, description, cvss_version, cvss, cvss_vector, severity, cwes, links, configurations, match_hash)
+		VALUES ('CVE-2026-106588', $1, $1, 'Analyzed', '', '3.1', 5, 'v', 'medium', '{}', '{}', '[{"nodes": [{"cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:example:server:*:*:*:*:*:*:*:*", "versionEndIncluding": "2.5"}]}]}]', '')`, noon); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cve_products (vendor, product, cve_id) VALUES ('example', 'server', 'CVE-2026-106588')`); err != nil {
+		t.Fatal(err)
+	}
+	want("one that only Macs have", ask(d1), `Web 1.4: "1.9" true, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+	f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'd1', 'maker', 'Apple', 1, false, 'mdns', '', '[]')`)
+	want("on a Mac", ask(d1), `Web 1.4: "2.5" true, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+	f.exec(`DELETE FROM device_facts`)
 	want("what's only possible", ask(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d2"}), "")
 	want("a request for one", ask(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1", CveId: "CVE-2024-0001"}), "")
 

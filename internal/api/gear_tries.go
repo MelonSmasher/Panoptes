@@ -407,8 +407,9 @@ func (t *tender) readPart(ctx context.Context, id, name, eye string) error {
 		{"noting why a part is read", `UPDATE infrastructure_devices SET by_network = true WHERE org_id = $1 AND infrastructure_device_id = $3 AND $2 <> ''`},
 		{"noting what a stack has split into", `UPDATE infrastructure_devices SET split_into = $3 WHERE org_id = $1 AND infrastructure_device_id = $2`},
 		{"noting whom a login is for", `UPDATE infrastructure_snmp n SET engine_id = o.engine_id FROM infrastructure_snmp o WHERE n.org_id = $1 AND n.infrastructure_device_id = $3 AND o.org_id = $1 AND o.infrastructure_device_id = $2`},
-		{"noting what a part is made of", `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, identity_at, serial_numbers, port_macs)
-			SELECT org_id, $3, part_since, part_since, part_since, part_serials, part_ports FROM infrastructure_hardware WHERE org_id = $1 AND infrastructure_device_id = $2 AND part_since IS NOT NULL ORDER BY first_at DESC LIMIT 1`},
+		{"noting what a part is made of", `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, identity_at, serial_numbers, port_macs, engine_id)
+			SELECT h.org_id, $3, h.part_since, h.part_since, h.part_since, h.part_serials, h.part_ports, s.engine_id FROM infrastructure_hardware h JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+			WHERE h.org_id = $1 AND h.infrastructure_device_id = $2 AND h.part_since IS NOT NULL ORDER BY h.first_at DESC LIMIT 1`},
 	} {
 		if err := t.exec(ctx, q.what, q.sql, id, d.id); err != nil {
 			return err
@@ -574,6 +575,11 @@ func (t *tender) decide(ctx context.Context) error {
 	// something went wrong with them, or if they wait.
 	placed := map[string]bool{}
 	var devices []knownGear
+	if len(all) > 0 {
+		if err := t.displace(ctx, all); err != nil {
+			return err
+		}
+	}
 	for _, a := range all {
 		whole := a.interfaces != nil && a.addresses != nil && (a.units != nil || t.at.Sub(*a.interfaces) >= unitsWithin)
 		more := !whole && t.at.Sub(a.first) < lookWithin
@@ -957,9 +963,10 @@ func (t *tender) known(ctx context.Context) ([]knownGear, error) {
 				AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = d.infrastructure_device_id AND i.mac = b.mac)
 				AND NOT EXISTS (SELECT 1 FROM addresses n WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address AND n.contest_until = 'infinity')
 				AND EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address)
-				-- A stack whose master has failed has another one too. So whoever may read there has to have asked since, and got no signature.
-				AND EXISTS (SELECT 1 FROM collection_coverage c WHERE c.org_id = $1 AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id AND c.eye_id = d.poller_eye_id AND NOT c.last_ok AND c.last_started_at > b.opened_at
-					AND coalesce(s.withheld, '') = '')),
+				-- A stack whose master has failed has another one too. So whoever may read there has to have asked since, and got no signature. If it's
+				-- gear that somebody has deleted, that's known already, and nobody asks there any more.
+				AND (s.withheld = '`+string(mayuse.Deleted)+`' OR EXISTS (SELECT 1 FROM collection_coverage c WHERE c.org_id = $1 AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id AND c.eye_id = d.poller_eye_id AND NOT c.last_ok AND c.last_started_at > b.opened_at
+					AND coalesce(s.withheld, '') = ''))),
 			(SELECT count(DISTINCT x.day) FROM (SELECT l.day FROM `+silentLooks+` UNION ALL SELECT (r.started_at AT TIME ZONE 'UTC')::date FROM collection_runs r WHERE r.org_id = $1 AND r.target_kind = 'device' AND r.target = d.infrastructure_device_id AND r.eye_id = d.poller_eye_id
 				AND r.started_at > coalesce(st.answered_at, 'epoch') AND NOT r.complete AND r.errors -> 0 ->> 'code' = 'timeout') x), h.part_since, coalesce(h.part_serials, '{}'), coalesce(h.part_ports, '{}'), coalesce(d.split_into, '')
 		FROM infrastructure_devices d LEFT JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id) LEFT JOIN infrastructure_state st USING (org_id, infrastructure_device_id)
@@ -989,6 +996,37 @@ func (t *tender) known(ctx context.Context) ([]knownGear, error) {
 		return nil, fmt.Errorf("reading which devices are known: %w", err)
 	}
 	return list, nil
+}
+
+// displace notes of devices that are still asked at their addresses that other hardware has signed there. Its eye has refused to send that
+// the device's login. It's done for all before any is given its place: of two that have swapped their addresses, each is known by that not to
+// be where it was.
+func (t *tender) displace(ctx context.Context, all []answeredTry) error {
+	devices, err := t.known(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		for i := range devices {
+			k := &devices[i]
+			if a.handOver != "" || !k.byNetwork || k.away || k.Out || k.partOf != "" || k.At != a.At || k.Space != a.Space || !k.Read.Before(a.last) || hardware.CompareHere(k.Facts, a.Facts) != hardware.Another {
+				continue
+			}
+			if err := t.alone(ctx, "noting that other hardware is at an address", k.ID, func(ctx context.Context) error {
+				if err := t.exec(ctx, "noting that other hardware is at an address", `UPDATE infrastructure_devices SET displaced_at = $3, other_at = $3, poller_eye_id = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID, a.last); err != nil {
+					return err
+				}
+				if k.eye != "" {
+					t.eyes[k.eye] = true
+				}
+				return t.logged(ctx, logged{"switch.displaced", k.ID, k.name, map[string]any{"address": k.At.String()}})
+			}); err != nil {
+				return err
+			}
+			k.away = true
+		}
+	}
+	return nil
 }
 
 // place gives something that has answered its place.
@@ -1301,7 +1339,7 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 	}
 	if err := t.exec(ctx, "noting how a device is read", `UPDATE infrastructure_snmp SET port = $3, credentials = $4, login_copy = $4, login_id = $5, version = $6, username = $7, auth_protocol = $8, priv_protocol = $9,
 		login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL, -- this one has just worked
-		engine_id = $10, contest_held_at = NULL, approved_macs = CASE WHEN $11 THEN approved_macs ELSE '{}' END
+		engine_id = $10, contest_held_at = NULL, approved_macs = CASE WHEN $11 THEN approved_macs ELSE '{}' END, own_macs = CASE WHEN $11 THEN own_macs ELSE '{}' END
 		WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID, mayuse.Port, sealed, a.login, x.version, x.username, x.auth, x.priv, a.engine, k.At == a.At && k.Space == a.Space); err != nil {
 		return err
 	}

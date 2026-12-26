@@ -100,8 +100,8 @@ function Row({ one, network, data, device }: { one: Gear; network: ManagementNet
   const enabled = useQuery(partQuery(useSettingsApi(), "readsGear")).data === true;
   const [selected, setSelected] = useState("");
   const details = useContext(Details);
-  // Approving a MAC address is what helps then, and it's in there.
-  const [open, setOpen] = useState(device?.macMismatch ?? false);
+  // What helps then is in there: approving a MAC address, or saying that it was replaced.
+  const [open, setOpen] = useState((device?.macMismatch || device?.maybeReplaced) ?? false);
   const login = selected || one.v2c?.logins[0]?.id || "";
   const chooseV2c = useChange((api, on: boolean) => {
     const { address, mac, routed, eye, logins } = one.v2c!;

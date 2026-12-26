@@ -105,7 +105,7 @@ func TestTiedToAnEngine(t *testing.T) {
 				d := overV3(testDevice())
 				d.EngineID = test.expected
 				c := &tap{}
-				s, err := openSession(t.Context(), &d, newLimits(0), noGuard, 0, func(Device) (net.Conn, error) { c.Conn = a.Dial(); return c, nil })
+				s, err := openSession(t.Context(), &d, newLimits(0), noGuard, nil, 0, func(Device) (net.Conn, error) { c.Conn = a.Dial(); return c, nil })
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -154,7 +154,7 @@ func TestTiedThroughARestart(t *testing.T) {
 		a := engineAgent(t)
 		d := overV3(testDevice())
 		c := &tap{}
-		s, err := openSession(t.Context(), &d, newLimits(0), noGuard, 0, func(Device) (net.Conn, error) { c.Conn = a.Dial(); return c, nil })
+		s, err := openSession(t.Context(), &d, newLimits(0), noGuard, nil, 0, func(Device) (net.Conn, error) { c.Conn = a.Dial(); return c, nil })
 		if err != nil {
 			t.Fatal(err)
 		}

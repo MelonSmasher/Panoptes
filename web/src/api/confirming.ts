@@ -43,6 +43,7 @@ const calls: Record<string, [why: string, act: string, then: string]> = {
   CreateInfrastructureDevice: [login, "Add the gear", "the gear is added"],
   UpdateInfrastructureDevice: [login, "Save", "the gear is saved"],
   ApproveInfrastructureMac: [login, "Approve new MAC", "the new MAC is approved"],
+  MarkInfrastructureDeviceReplaced: [login, "It was replaced", "it's read again"],
   BringInfrastructureDeviceBack: ["Something else can have its address by now, and an eye sends its login there", "Bring it back", "it's back in service"],
   ReadGearOverV2C: ["The community string then goes to each of these devices, and anybody on the way can read it", "Read them over SNMPv2c", "they're read from now on"],
   UpdateSnmpLogin: ["Whatever is entered here goes to every device that takes this login, now or later", "Save the login", "the login is saved"],

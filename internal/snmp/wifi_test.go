@@ -460,7 +460,7 @@ func TestNoNamesWhileAnAccessPointHasAHardTime(t *testing.T) {
 			}
 			return n
 		}
-		if asked(3*time.Hour) == 0 {
+		if asked(3*time.Hour+7*time.Minute) == 0 { // the next question comes at four hours, so none is on its way now
 			t.Error("it's never asked")
 		}
 		b.holds.strained("ap", envelopev1.Method_METHOD_SNMP_CDP, "that took too long", false)

@@ -517,20 +517,24 @@ func (s infrastructureService) pressAgain(ctx context.Context, tx pgx.Tx, orgID,
 // notePress writes down whom a press is for: the MAC address that was shown, whoever turns up there in this very moment, or
 // without one, whoever has the address.
 func (s infrastructureService) notePress(ctx context.Context, tx pgx.Tx, orgID string, c *chosen) error {
-	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = CASE WHEN $3 = '' THEN '{}'::macaddr[] ELSE ARRAY[nullif($3, '')::macaddr] END,
-			pressed_address_at = CASE WHEN $3 = '' THEN $4::timestamptz END, address_approved_at = $4, pressed_attached = $5, first_look = $6, sent_by_itself = $6, stopped_by_itself = ''
-		WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, c.id, c.mac, s.now(), !c.routed, c.byItself); err != nil {
-		return fmt.Errorf("noting whom a press is for: %w", err)
-	}
 	// What was read under a config from before that is of whoever was there then. The eye's clock can be wrong, so it doesn't go by that.
 	if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices d SET moved_after = greatest(d.moved_after, (SELECT max(e.version) FROM eye_configs e WHERE e.org_id = $1 AND e.eye_id = d.poller_eye_id))
 		WHERE d.org_id = $1 AND d.infrastructure_device_id = $2 AND $3`, orgID, c.id, c.is); err != nil {
 		return fmt.Errorf("noting from which config on a press counts: %w", err)
 	}
-	return otherIsWanted(ctx, tx, orgID, c.id)
+	if err := otherIsWanted(ctx, tx, orgID, c.id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = CASE WHEN $3 = '' THEN '{}'::macaddr[] ELSE ARRAY[nullif($3, '')::macaddr] END,
+			pressed_address_at = CASE WHEN $3 = '' THEN $4::timestamptz END, address_approved_at = $4, pressed_attached = $5, first_look = $6, sent_by_itself = $6, stopped_by_itself = ''
+		WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, c.id, c.mac, s.now(), !c.routed, c.byItself); err != nil {
+		return fmt.Errorf("noting whom a press is for: %w", err)
+	}
+	return nil
 }
 
 // otherIsWanted is for when somebody has said that a device may be read over SNMPv2c, although other hardware has answered there.
+// It writes the device, so it comes before anything that's written about its login. See internal/db/lock_order.go.
 func otherIsWanted(ctx context.Context, tx pgx.Tx, orgID, id string) error {
 	if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET other_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2 AND displaced_at IS NULL AND other_at IS NOT NULL`, orgID, id); err != nil {
 		return fmt.Errorf("noting that other hardware may be read: %w", err)
@@ -578,11 +582,11 @@ func (s infrastructureService) takeBack(ctx context.Context, tx pgx.Tx, orgID st
 			}
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = $3::text[]::macaddr[], pressed_address_at = $4, address_approved_at = $5, pressed_attached = $6, sent_by_itself = $7, stopped_by_itself = $8 WHERE org_id = $1 AND infrastructure_device_id = $2`,
-			orgID, c.id, c.before.macs, c.before.address, c.before.approved, c.before.attached, c.before.itself, c.before.stopped); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET other_at = $3, moved_after = $4 WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, c.id, c.before.other, c.before.movedAfter); err != nil {
 			return fmt.Errorf("taking back a press: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET other_at = $3, moved_after = $4 WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, c.id, c.before.other, c.before.movedAfter); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = $3::text[]::macaddr[], pressed_address_at = $4, address_approved_at = $5, pressed_attached = $6, sent_by_itself = $7, stopped_by_itself = $8 WHERE org_id = $1 AND infrastructure_device_id = $2`,
+			orgID, c.id, c.before.macs, c.before.address, c.before.approved, c.before.attached, c.before.itself, c.before.stopped); err != nil {
 			return fmt.Errorf("taking back a press: %w", err)
 		}
 	}

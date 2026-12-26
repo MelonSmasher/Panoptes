@@ -318,6 +318,81 @@ func TestAssign(t *testing.T) {
 	}
 }
 
+// A core can't be asked for its neighbors, or doesn't speak their protocol. By the addresses in its table, its ports lead to whichever switch
+// comes first of those behind them. What the one at the other end says counts for more, as long as nothing speaks against it.
+func TestWhatOnlyTheOtherEndSays(t *testing.T) {
+	t.Parallel()
+	now := at(60)
+	ports := []Port{{Name: "p1"}, {Name: "p2", LAG: "lag"}, {Name: "p3", LAG: "lag"}, {Name: "lag"}}
+	// says is a switch that hears the core on its port up, if it does, and maybe others there.
+	says := func(device, port string, last time.Time, others ...string) Switch {
+		s := Switch{Device: device, Ports: []Port{{Name: "up"}}, LinksRead: now, Forwards: ForwardsHosts, Links: []Link{{Port: "up", Device: "core", At: port, Last: last}}}
+		for _, o := range others {
+			s.Links = append(s.Links, Link{Port: "up", Device: o, Last: now})
+		}
+		return s
+	}
+	behind := map[string][]string{"access": {"p1", "p2"}, "dist": {"p1"}, "dist-2": {"p2"}}
+	for _, c := range []struct {
+		what   string
+		core   Switch
+		others []Switch
+		want   string
+	}{
+		{"nobody", Switch{}, nil, "p1=address:access lag=address:access"},
+		{"the other end", Switch{}, []Switch{says("dist", "p1", now)}, "p1=neighbor:dist said lag=address:access"},
+		{"the other end of a part of a LAG", Switch{}, []Switch{says("dist", "p3", now)}, "p1=address:access lag=neighbor:dist said"},
+		{"the other ends of both parts of a LAG", Switch{}, []Switch{says("dist-2", "p2", now), says("dist", "p3", now)}, "p1=address:access lag=neighbor:dist said"},
+		{"a port that nobody has", Switch{}, []Switch{says("dist", "p9", now)}, "p1=address:access lag=address:access"},
+		{"the other end, without its port", Switch{}, []Switch{says("dist", "", now)}, "p1=address:access lag=address:access"},
+		{"both ends", Switch{Links: []Link{{Port: "p1", Device: "dist", Last: now}}}, []Switch{says("dist", "p1", now)}, "p1=neighbor:dist lag=address:access"},
+		{"the core hears another one there", Switch{Links: []Link{{Port: "p1", Device: "dist-2", Last: now}}}, []Switch{says("dist", "p1", now)}, "p1=neighbor:dist-2 lag=address:access"},
+		{"the core hears another one on another part of the LAG", Switch{Links: []Link{{Port: "p2", Device: "dist-2", Last: now}}}, []Switch{says("dist", "p3", now)}, "p1=address:access lag=neighbor:dist-2"},
+		{"the core hears somebody there that nobody reads", Switch{Links: []Link{{Port: "p1", Last: now}}}, []Switch{says("dist", "p1", now)}, "p1=address:access lag=address:access"},
+		{"the core has just stopped hearing another one", Switch{Links: []Link{{Port: "p1", Device: "dist-2", Last: at(30)}}}, []Switch{says("dist", "p1", now)}, "p1=neighbor:dist said lag=address:access"},
+		{"so has the other end", Switch{Links: []Link{{Port: "p1", Device: "dist-2", Last: at(30)}}}, []Switch{says("dist", "p1", at(30))}, "p1=neighbor:dist-2 lag=address:access"},
+		{"the other end hasn't heard it the last time", Switch{}, []Switch{says("dist", "p1", at(30))}, "p1=neighbor:dist said lag=address:access"},
+		{"the other end hasn't heard it for long", Switch{}, []Switch{says("dist", "p1", at(-1))}, "p1=address:access lag=address:access"},
+		{"two that say so", Switch{}, []Switch{says("dist", "p1", now), says("dist-2", "p1", now)}, "p1=address:access lag=address:access"},
+		{"two, and only one hears the other", Switch{}, []Switch{says("dist", "p1", now, "dist-2"), says("dist-2", "p1", now)}, "p1=address:access lag=address:access"},
+		{"two on something in between", Switch{}, []Switch{says("dist", "p1", now, "dist-2"), says("dist-2", "p1", now, "dist")}, "p1=neighbor:dist said lag=address:access"},
+		{"two, one after the other", Switch{}, []Switch{says("dist", "p1", at(30)), says("dist-2", "p1", now)}, "p1=neighbor:dist-2 said lag=address:access"},
+		{"a person", Switch{Overrides: map[string]Role{"p1": Edge}}, []Switch{says("dist", "p1", now)}, "p1=override: lag=address:access"},
+		{"one that forwards nothing", Switch{}, []Switch{{Device: "router", Ports: []Port{{Name: "up"}}, LinksRead: now, Forwards: ForwardsNothing, Links: []Link{{Port: "up", Device: "core", At: "p1", Last: now}}}}, "p1=address:access lag=address:access"},
+	} {
+		c.core.Device, c.core.Ports, c.core.LinksRead, c.core.Carries, c.core.Forwards = "core", ports, now, behind, ForwardsHosts
+		all := append([]Switch{c.core}, c.others...)
+		for _, name := range []string{"access", "dist", "dist-2"} { // those that are only read
+			if !slices.ContainsFunc(all, func(s Switch) bool { return s.Device == name }) {
+				all = append(all, Switch{Device: name, Forwards: ForwardsHosts})
+			}
+		}
+		got := map[bool]string{}
+		for _, backwards := range []bool{false, true} {
+			if backwards {
+				slices.Reverse(all)
+			}
+			is := Assign(all)["core"]
+			var out []string
+			for _, port := range []string{"p1", "lag"} {
+				a := is[port]
+				s := port + "=" + string(a.Reason) + ":" + a.Device
+				if a.Said {
+					s += " said"
+				}
+				out = append(out, s)
+			}
+			if is["p2"] != is["lag"] || is["p3"] != is["lag"] {
+				t.Errorf("%s: the parts of the LAG are %+v and %+v, and it's %+v", c.what, is["p2"], is["p3"], is["lag"])
+			}
+			got[backwards] = strings.Join(out, " ")
+		}
+		if got[false] != c.want || got[true] != c.want {
+			t.Errorf("%s:\n  %s\n  %s\nwant\n  %s", c.what, got[false], got[true], c.want)
+		}
+	}
+}
+
 func TestCarried(t *testing.T) {
 	t.Parallel()
 	run := func(mac int, port string, first, last int) Run {

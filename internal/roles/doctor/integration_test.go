@@ -224,17 +224,17 @@ func TestIntegrationDirectories(t *testing.T) {
 	}
 }
 
-func TestIntegrationSignInWarning(t *testing.T) {
+// A sign-in server that has reached a limit needs nobody: the limit is gone the next day, and the server's entry in Settings says it.
+func TestIntegrationASignInLimitNeedsNobody(t *testing.T) {
 	db := dbtest.New(t)
 	ctx := t.Context()
 	if _, err := db.App.Exec(ctx, `INSERT INTO organizations(org_id,name) VALUES('acme','Example');
  INSERT INTO signin_servers(org_id,server_id,name,key_hash,limited_at) VALUES('acme','one','East','one',now())`); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range database(ctx, &patient{pool: db.App}) {
-		if f.About == "network sign-ins" && f.Level == Warning {
-			return
+	for _, f := range database(ctx, &patient{pool: db.App, now: time.Now()}) {
+		if f.Level != Good {
+			t.Errorf("it says %s: %s. %s", f.About, f.Says, f.Do)
 		}
 	}
-	t.Error("no warning about skipped network sign-ins")
 }

@@ -548,8 +548,9 @@ func (d *polled) tryNew(ctx context.Context, press bool) error {
 	}
 	d.mu.Lock()
 	old := d.sees // with the login that worked last
-	// That one doesn't work any more if the device refuses it. If it's only silent, a message can have been lost, so that takes an hour.
-	gone := d.failure != nil && (d.failure.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH || time.Since(d.since) >= countedFor)
+	// That one doesn't work any more if the device refuses it. If it's only silent, a message can have been lost, so that takes an hour in
+	// which it was asked.
+	gone := d.failure != nil && (d.failure.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH || !d.unread.IsZero() && time.Since(d.unread) >= countedFor)
 	d.mu.Unlock()
 	// soon is for a device that has taken the new login, and hasn't said whether it can read interfaces. Asking again is no wrong try.
 	sent, soon, sees := false, false, portsUnknown
@@ -619,12 +620,13 @@ func (d *polled) tryNew(ctx context.Context, press bool) error {
 			if d.failure = snapshotError(err); d.since.IsZero() {
 				d.since = now
 			}
+			d.asked(now)
 			d.retry = d.poller.ledger.next(d.device.ID, newLogin, now)
 		}
 		return err
 	}
 	d.poller.ledger.tried(d.device.ID, change, now, next, nil)
-	d.failures, d.failure, d.since, d.retry, d.sees = 0, nil, time.Time{}, time.Time{}, sees
+	d.failures, d.failure, d.since, d.unread, d.retry, d.sees = 0, nil, time.Time{}, time.Time{}, time.Time{}, sees
 	select {
 	case d.wake <- struct{}{}:
 	default: // it's about to look anyway

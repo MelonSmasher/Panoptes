@@ -148,6 +148,31 @@ func TestIntegrationSwitchRetries(t *testing.T) {
 	}
 }
 
+// Other secrets for a login are written for each switch that has it, and that it was read before is forgotten. Ingest writes about both as well, so
+// it takes turns with that, and is tried again.
+func TestIntegrationALoginChangesInTurn(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	f := newFixtureOn(t, d.App, withKey(t), keepsSecrets(t))
+	f.networks()
+	onlyAcme(t, d)
+	eye := f.enrolled("acme", "east")
+	s := f.as("acme-admin").infrastructure()
+	login := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Shared", Access: v3("shared")}).GetLogin().GetLoginId()
+	call(t, s.CreateInfrastructureDevice, &apiv1.CreateInfrastructureDeviceRequest{Settings: readBy("east", "Core", "10.0.0.1"), Access: &apiv1.SnmpAccess{Kind: &apiv1.SnmpAccess_LoginId{LoginId: login}}})
+	before := eye.config().GetVersion()
+	if err := endedOnce(t, d, "infrastructure_snmp", func() error {
+		_, err := s.UpdateSnmpLogin(t.Context(), connect.NewRequest(&apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v3("other")}))
+		return err
+	}); err != nil {
+		t.Fatal(err, f.log.String())
+	}
+	if after := eye.config(); after.GetVersion() != before+1 || after.GetInfrastructureDevices()[0].GetLoginChange().GetNewCredentials().GetUser().GetName() != "other" {
+		t.Errorf("before it, the config was version %d, and now it's %v", before, after)
+	}
+	onlyOne(t, d, "audit_log WHERE action = 'snmp_login.changed'")
+}
+
 // Both presses start tries or end them, which ingest writes to as well. So they take turns with it, and are tried again too. What the
 // first try has noted doesn't count for the second.
 func TestIntegrationPressesAreTriedAgain(t *testing.T) {

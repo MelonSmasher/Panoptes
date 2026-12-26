@@ -5,6 +5,7 @@ package ingest
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -114,6 +115,7 @@ func TestIntegrationWhomALoginIsFor(t *testing.T) {
 	c := newClocked(t)
 	c.w.exec(t, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'access-1', 'x', 'v3', 'reader', 'sha256', 'aes128') ON CONFLICT DO NOTHING`)
 	target := &envelopev1.Target{Target: &envelopev1.Target_Device{Device: &envelopev1.DeviceTarget{InfrastructureDeviceId: "access-1"}}}
+	var bridge []byte
 	read := func(m float64, version uint64, engine string, unit byte) {
 		t.Helper()
 		env := c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, target, func(x *envelopev1.SnapshotChunk) {
@@ -126,7 +128,7 @@ func TestIntegrationWhomALoginIsFor(t *testing.T) {
 				r.Mac = []byte{0, 0, 0x5e, 0, unit, port}
 				rows = append(rows, r)
 			}
-			x.Rows = &envelopev1.SnapshotChunk_SnmpInterfaces{SnmpInterfaces: &envelopev1.SnmpInterfacesRows{Interfaces: rows}}
+			x.Rows = &envelopev1.SnapshotChunk_SnmpInterfaces{SnmpInterfaces: &envelopev1.SnmpInterfacesRows{Interfaces: rows, BaseMac: bridge}}
 		})
 		if env.ConfigVersion = nil; version > 0 {
 			env.ConfigVersion = proto.Uint64(version)
@@ -148,9 +150,115 @@ func TestIntegrationWhomALoginIsFor(t *testing.T) {
 	read(45, 8, "engine-2", 1)
 	is("read under the new one", "engine-2", "engine-2")
 	read(60, 8, "", 1)
-	is("without a signature", "nobody", "engine-2")
+	is("without a signature", "engine-2", "engine-2")
 	read(75, 8, "engine-2", 1)
 	is("signed again", "engine-2", "engine-2")
+	read(90, 8, "engine-3", 1)
+	is("it has made up another one", "engine-3", "engine-3")
+	c.w.want(t, "the ones before, for good", `SELECT convert_from(engine_id, 'UTF8') AS a, round(extract(epoch FROM gone_at - '`+c.w.at(0).Format(time.RFC3339)+`') / 60) AS b FROM infrastructure_former_engines ORDER BY gone_at`, "engine-1 45", "engine-2 90")
+	read(105, 8, "", 2)
+	is("other hardware, over SNMPv2c", "engine-3", "never")
+	read(120, 8, "stranger", 3)
+	is("other hardware, and it has signed", "engine-3", "stranger")
+	read(135, 8, "stranger", 3)
+	is("it's still there", "engine-3", "stranger")
+	read(150, 8, "engine-3", 1)
+	is("the device is back", "engine-3", "engine-3")
+	read(165, 8, "stranger", 3)
+	c.w.exec(t, `UPDATE infrastructure_snmp SET approved_macs = '{00:00:5e:00:03:02}'`)
+	read(180, 8, "stranger", 3)
+	is("somebody has said that it's the device now", "stranger", "stranger")
+	// Its bridge has a MAC address of its own, which is no interface's, and that's the one that was approved.
+	bridge = []byte{0, 0, 0x5e, 0, 5, 0x99}
+	c.w.exec(t, `UPDATE infrastructure_snmp SET approved_macs = '{00:00:5e:00:05:99}'`)
+	read(195, 8, "engine-5", 5)
+	read(210, 8, "engine-5", 5)
+	is("one that's known by its bridge", "engine-5", "engine-5")
+}
+
+// A device that only says its name has signed as well. So its login is for that engine from then on, though nothing says what it's made of.
+func TestIntegrationWhoSaysLittleIsPinnedToo(t *testing.T) {
+	t.Parallel()
+	c := newClocked(t)
+	c.w.exec(t, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username, auth_protocol, priv_protocol, engine_after) VALUES ('acme', 'access-1', 'x', 'v3', 'reader', 'sha256', 'aes128', 7) ON CONFLICT DO NOTHING`)
+	c.w.exec(t, `UPDATE infrastructure_snmp SET version = 'v3', username = 'reader', auth_protocol = 'sha256', priv_protocol = 'aes128', engine_after = 7 WHERE infrastructure_device_id = 'access-1'`)
+	read := func(m float64, version uint64, engine string) {
+		t.Helper()
+		env := c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_SYSTEM, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+			signedBy(x, engine, 3, 900)
+			x.Rows = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{SysName: proto.String("access-1")}}
+		})
+		env.ConfigVersion = proto.Uint64(version)
+		c.w.one(t, c.i, env)
+	}
+	is := func(what, want string) {
+		t.Helper()
+		c.w.want(t, what, `SELECT coalesce(convert_from(substr(engine_id, 6), 'UTF8'), 'nobody') AS a FROM infrastructure_snmp WHERE infrastructure_device_id = 'access-1'`, want)
+	}
+	read(5, 7, "before")
+	is("under the config from before", "nobody")
+	read(20, 8, "core")
+	is("it has signed", "core")
+	read(35, 8, "other")
+	is("another one, and nothing says that it's the same device", "core")
+}
+
+// Of the MAC addresses that a device lists in a signed reading, those are its own that an eye has seen at its address. Neither what somebody
+// else shows there is, nor what it only lists.
+func TestIntegrationWhichMACsAreItsOwn(t *testing.T) {
+	t.Parallel()
+	c := newClocked(t)
+	c.w.exec(t, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'access-1', 'x', 'v3', 'reader', 'sha256', 'aes128') ON CONFLICT DO NOTHING`)
+	unit, bridge := byte(0x11), []byte(nil)
+	read := func(m float64, engine string) {
+		t.Helper()
+		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+			if engine != "" {
+				signedBy(x, engine, 3, 900)
+			}
+			rows := portsOfUnit(unit)
+			rows.SnmpInterfaces.BaseMac = bridge
+			x.Rows = rows
+		}))
+	}
+	own := func(what, want string) {
+		t.Helper()
+		c.w.want(t, what, `SELECT array_to_string(own_macs, ',') AS a FROM infrastructure_snmp WHERE infrastructure_device_id = 'access-1'`, want)
+	}
+	seen := func(mac, at string, m float64) {
+		t.Helper()
+		c.w.exec(t, `INSERT INTO interface_sightings (org_id, mac, address_space_id, ip, first_at, last_at) SELECT org_id, $1::text::macaddr, address_space_id, CASE WHEN $2 = '' THEN address ELSE $2::text::inet END, $3, $3 FROM infrastructure_devices WHERE infrastructure_device_id = 'access-1'
+			ON CONFLICT DO NOTHING`, mac, at, c.w.at(m))
+	}
+	seen("00:00:5e:00:11:02", "", 1)
+	seen("00:00:5e:00:11:03", "198.51.100.7", 1)
+	seen("00:00:5e:00:66:01", "", 1)
+	read(5, "")
+	own("nobody has signed that", "")
+	read(20, "core")
+	own("seen there, and listed", "00:00:5e:00:11:02")
+	c.w.exec(t, `DELETE FROM interface_sightings`)
+	read(35, "core")
+	own("it stays the device's, also if nobody has seen it for long", "00:00:5e:00:11:02")
+	// Its bridge has an address of its own, which is no interface's. An eye has seen that at its address too.
+	c.w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'bridge', 1, 'mac', 'active', now(), false, now(), now(), now())`)
+	c.w.exec(t, `UPDATE bindings SET closed_at = now(), close_reason = 'absent', relevant_until = now() WHERE closed_at IS NULL AND ip = (SELECT address FROM infrastructure_devices WHERE infrastructure_device_id = 'access-1')`)
+	c.w.exec(t, `INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+		SELECT org_id, 'bridge', address_space_id, address, '00:00:5e:00:11:99', 'bridge', 1, now(), now(), now(), '30 minutes' FROM infrastructure_devices WHERE infrastructure_device_id = 'access-1'`)
+	bridge = []byte{0, 0, 0x5e, 0, 0x11, 0x99}
+	read(42, "core")
+	own("its bridge's", "00:00:5e:00:11:02,00:00:5e:00:11:99")
+	// Other hardware has its address, and signs a list with a MAC address that's seen there.
+	seen("00:00:5e:00:12:01", "", 43)
+	unit, bridge = 0x12, nil
+	read(44, "stranger")
+	read(46, "stranger")
+	own("other hardware", "00:00:5e:00:11:02,00:00:5e:00:11:99")
+	unit = 0x11
+	c.w.exec(t, `UPDATE infrastructure_snmp SET engine_after = 7, own_macs = '{}'`)
+	seen("00:00:5e:00:11:01", "", 40)
+	read(50, "core")
+	own("under a config from before", "")
 }
 
 // An SNMP answer never learns or populates approved_macs; only password-confirmed saves and the

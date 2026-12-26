@@ -27,6 +27,10 @@ type hostLink struct {
 	index int
 	name  string
 	kind  string // the kernel's name for the kind of interface, such as "vlan"
+	// bridge is the number of the bridge or the like that it's a part of, or 0.
+	bridge int
+	// alone means that it has no neighbors to ask for: it's the loopback, or goes to one other end.
+	alone bool
 	mac   net.HardwareAddr
 	// ready means it's switched on and has a carrier.
 	ready bool
@@ -58,6 +62,18 @@ func (l hostLink) containerBridge() bool {
 
 // container is whether the interface leads to containers on this host and not to a network.
 func (l hostLink) container() bool { return l.kind == "veth" || l.containerBridge() }
+
+// outside is whether an interface leads out of the host, to a network with neighbors. Those of VPNs, containers and virtual machines don't. A
+// bridge only does if one of its ports does.
+func (h hostState) outside(l hostLink) bool {
+	switch l.kind {
+	case "device", "vlan", "bond", "team", "dsa", "macvlan", "ipvlan":
+		return !l.alone
+	case "bridge":
+		return slices.ContainsFunc(h.links, func(port hostLink) bool { return port.bridge == l.index && port.kind != "bridge" && h.outside(port) })
+	}
+	return false
+}
 
 func readHost() (hostState, error) { return dump.Whole(dumpHost) }
 
@@ -101,13 +117,15 @@ func dumpHost() (hostState, error) {
 		}
 		a := l.Attrs()
 		h.links = append(h.links, hostLink{
-			index: a.Index,
-			name:  a.Name,
-			kind:  l.Type(),
-			mac:   a.HardwareAddr,
-			ready: a.RawFlags&unix.IFF_UP != 0 && a.RawFlags&unix.IFF_RUNNING != 0,
-			flaps: flaps,
-			addrs: byIndex[a.Index],
+			index:  a.Index,
+			name:   a.Name,
+			kind:   l.Type(),
+			bridge: a.MasterIndex,
+			alone:  a.RawFlags&(unix.IFF_LOOPBACK|unix.IFF_POINTOPOINT|unix.IFF_NOARP) != 0,
+			mac:    a.HardwareAddr,
+			ready:  a.RawFlags&unix.IFF_UP != 0 && a.RawFlags&unix.IFF_RUNNING != 0,
+			flaps:  flaps,
+			addrs:  byIndex[a.Index],
 		})
 	}
 	return h, nil
@@ -209,6 +227,8 @@ type Way struct {
 	Index     int
 	// Direct means that there's no router on the way: the address is on a network that the host is in, as far as it knows.
 	Direct bool
+	// Router is the one that it goes to first, or the zero address.
+	Router netip.Addr
 	// Containers means that the interface leads to containers on this host.
 	Containers bool
 	// Host is whether it's the address of one other host, and no broadcast address or one of its own.
@@ -230,8 +250,9 @@ func WayTo(ip netip.Addr) (Way, error) {
 		return Way{}, fmt.Errorf("looking up the interface of a route: %w", err)
 	}
 	name := link.Attrs().Name
+	router, _ := netip.AddrFromSlice(r.Gw)
 	return Way{
-		Interface: name, Index: r.LinkIndex, Direct: (len(r.Gw) == 0 || r.Gw.IsUnspecified()) && r.Via == nil,
+		Interface: name, Index: r.LinkIndex, Direct: (len(r.Gw) == 0 || r.Gw.IsUnspecified()) && r.Via == nil, Router: router.Unmap(),
 		Containers: LeadsToContainers(name, link.Type()), Host: r.Type == unix.RTN_UNICAST,
 	}, nil
 }

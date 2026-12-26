@@ -138,6 +138,35 @@ func TestIntegrationHTTP2IsTurnedOn(t *testing.T) {
 	}
 }
 
+// Somebody updates what's behind the same version of SSH, or changes what it offers.
+func TestIntegrationSSHOffersSomethingElse(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.device("d1")
+	w.bind("d1", "lan", "192.0.2.10")
+	const queue = `SELECT device_id, rematch, baseline FROM vuln_queue`
+	for _, step := range []struct {
+		what, kex, cipher string
+		again             bool
+	}{
+		{"at first", "curve25519-sha256", "chacha20-poly1305@openssh.com", true}, {"the same", "curve25519-sha256", "chacha20-poly1305@openssh.com", false},
+		{"keys in another way", "ecdh-sha2-nistp256", "chacha20-poly1305@openssh.com", false}, {"it's prevented", "kex-strict-s-v00@openssh.com", "chacha20-poly1305@openssh.com", true},
+		{"no cipher that's open to it", "kex-strict-s-v00@openssh.com", "aes128-ctr", false}, {"GSSAPI is on", "gss-group14-sha256-abc", "aes128-ctr", true},
+	} {
+		w.exec(`DELETE FROM vuln_queue`)
+		w.exec(`DELETE FROM vuln_news`)
+		s := &enrichv1.Service{Protocol: "ssh", Product: "OpenSSH", Version: "8.4", Cpes: []string{"cpe:2.3:a:openbsd:openssh:8.4:*:*:*:*:*:*:*"}, Data: "SSH-2.0-OpenSSH_8.4",
+			Ssh: &enrichv1.Ssh{KexAlgorithms: []string{step.kex}, Ciphers: []string{step.cipher}, Macs: []string{"hmac-sha2-256"}}}
+		w.apply(w.found(w.ask("d1", "lan"), 0, complete, map[uint16]*enrichv1.Service{22: s}, nil, nil))
+		if step.again {
+			w.want(step.what, queue, "d1 true false")
+		} else {
+			w.want(step.what, queue, "d1 true true") // see above
+		}
+		w.step(24 * time.Hour)
+	}
+}
+
 func TestADatabaseBehindAProxy(t *testing.T) {
 	t.Parallel()
 	usual := func() (bool, error) { return true, nil }

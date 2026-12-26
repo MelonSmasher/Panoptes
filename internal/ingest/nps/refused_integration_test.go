@@ -474,6 +474,7 @@ func TestIntegrationManyMadeUpNames(t *testing.T) {
 		t.Errorf("more than 5,000 a minute: %+v %v", a, err)
 	}
 	y.want("the budget after that", budget, "person 201 51", "unknown 2000 99")
+	y.want("no sign-in is missing because of any of them", `SELECT server_id FROM signin_servers WHERE limited_at IS NOT NULL`)
 	y.exec(`DELETE FROM signin_posts`)
 
 	// A phone that's carried around all day is at five places, and then elsewhere.

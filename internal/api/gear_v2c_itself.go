@@ -56,7 +56,8 @@ func (n *gearNetwork) wantsV2C(f *find) bool {
 	if last := n.lastTry(f); last != nil && last.partOfRetired() && last.ended != nil && n.now.Before(last.ended.Add(n.untilNext(f, last))) {
 		return false
 	}
-	if f.goneSince.IsZero() && (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
+	// What went out of service and is back by its MAC address is gear. By its engine ID, that's only good for a login of SNMPv3.
+	if (f.goneSince.IsZero() || f.goneEngine != "") && (f.somebodyElse || !f.saysItsGear()) && !n.madeForThat(f) && !f.trace.moved() {
 		return false
 	}
 	if !f.heldUntil.IsZero() {
@@ -70,6 +71,11 @@ func (n *gearNetwork) wantsV2C(f *find) bool {
 		return f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE || f.GetState() == apiv1.GearState_GEAR_STATE_REFUSED
 	}
 	return f.GetState() == apiv1.GearState_GEAR_STATE_WAITS || f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE
+}
+
+// saysItsGear reports whether something has announced itself at its address over LLDP, CDP or EDP. See somebodyElse.
+func (f *find) saysItsGear() bool {
+	return f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)
 }
 
 func (f *find) has(marks ...apiv1.GearMark) bool {

@@ -8,6 +8,7 @@ import { TopBar } from "../../shell/TopBar";
 import { useSearchApi } from "../search/data/context";
 import { filtersQuery, useFilterIndex } from "../search/data/queries";
 import type { Filter, Subject } from "../search/data/types";
+import { valueWord } from "../search/parts/spellings";
 import { searchPath, termFor } from "../search/query/build";
 import { Highlighted } from "../search/query/Highlighted";
 import { QueryBar } from "../search/query/QueryBar";
@@ -136,16 +137,32 @@ function Example({ query }: { query: string }) {
   );
 }
 
-function takes({ type, values, comparable }: Filter): string | undefined {
-  if (type === "bool") return "Takes true or false.";
-  if (values.length > 0) return `Takes ${new Intl.ListFormat("en", { type: "disjunction" }).format(values)}.`;
-  if (comparable) return "Takes <, <=, > and >= too.";
+const alphabetical = new Set(["device.type", "protocol", "os", "os.probably"]);
+
+/** The values a filter accepts, in the words the pages use, without repeats. */
+export function listedValues({ name, values }: Pick<Filter, "name" | "values">): string[] {
+  const words = [...new Set(values.map((v) => valueWord(name, v)))];
+  return alphabetical.has(name) ? words.toSorted((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })) : words;
+}
+
+function takes(filter: Filter): string | undefined {
+  if (filter.type === "bool") return "Takes true or false.";
+  const words = listedValues(filter);
+  if (words.length > 0) return `Takes ${disjunction(words)}.`;
+  if (filter.comparable) return "Takes <, <=, > and >= too.";
   return undefined;
+}
+
+function disjunction(items: string[]): string {
+  if (items.length > 2 && items.some((item) => item.includes(","))) {
+    return `${items.slice(0, -1).join("; ")}; or ${items.at(-1)}`;
+  }
+  return new Intl.ListFormat("en", { type: "disjunction" }).format(items);
 }
 
 /** The example that comes with the filter, which may start with a comparison. */
 export function exampleOf({ name, example, comparable }: Filter): string {
-  return comparable && /^[<>]/.test(example) ? `${name}:${example}` : termFor(name, example);
+  return comparable && /^[<>]/.test(example) ? `${name}:${example}` : termFor(name, valueWord(name, example));
 }
 
 function sentence(doc: string): string {

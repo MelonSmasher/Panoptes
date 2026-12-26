@@ -37,7 +37,7 @@ type oldLab struct {
 
 func newOldLab(t *testing.T) *oldLab {
 	t.Helper()
-	l := newLab(t)
+	l := newLab(t, false)
 	l.community = labCommunity
 	sealed, err := server.NewDeviceSecrets(l.configs.Secrets).SealLogin(&enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_Community{Community: &enrollv1.SnmpCommunity{Community: labCommunity}}}, "acme", "old")
 	if err != nil {

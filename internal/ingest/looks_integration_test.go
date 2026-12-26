@@ -29,7 +29,7 @@ type lookLab struct {
 
 func newLookLab(t *testing.T) *lookLab {
 	t.Helper()
-	y := &lookLab{lab: newLab(t)}
+	y := &lookLab{lab: newLab(t, false)}
 	y.configs.Trusted = func(_ context.Context, _ db.Querier, now time.Time) (time.Time, error) { return now, nil } // the database knows nothing of this clock
 	y.exec(t, `UPDATE management_networks SET asks = true`)
 	y.round()

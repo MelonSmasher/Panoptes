@@ -94,9 +94,15 @@ type Options struct {
 	// WhoHas returns every MAC address that has an address right now, on a network that the host is attached
 	// to. Without it, a device with a MAC address isn't read. See collect.WhoHas.
 	WhoHas func(context.Context, netip.Addr) ([]net.HardwareAddr, error)
+	// WhoHasAll is the same, and waits until everybody has had the time to answer. It returns ErrNotAttached for an address on another
+	// network. See collect.WhoHasAll.
+	WhoHasAll func(context.Context, netip.Addr) ([]net.HardwareAddr, error)
 	// Way returns the number of the interface that something for an address is sent through now, or an error if it mustn't
 	// be. It's called before each message. Without it, that's up to the host.
 	Way func(netip.Addr, Ways) (int, error)
+	// May returns an error if no login may leave for a device now, because the eye may be in another network than the one that its config is for.
+	// It's called before each message, and once more right before one with a login in it. Without it, nobody looks.
+	May func(ctx context.Context, device string, to netip.Addr) error
 	// Parallel is how many devices to read at the same time. Zero means DefaultParallel.
 	Parallel int
 	// MaxRepetitions and Timeout are for devices that don't have their own. Zero means DefaultMaxRepetitions
@@ -179,6 +185,21 @@ func (p *Poller) recall(file string) {
 	p.load.calm, p.load.busy = p.holds.lately()
 }
 
+// Back has everything read now that couldn't be because nothing could be sent.
+func (p *Poller) Back() {
+	p.mu.Lock()
+	all := slices.Collect(maps.Values(p.devices))
+	p.mu.Unlock()
+	for _, d := range all {
+		d.mu.Lock()
+		waits := d.failure.GetCode() == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE
+		d.mu.Unlock()
+		if waits {
+			d.recovered()
+		}
+	}
+}
+
 // Apply puts a config in force. Devices that are the same as before go on undisturbed. If the
 // config is wrong, it returns an error and changes nothing.
 func (p *Poller) Apply(cfg Config) error {
@@ -208,7 +229,7 @@ func (p *Poller) Apply(cfg Config) error {
 	p.stop(func(d *polled) bool {
 		next, ok := want[d.device.ID]
 		next.PortHealth = d.device.PortHealth // see below
-		if !ok || !reflect.DeepEqual(next, d.device) {
+		if !ok || !d.goesOnAs(next) {
 			before[d.device.ID] = d
 			return true
 		}
@@ -241,6 +262,30 @@ func (p *Poller) Apply(cfg Config) error {
 		p.devices[id].mu.Unlock()
 	}
 	return nil
+}
+
+// goesOnAs says whether the device can be read on without a break as another config has it, and takes that over from the next session on. Some
+// make up another engine ID whenever they start, and the server learns that from a reading that's still running.
+func (d *polled) goesOnAs(next Device) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	was := d.device
+	was.EngineID, was.OwnMACs = d.engine, d.own
+	if reflect.DeepEqual(next, was) {
+		return true
+	}
+	// Whoever isn't the device any more gets nothing more, and one that waits for its next turn is asked at once.
+	if !next.Tied || next.FirstLook || len(next.EngineID) == 0 || d.failure != nil || slices.ContainsFunc(d.own, func(m net.HardwareAddr) bool {
+		return !slices.ContainsFunc(next.OwnMACs, func(o net.HardwareAddr) bool { return bytes.Equal(m, o) })
+	}) {
+		return false
+	}
+	was.EngineID, was.OwnMACs = next.EngineID, next.OwnMACs
+	if !reflect.DeepEqual(next, was) {
+		return false
+	}
+	d.engine, d.own = next.EngineID, next.OwnMACs
+	return true
 }
 
 // after is how long the nth of some devices that begin together waits.
@@ -446,6 +491,7 @@ type polled struct {
 	failures      int // in a row
 	failure       *envelopev1.SnapshotError
 	since         time.Time
+	unread        time.Time // since when it has failed though it was asked. Zero if nothing could be sent to it the last time
 	retry         time.Time // nothing is sent before
 	begin         time.Time // nothing is due before, when it's new
 	rest          time.Time // no table is read for the first time before
@@ -454,12 +500,14 @@ type polled struct {
 	after         *aftermath
 	started       time.Time // when the device itself did, if that's not long ago
 	aging         time.Duration
-	anew          bool            // whether somebody wants everything asked again
-	numbered      bool            // see fdbDue
-	sees          portView        // with the login that it's read with
-	restarts      int             // how often in a row it seemed to have started before its forwarding table was read
-	tries         int             // how often reading its interfaces has failed since
-	over          bool            // a first look, and nothing more is asked
+	anew          bool     // whether somebody wants everything asked again
+	numbered      bool     // see fdbDue
+	sees          portView // with the login that it's read with
+	restarts      int      // how often in a row it seemed to have started before its forwarding table was read
+	tries         int      // how often reading its interfaces has failed since
+	over          bool     // a first look, and nothing more is asked
+	engine        []byte   // Device.EngineID and Device.OwnMACs, which can change meanwhile
+	own           []net.HardwareAddr
 	vlans         map[uint32]bool // that it carries, or nil if it hasn't said
 	subnets       []netip.Prefix
 	quick         quickCache
@@ -511,6 +559,7 @@ func (p *Poller) start(d Device, begin time.Time, sees portView) *polled {
 		poller: p, device: d, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1),
 		sentry: newSentry(p.opts.Guard), turn: make(chan struct{}, 1),
 		profile: d.Profile, begin: begin, pause: p.holds.paused(d.ID), jobs: map[envelopev1.Method]*job{},
+		engine: d.EngineID, own: d.OwnMACs,
 		health: p.holds.healthOf(d.ID), sees: sees,
 	}
 	if c := d.Change; c != nil {
@@ -922,7 +971,7 @@ func (d *polled) readDue(ctx context.Context) {
 // A sentry looks at the host's guard, about once a second. It's for one goroutine.
 type sentry struct {
 	guard  func() error
-	looked time.Time
+	looked Moment
 	unsafe error // what it saw
 }
 
@@ -936,8 +985,8 @@ func guardFailure(err error) error {
 }
 
 func (s *sentry) check() error {
-	if now := time.Now(); s.looked.IsZero() || now.Sub(s.looked) >= guardInterval {
-		s.looked, s.unsafe = now, nil
+	if !s.looked.Within(guardInterval) {
+		s.looked, s.unsafe = Now(), nil
 		if err := s.guard(); err != nil {
 			s.unsafe = guardFailure(err)
 		}
@@ -951,7 +1000,7 @@ const lookAgain = 10 * time.Second
 // guarded returns what a session has to ask before each message: the host's guard, and who has the address, if the
 // credentials are only for one device.
 func (d *polled) guarded(ctx context.Context, dev *Device, s *sentry) func() error {
-	var looked time.Time
+	var looked Moment
 	return func() error {
 		if err := s.check(); err != nil {
 			return err
@@ -959,23 +1008,36 @@ func (d *polled) guarded(ctx context.Context, dev *Device, s *sentry) func() err
 		if len(dev.allowedMACs()) == 0 {
 			return nil
 		}
-		if !looked.IsZero() && time.Since(looked) < lookAgain {
+		if looked.Within(lookAgain) {
 			return nil
 		}
 		if err := d.itsStillThere(ctx); err != nil {
 			return err
 		}
-		looked = time.Now()
+		looked = Now()
 		return nil
 	}
 }
 
-// open begins a session with the device, which only sends through the interface that leads there now. If the way changes,
-// or nothing may be sent there any more, it's over.
+// open begins a session with a device that has the login that's in use, or the new one. See opened, and itsOwn.
 func (d *polled) open(ctx context.Context, dev *Device, l *limits, s *sentry) (*session, error) {
-	guard := d.guarded(ctx, dev, s)
+	device := *dev
+	d.mu.Lock()
+	device.EngineID, device.OwnMACs = d.engine, d.own
+	d.mu.Unlock()
+	now, err := d.opened(ctx, &device, l, s)
+	if err == nil && device.Tied {
+		now.wire.allow, now.wire.always = d.itsOwn(ctx, &device), device.FirstLook
+	}
+	return now, err
+}
+
+// opened begins a session with the device, which only sends through the interface that leads there now. If the way changes,
+// or nothing may be sent there any more, it's over.
+func (d *polled) opened(ctx context.Context, device *Device, l *limits, s *sentry) (*session, error) {
+	guard := d.guarded(ctx, device, s)
 	if d.poller.opts.Way == nil {
-		return openSession(ctx, dev, l, guard, 0, d.poller.opts.dial)
+		return d.athome(ctx, device, l, guard, 0)
 	}
 	way := func() (int, error) {
 		index, err := d.poller.opts.Way(d.device.address().Addr(), d.device.Ways)
@@ -991,7 +1053,7 @@ func (d *polled) open(ctx context.Context, dev *Device, l *limits, s *sentry) (*
 	if err != nil {
 		return nil, err
 	}
-	return openSession(ctx, dev, l, func() error {
+	return d.athome(ctx, device, l, func() error {
 		if err := guard(); err != nil {
 			return err
 		}
@@ -1002,7 +1064,148 @@ func (d *polled) open(ctx context.Context, dev *Device, l *limits, s *sentry) (*
 			return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE, msg: "the way to the device has just changed", wholeDevice: true}
 		}
 		return nil
-	}, through, d.poller.opts.dial)
+	}, through)
+}
+
+// mayGo asks whether a login for a device may leave now, for openSession.
+func mayGo(ctx context.Context, may func(context.Context, string, netip.Addr) error, id string, to netip.Addr) func() error {
+	if may == nil {
+		return nil
+	}
+	return func() error {
+		err := may(ctx, id, to)
+		switch {
+		case err == nil:
+			return nil
+		case ctx.Err() != nil:
+			return context.Cause(ctx)
+		}
+		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE, msg: err.Error() + ", so nothing was sent", wholeDevice: true}
+	}
+}
+
+// athome begins a session that only sends while the eye is in its own network. A community string that goes over a router only goes to a device
+// that has just named its own engine, if it's known which one that is.
+func (d *polled) athome(ctx context.Context, device *Device, l *limits, guard func() error, through int) (*session, error) {
+	may := mayGo(ctx, d.poller.opts.May, device.ID, device.address().Addr())
+	if may != nil {
+		// Without this, a session would begin that can't send anything, and whoever counts how often a device gets a login would count it.
+		if err := may(); err != nil {
+			return nil, err
+		}
+	}
+	if len(device.ShownEngineID) > 0 && device.Credentials.User == nil {
+		if err := guard(); err != nil {
+			return nil, err
+		}
+		if err := d.namesItself(ctx, device, through); err != nil {
+			return nil, err
+		}
+	}
+	return openSession(ctx, device, l, guard, may, through, d.poller.opts.dial)
+}
+
+// namesItself asks a device for its engine, without a login, and returns an error unless it's the one that it has shown before.
+func (d *polled) namesItself(ctx context.Context, device *Device, through int) error {
+	dial := func(Device) (net.Conn, error) {
+		if d.poller.opts.dial != nil {
+			return d.poller.opts.dial(*device)
+		}
+		var from net.Dialer
+		if through > 0 {
+			from.Control = sendOnlyThrough(through)
+		}
+		return from.DialContext(ctx, "udp", device.address().String())
+	}
+	other := func(msg string) error {
+		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, msg: msg + ", so it wasn't sent the community string", wholeDevice: true}
+	}
+	for range tries {
+		once, cancel := context.WithTimeout(ctx, cmp.Or(device.Timeout, DefaultTimeout))
+		is, err := discover(once, device.address(), dial)
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return context.Cause(ctx)
+		case errors.Is(err, ErrNoEngine):
+			continue
+		case err != nil:
+			return err
+		case !bytes.Equal(is.ID, device.ShownEngineID):
+			return other("something else answers at this address now: it has another SNMP engine ID")
+		}
+		return nil
+	}
+	return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT, msg: "the device doesn't answer when it's asked for its SNMP engine ID, so it wasn't sent the community string", wholeDevice: true}
+}
+
+// ErrNotAttached is what Options.WhoHasAll returns if nobody can see from the host which MAC address something has.
+var ErrNotAttached = errors.New("the host isn't attached to a network with this address")
+
+// itsOwn returns why nothing may be signed for an engine that answers at the device's address, or nil. It's asked if that isn't the one that
+// has proved itself. Whoever has the address right now decides, and not what's known from before.
+func (d *polled) itsOwn(ctx context.Context, device *Device) func(engine []byte) error {
+	return func(engine []byte) error {
+		var all []net.HardwareAddr
+		err := errors.New("nobody can look")
+		if d.poller.opts.WhoHasAll != nil {
+			all, err = d.poller.opts.WhoHasAll(ctx, device.address().Addr())
+		}
+		own := func(m net.HardwareAddr) bool {
+			return slices.ContainsFunc(device.OwnMACs, func(o net.HardwareAddr) bool { return bytes.Equal(m, o) })
+		}
+		i := slices.IndexFunc(all, func(m net.HardwareAddr) bool { return !own(m) })
+		// Whoever is of the same maker and has the address has an ID like that too. Without a MAC address to go by, it's as if the device had never
+		// signed.
+		saysNothing := len(device.OwnMACs) == 0 && ofAnAddress(engine) && bytes.Equal(engine, device.EngineID)
+		switch {
+		case ctx.Err() != nil:
+			return context.Cause(ctx)
+		case device.FirstLook && !bytes.Equal(engine, device.EngineID):
+			return errors.New("nobody has decided about that one")
+		case len(device.EngineID) == 0 || device.FirstLook || saysNothing:
+			// It has never signed, so there's nothing to compare. Somebody has set it up at this address, and it's for whoever has that,
+			// if that's clear. Behind a router, nobody can see that.
+			known := len(device.OwnMACs) > 0 && !device.FirstLook // it was read over SNMPv2c until now, say
+			switch {
+			case err != nil && !errors.Is(err, ErrNotAttached):
+				return errors.New("nobody can see whether only one has its address")
+			case len(all) > 1 && (!known || i >= 0):
+				return fmt.Errorf("two devices have its address (%s)", listed(all))
+			case known && err == nil && len(all) == 0:
+				return errors.New("nobody says who has its address")
+			case known && i >= 0:
+				return notItsOwn(all[i])
+			}
+			return nil
+		case errors.Is(err, ErrNotAttached) && bytes.Equal(engine, device.EngineID):
+			return nil // its ID is made from its address, and there's nothing better to go by
+		case errors.Is(err, ErrNotAttached):
+			return errors.New("nobody can see whether it's the same device. If it was replaced, say so on its page, and it's read on with its history")
+		case err != nil || len(all) == 0:
+			return errors.New("nobody can see whether it's the same device")
+		}
+		switch {
+		case i < 0:
+			return nil
+		case slices.ContainsFunc(all, own):
+			// The device is there. So the other one isn't what has replaced it, and nobody should approve that.
+			return fmt.Errorf("two devices have its address, the other one with the MAC address %s; give one of them another address", all[i])
+		}
+		return notItsOwn(all[i])
+	}
+}
+
+func notItsOwn(m net.HardwareAddr) error {
+	return fmt.Errorf("the MAC address %s isn't one of the device's. If it was replaced, approve that one on its page, and it's read on with its history", m)
+}
+
+func listed(macs []net.HardwareAddr) string {
+	all := make([]string, len(macs))
+	for i, m := range macs {
+		all[i] = m.String()
+	}
+	return strings.Join(all, ", ")
 }
 
 // itsStillThere returns an error unless the device's address is that of the approved device, and of nobody else.
@@ -1032,11 +1235,7 @@ func (d *polled) itsStillThere(ctx context.Context) error {
 	case len(all) == 0:
 		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT, "nobody has the device's address right now")
 	case len(other) > 0 && len(all) > 1:
-		allStr := make([]string, len(all))
-		for i, m := range all {
-			allStr[i] = m.String()
-		}
-		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now, or to two at once (%s)", strings.Join(allStr, ", ")))
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now, or to two at once (%s)", listed(all)))
 	case len(other) > 0:
 		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now (%s)", strings.Join(other, ", ")))
 	}
@@ -1265,7 +1464,7 @@ func (d *polled) finished(m envelopev1.Method, started time.Time, waited, paused
 		d.failed(err, now)
 		return // it's still due
 	}
-	d.failures, d.failure, d.since = 0, nil, time.Time{}
+	d.failures, d.failure, d.since, d.unread = 0, nil, time.Time{}, time.Time{}
 	d.poller.ledger.accepted(d.device.ID)
 	if m == envelopev1.Method_METHOD_SNMP_FDB {
 		d.restarts = 0
@@ -1370,6 +1569,19 @@ func backOff(first, last time.Duration, failures int) time.Duration {
 	return min(wait, last)
 }
 
+// asked notes since when a device has failed although it was asked. While the eye is in another network, or may not send anything, nothing is found
+// out about a login. d.failure is the newest one.
+func (d *polled) asked(now time.Time) {
+	switch d.failure.Code {
+	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_GUARD, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE:
+		d.unread = time.Time{}
+	default:
+		if d.unread.IsZero() {
+			d.unread = now
+		}
+	}
+}
+
 // failed gives a device that can't be read some time.
 func (d *polled) failed(err error, now time.Time) {
 	d.failure = snapshotError(err)
@@ -1377,12 +1589,16 @@ func (d *polled) failed(err error, now time.Time) {
 	if d.failures == 0 {
 		d.since = now
 	}
+	d.asked(now)
 	first, last := firstRetry, lastRetry
 	switch d.failure.Code {
-	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_GUARD:
+	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_GUARD, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE:
 		last = firstRetry // it's not the device's fault, and can be over any moment
 	case envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE:
-		first, last = firstRetryRefused, lastRetryRefused
+		// If it's only that nobody was sent anything, nobody has refused anything either.
+		if !d.device.Tied || d.failure.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH {
+			first, last = firstRetryRefused, lastRetryRefused
+		}
 	}
 	d.failures++
 	d.retry = now.Add(backOff(first, last, d.failures))

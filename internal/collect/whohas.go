@@ -31,6 +31,16 @@ const (
 // It's for something that must only go to one device, right before it's sent. The caller has to know that the
 // address may be asked. Anybody on the link can answer, so it says who could get it, and not who that is.
 func WhoHas(ctx context.Context, ip netip.Addr) ([]net.HardwareAddr, error) {
+	return whoHas(ctx, ip, false)
+}
+
+// WhoHasAll is the same, and doesn't stop at the first answer. Somebody who saves power, or has a lot to do, can take longer than the others,
+// or miss a question. If nobody answers, what the host's ARP cache has doesn't count: that's who had the address. It takes over a second.
+func WhoHasAll(ctx context.Context, ip netip.Addr) ([]net.HardwareAddr, error) {
+	return whoHas(ctx, ip, true)
+}
+
+func whoHas(ctx context.Context, ip netip.Addr, all bool) ([]net.HardwareAddr, error) {
 	ip = ip.Unmap()
 	if !ip.Is4() {
 		return nil, ErrNotAttached
@@ -82,7 +92,7 @@ func WhoHas(ctx context.Context, ip netip.Addr) ([]net.HardwareAddr, error) {
 				return linkError(link.name, err)
 			}
 			mu.Lock()
-			answered := len(found) > 0
+			answered := len(found) > 0 && !all
 			mu.Unlock()
 			if answered {
 				return nil
@@ -100,15 +110,15 @@ func WhoHas(ctx context.Context, ip netip.Addr) ([]net.HardwareAddr, error) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if cached.host() {
+	if cached.host() && (len(found) > 0 || !all) {
 		found[cached] = true
 	}
-	var all []net.HardwareAddr
+	var macs []net.HardwareAddr
 	for m := range found {
-		all = append(all, net.HardwareAddr(slices.Clone(m[:])))
+		macs = append(macs, net.HardwareAddr(slices.Clone(m[:])))
 	}
-	slices.SortFunc(all, func(a, b net.HardwareAddr) int { return slices.Compare(a, b) })
-	return all, nil
+	slices.SortFunc(macs, func(a, b net.HardwareAddr) int { return slices.Compare(a, b) })
+	return macs, nil
 }
 
 // toward returns the interface that's in an address's network, and the host's own address there. If there are

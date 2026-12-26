@@ -1167,6 +1167,113 @@ func TestIntegrationOnlyWithHTTP2(t *testing.T) {
 	w.want("the matches", w.lines(why), "80 possible {http2}", "443 likely {}")
 }
 
+// ssh puts OpenSSH on an address, with what it offers.
+func (w *world) ssh(ip, version string, offers *enrichv1.Ssh) {
+	w.t.Helper()
+	whole, err := proto.Marshal(&enrichv1.Service{Protocol: "ssh", Ssh: offers})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.serve(ip, 22, w.long(), "", "ssh:1")
+	w.exec(`UPDATE active_services SET protocol = 'ssh', cpes = ARRAY[$2], service = $3 WHERE host(ip) = $1`, ip, "cpe:2.3:a:openbsd:openssh:"+version+":*:*:*:*:*:*:*", whole)
+}
+
+// Older rules were sure of what only matters on a Mac, with GSSAPI, or with other ciphers, and have said so. Nobody hears that it's
+// less now, and nobody hears of it a second time.
+func TestIntegrationReadByHand(t *testing.T) {
+	t.Parallel()
+	const mac, gssapi, terrapin, other = "CVE-2026-106588", "CVE-2026-106555", "CVE-2023-48795", "CVE-2024-0001"
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	var list []feed.CVE
+	for _, id := range []string{mac, gssapi, terrapin, other} {
+		c := w.record(id, "server", "99", "high")
+		c.Configurations[0].Nodes[0].Criteria[0].Criteria = "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"
+		list = append(list, c)
+	}
+	w.load(list...)
+	w.kev(mac, terrapin)
+	w.drain()
+	w.ssh("192.0.2.1", "8.1", &enrichv1.Ssh{Ciphers: []string{"aes128-ctr"}, Macs: []string{"hmac-sha2-256"}})
+	w.want("only one is sure", w.drain(), "d1 vuln.new false "+other)
+	const why = `SELECT cve_id, confidence, caveats::text FROM vuln_matches ORDER BY 1`
+	now := []string{other + " likely {}", gssapi + " possible {gssapi}", mac + " possible {system}"}
+	w.want("the matches", w.lines(why), now...)
+
+	w.exec(`UPDATE vuln_matches SET confidence = 'likely', caveats = '{}'`)
+	w.exec(`INSERT INTO vuln_matches (org_id, address_space_id, ip, transport, port, cve_id, confidence, caveats, platform, cpe, criterion, first_matched_at, source)
+		SELECT org_id, address_space_id, ip, transport, port, $1, confidence, caveats, platform, cpe, criterion, first_matched_at, source FROM vuln_matches WHERE cve_id = $2`, terrapin, other)
+	w.exec(`INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, epss_high) SELECT 'acme', 'd1', id, $1, true, true, false FROM unnest($2::text[]) id
+		ON CONFLICT (org_id, device_id, cve_id) DO UPDATE SET told_kev = true`, w.now, []string{mac, gssapi, terrapin})
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	was := w.lines(`SELECT version FROM devices`)
+	if n, err := w.e.Renew(w.ctx); err != nil || n != 1 {
+		t.Errorf("%d devices are compared again: %v", n, err)
+	}
+	w.want("less is no news", w.drain())
+	w.want("the matches by the new rules", w.lines(why), now...)
+	if slices.Equal(w.lines(`SELECT version FROM devices`), was) {
+		t.Error("the index hasn't heard of it")
+	}
+
+	w.ssh("192.0.2.1", "8.1", &enrichv1.Ssh{KexAlgorithms: []string{"gss-group14-sha256-abc"}, Ciphers: []string{"chacha20-poly1305@openssh.com"}})
+	w.want("people know of all that's sure now", w.drain())
+	w.want("what it offers now", w.lines(why), terrapin+" likely {}", other+" likely {}", gssapi+" likely {}", mac+" possible {system}")
+}
+
+// Who has made a device is known once it's been classified, which can be after its services were compared. Then OpenSSH 8.0 on a
+// switch isn't Red Hat's any more. That's no news about the device.
+func TestIntegrationWhoHasMadeIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	c := w.record("CVE-2024-0001", "server", "9.0", "high")
+	c.Configurations[0].Nodes[0].Criteria[0].Criteria = "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"
+	w.load(c)
+	w.kev("CVE-2024-0001")
+	w.ssh("192.0.2.1", "8.0", nil)
+	w.want("nobody knows who has made it", w.drain())
+	const why, queue = `SELECT confidence, caveats::text FROM vuln_matches`, `SELECT rematch, baseline FROM vuln_queue`
+	w.want("it could be Red Hat's", w.lines(why), "possible {packaged}")
+
+	w.device("d2")
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'd2', 'maker', 'Extreme Networks', 1, false, 'mac', '', '[]')`)
+	w.want("there's nothing to compare on another one", w.lines(queue))
+	w.exec(`DELETE FROM device_facts`)
+
+	fact := func(value string, probably bool) {
+		t.Helper()
+		w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'd1', 'maker', $1, 1, $2, 'mac', '', '[]')
+			ON CONFLICT (org_id, device_id, fact) DO UPDATE SET value = EXCLUDED.value, probably = EXCLUDED.probably, confidence = 0.9`, value, probably)
+	}
+	fact("Extreme Networks", true)
+	w.want("a guess is no reason to compare", w.lines(queue))
+	fact("Extreme Networks", false)
+	w.want("it's compared, and that's no news", w.lines(queue), "true true")
+	w.want("people read of it later", w.drain(), "d1 vuln.kev new_data CVE-2024-0001", "d1 vuln.new new_data CVE-2024-0001")
+	w.want("it's the maker's", w.lines(why), "likely {}")
+	fact("Extreme Networks", false)
+	w.want("the same again", w.lines(queue))
+	fact("Dell", false)
+	w.want("a computer", w.drain())
+	w.want("it could be Red Hat's again", w.lines(why), "possible {packaged}")
+	fact("Extreme Networks", false)
+	w.drain()
+	w.exec(`DELETE FROM device_facts`)
+	w.want("nobody knows any more", w.drain())
+	w.want("it could be Red Hat's once more", w.lines(why), "possible {packaged}")
+
+	// Whoever deletes a device leaves nothing behind.
+	fact("Extreme Networks", false)
+	w.drain()
+	w.exec(`UPDATE devices SET status = 'retired'`)
+	w.exec(`DELETE FROM vuln_queue`)
+	w.exec(`DELETE FROM device_facts`)
+	w.want("a device that's gone", w.lines(queue))
+}
+
 // If the rules have changed, and there's much new data as well, it's the data that people hear of.
 func TestIntegrationRulesAndData(t *testing.T) {
 	t.Parallel()

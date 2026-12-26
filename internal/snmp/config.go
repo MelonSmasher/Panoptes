@@ -123,6 +123,14 @@ type Device struct {
 	// MACs is the full list of approved MAC addresses (for stacks and failover pairs, up to 8). When set, every
 	// answering MAC at the address must be in this list.
 	MACs []net.HardwareAddr
+	// Tied says that the SNMPv3 credentials are for this device alone, whether or not anybody else is known to have its address. If
+	// EngineID answers, that's it. If another engine does, everybody on the network is asked who has the address, and only if
+	// all that answer are among OwnMACs, the session is with that engine: some devices make up another ID whenever they start. Without
+	// an EngineID, it has never signed anything. Then nothing goes out if a MAC address answers that isn't among OwnMACs, or without those, if two do.
+	Tied    bool
+	OwnMACs []net.HardwareAddr
+	// ShownEngineID is one that nobody but this device has. If it's set, a community string only goes to whoever has just named it.
+	ShownEngineID []byte
 	// Ways are the interfaces that anything may be sent to it through.
 	Ways    Ways
 	Profile Profile
@@ -202,6 +210,11 @@ func (d *Device) validate() error {
 	for _, m := range d.MACs {
 		if n := len(m); n != 6 {
 			bad("device %q: an approved MAC address has %d bytes", d.ID, n)
+		}
+	}
+	for _, m := range d.OwnMACs {
+		if n := len(m); n != 6 {
+			bad("device %q: a MAC address of its own has %d bytes", d.ID, n)
 		}
 	}
 	if n := len(d.EngineID); n != 0 && (n < minEngineID || n > maxEngineID) {

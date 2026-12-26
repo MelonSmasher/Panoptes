@@ -120,11 +120,11 @@ func TestIntegrationBothEndsSaySo(t *testing.T) {
 				"pair-2 1:5 nobody ", "pair-2 1:6 nobody ", "pair-2 1:7 core-1 1:2",
 			}
 			ports := []string{
-				"access-1:1:1 uplink neighbor pair-1", "pair-1:1:7 uplink neighbor core-1", "pair-1:1:8 uplink neighbor access-1", "pair-2:1:7 uplink neighbor core-1",
-			}
+				"access-1:1:1 uplink neighbor pair-1", "core-1:1:1 uplink neighbor pair-1", "core-1:1:2 uplink neighbor pair-1", "core-1:lag1 uplink neighbor pair-1",
+				"pair-1:1:7 uplink neighbor core-1", "pair-1:1:8 uplink neighbor access-1", "pair-2:1:7 uplink neighbor core-1",
+			} // also if the core hears nobody: the pair says so
 			if !hidden {
 				want = slices.Insert(want, 1, fromTheCore...)
-				ports = slices.Insert(ports, 1, "core-1:1:1 uplink neighbor pair-1", "core-1:1:2 uplink neighbor pair-1", "core-1:lag1 uplink neighbor pair-1")
 			}
 			check := func(when string) {
 				t.Helper()

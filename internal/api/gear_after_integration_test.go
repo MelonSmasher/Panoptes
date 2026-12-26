@@ -16,7 +16,7 @@ import (
 )
 
 // One switch of a stack of four goes on at the stack's address, with another MAC address and another engine, and all others are
-// off. It's looked at anew there. Once everybody else was asked, it goes on with the history. If the stack's MAC address is
+// off. It's looked at anew there, because the network says that it's gear: neither its engine nor its MAC address is the stack's. Once everybody else was asked, it goes on with the history. If the stack's MAC address is
 // seen somewhere else meanwhile, that's waited for, though not for good.
 func TestIntegrationTheLastOneOfAStackKeepsTheHistory(t *testing.T) {
 	t.Parallel()
@@ -27,7 +27,7 @@ func TestIntegrationTheLastOneOfAStackKeepsTheHistory(t *testing.T) {
 			y.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, mac) SELECT org_id, infrastructure_device_id, '2/1', 1, 6, true, '00:00:5e:00:10:01' FROM infrastructure_devices`)
 			y.clock.advance(time.Hour)
 			y.exec(`UPDATE infrastructure_devices SET displaced_at = $1`, y.clock.now())
-			y.there(11, "10.0.0.1", false)
+			y.there(11, "10.0.0.1", true)
 			y.answers("10.0.0.1", engineNo(11))
 			y.tend()
 			y.tries("it's looked at anew", "10.0.0.1")
@@ -623,7 +623,7 @@ func TestIntegrationTheLargerPartIsntHeldUp(t *testing.T) {
 	y.stackOf(1, 2, 3)
 	y.clock.advance(time.Hour)
 	y.exec(`UPDATE infrastructure_devices SET displaced_at = $1`, y.clock.now())
-	y.there(11, "10.0.0.1", false)
+	y.there(11, "10.0.0.1", true)
 	y.answers("10.0.0.1", engineNo(11))
 	y.there(12, "10.0.0.2", true)
 	y.answers("10.0.0.2", engineNo(12))
@@ -717,7 +717,7 @@ func TestIntegrationAContestStartsNoNewDay(t *testing.T) {
 			y := newStack(t)
 			y.clock.advance(time.Hour)
 			y.exec(`UPDATE infrastructure_devices SET displaced_at = $1`, y.clock.now())
-			y.there(11, "10.0.0.1", false)
+			y.there(11, "10.0.0.1", true)
 			y.answers("10.0.0.1", engineNo(11))
 			y.tend()
 			answers := func(n int) {

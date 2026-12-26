@@ -225,7 +225,10 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		}
 		given := mays.Login || mays.Next
 		o := only[d.GetInfrastructureDeviceId()]
-		d.EngineId, d.OnlyMac = o.Engine, o.FirstMAC()
+		d.EngineId, d.OnlyMac, d.Tied = o.Engine, o.FirstMAC(), o.Tied
+		for _, m := range o.Own {
+			d.OwnMacs = append(d.OwnMacs, m)
+		}
 		for _, m := range o.MACs {
 			d.OnlyMacs = append(d.OnlyMacs, m)
 		}
@@ -322,11 +325,18 @@ func noteMakers(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeConfig) erro
 // noteTold writes down what the config that's being written says about the logins of some devices: why one isn't in it,
 // or who may have it.
 func noteTold(ctx context.Context, tx pgx.Tx, orgID string, devices []mayuse.Device) error {
-	var ids, reasons, macLists []string
+	var ids, reasons, macLists, ownLists []string
 	var next []*string
 	var engines [][]byte
 	var macs []net.HardwareAddr
-	var contested, over []bool
+	var contested, over, tied []bool
+	list := func(macs []net.HardwareAddr) string {
+		parts := make([]string, len(macs))
+		for i, m := range macs {
+			parts[i] = m.String()
+		}
+		return "{" + strings.Join(parts, ",") + "}"
+	}
 	for _, d := range devices {
 		only := d.Only()
 		given := d.Given()
@@ -335,15 +345,11 @@ func noteTold(ctx context.Context, tx pgx.Tx, orgID string, devices []mayuse.Dev
 			next[len(next)-1] = (*string)(&given.NextWhy)
 		}
 		engines, macs = append(engines, only.Engine), append(macs, only.FirstMAC())
-		parts := make([]string, len(only.MACs))
-		for i, m := range only.MACs {
-			parts[i] = m.String()
-		}
-		macLists = append(macLists, strings.Join(parts, ","))
+		macLists, ownLists, tied = append(macLists, list(only.MACs)), append(ownLists, list(only.Own)), append(tied, only.Tied)
 		contested, over = append(contested, d.Contested || d.ContestedSilent), append(over, d.PressOver)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET withheld = n.why, next_withheld = n.next, told_engine = n.engine, told_mac = n.mac,
-			told_macs = CASE WHEN n.macs = '' THEN '{}'::macaddr[] ELSE string_to_array(n.macs, ',')::macaddr[] END,
+			told_macs = n.macs::macaddr[], told_own_macs = n.own::macaddr[], told_tied = n.tied,
 			pressed_address_at = CASE WHEN NOT n.over THEN s.pressed_address_at END,
 			withheld_since = CASE WHEN s.withheld = n.why THEN s.withheld_since WHEN n.why <> '' THEN now() END,
 			contest_held_at = CASE WHEN n.contested THEN coalesce(s.contest_held_at, least(now(), coalesce((
@@ -351,11 +357,11 @@ func noteTold(ctx context.Context, tx pgx.Tx, orgID string, devices []mayuse.Dev
 				JOIN addresses a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id AND a.ip = d.address
 				WHERE d.org_id = s.org_id AND d.infrastructure_device_id = s.infrastructure_device_id
 			), now()))) ELSE NULL END
-		FROM unnest($2::text[], $3::text[], $4::bytea[], $5::macaddr[], $6::text[], $7::boolean[], $8::boolean[], $9::text[]) AS n (id, why, engine, mac, macs, contested, over, next)
+		FROM unnest($2::text[], $3::text[], $4::bytea[], $5::macaddr[], $6::text[], $7::boolean[], $8::text[], $9::boolean[], $10::boolean[], $11::text[]) AS n (id, why, engine, mac, macs, contested, own, tied, over, next)
 		WHERE s.org_id = $1 AND s.infrastructure_device_id = n.id
-			AND ((s.withheld, s.next_withheld, s.told_engine, s.told_mac, s.told_macs) IS DISTINCT FROM (n.why, n.next, n.engine, n.mac, CASE WHEN n.macs = '' THEN '{}'::macaddr[] ELSE string_to_array(n.macs, ',')::macaddr[] END)
+			AND ((s.withheld, s.next_withheld, s.told_engine, s.told_mac, s.told_macs, s.told_own_macs, s.told_tied) IS DISTINCT FROM (n.why, n.next, n.engine, n.mac, n.macs::macaddr[], n.own::macaddr[], n.tied)
 				OR (s.contest_held_at IS NOT NULL) IS DISTINCT FROM n.contested OR n.over)`,
-		orgID, ids, reasons, engines, macs, macLists, contested, over, next); err != nil {
+		orgID, ids, reasons, engines, macs, macLists, contested, ownLists, tied, over, next); err != nil {
 		return fmt.Errorf("enroll: noting which logins are kept back: %w", err)
 	}
 	return nil

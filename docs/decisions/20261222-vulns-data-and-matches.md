@@ -64,12 +64,20 @@ the result.
   and keeps what was agreed on, and Apache httpd announces it in its headers without TLS as well. So nothing more is
   sent. nginx has no such sign on a port without TLS: asking it for an upgrade would always get a no, because it only takes HTTP/2 without
   asking. `match/http2.go` lists the CVEs, by hand: each one's text says it. Versions from before a server could speak HTTP/2 don't have them at all.
+- **A few CVEs of SSH servers were read by hand, too.** The NVD's ranges name every OpenSSH, and the text says that it only matters on macOS or
+  QNX, or with GSSAPI. `match/byhand.go` has them, with the words that say so. Terrapin goes by the ciphers and MACs that the server
+  offers, which every scan has seen: without ChaCha20, or CBC with the MAC afterwards, or if the server prevents it, nobody can use it.
+- **What's on a switch or a camera is its maker's, and no distribution's.** OpenSSH 8.0 without another word is Red Hat's on a computer,
+  and on a switch it's what the maker has put there. So the matcher asks who has made the device, once that's certain. Makers that also sell
+  computers don't count, and whatever names its distribution itself is still that one's.
 - **What to do is one line for each piece of software:** "Update X to at least Y." Y isn't the highest version in the
   list, but the lowest one that no record about the product is sure about, so that nobody updates and finds the next
   list. `match.RepairOf` asks the matcher itself, once for each version that a record names, so everything that holds for
   a match holds here. It's worked out when somebody opens the page. If the records of a branch all begin after this version,
   the maker doesn't look at it any more, and the page says so: an SQL Server without the last service pack would
   look healthier than one with it.
+  If the text of a CVE goes on to a later version than its range ("through 2.7.11", and the range ends with 2.7.10), nobody is sent to the
+  version after the range: the page says that no version with the repair is known, unless another record names one.
 - **Many servers don't say who built them.** If another service of the device names a system that comes with
   its own software, or Apache httpd says "Linux" of any kind, this one counts as that system's too. It may miss
   an alert for something that somebody installed by hand. The other way around, everything on every Rocky

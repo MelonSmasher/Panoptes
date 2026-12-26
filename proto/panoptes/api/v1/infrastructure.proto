@@ -32,6 +32,11 @@ service InfrastructureService {
   // ApproveInfrastructureMac adds an approved MAC address (up to 8, for stacks and failover pairs) so the eye
   // compares against approved hardware before sending SNMPv2c. Always asks for the administrator's password.
   rpc ApproveInfrastructureMac(ApproveInfrastructureMacRequest) returns (ApproveInfrastructureMacResponse);
+  // MarkInfrastructureDeviceReplaced says that other hardware is in a device's place, or that it has another SNMPv3 engine. It's for where no
+  // eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address, and what
+  // that says goes on with the device's history. Always asks for the administrator's password. It's FAILED_PRECONDITION if it isn't read over
+  // SNMPv3 at its address.
+  rpc MarkInfrastructureDeviceReplaced(MarkInfrastructureDeviceReplacedRequest) returns (MarkInfrastructureDeviceReplacedResponse);
   // RemoveInfrastructureMac removes a previously approved MAC address from a switch.
   rpc RemoveInfrastructureMac(RemoveInfrastructureMacRequest) returns (RemoveInfrastructureMacResponse);
   // TestInfrastructureDevice has the eye take a short look at a device under the settings that
@@ -657,6 +662,9 @@ message InfrastructureDevice {
   uint32 retired_after_days = 44;
   // It isn't read as it should be, and that doesn't end by itself.
   bool needs_person = 45;
+  // It isn't read because another SNMPv3 engine answers at its address, and its eye can't see whether it's the same device. If it was
+  // replaced, MarkInfrastructureDeviceReplaced has it read on.
+  bool maybe_replaced = 46;
 
   // What the settings and credentials are right now. Send it back with UpdateInfrastructureDevice.
   string revision = 43;
@@ -736,6 +744,14 @@ message ApproveInfrastructureMacRequest {
 }
 
 message ApproveInfrastructureMacResponse {
+  InfrastructureDevice device = 1;
+}
+
+message MarkInfrastructureDeviceReplacedRequest {
+  string infrastructure_device_id = 1;
+}
+
+message MarkInfrastructureDeviceReplacedResponse {
   InfrastructureDevice device = 1;
 }
 

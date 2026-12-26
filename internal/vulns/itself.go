@@ -12,6 +12,15 @@ import (
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
 
+// MadeBy returns who has surely made a device, as people call the company. It's empty if nobody knows.
+func MadeBy(ctx context.Context, q db.Querier, org, device string) (maker string, err error) {
+	err = q.QueryRow(ctx, `SELECT value FROM device_facts_now WHERE org_id = $1 AND device_id = $2 AND fact = 'maker' AND NOT probably`, org, device).Scan(&maker)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("reading who has made it: %w", err)
+	}
+	return maker, nil
+}
+
 // ItselfOf returns what a device runs itself, if it has said so in one voice and its versions can be compared, and where that's
 // known from, in the words of device_facts. If somebody says that it's another system, that counts, and nobody knows the version
 // of that one.

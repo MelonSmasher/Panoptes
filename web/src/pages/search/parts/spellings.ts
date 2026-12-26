@@ -65,3 +65,9 @@ export function valuesCalled(filter: string, word: string): string[] | undefined
   const itself = values?.find((v) => v.toLowerCase() === word.trim().toLowerCase());
   return itself !== undefined ? [itself] : values?.filter((v) => spellings(filter, v).some((w) => endings(filter).some((end) => plain(w) + end === plain(word))));
 }
+
+/** The word that people read on the pages for a filter's value, if the search accepts it. */
+export function valueWord(filter: string, value: string): string {
+  if (filter === "reverse_proxy") return proxies[value] ?? value;
+  return valuesOf[filter] ? (spellings(filter, value)[1] ?? value) : value;
+}

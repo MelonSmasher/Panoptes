@@ -54,6 +54,9 @@ const (
 	// InfrastructureServiceApproveInfrastructureMacProcedure is the fully-qualified name of the
 	// InfrastructureService's ApproveInfrastructureMac RPC.
 	InfrastructureServiceApproveInfrastructureMacProcedure = "/panoptes.api.v1.InfrastructureService/ApproveInfrastructureMac"
+	// InfrastructureServiceMarkInfrastructureDeviceReplacedProcedure is the fully-qualified name of the
+	// InfrastructureService's MarkInfrastructureDeviceReplaced RPC.
+	InfrastructureServiceMarkInfrastructureDeviceReplacedProcedure = "/panoptes.api.v1.InfrastructureService/MarkInfrastructureDeviceReplaced"
 	// InfrastructureServiceRemoveInfrastructureMacProcedure is the fully-qualified name of the
 	// InfrastructureService's RemoveInfrastructureMac RPC.
 	InfrastructureServiceRemoveInfrastructureMacProcedure = "/panoptes.api.v1.InfrastructureService/RemoveInfrastructureMac"
@@ -167,6 +170,11 @@ type InfrastructureServiceClient interface {
 	// ApproveInfrastructureMac adds an approved MAC address (up to 8, for stacks and failover pairs) so the eye
 	// compares against approved hardware before sending SNMPv2c. Always asks for the administrator's password.
 	ApproveInfrastructureMac(context.Context, *connect.Request[v1.ApproveInfrastructureMacRequest]) (*connect.Response[v1.ApproveInfrastructureMacResponse], error)
+	// MarkInfrastructureDeviceReplaced says that other hardware is in a device's place, or that it has another SNMPv3 engine. It's for where no
+	// eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address, and what
+	// that says goes on with the device's history. Always asks for the administrator's password. It's FAILED_PRECONDITION if it isn't read over
+	// SNMPv3 at its address.
+	MarkInfrastructureDeviceReplaced(context.Context, *connect.Request[v1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[v1.MarkInfrastructureDeviceReplacedResponse], error)
 	// RemoveInfrastructureMac removes a previously approved MAC address from a switch.
 	RemoveInfrastructureMac(context.Context, *connect.Request[v1.RemoveInfrastructureMacRequest]) (*connect.Response[v1.RemoveInfrastructureMacResponse], error)
 	// TestInfrastructureDevice has the eye take a short look at a device under the settings that
@@ -306,6 +314,12 @@ func NewInfrastructureServiceClient(httpClient connect.HTTPClient, baseURL strin
 			httpClient,
 			baseURL+InfrastructureServiceApproveInfrastructureMacProcedure,
 			connect.WithSchema(infrastructureServiceMethods.ByName("ApproveInfrastructureMac")),
+			connect.WithClientOptions(opts...),
+		),
+		markInfrastructureDeviceReplaced: connect.NewClient[v1.MarkInfrastructureDeviceReplacedRequest, v1.MarkInfrastructureDeviceReplacedResponse](
+			httpClient,
+			baseURL+InfrastructureServiceMarkInfrastructureDeviceReplacedProcedure,
+			connect.WithSchema(infrastructureServiceMethods.ByName("MarkInfrastructureDeviceReplaced")),
 			connect.WithClientOptions(opts...),
 		),
 		removeInfrastructureMac: connect.NewClient[v1.RemoveInfrastructureMacRequest, v1.RemoveInfrastructureMacResponse](
@@ -500,6 +514,7 @@ type infrastructureServiceClient struct {
 	takeInfrastructureDeviceOutOfService *connect.Client[v1.TakeInfrastructureDeviceOutOfServiceRequest, v1.TakeInfrastructureDeviceOutOfServiceResponse]
 	bringInfrastructureDeviceBack        *connect.Client[v1.BringInfrastructureDeviceBackRequest, v1.BringInfrastructureDeviceBackResponse]
 	approveInfrastructureMac             *connect.Client[v1.ApproveInfrastructureMacRequest, v1.ApproveInfrastructureMacResponse]
+	markInfrastructureDeviceReplaced     *connect.Client[v1.MarkInfrastructureDeviceReplacedRequest, v1.MarkInfrastructureDeviceReplacedResponse]
 	removeInfrastructureMac              *connect.Client[v1.RemoveInfrastructureMacRequest, v1.RemoveInfrastructureMacResponse]
 	testInfrastructureDevice             *connect.Client[v1.TestInfrastructureDeviceRequest, v1.TestInfrastructureDeviceResponse]
 	pollInfrastructureDevice             *connect.Client[v1.PollInfrastructureDeviceRequest, v1.PollInfrastructureDeviceResponse]
@@ -570,6 +585,12 @@ func (c *infrastructureServiceClient) BringInfrastructureDeviceBack(ctx context.
 // ApproveInfrastructureMac calls panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac.
 func (c *infrastructureServiceClient) ApproveInfrastructureMac(ctx context.Context, req *connect.Request[v1.ApproveInfrastructureMacRequest]) (*connect.Response[v1.ApproveInfrastructureMacResponse], error) {
 	return c.approveInfrastructureMac.CallUnary(ctx, req)
+}
+
+// MarkInfrastructureDeviceReplaced calls
+// panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced.
+func (c *infrastructureServiceClient) MarkInfrastructureDeviceReplaced(ctx context.Context, req *connect.Request[v1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[v1.MarkInfrastructureDeviceReplacedResponse], error) {
+	return c.markInfrastructureDeviceReplaced.CallUnary(ctx, req)
 }
 
 // RemoveInfrastructureMac calls panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac.
@@ -749,6 +770,11 @@ type InfrastructureServiceHandler interface {
 	// ApproveInfrastructureMac adds an approved MAC address (up to 8, for stacks and failover pairs) so the eye
 	// compares against approved hardware before sending SNMPv2c. Always asks for the administrator's password.
 	ApproveInfrastructureMac(context.Context, *connect.Request[v1.ApproveInfrastructureMacRequest]) (*connect.Response[v1.ApproveInfrastructureMacResponse], error)
+	// MarkInfrastructureDeviceReplaced says that other hardware is in a device's place, or that it has another SNMPv3 engine. It's for where no
+	// eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address, and what
+	// that says goes on with the device's history. Always asks for the administrator's password. It's FAILED_PRECONDITION if it isn't read over
+	// SNMPv3 at its address.
+	MarkInfrastructureDeviceReplaced(context.Context, *connect.Request[v1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[v1.MarkInfrastructureDeviceReplacedResponse], error)
 	// RemoveInfrastructureMac removes a previously approved MAC address from a switch.
 	RemoveInfrastructureMac(context.Context, *connect.Request[v1.RemoveInfrastructureMacRequest]) (*connect.Response[v1.RemoveInfrastructureMacResponse], error)
 	// TestInfrastructureDevice has the eye take a short look at a device under the settings that
@@ -884,6 +910,12 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 		InfrastructureServiceApproveInfrastructureMacProcedure,
 		svc.ApproveInfrastructureMac,
 		connect.WithSchema(infrastructureServiceMethods.ByName("ApproveInfrastructureMac")),
+		connect.WithHandlerOptions(opts...),
+	)
+	infrastructureServiceMarkInfrastructureDeviceReplacedHandler := connect.NewUnaryHandler(
+		InfrastructureServiceMarkInfrastructureDeviceReplacedProcedure,
+		svc.MarkInfrastructureDeviceReplaced,
+		connect.WithSchema(infrastructureServiceMethods.ByName("MarkInfrastructureDeviceReplaced")),
 		connect.WithHandlerOptions(opts...),
 	)
 	infrastructureServiceRemoveInfrastructureMacHandler := connect.NewUnaryHandler(
@@ -1082,6 +1114,8 @@ func NewInfrastructureServiceHandler(svc InfrastructureServiceHandler, opts ...c
 			infrastructureServiceBringInfrastructureDeviceBackHandler.ServeHTTP(w, r)
 		case InfrastructureServiceApproveInfrastructureMacProcedure:
 			infrastructureServiceApproveInfrastructureMacHandler.ServeHTTP(w, r)
+		case InfrastructureServiceMarkInfrastructureDeviceReplacedProcedure:
+			infrastructureServiceMarkInfrastructureDeviceReplacedHandler.ServeHTTP(w, r)
 		case InfrastructureServiceRemoveInfrastructureMacProcedure:
 			infrastructureServiceRemoveInfrastructureMacHandler.ServeHTTP(w, r)
 		case InfrastructureServiceTestInfrastructureDeviceProcedure:
@@ -1177,6 +1211,10 @@ func (UnimplementedInfrastructureServiceHandler) BringInfrastructureDeviceBack(c
 
 func (UnimplementedInfrastructureServiceHandler) ApproveInfrastructureMac(context.Context, *connect.Request[v1.ApproveInfrastructureMacRequest]) (*connect.Response[v1.ApproveInfrastructureMacResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac is not implemented"))
+}
+
+func (UnimplementedInfrastructureServiceHandler) MarkInfrastructureDeviceReplaced(context.Context, *connect.Request[v1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[v1.MarkInfrastructureDeviceReplacedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced is not implemented"))
 }
 
 func (UnimplementedInfrastructureServiceHandler) RemoveInfrastructureMac(context.Context, *connect.Request[v1.RemoveInfrastructureMacRequest]) (*connect.Response[v1.RemoveInfrastructureMacResponse], error) {

@@ -47,11 +47,12 @@ func bannerSQL(column string) string {
 
 // hasSigns is an SQL condition: that comparing a service with vulnerabilities takes more of it than its columns have. Package vulns
 // has the same one.
-const hasSigns = `s.protocol = 'http' AND (s.cpes <> '{}' OR s.os <> '')`
+const hasSigns = `(s.protocol = 'http' AND (s.cpes <> '{}' OR s.os <> '') OR s.protocol = 'ssh' AND s.cpes <> '{}')`
 
 // signsOf returns what's kept of a service for that, and nil if that needs nothing.
 func signsOf(s *enrichv1.Service) ([]byte, error) {
-	if s.GetProtocol() != "http" || len(s.GetCpes()) == 0 && s.GetOs() == "" {
+	web := s.GetProtocol() == "http" && (len(s.GetCpes()) > 0 || s.GetOs() != "")
+	if offers := s.GetProtocol() == "ssh" && len(s.GetCpes()) > 0 && len(s.GetSsh().GetCiphers()) > 0; !web && !offers {
 		return nil, nil
 	}
 	b, err := proto.Marshal(proxies.Signs(s))

@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/enroll/v1/config.proto.
  */
 export const file_panoptes_enroll_v1_config: GenFile = /*@__PURE__*/
-  fileDesc("Ch9wYW5vcHRlcy9lbnJvbGwvdjEvY29uZmlnLnByb3RvEhJwYW5vcHRlcy5lbnJvbGwudjEiMgoPU2VhbGVkRXllQ29uZmlnEg8KB3ZlcnNpb24YASABKAQSDgoGc2VhbGVkGAIgASgMIvsDCglFeWVDb25maWcSDwoHdmVyc2lvbhgBIAEoBBIOCgZvcmdfaWQYAiABKAkSDgoGZXllX2lkGAMgASgJEg8KB3NpdGVfaWQYBCABKAkSKQoGcmFuZ2VzGAUgAygLMhkucGFub3B0ZXMuZW5yb2xsLnYxLlJhbmdlEjEKCmV4Y2x1c2lvbnMYBiADKAsyHS5wYW5vcHRlcy5lbnJvbGwudjEuRXhjbHVzaW9uEjEKCmludGVyZmFjZXMYByADKAsyHS5wYW5vcHRlcy5lbnJvbGwudjEuSW50ZXJmYWNlEjMKC293bmVkX3NwYWNlGAggAygLMh4ucGFub3B0ZXMuZW52ZWxvcGUudjEuSXBQcmVmaXgSIQoZcm91dGVkX3BhY2tldHNfcGVyX3NlY29uZBgJIAEoDRJIChZpbmZyYXN0cnVjdHVyZV9kZXZpY2VzGAogAygLMigucGFub3B0ZXMuZW5yb2xsLnYxLkluZnJhc3RydWN0dXJlRGV2aWNlEj8KEmVuZ2luZV9kaXNjb3ZlcmllcxgLIAMoCzIjLnBhbm9wdGVzLmVucm9sbC52MS5FbmdpbmVEaXNjb3ZlcnkSOAoOc2luZ2xlX2RldmljZXMYDCADKAsyIC5wYW5vcHRlcy5lbnJvbGwudjEuU2luZ2xlRGV2aWNlIvUBCg9FbmdpbmVEaXNjb3ZlcnkSFAoMZGlzY292ZXJ5X2lkGAEgASgJEg8KB3NpdGVfaWQYAiABKAkSGAoQYWRkcmVzc19zcGFjZV9pZBgDIAEoCRIuCgZwcmVmaXgYBCABKAsyHi5wYW5vcHRlcy5lbnZlbG9wZS52MS5JcFByZWZpeBIrCghpbnRlcnZhbBgFIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIsCgRsb29rGAYgASgLMh4ucGFub3B0ZXMuZW5yb2xsLnYxLkVuZ2luZUxvb2sSFgoObGVmdF9hbG9uZV9pcHMYByADKAwiKgoKRW5naW5lTG9vaxIPCgdsb29rX2lkGAEgASgJEgsKA2lwcxgCIAMoDCJyCghTY2hlZHVsZRIsCgZtZXRob2QYASABKA4yHC5wYW5vcHRlcy5lbnZlbG9wZS52MS5NZXRob2QSKwoIaW50ZXJ2YWwYAiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SCwoDb2ZmGAMgASgIIpYBCglJbnRlcmZhY2USDAoEbmFtZRgBIAEoCRIYChBhZGRyZXNzX3NwYWNlX2lkGAIgASgJEi8KCXNjaGVkdWxlcxgDIAMoCzIcLnBhbm9wdGVzLmVucm9sbC52MS5TY2hlZHVsZRIwCglsaXN0ZW5pbmcYBCABKAsyHS5wYW5vcHRlcy5lbnJvbGwudjEuTGlzdGVuaW5nIoUBCglMaXN0ZW5pbmcSOAoJcHJvdG9jb2xzGAEgAygOMiUucGFub3B0ZXMuZW52ZWxvcGUudjEuUGFzc2l2ZVByb3RvY29sEi8KDGFza19pbnRlcnZhbBgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhINCgVxdWlldBgDIAEoCCLKAgoFUmFuZ2USEAoIcmFuZ2VfaWQYASABKAkSDwoHc2l0ZV9pZBgCIAEoCRIYChBhZGRyZXNzX3NwYWNlX2lkGAMgASgJEi4KBnByZWZpeBgEIAEoCzIeLnBhbm9wdGVzLmVudmVsb3BlLnYxLklwUHJlZml4EjUKCGF0dGFjaGVkGAUgASgLMiEucGFub3B0ZXMuZW5yb2xsLnYxLkF0dGFjaGVkUmFuZ2VIABIxCgZyb3V0ZWQYBiABKAsyHy5wYW5vcHRlcy5lbnJvbGwudjEuUm91dGVkUmFuZ2VIABIvCglzY2hlZHVsZXMYByADKAsyHC5wYW5vcHRlcy5lbnJvbGwudjEuU2NoZWR1bGUSGgoScGFja2V0c19wZXJfc2Vjb25kGAggASgNEhQKDHJlc29sdmVyX2lwcxgJIAMoDEIHCgVyZWFjaCIiCg1BdHRhY2hlZFJhbmdlEhEKCWludGVyZmFjZRgBIAEoCSJDCgtSb3V0ZWRSYW5nZRIRCglhbmNob3JfaXAYASABKAwSEQoJdGNwX3BvcnRzGAIgAygNEg4KBm5vX3RjcBgDIAEoCCJvCglFeGNsdXNpb24SHQoQYWRkcmVzc19zcGFjZV9pZBgBIAEoCUgAiAEBEi4KBnByZWZpeBgCIAEoCzIeLnBhbm9wdGVzLmVudmVsb3BlLnYxLklwUHJlZml4QhMKEV9hZGRyZXNzX3NwYWNlX2lkIjMKEEFwcGxpZWRFeWVDb25maWcSDwoHdmVyc2lvbhgBIAEoBBIOCgZzaGEyNTYYAiABKAwi+wQKFEluZnJhc3RydWN0dXJlRGV2aWNlEiAKGGluZnJhc3RydWN0dXJlX2RldmljZV9pZBgBIAEoCRIKCgJpcBgCIAEoDBIMCgRwb3J0GAMgASgNEjgKC2NyZWRlbnRpYWxzGAQgASgLMiMucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBDcmVkZW50aWFscxIwCgdwcm9maWxlGAUgASgOMh8ucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBQcm9maWxlEikKBHZyZnMYBiADKAsyGy5wYW5vcHRlcy5lbnJvbGwudjEuU25tcFZyZhIvCglzY2hlZHVsZXMYByADKAsyHC5wYW5vcHRlcy5lbnJvbGwudjEuU2NoZWR1bGUSGAoQYWRkcmVzc19zcGFjZV9pZBgIIAEoCRIbChNjcmVkZW50aWFsc19wZW5kaW5nGAkgASgIEhwKFGNyZWRlbnRpYWxzX3dpdGhoZWxkGAogASgIEhEKCWVuZ2luZV9pZBgLIAEoDBIQCghvbmx5X21hYxgMIAEoDBIYChB3aXRoaGVsZF9iZWNhdXNlGA0gASgJEhEKCW9ubHlfbWFjcxgOIAMoDBISCgpmaXJzdF9sb29rGA8gASgIEj8KEWNhcmVmdWxfbmVpZ2hib3JzGBAgASgOMiQucGFub3B0ZXMuZW5yb2xsLnYxLkNhcmVmdWxOZWlnaGJvcnMSOQoMbG9naW5fY2hhbmdlGBQgASgLMiMucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBMb2dpbkNoYW5nZRITCgtwb3J0X2hlYWx0aBgVIAEoCBITCgtrbm93bl9tYWtlchgWIAEoCSJ0Cg9Tbm1wTG9naW5DaGFuZ2USEQoJY2hhbmdlX2lkGAEgASgJEjwKD25ld19jcmVkZW50aWFscxgCIAEoCzIjLnBhbm9wdGVzLmVucm9sbC52MS5Tbm1wQ3JlZGVudGlhbHMSEAoIb25seV9uZXcYAyABKAgifwoPU25tcENyZWRlbnRpYWxzEiwKBHVzZXIYASABKAsyHC5wYW5vcHRlcy5lbnJvbGwudjEuU25tcFVzZXJIABI2Cgljb21tdW5pdHkYAiABKAsyIS5wYW5vcHRlcy5lbnJvbGwudjEuU25tcENvbW11bml0eUgAQgYKBGtpbmQizgEKCFNubXBVc2VyEgwKBG5hbWUYASABKAkSOwoNYXV0aF9wcm90b2NvbBgCIAEoDjIkLnBhbm9wdGVzLmVucm9sbC52MS5Tbm1wQXV0aFByb3RvY29sEhwKD2F1dGhfcGFzc3BocmFzZRgDIAEoCUIDgAEBEjsKDXByaXZfcHJvdG9jb2wYBCABKA4yJC5wYW5vcHRlcy5lbnJvbGwudjEuU25tcFByaXZQcm90b2NvbBIcCg9wcml2X3Bhc3NwaHJhc2UYBSABKAlCA4ABASInCg1Tbm1wQ29tbXVuaXR5EhYKCWNvbW11bml0eRgBIAEoCUIDgAEBIkAKB1NubXBWcmYSDAoEbmFtZRgBIAEoCRIPCgdjb250ZXh0GAIgASgJEhYKCWNvbW11bml0eRgDIAEoCUIDgAEBItUCCgxTaW5nbGVEZXZpY2USMgoGdGFyZ2V0GAEgASgLMiIucGFub3B0ZXMuZW52ZWxvcGUudjEuU2luZ2xlVGFyZ2V0EjMKBGtpbmQYAiABKA4yJS5wYW5vcHRlcy5lbnJvbGwudjEuU2luZ2xlRGV2aWNlLktpbmQSOAoLY3JlZGVudGlhbHMYAyABKAsyIy5wYW5vcHRlcy5lbnJvbGwudjEuU25tcENyZWRlbnRpYWxzEhEKCWVuZ2luZV9pZBgEIAEoDBIQCghvbmx5X21hYxgFIAEoDBIYChBpbnRlcnZhbF9zZWNvbmRzGAYgASgNEhMKC2tub3duX21ha2VyGAcgASgJIk4KBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEhAKDEtJTkRfUFJJTlRFUhABEgwKCEtJTkRfVVBTEAISEAoMS0lORF9TVE9SQUdFEAMqcAoQQ2FyZWZ1bE5laWdoYm9ycxIhCh1DQVJFRlVMX05FSUdIQk9SU19VTlNQRUNJRklFRBAAEhwKGENBUkVGVUxfTkVJR0hCT1JTX0FOWVdBWRABEhsKF0NBUkVGVUxfTkVJR0hCT1JTX05FVkVSEAIqmAEKC1NubXBQcm9maWxlEhwKGFNOTVBfUFJPRklMRV9VTlNQRUNJRklFRBAAEhUKEVNOTVBfUFJPRklMRV9BVVRPEAESGQoVU05NUF9QUk9GSUxFX1NUQU5EQVJEEAISGgoWU05NUF9QUk9GSUxFX0NJU0NPX0lPUxADEh0KGVNOTVBfUFJPRklMRV9FWFRSRU1FX0VYT1MQBCrrAQoQU25tcEF1dGhQcm90b2NvbBIiCh5TTk1QX0FVVEhfUFJPVE9DT0xfVU5TUEVDSUZJRUQQABIaChZTTk1QX0FVVEhfUFJPVE9DT0xfTUQ1EAESGwoXU05NUF9BVVRIX1BST1RPQ09MX1NIQTEQAhIdChlTTk1QX0FVVEhfUFJPVE9DT0xfU0hBMjI0EAMSHQoZU05NUF9BVVRIX1BST1RPQ09MX1NIQTI1NhAEEh0KGVNOTVBfQVVUSF9QUk9UT0NPTF9TSEEzODQQBRIdChlTTk1QX0FVVEhfUFJPVE9DT0xfU0hBNTEyEAYqlgIKEFNubXBQcml2UHJvdG9jb2wSIgoeU05NUF9QUklWX1BST1RPQ09MX1VOU1BFQ0lGSUVEEAASGwoXU05NUF9QUklWX1BST1RPQ09MX05PTkUQARIaChZTTk1QX1BSSVZfUFJPVE9DT0xfREVTEAISHQoZU05NUF9QUklWX1BST1RPQ09MX0FFUzEyOBADEh0KGVNOTVBfUFJJVl9QUk9UT0NPTF9BRVMxOTIQBBIdChlTTk1QX1BSSVZfUFJPVE9DT0xfQUVTMjU2EAUSIwofU05NUF9QUklWX1BST1RPQ09MX0FFUzE5Ml9DSVNDTxAGEiMKH1NOTVBfUFJJVl9QUk9UT0NPTF9BRVMyNTZfQ0lTQ08QB0LUAQoWY29tLnBhbm9wdGVzLmVucm9sbC52MUILQ29uZmlnUHJvdG9QAVpDZ2l0aHViLmNvbS9tZWxvbnNtYXNoZXIvcGFub3B0ZXMvZ2VuL2dvL3Bhbm9wdGVzL2Vucm9sbC92MTtlbnJvbGx2MaICA1BFWKoCElBhbm9wdGVzLkVucm9sbC5WMcoCElBhbm9wdGVzXEVucm9sbFxWMeICHlBhbm9wdGVzXEVucm9sbFxWMVxHUEJNZXRhZGF0YeoCFFBhbm9wdGVzOjpFbnJvbGw6OlYxYgZwcm90bzM", [file_google_protobuf_duration, file_panoptes_envelope_v1_network, file_panoptes_envelope_v1_passive, file_panoptes_envelope_v1_snapshot]);
+  fileDesc("Ch9wYW5vcHRlcy9lbnJvbGwvdjEvY29uZmlnLnByb3RvEhJwYW5vcHRlcy5lbnJvbGwudjEiMgoPU2VhbGVkRXllQ29uZmlnEg8KB3ZlcnNpb24YASABKAQSDgoGc2VhbGVkGAIgASgMIq8ECglFeWVDb25maWcSDwoHdmVyc2lvbhgBIAEoBBIOCgZvcmdfaWQYAiABKAkSDgoGZXllX2lkGAMgASgJEg8KB3NpdGVfaWQYBCABKAkSKQoGcmFuZ2VzGAUgAygLMhkucGFub3B0ZXMuZW5yb2xsLnYxLlJhbmdlEjEKCmV4Y2x1c2lvbnMYBiADKAsyHS5wYW5vcHRlcy5lbnJvbGwudjEuRXhjbHVzaW9uEjEKCmludGVyZmFjZXMYByADKAsyHS5wYW5vcHRlcy5lbnJvbGwudjEuSW50ZXJmYWNlEjMKC293bmVkX3NwYWNlGAggAygLMh4ucGFub3B0ZXMuZW52ZWxvcGUudjEuSXBQcmVmaXgSIQoZcm91dGVkX3BhY2tldHNfcGVyX3NlY29uZBgJIAEoDRJIChZpbmZyYXN0cnVjdHVyZV9kZXZpY2VzGAogAygLMigucGFub3B0ZXMuZW5yb2xsLnYxLkluZnJhc3RydWN0dXJlRGV2aWNlEj8KEmVuZ2luZV9kaXNjb3ZlcmllcxgLIAMoCzIjLnBhbm9wdGVzLmVucm9sbC52MS5FbmdpbmVEaXNjb3ZlcnkSOAoOc2luZ2xlX2RldmljZXMYDCADKAsyIC5wYW5vcHRlcy5lbnJvbGwudjEuU2luZ2xlRGV2aWNlEjIKCG5ldHdvcmtzGA0gAygLMiAucGFub3B0ZXMuZW5yb2xsLnYxLktub3duTmV0d29yayL2AQoMS25vd25OZXR3b3JrEhIKCm5ldHdvcmtfaWQYASABKAkSEQoJaW50ZXJmYWNlGAIgASgJEjsKCGdhdGV3YXlzGAMgAygLMikucGFub3B0ZXMuZW5yb2xsLnYxLktub3duTmV0d29yay5OZWlnaGJvchI6CgdtZW1iZXJzGAQgAygLMikucGFub3B0ZXMuZW5yb2xsLnYxLktub3duTmV0d29yay5OZWlnaGJvchITCgt1bmtub3duX3lldBgFIAEoCBIMCgRvdmVyGAYgASgIGiMKCE5laWdoYm9yEgoKAmlwGAEgASgMEgsKA21hYxgCIAEoDCL1AQoPRW5naW5lRGlzY292ZXJ5EhQKDGRpc2NvdmVyeV9pZBgBIAEoCRIPCgdzaXRlX2lkGAIgASgJEhgKEGFkZHJlc3Nfc3BhY2VfaWQYAyABKAkSLgoGcHJlZml4GAQgASgLMh4ucGFub3B0ZXMuZW52ZWxvcGUudjEuSXBQcmVmaXgSKwoIaW50ZXJ2YWwYBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SLAoEbG9vaxgGIAEoCzIeLnBhbm9wdGVzLmVucm9sbC52MS5FbmdpbmVMb29rEhYKDmxlZnRfYWxvbmVfaXBzGAcgAygMIioKCkVuZ2luZUxvb2sSDwoHbG9va19pZBgBIAEoCRILCgNpcHMYAiADKAwicgoIU2NoZWR1bGUSLAoGbWV0aG9kGAEgASgOMhwucGFub3B0ZXMuZW52ZWxvcGUudjEuTWV0aG9kEisKCGludGVydmFsGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEgsKA29mZhgDIAEoCCKWAQoJSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSGAoQYWRkcmVzc19zcGFjZV9pZBgCIAEoCRIvCglzY2hlZHVsZXMYAyADKAsyHC5wYW5vcHRlcy5lbnJvbGwudjEuU2NoZWR1bGUSMAoJbGlzdGVuaW5nGAQgASgLMh0ucGFub3B0ZXMuZW5yb2xsLnYxLkxpc3RlbmluZyKFAQoJTGlzdGVuaW5nEjgKCXByb3RvY29scxgBIAMoDjIlLnBhbm9wdGVzLmVudmVsb3BlLnYxLlBhc3NpdmVQcm90b2NvbBIvCgxhc2tfaW50ZXJ2YWwYAiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SDQoFcXVpZXQYAyABKAgiygIKBVJhbmdlEhAKCHJhbmdlX2lkGAEgASgJEg8KB3NpdGVfaWQYAiABKAkSGAoQYWRkcmVzc19zcGFjZV9pZBgDIAEoCRIuCgZwcmVmaXgYBCABKAsyHi5wYW5vcHRlcy5lbnZlbG9wZS52MS5JcFByZWZpeBI1CghhdHRhY2hlZBgFIAEoCzIhLnBhbm9wdGVzLmVucm9sbC52MS5BdHRhY2hlZFJhbmdlSAASMQoGcm91dGVkGAYgASgLMh8ucGFub3B0ZXMuZW5yb2xsLnYxLlJvdXRlZFJhbmdlSAASLwoJc2NoZWR1bGVzGAcgAygLMhwucGFub3B0ZXMuZW5yb2xsLnYxLlNjaGVkdWxlEhoKEnBhY2tldHNfcGVyX3NlY29uZBgIIAEoDRIUCgxyZXNvbHZlcl9pcHMYCSADKAxCBwoFcmVhY2giIgoNQXR0YWNoZWRSYW5nZRIRCglpbnRlcmZhY2UYASABKAkiQwoLUm91dGVkUmFuZ2USEQoJYW5jaG9yX2lwGAEgASgMEhEKCXRjcF9wb3J0cxgCIAMoDRIOCgZub190Y3AYAyABKAgibwoJRXhjbHVzaW9uEh0KEGFkZHJlc3Nfc3BhY2VfaWQYASABKAlIAIgBARIuCgZwcmVmaXgYAiABKAsyHi5wYW5vcHRlcy5lbnZlbG9wZS52MS5JcFByZWZpeEITChFfYWRkcmVzc19zcGFjZV9pZCIzChBBcHBsaWVkRXllQ29uZmlnEg8KB3ZlcnNpb24YASABKAQSDgoGc2hhMjU2GAIgASgMIrQFChRJbmZyYXN0cnVjdHVyZURldmljZRIgChhpbmZyYXN0cnVjdHVyZV9kZXZpY2VfaWQYASABKAkSCgoCaXAYAiABKAwSDAoEcG9ydBgDIAEoDRI4CgtjcmVkZW50aWFscxgEIAEoCzIjLnBhbm9wdGVzLmVucm9sbC52MS5Tbm1wQ3JlZGVudGlhbHMSMAoHcHJvZmlsZRgFIAEoDjIfLnBhbm9wdGVzLmVucm9sbC52MS5Tbm1wUHJvZmlsZRIpCgR2cmZzGAYgAygLMhsucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBWcmYSLwoJc2NoZWR1bGVzGAcgAygLMhwucGFub3B0ZXMuZW5yb2xsLnYxLlNjaGVkdWxlEhgKEGFkZHJlc3Nfc3BhY2VfaWQYCCABKAkSGwoTY3JlZGVudGlhbHNfcGVuZGluZxgJIAEoCBIcChRjcmVkZW50aWFsc193aXRoaGVsZBgKIAEoCBIRCgllbmdpbmVfaWQYCyABKAwSEAoIb25seV9tYWMYDCABKAwSGAoQd2l0aGhlbGRfYmVjYXVzZRgNIAEoCRIRCglvbmx5X21hY3MYDiADKAwSEgoKZmlyc3RfbG9vaxgPIAEoCBI/ChFjYXJlZnVsX25laWdoYm9ycxgQIAEoDjIkLnBhbm9wdGVzLmVucm9sbC52MS5DYXJlZnVsTmVpZ2hib3JzEhAKCG93bl9tYWNzGBIgAygMEgwKBHRpZWQYEyABKAgSOQoMbG9naW5fY2hhbmdlGBQgASgLMiMucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBMb2dpbkNoYW5nZRITCgtwb3J0X2hlYWx0aBgVIAEoCBITCgtrbm93bl9tYWtlchgWIAEoCRIXCg9zaG93bl9lbmdpbmVfaWQYFyABKAwidAoPU25tcExvZ2luQ2hhbmdlEhEKCWNoYW5nZV9pZBgBIAEoCRI8Cg9uZXdfY3JlZGVudGlhbHMYAiABKAsyIy5wYW5vcHRlcy5lbnJvbGwudjEuU25tcENyZWRlbnRpYWxzEhAKCG9ubHlfbmV3GAMgASgIIn8KD1NubXBDcmVkZW50aWFscxIsCgR1c2VyGAEgASgLMhwucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBVc2VySAASNgoJY29tbXVuaXR5GAIgASgLMiEucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBDb21tdW5pdHlIAEIGCgRraW5kIs4BCghTbm1wVXNlchIMCgRuYW1lGAEgASgJEjsKDWF1dGhfcHJvdG9jb2wYAiABKA4yJC5wYW5vcHRlcy5lbnJvbGwudjEuU25tcEF1dGhQcm90b2NvbBIcCg9hdXRoX3Bhc3NwaHJhc2UYAyABKAlCA4ABARI7Cg1wcml2X3Byb3RvY29sGAQgASgOMiQucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBQcml2UHJvdG9jb2wSHAoPcHJpdl9wYXNzcGhyYXNlGAUgASgJQgOAAQEiJwoNU25tcENvbW11bml0eRIWCgljb21tdW5pdHkYASABKAlCA4ABASJACgdTbm1wVnJmEgwKBG5hbWUYASABKAkSDwoHY29udGV4dBgCIAEoCRIWCgljb21tdW5pdHkYAyABKAlCA4ABASLVAgoMU2luZ2xlRGV2aWNlEjIKBnRhcmdldBgBIAEoCzIiLnBhbm9wdGVzLmVudmVsb3BlLnYxLlNpbmdsZVRhcmdldBIzCgRraW5kGAIgASgOMiUucGFub3B0ZXMuZW5yb2xsLnYxLlNpbmdsZURldmljZS5LaW5kEjgKC2NyZWRlbnRpYWxzGAMgASgLMiMucGFub3B0ZXMuZW5yb2xsLnYxLlNubXBDcmVkZW50aWFscxIRCgllbmdpbmVfaWQYBCABKAwSEAoIb25seV9tYWMYBSABKAwSGAoQaW50ZXJ2YWxfc2Vjb25kcxgGIAEoDRITCgtrbm93bl9tYWtlchgHIAEoCSJOCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIQCgxLSU5EX1BSSU5URVIQARIMCghLSU5EX1VQUxACEhAKDEtJTkRfU1RPUkFHRRADKnAKEENhcmVmdWxOZWlnaGJvcnMSIQodQ0FSRUZVTF9ORUlHSEJPUlNfVU5TUEVDSUZJRUQQABIcChhDQVJFRlVMX05FSUdIQk9SU19BTllXQVkQARIbChdDQVJFRlVMX05FSUdIQk9SU19ORVZFUhACKpgBCgtTbm1wUHJvZmlsZRIcChhTTk1QX1BST0ZJTEVfVU5TUEVDSUZJRUQQABIVChFTTk1QX1BST0ZJTEVfQVVUTxABEhkKFVNOTVBfUFJPRklMRV9TVEFOREFSRBACEhoKFlNOTVBfUFJPRklMRV9DSVNDT19JT1MQAxIdChlTTk1QX1BST0ZJTEVfRVhUUkVNRV9FWE9TEAQq6wEKEFNubXBBdXRoUHJvdG9jb2wSIgoeU05NUF9BVVRIX1BST1RPQ09MX1VOU1BFQ0lGSUVEEAASGgoWU05NUF9BVVRIX1BST1RPQ09MX01ENRABEhsKF1NOTVBfQVVUSF9QUk9UT0NPTF9TSEExEAISHQoZU05NUF9BVVRIX1BST1RPQ09MX1NIQTIyNBADEh0KGVNOTVBfQVVUSF9QUk9UT0NPTF9TSEEyNTYQBBIdChlTTk1QX0FVVEhfUFJPVE9DT0xfU0hBMzg0EAUSHQoZU05NUF9BVVRIX1BST1RPQ09MX1NIQTUxMhAGKpYCChBTbm1wUHJpdlByb3RvY29sEiIKHlNOTVBfUFJJVl9QUk9UT0NPTF9VTlNQRUNJRklFRBAAEhsKF1NOTVBfUFJJVl9QUk9UT0NPTF9OT05FEAESGgoWU05NUF9QUklWX1BST1RPQ09MX0RFUxACEh0KGVNOTVBfUFJJVl9QUk9UT0NPTF9BRVMxMjgQAxIdChlTTk1QX1BSSVZfUFJPVE9DT0xfQUVTMTkyEAQSHQoZU05NUF9QUklWX1BST1RPQ09MX0FFUzI1NhAFEiMKH1NOTVBfUFJJVl9QUk9UT0NPTF9BRVMxOTJfQ0lTQ08QBhIjCh9TTk1QX1BSSVZfUFJPVE9DT0xfQUVTMjU2X0NJU0NPEAdC1AEKFmNvbS5wYW5vcHRlcy5lbnJvbGwudjFCC0NvbmZpZ1Byb3RvUAFaQ2dpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9lbnJvbGwvdjE7ZW5yb2xsdjGiAgNQRViqAhJQYW5vcHRlcy5FbnJvbGwuVjHKAhJQYW5vcHRlc1xFbnJvbGxcVjHiAh5QYW5vcHRlc1xFbnJvbGxcVjFcR1BCTWV0YWRhdGHqAhRQYW5vcHRlczo6RW5yb2xsOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_panoptes_envelope_v1_network, file_panoptes_envelope_v1_passive, file_panoptes_envelope_v1_snapshot]);
 
 /**
  * SealedEyeConfig is an eye's config as the bucket eye-config holds it, under the key
@@ -153,6 +153,13 @@ export type EyeConfig = Message<"panoptes.enroll.v1.EyeConfig"> & {
    * @generated from field: repeated panoptes.enroll.v1.SingleDevice single_devices = 12;
    */
   singleDevices: SingleDevice[];
+
+  /**
+   * How the eye tells its own networks from strange ones that have the same addresses. See KnownNetwork.
+   *
+   * @generated from field: repeated panoptes.enroll.v1.KnownNetwork networks = 13;
+   */
+  networks: KnownNetwork[];
 };
 
 /**
@@ -161,6 +168,92 @@ export type EyeConfig = Message<"panoptes.enroll.v1.EyeConfig"> & {
  */
 export const EyeConfigSchema: GenMessage<EyeConfig> = /*@__PURE__*/
   messageDesc(file_panoptes_enroll_v1_config, 1);
+
+/**
+ * KnownNetwork says who's in a network that the eye is attached to. The eye asks them by ARP before it sends a login anywhere. In another
+ * network, it sends none at all.
+ *
+ * The eye keeps these on its disk. One that's missing in a config, for example after the server was restored, still counts, until a config
+ * says that it's over. Nothing sends a login just because nobody knows the network any more.
+ *
+ * @generated from message panoptes.enroll.v1.KnownNetwork
+ */
+export type KnownNetwork = Message<"panoptes.enroll.v1.KnownNetwork"> & {
+  /**
+   * Never empty, and stays the same if the interface or the range gets another name.
+   *
+   * @generated from field: string network_id = 1;
+   */
+  networkId: string;
+
+  /**
+   * The name of the interface on the host. If the network is not there, the eye looks for it on its other interfaces.
+   *
+   * @generated from field: string interface = 2;
+   */
+  interface: string;
+
+  /**
+   * The gateways that prove by their MAC address which network it is. Any one of them is enough. One that others can have too isn't here,
+   * such as that of a virtual router or a hypervisor.
+   *
+   * @generated from field: repeated panoptes.enroll.v1.KnownNetwork.Neighbor gateways = 3;
+   */
+  gateways: KnownNetwork_Neighbor[];
+
+  /**
+   * Others who are always there. Three of them are enough.
+   *
+   * @generated from field: repeated panoptes.enroll.v1.KnownNetwork.Neighbor members = 4;
+   */
+  members: KnownNetwork_Neighbor[];
+
+  /**
+   * Nobody knows yet who's there, because somebody has just said that it's another network. No login goes out through the interface until
+   * a config says who is, unless another network of the same interface is there. The other interfaces aren't affected.
+   *
+   * @generated from field: bool unknown_yet = 5;
+   */
+  unknownYet: boolean;
+
+  /**
+   * The network isn't the eye's any more, so it forgets it.
+   *
+   * @generated from field: bool over = 6;
+   */
+  over: boolean;
+};
+
+/**
+ * Describes the message panoptes.enroll.v1.KnownNetwork.
+ * Use `create(KnownNetworkSchema)` to create a new message.
+ */
+export const KnownNetworkSchema: GenMessage<KnownNetwork> = /*@__PURE__*/
+  messageDesc(file_panoptes_enroll_v1_config, 2);
+
+/**
+ * @generated from message panoptes.enroll.v1.KnownNetwork.Neighbor
+ */
+export type KnownNetwork_Neighbor = Message<"panoptes.enroll.v1.KnownNetwork.Neighbor"> & {
+  /**
+   * IPv4.
+   *
+   * @generated from field: bytes ip = 1;
+   */
+  ip: Uint8Array;
+
+  /**
+   * @generated from field: bytes mac = 2;
+   */
+  mac: Uint8Array;
+};
+
+/**
+ * Describes the message panoptes.enroll.v1.KnownNetwork.Neighbor.
+ * Use `create(KnownNetwork_NeighborSchema)` to create a new message.
+ */
+export const KnownNetwork_NeighborSchema: GenMessage<KnownNetwork_Neighbor> = /*@__PURE__*/
+  messageDesc(file_panoptes_enroll_v1_config, 2, 0);
 
 /**
  * EngineDiscovery is a network in which every address may be asked for its SNMPv3 engine. Nobody's credentials are
@@ -223,7 +316,7 @@ export type EngineDiscovery = Message<"panoptes.enroll.v1.EngineDiscovery"> & {
  * Use `create(EngineDiscoverySchema)` to create a new message.
  */
 export const EngineDiscoverySchema: GenMessage<EngineDiscovery> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 2);
+  messageDesc(file_panoptes_enroll_v1_config, 3);
 
 /**
  * EngineLook has some addresses of a network asked at once for their SNMPv3 engine: somebody new, or gear that hasn't
@@ -256,7 +349,7 @@ export type EngineLook = Message<"panoptes.enroll.v1.EngineLook"> & {
  * Use `create(EngineLookSchema)` to create a new message.
  */
 export const EngineLookSchema: GenMessage<EngineLook> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 3);
+  messageDesc(file_panoptes_enroll_v1_config, 4);
 
 /**
  * Schedule is when the eye runs a method on a range or an interface.
@@ -304,7 +397,7 @@ export type Schedule = Message<"panoptes.enroll.v1.Schedule"> & {
  * Use `create(ScheduleSchema)` to create a new message.
  */
 export const ScheduleSchema: GenMessage<Schedule> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 4);
+  messageDesc(file_panoptes_enroll_v1_config, 5);
 
 /**
  * Interface is one of the interfaces of the eye's host.
@@ -347,7 +440,7 @@ export type Interface = Message<"panoptes.enroll.v1.Interface"> & {
  * Use `create(InterfaceSchema)` to create a new message.
  */
 export const InterfaceSchema: GenMessage<Interface> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 5);
+  messageDesc(file_panoptes_enroll_v1_config, 6);
 
 /**
  * Listening is what an eye hears on an interface, and the light queries that make hosts talk.
@@ -384,7 +477,7 @@ export type Listening = Message<"panoptes.enroll.v1.Listening"> & {
  * Use `create(ListeningSchema)` to create a new message.
  */
 export const ListeningSchema: GenMessage<Listening> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 6);
+  messageDesc(file_panoptes_enroll_v1_config, 7);
 
 /**
  * Range is a network that the eye scans.
@@ -468,7 +561,7 @@ export type Range = Message<"panoptes.enroll.v1.Range"> & {
  * Use `create(RangeSchema)` to create a new message.
  */
 export const RangeSchema: GenMessage<Range> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 7);
+  messageDesc(file_panoptes_enroll_v1_config, 8);
 
 /**
  * @generated from message panoptes.enroll.v1.AttachedRange
@@ -487,7 +580,7 @@ export type AttachedRange = Message<"panoptes.enroll.v1.AttachedRange"> & {
  * Use `create(AttachedRangeSchema)` to create a new message.
  */
 export const AttachedRangeSchema: GenMessage<AttachedRange> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 8);
+  messageDesc(file_panoptes_enroll_v1_config, 9);
 
 /**
  * @generated from message panoptes.enroll.v1.RoutedRange
@@ -521,7 +614,7 @@ export type RoutedRange = Message<"panoptes.enroll.v1.RoutedRange"> & {
  * Use `create(RoutedRangeSchema)` to create a new message.
  */
 export const RoutedRangeSchema: GenMessage<RoutedRange> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 9);
+  messageDesc(file_panoptes_enroll_v1_config, 10);
 
 /**
  * Exclusion is a network that nobody may touch.
@@ -547,7 +640,7 @@ export type Exclusion = Message<"panoptes.enroll.v1.Exclusion"> & {
  * Use `create(ExclusionSchema)` to create a new message.
  */
 export const ExclusionSchema: GenMessage<Exclusion> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 10);
+  messageDesc(file_panoptes_enroll_v1_config, 11);
 
 /**
  * AppliedEyeConfig is how an eye says, in its heartbeats, which config it runs. The api
@@ -577,7 +670,7 @@ export type AppliedEyeConfig = Message<"panoptes.enroll.v1.AppliedEyeConfig"> & 
  * Use `create(AppliedEyeConfigSchema)` to create a new message.
  */
 export const AppliedEyeConfigSchema: GenMessage<AppliedEyeConfig> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 11);
+  messageDesc(file_panoptes_enroll_v1_config, 12);
 
 /**
  * InfrastructureDevice is a switch, a router or an access point that the eye reads over SNMP.
@@ -709,6 +802,28 @@ export type InfrastructureDevice = Message<"panoptes.enroll.v1.InfrastructureDev
   carefulNeighbors: CarefulNeighbors;
 
   /**
+   * For SNMPv3, with tied: the MAC addresses that the device has said are its own, over a session that was signed, and that an eye has
+   * seen at its address. At most 8. If another engine than engine_id answers, or one whose ID is made from its IP address, the eye asks
+   * everybody on the network who has the address. The credentials only go to that engine if somebody answers, and all that do are among
+   * these. Otherwise, the eye reports SNAPSHOT_ERROR_CODE_OTHER_DEVICE. If its host isn't on that network, it can't ask. Then only
+   * engine_id itself gets them, also if that's made from the IP address. Without any of these, one that's made from it says nothing, and
+   * it's as if engine_id were unset.
+   *
+   * @generated from field: repeated bytes own_macs = 18;
+   */
+  ownMacs: Uint8Array[];
+
+  /**
+   * The credentials are for this device alone, whether or not the server knows of anybody else at its address. If engine_id is unset, it
+   * has never signed anything, and the eye sends nothing if a MAC address answers that isn't among own_macs, or without those, if two do. Nor
+   * does it if it can't see how many do although its host is on that network. The same goes for a first_look, and there, no other engine than engine_id gets anything. An eye that doesn't know this
+   * field goes by engine_id alone, so the server only sends that one while two have the address: see Heartbeat.asks_for_own_macs.
+   *
+   * @generated from field: bool tied = 19;
+   */
+  tied: boolean;
+
+  /**
    * The login that the device takes is being changed, and nobody knows yet whether it has the new one. Unset: it isn't.
    *
    * @generated from field: panoptes.enroll.v1.SnmpLoginChange login_change = 20;
@@ -729,6 +844,15 @@ export type InfrastructureDevice = Message<"panoptes.enroll.v1.InfrastructureDev
    * @generated from field: string known_maker = 22;
    */
   knownMaker: string;
+
+  /**
+   * For SNMPv2c, if there's a router in between: an SNMPv3 engine ID that nobody but this device has. The eye asks for it first, without a
+   * login. If another one answers, or none, the community string isn't sent, and it reports SNAPSHOT_ERROR_CODE_OTHER_DEVICE. Unset: it
+   * doesn't ask.
+   *
+   * @generated from field: bytes shown_engine_id = 23;
+   */
+  shownEngineId: Uint8Array;
 };
 
 /**
@@ -736,7 +860,7 @@ export type InfrastructureDevice = Message<"panoptes.enroll.v1.InfrastructureDev
  * Use `create(InfrastructureDeviceSchema)` to create a new message.
  */
 export const InfrastructureDeviceSchema: GenMessage<InfrastructureDevice> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 12);
+  messageDesc(file_panoptes_enroll_v1_config, 13);
 
 /**
  * SnmpLoginChange is a new login that takes the place of a device's credentials as soon as it has worked once.
@@ -778,7 +902,7 @@ export type SnmpLoginChange = Message<"panoptes.enroll.v1.SnmpLoginChange"> & {
  * Use `create(SnmpLoginChangeSchema)` to create a new message.
  */
 export const SnmpLoginChangeSchema: GenMessage<SnmpLoginChange> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 13);
+  messageDesc(file_panoptes_enroll_v1_config, 14);
 
 /**
  * SnmpCredentials are secrets. They're sealed along with the rest of the config, and nothing
@@ -816,7 +940,7 @@ export type SnmpCredentials = Message<"panoptes.enroll.v1.SnmpCredentials"> & {
  * Use `create(SnmpCredentialsSchema)` to create a new message.
  */
 export const SnmpCredentialsSchema: GenMessage<SnmpCredentials> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 14);
+  messageDesc(file_panoptes_enroll_v1_config, 15);
 
 /**
  * @generated from message panoptes.enroll.v1.SnmpUser
@@ -857,7 +981,7 @@ export type SnmpUser = Message<"panoptes.enroll.v1.SnmpUser"> & {
  * Use `create(SnmpUserSchema)` to create a new message.
  */
 export const SnmpUserSchema: GenMessage<SnmpUser> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 15);
+  messageDesc(file_panoptes_enroll_v1_config, 16);
 
 /**
  * @generated from message panoptes.enroll.v1.SnmpCommunity
@@ -874,7 +998,7 @@ export type SnmpCommunity = Message<"panoptes.enroll.v1.SnmpCommunity"> & {
  * Use `create(SnmpCommunitySchema)` to create a new message.
  */
 export const SnmpCommunitySchema: GenMessage<SnmpCommunity> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 16);
+  messageDesc(file_panoptes_enroll_v1_config, 17);
 
 /**
  * SnmpVrf is a routing table that a device shows in an SNMP context of its own.
@@ -910,7 +1034,7 @@ export type SnmpVrf = Message<"panoptes.enroll.v1.SnmpVrf"> & {
  * Use `create(SnmpVrfSchema)` to create a new message.
  */
 export const SnmpVrfSchema: GenMessage<SnmpVrf> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 17);
+  messageDesc(file_panoptes_enroll_v1_config, 18);
 
 /**
  * @generated from message panoptes.enroll.v1.SingleDevice
@@ -959,7 +1083,7 @@ export type SingleDevice = Message<"panoptes.enroll.v1.SingleDevice"> & {
  * Use `create(SingleDeviceSchema)` to create a new message.
  */
 export const SingleDeviceSchema: GenMessage<SingleDevice> = /*@__PURE__*/
-  messageDesc(file_panoptes_enroll_v1_config, 18);
+  messageDesc(file_panoptes_enroll_v1_config, 19);
 
 /**
  * @generated from enum panoptes.enroll.v1.SingleDevice.Kind
@@ -990,7 +1114,7 @@ export enum SingleDevice_Kind {
  * Describes the enum panoptes.enroll.v1.SingleDevice.Kind.
  */
 export const SingleDevice_KindSchema: GenEnum<SingleDevice_Kind> = /*@__PURE__*/
-  enumDesc(file_panoptes_enroll_v1_config, 18, 0);
+  enumDesc(file_panoptes_enroll_v1_config, 19, 0);
 
 /**
  * CarefulNeighbors is about EDP on Extreme's switches, about LLDP on Cisco's with IOS, and about the devices of each VLAN on

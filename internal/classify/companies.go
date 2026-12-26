@@ -36,6 +36,7 @@ type companies struct {
 	others     map[string]string // what people call those that build for others, by registered name in lower case
 	registered []string          // as the file has them
 	names      map[string]string // what people call them, by the same without case and signs
+	computers  map[string]bool   // whether they sell computers, by what people call them
 }
 
 var marks = []string{"own", "docks", "cards", "parts"}
@@ -64,7 +65,7 @@ func loadCompanies(raw []byte) (*companies, error) {
 	if err := dec.Decode(&groups); err != nil {
 		return nil, fmt.Errorf("classify: companies: %w", err)
 	}
-	c := &companies{whole: map[string]company{}, others: map[string]string{}, names: map[string]string{}}
+	c := &companies{whole: map[string]company{}, others: map[string]string{}, names: map[string]string{}, computers: map[string]bool{}}
 	var problems []error
 	for _, g := range groups {
 		if t, ok := ParseType(g.Is); g.Is != "" && (!ok || t != g.Is) {
@@ -73,6 +74,7 @@ func loadCompanies(raw []byte) (*companies, error) {
 		for i, t := range []table{g.Own, g.Docks, g.Cards, g.Parts} {
 			for name, registered := range t {
 				c.names[plainly(name)] = name
+				c.computers[name] = c.computers[name] || slices.Contains(computers, g.Of)
 				if len(registered) == 0 || registered[0] == "" {
 					registered = list{name}
 				}
@@ -153,6 +155,23 @@ func (c *companies) called(name string) string {
 		return x
 	}
 	return cmp.Or(c.of(name).name, c.of(strings.ReplaceAll(name, "-", " ")).name)
+}
+
+// computers are the groups of those on whose devices people install systems and software, and servers are companies in other
+// groups that sell such devices as well.
+var (
+	computers = []string{"computers", "industrial computers", "many kinds", "telephones and tablets", "thin clients"}
+	servers   = []string{"Advantech", "Cisco", "H3C", "HPE", "Huawei", "Nokia", "ZTE"}
+)
+
+// MakesAppliances reports whether all that a company sells comes with its software, and gets repairs from nobody else: switches,
+// cameras or printers, and no computers. maker is what people call it, as in device_facts. If nobody knows the company, it's false.
+// That decides how sure a device's vulnerabilities are, so whoever changes it raises match.Rules.
+func MakesAppliances(maker string) bool {
+	c := knownCompanies()
+	name := c.called(maker)
+	sells, known := c.computers[name]
+	return known && !sells && !slices.Contains(servers, name)
 }
 
 // brands are what's written on a device whose maker gives the name of the company behind it.

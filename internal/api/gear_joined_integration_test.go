@@ -35,8 +35,8 @@ func TestIntegrationWhatPeopleMakeOneGetsNoLogin(t *testing.T) {
 			c.is(y)
 			y.there(2, "10.0.0.2", true) // it doesn't answer over SNMPv3
 			if c.heard {
-				y.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen)
-					VALUES ('acme', 'east', 'eno2', 'lldp', 'sw-2', '1', 'sw-2', '{bridge}', '{10.0.0.2}', $1, $1)`, y.clock.now())
+				y.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen)
+					VALUES ('acme', 'east', 'eno2', 'lldp', 'sw-2', '1', '00:00:5e:00:02:01', 'sw-2', '{bridge}', '{10.0.0.2}', $1, $1)`, y.clock.now())
 			}
 			y.there(9, "10.0.0.9", false)
 			y.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:00:5e:00:01:01', 'dev-1'), ('acme', '00:00:5e:00:02:01', 'dev-2'), ('acme', '00:00:5e:00:09:01', 'dev-9') ON CONFLICT DO NOTHING`)
@@ -133,8 +133,8 @@ func TestIntegrationWhatIsOnlyChosenIsNeverTried(t *testing.T) {
 func TestIntegrationWhatPeopleMakeOneIsLeftAloneAsAWhole(t *testing.T) {
 	t.Parallel()
 	says := func(f *fixture, id, ip string) {
-		f.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen)
-			VALUES ('acme', 'east', 'eno2', 'lldp', $1, '1', $1, '{bridge}', ARRAY[$2::inet], $3, $3)`, id, ip, f.clock.now())
+		f.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen)
+			VALUES ('acme', 'east', 'eno2', 'lldp', $1, '1', (SELECT mac FROM bindings WHERE ip = $2::inet AND closed_at IS NULL), $1, '{bridge}', ARRAY[$2::inet], $3, $3)`, id, ip, f.clock.now())
 	}
 	for _, c := range []struct {
 		name        string

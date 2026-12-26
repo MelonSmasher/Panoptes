@@ -48,7 +48,7 @@ func TestIntegrationFacts(t *testing.T) {
 		t AS (INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', 'core', now() - make_interval(hours => $2))),
 		u AS (INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT 'acme', 'core', n::date, n FROM generate_series(now() - make_interval(hours => $3) - interval '6 days', now() - make_interval(hours => $3), interval '1 day') n)`
 	base := Asked{Login: V3, Port: 161, ByHand: true}
-	id := func(a Asked) []Device { return []Device{{ID: "core", Eye: "east", Asked: a}} }
+	id := func(a Asked) []Device { return []Device{{ID: "core", Eye: "east", Asks: true, Asked: a}} }
 	is := func(change func(*Asked)) Asked { a := base; change(&a); return a }
 	pressed := func(change func(*Asked)) Asked {
 		a := Asked{Login: V2C, Port: 161, Marked: true}
@@ -347,7 +347,7 @@ func TestIntegrationFacts(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		} else if got, err := Facts(t.Context(), tx, "acme", "east"); err != nil {
 			t.Errorf("%s: %v", name, err)
-		} else if diff := cmp.Diff(id(test.want), got, cmpopts.IgnoreFields(Device{}, "Engine", "MACs", "Strange")); diff != "" {
+		} else if diff := cmp.Diff(id(test.want), got, cmpopts.IgnoreFields(Device{}, "Engine", "MACs", "Strange", "OwnMACs")); diff != "" {
 			t.Errorf("%s (-want +got):\n%s", name, diff)
 		} else {
 			// The address says the same without the device.

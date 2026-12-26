@@ -65,6 +65,7 @@ var asksForConfirmation = []string{
 	"InfrastructureService/AddManagementNetworks", "InfrastructureService/LeaveManagementNetworkAlone",
 	"InfrastructureService/StartAskingManagementNetwork", "InfrastructureService/ReadGear", "InfrastructureService/ReadGearOverV2C", "InfrastructureService/SaveSingleSnmp", "InfrastructureService/TestSingleSnmp",
 	"ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/UpdatePictureSettings",
+	"InfrastructureService/MarkInfrastructureDeviceReplaced",
 }
 
 var asksForNothing = map[string][]string{
@@ -394,6 +395,10 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 	asks[sendingLogin+", bringing a switch back"] = back("east", "10.0.0.30")
 	asks[sendingLogin+", approving a new MAC"] = func(b *browser) error {
 		_, err := b.infrastructure().ApproveInfrastructureMac(ctx, connect.NewRequest(&apiv1.ApproveInfrastructureMacRequest{InfrastructureDeviceId: s.ids["switch"], Mac: "00:00:5e:00:53:99"}))
+		return err
+	}
+	asks[sendingLogin+", saying that a switch was replaced"] = func(b *browser) error {
+		_, err := b.infrastructure().MarkInfrastructureDeviceReplaced(ctx, connect.NewRequest(&apiv1.MarkInfrastructureDeviceReplacedRequest{InfrastructureDeviceId: s.ids["switch"]}))
 		return err
 	}
 	asks[openingManagement+", sending a community string by itself"] = func(b *browser) error {

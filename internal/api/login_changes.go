@@ -171,7 +171,7 @@ func forgetOldLogins(ctx context.Context, tx pgx.Tx, orgID, login string) error 
 	if err != nil {
 		return fmt.Errorf("looking who has only a new login: %w", err)
 	}
-	return forgetEngine(ctx, tx, orgID, true, ids...)
+	return forgetEngine(ctx, tx, orgID, false, true, ids...)
 }
 
 // settleLogins ends the change of a login for the devices that have answered to the new one, as their eye says.
@@ -211,7 +211,7 @@ func (h *heartbeats) settleLogins(ctx context.Context, beat *bus.Heartbeat) erro
 		}
 		// It's the same device, and it has just answered to this login. If that it's read well were forgotten too, each network that was made
 		// because of it would lose its eye until the next reading.
-		if err := forgetEngine(ctx, tx, beat.OrgID, false, done...); err != nil {
+		if err := forgetEngine(ctx, tx, beat.OrgID, false, false, done...); err != nil {
 			return err
 		}
 		h.log.InfoContext(ctx, "devices have taken their new login", "eye", beat.EyeID, "devices", len(done))

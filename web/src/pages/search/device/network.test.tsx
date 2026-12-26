@@ -378,7 +378,7 @@ describe("a switch", () => {
     renderSearch("/device/dev_sw_office/network");
     await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1/ }));
     const details = screen.getByRole("region", { name: "Port Te1/1/1" });
-    expect(details.textContent).toContain("Leads to sw-warehouse, going by who announces themselves there.");
+    expect(details.textContent).toContain("Leads to sw-warehouse, going by what the switches announce.");
     expect(details.textContent).toContain("sw-warehouse announces itself there over LLDP as a switch, from its port Te1/1/2");
     expect(within(details).getByRole("link", { name: "Set it by hand" }).getAttribute("href")).toMatch(/^\/settings\/switches\/edit\/dev_sw_\w+\?port=/);
   });

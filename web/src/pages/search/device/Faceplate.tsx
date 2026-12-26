@@ -326,7 +326,7 @@ const blocks = (ports: SwitchPort[]): SwitchPort[][] => Array.from({ length: Mat
 
 const reasons: Record<string, string> = {
   override: "because an administrator said so",
-  neighbor: "going by who announces themselves there",
+  neighbor: "going by what the switches announce",
   address: "because a switch's own address is behind it",
   waiting: "until it's clear what's behind it",
 };

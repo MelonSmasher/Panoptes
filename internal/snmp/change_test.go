@@ -1,9 +1,11 @@
 package snmp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -435,6 +437,42 @@ func TestOldLoginIsKeptAsLongAsNobodyKnows(t *testing.T) {
 				t.Errorf("start %d: it's %+v, change %+v", n, h, h.Change)
 			}
 			b.restart()
+		}
+	})
+}
+
+// The eye was in another network for hours, where it sends nothing, and the old login's first messages are lost once it's back. That's no hour in
+// which the old one didn't work, so it isn't given up for a new one that doesn't show the interfaces.
+func TestTimeAwayIsNotHeldAgainstTheOldLogin(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, d, was, _ := newcomer(t)
+		var away, lost atomic.Bool
+		b.opts.May = func(context.Context, string, netip.Addr) error {
+			if away.Load() {
+				return errAway
+			}
+			return nil
+		}
+		b.agents["sw"].SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+			if req.User == was.Name && lost.Load() || req.User == "newcomer" && len(req.OIDs) > 0 && req.OIDs[0].HasPrefix(ifTable.entry) {
+				r.Silent = true
+			}
+		})
+		away.Store(true)
+		lost.Store(true)
+		b.apply(1, d)
+		time.Sleep(5 * time.Hour)
+		away.Store(false)
+		b.Back()
+		time.Sleep(40 * time.Minute)
+		if h := b.health("sw"); h.Change.Worked || b.askedAs("newcomer") == 0 {
+			t.Fatalf("while the old one's messages are lost: change %+v, the new one was sent %d times", h.Change, b.askedAs("newcomer"))
+		}
+		lost.Store(false)
+		time.Sleep(2 * time.Hour)
+		if h := b.health("sw"); h.Failure != nil || h.Change.Worked || !h.Change.ReadsWithOld {
+			t.Errorf("the old one works, and it's %+v, change %+v", h, h.Change)
 		}
 	})
 }

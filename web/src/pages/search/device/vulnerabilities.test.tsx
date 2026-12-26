@@ -70,7 +70,7 @@ test("says first what to update, in one line for each piece of software", async 
   });
   const part = await list(/^What to update$/);
   expect(within(part).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-    "Update nginx 1.24.0 to at least 1.25.3", "Update ISC BIND 9.20.17 to a version after 9.20.29", "There's no known repair for Boa 0.94", "Update Exim 4.90 to at least 4.98",
+    "Update nginx 1.24.0 to at least 1.25.3", "Update ISC BIND 9.20.17 to a version after 9.20.29", "No version that repairs Boa 0.94 is known", "Update Exim 4.90 to at least 4.98",
   ]);
   const [nginx, bind, boa, exim] = within(part).getAllByRole("listitem").map((li) => li.textContent);
   expect(nginx).toContain("2 of its vulnerabilities are known to be exploited elsewhere.That ends all 289 of its likely vulnerabilities, 13 of them critical. It's on ports 80, 443 and 8443.");

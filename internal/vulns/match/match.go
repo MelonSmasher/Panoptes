@@ -117,6 +117,10 @@ const (
 	System Caveat = "system"
 	// Client means that only the programs that connect to others have it, and not the server that was found.
 	Client Caveat = "client"
+	// GSSAPI means that it only matters if somebody can log in with GSSAPI, and that the server hasn't shown that.
+	GSSAPI Caveat = "gssapi"
+	// Ciphers means that it only matters with certain ciphers, and that the server hasn't offered those.
+	Ciphers Caveat = "ciphers"
 	// HTTP2 means that it only matters if the server speaks HTTP/2, and that it hasn't offered that.
 	HTTP2 Caveat = "http2"
 )
@@ -175,6 +179,10 @@ type Software struct {
 	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
 	until string
 	http2 HTTP2State
+	ssh   SSHState
+	// appliance says that its maker has built all that's on the device, and on is the system that it has by who has made it.
+	appliance bool
+	on        string
 }
 
 // Service is what was found on one port.
@@ -192,6 +200,10 @@ type Service struct {
 	PassedOn []string
 	// HTTP2 is whether the port has shown that it speaks HTTP/2.
 	HTTP2 HTTP2State
+	// SSH is what it has offered there.
+	SSH SSHState
+	// On is the system that the device has by who has made it, or empty: see SystemBy.
+	On string
 	// Models are the CPE names of the machines that this can be, if it's what a device runs itself. It's exactly one of them.
 	Models []string
 	// OnlyNamed, AnyMachine and Doubt are as in Itself.
@@ -201,7 +213,9 @@ type Service struct {
 
 // New prepares what was found on a service. others are the device's other services. Names that can't
 // be read are left out.
-func New(s Service, others ...Service) Software { return Device(append([]Service{s}, others...))[0] }
+func New(s Service, others ...Service) Software {
+	return Device(append([]Service{s}, others...), false)[0]
+}
 
 // forwarded reports whether nothing that a port says is surely about this device. The nginx in front of Grafana is this one's, and
 // so is the system that it names.
@@ -210,15 +224,17 @@ func (s Service) forwarded(names []name) bool {
 }
 
 // Device prepares what was found on each of a device's services. There can be hundreds, so nothing in here may
-// look at each together with each other.
-func Device(services []Service) []Software {
+// look at each together with each other. appliance says that its maker has built all that's on it, and repairs it. Then software only
+// comes from a distribution if something names that: that its version is one that Red Hat has, too, says nothing.
+func Device(services []Service, appliance bool) []Software {
 	out := make([]Software, len(services))
 	names := map[cpe.Product][]name{}
 	comes := make([]string, len(services)) // the system that each says the device has
 	count := map[string]int{}
 	for i, s := range services {
-		out[i].names, out[i].http2, out[i].models = parse(s), s.HTTP2, modelsOf(s.Models)
+		out[i].names, out[i].http2, out[i].ssh, out[i].models = parse(s), s.HTTP2, s.SSH, modelsOf(s.Models)
 		out[i].onlyNamed, out[i].any, out[i].doubt = s.OnlyNamed, s.AnyMachine, s.Doubt
+		out[i].appliance, out[i].on = appliance, s.On
 		out[i].system = systemOf(s.OS, out[i].names)
 		if s.forwarded(out[i].names) {
 			continue // what it names can belong to a different machine
@@ -229,7 +245,7 @@ func Device(services []Service) []Software {
 				names[n.Key().Canonical()] = append(names[n.Key().Canonical()], n)
 			}
 		}
-		if comes[i] = hostOf(s, out[i]); comes[i] != "" {
+		if comes[i] = hostOf(s, out[i]); comes[i] != "" && (!appliance || comes[i] == s.OS) {
 			count[comes[i]]++
 		}
 	}
@@ -250,7 +266,7 @@ func Device(services []Service) []Software {
 				}
 			}
 		}
-		out[i].system.packaged = builtBySystem(out[i].names, s, systems)
+		out[i].system.packaged = builtBySystem(out[i].names, s, systems, appliance)
 		for j := range out[i].names {
 			out[i].names[j].own = out[i].names[j].byMaker(append(systems, s.OS))
 		}
@@ -316,7 +332,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 25
+const Rules = 26
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -327,7 +343,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v %s %s %v %t %t %s", s.system, s.until, s.http2, s.models, s.onlyNamed, s.any, s.doubt)
+	key := fmt.Sprintf("%+v %s %s %+v %v %t %t %s", s.system, s.until, s.http2, s.ssh, s.models, s.onlyNamed, s.any, s.doubt)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %t %t %t %q %q", n.packaged, n.passedOn, n.between, n.own, n.security, n.String())
 	}

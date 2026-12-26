@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"time"
 )
 
@@ -35,11 +36,14 @@ type pace struct {
 }
 
 // clear is for one frame on an attached link.
-func (g *gate) clear(ctx context.Context, to netip.Addr) error {
+func (g *gate) clear(ctx context.Context, to netip.Addr) error { return g.clearWithin(ctx, to) }
+
+// clearWithin is the same for a frame that has limits of its own besides.
+func (g *gate) clearWithin(ctx context.Context, to netip.Addr, own ...*limiter) error {
 	if g.excluded.contains(to) {
 		return errExcluded
 	}
-	var limits []*limiter
+	limits := slices.Clone(own)
 	for _, p := range g.paces() {
 		if p.prefix.Contains(to) {
 			limits = append(limits, p.limit)

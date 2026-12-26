@@ -41,7 +41,7 @@ import (
 // sweeps one range.
 func beat(applied *enrollv1.AppliedEyeConfig, change ...func(*eyev1.Heartbeat)) *eyev1.Heartbeat {
 	h := &eyev1.Heartbeat{
-		Version: "1.2.3", StartedAt: at(time.Hour), AppliedConfig: applied, Activity: eyev1.Activity_ACTIVITY_COLLECTING, BusNames: bus.Names,
+		Version: "1.2.3", StartedAt: at(time.Hour), AppliedConfig: applied, Activity: eyev1.Activity_ACTIVITY_COLLECTING, BusNames: bus.Names, AsksForOwnMacs: true,
 		Guard:  &eyev1.GuardStatus{State: eyev1.GuardState_GUARD_STATE_OK, CheckedAt: at(0), RuleSet: "abc", VlanInterfaces: []string{"eth0.30"}},
 		Outbox: &eyev1.OutboxStatus{Messages: 3, Bytes: 4000, MaxBytes: 1 << 30},
 		Collectors: []*eyev1.CollectorStatus{

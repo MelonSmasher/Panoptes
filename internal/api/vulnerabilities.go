@@ -217,13 +217,17 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 	if err != nil {
 		return nil, fmt.Errorf("listing what to update: %w", err)
 	}
+	maker, err := vulns.MadeBy(ctx, s.pool, orgID, id)
+	if err != nil {
+		return nil, err
+	}
 	var out []*apiv1.VulnerabilityRepair
 	for _, x := range list {
 		if x.repair.GetUnrepaired() == x.repair.GetVulnerabilities() {
 			out = append(out, x.repair)
 			continue
 		}
-		about := match.Service{CPEs: []string{x.cpe}, OS: x.os}
+		about := match.Service{CPEs: []string{x.cpe}, OS: x.os, On: match.SystemBy(maker)}
 		if len(x.repair.GetPorts()) == 0 {
 			// It may have changed since the matches were found, and then they'll change as well.
 			if itself, _, ok, err := vulns.ItselfOf(ctx, s.pool, orgID, id); err != nil {
@@ -516,7 +520,11 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 				if match.Source(source) == match.Vendor {
 					says = about[cve].vendor
 				}
-				m.Caveats = append(m.Caveats, systemText(match.Needs(c, says)))
+				names, software := match.Needs(c, says)
+				if on := match.OnlyOn(cve); on != nil {
+					names, software = on, false
+				}
+				m.Caveats = append(m.Caveats, systemText(names, software))
 				platform = "" // that says it better
 				continue
 			}
@@ -681,6 +689,10 @@ func caveatText(c match.Caveat) string {
 		return "It only matters on some systems, or together with other software, and Panoptes doesn't know whether that's so here."
 	case match.HTTP2:
 		return "It's only affected if HTTP/2 is on, and it didn't offer that here."
+	case match.GSSAPI:
+		return "It's only affected if GSSAPI login is on, and Panoptes can't see that here."
+	case match.Ciphers:
+		return "Only some ciphers make it possible, and Panoptes hasn't seen those here."
 	case match.Client:
 		return "Only the programs that connect to other servers have it, and not the server that was found here. It matters if somebody uses them on this device."
 	case match.OtherNumbers:

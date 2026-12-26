@@ -839,6 +839,23 @@ test("a MAC address can be approved for SNMPv3 too, and nobody is told of a comm
   await waitFor(() => expect(approveSwitchMac).toHaveBeenCalledWith("switch_office", "00:00:5e:00:53:02"));
 });
 
+test("a switch behind a router was replaced, and is read on once somebody says so", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const list = await sample.switches();
+  const switchReplaced = vi.fn(sample.switchReplaced);
+  const message = "another device answers at its address";
+  const now = list.map((s) => (s.id === "switch_office" ? { ...s, state: "error" as const, message, maybeReplaced: true } : s));
+  renderSettings("/settings/switches", { api: { ...sample, switchReplaced, switches: async () => now } });
+  expect(within(await row("sw-warehouse")).queryByRole("button", { name: "It was replaced sw-warehouse" })).toBeNull();
+  const office = await row("sw-office");
+  await user.click(within(office).getByRole("button", { name: "It was replaced sw-office" }));
+  expect(office.textContent).toContain("Its login goes to whatever answers at 192.0.2.8 now.");
+  await user.click(within(office).getByRole("button", { name: "It was replaced" }));
+  await screen.findByText("sw-office is read again.");
+  expect(switchReplaced).toHaveBeenCalledWith("switch_office");
+});
+
 describe("on the way from a community string to SNMPv3", () => {
   const mac = "00:00:5e:00:53:01";
   const show = async () => {

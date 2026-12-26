@@ -30,6 +30,10 @@ type Device struct {
 	// device, and nobody sees one of them at its address. So another engine there is another device until somebody says
 	// otherwise. A network's login is for whatever gear is there, so it doesn't matter for that.
 	Strange bool
+	// Asks says that its eye looks who has the address before it sends the login to another engine than the one that has signed. OwnMACs
+	// are those that may have it then: what the device lists itself and an eye has seen there, and what somebody has approved.
+	Asks    bool
+	OwnMACs []net.HardwareAddr
 	// Told is what the eye's newest config says about that.
 	Told Only
 	// Next is the login that takes the place of this one, once it has worked. Nil if it isn't being changed, or if this one
@@ -86,6 +90,9 @@ func (d Device) disputed() bool {
 type Only struct {
 	Engine []byte
 	MACs   []net.HardwareAddr
+	// Tied says that the eye goes by the engine and Own together: another engine gets the login if only addresses of Own answer there.
+	Tied bool
+	Own  []net.HardwareAddr
 }
 
 // FirstMAC returns the first approved MAC, or nil.
@@ -98,18 +105,29 @@ func (o Only) FirstMAC() net.HardwareAddr {
 
 // Equal reports whether two say the same.
 func (o Only) Equal(other Only) bool {
-	return bytes.Equal(o.Engine, other.Engine) && slices.EqualFunc(o.MACs, other.MACs, func(a, b net.HardwareAddr) bool {
-		return bytes.Equal(a, b)
-	})
+	same := func(a, b net.HardwareAddr) bool { return bytes.Equal(a, b) }
+	return bytes.Equal(o.Engine, other.Engine) && o.Tied == other.Tied && slices.EqualFunc(o.MACs, other.MACs, same) && slices.EqualFunc(o.Own, other.Own, same)
 }
 
-// Only returns who may have the device's login. While two have its address, that's the engine that has signed there: it's
-// why the login may go out at all. Otherwise it's whichever engine there is, because access points can make up another one
-// whenever they start. A community string can be read by whoever gets it, so an eye that can ask who has the address does
-// so each time against the approved MACs.
+// Only returns who may have the device's login: the engine that has signed there. Access points can make up another one whenever they start,
+// so the eye looks then whether it's the device's own MAC address that answers. That goes for a new login too, before it has worked. An older
+// eye doesn't look, so for that it's whichever engine there is, unless two have the address: the one that has signed is why the login may go
+// out at all then. A community string can be read by whoever gets it, so an eye that can ask who has the address does so each time against the
+// approved MACs.
 func (d Device) Only() Only {
+	g := d.Given()
+	v3 := g.Login && d.Login != V2C || g.Next && *d.Next != V2C
 	switch {
-	case !d.Given().Login:
+	case v3 && d.Asks:
+		only := Only{Engine: d.Engine, Tied: true, Own: d.OwnMACs}
+		if len(d.Last) > 0 {
+			only.Engine = d.Last
+		}
+		if g.Login && d.Login == V2C {
+			only.MACs = d.MACs // it's read with that one until the new one has worked
+		}
+		return only
+	case !g.Login:
 		return Only{} // the new one is a user of SNMPv3 then, and isn't out while two have the address
 	case d.Login != V2C && len(d.Last) > 0:
 		return Only{Engine: d.Last}
@@ -140,7 +158,22 @@ var factsSQL = `
 			OR EXISTS (SELECT 1 FROM addresses n WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address
 				AND n.contest_until IS NOT NULL AND n.contest_until <> 'infinity' AND c.covered_until = n.contest_until))`)) + `,
 		s.contest_held_at IS NOT NULL AS contest_held, CASE WHEN ` + Unheard("d") + ` THEN ` + LastEngine + ` END AS last_engine,
-		s.engine_id, s.told_engine, s.told_macs, s.approved_macs, s.pressed_address_at IS NOT NULL AS pressed_address, s.pressed_attached,
+		s.engine_id, s.told_engine, s.told_macs, s.approved_macs, s.told_tied, s.told_own_macs,
+		coalesce((SELECT h.asks_for_own_macs FROM eye_heartbeats h WHERE h.org_id = $1 AND h.eye_id = d.poller_eye_id), true) AS asks, -- one that has never reported is probably new
+		-- What it has signed that it has, and an eye has seen at its address, counts at once, whether or not a reading has written that down: it can
+		-- have been read before anybody has seen it there, or not at all yet at this address. It has to be what the engine has signed that the
+		-- login is for. What another device lists too says nothing about which of them it is.
+		ARRAY(SELECT o.mac FROM (SELECT mac, true AS known, NULL::timestamptz AS last_at FROM unnest(s.own_macs) k (mac)
+				-- Few have been seen at one address, and a switch can list hundreds.
+				UNION ALL SELECT l.mac, false, max(l.last_at) FROM (SELECT t.mac, t.last_at FROM interface_sightings t WHERE t.org_id = $1 AND t.address_space_id = d.address_space_id AND t.ip = d.address
+						UNION ALL SELECT tb.mac, tb.last_observed FROM bindings tb WHERE tb.org_id = $1 AND tb.address_space_id = d.address_space_id AND tb.ip = d.address AND tb.closed_at IS NULL AND tb.device_id IS NOT NULL AND tb.mac IS NOT NULL
+							AND NOT (jsonb_array_length(tb.sources) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(tb.sources) ts WHERE ts ->> 'method' <> 'snmp_addresses'))) l,
+						LATERAL (SELECT th.engine_id, th.unclear_since, th.port_macs FROM infrastructure_hardware th WHERE th.org_id = $1 AND th.infrastructure_device_id = d.infrastructure_device_id ORDER BY th.first_at DESC LIMIT 1) h
+					WHERE h.engine_id = s.engine_id AND h.unclear_since IS NULL AND NOT l.mac = ANY (s.own_macs)
+						AND (l.mac = ANY (h.port_macs) OR EXISTS (SELECT 1 FROM infrastructure_interfaces ti WHERE ti.org_id = $1 AND ti.infrastructure_device_id = d.infrastructure_device_id AND ti.mac = l.mac)) GROUP BY l.mac) o
+			WHERE (o.known OR o.last_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces oi JOIN infrastructure_devices od USING (org_id, infrastructure_device_id)
+				WHERE oi.org_id = $1 AND oi.mac = o.mac AND od.infrastructure_device_id <> d.infrastructure_device_id AND od.out_of_service_at IS NULL) ORDER BY o.known DESC, o.last_at DESC, o.mac) AS own_macs,
+		s.pressed_address_at IS NOT NULL AS pressed_address, s.pressed_attached,
 		-- A press for an address is over for good once somebody has seen a MAC address there, also if that one is gone again.
 		s.pressed_address_at IS NOT NULL AND EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.mac IS NOT NULL AND NOT ` + itsOwn("b.mac") + `
 			AND (b.closed_at IS NULL OR b.last_observed > s.pressed_address_at) AND ` + seenByOthers("b") + `) AS press_over,
@@ -419,7 +452,7 @@ func readFacts(ctx context.Context, q db.Querier, orgID, eyeID, query string, mo
 	var all []Device
 	var version, encryption, oldEncryption string
 	var old *string // the version of the one that worked last, while that's being changed
-	var approvedMACs []net.HardwareAddr
+	var approvedMACs, ownMACs []net.HardwareAddr
 	var pressedAddress, pressedAttached, ownMAC, named, attachedSpace, attachedPoller, byNetwork, inNetwork, silent, stillRead, approvedSeen, isSwept, isGone bool
 	var network Network
 	var currentMAC net.HardwareAddr
@@ -427,7 +460,7 @@ func readFacts(ctx context.Context, q db.Querier, orgID, eyeID, query string, mo
 	if _, err := pgx.ForEachRow(rows, slices.Concat(
 		[]any{&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent},
 		aboutAddressDest(&a.Asked),
-		[]any{&a.ContestHeld, &a.Last, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
+		[]any{&a.ContestHeld, &a.Last, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &a.Told.Tied, &a.Told.Own, &a.Asks, &ownMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
 	), func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in
@@ -450,6 +483,9 @@ func readFacts(ctx context.Context, q db.Querier, orgID, eyeID, query string, mo
 		} else {
 			a.MACs = nil
 		}
+		if a.OwnMACs = nil; a.Asks && (a.Login != V2C || a.Next != nil && *a.Next != V2C) {
+			a.OwnMACs = ownOrApproved(ownMACs, approvedMACs)
+		}
 		a.Strange = len(approvedMACs) > 0 && !slices.ContainsFunc(approvedMACs, func(m net.HardwareAddr) bool { return bytes.Equal(m, currentMAC) })
 		a.ApprovedPair = a.ApprovedPair && attachedPoller
 		a.NoApprovedMAC = a.Login == V2C && (attachedSpace || byNetwork && len(currentMAC) > 0 && !ownMAC) && len(approvedMACs) == 0
@@ -470,6 +506,21 @@ func readFacts(ctx context.Context, q db.Querier, orgID, eyeID, query string, mo
 		return nil, fmt.Errorf("mayuse: reading what speaks for the logins of eye %s: %w", eyeID, err)
 	}
 	return all, nil
+}
+
+// maxOwnMACs is how many MAC addresses an eye is told that a device has.
+const maxOwnMACs = 8
+
+// ownOrApproved returns those that count as a device's own, in order. What somebody has approved comes first.
+func ownOrApproved(own, approved []net.HardwareAddr) []net.HardwareAddr {
+	var all []net.HardwareAddr
+	for _, m := range slices.Concat(approved, own) {
+		if len(all) < maxOwnMACs && len(m) == 6 && !slices.ContainsFunc(all, func(o net.HardwareAddr) bool { return bytes.Equal(m, o) }) {
+			all = append(all, slices.Clone(m))
+		}
+	}
+	slices.SortFunc(all, func(a, b net.HardwareAddr) int { return bytes.Compare(a, b) })
+	return all
 }
 
 // OldInUse is an SQL condition: the login of a device in infrastructure_snmp is being changed, and it's still read with the one

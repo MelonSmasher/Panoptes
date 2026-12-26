@@ -528,9 +528,9 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 				auth_protocol = EXCLUDED.auth_protocol, priv_protocol = EXCLUDED.priv_protocol, login_id = EXCLUDED.login_id, login_copy = EXCLUDED.login_copy, login_since = EXCLUDED.login_since,
 				-- Somebody has chosen just this one for the device.
 				login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL,
+				-- Which MAC addresses are the device's doesn't go by its login. If it's read at another address, whoever calls this forgets them.
 				approved_macs = CASE
-					WHEN EXCLUDED.version <> 'v2c' THEN '{}'::macaddr[]
-					WHEN (`+mayuse.VersionInUse("infrastructure_snmp")+`) <> 'v2c' AND cardinality(infrastructure_snmp.approved_macs) = 0 THEN EXCLUDED.approved_macs
+					WHEN EXCLUDED.version = 'v2c' AND (`+mayuse.VersionInUse("infrastructure_snmp")+`) <> 'v2c' AND cardinality(infrastructure_snmp.approved_macs) = 0 THEN EXCLUDED.approved_macs
 					ELSE infrastructure_snmp.approved_macs
 				END,
 				careful_neighbors = EXCLUDED.careful_neighbors`,
@@ -799,6 +799,8 @@ func notSent(why, help string) string {
 	return said
 }
 
+const twoAnswer = "Two devices are answering for this address at once (%s), so nothing was sent. Find out why two devices share this address before approving another MAC address."
+
 // judgeInfrastructure fills in how reading a device goes, by what its eye said last. If its eye isn't given the login, that
 // says more than what the eye makes of it. other says that other hardware has signed at its address, and v2c that it's read
 // over SNMPv2c now, whatever login it's changing to.
@@ -894,14 +896,34 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 		if state > d.GetState() {
 			say(state, "%s", c.GetMessage())
 		}
+		if !v2c && c.GetState() == "error" {
+			// The eye names who has the address. Somebody can say that it's the device all the same.
+			if _, after, ok := strings.Cut(c.GetMessage(), "and the MAC address "); ok {
+				raw, _, isnt := strings.Cut(after, " isn't one of the device's")
+				if mac, err := parseUnicastMAC(raw); isnt && err == nil && !slices.Contains(d.GetApprovedMacs(), mac) {
+					d.MacMismatch, d.CurrentMac = true, mac
+				}
+			}
+			// The eye says why in full, and that stays with the methods. What helps is a button beside this.
+			_, after, unknown := strings.Cut(c.GetMessage(), "two devices have its address (")
+			switch raw, _, _ := strings.Cut(after, ")"); {
+			case unknown:
+				d.MacMismatch, d.CurrentMac = true, ""
+				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, twoAnswer, raw)
+			case strings.Contains(c.GetMessage(), "two devices have its address"):
+				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "two devices have its address")
+			case strings.HasPrefix(c.GetMessage(), "something else answers at this address now"):
+				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "another device answers at its address")
+			}
+			d.MaybeReplaced = d.GetMaybeReplaced() || strings.Contains(c.GetMessage(), "If it was replaced, say so on its page")
+		}
 		if v2c && c.GetState() == "error" && strings.Contains(c.GetMessage(), "belongs to another device now") {
 			d.MacMismatch = true
 			if strings.Contains(c.GetMessage(), "two at once") {
 				d.CurrentMac = ""
 				if _, after, ok := strings.Cut(c.GetMessage(), "("); ok {
 					if raw, _, ok := strings.Cut(after, ")"); ok {
-						say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR,
-							"Two devices are answering for this address at once (%s), so nothing was sent. Find out why two devices share this address before approving another MAC address.", raw)
+						say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, twoAnswer, raw)
 					}
 				}
 			} else if d.CurrentMac == "" || slices.Contains(d.ApprovedMacs, d.CurrentMac) {
@@ -1000,17 +1022,25 @@ func (s infrastructureService) CreateInfrastructureDevice(ctx context.Context, r
 }
 
 // forgetEngine is for devices whose eyes are about to be told something else. Call it before that: what they've read until
-// then doesn't say any more whom the login is for, and neither may the config that's written now. With another address,
-// port or login, nobody has proved anything either. Whoever calls it has locked the settings, so no other config is
-// written in between, and the next one has a higher version than all until now.
-func forgetEngine(ctx context.Context, tx pgx.Tx, orgID string, another bool, ids ...string) error {
-	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET engine_id = CASE WHEN $3 THEN NULL ELSE s.engine_id END,
-			engine_after = greatest(0, (SELECT max(c.version) FROM infrastructure_devices d JOIN eye_configs c ON c.org_id = d.org_id AND c.eye_id = d.poller_eye_id
-				WHERE d.org_id = $1 AND d.infrastructure_device_id = s.infrastructure_device_id),
+// then doesn't say any more whom the login is for, and neither may the config that's written now. Whoever calls it has locked the settings, so
+// no other config is written in between, and the next one has a higher version than all until now.
+//
+// moved says that they're read at another address from now on, where nobody has proved anything, or that other hardware is in their place, as
+// somebody has said with the password: only then is it forgotten which engine is theirs.
+// another says that the address, the port or the login is another one, or that something else can be there by now. That says nothing against
+// their engine, but whatever was read before that doesn't count any more.
+func forgetEngine(ctx context.Context, tx pgx.Tx, orgID string, moved, another bool, ids ...string) error {
+	const newest = `greatest(0, (SELECT max(c.version) FROM eye_configs c WHERE c.org_id = d.org_id AND c.eye_id = d.poller_eye_id),
 				-- After an older database was restored, the eye can have a newer one than any in there.
-				(SELECT h.applied_config_version FROM infrastructure_devices d JOIN eye_heartbeats h ON h.org_id = d.org_id AND h.eye_id = d.poller_eye_id
-				WHERE d.org_id = $1 AND d.infrastructure_device_id = s.infrastructure_device_id))
-		WHERE s.org_id = $1 AND s.infrastructure_device_id = ANY ($2)`, orgID, ids, another); err != nil {
+				(SELECT h.applied_config_version FROM eye_heartbeats h WHERE h.org_id = d.org_id AND h.eye_id = d.poller_eye_id))`
+	if another { // a device comes before its login, see internal/db/lock_order.go
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices d SET moved_after = greatest(d.moved_after, `+newest+`) WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2)`, orgID, ids); err != nil {
+			return fmt.Errorf("noting from which config on a device's readings count: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s SET engine_id = CASE WHEN $3 THEN NULL ELSE s.engine_id END, own_macs = CASE WHEN $3 THEN '{}' ELSE s.own_macs END,
+			engine_after = (SELECT `+newest+` FROM infrastructure_devices d WHERE d.org_id = $1 AND d.infrastructure_device_id = s.infrastructure_device_id)
+		WHERE s.org_id = $1 AND s.infrastructure_device_id = ANY ($2)`, orgID, ids, moved); err != nil {
 		return fmt.Errorf("forgetting whom a login was for: %w", err)
 	}
 	if !another {
@@ -1022,10 +1052,6 @@ func forgetEngine(ctx context.Context, tx pgx.Tx, orgID string, another bool, id
 	}
 	// What was read before says nothing about another address, port or login. Otherwise, a mistyped address would send the login to
 	// everything around it: see makeNetworks. And ingest turns down whatever an eye still sends from an older config: that can be a week's worth.
-	if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices d SET moved_after = greatest(d.moved_after, s.engine_after) FROM infrastructure_snmp s
-		WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2) AND s.org_id = $1 AND s.infrastructure_device_id = d.infrastructure_device_id`, orgID, ids); err != nil {
-		return fmt.Errorf("noting from which config on a device's readings count: %w", err)
-	}
 	if _, err := tx.Exec(ctx, `DELETE FROM collection_coverage WHERE org_id = $1 AND target_kind = 'device' AND target = ANY ($2)`, orgID, ids); err != nil {
 		return fmt.Errorf("forgetting that a device was read: %w", err)
 	}
@@ -1143,8 +1169,9 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 				return err
 			}
 		}
+		moved := was.GetAddress() != d.address.String() || was.GetAddressSpaceId() != d.space
 		if another := elsewhere || a != nil && (a.login == "" || a.login != login); another || old.GetPoller().GetId() != d.eye {
-			if err := forgetEngine(ctx, tx, who.orgID, another, d.id); err != nil {
+			if err := forgetEngine(ctx, tx, who.orgID, moved, another, d.id); err != nil {
 				return err
 			}
 		}
@@ -1338,8 +1365,8 @@ func (s infrastructureService) BringInfrastructureDeviceBack(ctx context.Context
 				return err
 			}
 		}
-		// Something else can have its address by now.
-		if err := forgetEngine(ctx, tx, who.orgID, true, id); err != nil {
+		// Something else can have its address by now, and doesn't get its login.
+		if err := forgetEngine(ctx, tx, who.orgID, false, true, id); err != nil {
 			return err
 		}
 		if err := s.tellPollers(ctx, tx, who.orgID, d.eye); err != nil {
@@ -1436,14 +1463,14 @@ func (s infrastructureService) ApproveInfrastructureMac(ctx context.Context, req
 		if len(old.GetApprovedMacs()) >= maxApprovedMACs {
 			return refuse(connect.CodeFailedPrecondition, "a switch can have at most %d approved MAC addresses; remove an old one first", maxApprovedMACs)
 		}
+		if err := otherIsWanted(ctx, tx, who.orgID, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = array_append(approved_macs, $3::macaddr), stopped_by_itself = '',
 				pressed_attached = EXISTS (SELECT 1 FROM infrastructure_devices d JOIN ranges r ON r.org_id = d.org_id AND r.eye_id = d.poller_eye_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address
 					WHERE d.org_id = $1 AND d.infrastructure_device_id = $2)
 			WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id, norm); err != nil {
 			return fmt.Errorf("approving a device's MAC address: %w", err)
-		}
-		if err := otherIsWanted(ctx, tx, who.orgID, id); err != nil {
-			return err
 		}
 		if err := s.tellPollers(ctx, tx, who.orgID, old.GetPoller().GetId()); err != nil {
 			return err
@@ -1484,7 +1511,8 @@ func (s infrastructureService) RemoveInfrastructureMac(ctx context.Context, req 
 			leaveOut(ctx)
 			return nil
 		}
-		if len(old.GetApprovedMacs()) <= 1 {
+		// Over SNMPv2c, the login is for nobody without one. Over SNMPv3, it's for the device that has signed there, so an approval can just end.
+		if len(old.GetApprovedMacs()) <= 1 && old.GetAccess().GetVersionInUse() == "v2c" {
 			return refuse(connect.CodeFailedPrecondition, "a switch must keep at least one approved MAC address; approve the new one first")
 		}
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = array_remove(approved_macs, $3::macaddr) WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id, norm); err != nil {
@@ -1502,6 +1530,63 @@ func (s infrastructureService) RemoveInfrastructureMac(ctx context.Context, req 
 		return nil, err
 	}
 	s.log.InfoContext(ctx, "removed an approved MAC address from a switch", "infrastructure_device", id, "mac", norm, "by", who.id)
+	return connect.NewResponse(resp), nil
+}
+
+// MarkInfrastructureDeviceReplaced implements the service.
+func (s infrastructureService) MarkInfrastructureDeviceReplaced(ctx context.Context, req *connect.Request[apiv1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[apiv1.MarkInfrastructureDeviceReplacedResponse], error) {
+	who, id := caller(ctx), req.Msg.GetInfrastructureDeviceId()
+	resp := &apiv1.MarkInfrastructureDeviceReplacedResponse{}
+	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
+		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
+		if err != nil {
+			return err
+		}
+		name := old.GetSettings().GetName()
+		switch {
+		case old.GetOutOfServiceAt() != nil:
+			return refuse(connect.CodeFailedPrecondition, "%s is out of service; bring it back first", name)
+		case old.GetPoller() == nil:
+			return refuse(connect.CodeFailedPrecondition, "nobody reads %s; choose an eye for it first", name)
+		case old.GetAccess() == nil:
+			return refuse(connect.CodeFailedPrecondition, "there's no login for this device yet")
+		case old.GetAccess().GetVersionInUse() == "v2c":
+			return refuse(connect.CodeFailedPrecondition, "%s is read over SNMPv2c; approve its new MAC address instead", name)
+		case old.GetDisplacedAt() != nil:
+			return refuse(connect.CodeFailedPrecondition, "something else can be at %s now, so nobody reads %s there; it goes on by itself once it's found, or enter the address that it has now", old.GetSettings().GetAddress(), name)
+		}
+		var nothing bool
+		if err := tx.QueryRow(ctx, `SELECT engine_id IS NULL AND own_macs = '{}' AND approved_macs = '{}' FROM infrastructure_snmp WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id).Scan(&nothing); err != nil {
+			return fmt.Errorf("reading what's known of a device that was replaced: %w", err)
+		}
+		if nothing { // it's for whoever answers there already
+			resp.Device = old
+			leaveOut(ctx)
+			return nil
+		}
+		// Somebody says, with the password, which device it is. So other hardware doesn't stop its reading any more.
+		d := &infrastructure{id: id, name: name}
+		if err := d.setByHand(ctx, tx, who.orgID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = '{}' WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id); err != nil {
+			return fmt.Errorf("forgetting the MAC addresses of a device that was replaced: %w", err)
+		}
+		if err := forgetEngine(ctx, tx, who.orgID, true, true, id); err != nil {
+			return err
+		}
+		if err := s.tellPollers(ctx, tx, who.orgID, old.GetPoller().GetId()); err != nil {
+			return err
+		}
+		if resp.Device, err = s.getInfrastructure(ctx, tx, who.orgID, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, logged{"switch.replaced", id, name, facts{}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.log.InfoContext(ctx, "a switch was replaced, somebody says", "infrastructure_device", id, "by", who.id)
 	return connect.NewResponse(resp), nil
 }
 

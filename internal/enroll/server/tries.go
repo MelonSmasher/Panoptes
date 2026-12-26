@@ -47,7 +47,7 @@ func (c Configs) addTries(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeCo
 		}
 		d := &enrollv1.InfrastructureDevice{
 			InfrastructureDeviceId: t.ID, Ip: t.At.AsSlice(), Port: mayuse.Port, AddressSpaceId: t.Space, Profile: enrollv1.SnmpProfile_SNMP_PROFILE_AUTO,
-			Credentials: credentials, EngineId: t.Engine, FirstLook: true,
+			Credentials: credentials, EngineId: t.Engine, FirstLook: true, Tied: true,
 		}
 		for _, m := range notInAFirstLook {
 			d.Schedules = append(d.Schedules, &enrollv1.Schedule{Method: m, Off: true})

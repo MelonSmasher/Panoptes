@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -40,13 +41,31 @@ func inside(ip, network string) string {
 }
 
 // lookedFor is an SQL condition: a device that's read because of a management network, and isn't where it was. Something
-// else is there, or it has been silent for a while and an eye sees its MAC address somewhere else. So it isn't in the list
-// at its old address, and wherever it is now, it's something that nobody reads yet.
+// else is there, or its eye has found another engine there, and an eye sees a MAC address that isn't the device's, or it has
+// been silent for a while and an eye sees its MAC address somewhere else. So it isn't in the list at its old address, and wherever it is now, it's something that nobody reads yet.
 func lookedFor(d, now string) string {
 	return `(` + d + `.displaced_at IS NOT NULL OR ` + d + `.by_network AND ` + d + `.out_of_service_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM infrastructure_state st WHERE st.org_id = ` + d + `.org_id AND st.infrastructure_device_id = ` + d + `.infrastructure_device_id AND st.answered_at > ` + now + `::timestamptz - interval '20 minutes')
-		AND EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = ` + d + `.org_id AND lb.device_id = ` + d + `.device_id AND lb.closed_at IS NULL AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip <> ` + d + `.address)
-		AND NOT EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = ` + d + `.org_id AND lb.device_id = ` + d + `.device_id AND lb.closed_at IS NULL AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip = ` + d + `.address))`
+		AND (EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = ` + d + `.org_id AND lb.device_id = ` + d + `.device_id AND lb.closed_at IS NULL AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip <> ` + d + `.address)
+			AND NOT EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = ` + d + `.org_id AND lb.device_id = ` + d + `.device_id AND lb.closed_at IS NULL AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip = ` + d + `.address)
+			OR ` + strangerAt(d) + `))`
+}
+
+// strangerAt is an SQL condition: the eye of a device has asked at its address since the device has last answered, and has found another
+// engine, which it hasn't sent the login. And since then, an eye sees a MAC address there that isn't the device's, by what its eye was told:
+// one that it only lists doesn't get the login either. The device goes on being asked, and if it comes back, it's read as before. Meanwhile, whoever is there is like something new.
+func strangerAt(d string) string {
+	const since = `coalesce((SELECT ls.answered_at FROM infrastructure_state ls WHERE ls.org_id = lc.org_id AND ls.infrastructure_device_id = lc.target), 'epoch')`
+	notIts := func(mac string) string {
+		return `CASE WHEN (SELECT ls.told_tied FROM infrastructure_snmp ls WHERE ls.org_id = lc.org_id AND ls.infrastructure_device_id = lc.target)
+			THEN NOT EXISTS (SELECT 1 FROM infrastructure_snmp ls WHERE ls.org_id = lc.org_id AND ls.infrastructure_device_id = lc.target AND ` + mac + ` = ANY (ls.told_own_macs))
+			ELSE NOT EXISTS (SELECT 1 FROM infrastructure_interfaces li WHERE li.org_id = lc.org_id AND li.infrastructure_device_id = lc.target AND li.mac = ` + mac + `) END`
+	}
+	return `EXISTS (SELECT 1 FROM collection_coverage lc WHERE lc.org_id = ` + d + `.org_id AND lc.target_kind = 'device' AND lc.target = ` + d + `.infrastructure_device_id AND lc.eye_id = ` + d + `.poller_eye_id
+		AND NOT lc.last_ok AND split_part(lc.last_error, ':', 1) = 'other_device' AND lc.last_started_at > ` + since + `
+		AND (EXISTS (SELECT 1 FROM interface_sightings lt WHERE lt.org_id = lc.org_id AND lt.address_space_id = ` + d + `.address_space_id AND lt.ip = ` + d + `.address AND lt.last_at > ` + since + ` AND ` + notIts("lt.mac") + `)
+			OR EXISTS (SELECT 1 FROM bindings lb WHERE lb.org_id = lc.org_id AND lb.address_space_id = ` + d + `.address_space_id AND lb.ip = ` + d + `.address AND lb.closed_at IS NULL AND NOT lb.contested AND lb.device_id IS NOT NULL
+				AND lb.last_observed > ` + since + ` AND lb.mac IS NOT NULL AND ` + notIts("lb.mac") + `)))`
 }
 
 // find is a device in a management network that something says is gear.
@@ -696,7 +715,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 	reads := map[netip.Addr]*apiv1.Named{}
 	rows, _ = tx.Query(ctx, `SELECT DISTINCT ON (a.ip) a.ip, d.infrastructure_device_id, d.name FROM infrastructure_addresses a JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
-		WHERE a.org_id = $1 AND a.address_space_id = $2 AND `+inside("a.ip", "$3")+` AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL ORDER BY a.ip, d.created_at`, orgID, space, cidr)
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND `+inside("a.ip", "$3")+` AND d.poller_eye_id IS NOT NULL AND NOT (a.ip = d.address AND `+lookedFor("d", "$4")+`) AND d.displaced_at IS NULL ORDER BY a.ip, d.created_at`, orgID, space, cidr, s.now())
 	if _, err := pgx.ForEachRow(rows, []any{&ip, &id, &name}, func() error { reads[ip.Unmap()] = &apiv1.Named{Id: id, Name: name}; return nil }); err != nil {
 		return nil, fmt.Errorf("reading which addresses gear says are its own: %w", err)
 	}
@@ -741,8 +760,16 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			f.Maker = or(f.GetMaker(), maker)
 		}
 	}
-	rows, _ = tx.Query(ctx, `SELECT address FROM infrastructure_devices WHERE org_id = $1 AND address_space_id = $2 AND `+inside("address", "$3")+` AND by_network AND displaced_at IS NOT NULL AND other_at IS NULL AND out_of_service_at IS NULL`, orgID, space, cidr)
-	if _, err := pgx.ForEachRow(rows, []any{&ip}, func() error {
+	rows, _ = tx.Query(ctx, `SELECT d.address, (SELECT h.engine_id FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1),
+			-- That it was there before says nothing: whoever has the address by now is somebody else.
+			EXISTS (SELECT 1 FROM interface_sightings t JOIN infrastructure_interfaces i ON i.org_id = t.org_id AND i.mac = t.mac WHERE t.org_id = d.org_id AND t.address_space_id = d.address_space_id AND t.ip = d.address
+				AND i.infrastructure_device_id = d.infrastructure_device_id AND t.last_at >= d.displaced_at)
+			AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = d.org_id AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND b.mac IS NOT NULL
+				AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces i WHERE i.org_id = d.org_id AND i.infrastructure_device_id = d.infrastructure_device_id AND i.mac = b.mac))
+		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.address_space_id = $2 AND `+inside("d.address", "$3")+` AND d.by_network AND d.displaced_at IS NOT NULL AND d.other_at IS NULL AND d.out_of_service_at IS NULL`, orgID, space, cidr)
+	var lastEngine []byte
+	var ownSeen bool
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &lastEngine, &ownSeen}, func() error {
 		ip = ip.Unmap()
 		f := byAddress[ip]
 		if f == nil && len(answers[ip]) > 0 {
@@ -750,11 +777,20 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 			f.answers = append(f.answers, answers[ip]...)
 		}
 		if f != nil {
-			f.home = f.Record == nil
+			// Whoever has the address now isn't it because of that. The one that has signed there is, and its own MAC address says so too.
+			f.home = f.Record == nil && (ownSeen || lastEngine != nil && !ofAnAddress(lastEngine) && slices.ContainsFunc(f.answers, func(a engineAnswer) bool { return a.ip == ip && bytes.Equal(a.engine, lastEngine) }))
 		}
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading what's looked at anew: %w", err)
+	}
+	// Whoever answers at an address isn't what went out of service because of that. It has to be its engine, and nobody's else. At its old address,
+	// an ID that's made from that one is whoever's who has it now, so there it takes one of its MAC addresses too.
+	itsEngine := func(g goneGear, ip netip.Addr, here bool) bool {
+		if slices.ContainsFunc(answers[ip], func(a engineAnswer) bool { return a.at.After(g.since) && string(a.engine) != g.engine }) {
+			return false
+		}
+		return !here || !ofAnAddress([]byte(g.engine)) || slices.Contains(g.macs, who[ip].mac)
 	}
 	for _, g := range gone {
 		home := g.space == space && cidr.Contains(g.at)
@@ -768,6 +804,9 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 				if f == nil {
 					f = add(partAt(ip), ip)
 					f.answers = append(f.answers, list...)
+				}
+				if !itsEngine(g, ip, here) {
+					continue // it's in the list, and something else has to say that it's gear
 				}
 				if f.goneEngine != "" && f.goneEngine == string(list[0].engine) {
 					continue // two were read there, and it's the other one
@@ -872,7 +911,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 				f.heldUntil = w.seen.Add(time.Hour)
 			}
 		}
-		f.strong = slices.ContainsFunc(f.Marks, networkMarked) || f.trace != nil || f.home || !f.goneSince.IsZero()
+		f.strong = f.saysItsGear() && (!f.somebodyElse || onlyGear(f.mac)) || f.has(apiv1.GearMark_GEAR_MARK_CLASSIFIED) || f.trace != nil || f.home || !f.goneSince.IsZero()
 		f.open = f.Record == nil && !f.other && slices.ContainsFunc(f.at, func(ip netip.Addr) bool { return n.isOpen(ip, who[ip].mac, answers[ip]) })
 		f.wasOpen = f.Record == nil && slices.ContainsFunc(f.at, n.wasOpen)
 		f.strong = (f.strong || f.open) && !f.single
@@ -888,7 +927,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 const answeredSince = `EXISTS (SELECT 1 FROM engine_answers fa WHERE fa.org_id = d.org_id AND fa.address_space_id = d.address_space_id AND fa.ip = d.address AND fa.answered_at > d.out_of_service_at)`
 
 // goneGear is gear that Panoptes took out of service itself, and that its network looks for: over SNMPv3 by its engine, and otherwise by its MAC
-// addresses.
+// addresses. If it's back with another engine, it's looked at like anything else, once the network says that it's gear.
 type goneGear struct {
 	id, space string
 	at        netip.Addr
@@ -907,8 +946,8 @@ func (s infrastructureService) goneFrom(ctx context.Context, q db.Querier, org s
 		return nil, err
 	}
 	rows, _ := q.Query(ctx, `SELECT d.infrastructure_device_id, d.address_space_id, d.address, d.out_of_service_at, CASE WHEN s.version = 'v3' THEN `+mayuse.LastEngine+` END,
-			CASE WHEN s.version = 'v3' THEN '{}' ELSE ARRAY(SELECT DISTINCT m::text FROM unnest(s.approved_macs || (
-				SELECT h.port_macs FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1)) m) END, `+mayuse.StrangerAt("d")+`
+			ARRAY(SELECT DISTINCT m::text FROM unnest(s.approved_macs || CASE WHEN s.version = 'v3' THEN s.own_macs ELSE '{}' END || (
+				SELECT h.port_macs FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1)) m), `+mayuse.StrangerAt("d")+`
 		FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
 		WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2) AND d.retired_after IS NOT NULL AND d.same_as IS NULL
 		ORDER BY d.out_of_service_at, d.infrastructure_device_id COLLATE "C"`, org, looks)

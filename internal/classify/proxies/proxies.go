@@ -153,8 +153,11 @@ func Of(s *enrichv1.Service) Proxy {
 
 // Signs returns as much of a service as Of needs to say the same of it later, once the service itself is gone. The page is only in
 // there if Of went by it, so it's one that a proxy has itself. The headers and what was agreed on within TLS also show whether the port
-// speaks HTTP/2.
+// speaks HTTP/2. Of SSH, it's what the server has offered, because some vulnerabilities go by that.
 func Signs(s *enrichv1.Service) *enrichv1.Service {
+	if x := s.GetSsh(); x != nil {
+		return &enrichv1.Service{Protocol: s.GetProtocol(), Ssh: &enrichv1.Ssh{KexAlgorithms: x.GetKexAlgorithms(), Ciphers: x.GetCiphers(), Macs: x.GetMacs()}}
+	}
 	out := &enrichv1.Service{Protocol: s.GetProtocol(), Product: s.GetProduct(), Data: s.GetData()}
 	for _, a := range s.GetAbout() {
 		out.About = append(out.About, &enrichv1.About{Rule: a.GetRule()})

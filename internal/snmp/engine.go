@@ -89,6 +89,13 @@ type tie struct {
 	engine []byte
 	// other is the engine ID that something was about to be signed for. The session is over then.
 	other []byte
+	// allow is asked before anything is signed for an engine that nobody expects, or whose ID says nothing about which device it is. It
+	// returns why that may not be, for people. nil: an unexpected one is refused, and if there's none to expect, any will do.
+	allow func(engine []byte) error
+	// always asks it for the expected one too.
+	always  bool
+	allowed bool  // the session is with the one that it has allowed
+	why     error // what it has said
 }
 
 var (
@@ -115,13 +122,28 @@ func (t *tie) check(msg []byte) error {
 		return nil
 	case t.private && flags&flagPriv == 0:
 		return errNotPrivate
+	}
+	is := bytes.Equal(t.engine, sec.EngineID)
+	switch {
+	case t.allow != nil && !t.allowed && (!is || t.always || ofAnAddress(sec.EngineID)):
+		if t.why = t.allow(sec.EngineID); t.why != nil {
+			t.other = bytes.Clone(sec.EngineID)
+			return errOtherEngine
+		}
+		t.engine, t.allowed = bytes.Clone(sec.EngineID), true
 	case t.engine == nil:
 		t.engine = bytes.Clone(sec.EngineID)
-	case !bytes.Equal(t.engine, sec.EngineID):
+	case !is:
 		t.other = bytes.Clone(sec.EngineID)
 		return errOtherEngine
 	}
 	return nil
+}
+
+// ofAnAddress says that an engine ID is made from an IP address (RFC 3411, section 5, formats 1 and 2). Whoever gets the address next has
+// the same one, if it's of the same maker, so it doesn't tell two devices apart.
+func ofAnAddress(engine []byte) bool {
+	return len(engine) >= 5 && engine[0]&0x80 != 0 && (engine[4] == 1 && len(engine) == 9 || engine[4] == 2 && len(engine) == 21)
 }
 
 // ErrNoEngine means that nobody answered in SNMPv3. It can be off, or the device only knows SNMPv2c.

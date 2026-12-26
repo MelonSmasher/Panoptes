@@ -288,9 +288,9 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 		// A stack has split, and a larger part can be somewhere else. This one is read on at once, as a device of its own:
 		// whoever tends the tries sees to that, and to who has the history. With half of it here, there's nothing to ask.
 		for _, sql := range []string{
+			`UPDATE infrastructure_devices SET displaced_at = $3, other_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2 AND ($4::text[], $5::text[], $6::timestamptz, $7::bytea) IS NOT NULL`,
 			`UPDATE infrastructure_hardware SET part_since = $3, part_serials = $4, part_ports = $5::text[]::macaddr[], identity_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2 AND first_at = $6 AND $7::bytea IS NOT NULL`,
 			`UPDATE infrastructure_snmp SET engine_id = $7 WHERE org_id = $1 AND infrastructure_device_id = $2 AND ($3::timestamptz, $4::text[], $5::text[], $6::timestamptz) IS NOT NULL`,
-			`UPDATE infrastructure_devices SET displaced_at = $3, other_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2 AND ($4::text[], $5::text[], $6::timestamptz, $7::bytea) IS NOT NULL`,
 		} {
 			if _, err := s.Exec(ctx, sql, s.org, p.ID, r.started, append([]string{}, is.Serials...), macTexts(is.Ports), first, e.GetId()); err != nil {
 				return false, fmt.Errorf("ingest: noting that a stack has split: %w", err)

@@ -116,12 +116,6 @@ func database(ctx context.Context, p *patient) []Finding {
 		largest[i] = t.Name + " " + size(t.Bytes)
 	}
 	findings := []Finding{good(about, "%s, most of it in %s", size(total), strings.Join(largest, ", "))}
-	var limited int
-	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM signin_servers WHERE limited_at >= now()-interval '1 day'").Scan(&limited); err != nil {
-		findings = append(findings, Finding{Problem, "network sign-ins", err.Error(), logs("postgres")})
-	} else if limited > 0 {
-		findings = append(findings, Finding{Warning, "network sign-ins", fmt.Sprintf("Servers that reached a limit in the last 24 hours and skipped records: %d", limited), "Check Network sign-ins in Settings."})
-	}
 	return append(findings, append(changes(ctx, p), outbox(ctx, p)...)...)
 }
 

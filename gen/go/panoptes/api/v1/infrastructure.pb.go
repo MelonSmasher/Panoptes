@@ -2453,6 +2453,9 @@ type InfrastructureDevice struct {
 	RetiredAfterDays uint32 `protobuf:"varint,44,opt,name=retired_after_days,json=retiredAfterDays,proto3" json:"retired_after_days,omitempty"`
 	// It isn't read as it should be, and that doesn't end by itself.
 	NeedsPerson bool `protobuf:"varint,45,opt,name=needs_person,json=needsPerson,proto3" json:"needs_person,omitempty"`
+	// It isn't read because another SNMPv3 engine answers at its address, and its eye can't see whether it's the same device. If it was
+	// replaced, MarkInfrastructureDeviceReplaced has it read on.
+	MaybeReplaced bool `protobuf:"varint,46,opt,name=maybe_replaced,json=maybeReplaced,proto3" json:"maybe_replaced,omitempty"`
 	// What the settings and credentials are right now. Send it back with UpdateInfrastructureDevice.
 	Revision      string `protobuf:"bytes,43,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2646,6 +2649,13 @@ func (x *InfrastructureDevice) GetRetiredAfterDays() uint32 {
 func (x *InfrastructureDevice) GetNeedsPerson() bool {
 	if x != nil {
 		return x.NeedsPerson
+	}
+	return false
+}
+
+func (x *InfrastructureDevice) GetMaybeReplaced() bool {
+	if x != nil {
+		return x.MaybeReplaced
 	}
 	return false
 }
@@ -3028,6 +3038,94 @@ func (x *ApproveInfrastructureMacResponse) GetDevice() *InfrastructureDevice {
 	return nil
 }
 
+type MarkInfrastructureDeviceReplacedRequest struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	InfrastructureDeviceId string                 `protobuf:"bytes,1,opt,name=infrastructure_device_id,json=infrastructureDeviceId,proto3" json:"infrastructure_device_id,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *MarkInfrastructureDeviceReplacedRequest) Reset() {
+	*x = MarkInfrastructureDeviceReplacedRequest{}
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkInfrastructureDeviceReplacedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkInfrastructureDeviceReplacedRequest) ProtoMessage() {}
+
+func (x *MarkInfrastructureDeviceReplacedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkInfrastructureDeviceReplacedRequest.ProtoReflect.Descriptor instead.
+func (*MarkInfrastructureDeviceReplacedRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *MarkInfrastructureDeviceReplacedRequest) GetInfrastructureDeviceId() string {
+	if x != nil {
+		return x.InfrastructureDeviceId
+	}
+	return ""
+}
+
+type MarkInfrastructureDeviceReplacedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Device        *InfrastructureDevice  `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkInfrastructureDeviceReplacedResponse) Reset() {
+	*x = MarkInfrastructureDeviceReplacedResponse{}
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkInfrastructureDeviceReplacedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkInfrastructureDeviceReplacedResponse) ProtoMessage() {}
+
+func (x *MarkInfrastructureDeviceReplacedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkInfrastructureDeviceReplacedResponse.ProtoReflect.Descriptor instead.
+func (*MarkInfrastructureDeviceReplacedResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *MarkInfrastructureDeviceReplacedResponse) GetDevice() *InfrastructureDevice {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
 type RemoveInfrastructureMacRequest struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	InfrastructureDeviceId string                 `protobuf:"bytes,1,opt,name=infrastructure_device_id,json=infrastructureDeviceId,proto3" json:"infrastructure_device_id,omitempty"`
@@ -3038,7 +3136,7 @@ type RemoveInfrastructureMacRequest struct {
 
 func (x *RemoveInfrastructureMacRequest) Reset() {
 	*x = RemoveInfrastructureMacRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3050,7 +3148,7 @@ func (x *RemoveInfrastructureMacRequest) String() string {
 func (*RemoveInfrastructureMacRequest) ProtoMessage() {}
 
 func (x *RemoveInfrastructureMacRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3063,7 +3161,7 @@ func (x *RemoveInfrastructureMacRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveInfrastructureMacRequest.ProtoReflect.Descriptor instead.
 func (*RemoveInfrastructureMacRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{36}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RemoveInfrastructureMacRequest) GetInfrastructureDeviceId() string {
@@ -3089,7 +3187,7 @@ type RemoveInfrastructureMacResponse struct {
 
 func (x *RemoveInfrastructureMacResponse) Reset() {
 	*x = RemoveInfrastructureMacResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3101,7 +3199,7 @@ func (x *RemoveInfrastructureMacResponse) String() string {
 func (*RemoveInfrastructureMacResponse) ProtoMessage() {}
 
 func (x *RemoveInfrastructureMacResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3114,7 +3212,7 @@ func (x *RemoveInfrastructureMacResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveInfrastructureMacResponse.ProtoReflect.Descriptor instead.
 func (*RemoveInfrastructureMacResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{37}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RemoveInfrastructureMacResponse) GetDevice() *InfrastructureDevice {
@@ -3135,7 +3233,7 @@ type CreateInfrastructureDeviceRequest struct {
 
 func (x *CreateInfrastructureDeviceRequest) Reset() {
 	*x = CreateInfrastructureDeviceRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[38]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3147,7 +3245,7 @@ func (x *CreateInfrastructureDeviceRequest) String() string {
 func (*CreateInfrastructureDeviceRequest) ProtoMessage() {}
 
 func (x *CreateInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[38]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3160,7 +3258,7 @@ func (x *CreateInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CreateInfrastructureDeviceRequest.ProtoReflect.Descriptor instead.
 func (*CreateInfrastructureDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{38}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *CreateInfrastructureDeviceRequest) GetSettings() *InfrastructureSettings {
@@ -3186,7 +3284,7 @@ type CreateInfrastructureDeviceResponse struct {
 
 func (x *CreateInfrastructureDeviceResponse) Reset() {
 	*x = CreateInfrastructureDeviceResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[39]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3198,7 +3296,7 @@ func (x *CreateInfrastructureDeviceResponse) String() string {
 func (*CreateInfrastructureDeviceResponse) ProtoMessage() {}
 
 func (x *CreateInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[39]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3211,7 +3309,7 @@ func (x *CreateInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateInfrastructureDeviceResponse.ProtoReflect.Descriptor instead.
 func (*CreateInfrastructureDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{39}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CreateInfrastructureDeviceResponse) GetDevice() *InfrastructureDevice {
@@ -3237,7 +3335,7 @@ type UpdateInfrastructureDeviceRequest struct {
 
 func (x *UpdateInfrastructureDeviceRequest) Reset() {
 	*x = UpdateInfrastructureDeviceRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[40]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3249,7 +3347,7 @@ func (x *UpdateInfrastructureDeviceRequest) String() string {
 func (*UpdateInfrastructureDeviceRequest) ProtoMessage() {}
 
 func (x *UpdateInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[40]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3262,7 +3360,7 @@ func (x *UpdateInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UpdateInfrastructureDeviceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateInfrastructureDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{40}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *UpdateInfrastructureDeviceRequest) GetInfrastructureDeviceId() string {
@@ -3302,7 +3400,7 @@ type UpdateInfrastructureDeviceResponse struct {
 
 func (x *UpdateInfrastructureDeviceResponse) Reset() {
 	*x = UpdateInfrastructureDeviceResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[41]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3314,7 +3412,7 @@ func (x *UpdateInfrastructureDeviceResponse) String() string {
 func (*UpdateInfrastructureDeviceResponse) ProtoMessage() {}
 
 func (x *UpdateInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[41]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3327,7 +3425,7 @@ func (x *UpdateInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UpdateInfrastructureDeviceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateInfrastructureDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{41}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *UpdateInfrastructureDeviceResponse) GetDevice() *InfrastructureDevice {
@@ -3346,7 +3444,7 @@ type DeleteInfrastructureDeviceRequest struct {
 
 func (x *DeleteInfrastructureDeviceRequest) Reset() {
 	*x = DeleteInfrastructureDeviceRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[42]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3358,7 +3456,7 @@ func (x *DeleteInfrastructureDeviceRequest) String() string {
 func (*DeleteInfrastructureDeviceRequest) ProtoMessage() {}
 
 func (x *DeleteInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[42]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3371,7 +3469,7 @@ func (x *DeleteInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DeleteInfrastructureDeviceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteInfrastructureDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{42}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *DeleteInfrastructureDeviceRequest) GetInfrastructureDeviceId() string {
@@ -3389,7 +3487,7 @@ type DeleteInfrastructureDeviceResponse struct {
 
 func (x *DeleteInfrastructureDeviceResponse) Reset() {
 	*x = DeleteInfrastructureDeviceResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[43]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3401,7 +3499,7 @@ func (x *DeleteInfrastructureDeviceResponse) String() string {
 func (*DeleteInfrastructureDeviceResponse) ProtoMessage() {}
 
 func (x *DeleteInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[43]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3414,7 +3512,7 @@ func (x *DeleteInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use DeleteInfrastructureDeviceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteInfrastructureDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{43}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{45}
 }
 
 type TestInfrastructureDeviceRequest struct {
@@ -3426,7 +3524,7 @@ type TestInfrastructureDeviceRequest struct {
 
 func (x *TestInfrastructureDeviceRequest) Reset() {
 	*x = TestInfrastructureDeviceRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[44]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3438,7 +3536,7 @@ func (x *TestInfrastructureDeviceRequest) String() string {
 func (*TestInfrastructureDeviceRequest) ProtoMessage() {}
 
 func (x *TestInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[44]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3451,7 +3549,7 @@ func (x *TestInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestInfrastructureDeviceRequest.ProtoReflect.Descriptor instead.
 func (*TestInfrastructureDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{44}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *TestInfrastructureDeviceRequest) GetInfrastructureDeviceId() string {
@@ -3477,7 +3575,7 @@ type TestInfrastructureDeviceResponse struct {
 
 func (x *TestInfrastructureDeviceResponse) Reset() {
 	*x = TestInfrastructureDeviceResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[45]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3489,7 +3587,7 @@ func (x *TestInfrastructureDeviceResponse) String() string {
 func (*TestInfrastructureDeviceResponse) ProtoMessage() {}
 
 func (x *TestInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[45]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3502,7 +3600,7 @@ func (x *TestInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestInfrastructureDeviceResponse.ProtoReflect.Descriptor instead.
 func (*TestInfrastructureDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{45}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *TestInfrastructureDeviceResponse) GetProblem() *TestInfrastructureDeviceResponse_Problem {
@@ -3542,7 +3640,7 @@ type PollInfrastructureDeviceRequest struct {
 
 func (x *PollInfrastructureDeviceRequest) Reset() {
 	*x = PollInfrastructureDeviceRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[46]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3554,7 +3652,7 @@ func (x *PollInfrastructureDeviceRequest) String() string {
 func (*PollInfrastructureDeviceRequest) ProtoMessage() {}
 
 func (x *PollInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[46]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3567,7 +3665,7 @@ func (x *PollInfrastructureDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollInfrastructureDeviceRequest.ProtoReflect.Descriptor instead.
 func (*PollInfrastructureDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{46}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *PollInfrastructureDeviceRequest) GetInfrastructureDeviceId() string {
@@ -3587,7 +3685,7 @@ type PollInfrastructureDeviceResponse struct {
 
 func (x *PollInfrastructureDeviceResponse) Reset() {
 	*x = PollInfrastructureDeviceResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[47]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3599,7 +3697,7 @@ func (x *PollInfrastructureDeviceResponse) String() string {
 func (*PollInfrastructureDeviceResponse) ProtoMessage() {}
 
 func (x *PollInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[47]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3612,7 +3710,7 @@ func (x *PollInfrastructureDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollInfrastructureDeviceResponse.ProtoReflect.Descriptor instead.
 func (*PollInfrastructureDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{47}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *PollInfrastructureDeviceResponse) GetStarted() uint32 {
@@ -3659,7 +3757,7 @@ type InfrastructureSuggestion struct {
 
 func (x *InfrastructureSuggestion) Reset() {
 	*x = InfrastructureSuggestion{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[48]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3671,7 +3769,7 @@ func (x *InfrastructureSuggestion) String() string {
 func (*InfrastructureSuggestion) ProtoMessage() {}
 
 func (x *InfrastructureSuggestion) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[48]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3684,7 +3782,7 @@ func (x *InfrastructureSuggestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InfrastructureSuggestion.ProtoReflect.Descriptor instead.
 func (*InfrastructureSuggestion) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{48}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *InfrastructureSuggestion) GetName() string {
@@ -3765,7 +3863,7 @@ type ListInfrastructureSuggestionsRequest struct {
 
 func (x *ListInfrastructureSuggestionsRequest) Reset() {
 	*x = ListInfrastructureSuggestionsRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[49]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3777,7 +3875,7 @@ func (x *ListInfrastructureSuggestionsRequest) String() string {
 func (*ListInfrastructureSuggestionsRequest) ProtoMessage() {}
 
 func (x *ListInfrastructureSuggestionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[49]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3790,7 +3888,7 @@ func (x *ListInfrastructureSuggestionsRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListInfrastructureSuggestionsRequest.ProtoReflect.Descriptor instead.
 func (*ListInfrastructureSuggestionsRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{49}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{51}
 }
 
 type ListInfrastructureSuggestionsResponse struct {
@@ -3804,7 +3902,7 @@ type ListInfrastructureSuggestionsResponse struct {
 
 func (x *ListInfrastructureSuggestionsResponse) Reset() {
 	*x = ListInfrastructureSuggestionsResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[50]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3816,7 +3914,7 @@ func (x *ListInfrastructureSuggestionsResponse) String() string {
 func (*ListInfrastructureSuggestionsResponse) ProtoMessage() {}
 
 func (x *ListInfrastructureSuggestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[50]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3829,7 +3927,7 @@ func (x *ListInfrastructureSuggestionsResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListInfrastructureSuggestionsResponse.ProtoReflect.Descriptor instead.
 func (*ListInfrastructureSuggestionsResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{50}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListInfrastructureSuggestionsResponse) GetSuggestions() []*InfrastructureSuggestion {
@@ -3855,7 +3953,7 @@ type DismissInfrastructureSuggestionRequest struct {
 
 func (x *DismissInfrastructureSuggestionRequest) Reset() {
 	*x = DismissInfrastructureSuggestionRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[51]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3867,7 +3965,7 @@ func (x *DismissInfrastructureSuggestionRequest) String() string {
 func (*DismissInfrastructureSuggestionRequest) ProtoMessage() {}
 
 func (x *DismissInfrastructureSuggestionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[51]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3880,7 +3978,7 @@ func (x *DismissInfrastructureSuggestionRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use DismissInfrastructureSuggestionRequest.ProtoReflect.Descriptor instead.
 func (*DismissInfrastructureSuggestionRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{51}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *DismissInfrastructureSuggestionRequest) GetSuggestionId() string {
@@ -3898,7 +3996,7 @@ type DismissInfrastructureSuggestionResponse struct {
 
 func (x *DismissInfrastructureSuggestionResponse) Reset() {
 	*x = DismissInfrastructureSuggestionResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[52]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3910,7 +4008,7 @@ func (x *DismissInfrastructureSuggestionResponse) String() string {
 func (*DismissInfrastructureSuggestionResponse) ProtoMessage() {}
 
 func (x *DismissInfrastructureSuggestionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[52]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3923,7 +4021,7 @@ func (x *DismissInfrastructureSuggestionResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use DismissInfrastructureSuggestionResponse.ProtoReflect.Descriptor instead.
 func (*DismissInfrastructureSuggestionResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{52}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{54}
 }
 
 type RestoreInfrastructureSuggestionRequest struct {
@@ -3935,7 +4033,7 @@ type RestoreInfrastructureSuggestionRequest struct {
 
 func (x *RestoreInfrastructureSuggestionRequest) Reset() {
 	*x = RestoreInfrastructureSuggestionRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[53]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3947,7 +4045,7 @@ func (x *RestoreInfrastructureSuggestionRequest) String() string {
 func (*RestoreInfrastructureSuggestionRequest) ProtoMessage() {}
 
 func (x *RestoreInfrastructureSuggestionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[53]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3960,7 +4058,7 @@ func (x *RestoreInfrastructureSuggestionRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use RestoreInfrastructureSuggestionRequest.ProtoReflect.Descriptor instead.
 func (*RestoreInfrastructureSuggestionRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{53}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *RestoreInfrastructureSuggestionRequest) GetSuggestionId() string {
@@ -3978,7 +4076,7 @@ type RestoreInfrastructureSuggestionResponse struct {
 
 func (x *RestoreInfrastructureSuggestionResponse) Reset() {
 	*x = RestoreInfrastructureSuggestionResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[54]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3990,7 +4088,7 @@ func (x *RestoreInfrastructureSuggestionResponse) String() string {
 func (*RestoreInfrastructureSuggestionResponse) ProtoMessage() {}
 
 func (x *RestoreInfrastructureSuggestionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[54]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4003,7 +4101,7 @@ func (x *RestoreInfrastructureSuggestionResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use RestoreInfrastructureSuggestionResponse.ProtoReflect.Descriptor instead.
 func (*RestoreInfrastructureSuggestionResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{54}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{56}
 }
 
 // SnmpLogin is what several devices are read with. Its secrets can be set, and never read back.
@@ -4028,7 +4126,7 @@ type SnmpLogin struct {
 
 func (x *SnmpLogin) Reset() {
 	*x = SnmpLogin{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[55]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4040,7 +4138,7 @@ func (x *SnmpLogin) String() string {
 func (*SnmpLogin) ProtoMessage() {}
 
 func (x *SnmpLogin) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[55]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4053,7 +4151,7 @@ func (x *SnmpLogin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpLogin.ProtoReflect.Descriptor instead.
 func (*SnmpLogin) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{55}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *SnmpLogin) GetLoginId() string {
@@ -4120,7 +4218,7 @@ type ListSnmpLoginsRequest struct {
 
 func (x *ListSnmpLoginsRequest) Reset() {
 	*x = ListSnmpLoginsRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[56]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4132,7 +4230,7 @@ func (x *ListSnmpLoginsRequest) String() string {
 func (*ListSnmpLoginsRequest) ProtoMessage() {}
 
 func (x *ListSnmpLoginsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[56]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4145,7 +4243,7 @@ func (x *ListSnmpLoginsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnmpLoginsRequest.ProtoReflect.Descriptor instead.
 func (*ListSnmpLoginsRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{56}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{58}
 }
 
 type ListSnmpLoginsResponse struct {
@@ -4160,7 +4258,7 @@ type ListSnmpLoginsResponse struct {
 
 func (x *ListSnmpLoginsResponse) Reset() {
 	*x = ListSnmpLoginsResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[57]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4172,7 +4270,7 @@ func (x *ListSnmpLoginsResponse) String() string {
 func (*ListSnmpLoginsResponse) ProtoMessage() {}
 
 func (x *ListSnmpLoginsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[57]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4185,7 +4283,7 @@ func (x *ListSnmpLoginsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnmpLoginsResponse.ProtoReflect.Descriptor instead.
 func (*ListSnmpLoginsResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{57}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListSnmpLoginsResponse) GetLogins() []*SnmpLogin {
@@ -4213,7 +4311,7 @@ type CreateSnmpLoginRequest struct {
 
 func (x *CreateSnmpLoginRequest) Reset() {
 	*x = CreateSnmpLoginRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[58]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4225,7 +4323,7 @@ func (x *CreateSnmpLoginRequest) String() string {
 func (*CreateSnmpLoginRequest) ProtoMessage() {}
 
 func (x *CreateSnmpLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[58]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4238,7 +4336,7 @@ func (x *CreateSnmpLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSnmpLoginRequest.ProtoReflect.Descriptor instead.
 func (*CreateSnmpLoginRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{58}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CreateSnmpLoginRequest) GetName() string {
@@ -4264,7 +4362,7 @@ type CreateSnmpLoginResponse struct {
 
 func (x *CreateSnmpLoginResponse) Reset() {
 	*x = CreateSnmpLoginResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[59]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4276,7 +4374,7 @@ func (x *CreateSnmpLoginResponse) String() string {
 func (*CreateSnmpLoginResponse) ProtoMessage() {}
 
 func (x *CreateSnmpLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[59]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4289,7 +4387,7 @@ func (x *CreateSnmpLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSnmpLoginResponse.ProtoReflect.Descriptor instead.
 func (*CreateSnmpLoginResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{59}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *CreateSnmpLoginResponse) GetLogin() *SnmpLogin {
@@ -4316,7 +4414,7 @@ type UpdateSnmpLoginRequest struct {
 
 func (x *UpdateSnmpLoginRequest) Reset() {
 	*x = UpdateSnmpLoginRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[60]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4328,7 +4426,7 @@ func (x *UpdateSnmpLoginRequest) String() string {
 func (*UpdateSnmpLoginRequest) ProtoMessage() {}
 
 func (x *UpdateSnmpLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[60]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4341,7 +4439,7 @@ func (x *UpdateSnmpLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSnmpLoginRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSnmpLoginRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{60}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *UpdateSnmpLoginRequest) GetLoginId() string {
@@ -4388,7 +4486,7 @@ type UpdateSnmpLoginResponse struct {
 
 func (x *UpdateSnmpLoginResponse) Reset() {
 	*x = UpdateSnmpLoginResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[61]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4400,7 +4498,7 @@ func (x *UpdateSnmpLoginResponse) String() string {
 func (*UpdateSnmpLoginResponse) ProtoMessage() {}
 
 func (x *UpdateSnmpLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[61]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4413,7 +4511,7 @@ func (x *UpdateSnmpLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSnmpLoginResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSnmpLoginResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{61}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *UpdateSnmpLoginResponse) GetLogin() *SnmpLogin {
@@ -4432,7 +4530,7 @@ type DeleteSnmpLoginRequest struct {
 
 func (x *DeleteSnmpLoginRequest) Reset() {
 	*x = DeleteSnmpLoginRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[62]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4444,7 +4542,7 @@ func (x *DeleteSnmpLoginRequest) String() string {
 func (*DeleteSnmpLoginRequest) ProtoMessage() {}
 
 func (x *DeleteSnmpLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[62]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4457,7 +4555,7 @@ func (x *DeleteSnmpLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSnmpLoginRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSnmpLoginRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{62}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *DeleteSnmpLoginRequest) GetLoginId() string {
@@ -4475,7 +4573,7 @@ type DeleteSnmpLoginResponse struct {
 
 func (x *DeleteSnmpLoginResponse) Reset() {
 	*x = DeleteSnmpLoginResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[63]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4487,7 +4585,7 @@ func (x *DeleteSnmpLoginResponse) String() string {
 func (*DeleteSnmpLoginResponse) ProtoMessage() {}
 
 func (x *DeleteSnmpLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[63]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4500,7 +4598,7 @@ func (x *DeleteSnmpLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSnmpLoginResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSnmpLoginResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{63}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{65}
 }
 
 type PutSnmpLoginsTogetherRequest struct {
@@ -4517,7 +4615,7 @@ type PutSnmpLoginsTogetherRequest struct {
 
 func (x *PutSnmpLoginsTogetherRequest) Reset() {
 	*x = PutSnmpLoginsTogetherRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[64]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4529,7 +4627,7 @@ func (x *PutSnmpLoginsTogetherRequest) String() string {
 func (*PutSnmpLoginsTogetherRequest) ProtoMessage() {}
 
 func (x *PutSnmpLoginsTogetherRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[64]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4542,7 +4640,7 @@ func (x *PutSnmpLoginsTogetherRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutSnmpLoginsTogetherRequest.ProtoReflect.Descriptor instead.
 func (*PutSnmpLoginsTogetherRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{64}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *PutSnmpLoginsTogetherRequest) GetInfrastructureDeviceIds() []string {
@@ -4604,7 +4702,7 @@ type PutSnmpLoginsTogetherResponse struct {
 
 func (x *PutSnmpLoginsTogetherResponse) Reset() {
 	*x = PutSnmpLoginsTogetherResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[65]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4616,7 +4714,7 @@ func (x *PutSnmpLoginsTogetherResponse) String() string {
 func (*PutSnmpLoginsTogetherResponse) ProtoMessage() {}
 
 func (x *PutSnmpLoginsTogetherResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[65]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4629,7 +4727,7 @@ func (x *PutSnmpLoginsTogetherResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutSnmpLoginsTogetherResponse.ProtoReflect.Descriptor instead.
 func (*PutSnmpLoginsTogetherResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{65}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *PutSnmpLoginsTogetherResponse) GetLogin() *SnmpLogin {
@@ -4656,7 +4754,7 @@ type SingleSnmpLogin struct {
 
 func (x *SingleSnmpLogin) Reset() {
 	*x = SingleSnmpLogin{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[66]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4668,7 +4766,7 @@ func (x *SingleSnmpLogin) String() string {
 func (*SingleSnmpLogin) ProtoMessage() {}
 
 func (x *SingleSnmpLogin) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[66]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4681,7 +4779,7 @@ func (x *SingleSnmpLogin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SingleSnmpLogin.ProtoReflect.Descriptor instead.
 func (*SingleSnmpLogin) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{66}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SingleSnmpLogin) GetLoginId() string {
@@ -4748,7 +4846,7 @@ type ListSingleSnmpLoginsRequest struct {
 
 func (x *ListSingleSnmpLoginsRequest) Reset() {
 	*x = ListSingleSnmpLoginsRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[67]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4760,7 +4858,7 @@ func (x *ListSingleSnmpLoginsRequest) String() string {
 func (*ListSingleSnmpLoginsRequest) ProtoMessage() {}
 
 func (x *ListSingleSnmpLoginsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[67]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4773,7 +4871,7 @@ func (x *ListSingleSnmpLoginsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSingleSnmpLoginsRequest.ProtoReflect.Descriptor instead.
 func (*ListSingleSnmpLoginsRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{67}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{69}
 }
 
 type ListSingleSnmpLoginsResponse struct {
@@ -4785,7 +4883,7 @@ type ListSingleSnmpLoginsResponse struct {
 
 func (x *ListSingleSnmpLoginsResponse) Reset() {
 	*x = ListSingleSnmpLoginsResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[68]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4797,7 +4895,7 @@ func (x *ListSingleSnmpLoginsResponse) String() string {
 func (*ListSingleSnmpLoginsResponse) ProtoMessage() {}
 
 func (x *ListSingleSnmpLoginsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[68]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4810,7 +4908,7 @@ func (x *ListSingleSnmpLoginsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSingleSnmpLoginsResponse.ProtoReflect.Descriptor instead.
 func (*ListSingleSnmpLoginsResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{68}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListSingleSnmpLoginsResponse) GetLogins() []*SingleSnmpLogin {
@@ -4830,7 +4928,7 @@ type CreateSingleSnmpLoginRequest struct {
 
 func (x *CreateSingleSnmpLoginRequest) Reset() {
 	*x = CreateSingleSnmpLoginRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[69]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4842,7 +4940,7 @@ func (x *CreateSingleSnmpLoginRequest) String() string {
 func (*CreateSingleSnmpLoginRequest) ProtoMessage() {}
 
 func (x *CreateSingleSnmpLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[69]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4855,7 +4953,7 @@ func (x *CreateSingleSnmpLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSingleSnmpLoginRequest.ProtoReflect.Descriptor instead.
 func (*CreateSingleSnmpLoginRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{69}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *CreateSingleSnmpLoginRequest) GetName() string {
@@ -4881,7 +4979,7 @@ type CreateSingleSnmpLoginResponse struct {
 
 func (x *CreateSingleSnmpLoginResponse) Reset() {
 	*x = CreateSingleSnmpLoginResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[70]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4893,7 +4991,7 @@ func (x *CreateSingleSnmpLoginResponse) String() string {
 func (*CreateSingleSnmpLoginResponse) ProtoMessage() {}
 
 func (x *CreateSingleSnmpLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[70]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4906,7 +5004,7 @@ func (x *CreateSingleSnmpLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSingleSnmpLoginResponse.ProtoReflect.Descriptor instead.
 func (*CreateSingleSnmpLoginResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{70}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *CreateSingleSnmpLoginResponse) GetLogin() *SingleSnmpLogin {
@@ -4930,7 +5028,7 @@ type UpdateSingleSnmpLoginRequest struct {
 
 func (x *UpdateSingleSnmpLoginRequest) Reset() {
 	*x = UpdateSingleSnmpLoginRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[71]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4942,7 +5040,7 @@ func (x *UpdateSingleSnmpLoginRequest) String() string {
 func (*UpdateSingleSnmpLoginRequest) ProtoMessage() {}
 
 func (x *UpdateSingleSnmpLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[71]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4955,7 +5053,7 @@ func (x *UpdateSingleSnmpLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSingleSnmpLoginRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSingleSnmpLoginRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{71}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *UpdateSingleSnmpLoginRequest) GetLoginId() string {
@@ -4988,7 +5086,7 @@ type UpdateSingleSnmpLoginResponse struct {
 
 func (x *UpdateSingleSnmpLoginResponse) Reset() {
 	*x = UpdateSingleSnmpLoginResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[72]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5000,7 +5098,7 @@ func (x *UpdateSingleSnmpLoginResponse) String() string {
 func (*UpdateSingleSnmpLoginResponse) ProtoMessage() {}
 
 func (x *UpdateSingleSnmpLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[72]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5013,7 +5111,7 @@ func (x *UpdateSingleSnmpLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSingleSnmpLoginResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSingleSnmpLoginResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{72}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *UpdateSingleSnmpLoginResponse) GetLogin() *SingleSnmpLogin {
@@ -5032,7 +5130,7 @@ type DeleteSingleSnmpLoginRequest struct {
 
 func (x *DeleteSingleSnmpLoginRequest) Reset() {
 	*x = DeleteSingleSnmpLoginRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[73]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5044,7 +5142,7 @@ func (x *DeleteSingleSnmpLoginRequest) String() string {
 func (*DeleteSingleSnmpLoginRequest) ProtoMessage() {}
 
 func (x *DeleteSingleSnmpLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[73]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5057,7 +5155,7 @@ func (x *DeleteSingleSnmpLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSingleSnmpLoginRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSingleSnmpLoginRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{73}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *DeleteSingleSnmpLoginRequest) GetLoginId() string {
@@ -5075,7 +5173,7 @@ type DeleteSingleSnmpLoginResponse struct {
 
 func (x *DeleteSingleSnmpLoginResponse) Reset() {
 	*x = DeleteSingleSnmpLoginResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[74]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5087,7 +5185,7 @@ func (x *DeleteSingleSnmpLoginResponse) String() string {
 func (*DeleteSingleSnmpLoginResponse) ProtoMessage() {}
 
 func (x *DeleteSingleSnmpLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[74]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5100,7 +5198,7 @@ func (x *DeleteSingleSnmpLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSingleSnmpLoginResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSingleSnmpLoginResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{74}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{76}
 }
 
 type SingleSnmpApproval struct {
@@ -5138,7 +5236,7 @@ type SingleSnmpApproval struct {
 
 func (x *SingleSnmpApproval) Reset() {
 	*x = SingleSnmpApproval{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[75]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5150,7 +5248,7 @@ func (x *SingleSnmpApproval) String() string {
 func (*SingleSnmpApproval) ProtoMessage() {}
 
 func (x *SingleSnmpApproval) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[75]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5163,7 +5261,7 @@ func (x *SingleSnmpApproval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SingleSnmpApproval.ProtoReflect.Descriptor instead.
 func (*SingleSnmpApproval) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{75}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *SingleSnmpApproval) GetDeviceId() string {
@@ -5301,7 +5399,7 @@ type GetSingleSnmpRequest struct {
 
 func (x *GetSingleSnmpRequest) Reset() {
 	*x = GetSingleSnmpRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[76]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5313,7 +5411,7 @@ func (x *GetSingleSnmpRequest) String() string {
 func (*GetSingleSnmpRequest) ProtoMessage() {}
 
 func (x *GetSingleSnmpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[76]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5326,7 +5424,7 @@ func (x *GetSingleSnmpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSingleSnmpRequest.ProtoReflect.Descriptor instead.
 func (*GetSingleSnmpRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{76}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GetSingleSnmpRequest) GetDeviceId() string {
@@ -5348,7 +5446,7 @@ type GetSingleSnmpResponse struct {
 
 func (x *GetSingleSnmpResponse) Reset() {
 	*x = GetSingleSnmpResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[77]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5360,7 +5458,7 @@ func (x *GetSingleSnmpResponse) String() string {
 func (*GetSingleSnmpResponse) ProtoMessage() {}
 
 func (x *GetSingleSnmpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[77]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5373,7 +5471,7 @@ func (x *GetSingleSnmpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSingleSnmpResponse.ProtoReflect.Descriptor instead.
 func (*GetSingleSnmpResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{77}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *GetSingleSnmpResponse) GetApproval() *SingleSnmpApproval {
@@ -5406,7 +5504,7 @@ type SingleSnmpEnding struct {
 
 func (x *SingleSnmpEnding) Reset() {
 	*x = SingleSnmpEnding{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[78]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5418,7 +5516,7 @@ func (x *SingleSnmpEnding) String() string {
 func (*SingleSnmpEnding) ProtoMessage() {}
 
 func (x *SingleSnmpEnding) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[78]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5431,7 +5529,7 @@ func (x *SingleSnmpEnding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SingleSnmpEnding.ProtoReflect.Descriptor instead.
 func (*SingleSnmpEnding) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{78}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SingleSnmpEnding) GetKind() SingleDeviceKind {
@@ -5477,7 +5575,7 @@ type SingleSnmpTarget struct {
 
 func (x *SingleSnmpTarget) Reset() {
 	*x = SingleSnmpTarget{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[79]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5489,7 +5587,7 @@ func (x *SingleSnmpTarget) String() string {
 func (*SingleSnmpTarget) ProtoMessage() {}
 
 func (x *SingleSnmpTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[79]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5502,7 +5600,7 @@ func (x *SingleSnmpTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SingleSnmpTarget.ProtoReflect.Descriptor instead.
 func (*SingleSnmpTarget) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{79}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *SingleSnmpTarget) GetDeviceId() string {
@@ -5563,7 +5661,7 @@ type TestSingleSnmpRequest struct {
 
 func (x *TestSingleSnmpRequest) Reset() {
 	*x = TestSingleSnmpRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[80]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5575,7 +5673,7 @@ func (x *TestSingleSnmpRequest) String() string {
 func (*TestSingleSnmpRequest) ProtoMessage() {}
 
 func (x *TestSingleSnmpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[80]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5588,7 +5686,7 @@ func (x *TestSingleSnmpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestSingleSnmpRequest.ProtoReflect.Descriptor instead.
 func (*TestSingleSnmpRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{80}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *TestSingleSnmpRequest) GetTarget() *SingleSnmpTarget {
@@ -5612,7 +5710,7 @@ type TestSingleSnmpResponse struct {
 
 func (x *TestSingleSnmpResponse) Reset() {
 	*x = TestSingleSnmpResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[81]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5624,7 +5722,7 @@ func (x *TestSingleSnmpResponse) String() string {
 func (*TestSingleSnmpResponse) ProtoMessage() {}
 
 func (x *TestSingleSnmpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[81]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5637,7 +5735,7 @@ func (x *TestSingleSnmpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestSingleSnmpResponse.ProtoReflect.Descriptor instead.
 func (*TestSingleSnmpResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{81}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *TestSingleSnmpResponse) GetOk() bool {
@@ -5684,7 +5782,7 @@ type SaveSingleSnmpRequest struct {
 
 func (x *SaveSingleSnmpRequest) Reset() {
 	*x = SaveSingleSnmpRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[82]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5696,7 +5794,7 @@ func (x *SaveSingleSnmpRequest) String() string {
 func (*SaveSingleSnmpRequest) ProtoMessage() {}
 
 func (x *SaveSingleSnmpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[82]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5709,7 +5807,7 @@ func (x *SaveSingleSnmpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveSingleSnmpRequest.ProtoReflect.Descriptor instead.
 func (*SaveSingleSnmpRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{82}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *SaveSingleSnmpRequest) GetTarget() *SingleSnmpTarget {
@@ -5729,7 +5827,7 @@ type SaveSingleSnmpResponse struct {
 
 func (x *SaveSingleSnmpResponse) Reset() {
 	*x = SaveSingleSnmpResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[83]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5741,7 +5839,7 @@ func (x *SaveSingleSnmpResponse) String() string {
 func (*SaveSingleSnmpResponse) ProtoMessage() {}
 
 func (x *SaveSingleSnmpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[83]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5754,7 +5852,7 @@ func (x *SaveSingleSnmpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveSingleSnmpResponse.ProtoReflect.Descriptor instead.
 func (*SaveSingleSnmpResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{83}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *SaveSingleSnmpResponse) GetApproval() *SingleSnmpApproval {
@@ -5780,7 +5878,7 @@ type StopSingleSnmpRequest struct {
 
 func (x *StopSingleSnmpRequest) Reset() {
 	*x = StopSingleSnmpRequest{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[84]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5792,7 +5890,7 @@ func (x *StopSingleSnmpRequest) String() string {
 func (*StopSingleSnmpRequest) ProtoMessage() {}
 
 func (x *StopSingleSnmpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[84]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5805,7 +5903,7 @@ func (x *StopSingleSnmpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopSingleSnmpRequest.ProtoReflect.Descriptor instead.
 func (*StopSingleSnmpRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{84}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *StopSingleSnmpRequest) GetDeviceId() string {
@@ -5823,7 +5921,7 @@ type StopSingleSnmpResponse struct {
 
 func (x *StopSingleSnmpResponse) Reset() {
 	*x = StopSingleSnmpResponse{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[85]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5835,7 +5933,7 @@ func (x *StopSingleSnmpResponse) String() string {
 func (*StopSingleSnmpResponse) ProtoMessage() {}
 
 func (x *StopSingleSnmpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[85]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5848,7 +5946,7 @@ func (x *StopSingleSnmpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopSingleSnmpResponse.ProtoReflect.Descriptor instead.
 func (*StopSingleSnmpResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{85}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{87}
 }
 
 type AddManagementNetworksRequest_NewLogin struct {
@@ -5861,7 +5959,7 @@ type AddManagementNetworksRequest_NewLogin struct {
 
 func (x *AddManagementNetworksRequest_NewLogin) Reset() {
 	*x = AddManagementNetworksRequest_NewLogin{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[86]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5873,7 +5971,7 @@ func (x *AddManagementNetworksRequest_NewLogin) String() string {
 func (*AddManagementNetworksRequest_NewLogin) ProtoMessage() {}
 
 func (x *AddManagementNetworksRequest_NewLogin) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[86]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5915,7 +6013,7 @@ type AddManagementNetworksRequest_Network struct {
 
 func (x *AddManagementNetworksRequest_Network) Reset() {
 	*x = AddManagementNetworksRequest_Network{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[87]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5927,7 +6025,7 @@ func (x *AddManagementNetworksRequest_Network) String() string {
 func (*AddManagementNetworksRequest_Network) ProtoMessage() {}
 
 func (x *AddManagementNetworksRequest_Network) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[87]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5982,7 +6080,7 @@ type Gear_V2C struct {
 
 func (x *Gear_V2C) Reset() {
 	*x = Gear_V2C{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[88]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5994,7 +6092,7 @@ func (x *Gear_V2C) String() string {
 func (*Gear_V2C) ProtoMessage() {}
 
 func (x *Gear_V2C) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[88]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6089,7 +6187,7 @@ type ReadGearOverV2CRequest_Choice struct {
 
 func (x *ReadGearOverV2CRequest_Choice) Reset() {
 	*x = ReadGearOverV2CRequest_Choice{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[89]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6101,7 +6199,7 @@ func (x *ReadGearOverV2CRequest_Choice) String() string {
 func (*ReadGearOverV2CRequest_Choice) ProtoMessage() {}
 
 func (x *ReadGearOverV2CRequest_Choice) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[89]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6157,7 +6255,7 @@ type ReadGearOverV2CResponse_NotRead struct {
 
 func (x *ReadGearOverV2CResponse_NotRead) Reset() {
 	*x = ReadGearOverV2CResponse_NotRead{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[90]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6169,7 +6267,7 @@ func (x *ReadGearOverV2CResponse_NotRead) String() string {
 func (*ReadGearOverV2CResponse_NotRead) ProtoMessage() {}
 
 func (x *ReadGearOverV2CResponse_NotRead) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[90]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6222,7 +6320,7 @@ type ListAllGearResponse_Network struct {
 
 func (x *ListAllGearResponse_Network) Reset() {
 	*x = ListAllGearResponse_Network{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[91]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6234,7 +6332,7 @@ func (x *ListAllGearResponse_Network) String() string {
 func (*ListAllGearResponse_Network) ProtoMessage() {}
 
 func (x *ListAllGearResponse_Network) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[91]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6293,7 +6391,7 @@ type ListGearResponse_GoesOn struct {
 
 func (x *ListGearResponse_GoesOn) Reset() {
 	*x = ListGearResponse_GoesOn{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[92]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6305,7 +6403,7 @@ func (x *ListGearResponse_GoesOn) String() string {
 func (*ListGearResponse_GoesOn) ProtoMessage() {}
 
 func (x *ListGearResponse_GoesOn) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[92]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6356,7 +6454,7 @@ type ListGearResponse_PausedLogin struct {
 
 func (x *ListGearResponse_PausedLogin) Reset() {
 	*x = ListGearResponse_PausedLogin{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[93]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6368,7 +6466,7 @@ func (x *ListGearResponse_PausedLogin) String() string {
 func (*ListGearResponse_PausedLogin) ProtoMessage() {}
 
 func (x *ListGearResponse_PausedLogin) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[93]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6427,7 +6525,7 @@ type ReadGearRequest_Choice struct {
 
 func (x *ReadGearRequest_Choice) Reset() {
 	*x = ReadGearRequest_Choice{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[94]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6439,7 +6537,7 @@ func (x *ReadGearRequest_Choice) String() string {
 func (*ReadGearRequest_Choice) ProtoMessage() {}
 
 func (x *ReadGearRequest_Choice) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[94]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6482,7 +6580,7 @@ type InfrastructureSettings_Port struct {
 
 func (x *InfrastructureSettings_Port) Reset() {
 	*x = InfrastructureSettings_Port{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[95]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6494,7 +6592,7 @@ func (x *InfrastructureSettings_Port) String() string {
 func (*InfrastructureSettings_Port) ProtoMessage() {}
 
 func (x *InfrastructureSettings_Port) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[95]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6537,7 +6635,7 @@ type InfrastructureSettings_Vrf struct {
 
 func (x *InfrastructureSettings_Vrf) Reset() {
 	*x = InfrastructureSettings_Vrf{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[96]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6549,7 +6647,7 @@ func (x *InfrastructureSettings_Vrf) String() string {
 func (*InfrastructureSettings_Vrf) ProtoMessage() {}
 
 func (x *InfrastructureSettings_Vrf) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[96]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6605,7 +6703,7 @@ type SnmpAccess_User struct {
 
 func (x *SnmpAccess_User) Reset() {
 	*x = SnmpAccess_User{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[97]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6617,7 +6715,7 @@ func (x *SnmpAccess_User) String() string {
 func (*SnmpAccess_User) ProtoMessage() {}
 
 func (x *SnmpAccess_User) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[97]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6680,7 +6778,7 @@ type SnmpAccess_Community struct {
 
 func (x *SnmpAccess_Community) Reset() {
 	*x = SnmpAccess_Community{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[98]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6692,7 +6790,7 @@ func (x *SnmpAccess_Community) String() string {
 func (*SnmpAccess_Community) ProtoMessage() {}
 
 func (x *SnmpAccess_Community) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[98]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6736,7 +6834,7 @@ type InfrastructureDevice_ClaimedMac struct {
 
 func (x *InfrastructureDevice_ClaimedMac) Reset() {
 	*x = InfrastructureDevice_ClaimedMac{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[100]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6748,7 +6846,7 @@ func (x *InfrastructureDevice_ClaimedMac) String() string {
 func (*InfrastructureDevice_ClaimedMac) ProtoMessage() {}
 
 func (x *InfrastructureDevice_ClaimedMac) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[100]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6813,7 +6911,7 @@ type InfrastructureDevice_Access struct {
 
 func (x *InfrastructureDevice_Access) Reset() {
 	*x = InfrastructureDevice_Access{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[101]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6825,7 +6923,7 @@ func (x *InfrastructureDevice_Access) String() string {
 func (*InfrastructureDevice_Access) ProtoMessage() {}
 
 func (x *InfrastructureDevice_Access) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[101]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6903,7 +7001,7 @@ type TestInfrastructureDeviceResponse_Problem struct {
 
 func (x *TestInfrastructureDeviceResponse_Problem) Reset() {
 	*x = TestInfrastructureDeviceResponse_Problem{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[102]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6915,7 +7013,7 @@ func (x *TestInfrastructureDeviceResponse_Problem) String() string {
 func (*TestInfrastructureDeviceResponse_Problem) ProtoMessage() {}
 
 func (x *TestInfrastructureDeviceResponse_Problem) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[102]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6928,7 +7026,7 @@ func (x *TestInfrastructureDeviceResponse_Problem) ProtoReflect() protoreflect.M
 
 // Deprecated: Use TestInfrastructureDeviceResponse_Problem.ProtoReflect.Descriptor instead.
 func (*TestInfrastructureDeviceResponse_Problem) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{45, 0}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{47, 0}
 }
 
 func (x *TestInfrastructureDeviceResponse_Problem) GetKind() string {
@@ -6959,7 +7057,7 @@ type TestInfrastructureDeviceResponse_System struct {
 
 func (x *TestInfrastructureDeviceResponse_System) Reset() {
 	*x = TestInfrastructureDeviceResponse_System{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[103]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6971,7 +7069,7 @@ func (x *TestInfrastructureDeviceResponse_System) String() string {
 func (*TestInfrastructureDeviceResponse_System) ProtoMessage() {}
 
 func (x *TestInfrastructureDeviceResponse_System) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[103]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6984,7 +7082,7 @@ func (x *TestInfrastructureDeviceResponse_System) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use TestInfrastructureDeviceResponse_System.ProtoReflect.Descriptor instead.
 func (*TestInfrastructureDeviceResponse_System) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{45, 1}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{47, 1}
 }
 
 func (x *TestInfrastructureDeviceResponse_System) GetName() string {
@@ -7038,7 +7136,7 @@ type TestInfrastructureDeviceResponse_Check struct {
 
 func (x *TestInfrastructureDeviceResponse_Check) Reset() {
 	*x = TestInfrastructureDeviceResponse_Check{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[104]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7050,7 +7148,7 @@ func (x *TestInfrastructureDeviceResponse_Check) String() string {
 func (*TestInfrastructureDeviceResponse_Check) ProtoMessage() {}
 
 func (x *TestInfrastructureDeviceResponse_Check) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[104]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7063,7 +7161,7 @@ func (x *TestInfrastructureDeviceResponse_Check) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use TestInfrastructureDeviceResponse_Check.ProtoReflect.Descriptor instead.
 func (*TestInfrastructureDeviceResponse_Check) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{45, 2}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{47, 2}
 }
 
 func (x *TestInfrastructureDeviceResponse_Check) GetMethod() string {
@@ -7109,7 +7207,7 @@ type InfrastructureSuggestion_Sighting struct {
 
 func (x *InfrastructureSuggestion_Sighting) Reset() {
 	*x = InfrastructureSuggestion_Sighting{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[105]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7121,7 +7219,7 @@ func (x *InfrastructureSuggestion_Sighting) String() string {
 func (*InfrastructureSuggestion_Sighting) ProtoMessage() {}
 
 func (x *InfrastructureSuggestion_Sighting) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[105]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7134,7 +7232,7 @@ func (x *InfrastructureSuggestion_Sighting) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use InfrastructureSuggestion_Sighting.ProtoReflect.Descriptor instead.
 func (*InfrastructureSuggestion_Sighting) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{48, 0}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{50, 0}
 }
 
 func (x *InfrastructureSuggestion_Sighting) GetDevice() *Named {
@@ -7188,7 +7286,7 @@ type SnmpLogin_Device struct {
 
 func (x *SnmpLogin_Device) Reset() {
 	*x = SnmpLogin_Device{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[106]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7200,7 +7298,7 @@ func (x *SnmpLogin_Device) String() string {
 func (*SnmpLogin_Device) ProtoMessage() {}
 
 func (x *SnmpLogin_Device) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[106]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7213,7 +7311,7 @@ func (x *SnmpLogin_Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpLogin_Device.ProtoReflect.Descriptor instead.
 func (*SnmpLogin_Device) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{55, 0}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{57, 0}
 }
 
 func (x *SnmpLogin_Device) GetInfrastructureDeviceId() string {
@@ -7295,7 +7393,7 @@ type SnmpLogin_Waiting struct {
 
 func (x *SnmpLogin_Waiting) Reset() {
 	*x = SnmpLogin_Waiting{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[107]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7307,7 +7405,7 @@ func (x *SnmpLogin_Waiting) String() string {
 func (*SnmpLogin_Waiting) ProtoMessage() {}
 
 func (x *SnmpLogin_Waiting) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[107]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7320,7 +7418,7 @@ func (x *SnmpLogin_Waiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpLogin_Waiting.ProtoReflect.Descriptor instead.
 func (*SnmpLogin_Waiting) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{55, 1}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{57, 1}
 }
 
 func (x *SnmpLogin_Waiting) GetSince() *timestamppb.Timestamp {
@@ -7378,7 +7476,7 @@ type ListSnmpLoginsResponse_Same struct {
 
 func (x *ListSnmpLoginsResponse_Same) Reset() {
 	*x = ListSnmpLoginsResponse_Same{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[108]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7390,7 +7488,7 @@ func (x *ListSnmpLoginsResponse_Same) String() string {
 func (*ListSnmpLoginsResponse_Same) ProtoMessage() {}
 
 func (x *ListSnmpLoginsResponse_Same) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[108]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7403,7 +7501,7 @@ func (x *ListSnmpLoginsResponse_Same) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnmpLoginsResponse_Same.ProtoReflect.Descriptor instead.
 func (*ListSnmpLoginsResponse_Same) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{57, 0}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{59, 0}
 }
 
 func (x *ListSnmpLoginsResponse_Same) GetDevices() []*SnmpLogin_Device {
@@ -7444,7 +7542,7 @@ type SingleSnmpLogin_Device struct {
 
 func (x *SingleSnmpLogin_Device) Reset() {
 	*x = SingleSnmpLogin_Device{}
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[109]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7456,7 +7554,7 @@ func (x *SingleSnmpLogin_Device) String() string {
 func (*SingleSnmpLogin_Device) ProtoMessage() {}
 
 func (x *SingleSnmpLogin_Device) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[109]
+	mi := &file_panoptes_api_v1_infrastructure_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7469,7 +7567,7 @@ func (x *SingleSnmpLogin_Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SingleSnmpLogin_Device.ProtoReflect.Descriptor instead.
 func (*SingleSnmpLogin_Device) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{66, 0}
+	return file_panoptes_api_v1_infrastructure_proto_rawDescGZIP(), []int{68, 0}
 }
 
 func (x *SingleSnmpLogin_Device) GetDeviceId() string {
@@ -7735,7 +7833,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"ByVrfEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x06\n" +
-	"\x04kind\"\xa7\f\n" +
+	"\x04kind\"\xce\f\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12C\n" +
 	"\bsettings\x18\x02 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x12*\n" +
@@ -7765,7 +7863,8 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\fdisplaced_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\vdisplacedAt\x12\x14\n" +
 	"\x05found\x18\x1a \x01(\bR\x05found\x12,\n" +
 	"\x12retired_after_days\x18, \x01(\rR\x10retiredAfterDays\x12!\n" +
-	"\fneeds_person\x18- \x01(\bR\vneedsPerson\x12\x1a\n" +
+	"\fneeds_person\x18- \x01(\bR\vneedsPerson\x12%\n" +
+	"\x0emaybe_replaced\x18. \x01(\bR\rmaybeReplaced\x12\x1a\n" +
 	"\brevision\x18+ \x01(\tR\brevision\x1a\x84\x01\n" +
 	"\n" +
 	"ClaimedMac\x12\x1c\n" +
@@ -7798,6 +7897,10 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\"a\n" +
 	" ApproveInfrastructureMacResponse\x12=\n" +
+	"\x06device\x18\x01 \x01(\v2%.panoptes.api.v1.InfrastructureDeviceR\x06device\"c\n" +
+	"'MarkInfrastructureDeviceReplacedRequest\x128\n" +
+	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\"i\n" +
+	"(MarkInfrastructureDeviceReplacedResponse\x12=\n" +
 	"\x06device\x18\x01 \x01(\v2%.panoptes.api.v1.InfrastructureDeviceR\x06device\"l\n" +
 	"\x1eRemoveInfrastructureMacRequest\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x10\n" +
@@ -8066,7 +8169,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x1eSINGLE_DEVICE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSINGLE_DEVICE_KIND_PRINTER\x10\x01\x12\x1a\n" +
 	"\x16SINGLE_DEVICE_KIND_UPS\x10\x02\x12\x1e\n" +
-	"\x1aSINGLE_DEVICE_KIND_STORAGE\x10\x032\x86#\n" +
+	"\x1aSINGLE_DEVICE_KIND_STORAGE\x10\x032\xa0$\n" +
 	"\x15InfrastructureService\x12\x82\x01\n" +
 	"\x19ListInfrastructureDevices\x121.panoptes.api.v1.ListInfrastructureDevicesRequest\x1a2.panoptes.api.v1.ListInfrastructureDevicesResponse\x12\x85\x01\n" +
 	"\x1aCreateInfrastructureDevice\x122.panoptes.api.v1.CreateInfrastructureDeviceRequest\x1a3.panoptes.api.v1.CreateInfrastructureDeviceResponse\x12\x85\x01\n" +
@@ -8074,7 +8177,8 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x1aDeleteInfrastructureDevice\x122.panoptes.api.v1.DeleteInfrastructureDeviceRequest\x1a3.panoptes.api.v1.DeleteInfrastructureDeviceResponse\x12\xa3\x01\n" +
 	"$TakeInfrastructureDeviceOutOfService\x12<.panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceRequest\x1a=.panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse\x12\x8e\x01\n" +
 	"\x1dBringInfrastructureDeviceBack\x125.panoptes.api.v1.BringInfrastructureDeviceBackRequest\x1a6.panoptes.api.v1.BringInfrastructureDeviceBackResponse\x12\x7f\n" +
-	"\x18ApproveInfrastructureMac\x120.panoptes.api.v1.ApproveInfrastructureMacRequest\x1a1.panoptes.api.v1.ApproveInfrastructureMacResponse\x12|\n" +
+	"\x18ApproveInfrastructureMac\x120.panoptes.api.v1.ApproveInfrastructureMacRequest\x1a1.panoptes.api.v1.ApproveInfrastructureMacResponse\x12\x97\x01\n" +
+	" MarkInfrastructureDeviceReplaced\x128.panoptes.api.v1.MarkInfrastructureDeviceReplacedRequest\x1a9.panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse\x12|\n" +
 	"\x17RemoveInfrastructureMac\x12/.panoptes.api.v1.RemoveInfrastructureMacRequest\x1a0.panoptes.api.v1.RemoveInfrastructureMacResponse\x12\x7f\n" +
 	"\x18TestInfrastructureDevice\x120.panoptes.api.v1.TestInfrastructureDeviceRequest\x1a1.panoptes.api.v1.TestInfrastructureDeviceResponse\x12\x7f\n" +
 	"\x18PollInfrastructureDevice\x120.panoptes.api.v1.PollInfrastructureDeviceRequest\x1a1.panoptes.api.v1.PollInfrastructureDeviceResponse\x12\x8e\x01\n" +
@@ -8120,7 +8224,7 @@ func file_panoptes_api_v1_infrastructure_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_infrastructure_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_panoptes_api_v1_infrastructure_proto_msgTypes = make([]protoimpl.MessageInfo, 110)
+var file_panoptes_api_v1_infrastructure_proto_msgTypes = make([]protoimpl.MessageInfo, 112)
 var file_panoptes_api_v1_infrastructure_proto_goTypes = []any{
 	(GearGroup)(0),                                       // 0: panoptes.api.v1.GearGroup
 	(GearMark)(0),                                        // 1: panoptes.api.v1.GearMark
@@ -8163,97 +8267,99 @@ var file_panoptes_api_v1_infrastructure_proto_goTypes = []any{
 	(*BringInfrastructureDeviceBackResponse)(nil),        // 38: panoptes.api.v1.BringInfrastructureDeviceBackResponse
 	(*ApproveInfrastructureMacRequest)(nil),              // 39: panoptes.api.v1.ApproveInfrastructureMacRequest
 	(*ApproveInfrastructureMacResponse)(nil),             // 40: panoptes.api.v1.ApproveInfrastructureMacResponse
-	(*RemoveInfrastructureMacRequest)(nil),               // 41: panoptes.api.v1.RemoveInfrastructureMacRequest
-	(*RemoveInfrastructureMacResponse)(nil),              // 42: panoptes.api.v1.RemoveInfrastructureMacResponse
-	(*CreateInfrastructureDeviceRequest)(nil),            // 43: panoptes.api.v1.CreateInfrastructureDeviceRequest
-	(*CreateInfrastructureDeviceResponse)(nil),           // 44: panoptes.api.v1.CreateInfrastructureDeviceResponse
-	(*UpdateInfrastructureDeviceRequest)(nil),            // 45: panoptes.api.v1.UpdateInfrastructureDeviceRequest
-	(*UpdateInfrastructureDeviceResponse)(nil),           // 46: panoptes.api.v1.UpdateInfrastructureDeviceResponse
-	(*DeleteInfrastructureDeviceRequest)(nil),            // 47: panoptes.api.v1.DeleteInfrastructureDeviceRequest
-	(*DeleteInfrastructureDeviceResponse)(nil),           // 48: panoptes.api.v1.DeleteInfrastructureDeviceResponse
-	(*TestInfrastructureDeviceRequest)(nil),              // 49: panoptes.api.v1.TestInfrastructureDeviceRequest
-	(*TestInfrastructureDeviceResponse)(nil),             // 50: panoptes.api.v1.TestInfrastructureDeviceResponse
-	(*PollInfrastructureDeviceRequest)(nil),              // 51: panoptes.api.v1.PollInfrastructureDeviceRequest
-	(*PollInfrastructureDeviceResponse)(nil),             // 52: panoptes.api.v1.PollInfrastructureDeviceResponse
-	(*InfrastructureSuggestion)(nil),                     // 53: panoptes.api.v1.InfrastructureSuggestion
-	(*ListInfrastructureSuggestionsRequest)(nil),         // 54: panoptes.api.v1.ListInfrastructureSuggestionsRequest
-	(*ListInfrastructureSuggestionsResponse)(nil),        // 55: panoptes.api.v1.ListInfrastructureSuggestionsResponse
-	(*DismissInfrastructureSuggestionRequest)(nil),       // 56: panoptes.api.v1.DismissInfrastructureSuggestionRequest
-	(*DismissInfrastructureSuggestionResponse)(nil),      // 57: panoptes.api.v1.DismissInfrastructureSuggestionResponse
-	(*RestoreInfrastructureSuggestionRequest)(nil),       // 58: panoptes.api.v1.RestoreInfrastructureSuggestionRequest
-	(*RestoreInfrastructureSuggestionResponse)(nil),      // 59: panoptes.api.v1.RestoreInfrastructureSuggestionResponse
-	(*SnmpLogin)(nil),                                    // 60: panoptes.api.v1.SnmpLogin
-	(*ListSnmpLoginsRequest)(nil),                        // 61: panoptes.api.v1.ListSnmpLoginsRequest
-	(*ListSnmpLoginsResponse)(nil),                       // 62: panoptes.api.v1.ListSnmpLoginsResponse
-	(*CreateSnmpLoginRequest)(nil),                       // 63: panoptes.api.v1.CreateSnmpLoginRequest
-	(*CreateSnmpLoginResponse)(nil),                      // 64: panoptes.api.v1.CreateSnmpLoginResponse
-	(*UpdateSnmpLoginRequest)(nil),                       // 65: panoptes.api.v1.UpdateSnmpLoginRequest
-	(*UpdateSnmpLoginResponse)(nil),                      // 66: panoptes.api.v1.UpdateSnmpLoginResponse
-	(*DeleteSnmpLoginRequest)(nil),                       // 67: panoptes.api.v1.DeleteSnmpLoginRequest
-	(*DeleteSnmpLoginResponse)(nil),                      // 68: panoptes.api.v1.DeleteSnmpLoginResponse
-	(*PutSnmpLoginsTogetherRequest)(nil),                 // 69: panoptes.api.v1.PutSnmpLoginsTogetherRequest
-	(*PutSnmpLoginsTogetherResponse)(nil),                // 70: panoptes.api.v1.PutSnmpLoginsTogetherResponse
-	(*SingleSnmpLogin)(nil),                              // 71: panoptes.api.v1.SingleSnmpLogin
-	(*ListSingleSnmpLoginsRequest)(nil),                  // 72: panoptes.api.v1.ListSingleSnmpLoginsRequest
-	(*ListSingleSnmpLoginsResponse)(nil),                 // 73: panoptes.api.v1.ListSingleSnmpLoginsResponse
-	(*CreateSingleSnmpLoginRequest)(nil),                 // 74: panoptes.api.v1.CreateSingleSnmpLoginRequest
-	(*CreateSingleSnmpLoginResponse)(nil),                // 75: panoptes.api.v1.CreateSingleSnmpLoginResponse
-	(*UpdateSingleSnmpLoginRequest)(nil),                 // 76: panoptes.api.v1.UpdateSingleSnmpLoginRequest
-	(*UpdateSingleSnmpLoginResponse)(nil),                // 77: panoptes.api.v1.UpdateSingleSnmpLoginResponse
-	(*DeleteSingleSnmpLoginRequest)(nil),                 // 78: panoptes.api.v1.DeleteSingleSnmpLoginRequest
-	(*DeleteSingleSnmpLoginResponse)(nil),                // 79: panoptes.api.v1.DeleteSingleSnmpLoginResponse
-	(*SingleSnmpApproval)(nil),                           // 80: panoptes.api.v1.SingleSnmpApproval
-	(*GetSingleSnmpRequest)(nil),                         // 81: panoptes.api.v1.GetSingleSnmpRequest
-	(*GetSingleSnmpResponse)(nil),                        // 82: panoptes.api.v1.GetSingleSnmpResponse
-	(*SingleSnmpEnding)(nil),                             // 83: panoptes.api.v1.SingleSnmpEnding
-	(*SingleSnmpTarget)(nil),                             // 84: panoptes.api.v1.SingleSnmpTarget
-	(*TestSingleSnmpRequest)(nil),                        // 85: panoptes.api.v1.TestSingleSnmpRequest
-	(*TestSingleSnmpResponse)(nil),                       // 86: panoptes.api.v1.TestSingleSnmpResponse
-	(*SaveSingleSnmpRequest)(nil),                        // 87: panoptes.api.v1.SaveSingleSnmpRequest
-	(*SaveSingleSnmpResponse)(nil),                       // 88: panoptes.api.v1.SaveSingleSnmpResponse
-	(*StopSingleSnmpRequest)(nil),                        // 89: panoptes.api.v1.StopSingleSnmpRequest
-	(*StopSingleSnmpResponse)(nil),                       // 90: panoptes.api.v1.StopSingleSnmpResponse
-	(*AddManagementNetworksRequest_NewLogin)(nil),        // 91: panoptes.api.v1.AddManagementNetworksRequest.NewLogin
-	(*AddManagementNetworksRequest_Network)(nil),         // 92: panoptes.api.v1.AddManagementNetworksRequest.Network
-	(*Gear_V2C)(nil),                                     // 93: panoptes.api.v1.Gear.V2c
-	(*ReadGearOverV2CRequest_Choice)(nil),                // 94: panoptes.api.v1.ReadGearOverV2CRequest.Choice
-	(*ReadGearOverV2CResponse_NotRead)(nil),              // 95: panoptes.api.v1.ReadGearOverV2CResponse.NotRead
-	(*ListAllGearResponse_Network)(nil),                  // 96: panoptes.api.v1.ListAllGearResponse.Network
-	(*ListGearResponse_GoesOn)(nil),                      // 97: panoptes.api.v1.ListGearResponse.GoesOn
-	(*ListGearResponse_PausedLogin)(nil),                 // 98: panoptes.api.v1.ListGearResponse.PausedLogin
-	(*ReadGearRequest_Choice)(nil),                       // 99: panoptes.api.v1.ReadGearRequest.Choice
-	(*InfrastructureSettings_Port)(nil),                  // 100: panoptes.api.v1.InfrastructureSettings.Port
-	(*InfrastructureSettings_Vrf)(nil),                   // 101: panoptes.api.v1.InfrastructureSettings.Vrf
-	(*SnmpAccess_User)(nil),                              // 102: panoptes.api.v1.SnmpAccess.User
-	(*SnmpAccess_Community)(nil),                         // 103: panoptes.api.v1.SnmpAccess.Community
-	nil,                                                  // 104: panoptes.api.v1.SnmpAccess.Community.ByVrfEntry
-	(*InfrastructureDevice_ClaimedMac)(nil),              // 105: panoptes.api.v1.InfrastructureDevice.ClaimedMac
-	(*InfrastructureDevice_Access)(nil),                  // 106: panoptes.api.v1.InfrastructureDevice.Access
-	(*TestInfrastructureDeviceResponse_Problem)(nil),     // 107: panoptes.api.v1.TestInfrastructureDeviceResponse.Problem
-	(*TestInfrastructureDeviceResponse_System)(nil),      // 108: panoptes.api.v1.TestInfrastructureDeviceResponse.System
-	(*TestInfrastructureDeviceResponse_Check)(nil),       // 109: panoptes.api.v1.TestInfrastructureDeviceResponse.Check
-	(*InfrastructureSuggestion_Sighting)(nil),            // 110: panoptes.api.v1.InfrastructureSuggestion.Sighting
-	(*SnmpLogin_Device)(nil),                             // 111: panoptes.api.v1.SnmpLogin.Device
-	(*SnmpLogin_Waiting)(nil),                            // 112: panoptes.api.v1.SnmpLogin.Waiting
-	(*ListSnmpLoginsResponse_Same)(nil),                  // 113: panoptes.api.v1.ListSnmpLoginsResponse.Same
-	(*SingleSnmpLogin_Device)(nil),                       // 114: panoptes.api.v1.SingleSnmpLogin.Device
-	(*Named)(nil),                                        // 115: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),                        // 116: google.protobuf.Timestamp
-	(*EyeStatus_Collector)(nil),                          // 117: panoptes.api.v1.EyeStatus.Collector
-	(*Device_Reading)(nil),                               // 118: panoptes.api.v1.Device.Reading
+	(*MarkInfrastructureDeviceReplacedRequest)(nil),      // 41: panoptes.api.v1.MarkInfrastructureDeviceReplacedRequest
+	(*MarkInfrastructureDeviceReplacedResponse)(nil),     // 42: panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse
+	(*RemoveInfrastructureMacRequest)(nil),               // 43: panoptes.api.v1.RemoveInfrastructureMacRequest
+	(*RemoveInfrastructureMacResponse)(nil),              // 44: panoptes.api.v1.RemoveInfrastructureMacResponse
+	(*CreateInfrastructureDeviceRequest)(nil),            // 45: panoptes.api.v1.CreateInfrastructureDeviceRequest
+	(*CreateInfrastructureDeviceResponse)(nil),           // 46: panoptes.api.v1.CreateInfrastructureDeviceResponse
+	(*UpdateInfrastructureDeviceRequest)(nil),            // 47: panoptes.api.v1.UpdateInfrastructureDeviceRequest
+	(*UpdateInfrastructureDeviceResponse)(nil),           // 48: panoptes.api.v1.UpdateInfrastructureDeviceResponse
+	(*DeleteInfrastructureDeviceRequest)(nil),            // 49: panoptes.api.v1.DeleteInfrastructureDeviceRequest
+	(*DeleteInfrastructureDeviceResponse)(nil),           // 50: panoptes.api.v1.DeleteInfrastructureDeviceResponse
+	(*TestInfrastructureDeviceRequest)(nil),              // 51: panoptes.api.v1.TestInfrastructureDeviceRequest
+	(*TestInfrastructureDeviceResponse)(nil),             // 52: panoptes.api.v1.TestInfrastructureDeviceResponse
+	(*PollInfrastructureDeviceRequest)(nil),              // 53: panoptes.api.v1.PollInfrastructureDeviceRequest
+	(*PollInfrastructureDeviceResponse)(nil),             // 54: panoptes.api.v1.PollInfrastructureDeviceResponse
+	(*InfrastructureSuggestion)(nil),                     // 55: panoptes.api.v1.InfrastructureSuggestion
+	(*ListInfrastructureSuggestionsRequest)(nil),         // 56: panoptes.api.v1.ListInfrastructureSuggestionsRequest
+	(*ListInfrastructureSuggestionsResponse)(nil),        // 57: panoptes.api.v1.ListInfrastructureSuggestionsResponse
+	(*DismissInfrastructureSuggestionRequest)(nil),       // 58: panoptes.api.v1.DismissInfrastructureSuggestionRequest
+	(*DismissInfrastructureSuggestionResponse)(nil),      // 59: panoptes.api.v1.DismissInfrastructureSuggestionResponse
+	(*RestoreInfrastructureSuggestionRequest)(nil),       // 60: panoptes.api.v1.RestoreInfrastructureSuggestionRequest
+	(*RestoreInfrastructureSuggestionResponse)(nil),      // 61: panoptes.api.v1.RestoreInfrastructureSuggestionResponse
+	(*SnmpLogin)(nil),                                    // 62: panoptes.api.v1.SnmpLogin
+	(*ListSnmpLoginsRequest)(nil),                        // 63: panoptes.api.v1.ListSnmpLoginsRequest
+	(*ListSnmpLoginsResponse)(nil),                       // 64: panoptes.api.v1.ListSnmpLoginsResponse
+	(*CreateSnmpLoginRequest)(nil),                       // 65: panoptes.api.v1.CreateSnmpLoginRequest
+	(*CreateSnmpLoginResponse)(nil),                      // 66: panoptes.api.v1.CreateSnmpLoginResponse
+	(*UpdateSnmpLoginRequest)(nil),                       // 67: panoptes.api.v1.UpdateSnmpLoginRequest
+	(*UpdateSnmpLoginResponse)(nil),                      // 68: panoptes.api.v1.UpdateSnmpLoginResponse
+	(*DeleteSnmpLoginRequest)(nil),                       // 69: panoptes.api.v1.DeleteSnmpLoginRequest
+	(*DeleteSnmpLoginResponse)(nil),                      // 70: panoptes.api.v1.DeleteSnmpLoginResponse
+	(*PutSnmpLoginsTogetherRequest)(nil),                 // 71: panoptes.api.v1.PutSnmpLoginsTogetherRequest
+	(*PutSnmpLoginsTogetherResponse)(nil),                // 72: panoptes.api.v1.PutSnmpLoginsTogetherResponse
+	(*SingleSnmpLogin)(nil),                              // 73: panoptes.api.v1.SingleSnmpLogin
+	(*ListSingleSnmpLoginsRequest)(nil),                  // 74: panoptes.api.v1.ListSingleSnmpLoginsRequest
+	(*ListSingleSnmpLoginsResponse)(nil),                 // 75: panoptes.api.v1.ListSingleSnmpLoginsResponse
+	(*CreateSingleSnmpLoginRequest)(nil),                 // 76: panoptes.api.v1.CreateSingleSnmpLoginRequest
+	(*CreateSingleSnmpLoginResponse)(nil),                // 77: panoptes.api.v1.CreateSingleSnmpLoginResponse
+	(*UpdateSingleSnmpLoginRequest)(nil),                 // 78: panoptes.api.v1.UpdateSingleSnmpLoginRequest
+	(*UpdateSingleSnmpLoginResponse)(nil),                // 79: panoptes.api.v1.UpdateSingleSnmpLoginResponse
+	(*DeleteSingleSnmpLoginRequest)(nil),                 // 80: panoptes.api.v1.DeleteSingleSnmpLoginRequest
+	(*DeleteSingleSnmpLoginResponse)(nil),                // 81: panoptes.api.v1.DeleteSingleSnmpLoginResponse
+	(*SingleSnmpApproval)(nil),                           // 82: panoptes.api.v1.SingleSnmpApproval
+	(*GetSingleSnmpRequest)(nil),                         // 83: panoptes.api.v1.GetSingleSnmpRequest
+	(*GetSingleSnmpResponse)(nil),                        // 84: panoptes.api.v1.GetSingleSnmpResponse
+	(*SingleSnmpEnding)(nil),                             // 85: panoptes.api.v1.SingleSnmpEnding
+	(*SingleSnmpTarget)(nil),                             // 86: panoptes.api.v1.SingleSnmpTarget
+	(*TestSingleSnmpRequest)(nil),                        // 87: panoptes.api.v1.TestSingleSnmpRequest
+	(*TestSingleSnmpResponse)(nil),                       // 88: panoptes.api.v1.TestSingleSnmpResponse
+	(*SaveSingleSnmpRequest)(nil),                        // 89: panoptes.api.v1.SaveSingleSnmpRequest
+	(*SaveSingleSnmpResponse)(nil),                       // 90: panoptes.api.v1.SaveSingleSnmpResponse
+	(*StopSingleSnmpRequest)(nil),                        // 91: panoptes.api.v1.StopSingleSnmpRequest
+	(*StopSingleSnmpResponse)(nil),                       // 92: panoptes.api.v1.StopSingleSnmpResponse
+	(*AddManagementNetworksRequest_NewLogin)(nil),        // 93: panoptes.api.v1.AddManagementNetworksRequest.NewLogin
+	(*AddManagementNetworksRequest_Network)(nil),         // 94: panoptes.api.v1.AddManagementNetworksRequest.Network
+	(*Gear_V2C)(nil),                                     // 95: panoptes.api.v1.Gear.V2c
+	(*ReadGearOverV2CRequest_Choice)(nil),                // 96: panoptes.api.v1.ReadGearOverV2CRequest.Choice
+	(*ReadGearOverV2CResponse_NotRead)(nil),              // 97: panoptes.api.v1.ReadGearOverV2CResponse.NotRead
+	(*ListAllGearResponse_Network)(nil),                  // 98: panoptes.api.v1.ListAllGearResponse.Network
+	(*ListGearResponse_GoesOn)(nil),                      // 99: panoptes.api.v1.ListGearResponse.GoesOn
+	(*ListGearResponse_PausedLogin)(nil),                 // 100: panoptes.api.v1.ListGearResponse.PausedLogin
+	(*ReadGearRequest_Choice)(nil),                       // 101: panoptes.api.v1.ReadGearRequest.Choice
+	(*InfrastructureSettings_Port)(nil),                  // 102: panoptes.api.v1.InfrastructureSettings.Port
+	(*InfrastructureSettings_Vrf)(nil),                   // 103: panoptes.api.v1.InfrastructureSettings.Vrf
+	(*SnmpAccess_User)(nil),                              // 104: panoptes.api.v1.SnmpAccess.User
+	(*SnmpAccess_Community)(nil),                         // 105: panoptes.api.v1.SnmpAccess.Community
+	nil,                                                  // 106: panoptes.api.v1.SnmpAccess.Community.ByVrfEntry
+	(*InfrastructureDevice_ClaimedMac)(nil),              // 107: panoptes.api.v1.InfrastructureDevice.ClaimedMac
+	(*InfrastructureDevice_Access)(nil),                  // 108: panoptes.api.v1.InfrastructureDevice.Access
+	(*TestInfrastructureDeviceResponse_Problem)(nil),     // 109: panoptes.api.v1.TestInfrastructureDeviceResponse.Problem
+	(*TestInfrastructureDeviceResponse_System)(nil),      // 110: panoptes.api.v1.TestInfrastructureDeviceResponse.System
+	(*TestInfrastructureDeviceResponse_Check)(nil),       // 111: panoptes.api.v1.TestInfrastructureDeviceResponse.Check
+	(*InfrastructureSuggestion_Sighting)(nil),            // 112: panoptes.api.v1.InfrastructureSuggestion.Sighting
+	(*SnmpLogin_Device)(nil),                             // 113: panoptes.api.v1.SnmpLogin.Device
+	(*SnmpLogin_Waiting)(nil),                            // 114: panoptes.api.v1.SnmpLogin.Waiting
+	(*ListSnmpLoginsResponse_Same)(nil),                  // 115: panoptes.api.v1.ListSnmpLoginsResponse.Same
+	(*SingleSnmpLogin_Device)(nil),                       // 116: panoptes.api.v1.SingleSnmpLogin.Device
+	(*Named)(nil),                                        // 117: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),                        // 118: google.protobuf.Timestamp
+	(*EyeStatus_Collector)(nil),                          // 119: panoptes.api.v1.EyeStatus.Collector
+	(*Device_Reading)(nil),                               // 120: panoptes.api.v1.Device.Reading
 }
 var file_panoptes_api_v1_infrastructure_proto_depIdxs = []int32{
 	12,  // 0: panoptes.api.v1.ManagementNetwork.settings:type_name -> panoptes.api.v1.ManagementNetworkSettings
-	115, // 1: panoptes.api.v1.ManagementNetwork.address_space:type_name -> panoptes.api.v1.Named
-	115, // 2: panoptes.api.v1.ManagementNetwork.site:type_name -> panoptes.api.v1.Named
-	115, // 3: panoptes.api.v1.ManagementNetwork.logins:type_name -> panoptes.api.v1.Named
-	115, // 4: panoptes.api.v1.ManagementNetwork.eyes:type_name -> panoptes.api.v1.Named
-	116, // 5: panoptes.api.v1.ManagementNetwork.created_at:type_name -> google.protobuf.Timestamp
-	116, // 6: panoptes.api.v1.ManagementNetwork.reads_by_itself_since:type_name -> google.protobuf.Timestamp
-	115, // 7: panoptes.api.v1.ManagementNetwork.because:type_name -> panoptes.api.v1.Named
-	116, // 8: panoptes.api.v1.ManagementNetwork.left_alone_at:type_name -> google.protobuf.Timestamp
-	91,  // 9: panoptes.api.v1.AddManagementNetworksRequest.new_login:type_name -> panoptes.api.v1.AddManagementNetworksRequest.NewLogin
-	92,  // 10: panoptes.api.v1.AddManagementNetworksRequest.networks:type_name -> panoptes.api.v1.AddManagementNetworksRequest.Network
+	117, // 1: panoptes.api.v1.ManagementNetwork.address_space:type_name -> panoptes.api.v1.Named
+	117, // 2: panoptes.api.v1.ManagementNetwork.site:type_name -> panoptes.api.v1.Named
+	117, // 3: panoptes.api.v1.ManagementNetwork.logins:type_name -> panoptes.api.v1.Named
+	117, // 4: panoptes.api.v1.ManagementNetwork.eyes:type_name -> panoptes.api.v1.Named
+	118, // 5: panoptes.api.v1.ManagementNetwork.created_at:type_name -> google.protobuf.Timestamp
+	118, // 6: panoptes.api.v1.ManagementNetwork.reads_by_itself_since:type_name -> google.protobuf.Timestamp
+	117, // 7: panoptes.api.v1.ManagementNetwork.because:type_name -> panoptes.api.v1.Named
+	118, // 8: panoptes.api.v1.ManagementNetwork.left_alone_at:type_name -> google.protobuf.Timestamp
+	93,  // 9: panoptes.api.v1.AddManagementNetworksRequest.new_login:type_name -> panoptes.api.v1.AddManagementNetworksRequest.NewLogin
+	94,  // 10: panoptes.api.v1.AddManagementNetworksRequest.networks:type_name -> panoptes.api.v1.AddManagementNetworksRequest.Network
 	5,   // 11: panoptes.api.v1.AddManagementNetworksResponse.networks:type_name -> panoptes.api.v1.ManagementNetwork
 	5,   // 12: panoptes.api.v1.LeaveManagementNetworkAloneResponse.network:type_name -> panoptes.api.v1.ManagementNetwork
 	5,   // 13: panoptes.api.v1.StartAskingManagementNetworkResponse.network:type_name -> panoptes.api.v1.ManagementNetwork
@@ -8262,206 +8368,209 @@ var file_panoptes_api_v1_infrastructure_proto_depIdxs = []int32{
 	5,   // 16: panoptes.api.v1.CreateManagementNetworkResponse.network:type_name -> panoptes.api.v1.ManagementNetwork
 	12,  // 17: panoptes.api.v1.UpdateManagementNetworkRequest.settings:type_name -> panoptes.api.v1.ManagementNetworkSettings
 	5,   // 18: panoptes.api.v1.UpdateManagementNetworkResponse.network:type_name -> panoptes.api.v1.ManagementNetwork
-	115, // 19: panoptes.api.v1.Gear.device:type_name -> panoptes.api.v1.Named
-	115, // 20: panoptes.api.v1.Gear.record:type_name -> panoptes.api.v1.Named
-	116, // 21: panoptes.api.v1.Gear.last_seen_at:type_name -> google.protobuf.Timestamp
+	117, // 19: panoptes.api.v1.Gear.device:type_name -> panoptes.api.v1.Named
+	117, // 20: panoptes.api.v1.Gear.record:type_name -> panoptes.api.v1.Named
+	118, // 21: panoptes.api.v1.Gear.last_seen_at:type_name -> google.protobuf.Timestamp
 	1,   // 22: panoptes.api.v1.Gear.marks:type_name -> panoptes.api.v1.GearMark
 	2,   // 23: panoptes.api.v1.Gear.state:type_name -> panoptes.api.v1.GearState
 	0,   // 24: panoptes.api.v1.Gear.group:type_name -> panoptes.api.v1.GearGroup
-	116, // 25: panoptes.api.v1.Gear.first_seen_at:type_name -> google.protobuf.Timestamp
-	115, // 26: panoptes.api.v1.Gear.answered:type_name -> panoptes.api.v1.Named
-	116, // 27: panoptes.api.v1.Gear.answered_at:type_name -> google.protobuf.Timestamp
-	115, // 28: panoptes.api.v1.Gear.tried_by:type_name -> panoptes.api.v1.Named
-	116, // 29: panoptes.api.v1.Gear.tried_at:type_name -> google.protobuf.Timestamp
-	116, // 30: panoptes.api.v1.Gear.next_try_at:type_name -> google.protobuf.Timestamp
-	115, // 31: panoptes.api.v1.Gear.looks_like:type_name -> panoptes.api.v1.Named
-	93,  // 32: panoptes.api.v1.Gear.v2c:type_name -> panoptes.api.v1.Gear.V2c
-	94,  // 33: panoptes.api.v1.ReadGearOverV2CRequest.choices:type_name -> panoptes.api.v1.ReadGearOverV2CRequest.Choice
-	94,  // 34: panoptes.api.v1.ReadGearOverV2CRequest.leave:type_name -> panoptes.api.v1.ReadGearOverV2CRequest.Choice
-	95,  // 35: panoptes.api.v1.ReadGearOverV2CResponse.not_read:type_name -> panoptes.api.v1.ReadGearOverV2CResponse.NotRead
-	96,  // 36: panoptes.api.v1.ListAllGearResponse.networks:type_name -> panoptes.api.v1.ListAllGearResponse.Network
+	118, // 25: panoptes.api.v1.Gear.first_seen_at:type_name -> google.protobuf.Timestamp
+	117, // 26: panoptes.api.v1.Gear.answered:type_name -> panoptes.api.v1.Named
+	118, // 27: panoptes.api.v1.Gear.answered_at:type_name -> google.protobuf.Timestamp
+	117, // 28: panoptes.api.v1.Gear.tried_by:type_name -> panoptes.api.v1.Named
+	118, // 29: panoptes.api.v1.Gear.tried_at:type_name -> google.protobuf.Timestamp
+	118, // 30: panoptes.api.v1.Gear.next_try_at:type_name -> google.protobuf.Timestamp
+	117, // 31: panoptes.api.v1.Gear.looks_like:type_name -> panoptes.api.v1.Named
+	95,  // 32: panoptes.api.v1.Gear.v2c:type_name -> panoptes.api.v1.Gear.V2c
+	96,  // 33: panoptes.api.v1.ReadGearOverV2CRequest.choices:type_name -> panoptes.api.v1.ReadGearOverV2CRequest.Choice
+	96,  // 34: panoptes.api.v1.ReadGearOverV2CRequest.leave:type_name -> panoptes.api.v1.ReadGearOverV2CRequest.Choice
+	97,  // 35: panoptes.api.v1.ReadGearOverV2CResponse.not_read:type_name -> panoptes.api.v1.ReadGearOverV2CResponse.NotRead
+	98,  // 36: panoptes.api.v1.ListAllGearResponse.networks:type_name -> panoptes.api.v1.ListAllGearResponse.Network
 	21,  // 37: panoptes.api.v1.ListGearResponse.gear:type_name -> panoptes.api.v1.Gear
-	97,  // 38: panoptes.api.v1.ListGearResponse.goes_on:type_name -> panoptes.api.v1.ListGearResponse.GoesOn
-	98,  // 39: panoptes.api.v1.ListGearResponse.paused:type_name -> panoptes.api.v1.ListGearResponse.PausedLogin
-	115, // 40: panoptes.api.v1.ListGearResponse.short_logins:type_name -> panoptes.api.v1.Named
-	99,  // 41: panoptes.api.v1.ReadGearRequest.choices:type_name -> panoptes.api.v1.ReadGearRequest.Choice
+	99,  // 38: panoptes.api.v1.ListGearResponse.goes_on:type_name -> panoptes.api.v1.ListGearResponse.GoesOn
+	100, // 39: panoptes.api.v1.ListGearResponse.paused:type_name -> panoptes.api.v1.ListGearResponse.PausedLogin
+	117, // 40: panoptes.api.v1.ListGearResponse.short_logins:type_name -> panoptes.api.v1.Named
+	101, // 41: panoptes.api.v1.ReadGearRequest.choices:type_name -> panoptes.api.v1.ReadGearRequest.Choice
 	27,  // 42: panoptes.api.v1.ReadGearResponse.now:type_name -> panoptes.api.v1.ListGearResponse
 	21,  // 43: panoptes.api.v1.ReadGearResponse.changed:type_name -> panoptes.api.v1.Gear
-	101, // 44: panoptes.api.v1.InfrastructureSettings.vrfs:type_name -> panoptes.api.v1.InfrastructureSettings.Vrf
-	100, // 45: panoptes.api.v1.InfrastructureSettings.ports:type_name -> panoptes.api.v1.InfrastructureSettings.Port
-	102, // 46: panoptes.api.v1.SnmpAccess.user:type_name -> panoptes.api.v1.SnmpAccess.User
-	103, // 47: panoptes.api.v1.SnmpAccess.community:type_name -> panoptes.api.v1.SnmpAccess.Community
+	103, // 44: panoptes.api.v1.InfrastructureSettings.vrfs:type_name -> panoptes.api.v1.InfrastructureSettings.Vrf
+	102, // 45: panoptes.api.v1.InfrastructureSettings.ports:type_name -> panoptes.api.v1.InfrastructureSettings.Port
+	104, // 46: panoptes.api.v1.SnmpAccess.user:type_name -> panoptes.api.v1.SnmpAccess.User
+	105, // 47: panoptes.api.v1.SnmpAccess.community:type_name -> panoptes.api.v1.SnmpAccess.Community
 	30,  // 48: panoptes.api.v1.InfrastructureDevice.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	115, // 49: panoptes.api.v1.InfrastructureDevice.site:type_name -> panoptes.api.v1.Named
-	115, // 50: panoptes.api.v1.InfrastructureDevice.address_space:type_name -> panoptes.api.v1.Named
-	115, // 51: panoptes.api.v1.InfrastructureDevice.poller:type_name -> panoptes.api.v1.Named
-	116, // 52: panoptes.api.v1.InfrastructureDevice.created_at:type_name -> google.protobuf.Timestamp
-	106, // 53: panoptes.api.v1.InfrastructureDevice.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	117, // 49: panoptes.api.v1.InfrastructureDevice.site:type_name -> panoptes.api.v1.Named
+	117, // 50: panoptes.api.v1.InfrastructureDevice.address_space:type_name -> panoptes.api.v1.Named
+	117, // 51: panoptes.api.v1.InfrastructureDevice.poller:type_name -> panoptes.api.v1.Named
+	118, // 52: panoptes.api.v1.InfrastructureDevice.created_at:type_name -> google.protobuf.Timestamp
+	108, // 53: panoptes.api.v1.InfrastructureDevice.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
 	3,   // 54: panoptes.api.v1.InfrastructureDevice.state:type_name -> panoptes.api.v1.InfrastructureState
-	117, // 55: panoptes.api.v1.InfrastructureDevice.collectors:type_name -> panoptes.api.v1.EyeStatus.Collector
-	105, // 56: panoptes.api.v1.InfrastructureDevice.claimed:type_name -> panoptes.api.v1.InfrastructureDevice.ClaimedMac
-	105, // 57: panoptes.api.v1.InfrastructureDevice.unseen:type_name -> panoptes.api.v1.InfrastructureDevice.ClaimedMac
-	116, // 58: panoptes.api.v1.InfrastructureDevice.out_of_service_at:type_name -> google.protobuf.Timestamp
-	116, // 59: panoptes.api.v1.InfrastructureDevice.displaced_at:type_name -> google.protobuf.Timestamp
+	119, // 55: panoptes.api.v1.InfrastructureDevice.collectors:type_name -> panoptes.api.v1.EyeStatus.Collector
+	107, // 56: panoptes.api.v1.InfrastructureDevice.claimed:type_name -> panoptes.api.v1.InfrastructureDevice.ClaimedMac
+	107, // 57: panoptes.api.v1.InfrastructureDevice.unseen:type_name -> panoptes.api.v1.InfrastructureDevice.ClaimedMac
+	118, // 58: panoptes.api.v1.InfrastructureDevice.out_of_service_at:type_name -> google.protobuf.Timestamp
+	118, // 59: panoptes.api.v1.InfrastructureDevice.displaced_at:type_name -> google.protobuf.Timestamp
 	32,  // 60: panoptes.api.v1.ListInfrastructureDevicesResponse.devices:type_name -> panoptes.api.v1.InfrastructureDevice
 	32,  // 61: panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
 	32,  // 62: panoptes.api.v1.BringInfrastructureDeviceBackResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
 	32,  // 63: panoptes.api.v1.ApproveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	32,  // 64: panoptes.api.v1.RemoveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	30,  // 65: panoptes.api.v1.CreateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	31,  // 66: panoptes.api.v1.CreateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	32,  // 67: panoptes.api.v1.CreateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	30,  // 68: panoptes.api.v1.UpdateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	31,  // 69: panoptes.api.v1.UpdateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	32,  // 70: panoptes.api.v1.UpdateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	107, // 71: panoptes.api.v1.TestInfrastructureDeviceResponse.problem:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Problem
-	108, // 72: panoptes.api.v1.TestInfrastructureDeviceResponse.system:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.System
-	109, // 73: panoptes.api.v1.TestInfrastructureDeviceResponse.checks:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Check
-	30,  // 74: panoptes.api.v1.InfrastructureSuggestion.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	110, // 75: panoptes.api.v1.InfrastructureSuggestion.heard:type_name -> panoptes.api.v1.InfrastructureSuggestion.Sighting
-	116, // 76: panoptes.api.v1.InfrastructureSuggestion.last_seen:type_name -> google.protobuf.Timestamp
-	116, // 77: panoptes.api.v1.InfrastructureSuggestion.dismissed_at:type_name -> google.protobuf.Timestamp
-	53,  // 78: panoptes.api.v1.ListInfrastructureSuggestionsResponse.suggestions:type_name -> panoptes.api.v1.InfrastructureSuggestion
-	53,  // 79: panoptes.api.v1.ListInfrastructureSuggestionsResponse.dismissed:type_name -> panoptes.api.v1.InfrastructureSuggestion
-	106, // 80: panoptes.api.v1.SnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
-	111, // 81: panoptes.api.v1.SnmpLogin.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
-	116, // 82: panoptes.api.v1.SnmpLogin.created_at:type_name -> google.protobuf.Timestamp
-	116, // 83: panoptes.api.v1.SnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
-	60,  // 84: panoptes.api.v1.ListSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SnmpLogin
-	113, // 85: panoptes.api.v1.ListSnmpLoginsResponse.same:type_name -> panoptes.api.v1.ListSnmpLoginsResponse.Same
-	31,  // 86: panoptes.api.v1.CreateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	60,  // 87: panoptes.api.v1.CreateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
-	31,  // 88: panoptes.api.v1.UpdateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	60,  // 89: panoptes.api.v1.UpdateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
-	60,  // 90: panoptes.api.v1.PutSnmpLoginsTogetherResponse.login:type_name -> panoptes.api.v1.SnmpLogin
-	106, // 91: panoptes.api.v1.SingleSnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
-	116, // 92: panoptes.api.v1.SingleSnmpLogin.created_at:type_name -> google.protobuf.Timestamp
-	116, // 93: panoptes.api.v1.SingleSnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
-	114, // 94: panoptes.api.v1.SingleSnmpLogin.devices:type_name -> panoptes.api.v1.SingleSnmpLogin.Device
-	71,  // 95: panoptes.api.v1.ListSingleSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SingleSnmpLogin
-	31,  // 96: panoptes.api.v1.CreateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	71,  // 97: panoptes.api.v1.CreateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
-	31,  // 98: panoptes.api.v1.UpdateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	71,  // 99: panoptes.api.v1.UpdateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
-	4,   // 100: panoptes.api.v1.SingleSnmpApproval.kind:type_name -> panoptes.api.v1.SingleDeviceKind
-	115, // 101: panoptes.api.v1.SingleSnmpApproval.address_space:type_name -> panoptes.api.v1.Named
-	115, // 102: panoptes.api.v1.SingleSnmpApproval.eye:type_name -> panoptes.api.v1.Named
-	115, // 103: panoptes.api.v1.SingleSnmpApproval.login:type_name -> panoptes.api.v1.Named
-	116, // 104: panoptes.api.v1.SingleSnmpApproval.issued_at:type_name -> google.protobuf.Timestamp
-	116, // 105: panoptes.api.v1.SingleSnmpApproval.eye_offline_since:type_name -> google.protobuf.Timestamp
-	116, // 106: panoptes.api.v1.SingleSnmpApproval.refused_since:type_name -> google.protobuf.Timestamp
-	116, // 107: panoptes.api.v1.SingleSnmpApproval.other_identity_since:type_name -> google.protobuf.Timestamp
-	80,  // 108: panoptes.api.v1.GetSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
-	83,  // 109: panoptes.api.v1.GetSingleSnmpResponse.ended:type_name -> panoptes.api.v1.SingleSnmpEnding
-	4,   // 110: panoptes.api.v1.SingleSnmpEnding.kind:type_name -> panoptes.api.v1.SingleDeviceKind
-	116, // 111: panoptes.api.v1.SingleSnmpEnding.ended_at:type_name -> google.protobuf.Timestamp
-	4,   // 112: panoptes.api.v1.SingleSnmpTarget.kind:type_name -> panoptes.api.v1.SingleDeviceKind
-	84,  // 113: panoptes.api.v1.TestSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
-	118, // 114: panoptes.api.v1.TestSingleSnmpResponse.readings:type_name -> panoptes.api.v1.Device.Reading
-	84,  // 115: panoptes.api.v1.SaveSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
-	80,  // 116: panoptes.api.v1.SaveSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
-	31,  // 117: panoptes.api.v1.AddManagementNetworksRequest.NewLogin.access:type_name -> panoptes.api.v1.SnmpAccess
-	115, // 118: panoptes.api.v1.Gear.V2c.logins:type_name -> panoptes.api.v1.Named
-	115, // 119: panoptes.api.v1.Gear.V2c.eye:type_name -> panoptes.api.v1.Named
-	21,  // 120: panoptes.api.v1.ListAllGearResponse.Network.gear:type_name -> panoptes.api.v1.Gear
-	116, // 121: panoptes.api.v1.ListGearResponse.GoesOn.since:type_name -> google.protobuf.Timestamp
-	115, // 122: panoptes.api.v1.ListGearResponse.GoesOn.logins:type_name -> panoptes.api.v1.Named
-	115, // 123: panoptes.api.v1.ListGearResponse.GoesOn.eyes:type_name -> panoptes.api.v1.Named
-	115, // 124: panoptes.api.v1.ListGearResponse.PausedLogin.login:type_name -> panoptes.api.v1.Named
-	116, // 125: panoptes.api.v1.ListGearResponse.PausedLogin.since:type_name -> google.protobuf.Timestamp
-	116, // 126: panoptes.api.v1.ListGearResponse.PausedLogin.until:type_name -> google.protobuf.Timestamp
-	104, // 127: panoptes.api.v1.SnmpAccess.Community.by_vrf:type_name -> panoptes.api.v1.SnmpAccess.Community.ByVrfEntry
-	115, // 128: panoptes.api.v1.InfrastructureDevice.ClaimedMac.device:type_name -> panoptes.api.v1.Named
-	115, // 129: panoptes.api.v1.InfrastructureDevice.Access.login:type_name -> panoptes.api.v1.Named
-	115, // 130: panoptes.api.v1.InfrastructureSuggestion.Sighting.device:type_name -> panoptes.api.v1.Named
-	115, // 131: panoptes.api.v1.InfrastructureSuggestion.Sighting.eye:type_name -> panoptes.api.v1.Named
-	115, // 132: panoptes.api.v1.SnmpLogin.Device.address_space:type_name -> panoptes.api.v1.Named
-	115, // 133: panoptes.api.v1.SnmpLogin.Device.poller:type_name -> panoptes.api.v1.Named
-	112, // 134: panoptes.api.v1.SnmpLogin.Device.waiting:type_name -> panoptes.api.v1.SnmpLogin.Waiting
-	116, // 135: panoptes.api.v1.SnmpLogin.Waiting.since:type_name -> google.protobuf.Timestamp
-	116, // 136: panoptes.api.v1.SnmpLogin.Waiting.tried_at:type_name -> google.protobuf.Timestamp
-	111, // 137: panoptes.api.v1.ListSnmpLoginsResponse.Same.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
-	106, // 138: panoptes.api.v1.ListSnmpLoginsResponse.Same.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
-	115, // 139: panoptes.api.v1.ListSnmpLoginsResponse.Same.login:type_name -> panoptes.api.v1.Named
-	33,  // 140: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:input_type -> panoptes.api.v1.ListInfrastructureDevicesRequest
-	43,  // 141: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:input_type -> panoptes.api.v1.CreateInfrastructureDeviceRequest
-	45,  // 142: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:input_type -> panoptes.api.v1.UpdateInfrastructureDeviceRequest
-	47,  // 143: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:input_type -> panoptes.api.v1.DeleteInfrastructureDeviceRequest
-	35,  // 144: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:input_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceRequest
-	37,  // 145: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:input_type -> panoptes.api.v1.BringInfrastructureDeviceBackRequest
-	39,  // 146: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:input_type -> panoptes.api.v1.ApproveInfrastructureMacRequest
-	41,  // 147: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:input_type -> panoptes.api.v1.RemoveInfrastructureMacRequest
-	49,  // 148: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:input_type -> panoptes.api.v1.TestInfrastructureDeviceRequest
-	51,  // 149: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:input_type -> panoptes.api.v1.PollInfrastructureDeviceRequest
-	54,  // 150: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:input_type -> panoptes.api.v1.ListInfrastructureSuggestionsRequest
-	56,  // 151: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:input_type -> panoptes.api.v1.DismissInfrastructureSuggestionRequest
-	58,  // 152: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:input_type -> panoptes.api.v1.RestoreInfrastructureSuggestionRequest
-	61,  // 153: panoptes.api.v1.InfrastructureService.ListSnmpLogins:input_type -> panoptes.api.v1.ListSnmpLoginsRequest
-	63,  // 154: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:input_type -> panoptes.api.v1.CreateSnmpLoginRequest
-	65,  // 155: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:input_type -> panoptes.api.v1.UpdateSnmpLoginRequest
-	67,  // 156: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:input_type -> panoptes.api.v1.DeleteSnmpLoginRequest
-	69,  // 157: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:input_type -> panoptes.api.v1.PutSnmpLoginsTogetherRequest
-	13,  // 158: panoptes.api.v1.InfrastructureService.ListManagementNetworks:input_type -> panoptes.api.v1.ListManagementNetworksRequest
-	15,  // 159: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:input_type -> panoptes.api.v1.CreateManagementNetworkRequest
-	17,  // 160: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:input_type -> panoptes.api.v1.UpdateManagementNetworkRequest
-	10,  // 161: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:input_type -> panoptes.api.v1.StartAskingManagementNetworkRequest
-	19,  // 162: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:input_type -> panoptes.api.v1.DeleteManagementNetworkRequest
-	6,   // 163: panoptes.api.v1.InfrastructureService.AddManagementNetworks:input_type -> panoptes.api.v1.AddManagementNetworksRequest
-	8,   // 164: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:input_type -> panoptes.api.v1.LeaveManagementNetworkAloneRequest
-	26,  // 165: panoptes.api.v1.InfrastructureService.ListGear:input_type -> panoptes.api.v1.ListGearRequest
-	24,  // 166: panoptes.api.v1.InfrastructureService.ListAllGear:input_type -> panoptes.api.v1.ListAllGearRequest
-	28,  // 167: panoptes.api.v1.InfrastructureService.ReadGear:input_type -> panoptes.api.v1.ReadGearRequest
-	22,  // 168: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:input_type -> panoptes.api.v1.ReadGearOverV2CRequest
-	72,  // 169: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:input_type -> panoptes.api.v1.ListSingleSnmpLoginsRequest
-	74,  // 170: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:input_type -> panoptes.api.v1.CreateSingleSnmpLoginRequest
-	76,  // 171: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:input_type -> panoptes.api.v1.UpdateSingleSnmpLoginRequest
-	78,  // 172: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:input_type -> panoptes.api.v1.DeleteSingleSnmpLoginRequest
-	81,  // 173: panoptes.api.v1.InfrastructureService.GetSingleSnmp:input_type -> panoptes.api.v1.GetSingleSnmpRequest
-	85,  // 174: panoptes.api.v1.InfrastructureService.TestSingleSnmp:input_type -> panoptes.api.v1.TestSingleSnmpRequest
-	87,  // 175: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:input_type -> panoptes.api.v1.SaveSingleSnmpRequest
-	89,  // 176: panoptes.api.v1.InfrastructureService.StopSingleSnmp:input_type -> panoptes.api.v1.StopSingleSnmpRequest
-	34,  // 177: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:output_type -> panoptes.api.v1.ListInfrastructureDevicesResponse
-	44,  // 178: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:output_type -> panoptes.api.v1.CreateInfrastructureDeviceResponse
-	46,  // 179: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:output_type -> panoptes.api.v1.UpdateInfrastructureDeviceResponse
-	48,  // 180: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:output_type -> panoptes.api.v1.DeleteInfrastructureDeviceResponse
-	36,  // 181: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:output_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse
-	38,  // 182: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:output_type -> panoptes.api.v1.BringInfrastructureDeviceBackResponse
-	40,  // 183: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:output_type -> panoptes.api.v1.ApproveInfrastructureMacResponse
-	42,  // 184: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:output_type -> panoptes.api.v1.RemoveInfrastructureMacResponse
-	50,  // 185: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:output_type -> panoptes.api.v1.TestInfrastructureDeviceResponse
-	52,  // 186: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:output_type -> panoptes.api.v1.PollInfrastructureDeviceResponse
-	55,  // 187: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:output_type -> panoptes.api.v1.ListInfrastructureSuggestionsResponse
-	57,  // 188: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:output_type -> panoptes.api.v1.DismissInfrastructureSuggestionResponse
-	59,  // 189: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:output_type -> panoptes.api.v1.RestoreInfrastructureSuggestionResponse
-	62,  // 190: panoptes.api.v1.InfrastructureService.ListSnmpLogins:output_type -> panoptes.api.v1.ListSnmpLoginsResponse
-	64,  // 191: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:output_type -> panoptes.api.v1.CreateSnmpLoginResponse
-	66,  // 192: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:output_type -> panoptes.api.v1.UpdateSnmpLoginResponse
-	68,  // 193: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:output_type -> panoptes.api.v1.DeleteSnmpLoginResponse
-	70,  // 194: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:output_type -> panoptes.api.v1.PutSnmpLoginsTogetherResponse
-	14,  // 195: panoptes.api.v1.InfrastructureService.ListManagementNetworks:output_type -> panoptes.api.v1.ListManagementNetworksResponse
-	16,  // 196: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:output_type -> panoptes.api.v1.CreateManagementNetworkResponse
-	18,  // 197: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:output_type -> panoptes.api.v1.UpdateManagementNetworkResponse
-	11,  // 198: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:output_type -> panoptes.api.v1.StartAskingManagementNetworkResponse
-	20,  // 199: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:output_type -> panoptes.api.v1.DeleteManagementNetworkResponse
-	7,   // 200: panoptes.api.v1.InfrastructureService.AddManagementNetworks:output_type -> panoptes.api.v1.AddManagementNetworksResponse
-	9,   // 201: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:output_type -> panoptes.api.v1.LeaveManagementNetworkAloneResponse
-	27,  // 202: panoptes.api.v1.InfrastructureService.ListGear:output_type -> panoptes.api.v1.ListGearResponse
-	25,  // 203: panoptes.api.v1.InfrastructureService.ListAllGear:output_type -> panoptes.api.v1.ListAllGearResponse
-	29,  // 204: panoptes.api.v1.InfrastructureService.ReadGear:output_type -> panoptes.api.v1.ReadGearResponse
-	23,  // 205: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:output_type -> panoptes.api.v1.ReadGearOverV2CResponse
-	73,  // 206: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:output_type -> panoptes.api.v1.ListSingleSnmpLoginsResponse
-	75,  // 207: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:output_type -> panoptes.api.v1.CreateSingleSnmpLoginResponse
-	77,  // 208: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:output_type -> panoptes.api.v1.UpdateSingleSnmpLoginResponse
-	79,  // 209: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:output_type -> panoptes.api.v1.DeleteSingleSnmpLoginResponse
-	82,  // 210: panoptes.api.v1.InfrastructureService.GetSingleSnmp:output_type -> panoptes.api.v1.GetSingleSnmpResponse
-	86,  // 211: panoptes.api.v1.InfrastructureService.TestSingleSnmp:output_type -> panoptes.api.v1.TestSingleSnmpResponse
-	88,  // 212: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:output_type -> panoptes.api.v1.SaveSingleSnmpResponse
-	90,  // 213: panoptes.api.v1.InfrastructureService.StopSingleSnmp:output_type -> panoptes.api.v1.StopSingleSnmpResponse
-	177, // [177:214] is the sub-list for method output_type
-	140, // [140:177] is the sub-list for method input_type
-	140, // [140:140] is the sub-list for extension type_name
-	140, // [140:140] is the sub-list for extension extendee
-	0,   // [0:140] is the sub-list for field type_name
+	32,  // 64: panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	32,  // 65: panoptes.api.v1.RemoveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	30,  // 66: panoptes.api.v1.CreateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
+	31,  // 67: panoptes.api.v1.CreateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	32,  // 68: panoptes.api.v1.CreateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	30,  // 69: panoptes.api.v1.UpdateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
+	31,  // 70: panoptes.api.v1.UpdateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	32,  // 71: panoptes.api.v1.UpdateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	109, // 72: panoptes.api.v1.TestInfrastructureDeviceResponse.problem:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Problem
+	110, // 73: panoptes.api.v1.TestInfrastructureDeviceResponse.system:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.System
+	111, // 74: panoptes.api.v1.TestInfrastructureDeviceResponse.checks:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Check
+	30,  // 75: panoptes.api.v1.InfrastructureSuggestion.settings:type_name -> panoptes.api.v1.InfrastructureSettings
+	112, // 76: panoptes.api.v1.InfrastructureSuggestion.heard:type_name -> panoptes.api.v1.InfrastructureSuggestion.Sighting
+	118, // 77: panoptes.api.v1.InfrastructureSuggestion.last_seen:type_name -> google.protobuf.Timestamp
+	118, // 78: panoptes.api.v1.InfrastructureSuggestion.dismissed_at:type_name -> google.protobuf.Timestamp
+	55,  // 79: panoptes.api.v1.ListInfrastructureSuggestionsResponse.suggestions:type_name -> panoptes.api.v1.InfrastructureSuggestion
+	55,  // 80: panoptes.api.v1.ListInfrastructureSuggestionsResponse.dismissed:type_name -> panoptes.api.v1.InfrastructureSuggestion
+	108, // 81: panoptes.api.v1.SnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	113, // 82: panoptes.api.v1.SnmpLogin.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
+	118, // 83: panoptes.api.v1.SnmpLogin.created_at:type_name -> google.protobuf.Timestamp
+	118, // 84: panoptes.api.v1.SnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
+	62,  // 85: panoptes.api.v1.ListSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SnmpLogin
+	115, // 86: panoptes.api.v1.ListSnmpLoginsResponse.same:type_name -> panoptes.api.v1.ListSnmpLoginsResponse.Same
+	31,  // 87: panoptes.api.v1.CreateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	62,  // 88: panoptes.api.v1.CreateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
+	31,  // 89: panoptes.api.v1.UpdateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	62,  // 90: panoptes.api.v1.UpdateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
+	62,  // 91: panoptes.api.v1.PutSnmpLoginsTogetherResponse.login:type_name -> panoptes.api.v1.SnmpLogin
+	108, // 92: panoptes.api.v1.SingleSnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	118, // 93: panoptes.api.v1.SingleSnmpLogin.created_at:type_name -> google.protobuf.Timestamp
+	118, // 94: panoptes.api.v1.SingleSnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
+	116, // 95: panoptes.api.v1.SingleSnmpLogin.devices:type_name -> panoptes.api.v1.SingleSnmpLogin.Device
+	73,  // 96: panoptes.api.v1.ListSingleSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SingleSnmpLogin
+	31,  // 97: panoptes.api.v1.CreateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	73,  // 98: panoptes.api.v1.CreateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
+	31,  // 99: panoptes.api.v1.UpdateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	73,  // 100: panoptes.api.v1.UpdateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
+	4,   // 101: panoptes.api.v1.SingleSnmpApproval.kind:type_name -> panoptes.api.v1.SingleDeviceKind
+	117, // 102: panoptes.api.v1.SingleSnmpApproval.address_space:type_name -> panoptes.api.v1.Named
+	117, // 103: panoptes.api.v1.SingleSnmpApproval.eye:type_name -> panoptes.api.v1.Named
+	117, // 104: panoptes.api.v1.SingleSnmpApproval.login:type_name -> panoptes.api.v1.Named
+	118, // 105: panoptes.api.v1.SingleSnmpApproval.issued_at:type_name -> google.protobuf.Timestamp
+	118, // 106: panoptes.api.v1.SingleSnmpApproval.eye_offline_since:type_name -> google.protobuf.Timestamp
+	118, // 107: panoptes.api.v1.SingleSnmpApproval.refused_since:type_name -> google.protobuf.Timestamp
+	118, // 108: panoptes.api.v1.SingleSnmpApproval.other_identity_since:type_name -> google.protobuf.Timestamp
+	82,  // 109: panoptes.api.v1.GetSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
+	85,  // 110: panoptes.api.v1.GetSingleSnmpResponse.ended:type_name -> panoptes.api.v1.SingleSnmpEnding
+	4,   // 111: panoptes.api.v1.SingleSnmpEnding.kind:type_name -> panoptes.api.v1.SingleDeviceKind
+	118, // 112: panoptes.api.v1.SingleSnmpEnding.ended_at:type_name -> google.protobuf.Timestamp
+	4,   // 113: panoptes.api.v1.SingleSnmpTarget.kind:type_name -> panoptes.api.v1.SingleDeviceKind
+	86,  // 114: panoptes.api.v1.TestSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
+	120, // 115: panoptes.api.v1.TestSingleSnmpResponse.readings:type_name -> panoptes.api.v1.Device.Reading
+	86,  // 116: panoptes.api.v1.SaveSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
+	82,  // 117: panoptes.api.v1.SaveSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
+	31,  // 118: panoptes.api.v1.AddManagementNetworksRequest.NewLogin.access:type_name -> panoptes.api.v1.SnmpAccess
+	117, // 119: panoptes.api.v1.Gear.V2c.logins:type_name -> panoptes.api.v1.Named
+	117, // 120: panoptes.api.v1.Gear.V2c.eye:type_name -> panoptes.api.v1.Named
+	21,  // 121: panoptes.api.v1.ListAllGearResponse.Network.gear:type_name -> panoptes.api.v1.Gear
+	118, // 122: panoptes.api.v1.ListGearResponse.GoesOn.since:type_name -> google.protobuf.Timestamp
+	117, // 123: panoptes.api.v1.ListGearResponse.GoesOn.logins:type_name -> panoptes.api.v1.Named
+	117, // 124: panoptes.api.v1.ListGearResponse.GoesOn.eyes:type_name -> panoptes.api.v1.Named
+	117, // 125: panoptes.api.v1.ListGearResponse.PausedLogin.login:type_name -> panoptes.api.v1.Named
+	118, // 126: panoptes.api.v1.ListGearResponse.PausedLogin.since:type_name -> google.protobuf.Timestamp
+	118, // 127: panoptes.api.v1.ListGearResponse.PausedLogin.until:type_name -> google.protobuf.Timestamp
+	106, // 128: panoptes.api.v1.SnmpAccess.Community.by_vrf:type_name -> panoptes.api.v1.SnmpAccess.Community.ByVrfEntry
+	117, // 129: panoptes.api.v1.InfrastructureDevice.ClaimedMac.device:type_name -> panoptes.api.v1.Named
+	117, // 130: panoptes.api.v1.InfrastructureDevice.Access.login:type_name -> panoptes.api.v1.Named
+	117, // 131: panoptes.api.v1.InfrastructureSuggestion.Sighting.device:type_name -> panoptes.api.v1.Named
+	117, // 132: panoptes.api.v1.InfrastructureSuggestion.Sighting.eye:type_name -> panoptes.api.v1.Named
+	117, // 133: panoptes.api.v1.SnmpLogin.Device.address_space:type_name -> panoptes.api.v1.Named
+	117, // 134: panoptes.api.v1.SnmpLogin.Device.poller:type_name -> panoptes.api.v1.Named
+	114, // 135: panoptes.api.v1.SnmpLogin.Device.waiting:type_name -> panoptes.api.v1.SnmpLogin.Waiting
+	118, // 136: panoptes.api.v1.SnmpLogin.Waiting.since:type_name -> google.protobuf.Timestamp
+	118, // 137: panoptes.api.v1.SnmpLogin.Waiting.tried_at:type_name -> google.protobuf.Timestamp
+	113, // 138: panoptes.api.v1.ListSnmpLoginsResponse.Same.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
+	108, // 139: panoptes.api.v1.ListSnmpLoginsResponse.Same.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	117, // 140: panoptes.api.v1.ListSnmpLoginsResponse.Same.login:type_name -> panoptes.api.v1.Named
+	33,  // 141: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:input_type -> panoptes.api.v1.ListInfrastructureDevicesRequest
+	45,  // 142: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:input_type -> panoptes.api.v1.CreateInfrastructureDeviceRequest
+	47,  // 143: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:input_type -> panoptes.api.v1.UpdateInfrastructureDeviceRequest
+	49,  // 144: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:input_type -> panoptes.api.v1.DeleteInfrastructureDeviceRequest
+	35,  // 145: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:input_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceRequest
+	37,  // 146: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:input_type -> panoptes.api.v1.BringInfrastructureDeviceBackRequest
+	39,  // 147: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:input_type -> panoptes.api.v1.ApproveInfrastructureMacRequest
+	41,  // 148: panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced:input_type -> panoptes.api.v1.MarkInfrastructureDeviceReplacedRequest
+	43,  // 149: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:input_type -> panoptes.api.v1.RemoveInfrastructureMacRequest
+	51,  // 150: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:input_type -> panoptes.api.v1.TestInfrastructureDeviceRequest
+	53,  // 151: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:input_type -> panoptes.api.v1.PollInfrastructureDeviceRequest
+	56,  // 152: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:input_type -> panoptes.api.v1.ListInfrastructureSuggestionsRequest
+	58,  // 153: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:input_type -> panoptes.api.v1.DismissInfrastructureSuggestionRequest
+	60,  // 154: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:input_type -> panoptes.api.v1.RestoreInfrastructureSuggestionRequest
+	63,  // 155: panoptes.api.v1.InfrastructureService.ListSnmpLogins:input_type -> panoptes.api.v1.ListSnmpLoginsRequest
+	65,  // 156: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:input_type -> panoptes.api.v1.CreateSnmpLoginRequest
+	67,  // 157: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:input_type -> panoptes.api.v1.UpdateSnmpLoginRequest
+	69,  // 158: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:input_type -> panoptes.api.v1.DeleteSnmpLoginRequest
+	71,  // 159: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:input_type -> panoptes.api.v1.PutSnmpLoginsTogetherRequest
+	13,  // 160: panoptes.api.v1.InfrastructureService.ListManagementNetworks:input_type -> panoptes.api.v1.ListManagementNetworksRequest
+	15,  // 161: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:input_type -> panoptes.api.v1.CreateManagementNetworkRequest
+	17,  // 162: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:input_type -> panoptes.api.v1.UpdateManagementNetworkRequest
+	10,  // 163: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:input_type -> panoptes.api.v1.StartAskingManagementNetworkRequest
+	19,  // 164: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:input_type -> panoptes.api.v1.DeleteManagementNetworkRequest
+	6,   // 165: panoptes.api.v1.InfrastructureService.AddManagementNetworks:input_type -> panoptes.api.v1.AddManagementNetworksRequest
+	8,   // 166: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:input_type -> panoptes.api.v1.LeaveManagementNetworkAloneRequest
+	26,  // 167: panoptes.api.v1.InfrastructureService.ListGear:input_type -> panoptes.api.v1.ListGearRequest
+	24,  // 168: panoptes.api.v1.InfrastructureService.ListAllGear:input_type -> panoptes.api.v1.ListAllGearRequest
+	28,  // 169: panoptes.api.v1.InfrastructureService.ReadGear:input_type -> panoptes.api.v1.ReadGearRequest
+	22,  // 170: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:input_type -> panoptes.api.v1.ReadGearOverV2CRequest
+	74,  // 171: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:input_type -> panoptes.api.v1.ListSingleSnmpLoginsRequest
+	76,  // 172: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:input_type -> panoptes.api.v1.CreateSingleSnmpLoginRequest
+	78,  // 173: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:input_type -> panoptes.api.v1.UpdateSingleSnmpLoginRequest
+	80,  // 174: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:input_type -> panoptes.api.v1.DeleteSingleSnmpLoginRequest
+	83,  // 175: panoptes.api.v1.InfrastructureService.GetSingleSnmp:input_type -> panoptes.api.v1.GetSingleSnmpRequest
+	87,  // 176: panoptes.api.v1.InfrastructureService.TestSingleSnmp:input_type -> panoptes.api.v1.TestSingleSnmpRequest
+	89,  // 177: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:input_type -> panoptes.api.v1.SaveSingleSnmpRequest
+	91,  // 178: panoptes.api.v1.InfrastructureService.StopSingleSnmp:input_type -> panoptes.api.v1.StopSingleSnmpRequest
+	34,  // 179: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:output_type -> panoptes.api.v1.ListInfrastructureDevicesResponse
+	46,  // 180: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:output_type -> panoptes.api.v1.CreateInfrastructureDeviceResponse
+	48,  // 181: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:output_type -> panoptes.api.v1.UpdateInfrastructureDeviceResponse
+	50,  // 182: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:output_type -> panoptes.api.v1.DeleteInfrastructureDeviceResponse
+	36,  // 183: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:output_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse
+	38,  // 184: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:output_type -> panoptes.api.v1.BringInfrastructureDeviceBackResponse
+	40,  // 185: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:output_type -> panoptes.api.v1.ApproveInfrastructureMacResponse
+	42,  // 186: panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced:output_type -> panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse
+	44,  // 187: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:output_type -> panoptes.api.v1.RemoveInfrastructureMacResponse
+	52,  // 188: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:output_type -> panoptes.api.v1.TestInfrastructureDeviceResponse
+	54,  // 189: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:output_type -> panoptes.api.v1.PollInfrastructureDeviceResponse
+	57,  // 190: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:output_type -> panoptes.api.v1.ListInfrastructureSuggestionsResponse
+	59,  // 191: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:output_type -> panoptes.api.v1.DismissInfrastructureSuggestionResponse
+	61,  // 192: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:output_type -> panoptes.api.v1.RestoreInfrastructureSuggestionResponse
+	64,  // 193: panoptes.api.v1.InfrastructureService.ListSnmpLogins:output_type -> panoptes.api.v1.ListSnmpLoginsResponse
+	66,  // 194: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:output_type -> panoptes.api.v1.CreateSnmpLoginResponse
+	68,  // 195: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:output_type -> panoptes.api.v1.UpdateSnmpLoginResponse
+	70,  // 196: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:output_type -> panoptes.api.v1.DeleteSnmpLoginResponse
+	72,  // 197: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:output_type -> panoptes.api.v1.PutSnmpLoginsTogetherResponse
+	14,  // 198: panoptes.api.v1.InfrastructureService.ListManagementNetworks:output_type -> panoptes.api.v1.ListManagementNetworksResponse
+	16,  // 199: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:output_type -> panoptes.api.v1.CreateManagementNetworkResponse
+	18,  // 200: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:output_type -> panoptes.api.v1.UpdateManagementNetworkResponse
+	11,  // 201: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:output_type -> panoptes.api.v1.StartAskingManagementNetworkResponse
+	20,  // 202: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:output_type -> panoptes.api.v1.DeleteManagementNetworkResponse
+	7,   // 203: panoptes.api.v1.InfrastructureService.AddManagementNetworks:output_type -> panoptes.api.v1.AddManagementNetworksResponse
+	9,   // 204: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:output_type -> panoptes.api.v1.LeaveManagementNetworkAloneResponse
+	27,  // 205: panoptes.api.v1.InfrastructureService.ListGear:output_type -> panoptes.api.v1.ListGearResponse
+	25,  // 206: panoptes.api.v1.InfrastructureService.ListAllGear:output_type -> panoptes.api.v1.ListAllGearResponse
+	29,  // 207: panoptes.api.v1.InfrastructureService.ReadGear:output_type -> panoptes.api.v1.ReadGearResponse
+	23,  // 208: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:output_type -> panoptes.api.v1.ReadGearOverV2CResponse
+	75,  // 209: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:output_type -> panoptes.api.v1.ListSingleSnmpLoginsResponse
+	77,  // 210: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:output_type -> panoptes.api.v1.CreateSingleSnmpLoginResponse
+	79,  // 211: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:output_type -> panoptes.api.v1.UpdateSingleSnmpLoginResponse
+	81,  // 212: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:output_type -> panoptes.api.v1.DeleteSingleSnmpLoginResponse
+	84,  // 213: panoptes.api.v1.InfrastructureService.GetSingleSnmp:output_type -> panoptes.api.v1.GetSingleSnmpResponse
+	88,  // 214: panoptes.api.v1.InfrastructureService.TestSingleSnmp:output_type -> panoptes.api.v1.TestSingleSnmpResponse
+	90,  // 215: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:output_type -> panoptes.api.v1.SaveSingleSnmpResponse
+	92,  // 216: panoptes.api.v1.InfrastructureService.StopSingleSnmp:output_type -> panoptes.api.v1.StopSingleSnmpResponse
+	179, // [179:217] is the sub-list for method output_type
+	141, // [141:179] is the sub-list for method input_type
+	141, // [141:141] is the sub-list for extension type_name
+	141, // [141:141] is the sub-list for extension extendee
+	0,   // [0:141] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_infrastructure_proto_init() }
@@ -8481,7 +8590,7 @@ func file_panoptes_api_v1_infrastructure_proto_init() {
 		(*SnmpAccess_Community_)(nil),
 		(*SnmpAccess_LoginId)(nil),
 	}
-	file_panoptes_api_v1_infrastructure_proto_msgTypes[64].OneofWrappers = []any{
+	file_panoptes_api_v1_infrastructure_proto_msgTypes[66].OneofWrappers = []any{
 		(*PutSnmpLoginsTogetherRequest_Name)(nil),
 		(*PutSnmpLoginsTogetherRequest_LoginId)(nil),
 	}
@@ -8491,7 +8600,7 @@ func file_panoptes_api_v1_infrastructure_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_infrastructure_proto_rawDesc), len(file_panoptes_api_v1_infrastructure_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   110,
+			NumMessages:   112,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

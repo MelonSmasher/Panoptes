@@ -1,6 +1,7 @@
 package classify
 
 import (
+	"bytes"
 	"encoding/binary"
 	"maps"
 	"math"
@@ -318,6 +319,31 @@ func TestCompaniesAreRegistered(t *testing.T) {
 	for _, bad := range []string{"- {of: x, own: {A: }, others: {B: A}}", "- {of: x, is: toaster, own: {A: }}", "- {of: x, own: {A: One, B: ONE}}", "- {of: x, mine: {A: }}"} {
 		if _, err := loadCompanies([]byte(bad)); err == nil {
 			t.Errorf("%s is loaded", bad)
+		}
+	}
+}
+
+// On a computer, a distribution's software is on it because somebody has installed that. On a switch, it's the maker's.
+func TestMakesAppliances(t *testing.T) {
+	t.Parallel()
+	for maker, want := range map[string]bool{
+		"Extreme Networks": true, "Axis": true, "Infortrend": true, "Raritan": true, "Rauland": true, "Polycom": true, "Hikvision": true, "Synology": true, "QNAP": true, "Fortinet": true, "Canon": true, "Meraki": true,
+		"Dell": false, "HP": false, "HPE": false, "Hewlett Packard Enterprise": false, "Lenovo": false, "Fujitsu": false, "Supermicro": false, "Apple": false, "Samsung": false, "OnLogic": false, "Wyse": false,
+		"Cisco": false, "Huawei": false, "Advantech": false, "Toshiba": false, // some of what they sell is a computer
+		"Raspberry Pi": false, "VMware": false, "Intel": false, "Example": false, "": false,
+	} {
+		if got := MakesAppliances(maker); got != want {
+			t.Errorf("%q makes appliances: %t, want %t", maker, got, want)
+		}
+	}
+	for _, name := range servers {
+		if knownCompanies().called(name) != name {
+			t.Errorf("nobody is called %q", name)
+		}
+	}
+	for _, group := range computers {
+		if !bytes.Contains(companyFile, []byte("- of: "+group+"\n")) {
+			t.Errorf("there's no group %q", group)
 		}
 	}
 }

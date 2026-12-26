@@ -24,7 +24,7 @@ func readWithSystem(t *testing.T, v *view, m envelopev1.Method) (*envelopev1.Sna
 	agent := testAgent(t, map[string]*view{"": v})
 	dev := testDevice()
 	l := newLimits(0)
-	s, err := openSession(t.Context(), &dev, l, noGuard, 0, dialAgent(agent))
+	s, err := openSession(t.Context(), &dev, l, noGuard, nil, 0, dialAgent(agent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestEntry1IEEEQBridgeVLANsAndAbsenceCache(t *testing.T) {
 		agent := testAgent(t, map[string]*view{"": bare})
 		dev := testDevice()
 		l := newLimits(0)
-		s, err := openSession(t.Context(), &dev, l, noGuard, 0, dialAgent(agent))
+		s, err := openSession(t.Context(), &dev, l, noGuard, nil, 0, dialAgent(agent))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -302,7 +302,7 @@ func TestEntry1CDPOnCiscoNonIOSAndEmptyCacheSkip(t *testing.T) {
 		entry1Row(v, cdpInterfaceTable, "1", columns{6: snmptest.Str("Ethernet1/1")})
 		agent := testAgent(t, map[string]*view{"": v})
 		dev := testDevice()
-		s, err := openSession(t.Context(), &dev, newLimits(0), noGuard, 0, dialAgent(agent))
+		s, err := openSession(t.Context(), &dev, newLimits(0), noGuard, nil, 0, dialAgent(agent))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -430,7 +430,7 @@ func TestEntry1CiscoIOSKeepsFullCDPWalk(t *testing.T) {
 		entry1Row(v, cdpInterfaceTable, "1", columns{6: snmptest.Str("GigabitEthernet0/1")})
 		agent := testAgent(t, map[string]*view{"": v})
 		dev := testDevice()
-		s, err := openSession(t.Context(), &dev, newLimits(0), noGuard, 0, dialAgent(agent))
+		s, err := openSession(t.Context(), &dev, newLimits(0), noGuard, nil, 0, dialAgent(agent))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -454,7 +454,7 @@ func TestEntry1EnterpriseReplacementAndRestartInvalidation(t *testing.T) {
 		agent := testAgent(t, map[string]*view{"": v})
 		dev := testDevice()
 		l := newLimits(0)
-		s, err := openSession(t.Context(), &dev, l, noGuard, 0, dialAgent(agent))
+		s, err := openSession(t.Context(), &dev, l, noGuard, nil, 0, dialAgent(agent))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -590,7 +590,7 @@ func TestEntry1IEEERefusedOrTimeoutIsMinorAndCached(t *testing.T) {
 				agent.SetFaults(tc.fault)
 				dev := testDevice()
 				l := newLimits(0)
-				s, err := openSession(t.Context(), &dev, l, noGuard, 0, dialAgent(agent))
+				s, err := openSession(t.Context(), &dev, l, noGuard, nil, 0, dialAgent(agent))
 				if err != nil {
 					t.Fatal(err)
 				}

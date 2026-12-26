@@ -149,6 +149,15 @@ func (p *Ports) MACs() []identity.MAC {
 	return slices.SortedFunc(maps.Keys(set), identity.MAC.Compare)
 }
 
+// WithBase returns the same with the address of the device's bridge, which isn't always an interface's.
+func (p *Ports) WithBase() []identity.MAC {
+	all := p.MACs()
+	if usable(p.Base) && !slices.Contains(all, p.Base) {
+		all = append(all, p.Base)
+	}
+	return all
+}
+
 // own returns the MACs that no host behind the device has.
 func (p *Ports) own() map[identity.MAC]bool {
 	own := map[identity.MAC]bool{}

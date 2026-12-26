@@ -194,7 +194,14 @@ func (r *eyeRow) assess(now time.Time) {
 	if e.Problems = r.problems(now); len(e.GetProblems()) > 0 || r.unapproved {
 		e.State = apiv1.EyeState_EYE_STATE_DEGRADED
 	}
+	// It works all the same, so that's no reason to call it anything but online.
+	if len(r.devices) > 0 && !r.reported.GetAsksForOwnMacs() {
+		e.Problems = append(e.Problems, olderEye)
+	}
 }
+
+// olderEye is what an eye's page says as long as it reads devices and goes by nothing but their address.
+const olderEye = "This eye is older than the center: update it, so that logins are tied to their devices."
 
 // problems says what's wrong with an eye that's running.
 func (r *eyeRow) problems(now time.Time) []string {

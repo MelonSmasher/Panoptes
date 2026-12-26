@@ -122,7 +122,7 @@ var notSealed = []string{
 	"active_service_history.service", "active_services.service", "bus_set_aside.data", "deletion_keys.key", "device_last_services.signs", "dhcp_askers.event",
 	"engine_answers.engine_id", "enrichment_jobs.job", "events.event", "eye_config_scopes.scope", "eye_configs.payload",
 	"gear_choices.engine_id", "gear_tries.engine_id",
-	"eye_configs.payload_sha256", "eye_heartbeats.applied_config_sha256", "eye_heartbeats.heartbeat", "infrastructure_hardware.engine_id",
+	"eye_configs.payload_sha256", "eye_heartbeats.applied_config_sha256", "eye_heartbeats.heartbeat", "infrastructure_former_engines.engine_id", "infrastructure_hardware.engine_id",
 	"infrastructure_snapshots.snapshot", "infrastructure_snmp.engine_id", "infrastructure_snmp.told_engine", "outbox.payload",
 	"passive_records.address", "passive_records.record", "sessions.confirmed_by", "sign_on_tries.account", "single_approvals.engine_id", "single_approvals.told_engine",
 	"snapshot_chunks.chunk", "stand_ins.answer",

@@ -184,7 +184,7 @@ func (f *Finisher) giveOrTake(ctx context.Context, orgID, eyeID string, changed 
 	for _, d := range changed {
 		only, given := d.Only(), d.Given()
 		f.Log.InfoContext(ctx, "a login may be used again, or may not any more, or is for somebody else", "infrastructure_device", d.ID, "eye", eyeID,
-			"withheld", string(given.Why), "new_one_withheld", string(given.NextWhy), "only_one_engine", only.Engine != nil, "only_macs", len(only.MACs), "version", version)
+			"withheld", string(given.Why), "new_one_withheld", string(given.NextWhy), "only_one_engine", only.Engine != nil, "only_macs", len(only.MACs), "tied", only.Tied, "own_macs", len(only.Own), "version", version)
 	}
 	for _, d := range singleChanged {
 		only := d.Only()

@@ -121,6 +121,13 @@ func TestMapLinks(t *testing.T) {
 			in.carry("b", "23", "a", "c")
 			in.carry("c", "23", "a", "b")
 		}, "d-a lag1[1] = d-b 23 lldp x1; d-a lag1[2] = d-c 23 lldp x1"},
+		{"only one end says so, and others are behind that one", func(in *mapInput) {
+			in.hears("b", "32", "edp", "a", "20", true)
+			in.carry("a", "20", "b", "c")
+			in.carry("b", "32", "a")
+			in.carry("b", "1", "c")
+			in.carry("c", "1", "a", "b")
+		}, "d-b 32 - d-a 20 edp x1; d-b 1 - d-c 1 forwarding x1"},
 		{"a stranger on a LAG, over both protocols", func(in *mapInput) {
 			for _, p := range []string{"1", "2"} {
 				in.ports = append(in.ports, mapPort{device: "a", name: p, lag: "lag1"})

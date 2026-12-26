@@ -86,8 +86,8 @@ type Asked struct {
 	// networks that it looks at.
 	OurOwn bool
 
-	// Proven says that the device has answered with a signature to just this login, and that nothing else was found
-	// there since.
+	// Proven says that the device has answered with a signature at this address, so it's known which engine it is. Another login
+	// doesn't change that: it only goes to that one.
 	Proven bool
 	// TookV3 says that it has ever answered to any login with a signature. An answer to the question for its engine is
 	// none: devices with nothing but SNMPv2c give that too.

@@ -67,6 +67,53 @@ func TestIntegrationRetiredHardwareReturns(t *testing.T) {
 	}
 }
 
+// Something answers at the address of an access point that went out of service by itself. If that isn't the engine that has signed for it, nobody
+// takes it for the access point, and it isn't sent the login. Not even if somebody ticked that address back then.
+func TestIntegrationBackWithAnotherEngine(t *testing.T) {
+	t.Parallel()
+	const ip = "10.0.0.1"
+	for name, test := range map[string]struct {
+		n          int // whose MAC address is there
+		was, is    string
+		ticked, in bool
+	}{
+		"its own engine":                                 {n: 1, was: engineNo(1), is: engineNo(1), in: true},
+		"its own engine, and it was ticked":              {n: 1, was: engineNo(1), is: engineNo(1), ticked: true, in: true},
+		"another engine":                                 {n: 9, was: engineNo(1), is: engineNo(9)},
+		"another engine, and the address was ticked":     {n: 9, was: engineNo(1), is: engineNo(9), ticked: true},
+		"an ID of the address, and it's there":           {n: 1, was: fromAddress, is: fromAddress, in: true},
+		"an ID of the address, and somebody else has it": {n: 9, was: fromAddress, is: fromAddress},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			y, id := retiredYard(t)
+			y.exec(`UPDATE infrastructure_snmp SET engine_id=$1,own_macs='{00:00:5e:00:01:01}'`, []byte(test.was))
+			y.exec(`UPDATE infrastructure_hardware SET engine_id=$1`, []byte(test.was))
+			y.exec(`INSERT INTO infrastructure_state(org_id,infrastructure_device_id,answered_at) SELECT org_id,infrastructure_device_id,out_of_service_at FROM infrastructure_devices ON CONFLICT (org_id,infrastructure_device_id) DO UPDATE SET answered_at=EXCLUDED.answered_at`)
+			if test.ticked {
+				y.exec(`UPDATE gear_choices SET about=host(ip),mac=NULL`)
+			} else {
+				y.exec(`DELETE FROM gear_choices`)
+			}
+			y.exec(`DELETE FROM device_types`) // nothing else says that it's gear
+			y.there(test.n, ip, false)
+			y.answers(ip, test.is)
+			y.tend()
+			if !test.in {
+				y.tries(name)
+				if out := y.one(`SELECT (out_of_service_at IS NOT NULL)::text FROM infrastructure_devices WHERE infrastructure_device_id=$1`, id); out != "true" {
+					t.Error("it's back in service")
+				}
+				return
+			}
+			y.tries(name, ip)
+			y.says(1, ip, ip)
+			y.tend()
+			requireBack(t, y.fixture, id, "ap-1", ip)
+		})
+	}
+}
+
 func TestIntegrationRetirementNeedsHardware(t *testing.T) {
 	t.Parallel()
 	for _, what := range []string{"manual stop", "same engine", "early answer", "part of stack"} {

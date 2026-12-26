@@ -34,6 +34,7 @@ type engine interface {
 	Stop()
 	Run(context.Context, collect.Job) (*collect.Result, error)
 	Ask(ctx context.Context, interfaceName string) error
+	AskNeighbors(ctx context.Context, interfaceName string, about []collect.Neighbor, done func([]collect.Neighbor) bool) ([]collect.Neighbor, error)
 	Health() collect.Health
 }
 

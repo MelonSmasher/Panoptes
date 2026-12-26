@@ -72,7 +72,7 @@ func TestWhatIsPassedOnSaysNothingAboutTheServer(t *testing.T) {
 	}
 	front := match.Service{CPEs: []string{nginx, gitea}, PassedOn: []string{gitea}, OS: "Ubuntu", Banner: "Server: nginx/1.18.0 (Ubuntu)"}
 	other := match.Service{CPEs: []string{apache}, Banner: "Server: Apache/2.4.41"}
-	all := match.Device([]match.Service{front, other})
+	all := match.Device([]match.Service{front, other}, false)
 	for i, nvd := range [][]match.Configuration{before("f5:nginx", "1.20.1"), before("apache:http_server", "2.4.50")} {
 		if m, ok := all[i].Weigh(nvd, nil); !ok || m.Confidence != match.Possible || !slices.Contains(m.Caveats, match.Packaged) {
 			t.Errorf("service %d: it's %q with %q (%t), want it to be Ubuntu's", i+1, m.Confidence, m.Caveats, ok)

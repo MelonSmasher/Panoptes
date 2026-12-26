@@ -925,7 +925,13 @@ func TestSmallNexusThatLosesAnswers(t *testing.T) {
 // default one. That shows right after a start, and within a day without one.
 func TestNexusThatTakesAnyContext(t *testing.T) {
 	t.Parallel()
-	for name, starts := range map[string]bool{"after a start": true, "without one": false} {
+	for name, tt := range map[string]struct {
+		starts bool
+		at     time.Duration // since the last round. What it is, is asked for a minute after that one.
+	}{
+		"after a start": {true, 10 * time.Minute}, "without one": {false, 10 * time.Minute},
+		"after a start, and it's asked first what it is": {true, 30 * time.Second},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
@@ -933,7 +939,7 @@ func TestNexusThatTakesAnyContext(t *testing.T) {
 				began := booted(time.Now().Add(-1000 * time.Hour))
 				a.SetFaults(running(began))
 				b := nexusBench(t, a, true)
-				time.Sleep(2 * time.Hour)
+				time.Sleep(2*time.Hour + tt.at) // between two rounds: at the same moment as one, the test can come before it or after it
 				if n := count(hosts(b.taken())); n != 15 {
 					t.Fatalf("there are %d devices at first", n)
 				}
@@ -942,7 +948,7 @@ func TestNexusThatTakesAnyContext(t *testing.T) {
 					all[fmt.Sprint("vlan-", vlan)] = all[""]
 				}
 				a.SetViews(all)
-				if starts {
+				if tt.starts {
 					began.set(time.Now())
 				} else {
 					time.Sleep(25 * time.Hour)
@@ -951,6 +957,48 @@ func TestNexusThatTakesAnyContext(t *testing.T) {
 				time.Sleep(3 * time.Hour)
 				if tables := tablesOf(b.taken()); len(tables) != 1 || tables[0] == 0 {
 					t.Errorf("these tables were read: %v", tables)
+				}
+			})
+		})
+	}
+}
+
+// Whether a Nexus keeps its VLANs apart isn't looked at again each time that it's asked what it is, also if it doesn't say for how long it has
+// been up.
+func TestNexusThatHasNotStarted(t *testing.T) {
+	t.Parallel()
+	for name, says := range map[string]bool{"its clock goes on": true, "it doesn't say for how long it has been up": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				views := nexus(5, upTo(3)...)
+				if !says {
+					for _, v := range views {
+						v.Delete(sysUpTime.String())
+					}
+				}
+				a := testAgent(t, views)
+				a.SetFaults(running(booted(time.Now().Add(-1000 * time.Hour))))
+				b := nexusBench(t, a, true)
+				proofs := func() int {
+					return asked(a, func(r snmptest.Request) bool { return r.Context == "" && r.OIDs[0].HasPrefix(dot1qTpFdbTable.entry) })
+				}
+				time.Sleep(2*time.Hour + 10*time.Minute)
+				b.taken()
+				before := proofs()
+				time.Sleep(10 * time.Hour)
+				results := b.taken()
+				if n := proofs() - before; before == 0 || n > 0 {
+					t.Errorf("that was looked at %d times at first, and %d times after that", before, n)
+				}
+				systems := 0
+				for _, r := range results {
+					if r.Snapshot.Header.Method == envelopev1.Method_METHOD_SNMP_SYSTEM {
+						systems++
+					}
+				}
+				if n := count(hosts(results)); n != 15 || systems < 9 {
+					t.Errorf("there are %d devices, and it was asked %d times what it is", n, systems)
 				}
 			})
 		})

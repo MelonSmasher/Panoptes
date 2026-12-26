@@ -65,6 +65,8 @@ message Heartbeat {
   // It's the eye's word. It can be a reason to keep something from an address, or to ask a person, and never one to
   // give this eye anything.
   repeated HostAddress host_addresses = 13;
+  // This eye goes by InfrastructureDevice.tied and own_macs.
+  bool asks_for_own_macs = 17;
 
   // Whether this eye supports reading individual devices (printers, UPSes, storage) and the
   // TestSingleDevice command. Older eyes leave this false.
@@ -78,6 +80,33 @@ message Heartbeat {
   // anything was tried, so an eye that has the config and says nothing about it is too old to try. It has nothing of a
   // login in it.
   repeated LoginChange login_changes = 18;
+
+  // Whether the eye is in the networks that its config describes, one for each of EyeConfig.networks. An eye that has some in its config and
+  // says nothing about them is too old to look.
+  repeated NetworkCheck networks = 19;
+}
+
+// NetworkCheck is whether a network is the one that it was.
+message NetworkCheck {
+  // As in the config.
+  string network_id = 1;
+  string interface = 2;
+  NetworkCheckState state = 3;
+  // Since when it's been so, by the eye's clock.
+  google.protobuf.Timestamp since = 4;
+  // Who answers there for the addresses of the gateways, and of those that the host has now.
+  repeated panoptes.enroll.v1.KnownNetwork.Neighbor gateways = 5;
+  // How many of the config's members have answered.
+  uint32 members_there = 6;
+}
+
+enum NetworkCheckState {
+  NETWORK_CHECK_STATE_UNSPECIFIED = 0;
+  NETWORK_CHECK_STATE_OWN = 1;
+  // Others are there. The eye sends no login to anybody.
+  NETWORK_CHECK_STATE_ANOTHER = 2;
+  // Nobody answers, the interface is down or gone, or the eye is still looking.
+  NETWORK_CHECK_STATE_NOT_KNOWN = 3;
 }
 
 // SingleDeviceProblem explains why an eye is not currently reading an approved individual device.

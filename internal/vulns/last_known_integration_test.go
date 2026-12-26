@@ -264,6 +264,39 @@ func TestIntegrationLastKnownWithoutHTTP2(t *testing.T) {
 	w.want("once they're quiet", w.lines(`SELECT host(ip), confidence, caveats::text FROM active_device_vulns ORDER BY ip`), want...)
 }
 
+// What a server has offered in SSH counts the same once the device is quiet.
+func TestIntegrationLastKnownOffersOfSSH(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	scan := scans(t, w, d)
+	c := w.record("CVE-2023-48795", "", "", "high")
+	c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", EndExcluding: "9.6"}}}}}}
+	w.load(c)
+	w.drain()
+	for i, device := range []string{"open", "prevented", "unseen"} {
+		w.device(device)
+		w.bind(device, fmt.Sprintf("192.0.2.%d", 10+i))
+	}
+	w.step(16 * time.Minute)
+	const chacha = "chacha20-poly1305@openssh.com"
+	for device, offers := range map[string]*enrichv1.Ssh{
+		"open": {Ciphers: []string{chacha}}, "prevented": {KexAlgorithms: []string{"kex-strict-s-v00@openssh.com"}, Ciphers: []string{chacha}}, "unseen": {},
+	} {
+		scan(device, enrichv1.JobOutcome_JOB_OUTCOME_COMPLETE, 22, &enrichv1.Service{
+			Protocol: "ssh", Product: "OpenSSH", Version: "8.1", Cpes: []string{"cpe:2.3:a:openbsd:openssh:8.1:*:*:*:*:*:*:*"}, Data: "SSH-2.0-OpenSSH_8.1", Ssh: offers,
+		})
+	}
+	w.drain()
+	want := []string{"192.0.2.10 likely {}", "192.0.2.12 possible {ciphers}"} // the other one can't have it
+	w.want("while they're there", w.lines(`SELECT host(ip), confidence, caveats::text FROM vuln_matches ORDER BY ip`), want...)
+	w.exec(`UPDATE bindings SET closed_at = $1, close_reason = 'absent', relevant_until = $1`, w.now)
+	w.drain()
+	w.want("once they're quiet", w.lines(`SELECT host(ip), confidence, caveats::text FROM active_device_vulns ORDER BY ip`), want...)
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'open', 'maker', 'Extreme Networks', 1, false, 'mac', '', '[]')`)
+	w.want("who has made it still counts", w.lines(`SELECT device_id FROM vuln_queue`), "open")
+}
+
 // scans has package results scan a device's only address, and find one service there.
 func scans(t *testing.T, w *world, d *dbtest.DB) func(device string, outcome enrichv1.JobOutcome, port uint16, svc *enrichv1.Service) {
 	t.Helper()

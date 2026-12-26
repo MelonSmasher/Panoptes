@@ -38,6 +38,7 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
@@ -404,6 +405,8 @@ type visit struct {
 	// news has what's in vuln_news about the device.
 	news     map[string]bool
 	services []*service
+	// maker is who has surely made it, or empty.
+	maker string
 	// spent is how much work it has been, in written matches.
 	spent int
 }
@@ -427,6 +430,8 @@ type service struct {
 	passedOn []string
 	// http2 is whether it has shown that it speaks HTTP/2.
 	http2 match.HTTP2State
+	// ssh is what it has offered there.
+	ssh match.SSHState
 	// fromSnapshot says that this is what the device was last known to run, and not what it runs now. warm says that this doesn't
 	// count at the moment: its matches are only there so that nothing is missing in the moment when it does.
 	fromSnapshot, warm bool
@@ -595,7 +600,7 @@ const fromServices = `
 func (v *visit) load(ctx context.Context) error {
 	rows, _ := v.Query(ctx, `
 		SELECT s.address_space_id, host(s.ip), s.transport, s.port, s.product, s.version, s.os, s.data, s.cpes,
-			CASE WHEN s.protocol = 'http' AND (s.cpes <> '{}' OR s.os <> '') THEN s.service END,
+			CASE WHEN s.protocol = 'http' AND (s.cpes <> '{}' OR s.os <> '') OR s.protocol = 'ssh' AND s.cpes <> '{}' THEN s.service END,
 			s.first_seen <= coalesce(e.first_looked_at, s.first_seen) AND coalesce(e.first_looked_at, s.first_seen) > $3::timestamptz, false, false `+fromServices+`
 		UNION ALL
 		SELECT s.address_space_id, host(s.ip), s.transport, s.port, s.product, s.version, s.os, s.data, s.cpes,
@@ -620,11 +625,15 @@ func (v *visit) load(ctx context.Context) error {
 				}
 			}
 			s.http2 = match.StateOfHTTP2(x.GetHttp() != nil, x.GetSsl().GetAlpn(), x.GetData())
+			s.ssh = match.StateOfSSH(x.GetSsh().GetKexAlgorithms(), x.GetSsh().GetCiphers(), x.GetSsh().GetMacs())
 		}
 		return s, nil
 	})
 	if err != nil {
 		return fmt.Errorf("reading services: %w", err)
+	}
+	if v.maker, err = MadeBy(ctx, v.Tx, string(v.org), string(v.id)); err != nil {
+		return err
 	}
 	return v.loadSystem(ctx)
 }
@@ -723,12 +732,12 @@ type candidate struct {
 func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	said := make([]match.Service, len(v.services))
 	for i, s := range v.services {
-		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2}
+		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2, SSH: s.ssh, On: match.SystemBy(v.maker)}
 		if s.clue != "" {
 			said[i] = s.itself.Service()
 		}
 	}
-	software := match.Device(said)
+	software := match.Device(said, classify.MakesAppliances(v.maker))
 	names := make([][]string, len(v.services))
 	vendors, products := []string{}, []string{}
 	for i := range v.services {

@@ -9,7 +9,7 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { AppliedEyeConfig } from "../../enroll/v1/config_pb";
+import type { AppliedEyeConfig, KnownNetwork_Neighbor } from "../../enroll/v1/config_pb";
 import { file_panoptes_enroll_v1_config } from "../../enroll/v1/config_pb";
 import type { PassiveProtocol } from "../../envelope/v1/passive_pb";
 import { file_panoptes_envelope_v1_passive } from "../../envelope/v1/passive_pb";
@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/eye/v1/heartbeat.proto.
  */
 export const file_panoptes_eye_v1_heartbeat: GenFile = /*@__PURE__*/
-  fileDesc("Ch9wYW5vcHRlcy9leWUvdjEvaGVhcnRiZWF0LnByb3RvEg9wYW5vcHRlcy5leWUudjEi4AUKCUhlYXJ0YmVhdBIPCgd2ZXJzaW9uGAEgASgJEi4KCnN0YXJ0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjwKDmFwcGxpZWRfY29uZmlnGAMgASgLMiQucGFub3B0ZXMuZW5yb2xsLnYxLkFwcGxpZWRFeWVDb25maWcSNwoPY29uZmlnX3Byb2JsZW1zGAQgAygLMh4ucGFub3B0ZXMuZXllLnYxLkNvbmZpZ1Byb2JsZW0SKwoIYWN0aXZpdHkYBSABKA4yGS5wYW5vcHRlcy5leWUudjEuQWN0aXZpdHkSKwoFZ3VhcmQYBiABKAsyHC5wYW5vcHRlcy5leWUudjEuR3VhcmRTdGF0dXMSNAoKY29sbGVjdG9ycxgHIAMoCzIgLnBhbm9wdGVzLmV5ZS52MS5Db2xsZWN0b3JTdGF0dXMSLQoGb3V0Ym94GAggASgLMh0ucGFub3B0ZXMuZXllLnYxLk91dGJveFN0YXR1cxIzCgljb25udHJhY2sYCSABKAsyIC5wYW5vcHRlcy5leWUudjEuQ29ubnRyYWNrU3RhdHVzEhEKCWJ1c19uYW1lcxgKIAEoDRI5ChBkZWZhdWx0X2dhdGV3YXlzGAsgAygLMh8ucGFub3B0ZXMuZXllLnYxLkRlZmF1bHRHYXRld2F5EhAKCG93bl9tYWNzGAwgAygMEjQKDmhvc3RfYWRkcmVzc2VzGA0gAygLMhwucGFub3B0ZXMuZXllLnYxLkhvc3RBZGRyZXNzEhYKDnNpbmdsZV9kZXZpY2VzGA4gASgIEkQKFnNpbmdsZV9kZXZpY2VfcHJvYmxlbXMYDyADKAsyJC5wYW5vcHRlcy5leWUudjEuU2luZ2xlRGV2aWNlUHJvYmxlbRIzCg1sb2dpbl9jaGFuZ2VzGBIgAygLMhwucGFub3B0ZXMuZXllLnYxLkxvZ2luQ2hhbmdlIjkKE1NpbmdsZURldmljZVByb2JsZW0SEQoJZGV2aWNlX2lkGAEgASgJEg8KB21lc3NhZ2UYAiABKAkizgEKC0xvZ2luQ2hhbmdlEiAKGGluZnJhc3RydWN0dXJlX2RldmljZV9pZBgBIAEoCRIRCgljaGFuZ2VfaWQYAiABKAkSDgoGd29ya2VkGAMgASgIEiwKCHRyaWVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI0Cgdwcm9ibGVtGAUgASgLMiMucGFub3B0ZXMuZW52ZWxvcGUudjEuU25hcHNob3RFcnJvchIWCg5yZWFkc193aXRoX29sZBgGIAEoCCJ/CgtIb3N0QWRkcmVzcxIRCglpbnRlcmZhY2UYASABKAkSCgoCaXAYAiABKAwSFQoNcHJlZml4X2xlbmd0aBgDIAEoDRIKCgJ1cBgEIAEoCBISCgpjb250YWluZXJzGAUgASgIEhEKBHZsYW4YBiABKAhIAIgBAUIHCgVfdmxhbiJJCg5EZWZhdWx0R2F0ZXdheRIRCglpbnRlcmZhY2UYASABKAkSCgoCaXAYAiABKAwSEAoDbWFjGAMgASgMSACIAQFCBgoEX21hYyKuAQoNQ29uZmlnUHJvYmxlbRIVCghyYW5nZV9pZBgBIAEoCUgAiAEBEhYKCWludGVyZmFjZRgCIAEoCUgBiAEBEg8KB21lc3NhZ2UYAyABKAkSJQoYaW5mcmFzdHJ1Y3R1cmVfZGV2aWNlX2lkGAQgASgJSAKIAQFCCwoJX3JhbmdlX2lkQgwKCl9pbnRlcmZhY2VCGwoZX2luZnJhc3RydWN0dXJlX2RldmljZV9pZCLnAQoLR3VhcmRTdGF0dXMSKgoFc3RhdGUYASABKA4yGy5wYW5vcHRlcy5leWUudjEuR3VhcmRTdGF0ZRIPCgdwcm9ibGVtGAIgASgJEi4KCmNoZWNrZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCHJ1bGVfc2V0GAQgASgJEhcKD3ZsYW5faW50ZXJmYWNlcxgFIAMoCRIdChVtYW5hZ2VtZW50X2ludGVyZmFjZXMYBiADKAkSEQoJY2FuX2FsbG93GAcgASgIEg4KBnVudXNlZBgIIAEoCSKHBAoPQ29sbGVjdG9yU3RhdHVzEi4KBm1ldGhvZBgBIAEoDjIcLnBhbm9wdGVzLmVudmVsb3BlLnYxLk1ldGhvZEgAEjkKCHByb3RvY29sGAIgASgOMiUucGFub3B0ZXMuZW52ZWxvcGUudjEuUGFzc2l2ZVByb3RvY29sSAASDgoGdGFyZ2V0GAMgASgJEhAKCG9uX3JhbmdlGAQgASgIEi4KBXN0YXRlGAUgASgOMh8ucGFub3B0ZXMuZXllLnYxLkNvbGxlY3RvclN0YXRlEg8KB21lc3NhZ2UYBiABKAkSKQoFc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD2xhc3Rfc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNAoQbGFzdF9maW5pc2hlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcnVubmluZxgKIAEoCBIrCghpbnRlcnZhbBgLIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIdChBlZ3Jlc3NfaW50ZXJmYWNlGAwgASgJSAGIAQESEQoJb25fZGV2aWNlGA0gASgIQgsKCWNvbGxlY3RvckITChFfZWdyZXNzX2ludGVyZmFjZSKTAQoMT3V0Ym94U3RhdHVzEhAKCG1lc3NhZ2VzGAEgASgEEg0KBWJ5dGVzGAIgASgEEhEKCW1heF9ieXRlcxgDIAEoBBItCglvbGRlc3RfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2Ryb3BwZWQYBSABKAQSDwoHcHJvYmxlbRgGIAEoCSIvCg9Db25udHJhY2tTdGF0dXMSDwoHZW50cmllcxgBIAEoBBILCgNtYXgYAiABKAQqmwEKCEFjdGl2aXR5EhgKFEFDVElWSVRZX1VOU1BFQ0lGSUVEEAASFwoTQUNUSVZJVFlfQ09MTEVDVElORxABEh8KG0FDVElWSVRZX1dBSVRJTkdfRk9SX0NPTkZJRxACEh4KGkFDVElWSVRZX1dBSVRJTkdfRk9SX0dVQVJEEAMSGwoXQUNUSVZJVFlfQ09ORklHX1JFRlVTRUQQBCqFAQoKR3VhcmRTdGF0ZRIbChdHVUFSRF9TVEFURV9VTlNQRUNJRklFRBAAEhIKDkdVQVJEX1NUQVRFX09LEAESFwoTR1VBUkRfU1RBVEVfTUlTU0lORxACEhUKEUdVQVJEX1NUQVRFX1NUQUxFEAMSFgoSR1VBUkRfU1RBVEVfRkFJTEVEEAQqnwEKDkNvbGxlY3RvclN0YXRlEh8KG0NPTExFQ1RPUl9TVEFURV9VTlNQRUNJRklFRBAAEhYKEkNPTExFQ1RPUl9TVEFURV9PSxABEhsKF0NPTExFQ1RPUl9TVEFURV9XQVJOSU5HEAISGQoVQ09MTEVDVE9SX1NUQVRFX0VSUk9SEAMSHAoYQ09MTEVDVE9SX1NUQVRFX0RJU0FCTEVEEARCwgEKE2NvbS5wYW5vcHRlcy5leWUudjFCDkhlYXJ0YmVhdFByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9leWUvdjE7ZXlldjGiAgNQRViqAg9QYW5vcHRlcy5FeWUuVjHKAg9QYW5vcHRlc1xFeWVcVjHiAhtQYW5vcHRlc1xFeWVcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6RXllOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_panoptes_enroll_v1_config, file_panoptes_envelope_v1_passive, file_panoptes_envelope_v1_snapshot]);
+  fileDesc("Ch9wYW5vcHRlcy9leWUvdjEvaGVhcnRiZWF0LnByb3RvEg9wYW5vcHRlcy5leWUudjEirAYKCUhlYXJ0YmVhdBIPCgd2ZXJzaW9uGAEgASgJEi4KCnN0YXJ0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjwKDmFwcGxpZWRfY29uZmlnGAMgASgLMiQucGFub3B0ZXMuZW5yb2xsLnYxLkFwcGxpZWRFeWVDb25maWcSNwoPY29uZmlnX3Byb2JsZW1zGAQgAygLMh4ucGFub3B0ZXMuZXllLnYxLkNvbmZpZ1Byb2JsZW0SKwoIYWN0aXZpdHkYBSABKA4yGS5wYW5vcHRlcy5leWUudjEuQWN0aXZpdHkSKwoFZ3VhcmQYBiABKAsyHC5wYW5vcHRlcy5leWUudjEuR3VhcmRTdGF0dXMSNAoKY29sbGVjdG9ycxgHIAMoCzIgLnBhbm9wdGVzLmV5ZS52MS5Db2xsZWN0b3JTdGF0dXMSLQoGb3V0Ym94GAggASgLMh0ucGFub3B0ZXMuZXllLnYxLk91dGJveFN0YXR1cxIzCgljb25udHJhY2sYCSABKAsyIC5wYW5vcHRlcy5leWUudjEuQ29ubnRyYWNrU3RhdHVzEhEKCWJ1c19uYW1lcxgKIAEoDRI5ChBkZWZhdWx0X2dhdGV3YXlzGAsgAygLMh8ucGFub3B0ZXMuZXllLnYxLkRlZmF1bHRHYXRld2F5EhAKCG93bl9tYWNzGAwgAygMEjQKDmhvc3RfYWRkcmVzc2VzGA0gAygLMhwucGFub3B0ZXMuZXllLnYxLkhvc3RBZGRyZXNzEhkKEWFza3NfZm9yX293bl9tYWNzGBEgASgIEhYKDnNpbmdsZV9kZXZpY2VzGA4gASgIEkQKFnNpbmdsZV9kZXZpY2VfcHJvYmxlbXMYDyADKAsyJC5wYW5vcHRlcy5leWUudjEuU2luZ2xlRGV2aWNlUHJvYmxlbRIzCg1sb2dpbl9jaGFuZ2VzGBIgAygLMhwucGFub3B0ZXMuZXllLnYxLkxvZ2luQ2hhbmdlEi8KCG5ldHdvcmtzGBMgAygLMh0ucGFub3B0ZXMuZXllLnYxLk5ldHdvcmtDaGVjayLnAQoMTmV0d29ya0NoZWNrEhIKCm5ldHdvcmtfaWQYASABKAkSEQoJaW50ZXJmYWNlGAIgASgJEjEKBXN0YXRlGAMgASgOMiIucGFub3B0ZXMuZXllLnYxLk5ldHdvcmtDaGVja1N0YXRlEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI7CghnYXRld2F5cxgFIAMoCzIpLnBhbm9wdGVzLmVucm9sbC52MS5Lbm93bk5ldHdvcmsuTmVpZ2hib3ISFQoNbWVtYmVyc190aGVyZRgGIAEoDSI5ChNTaW5nbGVEZXZpY2VQcm9ibGVtEhEKCWRldmljZV9pZBgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIs4BCgtMb2dpbkNoYW5nZRIgChhpbmZyYXN0cnVjdHVyZV9kZXZpY2VfaWQYASABKAkSEQoJY2hhbmdlX2lkGAIgASgJEg4KBndvcmtlZBgDIAEoCBIsCgh0cmllZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNAoHcHJvYmxlbRgFIAEoCzIjLnBhbm9wdGVzLmVudmVsb3BlLnYxLlNuYXBzaG90RXJyb3ISFgoOcmVhZHNfd2l0aF9vbGQYBiABKAgifwoLSG9zdEFkZHJlc3MSEQoJaW50ZXJmYWNlGAEgASgJEgoKAmlwGAIgASgMEhUKDXByZWZpeF9sZW5ndGgYAyABKA0SCgoCdXAYBCABKAgSEgoKY29udGFpbmVycxgFIAEoCBIRCgR2bGFuGAYgASgISACIAQFCBwoFX3ZsYW4iSQoORGVmYXVsdEdhdGV3YXkSEQoJaW50ZXJmYWNlGAEgASgJEgoKAmlwGAIgASgMEhAKA21hYxgDIAEoDEgAiAEBQgYKBF9tYWMirgEKDUNvbmZpZ1Byb2JsZW0SFQoIcmFuZ2VfaWQYASABKAlIAIgBARIWCglpbnRlcmZhY2UYAiABKAlIAYgBARIPCgdtZXNzYWdlGAMgASgJEiUKGGluZnJhc3RydWN0dXJlX2RldmljZV9pZBgEIAEoCUgCiAEBQgsKCV9yYW5nZV9pZEIMCgpfaW50ZXJmYWNlQhsKGV9pbmZyYXN0cnVjdHVyZV9kZXZpY2VfaWQi5wEKC0d1YXJkU3RhdHVzEioKBXN0YXRlGAEgASgOMhsucGFub3B0ZXMuZXllLnYxLkd1YXJkU3RhdGUSDwoHcHJvYmxlbRgCIAEoCRIuCgpjaGVja2VkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghydWxlX3NldBgEIAEoCRIXCg92bGFuX2ludGVyZmFjZXMYBSADKAkSHQoVbWFuYWdlbWVudF9pbnRlcmZhY2VzGAYgAygJEhEKCWNhbl9hbGxvdxgHIAEoCBIOCgZ1bnVzZWQYCCABKAkihwQKD0NvbGxlY3RvclN0YXR1cxIuCgZtZXRob2QYASABKA4yHC5wYW5vcHRlcy5lbnZlbG9wZS52MS5NZXRob2RIABI5Cghwcm90b2NvbBgCIAEoDjIlLnBhbm9wdGVzLmVudmVsb3BlLnYxLlBhc3NpdmVQcm90b2NvbEgAEg4KBnRhcmdldBgDIAEoCRIQCghvbl9yYW5nZRgEIAEoCBIuCgVzdGF0ZRgFIAEoDjIfLnBhbm9wdGVzLmV5ZS52MS5Db2xsZWN0b3JTdGF0ZRIPCgdtZXNzYWdlGAYgASgJEikKBXNpbmNlGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9sYXN0X3N0YXJ0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEGxhc3RfZmluaXNoZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3J1bm5pbmcYCiABKAgSKwoIaW50ZXJ2YWwYCyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SHQoQZWdyZXNzX2ludGVyZmFjZRgMIAEoCUgBiAEBEhEKCW9uX2RldmljZRgNIAEoCEILCgljb2xsZWN0b3JCEwoRX2VncmVzc19pbnRlcmZhY2UikwEKDE91dGJveFN0YXR1cxIQCghtZXNzYWdlcxgBIAEoBBINCgVieXRlcxgCIAEoBBIRCgltYXhfYnl0ZXMYAyABKAQSLQoJb2xkZXN0X2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdkcm9wcGVkGAUgASgEEg8KB3Byb2JsZW0YBiABKAkiLwoPQ29ubnRyYWNrU3RhdHVzEg8KB2VudHJpZXMYASABKAQSCwoDbWF4GAIgASgEKpkBChFOZXR3b3JrQ2hlY2tTdGF0ZRIjCh9ORVRXT1JLX0NIRUNLX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXTkVUV09SS19DSEVDS19TVEFURV9PV04QARIfChtORVRXT1JLX0NIRUNLX1NUQVRFX0FOT1RIRVIQAhIhCh1ORVRXT1JLX0NIRUNLX1NUQVRFX05PVF9LTk9XThADKpsBCghBY3Rpdml0eRIYChRBQ1RJVklUWV9VTlNQRUNJRklFRBAAEhcKE0FDVElWSVRZX0NPTExFQ1RJTkcQARIfChtBQ1RJVklUWV9XQUlUSU5HX0ZPUl9DT05GSUcQAhIeChpBQ1RJVklUWV9XQUlUSU5HX0ZPUl9HVUFSRBADEhsKF0FDVElWSVRZX0NPTkZJR19SRUZVU0VEEAQqhQEKCkd1YXJkU3RhdGUSGwoXR1VBUkRfU1RBVEVfVU5TUEVDSUZJRUQQABISCg5HVUFSRF9TVEFURV9PSxABEhcKE0dVQVJEX1NUQVRFX01JU1NJTkcQAhIVChFHVUFSRF9TVEFURV9TVEFMRRADEhYKEkdVQVJEX1NUQVRFX0ZBSUxFRBAEKp8BCg5Db2xsZWN0b3JTdGF0ZRIfChtDT0xMRUNUT1JfU1RBVEVfVU5TUEVDSUZJRUQQABIWChJDT0xMRUNUT1JfU1RBVEVfT0sQARIbChdDT0xMRUNUT1JfU1RBVEVfV0FSTklORxACEhkKFUNPTExFQ1RPUl9TVEFURV9FUlJPUhADEhwKGENPTExFQ1RPUl9TVEFURV9ESVNBQkxFRBAEQsIBChNjb20ucGFub3B0ZXMuZXllLnYxQg5IZWFydGJlYXRQcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvZXllL3YxO2V5ZXYxogIDUEVYqgIPUGFub3B0ZXMuRXllLlYxygIPUGFub3B0ZXNcRXllXFYx4gIbUGFub3B0ZXNcRXllXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkV5ZTo6VjFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_panoptes_enroll_v1_config, file_panoptes_envelope_v1_passive, file_panoptes_envelope_v1_snapshot]);
 
 /**
  * Heartbeat is how an eye is doing. It's sent on hb.<org>.<eye> every 30 seconds, and right
@@ -142,6 +142,13 @@ export type Heartbeat = Message<"panoptes.eye.v1.Heartbeat"> & {
   hostAddresses: HostAddress[];
 
   /**
+   * This eye goes by InfrastructureDevice.tied and own_macs.
+   *
+   * @generated from field: bool asks_for_own_macs = 17;
+   */
+  asksForOwnMacs: boolean;
+
+  /**
    * Whether this eye supports reading individual devices (printers, UPSes, storage) and the
    * TestSingleDevice command. Older eyes leave this false.
    *
@@ -165,6 +172,14 @@ export type Heartbeat = Message<"panoptes.eye.v1.Heartbeat"> & {
    * @generated from field: repeated panoptes.eye.v1.LoginChange login_changes = 18;
    */
   loginChanges: LoginChange[];
+
+  /**
+   * Whether the eye is in the networks that its config describes, one for each of EyeConfig.networks. An eye that has some in its config and
+   * says nothing about them is too old to look.
+   *
+   * @generated from field: repeated panoptes.eye.v1.NetworkCheck networks = 19;
+   */
+  networks: NetworkCheck[];
 };
 
 /**
@@ -173,6 +188,58 @@ export type Heartbeat = Message<"panoptes.eye.v1.Heartbeat"> & {
  */
 export const HeartbeatSchema: GenMessage<Heartbeat> = /*@__PURE__*/
   messageDesc(file_panoptes_eye_v1_heartbeat, 0);
+
+/**
+ * NetworkCheck is whether a network is the one that it was.
+ *
+ * @generated from message panoptes.eye.v1.NetworkCheck
+ */
+export type NetworkCheck = Message<"panoptes.eye.v1.NetworkCheck"> & {
+  /**
+   * As in the config.
+   *
+   * @generated from field: string network_id = 1;
+   */
+  networkId: string;
+
+  /**
+   * @generated from field: string interface = 2;
+   */
+  interface: string;
+
+  /**
+   * @generated from field: panoptes.eye.v1.NetworkCheckState state = 3;
+   */
+  state: NetworkCheckState;
+
+  /**
+   * Since when it's been so, by the eye's clock.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 4;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * Who answers there for the addresses of the gateways, and of those that the host has now.
+   *
+   * @generated from field: repeated panoptes.enroll.v1.KnownNetwork.Neighbor gateways = 5;
+   */
+  gateways: KnownNetwork_Neighbor[];
+
+  /**
+   * How many of the config's members have answered.
+   *
+   * @generated from field: uint32 members_there = 6;
+   */
+  membersThere: number;
+};
+
+/**
+ * Describes the message panoptes.eye.v1.NetworkCheck.
+ * Use `create(NetworkCheckSchema)` to create a new message.
+ */
+export const NetworkCheckSchema: GenMessage<NetworkCheck> = /*@__PURE__*/
+  messageDesc(file_panoptes_eye_v1_heartbeat, 1);
 
 /**
  * SingleDeviceProblem explains why an eye is not currently reading an approved individual device.
@@ -198,7 +265,7 @@ export type SingleDeviceProblem = Message<"panoptes.eye.v1.SingleDeviceProblem">
  * Use `create(SingleDeviceProblemSchema)` to create a new message.
  */
 export const SingleDeviceProblemSchema: GenMessage<SingleDeviceProblem> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 1);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 2);
 
 /**
  * LoginChange is what an eye knows about a device whose login is being changed. This is the only place where it says that a
@@ -253,7 +320,7 @@ export type LoginChange = Message<"panoptes.eye.v1.LoginChange"> & {
  * Use `create(LoginChangeSchema)` to create a new message.
  */
 export const LoginChangeSchema: GenMessage<LoginChange> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 2);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 3);
 
 /**
  * HostAddress is an address of an eye's own machine, and the network that it's in.
@@ -307,7 +374,7 @@ export type HostAddress = Message<"panoptes.eye.v1.HostAddress"> & {
  * Use `create(HostAddressSchema)` to create a new message.
  */
 export const HostAddressSchema: GenMessage<HostAddress> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 3);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 4);
 
 /**
  * DefaultGateway is where the host sends what isn't for its own networks.
@@ -343,7 +410,7 @@ export type DefaultGateway = Message<"panoptes.eye.v1.DefaultGateway"> & {
  * Use `create(DefaultGatewaySchema)` to create a new message.
  */
 export const DefaultGatewaySchema: GenMessage<DefaultGateway> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 4);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 5);
 
 /**
  * @generated from message panoptes.eye.v1.ConfigProblem
@@ -383,7 +450,7 @@ export type ConfigProblem = Message<"panoptes.eye.v1.ConfigProblem"> & {
  * Use `create(ConfigProblemSchema)` to create a new message.
  */
 export const ConfigProblemSchema: GenMessage<ConfigProblem> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 5);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 6);
 
 /**
  * GuardStatus is what the host's firewall guard says, going by its status file.
@@ -453,7 +520,7 @@ export type GuardStatus = Message<"panoptes.eye.v1.GuardStatus"> & {
  * Use `create(GuardStatusSchema)` to create a new message.
  */
 export const GuardStatusSchema: GenMessage<GuardStatus> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 6);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 7);
 
 /**
  * CollectorStatus is how one way of collecting does on one target.
@@ -561,7 +628,7 @@ export type CollectorStatus = Message<"panoptes.eye.v1.CollectorStatus"> & {
  * Use `create(CollectorStatusSchema)` to create a new message.
  */
 export const CollectorStatusSchema: GenMessage<CollectorStatus> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 7);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 8);
 
 /**
  * OutboxStatus is how much the eye has collected and not delivered yet.
@@ -613,7 +680,7 @@ export type OutboxStatus = Message<"panoptes.eye.v1.OutboxStatus"> & {
  * Use `create(OutboxStatusSchema)` to create a new message.
  */
 export const OutboxStatusSchema: GenMessage<OutboxStatus> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 8);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 9);
 
 /**
  * @generated from message panoptes.eye.v1.ConntrackStatus
@@ -635,7 +702,42 @@ export type ConntrackStatus = Message<"panoptes.eye.v1.ConntrackStatus"> & {
  * Use `create(ConntrackStatusSchema)` to create a new message.
  */
 export const ConntrackStatusSchema: GenMessage<ConntrackStatus> = /*@__PURE__*/
-  messageDesc(file_panoptes_eye_v1_heartbeat, 9);
+  messageDesc(file_panoptes_eye_v1_heartbeat, 10);
+
+/**
+ * @generated from enum panoptes.eye.v1.NetworkCheckState
+ */
+export enum NetworkCheckState {
+  /**
+   * @generated from enum value: NETWORK_CHECK_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: NETWORK_CHECK_STATE_OWN = 1;
+   */
+  OWN = 1,
+
+  /**
+   * Others are there. The eye sends no login to anybody.
+   *
+   * @generated from enum value: NETWORK_CHECK_STATE_ANOTHER = 2;
+   */
+  ANOTHER = 2,
+
+  /**
+   * Nobody answers, the interface is down or gone, or the eye is still looking.
+   *
+   * @generated from enum value: NETWORK_CHECK_STATE_NOT_KNOWN = 3;
+   */
+  NOT_KNOWN = 3,
+}
+
+/**
+ * Describes the enum panoptes.eye.v1.NetworkCheckState.
+ */
+export const NetworkCheckStateSchema: GenEnum<NetworkCheckState> = /*@__PURE__*/
+  enumDesc(file_panoptes_eye_v1_heartbeat, 0);
 
 /**
  * Activity is what the eye as a whole is doing.
@@ -682,7 +784,7 @@ export enum Activity {
  * Describes the enum panoptes.eye.v1.Activity.
  */
 export const ActivitySchema: GenEnum<Activity> = /*@__PURE__*/
-  enumDesc(file_panoptes_eye_v1_heartbeat, 0);
+  enumDesc(file_panoptes_eye_v1_heartbeat, 1);
 
 /**
  * @generated from enum panoptes.eye.v1.GuardState
@@ -724,7 +826,7 @@ export enum GuardState {
  * Describes the enum panoptes.eye.v1.GuardState.
  */
 export const GuardStateSchema: GenEnum<GuardState> = /*@__PURE__*/
-  enumDesc(file_panoptes_eye_v1_heartbeat, 1);
+  enumDesc(file_panoptes_eye_v1_heartbeat, 2);
 
 /**
  * @generated from enum panoptes.eye.v1.CollectorState
@@ -768,5 +870,5 @@ export enum CollectorState {
  * Describes the enum panoptes.eye.v1.CollectorState.
  */
 export const CollectorStateSchema: GenEnum<CollectorState> = /*@__PURE__*/
-  enumDesc(file_panoptes_eye_v1_heartbeat, 2);
+  enumDesc(file_panoptes_eye_v1_heartbeat, 3);
 

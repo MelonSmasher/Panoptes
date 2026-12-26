@@ -143,7 +143,7 @@ func TestFailures(t *testing.T) {
 					ctx, stop = context.WithTimeout(ctx, test.limit)
 					defer stop()
 				}
-				s, err := openSession(ctx, &d, newLimits(0), guard, 0, dialAgent(a))
+				s, err := openSession(ctx, &d, newLimits(0), guard, nil, 0, dialAgent(a))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -275,7 +275,7 @@ func TestOverUDP(t *testing.T) {
 		d.Address = at
 		ctx, cancel := context.WithTimeout(t.Context(), soon)
 		defer cancel()
-		s, err := openSession(ctx, &d, newLimits(0), noGuard, 0, nil)
+		s, err := openSession(ctx, &d, newLimits(0), noGuard, nil, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -294,7 +294,7 @@ func TestOverUDP(t *testing.T) {
 	d := testDevice()
 	d.Address = conn.LocalAddr().(*net.UDPAddr).AddrPort()
 	_ = conn.Close()
-	s, err := openSession(t.Context(), &d, newLimits(0), noGuard, 0, nil)
+	s, err := openSession(t.Context(), &d, newLimits(0), noGuard, nil, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

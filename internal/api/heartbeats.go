@@ -413,13 +413,13 @@ func (h *heartbeats) store(ctx context.Context, beat *bus.Heartbeat, received ti
 		// An eye that's been shut out has nothing to say, even if it's still connected.
 		done, err := tx.Exec(ctx, `
 			INSERT INTO eye_heartbeats AS h (org_id, eye_id, received_at, eye_clock, applied_config_version, applied_config_sha256,
-				guard_state, guard_checked_at, guard_rules_hash, heartbeat, started_at)
-			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12
+				guard_state, guard_checked_at, guard_rules_hash, heartbeat, started_at, asks_for_own_macs)
+			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $14
 			WHERE EXISTS (SELECT 1 FROM eye_keys WHERE org_id = $1 AND eye_id = $2 AND revoked_at IS NULL)
 			ON CONFLICT (org_id, eye_id) DO UPDATE SET received_at = EXCLUDED.received_at, eye_clock = EXCLUDED.eye_clock,
 				applied_config_version = EXCLUDED.applied_config_version, applied_config_sha256 = EXCLUDED.applied_config_sha256,
 				guard_state = EXCLUDED.guard_state, guard_checked_at = EXCLUDED.guard_checked_at, guard_rules_hash = EXCLUDED.guard_rules_hash,
-				heartbeat = EXCLUDED.heartbeat, started_at = EXCLUDED.started_at,
+				heartbeat = EXCLUDED.heartbeat, started_at = EXCLUDED.started_at, asks_for_own_macs = EXCLUDED.asks_for_own_macs,
 				started_before = CASE WHEN h.started_at IS DISTINCT FROM EXCLUDED.started_at THEN h.started_at ELSE h.started_before END,
 				twice_at = CASE WHEN h.started_at <> EXCLUDED.started_at AND h.started_before = EXCLUDED.started_at THEN EXCLUDED.received_at ELSE h.twice_at END,
 				twice_since = CASE WHEN h.twice_at > EXCLUDED.received_at - $13::interval THEN h.twice_since
@@ -428,7 +428,7 @@ func (h *heartbeats) store(ctx context.Context, beat *bus.Heartbeat, received ti
 				config_behind_since = CASE WHEN h.applied_config_version IS NOT DISTINCT FROM EXCLUDED.applied_config_version THEN h.config_behind_since END
 			WHERE h.received_at < EXCLUDED.received_at OR h.received_at > $11`,
 			beat.OrgID, beat.EyeID, received, beat.SentAt, applied, hash,
-			guardState(hb.GetGuard().GetState()), timeOf(hb.GetGuard().GetCheckedAt()), cut(hb.GetGuard().GetRuleSet()), raw, received.Add(farAhead), started, twiceFor)
+			guardState(hb.GetGuard().GetState()), timeOf(hb.GetGuard().GetCheckedAt()), cut(hb.GetGuard().GetRuleSet()), raw, received.Add(farAhead), started, twiceFor, hb.GetAsksForOwnMacs())
 		if err != nil {
 			return err
 		}
