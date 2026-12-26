@@ -94,6 +94,7 @@ function Question({ device, close, onDeleted }: { device: Device; close(): void;
             <h3 id="stays">What stays</h3>
             <ul>
               <li>{data.returns ? "Your backups, which can bring it back" : "Your backups, and a record of the deletion"}</li>
+              <li>If it's a switch, router or access point, its MAC addresses, serial numbers and SNMPv3 engine ID, so that it's left alone</li>
               <li>Messages that were sent</li>
               <li>The log of changes, for 2 years</li>
               {data.mentions > 0 && <li>{counted(data.mentions, "conflict")} in the timelines of others, without its name</li>}

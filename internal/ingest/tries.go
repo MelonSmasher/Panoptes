@@ -15,6 +15,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/hardware"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
@@ -190,6 +191,23 @@ func madeOfWhat(r *run) (is hardware.Facts, table string) {
 	return is, ""
 }
 
+// deletedAnswer says whether a reading is of gear that somebody has deleted, before any of it gets into a device's history. own says that it comes from
+// the very device that the entry is about. Otherwise, a deleted switch answers where another one was, and that one is still to be read once it turns up.
+func (s *switches) deletedAnswer(ctx context.Context, p *polled, was, is hardware.Facts, own bool) (bool, error) {
+	record := ""
+	if own {
+		record = p.ID
+		// Its tables come one by one. What this one doesn't say is as it was.
+		if len(is.Serials) == 0 {
+			is.Serials = was.Serials
+		}
+		if len(is.Ports) == 0 {
+			is.Ports = was.Ports
+		}
+	}
+	return deletion.NoteAnswer(ctx, s.Tx, s.org, record, deletion.Heard{Engine: p.engine.GetId(), Ports: macTexts(is.Ports), Serials: is.Serials, More: !own}, "")
+}
+
 // sameLife is how far apart the start of an engine can seem at two readings of the same one, in between which the clock
 // of the eye's host may have been set.
 const sameLife = 5 * time.Minute
@@ -242,10 +260,16 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 	p.late = identityAt != nil && r.started.Before(*identityAt) || !goesOn && (answeredAt != nil && r.started.Before(*answeredAt) || r.started.Before(p.answered))
 	is, table := madeOfWhat(r)
 	p.late = p.late || r.started.Before(p.readAt[table])
+	v := hardware.CompareHere(was, is)
+	if !p.late {
+		own := v == hardware.Same || goesOn && v != hardware.Another
+		if deleted, err := s.deletedAnswer(ctx, p, was, is, own); err != nil || deleted && own {
+			return false, err
+		}
+	}
 	if hardware.TellsNothing(is.Ports) && len(is.Serials) == 0 {
 		return goesOn, nil
 	}
-	v := hardware.CompareHere(was, is)
 	split := v == hardware.Same && len(was.Serials) > 1 && was.LessThanHalf(is)
 	if split && time.Duration(e.GetSeconds())*time.Second < hardware.StackStarts {
 		return false, nil // the others may still be starting
@@ -318,7 +342,9 @@ func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, e
 	var macs []net.HardwareAddr
 	err = s.QueryRow(ctx, `SELECT last_at, serial_numbers, port_macs FROM infrastructure_hardware WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY first_at DESC LIMIT 1`, s.org, p.ID).Scan(&last, &was.Serials, &macs)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return stands, nil
+		is, _ := madeOfWhat(r)
+		deleted, err := s.deletedAnswer(ctx, p, was, is, stands)
+		return stands && !deleted, err
 	}
 	if err != nil {
 		return false, fmt.Errorf("ingest: reading what a device was made of: %w", err)
@@ -327,6 +353,14 @@ func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, e
 		was.Ports = append(was.Ports, macOf(m))
 	}
 	is, table := madeOfWhat(r)
+	if !r.started.Before(last) && !r.started.Before(p.readAt[table]) {
+		// An empty entry is a press that nobody has answered yet, or one that other hardware has ended. That one doesn't stand any more.
+		v := hardware.CompareHere(was, is)
+		own := v == hardware.Same || stands && len(was.Serials) == 0 && len(was.Ports) == 0
+		if deleted, err := s.deletedAnswer(ctx, p, was, is, own); err != nil || deleted && v != hardware.Another {
+			return false, err // if it isn't clear yet whether that ends the press, this at least isn't of the device
+		}
+	}
 	if !hardware.Comparable(was, is) {
 		if len(is.Ports) > 0 && !hardware.TellsNothing(was.Ports) {
 			return false, nil // it had ports that say which device it is, and these don't

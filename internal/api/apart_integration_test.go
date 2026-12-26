@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -297,8 +298,8 @@ func (u *superuser) fill() (left map[string]error) {
 		"alert_deliveries.state": "failed", "alert_deliveries.finished_at": "2026-12-22 11:30:00+00", "unsettled_addresses.ip": "10.0.0.200", "device_edits.fields": "{name}", "device_older_days.days": "{2026-10-01}", "infrastructure_dismissals.keys": "{x}",
 		"eye_pauses.paused_until": "2026-12-22 11:30:00+00", "eye_watches.address_space_id": "lan", "eye_watches.cidr": "10.0.0.0/24", "snapshot_chunks.chunk_index": "0",
 		"sign_on_trips.return_to": "/", "mac_conventions.prefix": "02:00:5e:20", "wifi_names.vlan": "30", "port_states.link_basis": "start", "bus_suspensions.worker_id": "", "bus_suspensions.until": "2026-12-22 13:00:00+00", "watch_posts.cidr": "10.0.0.0/24", "watch_posts.address_space_id": "lan", "worker_tokens.expires_at": "2036-12-22 11:00:00+00", "enrichment_runs.worker_id": "",
-		"address_signs.listed_on": "2026-12-21",
-		"device_whose.ownership":  "company", "device_whose.use": "main", "device_whose_choices.fact": "person", "device_whose_choices.set_aside": "false", "device_whose_choices.set_aside_at": "", "device_whose.policies": "[]", "signin_accounts.person": "true", "signin_taken.taken_at": "2026-12-22 11:00:00+00", "signin_taken.skipped_at": "2026-12-22 11:00:00+00",
+		"address_signs.listed_on": "2026-12-21", "deleted_gear.macs": "{00:00:5e:00:53:99}",
+		"device_whose.ownership": "company", "device_whose.use": "main", "device_whose_choices.fact": "person", "device_whose_choices.set_aside": "false", "device_whose_choices.set_aside_at": "", "device_whose.policies": "[]", "signin_accounts.person": "true", "signin_taken.taken_at": "2026-12-22 11:00:00+00", "signin_taken.skipped_at": "2026-12-22 11:00:00+00",
 		// Both tables describe the same IPv4 address as the live service.
 		"device_last_scans.family": "4", "device_last_services.family": "4",
 		"vuln_device_matches.kind": "last_service", "vuln_device_matches.confidence": "likely", "vuln_device_matches.platform": "confirmed",
@@ -416,7 +417,10 @@ func (u *superuser) twin(w world) {
 // organizationsIn is a stage with two organizations, as they are in a world.
 func organizationsIn(t *testing.T, w world) (*stage, *superuser) {
 	t.Helper()
-	s := newStage(t)
+	// Not the DNS server of whoever runs this. That one answers at one time and not at another, and then the two answers differ.
+	s := newStage(t, func(c *Config) {
+		c.lookUp = func(context.Context, netip.Addr) ([]string, error) { return []string{"nine.example.com"}, nil }
+	})
 	s.srv.signIns = newLimiter(1000, time.Minute, s.clock.now)
 	s.event(&eventsv1.Event{OrgId: "acme", EventId: "e", OccurredAt: at(-time.Hour), DeviceId: proto.String("dev"), Detail: &eventsv1.Event_DeviceNew{DeviceNew: &eventsv1.DeviceNew{}}})
 	s.exec(`UPDATE infrastructure_devices SET device_id = 'dev' WHERE infrastructure_device_id = $1`, s.ids["switch"])

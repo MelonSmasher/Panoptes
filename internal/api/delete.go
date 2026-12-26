@@ -15,6 +15,8 @@ import (
 
 var errDeletingIsOff = refuse(connect.CodeFailedPrecondition, "deleting devices is turned off here")
 
+var errInSettings = refuse(connect.CodeFailedPrecondition, "this is a network device in the settings. Remove it there first")
+
 // hereLately is how long after it was last seen a device that's deleted will probably be back.
 const hereLately = 24 * time.Hour
 
@@ -46,6 +48,9 @@ func (s deviceService) PreviewDeletion(ctx context.Context, req *connect.Request
 					UNION SELECT address_space_id, ip FROM binding_history WHERE org_id = d.org_id AND device_id = ANY (p.ids)) b)
 			FROM devices d, LATERAL (SELECT device_parts(d.org_id, d.device_id) AS ids) p WHERE d.org_id = $1 AND d.device_id = $2`, org, id).Scan(&first, &last, &resp.InSettings, &resp.InUse, &resp.OwnedAddresses, &resp.OwnershipRevision, &resp.PartIds, &resp.Returns, &resp.Screenshots, &resp.Addresses); err != nil {
 			return fmt.Errorf("reading a device: %w", err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT `+deletion.InSettingsNow, org, append([]string{id}, resp.GetPartIds()...)).Scan(&resp.InSettings); err != nil {
+			return fmt.Errorf("looking whether a device is in the settings: %w", err)
 		}
 		resp.FirstSeenAt, resp.LastSeenAt, resp.HereLately = timestamp(&first), timestamp(&last), s.now().Sub(last) < hereLately
 		if resp.Device.Name, err = deviceNamed(ctx, tx, org, id); err != nil {
@@ -98,6 +103,17 @@ func (s deviceService) DeleteDevice(ctx context.Context, req *connect.Request[ap
 		} else if err != nil {
 			return fmt.Errorf("reading a device: %w", err)
 		}
+		if _, on, err := deletion.Allowed(ctx, tx, who.orgID); err != nil {
+			return err
+		} else if !on {
+			return errDeletingIsOff
+		}
+		eyes, ok, err := deletion.LetGo(ctx, tx, who.orgID, id, who.id, s.now(), true)
+		if err != nil {
+			return err
+		} else if !ok {
+			return errInSettings
+		}
 		why, err := deletion.Delete(ctx, tx, deletion.Order{Org: who.orgID, Device: id, How: deletion.ByHand, By: who.id, Revision: &req.Msg.OwnershipRevision, Parts: append([]string{}, req.Msg.GetPartIds()...)})
 		if err != nil {
 			return err
@@ -113,14 +129,19 @@ func (s deviceService) DeleteDevice(ctx context.Context, req *connect.Request[ap
 		case deletion.InUse:
 			return refuse(connect.CodeFailedPrecondition, "this was a switch, and devices still count as plugged in there. Try again in a few minutes")
 		case deletion.InSettings:
-			return refuse(connect.CodeFailedPrecondition, "this is a network device in the settings. Remove it there first")
+			return errInSettings
 		default:
 			return refuse(connect.CodePermissionDenied, "the database didn't let this device go: %s", why)
+		}
+		// Tell eyes after deletion.Delete so deleting and devices are locked before eyes and infrastructure_snmp (lock_order.go).
+		if err := s.tellEyes(ctx, tx, who.orgID, eyes...); err != nil {
+			return err
 		}
 		// Its name can have the end of its MAC address in it, and the log stays for years.
 		return s.record(ctx, tx, logged{"device.deleted", id, "", compare(nil, facts{"first_seen": first.UTC().Format(time.DateOnly), "last_seen": last.UTC().Format(time.DateOnly)})})
 	}
 	var err error
+	// The lock of the pictures comes before that of the settings, as for a merge or a split. The other way round, those two could wait for each other.
 	for range deletion.Attempts {
 		if err = s.writeLocked(ctx, lockPictureCaller(ctx, false), remove); !deletion.Retry(err) {
 			break
@@ -136,5 +157,16 @@ func (s deviceService) DeleteDevice(ctx context.Context, req *connect.Request[ap
 	if err != nil && s.cfg.Deletions != "" {
 		s.log.ErrorContext(ctx, "couldn't note down outside of the database that a device was deleted, so a restore would bring it back", "error", err)
 	}
+	s.syncDeletedGear(ctx, who.orgID)
 	return connect.NewResponse(&apiv1.DeleteDeviceResponse{StaysDeleted: stays, JournalFailed: err != nil}), nil
+}
+
+// syncDeletedGear writes the organization's deleted_gear snapshot next to the deletion journal so a restore puts it back.
+func (s *Server) syncDeletedGear(ctx context.Context, orgID string) {
+	if s.cfg.Deletions == "" {
+		return
+	}
+	if err := (deletion.Journal{Dir: s.cfg.Deletions}).SyncGear(ctx, s.pool, orgID); err != nil {
+		s.log.ErrorContext(ctx, "couldn't note down deleted network gear outside of the database, so a restore could read it again", "org", orgID, "error", err)
+	}
 }

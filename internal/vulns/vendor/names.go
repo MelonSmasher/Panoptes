@@ -25,7 +25,7 @@ var names = func() map[name]cpe.Product {
 }()
 
 // rules goes up when Read or Unread make something else out of the same statements.
-const rules = "8"
+const rules = "9"
 
 // Edition stands for what Read makes of a statement. Statements that were read with another one have to be
 // read again. They're kept for that. Versions of Panoptes that didn't keep them can't have the same edition as one that
@@ -37,6 +37,12 @@ var Edition = func() string {
 
 // nobody are ways to not name the vendor.
 var nobody = []string{"", "n a", "na", "none", "unknown", "unspecified"}
+
+// Key is the form in which names are compared: two that have the same mean the same.
+func Key(name string) string { return clean(name) }
+
+// Nobody reports whether that's a way to not name anybody, or anything.
+func Nobody(name string) bool { return slices.Contains(nobody, clean(name)) }
 
 // general are words that say what kind of thing a product is, and not which one.
 var general = strings.Fields(`a and api app application bind browser client cloud cms community core database db dns driver edition

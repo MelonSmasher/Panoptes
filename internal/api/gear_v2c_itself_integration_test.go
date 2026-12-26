@@ -290,7 +290,7 @@ func TestIntegrationV2CGearMoves(t *testing.T) {
 	}
 }
 
-// Somebody deletes a switch that was found by itself, so it's to be left alone. It still is once it has another address, also one in another
+// Somebody says that a switch is to be left alone. It still is once it has another address, also one in another
 // network that has a community string too, until somebody says there that it's to be read.
 func TestIntegrationLeftAloneItStaysSoElsewhere(t *testing.T) {
 	t.Parallel()
@@ -304,10 +304,8 @@ func TestIntegrationLeftAloneItStaysSoElsewhere(t *testing.T) {
 				Cidr: "10.0.0.128/25", AddressSpaceId: "lan", LoginIds: p.set.GetLoginIds(), EyeIds: []string{"east"}, ReadV2CByItself: true,
 			}}).GetNetwork()
 			p.there("31", extreme+"31", "", true)
-			p.is("it's found", "10.0.0.31")
-			d := call(t, p.b.infrastructure().ListInfrastructureDevices, &apiv1.ListInfrastructureDevicesRequest{}).GetDevices()[0]
-			call(t, p.b.infrastructure().DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: d.GetInfrastructureDeviceId()})
-			p.is("somebody has deleted it")
+			call(t, p.b.infrastructure().ReadGearOverV2C, &apiv1.ReadGearOverV2CRequest{ManagementNetworkId: p.network, NetworkRevision: p.revision(), Leave: []*apiv1.ReadGearOverV2CRequest_Choice{{IpAddress: "10.0.0.31", Mac: extreme + "31"}}})
+			p.is("somebody has left it alone")
 
 			p.exec(`UPDATE bindings SET ip = $1::text::inet, last_observed = $2`, to, p.clock.now())
 			p.exec(`UPDATE eye_neighbors SET addresses = ARRAY[$1::text::inet], last_seen = $2`, to, p.clock.now())

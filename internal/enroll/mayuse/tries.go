@@ -28,6 +28,9 @@ type Try struct {
 func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error) {
 	rows, _ := q.Query(ctx, `
 		SELECT t.try_id, t.eye_id, t.login_id, t.address_space_id, t.management_network_id, t.ip, t.engine_id, t.made_at, t.pressed, l.entered_at <> t.login_entered_at,
+			-- The MAC address of a device that's read elsewhere is that one's, and only says that this was deleted if that one was. Its SNMPv3
+			-- engine still answered here.
+			EXISTS (SELECT 1 FROM gear_deleted($1, t.address_space_id, t.ip, CASE WHEN t.trace_of IS NULL THEN t.mac END, t.engine_id, '{}', '{}', t.trace_of)),
 			l.version = 'v3', l.priv_protocol NOT IN ('', 'none'),
 			EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = t.eye_id AND k.revoked_at IS NULL AND k.approved),
 			EXISTS (SELECT 1 FROM eye_addresses o WHERE o.org_id = $1 AND o.eye_id = t.eye_id), `+
@@ -39,7 +42,7 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 		var v3, encrypted, in bool
 		var n Network
 		t.Port = Port
-		if err := row.Scan(&t.ID, &t.Eye, &t.LoginID, &t.Space, &t.NetworkID, &t.At, &t.Engine, &t.Made, &t.Pressed, &t.Stale, &v3, &encrypted, &t.EyeLetIn, &t.EyeSaysWhere,
+		if err := row.Scan(&t.ID, &t.Eye, &t.LoginID, &t.Space, &t.NetworkID, &t.At, &t.Engine, &t.Made, &t.Pressed, &t.Stale, &t.Deleted, &v3, &encrypted, &t.EyeLetIn, &t.EyeSaysWhere,
 			&t.Excluded, &t.Contested, &t.ContestedSilent, &t.Unsettled, &t.Virtual, &t.OurOwn, &in, &n.HasLogin, &n.HasEye); err != nil {
 			return t, err
 		}

@@ -15,6 +15,8 @@
 # Only products that Panoptes can find are of any use here. A name belongs in here if it can't mean
 # anything else: not another edition with versions of its own, and not a plugin, a client or an
 # operator for the product. Most of these come from CVEs for which the NVD has named the same product.
+#
+# Not Veeam: half of its ranges go from the last affected version to itself, or end too early, so open servers would look repaired.
 
 # Web servers, and what's behind them
 f5:nginx = f5 | f5 inc | f5 networks | nginx ; nginx! | nginx open source! | nginx oss!

@@ -1439,9 +1439,7 @@ func TestIntegrationSwitchV3ToV2CWithoutADevice(t *testing.T) {
 	}
 }
 
-// Deleting a by_network switch while another host holds its old address must store "leave" under the address, not
-// under the other host's MAC. If the switch has never answered, nobody else is known to be there, so it's stored under the
-// MAC, and whatever gets the address later isn't left alone for it.
+// A linked switch is identified by its device. Before it answers, the only evidence can be the binding at its address.
 func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1450,16 +1448,16 @@ func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T
 		printerMAC = "00:00:5e:00:53:12"
 	)
 	for name, tt := range map[string]struct {
-		device, approved   string
-		answered           bool
-		holder, mac, about string
+		device, approved     string
+		answered             bool
+		holder, mac, deleted string
 	}{
-		"printer holds address":                                  {"sw-dev", "", false, "printer-dev", printerMAC, swIP},
+		"printer holds address":                                  {"sw-dev", "", false, "printer-dev", printerMAC, swMAC},
 		"switch holds its own address":                           {"sw-dev", "", false, "sw-dev", swMAC, swMAC},
 		"it has never answered":                                  {"", "", false, "printer-dev", printerMAC, printerMAC},
 		"without a device, and its approved MAC is there":        {"", swMAC, false, "sw-dev", swMAC, swMAC},
-		"without a device, and another MAC is there":             {"", swMAC, false, "printer-dev", printerMAC, swIP},
-		"it has answered, and nothing says which MAC is its own": {"", "", true, "printer-dev", printerMAC, swIP},
+		"without a device, and another MAC is there":             {"", swMAC, false, "printer-dev", printerMAC, swMAC},
+		"it has answered, and nothing says which MAC is its own": {"", "", true, "printer-dev", printerMAC, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1495,20 +1493,19 @@ func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T
 
 			call(t, s.DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: id})
 
-			var about string
-			var mac *string
-			if err := f.pool.QueryRow(t.Context(), `SELECT about, mac::text FROM gear_choices WHERE org_id = 'acme' AND management_network_id = 'mn-1'`).Scan(&about, &mac); err != nil {
-				t.Fatalf("reading gear_choices: %v", err)
+			var mac string
+			if err := f.pool.QueryRow(t.Context(), `SELECT coalesce(macs[1]::text, '') FROM deleted_gear WHERE org_id = 'acme' AND $1 = ANY (records)`, id).Scan(&mac); err != nil {
+				t.Fatal(err)
 			}
-			if about != tt.about || (mac != nil) != (tt.about == tt.mac) || mac != nil && *mac != tt.mac {
-				t.Errorf("left alone is %q with the MAC %v, want %q", about, mac, tt.about)
+			if mac != tt.deleted {
+				t.Errorf("left alone is %q, want %q", mac, tt.deleted)
 			}
 		})
 	}
 }
 
 // A new switch gets a broken one's address, and somebody deletes the broken one's record. The new one can be in its binding by
-// then. What's left alone is the old one, under its own MAC addresses, or the address if none of them is known.
+// then. What's left alone is the old one, under its own MAC addresses, and never the new one, also if nothing else is known.
 func TestIntegrationADeletedSwitchIsLeftAloneByItsOwnMAC(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1528,17 +1525,20 @@ func TestIntegrationADeletedSwitchIsLeftAloneByItsOwnMAC(t *testing.T) {
 		seen     map[string]int // when an eye saw a MAC there first; the old one answered last at 60
 		approved []string
 		owned    bool // the MAC that isn't listed is another device's
+		lists    bool // the old one lists two MACs of its own
+		history  bool // what has ended is only in the history
 		want     []string
 	}{
-		"the new one is in its row":                    {rows: []row{{"sw-dev", newOne, []string{listed}, false}}, seen: map[string]int{listed: 1, newOne: 200}, want: []string{listed}},
-		"it is, and none of its own is known":          {rows: []row{{"sw-dev", newOne, nil, false}}, seen: map[string]int{newOne: 200}, want: []string{swIP}},
-		"the new one is a device already":              {rows: []row{{"sw-dev", listed, nil, true}, {"new-dev", newOne, nil, false}}, seen: map[string]int{listed: 1, newOne: 200}, want: []string{listed}},
-		"it answered with a MAC that it doesn't list":  {rows: []row{{"sw-dev", unlisted, nil, false}}, seen: map[string]int{unlisted: 10}, want: []string{unlisted}},
+		"the new one is in its row":                    {rows: []row{{"sw-dev", newOne, []string{listed}, false}}, seen: map[string]int{listed: 1, newOne: 200}, lists: true, want: []string{listed, another}},
+		"it is, and none of its own is known":          {rows: []row{{"sw-dev", newOne, nil, false}}, seen: map[string]int{newOne: 200}},
+		"the new one is a device already":              {rows: []row{{"sw-dev", listed, nil, true}, {"new-dev", newOne, nil, false}}, seen: map[string]int{listed: 1, newOne: 200}, lists: true, want: []string{listed, another}},
+		"it answered with a MAC that it doesn't list":  {rows: []row{{"sw-dev", unlisted, nil, false}}, seen: map[string]int{unlisted: 10}, lists: true, want: []string{listed, another, unlisted}},
 		"it did, and the new one is in its row":        {rows: []row{{"sw-dev", newOne, []string{unlisted}, false}}, seen: map[string]int{unlisted: 10, newOne: 200}, want: []string{unlisted}},
-		"it did, but the MAC is another device's":      {rows: []row{{"sw-dev", unlisted, nil, false}}, seen: map[string]int{unlisted: 10}, owned: true, want: []string{swIP}},
-		"it had two of its own there":                  {rows: []row{{"sw-dev", listed, []string{another}, false}}, seen: map[string]int{listed: 1, another: 2}, want: []string{listed, another}},
+		"it did, and that's only in the history":       {rows: []row{{"sw-dev", newOne, []string{unlisted}, true}, {"new-dev", newOne, nil, false}}, seen: map[string]int{unlisted: 10, newOne: 200}, history: true, want: []string{unlisted}},
+		"it did, but the MAC is another device's":      {rows: []row{{"sw-dev", unlisted, nil, false}}, seen: map[string]int{unlisted: 10}, owned: true, lists: true, want: []string{listed, another}},
+		"it had two of its own there":                  {rows: []row{{"sw-dev", listed, []string{another}, false}}, seen: map[string]int{listed: 1, another: 2}, lists: true, want: []string{listed, another}},
 		"one was approved, and an eye never saw it":    {rows: []row{{"sw-dev", newOne, []string{unlisted}, false}}, seen: map[string]int{newOne: 200}, approved: []string{unlisted}, want: []string{unlisted}},
-		"the new one was there before it, for a while": {rows: []row{{"sw-dev", newOne, nil, false}}, seen: map[string]int{newOne: -20}, want: []string{swIP}},
+		"the new one was there before it, for a while": {rows: []row{{"sw-dev", newOne, nil, false}}, seen: map[string]int{newOne: -20}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1549,7 +1549,9 @@ func TestIntegrationADeletedSwitchIsLeftAloneByItsOwnMAC(t *testing.T) {
 			f.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r-lan', 'east', 'hq', 'lan', 'attached', '192.0.2.0/24', 'eth0')`)
 			f.device("acme", "sw-dev", "active")
 			f.exec(`UPDATE devices SET kind = 'infrastructure' WHERE device_id = 'sw-dev'`)
-			f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'sw-dev'), ('acme', $2::text::macaddr, 'sw-dev')`, listed, another)
+			if tt.lists {
+				f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'sw-dev'), ('acme', $2::text::macaddr, 'sw-dev')`, listed, another)
+			}
 			f.device("acme", "new-dev", "active")
 			s := f.as("acme-admin").infrastructure()
 			login := call(t, s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Net", Access: v3("secret-v3")}).GetLogin().GetLoginId()
@@ -1567,6 +1569,13 @@ func TestIntegrationADeletedSwitchIsLeftAloneByItsOwnMAC(t *testing.T) {
 					VALUES ('acme', 'b-' || $1::int, 'lan', $2::text::inet, $3::text::macaddr, coalesce($4::text[], '{}')::macaddr[], $5, $1::int + 1, $6, CASE WHEN $7 THEN $8::timestamptz END, CASE WHEN $7 THEN 'taken' END, CASE WHEN $7 THEN $8::timestamptz END, $8, $8, '30 minutes')`,
 					n, swIP, r.mac, r.earlier, r.device, at(200*n), r.over, at(200*n+200))
 			}
+			if tt.history {
+				f.exec(`INSERT INTO binding_history (org_id, binding_id, address_space_id, ip, mac, earlier_macs, device_id, opened_at, closed_at, close_reason, last_observed, sources, lookups)
+					SELECT org_id, binding_id, address_space_id, ip, mac, earlier_macs, device_id, opened_at, closed_at, close_reason, last_observed, '[]', '[]' FROM bindings WHERE closed_at IS NOT NULL`)
+				f.exec(`DELETE FROM bindings WHERE closed_at IS NOT NULL`)
+			}
+			// The new one also answers the question for its SNMPv3 engine there.
+			f.exec(`INSERT INTO engine_answers (org_id, address_space_id, ip, eye_id, engine_id, boots, started_at, first_at, answered_at) VALUES ('acme', 'lan', $1::text::inet, 'east', 'new', 1, $2, $2, $2)`, swIP, at(350))
 			for mac, minute := range tt.seen {
 				f.exec(`INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES ('acme', 'lan', $1::text::inet, $2, $3::text::macaddr)`, swIP, at(minute), mac)
 			}
@@ -1574,10 +1583,16 @@ func TestIntegrationADeletedSwitchIsLeftAloneByItsOwnMAC(t *testing.T) {
 				f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'new-dev')`, unlisted)
 			}
 			call(t, s.DeleteInfrastructureDevice, &apiv1.DeleteInfrastructureDeviceRequest{InfrastructureDeviceId: id})
-			rows, _ := f.pool.Query(t.Context(), `SELECT about FROM gear_choices WHERE org_id = 'acme' AND wanted = 'leave' ORDER BY about`)
+			rows, _ := f.pool.Query(t.Context(), `SELECT m::text FROM deleted_gear, unnest(macs) m WHERE org_id = 'acme' AND $1 = ANY (records) ORDER BY m`, id)
 			got, err := pgx.CollectRows(rows, pgx.RowTo[string])
 			if want := slices.Sorted(slices.Values(tt.want)); err != nil || !slices.Equal(got, want) {
-				t.Errorf("left alone: %v (%v), want %v", got, err, want)
+				t.Errorf("deleted: %v (%v), want %v", got, err, want)
+			}
+			// The new one is read by itself, there and in any other network.
+			var blocked string
+			if err := f.pool.QueryRow(t.Context(), `SELECT concat_ws(' ', (SELECT cardinality(engine_ids) FROM deleted_gear WHERE $1 = ANY (records)),
+					(SELECT count(*) FROM gear_deleted('acme', 'lan', $2::text::inet, $3::text::macaddr, 'new', '{}', '{}')), (SELECT count(*) FROM gear_deleted('acme', 'lan', $2::text::inet, NULL, 'new', '{}', '{}')))`, id, swIP, newOne).Scan(&blocked); err != nil || blocked != "0 0 0" {
+				t.Errorf("the deletion's engines, and whether the new one counts as deleted by its MAC address and by its engine: %q (%v)", blocked, err)
 			}
 		})
 	}

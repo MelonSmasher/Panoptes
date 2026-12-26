@@ -81,6 +81,9 @@ type find struct {
 	somebodyElse bool
 	// trace is the device that's read elsewhere whose MAC address was seen here. nil: none's.
 	trace *trace
+	// deleted is which gear that somebody has deleted this is, if nobody has pressed for it since. deletedItself are those of them that
+	// something set by hand is, by its own word, and not only what's at its address now.
+	deleted, deletedItself []string
 	// parts are the addresses and MAC addresses of all of it, if a person has made it of two. Each address is in the list by itself.
 	parts []string
 }

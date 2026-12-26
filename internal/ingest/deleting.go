@@ -145,7 +145,7 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 	if len(markers) != count {
 		return errors.New("missing restore marker")
 	}
-	i := &Ingest{pool: pool, log: log, cfg: Config{Deletions: dir}}
+	i := &Ingest{pool: pool, log: log, cfg: Config{Deletions: dir, Now: time.Now}}
 	for _, m := range markers {
 		missing, err := (deletion.Journal{Dir: dir}).Missing(m.org)
 		if err != nil {
@@ -158,7 +158,13 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 			}
 			log.Warn("No local deletion journal was found. If this host was used before, check the deletions volume. This backup can bring devices back.", "org", m.org, "recorded_deletions", recorded)
 		}
+		if err := (deletion.Journal{Dir: dir}).RestoreGear(ctx, pool, m.org); err != nil {
+			return err
+		}
 		if err := i.deleteAgain(ctx, m.org, m.at); err != nil {
+			return err
+		}
+		if err := (deletion.Journal{Dir: dir}).SyncGear(ctx, pool, m.org); err != nil {
 			return err
 		}
 		tag, err := pool.Exec(ctx, `UPDATE restores SET replayed_at=clock_timestamp() WHERE org_id=$1 AND restored_at=$2 AND replayed_at IS NULL`, m.org, m.at)
@@ -176,7 +182,8 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 }
 
 func (i *Ingest) recordDeletions(ctx context.Context, org string, _ time.Time) error {
-	return (deletion.Journal{Dir: i.cfg.Deletions}).CatchUp(ctx, i.pool, org)
+	j := deletion.Journal{Dir: i.cfg.Deletions}
+	return errors.Join(j.CatchUp(ctx, i.pool, org), j.SyncGear(ctx, i.pool, org))
 }
 
 // deleteAgain deletes what people had deleted before, and what a restore has brought back.
@@ -245,6 +252,20 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 		var err error
 		for range deletion.Attempts {
 			if err = pgx.BeginFunc(ctx, i.pool, func(tx pgx.Tx) (err error) {
+				if all[0].How == deletion.Again {
+					// The whole group keeps its choices and tries if any one of its devices has to stay.
+					if err := inventory.LockPictures(ctx, tx, identity.OrgID(org)); err != nil {
+						return fmt.Errorf("ingest: waiting for the settings of pictures: %w", err)
+					}
+					for _, o := range all {
+						if _, ok, err := deletion.LetGo(ctx, tx, org, o.Device, "", i.cfg.Now(), false); err != nil {
+							return err
+						} else if !ok {
+							why, refused = deletion.InSettings, o
+							return errRefused
+						}
+					}
+				}
 				if all[0].How == deletion.ByAge {
 					if err := inventory.LockPictures(ctx, tx, identity.OrgID(org)); err != nil {
 						return err

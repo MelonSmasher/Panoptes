@@ -87,6 +87,12 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		f.Why, f.Help = last.why+asBefore, "look at what's at its address"
 		return true
 	}
+	// Whoever presses has a deleted switch looked after again if this is that one. If only somebody at its address is, or nobody has read
+	// this one yet, they haven't said that.
+	if deleted := mayuse.Deleted.Because(mayuse.About{}); len(f.deleted) > 0 || last != nil && last.state == "dropped" && last.why == deleted {
+		f.Why, f.Help = deleted+asBefore, "once it has been read with its own login, have the network look after it again"
+		return true
+	}
 	// The login that it's read with comes first, if the network has it. That one works, so nothing else has to be sent there.
 	i := slices.IndexFunc(n.logins, func(l gearLogin) bool { return l.v3 && !refused[l.id] && l.id == f.byHand.login })
 	if i < 0 {

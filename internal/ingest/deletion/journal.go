@@ -2,7 +2,9 @@ package deletion
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -512,4 +514,155 @@ func (j Journal) entries(org string, collected ...map[string]bool) (map[string]t
 		}
 	}
 	return at, keys, groups, lines.Err()
+}
+
+// gearFile is what's kept of deleted_gear next to the journal, so that no login of a management network goes to deleted gear after a restore either.
+type gearFile struct {
+	Chosen []string    `json:"chosen,omitempty"`
+	Gear   []gearEntry `json:"gear"`
+}
+
+type gearEntry struct {
+	ID        string    `json:"id"`
+	MACs      []string  `json:"macs,omitempty"`
+	Engines   [][]byte  `json:"engines,omitempty"`
+	Serials   []string  `json:"serials,omitempty"`
+	Addresses []string  `json:"addresses,omitempty"`
+	Records   []string  `json:"records,omitempty"`
+	DeletedAt time.Time `json:"deleted_at"`
+	DeletedBy string    `json:"deleted_by,omitempty"`
+}
+
+// gear reads that file. ok is false if there's none.
+func (j Journal) gear(org string) (name string, is gearFile, ok bool, err error) {
+	if name, err = j.file(org); err != nil {
+		return "", is, false, err
+	}
+	name += ".gear"
+	raw, err := os.ReadFile(name) //nolint:gosec // the name was checked
+	if errors.Is(err, fs.ErrNotExist) {
+		return name, is, false, nil
+	} else if err == nil {
+		err = json.Unmarshal(raw, &is)
+	}
+	if err != nil {
+		return name, gearFile{}, false, fmt.Errorf("deletion: reading which gear was deleted: %w", err)
+	}
+	return name, is, true, nil
+}
+
+// SyncGear writes down outside of the database which gear is deleted now. Whoever changes that calls this once it's committed, and so does ingest
+// every few minutes, in case that failed.
+func (j Journal) SyncGear(ctx context.Context, pool *pgxpool.Pool, org string) error {
+	if j.Dir == "" {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// One at a time, from reading to writing. Otherwise, whoever has read first could write last, and what was deleted in between would be missing.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('deleted gear ' || $1, 0))`, org); err != nil {
+			return fmt.Errorf("deletion: waiting for whoever writes down which gear was deleted: %w", err)
+		}
+		now := gearFile{Gear: []gearEntry{}}
+		rows, _ := tx.Query(ctx, `SELECT deleted_gear_id FROM gear_chosen_again WHERE org_id = $1 ORDER BY deleted_gear_id COLLATE "C"`, org)
+		var err error
+		if now.Chosen, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return fmt.Errorf("deletion: reading which gear was chosen again: %w", err)
+		}
+		var e gearEntry
+		rows, _ = tx.Query(ctx, `SELECT deleted_gear_id, macs::text[], engine_ids, serial_numbers, addresses, records, deleted_at, deleted_by FROM deleted_gear WHERE org_id = $1 ORDER BY deleted_gear_id COLLATE "C"`, org)
+		if _, err := pgx.ForEachRow(rows, []any{&e.ID, &e.MACs, &e.Engines, &e.Serials, &e.Addresses, &e.Records, &e.DeletedAt, &e.DeletedBy}, func() error {
+			e.DeletedAt = e.DeletedAt.UTC()
+			now.Gear, e = append(now.Gear, e), gearEntry{}
+			return nil
+		}); err != nil {
+			return fmt.Errorf("deletion: reading which gear is deleted: %w", err)
+		}
+		name, was, ok, err := j.gear(org)
+		if name == "" {
+			return err
+		}
+		before, berr := json.Marshal(was)
+		raw, rerr := json.Marshal(now)
+		if merr := errors.Join(berr, rerr); merr != nil {
+			return fmt.Errorf("deletion: %w", merr)
+		}
+		if ok && err == nil && bytes.Equal(before, raw) {
+			return nil // one that can't be read is written anew
+		}
+		if err := replace(name, append(raw, '\n')); err != nil {
+			return fmt.Errorf("deletion: writing down which gear is deleted: %w", err)
+		}
+		return nil
+	})
+}
+
+// replace writes a file whole or not at all, and waits until it's on the disk.
+func replace(name string, text []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(name), ".gear-*") // nobody else can read it
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(text)
+	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
+		err = os.Rename(f.Name(), name)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
+	return syncDir(filepath.Dir(name))
+}
+
+// RestoreGear has a database that was just restored know again which gear was deleted since the backup, and which of it somebody has had read
+// again. What the backup has and the file doesn't know of yet stays, because the file can be from another time of this installation. Tries that
+// go on with deleted gear end.
+func (j Journal) RestoreGear(ctx context.Context, pool *pgxpool.Pool, org string) error {
+	var was gearFile
+	if j.Dir != "" {
+		var err error
+		if _, was, _, err = j.gear(org); err != nil {
+			return err
+		}
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := db.LockSettings(ctx, tx, org); err != nil {
+			return fmt.Errorf("deletion: having deleted gear left alone after a restore: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('switches ' || $1, 0))`, org); err != nil {
+			return fmt.Errorf("deletion: having deleted gear left alone after a restore: %w", err)
+		}
+		for _, e := range was.Gear {
+			if _, err := tx.Exec(ctx, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, serial_numbers, addresses, records, deleted_at, deleted_by)
+				VALUES ($1, $2, coalesce($3::text[], '{}')::macaddr[], coalesce($4::bytea[], '{}'), coalesce($5::text[], '{}'), coalesce($6::text[], '{}'), coalesce($7::text[], '{}'), $8, $9)
+				ON CONFLICT (org_id, deleted_gear_id) DO UPDATE SET macs = ARRAY(SELECT DISTINCT unnest(deleted_gear.macs || EXCLUDED.macs) ORDER BY 1),
+					engine_ids = ARRAY(SELECT DISTINCT unnest(deleted_gear.engine_ids || EXCLUDED.engine_ids) ORDER BY 1),
+					serial_numbers = ARRAY(SELECT DISTINCT unnest(deleted_gear.serial_numbers || EXCLUDED.serial_numbers) ORDER BY 1),
+					records = ARRAY(SELECT DISTINCT unnest(deleted_gear.records || EXCLUDED.records) ORDER BY 1),
+					addresses = CASE WHEN cardinality(deleted_gear.macs || EXCLUDED.macs) > 0 THEN '{}' ELSE ARRAY(SELECT DISTINCT unnest(deleted_gear.addresses || EXCLUDED.addresses) ORDER BY 1) END`,
+				org, e.ID, e.MACs, e.Engines, e.Serials, e.Addresses, e.Records, e.DeletedAt, e.DeletedBy); err != nil {
+				return fmt.Errorf("deletion: having deleted gear left alone after a restore: %w", err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO gear_chosen_again SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, org, was.Chosen); err != nil {
+			return fmt.Errorf("deletion: restoring which gear somebody chose again: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM deleted_gear g USING gear_chosen_again c WHERE g.org_id = $1 AND c.org_id = g.org_id AND c.deleted_gear_id = g.deleted_gear_id`, org); err != nil {
+			return fmt.Errorf("deletion: having gear read again after a restore: %w", err)
+		}
+		// The same settings ID is conclusive. What a network reads stays in service without a login, and can be ticked in its list. Only this keeps
+		// away a login that was entered by hand. What was out of service because it was silent could come back by itself, and a person has deleted
+		// it since.
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET out_of_service_at = coalesce(out_of_service_at, now()), retired_after = NULL WHERE org_id = $1 AND (NOT by_network AND out_of_service_at IS NULL OR retired_after IS NOT NULL)
+			AND infrastructure_device_id IN (SELECT unnest(records) FROM deleted_gear WHERE org_id = $1)`, org); err != nil {
+			return fmt.Errorf("deletion: taking restored gear out of service: %w", err)
+		}
+		if _, err := RecognizeGear(ctx, tx, org); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE gear_tries t SET state = 'dropped', why = 'it looks like one that somebody has deleted', ended_at = coalesce(t.ended_at, greatest(now(), t.made_at)), put_away = false
+			WHERE t.org_id = $1 AND t.state IN ('trying', 'unclear')
+				AND EXISTS (SELECT 1 FROM gear_deleted(t.org_id, t.address_space_id, t.ip, CASE WHEN t.trace_of IS NULL THEN t.mac END, t.engine_id, t.port_macs, t.serial_numbers, t.trace_of))`, org); err != nil {
+			return fmt.Errorf("deletion: ending tries on deleted gear after a restore: %w", err)
+		}
+		return nil
+	})
 }

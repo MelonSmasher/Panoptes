@@ -65,6 +65,8 @@ type gearNetwork struct {
 	// excluded are the addresses that somebody has excluded by themselves, of each device by its ID, and of what has
 	// answered a first look, by where that was.
 	excluded map[string][]netip.Addr
+	// deleted is all gear that somebody has deleted, in any network.
+	deleted []string
 }
 
 // gearRound is what's the same for all networks of an organization. A round goes through all of them, and reads it once.
@@ -77,6 +79,9 @@ type gearRound struct {
 	heard    []candidate
 	hasHeard bool
 	engines  map[string]engineOwner
+	// deleted are the switches, routers and access points that somebody has deleted, by ID.
+	deleted    []string
+	hasDeleted bool
 }
 
 // engineOwner is a device in service whose engine has signed, and where it's read.
@@ -107,6 +112,91 @@ func (e *gearRound) enginesIn(ctx context.Context, tx pgx.Tx, orgID string, now 
 	}
 	e.engines = is
 	return is, nil
+}
+
+// deletedIn returns which gear somebody has deleted.
+func (e *gearRound) deletedIn(ctx context.Context, tx pgx.Tx, orgID string) (_ []string, err error) {
+	if !e.hasDeleted {
+		rows, _ := tx.Query(ctx, `SELECT deleted_gear_id FROM deleted_gear WHERE org_id = $1 ORDER BY 1`, orgID)
+		if e.deleted, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return nil, fmt.Errorf("reading which gear somebody has deleted: %w", err)
+		}
+		e.hasDeleted = true
+	}
+	return e.deleted, nil
+}
+
+// markDeleted says what in the list somebody has deleted, whatever network it was in then.
+func (n *gearNetwork) markDeleted(ctx context.Context, tx pgx.Tx, orgID string, list []*find) error {
+	if len(n.deleted) == 0 {
+		return nil
+	}
+	fail := func(err error) error { return fmt.Errorf("looking what somebody has deleted: %w", err) }
+	var is []int32
+	var ips []netip.Addr
+	var macs, traces, records []string
+	var engines [][]byte
+	in := map[string]*find{}
+	for i, f := range list {
+		if f.Record != nil && f.readAt.IsValid() {
+			records, in[f.GetRecord().GetId()] = append(records, f.GetRecord().GetId()), f
+		}
+		ats := f.at
+		if f.byHand != nil {
+			ats = []netip.Addr{f.readAt} // that's where a hand-over would try the network's login
+		} else if f.Record != nil {
+			continue
+		}
+		// The MAC address of something in the settings is that one's. It only says that this was deleted if that one was, and a restore has
+		// brought it back. The engine that has answered here still counts.
+		mac, of := f.mac, ""
+		if f.trace != nil {
+			mac, of = "", f.trace.id
+		}
+		all := make([][]byte, 0, max(1, len(f.answers)))
+		for _, a := range f.answers {
+			all = append(all, a.engine)
+		}
+		if len(all) == 0 {
+			all = append(all, nil)
+		}
+		for _, ip := range ats {
+			for _, engine := range all {
+				is, ips, macs, engines, traces = append(is, int32(i)), append(ips, ip), append(macs, mac), append(engines, engine), append(traces, of) //nolint:gosec // a /16 at most
+			}
+		}
+	}
+	add := func(f *find, id string) {
+		if !slices.Contains(f.deleted, id) {
+			f.deleted = append(f.deleted, id)
+		}
+	}
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT f.i, g FROM unnest($3::int[], $4::inet[], $5::text[], $6::bytea[], $7::text[]) f (i, ip, mac, engine, trace), gear_deleted($1, $2, f.ip, nullif(f.mac, '')::macaddr, f.engine, '{}', '{}', nullif(f.trace, '')) g ORDER BY 1, 2`,
+		orgID, n.space, is, ips, macs, engines, traces)
+	var i int32
+	var id, record string
+	if _, err := pgx.ForEachRow(rows, []any{&i, &id}, func() error { add(list[i], id); return nil }); err != nil {
+		return fail(err)
+	}
+	// What the network looks after goes by the same as the eyes' configs.
+	rows, _ = tx.Query(ctx, `SELECT d.infrastructure_device_id, g.id FROM infrastructure_devices d, `+mayuse.DeletedAt("d")+` g(id) WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2) AND d.by_network ORDER BY 1, 2`, orgID, records)
+	if _, err := pgx.ForEachRow(rows, []any{&record, &id}, func() error { add(in[record], id); return nil }); err != nil {
+		return fail(err)
+	}
+	// What somebody has set by hand can be a deleted switch itself, by what it has said with its own login.
+	rows, _ = tx.Query(ctx, `SELECT d.infrastructure_device_id, g FROM infrastructure_devices d
+			LEFT JOIN LATERAL (SELECT h.port_macs, h.serial_numbers, h.engine_id FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1) h ON true,
+			gear_deleted($1, d.address_space_id, NULL, NULL,
+				h.engine_id, coalesce(h.port_macs, '{}'), coalesce(h.serial_numbers, '{}'), d.infrastructure_device_id) g
+		WHERE d.org_id = $1 AND d.infrastructure_device_id = ANY ($2) AND NOT d.by_network ORDER BY 1, 2`, orgID, records)
+	if _, err := pgx.ForEachRow(rows, []any{&record, &id}, func() error {
+		add(in[record], id)
+		in[record].deletedItself = append(in[record].deletedItself, id)
+		return nil
+	}); err != nil {
+		return fail(err)
+	}
+	return nil
 }
 
 // runningTries are the tries that are being made now, in all networks.
@@ -367,6 +457,9 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if n.excluded, err = round.excludedIn(ctx, tx, orgID, n.space); err != nil {
 		return nil, err
 	}
+	if n.deleted, err = round.deletedIn(ctx, tx, orgID); err != nil {
+		return nil, err
+	}
 	return n, nil
 }
 
@@ -383,6 +476,9 @@ func (n *gearNetwork) revision() string {
 	}
 	for _, about := range slices.Sorted(maps.Keys(n.choices)) {
 		_, _ = fmt.Fprintf(h, "|%q %s %d", about, n.choices[about].wanted, n.choices[about].at.UnixMicro())
+	}
+	for _, id := range n.deleted {
+		_, _ = fmt.Fprintf(h, "|deleted %s", id)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
@@ -491,6 +587,9 @@ func (f *find) about() string {
 // Whoever leaves a part of something alone means all of it, also what a person has made one with it since. That it's to be
 // read is said of one address only, and holds there unless somebody has left another part alone since, wherever that was.
 func (n *gearNetwork) choice(f *find) gearChoice {
+	if len(f.deleted) > 0 {
+		return gearChoice{wanted: "leave"}
+	}
 	c := n.chosen(f)
 	if c.wanted == "read" && !c.at.After(n.widened) {
 		c = gearChoice{}
@@ -522,12 +621,28 @@ func (n *gearNetwork) chosen(f *find) gearChoice {
 
 // judgeGear says of what isn't read whether it could be, what has been tried, and what comes next.
 func (s infrastructureService) judgeGear(ctx context.Context, tx pgx.Tx, orgID string, n *gearNetwork, list []*find) error {
+	if err := n.markDeleted(ctx, tx, orgID, list); err != nil {
+		return err
+	}
 	if err := n.handOver(ctx, tx, orgID, list); err != nil {
 		return err
 	}
 	// What should be read, and whose login isn't sent, whoever has set it up.
 	for _, f := range list {
-		if f.GetState() != apiv1.GearState_GEAR_STATE_READ || f.withheld == mayuse.Yes {
+		if f.GetState() != apiv1.GearState_GEAR_STATE_READ {
+			continue
+		}
+		if len(f.deleted) > 0 && f.byHand == nil && f.withheld != mayuse.NotLetIn && f.withheld != mayuse.Unreachable && f.withheld != mayuse.Excluded {
+			// Its login goes nowhere until somebody ticks it, like that of any other that was deleted. One that's read over SNMPv2c has
+			// another place for that, see waitAgain.
+			f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, mayuse.Deleted.Because(f.saying), "tick it to have it read after all"
+			if !f.saying.V2C {
+				f.Group, f.target.ip = apiv1.GearGroup_GEAR_GROUP_MAYBE, f.readAt
+				f.Key = n.key(f)
+			}
+			continue
+		}
+		if f.withheld == mayuse.Yes {
 			continue
 		}
 		if f.withheld == mayuse.Excluded && f.byHand == nil && f.withOther(n) {
@@ -670,7 +785,9 @@ func (n *gearNetwork) judge(f *find, about map[netip.Addr]mayuse.Asked, v3, anyR
 	}
 	if choice.wanted == "leave" {
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has said that it isn't to be read", "tick it to have it read after all"
-		f.login = ""
+		if f.login = ""; len(f.deleted) > 0 {
+			f.Why = mayuse.Deleted.Because(mayuse.About{})
+		}
 	}
 	if f.GetGroup() != notNow {
 		f.Key = n.key(f)
@@ -716,6 +833,10 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		switch t.state {
 		case "refused", "silent", "other":
 			inVain++
+		case "dropped":
+			if t.signed {
+				inVain++
+			}
 		}
 		switch t.state {
 		case "refused":

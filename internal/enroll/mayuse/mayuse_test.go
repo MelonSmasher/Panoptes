@@ -39,6 +39,8 @@ func TestMay(t *testing.T) {
 		"it is, and it has proved itself":            {with(found(), func(a *Asked) { a.ExcludedOther, a.Proven = true, true }), ExcludedOther},
 		"it is, and somebody has added it":           {with(byHand(), func(a *Asked) { a.ExcludedOther = true }), Yes},
 		"excluded, though somebody has added it":     {with(byHand(), func(a *Asked) { a.Excluded = true }), Excluded},
+		"somebody has deleted it":                    {with(found(), func(a *Asked) { a.Deleted, a.Pressed, a.Proven = true, true, true }), Deleted},
+		"somebody has added it by hand since":        {with(byHand(), func(a *Asked) { a.Deleted = true }), Yes},
 		"an eye's own address":                       {with(found(), func(a *Asked) { a.OurOwn = true }), OurOwn},
 		"a virtual gateway's":                        {with(found(), func(a *Asked) { a.Virtual = true }), Virtual},
 		"nobody knows who's there":                   {with(found(), func(a *Asked) { a.Unsettled = true }), Unsettled},
@@ -116,7 +118,7 @@ func TestNever(t *testing.T) {
 	seen := map[Reason]bool{}
 	for range 200_000 {
 		a := Asked{
-			Login: Version(r.IntN(3)), Port: []int{Port, Port, Port, 10161}[r.IntN(4)], ByHand: !is(), EyeLetIn: is(), EyeSaysWhere: is(), Excluded: !is(), ExcludedOther: r.IntN(8) == 0, AddressOver: !is(), OtherHardware: r.IntN(8) == 0, NoGear: r.IntN(8) == 0,
+			Login: Version(r.IntN(3)), Port: []int{Port, Port, Port, 10161}[r.IntN(4)], ByHand: !is(), EyeLetIn: is(), EyeSaysWhere: is(), Excluded: !is(), ExcludedOther: r.IntN(8) == 0, Deleted: r.IntN(8) == 0, AddressOver: !is(), OtherHardware: r.IntN(8) == 0, NoGear: r.IntN(8) == 0,
 			Contested: !is(), ContestedSilent: !is(), NoApprovedMAC: !is(), OtherMAC: !is(), NotSeenNow: !is(), MACNotSeen: !is(), ApprovedPair: !is(), Unsettled: !is(), Virtual: !is(), OurOwn: !is(), Proven: !is(), TookV3: !is(), Marked: is(), Pressed: !is(),
 		}
 		if is() {
@@ -132,6 +134,7 @@ func TestNever(t *testing.T) {
 			"it goes to an address that's excluded, ours or virtual":        a.Excluded || !a.ByHand && (a.Virtual || (a.OurOwn || a.Unsettled) && (!a.Proven || a.Login != V3)),
 			"an eye has it that nobody has let in, or that can't get there": !a.EyeLetIn || a.Unreachable != "",
 			"it goes where nobody has said that it may":                     !a.ByHand && !named,
+			"it goes to what somebody has deleted":                          a.Deleted && !a.ByHand,
 			"a community string goes out without anybody having said so":    a.Login == V2C && !a.ByHand && !a.Pressed,
 			"a community string goes to an address that two have":           a.Login == V2C && ((a.Contested || a.ContestedSilent) && !a.ApprovedPair || a.Unsettled && !a.ByHand),
 			"a community string goes out with no approved MAC":              a.Login == V2C && a.NoApprovedMAC,
@@ -147,7 +150,7 @@ func TestNever(t *testing.T) {
 			}
 		}
 		for i, worse := range []func(*Asked){
-			func(a *Asked) { a.EyeLetIn = false }, func(a *Asked) { a.Unreachable = "x" }, func(a *Asked) { a.Excluded = true }, func(a *Asked) { a.ExcludedOther = true }, func(a *Asked) { a.OurOwn = true },
+			func(a *Asked) { a.EyeLetIn = false }, func(a *Asked) { a.Unreachable = "x" }, func(a *Asked) { a.Excluded = true }, func(a *Asked) { a.ExcludedOther = true }, func(a *Asked) { a.Deleted = true }, func(a *Asked) { a.OurOwn = true },
 			func(a *Asked) { a.Virtual = true }, func(a *Asked) { a.Contested = true }, func(a *Asked) { a.ContestedSilent = true }, func(a *Asked) { a.ApprovedPair = false }, func(a *Asked) { a.NoApprovedMAC = true }, func(a *Asked) { a.OtherMAC = true }, func(a *Asked) { a.NotSeenNow = true }, func(a *Asked) { a.Unsettled = true }, func(a *Asked) { a.TookV3 = true },
 			func(a *Asked) { a.ByHand = false }, func(a *Asked) { a.Network = nil }, func(a *Asked) { a.EyeSaysWhere = false }, func(a *Asked) { a.Marked = false },
 			func(a *Asked) { a.Pressed = false }, func(a *Asked) { a.Proven = false }, func(a *Asked) { a.AddressOver = true }, func(a *Asked) { a.OtherHardware = true }, func(a *Asked) { a.NoGear = true },

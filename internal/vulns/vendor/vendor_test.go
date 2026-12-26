@@ -55,6 +55,8 @@ func TestRead(t *testing.T) {
 		"with the last one":            {`{"version":"0","lessThanOrEqual":"1.25.2","status":"affected"}`, ``, "[..1.25) branches [1.25..1.25.2]"},
 		"one version":                  {`{"version":"1.24.0","status":"affected"}`, `,"defaultStatus":"unaffected"`, "[1.24.0..1.24.0] closed"},
 		"one version with a type":      {`{"version":"1.24.0","status":"affected","versionType":"semver"}`, ``, "[1.24.0..1.24.0]"},
+		"up to itself":                 {`{"version":"1.24.0","lessThanOrEqual":"1.24.0","status":"affected","versionType":"semver"}`, `,"defaultStatus":"unaffected"`, "[1.24.0..1.24.0]"},
+		"up to itself, and a range":    {`{"version":"1.22.0","lessThanOrEqual":"1.22.4","status":"affected"},{"version":"1.24.0","lessThanOrEqual":"1.24.0","status":"affected"}`, `,"defaultStatus":"unaffected"`, "[1.22.0..1.22.4] [1.24.0..1.24.0] closed"},
 		"most likely the repaired":     {`{"version":"1.24.1","status":"affected"},{"version":"1.25.3","status":"affected"}`, ``, ""},
 		"with a v":                     {`{"version":"v1.2","lessThan":"V1.3","status":"affected"}`, ``, "[1.2..1.3) branches"},
 		"never repaired":               {`{"version":"1.2","lessThan":"*","status":"affected"}`, ``, "[1.2..] unrepaired"},
@@ -113,6 +115,32 @@ func TestRead(t *testing.T) {
 	}
 	if got := Read([]Statement{{Vendor: "F5", Product: "NGINX Plus", Versions: []Version{{Version: "1.0", Status: "affected"}}}}); got != nil {
 		t.Errorf("another product comes out as %v", got)
+	}
+}
+
+// CVE-2026-21712, as Node.js and the NVD have it. The vendor names the last version of each branch as if it were the only one.
+// That mustn't make it doubtful what the NVD says about the versions before it, or nobody hears of them.
+func TestUpToItself(t *testing.T) {
+	t.Parallel()
+	var s Statement
+	if err := json.Unmarshal([]byte(`{"vendor":"nodejs","product":"node","defaultStatus":"unaffected","versions":[
+		{"version":"24.14.0","lessThanOrEqual":"24.14.0","versionType":"semver","status":"affected"},
+		{"version":"25.8.1","lessThanOrEqual":"25.8.1","versionType":"semver","status":"affected"}]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	const name = "cpe:2.3:a:nodejs:node.js:"
+	nvd := []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{
+		{Vulnerable: true, Criteria: name + "*:*:*:*:-:*:*:*", StartIncluding: "24.0.0", EndIncluding: "24.14.0"},
+		{Vulnerable: true, Criteria: name + "*:*:*:*:-:*:*:*", StartIncluding: "25.0.0", EndIncluding: "25.8.1"},
+	}}}}}
+	for version, want := range map[string]string{"24.13.0": "likely nvd", "24.14.0": "likely both", "24.14.1": "", "25.8.1": "likely both"} {
+		got := ""
+		if m, ok := match.New(match.Service{CPEs: []string{name + version + ":*:*:*:*:*:*:*"}}).Weigh(nvd, Read([]Statement{s})); ok {
+			got = string(m.Confidence) + " " + string(m.Source)
+		}
+		if got != want {
+			t.Errorf("%s is %q, want %q", version, got, want)
+		}
 	}
 }
 
@@ -510,6 +538,21 @@ func TestLinesOfSQLServer(t *testing.T) {
 		}
 		if got := strings.Join(got, " "); got != tt.versions {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, tt.versions)
+		}
+	}
+}
+
+// Whoever proposes names has to compare them in the same way as the list, or it proposes what's there already.
+func TestKeysOfNames(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{"F5, Inc.": "f5 inc", " Node.js ": "node js", "Backup & Replication": "backup replication", "...": ""} {
+		if got := Key(name); got != want {
+			t.Errorf("the key of %q is %q, want %q", name, got, want)
+		}
+	}
+	for name, want := range map[string]bool{"n/a": true, "": true, "Unknown": true, "-": true, "F5": false, "Nobody": false} {
+		if got := Nobody(name); got != want {
+			t.Errorf("%q names nobody: %t, want %t", name, got, want)
 		}
 	}
 }

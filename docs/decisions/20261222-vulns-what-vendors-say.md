@@ -12,6 +12,9 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
 - **Names come from a fixed list,** `names.txt`. Nothing is guessed while it runs. A product that
   isn't in there has no vendors' statements. Most names come from CVEs for which the NVD has named the
   same product.
+  `go run ./internal/vulns/vendor/vulnnames` proposes more from the NVD's yearly files: names for which the vendor and the NVD
+  end their ranges at the same versions, whatever they look like. It also says if a name in the list stands for
+  something else by that. A person reads each line before it goes in.
 - **A name in the list can have one number that changes,** written `#`. Microsoft names SQL Server by its year
   and its newest update: "Microsoft SQL Server 2022 for x64-based Systems (CU28)". All the rest has to be the same.
 - **SQL Server has two lines in each year,** and their repairs differ: "GDR" only gets repairs of vulnerabilities, and has
@@ -33,6 +36,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
     statement do end, the open one only says where all of it began (NGINX).
   - "8.4.0-8.4.13" is a range if both ends are in one branch. Oracle writes MySQL's like that. Otherwise the dash can
     belong to the version, or there were repairs on the way.
+  - "From 24.14.0 up to and including 24.14.0" only says that this version is affected, and not that those before it
+    aren't. Node.js writes that for the last one of each branch. Next to real ranges, it's meant as it stands.
   - Commits, packages of distributions, and words such as "1.2 and earlier" aren't read.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.

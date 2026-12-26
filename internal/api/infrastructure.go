@@ -25,6 +25,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 )
 
 const (
@@ -1046,40 +1047,6 @@ func (d *infrastructure) setByHand(ctx context.Context, tx pgx.Tx, orgID string)
 	return nil
 }
 
-// leaveAlone keeps a device that somebody deletes from being read again by itself in a minute. That goes by its MAC address, in
-// every network, so it has to be the device's own and not that of whoever has got its address since. A new switch in place of
-// a broken one counts as that one at first, so it can be in its binding.
-//
-// Surely its own is what it had at its address and lists, what somebody has approved, or what an eye saw there before it
-// answered last and is no other device's (see autoApproveMAC). A record can have answered without a device. Then only an approved one is known to be
-// its own. If it has never answered, whoever is there is the one that somebody has added. If none is known, it goes by the
-// address, whoever has that.
-func (s infrastructureService) leaveAlone(ctx context.Context, tx pgx.Tx, orgID, id, by string) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by)
-		WITH d AS (
-			SELECT d.org_id, m.management_network_id, d.device_id, d.address_space_id, d.address, coalesce(s.approved_macs, '{}') AS approved, t.answered_at
-			FROM infrastructure_devices d JOIN management_networks m ON m.org_id = d.org_id AND m.address_space_id = d.address_space_id AND m.cidr >>= d.address
-				LEFT JOIN infrastructure_snmp s ON s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id
-				LEFT JOIN infrastructure_state t ON t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id
-			WHERE d.org_id = $1 AND d.infrastructure_device_id = $2 AND d.by_network AND d.displaced_at IS NULL
-		), own AS (
-			SELECT DISTINCT o.mac FROM d JOIN bindings b ON b.org_id = d.org_id AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.close_reason IS DISTINCT FROM 'contested'
-				CROSS JOIN LATERAL unnest(array_append(b.earlier_macs, b.mac)) AS o (mac)
-			WHERE o.mac IS NOT NULL AND CASE WHEN d.device_id IS NULL
-				THEN b.closed_at IS NULL AND NOT b.contested AND CASE WHEN cardinality(d.approved) > 0 THEN o.mac = ANY (d.approved) ELSE o.mac = b.mac AND d.answered_at IS NULL END
-				ELSE b.device_id = d.device_id AND (o.mac = ANY (d.approved)
-					OR EXISTS (SELECT 1 FROM device_macs v WHERE v.org_id = d.org_id AND v.device_id = d.device_id AND v.mac = o.mac)
-					OR NOT b.contested AND EXISTS (SELECT 1 FROM sightings g WHERE g.org_id = d.org_id AND g.address_space_id = d.address_space_id AND g.ip = d.address AND g.mac = o.mac
-							AND g.seen_at >= b.opened_at AND g.seen_at < d.answered_at)
-						AND NOT EXISTS (SELECT 1 FROM device_macs v WHERE v.org_id = d.org_id AND v.mac = o.mac AND v.device_id <> d.device_id AND v.address_space_id IN ('', d.address_space_id))) END
-		)
-		SELECT d.org_id, d.management_network_id, coalesce(own.mac::text, host(d.address)), d.address, own.mac, 'leave', $3::timestamptz, $4::text FROM d LEFT JOIN own ON true
-		ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET wanted = 'leave', as_new = false, chosen_at = EXCLUDED.chosen_at, chosen_by = EXCLUDED.chosen_by`, orgID, id, s.now(), by); err != nil {
-		return fmt.Errorf("noting that a device isn't to be read again: %w", err)
-	}
-	return nil
-}
-
 // DeleteInfrastructureDevice implements the service.
 func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, req *connect.Request[apiv1.DeleteInfrastructureDeviceRequest]) (*connect.Response[apiv1.DeleteInfrastructureDeviceResponse], error) {
 	who, id := caller(ctx), req.Msg.GetInfrastructureDeviceId()
@@ -1095,7 +1062,9 @@ func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, r
 			AND l.end_at IS NULL AND l.stated_from IS NOT NULL`, who.orgID, id, s.now()); err != nil {
 			return fmt.Errorf("starting over with whom the other routers reach: %w", err)
 		}
-		if err := s.leaveAlone(ctx, tx, who.orgID, id, who.id); err != nil {
+		// Whoever had it read, no login of a network goes to it any more. One can be on its way right now.
+		trying, err := deletion.LetGoOf(ctx, tx, who.orgID, id, who.id, s.now(), true)
+		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM infrastructure_devices WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id); err != nil {
@@ -1104,11 +1073,12 @@ func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, r
 		if err := s.record(ctx, tx, logged{"switch.deleted", id, old.GetSettings().GetName(), compare(switchFacts(old), nil)}); err != nil {
 			return err
 		}
-		return s.tellPollers(ctx, tx, who.orgID, old.GetPoller().GetId())
+		return s.tellPollers(ctx, tx, who.orgID, append(trying, old.GetPoller().GetId())...)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.syncDeletedGear(ctx, who.orgID)
 	s.log.InfoContext(ctx, "deleted a device that was read over SNMP", "infrastructure_device", id, "by", who.id)
 	return connect.NewResponse(&apiv1.DeleteInfrastructureDeviceResponse{}), nil
 }

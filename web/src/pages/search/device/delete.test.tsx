@@ -25,7 +25,7 @@ test("says before what goes and what stays, and then it's gone", async () => {
   expect(goes).toMatch(/Its history since .*, with \d+ address(es)?, \d+ services, .* and \d+ events/);
   expect(goes).toContain("Who signed in with it on the network");
   const stays = within(form).getByRole("region", { name: "What stays" }).textContent!;
-  for (const word of ["Your backups", "Messages that were sent", "log of changes, for 2 years"]) expect(stays).toContain(word);
+  for (const word of ["Your backups", "Messages that were sent", "log of changes, for 2 years", "serial numbers and SNMPv3 engine ID, so that it's left alone"]) expect(stays).toContain(word);
   expect(stays).not.toContain("timelines of others");
   // Pressing Enter twice deletes nothing.
   expect(document.activeElement?.textContent).toBe("Keep it");

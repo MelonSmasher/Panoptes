@@ -15,6 +15,11 @@ import (
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 )
 
+// Only an explicit choice undoes a deletion, including in a backup taken before the choice.
+const chooseAgain = `WITH chosen AS (
+	DELETE FROM deleted_gear WHERE org_id = $1 AND deleted_gear_id = ANY ($2) RETURNING org_id, deleted_gear_id)
+	INSERT INTO gear_chosen_again SELECT * FROM chosen ON CONFLICT DO NOTHING`
+
 // readingGear is what somebody does who has to confirm who they are for it.
 const readingGear = "having gear read with the logins of its network"
 
@@ -50,8 +55,9 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		wants[c.GetKey()] = c.GetRead()
 	}
 	resp := &apiv1.ReadGearResponse{}
+	gearChanged := false
 	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
-		resp.Reading, resp.Changed = 0, nil // it can be the second try
+		resp.Reading, resp.Changed, gearChanged = 0, nil, false // it can be the second try
 		m, err := getManagementNetwork(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -79,12 +85,29 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		for key := range wants {
 			left[key] = true
 		}
+		// Somebody has deleted it, and wants it after all. That's meant for all of it, wherever it is.
+		forget := func(deleted []string) error {
+			if len(deleted) == 0 {
+				return nil
+			}
+			tag, err := tx.Exec(ctx, chooseAgain, who.orgID, deleted)
+			if err != nil {
+				return fmt.Errorf("having deleted gear read again: %w", err)
+			}
+			gearChanged = gearChanged || tag.RowsAffected() > 0
+			return nil
+		}
 		chosen := func(f *find, wanted string) error {
 			asNew := wanted == "read" && f.GetState() == apiv1.GearState_GEAR_STATE_UNCLEAR
 			if asNew {
 				// It was still being looked at whether it has moved. Now it's looked at again, as a device of its own.
 				if _, err := tx.Exec(ctx, `UPDATE gear_tries SET state = 'unclear', ended_at = $4 WHERE org_id = $1 AND management_network_id = $2 AND ip = ANY ($3) AND state = 'trying'`, who.orgID, id, f.at, s.now()); err != nil {
 					return fmt.Errorf("ending a try: %w", err)
+				}
+			}
+			if wanted == "read" {
+				if err := forget(f.deleted); err != nil {
+					return err
 				}
 			}
 			if err := s.remember(ctx, tx, who.orgID, id, f, wanted, asNew, who.id); err != nil {
@@ -96,6 +119,9 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		for _, f := range list {
 			if f.GetHandOverKey() != "" && slices.Contains(req.Msg.GetHandOverKeys(), f.GetHandOverKey()) {
 				over = append(over, f.GetRecord().GetId())
+				if err := forget(f.deletedItself); err != nil {
+					return err
+				}
 			}
 		}
 		if len(over) < len(req.Msg.GetHandOverKeys()) {
@@ -181,6 +207,9 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 	})
 	if err != nil {
 		return nil, err
+	}
+	if gearChanged {
+		s.syncDeletedGear(ctx, who.orgID)
 	}
 	s.log.InfoContext(ctx, "somebody has chosen which gear is read", "management_network", id, "read", resp.GetReading(), "by", who.id)
 	return connect.NewResponse(resp), nil

@@ -89,6 +89,7 @@ var byTheClockAlone = map[string]string{
 	"internal/ingest/poll.go port_states":                           "a returning port always gives up its saved role. The time between two readings decides whether to restore it",
 
 	// These aren't times.
+	"function leave_deleted_gear":                          "it notes when gear went out of service, on the way back to an older version. Nothing goes because of its age",
 	"internal/results/last_known.go device_last_services":  "what a device ran at an address that it had before the one where something was found since, however long ago that is",
 	"internal/api/gear_tries.go infrastructure_hardware":   "how many serial numbers and ports a device has named, when it has moved",
 	"internal/api/same_device.go addresses":                "how many devices still contest an address, once two were made one",

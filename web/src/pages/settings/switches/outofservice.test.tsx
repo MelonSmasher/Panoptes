@@ -212,7 +212,9 @@ test.each([
   const one = await row(name);
   await user.click(within(one).getByRole("button", { name: `Delete ${name}` }));
   const panel = within(one).getByRole("group", { name: `Delete ${name}` });
-  expect(panel.querySelector("p")!.textContent).toBe(says);
+  const ps = panel.querySelectorAll("p");
+  expect(ps[0]!.textContent).toBe(says);
+  expect(ps[1]!.textContent).toBe("Its MAC addresses, serial numbers and SNMPv3 engine ID stay, so that its network leaves it alone until somebody ticks it again.");
 });
 
 test("the list says which one went out of service by itself", async () => {

@@ -234,9 +234,14 @@ func TestIntegrationNothingIsLeftOfADeletedDevice(t *testing.T) {
 		t.Helper()
 		for table, n := range f.mentions("going", "da:a1:19:00:53:01") {
 			// One says that it was deleted, and the other tells the search index.
-			if table != "deleted_devices" && table != "outbox" && !slices.Contains(but, table) {
+			if table != "deleted_devices" && table != "outbox" && table != "gear_tries" && !slices.Contains(but, table) {
 				t.Errorf("%s, %s still has %d rows with the device in them", when, table, n)
 			}
+		}
+		// Which login it has turned down is known by its MAC address for a while, and nothing else of it.
+		var tried string
+		if err := f.app.QueryRow(t.Context(), `SELECT state || ' ' || system_name || cardinality(serial_numbers) || cardinality(port_macs) || cardinality(own_addresses) || length(engine_id) || why FROM gear_tries WHERE mac = 'da:a1:19:00:53:01'`).Scan(&tried); err != nil || tried != "refused 0000" {
+			t.Errorf("%s, a login that was tried on it says %q (%v)", when, tried, err)
 		}
 	}
 	left("right away", "events") // the other one's conflict, until an hour later
@@ -417,6 +422,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"lease_names":              {"mac": mac},
 		"lease_parts":              {"snapshot_id": "list-" + which, "known": fmt.Sprintf(`[{"mac": "%s", "ip": "%s"}]`, mac, ip)},
 		"infrastructure_claims":    {"mac": mac},
+		"gear_tries":               {"try_id": "try-" + which, "mac": mac, "address_space_id": "lan", "ip": ip, "state": "refused", "system_name": id, "serial_numbers": "{" + id + "}", "port_macs": "{" + mac + "}", "own_addresses": "{" + ip + "}", "why": "it looks like " + id},
 		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac},
 		"signin_seen": {"mac": mac, "kind": "person"}, "signin_taken": {"mac": mac}, "signin_names_dismissed": {"mac": mac},
 		"block_harm_events": {"event_id": "harm-" + which, "device_id": id},

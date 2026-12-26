@@ -73,6 +73,21 @@ func Retry(err error) bool {
 // Attempts is how often to try.
 const Attempts = 5
 
+// lock holds what a deletion needs from its first moment on, in the order of internal/db/lock_order.go. The last one is that of whoever notes
+// what gear has said to a login: a deletion takes some of that away.
+func lock(ctx context.Context, tx pgx.Tx, org string) error {
+	for _, sql := range []string{
+		`SELECT pg_advisory_xact_lock_shared(hashtextextended('pictures ' || $1, 0))`,
+		`SELECT pg_advisory_xact_lock(hashtextextended('deleting ' || $1, 0))`,
+		`SELECT pg_advisory_xact_lock(hashtextextended('switches ' || $1, 0))`,
+	} {
+		if _, err := tx.Exec(ctx, sql, org); err != nil {
+			return fmt.Errorf("deletion: waiting for others: %w", err)
+		}
+	}
+	return nil
+}
+
 // Delete deletes a device, with everything that Stores says goes with it, and tells the search index. The database looks for
 // itself whether the device may go. If it may not, the Refusal says why, and nothing has changed.
 //
@@ -84,6 +99,9 @@ func Delete(ctx context.Context, tx pgx.Tx, o Order) (Refusal, error) {
 		return "", err
 	} else if sql != "" {
 		return "", ErrLists
+	}
+	if err := lock(ctx, tx, o.Org); err != nil {
+		return "", err
 	}
 	var why Refusal
 	var by *string

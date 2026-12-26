@@ -187,7 +187,7 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 
 // waitAgain says of gear that was read after a press that it waits for another one, and gives the eyes of those: the press for
 // its address is over, somebody sees now which MAC address it has, or other hardware answers. If somebody has chosen since to
-// leave it alone, it says that.
+// leave it alone, or has deleted it before a restore, it says that.
 func (s infrastructureService) waitAgain(ctx context.Context, tx pgx.Tx, orgID string, n *gearNetwork, list []*find) (map[string]string, error) {
 	again := map[string]string{}
 	if !slices.ContainsFunc(list, func(f *find) bool { return f.GetRecord() != nil }) {
@@ -199,13 +199,15 @@ func (s infrastructureService) waitAgain(ctx context.Context, tx pgx.Tx, orgID s
 	}
 	for _, d := range all {
 		why := mayuse.May(d.Asked)
-		if d.ByHand || d.Login != mayuse.V2C || why != mayuse.V2CWaits && why != mayuse.NoApprovedMAC && why != mayuse.AddressOver && why != mayuse.OtherHardware && why != mayuse.NoGear {
+		if d.ByHand || d.Login != mayuse.V2C || why != mayuse.V2CWaits && why != mayuse.NoApprovedMAC && why != mayuse.AddressOver && why != mayuse.OtherHardware && why != mayuse.NoGear && why != mayuse.Deleted {
 			continue
 		}
 		if i := slices.IndexFunc(list, func(f *find) bool { return f.GetRecord().GetId() == d.ID }); i >= 0 {
 			about := mayuse.About{V2C: true}
 			list[i].State, list[i].Why, list[i].Help, again[d.ID] = apiv1.GearState_GEAR_STATE_WAITS, why.Because(about), why.Help(about), d.Eye
-			if n.choice(list[i]).wanted == "leave" {
+			if why == mayuse.Deleted {
+				list[i].State, list[i].Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "tick it to have it read after all"
+			} else if n.choice(list[i]).wanted == "leave" {
 				list[i].State, list[i].Why, list[i].Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has chosen to leave it alone", "tick it to have it read again"
 			}
 		}
@@ -300,8 +302,10 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 		return nil, err
 	}
 	resp := &apiv1.ReadGearOverV2CResponse{}
+	gearChanged := false
 	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		// It can be the second try. What the first one has noted beside each choice doesn't count any more.
+		gearChanged = false
 		all, err := checkChoices(req.Msg.GetChoices(), req.Msg.GetLeave())
 		if err != nil {
 			return err
@@ -338,6 +342,13 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 			wanted := "" // it has a record now, and what was said before is over
 			if c.leave {
 				wanted = "leave"
+			} else if len(c.gear.deleted) > 0 {
+				// Somebody has deleted it, and wants it after all. That's meant for all of it, wherever it is.
+				if tag, err := tx.Exec(ctx, chooseAgain, who.orgID, c.gear.deleted); err != nil {
+					return fmt.Errorf("having deleted gear read again: %w", err)
+				} else if tag.RowsAffected() > 0 {
+					gearChanged = true
+				}
 			}
 			if err := s.remember(ctx, tx, who.orgID, m.GetManagementNetworkId(), c.gear, wanted, false, who.id); err != nil {
 				return err
@@ -368,6 +379,9 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 	})
 	if err != nil {
 		return nil, err
+	}
+	if gearChanged {
+		s.syncDeletedGear(ctx, who.orgID)
 	}
 	s.log.InfoContext(ctx, "had gear read over SNMPv2c", "management_network", req.Msg.GetManagementNetworkId(), "devices", resp.GetReading(), "not_read", len(resp.GetNotRead()), "login", login, "by", who.id)
 	return connect.NewResponse(resp), nil
@@ -525,17 +539,28 @@ func (s infrastructureService) takeBack(ctx context.Context, tx pgx.Tx, orgID st
 	if err != nil {
 		return err
 	}
-	may := map[string]mayuse.Reason{}
+	asked := map[string]mayuse.Asked{}
 	for _, d := range facts {
-		may[d.ID] = mayuse.May(d.Asked)
+		asked[d.ID] = d.Asked
 	}
 	for _, c := range all {
 		if c.why != "" || c.leave {
 			continue
 		}
-		why, known := may[c.id]
-		if !known {
-			why = mayuse.NotNamed
+		a, known := asked[c.id]
+		why := mayuse.NotNamed
+		if known {
+			if a.Deleted && !c.byItself && len(c.gear.deleted) > 0 {
+				// Somebody pressed for this very deleted switch, and ReadGearOverV2C is about to delete c.gear.deleted
+				// once takeBack keeps it. Only fail for a concurrent deletion not in c.gear.deleted.
+				var otherDeleted bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices d, `+mayuse.DeletedAt("d")+` g (id)
+					WHERE d.org_id = $1 AND d.infrastructure_device_id = $2 AND g.id <> ALL ($3))`, orgID, c.id, c.gear.deleted).Scan(&otherDeleted); err != nil {
+					return fmt.Errorf("checking whether something else was deleted: %w", err)
+				}
+				a.Deleted = otherDeleted
+			}
+			why = mayuse.May(a)
 		}
 		if why == mayuse.Yes {
 			continue

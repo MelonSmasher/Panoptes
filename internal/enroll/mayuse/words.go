@@ -58,6 +58,7 @@ func (r Reason) Because(a About) string {
 		NotMarked:       "nothing says for sure that it's a switch, a router or an access point, so somebody has to say so",
 		V2CWaits:        "SNMPv2c isn't encrypted, so somebody has to say that it may be read",
 		ExcludedOther:   "another of its addresses is excluded, and that means the whole device",
+		Deleted:         "it looks like one that somebody has deleted",
 	}[r]
 }
 
@@ -155,6 +156,8 @@ func (r Reason) help(a About) string {
 			at = a.At.String()
 		}
 		return "take the exclusion back " + exclusions + ", or tick the device " + gear + ", to have it read at " + at + " all the same"
+	case Deleted:
+		return "tick it " + gear + ", to have it read after all"
 	}
 	return ""
 }

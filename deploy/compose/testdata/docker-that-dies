@@ -71,7 +71,7 @@ case "$*" in
 "run "*" seal" | "run "*" unseal") cat ;;
 *" cp nats-auth:"*) echo "the bus's keys" ;;
 *" psql "*"FROM bus_guard"*) echo t ;;
-*" pg_dumpall "* | *" pg_dump "* | *" psql "* | *" stop vulndata") echo 1 ;;
+*" pg_dumpall "* | *" pg_dump "* | *" psql "* | *" stop vulndata" | *" stop panoptes") echo 1 ;;
 "volume ls "*) ;;
 *" up --detach --wait")
 	for name in panoptes panoptes-worker; do

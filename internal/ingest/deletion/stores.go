@@ -286,7 +286,10 @@ var Stores = append([]Store{
 	stays("engine_asked", "which addresses an eye has asked at once, for a day", "ip"),
 	stays("address_looks", "on which days somebody or nobody answered at the address of a switch, a router or an access point, for 30 days", "ip"),
 	stays("gear_choices", "what somebody has said about gear in a management network, by its MAC address or its address", "about", "ip", "mac", "engine_id", "despite"),
-	stays("gear_tries", "which logins were tried on gear in a management network, and what it said about itself, for 90 days after it's gone", "ip", "mac", "engine_id", "port_macs", "own_addresses", "looks_like", "trace_of", "hand_over"),
+	// Which login it has turned down stays, or that would be tried on it once more. One that's still being tried needs what it has said.
+	changes("gear_tries", "which logins were tried on gear in a management network, for 90 days after it's gone, without what it said about itself", "t.state <> 'trying' AND "+macThere("mac"),
+		"system_name = '', serial_numbers = '{}', port_macs = '{}', own_addresses = '{}', engine_id = '', why = ''", "ip", "mac", "engine_id", "port_macs", "own_addresses", "looks_like", "trace_of", "hand_over"),
+	stays("deleted_gear", "which switches, routers and access points somebody has deleted, so that no login goes to them until somebody has them read again", "macs", "engine_ids", "serial_numbers", "addresses", "records"),
 	stays("gear_told", "what people have been told about gear in a management network", "about"),
 	stays("eye_addresses", "the addresses of an eye's own host", "ip"),
 	stays("alert_rule_ignored", "an address and a port that people told a rule to ignore", "ip"),
@@ -364,6 +367,7 @@ var Stores = append([]Store{
 	{Table: "named_dns_servers", Fate: Stays, What: ofAnAddress, Columns: []string{"ip"}},
 	{Table: "stand_ins", Fate: Stays, What: ofAnAddress, Columns: []string{"ip", "answer"}},
 }, concat(
+	apart("which deletions of gear are over, mostly because somebody has chosen it again", "gear_chosen_again"),
 	apart("where gear is managed", "management_networks", "management_network_logins", "gear_pauses"),
 	apart("the organization, its people and its settings", "organizations", "picture_settings", "sites", "address_spaces", "users", "exclusions", "exclusions_ended", "owned_networks", "mac_conventions", "visitor_networks", "common_ports", "site_common_ports",
 		"saved_searches", "alert_rules", "tag_rules", "notification_subscriptions", "notification_subscription_sites", "trend_searches", "trend_search_queries", "wifi_names", "lookup_key_spaces", "sign_on_links", "sign_on_waiting"),

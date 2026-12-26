@@ -232,6 +232,13 @@ start_comparing_anew() {
   docker compose -f $here/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c '$anew'"
 }
 
+# The older version only knows the choices of each network. Stop writers before translating deletions.
+leave_deleted_gear() {
+	local sql="DO \$\$ BEGIN IF to_regprocedure('public.leave_deleted_gear()') IS NOT NULL THEN PERFORM public.leave_deleted_gear(); END IF; END \$\$"
+	compose stop panoptes && in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "$sql" </dev/null >/dev/null ||
+		die "the version from before might read deleted gear. Check that Postgres is running and try again. Nothing older has been started."
+}
+
 # own_index: where the search index is, if it isn't the one that comes with Panoptes.
 own_index() { get_env PANOPTES_OPENSEARCH_URL | grep -vxF http://opensearch:9200 || true; }
 
@@ -388,6 +395,7 @@ back() {
 		cp -- "$here/common.sh" "$here/restore.sh" "$here/setup.sh" "$scripts/"
 	fi
 	$restore || start_comparing_anew
+	$restore || leave_deleted_gear
 	# Also where a search index was turned off since: it's still there.
 	$restore || forget_the_search
 	while read -r _ name; do docker tag "$name-previous" "$name"; done < <(ours)

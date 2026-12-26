@@ -105,6 +105,7 @@ type span struct {
 func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, closed bool) {
 	clear, closed = true, strings.EqualFold(s.DefaultStatus, "unaffected")
 	var affected, fine []span
+	itself := true // each affected entry goes from a version up to the same one
 	for _, v := range s.Versions {
 		spans, ok := v.spans(p)
 		if ok && !s.structured() && v.Type == "" && len(spans) == 1 && spans[0].from == spans[0].to && strings.EqualFold(v.Status, "affected") {
@@ -116,6 +117,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 			// If it can't be read, the others still say something.
 			affected = append(affected, spans...)
 			clear = clear && ok
+			itself = itself && v.upToItself()
 		case strings.EqualFold(v.Status, "unaffected"):
 			if !ok {
 				return nil, false, false // it might be an exception to one of the others
@@ -124,6 +126,9 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		default:
 			closed = false
 		}
+	}
+	if itself && len(affected) > 0 {
+		clear = false
 	}
 	if len(affected) == 0 && strings.EqualFold(s.DefaultStatus, "affected") && len(fine) == 1 && fine[0].from != "" && fine[0].to == "" && !fine[0].fromOpen {
 		// Everything is, up to the version that repaired it.
@@ -356,6 +361,13 @@ func (v *Version) spans(p cpe.Product) (list []span, ok bool) {
 		return v.repairs(p, s)
 	}
 	return s.sane(p)
+}
+
+// upToItself reports whether the entry is a range from a version up to the same one, included. That one is affected. But if
+// a statement has nothing else, the NVD mostly says that all before it are too, as for Node.js. So nobody has said that
+// they aren't. Whoever has real ranges next to it, such as Grafana, means only this one.
+func (v *Version) upToItself() bool {
+	return v.LessThanOrEqual != "" && strings.EqualFold(strings.TrimSpace(v.Version), strings.TrimSpace(v.LessThanOrEqual))
 }
 
 // repairs reads a range that changes on the way. If every change is a repair, each is for a branch of

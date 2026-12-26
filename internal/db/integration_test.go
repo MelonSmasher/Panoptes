@@ -1699,3 +1699,64 @@ func TestIntegrationUpgradeWhoChoseTheSites(t *testing.T) {
 		is(when+" and back", "itself=itself new=people none=people one=people")
 	}
 }
+
+// The older schema keeps only one choice per network and MAC, even for a locally administered MAC at several addresses.
+func TestIntegrationDeletedGearBecomesOneChoicePerMAC(t *testing.T) {
+	t.Parallel()
+	d := dbtest.Empty(t)
+	owner := d.Owner(t)
+	sqlDB := stdlib.OpenDB(*owner.Config().ConnConfig)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := beforeMigration(t, "_ingest_gear_forgets_who.sql")
+	if _, err := provider.UpTo(t.Context(), before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(t.Context(), `
+		INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme');
+		INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN');
+		INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan');
+		INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'gear', 'lan', '192.0.2.0/24', 'hq');
+		INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) VALUES
+			('acme', 'gear', '00:00:5e:00:53:01', '192.0.2.1', '00:00:5e:00:53:01', 'read', now() - interval '2 days', 'before')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpByOne(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(t.Context(), `
+		INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, addresses, deleted_at, deleted_by) VALUES
+			('acme', 'one', '{00:00:5e:00:53:01}', '{}', '{}', now() - interval '1 day', 'first'),
+			('acme', 'two', '{00:00:5e:00:53:01}', '{}', '{}', now(), 'last'),
+			('acme', 'three', '{}', '{}', '{lan 192.0.2.2 02:00:00:00:00:02}', now() - interval '1 day', 'first'),
+			('acme', 'four', '{}', '{}', '{lan 192.0.2.3 02:00:00:00:00:02}', now(), 'last');
+		-- One that was recognized by its answer. Somebody has added it by hand as well.
+		INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, by_network) VALUES
+			('acme', 'recognized', 'Recognized', '192.0.2.7', 'hq', 'lan', true), ('acme', 'by-hand', 'By hand', '192.0.2.8', 'hq', 'lan', false), ('acme', 'living', 'Living', '192.0.2.9', 'hq', 'lan', true);
+		UPDATE deleted_gear SET records = '{recognized,by-hand}' WHERE deleted_gear_id = 'three'`); err != nil {
+		t.Fatal(err)
+	}
+	// --back keeps the newer schema. Running Down afterwards must be harmless.
+	if _, err := owner.Exec(t.Context(), `SELECT leave_deleted_gear()`); err != nil {
+		t.Fatal(err)
+	}
+	var choices int
+	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM gear_choices WHERE wanted = 'leave' AND chosen_by = 'last'`).Scan(&choices); err != nil || choices != 2 {
+		t.Fatalf("after rollback, got %d choices from the last deletions, want 2 (%v)", choices, err)
+	}
+	// The version before reads on whatever is in service.
+	var out string
+	if err := owner.QueryRow(t.Context(), `SELECT coalesce(string_agg(infrastructure_device_id, ','), '') FROM infrastructure_devices WHERE out_of_service_at IS NOT NULL`).Scan(&out); err != nil || out != "recognized" {
+		t.Errorf("after rollback, %q is out of service, want the recognized one (%v)", out, err)
+	}
+	if _, err := provider.DownTo(t.Context(), before); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM gear_choices WHERE wanted = 'leave' AND chosen_by = 'last'`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("got %d choices from the last deletions, want 2 (%v)", n, err)
+	}
+}

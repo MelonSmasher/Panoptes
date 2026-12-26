@@ -14,7 +14,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
@@ -561,6 +563,14 @@ func TestIntegrationARestoreKeepsAllOrNone(t *testing.T) {
 		h.exec(t, `INSERT INTO devices(org_id,device_id,version,kind,status,status_at,randomized,first_seen,last_seen,indexed_last_seen)
 			VALUES('acme',$1,1,'mac','active',now(),false,now(),now(),now())`, id)
 	}
+	// The first device would lose its choice and its open try if the second one's refusal only undid the deletion itself.
+	h.exec(t, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:00:5e:00:53:01', 'a1')`)
+	h.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'gear', 'lan', '192.0.2.0/24', 'hq')`)
+	h.exec(t, `INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')`)
+	h.exec(t, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by)
+		VALUES ('acme', 'gear', '00:00:5e:00:53:01', '192.0.2.1', '00:00:5e:00:53:01', 'read', now(), 'admin')`)
+	h.exec(t, `INSERT INTO gear_tries (org_id, try_id, management_network_id, address_space_id, ip, mac, eye_id, login_id, login_entered_at, engine_id, pressed, state, made_at)
+		VALUES ('acme', 'try-a1', 'gear', 'lan', '192.0.2.1', '00:00:5e:00:53:01', 'east', 'l', now(), 'engine', true, 'trying', now())`)
 	// Somebody has set up a2, b1 and d2 to be read since. So those three have to stay.
 	for n, id := range []string{"a2", "b1", "d2"} {
 		h.exec(t, `INSERT INTO infrastructure_devices(org_id,infrastructure_device_id,name,address,site_id,address_space_id,poller_eye_id,device_id)
@@ -582,6 +592,9 @@ func TestIntegrationARestoreKeepsAllOrNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.want(t, "who's there", `SELECT device_id FROM devices ORDER BY 1`, "a1", "a2", "b1", "b2", "d1", "d2")
+	h.want(t, "its try", `SELECT state FROM gear_tries WHERE try_id = 'try-a1'`, "trying")
+	h.want(t, "its choice", `SELECT wanted FROM gear_choices WHERE about = '00:00:5e:00:53:01'`, "read")
+	h.want(t, "no deletion", `SELECT count(*) FROM deleted_gear`, "0")
 	if ids := h.journalIDs(t); len(ids) != 1 || !ids["c"] {
 		t.Errorf("the journal has %v, want only c", ids)
 	}
@@ -625,4 +638,168 @@ func TestIntegrationARestoreAfterHalfOfADeletionWasForgotten(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A backup can contain a deleted entry, or predate the first registration entirely.
+// Only an explicit choice can undo a deletion, regardless of the clocks of the file and the database.
+func TestIntegrationARestoreLeavesDeletedGearAlone(t *testing.T) {
+	t.Parallel()
+	const delReason = "it looks like one that somebody has deleted"
+	setup := func(t *testing.T) (*dbtest.DB, *world, string, *Ingest) {
+		t.Helper()
+		d := dbtest.New(t)
+		w, dir := newWorldOn(t, d), t.TempDir()
+		i := w.ingest(t, Config{Deletions: dir})
+		w.exec(t, `INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at, approved) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), now(), true)`)
+		w.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, reads_since) VALUES ('acme', 'gear', 'lan', '192.0.2.0/24', 'hq', now())`)
+		w.exec(t, `INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')`)
+		w.exec(t, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'gear', 'l', 0)`)
+		w.exec(t, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'gear', 'east')`)
+		return d, w, dir, i
+	}
+	addSwitch := func(w *world, id, swID, ip, mac string, inSettings bool) {
+		w.exec(t, `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', $1, 1, 'mac', 'active', now(), false, now(), now(), now())`, id)
+		w.exec(t, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1, $2)`, mac, id)
+		w.exec(t, `INSERT INTO addresses (org_id, address_space_id, ip) VALUES ('acme', 'lan', $1)`, ip)
+		w.exec(t, `INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval, sources)
+			VALUES ('acme', $1, 'lan', $2, $3, $1, 1, now(), now(), now(), '30 minutes', '[{"method":"arp_sweep"}]')`, id, ip, mac)
+		w.exec(t, `INSERT INTO gear_tries (org_id, try_id, management_network_id, address_space_id, ip, mac, eye_id, login_id, login_entered_at, engine_id, pressed, state, made_at, system_name, serial_numbers, port_macs, own_addresses, why)
+			VALUES ('acme', $1, 'gear', 'lan', $2, $3, 'east', 'l', now(), $4, true, 'trying', now(), 'sw-name', '{SN-1}', ARRAY[$3::macaddr], ARRAY[$2::inet], 'trying')`, "try-"+id, ip, mac, []byte("\x80\x00\x7e\xd9\x04"+id))
+		if inSettings {
+			w.exec(t, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id, poller_eye_id, by_network) VALUES ('acme', $1, $1, $2, 'hq', 'lan', $3, 'east', true)`, swID, ip, id)
+			w.exec(t, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, login_id, credentials, login_copy, version, username, auth_protocol, priv_protocol) VALUES ('acme', $1, 'l', 'x', 'x', 'v3', 'reader', 'sha256', 'aes128')`, swID)
+			w.exec(t, `INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, mac) VALUES ('acme', $1, 'eth0', 1, 6, true, $2)`, swID, mac)
+		}
+	}
+	checkFactsDeleted := func(t *testing.T, w *world, swID string, want bool) {
+		t.Helper()
+		facts, err := mayuse.Facts(t.Context(), w.pool, "acme", "east")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range facts {
+			if f.ID == swID {
+				if f.Deleted != want {
+					t.Errorf("%s: mayuse.Facts Deleted=%t, want %t (May=%q)", swID, f.Deleted, want, mayuse.May(f.Asked))
+				}
+				return
+			}
+		}
+		t.Fatalf("%s not found in mayuse.Facts", swID)
+	}
+
+	t.Run("deleted in the settings or on the device page", func(t *testing.T) {
+		t.Parallel()
+		d, w, dir, i := setup(t)
+		// Backup state: swA, swC, and gone (not in settings). swB was first seen after the backup so isn't in the backup DB.
+		addSwitch(w, "devA", "swA", "192.0.2.1", "00:00:5e:00:53:01", true)
+		addSwitch(w, "devC", "swC", "192.0.2.3", "00:00:5e:00:53:03", true)
+		addSwitch(w, "gone", "", "192.0.2.4", "00:00:5e:00:53:04", false)
+
+		// Simulate deletions that happened after the backup: record deleted_gear for A, B, C into <org>.gear (via SyncGear), then restore backup DB.
+		w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, serial_numbers, addresses, records, deleted_at, deleted_by) VALUES
+			('acme', 'dg-a', '{00:00:5e:00:53:01}', ARRAY['\x80007ed90464657641'::bytea], '{SN-A}', '{}', '{swA}', now(), 'admin'),
+			('acme', 'dg-b', '{00:00:5e:00:53:02}', ARRAY['\x80007ed90464657642'::bytea], '{SN-B}', '{}', '{}', now(), 'admin'),
+			('acme', 'dg-c', '{00:00:5e:00:53:03}', ARRAY['\x80007ed90464657643'::bytea], '{SN-C}', '{}', '{swC}', now(), 'admin')`)
+		// One entry was set by hand. The file also records an explicit choice after the backup.
+		w.exec(t, `UPDATE infrastructure_devices SET by_network = false WHERE infrastructure_device_id = 'swC'`)
+		w.exec(t, `INSERT INTO gear_chosen_again VALUES ('acme', 'dg-ticked')`)
+		// An earlier entry of the third one was silent for so long that it was taken out of service by itself.
+		w.exec(t, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, created_at, out_of_service_at, retired_after)
+			SELECT org_id, 'swD', 'swD', '192.0.2.9', site_id, address_space_id, created_at, now() - interval '5 days', 40 FROM infrastructure_devices WHERE infrastructure_device_id = 'swC'`)
+		w.exec(t, `UPDATE deleted_gear SET records = '{swC,swD}' WHERE deleted_gear_id = 'dg-c'`)
+		// No eye sees who's behind a router.
+		w.exec(t, `UPDATE bindings SET mac = NULL WHERE device_id = 'devC'`)
+		if err := (deletion.Journal{Dir: dir}).SyncGear(t.Context(), w.pool, "acme"); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(filepath.Join(dir, "acme.gear"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("acme.gear mode = %o, want 0600", info.Mode().Perm())
+		}
+		written := func() string {
+			t.Helper()
+			text, err := os.ReadFile(filepath.Join(dir, "acme.gear")) //nolint:gosec // it's this test's own
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(text)
+		}
+		was := written()
+		if err := (deletion.Journal{Dir: dir}).SyncGear(t.Context(), w.pool, "acme"); err != nil || written() != was {
+			t.Errorf("it's written again although nothing has changed (%v)", err)
+		}
+		// Wipe deleted_gear to represent the restored backup database (taken before A, B, C, gone were deleted).
+		if _, err := d.Owner(t).Exec(t.Context(), `DELETE FROM gear_chosen_again`); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `DELETE FROM deleted_gear`)
+		// The backup knows of one that this host's file doesn't have yet. Another one in it was ticked by the time the file was written.
+		w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, addresses, deleted_at, deleted_by) VALUES
+			('acme', 'dg-later', '{00:00:5e:00:53:05}', '{}', '{}', now() - interval '2 days', 'admin'),
+			('acme', 'dg-ticked', '{00:00:5e:00:53:06}', '{}', '{}', now() - interval '1 day', 'admin')`)
+		// Device journal has devA and gone, but devC was deleted only in settings.
+		nowStr := time.Now().UTC().Format(time.RFC3339Nano)
+		if err := os.WriteFile(filepath.Join(dir, "acme"), []byte("devA "+nowStr+"\ngone "+nowStr+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Restore(t.Context(), d.Owner(t), dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000006", i.log); err != nil {
+			t.Fatal(err)
+		}
+		// gone is deleted again; devA & devC stay in settings, but all four (A, B, C, gone) are in deleted_gear.
+		w.want(t, "who's left", `SELECT device_id AS a FROM devices ORDER BY 1`, "devA", "devC")
+		w.want(t, "deleted_gear restored", `SELECT macs[1]::text AS a FROM deleted_gear ORDER BY 1`, "00:00:5e:00:53:01", "00:00:5e:00:53:02", "00:00:5e:00:53:03", "00:00:5e:00:53:04", "00:00:5e:00:53:05")
+		w.want(t, "all open tries dropped", `SELECT try_id AS a, state AS b, put_away AS c FROM gear_tries ORDER BY 1`,
+			"try-devA dropped false", "try-devC dropped false", "try-gone dropped false")
+		w.want(t, "try-gone scrubbed", `SELECT system_name || cardinality(serial_numbers) || cardinality(port_macs) || cardinality(own_addresses) || length(engine_id) || why AS a FROM gear_tries WHERE try_id = 'try-gone'`, "0000")
+		w.want(t, "why the tries ended", `SELECT DISTINCT why AS a FROM gear_tries WHERE try_id IN ('try-devA', 'try-devC')`, delReason)
+		w.want(t, "what was set by hand or was silent is out of service, and doesn't come back by itself", `SELECT infrastructure_device_id AS a FROM infrastructure_devices
+			WHERE out_of_service_at IS NOT NULL AND retired_after IS NULL AND poller_eye_id IS NULL ORDER BY 1`, "swC", "swD")
+		checkFactsDeleted(t, w, "swA", true) // what its network reads can be ticked, and gets no login before
+		w.want(t, "a switch first seen after the backup", `SELECT count(*)::text AS a FROM gear_deleted('acme', 'lan', '192.0.2.2', '00:00:5e:00:53:02', NULL, '{}', '{}')`, "1")
+		// mayuse.Tries also blocks any re-opened try on deleted gear.
+		w.exec(t, `UPDATE gear_tries SET state = 'trying', ended_at = NULL WHERE try_id = 'try-devA'`)
+		tries, err := mayuse.Tries(t.Context(), w.pool, "acme", "east")
+		if err != nil || len(tries) != 1 || !tries[0].Deleted || mayuse.MayTry(tries[0]) != mayuse.Deleted {
+			t.Errorf("mayuse.Tries after restore: %+v (%v)", tries, err)
+		}
+		// Late answer for gone is still refused.
+		late := w.run("east", w.at(1), envelopev1.Method_METHOD_SNMP_SYSTEM, gearTarget("try-gone"), func(x *envelopev1.SnapshotChunk) {
+			signedBy(x, "gone", 3, 600)
+			x.Rows = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{}}
+		})
+		if got := w.deliver(t, i, late)[0].refused; reasonOf(got) != ReasonUnassigned {
+			t.Errorf("an answer that was still on its way: %v", got)
+		}
+	})
+
+	t.Run("delete, tick, restore of backup from before deletion: it's read", func(t *testing.T) {
+		t.Parallel()
+		d, w, dir, i := setup(t)
+		addSwitch(w, "devA", "swA", "192.0.2.1", "00:00:5e:00:53:01", true)
+		// The choice itself goes into the file.
+		w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, serial_numbers, addresses, deleted_at, deleted_by)
+			VALUES ('acme', 'dg-a', '{00:00:5e:00:53:01}', '{}', '{}', '{}', now(), 'admin')`)
+		if err := (deletion.Journal{Dir: dir}).SyncGear(t.Context(), w.pool, "acme"); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `WITH chosen AS (DELETE FROM deleted_gear WHERE org_id = 'acme' AND deleted_gear_id = 'dg-a' RETURNING org_id, deleted_gear_id)
+			INSERT INTO gear_chosen_again SELECT * FROM chosen`)
+		if err := (deletion.Journal{Dir: dir}).SyncGear(t.Context(), w.pool, "acme"); err != nil {
+			t.Fatal(err)
+		}
+		// Restore a backup from after the deletion, and before the tick.
+		if _, err := d.Owner(t).Exec(t.Context(), `DELETE FROM gear_chosen_again`); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, addresses, records, deleted_at, deleted_by) VALUES ('acme', 'dg-a', '{00:00:5e:00:53:01}', '{}', '{}', '{swA}', now() - interval '1 hour', 'admin')`)
+		if err := Restore(t.Context(), d.Owner(t), dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000007", i.log); err != nil {
+			t.Fatal(err)
+		}
+		w.want(t, "deleted_gear stays empty", `SELECT count(*)::text AS a FROM deleted_gear`, "0")
+		checkFactsDeleted(t, w, "swA", false)
+	})
 }

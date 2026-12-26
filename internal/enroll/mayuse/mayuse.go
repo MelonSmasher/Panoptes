@@ -56,6 +56,9 @@ type Asked struct {
 	// done that means the device. It isn't so for what somebody has pressed for since, who knew that. It's only asked where
 	// nobody has set the device by hand.
 	ExcludedOther bool
+	// Deleted says that somebody has deleted this very device, and that nobody has pressed for it since. It's only asked where
+	// nobody has set the device by hand.
+	Deleted bool
 	// Contested says that several have the address right now, ContestedSilent that a contest's sweeping eye went
 	// silent and fewer than 3 ARP sweeps have seen it settled since, and Unsettled that it isn't known who does.
 	Contested, ContestedSilent, Unsettled bool
@@ -131,11 +134,12 @@ const (
 	NotMarked     Reason = "waits_for_a_press"
 	V2CWaits      Reason = "v2c_waits_for_a_press"
 	ExcludedOther Reason = "other_address_excluded"
+	Deleted       Reason = "somebody_deleted_it"
 )
 
 // Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
-	NotLetIn, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther,
+	NotLetIn, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, NotEncrypted, NotMarked, V2CWaits, ExcludedOther, Deleted,
 }
 
 // May says whether the login may be used, and if not, why.
@@ -152,6 +156,8 @@ func May(a Asked) Reason {
 		return Unreachable
 	case a.Excluded:
 		return Excluded
+	case a.Deleted && !a.ByHand:
+		return Deleted
 	case a.Contested && !provenV3 && !approvedPair:
 		return Contested
 	case a.ContestedSilent && !provenV3 && !approvedPair:

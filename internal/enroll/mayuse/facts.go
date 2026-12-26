@@ -140,10 +140,20 @@ var factsSQL = `
 			OR ` + signedThere("d.address_space_id", "d.address") + `) AS took_v3,
 		d.by_network AND EXISTS (SELECT 1 FROM infrastructure_addresses ia JOIN exclusions x ON ` + ExcludesOnly("x", "ia.address_space_id", "ia.ip") + ` WHERE ia.org_id = $1 AND ia.infrastructure_device_id = d.infrastructure_device_id AND ia.ip <> d.address
 			AND NOT EXISTS (SELECT 1 FROM gear_choices g JOIN management_networks w USING (org_id, management_network_id) WHERE g.org_id = $1 AND g.wanted = 'read' AND w.address_space_id = d.address_space_id AND g.ip = d.address AND ia.ip = ANY (g.despite))) AS excluded_other,
+		d.by_network AND EXISTS (SELECT 1 FROM ` + DeletedAt("d") + ` g) AS deleted,
 		d.by_network, ` + inNetwork("d.address_space_id", "d.address", "d.poller_eye_id", "CASE WHEN s.login_copy = s.credentials THEN s.login_id END") + `
 	FROM infrastructure_devices d
 	JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
 	WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND ($2 = '' OR d.poller_eye_id = $2) ORDER BY d.infrastructure_device_id COLLATE "C"`
+
+// DeletedAt is an SQL expression for FROM. Check the last answer as well as the settings ID and current MAC.
+// A config can be written before the next round has noted that a restored registration is the deleted hardware.
+func DeletedAt(d string) string {
+	return `LATERAL (SELECT * FROM gear_deleted($1, ` + d + `.address_space_id, NULL, ` + CurrentMAC("$1", d+".address_space_id", d+".address") + `, NULL, '{}', '{}', ` + d + `.infrastructure_device_id)
+		UNION SELECT g FROM (SELECT engine_id, port_macs, serial_numbers FROM infrastructure_hardware
+			WHERE org_id = $1 AND infrastructure_device_id = ` + d + `.infrastructure_device_id ORDER BY first_at DESC LIMIT 1) h,
+			gear_by_hardware($1, ARRAY[h.engine_id], h.port_macs, h.serial_numbers) g)`
+}
 
 // CurrentMAC is an SQL expression: the MAC address that has an IPv4 address, for SQL expressions of the organization, of its
 // address space and of itself. NULL if nobody has seen one, or several have it. What only a switch says of itself doesn't count.
@@ -326,7 +336,7 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 	var currentMAC net.HardwareAddr
 	var a Device
 	if _, err := pgx.ForEachRow(rows, []any{
-		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere, &silent, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
+		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere, &silent, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
 	}, func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in

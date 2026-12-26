@@ -374,6 +374,10 @@ shorter of the two applies. In a network with many strangers, 180 for `randomize
 devices plugged into them, devices with alerts, and devices that somebody has given a name, notes, tags or a type, marked as known, merged or
 set up differently.
 
+**A switch, router or access point that you delete** is left alone by its management network, also after a restore, until you tick it in the
+list of network gear. For that, its MAC addresses, serial numbers and SNMPv3 engine ID stay. If it comes back with another address or behind
+a router, it can get the login once before Panoptes recognizes it.
+
 Panoptes notes down that something was deleted, and the application can't remove that note. It doesn't prove by whom.
 
 ### When it's full

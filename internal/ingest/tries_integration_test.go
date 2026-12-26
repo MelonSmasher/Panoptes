@@ -4,6 +4,7 @@ package ingest
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -388,4 +389,141 @@ func TestIntegrationAReadingFromBeforeAMove(t *testing.T) {
 	is("from before the move", "false false")
 	_ = read(40, 8)
 	is("under the next config, it's really there", "true true")
+}
+
+// portsOfUnits are the ports of a stack of these switches.
+func portsOfUnits(units ...byte) *envelopev1.SnapshotChunk_SnmpInterfaces {
+	all := &envelopev1.SnmpInterfacesRows{}
+	for i, unit := range units {
+		for _, x := range portsOfUnit(unit).SnmpInterfaces.GetInterfaces() {
+			x.IfIndex, x.IfName = uint32(100*i)+x.GetIfIndex(), proto.String(fmt.Sprintf("%d/%d", i+1, x.GetIfIndex())) //nolint:gosec // a few
+			all.Interfaces = append(all.Interfaces, x)
+		}
+	}
+	return &envelopev1.SnapshotChunk_SnmpInterfaces{SnmpInterfaces: all}
+}
+
+// Hardware that somebody has deleted answers at a later reading of an entry. If the entry is about it, that's left alone from then on. If it only has
+// the address of another switch now, or a part of it is in that one, or that one has the same configuration, the other one keeps its entry and its
+// login, and nobody has to notice that it isn't read any more. access-1 has the ports 31 and the engine "core", and the deleted one has the ports 32
+// and the serial number SD.
+func TestIntegrationDeletedGearAnswersALaterReading(t *testing.T) {
+	t.Parallel()
+	const (
+		own       = "{00:00:5e:00:31:01,00:00:5e:00:31:02,00:00:5e:00:31:03}"
+		v2c       = `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, pressed_address_at, address_approved_at) VALUES ('acme', 'access-1', 'x', 'v2c', now(), now())`
+		itsIs     = `UPDATE deleted_gear SET engine_ids = ARRAY['\x80007ed904'::bytea || '`
+		sameStart = 3 // as often as access-1 had started
+	)
+	type table struct {
+		engine string // "": over SNMPv2c
+		boots  uint32
+		units  []byte   // its ports, or
+		serial []string // its serial numbers
+		// want is whose entries the deletion has, its engines, how many ports, and its serial numbers, whether access-1 is looked for, and whether that's
+		// because of other hardware, how many deletions it counts as itself, and how many ports it has.
+		want string
+	}
+	for name, k := range map[string]struct {
+		was, serials, prepare string // what was read of access-1 before
+		tables                []table
+	}{
+		"at the address of another": {was: own, tables: []table{{engine: "another", boots: 4, units: []byte{0x32}, want: "gone-1|another|3|SD|true|true|0|3"}}},
+		"at the address of another, and only its engine is known so far": {was: own, prepare: itsIs + `another'::bytea]`, tables: []table{
+			{engine: "another", boots: 4, serial: []string{"SD"}, want: "gone-1|another|2|SD|false|false|0|3"},
+			{engine: "another", boots: 4, units: []byte{0x32}, want: "gone-1|another|3|SD|true|true|0|3"},
+		}},
+		"it's the entry itself": {was: "{00:00:5e:00:32:01,00:00:5e:00:32:02,00:00:5e:00:32:03}", tables: []table{{engine: "another", boots: 4, units: []byte{0x32}, want: "access-1+gone-1|another|3|SD|false|false|1|3"}}},
+		"a stack has it now": {was: own, serials: "{S1}", tables: []table{
+			{engine: "core", boots: 4, units: []byte{0x31, 0x32}, want: "gone-1||0|SD|false|false|0|6"},
+			{engine: "core", boots: 4, serial: []string{"S1", "SD"}, want: "gone-1||0||false|false|0|6"},
+		}},
+		"a stack has it now, as its master": {was: own, serials: "{S1}", prepare: itsIs + `another'::bytea]`, tables: []table{{engine: "another", boots: 9, units: []byte{0x31, 0x32}, want: "gone-1||0|SD|false|false|0|6"}}},
+		"a replacement with its configuration": {was: own, serials: "{S1}", prepare: itsIs + `core'::bytea]`, tables: []table{
+			{engine: "core", boots: sameStart, units: []byte{0x31}, want: "gone-1|core|2|SD|false|false|0|3"},
+			{engine: "core", boots: sameStart, serial: []string{"S1"}, want: "gone-1|core|2|SD|false|false|0|3"},
+		}},
+		"over SNMPv2c, at the address of another": {was: own, prepare: v2c, tables: []table{{units: []byte{0x32}, want: "gone-1||3|SD|false|true|0|0"}}},
+		"over SNMPv2c, at its first look":         {prepare: v2c, tables: []table{{units: []byte{0x32}, want: "access-1+gone-1||3|SD|false|false|0|0"}}},
+		"over SNMPv2c, a stack has it now":        {was: own, serials: "{S1}", prepare: v2c, tables: []table{{units: []byte{0x31, 0x32}, want: "gone-1||0|SD|false|false|0|6"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newClocked(t)
+			c.w.exec(t, `UPDATE infrastructure_devices SET by_network = true WHERE infrastructure_device_id = 'access-1'`)
+			if k.was != "" {
+				c.w.exec(t, `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, port_macs, serial_numbers, engine_id, engine_boots, engine_started_at)
+					VALUES ('acme', 'access-1', $1, $1, $3::text::macaddr[], coalesce(nullif($4, ''), '{}')::text[], $2, 3, $1)`, c.w.at(0), []byte("\x80\x00\x7e\xd9\x04core"), k.was, k.serials)
+			}
+			c.w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, serial_numbers, addresses, records, deleted_at, deleted_by)
+				VALUES ('acme', 'gone', '{00:00:5e:00:32:01,00:00:5e:00:32:02}', '{}', '{SD}', '{}', '{gone-1}', now(), 'admin')`)
+			if k.prepare != "" {
+				c.w.exec(t, k.prepare)
+			}
+			read := func(m float64, x table) error {
+				method, rows := envelopev1.Method_METHOD_SNMP_INTERFACES, any(nil)
+				if x.units == nil {
+					method = envelopev1.Method_METHOD_SNMP_SYSTEM
+					var units []*envelopev1.PhysicalUnitRow
+					for i, serial := range x.serial {
+						units = append(units, &envelopev1.PhysicalUnitRow{Index: uint32(i + 1), Class: envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS, SerialNumber: proto.String(serial)}) //nolint:gosec // a few
+					}
+					rows = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{Units: units}}
+				}
+				return c.w.deliver(t, c.i, c.w.run("east", c.w.at(m), method, gearTarget("access-1"), func(to *envelopev1.SnapshotChunk) {
+					switch {
+					case x.engine != "" && x.boots == sameStart:
+						signedBy(to, x.engine, x.boots, uint32(60*m))
+					case x.engine != "":
+						signedBy(to, x.engine, x.boots, uint32(60*(m-19)))
+					}
+					if system, ok := rows.(*envelopev1.SnapshotChunk_SnmpSystem); ok {
+						to.Rows = system
+					} else {
+						to.Rows = portsOfUnits(x.units...)
+					}
+				}))[0].refused
+			}
+			is := func(what string, x table) {
+				t.Helper()
+				c.w.want(t, what, `SELECT concat_ws('|', array_to_string(g.records, '+'), (SELECT coalesce(string_agg(convert_from(substr(e, 6), 'UTF8'), '+'), '') FROM unnest(g.engine_ids) e), cardinality(g.macs), array_to_string(g.serial_numbers, '+'),
+						(d.displaced_at IS NOT NULL)::text, (d.other_at IS NOT NULL)::text,
+						(SELECT count(*) FROM gear_by_hardware('acme', ARRAY[h.engine_id], coalesce(h.port_macs, '{}'), coalesce(h.serial_numbers, '{}'))), coalesce(cardinality(h.port_macs), 0)) AS a
+					FROM deleted_gear g, infrastructure_devices d LEFT JOIN LATERAL (SELECT * FROM infrastructure_hardware x WHERE x.org_id = 'acme' AND x.infrastructure_device_id = 'access-1' ORDER BY x.first_at DESC LIMIT 1) h ON true
+					WHERE d.infrastructure_device_id = 'access-1'`, x.want)
+			}
+			m, last := 20.0, table{}
+			for i, x := range k.tables {
+				if err := read(m, x); err != nil {
+					t.Fatalf("table %d: %v", i+1, err)
+				}
+				is(fmt.Sprintf("table %d", i+1), x)
+				m, last = m+1, x
+			}
+			// This was read before the eye had another config. If access-1 is looked for by now, nobody is asked there as access-1 any more.
+			var want Reason
+			if strings.Contains(last.want, "|true|true|") {
+				want = ReasonUnassigned
+			}
+			if err := read(m, last); (err != nil || want != "") && reasonOf(err) != want {
+				t.Errorf("the last one once more: %v, want %q", err, want)
+			}
+			is("the last one once more", last)
+		})
+	}
+}
+
+// All of a deleted switch is in a stack now, and nothing else is known of the deletion. Then there's nothing left to look for, also after a restore.
+func TestIntegrationAllOfADeletedSwitchIsInAStack(t *testing.T) {
+	t.Parallel()
+	c := newClocked(t)
+	c.w.exec(t, `UPDATE infrastructure_devices SET by_network = true WHERE infrastructure_device_id = 'access-1'`)
+	c.w.exec(t, `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, port_macs, serial_numbers, engine_id, engine_boots, engine_started_at)
+		VALUES ('acme', 'access-1', $1, $1, '{00:00:5e:00:31:01,00:00:5e:00:31:02,00:00:5e:00:31:03}', '{S1}', $2, 3, $1)`, c.w.at(0), []byte("\x80\x00\x7e\xd9\x04core"))
+	c.w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, addresses, deleted_at, deleted_by) VALUES ('acme', 'gone', '{00:00:5e:00:32:01,00:00:5e:00:32:02}', '{}', '{}', now(), 'admin')`)
+	c.w.one(t, c.i, c.w.run("east", c.w.at(20), envelopev1.Method_METHOD_SNMP_INTERFACES, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+		signedBy(x, "core", 4, 60)
+		x.Rows = portsOfUnits(0x31, 0x32)
+	}))
+	c.w.want(t, "the deletion is over", `SELECT (SELECT count(*) FROM deleted_gear) AS a, (SELECT string_agg(deleted_gear_id, ',') FROM gear_chosen_again) AS b`, "0 gone")
 }

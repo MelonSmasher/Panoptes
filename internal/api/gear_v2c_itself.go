@@ -50,7 +50,7 @@ const (
 func (n *gearNetwork) wantsV2C(f *find) bool {
 	offer := f.GetV2C()
 	// Whoever announces that it's a switch can be a computer. That's known once it has been worked out what it is.
-	if f.Record != nil || offer == nil || offer.GetCannot() != "" || f.other || !f.classified || n.choice(f).wanted == "leave" {
+	if f.Record != nil || offer == nil || offer.GetCannot() != "" || f.other || !f.classified || n.choice(f).wanted == "leave" || len(f.deleted) > 0 {
 		return false
 	}
 	if (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
@@ -393,7 +393,9 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 			LEFT JOIN snmp_logins l ON l.org_id = d.org_id AND l.login_id = s.login_id
 			LEFT JOIN management_networks m ON m.org_id = d.org_id AND m.address_space_id = d.address_space_id AND m.cidr >>= d.address
 			LEFT JOIN LATERAL (SELECT x.serial_numbers, x.port_macs FROM infrastructure_hardware x WHERE x.org_id = $1 AND x.infrastructure_device_id = d.infrastructure_device_id ORDER BY x.first_at DESC LIMIT 1) h ON true
-		WHERE d.org_id = $1 AND `+inventory.InService("d")+` ORDER BY d.infrastructure_device_id COLLATE "C"`, t.org)
+		WHERE d.org_id = $1 AND `+inventory.InService("d")+`
+			AND NOT (d.by_network AND d.infrastructure_device_id IN (SELECT unnest(records) FROM deleted_gear WHERE org_id = $1))
+		ORDER BY d.infrastructure_device_id COLLATE "C"`, t.org)
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (d v2cGear, err error) {
 		var macs []net.HardwareAddr
 		if err := row.Scan(&d.id, &d.name, &d.eye, &d.system, &d.device, &d.typ, &d.network, &d.space, &d.at, &d.mac, &d.login, &d.entered, &d.looking, &d.itself, &d.pressed, &d.answered, &d.asked, &d.whole, &d.attached, &d.moves, &d.Serials, &macs, &d.own); err != nil {

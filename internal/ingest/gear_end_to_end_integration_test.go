@@ -3,6 +3,7 @@
 package ingest
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/nats-io/nkeys"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -22,6 +24,8 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/snmp"
 	"github.com/melonsmasher/panoptes/internal/snmp/snmptest"
 )
@@ -246,6 +250,94 @@ func (l *lab) is(what string, want ...string) {
 	}()
 	l.want(l.t, what, `SELECT d.name AS a, host(d.address) AS b, coalesce(s.system_name, 'unread') AS c, CASE WHEN d.displaced_at IS NOT NULL THEN 'displaced' ELSE 'there' END AS d
 		FROM infrastructure_devices d LEFT JOIN infrastructure_state s USING (org_id, infrastructure_device_id) ORDER BY d.name`, want...)
+}
+
+// A switch gets another address, and one that somebody has deleted gets the old one. The first table that arrives of that says which engine it is, and
+// nothing about its hardware. The living one is found again by itself all the same, and the deleted one isn't read.
+func TestIntegrationALivingSwitchIsFoundAgain(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	l.puts("192.0.2.11", "attic", 1, "attic", labAuth, "192.0.2.11")
+	l.puts("192.0.2.12", "cellar", 2, "cellar", labAuth, "192.0.2.12")
+	l.exec(t, `UPDATE management_networks SET reads_since = now()`)
+	for range 2 {
+		l.tend()
+		l.reads()
+	}
+	l.is("both are read", "attic 192.0.2.11 attic there", "cellar 192.0.2.12 cellar there")
+	if err := pgx.BeginFunc(t.Context(), l.pool, func(tx pgx.Tx) error {
+		if err := errors.Join(server.LockSettings(t.Context(), tx, "acme"), lockSwitches(t.Context(), tx, "acme")); err != nil {
+			return err
+		}
+		var id string
+		if err := tx.QueryRow(t.Context(), `SELECT infrastructure_device_id FROM infrastructure_devices WHERE name = 'cellar'`).Scan(&id); err != nil {
+			return err
+		}
+		if _, err := deletion.LetGoOf(t.Context(), tx, "acme", id, "admin", time.Now(), true); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `DELETE FROM infrastructure_devices WHERE infrastructure_device_id = $1`, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	delete(l.agents, "192.0.2.12")
+	l.exec(t, `DELETE FROM eye_neighbors`)
+	l.puts("192.0.2.21", "attic", 1, "attic", labAuth, "192.0.2.21")
+	l.plugs("192.0.2.11", "cellar", 2, "cellar", labAuth, "192.0.2.11")
+	l.only = envelopev1.Method_METHOD_SNMP_SYSTEM
+	l.reads()
+	l.is("nobody knows yet whose engine that is", "attic 192.0.2.11 attic there")
+	l.only = 0
+	for range 4 {
+		l.reads()
+		l.tend()
+	}
+	l.is("it's found again", "attic 192.0.2.21 attic there")
+	l.want(t, "the deletion only knows its own", `SELECT cardinality(macs) AS a, cardinality(records) AS b FROM deleted_gear`, "3 1")
+}
+
+// Somebody deletes a switch in the inventory that was never in the settings. An eye has only heard its MAC address over ARP. That's how it's known, so it
+// doesn't come back by itself. Whoever has its address with another MAC address later is another device, and is read.
+func TestIntegrationADeletedSwitchThatWasOnlyHeard(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	deletes := func() {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), l.pool, func(tx pgx.Tx) error {
+			// As its page and a restore do. LetGo takes the others.
+			if err := inventory.LockPictures(t.Context(), tx, "acme"); err != nil {
+				return err
+			}
+			var id string
+			if err := tx.QueryRow(t.Context(), `SELECT device_id FROM bindings WHERE ip = '192.0.2.12' AND closed_at IS NULL`).Scan(&id); err != nil {
+				return err
+			}
+			_, ok, err := deletion.LetGo(t.Context(), tx, "acme", id, "admin", time.Now(), true)
+			if err == nil && !ok {
+				err = errors.New("it's in the settings")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.exec(t, `UPDATE management_networks SET reads_since = now()`)
+	l.exec(t, `INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen) VALUES ('acme', 'east', 'vlan30', 'lldp', 'cellar', '1', 'cellar', '{bridge}', '{192.0.2.12}', now(), now())`)
+	l.hears("192.0.2.12", 2)
+	deletes()
+	const noted = `SELECT array_to_string(macs, ',') AS a FROM deleted_gear ORDER BY deleted_at`
+	l.want(t, "what's known of it", noted, "00:00:5e:00:12:01")
+	l.answers("192.0.2.12", "cellar")
+	l.tend()
+	l.want(t, "it's still there, and answers", `SELECT count(*) AS a FROM gear_tries`, "0")
+
+	l.exec(t, `DELETE FROM eye_neighbors`)
+	l.puts("192.0.2.12", "attic", 3, "attic", labAuth, "192.0.2.12")
+	l.tend()
+	l.want(t, "another one has its address", `SELECT mac AS a, state AS b FROM gear_tries`, "00:00:5e:00:13:01 trying")
+	deletes()
+	l.want(t, "what's known of both", noted, "00:00:5e:00:12:01", "00:00:5e:00:13:01")
 }
 
 // From the press to the history, with simulated agents: gear is found, tried and read, a host that only acts like a switch

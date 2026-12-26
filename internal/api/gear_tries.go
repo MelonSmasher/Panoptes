@@ -19,6 +19,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/hardware"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
@@ -95,7 +96,9 @@ func (s *Server) TendGear(ctx context.Context) error {
 	}
 	var problems []error
 	for _, org := range orgs {
-		problems = append(problems, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		changed := false
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			changed = false
 			t, err := infrastructureService{s}.newTender(ctx, tx, org)
 			if err != nil {
 				return err
@@ -103,8 +106,16 @@ func (s *Server) TendGear(ctx context.Context) error {
 			if !s.cfg.ReadsGear {
 				return t.endAll(ctx)
 			}
-			return t.tend(ctx)
-		}))
+			if err := t.tend(ctx); err != nil {
+				return err
+			}
+			changed = t.gearChanged
+			return nil
+		})
+		if err == nil && changed {
+			s.syncDeletedGear(ctx, org)
+		}
+		problems = append(problems, err)
 	}
 	return errors.Join(problems...)
 }
@@ -120,7 +131,8 @@ type tender struct {
 	// ended is how the last try has ended that was looked at, or "" if it goes on.
 	ended string
 	// round is what's read once for all networks.
-	round *gearRound
+	round       *gearRound
+	gearChanged bool
 }
 
 // newTender takes the locks that it needs, in the order in which everybody does.
@@ -152,6 +164,17 @@ func (t *tender) endAll(ctx context.Context) error {
 }
 
 func (t *tender) tend(ctx context.Context) error {
+	// Check existing answers before moving a switch or promoting a first look, including after a rollback.
+	eyes, err := deletion.RecognizeGear(ctx, t.tx, t.org)
+	if err != nil {
+		return err
+	}
+	t.gearChanged = len(eyes) > 0
+	for _, eye := range eyes {
+		if eye != "" {
+			t.eyes[eye] = true
+		}
+	}
 	sure := true
 	for _, step := range []struct {
 		what string
@@ -434,6 +457,7 @@ func (t *tender) finish(ctx context.Context, id, eye, state, why, like string) e
 // answered is a try that something has answered.
 type answeredTry struct {
 	id, eye, login, name, network, site, space string
+	mac                                        string     // only when it's its own, not that of a switch seen here before
 	handOver                                   string     // the device that's to be handed over, if it's about that
 	handOverAt                                 *time.Time // by which press
 	asNew                                      bool
@@ -463,7 +487,7 @@ type knownGear struct {
 
 // answeredTries returns what the tries have found that something has answered. which is an SQL condition for the row x.
 func (t *tender) answeredTries(ctx context.Context, which string) ([]answeredTry, error) {
-	rows, _ := t.tx.Query(ctx, `SELECT x.try_id, x.eye_id, x.login_id, x.system_name, x.management_network_id, m.site_id, x.address_space_id, x.as_new, coalesce(x.hand_over, ''), x.hand_over_at, coalesce(x.first_answered_at, x.answered_at), x.answered_at, x.interfaces_at, x.addresses_at, x.units_at,
+	rows, _ := t.tx.Query(ctx, `SELECT x.try_id, x.eye_id, x.login_id, x.system_name, coalesce(CASE WHEN x.trace_of IS NULL THEN x.mac::text END, ''), x.management_network_id, m.site_id, x.address_space_id, x.as_new, coalesce(x.hand_over, ''), x.hand_over_at, coalesce(x.first_answered_at, x.answered_at), x.answered_at, x.interfaces_at, x.addresses_at, x.units_at,
 			x.ip, x.engine_id, coalesce(x.boots, 0), coalesce(x.started_at, 'epoch'), x.serial_numbers, x.port_macs, x.own_addresses,
 			-- A try that we've ended ourselves, because of a contest, say, doesn't start its time anew, if it was the same one that
 			-- answered then, and nobody else has since.
@@ -476,7 +500,7 @@ func (t *tender) answeredTries(ctx context.Context, which string) ([]answeredTry
 		var macs []net.HardwareAddr
 		var boots int64
 		var waits *time.Time
-		if err := row.Scan(&a.id, &a.eye, &a.login, &a.name, &a.network, &a.site, &a.space, &a.asNew, &a.handOver, &a.handOverAt, &a.first, &a.last, &a.interfaces, &a.addresses, &a.units,
+		if err := row.Scan(&a.id, &a.eye, &a.login, &a.name, &a.mac, &a.network, &a.site, &a.space, &a.asNew, &a.handOver, &a.handOverAt, &a.first, &a.last, &a.interfaces, &a.addresses, &a.units,
 			&a.At, &a.engine, &boots, &a.Started, &a.Serials, &macs, &a.Own, &waits); err != nil {
 			return a, err
 		}
@@ -515,7 +539,15 @@ func (t *tender) decide(ctx context.Context) error {
 	var devices []knownGear
 	for i, a := range all {
 		whole := a.interfaces != nil && a.addresses != nil && (a.units != nil || t.at.Sub(*a.interfaces) >= unitsWithin)
-		if !whole && t.at.Sub(a.first) < lookWithin {
+		more := !whole && t.at.Sub(a.first) < lookWithin
+		// Its ports can say who it is before all the tables have arrived.
+		if left, err := t.leftAlone(ctx, a, more); err != nil {
+			return err
+		} else if left {
+			placed[a.id] = true
+			continue
+		}
+		if more {
 			continue
 		}
 		if devices == nil {
@@ -950,6 +982,21 @@ func (t *tender) place(ctx context.Context, a answeredTry, devices []knownGear) 
 		return t.move(ctx, a, is)
 	}
 	return doubt(why)
+}
+
+// leftAlone ends a try whose answer shows that it's something that somebody has deleted, before that gets into the settings again. Until now,
+// nobody could know that: an eye that isn't in its network doesn't see its MAC address, say, or it has another one now. What it has said is noted
+// with the rest, so that no login goes there again. more says that not all of its tables have arrived.
+func (t *tender) leftAlone(ctx context.Context, a answeredTry, more bool) (bool, error) {
+	if matched, err := deletion.NoteAnswer(ctx, t.tx, t.org, "", deletion.Heard{Engine: a.engine, Ports: portTexts(a.Ports), Serials: a.Serials, More: more}, a.mac); err != nil || !matched {
+		return false, err
+	}
+	t.gearChanged = true
+	if err := t.finish(ctx, a.id, a.eye, "dropped", mayuse.Deleted.Because(mayuse.About{}), ""); err != nil {
+		return false, err
+	}
+	t.log.InfoContext(ctx, "somebody has deleted what has answered, so it's left alone", "address", a.At, "management_network", a.network, "eye", a.eye)
+	return true, t.exec(ctx, "forgetting what a deleted device has said", `UPDATE gear_tries SET system_name = '', serial_numbers = '{}', port_macs = '{}', own_addresses = '{}', engine_id = '' WHERE org_id = $1 AND try_id = $2`, a.id)
 }
 
 // takeOver has a device that somebody has set by hand looked after by its network from now on. The network's login has
