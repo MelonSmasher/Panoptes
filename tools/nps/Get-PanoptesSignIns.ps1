@@ -4,9 +4,9 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/PanoptesSignIns.ps1"
-$base = Get-SignInFolder
-$task = Get-SignInTask (Get-SignInScheduler) $base
-if (-not (Test-SignInInstallation $task $base)) { Write-Output 'The sender is not installed.'; return }
-Assert-SignInSchedule $task
+$base = Get-SenderFolder
+$task = Get-SenderTask (Get-SenderScheduler) $base
+if (-not (Test-SenderInstallation $task $base)) { Write-Output 'The sender is not installed.'; return }
+Assert-SenderSchedule $task
 Show-SignInAudit
-Get-SignInStatus $task "$base/state"
+Get-SenderStatus $task "$base/state"

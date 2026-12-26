@@ -513,8 +513,10 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       const forecast = (ahead: number, goes: number, kept: number, alerted: number, names: string[]) => ({ at: new Date(now + ahead * day), goes, kept, alerted, first: first(...names) });
       const phones = ["iPhone \u00b791:3f:a2", "Galaxy-A54 \u00b70c:77:1e", "", "Pixel-7 \u00b75a:02:c4", "iPad \u00b7e8:11:90"];
       return {
-        byAge: false, byHand: false, keptDays: 730, randomizedDays: 180, devices,
-        forecasts: empty ? [forecast(0, 0, 0, 0, []), forecast(182, 0, 0, 0, []), forecast(730, 0, 0, 0, [])] : [forecast(0, 0, 0, 0, []), forecast(182, 23, 2, 0, phones), forecast(730, 61, 9, 1, ["old-laser", ...phones.slice(0, 4)])],
+        byAge: false, byHand: false, keptDays: 800, randomizedDays: 450, devices, deleted: 0, mostAtOnce: 500,
+        first: empty ? undefined : new Date(now + 438 * day), countedFrom: new Date(now - 12 * day),
+        paused: empty ? [] : [{ site: { id: "site_cabin", name: "Cabin" }, eye: { id: "eye_cabin", name: "cabin" }, since: new Date(now - 9 * day) }],
+        forecasts: empty ? [forecast(0, 0, 0, 0, []), forecast(365, 0, 0, 0, []), forecast(1095, 0, 0, 0, [])] : [forecast(0, 0, 0, 0, []), forecast(365, 0, 0, 0, []), forecast(1095, 61, 9, 1, ["old-laser", ...phones.slice(0, 4)])],
       };
     },
     checkVisitors: async (spaceId, cidr) => checkVisitors(markable(spaceId, cidr).text),

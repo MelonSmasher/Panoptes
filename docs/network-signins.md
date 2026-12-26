@@ -4,19 +4,22 @@ On each Windows Network Policy Server, Panoptes reads successful network sign-in
 
 ## Install or update
 
-Windows must trust the HTTPS certificate on the local computer. If Panoptes uses its own authority, ask your administrator to verify and install its public root (`deploy/compose/secrets/ca/ca.crt`). See [Trusting a private authority](#trusting-a-private-authority). Any proxy must work for SYSTEM too.
+Windows must trust the HTTPS certificate on the local computer. If Panoptes uses its own authority, verify and install its public root first (`deploy/compose/secrets/ca/ca.crt`). See [Trusting a private authority](#trusting-a-private-authority). Any proxy must work for SYSTEM too.
 
-1. In **Settings → Network sign-ins**, choose **Add a server**, enter a name and choose **Create the key**. Keep **Where to send sign-ins** and **The key** handy. Use a different key for each server.
-2. Copy the whole `tools\nps` folder from the Panoptes source to a local folder only administrators can change, not a new folder directly under `C:\`, where ordinary users can normally add files. Open 64-bit Windows PowerShell 5.1 as an administrator in that folder. Check the source and make sure Windows allows the scripts to run.
-3. Run the command below. Paste the full HTTPS address, then paste the key with a right-click. PowerShell hides the key.
+1. In **Settings → Network sign-ins**, choose **Add a server**, enter a name and choose **Create the key**. Use a different key for each server.
+2. Download the scripts there on the NPS server. The file has the scripts of your version and the address of your Panoptes, but no key.
+3. Open 64-bit Windows PowerShell 5.1 as an administrator in the folder with the download, and run the command that the page shows. It has your version in place of `dev`.
+4. Paste the key with a right-click. PowerShell hides it.
 
 ```powershell
-.\Install-PanoptesSignIns.ps1
+Unblock-File .\panoptes-signins-dev.zip; Expand-Archive .\panoptes-signins-dev.zip . -Force; .\panoptes-signins\Install-PanoptesSignIns.ps1
 ```
+
+SYSTEM will run these scripts. So the installer stops if anybody else but administrators and you can change the folder, for example on a network drive or in a new folder directly under `C:\`. Unpack them under `C:\Program Files` then. If the address is wrong, set `PANOPTES_PUBLIC_URL` on the host and download again. From the Panoptes source, copy the folders `tools\nps` and `tools\shared` instead. The installer then asks for the address, too.
 
 The installer waits for Panoptes to accept a test report from **Panoptes Network Sign-ins**, a task that runs every minute as **SYSTEM**. It needs existing read access to Security. It leaves an already disabled task disabled after the test. If NPS auditing is off, the installer warns you. A test report can succeed even when Windows records no sign-ins.
 
-The first report starts at the newest event. The installer never counts old events. To update the scripts or replace the key, run the same command again. An update keeps the bookmark for the same address. If you change the address, the new destination starts at the newest event. If the test report fails, the installer rolls back the change. When changing the registration or organization at the same address, revoke the old key, remove the sender and reinstall it so pending events cannot go to the new registration.
+The first report starts at the newest event. The installer never counts old events. To update the scripts, choose **Update the scripts** in Settings, do the same and press Enter when it asks for the key. That keeps the one that's installed. To replace it, paste a new one. An update keeps the bookmark for the same address. If you change the address, the new destination starts at the newest event. If the test report fails, the installer rolls back the change. When changing the registration or organization at the same address, revoke the old key, remove the sender and reinstall it so pending events cannot go to the new registration.
 
 The scripts and encrypted key are under `Program Files\Panoptes-NPS\current`. Windows DPAPI protects the key for this machine. Anyone on this machine who can read the encrypted file could decrypt it. Only SYSTEM and administrators have access to the installed scripts, key and separate `state` folder. Protect backups too.
 
@@ -24,7 +27,7 @@ The scripts and encrypted key are under `Program Files\Panoptes-NPS\current`. Wi
 
 The installer never removes another sender. It stops if a task of the same name or the folder is already there, and it doesn't notice a task of another name. So remove the old one yourself first.
 
-1. Put the new scripts in another folder than the old ones. Have the address and the key ready. Start the installer and wait at the prompt for the key.
+1. Unpack the new scripts in another folder than the old ones. Have the key ready. Start the installer and wait at the prompt for the key.
 2. In a second console, wait until the old task has finished a report. Then remove it the way it was set up. For a task with its own reader account, see [below](#remove-a-task-with-its-own-account).
 3. If the old scripts are in `C:\Program Files\Panoptes-NPS`, empty that folder first and delete it. The new installation uses the same one.
 4. Finish the prompt for the key right away. Check the first report in Settings and revoke the old key if you replaced it.
@@ -121,7 +124,7 @@ From the repository root, run the following in a disposable container. The deliv
 
 ```sh
 docker run --rm --network none --memory 750m --cpus 2 \
-  -v "$PWD/tools/nps:/nps:ro" -e POWERSHELL_TELEMETRY_OPTOUT=1 \
+  -v "$PWD/tools:/tools:ro" -v "$PWD/docs:/docs:ro" -e POWERSHELL_TELEMETRY_OPTOUT=1 \
   mcr.microsoft.com/powershell@sha256:62300a213a9293916333df2b014cd3a8f22fb0b0b65f2bb446aaf436bcf8c868 \
-  pwsh -NoProfile -NonInteractive -Command '& /nps/Test-TaskFiles.ps1; & /nps/Test-PanoptesSignIns.ps1; . /nps/Test-NetworkSignIns.ps1; & /nps/Test-Authority.ps1; & /nps/Test-Delivery.ps1'
+  pwsh -NoProfile -NonInteractive -Command '& /tools/nps/Test-TaskFiles.ps1; & /tools/nps/Test-PanoptesSignIns.ps1; . /tools/nps/Test-NetworkSignIns.ps1; & /tools/nps/Test-Authority.ps1; & /tools/nps/Test-Delivery.ps1'
 ```

@@ -37,7 +37,9 @@ foreach ($name in 'Install-NetworkSignInsTask.ps1', 'Run-NetworkSignInsTask.ps1'
     }
 }
 $docPath = Join-Path (Join-Path (Join-Path $PSScriptRoot '..') '..') (Join-Path 'docs' 'network-signins.md')
-if (Test-Path -LiteralPath $docPath -PathType Leaf) {
+if (-not (Test-Path -LiteralPath $docPath -PathType Leaf)) {
+    Write-Warning "SKIPPED: the commands in the guide. There is no $docPath."
+} else {
     $doc = [IO.File]::ReadAllText($docPath)
     foreach ($match in [regex]::Matches($doc, '(?s)```powershell\r?\n(.*?)\r?\n```')) {
         $errors = $null

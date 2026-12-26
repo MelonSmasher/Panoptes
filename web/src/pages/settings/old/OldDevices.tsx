@@ -1,14 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { DeviceName } from "../../../parts/DeviceName";
-import { dayWords, utcDayWords } from "../../../parts/dates";
-import { Form } from "../../../parts/Form";
+import { dayWords, utcDayWords, whenWords } from "../../../parts/dates";
 import { TextField } from "../../../parts/fields";
+import { Form } from "../../../parts/Form";
 import { Section } from "../../../parts/Section";
-import { counted } from "../../../parts/words";
+import { called, counted } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
+import { Untrusted } from "../../../text/Untrusted";
+import { notificationsQuery, useMonitorApi } from "../../monitor/data/source";
 import { partQuery, useSettingsApi } from "../data/source";
 import type { DeletionForecast, DoubtedClock, OldDevices as Old } from "../data/types";
+import { eyePath } from "../eyes/Eyes";
 import "./old.css";
 
 /** What would be deleted if devices didn't stay for good. Nothing can be turned on here: people see first what it would mean. */
@@ -16,7 +19,7 @@ export function OldDevices() {
   const api = useSettingsApi();
   const { data, error, isFetching, refetch } = useQuery({ ...partQuery(api, "oldDevices"), staleTime: 0, refetchOnMount: "always", retry: false });
   return (
-    <Section title="Old devices" intro="See which devices would qualify for automatic deletion. This preview changes nothing.">
+    <Section title="Old devices" intro="Devices that nobody has seen for a very long time.">
       {isFetching ? (
         <p role="status">Checking how old the devices are…</p>
       ) : error ? (
@@ -24,37 +27,76 @@ export function OldDevices() {
       ) : data && (
         <>
           {data.clock && <Doubt clock={data.clock} />}
-          {data.devices === 0 ? <Notice title="There are no devices yet" /> : <Outlook of={data} />}
+          <State of={data} />
+          {data.devices === 0 ? (
+            <Notice title="There are no devices yet" actions={<Link className="button" to="/settings/eyes/add">Add an eye</Link>} />
+          ) : (
+            <ol className="old">
+              {data.forecasts.map((f, n) => (
+                <Then key={n} when={whens[n]!} of={f} all={data.devices} />
+              ))}
+            </ol>
+          )}
+          <Rules of={data} />
         </>
       )}
     </Section>
   );
 }
 
-const whens = ["Today", "In half a year", "In two years"];
+const whens = ["Today", "In a year", "In three years"];
 
-function Outlook({ of }: { of: Old }) {
-  const { byAge, byHand, keptDays, randomizedDays, devices, forecasts } = of;
+/** Whether it's on, when the first ones go, what has gone already, and what holds it up. */
+function State({ of: { byAge, first, ran, deleted, paused, devices } }: { of: Old }) {
   return (
-    <>
-      <div className="old__rule">
+    <div className="old__state">
+      <h2>Automatic deletion is {byAge ? "on" : "off"}</h2>
+      {devices > 0 && <p>{when(byAge, first)}</p>}
+      {byAge && <ChannelWarning />}
+      {ran && (
         <p>
-          <strong>{byAge ? "Old devices are deleted by themselves." : "Nothing is deleted by itself."}</strong>{" "}
-          {byHand ? "Administrators can delete a device on its page." : "Manual deletion is off."}
+          The last run was {whenWords(ran.at)} and deleted {ran.deleted === 0 ? "nothing" : counted(ran.deleted, "device")} ({deleted.toLocaleString("en")} in total).
         </p>
-        <p>
-          {byAge ? "A device can go" : "If it were turned on, a device could go"} once nobody has seen it for {span(keptDays)}, or for {span(randomizedDays)} if its MAC address is randomized, as with phones. It must also have been hidden for at least seven days. <strong>Nobody can undo that.</strong>
-        </p>
-      </div>
-      <ol className="old">
-        {forecasts.map((f, n) => (
-          <Then key={n} when={whens[n]!} of={f} all={devices} />
-        ))}
-      </ol>
-      <p className="old__note">
-        Today shows one run, which checks up to 500 devices, oldest first. Each is checked again before deletion. Later estimates cover multiple runs. This goes by the devices that aren't here now, as if none of them came back. Those that are here can leave too, and then it's more. Time in which an eye was broken doesn't count, so it can also take longer.
-      </p>
-    </>
+      )}
+      {paused.length > 0 && (
+        <ul className="old__paused">
+          {paused.map(({ site, eye, since }) => (
+            <li key={eye.id}>
+              <strong>
+                Paused at <Untrusted text={called(site, "site")} />:
+              </strong>{" "}
+              the eye{" "}
+              <Link to={eyePath(eye.id)}>
+                <Untrusted text={called(eye, "eye")} />
+              </Link>{" "}
+              {since ? `hasn't been heard since ${dayWords(since)}` : "was never heard"}.
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The notices go to the same channels as a silent eye, but have no site of their own. */
+function ChannelWarning() {
+  const { data, error } = useQuery({ ...notificationsQuery(useMonitorApi()), staleTime: 0, refetchOnMount: "always", retry: false });
+  if (error) return <p role="alert">Panoptes couldn't check who gets <Link to="/monitor/alerts">deletion notices</Link>.</p>;
+  if (!data) return <p role="status">Checking who gets deletion notices…</p>;
+  const enabled = data.channels.filter((c) => c.settings.enabled);
+  const to = data.triggers.find((t) => t.id === "eye_offline")?.to;
+  if (to?.some((s) => !s.siteIds && enabled.some((c) => c.id === s.channelId))) return null;
+  return (
+    <p role="alert">
+      Nobody will get a deletion notice because{" "}
+      {data.channels.length === 0 ? (
+        <Link to="/monitor/channels/add">no channel is set up</Link>
+      ) : enabled.length === 0 ? (
+        <Link to="/monitor/channels">all channels are off</Link>
+      ) : (
+        <Link to="/monitor/alerts">no channel gets “Eye offline” alerts for all sites</Link>
+      )}.
+    </p>
   );
 }
 
@@ -62,22 +104,22 @@ function Outlook({ of }: { of: Old }) {
 function Doubt({ clock: { day, trusted, days, person } }: { clock: DoubtedClock }) {
   const api = useSettingsApi();
   const queries = useQueryClient();
-  const today = utcDayWords(new Date(`${day}T00:00Z`), new Date(0)); // with the year, which matters here
-  const until = trusted ? `Until that's settled, history is only deleted if it was too old by ${utcDayWords(new Date(`${trusted}T00:00Z`), new Date(0))}, the last day without doubt.` : "Until that's settled, no history is deleted.";
+  const until = trusted
+    ? `Only history already too old on ${utcDayWords(new Date(`${trusted}T00:00Z`), new Date(0))} can be deleted.`
+    : "No history can be deleted yet.";
   if (!person) {
+    const today = utcDayWords(new Date(`${day}T00:00Z`), new Date(0));
     return (
-      <p className="old__clock">
-        <strong>Panoptes isn't sure of the date yet.</strong> Its server says it's {today} in UTC. {until} That takes {counted(days, "more day")} on which Panoptes is running.
-      </p>
+      <div className="old__clock">
+        <p>Panoptes needs {counted(days, "more day")} to check the server's date ({today} UTC).</p>
+        <p>{until}</p>
+      </div>
     );
   }
   return (
     <section className="old__clock" aria-labelledby="clock">
       <h2 id="clock">What's today's date?</h2>
-      <p>This server's clock may have jumped, or Panoptes was off for long. {until}</p>
-      <p>
-        <strong>With a wrong date, history that's still wanted would be deleted, and that can't be undone.</strong>
-      </p>
+      <p>{until}</p>
       <Form
         action="Confirm the date"
         busyAction="Confirming it…"
@@ -86,9 +128,29 @@ function Doubt({ clock: { day, trusted, days, person } }: { clock: DoubtedClock 
           await queries.invalidateQueries({ queryKey: partQuery(api, "oldDevices").queryKey });
         }}
       >
-        <TextField label="Today's date" name="today" type="date" required hint="Look at a phone or another clock, not at this page." />
+        <TextField label="Today's date" name="today" type="date" required />
+        <p><strong>Confirming the wrong date can permanently delete history.</strong></p>
       </Form>
     </section>
+  );
+}
+
+/** When the first ones go, in a sentence. */
+function when(on: boolean, first?: Date): string {
+  if (!first) return "None of the devices that are away can go.";
+  if (!on) return `If it were on, nothing would go before ${dayWords(first)}.`;
+  return first.getTime() <= Date.now() ? "Old devices are going now." : `Nothing goes before ${dayWords(first)}.`;
+}
+
+function Rules({ of: { keptDays, randomizedDays } }: { of: Old }) {
+  return (
+    <details className="more old__rules">
+      <summary>When a device could go</summary>
+      <p>A device has to be unseen for {keptDays} days{randomizedDays < keptDays && `, or ${randomizedDays} with a randomized MAC address`}.</p>
+      <p>A day only counts if every eye at its site was watching.</p>
+      <p>One with a name, a tag or a note, or marked as known, stays.</p>
+      <p>A notice goes out a week before the first ones go.</p>
+    </details>
   );
 }
 
@@ -96,6 +158,7 @@ function Doubt({ clock: { day, trusted, days, person } }: { clock: DoubtedClock 
 function Then({ when, of, all }: { when: string; of: DeletionForecast; all: number }) {
   const { at, goes, first, kept, alerted } = of;
   const rest = goes - first.length;
+  const stay = kept + alerted;
   return (
     <li className="old__then">
       <h2>
@@ -120,21 +183,7 @@ function Then({ when, of, all }: { when: string; of: DeletionForecast; all: numb
           {rest > 0 && ` and ${rest.toLocaleString("en")} more`}
         </p>
       )}
-      {kept + alerted > 0 && <p className="old__stays">{staying(kept, alerted)}</p>}
+      {stay > 0 && <p className="old__stays">{stay.toLocaleString("en")} {stay === 1 ? "is" : "are"} as old and would stay</p>}
     </li>
   );
-}
-
-function staying(kept: number, alerted: number): string {
-  const as = "as old and would stay";
-  if (alerted === 0) return `${kept} ${kept > 1 ? "are" : "is"} ${as}, because of network settings, switch use or changes people made to ${kept > 1 ? "them" : "it"}.`;
-  if (kept === 0) return `${alerted} ${alerted > 1 ? "are" : "is"} ${as}, because of an alert.`;
-  return `${kept + alerted} are ${as}: ${kept} because of network settings, switch use or changes people made to ${kept > 1 ? "them" : "it"}, and ${alerted} because of an alert.`;
-}
-
-/** Such as "2 years", "half a year" or "200 days". */
-function span(days: number): string {
-  if (days === 180) return "half a year";
-  if (days % 365 === 0) return counted(days / 365, "year");
-  return counted(days, "day");
 }

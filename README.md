@@ -3,6 +3,8 @@
 Panoptes keeps a searchable inventory of your network. You run it on your own server and create the first
 administrator account there. Try searches like these to find remote desktops or certificates about to expire.
 
+[See what it looks like](https://melonsmasher.github.io/Panoptes/), or [try the demo](https://melonsmasher.github.io/Panoptes/demo/) with made-up devices.
+
 ![The start page: every address range as a strip with a bar for each device, what needs a look, and saved searches](docs/pictures/home.png)
 
 ```

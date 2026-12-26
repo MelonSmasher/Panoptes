@@ -5,9 +5,9 @@ if ($env:PANOPTES_NPS_INSTALL_TEST -ne '1') { return }
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $PSVersionTable.PSEdition -ne 'Desktop') { throw 'Requires hosted Windows PowerShell.' }
 . "$PSScriptRoot/PanoptesSignIns.ps1"
-$base = Get-SignInFolder
-$scheduler = Get-SignInScheduler
-if ((Get-SignInTask $scheduler $base) -or (Test-Path -LiteralPath $base) -or (Test-Path -LiteralPath "$base.lock")) {
+$base = Get-SenderFolder
+$scheduler = Get-SenderScheduler
+if ((Get-SenderTask $scheduler $base) -or (Test-Path -LiteralPath $base) -or (Test-Path -LiteralPath "$base.lock")) {
     throw 'The runner already has a sender.'
 }
 
@@ -15,11 +15,43 @@ if ((Get-SignInTask $scheduler $base) -or (Test-Path -LiteralPath $base) -or (Te
 function Read-Host {
     [CmdletBinding()]
     param([string]$Prompt, [switch]$AsSecureString)
-    if (-not $AsSecureString) { return $testUrl }
+    if (-not $AsSecureString) { throw "Asked for more than the key: $Prompt" }
     $value = [Security.SecureString]::new()
     foreach ($character in $testKey.ToCharArray()) { $value.AppendChar($character) }
     $value.MakeReadOnly()
     $value
+}
+
+# The download as Panoptes makes it: the files that it has, and its address. Windows marks what comes from a browser.
+$download = [IO.Path]::Combine([Environment]::GetFolderPath('UserProfile'), "panoptes-test-$PID")
+function New-TestDownload($Url) {
+    $folder = "$download/pack/panoptes-signins"
+    $null = [IO.Directory]::CreateDirectory($folder)
+    foreach ($from in $PSScriptRoot, "$PSScriptRoot/../shared") {
+        $list = [regex]::Match([IO.File]::ReadAllText("$from/files.go"), '(?m)^//go:embed (.+)$').Groups[1].Value.Trim() -split ' '
+        if ($list.Count -lt 2) { throw 'Cannot read the list of files' }
+        foreach ($file in $list) { [IO.File]::Copy("$from/$file", "$folder/$file") }
+    }
+    [IO.File]::WriteAllText("$folder/address.txt", "$Url`r`n")
+    Compress-Archive -Path $folder -DestinationPath "$download/panoptes-signins-dev.zip" -ErrorAction Stop
+    Remove-Item -LiteralPath "$download/pack" -Recurse -Force -ErrorAction Stop
+    Set-Content -LiteralPath "$download/panoptes-signins-dev.zip" -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3" -ErrorAction Stop
+}
+
+# Exactly what the page says, in the folder with the download.
+function Start-TestInstallation {
+    Push-Location -LiteralPath $download -ErrorAction Stop
+    try { Unblock-File .\panoptes-signins-dev.zip; Expand-Archive .\panoptes-signins-dev.zip . -Force; .\panoptes-signins\Install-PanoptesSignIns.ps1 }
+    finally { Pop-Location }
+}
+
+function Assert-TestFailure($Reason, [scriptblock]$Action) {
+    try { & $Action } catch {
+        if ($_.Exception.Message -notlike "*$Reason*") { throw }
+        if ((Get-SenderTask $scheduler $base) -or (Test-Path -LiteralPath $base) -or (Test-Path -LiteralPath "$base.lock")) { throw "Something is left after: $Reason" }
+        return
+    }
+    throw "Expected: $Reason"
 }
 
 function Get-TestPosition { [long]([IO.File]::ReadAllText("$base/state/Security.xml") | ConvertFrom-Json).Number }
@@ -74,18 +106,37 @@ function Test-LogSearch {
 Add-Type -Path "$PSScriptRoot/TestReceiver.cs" -ErrorAction Stop
 $first = 'nps_' + ('a' * 43)
 $second = 'nps_' + ('b' * 43)
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process -Force -ErrorAction Stop
 $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
 $certificate = New-SelfSignedCertificate -Subject 'CN=127.0.0.1' -TextExtension '2.5.29.17={text}DNS=127.0.0.1&IPAddress=127.0.0.1' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter ([datetime]::Now.AddHours(1)) -ErrorAction Stop
+$receiver = $null
 try {
+    $receiver = [Panoptes.TestReceiver]::new($certificate, $first, $second)
+    $null = [IO.Directory]::CreateDirectory($download)
+    New-TestDownload "https://127.0.0.1:$($receiver.Port)/api/v1/network-signins"
+    $testKey = $first
     $public = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData)
+
+    # A script with the mark does not run. That is why the command takes it off first.
+    [IO.File]::WriteAllText("$download/marked.ps1", '1')
+    Set-Content -LiteralPath "$download/marked.ps1" -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3" -ErrorAction Stop
+    Assert-TestFailure 'marked.ps1' { & "$download/marked.ps1" }
+    # Windows does not know the certificate yet. The real task has to say so, and everything has to go again.
+    Assert-TestFailure 'does not trust the certificate' { Start-TestInstallation }
+    if ($receiver.FirstCount) { throw 'The sender trusted an unknown certificate' }
+
     $store.Open('ReadWrite')
     try {
         $store.Add($public)
-        $receiver = [Panoptes.TestReceiver]::new($certificate, $first, $second)
+        # Others could change what SYSTEM runs.
+        $open = [IO.Directory]::GetAccessControl("$download/panoptes-signins")
+        $users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+        $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($users, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+        [IO.Directory]::SetAccessControl("$download/panoptes-signins", $open)
+        Assert-TestFailure 'can change' { & "$download/panoptes-signins/Install-PanoptesSignIns.ps1" }
+        Remove-Item -LiteralPath "$download/panoptes-signins" -Recurse -Force -ErrorAction Stop
         try {
-            $testUrl = "https://127.0.0.1:$($receiver.Port)/api/v1/network-signins"
-            $testKey = $first
-            & "$PSScriptRoot/Install-PanoptesSignIns.ps1"
+            Start-TestInstallation
             if ($receiver.FirstCount -lt 1 -or -not [IO.File]::Exists("$base/state/Security.xml")) { throw 'No first report or bookmark' }
             $count = $receiver.FirstCount
             $position = Get-TestPosition
@@ -93,29 +144,35 @@ try {
             $timer = [Diagnostics.Stopwatch]::StartNew()
             do {
                 Start-Sleep -Seconds 1
-                $task = Get-SignInTask $scheduler $base
+                $task = Get-SenderTask $scheduler $base
                 if ($timer.Elapsed.TotalSeconds -gt 180) {
                     $newest = Get-WinEvent -LogName Security -MaxEvents 1 -ErrorAction Stop
                     throw "$($receiver.FirstCount - $count) automatic reports, result $($task.LastTaskResult), bookmark $position, now $(Get-TestPosition), log $($newest.RecordId)"
                 }
             } while ($receiver.FirstCount -le $count -or $task.State -in 2,4 -or (Get-TestPosition) -le $position)
-            $status = & "$PSScriptRoot/Get-PanoptesSignIns.ps1"
+            $status = & "$download/panoptes-signins/Get-PanoptesSignIns.ps1"
             if (-not $status.Working -or $status.LastError) { throw "Automatic run failed. $($status.Result)" }
 
+            # An update with only Enter keeps the key.
+            $count = $receiver.FirstCount
+            $testKey = ''
+            Start-TestInstallation
+            if ($receiver.FirstCount -le $count) { throw 'Enter did not keep the key' }
             $testKey = $second
-            & "$PSScriptRoot/Install-PanoptesSignIns.ps1"
+            Start-TestInstallation
             if ($receiver.SecondCount -lt 1) { throw 'The updated task did not use the second key' }
         } finally {
-            try { & "$PSScriptRoot/Remove-PanoptesSignIns.ps1" }
-            finally { $receiver.Dispose() }
+            & "$PSScriptRoot/Remove-PanoptesSignIns.ps1"
         }
-        if ((Get-SignInTask $scheduler $base) -or (Test-Path -LiteralPath $base) -or (Test-Path -LiteralPath "$base.lock")) {
+        if ((Get-SenderTask $scheduler $base) -or (Test-Path -LiteralPath $base) -or (Test-Path -LiteralPath "$base.lock")) {
             throw 'Removal left a task, folder or lock.'
         }
     } finally {
         try { $store.Remove($public) } finally { $store.Close() }
     }
 } finally {
+    if ($receiver) { $receiver.Dispose() }
+    if ([IO.Directory]::Exists($download)) { Remove-Item -LiteralPath $download -Recurse -Force -ErrorAction Stop }
     Remove-Item -LiteralPath "Cert:\LocalMachine\My\$($certificate.Thumbprint)" -DeleteKey -Force -ErrorAction Stop
 }
 # The job fails unless it sees this.

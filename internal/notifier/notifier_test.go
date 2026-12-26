@@ -75,6 +75,7 @@ func TestTroubleIsUrgent(t *testing.T) {
 		{Detail: &eventsv1.Event_EyeOverrun{}}, {Detail: &eventsv1.Event_BusFilling{}}, {Detail: &eventsv1.Event_BusSetAside{}},
 		{Detail: &eventsv1.Event_BusSuspended{}}, {Detail: &eventsv1.Event_BusUnguarded{}}, {Detail: &eventsv1.Event_BusGuarded{}},
 		{Detail: &eventsv1.Event_DiskFilling{}}, {Detail: &eventsv1.Event_DiskFreed{}},
+		{Detail: &eventsv1.Event_DeletionAnnounced{}}, {Detail: &eventsv1.Event_DeletionDone{}},
 		{Detail: &eventsv1.Event_WorkerUnguarded{}}, {Detail: &eventsv1.Event_WorkerGuarded{}},
 		{Detail: &eventsv1.Event_SwitchUnread{}}, {Detail: &eventsv1.Event_SwitchReadAgain{}},
 	} {

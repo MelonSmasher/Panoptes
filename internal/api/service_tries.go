@@ -52,7 +52,7 @@ type serviceTry struct {
 	// all counts every try that could be this account's, whoever made it and whatever became of it. It's for everybody but people who
 	// sign in.
 	all bool
-	// also is written down together with what became of it, or neither is. nil for nothing.
+	// also is written down together with what became of it. If it can't be, that's written down alone. nil for nothing.
 	also alsoWritten
 }
 
@@ -65,6 +65,10 @@ type alsoWritten func(ctx context.Context, tx pgx.Tx, why directory.Why) error
 // for them, or one with a wrong password would keep everybody out of all of them.
 const itsTries = `org_id = $1 AND (account = $2 OR (login = 'any' OR $4 AND (login <> '' OR settings <> '')) AND ($6 OR settings = ''))`
 
+// isOpen are the tries whose answer can still come. $3 is answered. One that's later than now isn't: the clock was set back since, and
+// nobody can tell when that was.
+const isOpen = `(state = 'open' AND tried_at > clock_timestamp() - $3::interval AND tried_at <= clock_timestamp())`
+
 // used counts the tries that a service account has had since it was last quiet for $5. People's refusals are forgotten by themselves as
 // well, unless $6. $3 is answered.
 const used = `
@@ -74,8 +78,8 @@ const used = `
 	theirs AS (SELECT CASE WHEN max(tried_at) > clock_timestamp() - $5::interval THEN coalesce(max(tried_at) FILTER (WHERE pause >= $5::interval), '-infinity') ELSE 'infinity' END AS at FROM p)
 	SELECT count(*) FILTER (WHERE state = 'refused' AND peoples AND ($6 OR tried_at >= (SELECT at FROM theirs))),
 	count(*) FILTER (WHERE state = 'refused' AND NOT peoples),
-	count(*) FILTER (WHERE state = 'open' AND tried_at > clock_timestamp() - $3::interval),
-	count(*) FILTER (WHERE state = 'lost' OR state = 'open' AND tried_at <= clock_timestamp() - $3::interval),
+	count(*) FILTER (WHERE ` + isOpen + `),
+	count(*) FILTER (WHERE state = 'lost' OR state = 'open' AND NOT ` + isOpen + `),
 	clock_timestamp() - max(tried_at)
 	FROM t WHERE tried_at >= (SELECT at FROM since)`
 
@@ -149,12 +153,19 @@ func (s *Server) wasSent(ctx context.Context, t serviceTry, hash [sha256.Size]by
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writing)
 	defer cancel()
 	if t.also != nil {
-		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			if err := wasSentIn(ctx, tx, t, hash, id, why); err != nil {
 				return err
 			}
 			return t.also(ctx, tx, why)
 		})
+		if err == nil {
+			return nil
+		}
+		// Whatever the rest waited for, the directory has counted the password.
+		alone, cancel := context.WithTimeout(context.WithoutCancel(ctx), writing)
+		defer cancel()
+		return errors.Join(err, wasSentIn(alone, s.pool, t, hash, id, why))
 	}
 	return wasSentIn(ctx, s.pool, t, hash, id, why)
 }
@@ -165,9 +176,10 @@ func wasSentIn(ctx context.Context, q interface {
 	switch why {
 	case "", directory.MustChange:
 		// It was right. So were the lost ones with the same settings, which sent the same password. One that still waits for its
-		// answer gets its own, and a refusal stays one: the directory has counted it.
+		// answer gets its own, and a refusal stays one: the directory has counted it. What's later than now is from a clock that was ahead,
+		// and would count until then.
 		_, err = q.Exec(ctx, `
-			DELETE FROM sign_on_tries WHERE org_id = $1 AND account = $2 AND (try_id = $3
+			DELETE FROM sign_on_tries WHERE org_id = $1 AND account = $2 AND (try_id = $3 OR tried_at > clock_timestamp()
 				OR settings <> '' AND settings = $4 AND (state = 'lost' OR state = 'open' AND tried_at <= clock_timestamp() - $5::interval))`,
 			t.orgID, hash[:], id, t.settings, answered)
 	case directory.Refused:
@@ -347,11 +359,14 @@ type unasked struct {
 
 // sendByItself lets a password go out for which nobody waits. There's one rule for that, whoever else uses the account, and nothing to
 // count: in the quiet window, no try of this account, or of one that could be it, was refused or is without an answer, and none was
-// refused within a day. Whatever was before the directory last took this very password doesn't count.
+// refused within a day. Whatever was before the directory last took this very password doesn't count. If that was later than now, the clock
+// was wrong then, and nobody can tell what was before it.
 //
 // So a wrong password never goes out twice in one window without a person's hand, however few of them a domain allows.
 func (s *Server) sendByItself(ctx context.Context, u unasked) (sent func(directory.Why) error, err error) {
 	hash, id := sha256.Sum256([]byte(accountOf(u.login))), db.NewID()
+	// Whoever waits here has the turn that people's sign-ins need.
+	enough := time.After(2 * answered)
 	for {
 		wait, open, err := s.reserveByItself(ctx, u, hash, id)
 		switch {
@@ -361,6 +376,8 @@ func (s *Server) sendByItself(ctx context.Context, u unasked) (sent func(directo
 			select {
 			case <-time.After(50 * time.Millisecond):
 				continue
+			case <-enough:
+				return nil, &notYetError{u.quiet}
 			case <-ctx.Done():
 				return nil, fmt.Errorf("waiting for the service account: %w", ctx.Err())
 			}
@@ -400,9 +417,9 @@ func (s *Server) reserveByItself(ctx context.Context, u unasked, hash [sha256.Si
 		var now time.Time
 		var last, refused *time.Time
 		if err := tx.QueryRow(ctx, `
-			SELECT clock_timestamp(), coalesce(bool_or(state = 'open' AND tried_at > clock_timestamp() - $3::interval), false),
-				max(tried_at) FILTER (WHERE state <> 'open' OR tried_at <= clock_timestamp() - $3::interval), max(tried_at) FILTER (WHERE state = 'refused')
-			FROM sign_on_tries WHERE `+itsTries+` AND tried_at > coalesce($5::timestamptz, '-infinity')`,
+			SELECT clock_timestamp(), coalesce(bool_or(`+isOpen+`), false),
+				max(tried_at) FILTER (WHERE NOT `+isOpen+`), max(tried_at) FILTER (WHERE state = 'refused')
+			FROM sign_on_tries WHERE `+itsTries+` AND tried_at > coalesce(CASE WHEN $5::timestamptz <= clock_timestamp() THEN $5::timestamptz END, '-infinity')`,
 			u.orgID, hash[:], answered, !isDN(u.login), accepted, true).Scan(&now, &open, &last, &refused); err != nil {
 			return fmt.Errorf("looking at the tries of an account: %w", err)
 		}

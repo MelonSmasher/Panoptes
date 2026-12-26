@@ -18,9 +18,9 @@ func TestIntegrationDevicesOfALife(t *testing.T) {
 		kept, randomized int
 		gone             string
 	}{
-		{"as it begins", 730, 180, "cabin-tablet laptop-private-14-months left-behind scrapped"},
+		{"two years and half a year", 730, 180, "cabin-tablet laptop-private-14-months left-behind scrapped"},
 		{"the least that's allowed", 180, 90, "cabin-printer cabin-tablet cabinet-switch laptop-14-months laptop-private-14-months left-behind school-phone-long scrapped yearly-server"},
-		{"longer", 800, 450, "left-behind scrapped"},
+		{"as it begins", int(DefaultKept / day), int(DefaultRandomized / day), "left-behind scrapped"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

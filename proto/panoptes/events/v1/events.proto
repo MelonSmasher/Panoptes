@@ -130,6 +130,9 @@ message Event {
     // From the role disk.
     DiskFilling disk_filling = 138;
     DiskFreed disk_freed = 139;
+    // From ingest.
+    DeletionAnnounced deletion_announced = 160;
+    DeletionDone deletion_done = 161;
     RuleMatched rule_matched = 122;
     RuleFailing rule_failing = 202;
     RuleWorksAgain rule_works_again = 203;
@@ -913,6 +916,25 @@ message DiskFilling {
   uint64 fastest_bytes_per_day = 7;
   // The eyes that have sent far more than eyes usually do. Something may be wrong with them.
   repeated LoudEye loud_eyes = 8;
+}
+
+// Old devices will be deleted by themselves from a week later on. It's sent before the first ones go, and again if that was turned on
+// anew, if they go sooner than before, or if none has gone for a month.
+message DeletionAnnounced {
+  // How many would be gone at that time, if none of them was seen or changed until then.
+  uint64 devices = 1;
+  // Nothing goes before that. Always set.
+  google.protobuf.Timestamp from = 2;
+  // After how many days that nobody has seen one, and after how many if it makes up its MAC address.
+  uint32 kept_days = 3;
+  uint32 randomized_days = 4;
+}
+
+// Old devices were deleted by themselves. It's sent once for each day on which any were, when that's over.
+message DeletionDone {
+  // The beginning of that day, in UTC. Always set.
+  google.protobuf.Timestamp day = 1;
+  uint64 devices = 2;
 }
 
 // There's room again on a disk that DiskFilling was about.

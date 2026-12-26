@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// foreseen is how far the forecasts look ahead.
-	halfAYear, twoYears = 182 * 24 * time.Hour, 730 * 24 * time.Hour
+	// The forecasts look so far ahead. Devices stay for more than a year or two, so anything sooner would say little.
+	aYear, threeYears = 365 * 24 * time.Hour, 3 * 365 * 24 * time.Hour
 	// namedFirst is how many devices each has with their names.
 	namedFirst = 5
 	// foreseeingTakes is how long it may take.
@@ -42,6 +42,9 @@ func (s settingsService) ForecastDeletion(ctx context.Context, _ *connect.Reques
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM devices WHERE org_id = $1 AND status <> 'merged'`, org).Scan(&resp.Devices); err != nil {
 			return fmt.Errorf("counting devices: %w", err)
 		}
+		if err := s.aboutRuns(ctx, tx, org, now, rules, resp); err != nil {
+			return err
+		}
 		clock, err := inventory.ReadClock(ctx, tx)
 		if err != nil {
 			return err
@@ -52,7 +55,7 @@ func (s settingsService) ForecastDeletion(ctx context.Context, _ *connect.Reques
 				resp.Clock.Trusted = clock.Trusted.Format(time.DateOnly)
 			}
 		}
-		for _, ahead := range []time.Duration{0, halfAYear, twoYears} {
+		for _, ahead := range []time.Duration{0, aYear, threeYears} {
 			o, err := deletion.Foresee(ctx, tx, org, now.Add(ahead), now, rules)
 			if err != nil {
 				return err
@@ -73,6 +76,60 @@ func (s settingsService) ForecastDeletion(ctx context.Context, _ *connect.Reques
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// aboutRuns adds when the first devices go, what has gone, and what holds it up.
+func (s settingsService) aboutRuns(ctx context.Context, tx pgx.Tx, org string, now time.Time, rules deletion.Rules, resp *apiv1.ForecastDeletionResponse) error {
+	state, err := deletion.StateOf(ctx, tx, org)
+	if err != nil {
+		return err
+	}
+	resp.RanAt, resp.RanDeleted, resp.Deleted, resp.MostAtOnce = timestamp(state.Ran), uint32(state.Deleted), uint64(state.Total), deletion.BatchLimit //nolint:gosec // they're counts
+	first, err := deletion.First(ctx, tx, org, "", now, rules)
+	if err != nil {
+		return err
+	}
+	resp.FirstAt = timestamp(afterNotice(first, state, now))
+	counted, err := deletion.WatchedFrom(ctx, tx, org)
+	if err != nil {
+		return err
+	}
+	resp.CountedFrom = timestamp(counted)
+	paused, err := deletion.PausedBy(ctx, tx, org, now)
+	for _, p := range paused {
+		resp.Paused = append(resp.Paused, &apiv1.ForecastDeletionResponse_Paused{Site: &apiv1.Named{Id: p.Site, Name: p.SiteName}, Eye: &apiv1.Named{Id: p.Eye, Name: p.EyeName}, Since: timestamp(p.Since)})
+	}
+	return err
+}
+
+// afterNotice puts a time off until people have had their week.
+func afterNotice(at *time.Time, state deletion.State, now time.Time) *time.Time {
+	if at == nil {
+		return nil
+	}
+	from, told := state.From(now)
+	if !told {
+		from = now.Add(deletion.Notice)
+	}
+	if at.Before(from) {
+		return &from
+	}
+	return at
+}
+
+// goesAt returns when a device is deleted by itself at the earliest. Nil: it isn't.
+func (s *Server) goesAt(ctx context.Context, org, id string) (*time.Time, error) {
+	rules, on, err := deletion.RulesOf(ctx, s.pool, org)
+	if err != nil || !on {
+		return nil, err
+	}
+	now := s.now()
+	state, err := deletion.StateOf(ctx, s.pool, org)
+	if err != nil {
+		return nil, err
+	}
+	at, err := deletion.First(ctx, s.pool, org, id, now, rules)
+	return afterNotice(at, state, now), err
 }
 
 // ConfirmClock implements the service.

@@ -1,0 +1,28 @@
+body {
+  width: 1200px;
+  height: 630px;
+  overflow: hidden;
+  background: radial-gradient(circle at 1000px 462px, #000 180px, transparent 181px) #e4000f;
+  color: #000;
+}
+
+.top__name {
+  gap: 16px;
+  padding: 40px 33px 0;
+  font-size: 34px;
+}
+
+h1 {
+  padding: 32px 33px 0;
+  font-size: 106px;
+  letter-spacing: -0.02em;
+  line-height: 0.98;
+}
+
+/* The first two of the ranges. */
+.network {
+  position: absolute;
+  top: 462px;
+  height: 168px;
+  overflow: hidden;
+}

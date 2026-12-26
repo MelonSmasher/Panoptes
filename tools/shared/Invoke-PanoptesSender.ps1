@@ -11,7 +11,7 @@ if ($null -ne $marker) {
     $attempt, $before = $marker -split ' '
     # The installer keeps this name for as long as this very test runs. Windows drops it if the installer dies.
     $live = $null
-    if ($attempt -and [Threading.Mutex]::TryOpenExisting("Global\Panoptes-NPS-$attempt", [ref]$live)) {
+    if ($attempt -and [Threading.Mutex]::TryOpenExisting("Global\Panoptes-sender-$attempt", [ref]$live)) {
         $live.Dispose()
         $checking = $true
     }
@@ -36,7 +36,9 @@ try {
         $key.MakeReadOnly()
     } finally { [Array]::Clear($bytes, 0, $bytes.Length) }
     $result = 1
-    $result = & "$PSScriptRoot/Send-NetworkSignIns.ps1" -Scheduled -CheckOnly:$checking -Endpoint $address -StateDirectory $state -Key $key
+    $send = @([IO.Directory]::GetFiles($PSScriptRoot, 'Send-*.ps1'))
+    if ($send.Count -ne 1) { throw 'There has to be one sender' }
+    $result = & $send[0] -Scheduled -CheckOnly:$checking -Endpoint $address -StateDirectory $state -Key $key
 } catch {
     if ($result -ne 12) { $result = 1 }
 } finally { $key.Dispose() }

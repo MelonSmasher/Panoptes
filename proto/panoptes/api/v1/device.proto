@@ -238,6 +238,9 @@ message Device {
   google.protobuf.Timestamp remembered_since = 38;
   // Administrators can delete devices here: somebody has turned that on.
   bool deletable = 40;
+  // When it's deleted by itself at the earliest, if nobody sees it until then. Unset if it isn't: that's off, or it stays because of what
+  // people have done with it.
+  google.protobuf.Timestamp goes_at = 45;
   // What kind of device it is. Unset if nothing says anything about that.
   Kind kind = 20;
   // Who made it, its model, its firmware and what it runs, as far as that's known from what it says itself. Each

@@ -40,7 +40,11 @@ const (
 // keepTime does what nobody sends a message for: claims whose wait is over, contests,
 // absence, services that expire, and old rows.
 func (i *Ingest) keepTime(ctx context.Context) error {
-	var tidied, partitioned, listened time.Time
+	var partitioned time.Time
+	quiet := &chores{every: min(quietEvery, i.cfg.Freshness/10), steps: []step{i.noticeQuiet, i.reviewSwitches, i.noticeSilentGear, i.recordDeletions}}
+	tidy := &chores{every: hourly, steps: []step{i.expireDevices, i.tidy, i.dropLists, i.tidySwitches, i.countAtHome, i.noticeChanges, i.noteWatched, i.sweepDeleted}}
+	// By itself, because it takes the longest.
+	old := &chores{every: hourly, steps: []step{i.deleteOld}}
 	last, doubt, person := "", false, false
 	for ctx.Err() == nil {
 		err := db.Alone(ctx, i.pool, timerLock, func(ctx context.Context) error {
@@ -63,24 +67,8 @@ func (i *Ingest) keepTime(ctx context.Context) error {
 					partitioned = now
 				}
 			}
-			steps := []step{i.indexReadings, i.syncCoverage, i.passTime, i.expireServices, i.forgetCharges, i.reviewVisitors, i.tellUnsure, i.nameByLease}
-			quiet, tidy := now.Sub(listened) >= min(quietEvery, i.cfg.Freshness/10), now.Sub(tidied) >= hourly
-			if quiet {
-				steps = append(steps, i.noticeQuiet, i.reviewSwitches, i.noticeSilentGear, i.recordDeletions)
-			}
-			if tidy {
-				steps = append(steps, i.expireDevices, i.tidy, i.dropLists, i.tidySwitches, i.countAtHome, i.noticeChanges, i.noteWatched, i.deleteOld, i.sweepDeleted)
-			}
-			if err := errors.Join(append(errs, i.tick(ctx, now, steps))...); err != nil {
-				return err
-			}
-			if quiet {
-				listened = now
-			}
-			if tidy {
-				tidied = now
-			}
-			return nil
+			steps := []step{i.indexReadings, i.syncCoverage, i.passTime, i.expireServices, i.forgetCharges, i.reviewVisitors, i.tellUnsure, i.nameByLease, quiet.do, tidy.do, old.do}
+			return errors.Join(append(errs, i.tick(ctx, now, steps))...)
 		})
 		if ctx.Err() != nil {
 			return nil //nolint:nilerr // told to stop
@@ -100,6 +88,42 @@ func (i *Ingest) keepTime(ctx context.Context) error {
 
 // step is one of the things that are due now and then in an organization.
 type step func(ctx context.Context, org string, now time.Time) error
+
+// chores are steps that needn't be taken all the time. Each is due by itself, so that one that fails doesn't have all the others done
+// again and again.
+type chores struct {
+	every time.Duration
+	steps []step
+	// last is when each was taken, or when it seems to have been: one that failed is due again a bit sooner.
+	last map[string][]time.Time
+}
+
+// again is how long a chore waits that has failed, if it isn't due sooner anyway.
+const again = 10 * time.Minute
+
+// do takes those that are due in an organization.
+func (c *chores) do(ctx context.Context, org string, now time.Time) error {
+	if c.last == nil {
+		c.last = map[string][]time.Time{}
+	}
+	if c.last[org] == nil {
+		c.last[org] = make([]time.Time, len(c.steps))
+	}
+	var errs []error
+	for n, step := range c.steps {
+		if now.Sub(c.last[org][n]) < c.every {
+			continue
+		}
+		c.last[org][n] = now
+		if err := step(ctx, org, now); err != nil {
+			errs = append(errs, err)
+			if c.every > again {
+				c.last[org][n] = now.Add(again - c.every)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
 
 // tick takes steps in every organization. What fails in one doesn't stop the rest.
 func (i *Ingest) tick(ctx context.Context, now time.Time, steps []step) error {

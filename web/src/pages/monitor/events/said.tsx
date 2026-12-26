@@ -2,6 +2,7 @@ import { PageChanged } from "../../search/parts/PageChange";
 import { DeviceName } from "../../../parts/DeviceName";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { dayWords, utcDayWords } from "../../../parts/dates";
 import { Pivots } from "../../../parts/Pivots";
 import { called, capital, counted, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
@@ -347,6 +348,11 @@ export function said({ type, device, site, detail }: Event): Said {
       };
     case "disk":
       return disk(type, detail);
+    case "old_devices": {
+      const which = <Link to="/settings/old-devices">{counted(detail.devices, "old device")}</Link>;
+      if (type === "deletion.done") return { who: which, what: `${detail.devices === 1 ? "Was" : "Were"} deleted for good on ${utcDayWords(detail.at)}` };
+      return { who: which, what: `Will be deleted for good from ${dayWords(detail.at)} on. Whatever has a name, a tag or a note, or is marked as known, stays` };
+    }
     case "service":
       return { who, what: serviceSentence(type, detail) };
     case "cert_changed":

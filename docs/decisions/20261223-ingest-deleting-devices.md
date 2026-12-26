@@ -19,6 +19,9 @@ for good. But what's deleted can't be brought back, and a leftover that points t
 - **By age, a mistake in the settings can't take what's in use.** The shortest is 180 days, or 90 for a device that makes up its MAC
   address, and it has to have been hidden for a week. Only days count on which all eyes at its site were there for at least 6
   hours (`watched_days`): otherwise everybody would go after an eye was broken for months.
+- **People are told a week before.** Days only count since they're noted, so the first ones go more than a year after somebody has turned
+  it on, when nobody thinks of it. A notice stops to hold when it's turned on again, when devices go sooner, or after a month without
+  any. Then there's another one, and another week. How many went is told once a day.
 - **Evidence from before the deletion doesn't bring it back.** An eye's outbox can be a week behind, so for that long the
   database keeps a keyed hash of each MAC address. That also goes for tables of switches that were stored before, and for
   neighbors that name it. Without a MAC address, as behind a router, nothing can tell, and the address gets a new device.

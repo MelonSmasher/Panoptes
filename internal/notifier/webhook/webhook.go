@@ -186,7 +186,10 @@ type Event struct {
 	//	                  state: disk_filling; holds, a list; urgent;
 	//	                  total_bytes; free_bytes; days_left, if that's known; fastest and
 	//	                  fastest_bytes_per_day, if something grows; eyes that sent a lot. Or
-	//	                  state: disk_freed; holds; total_bytes; free_bytes. Or state: restored, after
+	//	                  state: disk_freed; holds; total_bytes; free_bytes. Or state:
+	//	                  deletion_announced, if old devices will be deleted by themselves; devices, how
+	//	                  many; from; kept_days; randomized_days. Or state: deletion_done, once a day while
+	//	                  any go; devices; day. Or state: restored, after
 	//	                  a restore, to show that this channel works; backup_from. Or state:
 	//	                  clock_doubted, if somebody has to say whether the server's date is right;
 	//	                  day; trusted_day, the last one without doubt; free_bytes. Or state:

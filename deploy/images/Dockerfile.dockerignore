@@ -8,6 +8,8 @@
 !internal
 !web
 !deploy/install
+!tools/nps
+!tools/shared
 !deploy/compose/eye.yaml
 !deploy/compose/enrichment.yaml
 !deploy/compose/seccomp

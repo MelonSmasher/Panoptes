@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router";
 import { useSession } from "../auth/SessionGate";
+import { fromTop } from "../base";
 import { whenWords } from "../parts/dates";
 import "./version.css";
 
@@ -26,7 +27,7 @@ export function Version() {
       {outdated && (
         <p>
           These pages are still the old ones. {/* Not a <Link>: the browser has to get them again. */}
-          <a href={pathname + search}>Load the new ones</a>
+          <a href={fromTop(pathname + search)}>Load the new ones</a>
         </p>
       )}
     </div>

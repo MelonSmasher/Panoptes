@@ -352,6 +352,7 @@ var calls = map[string]rule{
 	exportPortsPattern: {least: viewers},
 	screenshotPattern:  {least: viewers},
 	logoPattern:        {least: viewers},
+	setupPattern:       {least: admins},
 	// Whatever else is under /api isn't there.
 	noCallPattern: {least: anybody},
 	// The web UI has nothing in it that's a secret. It asks for everything.
@@ -386,6 +387,7 @@ const (
 	exportPortsPattern = "GET /api/v1/export/ports"
 	screenshotPattern  = "GET /api/v1/screenshots/{id}"
 	logoPattern        = "GET /api/v1/logos/{name}"
+	setupPattern       = "GET /api/v1/setup/{name}"
 	signOnPattern      = "GET /api/v1/sign-on/return"
 	signOnToPattern    = "GET /api/v1/sign-on/return/{provider}"
 	noCallPattern      = "/api/"
@@ -399,7 +401,7 @@ func (s *Server) routes() map[string]http.HandlerFunc {
 		networkPostPattern:  nps.Handler(s.pool, s.networkSignInAttempt, s.log),
 		leasesPattern:       leases.Handler(s.pool, s.networkSignInAttempt, s.log, s.now),
 		scriptSearchPattern: s.scriptSearch, scriptCountPattern: s.scriptCount, scriptDevicePattern: s.scriptDevice, scriptExportPattern: s.scriptExport,
-		exportPattern: s.export, exportPortsPattern: s.exportPorts, screenshotPattern: s.screenshot, logoPattern: s.logo, signOnPattern: s.cameBack, signOnToPattern: s.cameBack, noCallPattern: http.NotFound,
+		exportPattern: s.export, exportPortsPattern: s.exportPorts, screenshotPattern: s.screenshot, logoPattern: s.logo, setupPattern: s.setupZip, signOnPattern: s.cameBack, signOnToPattern: s.cameBack, noCallPattern: http.NotFound,
 	}
 	if s.site != nil {
 		all[sitePattern] = s.site.ServeHTTP

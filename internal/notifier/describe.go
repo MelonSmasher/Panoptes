@@ -53,6 +53,7 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.NewGateway
 	case *eventsv1.Event_EyeOffline, *eventsv1.Event_EyeOnline, *eventsv1.Event_EyeUnapproved, *eventsv1.Event_EyeCopied, *eventsv1.Event_EyeOverrun,
 		*eventsv1.Event_EyeLastWatch, *eventsv1.Event_EyeDisagreement, *eventsv1.Event_SwitchClaimsHost, *eventsv1.Event_BusFilling, *eventsv1.Event_BusSetAside, *eventsv1.Event_DiskFilling, *eventsv1.Event_DiskFreed,
+		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone,
 		*eventsv1.Event_BusSuspended, *eventsv1.Event_BusUnguarded, *eventsv1.Event_BusGuarded, *eventsv1.Event_WorkerUnguarded, *eventsv1.Event_WorkerGuarded:
 		return alert.EyeOffline
 	case *eventsv1.Event_SwitchUnread, *eventsv1.Event_SwitchReadAgain:
@@ -425,6 +426,10 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		aboutDisk(detail.DiskFilling, what)
 	case *eventsv1.Event_DiskFreed:
 		aboutRoom(detail.DiskFreed, what)
+	case *eventsv1.Event_DeletionAnnounced:
+		n.aboutDeletion(detail.DeletionAnnounced, what)
+	case *eventsv1.Event_DeletionDone:
+		n.aboutDeleted(detail.DeletionDone, what)
 	case *eventsv1.Event_NotificationFailed:
 		n.aboutBroken(detail.NotificationFailed, what)
 	}

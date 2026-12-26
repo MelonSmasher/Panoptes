@@ -54,6 +54,8 @@ const names: Record<string, string> = {
   "device.rounds_off": "Devices that aren't scanned on every port any more",
   "disk.filling": "Disks that are filling up",
   "disk.freed": "Disks with room again",
+  "deletion.announced": "Old devices that will be deleted",
+  "deletion.done": "Old devices that were deleted",
   "notification.failed": "Alerts that nobody got",
 };
 

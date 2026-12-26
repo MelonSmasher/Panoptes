@@ -217,6 +217,15 @@ function Convert-Event($event) {
     $row
 }
 
+# Windows PowerShell says so itself. Newer ones only have the exception below it.
+function Test-Untrusted($failure) {
+    for ($fault = $failure.Exception; $fault; $fault = $fault.InnerException) {
+        if ($fault -is [Net.WebException]) { return $fault.Status -eq 'TrustFailure' }
+        if ($fault -is [Security.Authentication.AuthenticationException]) { return $true }
+    }
+    return $false
+}
+
 function Send-Page([object[]]$records) {
     $json = ConvertTo-Json -Compress -Depth 5 -InputObject @{ Oldest = $oldest; Gap = $gap; Records = $records }
     if ([Text.Encoding]::UTF8.GetByteCount($json) -gt 65536) {
@@ -230,7 +239,7 @@ function Send-Page([object[]]$records) {
     $content = [Net.Http.StringContent]::new($json, [Text.Encoding]::UTF8, 'application/json')
     try {
         try { $reply = $client.PostAsync($Endpoint, $content).GetAwaiter().GetResult() }
-        catch { if ($Scheduled) { exit 11 }; throw }
+        catch { if ($Scheduled) { exit $(if (Test-Untrusted $_) { 16 } else { 11 }) }; throw }
         try {
             if ([int]$reply.StatusCode -ne 200) {
                 if ($Scheduled) { exit ([int]$reply.StatusCode) }

@@ -25,7 +25,7 @@ const day = 24 * time.Hour
 
 var (
 	now   = time.Now().UTC().Truncate(time.Second)
-	rules = Rules{Kept: 730 * day, Randomized: DefaultRandomized}
+	rules = Rules{Kept: 730 * day, Randomized: 180 * day}
 )
 
 type fixture struct {
@@ -93,10 +93,10 @@ func (f *fixture) look(at time.Time) *Report {
 	return r
 }
 
-// settle turns on that old devices are deleted, and that administrators can delete any.
+// settle turns on that old devices are deleted, by the same days as rules, and that administrators can delete any.
 func (f *fixture) settle() {
 	f.Helper()
-	f.exec(`INSERT INTO deletion_settings (org_id, by_age, by_hand, set_at) VALUES ('acme', true, true, now())`)
+	f.exec(`INSERT INTO deletion_settings (org_id, by_age, by_hand, kept_days, randomized_days, set_at) VALUES ('acme', true, true, 730, 180, now())`)
 }
 
 func (f *fixture) super(sql string, args ...any) {

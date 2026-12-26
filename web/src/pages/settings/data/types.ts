@@ -530,7 +530,7 @@ export interface VisitorSettings {
   askNames: boolean;
 }
 
-/** What would be deleted by itself, now, in half a year and in two years. */
+/** What would be deleted by itself, now, in a year and in three years. */
 export interface OldDevices {
   byAge: boolean;
   byHand: boolean;
@@ -540,6 +540,18 @@ export interface OldDevices {
   /** All that there are, with the hidden ones. */
   devices: number;
   forecasts: DeletionForecast[];
+  /** When the first one can go, if none is seen until then. If it's off, that's as if it were turned on now. Without it, none can. */
+  first?: Date;
+  /** Since when days count, in UTC. */
+  countedFrom?: Date;
+  /** The last run, and how many it deleted. */
+  ran?: { at: Date; deleted: number };
+  /** How many have gone by themselves so far. */
+  deleted: number;
+  /** The most that go in one run. There's one each hour. */
+  mostAtOnce: number;
+  /** Eyes that aren't heard. Until they are, no days count at their sites. */
+  paused: { site: Named; eye: Named; since?: Date }[];
   /** Set if there's doubt about the server's date. Days are in UTC, such as 2026-12-24. */
   clock?: DoubtedClock;
 }

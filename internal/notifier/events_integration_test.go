@@ -580,6 +580,28 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"free_bytes":64424509440,"holds":["pictures"],"state":"disk_freed","total_bytes":107374182400}`,
 		},
 		{
+			what: "old devices that will go",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_DeletionAnnounced{DeletionAnnounced: &eventsv1.DeletionAnnounced{
+					Devices: 312, From: timestamppb.New(time.Date(2028, 3, 25, 5, 6, 0, 0, time.UTC)), KeptDays: 800, RandomizedDays: 450,
+				}}
+			}),
+			says: []string{
+				"312 old devices will be deleted for good from 2028-03-25 on", "Why: automatic deletion is on, and nobody has seen them for 800 days, or for 450 if their MAC address is randomized",
+				"To keep one: give it a name, a tag or a note, or mark it as known. It also stays if it's seen again until then",
+				`To stop it: docs/operations.md, "Deleting devices", has the command`,
+			},
+			details: `{"devices":312,"from":"2028-03-25T05:06:00Z","kept_days":800,"randomized_days":450,"state":"deletion_announced"}`,
+		},
+		{
+			what: "an old device that went",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_DeletionDone{DeletionDone: &eventsv1.DeletionDone{Devices: 1, Day: timestamppb.New(time.Date(2028, 3, 25, 0, 0, 0, 0, time.UTC))}}
+			}),
+			says:    []string{"1 old device was deleted on 2028-03-25", "If something is missing: only a backup from before that still has it"},
+			details: `{"day":"2028-03-25","devices":1,"state":"deletion_done"}`,
+		},
+		{
 			what: "a message that was put aside",
 			event: w.event("", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_BusSetAside{BusSetAside: &eventsv1.BusSetAside{Stream: "OBS", Subject: "obs.acme.hq.east.snapshot", Attempts: 3}}

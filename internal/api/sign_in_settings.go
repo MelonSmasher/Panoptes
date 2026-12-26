@@ -656,6 +656,12 @@ func accountOf(dn string) string {
 	if err != nil {
 		return "service " + strings.ToLower(dn)
 	}
+	// Before it's written anew: that makes numbers out of letters like É, and nobody can tell any more that it's an é.
+	for _, rdn := range parsed.RDNs {
+		for _, part := range rdn.Attributes {
+			part.Value = strings.ToLower(part.Value)
+		}
+	}
 	return "service " + strings.ToLower(parsed.String())
 }
 
@@ -1042,7 +1048,7 @@ func (s signInSettingsService) TurnOnDirectory(ctx context.Context, req *connect
 		if _, err := tx.Exec(ctx, `DELETE FROM `+d.table()+` WHERE org_id = $1 AND draft_id = $2`, who.orgID, d.id); err != nil {
 			return fmt.Errorf("deleting a draft: %w", err)
 		}
-		if err := sharedLoginTaken(ctx, tx, who.orgID, id, s.now()); err != nil {
+		if err := sharedLoginTaken(ctx, tx, who.orgID, id, s.now(), *d.tested); err != nil {
 			return err
 		}
 		if err := dropLinks(ctx, tx, who.orgID, issuer); err != nil {

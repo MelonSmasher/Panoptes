@@ -30,7 +30,7 @@ export type Server = {
 interface Source {
   servers(signal: AbortSignal): Promise<Server[]>;
   device(id: string, signal: AbortSignal): Promise<{ entries: SignIn[]; reportsMissing: boolean; gap?: Gap }>;
-  add(name: string): Promise<string>;
+  add(name: string): Promise<{ id: string; secret: string }>;
   remove(id: string): Promise<void>;
   revoke(id: string): Promise<void>;
 }
@@ -51,7 +51,10 @@ export const [useSignIns] = defineSource<Source>((transport) => {
       const { entries, reportsMissing, gap } = await client.listDeviceSignIns({ deviceId }, { signal });
       return { reportsMissing, gap: gap && { since: timestampDate(gap.since!), until: timestampDate(gap.until!) }, entries: entries.map((e) => ({ account: e.account, kind: e.kind, days: e.days, last: timestampDate(e.last!) })) };
     },
-    async add(name) { return (await client.createSignInServer({ name })).secret; },
+    async add(name) {
+      const { serverId, secret } = await client.createSignInServer({ name });
+      return { id: serverId, secret };
+    },
     async remove(serverId) { await client.deleteSignInServer({ serverId }); },
     async revoke(serverId) { await client.revokeSignInServer({ serverId }); },
   };
@@ -65,16 +68,23 @@ function sample(): Source {
     gaps: [{ since: ago(612), until: ago(500) }],
   }];
   if (sampleIsFull()) servers.push({ ...empty, id: "quiet", name: "North", clockAhead: ago(190), heard: ago(185), silent: true });
+  const added = new Map<string, number>();
   return {
-    async servers() { return servers; },
+    async servers() {
+      // A new one reports after a moment, as it would once somebody has run the installer.
+      servers = servers.map((s) => added.get(s.id)! < Date.now() ? { ...s, heard: s.heard ?? new Date() } : s);
+      return servers;
+    },
     async device(id) {
       const known = servers.some((s) => s.id === "example");
       const entries = known ? (sampleSignIns()[id]?.entries ?? []) : [];
       return { entries, reportsMissing: servers.some((s) => s.silent), gap: entries.length ? servers.flatMap((s) => s.gaps)[0] : undefined };
     },
     async add(name) {
-      servers = [...servers, { ...empty, id: crypto.randomUUID(), name }];
-      return "example-only";
+      const id = crypto.randomUUID();
+      servers = [...servers, { ...empty, id, name }];
+      added.set(id, Date.now() + 12000);
+      return { id, secret: `nps_${"example-".repeat(5)}key` };
     },
     async revoke(id) { servers = servers.map((s) => s.id === id ? { ...s, revoked: true, silent: false } : s); },
     async remove(id) { servers = servers.filter((s) => s.id !== id); },

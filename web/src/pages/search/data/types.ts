@@ -578,6 +578,8 @@ export interface Device {
   lastSeen: Date;
   /** Since when lists and the search leave it out, if they do. */
   hidden?: Date;
+  /** When it's deleted by itself at the earliest, if nobody sees it until then. Unset if it isn't. */
+  goes?: Date;
   /** Administrators can delete devices here: somebody has turned that on. */
   deletable?: boolean;
   /** The same as a Hit's. */

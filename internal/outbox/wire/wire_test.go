@@ -70,6 +70,8 @@ func TestEventTypes(t *testing.T) {
 		134: "bus.filling",
 		138: "disk.filling",
 		139: "disk.freed",
+		160: "deletion.announced",
+		161: "deletion.done",
 		135: "bus.set_aside",
 		150: "bus.suspended",
 		151: "bus.unguarded",

@@ -1,5 +1,7 @@
 // Helpers for the tests of the settings.
 
+import { MonitorApiProvider } from "../monitor/data/source";
+import type { MonitorApi } from "../monitor/data/types";
 import { SearchApiProvider } from "../search/data/context";
 import { createSampleApi } from "../search/data/sample";
 import { fakeAuth, page, renderApp, type Rendered } from "../../test/render";
@@ -14,6 +16,7 @@ interface Options {
   /** Calls that aren't here go to the sample. */
   api?: Partial<SettingsApi>;
   search?: Partial<SearchApi>;
+  monitor?: MonitorApi;
   auth?: ReturnType<typeof fakeAuth>;
   leave?(url: string): void;
   /** Opens windows. */
@@ -21,13 +24,15 @@ interface Options {
 }
 
 /** Renders the settings at an address, for an administrator unless auth says otherwise. */
-export function renderSettings(at: string, { api = {}, search: searches = {}, auth, leave, beside }: Options = {}): Rendered {
+export function renderSettings(at: string, { api = {}, search: searches = {}, monitor, auth, leave, beside }: Options = {}): Rendered {
   const settings: SettingsApi = { ...createSampleSettings(), ...api };
   const search: SearchApi = { ...createSampleApi(), ...searches };
   const Provided = () => (
     <SearchApiProvider value={search}>
       <SettingsApiProvider value={settings}>
-        <SettingsPage />
+        <MonitorApiProvider value={monitor ?? null}>
+          <SettingsPage />
+        </MonitorApiProvider>
       </SettingsApiProvider>
     </SearchApiProvider>
   );

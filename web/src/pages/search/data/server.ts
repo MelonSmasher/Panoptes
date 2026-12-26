@@ -535,6 +535,7 @@ function device(from?: ApiDevice): t.Device {
     firstSeen: date(from.firstSeenAt),
     lastSeen: date(from.lastSeenAt),
     hidden: maybeDate(from.hiddenAt),
+    goes: maybeDate(from.goesAt),
     deletable: from.deletable,
     isNew: from.isNew,
     edits: { name, tags, notes, known, type, maker, model, system: runs, virtual, reverseProxy },

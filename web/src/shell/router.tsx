@@ -28,7 +28,7 @@ export function routes(pages: Page[]): RouteObject[] {
 }
 
 export function createAppRouter(pages: Page[]) {
-  return createBrowserRouter(routes(pages));
+  return createBrowserRouter(routes(pages), { basename: import.meta.env.BASE_URL });
 }
 
 const Onward = () => <Navigate to={wasGoingTo()} replace />;

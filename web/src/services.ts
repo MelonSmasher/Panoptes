@@ -5,6 +5,7 @@ import { createTransport } from "./api/transport";
 import { serverAuth, type Auth } from "./auth/auth";
 import { sampleAuth } from "./auth/sample";
 import { linkFor, markFor, type Mark } from "./auth/trips";
+import { fromTop } from "./base";
 
 /** Everything the app gets from outside the page. Tests supply their own. */
 export interface Services {
@@ -49,7 +50,7 @@ export function createServices(): Services {
 
 /** Anything but a page could run in this one. */
 export function pageAt(url: string): string {
-  const to = new URL(url, window.location.href);
+  const to = new URL(fromTop(url), window.location.href);
   if (to.protocol !== "https:" && to.protocol !== "http:") throw new Error(`the server wants to lead to ${to.protocol}`);
   return to.href;
 }

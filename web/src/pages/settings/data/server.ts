@@ -255,9 +255,11 @@ export function serverApi(transport: Transport): t.SettingsApi {
     },
     visitors: async (signal) => (await settings.listVisitorNetworks({}, { signal })).networks.map(visitorNetwork),
     async oldDevices(signal) {
-      const { byAge, byHand, keptDays, randomizedDays, devices, forecasts, clock } = await settings.forecastDeletion({}, { signal });
+      const { byAge, byHand, keptDays, randomizedDays, devices, forecasts, firstAt, countedFrom, ranAt, ranDeleted, deleted, mostAtOnce, paused, clock } = await settings.forecastDeletion({}, { signal });
       return {
-        byAge, byHand, keptDays, randomizedDays, devices: Number(devices),
+        byAge, byHand, keptDays, randomizedDays, devices: Number(devices), deleted: Number(deleted), mostAtOnce,
+        first: firstAt && date(firstAt), countedFrom: countedFrom && date(countedFrom), ran: ranAt && { at: date(ranAt), deleted: ranDeleted },
+        paused: paused.map(({ site, eye, since }) => ({ site: named(site), eye: named(eye), since: since && date(since) })),
         clock: clock && { day: clock.day, trusted: clock.trusted || undefined, days: clock.days, person: clock.person },
         forecasts: forecasts.map(({ at, goes, first, kept, alerted }) => ({ at: date(at), goes: Number(goes), first: first.map(named), kept: Number(kept), alerted: Number(alerted) })),
       };

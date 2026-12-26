@@ -430,8 +430,8 @@ does, somebody else may have its keys: revoke it under Settings, Eyes.
 ### Deleting devices
 
 **It's off until you turn it on**, and there are two switches. With the first one, an administrator can delete a
-device on its page. With the second one, Panoptes deletes devices by itself that nobody has seen for 2 years, or for half a year if
-they make up their MAC address:
+device on its page. With the second one, Panoptes deletes devices by itself that nobody has seen for 800 days, or for 450 if
+their MAC address is randomized:
 
 ```sh
 docker compose -f deploy/compose/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c \
@@ -439,23 +439,43 @@ docker compose -f deploy/compose/compose.yaml exec postgres psql -U panoptes_own
    ON CONFLICT (org_id) DO UPDATE SET by_hand = EXCLUDED.by_hand, by_age = EXCLUDED.by_age, set_at = now()"
 ```
 
-It starts within the hour, and takes up to 500 devices each hour, those first that nobody has seen for longest. Nobody gets a message
-about it, only the log of `panoptes` says how many went. This stops it, also in the middle, after the device that it's at:
+This sets both switches, even if they were already set. It turns on manual deletion and turns off automatic deletion.
+Use `true, true` for both, or `false, true` for automatic deletion alone. While automatic deletion is off, Panoptes
+deletes no devices by age and creates no new notices. A daily report that was due waits until you turn it back on.
+
+**Check your alert channels before turning it on.** Choose an enabled channel for “Eye offline” alerts at all sites.
+Panoptes sends a message a week before the first devices go, and another for each day on which any went. The week counts
+even if nobody receives the message. Settings > Old devices shows when the first devices can go and what holds them up.
+Turning deletion back on, shortening the wait or going a month without a deletion starts another week of notice.
+If the date is in doubt, Panoptes waits until it knows the date before giving a new notice and starting the week.
+
+Each hourly run tries up to 500 devices per organization, starting with those last seen longest ago. Panoptes checks
+each device again before deleting it. After a minute, it finishes the current device and stops. To stop it yourself,
+even in the middle of a run, use the following command.
 
 ```sh
 docker compose -f deploy/compose/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c \
   "UPDATE deletion_settings SET by_age = false, set_at = now()"
 ```
 
-**Counting starts again with this upgrade.** A day counts only if every eye at the site checked in during at least
-six hours of that UTC day and an eye completed a sweep or a switch or router reading that covered the device's last
-network. A skipped address doesn't count. Without a known site and network, the device stays. Check Settings,
-Old devices, before turning deletion on.
+**Check how many days already count.** With the defaults and no recorded days, nothing goes for the first 450 days.
+Days already recorded while automatic deletion was off still count. A day counts only if every eye at the site checked in during at least six hours of that UTC day and an eye completed a sweep or a switch
+or router reading that covered the device's last network. A skipped address doesn't count. Without a known site and network, the device
+stays. A silent eye pauses the count at its site until it returns or you revoke it. If a device moves to a network
+that no eye watches, it can still look absent while the days count at its last known network.
 
-`kept_days` and `randomized_days` in the same table say after how many days. They can't be less than 180 and 90. A device also has to have been hidden for
-at least seven days. **Settings > Old devices** shows what would go today, in half a year and in two years, and changes nothing.
-A device stays if somebody has given it a name, notes, tags or a type, has marked it as
-known, has merged it or has set it up differently, and so does one that an alert is about.
+`kept_days` and `randomized_days` in the same table say after how many days. They begin with 800 and 450, because much of what people have
+goes by the year: a cabin, a course, the yearly accounts. In a network with many strangers, 180 for `randomized_days` is better, for their
+sake. They can't be less than 180 and 90. For randomized addresses, the shorter of the two periods applies.
+A device also has to have been hidden for at least seven days.
+
+**Settings > Old devices** shows what would go today, in a year and in three years, even when automatic deletion is off.
+It counts only devices that are absent now, assuming none return and the eyes keep watching. The forecast includes
+all eligible devices, even if deleting them would take several runs. Viewing it changes nothing.
+
+The ones that are as old and would stay include devices named in the network settings, switches with other devices
+plugged into them and devices with alerts. A device also stays if somebody has given it a name, notes, tags or a type,
+marked it as known, merged it or set it up differently.
 
 - **What's deleted is gone for good**, with its history. Only a backup still has it, and see
   [Restoring](#restoring) for what that takes.

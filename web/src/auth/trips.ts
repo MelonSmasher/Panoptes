@@ -3,6 +3,7 @@
 // the server keeps every page apart from those that it opens or was opened by.
 
 import { useEffect, useEffectEvent } from "react";
+import { fromTop } from "../base";
 
 export interface Trip {
   /** Which one it was, as the window that waits has called it. Empty if nobody can tell. */
@@ -61,7 +62,7 @@ export function linkFor(trip: Mark, address: string): string {
       if (key.startsWith(waiting("")) && !(JSON.parse(localStorage.getItem(key)!).at > Date.now() - 600_000)) localStorage.removeItem(key);
     }
     localStorage.setItem(waiting(trip.id), JSON.stringify({ ...trip, address, at: Date.now() }));
-    return `${gate}?trip=${encodeURIComponent(trip.id)}`;
+    return `${fromTop(gate)}?trip=${encodeURIComponent(trip.id)}`;
   } catch {
     return address;
   }

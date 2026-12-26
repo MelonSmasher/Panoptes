@@ -81,6 +81,14 @@ func TestIntegrationEventsAboutTrouble(t *testing.T) {
 			&apiv1.Event{Type: "disk.freed", Detail: &apiv1.Event_Disk_{Disk: &apiv1.Event_Disk{Holds: []string{"search"}, Percent: 40}}},
 		},
 		{
+			&eventsv1.Event{Detail: &eventsv1.Event_DeletionAnnounced{DeletionAnnounced: &eventsv1.DeletionAnnounced{Devices: 312, From: timestamppb.New(noon), KeptDays: 800, RandomizedDays: 450}}},
+			&apiv1.Event{Type: "deletion.announced", Detail: &apiv1.Event_OldDevices_{OldDevices: &apiv1.Event_OldDevices{Devices: 312, At: timestamppb.New(noon)}}},
+		},
+		{
+			&eventsv1.Event{Detail: &eventsv1.Event_DeletionDone{DeletionDone: &eventsv1.DeletionDone{Devices: 40, Day: timestamppb.New(noon)}}},
+			&apiv1.Event{Type: "deletion.done", Detail: &apiv1.Event_OldDevices_{OldDevices: &apiv1.Event_OldDevices{Devices: 40, At: timestamppb.New(noon)}}},
+		},
+		{
 			&eventsv1.Event{Detail: &eventsv1.Event_BusSetAside{BusSetAside: &eventsv1.BusSetAside{Stream: "OBS", Subject: "obs.acme.hq.east.snapshot", Attempts: 3}}},
 			&apiv1.Event{Type: "bus.set_aside", Detail: &apiv1.Event_Bus_{Bus: &apiv1.Event_Bus{Stream: "OBS", Subject: "obs.acme.hq.east.snapshot", Attempts: 3}}},
 		},

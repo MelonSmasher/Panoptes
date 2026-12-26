@@ -9,6 +9,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
@@ -73,6 +74,8 @@ type Config struct {
 	trustedAtFirst func(context.Context, db.Querier, time.Time) (time.Time, error)
 	// retry is how long a message waits that failed for no reason but itself. Default 10 s.
 	retry time.Duration
+	// deleteFor is how long one run of deleting old devices can take. Default deletion.RunFor.
+	deleteFor time.Duration
 	// caps are defaultCaps, unless a test wants others.
 	caps caps
 }
@@ -122,6 +125,7 @@ func (c Config) withDefaults() Config {
 	def(&c.HistoryKept, inventory.DefaultHistoryKept)
 	def(&c.Tick, min(30*time.Second, c.Freshness/10))
 	def(&c.retry, 10*time.Second)
+	def(&c.deleteFor, deletion.RunFor)
 	if c.caps == (caps{}) {
 		c.caps = defaultCaps
 	}

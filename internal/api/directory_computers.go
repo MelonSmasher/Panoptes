@@ -450,12 +450,12 @@ func (s *Server) tryComputerSource(ctx context.Context, saved *computerSourceRow
 }
 
 // sharedLoginTaken is for a directory that was just turned on: its test has shown that it takes the password. So what was refused before
-// that was another one, and sources that couldn't be read with it are read again.
-func sharedLoginTaken(ctx context.Context, tx pgx.Tx, orgID, directoryID string, now time.Time) error {
+// that was another one, and sources that couldn't be read with it are read again. Since the test, the password can have changed.
+func sharedLoginTaken(ctx context.Context, tx pgx.Tx, orgID, directoryID string, now, tested time.Time) error {
 	if _, err := tx.Exec(ctx, `
-		UPDATE directory_computer_sources s SET accepted_at = clock_timestamp(), sign_in_revision = `+sharedRevision+`,
+		UPDATE directory_computer_sources s SET accepted_at = clock_timestamp() - $4::interval, sign_in_revision = `+sharedRevision+`,
 			read_requested_at = CASE WHEN enabled AND failing_since IS NOT NULL THEN $3 ELSE read_requested_at END
-		WHERE org_id = $1 AND sign_in_id = $2 AND reuse_login`, orgID, directoryID, now); err != nil {
+		WHERE org_id = $1 AND sign_in_id = $2 AND reuse_login`, orgID, directoryID, now, max(now.Sub(tested), 0)); err != nil {
 		return fmt.Errorf("telling the sources of computers about another password: %w", err)
 	}
 	return nil

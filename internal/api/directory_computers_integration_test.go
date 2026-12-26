@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -957,7 +958,7 @@ func TestIntegrationDirectoryComputersOneAccountForBoth(t *testing.T) {
 	}
 	f.exec(`UPDATE sign_on_providers SET secret = $1, revision = revision + 1, waits_until = NULL`, sealed) // as TurnOnDirectory does it
 	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
-		return sharedLoginTaken(t.Context(), tx, "acme", "ad-signin", f.clock.now())
+		return sharedLoginTaken(t.Context(), tx, "acme", "ad-signin", f.clock.now(), f.clock.now())
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1239,6 +1240,215 @@ func TestIntegrationDirectoryComputersCountAfterAPause(t *testing.T) {
 	later(12 * time.Minute)
 	if err := comes(); err != nil {
 		t.Errorf("32 minutes after people's last one, a draft in between keeps them out: %v", err)
+	}
+}
+
+// Somebody turns a directory on under Signing in, whose login a source shares. The test before that has shown that the directory takes the
+// password. That says nothing about what came after the test.
+func TestIntegrationDirectoryComputersTurnedOnUnderSigningIn(t *testing.T) {
+	t.Parallel()
+	for name, changedSince := range map[string]bool{"with the new password": false, "changed again since the test": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ad := startPagedMockAD(t, "first-secret", []mockADComputer{{guid: 1, rid: 1101, cn: "PC-01", os: "Windows 11 Pro", osVer: "10.0 (26100)"}})
+			f, later := withTime(t)
+			f.exec(`UPDATE users SET owner = true WHERE org_id = 'acme' AND user_id = 'acme-admin'`)
+			ad.forPeople(t, f, "")
+			made := call(t, f.as("acme-admin").directoryComputers().CreateDirectoryComputerSource, &apiv1.CreateDirectoryComputerSourceRequest{
+				Settings: &apiv1.DirectoryComputerSourceSettings{Name: "Office AD", SignInDirectoryId: "ad-signin", ReuseLogin: true},
+			})
+			if n := ad.readDue(t, f); !made.GetPassed() || n != 1 {
+				t.Fatalf("at the beginning, %d passwords went out: %v", n, made)
+			}
+			changes := func(password string) {
+				ad.mu.Lock()
+				defer ad.mu.Unlock()
+				ad.password = password
+			}
+			refused := func() {
+				t.Helper()
+				call(t, f.as("acme-admin").directoryComputers().ReadDirectoryComputersNow, &apiv1.ReadDirectoryComputersNowRequest{SourceId: made.GetSource().GetSourceId()})
+				if n := ad.readDue(t, f); n != 1 || f.computerSource(made.GetSource().GetSourceId()).failingSince == nil {
+					t.Fatalf("the old password went out %d times", n)
+				}
+			}
+			if !changedSince {
+				changes("second-secret")
+				later(time.Hour)
+				refused()
+				later(time.Hour)
+			}
+			// Somebody edits it, and tests it. The test itself is another test's.
+			admin := f.as("acme-admin").signInSettings()
+			draft := call(t, admin.EditDirectory, &apiv1.EditDirectoryRequest{DirectoryId: "ad-signin"}).GetDraft()
+			if !changedSince {
+				secret := "second-secret"
+				draft = call(t, admin.UpdateSignInDraft, &apiv1.UpdateSignInDraftRequest{DraftId: draft.GetDraftId(), Revision: draft.GetRevision(), Settings: draft.GetSettings(), Secret: &secret}).GetDraft()
+			}
+			f.exec(`UPDATE sign_on_drafts SET tested_revision = revision, proved_revision = revision, passed = true, tested_at = $1, directory = '00000007-0000-0000-0000-000000000009'`, f.clock.now())
+			want := int32(1)
+			if changedSince {
+				changes("second-secret")
+				later(20 * time.Minute)
+				refused()
+				want = 0
+			}
+			later(10 * time.Minute)
+			call(t, f.as("acme-admin").signInSettings().TurnOnDirectory, &apiv1.TurnOnDirectoryRequest{DraftId: draft.GetDraftId(), Revision: draft.GetRevision()})
+			if n := ad.readDue(t, f); n != want {
+				t.Errorf("after turning it on, %d passwords went out, want %d", n, want)
+			}
+			if r := f.computerSource(made.GetSource().GetSourceId()); (r.failingSince != nil) != changedSince {
+				t.Errorf("after turning it on, it has failed since %v", r.failingSince)
+			}
+		})
+	}
+}
+
+// What the directory has counted is written down, also if what follows from it can't be. Until then, nobody sees the one without the other.
+func TestIntegrationDirectoryComputersARefusalIsWrittenAlone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	state := func() (all string) {
+		t.Helper()
+		if err := f.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(state, ' '), '') FROM sign_on_tries`).Scan(&all); err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	broken := errors.New("somebody else has it")
+	var meanwhile string
+	sent, err := f.srv.takeServiceTry(t.Context(), serviceTry{orgID: "acme", bindDN: "CN=reader,DC=example,DC=test", most: 2, quiet: quietFor, all: true, also: func(ctx context.Context, tx pgx.Tx, _ directory.Why) error {
+		meanwhile = state()
+		if err := writeTry(ctx, tx, "acme", "half", [sha256.Size]byte{}, "half", ""); err != nil {
+			t.Error(err)
+		}
+		return broken
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sent(directory.Refused); !errors.Is(err, broken) {
+		t.Errorf("nobody hears that the rest wasn't written: %v", err)
+	}
+	if after := state(); meanwhile != "open" || after != "refused" {
+		t.Errorf("before the rest was written, it was %q, and after that %q", meanwhile, after)
+	}
+}
+
+// The database's clock was set back, so what was written before that is later than now. Nobody waits for it, and the right password ends it.
+func TestIntegrationDirectoryComputersAClockThatIsSetBack(t *testing.T) {
+	t.Parallel()
+	f, later := withTime(t)
+	const reader = "CN=reader,DC=example,DC=test"
+	people := &liveDirectory{orgID: "acme", id: "people", revision: 1, config: directory.Settings{BindDN: reader}}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*answered-2*time.Second) // before sendByItself gives up by itself
+	defer cancel()
+	byItself := func(accepted *time.Time) error {
+		t.Helper()
+		sent, err := f.srv.sendByItself(ctx, unasked{orgID: "acme", login: reader, quiet: quietFor, still: func(context.Context, pgx.Tx) (*time.Time, error) { return accepted, nil }})
+		if err != nil {
+			return err
+		}
+		return sent("")
+	}
+	var wait *notYetError
+
+	// This server ended while a password was on its way.
+	if _, err := f.srv.sendLive(ctx, people, 1, quietFor); err != nil {
+		t.Fatal(err)
+	}
+	later(-time.Hour)
+	if err := byItself(nil); !errors.As(err, &wait) {
+		t.Errorf("with one that's an hour ahead, it's %v", err)
+	}
+	sent, err := f.srv.sendLive(ctx, people, 1, quietFor)
+	if err != nil {
+		t.Fatalf("people wait for one that's an hour ahead: %v", err)
+	}
+	if err := sent(""); err != nil {
+		t.Fatal(err)
+	}
+	if err := byItself(nil); err != nil {
+		t.Errorf("once the password was right, it's %v", err)
+	}
+
+	// A refusal, and then the clock goes back by two days.
+	if sent, err = f.srv.sendLive(ctx, people, 9, quietFor); err != nil {
+		t.Fatal(err)
+	}
+	if err := sent(directory.Refused); err != nil {
+		t.Fatal(err)
+	}
+	later(-48 * time.Hour)
+	if err := byItself(nil); !errors.As(err, &wait) {
+		t.Errorf("after a refusal, it's %v", err)
+	}
+	if sent, err = f.srv.takeServiceTry(ctx, serviceTry{orgID: "acme", bindDN: reader, most: 9, quiet: quietFor, all: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sent(""); err != nil {
+		t.Fatal(err)
+	}
+	if err := byItself(nil); err != nil {
+		t.Errorf("a refusal from before counts for two days, though the password was right since: %v", err)
+	}
+
+	// The directory took the password while the clock was ahead. A refusal since then is as good as ever.
+	if sent, err = f.srv.sendLive(ctx, people, 9, quietFor); err != nil {
+		t.Fatal(err)
+	}
+	if err := sent(directory.Refused); err != nil {
+		t.Fatal(err)
+	}
+	var ahead time.Time
+	if err := f.pool.QueryRow(ctx, `SELECT clock_timestamp() + interval '2 days'`).Scan(&ahead); err != nil {
+		t.Fatal(err)
+	}
+	if err := byItself(&ahead); !errors.As(err, &wait) {
+		t.Errorf("after a refusal, a password goes out because it was right in two days: %v", err)
+	}
+}
+
+// Somebody else asks with the same account, again and again. Whoever reads computers has people's turn meanwhile, so it doesn't wait for long.
+func TestIntegrationDirectoryComputersGiveUpTheirTurn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	const reader = "CN=reader,DC=example,DC=test"
+	hash := sha256.Sum256([]byte(accountOf(reader)))
+	var others sync.WaitGroup
+	ctx, cancel := context.WithTimeout(t.Context(), 4*answered)
+	defer func() {
+		cancel()
+		others.Wait()
+	}()
+	asks := func(n int) error {
+		_, err := f.pool.Exec(ctx, `INSERT INTO sign_on_tries (org_id, try_id, account, tried_at, login) VALUES ('acme', $1, $2, clock_timestamp(), 'dn')`, fmt.Sprintf("another %d", n), hash[:])
+		return err
+	}
+	if err := asks(0); err != nil {
+		t.Fatal(err)
+	}
+	others.Go(func() {
+		for n := 1; ; n++ {
+			select {
+			case <-time.After(time.Second):
+			case <-ctx.Done():
+				return
+			}
+			if err := asks(n); err != nil && ctx.Err() == nil {
+				t.Error(err)
+				return
+			}
+		}
+	})
+	began := time.Now()
+	_, err := f.srv.sendByItself(ctx, unasked{orgID: "acme", login: reader, quiet: quietFor, still: func(context.Context, pgx.Tx) (*time.Time, error) { return nil, nil }})
+	var wait *notYetError
+	if took := time.Since(began); !errors.As(err, &wait) || took > 3*answered {
+		t.Errorf("after %s, it's %v", took, err)
 	}
 }
 
@@ -1556,6 +1766,20 @@ func TestMayBeTheSame(t *testing.T) {
 	}
 }
 
+// Active Directory makes no difference between capital and small letters, whichever they are and however they're written.
+func TestAccountOfOtherLetters(t *testing.T) {
+	t.Parallel()
+	const want = "CN=Prüfer,DC=example,DC=com"
+	for _, login := range []string{"cn=PRÜFER,dc=example,dc=com", `CN=PR\C3\9CFER,DC=example,DC=com`, `cn=pr\c3\bcfer, dc=example, dc=com`} {
+		if accountOf(login) != accountOf(want) || !mayBeTheSame(login, want) {
+			t.Errorf("%s counts as another account: %s", login, accountOf(login))
+		}
+	}
+	if accountOf("CN=Prufer,DC=example,DC=com") == accountOf(want) {
+		t.Error("two names are one account")
+	}
+}
+
 // Whoever shares the login shares the directory: another one behind the same name is noticed at the first try.
 func TestIntegrationDirectoryComputersOfTheWrongDirectory(t *testing.T) {
 	t.Parallel()
@@ -1834,7 +2058,7 @@ func TestIntegrationDirectoryComputersInTwoSources(t *testing.T) {
 func TestIntegrationDirectoryComputersLeadToTheirDevices(t *testing.T) {
 	t.Parallel()
 	var list []mockADComputer
-	for i, cn := range []string{"LAPTOP", "DOCKED-1", "DOCKED-2", "SILENT", "BEFORE", "AFTER", "GUEST", "TWICE", "HIDDEN", "RETURNS", "VISITS", "BOTH"} {
+	for i, cn := range []string{"LAPTOP", "DOCKED-1", "DOCKED-2", "SILENT", "BEFORE", "AFTER", "GUEST", "TWICE", "HIDDEN", "RETURNS", "VISITS", "BOTH", "HALF"} {
 		list = append(list, mockADComputer{guid: i + 1, rid: uint32(1101 + i), cn: cn, os: "Windows 11 Pro", osVer: "10.0 (26100)"}) //nolint:gosec // test
 	}
 	ad := startPagedMockAD(t, "reader-secret", list)
@@ -1848,7 +2072,7 @@ func TestIntegrationDirectoryComputersLeadToTheirDevices(t *testing.T) {
 
 	f.exec(`INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'east', 'East', 'east'), ('acme', 'west', 'West', 'west')`)
 	mac := func(n int) string { return fmt.Sprintf("02:00:5e:00:53:%02x", n) }
-	for n, id := range []string{"cable", "wifi", "dock", "again", "guest", "one", "hidden", "dock2", "left", "right"} {
+	for n, id := range []string{"cable", "wifi", "dock", "again", "guest", "one", "hidden", "dock2", "left", "right", "known"} {
 		status := "active"
 		if id == "hidden" {
 			status = "retired"
@@ -1882,6 +2106,8 @@ func TestIntegrationDirectoryComputersLeadToTheirDevices(t *testing.T) {
 	signsIn(1111, 7, 30*day, 30*day)
 	signsIn(1112, 8, 9*day, 1*day) // at two devices at the very same time
 	signsIn(1112, 9, 9*day, 1*day)
+	signsIn(1113, 10, 9*day, 1*day) // the same, and nobody knows what the other one is
+	signsIn(1113, 11, 9*day, 1*day)
 	server = "west"
 	signsIn(1110, 7, 1*day, 1*day)
 	server = "east"
@@ -1890,7 +2116,7 @@ func TestIntegrationDirectoryComputersLeadToTheirDevices(t *testing.T) {
 	for _, c := range call(t, f.as("acme-admin").directoryComputers().ListDirectoryComputers, &apiv1.ListDirectoryComputersRequest{}).GetComputers() {
 		got[c.GetCn()] = c.GetDeviceId()
 	}
-	want := map[string]string{"LAPTOP": "wifi", "DOCKED-1": "", "DOCKED-2": "", "SILENT": "", "BEFORE": "", "AFTER": "again", "GUEST": "", "TWICE": "", "HIDDEN": "", "RETURNS": "", "VISITS": "", "BOTH": ""}
+	want := map[string]string{"LAPTOP": "wifi", "DOCKED-1": "", "DOCKED-2": "", "SILENT": "", "BEFORE": "", "AFTER": "again", "GUEST": "", "TWICE": "", "HIDDEN": "", "RETURNS": "", "VISITS": "", "BOTH": "", "HALF": ""}
 	if !maps.Equal(got, want) {
 		t.Errorf("they lead to %v, want %v", got, want)
 	}

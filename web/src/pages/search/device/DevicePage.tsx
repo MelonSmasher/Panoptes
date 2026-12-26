@@ -160,7 +160,7 @@ function ForOthers({ said: [last, ...others] }: { said: SpeaksForOthers[] }) {
 }
 
 /** What to bear in mind about what Panoptes knows of the device. It says nothing about the device itself, so it isn't red. */
-function ToKnow({ device: { hidden, unwatchedBy, disputes, speaksForOthers, searchGap, notOurs, bindings } }: { device: Device }) {
+function ToKnow({ device: { hidden, goes, unwatchedBy, disputes, speaksForOthers, searchGap, notOurs, bindings } }: { device: Device }) {
   const [dispute, ...others] = disputes;
   const admin = useSession().session.role === "admin";
   const routers = knownTo(bindings);
@@ -173,7 +173,13 @@ function ToKnow({ device: { hidden, unwatchedBy, disputes, speaksForOthers, sear
       )}
       {hidden && (
         <p className="device__know">
-          <strong>It's hidden.</strong> Lists and the search have left it out since {dayWords(hidden)}. <Link to="/hidden">See all hidden devices</Link>
+          <strong>It's hidden.</strong> Lists and the search have left it out since {dayWords(hidden)}.{" "}
+          {goes && (
+            <>
+              If nobody sees it by {dayWords(goes)}, <strong>it can be deleted for good.</strong>{" "}
+            </>
+          )}
+          <Link to="/hidden">See all hidden devices</Link>
         </p>
       )}
       {unwatchedBy.length > 0 && (

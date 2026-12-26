@@ -19,7 +19,7 @@ type Outlook struct {
 
 // Foresee says which devices would be gone by a time, if old ones were deleted by themselves. It goes by those that aren't here
 // now, as if none of them came back: with those that are here, everything would be gone at some time, and that says nothing. It
-// changes nothing.
+// changes nothing. If more would go than one run can delete, all of them are counted: the next runs are an hour apart.
 func Foresee(ctx context.Context, tx pgx.Tx, org string, at, now time.Time, rules Rules) (*Outlook, error) {
 	o := &Outlook{At: at}
 	// Filter before ordering so active devices never need a watched-day or alert check.
@@ -29,16 +29,7 @@ func Foresee(ctx context.Context, tx pgx.Tx, org string, at, now time.Time, rule
 		FROM (`+candidates+` AND d.status IN ('stale', 'retired')) x ORDER BY x.last_seen, x.device_id`, org, at, rules.Kept, rules.Randomized, at.After(now))
 	var id string
 	var meant, alerted, inUse bool
-	attempts := 0
 	if _, err := pgx.ForEachRow(rows, []any{&id, &meant, &alerted, &inUse}, func() error {
-		// Old limits orders before delete_device checks the whole merged device for network use.
-		// Later forecasts cover multiple runs.
-		if !meant && !alerted {
-			attempts++
-			if !at.After(now) && attempts > BatchLimit {
-				return nil
-			}
-		}
 		switch {
 		case meant || inUse:
 			o.Meant++

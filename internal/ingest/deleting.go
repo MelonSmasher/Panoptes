@@ -12,22 +12,108 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
+	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
 // deleteOld deletes the devices that nobody has seen for as long as the organization keeps them. It does nothing where nobody
 // has set how long that is.
+//
+// People are told a week before the first ones go, and every day how many went. All of that goes by the trusted time, as the database does when it
+// looks at each of them: while there's doubt about the date, that week doesn't go by either.
 func (i *Ingest) deleteOld(ctx context.Context, org string, now time.Time) error {
-	now, err := i.cfg.trusted(ctx, i.pool, now) // the database looks at each of them by that, too
+	now, err := i.cfg.trusted(ctx, i.pool, now)
 	if err != nil {
 		return err
+	}
+	rules, on, err := deletion.RulesOf(ctx, i.pool, org)
+	if err != nil || !on {
+		return err
+	}
+	if err := i.tellDeleted(ctx, org, now); err != nil {
+		return err
+	}
+	state, err := deletion.StateOf(ctx, i.pool, org)
+	if err != nil {
+		return err
+	}
+	if _, told := state.From(now); !told {
+		return i.announceDeletion(ctx, org, now, rules, state)
+	}
+	if !state.Due(now) {
+		return nil
 	}
 	orders, err := deletion.Old(ctx, i.pool, org, now, deletion.BatchLimit)
 	if err != nil {
 		return err
 	}
-	return i.delete(ctx, org, orders)
+	n, err := i.delete(ctx, org, orders, state.Announced)
+	return errors.Join(err, deletion.Ran(ctx, i.pool, org, now, n))
+}
+
+// foresee counts the old devices that would be gone by a time.
+func (i *Ingest) foresee(ctx context.Context, org string, at, now time.Time, rules deletion.Rules) (n int, err error) {
+	err = pgx.BeginTxFunc(ctx, i.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		o, err := deletion.Foresee(ctx, tx, org, at, now, rules)
+		if err == nil {
+			n = len(o.Goes)
+		}
+		return err
+	})
+	return n, err
+}
+
+// announceDeletion tells people that old devices go from next week on, if there are any.
+func (i *Ingest) announceDeletion(ctx context.Context, org string, now time.Time, rules deletion.Rules, state deletion.State) error {
+	n, err := i.foresee(ctx, org, now.Add(deletion.Notice), now, rules)
+	if err != nil || n == 0 {
+		return err
+	}
+	return i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
+		current, on, err := deletion.LockRules(ctx, tx, org)
+		if err != nil || !on || current != rules {
+			return err
+		}
+		// The last trusted date can be weeks ago. Dating a new notice then would let devices go as soon as
+		// somebody confirms the clock. Start the week only once the date is known, after the forecast and locks.
+		var at time.Time
+		var known bool
+		if err := tx.QueryRow(ctx, `SELECT statement_timestamp(), watched IS NULL AND NOT person AND trusted_now() = now() FROM clock_state`).Scan(&at, &known); err != nil {
+			return fmt.Errorf("ingest: dating the deletion notice: %w", err)
+		}
+		if _, told := state.From(at); !known || told { // the timer may have started before the previous notice
+			return nil
+		}
+		tx.Event(&eventsv1.Event{OccurredAt: timestamppb.New(at), Detail: &eventsv1.Event_DeletionAnnounced{DeletionAnnounced: &eventsv1.DeletionAnnounced{
+			Devices: uint64(n), From: timestamppb.New(at.Add(deletion.Notice)), //nolint:gosec // it's a count
+			KeptDays: uint32(rules.Kept / daily), RandomizedDays: uint32(min(rules.Kept, rules.Randomized) / daily), //nolint:gosec // some years at most
+		}}})
+		return deletion.Announce(ctx, tx, org, at)
+	})
+}
+
+// tellDeleted tells people how many old devices went on each day that's over.
+func (i *Ingest) tellDeleted(ctx context.Context, org string, now time.Time) error {
+	// Without a lock, first: on most days there's nothing to tell.
+	if state, err := deletion.StateOf(ctx, i.pool, org); err != nil || state.Total == 0 {
+		return err
+	}
+	return i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
+		if _, on, err := deletion.LockRules(ctx, tx, org); err != nil || !on {
+			return err
+		}
+		days, err := deletion.Untold(ctx, tx, org, now)
+		for _, d := range days {
+			tx.Event(&eventsv1.Event{OccurredAt: timestamppb.New(now), Detail: &eventsv1.Event_DeletionDone{DeletionDone: &eventsv1.DeletionDone{
+				Day: timestamppb.New(d.Day), Devices: uint64(d.Devices), //nolint:gosec // it's a count
+			}}})
+		}
+		return err
+	})
 }
 
 // Restore runs only in maintenance mode, as the owner. Finished restores
@@ -117,7 +203,8 @@ func (i *Ingest) deleteAgain(ctx context.Context, org string, _ time.Time) error
 	if err != nil {
 		return err
 	}
-	return i.delete(ctx, org, orders)
+	_, err = i.delete(ctx, org, orders, nil)
+	return err
 }
 
 // keptBack says that a device which people had deleted is back after a restore, and stays. The journal forgets it, so that it
@@ -143,15 +230,30 @@ var errRefused = errors.New("refused")
 
 // delete deletes devices, and those that only go together in one transaction. There are only such after a restore, when nobody else
 // is at work: several in one don't keep to the order of locks (see deletion.Delete).
-func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order) error {
-	n := map[deletion.Refusal]int{}
+// It returns how many went. By age, it stops after a minute.
+func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order, announced *time.Time) (int, error) {
+	n, tried := map[deletion.Refusal]int{}, 0
 	var errs []error
+	began := time.Now()
 	for _, all := range deletion.Together(orders) {
+		if all[0].How == deletion.ByAge && time.Since(began) >= i.cfg.deleteFor {
+			break
+		}
+		tried += len(all)
 		var why deletion.Refusal
 		var refused deletion.Order
 		var err error
 		for range deletion.Attempts {
 			if err = pgx.BeginFunc(ctx, i.pool, func(tx pgx.Tx) (err error) {
+				if all[0].How == deletion.ByAge {
+					if err := inventory.LockPictures(ctx, tx, identity.OrgID(org)); err != nil {
+						return err
+					}
+					if ok, err := deletion.HoldNotice(ctx, tx, org, announced); err != nil || !ok {
+						why = deletion.Off
+						return err
+					}
+				}
 				for _, o := range all {
 					if why, err = deletion.Delete(ctx, tx, o); err != nil {
 						return err
@@ -178,11 +280,14 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 			}
 			continue
 		}
+		if all[0].How == deletion.ByAge && why == deletion.Off {
+			break
+		}
 		n[why] += len(all)
 		if refused.How == deletion.Again {
 			reason := map[deletion.Refusal]string{deletion.InSettings: "it is a network device in the settings", deletion.InUse: "devices still count as plugged into this switch", deletion.NotBefore: "the deletion time is outside this restore interval", deletion.Changed: "the owners have changed"}[why]
 			if reason == "" {
-				return fmt.Errorf("restore refused deletion of %s: %s", refused.Device, why)
+				return n[""], fmt.Errorf("restore refused deletion of %s: %s", refused.Device, why)
 			}
 			others := slices.DeleteFunc(slices.Clone(all), func(o deletion.Order) bool { return o.Device == refused.Device })
 			for _, l := range append([]deletion.Left{{Device: refused.Device, Why: reason}}, deletion.With(refused, others)...) {
@@ -193,9 +298,9 @@ func (i *Ingest) delete(ctx context.Context, org string, orders []deletion.Order
 		}
 	}
 	if n[""] > 0 || len(orders) > 0 && orders[0].How == deletion.ByAge {
-		i.log.InfoContext(ctx, "deleted devices", "org", org, "how", orders[0].How, "devices", n[""], "refused", len(orders)-n[""])
+		i.log.InfoContext(ctx, "deleted devices", "org", org, "how", orders[0].How, "devices", n[""], "refused", tried-n[""], "left", len(orders)-tried)
 	}
-	return errors.Join(errs...)
+	return n[""], errors.Join(errs...)
 }
 
 // noteWatched notes down for each site in which hours all eyes there were heard of. Deletion by age only counts days that somebody

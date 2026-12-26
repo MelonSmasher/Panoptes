@@ -82,6 +82,17 @@ foreach ($required in 'FileShare]::None', 'MainModule.FileName', '-bor [Net.Secu
     if (-not $originalText.Contains($required)) { throw "Missing $required" }
 }
 
+# An unknown certificate is not the same as an address that does not answer.
+$function = $tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-Untrusted' }, $true)
+. ([scriptblock]::Create($function.Extent.Text))
+$below = [Security.Authentication.AuthenticationException]::new('certificate')
+foreach ($case in @(
+    @($true, [Net.WebException]::new('x', $below, [Net.WebExceptionStatus]::TrustFailure, $null)), @($false, [Net.WebException]::new('x', $below, [Net.WebExceptionStatus]::SendFailure, $null)),
+    @($false, [Net.WebException]::new('x', [Net.WebExceptionStatus]::ConnectFailure)), @($true, $below), @($false, [IO.IOException]::new('x'))
+)) {
+    if ((Test-Untrusted ([pscustomobject]@{ Exception = [Exception]::new('request', $case[1]) })) -ne $case[0]) { throw "Trust in $($case[1].GetType().Name)" }
+}
+
 # PowerShell hands a bare -1 to a command as text. Windows PowerShell 5.1 sorts that by the digit, so '-1' is not below 1 there.
 foreach ($file in Get-ChildItem -Path "$PSScriptRoot/../*/*.ps1" -File) {
     $script = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
@@ -104,7 +115,7 @@ $allowed = @(
     'ComponentModel.Win32Exception','Diagnostics.Eventing.Reader.EventLogException','Diagnostics.Eventing.Reader.EventBookmark','Diagnostics.Eventing.Reader.EventLogQuery','Diagnostics.Eventing.Reader.EventLogReader','Diagnostics.Eventing.Reader.PathType',
     'Diagnostics.Process','Diagnostics.Stopwatch','IO.File','IO.FileAccess','IO.FileMode','IO.FileShare','IO.IOException','IO.MemoryStream','IO.Path',
     'Net.Http.Headers.AuthenticationHeaderValue','Net.Http.HttpClientHandler','Net.Http.HttpClient','Net.Http.StringContent','Net.NetworkCredential',
-    'Net.SecurityProtocolType','Net.ServicePointManager','Runtime.Serialization.DataContractSerializer','Security.SecureString','SignInAuthority',
+    'Net.WebException','Security.Authentication.AuthenticationException','Net.SecurityProtocolType','Net.ServicePointManager','Runtime.Serialization.DataContractSerializer','Security.SecureString','SignInAuthority',
     'System.Management.Automation.Language.NullString','Text.Encoding','Collections.Generic.List[object]'
 )
 foreach ($type in $types) {

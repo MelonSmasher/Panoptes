@@ -157,6 +157,8 @@ export type EventDetail =
   | { kind: "suspended"; eye?: Named; worker?: Named; until: Date; messages: number; bytes: number; heartbeats?: boolean; otherName?: boolean }
   /** A disk that Panoptes keeps its data on. The type says whether it fills up, or has room again. */
   | { kind: "disk"; holds: string[]; percent: number; urgent: boolean; daysLeft?: number; fastest: string; loudEyes: Named[] }
+  /** Devices that are deleted by themselves. The type says whether they will be, from a day on, or were on that day, in UTC. */
+  | { kind: "old_devices"; devices: number; at: Date }
   /** The type says whether it's another port, another VLAN or a port where it has never been. */
   | { kind: "moved"; move: Move }
   /** The type says whether it opened, closed, asks for no login or is on an uncommon port. */

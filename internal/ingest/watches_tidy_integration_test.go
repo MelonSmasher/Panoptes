@@ -4,13 +4,15 @@ package ingest
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 )
 
-// Hourly tidy prunes network_watches older than twice kept_days (defaulting to 2 * 730 days
+// Hourly tidy prunes network_watches older than twice kept_days (or twice deletion.DefaultKept
 // when deletion_settings has no row) while keeping newer rows intact.
 func TestIntegrationTidyPrunesOldNetworkWatches(t *testing.T) {
 	t.Parallel()
@@ -20,16 +22,16 @@ func TestIntegrationTidyPrunesOldNetworkWatches(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	today := now.Format("2006-01-02")
 
-	// Default kept_days = 730 -> window = 1460 days.
+	window := 2 * int(deletion.DefaultKept/daily)
 	w.exec(t, `INSERT INTO network_watches (org_id, site_id, day, address_space_id, network) VALUES
-		('acme', 'hq', $1::date - 1465, 'lan', '192.0.2.0/24'),
-		('acme', 'hq', $1::date - 1450, 'lan', '192.0.2.0/24')`, today)
+		('acme', 'hq', $1::date - $2::integer, 'lan', '192.0.2.0/24'),
+		('acme', 'hq', $1::date - $3::integer, 'lan', '192.0.2.0/24')`, today, window+5, window-5)
 	if err := i.tidy(t.Context(), "acme", now); err != nil {
 		t.Fatalf("tidy with default kept_days: %v", err)
 	}
 	w.want(t, "network_watches after default tidy",
 		fmt.Sprintf(`SELECT ('%s'::date - day)::text AS a FROM network_watches WHERE org_id = 'acme' ORDER BY 1`, today),
-		"1450",
+		strconv.Itoa(window-5),
 	)
 
 	// Custom kept_days = 180 -> window = 360 days.

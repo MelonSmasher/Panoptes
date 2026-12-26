@@ -228,6 +228,8 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
       const { holds, percent, urgent, daysLeft, fastest, loudEyes } = from.value;
       return { kind: "disk", holds: [...holds], percent, urgent, daysLeft, fastest, loudEyes: loudEyes.map(named) };
     }
+    case "oldDevices":
+      return { kind: "old_devices", devices: Number(from.value.devices), at: date(from.value.at) };
     case "service":
       return { kind: "service", place: place(from.value) };
     case "certChanged": {

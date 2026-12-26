@@ -4,15 +4,19 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/PanoptesSignIns.ps1"
-$base = Get-SignInFolder
+$base = Get-SenderFolder
 if (-not $PSCmdlet.ShouldProcess($base, "Install or update '$taskName' and send a test report")) { return }
-$address = ConvertTo-SignInAddress (Read-Host 'Where to send sign-ins' -ErrorAction Stop)
+Assert-SenderSource $PSScriptRoot
+$address = Get-SenderAddress $PSScriptRoot
 Show-SignInAudit
-$key = Read-Host 'The key' -AsSecureString -ErrorAction Stop
+$installed = Test-SenderKey $base $address
+$prompt = if ($installed) { 'The key, or only Enter to keep the one that is installed' } else { 'The key' }
+$key = Read-Host $prompt -AsSecureString -ErrorAction Stop
 try {
-    if ($key.Length -lt 47) { throw 'The key is too short. Copy the whole key and paste with a right-click.' }
-    $scheduler = Get-SignInScheduler
-    $lock = Open-SignInLock $base
-    try { Install-SignInSender $scheduler $base $PSScriptRoot $address $key }
+    $kept = $installed -and -not $key.Length
+    if (-not $kept -and $key.Length -lt 47) { throw 'The key is too short. Copy the whole key and paste with a right-click.' }
+    $scheduler = Get-SenderScheduler
+    $lock = Open-SenderLock $base
+    try { Install-Sender $scheduler $base $PSScriptRoot $address $(if (-not $kept) { $key }) }
     finally { $lock.Dispose() }
 } finally { $key.Dispose() }

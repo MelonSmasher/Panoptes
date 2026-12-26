@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Panoptes: search your own network</title>
+    <meta name="description" content="Panoptes finds the devices on your network, what runs on them, and where they're plugged in. You host it yourself.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Panoptes: search your own network">
+    <meta property="og:description" content="It finds the devices on your network, what runs on them, and where they're plugged in. You host it yourself.">
+    <meta property="og:url" content="https://melonsmasher.github.io/Panoptes/">
+    <meta property="og:image" content="https://melonsmasher.github.io/Panoptes/share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Search your own network, in black on red, above the addresses of a network as bars">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="color-scheme" content="light dark">
+    <link rel="canonical" href="https://melonsmasher.github.io/Panoptes/">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="site.css">
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <header class="top">
+      <p class="top__name"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="13" fill="#e4000f"/><circle cx="13" cy="13" r="5.5"/></svg>Panoptes</p>
+      <p class="top__state">Early development, no releases yet</p>
+      <nav class="top__links" aria-label="Panoptes">
+        <a href="demo/">Demo</a>
+        <a href="#guides">Guides</a>
+        <a href="https://github.com/MelonSmasher/Panoptes">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <h1>Search your <br>own network</h1>
+        <p class="hero__what">Panoptes finds the devices on it, what runs on them, and where they're plugged in. You host it yourself.</p>
+        <p class="hero__do"><a class="button" href="demo/">Try the demo</a> <a class="hero__install" href="#install">Install it</a></p>
+      </section>
+      <picture class="strips">
+        <source media="(max-width: 640px)" srcset="pictures/strips-390-light.webp" width="780" height="1286">
+        <source media="(max-width: 1100px)" srcset="pictures/strips-900-light.webp" width="1800" height="854">
+        <img src="pictures/strips-1440-light.webp" width="2880" height="814" alt="Three address ranges, each drawn as a line with a bar for every device. New devices and those with a problem are red and have their names above them.">
+      </picture>
+
+      <section class="ask">
+        <div class="ask__field">
+          <div class="ask__words">
+            <h2>What has port 3389 open?</h2>
+            <p class="ask__more">Search by port, maker, model, system, certificate, VLAN or known vulnerability.</p>
+          </div>
+          <a class="ask__go" href="demo/?q=port%3A3389"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open in the demo</a>
+        </div>
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/results-390-dark.webp" width="780" height="1952">
+          <source media="(max-width: 640px)" srcset="pictures/results-390-light.webp" width="780" height="1952">
+          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/results-900-dark.webp" width="1800" height="1390">
+          <source media="(max-width: 1100px)" srcset="pictures/results-900-light.webp" width="1800" height="1390">
+          <source media="(prefers-color-scheme: dark)" srcset="pictures/results-1440-dark.webp" width="2880" height="1728">
+          <img src="pictures/results-1440-light.webp" width="2880" height="1728" loading="lazy" alt="9 devices with port 3389 open. For each: its name, addresses, the switch and port it's plugged into, and what it answered.">
+        </picture>
+      </section>
+
+      <section class="ask">
+        <div class="ask__field">
+          <div class="ask__words">
+            <h2>Where is it plugged in?</h2>
+            <p class="ask__more">The front of each switch, port by port, with the cables that Panoptes knows about.</p>
+          </div>
+          <a class="ask__go" href="demo/map/site_office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open in the demo</a>
+        </div>
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/map-390-dark.webp" width="780" height="1896">
+          <source media="(max-width: 640px)" srcset="pictures/map-390-light.webp" width="780" height="1896">
+          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/map-900-dark.webp" width="1800" height="1422">
+          <source media="(max-width: 1100px)" srcset="pictures/map-900-light.webp" width="1800" height="1422">
+          <source media="(prefers-color-scheme: dark)" srcset="pictures/map-1440-dark.webp" width="2880" height="1124">
+          <img src="pictures/map-1440-light.webp" width="2880" height="1124" loading="lazy" alt="The switch sw-office with its 48 numbered ports. Lines go from them to access points, a router and other switches. Three ports are red, with the names of the devices in them.">
+        </picture>
+      </section>
+
+      <section class="ask">
+        <div class="ask__field">
+          <div class="ask__words">
+            <h2>What is this thing?</h2>
+            <p class="ask__more">What it is, what answers on it, and which known vulnerabilities likely affect it.</p>
+          </div>
+          <a class="ask__go" href="demo/device/dev_02"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open in the demo</a>
+        </div>
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/device-390-dark.webp" width="780" height="1398">
+          <source media="(max-width: 640px)" srcset="pictures/device-390-light.webp" width="780" height="1398">
+          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/device-900-dark.webp" width="1800" height="1198">
+          <source media="(max-width: 1100px)" srcset="pictures/device-900-light.webp" width="1800" height="1198">
+          <source media="(prefers-color-scheme: dark)" srcset="pictures/device-1440-dark.webp" width="2880" height="2342">
+          <img src="pictures/device-1440-light.webp" width="2880" height="2342" loading="lazy" alt="The page of a device called tank: likely affected by a vulnerability on ports 80 and 443, probably storage, plugged into port 2 of sw-office, with what its open ports answer.">
+        </picture>
+      </section>
+
+      <section class="ask">
+        <div class="ask__field">
+          <div class="ask__words">
+            <h2>What if I pull this cable?</h2>
+            <p class="ask__more">Who would be cut off, worked out without touching anything.</p>
+          </div>
+          <a class="ask__go" href="demo/map/site_office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open in the demo</a>
+        </div>
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/pull-390-dark.webp" width="780" height="2088">
+          <source media="(max-width: 640px)" srcset="pictures/pull-390-light.webp" width="780" height="2088">
+          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/pull-900-dark.webp" width="1800" height="1184">
+          <source media="(max-width: 1100px)" srcset="pictures/pull-900-light.webp" width="1800" height="1184">
+          <source media="(prefers-color-scheme: dark)" srcset="pictures/pull-1440-dark.webp" width="2880" height="1008">
+          <img src="pictures/pull-1440-light.webp" width="2880" height="1008" loading="lazy" alt="If you pull the cable to sw-warehouse: as far as Panoptes knows, at least 6 devices would be cut off from gw-office. Their names and ports are listed.">
+        </picture>
+      </section>
+
+      <section class="ask">
+        <div class="ask__field">
+          <div class="ask__words">
+            <h2>What happened today?</h2>
+            <p class="ask__more">Panoptes can tell you by email, Slack, Teams, Matrix or webhook.</p>
+          </div>
+          <a class="ask__go" href="demo/monitor/events"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open in the demo</a>
+        </div>
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/events-390-dark.webp" width="780" height="1982">
+          <source media="(max-width: 640px)" srcset="pictures/events-390-light.webp" width="780" height="1982">
+          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/events-900-dark.webp" width="1800" height="1520">
+          <source media="(max-width: 1100px)" srcset="pictures/events-900-light.webp" width="1800" height="1520">
+          <source media="(prefers-color-scheme: dark)" srcset="pictures/events-1440-dark.webp" width="2880" height="1136">
+          <img src="pictures/events-1440-light.webp" width="2880" height="1136" loading="lazy" alt="33 events since midnight, by the hour. Four urgent ones are red, such as a DHCP server that nobody knows and a Redis that answers without a password.">
+        </picture>
+      </section>
+
+      <section class="how">
+        <h2>It looks, and changes nothing</h2>
+        <p class="lead">Panoptes reads switches over SNMP and never sets anything. It never guesses a password.</p>
+        <dl class="parts">
+          <div><dt>Eyes</dt><dd>listen, sweep your address ranges and read switches. One can cover several VLANs.</dd></div>
+          <div><dt>Workers</dt><dd>connect to open ports and look at what answers.</dd></div>
+          <div><dt>Central services</dt><dd>put it all together and serve the web UI. They don't scan anything.</dd></div>
+        </dl>
+      </section>
+
+      <section class="install" id="install">
+        <h2>Run it yourself</h2>
+        <p class="lead">On an x86-64 Linux host with Docker, Git and OpenSSL. It takes 6 GB of free memory, and 20 GB of disk for 500 devices.</p>
+        <pre tabindex="0" role="region" aria-label="Commands"><code>git clone https://github.com/MelonSmasher/Panoptes.git panoptes &amp;&amp; cd panoptes
+deploy/compose/setup.sh --address 192.0.2.10    <i># this host's own address</i>
+docker compose -f deploy/compose/compose.yaml up -d --wait
+docker compose -f deploy/compose/compose.yaml logs panoptes | grep -o '"setup_code":"[^"]*"'</code></pre>
+        <p class="install__then">Open <b>https://192.0.2.10:8443</b> and enter the code. Then add an eye, which is what finds devices.</p>
+        <p class="install__next"><a class="button" href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/install.md">Read the installation guide</a></p>
+      </section>
+
+      <section class="guides" id="guides">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/first-switch.md">Adding your first switch</a></li>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/large-networks.md">Large networks</a></li>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/operations.md">Backups, upgrades and disk space</a></li>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/single-sign-on.md">Signing in with Entra ID, Google or Keycloak</a></li>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/network-signins.md">Who signed in with which device</a></li>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/scripts.md">Asking it from a script</a></li>
+          <li><a href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/netdisco.md">Coming from NetDisco</a></li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="end">
+      <p>The source is <a href="https://github.com/MelonSmasher/Panoptes">on GitHub</a>. Every device on this page is made up.</p>
+    </footer>
+  </body>
+</html>

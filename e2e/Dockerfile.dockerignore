@@ -5,5 +5,7 @@
 !cmd
 !gen
 !internal
+!tools/nps
+!tools/shared
 !e2e
 **/.vmtest*

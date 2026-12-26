@@ -1,0 +1,67 @@
+# Builds the website and its demo, and puts them on GitHub Pages. On GitHub, this is .github/workflows/pages.yml.
+#
+# Only when the page, the web UI that the demo is made of, or this file has changed. A pull request is only built and checked, and
+# never gets a token that can publish. The repository's settings have to say that Pages come from GitHub Actions.
+#
+# Actions are pinned by commit. Update a commit together with its version.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/website/**
+      - web/**
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - tools/website/**
+      - web/**
+      - .github/workflows/pages.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: tools/website/build.sh "$RUNNER_TEMP/website"
+      - run: node tools/website/check.mjs "$RUNNER_TEMP/website" google-chrome
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name == 'push'
+        with:
+          path: ${{ runner.temp }}/website
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write # to publish there
+      id-token: write # to prove to Pages which workflow this comes from
+    environment:
+      name: github-pages
+      url: ${{ steps.published.outputs.page_url }}
+    steps:
+      - id: published
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -921,9 +921,30 @@ message ForecastDeletionResponse {
   uint32 randomized_days = 4;
   // How many devices there are, with those that are hidden.
   uint64 devices = 5;
-  // Now, in half a year and in two years, in this order.
+  // Now, in a year and in three years, in this order.
   repeated Forecast forecasts = 6;
-  // 7 to 13 are another branch's.
+  // When the first of them can go, if nobody sees it until then and all eyes go on watching. If by_age is off, it's as if it were turned on
+  // now. People are told a week before, and that's in here. Unset if none can.
+  google.protobuf.Timestamp first_at = 7;
+  // Only days count on which the eyes at a site were watching, and that's known from this day on. Unset if there's none yet.
+  google.protobuf.Timestamp counted_from = 8;
+  // When there was a run last, and how many it deleted. Unset if there was none.
+  google.protobuf.Timestamp ran_at = 9;
+  uint32 ran_deleted = 10;
+  // How many have been deleted by themselves so far.
+  uint64 deleted = 11;
+  // The most that one run deletes. There's one each hour.
+  uint32 most_at_once = 12;
+  // The eyes that aren't heard. As long as one isn't, no days count at its site.
+  repeated Paused paused = 13;
+
+  message Paused {
+    Named site = 1;
+    Named eye = 2;
+    // When it was heard last. Unset: it never was.
+    google.protobuf.Timestamp since = 3;
+  }
+
   // Set if there's doubt about the date that the database has.
   DoubtedClock clock = 14;
 

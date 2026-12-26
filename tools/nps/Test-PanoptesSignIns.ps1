@@ -13,14 +13,15 @@ function Assert-Failure([scriptblock]$Action, $Reason) {
 
 $address = 'https://inventory.example.net/api/v1/network-signins'
 foreach ($bad in 'http://inventory.example.net', 'https://user@inventory.example.net', ($address + "?x"), "$address#x", "$address/other") {
-    Assert-Failure { ConvertTo-SignInAddress $bad } 'HTTPS'
+    Assert-Failure { ConvertTo-SenderAddress $bad } 'HTTPS'
 }
-if ((ConvertTo-SignInAddress $address) -cne $address) { throw 'Changed endpoint' }
+if ((ConvertTo-SenderAddress $address) -cne $address) { throw 'Changed endpoint' }
 if ([string](Get-AuditWarning 0) -notmatch '6272' -or [string](Get-AuditWarning 1) -notmatch '6273' -or
     [string](Get-AuditWarning 2) -notmatch '6272' -or (Get-AuditWarning 3)) { throw 'Audit settings' }
 
-foreach ($name in 'Install-PanoptesSignIns', 'Get-PanoptesSignIns', 'Remove-PanoptesSignIns', 'Invoke-PanoptesSignIns', 'PanoptesSignIns') {
-    $path = "$PSScriptRoot/$name.ps1"
+foreach ($path in "$PSScriptRoot/Install-PanoptesSignIns.ps1", "$PSScriptRoot/Get-PanoptesSignIns.ps1", "$PSScriptRoot/Remove-PanoptesSignIns.ps1", "$PSScriptRoot/PanoptesSignIns.ps1",
+    "$senderShared/PanoptesSender.ps1", "$senderShared/Invoke-PanoptesSender.ps1") {
+    $name = [IO.Path]::GetFileNameWithoutExtension($path)
     $errors = $tokens = $null
     $tree = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
     if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
@@ -38,11 +39,88 @@ foreach ($name in 'Install-PanoptesSignIns', 'Get-PanoptesSignIns', 'Remove-Pano
         if ($text -notmatch 'Length -lt 47' -or $text -notmatch 'paste with a right-click') { throw 'Missing short key check' }
     }
 }
-if ((Get-SignInArguments 'C:\Program Files\Example') -cne '-NoProfile -NonInteractive -File "C:\Program Files\Example\current\Invoke-PanoptesSignIns.ps1"') {
+if ((Get-SenderArguments 'C:\Program Files\Example') -cne '-NoProfile -NonInteractive -File "C:\Program Files\Example\current\Invoke-PanoptesSignIns.ps1"') {
     throw 'Unexpected task arguments'
 }
 
 $base = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+
+# The download brings the address, and then nobody is asked for it.
+$asked = 0
+function Read-Host($Prompt) { $script:asked++; "$address/" -replace '/$', '' }
+$near = "$base-download"
+$null = [IO.Directory]::CreateDirectory($near)
+try {
+    if ((Get-SenderAddress $near) -cne $address -or $asked -ne 1) { throw 'Did not ask for the address' }
+    [IO.File]::WriteAllText("$near/address.txt", "https://other.example.net/api/v1/network-signins`r`n")
+    if ((Get-SenderAddress $near) -cne 'https://other.example.net/api/v1/network-signins' -or $asked -ne 1) { throw 'Did not take the address of the download' }
+    [IO.File]::WriteAllText("$near/address.txt", 'http://other.example.net/api/v1/network-signins')
+    Assert-Failure { Get-SenderAddress $near } 'HTTPS'
+    Remove-Item -LiteralPath function:Read-Host
+
+    # Whoever can change the scripts, or a folder on the way to them, decides what SYSTEM runs.
+    $realShared = $senderShared
+    $senderShared = $near
+    $realPermission = ${function:Get-SenderPermission}
+    $realUser = ${function:Get-SenderUser}
+    $me = 'S-1-5-21-1-2-3-1001'
+    $someone = 'S-1-5-21-1-2-3-1002'
+    $given = @{}
+    function Get-SenderUser { $me }
+    function ConvertTo-SenderName($Sid) { "<$Sid>" }
+    function Get-SenderPermission($Path) {
+        $place = if ($Path -eq $senderShared -and $senderShared -ne $near) { 'shared' } elseif ($Path -eq $near) { 'folder' } elseif ($Path -eq "$near/address.txt" -or $Path -eq "$near\address.txt") { 'file' } else { 'above' }
+        $acl = [pscustomobject]@{ Owner = 'S-1-5-32-544'; Rules = @() }
+        if ($given.Place -eq $place) { if ($given.Owner) { $acl.Owner = $given.Owner } else { $acl.Rules = @([pscustomobject]$given) } }
+        $acl | Add-Member ScriptMethod GetOwner { param($type) [pscustomobject]@{ Value = $this.Owner } }
+        $acl | Add-Member ScriptMethod GetAccessRules { param($explicit, $inherited, $type) $this.Rules }
+        $acl
+    }
+    function Set-TestRight($Place, $Sid, $Rights, $Type = 'Allow', $Propagation = 0) {
+        $given.Clear()
+        $given.Place = $Place; $given.IdentityReference = [pscustomobject]@{ Value = $Sid }; $given.Owner = $null
+        $given.FileSystemRights = $Rights; $given.AccessControlType = $Type; $given.PropagationFlags = $Propagation
+    }
+    $modify = 0x301bf
+    foreach ($fine in @(
+        @('folder', $me, $modify), @('folder', 'S-1-5-18', $modify), @('folder', 'S-1-5-21-9-9-9-512', $modify), # me, SYSTEM, domain administrators
+        @('folder', $someone, 0x200a9), @('above', 'S-1-5-11', 0x4), # reading, and making folders in C:\
+        @('above', 'S-1-5-11', $modify, 'Allow', 2), @('folder', $someone, $modify, 'Deny') # only for what is below it, and a refusal
+    )) {
+        Set-TestRight @fine
+        Assert-SenderSource $near
+    }
+    foreach ($bad in @(
+        @('folder', 'S-1-5-32-545', $modify), @('folder', $someone, 0x2), @('folder', $someone, 0x4), @('file', $someone, 0x2),
+        @('above', $someone, 0x40), @('above', $someone, 0x10000), @('above', 'S-1-1-0', 0x40000), @('folder', $someone, 0x10000000), @('folder', $someone, 0x40000000)
+    )) {
+        Set-TestRight @bad
+        Assert-Failure { Assert-SenderSource $near } "<$($bad[1])> can change"
+    }
+    # In the source, what every sender shares is in a folder of its own. It counts as well.
+    $senderShared = "$near-shared"
+    $null = [IO.Directory]::CreateDirectory($senderShared)
+    try {
+        Set-TestRight 'shared' $someone 0x2
+        Assert-Failure { Assert-SenderSource $near } "<$someone> can change $senderShared"
+    } finally { [IO.Directory]::Delete($senderShared); $senderShared = $near }
+    foreach ($place in 'folder','file','above') {
+        $given.Clear(); $given.Place = $place; $given.Owner = $someone
+        Assert-Failure { Assert-SenderSource $near } "<$someone> can change"
+    }
+    Assert-Failure { Assert-SenderSource '\\server\share\panoptes-signins' } 'network drive'
+    ${function:Get-SenderPermission} = $realPermission
+    ${function:Get-SenderUser} = $realUser
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        # The same against real folders: one of our own, and one that everybody may write to.
+        Assert-SenderSource $near
+        $open = [IO.Directory]::GetAccessControl($near)
+        $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'), 'Modify', 'Allow'))
+        [IO.Directory]::SetAccessControl($near, $open)
+        Assert-Failure { Assert-SenderSource $near } 'can change'
+    }
+    $senderShared = $realShared
+} finally { [IO.Directory]::Delete($near, $true) }
 $reboot = "$base-reboot"
 $secret = [Security.SecureString]::new()
 $secret.AppendChar('x')
@@ -53,8 +131,8 @@ try {
         # Exercise the actual DPAPI and ACL calls on Windows, without registering a task.
         Show-SignInAudit
         if (-not ('Panoptes.NpsAudit' -as [type])) { throw 'Cannot compile audit check' }
-        New-SignInDirectory $base
-        Protect-SignInKey $secret "$base/key.bin"
+        New-SenderDirectory $base
+        Protect-SenderKey $secret "$base/key.bin"
         $plain = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes("$base/key.bin"), $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
         if ($plain.Length -ne 2 -or [BitConverter]::ToChar($plain, 0) -ne 'x') { throw 'Key round trip' }
         $acl = [IO.Directory]::GetAccessControl($base)
@@ -70,14 +148,14 @@ try {
         $extra = [Security.AccessControl.FileSystemAccessRule]::new($other, 'Read', 'Allow')
         $acl.AddAccessRule($extra)
         [IO.Directory]::SetAccessControl($base, $acl)
-        Assert-Failure { Assert-SignInAcl $base } 'Unexpected owner or permissions'
-        [IO.Directory]::SetAccessControl($base, (New-SignInAcl))
+        Assert-Failure { Assert-SenderAcl $base } 'Unexpected owner or permissions'
+        [IO.Directory]::SetAccessControl($base, (New-SenderAcl))
         [IO.Directory]::Delete($base, $true)
     } else {
-        function ConvertTo-SignInSid($Account) { if ($Account -eq 'SYSTEM') { return 'S-1-5-18' }; return $Account }
-        function Assert-SignInAcl($Path) {}
-        function New-SignInDirectory($Path) { $null = [IO.Directory]::CreateDirectory($Path) }
-        function Protect-SignInKey($Key, $Path) { [IO.File]::WriteAllBytes($Path, [Text.Encoding]::Unicode.GetBytes('x')) }
+        function ConvertTo-SenderSid($Account) { if ($Account -eq 'SYSTEM') { return 'S-1-5-18' }; return $Account }
+        function Assert-SenderAcl($Path) {}
+        function New-SenderDirectory($Path) { $null = [IO.Directory]::CreateDirectory($Path) }
+        function Protect-SenderKey($Key, $Path) { [IO.File]::WriteAllBytes($Path, [Text.Encoding]::Unicode.GetBytes('x')) }
     }
 
     # Windows returns the rules of a folder in a collection of this kind, which is no list.
@@ -88,9 +166,9 @@ try {
     $right = [TestRules]::new(@((New-TestRule 'S-1-5-18' 'FullControl'), (New-TestRule 'S-1-5-32-544' 'FullControl')))
     $more = [TestRules]::new(@((New-TestRule 'S-1-5-18' 'FullControl'), (New-TestRule 'S-1-5-32-544' 'FullControl'), (New-TestRule 'S-1-5-32-545' 'Read')))
     $other = [TestRules]::new(@((New-TestRule 'S-1-5-18' 'FullControl'), (New-TestRule 'S-1-5-32-544' 'Read')))
-    if (Compare-SignInRule $right $right) { throw 'The same permissions differ' }
-    if (-not (Compare-SignInRule $right $more) -or -not (Compare-SignInRule $right $other) -or
-        -not (Compare-SignInRule $right ([TestRules]::new(@())))) { throw 'Other permissions pass' }
+    if (Compare-SenderRule $right $right) { throw 'The same permissions differ' }
+    if (-not (Compare-SenderRule $right $more) -or -not (Compare-SenderRule $right $other) -or
+        -not (Compare-SenderRule $right ([TestRules]::new(@())))) { throw 'Other permissions pass' }
 
     $scheduler = [pscustomobject]@{ Task = $null; Fail = ''; Late = 0; Mode = 0; Account = ''; Login = 0 }
     $scheduler | Add-Member ScriptMethod GetFolder { param($path) if ($path -ne '\') { throw 'Task path' }; $this }
@@ -140,7 +218,7 @@ try {
             if ($scheduler.Fail -eq 'stale') { return }
             $name = ([IO.File]::ReadAllText("$base/current/checking") -split ' ')[0]
             $live = $null
-            if (-not [Threading.Mutex]::TryOpenExisting("Global\Panoptes-NPS-$name", [ref]$live)) { throw 'The test has no name' }
+            if (-not [Threading.Mutex]::TryOpenExisting("Global\Panoptes-sender-$name", [ref]$live)) { throw 'The test has no name' }
             $live.Dispose()
             if ($scheduler.Fail -eq 'reboot') { Copy-Item -LiteralPath $base -Destination $reboot -Recurse; throw 'power cut' }
             $this.LastTaskResult = 0
@@ -148,17 +226,18 @@ try {
         }
         $this.Task
     }
-    function Get-SignInAccount { 'NT AUTHORITY\SYSTEM' }
+    function Get-SenderAccount { 'NT AUTHORITY\SYSTEM' }
     $source = "$base-source"
     $null = [IO.Directory]::CreateDirectory($source)
     # Run the real scheduled action with a sender that only notes how it was called.
-    $action = [IO.File]::ReadAllText("$PSScriptRoot/Invoke-PanoptesSignIns.ps1")
+    $action = [IO.File]::ReadAllText("$senderShared/Invoke-PanoptesSender.ps1")
     if ($PSVersionTable.PSEdition -ne 'Desktop') {
         $unprotect = '[Security.Cryptography.ProtectedData]::Unprotect($blob, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)'
         if (-not $action.Contains($unprotect)) { throw 'The action opens its key in another way' }
         $action = $action.Replace($unprotect, '$blob')
     }
-    [IO.File]::WriteAllText("$source/Invoke-PanoptesSignIns.ps1", $action)
+    $senderShared = $source
+    [IO.File]::WriteAllText("$source/Invoke-PanoptesSender.ps1", $action)
     [IO.File]::WriteAllText("$source/Send-NetworkSignIns.ps1", @'
 param($Key,$StateDirectory,$Endpoint,[switch]$Scheduled,[switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
@@ -170,7 +249,7 @@ $mode = if ($CheckOnly) { 'test' } else { 'normal' }
 [IO.File]::WriteAllText("$StateDirectory/last-send", $mode)
 return 0
 '@)
-    foreach ($scriptName in 'Send-NetworkSignIns.ps1','Invoke-PanoptesSignIns.ps1') {
+    foreach ($scriptName in 'Send-NetworkSignIns.ps1','Invoke-PanoptesSender.ps1') {
         [IO.File]::SetAttributes("$source/$scriptName", [IO.FileAttributes]::ReadOnly)
     }
     $shell = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
@@ -184,13 +263,14 @@ return 0
     $warned = [Collections.Generic.List[string]]::new()
     function Write-Warning($Message) { $warned.Add($Message) }
     $blocked = ''
-    $realRemoval = ${function:Remove-SignInFiles}
-    function Remove-SignInFiles($Path, $Names) {
+    $realRemoval = ${function:Remove-SenderFiles}
+    function Remove-SenderFiles($Path, $Names) {
         if ([IO.Path]::GetFileName($Path) -eq $blocked -and [IO.Directory]::Exists($Path)) { throw "Could not remove $Path." }
         & $realRemoval $Path $Names
     }
     $trialSeconds = 2
-    function Start-TestInstallation { Install-SignInSender $scheduler $base $source $address $secret }
+    function Start-TestInstallation { Install-Sender $scheduler $base $source $address $secret }
+    Assert-Failure { Install-Sender $scheduler $base $source $address $null } 'needs its key'
     foreach ($failure in 'register','reject','stale','policy','never') {
         $scheduler.Fail = $failure
         $reason = @{register='registration refused'; reject='refused the key'; stale='No new confirmation'; policy='result 1'; never='did not start'}[$failure]
@@ -222,8 +302,8 @@ return 0
     )) {
         [IO.File]::WriteAllText($marker, "$id $($case[0])".Trim())
         [IO.File]::WriteAllText("$base/state/confirmation", $case[2])
-        $lock = Open-SignInLock $base
-        $live = if ($case[1]) { [Threading.Mutex]::new($false, "Global\Panoptes-NPS-$($case[1])") }
+        $lock = Open-SenderLock $base
+        $live = if ($case[1]) { [Threading.Mutex]::new($false, "Global\Panoptes-sender-$($case[1])") }
         try { $run = Get-TestRun $base } finally { $lock.Dispose(); if ($live) { $live.Dispose() } }
         if ($run -ne $case[3] -or ($run -eq 15) -ne ($LASTEXITCODE -eq 15)) { throw "Sent '$run' instead of '$($case[3])' for $case" }
         if ($run -eq 'test' -and [IO.File]::ReadAllText("$base/state/confirmation") -cne $id) { throw 'Missing confirmation' }
@@ -234,7 +314,7 @@ return 0
         [IO.File]::WriteAllText($marker, "$id enabled")
         [IO.File]::WriteAllText($endpointFile, "https://$($case[0]).example.net")
         [IO.File]::WriteAllText("$base/state/confirmation", $case[2])
-        $live = [Threading.Mutex]::new($false, "Global\Panoptes-NPS-$id")
+        $live = [Threading.Mutex]::new($false, "Global\Panoptes-sender-$id")
         try { $null = Get-TestRun $base } finally { $live.Dispose() }
         if ([IO.File]::ReadAllText("$base/state/confirmation") -cne $case[1]) { throw "Answer to a test that was $($case[0])" }
     }
@@ -245,18 +325,23 @@ return 0
     if ((Get-TestRun $base) -ne 15) { throw 'An empty marker let the sender run' }
     [IO.File]::Delete($marker)
     if ((Get-TestRun $base) -ne 'normal') { throw 'The sender stopped without a test' }
+    # With two of them, nobody knows which one was meant.
+    [IO.File]::WriteAllText("$base/current/Send-Another.ps1", 'return 0')
+    if ((Get-TestRun $base) -ne 1) { throw 'Ran one of two senders' }
+    [IO.File]::Delete("$base/current/Send-Another.ps1")
+    if ((Get-TestRun $base) -ne 'normal') { throw 'The sender did not go on with one' }
 
     if ($PSVersionTable.PSEdition -eq 'Desktop') {
         # Windows writes an unchanged permission object only once, so this needs a new one.
-        $wide = New-SignInAcl
+        $wide = New-SenderAcl
         $wide.AddAccessRule($extra)
         [IO.Directory]::SetAccessControl("$base/current", $wide)
         Assert-Failure { Start-TestInstallation } 'Unexpected owner or permissions'
-        Assert-Failure { Remove-SignInSender $scheduler $base } 'Unexpected owner or permissions'
-        [IO.Directory]::SetAccessControl("$base/current", (New-SignInAcl))
+        Assert-Failure { Remove-Sender $scheduler $base } 'Unexpected owner or permissions'
+        [IO.Directory]::SetAccessControl("$base/current", (New-SenderAcl))
     }
     $scheduler.Task.LastTaskResult = 267009
-    $running = Get-SignInStatus $scheduler.Task "$base/state"
+    $running = Get-SenderStatus $scheduler.Task "$base/state"
     if (-not $running.Working -or $running.LastError -or $running.Result -notmatch 'running') { throw 'Running task reported as failed' }
     $scheduler.Task.LastTaskResult = 0
     $old = "$base/current/key.bin"
@@ -272,12 +357,12 @@ return 0
     Start-TestInstallation
     if ([IO.File]::ReadAllText($old) -eq 'old' -or [IO.File]::ReadAllText($mark) -ne 'position') { throw 'Update or bookmark' }
     [IO.File]::WriteAllBytes("$base/state/last-error", [BitConverter]::GetBytes(401))
-    $status = Get-SignInStatus $scheduler.Task "$base/state"
+    $status = Get-SenderStatus $scheduler.Task "$base/state"
     if (-not $status.Working -or [string]$status.LastError -notmatch 'refused the key') { throw 'Last failure after recovery' }
     [IO.File]::SetLastWriteTimeUtc("$base/state/last-send", [datetime]::UtcNow.AddHours(-1))
-    if ((Get-SignInStatus $scheduler.Task "$base/state").Working) { throw 'Old receipt counted as working' }
+    if ((Get-SenderStatus $scheduler.Task "$base/state").Working) { throw 'Old receipt counted as working' }
     [IO.File]::SetLastWriteTimeUtc("$base/state/last-send", [datetime]::UtcNow.AddHours(1))
-    if ((Get-SignInStatus $scheduler.Task "$base/state").Working) { throw 'Future receipt counted as working' }
+    if ((Get-SenderStatus $scheduler.Task "$base/state").Working) { throw 'Future receipt counted as working' }
     # Task Scheduler can start late. Until then it shows the last result, here of a key that was revoked.
     $scheduler.Task.LastTaskResult = 401
     $scheduler.Fail = 'late'
@@ -297,7 +382,7 @@ return 0
     [IO.File]::WriteAllText("$reboot/state/confirmation", ([IO.File]::ReadAllText("$reboot/current/checking") -split ' ')[0])
     if ((Get-TestRun $reboot) -ne 15) { throw 'A confirmed test resumed a sender that was disabled' }
     $stopped = [pscustomobject]@{ Enabled = $true; LastTaskResult = 15; LastRunTime = [datetime]::Now }
-    $status = Get-SignInStatus $stopped "$reboot/state"
+    $status = Get-SenderStatus $stopped "$reboot/state"
     if ($status.Working -or $status.LastError -notmatch 'sends nothing' -or $status.Result -notmatch 'Install-PanoptesSignIns') { throw 'Status after a reboot' }
 
     # Installing again goes on from exactly what the reboot left, and keeps the bookmark and the administrator's wish.
@@ -306,13 +391,13 @@ return 0
         [IO.Directory]::Move($reboot, $base)
         if ($PSVersionTable.PSEdition -eq 'Desktop') {
             # A copy has the permissions of the folder around it.
-            foreach ($folder in @($base) + @([IO.Directory]::GetDirectories($base))) { [IO.Directory]::SetAccessControl($folder, (New-SignInAcl)) }
+            foreach ($folder in @($base) + @([IO.Directory]::GetDirectories($base))) { [IO.Directory]::SetAccessControl($folder, (New-SenderAcl)) }
         }
         if (-not [IO.File]::Exists("$base/previous/key.bin") -or -not [IO.File]::Exists("$base/current/checking")) { throw 'This is not what a reboot leaves' }
         $scheduler.Task.Enabled = $Enabled
     }
     Restore-TestReboot $true
-    if (-not (Test-SignInInstallation $scheduler.Task $base)) { throw 'Status refuses what a reboot left' }
+    if (-not (Test-SenderInstallation $scheduler.Task $base)) { throw 'Status refuses what a reboot left' }
     Start-TestInstallation
     if ($scheduler.Task.Enabled -or [IO.File]::ReadAllText($mark) -ne 'position' -or [IO.Directory]::Exists("$base/previous") -or
         [IO.File]::Exists("$base/current/checking")) { throw 'Installing again after a reboot lost the bookmark or resumed the sender' }
@@ -325,7 +410,7 @@ return 0
     Start-TestInstallation
     if (-not $scheduler.Task.Enabled -or [IO.File]::ReadAllText($mark) -ne 'position') { throw 'The pause of an interrupted installation counted as a wish' }
     # Interrupted before the folders were swapped, with the task paused.
-    New-SignInDirectory "$base/new"
+    New-SenderDirectory "$base/new"
     [IO.File]::WriteAllText("$base/new/checking", "$id enabled")
     $scheduler.Task.Enabled = $false
     Start-TestInstallation
@@ -344,7 +429,7 @@ return 0
     }
     $scheduler.Task.Enabled = $true
     [IO.File]::WriteAllText("$base/current/checking", "$id enabled")
-    $check = Get-SignInStatus $scheduler.Task "$base/state"
+    $check = Get-SenderStatus $scheduler.Task "$base/state"
     if ($check.Working -or $check.Result -notmatch 'Install-PanoptesSignIns') { throw 'Incomplete installation reported a success' }
     Start-TestInstallation
     $def.Triggers.Count = 0
@@ -355,15 +440,22 @@ return 0
     $def.Triggers.StartBoundary = '2020-01-01T00:00:00'
     foreach ($wrong in 'PT2M','','every minute') {
         $def.Triggers.Repetition.Interval = $wrong
-        Assert-Failure { Assert-SignInSchedule $scheduler.Task } 'every minute'
+        Assert-Failure { Assert-SenderSchedule $scheduler.Task } 'every minute'
     }
     $def.Triggers.Repetition.Interval = 'PT60S'
     $def.Triggers.Repetition.Duration = 'PT0S'
     $def.Settings.ExecutionTimeLimit = 'P0DT0H1M0S'
-    Assert-SignInSchedule $scheduler.Task
+    Assert-SenderSchedule $scheduler.Task
     $def.Triggers.Repetition.Duration = 'P1D'
-    Assert-Failure { Assert-SignInSchedule $scheduler.Task } 'every minute'
+    Assert-Failure { Assert-SenderSchedule $scheduler.Task } 'every minute'
     $def.Triggers.Repetition.Duration = ''
+    # Only Enter keeps the key, but it never goes to another address.
+    [IO.File]::WriteAllText($old, 'kept')
+    if (-not (Test-SenderKey $base $address) -or (Test-SenderKey $base 'https://new.example.net/api/v1/network-signins')) { throw 'Whether there is a key' }
+    $null = Install-Sender $scheduler $base $source $address $null
+    if ([IO.File]::ReadAllText($old) -ne 'kept') { throw 'Lost the key' }
+    Assert-Failure { Install-Sender $scheduler $base $source 'https://new.example.net/api/v1/network-signins' $null } 'needs its key'
+    if ([IO.File]::ReadAllText($old) -ne 'kept' -or -not $scheduler.Task.Enabled) { throw 'A missing key changed the installation' }
     $scheduler.Fail = 'stale'
     Assert-Failure { Start-TestInstallation } 'No new confirmation'
     $address = 'https://new.example.net/api/v1/network-signins'
@@ -379,7 +471,7 @@ return 0
     if ($warned.Count -ne 1 -or $warned[0] -notmatch 'Could not remove' -or $warned[0] -notmatch 'task is disabled' -or
         $warned[0] -notmatch 'previous, new, state, old-state') { throw "Warning about what is left: $warned" }
     Assert-Failure { Start-TestInstallation } 'current is missing. Run Remove'
-    Remove-SignInSender $scheduler $base
+    Remove-Sender $scheduler $base
     if ($scheduler.Task -or [IO.Directory]::Exists($base)) { throw 'Could not remove a half undone installation' }
     $address = 'https://inventory.example.net/api/v1/network-signins'
     $scheduler.Fail = ''
@@ -409,39 +501,39 @@ return 0
     Start-TestInstallation
     if ([IO.File]::ReadAllText($mark) -ne 'newest') { throw 'Old events would go to the new address' }
     $def.Actions.Arguments = 'another program'
-    Assert-Failure { Remove-SignInSender $scheduler $base } 'another installation'
+    Assert-Failure { Remove-Sender $scheduler $base } 'another installation'
     Assert-Failure { Start-TestInstallation } 'another installation'
-    $def.Actions.Arguments = Get-SignInArguments $base
+    $def.Actions.Arguments = Get-SenderArguments $base
     [IO.File]::WriteAllText("$base/state/unrelated", '')
-    Assert-Failure { Remove-SignInSender $scheduler $base } 'Unexpected file'
+    Assert-Failure { Remove-Sender $scheduler $base } 'Unexpected file'
     if (-not $scheduler.Task.Enabled) { throw 'Disabled an unrelated task' }
     [IO.File]::Delete("$base/state/unrelated")
     # Replacing the bookmark while the power goes out leaves a file of Windows' own.
     [IO.File]::WriteAllText("$base/state/Security.xml~RF1a2b3c.TMP", '')
     Start-TestInstallation
-    if (-not (Test-SignInInstallation $scheduler.Task $base)) { throw 'A leftover of a bookmark stops the sender' }
+    if (-not (Test-SenderInstallation $scheduler.Task $base)) { throw 'A leftover of a bookmark stops the sender' }
     if ($PSVersionTable.PSEdition -eq 'Desktop') {
         $held = [IO.File]::OpenRead("$base/current/Send-NetworkSignIns.ps1")
         try {
-            Assert-Failure { Remove-SignInSender $scheduler $base } 'Send-NetworkSignIns.ps1'
+            Assert-Failure { Remove-Sender $scheduler $base } 'Send-NetworkSignIns.ps1'
             if ([IO.File]::Exists($old)) { throw 'A locked script prevented key deletion' }
         } finally { $held.Dispose() }
-        Remove-SignInSender $scheduler $base
+        Remove-Sender $scheduler $base
         Start-TestInstallation
     }
     foreach ($withTask in $true,$false) {
-        if (-not $withTask) { New-SignInDirectory $base }
-        foreach ($folder in 'previous','new','old-state') { New-SignInDirectory "$base/$folder" }
+        if (-not $withTask) { New-SenderDirectory $base }
+        foreach ($folder in 'previous','new','old-state') { New-SenderDirectory "$base/$folder" }
         [IO.File]::WriteAllText("$base/previous/key.bin", 'protected')
         [IO.File]::WriteAllText("$base/old-state/Security.xml", 'position')
-        Remove-SignInSender $scheduler $base
+        Remove-Sender $scheduler $base
         if ($scheduler.Task -or [IO.Directory]::Exists($base)) { throw 'Left interrupted installation behind' }
     }
     [IO.File]::WriteAllText("$base.lock", '')
-    $lock = Open-SignInLock $base
-    try { Assert-Failure { Open-SignInLock $base } 'lock' } finally { $lock.Dispose() }
+    $lock = Open-SenderLock $base
+    try { Assert-Failure { Open-SenderLock $base } 'lock' } finally { $lock.Dispose() }
     if ([IO.File]::Exists("$base.lock")) { throw 'Stale lock' }
-    Remove-SignInSender $scheduler $base
+    Remove-Sender $scheduler $base
     if ($scheduler.Task -or [IO.Directory]::Exists($base)) { throw 'Incomplete removal' }
 } finally {
     $secret.Dispose()

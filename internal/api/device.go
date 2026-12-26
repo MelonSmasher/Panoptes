@@ -122,6 +122,13 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 			*x.to = timestamp(x.at)
 		}
 	}
+	if hiddenAt != nil {
+		goes, err := s.goesAt(ctx, orgID, id)
+		if err != nil {
+			return nil, err
+		}
+		d.GoesAt = timestamp(goes)
+	}
 	for _, v := range fieldValues(doc, nil) {
 		if strings.HasPrefix(v.GetFilter(), "dhcp.") {
 			d.Dhcp = append(d.Dhcp, v)

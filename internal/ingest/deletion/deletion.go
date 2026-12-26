@@ -19,10 +19,10 @@ type Rules struct {
 
 // DefaultRandomized is how long a device that makes up its MAC address stays after it was last seen, unless the settings say
 // otherwise.
-const DefaultRandomized = 180 * 24 * time.Hour
+const DefaultRandomized = 450 * 24 * time.Hour
 
 // DefaultKept is the same for the others.
-const DefaultKept = 730 * 24 * time.Hour
+const DefaultKept = 800 * 24 * time.Hour
 
 // Report is what would go. Nothing has been deleted.
 type Report struct {

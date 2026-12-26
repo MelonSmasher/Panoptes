@@ -2,6 +2,9 @@ import { failing } from "../api/failing";
 import type { Auth, Directory, Identity, Link, Session } from "./auth";
 
 const key = "panoptes.sample-session";
+/** Who's signed in from the start, for a demo that opens without asking. Whoever signs out does get the page for signing in. */
+const already: string | undefined = import.meta.env.VITE_SAMPLE_USER;
+const signedIn = () => sessionStorage.getItem(key) ?? already;
 const linkKey = "panoptes.sample-link";
 const issuer = "https://login.example.com";
 
@@ -54,17 +57,17 @@ let pending: Identity | undefined;
 /** Goes with the sample devices. It accepts any name and password. Its provider asks nothing, and leads straight back. */
 export const sampleAuth: Auth = {
   async state() {
-    const username = sessionStorage.getItem(key);
+    const username = signedIn();
     return { session: username ? read(username) : null, setupNeeded: false, provider: "Example ID", directories: [campus] };
   },
   signIn: async (username) => enter(username),
   signInWithDirectory: async (_, username) => (username === "stranger" ? "waiting" : enter(username)),
   setUp: async ({ username }) => enter(username),
   async signOut() {
-    sessionStorage.removeItem(key);
+    sessionStorage.setItem(key, "");
   },
   async signOutEverywhere() {
-    sessionStorage.removeItem(key);
+    sessionStorage.setItem(key, "");
   },
   async changePassword() {},
   async confirm() {},
@@ -87,7 +90,7 @@ export const sampleAuth: Auth = {
     return pending;
   },
   async confirmLink() {
-    sessionStorage.setItem(linkKey, sessionStorage.getItem(key) ?? "");
+    sessionStorage.setItem(linkKey, signedIn() ?? "");
     await sampleAuth.cancelLink();
   },
   async cancelLink() {

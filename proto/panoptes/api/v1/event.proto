@@ -161,6 +161,8 @@ message Event {
     GearQuestion gear_question = 91;
     // For disk.filling and disk.freed.
     Disk disk = 37;
+    // For deletion.announced and deletion.done.
+    OldDevices old_devices = 57;
     // For eye.last_watch.
     LastWatch last_watch = 38;
     // For eye.disagreement.
@@ -431,6 +433,14 @@ message Event {
     string fastest = 5;
     // Those that sent far more than eyes usually do.
     repeated Named loud_eyes = 6;
+  }
+
+  // OldDevices are those that are deleted by themselves.
+  message OldDevices {
+    // How many will have to go, or went.
+    uint64 devices = 1;
+    // For deletion.announced: nothing goes before that. For deletion.done: the day on which they went, from its beginning in UTC.
+    google.protobuf.Timestamp at = 2;
   }
 
   // ServicePlace is where a service is.

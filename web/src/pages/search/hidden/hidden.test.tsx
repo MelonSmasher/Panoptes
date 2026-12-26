@@ -69,6 +69,14 @@ test("a hidden device says so on its page", async () => {
   expect(screen.getByText("It's hidden.").closest("p")!.textContent).toMatch(/^It's hidden\. Lists and the search have left it out since [^.]+\. See all hidden devices$/);
 });
 
+test("and until when, if old devices are deleted by themselves", async () => {
+  const sample = createSampleApi();
+  const [one] = (await sample.hidden({ search: "gorse", page: 1, pageSize: 1 })).devices;
+  renderSearch(`/device/${one!.id}`, { device: async (id, signal) => ({ ...(await sample.device(id, signal)), goes: new Date(2031, 2, 5) }) });
+  await heading("ws-gorse");
+  expect(screen.getByText("It's hidden.").closest("p")!.textContent).toContain("If nobody sees it by March 5, 2031, it can be deleted for good. See all hidden devices");
+});
+
 test("searches lead here, with what they were for", async () => {
   const user = userEvent.setup();
   const { location } = renderSearch(resultsFor("hostname:ws-gorse"));

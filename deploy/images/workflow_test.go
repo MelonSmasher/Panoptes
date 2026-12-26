@@ -12,18 +12,14 @@ import (
 var (
 	action    = regexp.MustCompile(`(?m)^\s*(?:- )?uses:\s*(\S+)(.*)$`)
 	pinned    = regexp.MustCompile(`^[\w.-]+/[\w./-]+@[0-9a-f]{40}$`)
-	workflows = "github*.yml"
+	workflows = []string{"github.yml", "pages.yml"}
 )
 
 // Actions run with a token that can put images on the registry, so a tag that somebody else can move isn't enough. And code from
 // elsewhere never runs with such a token, which is what pull_request_target would do.
 func TestActionsArePinned(t *testing.T) {
 	t.Parallel()
-	found, err := filepath.Glob(workflows)
-	if err != nil || len(found) == 0 {
-		t.Fatalf("found %q, %v", found, err)
-	}
-	for _, name := range found {
+	for _, name := range workflows {
 		raw, err := os.ReadFile(name) //nolint:gosec // our own files
 		if err != nil {
 			t.Fatal(err)
@@ -90,6 +86,22 @@ func TestTheBuildSeesWhatItCopies(t *testing.T) {
 				t.Errorf("the Dockerfile copies %s, which isn't there: %v", source, err)
 			}
 		}
+	}
+}
+
+// What builds the website runs code of a pull request. Only the job that publishes gets a token for that, and it runs nothing of ours.
+func TestOnlyMainPublishesTheWebsite(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("pages.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	build, publish, ok := strings.Cut(string(raw), "\n  publish:\n")
+	if !ok || regexp.MustCompile(`(?m)^ +[\w-]+: write`).MatchString(build) || strings.Contains(string(raw), "secrets.") {
+		t.Error("the job that builds must not get a token that can write")
+	}
+	if !strings.Contains(publish, "if: github.event_name == 'push'") || strings.Contains(publish, "run:") || strings.Contains(publish, "checkout") {
+		t.Error("the job that publishes has to be for main alone, and to run nothing but the action")
 	}
 }
 

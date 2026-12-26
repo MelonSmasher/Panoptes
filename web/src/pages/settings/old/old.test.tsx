@@ -3,28 +3,46 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { fakeAuth } from "../../../test/render";
+import { createSampleMonitor } from "../../monitor/data/sample";
 import { createSampleSettings } from "../data/sample";
 import type { DoubtedClock } from "../data/types";
 import { renderSettings } from "../testing";
 
 const then = async (when: string) => (await screen.findByRole("heading", { name: new RegExp(`^${when}`) })).closest("li")!;
 
-test("says what would go now and later, and that nobody can undo it", async () => {
+const rules = () => screen.getByText("When a device could go").closest("details")!;
+
+test("says what would go now and later", async () => {
+  const user = userEvent.setup();
   renderSettings("/settings/old-devices");
-  const later = await then("In half a year");
-  expect(later.textContent).toContain("23 of 214 devices would go");
+  const later = await then("In three years");
+  expect(later.textContent).toContain("61 of 214 devices would go");
   expect(within(later).getAllByRole("link")).toHaveLength(5);
-  expect(later.textContent).toMatch(/iPad .*and 18 more/);
-  expect(later.textContent).toContain("2 are as old and would stay, because of network settings, switch use or changes people made to them.");
+  expect(later.textContent).toMatch(/old-laser.*and 56 more/);
+  expect((await then("In a year")).textContent).toContain("0 of 214 devices would go");
   expect((await then("Today")).textContent).toContain("0 of 214 devices would go");
-  expect((await then("In two years")).textContent).toContain("10 are as old and would stay: 9 because of network settings, switch use or changes people made to them, and 1 because of an alert.");
-  const page = screen.getByRole("main").textContent!;
-  expect(page).toContain("once nobody has seen it for 2 years, or for half a year if its MAC address is randomized");
-  expect(page).toContain("Nobody can undo that.");
-  expect(page).toContain("hidden for at least seven days");
-  expect(page).toContain("one run, which checks up to 500 devices");
-  expect(page).toContain("Each is checked again before deletion.");
-  expect(page).toContain("Nothing is deleted by itself. Manual deletion is off.");
+  expect(within(later).getByText("10 are as old and would stay")).toBeTruthy();
+  expect(later.textContent).not.toContain("because");
+  const fold = rules();
+  expect(fold.open).toBe(false);
+  await user.click(within(fold).getByText("When a device could go"));
+  expect(fold.open).toBe(true);
+  expect(within(fold).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([
+    "A device has to be unseen for 800 days, or 450 with a randomized MAC address.",
+    "A day only counts if every eye at its site was watching.",
+    "One with a name, a tag or a note, or marked as known, stays.",
+    "A notice goes out a week before the first ones go.",
+  ]);
+});
+
+test("counts both alerts and devices people kept", async () => {
+  const old = await createSampleSettings().oldDevices();
+  old.forecasts[0]!.alerted = 1;
+  old.forecasts[1]!.kept = 1;
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => old } });
+  for (const when of ["Today", "In a year"]) {
+    expect(within(await then(when)).getByText("1 is as old and would stay")).toBeTruthy();
+  }
 });
 
 test("only shows, and has nothing to turn it on with", async () => {
@@ -39,9 +57,8 @@ test("goes by what's set", async () => {
   const sample = createSampleSettings();
   renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), byAge: true, byHand: true, keptDays: 400, randomizedDays: 90 }) } });
   await then("Today");
-  const page = screen.getByRole("main").textContent!;
-  expect(page).toContain("Old devices are deleted by themselves. Administrators can delete a device on its page.");
-  expect(page).toContain("A device can go once nobody has seen it for 400 days, or for 90 days");
+  expect(screen.getByRole("heading", { name: "Automatic deletion is on" })).toBeTruthy();
+  expect(rules().textContent).toContain("400 days, or 90 with a randomized MAC address.");
 });
 
 test("says so if it can't be told", async () => {
@@ -54,13 +71,47 @@ test("only administrators see it", async () => {
   await screen.findByRole("heading", { name: "Only administrators can see this" });
 });
 
-test("automatic deletion can be on while manual deletion is off", async () => {
+test("the shorter wait applies to a randomized address too", async () => {
   const sample = createSampleSettings();
-  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), byAge: true }) } });
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), keptDays: 365, randomizedDays: 450 }) } });
   await then("Today");
-  const page = screen.getByRole("main").textContent!;
-  expect(page).toContain("Old devices are deleted by themselves. Manual deletion is off.");
-  expect(page).not.toContain("stays for good");
+  expect(rules().textContent).toContain("A device has to be unseen for 365 days.");
+});
+
+test.each([
+  ["no channels", "/monitor/channels/add"],
+  ["disabled", "/monitor/channels"],
+  ["one site", "/monitor/alerts"],
+  ["all sites", ""],
+] as const)("the warning about deletion notices with %s", async (which, link) => {
+  const sample = createSampleSettings();
+  const monitor = createSampleMonitor();
+  const channel = (await monitor.notifications()).channels[0]!;
+  channel.settings.enabled = which !== "disabled";
+  const api = { oldDevices: async () => ({ ...(await sample.oldDevices()), byAge: true }) };
+  monitor.notifications = async () => ({
+    channels: which === "no channels" ? [] : [channel],
+    triggers: [{ id: "eye_offline", name: "Eye offline", perDevice: false, to: [{ channelId: channel.id, randomized: "alert", siteIds: which === "one site" ? ["hq"] : undefined }] }],
+  });
+  renderSettings("/settings/old-devices", { api, monitor });
+  const state = (await screen.findByRole("heading", { name: "Automatic deletion is on" })).parentElement!;
+  if (!link) {
+    await waitFor(() => expect(within(state).queryByRole("status")).toBeNull());
+    expect(within(state).queryByRole("alert")).toBeNull();
+    return;
+  }
+  const warning = await within(state).findByRole("alert");
+  expect(warning.textContent).toBe(`Nobody will get a deletion notice because ${within(warning).getByRole("link").textContent}.`);
+  expect(within(warning).getByRole("link").getAttribute("href")).toBe(link);
+});
+
+test("a failed channel check leaves the forecast visible", async () => {
+  const sample = createSampleSettings();
+  const monitor = createSampleMonitor();
+  monitor.notifications = () => Promise.reject(new ConnectError("offline", Code.Unavailable));
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), byAge: true }) }, monitor });
+  expect((await screen.findByRole("alert")).textContent).toContain("couldn't check who gets deletion notices");
+  expect((await then("In three years")).textContent).toContain("61 of 214 devices would go");
 });
 
 test("an older server without forecasts does not look like an empty inventory", async () => {
@@ -86,6 +137,43 @@ test("does not show an earlier forecast when a fresh check fails", async () => {
   expect(screen.queryByRole("heading", { name: "Today" })).toBeNull();
 });
 
+test("says that it's off and when the first ones would go", async () => {
+  renderSettings("/settings/old-devices");
+  const state = (await screen.findByRole("heading", { name: "Automatic deletion is off" })).parentElement!;
+  expect(screen.getByText("Devices that nobody has seen for a very long time.")).toBeTruthy();
+  expect(within(state).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([expect.stringMatching(/^If it were on, nothing would go before [^.]+\.$/)]);
+  expect(rules().open).toBe(false);
+  const paused = screen.getByText(/^Paused at/).closest("li")!;
+  expect(paused.textContent).toMatch(/^Paused at Cabin: the eye cabin hasn't been heard since [^.]+\.$/);
+  expect(within(paused).getByRole("link").getAttribute("href")).toBe("/settings/eyes/eye_cabin");
+  expect(screen.queryByText(/The last run was/)).toBeNull();
+});
+
+test("says what has gone while any go", async () => {
+  const sample = createSampleSettings();
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), byAge: true, first: new Date(Date.now() - 1000), ran: { at: new Date(), deleted: 1 }, deleted: 1312, paused: [] }) } });
+  const state = (await screen.findByRole("heading", { name: "Automatic deletion is on" })).parentElement!;
+  expect(state.textContent).toContain("Old devices are going now.");
+  expect(screen.getByRole("main").textContent).not.toContain("urning it on");
+  expect(state.textContent).toMatch(/The last run was at .* and deleted 1 device \(1,312 in total\)\.$/);
+  expect(screen.queryByText(/Paused at/)).toBeNull();
+});
+
+test("says so if none can go", async () => {
+  const sample = createSampleSettings();
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), first: undefined }) } });
+  expect(await screen.findByText(/None of the devices that are away can go\./)).toBeTruthy();
+});
+
+test("says what to do if there are no devices", async () => {
+  const sample = createSampleSettings();
+  renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), devices: 0 }) } });
+  expect(await screen.findByRole("heading", { name: "There are no devices yet" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Automatic deletion is off" })).toBeTruthy();
+  expect(screen.queryByText(/If it were on/)).toBeNull();
+  expect(screen.getByRole("link", { name: "Add an eye" }).getAttribute("href")).toBe("/settings/eyes/add");
+});
+
 test("asks for the date if the clock has jumped, and doesn't say what the server has", async () => {
   const user = userEvent.setup();
   const sample = createSampleSettings();
@@ -97,8 +185,8 @@ test("asks for the date if the clock has jumped, and doesn't say what the server
           clock = undefined;
         } } });
   const asks = (await screen.findByRole("heading", { name: "What's today's date?" })).closest("section")!;
-  expect(asks.textContent).toContain("history is only deleted if it was too old by December 24, 2026, the last day without doubt.");
-  expect(asks.textContent).toContain("can't be undone");
+  expect(asks.textContent).toContain("Only history already too old on December 24, 2026 can be deleted.");
+  expect(within(asks).getByText("Confirming the wrong date can permanently delete history.").closest("form")).toBeTruthy();
   expect(asks.textContent).not.toContain("2036"); // or somebody types that
   const date = within(asks).getByLabelText<HTMLInputElement>(/Today's date/);
   expect(date.value).toBe("");
@@ -115,6 +203,7 @@ test("asks for the date if the clock has jumped, and doesn't say what the server
 test("only says what's missing while it takes some days", async () => {
   const sample = createSampleSettings();
   renderSettings("/settings/old-devices", { api: { oldDevices: async () => ({ ...(await sample.oldDevices()), clock: { day: "2026-12-24", days: 5, person: false } }) } });
-  expect((await screen.findByText("Panoptes isn't sure of the date yet.")).closest("p")!.textContent).toContain("Until that's settled, no history is deleted. That takes 5 more days on which Panoptes is running.");
+  expect(await screen.findByText("Panoptes needs 5 more days to check the server's date (December 24, 2026 UTC).")).toBeTruthy();
+  expect(screen.getByText("No history can be deleted yet.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Confirm the date" })).toBeNull();
 });

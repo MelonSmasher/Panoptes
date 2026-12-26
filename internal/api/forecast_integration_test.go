@@ -25,7 +25,7 @@ func TestIntegrationWhichDevicesWouldGo(t *testing.T) {
 		status     string
 		randomized bool
 		days       int
-	}{"old": {"retired", false, 800}, "phone": {"retired", true, 100}, "tagged": {"retired", true, 120}, "laptop": {"stale", false, 20}, "here": {"active", true, 0}, "server": {"active", false, 0}} {
+	}{"old": {"retired", false, 810}, "phone": {"retired", true, 100}, "tagged": {"retired", true, 120}, "laptop": {"stale", false, 20}, "here": {"active", true, 0}, "server": {"active", false, 0}} {
 		at := now.AddDate(0, 0, -d.days)
 		f.exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen) VALUES ('acme', $1, 1, 'mac', $2, $3, $4, 'hq', $3, $3, $3, $3)`, id, d.status, at, d.randomized)
 	}
@@ -43,7 +43,7 @@ func TestIntegrationWhichDevicesWouldGo(t *testing.T) {
 	}
 	refused(t, "a member asks", settings("acme-member").ForecastDeletion, &apiv1.ForecastDeletionRequest{}, connect.CodePermissionDenied, "administrator")
 	got := call(t, settings("acme-admin").ForecastDeletion, &apiv1.ForecastDeletionRequest{})
-	if got.GetByAge() || got.GetByHand() || got.GetKeptDays() != 730 || got.GetRandomizedDays() != 180 || got.GetDevices() != 6 || len(got.GetForecasts()) != 3 {
+	if got.GetByAge() || got.GetByHand() || got.GetKeptDays() != 800 || got.GetRandomizedDays() != 450 || got.GetDevices() != 6 || len(got.GetForecasts()) != 3 {
 		t.Fatalf("it says %v", got)
 	}
 	for n, want := range []string{"1 [old fax] 0 0", "2 [old fax, phone 192.0.2.90] 1 0", "3 [old fax, phone 192.0.2.90, laptop 192.0.2.90] 1 0"} {
@@ -64,7 +64,7 @@ func TestIntegrationWhichDevicesWouldGo(t *testing.T) {
 	}
 }
 
-func TestIntegrationForecastOneRun(t *testing.T) {
+func TestIntegrationForecastMoreThanOneRun(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	f := newFixtureOn(t, d.App)
@@ -98,18 +98,92 @@ func TestIntegrationForecastOneRun(t *testing.T) {
 	}
 	got := forecast()
 	today := got.GetForecasts()[0]
-	if got.GetDevices() != 501 || got.GetRandomizedDays() != 180 || today.GetGoes() != 499 || today.GetKept() != 1 || got.GetForecasts()[1].GetGoes() != 500 {
-		t.Fatalf("merged switch consumes one attempt: %v", got)
+	if got.GetDevices() != 501 || got.GetRandomizedDays() != 180 || today.GetGoes() != 500 || today.GetKept() != 1 || got.GetForecasts()[1].GetGoes() != 500 || got.GetMostAtOnce() != 500 {
+		t.Fatalf("all that are due count, and the merged switch doesn't: %v", got)
 	}
 	f.exec(`UPDATE infrastructure_devices SET device_id = NULL WHERE org_id = 'acme'`)
 	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ('acme', '00:00:5e:00:53:00', 1, 'sw', 'd502', 'Gi1/0/9', now(), now(), true)`)
-	if today = forecast().GetForecasts()[0]; today.GetGoes() != 499 || today.GetKept() != 1 {
+	if today = forecast().GetForecasts()[0]; today.GetGoes() != 500 || today.GetKept() != 1 {
 		t.Fatalf("switch still in use: %v", today)
 	}
 	f.exec(`UPDATE devices SET notes = 'keep' WHERE device_id = 'd2'`)
 	f.exec(`UPDATE devices SET status = 'active', last_seen = now(), status_at = now() WHERE device_id = 'd3'`)
 	if today = forecast().GetForecasts()[0]; today.GetGoes() != 498 || today.GetKept() != 2 {
 		t.Fatalf("after a note and a new sighting: %v", today)
+	}
+}
+
+// The page says when the first ones go, since when days count, what has gone and which eye holds it up.
+func TestIntegrationWhenDevicesGo(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	now := time.Now()
+	f.clock.advance(now.Sub(f.clock.now()))
+	f.exec(`INSERT INTO watched_days (org_id, site_id, day, hours) SELECT 'acme', 'hq', (now() AT TIME ZONE 'UTC')::date - n, 16777215 FROM generate_series(0, 99) n`)
+	device := func(id string, unseen int) {
+		f.exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, site_at, first_seen, last_seen, indexed_last_seen)
+			SELECT 'acme', $1, 1, 'mac', 'retired', at, false, 'hq', at, at, at, at FROM (SELECT now() - $2::integer * interval '1 day' AS at) x`, id, unseen)
+	}
+	// Days only count for a device if somebody looked at its network then.
+	looked := func() {
+		f.exec(`INSERT INTO network_watches (org_id, site_id, day, address_space_id, network) SELECT org_id, site_id, day, 'lan', '192.0.2.0/24' FROM watched_days ON CONFLICT DO NOTHING`)
+	}
+	looked()
+	device("ancient", 3000)
+	device("tagged", 3000)
+	f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, device_id, generation, opened_at, closed_at, close_reason, last_observed, source_interval, relevant_until)
+		SELECT org_id, 'was-' || device_id, 'lan', '192.0.2.90', device_id, 1, last_seen, last_seen, 'absent', last_seen, '5 minutes', last_seen FROM devices`)
+	device("nowhere", 4000) // nobody knows in which network it was, so it stays
+	f.exec(`INSERT INTO device_tags (org_id, device_id, tag) VALUES ('acme', 'tagged', 'spare')`)
+	f.exec(`INSERT INTO deletion_settings (org_id, kept_days, set_at) VALUES ('acme', 300, now())`)
+	client := apiv1connect.NewSettingsServiceClient(f.as("acme-admin"), f.web.URL)
+	look := func() *apiv1.ForecastDeletionResponse {
+		return call(t, client.ForecastDeletion, &apiv1.ForecastDeletionRequest{})
+	}
+	in := func(what string, at interface{ AsTime() time.Time }, want time.Duration) {
+		t.Helper()
+		if got := at.AsTime().Sub(now); (got - want).Abs() > time.Hour {
+			t.Errorf("%s: in %s, want %s", what, got, want)
+		}
+	}
+	const day = 24 * time.Hour
+	got := look()
+	in("a hundred days count of three hundred", got.GetFirstAt(), 200*day)
+	if days := now.UTC().Sub(got.GetCountedFrom().AsTime()) / day; days != 99 || got.GetRanAt() != nil || got.GetDeleted() != 0 {
+		t.Errorf("days count for %d days, and it says %v", days, got)
+	}
+	of := func(id string) *apiv1.Device {
+		return call(t, apiv1connect.NewDeviceServiceClient(f.as("acme-admin"), f.web.URL).GetDevice, &apiv1.GetDeviceRequest{DeviceId: id}).GetDevice()
+	}
+	if at := of("ancient").GetGoesAt(); at != nil {
+		t.Errorf("it's off, and the device goes at %s", at.AsTime())
+	}
+
+	f.exec(`UPDATE deletion_settings SET by_age = true`)
+	in("its own page", of("ancient").GetGoesAt(), 200*day)
+	if at := of("tagged").GetGoesAt(); at != nil {
+		t.Errorf("one that stays goes at %s", at.AsTime())
+	}
+	f.exec(`INSERT INTO watched_days (org_id, site_id, day, hours) SELECT 'acme', 'hq', (now() AT TIME ZONE 'UTC')::date - n, 16777215 FROM generate_series(100, 400) n`)
+	looked()
+	in("nobody was told yet", look().GetFirstAt(), 7*day)
+	f.exec(`INSERT INTO deletion_state (org_id, announced_at, ran_at, ran_deleted) VALUES ('acme', now() - interval '5 days', now(), 3)`)
+	got = look()
+	in("people were told five days ago", got.GetFirstAt(), 2*day)
+	if got.GetRanDeleted() != 3 || got.GetRanAt() == nil {
+		t.Errorf("of the last run, it says %v", got)
+	}
+	f.exec(`UPDATE eye_reception SET heard_until = now(), last_received = now()`)
+	silent := len(look().GetPaused())
+	f.exec(`UPDATE eye_reception SET heard_until = now() - interval '3 days'`)
+	for _, p := range look().GetPaused() {
+		if p.GetSite().GetName() == "" || p.GetEye().GetId() == "" {
+			t.Errorf("an eye without a name or a site holds it up: %v", p)
+		}
+	}
+	if n := len(look().GetPaused()); n < silent {
+		t.Errorf("%d eyes are silent, and %d when all were heard", n, silent)
 	}
 }
 

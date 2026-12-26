@@ -1,0 +1,508 @@
+/* The page of Panoptes. It looks like the product, so that the pictures of the product are part of it: the same paper, the same
+   edge on the left, no frames around them. web/src/styles/base.css has the colors and the type. */
+@font-face {
+  font-family: "Archivo Variable";
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url(fonts/archivo-latin-wdth-normal.woff2) format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Martian Mono Variable";
+  font-display: swap;
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  src: url(fonts/martian-mono-latin-wdth-normal.woff2) format("woff2-variations");
+}
+
+:root {
+  color-scheme: light dark;
+  --red: #e4000f;
+  --paper: #fff;
+  --ink: #000;
+  --quiet: #5e5e5e;
+  --slab: #000;
+  --on-slab-quiet: #b5b5b5;
+  --sans: "Archivo Variable", system-ui, sans-serif;
+  --mono: "Martian Mono Variable", ui-monospace, monospace;
+  /* The pictures are 1440, 900 or 390 wide, with 40 or 16 pixels to their edge, and they grow with the window. So does this. */
+  --edge: calc(100vw / 36);
+  --part: clamp(3rem, 5.3vw, 6.5rem);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #000;
+    --ink: #fff;
+    --quiet: #a3a3a3;
+    --slab: #1c1c1c;
+  }
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --edge: calc(100vw / 22.5);
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --edge: calc(100vw * 16 / 390);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font: 400 clamp(1.125rem, 0.6rem + 0.6vw, 1.75rem) / 1.5 var(--sans);
+}
+
+h1,
+h2,
+p,
+ul,
+dl,
+dd,
+pre {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+dt,
+.top__name {
+  font-family: var(--sans);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration: underline 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+/* On black and on red, it's white in both themes. */
+.top :focus-visible,
+.hero :focus-visible,
+.ask :focus-visible,
+pre:focus-visible {
+  outline-color: #fff;
+  box-shadow: 0 0 0 2px #000;
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.skip {
+  position: absolute;
+  left: var(--edge);
+  top: -10rem;
+  z-index: 1;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  color: #000;
+}
+
+.skip:focus {
+  top: 0.5rem;
+}
+
+/* --- The top --- */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  min-height: 3.5rem;
+  padding: 0.5rem var(--edge);
+  background: #000;
+  color: #fff;
+}
+
+.top__name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.3125rem;
+}
+
+.top__state {
+  padding: 0 0.5rem;
+  background: #fff;
+  color: #000;
+  font: 600 0.875rem / 1.25rem var(--sans);
+}
+
+.top__links {
+  display: flex;
+  gap: 0.5rem 2rem;
+  margin-left: auto;
+}
+
+.top__links a {
+  padding-block: 0.5rem;
+  font: 600 0.9375rem / 1.25rem var(--sans);
+  text-decoration: none;
+}
+
+.top__links a:hover {
+  text-decoration: underline 2px;
+}
+
+/* --- The mark, as large as the window. Its pupil goes down into the network. --- */
+.hero {
+  --pupil: 18.5vw;
+  padding: clamp(2.5rem, 5vw, 6rem) var(--edge) clamp(2.5rem, 4.5vw, 6rem);
+  background: radial-gradient(circle at calc(100% - 20.5vw) 100%, #000 var(--pupil), transparent calc(var(--pupil) + 1px)) var(--red);
+  color: #fff;
+}
+
+.hero h1 {
+  color: #000;
+  font-size: 8.4vw;
+  letter-spacing: -0.02em;
+  line-height: 0.98;
+}
+
+.hero__what {
+  max-width: 34ch;
+  margin-top: clamp(1.25rem, 2.5vw, 3rem);
+  font-size: clamp(1.25rem, 1.75vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hero__do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  margin-top: clamp(1.5rem, 2.5vw, 3rem);
+  font-weight: 600;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.9em 1.35em;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 1em / 1.15 var(--sans);
+  text-decoration: none;
+}
+
+.button:hover {
+  text-decoration: underline 2px;
+}
+
+.hero .button {
+  background: #000;
+  color: #fff;
+}
+
+.hero__install {
+  padding-block: 0.625rem;
+}
+
+.strips {
+  display: block;
+  background: #000;
+}
+
+/* The one thing that moves by itself: the network is drawn once, from left to right. */
+@media (prefers-reduced-motion: no-preference) {
+  .strips img {
+    animation: draw 0.7s 0.15s cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  }
+
+  @keyframes draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+
+    to {
+      clip-path: inset(0);
+    }
+  }
+}
+
+/* --- A question, in the search, and what the product answers --- */
+.ask {
+  padding-bottom: var(--part);
+}
+
+/* As between two slabs of the product, for a picture that begins with one. */
+.ask picture {
+  display: block;
+  margin-top: 2px;
+}
+
+.strips + .ask {
+  padding-top: var(--part);
+}
+
+.ask__field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  background: var(--slab);
+  color: #fff;
+}
+
+.ask__words {
+  padding: clamp(1.25rem, 2.2vw, 2.5rem) var(--edge);
+}
+
+.ask h2 {
+  font-size: clamp(1.875rem, 4.4vw, 6rem);
+}
+
+.ask__more {
+  margin-top: clamp(0.625rem, 1vw, 1.25rem);
+  color: var(--on-slab-quiet);
+  font-size: clamp(1.0625rem, 1.4vw, 1.75rem);
+  line-height: 1.35;
+}
+
+.ask__go {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  width: clamp(9rem, 14vw, 18rem);
+  background: var(--red);
+  color: #fff;
+  font: 600 clamp(0.9375rem, 1.15vw, 1.5rem) / 1.25 var(--sans);
+  text-decoration: none;
+}
+
+.ask__go svg {
+  width: clamp(1.75rem, 3vw, 4rem);
+  height: auto;
+}
+
+.ask__go:hover {
+  text-decoration: underline 2px;
+}
+
+/* --- What there is to read --- */
+.how,
+.install,
+.guides {
+  padding: 0 var(--edge) var(--part);
+}
+
+.how h2,
+.install h2,
+.guides h2 {
+  padding-top: clamp(1.25rem, 2vw, 2rem);
+  border-top: 8px solid var(--ink);
+  font-size: clamp(1.875rem, 4.4vw, 6rem);
+}
+
+.lead {
+  max-width: 44ch;
+  margin-top: 1rem;
+  font-size: clamp(1.125rem, 1.6vw, 2rem);
+  line-height: 1.4;
+}
+
+.parts {
+  margin-top: clamp(1.75rem, 3vw, 3.5rem);
+}
+
+.parts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: 0.375rem 2rem;
+  padding-block: 1.25rem;
+  border-top: 2px solid var(--ink);
+}
+
+.parts dt {
+  font-size: clamp(1.375rem, 2vw, 2.5rem);
+}
+
+.parts dd {
+  max-width: 52ch;
+}
+
+pre {
+  margin: clamp(1.75rem, 3vw, 3.5rem) calc(-1 * var(--edge)) 0;
+  padding: 2rem var(--edge);
+  overflow-x: auto;
+  background: var(--slab);
+  color: #fff;
+  font: 400 clamp(0.8125rem, 1.15vw, 1.375rem) / 2 var(--mono);
+  font-stretch: 75%;
+}
+
+code {
+  font: inherit;
+}
+
+pre i {
+  color: var(--on-slab-quiet);
+  font-style: normal;
+}
+
+.install__then {
+  margin-top: 1.5rem;
+}
+
+.install__next {
+  margin-top: 1.25rem;
+}
+
+.guides ul {
+  columns: 2;
+  column-gap: var(--edge);
+  margin-top: clamp(1.75rem, 3vw, 3.5rem);
+}
+
+.guides li {
+  break-inside: avoid;
+  border-top: 2px solid var(--ink);
+}
+
+.guides li a {
+  display: block;
+  padding-block: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.guides li a:hover {
+  text-decoration: underline 2px;
+}
+
+.end {
+  padding: 1.5rem var(--edge) 2.5rem;
+  color: var(--quiet);
+  font-size: 1rem;
+}
+
+@media (max-width: 900px) {
+  .guides ul {
+    columns: 1;
+  }
+}
+
+@media (max-width: 740px) {
+  .top {
+    gap: 0 1rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .top__links {
+    gap: 1rem;
+  }
+
+  .top__state {
+    order: 1;
+  }
+}
+
+@media (max-width: 360px) {
+  .top__links {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .top__links a {
+    padding-block: 0.75rem;
+  }
+
+  .hero {
+    --pupil: 27vw;
+    padding-bottom: 3.5rem;
+    background-image: radial-gradient(circle at calc(100% - 21vw) 100%, #000 var(--pupil), transparent calc(var(--pupil) + 1px));
+  }
+
+  .hero h1 {
+    font-size: 11.4vw;
+  }
+
+  .hero__do {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ask__field {
+    grid-template-columns: 1fr;
+  }
+
+  .ask__go {
+    flex-direction: row;
+    width: auto;
+    min-height: 3rem;
+  }
+
+  .ask__go svg {
+    width: 1.25rem;
+  }
+
+  .parts > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- An address that has no page --- */
+.missing {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.missing .hero {
+  flex: 1;
+}
+
+.missing .hero h1 {
+  font-size: 7vw;
+}
+
+@media (max-width: 640px) {
+  .missing .hero h1 {
+    font-size: 9.6vw;
+  }
+}

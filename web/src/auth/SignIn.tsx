@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { here } from "../base";
 import { Choice, TextField } from "../parts/fields";
 import { explainFailure, Mistake } from "../parts/useSubmit";
 import { useServices } from "../services";
@@ -38,8 +39,9 @@ function remembered(directories: Directory[]): string | undefined {
 export function SignIn({ expired, provider, directories = [], onSignIn }: Props) {
   const { auth, sample } = useServices();
   // It's outside of the router, because whoever isn't signed in is at no page.
-  const result = new URLSearchParams(window.location.search).get("result");
-  const back = result !== null && (window.location.pathname === "/sign-in" || window.location.pathname === "/settings/account");
+  const { pathname, search } = here();
+  const result = new URLSearchParams(search).get("result");
+  const back = result !== null && (pathname === "/sign-in" || pathname === "/settings/account");
   const [before] = useState(() => remembered(directories));
   const [way, setWay] = useState(before);
   const directory = directories.find((d) => d.id === way);
@@ -104,7 +106,10 @@ export function SignIn({ expired, provider, directories = [], onSignIn }: Props)
 function Through({ provider }: { provider: string }) {
   const { auth, leave } = useServices();
   const { mutate, isPending, isSuccess, error } = useMutation({
-    mutationFn: () => auth.startSignIn(goingTo(window.location.pathname + window.location.search)),
+    mutationFn: () => {
+      const { pathname, search } = here();
+      return auth.startSignIn(goingTo(pathname + search));
+    },
     onSuccess: (url) => leave(url),
   });
   return (
