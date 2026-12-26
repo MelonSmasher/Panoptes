@@ -10,7 +10,7 @@ read until somebody had set it there, so whoever changed one had to hurry throug
   answered to that, the eye never uses the old one again, and the server deletes it.
 - **No account gets locked by trying.** The eye counts what a device can take for a wrong passphrase, across restarts. While
   both are in use, that's three an hour at most: two with the old one, and one with the new one. It can be four, once, if the
-  login is changed in the middle of a reading. A try that didn't end the change sets the time of the next one, whatever the
+  login is changed in the middle of a reading, and the device says nothing to a wrong one. If it refuses it, the reading is over. A try that didn't end the change sets the time of the next one, whatever the
   device said to it, because one that takes the new login may still not let it read anything.
 - **The page counts how many take the new one,** and names the others, each with the reason and what helps.
 - **A community string never goes out next to SNMPv3.** Whoever enters one for devices with SNMPv3 has decided, so it counts at

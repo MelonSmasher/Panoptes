@@ -106,7 +106,7 @@ func (r *reading) extraIf(what string, limit time.Duration, hard bool, read func
 	x := &reading{ctx: ctx, session: s, place: r.place, brittle: true, started: r.started}
 	ok := read(x) && !x.over()
 	s.tries, s.budget = tries, budgeted
-	if r.ctx.Err() == nil { // or else it's not the device's fault
+	if r.ctx.Err() == nil && s.wire.held == nil { // or else it says nothing about this
 		s.limits.asked(what, ok)
 	}
 }

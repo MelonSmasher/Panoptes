@@ -1,6 +1,6 @@
 # Panoptes
 
-**Search your own network.** Panoptes finds the devices on it, what runs on them, and where they're plugged in.
+Panoptes finds every device on your network, what runs on it and where it's plugged in.
 
 [See what it does](https://melonsmasher.github.io/Panoptes/), [try the demo](https://melonsmasher.github.io/Panoptes/demo/) with made-up devices, or [install it](#run-it-yourself).
 

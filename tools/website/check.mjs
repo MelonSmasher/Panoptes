@@ -47,7 +47,7 @@ for (const command of commands) if (!readme.includes(command)) problems.push(`th
 // --- In a browser ---
 // What has to be on each. The demo's addresses with a file, the first ones, are those that the page links to.
 const visits = [
-  ["/Panoptes/", /Search your\s+own network/],
+  ["/Panoptes/", /What’s on\s+my network\?/],
   ["/Panoptes/demo", /Needs a look/],
   ...[...page.matchAll(/class="ask__go" href="([^"]+)"/g)].map(([, link]) => [`/Panoptes/${link}`, /Sample data/]),
   ["/Panoptes/demo/device/dev_02/timeline", /tank/],

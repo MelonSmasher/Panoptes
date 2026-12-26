@@ -619,7 +619,10 @@ func (s *session) explain(answer *gosnmp.SnmpPacket, err error) error {
 		if u := s.device.Credentials.User; msg == refusals[wrongDigest] && u != nil && u.Auth != AuthSHA1 {
 			msg += tryNext
 		}
-		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, msg: msg, wholeDevice: true}
+		// Whatever is asked next in this session would be one more wrong login, and some devices lock a user out after a few. What a run is fine
+		// without fails on its own, and the next question comes right after it: see reading.extra.
+		s.wire.held = &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, msg: msg, wholeDevice: true}
+		return s.wire.held
 	case errors.Is(err, gosnmp.ErrUnknownReportPDU) && answer != nil && len(answer.Variables) == 1 &&
 		answer.Variables[0].Name == reportUnknownContexts:
 		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, msg: "the device doesn't have this context, or doesn't show it to the user"}
@@ -692,7 +695,8 @@ func varbinds(pdus []gosnmp.SnmpPDU) ([]varbind, error) {
 type wire struct {
 	net.Conn
 	refusal string // what the last report means, since the last request
-	// gate, if it's set, is asked before anything leaves that shows a login. held is what it said when it refused.
+	// gate, if it's set, is asked before anything leaves that shows a login. held is what it said when it refused, or what the device said when
+	// it refused the login. Nothing leaves after that.
 	gate func() error
 	held error
 	// late is whether the device has turned a message down because of its time. It only looks at that if the signature is

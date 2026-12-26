@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/snmp/oid"
 	"github.com/melonsmasher/panoptes/internal/snmp/snmptest"
 )
@@ -150,6 +152,51 @@ func TestLoginChangesDuringAReading(t *testing.T) {
 				}
 				if n := mostAnHour(b.agents["sw"].Wrong()); n > most {
 					t.Errorf("the switch saw %d wrong tries in an hour, want %d at most: %v", n, most, b.agents["sw"].Wrong())
+				}
+			})
+		})
+	}
+}
+
+// Somebody changes the login on the switch while the eye asks for something that a reading is fine without: when each port last changed. That
+// it can't have that is no reason to stop, and there's more of the kind after it. But the switch has refused the login, so it isn't
+// sent again in that reading, whether Panoptes knows about the change or not.
+func TestRefusedLoginEndsTheReading(t *testing.T) {
+	t.Parallel()
+	for _, known := range []bool{true, false} {
+		t.Run(fmt.Sprintf("known %v", known), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				b, d, renewed := changing(t, false)
+				if !known {
+					d.Change = nil
+				}
+				a, lastChange := b.agents["sw"], ifTable.entry.Append(9)
+				var changed atomic.Bool
+				var before atomic.Int64
+				a.SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+					// Slowly, so that it's changed before the next question comes. This one is still answered.
+					if r.Delay = 200 * time.Millisecond; len(req.OIDs) > 0 && req.OIDs[0].HasPrefix(lastChange) && changed.CompareAndSwap(false, true) {
+						go func() {
+							before.Store(int64(len(a.Wrong())))
+							a.SetLogin("", false, renewed)
+						}()
+					}
+				})
+				b.apply(1, d)
+				time.Sleep(4 * time.Minute)
+				if !changed.Load() {
+					t.Fatal("nobody asks when its ports last changed, so this shows nothing")
+				}
+				if n := len(a.Wrong()) - int(before.Load()); n != 1 {
+					t.Errorf("in that reading, the switch saw %d wrong tries, want 1", n)
+				}
+				if h := b.health("sw"); h.Failure.GetCode() != envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH {
+					t.Errorf("afterwards, it's %+v", h)
+				}
+				time.Sleep(3 * time.Hour)
+				if n := mostAnHour(a.Wrong()); known && n > oldAnHour+newAnHour {
+					t.Errorf("the switch saw %d wrong tries in an hour", n)
 				}
 			})
 		})
