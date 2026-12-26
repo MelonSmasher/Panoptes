@@ -38,7 +38,6 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
-	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
@@ -175,7 +174,7 @@ func (e *Engine) renew(ctx context.Context, tx pgx.Tx) (devices int, err error) 
 			FROM device_facts f CROSS JOIN LATERAL (
 				SELECT FROM devices WHERE org_id = f.org_id AND device_id = f.device_id AND status IN ('active', 'stale') OFFSET 0
 			) d
-			WHERE f.org_id = ANY ($1) AND f.fact = 'os' AND f.version <> ''
+			WHERE f.org_id = ANY ($1) AND (f.fact = 'os' AND f.version <> '' OR f.fact = 'firmware' AND f.value <> '')
 		) u
 		WHERE u.org_id <> ALL ($2) OR EXISTS (SELECT 1 FROM vuln_device_products p WHERE p.org_id = u.org_id) ORDER BY 1, 2
 		`+again+`, round = NULL`, orgs, append([]string{}, unseen...))
@@ -412,6 +411,8 @@ type service struct {
 	// fromSnapshot says that this is what the device was last known to run, and not what it runs now. warm says that this doesn't
 	// count at the moment: its matches are only there so that nothing is missing in the moment when it does.
 	fromSnapshot, warm bool
+	// models are the machines that the device can be, by their CPE names.
+	models []string
 	// clue is set for what the device runs itself, and says where that's known from, in the words of device_facts. It's in here
 	// like a service, but it has no place.
 	clue string
@@ -610,25 +611,13 @@ func (v *visit) loadSystem(ctx context.Context) error {
 	return err
 }
 
-// systemOf returns what a device runs itself, if it has said so in one voice and its versions can be compared, or nil. If
-// somebody says that it's another system, that counts, and nobody knows the version of that one.
+// systemOf returns what a device runs itself, or nil if that isn't known or can't be compared. See ItselfOf.
 func systemOf(ctx context.Context, q db.Querier, org, device string) (*service, error) {
-	var system, version, clue string
-	err := q.QueryRow(ctx, `
-		SELECT f.value, f.version, f.clue FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
-		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact = 'os' AND NOT f.probably AND f.version <> '' AND n.value = f.value`,
-		org, device).Scan(&system, &version, &clue)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	it, clue, ok, err := ItselfOf(ctx, q, org, device)
+	if err != nil || !ok {
+		return nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("reading the system: %w", err)
-	}
-	name, ok := match.Runs(system, version)
-	if !ok {
-		return nil, nil
-	}
-	return &service{product: classify.SystemName(system), version: version, clue: cmp.Or(clue, "device"), cpes: []string{name}, matches: map[string]found{}}, nil
+	return &service{product: it.Product, version: it.Version, clue: cmp.Or(clue, "device"), cpes: []string{it.CPE}, models: it.Models, matches: map[string]found{}}, nil
 }
 
 // matchesOf reads the matches that some of the services have.
@@ -707,7 +696,7 @@ type candidate struct {
 func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	said := make([]match.Service, len(v.services))
 	for i, s := range v.services {
-		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2}
+		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2, Models: s.models}
 	}
 	software := match.Device(said)
 	names := make([][]string, len(v.services))

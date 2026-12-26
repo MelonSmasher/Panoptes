@@ -1,0 +1,88 @@
+package match
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
+)
+
+// makers are names of companies that the NVD uses for the same machines.
+var makers = map[string]string{"hpe": "hp", "poly": "polycom", "hanwha": "hanwhavision"}
+
+func makerOf(p cpe.Product) string {
+	if name := makers[p.Vendor]; name != "" {
+		return name
+	}
+	return p.Vendor
+}
+
+// plainModel leaves out how a model is written: "SoundPoint IP 331" and soundpoint_ip_331 are the same.
+func plainModel(name string) string {
+	return strings.NewReplacer("_", "-", " ", "-").Replace(strings.ToLower(name))
+}
+
+// hpNumber is the product number at the end of the NVD's name for one of HP's printers: laserjet_enterprise_mfp_m528_1pv64a, or
+// just 1pv64a. Some have a star after it, by mistake.
+var hpNumber = regexp.MustCompile(`^(?:.*-)?([a-z0-9]{5}a)[*\x00]?$`)
+
+// hardware reports whether a device is the machine that a criterion means. A name that only goes on after the other one, as
+// "P3265" does with "P3265-LV", may be the same or not. Any other name is another machine.
+func hardware(is cpe.Product, want cpe.Name) result {
+	doubt := result{truth: unknown, platform: true, doubt: true}
+	a, b := plainModel(is.Name), plainModel(want.Product)
+	if m := hpNumber.FindStringSubmatch(b); m != nil && makerOf(is) == "hp" {
+		b = m[1]
+	}
+	goesOn := func(long, short string) bool {
+		rest, ok := strings.CutPrefix(long, short)
+		return ok && rest != "" && strings.ContainsAny(rest[:1], "-(/")
+	}
+	switch {
+	case makerOf(is) != makerOf(want.Key()):
+		return no
+	case a == b && (specific(want.Version) || specific(want.Update)):
+		return doubt // it's only about some of them, by a number that nobody has asked for
+	case a == b:
+		return result{truth: true_, platform: true}
+	case goesOn(a, b), goesOn(b, a):
+		return doubt
+	}
+	return no
+}
+
+// evaluateEach is for a device that's known to be one of several models. It has what all of them have. What only some of
+// them have is possible.
+func (s Software) evaluateEach(configurations []Configuration) (Match, bool) {
+	var m Match
+	some, all := false, true
+	for _, model := range s.models {
+		one := s
+		one.models = []cpe.Product{model}
+		got, ok := one.evaluate(configurations)
+		if !ok {
+			all = false
+			continue
+		}
+		if !some || m.Confidence == Likely && got.Confidence == Possible {
+			m = got
+		}
+		some = true
+	}
+	if some && !all {
+		m.Confidence, m.Caveats = Possible, append(slices.Clone(m.Caveats), Model)
+	}
+	return m, some
+}
+
+// modelsOf reads the names of the machines that a device can be.
+func modelsOf(list []string) []cpe.Product {
+	var out []cpe.Product
+	for _, s := range list {
+		if n, err := cpe.Parse(s); err == nil && n.Part == "h" && !slices.Contains(out, n.Key()) {
+			out = append(out, n.Key())
+		}
+	}
+	return out
+}

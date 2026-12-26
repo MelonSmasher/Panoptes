@@ -208,7 +208,7 @@ func TestWhatToUpdateToByANotice(t *testing.T) {
 		{meraki, "18.205", mx, "18.211.3"},
 		{qts, "5.1.2.2533", []match.Record{{CVE: "CVE-2023-39302", NVD: about(qts, "5.1.3.2578", "-", "", "", "")}}, "5.1.3.2578"},
 	} {
-		r := match.RepairOf("cpe:2.3:"+tt.product+":"+tt.version+":*:*:*:*:*:*:*", "", tt.records)
+		r := match.RepairOf(match.Service{CPEs: []string{"cpe:2.3:" + tt.product + ":" + tt.version + ":*:*:*:*:*:*:*"}}, tt.records)
 		if r.Version != tt.want || r.Later {
 			t.Errorf("%s %s: %+v, want %s", tt.product, tt.version, r, tt.want)
 		}
@@ -283,11 +283,11 @@ func TestWhatToUpdateASwitchTo(t *testing.T) {
 		{"22.6.1.4-patch1-1", []match.Record{exos("", "22.6.1:patch1-1")}, "later than 22.6.1-patch1-1"},
 		{"22.6.1.4-patch1-1", []match.Record{exos("", "22.6.1:patch1-1"), exos("", "22.6.1:patch1-2")}, "later than 22.6.1-patch1-2"},
 	} {
-		name, ok := match.Runs("exos", tt.version)
+		itself, ok := match.Runs(match.Machine{System: "exos", Version: tt.version})
 		if !ok {
 			t.Fatalf("%s can't be read", tt.version)
 		}
-		r := match.RepairOf(name, "", tt.records)
+		r := match.RepairOf(itself.Service(), tt.records)
 		got := r.Version
 		if r.Later {
 			got = "later than " + got

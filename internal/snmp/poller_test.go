@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -57,6 +58,15 @@ func newBench(t *testing.T, parallel int) *bench {
 	b.Poller = p
 	t.Cleanup(p.Stop)
 	return b
+}
+
+// file is where the poller remembers something. Cleanups run the last one first, so without the one in here, the directory would be removed
+// while the poller still writes to it.
+func (b *bench) file(name string) string {
+	b.t.Helper()
+	path := filepath.Join(b.t.TempDir(), name)
+	b.t.Cleanup(func() { b.Stop() }) // the poller that's there by then, see restart
+	return path
 }
 
 type countedConn struct {

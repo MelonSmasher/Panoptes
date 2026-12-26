@@ -13,13 +13,14 @@ import (
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
 
-// RepairOf returns which version repairs what's likely for some software: name is the CPE name of a match, and os
-// the system that its service names.
-func RepairOf(ctx context.Context, q db.Querier, name, os string) (match.Repair, error) {
+// RepairOf returns which version repairs what's likely for some software. It has one CPE name, that of a match.
+func RepairOf(ctx context.Context, q db.Querier, software match.Service) (match.Repair, error) {
 	var vendors, products []string
-	if n, err := cpe.Parse(name); err == nil {
-		for _, p := range n.Key().Aliases() {
-			vendors, products = append(vendors, p.Vendor), append(products, p.Name)
+	for _, name := range software.CPEs {
+		if n, err := cpe.Parse(name); err == nil {
+			for _, p := range n.Key().Aliases() {
+				vendors, products = append(vendors, p.Vendor), append(products, p.Name)
+			}
 		}
 	}
 	rows, _ := q.Query(ctx, `
@@ -33,7 +34,7 @@ func RepairOf(ctx context.Context, q db.Querier, name, os string) (match.Repair,
 		return r, errors.Join(json.Unmarshal(nvd, &r.NVD), json.Unmarshal(vendor, &r.Vendor))
 	})
 	if err != nil {
-		return match.Repair{}, fmt.Errorf("vulns: reading what's known about %s: %w", name, err)
+		return match.Repair{}, fmt.Errorf("vulns: reading what's known about %v: %w", software.CPEs, err)
 	}
-	return match.RepairOf(name, os, records), nil
+	return match.RepairOf(software, records), nil
 }

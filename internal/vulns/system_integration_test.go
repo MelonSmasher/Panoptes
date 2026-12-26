@@ -247,6 +247,30 @@ func TestIntegrationACorrectedSystem(t *testing.T) {
 	corrected("30.7.1.1-patch1-3", "")
 	w.want("news", w.lines(`SELECT what FROM vuln_news`), "system")
 	w.want("and compared as that", w.lines(queued), "switch true false")
+
+	// The same for a firmware.
+	w.drain()
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'switch', 'firmware', '2503000_000001', 0.95, false, 'port', '', '[]')`)
+	w.drain()
+	firmware := func(value, to string) {
+		t.Helper()
+		if err := pgx.BeginFunc(w.ctx, w.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(w.ctx, `SELECT set_config('panoptes.correction', $1, true)`, to); err != nil {
+				return err
+			}
+			_, err := tx.Exec(w.ctx, `UPDATE device_facts SET value = $1 WHERE fact = 'firmware'`, value)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.exec(`DELETE FROM vuln_news`)
+	firmware("2503000_000002", "on")
+	w.want("no news of its firmware", w.lines(`SELECT what FROM vuln_news`))
+	w.want("compared again by it", w.lines(queued), "switch true true")
+	w.drain()
+	firmware("2503000_000003", "")
+	w.want("news of its firmware", w.lines(`SELECT what FROM vuln_news`), "system")
 }
 
 // Whoever goes back in the database itself loses these matches. Nothing would find them again: the rules are the same, and no
@@ -256,13 +280,15 @@ func TestIntegrationSystemsAfterDownAndUp(t *testing.T) {
 	d := dbtest.New(t)
 	w := worldOn(t, d)
 	w.load(w.onSystem("CVE-2026-0001", "30.7.2", "high"))
-	for _, id := range []string{"switch", "unsure", "computer"} {
+	for _, id := range []string{"switch", "unsure", "computer", "printer", "plug"} {
 		w.device(id)
 	}
 	w.runs("switch", "exos", "30.7.1.1")
 	w.runs("unsure", "exos", "30.7.1.1")
 	w.exec(`UPDATE device_facts SET probably = true WHERE device_id = 'unsure'`)
 	w.runs("computer", "linux", "")
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons)
+		SELECT 'acme', x.id, x.fact, x.value, 0.95, false, 'port', '', '[]' FROM (VALUES ('printer', 'firmware', '2503000_000001'), ('plug', 'maker', 'Example')) AS x (id, fact, value)`)
 	w.drain()
 	const match = "switch CVE-2026-0001 system likely ExtremeXOS 30.7.1.1 snmp"
 	w.want("before", w.lines(ownMatches), match)
@@ -281,9 +307,75 @@ func TestIntegrationSystemsAfterDownAndUp(t *testing.T) {
 	if _, err := p.Up(w.ctx); err != nil {
 		t.Fatal(err)
 	}
-	w.want("only what can be compared is", w.lines(`SELECT device_id, rematch, baseline FROM vuln_queue ORDER BY 1`), "switch true true")
+	w.want("only what can be compared is", w.lines(`SELECT device_id, rematch, baseline FROM vuln_queue ORDER BY 1`), "printer true true", "switch true true")
 	w.want("nobody hears of it again", w.drain())
 	w.want("after going forth again", w.lines(ownMatches), match)
+}
+
+// A printer says its firmware, and nothing about a system. Who made it and which model it is decide what that means.
+func TestIntegrationTheFirmwareOfAPrinter(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	record := func(id, before string, numbers ...string) feed.CVE {
+		c := w.record(id, "", "", "high")
+		on := match.Node{Operator: "OR"}
+		for _, n := range numbers {
+			on.Criteria = append(on.Criteria, match.Criterion{Criteria: "cpe:2.3:h:hp:" + n + ":-:*:*:*:*:*:*:*"})
+		}
+		c.Configurations = []match.Configuration{{Operator: "AND", Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{
+			Vulnerable: true, Criteria: "cpe:2.3:o:hp:futuresmart_5:*:*:*:*:*:*:*:*", EndExcluding: before,
+		}}}, on}}}
+		return c
+	}
+	all := []string{"1ps54a", "1ps55a", "1pv49a", "1pv64a", "1pv65a", "1pv66a", "1pv67a"}                                                                                                                                   // every M528
+	w.load(record("CVE-2026-0001", "2508402_000075", all...), record("CVE-2026-0002", "2508402_000075", all[:2]...), record("CVE-2026-0003", "2508402_000075", "b5l46a", "b5l47a", "b5l48a", "b5l49a", "b5l50a", "b5l54a")) // and every M577
+	w.device("printer")
+	w.device("plug")
+	fact := func(device, name, value string, probably bool) {
+		t.Helper()
+		w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', $1, $2, $3, 0.95, $4, 'port', '', '[]')
+			ON CONFLICT (org_id, device_id, fact) DO UPDATE SET value = EXCLUDED.value, probably = EXCLUDED.probably`, device, name, value, probably)
+	}
+	w.drain()
+	fact("plug", "maker", "Example", false)
+	fact("plug", "model", "P1", false)
+	w.want("without a firmware there's nothing to do", w.lines(`SELECT device_id FROM vuln_queue`))
+
+	is := func(what string, events []string, want ...string) {
+		t.Helper()
+		w.want(what+": events", w.drain(), events...)
+		w.want(what, w.lines(`SELECT cve_id, confidence, caveats::text, product, version, source_clue FROM active_device_vulns ORDER BY 1`), want...)
+	}
+	fact("printer", "firmware", "2503000_000001", false)
+	is("nobody knows who made it", nil)
+	fact("printer", "maker", "HP", false)
+	const itself = " HP FutureSmart 5 2503000_000001 port"
+	is("nor which one it is", nil, "CVE-2026-0001 possible {system}"+itself, "CVE-2026-0002 possible {system}"+itself, "CVE-2026-0003 possible {system}"+itself)
+	fact("printer", "model", "LaserJet MFP M528", true)
+	is("only probably", nil, "CVE-2026-0001 possible {system}"+itself, "CVE-2026-0002 possible {system}"+itself, "CVE-2026-0003 possible {system}"+itself)
+	fact("printer", "model", "LaserJet MFP M528", false)
+	is("the model is known", []string{"printer vuln.new new_data CVE-2026-0001 in HP FutureSmart 5 2503000_000001"},
+		"CVE-2026-0001 likely {}"+itself, "CVE-2026-0002 possible {model}"+itself)
+	fact("printer", "firmware", "2508402_000075", false)
+	is("it's updated", nil)
+	fact("printer", "firmware", "2503000_000001", false)
+	is("and back, which people have heard of", nil, "CVE-2026-0001 likely {}"+itself, "CVE-2026-0002 possible {model}"+itself)
+	fact("printer", "model", "Color LaserJet MFP M577", false)
+	is("it was another model", []string{"printer vuln.new new_data CVE-2026-0003 in HP FutureSmart 5 2503000_000001"}, "CVE-2026-0003 likely {}"+itself)
+	w.exec(`UPDATE devices SET status = 'retired' WHERE device_id = 'printer'`)
+	is("retired", nil)
+	w.exec(`UPDATE devices SET status = 'active' WHERE device_id = 'printer'`)
+	is("and back", nil, "CVE-2026-0003 likely {}"+itself)
+
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	if n, err := w.e.Renew(w.ctx); err != nil || n != 1 {
+		t.Errorf("%d devices are compared again, %v; want the printer", n, err)
+	}
+	is("by other rules", nil, "CVE-2026-0003 likely {}"+itself)
+	deletiontest.Allow(t, d.App, "acme")
+	deletiontest.Delete(t, d.App, "acme", "printer")
+	deletiontest.NothingLeft(t, d.App, d.OwnerURL, "acme", "printer")
 }
 
 // From what a switch says about itself to what it has. Newer ones only say their release if they have no patches, and that's all
@@ -322,4 +414,23 @@ func TestIntegrationFromASwitchsOwnWords(t *testing.T) {
 		"one-before CVE-2026-0001 system likely ExtremeXOS 39.8.7.6-patch1-8 snmp",
 		"stack CVE-2026-0001 system likely ExtremeXOS 39.8.7.6 snmp",
 		"unpatched CVE-2026-0001 system likely ExtremeXOS 39.8.7.6 snmp")
+}
+
+// A firmware counts by name as well, if it says its version and who made the device.
+func TestIntegrationFirmwareByName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for _, id := range []string{"printer", "nameless"} {
+		w.device(id)
+	}
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons)
+		SELECT 'acme', x.id, x.fact, x.value, 0.95, false, 'port', '', '[]' FROM (VALUES
+			('printer', 'firmware', '2503000_000001'), ('printer', 'maker', 'HP'), ('nameless', 'firmware', '2503000_000001')) AS x (id, fact, value)`)
+	c := w.record("CVE-2024-0001", "", "", "high")
+	c.Status, c.Named = "Received", []vendor.Named{{Vendor: "hp", Product: "futuresmart_5", Says: "before the newest"}}
+	w.load(c)
+	w.want("nobody uses it", w.drain())
+	w.want("on the printer's page", w.byName("printer"), `HP FutureSmart 5 "2503000_000001" on []: 1, 0 exploited: 0001`)
+	w.want("nobody knows who made the other one", w.byName("nameless"))
+	w.want("the matches", w.lines(ownMatches))
 }

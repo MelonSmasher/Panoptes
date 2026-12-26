@@ -31,7 +31,7 @@ func changing(t *testing.T, onlyPriv bool) (b *bench, d Device, renewed snmptest
 	t.Helper()
 	b = newBench(t, 1)
 	b.sharing = true
-	b.ledger = openLedger(filepath.Join(t.TempDir(), "logins.json"))
+	b.ledger = openLedger(b.file("logins.json"))
 	d = overV3(b.add("sw", "access-switch"))
 	u, renewed := changedUser(onlyPriv)
 	d.Change = &Change{ID: "c1", New: Credentials{User: &u}}
@@ -509,7 +509,7 @@ func TestChangesAreSeldomWrittenDown(t *testing.T) {
 		each := func(switches int) int {
 			b := newBench(t, switches)
 			b.sharing = true
-			b.ledger = openLedger(filepath.Join(t.TempDir(), "logins.json"))
+			b.ledger = openLedger(b.file("logins.json"))
 			writes, put := 0, b.ledger.put
 			b.ledger.put = func(devices any) { writes++; put(devices) } // one after the other
 			var all []Device

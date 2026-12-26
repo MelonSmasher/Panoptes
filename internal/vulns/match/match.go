@@ -102,6 +102,10 @@ const (
 	OtherNumbers Caveat = "other_numbers"
 	// FIPS means that the repair only works in FIPS mode, and the version doesn't tell whether that's on.
 	FIPS Caveat = "fips"
+	// Model means that only some of the models have it that this device can be.
+	Model Caveat = "model"
+	// OlderLine means that its maker only names the repair in a newer line of the software, and says nothing about this one.
+	OlderLine Caveat = "older_line"
 	// Disputed means that the NVD and the vendor don't agree on whether the version is affected.
 	Disputed Caveat = "disputed"
 	// PassedOn means that a proxy passes on what the software says, so it may be on another machine.
@@ -162,6 +166,7 @@ type Software struct {
 	names  []name                 // the service's own
 	device map[cpe.Product][]name // those of all of the device's services
 	system system
+	models []cpe.Product // the machines that it can be. None: nobody knows
 	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
 	until string
 	http2 HTTP2State
@@ -182,6 +187,8 @@ type Service struct {
 	PassedOn []string
 	// HTTP2 is whether the port has shown that it speaks HTTP/2.
 	HTTP2 HTTP2State
+	// Models are the CPE names of the machines that this can be, if it's what a device runs itself. It's exactly one of them.
+	Models []string
 }
 
 // New prepares what was found on a service. others are the device's other services. Names that can't
@@ -196,7 +203,7 @@ func Device(services []Service) []Software {
 	comes := make([]string, len(services)) // the system that each says the device has
 	count := map[string]int{}
 	for i, s := range services {
-		out[i].names, out[i].http2 = parse(s), s.HTTP2
+		out[i].names, out[i].http2, out[i].models = parse(s), s.HTTP2, modelsOf(s.Models)
 		out[i].system = systemOf(s.OS, out[i].names)
 		if s.Behind || len(s.PassedOn) > 0 {
 			continue // what it names can belong to a different machine
@@ -274,7 +281,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 15
+const Rules = 16
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -285,7 +292,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v %s %s", s.system, s.until, s.http2)
+	key := fmt.Sprintf("%+v %s %s %v", s.system, s.until, s.http2, s.models)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %t %q", n.packaged, n.passedOn, n.String())
 	}
@@ -300,6 +307,7 @@ func (s Software) Products() []cpe.Product {
 	for _, n := range s.names {
 		if n.HasVersion() {
 			list = append(list, n.Key().Aliases()...)
+			list = append(list, laterLines(n.Key())...)
 		}
 	}
 	slices.SortFunc(list, func(a, b cpe.Product) int {
@@ -312,6 +320,13 @@ func (s Software) Products() []cpe.Product {
 // them do, it returns the match that's the most certain. A criterion that can't be read counts as
 // one that nothing is known about.
 func (s Software) Evaluate(configurations []Configuration) (Match, bool) {
+	if len(s.models) > 1 {
+		return s.evaluateEach(configurations)
+	}
+	return s.evaluate(configurations)
+}
+
+func (s Software) evaluate(configurations []Configuration) (Match, bool) {
 	best := no
 	for _, c := range configurations {
 		results := make([]result, len(c.Nodes))
@@ -327,7 +342,7 @@ func (s Software) Evaluate(configurations []Configuration) (Match, bool) {
 		}
 	}
 	if best.hit == nil {
-		return Match{}, false
+		return s.olderLine(configurations)
 	}
 	m := *best.hit
 	switch {
@@ -533,6 +548,9 @@ func (s Software) check(c Criterion, node []Criterion) result {
 		return result{truth: unknown}
 	}
 	want = want.Apart()
+	if want.Part == "h" && !c.Vulnerable && len(s.models) == 1 {
+		return hardware(s.models[0], want)
+	}
 	best, ruledOut := no, false
 	for _, have := range s.names {
 		if have.Part != want.Part || have.Key().Canonical() != want.Key().Canonical() {
@@ -682,6 +700,11 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		some, all := span.Within(from, to, c.StartIncluding == "", c.EndIncluding == "")
 		if key.Canonical() == cpe.EXOS {
 			some, all = exosWithin(have, c, from, to, add)
+		} else if lineOf(key) >= 0 && futureSmartVersion.MatchString(have.Version) {
+			if some, all = futureSmartWithin(have, c); some && !all {
+				add(OtherNumbers)
+				all = true
+			}
 		} else if !some && c.EndIncluding != "" && have.Update != cpe.Any && strings.HasPrefix(have.Update, "p") {
 			// Up to 7.3, and this is 7.3p1. Some mean that to be in there, and some don't.
 			base := cpe.Span{From: have.Base(), To: have.Base()}

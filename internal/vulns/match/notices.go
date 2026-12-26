@@ -17,7 +17,7 @@ var noticeList string
 type Notice struct {
 	// By is who says it, for people, and Link where.
 	By, Link string
-	// says is affected, repaired, fips or open. See notices.txt.
+	// says is affected, repaired, fips, open or some. See notices.txt.
 	says      string
 	criterion Criterion
 }
@@ -56,7 +56,7 @@ func parseNotices(list string) (map[string][]Notice, error) {
 		for k := range f {
 			f[k] = strings.TrimSpace(f[k])
 		}
-		if len(f) != 7 || slices.Contains(f, "") || !slices.Contains([]string{"affected", "repaired", "fips", "open"}, f[2]) || !strings.HasPrefix(f[6], "https://") {
+		if len(f) != 7 || slices.Contains(f, "") || !slices.Contains([]string{"affected", "repaired", "fips", "open", "some"}, f[2]) || !strings.HasPrefix(f[6], "https://") {
 			return nil, fmt.Errorf("match: line %d of the notices isn't one", i+1)
 		}
 		cves := strings.Fields(f[0])
@@ -101,6 +101,13 @@ func (s Software) Consider(cve string, nvd, vendor []Configuration) (Match, bool
 			m, ok := s.Weigh(nvd, vendor)
 			if ok && m.Confidence == Likely {
 				m.Confidence, m.Caveats = Possible, append(slices.Clone(m.Caveats), caveats...)
+			}
+			return m, ok
+		case n.says == "some":
+			// It's about some of the devices with this version. Which others it can't be about, the NVD may know.
+			m, ok := s.Weigh(nvd, vendor)
+			if ok && m.Confidence == Likely {
+				m.Source, m.Confidence, m.Caveats = Vendor, Possible, append(slices.Clone(m.Caveats), Conditional)
 			}
 			return m, ok
 		case n.says == "fips":

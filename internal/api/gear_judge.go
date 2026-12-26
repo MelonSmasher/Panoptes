@@ -276,13 +276,15 @@ func (r *runningTries) count(network, trace string, made time.Time) {
 	}
 }
 
+// signedIn returns the logins that gear has signed with, by device. While a login is being changed, that was with the old one, which says nothing
+// for the new one: a pause goes on for it.
 func (e *gearRound) signedIn(ctx context.Context, tx pgx.Tx, orgID string) (map[string][]string, error) {
 	if e.signed != nil {
 		return e.signed, nil
 	}
 	is := map[string][]string{}
 	rows, _ := tx.Query(ctx, `SELECT d.device_id, s.login_id FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-		WHERE d.org_id = $1 AND d.by_network AND d.device_id IS NOT NULL AND s.engine_id IS NOT NULL AND s.login_id IS NOT NULL AND s.login_copy = s.credentials AND d.out_of_service_at IS NULL`, orgID)
+		WHERE d.org_id = $1 AND d.by_network AND d.device_id IS NOT NULL AND s.engine_id IS NOT NULL AND s.login_id IS NOT NULL AND s.login_copy = s.credentials AND s.login_change_id IS NULL AND d.out_of_service_at IS NULL`, orgID)
 	var device, login string
 	if _, err := pgx.ForEachRow(rows, []any{&device, &login}, func() error { is[device] = append(is[device], login); return nil }); err != nil {
 		return nil, fmt.Errorf("reading which gear has signed: %w", err)
@@ -824,7 +826,8 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		signed[l] = true
 	}
 	for _, t := range n.triesOf(f) {
-		signed[t.login] = signed[t.login] || t.signed
+		// With what the login was before somebody changed it, it says nothing for the new one.
+		signed[t.login] = signed[t.login] || t.signed && slices.ContainsFunc(n.logins, func(l gearLogin) bool { return l.id == t.login && l.entered.Equal(t.entered) })
 	}
 	for _, t := range n.triesOf(f) {
 		if t.made.Before(choice.at) && choice.wanted == "read" {
@@ -854,7 +857,8 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		if !l.v3 || refused[l.id] {
 			continue
 		}
-		if l.paused(n.now) && !f.pressed && !signed[l.id] {
+		// Neither does a press from before somebody changed the login.
+		if l.paused(n.now) && (!f.pressed || choice.at.Before(l.entered)) && !signed[l.id] {
 			allPaused = true
 			continue
 		}

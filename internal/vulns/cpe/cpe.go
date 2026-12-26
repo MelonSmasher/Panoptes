@@ -222,6 +222,7 @@ var same = [][]Product{
 var ofSystems = []Product{
 	EXOS,
 	{"adtran", "sdg_smartos"}, {"arubanetworks", "arubaos"}, {"hp", "instantos"}, {"hpe", "arubaos-cx"}, {"hpe", "arubaos-switch"}, {"fortinet", "fortios"},
+	{"hp", "futuresmart_3"}, {"hp", "futuresmart_4"}, {"hp", "futuresmart_5"},
 	{"mikrotik", "routeros"}, //nolint:misspell // its name
 	{"sonicwall", "sonicos"}, {"watchguard", "fireware"},
 	{"synology", "diskstation_manager"}, {"synology", "router_manager"}, {"synology", "beestation_os"},

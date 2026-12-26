@@ -1,0 +1,49 @@
+package vulns
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
+)
+
+// ItselfOf returns what a device runs itself, if it has said so in one voice and its versions can be compared, and where that's
+// known from, in the words of device_facts. If somebody says that it's another system, that counts, and nobody knows the version
+// of that one.
+func ItselfOf(ctx context.Context, q db.Querier, org, device string) (it match.Itself, clue string, ok bool, err error) {
+	var m match.Machine
+	from := map[string]string{} // where each is known from
+	rows, _ := q.Query(ctx, `
+		SELECT f.fact, f.value, f.version, f.clue, f.probably FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
+		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact IN ('maker', 'model', 'firmware', 'os') AND f.value <> '' AND n.value = f.value`, org, device)
+	var fact, value, version, by string
+	var probably bool
+	if _, err := pgx.ForEachRow(rows, []any{&fact, &value, &version, &by, &probably}, func() error {
+		switch {
+		case fact == classify.Model:
+			m.Model, m.ModelIsSure = value, !probably
+		case probably:
+		case fact == classify.OS:
+			m.System, m.Version = value, version
+		case fact == classify.Maker:
+			m.Maker = value
+		case fact == classify.Firmware:
+			m.Firmware = value
+		}
+		from[fact] = by
+		return nil
+	}); err != nil {
+		return match.Itself{}, "", false, fmt.Errorf("reading what the device is: %w", err)
+	}
+	if it, ok = match.Runs(m); !ok {
+		return match.Itself{}, "", false, nil
+	}
+	if it.ByFirmware {
+		return it, from[classify.Firmware], true, nil
+	}
+	return it, from[classify.OS], true, nil
+}

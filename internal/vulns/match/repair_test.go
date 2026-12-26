@@ -58,7 +58,7 @@ func TestRepairOf(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := RepairOf(n.Normalize().String(), "", tt.records)
+		r := RepairOf(Service{CPEs: []string{n.Normalize().String()}}, tt.records)
 		got := r.Version
 		if got == "" {
 			got = "none"
@@ -69,7 +69,7 @@ func TestRepairOf(t *testing.T) {
 			t.Errorf("%s: %s, want %s", name, got, tt.want)
 		}
 	}
-	if r := RepairOf("nonsense", "", nil); r != (Repair{}) {
+	if r := RepairOf(Service{CPEs: []string{"nonsense"}}, nil); r != (Repair{}) {
 		t.Errorf("nonsense: %+v", r)
 	}
 }
@@ -103,7 +103,7 @@ func TestRepairOfRandom(t *testing.T) {
 			return false
 		}
 		have := version()
-		r := RepairOf(names("example:server:" + have)[0], "", records)
+		r := RepairOf(Service{CPEs: names("example:server:" + have)}, records)
 		if !affected(have) {
 			return // nobody asks then
 		}
@@ -173,7 +173,7 @@ func TestVersionsThatNobodyLooksAt(t *testing.T) {
 		}), ""},
 		"they're about another branch": {"12.0.5108", records(12, nil), ""},
 	} {
-		if got := RepairOf(fmt.Sprintf(name, tt.version), "", tt.records).Counted; got != tt.want {
+		if got := RepairOf(Service{CPEs: []string{fmt.Sprintf(name, tt.version)}}, tt.records).Counted; got != tt.want {
 			t.Errorf("%s: %q, want %q", what, got, tt.want)
 		}
 	}

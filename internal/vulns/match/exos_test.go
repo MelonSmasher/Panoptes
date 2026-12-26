@@ -123,14 +123,14 @@ func TestEXOSRecords(t *testing.T) {
 
 func TestRuns(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct{ system, version, want string }{
+	for _, tt := range []struct{ system, version, want string }{ // the others have tests of their own
 		{"exos", "30.7.1.1", "cpe:2.3:o:extremenetworks:exos:30.7.1.1:*:*:*:*:*:*:*"},
 		{"exos", "30.7.1.1-patch1-9", "cpe:2.3:o:extremenetworks:exos:30.7.1.1:patch1-9:*:*:*:*:*:*"},
 		{"exos", "", ""}, {"exos", "lab-build", ""}, {"exos", "30", ""}, {"exos", "30.7.1.1\x00", ""},
 		{"windows", "11 23H2", ""}, {"debian", "12", ""}, {"", "1.0", ""},
 	} {
-		if got, ok := match.Runs(tt.system, tt.version); got != tt.want || ok != (tt.want != "") {
-			t.Errorf("%s %q is %q, %t; want %q", tt.system, tt.version, got, ok, tt.want)
+		if got, ok := match.Runs(match.Machine{System: tt.system, Version: tt.version, Maker: "Example", Firmware: tt.version}); got.CPE != tt.want || ok != (tt.want != "") || got.ByFirmware {
+			t.Errorf("%s %q is %+v, %t; want %q", tt.system, tt.version, got, ok, tt.want)
 		}
 	}
 }

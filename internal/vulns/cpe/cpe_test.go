@@ -463,7 +463,7 @@ func TestPart(t *testing.T) {
 		// What's called firmware always is one, and others have to be in the list.
 		{"example", "phone_firmware"}: "o", {"example", "firmware_updater"}: "a",
 		{"synology", "diskstation_manager"}: "o", {"synology", "router_manager"}: "o", // the NVD had the second one as software until 2023
-		{"hp", "instantos"}: "o", {"qnap", "qts"}: "o", {"sonicwall", "sonicos"}: "o",
+		{"hp", "instantos"}: "o", {"hp", "futuresmart_5"}: "o", {"qnap", "qts"}: "o", {"sonicwall", "sonicos"}: "o",
 		{"purestorage", "purity//fa"}: "a", {"cyberpower", "powerpanel"}: "a",
 	} {
 		if got := p.Part(); got != want {

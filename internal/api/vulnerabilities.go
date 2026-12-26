@@ -222,7 +222,16 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 			out = append(out, x.repair)
 			continue
 		}
-		r, err := vulns.RepairOf(ctx, s.pool, x.cpe, x.os)
+		about := match.Service{CPEs: []string{x.cpe}, OS: x.os}
+		if len(x.repair.GetPorts()) == 0 {
+			// It may have changed since the matches were found, and then they'll change as well.
+			if itself, _, ok, err := vulns.ItselfOf(ctx, s.pool, orgID, id); err != nil {
+				return nil, err
+			} else if ok && itself.CPE == x.cpe {
+				about = itself.Service()
+			}
+		}
+		r, err := vulns.RepairOf(ctx, s.pool, about)
 		if err != nil {
 			return nil, err
 		}
@@ -642,6 +651,10 @@ func caveatText(c match.Caveat) string {
 		return "The vendor hasn't named a version that repairs it, and may not have said so if there's one now."
 	case match.FIPS:
 		return "Its maker says that the repair only works with FIPS mode on, and the version doesn't tell whether it is."
+	case match.Model:
+		return "Only some versions of this model have it, and Panoptes doesn't know which one this is."
+	case match.OlderLine:
+		return "Its maker only names the repair in a newer line of this software, and says nothing about the one that's on here."
 	case match.Disputed:
 		return "The NVD and the vendor don't agree on whether this version has it."
 	case match.PassedOn:

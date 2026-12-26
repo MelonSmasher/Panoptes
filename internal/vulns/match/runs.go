@@ -2,27 +2,54 @@ package match
 
 import "github.com/melonsmasher/panoptes/internal/vulns/cpe"
 
-// runs are the systems whose versions can be compared, by their keys in package classify. Whoever adds one reads its CVEs
-// first: how the NVD calls it, what its versions look like there, and whether its maker repairs several lines side by side.
+// Machine is what's known for certain about a device, from the facts in package classify. What isn't is empty.
+type Machine struct {
+	// System is the key of its operating system, and Version that one's.
+	System, Version string
+	// Maker is a company as people call it, and Firmware what the device says that it runs, as it says it.
+	Maker, Model, Firmware string
+	// ModelIsSure says that the model isn't only probable. A probable one can't rule anything out.
+	ModelIsSure bool
+}
+
+// Itself is what a device runs itself, for comparing it.
+type Itself struct {
+	// Product and Version are for people: ExtremeXOS 30.7.1.1.
+	Product, Version string
+	// CPE is the name that's compared, and Models are the names of the machines that the device can be. It's exactly one of
+	// them. If there are none, nobody knows.
+	CPE    string
+	Models []string
+	// ByFirmware says that it goes by the firmware, and not by the operating system.
+	ByFirmware bool
+}
+
+// Service is how it's compared.
+func (it Itself) Service() Service { return Service{CPEs: []string{it.CPE}, Models: it.Models} }
+
+// runs are the ways to find out what a device runs itself. The first one that knows counts. Whoever adds one reads its CVEs
+// first: how the NVD calls it, what its versions look like there, whether its maker repairs several lines side by side, and
+// which machines a CVE is about.
 //
 // Not in here are systems that only say a part of their version, such as Windows without its updates, and distributions,
 // which repair old versions of their packages.
-var runs = map[string]cpe.Product{
-	"exos": cpe.EXOS,
+var runs = []func(Machine) (Itself, bool){exosOn, futureSmartOf}
+
+// Runs returns what a device runs itself, or false if that can't be compared.
+func Runs(m Machine) (Itself, bool) {
+	for _, find := range runs {
+		if it, ok := find(m); ok {
+			return it, true
+		}
+	}
+	return Itself{}, false
 }
 
-// Runs returns the CPE name of the system that a device runs itself, or false if its versions can't be compared.
-func Runs(system, version string) (string, bool) {
-	p, ok := runs[system]
-	if !ok || version == "" {
-		return "", false
+// exosOn is for Extreme's switches.
+func exosOn(m Machine) (Itself, bool) {
+	if _, ok := cpe.ReadEXOS(m.Version); m.System != "exos" || !ok {
+		return Itself{}, false
 	}
-	n := cpe.Name{Part: p.Part(), Vendor: p.Vendor, Product: p.Name, Version: version}
-	if again, err := cpe.Parse(n.String()); err != nil || !again.HasVersion() {
-		return "", false
-	}
-	if _, ok := cpe.ReadEXOS(version); p == cpe.EXOS && !ok {
-		return "", false
-	}
-	return n.Normalize().String(), true
+	n := cpe.Name{Part: "o", Vendor: cpe.EXOS.Vendor, Product: cpe.EXOS.Name, Version: m.Version}
+	return Itself{Product: "ExtremeXOS", Version: m.Version, CPE: n.Normalize().String()}, true
 }

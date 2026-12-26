@@ -32,10 +32,14 @@ type Repair struct {
 // enough is how many records in a row have to leave a version out before it counts as one that nobody looks at.
 const enough = 10
 
-// RepairOf finds the version that repairs everything which is likely for some software. name is its CPE name, as in
-// a Match, and os the system that its service names. records are all that there are about the product, not
-// only those that it has: a version that repairs these can have others.
-func RepairOf(name, os string, records []Record) Repair {
+// RepairOf finds the version that repairs everything which is likely for some software. It has one CPE name, as in a Match.
+// Whatever else is known about it, such as the machine, counts as it does for the matches. records are all that there are about
+// the product, not only those that it has: a version that repairs these can have others.
+func RepairOf(software Service, records []Record) Repair {
+	if len(software.CPEs) != 1 {
+		return Repair{}
+	}
+	name := software.CPEs[0]
 	have, err := cpe.Parse(name)
 	if err != nil || !have.HasVersion() {
 		return Repair{}
@@ -58,9 +62,9 @@ func RepairOf(name, os string, records []Record) Repair {
 		found := false
 		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor), endsOf(r.CVE, p)) {
 			found = true
-			t := target{version: c.EndExcluding}
+			t := target{version: revisionOf(p, c.EndExcluding)}
 			if t.version == "" {
-				t.version, t.later = c.EndIncluding, true
+				t.version, t.later = revisionOf(p, c.EndIncluding), true
 			}
 			if t.version == "" {
 				n, err := cpe.Parse(c.Criteria)
@@ -108,9 +112,14 @@ func RepairOf(name, os string, records []Record) Repair {
 		if t.later {
 			version = after(p, version)
 		}
+		if lineOf(p) >= 0 && !strings.Contains(version, "_") {
+			version += "_000000" // the first one of a release, whatever the model
+		}
 		with := have
 		with.Version, with.Update = version, cpe.Any
-		s := New(Service{CPEs: []string{with.String()}, OS: os})
+		one := software
+		one.CPEs = []string{with.String()}
+		s := New(one)
 		at := slices.IndexFunc(about, func(r weighed) bool { return s.named(r.Record) })
 		if at < 0 {
 			out.Version, out.Later = t.version, t.later
@@ -158,7 +167,7 @@ func endsOf(cve string, p cpe.Product) (list []Criterion) {
 
 // endless are the doubts that no newer version ends, because the record doesn't say in this version's own terms
 // where it ends.
-var endless = []Caveat{Update, Edition, Unspecific, EveryVersion, Branches, Unrepaired, OtherNumbers, FIPS}
+var endless = []Caveat{Update, Edition, Unspecific, EveryVersion, Branches, Unrepaired, OtherNumbers, FIPS, OlderLine}
 
 // named reports whether a record means this version. Whoever updates wants to be rid of what's only possible as well:
 // what only matters on some systems, or in ssh and scp, or what the vendor and the NVD don't agree on. And if it takes

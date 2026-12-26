@@ -2,7 +2,6 @@ package snmp
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -266,7 +265,7 @@ func TestEDPThatGoesQuiet(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b, d, a, _ := edpBench(t, mends, 2)
-		file := filepath.Join(t.TempDir(), "state")
+		file := b.file("state")
 		b.holds = openHolds(file)
 		a.SetFaults(func(req snmptest.Request, r *snmptest.Reply) { r.Silent = req.OIDs[0].HasPrefix(allEDP) })
 		b.apply(1, d)
@@ -330,7 +329,7 @@ func TestEDPThatGoesQuietDuringAChange(t *testing.T) {
 			d.Off = slices.DeleteFunc(d.Off, func(m envelopev1.Method) bool { return m == fdb || m == envelopev1.Method_METHOD_SNMP_INTERFACES })
 			if change {
 				u, _ := changedUser(false)
-				b.ledger = openLedger(filepath.Join(t.TempDir(), "logins.json"))
+				b.ledger = openLedger(b.file("logins.json"))
 				d.Change = &Change{ID: "c1", New: Credentials{User: &u}}
 			}
 			var mu sync.Mutex

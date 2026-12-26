@@ -1,6 +1,6 @@
 # What makers say in their own notices, where the NVD or their own CVE record has it wrong or leaves it out.
 #
-#   CVE | product | affected, repaired, fips or open | from | before | who | link
+#   CVE | product | affected, repaired, fips, open or some | from | before | who | link
 #
 # A notice is often about several CVEs, or several products with the same versions. They go into one line, with spaces between.
 #
@@ -12,6 +12,7 @@
 #   repaired  the version hasn't got it any more
 #   fips      it's only repaired if FIPS mode is on, which the version doesn't tell
 #   open      it's older than the first repair, and the notice doesn't say whether that line has it
+#   some      only some of the devices with this version have it, and nothing that Panoptes knows tells which
 #
 # from is in it, and before isn't. "31.7" is where that line begins. No version may be in two lines for the same CVE. Where an affected
 # line ends and a repaired one begins, there has to be a version that the maker has repaired, because people are told to update to it.
@@ -165,3 +166,9 @@ CVE-2023-51364 CVE-2023-51365 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | 
 CVE-2023-51364 CVE-2023-51365 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-14
 CVE-2024-21905 | qnap:qts | repaired | 5.1.3.2578 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-16
 CVE-2024-21905 | qnap:quts_hero | repaired | h5.1.3.2578 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-16
+
+# "Certain HP Enterprise LaserJet and HP LaserJet Managed Printers are potentially vulnerable to information disclosure when IPsec is
+# enabled with FutureSmart version 5.6." That's what HP writes in the CVE's record. The NVD has every older version, too, and ends at
+# 5.6.0.1 or 5.6.0.2 by model. FutureSmart 5 began with 5.1. A printer doesn't say whether it uses IPsec. Read on 26 December 2026.
+CVE-2023-1707 | hp:futuresmart_5 | repaired | 5.1 | 5.6     | HP | https://www.cve.org/CVERecord?id=CVE-2023-1707
+CVE-2023-1707 | hp:futuresmart_5 | some     | 5.6 | 5.6.0.2 | HP | https://www.cve.org/CVERecord?id=CVE-2023-1707
