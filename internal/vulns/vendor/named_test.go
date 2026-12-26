@@ -13,7 +13,7 @@ func TestUnread(t *testing.T) {
 	nginx := func(more string) string { return `{"vendor":"F5","product":"NGINX Open Source"` + more + `}` }
 	for name, tt := range map[string]struct{ statements, want string }{
 		"no version at all":         {nginx(``), `f5:nginx ""`},
-		"words":                     {nginx(`,"versions":[{"version":"1.2 and earlier","status":"affected"}]`), `f5:nginx "1.2 and earlier"`},
+		"words":                     {nginx(`,"versions":[{"version":"1.2 build 3 and earlier","status":"affected"}]`), `f5:nginx "1.2 build 3 and earlier"`},
 		"something in the end":      {nginx(`,"versions":[{"version":"0","lessThan":"1.27.3 build 2","status":"affected"}]`), `f5:nginx "before 1.27.3 build 2"`},
 		"both ends":                 {nginx(`,"versions":[{"version":"1.2 beta x","lessThanOrEqual":"1.27.3 build 2","status":"affected"}]`), `f5:nginx "from 1.2 beta x up to 1.27.3 build 2"`},
 		"without an end":            {nginx(`,"versions":[{"version":"1.2 build 3","lessThan":"*","status":"affected"}]`), `f5:nginx "1.2 build 3 and later"`},
@@ -29,6 +29,7 @@ func TestUnread(t *testing.T) {
 		"two products":              {nginx(``) + `,{"vendor":"OpenBSD","product":"OpenSSH","versions":[{"version":"some","status":"affected"}]}`, `f5:nginx "", openbsd:openssh "some"`},
 		"a package":                 {`{"packageName":"openssh","versions":[{"version":"some","status":"affected"}]}`, `openbsd:openssh "some"`},
 		"it can be read":            {nginx(`,"versions":[{"version":"1.25.0","lessThan":"1.25.3","status":"affected"}]`), ``},
+		"words that can be read":    {nginx(`,"versions":[{"version":"1.2 and earlier","status":"affected"}]`), ``},
 		"a part can be read":        {nginx(`,"versions":[{"version":"1.25.0","lessThan":"1.25.3","status":"affected"},{"version":"some","status":"affected"}]`), ``},
 		"another one can":           {nginx(`,"versions":[{"version":"some","status":"affected"}]`) + "," + nginx(`,"versions":[{"version":"1.25.0","lessThan":"1.25.3","status":"affected"}]`), ``},
 		"none is affected":          {nginx(`,"defaultStatus":"unaffected"`), ``},

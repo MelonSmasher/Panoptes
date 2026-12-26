@@ -25,7 +25,7 @@ var names = func() map[name]cpe.Product {
 }()
 
 // rules goes up when Read or Unread make something else out of the same statements.
-const rules = "13"
+const rules = "14"
 
 // Edition stands for what Read makes of a statement. Statements that were read with another one have to be
 // read again. They're kept for that. Versions of Panoptes that didn't keep them can't have the same edition as one that

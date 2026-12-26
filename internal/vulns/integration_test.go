@@ -1796,6 +1796,32 @@ func (f *fakeSource) Support(context.Context) (*feed.Support, error) {
 func (f *fakeSource) KEV(context.Context) (*feed.KEV, error)   { return nil, errors.New("not now") }
 func (f *fakeSource) EPSS(context.Context) (*feed.EPSS, error) { return nil, errors.New("not now") }
 
+// Whoever runs Panoptes sees in the log how much of what vendors write is left out.
+func TestIntegrationCountsWhatIsNotClear(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	f := &fakeSource{page: 1}
+	for i, version := range []string{"1.2 build 3 and earlier", "1.2 and earlier", "some"} {
+		c := w.record(fmt.Sprintf("CVE-2024-%04d", i), "server", "2.0", "high")
+		c.Statements = []vendor.Statement{{Vendor: "F5", Product: "NGINX", Versions: []vendor.Version{{Version: version, Status: "affected"}}}}
+		c.Read()
+		f.cves = append(f.cves, c)
+	}
+	var said bytes.Buffer
+	s := &syncer{pool: w.pool, catalog: w.c, from: f, log: slog.New(slog.NewTextHandler(&said, nil)), now: func() time.Time { return w.now }}
+	const line = "they're left out"
+	if _, _, err := s.nvd(t.Context()); err != nil || strings.Count(said.String(), line) != 1 || !strings.Contains(said.String(), "versions=2") {
+		t.Errorf("it says %q (%v), want 2 versions that aren't clear", said.String(), err)
+	}
+
+	said.Reset()
+	w.step(3 * time.Hour)
+	f.cves = f.cves[1:2]
+	if _, _, err := s.nvd(t.Context()); err != nil || strings.Contains(said.String(), line) {
+		t.Errorf("it says %q (%v), and all of that is clear", said.String(), err)
+	}
+}
+
 func TestIntegrationFetchesTheNVD(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

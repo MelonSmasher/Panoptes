@@ -360,14 +360,14 @@ func TestIntegrationNamesAreReadAgain(t *testing.T) {
 	w.exec(`INSERT INTO vuln_device_products (org_id, device_id, vendor, product) VALUES ('acme', 'd3', 'f5', 'nginx')`)
 	unclear := func(id, product string) feed.CVE {
 		c := w.cve(id, product, "2.0", 0)
-		c.Statements = []vendor.Statement{{Vendor: "F5", Product: "NGINX", Versions: []vendor.Version{{Version: "1.2 and earlier", Status: "affected"}}}}
+		c.Statements = []vendor.Statement{{Vendor: "F5", Product: "NGINX", Versions: []vendor.Version{{Version: "1.2 build 3 and earlier", Status: "affected"}}}}
 		c.Read()
 		return c
 	}
 	w.mustLoad(said(w.cve("CVE-2024-0001", "", "", 0), "NGINX", "1.25.3"), unclear("CVE-2024-0002", ""), unclear("CVE-2024-0003", "nginx"), unclear("CVE-2024-0004", ""))
 	w.queue()
 	const names = `SELECT cve_id, vendor, product, says FROM vuln_cve_named ORDER BY cve_id`
-	want := []string{"CVE-2024-0002 f5 nginx 1.2 and earlier", "CVE-2024-0004 f5 nginx 1.2 and earlier"}
+	want := []string{"CVE-2024-0002 f5 nginx 1.2 build 3 and earlier", "CVE-2024-0004 f5 nginx 1.2 build 3 and earlier"}
 	w.want("the names", w.lines(names), want...)
 
 	// As if older rules couldn't read the first one, and didn't know the second one's name.
@@ -383,6 +383,9 @@ func TestIntegrationNamesAreReadAgain(t *testing.T) {
 		if l, err = w.c.ReadAgain(w.ctx, l); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if l.Unclear != 3 {
+		t.Errorf("it counts %d versions that nobody can read, want 3", l.Unclear)
 	}
 	w.want("those for which something else comes out", w.lines(`SELECT cve_id FROM vuln_nvd_incoming ORDER BY 1`), "CVE-2024-0001", "CVE-2024-0002")
 	if out, err := w.c.Finish(w.ctx, l); err != nil || out.Changed != 0 || out.Devices != 0 {

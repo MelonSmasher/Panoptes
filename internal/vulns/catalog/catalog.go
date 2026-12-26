@@ -248,6 +248,9 @@ type Load struct {
 	// Again says that there's nothing to fetch: the statements that are there are read once more, because the
 	// rules or the names have changed. See ReadAgain.
 	Again bool
+	// Unclear is how many versions and ranges of software that Panoptes knows couldn't be read, since this process has gone on
+	// with the load. It's for the log.
+	Unclear int
 	// readTo is the last CVE that this has been done for.
 	readTo string
 }
@@ -392,7 +395,10 @@ func (c *Catalog) Add(ctx context.Context, l *Load, page *feed.Page) (*Load, err
 	if got == 0 && page.Start < page.Total {
 		return nil, refuse("a page in the middle of the list is empty")
 	}
-	next := &Load{number: l.number, Window: l.Window, To: l.To, CompleteTo: l.CompleteTo, Next: l.Next + got, Total: page.Total}
+	next := &Load{number: l.number, Window: l.Window, To: l.To, CompleteTo: l.CompleteTo, Next: l.Next + got, Total: page.Total, Unclear: l.Unclear}
+	for i := range page.CVEs {
+		next.Unclear += vendor.Unclear(page.CVEs[i].Statements)
+	}
 	if next.CompleteTo.IsZero() {
 		if next.CompleteTo = l.To; !page.At.IsZero() && page.At.Before(l.To) {
 			next.CompleteTo = page.At
@@ -449,6 +455,7 @@ func (c *Catalog) ReadAgain(ctx context.Context, l *Load) (*Load, error) {
 				return nil // if anything has come out of some, it's older than they are here, and the NVD doesn't have it any more
 			}
 			cve.Read()
+			next.Unclear += vendor.Unclear(cve.Statements)
 			same, err := sameMatches(&cve, &had)
 			if !same {
 				others = append(others, id)

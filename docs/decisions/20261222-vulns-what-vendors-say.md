@@ -29,6 +29,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   likely. Only likely ones cause alerts. The rules come from comparing 3,600 CVEs that have both:
   - A plain list of versions often has the *repaired* ones in it (Samba, Moodle, PHP). It only counts in
     records that also say what's unaffected, or how the versions are counted.
+    Next to ranges that can be read, a single version is affected itself, as in Oracle's "8.4.0-8.4.13, 9.7.0-9.7.4, 26.10". The NVD says the
+    same in each CVE that both describe.
   - "Before 8.2.2" alone often leaves out that older branches were repaired too (Redis, Envoy). Only the
     branch of the repair is likely. The same goes for each of several ranges without a start (MySQL). OpenSSH
     has no branches, so there it's all of them.
@@ -40,7 +42,15 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
     aren't. Node.js writes that for the last one of each branch. Next to real ranges, it's meant as it stands.
   - Grafana's and Forgejo's own ranges are only possible. Grafana's contradict the NVD in a fifth of the cases, which isn't always
     Grafana's mistake, and nobody can check Forgejo's yet.
-  - Commits, packages of distributions, and words such as "1.2 and earlier" aren't read.
+  - Many write words where one version belongs: "7.30.10.50 or later" for the repaired one, "1.2 and earlier", "8.4.x before 8.4.5". `wording.go` has
+    those that can't mean anything else: where the NVD ends a range at the same version, it agrees in 97 of 100 CVEs or more on whether that
+    one is affected. The rest stays out, such as "through 1.2", which one in five means as the repaired one, and the log of each import says
+    how many that were.
+  - "1.43.7, 1.44.4, 1.45.2" is the repair of each branch, if the record is one of the newer form. Nothing is said about branches in between.
+  - "4.*" is the end of a branch, by the rules of the CVE program. Node.js isn't read like that: it has every branch that has ended as affected,
+    and the NVD says no in six of ten cases.
+  - Dell writes the build behind a version of PowerStore. Each version has only one, so it's cut off.
+  - Commits and packages of distributions aren't read.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.
   It's only possible then, and the page shows both sides. If they agree, whichever is surer counts.

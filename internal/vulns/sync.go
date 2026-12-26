@@ -214,6 +214,9 @@ func (s *syncer) nvd(ctx context.Context) (*catalog.Outcome, bool, error) {
 		var out *catalog.Outcome
 		if err == nil {
 			out, err = s.catalog.Finish(ctx, load)
+			if err == nil && load.Unclear > 0 {
+				s.log.InfoContext(ctx, "some versions that vendors name aren't clear; they're left out", "versions", load.Unclear)
+			}
 			if err == nil && load.Again {
 				s.log.InfoContext(ctx, "the CVEs that are here have been read once more", "read", load.Next, "changed", out.Records, "devices", out.Devices)
 				continue // with what has changed at the NVD since

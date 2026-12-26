@@ -104,13 +104,13 @@ type span struct {
 // these are all that the statement names, and closed that no others are affected.
 func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, closed bool) {
 	clear, closed = true, strings.EqualFold(s.DefaultStatus, "unaffected")
-	var affected, fine []span
+	var affected, alone, fine []span
 	itself := true // each affected entry goes from a version up to the same one
 	for _, v := range s.Versions {
-		spans, ok := v.spans(p)
+		spans, ok := v.spans(p, s.structured())
 		if ok && !s.structured() && v.Type == "" && len(spans) == 1 && spans[0].from == spans[0].to && strings.EqualFold(v.Status, "affected") {
-			// Many who only list versions list those that repaired it.
-			spans, ok = nil, false
+			// Many who only list versions list those that repaired it. Whether these are, the others tell.
+			alone, spans = append(alone, spans...), nil
 		}
 		switch {
 		case strings.EqualFold(v.Status, "affected"):
@@ -127,6 +127,13 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 			closed = false
 		}
 	}
+	// Next to ranges of what's affected, nobody lists what's repaired. Oracle writes "8.4.0-8.4.13, 9.7.0-9.7.4, 26.10".
+	ranged := slices.ContainsFunc(affected, func(a span) bool { return a.from != a.to })
+	alone = slices.DeleteFunc(alone, func(one span) bool {
+		repaired := !ranged || slices.ContainsFunc(affected, func(a span) bool { return a.toOpen && a.to == one.to })
+		clear = clear && !repaired
+		return repaired
+	})
 	if itself && len(affected) > 0 {
 		clear = false
 	}
@@ -140,13 +147,14 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		affected = cumulative(p, affected)
 		clear = clear && len(affected) == all
 	}
-	for _, a := range affected {
+	for _, a := range slices.Concat(affected, alone) {
 		if a.to == "" && a.from == "" || slices.ContainsFunc(fine, func(f span) bool { return overlap(p, a, f) }) {
 			return nil, false, false
 		}
 	}
 
-	for _, a := range lines(p, affected) {
+	// One that stands alone is no end of a range, so it doesn't take any apart.
+	for _, a := range append(lines(p, affected), lines(p, alone)...) {
 		c := match.Criterion{Vulnerable: true, Criteria: cpe.Name{Part: p.Part(), Vendor: p.Vendor, Product: p.Name, SoftwareEdition: a.edition}.String()}
 		if a.fromOpen {
 			c.StartExcluding = a.from
@@ -317,7 +325,16 @@ var (
 	ends = regexp.MustCompile(`^([\d.]+)\s*-\s*([\d.]+)$`)
 	// limit is one end of a range in words of its own.
 	limit = regexp.MustCompile(`^(<=|>=|<|>|=)\s*(\S+)$`)
+
+	powerStore = cpe.Product{Vendor: "dell", Name: "powerstoreos"}
+	// build is what Dell writes behind a version of PowerStore: "4.1.0.6-2771237". Each version has only one, and the NVD
+	// leaves it out. With it, a device that only says 4.1.0.6 would be older than its own version.
+	build = regexp.MustCompile(`-\d{7}$`)
 )
+
+// notVersions are kinds of versions that no software calls itself by. Packages aren't what it does either, but "rpm" often only
+// means the way to sort them.
+var notVersions = []string{"git", "date", "commit", "original_commit_for_fix"}
 
 // plain returns a version that's nothing but one.
 func plain(p cpe.Product, s string) (string, bool) {
@@ -327,6 +344,9 @@ func plain(p cpe.Product, s string) (string, bool) {
 	}
 	if v, ok := cpe.ReadEXOS(s); ok && p == cpe.EXOS {
 		return s, len(s) <= maxLength && !v.Odd
+	}
+	if p == powerStore {
+		s = build.ReplaceAllString(s, "")
 	}
 	return s, len(s) <= maxLength && (number.MatchString(s) || p.HasBuild(s))
 }
@@ -340,11 +360,11 @@ func nothing(s string) bool {
 	return false
 }
 
-// spans returns the versions that one entry is about. ok is false if that isn't clear.
-func (v *Version) spans(p cpe.Product) (list []span, ok bool) {
-	switch strings.ToLower(v.Type) {
-	case "git", "date", "commit", "original_commit_for_fix":
-		return nil, false // those aren't what software calls its versions. Packages aren't either, but "rpm" often only means the way to sort them.
+// spans returns the versions that one entry is about. ok is false if that isn't clear, or if there may be more to it.
+// structured is that of the statement.
+func (v *Version) spans(p cpe.Product, structured bool) (list []span, ok bool) {
+	if slices.Contains(notVersions, strings.ToLower(v.Type)) {
+		return nil, false
 	}
 	if v.LessThan == "" && v.LessThanOrEqual == "" {
 		return v.words(p)
@@ -352,16 +372,17 @@ func (v *Version) spans(p cpe.Product) (list []span, ok bool) {
 	if v.LessThan != "" && v.LessThanOrEqual != "" {
 		return nil, false
 	}
-	s := span{toOpen: v.LessThan != ""}
-	if !nothing(v.Version) {
-		if s.from, ok = plain(p, v.Version); !ok {
-			return nil, false
-		}
+	from, ok := v.start(p)
+	if !ok {
+		return nil, false
 	}
-	if to := v.LessThan + v.LessThanOrEqual; strings.TrimSpace(to) != "*" {
-		if s.to, ok = plain(p, to); !ok {
-			return nil, false
+	s, ok := v.end(p, from)
+	if !ok {
+		if structured && len(v.Changes) == 0 {
+			// Nobody has said anything about the branches in between that aren't in the list. So there's more to it.
+			list, _ = (&Version{Status: v.Status, Changes: v.fixes(p)}).repairs(p, span{from: from})
 		}
+		return list, false
 	}
 	if len(v.Changes) > 0 {
 		return v.repairs(p, s)
@@ -412,7 +433,7 @@ func (v *Version) repairs(p cpe.Product, s span) ([]span, bool) {
 }
 
 // words reads an entry that has all of it in one text: a version, a branch such as 2.4.x, limits such
-// as ">= 1.2, < 1.3.5", or the first and the last version, such as Oracle's "8.4.0-8.4.13".
+// as ">= 1.2, < 1.3.5", the first and the last version, such as Oracle's "8.4.0-8.4.13", or words such as "1.2 and earlier".
 func (v *Version) words(p cpe.Product) ([]span, bool) {
 	if len(v.Changes) > 0 || len(v.Version) > maxLength {
 		return nil, false
@@ -432,6 +453,9 @@ func (v *Version) words(p cpe.Product) ([]span, bool) {
 			return nil, false
 		}
 		return span{from: from, to: to}.sane(p)
+	}
+	if s, ok := v.said(p); ok {
+		return s.sane(p)
 	}
 	var s span
 	for _, part := range strings.Split(v.Version, ",") {
