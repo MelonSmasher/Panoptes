@@ -337,6 +337,15 @@ button.socket:hover {
   line-height: 1.375rem;
 }
 
+/* Keep room numbers visible in the 56px box. The line below takes 18px. */
+.neighbor__button:not(.neighbor__button--face) .neighbor__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  line-height: 1.0625rem;
+}
+
 .neighbor__about {
   font: 600 0.8125rem / 1.125rem var(--sans);
 }
