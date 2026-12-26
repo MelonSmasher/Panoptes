@@ -29,7 +29,7 @@ export type Server = {
 
 /** Why somebody was refused. It's written like this in searches, too. */
 export const reasons = [
-  "wrong password", "password expired", "account locked", "account disabled", "no such account", "not allowed", "certificate not accepted", "method not accepted", "server couldn't check", "other",
+  "wrong password", "password expired", "account locked", "account disabled", "no such account", "account not permitted", "no policy fits", "not allowed", "certificate not accepted", "method not accepted", "server couldn't check", "other",
 ] as const;
 
 /** What was refused for one reason, at one place, on one day. */

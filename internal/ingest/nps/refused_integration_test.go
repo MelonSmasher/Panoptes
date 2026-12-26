@@ -101,7 +101,7 @@ func TestIntegrationRefusedSignIns(t *testing.T) {
 	y.send(records...)
 	y.send(records...) // the server didn't hear the answer
 	want := []string{
-		testMAC + ` computer PC-042 not allowed ap-lobby Staff 1`, testMAC + ` person EXAMPLE\sam wrong password ap-lobby Staff 2`,
+		testMAC + ` computer PC-042 no policy fits ap-lobby Staff 1`, testMAC + ` person EXAMPLE\sam wrong password ap-lobby Staff 2`,
 		stranger + ` person EXAMPLE\kim password expired ap-lobby Staff 1`, stranger + ` unknown other 23 ap-lobby Staff 1`, stranger + ` unknown wrong password ap-lobby Staff 1`,
 	}
 	y.want("what's stored", refusalRows, want...)

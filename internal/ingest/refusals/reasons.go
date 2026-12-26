@@ -15,7 +15,12 @@ const (
 	// AccountDisabled is also for an account that has expired.
 	AccountDisabled Reason = "account disabled"
 	NoAccount       Reason = "no such account"
-	// NotAllowed is for whoever isn't in the right group, or comes at the wrong time, or whom no policy fits.
+	// NotPermitted is for an account that the directory doesn't permit that, whatever the server's policies say.
+	NotPermitted Reason = "account not permitted"
+	// NoPolicy is for whoever none of the server's policies fits, such as somebody who isn't in the right group.
+	NoPolicy Reason = "no policy fits"
+	// NotAllowed is for whoever a policy fits that doesn't allow it at that time, there or on that kind of network. Until these three were
+	// told apart, it was for all of them.
 	NotAllowed Reason = "not allowed"
 	// Certificate is for one that has expired or was revoked, that nobody trusts, or that's for something else.
 	Certificate Reason = "certificate not accepted"
@@ -28,7 +33,7 @@ const (
 
 // Reasons are all of them, in the order to show them.
 func Reasons() []Reason {
-	return []Reason{WrongPassword, PasswordExpired, AccountLocked, AccountDisabled, NoAccount, NotAllowed, Certificate, Method, CouldNotCheck, Other}
+	return []Reason{WrongPassword, PasswordExpired, AccountLocked, AccountDisabled, NoAccount, NotPermitted, NoPolicy, NotAllowed, Certificate, Method, CouldNotCheck, Other}
 }
 
 // Words are the same as text.

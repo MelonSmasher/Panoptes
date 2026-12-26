@@ -10,6 +10,8 @@ const words: Record<string, string> = {
   "account locked": "Account locked",
   "account disabled": "Account disabled or expired",
   "no such account": "No such account",
+  "account not permitted": "Not permitted by the account's settings",
+  "no policy fits": "No policy of the sign-in server fits",
   "not allowed": "Not allowed by the sign-in server's rules",
   "certificate not accepted": "Certificate not accepted",
   "method not accepted": "Way of signing in not accepted",

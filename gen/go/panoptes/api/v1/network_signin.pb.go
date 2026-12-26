@@ -939,8 +939,8 @@ type Refusal struct {
 	Mac    string `protobuf:"bytes,6,opt,name=mac,proto3" json:"mac,omitempty"`
 	// Who registered the MAC address. Empty if nobody has.
 	Vendor string `protobuf:"bytes,7,opt,name=vendor,proto3" json:"vendor,omitempty"`
-	// wrong password, password expired, account locked, account disabled, no such account, not allowed, certificate not accepted, method not
-	// accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
+	// wrong password, password expired, account locked, account disabled, no such account, account not permitted, no policy fits, not allowed,
+	// certificate not accepted, method not accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
 	Reason string `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The sign-in server's own number, if the reason is other. 0: it didn't say.
 	Code uint32 `protobuf:"varint,9,opt,name=code,proto3" json:"code,omitempty"`

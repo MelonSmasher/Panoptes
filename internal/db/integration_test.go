@@ -255,6 +255,41 @@ func TestIntegrationWaitingVLANBlocksRollback(t *testing.T) {
 	}
 }
 
+// Whoever goes back has one word again for what are three reasons now. What was refused on a device at one place becomes one row, and none is lost.
+func TestIntegrationOneWordForThreeReasons(t *testing.T) {
+	t.Parallel()
+	owner := dbtest.New(t).Owner(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`INSERT INTO organizations (org_id,name) VALUES ('acme','Acme')`,
+		`INSERT INTO signin_servers (org_id,server_id,name) VALUES ('acme','nps','East')`,
+		`INSERT INTO signin_refusals (org_id,server_id,day,mac,kind,identity_key,account,reason,code,nas,nas_address,port,wifi,nas_port,first_at,last_at,total)
+			SELECT 'acme','nps','2026-12-26',x.mac::macaddr,'computer','','PC-042',x.reason,0,'ap-lobby','192.0.2.1','Wi-Fi','Staff',0,x.at::timestamptz,x.at::timestamptz,x.total
+			FROM (VALUES ('00:00:5e:00:53:41','no policy fits','2026-12-26 10:00Z',3), ('00:00:5e:00:53:41','account not permitted','2026-12-26 11:00Z',4),
+				('00:00:5e:00:53:41','not allowed','2026-12-26 09:00Z',5), ('00:00:5e:00:53:42','no policy fits','2026-12-26 10:00Z',1), ('00:00:5e:00:53:43','other','2026-12-26 10:00Z',2)) x (mac,reason,at,total)`,
+	} {
+		if _, err := owner.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sqlDB := stdlib.OpenDBFromPool(owner)
+	defer func() { _ = sqlDB.Close() }()
+	p, err := db.NewProvider(sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, beforeMigration(t, "_ingest_why_not_allowed.sql")); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := owner.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', right(mac::text, 2), reason, total, to_char(first_at AT TIME ZONE 'UTC', 'HH24'), to_char(last_at AT TIME ZONE 'UTC', 'HH24')), ', ' ORDER BY mac) FROM signin_refusals`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "41 not allowed 12 09 11, 42 not allowed 1 10 10, 43 other 2 10 10"; got != want {
+		t.Errorf("after going back, there's %q, want %q", got, want)
+	}
+}
+
 // The names in vuln_cve_named only come with what's fetched. If somebody goes back and comes again, the table is empty, and
 // the data would count as complete.
 func TestIntegrationNamesAreFetchedAgain(t *testing.T) {

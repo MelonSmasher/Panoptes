@@ -262,7 +262,7 @@ func TestIntegrationRefusals(t *testing.T) {
 		return strings.Join(all, "; ")
 	}
 	expired, locked := `person EXAMPLE\kim, `+cable+`, password expired`, `person EXAMPLE\kim, `+stranger+`, account locked`
-	typed, other, computer := "unknown, "+radio+", wrong password", "unknown, "+stranger+", other 23", "computer PC-042, "+cable+", not allowed"
+	typed, other, computer := "unknown, "+radio+", wrong password", "unknown, "+stranger+", other 23", "computer PC-042, "+cable+", no policy fits"
 	for _, c := range []struct {
 		what string
 		req  *apiv1.ListRefusalsRequest

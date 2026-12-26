@@ -499,8 +499,8 @@ export type Refusal = Message<"panoptes.api.v1.Refusal"> & {
   vendor: string;
 
   /**
-   * wrong password, password expired, account locked, account disabled, no such account, not allowed, certificate not accepted, method not
-   * accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
+   * wrong password, password expired, account locked, account disabled, no such account, account not permitted, no policy fits, not allowed,
+   * certificate not accepted, method not accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
    *
    * @generated from field: string reason = 8;
    */

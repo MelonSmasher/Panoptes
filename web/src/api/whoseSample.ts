@@ -79,7 +79,7 @@ export function sampleRefusals(): Refusal[] {
     one("1", 3, { ...by("sam"), ...on("dev_1e"), mac: "02:00:5e:00:53:1e", reason: "password expired", times: 14, first: ago(96) }),
     one("2", 9, { kind: "unknown", mac: "02:00:5e:00:53:c4", times: 212, first: ago(58), wifi: "Staff", at: "ap-parking" }),
     one("3", 17, { ...by("robin"), mac: "00:00:5e:00:53:7a", vendor: "Example Phones", reason: "not allowed", wifi: "Staff", at: "ap-library", times: 3 }),
-    one("4", 41, { kind: "computer", account: "WS-BIRCH", ...on("dev_15"), mac: "02:00:5e:00:53:41", reason: "not allowed", times: 25, first: ago(600) }),
+    one("4", 41, { kind: "computer", account: "WS-BIRCH", ...on("dev_15"), mac: "02:00:5e:00:53:41", reason: "no policy fits", times: 25, first: ago(600) }),
     one("5", 64, { ...by("lee"), ...on("dev_17"), mac: "02:00:5e:00:53:17", times: 2 }),
     one("6", 130, { ...by("jo"), ...on("dev_1c"), mac: "02:00:5e:00:53:1c", reason: "account locked", at: "sw-attic", port: "Ethernet", wifi: "", portNumber: 12, times: 6 }),
     one("7", 60 * 25, { ...by("sam"), ...on("dev_1e"), mac: "02:00:5e:00:53:1e", reason: "password expired", port: "", at: "", wifi: "", times: 31, first: ago(60 * 33) }),

@@ -14,8 +14,12 @@ var reasons = map[refusals.Reason][]int{
 	refusals.AccountDisabled: {34, 35},
 	// 7 is a domain that there isn't.
 	refusals.NoAccount: {7, 8},
-	// Hours, restrictions of the account, no policy, dial-in, and where or how they came.
-	refusals.NotAllowed: {37, 38, 48, 49, 65, 67, 68, 69, 70},
+	// Hours and restrictions of the account, and what it says about dial-in: not at all, or not from there.
+	refusals.NotPermitted: {37, 38, 65, 67},
+	// Of those for networks, and of those for requests.
+	refusals.NoPolicy: {48, 49},
+	// A policy's hours, where they came to, and how.
+	refusals.NotAllowed: {68, 69, 70},
 	// Revoked, or nobody could find out; expired, or a clock is wrong; not trusted; for something else; not this account's.
 	refusals.Certificate: {
 		73, 256, 257, 258, 259, 264, 265, 267, 268, 272, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295,

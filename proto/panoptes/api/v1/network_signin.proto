@@ -119,8 +119,8 @@ message Refusal {
   string mac = 6;
   // Who registered the MAC address. Empty if nobody has.
   string vendor = 7;
-  // wrong password, password expired, account locked, account disabled, no such account, not allowed, certificate not accepted, method not
-  // accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
+  // wrong password, password expired, account locked, account disabled, no such account, account not permitted, no policy fits, not allowed,
+  // certificate not accepted, method not accepted, server couldn't check or other. For an unknown name, "wrong password" can also mean that there's no such account.
   string reason = 8;
   // The sign-in server's own number, if the reason is other. 0: it didn't say.
   uint32 code = 9;

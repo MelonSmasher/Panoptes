@@ -35,7 +35,7 @@ func TestReasons(t *testing.T) {
 		kept int
 	}{
 		{16, refusals.WrongPassword, 0}, {33, refusals.PasswordExpired, 0}, {36, refusals.AccountLocked, 0}, {34, refusals.AccountDisabled, 0}, {8, refusals.NoAccount, 0},
-		{48, refusals.NotAllowed, 0}, {268, refusals.Certificate, 0}, {66, refusals.Method, 0}, {5, refusals.CouldNotCheck, 0},
+		{48, refusals.NoPolicy, 0}, {49, refusals.NoPolicy, 0}, {65, refusals.NotPermitted, 0}, {37, refusals.NotPermitted, 0}, {70, refusals.NotAllowed, 0}, {268, refusals.Certificate, 0}, {66, refusals.Method, 0}, {5, refusals.CouldNotCheck, 0},
 		{0, refusals.Other, 0}, {23, refusals.Other, 23}, {9999, refusals.Other, 9999}, {-4, refusals.Other, 0},
 	} {
 		if got, kept := why(c.code); got != c.want || kept != c.kept {
