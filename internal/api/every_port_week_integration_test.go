@@ -429,5 +429,5 @@ func TestIntegrationAWeekOfEveryPort(t *testing.T) {
 	if got := w.since(); len(got) > 0 {
 		t.Errorf("switched off, it still tried %q", got)
 	}
-	refused(t, "by hand", admin().scans().ScanAllPorts, &apiv1.ScanAllPortsRequest{DeviceId: "server"}, connect.CodeFailedPrecondition, "switched off")
+	refused(t, "by hand", admin().scans().ScanAllPorts, &apiv1.ScanAllPortsRequest{DeviceId: "server"}, connect.CodeFailedPrecondition, "turned off")
 }

@@ -376,6 +376,14 @@ button:hover > .portlist__name {
   font-weight: var(--strong);
 }
 
+/* Without a neighbor, its column is room for who's there: 1.25 of 1.5 parts wide, and the gap. */
+@media (min-width: 85.01rem) {
+  .portlist__who:has(+ :empty) {
+    position: relative;
+    margin-right: calc(-83.3% - var(--space-4));
+  }
+}
+
 .portlist__state .quiet,
 .portlist__who .quiet,
 .portlist__near .quiet {

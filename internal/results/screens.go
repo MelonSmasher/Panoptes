@@ -145,7 +145,7 @@ func (a *applier) afterLooks(ctx context.Context, ip netip.Addr, device identity
 var ErrPictureDeviceChanged = errors.New("the device changed; refresh the page and try again")
 
 // ErrNoScreens means that this installation takes no pictures of screens.
-var ErrNoScreens = errors.New("pictures of screens are switched off for this installation")
+var ErrNoScreens = errors.New("pictures of screens are turned off for this installation")
 
 // AllowScreens says for some devices whether VNC screens may be looked at. Saying yes again also lets one be looked at that
 // was gone after the last look. With a no, the pictures go right away. It returns the devices for which that changes

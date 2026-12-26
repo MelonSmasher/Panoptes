@@ -150,7 +150,7 @@ func TestIntegrationScans(t *testing.T) {
 	}
 	settings("less often", &apiv1.ScanSettings{EveryHours: 2160, AllPorts: true}, "lan planned in 2160h0m0s, cut_short 0s ago by Scanner lan")
 	settings("off", &apiv1.ScanSettings{Off: true}, "lan off, cut_short 0s ago by Scanner lan")
-	notNow("off", "switched off")
+	notNow("off", "turned off")
 	settings("as usual", nil, "lan planned in 0s, cut_short 0s ago by Scanner lan")
 	refused(t, "too seldom", b.scans().UpdateScanSettings, &apiv1.UpdateScanSettingsRequest{DeviceId: "dev", Settings: &apiv1.ScanSettings{EveryHours: 2161}}, connect.CodeInvalidArgument, "90 days")
 
@@ -234,7 +234,7 @@ func TestIntegrationWholeBlocksAPI(t *testing.T) {
 		t.Fatal("whole_blocks should default to false")
 	}
 	// ScanAllPorts fails while whole_blocks is off.
-	refused(t, "while off", admin.scans().ScanAllPorts, &apiv1.ScanAllPortsRequest{DeviceId: "dev"}, connect.CodeFailedPrecondition, "switched off")
+	refused(t, "while off", admin.scans().ScanAllPorts, &apiv1.ScanAllPortsRequest{DeviceId: "dev"}, connect.CodeFailedPrecondition, "turned off")
 	// Members cannot change whole_blocks or call ScanAllPorts.
 	refused(t, "member SetWholeBlocks", member.settings().SetWholeBlocks, &apiv1.SetWholeBlocksRequest{Enabled: true}, connect.CodePermissionDenied, "")
 	refused(t, "member ScanAllPorts", member.scans().ScanAllPorts, &apiv1.ScanAllPortsRequest{DeviceId: "dev"}, connect.CodePermissionDenied, "")

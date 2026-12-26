@@ -175,7 +175,7 @@ func (a *applier) looksAnyway(ctx context.Context, ip netip.Addr, t *enrichv1.Ta
 }
 
 // ErrNoCameras means that this installation takes no pictures of cameras.
-var ErrNoCameras = errors.New("pictures of cameras are switched off for this installation")
+var ErrNoCameras = errors.New("pictures of cameras are turned off for this installation")
 
 // AllowCameras says for some devices whether pictures of their cameras may be taken, whatever is said for all. Saying yes
 // again also has one asked again that wanted a login. With a no, the pictures go right away. It returns the devices for

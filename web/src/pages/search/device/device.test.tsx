@@ -155,8 +155,8 @@ test("tags can be added and removed", async () => {
   renderSearch(tank);
   await user.type(await screen.findByLabelText("New tag"), "rack 4{Enter}");
   await screen.findByRole("link", { name: "rack 4" });
-  await user.click(await screen.findByRole("button", { name: "Remove the tag critical" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Remove the tag critical" })).toBeNull());
+  await user.click(await screen.findByRole("button", { name: "Take the tag critical off" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Take the tag critical off" })).toBeNull());
   expect(screen.getByRole("link", { name: "rack 4" }).getAttribute("href")).toBe("/?q=tag%3A%22rack+4%22");
 });
 

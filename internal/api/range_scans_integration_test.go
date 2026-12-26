@@ -128,7 +128,7 @@ func TestIntegrationWhetherARangeIsScanned(t *testing.T) {
 	if got := f.scansText(call(t, b.scans().GetDeviceScans, &apiv1.GetDeviceScansRequest{DeviceId: "dev"}).GetScans()); got != "lan range_off" {
 		t.Errorf("a device there: %q", got)
 	}
-	refused(t, "scanning it now", b.scans().ScanNow, &apiv1.ScanNowRequest{DeviceId: "dev"}, connect.CodeFailedPrecondition, "switched off for the range")
+	refused(t, "scanning it now", b.scans().ScanNow, &apiv1.ScanNowRequest{DeviceId: "dev"}, connect.CodeFailedPrecondition, "turned off for the range")
 }
 
 // The firewall guard on an eye's host doesn't know the interface of a range. The range says it, before and after it's

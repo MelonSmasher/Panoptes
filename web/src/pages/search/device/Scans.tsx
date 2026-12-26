@@ -344,7 +344,7 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
       );
     }
     case "off":
-      return <>{before} Scanning is switched off for this device.</>;
+      return <>{before} Scanning is turned off for this device.</>;
     case "no_address":
       return <>{before} It can't be scanned right now, because it has no address of its own.</>;
     case "excluded":
@@ -370,7 +370,7 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
     case "range_off":
       return (
         <>
-          {before} It isn't scanned, because that's switched off for {admin ? <Link to="/settings/ranges">the range it's in</Link> : "the range it's in"}.
+          {before} It isn't scanned, because that's turned off for {admin ? <Link to="/settings/ranges">the range it's in</Link> : "the range it's in"}.
         </>
       );
     case "visiting":

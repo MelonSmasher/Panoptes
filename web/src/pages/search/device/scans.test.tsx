@@ -66,7 +66,7 @@ test.each<[Partial<Scan>, string]>([
   [{ last, state: "underway" }, "A worker is scanning it, or about to."],
   [{ last, state: "underway", again: true }, "A worker is scanning it, or about to. There's another scan after that."],
   [{ last, state: "underway", cancelled: true }, "The scan is cancelled, and stops within about a minute."],
-  [{ last, state: "off" }, "Scanned 3 hours ago by worker-office. Scanning is switched off for this device."],
+  [{ last, state: "off" }, "Scanned 3 hours ago by worker-office. Scanning is turned off for this device."],
   [{ state: "no_address" }, "Not scanned yet. It can't be scanned right now, because it has no address of its own."],
   [{ state: "excluded" }, "Not scanned yet. It isn't scanned, because its addresses are excluded."],
   [{ state: "not_ours" }, "Not scanned yet. It isn't scanned, because its addresses are on the internet, and in none of your networks."],
@@ -76,7 +76,7 @@ test.each<[Partial<Scan>, string]>([
     "Scanned 3 hours ago by worker-office. It isn't scanned right now, because its address keeps changing hands between hosts.",
   ],
   [{ state: "visiting" }, "Not scanned yet. It isn't scanned, because it's in a network for visitors. Mark it as belonging here if it's no visitor."],
-  [{ state: "range_off" }, "Not scanned yet. It isn't scanned, because that's switched off for the range it's in."],
+  [{ state: "range_off" }, "Not scanned yet. It isn't scanned, because that's turned off for the range it's in."],
   [
     { last: { ...last, outcome: "refused", left: [{ ip: "192.0.2.7", why: "guarded" }] }, due: hours(0.1) },
     "worker-office was to scan it 3 hours ago, and connected to nothing. It left 192.0.2.7 alone, because the firewall guard on its host doesn't let it there. The next scan is in 6 minutes.",
@@ -186,7 +186,7 @@ describe("administrators", () => {
     await user.click(screen.getByRole("button", { name: "Change how it's scanned" }));
     await user.click(screen.getByLabelText("Scan this device"));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText(/Scanning is switched off for this device/);
+    await screen.findByText(/Scanning is turned off for this device/);
     // The rest is kept for when it's switched on again.
     expect(updateScans).toHaveBeenLastCalledWith("dev_02", { off: true, everyHours: 6, allPorts: true });
     expect(screen.queryByRole("button", { name: "Scan now" })).toBeNull();

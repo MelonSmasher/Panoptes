@@ -273,7 +273,7 @@ func whyNot(scans []*apiv1.DeviceScan) error {
 	for _, d := range scans {
 		switch d.GetState() {
 		case apiv1.ScanState_SCAN_STATE_OFF:
-			return refuse(connect.CodeFailedPrecondition, "scanning is switched off for this device")
+			return refuse(connect.CodeFailedPrecondition, "scanning is turned off for this device")
 		case apiv1.ScanState_SCAN_STATE_PLANNED, apiv1.ScanState_SCAN_STATE_UNDERWAY:
 			return nil
 		case apiv1.ScanState_SCAN_STATE_NO_WORKER:
@@ -304,7 +304,7 @@ func whyNot(scans []*apiv1.DeviceScan) error {
 	case excluded:
 		return refuse(connect.CodeFailedPrecondition, "this device's addresses are excluded")
 	case off:
-		return refuse(connect.CodeFailedPrecondition, "scanning is switched off for the range that this device is in")
+		return refuse(connect.CodeFailedPrecondition, "scanning is turned off for the range that this device is in")
 	case strange:
 		return refuse(connect.CodeFailedPrecondition,
 			"this device only has addresses on the internet that aren't in any range or owned network, so it could be somebody else's; if it's yours, add its network to the owned networks first")
@@ -372,7 +372,7 @@ func (s scanService) ScanAllPorts(ctx context.Context, req *connect.Request[apiv
 			return errNothingToScan
 		}
 		if errors.Is(err, scanning.ErrBlocksOff) {
-			return refuse(connect.CodeFailedPrecondition, "trying every port is switched off for this installation")
+			return refuse(connect.CodeFailedPrecondition, "trying every port is turned off for this installation")
 		}
 		var notElig *scanning.ErrBlocksNotEligible
 		if errors.As(err, &notElig) {
@@ -463,7 +463,7 @@ func (s scanService) CancelScan(ctx context.Context, req *connect.Request[apiv1.
 func (s scanService) UpdateScanSettings(ctx context.Context, req *connect.Request[apiv1.UpdateScanSettingsRequest]) (*connect.Response[apiv1.UpdateScanSettingsResponse], error) {
 	who, r, resp := caller(ctx), req.Msg.GetSettings(), &apiv1.UpdateScanSettingsResponse{}
 	if limit := uint32(scanning.MaxEvery / time.Hour); r.GetEveryHours() > limit {
-		return nil, refuse(connect.CodeInvalidArgument, "a device is scanned at least every %d days, unless it's switched off", limit/24)
+		return nil, refuse(connect.CodeInvalidArgument, "a device is scanned at least every %d days, unless it's turned off", limit/24)
 	}
 	settings := scanning.Settings{Off: r.GetOff(), Every: time.Duration(r.GetEveryHours()) * time.Hour, Full: r.GetAllPorts()}
 	var id string

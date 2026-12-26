@@ -306,7 +306,7 @@ function Tags({ tags, busy, onSave }: { tags: string[]; busy: boolean; onSave(ta
               <button
                 type="button"
                 disabled={busy}
-                aria-label={`Remove the tag ${visible(tag)}`}
+                aria-label={`Take the tag ${visible(tag)} off`}
                 onClick={() => void onSave(tags.filter((t) => t !== tag)).catch(() => {})}
               >
                 ×

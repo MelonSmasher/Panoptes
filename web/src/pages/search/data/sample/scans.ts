@@ -84,7 +84,7 @@ export function sampleScans(find: (id: string) => SampleDevice, now: number): Pi
     },
     async scanNow(id) {
       const device = find(id);
-      if (chosen.get(id)?.off) throw new ConnectError("scanning is switched off for this device", Code.FailedPrecondition);
+      if (chosen.get(id)?.off) throw new ConnectError("scanning is turned off for this device", Code.FailedPrecondition);
       const own = device.bindings.filter((b) => !b.to && !b.contested);
       if (own.length === 0) throw new ConnectError("this device has no address right now that's its own", Code.FailedPrecondition);
       if (own.every((b) => b.space.name === "guest")) throw new ConnectError("there's no worker for guest, so there's nobody who could scan it", Code.FailedPrecondition);
@@ -92,7 +92,7 @@ export function sampleScans(find: (id: string) => SampleDevice, now: number): Pi
     },
     async scanAllPorts(id) {
       const device = find(id);
-      if (chosen.get(id)?.off) throw new ConnectError("scanning is switched off for this device", Code.FailedPrecondition);
+      if (chosen.get(id)?.off) throw new ConnectError("scanning is turned off for this device", Code.FailedPrecondition);
       const own = device.bindings.filter((b) => !b.to && !b.contested);
       if (own.length === 0) throw new ConnectError("this device has no address right now that's its own", Code.FailedPrecondition);
       if (own.every((b) => b.space.name === "guest")) throw new ConnectError("there's no worker for guest, so there's nobody who could scan it", Code.FailedPrecondition);
