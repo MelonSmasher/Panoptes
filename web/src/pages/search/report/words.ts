@@ -34,6 +34,7 @@ const words: Record<string, string> = {
   "os.probably": "what they probably run",
   port: "open port",
   "port.duplex": "duplex mode of their switch port",
+  "port.errors": "errors on their switch port",
   "port.speed": "speed of their switch port",
   randomized: "whether their MAC address is randomized",
   "service.os": "operating system on a port",

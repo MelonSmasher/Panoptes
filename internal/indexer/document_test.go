@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -63,7 +64,7 @@ func everything() Device {
 		},
 		Locations: []Location{
 			{Switch: SwitchPort{"sw-1", "core-1", "0/12"}, Since: noon},
-			{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, VLAN: vlan(30), AP: &AccessPoint{"ap-1", "Lobby"}, LLDP: &LLDP{[]string{"phone-20"}, []string{"bridge", "telephone"}}, Port: &PortRuns{100, "half", "Lobby 2.114"}, Since: noon},
+			{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, VLAN: vlan(30), AP: &AccessPoint{"ap-1", "Lobby"}, LLDP: &LLDP{[]string{"phone-20"}, []string{"bridge", "telephone"}}, Port: &PortRuns{100, "half", "Lobby 2.114", 1240}, Since: noon},
 		},
 		SNMP: SNMP{Name: "core-2", Description: "Example Switch 8", Location: "rack 4", Contact: "helpdesk", StartedAt: noon.AddDate(-2, 0, 0)},
 	}
@@ -195,6 +196,35 @@ func TestDocumentHasEveryField(t *testing.T) {
 	}
 }
 
+// Whatever a switch or a worker says, no number in a document is larger than the index has room for, and none is left out here.
+func TestNumbersFitIntoTheIndex(t *testing.T) {
+	t.Parallel()
+	doc := everything()
+	doc.Locations = []Location{{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, Port: &PortRuns{Speed: math.MaxInt64, Errors: math.MaxInt64}, Since: noon}}
+	service, err := proto.Marshal(&enrichv1.Service{Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Http: &enrichv1.Http{Status: math.MaxUint32}, Ssl: &enrichv1.Ssl{
+		ChainCount: math.MaxUint32, Cipher: &enrichv1.Cipher{Name: "a cipher", Bits: math.MaxUint32}, Cert: &enrichv1.Certificate{SubjectCn: "nas.example", PubkeyType: "rsa", PubkeyBits: math.MaxUint32},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := activeRow{Service: Service{Port: 443, Transport: "tcp", Source: "active", FirstSeen: noon, LastSeen: noon}}
+	row.describe(service, false, false)
+	doc.Services = []Service{row.Service}
+	got := leaves(t, Project(doc))
+	const small = "it can't be any larger where it comes from"
+	why := map[string]string{"services.port": small, "locations.vlan": small} // the database only has those there are
+	for _, f := range query.Default().Fields(Phase) {
+		if path := f.IndexPath(); f.Type == query.Int && f.IsStored() && why[path] == "" && !strings.HasSuffix(path, "hash") { // which are 32 bits anyway
+			if got[path] != float64(math.MaxInt32) {
+				t.Errorf("%s is %v, with the largest number there is behind it", path, got[path])
+			}
+		}
+	}
+	if port := doc.Locations[0].Port; port.Speed != math.MaxInt64 || port.Errors != math.MaxInt64 {
+		t.Errorf("the device itself has %+v now", port)
+	}
+}
+
 func TestProject(t *testing.T) {
 	t.Parallel()
 	device := everything()
@@ -243,7 +273,7 @@ func TestProject(t *testing.T) {
  "locations": [
   {"switch": {"id": "sw-1", "name": "core-1", "port": "0/12"}, "since": "2026-12-10T12:00:00Z"},
   {"switch": {"id": "sw-1", "name": "core-1", "port": "0/2"}, "vlan": 30, "ap": {"id": "ap-1", "name": "Lobby"}, "lldp": {"name": ["phone-20"], "capabilities": ["bridge", "telephone"]},
-   "port": {"speed": 100, "duplex": "half", "description": "Lobby 2.114"}, "since": "2026-12-10T12:00:00Z"}
+   "port": {"speed": 100, "duplex": "half", "description": "Lobby 2.114", "errors": 1240}, "since": "2026-12-10T12:00:00Z"}
  ],
  "services": [
   {"port": 137, "transport": "udp", "protocol": "netbios", "source": "passive", "data": "PRINTER WORKGROUP",

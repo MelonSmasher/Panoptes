@@ -304,6 +304,76 @@ func TestIntegrationHowPortsRunGetsIntoTheIndex(t *testing.T) {
 	}
 }
 
+// The index has how many errors a port had in the last days. It hears of new ones, and of those that are too old by now, and only for whoever
+// is plugged in there.
+func TestIntegrationErrorsGetIntoTheIndex(t *testing.T) {
+	t.Parallel()
+	w := newWired(t, Config{}, func(n *lan) {
+		n.plug(printer, "access-1", 3, 30)
+		n.boxes["ap"] = &box{name: "ap", number: 9, says: isAP}
+		n.connect("access-1", 5, "ap", 1)
+		n.plug("02:00:5e:09:00:00", "ap", 0, 30) // the access point's own address
+		n.plug(mobile, "ap", 2, 30)
+	})
+	const ap = "02:00:5e:09:00:00"
+	count := map[string]uint32{"0/1": 5_000, "0/3": 7, "0/5": 0}
+	for name := range count {
+		w.ports[name] = func(r *envelopev1.InterfaceRow) {
+			r.OperStatus, r.SpeedBps, r.Duplex = upNow.Enum(), proto.Uint64(1_000_000_000), full.Enum()
+			r.InErrors, r.OutErrors = proto.Uint32(count[name]), proto.Uint32(0)
+		}
+	}
+	w.read(t, 1, everyMethod...)
+	w.read(t, 5, fdb)
+	is := w.index(t)
+	want := func(what, who string, docs map[string]string) {
+		t.Helper()
+		now := w.index(t)
+		if got := whoHears(is, now); got != who {
+			t.Errorf("%s: %q hear of it, want %q", what, got, who)
+		}
+		for name, doc := range docs {
+			if now[name].doc != doc {
+				t.Errorf("%s: of %s, the index has %s, want %s", what, name, now[name].doc, doc)
+			}
+		}
+		is = now
+	}
+	const plain = ` {"speed":1000,"duplex":"full"}`
+	want("nobody knows yet since when", "", map[string]string{pc: "0/1" + plain, printer: "0/3" + plain, ap: "0/5" + plain, mobile: "0/5 null"})
+	w.read(t, 61, everyMethod...)
+	want("no new ones", "", nil)
+	count["0/1"] += 1_240
+	w.read(t, 121, interfaces)
+	want("a worn cable", pc, map[string]string{pc: `0/1 {"speed":1000,"duplex":"full","errors":1240}`, printer: "0/3" + plain})
+	w.read(t, 181, interfaces)
+	want("nothing more", "", nil)
+	count["0/1"], count["0/5"] = count["0/1"]+10, 30
+	w.read(t, 241, interfaces)
+	want("two of them, and one is an access point's", strings.Join([]string{pc, ap}, " "), map[string]string{pc: `0/1 {"speed":1000,"duplex":"full","errors":1250}`, ap: `0/5 {"speed":1000,"duplex":"full","errors":30}`, mobile: "0/5 null"})
+
+	// Every day, one drops out. Nothing else happens then.
+	age := func(m float64) {
+		t.Helper()
+		if err := w.i.ageErrors(t.Context(), "acme", w.at(m)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	age(242) // after the start, with nothing that's old
+	want("none is too old", "", nil)
+	w.exec(t, `UPDATE port_errors SET day = day - 7 WHERE port = '0/1'`)
+	w.i.aged = nil
+	age(243)
+	want("those of one port are too old", pc, map[string]string{pc: "0/1" + plain, ap: `0/5 {"speed":1000,"duplex":"full","errors":30}`})
+	age(244)
+	want("once a day is enough", "", nil)
+	// It hasn't run for two days. What dropped out on either of them counts: the access point's yesterday, and the PC's today.
+	w.exec(t, `UPDATE port_errors SET day = day - 8 WHERE port = '0/5'`)
+	w.i.aged["acme"] = w.at(245).UTC().Truncate(daily).AddDate(0, 0, -2)
+	age(245)
+	want("after two days without it", strings.Join([]string{pc, ap}, " "), map[string]string{ap: "0/5" + plain})
+}
+
 // Whatever happens on a switch, no device has something in the index that isn't so any more: if its document is another one, it
 // has another version.
 func TestIntegrationPropertyHowPortsRun(t *testing.T) {
@@ -447,8 +517,27 @@ func TestIntegrationManyPortsWithoutNews(t *testing.T) {
 	if n := w.query(t, `SELECT count(*) AS a FROM locations WHERE port LIKE '1/%'`)[0]; n != strconv.Itoa(ports) {
 		t.Fatalf("%s hosts are on the ports", n)
 	}
+	// Nor does anybody hear of ports that have as many errors as before.
+	errors := func(n string, count uint32) {
+		w.ports[n] = func(r *envelopev1.InterfaceRow) { r.InErrors, r.OutErrors = proto.Uint32(count), proto.Uint32(0) }
+	}
+	for n := range ports {
+		errors(fmt.Sprintf("1/%d", n), 70)
+	}
+	for _, m := range []float64{30, 90, 150} {
+		w.read(t, m, interfaces)
+	}
+	if is := w.query(t, count); !slices.Equal(was, is) {
+		t.Errorf("without any new errors, %s triggers became %s", was, is)
+	}
+	errors("1/9", 75)
+	w.read(t, 210, interfaces)
+	if is := w.query(t, `SELECT count(*) - `+was[0]+` AS a FROM outbox WHERE subject LIKE 'idx.%'`); !slices.Equal(is, []string{"1"}) {
+		t.Errorf("one port has new errors, and %s devices are indexed again", is)
+	}
+	was = w.query(t, count)
 	w.port("1/7", upNow, 10, half, "Room 7")
-	w.read(t, 40, interfaces)
+	w.read(t, 220, interfaces)
 	if is := w.query(t, `SELECT count(*) - `+was[0]+` AS a FROM outbox WHERE subject LIKE 'idx.%'`); !slices.Equal(is, []string{"1"}) {
 		t.Errorf("one port runs differently, and %s devices are indexed again", is)
 	}

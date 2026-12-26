@@ -4,6 +4,7 @@ import { createClient, type Transport } from "@connectrpc/connect";
 import { GetSwitchResponse_Role as Role, type GetSwitchResponse_Port, type Neighbor, type Since as ApiSince } from "../../../gen/panoptes/api/v1/device_pb";
 import { PortChange_What as What, PortMismatch, PortService, PortState, type ListedPort, type PortHost } from "../../../gen/panoptes/api/v1/port_pb";
 import type { Named as ApiNamed } from "../../../gen/panoptes/api/v1/search_pb";
+import { portErrors } from "../../../parts/portHealth";
 import { portRef } from "../../search/data/networkServer";
 import type { Named } from "../../search/data/types";
 import type * as t from "./types";
@@ -20,9 +21,9 @@ export function serverApi(transport: Transport): t.PortsApi {
   const api = createClient(PortService, transport);
   return {
     async ports(filter, { cursor = "", size = 0 }, signal) {
-      const { siteId, switchId: deviceId, text, state, freeDays, vlan, neighbor } = filter;
+      const { siteId, switchId: deviceId, text, state, freeDays, vlan, neighbor, withErrors } = filter;
       const found = await api.listPorts(
-        { siteId, deviceId, text, state: state && states[state], freeDays, vlan, neighbor, mismatches: filter.mismatches?.map((m) => mismatches[m]), cursor, pageSize: size },
+        { siteId, deviceId, text, state: state && states[state], freeDays, vlan, neighbor, mismatches: filter.mismatches?.map((m) => mismatches[m]), withErrors, cursor, pageSize: size },
         { signal },
       );
       return { ports: found.ports.map(listed), next: found.nextCursor || undefined, total: found.total, states: { up: found.up, down: found.down, switched_off: found.switchedOff }, unsure: found.unsure, fileLimit: found.exportLimit };
@@ -46,8 +47,8 @@ export function serverApi(transport: Transport): t.PortsApi {
       const { vlans } = await api.listVlans({ siteId }, { signal });
       return vlans.map(({ id, names, moreNames, untaggedPorts, taggedPorts, switches, devices, query }) => ({ id, names, moreNames, untaggedPorts, taggedPorts, switches, devices, query }));
     },
-    fileUrl({ siteId, switchId, text, state, freeDays, vlan, neighbor, mismatches = [] }) {
-      const set = Object.entries({ site_id: siteId, device_id: switchId, text, state, free_days: freeDays, vlan, neighbor }).flatMap(([name, value]) => (value ? [[name, String(value)]] : []));
+    fileUrl({ siteId, switchId, text, state, freeDays, vlan, neighbor, withErrors, mismatches = [] }) {
+      const set = Object.entries({ site_id: siteId, device_id: switchId, text, state, free_days: freeDays, vlan, neighbor, with_errors: withErrors }).flatMap(([name, value]) => (value ? [[name, String(value)]] : []));
       return `/api/v1/export/ports?${new URLSearchParams([...set, ...mismatches.map((m) => ["mismatches", m]), ["format", "csv"]])}`;
     },
   };
@@ -113,6 +114,7 @@ function listed({ switch: from, site, port, state, query, otherEnd, mismatches: 
     devices: p.attachedCount ?? 0,
     watchedSince: maybeDate(watchedSince),
     asOf: maybeDate(asOf),
+    errors: portErrors(p.errors),
   };
 }
 

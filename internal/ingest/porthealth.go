@@ -14,7 +14,10 @@ import (
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/porthealth"
+	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 	"github.com/melonsmasher/panoptes/internal/snmp/rules"
 )
 
@@ -111,6 +114,9 @@ func (s *switches) takePortHealth(ctx context.Context, p *polled, rows *envelope
 	out := r.Take(known)
 	if err := s.storePortHealth(ctx, p.ID, at, out, said); err != nil {
 		return err
+	}
+	for _, x := range out.Days { // these are only new ones
+		s.worse[topology.Place{Device: p.ID, Port: x.Port}] = true
 	}
 	s.tellPortHealth(p, at, out)
 	return nil
@@ -268,4 +274,59 @@ func (s *switches) tellPortHealth(p *polled, at time.Time, r porthealth.Result) 
 		}
 		tell(&eventsv1.Event{Detail: &eventsv1.Event_SwitchPowerRefused{SwitchPowerRefused: ev}})
 	}
+}
+
+// pluggedInto is an SQL query for the devices that are plugged into ports, which are in bad with a device and a port. Members of a LAG stand
+// for it. Behind an access point or another switch, that's only the one itself, by the same rule that the index has for how a port runs:
+// hundreds can be connected through an access point, and its cable isn't theirs.
+const pluggedInto = `SELECT DISTINCT m.device_id FROM (SELECT DISTINCT bad.device, coalesce(p.lag, bad.port) AS port FROM bad
+			LEFT JOIN infrastructure_interfaces p ON p.org_id = $1 AND p.infrastructure_device_id = bad.device AND p.name = bad.port) b
+		LEFT JOIN infrastructure_interfaces i ON i.org_id = $1 AND i.infrastructure_device_id = b.device AND i.name = b.port
+		LEFT JOIN LATERAL announced_on_port($1, b.device, b.port, NULL) n ON true
+		JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = b.device AND l.port = b.port AND l.exact IS NOT FALSE
+		JOIN device_macs m ON m.org_id = $1 AND m.mac = l.mac
+		WHERE (i.leads_on OR n.how_many = 1 AND (n.access_point OR n.polled IS NOT NULL AND n.device_id IS NOT NULL)) IS NOT TRUE OR n.device_id = m.device_id`
+
+// touchWorse has the devices indexed again that are plugged into a port with new errors. That's known once an hour, and only a few ports
+// have any. Nothing about the wiring changes because of it.
+func (s *switches) touchWorse(ctx context.Context) error {
+	if len(s.worse) == 0 {
+		return nil
+	}
+	devices, ports := columnsOf(s.worse)
+	rows, _ := s.Query(ctx, `WITH bad AS MATERIALIZED (SELECT * FROM unnest($2::text[], $3::text[]) AS b (device, port)) `+pluggedInto, s.org, devices, ports)
+	return s.touchAll(rows)
+}
+
+// ageErrors has the devices indexed again that are on a port with errors from a day that has just dropped out of those that count.
+// Nothing else happens then. After a start, it goes back over some days, because nobody knows for how long it hasn't run.
+func (i *Ingest) ageErrors(ctx context.Context, org string, now time.Time) error {
+	today := now.UTC().Truncate(daily)
+	done, known := i.aged[org]
+	if !known {
+		done = today.AddDate(0, 0, -inventory.ErrorDays)
+	}
+	if !done.Before(today) {
+		return nil
+	}
+	if err := i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
+		rows, _ := tx.Query(ctx, `WITH bad AS MATERIALIZED (SELECT DISTINCT infrastructure_device_id AS device, port FROM port_errors
+			WHERE org_id = $1 AND errors > 0 AND day > $2::date - $4::int AND day <= $3::date - $4::int) `+pluggedInto,
+			org, done.Format(time.DateOnly), today.Format(time.DateOnly), inventory.ErrorDays)
+		list, err := pgx.CollectRows(rows, pgx.RowTo[identity.DeviceID])
+		if err != nil {
+			return fmt.Errorf("ingest: looking for errors on ports that are too old by now: %w", err)
+		}
+		for _, id := range list {
+			tx.Touch(id)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if i.aged == nil {
+		i.aged = map[string]time.Time{}
+	}
+	i.aged[org] = today
+	return nil
 }

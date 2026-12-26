@@ -46,7 +46,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
       bitsPerSecond: p.bitsPerSecond, duplex: state !== "up" ? "" : p.bitsPerSecond < 1e9 && pick(p.name) % 2 ? "half" : "full", untagged: p.untagged, tagged: p.tagged,
       uplink: p.role === "uplink", leadsTo: p.leadsTo,
       neighbors: p.neighbors.map(({ name, mac, port, device, known }) => ({ name, mac, port, device: device?.device ?? known })),
-      query: `switch:${of.name} switch.port:${p.name}`, mismatches: [], lastHost: last, devices: p.attachedCount, watchedSince: new Date(now - watched),
+      query: `switch:${of.name} switch.port:${p.name}`, mismatches: [], lastHost: last, devices: p.attachedCount, watchedSince: new Date(now - watched), errors: p.errors,
     };
   }
 
@@ -100,7 +100,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
         const current = (asOf ?? new Date(now)).getTime() - lastSeen.getTime() < 2 * 60 * minute;
         const last: PortHost = { device: { id: host.id, name: host.name! }, mac: host.macs[0]!.mac, vlan, from: host.firstSeen, lastSeen, current };
         if (!current) return { ...base, ...quiet, state: "down", ...left(last) };
-        return { ...base, ...quiet, state: "up", bitsPerSecond: n % 17 ? 1e9 : 1e8, duplex: n % 17 ? "full" : "half", lastHost: last, devices: 1 };
+        return { ...base, ...quiet, state: "up", bitsPerSecond: n % 17 ? 1e9 : 1e8, duplex: n % 17 ? "full" : "half", lastHost: last, devices: 1, errors: n % 41 ? undefined : { count: 3 + n * 7, damaged: n % 2 ? 3 + n * 7 : n } };
       }),
     );
   }
@@ -133,7 +133,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     p.mismatches = differ.flatMap(([m, is]) => (is ? [m] : []));
   }
 
-  function find({ siteId, switchId, text = "", state, freeDays = 0, vlan, neighbor = "", mismatches = [] }: PortFilter): Omit<PortPage, "next"> {
+  function find({ siteId, switchId, text = "", state, freeDays = 0, vlan, neighbor = "", mismatches = [], withErrors }: PortFilter): Omit<PortPage, "next"> {
     if (switchId && !read.has(switchId)) throw new ConnectError("this device isn't a switch that's polled", Code.NotFound);
     if (vlan !== undefined && vlan > 4094) throw new ConnectError("a VLAN is a number from 1 to 4094", Code.InvalidArgument);
     const has = (where: string, what: string) => where.toLowerCase().includes(what.trim().toLowerCase());
@@ -144,6 +144,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
         [p.name, p.description, p.alias].some((t) => has(t, text)) &&
         (!vlan || [...p.tagged, ...p.untagged].includes(vlan)) &&
         (!neighbor || p.neighbors.some((n) => has(n.name, neighbor) || has(n.mac, neighbor))) &&
+        (!withErrors || errorsOn(p) > 0) &&
         (mismatches.length === 0 || p.mismatches.some((m) => mismatches.includes(m))),
     );
     const start = now - freeDays * day;
@@ -158,6 +159,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     const inState = (state: PortState) => once(free.filter((p) => p.state === state));
     const count = (state: PortState) => inState(state).length;
     const found = state ? inState(state) : once(free);
+    if (withErrors) found.sort((a, b) => errorsOn(b) - errorsOn(a) || order.get(a)! - order.get(b)!);
     if (freeDays > 0) found.sort((a, b) => a.since!.by.getTime() - b.since!.by.getTime() || order.get(a)! - order.get(b)!);
     return { ports: found, total: found.length, states: { up: count("up"), down: count("down"), switched_off: count("switched_off") }, unsure: unsure.length, fileLimit: 50_000 };
   }
@@ -240,6 +242,8 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
 const aliases: Record<number, string> = { 1: "desk 2.07", 3: "projector", 4: "left wall", 6: "not patched", 8: "ticket desk, behind the counter" };
 
 const opposite: Record<PortState, [PortChange["what"], PortChange["what"]]> = { up: ["up", "down"], down: ["down", "up"], switched_off: ["switched_off", "switched_on"] };
+
+const errorsOn = ({ errors }: ListedPort): number => errors?.count ?? 0;
 
 /** What led to its state. One of the ports comes and goes all the time. */
 function changesOf({ state, since, switch: of, name }: ListedPort): PortChange[] {

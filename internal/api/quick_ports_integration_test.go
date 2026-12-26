@@ -8,7 +8,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 )
 
-// manyPorts makes switches with 50 ports each. Every port has a state, most have somebody who was there, and the
+// manyPorts makes switches with 50 ports each. Every port has a state, most have somebody who was there, some have errors, and the
 // last ones are cables to the next switch, one of which runs at another speed there.
 func (f *fixture) manyPorts(switches, cables int) {
 	f.t.Helper()
@@ -24,6 +24,8 @@ func (f *fixture) manyPorts(switches, cables int) {
 		FROM generate_series(1, $1::integer) n, generate_series(1, 50) p`, switches)
 	f.exec(`INSERT INTO port_states (org_id, infrastructure_device_id, port, status, link, link_after, link_by, link_basis, first_read)
 		SELECT org_id, infrastructure_device_id, name, oper_status, oper_status, $1::timestamptz - make_interval(days => if_index::integer * 7), $1::timestamptz - make_interval(days => if_index::integer * 7), '', $1 FROM infrastructure_interfaces`, noon)
+	f.exec(`INSERT INTO port_errors (org_id, infrastructure_device_id, port, day, errors, damaged)
+		SELECT 'acme', 'p' || n, '1/0/' || p, $1::date - ago, 5, 0 FROM generate_series(1, $2::integer) n, generate_series(5, 50, 5) p, generate_series(0, 60, 6) ago`, noon, switches)
 	f.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, first_seen, last_seen, current, remote_device_id, remote_interface)
 		SELECT 'acme', 'p' || n, '1/0/' || p, 'lldp', 'x', 'y', 'switch', $1, $1, true, 'p' || (n % $2::integer + 1), '1/0/' || p FROM generate_series(1, $2::integer) n, generate_series(51 - $3::integer, 50) p`, noon, switches, cables)
 	f.exec(`INSERT INTO location_history (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, ended_at, end_reason)
@@ -48,7 +50,7 @@ func someWanted() map[string]portsWanted {
 	since := noon.AddDate(0, 0, -90)
 	return map[string]portsWanted{
 		"everything": {orgID: "acme"}, "a site": {orgID: "acme", siteID: "hq"}, "a switch": {orgID: "acme", polled: "p7"}, "a text": {orgID: "acme", text: "0/17"}, "a VLAN": {orgID: "acme", vlan: 77},
-		"a neighbor": {orgID: "acme", neighbor: "witch"}, "mismatches": {orgID: "acme", mismatches: []int32{1, 2, 3}}, "free ones": {orgID: "acme", freeSince: &since}, "a state": {orgID: "acme", state: 2},
+		"a neighbor": {orgID: "acme", neighbor: "witch"}, "mismatches": {orgID: "acme", mismatches: []int32{1, 2, 3}}, "free ones": {orgID: "acme", freeSince: &since}, "a state": {orgID: "acme", state: 2}, "errors": {orgID: "acme", errorsSince: &since},
 	}
 }
 

@@ -207,6 +207,7 @@
                 "type": "text"
               },
               "duplex": {"type": "keyword"},
+              "errors": {"type": "integer"},
               "speed": {"type": "integer"}
             }
           },

@@ -507,6 +507,12 @@
 > port.description:"room 2.114"
   {0: +locations#0.location.0[locations.port.description.words has "room 2.114"]}
 
+> port.errors:>100
+  {0: +locations#0.location.0[locations.port.errors {"gt": 100}]}
+
+> port.errors:>=10,<100 port.speed:<1000
+  {0: +locations#0.location.0[{+locations.port.errors {"gte": 10, "lt": 100} +locations.port.speed {"lt": 1000}}]}
+
 # For how long gear has been running. The number is days, and a date would read the wrong way round.
 
 > uptime:>365

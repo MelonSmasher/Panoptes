@@ -270,6 +270,10 @@ port.speed:100 port.speed:1000
 port.speed:100 -port.duplex:full
 port.description:lobby vlan:30
 port.description:"room 2.114"
+port.errors:>100
+port.errors:>=10,<100 port.speed:<1000
+port.errors:0
+port.errors:many
 port.speed:fast
 port.speed:0
 port.speed:1.5

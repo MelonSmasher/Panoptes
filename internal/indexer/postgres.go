@@ -689,15 +689,17 @@ var parts = []part{
 				SELECT h.*, CASE WHEN x.itself THEN i.device_id WHEN n.how_many = 1 AND n.access_point THEN n.device_id END AS ap, x.itself OR n.how_many = 1 AND n.access_point AND n.polled IS NOT NULL AS polled,
 					CASE WHEN x.itself THEN i.name WHEN n.how_many = 1 AND n.access_point THEN n.name END AS ap_name,
 					NOT x.itself AND coalesce(n.how_many = 1 OR NOT n.access_point, true) AS plugged, n.how_many = 1 AND (n.access_point OR n.polled IS NOT NULL AND n.device_id IS NOT NULL) AS only_one, n.device_id AS one,
-					r.speed, r.duplex, r.description, r.up_by, r.leads_on
+					r.speed, r.duplex, r.description, r.up_by, r.leads_on, bad.errors
 				FROM here h JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
 				CROSS JOIN LATERAL (SELECT is_access_point(h.org_id, h.infrastructure_device_id) AS itself) x
 				LEFT JOIN LATERAL announced_on_port(h.org_id, h.infrastructure_device_id, h.port, NULL) n ON true
-				LEFT JOIN LATERAL (` + tables.PortRuns("h") + `) r ON true)
+				LEFT JOIN LATERAL (` + tables.PortRuns("h") + `) r ON true
+				CROSS JOIN LATERAL (` + tables.PortErrors("h") + `) bad)
 			SELECT l.org_id, l.device_id, l.switch_device_id, i.name, l.port, l.vlan, l.since,
 				CASE WHEN t.polled THEN coalesce(t.ap, '') ELSE '' END, CASE WHEN t.ap IS DISTINCT FROM l.device_id THEN coalesce(t.ap_name, '') ELSE '' END, n.names, n.capabilities,
 				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN trunc(coalesce(t.speed, 0) / 1000000) ELSE 0 END::bigint,
-				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN coalesce(t.duplex, '') ELSE '' END, CASE WHEN ` + pluggedIn + ` THEN coalesce(t.description, '') ELSE '' END
+				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN coalesce(t.duplex, '') ELSE '' END, CASE WHEN ` + pluggedIn + ` THEN coalesce(t.description, '') ELSE '' END,
+				CASE WHEN ` + pluggedIn + ` AND ` + tables.SeenSinceUp("l", "t") + ` THEN t.errors ELSE 0 END
 			FROM placed l
 			JOIN through t ON t.org_id = l.org_id AND t.infrastructure_device_id = l.infrastructure_device_id AND t.port = l.port
 			JOIN infrastructure_devices i ON i.org_id = l.org_id AND i.infrastructure_device_id = l.infrastructure_device_id
@@ -713,7 +715,7 @@ var parts = []part{
 				ELSE i.address_space_id = l.address_space_id END`,
 		scan: of(
 			func(l *locationRow) []any {
-				return []any{&l.Switch.ID, &l.Switch.Name, &l.Switch.Port, &l.vlan, &l.Since, &l.ap.ID, &l.ap.Name, &l.lldp.Names, &l.lldp.Capabilities, &l.runs.Speed, &l.runs.Duplex, &l.runs.Description}
+				return []any{&l.Switch.ID, &l.Switch.Name, &l.Switch.Port, &l.vlan, &l.Since, &l.ap.ID, &l.ap.Name, &l.lldp.Names, &l.lldp.Capabilities, &l.runs.Speed, &l.runs.Duplex, &l.runs.Description, &l.runs.Errors}
 			},
 			func(d *Device, l locationRow) {
 				if l.vlan != 0 {

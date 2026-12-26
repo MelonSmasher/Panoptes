@@ -83,6 +83,8 @@ type Ingest struct {
 
 	counters counters
 	blamed   blamed
+	// aged is up to which day ageErrors has done its work, by organization. Only one goroutine keeps time.
+	aged map[string]time.Time
 	// ready is whether it's reading the stream.
 	ready atomic.Pointer[error]
 }

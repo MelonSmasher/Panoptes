@@ -27,13 +27,13 @@ export default function PortsPage() {
   const api = usePortsApi();
   const admin = useSession().session.role === "admin";
   const { chosen, filter, about, choose, view, clear } = usePortChoices();
-  const { site, switch: on, vlan, neighbor, state, free, differ } = chosen;
+  const { site, switch: on, vlan, neighbor, state, free, differ, errors } = chosen;
   const [filtering, setFiltering] = useState(Boolean(site || on || vlan || neighbor));
   const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPlaceholderData } = useInfiniteQuery(portsQuery(api, filter));
   // What's on the page is of the question before until the answer comes, and mustn't be taken for it.
   const head = isPlaceholderData ? undefined : data?.pages[0];
   // The counts stay when only one of these is asked for. So they're what a press leads to, and not what's left of it.
-  const whole = !state && !free && !differ;
+  const whole = !state && !free && !differ && !errors;
   const client = useQueryClient();
   const { data: others, isError: uncounted } = useQuery({
     ...portCountQuery(api, about),
@@ -44,6 +44,7 @@ export default function PortsPage() {
   const counts = whole ? head : others;
   const { data: unused } = useQuery(portCountQuery(api, { ...about, freeDays: Number(free) || usualDays }));
   const { data: differing } = useQuery(portCountQuery(api, { ...about, mismatches: ["vlan", "speed", "duplex"] }));
+  const { data: worn } = useQuery(portCountQuery(api, { ...about, withErrors: true }));
   const ports = useMemo(() => withoutDoubles(data?.pages.flatMap((page) => page.ports) ?? []), [data]);
   // If no port fits, only the map knows what the site is called.
   const { data: sites } = useQuery({ ...sitesQuery(useMapApi()), enabled: site !== "" });
@@ -87,6 +88,12 @@ export default function PortsPage() {
             <Ask count={differing?.total} pressed={differ !== ""} onPress={() => view({ differ: differ || "any" })}>
               {differing?.total === 1 ? "cable" : "cables"} whose ends don't match
             </Ask>
+            {/* Nobody has to be asking the switches, so none doesn't say that all is well. */}
+            {(errors || (worn && worn.total > 0)) && (
+              <Ask count={worn?.total} pressed={errors !== ""} onPress={() => view({ errors: "yes" })}>
+                with errors since yesterday
+              </Ask>
+            )}
           </p>
           <div className="portspage__do">
             <button className="word" type="button" aria-expanded={filtering} onClick={() => setFiltering(!filtering)}>
@@ -114,7 +121,7 @@ export default function PortsPage() {
         <Notice title={differ ? "No cable is like that" : "No port is like that"} />
       ) : (
         <>
-          <Lines ports={ports} stale={isPlaceholderData} text={chosen.text} freeDays={Number(free) || undefined} calm={differ !== ""} onSwitch={(id) => choose({ switch: id })} narrowed={on !== ""} />
+          <Lines ports={ports} stale={isPlaceholderData} text={chosen.text} freeDays={Number(free) || undefined} calm={differ !== ""} errors={errors !== ""} onSwitch={(id) => choose({ switch: id })} narrowed={on !== ""} />
           {error && (
             <p role="alert">
               <Untrusted text={explainFailure(error).message} />
@@ -147,7 +154,7 @@ const stateOf: Record<PortState, string> = { up: "that are up", down: "that are 
 const differs: Record<string, string> = { any: "whose ends don't match", vlan: "whose ends differ in their VLANs", speed: "whose ends differ in speed", duplex: "with half duplex at one end only" };
 
 /** What the list has, in a sentence after its number: "ports on sw-office, free for at least 90 days". */
-function What({ chosen: { site, switch: on, text, vlan, neighbor, state, free, differ }, total, names }: { chosen: Chosen; total?: number; names: { switch?: PortPage["ports"][number]["switch"]; site?: PortPage["ports"][number]["site"] } }) {
+function What({ chosen: { site, switch: on, text, vlan, neighbor, state, free, differ, errors }, total, names }: { chosen: Chosen; total?: number; names: { switch?: PortPage["ports"][number]["switch"]; site?: PortPage["ports"][number]["site"] } }) {
   return (
     <>
       {total === undefined ? (differ ? "Cables" : "Ports") : (differ ? "cable" : "port") + (total === 1 ? "" : "s")}
@@ -155,6 +162,7 @@ function What({ chosen: { site, switch: on, text, vlan, neighbor, state, free, d
       {state && ` ${stateOf[state as PortState]}${differ ? " and" : ""}`}
       {differ && ` ${differs[differ]}`}
       {free && ` free for at least ${free} days`}
+      {errors && `${free ? "," : ""} with errors since yesterday`}
       {vlan && `, in VLAN ${vlan}`}
       {text && (
         <>

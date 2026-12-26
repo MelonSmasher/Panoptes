@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { momentWords } from "../../parts/dates";
 import { DeviceName } from "../../parts/DeviceName";
 import { QueryLink } from "../../parts/QueryLink";
-import { called } from "../../parts/words";
+import { errorsSaid } from "../../parts/portHealth";
+import { called, counted } from "../../parts/words";
 import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
 import { socketOf } from "../../parts/Face";
@@ -26,6 +27,8 @@ interface Props {
   freeDays?: number;
   /** Something is wrong with all of them, so none of them is red. */
   calm: boolean;
+  /** They're listed for their errors, so those are on the line. */
+  errors: boolean;
   /** They're all of one switch. */
   narrowed: boolean;
   onSwitch(id: string): void;
@@ -60,7 +63,7 @@ export function Lines({ ports, stale, ...rest }: Props) {
 }
 
 /** The name of a switch is loud where its ports begin, and quiet on the lines after that. */
-function Line({ port, first, names, text, freeDays, calm, narrowed, onSwitch }: { port: ListedPort; first: boolean; names: Map<string, string> } & Omit<Props, "ports" | "stale">) {
+function Line({ port, first, names, text, freeDays, calm, errors, narrowed, onSwitch }: { port: ListedPort; first: boolean; names: Map<string, string> } & Omit<Props, "ports" | "stale">) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const { switch: of, site, name, alias, description, state, since, lastHost, devices, query, mismatches, asOf } = port;
@@ -77,6 +80,7 @@ function Line({ port, first, names, text, freeDays, calm, narrowed, onSwitch }: 
   // It was found by something that isn't on the line otherwise.
   const has = (where: string) => where.toLowerCase().includes(text.toLowerCase());
   const said = alias || (text && !has(name) && has(description) ? description : "");
+  const wrong = errors ? port.errors : undefined;
   const pace = state === "up" || mismatches.length > 0 ? paceWords(port) : "";
   return (
     <>
@@ -96,9 +100,9 @@ function Line({ port, first, names, text, freeDays, calm, narrowed, onSwitch }: 
         <td className="portlist__said" title={visible(said) || undefined}>
           {said && <Untrusted text={said} />}
         </td>
-        <td className="portlist__state" title={asOf ? `Its switch last said so on ${momentWords(asOf)}` : since && sinceExactly(since)}>
+        <td className="portlist__state" title={wrong ? errorsSaid(wrong) : asOf ? `Its switch last said so on ${momentWords(asOf)}` : since && sinceExactly(since)}>
           {state ? stateWords[state] : "It doesn't say"}
-          {asOf ? <span className="quiet">{asOfWords(asOf)}</span> : since && <span className="quiet">{word ?? ` ${sinceWords(since)}`}</span>}
+          {wrong ? `, ${counted(wrong.count, "error")}` : asOf ? <span className="quiet">{asOfWords(asOf)}</span> : since && <span className="quiet">{word ?? ` ${sinceWords(since)}`}</span>}
         </td>
         <td className="portlist__pace">{pace}</td>
         <td className="portlist__vlans" data-label="VLAN" title={allVlans(port)}>

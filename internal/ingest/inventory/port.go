@@ -1,5 +1,7 @@
 package inventory
 
+import "strconv"
+
 // PortRuns is a subquery with how a port of a polled device runs, and what somebody has written on it. port is the SQL
 // for a row with org_id, infrastructure_device_id and port, as in locations. It can't be called iface, part or state, which are
 // names in here. A port that isn't there has no row.
@@ -25,6 +27,20 @@ func PortRuns(port string) string {
 	FROM (` + interfaces("name") + ` UNION ALL ` + interfaces("lag") + `) part
 	LEFT JOIN port_states state ON state.org_id = ` + port + `.org_id AND state.infrastructure_device_id = ` + port + `.infrastructure_device_id AND state.port = part.name
 	HAVING bool_or(part.itself)`
+}
+
+// ErrorDays is for how many days, with today, a search counts the errors of a port. A cable that's only bad on workdays is still found on a
+// Monday.
+const ErrorDays = 7
+
+// PortErrors is a subquery with how many frames went wrong on such a port in the last days. It has one row. The bad cable of a LAG can be
+// that of any member, so it's all of them together.
+func PortErrors(port string) string {
+	of := ` WHERE iface.org_id = ` + port + `.org_id AND iface.infrastructure_device_id = ` + port + `.infrastructure_device_id AND iface.lag = ` + port + `.port`
+	return `SELECT coalesce(sum(bad.errors), 0)::bigint AS errors FROM port_errors bad
+		WHERE bad.org_id = ` + port + `.org_id AND bad.infrastructure_device_id = ` + port + `.infrastructure_device_id
+			AND bad.port = ANY (ARRAY(SELECT ` + port + `.port UNION ALL SELECT iface.name FROM infrastructure_interfaces iface` + of + `))
+			AND bad.day > (now() AT TIME ZONE 'UTC')::date - ` + strconv.Itoa(ErrorDays)
 }
 
 // PortUp is an SQL condition: that something is connected to a port of infrastructure_interfaces. A dormant one waits for

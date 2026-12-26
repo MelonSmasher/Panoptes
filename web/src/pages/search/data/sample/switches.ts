@@ -125,6 +125,7 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       const here: Location = { ...(current ? runs : {}), written: written || undefined, at, vlan: plan.vlan, vlanName: plan.vlanName, mac, from: host.name === "tank" ? ago(20 * day) : host.firstSeen, lastSeen: host.remembered ?? host.lastSeen, current, neighbors, power };
       host.locations.push(here);
       if (host.name === "tank") {
+        host.portErrors = 8310;
         const before = { ...at, port: "Gi1/0/40" };
         host.locations.push({ ...here, at: before, power: undefined, from: host.firstSeen, to: ago(20 * day), lastSeen: ago(20 * day), current: false, bitsPerSecond: undefined, duplex: undefined, written: undefined });
         const entry = { kind: "moved" as const, at: ago(20 * day), move: { from: before, fromVlan: plan.vlan, to: at, toVlan: plan.vlan, roamed: false } };

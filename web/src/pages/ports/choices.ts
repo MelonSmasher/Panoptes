@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useChoices } from "../../parts/useChoices";
 import type { Mismatch, PortFilter, PortState } from "./data/types";
 
-const names = ["site", "switch", "text", "vlan", "neighbor", "state", "free", "differ"] as const;
+const names = ["site", "switch", "text", "vlan", "neighbor", "state", "free", "differ", "errors"] as const;
 type Name = (typeof names)[number];
 
 /** What's chosen, by its name in the address. What isn't chosen is empty. */
@@ -12,8 +12,8 @@ export const states: readonly PortState[] = ["up", "down", "switched_off"];
 export const freeDays = [30, 90, 180, 365];
 const mismatches: readonly Mismatch[] = ["vlan", "speed", "duplex"];
 
-/** What a port can be asked for one at a time, by the bar on top and the two links below it. */
-const views = { state: "", free: "", differ: "" };
+/** What a port can be asked for one at a time, by the bar on top and the links below it. */
+const views = { state: "", free: "", differ: "", errors: "" };
 
 /** Only what makes sense. Anything else in the address counts as not chosen, so that the page never says one thing and shows another. */
 export function understood(from: Chosen): Chosen {
@@ -26,12 +26,13 @@ export function understood(from: Chosen): Chosen {
     state: is(from.state, states),
     free: is(from.free, freeDays),
     differ: is(from.differ, ["any", ...mismatches]),
+    errors: is(from.errors, ["yes"]),
   };
 }
 
 export const isVlan = (text: string): boolean => /^[1-9]\d{0,3}$/.test(text) && Number(text) <= 4094;
 
-export function filterOf({ site, switch: switchId, text, vlan, neighbor, state, free, differ }: Chosen): PortFilter {
+export function filterOf({ site, switch: switchId, text, vlan, neighbor, state, free, differ, errors }: Chosen): PortFilter {
   return {
     siteId: site || undefined,
     switchId: switchId || undefined,
@@ -41,6 +42,7 @@ export function filterOf({ site, switch: switchId, text, vlan, neighbor, state, 
     state: (state as PortState) || undefined,
     freeDays: free ? Number(free) : undefined,
     mismatches: differ ? (differ === "any" ? [...mismatches] : [differ as Mismatch]) : undefined,
+    withErrors: errors !== "" || undefined,
   };
 }
 

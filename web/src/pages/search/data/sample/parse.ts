@@ -374,7 +374,7 @@ function readValue(filter: SampleFilter, value: string, compared: boolean): stri
         const n = Math.round(Number(size) * (unit?.toLowerCase() === "g" ? 1000 : 1) * 1000) / 1000;
         return Number.isInteger(n) && n >= 1 && n <= 1e7 ? String(n) : { wants: "takes a speed in Mbit/s such as 100, or one such as 2.5G" };
       }
-      const [least, most] = filter.name === "port" ? [0, 65535] : [-(2 ** 31), 2 ** 31 - 1]; // hashes use all of it
+      const [least, most] = filter.name === "port" ? [0, 65535] : filter.name === "port.errors" ? [1, 2 ** 31 - 1] : [-(2 ** 31), 2 ** 31 - 1]; // hashes use all of it
       const n = /^[-+]?\d+$/.test(value) ? Number(value) : NaN;
       return n >= least && n <= most ? String(n) : { wants: `takes a number from ${least} to ${most}` };
     }

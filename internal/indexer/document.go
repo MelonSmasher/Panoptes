@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +24,11 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 25
+const projection = 26
+
+// largest is as much as the index has room for in a number. With more in any of them, OpenSearch would refuse the whole document, and nobody
+// would find the device any more. TestNumbersFitIntoTheIndex has all of them.
+const largest = math.MaxInt32
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -246,6 +251,9 @@ type PortRuns struct {
 	Speed       int64  `json:"speed,omitempty"`
 	Duplex      string `json:"duplex,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Errors is how many frames went wrong on it in the last days, see inventory.PortErrors. A cable that comes and goes has them too
+	// while it's gone.
+	Errors int64 `json:"errors,omitempty"`
 }
 
 // AccessPoint is what a device is connected through. ID is the access point's as a device, or empty if it isn't polled.
@@ -497,7 +505,16 @@ func (d Device) locations() (list []Location, cut bool) {
 	slices.SortFunc(list, func(a, b Location) int {
 		return cmp.Or(compare(a, b), cmp.Compare(runs(a), runs(b)), b.Since.Compare(a.Since))
 	})
-	return slices.CompactFunc(list, func(a, b Location) bool { return compare(a, b) == 0 }), cut
+	list = slices.CompactFunc(list, func(a, b Location) bool { return compare(a, b) == 0 })
+	for i := range list {
+		// Some switches say the largest number there is if they don't know how fast a port runs.
+		if p := list[i].Port; p != nil && max(p.Speed, p.Errors) > largest {
+			runs := *p
+			runs.Speed, runs.Errors = min(p.Speed, largest), min(p.Errors, largest)
+			list[i].Port = &runs
+		}
+	}
+	return list, cut
 }
 
 func (d Device) services() (list []Service, cut bool) {

@@ -871,6 +871,20 @@
   = port.description:"room 2.114"
   location[port.description:"room 2.114"]
 
+> port.errors:>100
+  = port.errors:>100
+  location[port.errors:>100]
+
+> port.errors:>=10,<100 port.speed:<1000
+  = port.errors:>=10,<100 port.speed:<1000
+  location[port.errors:>=10,<100 port.speed:<1000]
+
+> port.errors:0
+  error 12-13 bad_value: port.errors: takes a number from 1 to 2147483647, not "0"
+
+> port.errors:many
+  error 12-16 bad_value: port.errors: takes a number from 1 to 2147483647, not "many"
+
 > port.speed:fast
   error 11-15 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "fast"
 

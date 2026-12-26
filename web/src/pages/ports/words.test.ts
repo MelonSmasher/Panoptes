@@ -53,11 +53,12 @@ test("what's different at the two ends of a cable", () => {
 });
 
 test("what makes no sense in the address counts as not chosen", () => {
-  const nothing: Chosen = { site: "", switch: "", text: "", vlan: "", neighbor: "", state: "", free: "", differ: "" };
-  expect(understood({ ...nothing, vlan: "abc", state: "sideways", free: "17", differ: "color" })).toEqual(nothing);
+  const nothing: Chosen = { site: "", switch: "", text: "", vlan: "", neighbor: "", state: "", free: "", differ: "", errors: "" };
+  expect(understood({ ...nothing, vlan: "abc", state: "sideways", free: "17", differ: "color", errors: "many" })).toEqual(nothing);
   expect(understood({ ...nothing, vlan: "4095" }).vlan).toBe("");
   expect(understood({ ...nothing, vlan: "4094", text: " rack " })).toMatchObject({ vlan: "4094", text: "rack" });
   expect(filterOf(nothing)).toEqual({});
   expect(filterOf({ ...nothing, differ: "any", free: "90", state: "up" })).toEqual({ mismatches: ["vlan", "speed", "duplex"], freeDays: 90, state: "up" });
   expect(filterOf({ ...nothing, differ: "speed" })).toEqual({ mismatches: ["speed"] });
+  expect(filterOf({ ...nothing, errors: "yes" })).toEqual({ withErrors: true });
 });

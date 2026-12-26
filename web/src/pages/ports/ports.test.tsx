@@ -99,6 +99,38 @@ test("the filters are in the address, and the file has the same ones", async () 
   expect(location()).toBe("/ports");
 });
 
+test("ports with errors are one click away, the worst first, with how many on the line", async () => {
+  const user = userEvent.setup();
+  const { location } = renderPorts("/ports");
+  await user.click(await screen.findByRole("button", { name: "1 with errors since yesterday" }));
+  await heading("1 port with errors since yesterday");
+  expect(location()).toBe("/ports?errors=yes");
+  const line = lineOf("Gi1/0/2 of sw-office");
+  expect(cells(line)[3]).toBe("Up, 1,240 errors");
+  expect(within(line).getByTitle("1,240 errors since yesterday, 1,100 from damaged frames")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Save as CSV" })).toBeTruthy();
+  // It's one of several things to ask, and the others are asked instead of it.
+  await user.click(screen.getByRole("button", { name: "31 down" }));
+  await heading("31 ports that are down");
+  expect(location()).toBe("/ports?state=down");
+  cleanup();
+  renderPorts("/ports?errors=yes&vlan=30", { ports: async () => ({ ports: [{ ...plain, errors: { count: 1, damaged: 1, hours: 3 } }], total: 1, states: { up: 1, down: 0, switched_off: 0 }, unsure: 0, fileLimit: 50_000 }) });
+  await heading("1 port with errors since yesterday, in VLAN 30");
+  expect(cells(lines()[0]!)[3]).toBe("Up, 1 error");
+});
+
+test("without a port that has errors, nothing says that there's none", async () => {
+  renderPorts("/ports", { ports: async (filter) => ({ ...(await only(plain).ports!({}, {})), ...(filter.withErrors && { ports: [], total: 0 }) }) });
+  await heading("1 port");
+  await screen.findByRole("button", { name: /whose ends don't match$/ });
+  expect(screen.queryByText(/errors/)).toBeNull();
+  cleanup();
+  // Whoever has come by a link sees what's asked for.
+  renderPorts("/ports?errors=yes", { ports: async () => ({ ports: [], total: 0, states: { up: 0, down: 0, switched_off: 0 }, unsure: 0, fileLimit: 50_000 }) });
+  await heading("0 ports with errors since yesterday");
+  expect(screen.getByRole("button", { name: "0 with errors since yesterday" }).getAttribute("aria-pressed")).toBe("true");
+});
+
 test("a VLAN only counts once it is one", async () => {
   const user = userEvent.setup();
   const { location } = renderPorts("/ports");
@@ -140,8 +172,8 @@ test("while an answer is on its way, no number and no name of before stands besi
     },
   });
   await heading("50 ports on sw-office");
-  // The list has the counts by state, too. The other two are for what's one press away.
-  expect(asked).toHaveLength(3);
+  // The list has the counts by state, too. The other three are for what's one press away.
+  expect(asked).toHaveLength(4);
   await user.selectOptions(await screen.findByLabelText("Free for at least"), "365 days");
   await heading("Ports on sw-office free for at least 365 days");
   expect(screen.getByRole("button", { name: "free for 365 days" })).toBeTruthy();
@@ -271,6 +303,7 @@ test("a line opens to who was there and when it went up and down, and only asks 
   await user.click(button);
   const story = await screen.findByRole("group", { name: "Gi1/0/2 of sw-office" });
   expect(await within(story).findByRole("link", { name: "tank" })).toBeTruthy();
+  expect(story.querySelector("p")!.textContent).toBe("At Office. 1,240 errors since yesterday, 1,100 from damaged frames.");
   expect((await within(story).findAllByText(/^(Came up|Went down)$/)).length).toBeGreaterThan(1);
   expect(hosts.mock.calls.map(([at]) => at)).toEqual([{ switchId: "dev_sw_office", port: "Gi1/0/2" }]);
   expect(within(story).getByRole("link", { name: "Search for what's on it" }).getAttribute("href")).toContain("switch.port");

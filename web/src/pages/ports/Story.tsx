@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { dayWords } from "../../parts/dates";
 import { DeviceName } from "../../parts/DeviceName";
+import { errorsSaid } from "../../parts/portHealth";
 import { QueryLink } from "../../parts/QueryLink";
 import { explainFailure } from "../../parts/useSubmit";
 import { called, counted } from "../../parts/words";
@@ -23,7 +24,7 @@ export function Story({ port, narrowed, onSwitch }: { port: ListedPort; narrowed
   const who = hosts.data?.pages.flatMap((page) => page.hosts) ?? [];
   const when = changes.data?.pages.flatMap((page) => page.changes) ?? [];
   const leftOut = changes.data?.pages[0]?.leftOut ?? 0;
-  const { description, lag, site, lastHost, query, asOf } = port;
+  const { description, lag, site, lastHost, query, asOf, errors } = port;
   return (
     <div className="portstory" role="group" aria-label={visible(`${port.name} of ${called(port.switch, "switch")}`)}>
       <p className="portstory__about">
@@ -38,7 +39,7 @@ export function Story({ port, narrowed, onSwitch }: { port: ListedPort; narrowed
             , <Untrusted text={description} />
           </>
         )}
-        .
+        .{errors && errors.count > 0 && ` ${errorsSaid(errors)}.`}
       </p>
       <p className="portstory__do">
         {lastHost?.current && (

@@ -169,6 +169,7 @@ export const filters: SampleFilter[] = [
   filter("location", "switch.port", "keyword", "Gi1/0/12", "The switch port the device is connected to", one),
   filter("location", "port.speed", "int", "<1000", "How fast the device's switch port runs, in Mbit/s, or as in 100M and 2.5G", one),
   filter("location", "port.duplex", "keyword", "half", "The duplex mode that the device's switch port runs in", { single: true, values: ["half", "full"] }),
+  filter("location", "port.errors", "int", ">100", "How many frames went wrong on the device's switch port in the last 7 days", one),
   filter("location", "port.description", "part", "lobby", "Part of what's written on the device's switch port, or whole words in quotes"),
   filter("location", "vlan", "int", "30", "The VLAN the device was seen in on that port", one),
   filter("location", "ap", "ref", "ap-lobby", "The access point the device is connected through, over Wi-Fi or by a cable", one),

@@ -31,6 +31,7 @@ const phrases: Record<string, (value: string) => string> = {
   "switch.port": (v) => `on port ${v}`,
   "port.speed": (v) => `on a switch port at ${nameFor("port.speed", v)}`,
   "port.duplex": (v) => `on a switch port in ${v} duplex`,
+  "port.errors": (v) => `on a switch port with ${v} errors in 7 days`,
   "port.description": (v) => `with ${v} written on their switch port`,
   vlan: (v) => `in VLAN ${v}`,
   net: (v) => `in ${v}`,

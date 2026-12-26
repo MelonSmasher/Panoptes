@@ -42,7 +42,7 @@ const (
 func (i *Ingest) keepTime(ctx context.Context) error {
 	var partitioned time.Time
 	quiet := &chores{every: min(quietEvery, i.cfg.Freshness/10), steps: []step{i.noticeQuiet, i.reviewSwitches, i.noticeSilentGear, i.recordDeletions}}
-	tidy := &chores{every: hourly, steps: []step{i.expireDevices, i.tidy, i.dropLists, i.tidySwitches, i.countAtHome, i.noticeChanges, i.noteWatched, i.sweepDeleted}}
+	tidy := &chores{every: hourly, steps: []step{i.expireDevices, i.tidy, i.dropLists, i.tidySwitches, i.ageErrors, i.countAtHome, i.noticeChanges, i.noteWatched, i.sweepDeleted}}
 	// By itself, because it takes the longest.
 	old := &chores{every: hourly, steps: []step{i.deleteOld}}
 	last, doubt, person := "", false, false

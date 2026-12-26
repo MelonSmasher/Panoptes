@@ -150,10 +150,10 @@ func (w portsWanted) sql(start, size int) (string, []any) {
 	listed AS MATERIALIZED (SELECT *, ` + firstOf("") + ` AS once, ` + firstOf(", state") + ` AS once_in_state FROM fits),`
 	}
 	if w.errorsSince != nil {
+		// Only a few have any, so it begins with those, and doesn't look for each port.
 		joins += `
-		LEFT JOIN LATERAL (SELECT sum(x.errors) AS errors FROM port_errors x WHERE x.org_id = $1 AND x.infrastructure_device_id = i.infrastructure_device_id AND x.port = i.name
-			AND x.day >= ` + arg(w.errorsSince.Format(time.DateOnly)) + `::date) er ON true`
-		and("er.errors > 0")
+		JOIN (SELECT x.infrastructure_device_id, x.port, sum(x.errors) AS errors FROM port_errors x WHERE x.org_id = $1 AND x.day >= ` + arg(w.errorsSince.Format(time.DateOnly)) + `::date
+			GROUP BY 1, 2 HAVING sum(x.errors) > 0) er ON er.infrastructure_device_id = i.infrastructure_device_id AND er.port = i.name`
 		since = "-er.errors"
 	}
 	if w.freeSince != nil {

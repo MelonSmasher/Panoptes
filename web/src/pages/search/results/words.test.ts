@@ -18,6 +18,7 @@ test.each([
   ["port.speed:10", "devices on a switch port at 10 Mbit/s"],
   ["port.speed:2.5G", "devices on a switch port at 2.5 Gbit/s"],
   ["port.duplex:half", "devices on a switch port in half duplex"],
+  ["port.errors:100", "devices on a switch port with 100 errors in 7 days"],
   ["port.description:lobby", "devices with lobby written on their switch port"],
   ["port:3389 site:Office", "devices at Office with port 3389 open"],
   ['vendor:"Meridian Telecom"', "devices whose MAC address is registered to Meridian Telecom"],

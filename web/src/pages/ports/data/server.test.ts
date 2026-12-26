@@ -20,7 +20,7 @@ test("asks with every filter, and says all that the server says of a port", asyn
               {
                 switch: { id: "d", name: "sw" }, site: { id: "s", name: "Office" }, state: PortState.UP, query: "q", mismatches: [PortMismatch.VLAN, 99 as PortMismatch, PortMismatch.DUPLEX],
                 port: {
-                  name: "Gi1", alias: "rack", description: "GigabitEthernet1", lag: "lag1", speedBps: 1_000_000_000n, duplex: "half", pvid: 7, taggedVlans: [20, 30], role: Role.UPLINK, leadsTo: { id: "e", name: "far" }, attachedCount: 4,
+                  name: "Gi1", alias: "rack", description: "GigabitEthernet1", lag: "lag1", speedBps: 1_000_000_000n, duplex: "half", pvid: 7, taggedVlans: [20, 30], role: Role.UPLINK, leadsTo: { id: "e", name: "far" }, attachedCount: 4, errors: { count: 12n, damaged: 9n },
                   linkSince: { after: stamp("10:00:00"), by: stamp("10:05:00") }, adminStatusSince: { by: stamp("09:00:00") },
                   neighbors: [{ name: "far", mac: "00:00:5e:00:53:01", port: "00:00:5e:00:53:02", device: { device: { id: "e", name: "far" }, port: "24" } }, { mac: "00:00:5e:00:53:03", known: { id: "k", name: "phone" } }],
                 },
@@ -36,8 +36,8 @@ test("asks with every filter, and says all that the server says of a port", asyn
       });
     }),
   );
-  const page = await api.ports({ siteId: "s", switchId: "d", text: "rack", state: "down", freeDays: 90, vlan: 30, neighbor: "ap", mismatches: ["speed", "duplex"] }, { cursor: "100", size: 3 });
-  expect(asked[0]).toMatchObject({ siteId: "s", deviceId: "d", text: "rack", state: PortState.DOWN, freeDays: 90, vlan: 30, neighbor: "ap", mismatches: [PortMismatch.SPEED, PortMismatch.DUPLEX], cursor: "100", pageSize: 3 });
+  const page = await api.ports({ siteId: "s", switchId: "d", text: "rack", state: "down", freeDays: 90, vlan: 30, neighbor: "ap", mismatches: ["speed", "duplex"], withErrors: true }, { cursor: "100", size: 3 });
+  expect(asked[0]).toMatchObject({ siteId: "s", deviceId: "d", text: "rack", state: PortState.DOWN, freeDays: 90, vlan: 30, neighbor: "ap", mismatches: [PortMismatch.SPEED, PortMismatch.DUPLEX], withErrors: true, cursor: "100", pageSize: 3 });
   expect(page).toMatchObject({ next: "3", total: 9, states: { up: 4, down: 3, switched_off: 1 }, unsure: 2, fileLimit: 50 });
   const [first, second, third] = page.ports;
   expect(first).toEqual({
@@ -46,7 +46,7 @@ test("asks with every filter, and says all that the server says of a port", asyn
     bitsPerSecond: 1e9, duplex: "half", untagged: [], tagged: [20, 30], uplink: true, leadsTo: { id: "e", name: "far" }, query: "q",
     neighbors: [{ name: "far", mac: "00:00:5e:00:53:01", port: "24", device: { id: "e", name: "far" } }, { name: "", mac: "00:00:5e:00:53:03", port: "", device: { id: "k", name: "phone" } }],
     otherEnd: { at: { device: { id: "e", name: "far" }, port: "24" }, bitsPerSecond: 1e9, duplex: "full", untagged: [1], tagged: [] }, mismatches: ["vlan", "duplex"],
-    lastHost: { device: { id: "h", name: "tank" }, mac: "00:00:5e:00:53:04", vlan: 7, from: at("08:00:00"), to: undefined, lastSeen: at("11:00:00"), current: true }, devices: 4, asOf: at("11:30:00"), watchedSince: at("07:00:00"),
+    lastHost: { device: { id: "h", name: "tank" }, mac: "00:00:5e:00:53:04", vlan: 7, from: at("08:00:00"), to: undefined, lastSeen: at("11:00:00"), current: true }, devices: 4, asOf: at("11:30:00"), watchedSince: at("07:00:00"), errors: { count: 12, damaged: 9 },
   });
   // One that's switched off has been like that since somebody did it, and not since its cable went.
   expect(second).toMatchObject({ state: "switched_off", since: { after: undefined, by: at("09:00:00") }, untagged: [5], duplex: "", uplink: false, lastHost: undefined, otherEnd: undefined });
@@ -58,7 +58,7 @@ test("asks for nothing that isn't chosen", async () => {
   let asked: ListPortsRequest | undefined;
   const api = serverApi(createRouterTransport(({ service }) => service(PortService, { listPorts: (req) => ((asked = req), {}) })));
   expect(await api.ports({}, {})).toEqual({ ports: [], next: undefined, total: 0, states: { up: 0, down: 0, switched_off: 0 }, unsure: 0, fileLimit: 0 });
-  expect(asked).toMatchObject({ siteId: "", deviceId: "", text: "", state: PortState.UNSPECIFIED, freeDays: 0, vlan: 0, neighbor: "", mismatches: [], cursor: "", pageSize: 0 });
+  expect(asked).toMatchObject({ siteId: "", deviceId: "", text: "", state: PortState.UNSPECIFIED, freeDays: 0, vlan: 0, neighbor: "", mismatches: [], withErrors: false, cursor: "", pageSize: 0 });
 });
 
 test("a neighbor counts once, whatever it says of itself, and a port without a tag has its PVID", async () => {
@@ -110,8 +110,8 @@ test("the history of a port", async () => {
 test("the file has the same filters, by the names that the server knows", () => {
   const api = serverApi(createRouterTransport(() => {}));
   expect(api.fileUrl({})).toBe("/api/v1/export/ports?format=csv");
-  expect(api.fileUrl({ siteId: "s", switchId: "a b&c", text: "rack 2", state: "switched_off", freeDays: 90, vlan: 30, neighbor: "ap-", mismatches: ["vlan", "speed"] })).toBe(
-    "/api/v1/export/ports?site_id=s&device_id=a+b%26c&text=rack+2&state=switched_off&free_days=90&vlan=30&neighbor=ap-&mismatches=vlan&mismatches=speed&format=csv",
+  expect(api.fileUrl({ siteId: "s", switchId: "a b&c", text: "rack 2", state: "switched_off", freeDays: 90, vlan: 30, neighbor: "ap-", mismatches: ["vlan", "speed"], withErrors: true })).toBe(
+    "/api/v1/export/ports?site_id=s&device_id=a+b%26c&text=rack+2&state=switched_off&free_days=90&vlan=30&neighbor=ap-&with_errors=true&mismatches=vlan&mismatches=speed&format=csv",
   );
 });
 

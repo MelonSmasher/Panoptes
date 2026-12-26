@@ -74,6 +74,8 @@ type switches struct {
 	moves []move
 	// relabeled are the ports with other neighbors than before, or that run differently. The index has all of that.
 	relabeled map[topology.Place]bool
+	// worse are the ports with new errors, which the index has as well.
+	worse map[topology.Place]bool
 	// relinked are the ports whose links have come up again since the last reading, or at another time than was thought.
 	relinked []relinked
 	// wiring is how it's all connected, owners has the devices' own addresses, and wireless
@@ -179,7 +181,7 @@ func lockSwitches(ctx context.Context, tx pgx.Tx, org string) error {
 func newSwitches(tx *inventory.Tx, org string, n *network, engine *identity.Engine, e *evidence) *switches {
 	return &switches{
 		Tx: tx, org: org, net: n, engine: engine, evidence: e, devices: map[string]*polled{},
-		ports: map[topology.Place]bool{}, hosts: map[identity.MAC]bool{}, relabeled: map[topology.Place]bool{},
+		ports: map[topology.Place]bool{}, hosts: map[identity.MAC]bool{}, relabeled: map[topology.Place]bool{}, worse: map[topology.Place]bool{},
 		on: map[identity.MAC][]topology.Place{}, behind: map[identity.MAC]bool{}, forwarded: map[string]bool{}, wireless: map[topology.Place]bool{}, announces: map[topology.Place]map[identity.MAC]bool{},
 		sharedSince: map[topology.Place]time.Time{},
 		maybe:       map[topology.Place]bool{}, resolved: map[topology.Place]bool{},
@@ -211,6 +213,9 @@ func (s *switches) work(ctx context.Context, runs []*run) error {
 		}
 	}
 	if err := s.settle(ctx); err != nil {
+		return err
+	}
+	if err := s.touchWorse(ctx); err != nil {
 		return err
 	}
 	// How everything is wired takes longer to work out the more switches there are. If nothing has changed that it goes by, it's as it was.
@@ -1006,7 +1011,7 @@ func (s *switches) renamePorts(ctx context.Context, p *polled, doc []byte) error
 				}
 			}
 		}
-		for _, set := range []map[topology.Place]bool{s.ports, s.relabeled} {
+		for _, set := range []map[topology.Place]bool{s.ports, s.relabeled, s.worse} {
 			if set[old] {
 				delete(set, old)
 				set[now] = true

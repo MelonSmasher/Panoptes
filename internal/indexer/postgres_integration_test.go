@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -556,13 +557,13 @@ func TestIntegrationPostgresReadsHowPortsRun(t *testing.T) {
 		($1, 'sw1', 'shelf', 'lldp', 'e', '1', 'shelf-1', '00:00:5e:00:53:21', '{bridge}', $2, $2, true),
 		($1, 'sw1', 'phone', 'lldp', 'd', '1', 'phone-20', NULL, '{telephone,bridge}', $2, $2, true)`, org, noon)
 	want := map[string]*PortRuns{
-		"plain": {100, "half", "Room 2.114"}, "waits": {2500, "", ""}, "down": {0, "", "Copy room"}, "lag": {2000, "half", "backup a, backup b"}, "slow": nil, "phone": {100, "full", "Desk"}, "several": nil,
+		"plain": {100, "half", "Room 2.114", 0}, "waits": {2500, "", "", 0}, "down": {0, "", "Copy room", 0}, "lag": {2000, "half", "backup a, backup b", 0}, "slow": nil, "phone": {100, "full", "Desk", 0}, "several": nil,
 		// Whoever is behind an access point has another connection than its cable.
-		"point": nil, "ap-hall": {1000, "full", "Hall"},
+		"point": nil, "ap-hall": {1000, "full", "Hall", 0},
 		// Somebody else has the port since.
-		"reused": {10, "full", ""}, "unplugged": nil, "quiet": {10, "full", ""},
+		"reused": {10, "full", "", 0}, "unplugged": nil, "quiet": {10, "full", "", 0},
 		// So has whoever is behind a switch that nobody reads, or was when they got there.
-		"shelf-1": {1000, "full", "Workshop"}, "shelf": nil, "crowd": nil, "was-behind": nil, "was-there": {100, "half", "Room 2.114"},
+		"shelf-1": {1000, "full", "Workshop", 0}, "shelf": nil, "crowd": nil, "was-behind": nil, "was-there": {100, "half", "Room 2.114", 0},
 	}
 	var keys []Key
 	n := 0
@@ -618,6 +619,64 @@ func TestIntegrationPostgresReadsHowPortsRun(t *testing.T) {
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("how the ports run, for %v (-want +got):\n%s", spaces, diff)
 		}
+	}
+}
+
+// The errors of a port are those of the last seven days, and they're only about whoever is plugged in there itself.
+func TestIntegrationPostgresReadsErrorsOnPorts(t *testing.T) {
+	t.Parallel()
+	pool := inventory(t)
+	const org = "acme"
+	device(t, pool, org, "switch", "infrastructure", "active")
+	exec(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES ($1, 'sw1', 'core', '192.0.2.1', 'hq', 'lan', 'switch'), ($1, 'sw2', 'edge', '192.0.2.2', 'hq', 'lan', NULL)`, org)
+	exec(t, pool, `INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, lag, oper_status, speed_bps, duplex, alias) VALUES
+		($1, 'sw1', 'worn', 1, 6, true, NULL, 'up', 1000000000, 'full', ''), ($1, 'sw1', 'old', 2, 6, true, NULL, 'up', 1000000000, 'full', ''), ($1, 'sw1', 'loose', 3, 6, true, NULL, 'down', 0, '', ''),
+		($1, 'sw1', 'lag', 5, 161, false, NULL, 'up', 0, '', ''), ($1, 'sw1', 'm1', 6, 6, true, 'lag', 'up', 1000000000, 'full', ''), ($1, 'sw1', 'm2', 7, 6, true, 'lag', 'up', 1000000000, 'full', ''),
+		($1, 'sw1', 'point', 8, 6, true, NULL, 'up', 1000000000, 'full', ''), ($1, 'sw1', 'reused', 9, 6, true, NULL, 'up', 1000000000, 'full', ''), ($1, 'sw1', 'broken', 10, 6, true, NULL, 'up', 1000000000, 'full', '')`, org)
+	exec(t, pool, `INSERT INTO port_states (org_id, infrastructure_device_id, port, status, link, link_by, link_basis, first_read) VALUES ($1, 'sw1', 'reused', 'up', 'up', $2, '', $2)`, org, noon)
+	exec(t, pool, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, mac, capabilities, first_seen, last_seen, current) VALUES
+		($1, 'sw1', 'point', 'lldp', 'a', '1', 'ap-hall', '00:00:5e:00:53:20', '{wlan_access_point,bridge}', $2, $2, true)`, org, noon)
+	exec(t, pool, `INSERT INTO port_errors (org_id, infrastructure_device_id, port, day, errors, damaged)
+		SELECT $1, e.device, e.port, (now() AT TIME ZONE 'UTC')::date - e.ago, e.errors, 0 FROM (VALUES ('sw1', 'worn', 0, 5), ('sw1', 'worn', 6, 10), ('sw1', 'worn', 7, 100), ('sw1', 'old', 7, 100), ('sw1', 'old', 40, 100),
+			('sw1', 'loose', 1, 3), ('sw1', 'm1', 0, 7), ('sw1', 'm2', 2, 4), ('sw1', 'point', 0, 50), ('sw1', 'reused', 0, 60), ('sw1', 'broken', 0, 4000000000), ('sw1', 'broken', 1, 4000000000), ('sw2', 'worn', 0, 1000)) AS e (device, port, ago, errors)`, org)
+	want := map[string]int64{"worn": 15, "old": 0, "loose": 3, "lag": 11, "ap-hall": 50, "point": 0, "reused": 60, "unplugged": 0, "broken": math.MaxInt32}
+	var keys []Key
+	for n, x := range []struct {
+		id, port, mac string
+		seen          time.Time
+	}{
+		{id: "worn"}, {id: "old"}, {id: "loose"}, {id: "lag"}, {id: "point"}, {id: "ap-hall", port: "point", mac: "00:00:5e:00:53:20"}, {id: "reused"}, {id: "broken"},
+		{id: "unplugged", port: "reused", seen: noon.Add(-time.Hour)}, // somebody else has the port since
+	} {
+		if x.mac == "" {
+			x.mac = fmt.Sprintf("00:00:5e:00:53:%02x", 0x40+n)
+		}
+		if x.port == "" {
+			x.port = x.id
+		}
+		if x.seen.IsZero() {
+			x.seen = noon
+		}
+		device(t, pool, org, x.id, "mac", "active")
+		exec(t, pool, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ($1, $2::text::macaddr, $3)`, org, x.mac, x.id)
+		exec(t, pool, `INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ($1, $2::text::macaddr, 30, 'sw1', 'switch', $3, $4, $4, false)`, org, x.mac, x.port, x.seen)
+		keys = append(keys, Key{org, x.id})
+	}
+	devices, err := NewPostgres(dbtest.AppOf(pool)).Devices(t.Context(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, d := range devices {
+		got[d.DeviceID] = 0
+		for _, l := range Project(d).Locations {
+			if l.Port != nil {
+				got[d.DeviceID] += l.Port.Errors
+			}
+		}
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("errors on their ports (-want +got):\n%s", diff)
 	}
 }
 

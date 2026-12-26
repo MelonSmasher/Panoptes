@@ -1,5 +1,6 @@
 // What the page of all ports needs from the server. Names, and what's written on a port, are text from the network.
 
+import type { PortErrors } from "../../../parts/portHealth";
 import type { PortRef } from "../../search/data/network";
 import type { Named } from "../../search/data/types";
 
@@ -36,6 +37,8 @@ export interface PortFilter {
   neighbor?: string;
   /** The two ends of its cable don't agree on any of these. Each cable is there once, by one of its ends. */
   mismatches?: Mismatch[];
+  /** Frames went wrong on it since yesterday. Those with the most come first. */
+  withErrors?: boolean;
 }
 
 export type PortState = "up" | "down" | "switched_off";
@@ -92,6 +95,8 @@ export interface ListedPort extends Runs {
   asOf?: Date;
   /** How many are on it now. For the member of a LAG, it's about the LAG, as the last one is. */
   devices: number;
+  /** Not set if its switch isn't asked, or doesn't say. */
+  errors?: PortErrors;
 }
 
 export interface OtherEnd extends Runs {

@@ -48,6 +48,8 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
         return on.bitsPerSecond ? [String(Math.floor(on.bitsPerSecond / 1e6))] : [];
       case "port.duplex":
         return on.duplex ? [on.duplex] : [];
+      case "port.errors":
+        return !on.to && device.portErrors ? [String(device.portErrors)] : [];
       case "port.description":
         return on.written ? [on.written] : [];
       default:

@@ -10,6 +10,8 @@ export interface SampleDevice extends Device {
   timeline: TimelineEntry[];
   /** What the rules say, once somebody has said something else. */
   worked?: Facts;
+  /** How many frames went wrong in a week on the switch port that it's plugged into. */
+  portErrors?: number;
 }
 
 const minute = 60_000;

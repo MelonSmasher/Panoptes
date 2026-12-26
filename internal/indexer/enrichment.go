@@ -257,7 +257,7 @@ func (a *activeRow) describe(found []byte, expired, expiring bool) {
 
 func page(h *enrichv1.Http) *HTTP {
 	out := &HTTP{
-		Status: h.GetStatus(), Title: h.GetTitle(), TitleHash: h.TitleHash, HTML: h.GetHtml(), HTMLHash: h.HtmlHash,
+		Status: min(h.GetStatus(), largest), Title: h.GetTitle(), TitleHash: h.TitleHash, HTML: h.GetHtml(), HTMLHash: h.HtmlHash,
 		HeadersHash: h.HeadersHash, ServerHash: h.ServerHash, Server: h.GetServer(), Location: h.GetLocation(), Redirects: h.GetRedirects(),
 	}
 	if len(out.HTML) > maxHTML {
@@ -286,9 +286,9 @@ func pictured(s *enrichv1.Service) *Screenshot {
 }
 
 func secured(s *enrichv1.Ssl, expired, expiring bool) *SSL {
-	out := &SSL{ChainCount: s.GetChainCount(), Versions: s.GetVersions(), ALPN: s.GetAlpn(), JARM: s.GetJarm(), JA3S: s.GetJa3S(), OnlyAgreed: s.GetOnlyAgreed()}
+	out := &SSL{ChainCount: min(s.GetChainCount(), largest), Versions: s.GetVersions(), ALPN: s.GetAlpn(), JARM: s.GetJarm(), JA3S: s.GetJa3S(), OnlyAgreed: s.GetOnlyAgreed()}
 	if c := s.GetCipher(); c != nil {
-		out.Cipher = &Cipher{c.GetName(), c.GetBits(), c.GetVersion()}
+		out.Cipher = &Cipher{c.GetName(), min(c.GetBits(), largest), c.GetVersion()}
 	}
 	c := s.GetCert()
 	if c == nil {
@@ -299,7 +299,7 @@ func secured(s *enrichv1.Ssl, expired, expiring bool) *SSL {
 	out.Cert = &Certificate{
 		Subject: Subject{names, c.GetSubject()}, Issuer: Issuer{c.GetIssuerCn(), c.GetIssuer()}, Expired: expired,
 		Fingerprints: []string{hex.EncodeToString(c.GetSha1()), hex.EncodeToString(c.GetSha256())},
-		Serial:       c.GetSerial(), Algorithm: c.GetAlg(), Key: PublicKey{c.GetPubkeyType(), c.GetPubkeyBits()}, Extensions: c.GetExtensions(),
+		Serial:       c.GetSerial(), Algorithm: c.GetAlg(), Key: PublicKey{c.GetPubkeyType(), min(c.GetPubkeyBits(), largest)}, Extensions: c.GetExtensions(),
 		SelfSigned: c.GetSelfSigned(), Expiring: expiring && !expired,
 	}
 	// Some have a date that isn't one.

@@ -10,6 +10,8 @@ var locationFields = []*Field{
 		Doc: "How fast the device's switch port runs, in Mbit/s, or as in 100M and 2.5G"},
 	{Name: "port.duplex", Keys: AnyKey, Group: Location, Type: Keyword, Phase: 4, Single: true, Example: "half", Values: []string{"half", "full"},
 		Doc: "The duplex mode that the device's switch port runs in"},
+	{Name: "port.errors", Keys: AnyKey, Group: Location, Type: Int, Phase: 4, Single: true, Min: 1, Max: 1<<31 - 1, Example: ">100",
+		Doc: "How many frames went wrong on the device's switch port in the last 7 days"},
 	{Name: "port.description", Keys: AnyKey, Group: Location, Type: Part, Phase: 4, Begins: 2, Inside: 4, InPlain: true, Example: "lobby",
 		Doc: "Part of what's written on the device's switch port, or whole words in quotes"},
 	{Name: "vlan", Keys: AnyKey, Group: Location, Type: Int, Phase: 4, Single: true, Min: 0, Max: 4094, Example: "30",
